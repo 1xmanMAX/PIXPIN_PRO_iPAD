@@ -13,9 +13,11 @@
 // donde cae cada mosaico y lo que hace cada tecla. Aqui se pinta, se sigue
 // el dedo o el puntero y se hace lo tocado.
 //
-// En el iPad cada funcion es su seccion de la barra lateral (Tareas,
-// Timeline, Galeria) o su hoja encima (Grabar clase, Figuras); el lienzo
-// nuevo se abre a pantalla completa. Con teclado: las flechas, Inicio y
+// Como Android (`PestanaDeFunciones.kt`): cada funcion abre su pantalla
+// empujada encima de Funciones, con su «‹» para volver (Tareas, Timeline
+// con las Lecciones dentro, Galeria; Horario es Tareas en su vista Horario)
+// o, en el iPad, en la columna de la derecha; Grabar clase y Figuras, su
+// hoja encima; el lienzo nuevo se abre a pantalla completa. Con teclado: las flechas, Inicio y
 // Fin recorren, Tab da la vuelta, Intro o Espacio hacen el elegido y Escape
 // vuelve al chat (`docs/ui-funciones-y-chats.md` de Windows).
 
@@ -45,7 +47,7 @@ extension VistaTareas {
     static func abrir(vista: VistaPedidaDeTareas) {
         vistaPedida = vista
         Navegacion.compartida.cerrarVisor()
-        Navegacion.compartida.seccion = .tareas
+        Navegacion.compartida.abrirFuncion(.tareas)
         NotificationCenter.default.post(name: .pixpinAbrirVistaTareas, object: vista.rawValue)
     }
 }
@@ -155,11 +157,12 @@ struct FuncionesDeLaLista: View {
                 GrabarClase.abrir(chat: chat, almacen: almacen)
             }
         case .lienzo: _ = Task<Void, Never> { await nuevoLienzo() }
-        case .tareas: nav.seccion = .tareas
-        // Con las lecciones en su seccion.
-        case .timeline: nav.seccion = .timeline
+        case .tareas: nav.abrirFuncion(.tareas)
+        // Con las Lecciones dentro (su pestana), como el PC; en Android el
+        // mosaico Timeline abre las lecciones.
+        case .timeline: nav.abrirFuncion(.timeline)
         case .horario: VistaTareas.abrir(vista: .horario)
-        case .galeria: nav.seccion = .galeria
+        case .galeria: nav.abrirFuncion(.galeria)
         case .figuras: VistaFiguras.abrir(almacen: almacen, chat: abierto)
         }
     }
@@ -258,10 +261,11 @@ struct MosaicoFuncion: View {
     }
 }
 
-/// **El interruptor Chat · Funciones** (`ventana_chat/interruptor.rs` y
-/// `pixpin_ui::interruptor` de Windows): dos partes de 76 en una capsula,
-/// una puesta. «Funciones» se queda puesta como una pestana: la columna de
-/// la lista se cambia por la rejilla de Funciones; «Chat» devuelve la lista.
+/// **El interruptor Chat · Funciones** (`InterruptorChatFunciones` de
+/// Android y `pixpin_ui::interruptor` de Windows): una sola pastilla de
+/// cristal con las dos partes y la puesta del color de lo puesto.
+/// «Funciones» se queda puesta como una pestana: la lista se cambia por la
+/// rejilla de Funciones; «Chat» devuelve la lista.
 struct InterruptorChatFunciones: View {
     @Binding var funciones: Bool
 
@@ -275,30 +279,32 @@ struct InterruptorChatFunciones: View {
             }
         }
         .padding(3)
-        .background(Paleta.proyectos.buscador, in: Capsule())
+        .cristal()
+        .animation(.easeOut(duration: 0.15), value: funciones)
     }
 }
 
-/// Una parte del interruptor: puesta, en la capsula de fila elegida con el
-/// texto en blanco; si no, plana, gris con el puntero encima.
+/// Una parte del interruptor: puesta, en la capsula del color de lo puesto
+/// con el texto en blanco; si no, plana con el texto del modo.
 struct ParteInterruptor: View {
     let titulo: String
     let puesta: Bool
     let accion: () -> Void
-    @State private var encima = false
 
     var body: some View {
         Button(action: accion) {
             Text(titulo)
-                .font(.system(size: 13, weight: puesta ? .medium : .regular))
-                .foregroundStyle(puesta ? Color.white : Paleta.proyectos.texto)
-                .frame(width: 84, height: 28)
-                .background(puesta ? Paleta.proyectos.filaElegida
-                    : encima ? Paleta.proyectos.botonEncima : .clear, in: Capsule())
+                .font(.system(size: 15, weight: puesta ? .semibold : .regular))
+                .foregroundStyle(puesta ? Color.white : Color.primary.opacity(0.8))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(puesta ? Color.accentColor : Color.clear, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .onHover { encima = $0 }
+        .hoverEffect(.highlight)
         .accessibilityAddTraits(puesta ? .isSelected : [])
     }
 }

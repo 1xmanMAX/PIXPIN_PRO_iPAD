@@ -3,26 +3,34 @@ import XCTest
 @testable import PixPinKit
 
 /// La raiz y el chat en el iPhone: el argumento de arranque de las capturas,
-/// que pestana toca a cada seccion y las medidas de la burbuja estrecha.
+/// la pila de la pantalla principal (como Android) y las medidas de la
+/// burbuja estrecha.
 final class IPhoneRaizChatTests: XCTestCase {
-    func testElArranquePideCadaSeccion() {
-        for s in Seccion.allCases {
-            let r = Seccion.deArranque(s.rawValue)
-            XCTAssertEqual(r?.seccion, s)
-            XCTAssertEqual(r?.funciones, false)
+    func testElArranquePideCadaPantalla() {
+        // Las empujadas desde Funciones: con Funciones debajo.
+        for s in [Seccion.tareas, .galeria, .timeline, .lecciones] {
+            XCTAssertEqual(Seccion.deArranque(s.rawValue), PedidoDeArranque(seccion: s, funciones: true))
         }
+        XCTAssertEqual(Seccion.deArranque("aparatos"), PedidoDeArranque(seccion: .aparatos))
+        XCTAssertEqual(Seccion.deArranque("ajustes"), PedidoDeArranque(seccion: .ajustes))
+        XCTAssertEqual(Seccion.deArranque("proyectos"), PedidoDeArranque())
     }
 
-    func testFuncionesEsProyectosConSuPestana() {
-        let r = Seccion.deArranque("funciones")
-        XCTAssertEqual(r?.seccion, .proyectos)
-        XCTAssertEqual(r?.funciones, true)
+    func testLosNombresNuevosDeLasCapturas() {
+        XCTAssertEqual(Seccion.deArranque("funciones"), PedidoDeArranque(funciones: true))
+        XCTAssertEqual(Seccion.deArranque("chat"), PedidoDeArranque(chat: .primero))
+        XCTAssertEqual(Seccion.deArranque("buscar-abierto"), PedidoDeArranque(buscando: true))
+        // «buscar» es la lupa abierta (ya no hay pantalla de Buscar).
+        XCTAssertEqual(Seccion.deArranque("buscar"), PedidoDeArranque(buscando: true))
+        // El Asistente es un chat de la lista.
+        XCTAssertEqual(Seccion.deArranque("asistente"), PedidoDeArranque(chat: .asistente))
     }
 
     func testElArranqueNoMiraMayusculasNiTildes() {
         XCTAssertEqual(Seccion.deArranque("Galería")?.seccion, .galeria)
         XCTAssertEqual(Seccion.deArranque(" AJUSTES ")?.seccion, .ajustes)
         XCTAssertEqual(Seccion.deArranque("Funciones")?.funciones, true)
+        XCTAssertEqual(Seccion.deArranque("Buscar-Abierto")?.buscando, true)
     }
 
     func testSinArgumentoONombreRaroNoCambiaNada() {
@@ -32,28 +40,57 @@ final class IPhoneRaizChatTests: XCTestCase {
         XCTAssertNil(Seccion.deArranque("ventanas"))
     }
 
-    func testLasPrincipalesVanEnSuPestanaYLasDemasEnMas() {
-        XCTAssertEqual(PestanaCompacta.de(.proyectos), .seccion(.proyectos))
-        XCTAssertEqual(PestanaCompacta.de(.galeria), .seccion(.galeria))
-        XCTAssertEqual(PestanaCompacta.de(.tareas), .seccion(.tareas))
-        XCTAssertEqual(PestanaCompacta.de(.buscar), .seccion(.buscar))
-        for s in [Seccion.timeline, .lecciones, .asistente, .aparatos, .ajustes] {
-            XCTAssertEqual(PestanaCompacta.de(s), .mas)
+    func testBuscarYAsistenteSeReconducen() {
+        XCTAssertEqual(Seccion.buscar.reconducida, PedidoDeArranque(buscando: true))
+        XCTAssertEqual(Seccion.asistente.reconducida, PedidoDeArranque(chat: .asistente))
+        for s in Seccion.allCases where s != .buscar && s != .asistente {
+            XCTAssertNil(s.reconducida, "\(s)")
         }
-        XCTAssertEqual(PestanaCompacta.de(nil), .mas)
     }
 
-    func testCabenEnLaBarraDePestanas() {
-        // Cuatro y «Más»: lo que cabe en la barra de un iPhone sin que iOS
-        // ponga su propio «Más».
-        XCTAssertLessThanOrEqual(Seccion.principalesCompactas.count + 1, 5)
-        // Todas se alcanzan: en su pestana o en «Más».
-        XCTAssertEqual(Set(Seccion.allCases.map { PestanaCompacta.de($0) }).count,
-                       Seccion.principalesCompactas.count + 1)
-    }
-
-    func testSoloAjustesYAparatosTraenSuPila() {
+    func testSeEmpujanLasDeFuncionesYAjustesYAparatosTraenSuPila() {
+        XCTAssertEqual(Seccion.allCases.filter(\.seEmpuja), [.galeria, .timeline, .tareas, .lecciones])
         XCTAssertEqual(Seccion.allCases.filter(\.tienePilaPropia), [.aparatos, .ajustes])
+        // Nada es las dos cosas.
+        XCTAssertTrue(Seccion.allCases.allSatisfy { !($0.seEmpuja && $0.tienePilaPropia) })
+    }
+
+    func testLaPilaSaleDelChatYLaSeccion() {
+        XCTAssertEqual(PasoPrincipal.camino(seccion: .proyectos, chat: nil), [])
+        XCTAssertEqual(PasoPrincipal.camino(seccion: nil, chat: "a"), [.chat("a")])
+        XCTAssertEqual(PasoPrincipal.camino(seccion: .tareas, chat: nil), [.seccion(.tareas)])
+        // Del chat a Tareas: Tareas encima del chat.
+        XCTAssertEqual(PasoPrincipal.camino(seccion: .tareas, chat: "a"), [.chat("a"), .seccion(.tareas)])
+        // Ajustes y Aparatos van en su hoja, no en la pila.
+        XCTAssertEqual(PasoPrincipal.camino(seccion: .ajustes, chat: "a"), [.chat("a")])
+        XCTAssertEqual(PasoPrincipal.camino(seccion: .aparatos, chat: nil), [])
+    }
+
+    func testVolverAtrasDejaLoQueQuedaEnLaPila() {
+        let todo = PasoPrincipal.camino(seccion: .tareas, chat: "a")
+        let e1 = PasoPrincipal.estado(de: Array(todo.dropLast()))
+        XCTAssertEqual(e1.seccion, .proyectos)
+        XCTAssertEqual(e1.chat, "a")
+        let e0 = PasoPrincipal.estado(de: [])
+        XCTAssertEqual(e0.seccion, .proyectos)
+        XCTAssertNil(e0.chat)
+        let e2 = PasoPrincipal.estado(de: todo)
+        XCTAssertEqual(e2.seccion, .tareas)
+        XCTAssertEqual(e2.chat, "a")
+    }
+
+    @MainActor
+    func testUnaFuncionSeEmpujaEncimaDeFunciones() {
+        let nav = Navegacion()
+        nav.abrirFuncion(.galeria)
+        XCTAssertEqual(nav.seccion, .galeria)
+        XCTAssertTrue(nav.enFunciones)
+        nav.atender(PedidoDeArranque(buscando: true))
+        XCTAssertEqual(nav.seccion, .proyectos)
+        XCTAssertFalse(nav.enFunciones)
+        XCTAssertTrue(nav.buscando)
+        nav.atender(PedidoDeArranque(chat: .asistente))
+        XCTAssertEqual(nav.chatPedido, .asistente)
     }
 
     func testLaBurbujaEnElIPhoneNoPasaDel86PorCiento() {

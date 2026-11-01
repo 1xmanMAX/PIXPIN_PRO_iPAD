@@ -1,8 +1,9 @@
 // La barra comun de todos los visores (la de los pines sin bordes de
-// Windows y el Mac): tipo y nombre a la izquierda, los botones propios del
-// visor en medio, y a la derecha luna/sol (modo noche), «Fijar como pin» y
-// cerrar. Va flotando arriba, plana, y se esconde con un toque en el
-// contenido si el visor lo pide.
+// Windows y el Mac), **en cristal y sencilla** (Liquid Glass, como las
+// barras flotantes de Android): cerrar, el tipo y el nombre, los botones
+// propios del visor y «⋯» (modo noche, «Fijar como pin», otra ventana).
+// Va flotando arriba y se esconde con un toque en el contenido si el visor
+// lo pide.
 //
 // Todos los visores del iPad la usan, para que se vean igual que en
 // Windows: `BarraVisorIPad(tipo:titulo:) { botones propios }`.
@@ -52,109 +53,107 @@ public struct BarraVisorIPad<Botones: View>: View {
     }
 
     public var body: some View {
-        if clase == .compact {
-            compacta
-        } else {
-            entera
+        GrupoDeCristal(espacio: 8) {
+            if clase == .compact {
+                compacta
+            } else {
+                entera
+            }
         }
+        .font(.body)
     }
 
-    /// **En el iPhone** (375 de ancho): arriba el icono y el nombre, «⋯» con
-    /// modo noche, fijar y otra ventana, y cerrar; debajo, los botones
-    /// propios del visor en una tira que se desplaza si no caben.
+    /// **En el iPad**: una fila de piezas de cristal flotando: cerrar, el
+    /// nombre, los botones propios del visor y «⋯» (modo noche, fijar como
+    /// pin, otra ventana).
+    private var entera: some View {
+        HStack(spacing: 8) {
+            botonCerrar
+            nombre
+            Spacer(minLength: 8)
+            if Botones.self != EmptyView.self {
+                HStack(spacing: 14) { botones }
+                    .buttonStyle(.borderless)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .cristal()
+            }
+            menuMas
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+    }
+
+    /// **En el iPhone** (375 de ancho): arriba cerrar, el nombre y «⋯»;
+    /// debajo, los botones propios del visor en una pastilla que se desplaza
+    /// si no caben.
     private var compacta: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 10) {
-                Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(tipo).font(.caption2).foregroundStyle(.secondary)
-                    Text(titulo).font(.subheadline.weight(.semibold)).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                Menu {
-                    Button { noche.activo.toggle() } label: {
-                        Label(noche.activo ? "Modo día" : "Modo noche", systemImage: noche.activo ? "sun.max" : "moon")
-                    }
-                    if let alFijar {
-                        Button(action: alFijar) { Label("Fijar como pin", systemImage: "pin") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 32)
-                }
-                .accessibilityLabel("Más")
-                BotonOtraVentana()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 botonCerrar
+                nombre
+                Spacer(minLength: 4)
+                menuMas
             }
             if Botones.self != EmptyView.self {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) { botones }
-                        .padding(.horizontal, 4)
-                        .frame(minHeight: 32)
+                    HStack(spacing: 16) { botones }
+                        .buttonStyle(.borderless)
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
                 }
+                .cristal()
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .buttonStyle(.borderless)
-        .font(.body)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.separator.opacity(0.5)))
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .padding(.top, 4)
     }
 
+    /// El tipo y el nombre, en su pastilla.
+    private var nombre: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tipo).font(.caption2).foregroundStyle(.secondary)
+                Text(titulo).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            }
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .cristal()
+        .accessibilityElement(children: .combine)
+    }
+
     private var botonCerrar: some View {
-        Button {
+        BotonDeCristal("xmark", ayuda: "Cerrar", tamano: 44) {
             if let alCerrar { alCerrar() } else { nav.cerrarVisor() }
-        } label: {
-            Image(systemName: "xmark").fontWeight(.semibold).frame(minWidth: 32, minHeight: 32)
         }
         .keyboardShortcut(.cancelAction)
         .help("Cerrar (Esc)")
-        .accessibilityLabel("Cerrar")
     }
 
-    /// En el iPad: todo en una capsula.
-    private var entera: some View {
-        HStack(spacing: 10) {
-            Label {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(tipo).font(.caption2).foregroundStyle(.secondary)
-                    Text(titulo).font(.subheadline.weight(.semibold)).lineLimit(1)
-                }
-            } icon: {
-                Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
+    /// «⋯»: modo noche, fijar como pin y abrir en otra ventana.
+    private var menuMas: some View {
+        Menu {
+            Button { noche.activo.toggle() } label: {
+                Label(noche.activo ? "Modo día" : "Modo noche", systemImage: noche.activo ? "sun.max" : "moon")
             }
-            Spacer(minLength: 8)
-            botones
-            Divider().frame(height: 22)
+            if let alFijar {
+                Button(action: alFijar) { Label("Fijar como pin", systemImage: "pin") }
+            }
             // «Abrir en otra ventana» (solo en la principal, con Stage Manager).
             BotonOtraVentana()
-            Button { noche.activo.toggle() } label: {
-                Image(systemName: noche.activo ? "sun.max" : "moon")
-            }
-            .help(noche.activo ? "Modo día" : "Modo noche")
-            if let alFijar {
-                Button(action: alFijar) { Image(systemName: "pin") }
-                    .help("Fijar como pin")
-            }
-            Button {
-                if let alCerrar { alCerrar() } else { nav.cerrarVisor() }
-            } label: {
-                Image(systemName: "xmark").fontWeight(.semibold)
-            }
-            .keyboardShortcut(.cancelAction)
-            .help("Cerrar (Esc)")
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .cristal(Circle(), interactivo: true)
         }
-        .buttonStyle(.borderless)
-        .font(.body)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.separator.opacity(0.5)))
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
+        .accessibilityLabel("Más")
     }
 }
 

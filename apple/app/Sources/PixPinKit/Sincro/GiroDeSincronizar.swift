@@ -8,7 +8,8 @@
 //   Sincronizar, la automatica, las tareas al instante, los chats
 //   compartidos con otras personas y la que pide el otro aparato al llamar a
 //   este (`AvisoDeLaPuerta`). Las sondas no cuentan.
-// - `BotonSincronizar`: el disco dorado de la cabecera de la lista. Gira una
+// - `BotonSincronizar`: el boton redondo de cristal de la cabecera de la
+//   pantalla principal (junto a la lupa y Ajustes, como Android). Gira una
 //   vuelta por segundo, en el sentido de las agujas del reloj, mientras haya
 //   alguna vuelta (`pixpin_ui::giro`: el angulo sale del tiempo desde que
 //   empezo; quieto, no hay temporizador); al acabar vuelve a su sitio. Si la
@@ -71,9 +72,11 @@ final class AvisoDeLaPuerta: AvisoDeVuelta, @unchecked Sendable {
     }
 }
 
-/// **El boton redondo de sincronizar**, que gira mientras hay una vuelta
-/// (el disco dorado de `BotonRedondoLista`).
+/// **El boton redondo de sincronizar**, de cristal, que gira mientras hay
+/// una vuelta.
 struct BotonSincronizar: View {
+    /// El lado del boton (el de los botones de cristal de la cabecera).
+    var tamano: CGFloat = 40
     let accion: () -> Void
     @ObservedObject private var estado = EstadoDeLaVuelta.compartido
 
@@ -85,19 +88,20 @@ struct BotonSincronizar: View {
         } label: {
             // Solo se repinta 30 veces por segundo mientras gira.
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: estado.desde == nil)) { tl in
-                Simbolo(nombre: "arrow.triangle.2.circlepath", lado: 18)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: tamano * 0.42, weight: .semibold))
                     .rotationEffect(.degrees(angulo(tl.date)))
             }
-            .foregroundStyle(Paleta.chat.circuloIcono)
-            .frame(width: 38, height: 38)
-            .background(Paleta.chat.circulo, in: Circle())
-            .overlay(alignment: .topTrailing) {
-                if estado.fallo { MarcaDeFallo().offset(x: 3, y: -3) }
-            }
+            .foregroundStyle(Color.primary)
+            .frame(width: tamano, height: tamano)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .hoverEffect(.lift)
+        // Un boton redondo de cristal, como la lupa y Ajustes a su lado.
+        .cristal(Circle(), interactivo: true)
+        .overlay(alignment: .topTrailing) {
+            if estado.fallo { MarcaDeFallo().offset(x: 3, y: -3).allowsHitTesting(false) }
+        }
         .accessibilityLabel("Sincronizar")
         .accessibilityValue(estado.desde != nil ? "Sincronizando" : estado.fallo ? "Falló la última vez" : "")
     }
@@ -114,7 +118,7 @@ struct BotonSincronizar: View {
 private struct MarcaDeFallo: View {
     var body: some View {
         ZStack {
-            Circle().fill(Paleta.proyectos.lista)
+            Circle().fill(Color(.systemBackground))
             Circle().fill(Color(hex: 0xE53935)).padding(1.5)
             Text("!")
                 .font(.system(size: 9, weight: .bold))

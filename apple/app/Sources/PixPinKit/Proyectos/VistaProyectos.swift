@@ -1,24 +1,25 @@
-// **La seccion Proyectos**: la lista de chats a la izquierda y el chat a la
-// derecha, como la ventana de Proyectos de Windows (`ventana_chat.rs`, el
-// chat de estilo Telegram) y el Mac (`Vistas.swift`, `ListaProyectos.swift`).
+// **La pantalla principal**, como la de Android (`ui/ListaDeChats.kt`,
+// desde el 26-oct-2026 la pantalla de entrada: un proyecto es su chat):
 //
-// - Arriba de la lista, el interruptor Chat · Funciones (Windows 768b73f:
-//   Funciones, `FuncionesDeLaLista.swift`, se pone en el sitio de la lista).
-// - La lista: el boton redondo dorado de sincronizar (Tareas, la galeria y
-//   el timeline pasaron a la pestana Funciones, Windows a274ac0), el
-//   que gira mientras se sincroniza (`Sincro/GiroDeSincronizar.swift`,
-//   Windows 0470294), el buscador en capsula, las filas de 62 con el avatar
-//   de 46 y su foto (`Chat/FotoDelChat.swift`, Windows 22bf4dc), la ultima
-//   linea y los sin leer; abajo, los archivados, la seccion «Mensajes» de
-//   buscar en todos los chats (`Chat/BuscarEnTodosLosChats.swift`, Windows
-//   d106969) y el boton redondo de proyecto nuevo (54) abajo a la derecha.
-// - El chat, sobre su papel (`Chat/VistaChat.swift`).
-// - Estrecho (el iPad en vertical con la barra lateral, Split View, Slide
-//   Over): o la lista o el chat, con la flecha para volver, como el movil.
+// - Arriba, flotando en cristal: a la izquierda el interruptor
+//   Chat · Funciones (`InterruptorChatFunciones`), y a la derecha la lupa
+//   (solo en Chat), Ajustes y Sincronizar (el que gira,
+//   `Sincro/GiroDeSincronizar.swift`). Sin titulo «Proyectos».
+// - La lupa abre debajo el buscador con sus pestanas (Todo, Fotos,
+//   Videos...: `BuscadorPrincipal.swift`): en Todo filtra los chats y debajo
+//   salen los mensajes de todos los chats (`Chat/BuscarEnTodosLosChats.swift`);
+//   en otra pestana, las cosas de esa clase de todos los chats.
+// - Debajo, la lista de chats (todos: los archivados al final) o, con
+//   Funciones puesta, la rejilla (`FuncionesDeLaLista.swift`).
+// - Abajo en el centro, el «+» redondo de cristal con el menu de chat nuevo
+//   (normal, compartido, unirse con un codigo: `MenuDeChatNuevo` de
+//   Android) y, mientras un PC del grupo graba una clase, la camara a su
+//   izquierda (`Raiz/CamaraDelPc.swift`).
 //
-// El chat abierto es `Navegacion.compartida.chatAbierto`: Buscar, el
-// timeline o un enlace lo cambian y aqui se ve (y `saltoAMensaje` lo
-// atiende el chat).
+// El chat se abre empujado encima (iPhone, `Raiz/RaizIPhone.swift`) o en la
+// columna de la derecha (iPad, `Raiz/RaizIPad.swift`). El chat abierto es
+// `Navegacion.compartida.chatAbierto`: Buscar, el timeline o un enlace lo
+// cambian y alli se ve (y `saltoAMensaje` lo atiende el chat).
 
 import PhotosUI
 import PixPinCore
@@ -26,20 +27,13 @@ import SwiftUI
 
 public struct VistaProyectos: View {
     @ObservedObject var almacen: Almacen
+    /// Para «Unirse con un código» (los chats compartidos).
+    let sincro: Sincronizador?
     @ObservedObject private var nav = Navegacion.compartida
-    /// El ancho de la lista (se recuerda; 260 a 540, como Windows).
-    @AppStorage("proyectos.anchoLista") private var anchoLista: Double = 340
-    @State private var anchoAlEmpezar: Double?
-    /// No caben lista y chat (medido): se ve como el movil.
-    @State private var estrechoMedido = false
-    /// Compacto (el iPhone, Slide Over): siempre como el movil, desde el
-    /// primer fotograma (sin esperar a medir).
+    @ObservedObject private var camara = CamaraDelPc.compartida
+    /// Compacto (el iPhone): el chat abierto no se marca en la lista (se ve
+    /// encima, a pantalla entera).
     @Environment(\.horizontalSizeClass) private var clase
-    /// No caben lista y chat: se ve como el movil.
-    private var estrecho: Bool { estrechoMedido || clase == .compact }
-    /// En el iPhone, el chat abierto ocupa la pantalla entera: sin la barra
-    /// de navegacion (la cabecera del chat ya lleva la flecha) ni las pestanas.
-    private var chatAPantallaEntera: Bool { clase == .compact && nav.chatAbierto != nil && !enFunciones }
     /// El proyecto que se va a borrar, mientras se pregunta.
     @State private var aBorrar: FichaChat?
     @ObservedObject private var logos = LogosProyecto.compartidos
@@ -49,154 +43,305 @@ public struct VistaProyectos: View {
     /// El proyecto al que se le cambia el nombre, y lo escrito.
     @State private var aRenombrar: FichaChat?
     @State private var nombreNuevo = ""
-    /// La pestana Funciones del interruptor, en el sitio de la lista
-    /// (`FuncionesDeLaLista`, Windows 768b73f).
-    @State private var enFunciones = false
+    /// Lo escrito en el buscador y la pestana puesta.
+    @State private var filtro = ""
+    @State private var pestana: SeccionFicha = .todo
+    /// «Elegir varios» en la lista: sin el «+» debajo de su barra.
+    @State private var marcando = false
+    /// El chat nuevo: su nombre, y si es compartido.
+    @State private var creando = false
+    @State private var nuevo = ""
+    @State private var nuevoCompartido = false
+    /// «Unirse con un código»: los chats compartidos en una hoja.
+    @State private var uniendose = false
+    /// «No se pudo compartir el chat nuevo…», un rato.
+    @State private var aviso: String?
 
-    public init(almacen: Almacen) { self.almacen = almacen }
+    public init(almacen: Almacen, sincro: Sincronizador? = nil) {
+        self.almacen = almacen
+        self.sincro = sincro
+    }
+
+    /// El chat que se marca en la lista: el de la columna de la derecha del
+    /// iPad (si es el chat lo que se ve alli).
+    private var marcado: String? {
+        guard clase != .compact, (nav.seccion ?? .proyectos) == .proyectos else { return nil }
+        return nav.chatAbierto
+    }
 
     public var body: some View {
-        HStack(spacing: 0) {
-            // Estrecha, como el movil: o la lista o el chat (con ← para
-            // volver). Con Funciones puesta, la rejilla ocupa la pantalla
-            // entera, como en Windows.
-            if !estrecho || nav.chatAbierto == nil || enFunciones {
-              VStack(spacing: 0) {
-                // El interruptor Chat · Funciones (Windows c687285 y 768b73f).
-                InterruptorChatFunciones(funciones: $enFunciones)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Paleta.proyectos.lista)
-                ListaProyectos(almacen: almacen, elegido: $nav.chatAbierto) { chat in
-                    // Compartir con formatos: sus hojas en PDF, HTML, PNG...,
-                    // los originales y el proyecto entero como `.pixpin`.
-                    Button { HojaCompartir.abrir(.proyectos([chat]), almacen: almacen) } label: {
-                        Label("Compartir…", systemImage: "square.and.arrow.up")
+        principal
+            .safeAreaInset(edge: .top, spacing: 0) { cabecera }
+            .overlay(alignment: .bottom) {
+                if !marcando { botonesDeAbajo }
+            }
+            .overlay(alignment: .bottom) {
+                if let aviso { AvisoDelChat(texto: aviso).padding(.bottom, 90) }
+            }
+            .animation(.easeOut(duration: 0.15), value: aviso)
+            .animation(.easeOut(duration: 0.2), value: nav.buscando)
+            .background(Paleta.proyectos.lista.ignoresSafeArea())
+            .modifier(DialogosDeLaLista(almacen: almacen, aBorrar: $aBorrar, aRenombrar: $aRenombrar,
+                                        nombreNuevo: $nombreNuevo, alRenombrar: renombrar))
+            .sheet(isPresented: Binding(get: { pideFoto.chat != nil }, set: { if !$0 { pideFoto.chat = nil } })) {
+                if let chat = pideFoto.chat {
+                    HojaFotoDelChat(chat: chat, almacen: almacen) { pideFoto.chat = nil }
+                }
+            }
+            .sheet(isPresented: $uniendose) { hojaUnirse }
+            .alert(nuevoCompartido ? TextosCompartido.compartido : "Chat nuevo", isPresented: $creando) {
+                TextField("Nombre", text: $nuevo)
+                Button("Cancelar", role: .cancel) { nuevo = "" }
+                Button("Crear", action: crear)
+                    .disabled(nuevo.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .task {
+                CompartirDelIPad.activar()
+                await almacen.cargarChats()
+                // El chat «Asistente», fijo detras de «Mensajes guardados».
+                await almacen.asegurarAsistente()
+                atenderChatPedido()
+            }
+            // Buscar y el Asistente ya no son secciones: la lupa y su chat.
+            .onChange(of: nav.seccion, initial: true) { _, s in
+                if let r = s?.reconducida { nav.atender(r) }
+            }
+            .onReceive(nav.$chatPedido) { _ in atenderChatPedido() }
+            .onReceive(almacen.$chats) { _ in atenderChatPedido() }
+            .onChange(of: nav.buscando) { _, abierta in
+                if !abierta {
+                    filtro = ""
+                    pestana = .todo
+                }
+            }
+            .onChange(of: nav.chatAbierto) { _, visible in
+                almacen.aligerar(visible: visible)
+                // Sin chat delante, lo que llegue suelto va a «Guardados».
+                if visible == nil { almacen.nadaAlFrente() }
+            }
+            .overlay(alignment: .bottom) {
+                if let error = almacen.error {
+                    Text(error).font(.caption).padding(8)
+                        .background(.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                        .padding()
+                        .padding(.bottom, 70)
+                        .onTapGesture { almacen.ponerError(nil) }
+                }
+            }
+            // Atajos de teclado (iPad): ⌘N chat nuevo, ⌘F la lupa.
+            .background {
+                Group {
+                    Button("") { pedirNombre(compartido: false) }
+                        .keyboardShortcut("n", modifiers: .command)
+                    Button("") { nav.enFunciones = false; nav.buscando = true }
+                        .keyboardShortcut("f", modifiers: [.command, .shift])
+                }
+                .opacity(0)
+                .accessibilityHidden(true)
+            }
+    }
+
+    // MARK: Lo de en medio
+
+    /// La lista, las cosas de la pestana buscada o Funciones.
+    @ViewBuilder private var principal: some View {
+        if nav.enFunciones {
+            FuncionesDeLaLista(almacen: almacen, abierto: nav.chatAbierto) { nav.enFunciones = false }
+                .padding(.bottom, 80)
+        } else if nav.buscando, pestana != .todo {
+            ResultadosDePestana(almacen: almacen, seccion: pestana, buscado: filtro)
+        } else {
+            ListaProyectos(almacen: almacen, elegido: marcado, filtro: nav.buscando ? filtro : "",
+                           marcando: $marcando, abrir: { nav.irAlChat($0) }) { chat in
+                menuDeFila(chat)
+            }
+        }
+    }
+
+    /// Lo que va en el menu de cada fila, ademas de abrir y la foto (como
+    /// `accionesDeLaFila` de Android).
+    @ViewBuilder private func menuDeFila(_ chat: FichaChat) -> some View {
+        // Compartir con formatos: sus hojas en PDF, HTML, PNG..., los
+        // originales y el proyecto entero como `.pixpin`.
+        Button { HojaCompartir.abrir(.proyectos([chat]), almacen: almacen) } label: {
+            Label("Compartir…", systemImage: "square.and.arrow.up")
+        }
+        // Un logo viejo de este aparato aun se puede quitar.
+        if !chat.esAsistente, logos.tiene(chat.id) {
+            Button {
+                _ = Task<Void, Never> { await logos.quitar(chat.id, nucleo: almacen.nucleo) }
+            } label: { Label("Quitar imagen de logo", systemImage: "circle.slash") }
+        }
+        if !chat.esGuardados, !chat.esAsistente {
+            Button {
+                nombreNuevo = chat.nombre
+                aRenombrar = chat
+            } label: {
+                Label("Cambiar el nombre…", systemImage: "pencil")
+            }
+            Button { archivar(chat, !chat.archivado) } label: {
+                if chat.archivado {
+                    Label("Desarchivar", systemImage: "tray.and.arrow.up")
+                } else {
+                    Label("Archivar", systemImage: "archivebox")
+                }
+            }
+            Button(role: .destructive) { aBorrar = chat } label: {
+                Label("Borrar", systemImage: "trash")
+            }
+        }
+    }
+
+    // MARK: La cabecera
+
+    /// La fila de arriba (interruptor a la izquierda, botones a la derecha)
+    /// y, con la lupa, el buscador y sus pestanas.
+    private var cabecera: some View {
+        VStack(spacing: 8) {
+            GrupoDeCristal {
+                HStack(spacing: 8) {
+                    InterruptorChatFunciones(funciones: Binding(get: { nav.enFunciones }, set: { nav.enFunciones = $0 }))
+                    Spacer(minLength: 4)
+                    if !nav.enFunciones {
+                        BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
+                                       ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
+                            nav.buscando.toggle()
+                        }
                     }
-                    // «Cambiar foto del chat…» sustituye a «Poner imagen de
-                    // logo…» (Windows 22bf4dc; esta en `ListaProyectos`). Un
-                    // logo viejo de este aparato aun se puede quitar.
-                    if !chat.esAsistente, logos.tiene(chat.id) {
-                        Button {
-                            _ = Task<Void, Never> { await logos.quitar(chat.id, nucleo: almacen.nucleo) }
-                        } label: { Label("Quitar imagen de logo", systemImage: "circle.slash") }
-                    }
-                    if !chat.esGuardados, !chat.esAsistente {
-                        // Cambiar el nombre y archivar (Windows,
-                        // `ventana_chat/proyectos.rs`): el nombre viaja en su
-                        // `proyecto.json` y el archivado tambien.
-                        Button {
-                            nombreNuevo = chat.nombre
-                            aRenombrar = chat
-                        } label: {
-                            Label("Cambiar el nombre…", systemImage: "pencil")
-                        }
-                        Button { archivar(chat, !chat.archivado) } label: {
-                            if chat.archivado {
-                                Label("Desarchivar", systemImage: "tray.and.arrow.up")
-                            } else {
-                                Label("Archivar", systemImage: "archivebox")
-                            }
-                        }
-                        Button(role: .destructive) { aBorrar = chat } label: {
-                            Label("Borrar proyecto", systemImage: "trash")
-                        }
+                    BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }
+                    BotonSincronizar { nav.seccion = .aparatos }
+                }
+            }
+            if nav.buscando, !nav.enFunciones {
+                BuscadorPrincipal(texto: $filtro, pestana: $pestana) { nav.buscando = false }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        // Lo que pasa por debajo se desvanece (el borde de la barra de iOS 26).
+        .background {
+            LinearGradient(stops: [.init(color: Paleta.proyectos.lista, location: 0),
+                                   .init(color: Paleta.proyectos.lista.opacity(0.85), location: 0.7),
+                                   .init(color: Paleta.proyectos.lista.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: Abajo: el «+» y la camara
+
+    private var botonesDeAbajo: some View {
+        GrupoDeCristal(espacio: 16) {
+            HStack(spacing: 16) {
+                // **La camara para la reunion del PC**, junto al «+»: solo
+                // mientras un PC del grupo graba (Android 29-oct-2026).
+                if camara.grabando {
+                    BotonDeCristal("camera.fill", ayuda: "Foto para la reunión del PC", tamano: 56,
+                                   tinte: Color.accentColor) { camara.abrir() }
+                        .transition(.scale.combined(with: .opacity))
+                }
+                MenuDeChatNuevo(
+                    normal: { pedirNombre(compartido: false) },
+                    compartido: { pedirNombre(compartido: true) },
+                    unirse: { uniendose = true })
+            }
+        }
+        .padding(.bottom, 14)
+        .animation(.spring(duration: 0.3), value: camara.grabando)
+    }
+
+    /// «Unirse con un código»: los chats compartidos (entrar con el codigo o
+    /// el QR de quien invita), con su «Cerrar».
+    private var hojaUnirse: some View {
+        NavigationStack {
+            VistaCompartidos(almacen: almacen, sincro: sincro)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cerrar") { uniendose = false }
                     }
                 }
-                // Funciones, encima de la lista (que sigue debajo con su
-                // buscador como estaba).
-                .overlay {
-                    if enFunciones {
-                        FuncionesDeLaLista(almacen: almacen, abierto: nav.chatAbierto) { enFunciones = false }
-                    }
-                }
-              }
-              .frame(width: estrecho ? nil : anchoLista)
-              .frame(maxWidth: estrecho ? .infinity : nil)
-            }
-            if !estrecho {
-                Paleta.proyectos.separador
-                    .frame(width: 1)
-                    .overlay { asaLista }
-            }
-            if !estrecho || (nav.chatAbierto != nil && !enFunciones) {
-                ZStack {
-                    PapelChat().ignoresSafeArea()
-                    if let chat = nav.chatAbierto, almacen.chats.isEmpty || almacen.chats.contains(where: { $0.id == chat }) {
-                        VistaChat(almacen: almacen, chat: chat,
-                                  alVolver: estrecho ? { nav.chatAbierto = nil } : nil)
-                            .id(chat)
-                            // Estrecho, deslizar desde el borde izquierdo
-                            // vuelve a la lista (como el atras del sistema).
-                            .overlay(alignment: .leading) {
-                                if estrecho { BordeParaVolver { nav.chatAbierto = nil } }
-                            }
-                    } else {
-                        PildoraDelPapel(texto: "Elige un proyecto")
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < anchoLista + 400 } action: { estrechoMedido = $0 }
-        // La franja de arriba de Windows: fina, del color de la barra, con
-        // el boton de la barra lateral del sistema.
-        .navigationTitle(nav.chatAbierto.flatMap { id in almacen.chats.first { $0.id == id }?.nombre } ?? "Proyectos")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Paleta.proyectos.barra, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar(chatAPantallaEntera ? .hidden : .automatic, for: .navigationBar)
-        .toolbar(chatAPantallaEntera ? .hidden : .automatic, for: .tabBar)
-        // `-PixPinSeccion funciones` (las capturas de la CI): con Funciones puesta.
-        .onAppear {
-            if nav.funcionesPedidas {
-                enFunciones = true
-                nav.funcionesPedidas = false
-            }
+        .presentationDetents([.large])
+    }
+
+    // MARK: Hacer
+
+    /// El chat pedido (el arranque, el Asistente), en cuanto haya lista.
+    private func atenderChatPedido() {
+        guard let pedido = nav.chatPedido, !almacen.chats.isEmpty else { return }
+        let id: String?
+        switch pedido {
+        case .primero: id = almacen.chats.first(where: { !$0.archivado })?.id
+        case .asistente: id = almacen.chats.first(where: \.esAsistente)?.id
         }
-        // Como `confirmar_destructivo` de Windows: el borrado viaja.
-        .confirmationDialog(aBorrar.map { "¿Borrar «\($0.nombre)»?" } ?? "",
-                            isPresented: Binding(get: { aBorrar != nil }, set: { if !$0 { aBorrar = nil } }),
-                            titleVisibility: .visible, presenting: aBorrar) { chat in
-            Button("Borrar", role: .destructive) {
-                if nav.chatAbierto == chat.id { nav.chatAbierto = nil }
-                Task { await almacen.borrarProyecto(chat.id) }
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: { _ in
-            Text("Se borra también en tus otros aparatos la próxima vez que sincronices. "
-                + "Queda una copia en la papelera de PixPin por si te arrepientes.")
+        // El Asistente aun no esta: nace con `asegurarAsistente` y se vuelve
+        // a mirar al cambiar la lista.
+        guard let id else { return }
+        nav.chatPedido = nil
+        nav.irAlChat(id)
+    }
+
+    /// Elegido normal o compartido: se pide el nombre.
+    private func pedirNombre(compartido: Bool) {
+        nuevoCompartido = compartido
+        // El aviso del nombre, cuando el menu ya se fue.
+        _ = Task<Void, Never> {
+            try? await Task.sleep(for: .milliseconds(250))
+            creando = true
         }
-        .alert("Nombre del proyecto",
-               isPresented: Binding(get: { aRenombrar != nil }, set: { if !$0 { aRenombrar = nil } })) {
-            TextField("Nombre", text: $nombreNuevo)
-            Button("Cancelar", role: .cancel) { aRenombrar = nil }
-            Button("Guardar") {
-                if let chat = aRenombrar { renombrar(chat, nombreNuevo) }
-                aRenombrar = nil
-            }
-            .disabled(nombreNuevo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func crear() {
+        let nombre = nuevo.trimmingCharacters(in: .whitespaces)
+        nuevo = ""
+        guard !nombre.isEmpty else { return }
+        if nuevoCompartido {
+            _ = Task<Void, Never> { await crearCompartido(nombre) }
+            return
         }
-        .sheet(isPresented: Binding(get: { pideFoto.chat != nil }, set: { if !$0 { pideFoto.chat = nil } })) {
-            if let chat = pideFoto.chat {
-                HojaFotoDelChat(chat: chat, almacen: almacen) { pideFoto.chat = nil }
-            }
+        let almacen = self.almacen
+        _ = Task<Void, Never> {
+            let antes = Set(almacen.chats.map(\.id))
+            await almacen.crearChat(nombre: nombre)
+            // El nuevo, abierto (como Windows y Android al crearlo).
+            if let f = almacen.chats.first(where: { !antes.contains($0.id) }) { nav.irAlChat(f.id) }
         }
-        .task {
-            CompartirDelIPad.activar()
+    }
+
+    /// **Chat compartido**: nace en `compartidos.json` conmigo dentro, se
+    /// abre y «Chats compartidos» (en Aparatos) ya invita a el (el codigo y
+    /// el QR), como Windows al ponerle nombre. Si no se pudo compartir queda
+    /// normal y se dice.
+    private func crearCompartido(_ nombre: String) async {
+        let nucleo = almacen.nucleo
+        do {
+            let r = try await Task.detached(priority: .userInitiated) {
+                try nucleo.crearChatCompartido(nombre: nombre)
+            }.value
+            NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
             await almacen.cargarChats()
-            // El chat «Asistente», fijo detras de «Mensajes guardados».
-            await almacen.asegurarAsistente()
-        }
-        .onChange(of: nav.chatAbierto) { _, visible in almacen.aligerar(visible: visible) }
-        .onDisappear { almacen.nadaAlFrente() }
-        .overlay(alignment: .bottom) {
-            if let error = almacen.error {
-                Text(error).font(.caption).padding(8)
-                    .background(.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
-                    .padding()
-                    .onTapGesture { almacen.ponerError(nil) }
+            nav.irAlChat(r.ficha.id)
+            ChapasDeCompartidos.compartidas.releer(nucleo)
+            if r.compartido {
+                PeticionDeInvitar.compartida.ficha = r.ficha.id
+                nav.seccion = .aparatos
+            } else {
+                avisar(TextosCompartido.nuevoError)
             }
+        } catch {
+            avisar(textoDeError(error))
+        }
+    }
+
+    private func avisar(_ texto: String) {
+        aviso = texto
+        _ = Task<Void, Never> {
+            try? await Task.sleep(for: .seconds(4))
+            if aviso == texto { aviso = nil }
         }
     }
 
@@ -206,7 +351,7 @@ public struct VistaProyectos: View {
         let limpio = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty, limpio != chat.nombre else { return }
         let (nucleo, almacen, id) = (self.almacen.nucleo, self.almacen, chat.id)
-        Task {
+        _ = Task<Void, Never> {
             let r = await Task.detached(priority: .userInitiated) {
                 Result { try nucleo.renombrarProyecto(ficha: id, nombre: limpio) }
             }.value
@@ -219,9 +364,9 @@ public struct VistaProyectos: View {
 
     /// Archiva o desarchiva y relee la lista (pasa a «Archivados» o vuelve).
     private func archivar(_ chat: FichaChat, _ si: Bool) {
-        if si, nav.chatAbierto == chat.id, estrecho { nav.chatAbierto = nil }
+        if si, nav.chatAbierto == chat.id, clase == .compact { nav.chatAbierto = nil }
         let (nucleo, almacen, id) = (self.almacen.nucleo, self.almacen, chat.id)
-        Task {
+        _ = Task<Void, Never> {
             let r = await Task.detached(priority: .userInitiated) {
                 Result { try nucleo.archivarProyecto(ficha: id, archivar: si) }
             }.value
@@ -230,20 +375,87 @@ public struct VistaProyectos: View {
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
         }
     }
+}
 
-    /// El borde de la lista: se arrastra para estirarla (260 a 540, como
-    /// `LISTA_MINIMA` y `LISTA_MAXIMA` de Windows).
-    private var asaLista: some View {
-        Color.clear
-            .frame(width: 14)
-            .contentShape(Rectangle())
-            .hoverEffect(.highlight)
-            .gesture(DragGesture(coordinateSpace: .global)
-                .onChanged { g in
-                    if anchoAlEmpezar == nil { anchoAlEmpezar = anchoLista }
-                    anchoLista = min(max((anchoAlEmpezar ?? anchoLista) + g.translation.width, 260), 540)
+/// Las preguntas de la lista (borrar, cambiar el nombre), aparte para que
+/// el compilador no se atasque con `body`.
+private struct DialogosDeLaLista: ViewModifier {
+    let almacen: Almacen
+    @Binding var aBorrar: FichaChat?
+    @Binding var aRenombrar: FichaChat?
+    @Binding var nombreNuevo: String
+    let alRenombrar: (FichaChat, String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            // Como `confirmar_destructivo` de Windows: el borrado viaja.
+            .confirmationDialog(aBorrar.map { "¿Borrar «\($0.nombre)»?" } ?? "",
+                                isPresented: Binding(get: { aBorrar != nil }, set: { if !$0 { aBorrar = nil } }),
+                                titleVisibility: .visible, presenting: aBorrar) { chat in
+                Button("Borrar", role: .destructive) {
+                    let nav = Navegacion.compartida
+                    if nav.chatAbierto == chat.id { nav.chatAbierto = nil }
+                    _ = Task<Void, Never> { await almacen.borrarProyecto(chat.id) }
                 }
-                .onEnded { _ in anchoAlEmpezar = nil })
+                Button("Cancelar", role: .cancel) {}
+            } message: { _ in
+                Text("Se borra también en tus otros aparatos la próxima vez que sincronices. "
+                    + "Queda una copia en la papelera de PixPin por si te arrepientes.")
+            }
+            .alert("Nombre del chat",
+                   isPresented: Binding(get: { aRenombrar != nil }, set: { if !$0 { aRenombrar = nil } })) {
+                TextField("Nombre", text: $nombreNuevo)
+                Button("Cancelar", role: .cancel) { aRenombrar = nil }
+                Button("Guardar") {
+                    if let chat = aRenombrar { alRenombrar(chat, nombreNuevo) }
+                    aRenombrar = nil
+                }
+                .disabled(nombreNuevo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+    }
+}
+
+/// **El «+» de los chats** (`MenuDeChatNuevo` de Android, del PC
+/// `e3f1d60`): un chat normal, uno compartido con otras personas o unirse
+/// al de otro con su codigo. Debajo, lo que en el iPad iba en la barra
+/// lateral: capturar y los pines abiertos.
+struct MenuDeChatNuevo: View {
+    let normal: () -> Void
+    let compartido: () -> Void
+    let unirse: () -> Void
+
+    var body: some View {
+        Menu {
+            Section {
+                Button(action: normal) {
+                    Label(TextosCompartido.normal, systemImage: "bubble.left")
+                    Text(TextosCompartido.normalDetalle)
+                }
+                Button(action: compartido) {
+                    Label(TextosCompartido.compartido, systemImage: "person.2")
+                    Text(TextosCompartido.compartidoDetalle)
+                }
+                Button(action: unirse) {
+                    Label("Unirse con un código", systemImage: "qrcode.viewfinder")
+                    Text("Al chat compartido de otra persona")
+                }
+            }
+            Section {
+                BotonCapturar()
+                Button { GestorPinesIPad.compartido.panelAbierto.toggle() } label: {
+                    Label("Pines abiertos", systemImage: "pin")
+                }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .contentShape(Circle())
+                .cristal(Circle(), interactivo: true, tinte: Color.accentColor)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Chat nuevo")
     }
 }
 
@@ -269,49 +481,28 @@ struct BordeParaVolver: View {
 
 // MARK: - La lista
 
-/// La columna de los proyectos.
-struct ListaProyectos<Menu: View>: View {
+/// **La lista de chats**: todos, «Mensajes guardados» y el Asistente
+/// arriba, los archivados al final (plegados), y con algo buscado la
+/// seccion «Mensajes» de todos los chats debajo.
+struct ListaProyectos<MenuFila: View>: View {
     @ObservedObject var almacen: Almacen
-    @Binding var elegido: String?
-    /// Lo que va en el menu de cada fila (lo pone la seccion).
-    @ViewBuilder let menu: (FichaChat) -> Menu
-    @State private var filtro = ""
-    @State private var creando = false
-    @State private var nuevo = ""
-    /// El «+» pregunta primero: chat normal o compartido (Windows e3f1d60).
-    @State private var eligiendoTipo = false
-    @State private var nuevoCompartido = false
-    /// «No se pudo compartir el chat nuevo…», un rato.
-    @State private var aviso: String?
+    /// El que se ve en la columna de la derecha (iPad), marcado.
+    let elegido: String?
+    /// Lo escrito en la lupa (vacio sin ella).
+    let filtro: String
+    @Binding var marcando: Bool
+    let abrir: (String) -> Void
+    /// Lo que va en el menu de cada fila (lo pone la pantalla principal).
+    @ViewBuilder let menu: (FichaChat) -> MenuFila
     @ObservedObject private var chapas = ChapasDeCompartidos.compartidas
     @State private var verArchivados = false
     /// «Elegir varios»: los marcados (para compartirlos o borrarlos juntos).
-    @State private var marcando = false
     @State private var marcados: Set<String> = []
     @State private var preguntarBorrar = false
     @State private var verBorrados = false
     /// La seccion «Mensajes» de debajo: lo escrito, buscado en todos los
     /// chats (`Chat/BuscarEnTodosLosChats.swift`, Windows d106969).
     @StateObject private var enChats = MensajesDeLaLista()
-
-    /// El «…» de la lista: elegir varios, proyectos borrados y la biblioteca de audio.
-    private var menuMas: some View {
-        SwiftUI.Menu {
-            Button("Elegir varios", systemImage: "checkmark.circle") { empezarAMarcar(nil) }
-            Button("Proyectos borrados…", systemImage: "trash.slash") { verBorrados = true }
-            Button("Biblioteca de audio", systemImage: "music.note.list") {
-                BibliotecaAudio.abrir(almacen: almacen)
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Paleta.chat.circuloIcono)
-                .frame(width: 38, height: 38)
-                .background(Paleta.chat.circulo, in: Circle())
-                .contentShape(Circle())
-        }
-        .accessibilityLabel("Más")
-    }
     @ObservedObject private var logos = LogosProyecto.compartidos
 
     /// Sin mirar mayusculas ni tildes, en el nombre o la ultima linea
@@ -324,94 +515,46 @@ struct ListaProyectos<Menu: View>: View {
 
     private var visibles: [FichaChat] { almacen.chats.filter { !$0.archivado && casa($0) } }
     private var archivados: [FichaChat] { almacen.chats.filter { $0.archivado && casa($0) } }
+    /// Buscando, los archivados salen sin plegar (como Android: todos).
+    private var archivadosAbiertos: Bool { verArchivados || !filtro.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                CapsulaBuscar(texto: $filtro)
-                // Como la cabecera de Windows: solo sincronizar (Tareas, la
-                // galeria y el timeline estan en la pestana Funciones,
-                // Windows a274ac0).
-                // Gira mientras hay una vuelta y marca en rojo si fallo
-                // (`Sincro/GiroDeSincronizar.swift`, Windows 0470294).
-                BotonSincronizar { Navegacion.compartida.seccion = .aparatos }
-                menuMas
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 7)
-            Paleta.proyectos.separador.frame(height: 1)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(visibles, id: \.id) { chat in fila(chat) }
-                    if !archivados.isEmpty {
-                        Button {
-                            withAnimation(.easeOut(duration: 0.15)) { verArchivados.toggle() }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "archivebox")
-                                    .font(.system(size: 18))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 46, height: 46)
-                                    .background(Paleta.proyectos.apagado, in: Circle())
-                                Text("Archivados")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Paleta.proyectos.texto)
-                                Spacer()
-                                Text("\(archivados.count)")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Paleta.proyectos.apagado)
-                                Image(systemName: verArchivados ? "chevron.up" : "chevron.down")
-                                    .foregroundStyle(Paleta.proyectos.apagado)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(height: 62)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        if verArchivados {
-                            ForEach(archivados, id: \.id) { chat in fila(chat) }
-                        }
-                    }
-                    // Debajo de los chats, los mensajes de todos que llevan
-                    // lo escrito.
-                    SeccionMensajes(mensajes: enChats, chats: almacen.chats) { e in abrirMensaje(e) }
-                    if visibles.isEmpty, archivados.isEmpty, enChats.encontrados.isEmpty, !filtro.isEmpty {
-                        Text("Ningún proyecto con «\(filtro)»")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Paleta.proyectos.apagado)
-                            .padding(.top, 24)
-                    }
-                    // Que el ultimo no quede debajo del boton redondo.
-                    Color.clear.frame(height: 80)
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(visibles, id: \.id) { chat in fila(chat) }
+                if !archivados.isEmpty { filaArchivados }
+                if archivadosAbiertos {
+                    ForEach(archivados, id: \.id) { chat in fila(chat) }
                 }
+                // Debajo de los chats, los mensajes de todos que llevan
+                // lo escrito.
+                SeccionMensajes(mensajes: enChats, chats: almacen.chats) { e in
+                    Navegacion.compartida.irAlChat(e.chat, mensaje: e.mensaje)
+                }
+                if visibles.isEmpty, archivados.isEmpty, enChats.encontrados.isEmpty, !filtro.isEmpty {
+                    Text("Nada con «\(filtro)»")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Paleta.proyectos.apagado)
+                        .padding(.top, 24)
+                }
+                if filtro.isEmpty, !marcando {
+                    Button("Chats borrados…") { verBorrados = true }
+                        .font(.system(size: 13))
+                        .foregroundStyle(Paleta.proyectos.apagado)
+                        .padding(.top, 18)
+                }
+                // Que el ultimo no quede debajo del «+».
+                Color.clear.frame(height: 96)
             }
-            .refreshable { await almacen.cargarChats() }
         }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await almacen.cargarChats() }
         // Con el tema Cosmos, el cielo detras de la lista (`Sistema/CieloCosmos.swift`).
         .fondoCosmos(Paleta.proyectos.lista.ignoresSafeArea())
-        .overlay(alignment: .bottomTrailing) {
-            if !marcando {
-                BotonProyectoNuevo { eligiendoTipo = true }
-                    .padding(16)
-                    // Primero dos opciones (Windows e3f1d60, el usuario: «que
-                    // primero salgan dos opciones»): normal o compartido con
-                    // otras personas; despues, su nombre.
-                    .popover(isPresented: $eligiendoTipo, arrowEdge: .bottom) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            OpcionChatNuevo(simbolo: "folder", titulo: TextosCompartido.normal,
-                                            detalle: TextosCompartido.normalDetalle) { pedirNombre(compartido: false) }
-                            OpcionChatNuevo(simbolo: "person.2", titulo: TextosCompartido.compartido,
-                                            detalle: TextosCompartido.compartidoDetalle) { pedirNombre(compartido: true) }
-                        }
-                        .padding(8)
-                        .presentationCompactAdaptation(.popover)
-                    }
-            }
-        }
         .safeAreaInset(edge: .bottom) {
             if marcando { barraDeMarcados }
         }
-        .confirmationDialog(marcados.count == 1 ? "¿Borrar 1 proyecto?" : "¿Borrar \(marcados.count) proyectos?",
+        .confirmationDialog(marcados.count == 1 ? "¿Borrar 1 chat?" : "¿Borrar \(marcados.count) chats?",
                             isPresented: $preguntarBorrar, titleVisibility: .visible) {
             Button("Borrar los marcados", role: .destructive, action: borrarMarcados)
             Button("Cancelar", role: .cancel) {}
@@ -422,14 +565,15 @@ struct ListaProyectos<Menu: View>: View {
         .sheet(isPresented: $verBorrados) {
             NavigationStack {
                 VistaCopias(nucleo: almacen.nucleo) { [almacen] in Task { await almacen.cargarChats() } }
-                    .navigationTitle("Proyectos borrados")
+                    .navigationTitle("Chats borrados")
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cerrar") { verBorrados = false }
+                        }
+                    }
             }
         }
-        .overlay(alignment: .bottom) {
-            if let aviso { AvisoDelChat(texto: aviso).padding(.bottom, 90) }
-        }
-        .animation(.easeOut(duration: 0.15), value: aviso)
         // La chapa de compartido: al cambiar la lista (un chat nuevo, uno
         // que llego al entrar en un compartido) se vuelve a mirar.
         .onReceive(almacen.$chats) { _ in
@@ -437,13 +581,38 @@ struct ListaProyectos<Menu: View>: View {
             // Llego algo (o cambio un chat): la busqueda puesta se repite.
             enChats.releer()
         }
-        .onChange(of: filtro) { _, texto in enChats.escrito(texto, nucleo: almacen.nucleo) }
-        .alert(nuevoCompartido ? TextosCompartido.compartido : "Proyecto nuevo", isPresented: $creando) {
-            TextField("Nombre", text: $nuevo)
-            Button("Cancelar", role: .cancel) { nuevo = "" }
-            Button("Crear", action: crear)
-                .disabled(nuevo.trimmingCharacters(in: .whitespaces).isEmpty)
+        // Tambien al nacer con algo escrito (de vuelta de otra pestana).
+        .onChange(of: filtro, initial: true) { antes, texto in
+            if texto != antes || !texto.isEmpty { enChats.escrito(texto, nucleo: almacen.nucleo) }
         }
+    }
+
+    /// «Archivados · N», que pliega o despliega los archivados.
+    private var filaArchivados: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { verArchivados.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "archivebox")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Paleta.proyectos.texto)
+                    .frame(width: 46, height: 46)
+                    .background(Paleta.proyectos.buscador, in: Circle())
+                Text("Archivados")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Paleta.proyectos.texto)
+                Spacer()
+                Text("\(archivados.count)")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Paleta.proyectos.apagado)
+                Image(systemName: archivadosAbiertos ? "chevron.up" : "chevron.down")
+                    .foregroundStyle(Paleta.proyectos.apagado)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 62)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func fila(_ chat: FichaChat) -> some View {
@@ -452,8 +621,8 @@ struct ListaProyectos<Menu: View>: View {
             if marcando {
                 Image(systemName: marcado ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22))
-                    .foregroundStyle(marcado ? Paleta.proyectos.filaElegida : Paleta.proyectos.apagado)
-                    .padding(.leading, 10)
+                    .foregroundStyle(marcado ? Color.accentColor : Paleta.proyectos.apagado)
+                    .padding(.leading, 12)
                     .opacity(sePuedeMarcar(chat) ? 1 : 0.3)
             }
             FilaProyecto(chat: chat, elegida: !marcando && chat.id == elegido, logo: logos.logo(chat.id),
@@ -466,12 +635,12 @@ struct ListaProyectos<Menu: View>: View {
                 guard sePuedeMarcar(chat) else { return }
                 if marcado { marcados.remove(chat.id) } else { marcados.insert(chat.id) }
             } else {
-                elegido = chat.id
+                abrir(chat.id)
             }
         }
         .onAppear { logos.mirar(chat.id, nucleo: almacen.nucleo) }
         .contextMenu {
-            Button { elegido = chat.id } label: { Label("Abrir", systemImage: "bubble.left") }
+            Button { abrir(chat.id) } label: { Label("Abrir", systemImage: "bubble.left") }
             // Windows 22bf4dc: sustituye a «Poner/Quitar imagen de logo».
             Button { PeticionDeFoto.compartida.chat = chat.id } label: {
                 Label(TextosFoto.actuales.menu, systemImage: "person.crop.circle")
@@ -481,12 +650,6 @@ struct ListaProyectos<Menu: View>: View {
                 Button { empezarAMarcar(chat.id) } label: { Label("Elegir varios", systemImage: "checkmark.circle") }
             }
         }
-    }
-
-    /// **Abre el chat de un mensaje encontrado** llevado a el y resaltado:
-    /// el mismo salto que «Ver en el chat».
-    private func abrirMensaje(_ e: MensajeEncontrado) {
-        Navegacion.compartida.irAlChat(e.chat, mensaje: e.mensaje)
     }
 
     /// «Mensajes guardados» y el asistente no se borran ni se marcan.
@@ -509,13 +672,14 @@ struct ListaProyectos<Menu: View>: View {
     /// Los marcados, en el orden de la lista.
     private var fichasMarcadas: [FichaChat] { almacen.chats.filter { marcados.contains($0.id) } }
 
-    /// La barra de lo marcado, abajo: cuantos, Compartir y Borrar.
+    /// La barra de lo marcado, abajo y flotando en cristal: cuantos,
+    /// Compartir, Borrar y Cancelar.
     private var barraDeMarcados: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 18) {
             Text(marcados.count == 1 ? "1 marcado" : "\(marcados.count) marcados")
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Paleta.proyectos.texto)
-            Spacer()
+                .foregroundStyle(.primary)
+            Spacer(minLength: 4)
             Button {
                 HojaCompartir.abrir(.proyectos(fichasMarcadas), almacen: almacen)
             } label: { Label("Compartir", systemImage: "square.and.arrow.up") }
@@ -525,168 +689,35 @@ struct ListaProyectos<Menu: View>: View {
             }
             .foregroundStyle(.red)
             .disabled(marcados.isEmpty)
-            Button("Cancelar", action: dejarDeMarcar)
+            Button(action: dejarDeMarcar) { Label("Cancelar", systemImage: "xmark") }
                 .keyboardShortcut(.cancelAction)
         }
         .labelStyle(.iconOnly)
         .font(.system(size: 17))
+        .padding(.horizontal, 18)
+        .frame(height: 50)
+        .cristal()
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Paleta.proyectos.lista)
-        .overlay(alignment: .top) { Paleta.proyectos.separador.frame(height: 1) }
+        .padding(.bottom, 8)
     }
 
     /// «Borrar los marcados» (`proyecto-borrar-varios`): uno tras otro, y si
     /// el abierto estaba entre ellos, se cierra.
     private func borrarMarcados() {
         let ids = fichasMarcadas.filter(sePuedeMarcar).map(\.id)
-        if let e = elegido, ids.contains(e) { elegido = nil }
+        let nav = Navegacion.compartida
+        if let e = nav.chatAbierto, ids.contains(e) { nav.chatAbierto = nil }
         dejarDeMarcar()
         let almacen = self.almacen
-        Task {
+        _ = Task<Void, Never> {
             for id in ids { await almacen.borrarProyecto(id) }
         }
-    }
-
-    /// Elegido normal o compartido: se cierra el globo y se pide el nombre.
-    private func pedirNombre(compartido: Bool) {
-        nuevoCompartido = compartido
-        eligiendoTipo = false
-        // El aviso del nombre, cuando el globo ya se fue.
-        _ = Task<Void, Never> {
-            try? await Task.sleep(for: .milliseconds(350))
-            creando = true
-        }
-    }
-
-    private func crear() {
-        let nombre = nuevo.trimmingCharacters(in: .whitespaces)
-        nuevo = ""
-        guard !nombre.isEmpty else { return }
-        if nuevoCompartido {
-            _ = Task<Void, Never> { await crearCompartido(nombre) }
-            return
-        }
-        let almacen = self.almacen
-        Task {
-            let antes = Set(almacen.chats.map(\.id))
-            await almacen.crearChat(nombre: nombre)
-            // El nuevo, abierto (como Windows al crearlo).
-            if let f = almacen.chats.first(where: { !antes.contains($0.id) }) { elegido = f.id }
-        }
-    }
-}
-
-extension ListaProyectos {
-    /// **Chat compartido**: nace en `compartidos.json` conmigo dentro, se
-    /// abre y «Chats compartidos» (en Aparatos) ya invita a el (el codigo y
-    /// el QR), como Windows al ponerle nombre. Si no se pudo compartir queda
-    /// normal y se dice.
-    func crearCompartido(_ nombre: String) async {
-        let nucleo = almacen.nucleo
-        do {
-            let r = try await Task.detached(priority: .userInitiated) {
-                try nucleo.crearChatCompartido(nombre: nombre)
-            }.value
-            NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
-            await almacen.cargarChats()
-            elegido = r.ficha.id
-            chapas.releer(nucleo)
-            if r.compartido {
-                PeticionDeInvitar.compartida.ficha = r.ficha.id
-                Navegacion.compartida.seccion = .aparatos
-            } else {
-                avisar(TextosCompartido.nuevoError)
-            }
-        } catch {
-            avisar(textoDeError(error))
-        }
-    }
-
-    func avisar(_ texto: String) {
-        aviso = texto
-        _ = Task<Void, Never> {
-            try? await Task.sleep(for: .seconds(4))
-            if aviso == texto { aviso = nil }
-        }
-    }
-}
-
-/// El buscador de la lista: una capsula del color del buscador de Windows.
-struct CapsulaBuscar: View {
-    @Binding var texto: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
-                .foregroundStyle(Paleta.proyectos.apagado)
-            TextField("", text: $texto, prompt: Text("Buscar").foregroundStyle(Paleta.proyectos.apagado))
-                .textFieldStyle(.plain)
-                .font(.system(size: 15))
-                .foregroundStyle(Paleta.proyectos.texto)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !texto.isEmpty {
-                Button { texto = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Paleta.proyectos.apagado)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Vaciar")
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 38)
-        .background(Paleta.proyectos.buscador, in: Capsule())
-    }
-}
-
-/// Los botones redondos de junto al buscador: el disco dorado del movil
-/// (`circulo` y `circulo_icono` de Windows).
-struct BotonRedondoLista: View {
-    let simbolo: String
-    let ayuda: String
-    let accion: () -> Void
-
-    var body: some View {
-        Button(action: accion) {
-            Simbolo(nombre: simbolo, lado: 18)
-                .foregroundStyle(Paleta.chat.circuloIcono)
-                .frame(width: 38, height: 38)
-                .background(Paleta.chat.circulo, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.lift)
-        .accessibilityLabel(ayuda)
-    }
-}
-
-/// El boton redondo de proyecto nuevo, abajo a la derecha de la lista.
-struct BotonProyectoNuevo: View {
-    let accion: () -> Void
-
-    var body: some View {
-        Button(action: accion) {
-            Image(systemName: "plus")
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(Paleta.proyectos.contador, in: Circle())
-                .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.lift)
-        .accessibilityLabel("Proyecto nuevo")
-        .keyboardShortcut("n", modifiers: .command)
     }
 }
 
 /// Una fila de la lista: el avatar con su foto (o sus iniciales), el nombre y debajo
-/// la ultima linea (o cuantas hojas tiene); elegida, en azul con el texto
-/// blanco.
+/// la ultima linea (o cuantas hojas tiene); elegida (iPad), en la pastilla
+/// del color de lo puesto con el texto blanco.
 struct FilaProyecto: View {
     let chat: FichaChat
     let elegida: Bool
@@ -707,15 +738,15 @@ struct FilaProyecto: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarProyecto(chat: chat, logo: logo, lado: 46)
+            AvatarProyecto(chat: chat, logo: logo, lado: 50)
                 .overlay(alignment: .bottomTrailing) {
                     if compartido {
-                        ChapaCompartido(avatar: 46, aro: elegida ? Paleta.proyectos.filaElegida : Paleta.proyectos.lista)
+                        ChapaCompartido(avatar: 50, aro: elegida ? Paleta.proyectos.filaElegida : Paleta.proyectos.lista)
                     }
                 }
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(chat.nombre)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(elegida ? Color.white : Paleta.proyectos.texto)
                 Text(Self.debajo(chat))
                     .font(.system(size: 14))
@@ -732,9 +763,16 @@ struct FilaProyecto: View {
                     .background(elegida ? Color.white : Paleta.proyectos.contador, in: Capsule())
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 62)
-        .background(elegida ? Paleta.proyectos.filaElegida : .clear)
+        .padding(.horizontal, 12)
+        .frame(height: 66)
+        .background {
+            if elegida {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Paleta.proyectos.filaElegida)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+            }
+        }
         .contentShape(Rectangle())
         .hoverEffect(.highlight)
     }

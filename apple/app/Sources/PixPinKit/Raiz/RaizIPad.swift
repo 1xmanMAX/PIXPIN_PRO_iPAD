@@ -1,6 +1,14 @@
-// La ventana del iPad: la barra lateral con las secciones (lo que en Windows
-// son las ventanas de la bandeja) y, encima de todo, el visor a pantalla
-// completa y la capa de pines flotantes.
+// La ventana del iPad, **con la misma idea que el movil** (Android,
+// `ListaDeChats.kt`): dos columnas. A la izquierda la pantalla principal
+// (`VistaProyectos`: el interruptor Chat · Funciones, la lupa, Ajustes y
+// Sincronizar arriba, la lista o Funciones, el «+» abajo en el centro) y a
+// la derecha lo abierto: el chat, la funcion elegida (Tareas, Galeria,
+// Timeline, Lecciones), Ajustes o Aparatos. Sin barra lateral de
+// secciones. Encima de todo, el visor a pantalla completa y la capa de
+// pines flotantes.
+//
+// En ancho compacto (Slide Over, Split View estrecha, el iPhone), una sola
+// columna con la pila (`RaizIPhone`).
 
 import PixPinCore
 import SwiftUI
@@ -8,9 +16,8 @@ import SwiftUI
 public struct RaizIPad: View {
     @ObservedObject var entorno: EntornoApp
     @ObservedObject private var nav = Navegacion.compartida
-    @State private var columnas: NavigationSplitViewVisibility = .automatic
-    /// Compacto (el iPhone, o el iPad en Slide Over o Split View estrecha):
-    /// pestanas abajo como un movil (`RaizIPhone`) en vez de la barra lateral.
+    /// Las dos columnas siempre a la vista (como Telegram en el iPad).
+    @State private var columnas: NavigationSplitViewVisibility = .all
     @Environment(\.horizontalSizeClass) private var clase
 
     public init(entorno: EntornoApp) {
@@ -23,7 +30,7 @@ public struct RaizIPad: View {
                 if clase == .compact {
                     RaizIPhone(almacen: almacen, sincro: entorno.sincro)
                 } else {
-                    barraLateral(almacen)
+                    dosColumnas(almacen)
                 }
             }
             .overlay { CapaPines(almacen: almacen) }
@@ -39,32 +46,61 @@ public struct RaizIPad: View {
         .onOpenURL { url in AbrirDesdeFuera.abrir(url, entorno: entorno) }
     }
 
-    /// El iPad: la barra lateral con las secciones y la elegida al lado.
-    private func barraLateral(_ almacen: Almacen) -> some View {
+    /// El iPad: la pantalla principal a la izquierda y lo abierto a la derecha.
+    private func dosColumnas(_ almacen: Almacen) -> some View {
         NavigationSplitView(columnVisibility: $columnas) {
-            List(selection: $nav.seccion) {
-                ForEach(Seccion.allCases) { s in
-                    Label(s.titulo, systemImage: s.icono).tag(s)
+            VistaProyectos(almacen: almacen, sincro: entorno.sincro)
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(min: 330, ideal: 370, max: 440)
+                .background {
+                    // ⌘⇧1: capturar, como en la barra lateral de antes.
+                    Button("") { CapturadorIPad.compartido.capturar(.app) }
+                        .keyboardShortcut("1", modifiers: [.command, .shift])
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
+        } detail: {
+            ColumnaDerecha(almacen: almacen, sincro: entorno.sincro)
+        }
+        .navigationSplitViewStyle(.balanced)
+        // Las dos columnas, siempre (sin el boton de esconder la lista).
+        .onChange(of: columnas) { _, c in if c != .all { columnas = .all } }
+    }
+}
+
+/// **La columna de la derecha del iPad**: la seccion abierta (las de
+/// Funciones, Ajustes, Aparatos) o, en la pantalla principal, el chat sobre
+/// su papel.
+struct ColumnaDerecha: View {
+    @ObservedObject var almacen: Almacen
+    let sincro: Sincronizador?
+    @ObservedObject private var nav = Navegacion.compartida
+
+    var body: some View {
+        let s = nav.seccion ?? .proyectos
+        if s.seEmpuja || s.tienePilaPropia {
+            ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
+                .id(s)
+        } else {
+            ZStack {
+                PapelChat().ignoresSafeArea()
+                if let chat = nav.chatAbierto, almacen.chats.isEmpty || almacen.chats.contains(where: { $0.id == chat }) {
+                    VistaChat(almacen: almacen, chat: chat)
+                        .id(chat)
+                } else {
+                    PildoraDelPapel(texto: "Elige un chat")
                 }
             }
-            .navigationTitle("PixPin")
-            .safeAreaInset(edge: .bottom) {
-                BotonCapturar()
-                    .keyboardShortcut("1", modifiers: [.command, .shift])
-                    .padding(12)
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { BotonPinesAbiertos() }
-            }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
-        } detail: {
-            ContenidoSeccion(seccion: nav.seccion ?? .proyectos, almacen: almacen, sincro: entorno.sincro)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 }
 
-/// Lo que se ve de cada seccion (el mismo en la barra lateral del iPad y en
-/// las pestanas del iPhone).
+/// Lo que se ve de cada seccion (el mismo en la columna de la derecha del
+/// iPad y empujado o en su hoja en el iPhone). Buscar y Asistente ya no
+/// tienen sitio en la navegacion (la lupa y un chat de la lista), pero sus
+/// vistas siguen aqui por si se piden.
 struct ContenidoSeccion: View {
     let seccion: Seccion
     let almacen: Almacen
@@ -72,7 +108,7 @@ struct ContenidoSeccion: View {
 
     var body: some View {
         switch seccion {
-        case .proyectos: VistaProyectos(almacen: almacen)
+        case .proyectos: VistaProyectos(almacen: almacen, sincro: sincro)
         case .galeria: VistaGaleria(almacen: almacen)
         case .timeline: VistaTimeline(almacen: almacen)
         case .tareas: VistaTareas(almacen: almacen)

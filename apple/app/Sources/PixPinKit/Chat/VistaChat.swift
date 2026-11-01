@@ -842,10 +842,10 @@ public struct VistaChat: View {
 
 // MARK: - La cabecera
 
-/// La cabecera del chat, como Windows: sobre el papel, a la izquierda la
-/// flecha de volver (estrecho), en medio la pastilla del proyecto (el disco
-/// de la carpeta, el nombre y cuantas hojas) y a la derecha la de la lupa y
-/// el menu.
+/// La cabecera del chat, como Windows y Android: sobre el papel, flotando
+/// en cristal (`Raiz/Cristal.swift`), a la izquierda la flecha de volver
+/// (iPhone), en medio la pastilla del chat (el disco de la carpeta, el
+/// nombre y cuantas hojas) y a la derecha la de la lupa y el menu.
 struct CabeceraChat: View {
     let ficha: FichaChat?
     /// Compartido: cuantas personas (la chapa verde y «Compartido · N
@@ -869,16 +869,8 @@ struct CabeceraChat: View {
     var body: some View {
         HStack(spacing: 10) {
             if let alVolver {
-                Button(action: alVolver) {
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(Paleta.chat.pildoraTexto)
-                        .frame(width: 44, height: 44)
-                        .background(Paleta.chat.pildora, in: Circle())
-                        .overlay(Circle().strokeBorder(Paleta.chat.islaBorde, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Volver a los proyectos")
+                // La flecha de volver: un boton redondo de cristal.
+                BotonDeCristal("chevron.left", ayuda: "Volver a los chats", tamano: 44, accion: alVolver)
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -889,23 +881,23 @@ struct CabeceraChat: View {
                     .frame(width: 30, height: 30)
                     .background(Paleta.chat.carpeta, in: Circle())
                     .overlay(alignment: .bottomTrailing) {
-                        if personas != nil { ChapaCompartido(avatar: 30, aro: Paleta.chat.pildora) }
+                        if personas != nil { ChapaCompartido(avatar: 30, aro: Color(.systemBackground)) }
                     }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(ficha?.nombre ?? "")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Paleta.chat.pildoraTexto)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.primary)
                     Text(subtitulo)
                         .font(.system(size: 11))
-                        .foregroundStyle(Paleta.chat.pildoraSub)
+                        .foregroundStyle(Color.secondary)
                 }
                 .lineLimit(1)
             }
             .padding(.leading, 6)
             .padding(.trailing, 14)
             .frame(height: 44)
-            .background(Paleta.chat.pildora, in: Capsule())
-            .overlay(Capsule().strokeBorder(Paleta.chat.islaBorde, lineWidth: 1))
+            // La pastilla del chat, de cristal (Liquid Glass en iOS 26).
+            .cristal(interactivo: informacion != nil)
             // Tocar el nombre abre la ficha del chat (como el Mac y Telegram:
             // proyectos, fotos, videos, archivos y enlaces).
             .contentShape(Capsule())
@@ -946,11 +938,10 @@ struct CabeceraChat: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(Paleta.chat.pildoraTexto)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 4)
             .frame(height: 44)
-            .background(Paleta.chat.pildora, in: Capsule())
-            .overlay(Capsule().strokeBorder(Paleta.chat.islaBorde, lineWidth: 1))
+            .cristal()
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

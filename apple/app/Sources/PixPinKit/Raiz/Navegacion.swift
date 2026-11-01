@@ -1,11 +1,14 @@
-// La navegacion de la app del iPad: que seccion se ve en la barra lateral,
-// que chat esta abierto y que visor cubre la pantalla.
+// La navegacion de la app (iPhone y iPad): que pantalla se ve, que chat
+// esta abierto y que visor cubre la pantalla.
 //
-// En Windows y el Mac cada cosa es una ventana aparte (Proyectos, Galeria,
-// Timeline...) y cada documento un pin sin bordes. En el iPad:
+// Como Android (`ListaDeChats.kt`): la pantalla principal es la lista de
+// chats con el interruptor Chat · Funciones arriba (`enFunciones`), la lupa
+// (`buscando`), Ajustes y Sincronizar. Lo demas:
 //
-// - las ventanas de la barra comun son **secciones** de la barra lateral
-//   (`Seccion`), y con Stage Manager cada una se puede abrir en su ventana;
+// - las funciones de la rejilla (Tareas, Galeria, Timeline, Lecciones) son
+//   **secciones** que se empujan encima (iPhone) o van a la columna de la
+//   derecha (iPad); Ajustes y Aparatos, en una hoja (iPhone) o a la
+//   derecha (iPad);
 // - los documentos (lienzo, PDF, nota, hoja, plano, 3D...) se abren en un
 //   **visor a pantalla completa** (`Visor`) con la barra flotante comun, el
 //   equivalente del pin sin bordes de Windows;
@@ -16,9 +19,10 @@ import Foundation
 import PixPinCore
 import SwiftUI
 
-/// Las secciones de la barra lateral: las mismas ventanas que la bandeja de
-/// Windows abre (Proyectos, Galeria, Timeline, Tareas, Lecciones, Buscar,
-/// Asistente) mas Aparatos (sincronizar) y Ajustes.
+/// Las secciones: las mismas ventanas que la bandeja de Windows abre
+/// (Proyectos, Galeria, Timeline, Tareas, Lecciones, Buscar, Asistente) mas
+/// Aparatos (sincronizar) y Ajustes. Buscar y Asistente ya no tienen
+/// pantalla propia (`reconducida`): la lupa y un chat de la lista.
 public enum Seccion: String, CaseIterable, Identifiable, Sendable {
     case proyectos, galeria, timeline, tareas, lecciones, buscar, asistente, aparatos, ajustes
 
@@ -53,37 +57,107 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// **Lo que pide el arranque** con `-PixPinSeccion <nombre>` (lo usa
-    /// `herramientas/app.sh capturas` para fotografiar cada seccion): el
-    /// nombre de una seccion (sin mirar mayusculas ni tildes) o «funciones»,
-    /// que es Proyectos con la pestana Funciones puesta.
-    static func deArranque(_ nombre: String?) -> (seccion: Seccion, funciones: Bool)? {
+    /// `herramientas/app.sh capturas` para fotografiar cada pantalla), sin
+    /// mirar mayusculas ni tildes:
+    ///
+    /// - «proyectos» (o «chats»): la lista de chats;
+    /// - «chat»: el primer chat de la lista abierto;
+    /// - «buscar-abierto» (o «buscar»): la lista con la lupa abierta;
+    /// - «funciones»: la rejilla de Funciones;
+    /// - «tareas», «galeria», «timeline», «lecciones»: empujadas desde
+    ///   Funciones (con Funciones debajo);
+    /// - «asistente»: su chat (el Asistente es un chat de la lista);
+    /// - «aparatos», «ajustes».
+    static func deArranque(_ nombre: String?) -> PedidoDeArranque? {
         guard let bruto = nombre?.trimmingCharacters(in: .whitespacesAndNewlines), !bruto.isEmpty else { return nil }
         let n = bruto.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "es"))
         switch n {
-        case "funciones": return (.proyectos, true)
-        case "chats", "chat": return (.proyectos, false)
-        default: return Seccion(rawValue: n).map { ($0, false) }
+        case "proyectos", "chats", "lista": return PedidoDeArranque()
+        case "chat": return PedidoDeArranque(chat: .primero)
+        case "buscar", "buscar-abierto", "buscarabierto", "lupa": return PedidoDeArranque(buscando: true)
+        case "funciones": return PedidoDeArranque(funciones: true)
+        case "asistente": return PedidoDeArranque(chat: .asistente)
+        default:
+            guard let s = Seccion(rawValue: n) else { return nil }
+            return PedidoDeArranque(seccion: s, funciones: s.seEmpuja)
         }
     }
 
-    /// En el iPhone (ancho compacto), las que van en la barra de pestanas;
-    /// las demas, dentro de «Más».
-    static let principalesCompactas: [Seccion] = [.proyectos, .galeria, .tareas, .buscar]
+    /// Las que se abren **empujadas** encima de la pantalla principal (en el
+    /// iPhone con su «‹» para volver; en el iPad, en la columna de la
+    /// derecha): las de la rejilla de Funciones.
+    var seEmpuja: Bool { self == .galeria || self == .timeline || self == .tareas || self == .lecciones }
 
     /// Las que traen su propia `NavigationStack` (Ajustes y Aparatos): no se
-    /// meten dentro de otra.
+    /// meten dentro de otra. En el iPhone salen en una hoja; en el iPad, en
+    /// la columna de la derecha.
     var tienePilaPropia: Bool { self == .ajustes || self == .aparatos }
+
+    /// **Lo que ya no tiene sitio propio** en la navegacion (como Android):
+    /// «Buscar» es la lupa de la pantalla principal y el Asistente es un chat
+    /// de la lista. `nil`: la seccion se ve tal cual.
+    var reconducida: PedidoDeArranque? {
+        switch self {
+        case .buscar: PedidoDeArranque(buscando: true)
+        case .asistente: PedidoDeArranque(chat: .asistente)
+        default: nil
+        }
+    }
 }
 
-/// **La pestana del iPhone** que toca a una seccion: la suya si va en la
-/// barra de pestanas y si no «Más» (tambien sin seccion: la lista de Más).
-enum PestanaCompacta: Hashable {
-    case seccion(Seccion)
-    case mas
+/// Que chat abrir en cuanto la lista este cargada (lo pide el arranque o la
+/// seccion Asistente).
+public enum ChatPedido: Equatable, Sendable {
+    /// El primero de la lista.
+    case primero
+    /// El del Asistente.
+    case asistente
+}
 
-    static func de(_ s: Seccion?) -> PestanaCompacta {
-        guard let s, Seccion.principalesCompactas.contains(s) else { return .mas }
-        return .seccion(s)
+/// **Lo que se pide al arrancar** (o al ir a una seccion reconducida): que
+/// seccion, si con Funciones puesta, si con la lupa abierta y que chat.
+public struct PedidoDeArranque: Equatable, Sendable {
+    public var seccion: Seccion = .proyectos
+    public var funciones = false
+    public var buscando = false
+    public var chat: ChatPedido?
+
+    public init(seccion: Seccion = .proyectos, funciones: Bool = false, buscando: Bool = false, chat: ChatPedido? = nil) {
+        self.seccion = seccion
+        self.funciones = funciones
+        self.buscando = buscando
+        self.chat = chat
+    }
+}
+
+/// **Un paso de la pila de la pantalla principal** (iPhone): un chat o una
+/// seccion empujada. La pila sale del estado de `Navegacion` (`camino`) y,
+/// al volver atras, lo vuelve a poner (`aplicar`).
+enum PasoPrincipal: Hashable {
+    case chat(String)
+    case seccion(Seccion)
+
+    /// La pila que toca: el chat abierto y, encima, la seccion empujada (de
+    /// Tareas a su chat y vuelta, o del chat a Tareas).
+    static func camino(seccion: Seccion?, chat: String?) -> [PasoPrincipal] {
+        var p: [PasoPrincipal] = []
+        if let chat { p.append(.chat(chat)) }
+        if let seccion, seccion.seEmpuja { p.append(.seccion(seccion)) }
+        return p
+    }
+
+    /// Lo que queda tras volver atras (o lo que pida la pila): la seccion
+    /// empujada que siga en ella (o la lista) y el chat que siga en ella.
+    static func estado(de camino: [PasoPrincipal]) -> (seccion: Seccion, chat: String?) {
+        var seccion = Seccion.proyectos
+        var chat: String?
+        for paso in camino {
+            switch paso {
+            case let .chat(c): chat = c
+            case let .seccion(s): seccion = s
+            }
+        }
+        return (seccion, chat)
     }
 }
 
@@ -129,15 +203,18 @@ public enum Visor: Identifiable {
 public final class Navegacion: ObservableObject {
     public static let compartida: Navegacion = {
         let n = Navegacion()
-        // `-PixPinSeccion <nombre>`: abre al arrancar esa seccion.
+        // `-PixPinSeccion <nombre>`: abre al arrancar esa pantalla.
         if let pedido = Seccion.deArranque(UserDefaults.standard.string(forKey: "PixPinSeccion")) {
-            n.seccion = pedido.seccion
-            n.funcionesPedidas = pedido.funciones
+            n.atender(pedido)
         }
         return n
     }()
 
-    /// La seccion elegida en la barra lateral.
+    /// La seccion a la vista: `.proyectos` es la pantalla principal (la
+    /// lista de chats o Funciones); las de Funciones se empujan encima (iPhone)
+    /// o van a la columna de la derecha (iPad); Ajustes y Aparatos, en una
+    /// hoja (iPhone) o a la derecha (iPad). `nil` vale lo mismo que
+    /// `.proyectos`. Buscar y Asistente se reconducen (`Seccion.reconducida`).
     @Published public var seccion: Seccion? = .proyectos
     /// El chat abierto en Proyectos (su `id`).
     @Published public var chatAbierto: String?
@@ -146,9 +223,15 @@ public final class Navegacion: ObservableObject {
     @Published public var saltoAMensaje: (chat: String, mensaje: String)?
     /// El visor a pantalla completa (o nada).
     @Published public var visor: Visor?
-    /// Que Proyectos abra con la pestana Funciones puesta (lo pide el
-    /// arranque con `-PixPinSeccion funciones`; Proyectos lo atiende y lo baja).
-    @Published public var funcionesPedidas = false
+    /// El interruptor Chat · Funciones de la pantalla principal: Funciones
+    /// puesta.
+    @Published public var enFunciones = false
+    /// La lupa de la pantalla principal abierta (el buscador con sus
+    /// pestanas debajo de la cabecera).
+    @Published public var buscando = false
+    /// Un chat que abrir en cuanto la lista este cargada (el arranque, el
+    /// Asistente); lo atiende y lo baja la pantalla principal.
+    @Published public var chatPedido: ChatPedido?
 
     public init() {}
 
@@ -159,6 +242,21 @@ public final class Navegacion: ObservableObject {
     public func abrirEnOtraVentana(_ visor: Visor) { VentanasDeVisor.abrir(visor) }
 
     public func cerrarVisor() { visor = nil }
+
+    /// Pone lo pedido (el arranque o una seccion reconducida).
+    public func atender(_ pedido: PedidoDeArranque) {
+        seccion = pedido.seccion
+        enFunciones = pedido.funciones
+        buscando = pedido.buscando
+        if pedido.chat != nil { chatPedido = pedido.chat }
+    }
+
+    /// Una funcion de la rejilla (Tareas, Galeria, Timeline, Lecciones):
+    /// empujada encima de Funciones.
+    public func abrirFuncion(_ s: Seccion) {
+        enFunciones = true
+        seccion = s
+    }
 
     /// Abrir un chat (y, si se da, ir a un mensaje): pasa a Proyectos.
     public func irAlChat(_ chat: String, mensaje: String? = nil) {
