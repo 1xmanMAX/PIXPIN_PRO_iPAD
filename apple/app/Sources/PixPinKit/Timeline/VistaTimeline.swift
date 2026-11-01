@@ -36,9 +36,8 @@ public struct VistaTimeline: View {
             Cabecera("Timeline", subtitulo: subtitulo,
                      buscador: BuscadorCabecera($modelo.consulta,
                                                 pista: modelo.pestana == .lecciones ? "Buscar en las lecciones" : "Buscar en el timeline")) {
-                SegmentosCabecera(ModeloTimeline.Pestana.allCases.map { ($0, $0.rotulo) },
-                                  eleccion: Binding(get: { modelo.pestana },
-                                                    set: { p in _ = Task<Void, Never> { await modelo.cambiar(a: p) } }))
+                // En el iPhone las pestanas van en su fila, debajo.
+                if clase != .compact { segmentos }
                 if modelo.pestana != .lecciones {
                     BotonCabecera(icono: exportando ? "hourglass" : "square.and.arrow.up", ayuda: "Exportar lo que se ve") {
                         preguntarFormato = true
@@ -49,6 +48,14 @@ public struct VistaTimeline: View {
                         Button("Como PDF") { exportar(pdf: true) }
                     }
                 }
+            }
+            if clase == .compact {
+                segmentos
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Paleta.v2.fondo)
+                    .environment(\.colorScheme, .dark)
             }
             HStack(spacing: 0) {
                 if clase != .compact, modelo.pestana != .lecciones {
@@ -97,6 +104,13 @@ public struct VistaTimeline: View {
             .opacity(0)
             .allowsHitTesting(false)
         }
+    }
+
+    /// Hoy, Momentos, Estado y Lecciones.
+    private var segmentos: some View {
+        SegmentosCabecera(ModeloTimeline.Pestana.allCases.map { ($0, $0.rotulo) },
+                          eleccion: Binding(get: { modelo.pestana },
+                                            set: { p in _ = Task<Void, Never> { await modelo.cambiar(a: p) } }))
     }
 
     private var subtitulo: String {

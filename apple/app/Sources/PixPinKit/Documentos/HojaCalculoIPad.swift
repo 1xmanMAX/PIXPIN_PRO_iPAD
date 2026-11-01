@@ -441,6 +441,7 @@ struct VistaHojaIPad: View {
     /// La tinta, los marcadores y los graficos (`TintaHojaIPad.swift`).
     @StateObject private var tinta: ControladorTintaHoja
     @State private var compartiendo = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     init(modelo: ModeloHojaIPad, titulo: String, nucleo: Nucleo, fichero: URL?) {
         self.modelo = modelo
@@ -460,7 +461,13 @@ struct VistaHojaIPad: View {
                     modelo.editando.toggle()
                     escribiendo = false
                 } label: {
-                    Label(modelo.editando ? "Ver" : "Editar", systemImage: modelo.editando ? "eye" : "pencil")
+                    // En el iPhone, solo el icono (cabe el titulo).
+                    if clase == .compact {
+                        Image(systemName: modelo.editando ? "eye" : "pencil")
+                            .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
+                    } else {
+                        Label(modelo.editando ? "Ver" : "Editar", systemImage: modelo.editando ? "eye" : "pencil")
+                    }
                 }
                 .help(modelo.editando ? "Dejar de editar" : "Editar la hoja")
                 Button { modelo.copiar() } label: { Image(systemName: "doc.on.doc") }

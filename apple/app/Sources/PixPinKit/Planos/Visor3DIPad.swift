@@ -1003,6 +1003,7 @@ public struct Visor3DIPad: View {
     let nucleo: Nucleo
     @StateObject private var visor: VisorModelo3D
     @ObservedObject private var noche = ModoNoche.compartido
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(url: URL, titulo: String, nucleo: Nucleo) {
         self.url = url
@@ -1020,7 +1021,7 @@ public struct Visor3DIPad: View {
                     .ignoresSafeArea()
             }
             if let m = visor.modeloAnotar {
-                BarrasLienzoEncima(modelo: m, arriba: 58) { visor.vista?.tinta.setNeedsDisplay() }
+                BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.tinta.setNeedsDisplay() }
                 ImagenAlAnotar(modelo: m) { visor.vista?.tinta.meterImagen($0) }
             }
             BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo,
@@ -1042,11 +1043,58 @@ public struct Visor3DIPad: View {
 
     @ViewBuilder private var botones: some View {
         Group {
-            botonesDeVista
-            botonesDeMarcar
-            menuMas
+            if clase == .compact {
+                botonesCompactos
+            } else {
+                botonesDeVista
+                botonesDeMarcar
+                menuMas
+            }
         }
         .disabled(visor.datos == nil)
+    }
+
+    /// **En el iPhone**: ver entero y el panel a la vista; lo demas, en «⋯».
+    @ViewBuilder private var botonesCompactos: some View {
+        Button { visor.encuadrar() } label: { Image(systemName: "viewfinder") }
+            .help("Ver el modelo entero (F)")
+        Button { visor.verPanel.toggle() } label: { Image(systemName: "sidebar.right") }
+            .foregroundStyle(visor.verPanel ? Paleta.v2.acento : Color.primary)
+            .help("Niveles y categorías (L)")
+        Menu {
+            Section {
+                Button { visor.planta() } label: { Label("Planta: desde arriba", systemImage: "square.grid.3x3.topleft.filled") }
+                Button { visor.aristas.toggle() } label: {
+                    Label("Aristas", systemImage: visor.aristas ? "checkmark" : "cube.transparent")
+                }
+                Button { visor.conCorte.toggle() } label: {
+                    Label("Caja de sección", systemImage: visor.conCorte ? "checkmark" : "square.split.bottomrightquarter")
+                }
+                if visor.elegido != nil || visor.filtro.aislado != nil {
+                    Button { visor.aislar() } label: {
+                        Label(visor.filtro.aislado == nil ? "Aislar lo elegido" : "Ver todo", systemImage: "scope")
+                    }
+                }
+                if !visor.vistas.isEmpty {
+                    Menu {
+                        ForEach(Array(visor.vistas.prefix(9).enumerated()), id: \.offset) { i, n in
+                            Button("\(i + 1)  \(n)") { visor.irAVista(i) }
+                        }
+                    } label: { Label("Vistas guardadas", systemImage: "camera.viewfinder") }
+                }
+            }
+            Section {
+                Button { visor.ponerMarcador() } label: { Label("Marcador aquí", systemImage: "bookmark") }
+                Button { visor.alternarAnotar() } label: {
+                    Label(visor.modeloAnotar != nil ? "Terminar de anotar" : "Anotar sobre esta vista",
+                          systemImage: "pencil.tip.crop.circle")
+                }
+                Button { visor.alternarMarcos3D() } label: {
+                    Label("Marcos para imprimir", systemImage: visor.marcos3d.activo ? "checkmark" : "rectangle.dashed")
+                }
+            }
+            opcionesMas
+        } label: { Image(systemName: "ellipsis.circle") }
     }
 
     /// Marcador, anotar encima y los marcos numerados.
@@ -1065,6 +1113,12 @@ public struct Visor3DIPad: View {
     /// Exportar e imprimir.
     private var menuMas: some View {
         Menu {
+            opcionesMas
+        } label: { Image(systemName: "ellipsis.circle") }
+    }
+
+    /// Lo de dentro del menu (tambien en el «⋯» del iPhone).
+    @ViewBuilder private var opcionesMas: some View {
             Button { visor.imprimirMarcos3D() } label: {
                 Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve…" : "Imprimir los marcos…", systemImage: "printer")
             }
@@ -1083,7 +1137,6 @@ public struct Visor3DIPad: View {
                     Label("Borrar los marcos", systemImage: "rectangle.dashed")
                 }
             }
-        } label: { Image(systemName: "ellipsis.circle") }
     }
 
     /// Ver entero, planta, aristas, caja, aislar, vistas y el panel.

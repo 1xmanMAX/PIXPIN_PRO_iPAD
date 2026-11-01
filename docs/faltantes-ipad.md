@@ -386,6 +386,65 @@ este documento.
 
 ---
 
+## iPhone (1-nov-2026)
+
+La app es universal: lo nuevo va detrás de la clase horizontal compacta (el iPad no cambia).
+
+### iPhone · Organizar, Ajustes, Aparatos y sistema (Tareas, Horario, Lecciones, Ajustes, Sincro, Avisos, Automatizaciones, Pedidos)
+
+| Pantalla | En compacto (iPhone) | Estado |
+|---|---|---|
+| Tareas · barra | Barra con título y un botón (Releer; en Horario un «⋯» con Domingo, nota de voz, calendario y Como texto); debajo, las tres vistas a lo ancho y el buscador | ✅ |
+| Tareas · caja de apuntar | Pista corta, «Dónde» en un menú de icono, «Apuntar» con solo la flecha | ✅ |
+| Tareas · Tarjetas | Rejilla adaptable de 1–2 columnas (`minimum: 150`) | ✅ |
+| Tareas · Kanban | Columnas de lado con desplazamiento horizontal que encaja, cada una del 85 % del ancho (`KanbanDeLado`), con su propio scroll vertical; arrastrar entre columnas sigue | ✅ |
+| Tareas · Horario | 1 o 3 días a la vez (3: hoy en medio) con ‹ ›, pasar el dedo por los días o tocar la fecha para volver a hoy; asignaturas en una fila de chapitas (tocar para elegir, arrastrar), la lista entera con su botón | ✅ |
+| Horario · nota de voz | La hoja de grabar a media altura | ✅ |
+| Llamada de clase | A pantalla completa (como Android) en vez de la tarjeta de 360 | ✅ |
+| Lecciones | Sin columnas: la lista y la ficha en una hoja (tocar la fila la abre); «+» sin rótulo; los botones de repaso en dos filas si no caben. `VentanaLecciones` (la del Mac, sin uso) hace lo mismo en compacto | ✅ |
+| Ajustes | Ya era `Form` (cabe); «Este iPhone» en vez de «Este iPad» | ✅ |
+| Aparatos | «Este iPhone»; hoja del nombre a lo ancho; código del grupo que encoge; QR del grupo que cabe; direcciones recordadas con «⋯» (Probar / Olvidar); en «Enviar y recibir», los tres botones uno bajo otro si no caben | ✅ |
+| Hojas de ancho fijo de Sincro | «X quiere enviarte», «Elige el proyecto», «¿Qué sincronizar?», Copias: `anchoDeHoja` (fijo en el iPad, a lo ancho en el móvil) | ✅ |
+| Automatizaciones · editor | Hoja a lo ancho; «Cuándo» en un menú; días que caben; etiquetas encima del campo; los botones de cada paso en «⋯» | ✅ |
+| Avisos y tarjetas de pedidos | Con margen a la izquierda; la tarjeta de pedidos hasta 340 (menos si no cabe) | ✅ |
+| Pendiente | Los textos que dicen «iPad» en las explicaciones de Ajustes y Sincro (salvo los de arriba); el Horario con la semana entera con scroll horizontal (solo 1 o 3 días); probarlo en un iPhone de verdad | ⏳ |
+
+### iPhone · Raíz, Proyectos, Chat, Buscar, Asistente y Compartir
+
+| Pantalla | En compacto (iPhone) | Estado |
+|---|---|---|
+| Raíz | `RaizIPhone`: pestañas abajo (Proyectos, Galería, Tareas, Buscar y «Más»); en «Más», Timeline, Lecciones y Asistente se abren en pila, Aparatos y Ajustes (traen su `NavigationStack`) en su sitio con «‹ Más» encima; capturar y pines abiertos en «Más». La sección sigue siendo `Navegacion.seccion` (Funciones, Buscar, sincronizar o un enlace cambian de pestaña) | ✅ |
+| Arranque | `-PixPinSeccion <sección>` (proyectos, funciones, tareas, galeria, timeline, lecciones, buscar, asistente, aparatos, ajustes; sin mirar mayúsculas ni tildes) abre esa sección; «funciones» abre Proyectos con la pestaña Funciones | ✅ |
+| Visores (`BarraVisorIPad`) | Dos filas: icono y nombre, «⋯» (modo noche, fijar como pin) y ✕; debajo, los botones del visor en una tira que se desplaza | ✅ |
+| Lista de chats → chat | O la lista o el chat a pantalla entera (sin barra de navegación ni pestañas), con ← y deslizando desde el borde izquierdo para volver | ✅ |
+| Burbujas | Hasta el 86 % del ancho (`MedidasChatCompacto`); fotos, páginas, tarjetas de grabación, regla y álbum de la nota y tarjetas del asistente sin salirse | ✅ |
+| Barra de escribir · adjuntar | La hoja de adjuntar abajo a lo ancho (media pantalla, «Cerrar»), baldosas que se reparten | ✅ |
+| Barra de elegidos | Más junta, la cuenta sola y ✕ en vez de «Cancelar» | ✅ |
+| Foto del chat | 360 × 620 si cabe; si no, a lo ancho y desplazándose (`ViewThatFits`) | ✅ |
+| Carpeta de páginas | Rejilla de dos por fila cuando es estrecha | ✅ |
+| Ficha del chat, menú del mensaje, Chat · Funciones | Ya cabían (hoja a lo ancho, pestañas que se desplazan, menú del sistema; la rejilla de Funciones se reparte sola con `rejillaDeFunciones`) | ✅ |
+| Buscar | Sin la barra de navegación vacía; sin la pastilla de la acción en cada fila (tocar la fila lo hace); márgenes menores | ✅ |
+| Asistente | Las conversaciones en una hoja (botón de lista), Automatizaciones y Claves en «⋯», «Nueva» con solo el icono | ✅ |
+| Hoja de Compartir | El pie con Copiar, Guardar e Imprimir en icono si no caben con su título | ✅ |
+| Pendiente | Probarlo en un iPhone de verdad (capturas de la CI); la lista → chat no es una `NavigationStack` de verdad (gesto propio en el borde, no el del sistema) | ⏳ |
+
+### iPhone · Voz, Lienzo, Documentos, Planos, Captura, Pines, Galería y Timeline
+
+| Pantalla | En compacto (iPhone) | Estado |
+|---|---|---|
+| Estudiar la clase | Una columna: lo que se ve (16:9) con la barra del tiempo, el minuto debajo y los mandos en iconos; debajo, un selector Texto · Fotos · Marcas (como Android). Pulsar «Marcador» salta a Marcas; la pastilla del zoom cabe. «Anotar» de la barra, solo el lápiz | ✅ |
+| Grabar la clase | Márgenes menores; los tres botones de la foto a 100; «Terminar» a 220; reloj más pequeño | ✅ |
+| Ventanitas de voz (Conversación, Pronunciar, Leer en voz alta) | `BotonVentanita` encoge en compacto (su ancho es el máximo): ninguna fila se sale; Conversación con dos fichas por fila; Pronunciar sin el título cuando hay texto | ✅ |
+| Lienzo · barra | Una fila con lo esencial que quepa (lápiz, elegir, deshacer, goma, formas, texto…; `BotonBarraLienzo.compacta`), la paleta del estilo y el resto en «⋯» (cada grupo en su sección, las figuras en un submenú). Vale también al anotar planos y modelos 3D | ✅ |
+| Lienzo · panel de estilo | En una hoja (`HojaEstiloLienzo`, media pantalla, «Listo») en vez de flotar al lado | ✅ |
+| Lienzo · dedo | En un iPhone (`DedoSinLapiz.esTelefono`, por `hw.machine`) el dedo pinta siempre y la vista se mueve con dos (como `.anyInput` de PencilKit sin lápiz); fuera el botón «Dibujar con el dedo». En los documentos «Dibujar con el dedo» viene puesto | ✅ |
+| Visores (PDF/Word/PowerPoint, Word/EPUB reflujo, nota, hoja, plano, 3D) | Botones en «⋯» salvo uno o dos; el riel de la tinta se desliza si no cabe de alto (`RielDeslizable`); los comentarios de la nota en una hoja; los márgenes de arriba cuentan con la barra de dos filas (`AltoBarraVisor`) | ✅ |
+| Captura · editor | Las barras (anotar, acciones, recorte) se deslizan de lado; sin las medidas de la foto | ✅ |
+| Pines | Un pin no nace más grande que la pantalla (`ReglasCapa.encogido`: el vídeo de 480 en el iPhone); el elegir marcador del lienzo, en globo | ✅ |
+| Galería | Dos columnas (mínimo 140); la barra de las elegidas en iconos; la cabecera común en dos filas (título y botones en icono; el buscador debajo) | ✅ |
+| Timeline | Las pestañas en su fila bajo la cabecera; sin la columna de días | ✅ |
+| Pendiente | Los textos que dicen «iPad» (p. ej. «El iPad no deja grabar el sonido…»); Diapositivas, la mesa de captura y la capa de pines sin repasar a fondo; las hojas `formSheet` de UIKit (biblioteca de audio, voz en el chat, texto sacado) salen a lo alto entero; probarlo en un iPhone de verdad | ⏳ |
+
 ## Cómo se hizo
 
 - Funciones de Windows: `README.md`, `apps/pixpin/src/` (cabeceras `//!` de cada módulo,

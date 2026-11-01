@@ -586,6 +586,7 @@ struct EditorTextoIPad: View {
     @EnvironmentObject private var nav: Navegacion
     @State private var sinVoz = false
     @State private var fotoElegida: PhotosPickerItem?
+    @Environment(\.horizontalSizeClass) private var clase
 
     private var claveVoz: String { fichero?.path ?? modelo.claveDeVoz }
 
@@ -603,12 +604,23 @@ struct EditorTextoIPad: View {
                            }) {
                 Button { modelo.buscar() } label: { Image(systemName: "magnifyingglass") }
                     .help("Buscar (⌘F)")
-                Button {
-                    if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
-                } label: {
-                    Image(systemName: voz.suena(claveVoz) && voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
+                if clase == .compact {
+                    // En el iPhone: escuchar y compartir, en «⋯».
+                    Menu {
+                        Button {
+                            if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
+                        } label: { Label("Escuchar desde el cursor", systemImage: "speaker.wave.2") }
+                        ShareLink(item: modelo.texto) { Label("Compartir el texto", systemImage: "square.and.arrow.up") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .help("Más")
+                } else {
+                    Button {
+                        if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
+                    } label: {
+                        Image(systemName: voz.suena(claveVoz) && voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
+                    }
+                    .help("Escuchar desde el cursor")
                 }
-                .help("Escuchar desde el cursor")
                 if modelo.comentarios != nil {
                     Button { modelo.viendoComentarios.toggle() } label: {
                         Image(systemName: modelo.viendoComentarios ? "text.bubble.fill" : "text.bubble")
@@ -625,8 +637,10 @@ struct EditorTextoIPad: View {
                     .help("Comentarios")
                     .accessibilityLabel("Comentarios, \(modelo.abiertos) abiertos")
                 }
-                ShareLink(item: modelo.texto) { Image(systemName: "square.and.arrow.up") }
-                    .help("Compartir el texto")
+                if clase != .compact {
+                    ShareLink(item: modelo.texto) { Image(systemName: "square.and.arrow.up") }
+                        .help("Compartir el texto")
+                }
             }
             if modelo.markdown {
                 BarraMarkdownIPad(modelo: modelo)
@@ -649,11 +663,26 @@ struct EditorTextoIPad: View {
                             }
                         }
                     }
-                if modelo.viendoComentarios, modelo.comentarios != nil {
+                // En el iPhone los comentarios van en una hoja (abajo).
+                if clase != .compact, modelo.viendoComentarios, modelo.comentarios != nil {
                     Divider()
                     PanelComentariosNotaIPad(modelo: modelo)
                 }
             }
+        }
+        .sheet(isPresented: Binding(get: { clase == .compact && modelo.viendoComentarios && modelo.comentarios != nil },
+                                    set: { if !$0 { modelo.viendoComentarios = false } })) {
+            NavigationStack {
+                // El panel ya lleva su titulo «Comentarios».
+                PanelComentariosNotaIPad(modelo: modelo, ancho: nil)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Listo") { modelo.viendoComentarios = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: Binding(get: { modelo.editandoTabla != nil },
                                     set: { if !$0 { modelo.editandoTabla = nil } })) {

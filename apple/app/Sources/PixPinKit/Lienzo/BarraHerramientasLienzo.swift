@@ -150,13 +150,57 @@ struct BarraHerramientasLienzo: View {
     /// Los botones (los del lienzo, o `barraDeCaptura` en la captura).
     var botones = BotonBarraLienzo.barra
     var corte = BotonBarraLienzo.barra.count
+    /// Lo que hay de ancho para la barra (solo lo mira la del iPhone).
+    var ancho: CGFloat = 343
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         let tema = TemaBarraLienzo.de(modelo)
         // Sin lo apagado en Ajustes → Lienzo.
         let (botones, corte) = BotonBarraLienzo.visibles(self.botones, corte: self.corte, ocultas: modelo.ocultas)
+        if clase == .compact {
+            compacta(botones, tema: tema)
+        } else {
+            entera(botones, corte: corte, tema: tema)
+        }
+    }
+
+    /// Si el panel de estilo tiene algo que hacer (lo mismo que lo ensena
+    /// al lado en el iPad).
+    private var hayEstilo: Bool {
+        modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta)
+    }
+
+    /// **En el iPhone**: una fila con lo esencial, la paleta del estilo (si
+    /// hay estilo que cambiar: abre su hoja) y el resto en «⋯».
+    private func compacta(_ botones: [BotonBarraLienzo], tema: TemaBarraLienzo) -> some View {
+        let (vista, menu) = BotonBarraLienzo.compacta(botones, ancho: ancho, extra: 2)
+        return HStack(spacing: MedidasBarraLienzo.hueco) {
+            ForEach(vista, id: \.self) { b in boton(b, tema: tema) }
+            if hayEstilo {
+                Button { modelo.desplegado = nil; modelo.estiloEnHoja = true } label: {
+                    Image(systemName: "paintpalette")
+                        .font(.system(size: 17))
+                        .foregroundStyle(tema.icono)
+                        .frame(width: MedidasBarraLienzo.lado, height: MedidasBarraLienzo.lado)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Estilo")
+            }
+            if !menu.isEmpty {
+                MenuRestoLienzo(modelo: modelo, botones: menu, tema: tema)
+            }
+        }
+        .padding(MedidasBarraLienzo.relleno)
+        .modifier(IslaLienzo(tema: tema))
+        .fixedSize()
+    }
+
+    /// La barra de siempre, en una o dos filas.
+    private func entera(_ botones: [BotonBarraLienzo], corte: Int, tema: TemaBarraLienzo) -> some View {
         let n = botones.count
-        VStack(alignment: .leading, spacing: MedidasBarraLienzo.relleno) {
+        return VStack(alignment: .leading, spacing: MedidasBarraLienzo.relleno) {
             fila(0..<min(corte, n), botones, tema: tema)
             if corte < n { fila(corte..<n, botones, tema: tema) }
         }
@@ -355,6 +399,21 @@ struct MenuFigurasLienzo: View {
 
     var body: some View {
         Menu {
+            Self.opciones(modelo)
+        } label: {
+            IconoLienzoVista(icono: .library, lado: MedidasBarraLienzo.icono, color: tema.icono)
+                .frame(width: MedidasBarraLienzo.lado, height: MedidasBarraLienzo.lado)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture().onEnded { modelo.desplegado = nil })
+        .help("Figuras: gráfica, tabla, plano y las guardadas")
+        .accessibilityLabel("Figuras")
+    }
+
+    /// Lo de dentro del menu (tambien va en el «⋯» del iPhone).
+    @ViewBuilder static func opciones(_ modelo: ModeloEditorLienzo) -> some View {
             Button("Gráfica de una función…") { modelo.pedirGrafica() }
             Button("Tabla en blanco…") { modelo.pedirTablaEnBlanco() }
             Button("Pegar tabla (de Excel)") { modelo.pegarTabla() }
@@ -379,16 +438,88 @@ struct MenuFigurasLienzo: View {
                     Button("Guardar lo elegido como figura…") { modelo.guardarComoFigura() }
                 }
             }
+    }
+}
+
+/// **El «⋯» de la barra del iPhone**: lo que no cabe a la vista, en un menu
+/// del sistema; cada grupo en su seccion, con la puesta marcada.
+struct MenuRestoLienzo: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+    let botones: [BotonBarraLienzo]
+    let tema: TemaBarraLienzo
+
+    var body: some View {
+        Menu {
+            ForEach(botones, id: \.self) { b in opcion(b) }
         } label: {
-            IconoLienzoVista(icono: .library, lado: MedidasBarraLienzo.icono, color: tema.icono)
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(tema.icono)
                 .frame(width: MedidasBarraLienzo.lado, height: MedidasBarraLienzo.lado)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .simultaneousGesture(TapGesture().onEnded { modelo.desplegado = nil })
-        .help("Figuras: gráfica, tabla, plano y las guardadas")
-        .accessibilityLabel("Figuras")
+        .accessibilityLabel("Más herramientas")
+    }
+
+    @ViewBuilder private func opcion(_ b: BotonBarraLienzo) -> some View {
+        switch b {
+        case let .herramienta(id):
+            if let h = HerramientaLienzo.con(id: id) {
+                fila(h) { if h.accion { modelo.hacer(id) } else { modelo.elegir(id) } }
+            }
+        case let .grupo(g):
+            Section(g.titulo) {
+                ForEach(g.miembros(sin: modelo.ocultas)) { h in
+                    fila(h) { modelo.elegirDelDesplegable(h.id) }
+                }
+            }
+        case .figuras:
+            Menu("Figuras") { MenuFigurasLienzo.opciones(modelo) }
+        case .deshacer:
+            Button { modelo.deshacer() } label: { Label("Deshacer", systemImage: "arrow.uturn.backward") }
+        case .rehacer:
+            Button { modelo.rehacer() } label: { Label("Rehacer", systemImage: "arrow.uturn.forward") }
+        case .salir:
+            Button { modelo.cerrarVentana() } label: { Label("Cerrar", systemImage: "xmark") }
+        }
+    }
+
+    /// Una herramienta: su nombre, con la marca si es la puesta.
+    private func fila(_ h: HerramientaLienzo, _ accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            if !h.accion, h.id == modelo.herramienta {
+                Label(h.titulo, systemImage: "checkmark")
+            } else {
+                Text(h.titulo)
+            }
+        }
+    }
+}
+
+/// **La hoja del estilo en el iPhone**: el mismo panel de al lado, con su
+/// titulo y «Listo».
+struct HojaEstiloLienzo: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                PanelEstiloLienzo(modelo: modelo)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+            .navigationTitle("Estilo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Listo") { modelo.estiloEnHoja = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

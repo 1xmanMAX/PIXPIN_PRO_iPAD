@@ -492,6 +492,7 @@ struct VisorHtmlIPad: View {
     var nucleo: Nucleo?
     @StateObject private var c = ControladorHtmlIPad()
     @ObservedObject private var noche = ModoNoche.compartido
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -506,7 +507,7 @@ struct VisorHtmlIPad: View {
                     }
                 }
                 .ignoresSafeArea(edges: .bottom)
-                .padding(.top, 58)
+                .padding(.top, AltoBarraVisor.bajo(clase))
             BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
@@ -531,7 +532,7 @@ struct VisorHtmlIPad: View {
                     .font(.callout)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 70)
+                    .padding(.top, 70 + AltoBarraVisor.extra(clase))
                     .onTapGesture { c.aviso = nil }
             }
         }

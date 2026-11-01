@@ -1466,6 +1466,7 @@ public struct VisorPlanoIPad: View {
     @EnvironmentObject private var nav: Navegacion
     /// «Abrir otro plano…»: el selector de Archivos.
     @State private var eligiendoOtro = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(url: URL, titulo: String, nucleo: Nucleo) {
         self.url = url
@@ -1479,7 +1480,7 @@ public struct VisorPlanoIPad: View {
             Color(white: noche.activo ? 0.15 : 0.98).ignoresSafeArea()
             contenido.ignoresSafeArea()
             if let m = visor.modeloAnotar {
-                BarrasLienzoEncima(modelo: m, arriba: 58) { visor.vista?.repintar() }
+                BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.repintar() }
                 ImagenAlAnotar(modelo: m) { visor.vista?.meterImagen($0) }
             }
             VStack(spacing: 8) {
@@ -1527,11 +1528,47 @@ public struct VisorPlanoIPad: View {
 
     @ViewBuilder private var botones: some View {
         Group {
-            botonesDeModo
-            botonesDeVer
-            menuMas
+            if clase == .compact {
+                botonesCompactos
+            } else {
+                botonesDeModo
+                botonesDeVer
+                menuMas
+            }
         }
         .disabled(visor.datos == nil)
+    }
+
+    /// **En el iPhone**: medir y anotar a la vista; lo demas, en «⋯».
+    @ViewBuilder private var botonesCompactos: some View {
+        Button { visor.modo = visor.modo == .medir ? .mover : .medir } label: { Image(systemName: "ruler") }
+            .foregroundStyle(visor.modo == .medir ? Paleta.v2.acento : Color.primary)
+            .help("Medir (M)")
+        Button { visor.alternarAnotar() } label: { Image(systemName: "pencil.tip.crop.circle") }
+            .foregroundStyle(visor.anotando ? Paleta.v2.acento : Color.primary)
+            .help(visor.anotando ? "Terminar de anotar" : "Anotar (A)")
+        Menu {
+            Section {
+                Button { visor.modo = .mover } label: {
+                    Label("Mover", systemImage: visor.modo == .mover && !visor.anotando ? "checkmark" : "hand.raised")
+                }
+                Button { visor.modo = visor.modo == .marco ? .mover : .marco } label: {
+                    Label("Marcos para imprimir", systemImage: visor.modo == .marco ? "checkmark" : "rectangle.dashed")
+                }
+                Button { visor.encuadrar() } label: { Label("Ver el plano entero", systemImage: "viewfinder") }
+                Button {
+                    if visor.buscando { visor.cerrarBusqueda() } else { visor.buscando = true; enBuscador = true }
+                } label: { Label("Buscar en los textos", systemImage: "magnifyingglass") }
+                Button { visor.verLetras = true } label: {
+                    Label(visor.faltan.isEmpty ? "Letras del plano" : "Faltan \(visor.faltan.count) letras",
+                          systemImage: "textformat")
+                }
+                Button { visor.verCapas.toggle() } label: {
+                    Label(visor.verCapas ? "Esconder las capas" : "Capas", systemImage: "square.3.layers.3d")
+                }
+            }
+            opcionesMas
+        } label: { Image(systemName: "ellipsis.circle") }
     }
 
     /// Mover, medir, marcos y anotar.
@@ -1580,6 +1617,12 @@ public struct VisorPlanoIPad: View {
     /// El menu: imprimir, exportar, marcador, 3D y borrar.
     private var menuMas: some View {
             Menu {
+                opcionesMas
+            } label: { Image(systemName: "ellipsis.circle") }
+    }
+
+    /// Lo de dentro del menu (tambien en el «⋯» del iPhone).
+    @ViewBuilder private var opcionesMas: some View {
                 Section {
                     Button { visor.imprimir(conMembrete: true) } label: {
                         Label("Imprimir con marco y membrete…", systemImage: "printer")
@@ -1620,7 +1663,6 @@ public struct VisorPlanoIPad: View {
                     Label("Borrar los marcos", systemImage: "rectangle.dashed")
                 }
                 .disabled(visor.anotado.marcos.isEmpty)
-            } label: { Image(systemName: "ellipsis.circle") }
     }
 
     /// Una tecla sola (sin ⌘) como atajo, salvo anotando: entonces las
@@ -1875,6 +1917,7 @@ struct LetrasDelPlanoIPad: View {
 struct PanelFlotantePlano<Contenido: View>: View {
     var alto: CGFloat = 420
     @ViewBuilder let contenido: () -> Contenido
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         contenido()
@@ -1883,7 +1926,7 @@ struct PanelFlotantePlano<Contenido: View>: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-            .padding(.top, 64)
+            .padding(.top, 64 + AltoBarraVisor.extra(clase))
             .padding(.trailing, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }

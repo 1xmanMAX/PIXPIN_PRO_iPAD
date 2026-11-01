@@ -128,11 +128,19 @@ private struct BarraEstudiar: View {
     @ObservedObject var m: ModeloEstudiar
     let cerrar: () -> Void
     @ObservedObject private var noche = ModoNoche.compartido
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         BarraVisorIPad(tipo: "Estudiar la clase", icono: m.esVideo ? "video" : "mic", titulo: m.clase.nombre,
                        alCerrar: cerrar) {
-            Button { m.anotar() } label: { Label("Anotar", systemImage: "pencil") }
+            // En el iPhone, solo el lapiz (cabe el titulo).
+            Button { m.anotar() } label: {
+                if clase == .compact {
+                    Image(systemName: "pencil").accessibilityLabel("Anotar")
+                } else {
+                    Label("Anotar", systemImage: "pencil")
+                }
+            }
                 .help("Anotar (A)")
             Button { m.compartir() } label: { Image(systemName: "square.and.arrow.up") }
                 .help("Compartir")
@@ -954,10 +962,15 @@ struct VistaEstudiarClase: View {
     let cerrar: () -> Void
     @FocusState private var foco: Bool
     @ObservedObject private var noche = ModoNoche.compartido
+    @Environment(\.horizontalSizeClass) private var clase
+    /// En el iPhone, lo que se ve debajo del medio (como en Android).
+    @State private var pestana: PestanaDeClase = .texto
 
     var body: some View {
         GeometryReader { geo in
-            if geo.size.width >= 900 {
+            if clase == .compact {
+                compacta(geo.size)
+            } else if geo.size.width >= 900 {
                 // El texto, entre 320 y 460 (un 30 % de la pantalla).
                 let anchoTexto = min(max(geo.size.width * 0.30, 320), 460)
                 HStack(alignment: .top, spacing: 16) {
@@ -995,6 +1008,49 @@ struct VistaEstudiarClase: View {
         // Guardado o dejado el marcador, las teclas vuelven aqui.
         .onChange(of: m.escribiendo) { _, ahora in
             if ahora == nil { foco = true }
+            // En el iPhone el marcador se escribe en su pestana.
+            if ahora != nil, clase == .compact { pestana = .marcadores }
+        }
+    }
+
+    /// **En el iPhone** (o una ventana estrecha): lo que se ve arriba, con
+    /// la barra y los mandos, y debajo un selector entre el texto, las
+    /// capturas y los marcadores.
+    @ViewBuilder private func compacta(_ tam: CGSize) -> some View {
+        VStack(spacing: 8) {
+            ColumnaDelMedio(m: m, compacto: true)
+                .frame(height: min(tam.width * 9 / 16 + ColumnaDelMedio.restoCompacto, tam.height * 0.62))
+            Picker("Ver", selection: $pestana) {
+                ForEach(PestanaDeClase.allCases, id: \.self) { p in
+                    Text(p.rotulo(m.clase.capturas.count, m.clase.senales.count)).tag(p)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            switch pestana {
+            case .texto:
+                ColumnaDelTexto(m: m, d: d).frame(maxHeight: .infinity)
+            case .capturas:
+                ColumnaDeFotos(m: m, d: d).frame(maxHeight: .infinity)
+            case .marcadores:
+                ListaDeSenales(m: m).frame(maxHeight: .infinity)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Las pestanas de debajo del medio en el iPhone.
+enum PestanaDeClase: CaseIterable, Hashable {
+    case texto, capturas, marcadores
+
+    /// El rotulo corto del selector (con cuantas hay de cada cosa).
+    func rotulo(_ capturas: Int, _ marcadores: Int) -> String {
+        switch self {
+        case .texto: return "Texto"
+        case .capturas: return capturas > 0 ? "Fotos · \(capturas)" : "Fotos"
+        case .marcadores: return marcadores > 0 ? "Marcas · \(marcadores)" : "Marcas"
         }
     }
 }
@@ -1002,6 +1058,11 @@ struct VistaEstudiarClase: View {
 /// Lo que se ve, la barra del tiempo, los mandos y los marcadores.
 private struct ColumnaDelMedio: View {
     @ObservedObject var m: ModeloEstudiar
+    /// En el iPhone: sin la lista de marcadores (va en su pestana), los
+    /// mandos en una fila que quepa y el tiempo debajo de la barra.
+    var compacto = false
+    /// Lo que se lleva en compacto lo de debajo de lo que se ve.
+    static let restoCompacto: CGFloat = 8 + 32 + 18 + 8 + 44
     /// Lo ya llevado de este arrastre y lo ya acercado de este pellizco.
     @State private var llevado = CGSize.zero
     @State private var acercado: CGFloat = 1
@@ -1010,14 +1071,30 @@ private struct ColumnaDelMedio: View {
         GeometryReader { geo in
             // A 16:9, dejando sitio debajo para la barra, los mandos y algo
             // de la lista de marcadores.
-            let alto = max(min(geo.size.width * 9 / 16, geo.size.height - 230), 120)
-            VStack(spacing: 8) {
-                medio.frame(height: alto)
-                BarraDelTiempo(m: m).frame(height: 32)
-                mandos.frame(height: 44)
-                ListaDeSenales(m: m)
-                    .frame(maxHeight: .infinity)
-                    .padding(.top, 4)
+            if compacto {
+                let alto = max(min(geo.size.width * 9 / 16, geo.size.height - Self.restoCompacto), 100)
+                VStack(spacing: 8) {
+                    medio.frame(height: alto)
+                    VStack(spacing: 0) {
+                        BarraDelTiempo(m: m).frame(height: 32)
+                        Text("\(FormatoVoz.marca(ms: m.posicionMs)) / \(FormatoVoz.marca(ms: m.duracionMs))")
+                            .font(.system(size: 12).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .frame(height: 18)
+                    }
+                    mandosCompactos.frame(height: 44)
+                }
+            } else {
+                let alto = max(min(geo.size.width * 9 / 16, geo.size.height - 230), 120)
+                VStack(spacing: 8) {
+                    medio.frame(height: alto)
+                    BarraDelTiempo(m: m).frame(height: 32)
+                    mandos.frame(height: 44)
+                    ListaDeSenales(m: m)
+                        .frame(maxHeight: .infinity)
+                        .padding(.top, 4)
+                }
             }
         }
     }
@@ -1223,6 +1300,42 @@ private struct ColumnaDelMedio: View {
                 .fixedSize()
             boton("link", "Seguir", encendido: m.seguir) { m.alternarSeguir() }
                 .fixedSize()
+                .accessibilityHint("El texto y las capturas siguen a lo que suena")
+        }
+    }
+
+    /// Los mandos en el iPhone: los mismos, solo iconos (el tiempo va encima,
+    /// debajo de la barra).
+    private var mandosCompactos: some View {
+        HStack(spacing: 6) {
+            boton("gobackward.10", "", encendido: false) { m.saltar(-ModeloEstudiar.saltoLargo) }
+                .frame(width: 44)
+                .accessibilityLabel("Atrás 10 s")
+            boton(m.sonando ? "pause.fill" : "play.fill", "", encendido: true) { m.alternar() }
+                .frame(width: 52)
+                .accessibilityLabel(m.sonando ? "Pausa" : "Reproducir")
+            boton("goforward.10", "", encendido: false) { m.saltar(ModeloEstudiar.saltoLargo) }
+                .frame(width: 44)
+                .accessibilityLabel("Adelante 10 s")
+            Spacer(minLength: 4)
+            Button { m.otraVelocidad() } label: {
+                Text(VozAlta.rotulo(m.velocidad))
+                    .font(.system(size: 14).monospacedDigit())
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .frame(height: 40)
+                    .background(fondoLista, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("Velocidad")
+            boton("bookmark", "", encendido: m.escribiendo != nil) { m.pulsarMarcador() }
+                .frame(width: 44)
+                .accessibilityLabel("Marcador")
+            boton("link", "", encendido: m.seguir) { m.alternarSeguir() }
+                .frame(width: 44)
+                .accessibilityLabel("Seguir")
                 .accessibilityHint("El texto y las capturas siguen a lo que suena")
         }
     }

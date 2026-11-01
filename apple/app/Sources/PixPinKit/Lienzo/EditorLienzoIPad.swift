@@ -89,7 +89,8 @@ public struct EditorLienzoIPad: View {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                     }
                     .help("Ver todo el dibujo")
-                    BotonDedoLienzo(modelo: modelo)
+                    // En el iPhone no hay Pencil: el dedo pinta siempre.
+                    if !DedoSinLapiz.esTelefono { BotonDedoLienzo(modelo: modelo) }
                     Button { modelo.compartir() } label: { Image(systemName: "square.and.arrow.up") }
                         .help("Compartir…")
                 }
@@ -266,14 +267,17 @@ struct EditorLienzoVistaIPad: View {
     @State private var fotoElegida: PhotosPickerItem?
     /// Lo que ocupa arriba la barra comun del visor.
     static let bajoLaBarraDelVisor: CGFloat = 58
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         GeometryReader { geo in
+            // En el iPhone la barra va mas pegada al borde (cabe mas).
+            let borde = clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde
             let botones = BotonBarraLienzo.barraIPad
             let corte = BotonBarraLienzo.cortePara(ancho: geo.size.width - 2 * MedidasBarraLienzo.distanciaBorde,
                                                    en: botones)
             let filas: CGFloat = corte < botones.count ? 2 : 1
-            let arriba = EditorLienzoVistaIPad.bajoLaBarraDelVisor
+            let arriba = AltoBarraVisor.bajo(clase)
             ZStack(alignment: .top) {
                 LienzoEditableIPad(modelo: modelo)
                     .ignoresSafeArea()
@@ -282,10 +286,12 @@ struct EditorLienzoVistaIPad: View {
                     Color.black.opacity(0.001)
                         .onTapGesture { modelo.desplegado = nil }
                 }
-                BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte)
+                BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
+                                        ancho: geo.size.width - 2 * borde)
                     .padding(.top, arriba)
-                    .padding(.horizontal, MedidasBarraLienzo.distanciaBorde)
-                if !modelo.panelEscondido,
+                    .padding(.horizontal, borde)
+                // En el iPhone el panel de estilo va en su hoja (la paleta).
+                if clase != .compact, !modelo.panelEscondido,
                    modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
                     PanelEstiloLienzo(modelo: modelo)
                         .padding(.leading, MedidasBarraLienzo.distanciaBorde)
@@ -310,6 +316,7 @@ struct EditorLienzoVistaIPad: View {
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }
+        .sheet(isPresented: $modelo.estiloEnHoja) { HojaEstiloLienzo(modelo: modelo) }
         .photosPicker(isPresented: $modelo.pidiendoImagen, selection: $fotoElegida, matching: .images)
         .onChange(of: fotoElegida) { _, item in
             guard let item else { return }
@@ -320,6 +327,23 @@ struct EditorLienzoVistaIPad: View {
                 }
             }
         }
+    }
+}
+
+/// **Lo que ocupa arriba la barra comun de los visores** (`BarraVisorIPad`):
+/// 58 en el iPad; en el iPhone va en dos filas (el nombre y, debajo, la
+/// tira de botones del visor) y ocupa mas.
+enum AltoBarraVisor {
+    static let entera: CGFloat = 58
+    static let compacta: CGFloat = 96
+
+    static func bajo(_ clase: UserInterfaceSizeClass?) -> CGFloat {
+        clase == .compact ? compacta : entera
+    }
+
+    /// Lo que crece en el iPhone (para sumarlo a los margenes de siempre).
+    static func extra(_ clase: UserInterfaceSizeClass?) -> CGFloat {
+        bajo(clase) - entera
     }
 }
 

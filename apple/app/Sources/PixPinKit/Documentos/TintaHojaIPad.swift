@@ -728,6 +728,7 @@ struct RielHojaIPad: View {
             if c.conMarcadores, !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
+        .modifier(RielDeslizable())
     }
 
     private var herramientas: some View {

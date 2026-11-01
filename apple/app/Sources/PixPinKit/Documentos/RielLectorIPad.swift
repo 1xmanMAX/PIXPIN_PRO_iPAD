@@ -8,6 +8,24 @@
 import PixPinCore
 import SwiftUI
 
+/// **En el iPhone el riel no cabe de alto** (anotando son mas de quince
+/// botones): se desliza arriba y abajo. En el iPad, tal cual.
+struct RielDeslizable: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var clase
+
+    func body(content: Content) -> some View {
+        if clase == .compact {
+            ScrollView(.vertical, showsIndicators: false) {
+                content.padding(.vertical, 4).padding(.bottom, 60)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+            .fixedSize(horizontal: true, vertical: false)
+        } else {
+            content
+        }
+    }
+}
+
 struct RielLectorIPad: View {
     let c: ControladorLectorIPad
     @ObservedObject var modelo: ModeloLectorIPad
@@ -20,6 +38,7 @@ struct RielLectorIPad: View {
             if !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
+        .modifier(RielDeslizable())
     }
 
     private var isla: some View {

@@ -891,7 +891,9 @@ public final class GestorPinesIPad: ObservableObject {
         olvidarApartadosYa()
         let nace = centro ?? ReglasCapa.centroDeNacer(area: area, n: nacidos)
         if centro == nil { nacidos += 1 }
-        let pin = PinIPad(id: siguienteId, contenido: contenido, centro: nace, tamanoBase: tamano)
+        // En el iPhone un pin no nace mas grande que la pantalla.
+        let base = areaConocida && guardado == nil ? ReglasCapa.encogido(tamano, area: area) : tamano
+        let pin = PinIPad(id: siguienteId, contenido: contenido, centro: nace, tamanoBase: base)
         siguienteId += 1
         pin.escala = escala
         if let guardado { pin.aplicar(guardado) }

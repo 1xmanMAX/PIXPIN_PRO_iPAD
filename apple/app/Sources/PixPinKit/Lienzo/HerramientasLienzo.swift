@@ -253,6 +253,32 @@ public enum BotonBarraLienzo: Hashable {
             + cortes * (MedidasBarraLienzo.separador + MedidasBarraLienzo.margenSeparador + MedidasBarraLienzo.hueco)
     }
 
+    // MARK: En el iPhone
+
+    /// **Lo que se ve siempre en el iPhone**, de mas a menos importante:
+    /// cerrar (la captura), el lapiz, elegir, deshacer, la goma, las formas,
+    /// el texto, rehacer... Lo que no cabe va al menu «⋯».
+    static let esenciales: [BotonBarraLienzo] = [
+        .salir, .herramienta("lapiz"), .herramienta("seleccion"), .deshacer, .herramienta("borrador"),
+        .grupo(.formas), .grupo(.nombrar), .rehacer, .grupo(.flechas), .grupo(.trazar), .grupo(.tapar),
+    ]
+
+    /// Cuantos botones caben en una fila de `ancho` (sin separadores).
+    static func cuantosCaben(en ancho: CGFloat) -> Int {
+        let uno = MedidasBarraLienzo.lado + MedidasBarraLienzo.hueco
+        return max(0, Int((ancho - 2 * MedidasBarraLienzo.relleno + MedidasBarraLienzo.hueco) / uno))
+    }
+
+    /// **La barra del iPhone**: de `botones`, los esenciales que caben en
+    /// `ancho` dejando sitio a `extra` botones mas (el «⋯» y la paleta),
+    /// en el orden de la barra; el resto, en el orden de la barra, al menu.
+    static func compacta(_ botones: [BotonBarraLienzo], ancho: CGFloat,
+                         extra: Int) -> (aLaVista: [BotonBarraLienzo], enElMenu: [BotonBarraLienzo]) {
+        let sitio = max(0, cuantosCaben(en: ancho) - extra)
+        let elegidos = Set(esenciales.filter { botones.contains($0) }.prefix(sitio))
+        return (botones.filter { elegidos.contains($0) }, botones.filter { !elegidos.contains($0) })
+    }
+
     /// **Donde partir la barra en dos filas** si en una no cabe en `ancho`
     /// (`corte_para` de Windows): por el separador de seccion que deja las
     /// dos filas mas parejas. `barra.count` si cabe en una.

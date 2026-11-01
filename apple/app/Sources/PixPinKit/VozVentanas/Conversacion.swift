@@ -147,6 +147,7 @@ struct VistaConversacion: View {
     @ObservedObject private var aviso: AvisoCorto
     @FocusState private var escribiendo: Int?
     @FocusState private var foco: Bool
+    @Environment(\.horizontalSizeClass) private var clase
 
     init(m: ModeloConversacion) {
         self.m = m
@@ -196,7 +197,7 @@ struct VistaConversacion: View {
             }
             .padding(.bottom, 26)
         }
-        .padding(.horizontal, 40)
+        .padding(.horizontal, clase == .compact ? 16 : 40)
         .frame(maxWidth: 820)
         .onAppear { escribiendo = 0 }
         .onKeyPress(.escape) {
@@ -228,7 +229,8 @@ struct VistaConversacion: View {
     }
 
     private var grabar: some View {
-        let columnas = m.cuantos <= 2 ? m.cuantos : 3
+        // En el iPhone, dos fichas por fila como mucho.
+        let columnas = m.cuantos <= 2 ? m.cuantos : (clase == .compact ? 2 : 3)
         return VStack(spacing: 0) {
             ZStack {
                 HStack {
@@ -258,7 +260,7 @@ struct VistaConversacion: View {
                 BotonVentanita("Tirar", ancho: 120, alto: 48) { m.cerrar?() }
                 BotonVentanita("Terminar y transcribir", color: ColoresVoz.rojo, ancho: 240, alto: 48) { m.terminar() }
             }
-            .padding(.horizontal, 20).frame(height: 80)
+            .padding(.horizontal, clase == .compact ? 12 : 20).frame(height: 80)
         }
     }
 

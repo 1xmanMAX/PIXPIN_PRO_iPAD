@@ -76,7 +76,8 @@ final class ModeloLectorIPad: ObservableObject {
     /// Pantalla completa: sin barra ni riel (un toque arriba los devuelve).
     @Published var completa = false
     /// El dedo tambien pinta (y se desplaza con dos dedos).
-    @Published var conDedo = false
+    /// En el iPhone (sin Pencil) se anota con el dedo de entrada.
+    @Published var conDedo = DedoSinLapiz.esTelefono
     @Published var pidiendoPagina = false
     @Published var paginaPedida = ""
     @Published var puedeDeshacer = false
@@ -1446,6 +1447,7 @@ private struct CuerpoLectorIPad: View {
     @ObservedObject private var noche = ModoNoche.compartido
     /// Presentando el PowerPoint a pantalla completa.
     @State private var presentando = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     private var icono: String {
         switch c.url.pathExtension.lowercased() {
@@ -1475,7 +1477,7 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-                .padding(.top, modelo.completa ? 0 : 58)
+                .padding(.top, modelo.completa ? 0 : AltoBarraVisor.bajo(clase))
             if modelo.completa {
                 HStack {
                     Spacer()
@@ -1495,7 +1497,7 @@ private struct CuerpoLectorIPad: View {
                     RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
                         .padding(.trailing, 10)
                 }
-                .padding(.top, 70)
+                .padding(.top, 70 + AltoBarraVisor.extra(clase))
             }
             if let nota = modelo.nota {
                 Text(nota)
@@ -1505,7 +1507,7 @@ private struct CuerpoLectorIPad: View {
                     .frame(height: 36)
                     .background(Color(red: 0.118, green: 0.118, blue: 0.125, opacity: 0.95),
                                 in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.top, modelo.completa ? 12 : 66)
+                    .padding(.top, modelo.completa ? 12 : 66 + AltoBarraVisor.extra(clase))
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
@@ -1573,6 +1575,71 @@ private struct CuerpoLectorIPad: View {
                 _ = GestorPinesIPad.compartido.pinear(documentoPdf: doc, pagina: c.modelo.pagina)
             }
         }) {
+            if clase == .compact {
+                botonesCompactos
+            } else {
+                botonesEnteros
+            }
+        }
+    }
+
+    /// **En el iPhone**: buscar a la vista y todo lo demas en «⋯» (no cabe).
+    @ViewBuilder private var botonesCompactos: some View {
+        Button { c.buscar() } label: { Image(systemName: "magnifyingglass") }
+            .keyboardShortcut("f", modifiers: .command)
+            .help("Buscar (⌘F)")
+        Menu {
+            if CuentasDiapositivas.sePresenta(c.url) {
+                Button { presentando = true } label: { Label("Presentar", systemImage: "play.rectangle") }
+            }
+            Button { c.escuchar() } label: {
+                Label(voz.leyendo ? "Leyendo en voz alta" : "Leer en voz alta",
+                      systemImage: voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
+            }
+            Button { modelo.viendoIndice = true } label: { Label("Índice", systemImage: "list.bullet.indent") }
+            Button {
+                modelo.paginaPedida = "\(modelo.pagina + 1)"
+                modelo.pidiendoPagina = true
+            } label: { Label("Ir a la página", systemImage: "number") }
+            Button { modelo.miniaturas.toggle() } label: {
+                Label(modelo.miniaturas ? "Quitar las miniaturas" : "Miniaturas",
+                      systemImage: modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
+            }
+            Button { c.alternarAvance() } label: {
+                Label(avance.activo ? "Dejar de desplazar" : "Desplazar sola", systemImage: "chevron.down.2")
+            }
+            Button { modelo.completa = true } label: {
+                Label("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+            Divider()
+            Button { c.compartir() } label: { Label("Compartir con lo anotado", systemImage: "square.and.arrow.up") }
+            menuMas
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .help("Más")
+    }
+
+    /// Imprimir, los marcos, cambiar el nombre y aligerar.
+    @ViewBuilder private var menuMas: some View {
+        Button { c.imprimir() } label: { Label("Imprimir… (⌘P)", systemImage: "printer") }
+        Button { c.alternarMarcos() } label: {
+            Label(marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir", systemImage: "rectangle.dashed")
+        }
+        if !marcos.lista.isEmpty {
+            Button(role: .destructive) { marcos.borrar() } label: {
+                Label("Quitar todos los marcos", systemImage: "trash")
+            }
+        }
+        Divider()
+        Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre…", systemImage: "pencil") }
+        if TiposDeDocumento.clase(de: c.url) == .pdf {
+            Button { c.aligerar() } label: { Label("Aligerar el PDF", systemImage: "arrow.down.right.and.arrow.up.left.circle") }
+        }
+    }
+
+    /// Los de siempre (el iPad).
+    @ViewBuilder private var botonesEnteros: some View {
             if CuentasDiapositivas.sePresenta(c.url) {
                 Button { presentando = true } label: { Image(systemName: "play.rectangle") }
                     .keyboardShortcut(.return, modifiers: [.command, .option])
@@ -1606,20 +1673,7 @@ private struct CuerpoLectorIPad: View {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Compartir con lo anotado (⇧⌘S)")
             Menu {
-                Button { c.imprimir() } label: { Label("Imprimir… (⌘P)", systemImage: "printer") }
-                Button { c.alternarMarcos() } label: {
-                    Label(marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir", systemImage: "rectangle.dashed")
-                }
-                if !marcos.lista.isEmpty {
-                    Button(role: .destructive) { marcos.borrar() } label: {
-                        Label("Quitar todos los marcos", systemImage: "trash")
-                    }
-                }
-                Divider()
-                Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre…", systemImage: "pencil") }
-                if TiposDeDocumento.clase(de: c.url) == .pdf {
-                    Button { c.aligerar() } label: { Label("Aligerar el PDF", systemImage: "arrow.down.right.and.arrow.up.left.circle") }
-                }
+                menuMas
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -1637,7 +1691,6 @@ private struct CuerpoLectorIPad: View {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
             }
             .help("Pantalla completa")
-        }
     }
 }
 

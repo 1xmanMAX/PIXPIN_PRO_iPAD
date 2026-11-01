@@ -49,6 +49,60 @@ public struct Cabecera<Botones: View>: View {
     private var anchoTitulo: CGFloat { clase == .compact ? 120 : 200 }
 
     public var body: some View {
+        if clase == .compact {
+            compacta
+        } else {
+            entera
+        }
+    }
+
+    /// El titulo y su subtitulo.
+    private var titulos: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(titulo)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Paleta.v2.texto)
+            if !subtitulo.isEmpty {
+                Text(subtitulo)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Paleta.v2.gris)
+            }
+        }
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+
+    /// **En el iPhone** (o una ventana estrecha): el titulo y los botones
+    /// arriba; el buscador, si lo hay, en su fila debajo (no caben juntos).
+    private var compacta: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                titulos
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 16)
+                HStack(spacing: 8) {
+                    botones
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.trailing, 12)
+            }
+            .frame(height: 56)
+            if let buscador {
+                CajaBuscador(buscador: buscador)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(Paleta.v2.fondo)
+        .overlay(alignment: .bottom) {
+            Paleta.v2.linea.frame(height: 1)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var entera: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(titulo)
@@ -169,6 +223,12 @@ public struct BotonCabecera: View {
     var tenue = false
     let accion: () -> Void
     @Environment(\.isEnabled) private var habilitado
+    @Environment(\.horizontalSizeClass) private var clase
+
+    /// En el iPhone, con icono, solo el icono (el rotulo queda de ayuda).
+    private var rotuloVisible: String {
+        clase == .compact && icono != nil ? "" : rotulo
+    }
 
     public init(icono: String? = nil, rotulo: String = "", ayuda: String = "", activo: Bool = false,
                 tenue: Bool = false, accion: @escaping () -> Void) {
@@ -194,12 +254,12 @@ public struct BotonCabecera: View {
                         .font(.system(size: tenue ? 14 : 15, weight: .regular))
                         .frame(width: 20)
                 }
-                if !rotulo.isEmpty {
-                    Text(rotulo).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                if !rotuloVisible.isEmpty {
+                    Text(rotuloVisible).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
                 }
             }
             .foregroundStyle(activo ? Color.white : tenue ? Paleta.v2.gris : Paleta.v2.texto)
-            .padding(.horizontal, rotulo.isEmpty ? 0 : 14)
+            .padding(.horizontal, rotuloVisible.isEmpty ? 0 : 14)
             .frame(minWidth: 40, minHeight: 40)
             .background(fondo, in: RoundedRectangle(cornerRadius: 10))
             .opacity(habilitado ? 1 : 0.4)

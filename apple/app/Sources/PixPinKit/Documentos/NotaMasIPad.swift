@@ -432,6 +432,8 @@ struct MenuBarraNotaIPad: View {
 /// **El panel de los comentarios** a la derecha del texto.
 struct PanelComentariosNotaIPad: View {
     @ObservedObject var modelo: ModeloTextoNota
+    /// 320 al lado del texto; `nil` en la hoja del iPhone (todo el ancho).
+    var ancho: CGFloat? = 320
     @State private var nuevo = ""
     @State private var respuestas: [String: String] = [:]
     @State private var verResueltos = false
@@ -484,7 +486,8 @@ struct PanelComentariosNotaIPad: View {
                 .padding(12)
             }
         }
-        .frame(width: 320)
+        .frame(width: ancho)
+        .frame(maxWidth: ancho == nil ? .infinity : nil)
         .background(Color(uiColor: .secondarySystemBackground))
         .onAppear { modelo.releerComentarios() }
     }

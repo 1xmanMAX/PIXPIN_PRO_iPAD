@@ -326,6 +326,10 @@ struct VistaClase: View {
     @ObservedObject var m: ModeloClase
     @ObservedObject private var aviso: AvisoCorto
     @FocusState private var foco: Bool
+    @Environment(\.horizontalSizeClass) private var clase
+
+    /// En el iPhone (o una ventana estrecha) los botones se encogen.
+    private var compacto: Bool { clase == .compact }
 
     init(m: ModeloClase) {
         self.m = m
@@ -402,7 +406,7 @@ struct VistaClase: View {
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 30)
         }
-        .padding(.horizontal, 40)
+        .padding(.horizontal, compacto ? 16 : 40)
         .frame(maxWidth: 680)
     }
 
@@ -423,7 +427,7 @@ struct VistaClase: View {
         return Button { m.elegir(modo) } label: {
             HStack(spacing: 6) {
                 Image(systemName: simbolo).font(.system(size: 14))
-                Text(rotulo).font(.system(size: 15)).lineLimit(1)
+                Text(rotulo).font(.system(size: 15)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(elegido ? Color.white : ColoresVoz.apagado)
             .opacity(elegido ? 1 : 0.6)
@@ -441,7 +445,7 @@ struct VistaClase: View {
             if let desde = m.desde {
                 TimelineView(.periodic(from: desde, by: 1)) { _ in
                     Text(FormatoVoz.marca(ms: m.llevadoMs))
-                        .font(.system(size: 64, weight: .light).monospacedDigit())
+                        .font(.system(size: compacto ? 52 : 64, weight: .light).monospacedDigit())
                         .foregroundStyle(m.pausado ? ColoresVoz.apagado : ColoresVoz.rojo)
                 }
             }
@@ -451,26 +455,30 @@ struct VistaClase: View {
                  : "Fotos: \(m.fotos.count) · \(m.fotos.map { FormatoVoz.marca(ms: $0.ms) }.joined(separator: ", "))")
                 .font(.system(size: 14)).foregroundStyle(ColoresVoz.apagado).lineLimit(2)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 12) {
-                BotonVentanita("Foto", ancho: 130, alto: 52) { m.camara = true }
+            HStack(spacing: compacto ? 8 : 12) {
+                BotonVentanita("Foto", ancho: anchoBoton, alto: 52) { m.camara = true }
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 PhotosPicker(selection: $m.deFotos, maxSelectionCount: 10, matching: .images) {
                     Text("De Fotos").font(.system(size: 16)).foregroundStyle(ColoresVoz.texto)
-                        .frame(width: 130, height: 52)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(width: anchoBoton, height: 52)
                         .background(ColoresVoz.boton, in: RoundedRectangle(cornerRadius: 8))
                 }
-                BotonVentanita(m.pausado ? "Seguir" : "Pausa", ancho: 130, alto: 52) { m.pausa() }
+                BotonVentanita(m.pausado ? "Seguir" : "Pausa", ancho: anchoBoton, alto: 52) { m.pausa() }
             }
             Spacer()
             avisoAbajo
             HStack(spacing: 12) {
                 BotonVentanita("✕", ancho: 64, alto: 56) { m.tirar() }.accessibilityLabel("Tirar la grabación")
-                BotonVentanita("Terminar", color: ColoresVoz.rojo, ancho: 260, alto: 56) { m.terminar() }
+                BotonVentanita("Terminar", color: ColoresVoz.rojo, ancho: compacto ? 220 : 260, alto: 56) { m.terminar() }
             }
             .padding(.bottom, 30)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, compacto ? 16 : 24)
     }
+
+    /// Lo que mide cada boton de la fila de la foto (tres: caben en 343).
+    private var anchoBoton: CGFloat { compacto ? 100 : 130 }
 
     private func esperando(_ texto: String, boton: Bool) -> some View {
         VStack(spacing: 18) {
@@ -495,8 +503,8 @@ struct VistaClase: View {
                     .padding(.top, 8)
             }
             HStack(spacing: 12) {
-                BotonVentanita("Ver en el chat", ancho: 180) { m.verEnElChat() }
-                BotonVentanita("Listo", ancho: 140) { m.cerrar?() }
+                BotonVentanita("Ver en el chat", ancho: compacto ? 160 : 180) { m.verEnElChat() }
+                BotonVentanita("Listo", ancho: compacto ? 120 : 140) { m.cerrar?() }
             }
             .padding(.top, m.guardadaEn != nil ? 0 : 8)
         }

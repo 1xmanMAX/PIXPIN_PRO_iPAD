@@ -20,6 +20,16 @@ enum ReglasCapa {
     /// vuelve a donde estaba): asi pellizcar no gira sin querer.
     static let gradosMinimosGiro: Double = 30
 
+    /// **Un pin que nace mas grande que la pantalla** (el video de 480 en un
+    /// iPhone de 375): se encoge, con sus proporciones, hasta `fraccion` del
+    /// area. Si ya cabe (o el area no se sabe), tal cual.
+    static func encogido(_ tamano: CGSize, area: CGSize, fraccion: CGFloat = 0.92) -> CGSize {
+        guard area.width > 0, area.height > 0, tamano.width > 0, tamano.height > 0 else { return tamano }
+        let f = min(1, area.width * fraccion / tamano.width, area.height * fraccion / tamano.height)
+        guard f < 1 else { return tamano }
+        return CGSize(width: (tamano.width * f).rounded(), height: (tamano.height * f).rounded())
+    }
+
     /// El centro limitado para que del pin (de `tamano`) queden al menos
     /// `aLaVista` puntos dentro de `area` por los lados y por abajo; por
     /// arriba no se sale nada (ahi se agarran las herramientas).

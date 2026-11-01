@@ -47,6 +47,7 @@ struct BotonVentanita: View {
     var ancho: CGFloat?
     var alto: CGFloat = 44
     let accion: () -> Void
+    @Environment(\.horizontalSizeClass) private var clase
 
     init(_ rotulo: String, color: Color? = nil, ancho: CGFloat? = nil, alto: CGFloat = 44,
          accion: @escaping () -> Void) {
@@ -65,7 +66,10 @@ struct BotonVentanita: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 12)
-                .frame(minWidth: ancho ?? 44, maxWidth: ancho, minHeight: alto, maxHeight: alto)
+                // En el iPhone el ancho es lo mas que mide: una fila que no
+                // cabe encoge sus botones (el rotulo se achica) y no se sale.
+                .frame(minWidth: clase == .compact ? min(ancho ?? 44, 44) : (ancho ?? 44), maxWidth: ancho,
+                       minHeight: alto, maxHeight: alto)
                 .background(color ?? ColoresVoz.boton, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(RoundedRectangle(cornerRadius: 8))
         }

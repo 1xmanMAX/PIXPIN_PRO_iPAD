@@ -191,9 +191,12 @@ struct BarrasLienzoEncima: View {
     /// Lo que ocupa arriba la barra comun del visor.
     var arriba: CGFloat = 58
     var alCambiar: () -> Void = {}
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         GeometryReader { geo in
+            // En el iPhone la barra va mas pegada al borde (cabe mas).
+            let borde = clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde
             let botones = BotonBarraLienzo.barra
             let corte = BotonBarraLienzo.cortePara(ancho: geo.size.width - 2 * MedidasBarraLienzo.distanciaBorde,
                                                    en: botones)
@@ -204,10 +207,12 @@ struct BarrasLienzoEncima: View {
                     Color.black.opacity(0.001)
                         .onTapGesture { modelo.desplegado = nil }
                 }
-                BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte)
+                BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
+                                        ancho: geo.size.width - 2 * borde)
                     .padding(.top, arriba)
-                    .padding(.horizontal, MedidasBarraLienzo.distanciaBorde)
-                if !modelo.panelEscondido,
+                    .padding(.horizontal, borde)
+                // En el iPhone el panel de estilo va en su hoja (la paleta).
+                if clase != .compact, !modelo.panelEscondido,
                    modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
                     PanelEstiloLienzo(modelo: modelo)
                         .padding(.leading, MedidasBarraLienzo.distanciaBorde)
@@ -226,6 +231,7 @@ struct BarrasLienzoEncima: View {
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }
+        .sheet(isPresented: $modelo.estiloEnHoja) { HojaEstiloLienzo(modelo: modelo) }
         .onReceive(modelo.objectWillChange) { _ in
             // Tras el cambio (objectWillChange llega antes).
             DispatchQueue.main.async { alCambiar() }

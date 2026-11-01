@@ -113,6 +113,8 @@ struct RielMarcasLienzo: View {
                     eligiendo = false
                     modelo.poniendoMarca = emoji
                 }
+                // En el iPhone, tambien de globo (una tira corta: una hoja sobra).
+                .presentationCompactAdaptation(.popover)
             }
             // El marco (Windows 22-oct y el Mac: salio de la barra al riel,
             // `DestinoRiel::Imprimir`): lo coge y, otra vez, vuelve a la de antes.

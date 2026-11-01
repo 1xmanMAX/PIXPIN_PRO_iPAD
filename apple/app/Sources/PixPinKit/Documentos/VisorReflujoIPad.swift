@@ -194,7 +194,8 @@ final class ModeloReflujoIPad: ObservableObject {
     /// `leer`, `lapiz`, `resaltador` o `borrador`.
     @Published var herramienta = "leer"
     @Published var color = ColorTinta.todos[0]
-    @Published var conDedo = false
+    /// En el iPhone (sin Pencil) se anota con el dedo de entrada.
+    @Published var conDedo = DedoSinLapiz.esTelefono
     @Published var tamano: UInt32 = 100
     @Published var tipo: UInt8 = 0
     @Published var grosor: UInt8 = 1
@@ -1602,6 +1603,7 @@ private struct CuerpoReflujoIPad: View {
     var alPaginar: (() -> Void)?
     @ObservedObject private var noche = ModoNoche.compartido
     @FocusState private var enBuscar: Bool
+    @Environment(\.horizontalSizeClass) private var clase
 
     private var esLibro: Bool { c.url.pathExtension.lowercased() == "epub" }
 
@@ -1630,7 +1632,7 @@ private struct CuerpoReflujoIPad: View {
                 Spacer()
                 riel.padding(.trailing, 10)
             }
-            .padding(.top, 70 + (modelo.buscando ? 52 : 0))
+            .padding(.top, 70 + AltoBarraVisor.extra(clase) + (modelo.buscando ? 52 : 0))
             VStack(spacing: 8) {
                 Spacer()
                 BarraAvanceIPad(avance: avance, cambiar: { c.cambiarVelocidad($0) }, cerrar: { c.alternarAvance() })
@@ -1677,7 +1679,7 @@ private struct CuerpoReflujoIPad: View {
         } label: { Image(systemName: "magnifyingglass") }
             .keyboardShortcut("f", modifiers: .command)
             .help("Buscar (⌘F)")
-        if !modelo.indice.isEmpty {
+        if clase != .compact, !modelo.indice.isEmpty {
             Button { modelo.viendoIndice = true } label: { Image(systemName: "list.bullet.indent") }
                 .help("Índice")
         }
@@ -1700,6 +1702,31 @@ private struct CuerpoReflujoIPad: View {
             Image(systemName: modelo.fijada ? "textformat.size.larger" : "textformat.size")
         }
         .help(modelo.fijada ? "La letra está fijada: hay tinta encima" : "La letra · \(modelo.tamano) %")
+        if clase == .compact {
+            // En el iPhone lo demas va en «⋯» (no cabe).
+            Menu {
+                if !modelo.indice.isEmpty {
+                    Button { modelo.viendoIndice = true } label: { Label("Índice", systemImage: "list.bullet.indent") }
+                }
+                Button { c.escuchar() } label: {
+                    Label(voz.leyendo && c.escuchando ? "Leyendo en voz alta" : "Leer en voz alta",
+                          systemImage: "speaker.wave.2")
+                }
+                Button { c.alternarAvance() } label: {
+                    Label(avance.activo ? "Dejar de desplazar" : "Desplazar sola", systemImage: "chevron.down.2")
+                }
+                Button { c.compartir() } label: { Label("Compartir con lo anotado", systemImage: "square.and.arrow.up") }
+                Divider()
+                opcionesMas
+            } label: { Image(systemName: "ellipsis.circle") }
+                .help("Más")
+        } else {
+            botonesEnteros
+        }
+    }
+
+    /// Los de siempre (el iPad), despues de la letra.
+    @ViewBuilder private var botonesEnteros: some View {
         Button { c.escuchar() } label: {
             Image(systemName: voz.leyendo && c.escuchando ? "speaker.wave.2.fill" : "speaker.wave.2")
         }
@@ -1712,6 +1739,19 @@ private struct CuerpoReflujoIPad: View {
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .help("Compartir con lo anotado (⇧⌘S)")
         Menu {
+            opcionesMas
+        } label: { Image(systemName: "ellipsis.circle") }
+            .help("Más")
+            .background {
+                Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command).opacity(0)
+                    .accessibilityHidden(true)
+                Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift]).opacity(0)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    /// Lo del «⋯»: imprimir, el nombre, paginar, los espacios y los marcadores.
+    @ViewBuilder private var opcionesMas: some View {
             Button { c.imprimir() } label: {
                 Label(marcos.lista.isEmpty ? "Imprimir… (⌘P)" : "Imprimir los marcos… (⌘P)", systemImage: "printer")
             }
@@ -1729,14 +1769,6 @@ private struct CuerpoReflujoIPad: View {
                 Button(role: .destructive) { c.quitarMarcas() } label: {
                     Label("Quitar los marcadores", systemImage: "bookmark.slash")
                 }
-            }
-        } label: { Image(systemName: "ellipsis.circle") }
-            .help("Más")
-            .background {
-                Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command).opacity(0)
-                    .accessibilityHidden(true)
-                Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift]).opacity(0)
-                    .accessibilityHidden(true)
             }
     }
 
@@ -1850,5 +1882,6 @@ private struct CuerpoReflujoIPad: View {
             }
         }
         .fixedSize()
+        .modifier(RielDeslizable())
     }
 }

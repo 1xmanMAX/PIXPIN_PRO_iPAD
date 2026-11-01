@@ -98,7 +98,9 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     /// El dedo pinta: «Dibujar con el dedo» puesto, o no hay Pencil a la
     /// vista y el sistema no pide solo Pencil.
     var dedoPinta: Bool {
-        modelo.dedoPintaSiempre || !(pencilVisto || UIPencilInteraction.prefersPencilOnlyDrawing)
+        // En el iPhone no hay Pencil: el dedo pinta siempre (y se mueve con dos).
+        modelo.dedoPintaSiempre || DedoSinLapiz.esTelefono
+            || !(pencilVisto || UIPencilInteraction.prefersPencilOnlyDrawing)
     }
 
     public init(modelo: ModeloEditorLienzo) {

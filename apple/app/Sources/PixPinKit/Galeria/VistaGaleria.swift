@@ -23,6 +23,10 @@ public struct VistaGaleria: View {
     private let proyectos: Almacen
     @State private var eligiendo = false
     @State private var elegidas: Set<String> = []
+    @Environment(\.horizontalSizeClass) private var clase
+
+    /// En el iPhone (o una ventana estrecha): dos columnas y menos margen.
+    private var compacta: Bool { clase == .compact }
 
     public init(almacen: Almacen) {
         _modelo = StateObject(wrappedValue: ModeloGaleria(almacen: almacen))
@@ -65,8 +69,9 @@ public struct VistaGaleria: View {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                 ForEach(modelo.grupos) { g in
                     Section {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170, maximum: 280), spacing: 12)],
-                                  spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: compacta ? 140 : 170, maximum: 280),
+                                                     spacing: compacta ? 10 : 12)],
+                                  spacing: compacta ? 10 : 12) {
                             ForEach(g.capturas, id: \.nombre) { c in
                                 celda(c)
                             }
@@ -81,7 +86,7 @@ public struct VistaGaleria: View {
                         .task { await modelo.cargarMas() }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, compacta ? 12 : 20)
             .padding(.bottom, elegidas.isEmpty ? 20 : 110)
         }
         .scrollDismissesKeyboard(.immediately)
@@ -103,7 +108,7 @@ public struct VistaGaleria: View {
             }
             .contextMenu { menu(para: c) } preview: {
                 MiniaturaCaptura(url: modelo.url(de: c), esVideo: c.esVideo)
-                    .frame(width: 360, height: 260)
+                    .frame(width: compacta ? 300 : 360, height: compacta ? 220 : 260)
             }
             .draggable(modelo.url(de: c))
     }
@@ -164,17 +169,33 @@ public struct VistaGaleria: View {
     /// La barra de las elegidas (`barra_de_elegidas` de Windows).
     private var barraDeElegidas: some View {
         let nombres = elegidasEnOrden
-        return HStack(spacing: 8) {
-            Text(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
-                .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Paleta.v2.texto)
-                .padding(.horizontal, 8)
-            Button("Todas") { elegirTodas() }.buttonStyle(.plain).foregroundStyle(Paleta.v2.acento)
-            Divider().frame(height: 24)
+        return HStack(spacing: compacta ? 6 : 8) {
+            if compacta {
+                // En el iPhone, solo cuantas y los iconos (todo no cabe).
+                Text("\(nombres.count)")
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(Paleta.v2.texto)
+                    .padding(.horizontal, 6)
+                    .accessibilityLabel(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
+                BotonCabecera(icono: "checklist", ayuda: "Todas") { elegirTodas() }
+            } else {
+                Text(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
+                    .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Paleta.v2.texto)
+                    .padding(.horizontal, 8)
+                Button("Todas") { elegirTodas() }.buttonStyle(.plain).foregroundStyle(Paleta.v2.acento)
+                Divider().frame(height: 24)
+            }
             ShareLink(items: urls(nombres)) {
-                Label("Compartir", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .padding(.horizontal, 12).frame(height: 40)
-                    .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
+                Group {
+                    if compacta {
+                        Image(systemName: "square.and.arrow.up").frame(width: 40)
+                            .accessibilityLabel("Compartir")
+                    } else {
+                        Label("Compartir", systemImage: "square.and.arrow.up").padding(.horizontal, 12)
+                    }
+                }
+                .font(.system(size: 13.5, weight: .medium))
+                .frame(height: 40)
+                .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
             }
             .foregroundStyle(Paleta.v2.texto)
             BotonCabecera(icono: "pin", rotulo: "Pinear") { pinear(nombres) }

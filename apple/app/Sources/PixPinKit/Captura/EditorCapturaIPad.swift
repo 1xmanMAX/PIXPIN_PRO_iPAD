@@ -79,6 +79,7 @@ struct EditorCapturaIPad: View {
     @State private var lupaEnHex = true
 
     @ObservedObject private var capturador = CapturadorIPad.compartido
+    @Environment(\.horizontalSizeClass) private var clase
 
     /// La foto con la que se trabaja (la recortada, si se recorto).
     private var foto: CGImage { recortada ?? imagen }
@@ -87,15 +88,15 @@ struct EditorCapturaIPad: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            barraAnotar
+            deslizable(barraAnotar)
                 .padding(.top, 8)
             GeometryReader { geo in
                 lienzo(en: geo.size)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, clase == .compact ? 8 : 16)
             .padding(.vertical, 12)
             Group {
-                if modoEdicion == .recortar { barraRecorte } else { barraAcciones }
+                if modoEdicion == .recortar { deslizable(barraRecorte) } else { deslizable(barraAcciones) }
             }
             .padding(.bottom, 10)
         }
@@ -411,13 +412,29 @@ struct EditorCapturaIPad: View {
 
     // MARK: Barras
 
+    /// En el iPhone las barras no caben: se deslizan de lado (con aire a
+    /// los lados); en el iPad, tal cual.
+    @ViewBuilder private func deslizable(_ barra: some View) -> some View {
+        if clase == .compact {
+            ScrollView(.horizontal, showsIndicators: false) {
+                barra.padding(.horizontal, 8)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        } else {
+            barra
+        }
+    }
+
     private var barraAnotar: some View {
         HStack(spacing: 6) {
-            Text("\(foto.width) × \(foto.height)")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(Paleta.v2.gris)
-                .padding(.horizontal, 8)
-            separador
+            // En el iPhone las medidas sobran (no caben).
+            if clase != .compact {
+                Text("\(foto.width) × \(foto.height)")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(Paleta.v2.gris)
+                    .padding(.horizontal, 8)
+                separador
+            }
             ForEach(HerramientaCaptura.allCases) { h in
                 let activa = modoEdicion == .anotar && herramienta == h
                 Button {

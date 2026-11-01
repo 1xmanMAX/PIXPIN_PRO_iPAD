@@ -51,6 +51,9 @@ public final class ModeloEditorLienzo: ObservableObject {
     @Published public var pidiendoImagen = false
     /// El panel de estilo escondido a mano (apretar el Apple Pencil).
     @Published public var panelEscondido = false
+    /// En el iPhone el panel de estilo no flota al lado: sale en una hoja
+    /// (el boton de la paleta de la barra la abre).
+    @Published public var estiloEnHoja = false
     /// **La zona va al chat** («Zona al chat» del grupo de elegir): lo que
     /// se recorte con la zona no se queda como copia en el lienzo, va al chat
     /// del lienzo como una foto (`zona_al_chat.rs` de Windows).

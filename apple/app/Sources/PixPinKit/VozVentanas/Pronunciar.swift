@@ -396,6 +396,7 @@ struct VistaPronunciar: View {
     @ObservedObject var m: ModeloPronunciar
     @ObservedObject private var aviso: AvisoCorto
     @FocusState private var foco: Bool
+    @Environment(\.horizontalSizeClass) private var clase
 
     init(m: ModeloPronunciar) {
         self.m = m
@@ -430,14 +431,17 @@ struct VistaPronunciar: View {
     private var barra: some View {
         HStack(spacing: 6) {
             BotonVentanita("←", ancho: 44) { m.cerrar?() }.accessibilityLabel("Cerrar")
-            Text("Pronunciar").font(.system(size: 17)).foregroundStyle(ColoresVoz.texto).padding(.leading, 8)
+            // En el iPhone, con texto, los mandos se quedan el sitio del titulo.
+            if clase != .compact || !m.hayTexto {
+                Text("Pronunciar").font(.system(size: 17)).foregroundStyle(ColoresVoz.texto).padding(.leading, 8)
+            }
             Spacer()
             if m.hayTexto {
                 BotonVentanita("A-", ancho: 44) { m.tam = max(m.tam - 2, 14) }
                 BotonVentanita("A+", ancho: 44) { m.tam = min(m.tam + 2, 44) }
                 BotonVentanita("Oír el texto", ancho: 130) { m.oirTexto() }
             }
-            menuGuia(ancho: 110)
+            menuGuia(ancho: clase == .compact ? 70 : 110)
         }
         .padding(.horizontal, 10)
         .frame(height: 56)
