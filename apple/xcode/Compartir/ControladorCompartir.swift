@@ -71,7 +71,7 @@ final class ModeloCompartir: ObservableObject {
     func cargar() {
         guard let raiz = BuzonCompartido.raiz() else {
             sinBuzon = true
-            estado = "Esta copia de PixPin no tiene el grupo de apps (se instaló sin firmar): fírmala con tu Apple ID para poder compartir."
+            estado = "Esta copia de PinDesk no tiene el grupo de apps (se instaló sin firmar): fírmala con tu Apple ID para poder compartir."
             return
         }
         // Lo escrito en la hoja de compartir (Safari pone ahi el titulo).
@@ -83,7 +83,7 @@ final class ModeloCompartir: ObservableObject {
             proyectos = lista
             if lista.isEmpty {
                 sinBuzon = true
-                estado = "Abre PixPin una vez en este iPad antes de compartir."
+                estado = "Abre PinDesk una vez en este iPad antes de compartir."
             } else {
                 elegido = BuzonCompartido.ordenados(lista).first?.id
                 // El ultimo proyecto elegido, si sigue.
@@ -315,7 +315,7 @@ struct VistaCompartir: View {
             }
             .searchable(text: $modelo.buscando, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Buscar proyecto")
-            .navigationTitle("Mandar a PixPin")
+            .navigationTitle("Mandar a PinDesk")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

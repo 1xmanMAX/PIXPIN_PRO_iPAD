@@ -55,7 +55,7 @@ async function mandar(accion, pregunta) {
       datos.imagen = deDataUrl(await api.tabs.captureVisibleTab(pestana.windowId, { format: "png" }));
     }
     const r = await api.runtime.sendMessage({ tipo: "pixpin-mensaje", mensaje: mensajeDe(accion, datos) });
-    if (!r?.ok) throw new Error(r?.error || "PixPin no contestó");
+    if (!r?.ok) throw new Error(r?.error || "PinDesk no contestó");
     $("estado").textContent = r.aviso ?? "Hecho";
     setTimeout(() => window.close(), 900);
   } catch (e) {

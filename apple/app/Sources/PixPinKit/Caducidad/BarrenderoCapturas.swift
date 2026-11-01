@@ -186,12 +186,12 @@ enum AvisoCaducidad {
             let c = seVan[0]
             let cuando = AtajosDeHora.legible(fechaDe(ms: c.seVa), ahora: ahora, calendario: calendario)
             return Aviso(id: id, categoria: .captura, titulo: "Capturas que caducan",
-                         texto: "Esta captura se va a la papelera de PixPin: \(cuando)",
+                         texto: "Esta captura se va a la papelera de PinDesk: \(cuando)",
                          imagen: URL(fileURLWithPath: c.ruta),
                          datos: [claveNombre: c.nombre, claveRuta: c.ruta])
         default:
             return Aviso(id: id, categoria: .capturas, titulo: "Capturas que caducan",
-                         texto: "\(seVan.count) capturas se van a la papelera de PixPin en las próximas 24 h")
+                         texto: "\(seVan.count) capturas se van a la papelera de PinDesk en las próximas 24 h")
         }
     }
 

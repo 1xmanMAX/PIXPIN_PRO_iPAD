@@ -393,7 +393,7 @@ struct TarjetaHistoria: View {
                             .font(.system(size: 26)).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer()
-                    Text("PixPin · Timeline").font(.system(size: 24, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                    Text("PinDesk · Timeline").font(.system(size: 24, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                 }
             }
             .padding(56)

@@ -71,6 +71,6 @@ export function deDataUrl(url) {
 /** El aviso de un fallo que entiende una persona. */
 export function explicarFallo(error) {
   const t = String(error?.message ?? error ?? "");
-  if (/grupo|App Group/i.test(t)) return "Esta copia de PixPin no está firmada con su App Group: no hay buzón.";
+  if (/grupo|App Group/i.test(t)) return "Esta copia de PinDesk no está firmada con su App Group: no hay buzón.";
   return t || "Algo falló";
 }

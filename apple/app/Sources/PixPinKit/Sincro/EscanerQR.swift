@@ -46,7 +46,7 @@ public struct HojaEscanerQR: View {
                             alLeer(texto)
                             cerrar()
                         } else {
-                            noVale = "Ese QR no es de PixPin para esto."
+                            noVale = "Ese QR no es de PinDesk para esto."
                         }
                     }
                     .ignoresSafeArea()
@@ -91,9 +91,9 @@ public struct HojaEscanerQR: View {
     private var sinPermiso: some View {
         VStack(spacing: 14) {
             Image(systemName: "camera.fill").font(.largeTitle)
-            Text("PixPin no puede usar la cámara.")
+            Text("PinDesk no puede usar la cámara.")
                 .font(.headline)
-            Text("Para escanear el QR, permite la cámara en Ajustes › PixPin. También puedes escribir el código a mano.")
+            Text("Para escanear el QR, permite la cámara en Ajustes › PinDesk. También puedes escribir el código a mano.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.8))
             Button("Abrir Ajustes") {

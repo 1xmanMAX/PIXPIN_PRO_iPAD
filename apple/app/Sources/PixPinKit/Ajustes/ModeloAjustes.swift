@@ -118,6 +118,9 @@ public final class ModeloAjustes: ObservableObject {
     /// en todos; desde 1, los de `FilasAjustes.sitiosHerramientas`). Es por
     /// donde se mira, no un ajuste: ni se guarda ni se deshace.
     @Published public var sitioHerramientas = 0
+    /// `[jev]` de `pixpinmax.toml`, los interruptores de Jev (`nil` hasta
+    /// `cargar`).
+    @Published public private(set) var jev: AjustesJev?
     @Published public var tema: Tema {
         didSet {
             tema.guardar(defaults)
@@ -134,6 +137,7 @@ public final class ModeloAjustes: ObservableObject {
         case toml(AjustesMac)
         case pdf(AjustesPdf)
         case organizar(AjustesOrganizar)
+        case jev(AjustesJev)
     }
 
     /// Cuantos pasos guarda «Deshacer» (los de Windows).
@@ -141,6 +145,9 @@ public final class ModeloAjustes: ObservableObject {
 
     /// Los de fabrica de `[pdf]` (`Pdf::default` de Windows).
     public static let pdfDeFabrica = AjustesPdf(aligerarAlEntrar: true, nivel: .equilibrado)
+
+    /// Los de fabrica de `[jev]` (`Jev::default` de Windows: todo encendido).
+    public static let jevDeFabrica = AjustesJev(reunion: true, anki: true, urgencia: true, modelo: true)
 
     public let nucleo: Nucleo
     /// La sincronizacion de la app, para encender o apagar la automatica.
@@ -184,19 +191,20 @@ public final class ModeloAjustes: ObservableObject {
     /// Lee el TOML y pasa la sincronizacion sola al `Sincronizador`.
     public func cargar() async {
         let nucleo = self.nucleo
-        let r = await Task.detached(priority: .utility) { () -> Result<(AjustesMac, AjustesPdf, AjustesOrganizar), Error> in
+        let r = await Task.detached(priority: .utility) { () -> Result<(AjustesMac, AjustesPdf, AjustesOrganizar, AjustesJev), Error> in
             do {
-                return .success((try nucleo.ajustes(), try nucleo.ajustesPdf(), try nucleo.ajustesOrganizar()))
+                return .success((try nucleo.ajustes(), try nucleo.ajustesPdf(), try nucleo.ajustesOrganizar(), try nucleo.ajustesJev()))
             } catch { return .failure(error) }
         }.value
         switch r {
-        case let .success((a, p, o)):
+        case let .success((a, p, o, j)):
             valores = a
             pdf = p
             organizar = o
             AjustesOrganizarIPad.poner(o)
             // Por si el idioma se cambio en otro aparato (llega con el TOML).
             ModeloAjustes.aplicar(idioma: a.idioma, en: defaults)
+            jev = j
             sincro?.automatica = a.sincroAutomatica
             error = nil
         case let .failure(e):
@@ -232,6 +240,7 @@ public final class ModeloAjustes: ObservableObject {
         case let .toml(a): poner(a)
         case let .pdf(p): ponerPdf(p)
         case let .organizar(o): ponerOrganizar(o)
+        case let .jev(j): ponerJev(j)
         }
     }
 
@@ -308,6 +317,29 @@ public final class ModeloAjustes: ObservableObject {
                 await guardado.value
                 await sincro?.refrescar()
             }
+        }
+    }
+
+    /// Cambia `[jev]` y lo guarda.
+    public func cambiarJev(_ cambio: (inout AjustesJev) -> Void) {
+        let antes = jev ?? ModeloAjustes.jevDeFabrica
+        var nuevo = antes
+        cambio(&nuevo)
+        guard nuevo != antes else { return }
+        apuntar(.jev(antes))
+        ponerJev(nuevo)
+    }
+
+    private func ponerJev(_ nuevo: AjustesJev) {
+        jev = nuevo
+        let previo = ultimoGuardado
+        let nucleo = self.nucleo
+        ultimoGuardado = Task { [weak self] in
+            await previo?.value
+            let fallo = await Task.detached(priority: .utility) { () -> String? in
+                do { try nucleo.guardarAjustesJev(nuevos: nuevo); return nil } catch { return ModeloAjustes.texto(de: error) }
+            }.value
+            self?.error = fallo.map { "No se pudo guardar: \($0)" }
         }
     }
 

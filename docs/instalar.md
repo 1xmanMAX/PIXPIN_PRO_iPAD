@@ -1,6 +1,6 @@
-# Cómo instalar PixPin en un iPhone o iPad para probarlo
+# Cómo instalar PinDesk en un iPhone o iPad para probarlo
 
-PixPin es una sola app para iPhone y iPad (iOS/iPadOS 18 o más nuevo).
+PinDesk (antes PixPin) es una sola app para iPhone y iPad (iOS/iPadOS 18 o más nuevo).
 Hay cuatro formas de probarla, de la más fácil a la más completa.
 
 | Forma | Necesitas | Cuenta de Apple de pago | Dura |
@@ -18,9 +18,9 @@ Cada vez que se sube código, GitHub compila la app sola:
 2. Pulsa el flujo **iPad** y abre la ejecución más reciente con ✅ verde de la
    rama `claude/vibrant-gates-0lx4dc`.
 3. Abajo, en **Artifacts**, descarga:
-   - **PixPin-sin-firmar** → el `.ipa` para un iPhone o iPad de verdad (formas 2 y 3).
-   - **PixPin-simulador** → la app para el simulador del Mac (forma 1).
-   - **PixPin-capturas** → fotos de cada pantalla en un iPhone y en un iPad,
+   - **PinDesk-sin-firmar** → el `.ipa` para un iPhone o iPad de verdad (formas 2 y 3).
+   - **PinDesk-simulador** → la app para el simulador del Mac (forma 1).
+   - **PinDesk-capturas** → fotos de cada pantalla en un iPhone y en un iPad,
      para ver cómo queda sin instalar nada.
 
 GitHub los da dentro de un `.zip`: descomprímelo primero.
@@ -29,12 +29,12 @@ GitHub los da dentro de un `.zip`: descomprímelo primero.
 
 1. Instala **Xcode** desde la App Store del Mac y ábrelo una vez (acepta
    instalar los componentes, incluido el simulador de iOS).
-2. Descarga **PixPin-simulador** y descomprímelo: sale `PixPin.app`.
+2. Descarga **PinDesk-simulador** y descomprímelo: sale `PixPin.app` (por dentro se sigue llamando así; en la pantalla de inicio pone PinDesk).
 3. En Xcode: menú **Xcode → Open Developer Tool → Simulator**. En el
    simulador: **File → Open Simulator** → elige un iPhone (p. ej. iPhone 16)
    o un iPad.
 4. Arrastra `PixPin.app` encima de la ventana del simulador. Aparece el
-   icono de PixPin: tócalo.
+   icono de PinDesk: tócalo.
 
    (O en el Terminal: `xcrun simctl install booted ~/Downloads/PixPin.app`.)
 
@@ -54,13 +54,13 @@ No hace falta Mac ni cuenta de pago; vale un Apple ID normal y gratuito.
      (sideloadly.io).
    - **Mac:** instala **Sideloadly** (sideloadly.io).
 3. Conecta el iPhone/iPad con el cable y, en el aparato, pulsa **Confiar**.
-4. Descarga **PixPin-sin-firmar** y descomprímelo: sale `PixPin-sin-firmar.ipa`.
+4. Descarga **PinDesk-sin-firmar** y descomprímelo: sale `PinDesk-sin-firmar.ipa`.
 5. Abre Sideloadly, arrastra el `.ipa` a la ventana, escribe tu Apple ID y
    pulsa **Start**. Te pedirá la contraseña y, si la tienes, el código de
    verificación en dos pasos.
 6. En el aparato: **Ajustes → General → VPN y gestión de dispositivos** →
    toca tu Apple ID → **Confiar**.
-7. Abre PixPin.
+7. Abre PinDesk.
 
 Con un Apple ID gratuito la app caduca a los **7 días**: vuelve a hacer el
 paso 5 (los datos se conservan). Puede que las extensiones (Compartir,
@@ -117,6 +117,6 @@ se puede preparar la CI para que suba cada versión sola.
 
 ## Vincular con Windows, Mac y Android
 
-Una vez instalada: en PixPin ve a **Aparatos** y vincúlalo como los demás
+Una vez instalada: en PinDesk ve a **Aparatos** y vincúlalo como los demás
 aparatos. iOS solo sincroniza mientras la app está abierta (o un rato en
 segundo plano): tenla abierta mientras sincroniza.

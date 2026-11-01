@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Compila PixPin para iPad con el proyecto de Xcode (XcodeGen, `xcode/project.yml`).
 #
-#     herramientas/app.sh simulador   # la app para el simulador -> dist/PixPin-simulador.zip
+#     herramientas/app.sh simulador   # la app para el simulador -> dist/PinDesk-simulador.zip
 #     herramientas/app.sh pruebas     # las pruebas en el simulador de un iPad
 #     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad, y de cada
 #                                     # formato abierto en el iPhone -> dist/capturas
-#     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PixPin-sin-firmar.ipa
+#     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PinDesk-sin-firmar.ipa
 #
 # Antes: `herramientas/xcframework.sh` (el nucleo de Rust) y `xcodegen generate`
 # en `xcode/` (lo hace este script si falta el proyecto).
@@ -63,8 +63,8 @@ simulador)
         -destination "generic/platform=iOS Simulator" \
         SWIFT_COMPILATION_MODE=singlefile ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
     app="$DERIVADOS/Build/Products/Debug-iphonesimulator/PixPin.app"
-    (cd "$(dirname "$app")" && rm -f "$DIST/PixPin-simulador.zip" && zip -qry "$DIST/PixPin-simulador.zip" PixPin.app)
-    echo "==> $DIST/PixPin-simulador.zip"
+    (cd "$(dirname "$app")" && rm -f "$DIST/PinDesk-simulador.zip" && zip -qry "$DIST/PinDesk-simulador.zip" PixPin.app)
+    echo "==> $DIST/PinDesk-simulador.zip"
     ;;
 pruebas)
     udid="$(simulador)"
@@ -139,9 +139,9 @@ ipa)
     tmp="$(mktemp -d)"
     mkdir -p "$tmp/Payload"
     cp -R "$app" "$tmp/Payload/"
-    (cd "$tmp" && rm -f "$DIST/PixPin-sin-firmar.ipa" && zip -qry "$DIST/PixPin-sin-firmar.ipa" Payload)
+    (cd "$tmp" && rm -f "$DIST/PinDesk-sin-firmar.ipa" && zip -qry "$DIST/PinDesk-sin-firmar.ipa" Payload)
     rm -rf "$tmp"
-    echo "==> $DIST/PixPin-sin-firmar.ipa"
+    echo "==> $DIST/PinDesk-sin-firmar.ipa"
     ;;
 *)
     echo "uso: $0 simulador|pruebas|ipa" >&2

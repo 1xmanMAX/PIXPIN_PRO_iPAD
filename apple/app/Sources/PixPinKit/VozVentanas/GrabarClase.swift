@@ -25,12 +25,16 @@
 //    (`EstudiarClase`: el texto, las capturas y los marcadores, que se
 //    siguen), como Windows ce6c058.
 //
-// **Los dos modos** de Windows y el Mac (ce6c058: «Pantalla y sonido» y
-// «Audio y capturas») salen arriba en Preparar, pero en el iPad solo se
-// puede el segundo: ⛔ no deja grabar la pantalla de otras apps. «Pantalla y
-// sonido» se ve apagado y, tocado, dice como hacerlo con el iPad (la
-// grabacion de pantalla del Centro de control, y el video al chat). El modo
-// que se recuerda (`Nucleo.modoDeGrabar`) no se toca desde aqui.
+// **Una sola grabacion** (Windows 5b06484, Mac 94dd3e5): sin los dos modos
+// de antes («Pantalla y sonido» / «Audio y capturas»). En Windows y el Mac
+// la pantalla se enciende y se apaga mientras se graba; el iPad no deja
+// grabar la pantalla de otras apps, asi que aqui es siempre el audio con
+// fotos (para la pantalla: «Grabar pantalla» del Centro de control y el
+// video al chat).
+//
+// **La cola del texto** (Windows 5f4616f, `voz/textos-pendientes/<id>.json`):
+// antes de pasar a texto la nota se apunta en el disco; si la app se cierra
+// a mitad, se retoma al arrancar (`GrabarClase.retomarLosTextos`).
 //
 // El sonido pasa por **el motor de audio de Windows** (38204cb y 06f842c,
 // `MicrofonoConMezcla` de `Voz/MezclaVoz.swift`, como el Mac): remuestreo a
@@ -56,6 +60,27 @@ enum GrabarClase {
         let c = calendario.dateComponents([.day, .month, .hour, .minute], from: fecha)
         let mes = meses[max(min((c.month ?? 1) - 1, 11), 0)]
         return String(format: "Clase %d %@ %d:%02d", c.day ?? 1, mes, c.hour ?? 0, c.minute ?? 0)
+    }
+
+    /// **Al arrancar**: las notas de clase que se quedaron sin texto (la app
+    /// se cerro a mitad) se pasan ahora, de una en una y de fondo (Windows
+    /// `cola_de_texto::retomar`). Tras tres fallos con una, se deja: queda
+    /// «Pasar a texto» en la nota.
+    @MainActor
+    static func retomarLosTextos(almacen: Almacen) {
+        let nucleo = almacen.nucleo
+        _ = Task<Void, Never> {
+            // Que arranque lo demas primero.
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            let lista = await Task.detached(priority: .utility) { nucleo.textosPorRetomar() }.value
+            for p in lista {
+                if await almacen.transcribir(p.voz, en: p.chat) {
+                    nucleo.quitarTextoPendiente(id: p.voz.id)
+                } else {
+                    _ = nucleo.falloTextoPendiente(id: p.voz.id)
+                }
+            }
+        }
     }
 
     /// El pie de una foto: en que minuto de la clase se hizo.
@@ -90,8 +115,6 @@ final class ModeloClase: ObservableObject {
     @Published private(set) var abriendo = false
     @Published var camara = false
     @Published var deFotos: [PhotosPickerItem] = []
-    /// Lo que se graba: en el iPad, siempre el audio con capturas (fotos).
-    let modo: ModoDeGrabar = .capturas
     let aviso = AvisoCorto()
     let almacen: Almacen
     private let mic = MicrofonoSuelto()
@@ -133,14 +156,6 @@ final class ModeloClase: ObservableObject {
             }
             abriendo = false
         }
-    }
-
-    /// Uno de los dos modos del selector de arriba: el de la pantalla no se
-    /// puede en el iPad y se dice como hacerlo.
-    func elegir(_ m: ModoDeGrabar) {
-        guard fase == .preparar, m != modo else { return }
-        aviso.decir("El \(esteAparato) no deja grabar la pantalla de otras apps: usa «Grabar pantalla» del Centro de control y manda el vídeo al chat",
-                    segundos: 5)
     }
 
     func pausa() {
@@ -249,8 +264,12 @@ final class ModeloClase: ObservableObject {
             ClaseEnElChat.olvidar(chat: chat, mensaje: voz.id)
             guardadaEn = (chat, voz.id)
             fase = .pasandoATexto
+            // A la cola del disco antes de empezar (Windows 5f4616f): si la
+            // app se cierra a mitad, se retoma al arrancar.
+            nucleo.apuntarTextoPendiente(chat: chat, id: voz.id)
             pasando = Task<Void, Never> {
                 let bien = await almacen.transcribir(voz, en: chat)
+                if bien { nucleo.quitarTextoPendiente(id: voz.id) }
                 guard !Task.isCancelled else { return }
                 self.acabar(proyecto: nombreProyecto, fotos: self.guardadas, conTexto: bien)
             }
@@ -261,6 +280,8 @@ final class ModeloClase: ObservableObject {
     func sinTexto() {
         pasando?.cancel()
         pasando = nil
+        // Y sale de la cola: el usuario no quiere el texto.
+        if let g = guardadaEn { almacen.nucleo.quitarTextoPendiente(id: g.mensaje) }
         acabar(proyecto: nombreDestino, fotos: guardadas, conTexto: false)
     }
 
@@ -370,7 +391,6 @@ struct VistaClase: View {
             Text("Grabar clase o reunión").font(.system(size: 26)).foregroundStyle(ColoresVoz.texto).padding(.top, 20)
             Text("Graba el audio y pon fotos en su minuto")
                 .font(.system(size: 15)).foregroundStyle(ColoresVoz.apagado).padding(.top, 10)
-            selectorDeModo.padding(.top, 20)
             VStack(alignment: .leading, spacing: 10) {
                 Label("Micrófono", systemImage: "mic.fill").font(.system(size: 17)).foregroundStyle(ColoresVoz.texto)
                 Text("El \(esteAparato) no deja grabar el sonido de otras apps (Meet, Zoom…): pon el altavoz cerca. Sigue grabando con la pantalla bloqueada.")
@@ -408,35 +428,6 @@ struct VistaClase: View {
         }
         .padding(.horizontal, compacto ? 16 : 40)
         .frame(maxWidth: 680)
-    }
-
-    /// **El selector de modo**: dos mitades, la elegida en azul. «Pantalla
-    /// y sonido», apagada: el iPad no deja.
-    private var selectorDeModo: some View {
-        HStack(spacing: 0) {
-            mitadDelModo(.pantalla, "video", "Pantalla y sonido")
-            mitadDelModo(.capturas, "photo", "Audio y capturas")
-        }
-        .padding(3)
-        .frame(height: 44)
-        .background(ColoresVoz.cristal, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func mitadDelModo(_ modo: ModoDeGrabar, _ simbolo: String, _ rotulo: String) -> some View {
-        let elegido = m.modo == modo
-        return Button { m.elegir(modo) } label: {
-            HStack(spacing: 6) {
-                Image(systemName: simbolo).font(.system(size: 14))
-                Text(rotulo).font(.system(size: 15)).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .foregroundStyle(elegido ? Color.white : ColoresVoz.apagado)
-            .opacity(elegido ? 1 : 0.6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(elegido ? ColoresVoz.azul : Color.clear, in: RoundedRectangle(cornerRadius: 9))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(elegido ? .isSelected : [])
     }
 
     private var grabando: some View {

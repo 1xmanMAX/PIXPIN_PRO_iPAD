@@ -79,7 +79,7 @@ public struct PeticionVentana: Codable, Hashable, Sendable {
         case .lienzo: return "Lienzo"
         case .nota: return "Nota"
         case .hoja: return "Hoja de cálculo"
-        default: return "PixPin"
+        default: return "PinDesk"
         }
     }
 }
@@ -212,7 +212,7 @@ public struct VentanaDeVisor: View {
         .environmentObject(entorno)
         .environmentObject(nav)
         .conVentanasDeVisor()
-        .navigationTitle(peticion?.nombre ?? "PixPin")
+        .navigationTitle(peticion?.nombre ?? "PinDesk")
         .onChange(of: nav.visor == nil) { _, cerrado in
             // El boton de cerrar del visor: fuera la ventana.
             if cerrado, abierto { cerrarVentana() }

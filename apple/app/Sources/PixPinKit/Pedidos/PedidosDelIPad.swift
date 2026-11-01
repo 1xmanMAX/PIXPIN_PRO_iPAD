@@ -38,12 +38,12 @@ extension HacerPedidos {
         switch modo ?? "zona" {
         case "gif":
             // De otras apps no se puede; de PixPin si (lo de dentro de la app).
-            avisar("Grabo un GIF de PixPin: toca «Parar el GIF» al acabar. Para otras apps, la grabación de pantalla del Centro de control.")
+            avisar("Grabo un GIF de PinDesk: toca «Parar el GIF» al acabar. Para otras apps, la grabación de pantalla del Centro de control.")
             c.capturar(.gif)
         case "retardo":
             // Lo que tiene sentido esperar en el iPad: la propia app con un
             // menu abierto.
-            avisar("Capturo PixPin dentro de 3 segundos…")
+            avisar("Capturo PinDesk dentro de 3 segundos…")
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 MainActor.assumeIsolated { CapturadorIPad.compartido.capturar(.app) }
             }
@@ -98,7 +98,7 @@ extension HacerPedidos {
 
     /// `pinear_ultima`: la captura mas reciente de la galeria.
     func pinearUltima() async {
-        guard let nucleo = almacen?.nucleo else { return avisar("No se pudo abrir la carpeta de datos de PixPin.") }
+        guard let nucleo = almacen?.nucleo else { return avisar("No se pudo abrir la carpeta de datos de PinDesk.") }
         let desfase = desfaseLocalMs()
         let ultima = await Task.detached {
             try? nucleo.galeria(desde: 0, cuantos: 1, dias: 0, desfaseMs: desfase).capturas.first
@@ -143,7 +143,7 @@ extension HacerPedidos {
         do {
             let borradas = try await Task.detached { try nucleo.borrarCapturas(nombres: [nombre]) }.value
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
-            CuadrosIPad.avisar("Llevada a la papelera de PixPin", botones: [
+            CuadrosIPad.avisar("Llevada a la papelera de PinDesk", botones: [
                 BotonAviso("Deshacer") {
                     Task.detached { _ = try? nucleo.devolverCapturas(borradas: borradas) }
                     NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
@@ -335,7 +335,7 @@ extension HacerPedidos {
     /// ninguno, se crea en el proyecto (o en Mensajes guardados). Si estaba
     /// abierto, se cierra, entra y se vuelve a abrir.
     func alLienzo(_ p: Pedido) async {
-        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PixPin.") }
+        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PinDesk.") }
         guard let buscado = p.texto("lienzo") else { return avisar("«al_lienzo» sin el nombre del lienzo.") }
         guard let fotos = ficheros(p, ["imagenes"]) else { return }
         if let f = fotos.first(where: { !Verbos.esImagen($0.path) }) {

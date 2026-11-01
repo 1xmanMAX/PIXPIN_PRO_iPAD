@@ -131,13 +131,13 @@ struct PantallaRedLocal: View {
                     .padding(.top, 40)
                 Text("Encontrar tus otros aparatos")
                     .font(.title.weight(.semibold))
-                Text("PixPin sincroniza tus proyectos con tu PC, tu Mac y tu móvil **por tu Wi‑Fi**, sin pasar por internet ni por ninguna nube. Para encontrarlos, el \(esteAparato) tiene que poder buscar en la red local.")
+                Text("PinDesk sincroniza tus proyectos con tu PC, tu Mac y tu móvil **por tu Wi‑Fi**, sin pasar por internet ni por ninguna nube. Para encontrarlos, el \(esteAparato) tiene que poder buscar en la red local.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 14) {
                     punto("checkmark.shield", "Solo en tu red: nada sale a internet.")
                     punto("lock", "Los aparatos de tu grupo se reconocen por el código del grupo; lo que viaja va cifrado.")
-                    punto("hand.raised", "Ahora iOS te preguntará si PixPin puede buscar dispositivos en tu red local. Pulsa **Permitir**.")
+                    punto("hand.raised", "Ahora iOS te preguntará si PinDesk puede buscar dispositivos en tu red local. Pulsa **Permitir**.")
                 }
                 .padding(18)
                 .frame(maxWidth: 520, alignment: .leading)
@@ -172,9 +172,9 @@ struct AvisoRedLocalDenegada: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("PixPin no tiene permiso para usar la red local", systemImage: "wifi.exclamationmark")
+            Label("PinDesk no tiene permiso para usar la red local", systemImage: "wifi.exclamationmark")
                 .font(.headline).foregroundStyle(Paleta.v2.rojo)
-            Text("Sin él no puede encontrar ni sincronizar con tus otros aparatos. Actívalo en Ajustes › PixPin › Red local (o en Privacidad y seguridad › Red local).")
+            Text("Sin él no puede encontrar ni sincronizar con tus otros aparatos. Actívalo en Ajustes › PinDesk › Red local (o en Privacidad y seguridad › Red local).")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("Abrir Ajustes") { permiso.abrirAjustes() }

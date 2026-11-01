@@ -90,7 +90,7 @@ struct WidgetCapturas: Widget {
                 .widgetURL(URL(string: "pixpinmax://capturas"))
         }
         .configurationDisplayName("Últimas capturas")
-        .description("Las capturas más recientes de tu galería de PixPin.")
+        .description("Las capturas más recientes de tu galería de PinDesk.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -114,7 +114,7 @@ struct VistaCapturas: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(acento)
             if capturas.isEmpty {
-                Vacio(icono: "camera", texto: entrada.hayBuzon ? "Aún no hay capturas." : "Abre PixPin para ver tus capturas.")
+                Vacio(icono: "camera", texto: entrada.hayBuzon ? "Aún no hay capturas." : "Abre PinDesk para ver tus capturas.")
             } else {
                 let columnas = Array(repeating: GridItem(.flexible(), spacing: 6), count: familia == .systemSmall ? 1 : 3)
                 LazyVGrid(columns: columnas, spacing: 6) {
@@ -179,7 +179,7 @@ struct VistaTareas: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(acento)
             if tareas.isEmpty {
-                Vacio(icono: "checkmark.circle", texto: entrada.hayBuzon ? "Nada para hoy." : "Abre PixPin para ver tus tareas.")
+                Vacio(icono: "checkmark.circle", texto: entrada.hayBuzon ? "Nada para hoy." : "Abre PinDesk para ver tus tareas.")
             } else {
                 ForEach(Array(tareas.enumerated()), id: \.offset) { _, t in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {

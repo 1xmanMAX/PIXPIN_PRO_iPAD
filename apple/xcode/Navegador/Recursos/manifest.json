@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "PixPin",
+  "name": "PinDesk",
   "version": "1.0.0",
-  "description": "Manda a PixPin lo que ves en Safari: lo seleccionado a tareas, notas, el chat, lecciones, la voz o el asistente; el enlace o la foto de la página al chat.",
+  "description": "Manda a PinDesk lo que ves en Safari: lo seleccionado a tareas, notas, el chat, lecciones, la voz o el asistente; el enlace o la foto de la página al chat.",
   "background": {
     "service_worker": "fondo.js"
   },
@@ -16,7 +16,7 @@
     "<all_urls>"
   ],
   "action": {
-    "default_title": "PixPin",
+    "default_title": "PinDesk",
     "default_popup": "menu.html",
     "default_icon": {
       "16": "pixpin.png",

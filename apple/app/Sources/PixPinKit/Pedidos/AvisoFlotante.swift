@@ -187,7 +187,7 @@ public final class AvisoFlotante: ObservableObject {
     /// la respuesta (`poner`) o se cierre. `dura`: lo que se queda tras
     /// acabar (sin el, segun lo largo del texto).
     @discardableResult
-    public func mostrar(_ texto: String, titulo: String = "PixPin", acabado: Bool = true,
+    public func mostrar(_ texto: String, titulo: String = "PinDesk", acabado: Bool = true,
                         botones: [BotonAviso] = [], dura: TimeInterval? = nil,
                         alCerrar: (@MainActor () -> Void)? = nil) -> TarjetaFlotante {
         let t = TarjetaFlotante(titulo: titulo, texto: texto, botones: botones, acabado: acabado,

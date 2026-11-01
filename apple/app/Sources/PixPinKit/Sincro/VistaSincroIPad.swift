@@ -139,7 +139,7 @@ struct CuerpoSincro: View {
             Button("Crear un grupo") { Task { await sincro.crearGrupo() } }
             Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: {
-            Text("Si ya tienes PixPin en tu PC, tu Mac o tu móvil con un grupo, no crees otro: únete al suyo con su código.")
+            Text("Si ya tienes PinDesk en tu PC, tu Mac o tu móvil con un grupo, no crees otro: únete al suyo con su código.")
         }
     }
 
@@ -246,7 +246,7 @@ struct CuerpoSincro: View {
         } header: {
             Text("Estado")
         } footer: {
-            Text("En el \(claseDeEsteAparato()) se sincroniza mientras PixPin está abierto: al volver a la app se pone al día con quien esté en la Wi‑Fi.")
+            Text("En el \(claseDeEsteAparato()) se sincroniza mientras PinDesk está abierto: al volver a la app se pone al día con quien esté en la Wi‑Fi.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -400,7 +400,7 @@ struct CuerpoSincro: View {
             } header: {
                 Text("Unirse a tu grupo")
             } footer: {
-                Text("En el PC, el Mac o el móvil: abre Sincronizar en PixPin y copia el código del grupo (diez signos). Ten PixPin abierto allí y los dos en la misma Wi‑Fi. Sin dirección, el \(esteAparato) lo busca solo; si no lo encuentra, escribe la dirección que sale allí.")
+                Text("En el PC, el Mac o el móvil: abre Sincronizar en PinDesk y copia el código del grupo (diez signos). Ten PinDesk abierto allí y los dos en la misma Wi‑Fi. Sin dirección, el \(esteAparato) lo busca solo; si no lo encuentra, escribe la dirección que sale allí.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -408,7 +408,7 @@ struct CuerpoSincro: View {
                 Button("Crear un grupo nuevo") { creando = true }
                     .disabled(sincro.ocupado)
             } header: {
-                Text("¿Es tu primer aparato con PixPin?")
+                Text("¿Es tu primer aparato con PinDesk?")
             } footer: {
                 Text("Crea el grupo aquí y únete desde tus otros aparatos con su código.")
                     .font(.caption).foregroundStyle(.secondary)

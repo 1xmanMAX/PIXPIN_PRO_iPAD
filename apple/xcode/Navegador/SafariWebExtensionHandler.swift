@@ -27,10 +27,10 @@ enum PuenteDelNavegador {
     static func atender(_ m: [String: Any]) -> [String: Any] {
         func fallo(_ texto: String) -> [String: Any] { ["ok": false, "error": texto] }
         guard let accion = m["accion"] as? String, PedidoDelNavegador.acciones.contains(accion) else {
-            return fallo("PixPin no entiende esta acción.")
+            return fallo("PinDesk no entiende esta acción.")
         }
         guard let raiz = BuzonCompartido.raiz() else {
-            return fallo("Esta copia de PixPin no está firmada con su App Group: no hay buzón.")
+            return fallo("Esta copia de PinDesk no está firmada con su App Group: no hay buzón.")
         }
         let texto = m["texto"] as? String
         let url = m["url"] as? String
@@ -64,11 +64,11 @@ enum PuenteDelNavegador {
             }
             try carpeta.cerrar(entrega)
         } catch {
-            return fallo("No se pudo dejar en el buzón de PixPin: \(error.localizedDescription)")
+            return fallo("No se pudo dejar en el buzón de PinDesk: \(error.localizedDescription)")
         }
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                              CFNotificationName(BuzonCompartido.avisoDeEntrega as CFString),
                                              nil, nil, true)
-        return ["ok": true, "aviso": "Hecho: lo verás en PixPin al abrirla."]
+        return ["ok": true, "aviso": "Hecho: lo verás en PinDesk al abrirla."]
     }
 }

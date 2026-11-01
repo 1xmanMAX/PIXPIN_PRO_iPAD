@@ -55,7 +55,7 @@ public enum FormatoSalidaLienzo: String, CaseIterable {
         case .png: return "Imagen PNG"
         case .jpg: return "Imagen JPG"
         case .svg: return "Dibujo SVG"
-        case .pixpin: return "El proyecto entero, editable en otro PixPin o el móvil"
+        case .pixpin: return "El proyecto entero, editable en otro PinDesk o el móvil"
         }
     }
 

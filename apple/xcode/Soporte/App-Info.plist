@@ -22,7 +22,7 @@
 		<string>tr</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>PixPin</string>
+	<string>PinDesk</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -30,7 +30,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>PixPin</string>
+	<string>PinDesk</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -52,7 +52,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Proyecto de PixPin</string>
+			<string>Proyecto de PinDesk</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -64,7 +64,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Dibujo de PixPin</string>
+			<string>Dibujo de PinDesk</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -147,21 +147,21 @@
 		<string>_pixpinchat._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>PixPin busca tus otros aparatos (PC, Mac y móvil) en tu Wi-Fi para sincronizar tus proyectos sin pasar por internet.</string>
+	<string>PinDesk busca tus otros aparatos (PC, Mac y móvil) en tu Wi-Fi para sincronizar tus proyectos sin pasar por internet.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>PixPin graba notas de voz para tus proyectos.</string>
+	<string>PinDesk graba notas de voz para tus proyectos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>PixPin pasa tus notas de voz a texto en este iPad, sin enviarlas a internet.</string>
+	<string>PinDesk pasa tus notas de voz a texto en este iPad, sin enviarlas a internet.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>PixPin hace fotos y escanea documentos para tus proyectos.</string>
+	<string>PinDesk hace fotos y escanea documentos para tus proyectos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>PixPin mete fotos de tu fototeca en tus proyectos.</string>
+	<string>PinDesk mete fotos de tu fototeca en tus proyectos.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>PixPin te avisa de los eventos de tu calendario como de las clases del horario.</string>
+	<string>PinDesk te avisa de los eventos de tu calendario como de las clases del horario.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>PixPin te avisa de los eventos de tu calendario como de las clases del horario.</string>
+	<string>PinDesk te avisa de los eventos de tu calendario como de las clases del horario.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>PixPin guarda en Fotos las imágenes que exportas.</string>
+	<string>PinDesk guarda en Fotos las imágenes que exportas.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -205,7 +205,7 @@
 				<string>public.content</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Proyecto de PixPin</string>
+			<string>Proyecto de PinDesk</string>
 			<key>UTTypeIdentifier</key>
 			<string>io.github.1xmanmax.pixpin.proyecto</string>
 			<key>UTTypeTagSpecification</key>
@@ -222,7 +222,7 @@
 				<string>public.json</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Dibujo de PixPin</string>
+			<string>Dibujo de PinDesk</string>
 			<key>UTTypeIdentifier</key>
 			<string>io.github.1xmanmax.pixpin.dibujo</string>
 			<key>UTTypeTagSpecification</key>

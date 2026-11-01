@@ -308,7 +308,7 @@ public struct PantallaDeCamaraDelPc: View {
     private var sinCamara: some View {
         VStack(spacing: 12) {
             Image(systemName: "camera.fill").font(.largeTitle)
-            Text("PixPin necesita la cámara para hacer las fotos de la reunión.")
+            Text("PinDesk necesita la cámara para hacer las fotos de la reunión.")
                 .multilineTextAlignment(.center)
             Button("Abrir Ajustes") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

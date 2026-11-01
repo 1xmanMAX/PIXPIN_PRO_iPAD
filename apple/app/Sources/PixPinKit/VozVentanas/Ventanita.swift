@@ -285,7 +285,7 @@ final class MicrofonoSuelto {
     static func explicar(_ error: Error) -> String {
         switch error as? ErrorVoz {
         case .sinPermisoMicrofono?:
-            return "PixPin no tiene permiso para el micrófono (Ajustes > Privacidad y seguridad > Micrófono)"
+            return "PinDesk no tiene permiso para el micrófono (Ajustes > Privacidad y seguridad > Micrófono)"
         case .sinMicrofono?:
             return "El micrófono está ocupado o no hay ninguno"
         default:

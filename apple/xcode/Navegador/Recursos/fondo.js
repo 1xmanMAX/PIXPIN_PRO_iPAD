@@ -11,7 +11,7 @@ api.runtime.onMessage.addListener((m, _de, responder) => {
   api.runtime
     .sendNativeMessage("io.github.1xmanmax.pixpin", m.mensaje)
     .then(
-      (r) => responder(r ?? { ok: false, error: "PixPin no contestó" }),
+      (r) => responder(r ?? { ok: false, error: "PinDesk no contestó" }),
       (e) => responder({ ok: false, error: String(e?.message ?? e) }),
     );
   return true;

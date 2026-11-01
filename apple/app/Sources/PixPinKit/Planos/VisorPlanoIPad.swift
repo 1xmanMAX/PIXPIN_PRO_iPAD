@@ -2045,7 +2045,7 @@ struct LetrasDelPlanoIPad: View {
                     }
                 }
                 Section {
-                    Text("Las SHX suelen estar en la carpeta Fonts de AutoCAD o junto al plano que te pasaron; las TrueType, en Archivos. Las que añadas aquí mandan sobre las del \(esteAparato) y las de PixPin.")
+                    Text("Las SHX suelen estar en la carpeta Fonts de AutoCAD o junto al plano que te pasaron; las TrueType, en Archivos. Las que añadas aquí mandan sobre las del \(esteAparato) y las de PinDesk.")
                         .font(.callout).foregroundStyle(.secondary)
                     Button("Añadir letras (SHX, TTF, OTF, TTC)…") { eligiendo = true }
                     Button("Quitar las mías (\(visor.letrasMias))", role: .destructive) {

@@ -78,7 +78,7 @@ public struct ConsultaProyectos: EntityStringQuery, Sendable {
 
 public struct NuevaNotaEnProyecto: AppIntent {
     public static let title: LocalizedStringResource = "Nueva nota en proyecto"
-    public static let description = IntentDescription("Escribe una nota al final de un proyecto de PixPin.")
+    public static let description = IntentDescription("Escribe una nota al final de un proyecto de PinDesk.")
 
     @Parameter(title: "Proyecto")
     public var proyecto: ProyectoEntidad
@@ -101,7 +101,7 @@ public struct NuevaNotaEnProyecto: AppIntent {
 }
 
 public struct BuscarEnPixPin: AppIntent {
-    public static let title: LocalizedStringResource = "Buscar en PixPin"
+    public static let title: LocalizedStringResource = "Buscar en PinDesk"
     public static let description = IntentDescription("Busca en todos los proyectos, notas, tareas y momentos.")
 
     @Parameter(title: "Buscar")
@@ -110,7 +110,7 @@ public struct BuscarEnPixPin: AppIntent {
     public init() {}
 
     public static var parameterSummary: some ParameterSummary {
-        Summary("Buscar \(\.$consulta) en PixPin")
+        Summary("Buscar \(\.$consulta) en PinDesk")
     }
 
     @MainActor
@@ -197,7 +197,7 @@ public struct NuevoLienzo: AppIntent {
 
 public struct AbrirProyecto: AppIntent {
     public static let title: LocalizedStringResource = "Abrir proyecto"
-    public static let description = IntentDescription("Abre el chat de un proyecto en PixPin.")
+    public static let description = IntentDescription("Abre el chat de un proyecto en PinDesk.")
     public static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Proyecto")
@@ -215,7 +215,7 @@ public struct AbrirProyecto: AppIntent {
 public struct PreguntarAlAsistente: AppIntent {
     public static let title: LocalizedStringResource = "Preguntar al asistente"
     public static let description = IntentDescription(
-        "Le pide algo al asistente de PixPin (Claude, DeepSeek o Apple Intelligence) y dice lo que contesta.")
+        "Le pide algo al asistente de PinDesk (Claude, DeepSeek o Apple Intelligence) y dice lo que contesta.")
     public static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Pregunta")
@@ -255,7 +255,7 @@ public struct GrabarNotaDeVoz: AppIntent {
 public struct CapturarConPixPin: AppIntent {
     public static let title: LocalizedStringResource = "Capturar"
     public static let description = IntentDescription(
-        "Abre la hoja de capturar de PixPin: cámara, escáner de documentos, Fotos, pegar o la propia app.")
+        "Abre la hoja de capturar de PinDesk: cámara, escáner de documentos, Fotos, pegar o la propia app.")
     public static let openAppWhenRun: Bool = true
 
     public init() {}
@@ -270,7 +270,7 @@ public struct CapturarConPixPin: AppIntent {
 public struct ApuntarEnElTimeline: AppIntent {
     public static let title: LocalizedStringResource = "Apuntar en el timeline"
     public static let description = IntentDescription(
-        "Apunta un momento en el timeline de PixPin (su primera frase es el título).")
+        "Apunta un momento en el timeline de PinDesk (su primera frase es el título).")
     public static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Qué pasó")

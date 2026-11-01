@@ -392,7 +392,7 @@ struct VistaHorarioIPad: View {
             if let e = modelo.error {
                 AvisoAbajo(texto: e, esError: true)
             } else if calendario.sinPermiso {
-                AvisoAbajo(texto: "Sin permiso para el calendario: dalo en Ajustes › PixPin › Calendarios", esError: true)
+                AvisoAbajo(texto: "Sin permiso para el calendario: dalo en Ajustes › PinDesk › Calendarios", esError: true)
             } else if let d = modelo.deshacer {
                 AvisoAbajo(texto: d) { modelo.hacerDeshacer() }
                     .task(id: d) {

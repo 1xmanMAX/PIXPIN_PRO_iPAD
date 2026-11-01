@@ -128,6 +128,8 @@ struct HojaClaves: View {
         ModeloAsistente.instalarLaNube()
         do {
             try iaGuardarClave(proveedorId: p.id, clave: clave)
+            // El puntito de su IA: clave nueva, aun sin saber si vale.
+            iaEstadoClaveCambiada(servicio: p.id)
             escritas[p.id] = ""
             guardadas[p.id] = iaClaveEnmascarada(proveedorId: p.id)
             estado[p.id] = "Guardada en el Llavero."
@@ -156,6 +158,7 @@ struct HojaClaves: View {
     private func borrar(_ p: ProveedorNube) {
         do {
             try iaBorrarClave(proveedorId: p.id)
+            iaEstadoClaveCambiada(servicio: p.id)
             guardadas[p.id] = nil
             estado[p.id] = "Borrada."
         } catch {

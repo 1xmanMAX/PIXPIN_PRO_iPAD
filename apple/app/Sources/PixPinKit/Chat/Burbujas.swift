@@ -164,7 +164,9 @@ struct BurbujaImagen: View {
             // Con lo dibujado encima, si la foto esta anotada (en el movil,
             // en Windows o aqui): `Chat/FotoAnotadaChat.swift`.
             FotoConLoAnotado(mensaje: mensaje, chat: chat, almacen: almacen, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope)) {
-                if let url {
+                // La ruta ya resuelta se usa al momento: sin la linea de
+                // espera, que luego crecia hasta la foto (Windows bd006fc).
+                if let url = url ?? mensaje.ruta.flatMap({ almacen.urlResuelta(deRuta: $0, en: chat) }) {
                     MiniaturaVista(url: url, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
                 } else {
                     Label(mensaje.nombre, systemImage: "photo")

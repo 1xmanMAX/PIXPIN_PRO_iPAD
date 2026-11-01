@@ -86,7 +86,7 @@ public enum AbrirFicheroDeFuera {
             let (m, _) = hecho
             nav.cerrarVisor()
             nav.irAlChat(guardados, mensaje: m.id)
-            CuadrosIPad.avisar("«\(m.nombre)» no se pudo abrir como proyecto de PixPin. Ha quedado en Mensajes guardados.")
+            CuadrosIPad.avisar("«\(m.nombre)» no se pudo abrir como proyecto de PinDesk. Ha quedado en Mensajes guardados.")
         case .dibujoAntiguo:
             guard let hecho = await adjuntar(url, en: guardados, almacen: almacen) else { return }
             let (m, _) = hecho

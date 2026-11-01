@@ -31,7 +31,7 @@ public enum CuadrosIPad {
     /// (`AvisoFlotante`), que se va sola a los pocos segundos. Con
     /// `botones` («Abrir», «Deshacer»...), dura lo de una respuesta.
     @discardableResult
-    public static func avisar(_ texto: String, titulo: String = "PixPin",
+    public static func avisar(_ texto: String, titulo: String = "PinDesk",
                               botones: [BotonAviso] = []) -> TarjetaFlotante? {
         ultimoAviso = texto
         if let alAvisar {
@@ -43,7 +43,7 @@ public enum CuadrosIPad {
     }
 
     /// **¿Hacerlo?**: «No» es lo de por omision; «Sí» en rojo si `peligro`.
-    public static func confirmar(_ cuerpo: String, titulo: String = "PixPin", si: String = "Sí",
+    public static func confirmar(_ cuerpo: String, titulo: String = "PinDesk", si: String = "Sí",
                                  peligro: Bool = false, responder: @escaping @MainActor (Bool) -> Void) {
         if let alConfirmar { return responder(alConfirmar(cuerpo)) }
         guard let arriba = arriba(), !(arriba is UIAlertController) else { return responder(false) }

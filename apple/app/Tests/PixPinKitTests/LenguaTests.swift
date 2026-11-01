@@ -48,15 +48,18 @@ final class LenguaTests: XCTestCase {
     }
 
     func testElIdiomaPoneElDeIOSParaEstaApp() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "pixpin-lengua-\(UUID().uuidString)"))
+        let nombre = "pixpin-lengua-\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: nombre))
         ModeloAjustes.aplicar(idioma: "ja", en: d)
         XCTAssertEqual(d.stringArray(forKey: "AppleLanguages"), ["ja"])
         ModeloAjustes.aplicar(idioma: "zh-CN", en: d)
         XCTAssertEqual(d.stringArray(forKey: "AppleLanguages"), ["zh-Hans"])
+        // `object(forKey:)` cae al dominio global (su AppleLanguages): lo
+        // que cuenta es que el de la app ya no lo lleve (Mac 94dd3e5).
         ModeloAjustes.aplicar(idioma: "sistema", en: d)
-        XCTAssertNil(d.object(forKey: "AppleLanguages"))
+        XCTAssertNil(d.persistentDomain(forName: nombre)?["AppleLanguages"])
         // Caso negativo: un codigo que no es de los catorce no se pone.
         ModeloAjustes.aplicar(idioma: "xx", en: d)
-        XCTAssertNil(d.object(forKey: "AppleLanguages"))
+        XCTAssertNil(d.persistentDomain(forName: nombre)?["AppleLanguages"])
     }
 }

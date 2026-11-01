@@ -32,7 +32,7 @@ public final class HacerPedidos {
     /// Preguntar antes de hacer (el cuadro de Windows). Las pruebas lo
     /// cambian.
     var confirmar: @MainActor (String, @escaping @MainActor (Bool) -> Void) -> Void = { cuerpo, responder in
-        CuadrosIPad.confirmar(cuerpo + "\n\n¿Hacerlo?", titulo: "PixPin Max", responder: responder)
+        CuadrosIPad.confirmar(cuerpo + "\n\n¿Hacerlo?", titulo: "PinDesk", responder: responder)
     }
     /// Decir algo (el globo de Windows). Las pruebas lo cambian.
     var avisar: @MainActor (String) -> Void = { CuadrosIPad.avisar($0) }
@@ -115,7 +115,7 @@ public final class HacerPedidos {
                 avisar(Enlaces.textoDelMotivo(motivo))
                 return
             case let .confirmar(motivo):
-                let cuerpo = "Un enlace le pide a PixPin Max:\n\n"
+                let cuerpo = "Un enlace le pide a PinDesk:\n\n"
                     + pedidos.map(Enlaces.describir).joined(separator: "\n\n")
                     + "\n\n" + Enlaces.textoDelMotivo(motivo)
                 confirmar(cuerpo) { [weak self] si in
@@ -166,7 +166,7 @@ public final class HacerPedidos {
     /// guardados». `nil` (y se dice) si no hay datos o no existe.
     func chat(_ v: ValorPedido?) async -> String? {
         guard let almacen else {
-            avisar("No se pudo abrir la carpeta de datos de PixPin.")
+            avisar("No se pudo abrir la carpeta de datos de PinDesk.")
             return nil
         }
         if almacen.chats.isEmpty { await almacen.cargarChats() }
@@ -263,7 +263,7 @@ public final class HacerPedidos {
         case "herramienta": await herramienta(p)
         case "carpeta_paginas": await carpetaPaginas(p)
         default:
-            avisar("«\(p.accion)» aún no lo hace PixPin en el \(esteAparato).")
+            avisar("«\(p.accion)» aún no lo hace PinDesk en el \(esteAparato).")
         }
     }
 
@@ -295,7 +295,7 @@ public final class HacerPedidos {
     /// «Grabar clase o reunión…» (`ventana clase`): se guarda en el chat
     /// abierto o, sin ninguno, en «Mensajes guardados» (se puede cambiar).
     private func abrirGrabarClase() {
-        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PixPin.") }
+        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PinDesk.") }
         Task {
             let destino: String?
             if let abierto = Navegacion.compartida.chatAbierto {
@@ -394,7 +394,7 @@ public final class HacerPedidos {
     /// (`importar_paquete` de Windows): pone al dia el mismo proyecto si ya
     /// esta (con su copia de antes) o entra como uno nuevo, y se abre.
     private func abrirProyecto(_ url: URL) async {
-        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PixPin.") }
+        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PinDesk.") }
         let nucleo = almacen.nucleo
         let ruta = url.path
         do {
@@ -539,7 +539,7 @@ public final class HacerPedidos {
     /// `anadir_tarea`: sin proyecto ni lista, al Inbox; con lista, a esa;
     /// con proyecto, a su ultima lista (o a una nueva «Tareas»).
     private func anadirTarea(_ p: Pedido) async {
-        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PixPin.") }
+        guard let almacen else { return avisar("No se pudo abrir la carpeta de datos de PinDesk.") }
         let texto = HacerPedidos.sinFichas(p.texto("texto") ?? "")
         guard !texto.isEmpty else { return }
         let nucleo = almacen.nucleo
@@ -729,7 +729,7 @@ public final class HacerPedidos {
     /// ya pregunto) o correr una ya. Lo hecho, en el globo, con los textos
     /// de Windows.
     private func automatizacion(_ p: Pedido) async {
-        guard let nucleo = almacen?.nucleo else { return avisar("No se pudo abrir la carpeta de datos de PixPin.") }
+        guard let nucleo = almacen?.nucleo else { return avisar("No se pudo abrir la carpeta de datos de PinDesk.") }
         let operacion = p.texto("operacion") ?? ""
         if operacion == "crear" {
             guard let receta = p["receta"], !receta.esNulo else {
@@ -825,7 +825,7 @@ public final class HacerPedidos {
             HacerPedidos.escribirRespuesta(respuesta, ok: ok, texto: texto)
         }
         guard let nombre = p.texto("nombre"), let nucleo = almacen?.nucleo else {
-            return contestar(false, "falta el nombre de la herramienta, o PixPin aun no ha abierto sus datos")
+            return contestar(false, "falta el nombre de la herramienta, o PinDesk aun no ha abierto sus datos")
         }
         if let q = p.texto("preguntar") {
             let si = await withCheckedContinuation { c in

@@ -15,7 +15,7 @@ import WidgetKit
 
 /// Abre PixPin con un enlace suyo (lo hace el sistema: `OpenURLIntent`).
 struct AbrirEnlacePixPin: AppIntent {
-    static let title: LocalizedStringResource = "Abrir PixPin"
+    static let title: LocalizedStringResource = "Abrir PinDesk"
     static let isDiscoverable = false
 
     @Parameter(title: "Enlace")
@@ -40,8 +40,8 @@ struct ControlCapturar: ControlWidget {
                 Label("Capturar", systemImage: "camera.viewfinder")
             }
         }
-        .displayName("Capturar con PixPin")
-        .description("Abre la hoja de capturar: cámara, escáner, Fotos o PixPin.")
+        .displayName("Capturar con PinDesk")
+        .description("Abre la hoja de capturar: cámara, escáner, Fotos o PinDesk.")
     }
 }
 
@@ -65,7 +65,7 @@ struct ControlGrabarNota: ControlWidget {
             }
         }
         .displayName("Grabar nota de voz")
-        .description("Saca el micrófono flotante de PixPin.")
+        .description("Saca el micrófono flotante de PinDesk.")
     }
 }
 
@@ -76,7 +76,7 @@ struct ControlTareas: ControlWidget {
                 Label("Tareas", systemImage: "checklist")
             }
         }
-        .displayName("Tareas de PixPin")
+        .displayName("Tareas de PinDesk")
         .description("Abre las tareas.")
     }
 }

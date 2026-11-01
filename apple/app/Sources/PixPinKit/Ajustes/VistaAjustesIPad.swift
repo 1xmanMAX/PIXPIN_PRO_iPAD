@@ -93,7 +93,7 @@ struct CuerpoAjustes: View {
                 }
                 Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             } message: {
-                Text("Todo lo de esta pantalla vuelve a como viene PixPin. Se puede deshacer.")
+                Text("Todo lo de esta pantalla vuelve a como viene PinDesk. Se puede deshacer.")
             }
             .confirmationDialog(aRestablecer.map { "¿Restablecer \($0.titulo)?" } ?? "",
                                 isPresented: Binding(get: { aRestablecer != nil },
@@ -102,7 +102,7 @@ struct CuerpoAjustes: View {
                 Button("Restablecer \(s.titulo)", role: .destructive) { FilasAjustes.restablecer(s, modelo) }
                 Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             } message: { _ in
-                Text("Lo de esta sección vuelve a como viene PixPin. Se puede deshacer.")
+                Text("Lo de esta sección vuelve a como viene PinDesk. Se puede deshacer.")
             }
         }
         // Se relee al entrar: el asistente y Aparatos tambien escriben el TOML.
@@ -128,7 +128,7 @@ struct CuerpoAjustes: View {
                 }
             } footer: {
                 if s == .sincro, i == grupos.count - 1 {
-                    Text("Se guarda en pixpinmax.toml, el mismo archivo de ajustes que PixPin para Windows.")
+                    Text("Se guarda en pixpinmax.toml, el mismo archivo de ajustes que PinDesk para Windows.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

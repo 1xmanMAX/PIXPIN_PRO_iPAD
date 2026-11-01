@@ -44,14 +44,14 @@ public enum SeccionAjustes: String, CaseIterable, Identifiable, Sendable {
 
     public var subtitulo: String {
         switch self {
-        case .general: "El idioma, qué hace PixPin con los PDF del chat y cuánto aguantan las capturas."
+        case .general: "El idioma, qué hace PinDesk con los PDF del chat y cuánto aguantan las capturas."
         case .pinear: Lengua.t("ajustes2-sec-pinear-sub")
         case .tareas: Lengua.t("ajustes2-sec-tareas-sub")
         case .lienzo: Lengua.t("ajustes2-sec-lienzo-sub")
         case .voz: "Con qué voz se leen los documentos en voz alta."
         case .asistente: Lengua.t("ajustes2-sec-asistente-sub")
         case .sincro: "Cómo se encuentra este \(esteAparato) con el PC, el Mac y el móvil."
-        case .apariencia: "El aspecto de PixPin."
+        case .apariencia: "El aspecto de PinDesk."
         case .avanzado: "El archivo de ajustes y la carpeta de datos."
         }
     }
@@ -312,6 +312,24 @@ public enum FilasAjustes {
                         Lengua.t("ajustes2-ayuda-asistente-revisar-voz"),
                         \.asistenteRevisarLoDicho),
         ]
+        // Jev de TypeSafe (Windows 24fdfa9, Mac 809e255): su clave y un
+        // interruptor por cada funcion (`[jev]`, que no viaja).
+        let tj = JevTextos.actuales
+        // Los puntitos del estado de las IA (Windows 851979e): en Windows y
+        // el Mac van junto a sincronizar; aqui la barra de arriba es la de
+        // Android (sin ellos), asi que viven en Ajustes → Asistente.
+        filas.append(FilaAjuste(
+            id: "estado-ia", seccion: .asistente, grupo: Lengua.t("ajustes2-g-claves"), titulo: "Estado de Claude, DeepSeek y Jev",
+            ayuda: "Verde, funciona; rojo, falla; aro rojo, sin clave; gris, con clave y sin comprobar. Tócalo para comprobarlo ahora.",
+            control: .vista { _ in AnyView(PuntitosIa()) }))
+        filas.append(FilaAjuste(
+            id: "clave-typesafe", seccion: .asistente, grupo: tj.grupo, titulo: tj.clave,
+            ayuda: "Se guarda en el Llavero de este \(esteAparato), nunca en claro. Sácala en console.typesafe.ai. Sin clave, todo sigue como siempre.",
+            control: .vista { _ in AnyView(ClaveJev()) }))
+        filas.append(filaJev("reunion", tj.reunion, \.reunion))
+        filas.append(filaJev("anki", tj.anki, \.anki))
+        filas.append(filaJev("urgencia", tj.urgencia, \.urgencia))
+        filas.append(filaJev("modelo", tj.modelo, \.modelo))
         // Las conexiones (Windows, 17-oct): Google Drive y Calendar para el
         // asistente de la nube, con el ID de cliente del usuario y OAuth.
         for c in iaConexiones() {
@@ -323,6 +341,19 @@ public enum FilasAjustes {
         return filas
     }
 
+    /// Un interruptor de `[jev]`, con su punto azul y su «Restablecer».
+    static func filaJev(_ id: String, _ t: TextoInterruptorJev,
+                        _ kp: WritableKeyPath<AjustesJev, Bool>) -> FilaAjuste {
+        let fabrica = ModeloAjustes.jevDeFabrica
+        var f = FilaAjuste(
+            id: "jev-\(id)", seccion: .asistente, grupo: JevTextos.actuales.grupo, titulo: t.titulo, ayuda: t.ayuda,
+            control: .interruptor(get: { ($0.jev ?? fabrica)[keyPath: kp] },
+                                  set: { m, v in m.cambiarJev { $0[keyPath: kp] = v } }))
+        f.cambiada = { ($0.jev ?? fabrica)[keyPath: kp] != fabrica[keyPath: kp] }
+        f.restablecerOtro = { m in m.cambiarJev { $0[keyPath: kp] = fabrica[keyPath: kp] } }
+        return f
+    }
+
     // MARK: Sincro, Apariencia, Avanzado
 
     static var sincro: [FilaAjuste] {
@@ -332,7 +363,7 @@ public enum FilasAjustes {
                         "Tus otros aparatos ven este \(esteAparato) en cuanto abren Sincronizar. Apagado no se abre ninguna puerta en la red.",
                         \.sincroPresencia),
             interruptor(.sincro, g, "automatica", "Sincronizar sola con los aparatos del grupo",
-                        "Al aparecer un aparato del grupo en la Wi‑Fi, 30 s después de un cambio y cada 10 min, mientras PixPin está abierto; también con las personas de los chats compartidos. Se pausa en modo de bajo consumo.",
+                        "Al aparecer un aparato del grupo en la Wi‑Fi, 30 s después de un cambio y cada 10 min, mientras PinDesk está abierto; también con las personas de los chats compartidos. Se pausa en modo de bajo consumo.",
                         \.sincroAutomatica),
             interruptor(.sincro, g, "lo-mio", Lengua.t("ajustes2-lo-mio"),
                         "Al sincronizar, lo de este \(esteAparato) se impone: del otro lado solo llega lo que aquí no existe. Es como empieza el interruptor de «¿Qué sincronizar?».",
@@ -356,12 +387,12 @@ public enum FilasAjustes {
         let g = Lengua.t("ajustes2-g-fichero")
         return [
             FilaAjuste(id: "fichero", seccion: .avanzado, grupo: g, titulo: Lengua.t("ajustes2-fichero"),
-                       ayuda: "pixpinmax.toml, el mismo que PixPin para Windows. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
+                       ayuda: "pixpinmax.toml, el mismo que PinDesk para Windows. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
                        control: .vista { m in AnyView(TextoAjuste((m.ficheroAjustes as NSString).lastPathComponent)) }),
             FilaAjuste(id: "datos", seccion: .avanzado, grupo: g, titulo: "Carpeta de datos",
-                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PixPin en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PixPin), con la misma estructura que en Windows.",
+                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PinDesk en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PinDesk), con la misma estructura que en Windows.",
                        control: .vista { m in AnyView(TextoAjuste(m.carpetaDatos.path)) }),
-            FilaAjuste(id: "version", seccion: .avanzado, grupo: "PixPin", titulo: "Versión",
+            FilaAjuste(id: "version", seccion: .avanzado, grupo: "PinDesk", titulo: "Versión",
                        ayuda: "", control: .vista { _ in AnyView(TextoAjuste(ModeloAjustes.version)) }),
         ]
     }
@@ -488,7 +519,7 @@ struct EleccionVozIPad: View {
         let muestras = ["es": "Hola, así leo tus documentos.", "en": "Hello, this is how I read your documents.",
                         "pt": "Olá, é assim que leio os teus documentos.", "fr": "Bonjour, voici comment je lis vos documents.",
                         "de": "Hallo, so lese ich deine Dokumente.", "it": "Ciao, così leggo i tuoi documenti."]
-        let frase = AVSpeechUtterance(string: muestras[lengua] ?? "PixPin")
+        let frase = AVSpeechUtterance(string: muestras[lengua] ?? "PinDesk")
         frase.voice = VozAlta.voz(para: lengua, preferida: VozAlta.preferida(lengua: lengua), voces: voces)
         Self.altavoz.stopSpeaking(at: .immediate)
         Self.altavoz.speak(frase)

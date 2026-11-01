@@ -559,9 +559,15 @@ struct FilaTarea: View {
                         .foregroundStyle(t.tarea.hecha ? Paleta.v2.gris : Paleta.v2.texto)
                 }
                 .font(.system(size: 15))
-                let chapitas = m.urgencia != nil || !m.etiquetas.isEmpty || t.tarea.recuerda != nil
+                // La prioridad de Jev, si el usuario no marco la suya
+                // (Windows fa4ca12: lo suyo manda).
+                let jev = m.urgencia == nil ? t.tarea.chapitaDeJev : nil
+                let chapitas = m.urgencia != nil || !m.etiquetas.isEmpty || t.tarea.recuerda != nil || jev != nil
                 if chapitas {
                     HStack(spacing: 4) {
+                        if let jev {
+                            ChapitaTarea(texto: jev.texto, color: Color(hex: jev.color))
+                        }
                         if let u = m.urgencia {
                             ChapitaTarea(texto: (m.marcaUrgencia ?? "") + (u == "muy_urgente" ? " muy urgente" : " urgente"),
                                          color: u == "muy_urgente" ? Paleta.v2.rojo : Paleta.v2.naranja)

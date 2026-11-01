@@ -45,6 +45,9 @@ public struct VistaChat: View {
     @State private var saltos = 0
     /// Se esta viendo una pagina del medio: no se baja solo al final.
     @State private var enSalto = false
+    /// Subido mas de un tercio de lo que se ve: sale el «↓» de Telegram
+    /// (Windows 013cc70 y 2c5a3cf, `ventana_chat/al_final.rs`; Mac 94dd3e5).
+    @State private var lejosDelFinal = false
     /// Sube para devolver el foco a la caja de escribir.
     @State private var focoCaja = 0
     @State private var eligiendoFotos = false
@@ -277,6 +280,21 @@ public struct VistaChat: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            // Cuanto queda por debajo de lo que se ve (`al_final::se_ve`).
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentSize.height - geo.visibleRect.maxY > geo.containerSize.height / 3
+            } action: { _, lejos in
+                lejosDelFinal = lejos
+            }
+            .overlay(alignment: .bottomTrailing) {
+                // El «↓»: vuelve al ultimo mensaje y lo deja pegado al final
+                // (lo nuevo que llegue se sigue viendo).
+                if lejosDelFinal || enSalto, !buscador.filtrando {
+                    BotonDeCristal("chevron.down", ayuda: "Ir al último mensaje") { alUltimo(lector) }
+                        .padding(14)
+                        .transition(.opacity)
+                }
+            }
             .overlay {
                 if buscador.filtrando, !buscador.cargando, buscador.hallados.isEmpty {
                     PildoraDelPapel(texto: "Nada con eso")
@@ -632,6 +650,24 @@ public struct VistaChat: View {
             saltos += 1
         }
         return true
+    }
+
+    /// **El «↓»** (Windows 2c5a3cf): al ultimo mensaje. Desde una pagina del
+    /// medio (un salto), primero se vuelve a abrir el final del chat.
+    private func alUltimo(_ lector: ScrollViewProxy) {
+        if enSalto || almacen.quedanPosteriores(chat: chat) {
+            let (almacen, chat) = (self.almacen, self.chat)
+            _ = Task<Void, Never> {
+                enSalto = false
+                destacado = nil
+                await almacen.abrir(chat: chat)
+                guard let ultimo = almacen.mensajes[chat]?.last?.id else { return }
+                DispatchQueue.main.async { lector.scrollTo(ultimo, anchor: .bottom) }
+            }
+            return
+        }
+        guard let ultimo = filas.last?.id else { return }
+        withAnimation(.easeOut(duration: 0.25)) { lector.scrollTo(ultimo, anchor: .bottom) }
     }
 
     private func saltar(a id: String?, posicion: UInt64) {

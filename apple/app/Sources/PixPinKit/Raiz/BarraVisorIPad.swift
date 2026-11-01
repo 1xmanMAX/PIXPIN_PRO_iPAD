@@ -372,7 +372,7 @@ enum FormatoDeArchivo {
     static let texto = Familia(nombre: "Texto", color: 0x607D8B)
     static let libro = Familia(nombre: "Libro", color: 0x3B5BDB)
     static let aplicacion = Familia(nombre: "Aplicación", color: 0x6CBF5B)
-    static let pixpin = Familia(nombre: "PixPin", color: 0x7048E8)
+    static let pixpin = Familia(nombre: "PinDesk", color: 0x7048E8)
 
     private static let porExtension: [String: Familia] = {
         var t: [String: Familia] = [:]

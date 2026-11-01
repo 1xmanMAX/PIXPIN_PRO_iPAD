@@ -77,6 +77,8 @@ public enum GrupoDeTareas: Int, CaseIterable, Identifiable, Comparable {
 @MainActor
 public final class ModeloTareas: ObservableObject {
     @Published public private(set) var listas: [ListaTareas] = []
+    /// Ya hay una relectura esperando a Jev (`releerTrasJev`).
+    private var esperandoAJev = false
     @Published public private(set) var error: String?
     @Published public private(set) var cargado = false
     /// Lo ultimo borrado, para «Deshacer» (⌘Z).
@@ -266,8 +268,9 @@ public final class ModeloTareas: ObservableObject {
         let nucleo = self.nucleo
         let desfase = desfaseLocalMs()
         do {
+            // Con la prioridad de Jev (sin clave, como siempre).
             listas = try await Task.detached(priority: .userInitiated) {
-                try nucleo.tareas(desfaseMs: desfase)
+                try nucleo.tareasConJev(desfaseMs: desfase)
             }.value
             reagrupar()
             error = nil
@@ -275,6 +278,20 @@ public final class ModeloTareas: ObservableObject {
             self.error = "\(error)"
         }
         cargado = true
+        releerTrasJev()
+    }
+
+    /// Mientras Jev mira la prioridad de las tareas (en el nucleo, en su
+    /// hilo), se relee cada poco para ensenar lo que llega.
+    private func releerTrasJev() {
+        guard jevPreguntandoTareas(), !esperandoAJev else { return }
+        esperandoAJev = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self else { return }
+            self.esperandoAJev = false
+            await self.cargar()
+        }
     }
 
     /// Pone una tarea como hecha o pendiente en su mensaje. Si la lista

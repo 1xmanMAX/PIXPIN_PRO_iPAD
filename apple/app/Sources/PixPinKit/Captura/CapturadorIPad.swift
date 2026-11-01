@@ -47,12 +47,12 @@ public final class CapturadorIPad: ObservableObject {
             case .escaner: "Escanear documento"
             case .fotos: "Desde Fotos"
             case .pegar: "Pegar"
-            case .app: "Capturar PixPin"
-            case .appConRetardo: "Capturar PixPin en 3 s"
+            case .app: "Capturar PinDesk"
+            case .appConRetardo: "Capturar PinDesk en 3 s"
             case .larga: "Captura larga (con scroll)"
             case .anotar: "Anotar la pantalla"
-            case .grabar: "Grabar PixPin"
-            case .gif: "Grabar GIF de PixPin"
+            case .grabar: "Grabar PinDesk"
+            case .gif: "Grabar GIF de PinDesk"
             }
         }
 
@@ -400,7 +400,7 @@ struct VistaElegirCaptura: View {
                     .disabled(!f.disponible)
                 }
                 Section {
-                    Text("iOS no deja capturar otras apps: haz una foto, escanea, elige de Fotos, pega o captura PixPin.")
+                    Text("iOS no deja capturar otras apps: haz una foto, escanea, elige de Fotos, pega o captura PinDesk.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

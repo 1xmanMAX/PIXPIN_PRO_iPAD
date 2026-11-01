@@ -400,7 +400,7 @@ private struct DialogosDeLaLista: ViewModifier {
                 Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             } message: { _ in
                 Text("Se borra también en tus otros aparatos la próxima vez que sincronices. "
-                    + "Queda una copia en la papelera de PixPin por si te arrepientes.")
+                    + "Queda una copia en la papelera de PinDesk por si te arrepientes.")
             }
             .alert("Nombre del chat",
                    isPresented: Binding(get: { aRenombrar != nil }, set: { if !$0 { aRenombrar = nil } })) {
@@ -560,7 +560,7 @@ struct ListaProyectos<MenuFila: View>: View {
             Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: {
             Text("Se borran también en tus otros aparatos la próxima vez que sincronices. "
-                + "Queda una copia en la papelera de PixPin por si te arrepientes.")
+                + "Queda una copia en la papelera de PinDesk por si te arrepientes.")
         }
         .sheet(isPresented: $verBorrados) {
             NavigationStack {

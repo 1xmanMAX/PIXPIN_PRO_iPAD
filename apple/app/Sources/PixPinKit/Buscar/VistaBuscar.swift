@@ -36,7 +36,7 @@ public struct VistaBuscar: View {
     public var body: some View {
         VStack(spacing: 0) {
             Cabecera("Buscar", subtitulo: subtitulo,
-                     buscador: BuscadorCabecera($texto, pista: "Buscar en todo PixPin, o una letra y espacio", enfocar: true)) {
+                     buscador: BuscadorCabecera($texto, pista: "Buscar en todo PinDesk, o una letra y espacio", enfocar: true)) {
                 if modelo.buscando {
                     ProgressView().controlSize(.small).tint(Paleta.v2.gris)
                 }
@@ -455,7 +455,7 @@ public struct VistaBuscar: View {
             }
             modelo.borradas = borradas
             modelo.estado.seDeshace = true
-            modelo.avisar("Captura llevada a la papelera de PixPin")
+            modelo.avisar("Captura llevada a la papelera de PinDesk")
             NotificationCenter.default.post(name: .pixpinCapturasBarridas, object: nil)
             modelo.refrescar(mantener: true)
         }

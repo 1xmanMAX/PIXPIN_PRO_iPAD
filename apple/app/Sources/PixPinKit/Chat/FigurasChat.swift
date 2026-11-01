@@ -166,6 +166,10 @@ final class ModeloFiguras: ObservableObject {
     @Published private(set) var categorias: [CategoriaDeFiguras] = []
     @Published private(set) var lista: [FichaDeFigura] = []
     @Published private(set) var cuantas: UInt32 = 0
+    /// El interruptor ☀/☾ (Windows 22878f0, Mac 94dd3e5): de noche, las
+    /// gemelas «(noche)» de las plantillas en el sitio de las de dia. Uno
+    /// para todas las ventanas de figuras, recordado en `estado.toml`.
+    @Published private(set) var noche = false
     @Published private(set) var elegida: FichaDeFigura?
     @Published private(set) var campos: [CampoDeIntervalo] = []
     @Published var valores: [String: String] = [:] { didSet { rehacerPrevia() } }
@@ -180,6 +184,14 @@ final class ModeloFiguras: ObservableObject {
         self.galeria = galeria
         self.destino = destino
         self.paraElChat = paraElChat
+        noche = galeria.deNoche()
+        rehacer()
+    }
+
+    /// ☀/☾: cambia de modo, lo recuerda y rehace la rejilla.
+    func alternarNoche() {
+        noche.toggle()
+        galeria.ponerDeNoche(noche: noche)
         rehacer()
     }
 
@@ -215,6 +227,8 @@ final class ModeloFiguras: ObservableObject {
     func releer() {
         try? galeria.releer()
         DibujosDeFiguras.compartidos.olvidar()
+        // El ☀/☾ pudo cambiarse en la otra ventana de figuras.
+        noche = galeria.deNoche()
         rehacer()
     }
 
@@ -418,6 +432,13 @@ struct VistaFiguras: View {
                         Text("Figuras").font(.headline)
                         Text(subtitulo).font(.caption).foregroundStyle(.secondary)
                     }
+                }
+                // ☀/☾: dice el modo puesto y, de noche, va encendido.
+                ToolbarItem(placement: .primaryAction) {
+                    Button { modelo.alternarNoche() } label: {
+                        Label(modelo.noche ? "Noche" : "Día", systemImage: modelo.noche ? "moon.fill" : "sun.max")
+                    }
+                    .accessibilityValue(modelo.noche ? "Noche" : "Día")
                 }
             }
             .sheet(isPresented: Binding(get: { !ancho && modelo.verPrevia && modelo.elegida != nil },
