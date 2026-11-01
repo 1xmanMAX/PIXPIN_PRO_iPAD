@@ -54,6 +54,12 @@ pub struct Hola {
     pub unirme: bool,
     #[serde(skip_serializing_if = "es_cero_u32")]
     pub puerto: u32,
+    /// **Lo que sabe hacer ademas del protocolo** (27-oct-2026, Android
+    /// `Hola.capacidades`): ver [crate::CAPACIDADES]. Solo se usa lo que
+    /// dicen **los dos** (la interseccion). Un PixPin de antes no lo manda y
+    /// no lo lee: con el, todo va como siempre.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub capacidades: Vec<String>,
 }
 
 impl Default for Hola {
@@ -67,6 +73,7 @@ impl Default for Hola {
             version: crate::VERSION,
             unirme: false,
             puerto: 0,
+            capacidades: Vec::new(),
         }
     }
 }

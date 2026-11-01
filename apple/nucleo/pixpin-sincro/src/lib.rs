@@ -32,6 +32,8 @@
 //!   todos; `copias`, la copia de antes de tocar nada.
 //! - `al_lienzo`: una foto suelta al lienzo abierto del movil (`suelto`).
 //! - `galeria`: la galeria de capturas que viaja, con sus fechas de irse.
+//! - `camara`: el movil como camara de la reunion que graba el PC
+//!   (`camara_remota` y las fotos y clips con `destino: "grabacion"`).
 //! - `compartidos`, `valla` e `invitacion`: los chats compartidos con otras
 //!   personas (Android v0.122.0): llaves P-256, listas firmadas, la valla de
 //!   archivos, la invitacion `PXI1` y la vuelta entre personas `PXC1`.
@@ -46,6 +48,7 @@
 pub mod al_lienzo;
 pub mod anotado;
 pub mod base;
+pub mod camara;
 pub mod canal;
 pub mod canonico;
 pub mod codigo;
@@ -98,6 +101,26 @@ pub const SONDA_RESPUESTA: &[u8; 4] = b"PONG";
 pub const MENSAJES_POR_TANDA: usize = 200;
 /// Cuantos aparatos caben en un grupo: una letra cada uno, de la A a la Z.
 pub const APARATOS_POR_GRUPO: usize = 26;
+
+/// **Lo que sabe hacer un aparato ademas del protocolo [VERSION]**
+/// (27-oct-2026, Android `Protocolo.CAPACIDADES`), como en Windows. Va en el
+/// saludo (`Hola::capacidades`) y solo se usa si **los dos** lo dicen.
+///
+/// El iPad aun no lleva el diario ni la reanudacion de la vuelta: en su
+/// `hola` solo dice [CAPACIDADES_DEL_IPAD] (la camara). Estas quedan para
+/// cuando las tenga, con los mismos nombres que Windows y Android.
+pub const DIARIO: &str = "diario1";
+pub const REANUDAR: &str = "reanudar1";
+pub const CAPACIDADES: [&str; 2] = [DIARIO, REANUDAR];
+/// [CAPACIDADES] mas [camara::CAPACIDAD] (`camara1`): lo que dice el PC que
+/// recibe las fotos y clips del movil en sus grabaciones.
+pub const CAPACIDADES_CON_CAMARA: [&str; 3] = [DIARIO, REANUDAR, camara::CAPACIDAD];
+/// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): solo que sabe
+/// hacer de camara de la grabacion del PC (`camara_remota`, el aviso del PC
+/// y los `suelto` con `destino: "grabacion"`).
+pub const CAPACIDADES_DEL_IPAD: [&str; 1] = [camara::CAPACIDAD];
+/// Desde aqui, un archivo se reanuda en vez de volver a mandarse entero.
+pub const REANUDAR_DESDE: i64 = 1 << 20;
 
 #[cfg(test)]
 mod de_verdad;

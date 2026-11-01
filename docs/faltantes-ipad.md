@@ -192,6 +192,7 @@ Varias zonas dejaron un gancho (`static var …: ((…) -> Void)?`) para que otr
 | ✅ Direcciones recordadas (ver, probar y olvidar) | `sincronizar.rs` | `Sincro/VistaSincro.swift` | ✅ | `Sincro/VistaSincroIPad.swift` | Se ven con su nombre, «Probar» y «Olvidar» (`Nucleo::olvidar_direccion(id)`, quita su línea de `sincro/direcciones.txt`) |
 | ✅ Estado del reloj de sincronizar (con quién, fallos seguidos) | `sincronizar/automatica.rs` | — | ✅ | `Sincro/VistaSincroIPad.swift` | «Sincronizando sola con …» (grupo y personas) y los fallos seguidos |
 | ✅ Enviar fotos de **Fotos** | — | — | ✅ | `Sincro/EnviarA.swift` | Todo «Enviar…» pregunta «Fotos y vídeos» o «Archivos» (`PhotosPicker`, HEIC→JPEG con `.compatible`) |
+| ✅ **El iPhone/iPad como cámara de la reunión que graba el PC** (1-nov-2026, como Android v0.152.0) | `pixpin-sincro/src/camara.rs`, `docs/movil-como-camara.md` | — | ✅ | `Raiz/CamaraDelPc.swift`, `Sincro/ColaDeLaCamara.swift`, `Sincro/PantallaDeCamaraDelPc.swift`; núcleo `pixpin-nucleo/src/camara_del_pc.rs` | El cable de Windows tal cual (`camara.rs`, `suelto` con `destino:"grabacion"`, `desdeByte`, `camara1` en el `hola`). Pregunta `camara_remota` con la app a la vista (20 s; 8 s a quien graba; 4 s con la cámara abierta) y atiende el aviso del PC (la escucha lo contesta y lo deja en `siguienteAvisoDeCamara`). Botón de la cámara junto al «+» mientras un PC graba; pantalla a pantalla completa (AVFoundation) con el título y «● 12:34 grabando en el PC» (`RelojDeCamara`), cada foto en JPEG con el minuto **del disparo**, cola en disco y subida en segundo plano con reintentos (2…60 s). Falta: clips de vídeo, fotos sin conexión «por su hora», la baliza UDP (§11) y la conexión caliente (§11.7) |
 | Grupo, código, QR, unirse, «¿Qué sincronizar?», Lo mío manda, copias, papelera, enviar/recibir por código, Enviar a…, compartidos | `sincronizar/` | `Sincro/` | ✅ | — | Revisado contra el Mac fichero a fichero: igual salvo lo de iOS. `recibirEnvio` sin usar porque se usa `recibirEnvioPreguntando` (bien) |
 
 ### 5.2 Ajustes
@@ -429,7 +430,7 @@ La app es universal: lo nuevo va detrás de la clase horizontal compacta (el iPa
 | Buscar | Sin la barra de navegación vacía; sin la pastilla de la acción en cada fila (tocar la fila lo hace); márgenes menores | ✅ |
 | Asistente | Las conversaciones en una hoja (botón de lista), Automatizaciones y Claves en «⋯», «Nueva» con solo el icono | ✅ |
 | Hoja de Compartir | El pie con Copiar, Guardar e Imprimir en icono si no caben con su título | ✅ |
-| Pendiente | Probarlo en un iPhone de verdad (capturas de la CI). La cámara del PC: no hay aún `camara_remota` en el núcleo; `CamaraDelPc` espera a quien diga que un PC graba (`grabando(pc:titulo:)`/`acabo()`) y ponga la pantalla de la cámara (`alAbrir`). `VistaBuscar` (buscar ventanas, acciones…) y `VistaAsistenteIPad` siguen sin borrar, pero sin sitio en la navegación. Las pestañas de la lupa no llevan su cuenta (Android la pone) | ⏳ |
+| Pendiente | Probarlo en un iPhone de verdad (capturas de la CI). `VistaBuscar` (buscar ventanas, acciones…) y `VistaAsistenteIPad` siguen sin borrar, pero sin sitio en la navegación. Las pestañas de la lupa no llevan su cuenta (Android la pone) | ⏳ |
 
 ### iPhone · Voz, Lienzo, Documentos, Planos, Captura, Pines, Galería y Timeline
 

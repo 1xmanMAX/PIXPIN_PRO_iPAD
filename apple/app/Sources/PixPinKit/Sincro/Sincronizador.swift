@@ -216,6 +216,8 @@ public final class Sincronizador: ObservableObject {
         relojAuto.verCambios(cambios: cambios, ahora: ahoraMs())
         relojPersonas.verCambios(cambios: cambios, ahora: ahoraMs())
         Task { await refrescar() }
+        // La camara para la reunion del PC: pregunta con la app a la vista.
+        CamaraDelPc.compartida.arrancar(sincro: self)
     }
 
     /// Lo deja todo: deja de anunciarse, de escuchar y de buscar.
@@ -247,6 +249,7 @@ public final class Sincronizador: ObservableObject {
         puerta = nil
         puerto = nil
         vecinos.parar()
+        CamaraDelPc.compartida.parar()
         for o in observadores { NotificationCenter.default.removeObserver(o) }
         observadores = []
     }
@@ -657,6 +660,8 @@ public final class Sincronizador: ObservableObject {
 
     /// Alguien llamo a la puerta de este Mac.
     private func atendido(_ resultado: Result<Atendido, Error>) {
+        // El aviso de un PC que graba (`camara_remota`), si lo trajo.
+        CamaraDelPc.compartida.mirarAvisos()
         switch resultado {
         case let .success(.aparato(id, nombre)):
             // Sincronizo o se unio: puede haber chats nuevos y miembros

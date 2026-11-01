@@ -140,7 +140,8 @@ pub struct Salida {
 
 enum Fuente {
     Texto(Vec<u8>),
-    Archivo(PathBuf, i64),
+    /// El fichero, su fecha, desde que byte sale y cuanto mide entero.
+    Archivo(PathBuf, i64, u64, u64),
 }
 
 impl Salida {
@@ -158,7 +159,7 @@ impl Salida {
         let meta = std::fs::metadata(&f)?;
         Ok(Salida {
             largo: meta.len() as i64,
-            fuente: Fuente::Archivo(f, disco::milis(&meta)),
+            fuente: Fuente::Archivo(f, disco::milis(&meta), 0, meta.len()),
         })
     }
 
@@ -171,7 +172,19 @@ impl Salida {
         let meta = std::fs::metadata(ruta)?;
         Ok(Salida {
             largo: meta.len() as i64,
-            fuente: Fuente::Archivo(ruta.to_path_buf(), disco::milis(&meta)),
+            fuente: Fuente::Archivo(ruta.to_path_buf(), disco::milis(&meta), 0, meta.len()),
+        })
+    }
+
+    /// [`Salida::de_fichero`] **solo desde el byte `desde`**: lo que sigue
+    /// de una foto o un clip de la camara que se corto a medias
+    /// (`camara`, `desdeByte`).
+    pub fn de_fichero_desde(ruta: &std::path::Path, desde: i64) -> Resultado<Salida> {
+        let meta = std::fs::metadata(ruta)?;
+        let inicio = (desde.max(0) as u64).min(meta.len());
+        Ok(Salida {
+            largo: (meta.len() - inicio) as i64,
+            fuente: Fuente::Archivo(ruta.to_path_buf(), disco::milis(&meta), inicio, meta.len()),
         })
     }
 
@@ -200,11 +213,15 @@ impl Salida {
                 )?;
                 Ok(Some(r))
             }
-            Fuente::Archivo(ruta, fecha) => {
+            Fuente::Archivo(ruta, fecha, inicio, entero) => {
+                use std::io::Seek;
                 let largo = self.largo as u64;
                 let mut md = sha2::Sha256::new();
                 let mut corto = false;
                 let mut entrada = std::fs::File::open(&ruta)?;
+                if inicio > 0 {
+                    entrada.seek(io::SeekFrom::Start(inicio))?;
+                }
                 let mut buf = vec![0u8; TOPE_DE_TRAMO];
                 let mut quedan = largo;
                 while quedan > 0 {
@@ -232,7 +249,7 @@ impl Salida {
                 let cambio = corto
                     || ahora
                         .as_ref()
-                        .is_none_or(|m| m.len() != largo || disco::milis(m) != fecha);
+                        .is_none_or(|m| m.len() != entero || disco::milis(m) != fecha);
                 let r: String = md.finalize().iter().map(|b| format!("{b:02x}")).collect();
                 enviar(
                     c,
@@ -471,6 +488,67 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         })
     }
 
+    /// **`camara_remota`** ([`crate::camara`]): como va la grabacion de este
+    /// aparato, con su reloj para que el otro mida el desfase. Lo contesta
+    /// quien atiende los sueltos ([`crate::al_lienzo::Recibe::camara`]); sin
+    /// el, como un aparato de antes. Solo devuelve error si la red se corto.
+    ///
+    /// **En el otro sentido** (28-oct-2026): si la peticion trae una
+    /// `grabacion`, es el otro diciendo como va **la suya** (el movil que
+    /// graba y deja que el PC le mande capturas): se le pasa a quien atiende
+    /// ([`crate::camara::Camara::anuncio_ajeno`]) con el desfase de su reloj
+    /// medido de una vez (su `reloj` menos el de aqui), y se contesta igual.
+    ///
+    /// **El aviso del PC** (iPad, 1-nov-2026, `alAvisoDeCamara` de Android):
+    /// lo que llega se le pasa tambien entero, como anuncio, a quien atiende
+    /// ([`crate::camara::Camara::aviso`]) con la hora de aqui al llegar.
+    fn atender_camara<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        otro: &Aparato,
+        cruda: &[u8],
+    ) -> Resultado<()> {
+        let mut quien = self.suelto.map(|fabrica| fabrica(otro));
+        let ahora = (self.ahora)();
+        let pregunta: Option<crate::camara::Pregunta> = serde_json::from_slice(cruda).ok();
+        let aviso: Option<crate::camara::Anuncio> = serde_json::from_slice(cruda).ok();
+        let anuncio = match quien.as_mut().and_then(|q| q.camara()) {
+            Some(c) => {
+                if let Some(p) = pregunta
+                    && let Some(a) = p.suya.filter(|a| !a.grabacion.is_empty())
+                {
+                    let suyo = if a.reloj > 0 { a.reloj } else { p.reloj };
+                    let desfase = if suyo > 0 { suyo - ahora } else { 0 };
+                    c.anuncio_ajeno(otro, &a, desfase);
+                }
+                let mio = crate::camara::Anuncio {
+                    t: crate::camara::PETICION.into(),
+                    reloj: ahora,
+                    ..c.anuncio().unwrap_or_else(crate::camara::Anuncio::nada)
+                };
+                if let Some(a) = aviso.filter(|a| a.error.is_none()) {
+                    c.aviso(otro, &a, ahora);
+                }
+                mio
+            }
+            None => crate::camara::Anuncio {
+                error: Some(format!("No sé qué es «{}»", crate::camara::PETICION)),
+                ..Default::default()
+            },
+        };
+        enviar(canal, &anuncio)
+    }
+
+    /// Lo que dice este aparato en su `hola` al contestar: la camara solo si
+    /// hay quien atienda los sueltos ([`Respondedor::suelto`]).
+    fn mis_capacidades(&self) -> &'static [&'static str] {
+        if self.suelto.is_some() {
+            &crate::CAPACIDADES_DEL_IPAD
+        } else {
+            &[]
+        }
+    }
+
     pub fn atender<F: Read + Write>(&self, flujo: F, nonce: [u8; 32]) -> Resultado<()> {
         self.atender_con_galeria(flujo, nonce, None)
     }
@@ -537,7 +615,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             })?;
             enviar(
                 &mut canal,
-                &respuesta_hola(&actual, juntos, ahora, self.mi_puerto),
+                &respuesta_hola(&actual, juntos, ahora, self.mi_puerto, self.mis_capacidades()),
             )?;
             d.avisar(disco::Cambio::Identidad);
             (self.estado)(&format!(
@@ -555,7 +633,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             otro = hola.yo.clone();
             enviar(
                 &mut canal,
-                &respuesta_hola(&actual, juntos, ahora, self.mi_puerto),
+                &respuesta_hola(&actual, juntos, ahora, self.mi_puerto, self.mis_capacidades()),
             )?;
         }
         (self.al_saludar)(&otro, hola.puerto);
@@ -603,6 +681,10 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             }
             if p.t == crate::al_lienzo::SUELTO {
                 self.atender_suelto(canal, otro, &cruda)?;
+                continue;
+            }
+            if p.t == crate::camara::PETICION {
+                self.atender_camara(canal, otro, &cruda)?;
                 continue;
             }
             if p.t == "adios" {
@@ -1126,6 +1208,13 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 }
                 continue;
             }
+            // La camara del movil tampoco toca lo sincronizado.
+            if con_sueltos && p.t == crate::camara::PETICION {
+                if self.atender_camara(canal, otro, &cruda).is_err() {
+                    break;
+                }
+                continue;
+            }
             let adios = p.t == "adios";
             let r = if adios {
                 Respuesta::default()
@@ -1290,6 +1379,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
 /// contesta (`SOLO_DEL_GRUPO`).
 fn solo_del_grupo(t: &str) -> bool {
     t == crate::al_lienzo::SUELTO
+        || t == crate::camara::PETICION
         || galeria::es_de_galeria(t)
         || t == "compartidos"
         || t == "borrarchat"
@@ -1323,13 +1413,20 @@ fn miembros_o_yo(id: &Identidad) -> Vec<Aparato> {
     }
 }
 
-fn respuesta_hola(yo: &Identidad, miembros: Vec<Aparato>, ahora: i64, puerto: u32) -> Respuesta {
+fn respuesta_hola(
+    yo: &Identidad,
+    miembros: Vec<Aparato>,
+    ahora: i64,
+    puerto: u32,
+    capacidades: &[&str],
+) -> Respuesta {
     Respuesta {
         hola: Some(Hola {
             yo: yo.yo.clone(),
             miembros,
             reloj: ahora,
             puerto,
+            capacidades: capacidades.iter().map(|c| c.to_string()).collect(),
             ..Default::default()
         }),
         ..Default::default()
