@@ -48,6 +48,9 @@ settings:
     # CODE_SIGNING_ALLOWED=NO).
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
+    # En el simulador no hace falta firmar: asi se abre y se ejecuta en Xcode
+    # sin cuenta de Apple (el App Group de las extensiones no se usa alli).
+    CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]: NO
     SWIFT_COMPILATION_MODE: wholemodule
     # El xcframework solo trae arm64 (iPad y simulador de Apple Silicon).
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64

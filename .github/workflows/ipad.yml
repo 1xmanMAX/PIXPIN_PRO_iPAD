@@ -134,6 +134,36 @@ jobs:
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
           if-no-files-found: error
           retention-days: 30
+      - name: Proyecto completo para Xcode (con la parte comun ya compilada)
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
+        run: |
+          d=dist/proyecto/PinDesk
+          rm -rf dist/proyecto && mkdir -p "$d"
+          # El codigo de la app tal cual esta en el commit (sin el nucleo de
+          # Rust, que ya va compilado en el xcframework).
+          git -C .. archive HEAD apple docs | tar -x -C "$d"
+          rm -rf "$d/apple/nucleo" "$d/apple/por-adaptar" "$d/apple/por-traducir"
+          cp -R PixPinCore/PixPinCoreFFI.xcframework "$d/apple/PixPinCore/"
+          cp -R xcode/PixPin.xcodeproj "$d/apple/xcode/"
+          cat > "$d/LEEME.txt" <<'TXT'
+          PinDesk para iPhone y iPad - proyecto listo para Xcode (Mac con chip M1 o mas nuevo)
+          1. Abre apple/xcode/PixPin.xcodeproj con Xcode 26 (o 16).
+          2. Arriba, elige el esquema AppPixPin y un simulador (iPhone 17 o un iPad).
+          3. Pulsa el boton Play. La primera vez Xcode tarda en resolver los paquetes.
+          Para un iPhone/iPad de verdad: docs/instalar.md (seccion 3).
+          TXT
+          sed -i '' 's/^          //' "$d/LEEME.txt"
+          (cd dist/proyecto && ditto -c -k --keepParent PinDesk ../PinDesk-proyecto-Xcode.zip)
+          du -h dist/PinDesk-proyecto-Xcode.zip
+      - name: Subir el proyecto completo para Xcode
+        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-proyecto-Xcode.zip') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinDesk-proyecto-Xcode
+          path: apple/dist/PinDesk-proyecto-Xcode.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
       - name: Subir el .ipa sin firmar
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
         uses: actions/upload-artifact@v4
