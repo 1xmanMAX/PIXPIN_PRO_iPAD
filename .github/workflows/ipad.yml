@@ -54,6 +54,11 @@ jobs:
         with:
           workspaces: apple
           cache-on-failure: true
+      - name: Xcode 26 (el SDK de iOS 26 trae la interfaz nueva de Apple, Liquid Glass)
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          nuevo="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$nuevo" ]; then sudo xcode-select -s "$nuevo/Contents/Developer"; else echo "::warning::No hay Xcode 26 en esta maquina; se compila con el de siempre"; fi
       - name: Versiones
         run: |
           sw_vers
