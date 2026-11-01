@@ -1,4 +1,4 @@
-# PixPin para iPad, como proyecto de Xcode (XcodeGen).
+# PixPin para iPhone y iPad, como proyecto de Xcode (XcodeGen).
 #
 # El `.xcodeproj` no se versiona: lo genera `xcodegen generate` aqui (o
 # `herramientas/app.sh`). Se compila sin firmar; para ponerlo en un iPad se
@@ -42,9 +42,11 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: NO
-    CODE_SIGNING_ALLOWED: NO
-    CODE_SIGNING_REQUIRED: NO
-    CODE_SIGN_IDENTITY: ""
+    # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
+    # Signing & Capabilities para instalarla en un iPhone o iPad (ver
+    # docs/instalar.md). La CI compila sin firmar (`herramientas/app.sh` pasa
+    # CODE_SIGNING_ALLOWED=NO).
+    CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
     SWIFT_COMPILATION_MODE: wholemodule
     # El xcframework solo trae arm64 (iPad y simulador de Apple Silicon).

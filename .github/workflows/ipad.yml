@@ -1,11 +1,13 @@
 name: iPad
 
-# PixPin para iPad (apple/): compila el nucleo de Rust como xcframework para
-# el iPad y su simulador, monta el proyecto de Xcode con XcodeGen, compila la
-# app, pasa las pruebas en el simulador del iPad y deja para descargar:
-#   - PixPin-ipad-simulador: la app para el simulador (xcrun simctl install);
-#   - PixPin-ipad-sin-firmar: el .ipa sin firmar, para firmarlo con tu Apple ID
-#     (AltStore, Sideloadly o Xcode) e instalarlo en un iPad de verdad.
+# PixPin para iPhone y iPad (apple/): compila el nucleo de Rust como
+# xcframework para el aparato y su simulador, monta el proyecto de Xcode con
+# XcodeGen, compila la app, pasa las pruebas en el simulador del iPad y deja
+# para descargar (como instalarlo: docs/instalar.md):
+#   - PixPin-simulador: la app para el simulador de iPhone o iPad;
+#   - PixPin-sin-firmar: el .ipa sin firmar, para firmarlo con tu Apple ID
+#     (Sideloadly, AltStore o Xcode) e instalarlo en un iPhone o iPad;
+#   - PixPin-capturas: fotos de cada seccion en un iPhone y un iPad.
 on:
   push:
     branches: [main, "claude/**"]
@@ -112,7 +114,7 @@ jobs:
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PixPin-ipad-simulador
+          name: PixPin-simulador
           path: apple/dist/PixPin-simulador.zip
           if-no-files-found: error
           retention-days: 30
@@ -120,7 +122,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('apple/dist/PixPin-sin-firmar.ipa') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PixPin-ipad-sin-firmar
+          name: PixPin-sin-firmar
           path: apple/dist/PixPin-sin-firmar.ipa
           if-no-files-found: error
           retention-days: 30
