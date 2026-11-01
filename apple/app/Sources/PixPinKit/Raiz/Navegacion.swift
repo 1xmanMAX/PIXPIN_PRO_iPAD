@@ -207,6 +207,8 @@ public final class Navegacion: ObservableObject {
         if let pedido = Seccion.deArranque(UserDefaults.standard.string(forKey: "PixPinSeccion")) {
             n.atender(pedido)
         }
+        // `-PixPinAbrir <fichero>`: lo abre con su visor (`AbrirAlArrancar.swift`).
+        AbrirAlArrancar.preparar()
         return n
     }()
 

@@ -141,6 +141,14 @@ targets:
     platform: iOS
     sources:
       - path: ../app/Tests/PixPinKitTests
+        excludes:
+          - "Muestras/**"
+      # Una muestra de cada formato que abre PixPin (`FormatosYFuncionesTests`,
+      # y las capturas de `herramientas/app.sh capturas`), entera como carpeta
+      # `Muestras` dentro del paquete de las pruebas.
+      - path: ../app/Tests/PixPinKitTests/Muestras
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: AppPixPin
       - package: PixPinIPad

@@ -1013,6 +1013,16 @@ public struct Visor3DIPad: View {
     }
 
     public var body: some View {
+        // Un OBJ, STL o PLY no lo lee el nucleo (solo BIM y civil): Model I/O
+        // y SceneKit (`VisorMallaIPad.swift`).
+        if MallasIPad.esMalla(url) {
+            VisorMallaIPad(url: url, titulo: titulo)
+        } else {
+            visorDelNucleo
+        }
+    }
+
+    private var visorDelNucleo: some View {
         ZStack(alignment: .top) {
             Color(white: noche.activo ? 0.15 : 0.96).ignoresSafeArea()
             contenido.ignoresSafeArea()

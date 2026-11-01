@@ -3,7 +3,8 @@
 #
 #     herramientas/app.sh simulador   # la app para el simulador -> dist/PixPin-simulador.zip
 #     herramientas/app.sh pruebas     # las pruebas en el simulador de un iPad
-#     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad -> dist/capturas
+#     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad, y de cada
+#                                     # formato abierto en el iPhone -> dist/capturas
 #     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PixPin-sin-firmar.ipa
 #
 # Antes: `herramientas/xcframework.sh` (el nucleo de Rust) y `xcodegen generate`
@@ -98,6 +99,37 @@ capturas)
         done
         xcrun simctl shutdown "$udid" || true
     done
+    # Cada formato abierto en el iPhone (`formato-<ext>.png`): la app mete el
+    # fichero en el chat «Pruebas de formatos» y lo abre con su visor
+    # (`-PixPinAbrir <ruta>`, `Raiz/AbrirAlArrancar.swift`). Las muestras son
+    # las de las pruebas (`app/Tests/PixPinKitTests/Muestras`); el script de
+    # las muestras anade lo que solo sabe hacer un Mac (el HEIC con `sips`).
+    if udid="$(simulador iPhone)"; then
+        xcrun simctl boot "$udid" 2>/dev/null || true
+        xcrun simctl bootstatus "$udid" -b >/dev/null
+        xcrun simctl install "$udid" "$app"
+        xcrun simctl ui "$udid" appearance light || true
+        muestras="$(mktemp -d)"
+        cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$muestras/"
+        python3 "$APPLE/herramientas/muestras-formatos.py" "$muestras" >/dev/null || true
+        datos="$(xcrun simctl get_app_container "$udid" io.github.1xmanmax.pixpin data)"
+        mkdir -p "$datos/Documents"
+        cp "$muestras/"* "$datos/Documents/"
+        for fichero in "$muestras/"*; do
+            nombre="$(basename "$fichero")"
+            ext="${nombre##*.}"
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            # Abrir tarda: crear el chat, copiar y maquetar (un Word, un plano).
+            sleep 9
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/formato-$ext.png" >/dev/null 2>&1 || true
+        done
+        rm -rf "$muestras"
+        xcrun simctl shutdown "$udid" || true
+    else
+        echo "No hay simulador de iPhone para las capturas de los formatos"
+    fi
     ls "$DIST/capturas"
     ;;
 ipa)

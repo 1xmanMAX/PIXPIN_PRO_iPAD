@@ -265,6 +265,23 @@ public final class Almacen: ObservableObject {
             var fallo: String?
             for ruta in origenes {
                 do {
+                    // Un `.excalidraw` (de Windows, del movil, de
+                    // excalidraw.com) entra como lienzo del chat, no como
+                    // un archivo que solo se ve en Vista Rapida: lo mismo
+                    // que al abrirlo desde otra app (`AbrirFicheroDeFuera`).
+                    if let lienzo = try Almacen.lienzoDeFichero(ruta, en: chat, nucleo: nucleo) {
+                        hechos.append(lienzo)
+                        continue
+                    }
+                    // Una foto HEIC (la camara del iPhone y el iPad) entra
+                    // en PNG, como desde Fotos o pegada: el nucleo solo
+                    // tiene por foto lo que entienden Windows y Android, y
+                    // la HEIC quedaba como un archivo sin su burbuja.
+                    if let png = Almacen.pngDeHeic(ruta) {
+                        defer { try? FileManager.default.removeItem(at: png.deletingLastPathComponent()) }
+                        hechos.append(try nucleo.adjuntar(chat: chat, rutaOrigen: png.path, nombre: nil))
+                        continue
+                    }
                     hechos.append(try nucleo.adjuntar(chat: chat, rutaOrigen: ruta, nombre: nil))
                 } catch {
                     fallo = "\((ruta as NSString).lastPathComponent): \(error)"
@@ -283,6 +300,43 @@ public final class Almacen: ObservableObject {
             }
         }
         return hechos
+    }
+
+    /// **Una foto HEIC/HEIF pasada a PNG** con el mismo nombre, en una
+    /// carpeta temporal suya (quien llama la borra). `nil` si no es HEIC o
+    /// no se lee. Bloquea: fuera del hilo principal.
+    nonisolated static func pngDeHeic(_ ruta: String) -> URL? {
+        let ext = (ruta as NSString).pathExtension.lowercased()
+        guard ext == "heic" || ext == "heif",
+              let datos = try? Data(contentsOf: URL(fileURLWithPath: ruta)), let png = pngDe(datos) else { return nil }
+        let carpeta = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pixpin-heic-\(UUID().uuidString)", isDirectory: true)
+        let base = ((ruta as NSString).lastPathComponent as NSString).deletingPathExtension
+        let destino = carpeta.appendingPathComponent((base.isEmpty ? "foto" : base) + ".png")
+        do {
+            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            try png.write(to: destino)
+            return destino
+        } catch {
+            try? FileManager.default.removeItem(at: carpeta)
+            return nil
+        }
+    }
+
+    /// **Un `.excalidraw` como lienzo nuevo del chat** (`DIBUJO` con ese
+    /// dibujo), con el nombre del fichero. `nil` si no es un `.excalidraw`
+    /// o el nucleo no lo lee (entonces entra como un archivo cualquiera).
+    /// Bloquea: fuera del hilo principal.
+    nonisolated static func lienzoDeFichero(_ ruta: String, en chat: String, nucleo: Nucleo) throws -> MensajeChat? {
+        guard (ruta as NSString).pathExtension.lowercased() == "excalidraw",
+              (try? Lienzo.deFichero(ruta: ruta)) != nil else { return nil }
+        let datos = try Data(contentsOf: URL(fileURLWithPath: ruta))
+        let nombre = ((ruta as NSString).lastPathComponent as NSString).deletingPathExtension
+        let m = try nucleo.crearLienzo(chat: chat, nombre: nombre.isEmpty ? nil : nombre)
+        guard let r = m.ruta else { return m }
+        let destino = try nucleo.rutaAbsoluta(chat: chat, rutaRelativa: r)
+        try datos.write(to: URL(fileURLWithPath: destino), options: .atomic)
+        return m
     }
 
     /// Adjunta una imagen que no es un fichero (pegada o soltada desde otra
