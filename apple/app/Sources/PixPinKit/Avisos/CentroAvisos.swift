@@ -197,9 +197,10 @@ public final class CentroAvisos: NSObject, ObservableObject {
     }
 
     private func pedirPermiso() {
-        // Al arrancar para las capturas de la CI (`-PixPinSeccion`), sin
+        // Al arrancar para las capturas de la CI (`-PixPinSeccion`, `-PixPinAbrir`), sin
         // preguntar: el dialogo taparia la pantalla.
-        if UserDefaults.standard.string(forKey: "PixPinSeccion") != nil { return }
+        if UserDefaults.standard.string(forKey: "PixPinSeccion") != nil
+            || UserDefaults.standard.string(forKey: "PixPinAbrir") != nil { return }
         Self.centro?.requestAuthorization(options: [.alert, .sound]) { concedido, _ in
             Task { @MainActor in
                 CentroAvisos.compartido.permiso = concedido ? .concedido : .denegado
