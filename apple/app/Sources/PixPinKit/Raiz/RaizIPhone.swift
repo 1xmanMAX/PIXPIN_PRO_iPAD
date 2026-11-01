@@ -40,6 +40,9 @@ struct RaizIPhone: View {
             ForEach(Seccion.principalesCompactas) { s in
                 NavigationStack {
                     ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
+                        // Galeria y Tareas traen su propia cabecera: sin la
+                        // barra de navegacion vacia encima.
+                        .toolbar(s.traeCabeceraPropia ? .hidden : .automatic, for: .navigationBar)
                 }
                 .tabItem { Label(s.titulo, systemImage: s.icono) }
                 .tag(PestanaCompacta.seccion(s))
@@ -140,4 +143,10 @@ struct RaizIPhone: View {
         .padding(.vertical, 6)
         .background(.bar)
     }
+}
+
+extension Seccion {
+    /// Las secciones que pintan su propia cabecera (`Cabecera`), sin titulo
+    /// de la barra de navegacion.
+    var traeCabeceraPropia: Bool { self == .galeria || self == .tareas }
 }

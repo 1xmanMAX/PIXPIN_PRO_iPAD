@@ -85,7 +85,8 @@ capturas)
         xcrun simctl install "$udid" "$app"
         for seccion in proyectos funciones tareas galeria timeline lecciones buscar asistente aparatos ajustes; do
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion "$seccion" >/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion "$seccion" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/$tipo-$seccion.png" >/dev/null 2>&1 || true
         done
