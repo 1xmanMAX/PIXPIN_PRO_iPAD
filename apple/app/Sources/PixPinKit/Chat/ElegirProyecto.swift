@@ -125,7 +125,7 @@ struct HojaElegirProyecto: View {
             .navigationTitle(conPaginas ? "Página de un proyecto" : "Proyecto entero")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
             }
         }
     }

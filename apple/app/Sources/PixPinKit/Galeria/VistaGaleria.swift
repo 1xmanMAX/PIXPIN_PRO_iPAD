@@ -185,13 +185,14 @@ public struct VistaGaleria: View {
                     Button("Todas") { elegirTodas() }.buttonStyle(.plain).foregroundStyle(Paleta.v2.acento)
                     Divider().frame(height: 24)
                 }
-                ShareLink(items: urls(nombres)) {
+                // La hoja de compartir de toda la app (Mac 9a59181).
+                Button { compartir(nombres) } label: {
                     Group {
                         if compacta {
                             Image(systemName: "square.and.arrow.up").frame(width: 40)
-                                .accessibilityLabel("Compartir")
+                                .accessibilityLabel(Lengua.t("compartir-titulo"))
                         } else {
-                            Label("Compartir", systemImage: "square.and.arrow.up").padding(.horizontal, 12)
+                            Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up").padding(.horizontal, 12)
                         }
                     }
                     .font(.system(size: 13.5, weight: .medium))
@@ -204,7 +205,7 @@ public struct VistaGaleria: View {
                     BotonCabecera(icono: "trash", rotulo: "Borrar") { borrar(nombres) }
                     Menu {
                         Button { elegirTodas() } label: { Label("Todas", systemImage: "checklist") }
-                        Button { pinear(nombres) } label: { Label("Pinear", systemImage: "pin") }
+                        Button { pinear(nombres) } label: { Label(Lengua.t("chat-pinear"), systemImage: "pin") }
                         Button { conservar(nombres) } label: { Label("Conservar", systemImage: "checkmark.seal") }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -214,7 +215,7 @@ public struct VistaGaleria: View {
                             .contentShape(Circle())
                     }
                     .cristal(Circle(), interactivo: true)
-                    .accessibilityLabel("Más")
+                    .accessibilityLabel(Lengua.t("v2menus-mas"))
                 } else {
                     BotonCabecera(icono: "pin", rotulo: "Pinear") { pinear(nombres) }
                     BotonCabecera(icono: "checkmark.seal", rotulo: "Conservar") { conservar(nombres) }
@@ -247,19 +248,27 @@ public struct VistaGaleria: View {
 
     /// Mantener pulsada una (`menu_de_captura`): sobre una elegida, vale
     /// para todas las elegidas.
+    /// Comparte las capturas `nombres` por la hoja comun.
+    private func compartir(_ nombres: [String]) {
+        let titulo = nombres.count > 1 ? "\(nombres.count) capturas" : TextosCompartir.sinExtension(nombres.first ?? "")
+        HojaCompartir.abrir(.ficheros(titulo: titulo, urls(nombres)), almacen: nil)
+    }
+
     @ViewBuilder
     private func menu(para c: CapturaGaleria) -> some View {
         let nombres = elegidas.contains(c.nombre) ? elegidasEnOrden : [c.nombre]
         let varias = nombres.count > 1
         if !varias {
-            Button { abrir(c) } label: { Label("Abrir", systemImage: "arrow.up.forward.square") }
+            Button { abrir(c) } label: { Label(Lengua.t("info-abrir"), systemImage: "arrow.up.forward.square") }
             Button { Navegacion.compartida.abrir(.vistaRapida(url: modelo.url(de: c))) } label: {
                 Label("Vista rápida", systemImage: "eye")
             }
         }
-        Button { pinear(nombres) } label: { Label("Pinear", systemImage: "pin") }
-        ShareLink(items: urls(nombres)) { Label("Compartir…", systemImage: "square.and.arrow.up") }
-        Button { copiar(nombres) } label: { Label("Copiar", systemImage: "doc.on.doc") }
+        Button { pinear(nombres) } label: { Label(Lengua.t("chat-pinear"), systemImage: "pin") }
+        // La hoja de compartir de toda la app (HTML, PDF, PNG, JPG, SVG y el
+        // original), como un pin o un fichero suelto (Mac 9a59181).
+        Button { compartir(nombres) } label: { Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up") }
+        Button { copiar(nombres) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
         // «Guardar como…» y «Mostrar en la carpeta» de Windows: en iOS, el
         // selector de Archivos (con copia).
         Button { SalidasDeLaHoja.guardar(urls(nombres)) { _ in } } label: {
@@ -288,7 +297,7 @@ public struct VistaGaleria: View {
             Button { prorrogar(nombres) } label: { Label("Dar 7 días más", systemImage: "calendar.badge.plus") }
         }
         Divider()
-        Button(role: .destructive) { borrar(nombres) } label: { Label("Borrar", systemImage: "trash") }
+        Button(role: .destructive) { borrar(nombres) } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
     }
 
     // MARK: Elegir

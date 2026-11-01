@@ -242,7 +242,6 @@ chat-foto-en-la-nota = Photo added to your text: it is all sent as one note
 chat-sin-archivo = This message has no file on this computer
 chat-sin-origen = That canvas is not in this project
 chat-sin-proyectos-otros = There is no other project to send it to
-chat-ajustes-bandeja = Settings open from the PixPin icon in the tray
 chat-proyectos-lista = Projects are the list on the left
 chat-no-hay-voz = Recording voice notes does not exist on Windows yet
 chat-no-hay-aligerar = Making a PDF lighter does not exist on Windows yet
@@ -271,16 +270,6 @@ chat-ayer = Yesterday
 chat-buscar = Search
 chat-adjuntar = Attach
 chat-fijado = Pinned message
-chat-sistema-titulo = System · only travels to your devices
-chat-sistema-letras = Drawing fonts
-chat-sistema-figuras = Shapes
-chat-sistema-automatizaciones = Automations
-chat-sistema-otros = Other
-chat-sistema-quitar-letra = Remove font
-chat-sistema-figuras-menu = Saved canvas shapes
-chat-sistema-figuras-aviso = Saved shapes are used from the canvas shapes menu
-chat-sistema-automatizaciones-menu = Automations (in Settings → Assistant)
-chat-sistema-memoria = Memory
 chat-sistema-memoria-menu = Assistant memory (open its folder to read or edit it)
 info-galeria = Gallery
 info-todo = All
@@ -292,7 +281,6 @@ info-fijados = Pinned
 info-buzon = Inbox
 info-videos = Videos
 info-enlaces = Links
-info-proyectos = Projects
 info-resumen = { $n ->
     [one] 1 item
    *[other] { $n } items
@@ -309,8 +297,6 @@ info-vacia-voz = Voice notes will show up here
 info-vacia-dibujos = Drawings from this chat will show up here
 info-vacia-fijados = What you pin will show up here
 info-vacia-buzon = The inbox is empty
-info-vacia-proyectos = No projects yet
-info-proyecto-este = This chat
 info-abrir = Open
 info-abrir-enlace = Open link
 info-reproducir = Play
@@ -552,6 +538,7 @@ chat-buscar-mensajes = { $n ->
    *[other] Messages · { $n }
 }
 chat-buscar-ver-mas = Show { $n } more
+chat-buscar-en = in { $chat }
 chat-pagina-n = Page { $n }
 chat-unido-a = Added to "{ $nombre }"
 chat-unir-nada = Nothing here can be added: only photos, drawings, notes and PDFs
@@ -680,6 +667,19 @@ lector-auto-menos-de-un-minuto = under 1 min
 lector-auto-terminado = Finished
 lector-auto-contando = Counting the words…
 lector-ver-como-texto = View as text (like a Word file)
+# Lectura Veloz, the speed-reading app (27-Oct-2026).
+lector-lectura-veloz = ⚡ Speed reading
+lector-lectura-veloz-no-instalada = Lectura Veloz isn't installed on this PC (the lecturaveloz:// link is missing). Install it and try again.
+lector-lectura-veloz-no-se-pudo = Couldn't open Lectura Veloz: { $motivo }
+# Speed reading (27-oct-2026): the % next to the option, the bubble chip
+# and the real reason when it can't open.
+lector-lectura-veloz-con = ⚡ Speed reading · { $pct } %
+lector-lectura-veloz-sin-codigo = This document can't be read in Lectura Veloz: it isn't a chat file or a saved note (it has no message code).
+lector-lectura-veloz-formato = This document can't be read in Lectura Veloz: it doesn't read «.{ $ext }» files.
+lector-lectura-veloz-falta-archivo = This document can't be read in Lectura Veloz: the file is no longer on this computer ({ $nombre }).
+chat-lectura-veloz-chapa = Speed reading · { $pct } %
+# The chip of what came from the phone's scanner (`escaneado`).
+chat-escaneado = Scanned
 lector-pasando-a-texto = Turning the PDF into text…
 lector-texto-escaneo = This PDF has no text to extract: it is probably a scan (a photo of the pages)
 lector-texto-cifrado = The PDF is password protected
@@ -848,6 +848,38 @@ chat-transcribir-otra-vez = Convert to text again
 chat-transcripcion-no = Could not convert to text: nothing in the audio was understood.
 chat-letra-vacia = This note has no text yet.
 chat-letra-copiada = Text copied, with its timestamps
+
+## Music with its lyrics (karaoke, 27-Oct-2026)
+chat-adj-musica = Music
+musica-anadida = Song added. Press the pencil to type or paste its lyrics
+musica-anadidas = { $n } songs added
+musica-no-es-audio = “{ $nombre }” is not audio that can be played
+musica-sin-letra = This song has no lyrics yet
+musica-escribir-letra = Press the pencil to type or paste the lyrics (plain text or LRC)
+musica-sinc-primero-letra = Type or paste the lyrics first
+musica-sinc-empieza = Press Space (or “Mark”) right as each line starts
+musica-sinc-siguiente = Next: { $linea }
+musica-sinc-todas = All lines marked. Save the lyrics.
+musica-sinc-marcar = Mark { $n }/{ $total }
+musica-sinc-deshacer = Undo
+musica-sinc-guardar = Save
+musica-sinc-cancelar = Cancel
+musica-sinc-guardada = Lyrics synced
+musica-sinc-teclas = Space marks · Backspace undoes · Enter saves · Esc cancels
+musica-lrc-copiada = Lyrics copied as LRC
+musica-sola-empieza = Syncing the lyrics automatically: listening to the song…
+musica-sola-avance = Syncing the lyrics… { $pct } %
+musica-sola-bajando = Downloading the speech recognizer… { $pct } %
+musica-sola-parada = Syncing stopped
+musica-sola-ocupada = Another song is already being synced
+musica-sola-sin-reconocedor = This computer can't listen to the song: ONNX Runtime is missing
+musica-sola-falta-modelo = To set the times automatically, press «Auto sync» (the subtitles): it downloads the speech recognizer once (about 160 MB)
+musica-sola-no-se-oye = The lyrics couldn't be recognized in the song. Sync them by tapping with the clock
+musica-sola-fallo = The lyrics couldn't be synced
+musica-sola-cambio = The lyrics changed while syncing: press «Auto sync» again
+musica-sola-hecha = Lyrics synced automatically ({ $n } of { $total } lines heard). If one is off, fix it with the clock
+musica-sola-hecha-poca = Lyrics synced roughly: only { $n } of { $total } lines were heard. Fix them with the clock
+
 chat-recordar-hora = Pick the time…
 chat-recordar-hora-a-las = Remind me at
 chat-recordar-hora-teclas = Type the time · Enter sets it · Esc leaves it
@@ -871,6 +903,10 @@ chat-voz-descarga = The speech model could not be downloaded ({ $que }). Check t
 chat-voz-onnx = The Whisper speech engine failed: { $detalle }
 chat-dictado-oyendo = Listening… speak, then click the microphone when done
 chat-dictado-fallo = Dictation failed: { $razon }
+chat-anotar-en = Note in "{ $chat }": { $texto }
+chat-anotar-donde = Which chat should "{ $texto }" go to? Choose a chat
+chat-anotar-tecla = Enter
+chat-anotado-en = Noted in "{ $chat }"
 chat-dictado-preparando = Getting the microphone ready…
 
 # The teleprompter: the text scrolls by and you read it aloud while it
@@ -968,7 +1004,7 @@ compartir-lector = Share…  (Ctrl+Shift+S)
 compartir-boton = Share
 compartir-guardar = Save as…
 compartir-copiar = Copy to the clipboard
-compartir-wifi = Send over Wi-Fi
+compartir-wifi = By Wi‑Fi to my devices
 compartir-boton-copiar = Copy
 compartir-boton-wifi = Wi-Fi
 compartir-boton-enlace = Link
@@ -976,18 +1012,18 @@ compartir-enlace-pista = Uploads it to litterbox (3 days) and copies the link: a
 compartir-enlace-subiendo = Uploading…
 compartir-enlace-copiado = Link copied · deleted in 3 days
 compartir-enlace-fallo = Could not upload: { $motivo }
-compartir-web = HTML
+compartir-web = Web page (HTML)
 compartir-adjuntos = Attachments
 compartir-pdf = PDF
-compartir-png = PNG
-compartir-jpg = JPG
-compartir-svg = SVG
+compartir-png = PNG image
+compartir-jpg = JPG image
+compartir-svg = SVG drawing
 compartir-original = Original
 compartir-originales = Originals
 compartir-editable = Editable
 compartir-texto = Text
-compartir-csv = CSV
-compartir-pixpin = .pixpin
+compartir-csv = Table (CSV)
+compartir-pixpin = PixPin (.pixpin)
 compartir-dxf = DXF
 compartir-xlsx = Excel (xlsx)
 compartir-docx = Word (docx)
@@ -1072,6 +1108,25 @@ diapositivas-transiciones-no = Transitions off (T)
 ## Chat: a page from a project, the link card, «Received from» and the inbox
 chat-sin-paginas = No project has pages to attach
 chat-recibido-de = Received from { $de }
+# Linked versions in a shared chat (27-oct-2026): touching someone else's
+# message makes your version, which replies to theirs, and theirs stays as is.
+chat-version-sola = Version
+chat-version-sola-n = Version { $n }
+chat-version-de = Version of { $quien }'s
+chat-version-de-n = Version { $n } of { $quien }'s
+chat-version-de-lo-tuyo = Version of yours
+chat-version-de-lo-tuyo-n = Version { $n } of yours
+chat-version-de-otro = Version of another message
+chat-version-de-otro-n = Version { $n } of another message
+chat-version-de-la-lista = Version { $n } · { $quien }
+chat-version-tuya = Version { $n } · yours
+chat-versiones = { $cuantas ->
+    [one] 1 version
+   *[other] { $cuantas } versions
+  }
+chat-version-es-de = This is { $quien }'s: if you change it, it's saved as your version and theirs isn't touched
+chat-version-guardada = Saved as your version; the original wasn't touched
+chat-version-no = Couldn't prepare your version
 chat-fecha-corta = { $mes } { $dia }
 chat-enlace-no-abre = The link could not be opened
 
@@ -1453,6 +1508,9 @@ chat-figura-guardada = Saved to your shapes as “{ $nombre }”
 chat-figura-vacia = That canvas is empty: nothing to save
 figuras-titulo = Shapes
 figuras-buscar = Search a shape…
+# The ☀/☾ switch of the shape panels: day templates or their «(night)» twins.
+figuras-dia = Day
+figuras-noche = Night
 figuras-sin-resultados = No shape has that in its name or its texts.
 figuras-de-serie = built-in
 figuras-tuya = yours
@@ -1531,6 +1589,13 @@ ajustes-herramientas-sitio-lector = Reader
 lector-al-proyecto = To project
 lector-al-proyecto-hecho = It's in projects now, with your notes
 lector-al-proyecto-fallo = The project could not be created
+
+## «Save» in the viewers of files opened from outside (passing mode, Android 15a52aed)
+guardar-de-paso = Save to a chat
+guardar-de-paso-guardados = To «Saved messages»
+guardar-de-paso-en = To «{ $chat }»
+guardar-de-paso-hecho = Saved to «{ $chat }», with your notes
+guardar-de-paso-fallo = It could not be saved to the chat
 
 ## Word and book reader: the four types and four weights of the phone (K16)
 lector-letra-serif = Serif
@@ -1953,6 +2018,16 @@ clase-codificador-software = the processor
 clase-codificador-cpu = the processor, simple mode
 clase-zona-perdida = No area was picked: press “Capture” again
 clase-salvado = The rest was saved: { $n } screenshots
+clase-disco-poco = The disk is running out of space (less than 2 GB)
+clase-disco-lleno = Disk almost full: the video was closed and the audio is still recording
+clase-suspendido = The computer slept for { $minutos } min; the recording continued on wake
+clase-recuperar-titulo = Interrupted recording
+clase-recuperar-pregunta =
+    A recording was interrupted ({ $nombre }, { $minutos } min) in “{ $chat }”.
+    Yes: Recover · No: Discard · Cancel: ask again next time PixPin opens
+clase-recuperar-sin-nada = Only a video that cannot be opened is left of “{ $nombre }”. Delete it?
+clase-recuperar-descartar = Discard “{ $nombre }”? The recording will be deleted and cannot be recovered.
+clase-recuperar-fallo = “{ $nombre }” could not be recovered. The recording is still safe and will be offered again when PixPin opens.
 clase-texto-de-fondo = Close (keeps going)
 clase-modo-pantalla = Screen and sound
 clase-modo-capturas = Audio and screenshots
@@ -1962,6 +2037,69 @@ clase-captura-entera = Capture: the whole screen, instantly
 clase-pista-entera = “Capture” saves the whole screen at this minute; the area button, just a part
 clase-capturas-entera = Screenshots: { $n } · the whole screen
 clase-abrir-para-estudiar = Open to study
+clase-camara-movil = 📱 Phone camera
+clase-camara-movil-n = 📱 Phone camera · { $n }
+clase-camara-movil-apagada = 📱 Phone camera: off
+clase-foto-movil = Photo from the phone · { $minuto }
+clase-clip-movil = Clip from the phone · { $minuto }
+camara-movil-tarde = From the phone to “{ $titulo }” · { $minuto }
+# Photos by their time, from the PC to the phone's recording and collaborators (28-oct-2026).
+aporte-captura-al-movil = Screenshot for the phone's recording
+aporte-de-la-grabacion = { $movil } is recording · { $minuto }
+aporte-enviada = Sent to the phone · { $minuto }
+aporte-pendiente = Offline: will be sent when it's back
+aporte-fallo = Couldn't capture the screen
+chat-adjuntar-a-la-grabacion = Attach to the recording…
+chat-adjuntada-a-la-grabacion = In the recording · { $minuto }
+chat-sin-grabacion = There's no recording in this chat
+chat-colaboradores-todos = Let everyone in the chat add photos
+chat-colaboradores-nadie = Only my photos in this recording
+clase-hora-sin-comprobar = time not verified
+baliza-movil-aislado = Your phone isn’t showing up, though you’re on the same network: this Wi-Fi may keep devices apart (guest, hotel and office networks do) or a firewall may be blocking PixPin. Connect the PC to the phone’s hotspot, or both to another Wi-Fi. Photos you take wait on the phone and go in at their minute once they find each other.
+baliza-movil-otra-red = Your phone is on a different network from this PC. Connect both to the same Wi-Fi (or the PC to the phone’s hotspot). Photos you take wait on the phone and go in at their minute once they find each other.
+# In-person meeting (27-oct-2026): the computer's camera, photos and clips.
+clase-modo-presencial = In person
+clase-modo-presencial-sub = Records the microphone; “Photo” uses the camera at full resolution
+clase-camara = Camera: { $camara }
+clase-camara-buscando = Looking for cameras…
+clase-camara-ninguna = No camera: Photo and Clip won't work (the audio is recorded anyway)
+clase-foto = Photo
+clase-fotos = Photos: { $n } · with the camera, at full resolution
+clase-pista-foto = “Photo” takes a picture with the camera at this minute; the video camera records a clip
+clase-foto-hecha = Photo saved at { $minuto }
+clase-camara-abriendo = Opening the camera…
+clase-camara-lista = Camera ready: photos at { $medida }
+clase-camara-sin = No camera is connected
+clase-camara-en-uso = Another app is using the camera (Teams, Zoom…): close it and try again
+clase-camara-sin-permiso = Windows doesn't allow camera access: turn it on in Settings › Privacy › Camera
+clase-camara-fallo = The camera didn't respond; try again
+clase-clip-empezado = Recording a clip with the camera… press ■ to stop it
+clase-clip-guardado = Clip saved at { $minuto }
+clase-clip-corto = The clip couldn't be closed
+# A single recording (29-oct-2026): no modes; Photo, Capture, Screen and Clip on the bar,
+# the clock that pauses and ends, and full screen with the topics and the transcript.
+clase-unica-sub = Sound always; on the bar, Photo, Capture, Screen and Clip
+clase-pantalla-al-empezar = Start recording the screen
+clase-pantalla = Screen
+clase-clip = Clip
+clase-pantalla-encendida = Recording the screen; the audio goes on
+clase-pantalla-apagada = Screen off; the audio is still recording
+clase-pista-unica = Click the clock: pause · hold it: end · hold “Capture”: an area
+clase-imagenes = { $n } images and clips
+clase-completa-temas = What I'm going to say
+clase-completa-sin-temas = No topics: add them in “Meeting topics” before starting
+clase-completa-dice = What's being said
+clase-completa-sin-frases = Listening… sentences show up here as soon as they're said
+clase-completa-sin-escucha = The live transcript needs the Jev (TypeSafe) key and the speech recognizer; the full text comes when you finish
+clase-descartar = Discard
+clase-descartar-otra = Press “Discard” again to delete the recording
+estudiar-clip = Camera video · { $duracion }
+bandeja-grabando = PixPin Max — Recording…
+salir-grabando-titulo = A meeting is being recorded
+salir-grabando-mensaje =
+    Finish and save the recording before quitting?
+    Yes: finish, save it to its chat and quit (ask for the text later on the note).
+    No: keep recording.
 chat-estudiar-clase = Study the class
 estudiar-titulo = Study the class
 estudiar-transcripcion = Transcript
@@ -1973,6 +2111,20 @@ estudiar-pista-teclas = Space plays · ←/→ 5 s · J/L 10 s · M bookmark
 estudiar-nota-del-marcador = Type a note and press Enter (Esc cancels)
 estudiar-sin-marcadores = Press “Bookmark” or M to note something at this minute.
 estudiar-marcador-sin-nota = Bookmark
+estudiar-repasar = Review out loud
+repaso-titulo = Review out loud
+repaso-cabecera = Review out loud · { $clase }
+repaso-explicacion = Explain the class in your own words, as if telling someone. Jev marks each key point: ✓ covered, ✗ wrong, · missing, ? unclear. What you get wrong or miss shows its minute so you can go back to the class.
+repaso-sin-puntos = This class has no key points yet. They come from what Jev marks as important when it is transcribed, from bookmarks with a note (M) and from the topics covered.
+repaso-recuento = { $cubiertos } of { $total } covered · { $mal } wrong · { $faltan } missing · { $dudosos } unclear
+repaso-preparando = Getting the microphone ready…
+repaso-te-escucho = Listening: start explaining.
+repaso-pulsa-hablar = Press "Start speaking" (or space) and explain the class.
+repaso-hablar = Start speaking
+repaso-parar = Stop
+repaso-otra-vez = Start over
+repaso-cerrar = Close
+repaso-jev-fallo = Jev did not answer: the points stay as they were.
 estudiar-marcador-guardado = Bookmark saved
 estudiar-no-se-guardo = Couldn't save it
 estudiar-sin-texto = No transcript yet: press “Convert to text” on the note in the chat and it will show up here by itself.
@@ -1984,8 +2136,11 @@ estudiar-cargando = Loading…
 estudiar-ver-video = Show the video
 estudiar-ver-captura = Show the screenshot
 estudiar-anotar = Annotate
+estudiar-ver-texto = Text
 estudiar-fotograma-guardado = Frame saved as a screenshot: annotate it on the canvas
 estudiar-nada-que-anotar = There is nothing to annotate here yet
+estudiar-clip-movil = Phone video · { $duracion }
+estudiar-sin-hevc = To play this clip, install “HEVC Video Extensions” from the Microsoft Store
 anki-enviar = Send to Anki
 anki-pregunta-clase = What was explained here?
 anki-nada = No cards here. Write one per line as “question :: answer”, or “Q: …” and “A: …”, or with gaps {"{{"}c1::like this{"}}"}.
@@ -2762,48 +2917,29 @@ ajustes2-palabras-volver = Reset
 ajustes2-palabras-marcador = word, another word…
 
 ## Local assistant (13-oct-2026)
-asistente-titulo = Local assistant
 asistente-mencionar = Mention: the assistant or where to draw
 asistente-abrir-lienzo = Open canvas
 asistente-abrir-fuente = Open cited source
-asistente-explica = A small model that runs on this PC, offline: it answers, draws on the canvas, makes charts and reads the text of scanned PDFs and photos. Download it once; it shuts down by itself after 5 idle minutes and gives the memory back.
-asistente-modelo-normal = Qwen3.5 2B (recommended)
-asistente-modelo-ligero = Qwen3.5 0.8B (light)
-asistente-detalle-normal = Draws and sees well · ~2.9 GB of memory while answering
-asistente-detalle-ligero = For low-memory computers · draws and sees worse
-asistente-bajar = Download
-asistente-si-bajar = Yes, download
-asistente-cancelar = Cancel
-asistente-pregunta = Download now?
-asistente-bajando = Downloading
-asistente-comprobando = Checking
-asistente-cancelada = Download cancelled.
-asistente-poca-memoria = This computer has less than 8 GB of memory: the light one is better.
-asistente-listo = The assistant is ready.
 asistente-ocupado = The assistant is still answering: wait or press stop.
-asistente-sin-modelo = First download the assistant in the «Asistente» chat.
 asistente-fallo = The assistant could not start answering.
-ajustes-asistente-modelo = Assistant model
-ajustes2-ayuda-asistente-modelo = With the Local engine. The 2B draws and sees better; the 0.8B uses less.
+asistente-nube-titulo = The cloud key is missing
+asistente-nube-explica = The assistant answers with { $nube }: paste its key in Settings → Assistant (get one at { $pagina }). Simple commands ("note bread", "open the gallery") work without a key.
+asistente-abrir-ajustes = Open Settings
+asistente-viejos-titulo = Local models are no longer used
+asistente-viejos-explica = The assistant now answers only through the cloud (Claude or DeepSeek). What you downloaded for this PC's model still takes { $tamano } on disk.
+asistente-viejos-liberar = Free { $tamano }
+asistente-viejos-dejar = Keep them
+asistente-viejos-borrados = Done: the local models were deleted and the space is free.
+asistente-viejos-no-borrados = Not all local models could be deleted. Close whatever uses them and try again from Settings → Assistant.
+ajustes2-asistente-borrar-locales = Old local models
+ajustes2-ayuda-asistente-borrar-locales = What was downloaded for the local assistant, no longer used: { $tamano } in %LOCALAPPDATA%\PixPinMax\modelos.
 
 ## Cloud assistant (13-oct-2026)
 ajustes2-sec-asistente = Assistant
-ajustes2-sec-asistente-sub = Who answers in the «Asistente» chat: the model on this PC, Claude or DeepSeek.
+ajustes2-sec-asistente-sub = Who answers in the «Asistente» chat: Claude or DeepSeek, with your key.
 ajustes2-g-asistente = Assistant engine
 ajustes2-asistente-motor = Engine
-ajustes2-ayuda-asistente-motor = Local: free and offline. Cloud: with your key.
-ajustes2-asistente-local = Local (this PC)
-ajustes2-asistente-respaldo = If the cloud fails, fall back to local
-ajustes2-ayuda-asistente-respaldo = With no network, a bad key or no credit, the local model answers (if downloaded) and says so in the reply.
-ajustes2-asistente-mejor-vista = Better vision for photos (Gemma 4 E2B)
-ajustes2-ayuda-mejor-vista = Optional: to describe a photo or read what it says, use Gemma 4 E2B, which sees better. Downloaded separately ({ $tamano }) from the «Assistant» chat; uses ~3.7 GB of memory while looking.
-ajustes2-ayuda-mejor-vista-lista = Downloaded. Used only to look at photos; everything else keeps the usual model, and never both at once.
-asistente-vista-titulo = Better vision for photos
-asistente-vista-explica = Gemma 4 E2B reads text in photos and understands scenes better than the usual model. It is used only when you ask it to look at a photo; everything else keeps the usual one, and both are never loaded at once.
-asistente-modelo-vista = Gemma 4 E2B (better vision)
-asistente-detalle-vista = Reads photos and scenes better · ~3.7 GB of memory while looking
-asistente-ahora-no = Not now
-asistente-vista-lista = Better vision for photos is ready.
+ajustes2-ayuda-asistente-motor = Answers over the internet with your key: Claude Haiku or DeepSeek.
 asistente-confirmar-si = Yes
 asistente-confirmar-no = No
 asistente-otro = Other…
@@ -2828,7 +2964,7 @@ asistente-receta-borrar = Delete the recipe
 asistente-receta-editando-nombre = Name of the recipe «{ $nombre }» · Enter saves · Esc cancels
 asistente-receta-editando-pedido = Request of the recipe «{ $nombre }» · Enter saves · Esc cancels
 ajustes2-asistente-docs-nube = Your documents and the cloud
-ajustes2-ayuda-asistente-docs-nube = With Claude or DeepSeek, what the assistant finds in your PDFs, notes and chats goes over the internet to answer you. With the local model it never leaves the PC.
+ajustes2-ayuda-asistente-docs-nube = With Claude or DeepSeek, what the assistant finds in your PDFs, notes and chats goes over the internet to answer you.
 ajustes2-docs-nube-preguntar = Ask
 ajustes2-docs-nube-si = Allow
 ajustes2-docs-nube-no = Do not allow
@@ -2871,7 +3007,7 @@ ajustes2-automatizacion-otro-aparato = runs on { $aparato }
 ajustes2-automatizacion-rota = Not understood: { $motivo }
 ajustes2-automatizacion-borrar = Delete the automation “{ $nombre }”? This cannot be undone.
 ajustes-asistente-pensar = Think before answering
-ajustes2-ayuda-asistente-pensar = Before acting, the assistant thinks and writes what it understood; its thinking shows, folded, above its answer. Thinking takes time (minutes with the model on this PC): on automatic it only thinks on complex tasks, such as solving a problem, planning or several steps in a row, or when you ask («think it over», «step by step»).
+ajustes2-ayuda-asistente-pensar = Before acting, the assistant thinks and writes what it understood; its thinking shows, folded, above its answer. Thinking takes time: on automatic it only thinks on complex tasks, such as solving a problem, planning or several steps in a row, or when you ask («think it over», «step by step»).
 asistente-pensar-auto = Automatic (only on complex tasks)
 asistente-pensar-si = Always
 asistente-pensar-no = Never
@@ -2984,6 +3120,20 @@ lector-marco = Frame to print (P)
 marcos-pista = Drag to frame · a number: go to that frame · Ctrl+P: print all · Del: remove the last one · I or Esc: leave
 marcos-imprimir = Print the frames (Ctrl+P)
 marcos-borrar = Clear frames
+
+# Right-click on the rail's frame button (27-oct-2026): what to print
+marcos-menu-los-marcos = Print the frames ({ $n })
+marcos-menu-sin-marcos = Print the frames (none yet: press the frame and drag)
+marcos-menu-entero-pdf = Print the whole PDF
+marcos-menu-entero-word = Print the whole Word document
+marcos-menu-entero-powerpoint = Print the whole PowerPoint
+marcos-menu-entero-hoja = Print the whole sheet
+marcos-menu-entero-pagina = Print the whole page
+marcos-menu-entero-documento = Print the whole document
+marcos-menu-entero-plano = Print the whole drawing
+marcos-menu-entero-modelo = Print the model view
+marcos-menu-no-imprime = The whole document could not be printed
+
 riel-marcador = Bookmark (Ctrl+M)
 riel-anotar = Annotate (A)
 riel-marcos = Frames to print (I)
@@ -3042,6 +3192,7 @@ carpeta-anadida = Added to “{ $carpeta }” as “{ $titulo }”
 carpeta-ya-estaba = Already in “{ $carpeta }”
 carpeta-abrir = Open folder
 carpeta-nueva-pagina = New page
+carpeta-compartir = Share
 carpeta-exportar-pdf = Export PDF
 carpeta-exportando = Exporting the PDF…
 carpeta-exportado = PDF saved: { $nombre }
@@ -3066,3 +3217,349 @@ carpeta-adjunto-insignia = Attachment · not part of the recording
 carpeta-adjuntar = Attach to the class
 carpeta-adjuntado = Attached to the class: { $nombre }
 carpeta-grabacion-pista = Click an item to study it at its minute · “Attach to the class” adds a file, photo or note without mixing it with what was recorded
+
+## The assistant reads the web (Oct 28)
+asistente-web-buscando = 🌐 searching the web…
+asistente-web-leyendo = 🌐 reading { $dominio }…
+asistente-web-leyendo-pagina = 🌐 reading the page…
+## TypeSafe Jev (28-oct-2026, docs/jev.md)
+ajustes2-g-jev = TypeSafe (Jev)
+ajustes2-jev-proveedor = TypeSafe (Jev)
+ajustes2-jev-probada = works ({ $modelo })
+ajustes2-jev-reunion = What matters in classes and meetings
+ajustes2-ayuda-jev-reunion = When a recording is transcribed, marks tasks, decisions, questions and what will be on the exam. Shown in “Study the class” and on the shared page. Each line is sent with its neighbours and the title.
+ajustes2-jev-anki = Only the Anki cards worth studying
+ajustes2-ayuda-jev-anki = When a class is sent to Anki, keeps the captures whose stretch explains something to study and drops the small talk. What was said in each stretch is sent.
+ajustes2-jev-urgencia = Task priority from context
+ajustes2-ayuda-jev-urgencia = Urgent, high, normal or low from what happens if it is late, who is waiting, its time and the latest chat messages. What you mark (⏫, 🔼) wins. The task text, its list and the latest messages of its chat are sent.
+ajustes2-jev-modelo = Pick the model for each request
+ajustes2-ayuda-jev-modelo = Easy requests go to the fast model (Haiku, DeepSeek Flash) and those that need reasoning to the strong one (Sonnet, DeepSeek V4 Pro). The request and the last three messages are sent.
+clase-importante-todo = All
+clase-importante-tarea = Task
+clase-importante-decision = Decision
+clase-importante-pregunta = Question
+clase-importante-examen = Exam
+clase-importante-buscando = Looking for what matters…
+clase-importante-nada = None of this in the class
+clase-importante-tareas = + { $n } tasks to Tasks
+clase-importante-anadidas = { $n } tasks added to the Tasks inbox
+tareas-prioridad-urgente = Urgent
+tareas-prioridad-alta = High
+tareas-prioridad-baja = Low
+anki-jev-quitadas = Jev left out { $n } captures with nothing to study
+## Meeting topics (28-oct-2026, docs/jev.md)
+ajustes2-jev-temas = Meeting topics covered
+ajustes2-ayuda-jev-temas = While you record a meeting with topics, what is heard is transcribed on this computer every 15 s and Jev ticks the topics already covered. What you tick wins. The text of each stretch, the previous one, the topics and the title are sent.
+ajustes2-jev-dictado = Dictate to a chat
+ajustes2-ayuda-jev-dictado = When you dictate in the chat box (right-click the microphone), "note in the site chat that we're out of screws" offers to note it in that chat: Enter notes it, Escape dismisses it. Each dictated sentence, the previous one and the names of your recent chats are sent.
+ajustes2-jev-repaso = Review out loud
+ajustes2-ayuda-jev-repaso = In "Study the class", explain the class out loud and Jev marks which key points you cover, which you get wrong and which are missing. What you explain, the title and the key points are sent.
+clase-temas-ninguno = Meeting topics (optional)
+clase-temas-n = Meeting topics · { $n }
+clase-temas-titulo = Meeting topics
+clase-temas-sub = One per line. While you record, Jev ticks the ones covered.
+clase-temas-escribe = Type a topic and press Enter…
+clase-temas-pegar = Paste
+clase-temas-de-lista = From a list
+clase-temas-lista = List “{ $lista }”: { $n } topics
+clase-temas-sin-listas = No task lists with anything pending
+clase-temas-pegados = { $n } topics added
+clase-temas-nada-que-pegar = There is no text on the clipboard
+clase-temas-vaciar = Clear
+clase-temas-listo = Done
+clase-temas-anteriores = { $n } topics left over from the previous meeting
+clase-temas-tratado = ✓ Topic { $n } covered · { $minuto }
+clase-temas-escuchando = Listening: Jev ticks the topics as they are covered
+clase-temas-sin-jev = No Jev (the TypeSafe key is missing): tick the topics by hand
+clase-temas-apagado = Topics with Jev are off in Settings: tick them by hand
+clase-temas-sin-modelo = Without the speech model there is no live listening: tick the topics by hand
+clase-temas-jev-fallo = Jev is not answering: tick the topics by hand
+clase-temas-cargado = Computer busy: listening less so the recording is not slowed down
+clase-temas-sin-tratar = Not covered
+clase-temas-proxima = Move to the next meeting
+clase-temas-a-tareas = Add to Tasks
+clase-temas-pasados = { $n } topics wait for the next meeting
+clase-temas-anadidos = { $n } topics added to the Tasks inbox
+clase-temas-lista-de = Topics · { $nombre }
+## What is heard in the meeting (29-oct-2026, docs/jev.md, «En la reunión»)
+ajustes2-jev-tareas-dichas = Tasks said in the meeting
+ajustes2-ayuda-jev-tareas-dichas = While you record a meeting, “I'll send the quote on Friday” shows up in the bar as a proposed task, with its date and urgency. It only goes to Tasks if you accept it. Each sentence is sent with the two before it and the title.
+ajustes2-jev-urgencia-en-vivo = Task urgency said in the meeting
+ajustes2-ayuda-jev-urgencia-en-vivo = “This is for today” raises the priority or changes the date of a pending task from this chat or the Inbox. It is applied on its own and can be undone from the bar. Each sentence is sent with the text of up to 8 tasks.
+ajustes2-jev-tema-olvidado = Warn about forgotten topics
+ajustes2-ayuda-jev-tema-olvidado = With “Planned length” in Prepare, warns near the end (or when people are wrapping up) about agenda topics not covered yet. Each sentence and the topics are sent.
+ajustes2-jev-tiempo-por-tema = Minutes per topic
+ajustes2-ayuda-jev-tiempo-por-tema = How long each agenda topic was discussed, in “Study the class” and on the shared page. Each sentence and the topics are sent.
+ajustes2-jev-decisiones = Meeting decisions
+ajustes2-ayuda-jev-decisiones = “It's decided: we bring the order forward” is noted with its minute (not “we could…”). Shown in “Study the class” and on the shared page. Each sentence is sent.
+ajustes2-jev-preguntas-pendientes = Unanswered questions
+ajustes2-ayuda-jev-preguntas-pendientes = The questions nobody answered in the meeting, at the end in “Study the class”, to move them to Tasks. Each sentence and the still open questions are sent.
+ajustes2-jev-fechas-al-horario = Dates said, to the schedule
+ajustes2-ayuda-jev-fechas-al-horario = “See you Tuesday at 3” shows up in the bar as a proposed event; if you accept it, it goes to Tasks with its time and shows in the Schedule. Each sentence is sent.
+clase-vivo-tarea = Task
+clase-vivo-evento = Event
+clase-vivo-deshacer = Undo
+clase-vivo-decision = Decision noted · { $minuto }
+clase-vivo-tarea-apuntada = Task added to the Tasks inbox
+clase-vivo-evento-apuntado = Event added to Tasks (shown in the Schedule)
+clase-vivo-deshecho = Undone: the task is back as it was
+clase-vivo-no-se-apunto = Could not add it: check Tasks
+clase-vivo-falla = Jev is not answering: nothing is proposed for now
+clase-vivo-queda-poco = { $minutos } min left and still missing: { $temas }
+clase-vivo-cumplido = Time is up and still missing: { $temas }
+clase-vivo-cierran = People are wrapping up and still missing: { $temas }
+clase-vivo-fecha-nueva = now due { $fecha }
+clase-vivo-prioridad-normal = Normal
+clase-vivo-duracion = Planned length
+clase-vivo-duracion-n = ⏱ { $minutos } min
+clase-acta-decisiones = Decisions
+clase-acta-preguntas = Unanswered questions
+clase-acta-propuestas = Proposals not accepted
+clase-acta-aceptar = Accept
+clase-acta-aceptada = Added to Tasks
+clase-acta-anadidas = { $n } questions added to the Tasks inbox
+
+# --- Textos que estaban escritos en el codigo -------------------------------
+# El aviso flotante del asistente (ventana_chat/aviso_asistente.rs)
+aviso-ia-abrir = Open
+aviso-ia-si = Yes
+aviso-ia-no = No
+aviso-ia-permiso = 🔐 I need your permission: { $pregunta }
+    
+    If you don't answer, I won't do it.
+# Los turnos del asistente que siguen con el chat cerrado (asistente/de_fondo.rs)
+ia-fondo-titulo = 🤖 Assistant
+ia-fondo-sigue = “continue”
+ia-fondo-sigue-fuera = “@assistant continue”
+ia-fondo-otra-vez = ↻ PixPin closed before I finished. I'm starting over in the reply below.
+ia-fondo-ya-actuo = Some steps were already done, so I won't repeat it on my own (they'd happen twice). Type { $sigue } and I'll carry on from here.
+ia-fondo-ya-se-retomo = I had already resumed it once and it was cut off again, so I'll stop there. Type { $sigue } if you want me to try again.
+ia-fondo-viejo = Too much time has passed to resume it on my own. Type { $sigue } if you still want it.
+ia-fondo-sin-pregunta = I can't find your request (was it deleted?), so I can't resume it.
+ia-fondo-no-se-pudo = I couldn't resume it: { $aviso }
+ia-fondo-no-empezo = I couldn't start answering.
+ia-fondo-cortado = ⚠️ PixPin closed before this was finished. { $porque }
+ia-fondo-sigo-en-el-chat = 💬 I'll continue in the chat.
+ia-fondo-sigo-de-fondo = ⏳ I'm still working on your request even though the chat closed. I'll let you know when I'm done.
+ia-fondo-pregunta = ❓ I need you to answer in the chat: { $pregunta }
+    
+    Press “Open”. If you don't answer, I'll go with the safest option.
+# La ficha de una leccion (lecciones/ficha.rs, dictar.rs, adjuntos.rs)
+leccion-ventana = Lesson
+leccion-ventana-nueva = New lesson
+leccion-titulo = 💡 Lesson
+leccion-titulo-nueva = 💡 New lesson
+leccion-tipo-leccion = 💡 Lesson
+leccion-tipo-error = ⚠️ Mistake
+leccion-tipo-acierto = ✅ Success
+leccion-gravedad-leve = Minor
+leccion-gravedad-importante = Important
+leccion-gravedad-grave = Serious
+leccion-sin-proyecto = No project (general chat)
+leccion-foto-ilegible = Couldn't read that photo
+leccion-adjunto-no-esta = That file isn't on this computer yet
+leccion-galeria = 🖼 Gallery
+leccion-guardar = Save
+leccion-pista-titulo = What did you learn? Type it or dictate it in one go
+leccion-se-parece = It looks like one you already have
+leccion-paso-otra-vez = 🔁 It happened again
+leccion-area = Area
+leccion-etiquetas = Tags
+leccion-anadir-etiqueta = + tag
+leccion-menos-detalle = ▴  Less detail
+leccion-mas-detalle = ▾  What happened, why, and what I'll do differently
+leccion-que-paso = What happened
+leccion-por-que = Why it happened
+leccion-causas = Causes (one tap)
+leccion-proxima = Next time… (if X happens, I'll do Y)
+leccion-referencias = Words to find it (comma-separated)
+leccion-relacionadas = Related
+leccion-volvio-a-pasar = 🔁 It happened to me again
+leccion-volvio-a-pasar-n = 🔁 It happened to me again ({ $veces } so far)
+leccion-mic-escuchando = 🎙️ Listening… press the microphone to finish
+leccion-mic-sin-dictado = Dictation isn't available on this computer: type the lesson
+leccion-mic-sin-texto = Nothing could be understood
+leccion-mic-no-pasa = Couldn't convert it to text
+leccion-mic-corto = Too short: keep the microphone on a little longer
+leccion-audio = 🎙 Audio
+leccion-audio-abriendo = 🎙 Opening…
+leccion-audio-guardando = 🎙 Saving…
+leccion-audio-parar = ⏹ Stop { $duracion }
+leccion-audio-sin-microfono = Couldn't use the microphone
+leccion-audio-corto = Too short: not saved
+leccion-audio-no-guarda = Couldn't save the audio
+# El horario: la llamada de una evaluacion y la rejilla (horario.rs, horario/panel.rs)
+horario-evaluacion-en = { $dias ->
+        [1] tomorrow
+       *[other] in { $dias } days
+    }
+horario-evaluacion-recuerda = Remember: { $que }, { $en }, { $cuando }
+horario-evento-en = { $evento } at { $lugar }
+horario-dia-0 = Mon
+horario-dia-1 = Tue
+horario-dia-2 = Wed
+horario-dia-3 = Thu
+horario-dia-4 = Fri
+horario-dia-5 = Sat
+horario-dia-6 = Sun
+# La Jump List del icono de la barra de tareas (lista_del_icono.rs)
+lista-icono-capturar = Capture
+lista-icono-capturar-largo = Capture an area of the screen
+lista-icono-mensajes = Saved messages
+lista-icono-mensajes-largo = Open Saved messages
+lista-icono-proyectos = Projects
+lista-icono-proyectos-largo = See your projects
+lista-icono-sincronizar = Sync
+lista-icono-sincronizar-largo = Sync with your devices
+lista-icono-recientes = Recent projects
+lista-icono-proyecto-largo = Open the project { $nombre }
+# Los visores de planos, modelos y croquis 3D (plano_cad.rs, modelo_bim.rs, croquis3d.rs).
+# La tecla de cada menu la pone el codigo detras de un tabulador.
+cad-plano-abriendo = Opening the drawing…
+cad-plano-vacio = The drawing has nothing to show
+cad-plano-error = Could not open the drawing
+cad-plano-pista-acotar = Click points to measure · Double-click or Enter: finish · Esc: exit
+cad-plano-todo = Show whole drawing
+cad-tema = Light or dark background
+cad-acotar = Measure
+cad-borrar-cotas = Clear measurements
+cad-encima = Always on top
+cad-cerrar = Close
+cad-tres = View in 3D
+cad-marcos = Frames to print
+cad-imprimir = Print…
+cad-exportar = Export (HTML, PDF, PNG, DXF…)…
+cad-borrar-marcos = Clear frames
+cad-plano-pista-marcos = Drag to frame what is printed · Ctrl+P: print · Del: remove the last one · Esc: exit
+cad-plano-marcador = Bookmark here
+cad-anotar = Annotate
+cad-sin-dibujo-civil = { $n } Civil 3D objects were saved without their graphics: save with PROXYGRAPHICS = 1 or export to LandXML
+cad-letras = Drawing fonts…
+cad-letras-faltan = This drawing asks for fonts that are not here; its texts use similar ones and may not fit their boxes:
+cad-letras-no-falta = No font that the drawing names is missing.
+cad-letras-donde = SHX fonts are usually in C:\Program Files\Autodesk\AutoCAD 20xx\Fonts or next to the drawing you were sent;
+    TrueType ones, in C:\Windows\Fonts. The ones you add here win over AutoCAD's, Windows' and PixPin's.
+cad-letras-anadir = Add fonts (SHX, TTF, OTF, TTC)…
+cad-letras-quitar = Remove mine ({ $n })
+cad-faltan-letras = { $n } fonts of the drawing are missing: click Aa above to add them
+cad-releyendo = Reading the drawing with your fonts…
+cad-boton-mover = Move (drag)
+cad-boton-marcador = Bookmark
+cad-boton-anotar = Annotate
+cad-boton-letras = Drawing fonts
+cad-corte = Section box
+cad-capas = Levels and categories
+cad-boton-pantalla = Full screen
+cad-boton-guardar = Save to a chat
+cad-modelo-abriendo = Opening the model…
+cad-modelo-vacio = The model has nothing to show
+cad-modelo-error = Could not open the model
+cad-modelo-todo = Show whole model
+cad-aislar = Isolate the selected element
+cad-niveles = LEVELS
+cad-categorias = CATEGORIES
+cad-sin-nivel = No level
+cad-mostrar-todo = Show all
+cad-aristas = Edges
+cad-planta = Plan view
+cad-altura-corte = Section
+cad-modelo-pista = Drag: orbit · Right drag: pan · Wheel: zoom · Click: what is it · Click again: isolate
+cad-modelo-marcador = Bookmark here (with the section and what is hidden)
+cad-imprimir-marcos = Print the frames…
+cad-modelo-pista-marcos = Drag to frame what is printed · Ctrl+P: print · Del: remove the last one · The numbers: go to its view · Esc: exit
+cad-modelo-pista-anotar = What you annotate is only seen in this bookmark's view
+cad-modelo-anotar = Annotate this view
+cad-croquis-abriendo = Opening the sketch…
+cad-croquis-vacio = The sketch is empty
+cad-croquis-error = Could not open the sketch
+cad-croquis-todo = Show whole sketch
+cad-croquis-capas = Layers
+cad-croquis-grupos = GROUPS
+cad-croquis-tipos = KINDS
+cad-croquis-todo-corto = Everything
+cad-croquis-pista = Drag: orbit · Right drag: pan · Wheel: zoom · 1–9: saved views
+# La pagina HTML de un plano exportado (plano_cad/exportar.rs)
+cad-web-todo = Fit all
+cad-web-tema = Light / dark
+cad-web-capas = Layers
+cad-web-grosores = Lineweights
+cad-web-anotaciones = Annotations
+cad-web-todas = All
+cad-web-ninguna = None
+cad-web-sin-soporte = This browser cannot unpack the drawing: open it with a recent Edge, Chrome, Firefox or Safari.
+cad-web-pista = Wheel: zoom · Drag: pan · Double click: fit · F, B, L
+# El membrete de un plano impreso (plano_cad/imprimir.rs)
+lamina-proyecto = PROJECT
+lamina-lamina = SHEET
+lamina-titulo = TITLE
+lamina-dibujo = DRAWN BY
+lamina-escala = SCALE
+lamina-sin-escala = Not to scale
+lamina-fecha = DATE
+lamina-unidades = UNITS
+lamina-opcion = Sheet
+lamina-con-membrete = With border and title block
+lamina-sin-marco = No border
+# Sincronizar en segundo plano, pedido desde Flow o el asistente (sincronizar/en_fondo.rs)
+sinc-fondo-solo = This PC has nobody else in the group: join one in Sync
+sinc-fondo-no-es-del-grupo = That device is no longer in the group
+sinc-fondo-aparatos = { $n ->
+        [one] { $n } device
+       *[other] { $n } devices
+    }
+sinc-fondo-sincronizando = Syncing with { $quien }…
+sinc-fondo-ya-en-marcha = A sync is already running: wait for it to finish
+sinc-fondo-fallo = Couldn't sync: { $error }
+# Leer en voz (leer_en_voz.rs)
+lector-voz-en-linea = online
+# Quien pide en el chat cuando lo hace una automatizacion (automatizaciones/motor.rs)
+auto-origen = Automation
+# El asistente de la nube sin clave (asistente/nube.rs)
+ia-nube-falta-la-clave = The { $proveedor } key is missing: paste it in Settings → Assistant (get one at { $pagina }).
+# Los campos de una figura que se alarga (ventana_editor/figuras/ventana.rs)
+figuras-ventana-no-es-numero = “{ $texto }” is not a number
+figuras-ventana-mes-mal = “{ $texto }”: write the month as 2026-11
+# Los nombres de las teclas que se pintan en las chapitas
+tecla-intro = Enter
+tecla-supr = Del
+# Lo que dicen las tarjetas del asistente al acabar sin texto, y el titulo de un croquis
+ia-fondo-hecho = ✅ Done.
+ia-hecho = Done.
+croquis-titulo = Sketch { $id }
+# El aviso de donde se abren los ajustes (ventana_chat/asistente.rs; ya estaba en apple/nucleo)
+chat-ajustes-bandeja = Settings open from the PixPin icon in the tray
+# AI status: the little dots next to the chat's sync button (1-nov-2026).
+# «Claude · working · 3 min ago».
+ia-estado-funciona = working
+ia-estado-sin-clave = no key
+ia-estado-desconocido = not checked yet
+ia-estado-clave-mala = the key is not valid ({ $codigo })
+ia-estado-sin-saldo = the account has no credit
+ia-estado-limite = too many requests or quota used up
+ia-estado-red = no connection
+ia-estado-servidor = the service is failing ({ $codigo })
+ia-estado-otro = not answering properly ({ $codigo })
+ia-estado-comprobando = checking…
+ia-estado-hace-nada = just now
+ia-estado-hace-min = { $n } min ago
+ia-estado-hace-horas = { $n } h ago
+ia-estado-pista = Click: check now or go to the keys
+ia-estado-comprobar = Check now
+ia-estado-claves = Keys in Settings → Assistant
+ia-estado-sin-ajustes = Settings open from the PixPin icon in the tray
+
+## The month inside a date («October 5»), separate from the standalone month
+## (chat-mes-*): Russian and other inflected languages use the genitive here
+## («5 октября»). A language without these keys uses its chat-mes-*.
+chat-mes-dia-1 = January
+chat-mes-dia-2 = February
+chat-mes-dia-3 = March
+chat-mes-dia-4 = April
+chat-mes-dia-5 = May
+chat-mes-dia-6 = June
+chat-mes-dia-7 = July
+chat-mes-dia-8 = August
+chat-mes-dia-9 = September
+chat-mes-dia-10 = October
+chat-mes-dia-11 = November
+chat-mes-dia-12 = December

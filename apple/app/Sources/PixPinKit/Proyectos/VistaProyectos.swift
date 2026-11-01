@@ -91,8 +91,8 @@ public struct VistaProyectos: View {
             .sheet(isPresented: $uniendose) { hojaUnirse }
             .alert(nuevoCompartido ? TextosCompartido.compartido : "Chat nuevo", isPresented: $creando) {
                 TextField("Nombre", text: $nuevo)
-                Button("Cancelar", role: .cancel) { nuevo = "" }
-                Button("Crear", action: crear)
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { nuevo = "" }
+                Button(Lengua.t("buscar-todo-accion-crear"), action: crear)
                     .disabled(nuevo.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .task {
@@ -164,7 +164,7 @@ public struct VistaProyectos: View {
         // Compartir con formatos: sus hojas en PDF, HTML, PNG..., los
         // originales y el proyecto entero como `.pixpin`.
         Button { HojaCompartir.abrir(.proyectos([chat]), almacen: almacen) } label: {
-            Label("Compartir…", systemImage: "square.and.arrow.up")
+            Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up")
         }
         // Un logo viejo de este aparato aun se puede quitar.
         if !chat.esAsistente, logos.tiene(chat.id) {
@@ -187,7 +187,7 @@ public struct VistaProyectos: View {
                 }
             }
             Button(role: .destructive) { aBorrar = chat } label: {
-                Label("Borrar", systemImage: "trash")
+                Label(Lengua.t("chat-borrar"), systemImage: "trash")
             }
         }
     }
@@ -261,7 +261,7 @@ public struct VistaProyectos: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cerrar") { uniendose = false }
+                        Button(Lengua.t("pin-cerrar")) { uniendose = false }
                     }
                 }
         }
@@ -392,12 +392,12 @@ private struct DialogosDeLaLista: ViewModifier {
             .confirmationDialog(aBorrar.map { "¿Borrar «\($0.nombre)»?" } ?? "",
                                 isPresented: Binding(get: { aBorrar != nil }, set: { if !$0 { aBorrar = nil } }),
                                 titleVisibility: .visible, presenting: aBorrar) { chat in
-                Button("Borrar", role: .destructive) {
+                Button(Lengua.t("chat-borrar"), role: .destructive) {
                     let nav = Navegacion.compartida
                     if nav.chatAbierto == chat.id { nav.chatAbierto = nil }
                     _ = Task<Void, Never> { await almacen.borrarProyecto(chat.id) }
                 }
-                Button("Cancelar", role: .cancel) {}
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             } message: { _ in
                 Text("Se borra también en tus otros aparatos la próxima vez que sincronices. "
                     + "Queda una copia en la papelera de PixPin por si te arrepientes.")
@@ -405,8 +405,8 @@ private struct DialogosDeLaLista: ViewModifier {
             .alert("Nombre del chat",
                    isPresented: Binding(get: { aRenombrar != nil }, set: { if !$0 { aRenombrar = nil } })) {
                 TextField("Nombre", text: $nombreNuevo)
-                Button("Cancelar", role: .cancel) { aRenombrar = nil }
-                Button("Guardar") {
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { aRenombrar = nil }
+                Button(Lengua.t("chat-letra-guardar")) {
                     if let chat = aRenombrar { alRenombrar(chat, nombreNuevo) }
                     aRenombrar = nil
                 }
@@ -557,7 +557,7 @@ struct ListaProyectos<MenuFila: View>: View {
         .confirmationDialog(marcados.count == 1 ? "¿Borrar 1 chat?" : "¿Borrar \(marcados.count) chats?",
                             isPresented: $preguntarBorrar, titleVisibility: .visible) {
             Button("Borrar los marcados", role: .destructive, action: borrarMarcados)
-            Button("Cancelar", role: .cancel) {}
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: {
             Text("Se borran también en tus otros aparatos la próxima vez que sincronices. "
                 + "Queda una copia en la papelera de PixPin por si te arrepientes.")
@@ -569,7 +569,7 @@ struct ListaProyectos<MenuFila: View>: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cerrar") { verBorrados = false }
+                            Button(Lengua.t("pin-cerrar")) { verBorrados = false }
                         }
                     }
             }
@@ -640,7 +640,7 @@ struct ListaProyectos<MenuFila: View>: View {
         }
         .onAppear { logos.mirar(chat.id, nucleo: almacen.nucleo) }
         .contextMenu {
-            Button { abrir(chat.id) } label: { Label("Abrir", systemImage: "bubble.left") }
+            Button { abrir(chat.id) } label: { Label(Lengua.t("info-abrir"), systemImage: "bubble.left") }
             // Windows 22bf4dc: sustituye a «Poner/Quitar imagen de logo».
             Button { PeticionDeFoto.compartida.chat = chat.id } label: {
                 Label(TextosFoto.actuales.menu, systemImage: "person.crop.circle")
@@ -682,14 +682,14 @@ struct ListaProyectos<MenuFila: View>: View {
             Spacer(minLength: 4)
             Button {
                 HojaCompartir.abrir(.proyectos(fichasMarcadas), almacen: almacen)
-            } label: { Label("Compartir", systemImage: "square.and.arrow.up") }
+            } label: { Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up") }
                 .disabled(marcados.isEmpty)
             Button(role: .destructive) { preguntarBorrar = true } label: {
                 Label("Borrar los marcados", systemImage: "trash")
             }
             .foregroundStyle(.red)
             .disabled(marcados.isEmpty)
-            Button(action: dejarDeMarcar) { Label("Cancelar", systemImage: "xmark") }
+            Button(action: dejarDeMarcar) { Label(Lengua.t("chat-cancelar-caja"), systemImage: "xmark") }
                 .keyboardShortcut(.cancelAction)
         }
         .labelStyle(.iconOnly)

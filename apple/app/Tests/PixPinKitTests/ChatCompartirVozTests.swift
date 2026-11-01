@@ -76,8 +76,13 @@ final class ChatCompartirVozTests: XCTestCase {
                                       texto: (0 ..< 120).map { "Cosa \($0)" }.joined(separator: "\n"), solo: true)
         XCTAssertGreaterThan(p.piezas.count, 1)
         let c = p.compartible()
-        XCTAssertEqual(c.formatos.map(\.id), [IdFormato.web, IdFormato.pdf, IdFormato.png, IdFormato.jpg,
-                                              IdFormato.svg, IdFormato.texto])
+        // En el orden y con el nombre de toda la app (Windows 5df1ecde, Mac
+        // 9a59181), y abierta en la pagina web, que es lo primero que se dio.
+        XCTAssertEqual(c.formatos.map(\.id), [IdFormato.png, IdFormato.jpg, IdFormato.svg, IdFormato.pdf,
+                                              IdFormato.web, IdFormato.texto])
+        XCTAssertEqual(c.formatos.map(\.nombre), ["Imagen PNG", "Imagen JPG", "Dibujo SVG", "PDF",
+                                                  "Página web (HTML)", "Texto"])
+        XCTAssertEqual(c.formatos[c.inicial].id, IdFormato.web)
         let carpeta = try carpetaTemporalZona("compartir")
         defer { try? FileManager.default.removeItem(at: carpeta) }
         let todas = c.paginas.map(\.clave)
@@ -108,7 +113,9 @@ final class ChatCompartirVozTests: XCTestCase {
         let foto = carpeta.appendingPathComponent("fachada.png")
         try escribirPNGZona(foto, ancho: 300, alto: 200)
         let p = await PrepararCompartir.preparar(.ficheros(titulo: "fachada", [foto]), almacen: nil)
-        XCTAssertEqual(p.compartible().formatos.first?.id, IdFormato.original)
+        let c2 = p.compartible()
+        XCTAssertEqual(c2.formatos[c2.inicial].id, IdFormato.original, "lo natural es mandarla tal cual")
+        XCTAssertEqual(c2.formatos.last?.id, IdFormato.original, "aunque va donde en toda la app")
         XCTAssertEqual(p.piezas.first?.tamano, CGSize(width: 300, height: 200))
         XCTAssertEqual(PiezasCompartir.anchoEnPixeles(foto), 300)
 

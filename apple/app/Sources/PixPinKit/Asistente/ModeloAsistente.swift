@@ -1,14 +1,20 @@
 // El asistente del iPad: un chat con el motor que dicen los ajustes
-// `[asistente]` (los mismos que Windows y el Mac, Ajustes → Asistente):
+// `[asistente]` (los mismos que Windows y el Mac, Ajustes → Asistente).
+// Como Windows desde el 27-oct-2026 (`f86732c`), Android y el Mac
+// (`9d9acf2`), **contesta la nube**: Claude Haiku 5.5 o DeepSeek V4.1 Flash
+// con la clave del Llavero (`LlaveroDelSistema`), por el HTTPS de
+// URLSession (`TransporteHttps`). El nucleo ya no tiene modelo local (ni su
+// descarga ni sus ajustes); en el iPad nunca se bajo nada.
 //
-// - `motor = claude | deepseek`: la nube (Claude Haiku 5.5 o DeepSeek V4.1
-//   Flash, con la clave del Llavero, `LlaveroDelSistema`) por el HTTPS de
-//   URLSession (`TransporteHttps`); si falla y `respaldo_local`, Apple
-//   Intelligence si la hay.
-// - local (vacio): en el iPad no hay `llama-server` ni modelos bajados:
-//   **Foundation Models** (iPadOS 26 con Apple Intelligence,
-//   `MotorApple.swift`); si no esta, se dice y la ventana ofrece poner la
-//   clave de la nube (`HojaClaves`).
+// **Apple Intelligence** (Foundation Models, iPadOS 26: `MotorApple.swift`)
+// sigue como la opcion **sin la nube**, como en el Mac: contesta cuando no
+// hay clave de Claude ni de DeepSeek. Es del sistema y no sale del aparato.
+// Con la clave guardada contesta siempre la nube; si la nube falla, se
+// dice, como en Windows. Sin nada, la ventana ofrece poner la clave
+// (`HojaClaves`).
+//
+// Las ordenes simples del camino rapido («apunta pan», «¿que tengo
+// pendiente?») se hacen sin modelo y sin clave (`iaEsOrdenRapida`).
 //
 // Lo que no es Foundation Models va entero por el nucleo de Rust
 // (`iaTurno`): el bucle del agente de Windows con pensar, el plan, la hoja
@@ -32,22 +38,15 @@ import UniformTypeIdentifiers
 public final class ModeloAsistente: ObservableObject {
     /// Que motor contesta.
     public enum Motor: Equatable, Sendable {
+        /// Apple Intelligence: solo sin clave de la nube (lo del Mac).
         case apple
-        case llamaLocal(UInt16)
-        /// Un modelo bajado con su `llama-server` (no en el iPad; por si el
-        /// nucleo lo dice).
-        case descargado(String)
         /// Claude o DeepSeek (su nombre); `conClave` si hay clave guardada.
         case nube(String, conClave: Bool)
-        case ninguno
 
         public var nombre: String {
             switch self {
             case .apple: return "Apple Intelligence (en este \(esteAparato))"
-            case let .llamaLocal(p): return "llama-server (127.0.0.1:\(p))"
-            case let .descargado(n): return n
             case let .nube(n, conClave): return conClave ? n : n + " · falta la clave"
-            case .ninguno: return "Sin motor"
             }
         }
 
@@ -59,9 +58,8 @@ public final class ModeloAsistente: ObservableObject {
         /// Si hace falta poner una clave para que conteste.
         public var faltaClave: Bool {
             switch self {
-            case .ninguno: return true
             case let .nube(_, conClave): return !conClave
-            default: return false
+            case .apple: return false
             }
         }
     }
@@ -152,10 +150,29 @@ public final class ModeloAsistente: ObservableObject {
     }
 
     public static let textoSinMotor = """
-    No hay motor para el asistente en este iPad. Opciones:
+    No hay quien conteste en este \(esteAparato). Opciones:
     • Claude o DeepSeek con tu clave (se guarda cifrada en el Llavero): pulsa «Poner la clave».
     • iPadOS 26 con Apple Intelligence activado (Ajustes → Apple Intelligence y Siri).
     """
+
+    /// Donde se saca la clave de quien contesta («Claude Haiku 5.5»).
+    static func paginaDeClaves(_ nombre: String) -> String {
+        nombre.localizedCaseInsensitiveContains("deepseek") ? ProveedorNube.deepseek.consola
+            : ProveedorNube.claude.consola
+    }
+
+    /// El aviso de que falta la clave (Windows, `nube::falta_la_clave`), en
+    /// la burbuja o en la barra del chat.
+    public static func faltaLaClave(_ nombre: String) -> String {
+        "Falta la clave de \(nombre): pégala en Ajustes → Asistente (se saca en \(paginaDeClaves(nombre)))."
+    }
+
+    /// Lo de la tarjeta «Falta la clave de la nube» (`asistente-nube-explica`
+    /// de Windows).
+    public static func explicaLaClave(_ nombre: String) -> String {
+        "El asistente contesta con \(nombre): pega su clave en Ajustes → Asistente (se saca en \(paginaDeClaves(nombre))). "
+            + "Las órdenes simples («apunta pan», «abre la galería») funcionan sin clave."
+    }
 
     @Published public private(set) var burbujas: [Burbuja] = []
     @Published public private(set) var ocupado = false
@@ -167,17 +184,14 @@ public final class ModeloAsistente: ObservableObject {
     @Published public var pendientes: [Adjunto] = []
     @Published public private(set) var pregunta: Pregunta?
 
-    public let puertoLlama: UInt16
     private let usarApple: Bool
     private weak var almacen: Almacen?
     private let historial: HistorialAsistente?
     /// Lo que se manda a Foundation Models como historial, como mucho.
     static let historialMaximo = 8
 
-    public init(almacen: Almacen?, puertoLlama: UInt16 = 8080, usarApple: Bool = true,
-                historial: HistorialAsistente? = nil) {
+    public init(almacen: Almacen?, usarApple: Bool = true, historial: HistorialAsistente? = nil) {
         self.almacen = almacen
-        self.puertoLlama = puertoLlama
         self.usarApple = usarApple
         self.historial = historial
         ModeloAsistente.instalarLaNube()
@@ -200,23 +214,19 @@ public final class ModeloAsistente: ObservableObject {
     // MARK: Ajustes y motor
 
     /// Los ajustes `[asistente]` de la carpeta de datos (sin ella, los de
-    /// fabrica). En el iPad no hay modelos bajados: la carpeta va vacia.
+    /// fabrica).
     func ajustes() -> AjustesIa {
         let a = almacen.flatMap { try? $0.nucleo.ajustes() }
         return AjustesIa(motor: a?.asistenteMotor ?? "",
-                         modelo: a?.asistenteModelo ?? "",
                          pensar: a?.asistentePensar,
-                         respaldoLocal: a?.asistenteRespaldoLocal ?? true,
-                         mejorVista: a?.asistenteMejorVista ?? false,
-                         documentosALaNube: a?.asistenteDocumentosALaNube ?? "",
-                         carpetaModelos: "",
-                         puertoUsuario: puertoLlama)
+                         documentosALaNube: a?.asistenteDocumentosALaNube ?? "")
     }
 
     public var revisarLoDicho: Bool { almacen.flatMap { try? $0.nucleo.ajustes().asistenteRevisarLoDicho } ?? false }
 
-    /// El motor elegido en los ajustes (`""`, `claude`, `deepseek`).
-    public var motorElegido: String { almacen.flatMap { try? $0.nucleo.ajustes().asistenteMotor } ?? "" }
+    /// El motor elegido en los ajustes (`claude`, `deepseek`; lo vacio o el
+    /// `local` de antes, la nube que tenga clave, como al contestar).
+    public var motorElegido: String { iaQueMotor(ajustes: ajustes()).proveedor }
 
     /// Cambia el motor de los ajustes (el mismo que Ajustes → Asistente).
     @discardableResult
@@ -228,20 +238,15 @@ public final class ModeloAsistente: ObservableObject {
         return await comprobarMotor()
     }
 
-    /// Mira que motor hay ahora segun los ajustes. Barato: el disco, una
-    /// consulta al sistema y, si hace falta, un `GET /health` local.
+    /// Mira quien contesta ahora segun los ajustes: la nube elegida y, sin
+    /// su clave, Apple Intelligence si esta. Barato: el TOML, el Llavero y
+    /// una consulta al sistema.
     @discardableResult
     public func comprobarMotor() async -> Motor {
         let a = ajustes()
         let visto = await Task.detached(priority: .utility) { iaQueMotor(ajustes: a) }.value
-        let apple = usarApple && motorAppleDisponible()
-        let elegido: Motor
-        switch visto {
-        case let .nube(_, nombre, _, conClave): elegido = .nube(nombre, conClave: conClave)
-        case let .descargado(_, nombre): elegido = .descargado(nombre)
-        case let .usuario(puerto): elegido = apple ? .apple : .llamaLocal(puerto)
-        case .ninguno: elegido = apple ? .apple : .ninguno
-        }
+        let elegido: Motor = !visto.conClave && usarApple && motorAppleDisponible()
+            ? .apple : .nube(visto.nombre, conClave: visto.conClave)
         motor = elegido
         return elegido
     }
@@ -370,26 +375,27 @@ public final class ModeloAsistente: ObservableObject {
             guardar()
         }
         let motor = await comprobarMotor()
+        // Las ordenes simples las hace el nucleo sin modelo (ni clave).
+        let orden = iaEsOrdenRapida(pedido: pedido)
         switch motor {
-        case .apple:
-            await conApple(pedido, historial: Array(historialTexto.suffix(ModeloAsistente.historialMaximo)), aviso: nil)
-        case .ninguno:
-            burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.textoSinMotor, esAviso: true))
-        case .llamaLocal, .descargado, .nube:
+        case .apple where !orden:
+            await conApple(pedido, historial: Array(historialTexto.suffix(ModeloAsistente.historialMaximo)))
+        case let .nube(nombre, conClave) where !conClave && !orden:
+            burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.faltaLaClave(nombre), esAviso: true))
+        default:
             let foto = nuevos.first(where: \.esImagen).map(\.ruta)
-            await turno(pedido, historial: historialTexto, foto: foto, motor: motor)
+            await turno(pedido, historial: historialTexto, foto: foto)
         }
     }
 
-    /// Un turno con Foundation Models. `aviso`: lo que va delante (la nube
-    /// fallo y sigue Apple).
-    private func conApple(_ pedido: String, historial: [MensajeIa], aviso: String?) async {
+    /// Un turno con Foundation Models.
+    private func conApple(_ pedido: String, historial: [MensajeIa]) async {
         do {
             guard let r = try await preguntarAApple(pedido, historial: historial) else {
                 burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.textoSinMotor, esAviso: true))
                 return
             }
-            var b = Burbuja(delUsuario: false, texto: (aviso ?? "") + r.texto,
+            var b = Burbuja(delUsuario: false, texto: r.texto,
                             herramientas: r.herramientas.map(ModeloAsistente.hecha), lienzo: r.lienzo)
             b.motor = Motor.apple.nombre
             burbujas.append(b)
@@ -445,7 +451,7 @@ public final class ModeloAsistente: ObservableObject {
     /// va llenando con las tandas (cada ~60 ms como mucho, nunca una llamada
     /// por palabra); al acabar se pone la respuesta entera, con lo pensado,
     /// sus herramientas y lo dibujado.
-    func turno(_ pedido: String, historial: [MensajeIa], foto: String?, motor: Motor) async {
+    func turno(_ pedido: String, historial: [MensajeIa], foto: String?) async {
         let corte = CorteIa.nuevo()
         self.corte = corte
         defer {
@@ -496,16 +502,6 @@ public final class ModeloAsistente: ObservableObject {
             }
         case let .failure(e):
             let texto = ModeloAsistente.texto(de: e)
-            // La nube fallo antes de decir nada: si el usuario quiere
-            // respaldo, sigue Apple Intelligence.
-            let vacia = burbujas.first { $0.id == id }?.texto.isEmpty ?? true
-            if motor.esNube, vacia, a.respaldoLocal, usarApple, motorAppleDisponible(), !corte.cortado() {
-                cerradas.insert(id)
-                burbujas.removeAll { $0.id == id }
-                await conApple(pedido, historial: Array(historial.suffix(ModeloAsistente.historialMaximo)),
-                               aviso: "⚠️ \(texto)\nSigo con Apple Intelligence.\n\n")
-                return
-            }
             cerrar(id) { b in
                 b.texto = texto
                 b.esAviso = true
@@ -581,27 +577,25 @@ public final class ModeloAsistente: ObservableObject {
 
     // MARK: Lo dibujado
 
-    /// Guarda lo dibujado en «Mensajes guardados» como un `.excalidraw`
-    /// (el formato del lienzo de Windows y Android) y, con `abrir`, lo abre
-    /// en el lienzo.
+    /// Guarda lo dibujado en «Mensajes guardados» como un **lienzo del
+    /// chat** (un `DIBUJO` con su `lienzos/<d>.excalidraw`, lo que viaja con
+    /// Windows y Android; no un `.excalidraw` suelto adjunto) y, con
+    /// `abrir`, lo abre en el lienzo.
     @discardableResult
     public func guardarDibujo(_ b: Burbuja, abrir: Bool = false) async -> Bool {
         guard let lienzo = b.lienzo, let almacen else { return false }
-        let carpeta = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pixpin-asistente-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let nucleo = almacen.nucleo
+        let titulo = "Lienzo del asistente"
         do {
-            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
-            let ms = Int64(Date().timeIntervalSince1970 * 1000)
-            let fichero = carpeta.appendingPathComponent("asistente-\(ms).excalidraw")
-            try Data(lienzo.utf8).write(to: fichero)
-            let nucleo = almacen.nucleo
-            let guardados = try await Task.detached(priority: .utility) { try nucleo.chatGuardados() }.value
-            let hechos = await almacen.adjuntar(urls: [fichero], en: guardados.id)
-            if abrir, let m = hechos.first, m.referencia != nil {
-                Navegacion.compartida.abrir(.lienzo(chat: guardados.id, mensaje: m, foto: nil))
+            let (guardados, m) = try await Task.detached(priority: .utility) { () -> (String, MensajeChat) in
+                let g = try nucleo.chatGuardados()
+                return (g.id, try nucleo.crearLienzoConDibujo(chat: g.id, nombre: titulo, json: lienzo))
+            }.value
+            almacen.anadir([m], en: guardados)
+            if abrir, m.referencia != nil {
+                Navegacion.compartida.abrir(.lienzo(chat: guardados, mensaje: m, foto: nil))
             }
-            return !hechos.isEmpty
+            return true
         } catch {
             return false
         }

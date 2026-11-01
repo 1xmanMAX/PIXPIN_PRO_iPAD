@@ -49,6 +49,11 @@ public struct VistaTareas: View {
     @State private var resaltada: String?
     /// El horario como texto (`horario.md`).
     @State private var horarioComoTexto = false
+    /// La lista abierta desde el chat: lo apuntado va a ella (Windows
+    /// `apuntar_en`, Mac b897291), hasta que se elija otro destino.
+    @State private var apuntarEn: ListaTareas?
+    /// La lista pedida que aun no se ha leido (la seccion recien abierta).
+    @State private var pedida: String?
     @ObservedObject private var calendario = CalendarioDelIPad.compartido
     @Environment(\.horizontalSizeClass) private var clase
     @FocusState private var enLaCaja: Bool
@@ -80,6 +85,31 @@ public struct VistaTareas: View {
         guard let texto else { return }
         VistaTareas.vistaPedida = nil
         cambiarVista(vistaTareasDeTexto(texto: texto))
+    }
+
+    /// **Abre una lista pedida** (tocada en el chat), como Windows y el Mac
+    /// (b897291): NO se busca (buscarla por su nombre la dejaba vacia: buscar
+    /// solo mira el texto de cada tarea); se ensenan todas, se va hasta ella
+    /// y lo apuntado va a ella. Desde el Horario pasa a las tarjetas.
+    private func irALista(_ clave: String?) {
+        guard let clave, !clave.isEmpty else { return }
+        VistaTareas.listaPedida = nil
+        if vista == .horario { cambiarVista(.tarjetas) }
+        pedida = clave
+        resolverPedida()
+    }
+
+    /// La pedida, si ya esta leida (si no, se espera a `cargar`).
+    private func resolverPedida() {
+        guard let clave = pedida, modelo.cargado else { return }
+        pedida = nil
+        // La clave (`chat/mensaje`), o solo el mensaje.
+        let mensaje = clave.split(separator: "/").last.map(String.init) ?? clave
+        guard let l = modelo.lista(clave: clave) ?? modelo.listas.first(where: { $0.mensaje == mensaje }) else { return }
+        modelo.busqueda = ""
+        destino = ""
+        apuntarEn = l
+        resaltada = l.tareas.first(where: { !$0.hecha }).map { TareaConLista(lista: l, tarea: $0).id }
     }
 
     public var body: some View {
@@ -157,7 +187,13 @@ public struct VistaTareas: View {
             await modelo.cargar()
             asignaturas = await ModeloTareas.asignaturasFuera(de: modelo)
         }
-        .onAppear { irAVista(VistaTareas.vistaPedida?.rawValue) }
+        .onAppear {
+            irAVista(VistaTareas.vistaPedida?.rawValue)
+            irALista(VistaTareas.listaPedida)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinAbrirListaTareas)) { irALista($0.object as? String) }
+        .onChange(of: modelo.cargado) { _, _ in resolverPedida() }
+        .onChange(of: destino) { _, d in if !d.isEmpty { apuntarEn = nil } }
         .onReceive(NotificationCenter.default.publisher(for: .pixpinAbrirVistaTareas)) { irAVista($0.object as? String) }
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in
             Task { await modelo.cargar() }
@@ -260,7 +296,7 @@ public struct VistaTareas: View {
                         .frame(width: 40, height: 40)
                         .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
                 }
-                .accessibilityLabel("Más")
+                .accessibilityLabel(Lengua.t("v2menus-mas"))
             } else {
                 BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer (⌘R)") { Task { await modelo.cargar() } }
                     .keyboardShortcut("r")
@@ -369,8 +405,9 @@ public struct VistaTareas: View {
         nueva = ""
         imagenes = []
         let donde = destino
+        let lista = donde.isEmpty ? apuntarEn : nil
         Task {
-            await modelo.apuntar(texto, imagenes: fotos, asignatura: donde)
+            await modelo.apuntar(texto, imagenes: fotos, asignatura: donde, en: lista)
             enLaCaja = true
         }
     }
@@ -454,9 +491,15 @@ extension ModeloTareas {
 /// El titulo de una lista, su chat y cuantas van hechas.
 struct CabeceraLista: View {
     let l: ListaTareas
+    /// El color de la lista (`DEGRADADOS` de Windows, del nucleo: Mac
+    /// b897291), en su marca redonda.
+    var color: Color?
 
     var body: some View {
         HStack {
+            if let color {
+                Capsule().fill(color).frame(width: 6, height: 15)
+            }
             Text(l.titulo.isEmpty ? "Tareas" : l.titulo).bold().foregroundStyle(Paleta.v2.texto)
             Text(l.guardados ? "Mensajes guardados" : l.nombreChat).foregroundStyle(Paleta.v2.gris).lineLimit(1)
             Spacer()
@@ -555,7 +598,7 @@ struct FilaTarea: View {
             .tint(Paleta.v2.verde)
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { acciones.borrar() } label: { Label("Borrar", systemImage: "trash") }
+            Button(role: .destructive) { acciones.borrar() } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
         }
         .contextMenu { menu(m) }
     }
@@ -583,10 +626,10 @@ struct FilaTarea: View {
                     Button(a.titulo) { acciones.recordar(a.cuando) }
                 }
                 Button("Elegir fecha y hora…") { acciones.elegirHora() }
-            } label: { Label("Recordármelo", systemImage: "alarm") }
+            } label: { Label(Lengua.t("chat-recordar"), systemImage: "alarm") }
         }
         if t.tarea.recuerda != nil {
-            Button { acciones.recordar(nil) } label: { Label("Quitar el recordatorio", systemImage: "alarm.waves.left.and.right") }
+            Button { acciones.recordar(nil) } label: { Label(Lengua.t("chat-recordatorio-quitar"), systemImage: "alarm.waves.left.and.right") }
         }
         let otras = listas.filter { $0.mensaje != t.lista.mensaje || $0.chat != t.lista.chat }
         if !otras.isEmpty {
@@ -602,9 +645,9 @@ struct FilaTarea: View {
             Button { acciones.pinear() } label: { Label("Fijar como pin", systemImage: "pin") }
         }
         Button { acciones.verEnChat() } label: { Label("Ver en el chat", systemImage: "bubble.left.and.bubble.right") }
-        Button { UIPasteboard.general.string = m.titulo } label: { Label("Copiar", systemImage: "doc.on.doc") }
+        Button { UIPasteboard.general.string = m.titulo } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
         Divider()
-        Button(role: .destructive) { acciones.borrar() } label: { Label("Borrar", systemImage: "trash") }
+        Button(role: .destructive) { acciones.borrar() } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
     }
 }
 
@@ -668,7 +711,7 @@ struct RejillaTarjetas: View {
         let hechas = l.tareas.filter(\.hecha)
         let clave = "\(l.chat)/\(l.mensaje)"
         return VStack(alignment: .leading, spacing: 10) {
-            CabeceraLista(l: l).font(.callout)
+            CabeceraLista(l: l, color: modelo.colorDe(l)).font(.callout)
             LazyVGrid(columns: Self.columnas(compacta: clase == .compact),
                       alignment: .leading, spacing: 12) {
                 ForEach(pendientes, id: \.indice) { t in
@@ -844,7 +887,7 @@ struct ColumnaKanban: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CabeceraLista(l: l).font(.callout)
+            CabeceraLista(l: l, color: modelo.colorDe(l)).font(.callout)
             // Las mismas tarjetas que la vista Tarjetas (con su foto).
             ForEach(l.tareas.filter { !$0.hecha }, id: \.indice) { t in
                 let x = TareaConLista(lista: l, tarea: t)
@@ -912,7 +955,7 @@ struct HojaTexto: View {
             .navigationTitle(titulo)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(boton, action: guardar)
                         .disabled(texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -947,10 +990,10 @@ struct HojaFecha: View {
                 DatePicker("Cuándo", selection: $cuando, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
             }
-            .navigationTitle("Recordármelo")
+            .navigationTitle(Lengua.t("chat-recordar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Poner") {
                         hecho(cuando)
@@ -991,4 +1034,35 @@ enum ComoQuedaraTarea {
         let limpio = titulo.trimmingCharacters(in: .whitespaces)
         return ([limpio.isEmpty ? escrito : limpio] + partes).joined(separator: " · ")
     }
+}
+
+extension ModeloTareas {
+    /// El color de una lista: el `desde` de su grupo (`tarjetas::agrupar`
+    /// de Windows, en el nucleo); sin grupo (lo buscado no la deja ver),
+    /// ninguno.
+    func colorDe(_ l: ListaTareas) -> Color? {
+        let clave = "\(l.chat)/\(l.mensaje)"
+        return grupos.first { $0.clave == clave }.map { Color(hex: $0.desde) }
+    }
+}
+
+extension VistaTareas {
+    /// La lista que se pidio antes de que la seccion existiera: su clave
+    /// (`chat/mensaje`, `Lista::clave` de Windows).
+    @MainActor static var listaPedida: String?
+
+    /// **Abre Tareas en una lista** (tocada en el chat): pasa a la seccion y
+    /// va hasta ella, con lo apuntado a ella (Mac b897291).
+    @MainActor
+    static func abrir(lista clave: String) {
+        listaPedida = clave
+        Navegacion.compartida.cerrarVisor()
+        Navegacion.compartida.abrirFuncion(.tareas)
+        NotificationCenter.default.post(name: .pixpinAbrirListaTareas, object: clave)
+    }
+}
+
+extension Notification.Name {
+    /// Abrir Tareas en una lista (su clave `chat/mensaje` en `object`).
+    static let pixpinAbrirListaTareas = Notification.Name("PixPinAbrirListaTareas")
 }

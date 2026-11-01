@@ -78,7 +78,7 @@ public struct VistaAsistenteIPad: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cerrar") { viendoConversaciones = false }
+                            Button(Lengua.t("pin-cerrar")) { viendoConversaciones = false }
                         }
                     }
             }
@@ -89,7 +89,7 @@ public struct VistaAsistenteIPad: View {
                 VistaAutomatizaciones(almacen: almacen)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cerrar") { viendoAutomatizaciones = false }
+                            Button(Lengua.t("pin-cerrar")) { viendoAutomatizaciones = false }
                         }
                     }
             }
@@ -125,8 +125,10 @@ public struct VistaAsistenteIPad: View {
             Menu {
                 Button { elegir("claude") } label: { etiqueta("Claude Haiku (nube)", "claude") }
                 Button { elegir("deepseek") } label: { etiqueta("DeepSeek (nube)", "deepseek") }
-                Button { elegir("") } label: { etiqueta("Apple Intelligence (en el \(esteAparato))", "") }
                 Divider()
+                // Sin modelo local (como Windows y el Mac): sin clave de la
+                // nube contesta Apple Intelligence, si este aparato la tiene.
+                Text("Sin clave: Apple Intelligence (en el \(esteAparato))")
                 Button { poniendoClave = true } label: { Label("Claves de la nube…", systemImage: "key") }
             } label: {
                 HStack(spacing: 6) {
@@ -145,15 +147,15 @@ public struct VistaAsistenteIPad: View {
             if ancho == .compact {
                 // En el iPhone no caben: en «⋯».
                 Menu {
-                    Button { viendoAutomatizaciones = true } label: { Label("Automatizaciones", systemImage: "gearshape.2") }
+                    Button { viendoAutomatizaciones = true } label: { Label(Lengua.t("ajustes2-g-automatizaciones"), systemImage: "gearshape.2") }
                     Button { poniendoClave = true } label: { Label("Claves de Claude y DeepSeek", systemImage: "key") }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
-                .accessibilityLabel("Más")
+                .accessibilityLabel(Lengua.t("v2menus-mas"))
             } else {
                 Button { viendoAutomatizaciones = true } label: { Image(systemName: "gearshape.2") }
-                    .help("Automatizaciones")
+                    .help(Lengua.t("ajustes2-g-automatizaciones"))
                 Button { poniendoClave = true } label: { Image(systemName: "key") }
                     .help("Claves de Claude y DeepSeek")
             }
@@ -186,10 +188,9 @@ public struct VistaAsistenteIPad: View {
 
     private var icono: String {
         switch modelo.motor {
-        case .ninguno: return "exclamationmark.triangle"
-        case .nube: return "cloud"
-        case .apple: return "apple.logo"
-        default: return "sparkles"
+        case let .nube(_, conClave)?: return conClave ? "cloud" : "exclamationmark.triangle"
+        case .apple?: return "apple.logo"
+        case nil: return "sparkles"
         }
     }
 
@@ -252,8 +253,10 @@ public struct VistaAsistenteIPad: View {
         VStack(alignment: .leading, spacing: 12) {
             if modelo.motor?.faltaClave == true {
                 if case let .nube(nombre, _)? = modelo.motor {
-                    Text("Falta la clave de \(nombre). Se guarda cifrada en el Llavero de este \(esteAparato) y no sale de él.")
-                        .foregroundStyle(.secondary)
+                    // `asistente-nube-explica` de Windows (Mac 9d9acf2).
+                    Text(ModeloAsistente.explicaLaClave(nombre)).foregroundStyle(.secondary)
+                    Text("Se guarda cifrada en el Llavero de este \(esteAparato) y no sale de él.")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text(ModeloAsistente.textoSinMotor).foregroundStyle(.secondary)
                 }
@@ -266,6 +269,10 @@ public struct VistaAsistenteIPad: View {
             } else {
                 Text("Pregunta algo, pide un dibujo («dibuja una casa con un árbol»), apunta una tarea («recuérdame comprar pan mañana a las 10») o adjunta un PDF y pregunta qué dice.")
                     .foregroundStyle(.secondary)
+                if modelo.motor == .apple {
+                    Text("Contesta Apple Intelligence, en este \(esteAparato). Con la clave de Claude o DeepSeek contesta la nube.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .padding()
@@ -415,7 +422,7 @@ struct ListaConversaciones: View {
                     .buttonStyle(.plain)
                     .listRowBackground(c.id == modelo.conversacion.id ? Color.accentColor.opacity(0.15) : nil)
                     .swipeActions {
-                        Button("Borrar", role: .destructive) { modelo.borrar(c) }
+                        Button(Lengua.t("chat-borrar"), role: .destructive) { modelo.borrar(c) }
                     }
                     .contextMenu {
                         Button("Borrar la conversación", role: .destructive) { modelo.borrar(c) }
@@ -529,7 +536,7 @@ struct BurbujaAsistente: View {
                             .help("Leer en voz alta")
                         Button { UIPasteboard.general.string = burbuja.texto } label: { Image(systemName: "doc.on.doc") }
                             .buttonStyle(.borderless)
-                            .help("Copiar")
+                            .help(Lengua.t("chat-copiar"))
                         if !burbuja.motor.isEmpty {
                             Text(burbuja.motor).font(.caption2).foregroundStyle(.tertiary)
                         }

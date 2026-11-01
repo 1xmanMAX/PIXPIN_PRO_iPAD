@@ -466,19 +466,19 @@ struct VistaHojaCompartir: View {
     private func salidas(conTitulo: Bool) -> some View {
         HStack(spacing: 8) {
             Group {
-                Button { modelo.salir(.copiar) } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                Button { modelo.salir(.copiar) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
                     .accessibilityHint("⌘C")
                 Button { modelo.salir(.guardar) } label: { Label("Guardar en Archivos…", systemImage: "folder") }
                     .accessibilityHint("⌘S")
                 if modelo.sePuedeImprimir {
-                    Button { modelo.salir(.imprimir) } label: { Label("Imprimir…", systemImage: "printer") }
+                    Button { modelo.salir(.imprimir) } label: { Label(Lengua.t("imprimir-chat"), systemImage: "printer") }
                         .accessibilityHint("⌘P")
                 }
             }
             .labelStyle(EstiloSalidaHoja(conTitulo: conTitulo))
             Spacer(minLength: 0)
             Button { modelo.salir(.compartir) } label: {
-                Label("Compartir", systemImage: "square.and.arrow.up")
+                Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up")
                     .font(.system(size: 15, weight: .semibold))
             }
             .buttonStyle(.borderedProminent)
@@ -499,15 +499,15 @@ struct VistaHojaCompartir: View {
                 .keyboardShortcut(.leftArrow, modifiers: [])
             Button("Formato siguiente") { modelo.moverFormato(1) }
                 .keyboardShortcut(.rightArrow, modifiers: [])
-            Button("Compartir") { modelo.salir(.compartir) }
+            Button(Lengua.t("compartir-titulo")) { modelo.salir(.compartir) }
                 .keyboardShortcut(.defaultAction)
-            Button("Guardar") { modelo.salir(.guardar) }
+            Button(Lengua.t("chat-letra-guardar")) { modelo.salir(.guardar) }
                 .keyboardShortcut("s", modifiers: .command)
-            Button("Copiar") { modelo.salir(.copiar) }
+            Button(Lengua.t("chat-copiar")) { modelo.salir(.copiar) }
                 .keyboardShortcut("c", modifiers: .command)
             Button("Imprimir") { modelo.salir(.imprimir) }
                 .keyboardShortcut("p", modifiers: .command)
-            Button("Cerrar", action: cerrar)
+            Button(Lengua.t("pin-cerrar"), action: cerrar)
                 .keyboardShortcut(.cancelAction)
         }
         .opacity(0)

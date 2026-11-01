@@ -207,12 +207,12 @@ final class ChatAbierto: ObservableObject {
         if texto.isEmpty, mensajes.count == 1, mensajes[0].clase == "IMAGEN",
            let url = fichero(mensajes[0]), let foto = UIImage(contentsOfFile: url.path) {
             UIPasteboard.general.image = foto
-            avisar("Copiado")
+            avisar(Lengua.t("chat-copiado"))
             return
         }
         guard !texto.isEmpty else { return }
         UIPasteboard.general.string = texto
-        avisar("Copiado")
+        avisar(Lengua.t("chat-copiado"))
         if ids.count > 1 { eleccion.vaciar() }
     }
 
@@ -249,7 +249,7 @@ final class ChatAbierto: ObservableObject {
     func pinear(_ m: MensajeChat) {
         if ChatAbierto.esListaDeTareas(m), let pinear = GanchosChat.pinearTareas {
             pinear(chat, m.id, m.texto)
-            avisar("Pineado")
+            avisar(Lengua.t("chat-pineado"))
             return
         }
         guard let url = fichero(m) else {
@@ -257,7 +257,7 @@ final class ChatAbierto: ObservableObject {
             return
         }
         GanchosChat.pinearFichero?(url, m.nombre.isEmpty ? url.lastPathComponent : m.nombre)
-        avisar("Pineado")
+        avisar(Lengua.t("chat-pineado"))
     }
 
     // MARK: Lo que cambia el mensaje
@@ -309,7 +309,7 @@ final class ChatAbierto: ObservableObject {
             guard await almacen.cambiar(mensaje: m.id, en: chat, .recordar(cuando: nil)) != nil else { return }
             UNUserNotificationCenter.current().removePendingNotificationRequests(
                 withIdentifiers: [AvisosRecordatorio.identificador(chat: chat, id: m.id)])
-            avisar("Recordatorio quitado")
+            avisar(Lengua.t("chat-recordatorio-quitado"))
         }
     }
 
@@ -369,7 +369,7 @@ final class ChatAbierto: ObservableObject {
             let n = await almacen.reenviar(mensajes: ids, de: chat, a: destino)
             if n > 0 {
                 eleccion.vaciar()
-                avisar("Reenviado")
+                avisar(Lengua.t("chat-reenviado"))
             }
         }
     }
@@ -491,12 +491,12 @@ struct MenuDeMensaje<Propias: View>: View {
 
         // ── Lo diario ──
         Section {
-            Button { c.responder(m) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
+            Button { c.responder(m) } label: { Label(Lengua.t("v2menus-responder"), systemImage: "arrowshape.turn.up.left") }
             if ChatAbierto.sePuedeCopiar(m) {
-                Button { c.copiar([m.id]) } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                Button { c.copiar([m.id]) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
             }
             if c.sePuedePinear(m) {
-                Button { c.pinear(m) } label: { Label("Pinear", systemImage: "pin") }
+                Button { c.pinear(m) } label: { Label(Lengua.t("chat-pinear"), systemImage: "pin") }
             }
             if m.sePuedeDescribir {
                 Button { c.escritura = .describir(m) } label: {
@@ -507,7 +507,7 @@ struct MenuDeMensaje<Propias: View>: View {
             if m.clase == "NOTA" {
                 Button {
                     Navegacion.compartida.abrir(.nota(chat: c.chat, mensaje: m))
-                } label: { Label("Abrir en el editor de notas", systemImage: "square.and.pencil") }
+                } label: { Label(Lengua.t("chat-editar-nota"), systemImage: "square.and.pencil") }
             }
             if ChatAbierto.textoParaEscuchar(m) != nil {
                 Button { c.escuchar(m) } label: {
@@ -527,21 +527,21 @@ struct MenuDeMensaje<Propias: View>: View {
                     }
                 }
             } label: {
-                Label("Reenviar", systemImage: "arrowshape.turn.up.right")
+                Label(Lengua.t("chat-reenviar"), systemImage: "arrowshape.turn.up.right")
             }
             .disabled(c.otrosChats.isEmpty)
-            Button { c.compartir(c.sobre(m)) } label: { Label("Compartir…", systemImage: "square.and.arrow.up") }
+            Button { c.compartir(c.sobre(m)) } label: { Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up") }
             // Una clase grabada (su nota, sus capturas o su video): estudiarla en
             // su ventana, con el texto y las capturas al lado (Windows ce6c058).
             if let clase = ClaseEnElChat.deUnaClase(m, chat: c.chat, nucleo: c.almacen.nucleo) {
                 Button {
                     EstudiarClase.abrir(chat: c.chat, mensaje: clase.voz, ms: clase.ms, almacen: c.almacen)
                 } label: {
-                    Label("Estudiar la clase", systemImage: "book")
+                    Label(Lengua.t("chat-estudiar-clase"), systemImage: "book")
                 }
             }
             if ["DIBUJO", "PAGINA", "IMAGEN"].contains(m.clase) {
-                Button { c.imprimir(c.sobre(m)) } label: { Label("Imprimir…", systemImage: "printer") }
+                Button { c.imprimir(c.sobre(m)) } label: { Label(Lengua.t("imprimir-chat"), systemImage: "printer") }
             }
             if let pdf = c.fichero(m), pdf.pathExtension.lowercased() == "pdf" {
                 Button {
@@ -552,7 +552,7 @@ struct MenuDeMensaje<Propias: View>: View {
                 }
             }
             if m.recuerdaEn != nil {
-                Button { c.olvidar(m) } label: { Label("Quitar el recordatorio", systemImage: "alarm") }
+                Button { c.olvidar(m) } label: { Label(Lengua.t("chat-recordatorio-quitar"), systemImage: "alarm") }
             } else {
                 Menu {
                     // Una nota de voz suena como una llamada: quien llama.
@@ -560,13 +560,13 @@ struct MenuDeMensaje<Propias: View>: View {
                     ForEach(AtajosDeHora.atajos(ahora: Date()), id: \.titulo) { h in
                         Button { c.recordar(m, en: h.cuando) } label: { Label(h.titulo, systemImage: "alarm") }
                     }
-                    Button { c.escritura = .hora(m) } label: { Label("Elegir la hora…", systemImage: "pencil") }
+                    Button { c.escritura = .hora(m) } label: { Label(Lengua.t("chat-recordar-hora"), systemImage: "pencil") }
                 } label: {
-                    Label("Recordármelo", systemImage: "alarm")
+                    Label(Lengua.t("chat-recordar"), systemImage: "alarm")
                 }
             }
             if !m.esLeccion, m.clase != "ARCHIVO", let leccion = GanchosChat.hacerLeccion {
-                Button { leccion(c.chat, m, c.almacen) } label: { Label("Hacer lección", systemImage: "lightbulb") }
+                Button { leccion(c.chat, m, c.almacen) } label: { Label(Lengua.t("chat-hacer-leccion"), systemImage: "lightbulb") }
             }
             // Mis figuras, carpetas de paginas y Anki (`MenuEstudio.swift`).
             EntradasDeEstudio(m: m, c: c)
@@ -576,14 +576,14 @@ struct MenuDeMensaje<Propias: View>: View {
         Section {
             Menu {
                 if m.sePuedeRenombrar {
-                    Button { c.escritura = .renombrar(m) } label: { Label("Cambiar el nombre", systemImage: "pencil") }
+                    Button { c.escritura = .renombrar(m) } label: { Label(Lengua.t("chat-renombrar"), systemImage: "pencil") }
                 }
                 Button { c.fijar([m.id]) } label: {
-                    Label(m.fijado ? "Quitar de arriba" : "Fijar arriba", systemImage: m.fijado ? "flag.slash" : "flag")
+                    Label(m.fijado ? Lengua.t("chat-soltar") : Lengua.t("chat-fijar"), systemImage: m.fijado ? "flag.slash" : "flag")
                 }
                 if m.enBuzon {
                     Button { c.cambiar([m.id], .rescatar, aviso: "Guardado") } label: {
-                        Label("Guardar esto", systemImage: "bookmark")
+                        Label(Lengua.t("chat-rescatar"), systemImage: "bookmark")
                     }
                 }
                 EntradasDeEstudio(m: m, c: c, enMas: true)
@@ -596,7 +596,7 @@ struct MenuDeMensaje<Propias: View>: View {
                             }
                         }
                     } label: {
-                        Label("Ver comentarios", systemImage: "bubble.left.and.bubble.right")
+                        Label(Lengua.t("chat-ver-hilo"), systemImage: "bubble.left.and.bubble.right")
                     }
                 }
                 Divider()
@@ -604,13 +604,13 @@ struct MenuDeMensaje<Propias: View>: View {
                     Label(marcado ? "Quitar de los elegidos" : "Elegir varios", systemImage: "checkmark.circle")
                 }
             } label: {
-                Label("Más", systemImage: "ellipsis.circle")
+                Label(Lengua.t("v2menus-mas"), systemImage: "ellipsis.circle")
             }
         }
 
         // ── Borrar, en rojo y aparte ──
         Section {
-            Button(role: .destructive) { c.pedirBorrar(c.sobre(m)) } label: { Label("Borrar", systemImage: "trash") }
+            Button(role: .destructive) { c.pedirBorrar(c.sobre(m)) } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
         }
     }
 }
@@ -663,10 +663,10 @@ struct HojaEscritura: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { cerrar() }
+                    Button(Lengua.t("chat-cancelar-caja")) { cerrar() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar", action: hecho).disabled(!vale)
+                    Button(Lengua.t("chat-letra-guardar"), action: hecho).disabled(!vale)
                 }
             }
         }
@@ -789,7 +789,7 @@ struct BarraDeFijado: View {
             HStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: 1.5).fill(Paleta.chat.enviar).frame(width: 3, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Mensaje fijado").font(.caption.weight(.medium)).foregroundStyle(Paleta.chat.enviar)
+                    Text(Lengua.t("chat-fijado")).font(.caption.weight(.medium)).foregroundStyle(Paleta.chat.enviar)
                     Text(fijado.resumen.isEmpty ? fijado.nombre : fijado.resumen)
                         .font(.caption).foregroundStyle(Paleta.proyectos.texto).lineLimit(1)
                 }
@@ -838,29 +838,29 @@ struct BarraDeElegidos: View {
                 .lineLimit(1)
                 .accessibilityLabel(ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
             Spacer()
-            Button { c.copiar(ids) } label: { Label("Copiar", systemImage: "doc.on.doc") }
-            Button { c.compartir(ids) } label: { Label("Compartir", systemImage: "square.and.arrow.up") }
+            Button { c.copiar(ids) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
+            Button { c.compartir(ids) } label: { Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up") }
             Button { c.fijar(ids) } label: { Label("Fijar", systemImage: "flag") }
             Menu {
                 ForEach(c.otrosChats, id: \.id) { f in
                     Button(f.nombre) { c.reenviar(ids, a: f.id) }
                 }
             } label: {
-                Label("Reenviar", systemImage: "arrowshape.turn.up.right")
+                Label(Lengua.t("chat-reenviar"), systemImage: "arrowshape.turn.up.right")
             }
             Button(role: .destructive) { c.pedirBorrar(ids) } label: {
-                Label("Borrar", systemImage: "trash")
+                Label(Lengua.t("chat-borrar"), systemImage: "trash")
             }
             .foregroundStyle(.red)
             Button { c.eleccion.vaciar() } label: {
                 if compacta {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 } else {
-                    Text("Cancelar")
+                    Text(Lengua.t("chat-cancelar-caja"))
                 }
             }
             .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Cancelar")
+            .accessibilityLabel(Lengua.t("chat-cancelar-caja"))
         }
         .labelStyle(.iconOnly)
         .font(.system(size: 17))

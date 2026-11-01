@@ -161,7 +161,7 @@ struct IslaDeEscribir: View {
                                 enviar: enviar, escaparVacio: escaparVacio, pegarAdjuntos: pegarAdjuntos)
                     .overlay(alignment: .topLeading) {
                         if borrador.isEmpty {
-                            Text("Escribe algo…")
+                            Text(Lengua.t("chat-escribe"))
                                 .font(.system(size: MedidasIsla.letra * f))
                                 .foregroundStyle(Paleta.chat.campoApagado)
                                 .allowsHitTesting(false)
@@ -358,7 +358,7 @@ struct HojaAdjuntarChat: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cerrar") { cerrar?() }
+                            Button(Lengua.t("pin-cerrar")) { cerrar?() }
                         }
                     }
             }
@@ -405,7 +405,7 @@ struct HojaAdjuntarChat: View {
                 }
             }
             Divider()
-            Text("Más").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            Text(Lengua.t("v2menus-mas")).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6, alignment: .leading)],
                       alignment: .leading, spacing: 6) {
                 ForEach(chips.indices, id: \.self) { i in

@@ -159,6 +159,9 @@ final class ModeloSemana: ObservableObject {
     /// horario antes.
     @Published private(set) var deshacer: String?
     private var antes: String?
+    /// Lo que se le dice abajo un rato («Arrastra «X» a la semana», Windows
+    /// `Accion::Anadir`; Mac 2bc4982).
+    @Published private(set) var aviso: String?
 
     init(nucleo: Nucleo) {
         self.nucleo = nucleo
@@ -232,6 +235,33 @@ final class ModeloSemana: ObservableObject {
         }
         releer()
     }
+
+    /// **El «+» de «Nueva asignatura»** (el `Accion::Anadir` de Windows,
+    /// Mac 2bc4982): la guarda con su aula (`Geometría @A-12`), le crea su
+    /// lista de tareas y lo dice; si ya estaba, no anade otra. Devuelve su
+    /// nombre (`nil`: no habia nombre).
+    @discardableResult
+    func anadir(_ escrito: String) -> String? {
+        guard let semana else {
+            if error == nil { error = "No se pudo abrir el horario" }
+            return nil
+        }
+        switch semana.anadirAsignaturaEscrita(escrito: escrito) {
+        case let .nueva(_, nombre):
+            cambiar { _ in }
+            // Sin lista se puede seguir: se crea al apuntar la primera.
+            _ = try? nucleo.asegurarListaDeAsignatura(asignatura: nombre, desfaseMs: desfaseLocalMs())
+            aviso = "Arrastra «\(nombre)» a la semana"
+            return nombre
+        case let .repetida(_, nombre):
+            aviso = "«\(nombre)» ya está en la lista"
+            return nombre
+        case .nada:
+            return nil
+        }
+    }
+
+    func olvidarAviso() { aviso = nil }
 
     func hacerDeshacer() {
         guard let antes else { return }
@@ -368,6 +398,12 @@ struct VistaHorarioIPad: View {
                     .task(id: d) {
                         try? await Task.sleep(for: .seconds(6))
                         modelo.olvidarDeshacer()
+                    }
+            } else if let a = modelo.aviso {
+                AvisoAbajo(texto: a)
+                    .task(id: a) {
+                        try? await Task.sleep(for: .seconds(4))
+                        modelo.olvidarAviso()
                     }
             } else if let i = elegida, i < modelo.asignaturas.count {
                 AvisoAbajo(texto: "Toca un hueco de la semana para poner \(modelo.asignaturas[i].nombre)")
@@ -553,10 +589,10 @@ struct VistaHorarioIPad: View {
         }
         .contextMenu {
             Button("Ponerla en la semana") { elegida = i }
-            Button("Abrir en Tareas") { abrirEnTareas(a.nombre) }
+            Button(Lengua.t("horario-abrir-tareas")) { abrirEnTareas(a.nombre) }
             Button("Aula…") { editando = .asignatura(i) }
             Button("Otro color") { modelo.cambiar { $0.cambiarColor(i: UInt32(i)) } }
-            Button("Borrar", role: .destructive) {
+            Button(Lengua.t("chat-borrar"), role: .destructive) {
                 if elegida == i { elegida = nil }
                 modelo.cambiar(deshacible: "Borrada: \(a.nombre)") { $0.borrarAsignatura(i: UInt32(i)) }
             }
@@ -591,7 +627,7 @@ struct VistaHorarioIPad: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Marcar como hecha: \(t.texto)")
             }
-            Button("Abrir en Tareas") { abrirEnTareas(nombre) }
+            Button(Lengua.t("horario-abrir-tareas")) { abrirEnTareas(nombre) }
                 .font(.system(size: 13))
                 .foregroundStyle(Paleta.v2.acento)
         }
@@ -601,7 +637,7 @@ struct VistaHorarioIPad: View {
         let t = nueva.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
         nueva = ""
-        modelo.cambiar { _ = $0.anadirAsignatura(escrito: t) }
+        modelo.anadir(t)
     }
 
     // MARK: La semana
@@ -953,7 +989,7 @@ struct FichaClaseIPad: View {
                 }
                 if !soloAula {
                     Section("Nota para la voz (lo que lee la llamada)") {
-                        TextField("Nota", text: $nota, axis: .vertical)
+                        TextField(Lengua.t("chat-adj-nota-md"), text: $nota, axis: .vertical)
                             .lineLimit(3 ... 6)
                     }
                     Section("Avisar (minutos antes)") {
@@ -967,9 +1003,9 @@ struct FichaClaseIPad: View {
             .navigationTitle(subtitulo.isEmpty ? titulo : "\(titulo) · \(subtitulo)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
+                    Button(Lengua.t("chat-letra-guardar")) {
                         guardar(aula, nota, avisar)
                         cerrar()
                     }
@@ -1001,9 +1037,9 @@ struct HojaTextoHorario: View {
                 .navigationTitle("Horario como texto")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                    ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Guardar") {
+                        Button(Lengua.t("chat-letra-guardar")) {
                             guardar(texto)
                             cerrar()
                         }

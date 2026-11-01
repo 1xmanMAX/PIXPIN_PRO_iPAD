@@ -77,7 +77,7 @@ public struct HojaEscanerQR: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { cerrar() }
+                    Button(Lengua.t("chat-cancelar-caja")) { cerrar() }
                 }
             }
         }

@@ -131,7 +131,7 @@ public struct VistaElegirSincro: View {
 
             Picker("", selection: $el.loMioManda) {
                 Text("Juntar").tag(false)
-                Text("Lo mío manda").tag(true)
+                Text(Lengua.t("ajustes2-lo-mio")).tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -146,7 +146,7 @@ public struct VistaElegirSincro: View {
                 Button("Todo") { el.todo() }
                 Button("Nada") { el.nada() }
                 Spacer()
-                Button("Cancelar", role: .cancel) { contestar(nil) }
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { contestar(nil) }
                     .keyboardShortcut(.cancelAction)
                 Button(el.boton) { contestar(el.eleccion) }
                     .keyboardShortcut(.defaultAction)

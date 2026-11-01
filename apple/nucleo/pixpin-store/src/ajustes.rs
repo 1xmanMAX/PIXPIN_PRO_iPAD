@@ -39,16 +39,99 @@ pub enum ErrorAjustes {
     SerializacionConservando(#[from] toml_edit::ser::Error),
 }
 
+/// El idioma elegido en los ajustes. En el TOML se escribe con la etiqueta
+/// corta de siempre (`es`, `en`) y, para los demas, con la parte de idioma
+/// de su etiqueta (`fr`, `ja`…) salvo chino y portugues, que llevan la
+/// region (`zh-CN`, `pt-BR`) porque el dia que haya chino tradicional o
+/// portugues de Portugal seran otra opcion. Los alias aceptan la etiqueta
+/// entera (`es-ES`, `fr-FR`) y la corta, para que un fichero escrito a mano
+/// no falle por eso.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum PreferenciaIdioma {
     /// Se toma del idioma de Windows.
     #[default]
     Sistema,
-    #[serde(rename = "es")]
+    #[serde(rename = "es", alias = "es-ES")]
     Espanol,
-    #[serde(rename = "en")]
+    #[serde(rename = "en", alias = "en-US")]
     Ingles,
+    #[serde(rename = "zh-CN", alias = "zh", alias = "zh-Hans")]
+    ChinoSimplificado,
+    #[serde(rename = "hi", alias = "hi-IN")]
+    Hindi,
+    #[serde(rename = "ar", alias = "ar-SA")]
+    Arabe,
+    #[serde(rename = "pt-BR", alias = "pt")]
+    Portugues,
+    #[serde(rename = "fr", alias = "fr-FR")]
+    Frances,
+    #[serde(rename = "de", alias = "de-DE")]
+    Aleman,
+    #[serde(rename = "ja", alias = "ja-JP")]
+    Japones,
+    #[serde(rename = "ru", alias = "ru-RU")]
+    Ruso,
+    #[serde(rename = "ko", alias = "ko-KR")]
+    Coreano,
+    #[serde(rename = "it", alias = "it-IT")]
+    Italiano,
+    #[serde(rename = "id", alias = "id-ID")]
+    Indonesio,
+    #[serde(rename = "tr", alias = "tr-TR")]
+    Turco,
+}
+
+impl PreferenciaIdioma {
+    /// El idioma forzado, o `None` si se sigue al sistema.
+    pub fn idioma(self) -> Option<crate::Idioma> {
+        use crate::Idioma as I;
+        Some(match self {
+            PreferenciaIdioma::Sistema => return None,
+            PreferenciaIdioma::Espanol => I::Espanol,
+            PreferenciaIdioma::Ingles => I::Ingles,
+            PreferenciaIdioma::ChinoSimplificado => I::ChinoSimplificado,
+            PreferenciaIdioma::Hindi => I::Hindi,
+            PreferenciaIdioma::Arabe => I::Arabe,
+            PreferenciaIdioma::Portugues => I::Portugues,
+            PreferenciaIdioma::Frances => I::Frances,
+            PreferenciaIdioma::Aleman => I::Aleman,
+            PreferenciaIdioma::Japones => I::Japones,
+            PreferenciaIdioma::Ruso => I::Ruso,
+            PreferenciaIdioma::Coreano => I::Coreano,
+            PreferenciaIdioma::Italiano => I::Italiano,
+            PreferenciaIdioma::Indonesio => I::Indonesio,
+            PreferenciaIdioma::Turco => I::Turco,
+        })
+    }
+
+    /// La preferencia que fuerza `idioma`.
+    pub fn de(idioma: crate::Idioma) -> Self {
+        use crate::Idioma as I;
+        match idioma {
+            I::Espanol => PreferenciaIdioma::Espanol,
+            I::Ingles => PreferenciaIdioma::Ingles,
+            I::ChinoSimplificado => PreferenciaIdioma::ChinoSimplificado,
+            I::Hindi => PreferenciaIdioma::Hindi,
+            I::Arabe => PreferenciaIdioma::Arabe,
+            I::Portugues => PreferenciaIdioma::Portugues,
+            I::Frances => PreferenciaIdioma::Frances,
+            I::Aleman => PreferenciaIdioma::Aleman,
+            I::Japones => PreferenciaIdioma::Japones,
+            I::Ruso => PreferenciaIdioma::Ruso,
+            I::Coreano => PreferenciaIdioma::Coreano,
+            I::Italiano => PreferenciaIdioma::Italiano,
+            I::Indonesio => PreferenciaIdioma::Indonesio,
+            I::Turco => PreferenciaIdioma::Turco,
+        }
+    }
+
+    /// Las opciones del selector de los ajustes, en su orden: primero «el
+    /// de Windows» y despues cada idioma en el orden de [`crate::Idioma::TODOS`].
+    pub fn opciones() -> impl Iterator<Item = PreferenciaIdioma> {
+        std::iter::once(PreferenciaIdioma::Sistema)
+            .chain(crate::Idioma::TODOS.into_iter().map(PreferenciaIdioma::de))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -292,6 +375,76 @@ pub struct Ajustes {
     /// Con que se reconoce el texto de las imagenes (`[ocr]`). Tabla: al
     /// final.
     pub ocr: Ocr,
+    /// Que funciones usan Jev, de TypeSafe (`[jev]`, 28-oct-2026). La clave
+    /// NO va aqui: va cifrada en su fichero (`pixpin_typesafe::claves`).
+    /// Tabla: al final.
+    pub jev: Jev,
+}
+
+/// Seccion `[jev]`: que funciones le preguntan a Jev (`docs/jev.md`). Todas
+/// encendidas de fabrica: sin la clave de TypeSafe ninguna hace nada y todo
+/// sigue como siempre, asi que encenderlas solo cuenta cuando hay clave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Jev {
+    /// Las partes importantes de una clase o reunion (tareas, decisiones,
+    /// preguntas, examen) al acabar de pasarla a texto.
+    pub reunion: bool,
+    /// Mandar a Anki solo las tarjetas de una clase que valen la pena.
+    pub anki: bool,
+    /// La prioridad de cada tarea segun su contexto, en Tareas.
+    pub urgencia: bool,
+    /// Elegir el modelo del asistente segun lo dificil del pedido.
+    pub modelo: bool,
+    /// Marcar los temas de la reunion que ya se trataron, mientras se graba
+    /// (lo oido se pasa a texto en vivo, por tramos).
+    pub temas: bool,
+    // Lo que se oye en la reunion, frase a frase y en una sola peticion por
+    // frase (29-oct-2026, `pixpin_typesafe::en_la_reunion`). Todo se propone
+    // y se acepta o descarta en la barra; solo la urgencia se aplica sola,
+    // con «Deshacer».
+    /// «Yo me encargo de mandar la cotización el viernes» → una tarea
+    /// propuesta.
+    pub tareas_dichas: bool,
+    /// «Esto es para hoy» → sube la prioridad de una tarea que ya existe.
+    pub urgencia_en_vivo: bool,
+    /// Avisar cerca del final previsto si quedan temas sin tratar.
+    pub tema_olvidado: bool,
+    /// Los minutos de cada tema de la agenda.
+    pub tiempo_por_tema: bool,
+    /// Las decisiones, con su minuto.
+    pub decisiones: bool,
+    /// Las preguntas que nadie contesto.
+    pub preguntas_pendientes: bool,
+    /// «Nos vemos el martes a las 3» → un evento propuesto para el horario.
+    pub fechas_al_horario: bool,
+    /// **Dictar al chat** (29-oct-2026): al dictar en la caja del chat,
+    /// «anota en el chat de la obra que…» propone anotarlo en ese chat.
+    pub dictado: bool,
+    /// **Repasar en voz alta** (29-oct-2026): en «Estudiar la clase», se
+    /// explica la clase de viva voz y se ve que puntos clave se cubren.
+    pub repaso: bool,
+}
+
+impl Default for Jev {
+    fn default() -> Self {
+        Jev {
+            reunion: true,
+            anki: true,
+            urgencia: true,
+            modelo: true,
+            temas: true,
+            tareas_dichas: true,
+            urgencia_en_vivo: true,
+            tema_olvidado: true,
+            tiempo_por_tema: true,
+            decisiones: true,
+            preguntas_pendientes: true,
+            fechas_al_horario: true,
+            dictado: true,
+            repaso: true,
+        }
+    }
 }
 
 /// Que motor lee el texto de las capturas, los pines, la galeria, los PDF
@@ -601,33 +754,29 @@ impl Tareas {
     }
 }
 
-// --- Asistente local (13-oct-2026) ---------------------------------------
+// --- Asistente (13-oct-2026) ---------------------------------------------
 
-/// Seccion `[asistente]`: el modelo de lenguaje local del chat
-/// (`crates/pixpin-ia`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Seccion `[asistente]`: el asistente del chat (`crates/pixpin-ia`), que
+/// desde el 27-oct-2026 contesta solo con la nube.
+///
+/// El modelo local se quito ese dia (como en Android): `modelo`,
+/// `respaldo_local` y `mejor_vista` ya no existen. Un TOML viejo que los
+/// traiga se sigue leyendo (sin `deny_unknown_fields`) y al guardar
+/// desaparecen; un `motor` vacio o `local` pasa a la nube (ver `motor`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Asistente {
-    /// El id del modelo (`qwen3.5-2b`, `qwen3.5-0.8b`). Vacio: el 2B, el
-    /// recomendado.
-    pub modelo: String,
     /// Si piensa antes de contestar (lo que piensa se ve, plegable, en la
     /// burbuja del chat). `None`: automatico, solo en las tareas complejas
-    /// (`pixpin_ia::complejidad`, 15-oct), el local y la nube igual.
+    /// (`pixpin_ia::complejidad`, 15-oct).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pensar: Option<bool>,
-    /// Quien contesta (13-oct-2026): vacio o `local` (el modelo de este PC),
-    /// `claude` (Claude Haiku 5.5) o `deepseek` (DeepSeek V4.1 Flash). Las
-    /// claves de la nube NO van aqui: van cifradas en su fichero propio
-    /// (`pixpin_ia::nube::claves`).
+    /// Quien contesta (13-oct-2026): `claude` (Claude Haiku 5.5) o
+    /// `deepseek` (DeepSeek V4.1 Flash). Vacio —o `local`, de cuando habia
+    /// modelo en este PC— es «el que tenga clave», y sin ninguna, Claude
+    /// (`asistente::nube::eleccion` en la app). Las claves NO van aqui: van
+    /// cifradas en su fichero propio (`pixpin_ia::nube::claves`).
     pub motor: String,
-    /// Si la nube falla (red, clave, saldo), seguir con el modelo local si
-    /// esta bajado.
-    pub respaldo_local: bool,
-    /// **Mejor vista con fotos** (13-oct-2026): con el modelo local, usar
-    /// Gemma 4 E2B (opcional, ~4,1 GB que se bajan aparte) cuando se pide
-    /// MIRAR una foto: describirla, leer lo que pone. Apagado de fabrica.
-    pub mejor_vista: bool,
     /// Si con un motor de la nube se le pueden mandar trozos de los
     /// documentos propios (`buscar_en_mis_cosas`): vacio = preguntar la
     /// primera vez, `si` o `no` (13-oct-2026).
@@ -638,20 +787,6 @@ pub struct Asistente {
     // `leer_respuestas` (leer cada respuesta sola al acabar) se quito el
     // 17-oct-2026 a peticion del usuario: el TOML viejo que lo traiga se
     // sigue leyendo (sin `deny_unknown_fields`) y al guardar desaparece.
-}
-
-impl Default for Asistente {
-    fn default() -> Self {
-        Self {
-            modelo: String::new(),
-            motor: String::new(),
-            respaldo_local: true,
-            mejor_vista: false,
-            documentos_a_la_nube: String::new(),
-            pensar: None,
-            revisar_lo_dicho: false,
-        }
-    }
 }
 
 impl Default for Ajustes {
@@ -688,6 +823,7 @@ impl Default for Ajustes {
             asistente: Asistente::default(),
             tareas: Tareas::default(),
             ocr: Ocr::default(),
+            jev: Jev::default(),
         }
     }
 }
@@ -800,6 +936,44 @@ mod pruebas {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         Ubicacion::Instalado { raiz: dir }
+    }
+
+    /// Los idiomas del mundo (1-nov-2026): los ficheros de antes (`es`,
+    /// `en`, `sistema`) se siguen leyendo igual, los nuevos se escriben con
+    /// su etiqueta y cada uno vuelve a leerse como el mismo.
+    #[test]
+    fn el_idioma_de_antes_se_lee_igual_y_los_nuevos_ida_y_vuelta() {
+        for (toml_viejo, esperado) in [
+            ("idioma = \"es\"\n", PreferenciaIdioma::Espanol),
+            ("idioma = \"en\"\n", PreferenciaIdioma::Ingles),
+            ("idioma = \"sistema\"\n", PreferenciaIdioma::Sistema),
+            ("", PreferenciaIdioma::Sistema),
+            ("idioma = \"fr-FR\"\n", PreferenciaIdioma::Frances),
+            ("idioma = \"zh\"\n", PreferenciaIdioma::ChinoSimplificado),
+        ] {
+            let a: Ajustes = toml::from_str(toml_viejo).unwrap();
+            assert_eq!(a.idioma, esperado, "{toml_viejo:?}");
+        }
+        for p in PreferenciaIdioma::opciones() {
+            let a = Ajustes {
+                idioma: p,
+                ..Ajustes::default()
+            };
+            let texto = toml::to_string(&a).unwrap();
+            let vuelta: Ajustes = toml::from_str(&texto).unwrap();
+            assert_eq!(vuelta.idioma, p);
+            if let Some(i) = p.idioma() {
+                assert_eq!(PreferenciaIdioma::de(i), p);
+            }
+        }
+        assert_eq!(PreferenciaIdioma::opciones().count(), 15);
+        // Lo que se escribe para es/en no cambia: un PixPin de antes lo lee.
+        let a = Ajustes {
+            idioma: PreferenciaIdioma::Espanol,
+            ..Ajustes::default()
+        };
+        assert!(toml::to_string(&a).unwrap().contains("idioma = \"es\""));
+        assert!(toml::from_str::<Ajustes>("idioma = \"klingon\"\n").is_err());
     }
 
     /// Las palabras de urgencia de las tareas (18-oct-2026): de fabrica las
@@ -1209,6 +1383,26 @@ arranque_con_windows = true
 
         assert!(a.arranque_con_windows);
         assert_eq!(a.atajos, Atajos::default());
+    }
+
+    /// **La automatica, encendida salvo que el usuario la apague**
+    /// (27-oct-2026, guia de Android §5): sin nada guardado —instalacion
+    /// nueva o un fichero de antes, con o sin `[sincro]`— vale `true`, para
+    /// los aparatos y para las personas de los chats compartidos; un `false`
+    /// escrito a mano se respeta y sobrevive a guardar.
+    #[test]
+    fn la_automatica_sin_guardar_esta_encendida_y_apagada_a_mano_se_respeta() {
+        assert!(Ajustes::default().sincro.automatica);
+        let viejo: Ajustes = toml::from_str("idioma = \"es\"\n").unwrap();
+        assert!(viejo.sincro.automatica, "sin [sincro]");
+        let viejo: Ajustes = toml::from_str("[sincro]\npresencia = true\n").unwrap();
+        assert!(viejo.sincro.automatica, "con [sincro] pero sin la clave");
+        let u = temporal("automatica-apagada");
+        fs::write(u.fichero_ajustes(), "[sincro]\nautomatica = false\n").unwrap();
+        let a = cargar(&u).unwrap();
+        assert!(!a.sincro.automatica, "caso negativo: la apago el usuario");
+        guardar(&u, &a).unwrap();
+        assert!(!cargar(&u).unwrap().sincro.automatica);
     }
 
     #[test]

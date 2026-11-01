@@ -77,7 +77,7 @@ struct CuerpoLecciones: View {
                 .buttonStyle(.plain)
                 .cristal(Circle(), interactivo: true, tinte: Paleta.v2.acento)
                 .padding(20)
-                .accessibilityLabel("Nueva lección")
+                .accessibilityLabel(Lengua.t("chat-leccion-nueva"))
             }
     }
 }
@@ -119,7 +119,7 @@ struct ListaYFichaLecciones: View {
             NavigationStack {
                 ficha
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { enHoja = false } }
+                        ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("pin-cerrar")) { enHoja = false } }
                     }
             }
         }
@@ -229,9 +229,9 @@ struct AbrirAdjuntoLeccion: ViewModifier {
                 .onTapGesture { Navegacion.compartida.abrirFichero(url, titulo: nombre.isEmpty ? nil : nombre) }
                 .contextMenu {
                     Button { Navegacion.compartida.abrirFichero(url, titulo: nombre.isEmpty ? nil : nombre) } label: {
-                        Label("Abrir", systemImage: "arrow.up.forward.square")
+                        Label(Lengua.t("info-abrir"), systemImage: "arrow.up.forward.square")
                     }
-                    ShareLink(item: url) { Label("Compartir…", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: url) { Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up") }
                 }
         } else {
             content
@@ -259,10 +259,10 @@ enum HacerLeccionIPad {
             ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 620, height: 760)) { cerrar in
                 NavigationStack {
                     FichaLeccionVista(modelo: modelo, ficha: nil, inicial: b) { _ in cerrar() }
-                        .navigationTitle("Nueva lección")
+                        .navigationTitle(Lengua.t("chat-leccion-nueva"))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                            ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                         }
                 }
             }

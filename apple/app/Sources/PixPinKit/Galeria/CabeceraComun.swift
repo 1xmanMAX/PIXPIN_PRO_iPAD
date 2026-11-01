@@ -176,7 +176,7 @@ struct CajaBuscador: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Vaciar")
+                .accessibilityLabel(Lengua.t("clase-temas-vaciar"))
             }
         }
         .padding(.leading, 12)
@@ -366,7 +366,7 @@ struct AvisoAbajo: View {
         HStack(spacing: 12) {
             Text(texto).font(.system(size: 13.5)).foregroundStyle(Paleta.v2.texto).lineLimit(2)
             if let deshacer {
-                Button("Deshacer", action: deshacer)
+                Button(Lengua.t("bandeja2-deshacer"), action: deshacer)
                     .buttonStyle(.plain)
                     .foregroundStyle(Paleta.v2.acento)
                     .keyboardShortcut("z")

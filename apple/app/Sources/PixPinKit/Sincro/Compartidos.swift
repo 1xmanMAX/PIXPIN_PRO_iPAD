@@ -268,7 +268,7 @@ public struct VistaCompartidos: View {
             Section {
                 HStack {
                     TextField("Tu nombre", text: $nombre)
-                    Button("Guardar") { Task { await modelo.ponerNombre(nombre) } }
+                    Button(Lengua.t("chat-letra-guardar")) { Task { await modelo.ponerNombre(nombre) } }
                         .disabled(nombre.trimmingCharacters(in: .whitespaces).isEmpty || nombre == modelo.miNombre)
                         .buttonStyle(.borderless)
                 }
@@ -296,7 +296,7 @@ public struct VistaCompartidos: View {
                 }
             }
 
-            Section("Chats compartidos") {
+            Section(Lengua.t("cc-portada-titulo")) {
                 if modelo.chats.isEmpty {
                     Text("Ninguno todavía.").foregroundStyle(.secondary)
                 }
@@ -306,7 +306,7 @@ public struct VistaCompartidos: View {
                             Text(c.nombre).font(.headline)
                             Spacer()
                             if c.estoyDentro {
-                                Button("Sincronizar") { Task { await modelo.sincronizar(c) } }
+                                Button(Lengua.t("ajustes2-sec-sincro")) { Task { await modelo.sincronizar(c) } }
                                 if let ficha = c.ficha {
                                     Button("Invitar…") { Task { await modelo.invitar(ficha: ficha) } }
                                 }
@@ -385,7 +385,7 @@ public struct VistaCompartidos: View {
             nombre = modelo.miNombre
         }
         .onDisappear { modelo.cerrarInvitacion() }
-        .navigationTitle("Chats compartidos")
+        .navigationTitle(Lengua.t("cc-portada-titulo"))
         .fullScreenCover(isPresented: $escaneando) {
             HojaEscanerQR(titulo: "Escanear la invitación",
                           ayuda: "Apunta al QR de «Invitar» en el otro aparato.",

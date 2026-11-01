@@ -30,26 +30,26 @@ public enum SeccionAjustes: String, CaseIterable, Identifiable, Sendable {
 
     public var titulo: String {
         switch self {
-        case .general: "General"
-        case .pinear: "Pinear"
-        case .tareas: "Tareas"
-        case .lienzo: "Lienzo y herramientas"
-        case .voz: "Voz y transcripción"
-        case .asistente: "Asistente"
-        case .sincro: "Sincronizar"
-        case .apariencia: "Apariencia"
-        case .avanzado: "Avanzado"
+        case .general: Lengua.t("ajustes2-sec-general")
+        case .pinear: Lengua.t("ajustes2-sec-pinear")
+        case .tareas: Lengua.t("ajustes2-sec-tareas")
+        case .lienzo: Lengua.t("ajustes2-sec-lienzo")
+        case .voz: Lengua.t("ajustes2-sec-voz")
+        case .asistente: Lengua.t("ajustes2-sec-asistente")
+        case .sincro: Lengua.t("ajustes2-sec-sincro")
+        case .apariencia: Lengua.t("ajustes2-sec-apariencia")
+        case .avanzado: Lengua.t("ajustes2-sec-avanzado")
         }
     }
 
     public var subtitulo: String {
         switch self {
         case .general: "El idioma, qué hace PixPin con los PDF del chat y cuánto aguantan las capturas."
-        case .pinear: "Las palabras que se convierten en herramienta al pinearlas."
-        case .tareas: "Lo que se entiende al escribir una tarea."
-        case .lienzo: "El imán, el trazo a mano y qué herramientas salen en la barra."
+        case .pinear: Lengua.t("ajustes2-sec-pinear-sub")
+        case .tareas: Lengua.t("ajustes2-sec-tareas-sub")
+        case .lienzo: Lengua.t("ajustes2-sec-lienzo-sub")
         case .voz: "Con qué voz se leen los documentos en voz alta."
-        case .asistente: "Quién contesta en el chat «Asistente» y qué puede hacer."
+        case .asistente: Lengua.t("ajustes2-sec-asistente-sub")
         case .sincro: "Cómo se encuentra este \(esteAparato) con el PC, el Mac y el móvil."
         case .apariencia: "El aspecto de PixPin."
         case .avanzado: "El archivo de ajustes y la carpeta de datos."
@@ -149,7 +149,9 @@ public enum FilasAjustes {
         }
     }
 
-    nonisolated static func dias(_ n: Int) -> String { n == 0 ? "Nunca" : n == 1 ? "1 día" : "\(n) días" }
+    nonisolated static func dias(_ n: Int) -> String {
+        n == 0 ? Lengua.t("ajustes2-nunca") : Lengua.t("ajustes2-u-dias", ["n": n])
+    }
 
     /// Todas las filas de una seccion.
     public static func de(_ s: SeccionAjustes) -> [FilaAjuste] {
@@ -172,13 +174,22 @@ public enum FilasAjustes {
 
     static var general: [FilaAjuste] {
         [
-            opcion(.general, "Idioma", "idioma", "Idioma", "Vale desde el próximo arranque. Lo comparte con PixPin para Windows.",
-                   \.idioma, [("El del \(esteAparato)", "sistema"), ("Español", "es"), ("English", "en")]),
+            filaIdioma(Lengua.t("ajustes-idioma")),
             filaPdfAligerar(), filaPdfNivel(), filaEscala(),
             numero(.general, "Galería", "caducidad", "Días hasta borrar",
                    "Pasado el plazo, las capturas de la galería se van a la Papelera, salvo las conservadas.",
                    \.diasCaducidad, 0 ... 90, paso: 1, texto: dias),
         ]
+    }
+
+    /// **El idioma** (Windows: «−» y «+» recorren los catorce; aqui, un
+    /// menu): el del aparato y los catorce, cada uno con su nombre en su
+    /// lengua, y el mismo codigo en `idioma` de `pixpinmax.toml` (`sistema`,
+    /// `es`, `zh-CN`…), para que sincronice con Windows y el Mac.
+    static func filaIdioma(_ g: String) -> FilaAjuste {
+        toml(.general, g, "idioma", Lengua.t("ajustes-idioma"), Lengua.t("ajustes2-ayuda-idioma"), \.idioma) { get, set in
+            .vista { m in AnyView(SelectorDeIdioma(modelo: m, get: get, set: set)) }
+        }
     }
 
     /// **La escala de la interfaz** (Windows c687285: sale del menu ⋮ del
@@ -188,7 +199,7 @@ public enum FilasAjustes {
     /// van al lado en Windows, aun no estan en el Mac.
     static func filaEscala() -> FilaAjuste {
         var f = FilaAjuste(
-            id: "escala", seccion: .general, grupo: "Ventanas", titulo: "Escala de la interfaz",
+            id: "escala", seccion: .general, grupo: Lengua.t("ajustes2-g-ventanas"), titulo: Lengua.t("ajustes2-escala"),
             ayuda: "El tamaño de todo en el chat. Se aplica al momento; en el chat también con ⌘ + «+», «−» y «0».",
             control: .vista { _ in AnyView(ControlEscalaInterfaz()) })
         f.cambiada = { _ in
@@ -201,9 +212,9 @@ public enum FilasAjustes {
 
     static func filaPdfAligerar() -> FilaAjuste {
         var f = FilaAjuste(
-            id: "pdf-aligerar", seccion: .general, grupo: "Documentos PDF",
+            id: "pdf-aligerar", seccion: .general, grupo: Lengua.t("ajustes2-g-pdf"),
             titulo: "Aligerar los PDF al meterlos en un chat",
-            ayuda: "Después de meterlo al chat, en segundo plano.",
+            ayuda: Lengua.t("ajustes2-ayuda-pdf-aligerar"),
             control: .interruptor(get: { ($0.pdf ?? ModeloAjustes.pdfDeFabrica).aligerarAlEntrar },
                                   set: { m, v in m.cambiarPdf { $0.aligerarAlEntrar = v } }))
         f.cambiada = { ($0.pdf ?? ModeloAjustes.pdfDeFabrica).aligerarAlEntrar != ModeloAjustes.pdfDeFabrica.aligerarAlEntrar }
@@ -212,11 +223,11 @@ public enum FilasAjustes {
     }
 
     static func filaPdfNivel() -> FilaAjuste {
-        let niveles: [(String, NivelAligerar)] = [("Exacto", .sinPerdida), ("Medio", .equilibrado),
-                                                   ("Chico", .pequeno), ("Máx.", .extremo)]
+        let niveles: [(String, NivelAligerar)] = [(Lengua.t("ajustes-pdf-nivel-sin-perdida"), .sinPerdida), (Lengua.t("ajustes-pdf-nivel-equilibrado"), .equilibrado),
+                                                   (Lengua.t("ajustes-pdf-nivel-pequeno"), .pequeno), (Lengua.t("ajustes-pdf-nivel-extremo"), .extremo)]
         var f = FilaAjuste(
-            id: "pdf-nivel", seccion: .general, grupo: "Documentos PDF", titulo: "Cuánto se aligera",
-            ayuda: "Al entrar solo se usan Exacto y Medio; Chico y Máx. quedan para «Aligerar el PDF» a mano.",
+            id: "pdf-nivel", seccion: .general, grupo: Lengua.t("ajustes2-g-pdf"), titulo: Lengua.t("ajustes2-pdf-nivel"),
+            ayuda: Lengua.t("ajustes2-ayuda-pdf-nivel"),
             control: .opcion(niveles.map(\.0),
                              get: { m in niveles.firstIndex { $0.1 == (m.pdf ?? ModeloAjustes.pdfDeFabrica).nivel } ?? 1 },
                              set: { m, i in m.cambiarPdf { $0.nivel = niveles[i].1 } }))
@@ -261,12 +272,14 @@ public enum FilasAjustes {
             }
             filas.append(f)
         }
-        filas.append(opcion(.voz, "Notas de voz", "voz-segundo", "Segundo idioma de las notas de voz",
+        let notas = Lengua.t("ajustes2-g-voz")
+        filas.append(opcion(.voz, notas, "voz-segundo", Lengua.t("ajustes-voz-segundo"),
                             "El dictado del \(esteAparato) prueba también este idioma y se queda con lo que mejor entiende.",
-                            \.vozSegundoIdioma, [("Ninguno", ""), ("Inglés", "en"), ("Español", "es"), ("Portugués", "pt")]))
-        filas.append(opcion(.voz, "Notas de voz", "voz-modo", "Con dos idiomas",
-                            "Qué hacer con lo dicho en el segundo idioma.",
-                            \.vozModoDeIdiomas, [("Cada trozo como se dijo", "cada_uno"), ("Todo en el primero", "todo_en_uno")]))
+                            \.vozSegundoIdioma, [(Lengua.t("ajustes-voz-ninguno"), ""), (Lengua.t("ajustes-voz-ingles"), "en"),
+                                                 (Lengua.t("ajustes-voz-espanol"), "es"), (Lengua.t("ajustes-voz-portugues"), "pt")]))
+        filas.append(opcion(.voz, notas, "voz-modo", Lengua.t("ajustes-voz-modo"), Lengua.t("ajustes2-ayuda-voz-modo"),
+                            \.vozModoDeIdiomas, [(Lengua.t("ajustes-voz-modo-cada-uno"), "cada_uno"),
+                                                 (Lengua.t("ajustes-voz-modo-todo-en-uno"), "todo_en_uno")]))
         return filas
     }
 
@@ -277,25 +290,26 @@ public enum FilasAjustes {
     // MARK: Asistente
 
     static var asistente: [FilaAjuste] {
-        let g = "Motor del asistente", v = "Voz del asistente"
+        let g = Lengua.t("ajustes2-g-asistente"), v = Lengua.t("ajustes2-g-asistente-voz")
         var filas = [
-            opcion(.asistente, g, "asistente-motor", "Motor",
-                   "En el \(esteAparato): gratis y sin red, con Apple Intelligence. Nube: con tu clave (en «Claves de la nube»).",
-                   \.asistenteMotor, [("En el \(esteAparato)", ""), ("Claude", "claude"), ("DeepSeek", "deepseek")]),
-            FilaAjuste(id: "asistente-claves", seccion: .asistente, grupo: g, titulo: "Claves de la nube",
+            // Sin modelo local desde el 27-oct-2026 (Windows `f86732c`, Mac
+            // `9d9acf2`): lo vacio o el `local` de antes salen como Claude.
+            // Sin ninguna clave contesta Apple Intelligence, si este aparato
+            // la tiene.
+            opcion(.asistente, g, "asistente-motor", Lengua.t("ajustes2-asistente-motor"),
+                   "Contesta por internet con tu clave: Claude Haiku o DeepSeek. Sin clave, Apple Intelligence (si este \(esteAparato) la tiene).",
+                   \.asistenteMotor, [("Claude", "claude"), ("DeepSeek", "deepseek")]),
+            FilaAjuste(id: "asistente-claves", seccion: .asistente, grupo: Lengua.t("ajustes2-g-claves"), titulo: "Claves de la nube",
                        ayuda: "Se guardan en el Llavero de este \(esteAparato), nunca en claro. Sácalas en console.anthropic.com o platform.deepseek.com.",
                        control: .vista { m in AnyView(BotonClavesAsistente(modelo: m)) }),
-            opcion(.asistente, g, "asistente-pensar", "Pensar antes de contestar",
+            opcion(.asistente, g, "asistente-pensar", Lengua.t("ajustes-asistente-pensar"),
                    "Antes de actuar, el asistente piensa y escribe lo que entendió. Pensar tarda: en automático solo piensa en las tareas complejas o si se lo pides («piénsalo», «paso a paso»).",
-                   \.asistentePensar, [("Automático", nil), ("Siempre", true), ("Nunca", false)]),
-            interruptor(.asistente, g, "asistente-respaldo", "Si la nube falla, seguir con el del \(esteAparato)",
-                        "Sin red, con la clave mal o sin saldo, contesta el modelo del \(esteAparato) (si lo hay) y te avisa en la respuesta.",
-                        \.asistenteRespaldoLocal),
-            opcion(.asistente, g, "asistente-docs", "Tus documentos y la nube",
-                   "Con Claude o DeepSeek, lo que el asistente encuentre en tus PDF, notas y chats sale por internet para contestarte. Con el modelo del \(esteAparato) nunca sale del \(esteAparato).",
-                   \.asistenteDocumentosALaNube, [("Preguntar", ""), ("Permitir", "si"), ("No permitir", "no")]),
-            interruptor(.asistente, v, "asistente-revisar", "Ver lo dicho antes de enviarlo",
-                        "Con el micrófono del chat «Asistente»: lo que dices queda escrito en la caja para corregirlo y lo envías tú. Apagado, se envía solo.",
+                   \.asistentePensar, [(Lengua.t("ajustes-nivel-auto"), nil), (Lengua.t("ajustes2-siempre"), true), (Lengua.t("ajustes2-nunca"), false)]),
+            opcion(.asistente, g, "asistente-docs", Lengua.t("ajustes2-asistente-docs-nube"),
+                   Lengua.t("ajustes2-ayuda-asistente-docs-nube"),
+                   \.asistenteDocumentosALaNube, [(Lengua.t("ajustes2-docs-nube-preguntar"), ""), (Lengua.t("ajustes2-docs-nube-si"), "si"), (Lengua.t("ajustes2-docs-nube-no"), "no")]),
+            interruptor(.asistente, v, "asistente-revisar", Lengua.t("ajustes2-asistente-revisar-voz"),
+                        Lengua.t("ajustes2-ayuda-asistente-revisar-voz"),
                         \.asistenteRevisarLoDicho),
         ]
         // Las conexiones (Windows, 17-oct): Google Drive y Calendar para el
@@ -312,15 +326,15 @@ public enum FilasAjustes {
     // MARK: Sincro, Apariencia, Avanzado
 
     static var sincro: [FilaAjuste] {
-        let g = "En la red local"
+        let g = Lengua.t("ajustes2-g-sincro")
         return [
-            interruptor(.sincro, g, "presencia", "Dejarse encontrar",
+            interruptor(.sincro, g, "presencia", Lengua.t("ajustes2-presencia"),
                         "Tus otros aparatos ven este \(esteAparato) en cuanto abren Sincronizar. Apagado no se abre ninguna puerta en la red.",
                         \.sincroPresencia),
             interruptor(.sincro, g, "automatica", "Sincronizar sola con los aparatos del grupo",
                         "Al aparecer un aparato del grupo en la Wi‑Fi, 30 s después de un cambio y cada 10 min, mientras PixPin está abierto; también con las personas de los chats compartidos. Se pausa en modo de bajo consumo.",
                         \.sincroAutomatica),
-            interruptor(.sincro, g, "lo-mio", "Lo mío manda",
+            interruptor(.sincro, g, "lo-mio", Lengua.t("ajustes2-lo-mio"),
                         "Al sincronizar, lo de este \(esteAparato) se impone: del otro lado solo llega lo que aquí no existe. Es como empieza el interruptor de «¿Qué sincronizar?».",
                         \.sincroLoMioManda),
         ]
@@ -328,7 +342,7 @@ public enum FilasAjustes {
 
     static var apariencia: [FilaAjuste] {
         var tema = FilaAjuste(
-            id: "tema", seccion: .apariencia, grupo: "Tema", titulo: "Aspecto",
+            id: "tema", seccion: .apariencia, grupo: Lengua.t("ajustes2-g-tema"), titulo: "Aspecto",
             ayuda: "Claro, oscuro o como el \(esteAparato). Es de este \(esteAparato): no va en el archivo de ajustes.",
             control: .opcion(Tema.allCases.map(\.nombre),
                              get: { Tema.allCases.firstIndex(of: $0.tema) ?? 0 },
@@ -339,10 +353,10 @@ public enum FilasAjustes {
     }
 
     static var avanzado: [FilaAjuste] {
-        let g = "El archivo de ajustes"
+        let g = Lengua.t("ajustes2-g-fichero")
         return [
-            FilaAjuste(id: "fichero", seccion: .avanzado, grupo: g, titulo: "Archivo de ajustes",
-                       ayuda: "pixpinmax.toml, el mismo que PixPin para Windows. Lo que no está aquí sigue ahí, con sus comentarios.",
+            FilaAjuste(id: "fichero", seccion: .avanzado, grupo: g, titulo: Lengua.t("ajustes2-fichero"),
+                       ayuda: "pixpinmax.toml, el mismo que PixPin para Windows. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
                        control: .vista { m in AnyView(TextoAjuste((m.ficheroAjustes as NSString).lastPathComponent)) }),
             FilaAjuste(id: "datos", seccion: .avanzado, grupo: g, titulo: "Carpeta de datos",
                        ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PixPin en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PixPin), con la misma estructura que en Windows.",
@@ -512,6 +526,25 @@ struct ControlEscalaInterfaz: View {
         Picker("", selection: Binding(get: { EscalaChat.valida(escala) }, set: { escala = $0 })) {
             ForEach(EscalaChat.escalones, id: \.self) { n in
                 Text(verbatim: "\(n) %").tag(n)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+    }
+}
+
+/// El menu del idioma: «el del aparato» y los catorce, con su nombre en su
+/// lengua («日本語», «العربية»), para que lo encuentre quien no lee el actual.
+struct SelectorDeIdioma: View {
+    @ObservedObject var modelo: ModeloAjustes
+    let get: @MainActor (ModeloAjustes) -> String
+    let set: @MainActor (ModeloAjustes, String) -> Void
+
+    var body: some View {
+        Picker("", selection: Binding(get: { get(modelo) }, set: { set(modelo, $0) })) {
+            ForEach(Lengua.opciones, id: \.valor) { o in
+                Text(verbatim: o.nombre).tag(o.valor)
             }
         }
         .labelsHidden()

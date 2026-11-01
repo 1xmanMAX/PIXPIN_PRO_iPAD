@@ -105,7 +105,7 @@ struct ElegirFuenteTelepronter: View {
             .navigationTitle("Teleprónter: qué leer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { elegir(nil) } }
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { elegir(nil) } }
             }
         }
     }

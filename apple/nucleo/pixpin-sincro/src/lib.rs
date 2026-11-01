@@ -31,6 +31,9 @@
 //!   trait: cada aparato pone como guarda sus chats) y lo que es igual en
 //!   todos; `copias`, la copia de antes de tocar nada.
 //! - `al_lienzo`: una foto suelta al lienzo abierto del movil (`suelto`).
+//! - `baliza`: descubrir rapido por UDP y que va primero mientras se graba.
+//! - `camara`: el movil como camara de la reunion que graba el PC
+//!   (`camara_remota` y las fotos y clips con `destino: "grabacion"`).
 //! - `galeria`: la galeria de capturas que viaja, con sus fechas de irse.
 //! - `camara`: el movil como camara de la reunion que graba el PC
 //!   (`camara_remota` y las fotos y clips con `destino: "grabacion"`).
@@ -47,6 +50,7 @@
 
 pub mod al_lienzo;
 pub mod anotado;
+pub mod baliza;
 pub mod base;
 pub mod camara;
 pub mod canal;
@@ -54,6 +58,7 @@ pub mod canonico;
 pub mod codigo;
 pub mod compartidos;
 pub mod copias;
+pub mod diario;
 pub mod diferencia;
 pub mod disco;
 #[cfg(any(test, feature = "simulador"))]
@@ -66,7 +71,9 @@ pub mod invitacion;
 pub mod kotlin;
 pub mod mensajes;
 pub mod mezcla;
+pub mod prioridad;
 pub mod protocolo;
+pub mod reintentos;
 pub mod valla;
 pub mod vuelta;
 
@@ -80,6 +87,31 @@ pub mod vuelta;
 /// codigos unicos, la fusion sin preguntar y los parches; la 4 (16-sep-2026)
 /// hace viajar el borrado de un proyecto con las lapidas de chat.
 pub const VERSION: u32 = 4;
+
+/// **Lo que sabe hacer este aparato ademas del protocolo [VERSION]**
+/// (27-oct-2026, Android `Protocolo.CAPACIDADES`). Va en el saludo
+/// (`Hola::capacidades`) y solo se usa si **los dos** lo dicen: un PixPin de
+/// antes no manda ninguna, y con el todo va exactamente como antes. Ver
+/// `diario` y `docs/manual-sincronizar-lo-nuevo.md`.
+///
+/// - [DIARIO], «`novedades`» (que chats siguen como quedaron, por el diario)
+///   y `entero` en `base` (los dos quedaron identicos: apunta el cursor).
+/// - [REANUDAR], un archivo grande cortado a medias sigue donde se quedo
+///   (`desdeByte`, y `pon` con `reanudar`, que contesta antes de los trozos).
+pub const DIARIO: &str = "diario1";
+pub const REANUDAR: &str = "reanudar1";
+pub const CAPACIDADES: [&str; 2] = [DIARIO, REANUDAR];
+/// [CAPACIDADES] mas [camara::CAPACIDAD] (`camara1`): lo que dice el PC que
+/// recibe las fotos y clips del movil en sus grabaciones. Va aparte porque
+/// solo lo puede decir quien de verdad las atiende
+/// ([`al_lienzo::Recibe::camara`]).
+pub const CAPACIDADES_CON_CAMARA: [&str; 3] = [DIARIO, REANUDAR, camara::CAPACIDAD];
+/// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): que sabe
+/// hacer de camara de la grabacion del PC (`camara_remota`, el aviso del PC
+/// y los `suelto` con `destino: "grabacion"`).
+pub const CAPACIDADES_DEL_IPAD: [&str; 1] = [camara::CAPACIDAD];
+/// Desde aqui, un archivo se reanuda en vez de volver a mandarse entero.
+pub const REANUDAR_DESDE: i64 = 1 << 20;
 
 /// El tipo de servicio que se anuncia y se busca por mDNS al sincronizar.
 pub const SERVICIO: &str = "_pixpin._tcp.";
@@ -102,28 +134,14 @@ pub const MENSAJES_POR_TANDA: usize = 200;
 /// Cuantos aparatos caben en un grupo: una letra cada uno, de la A a la Z.
 pub const APARATOS_POR_GRUPO: usize = 26;
 
-/// **Lo que sabe hacer un aparato ademas del protocolo [VERSION]**
-/// (27-oct-2026, Android `Protocolo.CAPACIDADES`), como en Windows. Va en el
-/// saludo (`Hola::capacidades`) y solo se usa si **los dos** lo dicen.
-///
-/// El iPad aun no lleva el diario ni la reanudacion de la vuelta: en su
-/// `hola` solo dice [CAPACIDADES_DEL_IPAD] (la camara). Estas quedan para
-/// cuando las tenga, con los mismos nombres que Windows y Android.
-pub const DIARIO: &str = "diario1";
-pub const REANUDAR: &str = "reanudar1";
-pub const CAPACIDADES: [&str; 2] = [DIARIO, REANUDAR];
-/// [CAPACIDADES] mas [camara::CAPACIDAD] (`camara1`): lo que dice el PC que
-/// recibe las fotos y clips del movil en sus grabaciones.
-pub const CAPACIDADES_CON_CAMARA: [&str; 3] = [DIARIO, REANUDAR, camara::CAPACIDAD];
-/// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): solo que sabe
-/// hacer de camara de la grabacion del PC (`camara_remota`, el aviso del PC
-/// y los `suelto` con `destino: "grabacion"`).
-pub const CAPACIDADES_DEL_IPAD: [&str; 1] = [camara::CAPACIDAD];
-/// Desde aqui, un archivo se reanuda en vez de volver a mandarse entero.
-pub const REANUDAR_DESDE: i64 = 1 << 20;
-
 #[cfg(test)]
 mod de_verdad;
 
 #[cfg(test)]
 mod compartidos_de_verdad;
+
+#[cfg(test)]
+mod diario_de_verdad;
+
+#[cfg(test)]
+mod baliza_de_verdad;

@@ -447,7 +447,9 @@ impl<F: Read + Write> Conexion<F> {
     /// [`crate::camara::CAPACIDAD`] (todos esos lo mandan asi); con un
     /// aparato de antes, que contesta «ocupado» a cada peticion, como
     /// siempre.
-    pub(crate) fn leer_respuesta<T: for<'a> Deserialize<'a>>(&mut self) -> Result<T, ErrorAlLienzo> {
+    pub(crate) fn leer_respuesta<T: for<'a> Deserialize<'a>>(
+        &mut self,
+    ) -> Result<T, ErrorAlLienzo> {
         loop {
             let (tipo, datos) = self.canal.recibir()?;
             if tipo != Tipo::Json {
@@ -455,7 +457,10 @@ impl<F: Read + Write> Conexion<F> {
             }
             let primera = std::mem::replace(&mut self.primera, false);
             if primera
-                && self.capacidades.iter().any(|c| c == crate::camara::CAPACIDAD)
+                && self
+                    .capacidades
+                    .iter()
+                    .any(|c| c == crate::camara::CAPACIDAD)
                 && es_el_ocupado_suelto(&datos)
             {
                 continue;

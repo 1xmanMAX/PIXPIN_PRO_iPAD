@@ -213,7 +213,7 @@ enum AccionesCarpeta {
             case .success(nil):
                 avisar("Esa carpeta ya no está en el chat")
             case .failure:
-                avisar("No se pudo: mira el registro de PixPin")
+                avisar(Lengua.t("chat-no-se-pudo"))
             }
         }
     }
@@ -610,7 +610,7 @@ struct VistaCarpeta: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cerrar", action: cerrar).keyboardShortcut(.cancelAction)
+                        Button(Lengua.t("pin-cerrar"), action: cerrar).keyboardShortcut(.cancelAction)
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
                         Button { exportar() } label: { Label("Exportar PDF", systemImage: "doc.richtext") }
@@ -656,14 +656,14 @@ struct VistaCarpeta: View {
         }
         .alert("Renombrar", isPresented: Binding(get: { renombrando != nil }, set: { if !$0 { renombrando = nil } })) {
             TextField("Título", text: $titulo)
-            Button("Guardar") {
+            Button(Lengua.t("chat-letra-guardar")) {
                 if let p = renombrando {
                     let t = titulo
                     _ = Task<Void, Never> { await modelo.renombrar(p.mensaje.id, t) }
                 }
                 renombrando = nil
             }
-            Button("Cancelar", role: .cancel) { renombrando = nil }
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { renombrando = nil }
         } message: {
             Text("Escribe el título de la página")
         }
@@ -765,7 +765,7 @@ struct VistaCarpeta: View {
         .contentShape(Rectangle())
         .onTapGesture { abrir(p) }
         .contextMenu {
-            Button { abrir(p) } label: { Label("Abrir", systemImage: "arrow.up.right.square") }
+            Button { abrir(p) } label: { Label(Lengua.t("info-abrir"), systemImage: "arrow.up.right.square") }
             Button {
                 titulo = CarpetasChat.titulo(p)
                 renombrando = p

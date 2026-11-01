@@ -81,8 +81,15 @@ public final class ModeloTareas: ObservableObject {
     @Published public private(set) var cargado = false
     /// Lo ultimo borrado, para «Deshacer» (⌘Z).
     @Published public private(set) var borrada: TareaConLista?
-    /// Lo que se busca (texto, `#etiqueta`); vacio: todo.
-    @Published public var busqueda = ""
+    /// Lo que se busca (texto, `#etiqueta`, «hoy»); vacio: todo. Busca en
+    /// la tarea, su lista y su chat, como Windows (`grupos`).
+    @Published public var busqueda = "" {
+        didSet { if busqueda != oldValue { reagrupar() } }
+    }
+    /// **Lo que se ve en Tarjetas y Kanban** (`tarjetas::agrupar` de
+    /// Windows, en el nucleo): cada lista con algo que sale, su pendiente
+    /// ordenado, sus hechas y su color.
+    @Published public private(set) var grupos: [GrupoTareas] = []
 
     private let nucleo: Nucleo
 
@@ -138,6 +145,26 @@ public final class ModeloTareas: ObservableObject {
             x.tareas = l.tareas.filter(encaja)
             return x.tareas.isEmpty ? nil : x
         }
+    }
+
+    private func reagrupar() {
+        grupos = gruposDeTareas(listas: listas, busqueda: busqueda, desfaseMs: desfaseLocalMs())
+    }
+
+    /// La lista de un grupo.
+    public func lista(de g: GrupoTareas) -> ListaTareas? {
+        let i = Int(g.lista)
+        return listas.indices.contains(i) ? listas[i] : nil
+    }
+
+    /// Las tareas de un grupo por sus numeros (los `indice` del documento).
+    public func tareas(_ indices: [UInt32], de l: ListaTareas) -> [Tarea] {
+        indices.compactMap { i in l.tareas.first { $0.indice == i } }
+    }
+
+    /// La lista de una clave (`chat/mensaje`, `Lista::clave` de Windows).
+    public func lista(clave: String) -> ListaTareas? {
+        listas.first { "\($0.chat)/\($0.mensaje)" == clave }
     }
 
     /// Hace un cambio en el nucleo y relee; si la lista cambio fuera, lo
@@ -242,6 +269,7 @@ public final class ModeloTareas: ObservableObject {
             listas = try await Task.detached(priority: .userInitiated) {
                 try nucleo.tareas(desfaseMs: desfase)
             }.value
+            reagrupar()
             error = nil
         } catch {
             self.error = "\(error)"
@@ -303,18 +331,26 @@ public final class ModeloTareas: ObservableObject {
 
     /// Apunta una tarea en el Inbox de «Mensajes guardados», con sus
     /// imagenes (pegadas o soltadas en la caja) si las hay.
-    public func apuntar(_ texto: String, imagenes: [URL] = [], asignatura: String = "") async {
+    public func apuntar(_ texto: String, imagenes: [URL] = [], asignatura: String = "",
+                        en destino: ListaTareas? = nil) async {
         let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty || !imagenes.isEmpty else { return }
         let rutas = imagenes.map(\.path)
         let nucleo = self.nucleo
         let desfase = desfaseLocalMs()
         do {
+            let (chat, mensaje) = (destino?.chat, destino?.mensaje)
             let lista = try await Task.detached(priority: .userInitiated) {
-                asignatura.isEmpty
-                    ? try nucleo.apuntarTareaConImagenes(texto: limpio, imagenes: rutas, desfaseMs: desfase)
-                    : try nucleo.apuntarEnAsignatura(asignatura: asignatura, texto: limpio, imagenes: rutas,
-                                                     desfaseMs: desfase)
+                if let chat, let mensaje {
+                    // La lista abierta desde el chat (Windows `apuntar_en`).
+                    return try nucleo.apuntarTareaConImagenesEn(chat: chat, mensaje: mensaje, texto: limpio,
+                                                                imagenes: rutas, desfaseMs: desfase)
+                }
+                if asignatura.isEmpty {
+                    return try nucleo.apuntarTareaConImagenes(texto: limpio, imagenes: rutas, desfaseMs: desfase)
+                }
+                return try nucleo.apuntarEnAsignatura(asignatura: asignatura, texto: limpio, imagenes: rutas,
+                                                      desfaseMs: desfase)
             }.value
             error = nil
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)

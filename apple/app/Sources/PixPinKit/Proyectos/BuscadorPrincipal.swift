@@ -48,7 +48,7 @@ struct BuscadorPrincipal: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Vaciar")
+                    .accessibilityLabel(Lengua.t("clase-temas-vaciar"))
                 }
             }
             .padding(.horizontal, 14)
@@ -184,7 +184,7 @@ struct ResultadosDePestana: View {
                     FilaCosaEncontrada(encontrada: e, chat: almacen.chats.first { $0.id == e.chat })
                         .onTapGesture { abrir(e) }
                         .contextMenu {
-                            Button { abrir(e) } label: { Label("Abrir", systemImage: "arrow.up.forward.square") }
+                            Button { abrir(e) } label: { Label(Lengua.t("info-abrir"), systemImage: "arrow.up.forward.square") }
                             Button { irAlMensaje(e) } label: { Label("Ir al mensaje", systemImage: "text.bubble") }
                         }
                 }

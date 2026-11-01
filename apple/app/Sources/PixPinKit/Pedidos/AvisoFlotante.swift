@@ -289,7 +289,7 @@ struct VistaTarjetaFlotante: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Paleta.proyectos.apagado)
-                .accessibilityLabel("Cerrar")
+                .accessibilityLabel(Lengua.t("pin-cerrar"))
             }
             ScrollView {
                 Text(t.texto)

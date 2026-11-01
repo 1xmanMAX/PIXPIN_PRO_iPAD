@@ -12,11 +12,10 @@
 // - **Las pestanas**, texto con la rayita de color bajo la activa y su
 //   cuenta apagada detras. Solo salen las que tienen algo; si sobran, el
 //   sitio se reparte; si no caben, la tira se desplaza y la activa se ve.
-// - **Los proyectos viven aqui** (2439c5c): la primera pestana, con la que
-//   se abre, lista los de la lista de chats con su avatar, su nombre,
-//   cuantas hojas tiene, su ultima linea y cuando se toco. Tocar otro
-//   proyecto cierra la hoja y el chat pasa a el; tocar el de este chat
-//   lleva a su «Galeria».
+// - **Sin la pestana «Proyectos»** (Windows e16087a, como Android y el Mac
+//   99d1dbe): la hoja se abre en la primera pestana con algo (la
+//   «Galeria»; en un chat vacio, «Todo»). Para pasar de un proyecto a otro
+//   queda la lista de chats.
 // - **El contenido, por meses** («Octubre de 2026»), lo mas nuevo arriba:
 //   lo que se mira en una rejilla de borde a borde de tres a cinco columnas
 //   (en los videos, el triangulo y lo que duran); lo que se lee en filas
@@ -32,7 +31,7 @@
 //
 // Que pestanas salen, que cuenta cada una, que hay en ella, el orden y a
 // donde va el foco son de Rust (`ficha_del_chat.rs`: `Nucleo.fichaDelChat`,
-// `cosasDeLaFicha`, `proyectosDeLaFicha`, `vecinaEnLaFicha`), el mismo
+// `cosasDeLaFicha`, `vecinaEnLaFicha`), el mismo
 // reparto que Windows, el Mac y el movil.
 
 import PixPinCore
@@ -64,7 +63,6 @@ enum MedidasFicha {
 enum TextosFicha {
     static func rotulo(_ s: SeccionFicha) -> String {
         switch s {
-        case .proyectos: "Proyectos"
         case .galeria: "Galería"
         case .todo: "Todo"
         case .fotos: "Fotos"
@@ -87,7 +85,6 @@ enum TextosFicha {
         case .voz: "mic"
         case .dibujos: "scribble.variable"
         case .fijados: "pin"
-        case .proyectos: "folder"
         default: "doc.text"
         }
     }
@@ -105,7 +102,6 @@ enum TextosFicha {
         case .fijados: "Lo que fijes saldrá aquí"
         case .buzon: "El buzón está vacío"
         case .todo: "Aquí no hay nada todavía"
-        case .proyectos: "Aún no hay proyectos"
         }
     }
 
@@ -116,7 +112,6 @@ enum TextosFicha {
     }
 
     /// «12 hojas» (`chat-hojas`).
-    static func hojas(_ n: UInt32) -> String { n == 1 ? "1 hoja" : "\(n) hojas" }
 
     static let nada = "Nada con eso"
     static let buscar = "Buscar"
@@ -125,8 +120,6 @@ enum TextosFicha {
     static let reproducir = "Reproducir"
     static let verEnElChat = "Ver en el chat"
     static let notaDeVoz = "Nota de voz"
-    static let esteChat = "Este chat"
-    static let noDisponible = "Ubicación no disponible"
 
     /// «3 de 24» (`info-previa-posicion`).
     static func posicion(_ k: Int, de n: Int) -> String { "\(k) de \(n)" }
@@ -231,14 +224,12 @@ final class ModeloFichaDelChat: ObservableObject {
     @Published private(set) var leida: FichaDelChatLeida?
     @Published private(set) var seccion: SeccionFicha = .todo
     @Published private(set) var cosas: [CosaDeLaFicha] = []
-    /// Los de la pestana «Proyectos», en el orden de la lista de chats.
-    @Published private(set) var proyectos: [ProyectoDeLaFicha] = []
     /// Las cosas por meses, lo mas nuevo arriba.
     @Published private(set) var porMeses: [MesDeLaFicha] = []
     @Published private(set) var cargando = false
     /// La cosa que se ve en grande (su sitio en `cosas`); `nil`, la rejilla.
     @Published var enPrevia: Int?
-    /// La cosa (o el proyecto) con el foco del teclado, por su sitio.
+    /// La cosa con el foco del teclado, por su sitio.
     @Published private(set) var foco: Int?
     @Published var buscando = false
     @Published var buscado = "" { didSet { if buscado != oldValue { leerCosas() } } }
@@ -263,8 +254,8 @@ final class ModeloFichaDelChat: ObservableObject {
 
     var previa: CosaDeLaFicha? { enPrevia.flatMap { cosas[safe: $0] } }
 
-    /// Cuantas cosas (o proyectos) ensena la pestana puesta.
-    var cuantas: Int { seccion == .proyectos ? proyectos.count : cosas.count }
+    /// Cuantas cosas ensena la pestana puesta.
+    var cuantas: Int { cosas.count }
 
     /// Si lo que se teclea es para la lupa: con su caja y fuera de la previa.
     var tecladoEnLaLupa: Bool { buscando && enPrevia == nil }
@@ -275,7 +266,7 @@ final class ModeloFichaDelChat: ObservableObject {
         "\(c.mensaje.id)#\(c.foto.map { String($0) } ?? "")"
     }
 
-    /// **Abre la ficha** en la primera pestana que tenga algo (los proyectos,
+    /// **Abre la ficha** en la primera pestana que tenga algo (la galeria,
     /// casi siempre), sin la busqueda de la vez anterior.
     func abrir() {
         enPrevia = nil
@@ -297,7 +288,6 @@ final class ModeloFichaDelChat: ObservableObject {
         guard s != seccion else { return }
         seccion = s
         cosas = []
-        proyectos = []
         porMeses = []
         visibles = []
         leerCosas()
@@ -317,7 +307,6 @@ final class ModeloFichaDelChat: ObservableObject {
             if primera, seccion != r.primera {
                 seccion = r.primera
                 cosas = []
-                proyectos = []
                 porMeses = []
             }
             leerCosas()
@@ -330,20 +319,6 @@ final class ModeloFichaDelChat: ObservableObject {
         let nucleo = almacen.nucleo
         let (chat, seccion, buscado) = (self.chat, self.seccion, self.buscado)
         cargando = true
-        if seccion == .proyectos {
-            _ = Task<Void, Never> {
-                let r = await Task.detached(priority: .userInitiated) { () -> [ProyectoDeLaFicha] in
-                    (try? nucleo.proyectosDeLaFicha(chat: chat, buscado: buscado)) ?? []
-                }.value
-                guard mia == vuelta else { return }
-                cargando = false
-                if r.map(\.ficha.id) != proyectos.map(\.ficha.id) { foco = nil }
-                proyectos = r
-                cosas = []
-                porMeses = []
-            }
-            return
-        }
         _ = Task<Void, Never> {
             let r = await Task.detached(priority: .userInitiated) { () -> [CosaDeLaFicha] in
                 (try? nucleo.cosasDeLaFicha(chat: chat, seccion: seccion, buscado: buscado)) ?? []
@@ -356,7 +331,6 @@ final class ModeloFichaDelChat: ObservableObject {
             if r.map(Self.clave) != cosas.map(Self.clave) { foco = nil }
             // Lo mas nuevo ya viene primero (el nucleo, como Telegram).
             cosas = r
-            proyectos = []
             porMeses = Self.agrupar(r)
             enPrevia = vista.flatMap { v in r.firstIndex { Self.clave($0) == v } }
         }
@@ -416,23 +390,6 @@ final class ModeloFichaDelChat: ObservableObject {
         enPrevia = i
     }
 
-    /// **Tocar un proyecto** (`pulsar_proyecto`): el de este chat no sale de
-    /// la hoja, lleva a su «Galeria»; otro es salir a proposito: la hoja se
-    /// cierra y el chat pasa a el. La lupa se apaga en los dos casos.
-    func pulsarProyecto(_ i: Int) {
-        guard let p = proyectos[safe: i] else { return }
-        apagarLupa()
-        foco = nil
-        if p.este {
-            elegir(.galeria)
-            releer()
-            return
-        }
-        let id = p.ficha.id
-        cerrar()
-        Navegacion.compartida.irAlChat(id)
-    }
-
     /// «Ver en el chat»: cierra la hoja y salta al mensaje.
     func verEnElChat(_ c: CosaDeLaFicha) {
         let (chat, id) = (self.chat, c.mensaje.id)
@@ -481,7 +438,7 @@ final class ModeloFichaDelChat: ObservableObject {
         case (.escape, nil):
             cerrar()
         case let (.intro, .some(n)):
-            if seccion == .proyectos { pulsarProyecto(n) } else { pulsar(n) }
+            pulsar(n)
         case (.izquierda, nil), (.derecha, nil):
             let lista = pestanas.map(\.seccion)
             let k = (lista.firstIndex(of: seccion) ?? 0) + (t == .izquierda ? -1 : 1)
@@ -496,9 +453,7 @@ final class ModeloFichaDelChat: ObservableObject {
             case .arriba: (0, -1)
             default: (0, 1)
             }
-            let meses: [Int64] = seccion == .proyectos
-                ? Array(repeating: 0, count: proyectos.count)
-                : cosas.map { TextosFicha.claveDelMes($0.mensaje.cuando) }
+            let meses: [Int64] = cosas.map { TextosFicha.claveDelMes($0.mensaje.cuando) }
             if let k = vecinaEnLaFicha(meses: meses, cuadricula: cuadricula,
                                        ancho: UInt32(max(anchoContenido, 1)),
                                        actual: UInt32(n), dx: dx, dy: dy) {
@@ -900,9 +855,8 @@ private struct PestanaDeLaFicha: View {
 
 // MARK: - El contenido
 
-/// **El contenido de la pestana**: los proyectos en filas; lo demas por
-/// meses, en rejilla o en filas. El foco del teclado lleva su filete y se
-/// mantiene a la vista.
+/// **El contenido de la pestana**: por meses, en rejilla o en filas. El
+/// foco del teclado lleva su filete y se mantiene a la vista.
 private struct ContenidoDeLaFicha: View {
     @ObservedObject var ficha: ModeloFichaDelChat
 
@@ -913,11 +867,7 @@ private struct ContenidoDeLaFicha: View {
             GeometryReader { g in
                 ScrollViewReader { proxy in
                     ScrollView {
-                        if ficha.seccion == .proyectos {
-                            proyectos
-                        } else {
-                            porMeses(ancho: g.size.width)
-                        }
+                        porMeses(ancho: g.size.width)
                     }
                     .scrollDismissesKeyboard(.immediately)
                     .onChange(of: ficha.foco) { _, f in
@@ -933,7 +883,6 @@ private struct ContenidoDeLaFicha: View {
     }
 
     private func clave(_ n: Int) -> String {
-        if ficha.seccion == .proyectos { return ficha.proyectos[safe: n]?.ficha.id ?? "" }
         return ficha.cosas[safe: n].map(ModeloFichaDelChat.clave) ?? ""
     }
 
@@ -957,22 +906,6 @@ private struct ContenidoDeLaFicha: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // Los proyectos, sin rotulos de mes: van en el orden de la lista.
-    private var proyectos: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(ficha.proyectos.enumerated()), id: \.element.ficha.id) { i, p in
-                FilaDeProyecto(proyecto: p, buscado: ficha.buscado, nucleo: ficha.almacen.nucleo)
-                    .overlay { if ficha.foco == i { MarcaDelFoco(radio: 10) } }
-                    .onTapGesture { ficha.pulsarProyecto(i) }
-                    .onAppear { ficha.visibles.insert(i) }
-                    .onDisappear { ficha.visibles.remove(i) }
-                    .id(p.ficha.id)
-            }
-        }
-        .padding(.horizontal, MedidasFicha.relleno / 2)
-        .padding(.vertical, MedidasFicha.pieDeLista)
     }
 
     // Cada mes bajo su rotulo; en la rejilla, de borde a borde.
@@ -1307,64 +1240,6 @@ private struct FilaDeLaFicha: View {
             .overlay {
                 Image(systemName: simbolo).font(.system(size: 18)).foregroundStyle(.white)
             }
-    }
-}
-
-/// **Un proyecto de su pestana**: su avatar (o su logo), su nombre en
-/// seminegrita con lo buscado resaltado y, a la derecha, cuando se toco;
-/// debajo, cuantas hojas tiene y su ultima linea. El de este chat va
-/// marcado como la fila elegida de la lista y lo dice delante.
-private struct FilaDeProyecto: View {
-    let proyecto: ProyectoDeLaFicha
-    let buscado: String
-    let nucleo: Nucleo
-    @ObservedObject private var logos = LogosProyecto.compartidos
-
-    private var f: FichaChat { proyecto.ficha }
-
-    var body: some View {
-        let (texto, apagado) = proyecto.este ? (Color.white, Color.white)
-            : (Paleta.proyectos.texto, Paleta.proyectos.apagado)
-        HStack(spacing: 12) {
-            AvatarProyecto(chat: f, logo: logos.logo(f.id), lado: MedidasFicha.miniaturaFila)
-                .onAppear { logos.mirar(f.id, nucleo: nucleo) }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(TextosFicha.conNegritas(f.nombre, buscado: buscado, tam: 15, peso: .semibold))
-                        .foregroundStyle(texto)
-                    Spacer(minLength: 0)
-                    Text(TextosFicha.hora(f.tocado))
-                        .font(.system(size: 13))
-                        .foregroundStyle(apagado)
-                }
-                Text(debajo)
-                    .font(.system(size: 13))
-                    .foregroundStyle(apagado)
-            }
-            .lineLimit(1)
-            .truncationMode(.tail)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: MedidasFicha.fila)
-        .background(proyecto.este ? Paleta.proyectos.filaElegida : .clear, in: RoundedRectangle(cornerRadius: 10))
-        .contentShape(Rectangle())
-        .hoverEffect(.highlight)
-    }
-
-    /// «Este chat · 12 hojas · lo ultimo que se dijo». Guardado en un disco
-    /// que ahora no esta, eso manda: es lo que explica por que no abre.
-    private var debajo: String {
-        var partes: [String] = []
-        if proyecto.este { partes.append(TextosFicha.esteChat) }
-        if !proyecto.disponible {
-            partes.append(TextosFicha.noDisponible)
-        } else {
-            partes.append(TextosFicha.hojas(f.hojas))
-            let resumen = f.resumen.split(separator: "\n", maxSplits: 1).first
-                .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            if !resumen.isEmpty { partes.append(resumen) }
-        }
-        return partes.joined(separator: "  ·  ")
     }
 }
 

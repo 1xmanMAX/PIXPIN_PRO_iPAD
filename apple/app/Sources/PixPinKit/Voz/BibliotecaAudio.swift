@@ -57,7 +57,7 @@ public enum BibliotecaAudio {
         }
         if !n.isEmpty { return n }
         let fecha = Date(timeIntervalSince1970: TimeInterval(cuando) / 1000)
-        return "Voz · " + fecha.formatted(date: .abbreviated, time: .shortened)
+        return "Voz · " + fecha.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Lengua.locale))
     }
 
     /// El titulo de un mensaje de voz.
@@ -173,11 +173,11 @@ struct VistaBibliotecaAudio: View {
                 }
                 BarraReproductor().padding(8)
             }
-            .navigationTitle("Biblioteca de audio")
+            .navigationTitle(Lengua.t("chat-biblioteca-audio"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar", action: cerrar).keyboardShortcut(.cancelAction)
+                    Button(Lengua.t("pin-cerrar"), action: cerrar).keyboardShortcut(.cancelAction)
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { escucharTodo(desde: nil) } label: {
@@ -212,7 +212,7 @@ struct VistaBibliotecaAudio: View {
         return List {
             if conGrupos {
                 Section("Música") { ForEach(musica) { fila($0) } }
-                Section("Notas de voz") { ForEach(filas.filter { $0.grupo == .notas }) { fila($0) } }
+                Section(Lengua.t("ajustes2-g-voz")) { ForEach(filas.filter { $0.grupo == .notas }) { fila($0) } }
             } else {
                 ForEach(filas) { fila($0) }
             }

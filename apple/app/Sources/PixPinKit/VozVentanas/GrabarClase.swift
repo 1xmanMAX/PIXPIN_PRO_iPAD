@@ -363,7 +363,7 @@ struct VistaClase: View {
     private var preparar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                BotonVentanita("←", ancho: 44) { m.cerrar?() }.accessibilityLabel("Cerrar")
+                BotonVentanita("←", ancho: 44) { m.cerrar?() }.accessibilityLabel(Lengua.t("pin-cerrar"))
                 Spacer()
             }
             .padding(.top, 16)

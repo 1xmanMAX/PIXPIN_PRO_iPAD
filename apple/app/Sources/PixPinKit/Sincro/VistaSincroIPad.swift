@@ -100,7 +100,7 @@ struct CuerpoSincro: View {
                         Button {
                             Task { await sincro.sincronizarAhora() }
                         } label: {
-                            Label("Sincronizar ahora", systemImage: "arrow.triangle.2.circlepath")
+                            Label(Lengua.t("bandeja2-sincronizar"), systemImage: "arrow.triangle.2.circlepath")
                         }
                         .disabled(sincro.ocupado || !sincro.filas.contains { $0.direccion != nil })
                     }
@@ -137,7 +137,7 @@ struct CuerpoSincro: View {
         }
         .confirmationDialog("¿Crear un grupo nuevo?", isPresented: $creando, titleVisibility: .visible) {
             Button("Crear un grupo") { Task { await sincro.crearGrupo() } }
-            Button("Cancelar", role: .cancel) {}
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: {
             Text("Si ya tienes PixPin en tu PC, tu Mac o tu móvil con un grupo, no crees otro: únete al suyo con su código.")
         }
@@ -187,7 +187,7 @@ struct CuerpoSincro: View {
                 }
                 .buttonStyle(.plain)
             } header: {
-                Text("Más")
+                Text(Lengua.t("v2menus-mas"))
             }
 
             if !sincro.recordadas.isEmpty {
@@ -519,7 +519,7 @@ struct SeccionDireccionesRecordadas: View {
                         if clase == .compact {
                             // En el movil no caben los dos botones: un «⋯».
                             Menu {
-                                Button("Probar") { probar(d) }
+                                Button(Lengua.t("sinc-probar")) { probar(d) }
                                 Button("Olvidar", role: .destructive) { olvidar(d) }
                             } label: {
                                 Image(systemName: "ellipsis.circle").font(.title3)
@@ -528,7 +528,7 @@ struct SeccionDireccionesRecordadas: View {
                             .disabled(probando.contains(d.id))
                             .accessibilityLabel("Probar u olvidar")
                         } else {
-                            Button("Probar") { probar(d) }
+                            Button(Lengua.t("sinc-probar")) { probar(d) }
                                 .disabled(probando.contains(d.id))
                             // Una direccion vieja (otra Wi‑Fi, un aparato que
                             // ya no esta): se quita de `sincro/direcciones.txt`.

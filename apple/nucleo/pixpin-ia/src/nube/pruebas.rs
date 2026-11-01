@@ -784,6 +784,51 @@ fn probar_la_clave() {
 }
 
 #[test]
+fn comprobar_la_clave_con_la_lista_de_modelos() {
+    let s = servidor(
+        "/v1/models",
+        vec![
+            crudo(200, r#"{"data":[{"id":"claude-haiku-5-5"}]}"#),
+            crudo(
+                401,
+                r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
+            ),
+            crudo(
+                400,
+                r#"{"type":"error","error":{"message":"Your credit balance is too low"}}"#,
+            ),
+        ],
+    );
+    assert_eq!(
+        comprobar_en(Proveedor::Claude, "sk-ant-buena-0123456789", &s.url),
+        Some(200)
+    );
+    assert_eq!(
+        comprobar_en(Proveedor::Claude, "sk-ant-mala-0123456789", &s.url),
+        Some(401)
+    );
+    // Sin saldo cuenta como 402.
+    assert_eq!(
+        comprobar_en(Proveedor::Claude, "sk-ant-pobre-0123456789", &s.url),
+        Some(402)
+    );
+    let rec = s.recibidas.lock().unwrap();
+    assert!(rec[0].cabeceras.starts_with("get "), "{}", rec[0].cabeceras);
+    assert!(rec[0].cabeceras.contains("x-api-key: sk-ant-buena"));
+    assert!(rec[0].cabeceras.contains("anthropic-version:"));
+    // Sin red, `None`.
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}/models", l.local_addr().unwrap().port());
+    drop(l);
+    assert_eq!(comprobar_en(Proveedor::DeepSeek, "sk-x", &url), None);
+    assert_eq!(
+        url_de_modelos(Proveedor::DeepSeek),
+        "https://api.deepseek.com/models"
+    );
+    assert!(url_de_modelos(Proveedor::Claude).starts_with("https://api.anthropic.com/v1/models"));
+}
+
+#[test]
 fn sin_red_avisa_y_no_se_queda_colgado() {
     // Un puerto donde no escucha nadie.
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -807,7 +852,8 @@ fn sin_clave_lo_dice() {
 }
 
 #[test]
-fn si_la_nube_falla_sigue_el_local() {
+fn si_la_nube_falla_el_error_llega_tal_cual() {
+    // Sin modelo local (27-oct-2026): el aviso de la nube es la respuesta.
     let s = servidor(
         "/v1/messages",
         vec![crudo(
@@ -815,41 +861,11 @@ fn si_la_nube_falla_sigue_el_local() {
             r#"{"type":"error","error":{"type":"authentication_error","message":"x"}}"#,
         )],
     );
-    let local: Arc<dyn Motor> = Arc::new(MotorGuionado::nuevo(vec![
-        crate::motor::Respuesta::de_texto("respuesta local"),
-        crate::motor::Respuesta::de_texto("otra local"),
-    ]));
-    let m = MotorConRespaldo::nuevo(Arc::new(claude(&s.url)), Some(local), "Claude Haiku 5.5");
-    let mut visto = String::new();
-    let r = m
-        .completar(&Peticion::nueva(historial("hola")), &mut |t| {
-            if let Trozo::Texto(x) = t {
-                visto.push_str(x);
-            }
-            Seguir::Si
-        })
-        .unwrap();
-    assert_eq!(r.texto, "respuesta local");
-    assert!(
-        visto.contains("no acepta la clave") && visto.contains("Sigo con el asistente local"),
-        "{visto}"
-    );
-    // La siguiente va directa al local, sin otra peticion ni otro aviso.
-    let r2 = m
+    let e = claude(&s.url)
         .completar(&Peticion::nueva(historial("hola")), &mut |_| Seguir::Si)
-        .unwrap();
-    assert_eq!(r2.texto, "otra local");
-    assert_eq!(s.recibidas.lock().unwrap().len(), 1);
-    // Sin local, el error llega tal cual.
-    let solo = MotorConRespaldo::nuevo(
-        Arc::new(MotorNube::nuevo(Proveedor::Claude, "")),
-        None,
-        "Claude",
-    );
-    assert!(matches!(
-        solo.completar(&Peticion::nueva(historial("a")), &mut |_| Seguir::Si),
-        Err(ErrorIa::Nube(_))
-    ));
+        .unwrap_err();
+    assert!(matches!(&e, ErrorIa::Nube(_)), "{e}");
+    assert!(e.to_string().contains("no acepta la clave"), "{e}");
 }
 
 #[test]
@@ -909,25 +925,10 @@ fn en_vivo_deepseek() {
 }
 
 #[test]
-fn la_nube_recibe_el_catalogo_entero_y_el_respaldo_solo_lo_que_toca() {
+fn la_nube_recibe_el_catalogo_entero() {
     assert!(MotorNube::nuevo(Proveedor::Claude, "x").catalogo_completo());
+    assert!(MotorNube::nuevo(Proveedor::DeepSeek, "x").catalogo_completo());
     assert!(!MotorGuionado::nuevo(vec![]).catalogo_completo());
-    let r = MotorConRespaldo::nuevo(
-        Arc::new(MotorNube::nuevo(Proveedor::DeepSeek, "x")),
-        None,
-        "DeepSeek",
-    );
-    assert!(r.catalogo_completo());
-    let mut p = Peticion::nueva(historial("dibuja una estrella roja"));
-    p.herramientas = catalogo();
-    assert!(p.herramientas.len() > crate::seleccion::MAXIMO);
-    let q = para_el_local(&p);
-    assert!(q.herramientas.len() <= crate::seleccion::MAXIMO);
-    assert!(
-        q.herramientas
-            .iter()
-            .any(|h| h.nombre == crate::herramientas::DIBUJAR)
-    );
 }
 
 #[test]
@@ -936,10 +937,11 @@ fn ninguna_va_estricta_y_los_nombres_valen() {
     p.herramientas = catalogo();
     let c = claude::cuerpo(&p, &std::collections::HashMap::new(), 100);
     let tools = c["tools"].as_array().unwrap();
-    // Las de la app y las dos de la web (`claude::herramientas_web`).
+    // Las de la app sin la web de PixPin (`claude::cuerpo` la quita) y las
+    // dos de la web de la API (`claude::herramientas_web`).
     assert_eq!(
         tools.len(),
-        catalogo().len() + claude::herramientas_web().len()
+        catalogo().len() - crate::web::NOMBRES.len() + claude::herramientas_web().len()
     );
     assert!(tools.iter().all(|t| t.get("strict").is_none()));
     for t in tools {

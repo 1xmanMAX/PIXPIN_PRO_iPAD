@@ -28,6 +28,24 @@ struct BurbujaVoz: View {
     }
 
     var body: some View {
+        if MusicaChat.esMusica(mensaje, chat: chat, nucleo: almacen.nucleo) {
+            // Una cancion es una tarjeta con su portada y su karaoke
+            // (`musica.rs` de Windows), no la onda con la letra entera.
+            TarjetaCancion(mensaje: mensaje, chat: chat, almacen: almacen, url: url)
+                .task(id: mensaje.id) { await buscarFichero() }
+        } else {
+            nota
+        }
+    }
+
+    private func buscarFichero() async {
+        guard url == nil, let ruta = mensaje.ruta else { return }
+        if let u = await almacen.url(deRuta: ruta, en: chat), FileManager.default.fileExists(atPath: u.path) {
+            url = u
+        }
+    }
+
+    private var nota: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Button(action: alternar) {
@@ -78,7 +96,7 @@ struct BurbujaVoz: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Estudiar la clase")
+                    .accessibilityLabel(Lengua.t("chat-estudiar-clase"))
                 }
             }
             texto

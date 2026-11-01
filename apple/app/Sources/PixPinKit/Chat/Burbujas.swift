@@ -649,7 +649,7 @@ struct PieDelMovil: View {
             Button {
                 abrirLienzo(l)
             } label: {
-                Label("Abrir lienzo", systemImage: "scribble.variable").font(.system(size: 12 * escala))
+                Label(Lengua.t("asistente-abrir-lienzo"), systemImage: "scribble.variable").font(.system(size: 12 * escala))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)

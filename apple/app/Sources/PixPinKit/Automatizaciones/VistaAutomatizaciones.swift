@@ -113,14 +113,14 @@ public struct VistaAutomatizaciones: View {
                                        correr: { MotorAutomatizaciones.compartido.aMano(f.id) },
                                        editar: { editando = f })
                         .swipeActions {
-                            Button("Borrar", role: .destructive) { borrando = f }
+                            Button(Lengua.t("chat-borrar"), role: .destructive) { borrando = f }
                         }
                         .contextMenu {
                             if f.rota == nil {
                                 Button("Correr ahora", systemImage: "play.fill") { MotorAutomatizaciones.compartido.aMano(f.id) }
                                 Button("Cambiar", systemImage: "pencil") { editando = f }
                             }
-                            Button("Borrar", systemImage: "trash", role: .destructive) { borrando = f }
+                            Button(Lengua.t("chat-borrar"), systemImage: "trash", role: .destructive) { borrando = f }
                         }
                 }
             } header: {
@@ -138,7 +138,7 @@ public struct VistaAutomatizaciones: View {
         }
         .listStyle(.insetGrouped)
         .searchable(text: $buscar, prompt: "Buscar automatizaciones")
-        .navigationTitle("Automatizaciones")
+        .navigationTitle(Lengua.t("ajustes2-g-automatizaciones"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -156,11 +156,11 @@ public struct VistaAutomatizaciones: View {
         .confirmationDialog("¿Borro la automatización «\(borrando?.nombre ?? "")»? No se puede deshacer.",
                             isPresented: Binding(get: { borrando != nil }, set: { if !$0 { borrando = nil } }),
                             titleVisibility: .visible) {
-            Button("Borrar", role: .destructive) {
+            Button(Lengua.t("chat-borrar"), role: .destructive) {
                 if let f = borrando { Task { await modelo.borrar(f) } }
                 borrando = nil
             }
-            Button("Cancelar", role: .cancel) { borrando = nil }
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { borrando = nil }
         }
         .task { await modelo.cargar() }
         .onReceive(motor.$vueltas) { _ in Task { await modelo.cargar() } }

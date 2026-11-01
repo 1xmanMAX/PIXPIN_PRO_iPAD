@@ -430,10 +430,10 @@ struct VistaPronunciar: View {
 
     private var barra: some View {
         HStack(spacing: 6) {
-            BotonVentanita("←", ancho: 44) { m.cerrar?() }.accessibilityLabel("Cerrar")
+            BotonVentanita("←", ancho: 44) { m.cerrar?() }.accessibilityLabel(Lengua.t("pin-cerrar"))
             // En el iPhone, con texto, los mandos se quedan el sitio del titulo.
             if clase != .compact || !m.hayTexto {
-                Text("Pronunciar").font(.system(size: 17)).foregroundStyle(ColoresVoz.texto).padding(.leading, 8)
+                Text(Lengua.t("chat-adj-pronunciar")).font(.system(size: 17)).foregroundStyle(ColoresVoz.texto).padding(.leading, 8)
             }
             Spacer()
             if m.hayTexto {
@@ -590,9 +590,9 @@ struct HojaTextoGuia: View {
                 .navigationTitle("Escribir un texto")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { listo(nil) } }
+                    ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { listo(nil) } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Guardar") { listo(texto) }.keyboardShortcut("s", modifiers: .command)
+                        Button(Lengua.t("chat-letra-guardar")) { listo(texto) }.keyboardShortcut("s", modifiers: .command)
                     }
                 }
         }

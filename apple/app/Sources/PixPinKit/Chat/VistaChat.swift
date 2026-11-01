@@ -183,8 +183,8 @@ public struct VistaChat: View {
                             isPresented: Binding(get: { menu.aBorrar != nil },
                                                  set: { if !$0 { menu.aBorrar = nil } }),
                             titleVisibility: .visible, presenting: menu.aBorrar) { ids in
-            Button("Borrar", role: .destructive) { borrar(ids) }
-            Button("Cancelar", role: .cancel) {}
+            Button(Lengua.t("chat-borrar"), role: .destructive) { borrar(ids) }
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: { _ in
             Text(ConfirmarBorrar.aviso)
         }
@@ -388,10 +388,10 @@ public struct VistaChat: View {
     @ViewBuilder private func propias(_ m: MensajeChat) -> some View {
         switch m.clase {
         case "IMAGEN":
-            Button { abrir(m) } label: { Label("Anotar encima", systemImage: "pencil.tip.crop.circle") }
+            Button { abrir(m) } label: { Label(Lengua.t("v2menus-anotar-encima"), systemImage: "pencil.tip.crop.circle") }
             Button { vistaRapida(m) } label: { Label("Vista rápida", systemImage: "eye") }
         case "ARCHIVO":
-            Button { abrir(m) } label: { Label("Abrir", systemImage: "arrow.up.right.square") }
+            Button { abrir(m) } label: { Label(Lengua.t("info-abrir"), systemImage: "arrow.up.right.square") }
             Button { vistaRapida(m) } label: { Label("Vista rápida", systemImage: "eye") }
         case "VOZ":
             Button { transcribir(m) } label: {
@@ -407,7 +407,7 @@ public struct VistaChat: View {
         case "MINIAPP" where BurbujaTablaChat.esTabla(m):
             Button { abrir(m) } label: { Label("Abrir la hoja", systemImage: "tablecells") }
         case "MINIAPP" where BurbujaTareas.esTareas(m):
-            Button { abrir(m) } label: { Label("Abrir en Tareas", systemImage: "checklist") }
+            Button { abrir(m) } label: { Label(Lengua.t("horario-abrir-tareas"), systemImage: "checklist") }
         case "PAGINA":
             Button { abrir(m) } label: { Label("Dibujar encima", systemImage: "pencil.tip.crop.circle") }
         case "PROYECTO":
@@ -474,7 +474,8 @@ public struct VistaChat: View {
         case "MINIAPP" where BurbujaTablaChat.esTabla(m):
             nav.abrir(.hoja(chat: chat, mensaje: m))
         case "MINIAPP" where BurbujaTareas.esTareas(m):
-            nav.seccion = .tareas
+            // Su lista, por su clave (no por su nombre, que la abria vacia).
+            VistaTareas.abrir(lista: "\(chat)/\(m.id)")
         case "MINIAPP" where CarpetasDelChat.esGrabacion(m):
             CarpetasDelChat.abrirGrabacion(m, chat: chat, almacen: almacen)
         case "MINIAPP" where BurbujaCarpeta.esCarpeta(m):
@@ -824,7 +825,7 @@ public struct VistaChat: View {
             Button("Tamaño normal") { cambiarEscala("0") }
                 .keyboardShortcut("0", modifiers: .command)
             if buscador.abierto || !menu.eleccion.vacia {
-                Button("Cerrar") { _ = escaparVacio() }
+                Button(Lengua.t("pin-cerrar")) { _ = escaparVacio() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
         }
@@ -904,7 +905,7 @@ struct CabeceraChat: View {
             .onTapGesture { informacion?() }
             .hoverEffect(.highlight)
             .accessibilityAddTraits(informacion != nil ? .isButton : [])
-            .accessibilityHint(informacion != nil ? "Proyectos, fotos, vídeos, archivos y enlaces del chat" : "")
+            .accessibilityHint(informacion != nil ? "Fotos, vídeos, archivos y enlaces del chat" : "")
             Spacer(minLength: 0)
             HStack(spacing: 2) {
                 Button(action: buscar) {
@@ -918,10 +919,10 @@ struct CabeceraChat: View {
                         Button(action: informacion) { Label("Información", systemImage: "info.circle") }
                     }
                     if let biblioteca {
-                        Button(action: biblioteca) { Label("Biblioteca de audio", systemImage: "music.note.list") }
+                        Button(action: biblioteca) { Label(Lengua.t("chat-biblioteca-audio"), systemImage: "music.note.list") }
                     }
                     if let nuevaCarpeta {
-                        Button(action: nuevaCarpeta) { Label("Carpeta de páginas", systemImage: "book") }
+                        Button(action: nuevaCarpeta) { Label(Lengua.t("carpeta-nueva"), systemImage: "book") }
                     }
                     if let figuras {
                         Button(action: figuras) { Label("Figuras", systemImage: "square.on.square") }
@@ -934,7 +935,7 @@ struct CabeceraChat: View {
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 40, height: 40).contentShape(Rectangle())
                 }
-                .accessibilityLabel("Más")
+                .accessibilityLabel(Lengua.t("v2menus-mas"))
             }
             .buttonStyle(.plain)
             .font(.system(size: 17, weight: .medium))

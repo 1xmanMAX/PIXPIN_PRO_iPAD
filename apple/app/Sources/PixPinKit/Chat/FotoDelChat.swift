@@ -31,7 +31,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 enum TextosFoto {
-    static let actuales = textosDeLaFoto(locale: Locale.preferredLanguages.first ?? "es")
+    static let actuales = textosDeLaFoto(locale: Lengua.catalogo.etiqueta())
 }
 
 /// Que chat cambia de foto: la seccion Proyectos ensena la hoja mientras

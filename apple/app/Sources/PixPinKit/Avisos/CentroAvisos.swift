@@ -480,7 +480,7 @@ struct TarjetaAviso: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Cerrar")
+                .accessibilityLabel(Lengua.t("pin-cerrar"))
             }
             if !a.aviso.categoria.acciones.isEmpty {
                 HStack {

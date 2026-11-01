@@ -167,7 +167,7 @@ struct VistaConversacion: View {
 
     private var preparar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Conversación").font(.system(size: 26)).foregroundStyle(ColoresVoz.texto).padding(.top, 36)
+            Text(Lengua.t("v2menus-adj-conversacion")).font(.system(size: 26)).foregroundStyle(ColoresVoz.texto).padding(.top, 36)
             Text("Se graba sin parar; toca la ficha de quien empieza a hablar (o pulsa su número, 1 a 9) y otra vez cuando no hable nadie (0). La transcripción sale con los nombres.")
                 .font(.system(size: 15)).foregroundStyle(ColoresVoz.apagado).padding(.top, 14)
                 .fixedSize(horizontal: false, vertical: true)

@@ -24,6 +24,37 @@ final class FuncionesTests: XCTestCase {
         XCTAssertEqual(textosDeFunciones(locale: "en-US").mosaicos[4].titulo, "Timetable")
     }
 
+    /// **Cada mosaico abre lo suyo** (Mac 99d1dbe; el usuario: «pulsar
+    /// Grabar reunion abre Figuras»): el titulo que se ve, la funcion que hay
+    /// en su caja (por el punto, como el toque) y la accion van atados.
+    func testCadaMosaicoAbreLoSuyoDondeSeVe() {
+        let esperado: [(String, AccionDeFuncion)] = [
+            ("Grabar reunión", .grabarClase),
+            ("Nuevo lienzo", .nuevoLienzo),
+            ("Tareas", .ventana(IdVentana.tareas)),
+            ("Timeline", .ventana(IdVentana.timeline)),
+            ("Horario", .vistaDeTareas(.horario)),
+            ("Capturas", .ventana(IdVentana.galeria)),
+            ("Figuras", .figuras),
+        ]
+        let es = textosDeFunciones(locale: "es-ES")
+        XCTAssertEqual(es.mosaicos.map(\.titulo), esperado.map(\.0))
+        for (ancho, alto) in [(UInt32(320), UInt32(700)), (900, 700), (320, 300)] {
+            let g = rejillaDeFunciones(ancho: ancho, alto: alto)
+            XCTAssertEqual(g.mosaicos.count, esperado.count)
+            for (i, caja) in g.mosaicos.enumerated() {
+                let (x, y) = (caja.x + Int32(caja.ancho / 2), caja.y + Int32(caja.alto / 2))
+                let f = funcionEnElPunto(ancho: ancho, alto: alto, x: x, y: y)
+                XCTAssertEqual(f, es.mosaicos[i].funcion, "\(esperado[i].0) en \(ancho)x\(alto)")
+                XCTAssertEqual(f.map(AccionDeFuncion.de), esperado[i].1, esperado[i].0)
+                XCTAssertEqual(funcionEnElPunto(ancho: ancho, alto: alto, x: caja.x, y: caja.y), f)
+            }
+        }
+        // Caso negativo: Grabar no es Figuras ni en el rincon de la columna.
+        XCTAssertNotEqual(AccionDeFuncion.de(.grabar), .figuras)
+        XCTAssertNil(funcionEnElPunto(ancho: 320, alto: 700, x: 2, y: 2))
+    }
+
     func testLaRejillaYElTeclado() {
         let g = rejillaDeFunciones(ancho: 320, alto: 700)
         XCTAssertEqual(g.columnas, 2)

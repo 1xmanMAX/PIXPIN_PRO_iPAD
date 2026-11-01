@@ -61,7 +61,7 @@ struct CuerpoAjustes: View {
             }
             .formStyle(.grouped)
             .disabled(!modelo.cargado)
-            .navigationTitle("Ajustes")
+            .navigationTitle(Lengua.t("comando-abrir-ajustes"))
             .searchable(text: $busqueda, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Buscar un ajuste…")
             .toolbar {
@@ -69,7 +69,7 @@ struct CuerpoAjustes: View {
                     Button {
                         modelo.deshacer()
                     } label: {
-                        Label("Deshacer", systemImage: "arrow.uturn.backward")
+                        Label(Lengua.t("bandeja2-deshacer"), systemImage: "arrow.uturn.backward")
                     }
                     .keyboardShortcut("z", modifiers: .command)
                     .disabled(!modelo.sePuedeDeshacer)
@@ -82,7 +82,7 @@ struct CuerpoAjustes: View {
                         Button("Restablecer todo a fábrica", role: .destructive) { restableciendo = true }
                             .disabled(!SeccionAjustes.allCases.contains { FilasAjustes.hayCambios(en: $0, modelo) })
                     } label: {
-                        Label("Más", systemImage: "ellipsis.circle")
+                        Label(Lengua.t("v2menus-mas"), systemImage: "ellipsis.circle")
                     }
                 }
             }
@@ -91,7 +91,7 @@ struct CuerpoAjustes: View {
                 Button("Restablecer", role: .destructive) {
                     for s in SeccionAjustes.allCases { FilasAjustes.restablecer(s, modelo) }
                 }
-                Button("Cancelar", role: .cancel) {}
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             } message: {
                 Text("Todo lo de esta pantalla vuelve a como viene PixPin. Se puede deshacer.")
             }
@@ -100,7 +100,7 @@ struct CuerpoAjustes: View {
                                                      set: { if !$0 { aRestablecer = nil } }),
                                 titleVisibility: .visible, presenting: aRestablecer) { s in
                 Button("Restablecer \(s.titulo)", role: .destructive) { FilasAjustes.restablecer(s, modelo) }
-                Button("Cancelar", role: .cancel) {}
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             } message: { _ in
                 Text("Lo de esta sección vuelve a como viene PixPin. Se puede deshacer.")
             }

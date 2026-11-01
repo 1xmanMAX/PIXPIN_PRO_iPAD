@@ -306,10 +306,10 @@ extension HacerPedidos {
         ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 620, height: 760)) { cerrar in
             NavigationStack {
                 FichaLeccionVista(modelo: modelo, ficha: nil, inicial: b) { _ in cerrar() }
-                    .navigationTitle("Nueva lección")
+                    .navigationTitle(Lengua.t("chat-leccion-nueva"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                        ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                     }
             }
         }

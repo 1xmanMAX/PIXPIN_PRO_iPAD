@@ -34,7 +34,7 @@ enum AnkiChat {
                 Result { try nucleo.enviarAAnki(chat: chat, mensaje: id, preguntaDeLaClase: "¿Qué se explicó aquí?") }
             }.value
             guard case let .success(r) = hecho else {
-                c.avisar("No se pudo: mira el registro de PixPin")
+                c.avisar(Lengua.t("chat-no-se-pudo"))
                 return
             }
             guard case let .fichero(n, mazo, ruta) = r else {
@@ -113,15 +113,15 @@ struct HojaAnki: View {
                          (ficheros.count > 1 ? " Las imágenes van al lado: ponlas en la carpeta de medios de Anki (collection.media)." : ""))
                 }
             }
-            .navigationTitle("Enviar a Anki")
+            .navigationTitle(Lengua.t("anki-enviar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar", action: cerrar).keyboardShortcut(.cancelAction)
+                    Button(Lengua.t("pin-cerrar"), action: cerrar).keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { compartiendo = CosasACompartir(cosas: ficheros) } label: {
-                        Label("Compartir…", systemImage: "square.and.arrow.up")
+                        Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up")
                     }
                 }
             }

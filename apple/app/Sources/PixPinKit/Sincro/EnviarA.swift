@@ -135,7 +135,7 @@ private struct ElegirParaEnviar: ViewModifier {
             .confirmationDialog("¿Qué quieres enviar?", isPresented: $abierto, titleVisibility: .visible) {
                 Button("Fotos y vídeos") { abrir { fotos = true } }
                 Button("Archivos") { abrir { archivos = true } }
-                Button("Cancelar", role: .cancel) {}
+                Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
             }
             .fileImporter(isPresented: $archivos, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
                 guard case let .success(urls) = r, !urls.isEmpty else { return }

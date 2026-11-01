@@ -233,7 +233,7 @@ struct HojaExportado: View {
                     Navegacion.compartida.abrir(.vistaRapida(url: fichero.url))
                 } label: { Label("Ver", systemImage: "eye") }
                     .buttonStyle(.bordered)
-                ShareLink(item: fichero.url) { Label("Compartir", systemImage: "square.and.arrow.up") }
+                ShareLink(item: fichero.url) { Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up") }
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -523,13 +523,13 @@ struct MenuMomento: View {
             Button { GestorPinesIPad.compartido.pinear(url: primera) } label: { Label("Pinear la foto", systemImage: "pin") }
         }
         if fotos.isEmpty {
-            ShareLink(item: MenuMomento.texto(momento)) { Label("Compartir…", systemImage: "square.and.arrow.up") }
+            ShareLink(item: MenuMomento.texto(momento)) { Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up") }
         } else {
             ShareLink(items: fotos) { Label("Compartir las fotos…", systemImage: "square.and.arrow.up") }
         }
         Divider()
         Button(role: .destructive) { _ = Task<Void, Never> { await modelo.borrar(momento) } } label: {
-            Label("Borrar", systemImage: "trash")
+            Label(Lengua.t("chat-borrar"), systemImage: "trash")
         }
     }
 
@@ -559,7 +559,7 @@ struct CajaTimeline: View {
                     Label("Corrigiendo", systemImage: "pencil").font(.system(size: 12.5))
                         .foregroundStyle(Paleta.v2.acento)
                     Spacer()
-                    Button("Cancelar") { modelo.vaciarCaja() }.font(.system(size: 12.5))
+                    Button(Lengua.t("chat-cancelar-caja")) { modelo.vaciarCaja() }.font(.system(size: 12.5))
                 }
             }
             if !modelo.pegadas.isEmpty {
@@ -875,7 +875,7 @@ struct VistaDetalleMomento: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cerrar") { cerrar() }
+                        Button(Lengua.t("pin-cerrar")) { cerrar() }
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
                         Button { _ = Task<Void, Never> { await modelo.alternarMomentos(m) } } label: {
@@ -885,7 +885,7 @@ struct VistaDetalleMomento: View {
                         Button { _ = Task<Void, Never> { await modelo.alternarLeccion(m) } } label: {
                             Image(systemName: m.leccion != nil ? "lightbulb.fill" : "lightbulb")
                         }
-                        .accessibilityLabel("Hacer lección")
+                        .accessibilityLabel(Lengua.t("chat-hacer-leccion"))
                         Button { corregir(m) } label: { Image(systemName: "pencil") }
                             .accessibilityLabel("Corregir")
                         if m.fotos.isEmpty {
@@ -897,7 +897,7 @@ struct VistaDetalleMomento: View {
                             cerrar()
                             _ = Task<Void, Never> { await modelo.borrar(m) }
                         } label: { Image(systemName: "trash") }
-                            .accessibilityLabel("Borrar")
+                            .accessibilityLabel(Lengua.t("chat-borrar"))
                     }
                 }
                 .background {

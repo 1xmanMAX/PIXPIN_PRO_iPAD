@@ -55,7 +55,7 @@ struct HojaClaves: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Hecho") {
+                    Button(Lengua.t("bandeja2-hecho")) {
                         alAcabar()
                         cerrar()
                     }
@@ -78,17 +78,17 @@ struct HojaClaves: View {
                 .textContentType(.password)
                 .onSubmit { guardar(p) }
             HStack {
-                Button("Guardar") { guardar(p) }
+                Button(Lengua.t("chat-letra-guardar")) { guardar(p) }
                     .disabled((escritas[p.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Spacer()
                 if probando == p.id {
                     ProgressView()
                 } else {
-                    Button("Probar") { probar(p) }
+                    Button(Lengua.t("sinc-probar")) { probar(p) }
                         .disabled(guardadas[p.id] == nil || probando != nil)
                 }
                 Spacer()
-                Button("Borrar", role: .destructive) { borrar(p) }
+                Button(Lengua.t("chat-borrar"), role: .destructive) { borrar(p) }
                     .disabled(guardadas[p.id] == nil)
             }
             .buttonStyle(.borderless)

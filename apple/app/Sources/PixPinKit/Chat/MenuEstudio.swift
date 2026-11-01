@@ -25,7 +25,7 @@ struct EntradasDeEstudio: View {
             // biblioteca de figuras de un toque (25-oct-2026).
             if m.clase == "DIBUJO", m.referencia != nil {
                 Button { FigurasChat.guardar(lienzo: m, c: c) } label: {
-                    Label("Guardar en mis figuras", systemImage: "square.on.square")
+                    Label(Lengua.t("chat-guardar-en-figuras"), systemImage: "square.on.square")
                 }
             }
             if CarpetasChat.esCarpeta(m) {
@@ -38,7 +38,7 @@ struct EntradasDeEstudio: View {
             // Tarjetas de estudio: de una clase grabada, una foto o una nota.
             if AnkiChat.sePuede(m, c: c) {
                 Button { AnkiChat.enviar(m, c: c) } label: {
-                    Label("Enviar a Anki", systemImage: "rectangle.on.rectangle.angled")
+                    Label(Lengua.t("anki-enviar"), systemImage: "rectangle.on.rectangle.angled")
                 }
             }
         }
@@ -68,10 +68,10 @@ struct EntradasDeEstudio: View {
                     c.escritura = .renombrar(carpeta)
                 }
             } label: {
-                Label("Nueva carpeta con esta página", systemImage: "plus")
+                Label(Lengua.t("carpeta-nueva-con"), systemImage: "plus")
             }
         } label: {
-            Label("Añadir a carpeta…", systemImage: "book")
+            Label(Lengua.t("carpeta-anadir-a"), systemImage: "book")
         }
     }
 }

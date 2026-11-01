@@ -476,7 +476,7 @@ struct VistaTelepronter: View {
     private var barra: some View {
         HStack(spacing: 12) {
             BotonVentanita("←", ancho: 44) { m.cerrar?() }
-                .accessibilityLabel("Cerrar")
+                .accessibilityLabel(Lengua.t("pin-cerrar"))
             if m.fase == .grabando {
                 TimelineView(.periodic(from: m.inicio, by: 1)) { c in
                     Text("● \(FormatoVoz.marca(ms: Int64(c.date.timeIntervalSince(m.inicio) * 1000)))")

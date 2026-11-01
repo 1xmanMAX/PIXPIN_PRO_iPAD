@@ -677,7 +677,7 @@ public struct VistaEnvio: View {
                 if let qr = modelo.qr {
                     Image(uiImage: qr).interpolation(.none).resizable().frame(width: 220, height: 220)
                 }
-                Button("Cerrar") { modelo.cerrar() }
+                Button(Lengua.t("pin-cerrar")) { modelo.cerrar() }
             }
             .frame(maxWidth: .infinity)
         } header: {
@@ -741,7 +741,7 @@ struct ElegirProyecto: View {
             .frame(minHeight: 220)
             HStack {
                 Spacer()
-                Button("Cancelar") { cerrar() }.keyboardShortcut(.cancelAction)
+                Button(Lengua.t("chat-cancelar-caja")) { cerrar() }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(20)

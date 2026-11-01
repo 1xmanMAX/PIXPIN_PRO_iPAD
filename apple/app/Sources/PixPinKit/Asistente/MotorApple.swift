@@ -1,6 +1,8 @@
-// El motor por omision en Mac y iPad: **Foundation Models** (el modelo de
-// Apple en el aparato, gratis y sin red), solo en macOS 26 / iPadOS 26 con
-// Apple Intelligence.
+// El motor **sin la nube** del Mac y del iPad: **Foundation Models** (el
+// modelo de Apple en el aparato, gratis y sin red), solo en macOS 26 /
+// iPadOS 26 con Apple Intelligence. Contesta cuando no hay clave de Claude
+// ni de DeepSeek (`ModeloAsistente.comprobarMotor`); con la clave, la nube,
+// como Windows.
 //
 // La CI compila con Xcode 16.4 (SDK de iOS 18), donde el framework no
 // existe: todo lo suyo va dentro de `#if compiler(>=6.2) &&

@@ -34,13 +34,13 @@ struct FilaConexion: View {
             HStack {
                 TextField("ID de cliente (o el JSON de Google)", text: $pegado)
                     .textFieldStyle(.roundedBorder)
-                Button("Guardar") { guardar() }.disabled(pegado.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button(Lengua.t("chat-letra-guardar")) { guardar() }.disabled(pegado.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             HStack {
                 if conectando {
                     ProgressView().controlSize(.small)
                     Text("Esperando al navegador…").font(.caption)
-                    Button("Cancelar") { iaCancelarConexion() }
+                    Button(Lengua.t("chat-cancelar-caja")) { iaCancelarConexion() }
                 } else if estado?.conectado == true {
                     Button("Desconectar") { desconectar() }
                 } else {

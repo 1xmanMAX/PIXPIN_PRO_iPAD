@@ -300,7 +300,7 @@ struct CajaPalabrasAjuste: View {
                         .autocorrectionDisabled()
                         .onSubmit(aceptar)
                     Button("Cambiar", action: aceptar).buttonStyle(.borderless)
-                    Button("Cancelar") { editando = false }.buttonStyle(.borderless)
+                    Button(Lengua.t("chat-cancelar-caja")) { editando = false }.buttonStyle(.borderless)
                 }
             } else {
                 HStack {

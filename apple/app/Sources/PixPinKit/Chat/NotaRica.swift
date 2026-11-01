@@ -387,7 +387,7 @@ extension EntradaDeFicheros {
                 }
             }.value
             guard !renglones.isEmpty else {
-                avisar("No se pudo hacer")
+                avisar(Lengua.t("salida-no-se-pudo"))
                 return
             }
             // Donde este la rayita ahora, cada foto en su renglon.
@@ -401,7 +401,7 @@ extension EntradaDeFicheros {
             } else {
                 campo.insertText(s)
             }
-            avisar("Foto añadida a lo escrito: se envía todo en una sola nota")
+            avisar(Lengua.t("chat-foto-en-la-nota"))
         }
         return true
     }

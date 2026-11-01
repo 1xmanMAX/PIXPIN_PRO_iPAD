@@ -254,7 +254,7 @@ struct FichaLeccionVista: View {
             .overlay(alignment: .top) { Paleta.v2.linea.frame(height: 1) }
         }
         .confirmationDialog("¿Borrar esta lección?", isPresented: $preguntarBorrar) {
-            Button("Borrar", role: .destructive) {
+            Button(Lengua.t("chat-borrar"), role: .destructive) {
                 guard let id = ficha?.id else { return }
                 Task {
                     await modelo.borrar(id)
@@ -309,7 +309,7 @@ struct FichaLeccionVista: View {
     private func textoDeRepaso(_ f: FichaLeccion) -> String {
         if f.tocaRepasar { return "Toca repasarla hoy." }
         let cuando = Date(timeIntervalSince1970: Double(f.repasar) / 1000)
-        return "Próximo repaso: " + cuando.formatted(date: .abbreviated, time: .omitted)
+        return "Próximo repaso: " + cuando.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: Lengua.locale))
     }
 
     private func repasar(_ nota: NotaRepaso) {

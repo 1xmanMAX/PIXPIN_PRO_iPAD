@@ -200,7 +200,7 @@ public struct VistaCopias: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Cerrar") { cerrar() }.keyboardShortcut(.cancelAction)
+                Button(Lengua.t("pin-cerrar")) { cerrar() }.keyboardShortcut(.cancelAction)
             }
             .padding(12)
         }
@@ -210,7 +210,7 @@ public struct VistaCopias: View {
             get: { modelo.preguntando != nil },
             set: { if !$0 { modelo.cancelar() } }
         ), presenting: modelo.preguntando) { _ in
-            Button("Cancelar", role: .cancel) { modelo.cancelar() }
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { modelo.cancelar() }
             Button("Volver") { Task { await modelo.confirmar() } }
         } message: { c in
             Text(ModeloCopias.textoDeVolver(c))

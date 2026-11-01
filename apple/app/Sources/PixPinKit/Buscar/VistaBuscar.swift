@@ -171,10 +171,10 @@ public struct VistaBuscar: View {
                 Button { Navegacion.compartida.abrir(.vistaRapida(url: url)) } label: {
                     Label("Vista rápida", systemImage: "eye")
                 }
-                ShareLink(item: url) { Label("Compartir…", systemImage: "square.and.arrow.up") }
+                ShareLink(item: url) { Label(Lengua.t("chat-compartir"), systemImage: "square.and.arrow.up") }
             }
             if tieneCopiar(f) {
-                Button { copiar(r) } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                Button { copiar(r) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
             }
             if r.clase == .captura {
                 if !r.conservada {
@@ -184,7 +184,7 @@ public struct VistaBuscar: View {
                     Label("Abrir la galería", systemImage: "photo.on.rectangle")
                 }
                 Divider()
-                Button(role: .destructive) { borrar(r) } label: { Label("Borrar", systemImage: "trash") }
+                Button(role: .destructive) { borrar(r) } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
             }
         }
     }
@@ -369,7 +369,7 @@ public struct VistaBuscar: View {
         case .ultimaCaptura:
             let p = try? nucleo.galeria(desde: 0, cuantos: 1, dias: AjusteCaducidad.dias, desfaseMs: desfaseLocalMs())
             guard let c = p?.capturas.first else {
-                modelo.avisar("Aún no hay capturas")
+                modelo.avisar(Lengua.t("bandeja2-sin-capturas"))
                 return
             }
             Navegacion.compartida.abrirFichero(URL(fileURLWithPath: c.ruta), titulo: c.nombre)
@@ -425,7 +425,7 @@ public struct VistaBuscar: View {
             let t = r.clase == .tarea ? r.titulo : (r.fragmento.isEmpty ? r.titulo : r.fragmento)
             UIPasteboard.general.string = t
         }
-        modelo.avisar("Copiado")
+        modelo.avisar(Lengua.t("chat-copiado"))
     }
 
     private func conservar(_ r: ResultadoBusqueda) {

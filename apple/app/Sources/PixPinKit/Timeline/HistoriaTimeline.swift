@@ -258,14 +258,14 @@ struct VistaHistoria: View {
                     Button(role: .destructive) {
                         cerrar()
                         _ = Task<Void, Never> { await modelo.borrar(m) }
-                    } label: { Label("Borrar", systemImage: "trash") }
+                    } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .contentShape(Circle())
                 }
                 .cristal(Circle(), interactivo: true)
-                .accessibilityLabel("Más")
+                .accessibilityLabel(Lengua.t("v2menus-mas"))
                 redondo("xmark", "Cerrar") { cerrar() }
             }
             .padding(.horizontal, 16)

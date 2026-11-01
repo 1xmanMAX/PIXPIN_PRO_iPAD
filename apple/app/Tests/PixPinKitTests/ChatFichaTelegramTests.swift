@@ -1,5 +1,5 @@
 // La ficha del chat al estilo Telegram (Windows 99f918a, 2439c5c, 8c92ba4 y
-// bd8ac36; Mac `CajaDelChatTests`): los proyectos en su primera pestana, las
+// bd8ac36; Mac `CajaDelChatTests`): sin la pestana de los proyectos (Mac 99d1dbe), las
 // fotos de las notas ricas en «Fotos», lo mas nuevo primero, los meses, las
 // negritas de lo buscado y el teclado. Y la mezcla del motor de audio de
 // Windows por la que graban ahora la voz y la clase (`Voz/MezclaVoz.swift`).
@@ -20,24 +20,21 @@ private func carpetaFicha(_ nombre: String) throws -> URL {
 final class ChatFichaTelegramTests: XCTestCase {
     // MARK: Lo del nucleo
 
-    func testLaFichaSeAbreEnLosProyectosYMarcaElDeEsteChat() throws {
-        let carpeta = try carpetaFicha("proyectos")
+    func testLaFichaSeAbreEnLaGaleriaSinProyectos() throws {
+        // Sin la pestana «Proyectos» (Windows e16087a, Mac 99d1dbe): la
+        // primera con algo, y en un chat sin hojas, «Todo».
+        let carpeta = try carpetaFicha("sin-proyectos")
         defer { try? FileManager.default.removeItem(at: carpeta) }
         let nucleo = try Nucleo.abrir(raiz: carpeta.path, nombreDelAparato: "iPad")
         let chat = try nucleo.crearChat(nombre: "Casa Lima").id
-        let otro = try nucleo.crearChat(nombre: "Puente Sur").id
+        _ = try nucleo.crearChat(nombre: "Puente Sur")
         _ = try nucleo.escribirNota(chat: chat, texto: "hola", respondeA: nil)
         let f = try nucleo.fichaDelChat(chat: chat, actual: nil)
-        XCTAssertEqual(f.primera, .proyectos)
-        XCTAssertEqual(f.pestanas.first?.seccion, .proyectos)
-        let p = try nucleo.proyectosDeLaFicha(chat: chat, buscado: "")
-        XCTAssertTrue(p.first { $0.ficha.id == chat }?.este == true)
-        XCTAssertFalse(p.first { $0.ficha.id == otro }?.este ?? true)
-        // Lo buscado filtra por el nombre, sin mirar mayusculas.
-        let buscados = try nucleo.proyectosDeLaFicha(chat: chat, buscado: "puente")
-        XCTAssertEqual(buscados.map(\.ficha.id), [otro])
-        // Caso negativo: los proyectos no son mensajes.
-        XCTAssertTrue(try nucleo.cosasDeLaFicha(chat: chat, seccion: .proyectos, buscado: "").isEmpty)
+        XCTAssertNotEqual(f.primera, .galeria, "sin hojas, la galeria no sale")
+        XCTAssertEqual(f.pestanas.first?.seccion, f.primera)
+        // Caso negativo: ninguna pestana lista los otros proyectos.
+        let todo = try nucleo.cosasDeLaFicha(chat: chat, seccion: .todo, buscado: "puente")
+        XCTAssertTrue(todo.isEmpty)
     }
 
     func testLasFotosDeUnaNotaRicaSalenEnFotosConSuNombre() throws {
@@ -71,10 +68,9 @@ final class ChatFichaTelegramTests: XCTestCase {
     // MARK: Lo de Swift
 
     func testLosTextosYLosMeses() {
-        XCTAssertEqual(TextosFicha.rotulo(.proyectos), "Proyectos")
-        XCTAssertEqual(TextosFicha.vacia(.proyectos), "Aún no hay proyectos")
-        XCTAssertEqual(TextosFicha.hojas(1), "1 hoja")
-        XCTAssertEqual(TextosFicha.hojas(12), "12 hojas")
+        // Sin la pestana «Proyectos» (Windows e16087a): la galeria va delante.
+        XCTAssertEqual(TextosFicha.rotulo(.galeria), "Galería")
+        XCTAssertEqual(TextosFicha.vacia(.galeria), "Las hojas del proyecto saldrán aquí")
         XCTAssertNil(TextosFicha.clase("NOTA"), "una nota es solo su texto")
         XCTAssertEqual(TextosFicha.clase("CROQUIS"), "CROQUIS")
         var c = DateComponents()

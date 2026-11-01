@@ -70,6 +70,26 @@ final class RecordatoriosHorarioTests: XCTestCase {
         XCTAssertEqual(m.asignaturas.count, 1)
     }
 
+    /// El «+» de «Nueva asignatura» (Windows `Accion::Anadir`, Mac
+    /// 2bc4982): la guarda con su aula, le crea su lista de tareas y lo dice;
+    /// repetida no anade otra.
+    func testAnadirUnaAsignaturaConElMasLeCreaSuLista() throws {
+        let (almacen, raiz) = try almacenTemporalOrganizar("horario-mas")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let m = ModeloSemana(nucleo: almacen.nucleo)
+        XCTAssertNil(m.anadir("   "), "sin nombre, nada")
+        XCTAssertEqual(m.anadir("Geometría @A-12"), "Geometría")
+        XCTAssertEqual(m.asignaturas.map(\.aula), ["A-12"])
+        XCTAssertEqual(m.aviso, "Arrastra «Geometría» a la semana")
+        let listas = try almacen.nucleo.tareas(desfaseMs: 0)
+        XCTAssertNotNil(almacen.nucleo.listaDeAsignatura(listas: listas, asignatura: "geometria"))
+        // Caso negativo: repetida (sin tildes ni mayusculas) no anade otra.
+        XCTAssertEqual(m.anadir("GEOMETRIA"), "Geometría")
+        XCTAssertEqual(m.asignaturas.count, 1)
+        XCTAssertEqual(m.aviso, "«Geometría» ya está en la lista")
+        XCTAssertNil(m.error)
+    }
+
     // MARK: La llamada
 
     func testVolverALlamarYColgarSola() {

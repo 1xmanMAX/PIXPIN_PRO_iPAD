@@ -133,8 +133,7 @@ final class AsistenteIPadNubeTests: XCTestCase {
     }
 
     private func ajustes(_ motor: String) -> AjustesIa {
-        AjustesIa(motor: motor, modelo: "", pensar: false, respaldoLocal: false, mejorVista: false,
-                  documentosALaNube: "", carpetaModelos: "", puertoUsuario: 9)
+        AjustesIa(motor: motor, pensar: false, documentosALaNube: "")
     }
 
     func testHablarConClaudeConLaClaveDelLlavero() throws {
@@ -143,11 +142,10 @@ final class AsistenteIPadNubeTests: XCTestCase {
         XCTAssertTrue(iaHayClave(proveedorId: "claude"))
         let enmascarada = try XCTUnwrap(iaClaveEnmascarada(proveedorId: "claude"))
         XCTAssertFalse(enmascarada.contains("PRUEBA1234567890"), "nunca se ensena entera: \(enmascarada)")
-        guard case let .nube(proveedor, _, modelo, conClave) = iaQueMotor(ajustes: ajustes("claude")) else {
-            return XCTFail("la nube")
-        }
-        XCTAssertEqual(proveedor, "claude")
-        XCTAssertTrue(conClave)
+        let motor = iaQueMotor(ajustes: ajustes("claude"))
+        let modelo = motor.modelo
+        XCTAssertEqual(motor.proveedor, "claude")
+        XCTAssertTrue(motor.conClave)
         let tandas = TandasDelAsistente()
         let oyente = OyenteDelAsistente(alTexto: { tandas.meter($0) })
         let corte = CorteIa.nuevo()
@@ -184,7 +182,7 @@ final class AsistenteIPadNubeTests: XCTestCase {
         var a = try almacen.nucleo.ajustes()
         a.asistenteMotor = "claude"
         try almacen.nucleo.guardarAjustes(nuevos: a)
-        let modelo = ModeloAsistente(almacen: almacen, puertoLlama: 9, usarApple: false)
+        let modelo = ModeloAsistente(almacen: almacen, usarApple: false)
         // Sin clave: la burbuja lo dice y la vista ofrece ponerla.
         XCTAssertTrue(LlaveroDelSistema.instalar(LlaveroDelSistema.dePruebas))
         try? iaBorrarClave(proveedorId: "claude")
@@ -211,13 +209,17 @@ final class AsistenteIPadNubeTests: XCTestCase {
     func testElegirElMotorCambiaLosAjustes() async throws {
         let dir = try carpetaDePrueba("asistente-motor")
         let almacen = try Almacen(raiz: dir, nombreDelAparato: "iPad de prueba")
-        let modelo = ModeloAsistente(almacen: almacen, puertoLlama: 9, usarApple: false)
+        let modelo = ModeloAsistente(almacen: almacen, usarApple: false)
         _ = await modelo.elegirMotor("deepseek")
         XCTAssertEqual(try almacen.nucleo.ajustes().asistenteMotor, "deepseek")
         XCTAssertEqual(modelo.motorElegido, "deepseek")
-        // Local sin Apple Intelligence: no hay nadie y se dice como tenerlo.
+        // Sin modelo local (Windows f86732c, Mac 9d9acf2): lo vacio sale como
+        // la nube, y sin clave ni Apple Intelligence se dice que falta.
+        XCTAssertTrue(LlaveroDelSistema.instalar(LlaveroDelSistema.dePruebas))
+        try? iaBorrarClave(proveedorId: "claude")
+        try? iaBorrarClave(proveedorId: "deepseek")
         let nadie = await modelo.elegirMotor("")
-        XCTAssertEqual(nadie, .ninguno)
+        guard case .nube(_, conClave: false) = nadie else { return XCTFail("la nube sin clave: \(nadie)") }
         XCTAssertTrue(nadie.faltaClave)
         XCTAssertTrue(ModeloAsistente.textoSinMotor.contains("clave"))
     }

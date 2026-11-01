@@ -102,7 +102,7 @@ struct BotonSincronizar: View {
         .overlay(alignment: .topTrailing) {
             if estado.fallo { MarcaDeFallo().offset(x: 3, y: -3).allowsHitTesting(false) }
         }
-        .accessibilityLabel("Sincronizar")
+        .accessibilityLabel(Lengua.t("ajustes2-sec-sincro"))
         .accessibilityValue(estado.desde != nil ? "Sincronizando" : estado.fallo ? "Falló la última vez" : "")
     }
 

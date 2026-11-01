@@ -86,8 +86,8 @@ enum FigurasChat {
             }.value
             switch r {
             case let .success(guardada?): c.avisar("Guardada en tus figuras como «\(guardada)»")
-            case .success(nil): c.avisar("Ese lienzo está vacío: no hay nada que guardar")
-            case .failure: c.avisar("No se pudo: mira el registro de PixPin")
+            case .success(nil): c.avisar(Lengua.t("chat-figura-vacia"))
+            case .failure: c.avisar(Lengua.t("chat-no-se-pudo"))
             }
         }
     }
@@ -126,7 +126,7 @@ enum FigurasChat {
                 Navegacion.compartida.irAlChat(chat)
                 empezar?("Mejora la figura «\(nombre)»: ")
             case .failure:
-                avisar("No se pudo: mira el registro de PixPin")
+                avisar(Lengua.t("chat-no-se-pudo"))
             }
         }
     }
@@ -411,7 +411,7 @@ struct VistaFiguras: View {
             .searchable(text: $modelo.consulta, placement: .toolbar, prompt: "Buscar figuras")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar", action: cerrar).keyboardShortcut(.cancelAction)
+                    Button(Lengua.t("pin-cerrar"), action: cerrar).keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
@@ -426,7 +426,7 @@ struct VistaFiguras: View {
                     ScrollView { panel.padding(20) }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Cerrar") { modelo.verPrevia = false }
+                                Button(Lengua.t("pin-cerrar")) { modelo.verPrevia = false }
                             }
                         }
                 }

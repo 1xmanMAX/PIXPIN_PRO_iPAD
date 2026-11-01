@@ -80,8 +80,8 @@ struct HojaNombre: View {
                 .onSubmit(aceptar)
             HStack {
                 Spacer()
-                Button("Cancelar") { cerrar() }.keyboardShortcut(.cancelAction)
-                Button("Guardar", action: aceptar)
+                Button(Lengua.t("chat-cancelar-caja")) { cerrar() }.keyboardShortcut(.cancelAction)
+                Button(Lengua.t("chat-letra-guardar"), action: aceptar)
                     .keyboardShortcut(.defaultAction)
                     .disabled(limpio.isEmpty)
             }
@@ -159,7 +159,7 @@ struct SeccionTusAparatos: View {
         }
         .confirmationDialog("¿Salir del grupo?", isPresented: $saliendo) {
             Button("Salir", role: .destructive) { Task { await sincro.salirDelGrupo() } }
-            Button("Cancelar", role: .cancel) {}
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: {
             Text("Este aparato dejará de sincronizarse con los demás. No se borra nada. Si vuelves a "
                 + "unirte, la primera vez te preguntará por lo que haya cambiado en los dos lados.")

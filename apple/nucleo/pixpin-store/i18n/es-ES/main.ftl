@@ -194,16 +194,6 @@ chat-ayer = Ayer
 chat-buscar = Buscar
 chat-adjuntar = Adjuntar
 chat-fijado = Mensaje fijado
-chat-sistema-titulo = Del sistema · solo viaja a tus aparatos
-chat-sistema-letras = Letras de planos
-chat-sistema-figuras = Figuras
-chat-sistema-automatizaciones = Automatizaciones
-chat-sistema-otros = Otros
-chat-sistema-quitar-letra = Quitar la letra
-chat-sistema-figuras-menu = Figuras guardadas del lienzo
-chat-sistema-figuras-aviso = Las figuras guardadas se usan desde el menú de figuras del lienzo
-chat-sistema-automatizaciones-menu = Automatizaciones (en Ajustes → Asistente)
-chat-sistema-memoria = Memoria
 chat-sistema-memoria-menu = Memoria del asistente (abrir su carpeta para leerla o cambiarla)
 # El chat como el de PixPin Android (guardados/MensajesActivity.kt).
 chat-cosas = { $n ->
@@ -273,7 +263,6 @@ chat-foto-en-la-nota = Foto añadida a lo escrito: se envía todo en una sola no
 chat-sin-archivo = Este mensaje no tiene un archivo en este equipo
 chat-sin-origen = No encuentro ese lienzo en este proyecto
 chat-sin-proyectos-otros = No hay otro proyecto al que mandarlo
-chat-ajustes-bandeja = Los ajustes se abren desde el icono de PixPin en la bandeja
 chat-proyectos-lista = Los proyectos son la lista de la izquierda
 chat-no-hay-voz = Grabar notas de voz todavía no existe en Windows
 chat-no-hay-aligerar = Aligerar un PDF todavía no existe en Windows
@@ -293,7 +282,6 @@ info-fijados = Fijados
 info-buzon = Buzón
 info-videos = Vídeos
 info-enlaces = Enlaces
-info-proyectos = Proyectos
 info-resumen = { $n ->
     [one] 1 cosa
    *[other] { $n } cosas
@@ -310,8 +298,6 @@ info-vacia-voz = Las notas de voz saldrán aquí
 info-vacia-dibujos = Los dibujos del chat saldrán aquí
 info-vacia-fijados = Lo que fijes saldrá aquí
 info-vacia-buzon = El buzón está vacío
-info-vacia-proyectos = Aún no hay proyectos
-info-proyecto-este = Este chat
 info-abrir = Abrir
 info-abrir-enlace = Abrir enlace
 info-reproducir = Reproducir
@@ -553,6 +539,7 @@ chat-buscar-mensajes = { $n ->
    *[other] Mensajes · { $n }
 }
 chat-buscar-ver-mas = Ver { $n } más
+chat-buscar-en = en { $chat }
 chat-pagina-n = Página { $n }
 chat-unido-a = Unido a «{ $nombre }»
 chat-unir-nada = No hay nada que se pueda unir: solo fotos, dibujos, notas y PDF
@@ -681,6 +668,19 @@ lector-auto-menos-de-un-minuto = menos de 1 min
 lector-auto-terminado = Terminado
 lector-auto-contando = Contando las palabras…
 lector-ver-como-texto = Ver como texto (como un Word)
+# Lectura Veloz, la app de lectura rapida (27-oct-2026).
+lector-lectura-veloz = ⚡ Lectura veloz
+lector-lectura-veloz-no-instalada = Lectura Veloz no está instalada en este equipo (falta el enlace lecturaveloz://). Instálala y vuelve a probar.
+lector-lectura-veloz-no-se-pudo = No se pudo abrir Lectura Veloz: { $motivo }
+# Lectura veloz (27-oct-2026): el % junto a la opcion, la chapa de la
+# burbuja y por que no se abre, con el motivo de verdad.
+lector-lectura-veloz-con = ⚡ Lectura veloz · { $pct } %
+lector-lectura-veloz-sin-codigo = Este documento no se puede leer en Lectura Veloz: no es un archivo del chat ni una nota guardada (no tiene código de mensaje).
+lector-lectura-veloz-formato = Este documento no se puede leer en Lectura Veloz: no lee archivos «.{ $ext }».
+lector-lectura-veloz-falta-archivo = Este documento no se puede leer en Lectura Veloz: el archivo ya no está en este equipo ({ $nombre }).
+chat-lectura-veloz-chapa = Lectura veloz · { $pct } %
+# La chapa de lo que llego del escaner del movil (`escaneado`).
+chat-escaneado = Escaneado
 lector-pasando-a-texto = Pasando el PDF a texto…
 lector-texto-escaneo = Este PDF no tiene texto que se pueda sacar: seguramente es un escaneo (una foto de las hojas)
 lector-texto-cifrado = El PDF está protegido con contraseña
@@ -849,6 +849,38 @@ chat-transcribir-otra-vez = Volver a pasar a texto
 chat-transcripcion-no = No se pudo pasar a texto: no se entendió nada del audio.
 chat-letra-vacia = Esta nota todavía no tiene texto.
 chat-letra-copiada = Texto copiado, con sus minutos
+
+## Música con su letra (karaoke, 27-oct-2026)
+chat-adj-musica = Música
+musica-anadida = Canción añadida. Pulsa el lápiz para escribir o pegar su letra
+musica-anadidas = { $n } canciones añadidas
+musica-no-es-audio = «{ $nombre }» no es un audio que se pueda tocar
+musica-sin-letra = Esta canción aún no tiene letra
+musica-escribir-letra = Pulsa el lápiz para escribir o pegar la letra (vale texto normal o LRC)
+musica-sinc-primero-letra = Primero escribe o pega la letra
+musica-sinc-empieza = Pulsa Espacio (o «Marcar») justo cuando empiece cada línea
+musica-sinc-siguiente = Siguiente: { $linea }
+musica-sinc-todas = Todas marcadas. Guarda la letra.
+musica-sinc-marcar = Marcar { $n }/{ $total }
+musica-sinc-deshacer = Deshacer
+musica-sinc-guardar = Guardar
+musica-sinc-cancelar = Cancelar
+musica-sinc-guardada = Letra sincronizada
+musica-sinc-teclas = Espacio marca · Retroceso deshace · Intro guarda · Esc cancela
+musica-lrc-copiada = Letra copiada en LRC
+musica-sola-empieza = Sincronizando la letra sola: oyendo la canción…
+musica-sola-avance = Sincronizando la letra… { $pct } %
+musica-sola-bajando = Bajando el reconocedor de voz… { $pct } %
+musica-sola-parada = Sincronización parada
+musica-sola-ocupada = Ya se está sincronizando otra canción
+musica-sola-sin-reconocedor = Este equipo no puede oír la canción: falta ONNX Runtime
+musica-sola-falta-modelo = Para poner los tiempos solo, pulsa «Sincronizar sola» (los subtítulos): baja una vez el reconocedor de voz (unos 160 MB)
+musica-sola-no-se-oye = No se reconoció la letra en la canción. Sincronízala a toques con el reloj
+musica-sola-fallo = No se pudo sincronizar la letra
+musica-sola-cambio = La letra cambió mientras se sincronizaba: vuelve a pulsar «Sincronizar sola»
+musica-sola-hecha = Letra sincronizada sola ({ $n } de { $total } líneas oídas). Si alguna va mal, corrígela con el reloj
+musica-sola-hecha-poca = Letra sincronizada a ojo: solo se oyeron { $n } de { $total } líneas. Corrígela con el reloj
+
 chat-recordar-hora = Elegir la hora…
 chat-recordar-hora-a-las = Avisar a las
 chat-recordar-hora-teclas = Escribe la hora · Intro la pone · Esc la deja
@@ -872,6 +904,10 @@ chat-voz-descarga = No se pudo bajar el modelo de voz ({ $que }). Comprueba la c
 chat-voz-onnx = El motor de voz Whisper falló: { $detalle }
 chat-dictado-oyendo = Te escucho… habla y pulsa el micrófono al terminar
 chat-dictado-fallo = No se pudo dictar: { $razon }
+chat-anotar-en = Anotar en «{ $chat }»: { $texto }
+chat-anotar-donde = ¿En qué chat anoto «{ $texto }»? Elegir chat
+chat-anotar-tecla = Intro
+chat-anotado-en = Anotado en «{ $chat }»
 chat-dictado-preparando = Preparando el micrófono…
 
 # El teleprónter: el texto baja solo y uno lo lee en voz alta, grabándose.
@@ -969,7 +1005,7 @@ compartir-lector = Compartir…  (Ctrl+Mayús+S)
 compartir-boton = Compartir
 compartir-guardar = Guardar como…
 compartir-copiar = Copiar al portapapeles
-compartir-wifi = Enviar por Wi-Fi
+compartir-wifi = Por Wi‑Fi a mis aparatos
 compartir-boton-copiar = Copiar
 compartir-boton-wifi = Wi-Fi
 compartir-boton-enlace = Enlace
@@ -977,18 +1013,18 @@ compartir-enlace-pista = Lo sube a litterbox (3 días) y copia el enlace: cualqu
 compartir-enlace-subiendo = Subiendo…
 compartir-enlace-copiado = Enlace copiado · se borra en 3 días
 compartir-enlace-fallo = No se pudo subir: { $motivo }
-compartir-web = HTML
+compartir-web = Página web (HTML)
 compartir-adjuntos = Adjuntos
 compartir-pdf = PDF
-compartir-png = PNG
-compartir-jpg = JPG
-compartir-svg = SVG
+compartir-png = Imagen PNG
+compartir-jpg = Imagen JPG
+compartir-svg = Dibujo SVG
 compartir-original = Original
 compartir-originales = Originales
 compartir-editable = Editable
 compartir-texto = Texto
-compartir-csv = CSV
-compartir-pixpin = .pixpin
+compartir-csv = Tabla (CSV)
+compartir-pixpin = PixPin (.pixpin)
 compartir-dxf = DXF
 compartir-xlsx = Excel (xlsx)
 compartir-docx = Word (docx)
@@ -1073,6 +1109,25 @@ diapositivas-transiciones-no = Transiciones desactivadas (T)
 ## Chat: una pagina de un proyecto, la tarjeta del enlace, «Recibido de» y el buzon
 chat-sin-paginas = Ningún proyecto tiene páginas que adjuntar
 chat-recibido-de = Recibido de { $de }
+# Las versiones vinculadas de un chat compartido (27-oct-2026): tocar lo de
+# otra persona hace tu versión, que contesta a la suya, y la suya no cambia.
+chat-version-sola = Versión
+chat-version-sola-n = Versión { $n }
+chat-version-de = Versión de { $quien }
+chat-version-de-n = Versión { $n } de { $quien }
+chat-version-de-lo-tuyo = Versión de lo tuyo
+chat-version-de-lo-tuyo-n = Versión { $n } de lo tuyo
+chat-version-de-otro = Versión de otro mensaje
+chat-version-de-otro-n = Versión { $n } de otro mensaje
+chat-version-de-la-lista = Versión { $n } · { $quien }
+chat-version-tuya = Versión { $n } · tuya
+chat-versiones = { $cuantas ->
+    [one] 1 versión
+   *[other] { $cuantas } versiones
+  }
+chat-version-es-de = Es de { $quien }: si lo cambias, se guarda como tu versión y lo suyo no se toca
+chat-version-guardada = Se guardó como tu versión; el original no se ha tocado
+chat-version-no = No se pudo preparar tu versión
 chat-fecha-corta = { $dia } { $mes }
 chat-enlace-no-abre = No se pudo abrir el enlace
 
@@ -1454,6 +1509,9 @@ chat-figura-guardada = Guardada en tus figuras como «{ $nombre }»
 chat-figura-vacia = Ese lienzo está vacío: no hay nada que guardar
 figuras-titulo = Figuras
 figuras-buscar = Buscar una figura…
+# El interruptor ☀/☾ de los paneles de figuras: las plantillas de día o sus gemelas «(noche)».
+figuras-dia = Día
+figuras-noche = Noche
 figuras-sin-resultados = Ninguna figura tiene eso en el nombre ni en sus textos.
 figuras-de-serie = de serie
 figuras-tuya = tuya
@@ -1532,6 +1590,13 @@ ajustes-herramientas-sitio-lector = Lector
 lector-al-proyecto = Al proyecto
 lector-al-proyecto-hecho = Ya está en proyectos, con lo anotado
 lector-al-proyecto-fallo = No se pudo crear el proyecto
+
+## «Guardar» en los visores de lo abierto de fuera (modo de paso, Android 15a52aed)
+guardar-de-paso = Guardar en un chat
+guardar-de-paso-guardados = En «Mensajes guardados»
+guardar-de-paso-en = En «{ $chat }»
+guardar-de-paso-hecho = Guardado en «{ $chat }», con lo anotado
+guardar-de-paso-fallo = No se pudo guardar en el chat
 
 ## Lector de Word y libros: las cuatro letras y los cuatro grosores del movil (K16)
 lector-letra-serif = Serif
@@ -1954,6 +2019,16 @@ clase-codificador-software = el procesador
 clase-codificador-cpu = el procesador, en modo sencillo
 clase-zona-perdida = No se eligió ninguna zona: pulsa «Captura» otra vez
 clase-salvado = Lo demás se guardó: { $n } capturas
+clase-disco-poco = Queda poco sitio en el disco (menos de 2 GB)
+clase-disco-lleno = Disco casi lleno: el vídeo se cerró y el audio sigue grabándose
+clase-suspendido = El equipo se suspendió { $minutos } min; la grabación siguió al volver
+clase-recuperar-titulo = Grabación cortada
+clase-recuperar-pregunta =
+    Se cortó una grabación ({ $nombre }, { $minutos } min) en «{ $chat }».
+    Sí: Recuperar · No: Descartar · Cancelar: preguntar al volver a abrir PixPin
+clase-recuperar-sin-nada = De la grabación «{ $nombre }» solo quedó un vídeo que no se puede abrir. ¿Borrarlo?
+clase-recuperar-descartar = ¿Descartar «{ $nombre }»? Se borrará lo grabado y no se podrá recuperar.
+clase-recuperar-fallo = No se pudo recuperar «{ $nombre }». Lo grabado sigue a salvo y se volverá a ofrecer al abrir PixPin.
 clase-texto-de-fondo = Cerrar (sigue de fondo)
 clase-modo-pantalla = Pantalla y sonido
 clase-modo-capturas = Audio y capturas
@@ -1963,6 +2038,69 @@ clase-captura-entera = Captura: la pantalla entera, al instante
 clase-pista-entera = «Captura» guarda la pantalla entera en este minuto; la zona, solo un trozo
 clase-capturas-entera = Capturas: { $n } · la pantalla entera
 clase-abrir-para-estudiar = Abrir para estudiar
+clase-camara-movil = 📱 Cámara del móvil
+clase-camara-movil-n = 📱 Cámara del móvil · { $n }
+clase-camara-movil-apagada = 📱 Cámara del móvil: apagada
+clase-foto-movil = Foto del móvil · { $minuto }
+clase-clip-movil = Clip del móvil · { $minuto }
+camara-movil-tarde = Del móvil a «{ $titulo }» · { $minuto }
+# Fotos por su hora, de la PC a la grabacion del movil y colaboradores (28-oct-2026).
+aporte-captura-al-movil = Captura para la grabación del móvil
+aporte-de-la-grabacion = { $movil } graba · { $minuto }
+aporte-enviada = Enviada al móvil · { $minuto }
+aporte-pendiente = Sin conexión: se enviará al volver
+aporte-fallo = No se pudo capturar la pantalla
+chat-adjuntar-a-la-grabacion = Adjuntar a la grabación…
+chat-adjuntada-a-la-grabacion = En la grabación · { $minuto }
+chat-sin-grabacion = No hay ninguna grabación en este chat
+chat-colaboradores-todos = Que todos los del chat aporten fotos
+chat-colaboradores-nadie = Solo mis fotos en esta grabación
+clase-hora-sin-comprobar = hora sin comprobar
+baliza-movil-aislado = No aparece tu móvil, y estáis en la misma red: puede que esta Wi-Fi aísle a los aparatos (las de invitados, hotel o empresa lo hacen) o que un cortafuegos bloquee PixPin. Conecta el PC al punto de acceso del móvil, o los dos a otra Wi-Fi. Las fotos que hagas esperan en el móvil y entran en su minuto al encontrarse.
+baliza-movil-otra-red = Tu móvil está en otra red que este PC. Conéctalos a la misma Wi-Fi (o el PC al punto de acceso del móvil). Las fotos que hagas esperan en el móvil y entran en su minuto al encontrarse.
+# Reunion presencial (27-oct-2026): la camara del equipo, fotos y clips.
+clase-modo-presencial = Presencial
+clase-modo-presencial-sub = Graba el micrófono; «Foto» usa la cámara a su resolución completa
+clase-camara = Cámara: { $camara }
+clase-camara-buscando = Buscando las cámaras…
+clase-camara-ninguna = No hay cámara: Foto y Clip no funcionarán (el audio se graba igual)
+clase-foto = Foto
+clase-fotos = Fotos: { $n } · con la cámara, a resolución completa
+clase-pista-foto = «Foto» saca una foto con la cámara en este minuto; la cámara de vídeo graba un clip
+clase-foto-hecha = Foto guardada en el { $minuto }
+clase-camara-abriendo = Abriendo la cámara…
+clase-camara-lista = Cámara lista: fotos a { $medida }
+clase-camara-sin = No hay ninguna cámara conectada
+clase-camara-en-uso = La cámara la está usando otra aplicación (Teams, Zoom…): ciérrala y vuelve a probar
+clase-camara-sin-permiso = Windows no deja usar la cámara: actívala en Configuración › Privacidad › Cámara
+clase-camara-fallo = La cámara no respondió; prueba otra vez
+clase-clip-empezado = Grabando un clip con la cámara… pulsa ■ para pararlo
+clase-clip-guardado = Clip guardado en el { $minuto }
+clase-clip-corto = El clip no se pudo cerrar
+# Una sola grabación (29-oct-2026): sin modos; en la barra, Foto, Captura, Pantalla y Clip,
+# el reloj que pausa y termina, y la pantalla completa con los temas y la transcripción.
+clase-unica-sub = El sonido siempre; en la barra, Foto, Captura, Pantalla y Clip
+clase-pantalla-al-empezar = Empezar grabando la pantalla
+clase-pantalla = Pantalla
+clase-clip = Clip
+clase-pantalla-encendida = Grabando la pantalla; el audio sigue
+clase-pantalla-apagada = Pantalla apagada; el audio sigue grabándose
+clase-pista-unica = Clic en el reloj: pausa · mantenlo: terminar · mantén «Captura»: una zona
+clase-imagenes = { $n } imágenes y clips
+clase-completa-temas = Lo que voy a decir
+clase-completa-sin-temas = Sin temas: ponlos en «Temas de la reunión» antes de empezar
+clase-completa-dice = Lo que se dice
+clase-completa-sin-frases = Escuchando… las frases salen aquí en cuanto se dicen
+clase-completa-sin-escucha = La transcripción en vivo necesita la clave de Jev (TypeSafe) y el reconocedor de voz; el texto entero sale al terminar
+clase-descartar = Descartar
+clase-descartar-otra = Pulsa «Descartar» otra vez para borrar la grabación
+estudiar-clip = Vídeo de la cámara · { $duracion }
+bandeja-grabando = PixPin Max — Grabando…
+salir-grabando-titulo = Se está grabando una reunión
+salir-grabando-mensaje =
+    ¿Terminar y guardar la grabación antes de salir?
+    Sí: termina, la guarda en su chat y sale (el texto se pide luego en la nota).
+    No: sigue grabando.
 chat-estudiar-clase = Estudiar la clase
 estudiar-titulo = Estudiar la clase
 estudiar-transcripcion = Transcripción
@@ -1974,6 +2112,20 @@ estudiar-pista-teclas = Espacio reproduce · ←/→ 5 s · J/L 10 s · M marcad
 estudiar-nota-del-marcador = Escribe una nota y pulsa Intro (Esc cancela)
 estudiar-sin-marcadores = Pulsa «Marcador» o la M para apuntar algo en este minuto.
 estudiar-marcador-sin-nota = Marcador
+estudiar-repasar = Repasar en voz alta
+repaso-titulo = Repasar en voz alta
+repaso-cabecera = Repasar en voz alta · { $clase }
+repaso-explicacion = Explica la clase con tus palabras, como si se la contaras a alguien. Jev va marcando cada punto clave: ✓ lo cubres, ✗ lo dices mal, · falta, ? no queda claro. Lo que dices mal o falta lleva su minuto para volver a la clase.
+repaso-sin-puntos = Esta clase aún no tiene puntos clave. Salen de lo que Jev marca como importante al pasarla a texto, de los marcadores con nota (M) y de los temas tratados.
+repaso-recuento = { $cubiertos } de { $total } cubiertos · { $mal } mal · { $faltan } faltan · { $dudosos } dudosos
+repaso-preparando = Preparando el micrófono…
+repaso-te-escucho = Te escucho: empieza a explicar.
+repaso-pulsa-hablar = Pulsa «Empezar a hablar» (o espacio) y explica la clase.
+repaso-hablar = Empezar a hablar
+repaso-parar = Parar
+repaso-otra-vez = Empezar otra vez
+repaso-cerrar = Cerrar
+repaso-jev-fallo = Jev no contestó: los puntos se quedan como estaban.
 estudiar-marcador-guardado = Marcador guardado
 estudiar-no-se-guardo = No se pudo guardar
 estudiar-sin-texto = Aún no hay transcripción: pulsa «Pasar a texto» en la nota del chat y aparecerá aquí sola.
@@ -1985,8 +2137,11 @@ estudiar-cargando = Cargando…
 estudiar-ver-video = Ver el vídeo
 estudiar-ver-captura = Ver la captura
 estudiar-anotar = Anotar
+estudiar-ver-texto = Texto
 estudiar-fotograma-guardado = Fotograma guardado como captura: anótalo en el lienzo
 estudiar-nada-que-anotar = Aún no hay nada que anotar aquí
+estudiar-clip-movil = Vídeo del móvil · { $duracion }
+estudiar-sin-hevc = Para ver este clip falta «HEVC Video Extensions» de Microsoft Store
 anki-enviar = Enviar a Anki
 anki-pregunta-clase = ¿Qué se explicó aquí?
 anki-nada = Aquí no hay tarjetas. Escribe una por línea como «pregunta :: respuesta», o «P: …» y «R: …», o con huecos {"{{"}c1::así{"}}"}.
@@ -2762,49 +2917,30 @@ ajustes2-palabras-fabrica = Palabras de fábrica
 ajustes2-palabras-volver = De fábrica
 ajustes2-palabras-marcador = palabra, otra palabra…
 
-## Asistente local (13-oct-2026)
-asistente-titulo = Asistente local
+## Asistente (13-oct-2026; sin modelo local desde el 27-oct-2026)
 asistente-mencionar = Mencionar: el asistente o dónde dibujar
 asistente-abrir-lienzo = Abrir lienzo
 asistente-abrir-fuente = Abrir fuente
-asistente-explica = Un modelo pequeño que funciona en este PC, sin internet: contesta, dibuja en el lienzo, hace gráficas y lee el texto de PDFs escaneados y fotos. Hay que bajarlo una sola vez; se apaga solo a los 5 minutos sin usarlo y devuelve la memoria.
-asistente-modelo-normal = Qwen3.5 2B (recomendado)
-asistente-modelo-ligero = Qwen3.5 0.8B (ligero)
-asistente-detalle-normal = Dibuja y ve bien · ~2,9 GB de memoria mientras contesta
-asistente-detalle-ligero = Para equipos con poca memoria · dibuja y ve peor
-asistente-bajar = Bajar
-asistente-si-bajar = Sí, bajar
-asistente-cancelar = Cancelar
-asistente-pregunta = ¿Bajar ahora?
-asistente-bajando = Bajando
-asistente-comprobando = Comprobando
-asistente-cancelada = Descarga cancelada.
-asistente-poca-memoria = Este equipo tiene menos de 8 GB de memoria: mejor el ligero.
-asistente-listo = El asistente está listo.
 asistente-ocupado = El asistente todavía está contestando: espera o pulsa parar.
-asistente-sin-modelo = Primero baja el asistente en el chat «Asistente».
 asistente-fallo = El asistente no pudo empezar a contestar.
-ajustes-asistente-modelo = Modelo del asistente
-ajustes2-ayuda-asistente-modelo = Con motor Local. El 2B dibuja y ve mejor; el 0.8B gasta menos.
+asistente-nube-titulo = Falta la clave de la nube
+asistente-nube-explica = El asistente contesta con { $nube }: pega su clave en Ajustes → Asistente (se saca en { $pagina }). Las órdenes simples («apunta pan», «abre la galería») funcionan sin clave.
+asistente-abrir-ajustes = Abrir Ajustes
+asistente-viejos-titulo = Los modelos locales ya no se usan
+asistente-viejos-explica = El asistente contesta ahora solo con la nube (Claude o DeepSeek). Lo que bajaste para el modelo de este PC sigue ocupando { $tamano } en el disco.
+asistente-viejos-liberar = Liberar { $tamano }
+asistente-viejos-dejar = Dejarlos
+asistente-viejos-borrados = Listo: los modelos locales se borraron y el espacio quedó libre.
+asistente-viejos-no-borrados = No se pudieron borrar todos los modelos locales. Cierra lo que los use y prueba otra vez desde Ajustes → Asistente.
+ajustes2-asistente-borrar-locales = Modelos locales antiguos
+ajustes2-ayuda-asistente-borrar-locales = Lo que se bajó para el asistente local, que ya no se usa: { $tamano } en %LOCALAPPDATA%\PixPinMax\modelos.
 
 ## Asistente con la nube (13-oct-2026)
 ajustes2-sec-asistente = Asistente
-ajustes2-sec-asistente-sub = Quién contesta en el chat «Asistente»: el modelo de este PC, Claude o DeepSeek.
+ajustes2-sec-asistente-sub = Quién contesta en el chat «Asistente»: Claude o DeepSeek, con tu clave.
 ajustes2-g-asistente = Motor del asistente
 ajustes2-asistente-motor = Motor
-ajustes2-ayuda-asistente-motor = Local: gratis y sin red. Nube: con tu clave.
-ajustes2-asistente-local = Local (este PC)
-ajustes2-asistente-respaldo = Si la nube falla, seguir con el local
-ajustes2-ayuda-asistente-respaldo = Sin red, con la clave mal o sin saldo, contesta el modelo local (si está bajado) y te avisa en la respuesta.
-ajustes2-asistente-mejor-vista = Mejor vista con fotos (Gemma 4 E2B)
-ajustes2-ayuda-mejor-vista = Opcional: para describir una foto o leer lo que pone usa Gemma 4 E2B, que ve mejor. Se baja aparte ({ $tamano }) desde el chat «Asistente» y ocupa ~3,7 GB de memoria mientras mira.
-ajustes2-ayuda-mejor-vista-lista = Bajado. Se usa solo para mirar fotos; para lo demás sigue el de siempre, y nunca los dos a la vez.
-asistente-vista-titulo = Mejor vista con fotos
-asistente-vista-explica = Gemma 4 E2B lee el texto de las fotos y entiende escenas mejor que el modelo de siempre. Se usa solo cuando le pides mirar una foto; para lo demás sigue el de siempre, y nunca están los dos cargados a la vez.
-asistente-modelo-vista = Gemma 4 E2B (mejor vista)
-asistente-detalle-vista = Lee fotos y escenas mejor · ~3,7 GB de memoria mientras mira
-asistente-ahora-no = Ahora no
-asistente-vista-lista = La mejor vista con fotos está lista.
+ajustes2-ayuda-asistente-motor = Contesta por internet con tu clave: Claude Haiku o DeepSeek.
 asistente-confirmar-si = Sí
 asistente-confirmar-no = No
 asistente-otro = Otro…
@@ -2829,7 +2965,7 @@ asistente-receta-borrar = Borrar la receta
 asistente-receta-editando-nombre = Nombre de la receta «{ $nombre }» · Entrar guarda · Esc cancela
 asistente-receta-editando-pedido = Pedido de la receta «{ $nombre }» · Entrar guarda · Esc cancela
 ajustes2-asistente-docs-nube = Tus documentos y la nube
-ajustes2-ayuda-asistente-docs-nube = Con Claude o DeepSeek, lo que el asistente encuentre en tus PDF, notas y chats sale por internet para contestarte. Con el modelo local nunca sale del PC.
+ajustes2-ayuda-asistente-docs-nube = Con Claude o DeepSeek, lo que el asistente encuentre en tus PDF, notas y chats sale por internet para contestarte.
 ajustes2-docs-nube-preguntar = Preguntar
 ajustes2-docs-nube-si = Permitir
 ajustes2-docs-nube-no = No permitir
@@ -2872,7 +3008,7 @@ ajustes2-automatizacion-otro-aparato = corre en { $aparato }
 ajustes2-automatizacion-rota = No se entiende: { $motivo }
 ajustes2-automatizacion-borrar = ¿Borro la automatización «{ $nombre }»? No se puede deshacer.
 ajustes-asistente-pensar = Pensar antes de contestar
-ajustes2-ayuda-asistente-pensar = Antes de actuar, el asistente piensa y escribe lo que entendió; lo que piensa se ve, plegable, encima de su respuesta. Pensar tarda (con el modelo de este PC, minutos): en automático solo piensa en las tareas complejas, como resolver un problema, planificar o varios pasos seguidos, o si se lo pides («piénsalo», «paso a paso»).
+ajustes2-ayuda-asistente-pensar = Antes de actuar, el asistente piensa y escribe lo que entendió; lo que piensa se ve, plegable, encima de su respuesta. Pensar tarda: en automático solo piensa en las tareas complejas, como resolver un problema, planificar o varios pasos seguidos, o si se lo pides («piénsalo», «paso a paso»).
 asistente-pensar-auto = Automático (solo en tareas complejas)
 asistente-pensar-si = Siempre
 asistente-pensar-no = Nunca
@@ -2985,6 +3121,20 @@ lector-marco = Marco para imprimir (P)
 marcos-pista = Arrastra para marcar · un número: ir a ese marco · Ctrl+P: imprimir todos · Supr: quitar el último · I o Esc: salir
 marcos-imprimir = Imprimir los marcos (Ctrl+P)
 marcos-borrar = Borrar los marcos
+
+# El clic derecho en el boton del marco del riel (27-oct-2026): que imprimir
+marcos-menu-los-marcos = Imprimir los marcos ({ $n })
+marcos-menu-sin-marcos = Imprimir los marcos (aún no hay: pulsa el marco y arrastra)
+marcos-menu-entero-pdf = Imprimir el PDF entero
+marcos-menu-entero-word = Imprimir el Word entero
+marcos-menu-entero-powerpoint = Imprimir el PowerPoint entero
+marcos-menu-entero-hoja = Imprimir la hoja entera
+marcos-menu-entero-pagina = Imprimir la página entera
+marcos-menu-entero-documento = Imprimir el documento entero
+marcos-menu-entero-plano = Imprimir el plano entero
+marcos-menu-entero-modelo = Imprimir la vista del modelo
+marcos-menu-no-imprime = No se pudo imprimir el documento entero
+
 riel-marcador = Marcador (Ctrl+M)
 riel-anotar = Anotar (A)
 riel-marcos = Marcos para imprimir (I)
@@ -3043,6 +3193,7 @@ carpeta-anadida = Añadida a «{ $carpeta }» como «{ $titulo }»
 carpeta-ya-estaba = Ya está en «{ $carpeta }»
 carpeta-abrir = Abrir la carpeta
 carpeta-nueva-pagina = Nueva página
+carpeta-compartir = Compartir
 carpeta-exportar-pdf = Exportar PDF
 carpeta-exportando = Exportando el PDF…
 carpeta-exportado = PDF guardado: { $nombre }
@@ -3067,3 +3218,346 @@ carpeta-adjunto-insignia = Adjunto · no es de la grabación
 carpeta-adjuntar = Adjuntar a la clase
 carpeta-adjuntado = Adjuntado a la clase: { $nombre }
 carpeta-grabacion-pista = Pulsa una pieza para estudiarla en su minuto · «Adjuntar a la clase» suma un archivo, una foto o una nota sin mezclarlo con lo grabado
+
+## El asistente lee la web (28-oct)
+asistente-web-buscando = 🌐 buscando en la web…
+asistente-web-leyendo = 🌐 leyendo { $dominio }…
+asistente-web-leyendo-pagina = 🌐 leyendo la página…
+## Jev de TypeSafe (28-oct-2026, docs/jev.md)
+ajustes2-g-jev = TypeSafe (Jev)
+ajustes2-jev-proveedor = TypeSafe (Jev)
+ajustes2-jev-probada = funciona ({ $modelo })
+ajustes2-jev-reunion = Lo importante de clases y reuniones
+ajustes2-ayuda-jev-reunion = Al pasar una grabación a texto marca tareas, decisiones, preguntas y lo que entra en el examen. Se ven en «Estudiar la clase» y en la página compartida. Se manda cada renglón con sus vecinos y el título.
+ajustes2-jev-anki = Solo las tarjetas de Anki que valen la pena
+ajustes2-ayuda-jev-anki = Al enviar una clase a Anki deja las capturas cuyo tramo explica algo que estudiar y quita la charla. Se manda lo dicho en cada tramo.
+ajustes2-jev-urgencia = Prioridad de las tareas según el contexto
+ajustes2-ayuda-jev-urgencia = Urgente, alta, normal o baja según lo que pasa si se hace tarde, quién la espera, su hora y lo último del chat. Lo que marques tú (⏫, 🔼) manda. Se manda el texto de la tarea, su lista y los últimos mensajes de su chat.
+ajustes2-jev-modelo = Elegir el modelo según el pedido
+ajustes2-ayuda-jev-modelo = Lo fácil va al modelo rápido (Haiku, DeepSeek Flash) y lo que pide razonar, al fuerte (Sonnet, DeepSeek V4 Pro). Se manda el pedido y los tres últimos mensajes.
+clase-importante-todo = Todo
+clase-importante-tarea = Tarea
+clase-importante-decision = Decisión
+clase-importante-pregunta = Pregunta
+clase-importante-examen = Examen
+clase-importante-buscando = Buscando lo importante…
+clase-importante-nada = Nada de esto en la clase
+clase-importante-tareas = + { $n } tareas a Tareas
+clase-importante-anadidas = { $n } tareas apuntadas en el Inbox de Tareas
+tareas-prioridad-urgente = Urgente
+tareas-prioridad-alta = Alta
+tareas-prioridad-baja = Baja
+anki-jev-quitadas = Jev dejó fuera { $n } capturas sin nada que estudiar
+## Temas de la reunión (28-oct-2026, docs/jev.md)
+ajustes2-jev-temas = Temas de la reunión tratados
+ajustes2-ayuda-jev-temas = Mientras grabas una reunión con temas, lo que se oye se pasa a texto en este equipo cada 15 s y Jev marca los temas que ya se trataron. Lo que marques tú manda. Se manda el texto de cada tramo, el anterior, los temas y el título.
+ajustes2-jev-dictado = Dictar al chat
+ajustes2-ayuda-jev-dictado = Al dictar en la caja del chat (clic derecho en el micrófono), «anota en el chat de la obra que faltan tornillos» propone anotarlo en ese chat: Intro lo anota, Escape lo quita. Se manda cada frase dictada, la anterior y los nombres de tus chats recientes.
+ajustes2-jev-repaso = Repasar en voz alta
+ajustes2-ayuda-jev-repaso = En «Estudiar la clase», explica la clase de viva voz y Jev marca qué puntos clave cubres, cuáles dices mal y cuáles faltan. Se manda lo que explicas, el título y los puntos clave.
+clase-temas-ninguno = Temas de la reunión (opcional)
+clase-temas-n = Temas de la reunión · { $n }
+clase-temas-titulo = Temas de la reunión
+clase-temas-sub = Uno por línea. Mientras grabas, Jev marca los que se traten.
+clase-temas-escribe = Escribe un tema y pulsa Intro…
+clase-temas-pegar = Pegar
+clase-temas-de-lista = De una lista
+clase-temas-lista = Lista «{ $lista }»: { $n } temas
+clase-temas-sin-listas = No hay listas de tareas con algo pendiente
+clase-temas-pegados = { $n } temas añadidos
+clase-temas-nada-que-pegar = No hay texto en el portapapeles
+clase-temas-vaciar = Vaciar
+clase-temas-listo = Listo
+clase-temas-anteriores = { $n } temas pendientes de la reunión anterior
+clase-temas-tratado = ✓ Tema { $n } tratado · { $minuto }
+clase-temas-escuchando = Escuchando: Jev marca los temas que se traten
+clase-temas-sin-jev = Sin Jev (falta la clave de TypeSafe): marca los temas a mano
+clase-temas-apagado = Los temas con Jev están apagados en Ajustes: márcalos a mano
+clase-temas-sin-modelo = Sin el modelo de voz no se escucha en vivo: marca los temas a mano
+clase-temas-jev-fallo = Jev no contesta: marca los temas a mano
+clase-temas-cargado = Equipo ocupado: se escucha menos para no frenar la grabación
+clase-temas-sin-tratar = Sin tratar
+clase-temas-proxima = Pasar a la próxima reunión
+clase-temas-a-tareas = Añadir a Tareas
+clase-temas-pasados = { $n } temas esperan a la próxima reunión
+clase-temas-anadidos = { $n } temas apuntados en el Inbox de Tareas
+clase-temas-lista-de = Temas · { $nombre }
+## Lo que se oye en la reunión (29-oct-2026, docs/jev.md, «En la reunión»)
+ajustes2-jev-tareas-dichas = Tareas dichas en la reunión
+ajustes2-ayuda-jev-tareas-dichas = Mientras grabas una reunión, «yo me encargo de mandar la cotización el viernes» sale en la barra como tarea propuesta, con su fecha y su urgencia. Solo se apunta en Tareas si la aceptas. Se manda cada frase con las dos de antes y el título.
+ajustes2-jev-urgencia-en-vivo = Urgencia de las tareas dicha en la reunión
+ajustes2-ayuda-jev-urgencia-en-vivo = «Esto es para hoy» sube la prioridad o cambia la fecha de una tarea pendiente de este chat o del Inbox. Se aplica sola y se puede deshacer en la barra. Se manda cada frase y el texto de hasta 8 tareas.
+ajustes2-jev-tema-olvidado = Avisar del tema olvidado
+ajustes2-ayuda-jev-tema-olvidado = Con «Duración prevista» en Preparar, avisa cerca del final (o si se están despidiendo) de los temas de la agenda que aún no se trataron. Se manda cada frase y los temas.
+ajustes2-jev-tiempo-por-tema = Minutos de cada tema
+ajustes2-ayuda-jev-tiempo-por-tema = Cuánto se habló de cada tema de la agenda, en «Estudiar la clase» y en la página compartida. Se manda cada frase y los temas.
+ajustes2-jev-decisiones = Decisiones de la reunión
+ajustes2-ayuda-jev-decisiones = «Queda decidido: adelantamos el pedido» se apunta con su minuto (no «podríamos…»). Se ve en «Estudiar la clase» y en la página compartida. Se manda cada frase.
+ajustes2-jev-preguntas-pendientes = Preguntas sin respuesta
+ajustes2-ayuda-jev-preguntas-pendientes = Las preguntas que nadie contestó en la reunión, al final en «Estudiar la clase», para pasarlas a Tareas. Se manda cada frase y las preguntas aún abiertas.
+ajustes2-jev-fechas-al-horario = Fechas dichas, al horario
+ajustes2-ayuda-jev-fechas-al-horario = «Nos vemos el martes a las 3» sale en la barra como evento propuesto; si lo aceptas, va a Tareas con su hora y se ve en el Horario. Se manda cada frase.
+clase-vivo-tarea = Tarea
+clase-vivo-evento = Evento
+clase-vivo-deshacer = Deshacer
+clase-vivo-decision = Decisión apuntada · { $minuto }
+clase-vivo-tarea-apuntada = Tarea apuntada en el Inbox de Tareas
+clase-vivo-evento-apuntado = Evento apuntado en Tareas (se ve en el Horario)
+clase-vivo-deshecho = Deshecho: la tarea vuelve a como estaba
+clase-vivo-no-se-apunto = No se pudo apuntar: mira Tareas
+clase-vivo-falla = Jev no contesta: por ahora no se propone nada
+clase-vivo-queda-poco = Quedan { $minutos } min y falta: { $temas }
+clase-vivo-cumplido = Se pasó la hora y falta: { $temas }
+clase-vivo-cierran = Se están despidiendo y falta: { $temas }
+clase-vivo-fecha-nueva = ahora para el { $fecha }
+clase-vivo-prioridad-normal = Normal
+clase-vivo-duracion = Duración prevista
+clase-vivo-duracion-n = ⏱ { $minutos } min
+clase-acta-decisiones = Decisiones
+clase-acta-preguntas = Preguntas sin respuesta
+clase-acta-propuestas = Propuestas sin aceptar
+clase-acta-aceptar = Aceptar
+clase-acta-aceptada = Apuntada en Tareas
+clase-acta-anadidas = { $n } preguntas apuntadas en el Inbox de Tareas
+
+# --- Textos que estaban escritos en el codigo -------------------------------
+# El aviso flotante del asistente (ventana_chat/aviso_asistente.rs)
+aviso-ia-abrir = Abrir
+aviso-ia-si = Sí
+aviso-ia-no = No
+aviso-ia-permiso = 🔐 Necesito tu permiso: { $pregunta }
+    
+    Si no contestas, no lo hago.
+# Los turnos del asistente que siguen con el chat cerrado (asistente/de_fondo.rs)
+ia-fondo-titulo = 🤖 Asistente
+ia-fondo-sigue = «continúa»
+ia-fondo-sigue-fuera = «@asistente continúa»
+ia-fondo-otra-vez = ↻ PixPin se cerró antes de que acabara. Lo retomo desde el principio en la respuesta de abajo.
+ia-fondo-ya-actuo = Algunos pasos ya estaban hechos, así que no lo repito solo (se harían dos veces). Escribe { $sigue } y sigo desde aquí.
+ia-fondo-ya-se-retomo = Ya lo había retomado una vez y volvió a cortarse, así que no insisto. Escribe { $sigue } si quieres que lo intente otra vez.
+ia-fondo-viejo = Ha pasado demasiado para retomarlo solo. Escribe { $sigue } si aún lo quieres.
+ia-fondo-sin-pregunta = No encuentro tu pedido (¿se borró?), así que no puedo retomarlo.
+ia-fondo-no-se-pudo = No he podido retomarlo: { $aviso }
+ia-fondo-no-empezo = no pude empezar a contestar.
+ia-fondo-cortado = ⚠️ PixPin se cerró antes de que acabara esto. { $porque }
+ia-fondo-sigo-en-el-chat = 💬 Lo sigo en el chat.
+ia-fondo-sigo-de-fondo = ⏳ Sigo con tu pedido aunque se cerró el chat. Te aviso al acabar.
+ia-fondo-pregunta = ❓ Necesito que me contestes en el chat: { $pregunta }
+    
+    Pulsa «Abrir». Si no contestas, sigo con lo más seguro.
+# La ficha de una leccion (lecciones/ficha.rs, dictar.rs, adjuntos.rs)
+leccion-ventana = Lección
+leccion-ventana-nueva = Nueva lección
+leccion-titulo = 💡 Lección
+leccion-titulo-nueva = 💡 Nueva lección
+leccion-tipo-leccion = 💡 Lección
+leccion-tipo-error = ⚠️ Error
+leccion-tipo-acierto = ✅ Acierto
+leccion-gravedad-leve = Leve
+leccion-gravedad-importante = Importante
+leccion-gravedad-grave = Grave
+leccion-sin-proyecto = Sin proyecto (chat general)
+leccion-foto-ilegible = No se pudo leer esa foto
+leccion-adjunto-no-esta = Ese archivo aún no está en este equipo
+leccion-galeria = 🖼 Galería
+leccion-guardar = Guardar
+leccion-pista-titulo = ¿Qué aprendiste? Escríbelo o díctalo de corrido
+leccion-se-parece = Se parece a una que ya tienes
+leccion-paso-otra-vez = 🔁 Pasó otra vez
+leccion-area = Área
+leccion-etiquetas = Etiquetas
+leccion-anadir-etiqueta = + etiqueta
+leccion-menos-detalle = ▴  Menos detalle
+leccion-mas-detalle = ▾  Qué pasó, por qué y qué haré distinto
+leccion-que-paso = Qué pasó
+leccion-por-que = Por qué pasó
+leccion-causas = Causas (un toque)
+leccion-proxima = La próxima vez… (si pasa X, haré Y)
+leccion-referencias = Palabras para encontrarla (separadas por comas)
+leccion-relacionadas = Relacionadas
+leccion-volvio-a-pasar = 🔁 Me volvió a pasar
+leccion-volvio-a-pasar-n = 🔁 Me volvió a pasar (van { $veces })
+leccion-mic-escuchando = 🎙️ Te escucho… pulsa el micrófono para terminar
+leccion-mic-sin-dictado = No hay dictado en este equipo: escribe la lección
+leccion-mic-sin-texto = No se entendió nada
+leccion-mic-no-pasa = No se pudo pasar a texto
+leccion-mic-corto = Demasiado corto: mantén el micrófono un poco más
+leccion-audio = 🎙 Audio
+leccion-audio-abriendo = 🎙 Abriendo…
+leccion-audio-guardando = 🎙 Guardando…
+leccion-audio-parar = ⏹ Parar { $duracion }
+leccion-audio-sin-microfono = No se pudo usar el micrófono
+leccion-audio-corto = Muy corto: no se guardó
+leccion-audio-no-guarda = No se pudo guardar el audio
+# El horario: la llamada de una evaluacion y la rejilla (horario.rs, horario/panel.rs)
+horario-evaluacion-en = { $dias ->
+        [1] mañana
+       *[other] en { $dias } días
+    }
+horario-evaluacion-recuerda = Recuerda: { $que }, { $en }, { $cuando }
+horario-evento-en = { $evento } en { $lugar }
+horario-dia-0 = Lun
+horario-dia-1 = Mar
+horario-dia-2 = Mié
+horario-dia-3 = Jue
+horario-dia-4 = Vie
+horario-dia-5 = Sáb
+horario-dia-6 = Dom
+# La Jump List del icono de la barra de tareas (lista_del_icono.rs)
+lista-icono-capturar = Capturar
+lista-icono-capturar-largo = Capturar una zona de la pantalla
+lista-icono-mensajes = Mensajes guardados
+lista-icono-mensajes-largo = Abrir Mensajes guardados
+lista-icono-proyectos = Proyectos
+lista-icono-proyectos-largo = Ver tus proyectos
+lista-icono-sincronizar = Sincronizar
+lista-icono-sincronizar-largo = Sincronizar con tus aparatos
+lista-icono-recientes = Proyectos recientes
+lista-icono-proyecto-largo = Abrir el proyecto { $nombre }
+# Los visores de planos, modelos y croquis 3D (plano_cad.rs, modelo_bim.rs, croquis3d.rs).
+# La tecla de cada menu la pone el codigo detras de un tabulador.
+cad-plano-abriendo = Abriendo el plano…
+cad-plano-vacio = El plano no tiene nada que dibujar
+cad-plano-error = No se pudo abrir el plano
+cad-plano-pista-acotar = Clic en los puntos para medir · Doble clic o Intro: terminar · Esc: salir
+cad-plano-todo = Ver todo el plano
+cad-tema = Fondo claro u oscuro
+cad-acotar = Acotar plano
+cad-borrar-cotas = Borrar las cotas
+cad-encima = Siempre encima
+cad-cerrar = Cerrar
+cad-tres = Ver en 3D
+cad-marcos = Marcos para imprimir
+cad-imprimir = Imprimir…
+cad-exportar = Exportar (HTML, PDF, PNG, DXF…)…
+cad-borrar-marcos = Borrar los marcos
+cad-plano-pista-marcos = Arrastra para marcar lo que se imprime · Ctrl+P: imprimir · Supr: quitar el último · Esc: salir
+cad-plano-marcador = Marcador aquí
+cad-anotar = Anotar
+cad-sin-dibujo-civil = { $n } objetos de Civil 3D se guardaron sin su dibujo: guárdalo con PROXYGRAPHICS = 1 o exporta a LandXML
+cad-letras = Letras del plano…
+cad-letras-faltan = Este plano pide letras que no están; sus textos salen con otras parecidas y pueden no caber en sus recuadros:
+cad-letras-no-falta = No falta ninguna letra que el plano diga por su nombre.
+cad-letras-donde = Las SHX suelen estar en C:\Program Files\Autodesk\AutoCAD 20xx\Fonts o junto al plano que te pasaron;
+    las TrueType, en C:\Windows\Fonts. Las que añadas aquí mandan sobre las de AutoCAD, Windows y PixPin.
+cad-letras-anadir = Añadir letras (SHX, TTF, OTF, TTC)…
+cad-letras-quitar = Quitar las mías ({ $n })
+cad-faltan-letras = Faltan { $n } letras del plano: pulsa Aa arriba para añadirlas
+cad-releyendo = Leyendo el plano con tus letras…
+cad-boton-mover = Mover (arrastrar)
+cad-boton-marcador = Marcador
+cad-boton-anotar = Anotar
+cad-boton-letras = Letras del plano
+cad-corte = Caja de sección
+cad-capas = Niveles y categorías
+cad-boton-pantalla = Pantalla completa
+cad-boton-guardar = Guardar en un chat
+cad-modelo-abriendo = Abriendo el modelo…
+cad-modelo-vacio = El modelo no tiene nada que dibujar
+cad-modelo-error = No se pudo abrir el modelo
+cad-modelo-todo = Ver todo el modelo
+cad-aislar = Aislar lo elegido
+cad-niveles = NIVELES
+cad-categorias = CATEGORÍAS
+cad-sin-nivel = Sin nivel
+cad-mostrar-todo = Mostrar todo
+cad-aristas = Aristas
+cad-planta = Vista en planta
+cad-altura-corte = Corte
+cad-modelo-pista = Arrastrar: girar · Derecho: mover · Rueda: acercar · Clic: ver que es · Otro clic: aislarlo
+cad-modelo-marcador = Marcador aquí (con el corte y lo oculto)
+cad-imprimir-marcos = Imprimir los marcos…
+cad-modelo-pista-marcos = Arrastra para marcar lo que se imprime · Ctrl+P: imprimir · Supr: quitar el último · Los números: ir a su vista · Esc: salir
+cad-modelo-pista-anotar = Lo anotado solo se ve en la vista de este marcador
+cad-modelo-anotar = Anotar sobre esta vista
+cad-croquis-abriendo = Abriendo el croquis…
+cad-croquis-vacio = El croquis está vacío
+cad-croquis-error = No se pudo abrir el croquis
+cad-croquis-todo = Ver todo el croquis
+cad-croquis-capas = Capas
+cad-croquis-grupos = GRUPOS
+cad-croquis-tipos = TIPOS
+cad-croquis-todo-corto = Todo
+cad-croquis-pista = Arrastrar: girar · Derecho: mover · Rueda: acercar · 1–9: vistas guardadas
+# La pagina HTML de un plano exportado (plano_cad/exportar.rs)
+cad-web-todo = Ver todo
+cad-web-tema = Claro / oscuro
+cad-web-capas = Capas
+cad-web-grosores = Grosores
+cad-web-anotaciones = Anotaciones
+cad-web-todas = Todas
+cad-web-ninguna = Ninguna
+cad-web-sin-soporte = Este navegador no sabe descomprimir el plano: ábrelo con Edge, Chrome, Firefox o Safari recientes.
+cad-web-pista = Rueda: acercar · Arrastrar: mover · Doble clic: ver todo · F, B, L
+# El membrete de un plano impreso (plano_cad/imprimir.rs)
+lamina-proyecto = PROYECTO
+lamina-lamina = LÁMINA
+lamina-titulo = TÍTULO
+lamina-dibujo = DIBUJÓ
+lamina-escala = ESCALA
+lamina-sin-escala = Sin escala
+lamina-fecha = FECHA
+lamina-unidades = UNIDADES
+lamina-opcion = Lámina
+lamina-con-membrete = Con marco y membrete
+lamina-sin-marco = Sin marco
+# Sincronizar en segundo plano, pedido desde Flow o el asistente (sincronizar/en_fondo.rs)
+sinc-fondo-solo = Este PC no tiene a nadie más en el grupo: únelo en Sincronizar
+sinc-fondo-no-es-del-grupo = Ese aparato ya no está en el grupo
+sinc-fondo-aparatos = { $n } aparatos
+sinc-fondo-sincronizando = Sincronizando con { $quien }…
+sinc-fondo-ya-en-marcha = Ya se está sincronizando: espera a que acabe
+sinc-fondo-fallo = No se pudo sincronizar: { $error }
+# Leer en voz (leer_en_voz.rs)
+lector-voz-en-linea = en línea
+# Quien pide en el chat cuando lo hace una automatizacion (automatizaciones/motor.rs)
+auto-origen = Automatización
+# El asistente de la nube sin clave (asistente/nube.rs)
+ia-nube-falta-la-clave = Falta la clave de { $proveedor }: pégala en Ajustes → Asistente (se saca en { $pagina }).
+# Los campos de una figura que se alarga (ventana_editor/figuras/ventana.rs)
+figuras-ventana-no-es-numero = «{ $texto }» no es un número
+figuras-ventana-mes-mal = «{ $texto }»: escribe el mes como 2026-11
+# Los nombres de las teclas que se pintan en las chapitas
+tecla-intro = Intro
+tecla-supr = Supr
+# Lo que dicen las tarjetas del asistente al acabar sin texto, y el titulo de un croquis
+ia-fondo-hecho = ✅ Hecho.
+ia-hecho = Hecho.
+croquis-titulo = Croquis { $id }
+# El aviso de donde se abren los ajustes (ventana_chat/asistente.rs; ya estaba en apple/nucleo)
+chat-ajustes-bandeja = Los ajustes se abren desde el icono de PixPin en la bandeja
+# El estado de las IA: los puntitos de junto al boton de sincronizar del chat
+# (1-nov-2026). «Claude · funciona · hace 3 min».
+ia-estado-funciona = funciona
+ia-estado-sin-clave = sin clave
+ia-estado-desconocido = aún sin comprobar
+ia-estado-clave-mala = la clave no es válida ({ $codigo })
+ia-estado-sin-saldo = la cuenta no tiene saldo
+ia-estado-limite = demasiadas peticiones o cuota agotada
+ia-estado-red = sin conexión
+ia-estado-servidor = el servicio falla ({ $codigo })
+ia-estado-otro = no contesta bien ({ $codigo })
+ia-estado-comprobando = comprobando…
+ia-estado-hace-nada = ahora mismo
+ia-estado-hace-min = hace { $n } min
+ia-estado-hace-horas = hace { $n } h
+ia-estado-pista = Clic: comprobar ahora o ir a las claves
+ia-estado-comprobar = Comprobar ahora
+ia-estado-claves = Claves en Ajustes → Asistente
+ia-estado-sin-ajustes = Los ajustes se abren desde el icono de PixPin en la bandeja
+
+## El mes dentro de una fecha («5 de octubre»), aparte del mes suelto (chat-mes-*):
+## en ruso y otros idiomas con casos va en genitivo («5 октября»). Si un idioma
+## no las trae, se usa su chat-mes-*.
+chat-mes-dia-1 = enero
+chat-mes-dia-2 = febrero
+chat-mes-dia-3 = marzo
+chat-mes-dia-4 = abril
+chat-mes-dia-5 = mayo
+chat-mes-dia-6 = junio
+chat-mes-dia-7 = julio
+chat-mes-dia-8 = agosto
+chat-mes-dia-9 = septiembre
+chat-mes-dia-10 = octubre
+chat-mes-dia-11 = noviembre
+chat-mes-dia-12 = diciembre

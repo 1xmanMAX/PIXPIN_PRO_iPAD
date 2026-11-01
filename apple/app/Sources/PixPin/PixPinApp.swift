@@ -38,6 +38,9 @@ struct PixPinApp: App {
         WindowGroup {
             RaizIPad(entorno: entorno)
                 .conVentanasDeVisor()
+                // El idioma de la app (`Lengua`, los catorce de Windows): el
+                // arabe de derecha a izquierda y las fechas en su lengua.
+                .idiomaDeLaApp()
         }
         .onChange(of: fase, initial: true) { _, nueva in
             switch nueva {
@@ -52,6 +55,7 @@ struct PixPinApp: App {
         // Un visor en su propia ventana (Stage Manager).
         WindowGroup(id: VentanasDeVisor.grupo, for: PeticionVentana.self) { $peticion in
             VentanaDeVisor(peticion: peticion, entorno: entorno)
+                .idiomaDeLaApp()
         }
     }
 }

@@ -112,9 +112,9 @@ struct EditorAutomatizacion: View {
                         .lineLimit(2)
                 }
                 Spacer()
-                Button("Cancelar") { cerrar() }
+                Button(Lengua.t("chat-cancelar-caja")) { cerrar() }
                     .keyboardShortcut(.cancelAction)
-                Button("Guardar") {
+                Button(Lengua.t("chat-letra-guardar")) {
                     guardando = true
                     Task {
                         let error = await guardar(ficha)

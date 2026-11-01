@@ -143,7 +143,7 @@ private struct BarraEstudiar: View {
             }
                 .help("Anotar (A)")
             Button { m.compartir() } label: { Image(systemName: "square.and.arrow.up") }
-                .help("Compartir")
+                .help(Lengua.t("compartir-titulo"))
         }
         // La luna de la barra fuerza el oscuro; si no, manda el sistema.
         .modifier(NocheDelVisor(activo: noche.activo))
@@ -568,7 +568,7 @@ final class ModeloEstudiar: ObservableObject {
             let leida = await Task.detached(priority: .userInitiated) {
                 try? nucleo.grabacionParaCompartir(chat: chat, mensaje: id)
             }.value
-            guard var g = leida else { return avisar("No se pudo: mira el registro de PixPin") }
+            guard var g = leida else { return avisar(Lengua.t("chat-no-se-pudo")) }
             if g.cuando > 0 { g.fecha = PrepararCompartir.fechaDeGrabacion(g.cuando) }
             let p = await PrepararCompartir.deGrabacion(g, chat: chat, almacen: almacen)
             HojaCompartir.abrir(p)
@@ -1501,7 +1501,7 @@ private struct ListaDeSenales: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Cancelar")
+                    .accessibilityLabel(Lengua.t("chat-cancelar-caja"))
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 40)
