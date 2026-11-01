@@ -706,6 +706,8 @@ extension ControladorTintaHoja: RielDeTinta {
 struct RielHojaIPad: View {
     let c: any RielDeTinta
     @ObservedObject var modelo: ModeloLectorIPad
+    /// En el iPhone las herramientas van abajo (`BarraTintaAbajoHoja`).
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
@@ -715,6 +717,14 @@ struct RielHojaIPad: View {
                         modelo.poniendoMarca.toggle()
                     }
                     .keyboardShortcut("m", modifiers: .command)
+                    // Mantener: quitar los marcadores (Android).
+                    .contextMenu {
+                        if !modelo.marcas.isEmpty {
+                            Button(role: .destructive) { c.quitarMarcas() } label: {
+                                Label("Quitar los marcadores", systemImage: "bookmark.slash")
+                            }
+                        }
+                    }
                 }
                 if c.conLapiz {
                     BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
@@ -723,8 +733,8 @@ struct RielHojaIPad: View {
                     }
                 }
             }
-            .modifier(FondoRielHoja())
-            if modelo.anotando { herramientas }
+            .modifier(FondoRielHoja(forma: Capsule()))
+            if modelo.anotando, clase != .compact { herramientas }
             if c.conMarcadores, !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
@@ -796,11 +806,34 @@ struct RielHojaIPad: View {
     }
 }
 
-private struct FondoRielHoja: ViewModifier {
+private struct FondoRielHoja<Forma: Shape>: ViewModifier {
+    var forma: Forma
+
     func body(content: Content) -> some View {
         content
             .padding(3)
-            .cristal(RoundedRectangle(cornerRadius: 12))
+            .cristal(forma)
+    }
+}
+
+private extension FondoRielHoja where Forma == RoundedRectangle {
+    init() { forma = RoundedRectangle(cornerRadius: 21) }
+}
+
+/// **Las herramientas de la tinta abajo, en el iPhone** (como Android), para
+/// los visores con `RielHojaIPad` (la hoja de calculo y la pagina web).
+struct BarraTintaAbajoHoja: View {
+    let c: any RielDeTinta
+    @ObservedObject var modelo: ModeloLectorIPad
+    @Environment(\.horizontalSizeClass) private var clase
+
+    var body: some View {
+        if clase == .compact, modelo.anotando {
+            BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
+                            elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
+                            deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
+                            alternarDedo: { c.alternarDedo() }, listo: { c.alternarAnotar() })
+        }
     }
 }
 

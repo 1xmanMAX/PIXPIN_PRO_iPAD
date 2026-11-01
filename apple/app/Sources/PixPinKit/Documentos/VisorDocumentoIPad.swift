@@ -109,7 +109,7 @@ private struct TextoSueltoIPad: View {
                 VistaRapida(url: url)
             } else {
                 VStack {
-                    BarraVisorIPad(tipo: "Texto", icono: "doc.text", titulo: titulo)
+                    BarraVisorIPad(tipo: "Texto", icono: "doc.text", titulo: titulo, archivo: url.lastPathComponent)
                     Spacer()
                     ProgressView()
                     Spacer()
@@ -167,7 +167,8 @@ struct LibroSueltoIPad: View {
                 VistaRapida(url: url)
             } else {
                 VStack(spacing: 0) {
-                    BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo)
+                    BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
+                                   archivo: url.lastPathComponent)
                     Spacer()
                     ProgressView()
                     Spacer()

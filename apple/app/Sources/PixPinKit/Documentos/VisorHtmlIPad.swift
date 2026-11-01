@@ -507,32 +507,41 @@ struct VisorHtmlIPad: View {
                     }
                 }
                 .ignoresSafeArea(edges: .bottom)
-                .padding(.top, AltoBarraVisor.bajo(clase))
-            BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, alFijar: {
+                .padding(.top, AltoPastillaLector.bajo(clase))
+            // **Como Android, en una pagina web solo el nombre**: sus botones son
+            // los de la propia pagina. Lo del iPhone (buscar, volver a cargar,
+            // exportar), en «⋯»; en el iPad, buscar y exportar a la vista.
+            BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
-                Button { c.buscar() } label: { Image(systemName: "magnifyingglass") }
-                    .keyboardShortcut("f", modifiers: .command)
-                    .help("Buscar (⌘F)")
-                Button { c.web.reload() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Volver a cargar")
-                Menu {
-                    Button { c.exportar(imprimir: false) } label: {
-                        Label("Exportar en PDF con lo anotado…", systemImage: "doc.richtext")
-                    }
-                    Button { c.exportar(imprimir: true) } label: { Label("Imprimir…", systemImage: "printer") }
-                    ShareLink(item: url) { Label("Compartir el original…", systemImage: "square.and.arrow.up") }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
+                if clase != .compact {
+                    Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
+                        .help("Buscar (⌘F)")
+                    Menu { exportar } label: { IconoDeBarra("square.and.arrow.up") }
+                        .help("Exportar")
                 }
-                .help("Exportar")
+            } mas: {
+                if clase == .compact {
+                    Button { c.buscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
+                    exportar
+                    Divider()
+                }
+                Button { c.web.reload() } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
+            }
+            .background {
+                Button("") { c.buscar() }.keyboardShortcut("f", modifiers: .command)
+                    .opacity(0).accessibilityHidden(true)
+            }
+            VStack {
+                Spacer()
+                BarraTintaAbajoHoja(c: c, modelo: c.modelo).padding(.bottom, 12)
             }
             if let aviso = c.aviso {
                 Text(aviso)
                     .font(.callout)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .cristal(Capsule())
-                    .padding(.top, 70 + AltoBarraVisor.extra(clase))
+                    .padding(.top, AltoPastillaLector.bajo(clase) + 12)
                     .onTapGesture { c.aviso = nil }
             }
         }
@@ -541,5 +550,14 @@ struct VisorHtmlIPad: View {
             c.cargar(url)
         }
         .onDisappear { c.guardarYa() }
+    }
+
+    /// Exportar en PDF con lo anotado, imprimir y compartir el original.
+    @ViewBuilder private var exportar: some View {
+        Button { c.exportar(imprimir: false) } label: {
+            Label("Exportar en PDF con lo anotado…", systemImage: "doc.richtext")
+        }
+        Button { c.exportar(imprimir: true) } label: { Label("Imprimir…", systemImage: "printer") }
+        ShareLink(item: url) { Label("Compartir el original…", systemImage: "square.and.arrow.up") }
     }
 }

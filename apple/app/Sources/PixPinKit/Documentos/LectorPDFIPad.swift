@@ -62,6 +62,9 @@ public struct ColorTinta: Identifiable, Equatable, Sendable {
 final class ModeloLectorIPad: ObservableObject {
     /// `leer`, `lapiz`, `resaltador` o `borrador`.
     @Published var herramienta = "leer"
+    /// La pastilla y el riel a la vista (en el iPhone se van al mover la hoja
+    /// y vuelven con un toque, como Android).
+    @Published var aLaVista = true
     @Published var color = ColorTinta.todos[0]
     @Published var espacios: UInt8 = 0
     @Published var marcas: [MarcaDocumento] = []
@@ -250,6 +253,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     let vistaPDF = PDFView()
     let miniaturas = PDFThumbnailView()
     private let gesto = GestoTintaIPad(target: nil, action: nil)
+    /// Un toque ensena la pastilla (Android).
+    private let toqueBarras = ToqueQueEnsena()
     /// La pagina que sube sola.
     let avance = AvanceLectorIPad()
     private lazy var reloj = RelojAvanceIPad(avance: avance) { [weak self] in
@@ -322,6 +327,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         gesto.delaysTouchesBegan = false
         gesto.delegate = self
         vistaPDF.addGestureRecognizer(gesto)
+        toqueBarras.alTocar = { [weak self] in
+            if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
+        }
+        toqueBarras.poner(en: vistaPDF)
         let lapiz = UIPencilInteraction()
         lapiz.delegate = self
         vistaPDF.addInteraction(lapiz)
@@ -622,6 +631,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     }
 
     private func alMoverse() {
+        // Moviendo la hoja con el dedo, la pastilla se va (Android).
+        if modelo.aLaVista, let d = Self.desplazador(en: vistaPDF), d.isDragging || d.isDecelerating {
+            modelo.aLaVista = false
+        }
         if let p = vistaPDF.currentPage {
             let i = indice(p)
             if i != modelo.pagina {
@@ -1470,6 +1483,18 @@ private struct CuerpoLectorIPad: View {
         }
     }
 
+    private var compacto: Bool { clase == .compact }
+
+    /// Lo que ocupa la pastilla de arriba.
+    private var arriba: CGFloat { AltoPastillaLector.bajo(clase) }
+
+    /// La pastilla, el riel y los mandos: en el iPhone se van al mover la
+    /// hoja y vuelven con un toque (Android).
+    private var aLaVista: Bool {
+        BarrasDelLector.visibles(compacto: compacto, aLaVista: modelo.aLaVista,
+                                 ocupado: modelo.anotando || modelo.poniendoMarca || marcos.activo)
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Color(uiColor: .systemBackground).ignoresSafeArea()
@@ -1482,7 +1507,7 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-                .padding(.top, modelo.completa ? 0 : AltoBarraVisor.bajo(clase))
+                .padding(.top, modelo.completa ? 0 : arriba)
             if modelo.completa {
                 HStack {
                     Spacer()
@@ -1496,14 +1521,22 @@ private struct CuerpoLectorIPad: View {
                     .padding(.top, 8)
                 }
             } else {
-                barra
-                HStack(alignment: .top) {
-                    Spacer()
-                    RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
-                        .padding(.trailing, 10)
+                Group {
+                    barra
+                    HStack(alignment: .top) {
+                        Spacer()
+                        RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
+                            .padding(.trailing, 10)
+                    }
+                    .padding(.top, arriba + 12)
                 }
-                .padding(.top, 70 + AltoBarraVisor.extra(clase))
+                .opacity(aLaVista ? 1 : 0)
+                .allowsHitTesting(aLaVista)
+                .animation(.easeInOut(duration: 0.2), value: aLaVista)
             }
+            // **El riel de lectura** a la izquierda (Android): la flechita baja
+            // con las hojas que se van leyendo.
+            if modelo.paginas > 1, !modelo.anotando { rielDeLectura }
             if let nota = modelo.nota {
                 Text(nota)
                     .font(.system(size: 14))
@@ -1511,7 +1544,7 @@ private struct CuerpoLectorIPad: View {
                     .padding(.horizontal, 14)
                     .frame(height: 36)
                     .cristal()
-                    .padding(.top, modelo.completa ? 12 : 66 + AltoBarraVisor.extra(clase))
+                    .padding(.top, modelo.completa ? 12 : arriba + 8)
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
@@ -1540,6 +1573,7 @@ private struct CuerpoLectorIPad: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal, 12)
                 }
+                if compacto { abajoCompacto }
             }
             .padding(.bottom, 12)
             VStack {
@@ -1573,33 +1607,115 @@ private struct CuerpoLectorIPad: View {
         }
     }
 
-    private var barra: some View {
-        BarraVisorIPad(tipo: tipo, icono: icono, titulo: modelo.titulo, alFijar: {
-            if let doc = c.vistaPDF.document {
-                _ = GestorPinesIPad.compartido.pinear(documentoPdf: doc, pagina: c.modelo.pagina)
-            }
-        }) {
-            if clase == .compact {
-                botonesCompactos
-            } else {
-                botonesEnteros
-            }
+    private var rielDeLectura: some View {
+        HStack {
+            RielDeLectura(progreso: Double(modelo.pagina) / Double(max(modelo.paginas - 1, 1)))
+                .containerRelativeFrame(.vertical) { alto, _ in alto * 0.72 }
+                .padding(.leading, 4)
+            Spacer()
+        }
+        .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    /// **Abajo en el iPhone** (como Android): anotando, las herramientas de
+    /// la tinta; leyendo, los mandos de los lados (espacio a la izquierda y a
+    /// la derecha).
+    @ViewBuilder private var abajoCompacto: some View {
+        if modelo.completa {
+            EmptyView()
+        } else if modelo.anotando {
+            BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
+                            elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
+                            deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
+                            alternarDedo: { c.alternarDedo() }, listo: { c.alternarAnotar() },
+                            espacios: modelo.espacios, alternarEspacio: { c.alternarEspacio($0) })
+        } else if aLaVista, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo, !modelo.miniaturas {
+            MandosDeLados(pasosIzq: Int(modelo.espacios & 1), pasosDer: Int((modelo.espacios >> 1) & 1), tope: 1,
+                          cambiar: { izquierda, mas in
+                              let lado: UInt8 = izquierda ? 1 : 2
+                              if mas != (modelo.espacios & lado != 0) { c.alternarEspacio(lado) }
+                          })
         }
     }
 
-    /// **En el iPhone**: buscar a la vista y todo lo demas en «⋯» (no cabe).
-    @ViewBuilder private var botonesCompactos: some View {
-        Button { c.buscar() } label: { Image(systemName: "magnifyingglass") }
+    private var esPresentacion: Bool { CuentasDiapositivas.sePresenta(c.url) }
+
+    private var barra: some View {
+        BarraVisorIPad(tipo: tipo, icono: icono, titulo: modelo.titulo, archivo: c.url.lastPathComponent,
+                       alFijar: {
+                           if let doc = c.vistaPDF.document {
+                               _ = GestorPinesIPad.compartido.pinear(documentoPdf: doc, pagina: c.modelo.pagina)
+                           }
+                       },
+                       alRenombrar: { c.empezarRenombrar() }, nocheEnMas: false) {
+            botonesDeAndroid
+            if !compacto { botonesDelIPad }
+        } mas: {
+            menuMas
+        }
+        .background {
+            // Los atajos de lo que va en «⋯» (dentro de un `Menu` no valen hasta abrirlo).
+            Group {
+                Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command)
+                Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift])
+                if compacto {
+                    Button("") { c.buscar() }.keyboardShortcut("f", modifiers: .command)
+                }
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// **Los de la pastilla de Android**, en su orden: presentar (un
+    /// PowerPoint) o escuchar, desplazar sola, compartir y luna/sol.
+    @ViewBuilder private var botonesDeAndroid: some View {
+        if esPresentacion {
+            Button { presentando = true } label: { IconoDeBarra("play.rectangle") }
+                .keyboardShortcut(.return, modifiers: [.command, .option])
+                .help("Presentar (⌥⌘↩)")
+                .accessibilityLabel("Presentar")
+        } else {
+            Button { c.escuchar() } label: { IconoDeBarra(voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2") }
+                .help("Escuchar (L)")
+                .accessibilityLabel("Escuchar")
+        }
+        Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
+            .help("Desplazar sola (D)")
+            .accessibilityLabel("Desplazar sola")
+        Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+            .help("Compartir con lo anotado (⇧⌘S)")
+            .accessibilityLabel("Compartir")
+        BotonNocheLector()
+    }
+
+    /// **Lo que el iPad ademas tiene a la vista** (en el iPhone, en «⋯»).
+    @ViewBuilder private var botonesDelIPad: some View {
+        Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
             .keyboardShortcut("f", modifiers: .command)
             .help("Buscar (⌘F)")
-        Menu {
-            if CuentasDiapositivas.sePresenta(c.url) {
-                Button { presentando = true } label: { Label("Presentar", systemImage: "play.rectangle") }
-            }
-            Button { c.escuchar() } label: {
-                Label(voz.leyendo ? "Leyendo en voz alta" : "Leer en voz alta",
-                      systemImage: voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
-            }
+        Button { modelo.miniaturas.toggle() } label: {
+            IconoDeBarra(modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
+        }
+        .help("Miniaturas")
+        Button {
+            modelo.paginaPedida = "\(modelo.pagina + 1)"
+            modelo.pidiendoPagina = true
+        } label: { IconoDeBarra("number") }
+            .keyboardShortcut("g", modifiers: .command)
+            .help("Ir a la página")
+        Button { modelo.viendoIndice = true } label: { IconoDeBarra("list.bullet.indent") }
+            .help("Índice")
+        Button { modelo.completa = true } label: { IconoDeBarra("arrow.up.left.and.arrow.down.right") }
+            .help("Pantalla completa")
+    }
+
+    /// «⋯»: en el iPhone, lo que no va en la pastilla; y siempre imprimir,
+    /// los marcos, cambiar el nombre y aligerar.
+    @ViewBuilder private var menuMas: some View {
+        if compacto {
+            Button { c.buscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
             Button { modelo.viendoIndice = true } label: { Label("Índice", systemImage: "list.bullet.indent") }
             Button {
                 modelo.paginaPedida = "\(modelo.pagina + 1)"
@@ -1609,92 +1725,29 @@ private struct CuerpoLectorIPad: View {
                 Label(modelo.miniaturas ? "Quitar las miniaturas" : "Miniaturas",
                       systemImage: modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
             }
-            Button { c.alternarAvance() } label: {
-                Label(avance.activo ? "Dejar de desplazar" : "Desplazar sola", systemImage: "chevron.down.2")
-            }
             Button { modelo.completa = true } label: {
                 Label("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right")
             }
             Divider()
-            Button { c.compartir() } label: { Label("Compartir con lo anotado", systemImage: "square.and.arrow.up") }
-            menuMas
-        } label: {
-            Image(systemName: "ellipsis.circle")
         }
-        .help("Más")
-    }
-
-    /// Imprimir, los marcos, cambiar el nombre y aligerar.
-    @ViewBuilder private var menuMas: some View {
-        Button { c.imprimir() } label: { Label("Imprimir… (⌘P)", systemImage: "printer") }
-        Button { c.alternarMarcos() } label: {
-            Label(marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir", systemImage: "rectangle.dashed")
+        if esPresentacion {
+            Button { c.escuchar() } label: {
+                Label(voz.leyendo ? "Leyendo en voz alta" : "Escuchar",
+                      systemImage: voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
+            }
+        }
+        Button { c.imprimir() } label: {
+            Label(marcos.lista.isEmpty ? "Imprimir… (⌘P)" : "Imprimir los marcos… (⌘P)", systemImage: "printer")
         }
         if !marcos.lista.isEmpty {
             Button(role: .destructive) { marcos.borrar() } label: {
                 Label("Quitar todos los marcos", systemImage: "trash")
             }
         }
-        Divider()
-        Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre…", systemImage: "pencil") }
+        Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre… (⇧⌘R)", systemImage: "pencil") }
         if TiposDeDocumento.clase(de: c.url) == .pdf {
             Button { c.aligerar() } label: { Label("Aligerar el PDF", systemImage: "arrow.down.right.and.arrow.up.left.circle") }
         }
-    }
-
-    /// Los de siempre (el iPad).
-    @ViewBuilder private var botonesEnteros: some View {
-            if CuentasDiapositivas.sePresenta(c.url) {
-                Button { presentando = true } label: { Image(systemName: "play.rectangle") }
-                    .keyboardShortcut(.return, modifiers: [.command, .option])
-                    .help("Presentar (⌥⌘↩)")
-            }
-            Button { c.buscar() } label: { Image(systemName: "magnifyingglass") }
-                .keyboardShortcut("f", modifiers: .command)
-                .help("Buscar (⌘F)")
-            Button { modelo.miniaturas.toggle() } label: {
-                Image(systemName: modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
-            }
-            .help("Miniaturas")
-            Button {
-                modelo.paginaPedida = "\(modelo.pagina + 1)"
-                modelo.pidiendoPagina = true
-            } label: { Image(systemName: "number") }
-                .keyboardShortcut("g", modifiers: .command)
-                .help("Ir a la página")
-            Button { c.escuchar() } label: {
-                Image(systemName: voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
-            }
-            .help("Leer en voz alta (L)")
-            Button { modelo.viendoIndice = true } label: { Image(systemName: "list.bullet.indent") }
-                .help("Índice")
-            Button { c.alternarAvance() } label: {
-                Image(systemName: "chevron.down.2")
-                    .foregroundStyle(avance.activo ? Paleta.v2.acento : Color.primary)
-            }
-            .help("Desplazar sola (D)")
-            Button { c.compartir() } label: { Image(systemName: "square.and.arrow.up") }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-                .help("Compartir con lo anotado (⇧⌘S)")
-            Menu {
-                menuMas
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .help("Más")
-            .background {
-                // Los atajos del menu (dentro de un `Menu` no valen hasta abrirlo).
-                Group {
-                    Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command)
-                    Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift])
-                }
-                .opacity(0)
-                .accessibilityHidden(true)
-            }
-            Button { modelo.completa = true } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-            }
-            .help("Pantalla completa")
     }
 }
 
@@ -1705,11 +1758,14 @@ private struct BarraVozIPad: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Button { voz.anterior() } label: { Image(systemName: "backward.fill") }
+            Button { voz.anterior() } label: { Image(systemName: "backward.end.fill") }
+                .accessibilityLabel("Párrafo anterior")
             Button { voz.leyendo ? voz.pausar() : voz.seguir() } label: {
-                Image(systemName: voz.leyendo ? "pause.fill" : "play.fill")
+                Image(systemName: voz.leyendo ? "pause.fill" : "play.fill").font(.title2)
             }
-            Button { voz.siguiente() } label: { Image(systemName: "forward.fill") }
+            .accessibilityLabel(voz.leyendo ? "Pausa" : "Leer")
+            Button { voz.siguiente() } label: { Image(systemName: "forward.end.fill") }
+                .accessibilityLabel("Párrafo siguiente")
             Button { voz.otraVelocidad() } label: {
                 Text(VozAlta.rotulo(voz.velocidad)).font(.callout.monospacedDigit())
             }

@@ -393,6 +393,8 @@ public struct HojaCalculoIPad: View {
     }
 
     private var titulo: String { mensaje.nombre.isEmpty ? "Tabla" : mensaje.nombre }
+    /// Para el icono del formato: una tabla de PixPin lleva el de un libro.
+    private var archivo: String { mensaje.nombre.contains(".") ? mensaje.nombre : "libro.xlsx" }
 
     public var body: some View {
         Group {
@@ -403,7 +405,7 @@ public struct HojaCalculoIPad: View {
                 VistaRapida(url: respaldo)
             } else {
                 VStack(spacing: 0) {
-                    BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo)
+                    BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo, archivo: archivo)
                     Spacer()
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle")
@@ -452,31 +454,48 @@ struct VistaHojaIPad: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo, alFijar: {
-                if let u = fichero, GestorPinesIPad.compartido.pinear(url: u) { return }
-                GestorPinesIPad.compartido.pinearLoQueSeVe()
-            }) {
-                Button {
-                    if modelo.editando { modelo.confirmar(bajar: false) }
-                    modelo.editando.toggle()
-                    escribiendo = false
-                } label: {
-                    // En el iPhone, solo el icono (cabe el titulo).
-                    if clase == .compact {
-                        Image(systemName: modelo.editando ? "eye" : "pencil")
-                            .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
-                    } else {
-                        Label(modelo.editando ? "Ver" : "Editar", systemImage: modelo.editando ? "eye" : "pencil")
+            // **La pastilla del Excel de Android**: luna/sol, exportar y abrir
+            // con otra app. Editar (Android solo mira) y copiar: en el iPhone,
+            // editar en «⋯» (y a la vista mientras se edita, para volver).
+            BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
+                           archivo: fichero?.lastPathComponent ?? (titulo.contains(".") ? titulo : "libro.xlsx"),
+                           alFijar: {
+                               if let u = fichero, GestorPinesIPad.compartido.pinear(url: u) { return }
+                               GestorPinesIPad.compartido.pinearLoQueSeVe()
+                           }, nocheEnMas: false) {
+                if clase != .compact || modelo.editando {
+                    Button { alternarEditar() } label: {
+                        IconoDeBarra(modelo.editando ? "eye" : "pencil", puesto: modelo.editando)
                     }
+                    .help(modelo.editando ? "Dejar de editar" : "Editar la hoja")
+                    .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
                 }
-                .help(modelo.editando ? "Dejar de editar" : "Editar la hoja")
-                Button { modelo.copiar() } label: { Image(systemName: "doc.on.doc") }
-                    .keyboardShortcut("c", modifiers: .command)
-                    .help("Copiar (⌘C)")
-                Button { compartirCopia() } label: { Image(systemName: "square.and.arrow.up") }
+                if clase != .compact {
+                    Button { modelo.copiar() } label: { IconoDeBarra("doc.on.doc") }
+                        .help("Copiar (⌘C)")
+                }
+                BotonNocheLector()
+                Button { compartirCopia() } label: { IconoDeBarra("square.and.arrow.up") }
                     .disabled(compartiendo)
-                    .help("Compartir una copia en Excel")
-                    .accessibilityLabel("Compartir una copia en Excel")
+                    .help("Exportar una copia en Excel")
+                    .accessibilityLabel("Exportar")
+                if let fichero {
+                    ShareLink(item: fichero) { IconoDeBarra("arrow.up.forward.app") }
+                        .help("Abrir con otra aplicación")
+                        .accessibilityLabel("Abrir con")
+                }
+            } mas: {
+                if clase == .compact {
+                    Button { alternarEditar() } label: {
+                        Label(modelo.editando ? "Dejar de editar" : "Editar la hoja",
+                              systemImage: modelo.editando ? "eye" : "pencil")
+                    }
+                    Button { modelo.copiar() } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                }
+            }
+            .background {
+                Button("") { modelo.copiar() }.keyboardShortcut("c", modifiers: .command)
+                    .opacity(0).accessibilityHidden(true)
             }
             barraDeFormulas
             if modelo.editando { formatos }
@@ -499,7 +518,11 @@ struct VistaHojaIPad: View {
                     .padding(.trailing, 12)
             }
             .overlay(alignment: .bottom) {
-                TiraDeMarcaDeHoja(tinta: tinta, modelo: tinta.modelo).padding(.bottom, 24)
+                VStack(spacing: 8) {
+                    TiraDeMarcaDeHoja(tinta: tinta, modelo: tinta.modelo)
+                    BarraTintaAbajoHoja(c: tinta, modelo: tinta.modelo)
+                }
+                .padding(.bottom, 24)
             }
             if modelo.nombres.count > 1 { pestanas }
         }
@@ -523,6 +546,12 @@ struct VistaHojaIPad: View {
 
     /// **Una copia del libro en Excel** con lo editado (los valores ya
     /// calculados, el formato y los anchos), por la hoja del sistema.
+    private func alternarEditar() {
+        if modelo.editando { modelo.confirmar(bajar: false) }
+        modelo.editando.toggle()
+        escribiendo = false
+    }
+
     private func compartirCopia() {
         if modelo.editando { modelo.confirmar(bajar: false) }
         compartiendo = true

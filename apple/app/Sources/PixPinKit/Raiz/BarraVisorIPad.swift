@@ -26,36 +26,65 @@ public final class ModoNoche: ObservableObject {
     }
 }
 
-public struct BarraVisorIPad<Botones: View>: View {
+/// **La barra de los visores.** Dos aspectos:
+///
+/// - **La pastilla de los lectores** (con `archivo`, como `PastillaDeLector`
+///   de Android): en el iPhone, una sola fila: cerrar y una pastilla de
+///   cristal con el icono del formato (el cuadradito de color con «PDF»,
+///   «DOCX»...), el nombre (tocarlo lo cambia, si el visor deja), los botones
+///   del visor y «⋯» con lo de vez en cuando. En el iPad, lo mismo repartido
+///   a lo ancho: cerrar, el nombre, los botones en su pastilla y «⋯».
+/// - **La de siempre** (sin `archivo`: lienzo, planos, 3D...): en el iPhone
+///   en dos filas, el nombre arriba y los botones debajo.
+public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     let tipo: String
     let icono: String
     let titulo: String
+    /// El nombre del fichero (con su extension): pone la pastilla de los
+    /// lectores con el icono del formato. Nil, la barra de siempre.
+    var archivo: String?
     /// «Fijar como pin»: deja el contenido flotando en la capa de pines
     /// (nil si este visor no se puede fijar).
     var alFijar: (() -> Void)?
     var alCerrar: (() -> Void)?
+    /// Tocar el nombre lo cambia (como en Android); nil, no se toca.
+    var alRenombrar: (() -> Void)?
+    /// El modo noche en «⋯» (los lectores que lo llevan como boton, luna y
+    /// sol, lo quitan de ahi).
+    var nocheEnMas = true
     let botones: Botones
+    /// Lo de vez en cuando del visor, arriba en «⋯».
+    let mas: Mas
+    /// Lo mismo sin generico (el plano y el 3D): va en «⋯» antes del modo
+    /// noche.
+    var masOpciones: AnyView?
 
     @ObservedObject private var noche = ModoNoche.compartido
     @EnvironmentObject private var nav: Navegacion
-    /// Compacto (el iPhone): dos filas, ver `compacta`.
+    /// Compacto (el iPhone): una fila (la pastilla) o dos (la de siempre).
     @Environment(\.horizontalSizeClass) private var clase
 
-    public init(tipo: String, icono: String, titulo: String,
+    public init(tipo: String, icono: String, titulo: String, archivo: String? = nil,
                 alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
-                @ViewBuilder botones: () -> Botones) {
+                alRenombrar: (() -> Void)? = nil, nocheEnMas: Bool = true, masOpciones: AnyView? = nil,
+                @ViewBuilder botones: () -> Botones, @ViewBuilder mas: () -> Mas) {
         self.tipo = tipo
         self.icono = icono
         self.titulo = titulo
+        self.archivo = archivo
         self.alFijar = alFijar
         self.alCerrar = alCerrar
+        self.alRenombrar = alRenombrar
+        self.nocheEnMas = nocheEnMas
+        self.masOpciones = masOpciones
         self.botones = botones()
+        self.mas = mas()
     }
 
     public var body: some View {
         GrupoDeCristal(espacio: 8) {
             if clase == .compact {
-                compacta
+                if archivo != nil { pastilla } else { compacta }
             } else {
                 entera
             }
@@ -63,18 +92,20 @@ public struct BarraVisorIPad<Botones: View>: View {
         .font(.body)
     }
 
+    private var hayBotones: Bool { Botones.self != EmptyView.self }
+
     /// **En el iPad**: una fila de piezas de cristal flotando: cerrar, el
-    /// nombre, los botones propios del visor y «⋯» (modo noche, fijar como
-    /// pin, otra ventana).
+    /// nombre, los botones propios del visor y «⋯».
     private var entera: some View {
         HStack(spacing: 8) {
             botonCerrar
             nombre
             Spacer(minLength: 8)
-            if Botones.self != EmptyView.self {
-                HStack(spacing: 14) { botones }
+            if hayBotones {
+                // Los de los lectores ya traen su marco (`IconoDeBarra`, 38).
+                HStack(spacing: archivo == nil ? 14 : 2) { botones }
                     .buttonStyle(.borderless)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, archivo == nil ? 14 : 4)
                     .frame(height: 44)
                     .cristal()
             }
@@ -84,9 +115,9 @@ public struct BarraVisorIPad<Botones: View>: View {
         .padding(.top, 6)
     }
 
-    /// **En el iPhone** (375 de ancho): arriba cerrar, el nombre y «⋯»;
-    /// debajo, los botones propios del visor en una pastilla que se desplaza
-    /// si no caben.
+    /// **En el iPhone, la de siempre** (375 de ancho): arriba cerrar, el
+    /// nombre y «⋯»; debajo, los botones propios del visor en una pastilla que
+    /// se desplaza si no caben.
     private var compacta: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -95,7 +126,7 @@ public struct BarraVisorIPad<Botones: View>: View {
                 Spacer(minLength: 4)
                 menuMas
             }
-            if Botones.self != EmptyView.self {
+            if hayBotones {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 16) { botones }
                         .buttonStyle(.borderless)
@@ -110,17 +141,66 @@ public struct BarraVisorIPad<Botones: View>: View {
         .padding(.top, 4)
     }
 
-    /// El tipo y el nombre, en su pastilla.
+    /// **En el iPhone, la pastilla de los lectores** (la de Android): cerrar
+    /// y, en una pastilla, el formato, el nombre, los botones y «⋯».
+    private var pastilla: some View {
+        HStack(spacing: 8) {
+            botonCerrar
+            HStack(spacing: 0) {
+                if let archivo {
+                    IconoDeFormato(archivo: archivo, lado: 28).padding(.trailing, 8)
+                }
+                textoDelNombre
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(-1)
+                HStack(spacing: 0) { botones }
+                    .buttonStyle(.borderless)
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(Color.primary)
+                    .fixedSize()
+                Menu { contenidoMas } label: {
+                    IconoDeBarra("ellipsis")
+                }
+                .accessibilityLabel("Más")
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 2)
+            .frame(height: 44)
+            .cristal()
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+    }
+
+    /// El nombre del documento en negrita; tocarlo lo cambia.
+    @ViewBuilder private var textoDelNombre: some View {
+        let texto = Text(titulo).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+        if let alRenombrar {
+            Button(action: alRenombrar) { texto.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(titulo). Cambiar el nombre")
+        } else {
+            texto
+        }
+    }
+
+    /// El tipo y el nombre, en su pastilla (en los lectores, con el icono del
+    /// formato y el nombre que se toca para cambiarlo).
     private var nombre: some View {
         HStack(spacing: 8) {
-            Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
+            if let archivo {
+                IconoDeFormato(archivo: archivo, lado: 28)
+            } else {
+                Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(tipo).font(.caption2).foregroundStyle(.secondary)
-                Text(titulo).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                textoDelNombre
             }
             .lineLimit(1)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, archivo == nil ? 14 : 8)
+        .padding(.trailing, archivo == nil ? 0 : 6)
         .frame(height: 44)
         .cristal()
         .accessibilityElement(children: .combine)
@@ -134,18 +214,25 @@ public struct BarraVisorIPad<Botones: View>: View {
         .help("Cerrar (Esc)")
     }
 
-    /// «⋯»: modo noche, fijar como pin y abrir en otra ventana.
-    private var menuMas: some View {
-        Menu {
+    /// «⋯»: lo del visor, el modo noche, fijar como pin y otra ventana.
+    @ViewBuilder private var contenidoMas: some View {
+        mas
+        if let masOpciones { masOpciones }
+        if Mas.self != EmptyView.self || masOpciones != nil { Divider() }
+        if nocheEnMas {
             Button { noche.activo.toggle() } label: {
                 Label(noche.activo ? "Modo día" : "Modo noche", systemImage: noche.activo ? "sun.max" : "moon")
             }
-            if let alFijar {
-                Button(action: alFijar) { Label("Fijar como pin", systemImage: "pin") }
-            }
-            // «Abrir en otra ventana» (solo en la principal, con Stage Manager).
-            BotonOtraVentana()
-        } label: {
+        }
+        if let alFijar {
+            Button(action: alFijar) { Label("Fijar como pin", systemImage: "pin") }
+        }
+        // «Abrir en otra ventana» (solo en la principal, con Stage Manager).
+        BotonOtraVentana()
+    }
+
+    private var menuMas: some View {
+        Menu { contenidoMas } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -157,10 +244,183 @@ public struct BarraVisorIPad<Botones: View>: View {
     }
 }
 
-public extension BarraVisorIPad where Botones == EmptyView {
-    init(tipo: String, icono: String, titulo: String,
-         alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil) {
-        self.init(tipo: tipo, icono: icono, titulo: titulo, alFijar: alFijar, alCerrar: alCerrar) { EmptyView() }
+public extension BarraVisorIPad where Mas == EmptyView {
+    init(tipo: String, icono: String, titulo: String, archivo: String? = nil,
+         alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
+         alRenombrar: (() -> Void)? = nil, nocheEnMas: Bool = true, masOpciones: AnyView? = nil,
+         @ViewBuilder botones: () -> Botones) {
+        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, alFijar: alFijar,
+                  alCerrar: alCerrar, alRenombrar: alRenombrar, nocheEnMas: nocheEnMas,
+                  masOpciones: masOpciones, botones: botones, mas: { EmptyView() })
+    }
+}
+
+public extension BarraVisorIPad where Botones == EmptyView, Mas == EmptyView {
+    init(tipo: String, icono: String, titulo: String, archivo: String? = nil,
+         alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
+         alRenombrar: (() -> Void)? = nil) {
+        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, alFijar: alFijar,
+                  alCerrar: alCerrar, alRenombrar: alRenombrar,
+                  botones: { EmptyView() }, mas: { EmptyView() })
+    }
+}
+
+/// **Lo que ocupa arriba la pastilla de los lectores** (con `archivo`): una
+/// sola fila tambien en el iPhone (la barra de siempre es `AltoBarraVisor`).
+enum AltoPastillaLector {
+    static func bajo(_ clase: UserInterfaceSizeClass?) -> CGFloat {
+        clase == .compact ? 52 : 58
+    }
+}
+
+/// **Un boton de la pastilla de los lectores**: el icono, 38 x 38 como los
+/// de Android (`IconButton` de 38 dp con el icono de 19), y si hace falta
+/// el numerito encima (los comentarios abiertos de una nota). `puesto`, en
+/// el acento (lo que esta encendido).
+public struct IconoDeBarra: View {
+    let simbolo: String
+    var puesto = false
+    var insignia = 0
+
+    public init(_ simbolo: String, puesto: Bool = false, insignia: Int = 0) {
+        self.simbolo = simbolo
+        self.puesto = puesto
+        self.insignia = insignia
+    }
+
+    public var body: some View {
+        Image(systemName: simbolo)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(puesto ? Paleta.v2.acento : Color.primary)
+            .frame(width: 38, height: 38)
+            .overlay(alignment: .topTrailing) {
+                if insignia > 0 {
+                    Text("\(insignia)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Capsule().fill(Paleta.v2.rojo))
+                        .offset(x: -2, y: 2)
+                }
+            }
+            .contentShape(Rectangle())
+    }
+}
+
+/// **Luna y sol** (el de Android en el PDF, el Office y el Excel): el modo
+/// noche de todos los visores, como boton de la pastilla.
+struct BotonNocheLector: View {
+    @ObservedObject private var noche = ModoNoche.compartido
+
+    var body: some View {
+        Button { noche.activo.toggle() } label: {
+            IconoDeBarra(noche.activo ? "sun.max" : "moon")
+        }
+        .help(noche.activo ? "Claro" : "Oscuro")
+        .accessibilityLabel(noche.activo ? "Claro" : "Oscuro")
+    }
+}
+
+/// **El icono del formato** (el `IconoDeFormato` de Android y el
+/// `cuadro_de_tipo` del PC): un cuadradito redondeado del color de su
+/// familia con la extension en mayusculas.
+struct IconoDeFormato: View {
+    let archivo: String
+    var lado: CGFloat = 30
+
+    var body: some View {
+        let familia = FormatoDeArchivo.familia(de: archivo)
+        let rotulo = FormatoDeArchivo.rotulo(de: archivo).uppercased()
+        RoundedRectangle(cornerRadius: lado * 0.2, style: .continuous)
+            .fill(Color(hex: familia.color))
+            .frame(width: lado, height: lado)
+            .overlay {
+                if !rotulo.isEmpty {
+                    Text(rotulo)
+                        .font(.system(size: lado * (rotulo.count <= 3 ? 0.36 : 0.29), weight: .bold))
+                        .kerning(-0.3)
+                        .foregroundStyle(familia.textoOscuro ? Color(hex: 0x3A2B00) : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .accessibilityLabel("Formato \(rotulo.isEmpty ? familia.nombre : rotulo)")
+    }
+}
+
+/// **Un color por tipo de archivo** (`ColorDeExtension` de Android): cada
+/// familia el suyo, los parecidos (docx, doc, odt...) comparten color.
+enum FormatoDeArchivo {
+    struct Familia: Equatable {
+        let nombre: String
+        let color: UInt32
+        var textoOscuro = false
+    }
+
+    static let pdf = Familia(nombre: "PDF", color: 0xE5484D)
+    static let word = Familia(nombre: "Documento", color: 0x2F7BF5)
+    static let hoja = Familia(nombre: "Hoja de cálculo", color: 0x2E9E4F)
+    static let presentacion = Familia(nombre: "Presentación", color: 0xF2711C)
+    static let plano = Familia(nombre: "Plano", color: 0xF5B800, textoOscuro: true)
+    static let modelo = Familia(nombre: "Modelo 3D", color: 0x0FA3A3)
+    static let imagen = Familia(nombre: "Imagen", color: 0xD6336C)
+    static let audio = Familia(nombre: "Audio", color: 0x8E44AD)
+    static let video = Familia(nombre: "Vídeo", color: 0x5B3CC4)
+    static let comprimido = Familia(nombre: "Comprimido", color: 0x8D6E63)
+    static let codigo = Familia(nombre: "Código y web", color: 0x1098AD)
+    static let texto = Familia(nombre: "Texto", color: 0x607D8B)
+    static let libro = Familia(nombre: "Libro", color: 0x3B5BDB)
+    static let aplicacion = Familia(nombre: "Aplicación", color: 0x6CBF5B)
+    static let pixpin = Familia(nombre: "PixPin", color: 0x7048E8)
+
+    private static let porExtension: [String: Familia] = {
+        var t: [String: Familia] = [:]
+        func poner(_ f: Familia, _ ext: [String]) { for e in ext { t[e] = f } }
+        poner(pdf, ["pdf"])
+        poner(word, ["doc", "docx", "docm", "dot", "dotx", "odt", "rtf", "pages", "wps"])
+        poner(hoja, ["xls", "xlsx", "xlsm", "xlsb", "csv", "tsv", "ods", "numbers"])
+        poner(presentacion, ["ppt", "pptx", "pptm", "pps", "ppsx", "pot", "potx", "odp", "key"])
+        poner(plano, ["dwg", "dxf", "dwf", "dwfx", "dgn", "dwt", "plt", "rvt", "rfa", "ifc", "nwd", "nwc"])
+        poner(modelo, ["obj", "stl", "fbx", "3ds", "blend", "skp", "gltf", "glb", "dae", "ply", "step", "stp",
+                       "iges", "igs", "3dm", "usdz"])
+        poner(imagen, ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "tif", "tiff", "svg", "psd",
+                       "ai", "raw", "dng", "avif", "ico"])
+        poner(audio, ["mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "amr", "wma", "mid", "midi"])
+        poner(video, ["mp4", "mov", "avi", "mkv", "webm", "3gp", "m4v", "wmv", "flv"])
+        poner(comprimido, ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst"])
+        poner(codigo, ["html", "htm", "css", "js", "ts", "json", "xml", "kt", "kts", "java", "py", "c", "h", "cpp",
+                       "hpp", "cs", "rs", "go", "sh", "sql", "yml", "yaml", "tex", "m", "ipynb"])
+        poner(texto, ["txt", "md", "markdown", "log", "ini", "cfg", "srt", "vtt"])
+        poner(libro, ["epub", "mobi", "azw", "azw3", "fb2", "djvu", "cbz", "cbr"])
+        poner(aplicacion, ["apk", "aab", "xapk", "apks", "exe", "msi", "dmg", "deb", "appimage"])
+        poner(pixpin, ["pixpin", "excalidraw"])
+        return t
+    }()
+
+    /// Para lo que no esta en la tabla: colores que se distinguen de los de
+    /// las familias (siempre el mismo para la misma extension).
+    private static let resto: [UInt32] = [0x5C7CFA, 0x20C997, 0xFF6B6B, 0xFAB005, 0x845EF7, 0x15AABF, 0xE64980, 0x82C91E]
+
+    /// La extension de `nombre`, en minusculas, o nil si no tiene.
+    static func extensionDe(_ nombre: String) -> String? {
+        let ultimo = nombre.split(separator: "/").last.map(String.init) ?? nombre
+        guard let punto = ultimo.lastIndex(of: ".") else { return nil }
+        let ext = ultimo[ultimo.index(after: punto)...].lowercased()
+        return ext.isEmpty || ext.count > 10 ? nil : ext
+    }
+
+    static func familia(de nombre: String) -> Familia {
+        guard let ext = extensionDe(nombre) else { return Familia(nombre: "Archivo", color: 0x868E96) }
+        if let f = porExtension[ext] { return f }
+        let suma = ext.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        let color = resto[suma % resto.count]
+        return Familia(nombre: ext.uppercased(), color: color, textoOscuro: color == 0xFAB005)
+    }
+
+    /// Lo que se escribe en el icono: la extension, cortada a 4 letras.
+    static func rotulo(de nombre: String) -> String {
+        extensionDe(nombre).map { String($0.prefix(4)) } ?? ""
     }
 }
 
@@ -172,6 +432,7 @@ public struct VisorMedio: View {
     let url: URL
     let titulo: String
     @State private var reproductor: AVPlayer?
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(url: URL, titulo: String) {
         self.url = url
@@ -182,10 +443,20 @@ public struct VisorMedio: View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
             if let reproductor {
-                ReproductorConPiP(reproductor: reproductor).ignoresSafeArea()
+                // En el iPhone, bajo la pastilla: si no, tapa los mandos de
+                // arriba del reproductor (cerrar, PiP, volumen).
+                ReproductorConPiP(reproductor: reproductor)
+                    .ignoresSafeArea(edges: clase == .compact ? .bottom : .all)
+                    .padding(.top, clase == .compact ? AltoPastillaLector.bajo(clase) : 0)
             }
+            // Como Android: el nombre y compartir.
             BarraVisorIPad(tipo: "Vídeo", icono: "play.rectangle", titulo: titulo,
-                           alFijar: { _ = GestorPinesIPad.compartido.pinear(url: url) })
+                           archivo: url.lastPathComponent,
+                           alFijar: { _ = GestorPinesIPad.compartido.pinear(url: url) }) {
+                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
+                    .help("Compartir")
+                    .accessibilityLabel("Compartir")
+            }
         }
         .onAppear {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -219,14 +490,16 @@ struct ReproductorConPiP: UIViewControllerRepresentable {
 /// Lo que no tiene visor propio, con Vista Rapida (`QLPreviewController`).
 public struct VistaRapida: View {
     let url: URL
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(url: URL) { self.url = url }
 
     public var body: some View {
         ZStack(alignment: .top) {
             VistaRapidaUIKit(url: url).ignoresSafeArea(edges: .bottom)
-                .padding(.top, 56)
-            BarraVisorIPad(tipo: "Vista rápida", icono: "eye", titulo: url.lastPathComponent)
+                .padding(.top, AltoPastillaLector.bajo(clase))
+            BarraVisorIPad(tipo: "Vista rápida", icono: "eye", titulo: url.deletingPathExtension().lastPathComponent,
+                           archivo: url.lastPathComponent)
         }
     }
 }

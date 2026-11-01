@@ -216,6 +216,16 @@ final class ModeloReflujoIPad: ObservableObject {
     /// Escribiendo el nombre nuevo (F2, «Cambiar el nombre…»).
     @Published var renombrando = false
     @Published var nombreNuevo = ""
+    /// **El candado del lado** (Android): con el puesto el dedo solo sube y
+    /// baja, y a lo ancho se queda donde se dejo. Se recuerda.
+    @Published var sinLado = UserDefaults.standard.bool(forKey: "pixpin.lector.sinLado") {
+        didSet { UserDefaults.standard.set(sinLado, forKey: "pixpin.lector.sinLado") }
+    }
+    /// Por donde se va, de 0 a 1 (el riel de lectura de la izquierda).
+    @Published var progreso: Double = 0
+    /// La pastilla y el riel a la vista (en el iPhone se van al mover y
+    /// vuelven con un toque, como Android).
+    @Published var aLaVista = true
 
     var anotando: Bool { herramienta != "leer" }
 
@@ -316,6 +326,10 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     private var finMarco: CGPoint?
     let avance = AvanceLectorIPad()
     let desplazar = DesplazarReflujoIPad()
+    /// Donde estaba a lo ancho al empezar a arrastrar (el candado del lado).
+    fileprivate var xAlArrastrar: CGFloat?
+    /// Un toque ensena la pastilla (Android).
+    private let toqueBarras = ToqueQueEnsena()
     private let contenido = UIView()
     let pagina = PaginaReflujoIPad()
     private let gesto = GestoTintaReflujoIPad(target: nil, action: nil)
@@ -386,6 +400,10 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         gesto.aceptar = { [weak self] t in self?.aceptar(t) ?? false }
         gesto.trazo = { [weak self] fase, toques in self?.trazo(fase, toques) }
         desplazar.addGestureRecognizer(gesto)
+        toqueBarras.alTocar = { [weak self] in
+            if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
+        }
+        toqueBarras.poner(en: desplazar)
         let lapiz = UIPencilInteraction()
         lapiz.delegate = self
         desplazar.addInteraction(lapiz)
@@ -1526,7 +1544,19 @@ extension ControladorReflujoIPad: UIScrollViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // El candado del lado: arrastrando, a lo ancho se queda donde estaba.
+        if modelo.sinLado, !scrollView.isZooming, scrollView.isDragging || scrollView.isDecelerating,
+           let x = xAlArrastrar, abs(scrollView.contentOffset.x - x) > 0.5 {
+            scrollView.contentOffset.x = x
+        }
+        let f = Double(fraccion())
+        if abs(f - modelo.progreso) > 0.004 || (f >= 1 && modelo.progreso < 1) { modelo.progreso = f }
         programarLectura()
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        xAlArrastrar = scrollView.contentOffset.x
+        if modelo.aLaVista { modelo.aLaVista = false }
     }
 }
 
@@ -1607,17 +1637,44 @@ private struct CuerpoReflujoIPad: View {
 
     private var esLibro: Bool { c.url.pathExtension.lowercased() == "epub" }
 
+    private var compacto: Bool { clase == .compact }
+
+    /// La pastilla, el riel y los mandos: en el iPhone se van al mover y
+    /// vuelven con un toque (Android).
+    private var aLaVista: Bool {
+        BarrasDelLector.visibles(compacto: compacto, aLaVista: modelo.aLaVista,
+                                 ocupado: modelo.anotando || modelo.poniendoMarca || marcos.activo || modelo.buscando)
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             VistaDesplazarReflujo(c: c).ignoresSafeArea(edges: .bottom)
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
-                               titulo: modelo.nombre, alFijar: {
+                               titulo: modelo.nombre, archivo: c.url.lastPathComponent,
+                               alFijar: {
                                    if !GestorPinesIPad.compartido.pinear(url: c.url) {
                                        GestorPinesIPad.compartido.pinearLoQueSeVe()
                                    }
-                               }) { botones }
+                               },
+                               alRenombrar: { c.empezarRenombrar() }) {
+                    botones
+                } mas: {
+                    opcionesMas
+                }
+                .background {
+                    // Los atajos de lo que va en «⋯» (dentro de un `Menu` no valen hasta abrirlo).
+                    Group {
+                        Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command)
+                        Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift])
+                        Button("") { alternarBuscar() }.keyboardShortcut("f", modifiers: .command)
+                    }
+                    .opacity(0)
+                    .accessibilityHidden(true)
+                }
+                .opacity(aLaVista ? 1 : 0)
+                .allowsHitTesting(aLaVista)
                 if modelo.buscando { cajaBuscar }
                 if let nota = modelo.nota {
                     Text(nota).font(.system(size: 14))
@@ -1631,7 +1688,13 @@ private struct CuerpoReflujoIPad: View {
                 Spacer()
                 riel.padding(.trailing, 10)
             }
-            .padding(.top, 70 + AltoBarraVisor.extra(clase) + (modelo.buscando ? 52 : 0))
+            .padding(.top, AltoPastillaLector.bajo(clase) + 12 + (modelo.buscando ? 52 : 0))
+            .opacity(aLaVista ? 1 : 0)
+            .allowsHitTesting(aLaVista)
+            .animation(.easeInOut(duration: 0.2), value: aLaVista)
+            // **El riel de lectura** a la izquierda (Android): la flechita baja
+            // a medida que se lee; escuchando, en ambar.
+            if !modelo.anotando { rielDeLectura }
             VStack(spacing: 8) {
                 Spacer()
                 BarraAvanceIPad(avance: avance, cambiar: { c.cambiarVelocidad($0) }, cerrar: { c.alternarAvance() })
@@ -1653,6 +1716,7 @@ private struct CuerpoReflujoIPad: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .cristal(Capsule())
                 }
+                if compacto { abajoCompacto }
             }
             .padding(.bottom, 12)
         }
@@ -1671,17 +1735,55 @@ private struct CuerpoReflujoIPad: View {
         }
     }
 
-    @ViewBuilder private var botones: some View {
-        Button {
-            modelo.buscando.toggle()
-            if modelo.buscando { enBuscar = true } else { c.dejarDeBuscar() }
-        } label: { Image(systemName: "magnifyingglass") }
-            .keyboardShortcut("f", modifiers: .command)
-            .help("Buscar (⌘F)")
-        if clase != .compact, !modelo.indice.isEmpty {
-            Button { modelo.viendoIndice = true } label: { Image(systemName: "list.bullet.indent") }
-                .help("Índice")
+    private var rielDeLectura: some View {
+        HStack {
+            RielDeLectura(progreso: modelo.progreso, suena: voz.leyendo && c.escuchando)
+                .containerRelativeFrame(.vertical) { alto, _ in alto * 0.72 }
+                .padding(.leading, 4)
+            Spacer()
         }
+        .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    private func alternarBuscar() {
+        modelo.buscando.toggle()
+        if modelo.buscando { enBuscar = true } else { c.dejarDeBuscar() }
+    }
+
+    /// **Abajo en el iPhone** (como Android): anotando, las herramientas de
+    /// la tinta; leyendo, los mandos de los lados (espacio a cada lado y el
+    /// candado).
+    @ViewBuilder private var abajoCompacto: some View {
+        if modelo.anotando {
+            BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
+                            elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
+                            deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
+                            alternarDedo: { c.alternarDedo() }, listo: { c.alternarAnotar() })
+        } else if aLaVista, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !(voz.leyendo && c.escuchando) {
+            MandosDeLados(pasosIzq: 0, pasosDer: 0, tope: nil, sinLado: modelo.sinLado,
+                          cambiar: { izquierda, mas in c.espacio(izquierda: izquierda, mas: mas) },
+                          alCandado: {
+                              modelo.sinLado.toggle()
+                              c.avisar(modelo.sinLado ? "De lado, bloqueado: solo sube y baja" : "Se mueve a todas partes")
+                          })
+        }
+    }
+
+    /// **Los de la pastilla de Android**, en su orden: escuchar, desplazar
+    /// sola, compartir y la letra. En el iPad, ademas, buscar y el indice.
+    @ViewBuilder private var botones: some View {
+        Button { c.escuchar() } label: {
+            IconoDeBarra(voz.leyendo && c.escuchando ? "speaker.wave.2.fill" : "speaker.wave.2")
+        }
+        .help("Escuchar (L)")
+        .accessibilityLabel("Escuchar")
+        Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
+            .help("Desplazar sola (D)")
+            .accessibilityLabel("Desplazar sola")
+        Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+            .help("Compartir con lo anotado (⇧⌘S)")
+            .accessibilityLabel("Compartir")
         Menu {
             Button("Letra más grande") { c.cambiarTamano(true) }
             Button("Letra más pequeña") { c.cambiarTamano(false) }
@@ -1698,59 +1800,30 @@ private struct CuerpoReflujoIPad: View {
                 }
             }
         } label: {
-            Image(systemName: modelo.fijada ? "textformat.size.larger" : "textformat.size")
+            IconoDeBarra(modelo.fijada ? "textformat.size.larger" : "textformat.size")
         }
         .help(modelo.fijada ? "La letra está fijada: hay tinta encima" : "La letra · \(modelo.tamano) %")
-        if clase == .compact {
-            // En el iPhone lo demas va en «⋯» (no cabe).
-            Menu {
+        .accessibilityLabel("Letra")
+        if !compacto {
+            Button { alternarBuscar() } label: { IconoDeBarra("magnifyingglass", puesto: modelo.buscando) }
+                .help("Buscar (⌘F)")
+            if !modelo.indice.isEmpty {
+                Button { modelo.viendoIndice = true } label: { IconoDeBarra("list.bullet.indent") }
+                    .help("Índice")
+            }
+        }
+    }
+
+    /// Lo del «⋯»: en el iPhone buscar y el indice; y siempre imprimir, el
+    /// nombre, paginar, los espacios (en el iPad) y los marcadores.
+    @ViewBuilder private var opcionesMas: some View {
+            if compacto {
+                Button { alternarBuscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
                 if !modelo.indice.isEmpty {
                     Button { modelo.viendoIndice = true } label: { Label("Índice", systemImage: "list.bullet.indent") }
                 }
-                Button { c.escuchar() } label: {
-                    Label(voz.leyendo && c.escuchando ? "Leyendo en voz alta" : "Leer en voz alta",
-                          systemImage: "speaker.wave.2")
-                }
-                Button { c.alternarAvance() } label: {
-                    Label(avance.activo ? "Dejar de desplazar" : "Desplazar sola", systemImage: "chevron.down.2")
-                }
-                Button { c.compartir() } label: { Label("Compartir con lo anotado", systemImage: "square.and.arrow.up") }
                 Divider()
-                opcionesMas
-            } label: { Image(systemName: "ellipsis.circle") }
-                .help("Más")
-        } else {
-            botonesEnteros
-        }
-    }
-
-    /// Los de siempre (el iPad), despues de la letra.
-    @ViewBuilder private var botonesEnteros: some View {
-        Button { c.escuchar() } label: {
-            Image(systemName: voz.leyendo && c.escuchando ? "speaker.wave.2.fill" : "speaker.wave.2")
-        }
-        .help("Leer en voz alta (L)")
-        Button { c.alternarAvance() } label: {
-            Image(systemName: "chevron.down.2").foregroundStyle(avance.activo ? Paleta.v2.acento : Color.primary)
-        }
-        .help("Desplazar sola (D)")
-        Button { c.compartir() } label: { Image(systemName: "square.and.arrow.up") }
-            .keyboardShortcut("s", modifiers: [.command, .shift])
-            .help("Compartir con lo anotado (⇧⌘S)")
-        Menu {
-            opcionesMas
-        } label: { Image(systemName: "ellipsis.circle") }
-            .help("Más")
-            .background {
-                Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command).opacity(0)
-                    .accessibilityHidden(true)
-                Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift]).opacity(0)
-                    .accessibilityHidden(true)
             }
-    }
-
-    /// Lo del «⋯»: imprimir, el nombre, paginar, los espacios y los marcadores.
-    @ViewBuilder private var opcionesMas: some View {
             Button { c.imprimir() } label: {
                 Label(marcos.lista.isEmpty ? "Imprimir… (⌘P)" : "Imprimir los marcos… (⌘P)", systemImage: "printer")
             }
@@ -1758,11 +1831,17 @@ private struct CuerpoReflujoIPad: View {
             if let alPaginar {
                 Button(action: alPaginar) { Label("Ver paginado (como Word)", systemImage: "doc.richtext") }
             }
-            Divider()
-            Button("Más espacio a la izquierda") { c.espacio(izquierda: true, mas: true) }
-            Button("Menos espacio a la izquierda") { c.espacio(izquierda: true, mas: false) }
-            Button("Más espacio a la derecha") { c.espacio(izquierda: false, mas: true) }
-            Button("Menos espacio a la derecha") { c.espacio(izquierda: false, mas: false) }
+            if !compacto {
+                Divider()
+                Button("Más espacio a la izquierda") { c.espacio(izquierda: true, mas: true) }
+                Button("Menos espacio a la izquierda") { c.espacio(izquierda: true, mas: false) }
+                Button("Más espacio a la derecha") { c.espacio(izquierda: false, mas: true) }
+                Button("Menos espacio a la derecha") { c.espacio(izquierda: false, mas: false) }
+                Button { modelo.sinLado.toggle() } label: {
+                    Label(modelo.sinLado ? "Desbloquear el desplazamiento de lado" : "Bloquear el desplazamiento de lado",
+                          systemImage: modelo.sinLado ? "lock.open" : "lock")
+                }
+            }
             if !modelo.marcas.isEmpty {
                 Divider()
                 Button(role: .destructive) { c.quitarMarcas() } label: {
@@ -1804,6 +1883,14 @@ private struct CuerpoReflujoIPad: View {
                 BotonRielIPad(simbolo: "bookmark", ayuda: "Poner un marcador", encendido: modelo.poniendoMarca) {
                     modelo.poniendoMarca.toggle()
                 }
+                // Mantener: quitar los marcadores (Android).
+                .contextMenu {
+                    if !modelo.marcas.isEmpty {
+                        Button(role: .destructive) { c.quitarMarcas() } label: {
+                            Label("Quitar los marcadores", systemImage: "bookmark.slash")
+                        }
+                    }
+                }
                 BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
                               encendido: modelo.anotando) {
                     if marcos.activo { c.alternarMarcos() }
@@ -1812,10 +1899,17 @@ private struct CuerpoReflujoIPad: View {
                 BotonRielIPad(simbolo: "rectangle.dashed",
                               ayuda: marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir",
                               encendido: marcos.activo) { c.alternarMarcos() }
+                // Mantener: imprimir (los marcos, si hay; si no, todo), como Android.
+                .contextMenu {
+                    Button { c.imprimir() } label: {
+                        Label(marcos.lista.isEmpty ? "Imprimir todo" : "Imprimir los marcos", systemImage: "printer")
+                    }
+                }
             }
             .padding(3)
-            .cristal(RoundedRectangle(cornerRadius: 12))
-            if modelo.anotando {
+            .cristal(Capsule())
+            // En el iPhone las herramientas van abajo (`BarraTintaAbajo`).
+            if modelo.anotando, !compacto {
                 VStack(spacing: 2) {
                     BotonRielIPad(simbolo: "pencil", ayuda: "Lápiz", encendido: modelo.herramienta == "lapiz") {
                         c.elegir("lapiz")
@@ -1848,7 +1942,7 @@ private struct CuerpoReflujoIPad: View {
                                   encendido: modelo.conDedo) { c.alternarDedo() }
                 }
                 .padding(3)
-                .cristal(RoundedRectangle(cornerRadius: 12))
+                .cristal(RoundedRectangle(cornerRadius: 21))
             }
             if !modelo.marcas.isEmpty {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -1874,7 +1968,7 @@ private struct CuerpoReflujoIPad: View {
                     .padding(3)
                 }
                 .frame(maxHeight: 260)
-                .cristal(RoundedRectangle(cornerRadius: 12))
+                .cristal(RoundedRectangle(cornerRadius: 21))
             }
         }
         .fixedSize()

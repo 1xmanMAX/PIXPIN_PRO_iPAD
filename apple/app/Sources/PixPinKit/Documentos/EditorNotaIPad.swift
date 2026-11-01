@@ -592,7 +592,11 @@ struct EditorTextoIPad: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // **La pastilla de la nota de Android** (escribiendo): deshacer,
+            // rehacer, los comentarios y compartir; buscar y escuchar en «⋯»
+            // (en el iPad, a la vista). Se guarda sola (Android: ✓).
             BarraVisorIPad(tipo: tipo, icono: icono, titulo: tituloFijo ?? modelo.titulo,
+                           archivo: fichero?.lastPathComponent ?? "nota.md",
                            alFijar: {
                                if let u = fichero, GestorPinesIPad.compartido.pinear(url: u) { return }
                                GestorPinesIPad.compartido.pinearLoQueSeVe()
@@ -602,47 +606,48 @@ struct EditorTextoIPad: View {
                                alCerrar()
                                nav.cerrarVisor()
                            }) {
-                Button { modelo.buscar() } label: { Image(systemName: "magnifyingglass") }
-                    .help("Buscar (⌘F)")
-                if clase == .compact {
-                    // En el iPhone: escuchar y compartir, en «⋯».
-                    Menu {
-                        Button {
-                            if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
-                        } label: { Label("Escuchar desde el cursor", systemImage: "speaker.wave.2") }
-                        ShareLink(item: modelo.texto) { Label("Compartir el texto", systemImage: "square.and.arrow.up") }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .help("Más")
-                } else {
-                    Button {
-                        if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
-                    } label: {
-                        Image(systemName: voz.suena(claveVoz) && voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
-                    }
-                    .help("Escuchar desde el cursor")
-                }
+                Button { modelo.vista?.undoManager?.undo() } label: { IconoDeBarra("arrow.uturn.backward") }
+                    .help("Deshacer (⌘Z)")
+                    .accessibilityLabel("Deshacer")
+                Button { modelo.vista?.undoManager?.redo() } label: { IconoDeBarra("arrow.uturn.forward") }
+                    .help("Rehacer (⇧⌘Z)")
+                    .accessibilityLabel("Rehacer")
                 if modelo.comentarios != nil {
                     Button { modelo.viendoComentarios.toggle() } label: {
-                        Image(systemName: modelo.viendoComentarios ? "text.bubble.fill" : "text.bubble")
-                            .overlay(alignment: .topTrailing) {
-                                if modelo.abiertos > 0 {
-                                    Text("\(modelo.abiertos)").font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 3)
-                                        .background(Capsule().fill(Paleta.v2.rojo))
-                                        .offset(x: 8, y: -6)
-                                }
-                            }
+                        IconoDeBarra(modelo.viendoComentarios ? "text.bubble.fill" : "text.bubble",
+                                     puesto: modelo.viendoComentarios, insignia: modelo.abiertos)
                     }
                     .help("Comentarios")
                     .accessibilityLabel("Comentarios, \(modelo.abiertos) abiertos")
                 }
+                ShareLink(item: modelo.texto) { IconoDeBarra("square.and.arrow.up") }
+                    .help("Compartir el texto")
+                    .accessibilityLabel("Compartir")
                 if clase != .compact {
-                    ShareLink(item: modelo.texto) { Image(systemName: "square.and.arrow.up") }
-                        .help("Compartir el texto")
+                    Button { modelo.buscar() } label: { IconoDeBarra("magnifyingglass") }
+                        .help("Buscar (⌘F)")
+                    Button {
+                        if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
+                    } label: {
+                        IconoDeBarra(voz.suena(claveVoz) && voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2")
+                    }
+                    .help("Escuchar desde el cursor")
+                }
+            } mas: {
+                if clase == .compact {
+                    Button { modelo.buscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
+                    Button {
+                        if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
+                    } label: { Label("Escuchar desde el cursor", systemImage: "speaker.wave.2") }
                 }
             }
-            if modelo.markdown {
+            .background {
+                Button("") { modelo.buscar() }.keyboardShortcut("f", modifiers: .command)
+                    .opacity(0).accessibilityHidden(true)
+            }
+            // En el iPhone la barra del formato va abajo, sobre el teclado
+            // (la `BarraDeFormato` de Android).
+            if modelo.markdown, clase != .compact {
                 BarraMarkdownIPad(modelo: modelo)
                 Divider()
             }
@@ -668,6 +673,12 @@ struct EditorTextoIPad: View {
                     Divider()
                     PanelComentariosNotaIPad(modelo: modelo)
                 }
+            }
+            if modelo.markdown, clase == .compact {
+                BarraMarkdownIPad(modelo: modelo)
+                    .cristal()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
             }
         }
         .sheet(isPresented: Binding(get: { clase == .compact && modelo.viendoComentarios && modelo.comentarios != nil },
