@@ -90,6 +90,18 @@ final class VisorModelo3D: ObservableObject {
     @Published private(set) var modeloAnotar: ModeloEditorLienzo?
     /// Preparando lo que se exporta o se imprime.
     @Published private(set) var preparando = false
+    /// **En el iPhone, si se ven las barras** (Android: `aLaVista`): girar
+    /// el modelo las esconde y un toque las trae.
+    @Published var barrasALaVista = true
+    /// **Medir** (Android: el riel del 3D): dos toques en el modelo dan la
+    /// distancia y lo que sube.
+    @Published var midiendo = false {
+        didSet { puntosMedida = []; vista?.repintar() }
+    }
+    @Published private(set) var puntosMedida: [Punto3d] = []
+    /// Si elegir algo abre el panel (en el iPad); en el iPhone lo elegido
+    /// sale en la pastilla de abajo y el panel se pide aparte.
+    var panelAlElegir = true
     let titulo: String
     let ruta: String
     /// Quien lee el modelo (fuera del hilo principal).
@@ -195,8 +207,39 @@ final class VisorModelo3D: ObservableObject {
 
     func elegir(_ e: Eleccion3d?) {
         elegido = e.flatMap { datos?.modelo.elemento(id: $0.elemento) }
-        if elegido != nil { verPanel = true }
+        if elegido != nil && panelAlElegir { verPanel = true }
         vista?.repintar()
+    }
+
+    // MARK: Medir
+
+    /// Un punto de la medida: el tercero empieza otra.
+    func anadirPuntoMedida(_ p: Punto3d) {
+        if puntosMedida.count >= 2 { puntosMedida = [] }
+        puntosMedida.append(p)
+        vista?.repintar()
+    }
+
+    /// Lo medido, como Android: «d · en altura dz» (con «m» si el modelo
+    /// esta en metros); sin dos puntos, la pista.
+    var textoMedida: String {
+        guard puntosMedida.count == 2 else {
+            return puntosMedida.isEmpty ? "Toca dos puntos del modelo" : "Toca el segundo punto"
+        }
+        let (a, b) = (puntosMedida[0], puntosMedida[1])
+        let d = Self.distancia(a, b)
+        let u = (datos?.resumen.metros ?? 0) == 1 ? " m" : ""
+        return String(format: "%.3f%@ · en altura %.3f%@", d, u, abs(b.z - a.z), u)
+    }
+
+    nonisolated static func distancia(_ a: Punto3d, _ b: Punto3d) -> Double {
+        let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z)
+        return (dx * dx + dy * dy + dz * dz).squareRoot()
+    }
+
+    /// Lo escondido por el filtro (niveles, categorias o aislado).
+    var hayEscondido: Bool {
+        !filtro.nivelesOcultos.isEmpty || !filtro.tiposOcultos.isEmpty || filtro.aislado != nil
     }
 
     /// Suelta lo aislado; si no, lo elegido.
@@ -773,6 +816,8 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
             if dedos == 1, let cara = asaBajo(inicio) {
                 asa = (cara, inicio, visor.corte)
             }
+            // Al girar el modelo se van las barras (el iPhone, como Android).
+            if visor.barrasALaVista, !visor.midiendo { visor.barrasALaVista = false }
             empezar(dedos: dedos, en: g.location(in: self), t)
         case .changed:
             if let a = asa {
@@ -830,7 +875,15 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     }
 
     @objc private func alTocar(_ g: UITapGestureRecognizer) {
-        visor.elegir(elegir(g.location(in: self)))
+        let e = elegir(g.location(in: self))
+        if visor.midiendo {
+            // Midiendo, el toque pone un punto (sobre el modelo).
+            if let e { visor.anadirPuntoMedida(e.punto) }
+            return
+        }
+        // En el iPhone, un toque en el vacio trae o esconde las barras.
+        if e == nil && visor.elegido == nil { visor.barrasALaVista.toggle() } else { visor.barrasALaVista = true }
+        visor.elegir(e)
     }
 
     @objc private func alDobleToque(_ g: UITapGestureRecognizer) { encuadrar() }
@@ -930,7 +983,26 @@ final class CapaEncimaModelo: UIView {
     override func draw(_ rect: CGRect) {
         guard let v = vista, let ctx = UIGraphicsGetCurrentContext() else { return }
         if v.visor.conCorte, let k = v.visor.cajaDeCorte { caja(v, k, ctx) }
+        if v.visor.midiendo { medida(v, ctx) }
         if let p = v.pivoteVisible, let q = v.aPantalla(p) {
+            ctx.setFillColor(UIColor.white.cgColor)
+            ctx.fillEllipse(in: CGRect(x: q.x - 6, y: q.y - 6, width: 12, height: 12))
+            ctx.setFillColor(UIColor.systemOrange.cgColor)
+            ctx.fillEllipse(in: CGRect(x: q.x - 4, y: q.y - 4, width: 8, height: 8))
+        }
+    }
+
+    /// Los puntos de la medida y la raya entre ellos.
+    private func medida(_ v: VistaModeloMetal, _ ctx: CGContext) {
+        let puntos = v.visor.puntosMedida.compactMap { v.aPantalla($0) }
+        if puntos.count == 2 {
+            ctx.setStrokeColor(UIColor.systemOrange.cgColor)
+            ctx.setLineWidth(2)
+            ctx.move(to: puntos[0])
+            ctx.addLine(to: puntos[1])
+            ctx.strokePath()
+        }
+        for q in puntos {
             ctx.setFillColor(UIColor.white.cgColor)
             ctx.fillEllipse(in: CGRect(x: q.x - 6, y: q.y - 6, width: 12, height: 12))
             ctx.setFillColor(UIColor.systemOrange.cgColor)
@@ -1027,7 +1099,9 @@ public struct Visor3DIPad: View {
             Color(white: noche.activo ? 0.15 : 0.96).ignoresSafeArea()
             contenido.ignoresSafeArea()
             if visor.datos != nil {
-                CapaMarcos3DIPad(visor: visor, marcos: visor.marcos3d, marcadores: visor.marcadores)
+                // En el iPhone los marcadores van en el riel (`mandosCompactos`).
+                CapaMarcos3DIPad(visor: visor, marcos: visor.marcos3d, marcadores: visor.marcadores,
+                                 conMarcadores: clase != .compact)
                     .ignoresSafeArea()
             }
             if let m = visor.modeloAnotar {
@@ -1036,7 +1110,11 @@ public struct Visor3DIPad: View {
             }
             BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo,
                            alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() }) { botones }
-            if visor.verPanel && visor.datos != nil {
+                .opacity(barrasVisibles ? 1 : 0)
+                .allowsHitTesting(barrasVisibles)
+                .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
+            if clase == .compact && visor.datos != nil { mandosCompactos }
+            if visor.verPanel && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: 520) { panel }
             }
             if visor.preparando {
@@ -1046,7 +1124,13 @@ public struct Visor3DIPad: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onAppear { visor.cargar() }
+        .onAppear {
+            visor.panelAlElegir = clase != .compact
+            visor.cargar()
+        }
+        .onChange(of: clase) { _, c in visor.panelAlElegir = c != .compact }
+        // En el iPhone el panel (lo elegido, la caja, niveles y categorias) va en su hoja.
+        .sheet(isPresented: panelEnHoja) { hojaPanel }
         .onDisappear { if visor.modeloAnotar != nil { visor.terminarAnotar() } }
         .onChange(of: noche.activo) { _, _ in visor.vista?.repintar() }
     }
@@ -1064,22 +1148,33 @@ public struct Visor3DIPad: View {
         .disabled(visor.datos == nil)
     }
 
-    /// **En el iPhone**: ver entero y el panel a la vista; lo demas, en «⋯».
+    /// **En el iPhone, la pastilla de Android** (`Visor3DActivity`): el tema,
+    /// aristas, planta, caja de seccion y exportar; lo que el iPhone tiene
+    /// de mas (ver entero, vistas guardadas, aislar, imprimir) en «⋯».
+    /// Marcador, anotar, marcos, piezas y medir van en el riel.
     @ViewBuilder private var botonesCompactos: some View {
-        Button { visor.encuadrar() } label: { Image(systemName: "viewfinder") }
-            .help("Ver el modelo entero (F)")
-        Button { visor.verPanel.toggle() } label: { Image(systemName: "sidebar.right") }
-            .foregroundStyle(visor.verPanel ? Paleta.v2.acento : Color.primary)
-            .help("Niveles y categorías (L)")
+        Button { noche.activo.toggle() } label: { Image(systemName: noche.activo ? "sun.max" : "moon") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Fondo claro u oscuro")
+        Button { visor.aristas.toggle() } label: { Image(systemName: "cube.transparent") }
+            .foregroundStyle(visor.aristas ? Paleta.v2.acento : Color.primary)
+            .accessibilityLabel("Aristas")
+        Button { visor.planta() } label: { Image(systemName: "map") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Vista en planta")
+        Button { visor.conCorte.toggle() } label: { Image(systemName: "scissors") }
+            .foregroundStyle(visor.conCorte ? Paleta.v2.acento : Color.primary)
+            .accessibilityLabel("Caja de sección")
+        Menu {
+            Button { visor.exportar(jpg: false) } label: { Label("Lo que se ve (PNG)", systemImage: "photo") }
+            Button { visor.exportar(jpg: true) } label: { Label("Lo que se ve (JPG)", systemImage: "photo.fill") }
+            Button { visor.exportar(jpg: nil) } label: { Label("El original", systemImage: "doc") }
+        } label: { Image(systemName: "square.and.arrow.up") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Exportar")
         Menu {
             Section {
-                Button { visor.planta() } label: { Label("Planta: desde arriba", systemImage: "square.grid.3x3.topleft.filled") }
-                Button { visor.aristas.toggle() } label: {
-                    Label("Aristas", systemImage: visor.aristas ? "checkmark" : "cube.transparent")
-                }
-                Button { visor.conCorte.toggle() } label: {
-                    Label("Caja de sección", systemImage: visor.conCorte ? "checkmark" : "square.split.bottomrightquarter")
-                }
+                Button { visor.encuadrar() } label: { Label("Ver el modelo entero", systemImage: "viewfinder") }
                 if visor.elegido != nil || visor.filtro.aislado != nil {
                     Button { visor.aislar() } label: {
                         Label(visor.filtro.aislado == nil ? "Aislar lo elegido" : "Ver todo", systemImage: "scope")
@@ -1094,17 +1189,106 @@ public struct Visor3DIPad: View {
                 }
             }
             Section {
-                Button { visor.ponerMarcador() } label: { Label("Marcador aquí", systemImage: "bookmark") }
-                Button { visor.alternarAnotar() } label: {
-                    Label(visor.modeloAnotar != nil ? "Terminar de anotar" : "Anotar sobre esta vista",
-                          systemImage: "pencil.tip.crop.circle")
-                }
-                Button { visor.alternarMarcos3D() } label: {
-                    Label("Marcos para imprimir", systemImage: visor.marcos3d.activo ? "checkmark" : "rectangle.dashed")
+                Button { visor.imprimirMarcos3D() } label: {
+                    Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve…" : "Imprimir los marcos…", systemImage: "printer")
                 }
             }
-            opcionesMas
         } label: { Image(systemName: "ellipsis.circle") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Más")
+    }
+
+    /// Si se ven las barras: en el iPad siempre; en el iPhone, salvo tras
+    /// girar el modelo (un toque en el vacio las trae), como en Android.
+    private var barrasVisibles: Bool {
+        clase != .compact || BarrasALaVista.visibles(
+            aLaVista: visor.barrasALaVista,
+            enModo: visor.midiendo || visor.modeloAnotar != nil || visor.marcos3d.activo || visor.elegido != nil,
+            cargando: visor.datos == nil || visor.error != nil)
+    }
+
+    private var panelEnHoja: Binding<Bool> {
+        Binding(get: { clase == .compact && visor.verPanel }, set: { visor.verPanel = $0 })
+    }
+
+    private var hojaPanel: some View {
+        NavigationStack {
+            panel
+                .navigationTitle("Niveles y categorías")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Mostrar todo") { visor.verTodo() }.disabled(!visor.hayEscondido)
+                    }
+                    ToolbarItem(placement: .confirmationAction) { Button("Listo") { visor.verPanel = false } }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// **El riel de la derecha y lo de abajo** del iPhone (Android:
+    /// `RielDelVisor` con piezas y medir, la medida, lo elegido y lo oculto).
+    @ViewBuilder private var mandosCompactos: some View {
+        RielCompacto(visible: barrasVisibles) {
+            BotonRielIPad(simbolo: "bookmark", ayuda: "Marcador aquí") { visor.ponerMarcador() }
+            BotonRielIPad(simbolo: "pencil.tip", ayuda: visor.modeloAnotar != nil ? "Dejar de anotar" : "Anotar",
+                          encendido: visor.modeloAnotar != nil) { visor.alternarAnotar() }
+            BotonRielIPad(simbolo: "rectangle.dashed", ayuda: "Marcos para imprimir (mantener: imprimir)",
+                          encendido: visor.marcos3d.activo) { visor.alternarMarcos3D() }
+                .contextMenu {
+                    Button { visor.imprimirMarcos3D() } label: {
+                        Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve" : "Imprimir los marcos",
+                              systemImage: "printer")
+                    }
+                    if !visor.marcos3d.lista.isEmpty {
+                        Button(role: .destructive) { visor.marcos3d.quitarUltimo() } label: {
+                            Label("Quitar el último marco", systemImage: "delete.left")
+                        }
+                        Button(role: .destructive) { visor.marcos3d.borrar() } label: {
+                            Label("Borrar los marcos", systemImage: "trash")
+                        }
+                    }
+                }
+            if visor.modeloAnotar == nil {
+                RayaRielCompacto()
+                if !visor.niveles.isEmpty || !visor.categorias.isEmpty {
+                    BotonRielIPad(simbolo: "square.3.layers.3d", ayuda: "Niveles y categorías",
+                                  encendido: visor.verPanel) { visor.verPanel.toggle() }
+                }
+                BotonRielIPad(simbolo: "ruler", ayuda: "Medir", encendido: visor.midiendo) { visor.midiendo.toggle() }
+                MarcasDeVistaRiel(marcadores: visor.marcadores, del3d: true,
+                                  ir: { i in visor.irAMarcador(i) },
+                                  quitar: { i in
+                                      let l = visor.marcadores.del3d
+                                      if i < l.count { visor.quitarMarcador(l[i].id) }
+                                  })
+            }
+        }
+        if visor.modeloAnotar == nil { abajoCompacto }
+    }
+
+    /// Abajo: la medida, lo elegido (con aislar y su ficha) y lo oculto.
+    @ViewBuilder private var abajoCompacto: some View {
+        if visor.midiendo {
+            PastillaAbajoCompacta(pista: visor.textoMedida) {
+                BotonPastillaCompacta(simbolo: "arrow.counterclockwise", ayuda: "Otra medida",
+                                      activo: !visor.puntosMedida.isEmpty) { visor.midiendo = true }
+                BotonPastillaCompacta(simbolo: "xmark", ayuda: "Dejar de medir") { visor.midiendo = false }
+            }
+        } else if let e = visor.elegido {
+            PastillaAbajoCompacta(pista: e.nombre.isEmpty ? e.categoria : "\(e.categoria) · \(e.nombre)") {
+                BotonPastillaCompacta(simbolo: "info.circle", ayuda: "Sus datos") { visor.verPanel = true }
+                BotonPastillaCompacta(simbolo: visor.filtro.aislado == nil ? "scope" : "eye",
+                                      ayuda: visor.filtro.aislado == nil ? "Aislar" : "Ver todo") { visor.aislar() }
+                BotonPastillaCompacta(simbolo: "xmark", ayuda: "Soltar") { visor.elegir(nil) }
+            }
+        } else if visor.hayEscondido && !visor.verPanel {
+            PastillaAbajoCompacta(pista: "Hay partes ocultas") {
+                Button("Mostrar todo") { visor.verTodo() }
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 10)
+            }
+        }
     }
 
     /// Marcador, anotar encima y los marcos numerados.
@@ -1271,6 +1455,8 @@ struct CapaMarcos3DIPad: View {
     @ObservedObject var visor: VisorModelo3D
     @ObservedObject var marcos: Marcos3D
     @ObservedObject var marcadores: MarcadoresDeVista
+    /// Las fichas de los marcadores abajo (en el iPhone van en el riel).
+    var conMarcadores = true
     @State private var arrastre: (CGPoint, CGPoint)?
 
     private static let azul = Color(uiColor: CapaEncimaPlano.azul)
@@ -1345,7 +1531,7 @@ struct CapaMarcos3DIPad: View {
                     .padding(.horizontal, 10).frame(height: 30)
                     .background(Capsule().fill(Color(white: 0.08, opacity: 0.9)))
             }
-            ForEach(Array(marcadores.del3d.enumerated()), id: \.element.id) { i, m in
+            ForEach(Array((conMarcadores ? marcadores.del3d : []).enumerated()), id: \.element.id) { i, m in
                 Button { visor.irAMarcador(i) } label: {
                     Text("\(i + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 32, height: 32)

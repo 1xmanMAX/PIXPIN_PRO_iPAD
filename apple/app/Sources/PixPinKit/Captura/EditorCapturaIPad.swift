@@ -57,6 +57,8 @@ struct EditorCapturaIPad: View {
     @State private var factorTexto: CGFloat = 1
     @State private var alChat: ImagenSuelta?
     @State private var textoDe: ImagenSuelta?
+    /// Compartir (la hoja del sistema), en el iPhone como en Android.
+    @State private var compartiendo: ImagenSuelta?
 
     /// La foto ya recortada (nil: la entera).
     @State private var recortada: CGImage?
@@ -146,6 +148,10 @@ struct EditorCapturaIPad: View {
         }
         .sheet(item: $textoDe) { suelta in
             VistaTextoSacado(imagen: suelta.imagen) { textoDe = nil }
+        }
+        .sheet(item: $compartiendo) { suelta in
+            ActividadCompartir(cosas: [UIImage(cgImage: suelta.imagen)])
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -510,8 +516,12 @@ struct EditorCapturaIPad: View {
         if clase == .compact { barraAccionesCompacta } else { barraAccionesEntera }
     }
 
+    /// **En el iPhone, la barra de Android** (`CaptureActivity.ActionBar`):
+    /// Pinear con su nombre y en color, y luego iconos: copiar, el texto,
+    /// compartir, al chat, guardar («⋯») y cerrar. Anotando un pin, «Listo»
+    /// va en lugar de Pinear.
     private var barraAccionesCompacta: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 2) {
             if case let .anotarPin(devolver) = modo {
                 accion("Listo", "checkmark", lleno: true) {
                     hacer { quemada in
@@ -520,43 +530,48 @@ struct EditorCapturaIPad: View {
                     }
                 }
             } else {
-                accion("Copiar", "doc.on.doc", lleno: true) { hacer(copiar) }
-            }
-            accion("Al chat", "bubble.left") { hacer { alChat = ImagenSuelta($0) } }
-                .disabled(capturador.almacen == nil)
-            Menu {
-                if modo.esPin {
-                    Button { hacer(copiar) } label: { Label("Copiar", systemImage: "doc.on.doc") }
-                } else {
-                    Button {
-                        hacer { quemada in
-                            cerrar()
-                            GestorPinesIPad.compartido.pinear(imagen: quemada)
-                        }
-                    } label: { Label("Pinear", systemImage: "pin") }
+                accion("Pinear", "pin", lleno: true) {
+                    hacer { quemada in
+                        cerrar()
+                        GestorPinesIPad.compartido.pinear(imagen: quemada)
+                    }
                 }
-                Button { hacer { textoDe = ImagenSuelta($0) } } label: { Label("Texto", systemImage: "textformat") }
-                if !modo.esPin {
+            }
+            icono("doc.on.doc", "Copiar") { hacer(copiar) }
+            icono("textformat", "Sacar el texto") { hacer { textoDe = ImagenSuelta($0) } }
+            icono("square.and.arrow.up", "Compartir") { hacer { compartiendo = ImagenSuelta($0) } }
+            icono("bubble.left", "Al chat") { hacer { alChat = ImagenSuelta($0) } }
+                .disabled(capturador.almacen == nil)
+            if !modo.esPin {
+                Menu {
                     Button { hacer(guardarEnGaleria) } label: {
                         Label("Guardar en la galería", systemImage: "photo.on.rectangle")
                     }
                     Button { hacer(guardarEnFotos) } label: { Label("Guardar en Fotos", systemImage: "photo") }
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(width: 44, height: 44)
-                    .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityLabel("Guardar")
             }
-            .accessibilityLabel("Más")
-            Button("Descartar") { cerrar() }
-                .foregroundStyle(Paleta.v2.gris)
-                .padding(.horizontal, 6)
+            icono("xmark", "Descartar") { cerrar() }
         }
         .buttonStyle(.plain)
         .font(.body.weight(.medium))
-        .padding(8)
-        .cristal(RoundedRectangle(cornerRadius: 18))
+        .padding(6)
+        .cristal(Capsule())
         .disabled(trabajando)
+    }
+
+    /// Un boton de solo icono de la barra del iPhone.
+    private func icono(_ simbolo: String, _ ayuda: String, _ hacer: @escaping () -> Void) -> some View {
+        Button(action: hacer) {
+            Image(systemName: simbolo)
+                .frame(width: 36, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(ayuda)
     }
 
     private var barraAccionesEntera: some View {

@@ -88,6 +88,9 @@ final class VisorPlano: ObservableObject {
     @Published private(set) var preparando = false
     /// Se ha visto un Apple Pencil: desde entonces solo el pinta (la palma no).
     @Published var vistoLapiz = false
+    /// **En el iPhone, si se ven las barras** (Android: `aLaVista`): mover
+    /// el plano las esconde y un toque las trae (`BarrasALaVista`).
+    @Published var barrasALaVista = true
 
     let titulo: String
     let ruta: String
@@ -632,6 +635,8 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     private let pellizco = UIPinchGestureRecognizer()
     private let toque = UITapGestureRecognizer()
     private let dobleToque = UITapGestureRecognizer()
+    /// Moviendo, un toque esconde o trae las barras (el iPhone, como Android).
+    private let toqueBarras = UITapGestureRecognizer()
     private var ultimoMover: CGPoint?
     private var dedosMover = 0
     /// El trazo del lapiz en curso.
@@ -664,7 +669,9 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         toque.addTarget(self, action: #selector(alTocar(_:)))
         dobleToque.addTarget(self, action: #selector(alDobleToque(_:)))
         dobleToque.numberOfTapsRequired = 2
-        for g in [mover, herramienta, pellizco, toque, dobleToque] as [UIGestureRecognizer] {
+        toqueBarras.addTarget(self, action: #selector(alTocarBarras(_:)))
+        toqueBarras.require(toFail: dobleToque)
+        for g in [mover, herramienta, pellizco, toque, dobleToque, toqueBarras] as [UIGestureRecognizer] {
             g.delegate = self
             g.delaysTouchesEnded = false
             addGestureRecognizer(g)
@@ -798,9 +805,10 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
                                  NSNumber(value: UITouch.TouchType.indirect.rawValue)]
         let todos = dedos + [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         let anotando = visor.anotando
-        for g in [mover, herramienta, pellizco, toque, dobleToque] as [UIGestureRecognizer] {
+        for g in [mover, herramienta, pellizco, toque, dobleToque, toqueBarras] as [UIGestureRecognizer] {
             g.allowedTouchTypes = anotando ? dedos : todos
         }
+        toqueBarras.isEnabled = visor.modo == .mover && !anotando
         // Anotando sin Pencil, un dedo pinta: mover pide dos.
         let unDedoMueve = visor.modo == .mover && !(anotando && !visor.vistoLapiz)
         mover.minimumNumberOfTouches = unDedoMueve ? 1 : 2
@@ -829,6 +837,8 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         case .began:
             ultimoMover = p
             dedosMover = g.numberOfTouches
+            // Al mover el plano se van las barras (el iPhone, como Android).
+            if visor.modo == .mover, !visor.anotando, visor.barrasALaVista { visor.barrasALaVista = false }
         case .changed:
             // Al poner o quitar un dedo el centro salta: no se mueve.
             if g.numberOfTouches != dedosMover {
@@ -860,6 +870,12 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         } else {
             encuadrar()
         }
+    }
+
+    /// Un toque moviendo: esconde o trae las barras (solo cuenta en el
+    /// iPhone; en el iPad no se esconden).
+    @objc private func alTocarBarras(_ g: UITapGestureRecognizer) {
+        visor.barrasALaVista.toggle()
     }
 
     @objc private func alTocar(_ g: UITapGestureRecognizer) {
@@ -1486,18 +1502,25 @@ public struct VisorPlanoIPad: View {
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo,
                                alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() }) { botones }
-                if visor.anotando {
-                    // Las barras del lienzo van debajo (`BarrasLienzoEncima`).
+                    .opacity(barrasVisibles ? 1 : 0)
+                    .allowsHitTesting(barrasVisibles)
+                if visor.anotando && clase != .compact {
+                    // Las barras del lienzo van debajo (`BarrasLienzoEncima`;
+                    // en el iPhone, abajo).
                     Color.clear.frame(height: 56)
                 }
                 if visor.buscando { buscador }
                 if visor.avisoCivil { avisoCivil }
-                if !visor.faltan.isEmpty && !visor.anotando { avisoLetras }
-                if !visor.medida.isEmpty { etiquetaDeMedida }
+                if !visor.faltan.isEmpty && !visor.anotando && barrasVisibles { avisoLetras }
+                if !visor.medida.isEmpty && clase != .compact { etiquetaDeMedida }
                 Spacer(minLength: 0)
-                if visor.datos != nil { abajo.frame(maxWidth: .infinity, alignment: .leading).padding(14) }
+                if visor.datos != nil && clase != .compact {
+                    abajo.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                }
             }
-            if visor.verCapas && visor.datos != nil {
+            .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
+            if clase == .compact && visor.datos != nil { mandosCompactos }
+            if visor.verCapas && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: min(420, 60 + CGFloat(visor.capas.count) * 44)) { panelCapas }
             }
             if visor.preparando {
@@ -1519,6 +1542,8 @@ public struct VisorPlanoIPad: View {
         .onDisappear { if visor.anotando { visor.terminarDeAnotar() } }
         .onChange(of: noche.activo) { _, _ in visor.vista?.repintar() }
         .sheet(isPresented: $visor.verLetras) { LetrasDelPlanoIPad(visor: visor) }
+        // En el iPhone las capas van en su hoja (el panel flotante no cabe).
+        .sheet(isPresented: capasEnHoja) { hojaCapas }
         .fileImporter(isPresented: $eligiendoOtro, allowedContentTypes: OtroPlanoIPad.tipos,
                       allowsMultipleSelection: true) { r in
             guard case let .success(urls) = r else { return }
@@ -1539,36 +1564,169 @@ public struct VisorPlanoIPad: View {
         .disabled(visor.datos == nil)
     }
 
-    /// **En el iPhone**: medir y anotar a la vista; lo demas, en «⋯».
+    /// **En el iPhone, la pastilla de Android** (`PlanoActivity`): el tema
+    /// (claro u oscuro), las letras «Aa», el 3D, acotar y compartir; lo que
+    /// el iPhone tiene de mas (buscar, capas, ver entero, imprimir, abrir
+    /// otro) en «⋯». Marcador, anotar y marcos van en el riel de la derecha.
     @ViewBuilder private var botonesCompactos: some View {
+        Button { noche.activo.toggle() } label: { Image(systemName: noche.activo ? "sun.max" : "moon") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Fondo claro u oscuro")
+        Button { visor.verLetras = true } label: {
+            Text("Aa").font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(visor.faltan.isEmpty ? Color.primary : Color.orange)
+        }
+        .accessibilityLabel(visor.faltan.isEmpty ? "Letras del plano" : "Faltan \(visor.faltan.count) letras")
+        Button { nav.abrir(.modelo3d(url: url, titulo: titulo)) } label: {
+            Text("3D").font(.system(size: 15, weight: .bold))
+        }
+        .foregroundStyle(Color.primary)
+        .accessibilityLabel("Ver en 3D")
         Button { visor.modo = visor.modo == .medir ? .mover : .medir } label: { Image(systemName: "ruler") }
-            .foregroundStyle(visor.modo == .medir ? Paleta.v2.acento : Color.primary)
-            .help("Medir (M)")
-        Button { visor.alternarAnotar() } label: { Image(systemName: "pencil.tip.crop.circle") }
-            .foregroundStyle(visor.anotando ? Paleta.v2.acento : Color.primary)
-            .help(visor.anotando ? "Terminar de anotar" : "Anotar (A)")
+            .foregroundStyle(visor.modo == .medir ? Color.orange : Color.primary)
+            .accessibilityLabel(visor.modo == .medir ? "Dejar de acotar" : "Acotar plano")
+        Menu {
+            ForEach(visor.formatosDeExportar) { f in
+                Button { visor.exportar(f) } label: { Label(f.nombre, systemImage: f.simbolo) }
+            }
+        } label: { Image(systemName: "square.and.arrow.up") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Exportar")
         Menu {
             Section {
-                Button { visor.modo = .mover } label: {
-                    Label("Mover", systemImage: visor.modo == .mover && !visor.anotando ? "checkmark" : "hand.raised")
-                }
-                Button { visor.modo = visor.modo == .marco ? .mover : .marco } label: {
-                    Label("Marcos para imprimir", systemImage: visor.modo == .marco ? "checkmark" : "rectangle.dashed")
-                }
-                Button { visor.encuadrar() } label: { Label("Ver el plano entero", systemImage: "viewfinder") }
                 Button {
                     if visor.buscando { visor.cerrarBusqueda() } else { visor.buscando = true; enBuscador = true }
                 } label: { Label("Buscar en los textos", systemImage: "magnifyingglass") }
-                Button { visor.verLetras = true } label: {
-                    Label(visor.faltan.isEmpty ? "Letras del plano" : "Faltan \(visor.faltan.count) letras",
-                          systemImage: "textformat")
+                Button { visor.verCapas = true } label: { Label("Capas", systemImage: "square.3.layers.3d") }
+                Button { visor.encuadrar() } label: { Label("Ver el plano entero", systemImage: "viewfinder") }
+            }
+            Section {
+                Button { visor.imprimir(conMembrete: true) } label: {
+                    Label("Imprimir con marco y membrete…", systemImage: "printer")
                 }
-                Button { visor.verCapas.toggle() } label: {
-                    Label(visor.verCapas ? "Esconder las capas" : "Capas", systemImage: "square.3.layers.3d")
+                Button { visor.imprimir(conMembrete: false) } label: {
+                    Label("Imprimir sin marco…", systemImage: "printer.dotmatrix")
                 }
             }
-            opcionesMas
+            Button { eligiendoOtro = true } label: { Label("Abrir otro plano…", systemImage: "doc.badge.plus") }
+            Section {
+                Button(role: .destructive) { visor.borrarCotas() } label: { Label("Borrar las cotas", systemImage: "ruler") }
+                    .disabled(visor.anotado.cotas.isEmpty)
+                Button(role: .destructive) { visor.borrarMarcos() } label: {
+                    Label("Borrar los marcos", systemImage: "rectangle.dashed")
+                }
+                .disabled(visor.anotado.marcos.isEmpty)
+            }
         } label: { Image(systemName: "ellipsis.circle") }
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Más")
+    }
+
+    /// Si se ven las barras: en el iPad siempre; en el iPhone, salvo tras
+    /// mover el plano (un toque las trae), como en Android.
+    private var barrasVisibles: Bool {
+        clase != .compact || BarrasALaVista.visibles(
+            aLaVista: visor.barrasALaVista,
+            enModo: visor.modo != .mover || visor.anotando || visor.buscando,
+            cargando: visor.datos == nil || visor.error != nil)
+    }
+
+    private var capasEnHoja: Binding<Bool> {
+        Binding(get: { clase == .compact && visor.verCapas }, set: { visor.verCapas = $0 })
+    }
+
+    /// **El riel de la derecha y la pastilla de abajo** del iPhone (Android:
+    /// `RielDelVisor` y la de acotar). Anotando, las barras del lienzo van
+    /// abajo y el riel se queda con el lapiz puesto para salir.
+    @ViewBuilder private var mandosCompactos: some View {
+        RielCompacto(visible: barrasVisibles) {
+            BotonRielIPad(simbolo: "bookmark", ayuda: "Marcador aquí") { visor.ponerMarcador() }
+            BotonRielIPad(simbolo: "pencil.tip", ayuda: visor.anotando ? "Dejar de anotar" : "Anotar",
+                          encendido: visor.anotando) { visor.alternarAnotar() }
+            BotonRielIPad(simbolo: "rectangle.dashed", ayuda: "Marcos para imprimir (mantener: imprimir)",
+                          encendido: visor.modo == .marco) {
+                visor.modo = visor.modo == .marco ? .mover : .marco
+            }
+            .contextMenu {
+                if !visor.anotado.marcos.isEmpty {
+                    Button { visor.imprimir(conMembrete: true) } label: {
+                        Label("Imprimir los marcos", systemImage: "rectangle.dashed")
+                    }
+                }
+                Button { visor.imprimir(conMembrete: false) } label: { Label("Imprimir todo", systemImage: "printer") }
+            }
+            if !visor.anotando {
+                MarcasDeVistaRiel(marcadores: visor.marcadores,
+                                  ir: { i in if i < visor.marcadores.lista.count { visor.ir(a: visor.marcadores.lista[i]) } },
+                                  quitar: { i in
+                                      if i < visor.marcadores.lista.count { visor.marcadores.quitar(visor.marcadores.lista[i]) }
+                                  })
+            }
+        }
+        if visor.modo == .medir {
+            pastillaAcotar
+        } else if visor.modo == .marco {
+            pastillaMarcos
+        }
+    }
+
+    /// Acotando (Android: la pista y quitar el punto, terminar, borrar y salir).
+    private var pastillaAcotar: some View {
+        // La medida en curso o, sin ella, la ayuda del modo (`ayuda()`).
+        PastillaAbajoCompacta(pista: visor.medida.isEmpty ? "Toca los puntos · dos dedos mueven el plano" : visor.medida) {
+            BotonPastillaCompacta(simbolo: "arrow.uturn.backward", ayuda: "Quitar el último punto",
+                                  activo: visor.puntosEnCurso > 0) { visor.vista?.quitarUltimoPunto() }
+            BotonPastillaCompacta(simbolo: "checkmark", ayuda: "Terminar la cota",
+                                  activo: visor.puntosEnCurso >= 2) { visor.vista?.terminarCadena() }
+            BotonPastillaCompacta(simbolo: "trash", ayuda: "Borrar las cotas",
+                                  activo: !visor.anotado.cotas.isEmpty || visor.puntosEnCurso > 0) {
+                visor.vista?.soltarLoDeAMedias()
+                visor.borrarCotas()
+            }
+            BotonPastillaCompacta(simbolo: "xmark", ayuda: "Dejar de acotar") {
+                visor.vista?.terminarCadena()
+                visor.modo = .mover
+            }
+        }
+    }
+
+    /// Marcando (Android: `BarraDeMarcos`): las fichas, quitar el ultimo,
+    /// borrar, imprimir y salir.
+    private var pastillaMarcos: some View {
+        let n = visor.anotado.marcos.count
+        return PastillaAbajoCompacta(pista: n == 0 ? "Arrastra para marcar una parte · dos dedos mueven el plano"
+                                     : (n == 1 ? "1 marco · arrastra para otro" : "\(n) marcos · arrastra para otro")) {
+            BotonPastillaCompacta(simbolo: "arrow.uturn.backward", ayuda: "Quitar el último marco",
+                                  activo: n > 0) { visor.quitarUltimoMarco() }
+            BotonPastillaCompacta(simbolo: "trash", ayuda: "Borrar los marcos", activo: n > 0) { visor.borrarMarcos() }
+            BotonPastillaCompacta(simbolo: "printer", ayuda: "Imprimir los marcos", activo: n > 0) {
+                visor.imprimir(conMembrete: true)
+            }
+            BotonPastillaCompacta(simbolo: "xmark", ayuda: "Dejar de marcar") { visor.modo = .mover }
+        }
+    }
+
+    /// Las capas en el iPhone: una hoja con «Todas», «Ninguna» y «Listo».
+    private var hojaCapas: some View {
+        NavigationStack {
+            List(visor.capas, id: \.nombre) { c in
+                Toggle(isOn: Binding(get: { c.encendida }, set: { visor.ponerCapa(c.nombre, encendida: $0) })) {
+                    Text(c.enElPlano ? c.nombre : "\(c.nombre) (apagada en el plano)")
+                        .foregroundStyle(c.enElPlano ? .primary : .secondary)
+                        .lineLimit(1)
+                }
+            }
+            .navigationTitle("Capas (\(visor.capas.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button("Todas") { visor.todasLasCapas(true) }
+                    Button("Ninguna") { visor.todasLasCapas(false) }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Listo") { visor.verCapas = false } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     /// Mover, medir, marcos y anotar.

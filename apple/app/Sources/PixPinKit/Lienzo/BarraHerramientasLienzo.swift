@@ -174,30 +174,53 @@ struct BarraHerramientasLienzo: View {
         modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta)
     }
 
-    /// **En el iPhone**: una fila con lo esencial, la paleta del estilo (si
-    /// hay estilo que cambiar: abre su hoja) y el resto en «⋯».
+    /// **En el iPhone, como la barra de abajo de Android** (`DrawToolbar`
+    /// con grupos y `CajaDeDeshacer`): pegada abajo, deshacer y rehacer en
+    /// su caja al canto y al lado todas las herramientas, un boton por
+    /// grupo, en una fila que se desliza (nada escondido en «⋯»); al final
+    /// la paleta del estilo (si hay estilo que cambiar: abre su hoja) y, si
+    /// la barra la lleva, la ✕ en su caja. Los grupos se despliegan encima
+    /// (`MenuGrupoLienzo`).
     private func compacta(_ botones: [BotonBarraLienzo], tema: TemaBarraLienzo) -> some View {
-        let (vista, menu) = BotonBarraLienzo.compacta(botones, ancho: ancho, extra: 2)
-        return HStack(spacing: MedidasBarraLienzo.hueco) {
-            ForEach(vista, id: \.self) { b in boton(b, tema: tema) }
-            if hayEstilo {
-                Button { modelo.desplegado = nil; modelo.estiloEnHoja = true } label: {
-                    Image(systemName: "paintpalette")
-                        .font(.system(size: 17))
-                        .foregroundStyle(tema.icono)
-                        .frame(width: MedidasBarraLienzo.lado, height: MedidasBarraLienzo.lado)
-                        .contentShape(Rectangle())
+        let fila = botones.filter { $0 != .deshacer && $0 != .rehacer && $0 != .salir }
+        let conDeshacer = botones.contains(.deshacer) || botones.contains(.rehacer)
+        return HStack(spacing: 6) {
+            if conDeshacer {
+                HStack(spacing: MedidasBarraLienzo.hueco) {
+                    if botones.contains(.deshacer) { boton(.deshacer, tema: tema) }
+                    if botones.contains(.rehacer) { boton(.rehacer, tema: tema) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Estilo")
+                .padding(MedidasBarraLienzo.relleno)
+                .modifier(IslaLienzo(tema: tema))
+                .fixedSize()
             }
-            if !menu.isEmpty {
-                MenuRestoLienzo(modelo: modelo, botones: menu, tema: tema)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: MedidasBarraLienzo.hueco) {
+                    ForEach(fila, id: \.self) { b in boton(b, tema: tema) }
+                    if hayEstilo {
+                        Button { modelo.desplegado = nil; modelo.estiloEnHoja = true } label: {
+                            Image(systemName: "paintpalette")
+                                .font(.system(size: 17))
+                                .foregroundStyle(tema.icono)
+                                .frame(width: MedidasBarraLienzo.lado, height: MedidasBarraLienzo.lado)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Estilo")
+                    }
+                }
+                .padding(MedidasBarraLienzo.relleno)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .fixedSize(horizontal: false, vertical: true)
+            .modifier(IslaLienzo(tema: tema))
+            if botones.contains(.salir) {
+                boton(.salir, tema: tema)
+                    .padding(MedidasBarraLienzo.relleno)
+                    .modifier(IslaLienzo(tema: tema))
+                    .fixedSize()
             }
         }
-        .padding(MedidasBarraLienzo.relleno)
-        .modifier(IslaLienzo(tema: tema))
-        .fixedSize()
     }
 
     /// La barra de siempre, en una o dos filas.
@@ -337,6 +360,9 @@ struct MenuGrupoLienzo: View {
                 let r = geo[ancla]
                 let tema = TemaBarraLienzo.de(modelo)
                 let x = min(max(r.minX, 0), max(0, geo.size.width - MedidasBarraLienzo.anchoMenu))
+                // Con la barra abajo (el iPhone) no cabe debajo: va encima.
+                let y = MenuGrupoLienzo.arriba(de: r, filas: g.miembros(sin: modelo.ocultas).count,
+                                               alto: geo.size.height)
                 VStack(spacing: 1) {
                     ForEach(g.miembros(sin: modelo.ocultas)) { h in
                         FilaMenuLienzo(h: h, elegida: h.id == modelo.herramienta, tema: tema) {
@@ -347,9 +373,21 @@ struct MenuGrupoLienzo: View {
                 .padding(MedidasBarraLienzo.rellenoMenu)
                 .frame(width: MedidasBarraLienzo.anchoMenu)
                 .modifier(IslaLienzo(tema: tema))
-                .offset(x: x, y: r.maxY + MedidasBarraLienzo.relleno + MedidasBarraLienzo.bajoLaBarra)
+                .offset(x: x, y: y)
             }
         }
+    }
+
+    /// **Donde va el desplegable** de un grupo cuyo boton esta en `r`:
+    /// debajo, como en Windows; si no cabe debajo (la barra de abajo del
+    /// iPhone), encima del boton.
+    nonisolated static func arriba(de r: CGRect, filas: Int, alto: CGFloat) -> CGFloat {
+        let n = CGFloat(max(filas, 1))
+        let menu = n * MedidasBarraLienzo.filaMenu + (n - 1) + 2 * MedidasBarraLienzo.rellenoMenu
+        let hueco = MedidasBarraLienzo.relleno + MedidasBarraLienzo.bajoLaBarra
+        let debajo = r.maxY + hueco
+        if debajo + menu <= alto { return debajo }
+        return max(0, r.minY - hueco - menu)
     }
 }
 

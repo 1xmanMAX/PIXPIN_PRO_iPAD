@@ -39,6 +39,7 @@ public struct EditorLienzoIPad: View {
     @StateObject private var carga = CargaLienzoIPad()
     /// La navegacion de ESTA ventana (con Stage Manager cada una lleva la suya).
     @EnvironmentObject private var nav: Navegacion
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(almacen: Almacen, chat: String, mensaje: MensajeChat?, foto: URL?,
                 fondo: FuenteFondoLienzo? = nil) {
@@ -86,9 +87,18 @@ public struct EditorLienzoIPad: View {
                         .help("Volver a «\(salto.titulo)»")
                     }
                     Button { modelo.vista?.encajar() } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        Image(systemName: clase == .compact ? "viewfinder" : "arrow.up.left.and.arrow.down.right")
                     }
                     .help("Ver todo el dibujo")
+                    if clase == .compact {
+                        // **En el iPhone, el carrusel de Android** (`CarruselDeFunciones`):
+                        // encuadrar, las figuras, la tabla y compartir; las
+                        // herramientas, en la barra de abajo.
+                        Menu { MenuFigurasLienzo.opciones(modelo) } label: { Image(systemName: "square.on.circle") }
+                            .accessibilityLabel("Figuras")
+                        Button { modelo.pedirTablaEnBlanco() } label: { Image(systemName: "tablecells") }
+                            .accessibilityLabel("Tabla")
+                    }
                     // En el iPhone no hay Pencil: el dedo pinta siempre.
                     if !DedoSinLapiz.esTelefono { BotonDedoLienzo(modelo: modelo) }
                     Button { modelo.compartir() } label: { Image(systemName: "square.and.arrow.up") }
@@ -273,7 +283,8 @@ struct EditorLienzoVistaIPad: View {
         GeometryReader { geo in
             // En el iPhone la barra va mas pegada al borde (cabe mas).
             let borde = clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde
-            let botones = BotonBarraLienzo.barraIPad
+            // En el iPhone las figuras van arriba, en la barra del visor (Android).
+            let botones = clase == .compact ? BotonBarraLienzo.barraIPad.filter { $0 != .figuras } : BotonBarraLienzo.barraIPad
             let corte = BotonBarraLienzo.cortePara(ancho: geo.size.width - 2 * MedidasBarraLienzo.distanciaBorde,
                                                    en: botones)
             let filas: CGFloat = corte < botones.count ? 2 : 1
@@ -286,10 +297,19 @@ struct EditorLienzoVistaIPad: View {
                     Color.black.opacity(0.001)
                         .onTapGesture { modelo.desplegado = nil }
                 }
-                BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
-                                        ancho: geo.size.width - 2 * borde)
-                    .padding(.top, arriba)
-                    .padding(.horizontal, borde)
+                if clase == .compact {
+                    // En el iPhone, abajo, al alcance del pulgar (Android).
+                    BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
+                                            ancho: geo.size.width - 2 * borde)
+                        .padding(.horizontal, borde)
+                        .padding(.bottom, 6)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                } else {
+                    BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
+                                            ancho: geo.size.width - 2 * borde)
+                        .padding(.top, arriba)
+                        .padding(.horizontal, borde)
+                }
                 // En el iPhone el panel de estilo va en su hoja (la paleta).
                 if clase != .compact, !modelo.panelEscondido,
                    modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
@@ -306,11 +326,18 @@ struct EditorLienzoVistaIPad: View {
                         .allowsHitTesting(false)
                 }
                 AtajosLienzo(modelo: modelo)
-                // El riel de los marcadores, a la derecha bajo la barra.
-                RielMarcasLienzo(modelo: modelo)
-                    .padding(.trailing, MedidasBarraLienzo.distanciaBorde)
-                    .padding(.top, arriba + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) + 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                // El riel de los marcadores, a la derecha bajo la barra (en
+                // el iPhone, en medio del canto derecho, como Android).
+                if clase == .compact {
+                    RielMarcasLienzo(modelo: modelo)
+                        .padding(.trailing, 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                } else {
+                    RielMarcasLienzo(modelo: modelo)
+                        .padding(.trailing, MedidasBarraLienzo.distanciaBorde)
+                        .padding(.top, arriba + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) + 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
             }
         }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in

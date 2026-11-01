@@ -207,10 +207,19 @@ struct BarrasLienzoEncima: View {
                     Color.black.opacity(0.001)
                         .onTapGesture { modelo.desplegado = nil }
                 }
-                BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
-                                        ancho: geo.size.width - 2 * borde)
-                    .padding(.top, arriba)
-                    .padding(.horizontal, borde)
+                if clase == .compact {
+                    // En el iPhone, abajo (el editor de los visores de Android).
+                    BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
+                                            ancho: geo.size.width - 2 * borde)
+                        .padding(.horizontal, borde)
+                        .padding(.bottom, 6)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                } else {
+                    BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
+                                            ancho: geo.size.width - 2 * borde)
+                        .padding(.top, arriba)
+                        .padding(.horizontal, borde)
+                }
                 // En el iPhone el panel de estilo va en su hoja (la paleta).
                 if clase != .compact, !modelo.panelEscondido,
                    modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {

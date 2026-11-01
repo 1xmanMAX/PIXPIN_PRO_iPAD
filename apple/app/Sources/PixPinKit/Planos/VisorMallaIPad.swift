@@ -96,6 +96,10 @@ public struct VisorMallaIPad: View {
     @State private var escena: SCNScene?
     @State private var error: String?
     @ObservedObject private var noche = ModoNoche.compartido
+    /// Las aristas encima (Android: `GridOn` del visor 3D).
+    @State private var aristas = false
+    /// Cada toque de «planta» sube uno: la camara mira desde arriba.
+    @State private var planta = 0
 
     public init(url: URL, titulo: String) {
         self.url = url
@@ -106,7 +110,8 @@ public struct VisorMallaIPad: View {
         ZStack(alignment: .top) {
             Color(white: noche.activo ? 0.15 : 0.96).ignoresSafeArea()
             if let escena {
-                VistaEscenaMalla(escena: escena, oscuro: noche.activo).ignoresSafeArea()
+                VistaEscenaMalla(escena: escena, oscuro: noche.activo, aristas: aristas, planta: planta)
+                    .ignoresSafeArea()
                 if MallasIPad.triangulos(escena) > 0 {
                     VStack {
                         Spacer()
@@ -129,7 +134,25 @@ public struct VisorMallaIPad: View {
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo)
+            // Los botones de la pastilla del 3D de Android: tema, aristas,
+            // planta y exportar (aqui no hay caja de seccion ni piezas).
+            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo) {
+                Group {
+                Button { noche.activo.toggle() } label: { Image(systemName: noche.activo ? "sun.max" : "moon") }
+                    .foregroundStyle(Color.primary)
+                    .accessibilityLabel("Fondo claro u oscuro")
+                Button { aristas.toggle() } label: { Image(systemName: "cube.transparent") }
+                    .foregroundStyle(aristas ? Paleta.v2.acento : Color.primary)
+                    .accessibilityLabel("Aristas")
+                Button { planta += 1 } label: { Image(systemName: "map") }
+                    .foregroundStyle(Color.primary)
+                    .accessibilityLabel("Vista en planta")
+                ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                    .foregroundStyle(Color.primary)
+                    .accessibilityLabel("Exportar el original")
+                }
+                .disabled(escena == nil)
+            }
         }
         .task {
             guard escena == nil, error == nil else { return }
@@ -149,6 +172,14 @@ public struct VisorMallaIPad: View {
 private struct VistaEscenaMalla: UIViewRepresentable {
     let escena: SCNScene
     let oscuro: Bool
+    var aristas = false
+    var planta = 0
+
+    final class Coordinator {
+        var planta = 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero)
@@ -164,5 +195,31 @@ private struct VistaEscenaMalla: UIViewRepresentable {
     func updateUIView(_ v: SCNView, context: Context) {
         if v.scene !== escena { v.scene = escena }
         v.backgroundColor = .clear
+        v.debugOptions = aristas ? [.showWireframe] : []
+        if planta != context.coordinator.planta {
+            context.coordinator.planta = planta
+            Self.desdeArriba(v, escena)
+        }
+    }
+
+    /// **La planta**: la camara encima del centro, mirando abajo (el eje Y
+    /// de SceneKit es el de arriba), con todo dentro.
+    static func desdeArriba(_ v: SCNView, _ escena: SCNScene) {
+        let (minimo, maximo) = escena.rootNode.boundingBox
+        let lado = max(maximo.x - minimo.x, maximo.z - minimo.z, 1e-6)
+        let centro = SCNVector3((minimo.x + maximo.x) / 2, (minimo.y + maximo.y) / 2, (minimo.z + maximo.z) / 2)
+        let camara = escena.rootNode.childNode(withName: "planta", recursively: false) ?? {
+            let n = SCNNode()
+            n.name = "planta"
+            escena.rootNode.addChildNode(n)
+            return n
+        }()
+        camara.camera = v.pointOfView?.camera ?? SCNCamera()
+        camara.position = SCNVector3(centro.x, maximo.y + lado * 1.4, centro.z)
+        camara.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.3
+        v.pointOfView = camara
+        SCNTransaction.commit()
     }
 }
