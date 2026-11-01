@@ -442,20 +442,7 @@ struct VistaHorarioIPad: View {
         ScrollView(.horizontal) {
             HStack(spacing: 6) {
                 ForEach(Array(modelo.asignaturas.enumerated()), id: \.element.nombre) { i, a in
-                    let color = Color(hex: a.color)
-                    Text(a.nombre)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Paleta.v2.texto)
-                        .lineLimit(1)
-                        .padding(.horizontal, 10).frame(height: 30)
-                        .background(elegida == i ? color.opacity(0.4) : color.opacity(0.16), in: Capsule())
-                        .overlay { if elegida == i { Capsule().strokeBorder(color, lineWidth: 2) } }
-                        .contentShape(Capsule())
-                        .onTapGesture { elegida = elegida == i ? nil : i }
-                        .draggable("asignatura:\(i)") {
-                            Text(a.nombre).padding(8).background(color.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
-                        }
-                        .accessibilityAddTraits(.isButton)
+                    fichaAsignatura(i, a)
                 }
                 Button { verAsignaturas = true } label: {
                     Label(modelo.asignaturas.isEmpty ? "Nueva asignatura" : "Añadir", systemImage: "plus")
@@ -470,6 +457,26 @@ struct VistaHorarioIPad: View {
         }
         .scrollIndicators(.hidden)
         .padding(.bottom, 8)
+    }
+
+    /// Una asignatura de la fila: tocarla la elige; tambien se arrastra.
+    private func fichaAsignatura(_ i: Int, _ a: AsignaturaHorario) -> some View {
+        let color = Color(hex: a.color)
+        let marcada = elegida == i
+        let fondo: Color = marcada ? color.opacity(0.4) : color.opacity(0.16)
+        return Text(a.nombre)
+            .font(.system(size: 13))
+            .foregroundStyle(Paleta.v2.texto)
+            .lineLimit(1)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(fondo, in: Capsule())
+            .overlay { if marcada { Capsule().strokeBorder(color, lineWidth: 2) } }
+            .contentShape(Capsule())
+            .onTapGesture { elegida = marcada ? nil : i }
+            .draggable("asignatura:\(i)") {
+                Text(a.nombre).padding(8).background(color.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+            }
+            .accessibilityAddTraits(.isButton)
     }
 
     // MARK: Las asignaturas
