@@ -514,6 +514,8 @@ struct TarjetaConfirmar: View {
     let pregunta: String
     let contestar: (Bool) -> Void
     @Environment(\.escalaChat) private var escala
+    /// Estrecho (el iPhone): no mas ancha que la burbuja.
+    @Environment(\.topeBurbujaChat) private var tope
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8 * escala) {
@@ -530,7 +532,7 @@ struct TarjetaConfirmar: View {
             }
         }
         .padding(10 * escala)
-        .frame(minWidth: 260 * escala)
+        .frame(minWidth: min(260 * escala, max(160, tope - 24 * escala)))
         .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 10 * escala))
     }
 }
@@ -543,6 +545,8 @@ struct TarjetaElegir: View {
     /// La opcion (desde 0) o `nil`: «Otro…».
     let elegir: (UInt32?) -> Void
     @Environment(\.escalaChat) private var escala
+    /// Estrecho (el iPhone): no mas ancha que la burbuja.
+    @Environment(\.topeBurbujaChat) private var tope
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6 * escala) {
@@ -579,7 +583,7 @@ struct TarjetaElegir: View {
                 .disabled(eleccion.otro)
         }
         .padding(10 * escala)
-        .frame(minWidth: 260 * escala)
+        .frame(minWidth: min(260 * escala, max(160, tope - 24 * escala)))
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10 * escala))
     }
 }

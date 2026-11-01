@@ -26,6 +26,8 @@ public struct VistaAsistenteIPad: View {
     @State private var encima = false
     @State private var poniendoClave = false
     @State private var viendoAutomatizaciones = false
+    /// En el iPhone, las conversaciones guardadas van en una hoja.
+    @State private var viendoConversaciones = false
     @State private var eligiendoFicheros = false
     @State private var fotos: [PhotosPickerItem] = []
     @FocusState private var escribiendo: Bool
@@ -69,6 +71,19 @@ public struct VistaAsistenteIPad: View {
         .sheet(isPresented: $poniendoClave, onDismiss: { Task { await modelo.comprobarMotor() } }) {
             HojaClaves(almacen: almacen)
         }
+        .sheet(isPresented: $viendoConversaciones) {
+            NavigationStack {
+                ListaConversaciones(modelo: modelo) { viendoConversaciones = false }
+                    .navigationTitle("Conversaciones")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cerrar") { viendoConversaciones = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $viendoAutomatizaciones) {
             NavigationStack {
                 VistaAutomatizaciones(almacen: almacen)
@@ -103,6 +118,9 @@ public struct VistaAsistenteIPad: View {
             if ancho != .compact {
                 Button { withAnimation { lateral.toggle() } } label: { Image(systemName: "sidebar.left") }
                     .help(lateral ? "Ocultar las conversaciones" : "Ver las conversaciones")
+            } else {
+                Button { viendoConversaciones = true } label: { Image(systemName: "list.bullet") }
+                    .accessibilityLabel("Conversaciones")
             }
             Menu {
                 Button { elegir("claude") } label: { etiqueta("Claude Haiku (nube)", "claude") }
@@ -123,21 +141,34 @@ public struct VistaAsistenteIPad: View {
                 .background(Color.accentColor.opacity(0.12), in: Capsule())
             }
             .help("Quién contesta (el mismo ajuste que Ajustes → Asistente)")
-            Spacer()
-            Button { viendoAutomatizaciones = true } label: { Image(systemName: "gearshape.2") }
-                .help("Automatizaciones")
-            Button { poniendoClave = true } label: { Image(systemName: "key") }
-                .help("Claves de Claude y DeepSeek")
+            Spacer(minLength: 0)
+            if ancho == .compact {
+                // En el iPhone no caben: en «⋯».
+                Menu {
+                    Button { viendoAutomatizaciones = true } label: { Label("Automatizaciones", systemImage: "gearshape.2") }
+                    Button { poniendoClave = true } label: { Label("Claves de Claude y DeepSeek", systemImage: "key") }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Más")
+            } else {
+                Button { viendoAutomatizaciones = true } label: { Image(systemName: "gearshape.2") }
+                    .help("Automatizaciones")
+                Button { poniendoClave = true } label: { Image(systemName: "key") }
+                    .help("Claves de Claude y DeepSeek")
+            }
             Button {
                 modelo.nuevaConversacion()
             } label: {
                 Label("Nueva", systemImage: "square.and.pencil")
+                    .labelStyle(EstiloEtiquetaAsistente(soloIcono: ancho == .compact))
             }
             .disabled(modelo.burbujas.isEmpty || modelo.ocupado)
             .keyboardShortcut("n", modifiers: [.command, .shift])
+            .accessibilityLabel("Nueva conversación")
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, ancho == .compact ? 10 : 14)
         .padding(.vertical, 8)
     }
 
@@ -344,8 +375,24 @@ public struct VistaAsistenteIPad: View {
 }
 
 /// Las conversaciones guardadas.
+/// La etiqueta con titulo en el iPad y solo el icono en el iPhone.
+struct EstiloEtiquetaAsistente: LabelStyle {
+    let soloIcono: Bool
+
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        if soloIcono {
+            Label(configuration).labelStyle(.iconOnly)
+        } else {
+            Label(configuration)
+        }
+    }
+}
+
 struct ListaConversaciones: View {
     @ObservedObject var modelo: ModeloAsistente
+    /// Despues de abrir una (en el iPhone, cierra la hoja).
+    var alAbrir: (() -> Void)?
 
     var body: some View {
         List {
@@ -356,6 +403,7 @@ struct ListaConversaciones: View {
                 ForEach(modelo.guardadas) { c in
                     Button {
                         modelo.abrir(c)
+                        alAbrir?()
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.rotulo).lineLimit(2).foregroundStyle(.primary)

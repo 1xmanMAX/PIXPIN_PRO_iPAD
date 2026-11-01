@@ -58,6 +58,17 @@ public struct VistaChat: View {
     /// ⇧ pulsada en el teclado del iPad: un toque marca el tramo.
     /// El panel Información del chat.
     @State private var verInfo = false
+    /// El ancho del chat: en estrecho (el iPhone) las burbujas no pasan del
+    /// 86 % (`MedidasChatCompacto`).
+    @State private var anchoChat: CGFloat = 0
+
+    /// Compacto (el iPhone): las burbujas, relativas al ancho.
+    @Environment(\.horizontalSizeClass) private var clase
+
+    /// El ancho maximo de una burbuja (en el iPad, el de siempre).
+    private var anchoBurbuja: CGFloat {
+        clase == .compact ? MedidasChatCompacto.anchoBurbuja(anchoChat: anchoChat, f: f) : 560 * f
+    }
 
     public init(almacen: Almacen, chat: String, alVolver: (() -> Void)? = nil) {
         self.almacen = almacen
@@ -291,7 +302,10 @@ public struct VistaChat: View {
         }
         .environment(\.font, .system(size: 15 * f))
         .environment(\.escalaChat, f)
+        .environment(\.topeBurbujaChat, anchoBurbuja)
         .environment(\.agujaDelChat, buscador.filtrando ? buscador.texto : "")
+        // Sin el relleno de los lados (12 y 12).
+        .onGeometryChange(for: CGFloat.self) { max(0, $0.size.width - 24) } action: { anchoChat = $0 }
     }
 
     /// Lo de abajo: la barra de lo elegido, de los resultados o de la
@@ -355,7 +369,7 @@ public struct VistaChat: View {
                 // la foto con lo anotado, el lienzo en PNG o el texto.
                 .onDrag { ArrastrarBurbuja.proveedor(m, chat: chat, almacen: almacen) }
                 .modifier(EnSuLado(lado: lado, f: f))
-                .frame(maxWidth: 560 * f, alignment: mia ? .trailing : .leading)
+                .frame(maxWidth: anchoBurbuja, alignment: mia ? .trailing : .leading)
             if !mia { Spacer(minLength: lado == nil ? 0 : EnSuLado.margenContrario(f)) }
         }
         .padding(.vertical, 1)

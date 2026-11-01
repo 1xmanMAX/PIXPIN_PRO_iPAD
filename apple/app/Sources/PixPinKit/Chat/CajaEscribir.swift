@@ -113,6 +113,8 @@ struct IslaDeEscribir: View {
     @Environment(\.escalaChat) private var f
     @ObservedObject private var grabadora = GrabadoraVoz.compartida
     @State private var hoja = false
+    /// Compacto (el iPhone): la hoja de adjuntar sale abajo a lo ancho.
+    @Environment(\.horizontalSizeClass) private var clase
 
     private var hayTexto: Bool { !borrador.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var grabandoAqui: Bool { grabadora.grabando(en: chat) }
@@ -188,7 +190,8 @@ struct IslaDeEscribir: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Adjuntar")
         .popover(isPresented: $hoja, arrowEdge: .bottom) {
-            HojaAdjuntarChat(esAsistente: almacen.chats.first(where: { $0.id == chat })?.esAsistente == true) { accion in
+            HojaAdjuntarChat(esAsistente: almacen.chats.first(where: { $0.id == chat })?.esAsistente == true,
+                             compacta: clase == .compact, cerrar: { hoja = false }) { accion in
                 hoja = false
                 // Una vuelta despues: que el globo ya se haya ido (un
                 // selector de fotos o de archivos no sale encima de otro).
@@ -298,6 +301,11 @@ struct HojaAdjuntarChat: View {
     /// En el chat del asistente, primero lo de las figuras (la hoja
     /// `delAsistente` del Mac).
     var esAsistente = false
+    /// En el iPhone: hoja abajo a lo ancho (las baldosas se reparten solas,
+    /// media pantalla y «Cerrar»). Se decide fuera: dentro de un globo del
+    /// iPad el ancho tambien es compacto.
+    var compacta = false
+    var cerrar: (() -> Void)?
     let elegir: (AccionAdjuntar) -> Void
 
     private static let baldosas: [(AccionAdjuntar, String, String, UInt32)] = [
@@ -343,8 +351,36 @@ struct HojaAdjuntarChat: View {
     }
 
     var body: some View {
+        if compacta {
+            NavigationStack {
+                ScrollView { contenido }
+                    .navigationTitle("Adjuntar")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cerrar") { cerrar?() }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        } else {
+            contenido
+                .frame(width: 420)
+                .presentationCompactAdaptation(.sheet)
+        }
+    }
+
+    /// Las baldosas: cuatro fijas de 92 en el globo del iPad; en el iPhone,
+    /// las que quepan.
+    private var columnas: [GridItem] {
+        compacta ? [GridItem(.adaptive(minimum: 76), spacing: 8)]
+            : Array(repeating: GridItem(.fixed(92), spacing: 8), count: 4)
+    }
+
+    private var contenido: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(92), spacing: 8), count: 4), spacing: 12) {
+            LazyVGrid(columns: columnas, spacing: 12) {
                 ForEach(Self.baldosas.indices, id: \.self) { i in
                     let (accion, rotulo, simbolo, color) = Self.baldosas[i]
                     Button { elegir(accion) } label: {
@@ -360,7 +396,8 @@ struct HojaAdjuntarChat: View {
                                 .lineLimit(2)
                                 .multilineTextAlignment(.center)
                         }
-                        .frame(width: 92, height: 92)
+                        .frame(width: compacta ? nil : 92, height: 92)
+                        .frame(maxWidth: compacta ? .infinity : nil)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -397,8 +434,6 @@ struct HojaAdjuntarChat: View {
             }
         }
         .padding(16)
-        .frame(width: 420)
-        .presentationCompactAdaptation(.sheet)
     }
 }
 

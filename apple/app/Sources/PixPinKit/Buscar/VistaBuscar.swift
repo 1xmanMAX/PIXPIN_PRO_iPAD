@@ -22,6 +22,9 @@ public struct VistaBuscar: View {
     @State private var texto = ""
     @State private var lectorDocumentos: LectorTextoDocumentos?
     @State private var lectorCapturas: LectorTextoGaleria?
+    /// Compacto (el iPhone): sin la barra de navegacion vacia encima de la
+    /// cabecera y con menos margen.
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(almacen: Almacen) {
         _modelo = StateObject(wrappedValue: ModeloBuscar(almacen: almacen))
@@ -47,6 +50,7 @@ public struct VistaBuscar: View {
             }
         }
         .ventanaConCabecera()
+        .toolbar(clase == .compact ? .hidden : .automatic, for: .navigationBar)
         .overlay(alignment: .bottom) {
             if let a = modelo.aviso {
                 AvisoAbajo(texto: a, deshacer: modelo.estado.seDeshace ? deshacer : nil)
@@ -102,7 +106,7 @@ public struct VistaBuscar: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, clase == .compact ? 12 : 20)
             .padding(.vertical, 8)
         }
         .background(Paleta.v2.fondo)
@@ -137,7 +141,7 @@ public struct VistaBuscar: View {
                             .task { await modelo.cargarMas() }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, clase == .compact ? 8 : 16)
                 .padding(.bottom, 40)
             }
             .scrollDismissesKeyboard(.immediately)
@@ -583,6 +587,9 @@ struct FilaBuscarVista: View {
     let fila: FilaBuscar
     let elegida: Bool
     let verEnChat: () -> Void
+    /// Compacto (el iPhone): sin la pastilla de lo que hace el toque (no
+    /// cabe junto al titulo; tocar la fila lo hace igual).
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         HStack(spacing: 12) {
@@ -613,11 +620,13 @@ struct FilaBuscarVista: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Abrir en Proyectos")
             }
-            Text(rotuloPrincipal(fila))
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(elegida ? Color.white : Paleta.v2.cuerpo)
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(elegida ? Paleta.v2.azulLleno : Paleta.v2.caja, in: Capsule())
+            if clase != .compact {
+                Text(rotuloPrincipal(fila))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(elegida ? Color.white : Paleta.v2.cuerpo)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(elegida ? Paleta.v2.azulLleno : Paleta.v2.caja, in: Capsule())
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

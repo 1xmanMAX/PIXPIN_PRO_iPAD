@@ -67,3 +67,37 @@ extension EnvironmentValues {
         set { self[ClaveEscalaChat.self] = newValue }
     }
 }
+
+// MARK: - Estrecho (el iPhone)
+
+/// **Las medidas de la burbuja en un chat estrecho** (el iPhone, Slide
+/// Over): la burbuja no pasa de 560 por la escala, ni del 86 % del ancho
+/// del chat; la foto, el dibujo o la pagina caben dentro de ella.
+enum MedidasChatCompacto {
+    /// El ancho maximo de una burbuja en un chat de `anchoChat` (sin medir
+    /// aun, el de siempre).
+    static func anchoBurbuja(anchoChat: CGFloat, f: CGFloat) -> CGFloat {
+        let fijo = 560 * f
+        guard anchoChat > 0 else { return fijo }
+        return min(fijo, max(200, anchoChat * 0.86))
+    }
+
+    /// El lado de una foto o dibujo de burbuja (`ladoDeBurbuja` por la
+    /// escala) sin salirse de una burbuja de `tope` (con su relleno).
+    static func ladoFoto(escala: CGFloat, tope: CGFloat) -> CGFloat {
+        min(ladoDeBurbuja * escala, max(120, tope - 24 * escala))
+    }
+}
+
+private struct ClaveTopeBurbujaChat: EnvironmentKey {
+    static let defaultValue: CGFloat = .infinity
+}
+
+extension EnvironmentValues {
+    /// El ancho maximo de una burbuja en este chat (`MedidasChatCompacto`):
+    /// en el iPad no limita; en el iPhone, el 86 % del ancho.
+    var topeBurbujaChat: CGFloat {
+        get { self[ClaveTopeBurbujaChat.self] }
+        set { self[ClaveTopeBurbujaChat.self] = newValue }
+    }
+}

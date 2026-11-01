@@ -9,6 +9,9 @@ public struct RaizIPad: View {
     @ObservedObject var entorno: EntornoApp
     @ObservedObject private var nav = Navegacion.compartida
     @State private var columnas: NavigationSplitViewVisibility = .automatic
+    /// Compacto (el iPhone, o el iPad en Slide Over o Split View estrecha):
+    /// pestanas abajo como un movil (`RaizIPhone`) en vez de la barra lateral.
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(entorno: EntornoApp) {
         self.entorno = entorno
@@ -16,24 +19,12 @@ public struct RaizIPad: View {
 
     public var body: some View {
         ConAlmacen(entorno.almacen, error: entorno.error) { almacen in
-            NavigationSplitView(columnVisibility: $columnas) {
-                List(selection: $nav.seccion) {
-                    ForEach(Seccion.allCases) { s in
-                        Label(s.titulo, systemImage: s.icono).tag(s)
-                    }
+            Group {
+                if clase == .compact {
+                    RaizIPhone(almacen: almacen, sincro: entorno.sincro)
+                } else {
+                    barraLateral(almacen)
                 }
-                .navigationTitle("PixPin")
-                .safeAreaInset(edge: .bottom) {
-                    BotonCapturar()
-                        .keyboardShortcut("1", modifiers: [.command, .shift])
-                        .padding(12)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { BotonPinesAbiertos() }
-                }
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
-            } detail: {
-                seccion(nav.seccion ?? .proyectos, almacen: almacen)
             }
             .overlay { CapaPines(almacen: almacen) }
             .fullScreenCover(item: $nav.visor) { visor in
@@ -48,9 +39,39 @@ public struct RaizIPad: View {
         .onOpenURL { url in AbrirDesdeFuera.abrir(url, entorno: entorno) }
     }
 
-    @ViewBuilder
-    private func seccion(_ s: Seccion, almacen: Almacen) -> some View {
-        switch s {
+    /// El iPad: la barra lateral con las secciones y la elegida al lado.
+    private func barraLateral(_ almacen: Almacen) -> some View {
+        NavigationSplitView(columnVisibility: $columnas) {
+            List(selection: $nav.seccion) {
+                ForEach(Seccion.allCases) { s in
+                    Label(s.titulo, systemImage: s.icono).tag(s)
+                }
+            }
+            .navigationTitle("PixPin")
+            .safeAreaInset(edge: .bottom) {
+                BotonCapturar()
+                    .keyboardShortcut("1", modifiers: [.command, .shift])
+                    .padding(12)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { BotonPinesAbiertos() }
+            }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
+        } detail: {
+            ContenidoSeccion(seccion: nav.seccion ?? .proyectos, almacen: almacen, sincro: entorno.sincro)
+        }
+    }
+}
+
+/// Lo que se ve de cada seccion (el mismo en la barra lateral del iPad y en
+/// las pestanas del iPhone).
+struct ContenidoSeccion: View {
+    let seccion: Seccion
+    let almacen: Almacen
+    let sincro: Sincronizador?
+
+    var body: some View {
+        switch seccion {
         case .proyectos: VistaProyectos(almacen: almacen)
         case .galeria: VistaGaleria(almacen: almacen)
         case .timeline: VistaTimeline(almacen: almacen)
@@ -58,8 +79,8 @@ public struct RaizIPad: View {
         case .lecciones: VistaLeccionesIPad(almacen: almacen)
         case .buscar: VistaBuscar(almacen: almacen)
         case .asistente: VistaAsistenteIPad(almacen: almacen)
-        case .aparatos: VistaSincroIPad(almacen: almacen, sincro: entorno.sincro)
-        case .ajustes: VistaAjustesIPad(almacen: almacen, sincro: entorno.sincro)
+        case .aparatos: VistaSincroIPad(almacen: almacen, sincro: sincro)
+        case .ajustes: VistaAjustesIPad(almacen: almacen, sincro: sincro)
         }
     }
 }

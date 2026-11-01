@@ -112,6 +112,8 @@ struct BurbujaNotaRica: View {
     @State private var resuelta: NotaRica?
     @Environment(\.agujaDelChat) private var aguja
     @Environment(\.escalaChat) private var escala
+    /// Estrecho (el iPhone): la regla y el album caben en la burbuja.
+    @Environment(\.topeBurbujaChat) private var tope
 
     var body: some View {
         let nota = resuelta ?? NotasRicas.compartidas.yaResuelta(chat: chat, texto: mensaje.texto) ?? pura
@@ -143,10 +145,10 @@ struct BurbujaNotaRica: View {
         case .regla:
             Rectangle()
                 .fill(Color.secondary.opacity(0.5))
-                .frame(width: ladoDeBurbuja * escala, height: 1)
+                .frame(width: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope), height: 1)
                 .padding(.vertical, 4 * escala)
         case let .album(fotos):
-            AlbumDeNotaVista(fotos: fotos, ancho: ladoDeBurbuja * escala, escala: escala,
+            AlbumDeNotaVista(fotos: fotos, ancho: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope), escala: escala,
                              abrir: abrir)
         case let .adjunto(nombre):
             // Un fichero que no es una foto: su nombre con el clip.

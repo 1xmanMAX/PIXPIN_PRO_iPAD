@@ -37,6 +37,8 @@ public struct BarraVisorIPad<Botones: View>: View {
 
     @ObservedObject private var noche = ModoNoche.compartido
     @EnvironmentObject private var nav: Navegacion
+    /// Compacto (el iPhone): dos filas, ver `compacta`.
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(tipo: String, icono: String, titulo: String,
                 alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
@@ -50,6 +52,71 @@ public struct BarraVisorIPad<Botones: View>: View {
     }
 
     public var body: some View {
+        if clase == .compact {
+            compacta
+        } else {
+            entera
+        }
+    }
+
+    /// **En el iPhone** (375 de ancho): arriba el icono y el nombre, «⋯» con
+    /// modo noche, fijar y otra ventana, y cerrar; debajo, los botones
+    /// propios del visor en una tira que se desplaza si no caben.
+    private var compacta: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tipo).font(.caption2).foregroundStyle(.secondary)
+                    Text(titulo).font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Menu {
+                    Button { noche.activo.toggle() } label: {
+                        Label(noche.activo ? "Modo día" : "Modo noche", systemImage: noche.activo ? "sun.max" : "moon")
+                    }
+                    if let alFijar {
+                        Button(action: alFijar) { Label("Fijar como pin", systemImage: "pin") }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 32)
+                }
+                .accessibilityLabel("Más")
+                BotonOtraVentana()
+                botonCerrar
+            }
+            if Botones.self != EmptyView.self {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) { botones }
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 32)
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.body)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.separator.opacity(0.5)))
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
+    }
+
+    private var botonCerrar: some View {
+        Button {
+            if let alCerrar { alCerrar() } else { nav.cerrarVisor() }
+        } label: {
+            Image(systemName: "xmark").fontWeight(.semibold).frame(minWidth: 32, minHeight: 32)
+        }
+        .keyboardShortcut(.cancelAction)
+        .help("Cerrar (Esc)")
+        .accessibilityLabel("Cerrar")
+    }
+
+    /// En el iPad: todo en una capsula.
+    private var entera: some View {
         HStack(spacing: 10) {
             Label {
                 VStack(alignment: .leading, spacing: 0) {

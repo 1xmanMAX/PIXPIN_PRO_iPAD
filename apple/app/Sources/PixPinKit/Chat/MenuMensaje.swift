@@ -826,12 +826,18 @@ struct AvisoDelChat: View {
 /// de Windows con lo marcado (Copiar, Compartir, Fijar, Reenviar y Borrar).
 struct BarraDeElegidos: View {
     @ObservedObject var c: ChatAbierto
+    /// Compacto (el iPhone): mas junta y «Cancelar» en una ✕.
+    @Environment(\.horizontalSizeClass) private var clase
+
+    private var compacta: Bool { clase == .compact }
 
     var body: some View {
         let ids = c.elegidos()
-        HStack(spacing: 14) {
-            Text(ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
+        HStack(spacing: compacta ? 10 : 14) {
+            Text(compacta ? "\(ids.count)" : ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
                 .font(.callout.weight(.medium))
+                .lineLimit(1)
+                .accessibilityLabel(ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
             Spacer()
             Button { c.copiar(ids) } label: { Label("Copiar", systemImage: "doc.on.doc") }
             Button { c.compartir(ids) } label: { Label("Compartir", systemImage: "square.and.arrow.up") }
@@ -847,12 +853,19 @@ struct BarraDeElegidos: View {
                 Label("Borrar", systemImage: "trash")
             }
             .foregroundStyle(.red)
-            Button("Cancelar") { c.eleccion.vaciar() }
-                .keyboardShortcut(.cancelAction)
+            Button { c.eleccion.vaciar() } label: {
+                if compacta {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                } else {
+                    Text("Cancelar")
+                }
+            }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Cancelar")
         }
         .labelStyle(.iconOnly)
         .font(.system(size: 17))
-        .padding(.horizontal, 14)
+        .padding(.horizontal, compacta ? 12 : 14)
         .padding(.vertical, 8)
         .background(Paleta.chat.isla, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, MedidasIsla.margenX)

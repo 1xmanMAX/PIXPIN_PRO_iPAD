@@ -1,6 +1,11 @@
-// PixPin para iPad: una ventana con la barra lateral de secciones (lo que en
-// Windows abre la bandeja) sobre el mismo nucleo y la misma sincronizacion
-// que Windows, Mac y Android. Con Stage Manager se pueden abrir varias.
+// PixPin para iPad y iPhone: una ventana con la barra lateral de secciones
+// (lo que en Windows abre la bandeja) sobre el mismo nucleo y la misma
+// sincronizacion que Windows, Mac y Android. Con Stage Manager se pueden
+// abrir varias. En ancho compacto (el iPhone, Slide Over) la raiz cambia
+// sola a pestanas abajo, como un movil (`Raiz/RaizIPhone.swift`).
+//
+// `-PixPinSeccion <seccion>` al arrancar abre esa seccion (las capturas de
+// `herramientas/app.sh capturas`; lo lee `Navegacion.compartida`).
 
 import AppIntents
 import PixPinKit

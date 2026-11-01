@@ -156,14 +156,16 @@ struct BurbujaImagen: View {
     @State private var url: URL?
     /// La escala del chat: la foto crece con la letra.
     @Environment(\.escalaChat) private var escala
+    /// Estrecho (el iPhone): la foto no se sale de la burbuja.
+    @Environment(\.topeBurbujaChat) private var tope
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             // Con lo dibujado encima, si la foto esta anotada (en el movil,
             // en Windows o aqui): `Chat/FotoAnotadaChat.swift`.
-            FotoConLoAnotado(mensaje: mensaje, chat: chat, almacen: almacen, lado: ladoDeBurbuja * escala) {
+            FotoConLoAnotado(mensaje: mensaje, chat: chat, almacen: almacen, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope)) {
                 if let url {
-                    MiniaturaVista(url: url, lado: ladoDeBurbuja * escala)
+                    MiniaturaVista(url: url, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
                 } else {
                     Label(mensaje.nombre, systemImage: "photo")
                 }
@@ -455,6 +457,8 @@ struct BurbujaPagina: View {
     @State private var imagen: URL?
     @State private var falta = false
     @Environment(\.escalaChat) private var escala
+    /// Estrecho (el iPhone): la pagina no se sale de la burbuja.
+    @Environment(\.topeBurbujaChat) private var tope
 
     private var titulo: String {
         if !mensaje.nombre.isEmpty { return mensaje.nombre }
@@ -466,14 +470,14 @@ struct BurbujaPagina: View {
             Group {
                 if let hoja {
                     Image(uiImage: hoja).resizable().scaledToFit()
-                        .frame(width: ladoDeBurbuja * escala)
+                        .frame(width: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
                         .background(Color.white)
                 } else if let imagen {
-                    MiniaturaVista(url: imagen, lado: ladoDeBurbuja * escala)
+                    MiniaturaVista(url: imagen, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
                 } else if falta {
                     Label(titulo, systemImage: "doc.richtext")
                 } else {
-                    ProgressView().frame(width: ladoDeBurbuja * escala, height: ladoDeBurbuja * 0.7 * escala)
+                    ProgressView().frame(width: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope), height: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope) * 0.7)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))

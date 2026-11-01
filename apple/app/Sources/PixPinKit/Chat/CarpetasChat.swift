@@ -291,6 +291,8 @@ struct BurbujaGrabacion: View {
     let almacen: Almacen
     @State private var foto: CGImage?
     @Environment(\.escalaChat) private var escala
+    /// Estrecho (el iPhone): la tarjeta cabe en la burbuja.
+    @Environment(\.topeBurbujaChat) private var tope
 
     private var nombre: String {
         let n = mensaje.nombre.trimmingCharacters(in: .whitespaces)
@@ -299,7 +301,7 @@ struct BurbujaGrabacion: View {
 
     var body: some View {
         let g = grabacionDeCarpeta(texto: mensaje.texto)
-        let ancho = ladoDeBurbuja * escala
+        let ancho = MedidasChatCompacto.ladoFoto(escala: escala, tope: tope)
         VStack(alignment: .leading, spacing: 6 * escala) {
             HStack(spacing: 8 * escala) {
                 Image(systemName: "mic")
@@ -585,6 +587,8 @@ struct VistaCarpeta: View {
     @State private var compartiendo: CosasACompartir?
     @State private var exportando = false
     @State private var eligiendoAdjuntos = false
+    /// El ancho de la rejilla: estrecha (el iPhone), dos paginas por fila.
+    @State private var anchoRejilla: CGFloat = 0
 
     init(chat: String, carpeta: String, almacen: Almacen, cerrar: @escaping () -> Void) {
         _modelo = StateObject(wrappedValue: ModeloCarpeta(chat: chat, id: carpeta, almacen: almacen))
@@ -697,16 +701,21 @@ struct VistaCarpeta: View {
         .padding(24)
     }
 
+    /// Estrecha (el iPhone en vertical): no caben dos de 170.
+    private var estrecha: Bool { anchoRejilla > 0 && anchoRejilla < 420 }
+
     private var rejilla: some View {
         let vivas = modelo.vivas
         return ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170, maximum: 220), spacing: 18)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: estrecha ? 130 : 170, maximum: 220),
+                                         spacing: estrecha ? 12 : 18)], spacing: 18) {
                 ForEach(Array(vivas.enumerated()), id: \.element.mensaje.id) { i, p in
                     celda(p, numero: i + 1, total: vivas.count)
                 }
             }
-            .padding(20)
+            .padding(estrecha ? 14 : 20)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { anchoRejilla = $0 }
     }
 
     private func celda(_ p: PaginaDeCarpeta, numero: Int, total: Int) -> some View {

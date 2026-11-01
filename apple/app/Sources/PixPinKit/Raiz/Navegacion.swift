@@ -51,6 +51,40 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
         case .ajustes: "gearshape"
         }
     }
+
+    /// **Lo que pide el arranque** con `-PixPinSeccion <nombre>` (lo usa
+    /// `herramientas/app.sh capturas` para fotografiar cada seccion): el
+    /// nombre de una seccion (sin mirar mayusculas ni tildes) o «funciones»,
+    /// que es Proyectos con la pestana Funciones puesta.
+    static func deArranque(_ nombre: String?) -> (seccion: Seccion, funciones: Bool)? {
+        guard let bruto = nombre?.trimmingCharacters(in: .whitespacesAndNewlines), !bruto.isEmpty else { return nil }
+        let n = bruto.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "es"))
+        switch n {
+        case "funciones": return (.proyectos, true)
+        case "chats", "chat": return (.proyectos, false)
+        default: return Seccion(rawValue: n).map { ($0, false) }
+        }
+    }
+
+    /// En el iPhone (ancho compacto), las que van en la barra de pestanas;
+    /// las demas, dentro de «Más».
+    static let principalesCompactas: [Seccion] = [.proyectos, .galeria, .tareas, .buscar]
+
+    /// Las que traen su propia `NavigationStack` (Ajustes y Aparatos): no se
+    /// meten dentro de otra.
+    var tienePilaPropia: Bool { self == .ajustes || self == .aparatos }
+}
+
+/// **La pestana del iPhone** que toca a una seccion: la suya si va en la
+/// barra de pestanas y si no «Más» (tambien sin seccion: la lista de Más).
+enum PestanaCompacta: Hashable {
+    case seccion(Seccion)
+    case mas
+
+    static func de(_ s: Seccion?) -> PestanaCompacta {
+        guard let s, Seccion.principalesCompactas.contains(s) else { return .mas }
+        return .seccion(s)
+    }
 }
 
 /// Lo que se abre a pantalla completa encima de todo (el «pin» del iPad).
@@ -93,7 +127,15 @@ public enum Visor: Identifiable {
 /// Manager lleva la suya en `EstadoVentana` si hiciera falta).
 @MainActor
 public final class Navegacion: ObservableObject {
-    public static let compartida = Navegacion()
+    public static let compartida: Navegacion = {
+        let n = Navegacion()
+        // `-PixPinSeccion <nombre>`: abre al arrancar esa seccion.
+        if let pedido = Seccion.deArranque(UserDefaults.standard.string(forKey: "PixPinSeccion")) {
+            n.seccion = pedido.seccion
+            n.funcionesPedidas = pedido.funciones
+        }
+        return n
+    }()
 
     /// La seccion elegida en la barra lateral.
     @Published public var seccion: Seccion? = .proyectos
@@ -104,6 +146,9 @@ public final class Navegacion: ObservableObject {
     @Published public var saltoAMensaje: (chat: String, mensaje: String)?
     /// El visor a pantalla completa (o nada).
     @Published public var visor: Visor?
+    /// Que Proyectos abra con la pestana Funciones puesta (lo pide el
+    /// arranque con `-PixPinSeccion funciones`; Proyectos lo atiende y lo baja).
+    @Published public var funcionesPedidas = false
 
     public init() {}
 

@@ -30,8 +30,16 @@ public struct VistaProyectos: View {
     /// El ancho de la lista (se recuerda; 260 a 540, como Windows).
     @AppStorage("proyectos.anchoLista") private var anchoLista: Double = 340
     @State private var anchoAlEmpezar: Double?
+    /// No caben lista y chat (medido): se ve como el movil.
+    @State private var estrechoMedido = false
+    /// Compacto (el iPhone, Slide Over): siempre como el movil, desde el
+    /// primer fotograma (sin esperar a medir).
+    @Environment(\.horizontalSizeClass) private var clase
     /// No caben lista y chat: se ve como el movil.
-    @State private var estrecho = false
+    private var estrecho: Bool { estrechoMedido || clase == .compact }
+    /// En el iPhone, el chat abierto ocupa la pantalla entera: sin la barra
+    /// de navegacion (la cabecera del chat ya lleva la flecha) ni las pestanas.
+    private var chatAPantallaEntera: Bool { clase == .compact && nav.chatAbierto != nil && !enFunciones }
     /// El proyecto que se va a borrar, mientras se pregunta.
     @State private var aBorrar: FichaChat?
     @ObservedObject private var logos = LogosProyecto.compartidos
@@ -118,6 +126,11 @@ public struct VistaProyectos: View {
                         VistaChat(almacen: almacen, chat: chat,
                                   alVolver: estrecho ? { nav.chatAbierto = nil } : nil)
                             .id(chat)
+                            // Estrecho, deslizar desde el borde izquierdo
+                            // vuelve a la lista (como el atras del sistema).
+                            .overlay(alignment: .leading) {
+                                if estrecho { BordeParaVolver { nav.chatAbierto = nil } }
+                            }
                     } else {
                         PildoraDelPapel(texto: "Elige un proyecto")
                     }
@@ -125,13 +138,22 @@ public struct VistaProyectos: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < anchoLista + 400 } action: { estrecho = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < anchoLista + 400 } action: { estrechoMedido = $0 }
         // La franja de arriba de Windows: fina, del color de la barra, con
         // el boton de la barra lateral del sistema.
         .navigationTitle(nav.chatAbierto.flatMap { id in almacen.chats.first { $0.id == id }?.nombre } ?? "Proyectos")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Paleta.proyectos.barra, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar(chatAPantallaEntera ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(chatAPantallaEntera ? .hidden : .automatic, for: .tabBar)
+        // `-PixPinSeccion funciones` (las capturas de la CI): con Funciones puesta.
+        .onAppear {
+            if nav.funcionesPedidas {
+                enFunciones = true
+                nav.funcionesPedidas = false
+            }
+        }
         // Como `confirmar_destructivo` de Windows: el borrado viaja.
         .confirmationDialog(aBorrar.map { "¿Borrar «\($0.nombre)»?" } ?? "",
                             isPresented: Binding(get: { aBorrar != nil }, set: { if !$0 { aBorrar = nil } }),
@@ -222,6 +244,26 @@ public struct VistaProyectos: View {
                     anchoLista = min(max((anchoAlEmpezar ?? anchoLista) + g.translation.width, 260), 540)
                 }
                 .onEnded { _ in anchoAlEmpezar = nil })
+    }
+}
+
+/// La franja del borde izquierdo que, al deslizar hacia la derecha, vuelve
+/// atras (el chat a pantalla entera del iPhone, como el gesto del sistema).
+struct BordeParaVolver: View {
+    let volver: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 16)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                .onEnded { g in
+                    if g.translation.width > 70, abs(g.translation.height) < g.translation.width {
+                        withAnimation(.easeOut(duration: 0.2)) { volver() }
+                    }
+                })
+            .accessibilityHidden(true)
     }
 }
 

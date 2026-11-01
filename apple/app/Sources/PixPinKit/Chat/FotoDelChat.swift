@@ -356,6 +356,48 @@ struct HojaFotoDelChat: View {
     }
 
     var body: some View {
+        // Como en Windows, 360 × 620; si no cabe (el iPhone SE, Slide
+        // Over), lo mismo a lo ancho que haya y desplazandose.
+        ViewThatFits {
+            contenido
+                .frame(width: MedidasFoto.ancho, height: 620)
+            ScrollView {
+                contenido
+                    .frame(maxWidth: MedidasFoto.ancho)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .foregroundStyle(Paleta.proyectos.texto)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Paleta.proyectos.lista.ignoresSafeArea())
+        // ⌘V pega una imagen (o el fichero de una), como Ctrl+V en Windows.
+        .background {
+            Button("") { modelo.pegar() }
+                .keyboardShortcut("v", modifiers: .command)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
+        .photosPicker(isPresented: $enFotos, selection: $elegidas, maxSelectionCount: 1, matching: .images)
+        .onChange(of: elegidas) { _, nuevas in
+            guard let item = nuevas.first else { return }
+            elegidas = []
+            let modelo = self.modelo
+            _ = Task<Void, Never> {
+                if let datos = try? await item.loadTransferable(type: Data.self) {
+                    modelo.ponerImagen(datos: datos)
+                } else {
+                    modelo.avisar(TextosFoto.actuales.error)
+                }
+            }
+        }
+        .fileImporter(isPresented: $enArchivos, allowedContentTypes: [.image]) { r in
+            if case let .success(u) = r { modelo.ponerImagen(fichero: u) }
+        }
+    }
+
+    /// Lo de dentro de la hoja (sin su tamano).
+    private var contenido: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(t.titulo).font(.system(size: 15, weight: .semibold))
@@ -440,34 +482,6 @@ struct HojaFotoDelChat: View {
         }
         .padding(.horizontal, MedidasFoto.margen)
         .padding(.bottom, MedidasFoto.margen)
-        .frame(width: MedidasFoto.ancho, height: 620)
-        .foregroundStyle(Paleta.proyectos.texto)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paleta.proyectos.lista.ignoresSafeArea())
-        // ⌘V pega una imagen (o el fichero de una), como Ctrl+V en Windows.
-        .background {
-            Button("") { modelo.pegar() }
-                .keyboardShortcut("v", modifiers: .command)
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        }
-        .photosPicker(isPresented: $enFotos, selection: $elegidas, maxSelectionCount: 1, matching: .images)
-        .onChange(of: elegidas) { _, nuevas in
-            guard let item = nuevas.first else { return }
-            elegidas = []
-            let modelo = self.modelo
-            _ = Task<Void, Never> {
-                if let datos = try? await item.loadTransferable(type: Data.self) {
-                    modelo.ponerImagen(datos: datos)
-                } else {
-                    modelo.avisar(TextosFoto.actuales.error)
-                }
-            }
-        }
-        .fileImporter(isPresented: $enArchivos, allowedContentTypes: [.image]) { r in
-            if case let .success(u) = r { modelo.ponerImagen(fichero: u) }
-        }
     }
 
     private var esNueva: Bool {

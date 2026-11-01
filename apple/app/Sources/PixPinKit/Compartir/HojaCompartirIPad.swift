@@ -453,7 +453,18 @@ struct VistaHojaCompartir: View {
             Text(modelo.aviso ?? modelo.pie)
                 .font(.system(size: 13)).foregroundStyle(ColoresHoja.apagado)
                 .lineLimit(1)
-            HStack(spacing: 8) {
+            // En el iPhone no caben con su titulo: Copiar, Guardar e
+            // Imprimir se quedan en icono (Compartir siempre con el suyo).
+            ViewThatFits(in: .horizontal) {
+                salidas(conTitulo: true)
+                salidas(conTitulo: false)
+            }
+        }
+    }
+
+    private func salidas(conTitulo: Bool) -> some View {
+        HStack(spacing: 8) {
+            Group {
                 Button { modelo.salir(.copiar) } label: { Label("Copiar", systemImage: "doc.on.doc") }
                     .accessibilityHint("⌘C")
                 Button { modelo.salir(.guardar) } label: { Label("Guardar en Archivos…", systemImage: "folder") }
@@ -462,21 +473,22 @@ struct VistaHojaCompartir: View {
                     Button { modelo.salir(.imprimir) } label: { Label("Imprimir…", systemImage: "printer") }
                         .accessibilityHint("⌘P")
                 }
-                Spacer(minLength: 0)
-                Button { modelo.salir(.compartir) } label: {
-                    Label("Compartir", systemImage: "square.and.arrow.up")
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(ColoresHoja.encendido)
-                .background(AnclajeHoja { modelo.anclaje = $0 })
-                .accessibilityHint("AirDrop, Mensajes, Mail… (↩)")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
+            .labelStyle(EstiloSalidaHoja(conTitulo: conTitulo))
+            Spacer(minLength: 0)
+            Button { modelo.salir(.compartir) } label: {
+                Label("Compartir", systemImage: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ColoresHoja.encendido)
+            .background(AnclajeHoja { modelo.anclaje = $0 })
+            .accessibilityHint("AirDrop, Mensajes, Mail… (↩)")
             .labelStyle(.titleAndIcon)
-            .lineLimit(1)
         }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .lineLimit(1)
     }
 
     /// Las teclas del teclado del iPad (botones escondidos).
@@ -500,6 +512,20 @@ struct VistaHojaCompartir: View {
         .opacity(0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Las salidas del pie: con su titulo o, si no caben, solo el icono.
+private struct EstiloSalidaHoja: LabelStyle {
+    let conTitulo: Bool
+
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        if conTitulo {
+            Label(configuration).labelStyle(.titleAndIcon)
+        } else {
+            Label(configuration).labelStyle(.iconOnly)
+        }
     }
 }
 
