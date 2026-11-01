@@ -400,7 +400,7 @@ struct VistaElegirCaptura: View {
                     .disabled(!f.disponible)
                 }
                 Section {
-                    Text("iPadOS no deja capturar otras apps: haz una foto, escanea, elige de Fotos, pega o captura PixPin.")
+                    Text("iOS no deja capturar otras apps: haz una foto, escanea, elige de Fotos, pega o captura PixPin.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

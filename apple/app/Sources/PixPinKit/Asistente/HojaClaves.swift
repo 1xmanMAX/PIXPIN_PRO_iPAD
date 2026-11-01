@@ -41,7 +41,7 @@ struct HojaClaves: View {
                     Picker("Quién contesta", selection: Binding(get: { motor }, set: elegir)) {
                         Text("Claude Haiku (nube)").tag("claude")
                         Text("DeepSeek (nube)").tag("deepseek")
-                        Text(hayApple ? "Apple Intelligence (en el iPad)" : "En el iPad (necesita Apple Intelligence)")
+                        Text(hayApple ? "Apple Intelligence (en el \(esteAparato))" : "En el \(esteAparato) (necesita Apple Intelligence)")
                             .tag("")
                     }
                 } footer: {

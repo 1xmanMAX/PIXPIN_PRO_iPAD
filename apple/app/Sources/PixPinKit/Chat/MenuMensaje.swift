@@ -253,7 +253,7 @@ final class ChatAbierto: ObservableObject {
             return
         }
         guard let url = fichero(m) else {
-            avisar("Este mensaje no tiene un archivo en este iPad")
+            avisar("Este mensaje no tiene un archivo en este \(esteAparato)")
             return
         }
         GanchosChat.pinearFichero?(url, m.nombre.isEmpty ? url.lastPathComponent : m.nombre)
@@ -443,7 +443,7 @@ final class ChatAbierto: ObservableObject {
         let doc = LeerEnVoz.Documento(clave: clave, titulo: titulo.isEmpty ? "Mensaje" : titulo,
                                       parrafos: parrafos, idioma: idioma)
         guard voz.arrancar(doc, lector: nil) else {
-            avisar("Este iPad no tiene una voz para leerlo")
+            avisar("Este \(esteAparato) no tiene una voz para leerlo")
             return
         }
         voz.leer(desde: 0)

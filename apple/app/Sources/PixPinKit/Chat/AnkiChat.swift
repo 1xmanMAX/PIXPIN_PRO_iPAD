@@ -109,7 +109,7 @@ struct HojaAnki: View {
                     LabeledContent("Mazo", value: mazo)
                     LabeledContent("Tarjetas", value: "\(n)")
                 } footer: {
-                    Text("En el iPad Anki no recibe las tarjetas directas (no hay AnkiConnect). Comparte el fichero con Anki —AnkiMobile, o el Anki del Mac o del PC por AirDrop o Archivos— y en Anki, Archivo → Importar." +
+                    Text("En el \(esteAparato) Anki no recibe las tarjetas directas (no hay AnkiConnect). Comparte el fichero con Anki —AnkiMobile, o el Anki del Mac o del PC por AirDrop o Archivos— y en Anki, Archivo → Importar." +
                          (ficheros.count > 1 ? " Las imágenes van al lado: ponlas en la carpeta de medios de Anki (collection.media)." : ""))
                 }
             }

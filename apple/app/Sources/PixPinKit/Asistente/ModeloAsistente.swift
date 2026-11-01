@@ -43,7 +43,7 @@ public final class ModeloAsistente: ObservableObject {
 
         public var nombre: String {
             switch self {
-            case .apple: return "Apple Intelligence (en este iPad)"
+            case .apple: return "Apple Intelligence (en este \(esteAparato))"
             case let .llamaLocal(p): return "llama-server (127.0.0.1:\(p))"
             case let .descargado(n): return n
             case let .nube(n, conClave): return conClave ? n : n + " · falta la clave"

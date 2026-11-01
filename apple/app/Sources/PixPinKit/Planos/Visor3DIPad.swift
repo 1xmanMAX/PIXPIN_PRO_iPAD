@@ -124,7 +124,7 @@ final class VisorModelo3D: ObservableObject {
     func cargar() {
         guard datos == nil, error == nil else { return }
         guard let motor = MotorMetal.compartido else {
-            error = "Este iPad no tiene una tarjeta gráfica con Metal."
+            error = "Este \(esteAparato) no tiene una tarjeta gráfica con Metal."
             return
         }
         let abrir = self.abrir
@@ -1189,7 +1189,7 @@ public struct Visor3DIPad: View {
             }
         } else {
             ContentUnavailableView("Sin Metal", systemImage: "cpu",
-                                   description: Text("Este iPad no tiene una tarjeta gráfica con Metal."))
+                                   description: Text("Este \(esteAparato) no tiene una tarjeta gráfica con Metal."))
         }
     }
 

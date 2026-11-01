@@ -263,7 +263,7 @@ public final class HacerPedidos {
         case "herramienta": await herramienta(p)
         case "carpeta_paginas": await carpetaPaginas(p)
         default:
-            avisar("«\(p.accion)» aún no lo hace PixPin en el iPad.")
+            avisar("«\(p.accion)» aún no lo hace PixPin en el \(esteAparato).")
         }
     }
 

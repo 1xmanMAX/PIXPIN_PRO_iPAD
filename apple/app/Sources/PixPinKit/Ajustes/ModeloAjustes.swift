@@ -30,7 +30,7 @@ public enum Tema: String, CaseIterable, Identifiable, Sendable {
 
     public var nombre: String {
         switch self {
-        case .sistema: return "Como el iPad"
+        case .sistema: return "Como el \(esteAparato)"
         case .claro: return "Claro"
         case .oscuro: return "Oscuro"
         case .cosmos: return "Cosmos"

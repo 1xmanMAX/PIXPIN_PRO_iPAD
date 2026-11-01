@@ -30,3 +30,8 @@ enum DedoSinLapiz {
         }
     }
 }
+
+/// El nombre de este aparato en los textos («este iPhone», «el del iPad»):
+/// se mira el modelo, no `UIDevice`, para poder usarlo desde cualquier hilo
+/// y en constantes.
+let esteAparato: String = DedoSinLapiz.esTelefono ? "iPhone" : "iPad"

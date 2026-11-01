@@ -241,7 +241,7 @@ struct VistaBibliotecaAudio: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(f.url == nil ? "El fichero no está en este iPad" : "Escuchar")
+        .accessibilityHint(f.url == nil ? "El fichero no está en este \(esteAparato)" : "Escuchar")
         .contextMenu {
             Button { tocar(f) } label: { Label("Escuchar", systemImage: "play") }.disabled(f.url == nil)
             Button { encolar(f) } label: {
@@ -266,7 +266,7 @@ struct VistaBibliotecaAudio: View {
     }
 
     private func tocar(_ f: FilaAudio) {
-        guard let url = f.url else { return avisar("El fichero no está en este iPad") }
+        guard let url = f.url else { return avisar("El fichero no está en este \(esteAparato)") }
         reproductor.alternar(f.clave, url: url, titulo: f.titulo)
     }
 

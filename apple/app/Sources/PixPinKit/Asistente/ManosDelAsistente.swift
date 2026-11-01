@@ -222,7 +222,7 @@ final class ManosDelAsistente: AppIa, @unchecked Sendable {
                     return try nucleo.marcarTarea(chat: lista.chat, mensaje: codigo, indice: t.indice,
                                                   crudo: t.crudo, hecha: hecha) ? nil : "la lista cambió; vuelve a pedirlo"
                 default:
-                    return "PixPin para iPad aún no hace «\(accion)» desde el asistente"
+                    return "PixPin para \(esteAparato) aún no hace «\(accion)» desde el asistente"
                 }
             } catch {
                 return ModeloAsistente.texto(de: error)

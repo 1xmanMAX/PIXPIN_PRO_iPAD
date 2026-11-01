@@ -216,7 +216,7 @@ struct CuerpoSincro: View {
                     .foregroundStyle(Paleta.v2.naranja)
             }
             if sincro.codigoLegible == nil, sincro.hayCompartidos, sincro.presencia {
-                Label("Sin grupo, pero estás en chats compartidos: este iPad escucha y se anuncia para que esas personas lo encuentren.",
+                Label("Sin grupo, pero estás en chats compartidos: este \(esteAparato) escucha y se anuncia para que esas personas lo encuentren.",
                       systemImage: "person.2.wave.2")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -323,7 +323,7 @@ struct CuerpoSincro: View {
             } header: {
                 Text("Código del grupo")
             } footer: {
-                Text("En el otro aparato: Sincronizar › Unirse a un grupo, con este código (o escaneando su QR desde otro iPad o el móvil).")
+                Text("En el otro aparato: Sincronizar › Unirse a un grupo, con este código (o escaneando su QR desde otro \(esteAparato) o el móvil).")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -400,7 +400,7 @@ struct CuerpoSincro: View {
             } header: {
                 Text("Unirse a tu grupo")
             } footer: {
-                Text("En el PC, el Mac o el móvil: abre Sincronizar en PixPin y copia el código del grupo (diez signos). Ten PixPin abierto allí y los dos en la misma Wi‑Fi. Sin dirección, el iPad lo busca solo; si no lo encuentra, escribe la dirección que sale allí.")
+                Text("En el PC, el Mac o el móvil: abre Sincronizar en PixPin y copia el código del grupo (diez signos). Ten PixPin abierto allí y los dos en la misma Wi‑Fi. Sin dirección, el \(esteAparato) lo busca solo; si no lo encuentra, escribe la dirección que sale allí.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

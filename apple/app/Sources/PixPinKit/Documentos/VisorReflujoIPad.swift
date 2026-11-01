@@ -1413,7 +1413,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             }
         }
         guard voz.arrancar(doc, lector: self) else {
-            avisar("El iPad no tiene voz para «\(VozAlta.partes(idioma).lengua)»: Ajustes › Accesibilidad › Contenido leído")
+            avisar("El \(esteAparato) no tiene voz para «\(VozAlta.partes(idioma).lengua)»: Ajustes › Accesibilidad › Contenido leído")
             return
         }
         enganchada = true

@@ -200,7 +200,7 @@ struct BurbujaArchivo: View {
                         .lineLimit(2).truncationMode(.middle)
                     Group {
                         if !esta {
-                            Text("No está en este iPad")
+                            Text("No está en este \(esteAparato)")
                         } else if mensaje.bytes > 0 {
                             Text(ByteCountFormatter.string(fromByteCount: mensaje.bytes, countStyle: .file))
                         }
@@ -544,7 +544,7 @@ struct BurbujaProyecto: View {
                     if let ficha {
                         Text(ficha.hojas == 1 ? "Proyecto · 1 hoja" : "Proyecto · \(ficha.hojas) hojas")
                     } else {
-                        Text("Este proyecto no está en este iPad")
+                        Text("Este proyecto no está en este \(esteAparato)")
                     }
                 }
                 .font(.system(size: 12 * escala)).opacity(0.7)
@@ -583,7 +583,7 @@ struct BurbujaCroquis: View {
                 .foregroundStyle(esta == false ? Color.secondary : Paleta.chat.enviar)
             VStack(alignment: .leading, spacing: 2) {
                 Text(BurbujaCroquis.titulo(mensaje)).font(.system(size: 14 * escala, weight: .semibold))
-                Text(esta == false ? "Croquis 3D · aún no ha llegado a este iPad" : "Croquis 3D · toca para verlo")
+                Text(esta == false ? "Croquis 3D · aún no ha llegado a este \(esteAparato)" : "Croquis 3D · toca para verlo")
                     .font(.system(size: 12 * escala)).opacity(0.7)
             }
         }

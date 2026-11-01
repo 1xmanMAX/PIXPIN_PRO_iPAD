@@ -50,7 +50,7 @@ public enum SeccionAjustes: String, CaseIterable, Identifiable, Sendable {
         case .lienzo: "El imán, el trazo a mano y qué herramientas salen en la barra."
         case .voz: "Con qué voz se leen los documentos en voz alta."
         case .asistente: "Quién contesta en el chat «Asistente» y qué puede hacer."
-        case .sincro: "Cómo se encuentra este iPad con el PC, el Mac y el móvil."
+        case .sincro: "Cómo se encuentra este \(esteAparato) con el PC, el Mac y el móvil."
         case .apariencia: "El aspecto de PixPin."
         case .avanzado: "El archivo de ajustes y la carpeta de datos."
         }
@@ -173,7 +173,7 @@ public enum FilasAjustes {
     static var general: [FilaAjuste] {
         [
             opcion(.general, "Idioma", "idioma", "Idioma", "Vale desde el próximo arranque. Lo comparte con PixPin para Windows.",
-                   \.idioma, [("El del iPad", "sistema"), ("Español", "es"), ("English", "en")]),
+                   \.idioma, [("El del \(esteAparato)", "sistema"), ("Español", "es"), ("English", "en")]),
             filaPdfAligerar(), filaPdfNivel(), filaEscala(),
             numero(.general, "Galería", "caducidad", "Días hasta borrar",
                    "Pasado el plazo, las capturas de la galería se van a la Papelera, salvo las conservadas.",
@@ -237,7 +237,7 @@ public enum FilasAjustes {
         let g = "Leer en voz alta"
         var microsoft = FilaAjuste(
             id: "voces-microsoft", seccion: .voz, grupo: g, titulo: "Voces de Microsoft",
-            ayuda: "Muy naturales y gratis; no es un servicio oficial y el texto va a Microsoft. Si no contestan, se lee con la voz del iPad.",
+            ayuda: "Muy naturales y gratis; no es un servicio oficial y el texto va a Microsoft. Si no contestan, se lee con la voz del \(esteAparato).",
             control: .interruptor(get: { _ in vocesMicrosoft },
                                   set: { m, v in
                                       UserDefaults.standard.set(v, forKey: claveVocesMicrosoft)
@@ -251,8 +251,8 @@ public enum FilasAjustes {
         var filas = [microsoft]
         for (lengua, nombre) in idiomasDeVoz {
             var f = FilaAjuste(
-                id: "voz-\(lengua)", seccion: .voz, grupo: "Voz del iPad", titulo: "Voz para leer en \(nombre)",
-                ayuda: lengua == "es" ? "La que suena sin las voces de Microsoft. Las mejoradas se bajan en Ajustes del iPad › Accesibilidad › Contenido leído › Voces." : "",
+                id: "voz-\(lengua)", seccion: .voz, grupo: "Voz del \(esteAparato)", titulo: "Voz para leer en \(nombre)",
+                ayuda: lengua == "es" ? "La que suena sin las voces de Microsoft. Las mejoradas se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
                 control: .vista { m in AnyView(EleccionVozIPad(lengua: lengua, modelo: m)) })
             f.cambiada = { _ in VozAlta.preferida(lengua: lengua) != nil }
             f.restablecerOtro = { m in
@@ -262,7 +262,7 @@ public enum FilasAjustes {
             filas.append(f)
         }
         filas.append(opcion(.voz, "Notas de voz", "voz-segundo", "Segundo idioma de las notas de voz",
-                            "El dictado del iPad prueba también este idioma y se queda con lo que mejor entiende.",
+                            "El dictado del \(esteAparato) prueba también este idioma y se queda con lo que mejor entiende.",
                             \.vozSegundoIdioma, [("Ninguno", ""), ("Inglés", "en"), ("Español", "es"), ("Portugués", "pt")]))
         filas.append(opcion(.voz, "Notas de voz", "voz-modo", "Con dos idiomas",
                             "Qué hacer con lo dicho en el segundo idioma.",
@@ -280,19 +280,19 @@ public enum FilasAjustes {
         let g = "Motor del asistente", v = "Voz del asistente"
         var filas = [
             opcion(.asistente, g, "asistente-motor", "Motor",
-                   "En el iPad: gratis y sin red, con Apple Intelligence. Nube: con tu clave (en «Claves de la nube»).",
-                   \.asistenteMotor, [("En el iPad", ""), ("Claude", "claude"), ("DeepSeek", "deepseek")]),
+                   "En el \(esteAparato): gratis y sin red, con Apple Intelligence. Nube: con tu clave (en «Claves de la nube»).",
+                   \.asistenteMotor, [("En el \(esteAparato)", ""), ("Claude", "claude"), ("DeepSeek", "deepseek")]),
             FilaAjuste(id: "asistente-claves", seccion: .asistente, grupo: g, titulo: "Claves de la nube",
-                       ayuda: "Se guardan en el Llavero de este iPad, nunca en claro. Sácalas en console.anthropic.com o platform.deepseek.com.",
+                       ayuda: "Se guardan en el Llavero de este \(esteAparato), nunca en claro. Sácalas en console.anthropic.com o platform.deepseek.com.",
                        control: .vista { m in AnyView(BotonClavesAsistente(modelo: m)) }),
             opcion(.asistente, g, "asistente-pensar", "Pensar antes de contestar",
                    "Antes de actuar, el asistente piensa y escribe lo que entendió. Pensar tarda: en automático solo piensa en las tareas complejas o si se lo pides («piénsalo», «paso a paso»).",
                    \.asistentePensar, [("Automático", nil), ("Siempre", true), ("Nunca", false)]),
-            interruptor(.asistente, g, "asistente-respaldo", "Si la nube falla, seguir con el del iPad",
-                        "Sin red, con la clave mal o sin saldo, contesta el modelo del iPad (si lo hay) y te avisa en la respuesta.",
+            interruptor(.asistente, g, "asistente-respaldo", "Si la nube falla, seguir con el del \(esteAparato)",
+                        "Sin red, con la clave mal o sin saldo, contesta el modelo del \(esteAparato) (si lo hay) y te avisa en la respuesta.",
                         \.asistenteRespaldoLocal),
             opcion(.asistente, g, "asistente-docs", "Tus documentos y la nube",
-                   "Con Claude o DeepSeek, lo que el asistente encuentre en tus PDF, notas y chats sale por internet para contestarte. Con el modelo del iPad nunca sale del iPad.",
+                   "Con Claude o DeepSeek, lo que el asistente encuentre en tus PDF, notas y chats sale por internet para contestarte. Con el modelo del \(esteAparato) nunca sale del \(esteAparato).",
                    \.asistenteDocumentosALaNube, [("Preguntar", ""), ("Permitir", "si"), ("No permitir", "no")]),
             interruptor(.asistente, v, "asistente-revisar", "Ver lo dicho antes de enviarlo",
                         "Con el micrófono del chat «Asistente»: lo que dices queda escrito en la caja para corregirlo y lo envías tú. Apagado, se envía solo.",
@@ -315,13 +315,13 @@ public enum FilasAjustes {
         let g = "En la red local"
         return [
             interruptor(.sincro, g, "presencia", "Dejarse encontrar",
-                        "Tus otros aparatos ven este iPad en cuanto abren Sincronizar. Apagado no se abre ninguna puerta en la red.",
+                        "Tus otros aparatos ven este \(esteAparato) en cuanto abren Sincronizar. Apagado no se abre ninguna puerta en la red.",
                         \.sincroPresencia),
             interruptor(.sincro, g, "automatica", "Sincronizar sola con los aparatos del grupo",
                         "Al aparecer un aparato del grupo en la Wi‑Fi, 30 s después de un cambio y cada 10 min, mientras PixPin está abierto; también con las personas de los chats compartidos. Se pausa en modo de bajo consumo.",
                         \.sincroAutomatica),
             interruptor(.sincro, g, "lo-mio", "Lo mío manda",
-                        "Al sincronizar, lo de este iPad se impone: del otro lado solo llega lo que aquí no existe. Es como empieza el interruptor de «¿Qué sincronizar?».",
+                        "Al sincronizar, lo de este \(esteAparato) se impone: del otro lado solo llega lo que aquí no existe. Es como empieza el interruptor de «¿Qué sincronizar?».",
                         \.sincroLoMioManda),
         ]
     }
@@ -329,7 +329,7 @@ public enum FilasAjustes {
     static var apariencia: [FilaAjuste] {
         var tema = FilaAjuste(
             id: "tema", seccion: .apariencia, grupo: "Tema", titulo: "Aspecto",
-            ayuda: "Claro, oscuro o como el iPad. Es de este iPad: no va en el archivo de ajustes.",
+            ayuda: "Claro, oscuro o como el \(esteAparato). Es de este \(esteAparato): no va en el archivo de ajustes.",
             control: .opcion(Tema.allCases.map(\.nombre),
                              get: { Tema.allCases.firstIndex(of: $0.tema) ?? 0 },
                              set: { m, i in m.tema = Tema.allCases[i] }))
@@ -345,7 +345,7 @@ public enum FilasAjustes {
                        ayuda: "pixpinmax.toml, el mismo que PixPin para Windows. Lo que no está aquí sigue ahí, con sus comentarios.",
                        control: .vista { m in AnyView(TextoAjuste((m.ficheroAjustes as NSString).lastPathComponent)) }),
             FilaAjuste(id: "datos", seccion: .avanzado, grupo: g, titulo: "Carpeta de datos",
-                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PixPin en este iPad (en Archivos › En mi iPad › PixPin), con la misma estructura que en Windows.",
+                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PixPin en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PixPin), con la misma estructura que en Windows.",
                        control: .vista { m in AnyView(TextoAjuste(m.carpetaDatos.path)) }),
             FilaAjuste(id: "version", seccion: .avanzado, grupo: "PixPin", titulo: "Versión",
                        ayuda: "", control: .vista { _ in AnyView(TextoAjuste(ModeloAjustes.version)) }),
@@ -448,7 +448,7 @@ struct EleccionVozIPad: View {
         let lista = voces
         HStack {
             if lista.isEmpty {
-                Text("El iPad no tiene voces de este idioma.").font(.caption).foregroundStyle(.secondary)
+                Text("El \(esteAparato) no tiene voces de este idioma.").font(.caption).foregroundStyle(.secondary)
             } else {
                 Picker("Voz", selection: Binding(
                     get: { VozAlta.preferida(lengua: lengua) ?? "" },
@@ -456,7 +456,7 @@ struct EleccionVozIPad: View {
                         VozAlta.ponerPreferida(nueva.isEmpty ? nil : nueva, lengua: lengua)
                         modelo.objectWillChange.send()
                     })) {
-                    Text("Automática (la mejor del iPad)").tag("")
+                    Text("Automática (la mejor del \(esteAparato))").tag("")
                     ForEach(lista, id: \.identifier) { v in
                         Text("\(VozAlta.nombre(de: v)) · \(v.language)").tag(v.identifier)
                     }

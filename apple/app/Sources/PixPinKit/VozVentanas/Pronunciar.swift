@@ -259,7 +259,7 @@ final class ModeloPronunciar: ObservableObject {
     func oirTexto() {
         guard case let .texto(t) = guia else { return }
         guard let v = VozAlta.voz(para: etiqueta, preferida: VozAlta.preferida(lengua: etiqueta)) else {
-            aviso.decir("Este iPad no tiene voz para ese idioma")
+            aviso.decir("Este \(esteAparato) no tiene voz para ese idioma")
             return
         }
         voz.stopSpeaking(at: .immediate)

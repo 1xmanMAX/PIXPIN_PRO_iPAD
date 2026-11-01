@@ -67,7 +67,7 @@ extension Almacen {
             return await ponerTranscripcion(segmentos, en: m.id, chat: chat) != nil
         } catch {
             if idioma != nil, (error as? ErrorVoz) == .sinReconocedor {
-                ponerError("Este iPad no tiene el reconocimiento de voz sin conexión para ese idioma. Actívalo en Ajustes > General > Teclado > Dictado.")
+                ponerError("Este \(esteAparato) no tiene el reconocimiento de voz sin conexión para ese idioma. Actívalo en Ajustes > General > Teclado > Dictado.")
             } else {
                 ponerError(TranscriptorVoz.explicar(error))
             }
@@ -83,7 +83,7 @@ extension TranscriptorVoz {
         case .sinPermisoTranscribir?:
             return "PixPin no tiene permiso para reconocer voz (Ajustes > Privacidad y seguridad > Reconocimiento de voz)."
         case .sinReconocedor?:
-            return "Este iPad no tiene el reconocimiento de voz sin conexión para español. Actívalo en Ajustes > General > Teclado > Dictado."
+            return "Este \(esteAparato) no tiene el reconocimiento de voz sin conexión para español. Actívalo en Ajustes > General > Teclado > Dictado."
         default:
             return "No se pudo pasar a texto: \(error.localizedDescription)"
         }

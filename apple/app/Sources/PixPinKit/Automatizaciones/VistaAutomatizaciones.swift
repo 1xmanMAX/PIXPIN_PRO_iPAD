@@ -129,7 +129,7 @@ public struct VistaAutomatizaciones: View {
                 if let e = modelo.error { Text(e).foregroundStyle(.red) }
             }
             if !modelo.historial.isEmpty {
-                Section("Historial de este iPad") {
+                Section("Historial de este \(esteAparato)") {
                     ForEach(Array(modelo.historial.prefix(30).enumerated()), id: \.offset) { _, v in
                         FilaVuelta(vuelta: v)
                     }

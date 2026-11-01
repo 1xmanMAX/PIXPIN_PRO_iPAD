@@ -216,8 +216,8 @@ public struct VistaTareas: View {
                     HorarioIPad.grabarParaLaProxima(nucleo: semana.nucleo)
                 }
                 BotonCabecera(icono: "calendar.badge.clock", rotulo: "",
-                              ayuda: calendario.activo ? "Dejar de avisar de los eventos del calendario del iPad"
-                                  : "Avisar también de los eventos del calendario del iPad",
+                              ayuda: calendario.activo ? "Dejar de avisar de los eventos del calendario del \(esteAparato)"
+                                  : "Avisar también de los eventos del calendario del \(esteAparato)",
                               activo: calendario.activo) {
                     _ = Task<Void, Never> {
                         await calendario.alternar()

@@ -131,7 +131,7 @@ struct PantallaRedLocal: View {
                     .padding(.top, 40)
                 Text("Encontrar tus otros aparatos")
                     .font(.title.weight(.semibold))
-                Text("PixPin sincroniza tus proyectos con tu PC, tu Mac y tu móvil **por tu Wi‑Fi**, sin pasar por internet ni por ninguna nube. Para encontrarlos, el iPad tiene que poder buscar en la red local.")
+                Text("PixPin sincroniza tus proyectos con tu PC, tu Mac y tu móvil **por tu Wi‑Fi**, sin pasar por internet ni por ninguna nube. Para encontrarlos, el \(esteAparato) tiene que poder buscar en la red local.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 14) {

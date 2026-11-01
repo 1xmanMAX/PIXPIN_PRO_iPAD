@@ -483,7 +483,7 @@ public struct VistaChat: View {
             Task {
                 guard let url = await resolverFichero(m, chat, almacen),
                       FileManager.default.fileExists(atPath: url.path) else {
-                    menu.avisar("Este archivo no está en este iPad")
+                    menu.avisar("Este archivo no está en este \(esteAparato)")
                     return
                 }
                 nav.abrirFichero(url, titulo: m.nombre.isEmpty ? nil : m.nombre, chat: chat, mensaje: m)
@@ -499,7 +499,7 @@ public struct VistaChat: View {
             if let f = BurbujaProyecto.ficha(m, en: almacen) {
                 nav.irAlChat(f.id)
             } else {
-                menu.avisar("Este proyecto no está en este iPad")
+                menu.avisar("Este proyecto no está en este \(esteAparato)")
             }
         case "CROQUIS":
             abrirCroquis(m, nav: nav)
@@ -529,7 +529,7 @@ public struct VistaChat: View {
                 nav.abrirFichero(URL(fileURLWithPath: pdf), titulo: m.nombre.isEmpty ? nil : m.nombre,
                                  chat: chat, mensaje: m)
             } else {
-                menu.avisar("Esta página no está en este iPad")
+                menu.avisar("Esta página no está en este \(esteAparato)")
             }
         }
     }
@@ -543,7 +543,7 @@ public struct VistaChat: View {
                 nucleo.croquisDelChat(chat: chat, referencia: r)
             }.value
             guard let ruta else {
-                menu.avisar("Este croquis aún no ha llegado a este iPad")
+                menu.avisar("Este croquis aún no ha llegado a este \(esteAparato)")
                 return
             }
             CroquisDelChatIPad.apuntar(ruta: ruta, chat: chat, referencia: r)
@@ -556,7 +556,7 @@ public struct VistaChat: View {
         Task {
             guard let url = await resolverFichero(m, chat, almacen),
                   FileManager.default.fileExists(atPath: url.path) else {
-                menu.avisar("Este archivo no está en este iPad")
+                menu.avisar("Este archivo no está en este \(esteAparato)")
                 return
             }
             nav.abrir(.vistaRapida(url: url))

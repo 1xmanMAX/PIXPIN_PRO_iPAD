@@ -48,7 +48,7 @@ enum ExportarConLaHoja {
         let p = PrepararCompartir.deFicheros(titulo: nombre, [url])
         let c = p.compartible()
         guard let id = idDeFormato(formato), let f = c.formatos.first(where: { $0.id == id }) else {
-            throw ErrorNucleo.Argumento(detalle: "en el iPad no se puede pasar «\(url.lastPathComponent)» a \(formato)")
+            throw ErrorNucleo.Argumento(detalle: "en el \(esteAparato) no se puede pasar «\(url.lastPathComponent)» a \(formato)")
         }
         // Una sola pagina en una imagen; todas en un PDF o una pagina web.
         let claves = c.paginas.map(\.clave)

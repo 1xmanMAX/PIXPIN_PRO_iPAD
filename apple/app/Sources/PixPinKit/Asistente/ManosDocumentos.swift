@@ -42,7 +42,7 @@ extension ManosDelAsistente {
         let r: Result<[String], Error>? = esperar(nil, tope: 120) { responder in
             Task { @MainActor in
                 guard let exportador = ManosDelAsistente.exportador else {
-                    return responder(.failure(ErrorNucleo.Argumento(detalle: "exportar aún no se puede en el iPad")))
+                    return responder(.failure(ErrorNucleo.Argumento(detalle: "exportar aún no se puede en el \(esteAparato)")))
                 }
                 do {
                     let hechos = try await exportador(url, formato.lowercased(), URL(fileURLWithPath: carpeta))

@@ -125,7 +125,7 @@ public struct VistaAsistenteIPad: View {
             Menu {
                 Button { elegir("claude") } label: { etiqueta("Claude Haiku (nube)", "claude") }
                 Button { elegir("deepseek") } label: { etiqueta("DeepSeek (nube)", "deepseek") }
-                Button { elegir("") } label: { etiqueta("Apple Intelligence (en el iPad)", "") }
+                Button { elegir("") } label: { etiqueta("Apple Intelligence (en el \(esteAparato))", "") }
                 Divider()
                 Button { poniendoClave = true } label: { Label("Claves de la nube…", systemImage: "key") }
             } label: {
@@ -252,7 +252,7 @@ public struct VistaAsistenteIPad: View {
         VStack(alignment: .leading, spacing: 12) {
             if modelo.motor?.faltaClave == true {
                 if case let .nube(nombre, _)? = modelo.motor {
-                    Text("Falta la clave de \(nombre). Se guarda cifrada en el Llavero de este iPad y no sale de él.")
+                    Text("Falta la clave de \(nombre). Se guarda cifrada en el Llavero de este \(esteAparato) y no sale de él.")
                         .foregroundStyle(.secondary)
                 } else {
                     Text(ModeloAsistente.textoSinMotor).foregroundStyle(.secondary)

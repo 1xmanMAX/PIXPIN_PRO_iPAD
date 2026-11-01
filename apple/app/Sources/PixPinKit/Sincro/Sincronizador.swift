@@ -667,12 +667,12 @@ public final class Sincronizador: ObservableObject {
             // Sincronizo o se unio: puede haber chats nuevos y miembros
             // nuevos en el grupo.
             ultimaVuelta[id] = reloj()
-            ultimoResultado = "\(nombre) sincronizó con este iPad."
+            ultimoResultado = "\(nombre) sincronizó con este \(esteAparato)."
             alTraerCambios?()
             Task { await refrescar() }
         case let .success(.persona(_, nombre)):
             // Una persona de un chat compartido se junto con este Mac.
-            ultimoResultado = "\(nombre) sincronizó un chat compartido con este iPad."
+            ultimoResultado = "\(nombre) sincronizó un chat compartido con este \(esteAparato)."
             alTraerCambios?()
         case let .success(.archivos(_, nombre, llegadas)):
             ultimasLlegadas = llegadas

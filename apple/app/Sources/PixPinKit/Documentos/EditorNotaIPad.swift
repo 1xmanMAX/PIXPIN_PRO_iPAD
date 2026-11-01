@@ -707,7 +707,7 @@ struct EditorTextoIPad: View {
         .alert("No se puede escuchar", isPresented: $sinVoz) {
             Button("Aceptar", role: .cancel) {}
         } message: {
-            Text("La nota no tiene texto que leer o el iPad no tiene voz para su idioma (Ajustes › Accesibilidad › Contenido leído).")
+            Text("La nota no tiene texto que leer o el \(esteAparato) no tiene voz para su idioma (Ajustes › Accesibilidad › Contenido leído).")
         }
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .modifier(NocheDelVisor(activo: noche.activo))

@@ -139,7 +139,7 @@ final class ModeloClase: ObservableObject {
     /// puede en el iPad y se dice como hacerlo.
     func elegir(_ m: ModoDeGrabar) {
         guard fase == .preparar, m != modo else { return }
-        aviso.decir("El iPad no deja grabar la pantalla de otras apps: usa «Grabar pantalla» del Centro de control y manda el vídeo al chat",
+        aviso.decir("El \(esteAparato) no deja grabar la pantalla de otras apps: usa «Grabar pantalla» del Centro de control y manda el vídeo al chat",
                     segundos: 5)
     }
 
@@ -373,7 +373,7 @@ struct VistaClase: View {
             selectorDeModo.padding(.top, 20)
             VStack(alignment: .leading, spacing: 10) {
                 Label("Micrófono", systemImage: "mic.fill").font(.system(size: 17)).foregroundStyle(ColoresVoz.texto)
-                Text("El iPad no deja grabar el sonido de otras apps (Meet, Zoom…): pon el altavoz cerca. Sigue grabando con la pantalla bloqueada.")
+                Text("El \(esteAparato) no deja grabar el sonido de otras apps (Meet, Zoom…): pon el altavoz cerca. Sigue grabando con la pantalla bloqueada.")
                     .font(.system(size: 13)).foregroundStyle(ColoresVoz.apagado)
                     .fixedSize(horizontal: false, vertical: true)
             }

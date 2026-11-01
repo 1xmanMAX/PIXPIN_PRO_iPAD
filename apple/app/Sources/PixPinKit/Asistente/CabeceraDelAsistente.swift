@@ -16,11 +16,11 @@ struct CabeceraDelAsistente: View {
     @State private var motor = ""
     @State private var preguntarBorrar = false
 
-    static let motores: [(id: String, nombre: String)] = [("", "En el iPad"), ("claude", "Claude Haiku"),
+    static let motores: [(id: String, nombre: String)] = [("", "En el \(esteAparato)"), ("claude", "Claude Haiku"),
                                                            ("deepseek", "DeepSeek")]
 
     static func nombre(de motor: String) -> String {
-        motores.first { $0.id == motor }?.nombre ?? "En el iPad"
+        motores.first { $0.id == motor }?.nombre ?? "En el \(esteAparato)"
     }
 
     var body: some View {

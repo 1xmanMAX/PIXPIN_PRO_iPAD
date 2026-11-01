@@ -53,7 +53,7 @@ extension HacerPedidos {
             // Lo que tenga rollo en PixPin (el chat, el timeline), entero.
             c.capturar(.larga)
         case "en_vivo":
-            avisar("En el iPad no hay pin en vivo de otras apps: elige de dónde capturar.")
+            avisar("En el \(esteAparato) no hay pin en vivo de otras apps: elige de dónde capturar.")
             c.empezar()
         default:
             c.empezar()
@@ -123,7 +123,7 @@ extension HacerPedidos {
         case "devolver_ultimo":
             if g.puedeDeshacer { g.deshacerCerrarTodos() } else { avisar("No hay ningún pin cerrado que devolver.") }
         case "paso_de_clics":
-            avisar("En el iPad los pines no dejan pasar los toques: baja su opacidad o minimízalos.")
+            avisar("En el \(esteAparato) los pines no dejan pasar los toques: baja su opacidad o minimízalos.")
         default:
             avisar("Los pines no saben «\(operacion)».")
         }
