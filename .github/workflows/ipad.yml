@@ -39,8 +39,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apple
+      # `pixpin-nucleo` conserva su nombre (da nombre a UniFFI); los crates que
+      # el iPad tambien toca son `pindesk-*` (Windows 322e8a2): la camara del
+      # PC en `pindesk-sincro` y el manifiesto en `pindesk-proyecto`.
       - name: Pruebas del puente con Swift
-        run: cargo test -p pixpin-nucleo -- --test-threads=2
+        run: cargo test -p pixpin-nucleo -p pindesk-sincro -p pindesk-proyecto -- --test-threads=2
 
   ipad:
     runs-on: macos-15

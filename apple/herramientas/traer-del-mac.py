@@ -92,6 +92,28 @@ def existe(p):
     return os.path.isfile(p)
 
 
+def borrar(ruta):
+    """Borra un fichero y las carpetas que quedan vacias por encima (hasta
+    `apple/`): una carpeta vacia en `nucleo/` la toma el `nucleo/*` del
+    workspace por un crate sin Cargo.toml y `cargo` deja de funcionar (paso
+    con los `pixpin-*` que el Mac renombro a `pindesk-*`)."""
+    os.remove(ruta)
+    d = os.path.dirname(ruta)
+    while d.startswith(APPLE + os.sep) and d != APPLE and os.path.isdir(d) and not os.listdir(d):
+        os.rmdir(d)
+        d = os.path.dirname(d)
+
+
+def renombrado(rel, arbol_nuevo):
+    """Si el Mac (en `arbol_nuevo`, lo traido) tiene el mismo fichero con el
+    crate renombrado (`pixpin-x/` -> `pindesk-x/`), su ruta nueva."""
+    m = re.match(r'^(apple/(?:nucleo|por-adaptar)/)pixpin-([^/]+)/(.*)$', rel)
+    if not m or m.group(2) == 'nucleo':
+        return None
+    otro = f'{m.group(1)}pindesk-{m.group(2)}/{m.group(3)}'
+    return otro if existe(os.path.join(arbol_nuevo, otro)) else None
+
+
 def igual(a, b):
     if existe(a) != existe(b):
         return False
@@ -189,7 +211,7 @@ def main():
                     shutil.copy(n, i)
                     informe['por_adaptar'].append(rel)
             elif existe(i):
-                os.remove(i)
+                borrar(i)
                 informe['por_adaptar'].append(rel + ' (borrado)')
             continue
         if any(rel == z or rel.startswith(z + '/') for z in FUSION):
@@ -201,14 +223,16 @@ def main():
                     shutil.copy(n, i)
                     informe['tomado' if existe(b) else 'nuevo'].append(rel)
                 else:
-                    os.remove(i)
+                    borrar(i)
                     informe['borrado'].append(rel)
                 continue
             if not existe(i):
                 informe['borrado_en_ipad_cambia_en_mac'].append(rel)
                 continue
             if not existe(n):
-                informe['avisos'].append(f'{rel}: el Mac lo borro y el iPad lo cambio; se queda el del iPad')
+                otro = renombrado(rel, os.path.join(tmp, 'nuevo'))
+                informe['avisos'].append(f'{rel}: el Mac lo borro y el iPad lo cambio; se queda el del iPad'
+                                         + (f' (el Mac lo tiene ahora en {otro}: pasa ahi lo del iPad a mano)' if otro else ''))
                 continue
             conflicto = fusionar(i, b, n, tmp, rel.endswith('.rs'))
             informe['conflicto' if conflicto else 'fusion'].append(rel)

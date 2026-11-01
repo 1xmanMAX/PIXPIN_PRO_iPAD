@@ -204,12 +204,17 @@ final class FormatosYFuncionesTests: XCTestCase {
         }
         let abiertosDesdeArchivos = ["png", "jpg", "gif", "webp", "tiff", "heic", "pdf", "docx", "xlsx", "csv", "pptx",
                                      "epub", "html", "md", "txt", "m4a", "mp3", "wav", "mp4", "mov", "dxf", "dwg",
-                                     "ifc", "rvt", "landxml", "obj", "stl", "pixpin", "pixpin2d", "excalidraw"]
+                                     "ifc", "rvt", "landxml", "obj", "stl", "pindesk", "pixpin", "pixpin2d", "excalidraw"]
         for ext in abiertosDesdeArchivos {
             XCTAssertTrue(aceptado(ext), "«Abrir en PixPin» no ofrece los .\(ext)")
         }
-        // Los propios de PixPin, con su dueno.
+        // Los propios de PinDesk, con su dueno: el `.pindesk` es suyo y el
+        // `.pixpin` de antes se sigue abriendo (importado).
+        XCTAssertEqual(declarados["pindesk"], "io.github.1xmanmax.pindesk.proyecto")
         XCTAssertEqual(declarados["pixpin"], "io.github.1xmanmax.pixpin.proyecto")
+        let exportados = (info["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []).compactMap { $0["UTTypeIdentifier"] as? String }
+        XCTAssertTrue(exportados.contains("io.github.1xmanmax.pindesk.proyecto"))
+        XCTAssertFalse(exportados.contains("io.github.1xmanmax.pixpin.proyecto"))
         XCTAssertEqual(declarados["pixpin2d"], "io.github.1xmanmax.pixpin.dibujo")
         XCTAssertEqual(declarados["excalidraw"], "com.excalidraw.excalidraw")
         // Caso negativo: lo que no se abre no se ofrece.
@@ -225,7 +230,7 @@ final class FormatosYFuncionesTests: XCTestCase {
         for e in ["m4a", "mp3", "wav", "mp4", "mov"] { XCTAssertEqual(tipo(e), .medio, e) }
         for e in ["dxf", "dwg"] { XCTAssertEqual(tipo(e), .plano, e) }
         for e in ["ifc", "rvt", "landxml", "obj", "stl"] { XCTAssertEqual(tipo(e), .modelo3d, e) }
-        for e in ["usdz", "zip", "pixpin", "pixpin2d", "excalidraw"] { XCTAssertEqual(tipo(e), .otro, e) }
+        for e in ["usdz", "zip", "pindesk", "pixpin", "pixpin2d", "excalidraw"] { XCTAssertEqual(tipo(e), .otro, e) }
 
         func lector(_ n: String) -> VisorDeDocumento {
             VisorDeDocumento.para(URL(fileURLWithPath: "/tmp/" + n), deUnChat: true)
@@ -250,7 +255,8 @@ final class FormatosYFuncionesTests: XCTestCase {
             AbrirFicheroDeFuera.destino(de: URL(fileURLWithPath: "/tmp/" + n), cabeza: Data())
         }
         XCTAssertEqual(destino("a.excalidraw"), .lienzo)
-        XCTAssertEqual(destino("a.pixpin"), .proyecto)
+        XCTAssertEqual(destino("a.pindesk"), .proyecto)
+        XCTAssertEqual(destino("a.PIXPIN"), .proyecto)
         XCTAssertEqual(destino("a.pixpin2d"), .dibujoAntiguo)
         XCTAssertEqual(destino("a.landxml"), .terreno)
         XCTAssertEqual(AbrirFicheroDeFuera.destino(de: URL(fileURLWithPath: "/tmp/t.xml"),
@@ -586,9 +592,9 @@ final class FormatosYFuncionesTests: XCTestCase {
 
     // MARK: Proyectos de PixPin
 
-    /// **Un `.pixpin` entra en la lista de proyectos** (como al abrirlo desde
-    /// Archivos) y un proyecto sale como `.pixpin` («Editable» de Compartir)
-    /// y vuelve a entrar como nuevo.
+    /// **Un `.pixpin` de antes entra en la lista de proyectos** (como al
+    /// abrirlo desde Archivos) y un proyecto sale como `.pindesk` («Editable»
+    /// de Compartir) y vuelve a entrar como nuevo.
     func testUnProyectoPixpinEntraEnLaListaYSaleOtraVez() async throws {
         let muestras = try carpetaDeMuestras()
         let raiz = try carpetaTemporalFormatos("pixpin")
@@ -609,7 +615,7 @@ final class FormatosYFuncionesTests: XCTestCase {
         // Otra vez: ya esta (se preguntaria «Actualizar» o «Crear como nuevo»).
         XCTAssertEqual(try nucleo.proyectoQueYaEsta(ruta: paquete.path), "Proyecto de muestra")
 
-        // Sale como `.pixpin` y vuelve a entrar como nuevo.
+        // Sale como `.pindesk` y vuelve a entrar como nuevo.
         _ = await almacen.escribir(nota: "Otra nota antes de exportar", en: ficha.id)
         await almacen.cargarChats()
         let actual = try XCTUnwrap(almacen.chats.first { $0.id == ficha.id })
@@ -617,7 +623,7 @@ final class FormatosYFuncionesTests: XCTestCase {
         XCTAssertTrue(p.compartible().formatos.contains { $0.id == IdFormato.editable })
         let salida = raiz.appendingPathComponent("salida", isDirectory: true)
         let exportado = try await p.generar(IdFormato.editable, claves: [], en: salida)
-        XCTAssertEqual(exportado.map(\.pathExtension), ["pixpin"])
+        XCTAssertEqual(exportado.map(\.pathExtension), ["pindesk"])
         let antes = almacen.chats.count
         let copia = try nucleo.importarProyecto(ruta: exportado[0].path, comoNuevo: true)
         XCTAssertNotEqual(copia.id, ficha.id)

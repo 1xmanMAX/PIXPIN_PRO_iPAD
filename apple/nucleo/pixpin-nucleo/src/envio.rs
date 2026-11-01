@@ -2,7 +2,7 @@
 //! Windows y Android:
 //!
 //! 1. **«Enviar a…» un aparato del grupo** (`suelto`,
-//!    `pixpin_sincro::al_lienzo`): por el canal cifrado del grupo y el puerto
+//!    `pindesk_sincro::al_lienzo`): por el canal cifrado del grupo y el puerto
 //!    de siempre, sin codigos. Lo que llega va **a lo que el otro tenga
 //!    delante**: el chat abierto recibe cualquier cosa, un lienzo solo fotos
 //!    (y si no es foto, se niega antes de que viaje un byte) y, sin nada
@@ -35,11 +35,11 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use pixpin_proyecto::vista::DiscoPc;
-use pixpin_sincro::al_lienzo::{self, Conexion, Donde, ErrorAlLienzo, Llegada, Recibe, Suelto};
-use pixpin_sincro::disco::Disco;
-use pixpin_sincro::envio::{self, Elemento, Emisor, Final, Receptor, Remitente};
-use pixpin_sincro::mensajes::Hola;
+use pindesk_proyecto::vista::DiscoPc;
+use pindesk_sincro::al_lienzo::{self, Conexion, Donde, ErrorAlLienzo, Llegada, Recibe, Suelto};
+use pindesk_sincro::disco::Disco;
+use pindesk_sincro::envio::{self, Elemento, Emisor, Final, Receptor, Remitente};
+use pindesk_sincro::mensajes::Hola;
 
 use crate::red::{conectar, nonce};
 use crate::sincro::{AnuncioBonjour, ParTxt};
@@ -169,7 +169,7 @@ impl<'a> RecibeAlFrente<'a> {
 }
 
 impl Recibe for RecibeAlFrente<'_> {
-    fn camara(&mut self) -> Option<&mut dyn pixpin_sincro::camara::Camara> {
+    fn camara(&mut self) -> Option<&mut dyn pindesk_sincro::camara::Camara> {
         Some(&mut self.camara)
     }
 
@@ -402,13 +402,14 @@ pub fn etiqueta_de_envio(codigo: String) -> String {
     envio::etiqueta(&codigo)
 }
 
-/// `_pixpinenvio._tcp`: quien envia y espera.
+/// `_pindeskenvio._tcp` (antes `_pixpinenvio._tcp`, [`crate::sincro::tipo_de_antes`]):
+/// quien envia y espera.
 #[uniffi::export]
 pub fn tipo_de_servicio_envio() -> String {
     envio::SERVICIO.trim_end_matches('.').to_string()
 }
 
-/// `_pixpinrecibe._tcp`: quien espera para recibir.
+/// `_pindeskrecibe._tcp` (antes `_pixpinrecibe._tcp`): quien espera para recibir.
 #[uniffi::export]
 pub fn tipo_de_servicio_recibir() -> String {
     envio::SERVICIO_RECIBIR.trim_end_matches('.').to_string()
@@ -424,7 +425,7 @@ fn codigo_nuevo() -> Result<String, ErrorNucleo> {
     Ok(c)
 }
 
-/// El anuncio de una puerta de envio: `PixPin <nombre>` del `tipo` con el
+/// El anuncio de una puerta de envio: `PinDesk <nombre>` del `tipo` con el
 /// TXT `g` (la etiqueta del codigo) y `n`, como Windows.
 fn anuncio_de_puerta(tipo: &str, codigo: &str, nombre: &str) -> AnuncioBonjour {
     let etiqueta = envio::etiqueta(codigo);
@@ -433,7 +434,7 @@ fn anuncio_de_puerta(tipo: &str, codigo: &str, nombre: &str) -> AnuncioBonjour {
         .take(crate::sincro::LETRAS_DEL_NOMBRE)
         .collect();
     AnuncioBonjour {
-        instancia: crate::sincro::recortar_etiqueta(format!("PixPin {nombre}").trim()),
+        instancia: crate::sincro::instancia_de(&nombre),
         tipo: tipo.trim_end_matches('.').to_string(),
         txt: vec![
             ParTxt {
@@ -705,7 +706,7 @@ fn de_proyecto(
     carpeta: &Path,
     ahora: i64,
 ) -> Result<(Elemento, PathBuf), ErrorNucleo> {
-    if pixpin_proyecto::almacen::Indice::leer(raiz)
+    if pindesk_proyecto::almacen::Indice::leer(raiz)
         .buscar(id)
         .is_none()
     {
@@ -713,8 +714,8 @@ fn de_proyecto(
             que: format!("el proyecto {id}"),
         });
     }
-    let bytes = pixpin_proyecto::almacen::empaquetar(raiz, id, ahora)?;
-    let p = pixpin_proyecto::Paquete::desde_bytes(&bytes).map_err(|e| ErrorNucleo::Disco {
+    let bytes = pindesk_proyecto::almacen::empaquetar(raiz, id, ahora)?;
+    let p = pindesk_proyecto::Paquete::desde_bytes(&bytes).map_err(|e| ErrorNucleo::Disco {
         detalle: e.to_string(),
     })?;
     let pr = &p.proyecto;
@@ -723,7 +724,7 @@ fn de_proyecto(
         .get("origen")
         .and_then(|v| v.as_str())
         .unwrap_or(&pr.id);
-    let destino = carpeta.join(format!("{}.pixpin", envio::nombre_sano(&pr.nombre)));
+    let destino = carpeta.join(pindesk_proyecto::nombre_de_paquete(&envio::nombre_sano(&pr.nombre)));
     std::fs::create_dir_all(carpeta)?;
     std::fs::write(&destino, &bytes)?;
     Ok((
@@ -1369,6 +1370,15 @@ mod pruebas {
             "482913"
         );
         assert!(leer_codigo_de_envio("pixpin-chat:1:K7Q2M9XP::1".into()).is_none());
+        // Los QR de PinDesk (`pindesk-envio:`/`pindesk-recibe:`) tambien valen.
+        let q = leer_codigo_de_envio("pindesk-recibe:1:482913:192.168.1.4:47474".into()).unwrap();
+        assert!(q.espera_recibir);
+        assert_eq!(q.codigo, "482913");
+        let q = leer_codigo_de_envio("pindesk-envio:1:482913::0".into()).unwrap();
+        assert!(!q.espera_recibir);
+        assert!(leer_codigo_de_envio("pindesk-chat:1:K7Q2M9XP::1".into()).is_none());
+        assert_eq!(tipo_de_servicio_envio(), "_pindeskenvio._tcp");
+        assert_eq!(tipo_de_servicio_recibir(), "_pindeskrecibe._tcp");
     }
 
     #[test]
@@ -1387,10 +1397,16 @@ mod pruebas {
             aparato: None,
         };
         use crate::recepcion::{ficha_que_llega, nombre_con_extension};
-        assert_eq!(nombre_con_extension(&e), "123.pixpin");
+        assert_eq!(nombre_con_extension(&e), "123.pindesk");
         assert_eq!(ficha_que_llega(&e).id, "p1");
         e.tipo = envio::LIENZO.into();
-        assert_eq!(nombre_con_extension(&e), "123.pixpin");
+        assert_eq!(nombre_con_extension(&e), "123.pindesk");
+        // Lo que ya trae su extension (nueva o la de antes) se queda.
+        e.nombre = "Obra.pixpin".into();
+        assert_eq!(nombre_con_extension(&e), "Obra.pixpin");
+        e.nombre = "Obra.PINDESK".into();
+        assert_eq!(nombre_con_extension(&e), "Obra.PINDESK");
+        e.nombre = "123".into();
         e.tipo = envio::ARCHIVO.into();
         assert_eq!(nombre_con_extension(&e), "123");
     }

@@ -58,7 +58,7 @@ final class LienzoLetrasSacarTests: XCTestCase {
     }
 
     func testQueHojasSalenEnCadaFormato() {
-        XCTAssertEqual(FormatoSalidaLienzo.allCases.map(\.titulo), ["HTML", "PDF", "PNG", "JPG", "SVG", ".pixpin"])
+        XCTAssertEqual(FormatoSalidaLienzo.allCases.map(\.titulo), ["HTML", "PDF", "PNG", "JPG", "SVG", ".pindesk"])
         XCTAssertEqual(SacarLienzo.ques(.png, hayElegidos: true, hayMarcos: true), [.seleccion])
         XCTAssertEqual(SacarLienzo.ques(.png, hayElegidos: false, hayMarcos: true), [.todo])
         XCTAssertEqual(SacarLienzo.ques(.web, hayElegidos: false, hayMarcos: true), [.todo, .marcos])

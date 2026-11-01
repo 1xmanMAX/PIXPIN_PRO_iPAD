@@ -59,7 +59,8 @@ public final class HacerPedidos {
 
     // MARK: Las puertas
 
-    /// **Un enlace** `pixpinmax://…`. `false` si no es nuestro.
+    /// **Un enlace** `pindesk://…` (o `pixpinmax://`, `pixpin://`). `false` si
+    /// no es nuestro.
     @discardableResult
     public func abrir(enlace url: URL) -> Bool {
         let texto = url.absoluteString
@@ -88,7 +89,7 @@ public final class HacerPedidos {
         }
         switch l.orden {
         case .ayuda:
-            avisar("pixpinmax://<verbo>?campo=valor\n" + Verbos.tabla.filter(\.porEnlace).map(\.nombres[0]).joined(separator: ", "))
+            avisar("pindesk://<verbo>?campo=valor\n" + Verbos.tabla.filter(\.porEnlace).map(\.nombres[0]).joined(separator: ", "))
         case let .ocr(rutas, _):
             hacerUno(Pedido("ocr", ["ruta": .texto(rutas.first ?? ""), "rutas": .textos(Array(rutas.dropFirst()))]))
         case let .preguntar(rutas, proyecto):
@@ -366,10 +367,10 @@ public final class HacerPedidos {
             avisar("No existe «\(url.path)».")
             return false
         }
-        // Un `.pixpin` no es un fichero que pinear: es un proyecto entero, y
+        // Un `.pindesk` (o el `.pixpin` de antes) no es un fichero que pinear: es un proyecto entero, y
         // entra en la lista de proyectos, que es donde se busca (Windows,
         // `abrir_ficheros`; Mac `9d9acf2`). Lo editable que se comparte es este.
-        if url.pathExtension.lowercased() == "pixpin" {
+        if PaqueteProyecto.es(url) {
             Task { await abrirProyecto(url) }
             return true
         }

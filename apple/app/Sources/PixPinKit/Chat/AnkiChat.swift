@@ -3,7 +3,7 @@
 // (`Nucleo.enviarAAnki`, `Chat/EnviarAAnki.swift` copiado tal cual): las
 // tarjetas de una clase grabada (una por captura), de una foto o de una nota
 // («pregunta :: respuesta», «P: / R:», huecos `{{c1::…}}`), al mazo
-// `PixPin::<proyecto>`.
+// `PinDesk::<proyecto>`.
 //
 // En el iPad no hay AnkiConnect (AnkiMobile no lo trae, y `127.0.0.1` es el
 // propio iPad), asi que el nucleo hace lo que Windows sin Anki abierto: el

@@ -716,8 +716,8 @@ public protocol AppIa: AnyObject, Sendable {
     func confirmar(pregunta: String)  -> Bool
     
     /**
-     * Hace un pedido del protocolo (`{"pixpin":1,"accion":...}`), como si
-     * llegara de `pixpinmax://`. `None`: hecho; si no, el motivo.
+     * Hace un pedido del protocolo (`{"pindesk":1,"accion":...}`), como si
+     * llegara de `pindesk://`. `None`: hecho; si no, el motivo.
      */
     func pedido(json: String)  -> String?
     
@@ -830,8 +830,8 @@ open func confirmar(pregunta: String) -> Bool  {
 }
     
     /**
-     * Hace un pedido del protocolo (`{"pixpin":1,"accion":...}`), como si
-     * llegara de `pixpinmax://`. `None`: hecho; si no, el motivo.
+     * Hace un pedido del protocolo (`{"pindesk":1,"accion":...}`), como si
+     * llegara de `pindesk://`. `None`: hecho; si no, el motivo.
      */
 open func pedido(json: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -5052,7 +5052,7 @@ public protocol HojaDeCalculoProtocol: AnyObject, Sendable {
     /**
      * **El libro como un `.xlsx`** (todas sus hojas, con la activa delante):
      * los valores ya calculados, el formato y los anchos
-     * (`pixpin_proyecto::tabla_xlsx`, el de Windows). Para compartir una
+     * (`pindesk_proyecto::tabla_xlsx`, el de Windows). Para compartir una
      * copia con lo editado.
      */
     func comoXlsx() throws  -> Data
@@ -5474,7 +5474,7 @@ open func tocada() -> Bool  {
     /**
      * **El libro como un `.xlsx`** (todas sus hojas, con la activa delante):
      * los valores ya calculados, el formato y los anchos
-     * (`pixpin_proyecto::tabla_xlsx`, el de Windows). Para compartir una
+     * (`pindesk_proyecto::tabla_xlsx`, el de Windows). Para compartir una
      * copia con lo editado.
      */
 open func comoXlsx()throws  -> Data  {
@@ -5551,7 +5551,7 @@ public func FfiConverterTypeHojaDeCalculo_lower(_ value: HojaDeCalculo) -> UInt6
 
 /**
  * **La puerta de una invitacion** (`invitacion::Puerta` de
- * `pixpin_sincro`, sin su hilo que sondea cada 100 ms: aqui `accept`
+ * `pindesk_sincro`, sin su hilo que sondea cada 100 ms: aqui `accept`
  * bloquea en un hilo de Swift y se despierta al cerrar). Atiende la
  * invitacion (`PXI1`) y, detras, la conversacion de persona (`PXC1`) con
  * la que el otro se trae el chat.
@@ -5559,8 +5559,8 @@ public func FfiConverterTypeHojaDeCalculo_lower(_ value: HojaDeCalculo) -> UInt6
 public protocol InvitacionProtocol: AnyObject, Sendable {
     
     /**
-     * Lo que hay que anunciar en Bonjour: `PixPin <nombre>` del tipo
-     * `_pixpinchat._tcp` con el TXT `g` (como Windows). PBKDF2: fuera del
+     * Lo que hay que anunciar en Bonjour: `PinDesk <nombre>` del tipo
+     * `_pindeskchat._tcp` (y el de antes) con el TXT `g` (como Windows). PBKDF2: fuera del
      * hilo de la interfaz.
      */
     func anuncio(nombre: String)  -> AnuncioBonjour
@@ -5590,7 +5590,7 @@ public protocol InvitacionProtocol: AnyObject, Sendable {
 }
 /**
  * **La puerta de una invitacion** (`invitacion::Puerta` de
- * `pixpin_sincro`, sin su hilo que sondea cada 100 ms: aqui `accept`
+ * `pindesk_sincro`, sin su hilo que sondea cada 100 ms: aqui `accept`
  * bloquea en un hilo de Swift y se despierta al cerrar). Atiende la
  * invitacion (`PXI1`) y, detras, la conversacion de persona (`PXC1`) con
  * la que el otro se trae el chat.
@@ -5649,8 +5649,8 @@ open class Invitacion: InvitacionProtocol, @unchecked Sendable {
 
     
     /**
-     * Lo que hay que anunciar en Bonjour: `PixPin <nombre>` del tipo
-     * `_pixpinchat._tcp` con el TXT `g` (como Windows). PBKDF2: fuera del
+     * Lo que hay que anunciar en Bonjour: `PinDesk <nombre>` del tipo
+     * `_pindeskchat._tcp` (y el de antes) con el TXT `g` (como Windows). PBKDF2: fuera del
      * hilo de la interfaz.
      */
 open func anuncio(nombre: String) -> AnuncioBonjour  {
@@ -5869,7 +5869,7 @@ open class Lienzo: LienzoProtocol, @unchecked Sendable {
     
     /**
      * Un lienzo desde un fichero `.excalidraw`, `.pixpin2d` (el dibujo
-     * propio de PixPin, `pixpin_motor2d::formato`) o `.pixpin` (el de su
+     * propio de PixPin, `pindesk_motor2d::formato`) o `.pixpin` (el de su
      * primera hoja); se mira la extension. Lo usa tambien la vista previa
      * de Quick Look.
      */
@@ -6346,8 +6346,8 @@ public protocol ManosAutomatizacion: AnyObject, Sendable {
     func confirmar(pregunta: String)  -> Bool
     
     /**
-     * Hace un pedido del protocolo (`{"pixpin":1,"accion":...}`), como si
-     * llegara de `pixpinmax://`. `None`: hecho; si no, el motivo.
+     * Hace un pedido del protocolo (`{"pindesk":1,"accion":...}`), como si
+     * llegara de `pindesk://`. `None`: hecho; si no, el motivo.
      */
     func pedido(json: String)  -> String?
     
@@ -6449,8 +6449,8 @@ open func confirmar(pregunta: String) -> Bool  {
 }
     
     /**
-     * Hace un pedido del protocolo (`{"pixpin":1,"accion":...}`), como si
-     * llegara de `pixpinmax://`. `None`: hecho; si no, el motivo.
+     * Hace un pedido del protocolo (`{"pindesk":1,"accion":...}`), como si
+     * llegara de `pindesk://`. `None`: hecho; si no, el motivo.
      */
 open func pedido(json: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -7931,7 +7931,8 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func rutaAbsoluta(chat: String, rutaRelativa: String) throws  -> String
     
     /**
-     * Los ajustes de `pixpinmax.toml` (los de fabrica si no hay fichero).
+     * Los ajustes de `pindesk.toml` (o del `pixpinmax.toml` de antes; los de
+     * fabrica si no hay fichero).
      */
     func ajustes() throws  -> AjustesMac
     
@@ -7942,12 +7943,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func ajustesDeFabrica()  -> AjustesMac
     
     /**
-     * Guarda los ajustes del Mac en `pixpinmax.toml` sin tocar lo demas.
+     * Guarda los ajustes del Mac en `pindesk.toml` (o en el `pixpinmax.toml`
+     * de antes si es el que hay) sin tocar lo demas.
      */
     func guardarAjustes(nuevos: AjustesMac) throws 
     
     /**
-     * La ruta de `pixpinmax.toml` (para ensenarla).
+     * La ruta de `pindesk.toml` (o la del de antes; para ensenarla).
      */
     func rutaAjustes()  -> String
     
@@ -9891,7 +9893,7 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     /**
      * Busca en el titulo y la descripcion de TODOS los momentos, sin
      * mayusculas ni tildes y con cada palabra en cualquier orden
-     * (`pixpin_timeline::buscar`), del mas nuevo al mas viejo.
+     * (`pindesk_timeline::buscar`), del mas nuevo al mas viejo.
      */
     func timelineBuscar(consulta: String, desfaseMs: Int64, cuantos: UInt32) throws  -> [MomentoTimeline]
     
@@ -9925,7 +9927,7 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     
     /**
      * **Exportar lo que se ve** (`exportar_lo_que_se_ve` de Windows): la
-     * pagina de linea de tiempo de `pixpin_timeline::html`, con las fotos
+     * pagina de linea de tiempo de `pindesk_timeline::html`, con las fotos
      * y los audios dentro. Swift la guarda como HTML o la imprime a PDF.
      * Sin nada que exportar, error de argumento.
      */
@@ -10183,7 +10185,8 @@ open func rutaAbsoluta(chat: String, rutaRelativa: String)throws  -> String  {
 }
     
     /**
-     * Los ajustes de `pixpinmax.toml` (los de fabrica si no hay fichero).
+     * Los ajustes de `pindesk.toml` (o del `pixpinmax.toml` de antes; los de
+     * fabrica si no hay fichero).
      */
 open func ajustes()throws  -> AjustesMac  {
     return try  FfiConverterTypeAjustesMac_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
@@ -10208,7 +10211,8 @@ open func ajustesDeFabrica() -> AjustesMac  {
 }
     
     /**
-     * Guarda los ajustes del Mac en `pixpinmax.toml` sin tocar lo demas.
+     * Guarda los ajustes del Mac en `pindesk.toml` (o en el `pixpinmax.toml`
+     * de antes si es el que hay) sin tocar lo demas.
      */
 open func guardarAjustes(nuevos: AjustesMac)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
         uniffiCallStatus in
@@ -10220,7 +10224,7 @@ open func guardarAjustes(nuevos: AjustesMac)throws   {try rustCallWithError(FfiC
 }
     
     /**
-     * La ruta de `pixpinmax.toml` (para ensenarla).
+     * La ruta de `pindesk.toml` (o la del de antes; para ensenarla).
      */
 open func rutaAjustes() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -14540,7 +14544,7 @@ open func timelineBorrar(id: String)throws  -> String  {
     /**
      * Busca en el titulo y la descripcion de TODOS los momentos, sin
      * mayusculas ni tildes y con cada palabra en cualquier orden
-     * (`pixpin_timeline::buscar`), del mas nuevo al mas viejo.
+     * (`pindesk_timeline::buscar`), del mas nuevo al mas viejo.
      */
 open func timelineBuscar(consulta: String, desfaseMs: Int64, cuantos: UInt32)throws  -> [MomentoTimeline]  {
     return try  FfiConverterSequenceTypeMomentoTimeline.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
@@ -14620,7 +14624,7 @@ open func timelineEstado(desfaseMs: Int64)throws  -> [MesEstado]  {
     
     /**
      * **Exportar lo que se ve** (`exportar_lo_que_se_ve` de Windows): la
-     * pagina de linea de tiempo de `pixpin_timeline::html`, con las fotos
+     * pagina de linea de tiempo de `pindesk_timeline::html`, con las fotos
      * y los audios dentro. Swift la guarda como HTML o la imprime a PDF.
      * Sin nada que exportar, error de argumento.
      */
@@ -19082,7 +19086,7 @@ public struct AjustesOrganizar: Equatable, Hashable {
     public var tintaBeta: Float?
     /**
      * Las herramientas apagadas en todos los sitios
-     * (`pixpin_store::herramientas::NOMBRES`).
+     * (`pindesk_store::herramientas::NOMBRES`).
      */
     public var herramientasApagadas: [String]
     /**
@@ -19125,7 +19129,7 @@ public struct AjustesOrganizar: Equatable, Hashable {
          */tintaCorteMinimo: Float?, tintaBeta: Float?, 
         /**
          * Las herramientas apagadas en todos los sitios
-         * (`pixpin_store::herramientas::NOMBRES`).
+         * (`pindesk_store::herramientas::NOMBRES`).
          */herramientasApagadas: [String], 
         /**
          * Las apagadas en un sitio solo (`pantalla`, `pin`, `lienzo`, `lector`).
@@ -19637,19 +19641,19 @@ public func FfiConverterTypeAnotadoPlano_lower(_ value: AnotadoPlano) -> RustBuf
 
 /**
  * **Lo que este aparato anuncia en la red**, igual que Windows
- * (`anunciarse`) y Android (`Presencia`): la instancia `PixPin <nombre>`
- * del tipo `_pixpin._tcp` con el TXT `g` (etiqueta del grupo), `id`, `l`
+ * (`anunciarse`) y Android (`Presencia`): la instancia `PinDesk <nombre>`
+ * del tipo `_pindesk._tcp` (y del de antes, [`tipo_de_antes`]) con el TXT `g` (etiqueta del grupo), `id`, `l`
  * (letra) y `n` (nombre, 40 letras como mucho). El puerto lo pone quien
  * anuncia: el de su [`Escucha`].
  */
 public struct AnuncioBonjour: Equatable, Hashable {
     /**
-     * `PixPin Mac de Max`, recortado a 63 bytes (una etiqueta DNS) sin
+     * `PinDesk Mac de Max`, recortado a 63 bytes (una etiqueta DNS) sin
      * partir una letra.
      */
     public var instancia: String
     /**
-     * `_pixpin._tcp`.
+     * `_pindesk._tcp` (el de antes, con [`tipo_de_antes`]).
      */
     public var tipo: String
     /**
@@ -19670,11 +19674,11 @@ public struct AnuncioBonjour: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * `PixPin Mac de Max`, recortado a 63 bytes (una etiqueta DNS) sin
+         * `PinDesk Mac de Max`, recortado a 63 bytes (una etiqueta DNS) sin
          * partir una letra.
          */instancia: String, 
         /**
-         * `_pixpin._tcp`.
+         * `_pindesk._tcp` (el de antes, con [`tipo_de_antes`]).
          */tipo: String, 
         /**
          * `g`, `id`, `l`, `n`, en ese orden.
@@ -21309,7 +21313,7 @@ public func FfiConverterTypeCajaVistaTareas_lower(_ value: CajaVistaTareas) -> R
 
 
 /**
- * La camara del visor 3D (`pixpin_cad::orbita::Orbita`).
+ * La camara del visor 3D (`pindesk_cad::orbita::Orbita`).
  */
 public struct Camara3d: Equatable, Hashable {
     public var objetivo: Punto3d
@@ -24758,7 +24762,7 @@ public func FfiConverterTypeCopiaHoja_lower(_ value: CopiaHoja) -> RustBuffer {
 
 /**
  * Una cosa de una pestana: un mensaje entero o, en «Fotos», una foto de
- * una nota rica (`pixpin_ui::info::Cosa`).
+ * una nota rica (`pindesk_ui::info::Cosa`).
  */
 public struct CosaDeLaFicha: Equatable, Hashable {
     public var mensaje: MensajeChat
@@ -28538,7 +28542,7 @@ public func FfiConverterTypeFinChatIa_lower(_ value: FinChatIa) -> RustBuffer {
 
 
 /**
- * Un fondo de la paleta (`pixpin_ui::foto_del_chat::FONDOS`).
+ * Un fondo de la paleta (`pindesk_ui::foto_del_chat::FONDOS`).
  */
 public struct FondoDeLaFoto: Equatable, Hashable {
     public var arriba: UInt32
@@ -29890,7 +29894,7 @@ public struct GrabacionParaCompartir: Equatable, Hashable {
      */
     public var originales: [String]
     /**
-     * El mazo de Anki (`PixPin::<proyecto>`).
+     * El mazo de Anki (`PinDesk::<proyecto>`).
      */
     public var mazo: String
 
@@ -29909,7 +29913,7 @@ public struct GrabacionParaCompartir: Equatable, Hashable {
          * «Originales».
          */originales: [String], 
         /**
-         * El mazo de Anki (`PixPin::<proyecto>`).
+         * El mazo de Anki (`PinDesk::<proyecto>`).
          */mazo: String) {
         self.titulo = titulo
         self.fecha = fecha
@@ -33980,7 +33984,7 @@ public func FfiConverterTypeMedidasDeBuscarEnChats_lower(_ value: MedidasDeBusca
 
 
 /**
- * Las medidas con que se pinta un mosaico (`pixpin_ui::funciones`).
+ * Las medidas con que se pinta un mosaico (`pindesk_ui::funciones`).
  */
 public struct MedidasDeFunciones: Equatable, Hashable {
     public var radio: Float
@@ -35201,6 +35205,81 @@ public func FfiConverterTypeMotorIa_lift(_ buf: RustBuffer) throws -> MotorIa {
 #endif
 public func FfiConverterTypeMotorIa_lower(_ value: MotorIa) -> RustBuffer {
     return FfiConverterTypeMotorIa.lower(value)
+}
+
+
+/**
+ * **La carpeta de datos que se usa** tras la mudanza y que paso.
+ */
+public struct MudanzaDeDatos: Equatable, Hashable {
+    /**
+     * La ruta que hay que abrir: `<base>/PinDesk`, o `<base>/PixPinMax` si
+     * no se pudo mudar.
+     */
+    public var carpeta: String
+    public var quePaso: QuePasoConLosDatos
+    /**
+     * El motivo, si fallo (para el registro).
+     */
+    public var detalle: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * La ruta que hay que abrir: `<base>/PinDesk`, o `<base>/PixPinMax` si
+         * no se pudo mudar.
+         */carpeta: String, quePaso: QuePasoConLosDatos, 
+        /**
+         * El motivo, si fallo (para el registro).
+         */detalle: String) {
+        self.carpeta = carpeta
+        self.quePaso = quePaso
+        self.detalle = detalle
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MudanzaDeDatos: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMudanzaDeDatos: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MudanzaDeDatos {
+        return
+            try MudanzaDeDatos(
+                carpeta: FfiConverterString.read(from: &buf), 
+                quePaso: FfiConverterTypeQuePasoConLosDatos.read(from: &buf), 
+                detalle: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MudanzaDeDatos, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.carpeta, into: &buf)
+        FfiConverterTypeQuePasoConLosDatos.write(value.quePaso, into: &buf)
+        FfiConverterString.write(value.detalle, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMudanzaDeDatos_lift(_ buf: RustBuffer) throws -> MudanzaDeDatos {
+    return try FfiConverterTypeMudanzaDeDatos.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMudanzaDeDatos_lower(_ value: MudanzaDeDatos) -> RustBuffer {
+    return FfiConverterTypeMudanzaDeDatos.lower(value)
 }
 
 
@@ -38700,7 +38779,7 @@ public func FfiConverterTypeRecordatorioMac_lower(_ value: RecordatorioMac) -> R
 
 /**
  * Que cuadrado de la foto preparada entra en el circulo
- * (`pixpin_ui::foto_del_chat::Recorte`).
+ * (`pindesk_ui::foto_del_chat::Recorte`).
  */
 public struct RecorteDeLaFoto: Equatable, Hashable {
     /**
@@ -38887,7 +38966,7 @@ public func FfiConverterTypeRecursoNota_lower(_ value: RecursoNota) -> RustBuffe
 
 
 /**
- * Donde va cada cosa de la pestana (`pixpin_ui::funciones::Rejilla`).
+ * Donde va cada cosa de la pestana (`pindesk_ui::funciones::Rejilla`).
  */
 public struct RejillaDeFunciones: Equatable, Hashable {
     /**
@@ -40671,7 +40750,7 @@ public func FfiConverterTypeRotulosDeBuscarEnChats_lower(_ value: RotulosDeBusca
 
 /**
  * Un trozo de lo reconocido y en que milisegundo del audio empieza (el
- * `Segmento` de `pixpin-voz`; Swift lo saca de `SFTranscriptionSegment`).
+ * `Segmento` de `pindesk-voz`; Swift lo saca de `SFTranscriptionSegment`).
  */
 public struct SegmentoVoz: Equatable, Hashable {
     public var desdeMs: Int64
@@ -41972,7 +42051,7 @@ public func FfiConverterTypeTextosDeFunciones_lower(_ value: TextosDeFunciones) 
 
 
 /**
- * Los textos de la hoja (`foto-chat-*` de `pixpin-store`).
+ * Los textos de la hoja (`foto-chat-*` de `pindesk-store`).
  */
 public struct TextosDeLaFoto: Equatable, Hashable {
     public var menu: String
@@ -45484,7 +45563,7 @@ public func FfiConverterTypeClaseDeResultado_lower(_ value: ClaseDeResultado) ->
 
 
 /**
- * Que es un bloque colocado (`pixpin_docs::documento::Clase`).
+ * Que es un bloque colocado (`pindesk_docs::documento::Clase`).
  */
 
 public enum ClaseReflujo: Equatable, Hashable {
@@ -45605,7 +45684,7 @@ public func FfiConverterTypeClaseReflujo_lower(_ value: ClaseReflujo) -> RustBuf
 
 
 /**
- * Con que se codifica (`pixpin_motor_video::Codificador`).
+ * Con que se codifica (`pindesk_motor_video::Codificador`).
  */
 
 public enum CodificadorVideo: Equatable, Hashable {
@@ -46450,7 +46529,7 @@ public func FfiConverterTypeDondeLlego_lower(_ value: DondeLlego) -> RustBuffer 
 
 
 /**
- * Como entra una diapositiva (`pixpin_office::pptx::pase::Efecto`). `dx` y
+ * Como entra una diapositiva (`pindesk_office::pptx::pase::Efecto`). `dx` y
  * `dy` valen -1, 0 o 1: hacia donde se mueve.
  */
 
@@ -47844,7 +47923,7 @@ public func FfiConverterTypeFuenteCapa_lower(_ value: FuenteCapa) -> RustBuffer 
 
 
 /**
- * Cada funcion de la rejilla (`pixpin_ui::funciones::Funcion`), en su orden.
+ * Cada funcion de la rejilla (`pindesk_ui::funciones::Funcion`), en su orden.
  */
 
 public enum FuncionDeLaLista: Equatable, Hashable {
@@ -48113,7 +48192,7 @@ public func FfiConverterTypeLineaEstilo_lower(_ value: LineaEstilo) -> RustBuffe
 
 
 /**
- * El color del puntito (`pixpin_ui::estado_ia::Luz`).
+ * El color del puntito (`pindesk_ui::estado_ia::Luz`).
  */
 
 public enum LuzIa: Equatable, Hashable {
@@ -48932,7 +49011,7 @@ public func FfiConverterTypePasoAuto_lower(_ value: PasoAuto) -> RustBuffer {
 
 
 /**
- * Con que calidad se graba (`pixpin_motor_video::Perfil`).
+ * Con que calidad se graba (`pindesk_motor_video::Perfil`).
  */
 
 public enum PerfilVideo: Equatable, Hashable {
@@ -49209,6 +49288,101 @@ public func FfiConverterTypeQueExportar_lift(_ buf: RustBuffer) throws -> QueExp
 #endif
 public func FfiConverterTypeQueExportar_lower(_ value: QueExportar) -> RustBuffer {
     return FfiConverterTypeQueExportar.lower(value)
+}
+
+
+
+/**
+ * Lo que paso al mudar.
+ */
+
+public enum QuePasoConLosDatos: Equatable, Hashable {
+    
+    /**
+     * No habia carpeta vieja, o ya estaba la nueva.
+     */
+    case nada
+    /**
+     * Se renombro.
+     */
+    case movida
+    /**
+     * Se copio; la vieja se queda con sus datos y la nota.
+     */
+    case copiada
+    /**
+     * No se pudo: se sigue con la vieja, intacta.
+     */
+    case fallo
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension QuePasoConLosDatos: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeQuePasoConLosDatos: FfiConverterRustBuffer {
+    typealias SwiftType = QuePasoConLosDatos
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QuePasoConLosDatos {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .nada
+        
+        case 2: return .movida
+        
+        case 3: return .copiada
+        
+        case 4: return .fallo
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: QuePasoConLosDatos, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .nada:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .movida:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .copiada:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .fallo:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQuePasoConLosDatos_lift(_ buf: RustBuffer) throws -> QuePasoConLosDatos {
+    return try FfiConverterTypeQuePasoConLosDatos.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQuePasoConLosDatos_lower(_ value: QuePasoConLosDatos) -> RustBuffer {
+    return FfiConverterTypeQuePasoConLosDatos.lower(value)
 }
 
 
@@ -57580,7 +57754,7 @@ fileprivate struct FfiConverterDictionaryStringSequenceString: FfiConverterRustB
     }
 }
 /**
- * Si la herramienta `nombre` (de `pixpin_store::herramientas::NOMBRES`)
+ * Si la herramienta `nombre` (de `pindesk_store::herramientas::NOMBRES`)
  * sale en `sitio` con estos ajustes (`sitio` vacio: en todos).
  */
 public func herramientaActivaEn(ajustes: AjustesOrganizar, sitio: String, nombre: String) -> Bool  {
@@ -57595,7 +57769,7 @@ public func herramientaActivaEn(ajustes: AjustesOrganizar, sitio: String, nombre
 }
 /**
  * Los nombres de las herramientas que se pueden apagar, en el orden de
- * `pixpin_store::herramientas::NOMBRES`.
+ * `pindesk_store::herramientas::NOMBRES`.
  */
 public func nombresDeHerramientas() -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
@@ -57734,7 +57908,7 @@ public func iaLienzoDe(elementos: String) -> String  {
 }
 /**
  * Una llamada del modelo, de cualquier motor (ver
- * `pixpin_ia::puente::llamar`): devuelve el objeto JSON con `ok`,
+ * `pindesk_ia::puente::llamar`): devuelve el objeto JSON con `ok`,
  * `elementos`, `argumentos`... o `para_el_modelo` si estaba mal.
  */
 public func iaLlamar(nombre: String, argumentos: String, origenX: Double, origenY: Double, semilla: UInt64) -> String  {
@@ -58114,7 +58288,7 @@ public func medidasDeBuscarEnChats() -> MedidasDeBuscarEnChats  {
 }
 /**
  * Los rotulos para `total` encontrados y `mas` por ensenar
- * (`chat-buscar-mensajes` y `chat-buscar-ver-mas` de `pixpin-store`).
+ * (`chat-buscar-mensajes` y `chat-buscar-ver-mas` de `pindesk-store`).
  */
 public func rotulosDeBuscarEnChats(locale: String, total: UInt64, mas: UInt64) -> RotulosDeBuscarEnChats  {
     return try!  FfiConverterTypeRotulosDeBuscarEnChats_lift(try! rustCall() {
@@ -58323,7 +58497,7 @@ public func leerInvitacion(texto: String) -> CodigoDeInvitacion?  {
 })
 }
 /**
- * `_pixpinchat._tcp`.
+ * `_pindeskchat._tcp` (antes `_pixpinchat._tcp`, [`crate::sincro::tipo_de_antes`]).
  */
 public func tipoDeServicioChat() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -58415,7 +58589,7 @@ public func textosDeCuaderno(titulo: String, paginas: [PaginaDeCarpeta]) -> Text
 }
 /**
  * **Un Markdown como Word** (`.docx`), por el mismo escritor de las notas
- * (`pixpin_notas::word::exportar` de Windows).
+ * (`pindesk_notas::word::exportar` de Windows).
  */
 public func wordDeMarkdown(titulo: String, markdown: String)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
@@ -58515,7 +58689,7 @@ public func grabacionWeb(g: GrabacionParaCompartir, base: String, carpeta: Strin
 /**
  * **Word**: el mismo Markdown por el escritor de `.docx` de las notas, con
  * las capturas dentro (`clase::word` de Windows, por
- * `pixpin_notas::word::exportar`).
+ * `pindesk_notas::word::exportar`).
  */
 public func grabacionWord(g: GrabacionParaCompartir, base: String, carpeta: String)throws  -> [String]  {
     return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
@@ -58726,7 +58900,7 @@ public func ladosDeLaColumna(lectura: LecturaReflujo, columna: Float) -> [Float]
 })
 }
 /**
- * **Las letras del movil**, incrustadas como en Windows (`pixpin-render`):
+ * **Las letras del movil**, incrustadas como en Windows (`pindesk-render`):
  * Noto Serif y Roboto (las «serif» y «sans-serif» de Android, rectas y
  * cursivas, normal y negrita) y Caveat (la letra a mano). Courier New ya
  * viene con el Mac. Ver `letras/LICENCIAS.txt`.
@@ -58875,7 +59049,8 @@ public func leerCodigoDeEnvio(texto: String) -> CodigoDeEnvio?  {
 })
 }
 /**
- * `_pixpinenvio._tcp`: quien envia y espera.
+ * `_pindeskenvio._tcp` (antes `_pixpinenvio._tcp`, [`crate::sincro::tipo_de_antes`]):
+ * quien envia y espera.
  */
 public func tipoDeServicioEnvio() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -58885,7 +59060,7 @@ public func tipoDeServicioEnvio() -> String  {
 })
 }
 /**
- * `_pixpinrecibe._tcp`: quien espera para recibir.
+ * `_pindeskrecibe._tcp` (antes `_pixpinrecibe._tcp`): quien espera para recibir.
  */
 public func tipoDeServicioRecibir() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -59378,7 +59553,7 @@ public func medidasDeFunciones() -> MedidasDeFunciones  {
 /**
  * **La rejilla en una columna de `ancho` x `alto` puntos** (la de la
  * lista): las mismas cuentas que Windows a escala 100, con el radio, los
- * lados y las letras de `pixpin_ui::funciones` (ver [`medidas_de_funciones`]).
+ * lados y las letras de `pindesk_ui::funciones` (ver [`medidas_de_funciones`]).
  */
 public func rejillaDeFunciones(ancho: UInt32, alto: UInt32) -> RejillaDeFunciones  {
     return try!  FfiConverterTypeRejillaDeFunciones_lift(try! rustCall() {
@@ -59392,7 +59567,7 @@ public func rejillaDeFunciones(ancho: UInt32, alto: UInt32) -> RejillaDeFuncione
 /**
  * **Una tecla en la rejilla** desde `elegida`, con `columnas` (las de la
  * rejilla que se ve): flechas, Inicio y Fin recorren sin dar la vuelta
- * (`pixpin_ui::funciones::mover`), Tab si da la vuelta, Intro o Espacio
+ * (`pindesk_ui::funciones::mover`), Tab si da la vuelta, Intro o Espacio
  * hacen el elegido (sin ninguno, eligen el primero) y Escape vuelve al chat.
  */
 public func teclaEnFunciones(elegida: UInt32?, tecla: TeclaDeFunciones, columnas: UInt32) -> RespuestaDeFunciones  {
@@ -60519,6 +60694,33 @@ public func videoCon(codificador: CodificadorVideo) -> String  {
 })
 }
 /**
+ * **La carpeta de datos bajo `base`** sin mover nada: la nueva si existe;
+ * si no, la vieja si aun tiene datos; si no, la nueva (la regla de los
+ * ayudantes, `nombre::carpeta_de_datos`).
+ */
+public func carpetaDeDatosEn(base: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_carpeta_de_datos_en(
+        FfiConverterString.lower(base),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Muda `<base>/PixPinMax` a `<base>/PinDesk`** si hace falta y dice cual
+ * usar. `base` es `~/Library/Application Support`. Bloqueante (una copia
+ * puede tardar): Swift la llama una vez al arrancar, antes de abrir el
+ * nucleo.
+ */
+public func mudarCarpetaDeDatos(base: String) -> MudanzaDeDatos  {
+    return try!  FfiConverterTypeMudanzaDeDatos_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_mudar_carpeta_de_datos(
+        FfiConverterString.lower(base),uniffiCallStatus
+    )
+})
+}
+/**
  * **El album** (`nota_rica::album`): las cajas de las fotos dadas sus
  * proporciones (cero o menos si no se sabe: un 4:3), el ancho que hay, el
  * tope de una foto sola y el de cada fila, y el hueco entre fotos. Una
@@ -60849,8 +61051,24 @@ public func puertoPreferido() -> UInt16  {
 })
 }
 /**
+ * **El tipo de antes de un tipo de PinDesk** (`_pindesk._tcp` →
+ * `_pixpin._tcp`, `_pindeskenvio._tcp` → `_pixpinenvio._tcp`…), sin el
+ * punto final, o `None` si no es de los de PinDesk. Como `tipo_de_antes` de
+ * Windows (`pindesk_shell::mdns`): mientras haya aparatos sin actualizar se
+ * anuncia y se busca con los dos, y si un aparato sale en los dos se usa el
+ * nuevo (docs/formato-pindesk.md).
+ */
+public func tipoDeAntes(tipo: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tipo_de_antes(
+        FfiConverterString.lower(tipo),uniffiCallStatus
+    )
+})
+}
+/**
  * El tipo de servicio de Bonjour para sincronizar, sin el punto final:
- * `_pixpin._tcp` (como lo piden `NWBrowser` y `DNSServiceRegister`).
+ * `_pindesk._tcp` (como lo piden `NWBrowser` y `DNSServiceRegister`).
  */
 public func tipoDeServicio() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -60992,7 +61210,7 @@ public func cajaDeChip(xDia: Float, anchoDia: Float, y: Float, carril: UInt8, al
 }
 /**
  * **Las tareas con hora de la semana que se ve**, como chapitas
- * (`pixpin_ui::vista_tareas::chips_de_la_semana`): `horas` en ms locales,
+ * (`pindesk_ui::vista_tareas::chips_de_la_semana`): `horas` en ms locales,
  * `lunes` en dias desde 1970, `dias` las columnas, `desde`/`hasta` los
  * minutos de la rejilla y `paso` lo que junta dos en la misma hora.
  */
@@ -61121,10 +61339,10 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_herramienta_activa_en() != 44427) {
+    if (uniffi_pixpin_nucleo_checksum_func_herramienta_activa_en() != 51091) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_nombres_de_herramientas() != 14542) {
+    if (uniffi_pixpin_nucleo_checksum_func_nombres_de_herramientas() != 47594) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_aligerar_pdf() != 20385) {
@@ -61157,7 +61375,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_ia_lienzo_de() != 19193) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_ia_llamar() != 11425) {
+    if (uniffi_pixpin_nucleo_checksum_func_ia_llamar() != 19694) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ia_cancelar_conexion() != 11886) {
@@ -61247,7 +61465,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_medidas_de_buscar_en_chats() != 38305) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_rotulos_de_buscar_en_chats() != 9855) {
+    if (uniffi_pixpin_nucleo_checksum_func_rotulos_de_buscar_en_chats() != 25588) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_camara_desfase() != 21435) {
@@ -61298,7 +61516,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_leer_invitacion() != 58561) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio_chat() != 60202) {
+    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio_chat() != 37937) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_nombre_de_fichero_compartido() != 33299) {
@@ -61319,7 +61537,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_textos_de_cuaderno() != 41013) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_word_de_markdown() != 34855) {
+    if (uniffi_pixpin_nucleo_checksum_func_word_de_markdown() != 49322) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_grabacion_anki() != 42499) {
@@ -61340,7 +61558,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_grabacion_web() != 13485) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_grabacion_word() != 30860) {
+    if (uniffi_pixpin_nucleo_checksum_func_grabacion_word() != 16471) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_capas_de_transicion() != 31797) {
@@ -61388,7 +61606,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_lados_de_la_columna() != 18613) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_letras_de_lectura() != 9799) {
+    if (uniffi_pixpin_nucleo_checksum_func_letras_de_lectura() != 7701) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_otro_espacio_de_lado() != 54935) {
@@ -61421,10 +61639,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_leer_codigo_de_envio() != 16060) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio_envio() != 6110) {
+    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio_envio() != 25231) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio_recibir() != 11481) {
+    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio_recibir() != 32640) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_clase_acercar() != 32631) {
@@ -61532,10 +61750,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_medidas_de_funciones() != 25492) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_rejilla_de_funciones() != 46971) {
+    if (uniffi_pixpin_nucleo_checksum_func_rejilla_de_funciones() != 44534) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_tecla_en_funciones() != 36405) {
+    if (uniffi_pixpin_nucleo_checksum_func_tecla_en_funciones() != 15526) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_textos_de_funciones() != 48151) {
@@ -61811,6 +62029,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_video_con() != 55004) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_carpeta_de_datos_en() != 224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_mudar_carpeta_de_datos() != 3880) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_album_de_nota() != 59997) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -61889,7 +62113,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_puerto_preferido() != 61456) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio() != 57375) {
+    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_antes() != 44823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tipo_de_servicio() != 60529) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_rondas_con_todos() != 23075) {
@@ -61922,7 +62149,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_caja_de_chip() != 28465) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_chips_de_la_semana() != 13912) {
+    if (uniffi_pixpin_nucleo_checksum_func_chips_de_la_semana() != 64219) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_disponer_horario_de_tareas() != 21729) {
@@ -61970,16 +62197,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ruta_absoluta() != 15898) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes() != 19676) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes() != 49144) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes_de_fabrica() != 55380) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_ajustes() != 21013) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_ajustes() != 20900) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ruta_ajustes() != 12786) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ruta_ajustes() != 35222) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes_organizar() != 36370) {
@@ -62795,7 +63022,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_borrar() != 35354) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_buscar() != 55306) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_buscar() != 61360) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_corregir() != 52321) {
@@ -62810,7 +63037,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_estado() != 49285) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_exportar() != 36693) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_exportar() != 10007) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_leccion() != 53140) {
@@ -62885,7 +63112,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_appia_confirmar() != 48692) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_appia_pedido() != 19552) {
+    if (uniffi_pixpin_nucleo_checksum_method_appia_pedido() != 3977) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_appia_leer_texto() != 8155) {
@@ -62912,7 +63139,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_manosautomatizacion_confirmar() != 26271) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_manosautomatizacion_pedido() != 61689) {
+    if (uniffi_pixpin_nucleo_checksum_method_manosautomatizacion_pedido() != 20224) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_manosautomatizacion_asistente() != 30055) {
@@ -62945,7 +63172,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_relojdecamara_ms() != 22670) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_invitacion_anuncio() != 30446) {
+    if (uniffi_pixpin_nucleo_checksum_method_invitacion_anuncio() != 17277) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_invitacion_atender() != 13124) {
@@ -63344,7 +63571,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_hojadecalculo_tocada() != 25435) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_hojadecalculo_como_xlsx() != 41241) {
+    if (uniffi_pixpin_nucleo_checksum_method_hojadecalculo_como_xlsx() != 2885) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_hojadecalculo_es_suelta() != 63253) {
@@ -63809,7 +64036,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_constructor_semanahorario_abrir() != 55314) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_constructor_lienzo_de_fichero() != 2860) {
+    if (uniffi_pixpin_nucleo_checksum_constructor_lienzo_de_fichero() != 39586) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_lienzo_de_json() != 46678) {

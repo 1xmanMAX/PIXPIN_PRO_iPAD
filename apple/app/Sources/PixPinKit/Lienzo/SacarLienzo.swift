@@ -43,7 +43,7 @@ public enum FormatoSalidaLienzo: String, CaseIterable {
         case .png: return "PNG"
         case .jpg: return "JPG"
         case .svg: return "SVG"
-        case .pixpin: return ".pixpin"
+        case .pixpin: return ".pindesk"
         }
     }
 
@@ -287,12 +287,12 @@ extension ModeloEditorLienzo {
             Task { [weak self] in
                 let url = await Task.detached(priority: .userInitiated) { () -> URL? in
                     guard let datos = try? nucleo.paqueteDeProyecto(chat: chat) else { return nil }
-                    let url = carpeta.appendingPathComponent(SacarLienzo.nombre(nombre, 0, de: 1, extension: "pixpin"))
+                    let url = carpeta.appendingPathComponent(SacarLienzo.nombre(nombre, 0, de: 1, extension: PaqueteProyecto.extension_))
                     return (try? datos.write(to: url, options: .atomic)) != nil ? url : nil
                 }.value
                 guard let self, let vista = self.vista else { return }
                 guard let url else {
-                    CajetinesLienzo.avisar("Compartir", "No se pudo preparar el .pixpin del proyecto.", desde: vista)
+                    CajetinesLienzo.avisar("Compartir", "No se pudo preparar el .pindesk del proyecto.", desde: vista)
                     return
                 }
                 self.hojaDelSistema([url], carpeta: carpeta, desde: vista)

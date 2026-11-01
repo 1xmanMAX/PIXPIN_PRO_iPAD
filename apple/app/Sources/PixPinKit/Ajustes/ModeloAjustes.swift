@@ -1,7 +1,7 @@
 // Lo que se guarda de los Ajustes del iPad, cada cosa en su sitio (copia de
 // `ModeloAjustes.swift` del Mac sin AppKit ni `SMAppService`):
 //
-// - En `pixpinmax.toml` (el MISMO fichero de Windows, por el nucleo de Rust
+// - En `pindesk.toml` (el MISMO fichero de Windows, por el nucleo de Rust
 //   `Nucleo.ajustes`/`guardarAjustes`), lo que vale en todos los sistemas:
 //   `valores` (idioma, caducidad de la galeria, sincronizar...) y `pdf`
 //   (`[pdf]`, por `ajustesPdf`).
@@ -103,13 +103,13 @@ public enum GanchosAjustes {
 
 @MainActor
 public final class ModeloAjustes: ObservableObject {
-    /// Lo de `pixpinmax.toml` (los de fabrica hasta `cargar`).
+    /// Lo de `pindesk.toml` (los de fabrica hasta `cargar`).
     @Published public private(set) var valores: AjustesMac
     /// Los de fabrica de Windows (`Ajustes::default`).
     public let fabrica: AjustesMac
-    /// `[pdf]` de `pixpinmax.toml` (`nil` hasta `cargar`).
+    /// `[pdf]` de `pindesk.toml` (`nil` hasta `cargar`).
     @Published public private(set) var pdf: AjustesPdf?
-    /// Tareas, Lienzo y Pinear de `pixpinmax.toml` (`Nucleo.ajustesOrganizar`;
+    /// Tareas, Lienzo y Pinear de `pindesk.toml` (`Nucleo.ajustesOrganizar`;
     /// `nil` hasta `cargar`).
     @Published public private(set) var organizar: AjustesOrganizar?
     /// Los de fabrica de Tareas, Lienzo y Pinear.
@@ -118,7 +118,7 @@ public final class ModeloAjustes: ObservableObject {
     /// en todos; desde 1, los de `FilasAjustes.sitiosHerramientas`). Es por
     /// donde se mira, no un ajuste: ni se guarda ni se deshace.
     @Published public var sitioHerramientas = 0
-    /// `[jev]` de `pixpinmax.toml`, los interruptores de Jev (`nil` hasta
+    /// `[jev]` de `pindesk.toml`, los interruptores de Jev (`nil` hasta
     /// `cargar`).
     @Published public private(set) var jev: AjustesJev?
     @Published public var tema: Tema {
@@ -179,10 +179,10 @@ public final class ModeloAjustes: ObservableObject {
         tema = Tema.guardado(defaults)
     }
 
-    /// La carpeta de datos (la de `proyectos/`, `sincro/`, `pixpinmax.toml`).
+    /// La carpeta de datos (la de `proyectos/`, `sincro/`, `pindesk.toml`).
     public var carpetaDatos: URL { URL(fileURLWithPath: nucleo.raiz(), isDirectory: true) }
 
-    /// `pixpinmax.toml`.
+    /// `pindesk.toml`.
     public var ficheroAjustes: String { nucleo.rutaAjustes() }
 
     public var diasCaducidad: Int { Int(valores.diasCaducidad) }
@@ -208,7 +208,7 @@ public final class ModeloAjustes: ObservableObject {
             sincro?.automatica = a.sincroAutomatica
             error = nil
         case let .failure(e):
-            error = "No se pudo leer pixpinmax.toml: \(ModeloAjustes.texto(de: e))"
+            error = "No se pudo leer pindesk.toml: \(ModeloAjustes.texto(de: e))"
         }
         cargado = true
     }
@@ -384,7 +384,7 @@ public final class ModeloAjustes: ObservableObject {
     }
 
     /// El ultimo guardado en marcha: los guardados van **uno detras de
-    /// otro** (dos escrituras a la vez de `pixpinmax.toml` se pisaban).
+    /// otro** (dos escrituras a la vez de `pindesk.toml` se pisaban).
     private var ultimoGuardado: Task<Void, Never>?
 
     @discardableResult
@@ -398,7 +398,7 @@ public final class ModeloAjustes: ObservableObject {
         return t
     }
 
-    /// Escribe lo de este modelo en `pixpinmax.toml`, conservando lo demas
+    /// Escribe lo de este modelo en `pindesk.toml`, conservando lo demas
     /// (despues de los guardados que ya esperaban).
     public func guardar() async {
         await programarGuardado().value

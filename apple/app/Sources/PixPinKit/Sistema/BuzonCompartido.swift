@@ -324,7 +324,7 @@ public enum PedidoDelNavegador {
         let consulta = campos.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { k, v in
             k + "=" + (v.addingPercentEncoding(withAllowedCharacters: permitidos) ?? "")
         }.joined(separator: "&")
-        return "pixpinmax://" + verbo + (consulta.isEmpty ? "" : "?" + consulta)
+        return "pindesk://" + verbo + (consulta.isEmpty ? "" : "?" + consulta)
     }
 }
 

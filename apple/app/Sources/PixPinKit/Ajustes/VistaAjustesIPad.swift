@@ -128,7 +128,7 @@ struct CuerpoAjustes: View {
                 }
             } footer: {
                 if s == .sincro, i == grupos.count - 1 {
-                    Text("Se guarda en pixpinmax.toml, el mismo archivo de ajustes que PinDesk para Windows.")
+                    Text("Se guarda en pindesk.toml, el mismo archivo de ajustes que PinDesk para Windows.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

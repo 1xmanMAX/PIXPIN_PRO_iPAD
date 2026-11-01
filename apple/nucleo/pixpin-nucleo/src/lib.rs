@@ -69,12 +69,12 @@ pub mod clase;
 pub mod cola_de_texto;
 pub mod compartidos;
 pub mod compartir;
-/// Compartir igual en toda la app: el orden y el nombre de los formatos y
-/// los cuadernos con todos sus formatos (Windows 5df1ecde y 4a6112d4).
-pub mod compartir_formatos;
 /// Compartir una grabacion: su pagina web, sus hojas A4, Word, Markdown,
 /// texto y Anki (Windows 2921a1d).
 pub mod compartir_grabacion;
+/// Compartir igual en toda la app: el orden y el nombre de los formatos y
+/// los cuadernos con todos sus formatos (Windows 5df1ecde y 4a6112d4).
+pub mod compartir_formatos;
 pub mod conversacion;
 pub mod copias;
 pub mod diapositivas;
@@ -117,7 +117,7 @@ pub mod lienzo;
 pub mod lienzo_suelto;
 // Medir el texto del lienzo con las letras de verdad (iPad, 25-oct).
 pub mod letras_lienzo;
-// Las palabras magicas de Pinear (iPad, 25-oct; `pixpin_pin::magia`).
+// Las palabras magicas de Pinear (iPad, 25-oct; `pindesk_pin::magia`).
 pub mod magia;
 // Fusionar paginas del PDF del proyecto en un lienzo (iPad, 25-oct).
 pub mod fusionar_paginas;
@@ -141,6 +141,7 @@ pub mod carpetas_flow;
 pub mod llamada;
 pub mod llavero;
 pub mod mini_tiempos;
+pub mod mudanza;
 pub mod miniapps;
 pub mod modelos3d;
 /// La nota rica del chat: su Markdown con formato y sus fotos en album
@@ -264,8 +265,8 @@ impl From<std::io::Error> for ErrorNucleo {
     }
 }
 
-impl From<pixpin_sincro::protocolo::ErrorSincro> for ErrorNucleo {
-    fn from(e: pixpin_sincro::protocolo::ErrorSincro) -> Self {
+impl From<pindesk_sincro::protocolo::ErrorSincro> for ErrorNucleo {
+    fn from(e: pindesk_sincro::protocolo::ErrorSincro) -> Self {
         ErrorNucleo::Sincro {
             detalle: e.to_string(),
         }
@@ -319,7 +320,7 @@ impl Nucleo {
     pub fn abrir(raiz: String, nombre_del_aparato: String) -> Result<Arc<Nucleo>, ErrorNucleo> {
         let raiz = PathBuf::from(raiz);
         std::fs::create_dir_all(&raiz)?;
-        pixpin_proyecto::identidad::Identidad::leer_o_crear(&raiz, &nombre_del_aparato)?;
+        pindesk_proyecto::identidad::Identidad::leer_o_crear(&raiz, &nombre_del_aparato)?;
         Ok(Arc::new(Nucleo {
             raiz,
             nombre: nombre_del_aparato,
@@ -371,8 +372,8 @@ impl Nucleo {
         &self.raiz
     }
 
-    pub(crate) fn identidad(&self) -> Result<pixpin_proyecto::identidad::Identidad, ErrorNucleo> {
-        Ok(pixpin_proyecto::identidad::Identidad::leer_o_crear(
+    pub(crate) fn identidad(&self) -> Result<pindesk_proyecto::identidad::Identidad, ErrorNucleo> {
+        Ok(pindesk_proyecto::identidad::Identidad::leer_o_crear(
             &self.raiz,
             &self.nombre,
         )?)
@@ -396,5 +397,5 @@ impl Nucleo {
 
 /// La hora de ahora en milisegundos desde 1970, como la de todo el formato.
 pub(crate) fn ahora_ms() -> i64 {
-    pixpin_sistema::entorno::ahora_utc_ms()
+    pindesk_sistema::entorno::ahora_utc_ms()
 }

@@ -1,7 +1,7 @@
 // **Los controles del Centro de control** (iPadOS 18, `ControlWidget`):
 // la alternativa del iPad a los botones de la bandeja de Windows
 // (`centro_bandeja/`) y a sus atajos generales. Cada uno abre PixPin con su
-// enlace `pixpinmax://` (`Pedidos/Enlaces.swift`), el mismo verbo de la
+// enlace `pindesk://` (`Pedidos/Enlaces.swift`), el mismo verbo de la
 // linea de ordenes: Capturar, Nueva nota, Grabar nota de voz y Tareas.
 // Se ponen en el Centro de control (y en la pantalla de bloqueo) con
 // «Añadir un control» › PixPin.
@@ -28,7 +28,7 @@ struct AbrirEnlacePixPin: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & OpensIntent {
-        let url = URL(string: enlace) ?? URL(string: "pixpinmax://proyectos")!
+        let url = URL(string: enlace) ?? URL(string: "pindesk://proyectos")!
         return .result(opensIntent: OpenURLIntent(url))
     }
 }
@@ -36,7 +36,7 @@ struct AbrirEnlacePixPin: AppIntent {
 struct ControlCapturar: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "io.github.1xmanmax.pixpin.control.capturar") {
-            ControlWidgetButton(action: AbrirEnlacePixPin("pixpinmax://capturar")) {
+            ControlWidgetButton(action: AbrirEnlacePixPin("pindesk://capturar")) {
                 Label("Capturar", systemImage: "camera.viewfinder")
             }
         }
@@ -48,7 +48,7 @@ struct ControlCapturar: ControlWidget {
 struct ControlNuevaNota: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "io.github.1xmanmax.pixpin.control.nota") {
-            ControlWidgetButton(action: AbrirEnlacePixPin("pixpinmax://nota")) {
+            ControlWidgetButton(action: AbrirEnlacePixPin("pindesk://nota")) {
                 Label("Nueva nota", systemImage: "square.and.pencil")
             }
         }
@@ -60,7 +60,7 @@ struct ControlNuevaNota: ControlWidget {
 struct ControlGrabarNota: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "io.github.1xmanmax.pixpin.control.grabar") {
-            ControlWidgetButton(action: AbrirEnlacePixPin("pixpinmax://grabar")) {
+            ControlWidgetButton(action: AbrirEnlacePixPin("pindesk://grabar")) {
                 Label("Nota de voz", systemImage: "mic")
             }
         }
@@ -72,7 +72,7 @@ struct ControlGrabarNota: ControlWidget {
 struct ControlTareas: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "io.github.1xmanmax.pixpin.control.tareas") {
-            ControlWidgetButton(action: AbrirEnlacePixPin("pixpinmax://tareas")) {
+            ControlWidgetButton(action: AbrirEnlacePixPin("pindesk://tareas")) {
                 Label("Tareas", systemImage: "checklist")
             }
         }

@@ -3,7 +3,7 @@
 // (`Recursos/menu.js`) le manda un mensaje con lo que se eligio y lo de la
 // pagina; aqui no hay nucleo ni PixPinKit: se deja en el buzon del App
 // Group (`BuzonCompartido`, el mismo de la extension de Compartir) como una
-// entrega con su enlace `pixpinmax://` (`PedidoDelNavegador`) o con la foto
+// entrega con su enlace `pindesk://` (`PedidoDelNavegador`) o con la foto
 // de la pagina, y se avisa a la app (aviso de Darwin). PixPin lo hace al
 // abrirse, o en el acto si esta delante (Split View, Slide Over).
 

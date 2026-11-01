@@ -9,7 +9,7 @@
 //   nucleo lo lee (`Lienzo.deFichero`) y se pone en el lienzo recien creado.
 // - `.xml`: si es un LandXML (Civil 3D), al visor 3D como terreno; si no,
 //   a Vista Rapida.
-// - `.pixpin` (un proyecto entero): a la lista de proyectos
+// - `.pindesk` o el `.pixpin` de antes (un proyecto entero): a la lista de proyectos
 //   (`Nucleo.importarProyecto`, lo mismo que el envio por codigo). Si ya
 //   esta (los tres codigos), se pregunta «Actualizar el que tengo» (con
 //   copia de antes) o «Crear como nuevo». Si el nucleo no lo entiende,
@@ -38,7 +38,7 @@ public enum AbrirFicheroDeFuera {
     nonisolated public static func destino(de url: URL, cabeza: Data? = nil) -> Destino {
         switch url.pathExtension.lowercased() {
         case "excalidraw": return .lienzo
-        case "pixpin": return .proyecto
+        case "pindesk", "pixpin": return .proyecto
         case "pixpin2d": return .dibujoAntiguo
         case "landxml": return .terreno
         case "xml": return esLandXML(cabeza ?? leerCabeza(url)) ? .terreno : .visor
@@ -97,7 +97,7 @@ public enum AbrirFicheroDeFuera {
         }
     }
 
-    /// **Un `.pixpin` a la lista de proyectos**. Si ya esta, se pregunta
+    /// **Un `.pindesk` (o `.pixpin`) a la lista de proyectos**. Si ya esta, se pregunta
     /// como en el envio por codigo. `false` si el nucleo no lo entiende (o
     /// no se pudo escribir); `true` si entro o si el usuario cancelo.
     private static func importarProyecto(_ url: URL, almacen: Almacen) async -> Bool {

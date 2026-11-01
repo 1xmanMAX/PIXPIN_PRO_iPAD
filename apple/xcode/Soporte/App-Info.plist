@@ -44,6 +44,7 @@
 			<string>io.github.1xmanmax.pixpin</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>pindesk</string>
 				<string>pixpinmax</string>
 			</array>
 		</dict>
@@ -59,6 +60,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
+				<string>io.github.1xmanmax.pindesk.proyecto</string>
 				<string>io.github.1xmanmax.pixpin.proyecto</string>
 			</array>
 		</dict>
@@ -141,6 +143,10 @@
 	<false/>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_pindesk._tcp</string>
+		<string>_pindeskenvio._tcp</string>
+		<string>_pindeskrecibe._tcp</string>
+		<string>_pindeskchat._tcp</string>
 		<string>_pixpin._tcp</string>
 		<string>_pixpinenvio._tcp</string>
 		<string>_pixpinrecibe._tcp</string>
@@ -207,12 +213,12 @@
 			<key>UTTypeDescription</key>
 			<string>Proyecto de PinDesk</string>
 			<key>UTTypeIdentifier</key>
-			<string>io.github.1xmanmax.pixpin.proyecto</string>
+			<string>io.github.1xmanmax.pindesk.proyecto</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
-					<string>pixpin</string>
+					<string>pindesk</string>
 				</array>
 			</dict>
 		</dict>
@@ -236,6 +242,24 @@
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Proyecto de PinDesk (.pixpin)</string>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.1xmanmax.pixpin.proyecto</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pixpin</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>

@@ -14,13 +14,46 @@ import PixPinCore
 import UIKit
 import UniformTypeIdentifiers
 
-/// Donde viven los datos de PixPin en este iPad: la misma estructura que
-/// `%APPDATA%\PixPinMax` en Windows (`proyectos/`, `sincro/`...), dentro de
+/// Donde viven los datos de PinDesk en este iPad: la misma estructura que
+/// `%APPDATA%\PinDesk` en Windows (`proyectos/`, `sincro/`...), dentro de
 /// la caja de arena de la app (Application Support, que no ve la app
-/// Archivos ni se toca a mano).
+/// Archivos ni se toca a mano). Hasta nov-2026 era `PixPinMax`: la primera
+/// vez que se pide se muda (`CarpetaDeDatos`, como el Mac 70dc999).
 public func carpetaDeDatos() -> URL {
-    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    return base.appendingPathComponent("PixPinMax", isDirectory: true)
+    CarpetaDeDatos.elegida
+}
+
+/// **La mudanza de `PixPinMax` a `PinDesk`**, una vez y antes de abrir
+/// ningun fichero, como `pindesk_sistema::nombre::migrar_al_arrancar` de
+/// Windows (docs/formato-pindesk.md): renombrar (dentro del contenedor de la
+/// app es la misma unidad); si no se puede, copiar a `PinDesk.migrando` y
+/// renombrar, dejando la vieja con sus datos; en los dos casos
+/// `MOVIDO-A-PINDESK.txt` en la vieja; si falla, se sigue con la vieja.
+/// `pixpinmax.toml` pasa a `pindesk.toml`. Lo hace el nucleo
+/// (`mudarCarpetaDeDatos`); aqui solo se recuerda el resultado. Lo que hay
+/// dentro va con rutas relativas (`PeticionVentana.guardar`), asi que nada
+/// apunta a la ruta de antes. No cambian el Llavero (`PixPinMax.*`), el App
+/// Group ni su buzon (`BuzonCompartido`), ni el identificador de la app.
+enum CarpetaDeDatos {
+    /// Application Support de la caja de arena.
+    static var base: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    }
+
+    /// La de esta ejecucion. `static let`: se calcula (y se muda) una sola
+    /// vez, aunque la pidan varios hilos a la vez.
+    static let elegida: URL = {
+        let m = mudarCarpetaDeDatos(base: base.path)
+        switch m.quePaso {
+        case .movida, .copiada:
+            NSLog("PinDesk: los datos pasaron a %@", m.carpeta)
+        case .fallo:
+            NSLog("PinDesk: no se pudieron pasar los datos a PinDesk (%@); se sigue con la carpeta de antes", m.detalle)
+        case .nada:
+            break
+        }
+        return URL(fileURLWithPath: m.carpeta, isDirectory: true)
+    }()
 }
 
 /// El nombre de este iPad para los demas del grupo. Desde iOS 16 el sistema

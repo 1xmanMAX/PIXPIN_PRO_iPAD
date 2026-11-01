@@ -6,7 +6,7 @@
 // `widgets.json` y las miniaturas en el buzon del App Group
 // (`BuzonCompartido`, el mismo fichero que compila la app; lo escribe
 // `Sistema/DatosDeWidgetsIPad.swift`). Tocar un widget abre PixPin en la
-// Galeria o en Tareas (`pixpinmax://capturas`, `pixpinmax://tareas`).
+// Galeria o en Tareas (`pindesk://capturas`, `pindesk://tareas`).
 
 import SwiftUI
 import UIKit
@@ -87,7 +87,7 @@ struct WidgetCapturas: Widget {
         StaticConfiguration(kind: "io.github.1xmanmax.pixpin.capturas", provider: ProveedorPixPin()) { e in
             VistaCapturas(entrada: e)
                 .containerBackground(.fill.tertiary, for: .widget)
-                .widgetURL(URL(string: "pixpinmax://capturas"))
+                .widgetURL(URL(string: "pindesk://capturas"))
         }
         .configurationDisplayName("Últimas capturas")
         .description("Las capturas más recientes de tu galería de PinDesk.")
@@ -152,7 +152,7 @@ struct WidgetTareasDeHoy: Widget {
         StaticConfiguration(kind: "io.github.1xmanmax.pixpin.tareas-de-hoy", provider: ProveedorPixPin()) { e in
             VistaTareas(entrada: e)
                 .containerBackground(.fill.tertiary, for: .widget)
-                .widgetURL(URL(string: "pixpinmax://tareas"))
+                .widgetURL(URL(string: "pindesk://tareas"))
         }
         .configurationDisplayName("Tareas de hoy")
         .description("Lo que tienes que hacer hoy en tus proyectos.")

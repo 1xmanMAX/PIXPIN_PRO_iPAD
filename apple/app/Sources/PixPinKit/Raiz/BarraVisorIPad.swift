@@ -394,7 +394,7 @@ enum FormatoDeArchivo {
         poner(texto, ["txt", "md", "markdown", "log", "ini", "cfg", "srt", "vtt"])
         poner(libro, ["epub", "mobi", "azw", "azw3", "fb2", "djvu", "cbz", "cbr"])
         poner(aplicacion, ["apk", "aab", "xapk", "apks", "exe", "msi", "dmg", "deb", "appimage"])
-        poner(pixpin, ["pixpin", "excalidraw"])
+        poner(pixpin, ["pindesk", "pixpin", "excalidraw"])
         return t
     }()
 
@@ -534,18 +534,19 @@ struct VistaRapidaUIKit: UIViewControllerRepresentable {
 
 // MARK: - Abrir desde fuera
 
-/// Lo que llega de otras apps: un `pixpinmax://` o un fichero abierto con
+/// Lo que llega de otras apps: un `pindesk://` (o los de antes, `pixpinmax://`
+/// y `pixpin://`) o un fichero abierto con
 /// PixPin (Archivos, «Abrir en...»). Un fichero se copia a «Mensajes
 /// guardados» y se abre con su visor.
 @MainActor
 public enum AbrirDesdeFuera {
-    /// Lo que hace un enlace `pixpinmax://` (los pedidos de Windows: nueva
+    /// Lo que hace un enlace `pindesk://` (los pedidos de Windows: nueva
     /// nota, abrir proyecto...). Lo pone quien sabe hacer los pedidos.
     public static var alEnlace: ((URL, Almacen) -> Void)?
 
     public static func abrir(_ url: URL, entorno: EntornoApp) {
         guard let almacen = entorno.almacen else { return }
-        if url.scheme == "pixpinmax" {
+        if Enlaces.esEnlace(url.absoluteString) {
             alEnlace?(url, almacen)
             return
         }
@@ -556,7 +557,7 @@ public enum AbrirDesdeFuera {
             await almacen.cargarChats()
             guard let guardados = almacen.chats.first(where: \.esGuardados)?.id else { return }
             // Cada tipo a su sitio (`.excalidraw` como lienzo, LandXML al
-            // 3D, `.pixpin`...): `Sistema/AbrirFicheroDeFuera.swift`.
+            // 3D, `.pindesk`/`.pixpin`...): `Sistema/AbrirFicheroDeFuera.swift`.
             await AbrirFicheroDeFuera.abrir(url, en: guardados, almacen: almacen)
         }
     }
