@@ -358,7 +358,6 @@ struct VistaHorarioIPad: View {
             }
         }
         .background(Paleta.v2.fondo.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
         .overlay(alignment: .bottom) {
             if let e = modelo.error {
                 AvisoAbajo(texto: e, esError: true)
@@ -709,14 +708,14 @@ struct VistaHorarioIPad: View {
                     var p = Path()
                     p.move(to: CGPoint(x: 0, y: y))
                     p.addLine(to: CGPoint(x: tam.width, y: y))
-                    c.stroke(p, with: .color(.white.opacity(m % 60 == 0 ? 0.10 : 0.04)), lineWidth: 1)
+                    c.stroke(p, with: .color(Paleta.v2.texto.opacity(m % 60 == 0 ? 0.10 : 0.04)), lineWidth: 1)
                 }
                 for d in 0 ... r.cuantosDias {
                     let x = CGFloat(d) * ancho
                     var p = Path()
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: tam.height))
-                    c.stroke(p, with: .color(.white.opacity(0.10)), lineWidth: 1)
+                    c.stroke(p, with: .color(Paleta.v2.texto.opacity(0.10)), lineWidth: 1)
                 }
             }
             // Tocar un hueco con una asignatura elegida pone ahi la clase.
@@ -907,7 +906,7 @@ struct ChipDeTareaHorario: View {
         .padding(.horizontal, 6)
         .background {
             ZStack {
-                Capsule().fill(Color.black.opacity(0.55))
+                Capsule().fill(Paleta.v2.fondo.opacity(0.55))
                 Capsule().fill(Paleta.v2.acento.opacity(0.35))
             }
         }
@@ -978,7 +977,6 @@ struct FichaClaseIPad: View {
                 }
             }
         }
-        .environment(\.colorScheme, .dark)
         .presentationDetents([.medium, .large])
     }
 }
@@ -1013,7 +1011,6 @@ struct HojaTextoHorario: View {
                     }
                 }
         }
-        .environment(\.colorScheme, .dark)
         .onAppear { texto = inicial }
     }
 }
@@ -1112,7 +1109,6 @@ struct VistaGrabadoraDeClase: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paleta.v2.fondo.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
         .interactiveDismissDisabled(g.grabando)
     }
 }

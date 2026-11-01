@@ -166,47 +166,65 @@ public struct VistaGaleria: View {
         .animation(.easeOut(duration: 0.2), value: modelo.aviso)
     }
 
-    /// La barra de las elegidas (`barra_de_elegidas` de Windows).
+    /// La barra de las elegidas (`barra_de_elegidas` de Windows), flotando
+    /// en cristal. En el iPhone: cuantas, compartir, borrar y soltar a la
+    /// vista; «Todas», «Pinear» y «Conservar» en el «⋯».
     private var barraDeElegidas: some View {
         let nombres = elegidasEnOrden
-        return HStack(spacing: compacta ? 6 : 8) {
-            if compacta {
-                // En el iPhone, solo cuantas y los iconos (todo no cabe).
-                Text("\(nombres.count)")
-                    .font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(Paleta.v2.texto)
-                    .padding(.horizontal, 6)
-                    .accessibilityLabel(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
-                BotonCabecera(icono: "checklist", ayuda: "Todas") { elegirTodas() }
-            } else {
-                Text(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
-                    .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Paleta.v2.texto)
-                    .padding(.horizontal, 8)
-                Button("Todas") { elegirTodas() }.buttonStyle(.plain).foregroundStyle(Paleta.v2.acento)
-                Divider().frame(height: 24)
-            }
-            ShareLink(items: urls(nombres)) {
-                Group {
-                    if compacta {
-                        Image(systemName: "square.and.arrow.up").frame(width: 40)
-                            .accessibilityLabel("Compartir")
-                    } else {
-                        Label("Compartir", systemImage: "square.and.arrow.up").padding(.horizontal, 12)
-                    }
+        return GrupoDeCristal {
+            HStack(spacing: compacta ? 6 : 8) {
+                if compacta {
+                    Text("\(nombres.count)")
+                        .font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(Paleta.v2.texto)
+                        .padding(.horizontal, 6)
+                        .accessibilityLabel(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
+                } else {
+                    Text(nombres.count == 1 ? "1 elegida" : "\(nombres.count) elegidas")
+                        .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Paleta.v2.texto)
+                        .padding(.horizontal, 8)
+                    Button("Todas") { elegirTodas() }.buttonStyle(.plain).foregroundStyle(Paleta.v2.acento)
+                    Divider().frame(height: 24)
                 }
-                .font(.system(size: 13.5, weight: .medium))
-                .frame(height: 40)
-                .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
+                ShareLink(items: urls(nombres)) {
+                    Group {
+                        if compacta {
+                            Image(systemName: "square.and.arrow.up").frame(width: 40)
+                                .accessibilityLabel("Compartir")
+                        } else {
+                            Label("Compartir", systemImage: "square.and.arrow.up").padding(.horizontal, 12)
+                        }
+                    }
+                    .font(.system(size: 13.5, weight: .medium))
+                    .frame(height: 40)
+                    .contentShape(Capsule())
+                }
+                .foregroundStyle(Paleta.v2.texto)
+                .cristal(Capsule(), interactivo: true)
+                if compacta {
+                    BotonCabecera(icono: "trash", rotulo: "Borrar") { borrar(nombres) }
+                    Menu {
+                        Button { elegirTodas() } label: { Label("Todas", systemImage: "checklist") }
+                        Button { pinear(nombres) } label: { Label("Pinear", systemImage: "pin") }
+                        Button { conservar(nombres) } label: { Label("Conservar", systemImage: "checkmark.seal") }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Paleta.v2.texto)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                    }
+                    .cristal(Circle(), interactivo: true)
+                    .accessibilityLabel("Más")
+                } else {
+                    BotonCabecera(icono: "pin", rotulo: "Pinear") { pinear(nombres) }
+                    BotonCabecera(icono: "checkmark.seal", rotulo: "Conservar") { conservar(nombres) }
+                    BotonCabecera(icono: "trash", rotulo: "Borrar") { borrar(nombres) }
+                }
+                BotonCabecera(icono: "xmark", ayuda: "Soltar", tenue: true) { soltarEleccion() }
             }
-            .foregroundStyle(Paleta.v2.texto)
-            BotonCabecera(icono: "pin", rotulo: "Pinear") { pinear(nombres) }
-            BotonCabecera(icono: "checkmark.seal", rotulo: "Conservar") { conservar(nombres) }
-            BotonCabecera(icono: "trash", rotulo: "Borrar") { borrar(nombres) }
-            BotonCabecera(icono: "xmark", ayuda: "Soltar", tenue: true) { soltarEleccion() }
+            .padding(8)
+            .cristal(RoundedRectangle(cornerRadius: 24))
         }
-        .padding(8)
-        .background(Paleta.v2.tarjetaEncima, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.08)))
-        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
     }
 
     /// Los atajos del teclado del iPad.
@@ -452,7 +470,7 @@ struct InsigniaCaducidad: View {
         switch d {
         case ..<1: Paleta.v2.rojo
         case 1...2: Paleta.v2.naranja
-        default: Color(hex: 0x636366)
+        default: Color(claro: 0x8E8E93, oscuro: 0x636366)
         }
     }
 

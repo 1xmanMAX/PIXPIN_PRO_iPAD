@@ -181,11 +181,9 @@ struct VistaPilaCapturas: View {
             .padding(8)
             .frame(width: 144)
             .foregroundStyle(Paleta.v2.texto)
-            .background(Paleta.v2.fondo.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(pila.tanda.armada ? Paleta.v2.acento : Paleta.v2.linea, lineWidth: pila.tanda.armada ? 2 : 1))
-            .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
-            .environment(\.colorScheme, .dark)
+            .cristal(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(pila.tanda.armada ? Paleta.v2.acento : .clear, lineWidth: 2))
             .contentShape(RoundedRectangle(cornerRadius: 12))
             .onTapGesture { pila.alternarArmada() }
             .contextMenu {

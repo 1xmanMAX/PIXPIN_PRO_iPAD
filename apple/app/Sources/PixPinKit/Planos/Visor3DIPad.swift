@@ -1032,7 +1032,7 @@ public struct Visor3DIPad: View {
             if visor.preparando {
                 ProgressView("Preparando…")
                     .padding(16)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .cristal(RoundedRectangle(cornerRadius: 12))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

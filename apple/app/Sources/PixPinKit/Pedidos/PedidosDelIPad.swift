@@ -312,7 +312,6 @@ extension HacerPedidos {
                         ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                     }
             }
-            .environment(\.colorScheme, .dark)
         }
     }
 

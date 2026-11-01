@@ -223,7 +223,7 @@ struct VistaConversacion: View {
         }
         .padding(.trailing, 10)
         .frame(height: 44)
-        .background(escribiendo == i ? Color(hex: 0x2E3440) : ColoresVoz.cristal, in: RoundedRectangle(cornerRadius: 8))
+        .background(escribiendo == i ? Color(claro: 0xDDE3EE, oscuro: 0x2E3440) : ColoresVoz.cristal, in: RoundedRectangle(cornerRadius: 8))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .onTapGesture { escribiendo = i }
     }
@@ -273,7 +273,7 @@ struct VistaConversacion: View {
                 Text(ConversacionPorTurnos.nombre(m.nombres, i)).font(.system(size: 20)).lineLimit(1)
                 Text(activo ? "Hablando…" : " ").font(.system(size: 13))
             }
-            .foregroundStyle(ColoresVoz.texto)
+            .foregroundStyle(activo ? Color.white : ColoresVoz.texto)
             .frame(maxWidth: .infinity, minHeight: m.cuantos > 6 ? 120 : 160)
             .background(Color(hex: ConversacionPorTurnos.colores[i], alfa: opacidad), in: RoundedRectangle(cornerRadius: 18))
             .contentShape(RoundedRectangle(cornerRadius: 18))

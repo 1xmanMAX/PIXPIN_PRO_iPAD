@@ -145,7 +145,8 @@ private struct BarraEstudiar: View {
             Button { m.compartir() } label: { Image(systemName: "square.and.arrow.up") }
                 .help("Compartir")
         }
-        .environment(\.colorScheme, noche.activo ? .dark : .light)
+        // La luna de la barra fuerza el oscuro; si no, manda el sistema.
+        .modifier(NocheDelVisor(activo: noche.activo))
         .background(Color(uiColor: .systemBackground))
     }
 }
@@ -998,8 +999,9 @@ struct VistaEstudiarClase: View {
             }
         }
         .background(Color(uiColor: .systemBackground))
-        // Claro u oscuro, como los visores (la luna/sol de la barra).
-        .environment(\.colorScheme, noche.activo ? .dark : .light)
+        // Como los visores: la luna de la barra fuerza el oscuro; si no,
+        // manda el sistema (antes forzaba el claro con el iPhone en oscuro).
+        .modifier(NocheDelVisor(activo: noche.activo))
         .overlay(alignment: .bottom) {
             if let a = m.aviso { AvisoDelChat(texto: a).padding(.bottom, 12) }
         }
@@ -1083,14 +1085,14 @@ private struct ColumnaDelMedio: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .frame(height: 18)
                     }
-                    mandosCompactos.frame(height: 44)
+                    GrupoDeCristal { mandosCompactos }.frame(height: 44)
                 }
             } else {
                 let alto = max(min(geo.size.width * 9 / 16, geo.size.height - 230), 120)
                 VStack(spacing: 8) {
                     medio.frame(height: alto)
                     BarraDelTiempo(m: m).frame(height: 32)
-                    mandos.frame(height: 44)
+                    GrupoDeCristal { mandos }.frame(height: 44)
                     ListaDeSenales(m: m)
                         .frame(maxHeight: .infinity)
                         .padding(.top, 4)
@@ -1137,13 +1139,13 @@ private struct ColumnaDelMedio: View {
                     Label(m.verCapturas ? "Ver el vídeo" : "Ver la captura",
                           systemImage: m.verCapturas ? "video" : "photo")
                         .font(.system(size: 13))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.primary)
                         .padding(.horizontal, 12)
                         .frame(height: 32)
-                        .background(Color.black.opacity(0.65), in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .cristal(Capsule(), interactivo: true)
                 .padding(10)
             }
         }
@@ -1186,18 +1188,18 @@ private struct ColumnaDelMedio: View {
         }
     }
 
-    /// Una ficha oscura sobre lo que se ve (como «Ver el vídeo»).
+    /// Una ficha de cristal sobre lo que se ve (como «Ver el vídeo»).
     private func ficha(_ rotulo: String, _ simbolo: String, _ accion: @escaping () -> Void) -> some View {
         Button(action: accion) {
             Label(rotulo, systemImage: simbolo)
                 .font(.system(size: 13))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
-                .background(Color.black.opacity(0.65), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .cristal(Capsule(), interactivo: true)
         .fixedSize()
     }
 
@@ -1208,7 +1210,7 @@ private struct ColumnaDelMedio: View {
                 .keyboardShortcut("-", modifiers: .command)
             Text("\(m.porCiento) %")
                 .font(.system(size: 13).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .frame(minWidth: 50)
             botonDelZoom("plus", "Acercar (⌘+)") { m.acercar(encuadrePaso()) }
                 .keyboardShortcut("+", modifiers: .command)
@@ -1219,7 +1221,7 @@ private struct ColumnaDelMedio: View {
         }
         .padding(.horizontal, 4)
         .frame(height: 32)
-        .background(Color.black.opacity(0.65), in: Capsule())
+        .cristal()
         .fixedSize()
     }
 
@@ -1227,7 +1229,7 @@ private struct ColumnaDelMedio: View {
         Button(action: accion) {
             Image(systemName: simbolo)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
@@ -1291,10 +1293,10 @@ private struct ColumnaDelMedio: View {
                     .font(.system(size: 14).monospacedDigit())
                     .padding(.horizontal, 12)
                     .frame(height: 40)
-                    .background(fondoLista, in: RoundedRectangle(cornerRadius: 10))
-                    .contentShape(Rectangle())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .cristal(Capsule(), interactivo: true)
             .accessibilityLabel("Velocidad")
             boton("bookmark", "Marcador", encendido: m.escribiendo != nil) { m.pulsarMarcador() }
                 .fixedSize()
@@ -1324,10 +1326,10 @@ private struct ColumnaDelMedio: View {
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                     .frame(height: 40)
-                    .background(fondoLista, in: RoundedRectangle(cornerRadius: 10))
-                    .contentShape(Rectangle())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .cristal(Capsule(), interactivo: true)
             .fixedSize()
             .accessibilityLabel("Velocidad")
             boton("bookmark", "", encendido: m.escribiendo != nil) { m.pulsarMarcador() }
@@ -1340,7 +1342,8 @@ private struct ColumnaDelMedio: View {
         }
     }
 
-    /// Un boton redondeado de los mandos: icono y, si lo hay, rotulo.
+    /// Un boton de cristal de los mandos: icono y, si lo hay, rotulo;
+    /// encendido, el cristal va tenido del color de la app.
     private func boton(_ simbolo: String, _ rotulo: String, encendido: Bool,
                        _ accion: @escaping () -> Void) -> some View {
         Button(action: accion) {
@@ -1352,10 +1355,10 @@ private struct ColumnaDelMedio: View {
             .padding(.horizontal, rotulo.isEmpty ? 0 : 12)
             .frame(maxWidth: rotulo.isEmpty ? .infinity : nil)
             .frame(height: 40)
-            .background(encendido ? Color.accentColor : fondoLista, in: RoundedRectangle(cornerRadius: 10))
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .cristal(Capsule(), interactivo: true, tinte: encendido ? Color.accentColor : nil)
         .hoverEffect(.highlight)
     }
 }

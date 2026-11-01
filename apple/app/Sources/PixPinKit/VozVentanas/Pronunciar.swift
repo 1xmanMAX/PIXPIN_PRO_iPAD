@@ -476,7 +476,8 @@ struct VistaPronunciar: View {
                 HStack(spacing: 6) {
                     ForEach(Pronunciar.idiomas.indices, id: \.self) { i in
                         Button { m.idioma = i } label: {
-                            Text(Pronunciar.idiomas[i].nombre).font(.system(size: 14)).foregroundStyle(ColoresVoz.texto)
+                            Text(Pronunciar.idiomas[i].nombre).font(.system(size: 14))
+                                .foregroundStyle(i == m.idioma ? Color.white : ColoresVoz.texto)
                                 .padding(.horizontal, 14).frame(height: 34)
                                 .background(i == m.idioma ? ColoresVoz.azul : ColoresVoz.cristal, in: Capsule())
                         }
@@ -559,7 +560,7 @@ struct VistaPronunciar: View {
         ZStack {
             Circle().fill(m.grabando ? ColoresVoz.rojo : ColoresVoz.azul)
                 .frame(width: m.grabando ? 108 : 92, height: m.grabando ? 108 : 92)
-            Image(systemName: "mic.fill").font(.system(size: 36)).foregroundStyle(ColoresVoz.texto)
+            Image(systemName: "mic.fill").font(.system(size: 36)).foregroundStyle(Color.white)
         }
         .frame(width: 112, height: 112)
         .contentShape(Circle())

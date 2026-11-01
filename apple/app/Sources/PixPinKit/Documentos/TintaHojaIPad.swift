@@ -800,8 +800,7 @@ private struct FondoRielHoja: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(3)
-            .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-            .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+            .cristal(RoundedRectangle(cornerRadius: 12))
     }
 }
 

@@ -50,10 +50,10 @@ public struct EditorLienzoIPad: View {
         ZStack(alignment: .top) {
             switch carga.estado {
             case .cargando:
-                Color(white: 0.97).ignoresSafeArea()
+                Color(uiColor: .secondarySystemBackground).ignoresSafeArea()
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case let .fallo(texto):
-                Color(white: 0.97).ignoresSafeArea()
+                Color(uiColor: .secondarySystemBackground).ignoresSafeArea()
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary)
                     Text("No se pudo abrir el lienzo").font(.headline)

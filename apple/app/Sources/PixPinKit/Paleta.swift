@@ -4,9 +4,12 @@
 // Dos familias, como alla:
 //
 // - `Paleta.v2`: las ventanas de la barra comun (`cabecera.rs`): Galeria,
-//   Tareas, Lecciones y Timeline. En Windows van **siempre en oscuro**, con
-//   los colores de `v2/mod.rs` (el negro apagado de iOS, #1C1C1E). Aqui
-//   igual: esas ventanas piden el aspecto oscuro (`ventanaOscura()`).
+//   Tareas, Lecciones y Timeline. En Windows van siempre en oscuro, con los
+//   colores de `v2/mod.rs` (el negro apagado de iOS, #1C1C1E). Aqui (1-nov,
+//   el usuario: «bien hecha en modo oscuro», como Android) **siguen al modo
+//   del sistema**: de noche, esos mismos colores de Windows; de dia, sus
+//   pares claros de iOS (el gris agrupado #F2F2F7, tarjetas blancas y los
+//   colores de sistema de dia: #007AFF en vez de #0A84FF, etc.).
 // - `Paleta.proyectos`: la ventana de Proyectos (`ventana_chat.rs`), que
 //   **sigue el tema del sistema**: el claro y el oscuro de Telegram
 //   (`CLARO` y `OSCURO`). Aqui cada color tiene su par y SwiftUI elige.
@@ -26,11 +29,18 @@ extension Color {
 
     /// Uno de dia y otro de noche: cambia solo con el tema del sistema.
     init(claro: UInt32, oscuro: UInt32) {
+        self.init(claro: claro, oscuro: oscuro, alfaClaro: 1, alfaOscuro: 1)
+    }
+
+    /// Lo mismo con transparencia distinta de dia y de noche (lineas, velos).
+    init(claro: UInt32, oscuro: UInt32, alfaClaro: Double, alfaOscuro: Double) {
         self.init(uiColor: UIColor { rasgos in
-            let h = rasgos.userInterfaceStyle == .dark ? oscuro : claro
+            let noche = rasgos.userInterfaceStyle == .dark
+            let h = noche ? oscuro : claro
             return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255,
                            green: CGFloat((h >> 8) & 0xFF) / 255,
-                           blue: CGFloat(h & 0xFF) / 255, alpha: 1)
+                           blue: CGFloat(h & 0xFF) / 255,
+                           alpha: CGFloat(noche ? alfaOscuro : alfaClaro))
         })
     }
 }
@@ -38,24 +48,27 @@ extension Color {
 public enum Paleta {
     /// `v2/mod.rs` de Windows: las ventanas oscuras de la barra comun.
     public enum v2 {
-        public static let fondo = Color(hex: 0x1C1C1E)
-        public static let tarjeta = Color(hex: 0x2A2A2D)
-        public static let tarjetaEncima = Color(hex: 0x313134)
+        public static let fondo = Color(claro: 0xF2F2F7, oscuro: 0x1C1C1E)
+        public static let tarjeta = Color(claro: 0xFFFFFF, oscuro: 0x2A2A2D)
+        public static let tarjetaEncima = Color(claro: 0xE9E9EE, oscuro: 0x313134)
         /// Los botones y las cajas de la barra.
-        public static let caja = Color(hex: 0x2C2C2E)
+        public static let caja = Color(claro: 0xE5E5EA, oscuro: 0x2C2C2E)
         /// El elegido de un conmutador de iconos.
-        public static let cajaElegida = Color(hex: 0x3A3A3C)
-        /// La linea de debajo de la barra: blanco al 7 %.
-        public static let linea = Color.white.opacity(0.07)
-        public static let texto = Color(hex: 0xF5F5F7)
-        public static let cuerpo = Color(hex: 0xD1D1D6)
-        public static let gris = Color(hex: 0x98989D)
-        public static let acento = Color(hex: 0x0A84FF)
-        public static let azulLleno = Color(hex: 0x0060DF)
-        public static let rojo = Color(hex: 0xFF453A)
-        public static let verde = Color(hex: 0x30D158)
-        public static let naranja = Color(hex: 0xFF9F0A)
-        public static let amarillo = Color(hex: 0xFFD60A)
+        public static let cajaElegida = Color(claro: 0xD1D1D6, oscuro: 0x3A3A3C)
+        /// La linea de debajo de la barra: negro al 8 % de dia, blanco al 7 % de noche.
+        public static let linea = Color(claro: 0x000000, oscuro: 0xFFFFFF, alfaClaro: 0.08, alfaOscuro: 0.07)
+        public static let texto = Color(claro: 0x1C1C1E, oscuro: 0xF5F5F7)
+        public static let cuerpo = Color(claro: 0x3A3A3C, oscuro: 0xD1D1D6)
+        public static let gris = Color(claro: 0x6E6E73, oscuro: 0x98989D)
+        public static let acento = Color(claro: 0x007AFF, oscuro: 0x0A84FF)
+        /// Fondo de boton lleno: lleva texto blanco en los dos modos.
+        public static let azulLleno = Color(claro: 0x0071E3, oscuro: 0x0060DF)
+        public static let rojo = Color(claro: 0xFF3B30, oscuro: 0xFF453A)
+        public static let verde = Color(claro: 0x34C759, oscuro: 0x30D158)
+        public static let naranja = Color(claro: 0xFF9500, oscuro: 0xFF9F0A)
+        public static let amarillo = Color(claro: 0xFFCC00, oscuro: 0xFFD60A)
+        /// Lo que va encima de un color lleno (acento, rojo, verde...): blanco siempre.
+        public static let sobreLleno = Color.white
     }
 
     /// `CLARO` y `OSCURO` de `ventana_chat.rs` (los de Telegram): la ventana

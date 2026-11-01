@@ -253,9 +253,7 @@ struct VistaAvisoSonando: View {
             }
             .padding(16)
             .frame(width: 340)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator.opacity(0.5)))
-            .shadow(radius: 12)
+            .cristal(RoundedRectangle(cornerRadius: 20))
             .padding(.top, 20)
             .transition(.move(edge: .top).combined(with: .opacity))
         }

@@ -531,7 +531,7 @@ struct VisorHtmlIPad: View {
                 Text(aviso)
                     .font(.callout)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
+                    .cristal(Capsule())
                     .padding(.top, 70 + AltoBarraVisor.extra(clase))
                     .onTapGesture { c.aviso = nil }
             }

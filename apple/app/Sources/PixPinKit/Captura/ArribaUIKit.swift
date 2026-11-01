@@ -50,7 +50,9 @@ enum ArribaUIKit {
         host.modalPresentationStyle = estilo
         if let tamano { host.preferredContentSize = tamano }
         if estilo == .fullScreen {
-            host.view.backgroundColor = .black
+            // El del modo (negro de noche, blanco de dia): lo que no pinte
+            // la vista hasta los bordes no sale en negro con el iPhone en claro.
+            host.view.backgroundColor = .systemBackground
         }
         arriba.present(host, animated: true)
         return host

@@ -1503,7 +1503,7 @@ public struct VisorPlanoIPad: View {
             if visor.preparando {
                 ProgressView("Preparando…")
                     .padding(16)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .cristal(RoundedRectangle(cornerRadius: 12))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -1690,8 +1690,7 @@ public struct VisorPlanoIPad: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.separator.opacity(0.5)))
+        .cristal(Capsule())
     }
 
     /// Lo hallado: cuantos, anterior, siguiente y el texto.
@@ -1728,7 +1727,7 @@ public struct VisorPlanoIPad: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .frame(maxWidth: 640)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .cristal(RoundedRectangle(cornerRadius: 12))
     }
 
     /// Faltan letras: «Faltan n letras del plano: pulsa Aa arriba para añadirlas».
@@ -1741,7 +1740,7 @@ public struct VisorPlanoIPad: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .background(.regularMaterial, in: Capsule())
+            .cristal(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -1764,7 +1763,7 @@ public struct VisorPlanoIPad: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(.regularMaterial, in: Capsule())
+        .cristal(Capsule())
     }
 
     /// Abajo a la izquierda: los marcos para imprimir (azules, con imprimir
@@ -1776,7 +1775,7 @@ public struct VisorPlanoIPad: View {
                 if !visor.anotado.marcos.isEmpty {
                     Button { visor.imprimir(conMembrete: true) } label: {
                         Image(systemName: "printer").frame(width: 34, height: 34)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+                            .cristal(RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)
                     .help("Imprimir los marcos (⌘P)")
@@ -1923,9 +1922,7 @@ struct PanelFlotantePlano<Contenido: View>: View {
         contenido()
             .frame(width: 300)
             .frame(height: alto)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            .cristal(RoundedRectangle(cornerRadius: 12))
             .padding(.top, 64 + AltoBarraVisor.extra(clase))
             .padding(.trailing, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)

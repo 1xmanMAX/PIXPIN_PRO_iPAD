@@ -175,8 +175,7 @@ struct VistaPinTarea: View {
         .frame(width: Self.ancho)
         .background(Paleta.v2.tarjeta, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Paleta.v2.acento.opacity(0.55)))
-        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-        .environment(\.colorScheme, .dark)
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
         .offset(arrastre)
         // Se arrastra cogiendola por cualquier sitio que no sea un boton.
         .gesture(

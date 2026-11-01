@@ -281,7 +281,6 @@ public struct VistaTareas: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Paleta.v2.fondo)
-        .environment(\.colorScheme, .dark)
     }
 
     private var subtitulo: String {
@@ -706,6 +705,7 @@ struct TarjetaTarea: View {
     var resaltada = false
     /// El lado de la tarjeta (`LADO_CUADRADO` de Windows).
     static let lado: CGFloat = 200
+    @Environment(\.colorScheme) private var esquema
 
     var body: some View {
         let fotos = t.tarea.imagenes
@@ -713,6 +713,8 @@ struct TarjetaTarea: View {
             FilaTarea(t: t, conLista: false, listas: modelo.listas, acciones: acciones)
             Spacer(minLength: 0)
         }
+        // Sobre la foto oscurecida el texto va claro, aunque sea de dia.
+        .environment(\.colorScheme, fotos.isEmpty ? esquema : .dark)
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: fotos.isEmpty ? Self.lado / 2 : Self.lado,
                maxHeight: Self.lado, alignment: .topLeading)
@@ -728,13 +730,13 @@ struct TarjetaTarea: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(resaltada ? Paleta.v2.acento : Color.white.opacity(0.08), lineWidth: resaltada ? 2 : 1)
+                .strokeBorder(resaltada ? Paleta.v2.acento : Color.primary.opacity(0.08), lineWidth: resaltada ? 2 : 1)
         }
         // Con varias fotos, los bordes de detras: uno con dos, dos con mas.
         .background(alignment: .topTrailing) {
             ForEach(0 ..< min(2, max(0, fotos.count - 1)), id: \.self) { k in
                 RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.white.opacity(0.25 - Double(k) * 0.08), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.25 - Double(k) * 0.08), lineWidth: 1)
                     .background(Paleta.v2.tarjeta.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                     .offset(x: CGFloat(k + 1) * 4, y: -CGFloat(k + 1) * 4)
             }

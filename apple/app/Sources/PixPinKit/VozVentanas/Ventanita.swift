@@ -4,8 +4,9 @@
 // un aviso corto que se va solo y el microfono que graba un `.m4a` suelto.
 //
 // En el iPad no hay ventanas sueltas: cada ventanita sale **a pantalla
-// completa encima de todo lo de la app** (`Ventanita.abrir`), siempre
-// oscura, y se maneja con el dedo y, si hay teclado, con las mismas teclas
+// completa encima de todo lo de la app** (`Ventanita.abrir`), en el modo
+// del sistema (claro u oscuro; el teleprónter, que es papel de leer, pide
+// el oscuro siempre con `oscura: true`), y se maneja con el dedo y, si hay teclado, con las mismas teclas
 // que en el Mac (`.onKeyPress`).
 //
 // El microfono (`MicrofonoSuelto`) es lo de `GrabadoraVoz` sin el chat:
@@ -21,22 +22,27 @@ import PixPinCore
 import SwiftUI
 import UIKit
 
-/// Los colores de las ventanitas (`ventanita.rs`): papel oscuro, no
-/// interfaz, como el visor limpio.
+/// Los colores de las ventanitas (`ventanita.rs`): de noche el papel oscuro
+/// de Windows; de dia, su par claro. `rojo`, `verde` y `azul` son fondos de
+/// boton encendido, con texto blanco encima en los dos modos.
 enum ColoresVoz {
-    static let fondo = Color(hex: 0x121316)
-    static let texto = Color(hex: 0xE4E2E6)
-    static let apagado = Color(hex: 0x9A9AA2)
-    static let cristal = Color(hex: 0x26262C)
-    static let rojo = Color(hex: 0xE05A4F)
-    static let verde = Color(hex: 0x2FB344)
+    static let fondo = Color(claro: 0xF5F5F7, oscuro: 0x121316)
+    static let texto = Color(claro: 0x1C1B1F, oscuro: 0xE4E2E6)
+    static let apagado = Color(claro: 0x6B6B73, oscuro: 0x9A9AA2)
+    static let cristal = Color(claro: 0xFFFFFF, oscuro: 0x26262C)
+    static let rojo = Color(claro: 0xD94336, oscuro: 0xE05A4F)
+    static let verde = Color(claro: 0x248A3D, oscuro: 0x2FB344)
     static let azul = Color(hex: 0x1E88E5)
-    static let dorado = Color(hex: 0xE8C06A)
-    static let boton = Color(hex: 0x2C2C34)
+    static let dorado = Color(claro: 0xA87B12, oscuro: 0xE8C06A)
+    static let boton = Color(claro: 0xE5E5EA, oscuro: 0x2C2C34)
     /// La franja de lectura del teleprónter.
-    static let franja = Color(hex: 0x1D2733)
+    static let franja = Color(claro: 0xDCE8F5, oscuro: 0x1D2733)
 
-    static let fondoUIKit = UIColor(red: 0x12 / 255, green: 0x13 / 255, blue: 0x16 / 255, alpha: 1)
+    static let fondoUIKit = UIColor { rasgos in
+        rasgos.userInterfaceStyle == .dark
+            ? UIColor(red: 0x12 / 255, green: 0x13 / 255, blue: 0x16 / 255, alpha: 1)
+            : UIColor(red: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF7 / 255, alpha: 1)
+    }
 }
 
 /// Un boton de las ventanitas: el rotulo centrado en una caja de radio 8;
@@ -62,7 +68,7 @@ struct BotonVentanita: View {
         Button(action: accion) {
             Text(rotulo)
                 .font(.system(size: 16))
-                .foregroundStyle(ColoresVoz.texto)
+                .foregroundStyle(color == nil ? ColoresVoz.texto : Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 12)
@@ -106,9 +112,10 @@ enum Ventanita {
     /// **Pone una ventanita a pantalla completa** encima de lo que haya. Su
     /// vista recibe con que cerrarse; `alCerrar` se llama una vez al irse
     /// (para soltar el microfono). `false` si ya estaba abierta o no hay
-    /// donde ponerla.
+    /// donde ponerla. `oscura`: siempre de noche (el teleprónter); si no,
+    /// sigue al modo del sistema.
     @discardableResult
-    static func abrir<V: View>(_ nombre: String, alCerrar: @escaping @MainActor () -> Void,
+    static func abrir<V: View>(_ nombre: String, oscura: Bool = false, alCerrar: @escaping @MainActor () -> Void,
                                @ViewBuilder _ vista: (@escaping () -> Void) -> V) -> Bool {
         guard !abiertas.contains(nombre) else { return false }
         var hecho = false
@@ -120,12 +127,11 @@ enum Ventanita {
                 alCerrar()
                 cerrarHoja()
             }
-            .preferredColorScheme(.dark)
             .statusBarHidden()
         }
         guard let controlador else { return false }
         controlador.view.backgroundColor = ColoresVoz.fondoUIKit
-        controlador.overrideUserInterfaceStyle = .dark
+        if oscura { controlador.overrideUserInterfaceStyle = .dark }
         abiertas.insert(nombre)
         return true
     }

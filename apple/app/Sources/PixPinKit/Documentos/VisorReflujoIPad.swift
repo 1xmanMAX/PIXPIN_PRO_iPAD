@@ -1621,10 +1621,9 @@ private struct CuerpoReflujoIPad: View {
                 if modelo.buscando { cajaBuscar }
                 if let nota = modelo.nota {
                     Text(nota).font(.system(size: 14))
-                        .foregroundStyle(Color(red: 0.96, green: 0.96, blue: 0.97))
+                        .foregroundStyle(Color.primary)
                         .padding(.horizontal, 14).frame(height: 36)
-                        .background(Color(red: 0.118, green: 0.118, blue: 0.125, opacity: 0.95),
-                                    in: RoundedRectangle(cornerRadius: 12))
+                        .cristal()
                         .allowsHitTesting(false)
                 }
             }
@@ -1652,7 +1651,7 @@ private struct CuerpoReflujoIPad: View {
                 } else if modelo.colocando {
                     Label("Colocando…", systemImage: "hourglass").font(.caption)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
+                        .cristal(Capsule())
                 }
             }
             .padding(.bottom, 12)
@@ -1795,7 +1794,7 @@ private struct CuerpoReflujoIPad: View {
         .padding(.horizontal, 12)
         .frame(height: 40)
         .frame(maxWidth: 520)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .cristal(RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
     }
 
@@ -1815,8 +1814,7 @@ private struct CuerpoReflujoIPad: View {
                               encendido: marcos.activo) { c.alternarMarcos() }
             }
             .padding(3)
-            .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-            .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+            .cristal(RoundedRectangle(cornerRadius: 12))
             if modelo.anotando {
                 VStack(spacing: 2) {
                     BotonRielIPad(simbolo: "pencil", ayuda: "Lápiz", encendido: modelo.herramienta == "lapiz") {
@@ -1850,8 +1848,7 @@ private struct CuerpoReflujoIPad: View {
                                   encendido: modelo.conDedo) { c.alternarDedo() }
                 }
                 .padding(3)
-                .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-                .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+                .cristal(RoundedRectangle(cornerRadius: 12))
             }
             if !modelo.marcas.isEmpty {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -1877,8 +1874,7 @@ private struct CuerpoReflujoIPad: View {
                     .padding(3)
                 }
                 .frame(maxHeight: 260)
-                .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-                .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+                .cristal(RoundedRectangle(cornerRadius: 12))
             }
         }
         .fixedSize()

@@ -174,10 +174,10 @@ struct BotonPararGrabacion: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .frame(height: 36)
-                .background(Paleta.v2.rojo, in: Capsule())
-                .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .cristal(Capsule(), interactivo: true, tinte: Paleta.v2.rojo)
             .help("Parar la grabación")
             .accessibilityLabel("Parar la grabación")
         }

@@ -55,7 +55,6 @@ public struct VistaTimeline: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(Paleta.v2.fondo)
-                    .environment(\.colorScheme, .dark)
             }
             HStack(spacing: 0) {
                 if clase != .compact, modelo.pestana != .lecciones {
@@ -412,11 +411,11 @@ struct TarjetaMomento: View {
                 .frame(width: 48, alignment: .trailing)
                 .padding(.top, 14)
             VStack(spacing: 0) {
-                Rectangle().fill(Color(hex: 0x3A3A3D)).frame(width: 2, height: 16)
+                Rectangle().fill(Paleta.v2.cajaElegida).frame(width: 2, height: 16)
                 Circle()
                     .fill(momento.enMomentos ? Paleta.v2.naranja : Paleta.v2.acento)
                     .frame(width: 10, height: 10)
-                Rectangle().fill(Color(hex: 0x3A3A3D)).frame(width: 2).frame(maxHeight: .infinity)
+                Rectangle().fill(Paleta.v2.cajaElegida).frame(width: 2).frame(maxHeight: .infinity)
             }
             .frame(width: 36)
             tarjeta
@@ -712,7 +711,7 @@ struct MiniMomento: View {
             if let f = momento.fotos.first {
                 MiniaturaCaptura(url: URL(fileURLWithPath: f), esVideo: false)
             } else {
-                Paleta.avatar(momento.id).opacity(0.55)
+                Paleta.avatar(momento.id).opacity(0.85)
                 Text(momento.titulo).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
                     .lineLimit(4).padding(8)
             }
@@ -769,7 +768,7 @@ struct CalendarioTimeline: View {
                     BotonCabecera(icono: "xmark", ayuda: "Quitar la elección", tenue: true) { modelo.elegidos = [] }
                 }
                 .padding(10)
-                .background(Paleta.v2.tarjetaEncima, in: Capsule())
+                .cristal()
                 .padding(.bottom, 16)
             }
         }
@@ -782,11 +781,14 @@ struct CalendarioTimeline: View {
 
     private func dia(_ d: DiaEstado) -> some View {
         let elegido = modelo.elegidos.contains(d.iso)
+        let intensidad = min(1, 0.35 + Double(d.cuantos) * 0.12)
+        // Sobre el azul flojo (pocos momentos) el blanco no se lee de dia.
+        let tinta: Color = d.cuantos == 0 ? Paleta.v2.gris : intensidad >= 0.6 ? Color.white : Paleta.v2.texto
         return Text(String(d.dia))
             .font(.system(size: 13, weight: d.cuantos > 0 ? .semibold : .regular).monospacedDigit())
-            .foregroundStyle(d.cuantos > 0 ? Color.white : Paleta.v2.gris)
+            .foregroundStyle(tinta)
             .frame(maxWidth: .infinity, minHeight: 36)
-            .background(d.cuantos > 0 ? Paleta.v2.acento.opacity(min(1, 0.35 + Double(d.cuantos) * 0.12)) : Paleta.v2.caja,
+            .background(d.cuantos > 0 ? Paleta.v2.acento.opacity(intensidad) : Paleta.v2.caja,
                         in: Circle())
             .overlay { if elegido { Circle().strokeBorder(Paleta.v2.naranja, lineWidth: 2) } }
             .contentShape(Circle())
@@ -913,7 +915,6 @@ struct VistaDetalleMomento: View {
                 ContentUnavailableView("Ya no está", systemImage: "clock")
             }
         }
-        .environment(\.colorScheme, .dark)
     }
 
     private func pasarMomento(_ paso: Int) {

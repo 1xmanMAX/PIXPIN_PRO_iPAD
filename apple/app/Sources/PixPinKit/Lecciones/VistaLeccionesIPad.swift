@@ -72,10 +72,10 @@ struct CuerpoLecciones: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 52, height: 52)
-                        .background(Paleta.v2.acento, in: Circle())
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .cristal(Circle(), interactivo: true, tinte: Paleta.v2.acento)
                 .padding(20)
                 .accessibilityLabel("Nueva lección")
             }
@@ -122,7 +122,6 @@ struct ListaYFichaLecciones: View {
                         ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { enHoja = false } }
                     }
             }
-            .environment(\.colorScheme, .dark)
         }
         .overlay(alignment: .bottom) {
             if let error = modelo.error {
@@ -266,7 +265,6 @@ enum HacerLeccionIPad {
                             ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                         }
                 }
-                .environment(\.colorScheme, .dark)
             }
         }
     }

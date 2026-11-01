@@ -73,7 +73,7 @@ struct VistaPinIPad: View {
 
     private var borde: Color {
         if let g = pin.grupo { return ColoresGrupo.color(g) }
-        return elegido ? Paleta.v2.acento : Color.white.opacity(0.25)
+        return elegido ? Paleta.v2.acento : Color.primary.opacity(0.2)
     }
 
     @ViewBuilder
@@ -105,7 +105,6 @@ struct VistaPinIPad: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(Paleta.v2.tarjeta)
-            .environment(\.colorScheme, .dark)
             .overlay(alignment: .bottomTrailing) { asaEsquina }
             .simultaneousGesture(TapGesture().onEnded { gestor.elegir(pin) })
         }
@@ -206,10 +205,15 @@ struct VistaPinIPad: View {
     }
 }
 
-/// La barra comun del pin (`pin-barra.png` de Windows): oscura y plana.
+/// La barra comun del pin (`pin-barra.png` de Windows), de cristal. En el
+/// iPhone, lo esencial a la vista (copiar, anotar, «⋯», minimizar y cerrar);
+/// el zoom, sacar texto y al chat pasan al «⋯».
 struct BarraPinIPad: View {
     @ObservedObject var pin: PinIPad
     @ObservedObject var gestor: GestorPinesIPad
+    @Environment(\.horizontalSizeClass) private var clase
+
+    private var compacta: Bool { clase == .compact }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -223,7 +227,10 @@ struct BarraPinIPad: View {
                     .disabled(!paginas.haySiguiente)
                 separador
             }
-            if pin.esImagen {
+            if pin.esImagen && compacta {
+                boton("doc.on.doc", "Copiar") { gestor.copiar(pin) }
+                boton("pencil", "Anotar") { gestor.anotar(pin) }
+            } else if pin.esImagen {
                 boton("minus", "Más pequeño") { zoom(1 / 1.25) }
                 Text("\(Int((pin.escala * 100).rounded())) %")
                     .font(.callout.monospacedDigit())
@@ -241,7 +248,7 @@ struct BarraPinIPad: View {
                 }
             }
             mas
-            asaArrastrarFuera
+            if !compacta { asaArrastrarFuera }
             separador
             boton("arrow.down.right.and.arrow.up.left", "Minimizar") { withAnimation(.snappy) { gestor.minimizar(pin) } }
             boton("xmark", "Cerrar") { withAnimation(.snappy) { gestor.cerrar(pin) } }
@@ -249,10 +256,7 @@ struct BarraPinIPad: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .foregroundStyle(Paleta.v2.texto)
-        .background(Paleta.v2.fondo.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Paleta.v2.linea))
-        .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
-        .environment(\.colorScheme, .dark)
+        .cristal(RoundedRectangle(cornerRadius: 16))
     }
 
     private var separador: some View {
@@ -285,6 +289,14 @@ struct BarraPinIPad: View {
     /// «…»: lo que no cabe en la barra.
     private var mas: some View {
         Menu {
+            if pin.esImagen && compacta {
+                Section {
+                    Button { zoom(1.25) } label: { Label("Más grande", systemImage: "plus.magnifyingglass") }
+                    Button { zoom(1 / 1.25) } label: { Label("Más pequeño", systemImage: "minus.magnifyingglass") }
+                    Button { gestor.sacarTextoDe(pin) } label: { Label("Sacar texto", systemImage: "text.viewfinder") }
+                    Button { gestor.alChat(pin) } label: { Label("Al chat", systemImage: "bubble.left") }
+                }
+            }
             if pin.paginas != nil {
                 Section("Páginas") {
                     Button { gestor.pinearPagina(de: pin) } label: {

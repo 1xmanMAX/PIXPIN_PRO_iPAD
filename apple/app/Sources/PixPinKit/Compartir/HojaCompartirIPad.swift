@@ -315,12 +315,13 @@ enum SalidasDeLaHoja {
 // MARK: - La vista
 
 private enum ColoresHoja {
-    static let fondo = Color(red: 0x1c / 255, green: 0x1d / 255, blue: 0x22 / 255)
-    static let redondel = Color(red: 0x2a / 255, green: 0x2b / 255, blue: 0x31 / 255)
-    static let encima = Color(red: 0x34 / 255, green: 0x35 / 255, blue: 0x3c / 255)
-    static let texto = Color(red: 0xe8 / 255, green: 0xe8 / 255, blue: 0xec / 255)
-    static let apagado = Color(red: 0x9a / 255, green: 0x9a / 255, blue: 0xa2 / 255)
-    static let encendido = Color(red: 0x1e / 255, green: 0x88 / 255, blue: 0xe5 / 255)
+    // De noche los de Windows; de dia, sus pares claros.
+    static let fondo = Color(claro: 0xF2F2F7, oscuro: 0x1C1D22)
+    static let redondel = Color(claro: 0xE5E5EA, oscuro: 0x2A2B31)
+    static let encima = Color(claro: 0xD9D9DF, oscuro: 0x34353C)
+    static let texto = Color(claro: 0x1C1C1E, oscuro: 0xE8E8EC)
+    static let apagado = Color(claro: 0x6B6B73, oscuro: 0x9A9AA2)
+    static let encendido = Color(hex: 0x1E88E5)
 }
 
 struct VistaHojaCompartir: View {
@@ -360,7 +361,6 @@ struct VistaHojaCompartir: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(ColoresHoja.fondo.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
         .background { atajos }
         .onAppear { modelo.cerrar = cerrar }
         .onDisappear { modelo.limpiar() }
@@ -375,6 +375,7 @@ struct VistaHojaCompartir: View {
                         VStack(spacing: 6) {
                             Image(systemName: f.simbolo)
                                 .font(.system(size: 22))
+                                .foregroundStyle(i == e.formato ? Color.white : ColoresHoja.texto)
                                 .frame(width: 60, height: 60)
                                 .background(i == e.formato ? ColoresHoja.encendido : ColoresHoja.redondel, in: Circle())
                             Text(f.nombre).font(.system(size: 12))

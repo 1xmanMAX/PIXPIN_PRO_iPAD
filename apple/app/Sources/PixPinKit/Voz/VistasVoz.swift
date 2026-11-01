@@ -215,7 +215,7 @@ struct BarraReproductor: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .cristal(RoundedRectangle(cornerRadius: 16))
         }
     }
 

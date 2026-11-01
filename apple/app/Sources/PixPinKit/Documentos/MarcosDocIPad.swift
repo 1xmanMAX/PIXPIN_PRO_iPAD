@@ -288,10 +288,10 @@ struct FichasDeMarcos: View {
                         Button { marcos.activo = false } label: { Image(systemName: "xmark") }
                             .help("Dejar de poner marcos (I)")
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.primary)
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12).frame(height: 32)
-                    .background(Capsule().fill(Color(white: 0.08, opacity: 0.9)))
+                    .cristal()
                 }
             }
             .fixedSize()

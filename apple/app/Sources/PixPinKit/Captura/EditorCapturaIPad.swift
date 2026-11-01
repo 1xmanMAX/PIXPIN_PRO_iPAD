@@ -100,6 +100,8 @@ struct EditorCapturaIPad: View {
             }
             .padding(.bottom, 10)
         }
+        // El editor de la foto va siempre oscuro (como editar en Fotos):
+        // la captura se juzga mejor sobre negro. Las barras, de cristal.
         .background(Color(hex: 0x14141A).ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .foregroundStyle(Paleta.v2.texto)
@@ -499,11 +501,65 @@ struct EditorCapturaIPad: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Paleta.v2.fondo, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Paleta.v2.linea))
+        .cristal(RoundedRectangle(cornerRadius: 18))
     }
 
-    private var barraAcciones: some View {
+    /// En el iPhone: lo principal (Copiar o Listo), «Al chat», el «⋯» con
+    /// lo demas y Descartar; en el iPad, todo a la vista.
+    @ViewBuilder private var barraAcciones: some View {
+        if clase == .compact { barraAccionesCompacta } else { barraAccionesEntera }
+    }
+
+    private var barraAccionesCompacta: some View {
+        HStack(spacing: 8) {
+            if case let .anotarPin(devolver) = modo {
+                accion("Listo", "checkmark", lleno: true) {
+                    hacer { quemada in
+                        devolver(quemada)
+                        cerrar()
+                    }
+                }
+            } else {
+                accion("Copiar", "doc.on.doc", lleno: true) { hacer(copiar) }
+            }
+            accion("Al chat", "bubble.left") { hacer { alChat = ImagenSuelta($0) } }
+                .disabled(capturador.almacen == nil)
+            Menu {
+                if modo.esPin {
+                    Button { hacer(copiar) } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                } else {
+                    Button {
+                        hacer { quemada in
+                            cerrar()
+                            GestorPinesIPad.compartido.pinear(imagen: quemada)
+                        }
+                    } label: { Label("Pinear", systemImage: "pin") }
+                }
+                Button { hacer { textoDe = ImagenSuelta($0) } } label: { Label("Texto", systemImage: "textformat") }
+                if !modo.esPin {
+                    Button { hacer(guardarEnGaleria) } label: {
+                        Label("Guardar en la galería", systemImage: "photo.on.rectangle")
+                    }
+                    Button { hacer(guardarEnFotos) } label: { Label("Guardar en Fotos", systemImage: "photo") }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: 44, height: 44)
+                    .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("Más")
+            Button("Descartar") { cerrar() }
+                .foregroundStyle(Paleta.v2.gris)
+                .padding(.horizontal, 6)
+        }
+        .buttonStyle(.plain)
+        .font(.body.weight(.medium))
+        .padding(8)
+        .cristal(RoundedRectangle(cornerRadius: 18))
+        .disabled(trabajando)
+    }
+
+    private var barraAccionesEntera: some View {
         HStack(spacing: 8) {
             if case let .anotarPin(devolver) = modo {
                 accion("Listo", "checkmark", lleno: true) {
@@ -556,8 +612,7 @@ struct EditorCapturaIPad: View {
         .buttonStyle(.plain)
         .font(.body.weight(.medium))
         .padding(8)
-        .background(Paleta.v2.fondo, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Paleta.v2.linea))
+        .cristal(RoundedRectangle(cornerRadius: 18))
         .disabled(trabajando)
     }
 
@@ -653,8 +708,7 @@ struct EditorCapturaIPad: View {
         .buttonStyle(.plain)
         .font(.body.weight(.medium))
         .padding(8)
-        .background(Paleta.v2.fondo, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Paleta.v2.linea))
+        .cristal(RoundedRectangle(cornerRadius: 18))
     }
 
     private func accion(_ titulo: String, _ icono: String, lleno: Bool = false,

@@ -1,9 +1,9 @@
 // **La barra de arriba comun** de Galeria, Tareas, Lecciones, Timeline y
 // Buscar, como `cabecera.rs` de Windows y `Cabecera.swift` del Mac: 64 de
-// alto en #1C1C1E con una linea blanca al 7 % debajo; el titulo (17,
-// negrita) y su subtitulo (12, gris) a la izquierda, el buscador justo
-// despues (hasta 520) y los botones propios de cada seccion a la derecha
-// (40 de alto, radio 10, #2C2C2E).
+// alto en el fondo de `Paleta.v2` (#1C1C1E de noche, #F2F2F7 de dia) con
+// una linea fina debajo; el titulo (17, negrita) y su subtitulo (12, gris)
+// a la izquierda, el buscador justo despues (hasta 520) y los botones
+// propios de cada seccion a la derecha (40 de alto, pastillas de cristal).
 //
 // En el iPad no hay ventanas que cerrar ni arrastrar: es la cabecera de la
 // seccion (la barra lateral hace de bandeja). Mismos nombres que en el Mac
@@ -99,7 +99,6 @@ public struct Cabecera<Botones: View>: View {
         .overlay(alignment: .bottom) {
             Paleta.v2.linea.frame(height: 1)
         }
-        .environment(\.colorScheme, .dark)
     }
 
     private var entera: some View {
@@ -136,7 +135,6 @@ public struct Cabecera<Botones: View>: View {
         .overlay(alignment: .bottom) {
             Paleta.v2.linea.frame(height: 1)
         }
-        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -181,10 +179,10 @@ struct CajaBuscador: View {
         .padding(.leading, 12)
         .padding(.trailing, 6)
         .frame(height: 40)
-        .background(Color(hex: 0x2A2A2D), in: RoundedRectangle(cornerRadius: 10))
+        .background(Paleta.v2.tarjeta, in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(foco ? Paleta.v2.acento : Color.white.opacity(0.1), lineWidth: 1)
+                .strokeBorder(foco ? Paleta.v2.acento : Color.primary.opacity(0.1), lineWidth: 1)
         }
         .onAppear { if buscador.enfocar { foco = true } }
         .background {
@@ -207,13 +205,14 @@ struct Chapa: View {
             .foregroundStyle(Paleta.v2.cuerpo)
             .padding(.horizontal, 5)
             .frame(height: 20)
-            .background(Color(hex: 0x2E2E31), in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .background(Color(claro: 0xE5E5EA, oscuro: 0x2E2E31), in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
     }
 }
 
 /// Un boton propio de la seccion en la barra: icono y rotulo (o solo
-/// icono, cuadrado), 40 de alto, #2C2C2E; encendido, azul lleno. `tenue`:
+/// icono, redondo), 40 de alto, en una pastilla de cristal (Liquid Glass en
+/// iOS 26, material en iOS 18); encendido, cristal tenido de azul. `tenue`:
 /// sin fondo.
 public struct BotonCabecera: View {
     let icono: String?
@@ -240,12 +239,6 @@ public struct BotonCabecera: View {
         self.accion = accion
     }
 
-    private var fondo: Color {
-        if activo { return Paleta.v2.azulLleno }
-        if tenue { return .clear }
-        return Paleta.v2.caja
-    }
-
     public var body: some View {
         Button(action: accion) {
             HStack(spacing: 8) {
@@ -261,14 +254,29 @@ public struct BotonCabecera: View {
             .foregroundStyle(activo ? Color.white : tenue ? Paleta.v2.gris : Paleta.v2.texto)
             .padding(.horizontal, rotuloVisible.isEmpty ? 0 : 14)
             .frame(minWidth: 40, minHeight: 40)
-            .background(fondo, in: RoundedRectangle(cornerRadius: 10))
-            .opacity(habilitado ? 1 : 0.4)
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .modifier(FondoBotonCabecera(activo: activo, tenue: tenue))
+        .opacity(habilitado ? 1 : 0.4)
         .hoverEffect(.highlight)
         .help(ayuda)
         .accessibilityLabel(ayuda)
+    }
+}
+
+/// El fondo de `BotonCabecera`: nada si es tenue; si no, cristal (tenido de
+/// azul si esta encendido).
+private struct FondoBotonCabecera: ViewModifier {
+    let activo: Bool
+    let tenue: Bool
+
+    func body(content: Content) -> some View {
+        if tenue && !activo {
+            content
+        } else {
+            content.cristal(Capsule(), interactivo: true, tinte: activo ? Paleta.v2.azulLleno : nil)
+        }
     }
 }
 
@@ -307,8 +315,8 @@ public struct SegmentosCabecera<Valor: Hashable>: View {
 }
 
 public extension View {
-    /// **Una seccion de la barra comun**, como las ventanas de Windows:
-    /// oscura siempre (aunque el iPad vaya en claro), con el fondo #1C1C1E.
+    /// **Una seccion de la barra comun**, como las ventanas de Windows, con
+    /// el fondo de `Paleta.v2` (sigue al modo claro u oscuro del sistema).
     /// La barra de navegacion del sistema se queda (fina y del mismo color)
     /// para el boton de la barra lateral; el titulo lo pone la `Cabecera`.
     func ventanaConCabecera() -> some View {
@@ -316,8 +324,6 @@ public extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Paleta.v2.fondo, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .environment(\.colorScheme, .dark)
     }
 }
 
@@ -348,9 +354,7 @@ struct AvisoAbajo: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 44)
-        .background(esError ? Paleta.v2.rojo.opacity(0.35) : Paleta.v2.tarjetaEncima, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
-        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+        .cristal(tinte: esError ? Paleta.v2.rojo.opacity(0.35) : nil)
         .padding(.bottom, 16)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

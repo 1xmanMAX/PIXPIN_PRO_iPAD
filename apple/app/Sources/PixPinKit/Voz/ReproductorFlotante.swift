@@ -85,7 +85,6 @@ struct CapaReproductorFlotante: View {
             HStack {
                 BarraReproductor()
                     .frame(maxWidth: 460)
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
                     .offset(x: f.desplazado.width + arrastre.width, y: f.desplazado.height + arrastre.height)
                     .gesture(DragGesture(minimumDistance: 8)
                         .updating($arrastre) { g, estado, _ in estado = g.translation }

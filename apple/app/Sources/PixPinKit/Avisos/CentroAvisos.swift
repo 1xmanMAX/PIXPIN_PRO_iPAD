@@ -493,8 +493,6 @@ struct TarjetaAviso: View {
             }
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+        .cristal(RoundedRectangle(cornerRadius: 14))
     }
 }

@@ -51,6 +51,8 @@ struct TemaBarraLienzo {
     let separador: Color
     let menuElegida: Color
     let menuIconoElegido: Color
+    /// Si es el tema oscuro: el cristal de la isla se pone del mismo modo.
+    var esOscuro = false
 
     static func hex(_ v: UInt32) -> Color {
         Color(.sRGB, red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255,
@@ -65,23 +67,24 @@ struct TemaBarraLienzo {
     static let oscuro = TemaBarraLienzo(
         isla: hex(0x232329), icono: hex(0xe3e3e8), hover: hex(0x2e2d39), activoFondo: hex(0x403e6a),
         activoIcono: hex(0xe0dfff), tecla: hex(0x7a7a7a), separador: hex(0x2e2d39),
-        menuElegida: hex(0x4f4d6f), menuIconoElegido: hex(0xb2aeff))
+        menuElegida: hex(0x4f4d6f), menuIconoElegido: hex(0xb2aeff), esOscuro: true)
 
     @MainActor static func de(_ modelo: ModeloEditorLienzo) -> TemaBarraLienzo {
         modelo.verOscuro ? oscuro : claro
     }
 }
 
-/// La isla de Excalidraw: fondo, esquinas de 8 y su sombra suave.
+/// La isla de la barra: de cristal (Liquid Glass en iOS 26, material en
+/// iOS 18) con las esquinas redondeadas. El cristal toma el modo del tema
+/// del lienzo (claro sobre papel claro, oscuro sobre papel oscuro o con la
+/// luna puesta), asi los iconos del tema se leen siempre.
 struct IslaLienzo: ViewModifier {
     let tema: TemaBarraLienzo
 
     func body(content: Content) -> some View {
         content
-            .background(tema.isla, in: RoundedRectangle(cornerRadius: MedidasBarraLienzo.radio))
-            .shadow(color: .black.opacity(0.17), radius: 0.5)
-            .shadow(color: .black.opacity(0.08), radius: 1.5)
-            .shadow(color: .black.opacity(0.05), radius: 7, y: 7)
+            .cristal(RoundedRectangle(cornerRadius: MedidasBarraLienzo.radio + 6))
+            .environment(\.colorScheme, tema.esOscuro ? .dark : .light)
     }
 }
 

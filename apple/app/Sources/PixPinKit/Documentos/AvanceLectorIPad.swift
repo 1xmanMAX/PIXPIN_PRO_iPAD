@@ -93,15 +93,13 @@ struct BarraAvanceIPad: View {
                 }
                 Text(avance.quedan)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color(white: 0.78))
+                    .foregroundStyle(.secondary)
                     .fixedSize()
             }
-            .foregroundStyle(Color(red: 0.96, green: 0.96, blue: 0.97))
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color(red: 0.118, green: 0.118, blue: 0.125, opacity: 0.95),
-                        in: RoundedRectangle(cornerRadius: 20))
-            .environment(\.colorScheme, .dark)
+            .cristal(RoundedRectangle(cornerRadius: 22))
         }
     }
 

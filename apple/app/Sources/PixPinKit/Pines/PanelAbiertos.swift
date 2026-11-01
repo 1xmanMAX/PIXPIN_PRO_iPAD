@@ -240,8 +240,7 @@ struct VistaPinesAbiertos: View {
         .frame(maxHeight: 620)
         .background(Paleta.v2.fondo, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Paleta.v2.linea))
-        .shadow(color: .black.opacity(0.35), radius: 18)
-        .environment(\.colorScheme, .dark)
+        .shadow(color: .black.opacity(0.25), radius: 18)
     }
 
     private func fila(_ f: FilaPin) -> some View {

@@ -408,8 +408,7 @@ struct MenuBarraNotaIPad: View {
                 .padding(.horizontal, 12).frame(height: 28)
         }
         .frame(width: 260)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
+        .cristal(RoundedRectangle(cornerRadius: 14))
     }
 
     static func icono(_ clave: String) -> String {

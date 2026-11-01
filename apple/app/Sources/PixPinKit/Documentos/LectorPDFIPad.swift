@@ -736,7 +736,12 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private func ponerFondo() {
         vistaPDF.backgroundColor = ModoNoche.compartido.activo
             ? UIColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 1)
-            : UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
+            : UIColor { rasgos in
+                // Alrededor de las hojas: gris oscuro de noche, gris claro de dia.
+                rasgos.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
+                    : UIColor(red: 0.88, green: 0.88, blue: 0.9, alpha: 1)
+            }
     }
 
     /// **El modo noche** (luna/sol de la barra): PDFKit guarda lo ya pintado
@@ -1484,7 +1489,7 @@ private struct CuerpoLectorIPad: View {
                     Button { modelo.completa = false } label: {
                         Image(systemName: "arrow.down.right.and.arrow.up.left")
                             .padding(10)
-                            .background(.regularMaterial, in: Circle())
+                            .cristal(Circle())
                     }
                     .help("Salir de pantalla completa")
                     .padding(.trailing, 14)
@@ -1502,11 +1507,10 @@ private struct CuerpoLectorIPad: View {
             if let nota = modelo.nota {
                 Text(nota)
                     .font(.system(size: 14))
-                    .foregroundStyle(Color(red: 0.96, green: 0.96, blue: 0.97))
+                    .foregroundStyle(Color.primary)
                     .padding(.horizontal, 14)
                     .frame(height: 36)
-                    .background(Color(red: 0.118, green: 0.118, blue: 0.125, opacity: 0.95),
-                                in: RoundedRectangle(cornerRadius: 12))
+                    .cristal()
                     .padding(.top, modelo.completa ? 12 : 66 + AltoBarraVisor.extra(clase))
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -1528,7 +1532,7 @@ private struct CuerpoLectorIPad: View {
                 } else if modelo.maquetando {
                     Label("Maquetando…", systemImage: "hourglass").font(.caption)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
+                        .cristal(Capsule())
                 }
                 if modelo.miniaturas, !modelo.completa {
                     MiniaturasPDFIPad(controlador: c)
@@ -1717,7 +1721,7 @@ private struct BarraVozIPad: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
+        .cristal()
     }
 }
 
@@ -1728,7 +1732,7 @@ struct TiraEmojisMarca: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text("Elige un marcador").font(.caption).foregroundStyle(Color(white: 0.78))
+            Text("Elige un marcador").font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 2) {
                 ForEach(Array(emojisDeMarcas().enumerated()), id: \.offset) { _, e in
                     Button { elegir(e) } label: {
@@ -1740,11 +1744,10 @@ struct TiraEmojisMarca: View {
                     Image(systemName: "xmark").frame(width: 32, height: 40)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color(white: 0.8))
+                .foregroundStyle(.secondary)
             }
         }
         .padding(8)
-        .background(Paleta.v2.fondo.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
-        .environment(\.colorScheme, .dark)
+        .cristal(RoundedRectangle(cornerRadius: 18))
     }
 }

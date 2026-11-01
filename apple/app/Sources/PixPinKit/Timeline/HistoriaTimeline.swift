@@ -162,6 +162,7 @@ struct VistaHistoria: View {
                 ContentUnavailableView("Ya no está", systemImage: "clock")
             }
         }
+        // El visor de la historia (fotos a pantalla completa) va siempre oscuro.
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .task(id: "\(momento?.id ?? "")/\(foto)") { await cargarFoto() }
@@ -260,8 +261,10 @@ struct VistaHistoria: View {
                     } label: { Label("Borrar", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 40, height: 40).background(.black.opacity(0.35), in: Circle())
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                 }
+                .cristal(Circle(), interactivo: true)
                 .accessibilityLabel("Más")
                 redondo("xmark", "Cerrar") { cerrar() }
             }
@@ -300,9 +303,10 @@ struct VistaHistoria: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .frame(width: 300, height: 56)
-                    .background(.black.opacity(0.45), in: Capsule())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .cristal(Capsule(), interactivo: true)
                 .accessibilityLabel("Nota de voz")
             }
         }
@@ -318,10 +322,11 @@ struct VistaHistoria: View {
     private func redondo(_ icono: String, _ rotulo: String, accion: @escaping () -> Void) -> some View {
         Button(action: accion) {
             Image(systemName: icono).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 40, height: 40).background(.black.opacity(0.35), in: Circle())
+                .frame(width: 40, height: 40)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .cristal(Circle(), interactivo: true)
         .accessibilityLabel(rotulo)
     }
 

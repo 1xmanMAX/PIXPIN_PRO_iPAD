@@ -622,7 +622,7 @@ extension Telepronter {
         guard !parrafos.isEmpty else { return false }
         let m = ModeloTelepronter(parrafos: parrafos)
         m.alTerminar = alTerminar
-        return Ventanita.abrir(nombre, alCerrar: { m.soltar() }) { cerrar in
+        return Ventanita.abrir(nombre, oscura: true, alCerrar: { m.soltar() }) { cerrar in
             VistaTelepronter(m: m).onAppear { m.cerrar = cerrar }
         }
     }

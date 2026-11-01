@@ -106,8 +106,7 @@ struct VistaAnotarConLienzo: View {
             .buttonStyle(.borderless)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.separator.opacity(0.5)))
+            .cristal()
             .padding(.horizontal, 12)
             .padding(.top, 6)
         }

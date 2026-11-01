@@ -56,8 +56,7 @@ struct RielLectorIPad: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        .cristal(RoundedRectangle(cornerRadius: 12))
     }
 
     private var herramientas: some View {
@@ -104,8 +103,7 @@ struct RielLectorIPad: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        .cristal(RoundedRectangle(cornerRadius: 12))
     }
 
     /// Los marcadores, en orden de lectura: un toque va; mantener, quitar.
@@ -133,8 +131,7 @@ struct RielLectorIPad: View {
             .padding(3)
         }
         .frame(maxHeight: 260)
-        .background(RoundedRectangle(cornerRadius: 9).fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        .cristal(RoundedRectangle(cornerRadius: 12))
     }
 }
 

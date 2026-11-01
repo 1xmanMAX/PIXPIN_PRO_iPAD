@@ -130,7 +130,6 @@ struct EditorAutomatizacion: View {
         }
         .anchoDeHoja(620, alto: 640)
         .background(Paleta.v2.fondo)
-        .environment(\.colorScheme, .dark)
         .onAppear(perform: revisar)
         .onChange(of: ficha) { revisar() }
     }
