@@ -126,6 +126,14 @@ jobs:
           path: apple/dist/PinDesk-simulador.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Subir la parte comun compilada (PixPinCoreFFI.xcframework, para abrir el proyecto en Xcode sin Rust)
+        if: ${{ !cancelled() && hashFiles('apple/PixPinCore/PixPinCoreFFI.xcframework/Info.plist') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinDesk-PixPinCoreFFI
+          path: apple/PixPinCore/PixPinCoreFFI.xcframework
+          if-no-files-found: error
+          retention-days: 30
       - name: Subir el .ipa sin firmar
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
         uses: actions/upload-artifact@v4
