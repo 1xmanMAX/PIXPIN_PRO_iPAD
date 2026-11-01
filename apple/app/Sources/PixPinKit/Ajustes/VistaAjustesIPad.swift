@@ -306,7 +306,7 @@ private struct SeccionNombreAjustes: View {
                     .disabled(sincro.ocupado)
             }
         } header: {
-            Text("Este iPad")
+            Text("Este \(claseDeEsteAparato())")
         }
         .task { if sincro.aparato == nil { await sincro.refrescar() } }
         .sheet(isPresented: $cambiando) {

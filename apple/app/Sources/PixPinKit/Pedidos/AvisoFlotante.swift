@@ -258,6 +258,8 @@ struct CapaAvisoFlotante: View {
             }
         }
         .padding(.trailing, 16)
+        // En el movil, que no se salga por la izquierda.
+        .padding(.leading, 16)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .animation(.easeOut(duration: 0.2), value: capa.tarjetas.map(\.id))
@@ -324,7 +326,8 @@ struct VistaTarjetaFlotante: View {
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 12)
-        .frame(width: AvisoFlotante.ancho)
+        // 340 en el iPad; menos si la pantalla no da (movil).
+        .frame(maxWidth: AvisoFlotante.ancho)
         .background(Paleta.proyectos.lista, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Paleta.proyectos.separador))
         .shadow(color: .black.opacity(0.22), radius: 12, y: 4)

@@ -55,8 +55,13 @@ public enum HorarioIPad {
             return
         }
         let g = GrabadoraDeClase()
-        ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 380, height: 220)) { cerrar in
+        let hoja = ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 380, height: 220)) { cerrar in
             VistaGrabadoraDeClase(g: g, cerrar: cerrar)
+        }
+        // En el movil la hoja seria de pantalla entera: a media altura.
+        if ArribaUIKit.ventana()?.traitCollection.horizontalSizeClass == .compact,
+           let s = hoja?.sheetPresentationController {
+            s.animateChanges { s.detents = [.medium()] }
         }
         g.empezar(nota)
     }
@@ -116,6 +121,21 @@ struct ReglasHorario: Equatable {
     /// El dia de la semana de hoy (0 el lunes), como los del horario.
     static func hoy(_ fecha: Date = Date(), calendario: Calendar = .current) -> Int {
         (calendario.component(.weekday, from: fecha) + 5) % 7
+    }
+
+    /// **En el movil** se ven 1 o 3 dias a la vez: el primero que se ve
+    /// para que hoy salga (con 3, hoy en medio), dentro de la semana.
+    static func primeroALaVista(hoy: Int, cuantos: Int, visibles: Int) -> Int {
+        let v = min(max(visibles, 1), max(cuantos, 1))
+        let deseado = v >= 3 ? hoy - 1 : hoy
+        return min(max(deseado, 0), max(cuantos - v, 0))
+    }
+
+    /// El primero tras pasar `paso` dias (negativo, hacia atras), sin
+    /// salirse de la semana.
+    static func mover(primero: Int, paso: Int, cuantos: Int, visibles: Int) -> Int {
+        let v = min(max(visibles, 1), max(cuantos, 1))
+        return min(max(primero + paso, 0), max(cuantos - v, 0))
     }
 
     /// El minuto del dia de ahora.
@@ -305,6 +325,11 @@ struct VistaHorarioIPad: View {
     @State private var editando: EdicionHorario?
     @ObservedObject private var calendario = CalendarioDelIPad.compartido
     @Environment(\.horizontalSizeClass) private var clase
+    /// En el movil: cuantos dias se ven a la vez (1 o 3), el primero que se
+    /// ve (`nil`: el de hoy) y si la lista de asignaturas esta abierta.
+    @AppStorage("PixPinHorarioDiasMovil") private var diasMovil = 3
+    @State private var primeroMovil: Int?
+    @State private var verAsignaturas = false
     /// El alto de la chapita de una tarea y lo que junta dos en una hora.
     static let altoChip: Float = 18
     static let pasoChip: UInt32 = 30
@@ -315,7 +340,12 @@ struct VistaHorarioIPad: View {
         Group {
             if clase == .compact {
                 VStack(spacing: 0) {
-                    lista.frame(height: 230)
+                    barraMovil
+                    if verAsignaturas {
+                        lista.frame(maxHeight: 260)
+                    } else {
+                        asignaturasEnFila
+                    }
                     Paleta.v2.linea.frame(height: 1)
                     rejilla
                 }
@@ -348,6 +378,98 @@ struct VistaHorarioIPad: View {
             fichaDe(ed)
         }
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in modelo.releer() }
+    }
+
+    // MARK: El movil
+
+    /// Cuantos dias se ven a la vez en el movil y desde cual.
+    private var visiblesMovil: Int { min(diasMovil == 1 ? 1 : 3, dias) }
+    private var primeroVisible: Int {
+        let v = visiblesMovil
+        let p = primeroMovil ?? ReglasHorario.primeroALaVista(hoy: ReglasHorario.hoy(), cuantos: dias, visibles: v)
+        return ReglasHorario.mover(primero: p, paso: 0, cuantos: dias, visibles: v)
+    }
+
+    /// Los dias que se ven (todos en el iPad).
+    private var ventanaDias: Range<Int> {
+        clase == .compact ? primeroVisible ..< primeroVisible + visiblesMovil : 0 ..< dias
+    }
+
+    private func pasar(_ paso: Int) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            primeroMovil = ReglasHorario.mover(primero: primeroVisible, paso: paso, cuantos: dias, visibles: visiblesMovil)
+        }
+    }
+
+    /// La barra del movil: pasar de dias, 1 o 3 dias, y abrir la lista de
+    /// asignaturas.
+    private var barraMovil: some View {
+        let lunes = lunesALaVistaHoy()
+        let v = ventanaDias
+        let nombre = { (d: Int) in "\(ReglasHorario.dias[d]) \(Self.numeroDelDia(lunes + Int64(d)))" }
+        let rotulo = v.count == 1 ? nombre(v.lowerBound) : "\(nombre(v.lowerBound))–\(nombre(v.upperBound - 1))"
+        return HStack(spacing: 6) {
+            Button { pasar(-1) } label: {
+                Image(systemName: "chevron.left").frame(width: 34, height: 34).contentShape(Rectangle())
+            }
+            .disabled(v.lowerBound == 0)
+            .accessibilityLabel("Día anterior")
+            Text(rotulo)
+                .font(.system(size: 13.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(Paleta.v2.texto)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .onTapGesture { primeroMovil = nil }
+                .accessibilityHint("Toca para volver a hoy")
+            Button { pasar(1) } label: {
+                Image(systemName: "chevron.right").frame(width: 34, height: 34).contentShape(Rectangle())
+            }
+            .disabled(v.upperBound >= dias)
+            .accessibilityLabel("Día siguiente")
+            Spacer(minLength: 4)
+            SegmentosCabecera([(1, "1 día"), (3, "3 días")], eleccion: Binding(
+                get: { diasMovil == 1 ? 1 : 3 },
+                set: { diasMovil = $0; primeroMovil = nil }))
+            BotonCabecera(icono: "list.bullet", ayuda: verAsignaturas ? "Cerrar las asignaturas" : "Asignaturas",
+                          activo: verAsignaturas) { verAsignaturas.toggle() }
+        }
+        .foregroundStyle(Paleta.v2.texto)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+    }
+
+    /// Con la lista cerrada, las asignaturas en una fila (tocar una la
+    /// elige para la semana; tambien se arrastran).
+    private var asignaturasEnFila: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(Array(modelo.asignaturas.enumerated()), id: \.element.nombre) { i, a in
+                    let color = Color(hex: a.color)
+                    Text(a.nombre)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Paleta.v2.texto)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(elegida == i ? color.opacity(0.4) : color.opacity(0.16), in: Capsule())
+                        .overlay { if elegida == i { Capsule().strokeBorder(color, lineWidth: 2) } }
+                        .contentShape(Capsule())
+                        .onTapGesture { elegida = elegida == i ? nil : i }
+                        .draggable("asignatura:\(i)") {
+                            Text(a.nombre).padding(8).background(color.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .accessibilityAddTraits(.isButton)
+                }
+                Button { verAsignaturas = true } label: {
+                    Label(modelo.asignaturas.isEmpty ? "Nueva asignatura" : "Añadir", systemImage: "plus")
+                        .font(.system(size: 13))
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(Paleta.v2.caja, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Paleta.v2.acento)
+            }
+            .padding(.horizontal, 10)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.bottom, 8)
     }
 
     // MARK: Las asignaturas
@@ -480,15 +602,26 @@ struct VistaHorarioIPad: View {
 
     private var rejilla: some View {
         GeometryReader { geo in
-            let horas: CGFloat = 50, cabecera: CGFloat = 30
-            let ancho = max(40, (geo.size.width - horas - 8) / CGFloat(dias))
+            let movil = clase == .compact
+            let horas: CGFloat = movil ? 42 : 50, cabecera: CGFloat = 30
+            let v = ventanaDias
+            let ancho = max(40, (geo.size.width - horas - 8) / CGFloat(movil ? v.count : dias))
             let r = ReglasHorario(cuantosDias: dias, anchoDia: Double(ancho), altoHora: 60)
             VStack(spacing: 0) {
                 cabeceraDias(r, horas: horas).frame(height: cabecera)
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: 0) {
                         columnaHoras(r).frame(width: horas)
-                        semana(r).frame(width: ancho * CGFloat(dias), height: CGFloat(r.altoTotal))
+                        if movil {
+                            // Solo los dias de la ventana: la semana entera
+                            // corrida a su primero y recortada.
+                            semana(r)
+                                .offset(x: -ancho * CGFloat(v.lowerBound))
+                                .frame(width: ancho * CGFloat(v.count), height: CGFloat(r.altoTotal), alignment: .leading)
+                                .clipped()
+                        } else {
+                            semana(r).frame(width: ancho * CGFloat(dias), height: CGFloat(r.altoTotal))
+                        }
                     }
                     .padding(.vertical, 10)
                     .padding(.trailing, 8)
@@ -514,9 +647,10 @@ struct VistaHorarioIPad: View {
     private func cabeceraDias(_ r: ReglasHorario, horas: CGFloat) -> some View {
         let hoy = ReglasHorario.hoy()
         let lunes = lunesALaVistaHoy()
+        let v = ventanaDias
         return HStack(spacing: 0) {
             Color.clear.frame(width: horas)
-            ForEach(0 ..< r.cuantosDias, id: \.self) { d in
+            ForEach(Array(v), id: \.self) { d in
                 Text("\(ReglasHorario.dias[d]) \(Self.numeroDelDia(lunes + Int64(d)))")
                     .font(.system(size: 13, weight: d == hoy ? .semibold : .medium))
                     .foregroundStyle(d == hoy ? Color.white : Paleta.v2.cuerpo)
@@ -527,6 +661,16 @@ struct VistaHorarioIPad: View {
             }
             Spacer(minLength: 0)
         }
+        .contentShape(Rectangle())
+        .gesture(
+            // En el movil, pasar el dedo por los dias cambia de dias.
+            DragGesture(minimumDistance: 24)
+                .onEnded { g in
+                    guard clase == .compact, abs(g.translation.width) > abs(g.translation.height) else { return }
+                    pasar(g.translation.width < 0 ? visiblesMovil : -visiblesMovil)
+                },
+            including: clase == .compact ? .all : .subviews
+        )
     }
 
     private func columnaHoras(_ r: ReglasHorario) -> some View {
@@ -574,6 +718,8 @@ struct VistaHorarioIPad: View {
                 .onTapGesture(coordinateSpace: .local) { punto in
                     guard let i = elegida else { return }
                     let dia = r.dia(enX: Double(punto.x))
+                    // (En el movil, lo que asoma de un dia que no se ve.)
+                    guard ventanaDias.contains(dia) else { return }
                     let minuto = r.minuto(enY: Double(punto.y))
                     modelo.cambiar { $0.soltar(asignatura: UInt32(i), dia: UInt8(dia), minuto: UInt32(minuto)) }
                     elegida = nil
@@ -581,7 +727,7 @@ struct VistaHorarioIPad: View {
             // Los bloques.
             // (las del domingo, solo si se ve).
             ForEach(Array(modelo.bloques.enumerated()), id: \.offset) { i, b in
-                if Int(b.dia) < r.cuantosDias { bloque(i, b, r) }
+                if Int(b.dia) < r.cuantosDias, ventanaDias.contains(Int(b.dia)) { bloque(i, b, r) }
             }
             // Las tareas con hora de la semana, encima de las clases.
             chips(r)
@@ -594,7 +740,7 @@ struct VistaHorarioIPad: View {
         }
         .frame(width: ancho * CGFloat(r.cuantosDias), height: CGFloat(r.altoTotal), alignment: .topLeading)
         .dropDestination(for: String.self) { cosas, punto in
-            guard let cosa = cosas.first else { return false }
+            guard let cosa = cosas.first, ventanaDias.contains(r.dia(enX: Double(punto.x))) else { return false }
             let dia = UInt8(r.dia(enX: Double(punto.x)))
             let minuto = r.minuto(enY: Double(punto.y))
             if cosa.hasPrefix("asignatura:"), let i = UInt32(cosa.dropFirst(11)) {
@@ -666,8 +812,9 @@ struct VistaHorarioIPad: View {
         let chips = chipsDeLaSemana(horas: conHora.map { $0.tarea.recuerda ?? 0 }, lunes: lunesALaVistaHoy(), dias: UInt8(dias),
                                     desde: UInt32(ReglasHorario.desde), hasta: UInt32(ReglasHorario.hasta),
                                     paso: Self.pasoChip)
+        let v = ventanaDias
         return ForEach(chips, id: \.indice) { c in
-            if Int(c.indice) < conHora.count {
+            if Int(c.indice) < conHora.count, v.contains(Int(c.dia)) {
                 let t = conHora[Int(c.indice)]
                 let k = cajaDeChip(xDia: Float(CGFloat(c.dia) * ancho), anchoDia: Float(ancho),
                                    y: Float(r.y(Int(c.minuto))), carril: c.carril, alto: Self.altoChip, escala: 1)

@@ -31,7 +31,7 @@ struct SeccionEsteAparato: View {
     @State private var cambiando = false
 
     var body: some View {
-        Section("Este iPad") {
+        Section("Este \(claseDeEsteAparato())") {
             LabeledContent("Nombre") {
                 HStack {
                     Text(sincro.aparato?.nombre ?? "—").textSelection(.enabled)
@@ -61,6 +61,7 @@ struct HojaNombre: View {
     @State var nombre: String
     let guardar: (String) -> Void
     @Environment(\.dismiss) private var cerrar
+    @Environment(\.horizontalSizeClass) private var clase
 
     static let tope = 40
 
@@ -86,7 +87,8 @@ struct HojaNombre: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 360)
+        // En el movil, a lo ancho que haya (360 no cabe con margenes).
+        .frame(minWidth: clase == .compact ? nil : 360, maxWidth: clase == .compact ? .infinity : nil)
         .presentationDetents([.height(220)])
     }
 
@@ -187,7 +189,7 @@ struct FilaVecino: View {
                 }
                 estado.font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
-            Spacer()
+            Spacer(minLength: 4)
             // Sin direccion se puede probar igual: se busca antes de llamar
             // (la de siempre y, si no contesta, el anuncio).
             Button(fila.direccion != nil ? "Sincronizar…" : "Probar", action: sincronizar)

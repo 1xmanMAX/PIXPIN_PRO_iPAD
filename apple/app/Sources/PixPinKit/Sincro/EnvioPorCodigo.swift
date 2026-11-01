@@ -492,7 +492,7 @@ struct VistaOferta: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .anchoDeHoja(460)
         // Cerrar la hoja de cualquier otra forma es decir que no.
         .onDisappear { pendiente.contestar(nil) }
     }
@@ -578,13 +578,10 @@ public struct VistaEnvio: View {
                         }
                         .disabled(modelo.fase != nil)
                     }
-                    HStack(spacing: 18) {
-                        Button("Recibir") { Task { await modelo.usarCodigo(codigo) } }
-                        Button("Enviarle archivos…") {
-                            archivosAQuienEspera = true
-                            eligiendoArchivos = true
-                        }
-                        Button("Enviarle un proyecto…") { eligiendoProyecto = true }
+                    // En el movil no caben en una fila: uno debajo de otro.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) { botonesConCodigo }
+                        VStack(alignment: .leading, spacing: 12) { botonesConCodigo }
                     }
                     .disabled(leerCodigoDeEnvio(texto: codigo) == nil || modelo.fase != nil)
                 } header: {
@@ -661,11 +658,21 @@ public struct VistaEnvio: View {
         }
     }
 
+    @ViewBuilder private var botonesConCodigo: some View {
+        Button("Recibir") { Task { await modelo.usarCodigo(codigo) } }
+        Button("Enviarle archivos…") {
+            archivosAQuienEspera = true
+            eligiendoArchivos = true
+        }
+        Button("Enviarle un proyecto…") { eligiendoProyecto = true }
+    }
+
     @ViewBuilder private func abierta(codigo: String, titulo: String) -> some View {
         Section {
             VStack(spacing: 10) {
                 Text(codigoDeEnvioLegible(codigo: codigo))
                     .font(.system(size: 34, weight: .semibold, design: .monospaced))
+                    .lineLimit(1).minimumScaleFactor(0.6)
                     .textSelection(.enabled)
                 if let qr = modelo.qr {
                     Image(uiImage: qr).interpolation(.none).resizable().frame(width: 220, height: 220)
@@ -738,7 +745,7 @@ struct ElegirProyecto: View {
             }
         }
         .padding(20)
-        .frame(width: 380)
+        .anchoDeHoja(380)
         .task {
             let nucleo = self.nucleo
             lista = (try? await Task.detached(priority: .userInitiated) { try nucleo.chats() }.value) ?? []

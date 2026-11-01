@@ -154,7 +154,7 @@ public struct VistaElegirSincro: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 460, idealWidth: 520, minHeight: 520)
+        .anchoDeHoja(minimo: 460, ideal: 520, altoMinimo: 520)
         // Cerrar de cualquier otro modo es cancelar: el hilo de la vuelta
         // no puede quedarse esperando.
         .onDisappear { pendiente.contestar(nil) }

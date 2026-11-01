@@ -85,6 +85,7 @@ public struct VistaTareas: View {
     public var body: some View {
         VStack(spacing: 0) {
             cabecera
+            if clase == .compact { barraCompacta }
             if vista == .horario {
                 VistaHorarioIPad(modelo: semana, tareas: modelo, dias: conDomingo ? 7 : 6,
                                  alPulsarTarea: { t in
@@ -115,7 +116,13 @@ public struct VistaTareas: View {
                 Paleta.v2.linea.frame(height: 1)
                 Group {
                     switch vista {
-                    case .kanban: TableroKanban(modelo: modelo, acciones: acciones)
+                    case .kanban:
+                        if clase == .compact {
+                            // En el movil (como Android): las columnas de lado.
+                            KanbanDeLado(modelo: modelo, acciones: acciones)
+                        } else {
+                            TableroKanban(modelo: modelo, acciones: acciones)
+                        }
                     default: RejillaTarjetas(modelo: modelo, resaltada: $resaltada, acciones: acciones)
                     }
                 }
@@ -185,7 +192,15 @@ public struct VistaTareas: View {
     /// La barra comun de Windows (`Cabecera`): el conmutador de vistas y lo
     /// propio de cada una (releer; en el Horario, «Domingo», la nota de voz
     /// de la proxima clase, el calendario del iPad y «Como texto»).
-    private var cabecera: some View {
+    @ViewBuilder private var cabecera: some View {
+        if clase == .compact {
+            cabeceraCompacta
+        } else {
+            cabeceraAncha
+        }
+    }
+
+    private var cabeceraAncha: some View {
         let compacta = clase == .compact
         return Cabecera("Tareas", subtitulo: subtitulo,
                         buscador: vista == .horario ? nil
@@ -218,6 +233,57 @@ public struct VistaTareas: View {
         }
     }
 
+    /// **En el movil** (iPhone, o el iPad muy estrecho): la barra solo con
+    /// el titulo y un boton (releer, o el «⋯» del Horario con lo suyo); el
+    /// conmutador de vistas y el buscador bajan a su fila (`barraCompacta`).
+    private var cabeceraCompacta: some View {
+        Cabecera("Tareas", subtitulo: subtitulo) {
+            if vista == .horario {
+                Menu {
+                    Toggle(isOn: $conDomingo) { Label("Domingo", systemImage: "calendar") }
+                    Button { HorarioIPad.grabarParaLaProxima(nucleo: semana.nucleo) } label: {
+                        Label("Nota de voz para la próxima clase", systemImage: "mic")
+                    }
+                    Toggle(isOn: Binding(get: { calendario.activo }, set: { _ in
+                        _ = Task<Void, Never> {
+                            await calendario.alternar()
+                            semana.releer()
+                        }
+                    })) {
+                        Label("Avisar de los eventos del calendario", systemImage: "calendar.badge.clock")
+                    }
+                    Button { horarioComoTexto = true } label: { Label("Como texto", systemImage: "pencil") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Paleta.v2.texto)
+                        .frame(width: 40, height: 40)
+                        .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .accessibilityLabel("Más")
+            } else {
+                BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer (⌘R)") { Task { await modelo.cargar() } }
+                    .keyboardShortcut("r")
+            }
+        }
+    }
+
+    /// La fila de debajo de la barra en el movil: las tres vistas a todo lo
+    /// ancho y, fuera del Horario, el buscador.
+    private var barraCompacta: some View {
+        VStack(spacing: 8) {
+            SegmentosCabecera(VistaDeTareas.todas.map { ($0, $0.rotulo) }, eleccion: eleccion)
+            if vista != .horario {
+                CajaBuscador(buscador: BuscadorCabecera($modelo.busqueda, pista: "Buscar: texto o #etiqueta"))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Paleta.v2.fondo)
+        .environment(\.colorScheme, .dark)
+    }
+
     private var subtitulo: String {
         if vista == .horario { return semana.subtitulo }
         let pendientes = modelo.listas.reduce(0) { $0 + Int($1.pendientes) }
@@ -231,7 +297,8 @@ public struct VistaTareas: View {
         HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill").foregroundStyle(Paleta.v2.acento).font(.system(size: 20))
             TextField("", text: $nueva,
-                      prompt: Text("Apuntar en el Inbox (urgente, #etiqueta, recordar a las 5)").foregroundStyle(Paleta.v2.gris))
+                      prompt: Text(clase == .compact ? "Apuntar (urgente, #etiqueta, a las 5)"
+                          : "Apuntar en el Inbox (urgente, #etiqueta, recordar a las 5)").foregroundStyle(Paleta.v2.gris))
                 .textFieldStyle(.plain)
                 .foregroundStyle(Paleta.v2.texto)
                 .submitLabel(.done)
@@ -245,7 +312,20 @@ public struct VistaTareas: View {
                 .foregroundStyle(Paleta.v2.cuerpo)
                 .accessibilityLabel("\(imagenes.count) imágenes; tocar para quitarlas")
             }
-            if !asignaturas.isEmpty {
+            if !asignaturas.isEmpty, clase == .compact {
+                // En el movil, el «donde» en un menu de icono.
+                Menu {
+                    Picker("Dónde", selection: $destino) {
+                        Text("Inbox").tag("")
+                        ForEach(asignaturas, id: \.self) { Text($0).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: destino.isEmpty ? "tray" : "tray.full")
+                        .font(.system(size: 17))
+                        .foregroundStyle(destino.isEmpty ? Paleta.v2.gris : Paleta.v2.acento)
+                }
+                .accessibilityLabel(destino.isEmpty ? "Dónde: Inbox" : "Dónde: \(destino)")
+            } else if !asignaturas.isEmpty {
                 Picker("Dónde", selection: $destino) {
                     Text("Inbox").tag("")
                     ForEach(asignaturas, id: \.self) { Text($0).tag($0) }
@@ -258,10 +338,11 @@ public struct VistaTareas: View {
             }
             .foregroundStyle(Paleta.v2.gris)
             .accessibilityLabel("Añadir imágenes a la tarea")
-            BotonCabecera(rotulo: "Apuntar", activo: true, accion: apuntar)
+            BotonCabecera(icono: clase == .compact ? "arrow.up" : nil, rotulo: clase == .compact ? "" : "Apuntar",
+                          ayuda: "Apuntar", activo: true, accion: apuntar)
                 .disabled(nueva.trimmingCharacters(in: .whitespaces).isEmpty && imagenes.isEmpty)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, clase == .compact ? 12 : 16)
         .padding(.vertical, 10)
         .background(Paleta.v2.fondo)
     }
@@ -554,6 +635,7 @@ struct RejillaTarjetas: View {
     let acciones: (TareaConLista) -> AccionesTarea
     /// Las listas con lo hecho abierto.
     @State private var abiertas: Set<String> = []
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         ScrollViewReader { lector in
@@ -575,13 +657,20 @@ struct RejillaTarjetas: View {
         }
     }
 
+    /// Las columnas de las tarjetas: en el movil, una o dos a todo lo ancho
+    /// (dos desde 320 de ancho util); en el iPad, cuadrados de 200 a 260.
+    static func columnas(compacta: Bool) -> [GridItem] {
+        compacta ? [GridItem(.adaptive(minimum: 150), spacing: 10, alignment: .top)]
+            : [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 12, alignment: .top)]
+    }
+
     private func grupo(_ l: ListaTareas) -> some View {
         let pendientes = l.tareas.filter { !$0.hecha }
         let hechas = l.tareas.filter(\.hecha)
         let clave = "\(l.chat)/\(l.mensaje)"
         return VStack(alignment: .leading, spacing: 10) {
             CabeceraLista(l: l).font(.callout)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 12, alignment: .top)],
+            LazyVGrid(columns: Self.columnas(compacta: clase == .compact),
                       alignment: .leading, spacing: 12) {
                 ForEach(pendientes, id: \.indice) { t in
                     let x = TareaConLista(lista: l, tarea: t)
@@ -705,6 +794,41 @@ struct TableroKanban: View {
                 }
             }
             .padding(12)
+        }
+    }
+}
+
+/// **El Kanban en el movil** (como Android): las columnas de lado, cada una
+/// del 85 % del ancho (se ve el borde de la siguiente), que se pasan con el
+/// dedo y encajan; cada columna baja por su cuenta.
+struct KanbanDeLado: View {
+    @ObservedObject var modelo: ModeloTareas
+    let acciones: (TareaConLista) -> AccionesTarea
+
+    /// El ancho de una columna con `ancho` de pantalla.
+    static func anchoColumna(_ ancho: CGFloat) -> CGFloat {
+        max(220, (ancho * 0.85).rounded())
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let ancho = Self.anchoColumna(geo.size.width)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(modelo.listasFiltradas, id: \.mensaje) { l in
+                        ScrollView(.vertical) {
+                            ColumnaKanban(l: l, modelo: modelo, acciones: acciones)
+                                .padding(.bottom, 12)
+                        }
+                        .frame(width: ancho, height: max(0, geo.size.height - 12))
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.top, 12)
+            }
+            .contentMargins(.horizontal, 12, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
         }
     }
 }

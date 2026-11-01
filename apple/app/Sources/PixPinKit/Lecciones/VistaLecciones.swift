@@ -13,6 +13,7 @@ public struct VentanaLecciones: View {
     @StateObject private var modelo: ModeloLecciones
     @State private var elegida: String?
     @State private var nueva = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     public init(nucleo: Nucleo) {
         _modelo = StateObject(wrappedValue: ModeloLecciones(nucleo: nucleo))
@@ -24,13 +25,20 @@ public struct VentanaLecciones: View {
             // nueva.
             Cabecera("Lecciones", subtitulo: modelo.total == 1 ? "1 lección" : "\(modelo.total) lecciones",
                      buscador: BuscadorCabecera($modelo.texto, pista: "Buscar: palabra, situación, etiqueta…")) {
-                BotonCabecera(icono: "plus", rotulo: "Nueva lección") {
+                BotonCabecera(icono: "plus", rotulo: clase == .compact ? "" : "Nueva lección",
+                              ayuda: "Nueva lección") {
                     elegida = nil
                     nueva = true
                 }
                 .keyboardShortcut("n")
             }
-            dividida
+            if clase == .compact {
+                // En el movil, sin columnas: la lista y la ficha en una hoja
+                // (`ListaYFichaLecciones`, la del iPad estrecho).
+                ListaYFichaLecciones(modelo: modelo, nueva: $nueva)
+            } else {
+                dividida
+            }
         }
         .ventanaConCabecera()
     }
@@ -207,13 +215,19 @@ struct FichaLeccionVista: View {
                 Section("Repaso") {
                     Text(textoDeRepaso(f))
                         .foregroundStyle(f.tocaRepasar ? Color.orange : Color.secondary)
-                    HStack {
-                        Button("Lo recordaba") { repasar(.recordaba) }
-                        Button("A medias") { repasar(.aMedias) }
-                        Button("Lo olvidé") { repasar(.olvide) }
-                        Spacer()
-                        Button("Volvió a pasar") { repasar(.repetida) }
+                    // En el movil no caben los cuatro en una fila: dos y dos.
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            botonesRepaso
+                            Spacer()
+                            Button("Volvió a pasar") { repasar(.repetida) }
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 16) { botonesRepaso }
+                            Button("Volvió a pasar") { repasar(.repetida) }
+                        }
                     }
+                    .buttonStyle(.borderless)
                     if f.veces > 1 {
                         Text("Pasó \(f.veces) veces").font(.caption).foregroundStyle(.secondary)
                     }
@@ -255,6 +269,12 @@ struct FichaLeccionVista: View {
         }
         .onChange(of: b.textoEntero) { _, _ in programarPropuesta() }
         .onDisappear { proponer?.cancel() }
+    }
+
+    @ViewBuilder private var botonesRepaso: some View {
+        Button("Lo recordaba") { repasar(.recordaba) }
+        Button("A medias") { repasar(.aMedias) }
+        Button("Lo olvidé") { repasar(.olvide) }
     }
 
     /// Las etiquetas propuestas, tras una pausa al escribir (sin pisar lo

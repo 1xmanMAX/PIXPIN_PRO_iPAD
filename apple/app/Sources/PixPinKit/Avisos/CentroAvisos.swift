@@ -436,6 +436,8 @@ struct VistaAvisos: View {
         .frame(maxWidth: 360)
         .padding(.top, 12)
         .padding(.trailing, 16)
+        // En el movil (375 de ancho) que no toque el borde izquierdo.
+        .padding(.leading, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .animation(.easeOut(duration: 0.2), value: modelo.avisos.map(\.id))
     }

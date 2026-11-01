@@ -20,6 +20,10 @@ struct EditorAutomatizacion: View {
     @State private var motivo: String?
     @State private var guardando = false
     @Environment(\.dismiss) private var cerrar
+    /// En el movil: el disparador en un menu, las etiquetas encima de su
+    /// campo y los botones de cada paso en un «⋯».
+    @Environment(\.horizontalSizeClass) private var clase
+    private var compacta: Bool { clase == .compact }
 
     /// Las acciones que se pueden poner en un paso (la tabla del asistente).
     private let herramientas = automatizacionHerramientas()
@@ -65,7 +69,17 @@ struct EditorAutomatizacion: View {
                             .textFieldStyle(.roundedBorder)
                     }
                     seccion("Cuándo") {
-                        SegmentosCabecera(Self.disparadores, eleccion: $ficha.disparador)
+                        if compacta {
+                            Picker("Cuándo", selection: $ficha.disparador) {
+                                ForEach(Self.disparadores.indices, id: \.self) { i in
+                                    Text(Self.disparadores[i].1).tag(Self.disparadores[i].0)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                        } else {
+                            SegmentosCabecera(Self.disparadores, eleccion: $ficha.disparador)
+                        }
                         if ficha.disparador == "a_la_hora" { cuandoALaHora }
                         Text(ayudaDisparador)
                             .font(.system(size: 12))
@@ -77,12 +91,9 @@ struct EditorAutomatizacion: View {
                         ForEach(ficha.pasos.indices, id: \.self) { i in
                             tarjetaPaso(i)
                         }
-                        HStack {
-                            Button("Añadir pedido al asistente") { ficha.pasos.append(Self.pasoAsistente()) }
-                            Button("Añadir acción") {
-                                ficha.pasos.append(PasoAutomatizacion(esAsistente: false, herramienta: "escribir_en_chat",
-                                                                      args: [], pedido: "", proyecto: nil, imagenes: []))
-                            }
+                        ViewThatFits(in: .horizontal) {
+                            HStack { botonesAnadir }
+                            VStack(alignment: .leading, spacing: 10) { botonesAnadir }
                         }
                         .disabled(ficha.pasos.count >= Self.maximoPasos)
                         Text("Variables: {captura} (la captura nueva), {resultado} (lo que contestó el paso anterior), {fecha}, {hora}, {sincro} (lo que trajo la sincronización), {nombre}.")
@@ -91,7 +102,7 @@ struct EditorAutomatizacion: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(20)
+                .padding(compacta ? 14 : 20)
             }
             HStack {
                 if let motivo {
@@ -117,11 +128,19 @@ struct EditorAutomatizacion: View {
             .padding(16)
             .overlay(alignment: .top) { Paleta.v2.linea.frame(height: 1) }
         }
-        .frame(width: 620, height: 640)
+        .anchoDeHoja(620, alto: 640)
         .background(Paleta.v2.fondo)
         .environment(\.colorScheme, .dark)
         .onAppear(perform: revisar)
         .onChange(of: ficha) { revisar() }
+    }
+
+    @ViewBuilder private var botonesAnadir: some View {
+        Button("Añadir pedido al asistente") { ficha.pasos.append(Self.pasoAsistente()) }
+        Button("Añadir acción") {
+            ficha.pasos.append(PasoAutomatizacion(esAsistente: false, herramienta: "escribir_en_chat",
+                                                  args: [], pedido: "", proyecto: nil, imagenes: []))
+        }
     }
 
     private func revisar() {
@@ -139,10 +158,10 @@ struct EditorAutomatizacion: View {
 
     /// La hora y los dias (ninguno marcado: todos).
     private var cuandoALaHora: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: compacta ? 4 : 12) {
             TextField("08:00", text: $ficha.hora)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 80)
+                .frame(width: compacta ? 64 : 80)
             ForEach(1...7, id: \.self) { d in
                 let marcado = ficha.dias.contains(UInt8(d))
                 Button(Self.dias[d - 1]) {
@@ -171,13 +190,30 @@ struct EditorAutomatizacion: View {
                     Text("Acción").tag(false)
                 }
                 .labelsHidden()
-                .frame(width: 190)
-                Spacer()
-                BotonCabecera(icono: "arrow.up", ayuda: "Subir", tenue: true) { mover(i, -1) }
-                    .disabled(i == 0)
-                BotonCabecera(icono: "arrow.down", ayuda: "Bajar", tenue: true) { mover(i, 1) }
-                    .disabled(i + 1 >= ficha.pasos.count)
-                BotonCabecera(icono: "trash", ayuda: "Quitar este paso", tenue: true) { ficha.pasos.remove(at: i) }
+                .frame(width: compacta ? nil : 190)
+                .frame(maxWidth: compacta ? 190 : nil)
+                Spacer(minLength: 0)
+                if compacta {
+                    Menu {
+                        Button { mover(i, -1) } label: { Label("Subir", systemImage: "arrow.up") }
+                            .disabled(i == 0)
+                        Button { mover(i, 1) } label: { Label("Bajar", systemImage: "arrow.down") }
+                            .disabled(i + 1 >= ficha.pasos.count)
+                        Button(role: .destructive) { ficha.pasos.remove(at: i) } label: {
+                            Label("Quitar este paso", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(Paleta.v2.gris)
+                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Más del paso \(i + 1)")
+                } else {
+                    BotonCabecera(icono: "arrow.up", ayuda: "Subir", tenue: true) { mover(i, -1) }
+                        .disabled(i == 0)
+                    BotonCabecera(icono: "arrow.down", ayuda: "Bajar", tenue: true) { mover(i, 1) }
+                        .disabled(i + 1 >= ficha.pasos.count)
+                    BotonCabecera(icono: "trash", ayuda: "Quitar este paso", tenue: true) { ficha.pasos.remove(at: i) }
+                }
             }
             if paso.wrappedValue.esAsistente {
                 TextField("Resume mis tareas pendientes", text: paso.pedido, axis: .vertical)
@@ -227,11 +263,7 @@ struct EditorAutomatizacion: View {
                     paso.wrappedValue.args.append(ArgAutomatizacion(nombre: p.nombre, valor: nuevo))
                 }
             })
-        return HStack(alignment: .firstTextBaseline) {
-            Text(p.nombre + (p.obligatorio ? " *" : ""))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Paleta.v2.cuerpo)
-                .frame(width: 110, alignment: .trailing)
+        return conEtiqueta(p.nombre + (p.obligatorio ? " *" : "")) {
             if p.opciones.isEmpty {
                 TextField(p.descripcion, text: valor)
                     .textFieldStyle(.roundedBorder)
@@ -246,11 +278,7 @@ struct EditorAutomatizacion: View {
     }
 
     private func campoProyecto(_ paso: Binding<PasoAutomatizacion>) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("chat")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Paleta.v2.cuerpo)
-                .frame(width: 110, alignment: .trailing)
+        conEtiqueta("chat") {
             TextField("nombre del chat (vacío: el de siempre)", text: Binding(
                 get: { paso.wrappedValue.proyecto ?? "" },
                 set: { paso.wrappedValue.proyecto = $0.isEmpty ? nil : $0 }))
@@ -259,11 +287,7 @@ struct EditorAutomatizacion: View {
     }
 
     private func campoImagenes(_ paso: Binding<PasoAutomatizacion>) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("imágenes")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Paleta.v2.cuerpo)
-                .frame(width: 110, alignment: .trailing)
+        conEtiqueta("imágenes") {
             TextField("{captura} o rutas, separadas por comas", text: Binding(
                 // Tal cual se escribe (con sus espacios): el nucleo recorta y
                 // quita las vacias al guardar.
@@ -273,6 +297,26 @@ struct EditorAutomatizacion: View {
                         : t.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
                 }))
                 .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    /// Un campo con su etiqueta: a la izquierda (110) en el iPad, encima en
+    /// el movil.
+    @ViewBuilder
+    private func conEtiqueta(_ texto: String, @ViewBuilder _ campo: () -> some View) -> some View {
+        let etiqueta = Text(texto)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Paleta.v2.cuerpo)
+        if compacta {
+            VStack(alignment: .leading, spacing: 4) {
+                etiqueta
+                campo()
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                etiqueta.frame(width: 110, alignment: .trailing)
+                campo()
+            }
         }
     }
 

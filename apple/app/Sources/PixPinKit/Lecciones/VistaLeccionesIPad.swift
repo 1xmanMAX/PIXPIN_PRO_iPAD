@@ -32,12 +32,16 @@ public struct VistaLeccionesIPad: View {
 struct CuerpoLeccionesConCabecera: View {
     @ObservedObject var modelo: ModeloLecciones
     @State private var nueva = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         VStack(spacing: 0) {
             Cabecera("Lecciones", subtitulo: modelo.total == 1 ? "1 lección" : "\(modelo.total) lecciones",
-                     buscador: BuscadorCabecera($modelo.texto, pista: "Buscar: palabra, situación, etiqueta…")) {
-                BotonCabecera(icono: "plus", rotulo: "Nueva lección") { nueva = true }
+                     buscador: BuscadorCabecera($modelo.texto, pista: clase == .compact ? "Buscar"
+                         : "Buscar: palabra, situación, etiqueta…")) {
+                // En el movil, solo el «+» (no cabe el rotulo).
+                BotonCabecera(icono: "plus", rotulo: clase == .compact ? "" : "Nueva lección",
+                              ayuda: "Nueva lección") { nueva = true }
                     .keyboardShortcut("n")
             }
             ListaYFichaLecciones(modelo: modelo, nueva: $nueva)
@@ -135,6 +139,7 @@ struct ListaYFichaLecciones: View {
                     FilaLeccion(leccion: l)
                         .tag(l.id)
                         .listRowBackground(elegida == l.id ? Paleta.v2.cajaElegida : Paleta.v2.tarjeta)
+                        .modifier(TocarEnMovil(activo: estrecha) { elegida = l.id })
                         .onAppear {
                             if l.id == modelo.lecciones.last?.id {
                                 Task { await modelo.cargarMas() }
@@ -194,6 +199,21 @@ struct ListaYFichaLecciones: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+}
+
+/// En el movil, tocar la fila abre su ficha (en la hoja) sin depender de la
+/// seleccion de la lista.
+private struct TocarEnMovil: ViewModifier {
+    let activo: Bool
+    let accion: () -> Void
+
+    func body(content: Content) -> some View {
+        if activo {
+            content.contentShape(Rectangle()).onTapGesture(perform: accion)
+        } else {
+            content
+        }
     }
 }
 

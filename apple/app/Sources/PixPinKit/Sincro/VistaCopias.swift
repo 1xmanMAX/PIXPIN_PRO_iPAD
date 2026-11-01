@@ -204,7 +204,7 @@ public struct VistaCopias: View {
             }
             .padding(12)
         }
-        .frame(minWidth: 480, minHeight: 460)
+        .anchoDeHoja(minimo: 480, altoMinimo: 460)
         .task { await modelo.cargar() }
         .alert("¿Volver a esta copia?", isPresented: Binding(
             get: { modelo.preguntando != nil },

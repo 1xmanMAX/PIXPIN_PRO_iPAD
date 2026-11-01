@@ -154,10 +154,11 @@ struct CuerpoSincro: View {
             estado
 
             SeccionEsteAparato(sincro: sincro)
-            // iOS solo da «iPad» como nombre: con dos iPad no se distinguen.
-            if sincro.aparato?.nombre == "iPad" {
+            // iOS solo da «iPad» (o «iPhone») como nombre: con dos no se
+            // distinguen.
+            if sincro.aparato?.nombre == claseDeEsteAparato() {
                 Section {
-                    Label("Ponle un nombre a este iPad (Cambiar…): así lo reconocerás en el PC, el Mac y el móvil.",
+                    Label("Ponle un nombre a este \(claseDeEsteAparato()) (Cambiar…): así lo reconocerás en el PC, el Mac y el móvil.",
                           systemImage: "info.circle")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -211,7 +212,7 @@ struct CuerpoSincro: View {
             }
             if !sincro.presencia {
                 Label("«Dejarse encontrar» está apagado en Ajustes: desde aquí puedes sincronizar, "
-                    + "pero tus otros aparatos no encontrarán este iPad.", systemImage: "eye.slash")
+                    + "pero tus otros aparatos no encontrarán este \(claseDeEsteAparato()).", systemImage: "eye.slash")
                     .foregroundStyle(Paleta.v2.naranja)
             }
             if sincro.codigoLegible == nil, sincro.hayCompartidos, sincro.presencia {
@@ -245,7 +246,7 @@ struct CuerpoSincro: View {
         } header: {
             Text("Estado")
         } footer: {
-            Text("En el iPad se sincroniza mientras PixPin está abierto: al volver a la app se pone al día con quien esté en la Wi‑Fi.")
+            Text("En el \(claseDeEsteAparato()) se sincroniza mientras PixPin está abierto: al volver a la app se pone al día con quien esté en la Wi‑Fi.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -298,8 +299,9 @@ struct CuerpoSincro: View {
                 HStack(spacing: 14) {
                     Text(legible)
                         .font(.system(.title2, design: .monospaced).weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .textSelection(.enabled)
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button {
                         UIPasteboard.general.string = legible
                         copiado = true
@@ -453,23 +455,27 @@ private struct FilaMasSincro: View {
 struct HojaQRGrupo: View {
     let legible: String
     @Environment(\.dismiss) private var cerrar
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
                 if let qr = imagenQR(legible, lado: 300) {
+                    // Hasta 300, menos en el movil (que quepa con margenes).
                     Image(uiImage: qr).interpolation(.none).resizable()
-                        .frame(width: 300, height: 300)
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: 300, maxHeight: 300)
                         .padding(12)
                         .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
                 }
                 Text(legible)
                     .font(.system(.title, design: .monospaced).weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.6)
                     .textSelection(.enabled)
                 Text("En el otro aparato: Sincronizar › Unirse a un grupo › Escanear el QR. O escribe el código.")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            .padding(30)
+            .padding(clase == .compact ? 16 : 30)
             .navigationTitle("Código del grupo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -488,6 +494,7 @@ struct SeccionDireccionesRecordadas: View {
     @State private var abierta = false
     @State private var probadas: [String: Bool] = [:]
     @State private var probando: Set<String> = []
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         Section {
@@ -509,12 +516,25 @@ struct SeccionDireccionesRecordadas: View {
                                 .foregroundStyle(si ? Paleta.v2.verde : .secondary)
                                 .accessibilityLabel(si ? "Contesta" : "No contesta")
                         }
-                        Button("Probar") { probar(d) }
+                        if clase == .compact {
+                            // En el movil no caben los dos botones: un «⋯».
+                            Menu {
+                                Button("Probar") { probar(d) }
+                                Button("Olvidar", role: .destructive) { olvidar(d) }
+                            } label: {
+                                Image(systemName: "ellipsis.circle").font(.title3)
+                                    .frame(width: 36, height: 36).contentShape(Rectangle())
+                            }
                             .disabled(probando.contains(d.id))
-                        // Una direccion vieja (otra Wi‑Fi, un aparato que ya
-                        // no esta): se quita de `sincro/direcciones.txt`.
-                        Button("Olvidar", role: .destructive) { olvidar(d) }
-                            .disabled(probando.contains(d.id))
+                            .accessibilityLabel("Probar u olvidar")
+                        } else {
+                            Button("Probar") { probar(d) }
+                                .disabled(probando.contains(d.id))
+                            // Una direccion vieja (otra Wi‑Fi, un aparato que
+                            // ya no esta): se quita de `sincro/direcciones.txt`.
+                            Button("Olvidar", role: .destructive) { olvidar(d) }
+                                .disabled(probando.contains(d.id))
+                        }
                     }
                 }
             }

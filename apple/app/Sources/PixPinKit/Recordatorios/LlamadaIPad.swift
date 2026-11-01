@@ -342,11 +342,24 @@ final class ModeloLlamada: ObservableObject {
 struct VistaLlamada: View {
     @ObservedObject var m: ModeloLlamada
     private let texto = Color(hex: 0xF5F5F7)
+    /// En el movil la llamada ocupa la pantalla (como en Android).
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
+            if clase == .compact {
+                fondo.ignoresSafeArea()
+            } else {
+                Color.black.opacity(0.45).ignoresSafeArea()
+            }
             tarjeta
+        }
+    }
+
+    private var fondo: some View {
+        VStack(spacing: 0) {
+            Color(hex: 0x101A33).frame(height: 296)
+            Color(hex: 0x05070F)
         }
     }
 
@@ -383,14 +396,10 @@ struct VistaLlamada: View {
             }
             redondos.padding(.bottom, 30)
         }
-        .frame(width: 360, height: 560)
-        .background(
-            VStack(spacing: 0) {
-                Color(hex: 0x101A33).frame(height: 296)
-                Color(hex: 0x05070F)
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .frame(width: clase == .compact ? nil : 360, height: clase == .compact ? nil : 560)
+        .frame(maxWidth: clase == .compact ? .infinity : nil, maxHeight: clase == .compact ? .infinity : nil)
+        .background { if clase != .compact { fondo } }
+        .clipShape(RoundedRectangle(cornerRadius: clase == .compact ? 0 : 22))
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)

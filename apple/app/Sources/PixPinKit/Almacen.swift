@@ -34,6 +34,13 @@ public func nombreDeEsteAparato() -> String {
     return UIDevice.current.name
 }
 
+/// «iPad» o «iPhone» (para «Este iPad» / «Este iPhone»): es del aparato, no
+/// del ancho de la ventana.
+@MainActor
+public func claseDeEsteAparato() -> String {
+    UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad"
+}
+
 /// Lo que el `Almacen` avisa a otras partes de la app sin depender de ellas:
 /// el asistente contesta lo que llega a su chat y los PDF se aligeran. Las
 /// pone la app al arrancar; sin ellas, no pasa nada.
