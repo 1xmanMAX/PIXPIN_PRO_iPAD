@@ -79,7 +79,14 @@ struct ColumnaDerecha: View {
 
     var body: some View {
         let s = nav.seccion ?? .proyectos
-        if s.seEmpuja || s.tienePilaPropia {
+        if s.seEmpuja {
+            // Con su propia cabecera: sin la barra del sistema (ni el titulo
+            // repetido) y con su «‹» en la cabecera, de vuelta al chat.
+            ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
+                .environment(\.volverDeLaPila, { nav.seccion = .proyectos })
+                .toolbar(.hidden, for: .navigationBar)
+                .id(s)
+        } else if s.tienePilaPropia {
             ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
                 .id(s)
         } else {

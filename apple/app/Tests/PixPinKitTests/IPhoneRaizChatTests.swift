@@ -55,6 +55,17 @@ final class IPhoneRaizChatTests: XCTestCase {
         XCTAssertTrue(Seccion.allCases.allSatisfy { !($0.seEmpuja && $0.tienePilaPropia) })
     }
 
+    func testLasEmpujadasTraenSuCabeceraConElVolver() {
+        // Todas las de Funciones esconden la barra del sistema: el «‹» va en
+        // su `Cabecera`, sin titulo repetido.
+        for s in Seccion.allCases where s.seEmpuja {
+            XCTAssertTrue(s.traeCabeceraPropia, "\(s)")
+        }
+        // Ajustes y Aparatos llevan su barra (en su hoja).
+        XCTAssertFalse(Seccion.ajustes.traeCabeceraPropia)
+        XCTAssertFalse(Seccion.aparatos.traeCabeceraPropia)
+    }
+
     func testLaPilaSaleDelChatYLaSeccion() {
         XCTAssertEqual(PasoPrincipal.camino(seccion: .proyectos, chat: nil), [])
         XCTAssertEqual(PasoPrincipal.camino(seccion: nil, chat: "a"), [.chat("a")])

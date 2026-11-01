@@ -36,6 +36,9 @@ public struct Cabecera<Botones: View>: View {
     let buscador: BuscadorCabecera?
     let botones: Botones
     @Environment(\.horizontalSizeClass) private var clase
+    /// Empujada en una pila (o en la columna de la derecha del iPad): el
+    /// «‹» de volver va aqui, a la izquierda del titulo, en la misma fila.
+    @Environment(\.volverDeLaPila) private var volver
 
     public init(_ titulo: String, subtitulo: String = "", buscador: BuscadorCabecera? = nil,
                 @ViewBuilder botones: () -> Botones) {
@@ -72,14 +75,24 @@ public struct Cabecera<Botones: View>: View {
         .truncationMode(.tail)
     }
 
+    /// El «‹» de volver, de cristal, si la pantalla esta empujada.
+    @ViewBuilder private func botonVolver(margen: CGFloat) -> some View {
+        if let volver {
+            BotonDeCristal("chevron.left", ayuda: "Volver", accion: volver)
+                .keyboardShortcut("[", modifiers: .command)
+                .padding(.leading, margen)
+        }
+    }
+
     /// **En el iPhone** (o una ventana estrecha): el titulo y los botones
     /// arriba; el buscador, si lo hay, en su fila debajo (no caben juntos).
     private var compacta: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                botonVolver(margen: 12)
                 titulos
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 16)
+                    .padding(.leading, volver == nil ? 16 : 2)
                 HStack(spacing: 8) {
                     botones
                 }
@@ -103,20 +116,10 @@ public struct Cabecera<Botones: View>: View {
 
     private var entera: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(titulo)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Paleta.v2.texto)
-                if !subtitulo.isEmpty {
-                    Text(subtitulo)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Paleta.v2.gris)
-                }
-            }
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(width: anchoTitulo, alignment: .leading)
-            .padding(.leading, 20)
+            botonVolver(margen: 16)
+            titulos
+                .frame(width: anchoTitulo, alignment: .leading)
+                .padding(.leading, volver == nil ? 20 : 12)
             if let buscador {
                 CajaBuscador(buscador: buscador)
                     .frame(minWidth: 120, maxWidth: 520)
@@ -314,11 +317,28 @@ public struct SegmentosCabecera<Valor: Hashable>: View {
     }
 }
 
+private struct ClaveVolverDeLaPila: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+public extension EnvironmentValues {
+    /// **Volver de la pila**: lo pone la raiz en las pantallas empujadas que
+    /// traen su propia `Cabecera` (Tareas, Galeria, Timeline, Lecciones...),
+    /// con la barra de navegacion del sistema escondida; la `Cabecera` pinta
+    /// entonces el «‹» de cristal a la izquierda de su titulo. `nil`: sin
+    /// boton (la raiz, una hoja).
+    var volverDeLaPila: (() -> Void)? {
+        get { self[ClaveVolverDeLaPila.self] }
+        set { self[ClaveVolverDeLaPila.self] = newValue }
+    }
+}
+
 public extension View {
     /// **Una seccion de la barra comun**, como las ventanas de Windows, con
     /// el fondo de `Paleta.v2` (sigue al modo claro u oscuro del sistema).
-    /// La barra de navegacion del sistema se queda (fina y del mismo color)
-    /// para el boton de la barra lateral; el titulo lo pone la `Cabecera`.
+    /// El titulo (y el «‹» de volver, `volverDeLaPila`) lo pone la
+    /// `Cabecera`; la raiz esconde la barra de navegacion del sistema
+    /// (`conCabeceraEnLaPila`), y si se viera seria fina y del mismo color.
     func ventanaConCabecera() -> some View {
         background(Paleta.v2.fondo)
             .navigationBarTitleDisplayMode(.inline)

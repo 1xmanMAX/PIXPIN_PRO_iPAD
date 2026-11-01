@@ -41,6 +41,8 @@ struct RaizIPhone: View {
         NavigationStack(path: camino) {
             VistaProyectos(almacen: almacen, sincro: sincro)
                 .toolbar(.hidden, for: .navigationBar)
+                // Sin barra, el gesto del borde para volver lo enciende esto.
+                .gestoDeVolverConBarraEscondida()
                 .navigationDestination(for: PasoPrincipal.self) { paso in
                     destino(paso)
                 }
@@ -57,10 +59,22 @@ struct RaizIPhone: View {
         case let .chat(id):
             ChatEmpujado(almacen: almacen, chat: id) { nav.chatAbierto = nil }
         case let .seccion(s):
-            ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
-                .navigationTitle(s.traeCabeceraPropia ? "" : s.titulo)
-                .navigationBarTitleDisplayMode(.inline)
+            if s.traeCabeceraPropia {
+                // El «‹» dentro de su cabecera, en la fila del titulo; sin la
+                // barra del sistema ni el titulo repetido.
+                ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
+                    .conCabeceraEnLaPila(volver: volverUno)
+            } else {
+                ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
+                    .navigationTitle(s.titulo)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
         }
+    }
+
+    /// Quita la pantalla de arriba de la pila (el «‹» de su cabecera).
+    private func volverUno() {
+        camino.wrappedValue = Array(camino.wrappedValue.dropLast())
     }
 }
 
@@ -82,14 +96,16 @@ struct ChatEmpujado: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        // Deslizar desde el borde izquierdo vuelve a la lista (con la barra
-        // escondida, por si el gesto del sistema no llega).
-        .overlay(alignment: .leading) { BordeParaVolver(volver: volver) }
+        // Deslizar desde el borde izquierdo vuelve a la lista: el gesto del
+        // sistema, encendido aunque la barra este escondida.
+        .gestoDeVolverConBarraEscondida()
     }
 }
 
 extension Seccion {
-    /// Las secciones que pintan su propia cabecera (`Cabecera`): sin titulo
-    /// en la barra de navegacion (que queda solo con su «‹»).
-    var traeCabeceraPropia: Bool { self == .galeria || self == .tareas }
+    /// Las secciones que pintan su propia cabecera (`Cabecera`): empujadas,
+    /// sin la barra de navegacion del sistema; el «‹» va en su cabecera
+    /// (`conCabeceraEnLaPila`). Son todas las de Funciones (Tareas, con el
+    /// Horario dentro; Galeria; Timeline; Lecciones) y Buscar.
+    var traeCabeceraPropia: Bool { seEmpuja || self == .buscar }
 }
