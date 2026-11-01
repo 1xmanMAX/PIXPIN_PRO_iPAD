@@ -36,8 +36,9 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
-    # Solo iPad (2). El iPhone (1) vendra despues con su interfaz compacta.
-    TARGETED_DEVICE_FAMILY: "2"
+    # iPhone (1) y iPad (2): una sola app; en el iPhone, la interfaz compacta
+    # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
+    TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: NO

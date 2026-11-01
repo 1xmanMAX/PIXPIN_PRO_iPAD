@@ -3,6 +3,7 @@
 #
 #     herramientas/app.sh simulador   # la app para el simulador -> dist/PixPin-simulador.zip
 #     herramientas/app.sh pruebas     # las pruebas en el simulador de un iPad
+#     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad -> dist/capturas
 #     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PixPin-sin-firmar.ipa
 #
 # Antes: `herramientas/xcframework.sh` (el nucleo de Rust) y `xcodegen generate`
@@ -19,18 +20,20 @@ if [[ ! -d xcode/PixPin.xcodeproj ]]; then
     (cd xcode && xcodegen generate)
 fi
 
-# Un iPad del simulador que exista en esta maquina (el primero que haya).
+# Un simulador que exista en esta maquina (el primero que haya) cuyo nombre
+# empiece por $1 ("iPad" por defecto, o "iPhone").
 simulador() {
     xcrun simctl list devices available -j | python3 -c '
 import json, sys
+tipo = sys.argv[1]
 d = json.load(sys.stdin)["devices"]
 for runtime, lista in sorted(d.items(), reverse=True):
     if "iOS" not in runtime:
         continue
     for x in lista:
-        if "iPad" in x["name"]:
+        if x["name"].startswith(tipo):
             print(x["udid"]); sys.exit(0)
-sys.exit(1)'
+sys.exit(1)' "${1:-iPad}"
 }
 
 # Corre xcodebuild con todo al registro y, si falla, ensena los errores.
@@ -68,6 +71,27 @@ pruebas)
     # Sin quitar codigo muerto: las pruebas usan del nucleo cosas que la app no.
     correr "$DIST/pruebas.log" test "${comun[@]}" -configuration Debug -destination "id=$udid" \
         ARCHS=arm64 ONLY_ACTIVE_ARCH=YES DEAD_CODE_STRIPPING=NO
+    ;;
+capturas)
+    # Fotos de cada seccion en un iPhone y en un iPad del simulador, para ver
+    # la interfaz sin tener el aparato (la app ya compilada con `simulador`).
+    # La app abre la seccion que le digan con `-PixPinSeccion <seccion>`.
+    app="$DERIVADOS/Build/Products/Debug-iphonesimulator/PixPin.app"
+    mkdir -p "$DIST/capturas"
+    for tipo in iPhone iPad; do
+        udid="$(simulador "$tipo")" || { echo "No hay simulador de $tipo"; continue; }
+        xcrun simctl boot "$udid" 2>/dev/null || true
+        xcrun simctl bootstatus "$udid" -b >/dev/null
+        xcrun simctl install "$udid" "$app"
+        for seccion in proyectos funciones tareas galeria timeline lecciones buscar asistente aparatos ajustes; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion "$seccion" >/dev/null || true
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/$tipo-$seccion.png" >/dev/null 2>&1 || true
+        done
+        xcrun simctl shutdown "$udid" || true
+    done
+    ls "$DIST/capturas"
     ;;
 ipa)
     correr "$DIST/ipa.log" build "${comun[@]}" -configuration Release -sdk iphoneos \

@@ -93,6 +93,17 @@ jobs:
         run: herramientas/app.sh simulador
       - name: Pruebas en el simulador del iPad
         run: herramientas/app.sh pruebas
+      - name: Capturas de cada seccion en iPhone y iPad (simulador)
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
+        continue-on-error: true
+        run: herramientas/app.sh capturas
+      - name: Subir las capturas
+        if: ${{ !cancelled() && hashFiles('apple/dist/capturas/*.png') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixPin-capturas
+          path: apple/dist/capturas
+          retention-days: 30
       - name: Compilar para el iPad (sin firmar) y montar el .ipa
         # Aunque falle alguna prueba: asi se ve si la app del iPad compila.
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
