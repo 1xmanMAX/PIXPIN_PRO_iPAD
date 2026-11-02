@@ -415,6 +415,9 @@ struct SelectorColorAvanzado: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12, design: .monospaced))
                     .frame(width: 112)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.characters)
+                    .submitLabel(.done)
                     .onSubmit(aplicarCodigo)
                 // El cuentagotas: en iOS lo trae el selector del sistema
                 // (no hay otro para tomar un color de la pantalla).
