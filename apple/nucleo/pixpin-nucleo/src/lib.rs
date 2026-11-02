@@ -128,6 +128,8 @@ pub mod fusionar_paginas;
 pub mod marcas_lienzo;
 // Marcar el texto leyendo en los lectores (Windows a5b3c24 y a4fd8c8).
 pub mod marcas_texto;
+// Marcar el texto leyendo notas y paginas web (Windows 34adbfad, f8090d03).
+pub mod marcas_web;
 /// La mezcla y el tratamiento del sonido del motor de audio de Windows
 /// (38204cb): microfono y sonido del Mac por bloques.
 pub mod mezcla_audio;
@@ -153,6 +155,7 @@ pub mod modelos3d;
 /// dentro de la burbuja (Windows 974d5ba).
 pub mod nota_rica;
 pub mod notas;
+pub mod nube;
 pub mod office;
 pub mod opciones_del_mensaje;
 pub mod paginas;
