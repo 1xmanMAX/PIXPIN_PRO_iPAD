@@ -135,6 +135,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Proyecto completo para Xcode (con la parte comun ya compilada)
+        id: proyecto
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
         run: |
           d=dist/proyecto/PinDesk
@@ -156,7 +157,8 @@ jobs:
           (cd dist/proyecto && ditto -c -k --keepParent PinDesk ../PinDesk-proyecto-Xcode.zip)
           du -h dist/PinDesk-proyecto-Xcode.zip
       - name: Subir el proyecto completo para Xcode
-        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-proyecto-Xcode.zip') != '' }}
+        # Sin hashFiles: con un zip tan grande se pasa de los 120 s.
+        if: ${{ !cancelled() && steps.proyecto.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: PinDesk-proyecto-Xcode
