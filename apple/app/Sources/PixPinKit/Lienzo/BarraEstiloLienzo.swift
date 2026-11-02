@@ -264,7 +264,7 @@ struct PanelEstiloLienzo: View {
                         .buttonStyle(.plain)
                         .help("Trazo: \(o.nombre)")
                     }
-                    otroColor(estilo.trazo, tema: tema, ayuda: "Otro color de trazo") {
+                    otroColor(estilo.trazo, opacidad: estilo.opacidad, tema: tema, ayuda: "Otro color de trazo") {
                         modelo.cambiarEstilo(.trazo(color: $0))
                     }
                 }
@@ -279,7 +279,7 @@ struct PanelEstiloLienzo: View {
                         .buttonStyle(.plain)
                         .help("Fondo: \(o.nombre)")
                     }
-                    otroColor(estilo.fondo, tema: tema, ayuda: "Otro color de fondo") {
+                    otroColor(estilo.fondo, opacidad: estilo.opacidad, tema: tema, ayuda: "Otro color de fondo") {
                         modelo.cambiarEstilo(.fondo(color: $0))
                     }
                 }
@@ -361,19 +361,26 @@ struct PanelEstiloLienzo: View {
         }
     }
 
-    /// La muestra del color de ahora tras una raya: abre el selector de
-    /// colores del sistema.
-    private func otroColor(_ actual: ColorEstilo?, tema: TemaBarraLienzo, ayuda: String,
+    /// La muestra del color de ahora tras una raya: abre **el selector de
+    /// color avanzado** (Windows 9e3e907, «un selector de colores mas
+    /// avanzado, y agregale opacidad»): el del sistema trae el cuadro de
+    /// saturacion y brillo, los tonos, la opacidad, el codigo, el
+    /// cuentagotas y los recientes. **La opacidad no va dentro del color**
+    /// (`selector_color.rs`): va al campo `opacity` del elemento, que el
+    /// movil ya pinta; el color se guarda siempre opaco.
+    private func otroColor(_ actual: ColorEstilo?, opacidad: Float, tema: TemaBarraLienzo, ayuda: String,
                            _ alCambiar: @escaping (ColorEstilo) -> Void) -> some View {
         HStack(spacing: 4) {
             Rectangle().fill(tema.separador).frame(width: 1, height: 20)
             ColorPicker(ayuda, selection: Binding(
-                get: { actual.map(OpcionesEstiloLienzo.color) ?? .black },
+                get: { (actual.map(OpcionesEstiloLienzo.color) ?? .black).opacity(Double(opacidad)) },
                 set: { nuevo in
                     guard var c = OpcionesEstiloLienzo.estilo(de: nuevo) else { return }
+                    let alfa = min(max(c.a, 0), 1)
                     c.a = 1
                     alCambiar(c)
-                }), supportsOpacity: false)
+                    if abs(alfa - opacidad) > 0.005 { modelo.cambiarEstilo(.opacidad(valor: alfa)) }
+                }), supportsOpacity: true)
                 .labelsHidden()
                 .frame(width: 24, height: 24)
                 .help(ayuda)

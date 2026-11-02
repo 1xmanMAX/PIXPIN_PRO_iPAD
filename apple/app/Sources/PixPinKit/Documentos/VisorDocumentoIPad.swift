@@ -85,7 +85,10 @@ public struct VisorDocumentoIPad: View {
         case .html:
             VisorHtmlIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case .texto:
-            TextoSueltoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+            // Un `.md` suelto, en el editor de Windows (se edita en su sitio y
+            // sus fotos van a `adjuntos/` a su lado), como el Mac; un `.txt`,
+            // o si no se puede, el de siempre.
+            MarkdownSueltoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case .vistaRapida:
             VistaRapida(url: url)
         }

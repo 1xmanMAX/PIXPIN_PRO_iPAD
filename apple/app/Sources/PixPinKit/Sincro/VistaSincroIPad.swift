@@ -190,6 +190,10 @@ struct CuerpoSincro: View {
                 Text(Lengua.t("v2menus-mas"))
             }
 
+            // La nube de los chats compartidos (Windows c5c94e4, Mac
+            // a677632): la direccion y la llave.
+            SeccionNube(nucleo: sincro.nucleo)
+
             if !sincro.recordadas.isEmpty {
                 SeccionDireccionesRecordadas(sincro: sincro)
             }

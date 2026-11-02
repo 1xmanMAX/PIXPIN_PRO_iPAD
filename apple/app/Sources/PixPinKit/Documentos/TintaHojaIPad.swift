@@ -502,6 +502,31 @@ final class ControladorTintaHoja: ObservableObject {
         programarGuardado()
     }
 
+    // MARK: Marcar celdas (Windows 100857f2, Mac b349d42)
+
+    /// Si se pueden marcar celdas en esta hoja: un libro con su rejilla
+    /// (sin ella no se sabe donde cae cada celda en la capa).
+    var puedeMarcarCeldas: Bool { url != nil && tintaDe?.hoja == indiceHoja && tintaDe?.rejilla != nil }
+
+    /// **Marca las celdas** `f0…f1` × `c0…c1` enteras con `marca` (o quita lo
+    /// que hay, con `nil`): dibujo normal de la capa de la hoja (el grupo
+    /// `marca-texto-<ms>`, un paso de deshacer), con las cajas del nucleo.
+    @discardableResult
+    func marcarCeldas(f0: Int, c0: Int, f1: Int, c1: Int, marca: String?, color: UInt8) -> Bool {
+        guard let rc = tintaDe?.hoja == indiceHoja ? tintaDe?.rejilla : nil else { return false }
+        if editor == nil { abrirTinta(crear: true) }
+        guard let ed = editor else { return false }
+        let cajas = cajasDeCeldasMarcadas(rejilla: rc, fila0: UInt32(max(f0, 0)), columna0: UInt32(max(c0, 0)),
+                                          fila1: UInt32(max(f1, 0)), columna1: UInt32(max(c1, 0)), marca: marca)
+        guard !cajas.isEmpty,
+              ed.marcarTexto(marca: marca, color: color, cajas: cajas, deMarca: nil, grupo: grupoDeMarcaNuevo())
+        else { return false }
+        modelo.puedeDeshacer = ed.puedeDeshacer()
+        capa.setNeedsDisplay()
+        programarGuardado()
+        return true
+    }
+
     // MARK: Guardar
 
     private func programarGuardado() {

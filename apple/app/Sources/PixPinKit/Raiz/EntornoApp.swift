@@ -36,6 +36,12 @@ public final class EntornoApp: ObservableObject {
                 Task { await almacen?.cargarChats() }
                 NotificationCenter.default.post(name: .pixpinTrajoCambios, object: nil)
             }
+            // La nube de los chats compartidos que van por ella
+            // (`Sincro/NubeIPad.swift`, Mac a677632): sin direccion ni
+            // llave no hace nada.
+            NubeDelMac.compartida.arrancar(nucleo: almacen.nucleo) { [weak sincro] in
+                sincro?.alTraerCambios?()
+            }
         }
         // Las clases que se quedaron sin texto, de fondo (Windows 5f4616f,
         // Mac 94dd3e5).

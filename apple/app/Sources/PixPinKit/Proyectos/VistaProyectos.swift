@@ -52,6 +52,11 @@ public struct VistaProyectos: View {
     @State private var creando = false
     @State private var nuevo = ""
     @State private var nuevoCompartido = false
+    /// Lo elegido fue «Chat compartido en la nube» (Windows c5c94e4, Mac
+    /// a677632).
+    @State private var nuevoEnLaNube = false
+    /// La nubecita de los chats que van por la nube (`Sincro/NubeIPad.swift`).
+    @ObservedObject private var nube = NubeDelMac.compartida
     /// «Unirse con un código»: los chats compartidos en una hoja.
     @State private var uniendose = false
     /// «No se pudo compartir el chat nuevo…», un rato.
@@ -89,7 +94,8 @@ public struct VistaProyectos: View {
                 }
             }
             .sheet(isPresented: $uniendose) { hojaUnirse }
-            .alert(nuevoCompartido ? TextosCompartido.compartido : "Chat nuevo", isPresented: $creando) {
+            .alert(nuevoEnLaNube ? TextosNube.chatNuevo
+                   : nuevoCompartido ? TextosCompartido.compartido : "Chat nuevo", isPresented: $creando) {
                 TextField("Nombre", text: $nuevo)
                 Button(Lengua.t("chat-cancelar-caja"), role: .cancel) { nuevo = "" }
                 Button(Lengua.t("buscar-todo-accion-crear"), action: crear)
@@ -246,6 +252,7 @@ public struct VistaProyectos: View {
                 MenuDeChatNuevo(
                     normal: { pedirNombre(compartido: false) },
                     compartido: { pedirNombre(compartido: true) },
+                    enLaNube: { pedirNombre(compartido: true, enLaNube: true) },
                     unirse: { uniendose = true })
             }
         }
@@ -286,8 +293,9 @@ public struct VistaProyectos: View {
     }
 
     /// Elegido normal o compartido: se pide el nombre.
-    private func pedirNombre(compartido: Bool) {
+    private func pedirNombre(compartido: Bool, enLaNube: Bool = false) {
         nuevoCompartido = compartido
+        nuevoEnLaNube = enLaNube
         // El aviso del nombre, cuando el menu ya se fue.
         _ = Task<Void, Never> {
             try? await Task.sleep(for: .milliseconds(250))
@@ -300,7 +308,8 @@ public struct VistaProyectos: View {
         nuevo = ""
         guard !nombre.isEmpty else { return }
         if nuevoCompartido {
-            _ = Task<Void, Never> { await crearCompartido(nombre) }
+            let enLaNube = nuevoEnLaNube
+            _ = Task<Void, Never> { await crearCompartido(nombre, enLaNube: enLaNube) }
             return
         }
         let almacen = self.almacen
@@ -316,12 +325,16 @@ public struct VistaProyectos: View {
     /// abre y «Chats compartidos» (en Aparatos) ya invita a el (el codigo y
     /// el QR), como Windows al ponerle nombre. Si no se pudo compartir queda
     /// normal y se dice.
-    private func crearCompartido(_ nombre: String) async {
+    /// `enLaNube`: «Chat compartido en la nube», que ademas va por la nube
+    /// (`sincro/nube/chats.json`).
+    private func crearCompartido(_ nombre: String, enLaNube: Bool = false) async {
         let nucleo = almacen.nucleo
         do {
             let r = try await Task.detached(priority: .userInitiated) {
-                try nucleo.crearChatCompartido(nombre: nombre)
+                try enLaNube ? nucleo.crearChatCompartidoEnLaNube(nombre: nombre)
+                    : nucleo.crearChatCompartido(nombre: nombre)
             }.value
+            if enLaNube { nube.releer() }
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
             await almacen.cargarChats()
             nav.irAlChat(r.ficha.id)
@@ -422,6 +435,8 @@ private struct DialogosDeLaLista: ViewModifier {
 struct MenuDeChatNuevo: View {
     let normal: () -> Void
     let compartido: () -> Void
+    /// «Chat compartido en la nube» (Windows c5c94e4).
+    let enLaNube: () -> Void
     let unirse: () -> Void
 
     var body: some View {
@@ -434,6 +449,10 @@ struct MenuDeChatNuevo: View {
                 Button(action: compartido) {
                     Label(TextosCompartido.compartido, systemImage: "person.2")
                     Text(TextosCompartido.compartidoDetalle)
+                }
+                Button(action: enLaNube) {
+                    Label(TextosNube.chatNuevo, systemImage: "icloud")
+                    Text(TextosNube.chatNuevoDetalle)
                 }
                 Button(action: unirse) {
                     Label("Unirse con un código", systemImage: "qrcode.viewfinder")
@@ -626,7 +645,8 @@ struct ListaProyectos<MenuFila: View>: View {
                     .opacity(sePuedeMarcar(chat) ? 1 : 0.3)
             }
             FilaProyecto(chat: chat, elegida: !marcando && chat.id == elegido, logo: logos.logo(chat.id),
-                         compartido: chapas.personas[chat.id] != nil)
+                         compartido: chapas.personas[chat.id] != nil,
+                         nube: nube.estados[chat.id])
         }
         .id(chat.id)
         .contentShape(Rectangle())
@@ -725,6 +745,8 @@ struct FilaProyecto: View {
     var logo: UIImage?
     /// Un chat compartido con otras personas lleva su chapa verde.
     var compartido = false
+    /// Y si va por la nube, la nubecita arriba con su estado.
+    var nube: EstadoNube?
 
     /// La segunda linea: la ultima del chat, sin la sintaxis de la nota
     /// (`# `, `**`, `- [ ]`) ni caracteres de control; si no hay, las hojas.
@@ -742,6 +764,12 @@ struct FilaProyecto: View {
                 .overlay(alignment: .bottomTrailing) {
                     if compartido {
                         ChapaCompartido(avatar: 50, aro: elegida ? Paleta.proyectos.filaElegida : Paleta.proyectos.lista)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if compartido, let nube {
+                        ChapaNube(avatar: 50, aro: elegida ? Paleta.proyectos.filaElegida : Paleta.proyectos.lista,
+                                  estado: nube)
                     }
                 }
             VStack(alignment: .leading, spacing: 4) {

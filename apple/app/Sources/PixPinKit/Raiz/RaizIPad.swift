@@ -132,20 +132,30 @@ struct ContenidoSeccion: View {
 public struct VistaDelVisor: View {
     let visor: Visor
     let almacen: Almacen
+    /// «En línea / Sin conexión» si es de un chat que va por la nube
+    /// (`Sincro/NubeIPad.swift`, Mac a677632).
+    @StateObject private var enLinea: EnLineaDelVisor
 
     public init(visor: Visor, almacen: Almacen) {
         self.visor = visor
         self.almacen = almacen
+        _enLinea = StateObject(wrappedValue: EnLineaDelVisor.de(visor, nucleo: almacen.nucleo))
     }
 
     public var body: some View {
+        contenido.conLaNube(enLinea)
+    }
+
+    @ViewBuilder private var contenido: some View {
         switch visor {
         case let .lienzo(chat, mensaje, foto):
             EditorLienzoIPad(almacen: almacen, chat: chat, mensaje: mensaje, foto: foto)
         case let .documento(url, titulo, chat, mensaje):
             VisorDocumentoIPad(url: url, titulo: titulo, almacen: almacen, chat: chat, mensaje: mensaje)
         case let .nota(chat, mensaje):
-            EditorNotaIPad(almacen: almacen, chat: chat, mensaje: mensaje)
+            // El editor de Windows (con las marcas de texto y los
+            // comentarios); el nativo, si no se puede o se pide el anterior.
+            NotaDelChatIPad(almacen: almacen, chat: chat, mensaje: mensaje)
         case let .hoja(chat, mensaje):
             HojaCalculoIPad(almacen: almacen, chat: chat, mensaje: mensaje)
         case let .plano(url, titulo):

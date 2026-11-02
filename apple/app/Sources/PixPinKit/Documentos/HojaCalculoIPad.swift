@@ -450,9 +450,20 @@ struct VistaHojaIPad: View {
         self.titulo = titulo
         self.fichero = fichero
         _tinta = StateObject(wrappedValue: ControladorTintaHoja(url: fichero, nucleo: nucleo))
+        _enLinea = StateObject(wrappedValue: EnLineaDelVisor(documento: fichero, nucleo: nucleo))
     }
 
+    /// «En línea / Sin conexión» si el libro es de un chat de la nube.
+    @StateObject private var enLinea: EnLineaDelVisor
+    /// **Marcar celdas enteras** (Windows 100857f2, Mac b349d42): la
+    /// barrita de los lectores, abajo, con dos celdas o mas elegidas viendo.
+    @StateObject private var marcar = ModeloMarcar()
+
     var body: some View {
+        cuerpo.conLaNube(enLinea)
+    }
+
+    private var cuerpo: some View {
         VStack(spacing: 0) {
             // **La pastilla del Excel de Android**: luna/sol, exportar y abrir
             // con otra app. Editar (Android solo mira) y copiar: en el iPhone,
@@ -519,6 +530,7 @@ struct VistaHojaIPad: View {
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
+                    BarritaMarcarAbajo(modelo: marcar)
                     TiraDeMarcaDeHoja(tinta: tinta, modelo: tinta.modelo)
                     BarraTintaAbajoHoja(c: tinta, modelo: tinta.modelo)
                 }
@@ -531,7 +543,11 @@ struct VistaHojaIPad: View {
         .onAppear {
             tinta.hoja = modelo
             tinta.cambioDeHoja()
+            marcar.pulsar = { b in pulsarBarrita(b) }
         }
+        .onChange(of: modelo.referencia) { _, _ in ponerBarrita() }
+        .onChange(of: modelo.editando) { _, _ in ponerBarrita() }
+        .onChange(of: tinta.modelo.anotando) { _, _ in ponerBarrita() }
         .onChange(of: modelo.activa) { _, _ in tinta.cambioDeHoja() }
         .onChange(of: modelo.version) { _, _ in tinta.cambioDeAnchos() }
         .onDisappear {
@@ -541,6 +557,33 @@ struct VistaHojaIPad: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             modelo.cerrar()
             tinta.guardarYa()
+        }
+    }
+
+    // MARK: Marcar celdas
+
+    /// La barrita: solo viendo (ni editando ni anotando), en un libro con su
+    /// rejilla, con dos celdas o mas elegidas.
+    private func ponerBarrita() {
+        let r = modelo.rango
+        guard !modelo.editando, !tinta.modelo.anotando, tinta.puedeMarcarCeldas,
+              r.f0 != r.f1 || r.c0 != r.c1 else { return marcar.quitar() }
+        // Va abajo (`BarritaMarcarAbajo`): la zona solo sirve para que el
+        // nucleo disponga los botones.
+        marcar.poner(zona: CGRect(x: 20, y: 200, width: 120, height: 30), en: CGSize(width: 420, height: 400))
+    }
+
+    private func pulsarBarrita(_ b: BotonDeMarcar) {
+        let r = modelo.rango
+        switch b.que {
+        case "copiar":
+            modelo.copiar()
+        case "color":
+            marcar.color = b.color
+        case "quitar":
+            tinta.marcarCeldas(f0: r.f0, c0: r.c0, f1: r.f1, c1: r.c1, marca: nil, color: marcar.color)
+        default:
+            tinta.marcarCeldas(f0: r.f0, c0: r.c0, f1: r.f1, c1: r.c1, marca: b.que, color: marcar.color)
         }
     }
 

@@ -35,6 +35,12 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     /// Mientras se arrastra un trazo (entonces lo pinta `capa`).
     private(set) var pulsando = false
     let capa = CapaTintaWebIPad()
+    /// **Marcar el texto leyendo** (Windows 34adbfad y f8090d03, Mac
+    /// b349d42): el guion de Windows en la pagina habla por `pixpinMarcas`
+    /// y Rust guarda en `anot-<uid>.marcas-texto.json` (`nil` sin nucleo).
+    private var marcasTexto: MarcasDePagina?
+    private let colaMarcas = DispatchQueue(label: "pinDesk.html.marcas", qos: .userInitiated)
+    private var mirarMarcas: Timer?
     private(set) lazy var gesto: GestoTintaWebIPad = {
         let g = GestoTintaWebIPad()
         g.controlador = self
@@ -45,12 +51,19 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     override init() {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link]
+        // El guion de marcar, en cada pagina antes que los suyos.
+        config.userContentController.addUserScript(WKUserScript(source: guionDeMarcarPaginas(),
+                                                                injectionTime: .atDocumentStart,
+                                                                forMainFrameOnly: true))
+        let mensajero = MensajeroMarcasHtml()
+        config.userContentController.add(mensajero, name: "pixpinMarcas")
         web = WKWebView(frame: .zero, configuration: config)
         web.isFindInteractionEnabled = true
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         web.backgroundColor = .systemBackground
         super.init()
+        mensajero.controlador = self
         capa.controlador = self
         web.scrollView.addGestureRecognizer(gesto)
         actualizarGestos()
@@ -58,6 +71,14 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     func cargar(_ url: URL) {
         self.url = url
+        if let nucleo, marcasTexto == nil {
+            marcasTexto = nucleo.marcasDePagina(documento: url.path, idioma: Lengua.catalogo.etiqueta())
+            // Las marcas que lleguen con la sincronizacion, cada 2 s.
+            mirarMarcas?.invalidate()
+            mirarMarcas = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.mirarMarcasTexto() }
+            }
+        }
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         abrirTinta(crear: false)
         actualizarGestos()
@@ -73,7 +94,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         let js = si
             ? """
               (function(){var s=document.getElementById('pixpin-noche');if(!s){s=document.createElement('style');s.id='pixpin-noche';document.documentElement.appendChild(s);}
-              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture,canvas,svg image,#pixpin-tinta{filter:invert(1) hue-rotate(180deg)}';})();
+              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';})();
               """
             : "(function(){var s=document.getElementById('pixpin-noche');if(s){s.remove();}})();"
         web.evaluateJavaScript(js, completionHandler: nil)
@@ -209,7 +230,31 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.8, execute: tarea)
     }
 
+    /// Un mensaje del guion de marcar: Rust lo guarda (en su cola, en orden)
+    /// y lo que conteste va a la pagina.
+    fileprivate func atenderMarcas(_ texto: String) {
+        guard let marcas = marcasTexto else { return }
+        colaMarcas.async { [weak self] in
+            guard let js = marcas.atender(mensaje: texto) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.web.evaluateJavaScript(js, completionHandler: nil) }
+            }
+        }
+    }
+
+    private func mirarMarcasTexto() {
+        guard let marcas = marcasTexto else { return }
+        colaMarcas.async { [weak self] in
+            guard let js = marcas.mirar() else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.web.evaluateJavaScript(js, completionHandler: nil) }
+            }
+        }
+    }
+
     func guardarYa() {
+        mirarMarcas?.invalidate()
+        mirarMarcas = nil
         guard guardado != nil else { return }
         guardado?.perform()
         guardado = nil
@@ -559,5 +604,17 @@ struct VisorHtmlIPad: View {
         }
         Button { c.exportar(imprimir: true) } label: { Label("Imprimir…", systemImage: "printer") }
         ShareLink(item: url) { Label("Compartir el original…", systemImage: "square.and.arrow.up") }
+    }
+}
+
+/// Recibe los mensajes del guion de marcar sin retener al controlador (un
+/// `WKUserContentController` retiene a quien atiende).
+private final class MensajeroMarcasHtml: NSObject, WKScriptMessageHandler {
+    weak var controlador: ControladorHtmlIPad?
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard message.name == "pixpinMarcas", let texto = message.body as? String else { return }
+        MainActor.assumeIsolated { controlador?.atenderMarcas(texto) }
     }
 }
