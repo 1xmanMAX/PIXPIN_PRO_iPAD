@@ -181,7 +181,7 @@ final class SistemaTests: XCTestCase {
                                     t(3, "mañana", recuerda: hoy + dia + 1),
                                     t(4, "hecha", hecha: true, dias: 0),
                                     t(5, "vieja", dias: 9),
-                                ], pendientes: 5)
+                                ], pendientes: 5, asignatura: nil)
         let hechas = DatosDeWidgetsIPad.tareasDeHoy([lista], ahoraMs: ahora, desfaseMs: desfase)
         XCTAssertEqual(hechas.map(\.titulo), ["a las ocho", "a las diez", "apuntada hoy"])
         XCTAssertEqual(hechas.first?.proyecto, "Casa")
