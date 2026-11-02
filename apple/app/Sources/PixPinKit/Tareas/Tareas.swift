@@ -25,6 +25,19 @@
 // `VistaTareas.swift`. Ojo: `VistaTareas` en PixPinKit es esa vista; la
 // eleccion del nucleo (`PixPinCore.VistaTareas`) aqui se llama
 // `VistaDeTareas`.
+//
+// **Lo tachado se queda en su sitio** (Windows 8ce1927, 1-nov-2026): marcar
+// se guarda al momento, pero la vista no se mueve bajo el raton (lo recien
+// tachado sigue arriba, tachado; lo destachado sigue en «Hechas»; el orden
+// de las listas y sus tareas, quieto) hasta salir de Tareas: cerrar o
+// minimizar la ventana, volver a pedirla, otra vista u otra busqueda
+// (`TareasQuietas`, `pindesk_ui::tareas_quietas` por el nucleo).
+//
+// **Las asignaturas, con su lista** (Windows 71bf70f): la lista de cada
+// asignatura del horario sale con su color y aunque este vacia; cada
+// encabezado tiene su «+» (lo apuntado va a esa lista) y el libro de la
+// caja elige entre el Inbox, las asignaturas y todas las demas listas
+// (`destinosDeTareas`).
 
 import Foundation
 import PixPinCore
@@ -94,6 +107,9 @@ public final class ModeloTareas: ObservableObject {
     @Published public private(set) var grupos: [GrupoTareas] = []
 
     private let nucleo: Nucleo
+    /// Lo que no se mueve bajo el raton mientras se mira (Windows 8ce1927):
+    /// lo recien tachado y el orden, quietos hasta salir de Tareas.
+    private let quietas = TareasQuietas.nuevas()
 
     public init(nucleo: Nucleo) {
         self.nucleo = nucleo
@@ -150,7 +166,14 @@ public final class ModeloTareas: ObservableObject {
     }
 
     private func reagrupar() {
-        grupos = gruposDeTareas(listas: listas, busqueda: busqueda, desfaseMs: desfaseLocalMs())
+        grupos = quietas.grupos(listas: listas, busqueda: busqueda, desfaseMs: desfaseLocalMs())
+    }
+
+    /// **Se sale de Tareas** (cerrar, minimizar, volver a pedirla, otra
+    /// vista): lo tachado se va a «Hechas» y todo se vuelve a ordenar.
+    public func soltarQuietas() {
+        quietas.soltar()
+        reagrupar()
     }
 
     /// La lista de un grupo.
@@ -204,6 +227,7 @@ public final class ModeloTareas: ObservableObject {
     /// **Borra** una tarea; se puede deshacer hasta el siguiente borrado.
     public func borrar(_ t: TareaConLista) async {
         let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
+        quietas.quitar(clave: "\(chat)/\(lista)", crudo: crudo)
         if await cambiar(chat: chat, { try $0.borrarTarea(chat: chat, lista: lista, indice: i, crudo: crudo) }) {
             borrada = t
         }
@@ -226,6 +250,7 @@ public final class ModeloTareas: ObservableObject {
         guard destino.mensaje != t.lista.mensaje || destino.chat != t.lista.chat else { return }
         let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
         let (aChat, aLista) = (destino.chat, destino.mensaje)
+        quietas.quitar(clave: "\(chat)/\(lista)", crudo: crudo)
         if await cambiar(chat: chat, {
             try $0.moverTarea(chat: chat, lista: lista, indice: i, crudo: crudo, aChat: aChat, aLista: aLista)
         }) {
@@ -307,6 +332,8 @@ public final class ModeloTareas: ObservableObject {
                 try nucleo.marcarTarea(chat: chat, mensaje: mensaje, indice: indice, crudo: crudo, hecha: hecha)
             }.value
             if hecho {
+                // Se guarda ya; lo que se queda quieto es la vista.
+                quietas.marcar(clave: "\(chat)/\(mensaje)", crudo: crudo, hecha: hecha)
                 NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
                 // Las tareas, al instante a los otros aparatos.
                 NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: chat)

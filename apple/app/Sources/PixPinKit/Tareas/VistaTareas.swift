@@ -20,6 +20,16 @@
 //
 // Todo lo cambia el nucleo en el mensaje de su chat (`ModeloTareas`, en
 // `Tareas.swift`): es lo que viaja a los demas aparatos.
+//
+// **Lo tachado se queda en su sitio** (Windows 8ce1927, Mac 8885dcd): se
+// guarda al momento, pero las tarjetas no se mueven bajo el dedo hasta
+// salir de Tareas (otra seccion, la app al fondo), volver a pedirla, otra
+// vista u otra busqueda (`TareasQuietas` del nucleo).
+//
+// **Las asignaturas, con su lista** (Windows 71bf70f): la de cada
+// asignatura sale aunque este vacia, cada encabezado tiene su «+» (lo
+// apuntado va a esa lista) y el libro de la caja elige entre el Inbox, las
+// asignaturas y las demas listas (`destinosDeTareas`).
 
 import PhotosUI
 import PixPinCore
@@ -56,6 +66,7 @@ public struct VistaTareas: View {
     @State private var pedida: String?
     @ObservedObject private var calendario = CalendarioDelIPad.compartido
     @Environment(\.horizontalSizeClass) private var clase
+    @Environment(\.scenePhase) private var fase
     @FocusState private var enLaCaja: Bool
 
     public init(almacen: Almacen) {
@@ -72,7 +83,41 @@ public struct VistaTareas: View {
             // Pudo nacer una asignatura en el Horario: para apuntar en ella.
             _ = Task<Void, Never> { asignaturas = await ModeloTareas.asignaturasFuera(de: modelo) }
         }
+        // Otra vista es mirar de otra manera: lo tachado, a «Hechas».
+        if v != vista { modelo.soltarQuietas() }
         vistaGuardada = vistaTareasComoTexto(vista: v)
+    }
+
+    /// Lo que esta elegido ahora en la caja (`destino::elegido` de Windows):
+    /// la asignatura si hay una, si no la lista, y si no el Inbox.
+    private var elegido: DestinoTarea {
+        if !destino.isEmpty { return .asignatura(nombre: destino) }
+        if let l = apuntarEn { return .lista(clave: "\(l.chat)/\(l.mensaje)") }
+        return .inbox
+    }
+
+    /// Lo elegido en el libro o con el «+» de una lista (`elegir_destino`
+    /// de Windows): adonde va lo que se apunte en la caja.
+    private func elegirDestino(_ d: DestinoTarea) {
+        switch d {
+        case .inbox:
+            destino = ""
+            apuntarEn = nil
+        case let .asignatura(nombre):
+            destino = nombre
+            apuntarEn = nil
+        case let .lista(clave):
+            destino = ""
+            apuntarEn = modelo.lista(clave: clave)
+        }
+    }
+
+    /// El «+» del encabezado de la lista `l`: lo apuntado va a ella (la de
+    /// una asignatura, como su asignatura, que sigue a su enlace).
+    private func apuntarEnLaLista(_ l: ListaTareas) {
+        if vista == .horario { cambiarVista(.tarjetas) }
+        elegirDestino(destinoDeLaLista(l: l, asignaturas: asignaturas))
+        enLaCaja = true
     }
 
     private var eleccion: Binding<VistaDeTareas> {
@@ -106,6 +151,9 @@ public struct VistaTareas: View {
         // La clave (`chat/mensaje`), o solo el mensaje.
         let mensaje = clave.split(separator: "/").last.map(String.init) ?? clave
         guard let l = modelo.lista(clave: clave) ?? modelo.listas.first(where: { $0.mensaje == mensaje }) else { return }
+        // Volver a pedir Tareas (una lista tocada en el chat) es volver: lo
+        // tachado mientras se estaba fuera ya no se queda arriba.
+        modelo.soltarQuietas()
         modelo.busqueda = ""
         destino = ""
         apuntarEn = l
@@ -125,10 +173,16 @@ public struct VistaTareas: View {
                                      cambiarVista(.tarjetas)
                                  },
                                  abrirEnTareas: { nombre in
-                                     // Sus tarjetas, y lo apuntado va a su lista.
+                                     // Su lista (la de su enlace, Windows
+                                     // 71bf70f), y lo apuntado va a ella.
+                                     if let l = modelo.listaDeAsignatura(nombre) {
+                                         irALista("\(l.chat)/\(l.mensaje)")
+                                     } else {
+                                         modelo.busqueda = nombre
+                                         cambiarVista(.tarjetas)
+                                     }
                                      destino = nombre
-                                     modelo.busqueda = nombre
-                                     cambiarVista(.tarjetas)
+                                     apuntarEn = nil
                                  })
             } else {
                 caja
@@ -149,17 +203,21 @@ public struct VistaTareas: View {
                     case .kanban:
                         if clase == .compact {
                             // En el movil (como Android): las columnas de lado.
-                            KanbanDeLado(modelo: modelo, acciones: acciones)
+                            KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
                         } else {
-                            TableroKanban(modelo: modelo, acciones: acciones)
+                            TableroKanban(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
                         }
-                    default: RejillaTarjetas(modelo: modelo, resaltada: $resaltada, acciones: acciones)
+                    default: RejillaTarjetas(modelo: modelo, resaltada: $resaltada, acciones: acciones,
+                                             alApuntarEn: { apuntarEnLaLista($0) })
                     }
                 }
                 .background(Paleta.v2.fondo)
                 .refreshable { await modelo.cargar() }
                 .overlay {
-                    if modelo.cargado, modelo.listas.allSatisfy({ $0.tareas.isEmpty }) {
+                    // Sin nada que ensenar y sin buscar (las listas de las
+                    // asignaturas salen aunque esten vacias).
+                    if modelo.cargado, modelo.grupos.isEmpty,
+                       modelo.busqueda.trimmingCharacters(in: .whitespaces).isEmpty {
                         ContentUnavailableView("Sin tareas", systemImage: "checklist",
                                                description: Text("Las listas de tareas de tus chats aparecen aquí."))
                     }
@@ -198,9 +256,19 @@ public struct VistaTareas: View {
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in
             Task { await modelo.cargar() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .pixpinTareasCambiadas)) { _ in
-            Task { await modelo.cargar() }
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinTareasCambiadas)) { n in
+            // Sin chat: el vigia del horario creo o renombro las listas de
+            // las asignaturas.
+            let sinChat = n.object == nil
+            _ = Task<Void, Never> {
+                await modelo.cargar()
+                if sinChat { asignaturas = await ModeloTareas.asignaturasFuera(de: modelo) }
+            }
         }
+        // Salir de Tareas (otra seccion, la app al fondo) es como cerrar la
+        // ventana en el Mac: lo tachado se va a «Hechas».
+        .onDisappear { modelo.soltarQuietas() }
+        .onChange(of: fase) { _, f in if f == .background { modelo.soltarQuietas() } }
         .onChange(of: elegidas) { _, items in
             guard !items.isEmpty else { return }
             elegidas = []
@@ -332,8 +400,7 @@ public struct VistaTareas: View {
         HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill").foregroundStyle(Paleta.v2.acento).font(.system(size: 20))
             TextField("", text: $nueva,
-                      prompt: Text(clase == .compact ? "Apuntar (urgente, #etiqueta, a las 5)"
-                          : "Apuntar en el Inbox (urgente, #etiqueta, recordar a las 5)").foregroundStyle(Paleta.v2.gris))
+                      prompt: Text(pistaDeLaCaja).foregroundStyle(Paleta.v2.gris))
                 .textFieldStyle(.plain)
                 .foregroundStyle(Paleta.v2.texto)
                 .submitLabel(.done)
@@ -347,27 +414,9 @@ public struct VistaTareas: View {
                 .foregroundStyle(Paleta.v2.cuerpo)
                 .accessibilityLabel("\(imagenes.count) imágenes; tocar para quitarlas")
             }
-            if !asignaturas.isEmpty, clase == .compact {
-                // En el movil, el «donde» en un menu de icono.
-                Menu {
-                    Picker("Dónde", selection: $destino) {
-                        Text("Inbox").tag("")
-                        ForEach(asignaturas, id: \.self) { Text($0).tag($0) }
-                    }
-                } label: {
-                    Image(systemName: destino.isEmpty ? "tray" : "tray.full")
-                        .font(.system(size: 17))
-                        .foregroundStyle(destino.isEmpty ? Paleta.v2.gris : Paleta.v2.acento)
-                }
-                .accessibilityLabel(destino.isEmpty ? "Dónde: Inbox" : "Dónde: \(destino)")
-            } else if !asignaturas.isEmpty {
-                Picker("Dónde", selection: $destino) {
-                    Text("Inbox").tag("")
-                    ForEach(asignaturas, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 170)
-            }
+            // El libro (Windows 71bf70f, `destino::opciones`): el Inbox, las
+            // asignaturas del horario y todas las demas listas.
+            libro
             PhotosPicker(selection: $elegidas, matching: .images) {
                 Image(systemName: "photo.badge.plus").font(.system(size: 17))
             }
@@ -380,6 +429,50 @@ public struct VistaTareas: View {
         .padding(.horizontal, clase == .compact ? 12 : 16)
         .padding(.vertical, 10)
         .background(Paleta.v2.fondo)
+    }
+
+    /// **El libro** de la caja: adonde va lo apuntado (el Inbox, una
+    /// asignatura o cualquier lista), marcado si no es el Inbox.
+    private var libro: some View {
+        let opciones = destinosDeTareas(inbox: Lengua.t("tareas-sin-asignatura"), asignaturas: asignaturas,
+                                        listas: modelo.listas, elegido: elegido)
+        return Menu {
+            ForEach(Array(opciones.enumerated()), id: \.offset) { _, o in
+                Button { elegirDestino(o.destino) } label: {
+                    if o.destino == elegido {
+                        Label(o.rotulo, systemImage: "checkmark")
+                    } else {
+                        Text(o.rotulo)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: elegido == .inbox ? "book.closed" : "book.closed.fill")
+                .font(.system(size: 17))
+                .foregroundStyle(elegido == .inbox ? Paleta.v2.gris : Paleta.v2.acento)
+                .frame(minWidth: 28, minHeight: 28)
+        }
+        .accessibilityLabel(pistaDelDestino)
+        .help(pistaDelDestino)
+    }
+
+    /// Lo que pone la caja vacia: adonde ira lo apuntado (el «+» de una
+    /// lista o el libro la cambian).
+    private var pistaDeLaCaja: String {
+        if let l = apuntarEn, destino.isEmpty {
+            return Lengua.t("tareas-apuntar-en-pista", ["lista": l.titulo.isEmpty ? "Tareas" : l.titulo])
+        }
+        if !destino.isEmpty { return "Nueva tarea de \(destino)…" }
+        return clase == .compact ? "Apuntar (urgente, #etiqueta, a las 5)"
+            : "Apuntar en el Inbox (urgente, #etiqueta, recordar a las 5)"
+    }
+
+    /// La pista del libro (`tareas-destino-pista`), con lo elegido detras.
+    private var pistaDelDestino: String {
+        let pista = Lengua.t("tareas-destino-pista")
+        if !destino.isEmpty { return "\(pista): \(destino)" }
+        if let l = apuntarEn { return "\(pista): \(l.titulo.isEmpty ? "Tareas" : l.titulo)" }
+        return pista
     }
 
     private func acciones(_ t: TareaConLista) -> AccionesTarea {
@@ -494,6 +587,9 @@ struct CabeceraLista: View {
     /// El color de la lista (`DEGRADADOS` de Windows, del nucleo: Mac
     /// b897291), en su marca redonda.
     var color: Color?
+    /// El «+» (Windows 71bf70f): lo que se apunte en la caja va a esta lista
+    /// (el usuario no encontraba como añadir tareas a sus asignaturas).
+    var alApuntar: (() -> Void)?
 
     var body: some View {
         HStack {
@@ -503,6 +599,17 @@ struct CabeceraLista: View {
             Text(l.titulo.isEmpty ? "Tareas" : l.titulo).bold().foregroundStyle(Paleta.v2.texto)
             Text(l.guardados ? "Mensajes guardados" : l.nombreChat).foregroundStyle(Paleta.v2.gris).lineLimit(1)
             Spacer()
+            if let alApuntar {
+                Button(action: alApuntar) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Paleta.v2.gris)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Lengua.t("tareas-apuntar-en-pista", ["lista": l.titulo.isEmpty ? "Tareas" : l.titulo]))
+            }
             Text("\(l.tareas.count - Int(l.pendientes)) de \(l.tareas.count)").monospacedDigit()
                 .foregroundStyle(Paleta.v2.gris)
         }
@@ -687,6 +794,8 @@ struct RejillaTarjetas: View {
     @ObservedObject var modelo: ModeloTareas
     @Binding var resaltada: String?
     let acciones: (TareaConLista) -> AccionesTarea
+    /// El «+» del encabezado de una lista: lo apuntado va a ella.
+    var alApuntarEn: (ListaTareas) -> Void = { _ in }
     /// Las listas con lo hecho abierto.
     @State private var abiertas: Set<String> = []
     @Environment(\.horizontalSizeClass) private var clase
@@ -695,7 +804,12 @@ struct RejillaTarjetas: View {
         ScrollViewReader { lector in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    ForEach(modelo.listasFiltradas, id: \.mensaje) { l in grupo(l) }
+                    // Los grupos del nucleo (`TareasQuietas`): lo recien
+                    // tachado se queda en su sitio y las listas de las
+                    // asignaturas salen aunque esten vacias.
+                    ForEach(modelo.grupos, id: \.clave) { g in
+                        if let l = modelo.lista(de: g) { grupo(g, l) }
+                    }
                 }
                 .padding(12)
             }
@@ -718,12 +832,12 @@ struct RejillaTarjetas: View {
             : [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 12, alignment: .top)]
     }
 
-    private func grupo(_ l: ListaTareas) -> some View {
-        let pendientes = l.tareas.filter { !$0.hecha }
-        let hechas = l.tareas.filter(\.hecha)
-        let clave = "\(l.chat)/\(l.mensaje)"
+    private func grupo(_ g: GrupoTareas, _ l: ListaTareas) -> some View {
+        let pendientes = modelo.tareas(g.arriba, de: l)
+        let hechas = modelo.tareas(g.hechas, de: l)
+        let clave = g.clave
         return VStack(alignment: .leading, spacing: 10) {
-            CabeceraLista(l: l, color: modelo.colorDe(l)).font(.callout)
+            CabeceraLista(l: l, color: Color(hex: g.desde), alApuntar: { alApuntarEn(l) }).font(.callout)
             LazyVGrid(columns: Self.columnas(compacta: clase == .compact),
                       alignment: .leading, spacing: 12) {
                 ForEach(pendientes, id: \.indice) { t in
@@ -841,13 +955,17 @@ struct FotoDeTarjeta: View {
 struct TableroKanban: View {
     @ObservedObject var modelo: ModeloTareas
     let acciones: (TareaConLista) -> AccionesTarea
+    /// El «+» del encabezado de una columna: lo apuntado va a esa lista.
+    var alApuntarEn: (ListaTareas) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 380), spacing: 12, alignment: .top)],
                       alignment: .leading, spacing: 12) {
-                ForEach(modelo.listasFiltradas, id: \.mensaje) { l in
-                    ColumnaKanban(l: l, modelo: modelo, acciones: acciones)
+                ForEach(modelo.grupos, id: \.clave) { g in
+                    if let l = modelo.lista(de: g) {
+                        ColumnaKanban(g: g, l: l, modelo: modelo, acciones: acciones, alApuntarEn: alApuntarEn)
+                    }
                 }
             }
             .padding(12)
@@ -861,6 +979,7 @@ struct TableroKanban: View {
 struct KanbanDeLado: View {
     @ObservedObject var modelo: ModeloTareas
     let acciones: (TareaConLista) -> AccionesTarea
+    var alApuntarEn: (ListaTareas) -> Void = { _ in }
 
     /// El ancho de una columna con `ancho` de pantalla.
     static func anchoColumna(_ ancho: CGFloat) -> CGFloat {
@@ -872,12 +991,14 @@ struct KanbanDeLado: View {
             let ancho = Self.anchoColumna(geo.size.width)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
-                    ForEach(modelo.listasFiltradas, id: \.mensaje) { l in
-                        ScrollView(.vertical) {
-                            ColumnaKanban(l: l, modelo: modelo, acciones: acciones)
-                                .padding(.bottom, 12)
+                    ForEach(modelo.grupos, id: \.clave) { g in
+                        if let l = modelo.lista(de: g) {
+                            ScrollView(.vertical) {
+                                ColumnaKanban(g: g, l: l, modelo: modelo, acciones: acciones, alApuntarEn: alApuntarEn)
+                                    .padding(.bottom, 12)
+                            }
+                            .frame(width: ancho, height: max(0, geo.size.height - 12))
                         }
-                        .frame(width: ancho, height: max(0, geo.size.height - 12))
                     }
                 }
                 .scrollTargetLayout()
@@ -891,21 +1012,24 @@ struct KanbanDeLado: View {
 }
 
 struct ColumnaKanban: View {
+    /// Su grupo (`TareasQuietas`): lo que sale y en que orden.
+    let g: GrupoTareas
     let l: ListaTareas
     @ObservedObject var modelo: ModeloTareas
     let acciones: (TareaConLista) -> AccionesTarea
+    var alApuntarEn: (ListaTareas) -> Void = { _ in }
     @State private var encima = false
     @State private var verHechas = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CabeceraLista(l: l, color: modelo.colorDe(l)).font(.callout)
+            CabeceraLista(l: l, color: Color(hex: g.desde), alApuntar: { alApuntarEn(l) }).font(.callout)
             // Las mismas tarjetas que la vista Tarjetas (con su foto).
-            ForEach(l.tareas.filter { !$0.hecha }, id: \.indice) { t in
+            ForEach(modelo.tareas(g.arriba, de: l), id: \.indice) { t in
                 let x = TareaConLista(lista: l, tarea: t)
                 TarjetaTarea(t: x, modelo: modelo, acciones: acciones(x))
             }
-            let hechas = l.tareas.filter(\.hecha)
+            let hechas = modelo.tareas(g.hechas, de: l)
             if !hechas.isEmpty {
                 DisclosureGroup(isExpanded: $verHechas) {
                     ForEach(hechas, id: \.indice) { t in tarjeta(t) }

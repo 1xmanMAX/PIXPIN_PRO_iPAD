@@ -496,6 +496,16 @@ Lo de Android (`PlanoActivity`, `Visor3DActivity`, `RielDelVisor`, `DrawEditorAc
 - ⏳ Pendiente (lo de los visores es de sus agentes): imprimir marcos/documento desde el botón del marco (Mac 344d912), compartir el lienzo por la hoja común (Mac 9a59181, `SacarLienzo`), Figuras con miniaturas encuadradas y vista de cerca con zoom (Mac 99d1dbe, `encuadreConZoom`), Timeline compartido por la hoja común.
 - ⛔ Lo que es del Mac: bandeja, atajos globales, ventanas sin franja, `DelegadoApp`, borrar los modelos locales viejos (en el iPad nunca se bajaron).
 
+## Traído del Mac hasta d80441e (2-nov-2026)
+
+- ✅ Núcleo (Windows hasta 4e3efd5): marcas de texto comunes (`pindesk-motor2d`, capa de texto, barrita), `TareasQuietas`, `destinosDeTareas`/`destinoDeLaLista`, `enlazarAsignaturas`, `renombrarAsignatura`, compartir una lista de tareas (`tareasHojas`, `tareasWeb`…). Enlaces de Swift regenerados; `cargo test` en verde.
+- ✅ Tareas: lo tachado se queda en su sitio hasta salir (otra sección, la app al fondo, otra vista u otra búsqueda, o volver a pedir una lista); Tarjetas y Kanban (también el Kanban de lado del iPhone) salen de los grupos del núcleo, con las listas de las asignaturas aunque estén vacías; cada encabezado con su «+» (lo apuntado va a esa lista) y el libro de la caja (Inbox, asignaturas y todas las listas); «Abrir en Tareas» del Horario va a la lista de la asignatura.
+- ✅ Horario: la asignatura nueva nace con el enlace `lista:<id>` a su lista; «Nombre y aula…» la renombra (y su lista, con sus tareas; repetida, no). El vigía enlaza las asignaturas con sus listas.
+- ✅ Compartir una lista de tareas por la hoja común (desde el chat): hojas A4, su página web, y sola Word, Markdown y texto (`Compartir/CompartirTareas.swift`).
+- ✅ Pedidos: `tarea --asignatura`, `tareas --asignatura` (`abrir_lista`, abre Tareas en esa lista).
+- ✅ Mini-app de tareas (pin): «Ocultar las hechas» / «Ver las hechas» y «Quitar las hechas».
+- ⛔ Del Mac: la notificación `pixpinVentanaPedida` de `ComandosApp`/`PixPinApp` (en el iPad no hay ventanas que volver a pedir; lo cubre volver a pedir una lista y salir de la sección).
+
 ## Cómo se hizo
 
 - Funciones de Windows: `README.md`, `apps/pixpin/src/` (cabeceras `//!` de cada módulo,

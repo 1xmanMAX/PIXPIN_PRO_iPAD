@@ -82,11 +82,38 @@ final class RecordatoriosHorarioTests: XCTestCase {
         XCTAssertEqual(m.asignaturas.map(\.aula), ["A-12"])
         XCTAssertEqual(m.aviso, "Arrastra «Geometría» a la semana")
         let listas = try almacen.nucleo.tareas(desfaseMs: 0)
-        XCTAssertNotNil(almacen.nucleo.listaDeAsignatura(listas: listas, asignatura: "geometria"))
+        let lista = almacen.nucleo.listaDeAsignatura(listas: listas, asignatura: "geometria")
+        XCTAssertNotNil(lista)
+        // La linea nace con el enlace a su lista (Windows 71bf70f, Mac 8885dcd).
+        let texto = m.texto() ?? ""
+        XCTAssertTrue(texto.contains("## Asignaturas\nAsignatura Geometría @A-12 lista:\(lista?.mensaje ?? "-")\n"), texto)
+        // En Tareas, con el color de la asignatura aunque este vacia.
+        XCTAssertNotNil(listas.first { $0.mensaje == lista?.mensaje }?.asignatura)
         // Caso negativo: repetida (sin tildes ni mayusculas) no anade otra.
         XCTAssertEqual(m.anadir("GEOMETRIA"), "Geometría")
         XCTAssertEqual(m.asignaturas.count, 1)
         XCTAssertEqual(m.aviso, "«Geometría» ya está en la lista")
+        XCTAssertNil(m.error)
+    }
+
+    /// Renombrar una asignatura en su ficha renombra su lista, que sigue con
+    /// sus tareas (Windows 71bf70f, Mac 8885dcd); a otra que ya esta, nada.
+    func testRenombrarUnaAsignaturaRenombraSuLista() throws {
+        let (almacen, raiz) = try almacenTemporalOrganizar("horario-renombrar")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = almacen.nucleo
+        let m = ModeloSemana(nucleo: nucleo)
+        XCTAssertEqual(m.anadir("Geometría"), "Geometría")
+        _ = try nucleo.apuntarEnAsignatura(asignatura: "Geometría", texto: "compás", imagenes: [], desfaseMs: 0)
+        XCTAssertEqual(m.renombrar(0, a: "Dibujo"), .hecho(antes: "Geometría", nombre: "Dibujo"))
+        XCTAssertEqual(m.asignaturas.map(\.nombre), ["Dibujo"])
+        let listas = try nucleo.tareas(desfaseMs: 0)
+        XCTAssertEqual(nucleo.listaDeAsignatura(listas: listas, asignatura: "dibujo")?.tareas.count, 1)
+        // Caso negativo: a un nombre que ya esta, nada (y se dice).
+        XCTAssertEqual(m.anadir("Física"), "Física")
+        XCTAssertEqual(m.renombrar(1, a: "DIBUJO"), .repetida(nombre: "Dibujo"))
+        XCTAssertEqual(m.asignaturas.map(\.nombre), ["Dibujo", "Física"])
+        XCTAssertEqual(m.aviso, "«Dibujo» ya está en la lista")
         XCTAssertNil(m.error)
     }
 

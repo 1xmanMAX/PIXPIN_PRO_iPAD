@@ -42,6 +42,25 @@ final class PedidosIPadPurasTests: XCTestCase {
         XCTAssertEqual(Enlaces.seguridad(uno), .confirmar("cambia"))
     }
 
+    /// Windows dbbd4ec (Mac `EnlacesC2Tests`): `tarea --asignatura` apunta
+    /// en la lista de esa asignatura y `tareas --asignatura` abre Tareas en
+    /// ella (`abrir_lista`, que no cambia nada: va sin preguntar).
+    func testTareaYTareasConAsignatura() throws {
+        func pedido(_ a: [String]) -> Pedido? {
+            guard case let .success(l)? = Verbos.deArgumentos(a, esFichero: { _ in false }, firmas: nil),
+                  case let .pedidos(v) = l.orden else { return nil }
+            return v.first
+        }
+        XCTAssertEqual(pedido(["tarea", "hoja 3", "--asignatura", "Geometría"]),
+                       try Pedido.de(json: #"{"pixpin":1,"accion":"anadir_tarea","texto":"hoja 3","asignatura":"Geometría"}"#))
+        XCTAssertEqual(pedido(["tareas", "--asignatura", "Física"]),
+                       try Pedido.de(json: #"{"pixpin":1,"accion":"abrir_lista","asignatura":"Física"}"#))
+        // Caso negativo: sin --asignatura, la ventana de siempre.
+        XCTAssertEqual(pedido(["tareas"]), try Pedido.de(json: #"{"pixpin":1,"accion":"ventana","cual":"tareas"}"#))
+        let abrir = try Pedido.de(json: #"{"pixpin":1,"accion":"abrir_lista","asignatura":"Física"}"#)
+        XCTAssertEqual(Enlaces.seguridad(abrir), .directa)
+    }
+
     @MainActor
     func testLaPeticionDelLectorSeLeeYSeTomaUnaVez() {
         let p = IrEnElLector.peticion(de: ["tipo": .texto("fichero"), "pagina": .numero(12),

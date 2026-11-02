@@ -13,8 +13,12 @@
 // - A la izquierda, las **asignaturas**: la caja «Nueva asignatura» (con el
 //   aula detras si se quiere: `Geometría @A-12`), el circulo de color de
 //   cada una (tocarlo pasa al siguiente color) y su aula. Mantenerla
-//   pulsada: arrastrarla a la semana, o su menu (Borrar). Debajo, las
-//   proximas llamadas (las clases y los eventos de Google Calendar).
+//   pulsada: arrastrarla a la semana, o su menu («Nombre y aula…», Borrar).
+//   Cada asignatura tiene su lista de tareas (Windows 71bf70f): nace con
+//   ella y su linea con el enlace `lista:<id>`; renombrarla en su ficha
+//   renombra sus clases y su lista, que sigue con sus tareas; «Abrir en
+//   Tareas» va a esa lista. Debajo, las proximas llamadas (las clases y los
+//   eventos de Google Calendar).
 // - A la derecha, la **semana**: lunes a sabado (el domingo con su boton),
 //   de 7:00 a 22:00 en franjas de 15 min, con hoy y la hora de ahora
 //   marcados. **Con el dedo**: arrastrar una asignatura a la semana pone
@@ -247,10 +251,15 @@ final class ModeloSemana: ObservableObject {
             return nil
         }
         switch semana.anadirAsignaturaEscrita(escrito: escrito) {
-        case let .nueva(_, nombre):
+        case let .nueva(indice, nombre):
+            // Su grupo de tareas, a la vez (Windows 71bf70f, Mac 8885dcd):
+            // asi sale en Tareas y en el chat, y su linea nace con el enlace
+            // (`lista:<id>`) que la sigue al renombrarla. Sin lista se puede
+            // seguir: la crea el vigia del horario.
+            if let l = try? nucleo.asegurarListaDeAsignatura(asignatura: nombre, desfaseMs: desfaseLocalMs()) {
+                semana.ponerListaDeAsignatura(i: indice, lista: l.mensaje)
+            }
             cambiar { _ in }
-            // Sin lista se puede seguir: se crea al apuntar la primera.
-            _ = try? nucleo.asegurarListaDeAsignatura(asignatura: nombre, desfaseMs: desfaseLocalMs())
             aviso = "Arrastra «\(nombre)» a la semana"
             return nombre
         case let .repetida(_, nombre):
@@ -258,6 +267,30 @@ final class ModeloSemana: ObservableObject {
             return nombre
         case .nada:
             return nil
+        }
+    }
+
+    /// **Renombra la asignatura `i`** (el «Nombre» de su ficha, Windows
+    /// 71bf70f): sus clases y su lista de tareas, que sigue con sus tareas.
+    /// Ya guardado.
+    func renombrar(_ i: Int, a nuevo: String) -> AsignaturaRenombrada {
+        guard let semana else { return .igual }
+        do {
+            let r = try semana.renombrarAsignatura(i: UInt32(i), nuevo: nuevo)
+            if case let .repetida(nombre) = r {
+                aviso = Lengua.t("horario-repetida", ["asignatura": nombre])
+            }
+            if case .hecho = r {
+                Recordatorios.compartido.releer()
+                // El nombre nuevo de la lista, a Tareas y a los otros aparatos.
+                NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+                NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: nil)
+            }
+            releer()
+            return r
+        } catch {
+            self.error = "No se pudo guardar el horario: \(error)"
+            return .igual
         }
     }
 
@@ -590,7 +623,8 @@ struct VistaHorarioIPad: View {
         .contextMenu {
             Button("Ponerla en la semana") { elegida = i }
             Button(Lengua.t("horario-abrir-tareas")) { abrirEnTareas(a.nombre) }
-            Button("Aula…") { editando = .asignatura(i) }
+            // Windows 71bf70f: la ficha de una asignatura tambien la renombra.
+            Button("Nombre y aula…") { editando = .asignatura(i) }
             Button("Otro color") { modelo.cambiar { $0.cambiarColor(i: UInt32(i)) } }
             Button(Lengua.t("chat-borrar"), role: .destructive) {
                 if elegida == i { elegida = nil }
@@ -892,7 +926,16 @@ struct VistaHorarioIPad: View {
             if i < modelo.asignaturas.count {
                 let a = modelo.asignaturas[i]
                 FichaClaseIPad(titulo: a.nombre, subtitulo: "", soloAula: true, aula: a.aula ?? "", nota: "",
-                               avisar: "", antelacionDelHorario: modelo.antelacionDelHorario()) { aula, _, _ in
+                               avisar: "", antelacionDelHorario: modelo.antelacionDelHorario(),
+                               nombre: a.nombre,
+                               renombrar: { nuevo in
+                                   // Renombrarla renombra sus clases y su
+                                   // lista de tareas (la de su enlace); si ya
+                                   // hay otra que se llama asi, la ficha sigue
+                                   // abierta y no se cambia nada.
+                                   if case .repetida = modelo.renombrar(i, a: nuevo) { return false }
+                                   return true
+                               }) { aula, _, _ in
                     modelo.cambiar { $0.ponerAulaDeAsignatura(i: UInt32(i), aula: TextoFichaClase.aula(aula)) }
                 }
             }
@@ -962,19 +1005,26 @@ struct FichaClaseIPad: View {
     let subtitulo: String
     let soloAula: Bool
     let antelacionDelHorario: UInt32
+    /// De una asignatura: renombrarla (`false`: ya hay otra con ese nombre y
+    /// la ficha sigue abierta). Sin el, no se ve el «Nombre».
+    let renombrar: ((String) -> Bool)?
     let guardar: (String, String, String) -> Void
+    @State private var nombre: String
     @State private var aula: String
     @State private var nota: String
     @State private var avisar: String
     @Environment(\.dismiss) private var cerrar
 
     init(titulo: String, subtitulo: String, soloAula: Bool, aula: String, nota: String, avisar: String,
-         antelacionDelHorario: UInt32, guardar: @escaping (String, String, String) -> Void) {
+         antelacionDelHorario: UInt32, nombre: String = "", renombrar: ((String) -> Bool)? = nil,
+         guardar: @escaping (String, String, String) -> Void) {
         self.titulo = titulo
         self.subtitulo = subtitulo
         self.soloAula = soloAula
         self.antelacionDelHorario = antelacionDelHorario
+        self.renombrar = renombrar
         self.guardar = guardar
+        _nombre = State(initialValue: nombre)
         _aula = State(initialValue: aula)
         _nota = State(initialValue: nota)
         _avisar = State(initialValue: avisar)
@@ -983,6 +1033,12 @@ struct FichaClaseIPad: View {
     var body: some View {
         NavigationStack {
             Form {
+                if renombrar != nil {
+                    Section(Lengua.t("horario-nombre")) {
+                        TextField(Lengua.t("horario-nombre"), text: $nombre)
+                            .textInputAutocapitalization(.words)
+                    }
+                }
                 Section("Aula") {
                     TextField("Aula", text: $aula)
                         .textInputAutocapitalization(.characters)
@@ -1006,6 +1062,7 @@ struct FichaClaseIPad: View {
                 ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(Lengua.t("chat-letra-guardar")) {
+                        if let renombrar, !renombrar(nombre) { return }
                         guardar(aula, nota, avisar)
                         cerrar()
                     }
