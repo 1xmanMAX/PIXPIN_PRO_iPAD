@@ -3055,6 +3055,13 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func version()  -> UInt64
     
     /**
+     * **Un movimiento del arrastre**: queda como el estilo de lo proximo y
+     * se aplica a lo elegido dentro del paso abierto. Sin arrastre empezado
+     * es un cambio normal (su propio paso). Devuelve si cambio el dibujo.
+     */
+    func arrastrarEstilo(cambio: CambioDeEstilo)  -> Bool
+    
+    /**
      * **Un mando de la barra**: queda como el estilo de lo proximo y, si
      * hay algo elegido que lo admite, se le aplica en un paso de deshacer.
      * Devuelve si cambio el dibujo (entonces hay que guardar).
@@ -3064,10 +3071,29 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func cambiarEstiloSinEscala(cambio: CambioDeEstilo)  -> Bool
     
     /**
+     * Abre el paso del arrastre (si no hay un gesto a medias).
+     */
+    func empezarArrastreDeEstilo() 
+    
+    /**
      * **El estilo que ensena la barra**: el de lo elegido (el primero que
      * siga vivo) o el «actual» con el que nace lo proximo.
      */
     func estilo()  -> EstiloLienzo
+    
+    /**
+     * **El trazo a mano con que nace lo proximo** (Windows 19f0c8c9: «las
+     * figuras nacen a mano, o con el ultimo trazo a mano elegido»), sin
+     * tocar lo elegido: lo pone el Mac al abrir con lo que recuerda
+     * `Nucleo::lienzo_rugosidad`.
+     */
+    func ponerRugosidadDeLoNuevo(valor: Float) 
+    
+    /**
+     * Cierra el paso del arrastre: un solo `⌘Z` para todo. Devuelve si
+     * cambio el dibujo (entonces hay que guardar).
+     */
+    func terminarArrastreDeEstilo()  -> Bool
     
     /**
      * **El lienzo como `.excalidraw` limpio** (`excalidraw_de` de Windows):
@@ -3892,6 +3918,21 @@ open func version() -> UInt64  {
 }
     
     /**
+     * **Un movimiento del arrastre**: queda como el estilo de lo proximo y
+     * se aplica a lo elegido dentro del paso abierto. Sin arrastre empezado
+     * es un cambio normal (su propio paso). Devuelve si cambio el dibujo.
+     */
+open func arrastrarEstilo(cambio: CambioDeEstilo) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_arrastrar_estilo(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCambioDeEstilo_lower(cambio),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Un mando de la barra**: queda como el estilo de lo proximo y, si
      * hay algo elegido que lo admite, se le aplica en un paso de deshacer.
      * Devuelve si cambio el dibujo (entonces hay que guardar).
@@ -3917,6 +3958,17 @@ open func cambiarEstiloSinEscala(cambio: CambioDeEstilo) -> Bool  {
 }
     
     /**
+     * Abre el paso del arrastre (si no hay un gesto a medias).
+     */
+open func empezarArrastreDeEstilo()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_empezar_arrastre_de_estilo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * **El estilo que ensena la barra**: el de lo elegido (el primero que
      * siga vivo) o el «actual» con el que nace lo proximo.
      */
@@ -3924,6 +3976,34 @@ open func estilo() -> EstiloLienzo  {
     return try!  FfiConverterTypeEstiloLienzo_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_editorlienzo_estilo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El trazo a mano con que nace lo proximo** (Windows 19f0c8c9: «las
+     * figuras nacen a mano, o con el ultimo trazo a mano elegido»), sin
+     * tocar lo elegido: lo pone el Mac al abrir con lo que recuerda
+     * `Nucleo::lienzo_rugosidad`.
+     */
+open func ponerRugosidadDeLoNuevo(valor: Float)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_poner_rugosidad_de_lo_nuevo(
+            self.uniffiCloneHandle(),
+        FfiConverterFloat.lower(valor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Cierra el paso del arrastre: un solo `⌘Z` para todo. Devuelve si
+     * cambio el dibujo (entonces hay que guardar).
+     */
+open func terminarArrastreDeEstilo() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_terminar_arrastre_de_estilo(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -10058,6 +10138,33 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func volverARecordar(chat: String, mensaje: String, cuandoUtcMs: Int64) throws  -> Bool
     
     /**
+     * **Apunta un color elegido a mano** (con el cuadro, la tira, el codigo
+     * o el cuentagotas) y devuelve los recientes como quedan. Uno de la
+     * paleta no se apunta: ya esta a la vista. Si no se puede guardar solo
+     * se pierde que se recuerde.
+     */
+    func apuntarColorReciente(color: ColorEstilo)  -> [ColorEstilo]
+    
+    /**
+     * **Los colores elegidos a mano hace poco** en el selector del lienzo,
+     * el ultimo delante (`lienzo_colores_recientes` de `estado.toml`).
+     */
+    func lienzoColoresRecientes()  -> [ColorEstilo]
+    
+    /**
+     * **El ultimo «trazo a mano» elegido** (0 arquitecto, 1 artista, 2
+     * caricaturista); `None` si nunca se toco: entonces el de fabrica,
+     * artista.
+     */
+    func lienzoRugosidad()  -> UInt8?
+    
+    /**
+     * Recuerda el trazo a mano elegido (redondeado a 0, 1 o 2), sin tocar
+     * lo demas que se recuerda.
+     */
+    func recordarLienzoRugosidad(valor: Float) 
+    
+    /**
      * **El anuncio de Bonjour de este aparato**, o `None` si no esta en
      * ningun grupo (sin grupo no se anuncia: nadie sabria que hacer con el).
      * Hay que volver a pedirlo al crear un grupo o unirse a uno, que cambian
@@ -14739,6 +14846,62 @@ open func volverARecordar(chat: String, mensaje: String, cuandoUtcMs: Int64)thro
         FfiConverterInt64.lower(cuandoUtcMs),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * **Apunta un color elegido a mano** (con el cuadro, la tira, el codigo
+     * o el cuentagotas) y devuelve los recientes como quedan. Uno de la
+     * paleta no se apunta: ya esta a la vista. Si no se puede guardar solo
+     * se pierde que se recuerde.
+     */
+open func apuntarColorReciente(color: ColorEstilo) -> [ColorEstilo]  {
+    return try!  FfiConverterSequenceTypeColorEstilo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_apuntar_color_reciente(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeColorEstilo_lower(color),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Los colores elegidos a mano hace poco** en el selector del lienzo,
+     * el ultimo delante (`lienzo_colores_recientes` de `estado.toml`).
+     */
+open func lienzoColoresRecientes() -> [ColorEstilo]  {
+    return try!  FfiConverterSequenceTypeColorEstilo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_lienzo_colores_recientes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El ultimo «trazo a mano» elegido** (0 arquitecto, 1 artista, 2
+     * caricaturista); `None` si nunca se toco: entonces el de fabrica,
+     * artista.
+     */
+open func lienzoRugosidad() -> UInt8?  {
+    return try!  FfiConverterOptionUInt8.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_lienzo_rugosidad(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Recuerda el trazo a mano elegido (redondeado a 0, 1 o 2), sin tocar
+     * lo demas que se recuerda.
+     */
+open func recordarLienzoRugosidad(valor: Float)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_recordar_lienzo_rugosidad(
+            self.uniffiCloneHandle(),
+        FfiConverterFloat.lower(valor),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -24896,6 +25059,64 @@ public func FfiConverterTypeClipClase_lower(_ value: ClipClase) -> RustBuffer {
 
 
 /**
+ * Un codigo escrito ya leido: el color (opaco) y, si traia los ocho
+ * digitos, la opacidad de 0 a 1.
+ */
+public struct CodigoDeColor: Equatable, Hashable {
+    public var color: ColorEstilo
+    public var opacidad: Float?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(color: ColorEstilo, opacidad: Float?) {
+        self.color = color
+        self.opacidad = opacidad
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CodigoDeColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCodigoDeColor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodigoDeColor {
+        return
+            try CodigoDeColor(
+                color: FfiConverterTypeColorEstilo.read(from: &buf), 
+                opacidad: FfiConverterOptionFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CodigoDeColor, into buf: inout [UInt8]) {
+        FfiConverterTypeColorEstilo.write(value.color, into: &buf)
+        FfiConverterOptionFloat.write(value.opacidad, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodigoDeColor_lift(_ buf: RustBuffer) throws -> CodigoDeColor {
+    return try FfiConverterTypeCodigoDeColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodigoDeColor_lower(_ value: CodigoDeColor) -> RustBuffer {
+    return FfiConverterTypeCodigoDeColor.lower(value)
+}
+
+
+/**
  * Lo que se saca de un codigo de envio tecleado o de su QR.
  */
 public struct CodigoDeEnvio: Equatable, Hashable {
@@ -25463,6 +25684,124 @@ public func FfiConverterTypeColorHoja_lift(_ buf: RustBuffer) throws -> ColorHoj
 #endif
 public func FfiConverterTypeColorHoja_lower(_ value: ColorHoja) -> RustBuffer {
     return FfiConverterTypeColorHoja.lower(value)
+}
+
+
+/**
+ * Un color en tono (0-360), saturacion (0-1) y brillo (0-1).
+ */
+public struct ColorHsv: Equatable, Hashable {
+    public var h: Float
+    public var s: Float
+    public var v: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(h: Float, s: Float, v: Float) {
+        self.h = h
+        self.s = s
+        self.v = v
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColorHsv: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColorHsv: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColorHsv {
+        return
+            try ColorHsv(
+                h: FfiConverterFloat.read(from: &buf), 
+                s: FfiConverterFloat.read(from: &buf), 
+                v: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColorHsv, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.h, into: &buf)
+        FfiConverterFloat.write(value.s, into: &buf)
+        FfiConverterFloat.write(value.v, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColorHsv_lift(_ buf: RustBuffer) throws -> ColorHsv {
+    return try FfiConverterTypeColorHsv.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColorHsv_lower(_ value: ColorHsv) -> RustBuffer {
+    return FfiConverterTypeColorHsv.lower(value)
+}
+
+
+/**
+ * Las columnas de la cuadricula y de «Más» (para que Swift coloque igual).
+ */
+public struct ColumnasDeLaHoja: Equatable, Hashable {
+    public var baldosas: UInt32
+    public var chips: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(baldosas: UInt32, chips: UInt32) {
+        self.baldosas = baldosas
+        self.chips = chips
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColumnasDeLaHoja: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColumnasDeLaHoja: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColumnasDeLaHoja {
+        return
+            try ColumnasDeLaHoja(
+                baldosas: FfiConverterUInt32.read(from: &buf), 
+                chips: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColumnasDeLaHoja, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.baldosas, into: &buf)
+        FfiConverterUInt32.write(value.chips, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnasDeLaHoja_lift(_ buf: RustBuffer) throws -> ColumnasDeLaHoja {
+    return try FfiConverterTypeColumnasDeLaHoja.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnasDeLaHoja_lower(_ value: ColumnasDeLaHoja) -> RustBuffer {
+    return FfiConverterTypeColumnasDeLaHoja.lower(value)
 }
 
 
@@ -32676,6 +33015,78 @@ public func FfiConverterTypeHoraMini_lower(_ value: HoraMini) -> RustBuffer {
 
 
 /**
+ * Un icono del boton en un momento: lo que se ve (0..1), lo que mide
+ * (0..1) y lo girado (radianes).
+ */
+public struct IconoDiaNoche: Equatable, Hashable {
+    /**
+     * `true`: la luna; `false`: el sol.
+     */
+    public var luna: Bool
+    public var alfa: Float
+    public var tam: Float
+    public var giro: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `true`: la luna; `false`: el sol.
+         */luna: Bool, alfa: Float, tam: Float, giro: Float) {
+        self.luna = luna
+        self.alfa = alfa
+        self.tam = tam
+        self.giro = giro
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension IconoDiaNoche: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeIconoDiaNoche: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> IconoDiaNoche {
+        return
+            try IconoDiaNoche(
+                luna: FfiConverterBool.read(from: &buf), 
+                alfa: FfiConverterFloat.read(from: &buf), 
+                tam: FfiConverterFloat.read(from: &buf), 
+                giro: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: IconoDiaNoche, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.luna, into: &buf)
+        FfiConverterFloat.write(value.alfa, into: &buf)
+        FfiConverterFloat.write(value.tam, into: &buf)
+        FfiConverterFloat.write(value.giro, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIconoDiaNoche_lift(_ buf: RustBuffer) throws -> IconoDiaNoche {
+    return try FfiConverterTypeIconoDiaNoche.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIconoDiaNoche_lower(_ value: IconoDiaNoche) -> RustBuffer {
+    return FfiConverterTypeIconoDiaNoche.lower(value)
+}
+
+
+/**
  * Una imagen del lienzo: su `id_objeto` (el de las ordenes) y su fichero,
  * relativo a la carpeta del chat (`imagenes/<id>`). Swift la lee con
  * ImageIO y la guarda en su cache por `id_objeto`.
@@ -35585,6 +35996,79 @@ public func FfiConverterTypeMedidasDeFunciones_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeMedidasDeFunciones_lower(_ value: MedidasDeFunciones) -> RustBuffer {
     return FfiConverterTypeMedidasDeFunciones.lower(value)
+}
+
+
+/**
+ * Lo que mide el boton y lo que dura el cambio (los del movil).
+ */
+public struct MedidasDiaNoche: Equatable, Hashable {
+    /**
+     * El lado del circulo (logicos).
+     */
+    public var lado: Float
+    /**
+     * El icono de dentro (logicos).
+     */
+    public var icono: Float
+    public var duraMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El lado del circulo (logicos).
+         */lado: Float, 
+        /**
+         * El icono de dentro (logicos).
+         */icono: Float, duraMs: UInt64) {
+        self.lado = lado
+        self.icono = icono
+        self.duraMs = duraMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MedidasDiaNoche: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMedidasDiaNoche: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MedidasDiaNoche {
+        return
+            try MedidasDiaNoche(
+                lado: FfiConverterFloat.read(from: &buf), 
+                icono: FfiConverterFloat.read(from: &buf), 
+                duraMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MedidasDiaNoche, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.lado, into: &buf)
+        FfiConverterFloat.write(value.icono, into: &buf)
+        FfiConverterUInt64.write(value.duraMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMedidasDiaNoche_lift(_ buf: RustBuffer) throws -> MedidasDiaNoche {
+    return try FfiConverterTypeMedidasDiaNoche.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMedidasDiaNoche_lower(_ value: MedidasDiaNoche) -> RustBuffer {
+    return FfiConverterTypeMedidasDiaNoche.lower(value)
 }
 
 
@@ -39171,6 +39655,64 @@ public func FfiConverterTypePasoDelVideo_lift(_ buf: RustBuffer) throws -> PasoD
 #endif
 public func FfiConverterTypePasoDelVideo_lower(_ value: PasoDelVideo) -> RustBuffer {
     return FfiConverterTypePasoDelVideo.lower(value)
+}
+
+
+/**
+ * Los dos iconos en un momento del cambio: el que se va (si aun se ve) y
+ * el que llega.
+ */
+public struct PasoDiaNoche: Equatable, Hashable {
+    public var sale: IconoDiaNoche?
+    public var entra: IconoDiaNoche
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sale: IconoDiaNoche?, entra: IconoDiaNoche) {
+        self.sale = sale
+        self.entra = entra
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PasoDiaNoche: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePasoDiaNoche: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PasoDiaNoche {
+        return
+            try PasoDiaNoche(
+                sale: FfiConverterOptionTypeIconoDiaNoche.read(from: &buf), 
+                entra: FfiConverterTypeIconoDiaNoche.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PasoDiaNoche, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeIconoDiaNoche.write(value.sale, into: &buf)
+        FfiConverterTypeIconoDiaNoche.write(value.entra, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePasoDiaNoche_lift(_ buf: RustBuffer) throws -> PasoDiaNoche {
+    return try FfiConverterTypePasoDiaNoche.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePasoDiaNoche_lower(_ value: PasoDiaNoche) -> RustBuffer {
+    return FfiConverterTypePasoDiaNoche.lower(value)
 }
 
 
@@ -49926,6 +50468,172 @@ public func FfiConverterTypeFinRecibir_lower(_ value: FinRecibir) -> RustBuffer 
 
 
 /**
+ * Las flechas del selector abierto (Windows `tecla_del_selector`).
+ */
+
+public enum FlechaDeColor: Equatable, Hashable {
+    
+    case izquierda
+    case derecha
+    case arriba
+    case abajo
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FlechaDeColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFlechaDeColor: FfiConverterRustBuffer {
+    typealias SwiftType = FlechaDeColor
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlechaDeColor {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .izquierda
+        
+        case 2: return .derecha
+        
+        case 3: return .arriba
+        
+        case 4: return .abajo
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FlechaDeColor, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .izquierda:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .derecha:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .arriba:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .abajo:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFlechaDeColor_lift(_ buf: RustBuffer) throws -> FlechaDeColor {
+    return try FfiConverterTypeFlechaDeColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFlechaDeColor_lower(_ value: FlechaDeColor) -> RustBuffer {
+    return FfiConverterTypeFlechaDeColor.lower(value)
+}
+
+
+
+/**
+ * Una flecha del teclado en la hoja.
+ */
+
+public enum FlechaDeLaHoja: Equatable, Hashable {
+    
+    case arriba
+    case abajo
+    case izquierda
+    case derecha
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FlechaDeLaHoja: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFlechaDeLaHoja: FfiConverterRustBuffer {
+    typealias SwiftType = FlechaDeLaHoja
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FlechaDeLaHoja {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .arriba
+        
+        case 2: return .abajo
+        
+        case 3: return .izquierda
+        
+        case 4: return .derecha
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FlechaDeLaHoja, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .arriba:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .abajo:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .izquierda:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .derecha:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFlechaDeLaHoja_lift(_ buf: RustBuffer) throws -> FlechaDeLaHoja {
+    return try FfiConverterTypeFlechaDeLaHoja.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFlechaDeLaHoja_lower(_ value: FlechaDeLaHoja) -> RustBuffer {
+    return FfiConverterTypeFlechaDeLaHoja.lower(value)
+}
+
+
+
+/**
  * **Un cambio de formato en lo elegido** (`editor::Formato`): los botones y
  * los atajos de la barra de formato.
  */
@@ -54059,6 +54767,30 @@ public func FfiConverterCallbackInterfaceMedidorReflujo_lower(_ v: MedidorRefluj
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt8: FfiConverterRustBuffer {
+    typealias SwiftType = UInt8?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt8.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt8.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
     typealias SwiftType = UInt32?
 
@@ -54579,6 +55311,30 @@ fileprivate struct FfiConverterOptionTypeChatCompartidoMac: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeChatCompartidoMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCodigoDeColor: FfiConverterRustBuffer {
+    typealias SwiftType = CodigoDeColor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCodigoDeColor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCodigoDeColor.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -55203,6 +55959,30 @@ fileprivate struct FfiConverterOptionTypeHoraMini: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeHoraMini.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeIconoDiaNoche: FfiConverterRustBuffer {
+    typealias SwiftType = IconoDiaNoche?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeIconoDiaNoche.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeIconoDiaNoche.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -57531,6 +58311,31 @@ fileprivate struct FfiConverterSequenceTypeColocadoReflujo: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeColocadoReflujo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeColorEstilo: FfiConverterRustBuffer {
+    typealias SwiftType = [ColorEstilo]
+
+    public static func write(_ value: [ColorEstilo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeColorEstilo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ColorEstilo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ColorEstilo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeColorEstilo.read(from: &buf))
         }
         return seq
     }
@@ -61658,6 +62463,26 @@ public func tareasWeb(listas: [ListaParaCompartir], titulo: String, idioma: Stri
     )
 })
 }
+public func medidasDiaNoche() -> MedidasDiaNoche  {
+    return try!  FfiConverterTypeMedidasDiaNoche_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_medidas_dia_noche(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Los iconos con el modo `noche` ya puesto** y el cambio en `progreso`
+ * (0 recien cambiado, 1 o mas, quieto).
+ */
+public func pasoDiaNoche(noche: Bool, progreso: Float) -> PasoDiaNoche  {
+    return try!  FfiConverterTypePasoDiaNoche_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_paso_dia_noche(
+        FfiConverterBool.lower(noche),
+        FfiConverterFloat.lower(progreso),uniffiCallStatus
+    )
+})
+}
 /**
  * **Las capas del fotograma** de `efecto` en `t` (0..1): en 0 solo la
  * vieja, en 1 solo la nueva. Las de Windows (`pase::capas`), con su
@@ -62671,6 +63496,30 @@ public func mapaDeGrafito(id: UInt64) -> MapaGrafito?  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_mapa_de_grafito(
         FfiConverterUInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+public func columnasDeLaHoja() -> ColumnasDeLaHoja  {
+    return try!  FfiConverterTypeColumnasDeLaHoja_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_columnas_de_la_hoja(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Mueve lo elegido con una flecha**: `actual` es el indice en el orden
+ * de la hoja (las `baldosas`, luego los `chips` y, con `pegar`, el boton de
+ * abajo). Sin nada elegido, la primera. `None` si no hay nada que elegir.
+ */
+public func moverEnLaHojaAdjuntar(actual: UInt32?, flecha: FlechaDeLaHoja, baldosas: UInt32, chips: UInt32, pegar: Bool) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_mover_en_la_hoja_adjuntar(
+        FfiConverterOptionUInt32.lower(actual),
+        FfiConverterTypeFlechaDeLaHoja_lower(flecha),
+        FfiConverterUInt32.lower(baldosas),
+        FfiConverterUInt32.lower(chips),
+        FfiConverterBool.lower(pegar),uniffiCallStatus
     )
 })
 }
@@ -64129,6 +64978,196 @@ public func textoDeMedida(distancia: Double, unidades: UInt32) -> String  {
 })
 }
 /**
+ * El color opaco de un HSV.
+ */
+public func colorDeHsv(valor: ColorHsv) -> ColorEstilo  {
+    return try!  FfiConverterTypeColorEstilo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_color_de_hsv(
+        FfiConverterTypeColorHsv_lower(valor),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si un color ya esta a la vista** en el panel o en su paleta (los
+ * rapidos, las quince casillas con sus tonos y los papeles): lo que no, es
+ * un color elegido a mano y va a los recientes.
+ */
+public func colorEsDeLaPaleta(color: ColorEstilo) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_color_es_de_la_paleta(
+        FfiConverterTypeColorEstilo_lower(color),uniffiCallStatus
+    )
+})
+}
+/**
+ * El contraste WCAG entre dos colores (de 1 a 21).
+ */
+public func contrasteDeColores(a: ColorEstilo, b: ColorEstilo) -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_contraste_de_colores(
+        FfiConverterTypeColorEstilo_lower(a),
+        FfiConverterTypeColorEstilo_lower(b),uniffiCallStatus
+    )
+})
+}
+/**
+ * Cuantos recientes se recuerdan (una fila del desplegable).
+ */
+public func cuantosColoresRecientes() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_cuantos_colores_recientes(uniffiCallStatus
+    )
+})
+}
+/**
+ * `rrggbb` en minusculas y sin almohadilla; con `aa` detras si la
+ * opacidad no es entera (lo que ensena el campo del codigo).
+ */
+public func escribirCodigoDeColor(color: ColorEstilo, opacidad: Float) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_escribir_codigo_de_color(
+        FfiConverterTypeColorEstilo_lower(color),
+        FfiConverterFloat.lower(opacidad),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Las flechas con el selector abierto** (Windows `tecla_del_selector`):
+ * izquierda y derecha mueven el tono (con ⌃, la saturacion), arriba y
+ * abajo el brillo; con ⇧, el paso grande.
+ */
+public func hsvConFlecha(valor: ColorHsv, flecha: FlechaDeColor, grande: Bool, saturacion: Bool) -> ColorHsv  {
+    return try!  FfiConverterTypeColorHsv_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_hsv_con_flecha(
+        FfiConverterTypeColorHsv_lower(valor),
+        FfiConverterTypeFlechaDeColor_lower(flecha),
+        FfiConverterBool.lower(grande),
+        FfiConverterBool.lower(saturacion),uniffiCallStatus
+    )
+})
+}
+/**
+ * **El HSV de un color**, con el tono que se estaba eligiendo si el color
+ * no tiene uno (un gris, el negro): sin el, la tira saltaria al rojo.
+ * Sin color (transparente), el del blanco, como Windows.
+ */
+public func hsvDeColor(color: ColorEstilo?, tonoRecordado: Float?) -> ColorHsv  {
+    return try!  FfiConverterTypeColorHsv_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_hsv_de_color(
+        FfiConverterOptionTypeColorEstilo.lower(color),
+        FfiConverterOptionFloat.lower(tonoRecordado),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Donde se pulsa o arrastra en el cuadro** (0..1 a lo ancho y a lo alto,
+ * 0 arriba, recortado): saturacion a lo ancho y brillo hacia arriba, con el
+ * tono que ya habia.
+ */
+public func hsvDelCuadro(h: Float, x: Float, y: Float) -> ColorHsv  {
+    return try!  FfiConverterTypeColorHsv_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_hsv_del_cuadro(
+        FfiConverterFloat.lower(h),
+        FfiConverterFloat.lower(x),
+        FfiConverterFloat.lower(y),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Un codigo escrito**: `#rgb`, `#rrggbb` o `#rrggbbaa`, con o sin la
+ * almohadilla. `None` con cualquier otra cosa.
+ */
+public func leerCodigoDeColor(escrito: String) -> CodigoDeColor?  {
+    return try!  FfiConverterOptionTypeCodigoDeColor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_leer_codigo_de_color(
+        FfiConverterString.lower(escrito),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Lo que se deja escribir en el campo del codigo** (`EdicionHex` de
+ * Windows): solo digitos hexadecimales, en minusculas, sin la almohadilla
+ * (se acepta y no se guarda) y hasta ocho.
+ */
+public func limpiarCodigoDeColor(escrito: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_limpiar_codigo_de_color(
+        FfiConverterString.lower(escrito),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si la marca encima de esta muestra va blanca** (la de mas contraste):
+ * blanca sobre el azul de Excalidraw, oscura sobre el amarillo.
+ */
+public func marcaClaraSobre(fondo: ColorEstilo) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_marca_clara_sobre(
+        FfiConverterTypeColorEstilo_lower(fondo),uniffiCallStatus
+    )
+})
+}
+/**
+ * **RePag y AvPag con el selector abierto**: la opacidad de 5 en 5 (con
+ * ⇧, de 10 en 10), en pasos del 1 %.
+ */
+public func opacidadConTecla(antes: Float, sube: Bool, grande: Bool) -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_opacidad_con_tecla(
+        FfiConverterFloat.lower(antes),
+        FfiConverterBool.lower(sube),
+        FfiConverterBool.lower(grande),uniffiCallStatus
+    )
+})
+}
+/**
+ * **La opacidad de la tira o de la barra** donde se pulsa (0..1): en pasos
+ * del 1 %, los del campo `opacity` del fichero (Windows `Agarre::opacidad`).
+ */
+public func opacidadEnPasos(x: Float) -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_opacidad_en_pasos(
+        FfiConverterFloat.lower(x),uniffiCallStatus
+    )
+})
+}
+/**
+ * **El tono de la tira** donde se pulsa (0..1 a lo ancho): de 0 a casi 360
+ * (360 seria otra vez el rojo del principio).
+ */
+public func tonoDeLaTira(x: Float) -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tono_de_la_tira(
+        FfiConverterFloat.lower(x),uniffiCallStatus
+    )
+})
+}
+/**
+ * El tono puro (saturacion y brillo enteros): el fondo del cuadro.
+ */
+public func tonoPuro(h: Float) -> ColorEstilo  {
+    return try!  FfiConverterTypeColorEstilo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tono_puro(
+        FfiConverterFloat.lower(h),uniffiCallStatus
+    )
+})
+}
+/**
  * `K7Q2M-9XMPA`: el codigo como se lee y se dicta.
  */
 public func codigoLegible(codigo: String) -> String  {
@@ -64747,6 +65786,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_tareas_web() != 53578) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_medidas_dia_noche() != 25556) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_paso_dia_noche() != 45008) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_capas_de_transicion() != 31797) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -64970,6 +66015,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_mapa_de_grafito() != 28155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_columnas_de_la_hoja() != 33260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_mover_en_la_hoja_adjuntar() != 62092) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_hoja_colores_de_letra() != 29542) {
@@ -65321,6 +66372,51 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_texto_de_medida() != 14072) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_color_de_hsv() != 59788) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_color_es_de_la_paleta() != 51174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_contraste_de_colores() != 42887) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_cuantos_colores_recientes() != 9928) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_escribir_codigo_de_color() != 26926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_hsv_con_flecha() != 9221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_hsv_de_color() != 64899) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_hsv_del_cuadro() != 64364) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_leer_codigo_de_color() != 51456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_limpiar_codigo_de_color() != 30625) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_marca_clara_sobre() != 25013) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_opacidad_con_tecla() != 25620) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_opacidad_en_pasos() != 31658) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tono_de_la_tira() != 6373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tono_puro() != 4791) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_codigo_legible() != 26743) {
@@ -66235,6 +67331,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_volver_a_recordar() != 58502) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_apuntar_color_reciente() != 16524) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_lienzo_colores_recientes() != 10390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_lienzo_rugosidad() != 44470) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_recordar_lienzo_rugosidad() != 33736) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_anuncio() != 714) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -66625,13 +67733,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_version() != 25970) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_arrastrar_estilo() != 34308) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_cambiar_estilo() != 2206) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_cambiar_estilo_sin_escala() != 6247) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_empezar_arrastre_de_estilo() != 61656) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_estilo() != 48239) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_rugosidad_de_lo_nuevo() != 5639) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_terminar_arrastre_de_estilo() != 47712) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_excalidraw_para_compartir() != 10084) {

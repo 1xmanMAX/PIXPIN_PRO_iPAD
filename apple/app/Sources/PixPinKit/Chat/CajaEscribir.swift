@@ -371,11 +371,16 @@ struct HojaAdjuntarChat: View {
         }
     }
 
+    /// Las columnas de la hoja, las del nucleo (`hoja_adjuntar.rs`, la
+    /// misma de Windows f87468aa y del Mac): cuatro baldosas y «Más» en dos.
+    private static let medidas = columnasDeLaHoja()
+
     /// Las baldosas: cuatro fijas de 92 en el globo del iPad; en el iPhone,
-    /// las que quepan.
+    /// cuatro que reparten el ancho.
     private var columnas: [GridItem] {
-        compacta ? [GridItem(.adaptive(minimum: 76), spacing: 8)]
-            : Array(repeating: GridItem(.fixed(92), spacing: 8), count: 4)
+        let n = Int(Self.medidas.baldosas)
+        return compacta ? Array(repeating: GridItem(.flexible(), spacing: 8), count: n)
+            : Array(repeating: GridItem(.fixed(92), spacing: 8), count: n)
     }
 
     private var contenido: some View {
@@ -406,7 +411,8 @@ struct HojaAdjuntarChat: View {
             }
             Divider()
             Text(Lengua.t("v2menus-mas")).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6, alignment: .leading)],
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .leading),
+                                     count: Int(Self.medidas.chips)),
                       alignment: .leading, spacing: 6) {
                 ForEach(chips.indices, id: \.self) { i in
                     let (accion, rotulo, simbolo) = chips[i]

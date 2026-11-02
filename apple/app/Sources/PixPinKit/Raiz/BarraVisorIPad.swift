@@ -314,11 +314,13 @@ struct BotonNocheLector: View {
     @ObservedObject private var noche = ModoNoche.compartido
 
     var body: some View {
-        Button { noche.activo.toggle() } label: {
-            IconoDeBarra(noche.activo ? "sun.max" : "moon")
+        // El boton redondo que dice el modo puesto, con el giro del icono
+        // (Windows bbc1a9bd); el circulo es de 36 (el del movil), aqui a 30.
+        BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") {
+            noche.activo.toggle()
         }
-        .help(noche.activo ? "Claro" : "Oscuro")
-        .accessibilityLabel(noche.activo ? "Claro" : "Oscuro")
+        .scaleEffect(30.0 / 36.0)
+        .frame(width: 30, height: 30)
     }
 }
 

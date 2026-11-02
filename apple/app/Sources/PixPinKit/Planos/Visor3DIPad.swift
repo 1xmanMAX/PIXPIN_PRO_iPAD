@@ -1153,7 +1153,8 @@ public struct Visor3DIPad: View {
     /// de mas (ver entero, vistas guardadas, aislar, imprimir) en «⋯».
     /// Marcador, anotar, marcos, piezas y medir van en el riel.
     @ViewBuilder private var botonesCompactos: some View {
-        Button { noche.activo.toggle() } label: { Image(systemName: noche.activo ? "sun.max" : "moon") }
+        BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
+            .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Fondo claro u oscuro")
         Button { visor.aristas.toggle() } label: { Image(systemName: "cube.transparent") }

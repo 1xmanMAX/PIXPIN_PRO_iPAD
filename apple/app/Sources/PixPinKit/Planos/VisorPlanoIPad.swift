@@ -1569,7 +1569,8 @@ public struct VisorPlanoIPad: View {
     /// el iPhone tiene de mas (buscar, capas, ver entero, imprimir, abrir
     /// otro) en «⋯». Marcador, anotar y marcos van en el riel de la derecha.
     @ViewBuilder private var botonesCompactos: some View {
-        Button { noche.activo.toggle() } label: { Image(systemName: noche.activo ? "sun.max" : "moon") }
+        BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
+            .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Fondo claro u oscuro")
         Button { visor.verLetras = true } label: {

@@ -435,9 +435,11 @@ struct VistaFiguras: View {
                 }
                 // ☀/☾: dice el modo puesto y, de noche, va encendido.
                 ToolbarItem(placement: .primaryAction) {
-                    Button { modelo.alternarNoche() } label: {
-                        Label(modelo.noche ? "Noche" : "Día", systemImage: modelo.noche ? "moon.fill" : "sun.max")
+                    BotonDiaNoche(noche: modelo.noche, ayuda: modelo.noche ? "Noche" : "Día") {
+                        modelo.alternarNoche()
                     }
+                    .scaleEffect(30.0 / 36.0)
+                    .frame(width: 30, height: 30)
                     .accessibilityValue(modelo.noche ? "Noche" : "Día")
                 }
             }

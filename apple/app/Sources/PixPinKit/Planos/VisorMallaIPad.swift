@@ -138,7 +138,8 @@ public struct VisorMallaIPad: View {
             // planta y exportar (aqui no hay caja de seccion ni piezas).
             BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo) {
                 Group {
-                Button { noche.activo.toggle() } label: { Image(systemName: noche.activo ? "sun.max" : "moon") }
+                BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
+                    .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel("Fondo claro u oscuro")
                 Button { aristas.toggle() } label: { Image(systemName: "cube.transparent") }
