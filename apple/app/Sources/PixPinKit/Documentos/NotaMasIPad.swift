@@ -159,7 +159,7 @@ extension ModeloTextoNota {
 
     /// Si el cursor escribe un comando tras una barra, el menu.
     func mirarBarra() {
-        guard markdown, let v = vista, v.selectedRange.length == 0,
+        guard markdown, !leyendo, let v = vista, v.selectedRange.length == 0,
               let q = mdBarraConsulta(texto: v.text, cursor: UInt32(v.selectedRange.location)) else {
             if menuBarra != nil { menuBarra = nil }
             return

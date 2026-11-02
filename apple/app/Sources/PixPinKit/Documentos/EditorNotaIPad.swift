@@ -15,6 +15,12 @@
 // nota del movil, su hoja `nota`), como Windows y el Mac. El mismo editor
 // abre un `.md` suelto (`VisorMarkdownIPad`), que se guarda en su fichero.
 //
+// **Se abre leyendo** (Windows 02e38b7, el Mac 245b68c: «siempre se debe
+// abrir en modo visualizacion»): el texto no se puede tocar sin querer y el
+// lapiz de la pastilla pasa a escribir; una nota vacia se abre para
+// escribirla. Leyendo, el menu de lo elegido lleva «Comentar» (como la
+// burbuja del lector de Windows, que leyendo solo comenta).
+//
 // Rendimiento: analizar es una pasada por el texto en Rust y se pide tras una
 // pausa de 120 ms al escribir, no por cada tecla.
 
@@ -187,6 +193,12 @@ public enum EstiloDeNotaIPad {
         return n
     }
 
+    /// **Si una nota se abre leyendo** (Windows 02e38b7): un Markdown con
+    /// algo escrito; una nota vacia (o un `.txt`), escribiendo.
+    public nonisolated static func abrirLeyendo(_ texto: String, markdown: Bool) -> Bool {
+        markdown && !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// El titulo de una nota (su primer renglon con algo), o «Nota».
     public nonisolated static func titulo(_ texto: String) -> String {
         let t = mdTitulo(texto: texto)
@@ -298,6 +310,17 @@ final class ModeloTextoNota: ObservableObject {
     @Published var tablaEnCursor: TablaMd?
     @Published var editandoTabla: TablaMd?
     @Published var pidiendoFoto = false
+    /// **Leyendo**: el texto no se edita (se elige, se copia y se comenta).
+    @Published var leyendo: Bool {
+        didSet {
+            guard leyendo != oldValue else { return }
+            vista?.isEditable = !leyendo
+            if leyendo {
+                menuBarra = nil
+                guardarYa()
+            }
+        }
+    }
     let fotos = FotosDeLaNota()
     private var guardado: String
     private var restilo: DispatchWorkItem?
@@ -309,6 +332,13 @@ final class ModeloTextoNota: ObservableObject {
         self.markdown = markdown
         titulo = markdown ? EstiloDeNotaIPad.titulo(texto) : ""
         textoInicial = texto
+        leyendo = EstiloDeNotaIPad.abrirLeyendo(texto, markdown: markdown)
+    }
+
+    /// El lapiz de la pastilla: a escribir (con el teclado ya) o a leer.
+    func alternarLeer() {
+        leyendo.toggle()
+        if !leyendo { vista?.becomeFirstResponder() }
     }
 
     let textoInicial: String
@@ -477,6 +507,7 @@ struct TextoNotaIPad: UIViewRepresentable {
         // Buscar (y reemplazar) del sistema: ⌘F, ⌘G.
         v.isFindInteractionEnabled = true
         v.text = modelo.textoInicial
+        v.isEditable = !modelo.leyendo
         v.delegate = context.coordinator
         let toque = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinador.toque(_:)))
         toque.delegate = context.coordinator
@@ -497,6 +528,17 @@ struct TextoNotaIPad: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) { modelo.cambio() }
 
         func textViewDidChangeSelection(_ textView: UITextView) { modelo.cambioDeSeleccion() }
+
+        /// Leyendo, lo elegido se comenta (la burbuja del lector de Windows).
+        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
+                      suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard modelo.leyendo, modelo.comentarios != nil, range.length > 0 else { return nil }
+            let m = modelo
+            let comentar = UIAction(title: "Comentar", image: UIImage(systemName: "text.bubble")) { _ in
+                m.viendoComentarios = true
+            }
+            return UIMenu(children: [comentar] + suggestedActions)
+        }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard text == "\n", range.length == 0 else { return true }
@@ -606,12 +648,20 @@ struct EditorTextoIPad: View {
                                alCerrar()
                                nav.cerrarVisor()
                            }) {
-                Button { modelo.vista?.undoManager?.undo() } label: { IconoDeBarra("arrow.uturn.backward") }
-                    .help("Deshacer (⌘Z)")
-                    .accessibilityLabel("Deshacer")
-                Button { modelo.vista?.undoManager?.redo() } label: { IconoDeBarra("arrow.uturn.forward") }
-                    .help("Rehacer (⇧⌘Z)")
-                    .accessibilityLabel("Rehacer")
+                // Leyendo, el lapiz pasa a escribir; escribiendo, el libro a leer.
+                if modelo.markdown {
+                    Button { modelo.alternarLeer() } label: { IconoDeBarra(modelo.leyendo ? "pencil" : "book") }
+                        .help(modelo.leyendo ? "Escribir" : "Leer")
+                        .accessibilityLabel(modelo.leyendo ? "Escribir" : "Leer")
+                }
+                if !modelo.leyendo {
+                    Button { modelo.vista?.undoManager?.undo() } label: { IconoDeBarra("arrow.uturn.backward") }
+                        .help("Deshacer (⌘Z)")
+                        .accessibilityLabel("Deshacer")
+                    Button { modelo.vista?.undoManager?.redo() } label: { IconoDeBarra("arrow.uturn.forward") }
+                        .help("Rehacer (⇧⌘Z)")
+                        .accessibilityLabel("Rehacer")
+                }
                 if modelo.comentarios != nil {
                     Button { modelo.viendoComentarios.toggle() } label: {
                         IconoDeBarra(modelo.viendoComentarios ? "text.bubble.fill" : "text.bubble",
@@ -647,7 +697,7 @@ struct EditorTextoIPad: View {
             }
             // En el iPhone la barra del formato va abajo, sobre el teclado
             // (la `BarraDeFormato` de Android).
-            if modelo.markdown, clase != .compact {
+            if modelo.markdown, !modelo.leyendo, clase != .compact {
                 BarraMarkdownIPad(modelo: modelo)
                 Divider()
             }
@@ -674,7 +724,7 @@ struct EditorTextoIPad: View {
                     PanelComentariosNotaIPad(modelo: modelo)
                 }
             }
-            if modelo.markdown, clase == .compact {
+            if modelo.markdown, !modelo.leyendo, clase == .compact {
                 BarraMarkdownIPad(modelo: modelo)
                     .cristal()
                     .padding(.horizontal, 10)

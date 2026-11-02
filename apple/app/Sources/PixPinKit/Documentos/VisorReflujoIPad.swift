@@ -18,6 +18,12 @@
 // - Lo de los lectores: buscar, el indice, marcadores, escuchar (`LeerEnVoz`,
 //   con el verde), la pagina que sube sola, el modo noche comun, compartir
 //   e imprimir con lo anotado.
+// - **Elegir y marcar el texto leyendo** (Windows `visor/marcar.rs`, el Mac
+//   245b68c): tocar y mantener elige la palabra y arrastrando se alarga, el
+//   doble toque elige la palabra, ⌘C copia, ⎋ lo suelta; con algo elegido
+//   sale la barrita de marcar (`BarritaMarcarIPad.swift`). Las marcas van a
+//   la tinta del documento con el grupo `marca-texto-<ms>`; la primera fija
+//   la columna y la letra, como anotar, y se pone al volver a colocar.
 //
 // Rendimiento: abrir y colocar van fuera del hilo principal; colocar se
 // repite solo si cambian la columna o la letra. Se pinta solo lo que se ve
@@ -333,6 +339,16 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     private let contenido = UIView()
     let pagina = PaginaReflujoIPad()
     private let gesto = GestoTintaReflujoIPad(target: nil, action: nil)
+    /// **Elegir y marcar el texto leyendo**: la barrita y su color, lo
+    /// elegido, la palabra de donde se empezo a arrastrar y la marca que
+    /// espera a la columna fijada (la primera marca la fija y el texto se
+    /// vuelve a colocar).
+    let marcar = ModeloMarcar()
+    private let elegirConToques = ElegirTextoConToques()
+    private let toqueMarca = ToqueEnMarca()
+    fileprivate var eleccion: EleccionReflujo?
+    fileprivate var palabraDeInicio: EleccionReflujo?
+    fileprivate var pendiente: (eleccion: EleccionReflujo?, deMarca: String?, que: String?)?
     private lazy var reloj = RelojAvanceIPad(avance: avance) { [weak self] in self?.desplazar }
 
     private(set) var documento: DocumentoReflujo?
@@ -404,6 +420,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
         }
         toqueBarras.poner(en: desplazar)
+        montarMarcar()
         let lapiz = UIPencilInteraction()
         lapiz.delegate = self
         desplazar.addInteraction(lapiz)
@@ -494,6 +511,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             self.irA(fraccion: donde)
             if self.modelo.buscando, !self.modelo.consulta.isEmpty { self.buscar(self.modelo.consulta) }
             self.alColocarLaVoz()
+            self.alColocarMarcar()
         }
     }
 
@@ -551,6 +569,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             pagina.frame = visto
         }
         pagina.setNeedsDisplay()
+        ponerBarrita()
         if abs(visto.width - anchoVisto) > 1 {
             anchoVisto = visto.width
             centrar()
@@ -673,6 +692,14 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             if let p = palabra {
                 ctx.setFillColor(UIColor(red: 1, green: 0.7, blue: 0.1, alpha: 0.45).cgColor)
                 for q in cajas(de: s, p) { ctx.fill(q) }
+            }
+        }
+        // Lo elegido leyendo, en el azul de elegir de Windows, debajo del texto.
+        if marcar, let e = eleccion {
+            ctx.setFillColor(UIColor(red: 0, green: 0.47, blue: 0.84, alpha: 0.30).cgColor)
+            for (c, r) in rangos(e) where c < cs.count && CGFloat(cs[c].y) < sucio.maxY + 40
+                && CGFloat(cs[c].y + cs[c].alto) > sucio.minY - 40 {
+                for q in cajas(de: c, r) { ctx.fill(q) }
             }
         }
         if marcar, modelo.buscando, !coincidencias.isEmpty {
@@ -949,6 +976,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         }
         ponerLimites()
         actualizarGestos()
+        if h != "leer" { soltarElegido() } else { ponerBarrita() }
     }
 
     func ponerColor(_ c: ColorTinta) {
@@ -1180,6 +1208,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         marcos.activo.toggle()
         actualizarGestos()
         pagina.setNeedsDisplay()
+        ponerBarrita()
     }
 
     /// La ficha de un marco: a el.
@@ -1597,6 +1626,323 @@ extension ControladorReflujoIPad: LectorEnganchado {
     }
 }
 
+// MARK: - Elegir y marcar el texto (Windows `visor/marcar.rs`)
+
+/// Un sitio del texto del visor: el colocado y la letra (en UTF-16).
+struct LetraReflujo: Comparable {
+    var colocado: Int
+    var letra: Int
+
+    static func < (a: LetraReflujo, b: LetraReflujo) -> Bool {
+        (a.colocado, a.letra) < (b.colocado, b.letra)
+    }
+}
+
+/// Lo elegido leyendo: de donde se empezo (la ancla) a donde va el dedo.
+typealias EleccionReflujo = (ancla: LetraReflujo, punta: LetraReflujo)
+
+extension ControladorReflujoIPad {
+    fileprivate func montarMarcar() {
+        marcar.pulsar = { [weak self] b in self?.pulsarBarrita(b) }
+        elegirConToques.debeEmpezar = { [weak self] g in
+            guard let self, !self.modelo.anotando, !self.marcos.activo, self.maqueta != nil else { return false }
+            return self.letra(en: self.enUnidades(g), cerca: false) != nil
+        }
+        elegirConToques.alMantener = { [weak self] g in self?.mantenerLeyendo(g) }
+        elegirConToques.alDobleToque = { [weak self] g in self?.dobleToqueLeyendo(g) }
+        elegirConToques.poner(en: desplazar)
+        toqueMarca.debeEmpezar = { [weak self] p in self?.toqueLeyendo(p) ?? false }
+        toqueMarca.alTocar = { [weak self] p in self?.tocarLeyendo(p) }
+        toqueMarca.poner(en: desplazar)
+    }
+
+    /// Un punto de un toque, en unidades del lector (las de la tinta).
+    private func enUnidades(_ g: UIGestureRecognizer) -> CGPoint {
+        let p = g.location(in: contenido)
+        return CGPoint(x: p.x + izq, y: p.y)
+    }
+
+    private func enUnidades(desdeVista p: CGPoint) -> CGPoint {
+        let q = contenido.convert(p, from: desplazar)
+        return CGPoint(x: q.x + izq, y: q.y)
+    }
+
+    /// Si un colocado tiene texto que elegir (no una raya, una imagen o un
+    /// recuadro).
+    private func deTexto(_ c: ColocadoReflujo) -> Bool {
+        guard !c.texto.isEmpty, !c.recuadro else { return false }
+        switch c.clase {
+        case .regla, .capitulo: return false
+        default: return true
+        }
+    }
+
+    /// Los renglones de un colocado: de que letra a que letra (UTF-16).
+    private func paresDe(_ c: ColocadoReflujo) -> [(Int, Int)] {
+        let pares: [(Int, Int)] = stride(from: 0, to: c.renglones.count - 1, by: 2).map {
+            (Int(c.renglones[$0]), Int(c.renglones[$0 + 1]))
+        }
+        return pares.isEmpty ? [(0, (c.texto as NSString).length)] : pares
+    }
+
+    /// **La letra bajo un punto** del documento (unidades), preguntada a los
+    /// mismos renglones que se pintan. `cerca`: arrastrando, la del texto
+    /// mas cercano aunque el dedo se salga de el.
+    fileprivate func letra(en p: CGPoint, cerca: Bool) -> LetraReflujo? {
+        guard let m = maqueta else { return nil }
+        let cs = m.colocados
+        var i = 0, hasta = cs.count
+        while i < hasta {
+            let mitad = (i + hasta) / 2
+            if CGFloat(cs[mitad].y + cs[mitad].alto) < p.y - 400 { i = mitad + 1 } else { hasta = mitad }
+        }
+        var mejor: (d: CGFloat, k: Int)?
+        var k = i
+        while k < cs.count {
+            let c = cs[k]
+            if CGFloat(c.y) > p.y + 400 { break }
+            if deTexto(c) {
+                let caja = CGRect(x: CGFloat(c.sangria) - 4, y: CGFloat(c.y), width: CGFloat(c.ancho) + 8,
+                                  height: CGFloat(c.alto))
+                let dy = p.y < caja.minY ? caja.minY - p.y : (p.y > caja.maxY ? p.y - caja.maxY : 0)
+                let dx = p.x < caja.minX ? caja.minX - p.x : (p.x > caja.maxX ? p.x - caja.maxX : 0)
+                if dx == 0, dy == 0 {
+                    mejor = (0, k)
+                    break
+                }
+                if cerca, mejor.map({ dy * 4 + dx < $0.d }) ?? true { mejor = (dy * 4 + dx, k) }
+            }
+            k += 1
+        }
+        guard let j = mejor?.k else { return nil }
+        let c = cs[j]
+        let ls = lineas(de: j, c), ps = paresDe(c)
+        let n = min(ls.count, ps.count)
+        guard n > 0 else { return nil }
+        let renglon = max(CGFloat(c.tam * c.interlineado), 1)
+        let r = min(max(Int(((p.y - CGFloat(c.y)) / renglon).rounded(.down)), 0), n - 1)
+        let (linea, x) = ls[r]
+        let (a, b) = ps[r]
+        let largo = (c.texto as NSString).length
+        let idx = CTLineGetStringIndexForPosition(linea, CGPoint(x: p.x - x, y: 0))
+        let l = idx == kCFNotFound ? (p.x < x ? a : b) : a + idx
+        return LetraReflujo(colocado: j, letra: min(max(l, min(a, largo)), min(b, largo)))
+    }
+
+    /// La palabra de una letra (doble toque, tocar y mantener).
+    private func palabra(en l: LetraReflujo) -> EleccionReflujo {
+        guard let m = maqueta, l.colocado < m.colocados.count else { return (l, l) }
+        let r = CuentasMarcar.palabra(en: m.colocados[l.colocado].texto, letra: l.letra)
+        return (LetraReflujo(colocado: l.colocado, letra: r.location),
+                LetraReflujo(colocado: l.colocado, letra: NSMaxRange(r)))
+    }
+
+    /// Lo elegido, colocado a colocado.
+    fileprivate func rangos(_ e: EleccionReflujo) -> [(Int, NSRange)] {
+        guard let m = maqueta else { return [] }
+        let a = min(e.ancla, e.punta), b = max(e.ancla, e.punta)
+        guard a < b, a.colocado < m.colocados.count else { return [] }
+        let hasta = min(b.colocado, m.colocados.count - 1)
+        let trozo = m.colocados[a.colocado...hasta]
+        return CuentasMarcar.rangos(desde: (0, a.letra), hasta: (b.colocado - a.colocado, b.letra),
+                                    largos: trozo.map { ($0.texto as NSString).length },
+                                    conTexto: trozo.map(deTexto))
+            .map { ($0.0 + a.colocado, $0.1) }
+    }
+
+    /// El texto elegido, un parrafo por renglon.
+    private func textoElegido() -> String {
+        guard let m = maqueta, let e = eleccion else { return "" }
+        return rangos(e).map { (m.colocados[$0.0].texto as NSString).substring(with: $0.1) }.joined(separator: "\n")
+    }
+
+    /// ⌘C y el boton de copiar: lo elegido al portapapeles.
+    func copiarElegido() {
+        let t = textoElegido()
+        guard !t.isEmpty else { return }
+        UIPasteboard.general.string = t
+        avisar("Copiado")
+    }
+
+    /// ⎋: suelta lo elegido y la marca elegida.
+    func soltarElegido() {
+        guard eleccion != nil || marcar.deMarca != nil || marcar.visible else { return }
+        eleccion = nil
+        palabraDeInicio = nil
+        marcar.deMarca = nil
+        pagina.setNeedsDisplay()
+        ponerBarrita()
+    }
+
+    /// **Tocar y mantener leyendo**: elige la palabra; arrastrando sin
+    /// levantar, se alarga hasta donde va el dedo.
+    private func mantenerLeyendo(_ g: UIGestureRecognizer) {
+        let p = enUnidades(g)
+        switch g.state {
+        case .began:
+            marcar.deMarca = nil
+            guard let l = letra(en: p, cerca: false) else { return }
+            let w = palabra(en: l)
+            palabraDeInicio = w
+            eleccion = w.ancla == w.punta ? (ancla: l, punta: l) : w
+            if modelo.aLaVista == false { modelo.aLaVista = true }
+        case .changed:
+            guard let w = palabraDeInicio, let l = letra(en: p, cerca: true) else { return }
+            let (a, b) = CuentasMarcar.estirar(palabra: (w.ancla, w.punta), hasta: l)
+            eleccion = (ancla: a, punta: b)
+        default:
+            palabraDeInicio = nil
+            if let e = eleccion, e.ancla == e.punta { eleccion = nil }
+        }
+        pagina.setNeedsDisplay()
+        ponerBarrita()
+    }
+
+    private func dobleToqueLeyendo(_ g: UIGestureRecognizer) {
+        guard let l = letra(en: enUnidades(g), cerca: false) else { return }
+        marcar.deMarca = nil
+        let w = palabra(en: l)
+        eleccion = w.ancla == w.punta ? nil : w
+        pagina.setNeedsDisplay()
+        ponerBarrita()
+    }
+
+    /// Si un toque leyendo es de marcar: sobre una marca, o con algo
+    /// elegido (un toque fuera lo suelta).
+    private func toqueLeyendo(_ p: CGPoint) -> Bool {
+        guard !modelo.anotando, !marcos.activo else { return false }
+        if eleccion != nil || marcar.deMarca != nil { return true }
+        return marcaBajo(enUnidades(desdeVista: p)) != nil
+    }
+
+    /// **Un toque leyendo**: sobre una marca la elige entera (con su
+    /// texto); fuera, suelta lo elegido.
+    private func tocarLeyendo(_ p: CGPoint) {
+        let u = enUnidades(desdeVista: p)
+        if let ed = editor, let g = marcaBajo(u) {
+            marcar.deMarca = g
+            eleccion = eleccionDeMarca(g, en: ed)
+            pagina.setNeedsDisplay()
+            ponerBarrita()
+        } else {
+            soltarElegido()
+        }
+    }
+
+    private func marcaBajo(_ u: CGPoint) -> String? {
+        guard let ed = editor else { return nil }
+        let holgura = Float(8 / max(desplazar.zoomScale, 0.0001))
+        return ed.marcaDeTextoEn(x: Float(u.x), y: Float(u.y), holgura: holgura)
+    }
+
+    /// El texto de una marca, elegido de nuevo por las franjas de sus
+    /// renglones (`sondasDeMarca`), de la primera a la ultima.
+    private func eleccionDeMarca(_ g: String, en ed: EditorLienzo) -> EleccionReflujo? {
+        let s = ed.sondasDeMarca(grupo: g)
+        guard let primera = s.first, let ultima = s.last,
+              let a = letra(en: CGPoint(x: CGFloat(primera.x0), y: CGFloat(primera.y0 + primera.y1) / 2), cerca: false),
+              let b = letra(en: CGPoint(x: CGFloat(ultima.x1), y: CGFloat(ultima.y0 + ultima.y1) / 2), cerca: false),
+              a != b else { return nil }
+        return (a, b)
+    }
+
+    /// **Pone, mueve o quita la barrita**: leyendo, con texto elegido o una
+    /// marca elegida, junto a lo que se ve de ello.
+    func ponerBarrita() {
+        let leyendo = !modelo.anotando && !marcos.activo && !modelo.renombrando
+        guard leyendo, maqueta != nil else { return marcar.quitar() }
+        var cajasVistas: [CGRect] = []
+        if let e = eleccion {
+            for (k, r) in rangos(e) { cajasVistas += cajas(de: k, r) }
+        }
+        if let g = marcar.deMarca, let ed = editor {
+            cajasVistas += ed.cajasDeMarca(grupo: g).map(CuentasMarcar.rect)
+        }
+        guard let zona = CuentasMarcar.abarca(cajasVistas) else { return marcar.quitar() }
+        // De unidades a la capa que se ve (del tamano de la vista).
+        let enVista = contenido.convert(zona.offsetBy(dx: -izq, dy: 0), to: pagina)
+        marcar.poner(zona: enVista, en: pagina.bounds.size, arriba: desplazar.contentInset.top)
+    }
+
+    /// Un boton de la barrita.
+    private func pulsarBarrita(_ b: BotonDeMarcar) {
+        switch b.que {
+        case "copiar": copiarElegido()
+        case "color": marcar.color = b.color
+        case "quitar": marcarElegido(nil)
+        default: marcarElegido(b.que)
+        }
+    }
+
+    /// **Marca lo elegido** con `que` (o, sin nada, quita las marcas que
+    /// caen en ello o la marca elegida). La primera marca fija la columna y
+    /// la letra, como la primera vez que se anota: el texto se vuelve a
+    /// colocar con ella y la marca se pone despues, por letras, para que
+    /// caiga en su palabra (y en la misma en el movil).
+    private func marcarElegido(_ que: String?) {
+        guard eleccion != nil || marcar.deMarca != nil else { return }
+        if var l = lectura, l.columna == 0, maqueta != nil {
+            l.columna = UInt32(columna.rounded())
+            ponerLectura(l)
+            guardarLecturaYa()
+            pendiente = (eleccion, marcar.deMarca, que)
+            ponerLimites()
+            colocarSiHaceFalta()
+            // Con la misma columna no hace falta volver a colocar.
+            if colocandoAhora == nil { aplicarPendiente() }
+            return
+        }
+        aplicarMarca(que, eleccion: eleccion, deMarca: marcar.deMarca)
+    }
+
+    /// Recien colocado: lo elegido era de la maqueta de antes y se suelta,
+    /// salvo la marca que esperaba a esta (por letras, cae en su palabra).
+    fileprivate func alColocarMarcar() {
+        if pendiente != nil {
+            aplicarPendiente()
+        } else if eleccion != nil || marcar.deMarca != nil {
+            soltarElegido()
+        }
+    }
+
+    private func aplicarPendiente() {
+        guard let p = pendiente else { return }
+        pendiente = nil
+        aplicarMarca(p.que, eleccion: p.eleccion, deMarca: p.deMarca)
+    }
+
+    private func aplicarMarca(_ que: String?, eleccion elegida: EleccionReflujo?, deMarca: String?) {
+        defer {
+            eleccion = nil
+            palabraDeInicio = nil
+            marcar.deMarca = nil
+            pagina.setNeedsDisplay()
+            ponerBarrita()
+        }
+        let ed: EditorLienzo
+        if let ya = editor {
+            ed = ya
+        } else {
+            do {
+                ed = try nucleo.anotarReflujo(documento: url.path)
+                ponerEditor(ed)
+            } catch {
+                modelo.aviso = "No se puede anotar aquí: \(error)"
+                return
+            }
+        }
+        var lista: [CajaDeMarca] = []
+        if let elegida {
+            for (k, r) in rangos(elegida) {
+                lista += cajas(de: k, r).map(CuentasMarcar.caja)
+            }
+        }
+        if ed.marcarTexto(marca: que, color: marcar.color, cajas: lista, deMarca: deMarca, grupo: grupoDeMarcaNuevo()) {
+            programarGuardado()
+        }
+    }
+}
+
 // MARK: - SwiftUI
 
 struct VistaDesplazarReflujo: UIViewRepresentable {
@@ -1620,7 +1966,7 @@ struct VisorReflujoIPad: View {
 
     var body: some View {
         CuerpoReflujoIPad(c: c, modelo: c.modelo, avance: c.avance, voz: LeerEnVoz.compartida, marcos: c.marcos,
-                          alPaginar: alPaginar)
+                          marcar: c.marcar, alPaginar: alPaginar)
     }
 }
 
@@ -1630,6 +1976,8 @@ private struct CuerpoReflujoIPad: View {
     @ObservedObject var avance: AvanceLectorIPad
     @ObservedObject var voz: LeerEnVoz
     @ObservedObject var marcos: MarcosDoc
+    /// La barrita de marcar el texto leyendo.
+    @ObservedObject var marcar: ModeloMarcar
     var alPaginar: (() -> Void)?
     @ObservedObject private var noche = ModoNoche.compartido
     @FocusState private var enBuscar: Bool
@@ -1650,6 +1998,11 @@ private struct CuerpoReflujoIPad: View {
         ZStack(alignment: .top) {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             VistaDesplazarReflujo(c: c).ignoresSafeArea(edges: .bottom)
+                // La barrita de marcar, encima de lo elegido (en el iPad).
+                .overlay(alignment: .topLeading) {
+                    BarritaMarcarIPad(modelo: marcar)
+                        .animation(.easeOut(duration: 0.12), value: marcar.barrita)
+                }
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
                                titulo: modelo.nombre, archivo: c.url.lastPathComponent,
@@ -1669,6 +2022,11 @@ private struct CuerpoReflujoIPad: View {
                         Button("") { c.imprimir() }.keyboardShortcut("p", modifiers: .command)
                         Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift])
                         Button("") { alternarBuscar() }.keyboardShortcut("f", modifiers: .command)
+                        // Con la barrita a la vista: ⌘C copia lo elegido y ⎋ lo suelta.
+                        if marcar.visible {
+                            Button("") { c.copiarElegido() }.keyboardShortcut("c", modifiers: .command)
+                            Button("") { c.soltarElegido() }.keyboardShortcut(.escape, modifiers: [])
+                        }
                     }
                     .opacity(0)
                     .accessibilityHidden(true)
@@ -1716,9 +2074,12 @@ private struct CuerpoReflujoIPad: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .cristal(Capsule())
                 }
-                if compacto { abajoCompacto }
+                // En el iPhone la barrita de marcar va abajo (no cabe encima).
+                if compacto { BarritaMarcarAbajo(modelo: marcar) }
+                if compacto, !marcar.visible { abajoCompacto }
             }
             .padding(.bottom, 12)
+            .animation(.easeOut(duration: 0.15), value: marcar.visible)
         }
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }

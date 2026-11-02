@@ -151,6 +151,8 @@ Varias zonas dejaron un gancho (`static var …: ((…) -> Void)?`) para que otr
 | Abrir en una página y con la búsqueda escrita (`abrir` con `pagina`, `buscar`, `zona`; citas del asistente) | `pedidos.rs` | — | ✅ | `Pedidos/IrEnElLector.swift` → `LectorPDFIPad` | `HacerPedidos` pasa la petición (`IrEnElLector`) y el lector va a la página y escribe la búsqueda (`atenderPeticion`). Lo del plano es de la zona de Planos |
 | **Reparar el PDF roto** de un proyecto (desde su copia limpia) | `pdf_del_proyecto.rs` | — | ✅ | `Documentos/PdfSano.swift` | Si no se abre, se rehace desde `pdfLimpio` del `proyecto.json` (o se enseña la copia) y se avisa |
 | Lo de siempre del PDF: tinta con Pencil, resaltador, goma, marcadores, espacios a los lados, miniaturas, buscar, voz, negativo/oscuro, Word y PowerPoint maquetados | `lector_pdf.rs` | `Documentos/` | ✅ | — | |
+| **Marcar el texto leyendo** (la barrita: copiar, 5 colores, resaltar, ondulada, subrayar, tachar, tapar, quitar) | `lector_pdf/marcar.rs`, `visor/marcar.rs`, `barra_marcar.rs` | `Documentos/BarritaMarcar.swift` | ✅ | `Documentos/BarritaMarcarIPad.swift`, `LectorPDFIPad.swift`, `VisorReflujoIPad.swift` | PDF y Office paginado: se elige con PDFKit y sale la barrita (sin el menú del sistema encima); Word y libros en lectura seguida: tocar y mantener elige la palabra y arrastrando se alarga, doble toque la palabra. Un toque en una marca la elige entera; ⌘C y ⎋; deshacer quita la marca en todas sus hojas; en la lectura seguida la primera marca fija la columna. Las marcas son tinta del núcleo (`marcarTexto`, grupo `marca-texto-<ms>`), el formato de Windows. iPad: flota encima de lo elegido (cristal); iPhone: abajo, en dos filas. Sin autodesplazar al arrastrar fuera de la vista |
+| **Lector de notas: se abre leyendo** (Windows 02e38b7) | `notas_md/`, `lector-md.html` | `pixpin-nucleo/notas/web.rs` | ✅ | `Documentos/EditorNotaIPad.swift` | Una nota (o un `.md`) con texto se abre leyendo: no se edita sin querer, el lápiz de la pastilla pasa a escribir (el libro, a leer) y sin la barra de formato; leyendo, el menú de lo elegido trae «Comentar» (la burbuja de Windows, que leyendo solo comenta). Las marcas de colores no van en las notas: una nota es Markdown sin tinta (en Windows tampoco) |
 
 ---
 
@@ -505,6 +507,13 @@ Lo de Android (`PlanoActivity`, `Visor3DActivity`, `RielDelVisor`, `DrawEditorAc
 - ✅ Pedidos: `tarea --asignatura`, `tareas --asignatura` (`abrir_lista`, abre Tareas en esa lista).
 - ✅ Mini-app de tareas (pin): «Ocultar las hechas» / «Ver las hechas» y «Quitar las hechas».
 - ⛔ Del Mac: la notificación `pixpinVentanaPedida` de `ComandosApp`/`PixPinApp` (en el iPad no hay ventanas que volver a pedir; lo cubre volver a pedir una lista y salir de la sección).
+
+## Traído del Mac hasta 245b68c (2-nov-2026)
+
+- ✅ Núcleo sin cambios de API (`traer-del-mac.py`); enlaces regenerados.
+- ✅ Marcar el texto leyendo en el lector de PDF/Office y en la lectura seguida de Word y libros (`Documentos/BarritaMarcarIPad.swift`; ver §3). Pruebas en `MarcarTextoTests.swift`.
+- ✅ Lector de notas: se abre leyendo, «Comentar» en el menú de lo elegido (ver §3).
+- ⏳ Pendiente: autodesplazar al arrastrar lo elegido hasta el borde en la lectura seguida; triple toque para el renglón; en el PDF, comprobar en un iPad de verdad que el menú de edición del sistema no sale encima de la barrita (`PDFViewLectorIPad`).
 
 ## Cómo se hizo
 

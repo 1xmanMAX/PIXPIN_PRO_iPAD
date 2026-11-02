@@ -27,6 +27,11 @@
 // - guardar va solo, 1 s despues del ultimo trazo, en una cola `.utility`;
 // - lo que cambia en el disco con el lector abierto se relee o se junta
 //   (`AlDiaLector`).
+// - **Marcar lo elegido** (Windows `lector_pdf/marcar.rs`, el Mac 245b68c):
+//   leyendo, con texto elegido sale la barrita de los pines
+//   (`BarritaMarcarIPad.swift`) y la marca va a la tinta de cada hoja como
+//   dibujo normal, con el grupo `marca-texto-<ms>`; un toque en una marca la
+//   elige entera; deshacer la quita en todas sus hojas.
 
 import Combine
 import PDFKit
@@ -250,7 +255,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     let nucleo: Nucleo
     let modelo = ModeloLectorIPad()
     let voz = VozDocumentoIPad()
-    let vistaPDF = PDFView()
+    let vistaPDF = PDFViewLectorIPad()
     let miniaturas = PDFThumbnailView()
     private let gesto = GestoTintaIPad(target: nil, action: nil)
     /// Un toque ensena la pastilla (Android).
@@ -290,6 +295,13 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private var ultimoPunto: CGPoint?
     /// Con que se empieza al apoyar el lapiz, y la de antes de la goma.
     private var ultimaHerramienta = "lapiz"
+    /// Las hojas de la ultima marca de texto: deshacer la quita entera
+    /// aunque pase por varias (Windows `lector_tinta::turnos`).
+    private var ultimasMarcadas: [Int]?
+
+    /// **Marcar el texto leyendo**: la barrita y su color.
+    let marcar = ModeloMarcar()
+    private let toqueMarca = ToqueEnMarca()
 
     private let alDia = AlDiaLector()
     private let colaGuardar = DispatchQueue(label: "pixpin.lector.guardar", qos: .utility)
@@ -331,6 +343,15 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
         }
         toqueBarras.poner(en: vistaPDF)
+        // Marcar leyendo: la barrita, el toque en una marca y, con la
+        // barrita a la vista, sin el menu de edicion del sistema encima.
+        marcar.pulsar = { [weak self] b in self?.pulsarBarrita(b) }
+        toqueMarca.debeEmpezar = { [weak self] p in self?.toqueLeyendo(p) ?? false }
+        toqueMarca.alTocar = { [weak self] p in self?.tocarLeyendo(p) }
+        toqueMarca.poner(en: vistaPDF)
+        vistaPDF.sinMenu = { [weak self] in
+            MainActor.assumeIsolated { self?.marcar.visible ?? false }
+        }
         let lapiz = UIPencilInteraction()
         lapiz.delegate = self
         vistaPDF.addInteraction(lapiz)
@@ -368,6 +389,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             MainActor.assumeIsolated {
                 if let self, ruta == self.url.path { self.recargar() }
             }
+        })
+        // Lo elegido cambia: la barrita de marcar sale, se mueve o se va.
+        vigias.append(centro.addObserver(forName: .PDFViewSelectionChanged, object: vistaPDF, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ponerBarrita() }
         })
         for nombre in [Notification.Name.PDFViewPageChanged, .PDFViewScaleChanged, .PDFViewVisiblePagesChanged] {
             vigias.append(centro.addObserver(forName: nombre, object: vistaPDF, queue: .main) { [weak self] _ in
@@ -644,6 +669,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         }
         cargarVisibles()
         for h in hojas.values { h.ajustarNitidez() }
+        ponerBarrita()
     }
 
     /// Abre (fuera del hilo principal) la tinta de las hojas que se ven y
@@ -801,6 +827,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         }
         for ed in editores.values { aplicarHerramienta(ed) }
         actualizarGestos()
+        if modelo.anotando { marcar.deMarca = nil }
+        ponerBarrita()
     }
 
     func ponerColor(_ c: ColorTinta) {
@@ -893,6 +921,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         if fase == .soltar || fase == .cancelar {
             conTinta.insert(i)
             ultimaAnotada = i
+            ultimasMarcadas = nil
             hojaDelTrazo = nil
             ultimoPunto = nil
             usar(i)
@@ -909,21 +938,216 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     }
 
     func deshacer() {
-        guard let i = ultimaAnotada, let ed = editores[i] else { return }
-        if ed.deshacer() {
-            hojas[i]?.repintar()
-            programarGuardado()
-        }
-        modelo.puedeDeshacer = ed.puedeDeshacer()
+        deshacerOHacer(true)
     }
 
     func rehacer() {
-        guard let i = ultimaAnotada, let ed = editores[i] else { return }
-        if ed.rehacer() {
-            hojas[i]?.repintar()
-            programarGuardado()
-            modelo.puedeDeshacer = true
+        deshacerOHacer(false)
+    }
+
+    /// La ultima marca de texto, en todas sus hojas; si no, la ultima hoja
+    /// anotada.
+    private func deshacerOHacer(_ atras: Bool) {
+        let lista = ultimasMarcadas ?? ultimaAnotada.map { [$0] } ?? []
+        var algo = false
+        for i in lista {
+            guard let ed = editores[i] else { continue }
+            if atras ? ed.deshacer() : ed.rehacer() {
+                algo = true
+                hojas[i]?.repintar()
+            }
         }
+        if algo {
+            marcar.deMarca = nil
+            programarGuardado()
+            ponerBarrita()
+        }
+        modelo.puedeDeshacer = lista.contains { editores[$0]?.puedeDeshacer() == true }
+    }
+
+    // MARK: Marcar el texto (Windows `lector_pdf/marcar.rs`)
+
+    /// **Pone, mueve o quita la barrita**: leyendo (sin el lapiz, los marcos
+    /// ni la caja del nombre), con texto elegido o una marca elegida, junto a
+    /// lo que se ve de ello.
+    func ponerBarrita() {
+        let leyendo = !modelo.anotando && !marcos.activo && !modelo.renombrando && !cerrado
+        guard leyendo else { return marcar.quitar() }
+        marcar.poner(zona: zonaElegida(), en: vistaPDF.bounds.size)
+    }
+
+    /// Lo elegido y la marca elegida, en puntos de la vista del PDF.
+    private func zonaElegida() -> CGRect? {
+        var zona = CGRect.null
+        if let sel = vistaPDF.currentSelection, let t = sel.string, !t.isEmpty {
+            for p in sel.pages {
+                zona = zona.union(vistaPDF.convert(sel.bounds(for: p), from: p).standardized)
+            }
+        }
+        if let g = marcar.deMarca, let doc = vistaPDF.document {
+            for (i, ed) in editores {
+                guard let p = doc.page(at: i) else { continue }
+                let geo = geometria(p)
+                for c in ed.cajasDeMarca(grupo: g) {
+                    let r = CuentasMarcar.rect(c)
+                    let a = geo.aVista(CGPoint(x: r.minX, y: r.minY))
+                    let b = geo.aVista(CGPoint(x: r.maxX, y: r.maxY))
+                    zona = zona.union(CGRect(x: min(a.x, b.x), y: min(a.y, b.y),
+                                             width: abs(b.x - a.x), height: abs(b.y - a.y)))
+                }
+            }
+        }
+        return zona.isNull ? nil : zona
+    }
+
+    /// **Las cajas de lo elegido, hoja a hoja**, una por renglon, en
+    /// unidades de la tinta de cada hoja (la misma cuenta que el lapiz).
+    private func elegidoPorHoja() -> [Int: [CajaDeMarca]] {
+        guard let sel = vistaPDF.currentSelection, let doc = vistaPDF.document else { return [:] }
+        var v: [Int: [CajaDeMarca]] = [:]
+        for linea in sel.selectionsByLine() {
+            guard let t = linea.string, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            for p in linea.pages {
+                let r = linea.bounds(for: p)
+                guard r.width > 0, r.height > 0 else { continue }
+                let g = geometria(p)
+                let enVista = vistaPDF.convert(r, from: p).standardized
+                let a = g.aHoja(CGPoint(x: enVista.minX, y: enVista.minY))
+                let b = g.aHoja(CGPoint(x: enVista.maxX, y: enVista.maxY))
+                v[doc.index(for: p), default: []].append(
+                    CuentasMarcar.caja(CGRect(x: min(a.x, b.x), y: min(a.y, b.y),
+                                              width: abs(b.x - a.x), height: abs(b.y - a.y))))
+            }
+        }
+        return v
+    }
+
+    /// ⌘C y el boton de copiar: lo elegido al portapapeles.
+    func copiarElegido() {
+        guard let t = vistaPDF.currentSelection?.string, !t.isEmpty else { return }
+        UIPasteboard.general.string = t
+        avisar("Copiado")
+    }
+
+    /// Un boton de la barrita.
+    private func pulsarBarrita(_ b: BotonDeMarcar) {
+        switch b.que {
+        case "copiar": copiarElegido()
+        case "color": marcar.color = b.color
+        case "quitar": marcarElegido(nil)
+        default: marcarElegido(b.que)
+        }
+    }
+
+    /// **Marca lo elegido** con `que` (o, sin nada, quita las marcas que
+    /// caen en ello o la marca elegida). Cada hoja tocada es un paso;
+    /// deshacer las quita todas a la vez.
+    private func marcarElegido(_ que: String?) {
+        let porHoja = elegidoPorHoja()
+        let deMarca = marcar.deMarca
+        marcar.deMarca = nil
+        var tocadas = Set(porHoja.keys)
+        if let g = deMarca {
+            for (i, ed) in editores where !ed.cajasDeMarca(grupo: g).isEmpty { tocadas.insert(i) }
+        }
+        guard !tocadas.isEmpty, let doc = vistaPDF.document else { return ponerBarrita() }
+        let grupo = grupoDeMarcaNuevo()
+        var cambiadas: [Int] = []
+        for i in tocadas.sorted() {
+            guard let p = doc.page(at: i), let ed = editor(i, pagina: p) else { continue }
+            if ed.marcarTexto(marca: que, color: marcar.color, cajas: porHoja[i] ?? [], deMarca: deMarca, grupo: grupo) {
+                cambiadas.append(i)
+            }
+        }
+        for i in cambiadas {
+            conTinta.insert(i)
+            usar(i)
+            hojas[i]?.repintar()
+        }
+        if !cambiadas.isEmpty {
+            ultimasMarcadas = cambiadas
+            ultimaAnotada = cambiadas.last
+            modelo.puedeDeshacer = true
+            programarGuardado()
+        }
+        vistaPDF.clearSelection()
+        ponerBarrita()
+    }
+
+    /// Si un toque leyendo es de marcar: sobre una marca, o con una marca
+    /// elegida (un toque fuera la suelta).
+    private func toqueLeyendo(_ p: CGPoint) -> Bool {
+        guard !modelo.anotando, !marcos.activo else { return false }
+        return marcar.deMarca != nil || marcaBajo(p) != nil
+    }
+
+    /// **Un toque leyendo**: sobre una marca la elige entera (con su texto,
+    /// para cambiarla); fuera, suelta la marca elegida.
+    private func tocarLeyendo(_ p: CGPoint) {
+        guard let grupo = marcaBajo(p)?.1 else {
+            if marcar.deMarca != nil {
+                marcar.deMarca = nil
+                ponerBarrita()
+            }
+            return
+        }
+        marcar.deMarca = grupo
+        // Despues del toque de PDFKit (que suelta lo elegido).
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.marcar.deMarca == grupo else { return }
+                if let sel = self.textoDeMarca(grupo) {
+                    self.vistaPDF.setCurrentSelection(sel, animate: false)
+                } else {
+                    self.vistaPDF.clearSelection()
+                }
+                self.ponerBarrita()
+            }
+        }
+    }
+
+    /// La marca de texto bajo un punto de la vista: su hoja y su grupo.
+    private func marcaBajo(_ p: CGPoint) -> (Int, String)? {
+        for pag in vistaPDF.visiblePages {
+            let i = indice(pag)
+            guard let ed = editores[i] else { continue }
+            let g = geometria(pag)
+            guard g.rect.insetBy(dx: -8, dy: -8).contains(p) else { continue }
+            let q = g.aHoja(p)
+            // Un dedo es menos fino que un raton: 8 puntos alrededor.
+            let holgura = Float(8 / max(g.escala, 0.0001))
+            if let grupo = ed.marcaDeTextoEn(x: Float(q.x), y: Float(q.y), holgura: holgura) { return (i, grupo) }
+        }
+        return nil
+    }
+
+    /// **El texto de una marca**, elegido de nuevo: se va por la franja de
+    /// cada renglon que da el nucleo (`sondasDeMarca`), de punta a punta.
+    private func textoDeMarca(_ grupo: String) -> PDFSelection? {
+        guard let doc = vistaPDF.document else { return nil }
+        var todo: PDFSelection?
+        for i in editores.keys.sorted() {
+            guard let ed = editores[i], let p = doc.page(at: i) else { continue }
+            let g = geometria(p)
+            for s in ed.sondasDeMarca(grupo: grupo) {
+                let medio = CGFloat(s.y0 + s.y1) / 2
+                let dentro = CGFloat(s.y1 - s.y0) / 2
+                let a = g.aVista(CGPoint(x: CGFloat(s.x0) + dentro, y: medio))
+                let b = g.aVista(CGPoint(x: CGFloat(s.x1) - dentro, y: medio))
+                let pa = vistaPDF.convert(a, to: p)
+                let pb = vistaPDF.convert(b, to: p)
+                guard let sel = p.selection(from: pa, to: pb), let t = sel.string, !t.isEmpty else { continue }
+                if let ya = todo { ya.add(sel) } else { todo = sel }
+            }
+        }
+        return todo
+    }
+
+    /// ⎋: suelta lo elegido y la marca elegida.
+    func soltarElegido() {
+        marcar.deMarca = nil
+        vistaPDF.clearSelection()
+        ponerBarrita()
     }
 
     // MARK: Guardar
@@ -1195,6 +1419,7 @@ extension ControladorLectorIPad {
         marcos.activo.toggle()
         modelo.poniendoMarca = false
         actualizarGestos()
+        ponerBarrita()
     }
 
     /// Una ficha: ir al marco `n`.
@@ -1452,7 +1677,7 @@ struct LectorPDFIPad: View {
     }
 
     var body: some View {
-        CuerpoLectorIPad(c: c, modelo: c.modelo, voz: c.voz, marcos: c.marcos, avance: c.avance)
+        CuerpoLectorIPad(c: c, modelo: c.modelo, voz: c.voz, marcos: c.marcos, avance: c.avance, marcar: c.marcar)
     }
 }
 
@@ -1462,6 +1687,8 @@ private struct CuerpoLectorIPad: View {
     @ObservedObject var voz: VozDocumentoIPad
     @ObservedObject var marcos: MarcosDoc
     @ObservedObject var avance: AvanceLectorIPad
+    /// La barrita de marcar el texto leyendo.
+    @ObservedObject var marcar: ModeloMarcar
     @ObservedObject private var noche = ModoNoche.compartido
     /// Presentando el PowerPoint a pantalla completa.
     @State private var presentando = false
@@ -1500,6 +1727,11 @@ private struct CuerpoLectorIPad: View {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             VistaPDFIPad(controlador: c)
                 .ignoresSafeArea(edges: .bottom)
+                // La barrita de marcar, encima de lo elegido (en el iPad).
+                .overlay(alignment: .topLeading) {
+                    BarritaMarcarIPad(modelo: marcar)
+                        .animation(.easeOut(duration: 0.12), value: marcar.barrita)
+                }
                 .alert("Cambiar el nombre", isPresented: $modelo.renombrando) {
                     TextField("Nombre", text: $modelo.nombreNuevo)
                     Button("Guardar") { c.confirmarNombre(modelo.nombreNuevo) }
@@ -1573,9 +1805,12 @@ private struct CuerpoLectorIPad: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal, 12)
                 }
-                if compacto { abajoCompacto }
+                // En el iPhone la barrita de marcar va abajo (no cabe encima).
+                if compacto { BarritaMarcarAbajo(modelo: marcar) }
+                if compacto, !marcar.visible { abajoCompacto }
             }
             .padding(.bottom, 12)
+            .animation(.easeOut(duration: 0.15), value: marcar.visible)
             VStack {
                 Spacer()
                 HStack {
@@ -1660,6 +1895,11 @@ private struct CuerpoLectorIPad: View {
                 Button("") { c.empezarRenombrar() }.keyboardShortcut("r", modifiers: [.command, .shift])
                 if compacto {
                     Button("") { c.buscar() }.keyboardShortcut("f", modifiers: .command)
+                }
+                // Con la barrita a la vista: ⌘C copia lo elegido y ⎋ lo suelta.
+                if marcar.visible {
+                    Button("") { c.copiarElegido() }.keyboardShortcut("c", modifiers: .command)
+                    Button("") { c.soltarElegido() }.keyboardShortcut(.escape, modifiers: [])
                 }
             }
             .opacity(0)
