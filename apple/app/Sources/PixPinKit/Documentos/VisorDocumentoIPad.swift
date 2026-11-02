@@ -97,7 +97,7 @@ public struct VisorDocumentoIPad: View {
 
 /// Lee un `.md` o un `.txt` (fuera del hilo principal) y lo abre en el
 /// editor; si no es texto, Vista Rapida.
-private struct TextoSueltoIPad: View {
+struct TextoSueltoIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo

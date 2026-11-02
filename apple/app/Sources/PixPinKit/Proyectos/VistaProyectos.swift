@@ -514,6 +514,8 @@ struct ListaProyectos<MenuFila: View>: View {
     /// Lo que va en el menu de cada fila (lo pone la pantalla principal).
     @ViewBuilder let menu: (FichaChat) -> MenuFila
     @ObservedObject private var chapas = ChapasDeCompartidos.compartidas
+    /// La nubecita de los chats que van por la nube (`Sincro/NubeIPad.swift`).
+    @ObservedObject private var nube = NubeDelMac.compartida
     @State private var verArchivados = false
     /// «Elegir varios»: los marcados (para compartirlos o borrarlos juntos).
     @State private var marcados: Set<String> = []
