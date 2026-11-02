@@ -566,7 +566,11 @@ struct FilaTarea: View {
                 if chapitas {
                     HStack(spacing: 4) {
                         if let jev {
-                            ChapitaTarea(texto: jev.texto, color: Color(hex: jev.color))
+                            // Su porque al mantenerla pulsada (en Windows y el
+                            // Mac, al pasar el raton).
+                            ChapitaTarea(texto: jev.texto, color: Color(hex: jev.color), suave: jev.suave)
+                                .contextMenu { Text(t.tarea.pistaDeJev) }
+                                .accessibilityHint(t.tarea.pistaDeJev)
                         }
                         if let u = m.urgencia {
                             ChapitaTarea(texto: (m.marcaUrgencia ?? "") + (u == "muy_urgente" ? " muy urgente" : " urgente"),
@@ -661,12 +665,14 @@ struct FilaTarea: View {
 struct ChapitaTarea: View {
     let texto: String
     let color: Color
+    /// La «Normal» de Jev: con la mitad de fondo (Windows 4fe2730).
+    var suave = false
 
     var body: some View {
         Text(texto)
             .font(.caption)
             .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(color.opacity(0.18), in: Capsule())
+            .background(color.opacity(suave ? 0.09 : 0.18), in: Capsule())
             .foregroundStyle(color)
     }
 }
