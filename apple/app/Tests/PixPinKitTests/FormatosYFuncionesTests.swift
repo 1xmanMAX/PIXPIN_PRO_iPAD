@@ -489,7 +489,14 @@ final class FormatosYFuncionesTests: XCTestCase {
         let hechos = await almacen.adjuntar(urls: palabras.keys.sorted().map { muestras.appendingPathComponent("muestra.\($0)") },
                                             en: chat)
         XCTAssertEqual(hechos.count, palabras.count)
+        // PDFKit lee la palabra de la muestra (si no, el fallo es de PDFKit,
+        // no de buscar).
+        let delPdf = LectorTextoDocumentos.leer(muestras.appendingPathComponent("muestra.pdf"))
+        XCTAssertTrue(delPdf?.lowercased().contains("girasolpdf") == true,
+                      "PDFKit no lee la muestra: \(delPdf.map { String($0.prefix(80)) } ?? "nil")")
         try leerTextosDeDocumentos(almacen.nucleo)
+        // Lo que quedo apuntado del PDF adjuntado (el texto de su cache).
+        XCTAssertEqual(try almacen.nucleo.documentosSinTexto(cuantos: 8).pdfs.count, 0, "queda un PDF sin leer")
 
         let modelo = ModeloBuscar(almacen: almacen)
         for (ext, palabra) in palabras.sorted(by: { $0.key < $1.key }) {
