@@ -124,12 +124,22 @@ struct CuerpoSincro: View {
             VistaCopias(nucleo: sincro.nucleo) { [weak sincro] in sincro?.alTraerCambios?() }
         }
         .sheet(isPresented: $verQR) {
-            if let legible = sincro.codigoLegible { HojaQRGrupo(legible: legible) }
+            if let legible = sincro.codigoLegible { HojaQRGrupo(legible: legible, sincro: sincro) }
         }
         .fullScreenCover(isPresented: $escaneando) {
             HojaEscanerQR(titulo: "Escanear el código del grupo",
                           ayuda: "Apunta al QR del código del grupo que enseña tu otro aparato.",
-                          acepta: { codigoDeGrupoEn($0) != nil }) { texto in
+                          acepta: { esEnlaceDeEmparejar(texto: $0) || codigoDeGrupoEn($0) != nil }) { texto in
+                // El QR de emparejar (`pindesk://emparejar`, Windows
+                // dcf2b70b): sus direcciones primero, luego por el codigo.
+                if let e = leerEnlaceDeEmparejar(texto: texto) {
+                    codigo = e.codigo
+                    Task {
+                        let directa = await sincro.primeraQueContesta(e.hosts, puerto: e.puerto)
+                        await sincro.unirse(codigo: e.codigo, direccion: directa)
+                    }
+                    return
+                }
                 guard let c = codigoDeGrupoEn(texto) else { return }
                 codigo = c
                 unirse()
@@ -458,13 +468,18 @@ private struct FilaMasSincro: View {
 /// movil. Lleva el codigo tal cual: cualquier lector lo ensena como texto.
 struct HojaQRGrupo: View {
     let legible: String
+    @ObservedObject var sincro: Sincronizador
+    /// El enlace `pindesk://emparejar` del QR (Windows dcf2b70b): lo lee la
+    /// camara de cualquier movil y lleva directo a la app, con las IP de
+    /// este aparato. Diez minutos: el codigo es la llave del grupo.
+    @State private var enlace: String?
     @Environment(\.dismiss) private var cerrar
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                if let qr = imagenQR(legible, lado: 300) {
+                if let enlace, let qr = imagenQR(enlace, lado: 300) {
                     // Hasta 300, menos en el movil (que quepa con margenes).
                     Image(uiImage: qr).interpolation(.none).resizable()
                         .aspectRatio(1, contentMode: .fit)
@@ -476,15 +491,28 @@ struct HojaQRGrupo: View {
                     .font(.system(.title, design: .monospaced).weight(.semibold))
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .textSelection(.enabled)
-                Text("En el otro aparato: Sincronizar › Unirse a un grupo › Escanear el QR. O escribe el código.")
+                Text(enlace == nil
+                     ? "El QR caducó. Ciérralo y vuelve a abrirlo."
+                     : "Léelo con la cámara del otro aparato (vale diez minutos), o en él: Sincronizar › Unirse a un grupo, con este código.")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .padding(clase == .compact ? 16 : 30)
+            .onAppear(perform: ponerEnlace)
             .navigationTitle("Código del grupo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Listo") { cerrar() } }
             }
+        }
+    }
+
+    private func ponerEnlace() {
+        let nombre = sincro.aparato.map { "PinDesk \($0.nombre)" } ?? "PinDesk"
+        let ips = redesLocales().map(\.ip)
+        let nuevo = enlaceDeEmparejar(codigo: legible, ips: ips, puerto: sincro.puerto ?? 47474, nombre: nombre)
+        enlace = nuevo
+        DispatchQueue.main.asyncAfter(deadline: .now() + 600) {
+            if enlace == nuevo { enlace = nil }
         }
     }
 }

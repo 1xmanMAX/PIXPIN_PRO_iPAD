@@ -543,6 +543,8 @@ struct MenuDeMensaje<Propias: View>: View {
             if ["DIBUJO", "PAGINA", "IMAGEN"].contains(m.clase) {
                 Button { c.imprimir(c.sobre(m)) } label: { Label(Lengua.t("imprimir-chat"), systemImage: "printer") }
             }
+            // «Asignatura…» o «Enviar a asignatura…» (Windows d81934f8).
+            MenuDeAsignatura(mensaje: m, c: c)
             if let pdf = c.fichero(m), pdf.pathExtension.lowercased() == "pdf" {
                 Button {
                     ColaAligerar.compartida.aMano(pdf, nucleo: c.almacen.nucleo)

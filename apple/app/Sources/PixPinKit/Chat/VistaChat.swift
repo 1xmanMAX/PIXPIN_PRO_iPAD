@@ -64,6 +64,12 @@ public struct VistaChat: View {
     /// El ancho del chat: en estrecho (el iPhone) las burbujas no pasan del
     /// 86 % (`MedidasChatCompacto`).
     @State private var anchoChat: CGFloat = 0
+    /// **El chat «Asignaturas»** (Windows d81934f8): sus chips, el elegido y
+    /// desde cuando (lo puesto desde entonces es de ella).
+    @State private var esDeAsignaturas = false
+    @State private var chipsAsignaturas: [ChipAsignatura] = []
+    @State private var asignaturaElegida: String?
+    @State private var asignaturaDesde: Int64 = 0
 
     /// Compacto (el iPhone): las burbujas, relativas al ancho.
     @Environment(\.horizontalSizeClass) private var clase
@@ -103,7 +109,42 @@ public struct VistaChat: View {
     /// Windows e1150e8), salvo con la lupa o al ir a el desde su carpeta.
     private var filas: [MensajeChat] {
         if buscador.filtrando { return buscador.hallados.map(\.mensaje) }
-        return CarpetasDelChat.sinLoDeDentro(cargados, salvo: destacado)
+        let todas = CarpetasDelChat.sinLoDeDentro(cargados, salvo: destacado)
+        // Con una asignatura elegida arriba, solo lo suyo (y lo recien puesto,
+        // que aun no lleva la etiqueta).
+        guard esDeAsignaturas, let a = asignaturaElegida else { return todas }
+        return todas.filter { m in
+            if let suya = m.asignatura { return FilaDeAsignaturas.misma(suya, a) }
+            return m.cuando >= asignaturaDesde
+        }
+    }
+
+    /// Lee si este es el chat «Asignaturas» y sus chips.
+    private func mirarAsignaturas() async {
+        let nucleo = almacen.nucleo
+        let chat = self.chat
+        let (es, chips) = await Task.detached(priority: .utility) { () -> (Bool, [ChipAsignatura]) in
+            let es = nucleo.chatDeAsignaturas() == chat
+            return (es, es ? nucleo.chipsDeAsignaturas(desfaseMs: 0) : [])
+        }.value
+        esDeAsignaturas = es
+        chipsAsignaturas = chips
+    }
+
+    /// Lo nuevo con un chip elegido es de esa asignatura (Windows
+    /// `etiquetar_lo_nuevo`).
+    private func etiquetarLoNuevo() {
+        guard esDeAsignaturas, let a = asignaturaElegida else { return }
+        let nucleo = almacen.nucleo
+        let chat = self.chat
+        let desde = asignaturaDesde
+        let almacen = self.almacen
+        Task {
+            let n = await Task.detached(priority: .utility) {
+                (try? nucleo.etiquetarLoNuevo(chat: chat, nombre: a, desdeMs: desde)) ?? 0
+            }.value
+            if n > 0 { await almacen.abrir(chat: chat) }
+        }
     }
 
     /// El resultado elegido con ↑ ↓, buscando.
@@ -143,6 +184,13 @@ public struct VistaChat: View {
             if buscador.abierto {
                 BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto)
             }
+            if esDeAsignaturas, !chipsAsignaturas.isEmpty {
+                FilaDeAsignaturas(chips: chipsAsignaturas, elegida: asignaturaElegida) { cual in
+                    asignaturaElegida = cual
+                    asignaturaDesde = Int64(Date().timeIntervalSince1970 * 1000)
+                }
+                Divider()
+            }
             if let fijado, !buscador.filtrando {
                 BarraDeFijado(fijado: fijado) { ir(a: fijado.id) }
             }
@@ -167,8 +215,10 @@ public struct VistaChat: View {
             Task { await almacen.abrir(chat: chat) }
         }
         // Lo elegido que ya no esta cargado (borrado, otra pagina) se olvida.
+        .task(id: chat) { await mirarAsignaturas() }
         .onChange(of: almacen.mensajes[chat]?.count) { _, _ in
             menu.eleccion.quedarse(con: Set(idsCargados))
+            etiquetarLoNuevo()
         }
         .onAppear {
             menu.irA = { id in ir(a: id) }
@@ -357,6 +407,15 @@ public struct VistaChat: View {
 
     /// Una burbuja con lo suyo: la marca del salto o del resultado elegido,
     /// lo elegido, el toque y el menu.
+    /// La burbuja y, si es de una asignatura, su chapa (Windows d81934f8).
+    private func burbuja(_ m: MensajeChat) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            BurbujaChat(mensaje: m, chat: chat, almacen: almacen,
+                        citado: citado(por: m), irACita: { ir(a: m.respondeA ?? "") })
+            if let a = m.asignatura { ChapaDeAsignatura(nombre: a).padding(.leading, 12) }
+        }
+    }
+
     private func fila(_ m: MensajeChat) -> some View {
         let elegida = menu.eleccion.ids.contains(m.id)
         let marcada = m.id == destacado || m.id == elegidoEnBusqueda
@@ -372,8 +431,7 @@ public struct VistaChat: View {
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             if mia { Spacer(minLength: EnSuLado.margenContrario(f)) }
-            BurbujaChat(mensaje: m, chat: chat, almacen: almacen,
-                        citado: citado(por: m), irACita: { ir(a: m.respondeA ?? "") })
+            burbuja(m)
                 .overlay {
                     if marcada {
                         RoundedRectangle(cornerRadius: 17 * f, style: .continuous)

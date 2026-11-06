@@ -64,6 +64,12 @@ public final class HacerPedidos {
     @discardableResult
     public func abrir(enlace url: URL) -> Bool {
         let texto = url.absoluteString
+        // `pindesk://emparejar` (el QR de Windows dcf2b70b): unirse al grupo,
+        // preguntando antes. No es un pedido.
+        if esEnlaceDeEmparejar(texto: texto) {
+            emparejar(texto)
+            return true
+        }
         guard Enlaces.esEnlace(texto) else { return false }
         do {
             hacer(try Enlaces.leer(texto))
@@ -729,6 +735,28 @@ public final class HacerPedidos {
     }
 
     // MARK: Otros aparatos
+
+    /// **Unirse con el QR de emparejar**: pregunta «¿Unirte al grupo de …?»,
+    /// llama a sus direcciones en orden y, si ninguna contesta, busca por el
+    /// codigo (mDNS y la baliza). Nada se sincroniza hasta estar dentro.
+    private func emparejar(_ texto: String) {
+        guard let e = leerEnlaceDeEmparejar(texto: texto) else {
+            return avisar("Este QR ya no vale: vuelve a enseñarlo en el otro aparato.")
+        }
+        guard let sincro else { return avisar("La sincronización no está lista.") }
+        let titulo = "¿Unirte al grupo de \(e.nombre.isEmpty ? "PinDesk" : e.nombre)?"
+        let cuerpo = sincro.codigoLegible != nil
+            ? "Este \(esteAparato) saldrá de su grupo de ahora y se unirá a este."
+            : "Este \(esteAparato) se sincronizará con los aparatos de ese grupo."
+        CuadrosIPad.confirmar(cuerpo, titulo: titulo, si: "Unirme") { [weak self] si in
+            guard si else { return }
+            self?.ventana(cual: "sincronizar")
+            Task {
+                let directa = await sincro.primeraQueContesta(e.hosts, puerto: e.puerto)
+                await sincro.unirse(codigo: e.codigo, direccion: directa)
+            }
+        }
+    }
 
     private func sincronizar(_ p: Pedido) async {
         guard let sincro else { return avisar("La sincronización no está lista.") }
