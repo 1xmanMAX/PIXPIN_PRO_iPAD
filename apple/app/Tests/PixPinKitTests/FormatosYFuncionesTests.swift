@@ -154,13 +154,24 @@ private func escribirVideo(_ url: URL, fotogramas: Int = 10) async -> Bool {
 
 /// Lee el texto de los documentos de los chats como `LectorTextoDocumentos`
 /// (los PDF con PDFKit) hasta que no quede ninguno.
-private func leerTextosDeDocumentos(_ nucleo: Nucleo) throws {
+///
+/// Antes de leer un PDF se espera a que acabe de aligerarse (`ColaAligerar`,
+/// que lo reescribe en segundo plano al entrar): si se leyera antes, lo
+/// apuntado seria del fichero de antes (la cache va por fecha y tamano) y
+/// la busqueda no lo encontraria. En la app se relee en la vuelta siguiente.
+@MainActor
+private func leerTextosDeDocumentos(_ nucleo: Nucleo) async throws {
     var intentados: Set<String> = []
     for _ in 0 ..< 40 {
         let p = try nucleo.documentosSinTexto(cuantos: 8)
         let pdfs = p.pdfs.filter { !intentados.contains($0.ruta) }
         if pdfs.isEmpty, p.leidos == 0 { return }
         for d in pdfs {
+            let url = URL(fileURLWithPath: d.ruta)
+            for _ in 0 ..< 300 where ColaAligerar.compartida.pendiente(url) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            if ColaAligerar.compartida.pendiente(url) { continue }
             intentados.insert(d.ruta)
             let texto = LectorTextoDocumentos.leer(URL(fileURLWithPath: d.ruta))
             try nucleo.ponerTextoDeDocumento(ruta: d.ruta, texto: texto ?? "")
@@ -494,7 +505,7 @@ final class FormatosYFuncionesTests: XCTestCase {
         let delPdf = LectorTextoDocumentos.leer(muestras.appendingPathComponent("muestra.pdf"))
         XCTAssertTrue(delPdf?.lowercased().contains("girasolpdf") == true,
                       "PDFKit no lee la muestra: \(delPdf.map { String($0.prefix(80)) } ?? "nil")")
-        try leerTextosDeDocumentos(almacen.nucleo)
+        try await leerTextosDeDocumentos(almacen.nucleo)
         // Lo que quedo apuntado del PDF adjuntado (el texto de su cache).
         XCTAssertEqual(try almacen.nucleo.documentosSinTexto(cuantos: 8).pdfs.count, 0, "queda un PDF sin leer")
 
@@ -579,7 +590,7 @@ final class FormatosYFuncionesTests: XCTestCase {
                                      almacen: almacen, hecho: true)
         }
         // Y el PDF dibujado se busca por dentro.
-        try leerTextosDeDocumentos(almacen.nucleo)
+        try await leerTextosDeDocumentos(almacen.nucleo)
         let modelo = ModeloBuscar(almacen: almacen)
         await modelo.buscarAhora("girasolrender")
         XCTAssertEqual(modelo.resultados.first { $0.clase == .fichero }?.titulo, "informe.pdf")
