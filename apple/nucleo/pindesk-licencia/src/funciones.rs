@@ -1,0 +1,187 @@
+//! **Las funciones de PinDesk, por su id del catalogo** (7-nov-2026).
+//!
+//! Los ids son los MISMOS que en Android (`cuenta/Disponible.kt`) y en el
+//! servidor (`servidor/pindesk/src/catalogo-inicial.mjs`): una sola lista
+//! para todas las apps, y desde el panel se cambia cada una para todas a la
+//! vez. Lo que solo existe en Windows lleva su id propio ([`WINDOWS`]); el
+//! servidor lo acepta tal cual (el panel admite cualquier id), y mientras el
+//! dueno no lo anada al catalogo esta **oculto** en la edicion restringida.
+//! La tabla de que es cada uno en Windows esta en docs/licencias.md.
+
+/// **El estado de una funcion** en el catalogo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Estado {
+    /// No se ve en absoluto (ni con candado) y nada suyo arranca de fondo.
+    Oculta,
+    /// Para todos.
+    Gratis,
+    /// Con Pro (pagado o la prueba de 30 dias) o regalada a esa persona.
+    Pro,
+}
+
+impl Estado {
+    pub fn de_texto(s: &str) -> Option<Estado> {
+        match s {
+            "oculta" => Some(Estado::Oculta),
+            "gratis" => Some(Estado::Gratis),
+            "pro" => Some(Estado::Pro),
+            _ => None,
+        }
+    }
+
+    pub fn texto(self) -> &'static str {
+        match self {
+            Estado::Oculta => "oculta",
+            Estado::Gratis => "gratis",
+            Estado::Pro => "pro",
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Los de Android (y del servidor)
+
+pub const VISORES: &str = "visores";
+pub const ASISTENTE: &str = "asistente";
+pub const TAREAS: &str = "tareas";
+pub const CUENTA: &str = "cuenta";
+pub const PINES: &str = "pines";
+pub const RIEL_MARCADOR: &str = "riel.marcador";
+pub const RIEL_LAPIZ: &str = "riel.lapiz";
+pub const RIEL_MARCO: &str = "riel.marco";
+pub const MARCAS_TEXTO: &str = "marcas.texto";
+pub const COMENTARIOS: &str = "comentarios";
+pub const EXPORTAR: &str = "exportar";
+pub const CHATS: &str = "chats";
+pub const CAPTURAS: &str = "capturas";
+pub const GRABAR: &str = "grabar";
+pub const LIENZO: &str = "lienzo";
+pub const HORARIO: &str = "horario";
+pub const LECCIONES: &str = "lecciones";
+pub const SINCRONIZAR: &str = "sincronizar";
+pub const ESCANER: &str = "escaner";
+pub const MUSICA: &str = "musica";
+pub const ANKI: &str = "anki";
+pub const PLANOS_MEDIR: &str = "planos.medir";
+pub const WIDGETS: &str = "widgets";
+pub const JEV: &str = "jev";
+pub const COMUNIDAD: &str = "comunidad";
+
+/// Todos los de Android, en el orden de `Disponible.kt`.
+pub const DE_ANDROID: [&str; 25] = [
+    VISORES,
+    ASISTENTE,
+    TAREAS,
+    CUENTA,
+    PINES,
+    RIEL_MARCADOR,
+    RIEL_LAPIZ,
+    RIEL_MARCO,
+    MARCAS_TEXTO,
+    COMENTARIOS,
+    EXPORTAR,
+    CHATS,
+    CAPTURAS,
+    GRABAR,
+    LIENZO,
+    HORARIO,
+    LECCIONES,
+    SINCRONIZAR,
+    ESCANER,
+    MUSICA,
+    ANKI,
+    PLANOS_MEDIR,
+    WIDGETS,
+    JEV,
+    COMUNIDAD,
+];
+
+// ---------------------------------------------------------------------------
+// Los que solo tiene Windows
+
+/// Abrir y editar planos CAD (DWG/DXF) con su editor.
+pub const PLANOS_CAD: &str = "planos.cad";
+/// La IA de PinDesk Plantillas (sin IA, Plantillas es de todos).
+pub const PLANTILLAS_IA: &str = "plantillas.ia";
+/// Los grupos de ventanas (abrir de golpe las de un trabajo).
+pub const GRUPOS_VENTANAS: &str = "grupos.ventanas";
+
+/// Los ids que solo tiene Windows.
+pub const WINDOWS: [&str; 3] = [PLANOS_CAD, PLANTILLAS_IA, GRUPOS_VENTANAS];
+
+/// **El catalogo de fabrica**: el del relanzamiento, el mismo que Android
+/// (`Disponible.DE_FABRICA`). Lo que no esta aqui, oculto. Manda sin
+/// servidor, o hasta que llega el primer catalogo firmado.
+pub const DE_FABRICA: [(&str, Estado); 5] = [
+    (VISORES, Estado::Gratis),
+    (ASISTENTE, Estado::Gratis),
+    (TAREAS, Estado::Gratis),
+    (CUENTA, Estado::Gratis),
+    (PINES, Estado::Gratis),
+];
+
+/// El estado de fabrica de `id`.
+pub fn de_fabrica(id: &str) -> Estado {
+    DE_FABRICA
+        .iter()
+        .find(|(i, _)| *i == id)
+        .map_or(Estado::Oculta, |(_, e)| *e)
+}
+
+/// Si `id` tiene la forma que admite el panel del servidor
+/// (`^[a-z0-9.\-_]{2,60}$`).
+pub fn id_valido(id: &str) -> bool {
+    (2..=60).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn los_ids_son_los_de_android_y_validos_para_el_panel() {
+        let mut vistos = std::collections::HashSet::new();
+        for id in DE_ANDROID.iter().chain(WINDOWS.iter()) {
+            assert!(id_valido(id), "{id}");
+            assert!(vistos.insert(*id), "repetido: {id}");
+        }
+        assert!(!id_valido("A"));
+        assert!(!id_valido("con espacio"));
+    }
+
+    #[test]
+    fn el_de_fabrica_es_el_del_relanzamiento() {
+        assert_eq!(de_fabrica(VISORES), Estado::Gratis);
+        assert_eq!(de_fabrica(PINES), Estado::Gratis);
+        assert_eq!(de_fabrica(CHATS), Estado::Oculta);
+        assert_eq!(de_fabrica(PLANOS_CAD), Estado::Oculta);
+        assert_eq!(de_fabrica("teletransporte"), Estado::Oculta);
+    }
+
+    #[test]
+    fn los_estados_van_y_vuelven() {
+        for e in [Estado::Oculta, Estado::Gratis, Estado::Pro] {
+            assert_eq!(Estado::de_texto(e.texto()), Some(e));
+        }
+        assert_eq!(Estado::de_texto("raro"), None);
+    }
+
+    #[test]
+    fn el_catalogo_del_servidor_trae_los_de_android() {
+        // Las muestras se hicieron con el catalogo de fabrica de
+        // `catalogo-inicial.mjs`: cada id suyo es uno de los de aqui.
+        let m: serde_json::Value =
+            serde_json::from_str(include_str!("../pruebas/servidor.json")).unwrap();
+        let k = crate::Publica::de_base64(m["publica"].as_str().unwrap()).unwrap();
+        let c = k.comprobar(&m["catalogo"]).unwrap();
+        for id in c["funciones"].as_object().unwrap().keys() {
+            assert!(
+                DE_ANDROID.contains(&id.as_str()),
+                "id nuevo del servidor: {id}"
+            );
+        }
+    }
+}

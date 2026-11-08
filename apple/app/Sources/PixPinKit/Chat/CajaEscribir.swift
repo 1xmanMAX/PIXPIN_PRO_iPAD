@@ -340,15 +340,34 @@ struct HojaAdjuntarChat: View {
     ]
 
     /// Los chips de esta hoja: en la del asistente, primero «Figura» y
-    /// «Pedir una figura nueva».
+    /// «Pedir una figura nueva». Solo los que se ven (el catalogo).
     private var chips: [(AccionAdjuntar, String, String)] {
-        guard esAsistente else { return Self.chips }
+        guard esAsistente else { return Self.chips.filter { Self.seVe($0.0) } }
         let figuras: [(AccionAdjuntar, String, String)] = [
             (.figura, "Figura", "paintpalette"),
             (.pedirFigura, "Pedir una figura nueva", "wand.and.stars"),
         ]
-        return figuras + Self.chips.filter { $0.0 != .figura }
+        return (figuras + Self.chips.filter { $0.0 != .figura }).filter { Self.seVe($0.0) }
     }
+
+    /// Las baldosas que se ven (el catalogo).
+    private var baldosasVisibles: [(AccionAdjuntar, String, String, UInt32)] {
+        Self.baldosas.filter { Self.seVe($0.0) }
+    }
+
+    /// **La funcion del catalogo de cada cosa de la hoja**
+    /// (`OpcionesDeAdjuntar.delCatalogo` de Android): oculta, no sale.
+    static func delCatalogo(_ a: AccionAdjuntar) -> String {
+        switch a {
+        case .foto, .archivo, .camara, .pegar: Disponible.visores
+        case .lienzo, .figura, .pedirFigura: Disponible.lienzo
+        case .tareas: Disponible.tareas
+        case .voz(.clase): Disponible.grabar
+        default: Disponible.chats
+        }
+    }
+
+    private static func seVe(_ a: AccionAdjuntar) -> Bool { Disponible.ve(delCatalogo(a)) }
 
     var body: some View {
         if compacta {
@@ -386,9 +405,9 @@ struct HojaAdjuntarChat: View {
     private var contenido: some View {
         VStack(alignment: .leading, spacing: 14) {
             LazyVGrid(columns: columnas, spacing: 12) {
-                ForEach(Self.baldosas.indices, id: \.self) { i in
-                    let (accion, rotulo, simbolo, color) = Self.baldosas[i]
-                    Button { elegir(accion) } label: {
+                ForEach(baldosasVisibles.indices, id: \.self) { i in
+                    let (accion, rotulo, simbolo, color) = baldosasVisibles[i]
+                    Button { Disponible.siSePuede(Self.delCatalogo(accion)) { elegir(accion) } } label: {
                         VStack(spacing: 8) {
                             Image(systemName: simbolo)
                                 .font(.system(size: 20, weight: .semibold))
@@ -416,7 +435,7 @@ struct HojaAdjuntarChat: View {
                       alignment: .leading, spacing: 6) {
                 ForEach(chips.indices, id: \.self) { i in
                     let (accion, rotulo, simbolo) = chips[i]
-                    Button { elegir(accion) } label: {
+                    Button { Disponible.siSePuede(Self.delCatalogo(accion)) { elegir(accion) } } label: {
                         Label(rotulo, systemImage: simbolo)
                             .font(.system(size: 13))
                             .lineLimit(1)

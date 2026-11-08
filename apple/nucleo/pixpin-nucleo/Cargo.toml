@@ -25,6 +25,8 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
+# Que funciones se ven en la edicion restringida (de Windows, 7-nov-2026).
+pindesk-licencia = { path = "../pindesk-licencia" }
 # El texto con tiempos de las notas de voz, el de Windows (`tiempos`): sus
 # partes puras compilan fuera de Windows.
 pindesk-voz = { path = "../../por-adaptar/pindesk-voz" }

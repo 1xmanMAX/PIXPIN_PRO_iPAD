@@ -1,0 +1,25 @@
+[package]
+name = "pindesk-licencia"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Lo que cada persona ve y puede usar de PinDesk (7-nov-2026,
+# docs/licencias.md), con el MISMO servidor que Android
+# (`servidor/pindesk`): el catalogo de funciones (oculta, gratis, pro) y la
+# licencia de cada cuenta, firmados con ECDSA P-256; la version de la app
+# para actualizarse sola; y lo que se guarda en disco, cifrado con la
+# `Boveda` de cada sistema. Solo cuentas, JSON y ficheros, sin Windows: Mac y
+# iPad pueden usarlo tal cual. Sus pruebas comprueban documentos firmados
+# por el servidor de Node de verdad (`pruebas/servidor.json`).
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# Comprobar las firmas del servidor (ECDSA P-256 con SHA-256, firma DER y la
+# clave publica en SPKI): MIT o Apache-2.0, y ya estaba en el workspace
+# (pindesk-sincro) con estas mismas funciones.
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
+# La huella de la clave y la del ZIP de una actualizacion (MIT o Apache-2.0).
+sha2 = "0.10.9"
+base64 = "0.22.1"

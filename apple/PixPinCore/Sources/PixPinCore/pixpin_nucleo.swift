@@ -63979,6 +63979,133 @@ public func textosDeFunciones(locale: String) -> TextosDeFunciones  {
 })
 }
 /**
+ * **Al arrancar**: lee lo guardado en `<datos>/cuenta/` (solo vale si su
+ * firma cuadra con la clave publica de esta compilacion).
+ */
+public func abrirFuncionesDisponibles(datos: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_abrir_funciones_disponibles(
+        FfiConverterString.lower(datos),uniffiCallStatus
+    )
+}
+}
+/**
+ * El aviso del panel para `id` («Desde el 14 sera parte de Pro»).
+ */
+public func avisoDeFuncion(id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_aviso_de_funcion(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si es la edicion completa (todo abierto, sin avisos de Pro).
+ */
+public func edicionCompleta() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_edicion_completa(uniffiCallStatus
+    )
+})
+}
+/**
+ * **La edicion de esta app**: `completa` o `restringida`.
+ */
+public func edicionDeLaApp() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_edicion_de_la_app(uniffiCallStatus
+    )
+})
+}
+/**
+ * El estado de `id`: `oculta`, `gratis` o `pro` (en la completa, gratis).
+ */
+public func estadoDeFuncion(id: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_estado_de_funcion(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si la funcion `id` se puede usar ya.** Una de Pro sin Pro se ve, pero
+ * al tocarla se ofrece Pro.
+ */
+public func funcionSePuedeUsar(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_se_puede_usar(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si la funcion `id` se ve** (en Funciones, el «+», el riel, los
+ * ajustes…). Oculta: no se ve ni arranca nada suyo. En la completa, todo.
+ */
+public func funcionSeVe(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_se_ve(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Los ids de todas las funciones del catalogo (los de Android).
+ */
+public func idsDeFunciones() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_ids_de_funciones(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Lo que contesta el servidor** (`/v1/catalogo` o `/v1/estado`): el
+ * catalogo y la licencia firmados. Solo se guarda y se aplica lo que
+ * cuadra con la clave publica. `true` si cambio algo de lo que se ve.
+ */
+public func recibirFuncionesDelServidor(respuesta: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_recibir_funciones_del_servidor(
+        FfiConverterString.lower(respuesta),uniffiCallStatus
+    )
+})
+}
+/**
+ * **La rejilla de Funciones con `cuantos` mosaicos** (los que se ven en
+ * esta edicion, mas «Abrir un archivo» y «Asistente» en la restringida,
+ * como Android): las mismas cuentas que [`crate::funciones::rejilla_de_funciones`].
+ */
+public func rejillaDeFuncionesCon(ancho: UInt32, alto: UInt32, cuantos: UInt32) -> RejillaDeFunciones  {
+    return try!  FfiConverterTypeRejillaDeFunciones_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_rejilla_de_funciones_con(
+        FfiConverterUInt32.lower(ancho),
+        FfiConverterUInt32.lower(alto),
+        FfiConverterUInt32.lower(cuantos),uniffiCallStatus
+    )
+})
+}
+/**
+ * La direccion del servidor de PinDesk si esta compilacion la trae (y su
+ * clave publica): para pedir `GET /v1/catalogo`. Sin ella, manda el
+ * catalogo de fabrica.
+ */
+public func servidorDeFunciones() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_servidor_de_funciones(uniffiCallStatus
+    )
+})
+}
+/**
  * **A cuantos pixeles de ancho se pinta cada pagina**, repartiendo
  * [`PIXELES_EN_TOTAL`] en proporcion a su papel, con los topes de ancho en
  * la escala (no en cada pagina).
@@ -66604,6 +66731,39 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_textos_de_funciones() != 48151) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_abrir_funciones_disponibles() != 29781) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_aviso_de_funcion() != 592) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_edicion_completa() != 3374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_edicion_de_la_app() != 20468) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_estado_de_funcion() != 48508) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_puede_usar() != 54514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_ve() != 19230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_ids_de_funciones() != 61311) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_recibir_funciones_del_servidor() != 60380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_rejilla_de_funciones_con() != 3520) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_servidor_de_funciones() != 45655) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_anchos_para_fusionar() != 21213) {

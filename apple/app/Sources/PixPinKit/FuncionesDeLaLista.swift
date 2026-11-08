@@ -85,6 +85,67 @@ enum AccionDeFuncion: Equatable {
     }
 }
 
+/// Lo que hace un mosaico: una funcion del nucleo o, en la edicion
+/// restringida, las dos de Android del relanzamiento (7-nov-2026).
+enum AccionDeMosaico: Equatable {
+    case nucleo(FuncionDeLaLista)
+    /// «Abrir un archivo»: la puerta a los visores sin chats.
+    case abrir
+    /// El chat del asistente.
+    case asistente
+}
+
+/// Un mosaico tal como se pinta.
+struct EntradaDeFunciones {
+    let titulo: String
+    let detalle: String
+    let icono: String
+    let color: UInt32
+    let accion: AccionDeMosaico
+
+    /// **La funcion del catalogo de cada mosaico** (`Funciones.kt` de
+    /// Android): oculta, el mosaico no sale.
+    static func delCatalogo(_ f: FuncionDeLaLista) -> String {
+        switch f {
+        case .grabar: Disponible.grabar
+        case .lienzo, .figuras: Disponible.lienzo
+        case .tareas: Disponible.tareas
+        case .timeline: Disponible.lecciones
+        case .horario: Disponible.horario
+        case .galeria: Disponible.capturas
+        }
+    }
+
+    static func delCatalogo(_ a: AccionDeMosaico) -> String {
+        switch a {
+        case let .nucleo(f): delCatalogo(f)
+        case .abrir: Disponible.visores
+        case .asistente: Disponible.asistente
+        }
+    }
+
+    /// **Los mosaicos que se ven**: en la completa, los siete de siempre;
+    /// en la restringida, los del catalogo mas «Abrir un archivo» y
+    /// «Asistente» (como Android).
+    static func visibles(_ textos: TextosDeFunciones) -> [EntradaDeFunciones] {
+        var v = textos.mosaicos
+            .filter { Disponible.ve(delCatalogo($0.funcion)) }
+            .map { EntradaDeFunciones(titulo: $0.titulo, detalle: $0.detalle, icono: $0.icono,
+                                      color: $0.color, accion: .nucleo($0.funcion)) }
+        if !Disponible.completa {
+            if Disponible.ve(Disponible.visores) {
+                v.append(EntradaDeFunciones(titulo: "Abrir un archivo", detalle: "PDF, Word, Excel, PowerPoint, planos y 3D",
+                                            icono: "folder", color: 0x0A84FF, accion: .abrir))
+            }
+            if Disponible.ve(Disponible.asistente) {
+                v.append(EntradaDeFunciones(titulo: "Asistente", detalle: "Pregúntale lo que quieras",
+                                            icono: "forum", color: 0x6E56CF, accion: .asistente))
+            }
+        }
+        return v
+    }
+}
+
 /// La rejilla de Funciones, en el sitio de la lista de chats.
 struct FuncionesDeLaLista: View {
     @ObservedObject var almacen: Almacen
@@ -101,11 +162,19 @@ struct FuncionesDeLaLista: View {
     @FocusState private var foco: Bool
     private let textos = TextosFunciones.actuales
     private let medidas = medidasDeFunciones()
+    /// Lo que se ve cambia con el catalogo (la edicion restringida).
+    @ObservedObject private var disponible = Disponible.compartido
+    /// «Abrir un archivo»: el selector de Archivos.
+    @State private var abriendo = false
+
+    private var entradas: [EntradaDeFunciones] { EntradaDeFunciones.visibles(textos) }
 
     var body: some View {
         GeometryReader { geo in
-            let g = rejillaDeFunciones(ancho: UInt32(max(0, geo.size.width)),
-                                       alto: UInt32(max(0, geo.size.height)))
+            let entradas = self.entradas
+            let g = rejillaDeFuncionesCon(ancho: UInt32(max(0, geo.size.width)),
+                                          alto: UInt32(max(0, geo.size.height)),
+                                          cuantos: UInt32(entradas.count))
             ZStack(alignment: .topLeading) {
                 Paleta.proyectos.lista
                 if g.titulo.ancho > 0 {
@@ -119,16 +188,16 @@ struct FuncionesDeLaLista: View {
                 // Cada mosaico en su caja (con `position`, que mueve tambien
                 // su marco, no solo lo pintado). No lleva gestos propios: el
                 // clic y el raton los mira la rejilla entera con el punto.
-                ForEach(textos.mosaicos.indices, id: \.self) { i in
+                ForEach(entradas.indices, id: \.self) { i in
                     if i < g.mosaicos.count {
                         let caja = g.mosaicos[i]
-                        MosaicoFuncion(mosaico: textos.mosaicos[i], medidas: medidas,
+                        MosaicoFuncion(mosaico: entradas[i], medidas: medidas,
                                        soloIconos: g.soloIconos, conDetalle: g.conDetalle,
                                        elegido: foco && elegida == UInt32(i), sobre: sobre == i)
                             .frame(width: CGFloat(caja.ancho), height: CGFloat(caja.alto))
                             // La ayuda antes de colocarlo: despues ocuparia
                             // la rejilla entera.
-                            .help(textos.mosaicos[i].detalle)
+                            .help(entradas[i].detalle)
                             .position(x: CGFloat(caja.x) + CGFloat(caja.ancho) / 2,
                                       y: CGFloat(caja.y) + CGFloat(caja.alto) / 2)
                     }
@@ -145,13 +214,13 @@ struct FuncionesDeLaLista: View {
             // Grabar. Pulsar fuera de un mosaico solo le da el teclado.
             .onTapGesture(coordinateSpace: .local) { p in
                 foco = true
-                guard let i = indice(en: p, ancho: geo.size.width, alto: geo.size.height) else { return }
+                guard let i = indice(en: p, rejilla: g) else { return }
                 elegida = UInt32(i)
-                hacer(textos.mosaicos[i].funcion)
+                hacer(entradas[i].accion)
             }
             .onContinuousHover(coordinateSpace: .local) { fase in
                 if case let .active(p) = fase {
-                    sobre = indice(en: p, ancho: geo.size.width, alto: geo.size.height)
+                    sobre = indice(en: p, rejilla: g)
                 } else {
                     sobre = nil
                 }
@@ -161,23 +230,23 @@ struct FuncionesDeLaLista: View {
             .focused($foco)
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end,
                                .tab, .return, .space, .escape]) { k in
-                tecla(k, columnas: g.columnas)
+                tecla(k, columnas: g.columnas, cuantos: entradas.count)
             }
         }
         // Al elegir la pestana el teclado (si hay uno) es suyo.
         .onAppear { foco = true }
+        .fileImporter(isPresented: $abriendo, allowedContentTypes: [.item]) { r in
+            if case let .success(url) = r { abrirArchivo(url) }
+        }
     }
 
-    /// El mosaico (su sitio en `textos.mosaicos`) bajo el punto `p` de la
-    /// columna, por la funcion que Rust dice que hay ahi.
-    private func indice(en p: CGPoint, ancho: CGFloat, alto: CGFloat) -> Int? {
-        guard let f = funcionEnElPunto(ancho: UInt32(max(0, ancho)), alto: UInt32(max(0, alto)),
-                                       x: Int32(p.x.rounded(.down)), y: Int32(p.y.rounded(.down)))
-        else { return nil }
-        return textos.mosaicos.firstIndex { $0.funcion == f }
+    /// El mosaico bajo el punto `p` de la columna, el que Rust dice que hay
+    /// ahi en la misma rejilla con que se pinta.
+    private func indice(en p: CGPoint, rejilla g: RejillaDeFunciones) -> Int? {
+        funcionEnLaRejilla(r: g, x: Int32(p.x.rounded(.down)), y: Int32(p.y.rounded(.down))).map(Int.init)
     }
 
-    private func tecla(_ k: KeyPress, columnas: UInt32) -> KeyPress.Result {
+    private func tecla(_ k: KeyPress, columnas: UInt32, cuantos: Int) -> KeyPress.Result {
         guard k.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         let t: TeclaDeFunciones
         switch k.key {
@@ -192,14 +261,60 @@ struct FuncionesDeLaLista: View {
         case .escape: t = .escape
         default: return .ignored
         }
+        // Con menos mosaicos (la restringida) las cuentas son de aqui.
+        if cuantos != textos.mosaicos.count {
+            return teclaCorta(t, columnas: Int(max(columnas, 1)), cuantos: cuantos)
+        }
         let r = teclaEnFunciones(elegida: elegida, tecla: t, columnas: columnas)
         elegida = r.elegida
-        if let f = r.hacer { hacer(f) }
+        if let f = r.hacer { hacer(.nucleo(f)) }
         if r.volver {
             foco = false
             volver()
         }
         return .handled
+    }
+
+    /// Las flechas con menos mosaicos que los de siempre.
+    private func teclaCorta(_ t: TeclaDeFunciones, columnas: Int, cuantos: Int) -> KeyPress.Result {
+        guard cuantos > 0 else { return .ignored }
+        let i = elegida.map(Int.init)
+        switch t {
+        case .izquierda: elegida = UInt32(max(0, (i ?? 0) - 1))
+        case .derecha, .tab: elegida = UInt32(i.map { ($0 + 1) % cuantos } ?? 0)
+        case .arriba: elegida = UInt32(max(0, (i ?? 0) - columnas))
+        case .abajo: elegida = UInt32(min(cuantos - 1, (i ?? -columnas) + columnas))
+        case .inicio: elegida = 0
+        case .fin: elegida = UInt32(cuantos - 1)
+        case .hacer:
+            if let i, i < cuantos { hacer(entradas[i].accion) }
+        case .escape:
+            foco = false
+            volver()
+        }
+        return .handled
+    }
+
+    /// «Abrir un archivo»: a «Mensajes guardados» y a su visor, como lo que
+    /// se abre desde Archivos (`AbrirFicheroDeFuera`).
+    private func abrirArchivo(_ url: URL) {
+        let accedido = url.startAccessingSecurityScopedResource()
+        Task {
+            defer { if accedido { url.stopAccessingSecurityScopedResource() } }
+            guard let chat = await destino() else { return }
+            await AbrirFicheroDeFuera.abrir(url, en: chat, almacen: almacen)
+        }
+    }
+
+    /// **Hace lo del mosaico** (de Pro sin Pro: se ofrece Pro).
+    private func hacer(_ a: AccionDeMosaico) {
+        let id = EntradaDeFunciones.delCatalogo(a)
+        guard Disponible.puede(id) else { return Disponible.ofrecerPro(id) }
+        switch a {
+        case let .nucleo(f): hacer(f)
+        case .abrir: abriendo = true
+        case .asistente: Navegacion.compartida.abrirFuncion(.asistente)
+        }
     }
 
     /// **Hace la funcion**: cada una a su seccion o a su hoja, como hacian
@@ -251,7 +366,7 @@ struct FuncionesDeLaLista: View {
 /// circulo. Con el puntero encima, el color de fila resaltada; elegido con
 /// el teclado, el de fila elegida con el texto en blanco.
 struct MosaicoFuncion: View {
-    let mosaico: MosaicoDeFunciones
+    let mosaico: EntradaDeFunciones
     let medidas: MedidasDeFunciones
     let soloIconos: Bool
     let conDetalle: Bool

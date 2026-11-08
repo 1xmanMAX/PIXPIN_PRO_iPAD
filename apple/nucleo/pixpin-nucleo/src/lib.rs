@@ -150,6 +150,7 @@ pub mod horario;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
 pub mod carpetas_flow;
+pub mod funciones_disponibles;
 pub mod llamada;
 pub mod llavero;
 pub mod mini_tiempos;

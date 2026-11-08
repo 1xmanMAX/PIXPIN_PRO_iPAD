@@ -37,7 +37,10 @@ struct RielLectorIPad: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            isla
+            // Sin ningun boton que ensenar, ni la pastilla (Android).
+            if [Disponible.rielMarcador, Disponible.rielLapiz, Disponible.rielMarco].contains(where: Disponible.ve) {
+                isla
+            }
             if modelo.anotando, clase != .compact { herramientas }
             if !modelo.marcas.isEmpty { marcadores }
         }
@@ -46,9 +49,12 @@ struct RielLectorIPad: View {
     }
 
     private var isla: some View {
+        // **Cada boton, segun el catalogo** (la edicion restringida, como
+        // Android): oculto, no esta; de Pro sin Pro, esta y ofrece Pro.
         VStack(spacing: 2) {
+            if Disponible.ve(Disponible.rielMarcador) {
             BotonRielIPad(simbolo: "bookmark", ayuda: "Poner un marcador", encendido: modelo.poniendoMarca) {
-                modelo.poniendoMarca.toggle()
+                Disponible.siSePuede(Disponible.rielMarcador) { modelo.poniendoMarca.toggle() }
             }
             // Mantener: quitar los marcadores (Android).
             .contextMenu {
@@ -58,13 +64,17 @@ struct RielLectorIPad: View {
                     }
                 }
             }
-            BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
-                          encendido: modelo.anotando) {
-                c.alternarAnotar()
             }
+            if Disponible.ve(Disponible.rielLapiz) {
+                BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
+                              encendido: modelo.anotando) {
+                    Disponible.siSePuede(Disponible.rielLapiz) { c.alternarAnotar() }
+                }
+            }
+            if Disponible.ve(Disponible.rielMarco) {
             BotonRielIPad(simbolo: "rectangle.dashed", ayuda: marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir",
                           encendido: marcos.activo) {
-                c.alternarMarcos()
+                Disponible.siSePuede(Disponible.rielMarco) { c.alternarMarcos() }
             }
             // Mantener: imprimir (los marcos, si hay; si no, todo), como Android.
             .contextMenu {
@@ -76,6 +86,7 @@ struct RielLectorIPad: View {
                         Label("Quitar todos los marcos", systemImage: "trash")
                     }
                 }
+            }
             }
         }
         .padding(3)

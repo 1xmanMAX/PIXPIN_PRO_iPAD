@@ -1744,6 +1744,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pindesk-licencia"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "p256",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "pindesk-mcp"
 version = "0.1.0"
 dependencies = [
@@ -1971,6 +1982,7 @@ dependencies = [
  "pindesk-hojas",
  "pindesk-ia",
  "pindesk-lecciones",
+ "pindesk-licencia",
  "pindesk-motor-audio",
  "pindesk-motor2d",
  "pindesk-office",

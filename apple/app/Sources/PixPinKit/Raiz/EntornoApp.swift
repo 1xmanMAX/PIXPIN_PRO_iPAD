@@ -30,6 +30,9 @@ public final class EntornoApp: ObservableObject {
         }
         self.almacen = almacen
         self.error = error
+        // Que funciones se ven (la edicion restringida, como Android): lo
+        // guardado y el catalogo del servidor. En la completa no hace nada.
+        Disponible.compartido.arrancar(datos: carpetaDeDatos())
         sincro = almacen.map { Sincronizador(nucleo: $0.nucleo) }
         if let almacen, let sincro {
             sincro.alTraerCambios = { [weak almacen] in

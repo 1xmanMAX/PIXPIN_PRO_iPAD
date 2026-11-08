@@ -57,6 +57,10 @@ public struct VistaProyectos: View {
     @State private var nuevoEnLaNube = false
     /// La nubecita de los chats que van por la nube (`Sincro/NubeIPad.swift`).
     @ObservedObject private var nube = NubeDelMac.compartida
+    /// La edicion restringida (como Android): sin los chats en el catalogo
+    /// la pantalla es Funciones, sin lupa, «+» ni sincronizar.
+    @ObservedObject private var disponible = Disponible.compartido
+    private var conChats: Bool { _ = disponible.version; return Disponible.ve(Disponible.chats) }
     /// «Unirse con un código»: los chats compartidos en una hoja.
     @State private var uniendose = false
     /// «No se pudo compartir el chat nuevo…», un rato.
@@ -78,7 +82,7 @@ public struct VistaProyectos: View {
         principal
             .safeAreaInset(edge: .top, spacing: 0) { cabecera }
             .overlay(alignment: .bottom) {
-                if !marcando { botonesDeAbajo }
+                if !marcando, conChats { botonesDeAbajo }
             }
             .overlay(alignment: .bottom) {
                 if let aviso { AvisoDelChat(texto: aviso).padding(.bottom, 90) }
@@ -111,6 +115,13 @@ public struct VistaProyectos: View {
             // Buscar y el Asistente ya no son secciones: la lupa y su chat.
             .onChange(of: nav.seccion, initial: true) { _, s in
                 if let r = s?.reconducida { nav.atender(r) }
+            }
+            // Sin chats (la restringida, Android 7-nov-2026): Funciones.
+            .onChange(of: conChats, initial: true) { _, si in
+                if !si { nav.enFunciones = true; nav.buscando = false }
+            }
+            .onChange(of: nav.enFunciones) { _, f in
+                if !f, !conChats { nav.enFunciones = true }
             }
             .onReceive(nav.$chatPedido) { _ in atenderChatPedido() }
             .onReceive(almacen.$chats) { _ in atenderChatPedido() }
@@ -206,16 +217,20 @@ public struct VistaProyectos: View {
         VStack(spacing: 8) {
             GrupoDeCristal {
                 HStack(spacing: 8) {
-                    InterruptorChatFunciones(funciones: Binding(get: { nav.enFunciones }, set: { nav.enFunciones = $0 }))
+                    if conChats {
+                        InterruptorChatFunciones(funciones: Binding(get: { nav.enFunciones }, set: { nav.enFunciones = $0 }))
+                    }
                     Spacer(minLength: 4)
-                    if !nav.enFunciones {
+                    if !nav.enFunciones, conChats {
                         BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
                                        ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
                             nav.buscando.toggle()
                         }
                     }
                     BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }
-                    BotonSincronizar { nav.seccion = .aparatos }
+                    if Disponible.ve(Disponible.sincronizar) {
+                        BotonSincronizar { nav.seccion = .aparatos }
+                    }
                 }
             }
             if nav.buscando, !nav.enFunciones {

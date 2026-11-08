@@ -10,7 +10,7 @@ name: iPad
 #   - PinDesk-capturas: fotos de cada seccion en un iPhone y un iPad.
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main, restringida, "claude/**"]
   pull_request:
   workflow_dispatch:
 
