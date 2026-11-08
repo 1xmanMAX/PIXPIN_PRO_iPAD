@@ -90,6 +90,10 @@ pub const BUSCADOR_TAM: f32 = 13.0;
 pub const LUCES_ANCHO: u32 = 11;
 pub const LUCES_LADO: u32 = 5;
 pub const LUCES_HUECO: u32 = 3;
+/// **El logo de PinDesk** a la izquierda del buscador (7-nov-2026, como la
+/// cabecera de la lista de chats de Android v0.178.0, que lo pone junto a
+/// «PinDesk»): su lado. Se pinta con `Pintor::logo_pindesk`.
+pub const LOGO_LADO: u32 = 30;
 
 /// Los botones de al lado de la caja de escribir (adjuntar, enviar).
 pub const BOTON_ANCHO: u32 = 44;
@@ -529,11 +533,39 @@ impl Disposicion {
             .filter(|b| b.ancho > 0)
             .map(|b| b.ancho + e(BUSCADOR_MARGEN) + e(LUCES_ANCHO))
             .sum();
+        // El logo, a la izquierda, si esta.
+        let logo = self.logo(escala_por_cien);
+        let antes = if logo.ancho > 0 {
+            logo.ancho + e(BUSCADOR_MARGEN)
+        } else {
+            0
+        };
         Rect {
-            x: c.x + e(BUSCADOR_MARGEN) as i32,
+            x: c.x + (e(BUSCADOR_MARGEN) + antes) as i32,
             y: c.y + (c.alto as i32 - alto as i32) / 2,
-            ancho: c.ancho.saturating_sub(2 * e(BUSCADOR_MARGEN) + ocupado),
+            ancho: c
+                .ancho
+                .saturating_sub(2 * e(BUSCADOR_MARGEN) + ocupado + antes),
             alto,
+        }
+    }
+
+    /// **El logo de PinDesk**, a la izquierda del buscador y centrado en la
+    /// cabecera de la lista. Solo pinta (no se pulsa). Sin el boton de
+    /// sincronizar (lista plegada o estrecha), tampoco: el buscador necesita
+    /// el sitio para escribir.
+    pub fn logo(&self, escala_por_cien: u32) -> Rect {
+        let e = |v: u32| v * escala_por_cien / 100;
+        let c = self.cabecera_lista;
+        let lado = e(LOGO_LADO).min(c.alto);
+        if self.boton_sincro(escala_por_cien).ancho == 0 || c.ancho < 8 * e(BUSCADOR_ALTO) {
+            return vacio();
+        }
+        Rect {
+            x: c.x + (e(BUSCADOR_MARGEN) + e(BUSCADOR_MARGEN) / 2) as i32,
+            y: c.y + (c.alto as i32 - lado as i32) / 2,
+            ancho: lado,
+            alto: lado,
         }
     }
 
@@ -1159,6 +1191,23 @@ mod pruebas_ventana {
         // Al 200 % todo crece igual.
         let d2 = Disposicion::calcular(2000, 1400, 200, 640, Vista::Ambas);
         assert_eq!(d2.puntitos_ia(3, 200)[0].ancho, 2 * LUCES_LADO);
+    }
+
+    #[test]
+    fn el_logo_va_a_la_izquierda_del_buscador_sin_pisarlo() {
+        let d = Disposicion::calcular(1000, 700, 100, 320, Vista::Ambas);
+        let (l, b) = (d.logo(100), d.buscador(100));
+        assert_eq!((l.ancho, l.alto), (LOGO_LADO, LOGO_LADO));
+        assert!(l.x > d.cabecera_lista.x && l.derecha() < b.x);
+        // Centrado en la cabecera.
+        let c = d.cabecera_lista;
+        assert_eq!(l.y - c.y, c.y + c.alto as i32 - (l.y + l.alto as i32));
+        // Al 200 %, el doble.
+        let d2 = Disposicion::calcular(2000, 1400, 200, 640, Vista::Ambas);
+        assert_eq!(d2.logo(200).ancho, 2 * LOGO_LADO);
+        // Plegada, ni logo: el buscador se queda con todo.
+        let p = Disposicion::calcular(1200, 800, 100, LISTA_PLEGADA, Vista::Ambas);
+        assert_eq!(p.logo(100).ancho, 0);
     }
 
     #[test]

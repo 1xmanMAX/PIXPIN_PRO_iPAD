@@ -19,10 +19,8 @@ use std::sync::Mutex;
 
 use pindesk_licencia::{Disponible, Edicion, Guardado, Publica, SinCifrar, funciones, guardado};
 
-/// La edicion de `apple/edicion.txt` (build.rs).
-pub fn edicion() -> Edicion {
-    Edicion::de_texto(env!("PINDESK_EDICION")).unwrap_or_default()
-}
+/// La edicion de `apple/edicion.txt` (la del Mac, `edicion.rs`).
+use crate::edicion::edicion;
 
 fn no_vacio(v: Option<&'static str>) -> Option<&'static str> {
     v.map(str::trim).filter(|s| !s.is_empty())
@@ -61,12 +59,6 @@ fn rehacer(x: &mut Estado) {
     x.d = pindesk_licencia::disponible_de(edicion(), &x.g, publica().as_ref());
 }
 
-/// **La edicion de esta app**: `completa` o `restringida`.
-#[uniffi::export]
-pub fn edicion_de_la_app() -> String {
-    edicion().texto().to_string()
-}
-
 /// Si es la edicion completa (todo abierto, sin avisos de Pro).
 #[uniffi::export]
 pub fn edicion_completa() -> bool {
@@ -87,27 +79,19 @@ pub fn abrir_funciones_disponibles(datos: String) {
     });
 }
 
-/// **Si la funcion `id` se ve** (en Funciones, el «+», el riel, los
-/// ajustes…). Oculta: no se ve ni arranca nada suyo. En la completa, todo.
+/// **Si la funcion `id` se ve**, con el catalogo firmado del servidor si ya
+/// llego (el `funcion_se_ve` del Mac solo mira el de fabrica). Oculta: no
+/// se ve ni arranca nada suyo. En la completa, todo.
 #[uniffi::export]
-pub fn funcion_se_ve(id: String) -> bool {
+pub fn funcion_se_ve_con_catalogo(id: String) -> bool {
     edicion_completa() || con(|x| x.d.ve(&id, ahora_ms()))
 }
 
-/// **Si la funcion `id` se puede usar ya.** Una de Pro sin Pro se ve, pero
-/// al tocarla se ofrece Pro.
+/// **Si la funcion `id` se puede usar ya**, con el catalogo y la licencia
+/// del servidor. Una de Pro sin Pro se ve, pero al tocarla se ofrece Pro.
 #[uniffi::export]
-pub fn funcion_se_puede_usar(id: String) -> bool {
+pub fn funcion_se_puede_con_catalogo(id: String) -> bool {
     edicion_completa() || con(|x| x.d.puede(&id, ahora_ms()))
-}
-
-/// El estado de `id`: `oculta`, `gratis` o `pro` (en la completa, gratis).
-#[uniffi::export]
-pub fn estado_de_funcion(id: String) -> String {
-    if edicion_completa() {
-        return "gratis".into();
-    }
-    con(|x| x.d.estado(&id).texto().to_string())
 }
 
 /// El aviso del panel para `id` («Desde el 14 sera parte de Pro»).
@@ -208,8 +192,8 @@ mod pruebas {
         let c = Disponible::nuevo(Edicion::Completa);
         assert!(c.ve(funciones::CHATS, 0) && c.puede(funciones::LIENZO, 0));
         if edicion_completa() {
-            assert!(funcion_se_ve("chats".into()));
-            assert_eq!(estado_de_funcion("lienzo".into()), "gratis");
+            assert!(funcion_se_ve_con_catalogo("chats".into()));
+            assert!(funcion_se_puede_con_catalogo("lienzo".into()));
         }
         assert_eq!(ids_de_funciones().len(), 25);
         let r = rejilla_de_funciones_con(600, 800, 3);

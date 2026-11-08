@@ -59,12 +59,12 @@ public final class Disponible: ObservableObject {
 
     /// **Si `id` se ve.** Oculta: no sale en absoluto.
     public nonisolated static func ve(_ id: String) -> Bool {
-        completa || abiertoEnPruebas || funcionSeVe(id: id)
+        completa || abiertoEnPruebas || funcionSeVeConCatalogo(id: id)
     }
 
     /// **Si `id` se puede usar ya** (una de Pro sin Pro se ve, pero no).
     public nonisolated static func puede(_ id: String) -> Bool {
-        completa || abiertoEnPruebas || funcionSePuedeUsar(id: id)
+        completa || abiertoEnPruebas || funcionSePuedeConCatalogo(id: id)
     }
 
     /// Si es de Pro y aun no se tiene: al tocarla se ofrece Pro.

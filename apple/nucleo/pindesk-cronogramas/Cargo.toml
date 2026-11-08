@@ -1,0 +1,12 @@
+[package]
+name = "pindesk-cronogramas"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+# El XML de MS Project se lee con el lector propio de `pindesk-docs`, el que
+# ya lee los Word: salta el DOCTYPE y no expande entidades (sin XXE), como el
+# `disallow-doctype-decl` de Android.
+pindesk-docs = { path = "../pindesk-docs" }

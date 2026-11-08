@@ -73,6 +73,8 @@ pub const FIGURAS: &str = crate::figuras::NOMBRE;
 /// plantillas y problemas pasados en limpio.
 pub const FISICA: &str = crate::fisica::NOMBRE;
 pub const PROBLEMA: &str = crate::problema::NOMBRE;
+/// Las cuentas exactas con el motor de Calculator PROMAX (8-nov-2026).
+pub const CALCULAR: &str = pindesk_calculadora::NOMBRE;
 
 /// Cuantos numeros como mucho en los `puntos` de una figura.
 pub const MAX_NUMEROS_PUNTOS: usize = 240;
@@ -86,7 +88,36 @@ pub fn catalogo() -> Vec<Herramienta> {
     // Editar lo que ya hay en el lienzo (`edicion.rs`, tabla propia).
     c.extend(crate::edicion::herramientas());
     c.extend(crate::acciones::herramientas());
+    // Crear archivos, PDF y planos como un agente de codigo (7-nov-2026).
+    c.extend(herramientas_de_crear());
+    // Las cuentas exactas (8-nov-2026). Aqui y no en `catalogo_base`: el
+    // modelo local, que elige de alli por palabras, sigue como estaba.
+    c.push(herramienta_calcular());
     c
+}
+
+/// **`calcular`**: el motor de algebra de Calculator PROMAX
+/// (`pindesk_calculadora`), para que las cuentas no las haga el modelo.
+pub fn herramienta_calcular() -> Herramienta {
+    let (nombre, descripcion, parametros) = pindesk_calculadora::herramienta();
+    Herramienta {
+        nombre: nombre.into(),
+        descripcion: descripcion.into(),
+        parametros,
+    }
+}
+
+/// **Las de crear** (`crear_archivo`, `editar_archivo`, `leer_archivo`,
+/// `crear_pdf`, `crear_plano`), de `pindesk_artefactos`.
+pub fn herramientas_de_crear() -> Vec<Herramienta> {
+    pindesk_artefactos::herramientas()
+        .into_iter()
+        .map(|e| Herramienta {
+            nombre: e.nombre.into(),
+            descripcion: e.descripcion.into(),
+            parametros: e.parametros,
+        })
+        .collect()
 }
 
 /// **Lo que la nube sabe de mas** (banco del 15-oct): la tabla y el
@@ -390,6 +421,12 @@ pub enum Llamada {
     /// Editar lo que ya hay en el lienzo (`edicion.rs`): el ejecutor la manda
     /// a quien tiene la escena, que la aplica con `edicion::aplicar`.
     Editar(crate::edicion::Edicion),
+    /// Crear, editar o leer un archivo del chat, un PDF o un plano
+    /// (`pindesk_artefactos`): lo hace el ejecutor del chat.
+    Artefacto(pindesk_artefactos::Pedido),
+    /// Una cuenta exacta: la hace `pindesk_calculadora::hacer`, sin nada de
+    /// la app (es texto para el modelo, como la ayuda).
+    Calcular(pindesk_calculadora::Pedido),
 }
 
 impl Llamada {
@@ -410,6 +447,8 @@ impl Llamada {
             Llamada::Problema(_) => PROBLEMA,
             Llamada::Figuras(_) => FIGURAS,
             Llamada::Buscar(_) => crate::documentos::BUSCAR,
+            Llamada::Artefacto(p) => p.herramienta(),
+            Llamada::Calcular(_) => CALCULAR,
         }
     }
 
@@ -732,6 +771,10 @@ pub fn validar(
         crate::documentos::BUSCAR => {
             Llamada::Buscar(crate::documentos::herramienta::validar(&args)?)
         }
+        CALCULAR => Llamada::Calcular(pindesk_calculadora::validar(&args).map_err(mal)?),
+        otro if pindesk_artefactos::es_artefacto(otro) => Llamada::Artefacto(
+            pindesk_artefactos::validar(otro, &args).map_err(ErrorHerramienta::Parametro)?,
+        ),
         otro if crate::edicion::fila(otro).is_some() => Llamada::Editar(crate::edicion::validar(
             crate::edicion::fila(otro).unwrap(),
             &args,
@@ -2027,7 +2070,12 @@ mod pruebas {
         let lista = v.as_array().unwrap();
         assert_eq!(
             lista.len(),
-            13 + crate::edicion::FILAS.len() + crate::acciones::todas().count()
+            // Las 13 propias, las de editar y de la app, las de crear y
+            // `calcular`.
+            13 + crate::edicion::FILAS.len()
+                + crate::acciones::todas().count()
+                + herramientas_de_crear().len()
+                + 1
         );
         for h in lista {
             assert_eq!(h["type"], "function");
@@ -2235,6 +2283,17 @@ mod pruebas {
         let v = validar_(AYUDA, r#"{"pregunta":"donde estan los ajustes"}"#).unwrap();
         assert_eq!(v.llamada, Llamada::Ayuda("donde estan los ajustes".into()));
         assert!(validar_(AYUDA, "{}").is_err());
+        // Las cuentas exactas (Calculator PROMAX): en el catalogo, con su
+        // validacion, y la respuesta es la del motor.
+        let v = validar_(CALCULAR, r#"{"expresion":"2x+3=7"}"#).unwrap();
+        assert_eq!(v.llamada.nombre(), CALCULAR);
+        let Llamada::Calcular(p) = &v.llamada else {
+            panic!()
+        };
+        assert!(pindesk_calculadora::hacer(p).unwrap().contains("{x = 2}"));
+        assert!(!v.llamada.dibuja());
+        let e = validar_(CALCULAR, "{}").unwrap_err();
+        assert!(e.para_el_modelo(&catalogo()).contains("expresion"));
         let v = validar_("anadir_tarea", r#"{"texto":"llamar"}"#).unwrap();
         assert_eq!(v.llamada.nombre(), "anadir_tarea");
         let Llamada::App(a) = v.llamada else { panic!() };

@@ -1,8 +1,7 @@
-//! **La edicion de esta compilacion** (`apple/docs/ramas.md`), como
-//! `app/edicion.txt` de Android y `edicion.txt` de Windows: una palabra en
-//! `apple/edicion.txt`. La rama completa dice `completa`; la rama
-//! `restringida` solo cambia ese fichero. Se puede forzar al compilar con
-//! la variable `PINDESK_EDICION`.
+//! **La edicion de esta compilacion** (Windows `crates/pindesk-cuenta/build.rs`,
+//! `docs/ramas.md`): una palabra en `apple/edicion.txt`. La rama de todo dice
+//! `completa`; la rama `restringida` solo cambia ese fichero. Se puede forzar
+//! al compilar con la variable `PINDESK_EDICION`.
 
 fn main() {
     let fichero = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../edicion.txt");
@@ -19,8 +18,4 @@ fn main() {
         "edicion desconocida en edicion.txt: {edicion:?} (completa o restringida)"
     );
     println!("cargo:rustc-env=PINDESK_EDICION={edicion}");
-    // Lo que va dentro (los mismos nombres que en Android y Windows).
-    for v in ["SERVIDOR_PINDESK", "FIRMA_PUBLICA", "PAGINA_PRO"] {
-        println!("cargo:rerun-if-env-changed={v}");
-    }
 }

@@ -15,7 +15,7 @@ license.workspace = true
 # Las fechas dichas y lo que se reconoce al escribir una tarea (sin dependencias).
 pindesk-frase = { path = "../pindesk-frase" }
 # Donde estan las claves (`%LOCALAPPDATA%\PinDesk`, o la vieja sin mover).
-pindesk-sistema = { version = "0.1.0", path = "../pindesk-sistema" }
+pindesk-sistema = { path = "../pindesk-sistema" }
 thiserror = "2.0.20"
 tracing = "0.1.44"
 # El protocolo con el modelo es JSON de punta a punta (peticiones al estilo
@@ -32,6 +32,12 @@ pindesk-paginas = { path = "../pindesk-paginas" }
 # sacan solo los ficheros que hacen falta. Mismo crate y rasgos que
 # pindesk-docs, pindesk-hojas y pindesk-office.
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+# Crear archivos, PDF y planos como un agente de codigo (`crear_archivo`,
+# `editar_archivo`...): sus esquemas, la validacion, la revision y el DXF.
+pindesk-artefactos = { path = "../pindesk-artefactos" }
+# Las cuentas exactas (`calcular`, 8-nov-2026): el motor de algebra de
+# Calculator PROMAX, para que el modelo no calcule de cabeza. Sin dependencias.
+pindesk-calculadora = { path = "../pindesk-calculadora" }
 
 # Las piezas que el lienzo ya sabe hacer (grafica de funciones, ecuacion
 # compuesta, instrumento, tabla dibujada, biblioteca de figuras) se piden a

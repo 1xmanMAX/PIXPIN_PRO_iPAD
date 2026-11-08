@@ -13,7 +13,7 @@ license.workspace = true
 # asistente) y DPAPI solo en Windows; en las pruebas, un transporte grabado.
 [dependencies]
 # Donde estan las claves (`%LOCALAPPDATA%\PinDesk`, o la vieja sin mover).
-pindesk-sistema = { version = "0.1.0", path = "../pindesk-sistema" }
+pindesk-sistema = { path = "../pindesk-sistema" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # La huella de cada peticion para el cache. Ya esta en el arbol.

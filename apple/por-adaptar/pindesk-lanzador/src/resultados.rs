@@ -72,6 +72,8 @@ pub mod glifo {
     pub const CARPETA_PAGINAS: &str = "\u{E8F1}";
     /// `Education` (el birrete): una asignatura del horario.
     pub const ASIGNATURA: &str = "\u{E7BE}";
+    /// `Calculator`: la calculadora (Calculator PROMAX).
+    pub const CALCULADORA: &str = "\u{E8EF}";
 }
 
 /// El pedido `soltar`: el recuadro flotante donde se sueltan archivos, que
@@ -118,6 +120,9 @@ pub enum Accion {
     /// lo tecleado a `consulta` (que ya la lleva), sin cerrar Flow
     /// ([`crate::imagenes`]).
     PegarImagen { consulta: String, numero: u32 },
+    /// Abrir Calculator PROMAX (`exe`) con la cuenta copiada para pegarla
+    /// alli: la app no recibe argumentos ([`pindesk_calculadora::app`]).
+    Promax { exe: String, cuenta: String },
 }
 
 impl Accion {
@@ -138,6 +143,7 @@ impl Accion {
             Accion::PegarImagen { consulta, numero } => {
                 ("pegar_imagen", vec![json!(consulta), json!(numero)], true)
             }
+            Accion::Promax { exe, cuenta } => ("promax", vec![json!(exe), json!(cuenta)], false),
         }
     }
 
@@ -168,6 +174,10 @@ impl Accion {
             "pegar_imagen" => Accion::PegarImagen {
                 consulta: texto(0)?,
                 numero: p.get(1)?.as_u64()? as u32,
+            },
+            "promax" => Accion::Promax {
+                exe: texto(0)?,
+                cuenta: texto(1)?,
             },
             _ => return None,
         })
@@ -400,6 +410,8 @@ pub struct Contexto {
     /// El «ahora» en hora local para entender la fecha de una tarea. `None`:
     /// el de Windows a partir de [`Contexto::ahora`] (las pruebas lo fijan).
     pub ahora_local: Option<pindesk_frase::fechas::Momento>,
+    /// Donde esta Calculator PROMAX, si esta (las pruebas lo fijan).
+    pub promax: fn() -> Option<PathBuf>,
 }
 
 impl Contexto {
@@ -422,6 +434,7 @@ impl Contexto {
             raiz: None,
             portapapeles: crate::imagenes::SIN_PORTAPAPELES,
             ahora_local: None,
+            promax: pindesk_calculadora::app::instalada,
         }
     }
 
@@ -1533,6 +1546,7 @@ pub fn resultados(proyectos: &[Proyecto], busqueda: &str, ctx: &Contexto) -> Vec
         Modo::Buscar { texto, .. } => texto.clone(),
         Modo::Verbo { resto, .. } => resto.clone(),
         Modo::Lista { filtro, .. } | Modo::Proyecto { filtro, .. } => filtro.clone(),
+        Modo::Calcular { .. } => String::new(),
     };
     let mut v = match modo {
         Modo::Vacio => {
@@ -1594,6 +1608,8 @@ pub fn resultados(proyectos: &[Proyecto], busqueda: &str, ctx: &Contexto) -> Vec
             return v;
         }
         Modo::Apuntar { texto } => apuntar(proyectos, &texto, ctx),
+        // `= 2x+3=7` o `calc …` (8-nov-2026): Calculator PROMAX.
+        Modo::Calcular { cuenta } => return crate::calculadora::resultados(&cuenta, ctx),
     };
     // Arriba del todo (solo con la app cerrada: abierta, pega ella con
     // Ctrl+V). En una lista que no existe, no.

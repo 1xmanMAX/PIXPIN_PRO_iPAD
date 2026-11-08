@@ -37,8 +37,10 @@ pub const VUELTAS: usize = 4;
 /// 2B, que se queda llamando en bucle; Claude y DeepSeek no, y un pedido de
 /// verdad (agrandar una plantilla, numerarla, revisarla) no cabia: acababa
 /// en «Hecho en parte» o anunciando lo que faltaba. Como en Claude Code, el
-/// tope es de seguridad, no el que decide cuando se acaba.
-pub const VUELTAS_NUBE: usize = 12;
+/// tope es de seguridad, no el que decide cuando se acaba. 20 desde el
+/// 7-nov-2026 (Android v0.176.0): crear una miniapp, revisarla y corregirla
+/// son varias vueltas mas.
+pub const VUELTAS_NUBE: usize = 20;
 
 /// Lo que pasa durante un turno, para pintarlo en vivo.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +88,20 @@ pub trait Ejecutor {
     /// modelo espere solo a la mas lenta.
     fn ejecutar_varias(&mut self, llamadas: &[Llamada]) -> Vec<Result<String, String>> {
         llamadas.iter().map(|l| self.ejecutar(l)).collect()
+    }
+
+    /// **La captura de lo que hizo una llamada de crear** (JPEG; la prueba
+    /// en vivo, `artefactos::en_vivo`): la miniapp abierta, la primera hoja
+    /// del PDF, el grafico de Python. Va con su resultado para que el modelo
+    /// la vea (Android: `Agente.Ejecutor.tomarCaptura`).
+    ///
+    /// El turno la pide **una vez por cada `Llamada::Artefacto`** de una
+    /// respuesta, en el orden de la respuesta y despues de
+    /// [`Ejecutor::ejecutar_varias`]: quien la implemente apunta una (o
+    /// `None`) por cada una que haga, en su orden, y las devuelve asi. Por
+    /// omision ninguna.
+    fn tomar_captura(&mut self) -> Option<Vec<u8>> {
+        None
     }
 
     /// **Pinta el lienzo** (o la hoja anotada) para que el modelo lo vea
@@ -262,6 +278,26 @@ fn recoger_entrantes(historial: &mut Vec<Mensaje>, opciones: &Opciones) -> Optio
     }
     historial.push(mensaje_entrante(&nuevos));
     Some(false)
+}
+
+/// **Quita las capturas viejas** de los resultados (las de
+/// [`Ejecutor::tomar_captura`]): el modelo ya las miro en la vuelta en que
+/// llegaron, y una imagen en base64 se reenvia en cada vuelta (~1000-1500
+/// tokens). Se queda su texto, con un aviso. Devuelve cuantas quito.
+pub fn podar_capturas(historial: &mut [Mensaje]) -> usize {
+    let mut n = 0;
+    for m in historial
+        .iter_mut()
+        .filter(|m| m.rol == Rol::Herramienta && m.tiene_imagen())
+    {
+        m.partes
+            .retain(|p| !matches!(p, crate::motor::Parte::Imagen { .. }));
+        m.partes.push(crate::motor::Parte::Texto(
+            " (La captura ya se quito para ahorrar.)".into(),
+        ));
+        n += 1;
+    }
+    n
 }
 
 /// Lo mas largo que se devuelve al modelo de un resultado de herramienta: lo
@@ -1188,7 +1224,7 @@ fn vueltas(
         // `MIN_TOKENS` (512) y un resumen o una llamada larga salian
         // cortados (banco de documentos, 15-oct).
         peticion.max_tokens = if motor.catalogo_completo() {
-            MAX_TOKENS_NUBE
+            tope_nube(&peticion.herramientas)
         } else {
             tope_de_tokens(&peticion)
         };
@@ -1432,7 +1468,13 @@ fn vueltas(
                 }
                 continue;
             }
-            let validada = validar(&sanear(cruda), herramientas);
+            // Las de crear no se sanean: un plano en mm pasa de 2000 sin
+            // estar mal, y un archivo no tiene coordenadas del lienzo.
+            let validada = if crate::artefactos::es_artefacto(&cruda.nombre) {
+                validar(cruda, herramientas)
+            } else {
+                validar(&sanear(cruda), herramientas)
+            };
             // **La guarda anti-duplicado** (25-oct-2026): cambiar lo que hay
             // no es dibujar otro al lado (el cronograma de serie agrandado, y
             // dos mas torcidos junto a el). Con la nube; el local, como estaba.
@@ -1508,11 +1550,22 @@ fn vueltas(
                 }
             }
         }
+        // (posicion en `huecos`, captura) de las de crear de esta vuelta.
+        let mut capturas_vuelta: Vec<(usize, Vec<u8>)> = Vec::new();
         if !buenas.is_empty() {
             let llamadas: Vec<Llamada> = buenas.iter().map(|(_, v)| v.llamada.clone()).collect();
             let mut resultados = ejecutor.ejecutar_varias(&llamadas);
             resultados.resize_with(llamadas.len(), || Err("no se hizo".into()));
-            for ((i, v), r) in buenas.into_iter().zip(resultados) {
+            // Las capturas de las de crear, una por cada una y en su orden.
+            let capturas: Vec<Option<Vec<u8>>> = llamadas
+                .iter()
+                .map(|l| {
+                    matches!(l, Llamada::Artefacto(_))
+                        .then(|| ejecutor.tomar_captura())
+                        .flatten()
+                })
+                .collect();
+            for (((i, v), r), captura) in buenas.into_iter().zip(resultados).zip(capturas) {
                 let (ok, texto) = match r {
                     Ok(t) => (true, t),
                     Err(t) => (false, format!("ERROR: {t}")),
@@ -1532,11 +1585,17 @@ fn vueltas(
                 // Una parte de pagina web cabe entera (con sus enlaces).
                 let mut para_el_modelo = if crate::web::es_de_la_web(v.llamada.nombre()) {
                     recortar_resultado_hasta(texto, crate::web::LETRAS_RESULTADO)
+                } else if matches!(v.llamada, Llamada::Artefacto(_)) {
+                    // Lo leido con sus numeros de linea, y la revision entera.
+                    recortar_resultado_hasta(texto, crate::artefactos::LETRAS_AL_LEER + 600)
                 } else {
                     recortar_resultado(texto)
                 };
                 if !v.avisos.is_empty() {
                     para_el_modelo.push_str(&format!(" (avisos: {})", v.avisos.join("; ")));
+                }
+                if let Some(c) = captura {
+                    capturas_vuelta.push((i, c));
                 }
                 huecos[i].1 = Some(para_el_modelo);
             }
@@ -1569,8 +1628,19 @@ fn vueltas(
             });
             huecos[i].1 = Some(texto);
         }
-        for (id, texto) in huecos {
-            historial.push(Mensaje::resultado(&id, texto.unwrap_or_default()));
+        // Las capturas de esta vuelta van con su resultado; las de vueltas
+        // anteriores ya se miraron y se quitan (`podar_capturas`).
+        podar_capturas(historial);
+        let mut capturas = capturas_vuelta;
+        for (k, (id, texto)) in huecos.into_iter().enumerate() {
+            let texto = texto.unwrap_or_default();
+            match capturas.iter().position(|(j, _)| *j == k) {
+                Some(p) => {
+                    let (_, c) = capturas.swap_remove(p);
+                    historial.push(Mensaje::resultado_con_imagen(&id, texto, c, "image/jpeg"));
+                }
+                None => historial.push(Mensaje::resultado(&id, texto)),
+            }
         }
         // Detras de los resultados, como mensaje del usuario: lo unico que
         // admiten igual Claude, DeepSeek y llama.cpp.
@@ -1861,6 +1931,24 @@ pub const MAX_TOKENS_CON_HERRAMIENTAS: u32 = 3072;
 /// una llamada de 16 figuras con textos ricos caben de sobra; se paga lo que
 /// sale, no el tope.
 pub const MAX_TOKENS_NUBE: u32 = 8192;
+
+/// **El tope de una vuelta con la nube**: [`MAX_TOKENS_NUBE`], o
+/// `artefactos::TOKENS_AL_CREAR` si puede crear un archivo (un HTML entero
+/// tiene que caber en una llamada).
+pub fn tope_nube(herramientas: &[Herramienta]) -> u32 {
+    if puede_crear(herramientas) {
+        crate::artefactos::TOKENS_AL_CREAR
+    } else {
+        MAX_TOKENS_NUBE
+    }
+}
+
+/// Si entre las herramientas estan las de crear archivos.
+fn puede_crear(herramientas: &[Herramienta]) -> bool {
+    herramientas
+        .iter()
+        .any(|h| crate::artefactos::es_artefacto(&h.nombre))
+}
 /// Lo minimo que se le deja contestar aunque el contexto vaya lleno.
 pub const MIN_TOKENS: u32 = 512;
 /// Cuantas figuras puede llevar una llamada (las listas de objetos). Las
@@ -1896,9 +1984,13 @@ pub fn tope_de_tokens(p: &Peticion) -> u32 {
             .sum::<usize>();
     let fotos = p.mensajes.iter().filter(|m| m.tiene_imagen()).count() as u32;
     let entrada = (letras / 3) as u32 + 1000 * fotos + 200;
-    CONTEXTO
-        .saturating_sub(entrada)
-        .clamp(MIN_TOKENS, MAX_TOKENS_CON_HERRAMIENTAS)
+    // Con las de crear, la respuesta tiene que poder llevar un archivo entero.
+    let maximo = if puede_crear(&p.herramientas) {
+        crate::artefactos::TOKENS_AL_CREAR
+    } else {
+        MAX_TOKENS_CON_HERRAMIENTAS
+    };
+    CONTEXTO.saturating_sub(entrada).clamp(MIN_TOKENS, maximo)
 }
 
 /// **Las herramientas con sus listas y textos acotados.** `llama-server`
@@ -1947,7 +2039,11 @@ pub fn con_topes(herramientas: &[Herramienta], tope: u64) -> Vec<Herramienta> {
         .iter()
         .map(|h| {
             let mut h = h.clone();
-            acotar(&mut h.parametros, tope);
+            // Crear archivos, PDF y planos no se acota: un HTML entero o un
+            // plano no caben en 16 elementos ni en 120 letras.
+            if !crate::artefactos::es_artefacto(&h.nombre) {
+                acotar(&mut h.parametros, tope);
+            }
             h
         })
         .collect()
@@ -2003,7 +2099,8 @@ fn pedir_mas_corto() -> String {
     format!(
         "ERROR: tu llamada a la herramienta salio cortada porque era demasiado larga. \
          Vuelve a llamarla con {TOPE_LISTAS_REINTENTO} elementos como mucho, solo las formas principales; \
-         si hace falta mas, haz varias llamadas seguidas."
+         si hace falta mas, haz varias llamadas seguidas. Si era un archivo (crear_archivo, crear_pdf), escribelo mas compacto \
+         o por partes: primero la base y luego anade lo demas con editar_archivo."
     )
 }
 
@@ -2207,10 +2304,16 @@ mod pruebas {
         let mut h = historial();
         let mut ej = Apunta::default();
         turno(&nube, &mut h, &catalogo(), &mut ej, &mut |_| Seguir::Si).unwrap();
+        // Con las de crear en el catalogo, cabe un archivo entero.
         assert_eq!(
             nube.0.recibido.lock().unwrap()[0].max_tokens,
-            MAX_TOKENS_NUBE
+            crate::artefactos::TOKENS_AL_CREAR
         );
+        let sin: Vec<Herramienta> = catalogo()
+            .into_iter()
+            .filter(|h| !crate::artefactos::es_artefacto(&h.nombre))
+            .collect();
+        assert_eq!(tope_nube(&sin), MAX_TOKENS_NUBE);
         // El local sigue con su cuenta (negativo: no cambia).
         let local = MotorGuionado::nuevo(vec![Respuesta::de_texto("Hola")]);
         let mut h = historial();
@@ -2218,6 +2321,110 @@ mod pruebas {
         let p = &local.recibido.lock().unwrap()[0];
         assert_eq!(p.max_tokens, tope_de_tokens(p));
         assert!(p.max_tokens < MAX_TOKENS_NUBE);
+    }
+
+    /// **Crear un plano en mm**: la llamada llega al ejecutor sin sanear
+    /// (8000 mm no es una coordenada del lienzo que se sale), y lo que
+    /// devuelve vuelve al modelo entero, con su revision.
+    #[test]
+    fn las_de_crear_llegan_sin_sanear_y_su_resultado_entero() {
+        let plano = r#"{"nombre":"planta","unidades":"mm","entidades":[{"tipo":"linea","puntos":[[0,0],[8000,0]]}]}"#;
+        let html = r#"{"nombre":"a.html","contenido":"<html><body>hola</body></html>"}"#;
+        let nube = Nube(MotorGuionado::nuevo(vec![
+            Respuesta::de_llamada(crate::artefactos::PLANO, plano),
+            Respuesta::de_llamada(crate::artefactos::CREAR, html),
+            Respuesta::de_texto("Hecho: el plano y la pagina."),
+        ]));
+        struct Largo(Vec<Llamada>);
+        impl Ejecutor for Largo {
+            fn ejecutar(&mut self, l: &Llamada) -> Result<String, String> {
+                self.0.push(l.clone());
+                Ok(format!("Creado. {}", "x".repeat(RESULTADO_MAXIMO + 500)))
+            }
+        }
+        let mut ej = Largo(Vec::new());
+        let mut h = vec![
+            Mensaje::sistema(instrucciones()),
+            Mensaje::usuario("hazme un plano"),
+        ];
+        turno(&nube, &mut h, &catalogo(), &mut ej, &mut |_| Seguir::Si).unwrap();
+        assert_eq!(ej.0.len(), 2);
+        let Llamada::Artefacto(crate::artefactos::Pedido::Plano { plano, .. }) = &ej.0[0] else {
+            panic!("{:?}", ej.0[0]);
+        };
+        let crate::artefactos::dxf::Entidad::Polilinea { puntos, .. } = &plano.entidades[0] else {
+            panic!()
+        };
+        assert_eq!(puntos[1], (8000.0, 0.0), "sin llevar al borde del lienzo");
+        let resultado = h
+            .iter()
+            .find(|m| m.rol == Rol::Herramienta)
+            .unwrap()
+            .texto_entero();
+        assert!(
+            resultado.chars().count() > RESULTADO_MAXIMO,
+            "entero, no recortado a 4000"
+        );
+    }
+
+    /// **El modelo ve lo que crea** (Android v0.180.0): la captura de la
+    /// miniapp va con su resultado, y en la vuelta siguiente se quita (ya la
+    /// miro).
+    #[test]
+    fn la_captura_va_con_su_resultado_y_luego_se_quita() {
+        let html = r#"{"nombre":"a.html","contenido":"<html><body>hola</body></html>"}"#;
+        let nube = Nube(MotorGuionado::nuevo(vec![
+            Respuesta::de_llamada(crate::artefactos::CREAR, html),
+            Respuesta::de_llamada(crate::artefactos::LEER, "{}"),
+            Respuesta::de_texto("Hecho."),
+        ]));
+        struct ConFoto(Vec<Option<Vec<u8>>>);
+        impl Ejecutor for ConFoto {
+            fn ejecutar(&mut self, l: &Llamada) -> Result<String, String> {
+                let foto = matches!(
+                    l,
+                    Llamada::Artefacto(crate::artefactos::Pedido::Crear { .. })
+                )
+                .then(|| vec![1, 2, 3]);
+                self.0.push(foto);
+                Ok("Creado. Va adjunta una captura".into())
+            }
+            fn tomar_captura(&mut self) -> Option<Vec<u8>> {
+                if self.0.is_empty() {
+                    None
+                } else {
+                    self.0.remove(0)
+                }
+            }
+        }
+        let mut ej = ConFoto(Vec::new());
+        let mut h = vec![
+            Mensaje::sistema(instrucciones()),
+            Mensaje::usuario("hazme una pagina"),
+        ];
+        turno(&nube, &mut h, &catalogo(), &mut ej, &mut |_| Seguir::Si).unwrap();
+        // La segunda vuelta la recibio con la imagen dentro del resultado.
+        let recibido = nube.0.recibido.lock().unwrap();
+        let con_foto = recibido[1]
+            .mensajes
+            .iter()
+            .find(|m| m.rol == Rol::Herramienta)
+            .unwrap();
+        assert!(con_foto.tiene_imagen());
+        assert!(matches!(
+            &con_foto.partes[1],
+            crate::motor::Parte::Imagen { mime, .. } if mime == "image/jpeg"
+        ));
+        // La tercera ya no: se quito, con su texto y el aviso.
+        let resultados: Vec<&Mensaje> = recibido[2]
+            .mensajes
+            .iter()
+            .filter(|m| m.rol == Rol::Herramienta)
+            .collect();
+        assert_eq!(resultados.len(), 2);
+        assert!(!resultados[0].tiene_imagen());
+        assert!(resultados[0].texto_entero().contains("se quito"));
+        assert!(!resultados[1].tiene_imagen(), "leer no trae captura");
     }
 
     #[test]
@@ -3637,6 +3844,22 @@ mod pruebas_topes {
             .find(|h| h.nombre == nombre)
             .unwrap_or_else(|| panic!("falta {nombre}"))
             .parametros["properties"]
+    }
+
+    /// **Las de crear no se acotan** (7-nov-2026): un HTML entero no cabe en
+    /// 120 letras ni un plano en 16 entidades.
+    #[test]
+    fn las_de_crear_no_se_acotan() {
+        let hs = con_topes(&catalogo(), TOPE_LISTAS_REINTENTO);
+        for n in crate::artefactos::NOMBRES {
+            let antes = catalogo().into_iter().find(|h| h.nombre == n).unwrap();
+            let despues = hs.iter().find(|h| h.nombre == n).unwrap();
+            assert_eq!(&antes, despues, "{n}");
+        }
+        assert_eq!(
+            esquema(&hs, crate::artefactos::PLANO)["entidades"]["maxItems"].as_u64(),
+            Some(crate::artefactos::MAX_ENTIDADES as u64)
+        );
     }
 
     /// **El tope de 120 es para etiquetas**; lo largo por naturaleza lleva

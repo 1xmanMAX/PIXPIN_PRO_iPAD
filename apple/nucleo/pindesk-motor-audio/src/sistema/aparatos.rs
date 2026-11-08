@@ -15,6 +15,7 @@ use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
     DEVICE_STATE, DEVICE_STATE_ACTIVE, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator,
     IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator, eCapture, eConsole,
+    eRender,
 };
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, STGM_READ};
@@ -68,10 +69,16 @@ pub(crate) unsafe fn id_de(aparato: &IMMDevice) -> String {
 struct Avisos {
     flujo: EDataFlow,
     cambios: Arc<AtomicU64>,
+    /// Los aparatos que dejaron de estar activos (desenchufados,
+    /// desactivados), de cualquier flujo.
+    quitados: Arc<AtomicU64>,
 }
 
 impl IMMNotificationClient_Impl for Avisos_Impl {
-    fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> windows::core::Result<()> {
+    fn OnDeviceStateChanged(&self, _: &PCWSTR, estado: DEVICE_STATE) -> windows::core::Result<()> {
+        if estado != DEVICE_STATE_ACTIVE {
+            self.quitados.fetch_add(1, Ordering::Release);
+        }
         Ok(())
     }
 
@@ -80,6 +87,7 @@ impl IMMNotificationClient_Impl for Avisos_Impl {
     }
 
     fn OnDeviceRemoved(&self, _: &PCWSTR) -> windows::core::Result<()> {
+        self.quitados.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -105,6 +113,7 @@ pub(crate) struct Vigilancia {
     enumerador: IMMDeviceEnumerator,
     cliente: IMMNotificationClient,
     cambios: Arc<AtomicU64>,
+    quitados: Arc<AtomicU64>,
 }
 
 impl Vigilancia {
@@ -113,9 +122,11 @@ impl Vigilancia {
     /// error de la captura.
     pub(crate) fn nueva(enumerador: &IMMDeviceEnumerator, flujo: EDataFlow) -> Option<Vigilancia> {
         let cambios = Arc::new(AtomicU64::new(0));
+        let quitados = Arc::new(AtomicU64::new(0));
         let cliente: IMMNotificationClient = Avisos {
             flujo,
             cambios: Arc::clone(&cambios),
+            quitados: Arc::clone(&quitados),
         }
         .into();
         // SAFETY: enumerador vivo; el cliente queda guardado en la
@@ -125,6 +136,7 @@ impl Vigilancia {
                 enumerador: enumerador.clone(),
                 cliente,
                 cambios,
+                quitados,
             }),
             Err(e) => {
                 tracing::warn!(?e, "sin avisos de cambio de aparato");
@@ -136,6 +148,63 @@ impl Vigilancia {
     /// Cuantos cambios van.
     pub(crate) fn cambios(&self) -> u64 {
         self.cambios.load(Ordering::Acquire)
+    }
+
+    /// Cuantos aparatos dejaron de estar activos.
+    pub(crate) fn quitados(&self) -> u64 {
+        self.quitados.load(Ordering::Acquire)
+    }
+}
+
+/// **Se quito la salida de sonido** (7-nov-2026, la musica con los mandos
+/// del sistema; en Android, `ACTION_AUDIO_BECOMING_NOISY`): Windows cambia
+/// la salida por defecto Y un aparato deja de estar activo (los cascos
+/// desenchufados). Enchufar unos cascos tambien cambia la salida, pero no
+/// quita ninguno: eso no cuenta. Se mira desde el hilo de quien reproduce
+/// ([`VigiaDeLaSalida::se_quito`]); los avisos de Windows solo suben
+/// contadores.
+pub struct VigiaDeLaSalida {
+    vigilancia: Vigilancia,
+    visto: (u64, u64),
+    /// Desde cuando hay uno de los dos avisos sin el otro (llegan en
+    /// cualquier orden, casi a la vez).
+    medio: Option<std::time::Instant>,
+}
+
+impl VigiaDeLaSalida {
+    /// Empieza a vigilar la salida (COM ya iniciado en el hilo). `None` si
+    /// Windows no deja: se sigue sin el aviso.
+    pub fn nueva() -> Option<VigiaDeLaSalida> {
+        let e = enumerador().ok()?;
+        let vigilancia = Vigilancia::nueva(&e, eRender)?;
+        let visto = (vigilancia.cambios(), vigilancia.quitados());
+        Some(VigiaDeLaSalida {
+            vigilancia,
+            visto,
+            medio: None,
+        })
+    }
+
+    /// Si desde la ultima vez se quito la salida por la que sonaba.
+    pub fn se_quito(&mut self) -> bool {
+        let ahora = (self.vigilancia.cambios(), self.vigilancia.quitados());
+        let cambio = ahora.0 != self.visto.0;
+        let quito = ahora.1 != self.visto.1;
+        if cambio && quito {
+            self.visto = ahora;
+            self.medio = None;
+            return true;
+        }
+        if cambio || quito {
+            // Uno solo: se espera un poco al otro; si no llega, no era la
+            // salida por la que sonaba (o se enchufo otra).
+            let desde = *self.medio.get_or_insert_with(std::time::Instant::now);
+            if desde.elapsed() > std::time::Duration::from_secs(2) {
+                self.visto = ahora;
+                self.medio = None;
+            }
+        }
+        false
     }
 }
 

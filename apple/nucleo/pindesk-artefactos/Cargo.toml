@@ -1,0 +1,15 @@
+[package]
+name = "pindesk-artefactos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **Lo que crea el asistente** (7-nov-2026, puerto de `ia/Artefactos.kt` de
+# Android v0.176.0): las herramientas de un agente de codigo para el chat
+# (crear, editar a trozos exactos, leer con numeros de linea, HTML a PDF y
+# planos en DXF), la revision de cada resultado y el escritor de DXF. Logica
+# pura: sin ventanas, disco ni red, y portable (nucleo de Linux en la CI).
+# Lo que escribe en el chat y pasa el HTML a PDF es de la app.
+[dependencies]
+serde_json = "1.0"

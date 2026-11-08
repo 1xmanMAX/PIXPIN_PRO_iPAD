@@ -200,7 +200,10 @@ public final class AsistenteEnElChat: ObservableObject {
     public func alEnviar(_ nuevos: [MensajeChat], chat: String, almacen: Almacen) -> [Task<Void, Never>] {
         let suyo = almacen.chats.first { $0.id == chat }?.esAsistente ?? false
         var lanzados: [Task<Void, Never>] = []
-        for m in nuevos where !m.esDelAsistente && (m.clase == "NOTA" || m.clase == "IMAGEN") {
+        // Una cuenta del chat (`= …`) ya trae su resultado (Windows 0fa4d9ab):
+        // no es una pregunta para el modelo.
+        for m in nuevos where !m.esDelAsistente && (m.clase == "NOTA" || m.clase == "IMAGEN")
+            && !(m.clase == "NOTA" && esNotaDeCalculo(texto: m.texto)) {
             let paraEl = suyo || iaMencionaAlAsistente(texto: m.texto)
             if ocupado(chat) {
                 // Lo escrito con un turno en marcha va a ese turno (o contesta

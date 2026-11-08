@@ -26,6 +26,9 @@ import SwiftUI
 /// Que visor le toca a un documento. Pura: se prueba sola.
 public enum VisorDeDocumento: Equatable, Sendable {
     case lector, reflujo, hoja, tablaSuelta, html, texto, vistaRapida
+    /// Un cronograma (`.xer`, el `.xml` de MS Project) o un presupuesto
+    /// (`.bc3`): como pagina en el visor web (Windows f4f5bd83, Mac 1cdc88b).
+    case obra
 
     /// Los que se leen seguidos (`VisoresReflujo.seLee` del Mac).
     public static let seguidos: Set<String> = ["docx", "docm", "epub"]
@@ -36,6 +39,8 @@ public enum VisorDeDocumento: Equatable, Sendable {
     /// `deUnChat`: si viene de un mensaje (la hoja solo abre libros del chat).
     public static func para(_ url: URL, deUnChat: Bool) -> VisorDeDocumento {
         let ext = url.pathExtension.lowercased()
+        // Antes que las notas y lo demas, que tambien abren los `.xml`.
+        if esDeObra(ruta: url.path) { return .obra }
         if seguidos.contains(ext) { return .reflujo }
         switch TiposDeDocumento.clase(de: url) {
         case .pdf, .officePaginado: return .lector
@@ -91,6 +96,39 @@ public struct VisorDocumentoIPad: View {
             MarkdownSueltoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case .vistaRapida:
             VistaRapida(url: url)
+        case .obra:
+            PaginaDeObraIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+        }
+    }
+}
+
+/// **Un cronograma o un presupuesto de obra**: el nucleo lo pasa a una
+/// pagina (`pagina_de_obra`, fuera del hilo principal) y se ve en el visor
+/// web; si no se puede leer, su aviso y, debajo, Vista Rapida.
+struct PaginaDeObraIPad: View {
+    let url: URL
+    let titulo: String
+    let nucleo: Nucleo
+    @State private var hecha: PaginaDeObra?
+
+    var body: some View {
+        if let hecha {
+            if hecha.pagina.isEmpty {
+                VStack(spacing: 12) {
+                    Text(hecha.aviso).font(.callout).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding()
+                    VistaRapida(url: url)
+                }
+            } else {
+                VisorHtmlIPad(url: URL(fileURLWithPath: hecha.pagina), titulo: titulo, nucleo: nucleo)
+            }
+        } else {
+            ProgressView().task {
+                let (nucleo, ruta) = (nucleo, url.path)
+                hecha = await Task.detached(priority: .userInitiated) {
+                    nucleo.paginaDeObra(ruta: ruta, textos: Lengua.catalogo)
+                }.value
+            }
         }
     }
 }
