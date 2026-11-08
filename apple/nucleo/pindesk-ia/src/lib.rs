@@ -150,6 +150,9 @@ pub mod web;
 pub use agente::{Ejecutor, Evento, turno};
 pub use herramientas::{Herramienta, Llamada, catalogo};
 pub use motor::{Mensaje, Motor, Parte, Peticion, Respuesta, Rol};
+/// **Crear archivos, PDF y planos** (7-nov-2026, Android v0.176.0): las
+/// herramientas de agente de codigo, su revision y el DXF (crate portable).
+pub use pindesk_artefactos as artefactos;
 
 /// Lo que puede salir mal. Los textos van en espanol porque acaban en la
 /// burbuja del chat.

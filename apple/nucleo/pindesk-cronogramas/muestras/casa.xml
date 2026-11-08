@@ -1,0 +1,6 @@
+<?xml version="1.0"?><Project xmlns="http://schemas.microsoft.com/project"><Name>Casa.mpp</Name><Title>Casa Torres</Title><MinutesPerDay>480</MinutesPerDay>
+          <Tasks><Task><UID>0</UID><ID>0</ID><Name>Casa</Name><OutlineLevel>0</OutlineLevel><Summary>1</Summary></Task>
+          <Task><UID>1</UID><ID>1</ID><Name>Obras preliminares</Name><OutlineLevel>1</OutlineLevel><Summary>1</Summary><Start>2026-02-02T08:00:00</Start><Finish>2026-02-06T17:00:00</Finish><Duration>PT40H0M0S</Duration></Task>
+          <Task><UID>2</UID><ID>2</ID><Name>Trazo y replanteo</Name><OutlineLevel>2</OutlineLevel><Start>2026-02-02T08:00:00</Start><Finish>2026-02-03T17:00:00</Finish><Duration>PT16H0M0S</Duration><PercentComplete>100</PercentComplete><Critical>1</Critical></Task>
+          <Task><UID>3</UID><ID>3</ID><Name>Limpieza</Name><OutlineLevel>2</OutlineLevel><Start>2026-02-04T08:00:00</Start><Finish>2026-02-06T17:00:00</Finish><Duration>PT24H0M0S</Duration><PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type></PredecessorLink></Task>
+          </Tasks></Project>

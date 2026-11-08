@@ -520,6 +520,10 @@ impl Nucleo {
         // Las fotos pegadas en lo escrito (`notas/…`, `Nucleo::foto_a_la_nota`)
         // salen con su ruta portatil, como en Windows (`guardar_nota`).
         validar_chat(&chat)?;
+        // Una cuenta (`= 2x+3=7`, Windows 0fa4d9ab): sale con su resultado
+        // debajo («→ x = 2»), del motor de Calculator PROMAX. Lo que no es una
+        // cuenta o no se puede calcular sale como se escribio.
+        let texto = pindesk_calculadora::nota_de_calculo(&texto).unwrap_or(texto);
         let texto = self.nota_para_guardar(&chat, &texto);
         self.escribir_nota_con(chat, texto, responde_a, |_| {})
             .map(MensajeChat::from)

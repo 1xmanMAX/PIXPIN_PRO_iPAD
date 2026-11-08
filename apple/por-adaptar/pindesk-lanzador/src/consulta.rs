@@ -243,7 +243,16 @@ pub enum Modo {
     Apuntar {
         texto: String,
     },
+    /// `= <cuenta>` o `calc <cuenta>`: la calculadora (Calculator PROMAX).
+    Calcular {
+        cuenta: String,
+    },
 }
+
+/// Las palabras de la calculadora (`calc 2+2`), ya normalizadas. Van aparte
+/// de [`Funcion`]: no es una funcion de la app sino una cuenta que se hace
+/// aqui mismo, y asi no entra en la lista de `p` a secas.
+pub const CALCULAR: [&str; 4] = ["calc", "calcular", "calculadora", "calculator"];
 
 /// El separador entre la lista y la tarea, y entre el proyecto y lo que se
 /// busca en su chat.
@@ -253,6 +262,12 @@ pub fn analizar(busqueda: &str) -> Modo {
     let t = busqueda.trim_start();
     if t.trim().is_empty() {
         return Modo::Vacio;
+    }
+    // `= 2x+3=7` (pegado o no al `=`): una cuenta.
+    if let Some(cuenta) = t.strip_prefix('=') {
+        return Modo::Calcular {
+            cuenta: cuenta.trim().to_string(),
+        };
     }
     let (primera, resto) = match t.find(char::is_whitespace) {
         Some(i) => (&t[..i], &t[i..]),
@@ -283,6 +298,11 @@ pub fn analizar(busqueda: &str) -> Modo {
                 proyecto,
             };
         }
+    }
+    if CALCULAR.contains(&normalizar(primera).as_str()) {
+        return Modo::Calcular {
+            cuenta: resto.trim().to_string(),
+        };
     }
     if let Some(funcion) = Funcion::de_palabra(primera) {
         if funcion == Funcion::Tareas {
@@ -525,6 +545,21 @@ mod pruebas {
                 filtro: "".into()
             }
         );
+    }
+
+    #[test]
+    fn el_igual_y_calc_son_la_calculadora() {
+        let calc = |c: &str| Modo::Calcular { cuenta: c.into() };
+        assert_eq!(analizar("= 2x+3=7"), calc("2x+3=7"));
+        assert_eq!(analizar("=1/3+1/6"), calc("1/3+1/6"));
+        assert_eq!(analizar("="), calc(""));
+        assert_eq!(analizar("calc sqrt(8)"), calc("sqrt(8)"));
+        assert_eq!(analizar("Calculadora "), calc(""));
+        assert_eq!(analizar("calculator 2^10"), calc("2^10"));
+        // Casos negativos: el `=` en medio y otras palabras son buscar.
+        assert_eq!(analizar("x = b"), buscar("x = b", None));
+        assert_eq!(analizar("calculo"), buscar("calculo", None));
+        assert_eq!(analizar("calcetines"), buscar("calcetines", None));
     }
 
     #[test]

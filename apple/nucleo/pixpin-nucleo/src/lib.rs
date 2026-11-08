@@ -74,15 +74,15 @@ pub mod compartir;
 pub mod compartir_grabacion;
 // Una lista de tareas: su pagina propia, hojas cuidadas, Word y Markdown
 // (Windows bc4533b).
-pub mod compartir_tareas;
 /// Compartir igual en toda la app: el orden y el nombre de los formatos y
 /// los cuadernos con todos sus formatos (Windows 5df1ecde y 4a6112d4).
 pub mod compartir_formatos;
+pub mod compartir_tareas;
 pub mod conversacion;
 pub mod copias;
-pub mod diapositivas;
 /// El boton ☀/☾ redondo (Windows 5d46665c, bbc1a9bd).
 pub mod dia_noche;
+pub mod diapositivas;
 pub mod documentos;
 pub mod editor;
 pub mod editor_construir;
@@ -146,7 +146,9 @@ pub mod zona_al_chat;
 // Google Calendar, solo para ver (Windows, 18-oct).
 pub mod calendario_google;
 pub mod carpetas;
+pub mod edicion;
 pub mod horario;
+pub mod obra;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
 pub mod carpetas_flow;
@@ -154,9 +156,9 @@ pub mod funciones_disponibles;
 pub mod llamada;
 pub mod llavero;
 pub mod mini_tiempos;
-pub mod mudanza;
 pub mod miniapps;
 pub mod modelos3d;
+pub mod mudanza;
 /// La nota rica del chat: su Markdown con formato y sus fotos en album
 /// dentro de la burbuja (Windows 974d5ba).
 pub mod nota_rica;
@@ -171,10 +173,10 @@ pub mod proyectos;
 pub mod recepcion;
 pub mod recordatorios;
 pub mod red;
-pub mod sincro;
-pub mod sincro_auto;
 /// El selector de color avanzado del lienzo (Windows 6fd2732a, 19f0c8c9).
 pub mod selector_color;
+pub mod sincro;
+pub mod sincro_auto;
 pub mod tareas;
 /// Los textos de la interfaz Swift en los catorce idiomas de Windows.
 pub mod textos;
@@ -203,7 +205,6 @@ pub use compartidos::{
 };
 pub use documentos::{DondeAnota, LecturaDocumento, MarcaDocumento};
 pub use editor::{EditorLienzo, FasePuntero, PeticionLienzo};
-pub use selector_color::{CodigoDeColor, ColorHsv, FlechaDeColor};
 pub use editor_estilo::{
     CambioDeEstilo, ColorEstilo, EstiloLienzo, GrosorEstilo, LineaEstilo, RellenoEstilo,
 };
@@ -236,6 +237,7 @@ pub use planos::{
     NoDibujado, Plano, PuntoPlano, ResumenPlano, TipoEnganche,
 };
 pub use recordatorios::{RecordatorioMac, TareaRecordada};
+pub use selector_color::{CodigoDeColor, ColorHsv, FlechaDeColor};
 pub use sincro::{AnuncioBonjour, Atendido, Escucha, ParTxt, ResumenSincro};
 pub use tareas::{
     ListaTareas, MarcasTarea, Tarea, marcas_de_tarea, tarea_con_nota, tarea_entendida,

@@ -8,7 +8,8 @@
 # eso no depende de pindesk-proyecto ni de pindesk-shell: arrastrarian D3D, zip y
 # un crate `windows` de cuarenta features para leer tres JSON.
 #
-# La unica excepcion es `pindesk-lecciones` (capa 0, solo serde_json): leer un
+# Las unicas excepciones son `pindesk-calculadora` (las cuentas, abajo), `pindesk-frase` (sin dependencias: entender una
+# tarea escrita igual que la app) y `pindesk-lecciones` (capa 0, solo serde_json): leer un
 # `.leccion`, buscar como el movil y saber cuales tocan repasar hoy tiene que
 # dar lo mismo que en la app, y copiar esa logica aqui la haria divergir.
 [package]
@@ -29,4 +30,12 @@ path = "src/main.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 pindesk-lecciones = { path = "../../crates/pindesk-lecciones" }
+# Lo que se reconoce al apuntar una tarea (#etiquetas, urgencia, fecha): el
+# MISMO parser que la app, sin dependencias (capa 0 como pindesk-lecciones).
+pindesk-frase = { path = "../../crates/pindesk-frase" }
+# La calculadora (`p = 2x+3=7`, 8-nov-2026): el motor de Calculator PROMAX
+# con lo de PinDesk alrededor, el mismo que el chat y el asistente. Sin
+# dependencias de fuera (solo serde_json, que ya esta) y la cuenta se hace en
+# este mismo proceso, sin la app.
+pindesk-calculadora = { path = "../../crates/pindesk-calculadora" }
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_Time", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_Memory"] }

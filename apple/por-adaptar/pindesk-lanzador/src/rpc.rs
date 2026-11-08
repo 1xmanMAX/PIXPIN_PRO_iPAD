@@ -228,6 +228,28 @@ impl<M: Mensajero, W: Write> Plugin<M, W> {
                 self.llamar_a_flow("OpenDirectory", json!([carpeta, fichero]));
                 json!({ "hide": true })
             }
+            // Calculator PROMAX: se abre y la cuenta va al portapapeles (la
+            // app no recibe argumentos). En el modo v1 cabe una sola llamada
+            // a Flow: la de copiar, despues de arrancarla.
+            "promax" => {
+                let args = argumentos(&params);
+                let exe = args.first().and_then(Value::as_str).unwrap_or("");
+                let hecho = self.mensajero.abrir_con_windows(exe);
+                self.registro
+                    .escribir(&format!("abrir Calculator PROMAX {exe} -> {hecho}"));
+                if hecho {
+                    if let Some(c) = args.get(1).and_then(Value::as_str) {
+                        self.llamar_a_flow("CopyToClipboard", json!([c, false, false]));
+                    }
+                } else {
+                    let icono = self.icono.clone();
+                    self.llamar_a_flow(
+                        "ShowMsg",
+                        json!(["PinDesk", "No se pudo abrir Calculator PROMAX", icono]),
+                    );
+                }
+                json!({ "hide": true })
+            }
             "windows" => {
                 let args = argumentos(&params);
                 if let Some(r) = args.first().and_then(Value::as_str) {

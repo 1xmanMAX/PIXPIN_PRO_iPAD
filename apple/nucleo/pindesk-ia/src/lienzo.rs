@@ -357,6 +357,8 @@ pub fn elementos(llamada: &Llamada, origen: (f64, f64), semilla: u64) -> Vec<Val
         | Llamada::Ayuda(_)
         | Llamada::Figuras(_)
         | Llamada::Buscar(_)
+        | Llamada::Artefacto(_)
+        | Llamada::Calcular(_)
         | Llamada::Editar(_) => {}
     }
     f.salida

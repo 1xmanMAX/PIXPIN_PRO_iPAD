@@ -67,6 +67,10 @@ const SITIOS: &[Sitio] = &[
         que_es: "Los adjuntos del chat (PDF, Word, Excel, PowerPoint, planos DWG y modelos BIM) se nombran con las palabras del usuario: leer, buscar, anotar encima, abrir, exportar.",
     },
     Sitio {
+        nombre: "Archivos que creas",
+        que_es: "Miniapps .html, SVG, Markdown, CSV y otros archivos de texto, PDF hechos de HTML y planos DXF: quedan en el chat como tuyos (repetir el nombre los reemplaza) y se abren en sus visores; cada resultado trae su revisión.",
+    },
+    Sitio {
         nombre: "Tareas",
         que_es: "Listas de tareas en los chats y un Inbox común; con fecha, son recordatorios. También automatizaciones y el resumen de lo hecho.",
     },
@@ -92,7 +96,7 @@ const SITIOS: &[Sitio] = &[
     },
     Sitio {
         nombre: "Saber y recordar",
-        que_es: "Cómo se usa PinDesk, los documentos del usuario, lo dicho antes en esta conversación, la web y tu memoria entre conversaciones.",
+        que_es: "Cómo se usa PinDesk, los documentos del usuario, lo dicho antes en esta conversación, la web, tu memoria entre conversaciones y las cuentas exactas.",
     },
     Sitio {
         nombre: "Hablar con el usuario",
@@ -141,6 +145,15 @@ const POR_NOMBRE: &[(&str, &str)] = &[
     // Las de la web que hace PinDesk (con DeepSeek, `web.rs`).
     (crate::web::BUSCAR, "Saber y recordar"),
     (crate::web::ABRIR, "Saber y recordar"),
+    // Las cuentas exactas (Calculator PROMAX, 8-nov-2026).
+    (crate::herramientas::CALCULAR, "Saber y recordar"),
+    (pindesk_artefactos::CREAR, "Archivos que creas"),
+    (pindesk_artefactos::EDITAR, "Archivos que creas"),
+    (pindesk_artefactos::LEER, "Archivos que creas"),
+    (pindesk_artefactos::PDF, "Archivos que creas"),
+    (pindesk_artefactos::PLANO, "Archivos que creas"),
+    (pindesk_artefactos::PYTHON, "Archivos que creas"),
+    (pindesk_artefactos::JUNTAR, "Archivos que creas"),
     ("preguntar_usuario", "Hablar con el usuario"),
     // La lista de pasos que el usuario ve marcarse (`pasos.rs`).
     (crate::pasos::NOMBRE, "Hablar con el usuario"),

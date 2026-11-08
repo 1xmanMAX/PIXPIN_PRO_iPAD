@@ -112,6 +112,31 @@ impl Mensaje {
         }
     }
 
+    /// **El resultado con una captura** de lo hecho (una miniapp, un PDF, un
+    /// grafico, un plano: `artefactos::en_vivo`): el modelo ve su trabajo.
+    /// Claude la recibe dentro del `tool_result`; DeepSeek y la forma de
+    /// OpenAI no admiten imagenes en un resultado y se quedan con el texto
+    /// ([`Mensaje::a_json`]).
+    pub fn resultado_con_imagen(
+        id_llamada: &str,
+        texto: impl Into<String>,
+        bytes: Vec<u8>,
+        mime: &str,
+    ) -> Mensaje {
+        Mensaje {
+            rol: Rol::Herramienta,
+            partes: vec![
+                Parte::Texto(texto.into()),
+                Parte::Imagen {
+                    bytes,
+                    mime: mime.to_string(),
+                },
+            ],
+            llamadas: Vec::new(),
+            id_llamada: Some(id_llamada.to_string()),
+        }
+    }
+
     /// Todo el texto del mensaje junto.
     pub fn texto_entero(&self) -> String {
         self.partes
@@ -133,7 +158,9 @@ impl Mensaje {
     pub fn a_json(&self) -> Value {
         let mut m = serde_json::Map::new();
         m.insert("role".into(), json!(self.rol.nombre()));
-        let contenido = if self.tiene_imagen() {
+        // Un resultado de herramienta lleva solo texto en esta forma (la de
+        // DeepSeek): la captura de `resultado_con_imagen` es para Claude.
+        let contenido = if self.tiene_imagen() && self.rol != Rol::Herramienta {
             Value::Array(
                 self.partes
                     .iter()
@@ -331,6 +358,13 @@ pub trait Motor: Send + Sync {
     fn a_la_vez(&self) -> usize {
         1
     }
+
+    /// **El motor para crear** una miniapp, un PDF o un plano (7-nov-2026,
+    /// Android v0.176.0): el modelo fuerte del mismo proveedor, por la misma
+    /// conexion. `None`: este mismo (los de las pruebas, sin modelo).
+    fn para_crear(&self) -> Option<std::sync::Arc<dyn Motor>> {
+        None
+    }
 }
 
 /// Un motor de mentira que contesta lo que se le dice, en orden. Para las
@@ -439,6 +473,11 @@ mod pruebas {
     #[test]
     fn un_mensaje_de_texto_va_como_cadena() {
         assert_eq!(Mensaje::usuario("hola").a_json()["content"], "hola");
+        // La captura de un resultado no va en la forma de OpenAI: solo el texto.
+        let r = Mensaje::resultado_con_imagen("t1", "Creado", vec![1, 2, 3], "image/jpeg");
+        assert!(r.tiene_imagen());
+        assert_eq!(r.a_json()["content"], "Creado");
+        assert_eq!(r.a_json()["tool_call_id"], "t1");
     }
 
     #[test]

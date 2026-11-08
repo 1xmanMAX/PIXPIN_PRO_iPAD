@@ -55,7 +55,9 @@ pub const VERSION_API: &str = "2023-06-01";
 pub const ESFUERZO: &str = "medium";
 /// Tope de salida de cada vuelta. El pensamiento cuenta dentro: con 2048
 /// (el del modelo local) un dibujo grande despues de pensar salia cortado.
-pub const MAX_TOKENS: u32 = 16_000;
+/// 32 000 desde el 7-nov-2026 (Android v0.176.0): una miniapp entera
+/// (`artefactos::TOKENS_AL_CREAR`) mas lo que piensa.
+pub const MAX_TOKENS: u32 = 32_000;
 
 /// Una herramienta en la forma de Anthropic. Sin `strict` (ver la cabecera).
 pub fn herramienta(h: &Herramienta) -> Value {
@@ -144,9 +146,27 @@ pub fn mensajes(lista: &[Mensaje], memoria: &HashMap<String, Value>) -> Vec<Valu
             Rol::Herramienta => {
                 let texto = m.texto_entero();
                 let error = texto.trim_start().starts_with("ERROR");
+                let texto = if texto.is_empty() {
+                    "(sin texto)".to_string()
+                } else {
+                    texto
+                };
+                // Con captura (lo que se creo, `artefactos::en_vivo`): el
+                // texto y la imagen, para que el modelo lo vea.
+                let contenido = if m.tiene_imagen() {
+                    let mut b = vec![json!({"type": "text", "text": texto})];
+                    for p in &m.partes {
+                        if let Parte::Imagen { bytes, mime } = p {
+                            b.push(imagen(bytes, mime));
+                        }
+                    }
+                    Value::Array(b)
+                } else {
+                    json!(texto)
+                };
                 let mut r = json!({"type": "tool_result",
                     "tool_use_id": m.id_llamada.clone().unwrap_or_default(),
-                    "content": if texto.is_empty() { "(sin texto)".to_string() } else { texto }});
+                    "content": contenido});
                 if error {
                     r["is_error"] = json!(true);
                 }
@@ -739,6 +759,31 @@ mod pruebas {
         let memoria = HashMap::from([("toolu_1".to_string(), guardado.clone())]);
         let m = mensajes(&lista, &memoria);
         assert_eq!(m[1]["content"], guardado);
+    }
+
+    /// La de `ArtefactosTest.elResultadoConCapturaLlevaLaImagenAClaude` de
+    /// Android (v0.180.0).
+    #[test]
+    fn el_resultado_con_captura_lleva_la_imagen_a_claude() {
+        let mut asis = Mensaje::texto(Rol::Asistente, "");
+        asis.llamadas = vec![LlamadaCruda {
+            id: "t1".into(),
+            nombre: "crear_archivo".into(),
+            argumentos: "{}".into(),
+        }];
+        let lista = vec![
+            Mensaje::usuario("hola"),
+            asis,
+            Mensaje::resultado_con_imagen("t1", "Creado", vec![1, 2, 3], "image/jpeg"),
+        ];
+        let m = mensajes(&lista, &HashMap::new());
+        let r = &m[2]["content"][0];
+        assert_eq!(r["type"], "tool_result");
+        assert_eq!(r["content"][0], json!({"type": "text", "text": "Creado"}));
+        assert_eq!(r["content"][1]["type"], "image");
+        assert_eq!(r["content"][1]["source"]["media_type"], "image/jpeg");
+        assert_eq!(r["content"][1]["source"]["data"], "AQID");
+        assert!(r.get("is_error").is_none());
     }
 
     #[test]

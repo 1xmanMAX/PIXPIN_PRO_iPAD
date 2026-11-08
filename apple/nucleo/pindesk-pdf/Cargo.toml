@@ -6,8 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-pindesk-codec = { version = "0.1.0", path = "../pindesk-codec" }
-pindesk-motor2d = { version = "0.1.0", path = "../pindesk-motor2d" }
+pindesk-codec = { path = "../pindesk-codec" }
+pindesk-motor2d = { path = "../pindesk-motor2d" }
 # Comprimir el PDF que se escribe (`escribir`). Ya esta en el arbol por
 # pindesk-proyecto: no anade ni un byte de descarga.
 flate2 = "1.1"

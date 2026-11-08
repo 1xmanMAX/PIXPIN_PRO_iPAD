@@ -53,6 +53,12 @@ jobs:
         working-directory: apple
     steps:
       - uses: actions/checkout@v4
+      # La edicion de la rama (apple/edicion.txt, apple/docs/ramas.md): la
+      # restringida sube lo suyo con su nombre (como el Mac 1cdc88b).
+      - name: Edicion
+        run: |
+          e="$(tr -d '[:space:]' < edicion.txt 2>/dev/null || true)"
+          if [ "$e" = "restringida" ]; then echo "SUFIJO_EDICION=-restringida" >> "$GITHUB_ENV"; fi
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apple
@@ -111,7 +117,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('apple/dist/capturas/*.png') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PinDesk-capturas
+          name: PinDesk-capturas${{ env.SUFIJO_EDICION }}
           path: apple/dist/capturas
           retention-days: 30
       - name: Compilar para el iPad (sin firmar) y montar el .ipa
@@ -122,7 +128,7 @@ jobs:
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PinDesk-simulador
+          name: PinDesk-simulador${{ env.SUFIJO_EDICION }}
           path: apple/dist/PinDesk-simulador.zip
           if-no-files-found: error
           retention-days: 30
@@ -130,7 +136,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('apple/PixPinCore/PixPinCoreFFI.xcframework/Info.plist') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PinDesk-PixPinCoreFFI
+          name: PinDesk-PixPinCoreFFI${{ env.SUFIJO_EDICION }}
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
           if-no-files-found: error
           retention-days: 30
@@ -161,7 +167,7 @@ jobs:
         if: ${{ !cancelled() && steps.proyecto.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PinDesk-proyecto-Xcode
+          name: PinDesk-proyecto-Xcode${{ env.SUFIJO_EDICION }}
           path: apple/dist/PinDesk-proyecto-Xcode.zip
           compression-level: 0
           if-no-files-found: error
@@ -170,7 +176,7 @@ jobs:
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: PinDesk-sin-firmar
+          name: PinDesk-sin-firmar${{ env.SUFIJO_EDICION }}
           path: apple/dist/PinDesk-sin-firmar.ipa
           if-no-files-found: error
           retention-days: 30

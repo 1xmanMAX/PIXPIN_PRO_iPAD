@@ -1640,6 +1640,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pindesk-artefactos"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "pindesk-bim"
 version = "0.1.0"
 dependencies = [
@@ -1669,6 +1676,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pindesk-calculadora"
+version = "0.1.0"
+dependencies = [
+ "promax-core",
+ "serde_json",
+]
+
+[[package]]
 name = "pindesk-codec"
 version = "0.1.0"
 dependencies = [
@@ -1683,6 +1698,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pindesk-cronogramas"
+version = "0.1.0"
+dependencies = [
+ "pindesk-docs",
 ]
 
 [[package]]
@@ -1718,6 +1740,8 @@ name = "pindesk-ia"
 version = "0.1.0"
 dependencies = [
  "image",
+ "pindesk-artefactos",
+ "pindesk-calculadora",
  "pindesk-codec",
  "pindesk-docs",
  "pindesk-frase",
@@ -1974,8 +1998,10 @@ dependencies = [
  "pindesk-anki",
  "pindesk-bim",
  "pindesk-cad",
+ "pindesk-calculadora",
  "pindesk-codec",
  "pindesk-comentarios",
+ "pindesk-cronogramas",
  "pindesk-docs",
  "pindesk-frase",
  "pindesk-geom",
@@ -2076,6 +2102,10 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "promax-core"
+version = "0.1.0"
 
 [[package]]
 name = "pxfm"

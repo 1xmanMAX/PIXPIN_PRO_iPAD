@@ -11,8 +11,8 @@ final class DisponibleTests: XCTestCase {
     override func tearDown() { Disponible.abiertoEnPruebas = true }
 
     func testLaEdicionEsLaDeEdicionTxt() {
-        XCTAssertTrue(["completa", "restringida"].contains(edicionDeLaApp()))
-        XCTAssertEqual(Disponible.completa, edicionDeLaApp() == "completa")
+        XCTAssertTrue(["completa", "restringida"].contains(edicionDePindesk()))
+        XCTAssertEqual(Disponible.completa, edicionDePindesk() == "completa")
         XCTAssertEqual(idsDeFunciones().count, 25)
     }
 

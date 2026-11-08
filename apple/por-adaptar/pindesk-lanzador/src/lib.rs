@@ -13,6 +13,8 @@
 //!   arreglen.
 //! - `buscar "<texto>"` escribe los resultados, una linea JSON cada uno.
 //! - `pedido '<json>'` le manda un pedido a la app (docs/protocolo-pedidos.md).
+//! - `= <cuenta>` (o `calc <cuenta>`) calcula aqui mismo con el motor de
+//!   Calculator PROMAX ([`calculadora`]), sin la app.
 //!
 //! Buscar es leer el disco de PinDesk directamente ([`datos`]), aunque la app
 //! este cerrada; abrir, crear o marcar es pedirselo a la app ([`pedido`]),
@@ -21,6 +23,7 @@
 pub mod al_movil;
 pub mod asignaturas;
 pub mod asistente;
+pub mod calculadora;
 pub mod capturas;
 pub mod chat;
 pub mod consulta;

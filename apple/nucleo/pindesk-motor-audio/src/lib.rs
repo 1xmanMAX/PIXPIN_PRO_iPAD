@@ -49,7 +49,7 @@ pub use pcm::{BloquePcm, Receptor, SinBloque, Suscripcion, suscripcion};
 
 pub use motor::{CAPACIDAD_AAC, MotorAudio, Resumen, SEGUNDOS_DE_ANILLO};
 #[cfg(windows)]
-pub use sistema::aparatos::{Aparato, microfonos};
+pub use sistema::aparatos::{Aparato, VigiaDeLaSalida, microfonos};
 
 /// **Vuelve a hacer el `.m4a` desde un respaldo WAV** ([`respaldo`]): lo
 /// que queda de una grabacion cortada (la aplicacion murio, se fue la luz).

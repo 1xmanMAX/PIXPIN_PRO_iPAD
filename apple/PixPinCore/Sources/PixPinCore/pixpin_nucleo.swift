@@ -10065,6 +10065,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func ponerModoDeChatCompartido(chat: String, modo: ModoNube) throws 
     
     /**
+     * **La pagina de un cronograma o presupuesto** (`ruta`), escrita en la
+     * cache y suplida por su original. Se rehace cada vez (es cosa de
+     * milisegundos) para que salga en el idioma de ahora.
+     */
+    func paginaDeObra(ruta: String, textos: CatalogoDeTextos)  -> PaginaDeObra
+    
+    /**
      * **Adjunta la hoja `hoja` del proyecto `desde` al chat `hacia`**
      * (Clip → «Página de un proyecto»). `png`: la pagina ya pintada, si
      * [`Nucleo::pagina_por_pintar`] lo pidio.
@@ -14731,6 +14738,22 @@ open func ponerModoDeChatCompartido(chat: String, modo: ModoNube)throws   {try r
         FfiConverterTypeModoNube_lower(modo),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * **La pagina de un cronograma o presupuesto** (`ruta`), escrita en la
+     * cache y suplida por su original. Se rehace cada vez (es cosa de
+     * milisegundos) para que salga en el idioma de ahora.
+     */
+open func paginaDeObra(ruta: String, textos: CatalogoDeTextos) -> PaginaDeObra  {
+    return try!  FfiConverterTypePaginaDeObra_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_pagina_de_obra(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -38757,6 +38780,75 @@ public func FfiConverterTypePaginaDeCarpeta_lift(_ buf: RustBuffer) throws -> Pa
 #endif
 public func FfiConverterTypePaginaDeCarpeta_lower(_ value: PaginaDeCarpeta) -> RustBuffer {
     return FfiConverterTypePaginaDeCarpeta.lower(value)
+}
+
+
+/**
+ * Lo que salio de abrir un fichero de obra: la pagina, o por que no.
+ */
+public struct PaginaDeObra: Equatable, Hashable {
+    /**
+     * La ruta de la pagina `.html` (vacia si no se pudo).
+     */
+    public var pagina: String
+    /**
+     * El aviso, ya en el idioma de la app (vacio si salio bien).
+     */
+    public var aviso: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * La ruta de la pagina `.html` (vacia si no se pudo).
+         */pagina: String, 
+        /**
+         * El aviso, ya en el idioma de la app (vacio si salio bien).
+         */aviso: String) {
+        self.pagina = pagina
+        self.aviso = aviso
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PaginaDeObra: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePaginaDeObra: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PaginaDeObra {
+        return
+            try PaginaDeObra(
+                pagina: FfiConverterString.read(from: &buf), 
+                aviso: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PaginaDeObra, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.pagina, into: &buf)
+        FfiConverterString.write(value.aviso, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePaginaDeObra_lift(_ buf: RustBuffer) throws -> PaginaDeObra {
+    return try FfiConverterTypePaginaDeObra.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePaginaDeObra_lower(_ value: PaginaDeObra) -> RustBuffer {
+    return FfiConverterTypePaginaDeObra.lower(value)
 }
 
 
@@ -63294,6 +63386,64 @@ public func tamanoDeLetraVecino(actual: UInt32, mas: Bool) -> UInt32  {
 })
 }
 /**
+ * `"completa"` o `"restringida"`.
+ */
+public func edicionDePindesk() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_edicion_de_pindesk(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si una nota del chat es una cuenta ya hecha** (`= …` con su `→ …`,
+ * Windows 0fa4d9ab): no es una pregunta para el asistente.
+ */
+public func esNotaDeCalculo(texto: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_es_nota_de_calculo(
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+})
+}
+/**
+ * El estado de `id`: `"oculta"`, `"gratis"` o `"pro"`. En la completa,
+ * `"gratis"`.
+ */
+public func estadoDeFuncion(id: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_estado_de_funcion(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si la funcion `id` se puede usar ya** (una de Pro sin Pro se ve, pero
+ * no se usa). En la completa, siempre.
+ */
+public func funcionSePuede(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_se_puede(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si la funcion `id` se ve** (sale en el menu, su atajo se registra y lo
+ * suyo arranca de fondo). En la completa, siempre.
+ */
+public func funcionSeVe(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_se_ve(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
  * Lo que se mueve el cursor sin dejar de estar «quieto» para el gesto de
  * pararse (forma rapida), en pixeles de pantalla: el temblor de la mano
  * del movil (`forma_rapida::TEMBLOR_PX`). Swift reprograma su espera solo
@@ -64011,46 +64161,26 @@ public func edicionCompleta() -> Bool  {
 })
 }
 /**
- * **La edicion de esta app**: `completa` o `restringida`.
+ * **Si la funcion `id` se puede usar ya**, con el catalogo y la licencia
+ * del servidor. Una de Pro sin Pro se ve, pero al tocarla se ofrece Pro.
  */
-public func edicionDeLaApp() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
+public func funcionSePuedeConCatalogo(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_pixpin_nucleo_fn_func_edicion_de_la_app(uniffiCallStatus
-    )
-})
-}
-/**
- * El estado de `id`: `oculta`, `gratis` o `pro` (en la completa, gratis).
- */
-public func estadoDeFuncion(id: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_pixpin_nucleo_fn_func_estado_de_funcion(
+    uniffi_pixpin_nucleo_fn_func_funcion_se_puede_con_catalogo(
         FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
 /**
- * **Si la funcion `id` se puede usar ya.** Una de Pro sin Pro se ve, pero
- * al tocarla se ofrece Pro.
+ * **Si la funcion `id` se ve**, con el catalogo firmado del servidor si ya
+ * llego (el `funcion_se_ve` del Mac solo mira el de fabrica). Oculta: no
+ * se ve ni arranca nada suyo. En la completa, todo.
  */
-public func funcionSePuedeUsar(id: String) -> Bool  {
+public func funcionSeVeConCatalogo(id: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_pixpin_nucleo_fn_func_funcion_se_puede_usar(
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
-}
-/**
- * **Si la funcion `id` se ve** (en Funciones, el «+», el riel, los
- * ajustes…). Oculta: no se ve ni arranca nada suyo. En la completa, todo.
- */
-public func funcionSeVe(id: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_pixpin_nucleo_fn_func_funcion_se_ve(
+    uniffi_pixpin_nucleo_fn_func_funcion_se_ve_con_catalogo(
         FfiConverterString.lower(id),uniffiCallStatus
     )
 })
@@ -65686,6 +65816,18 @@ public func nubeLlaveValida(llave: String) -> Bool  {
 })
 }
 /**
+ * **Si el fichero de `ruta` se abre como pagina de obra**: un `.xer`, un
+ * `.bc3` o un `.xml` de MS Project.
+ */
+public func esDeObra(ruta: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_es_de_obra(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
  * Si el nombre es de los que se paginan aqui (`.docx`, `.pptx`...).
  */
 public func esDocumentoOffice(nombre: String) -> Bool  {
@@ -66583,6 +66725,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_tamano_de_letra_vecino() != 64768) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_edicion_de_pindesk() != 36382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_es_nota_de_calculo() != 56743) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_estado_de_funcion() != 49676) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_puede() != 22407) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_ve() != 10892) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_forma_rapida_temblor_px() != 43899) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -66742,16 +66899,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_edicion_completa() != 3374) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_edicion_de_la_app() != 20468) {
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_puede_con_catalogo() != 20055) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_estado_de_funcion() != 48508) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_puede_usar() != 54514) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_ve() != 19230) {
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_ve_con_catalogo() != 50418) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ids_de_funciones() != 61311) {
@@ -67142,6 +67293,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_nube_llave_valida() != 50376) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 35396) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_documento_office() != 43696) {
@@ -68075,6 +68229,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_modo_de_chat_compartido() != 65369) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_pagina_de_obra() != 10549) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_adjuntar_pagina() != 10980) {

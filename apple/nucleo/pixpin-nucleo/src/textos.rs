@@ -41,6 +41,12 @@ pub struct CatalogoDeTextos {
 }
 
 impl CatalogoDeTextos {
+    /// El catalogo de `pindesk-store` (para los rotulos de lo que se pinta
+    /// en el puente: la pagina de un cronograma).
+    pub(crate) fn catalogo(&self) -> &Catalogo {
+        &self.catalogo
+    }
+
     fn con(preferencia: PreferenciaIdioma, locale_sistema: &str) -> Arc<Self> {
         let idioma = resolver_idioma(locale_sistema, preferencia);
         Arc::new(CatalogoDeTextos {

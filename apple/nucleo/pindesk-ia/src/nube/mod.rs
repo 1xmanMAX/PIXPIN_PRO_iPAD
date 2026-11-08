@@ -229,6 +229,35 @@ pub fn clasificar(p: Proveedor, codigo: u32, cuerpo: &str) -> (String, bool) {
         .unwrap_or_else(|| cuerpo.chars().take(160).collect());
     let bajo = detalle.to_lowercase();
     let n = p.nombre();
+    // Lo que contesta el servidor de PinDesk (`servidor/pindesk`) cuando se
+    // pregunta con la sesion de la cuenta.
+    match bajo.as_str() {
+        "cupo_de_hoy_agotado" => {
+            return (
+                "Ya hiciste hoy todas las preguntas del asistente de tu cuenta. Manana tienes mas, o pon tu propia clave en Ajustes → Asistente.".into(),
+                false,
+            );
+        }
+        "asistente_no_disponible" | "cuenta_bloqueada" => {
+            return (
+                "El asistente no esta disponible con tu cuenta. Mira tu plan en Ajustes → Cuenta, o pon tu propia clave en Ajustes → Asistente.".into(),
+                false,
+            );
+        }
+        "sin_sesion" => {
+            return (
+                "La sesion de tu cuenta caduco: vuelve a entrar en Ajustes → Cuenta.".into(),
+                false,
+            );
+        }
+        "sin_clave_de_claude" => {
+            return (
+                "El servidor de PinDesk aun no tiene el asistente listo. Prueba mas tarde o pon tu propia clave en Ajustes → Asistente.".into(),
+                false,
+            );
+        }
+        _ => {}
+    }
     let sin_saldo =
         codigo == 402 || bajo.contains("credit balance") || bajo.contains("insufficient balance");
     match codigo {
@@ -300,6 +329,10 @@ pub struct MotorNube {
     /// Otro modelo del mismo proveedor (el critico de respaldo,
     /// [`claude::MODELO_CRITICO`]); `None`: el de siempre.
     modelo: Option<&'static str>,
+    /// **Por el servidor de PinDesk** (7-nov-2026, [`MotorNube::por_el_servidor`]):
+    /// `clave` es la sesion de la cuenta y va como `Authorization: Bearer`;
+    /// el servidor pone su clave de Claude y cuenta el cupo del dia.
+    por_el_servidor: bool,
 }
 
 /// **La web, apagada** en este proceso: la cuenta de Claude contesto que no
@@ -338,6 +371,7 @@ impl std::fmt::Debug for MotorNube {
             .field("proveedor", &self.proveedor)
             .field("clave", &claves::enmascarar(&self.clave))
             .field("url", &self.url)
+            .field("por_el_servidor", &self.por_el_servidor)
             .finish()
     }
 }
@@ -353,6 +387,35 @@ impl MotorNube {
             esperas: ESPERAS.to_vec(),
             ligero: false,
             modelo: None,
+            por_el_servidor: false,
+        }
+    }
+
+    /// **Claude por el servidor de PinDesk** (`servidor/pindesk`, como el
+    /// asistente de Android con la cuenta): `POST <servidor>/v1/messages`,
+    /// igual que la API de Anthropic, con la sesion de la cuenta en vez de
+    /// una clave propia. El servidor elige el modelo de su lista, pone el
+    /// tope de la respuesta y cuenta el cupo del dia.
+    pub fn por_el_servidor(servidor: &str, sesion: impl Into<String>) -> MotorNube {
+        let mut m = MotorNube::nuevo(Proveedor::Claude, sesion);
+        m.url = format!("{}/v1/messages", servidor.trim_end_matches('/'));
+        m.por_el_servidor = true;
+        m
+    }
+
+    /// Si pregunta por el servidor de PinDesk (y no con una clave propia).
+    pub fn es_por_el_servidor(&self) -> bool {
+        self.por_el_servidor
+    }
+
+    fn cabeceras(&self) -> Vec<(&'static str, String)> {
+        if self.por_el_servidor {
+            vec![
+                ("Authorization", format!("Bearer {}", self.clave)),
+                ("anthropic-version", claude::VERSION_API.to_string()),
+            ]
+        } else {
+            self.proveedor.cabeceras(&self.clave)
         }
     }
 
@@ -394,6 +457,33 @@ impl MotorNube {
 
     pub fn proveedor(&self) -> Proveedor {
         self.proveedor
+    }
+
+    /// El modelo fuerte del mismo proveedor: Sonnet con Claude, V4 Pro con
+    /// DeepSeek (el del jefe y del critico).
+    pub fn modelo_fuerte(p: Proveedor) -> &'static str {
+        match p {
+            Proveedor::Claude => claude::MODELO_CRITICO,
+            Proveedor::DeepSeek => deepseek::MODELO_PRO,
+        }
+    }
+
+    /// **Este mismo motor con el modelo fuerte** (crear una miniapp, un PDF o
+    /// un plano, 7-nov-2026): la misma conexion, clave y forma de pensar;
+    /// solo cambia el modelo.
+    pub fn fuerte(&self) -> MotorNube {
+        MotorNube {
+            proveedor: self.proveedor,
+            clave: self.clave.clone(),
+            url: self.url.clone(),
+            memoria: Mutex::new(HashMap::new()),
+            pensar: AtomicBool::new(self.pensar.load(Ordering::Relaxed)),
+            esperas: self.esperas.clone(),
+            ligero: self.ligero,
+            modelo: Some(MotorNube::modelo_fuerte(self.proveedor)),
+            // Por el servidor sigue por el servidor (alli se decide el modelo).
+            por_el_servidor: self.por_el_servidor,
+        }
     }
 
     fn cuerpo(&self, p: &Peticion) -> Value {
@@ -466,7 +556,7 @@ impl MotorNube {
         let mut grabacion = Grabacion::nueva(self.proveedor, &cuerpo);
         let pedido = http::Pedido {
             url: &self.url,
-            cabeceras: self.proveedor.cabeceras(&self.clave),
+            cabeceras: self.cabeceras(),
             cuerpo: &cuerpo,
         };
         let n = self.proveedor.nombre();
@@ -668,6 +758,10 @@ impl MotorNube {
 impl Motor for MotorNube {
     fn catalogo_completo(&self) -> bool {
         true
+    }
+
+    fn para_crear(&self) -> Option<std::sync::Arc<dyn Motor>> {
+        Some(std::sync::Arc::new(self.fuerte()))
     }
 
     fn a_la_vez(&self) -> usize {

@@ -25,8 +25,13 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
-# Que funciones se ven en la edicion restringida (de Windows, 7-nov-2026).
+# La edicion (completa o restringida) y el catalogo de funciones, los mismos
+# ids que Windows y Android (Windows 7-nov-2026, docs/licencias.md).
 pindesk-licencia = { path = "../pindesk-licencia" }
+# Las cuentas del chat (`= 2x+3=7`), el motor de Calculator PROMAX.
+pindesk-calculadora = { path = "../pindesk-calculadora" }
+# Los cronogramas (.xer, MS Project XML) y presupuestos BC3, a pagina.
+pindesk-cronogramas = { path = "../pindesk-cronogramas" }
 # El texto con tiempos de las notas de voz, el de Windows (`tiempos`): sus
 # partes puras compilan fuera de Windows.
 pindesk-voz = { path = "../../por-adaptar/pindesk-voz" }

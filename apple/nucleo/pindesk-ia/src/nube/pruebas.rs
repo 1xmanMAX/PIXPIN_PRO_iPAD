@@ -1149,3 +1149,45 @@ fn en_vivo_claude_busca_en_la_web() {
     }
     assert!(!r.texto.trim().is_empty());
 }
+
+#[test]
+fn por_el_servidor_de_pindesk_va_con_la_sesion_y_no_con_una_clave() {
+    let s = servidor(
+        "/v1/messages",
+        vec![guion_claude(vec![c_texto(0, &["hola"])], "end_turn")],
+    );
+    let base = s.url.trim_end_matches("/v1/messages").to_string();
+    let m = MotorNube::por_el_servidor(&base, "sesion.de-la-cuenta");
+    assert!(m.es_por_el_servidor());
+    let r = m
+        .completar(&Peticion::nueva(historial("hola")), &mut |_| Seguir::Si)
+        .unwrap();
+    assert_eq!(r.texto, "hola");
+    let rec = s.recibidas.lock().unwrap();
+    assert!(
+        rec[0]
+            .cabeceras
+            .contains("authorization: bearer sesion.de-la-cuenta")
+    );
+    assert!(!rec[0].cabeceras.contains("x-api-key"));
+    assert!(rec[0].cabeceras.contains("anthropic-version: 2023-06-01"));
+    // Y la sesion no sale por `{:?}`.
+    assert!(!format!("{m:?}").contains("de-la-cuenta"));
+}
+
+#[test]
+fn el_cupo_del_dia_agotado_avisa_sin_reintentar() {
+    let s = servidor(
+        "/v1/messages",
+        vec![crudo(
+            429,
+            r#"{"type":"error","error":{"type":"rate_limit_error","message":"cupo_de_hoy_agotado"}}"#,
+        )],
+    );
+    let base = s.url.trim_end_matches("/v1/messages").to_string();
+    let e = MotorNube::por_el_servidor(&base, "s")
+        .completar(&Peticion::nueva(historial("hola")), &mut |_| Seguir::Si)
+        .unwrap_err();
+    assert!(e.to_string().contains("todas las preguntas"), "{e}");
+    assert_eq!(s.recibidas.lock().unwrap().len(), 1);
+}

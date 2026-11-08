@@ -2861,6 +2861,18 @@ mod banco_ia {
             ),
             // Editar va por la escena del caso (`Apunta::ejecutar`).
             Llamada::Editar(e) => (nombre, Value::Object(e.args.clone()), Vec::new()),
+            // Los archivos que crearia: se apunta lo pedido.
+            Llamada::Artefacto(p) => (
+                nombre,
+                serde_json::json!({"pedido": format!("{p:?}")}),
+                Vec::new(),
+            ),
+            // La cuenta se hace de verdad: es lo que el modelo leeria.
+            Llamada::Calcular(p) => (
+                nombre,
+                serde_json::json!({"expresion": p.expresion, "respuesta": pindesk_calculadora::hacer(p)}),
+                Vec::new(),
+            ),
         })
     }
 }

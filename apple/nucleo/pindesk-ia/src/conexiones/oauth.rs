@@ -128,6 +128,21 @@ pub fn autorizar(
     parar: &AtomicBool,
     espera: Duration,
 ) -> Result<Tokens, String> {
+    let v = autorizar_valor(s, ex, cliente, abrir, parar, espera)?;
+    tokens_de(&v, "", ahora_ms()).map_err(|e| e.mensaje().to_string())
+}
+
+/// Lo mismo que [`autorizar`], pero devuelve la respuesta del servidor de
+/// tokens tal cual: entrar con Google (la cuenta de PinDesk) necesita su
+/// `id_token`, que [`Tokens`] no guarda.
+pub fn autorizar_valor(
+    s: &Servicio,
+    ex: &Extremos,
+    cliente: &Cliente,
+    abrir: &dyn Fn(&str) -> Result<(), String>,
+    parar: &AtomicBool,
+    espera: Duration,
+) -> Result<Value, String> {
     let oyente = TcpListener::bind("127.0.0.1:0")
         .map_err(|e| format!("no se pudo abrir un puerto local: {e}"))?;
     let puerto = oyente.local_addr().map_err(|e| e.to_string())?.port();
@@ -143,7 +158,7 @@ pub fn autorizar(
         &estado,
     ))?;
     let codigo = esperar_codigo(&oyente, &estado, s, parar, espera)?;
-    canjear(ex, cliente, &codigo, &p.verificador, &redireccion)
+    canjear_valor(ex, cliente, &codigo, &p.verificador, &redireccion)
 }
 
 /// Espera la vuelta del navegador al puerto local y saca el `code`.
@@ -361,6 +376,19 @@ pub fn canjear(
     verificador: &str,
     redireccion: &str,
 ) -> Result<Tokens, String> {
+    let v = canjear_valor(ex, cliente, codigo, verificador, redireccion)?;
+    tokens_de(&v, "", ahora_ms()).map_err(|e| e.mensaje().to_string())
+}
+
+/// [`canjear`] con la respuesta tal cual (lleva el `id_token` si se pidio
+/// el alcance `openid`).
+pub fn canjear_valor(
+    ex: &Extremos,
+    cliente: &Cliente,
+    codigo: &str,
+    verificador: &str,
+    redireccion: &str,
+) -> Result<Value, String> {
     let pares = con_cliente(
         cliente,
         vec![
@@ -370,8 +398,7 @@ pub fn canjear(
             ("redirect_uri", redireccion),
         ],
     );
-    let v = pedir_token(ex, &pares).map_err(|e| e.mensaje().to_string())?;
-    tokens_de(&v, "", ahora_ms()).map_err(|e| e.mensaje().to_string())
+    pedir_token(ex, &pares).map_err(|e| e.mensaje().to_string())
 }
 
 /// **Pide otro token de acceso** con el de refresco.
