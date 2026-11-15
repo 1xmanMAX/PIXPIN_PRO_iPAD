@@ -57,10 +57,32 @@ pub const ANOTAR: &str = "anotar_documento";
 pub const BUSCAR_EN: &str = "buscar_en_documento";
 pub const ABRIR: &str = "abrir_por_nombre";
 pub const EXPORTAR: &str = "exportar_documento";
+/// **Proponer cambios** (Android `d7efdc36`, `PropuestaDeCambios`): una copia
+/// con los cambios que el usuario acepta o rechaza; el original no se toca.
+pub const PROPONER: &str = "proponer_cambios";
+/// **Filtrar lo de los chats** (Android `4ce6cbcb`, `AccionesDeFiltro`):
+/// por seccion, tipo de archivo, fechas dichas y un texto.
+pub const FILTRAR: &str = "filtrar_contenido";
+
+/// Los tipos de [`FILTRAR`]: las secciones del chat y notas y listas.
+pub const TIPOS_DE_FILTRO: &[&str] = &[
+    "todo", "fotos", "videos", "archivos", "enlaces", "voz", "dibujos", "notas", "listas",
+];
 
 /// Lo que se puede hacer al anotar.
+/// `flecha` (de un punto a otro) y `borrar_mio` (quitar lo que puso el
+/// asistente, sin tocar lo del usuario) son del agente de la pildora
+/// (Android `4ce6cbcb`, «dibujar en la capa de los visores»).
 pub const TIPOS_DE_ANOTACION: &[&str] = &[
-    "resaltar", "subrayar", "tachar", "nota", "encerrar", "marco", "dibujar",
+    "resaltar",
+    "subrayar",
+    "tachar",
+    "nota",
+    "encerrar",
+    "marco",
+    "dibujar",
+    "flecha",
+    "borrar_mio",
 ];
 
 /// Los formatos de «Exportar» (los ids de `compartir`).
@@ -117,7 +139,7 @@ pub const ACCIONES_DOCUMENTOS: &[Accion] = &[
     Accion {
         herramienta: ANOTAR,
         accion: ANOTAR,
-        descripcion: "Anota un PDF, Word o plano del chat donde lo vera el usuario al abrirlo (y en el movil): resaltar, subrayar o tachar un texto; encerrar o marcar (marco) un texto o una zona; poner una nota; dibujar un trazo.",
+        descripcion: "Anota un PDF, Word o plano del chat en su capa de anotaciones (la del lapiz: se ve al abrirlo, sin el modo dibujo, y viaja al movil): resaltar, subrayar o tachar un texto; encerrar o marcar (marco) un texto o una zona; poner una nota; dibujar un trazo; una flecha de un punto a otro; o borrar_mio para quitar todo lo que puso el asistente (lo del usuario no se toca).",
         categoria: Categoria::Notas,
         claves: &[
             "resalta",
@@ -139,6 +161,11 @@ pub const ACCIONES_DOCUMENTOS: &[Accion] = &[
             "dibuja en el plano",
             "dibuja en el pdf",
             "en la pagina",
+            "pon una flecha",
+            "senalalo con una flecha",
+            "borra lo tuyo",
+            "borra lo que pusiste",
+            "quita lo que dibujaste",
         ],
         fijos: "{}",
         params: &[
@@ -172,7 +199,7 @@ pub const ACCIONES_DOCUMENTOS: &[Accion] = &[
                 "puntos",
                 Tipo::Numeros,
                 false,
-                "dibujar: [x1, y1, x2, y2, ...] en fracciones 0-1",
+                "dibujar: [x1, y1, x2, y2, ...] en fracciones 0-1; flecha: [desde_x, desde_y, hasta_x, hasta_y]",
             ),
             p(
                 "color",
@@ -355,6 +382,99 @@ pub const ACCIONES_DOCUMENTOS: &[Accion] = &[
                 Tipo::Texto,
                 false,
                 "en un Excel, el nombre de la hoja; omitir: la primera",
+            ),
+        ],
+        confirmar: None,
+        hecho: "Hecho.",
+    },
+    Accion {
+        herramienta: PROPONER,
+        accion: PROPONER,
+        descripcion: "Propone cambios a un Excel (.xlsx), CSV, Word (.docx), texto o nota (.txt, .md) del usuario: PinDesk hace una COPIA con los cambios y el usuario la acepta o la rechaza (aceptada, entra como «Nombre (revisado).ext» en el mismo chat; el original no se toca nunca). Un plano, un Revit o un PDF no se cambian: analizalos y di que cambiarias.",
+        categoria: Categoria::Notas,
+        claves: &[
+            "propon cambios",
+            "proponme cambios",
+            "propon mejoras",
+            "corrige el",
+            "corrige la",
+            "corrigelo",
+            "mejora el documento",
+            "mejora el excel",
+            "mejora el texto",
+            "cambia la celda",
+            "cambia el valor",
+            "revisa y corrige",
+            "editalo",
+            "edita el",
+        ],
+        fijos: "{}",
+        params: &[
+            p("archivo", Tipo::Texto, false, ARCHIVO),
+            p(
+                "cambios",
+                Tipo::Textos,
+                true,
+                "un cambio por elemento: en un Excel o CSV «B3 = 150» o «Hoja2!C4 = Pagado» (sin formulas); en un Word, texto o nota «texto exacto de ahora => texto nuevo» (de un solo parrafo)",
+            ),
+            p("motivo", Tipo::Texto, false, "por que, en una frase"),
+        ],
+        confirmar: None,
+        // Lo hace `documentos_acciones` de la app: el usuario decide luego.
+        hecho: "Hecho.",
+    },
+    Accion {
+        herramienta: FILTRAR,
+        accion: FILTRAR,
+        descripcion: "Filtra lo de los chats del usuario y dice que hay: por seccion (fotos, videos, archivos, enlaces, voz, dibujos, notas, listas), por tipo de archivo (pdf, word, excel, dwg...), por fechas dichas («hoy», «la semana pasada», «los ultimos 7 dias», «en octubre») y por un texto. Usala para «enseñame solo los PDF», «filtra los archivos de la obra a solo Excel» o «mis notas de la semana pasada». Devuelve cuantos y los primeros; si son de un solo chat, lo abre.",
+        categoria: Categoria::Abrir,
+        claves: &[
+            "filtra",
+            "filtrame",
+            "solo los pdf",
+            "solo pdf",
+            "solo los excel",
+            "solo las fotos",
+            "solo los archivos",
+            "enseñame solo",
+            "ensename solo",
+            "muestrame solo",
+            "mis notas de",
+            "mis archivos de",
+            "de la semana pasada",
+            "de este mes",
+        ],
+        fijos: "{}",
+        params: &[
+            p(
+                "tipo",
+                Tipo::Opciones(TIPOS_DE_FILTRO),
+                false,
+                "que seccion; omitir: todo (o archivos si se dice un tipo de archivo)",
+            ),
+            p(
+                "extension",
+                Tipo::Texto,
+                false,
+                "tipo de archivo: pdf, word, excel, dwg, powerpoint... (varios con comas)",
+            ),
+            p(
+                "fechas",
+                Tipo::Texto,
+                false,
+                "las fechas como las dijo: «hoy», «ayer», «esta semana», «la semana pasada», «este mes», «los ultimos 7 dias», «en octubre»",
+            ),
+            p(
+                "consulta",
+                Tipo::Texto,
+                false,
+                "un texto que tiene que salir en el nombre o en lo escrito",
+            ),
+            p(
+                "chat",
+                Tipo::Texto,
+                false,
+                "el chat por su nombre; omitir: todos",
             ),
         ],
         confirmar: None,

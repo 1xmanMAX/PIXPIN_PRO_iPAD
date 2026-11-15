@@ -86,6 +86,8 @@ public struct EditorLienzoIPad: View {
                         }
                         .help("Volver a «\(salto.titulo)»")
                     }
+                    // El cuaderno (Windows 1ba5eebe, Mac 6526b84).
+                    MenuCuadernoLienzo(modelo: modelo)
                     Button { modelo.vista?.encajar() } label: {
                         Image(systemName: clase == .compact ? "viewfinder" : "arrow.up.left.and.arrow.down.right")
                     }
@@ -386,5 +388,68 @@ struct BotonDedoLienzo: View {
         .help(modelo.dedoPintaSiempre ? "El dedo pinta (tócalo para que mueva la vista)"
               : "Dibujar con el dedo")
         .accessibilityLabel("Dibujar con el dedo")
+    }
+}
+
+
+/// **El menu del cuaderno** (Windows 1ba5eebe, Android 0.209–0.214, Mac
+/// 6526b84): «Añadir hoja» y, sobre la hoja que se ve en el centro, subirla,
+/// bajarla, su papel (las pautas) y quitarla. Todo con deshacer. Las hojas
+/// se pintan debajo de todo con su pauta y su folio (lo hace el nucleo, y
+/// tambien al exportar: una pagina por hoja). En el Mac va en el clic
+/// derecho; aqui, en la barra (mantener el dedo pinta).
+struct MenuCuadernoLienzo: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+
+    var body: some View {
+        Menu {
+            let p = modelo.vista?.centroEnMundo() ?? .zero
+            let editor = modelo.editor
+            Button {
+                _ = editor.anadirHoja(x: Float(p.x), y: Float(p.y))
+                hecho()
+            } label: { Label(Lengua.t("lienzo-hoja-anadir"), systemImage: "doc.badge.plus") }
+            if let h = editor.hojaEn(x: Float(p.x), y: Float(p.y)) {
+                Divider()
+                Button {
+                    _ = editor.moverHoja(id: h.id, delta: -1)
+                    hecho()
+                } label: { Label(Lengua.t("lienzo-hoja-subir"), systemImage: "arrow.up") }
+                    .disabled(h.numero <= 1)
+                Button {
+                    _ = editor.moverHoja(id: h.id, delta: 1)
+                    hecho()
+                } label: { Label(Lengua.t("lienzo-hoja-bajar"), systemImage: "arrow.down") }
+                    .disabled(h.numero >= h.total)
+                Menu {
+                    ForEach(pautasDeHoja(), id: \.clave) { pauta in
+                        Button {
+                            _ = editor.ponerPauta(id: h.id, clave: pauta.clave)
+                            hecho()
+                        } label: {
+                            if pauta.clave == h.pauta {
+                                Label(Lengua.t(pauta.nombre), systemImage: "checkmark")
+                            } else {
+                                Text(Lengua.t(pauta.nombre))
+                            }
+                        }
+                    }
+                } label: { Label(Lengua.t("lienzo-hoja-papel"), systemImage: "doc.text") }
+                Button(role: .destructive) {
+                    _ = editor.quitarHoja(id: h.id)
+                    hecho()
+                } label: { Label(Lengua.t("lienzo-hoja-quitar"), systemImage: "trash") }
+                    .disabled(h.total <= 1)
+            }
+        } label: {
+            Image(systemName: "book.pages")
+        }
+        .help(Lengua.t("lienzo-hoja-anadir"))
+        .accessibilityLabel(Lengua.t("lienzo-hoja-anadir"))
+    }
+
+    private func hecho() {
+        modelo.vista?.trasCambio()
+        modelo.refrescarBarra()
     }
 }

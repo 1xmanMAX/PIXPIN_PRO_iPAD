@@ -1,0 +1,13 @@
+[package]
+name = "lcad-dump"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Volcado de planos con lector-cad, comparacion con un oraculo y tiempos."
+
+[dependencies]
+lector-cad = { path = "../lector-cad", features = ["serde"] }
+serde_json = "1"

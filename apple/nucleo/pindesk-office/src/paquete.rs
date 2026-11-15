@@ -135,7 +135,7 @@ impl Paquete {
     }
 
     pub fn abrir(ruta: &std::path::Path) -> Result<Paquete, ErrorOffice> {
-        let bytes = std::fs::read(ruta)?;
+        let bytes = pindesk_conclave::archivos::leer(ruta)?;
         Paquete::de_bytes(Arc::from(bytes))
     }
 

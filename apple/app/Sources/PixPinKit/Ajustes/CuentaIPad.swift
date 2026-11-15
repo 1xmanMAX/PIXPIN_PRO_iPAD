@@ -1,0 +1,279 @@
+// **La cuenta de PinDesk en el iPad y el iPhone** (Windows
+// `ajustes_cuenta.rs` y `hoja_pro.rs`, Mac b69f72b): entrar con el correo
+// (un codigo de 6 cifras), el plan, el cupo del asistente, «Como tener Pro»
+// y salir. Las reglas y el servidor son del nucleo (`cuenta.rs`, el mismo
+// del Mac): lo nuevo del servidor al arrancar y cada 6 horas, y el catalogo
+// y la licencia firmados mandan en la edicion restringida. Aqui, el Llavero
+// que guarda la llave y la pantalla de Ajustes.
+//
+// «Entrar con Google» del nucleo abre el navegador con `/usr/bin/open` (el
+// OAuth de escritorio del Mac y Windows), que iOS no deja: aqui se entra con
+// el correo.
+
+import CryptoKit
+import PixPinCore
+import Security
+import SwiftUI
+import UIKit
+
+/// **La llave de la cuenta en el Llavero**: 32 bytes al azar, que no salen
+/// de este aparato; lo guardado de la cuenta va cifrado con ella (AES-GCM).
+final class BovedaDelLlavero: BovedaMac, @unchecked Sendable {
+    private static let servicio = "PinDesk.cuenta"
+    private static let cuentaLlave = "llave"
+    private let cerrojo = NSLock()
+    private var llave: SymmetricKey?
+
+    private func consulta() -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: Self.servicio,
+         kSecAttrAccount as String: Self.cuentaLlave]
+    }
+
+    private func laLlave() -> SymmetricKey? {
+        cerrojo.lock()
+        defer { cerrojo.unlock() }
+        if let llave { return llave }
+        var q = consulta()
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var r: CFTypeRef?
+        if SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data, d.count == 32 {
+            llave = SymmetricKey(data: d)
+            return llave
+        }
+        let nueva = SymmetricKey(size: .bits256)
+        let datos = nueva.withUnsafeBytes { Data($0) }
+        var alta = consulta()
+        alta[kSecValueData as String] = datos
+        alta[kSecAttrLabel as String] = "PinDesk: la llave de la cuenta"
+        alta[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        guard SecItemAdd(alta as CFDictionary, nil) == errSecSuccess else { return nil }
+        llave = nueva
+        return nueva
+    }
+
+    func cifrar(claro: Data) -> Data? {
+        guard let k = laLlave() else { return nil }
+        return try? AES.GCM.seal(claro, using: k).combined
+    }
+
+    func descifrar(cifrado: Data) -> Data? {
+        guard let k = laLlave(), let caja = try? AES.GCM.SealedBox(combined: cifrado) else { return nil }
+        return try? AES.GCM.open(caja, using: k)
+    }
+}
+
+@MainActor
+final class CuentaDePinDesk: ObservableObject {
+    static let compartida = CuentaDePinDesk()
+
+    @Published private(set) var ficha: FichaCuenta = cuentaFicha()
+    @Published var correo = ""
+    @Published var codigo = ""
+    /// Lo que se dice del correo (mandado, el codigo no vale...).
+    @Published private(set) var mensaje: String?
+    @Published private(set) var esperandoCodigo = false
+    @Published private(set) var trabajando = false
+    private var reloj: Timer?
+    private var vista: UInt64 = 0
+
+    private nonisolated static let cerrojo = NSLock()
+    private nonisolated(unsafe) static var arrancada = false
+
+    /// Lee lo guardado (una vez por proceso), antes de mirar que funciones
+    /// se ven.
+    nonisolated static func arrancarUnaVez() {
+        cerrojo.lock()
+        defer { cerrojo.unlock() }
+        guard !arrancada else { return }
+        arrancada = true
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        let carpeta = base.appendingPathComponent("PinDesk/cuenta", isDirectory: true)
+        try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        cuentaArrancar(carpeta: carpeta.path, boveda: BovedaDelLlavero())
+    }
+
+    /// Al arrancar y cada 6 horas: lo nuevo del servidor. Y, mientras se
+    /// ve, la ficha al dia.
+    func vigilar() {
+        guard reloj == nil else { return }
+        actualizar()
+        let r = Timer(timeInterval: 6 * 3600, repeats: true) { _ in
+            MainActor.assumeIsolated { CuentaDePinDesk.compartida.actualizar() }
+        }
+        RunLoop.main.add(r, forMode: .common)
+        reloj = r
+    }
+
+    func refrescar() {
+        let n = cuentaNovedades()
+        guard n != vista else { return }
+        vista = n
+        ficha = cuentaFicha()
+    }
+
+    func actualizar() {
+        let textos = Lengua.catalogo
+        Task.detached(priority: .utility) {
+            cuentaActualizar(textos: textos)
+            await MainActor.run { CuentaDePinDesk.compartida.refrescar() }
+        }
+        refrescar()
+    }
+
+    func pedirCodigo() {
+        let c = correo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !c.isEmpty, !trabajando else { return }
+        trabajando = true
+        mensaje = Lengua.t("cuenta-correo-mandando")
+        let textos = Lengua.catalogo
+        Task {
+            let e = await Task.detached(priority: .userInitiated) { cuentaPedirCodigo(direccion: c, textos: textos) }.value
+            trabajando = false
+            mensaje = e.texto
+            if e.mandado { esperandoCodigo = true }
+        }
+    }
+
+    func entrarConCodigo() {
+        guard !trabajando else { return }
+        let (c, k) = (correo, codigo)
+        trabajando = true
+        mensaje = Lengua.t("cuenta-correo-comprobando")
+        let textos = Lengua.catalogo
+        Task {
+            let fallo = await Task.detached(priority: .userInitiated) {
+                cuentaEntrarConCodigo(direccion: c, codigo: k, textos: textos)
+            }.value
+            trabajando = false
+            mensaje = fallo
+            if fallo == nil {
+                esperandoCodigo = false
+                codigo = ""
+            }
+            refrescar()
+        }
+    }
+
+    func entrarConGoogle() {
+        guard !trabajando else { return }
+        trabajando = true
+        mensaje = Lengua.t("cuenta-entrar-esperando")
+        let textos = Lengua.catalogo
+        Task {
+            let fallo = await Task.detached(priority: .userInitiated) { cuentaEntrarConGoogle(textos: textos) }.value
+            trabajando = false
+            mensaje = fallo
+            refrescar()
+        }
+    }
+
+    func cancelar() {
+        cuentaCancelarEntrar()
+        esperandoCodigo = false
+        codigo = ""
+        mensaje = nil
+    }
+
+    func salir() {
+        cuentaSalir()
+        mensaje = nil
+        refrescar()
+    }
+
+    func paginaPro() {
+        let idioma = String(Lengua.locale.identifier.prefix(2))
+        if let s = cuentaPaginaPro(idioma: idioma), let u = URL(string: s) { UIApplication.shared.open(u) }
+    }
+}
+
+/// La pantalla de la cuenta en Ajustes › General.
+struct SeccionCuenta: View {
+    @ObservedObject private var c = CuentaDePinDesk.compartida
+    private let reloj = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            contenido
+            if let m = c.mensaje {
+                Text(m).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onReceive(reloj) { _ in c.refrescar() }
+    }
+
+    @ViewBuilder private var contenido: some View {
+        let f = c.ficha
+        if !f.configurada {
+            Text(f.completa ? Lengua.t("ajustes2-cuenta-completa") : Lengua.t("ajustes2-cuenta-sin-configurar"))
+                .font(.callout).foregroundStyle(.secondary)
+        } else if let correo = f.correo {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(f.nombre.map { "\($0) · \(correo)" } ?? correo).font(.callout.bold())
+                HStack(spacing: 6) {
+                    Text(Lengua.t("ajustes2-cuenta-plan") + ":").foregroundStyle(.secondary)
+                    Text(plan(f)).bold()
+                    if let h = f.hasta {
+                        Text(Date(timeIntervalSince1970: TimeInterval(h) / 1000), style: .date).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+                if let q = f.cupoQuedan, let t = f.cupoTotal {
+                    Text("\(Lengua.t("ajustes2-cuenta-cupo")): \(q) / \(t)").font(.caption).foregroundStyle(.secondary)
+                }
+                if f.nueva { Text(Lengua.t("cuenta-bienvenido-nuevo")).font(.caption).foregroundStyle(.green) }
+                if let a = f.aviso { Text(a).font(.caption).foregroundStyle(.orange) }
+                HStack {
+                    if f.conPaginaPro, f.plan != "pro", !f.completa {
+                        Button(Lengua.t("pro-como-tener")) { c.paginaPro() }
+                    }
+                    Button(Lengua.t("ajustes2-cuenta-actualizar")) { c.actualizar() }.disabled(f.actualizando)
+                    Button(Lengua.t("ajustes2-cuenta-salir"), role: .destructive) { c.salir() }
+                }
+                .buttonStyle(.bordered)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Lengua.t("ajustes2-cuenta-sin-entrar")).font(.caption).foregroundStyle(.secondary)
+                if c.esperandoCodigo {
+                    TextField(Lengua.t("cuenta-correo-codigo-titulo"), text: $c.codigo)
+                        .textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .onSubmit { c.entrarConCodigo() }
+                    HStack {
+                        Button(Lengua.t("cuenta-correo-cancelar")) { c.cancelar() }
+                        Button(Lengua.t("cuenta-correo-reenviar")) { c.pedirCodigo() }.disabled(c.trabajando)
+                        Button(Lengua.t("cuenta-correo-entrar-boton")) { c.entrarConCodigo() }
+                            .keyboardShortcut(.defaultAction).disabled(c.trabajando)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    HStack {
+                        TextField(Lengua.t("cuenta-correo-titulo"), text: $c.correo)
+                            .textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                            .keyboardType(.emailAddress)
+                            .textContentType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onSubmit { c.pedirCodigo() }
+                        Button(Lengua.t("cuenta-correo-pedir")) { c.pedirCodigo() }.disabled(c.trabajando)
+                    }
+                    Text(Lengua.t("cuenta-correo-ayuda")).font(.caption2).foregroundStyle(.secondary)
+                        
+                }
+            }
+        }
+    }
+
+    private func plan(_ f: FichaCuenta) -> String {
+        switch f.plan {
+        case "pro": Lengua.t("pro-plan-pro")
+        case "prueba": Lengua.t("pro-plan-prueba")
+        default: Lengua.t("pro-plan-gratis")
+        }
+    }
+}

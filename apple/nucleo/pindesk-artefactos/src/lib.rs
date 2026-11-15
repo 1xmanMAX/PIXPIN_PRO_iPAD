@@ -28,9 +28,11 @@
 //! chat, pasa el HTML a PDF, abre la miniapp y corre Python está en la app
 //! (`asistente/artefactos.rs`) y en `pindesk-web`.
 
+pub mod al_plano;
 pub mod banco;
 pub mod base64;
 pub mod crear;
+pub mod documento;
 pub mod dxf;
 pub mod editar;
 pub mod en_vivo;
@@ -53,8 +55,19 @@ pub const PLANO: &str = "crear_plano";
 pub const PYTHON: &str = "ejecutar_python";
 /// Fotos e imagenes del chat en un PDF.
 pub const JUNTAR: &str = "juntar_en_pdf";
-/// Las siete, por su nombre.
-pub const NOMBRES: [&str; 7] = [CREAR, EDITAR, LEER, PDF, PLANO, PYTHON, JUNTAR];
+/// **Un Excel, Word, PowerPoint o PDF de verdad** (12-nov-2026, Android
+/// v0.206), por el servidor de PinDesk con las skills de Claude
+/// ([`documento`]). Solo se ofrece con la sesion de la cuenta y la funcion
+/// abierta: lo decide la app.
+pub const DOCUMENTO: &str = "crear_documento";
+/// **Preguntar a una clase o reunion grabada** (12-nov-2026, Android
+/// v0.206), con su memoria (`pindesk_proyecto::memoria_clase`), por el
+/// servidor de PinDesk. Solo con sesion y la funcion abierta.
+pub const CLASE: &str = "preguntar_a_la_clase";
+/// Todas, por su nombre.
+pub const NOMBRES: [&str; 9] = [
+    CREAR, EDITAR, LEER, PDF, PLANO, PYTHON, JUNTAR, DOCUMENTO, CLASE,
+];
 
 /// Lo más largo que puede ser un archivo creado (letras).
 pub const MAX_CONTENIDO: usize = 400_000;
@@ -73,9 +86,11 @@ pub const EXTENSIONES: &[&str] = &[
     "yaml", "yml",
 ];
 
-/// Si `nombre` es una de las siete.
+/// Si `nombre` es una de las de crear archivos, o de las de los planos
+/// ([`al_plano`]: preguntar al plano y mirar una zona), que van por el mismo
+/// camino (su resultado y su captura, al chat).
 pub fn es_artefacto(nombre: &str) -> bool {
-    NOMBRES.contains(&nombre.trim())
+    NOMBRES.contains(&nombre.trim()) || al_plano::NOMBRES.contains(&nombre.trim())
 }
 
 /// Si un archivo del chat se puede leer o editar como texto (lo creable y los
@@ -135,6 +150,22 @@ pub enum Pedido {
         papel: Papel,
         horizontal: bool,
     },
+    /// Un documento de Office o PDF hecho en la nube: `pedido` lo dice
+    /// todo; `archivos` del chat (de texto) van de contexto.
+    Documento {
+        tipos: Vec<String>,
+        pedido: String,
+        nombre: Option<String>,
+        archivos: Vec<String>,
+    },
+    /// Preguntar a un plano o modelo, o mirar una zona de el ([`al_plano`]).
+    AlPlano(al_plano::Pedido),
+    /// Una pregunta a una clase grabada (`clase` `None`: la ultima del
+    /// chat), contestada con sus minutos.
+    Clase {
+        clase: Option<String>,
+        pregunta: String,
+    },
 }
 
 impl Pedido {
@@ -148,6 +179,10 @@ impl Pedido {
             Pedido::Plano { .. } => PLANO,
             Pedido::Python { .. } => PYTHON,
             Pedido::Juntar { .. } => JUNTAR,
+            Pedido::Documento { .. } => DOCUMENTO,
+            Pedido::Clase { .. } => CLASE,
+            Pedido::AlPlano(al_plano::Pedido::Preguntar { .. }) => al_plano::PREGUNTAR,
+            Pedido::AlPlano(al_plano::Pedido::Mirar { .. }) => al_plano::MIRAR,
         }
     }
 }
@@ -320,10 +355,19 @@ Las imagenes, en data: o https.",
         },
         Esquema {
             nombre: PLANO,
+            // Las convenciones de una planta (12-nov-2026, Android v0.206).
             descripcion: "Dibuja un plano tecnico (plantas, cortes, detalles, terrenos) y lo deja en el chat como DXF, que se abre en \
-el visor de planos y en cualquier programa de CAD. Coordenadas en las unidades elegidas, Y hacia arriba. \
-Muros con polilineas o rectangulos, puertas con arcos, cotas con «cota» y textos con «texto». \
-Usa capas (MUROS, PUERTAS, COTAS, TEXTOS…).",
+el visor de planos y en cualquier programa de CAD; te devuelve sus medidas y una captura para revisarlo. \
+Coordenadas reales en las «unidades» (por omision metros), X a la derecha, Y hacia ARRIBA, el (0,0) en la \
+esquina exterior de abajo a la izquierda. Convenciones de una planta en metros: muros exteriores de 0.25-0.30 \
+de grosor e interiores de 0.10-0.15, cada muro como «rectangulo» (esquina + tam) o dos lineas paralelas, \
+que se tocan en las esquinas sin dejar rendijas; puertas de 0.80-0.90 (0.70 en banos) como hueco en el muro, \
+con su hoja (linea) y su barrido («arco» de radio = ancho de la puerta, 90 grados, hacia dentro del ambiente); \
+ventanas de 1.00-1.80 como hueco con dos o tres lineas paralelas dentro del muro; el nombre y el area de cada \
+ambiente («Dormitorio 1 · 12.0 m2») con «texto» de altura 0.20-0.25 en su centro; «cota» para el largo y el \
+ancho totales y los de cada ambiente, con «separacion» de 0.6-1.0 por fuera. Capas: MUROS, PUERTAS, VENTANAS, \
+TEXTOS, COTAS (y MOBILIARIO si lo hay). Manda el plano entero en una llamada; para corregirlo, vuelve a \
+mandarlo entero con el mismo nombre.",
             parametros: objeto(
                 json!({
                     "nombre": texto("Nombre del plano: «planta-casa.dxf».", Some(80)),
@@ -356,6 +400,37 @@ Usa capas (MUROS, PUERTAS, COTAS, TEXTOS…).",
                     },
                 }),
                 &["nombre", "entidades"],
+            ),
+        },
+        Esquema {
+            nombre: DOCUMENTO,
+            descripcion: "Crea un archivo de Office o PDF de verdad (Excel .xlsx con formulas y formato, Word .docx, PowerPoint .pptx, \
+PDF) en la nube de PinDesk, con las herramientas de documentos de Claude, y lo deja en el chat. Para \
+«hazme un Excel con el presupuesto», «un PowerPoint de la clase», «un Word con el informe». En «pedido» \
+pon TODO lo que debe llevar (datos, secciones, diapositivas, estilo): quien lo hace no ve el chat. Tarda \
+1-3 minutos. Si contesta que la nube no esta disponible, hazlo con ejecutar_python (openpyxl, \
+python-docx, python-pptx, fpdf2).",
+            parametros: objeto(
+                json!({
+                    "tipo": {"type": "string", "enum": documento::TIPOS},
+                    "pedido": texto("Lo que tiene que llevar el documento, completo y concreto.", Some(documento::MAX_PEDIDO)),
+                    "nombre": texto("Nombre del archivo: «presupuesto-2027.xlsx».", Some(80)),
+                    "archivos": lista_de_textos("Archivos de texto del chat que van de contexto (por su nombre)", 10),
+                }),
+                &["tipo", "pedido"],
+            ),
+        },
+        Esquema {
+            nombre: CLASE,
+            descripcion: "Contesta una pregunta sobre una clase o reunion grabada y pasada a texto, con su memoria (resumen por \
+secciones con minutos) y la transcripcion: «¿que dijo el profe del examen?», «¿en que minuto explico \
+las derivadas?». Devuelve la respuesta con los minutos [m:ss] exactos. Sin «clase», la ultima del chat.",
+            parametros: objeto(
+                json!({
+                    "pregunta": texto("La pregunta, con las palabras del usuario.", Some(2_000)),
+                    "clase": texto("La grabacion por su nombre o fecha (opcional).", Some(120)),
+                }),
+                &["pregunta"],
             ),
         },
     ]
@@ -454,7 +529,7 @@ pub fn extension(n: &str) -> String {
     }
 }
 
-/// **Valida una llamada** de una de las siete. `Err`: el motivo, para que el
+/// **Valida una llamada** de una de las de crear. `Err`: el motivo, para que el
 /// modelo se corrija.
 pub fn validar(nombre: &str, a: &Map<String, Value>) -> Result<Pedido, String> {
     match nombre.trim() {
@@ -632,6 +707,40 @@ pub fn validar(nombre: &str, a: &Map<String, Value>) -> Result<Pedido, String> {
                 horizontal: si_no(a, "horizontal"),
             })
         }
+        DOCUMENTO => {
+            let n = cadena(a, "nombre").map(str::trim).filter(|s| !s.is_empty());
+            let tipo = cadena(a, "tipo")
+                .map(str::to_string)
+                .or_else(|| n.map(extension))
+                .map(|t| t.trim().trim_start_matches('.').to_lowercase())
+                .map(|t| match t.as_str() {
+                    "excel" => "xlsx".to_string(),
+                    "word" => "docx".to_string(),
+                    "powerpoint" | "ppt" => "pptx".to_string(),
+                    _ => t,
+                })
+                .filter(|t| documento::TIPOS.contains(&t.as_str()))
+                .ok_or_else(|| format!("«tipo» tiene que ser {}", documento::TIPOS.join(", ")))?;
+            let pedido = cadena(a, "pedido").map(str::trim).unwrap_or("");
+            if pedido.is_empty() {
+                return Err("falta «pedido»: todo lo que debe llevar el documento".into());
+            }
+            if pedido.chars().count() > documento::MAX_PEDIDO {
+                return Err(format!(
+                    "«pedido» pasa de {} letras: resume",
+                    documento::MAX_PEDIDO
+                ));
+            }
+            Ok(Pedido::Documento {
+                nombre: n.map(|n| nombre_limpio(n, Some(&tipo))),
+                tipos: vec![tipo],
+                pedido: pedido.to_string(),
+                archivos: textos(a, "archivos").into_iter().take(10).collect(),
+            })
+        }
+        otro if al_plano::NOMBRES.contains(&otro) => {
+            al_plano::validar(otro, a).map(Pedido::AlPlano)
+        }
         otro => Err(format!("la herramienta «{otro}» no es de crear archivos")),
     }
 }
@@ -717,9 +826,9 @@ Comprueba que las medidas son las pedidas; para cambiarlo, vuelve a llamar a cre
         if reemplazado { "Reemplazado" } else { "Creado" },
         dxf::resumen(plano),
         if captura {
-            " Va adjunto el plano dibujado: revisa que se vea bien."
+            format!(" {}", en_vivo::leyenda_del_plano(plano))
         } else {
-            ""
+            String::new()
         }
     )
 }

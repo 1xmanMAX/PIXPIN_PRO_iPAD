@@ -62,6 +62,25 @@ pub struct AjustesMac {
     pub asistente_documentos_a_la_nube: String,
     /// Lo dicho al microfono se deja en la caja para repasarlo.
     pub asistente_revisar_lo_dicho: bool,
+    /// `clasico` o `aurora` (`estilo_color`, Windows 1dd16971, Android 0.220):
+    /// el estilo de color de las ventanas.
+    #[uniffi(default = "clasico")]
+    pub estilo_color: String,
+    /// **Ajustes › Voz, la llamada con IA** (seccion `[llamada]`, Windows
+    /// 488649b4): con que voz habla (vacio, la automatica; si no, el
+    /// identificador de una voz del Mac), interrumpirla hablandole encima y
+    /// cuanto cuesta (0 baja, 1 normal, 2 alta), adelantar la respuesta en la
+    /// pausa y las muletillas si tarda.
+    #[uniffi(default = "")]
+    pub llamada_voz: String,
+    #[uniffi(default = true)]
+    pub llamada_interrumpir: bool,
+    #[uniffi(default = 1)]
+    pub llamada_sensibilidad: u8,
+    #[uniffi(default = true)]
+    pub llamada_adelantar: bool,
+    #[uniffi(default = true)]
+    pub llamada_muletillas: bool,
 }
 
 /// Los rangos de la ventana de Windows (`ventana_ajustes.rs`): lo de fuera
@@ -155,6 +174,16 @@ impl From<&ajustes::Ajustes> for AjustesMac {
             asistente_pensar: a.asistente.pensar,
             asistente_documentos_a_la_nube: a.asistente.documentos_a_la_nube.clone(),
             asistente_revisar_lo_dicho: a.asistente.revisar_lo_dicho,
+            estilo_color: match a.estilo_color {
+                ajustes::EstiloColor::Aurora => "aurora",
+                ajustes::EstiloColor::Clasico => "clasico",
+            }
+            .into(),
+            llamada_voz: a.llamada.voz.clone(),
+            llamada_interrumpir: a.llamada.interrumpir,
+            llamada_sensibilidad: a.llamada.sensibilidad.min(2),
+            llamada_adelantar: a.llamada.adelantar,
+            llamada_muletillas: a.llamada.muletillas,
         }
     }
 }
@@ -217,6 +246,15 @@ impl AjustesMac {
         a.asistente.pensar = self.asistente_pensar;
         a.asistente.documentos_a_la_nube = self.asistente_documentos_a_la_nube.clone();
         a.asistente.revisar_lo_dicho = self.asistente_revisar_lo_dicho;
+        a.estilo_color = match self.estilo_color.as_str() {
+            "aurora" => ajustes::EstiloColor::Aurora,
+            _ => ajustes::EstiloColor::Clasico,
+        };
+        a.llamada.voz = self.llamada_voz.clone();
+        a.llamada.interrumpir = self.llamada_interrumpir;
+        a.llamada.sensibilidad = self.llamada_sensibilidad.min(2);
+        a.llamada.adelantar = self.llamada_adelantar;
+        a.llamada.muletillas = self.llamada_muletillas;
         Ok(())
     }
 }

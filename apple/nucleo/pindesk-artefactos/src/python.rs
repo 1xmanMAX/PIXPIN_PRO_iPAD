@@ -32,8 +32,12 @@ pub const MAX_CODIGO: usize = 200_000;
 /// par de minutos).
 pub const TOPE_SEGUNDOS: u64 = 240;
 /// Cuanto se queda vivo el navegador de Python sin uso (Python ya cargado:
-/// la segunda vez va al momento).
-pub const VIVO_SIN_USO_SEGUNDOS: u64 = 600;
+/// la segunda vez va al momento). Dos minutos (9-nov-2026; eran diez): un
+/// WebView2 con Pyodide cargado son cientos de MB, y el asistente que corre
+/// varios programas seguidos los corre dentro de ese rato.
+pub const VIVO_SIN_USO_SEGUNDOS: u64 = 120;
+/// Lo mismo en modo cuidadoso (4 GB o menos, o nivel Ligero).
+pub const VIVO_SIN_USO_CUIDADOSO_SEGUNDOS: u64 = 60;
 
 /// **La pagina que corre Python**: carga Pyodide del [`CDN`], recibe el
 /// pedido por `chrome.webview` (un JSON de [`pedido`]), escribe las

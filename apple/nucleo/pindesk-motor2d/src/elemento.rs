@@ -429,6 +429,13 @@ pub struct Extras {
     /// La pauta impresa de la hoja (`pauta`).
     #[serde(default)]
     pub pauta: PautaHoja,
+    /// **La pauta fina** (`tipoDePauta`, Android 0.214): la clave de una de
+    /// las 28 de `pautas_de_hoja::TipoPauta` (o una que no se conoce, de un
+    /// PinDesk mas nuevo, que se conserva tal cual). `pauta` lleva la de
+    /// siempre mas parecida para quien no la entienda. `None` con las cuatro
+    /// de siempre.
+    #[serde(default)]
+    pub tipo_de_pauta: Option<String>,
     /// **El id de TEXTO con el que este elemento entro o salio del fichero**
     /// (`id` de Excalidraw).
     ///
@@ -505,7 +512,105 @@ pub struct Extras {
     /// `nube_revision`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nube: Option<f32>,
+    /// La caja de un trazo a mano, ya medida (ver [`CajaHecha`]). No es del
+    /// documento: ni se guarda ni cuenta al comparar.
+    #[serde(skip)]
+    pub caja_hecha: CajaHecha,
 }
+
+/// **La caja de un trazo a mano, medida una vez.**
+///
+/// `Elemento::caja` de un lapiz o un resaltador recorre todos sus puntos, y
+/// la caja se pide sin parar: al mirar que hay bajo el raton (por cada
+/// elemento, en cada aviso), al recortar lo que no se ve, al sacar la caja de
+/// lo elegido en cada paso de un arrastre. Con unos cientos de trazos de
+/// quinientos puntos, eso es recorrer cien mil puntos por aviso del raton
+/// para obtener siempre lo mismo.
+///
+/// Se guarda con un **sello** de lo que la decide —la version del elemento,
+/// cuantos puntos tiene, el primero, el ultimo y el grosor—; si el sello no
+/// casa, se mide otra vez. El sello lleva los extremos ademas de la version
+/// para no depender de que quien cambie los puntos se acuerde de `tocar()`:
+/// mover, estirar o alargar un trazo cambia sus extremos o su cuenta.
+///
+/// Va con atomos y no con `Cell` para que `Elemento` siga pudiendo cruzar de
+/// hilo y compartirse (`Sync`). No hay carrera que importe: cambiar un trazo
+/// exige tenerlo en exclusiva, asi que dos hilos que midan a la vez miden lo
+/// mismo y escriben lo mismo; y el sello se escribe el ultimo.
+#[derive(Default)]
+pub struct CajaHecha {
+    /// 0 = nada guardado. Si no, el sello de lo medido.
+    sello: std::sync::atomic::AtomicU64,
+    /// `x0` y `y0`, y `x1` y `y1`, bit a bit.
+    desde: std::sync::atomic::AtomicU64,
+    hasta: std::sync::atomic::AtomicU64,
+}
+
+impl CajaHecha {
+    fn leer(&self, sello: u64) -> Option<(f32, f32, f32, f32)> {
+        use std::sync::atomic::Ordering::Acquire;
+        if self.sello.load(Acquire) != sello {
+            return None;
+        }
+        let (a, b) = (self.desde.load(Acquire), self.hasta.load(Acquire));
+        Some((
+            f32::from_bits((a >> 32) as u32),
+            f32::from_bits(a as u32),
+            f32::from_bits((b >> 32) as u32),
+            f32::from_bits(b as u32),
+        ))
+    }
+
+    fn guardar(&self, sello: u64, c: (f32, f32, f32, f32)) {
+        use std::sync::atomic::Ordering::Release;
+        // El sello viejo fuera ANTES de tocar la caja: quien lea a medias no
+        // puede encontrar un sello que case con una caja a medio escribir.
+        self.sello.store(0, Release);
+        self.desde
+            .store((c.0.to_bits() as u64) << 32 | c.1.to_bits() as u64, Release);
+        self.hasta
+            .store((c.2.to_bits() as u64) << 32 | c.3.to_bits() as u64, Release);
+        self.sello.store(sello, Release);
+    }
+}
+
+impl Clone for CajaHecha {
+    /// La copia de un trazo mide lo mismo: se lleva lo ya medido.
+    fn clone(&self) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering::Acquire};
+        let sello = self.sello.load(Acquire);
+        let (desde, hasta) = (self.desde.load(Acquire), self.hasta.load(Acquire));
+        // Si alguien estaba escribiendo a la vez, la copia nace sin nada.
+        let sello = if self.sello.load(Acquire) == sello {
+            sello
+        } else {
+            0
+        };
+        Self {
+            sello: AtomicU64::new(sello),
+            desde: AtomicU64::new(desde),
+            hasta: AtomicU64::new(hasta),
+        }
+    }
+}
+
+impl PartialEq for CajaHecha {
+    /// Dos elementos son iguales tengan o no la caja medida: es una memoria,
+    /// no un dato.
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for CajaHecha {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CajaHecha")
+    }
+}
+
+/// A partir de cuantos puntos compensa guardar la caja de un trazo: por
+/// debajo, medirla cuesta lo que mirar el sello.
+const PUNTOS_PARA_GUARDAR_LA_CAJA: usize = 24;
 
 /// **El recorte de una imagen** (`crop` de Excalidraw).
 ///
@@ -594,6 +699,8 @@ impl Extras {
             degradado: None,
             // Ni la nube: viaja en las suyas (`nubeRadio`, `nubeBase`).
             nube: None,
+            // Ni la pauta fina: viaja en su clave (`tipoDePauta`).
+            tipo_de_pauta: None,
             ..self.clone()
         } == Extras::default()
     }
@@ -747,6 +854,18 @@ impl Default for Elemento {
     }
 }
 
+/// **La caja de unos puntos en una sola pasada** (rendimiento, 8-nov-2026):
+/// antes eran cuatro recorridos de los puntos por caja, y la caja de cada
+/// trazo se pide al recortar lo que no se ve y al mirar que hay bajo el
+/// raton. Lo mismo que los cuatro `fold` de `min`/`max`, tambien con un NaN
+/// (`f32::min`/`max` se quedan con el otro).
+pub fn caja_de_puntos(puntos: &[Punto2]) -> (f32, f32, f32, f32) {
+    puntos.iter().fold(
+        (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
+        |(x0, y0, x1, y1), p| (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y)),
+    )
+}
+
 fn relleno_solido() -> EstiloRelleno {
     EstiloRelleno::Solido
 }
@@ -790,12 +909,25 @@ impl Elemento {
                     } => self.grosor * crate::tinta::FACTOR_VARIABLE / 2.0,
                     _ => self.grosor / 2.0,
                 };
-                (
-                    puntos.iter().map(|p| p.x).fold(f32::MAX, f32::min) - mitad,
-                    puntos.iter().map(|p| p.y).fold(f32::MAX, f32::min) - mitad,
-                    puntos.iter().map(|p| p.x).fold(f32::MIN, f32::max) + mitad,
-                    puntos.iter().map(|p| p.y).fold(f32::MIN, f32::max) + mitad,
-                )
+                // Un trazo a mano largo: su caja, de la memoria si sigue
+                // valiendo (ver `CajaHecha`). Las rectas, flechas y cotas
+                // tienen dos puntos o un punado y no pasan por aqui.
+                let a_mano = matches!(
+                    self.figura,
+                    Figura::Lapiz { .. } | Figura::Resaltador { .. }
+                ) && puntos.len() >= PUNTOS_PARA_GUARDAR_LA_CAJA;
+                if !a_mano {
+                    let (x0, y0, x1, y1) = caja_de_puntos(puntos);
+                    return (x0 - mitad, y0 - mitad, x1 + mitad, y1 + mitad);
+                }
+                let sello = self.sello_de_la_caja(puntos, mitad);
+                if let Some(c) = self.extras.caja_hecha.leer(sello) {
+                    return c;
+                }
+                let (x0, y0, x1, y1) = caja_de_puntos(puntos);
+                let c = (x0 - mitad, y0 - mitad, x1 + mitad, y1 + mitad);
+                self.extras.caja_hecha.guardar(sello, c);
+                c
             }
             // **La caja del trozo que se ve, no la del ovalo del que salio.**
             // Un arco guarda el ovalo entero y aparte su tramo, asi que con
@@ -823,14 +955,29 @@ impl Elemento {
             // `height` del movil son los de su contorno encontrado, y si se
             // usaran aqui un anillo recortado se seleccionaria por un
             // rectangulo que no toca. Se mide lo que de verdad hay pintado.
-            Figura::Region { contorno, .. } if !contorno.is_empty() => (
-                contorno.iter().map(|p| p.x).fold(f32::MAX, f32::min),
-                contorno.iter().map(|p| p.y).fold(f32::MAX, f32::min),
-                contorno.iter().map(|p| p.x).fold(f32::MIN, f32::max),
-                contorno.iter().map(|p| p.y).fold(f32::MIN, f32::max),
-            ),
+            Figura::Region { contorno, .. } if !contorno.is_empty() => caja_de_puntos(contorno),
             _ => (self.x, self.y, self.x + self.ancho, self.y + self.alto),
         }
+    }
+
+    /// El sello de lo que decide la caja de un trazo a mano (ver
+    /// [`CajaHecha`]). Nunca 0, que es «nada guardado».
+    fn sello_de_la_caja(&self, puntos: &[Punto2], mitad: f32) -> u64 {
+        #[inline]
+        fn mezclar(h: u64, v: u64) -> u64 {
+            (h ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
+        }
+        let par = |p: &Punto2| (p.x.to_bits() as u64) << 32 | p.y.to_bits() as u64;
+        let (primero, ultimo) = (&puntos[0], &puntos[puntos.len() - 1]);
+        let mut h = mezclar(0x243F_6A88_85A3_08D3, self.version as u64);
+        h = mezclar(h, puntos.len() as u64);
+        h = mezclar(h, mitad.to_bits() as u64);
+        h = mezclar(h, par(primero));
+        h = mezclar(h, par(ultimo));
+        // Y uno de en medio: un trazo que se cierra sobre si mismo acaba
+        // donde empezo.
+        h = mezclar(h, par(&puntos[puntos.len() / 2]));
+        h | 1
     }
 
     /// Mueve el elemento. Con puntos propios se mueven los puntos: si solo se
@@ -913,6 +1060,147 @@ impl Elemento {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Un trazo a mano largo, de los que guardan su caja.
+    fn garabato(n: usize, con_opciones: bool) -> Elemento {
+        let puntos: Vec<Punto2> = (0..n)
+            .map(|i| {
+                let t = i as f32 * 0.37;
+                Punto2::nuevo(
+                    100.0 + t * 3.0 + 40.0 * t.sin(),
+                    80.0 + 55.0 * (t * 1.3).cos(),
+                )
+            })
+            .collect();
+        Elemento {
+            figura: Figura::Lapiz {
+                puntos,
+                presiones: vec![],
+                opciones: con_opciones.then(Default::default),
+            },
+            grosor: 2.0,
+            ..Default::default()
+        }
+    }
+
+    /// La caja midiendo de nuevo, sin memoria: lo que `caja()` tiene que dar.
+    fn caja_a_pelo(e: &Elemento) -> (f32, f32, f32, f32) {
+        let (puntos, mitad) = match &e.figura {
+            Figura::Lapiz {
+                puntos,
+                opciones: Some(_),
+                ..
+            } => (puntos, e.grosor * crate::tinta::FACTOR_VARIABLE / 2.0),
+            Figura::Lapiz { puntos, .. } | Figura::Resaltador { puntos } => {
+                (puntos, e.grosor / 2.0)
+            }
+            _ => unreachable!("solo trazos a mano"),
+        };
+        let (x0, y0, x1, y1) = caja_de_puntos(puntos);
+        (x0 - mitad, y0 - mitad, x1 + mitad, y1 + mitad)
+    }
+
+    fn puntos_de(e: &mut Elemento) -> &mut Vec<Punto2> {
+        match &mut e.figura {
+            Figura::Lapiz { puntos, .. } | Figura::Resaltador { puntos } => puntos,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn la_caja_guardada_de_un_trazo_es_siempre_la_que_saldria_midiendo() {
+        for con_opciones in [false, true] {
+            let mut e = garabato(300, con_opciones);
+            // Dos veces seguidas: la segunda sale de la memoria.
+            assert_eq!(e.caja(), caja_a_pelo(&e));
+            assert_eq!(e.caja(), caja_a_pelo(&e));
+            // Moverlo.
+            e.mover(13.0, -7.5);
+            assert_eq!(e.caja(), caja_a_pelo(&e));
+            // Alargarlo, como al dibujar: un punto fuera de la caja de antes.
+            puntos_de(&mut e).push(Punto2::nuevo(5000.0, -300.0));
+            e.tocar();
+            assert_eq!(e.caja(), caja_a_pelo(&e));
+            // Cambiar los puntos SIN `tocar()` (quien lo hace mal): el sello
+            // lleva los extremos y la cuenta, y lo nota igual.
+            for p in puntos_de(&mut e).iter_mut() {
+                p.x *= 2.0;
+                p.y = p.y * 0.5 + 9.0;
+            }
+            assert_eq!(e.caja(), caja_a_pelo(&e), "estirado sin tocar()");
+            puntos_de(&mut e).truncate(120);
+            assert_eq!(e.caja(), caja_a_pelo(&e), "recortado sin tocar()");
+            // El grosor ensancha la caja.
+            e.grosor = 9.0;
+            assert_eq!(e.caja(), caja_a_pelo(&e));
+            // Y el resaltador, que comparte camino.
+            let puntos = std::mem::take(puntos_de(&mut e));
+            e.figura = Figura::Resaltador { puntos };
+            e.tocar();
+            assert_eq!(e.caja(), caja_a_pelo(&e));
+        }
+    }
+
+    #[test]
+    fn la_caja_guardada_viaja_con_la_copia_y_no_cuenta_al_comparar_ni_al_guardar() {
+        let e = garabato(200, true);
+        let sin_medir = e.clone();
+        let c = e.caja();
+        // Medido contra sin medir: el mismo elemento.
+        assert_eq!(e, sin_medir);
+        // La copia de uno ya medido da lo mismo, y cambiarla no toca al otro.
+        let mut copia = e.clone();
+        assert_eq!(copia.caja(), c);
+        copia.mover(100.0, 0.0);
+        assert_eq!(copia.caja().0, c.0 + 100.0);
+        assert_eq!(e.caja(), c);
+        // No va al fichero.
+        let json = serde_json::to_string(&e).expect("serializa");
+        assert!(!json.contains("caja_hecha"), "{json}");
+        let vuelta: Elemento = serde_json::from_str(&json).expect("se relee");
+        assert_eq!(vuelta.caja(), c);
+    }
+
+    #[test]
+    fn un_elemento_se_puede_compartir_entre_hilos_con_su_caja_guardada() {
+        fn exige<T: Send + Sync>() {}
+        exige::<Elemento>();
+        let e = std::sync::Arc::new(garabato(400, true));
+        let esperada = caja_a_pelo(&e);
+        let hilos: Vec<_> = (0..4)
+            .map(|_| {
+                let e = e.clone();
+                std::thread::spawn(move || (0..200).all(|_| e.caja() == esperada))
+            })
+            .collect();
+        for h in hilos {
+            assert!(h.join().expect("el hilo acaba"));
+        }
+    }
+
+    #[test]
+    fn un_trazo_corto_y_lo_que_no_es_tinta_no_guardan_nada() {
+        let corto = garabato(PUNTOS_PARA_GUARDAR_LA_CAJA - 1, true);
+        assert_eq!(corto.caja(), caja_a_pelo(&corto));
+        assert_eq!(
+            corto
+                .extras
+                .caja_hecha
+                .sello
+                .load(std::sync::atomic::Ordering::Relaxed),
+            0
+        );
+        let largo = garabato(PUNTOS_PARA_GUARDAR_LA_CAJA, true);
+        largo.caja();
+        assert_ne!(
+            largo
+                .extras
+                .caja_hecha
+                .sello
+                .load(std::sync::atomic::Ordering::Relaxed),
+            0
+        );
+    }
 
     fn lapiz() -> Elemento {
         Elemento {
@@ -998,6 +1286,28 @@ mod pruebas {
         assert_eq!(p[0], Punto2::nuevo(110.0, -10.0));
         assert_eq!(p[2], Punto2::nuevo(120.0, 40.0));
         assert_eq!(e.caja().0, 108.0);
+    }
+
+    #[test]
+    fn la_caja_de_una_pasada_es_la_de_los_cuatro_recorridos() {
+        let puntos = [
+            Punto2::nuevo(3.0, -2.0),
+            Punto2::nuevo(-7.5, 4.0),
+            Punto2::nuevo(1.0, 9.25),
+            Punto2::nuevo(f32::NAN, 0.5),
+        ];
+        let antes = (
+            puntos.iter().map(|p| p.x).fold(f32::MAX, f32::min),
+            puntos.iter().map(|p| p.y).fold(f32::MAX, f32::min),
+            puntos.iter().map(|p| p.x).fold(f32::MIN, f32::max),
+            puntos.iter().map(|p| p.y).fold(f32::MIN, f32::max),
+        );
+        assert_eq!(caja_de_puntos(&puntos), antes);
+        assert_eq!(caja_de_puntos(&puntos), (-7.5, -2.0, 3.0, 9.25));
+        assert_eq!(
+            caja_de_puntos(&[]),
+            (f32::MAX, f32::MAX, f32::MIN, f32::MIN)
+        );
     }
 
     #[test]

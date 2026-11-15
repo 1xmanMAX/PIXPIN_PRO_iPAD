@@ -1,0 +1,23 @@
+# Compilacion cruzada para Android. Los enlazadores del NDK se buscan en el
+# PATH (compilar-android.sh agrega $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/<host>/bin);
+# cualquier valor se pisa con CARGO_TARGET_<TRIPLE>_LINKER.
+#
+# API minima 24 (Android 7.0), como la app. Paginas de 16 KB (Android 15+).
+# El baseline de x86-64 para Windows lo pone el .cargo/config.toml de la raiz,
+# que Cargo tambien lee al compilar desde aqui.
+
+[target.aarch64-linux-android]
+linker = "aarch64-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+linker = "armv7a-linux-androideabi24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+linker = "x86_64-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.i686-linux-android]
+linker = "i686-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

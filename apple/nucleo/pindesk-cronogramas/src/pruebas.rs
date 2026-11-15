@@ -1,6 +1,10 @@
 //! Las pruebas de Android (`ObraTest.kt`), con sus mismas muestras (en
 //! `muestras/`), y alguna mas: el 850, el arbol con subcapitulos, las claves
-//! de los catalogos.
+//! de los catalogos. Las de la norma FIEBDC-3/2024 (`Bc3NormaTest.kt`), en
+//! [`norma`].
+
+mod gantt;
+mod norma;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -13,6 +17,7 @@ const XER: &[u8] = include_bytes!("../muestras/obra.xer");
 const XML: &[u8] = include_bytes!("../muestras/casa.xml");
 const BC3: &[u8] = include_bytes!("../muestras/vivienda.bc3");
 const BC3_850: &[u8] = include_bytes!("../muestras/reforma-850.bc3");
+const BC3_2024: &[u8] = include_bytes!("../muestras/certificacion-2024.bc3");
 
 fn catalogos() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../pindesk-store/i18n")
@@ -20,10 +25,10 @@ fn catalogos() -> PathBuf {
 
 /// Un catalogo leido a lo bruto: `clave = valor` en una linea (los de
 /// `obra-` son asi).
-struct Catalogo(HashMap<String, String>, String);
+pub(super) struct Catalogo(HashMap<String, String>, String);
 
 impl Catalogo {
-    fn de(etiqueta: &str) -> Catalogo {
+    pub(super) fn de(etiqueta: &str) -> Catalogo {
         let texto = std::fs::read_to_string(catalogos().join(etiqueta).join("main.ftl")).unwrap();
         let mapa = texto
             .lines()
@@ -80,14 +85,34 @@ fn primavera_xer() {
     // El resumen va de la primera a la ultima de sus actividades.
     assert_eq!(est.inicio, exc.inicio);
     assert_eq!(est.fin, hito.fin);
-    let html = pagina::cronograma(&p, &es);
+    let html = pagina::cronograma_con_hoy(&p, &es, None);
     assert!(html.contains("Vaciado de zapatas"));
-    assert!(html.contains("class=\"barra\""));
-    assert!(html.contains("class=\"rombo\""));
-    assert!(!html.contains("<script"));
-    assert!(html.contains("3 actividades"), "{html}");
-    assert!(html.contains("10 días"));
-    assert!(html.contains(">ene 26<"));
+    // La Gantt: la barra critica, el rombo del hito, la fase y un camino por
+    // vinculo (A1000 → A1010, A1010 CC M100).
+    assert!(html.contains("class=\"b c\""));
+    assert!(html.contains("class=\"hi"));
+    assert!(html.contains("class=\"rs\""));
+    let fl = html.split(r#"class="fl"#).count() - 1;
+    assert!(fl >= 1, "{html}");
+    let caminos: usize = html
+        .match_indices(r#"<path d=""#)
+        .filter_map(|(i, _)| {
+            let resto = &html[i + 9..];
+            let fin = resto.find('"')?;
+            resto[fin..]
+                .starts_with(r#"" class="fl"#)
+                .then(|| resto[..fin].matches('M').count())
+        })
+        .sum();
+    assert_eq!(caminos, 2, "{html}");
+    // El unico guion, el de alejar y anotar.
+    assert_eq!(html.matches("<script").count(), 1);
+    assert!(html.contains("2 actividades · 1 hito · 1 fase"), "{html}");
+    assert!(html.contains("<b>10 días</b>"), "{html}");
+    // Escala por dias: el lunes con su fecha y las letras de los dias.
+    assert!(html.contains(">L</text>") && html.contains(">D</text>"));
+    // Sin calendario del archivo, sabado y domingo en gris.
+    assert!(html.contains("class=\"nl\""));
 }
 
 #[test]
@@ -196,7 +221,7 @@ fn un_bc3_en_850_con_subcapitulos_y_coma_decimal() {
         html.contains(">02.01<") && html.contains(">02.01.01<"),
         "{html}"
     );
-    assert!(html.contains("Presupuesto BC3"));
+    assert!(html.contains("Presupuesto · BC3"));
     assert!(!html.contains("Certificación"));
     // Caso negativo: un BC3 sin raiz.
     assert_eq!(
@@ -218,6 +243,12 @@ fn los_numeros_con_sus_miles() {
 fn por_nombre() {
     assert!(crate::se_lee("Obra.XER") && crate::se_lee("c:\\a.b\\p.bc3"));
     assert!(crate::es_cronograma("plan.mpp") && !crate::se_lee("plan.mpp"));
+    // Los originales de MS Project no se leen aqui (Android usa MPXJ, Java):
+    // piden guardarse como XML.
+    for n in ["plan.mpp", "plantilla.MPT", "viejo.mpx"] {
+        assert!(crate::es_cronograma(n) && !crate::se_lee(n), "{n}");
+        assert_eq!(crate::leer(b"", n), Err(NoSeLee::Mpp), "{n}");
+    }
     assert!(!crate::se_lee("casa.xml") && !crate::se_lee("bc3"));
 }
 
@@ -265,6 +296,9 @@ fn escribir_las_paginas() {
     };
     let dir = PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // La hoja del estilo «Aurora», para verlas tambien con el (la pone el
+    // visor de HTML encima de la pagina).
+    std::fs::write(dir.join("hoja-aurora.css"), pagina::hoja_aurora()).unwrap();
     let idioma = std::env::var("PINDESK_OBRA_IDIOMA").unwrap_or_else(|_| "es-ES".into());
     let t = Catalogo::de(&idioma);
     let mut muestras: Vec<(String, Vec<u8>)> = vec![
@@ -272,6 +306,7 @@ fn escribir_las_paginas() {
         ("casa.xml".into(), XML.to_vec()),
         ("vivienda.bc3".into(), BC3.to_vec()),
         ("reforma-850.bc3".into(), BC3_850.to_vec()),
+        ("certificacion-2024.bc3".into(), BC3_2024.to_vec()),
     ];
     if let Some(extra) = std::env::var_os("PINDESK_OBRA_EXTRA") {
         for e in std::fs::read_dir(extra).unwrap() {
@@ -280,8 +315,170 @@ fn escribir_las_paginas() {
             muestras.push((n, std::fs::read(&p).unwrap()));
         }
     }
+    // Los originales de Project, con `lector-project`.
+    muestras.push((
+        "obra.mpx".into(),
+        include_bytes!("../muestras/obra.mpx").to_vec(),
+    ));
     for (nombre, bytes) in muestras {
-        let o = crate::leer(&bytes, &nombre).unwrap();
+        let o = if crate::lector_project::es_original(&nombre) {
+            match crate::lector_project::leer(&bytes, &nombre) {
+                Ok(p) => Obra::Cronograma(p),
+                Err(e) => {
+                    eprintln!("{nombre}: {e:?}");
+                    continue;
+                }
+            }
+        } else {
+            crate::leer(&bytes, &nombre).unwrap()
+        };
         std::fs::write(dir.join(format!("{nombre}.html")), crate::pagina(&o, &t)).unwrap();
     }
+}
+
+/// **Archivos de obra publicos** (`MuestrasDeObraTest.kt` de Android
+/// v0.183.0): una carpeta (`PRUEBAS_MUESTRAS`) con cronogramas y
+/// presupuestos bajados de internet (los de prueba de MPXJ, de lectores de
+/// BC3…), que no van al repositorio. Pasa cada `.xer`, `.xml` de Project y
+/// `.bc3` por el lector y la pagina y escribe el resumen en `informe.txt` de
+/// esa carpeta; de cada BC3, si cuadra con el total que trae. No falla: es
+/// para mirar. Los `.mpp`, `.mpt` y `.mpx` los lee `lector-project`; los
+/// `.xer` y los `.xml` de Project, ademas del lector propio, tambien la
+/// libreria, y se apunta quien lee cada uno y si dicen lo mismo (cuantas
+/// tareas): lo que decide cual va primero en el visor (`docs/lector-project.md`).
+///
+/// `PRUEBAS_MUESTRAS=<carpeta> cargo test -p pindesk-cronogramas -- --ignored las_muestras`
+#[test]
+#[ignore]
+fn las_muestras_publicas_se_leen() {
+    let Some(dir) = std::env::var_os("PRUEBAS_MUESTRAS").map(PathBuf::from) else {
+        return;
+    };
+    fn recorrer(d: &std::path::Path, fuera: &mut Vec<PathBuf>) {
+        let Ok(l) = std::fs::read_dir(d) else {
+            return;
+        };
+        for e in l.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                recorrer(&p, fuera);
+            } else {
+                fuera.push(p);
+            }
+        }
+    }
+    let mut archivos = Vec::new();
+    recorrer(&dir, &mut archivos);
+    archivos.sort();
+    let es = Catalogo::de("es-ES");
+    let mut bien: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut mal = Vec::new();
+    let mut notas = Vec::new();
+    for f in archivos {
+        let nombre = f.file_name().unwrap().to_string_lossy().into_owned();
+        let ext = crate::extension(&nombre);
+        if !matches!(ext.as_str(), "xer" | "xml" | "bc3" | "mpp" | "mpt" | "mpx") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&f) else {
+            continue;
+        };
+        if ext == "xml" && !crate::es_xml_de_project(&bytes[..bytes.len().min(4096)]) {
+            continue;
+        }
+        let rel = f.strip_prefix(&dir).unwrap_or(&f).display().to_string();
+        if matches!(ext.as_str(), "xer" | "xml") {
+            let propio = crate::leer(&bytes, &nombre).ok();
+            let libreria = crate::lector_project::leer(&bytes, &nombre).ok();
+            let tareas = |o: &Option<Obra>| match o {
+                Some(Obra::Cronograma(p)) => Some(p.tareas.iter().filter(|t| !t.resumen).count()),
+                _ => None,
+            };
+            let quien = match (&propio, &libreria) {
+                (Some(_), Some(_)) => "los dos",
+                (Some(_), None) => "solo el propio",
+                (None, Some(_)) => "solo la libreria",
+                (None, None) => "ninguno",
+            };
+            *bien.entry(format!("{ext}: lo lee {quien}")).or_default() += 1;
+            let (a, b) = (tareas(&propio), tareas(&libreria.map(Obra::Cronograma)));
+            if a.is_some() && b.is_some() && a != b {
+                notas.push(format!("{rel}: actividades propio {a:?}, libreria {b:?}"));
+            }
+        }
+        if crate::lector_project::es_original(&nombre) {
+            match crate::lector_project::leer(&bytes, &nombre) {
+                Ok(p) => {
+                    let _ = crate::pagina(&Obra::Cronograma(p), &es);
+                    *bien.entry(ext).or_default() += 1;
+                }
+                Err(e) => mal.push(format!("{rel}: {e:?}")),
+            }
+            continue;
+        }
+        match crate::leer(&bytes, &nombre) {
+            Ok(o) => {
+                let _ = crate::pagina(&o, &es);
+                if let Obra::Presupuesto(p) = &o {
+                    let cuadra = match p.total_del_archivo {
+                        None => "el archivo no trae total".to_string(),
+                        Some(t) if p.descuadre() => format!("NO cuadra con el archivo ({t})"),
+                        Some(_) => "cuadra con el archivo".to_string(),
+                    };
+                    notas.push(format!(
+                        "BC3 {rel}: «{}», {} partidas, total {}: {cuadra}",
+                        p.titulo,
+                        p.partidas,
+                        p.raiz.importe()
+                    ));
+                }
+                *bien.entry(ext).or_default() += 1;
+            }
+            Err(NoSeLee::Mpp) => *bien.entry(format!("{ext} (no se lee aqui)")).or_default() += 1,
+            Err(e @ (NoSeLee::XerSinTareas | NoSeLee::XmlSinTareas)) => {
+                *bien.entry(format!("{ext} sin tareas")).or_default() += 1;
+                notas.push(format!("{rel}: {e:?}"));
+            }
+            Err(e) => mal.push(format!("{rel}: {e:?}")),
+        }
+    }
+    let mut informe = String::new();
+    for (k, v) in &bien {
+        informe.push_str(&format!("{k}: {v}\n"));
+    }
+    informe.push_str(&format!("\n--- no se leyeron ({})\n", mal.len()));
+    for m in &mal {
+        informe.push_str(&format!("{m}\n"));
+    }
+    informe.push_str("\n--- notas\n");
+    for n in &notas {
+        informe.push_str(&format!("{n}\n"));
+    }
+    std::fs::write(dir.join("informe.txt"), &informe).unwrap();
+    println!("{}", informe.chars().take(4000).collect::<String>());
+}
+
+#[test]
+fn aurora_lleva_las_mismas_variables_que_el_juego_de_siempre_y_no_se_imprime() {
+    use pagina::{
+        AURORA_BASE_DIA, AURORA_BASE_NOCHE, AURORA_CRONO_DIA, AURORA_CRONO_NOCHE, BASE_DIA,
+        BASE_NOCHE, CRONO_DIA, CRONO_NOCHE,
+    };
+    fn claves<'a>(m: &[(&'a str, &str)]) -> Vec<&'a str> {
+        m.iter().map(|x| x.0).collect()
+    }
+    assert_eq!(claves(AURORA_BASE_DIA), claves(BASE_DIA));
+    assert_eq!(claves(AURORA_BASE_NOCHE), claves(BASE_NOCHE));
+    assert_eq!(claves(AURORA_CRONO_DIA), claves(CRONO_DIA));
+    assert_eq!(claves(AURORA_CRONO_NOCHE), claves(CRONO_NOCHE));
+    let h = pagina::hoja_aurora();
+    assert!(
+        h.starts_with("@media screen{html:root{--papel:#eff6fa"),
+        "{h}"
+    );
+    assert!(h.contains("html:root.noche{--papel:#141d21"));
+    assert!(h.contains("html:root:not(.dia){--papel:#141d21"));
+    // Caso negativo: nada de Aurora al imprimir, ni negro de noche.
+    assert!(!h.contains("print"));
+    assert!(AURORA_BASE_NOCHE.iter().all(|(_, v)| *v != "#000000"));
 }

@@ -49,6 +49,44 @@ impl Caja {
     }
 }
 
+// ------------------------------------------------- leyendo o editando
+
+/// **Si el visor esta para leer o para editar** (11-nov-2026, el usuario:
+/// «los comentarios con el boton de comentarios sean universales y solo se
+/// puedan poner en modo de visualizacion; si esta en edicion no se pueda y
+/// desaparezca el boton de comentar»).
+///
+/// Cada visor dice en que modo esta con lo que ya tiene: el lapiz del riel
+/// o «Anotar» (la tinta), «Editar» de una hoja, escribir en una nota, el
+/// lapiz del lienzo. Ninguno puesto es leer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ModoVisor {
+    /// Mirando el documento: moverse, acercar, elegir texto, marcarlo.
+    #[default]
+    Ver,
+    /// Con una herramienta de editar puesta.
+    Editar,
+}
+
+impl ModoVisor {
+    /// `Editar` si alguna herramienta de editar del visor esta puesta.
+    pub fn de(editando: bool) -> ModoVisor {
+        if editando {
+            ModoVisor::Editar
+        } else {
+            ModoVisor::Ver
+        }
+    }
+}
+
+/// **La regla, en un solo sitio**: el boton de comentar, su tira, su lista,
+/// poner una pegatina, moverla, su menu y su minichat, solo leyendo.
+/// Editando, las que ya hay se siguen viendo, quietas: el raton es de la
+/// herramienta (un trazo encima de una pegatina es un trazo).
+pub fn se_puede_comentar(modo: ModoVisor) -> bool {
+    modo == ModoVisor::Ver
+}
+
 // ------------------------------------------------------------ la pegatina
 
 /// El radio del redondel, en pixeles logicos.
@@ -614,6 +652,16 @@ mod pruebas {
             resuelto: false,
             entradas: 0,
         }
+    }
+
+    #[test]
+    fn solo_se_comenta_leyendo() {
+        assert!(se_puede_comentar(ModoVisor::Ver));
+        assert!(se_puede_comentar(ModoVisor::default()), "se abre leyendo");
+        assert!(se_puede_comentar(ModoVisor::de(false)));
+        // Caso negativo: con una herramienta de editar puesta, no.
+        assert!(!se_puede_comentar(ModoVisor::Editar));
+        assert!(!se_puede_comentar(ModoVisor::de(true)));
     }
 
     #[test]

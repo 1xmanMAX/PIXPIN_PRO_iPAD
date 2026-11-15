@@ -85,6 +85,12 @@ pub struct Estado3d {
     pub claro: bool,
     #[serde(default = "si")]
     pub aristas: bool,
+    /// **Si la caja de seccion estaba escondida** (las tijeras, v0.203 de
+    /// Android, `pindesk_geom::corte3d`): `Some(true)` solo el corte,
+    /// `Some(false)` con la caja; `None` sin corte o de antes (se ve con el
+    /// corte y sin la caja). No cuenta en [`coincide`], como el tema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caja_oculta: Option<bool>,
 }
 
 fn si() -> bool {
@@ -684,7 +690,31 @@ mod pruebas {
             ocultos: vec!["t:Muro".into()],
             claro: false,
             aristas: true,
+            caja_oculta: None,
         }
+    }
+
+    #[test]
+    fn caja_oculta_va_y_vuelve_y_los_de_antes_no_la_traen() {
+        let mut e = estado();
+        e.caja_oculta = Some(true);
+        let texto = serde_json::to_string(&e).unwrap();
+        assert!(texto.contains("\"caja_oculta\":true"), "{texto}");
+        let vuelta: Estado3d = serde_json::from_str(&texto).unwrap();
+        assert_eq!(vuelta.caja_oculta, Some(true));
+        // Sin el campo (uno de antes): None, y sin corte no se escribe.
+        let antes: Estado3d = serde_json::from_str(
+            r#"{"objetivo":[0,0,0],"rumbo":1,"altura":0.3,"dist":100,"seccion":[0,0,0,1,1,1],"ocultos":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(antes.caja_oculta, None);
+        assert!(
+            !serde_json::to_string(&estado())
+                .unwrap()
+                .contains("caja_oculta")
+        );
+        // La misma vista con la caja a la vista o no.
+        assert!(coincide(&e, &estado()));
     }
 
     #[test]

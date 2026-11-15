@@ -92,22 +92,33 @@ impl Disponible {
             .is_some_and(|l| l.regaladas.iter().any(|r| r == id))
     }
 
-    /// **Si se ve** (en la bandeja, los menus, los atajos…). Oculta: no se
-    /// ve en absoluto y no arranca nada suyo.
+    /// Si el panel se la quito a esta cuenta (Android v0.192.0): aunque la
+    /// licencia ya no este al dia, lo quitado sigue quitado.
+    fn quitada(&self, id: &str) -> bool {
+        self.licencia
+            .as_ref()
+            .is_some_and(|l| l.quitadas.iter().any(|q| q == id))
+    }
+
+    /// **Si se ve** (en la bandeja, los menus, los atajos…). Oculta, o
+    /// quitada a esta cuenta: no se ve en absoluto y no arranca nada suyo.
     pub fn ve(&self, id: &str, ahora_ms: i64) -> bool {
-        self.todo_abierto() || self.regalada(id, ahora_ms) || self.estado(id) != Estado::Oculta
+        self.todo_abierto()
+            || (!self.quitada(id)
+                && (self.regalada(id, ahora_ms) || self.estado(id) != Estado::Oculta))
     }
 
     /// **Si se puede usar ya.** Una de Pro sin Pro se ve, pero al tocarla se
     /// ofrece Pro.
     pub fn puede(&self, id: &str, ahora_ms: i64) -> bool {
         self.todo_abierto()
-            || self.regalada(id, ahora_ms)
-            || match self.estado(id) {
-                Estado::Gratis => true,
-                Estado::Pro => self.con_pro(ahora_ms),
-                Estado::Oculta => false,
-            }
+            || (!self.quitada(id)
+                && (self.regalada(id, ahora_ms)
+                    || match self.estado(id) {
+                        Estado::Gratis => true,
+                        Estado::Pro => self.con_pro(ahora_ms),
+                        Estado::Oculta => false,
+                    }))
     }
 
     /// **Que incluye Pro**: las del catalogo que ahora son Pro (id y
@@ -177,6 +188,7 @@ mod pruebas {
             plan,
             hasta: None,
             regaladas: regaladas.iter().map(|s| s.to_string()).collect(),
+            quitadas: Vec::new(),
             bloqueada: false,
             emitida: 0,
             vence,
@@ -200,7 +212,10 @@ mod pruebas {
     fn la_restringida_sin_servidor_es_la_de_fabrica() {
         let d = Disponible::nuevo(Edicion::Restringida);
         assert!(d.ve(VISORES, 0) && d.puede(VISORES, 0));
-        assert!(d.puede(ASISTENTE, 0) && d.puede(PINES, 0) && d.puede(TAREAS, 0));
+        assert!(d.puede(TAREAS, 0) && d.puede(CUENTA, 0));
+        // Desde la revision 3 del catalogo (Android 0.184.0): el asistente,
+        // los pines y PinDesk en Flow, ocultos.
+        assert!(!d.ve(ASISTENTE, 0) && !d.ve(PINES, 0) && !d.ve(FLOW, 0));
         assert!(!d.ve(CHATS, 0) && !d.puede(CHATS, 0));
         assert!(!d.ve(PLANOS_CAD, 0));
     }
@@ -210,7 +225,7 @@ mod pruebas {
         let mut d = Disponible::nuevo(Edicion::Restringida);
         d.catalogo = Some(catalogo(&[(CHATS, Estado::Pro), (VISORES, Estado::Oculta)]));
         // Lo que el catalogo no nombra: el de fabrica.
-        assert!(d.puede(PINES, 0));
+        assert!(d.puede(TAREAS, 0) && !d.ve(PINES, 0));
         assert!(!d.ve(VISORES, 0));
         assert!(d.ve(CHATS, 0) && !d.puede(CHATS, 0));
         assert_eq!(d.de_pro(), vec![(CHATS.to_string(), None)]);
@@ -234,6 +249,31 @@ mod pruebas {
         d.licencia = Some(licencia(Plan::Gratis, 100, &[SINCRONIZAR]));
         assert!(d.ve(SINCRONIZAR, 0) && d.puede(SINCRONIZAR, 0));
         assert!(!d.ve(SINCRONIZAR, 200));
+    }
+
+    #[test]
+    fn una_quitada_a_la_cuenta_no_se_ve_ni_se_usa() {
+        let mut d = Disponible::nuevo(Edicion::Restringida);
+        d.catalogo = Some(catalogo(&[
+            (SINCRONIZAR, Estado::Gratis),
+            (TAREAS, Estado::Pro),
+        ]));
+        let mut l = licencia(Plan::Pro, 100, &[TAREAS]);
+        l.quitadas = vec![SINCRONIZAR.into(), TAREAS.into()];
+        d.licencia = Some(l);
+        // Quitada manda sobre gratis, Pro y regalada; y sigue quitada con
+        // la licencia vencida.
+        for id in [SINCRONIZAR, TAREAS] {
+            assert!(!d.ve(id, 0) && !d.puede(id, 0), "{id}");
+            assert!(!d.ve(id, 200), "{id}");
+        }
+        // Casos negativos: en la edicion completa todo abierto, y lo no
+        // quitado sigue como estaba.
+        d.edicion = Edicion::Completa;
+        assert!(d.ve(SINCRONIZAR, 0) && d.puede(TAREAS, 0));
+        d.edicion = Edicion::Restringida;
+        d.licencia.as_mut().unwrap().quitadas.clear();
+        assert!(d.puede(SINCRONIZAR, 0) && d.puede(TAREAS, 0));
     }
 
     #[test]

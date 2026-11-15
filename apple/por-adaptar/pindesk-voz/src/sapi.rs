@@ -815,6 +815,102 @@ impl Lector {
     }
 }
 
+/// **La voz de Windows a un WAV en memoria** (11-nov-2026, la llamada con
+/// IA): cada frase se dice a un fichero corto que suena por la salida que
+/// toque (la de las llamadas o el altavoz, `pindesk_audio::Salida`), como
+/// el recado. SAPI habla por la salida por defecto y no sabe de la de
+/// comunicaciones; asi, ademas, callarla es soltar el audio.
+///
+/// Sintetizar una frase tarda unas decenas de ms: la primera suena casi a la
+/// vez que llega. Vive en un hilo con COM (no es `Send`).
+pub struct Sintetizador {
+    voz: windows::Win32::Media::Speech::ISpVoice,
+}
+
+impl Sintetizador {
+    /// Una voz del idioma, o `None` si Windows no tiene ninguna.
+    pub fn nuevo(idioma: &str) -> Option<Sintetizador> {
+        use windows::Win32::Media::Speech::{ISpVoice, SPCAT_VOICES, SpVoice};
+        let ficha = ficha_de(SPCAT_VOICES, idioma).ok()??;
+        // SAFETY: COM iniciado en el hilo (contrato); la voz es nuestra.
+        unsafe {
+            let voz: ISpVoice = CoCreateInstance(&SpVoice, None, CLSCTX_ALL).ok()?;
+            voz.SetVoice(&ficha).ok()?;
+            Some(Sintetizador { voz })
+        }
+    }
+
+    /// La velocidad, de −10 a 10 (0 es la normal).
+    pub fn poner_tasa(&self, tasa: i32) {
+        // SAFETY: voz viva.
+        unsafe {
+            let _ = self.voz.SetRate(tasa.clamp(-10, 10));
+        }
+    }
+
+    /// **`texto` dicho, como un `.wav`** entero (PCM de 16 bits, mono, a
+    /// 16 kHz). `None` si no salio nada. Bloquea lo que tarde en decirlo
+    /// (mucho menos que lo que dura).
+    pub fn wav(&self, texto: &str) -> Option<Vec<u8>> {
+        use windows::Win32::Media::Speech::{SPF_IS_NOT_XML, SPF_PURGEBEFORESPEAK};
+        use windows::Win32::System::Com::{STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
+        if texto.trim().is_empty() {
+            return None;
+        }
+        // SAFETY: COM iniciado en el hilo; el flujo y la memoria viven en
+        // este bloque, y la cadena hasta que `Speak` (sin `SPF_ASYNC`)
+        // vuelve.
+        let pcm = unsafe {
+            let memoria = SHCreateMemStream(None)?;
+            let flujo: ISpStream = CoCreateInstance(&SpStream, None, CLSCTX_ALL).ok()?;
+            let f = formato();
+            flujo
+                .SetBaseStream(&memoria, &SPDFID_WAVE_FORMAT_EX, &f)
+                .ok()?;
+            self.voz.SetOutput(&flujo, true).ok()?;
+            let ancho: Vec<u16> = texto.encode_utf16().chain(std::iter::once(0)).collect();
+            let banderas = (SPF_IS_NOT_XML.0 | SPF_PURGEBEFORESPEAK.0) as u32;
+            let dicho = self.voz.Speak(PCWSTR(ancho.as_ptr()), banderas, None);
+            // Que la voz suelte el flujo pase lo que pase.
+            let _ = self.voz.SetOutput(None, true);
+            dicho.ok()?;
+            let mut info = STATSTG::default();
+            memoria.Stat(&mut info, STATFLAG_NONAME).ok()?;
+            memoria.Seek(0, STREAM_SEEK_SET, None).ok()?;
+            let mut bytes = vec![0u8; info.cbSize as usize];
+            let mut leidos = 0u32;
+            let _ = memoria.Read(
+                bytes.as_mut_ptr() as *mut _,
+                bytes.len() as u32,
+                Some(&mut leidos),
+            );
+            bytes.truncate(leidos as usize);
+            bytes
+        };
+        (!pcm.is_empty()).then(|| wav_de(&pcm, HERCIOS))
+    }
+}
+
+/// **Un `.wav` de PCM de 16 bits mono** con su cabecera RIFF.
+pub fn wav_de(pcm: &[u8], hercios: u32) -> Vec<u8> {
+    let datos = pcm.len() as u32;
+    let mut w = Vec::with_capacity(44 + pcm.len());
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + datos).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    w.extend_from_slice(&1u16.to_le_bytes()); // mono
+    w.extend_from_slice(&hercios.to_le_bytes());
+    w.extend_from_slice(&(hercios * 2).to_le_bytes());
+    w.extend_from_slice(&2u16.to_le_bytes());
+    w.extend_from_slice(&16u16.to_le_bytes());
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&datos.to_le_bytes());
+    w.extend_from_slice(pcm);
+    w
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -982,6 +1078,18 @@ mod pruebas {
             assert!(l.acabado(), "la frase tiene que acabar");
         });
         hecho.join().unwrap();
+    }
+
+    #[test]
+    fn el_wav_lleva_su_cabecera_riff() {
+        let w = wav_de(&[1, 0, 2, 0], 16_000);
+        assert_eq!(w.len(), 48);
+        assert_eq!(&w[..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes([w[4], w[5], w[6], w[7]]), 40);
+        assert_eq!(&w[8..16], b"WAVEfmt ");
+        assert_eq!(u32::from_le_bytes([w[24], w[25], w[26], w[27]]), 16_000);
+        assert_eq!(&w[36..40], b"data");
+        assert_eq!(u32::from_le_bytes([w[40], w[41], w[42], w[43]]), 4);
     }
 
     #[test]

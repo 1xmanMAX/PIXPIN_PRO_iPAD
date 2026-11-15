@@ -7,7 +7,7 @@
 [workspace]
 resolver = "3"
 members = ["nucleo/*"]
-exclude = ["por-adaptar", "por-traducir", "terceros"]
+exclude = ["por-adaptar", "por-traducir", "librerias"]
 
 [workspace.package]
 version = "0.1.0"

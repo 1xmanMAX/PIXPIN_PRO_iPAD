@@ -95,7 +95,8 @@ pub trait Ejecutor {
     /// del PDF, el grafico de Python. Va con su resultado para que el modelo
     /// la vea (Android: `Agente.Ejecutor.tomarCaptura`).
     ///
-    /// El turno la pide **una vez por cada `Llamada::Artefacto`** de una
+    /// El turno la pide **una vez por cada `Llamada::Artefacto`** (y por cada
+    /// `ver_pagina` del navegador del agente, `crate::navegar::VER`) de una
     /// respuesta, en el orden de la respuesta y despues de
     /// [`Ejecutor::ejecutar_varias`]: quien la implemente apunta una (o
     /// `None`) por cada una que haga, en su orden, y las devuelve asi. Por
@@ -911,6 +912,9 @@ struct Estado {
     /// Cuantas capturas puntuo la revision en este turno (el gasto en
     /// vision: ~1200 tokens cada una).
     capturas: usize,
+    /// Cuantas capturas de lo hecho (lo creado, lo dibujado) fueron al
+    /// modelo con su resultado en este turno ([`CAPTURAS_POR_TURNO`]).
+    capturas_al_modelo: usize,
     /// Llamadas que acabaron en ERROR (mal hechas o que fallaron al hacerse).
     fallos: usize,
     /// Cuantas veces se le devolvio la respuesta por anunciar en vez de
@@ -936,6 +940,7 @@ impl Default for Estado {
             documento: false,
             vistas: 0,
             capturas: 0,
+            capturas_al_modelo: 0,
             fallos: 0,
             empujones: 0,
             pasos: Vec::new(),
@@ -943,6 +948,16 @@ impl Default for Estado {
         }
     }
 }
+
+/// **Cuantas capturas de lo hecho se le ensenan al modelo en un turno**
+/// (12-nov-2026, Android v0.206 `Agente.CAPTURAS_POR_TURNO`): cada una son
+/// ~1500 tokens que se quedan mientras dura la vuelta. Pasado el tope, se le
+/// dice que ya no van.
+pub const CAPTURAS_POR_TURNO: usize = 4;
+
+/// Lo que se le dice al modelo con la captura de lo que acaba de dibujar en
+/// el lienzo.
+pub const CAPTURA_DEL_LIENZO: &str = "Va adjunta una captura de como quedo (lo nuevo y lo de alrededor, con la rejilla en tus coordenadas): revisala con ojo critico (lo que se pisa, se sale, no cierra, no se lee o no cuadra) y corrige lo que haga falta antes de contestar.";
 
 /// Cuantas respuestas que solo actualizan la lista de pasos no gastan
 /// vuelta: marcar lo hecho es apuntar, no trabajar; pasado esto, si.
@@ -1218,12 +1233,21 @@ fn vueltas(
             .filter(|h| !(est.ya_busco && h.nombre == contexto::BUSCAR_HISTORIAL))
             .cloned()
             .collect();
-        peticion.herramientas = con_topes(&ofrecidas, est.tope);
+        // **Con la nube, sin los topes de la gramatica del modelo local**
+        // (12-nov-2026, Android v0.206 5b415662): 16 figuras por llamada y
+        // textos de 120 letras eran para `llama-server`; un plano entero no
+        // cabia, salia cortado y se pedia «solo las formas principales».
+        let nube = motor.catalogo_completo();
+        peticion.herramientas = if nube {
+            ofrecidas
+        } else {
+            con_topes(&ofrecidas, est.tope)
+        };
         // La nube no tiene la ventana de 8192 del local: con su catalogo
         // entero (~13k tokens) la cuenta del local la dejaba SIEMPRE en
         // `MIN_TOKENS` (512) y un resumen o una llamada larga salian
         // cortados (banco de documentos, 15-oct).
-        peticion.max_tokens = if motor.catalogo_completo() {
+        peticion.max_tokens = if nube {
             tope_nube(&peticion.herramientas)
         } else {
             tope_de_tokens(&peticion)
@@ -1249,7 +1273,7 @@ fn vueltas(
                     break;
                 }
                 est.tope = TOPE_LISTAS_REINTENTO;
-                let motivo = pedir_mas_corto();
+                let motivo = pedir_mas_corto(nube);
                 if al_evento(Evento::Reintento {
                     motivo: motivo.clone(),
                 }) == Seguir::Parar
@@ -1536,7 +1560,7 @@ fn vueltas(
                     // la que mas tarda en repetirse.
                     est.tope = TOPE_LISTAS_REINTENTO;
                     if matches!(e, ErrorHerramienta::JsonRoto) || respuesta.fin == Fin::Longitud {
-                        motivo = pedir_mas_corto();
+                        motivo = pedir_mas_corto(nube);
                     }
                     est.fallos += 1;
                     tracing::warn!(herramienta = %cruda.nombre, %motivo, "asistente: llamada mal hecha");
@@ -1550,8 +1574,11 @@ fn vueltas(
                 }
             }
         }
-        // (posicion en `huecos`, captura) de las de crear de esta vuelta.
-        let mut capturas_vuelta: Vec<(usize, Vec<u8>)> = Vec::new();
+        // (posicion en `huecos`, captura, tipo) de las de crear de esta
+        // vuelta y de lo dibujado en el lienzo.
+        let mut capturas_vuelta: Vec<(usize, Vec<u8>, &'static str)> = Vec::new();
+        // La ultima que dibujo en el lienzo de esta vuelta (su hueco).
+        let mut dibujo_vuelta: Option<usize> = None;
         if !buenas.is_empty() {
             let llamadas: Vec<Llamada> = buenas.iter().map(|(_, v)| v.llamada.clone()).collect();
             let mut resultados = ejecutor.ejecutar_varias(&llamadas);
@@ -1560,9 +1587,11 @@ fn vueltas(
             let capturas: Vec<Option<Vec<u8>>> = llamadas
                 .iter()
                 .map(|l| {
-                    matches!(l, Llamada::Artefacto(_))
-                        .then(|| ejecutor.tomar_captura())
-                        .flatten()
+                    // Y la del navegador del agente (`ver_pagina`).
+                    (matches!(l, Llamada::Artefacto(_))
+                        || matches!(l, Llamada::App(a) if a.herramienta == crate::navegar::VER))
+                    .then(|| ejecutor.tomar_captura())
+                    .flatten()
                 })
                 .collect();
             for (((i, v), r), captura) in buenas.into_iter().zip(resultados).zip(capturas) {
@@ -1585,6 +1614,9 @@ fn vueltas(
                 // Una parte de pagina web cabe entera (con sus enlaces).
                 let mut para_el_modelo = if crate::web::es_de_la_web(v.llamada.nombre()) {
                     recortar_resultado_hasta(texto, crate::web::LETRAS_RESULTADO)
+                } else if crate::navegar::es_de_navegar(v.llamada.nombre()) {
+                    // La foto de la pagina del navegador, entera.
+                    recortar_resultado_hasta(texto, crate::navegar::LETRAS_RESULTADO)
                 } else if matches!(v.llamada, Llamada::Artefacto(_)) {
                     // Lo leido con sus numeros de linea, y la revision entera.
                     recortar_resultado_hasta(texto, crate::artefactos::LETRAS_AL_LEER + 600)
@@ -1594,10 +1626,48 @@ fn vueltas(
                 if !v.avisos.is_empty() {
                     para_el_modelo.push_str(&format!(" (avisos: {})", v.avisos.join("; ")));
                 }
+                if ok
+                    && crate::ojos::cambia_lo_que_se_ve(&v.llamada)
+                    && !matches!(&v.llamada, Llamada::App(a) if a.herramienta == crate::acciones_documentos::ANOTAR)
+                {
+                    dibujo_vuelta = Some(i);
+                }
                 if let Some(c) = captura {
-                    capturas_vuelta.push((i, c));
+                    if est.capturas_al_modelo < CAPTURAS_POR_TURNO {
+                        est.capturas_al_modelo += 1;
+                        capturas_vuelta.push((i, c, "image/jpeg"));
+                    } else {
+                        para_el_modelo.push_str(&format!(
+                            " (La captura ya no va: llevas {CAPTURAS_POR_TURNO} en este pedido; fiate de las medidas y de la revision.)"
+                        ));
+                    }
                 }
                 huecos[i].1 = Some(para_el_modelo);
+            }
+        }
+        // **El modelo ve lo que dibujo** (12-nov-2026, Android v0.206
+        // 15d50e75): con la nube y un motor que ve, lo dibujado en el lienzo
+        // en esta vuelta se pinta (lo nuevo con lo de alrededor) y va con su
+        // resultado, para que lo mire y lo corrija antes de contestar. Una
+        // por vuelta, y con el tope del turno.
+        if let Some(i) = dibujo_vuelta
+            && motor.catalogo_completo()
+            && motor.ve_imagenes()
+            && !capturas_vuelta.iter().any(|(j, _, _)| *j == i)
+        {
+            if est.capturas_al_modelo < CAPTURAS_POR_TURNO {
+                if let Ok(v) = ejecutor.ver(&crate::ojos::Mirada::de(crate::ojos::Zona::Turno)) {
+                    est.capturas_al_modelo += 1;
+                    if let Some(t) = huecos[i].1.as_mut() {
+                        t.push('\n');
+                        t.push_str(CAPTURA_DEL_LIENZO);
+                    }
+                    capturas_vuelta.push((i, v.png, "image/png"));
+                }
+            } else if let Some(t) = huecos[i].1.as_mut() {
+                t.push_str(&format!(
+                    " (La captura ya no va: llevas {CAPTURAS_POR_TURNO} en este pedido; fiate de las medidas y de la revision.)"
+                ));
             }
         }
         let mut vistas = Vec::new();
@@ -1634,10 +1704,10 @@ fn vueltas(
         let mut capturas = capturas_vuelta;
         for (k, (id, texto)) in huecos.into_iter().enumerate() {
             let texto = texto.unwrap_or_default();
-            match capturas.iter().position(|(j, _)| *j == k) {
+            match capturas.iter().position(|(j, _, _)| *j == k) {
                 Some(p) => {
-                    let (_, c) = capturas.swap_remove(p);
-                    historial.push(Mensaje::resultado_con_imagen(&id, texto, c, "image/jpeg"));
+                    let (_, c, mime) = capturas.swap_remove(p);
+                    historial.push(Mensaje::resultado_con_imagen(&id, texto, c, mime));
                 }
                 None => historial.push(Mensaje::resultado(&id, texto)),
             }
@@ -1927,17 +1997,20 @@ pub const HECHO: &str = "Hecho.";
 /// letras por token); con el doble de margen es la gramatica, y no el tope,
 /// quien corta.
 pub const MAX_TOKENS_CON_HERRAMIENTAS: u32 = 3072;
-/// Tope de cada vuelta con la nube (Claude, DeepSeek): un resumen largo o
-/// una llamada de 16 figuras con textos ricos caben de sobra; se paga lo que
-/// sale, no el tope.
-pub const MAX_TOKENS_NUBE: u32 = 8192;
+/// Tope de cada vuelta con la nube (Claude, DeepSeek), sin contar lo que
+/// piensa (lo suma `nube`). 16 000 desde el 12-nov-2026 (Android v0.206): un
+/// plano entero en una llamada tiene que caber; se paga lo que sale, no el
+/// tope.
+pub const MAX_TOKENS_NUBE: u32 = 16_000;
+/// Y si puede crear un archivo: una miniapp o un plano enteros.
+pub const MAX_TOKENS_NUBE_AL_CREAR: u32 = 24_000;
 
 /// **El tope de una vuelta con la nube**: [`MAX_TOKENS_NUBE`], o
-/// `artefactos::TOKENS_AL_CREAR` si puede crear un archivo (un HTML entero
+/// [`MAX_TOKENS_NUBE_AL_CREAR`] si puede crear un archivo (un HTML entero
 /// tiene que caber en una llamada).
 pub fn tope_nube(herramientas: &[Herramienta]) -> u32 {
     if puede_crear(herramientas) {
-        crate::artefactos::TOKENS_AL_CREAR
+        MAX_TOKENS_NUBE_AL_CREAR
     } else {
         MAX_TOKENS_NUBE
     }
@@ -2094,8 +2167,15 @@ pub fn sanear(cruda: &crate::motor::LlamadaCruda) -> crate::motor::LlamadaCruda 
 }
 
 /// Lo que se le dice al modelo tras una llamada cortada: mas corta, y lo
-/// grande, en varias llamadas.
-fn pedir_mas_corto() -> String {
+/// grande, en varias llamadas. Con la nube no se le pide quitar nada:
+/// repartirla en varias (Android v0.206).
+fn pedir_mas_corto(nube: bool) -> String {
+    if nube {
+        return "ERROR: tu llamada a la herramienta salio cortada porque era demasiado larga. Repartela en varias llamadas seguidas \
+(en un plano: primero muros y huecos, luego puertas y ventanas, luego textos y cotas) sin quitar nada de lo pedido. \
+Si era un archivo (crear_archivo, crear_pdf), escribe primero la base y anade lo demas con editar_archivo."
+            .into();
+    }
     format!(
         "ERROR: tu llamada a la herramienta salio cortada porque era demasiado larga. \
          Vuelve a llamarla con {TOPE_LISTAS_REINTENTO} elementos como mucho, solo las formas principales; \
@@ -2167,7 +2247,7 @@ Si el pedido tiene 3 o más pasos y tienes pasos_del_pedido, escríbelos ahí al
 Contestar sin herramientas ACABA el turno: no anuncies lo que vas a hacer («ahora voy a…»), hazlo; y si algo quedó a medias, \
 termínalo antes de contestar o di exactamente qué falta y por qué.\n\n\
 Calidad: completo (todo lo pedido), ordenado y alineado, sin solapes ni textos que se salgan, coherente con lo que ya había, \
-y con la ortografía y las tildes correctas del idioma que toque. Contesta en el idioma del usuario, breve y claro.\n\n\
+y con la ortografía y las tildes correctas del idioma que toque. Contesta en el idioma del usuario, claro y con la extensión que pida el asunto.\n\n\
 Si falta un dato, búscalo primero en lo que ya tienes. Pregunta solo si las lecturas posibles dan resultados distintos y equivocarse cuesta \
 (un trabajo largo, sobrescribir lo que hay): una sola cosa, concreta. Si es fácil de deshacer, elige lo más razonable y dilo en una línea \
 («Asumí X; dime si preferías Y»). Si el usuario dice «tú decide», decide.\n\n\
@@ -2188,6 +2268,7 @@ Más ejemplos:\n\
 - «Traduce esta figura al inglés»: lee sus textos en el lienzo, tradúcelos tú, cámbialos todos de una vez con editar_texto y comprueba que no quede ninguno sin traducir ni que se salga de su forma.\n\
 - «Saca las tareas de este PDF»: lee el documento, decide tú cuáles son tareas y apúntalas juntas en una lista con su fecha si la tienen.\n\
 - «Haz un diagrama del proceso de compra»: decide los pasos, dibújalos con la forma que corresponde a cada uno, alineados y unidos con flechas; mira el resultado y separa lo que se pise.\n\
+- «Genera un plano de una casa de dos dormitorios»: primero el programa (qué ambientes, cuánto mide cada uno, cómo se conectan y dónde dan las ventanas) y comprueba que las medidas suman; luego dibújalo entero, a escala, con muros, puertas, ventanas, el nombre y el área de cada ambiente y las cotas generales; mira la captura que te llega y corrige lo que no cuadre.\n\
 - «Pon los títulos en azul y más grandes»: localiza los títulos por sus #id y cambia solo esos, en una llamada.\n\n"
         .to_string()
         // El mapa de la app (23-oct): los sitios y que herramientas los leen
@@ -2307,7 +2388,7 @@ mod pruebas {
         // Con las de crear en el catalogo, cabe un archivo entero.
         assert_eq!(
             nube.0.recibido.lock().unwrap()[0].max_tokens,
-            crate::artefactos::TOKENS_AL_CREAR
+            MAX_TOKENS_NUBE_AL_CREAR
         );
         let sin: Vec<Herramienta> = catalogo()
             .into_iter()
@@ -2365,6 +2446,83 @@ mod pruebas {
             resultado.chars().count() > RESULTADO_MAXIMO,
             "entero, no recortado a 4000"
         );
+    }
+
+    /// **El modelo ve lo que dibujo** (Android v0.206, 15d50e75): con la
+    /// nube, lo dibujado en el lienzo se pinta y va con su resultado; pasado
+    /// [`CAPTURAS_POR_TURNO`], ya no, y se le dice.
+    #[test]
+    fn lo_dibujado_en_el_lienzo_va_con_su_captura_y_con_tope() {
+        let mut guion: Vec<Respuesta> = (0..CAPTURAS_POR_TURNO + 1)
+            .map(|k| {
+                let x = 10 + 120 * k;
+                Respuesta::de_llamada(
+                    crate::herramientas::DIBUJAR,
+                    &format!(r#"{{"elementos":[{{"tipo":"rectangulo","caja":[{x},10,100,80]}}]}}"#),
+                )
+            })
+            .collect();
+        guion.push(Respuesta::de_texto("Hecho."));
+        struct QueVe(MotorGuionado);
+        impl Motor for QueVe {
+            fn completar(
+                &self,
+                p: &Peticion,
+                t: &mut dyn FnMut(&Trozo) -> Seguir,
+            ) -> Result<Respuesta, ErrorIa> {
+                self.0.completar(p, t)
+            }
+            fn catalogo_completo(&self) -> bool {
+                true
+            }
+            fn ve_imagenes(&self) -> bool {
+                true
+            }
+        }
+        let nube = QueVe(MotorGuionado::nuevo(guion));
+        struct ConLienzo(usize);
+        impl Ejecutor for ConLienzo {
+            fn ejecutar(&mut self, _: &Llamada) -> Result<String, String> {
+                Ok("dibujadas 1 figuras".into())
+            }
+            fn ver(&mut self, m: &crate::ojos::Mirada) -> Result<crate::ojos::Vista, String> {
+                assert_eq!(m.zona, crate::ojos::Zona::Turno);
+                self.0 += 1;
+                Ok(crate::ojos::Vista {
+                    png: vec![9, 9],
+                    ancho: 10,
+                    alto: 10,
+                    texto: String::new(),
+                    ms: 0,
+                })
+            }
+        }
+        let mut ej = ConLienzo(0);
+        let mut h = vec![
+            Mensaje::sistema(instrucciones()),
+            Mensaje::usuario("dibuja cinco cajas, una a una"),
+        ];
+        turno(&nube, &mut h, &catalogo(), &mut ej, &mut |_| Seguir::Si).unwrap();
+        let recibido = nube.0.recibido.lock().unwrap();
+        let primera = recibido[1]
+            .mensajes
+            .iter()
+            .find(|m| m.rol == Rol::Herramienta)
+            .unwrap();
+        assert!(primera.tiene_imagen());
+        assert!(
+            primera
+                .texto_entero()
+                .contains("Va adjunta una captura de como quedo")
+        );
+        let ultima = recibido[CAPTURAS_POR_TURNO + 1]
+            .mensajes
+            .iter()
+            .rfind(|m| m.rol == Rol::Herramienta)
+            .unwrap();
+        assert!(!ultima.tiene_imagen());
+        assert!(ultima.texto_entero().contains("La captura ya no va"));
+        assert!(ej.0 >= CAPTURAS_POR_TURNO);
     }
 
     /// **El modelo ve lo que crea** (Android v0.180.0): la captura de la

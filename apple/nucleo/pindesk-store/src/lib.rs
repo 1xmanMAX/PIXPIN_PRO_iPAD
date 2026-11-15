@@ -8,6 +8,7 @@
 pub mod ajustes;
 pub mod almacen;
 pub mod bandeja;
+pub mod cache_previas;
 pub mod comandos;
 pub mod estado;
 pub mod herramientas;
@@ -16,8 +17,9 @@ pub mod regiones;
 pub mod rutas;
 
 pub use ajustes::{
-    Ajustes, Asistente, Atajos, Capturas, ErrorAjustes, EsquinaPila, FormatoColor, ModoDeIdiomas,
-    MotorDeVoz, PreferenciaIdioma, Rendimiento, Sincro, Suavizado, Tinta, Voz, cargar, guardar,
+    Ajustes, Asistente, Atajos, Capturas, ErrorAjustes, EsquinaPila, EstiloColor, FormatoColor,
+    ModoDeIdiomas, MotorDeVoz, PreferenciaIdioma, Rendimiento, Sincro, Suavizado, Tinta, Voz,
+    cargar, guardar,
 };
 pub use comandos::{CATALOGO, Comando, Descriptor, Enlaces};
 pub use idioma::{Catalogo, Idioma, resolver_idioma};

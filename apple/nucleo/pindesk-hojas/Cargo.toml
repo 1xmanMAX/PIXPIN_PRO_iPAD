@@ -6,6 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# Un archivo con contrasena abierto en PinDesk se lee de su copia en claro.
+pindesk-conclave = { path = "../pindesk-conclave" }
 # Un `.xlsx` es un ZIP con XML dentro: el mismo lector de ZIP que ya usan
 # `pindesk-docs` y `pindesk-proyecto`, con la misma version y solo `deflate`.
 zip = { version = "2.2", default-features = false, features = ["deflate"] }

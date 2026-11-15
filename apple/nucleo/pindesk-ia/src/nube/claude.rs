@@ -1,4 +1,16 @@
-//! **El adaptador de Claude** (Messages API, `claude-haiku-5-5`).
+//! **El adaptador de Claude** (Messages API).
+//!
+//! **El modelo de cada vuelta** (12-nov-2026, Android v0.206): lo elige
+//! [`super::calidad`] (Sonnet 5.5 para conversar, Opus 5.5 a esfuerzo alto
+//! para crear, dibujar y calcular); sin ruta, [`MODELO`]. Con Opus/Sonnet
+//! 5.5 va el respaldo del servidor de Anthropic si un filtro rechaza
+//! (`fallbacks: "default"`) y el pensamiento que ya no casa se descarta en
+//! vez de dar 400 (`block_binding`), con sus betas en `anthropic-beta`
+//! ([`betas_de`]); nunca `thinking: disabled`, que con ellos da 400. Lo que
+//! hizo el modelo que rechazo antes del bloque `fallback` no se ejecuta, y
+//! se sabe que modelo contesto (`message_start`).
+//!
+//! Lo de abajo es de cuando todo iba con Haiku 5.5 (13-oct-2026):
 //!
 //! Traduce la conversacion comun (`motor::Mensaje`, forma OpenAI) a la de
 //! Anthropic y lee su streaming. Decisiones, segun la documentacion de la
@@ -46,7 +58,9 @@ pub const URL: &str = "https://api.anthropic.com/v1/messages";
 /// La lista de modelos (`GET`, no gasta tokens): la comprobacion del
 /// puntito del estado de las IA (`nube::comprobar`). Con uno basta.
 pub const URL_MODELOS: &str = "https://api.anthropic.com/v1/models?limit=1";
-pub const MODELO: &str = "claude-haiku-5-5";
+/// El modelo sin ruta de calidad (lo interno: vision corta, el critico…).
+/// Sonnet 5.5 desde el 12-nov-2026, como Android (`Proveedor.CLAUDE.modelo`).
+pub const MODELO: &str = super::calidad::SONNET;
 /// **El critico de respaldo** de la revision con rubrica (23-oct): mas
 /// fuerte que el del turno, solo para puntuar cuando Haiku no da una nota
 /// que se lea o ya suspendio dos veces (`agente::Opciones::critico`).
@@ -112,6 +126,9 @@ pub fn mensajes(lista: &[Mensaje], memoria: &HashMap<String, Value>) -> Vec<Valu
                 for p in &m.partes {
                     match p {
                         Parte::Imagen { bytes, mime } => b.push(imagen(bytes, mime)),
+                        Parte::Documento { bytes, mime } => b.push(json!({"type": "document",
+                            "source": {"type": "base64", "media_type": mime,
+                                "data": crate::base64::codificar(bytes)}})),
                         Parte::Texto(t) if !t.trim().is_empty() => {
                             b.push(json!({"type": "text", "text": t}))
                         }
@@ -205,15 +222,56 @@ pub fn mensajes(lista: &[Mensaje], memoria: &HashMap<String, Value>) -> Vec<Valu
 pub const BUSCAR_EN_LA_WEB: &str = "web_search";
 pub const LEER_LA_WEB: &str = "web_fetch";
 
-pub fn herramientas_web() -> Vec<Value> {
+/// Con Sonnet y Opus, las versiones nuevas que recomienda Anthropic (las
+/// mismas para los dos: si un turno sube de Sonnet a Opus la lista no cambia
+/// y el pensamiento de antes sigue valiendo); con Haiku, las de antes.
+pub fn herramientas_web(modelo: &str) -> Vec<Value> {
+    let nuevas = modelo.starts_with("claude-sonnet") || modelo.starts_with("claude-opus");
     vec![
-        json!({"type": "web_search_20250305", "name": BUSCAR_EN_LA_WEB, "max_uses": 5}),
-        json!({"type": "web_fetch_20250910", "name": LEER_LA_WEB, "max_uses": 3}),
+        json!({"type": if nuevas { "web_search_20260209" } else { "web_search_20250305" },
+               "name": BUSCAR_EN_LA_WEB, "max_uses": 5}),
+        json!({"type": if nuevas { "web_fetch_20260209" } else { "web_fetch_20250910" },
+               "name": LEER_LA_WEB, "max_uses": 3}),
     ]
 }
 
-/// **El cuerpo de la peticion.**
+/// El respaldo del servidor si un filtro rechaza, y descartar el
+/// pensamiento que no casa: sus betas (el servidor de PinDesk las deja pasar,
+/// `BETAS_PERMITIDAS`).
+pub const BETA_RESPALDO: &str = "server-side-fallback-2026-07-01";
+pub const BETA_PENSAMIENTO: &str = "thinking-binding-controls-2026-08-01";
+
+/// **Las betas que usa un cuerpo ya hecho**, para la cabecera
+/// `anthropic-beta`.
+pub fn betas_de(c: &Value) -> Vec<&'static str> {
+    let mut b = Vec::new();
+    if c.get("fallbacks").is_some() {
+        b.push(BETA_RESPALDO);
+    }
+    if c.pointer("/thinking/block_binding").is_some() {
+        b.push(BETA_PENSAMIENTO);
+    }
+    b
+}
+
+/// **El cuerpo de la peticion** con lo de siempre ([`MODELO`], [`ESFUERZO`],
+/// pensando).
 pub fn cuerpo(p: &Peticion, memoria: &HashMap<String, Value>, max_tokens: u32) -> Value {
+    cuerpo_con(p, memoria, max_tokens, MODELO, ESFUERZO, true)
+}
+
+/// **El cuerpo de una vuelta con `modelo` y `esfuerzo`** (los de
+/// [`super::calidad`]). `pensar`: con el resumen del pensamiento; sin el,
+/// Opus/Sonnet 5.5 piensan igual (adaptativo, sin ensenarlo) y Haiku no
+/// piensa.
+pub fn cuerpo_con(
+    p: &Peticion,
+    memoria: &HashMap<String, Value>,
+    max_tokens: u32,
+    modelo: &str,
+    esfuerzo: &str,
+    pensar: bool,
+) -> Value {
     let base = p
         .mensajes
         .first()
@@ -247,18 +305,31 @@ pub fn cuerpo(p: &Peticion, memoria: &HashMap<String, Value>, max_tokens: u32) -
     {
         bloque.insert("cache_control".into(), json!({"type": "ephemeral"}));
     }
+    let respaldo = super::calidad::con_respaldo(modelo);
     let mut c = json!({
-        "model": MODELO,
+        "model": modelo,
         "max_tokens": max_tokens,
         "stream": true,
         "system": sistema,
         "messages": mensajes,
-        "thinking": {"type": "adaptive", "display": "summarized"},
-        "output_config": {"effort": ESFUERZO},
+        "output_config": {"effort": esfuerzo},
     });
+    if pensar {
+        c["thinking"] = json!({"type": "adaptive", "display": "summarized"});
+        if respaldo {
+            // El historial se poda a mitad de turno: el pensamiento que ya no
+            // casa con lo de antes se descarta en vez de dar 400.
+            c["thinking"]["block_binding"] = json!({"prefix_mismatch_behavior": "drop_block"});
+        }
+    } else if !respaldo {
+        c["thinking"] = json!({"type": "disabled"});
+    }
+    if respaldo {
+        c["fallbacks"] = json!("default");
+    }
     // Las de la app y, siempre, las de la web (las ejecuta la API).
     let mut tools: Vec<Value> = propias.iter().map(herramienta).collect();
-    tools.extend(herramientas_web());
+    tools.extend(herramientas_web(modelo));
     c["tools"] = Value::Array(tools);
     c["tool_choice"] = json!({"type": "auto"});
     c
@@ -272,12 +343,13 @@ pub fn cabeceras(clave: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// La peticion minima de «Probar»: sin streaming, sin pensar, 16 tokens.
+/// La peticion minima de «Probar»: sin streaming, esfuerzo bajo y sitio por
+/// si piensa algo. Sin `thinking: disabled` (400 con Sonnet/Opus 5.5).
 pub fn cuerpo_de_prueba() -> Value {
     json!({
         "model": MODELO,
-        "max_tokens": 16,
-        "thinking": {"type": "disabled"},
+        "max_tokens": 64,
+        "output_config": {"effort": "low"},
         "messages": [{"role": "user", "content": "Responde solo: ok"}],
     })
 }
@@ -318,6 +390,9 @@ pub struct Salida {
     pub motivo: Option<String>,
     /// `stop_details.category` de un rechazo.
     pub categoria: Option<String>,
+    /// El modelo que contesto de verdad (`message_start`): el respaldo, o el
+    /// que puso el servidor de PinDesk.
+    pub modelo: Option<String>,
 }
 
 /// Un error que llego dentro del flujo (`event: error`).
@@ -334,6 +409,8 @@ pub struct Lector {
     motivo: Option<String>,
     categoria: Option<String>,
     medidas: Medidas,
+    /// El modelo que contesto (`message_start`).
+    pub modelo: Option<String>,
     pub acabado: bool,
     pub error: Option<ErrorDelFlujo>,
 }
@@ -368,6 +445,9 @@ impl Lector {
         let tipo = v.get("type").and_then(Value::as_str).unwrap_or("");
         match tipo {
             "message_start" => {
+                if let Some(m) = v.pointer("/message/model").and_then(Value::as_str) {
+                    self.modelo = Some(m.to_string());
+                }
                 if let Some(u) = v.pointer("/message/usage") {
                     self.uso(u);
                 }
@@ -538,7 +618,29 @@ impl Lector {
         let mut pensamiento = String::new();
         let mut llamadas = Vec::new();
         let mut bloques = Vec::new();
-        for b in self.bloques {
+        // **El respaldo a mitad** (`fallbacks`): lo pensado, las llamadas y la
+        // web de antes del ultimo bloque `fallback` eran del modelo que
+        // rechazo; no se hacen ni se devuelven (el texto si, y el bloque en
+        // su sitio).
+        let tipo = |b: &Bloque| match b {
+            Bloque::Tal(v) => v.get("type").and_then(Value::as_str).map(str::to_string),
+            _ => None,
+        };
+        let frontera = self
+            .bloques
+            .iter()
+            .rposition(|b| tipo(b).as_deref() == Some("fallback"));
+        let del_que_rechazo = |b: &Bloque| match b {
+            Bloque::Pensando { .. } | Bloque::Herramienta { .. } | Bloque::Servidor { .. } => true,
+            Bloque::Tal(_) => {
+                tipo(b).is_some_and(|t| t.ends_with("_tool_result") || t == "redacted_thinking")
+            }
+            Bloque::Texto(_) => false,
+        };
+        for (i, b) in self.bloques.into_iter().enumerate() {
+            if frontera.is_some_and(|f| i < f) && del_que_rechazo(&b) {
+                continue;
+            }
             match b {
                 Bloque::Texto(t) => {
                     texto.push_str(&t);
@@ -596,6 +698,7 @@ impl Lector {
             bloques,
             motivo: self.motivo,
             categoria: self.categoria,
+            modelo: self.modelo,
         }
     }
 }
@@ -684,19 +787,59 @@ mod pruebas {
     }
 
     #[test]
-    fn el_cuerpo_sigue_las_reglas_de_haiku_5_5() {
+    fn el_cuerpo_sigue_las_reglas_de_sonnet_y_opus_5_5() {
         let mut p = Peticion::nueva(vec![
             Mensaje::sistema("Eres el asistente."),
             Mensaje::usuario("hola"),
         ]);
         p.herramientas = catalogo();
         let c = cuerpo(&p, &HashMap::new(), MAX_TOKENS);
-        assert_eq!(c["model"], "claude-haiku-5-5");
+        assert_eq!(c["model"], "claude-sonnet-5-5");
         assert_eq!(
             c["thinking"],
-            json!({"type": "adaptive", "display": "summarized"})
+            json!({"type": "adaptive", "display": "summarized",
+                   "block_binding": {"prefix_mismatch_behavior": "drop_block"}})
+        );
+        assert_eq!(c["fallbacks"], "default");
+        assert_eq!(betas_de(&c), vec![BETA_RESPALDO, BETA_PENSAMIENTO]);
+        assert!(
+            c["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["type"] == "web_search_20260209")
         );
         assert_eq!(c["output_config"]["effort"], "medium");
+        // Opus sin ensenar lo que piensa: nunca `thinking: disabled` (400).
+        let o = cuerpo_con(
+            &p,
+            &HashMap::new(),
+            MAX_TOKENS,
+            super::super::calidad::OPUS,
+            "high",
+            false,
+        );
+        assert!(o.get("thinking").is_none());
+        assert_eq!(o["output_config"]["effort"], "high");
+        assert_eq!(betas_de(&o), vec![BETA_RESPALDO]);
+        // Haiku, como antes: sin respaldo ni betas, y sin pensar, `disabled`.
+        let h = cuerpo_con(
+            &p,
+            &HashMap::new(),
+            MAX_TOKENS,
+            super::super::calidad::HAIKU,
+            "medium",
+            false,
+        );
+        assert_eq!(h["thinking"]["type"], "disabled");
+        assert!(h.get("fallbacks").is_none() && betas_de(&h).is_empty());
+        assert!(
+            h["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["type"] == "web_search_20250305")
+        );
         assert_eq!(c["tool_choice"], json!({"type": "auto"}));
         for prohibido in [
             "temperature",
@@ -717,6 +860,40 @@ mod pruebas {
         let m = c["messages"].as_array().unwrap();
         assert_eq!(m.len(), 1, "el sistema no va en messages");
         assert_eq!(m[0]["content"][0]["cache_control"]["type"], "ephemeral");
+    }
+
+    /// **El respaldo a mitad** (`fallbacks`): lo que pidio el modelo que
+    /// rechazo antes del bloque `fallback` no se ejecuta ni se devuelve; el
+    /// texto si. Y se sabe que modelo contesto.
+    #[test]
+    fn lo_del_modelo_que_rechazo_no_se_ejecuta() {
+        let eventos = [
+            json!({"type": "message_start", "message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 9}}}),
+            json!({"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "a", "signature": "S"}}),
+            json!({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "t1", "name": "ocr", "input": {}}}),
+            json!({"type": "content_block_start", "index": 2, "content_block": {"type": "fallback", "model": "claude-sonnet-5-5"}}),
+            json!({"type": "content_block_start", "index": 3, "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 3, "delta": {"type": "text_delta", "text": "Hecho"}}),
+            json!({"type": "content_block_start", "index": 4, "content_block": {"type": "tool_use", "id": "t2", "name": "ocr", "input": {}}}),
+            json!({"type": "message_delta", "delta": {"stop_reason": "tool_use"}}),
+            json!({"type": "message_stop"}),
+        ];
+        let mut l = Lector::nuevo();
+        for e in &eventos {
+            l.meter(format!("data: {e}\n\n").as_bytes()).unwrap();
+        }
+        let s = l.acabar(false);
+        assert_eq!(s.modelo.as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(s.respuesta.texto, "Hecho");
+        assert_eq!(s.respuesta.llamadas.len(), 1);
+        assert_eq!(s.respuesta.llamadas[0].id, "t2");
+        assert!(s.respuesta.pensamiento.is_empty());
+        let tipos: Vec<&str> = s
+            .bloques
+            .iter()
+            .filter_map(|b| b["type"].as_str())
+            .collect();
+        assert_eq!(tipos, vec!["fallback", "text", "tool_use"]);
     }
 
     #[test]

@@ -264,7 +264,7 @@ impl Fabrica {
                 v["strokeStyle"] = json!(t);
             }
             if let Some(o) = e.opacidad {
-                v["opacity"] = json!(o.round());
+                v["opacity"] = json!(crate::svg::opacidad_entera(o));
             }
             if let Some(r) = e.relleno {
                 v["fillStyle"] = json!(r);

@@ -93,6 +93,14 @@ pub enum Comando {
     /// sonido del equipo, con capturas de una zona en su minuto, y despues
     /// la transcripcion. Nace sin atajo.
     GrabarClase,
+    /// «Enviar a PixAgent…» (8-nov-2026): una tarea para el agente avanzado
+    /// de este equipo, sin adjuntos; lo hecho vuelve a «Mensajes
+    /// guardados» (docs/integraciones.md). Nace sin atajo.
+    EnviarAPixAgent,
+    /// **El agente en todas las pantallas** (Android 0.216, `f0629e03`): la
+    /// barra flotante que maneja PinDesk hablandole o escribiendole. Nace
+    /// sin atajo.
+    AgenteGlobal,
 }
 
 /// La ficha de un comando en el catalogo.
@@ -338,6 +346,22 @@ pub const CATALOGO: &[Descriptor] = &[
         atajo_por_defecto: None,
         en_bandeja: true,
     },
+    // Al final tambien, por lo mismo.
+    Descriptor {
+        comando: Comando::EnviarAPixAgent,
+        nombre: "enviar-a-pixagent",
+        clave_titulo: "comando-enviar-a-pixagent",
+        atajo_por_defecto: None,
+        en_bandeja: true,
+    },
+    // Al final tambien, por lo mismo.
+    Descriptor {
+        comando: Comando::AgenteGlobal,
+        nombre: "agente",
+        clave_titulo: "comando-agente",
+        atajo_por_defecto: None,
+        en_bandeja: true,
+    },
 ];
 
 impl Comando {
@@ -527,6 +551,8 @@ mod pruebas {
         Comando::Sincronizar,
         Comando::Buscar,
         Comando::GrabarClase,
+        Comando::EnviarAPixAgent,
+        Comando::AgenteGlobal,
     ];
 
     #[test]

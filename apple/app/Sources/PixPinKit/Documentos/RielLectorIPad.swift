@@ -38,7 +38,7 @@ struct RielLectorIPad: View {
     var body: some View {
         VStack(spacing: 10) {
             // Sin ningun boton que ensenar, ni la pastilla (Android).
-            if [Disponible.rielMarcador, Disponible.rielLapiz, Disponible.rielMarco].contains(where: Disponible.ve) {
+            if [Disponible.rielMarcador, Disponible.rielLapiz, Disponible.rielMarco, Disponible.comentarios].contains(where: Disponible.ve) {
                 isla
             }
             if modelo.anotando, clase != .compact { herramientas }
@@ -69,6 +69,24 @@ struct RielLectorIPad: View {
                 BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
                               encendido: modelo.anotando) {
                     Disponible.siSePuede(Disponible.rielLapiz) { c.alternarAnotar() }
+                }
+            }
+            // El comentario avanzado (pegatinas, Mac c134e44): el tipo y,
+            // con el siguiente toque leyendo, se pega.
+            if Disponible.ve(Disponible.comentarios), !modelo.anotando {
+                Menu {
+                    ForEach(CapaPegatinasIPad.tipos, id: \.0) { t in
+                        Button("\(t.1)  \(Lengua.t(t.2))") {
+                            Disponible.siSePuede(Disponible.comentarios) { c.ponerPegatina(t.0) }
+                        }
+                    }
+                    if modelo.pegatinaPorPoner != nil {
+                        Button(Lengua.t("clave-cancelar"), role: .cancel) { c.ponerPegatina(nil) }
+                    }
+                } label: {
+                    BotonRielIPad(simbolo: "text.bubble", ayuda: Lengua.t("comentario-lista-titulo"),
+                                  encendido: modelo.pegatinaPorPoner != nil) {}
+                        .allowsHitTesting(false)
                 }
             }
             if Disponible.ve(Disponible.rielMarco) {

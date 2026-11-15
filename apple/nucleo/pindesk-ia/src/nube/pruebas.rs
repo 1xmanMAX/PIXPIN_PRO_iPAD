@@ -285,7 +285,11 @@ fn claude_texto_y_pensamiento_en_vivo() {
             .contains("x-api-key: sk-ant-api03-clavefalsa0123456789")
     );
     assert!(rec[0].cabeceras.contains("anthropic-version: 2023-06-01"));
-    assert_eq!(rec[0].cuerpo["model"], "claude-haiku-5-5");
+    // Sonnet 5.5 con el respaldo y su beta (12-nov-2026).
+    assert_eq!(rec[0].cuerpo["model"], "claude-sonnet-5-5");
+    assert!(rec[0].cabeceras.contains(
+        "anthropic-beta: server-side-fallback-2026-07-01,thinking-binding-controls-2026-08-01"
+    ));
     assert_eq!(rec[0].cuerpo["stream"], true);
     // El tope de la respuesta del agente, mas la reserva para pensar.
     assert_eq!(rec[0].cuerpo["max_tokens"], 1024 + RESERVA_PENSAR);
@@ -882,8 +886,60 @@ fn proveedores_por_id() {
         assert_eq!(Proveedor::por_id(p.id()), Some(p));
     }
     assert_eq!(Proveedor::por_id("local"), None);
-    assert_eq!(Proveedor::Claude.modelo(), "claude-haiku-5-5");
+    assert_eq!(Proveedor::Claude.modelo(), "claude-sonnet-5-5");
     assert_eq!(Proveedor::DeepSeek.modelo(), "deepseek-flash");
+}
+
+/// **La calidad de las respuestas** (12-nov-2026, Android v0.206): con la
+/// ruta, la primera vuelta de una charla va con Sonnet a esfuerzo medio y,
+/// en cuanto el modelo dibuja, lo que queda con Opus a esfuerzo alto. La
+/// pastilla sabe que modelo contesto de verdad (el de `message_start`).
+#[test]
+fn la_calidad_sube_a_opus_al_dibujar_y_dice_quien_contesto() {
+    let mut inicio = c_inicio();
+    inicio["message"]["model"] = json!("claude-sonnet-5-5");
+    let mut e1 = vec![inicio.clone(), json!({"type": "ping"})];
+    e1.extend(c_herramienta(
+        0,
+        "toolu_1",
+        crate::herramientas::DIBUJAR,
+        DIBUJO,
+    ));
+    e1.extend(c_fin("tool_use"));
+    let mut fin = c_inicio();
+    fin["message"]["model"] = json!("claude-opus-5-5");
+    let mut e2 = vec![fin, json!({"type": "ping"})];
+    e2.extend(c_texto(0, &["Listo"]));
+    e2.extend(c_fin("end_turn"));
+    let s = servidor("/v1/messages", vec![sse(200, &e1), sse(200, &e2)]);
+    let servidos = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
+    let sv = servidos.clone();
+    let ruta = std::sync::Arc::new(super::calidad::Ruta::nueva(
+        super::calidad::Modo::Automatica,
+        false,
+    ));
+    let motor = claude(&s.url)
+        .con_calidad(ruta.clone())
+        .al_servir(std::sync::Arc::new(move |m: &str| {
+            sv.lock().unwrap().push(m.to_string())
+        }));
+    let (r, ej, _, _) = turno(&motor, "hola, ¿me haces un cuadrado?");
+    assert!(r.is_ok());
+    assert_eq!(ej.0.len(), 1);
+    let rec = s.recibidas.lock().unwrap();
+    assert_eq!(rec[0].cuerpo["model"], "claude-sonnet-5-5");
+    assert_eq!(rec[0].cuerpo["output_config"]["effort"], "medium");
+    let ultima = rec.last().unwrap();
+    assert_eq!(ultima.cuerpo["model"], "claude-opus-5-5");
+    assert_eq!(ultima.cuerpo["output_config"]["effort"], "high");
+    assert_eq!(ruta.eleccion(), super::calidad::OPUS_ALTO);
+    assert_eq!(
+        *servidos.lock().unwrap(),
+        vec![
+            "claude-sonnet-5-5".to_string(),
+            "claude-opus-5-5".to_string()
+        ]
+    );
 }
 
 // ===========================================================================
@@ -941,7 +997,7 @@ fn ninguna_va_estricta_y_los_nombres_valen() {
     // dos de la web de la API (`claude::herramientas_web`).
     assert_eq!(
         tools.len(),
-        catalogo().len() - crate::web::NOMBRES.len() + claude::herramientas_web().len()
+        catalogo().len() + claude::herramientas_web(claude::MODELO).len()
     );
     assert!(tools.iter().all(|t| t.get("strict").is_none()));
     for t in tools {
@@ -1089,8 +1145,10 @@ fn deepseek_razona_planea_y_actua_con_la_hoja() {
 }
 
 /// **Un turno simple no piensa en la nube** (15-oct, `crate::complejidad`):
-/// Claude va con `thinking: disabled` y DeepSeek tambien, sin la reserva de
-/// tokens del pensamiento; uno complejo, como siempre.
+/// DeepSeek va con `thinking: disabled`, sin la reserva de tokens del
+/// pensamiento; Claude Sonnet/Opus 5.5 no admiten `disabled` (400): van sin
+/// el resumen del pensamiento, y con su reserva, porque piensan igual. Con
+/// Haiku, `disabled` como antes. Uno complejo, como siempre.
 #[test]
 fn un_turno_simple_no_piensa_en_la_nube() {
     let mut p = crate::motor::Peticion::nueva(vec![Mensaje::usuario("dibuja un circulo")]);
@@ -1098,15 +1156,22 @@ fn un_turno_simple_no_piensa_en_la_nube() {
     for pensar in [false, true] {
         let c = claude("http://127.0.0.1:1").pensando(pensar).cuerpo(&p);
         let d = deepseek("http://127.0.0.1:1").pensando(pensar).cuerpo(&p);
+        let h = claude("http://127.0.0.1:1")
+            .con_modelo(super::calidad::HAIKU)
+            .pensando(pensar)
+            .cuerpo(&p);
         if pensar {
             assert_eq!(c["thinking"]["type"], "adaptive");
+            assert_eq!(h["thinking"]["type"], "adaptive");
             assert_eq!(d["thinking"]["type"], "enabled");
             assert_eq!(c["max_tokens"], json!(1000 + RESERVA_PENSAR));
         } else {
-            assert_eq!(c["thinking"]["type"], "disabled");
+            assert!(c.get("thinking").is_none(), "nunca disabled con Sonnet");
+            assert_eq!(c["max_tokens"], json!(1000 + RESERVA_PENSAR));
+            assert_eq!(h["thinking"]["type"], "disabled");
+            assert_eq!(h["max_tokens"], json!(1000), "sin reserva para pensar");
             assert_eq!(d["thinking"]["type"], "disabled");
             assert!(d.get("reasoning_effort").is_none());
-            assert_eq!(c["max_tokens"], json!(1000), "sin reserva para pensar");
             assert_eq!(d["max_tokens"], json!(1000));
             // El esfuerzo no baja: eso es `ligero`.
             assert_ne!(c["output_config"]["effort"], "low");
@@ -1190,4 +1255,37 @@ fn el_cupo_del_dia_agotado_avisa_sin_reintentar() {
         .unwrap_err();
     assert!(e.to_string().contains("todas las preguntas"), "{e}");
     assert_eq!(s.recibidas.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn la_web_apagada_en_la_cuenta_se_reconoce_y_un_error_cualquiera_no() {
+    let apagada = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Web search is not enabled for this organization."}}"#;
+    assert!(web_apagada_en_la_cuenta(apagada));
+    assert!(web_apagada_en_la_cuenta(
+        r#"{"error":{"message":"The web_fetch tool is disabled for your organization"}}"#
+    ));
+    // Hablar de la web no basta: tiene que decir que no esta habilitada.
+    assert!(!web_apagada_en_la_cuenta(
+        r#"{"error":{"message":"web_search: max_uses must be at least 1"}}"#
+    ));
+    assert!(!web_apagada_en_la_cuenta(
+        r#"{"error":{"message":"messages: text content blocks must be non-empty"}}"#
+    ));
+}
+
+#[test]
+fn el_motivo_de_un_rechazo_va_corto_y_con_su_tipo() {
+    let c = r#"{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"}}"#;
+    assert_eq!(
+        motivo_del_rechazo(c),
+        "invalid_request_error: max_tokens: too large"
+    );
+    // Lo que contesta el servidor de PinDesk: el error es una palabra.
+    assert_eq!(
+        motivo_del_rechazo(r#"{"error":"cupo_de_hoy_agotado"}"#),
+        "cupo_de_hoy_agotado"
+    );
+    // Sin JSON, el principio del cuerpo, y nunca mas de 300 letras.
+    let largo = "x".repeat(1000);
+    assert_eq!(motivo_del_rechazo(&largo).chars().count(), 300);
 }

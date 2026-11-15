@@ -10,7 +10,9 @@
 //! equipo no puede cambiar los codigos de lo que ya viajo.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
+use pindesk_sistema::campana::Campana;
 use serde::{Deserialize, Serialize};
 
 use crate::codigos;
@@ -52,6 +54,89 @@ pub struct Identidad {
 
 pub fn ruta(raiz: &Path) -> PathBuf {
     raiz.join("sincro").join("identidad.json")
+}
+
+/// Suena cada vez que este proceso guarda una identidad
+/// ([`Identidad::guardar`]), sea de la raiz que sea.
+static CAMPANA: Campana = Campana::nueva();
+
+/// **El numero de la identidad en este proceso**: sube con cada
+/// [`Identidad::guardar`]. Quien la tiene leida no la relee mientras no
+/// cambie (los hilos de la sincronizacion la miraban cada medio segundo).
+pub fn version() -> u64 {
+    CAMPANA.version()
+}
+
+/// Que avise a `f` cada vez que se guarde una identidad (corre en el hilo
+/// que guarda: corta). Devuelve el numero para [`dejar_de_oir`].
+pub fn al_cambiar(f: impl Fn() + Send + 'static) -> u64 {
+    CAMPANA.oir(f)
+}
+
+/// Ya no avisa a quien se apunto con [`al_cambiar`].
+pub fn dejar_de_oir(id: u64) {
+    CAMPANA.dejar(id)
+}
+
+/// Espera hasta que cambie la [`version`] (ya no es `desde`) o pase `tope`.
+/// Devuelve la de ahora.
+pub fn esperar_cambio(desde: u64, tope: std::time::Duration) -> u64 {
+    CAMPANA.esperar(desde, tope)
+}
+
+/// La fecha y el tamano del fichero: lo que escribe otro programa (el
+/// plugin, una copia a mano) no toca la [`version`], pero si esto.
+type Sello = (Option<SystemTime>, u64);
+
+fn sello(raiz: &Path) -> Option<Sello> {
+    std::fs::metadata(ruta(raiz))
+        .ok()
+        .map(|m| (m.modified().ok(), m.len()))
+}
+
+/// **La identidad de una raiz, leida solo cuando cambia**: por la
+/// [`version`] del proceso o por la fecha y el tamano del fichero (lo de
+/// otro programa). Mirar si cambio cuesta un `stat`; leer y entender el
+/// JSON, mucho mas.
+pub struct Leida {
+    raiz: PathBuf,
+    nombre: String,
+    vista: Option<(u64, Option<Sello>)>,
+    valor: Option<Identidad>,
+}
+
+impl Leida {
+    /// Sin leer aun: la primera [`Leida::al_dia`] lee.
+    pub fn nueva(raiz: &Path, nombre_por_omision: &str) -> Leida {
+        Leida {
+            raiz: raiz.to_path_buf(),
+            nombre: nombre_por_omision.to_string(),
+            vista: None,
+            valor: None,
+        }
+    }
+
+    /// Si cambio desde la ultima lectura (o no se leyo nunca).
+    pub fn cambio(&self) -> bool {
+        self.vista
+            .is_none_or(|(v, s)| v != version() || s != sello(&self.raiz))
+    }
+
+    /// La identidad de ahora, releida solo si [`Leida::cambio`]. `None` si
+    /// no se pudo leer ni crear (el disco no deja). El `bool` dice si se
+    /// releyo.
+    pub fn al_dia(&mut self) -> (Option<&Identidad>, bool) {
+        if !self.cambio() {
+            return (self.valor.as_ref(), false);
+        }
+        // El numero ANTES de leer: si alguien guarda mientras, la proxima
+        // vez se relee.
+        let v = version();
+        // (Si la crea, la guarda y sube el numero: se relee una vez mas.)
+        self.valor = Identidad::leer_o_crear(&self.raiz, &self.nombre).ok();
+        self.vista = Some((v, sello(&self.raiz)));
+        (self.valor.as_ref(), true)
+    }
 }
 
 /// Un UUID v4 en texto, como `UUID.randomUUID()` de Java. La entropia es la
@@ -109,7 +194,9 @@ impl Identidad {
         let tmp = carpeta.join("identidad.json.tmp");
         let texto = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
         std::fs::write(&tmp, texto)?;
-        std::fs::rename(&tmp, &fichero)
+        std::fs::rename(&tmp, &fichero)?;
+        CAMPANA.tocar();
+        Ok(())
     }
 }
 
@@ -154,6 +241,58 @@ mod pruebas {
         i.guardar(&raiz).unwrap();
         let texto = std::fs::read_to_string(ruta(&raiz)).unwrap();
         assert!(texto.contains("futuro"));
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn guardar_sube_la_version_y_avisa() {
+        let raiz = carpeta("version");
+        let i = Identidad::leer_o_crear(&raiz, "PC").unwrap();
+        let antes = version();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let oido = al_cambiar(move || {
+            let _ = tx.send(());
+        });
+        i.guardar(&raiz).unwrap();
+        assert!(version() > antes);
+        assert!(rx.try_recv().is_ok(), "avisa al guardar");
+        dejar_de_oir(oido);
+        // Caso negativo: leer no la toca.
+        let v = version();
+        let _ = Identidad::leer_o_crear(&raiz, "PC").unwrap();
+        assert_eq!(version(), v);
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn la_leida_solo_relee_cuando_cambia() {
+        let raiz = carpeta("leida");
+        let mut l = Leida::nueva(&raiz, "PC");
+        let (id, releida) = l.al_dia();
+        assert!(releida, "la primera vez lee (y la crea)");
+        let yo = id.unwrap().yo.id.clone();
+        // Crearla la guardo (y subio el numero): una vez mas y se asienta.
+        let _ = l.al_dia();
+        // Caso negativo: sin cambios, no relee (si otra prueba a la par no
+        // guardo otra identidad, que tambien sube el numero del proceso).
+        let v = version();
+        let (id, releida) = l.al_dia();
+        assert!(!releida || version() != v);
+        assert_eq!(id.unwrap().yo.id, yo);
+        // Guardada en este proceso: relee y ve lo nuevo.
+        let mut nueva = Identidad::leer_o_crear(&raiz, "PC").unwrap();
+        nueva.codigo = Some("ABCD2345".into());
+        nueva.guardar(&raiz).unwrap();
+        let (id, releida) = l.al_dia();
+        assert!(releida);
+        assert_eq!(id.unwrap().codigo.as_deref(), Some("ABCD2345"));
+        // Escrita por otro programa (sin tocar la version): el sello cambia.
+        let mut otra = nueva.clone();
+        otra.codigo = Some("OTRO-CODIGO-MAS-LARGO".into());
+        std::fs::write(ruta(&raiz), serde_json::to_string(&otra).unwrap()).unwrap();
+        assert!(l.cambio());
+        let (id, _) = l.al_dia();
+        assert_eq!(id.unwrap().codigo.as_deref(), Some("OTRO-CODIGO-MAS-LARGO"));
         let _ = std::fs::remove_dir_all(&raiz);
     }
 

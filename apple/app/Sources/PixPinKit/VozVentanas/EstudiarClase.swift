@@ -142,6 +142,22 @@ private struct BarraEstudiar: View {
                 }
             }
                 .help("Anotar (A)")
+            // La memoria de la clase (Windows d4f485db, Mac 6526b84): el
+            // resumen con sus minutos y los apuntes en PDF al chat. En la
+            // restringida, segun su funcion del catalogo.
+            if Disponible.ve(Disponible.memoriaClases) {
+            Button { Disponible.siSePuede(Disponible.memoriaClases) { m.hacerMemoria() } } label: {
+                if let h = m.memoriaHaciendo {
+                    if clase == .compact { ProgressView() } else { Label(h, systemImage: "text.book.closed") }
+                } else if clase == .compact {
+                    Image(systemName: "text.book.closed").accessibilityLabel(Lengua.t("memoria-titulo"))
+                } else {
+                    Label(Lengua.t("memoria-titulo"), systemImage: "text.book.closed")
+                }
+            }
+                .disabled(m.memoriaHaciendo != nil)
+                .help(Lengua.t("memoria-empezada"))
+            }
             Button { m.compartir() } label: { Image(systemName: "square.and.arrow.up") }
                 .help(Lengua.t("compartir-titulo"))
         }
@@ -599,6 +615,46 @@ final class ModeloEstudiar: ObservableObject {
     private var ahoraMs: Int64 { irPendiente ?? posicionDelJugador() }
 
     /// Reproduce o para. Al final, otra vez desde el principio.
+    /// Como va la memoria de la clase («Memoria: 3 de 9…»), mientras se hace.
+    @Published private(set) var memoriaHaciendo: String?
+
+    /// **«Memoria de la clase»** (Windows d4f485db, Android 0.206, Mac
+    /// 6526b84): lo que falte del resumen por niveles, con Claude, y los
+    /// apuntes en PDF al chat de la grabacion.
+    func hacerMemoria() {
+        guard memoriaHaciendo == nil else { return }
+        memoriaHaciendo = Lengua.t("memoria-empezando")
+        let (nucleo, c, almacen) = (self.almacen.nucleo, clase, self.almacen)
+        let avance = AvanceMemoria { [weak self] h, t in
+            Task { @MainActor in self?.memoriaHaciendo = Lengua.t("memoria-haciendo", ["hechos": h, "total": t]) }
+        }
+        Task {
+            let r = await Task.detached(priority: .utility) {
+                Result {
+                    try nucleo.memoriaDeLaClase(id: c.id, titulo: c.nombre, transcripcion: c.lineas,
+                                               duracionMs: c.duracionMs, capturas: c.capturas,
+                                               textos: Lengua.catalogo, avance: avance)
+                }
+            }.value
+            switch r {
+            case .success(let html):
+                let nombre = Lengua.t("memoria-apuntes-nombre", ["titulo": c.nombre]) + ".pdf"
+                if let pdf = await HtmlAPdf.pasar(URL(fileURLWithPath: html)) {
+                    let ruta = pdf.path
+                    _ = try? await Task.detached { try nucleo.adjuntar(chat: c.chat, rutaOrigen: ruta, nombre: nombre) }.value
+                    await almacen.abrir(chat: c.chat)
+                    NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+                    avisar(Lengua.t("memoria-lista"))
+                } else {
+                    avisar(Lengua.t("memoria-fallo"))
+                }
+            case .failure(let e):
+                avisar("\(Lengua.t("memoria-fallo")): \(e.localizedDescription)")
+            }
+            memoriaHaciendo = nil
+        }
+    }
+
     func alternar() {
         guard let j = jugador else { return }
         if sonando {
@@ -1240,6 +1296,10 @@ private struct ColumnaDelMedio: View {
         let d = m.destino(en: tam)
         if m.veVideo, let j = m.jugador {
             VideoDeLaClase(jugador: j, destino: d)
+                // El video como TikTok (Windows af8766df, Mac ffae35e): tocar
+                // pausa, a los lados salta, arriba o abajo el brillo o el
+                // volumen.
+                .overlay { GestosDelVideo(m: m, jugador: j, tam: tam) }
         } else if let d {
             ZStack(alignment: .topLeading) {
                 contenido
@@ -1880,5 +1940,83 @@ private struct ColumnaDeFotos: View {
         .padding(.horizontal, 5)
         .padding(.top, 5)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+
+/// Como va la memoria, de su hilo al de la pantalla.
+private final class AvanceMemoria: AvanceDeMemoria, @unchecked Sendable {
+    let f: (UInt32, UInt32) -> Void
+    init(_ f: @escaping (UInt32, UInt32) -> Void) { self.f = f }
+    func avance(hechos: UInt32, total: UInt32) { f(hechos, total) }
+}
+
+/// **El video de la clase como TikTok** (Windows af8766df, Android df349190,
+/// Mac ffae35e, `pindesk_ui::gestos_del_video`): tocar para pausar,
+/// arrastrar a los lados para saltar (desde donde se toco), arriba o abajo
+/// el brillo (un velo encima: no se toca el de la pantalla) en la mitad
+/// izquierda o el volumen en la derecha. El rotulo sale en el centro.
+private struct GestosDelVideo: View {
+    @ObservedObject var m: ModeloEstudiar
+    let jugador: AVPlayer
+    let tam: CGSize
+    @State private var gesto = ""
+    @State private var inicioMs: Int64 = 0
+    @State private var inicioNivel: Float = 1
+    @State private var brillo: Float = 1
+    @State private var rotulo: String?
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(Double(veloDelBrillo(brillo: brillo))).allowsHitTesting(false)
+            Color.clear.contentShape(Rectangle())
+                .gesture(arrastre)
+                .onTapGesture { m.alternar() }
+            if let rotulo {
+                Text(rotulo)
+                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(14)
+                    .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var arrastre: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { v in
+                let (dx, dy) = (Float(v.translation.width), Float(v.translation.height))
+                if gesto.isEmpty {
+                    gesto = gestoDelVideo(x0: Float(v.startLocation.x), dx: dx, dy: dy, ancho: Float(tam.width), margen: 8)
+                    let t = jugador.currentTime().seconds
+                    inicioMs = Int64(max(0, (t.isFinite ? t : 0) * 1000))
+                    inicioNivel = gesto == "brillo" ? brillo : jugador.volume
+                }
+                switch gesto {
+                case "salto":
+                    let a = destinoDelSalto(inicioMs: inicioMs, dx: dx, ancho: Float(tam.width), duracionMs: m.duracionMs)
+                    rotulo = rotuloDelSalto(desdeMs: inicioMs, aMs: a, duracionMs: m.duracionMs)
+                case "brillo":
+                    brillo = nivelTrasArrastrar(inicio: inicioNivel, dy: dy, alto: Float(tam.height))
+                    rotulo = "☀︎ \(Int((brillo * 100).rounded())) %"
+                case "volumen":
+                    jugador.volume = nivelTrasArrastrar(inicio: inicioNivel, dy: dy, alto: Float(tam.height))
+                    rotulo = Lengua.t("clase-video-volumen", ["n": Int((jugador.volume * 100).rounded())])
+                default: break
+                }
+            }
+            .onEnded { v in
+                if gesto == "salto" {
+                    // El fotograma exacto al soltar.
+                    m.irA(destinoDelSalto(inicioMs: inicioMs, dx: Float(v.translation.width), ancho: Float(tam.width),
+                                         duracionMs: m.duracionMs))
+                }
+                gesto = ""
+                Task {
+                    try? await Task.sleep(for: .seconds(0.7))
+                    rotulo = nil
+                }
+            }
     }
 }

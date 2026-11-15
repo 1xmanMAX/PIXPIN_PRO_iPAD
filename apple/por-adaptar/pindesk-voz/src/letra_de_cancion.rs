@@ -529,6 +529,34 @@ mod pruebas {
         Linea::new(ms, t)
     }
 
+    /// **Lo que devuelve LetraSync Pro** (8-nov-2026, su `docs/integracion.md`):
+    /// `com.letrasyncpro.extra.LETRA` es `[m:ss] línea` con un renglon en
+    /// blanco entre lineas, y el movil lo guarda tal cual en `transcripcion`
+    /// (`LetraDevuelta.kt`, `estadoDelTexto = "letra"`). Al llegar al PC
+    /// sincronizando se lee con sus tiempos, y guardarla otra vez no cambia
+    /// nada (el PC no la reescribe). Su `EXTRA_LRC` tambien se entiende.
+    #[test]
+    fn la_letra_que_devuelve_letrasync_pro_se_lee_igual() {
+        let de_letrasync = "[0:12] Bésame, bésame mucho\n\n[0:17] como si fuera esta noche la última vez\n\n[1:02] Bésame mucho";
+        let letra = leer(de_letrasync);
+        assert!(letra.con_tiempos());
+        assert_eq!(
+            letra.lineas,
+            vec![
+                l(Some(12_000), "Bésame, bésame mucho"),
+                l(Some(17_000), "como si fuera esta noche la última vez"),
+                l(Some(62_000), "Bésame mucho"),
+            ]
+        );
+        assert_eq!(a_guardar(&letra), de_letrasync);
+        assert_eq!(linea_actual(&letra.lineas, 20_000), Some(1));
+        // Su LRC (`[mm:ss.xx]línea`) da las mismas lineas.
+        let lrc = leer(
+            "[00:12.00]Bésame, bésame mucho\n[00:17.00]como si fuera esta noche la última vez\n[01:02.00]Bésame mucho",
+        );
+        assert_eq!(lrc.lineas, letra.lineas);
+    }
+
     #[test]
     fn un_lrc_se_lee_con_sus_tiempos_titulo_y_artista() {
         let letra = leer(

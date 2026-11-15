@@ -54,8 +54,10 @@ impl Pieza {
 /// Lo que se sabe de un mensaje para buscarlo y llevar a el.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entrada {
-    /// El chat donde esta (el `id` de su ficha).
-    pub chat: String,
+    /// El chat donde esta (el `id` de su ficha). Compartido por todas las
+    /// entradas del mismo chat (9-nov-2026): en un indice de miles de
+    /// mensajes eran miles de copias del mismo id.
+    pub chat: std::sync::Arc<str>,
     /// Por lo que se le encuentra al abrir el chat (su codigo unico).
     pub codigo: String,
     /// Milisegundos desde 1970: ordena del mas nuevo al mas viejo.
@@ -69,7 +71,7 @@ impl Entrada {
     /// Una entrada con los textos que se le den, sin los vacios ni los
     /// repetidos (la transcripcion suele estar tambien en el texto).
     pub fn nueva<'a>(
-        chat: &str,
+        chat: impl Into<std::sync::Arc<str>>,
         codigo: &str,
         cuando: i64,
         textos: impl IntoIterator<Item = &'a str>,
@@ -83,7 +85,7 @@ impl Entrada {
             piezas.push(Pieza::nueva(t));
         }
         Entrada {
-            chat: chat.to_string(),
+            chat: chat.into(),
             codigo: codigo.to_string(),
             cuando,
             piezas,
@@ -893,7 +895,7 @@ mod pruebas {
         // Con «Archivos», solo el PDF, aunque no fuera de los primeros.
         let archivos = buscar_en(&es, "plano", 1, Pestana::Archivos);
         assert_eq!(archivos.aciertos.len(), 1);
-        assert_eq!(es[archivos.aciertos[0].entrada].chat, "casa");
+        assert_eq!(&*es[archivos.aciertos[0].entrada].chat, "casa");
         let fachada = buscar_en(&es, "fachada", 20, Pestana::Archivos);
         assert_eq!(fachada.total, 0);
         // Las cuentas son de lo escrito, en cualquier pestana.

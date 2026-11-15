@@ -1,0 +1,27 @@
+[package]
+name = "lector-cad-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "API en C (y JNI opcional) de lector-cad."
+
+[lib]
+name = "lector_cad"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+default = []
+# Puente JNI para Android: `Java_com_forge_pixpin_motor_LectorCadNativo_*`.
+jni = ["dep:jni"]
+
+[dependencies]
+# Con otro nombre: la libreria de este crate tambien se llama `lector_cad` (por el .so).
+nucleo = { package = "lector-cad", path = "../lector-cad", features = ["serde"] }
+serde_json = "1"
+jni = { version = "0.21", optional = true, default-features = false }
+
+[dev-dependencies]
+cc = "1"

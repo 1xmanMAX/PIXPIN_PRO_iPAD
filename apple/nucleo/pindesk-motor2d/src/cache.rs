@@ -129,6 +129,9 @@ impl ClaveMedible {
     }
 }
 
+/// Una caja `(x0, y0, x1, y1)`, como la de `Elemento::caja`.
+type Caja = (f32, f32, f32, f32);
+
 #[derive(Debug, Default)]
 pub struct Cache {
     mapa: HashMap<u64, Entrada>,
@@ -136,6 +139,10 @@ pub struct Cache {
     /// porque su clave no es la de la geometria: no dependen del aumento y
     /// si de la escala y del papel.
     medibles: HashMap<u64, (ClaveMedible, Vec<Orden>)>,
+    /// La caja de cada elemento (`Elemento::caja`) por su version: la de un
+    /// trazo largo recorre todos sus puntos, y se pide en cada fotograma
+    /// para recortar lo que no se ve.
+    cajas: HashMap<u64, (u32, Caja)>,
     aciertos: u64,
     fallos: u64,
 }
@@ -220,6 +227,20 @@ impl Cache {
         &self.medibles.get(&e.id).expect("recien puesto").1
     }
 
+    /// **La caja de `e`** (`Elemento::caja`), calculandola solo si cambio
+    /// su version. Solo para lo que se cachea: un elemento que cambia sin
+    /// subir la version (la copia con la punta predicha) se mide a mano.
+    pub fn caja(&mut self, e: &Elemento) -> Caja {
+        if let Some((v, c)) = self.cajas.get(&e.id)
+            && *v == e.version
+        {
+            return *c;
+        }
+        let c = e.caja();
+        self.cajas.insert(e.id, (e.version, c));
+        c
+    }
+
     /// Cuantas cotas y barras hay guardadas. Para las pruebas.
     pub fn cuantos_medibles(&self) -> usize {
         self.medibles.len()
@@ -229,6 +250,7 @@ impl Cache {
     pub fn olvidar(&mut self, id: u64) {
         self.mapa.remove(&id);
         self.medibles.remove(&id);
+        self.cajas.remove(&id);
     }
 
     /// **Echa la geometria de lo que ya no se ve nunca**: los elementos que
@@ -245,6 +267,7 @@ impl Cache {
         let vivos: std::collections::HashSet<u64> = escena.visibles().map(|e| e.id).collect();
         self.mapa.retain(|id, _| vivos.contains(id));
         self.medibles.retain(|id, _| vivos.contains(id));
+        self.cajas.retain(|id, _| vivos.contains(id));
     }
 
     /// Si ya merece la pena `podar`: bastantes mas entradas que elementos
@@ -257,6 +280,7 @@ impl Cache {
     pub fn vaciar(&mut self) {
         self.mapa.clear();
         self.medibles.clear();
+        self.cajas.clear();
     }
 
     pub fn cuantos(&self) -> usize {
@@ -316,6 +340,26 @@ mod pruebas {
             material: Default::default(),
             extras: Default::default(),
         }
+    }
+
+    #[test]
+    fn la_caja_se_guarda_hasta_que_sube_la_version() {
+        let mut cache = Cache::nueva();
+        let mut e = trazo(7);
+        assert_eq!(cache.caja(&e), e.caja());
+        // Con la misma version no se vuelve a medir (aunque cambiase por
+        // dentro: por eso quien no sube la version no pasa por aqui).
+        let guardada = cache.caja(&e);
+        e.mover(10.0, 5.0);
+        let movida = cache.caja(&e);
+        assert_eq!(movida, e.caja(), "la version subio: caja nueva");
+        assert!((movida.0 - (guardada.0 + 10.0)).abs() < 1e-3);
+        assert!((movida.1 - (guardada.1 + 5.0)).abs() < 1e-3);
+        // Olvidarlo la quita, como la geometria.
+        cache.olvidar(e.id);
+        assert_eq!(cache.caja(&e), e.caja());
+        cache.vaciar();
+        assert_eq!(cache.caja(&e), e.caja());
     }
 
     #[test]

@@ -237,7 +237,9 @@ fn sin_clave_la_nube_lo_dice_y_el_local_de_antes_pasa_a_la_nube() {
     }
     // Una orden simple se hace sin clave (el camino rapido no usa modelo).
     let (_, nombre) = motor_del_turno(&a, "apunta comprar pan").expect("la orden va sin clave");
-    assert_eq!(nombre, "Claude Haiku 5.5");
+    // El modelo de cada vuelta lo elige `calidad` (Windows 9e3aa54c): el
+    // nombre es el del proveedor.
+    assert_eq!(nombre, "Claude");
     assert!(ia_es_orden_rapida("apunta comprar pan".into()));
     assert!(!ia_es_orden_rapida("explícame la entropía".into()));
     // Caso negativo: un pedido vacio ni llega al motor.

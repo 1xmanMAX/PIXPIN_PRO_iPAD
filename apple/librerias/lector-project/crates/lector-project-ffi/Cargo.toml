@@ -1,0 +1,23 @@
+[package]
+name = "lector-project-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "API en C, puente JNI para Android y exportaciones para Wasm de lector-project."
+
+[lib]
+name = "lector_project"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+default = []
+# Puente JNI para Android: `Java_com_forge_pixpin_motor_LectorProjectNativo_*`.
+jni = ["dep:jni"]
+
+[dependencies]
+# Con otro nombre: la libreria de este crate tambien se llama `lector_project` (por el .so).
+nucleo = { package = "lector-project", path = "../lector-project" }
+jni = { version = "0.21", optional = true, default-features = false }

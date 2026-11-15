@@ -190,6 +190,38 @@ impl Herramienta {
         )
     }
 
+    /// Si su clic **pone un punto de una figura**: la esquina de la que
+    /// nace un rectangulo, el extremo de una recta, el centro de un arco.
+    /// Es la lista de las herramientas a las que ayuda el iman (ver la tabla
+    /// de `Gesto::faena`): en todas el cursor ES el punto que se coloca.
+    ///
+    /// Las de trazar a mano no estan (un trazo que salta se rompe), ni las
+    /// que se plantan de un toque sin geometria que casar (texto, numero de
+    /// serie, emoji), ni las que eligen o trabajan sobre lo que ya hay.
+    pub fn pone_puntos(self) -> bool {
+        matches!(
+            self,
+            Herramienta::Linea
+                | Herramienta::Flecha
+                | Herramienta::FlechaCodos
+                // Por dentro es una flecha de dos puntos, como la recta.
+                | Herramienta::FlechaLibre
+                | Herramienta::Rectangulo
+                | Herramienta::Elipse
+                | Herramienta::Rombo
+                | Herramienta::Arco
+                | Herramienta::Cota
+                | Herramienta::EscalaGrafica
+                | Herramienta::Marco
+                | Herramienta::Mosaico
+                // El punto con letra de un croquis: va a un cruce o a un
+                // vertice, que es justo lo que da el iman.
+                | Herramienta::Punto
+                // Calibrar: los dos extremos de una medida conocida.
+                | Herramienta::Escalar
+        )
+    }
+
     /// Si lo que dibuja se guarda en el documento.
     ///
     /// Las que dicen que no son de dos clases: las que solo MIRAN (la mano,
@@ -344,6 +376,13 @@ pub struct Gesto {
     /// pinte la pista. Se apaga al soltar y al cancelar: una marca que
     /// sobrevive al gesto es una marca mintiendo.
     pub anclaje_activo: Option<crate::enganche::Anclaje>,
+    /// **Las guias de alineacion al mover** (`guias_alineacion`): los bordes
+    /// y el centro de lo que se arrastra casan con los de alrededor. De
+    /// fabrica apagadas; las enciende la ventana desde los ajustes. No
+    /// tienen que ver con el iman, que al mover no actua.
+    pub guias: crate::guias_alineacion::AjustesGuias,
+    /// Lo que llevan las guias de un aviso al siguiente del mismo arrastre.
+    guias_en_curso: GuiasEnCurso,
     /// **Los anclajes finos del iman** (cruces, cantos, tangentes). De
     /// fabrica apagados: cuestan reservas de memoria en cada movimiento del
     /// raton y quien los quiere —la ventana del editor— los enciende a
@@ -465,6 +504,38 @@ pub struct Gesto {
     pub ultima_marca: Option<u64>,
 }
 
+/// El estado de las guias de alineacion durante un arrastre.
+#[derive(Default)]
+struct GuiasEnCurso {
+    /// La caja de lo elegido **donde la llevaria el cursor**, sin ajustar.
+    /// Se lleva aparte porque lo elegido de verdad ya esta ajustado: si se
+    /// midiera de el, el ajuste de un aviso se sumaria al del siguiente y
+    /// nunca se soltaria.
+    libre: Option<(f32, f32, f32, f32)>,
+    /// Lo que lo elegido esta corrido ahora mismo respecto a `libre`.
+    ajuste: (f32, f32),
+    /// A que rectas esta sujeto (para la histeresis).
+    estado: crate::guias_alineacion::Estado,
+    /// Las rectas que hay que pintar ahora.
+    vivas: Vec<crate::guias_alineacion::Guia>,
+    /// El indice espacial de la escena, montado al primer aviso del
+    /// arrastre: lo que no se mueve no cambia mientras dura.
+    rejilla: Option<crate::indice::Rejilla>,
+    /// Las cajas de los vecinos de este aviso (se reutiliza la reserva).
+    vecinos: Vec<(f32, f32, f32, f32)>,
+}
+
+impl GuiasEnCurso {
+    fn soltar(&mut self) {
+        self.libre = None;
+        self.ajuste = (0.0, 0.0);
+        self.estado = Default::default();
+        self.vivas.clear();
+        self.rejilla = None;
+        self.vecinos.clear();
+    }
+}
+
 mod geometria;
 pub use geometria::ModoArco;
 
@@ -480,6 +551,8 @@ impl Default for Gesto {
             trazo: Vec::with_capacity(PUNTOS_RESERVADOS),
             enganche: crate::enganche::Ajustes::default(),
             anclaje_activo: None,
+            guias: crate::guias_alineacion::AjustesGuias::default(),
+            guias_en_curso: GuiasEnCurso::default(),
             finos: crate::enganche::AjustesFinos::NINGUNO,
             grosor_tinta: crate::tinta::GROSOR_MEDIO,
             variabilidad: crate::tinta::Variabilidad::Variable,
@@ -883,13 +956,18 @@ impl Gesto {
                 alt,
                 presion,
             } => {
+                let pista_antes = self.anclaje_activo;
                 let p = self.enganchar(p, escena, escala);
                 self.arrastrado |= !self.en_reposo();
                 self.alt[1] = alt;
-                self.mover(p, shift, alt, presion, escena, escala)
+                let r = self.mover(p, shift, alt, presion, escena, escala);
+                self.con_la_pista(r, pista_antes, escala)
             }
             EventoGesto::Soltar { p } => {
                 self.anclaje_activo = None;
+                // Lo elegido se queda donde lo dejaron las guias; las rayas
+                // se van con el gesto.
+                self.guias_en_curso.soltar();
                 self.soltar(p, escena, escala)
             }
             EventoGesto::Escape => {
@@ -898,6 +976,7 @@ impl Gesto {
                 self.estado = Estado::Reposo;
                 self.seleccion.limpiar();
                 self.anclaje_activo = None;
+                self.guias_en_curso.soltar();
                 // Cancelar deshace lo movido, y con ello las flechas que lo
                 // seguian: ni lista de seguidoras ni resaltado sobreviven.
                 self.seguidoras.limpiar();
@@ -961,44 +1040,81 @@ impl Gesto {
         }
     }
 
-    /// Que se esta haciendo, para que el iman sepa a que debe pegarse.
+    /// Que se esta haciendo, para que el iman sepa a que debe pegarse, o
+    /// `None` si en este momento **nada tira del cursor**.
     ///
     /// Sale de la maquina de estados y no de la herramienta puesta, que es
     /// la idea entera de `Faena`: lo que decide el enganche es que esta
     /// pasando, no que boton hay pulsado.
+    ///
+    /// # La regla (11-nov-2026): el iman es de PONER PUNTOS, no de llevar cosas
+    ///
+    /// El iman pega el cursor a un punto notable. Eso ayuda cuando el cursor
+    /// **es** el punto que se esta poniendo (la esquina de un rectangulo que
+    /// nace, la punta de una recta) y estorba cuando el cursor solo es por
+    /// donde se agarra algo: al mover una figura, lo que se pegaba era el
+    /// punto de agarre -uno cualquiera de dentro-, la figura se quedaba
+    /// clavada hasta salir del radio y luego saltaba. Se veia como lentitud
+    /// («no sigue al raton») y sin pista que lo explicase.
+    ///
+    /// | Lo que pasa                                   | Iman | Por que |
+    /// |-----------------------------------------------|------|---------|
+    /// | Trazar linea, flecha, rectangulo, elipse, rombo, arco, cota, escala grafica, marco, mosaico, punto | **si** (`Trazando`) | el cursor es el punto que se pone: salida y llegada |
+    /// | Calibrar (la raya de `Escalar`)               | **si** (`Trazando`) | el error de picar a pulso entra en la escala |
+    /// | Figura salida del gesto de pararse            | **si** (`Trazando`) | desde ahi ya es una figura, no un trazo |
+    /// | Estirar por un tirador                        | **si** (`Afinando`) | el tirador es un punto que se recoloca; sin contar lo elegido |
+    /// | Mover lo elegido (una o varias)               | no   | sigue al cursor 1:1; para alinear estan las guias (`guias_alineacion`) |
+    /// | Girar por el tirador de giro                  | no   | un angulo no es un punto: el giro daba saltos; Mayus ya lo lleva a pasos |
+    /// | Punta o punto de una flecha ya trazada        | no   | la ayuda es el resaltado de la figura a la que se ata |
+    /// | Llevar un clavo de soldar                     | no   | se pegaria a las figuras que atraviesa |
+    /// | Lapiz, grafito, resaltador                    | no (`AMano`) | un trazo que salta a un vertice se rompe |
+    /// | Texto, numero de serie, emoji                 | no   | se plantan donde se hace clic |
+    /// | Marquesina, lazo, bolita, zona                | no   | elegir no es dibujar |
+    /// | Goma, bote, recortar, extender, cuentagotas, soldar, marca de angulo, foco, lupa, laser | no | trabajan sobre lo que ya hay, con su propia punteria |
+    /// | Mover la vista (mano en vacio, rueda, espacio)| no   | ni pasa por aqui: lo lleva la ventana |
+    ///
+    /// Con una herramienta nueva: si su clic **pone un punto de una figura**,
+    /// va en [`Herramienta::pone_puntos`] y hereda el iman; si no, no hace
+    /// falta tocar nada y no imanta.
     fn faena(&self) -> Option<crate::enganche::Faena> {
         use crate::enganche::Faena;
+        // Lo que decide la herramienta puesta: en reposo (el punto que hara
+        // nacer la figura, con su pista al pasar) y mientras nace.
+        let de_la_herramienta = || {
+            if self.herramienta.pone_puntos() {
+                Some(Faena::Trazando)
+            } else if matches!(
+                self.herramienta,
+                Herramienta::Lapiz | Herramienta::Resaltador | Herramienta::Grafito
+            ) {
+                // `AMano` y no `None` para que la guarda viva en un solo
+                // sitio (`enganche::ajustes_para`): es la que el dia de
+                // manana dejara resbalar el lapiz por el canto de una guia.
+                Some(Faena::AMano)
+            } else {
+                None
+            }
+        };
         match self.estado {
-            // El punto que hace nacer una figura.
-            Estado::Reposo => match self.herramienta {
-                Herramienta::Lapiz | Herramienta::Resaltador | Herramienta::Grafito => {
-                    Some(Faena::AMano)
-                }
-                // `Mano` selecciona y mueve; `Lupa` es una vista y no deja
-                // rastro; el `Borrador` quita, no coloca. Ninguna de las
-                // tres pone un punto que merezca engancharse.
-                Herramienta::Mano | Herramienta::Lupa | Herramienta::Borrador => None,
-                _ => Some(Faena::Trazando),
-            },
+            Estado::Reposo => de_la_herramienta(),
             // Lo que salio del gesto de pararse ya no es un trazo a mano: su
             // punta se engancha como la de una figura (`Iman.Faena.TRAZANDO`
             // del movil al enderezar o abrir el compas).
             Estado::Dibujando { .. } if self.forma_por_gesto => Some(Faena::Trazando),
-            Estado::Dibujando { .. } => match self.herramienta {
-                Herramienta::Lapiz | Herramienta::Resaltador | Herramienta::Grafito => {
-                    Some(Faena::AMano)
-                }
-                _ => Some(Faena::Trazando),
-            },
+            Estado::Dibujando { .. } => de_la_herramienta(),
             // Calibrar es trazar una raya de dos puntos, y es donde mas
             // falta hace: el error de picar a pulso entra directo en la
             // escala y lo hereda todo lo que se mida despues.
             Estado::Calibrando => Some(Faena::Trazando),
-            // El clavo que se lleva no se imanta: el iman se pegaria a las
-            // propias figuras que atraviesa en cuanto se moviera un pelo.
-            Estado::Moviendo { .. } if self.clavo_en_mano.is_some() => None,
-            Estado::Moviendo { .. } => Some(Faena::Moviendo),
-            Estado::Escalando { .. } | Estado::Girando { .. } => Some(Faena::Afinando),
+            // **Mover no imanta** (ver la tabla de arriba): lo elegido va
+            // con el cursor, sin pegarse a nada. Tampoco el clavo que se
+            // lleva, que se pegaria a las propias figuras que atraviesa.
+            Estado::Moviendo { .. } => None,
+            // El tirador de estirar si: es un punto que se lleva a su sitio.
+            Estado::Escalando { .. } => Some(Faena::Afinando),
+            // Girar no: el cursor solo marca un angulo, y pegarlo a un ancla
+            // hacia que el giro fuese a saltos.
+            Estado::Girando { .. } => None,
             // Seleccionar no es dibujar: nada tira del cursor.
             Estado::Marquesina { .. } => None,
             // La punta de una flecha no se engancha al iman: la ayuda aqui
@@ -1006,6 +1122,168 @@ impl Gesto {
             // ademas se pegaria al punto viejo de la propia flecha.
             Estado::ArrastrandoPunta { .. } => None,
         }
+    }
+
+    /// **El paso de este aviso, pasado por las guias de alineacion.**
+    ///
+    /// `(dx, dy)` es lo que se movio el cursor. Devuelve lo que hay que mover
+    /// lo elegido: lo mismo, mas lo que haga falta para llevarlo a la recta
+    /// del vecino con el que casa (o para devolverlo a su sitio libre cuando
+    /// se suelta). Deja en `guias_en_curso.vivas` las rectas que pintar.
+    ///
+    /// No actuan —y sueltan lo que tuvieran— con **Alt** pulsado, que es la
+    /// forma de colocar algo a un pixel de una recta sin que se pegue; ni con
+    /// clavos de soldar, donde lo elegido puede girar en vez de trasladarse.
+    fn con_guias(
+        &mut self,
+        dx: f32,
+        dy: f32,
+        alt: bool,
+        escena: &Escena,
+        escala: f32,
+    ) -> (f32, f32) {
+        use crate::guias_alineacion as ga;
+        let activas = self.guias.activo && !alt && !self.con_clavos && self.clavo_en_mano.is_none();
+        let g = &mut self.guias_en_curso;
+        // Lo de fabrica: ni una cuenta ni una reserva por aviso.
+        if !activas && g.libre.is_none() {
+            return (dx, dy);
+        }
+        let Some(libre) = g.libre.or_else(|| self.seleccion.caja(escena)) else {
+            return (dx, dy);
+        };
+        // La caja libre sigue al cursor siempre, se ajuste o no.
+        let libre = (libre.0 + dx, libre.1 + dy, libre.2 + dx, libre.3 + dy);
+        g.libre = Some(libre);
+        let zoom = 1.0 / escala.max(0.0001);
+        let mut alineado = ga::Alineado {
+            dx: 0.0,
+            dy: 0.0,
+            estado: ga::Estado::default(),
+        };
+        g.vivas.clear();
+        if activas {
+            let rejilla = g.rejilla.get_or_insert_with(|| {
+                let mut r = crate::indice::Rejilla::nueva();
+                r.sincronizar(escena);
+                r
+            });
+            // Los vecinos: lo que hay en las dos franjas de lo elegido y no
+            // se mueve con el (ni lo elegido, ni lo de dentro de sus marcos,
+            // ni las flechas que lo siguen), a la vista.
+            g.vecinos.clear();
+            for franja in ga::franjas(libre, zoom, &self.guias) {
+                for id in rejilla.candidatos(franja) {
+                    if self.seleccion.contiene(id)
+                        || self.del_marco.binary_search(&id).is_ok()
+                        || self.seguidoras.contiene(id)
+                    {
+                        continue;
+                    }
+                    let Some(e) = rejilla
+                        .posicion(id)
+                        .and_then(|i| escena.elementos.get(i))
+                        .filter(|e| e.id == id)
+                    else {
+                        continue;
+                    };
+                    if e.borrado || (e.extras.referencia && !escena.referencias_visibles) {
+                        continue;
+                    }
+                    // Girado, lo que se ve es la envolvente de sus esquinas.
+                    let esquinas = crate::impacto::esquinas_giradas(e);
+                    let mut c = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                    for q in esquinas {
+                        c = (c.0.min(q.x), c.1.min(q.y), c.2.max(q.x), c.3.max(q.y));
+                    }
+                    g.vecinos.push(c);
+                }
+            }
+            alineado = ga::alinear(libre, &g.vecinos, zoom, &self.guias, g.estado);
+            let caja = (
+                libre.0 + alineado.dx,
+                libre.1 + alineado.dy,
+                libre.2 + alineado.dx,
+                libre.3 + alineado.dy,
+            );
+            g.vivas = ga::guias(caja, &g.vecinos, &alineado.estado, zoom);
+        }
+        let paso = (dx + alineado.dx - g.ajuste.0, dy + alineado.dy - g.ajuste.1);
+        g.ajuste = (alineado.dx, alineado.dy);
+        g.estado = alineado.estado;
+        if !activas {
+            // Apagadas a mitad de arrastre (Alt): ya se devolvio lo elegido
+            // a su sitio libre; no queda nada que llevar.
+            g.libre = None;
+        }
+        paso
+    }
+
+    /// Las guias de alineacion que hay que pintar ahora: las rectas con las
+    /// que casa lo que se esta moviendo. Vacia casi siempre.
+    pub fn guias_de_alineacion(&self) -> &[crate::guias_alineacion::Guia] {
+        &self.guias_en_curso.vivas
+    }
+
+    /// **La pista del iman entra en lo que se repinta.** Mientras nace una
+    /// figura, la zona sucia es la caja de la figura: la marca de «aqui me
+    /// he pegado» cae en el ancla, que puede quedar a un radio del cursor y
+    /// asomar de esa caja. Si la marca no se pinta —o no se borra la de
+    /// antes— el enganche parece un fallo: el punto se va unos pixeles y
+    /// nada dice por que. Solo ensancha una caja que ya habia: donde el
+    /// gesto no pide repintar nada (al pasar en reposo, al calibrar) quien
+    /// pinta mira [`Self::pista_suelta`].
+    fn con_la_pista(
+        &self,
+        r: Respuesta,
+        antes: Option<crate::enganche::Anclaje>,
+        escala: f32,
+    ) -> Respuesta {
+        let Region::Caja(mut x0, mut y0, mut x1, mut y1) = r.region else {
+            return r;
+        };
+        if antes == self.anclaje_activo {
+            return r;
+        }
+        // Media marca y tres pixeles de holgura, en unidades del mundo.
+        let m = (crate::enganche::LADO_PISTA_PX / 2.0 + 3.0) * escala;
+        for a in [antes, self.anclaje_activo].into_iter().flatten() {
+            x0 = x0.min(a.punto.x - m);
+            y0 = y0.min(a.punto.y - m);
+            x1 = x1.max(a.punto.x + m);
+            y1 = y1.max(a.punto.y + m);
+        }
+        Respuesta {
+            region: Region::Caja(x0, y0, x1, y1),
+            ..r
+        }
+    }
+
+    /// Si la pista del iman ([`Self::anclaje_activo`]) esta **suelta**: hay
+    /// (o puede haber) marca pero el gesto no pide repintar nada por ella.
+    /// Pasa al pasear el cursor en reposo con una herramienta de trazar —la
+    /// marca dice donde caera el primer punto— y al calibrar. Quien pinta la
+    /// pone entonces por su cuenta (el lienzo, en la capa de encima) cuando
+    /// `anclaje_activo` cambia; en el resto de estados viaja en la `Region`.
+    pub fn pista_suelta(&self) -> bool {
+        matches!(self.estado, Estado::Reposo | Estado::Calibrando)
+    }
+
+    /// Si los avisos del raton de este gesto **se pueden fundir**: solo
+    /// cuenta la ultima posicion, no el camino. Es asi al mover, estirar o
+    /// girar lo elegido, al llevar la punta de una flecha y con la
+    /// marquesina. No lo es en reposo (el siguiente pulsar puede empezar un
+    /// trazo y necesita su historia) ni dibujando: la tinta quiere todos los
+    /// puntos, y el gesto de pararse cuenta el tiempo entre ellos.
+    pub fn funde_avisos(&self) -> bool {
+        matches!(
+            self.estado,
+            Estado::Moviendo { .. }
+                | Estado::Escalando { .. }
+                | Estado::Girando { .. }
+                | Estado::Marquesina { .. }
+                | Estado::ArrastrandoPunta { .. }
+        )
     }
 
     /// El punto ya enganchado, y deja apuntado a que -para pintar la pista-.
@@ -1019,8 +1297,8 @@ impl Gesto {
         // vuelta el radio del iman sale invertido: acercarse lo haria
         // agarrar mas lejos.
         let zoom = 1.0 / escala.max(0.0001);
-        // Lo que se esta dibujando o moviendo no cuenta: se engancharia a si
-        // mismo en cuanto naciera.
+        // Lo que se esta dibujando o estirando no cuenta: se engancharia a
+        // si mismo en cuanto naciera.
         // Se pregunta con una funcion y no con una lista: al mover mil
         // elegidos, `contains` sobre la lista por cada elemento de la escena
         // se llevaba casi todo el tiempo de cada aviso del raton.
@@ -1029,8 +1307,11 @@ impl Gesto {
             Estado::Dibujando { id } => Some(id),
             _ => None,
         };
-        let moviendo = matches!(self.estado, Estado::Moviendo { .. });
-        let excluye = |id: u64| dibujando == Some(id) || (moviendo && seleccion.contiene(id));
+        // Al estirar tampoco cuenta lo elegido: el tirador esta a un paso
+        // de su propia esquina, y pegarse a ella dejaba la figura clavada
+        // hasta salir del radio (crecia a saltos de un radio entero).
+        let transformando = matches!(self.estado, Estado::Escalando { .. });
+        let excluye = |id: u64| dibujando == Some(id) || (transformando && seleccion.contiene(id));
         // La raya que se esta trazando sale de su primer punto: desde ahi se
         // buscan las tangentes.
         let desde = dibujando
@@ -1392,6 +1673,7 @@ impl Gesto {
         }
         self.arrastrado = false;
         self.seguidoras.limpiar();
+        self.guias_en_curso.soltar();
         self.con_clavos = !escena.alfileres.is_empty();
         self.clavo_en_mano = None;
 
@@ -1871,6 +2153,9 @@ impl Gesto {
 
             Estado::Moviendo { anterior } => {
                 let (dx, dy) = (p.x - anterior.x, p.y - anterior.y);
+                // Las guias de alineacion corrigen el paso de este aviso;
+                // apagadas (lo de fabrica) lo dejan tal cual, sin mirar nada.
+                let (dx, dy) = self.con_guias(dx, dy, alt, escena, escala);
                 // Un marco arrastra lo que encierra (fase 5): es para lo que
                 // sirve. Se pregunta primero si hay alguno porque lo normal
                 // es que no: `con_contenidos` reserva memoria, y esto corre en
@@ -3409,26 +3694,24 @@ mod pruebas {
 
         // Pulsar donde estan los dos: gana el ya elegido.
         //
-        // El destino del arrastre se aleja hasta 175 -y no los 85
-        // originales- porque ahora `Estado::Moviendo` es `Faena::Moviendo` a
-        // ojos del iman: (85,75) cae a 15 del lado derecho de "encima" y a
-        // 10 de su centro, dentro del radio de 21 (14 x 1,5) que usa
-        // `Faena::Moviendo`. El punto se pegaba al propio "encima" -que no
-        // esta en `excluir` porque no es el seleccionado- y el arrastre se
-        // quedaba en delta cero. A 175 no hay ningun ancla de "encima" a
-        // menos de 21.
+        // El destino es (85,75) a proposito: cae a 10 del centro de
+        // "encima" y a 15 de su lado derecho. Mientras mover imantaba
+        // (`Faena::Moviendo`, radio 21) el punto se pegaba ahi, el arrastre
+        // se quedaba en delta cero y esta prueba tuvo que irse a 175 para
+        // esquivarlo. Mover ya no imanta: diez de raton son diez de figura,
+        // con el iman encendido y un vecino justo debajo.
         arrastrar(
             &mut g,
             &mut escena,
             Punto2::nuevo(75.0, 75.0),
-            Punto2::nuevo(175.0, 75.0),
+            Punto2::nuevo(85.0, 75.0),
         );
 
         assert_eq!(g.seleccion.ids(), &[abajo], "sigue el de antes");
         assert_eq!(
             escena.buscar(abajo).unwrap().x,
-            100.0,
-            "se movio el de antes"
+            10.0,
+            "se movio el de antes, lo mismo que el raton"
         );
         assert_eq!(
             escena.buscar(encima).unwrap().x,
@@ -4351,6 +4634,456 @@ mod pruebas {
             }
             otra => panic!("esperaba una caja, llego {otra:?}"),
         }
+    }
+
+    /// Una docena de cuadros y un texto alrededor de `(cx, cy)`: lo que tenia
+    /// delante el usuario cuando dijo que la figura «va por detras».
+    fn vecinos_por_todas_partes(escena: &mut Escena) {
+        for i in 0..12u64 {
+            let mut v = rect_para_iman(100 + i);
+            v.x = 60.0 + (i % 4) as f32 * 130.0;
+            v.y = 40.0 + (i / 4) as f32 * 110.0;
+            v.ancho = 90.0;
+            v.alto = 60.0;
+            escena.elementos.push(v);
+        }
+        let mut t = rect_para_iman(200);
+        t.figura = Figura::Texto {
+            texto: "un poco de texto".into(),
+            tam: 20.0,
+            familia: "Excalifont".into(),
+        };
+        (t.x, t.y, t.ancho, t.alto) = (300.0, 380.0, 160.0, 25.0);
+        escena.elementos.push(t);
+    }
+
+    #[test]
+    fn mover_lo_elegido_sigue_al_cursor_uno_a_uno_con_el_iman_encendido() {
+        // La queja: con una docena de cuadros, lo que se arrastra se queda
+        // clavado y luego salta. Era el iman pegando el punto de agarre a
+        // las anclas de los vecinos. Con el iman de fabrica y el fino del
+        // editor encendidos, cada aviso mueve la figura EXACTAMENTE lo que
+        // se movio el raton, pase por donde pase.
+        let mut escena = Escena::nueva();
+        vecinos_por_todas_partes(&mut escena);
+        let mut movil = rect_para_iman(7);
+        (movil.x, movil.y, movil.ancho, movil.alto) = (0.0, 0.0, 40.0, 30.0);
+        movil.relleno = Some(ColorRgba::opaco(1.0, 0.9, 0.5));
+        escena.elementos.push(movil);
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Mano;
+        g.finos = crate::enganche::AjustesFinos::default();
+        assert!(g.enganche.activo, "la prueba es con el iman encendido");
+
+        let agarre = Punto2::nuevo(20.0, 15.0);
+        g.evento(pulsar(agarre), &mut escena, 1.0);
+        assert!(g.moviendo());
+        // Una diagonal que cruza esquinas, medios, centros y cantos.
+        for i in 1..=520 {
+            let p = Punto2::nuevo(agarre.x + i as f32, agarre.y + i as f32 * 0.75);
+            g.evento(mover(p), &mut escena, 1.0);
+            let e = escena.buscar(7).unwrap();
+            assert!(
+                (e.x - i as f32).abs() < 1e-3 && (e.y - i as f32 * 0.75).abs() < 1e-3,
+                "en el aviso {i} la figura esta en ({}, {}) y el raton pide ({}, {})",
+                e.x,
+                e.y,
+                i as f32,
+                i as f32 * 0.75
+            );
+            assert!(
+                g.anclaje_activo.is_none(),
+                "mover no ensena pista: no hay iman"
+            );
+        }
+    }
+
+    /// Un vecino de 100x50 en (300,200) y, cogida por su centro, una figura
+    /// de 40x30 en (0,0): la escena de las pruebas de las guias.
+    fn escena_para_guias() -> (Escena, Gesto, Punto2) {
+        let mut escena = Escena::nueva();
+        let mut vecino = rect_para_iman(8);
+        (vecino.x, vecino.y) = (300.0, 200.0);
+        escena.elementos.push(vecino);
+        let mut movil = rect_para_iman(7);
+        (movil.x, movil.y, movil.ancho, movil.alto) = (0.0, 0.0, 40.0, 30.0);
+        movil.relleno = Some(ColorRgba::opaco(1.0, 0.9, 0.5));
+        escena.elementos.push(movil);
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Mano;
+        g.guias.activo = true;
+        let agarre = Punto2::nuevo(20.0, 15.0);
+        g.evento(pulsar(agarre), &mut escena, 1.0);
+        assert!(g.moviendo());
+        (escena, g, agarre)
+    }
+
+    /// Lleva el cursor a donde la figura cogida tendria su esquina en (x, y).
+    fn llevar(g: &mut Gesto, escena: &mut Escena, agarre: Punto2, x: f32, y: f32, alt: bool) {
+        g.evento(
+            EventoGesto::Mover {
+                p: Punto2::nuevo(agarre.x + x, agarre.y + y),
+                shift: false,
+                alt,
+                presion: None,
+            },
+            escena,
+            1.0,
+        );
+    }
+
+    #[test]
+    fn las_guias_estan_apagadas_de_fabrica() {
+        let g = Gesto::nuevo();
+        assert!(!g.guias.activo);
+        assert!(g.guias_de_alineacion().is_empty());
+    }
+
+    #[test]
+    fn con_las_guias_un_eje_se_ajusta_y_el_otro_sigue_al_cursor() {
+        let (mut escena, mut g, agarre) = escena_para_guias();
+        // La izquierda a 4 de la del vecino (300); en Y, lejos de sus rectas
+        // (200, 225, 250): la figura va de 60 a 90.
+        llevar(&mut g, &mut escena, agarre, 304.0, 60.0, false);
+        let e = escena.buscar(7).unwrap();
+        assert_eq!((e.x, e.y), (300.0, 60.0), "X a la recta, Y la del cursor");
+        let guias = g.guias_de_alineacion();
+        assert_eq!(guias.len(), 1, "{guias:?}");
+        assert_eq!(guias[0].eje, crate::guias_alineacion::Eje::X);
+        assert_eq!(guias[0].en, 300.0);
+        // La raya une los dos: de lo alto de la figura a lo bajo del vecino.
+        assert_eq!((guias[0].desde, guias[0].hasta), (60.0, 250.0));
+        // Bajando con el cursor a 2 de la recta: la X no se mueve, la Y si,
+        // pixel a pixel.
+        for dy in 1..=40 {
+            llevar(&mut g, &mut escena, agarre, 302.0, 60.0 + dy as f32, false);
+            let e = escena.buscar(7).unwrap();
+            assert_eq!((e.x, e.y), (300.0, 60.0 + dy as f32));
+        }
+        assert!(g.anclaje_activo.is_none(), "esto no es el iman");
+    }
+
+    #[test]
+    fn las_guias_no_parpadean_en_el_borde_y_se_sueltan_al_alejarse() {
+        let (mut escena, mut g, agarre) = escena_para_guias();
+        // Por la izquierda de la recta de 300, para que solo case el borde
+        // izquierdo (el centro y la derecha quedan lejos de 350 y 400).
+        llevar(&mut g, &mut escena, agarre, 293.0, 60.0, false);
+        assert_eq!(escena.buscar(7).unwrap().x, 293.0, "a 7, libre");
+        assert!(g.guias_de_alineacion().is_empty());
+        llevar(&mut g, &mut escena, agarre, 295.0, 60.0, false);
+        assert_eq!(escena.buscar(7).unwrap().x, 300.0, "a 5, sujeta");
+        // El temblor alrededor del umbral (6): no se suelta hasta los 9.
+        for x in [293.0, 294.0, 292.0, 294.5, 291.5] {
+            llevar(&mut g, &mut escena, agarre, x, 60.0, false);
+            assert_eq!(escena.buscar(7).unwrap().x, 300.0, "con el cursor en {x}");
+            assert_eq!(g.guias_de_alineacion().len(), 1);
+        }
+        llevar(&mut g, &mut escena, agarre, 290.0, 60.0, false);
+        assert_eq!(
+            escena.buscar(7).unwrap().x,
+            290.0,
+            "suelta: vuelve justo a donde dice el cursor, sin deber nada"
+        );
+        assert!(g.guias_de_alineacion().is_empty());
+    }
+
+    #[test]
+    fn con_alt_las_guias_no_actuan_y_lo_que_estaba_sujeto_vuelve_al_cursor() {
+        let (mut escena, mut g, agarre) = escena_para_guias();
+        llevar(&mut g, &mut escena, agarre, 303.0, 203.0, false);
+        let e = escena.buscar(7).unwrap();
+        assert_eq!((e.x, e.y), (300.0, 200.0), "los dos ejes sujetos");
+        assert_eq!(g.guias_de_alineacion().len(), 2);
+        // Alt a medio arrastre, sin mover el raton: se suelta de las dos.
+        llevar(&mut g, &mut escena, agarre, 303.0, 203.0, true);
+        let e = escena.buscar(7).unwrap();
+        assert_eq!((e.x, e.y), (303.0, 203.0));
+        assert!(g.guias_de_alineacion().is_empty());
+        // Y con Alt se puede dejar a un pixel de la recta.
+        llevar(&mut g, &mut escena, agarre, 301.0, 201.0, true);
+        let e = escena.buscar(7).unwrap();
+        assert_eq!((e.x, e.y), (301.0, 201.0));
+        // Soltando Alt vuelven.
+        llevar(&mut g, &mut escena, agarre, 301.0, 201.0, false);
+        let e = escena.buscar(7).unwrap();
+        assert_eq!((e.x, e.y), (300.0, 200.0));
+    }
+
+    #[test]
+    fn al_soltar_lo_alineado_se_queda_y_las_guias_se_van_y_se_deshace_de_una() {
+        let (mut escena, mut g, agarre) = escena_para_guias();
+        llevar(&mut g, &mut escena, agarre, 304.0, 60.0, false);
+        assert!(!g.guias_de_alineacion().is_empty());
+        g.evento(
+            EventoGesto::Soltar {
+                p: Punto2::nuevo(agarre.x + 304.0, agarre.y + 60.0),
+            },
+            &mut escena,
+            1.0,
+        );
+        assert!(
+            g.guias_de_alineacion().is_empty(),
+            "una raya que sobrevive miente"
+        );
+        assert_eq!(escena.buscar(7).unwrap().x, 300.0);
+        assert!(escena.deshacer());
+        let e = escena.buscar(7).unwrap();
+        assert_eq!((e.x, e.y), (0.0, 0.0), "un solo paso, ajuste incluido");
+        // El arrastre siguiente empieza limpio: no hereda la sujecion.
+        g.evento(pulsar(agarre), &mut escena, 1.0);
+        llevar(&mut g, &mut escena, agarre, 100.0, 60.0, false);
+        assert_eq!(escena.buscar(7).unwrap().x, 100.0);
+    }
+
+    #[test]
+    fn varias_figuras_elegidas_se_alinean_por_la_caja_del_conjunto() {
+        let mut escena = Escena::nueva();
+        let mut vecino = rect_para_iman(8);
+        (vecino.x, vecino.y) = (300.0, 200.0);
+        escena.elementos.push(vecino);
+        for (id, x) in [(7u64, 0.0), (9, 60.0)] {
+            let mut m = rect_para_iman(id);
+            (m.x, m.y, m.ancho, m.alto) = (x, 0.0, 40.0, 30.0);
+            m.relleno = Some(ColorRgba::opaco(1.0, 0.9, 0.5));
+            escena.elementos.push(m);
+        }
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Mano;
+        g.guias.activo = true;
+        g.seleccion.poner_todos(vec![7, 9]);
+        let agarre = Punto2::nuevo(20.0, 15.0);
+        g.evento(pulsar(agarre), &mut escena, 1.0);
+        // La caja del par mide 100, como el vecino. Su derecha (x + 100) a 3
+        // de la del vecino (400): las dos figuras se corren juntas.
+        llevar(&mut g, &mut escena, agarre, 297.0, 60.0, false);
+        assert_eq!(escena.buscar(7).unwrap().x, 300.0);
+        assert_eq!(escena.buscar(9).unwrap().x, 360.0);
+        // Entre ellas no se alinean: no hay mas vecino que el 8.
+        assert!(
+            g.guias_de_alineacion()
+                .iter()
+                .all(|r| [300.0, 350.0, 400.0].contains(&r.en))
+        );
+    }
+
+    #[test]
+    fn estirar_engancha_a_los_vecinos_pero_no_a_la_propia_figura() {
+        // El tirador de la esquina esta pegado a la esquina de su figura. Si
+        // lo elegido contara para el iman, cada aviso lo devolveria a ella y
+        // la figura creceria a saltos de un radio (medido: 13 px de golpe).
+        let mut escena = Escena::nueva();
+        let mut e = rect_para_iman(7);
+        (e.x, e.y, e.ancho, e.alto) = (100.0, 100.0, 200.0, 100.0);
+        escena.elementos.push(e);
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Mano;
+        g.seleccion.poner(7);
+        let q = g.tiradores(&escena, 1.0).expect("tiradores").tamano[4].1;
+        g.evento(pulsar(q), &mut escena, 1.0);
+        assert!(g.transformando());
+        for i in 1..=40 {
+            let p = Punto2::nuevo(q.x + i as f32, q.y + i as f32 * 0.5);
+            g.evento(mover(p), &mut escena, 1.0);
+            let e = escena.buscar(7).unwrap();
+            assert!(
+                (e.ancho - (200.0 + i as f32)).abs() < 1e-2,
+                "aviso {i}: mide {} de ancho, el raton pide {}",
+                e.ancho,
+                200.0 + i as f32
+            );
+            assert!(g.anclaje_activo.is_none(), "se pego a su propia figura");
+        }
+        g.evento(EventoGesto::Soltar { p: q }, &mut escena, 1.0);
+
+        // Con un vecino cerca del tirador si: es un punto que se recoloca.
+        let mut escena = Escena::nueva();
+        let mut e = rect_para_iman(7);
+        (e.x, e.y, e.ancho, e.alto) = (100.0, 100.0, 200.0, 100.0);
+        escena.elementos.push(e);
+        let mut vecino = rect_para_iman(8);
+        (vecino.x, vecino.y) = (350.0, 240.0);
+        escena.elementos.push(vecino);
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Mano;
+        g.seleccion.poner(7);
+        let q = g.tiradores(&escena, 1.0).expect("tiradores").tamano[4].1;
+        g.evento(pulsar(q), &mut escena, 1.0);
+        g.evento(mover(Punto2::nuevo(344.0, 236.0)), &mut escena, 1.0);
+        let a = g
+            .anclaje_activo
+            .expect("la esquina del vecino tira del tirador");
+        assert_eq!(a.id, 8);
+        assert_eq!((a.punto.x, a.punto.y), (350.0, 240.0));
+    }
+
+    #[test]
+    fn girar_no_imanta() {
+        let mut escena = Escena::nueva();
+        let mut e = rect_para_iman(7);
+        (e.x, e.y, e.ancho, e.alto) = (100.0, 100.0, 200.0, 100.0);
+        escena.elementos.push(e);
+        // Un vecino con la esquina justo por donde pasa el cursor al girar.
+        let mut vecino = rect_para_iman(8);
+        (vecino.x, vecino.y) = (330.0, 60.0);
+        escena.elementos.push(vecino);
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Mano;
+        g.seleccion.poner(7);
+        let giro = g.tiradores(&escena, 1.0).expect("tiradores").giro;
+        g.evento(pulsar(giro), &mut escena, 1.0);
+        assert!(g.transformando());
+        g.evento(mover(Punto2::nuevo(326.0, 64.0)), &mut escena, 1.0);
+        assert!(
+            g.anclaje_activo.is_none(),
+            "el giro se pego a la esquina del vecino"
+        );
+    }
+
+    #[test]
+    fn la_tabla_del_iman_solo_tira_del_cursor_con_las_herramientas_que_ponen_puntos() {
+        // La tabla de `Gesto::faena`, comprobada herramienta a herramienta:
+        // paseando el cursor a 4 de la esquina de un vecino, hay pista solo
+        // con las que van a poner ahi un punto de una figura.
+        use Herramienta::*;
+        let todas = [
+            Mano,
+            Lapiz,
+            Grafito,
+            Resaltador,
+            Linea,
+            Flecha,
+            Rectangulo,
+            Elipse,
+            Texto,
+            Foco,
+            Lupa,
+            Borrador,
+            Cota,
+            Escalar,
+            EscalaGrafica,
+            Marco,
+            Emoji,
+            Rombo,
+            Arco,
+            FlechaCodos,
+            FlechaLibre,
+            Lazo,
+            Mosaico,
+            Serie,
+            Relleno,
+            Recortar,
+            Extender,
+            Punto,
+            Angulo,
+            CopiarEstilo,
+            Zona,
+            Laser,
+            Nudo,
+            Bolita,
+        ];
+        let imantan = [
+            Linea,
+            Flecha,
+            FlechaCodos,
+            FlechaLibre,
+            Rectangulo,
+            Elipse,
+            Rombo,
+            Arco,
+            Cota,
+            EscalaGrafica,
+            Marco,
+            Mosaico,
+            Punto,
+            Escalar,
+        ];
+        for h in todas {
+            let mut escena = Escena::nueva();
+            escena.elementos.push(rect_para_iman(7));
+            let mut g = Gesto::nuevo();
+            g.herramienta = h;
+            g.evento(mover(Punto2::nuevo(104.0, 53.0)), &mut escena, 1.0);
+            assert_eq!(
+                g.anclaje_activo.is_some(),
+                imantan.contains(&h),
+                "{h:?}: pone_puntos dice {} y el iman hace lo contrario",
+                h.pone_puntos()
+            );
+            assert_eq!(h.pone_puntos(), imantan.contains(&h), "{h:?}");
+        }
+    }
+
+    #[test]
+    fn el_texto_y_el_numero_de_serie_se_plantan_donde_se_hace_clic() {
+        for h in [Herramienta::Texto, Herramienta::Serie] {
+            let mut escena = Escena::nueva();
+            escena.elementos.push(rect_para_iman(7));
+            let mut g = Gesto::nuevo();
+            g.herramienta = h;
+            // A 10 de la esquina (100,50): fuera del picado, dentro del iman.
+            g.evento(pulsar(Punto2::nuevo(110.0, 60.0)), &mut escena, 1.0);
+            assert!(g.anclaje_activo.is_none(), "{h:?} se imanto");
+            let nuevo = escena.elementos.last().expect("nacio algo");
+            assert_ne!(nuevo.id, 7, "{h:?} no puso nada");
+            let (x0, y0, x1, y1) = nuevo.caja();
+            assert!(
+                x0 <= 110.0 && 110.0 <= x1 && y0 <= 60.0 + 30.0 && y1 >= 60.0 - 30.0,
+                "{h:?} no nacio en el clic sino en ({x0},{y0})-({x1},{y1})"
+            );
+            assert!(
+                !(x0 == 100.0 && y0 == 50.0),
+                "{h:?} nacio en la esquina del vecino"
+            );
+        }
+    }
+
+    #[test]
+    fn al_trazar_la_pista_del_iman_entra_en_lo_que_se_repinta() {
+        // Un rectangulo que nace lejos y cuya esquina se lleva junto a la de
+        // un vecino: el punto salta al ancla, y la marca que lo explica (y
+        // la de antes, al soltarse) tiene que caer dentro de la zona sucia.
+        let mut escena = Escena::nueva();
+        escena.elementos.push(rect_para_iman(7));
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Rectangulo;
+        g.evento(pulsar(Punto2::nuevo(300.0, 300.0)), &mut escena, 1.0);
+        g.evento(mover(Punto2::nuevo(200.0, 200.0)), &mut escena, 1.0);
+        assert!(g.anclaje_activo.is_none());
+        let r = g.evento(mover(Punto2::nuevo(108.0, 56.0)), &mut escena, 1.0);
+        let a = g
+            .anclaje_activo
+            .expect("tenia que engancharse a la esquina");
+        assert_eq!((a.punto.x, a.punto.y), (100.0, 50.0));
+        let Region::Caja(x0, y0, x1, y1) = r.region else {
+            panic!("esperaba una caja, llego {:?}", r.region);
+        };
+        let m = crate::enganche::LADO_PISTA_PX / 2.0;
+        assert!(
+            x0 <= 100.0 - m && y0 <= 50.0 - m && x1 >= 100.0 + m && y1 >= 50.0 + m,
+            "la marca de (100,50) asoma de la zona ({x0},{y0})-({x1},{y1})"
+        );
+        // Y a zoom 8 (escala 1/8) la caja de la figura apenas tiene margen
+        // de pantalla: la marca sigue dentro, la de ahora y la que se va.
+        let escala = 1.0 / 8.0;
+        let mut escena = Escena::nueva();
+        escena.elementos.push(rect_para_iman(7));
+        let mut g = Gesto::nuevo();
+        g.herramienta = Herramienta::Linea;
+        g.evento(pulsar(Punto2::nuevo(140.0, 80.0)), &mut escena, escala);
+        g.evento(mover(Punto2::nuevo(101.0, 51.0)), &mut escena, escala);
+        let a = g.anclaje_activo.expect("a 1,4 de la esquina engancha");
+        let r = g.evento(mover(Punto2::nuevo(120.0, 70.0)), &mut escena, escala);
+        assert!(g.anclaje_activo.is_none(), "ya esta lejos de todo");
+        let Region::Caja(x0, y0, x1, y1) = r.region else {
+            panic!("esperaba una caja, llego {:?}", r.region);
+        };
+        let m = crate::enganche::LADO_PISTA_PX / 2.0 * escala;
+        assert!(
+            x0 <= a.punto.x - m && y0 <= a.punto.y - m && x1 >= a.punto.x + m,
+            "la marca vieja se quedaria pintada: ({x0},{y0})-({x1},{y1})"
+        );
+        assert!(y1 >= a.punto.y + m);
     }
 
     #[test]

@@ -10,3 +10,7 @@ carpeta-despues = التالية
 carpeta-renombrar = إعادة التسمية
 carpeta-quitar = إزالة من المجلد
 clase-importante-nada = لا شيء من هذا في الدرس
+
+# Ajustes › Voz, la llamada con IA (en el Mac)
+mac-ajustes-llamada-micro = تحدّث وراقب الشريط: إن لم يتحرك فإن الماك لا يمنح PinDesk الميكروفون (إعدادات النظام › الخصوصية والأمن › الميكروفون).
+mac-ajustes-llamada-voz = أصوات الماك تعمل دون اتصال؛ الأصوات «المحسّنة» و«المميزة» أكثر طبيعية (نزّلها من إعدادات النظام › تسهيلات الاستخدام › المحتوى المنطوق).

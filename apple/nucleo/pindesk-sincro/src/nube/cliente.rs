@@ -3,7 +3,11 @@
 //! que pone cada aparato (WinHTTP en Windows; [`super::http::HttpLocal`]
 //! hacia este equipo en las pruebas; uno falso en memoria en las de aqui).
 
+use std::io::{Read, Write};
+use std::path::Path;
 use std::time::Duration;
+
+use sha2::{Digest, Sha256};
 
 use super::tipos::{Cambios, ChatDeLaNube, Hola, Inventario, Novedades, Parche, Subido};
 
@@ -13,6 +17,18 @@ pub struct Contestado {
     pub codigo: u16,
     pub cuerpo: Vec<u8>,
 }
+
+/// **Lo mas que se lee entero en memoria** por [`Transporte::enviar`]: el
+/// JSON de la API (inventario, cambios, novedades) y los objetos pequenos
+/// que hay que tener enteros (un texto, un JSON por juntar, los deltas de
+/// un lienzo). Los objetos grandes (hasta 512 MB, el tope de la nube) van
+/// a trozos por [`Transporte::bajar_en`] y [`Transporte::subir_desde`]
+/// (9-nov-2026: antes se juntaban en memoria hasta 600 MB, mucho para un
+/// equipo de 4 GB).
+pub const LIMITE_EN_MEMORIA: usize = 64 * 1024 * 1024;
+
+/// Lo mas que se baja a disco de un objeto (los topes de la nube: 512 MB).
+pub const LIMITE_DE_OBJETO: u64 = 600 * 1024 * 1024;
 
 /// **Manda una peticion** y espera la respuesta entera, como mucho `tiempo`.
 /// `Err`: no se llego a hablar con el servidor (sin red, DNS, TLS, tiempo).
@@ -26,6 +42,81 @@ pub trait Transporte: Send + Sync {
         cuerpo: &[u8],
         tiempo: Duration,
     ) -> Result<Contestado, String>;
+
+    /// **Manda `largo` bytes de `fuente` a trozos**, sin juntarlos en
+    /// memoria. La respuesta, como en [`Transporte::enviar`]. Lo de por
+    /// defecto los junta y llama a `enviar` (para un transporte que no sepa
+    /// mandar a trozos).
+    fn subir_desde(
+        &self,
+        metodo: &str,
+        url: &str,
+        cabeceras: &[(&'static str, String)],
+        fuente: &mut dyn Read,
+        largo: u64,
+        tiempo: Duration,
+    ) -> Result<Contestado, String> {
+        let mut b = Vec::new();
+        fuente
+            .take(largo)
+            .read_to_end(&mut b)
+            .map_err(|e| e.to_string())?;
+        self.enviar(metodo, url, cabeceras, &b, tiempo)
+    }
+
+    /// **Un GET cuya respuesta va a `destino` a trozos**, si es 2xx (el
+    /// `cuerpo` que devuelve entonces va vacio). Con otro codigo no se toca
+    /// `destino` y `cuerpo` trae lo que dijo el servidor (su JSON de error).
+    /// Un fallo al escribir en `destino` es `Err`. Lo de por defecto la lee
+    /// entera con `enviar` y la copia.
+    fn bajar_en(
+        &self,
+        url: &str,
+        cabeceras: &[(&'static str, String)],
+        destino: &mut dyn Write,
+        tiempo: Duration,
+    ) -> Result<Contestado, String> {
+        let r = self.enviar("GET", url, cabeceras, &[], tiempo)?;
+        if !(200..300).contains(&r.codigo) {
+            return Ok(r);
+        }
+        destino.write_all(&r.cuerpo).map_err(|e| e.to_string())?;
+        Ok(Contestado {
+            codigo: r.codigo,
+            cuerpo: Vec::new(),
+        })
+    }
+}
+
+/// Lo que se escribe al bajar un objeto: al fichero, a su resumen y
+/// contando, con su tope.
+struct AlFichero<'a> {
+    f: &'a mut std::fs::File,
+    sha: Sha256,
+    n: u64,
+}
+
+impl Write for AlFichero<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.n += b.len() as u64;
+        if self.n > LIMITE_DE_OBJETO {
+            return Err(std::io::Error::other(format!(
+                "el objeto pasa de {} MB",
+                LIMITE_DE_OBJETO / (1024 * 1024)
+            )));
+        }
+        self.f.write_all(b)?;
+        self.sha.update(b);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.f.flush()
+    }
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// Por que no salio.
@@ -134,6 +225,11 @@ impl Nube<'_> {
             .t
             .enviar(metodo, &self.url(ruta), &cab, cuerpo, tiempo)
             .map_err(FalloNube::Red)?;
+        Self::comprobar(r)
+    }
+
+    /// Lo que no es 2xx, como [FalloNube].
+    fn comprobar(r: Contestado) -> Result<Contestado, FalloNube> {
         match r.codigo {
             200..=299 => Ok(r),
             401 | 403 => Err(FalloNube::Llave(error_de(&r.cuerpo))),
@@ -249,7 +345,75 @@ impl Nube<'_> {
         Ok(())
     }
 
-    /// `GET objetos/<sha>`, comprobando que llego lo que se pidio.
+    /// `PUT objetos/<sha>` **a trozos desde un fichero**, sin leerlo entero
+    /// en memoria. Devuelve los bytes mandados. Si el fichero cambio y ya no
+    /// es `sha`, la nube lo rechaza (lo comprueba ella).
+    pub fn subir_objeto_desde(&self, sha: &str, fichero: &Path) -> Result<u64, FalloNube> {
+        let mut f = std::fs::File::open(fichero)?;
+        let largo = f.metadata()?.len();
+        let cab = vec![
+            ("Authorization", format!("Bearer {}", self.llave)),
+            ("Content-Type", "application/octet-stream".to_string()),
+        ];
+        let r = self
+            .t
+            .subir_desde(
+                "PUT",
+                &self.url(&format!("objetos/{sha}")),
+                &cab,
+                &mut f,
+                largo,
+                TIEMPO,
+            )
+            .map_err(FalloNube::Red)?;
+        Self::comprobar(r)?;
+        Ok(largo)
+    }
+
+    /// **`GET objetos/<sha>` a disco**: a un temporal junto a `destino`
+    /// (`<destino>.bajando`), con su SHA-256 calculado a medida que llega, y
+    /// renombrado a `destino` solo si es el que se pidio. Si no (o si algo
+    /// falla a medias) el temporal se borra y `destino` no se toca. Lo que
+    /// ocupa en memoria es un trozo, no el objeto. Devuelve los bytes.
+    pub fn bajar_objeto_a(&self, sha: &str, destino: &Path) -> Result<u64, FalloNube> {
+        let tmp = crate::disco::con_sufijo(destino, ".bajando");
+        if let Some(c) = destino.parent() {
+            std::fs::create_dir_all(c)?;
+        }
+        let hecho = (|| -> Result<u64, FalloNube> {
+            let mut f = std::fs::File::create(&tmp)?;
+            let mut w = AlFichero {
+                f: &mut f,
+                sha: Sha256::new(),
+                n: 0,
+            };
+            let cab = vec![("Authorization", format!("Bearer {}", self.llave))];
+            let r = self
+                .t
+                .bajar_en(&self.url(&format!("objetos/{sha}")), &cab, &mut w, TIEMPO)
+                .map_err(FalloNube::Red)?;
+            Self::comprobar(r)?;
+            let (resumen, n) = (hex(&w.sha.finalize()), w.n);
+            if resumen != sha {
+                return Err(FalloNube::Formato(format!(
+                    "el objeto {sha} llego cambiado"
+                )));
+            }
+            f.sync_all()?;
+            drop(f);
+            crate::disco::reemplazar(&tmp, destino)?;
+            Ok(n)
+        })();
+        if hecho.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        hecho
+    }
+
+    /// `GET objetos/<sha>` **en memoria**, comprobando que llego lo que se
+    /// pidio: para lo pequeno que hay que tener entero (un texto, un JSON,
+    /// los deltas de un lienzo). Como mucho [LIMITE_EN_MEMORIA]; lo demas,
+    /// [`Nube::bajar_objeto_a`].
     pub fn bajar_objeto(&self, sha: &str) -> Result<Vec<u8>, FalloNube> {
         let r = self.pedir("GET", &format!("objetos/{sha}"), &[], None, TIEMPO)?;
         if crate::canonico::sha256_hex(&r.cuerpo) != sha {

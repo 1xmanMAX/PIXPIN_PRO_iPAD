@@ -109,6 +109,9 @@ pub struct Licencia {
     pub hasta: Option<i64>,
     /// Funciones regaladas a esta persona.
     pub regaladas: Vec<String>,
+    /// **Funciones quitadas a esta persona** desde el panel (Android
+    /// v0.192.0): no las ve aunque sean gratis o Pro para los demas.
+    pub quitadas: Vec<String>,
     pub bloqueada: bool,
     pub emitida: i64,
     /// Pasada esta fecha (ms) la app no se fia y pide otra; sin red, vuelve
@@ -129,6 +132,16 @@ impl Licencia {
             hasta: v.get("hasta").and_then(Value::as_i64),
             regaladas: v
                 .get("regaladas")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            quitadas: v
+                .get("quitadas")
                 .and_then(Value::as_array)
                 .map(|a| {
                     a.iter()
@@ -237,13 +250,14 @@ mod pruebas {
     #[test]
     fn la_licencia_vigente_y_sus_dias() {
         let v = serde_json::json!({"tipo": "licencia", "plan": "prueba", "hasta": 10 * 86_400_000_i64 + 5,
-            "vence": 100, "regaladas": ["chats"], "bloqueada": false});
+            "vence": 100, "regaladas": ["chats"], "quitadas": ["sincronizar"], "bloqueada": false});
         let l = Licencia::de(&v).unwrap();
         assert!(l.plan.con_pro());
         assert!(l.vigente(99));
         assert!(!l.vigente(100));
         assert_eq!(l.dias_que_quedan(0), Some(10));
         assert_eq!(l.regaladas, ["chats"]);
+        assert_eq!(l.quitadas, ["sincronizar"]);
         assert_eq!(Plan::de_texto("raro"), Plan::Gratis);
     }
 

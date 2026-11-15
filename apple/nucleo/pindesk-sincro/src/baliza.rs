@@ -476,7 +476,16 @@ impl Oyente {
         Ok(self.socket.local_addr()?.port())
     }
 
-    /// Un datagrama, o `None` si no llego nada en 200 ms. Los errores de un
+    /// Cuanto espera [`Oyente::oir`] como mucho (200 ms al abrirlo). Quien
+    /// oye sin nada mas que hacer espera mucho; quien pregunta cada segundo
+    /// (al unirse con un codigo), poco.
+    pub fn esperar(&self, tope: Duration) -> io::Result<()> {
+        self.socket
+            .set_read_timeout(Some(tope.max(Duration::from_millis(1))))
+    }
+
+    /// Un datagrama, o `None` si no llego nada en lo que dice
+    /// [`Oyente::esperar`] (200 ms al abrirlo). Los errores de un
     /// envio anterior que Windows cuelga aqui (`WSAECONNRESET` tras un
     /// «puerto inalcanzable») se tragan: no son de este socket.
     pub fn oir(&self, buf: &mut [u8; TOPE]) -> io::Result<Option<(usize, SocketAddr)>> {
@@ -523,6 +532,21 @@ impl Ritmo {
             self.ultima = Some(ahora);
         }
         toca
+    }
+
+    /// **Cuanto falta** (ms) para que [`Ritmo::toca`] diga que si sin que
+    /// cambie nada: lo que puede dormir quien manda. 0 si ya toca.
+    pub fn falta(&self, ahora: i64, grabando: bool) -> i64 {
+        let cada = if grabando {
+            CADA_GRABANDO_MS
+        } else {
+            CADA_EN_REPOSO_MS
+        } as i64;
+        match self.ultima {
+            None => 0,
+            Some(u) if ahora < u => 0,
+            Some(u) => (u + cada - ahora).max(0),
+        }
     }
 
     /// Si toca barrer la red: grabando, sin haber oido a nadie del grupo en
@@ -798,6 +822,24 @@ mod pruebas {
         assert!(r.toca(16_100, true, false));
         // Un reloj que va hacia atras no la deja muda.
         assert!(r.toca(100, true, false));
+    }
+
+    #[test]
+    fn lo_que_falta_para_la_siguiente_es_lo_que_se_puede_dormir() {
+        let mut r = Ritmo::default();
+        assert_eq!(r.falta(0, false), 0, "sin ninguna mandada, ya");
+        assert!(r.toca(1_000, false, false));
+        assert_eq!(r.falta(1_000, false), CADA_EN_REPOSO_MS as i64);
+        assert_eq!(r.falta(6_000, false), CADA_EN_REPOSO_MS as i64 - 5_000);
+        // Grabando, el segundo manda.
+        assert_eq!(r.falta(1_200, true), CADA_GRABANDO_MS as i64 - 200);
+        // Pasado de tiempo o con el reloj hacia atras: ya, nunca negativo.
+        assert_eq!(r.falta(60_000, false), 0);
+        assert_eq!(r.falta(10, false), 0);
+        // Y lo que dice cuadra con `toca`: a la hora justa, toca.
+        let f = r.falta(2_000, false);
+        assert!(!r.toca(2_000 + f - 1, false, false));
+        assert!(r.toca(2_000 + f, false, false));
     }
 
     #[test]

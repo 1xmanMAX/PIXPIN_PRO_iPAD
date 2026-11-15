@@ -10,10 +10,19 @@
 //! Diseno: docs/superpowers/specs/2026-08-31-rendimiento-equipos-modestos-design.md
 #![forbid(unsafe_code)]
 
+pub mod cache_por_peso;
+pub mod gama;
 pub mod hechos;
+pub mod lru_por_peso;
+pub mod mapas_de_vista;
 pub mod nivel;
 pub mod presupuesto;
+pub mod releible;
 
+pub use cache_por_peso::CachePorPeso;
+pub use gama::{Fuerza, Gama};
 pub use hechos::{FL_11_0, GIB, Hechos};
+pub use lru_por_peso::LruPorPeso;
 pub use nivel::{Decision, Nivel, Preferencia, Razon, decidir};
-pub use presupuesto::Presupuesto;
+pub use presupuesto::{Presupuesto, divisor_de_caches};
+pub use releible::Releible;

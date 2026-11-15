@@ -164,8 +164,9 @@ fn color_aci(i: u32) -> Option<u32> {
     if i == 7 {
         return Some(crate::convertir::COLOR_7);
     }
-    let (r, g, b) = opencadcodec::types::Color::Index(i as u8).rgb()?;
-    Some(crate::convertir::rgba(r, g, b))
+    Some(crate::convertir::de_rgb(lector_cad::color::aci_a_rgb(
+        i as u8,
+    )))
 }
 
 /// Lee el dibujo de reserva. `None` si los bytes no se entienden.

@@ -27,6 +27,13 @@ const DESLIZ_LLEGADO: f32 = 0.5;
 /// Cada cuanto se pinta mientras se anima (~60 fotogramas por segundo).
 pub const DESLIZ_FOTOGRAMA_MS: u32 = 15;
 
+/// Lo que tiene que estar quieta la vista para que vuelva lo que se para
+/// mientras se desliza (la precarga de lo cercano, P9).
+pub const QUIETO_MS: u64 = 120;
+
+/// Lo que dura la ultima pantalla de un salto a un mensaje (P12).
+pub const VUELO_MS: u64 = 220;
+
 /// Lo que da una muesca de una rueda de verdad (`WHEEL_DELTA`).
 pub const MUESCA: i32 = 120;
 
@@ -55,12 +62,121 @@ pub struct Desliz {
     /// el siguiente paso ya no es eso, alguien lo movio por su cuenta (ir a
     /// un mensaje, volver al final) y la animacion se rinde.
     escrito: i32,
+    /// Un salto a un mensaje en marcha ([`Desliz::volar_a`]): cuando
+    /// empezo la ultima pantalla y desde donde. Sin el, la frenada de la
+    /// rueda.
+    vuelo: Option<Vuelo>,
+    /// El ultimo desplazamiento que se vio ([`Desliz::notar`]), y si se
+    /// sigue moviendo: con la rueda, un panel tactil o una barra.
+    visto: Option<i32>,
+    moviendo: bool,
+    /// Desde cuando esta quieta (ms del reloj de [`Desliz::notar`]); o,
+    /// moviendose, cuando se movio por ultima vez.
+    quieto_desde: u64,
+}
+
+/// La ultima pantalla de un salto, con su frenada.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Vuelo {
+    inicio_ms: u64,
+    origen: f32,
+}
+
+/// La frenada de la ultima pantalla de un salto: rapida al salir y suave
+/// al llegar (cubica).
+fn frenada(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
 }
 
 impl Desliz {
     /// Si hay una animacion en marcha.
     pub fn activo(&self) -> bool {
         self.activo
+    }
+
+    /// **Si la vista se esta moviendo** (P9): una animacion en marcha, o
+    /// un desplazamiento que cambio hace menos de [`QUIETO_MS`] (la rueda de
+    /// un panel tactil, la barra). Mientras, lo que no se ve espera: solo se
+    /// lee y se sube lo que se ve. Vale lo que dijo el ultimo
+    /// [`Desliz::notar`], que va al principio de cada vuelta.
+    pub fn en_marcha(&self) -> bool {
+        self.activo || self.moviendo
+    }
+
+    /// Desde cuando esta quieta (ms del reloj de [`Desliz::notar`]), o
+    /// `None` si se mueve.
+    pub fn quieto_desde(&self) -> Option<u64> {
+        (!self.en_marcha()).then_some(self.quieto_desde)
+    }
+
+    /// **Lo que se ve ahora** (`scroll`, el desplazamiento que se pinta),
+    /// en cada vuelta. Devuelve `true` si justo ahora se ha quedado quieta:
+    /// es cuando vuelve lo que se paro mientras se movia.
+    pub fn notar(&mut self, scroll: i32, ahora_ms: u64) -> bool {
+        if self.visto != Some(scroll) {
+            // La primera vez no es un movimiento: es donde se abrio.
+            self.moviendo = self.visto.is_some();
+            self.visto = Some(scroll);
+            self.quieto_desde = ahora_ms;
+            return false;
+        }
+        if self.moviendo && !self.activo && ahora_ms.saturating_sub(self.quieto_desde) >= QUIETO_MS
+        {
+            self.moviendo = false;
+            self.quieto_desde = ahora_ms;
+            return true;
+        }
+        false
+    }
+
+    /// Cuanto falta para darla por quieta, si se movia a mano: el bucle
+    /// tiene que despertar entonces aunque no llegue nada.
+    pub fn ms_hasta_quieta(&self, ahora_ms: u64) -> Option<u32> {
+        (self.moviendo && !self.activo).then(|| {
+            QUIETO_MS.saturating_sub(ahora_ms.saturating_sub(self.quieto_desde)) as u32 + 1
+        })
+    }
+
+    /// Si va saltando a un mensaje ([`Desliz::volar_a`]).
+    pub fn volando(&self) -> bool {
+        self.activo && self.vuelo.is_some()
+    }
+
+    /// **Un salto a un mensaje** (P12) de `desde` a `destino`: si queda mas
+    /// de una pantalla (`alto_vista`), se va de golpe a una pantalla del
+    /// destino y solo esa ultima se anima, con frenada; si no, se anima todo.
+    /// Devuelve el desplazamiento que hay que pintar ahora. Lo que falta lo
+    /// dan los pasos de [`Desliz::avanzar`], y el destino se puede volver a
+    /// apuntar en cada uno ([`Desliz::reapuntar`]): lo de encima del mensaje
+    /// puede cambiar de alto mientras.
+    pub fn volar_a(&mut self, desde: i32, destino: i32, alto_vista: u32, ahora_ms: u64) -> i32 {
+        let pantalla = alto_vista as i32;
+        let salida = if destino - desde > pantalla {
+            destino - pantalla
+        } else if desde - destino > pantalla {
+            destino + pantalla
+        } else {
+            desde
+        };
+        self.actual = salida as f32;
+        self.objetivo = destino as f32;
+        self.escrito = salida;
+        self.ultimo_ms = ahora_ms;
+        self.activo = salida != destino;
+        self.vuelo = self.activo.then_some(Vuelo {
+            inicio_ms: ahora_ms,
+            origen: salida as f32,
+        });
+        salida
+    }
+
+    /// El destino de un salto en marcha, otra vez: donde esta ahora el
+    /// mensaje al que se va.
+    pub fn reapuntar(&mut self, destino: i32) {
+        if self.volando() {
+            self.objetivo = destino as f32;
+        }
     }
 
     /// Adonde va a parar, si se esta moviendo.
@@ -72,7 +188,8 @@ impl Desliz {
     /// `desde`, lo que se ve ahora, si estaba quieta), sin salirse de
     /// `[minimo, maximo]`.
     pub fn empujar(&mut self, desde: i32, cuanto: i32, ahora_ms: u64, minimo: i32, maximo: i32) {
-        if !self.activo || self.escrito != desde {
+        // Una muesca a medio salto lo deja y sigue con la rueda desde ahi.
+        if self.vuelo.take().is_some() || !self.activo || self.escrito != desde {
             self.actual = desde as f32;
             self.objetivo = desde as f32;
             self.escrito = desde;
@@ -92,7 +209,20 @@ impl Desliz {
         }
         if visto != self.escrito {
             self.activo = false;
+            self.vuelo = None;
             return None;
+        }
+        if let Some(v) = self.vuelo {
+            let t = ahora_ms.saturating_sub(v.inicio_ms) as f32 / VUELO_MS as f32;
+            self.ultimo_ms = ahora_ms;
+            self.actual = v.origen + (self.objetivo - v.origen) * frenada(t);
+            if t >= 1.0 {
+                self.actual = self.objetivo;
+                self.activo = false;
+                self.vuelo = None;
+            }
+            self.escrito = self.actual.round() as i32;
+            return Some(self.escrito);
         }
         let dt = ahora_ms.saturating_sub(self.ultimo_ms) as f32;
         self.ultimo_ms = ahora_ms;
@@ -111,6 +241,9 @@ impl Desliz {
     /// alto): origen y destino se corren igual, o la animacion devolveria
     /// la vista al sitio de antes.
     pub fn correr(&mut self, cuanto: i32) {
+        if let Some(v) = self.vuelo.as_mut() {
+            v.origen += cuanto as f32;
+        }
         self.actual += cuanto as f32;
         self.objetivo += cuanto as f32;
         self.escrito += cuanto;
@@ -119,6 +252,7 @@ impl Desliz {
     /// Para en seco donde este (un panel tactil, un salto a un mensaje).
     pub fn parar(&mut self) {
         self.activo = false;
+        self.vuelo = None;
     }
 
     /// Cuanto puede dormir el bucle antes del siguiente paso.
@@ -202,10 +336,43 @@ pub fn a_precargar(
     }
 }
 
+/// **Cuanto de lo que falta se recorre en `dt_ms`** en una animacion que
+/// se penso como «`por_fotograma` de lo que falta en cada fotograma de 60
+/// Hz» (el iman del visor y del lector, un cuarto): por el tiempo pasado y
+/// no por las vueltas del bucle, que dependen del ritmo y de lo que llegue.
+/// A 60 Hz da `por_fotograma`; dos fotogramas de golpe, lo que daban dos.
+/// Un hueco largo (la ventana parada) cuenta como mucho seis fotogramas.
+pub fn fraccion_por_tiempo(por_fotograma: f32, dt_ms: f32) -> f32 {
+    let fotogramas = (dt_ms / (1000.0 / 60.0)).clamp(0.0, 6.0);
+    1.0 - (1.0 - por_fotograma.clamp(0.0, 1.0)).powf(fotogramas)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use pindesk_geom::Rect;
+
+    #[test]
+    fn la_fraccion_va_por_el_tiempo() {
+        let fotograma = 1000.0 / 60.0;
+        assert!((fraccion_por_tiempo(0.25, fotograma) - 0.25).abs() < 1e-5);
+        // Dos de 60 Hz en uno (a 30 Hz): lo que daban dos pasos seguidos.
+        let dos = 1.0 - 0.75f32 * 0.75;
+        assert!((fraccion_por_tiempo(0.25, 2.0 * fotograma) - dos).abs() < 1e-5);
+        // A 144 Hz se avanza menos por paso, y lo mismo por segundo.
+        let a_144 = fraccion_por_tiempo(0.25, 1000.0 / 144.0);
+        assert!(a_144 < 0.25);
+        let un_segundo_a_144 = 1.0 - (1.0 - a_144).powi(144);
+        let un_segundo_a_60 = 1.0 - 0.75f32.powi(60);
+        assert!((un_segundo_a_144 - un_segundo_a_60).abs() < 1e-4);
+        // Sin tiempo no se mueve; con mucho, como mucho seis fotogramas.
+        assert_eq!(fraccion_por_tiempo(0.25, 0.0), 0.0);
+        assert!(
+            (fraccion_por_tiempo(0.25, 10_000.0) - fraccion_por_tiempo(0.25, 6.0 * fotograma))
+                .abs()
+                < 1e-6
+        );
+    }
 
     /// Una columna de burbujas de `alto` cada una, sin hueco entre ellas.
     fn columna(altos: &[u32]) -> Vec<Puesto> {
@@ -376,5 +543,97 @@ mod pruebas {
         assert_eq!(Sentido::de(500, 400, Sentido::Abajo), Sentido::Arriba);
         assert_eq!(Sentido::de(400, 500, Sentido::Arriba), Sentido::Abajo);
         assert_eq!(Sentido::de(400, 400, Sentido::Arriba), Sentido::Arriba);
+    }
+
+    #[test]
+    fn se_sabe_si_se_mueve_y_cuando_se_quedo_quieta() {
+        let mut d = Desliz::default();
+        // Donde se abrio no cuenta como moverse.
+        assert!(!d.notar(500, 0));
+        assert!(!d.en_marcha());
+        assert_eq!(d.quieto_desde(), Some(0));
+        // Un panel tactil la mueve: en marcha hasta 120 ms despues.
+        assert!(!d.notar(480, 1000));
+        assert!(d.en_marcha());
+        assert_eq!(d.quieto_desde(), None);
+        assert_eq!(d.ms_hasta_quieta(1050), Some(71));
+        assert!(!d.notar(480, 1100), "aun no");
+        assert!(d.en_marcha());
+        assert!(d.notar(480, 1120), "justo ahora se quedo quieta");
+        assert!(!d.en_marcha());
+        assert_eq!(d.quieto_desde(), Some(1120));
+        assert_eq!(d.ms_hasta_quieta(1200), None);
+        // Caso negativo: una vez quieta no lo vuelve a decir.
+        assert!(!d.notar(480, 2000));
+        // Con la rueda animada va en marcha aunque el paso no la mueva.
+        d.empujar(480, -120, 3000, 0, 5000);
+        assert!(d.en_marcha());
+        assert_eq!(d.ms_hasta_quieta(3000), None, "la despierta la animacion");
+    }
+
+    #[test]
+    fn un_salto_largo_va_de_golpe_y_anima_la_ultima_pantalla() {
+        let mut d = Desliz::default();
+        let salida = d.volar_a(10_000, 2_000, 600, 0);
+        assert_eq!(salida, 2_600, "a una pantalla del destino");
+        assert!(d.volando());
+        let mut visto = salida;
+        let mut pasos = vec![salida];
+        for t in (16..=400).step_by(16) {
+            match d.avanzar(visto, t) {
+                Some(s) => {
+                    pasos.push(s);
+                    visto = s;
+                }
+                None => break,
+            }
+        }
+        assert_eq!(*pasos.last().unwrap(), 2_000);
+        assert!(!d.volando() && !d.activo());
+        // Frena: el primer paso recorre mas que el ultimo.
+        let saltos: Vec<i32> = pasos.windows(2).map(|w| (w[0] - w[1]).abs()).collect();
+        assert!(saltos[0] > *saltos.last().unwrap(), "{saltos:?}");
+        // En lo que dura, mas o menos.
+        assert!(saltos.len() as u64 <= VUELO_MS / 16 + 1, "{pasos:?}");
+        // Hacia abajo, igual pero al reves.
+        let mut d = Desliz::default();
+        assert_eq!(d.volar_a(0, 5_000, 600, 0), 4_400);
+        // Uno corto se anima entero desde donde estaba.
+        let mut d = Desliz::default();
+        assert_eq!(d.volar_a(1_000, 1_300, 600, 0), 1_000);
+        assert!(d.volando());
+        // Caso negativo: ya en el destino no hay nada que animar.
+        let mut d = Desliz::default();
+        assert_eq!(d.volar_a(700, 700, 600, 0), 700);
+        assert!(!d.activo());
+    }
+
+    #[test]
+    fn el_salto_sigue_al_mensaje_si_lo_de_encima_cambia() {
+        let mut d = Desliz::default();
+        let visto = d.volar_a(10_000, 2_000, 600, 0);
+        let mut ultimo = d.avanzar(visto, 50).unwrap();
+        // Lo de encima del destino se midio: el mensaje esta 300 mas abajo.
+        d.reapuntar(2_300);
+        for t in (66..=400).step_by(16) {
+            match d.avanzar(ultimo, t) {
+                Some(s) => ultimo = s,
+                None => break,
+            }
+        }
+        assert_eq!(ultimo, 2_300, "llega a donde esta ahora, no a donde estaba");
+        // Una muesca a medio salto lo deja y sigue con la rueda.
+        let mut d = Desliz::default();
+        let v = d.volar_a(10_000, 2_000, 600, 0);
+        d.empujar(v, -120, 10, 0, 20_000);
+        assert!(!d.volando() && d.activo());
+        assert_eq!(d.destino(), Some(v - 120));
+        // Y parar en seco tambien lo acaba (caso negativo de reapuntar).
+        let mut d = Desliz::default();
+        d.volar_a(10_000, 2_000, 600, 0);
+        d.parar();
+        assert!(!d.volando());
+        d.reapuntar(5);
+        assert_eq!(d.destino(), None);
     }
 }

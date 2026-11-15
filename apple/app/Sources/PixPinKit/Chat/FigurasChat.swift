@@ -28,6 +28,7 @@
 import PixPinCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - Lo puro
 
@@ -386,6 +387,7 @@ struct VistaFiguras: View {
     @MainActor
     static func abrir(nucleo: Nucleo, destino: ModeloEditorLienzo?, paraElChat: ChatDeLaFigura?) {
         guard let galeria = try? nucleo.galeriaDeFiguras() else { return }
+        nucleoDeLaVentana = nucleo
         let modelo = ModeloFiguras(galeria: galeria, destino: destino, paraElChat: paraElChat)
         ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 1100, height: 780)) { cerrar in
             VistaFiguras(modelo: modelo, cerrar: cerrar)
@@ -393,6 +395,10 @@ struct VistaFiguras: View {
     }
 
     private var ancho: Bool { clase != .compact }
+
+    /// El nucleo de la galeria abierta («Subir SVG», «Más figuras»).
+    @MainActor static var nucleoDeLaVentana: Nucleo?
+    @State private var subiendoSvg = false
 
     private var subtitulo: String {
         modelo.paraElChat.map { "Elige una figura para «\($0.nombre)»" } ?? "\(modelo.cuantas) figuras y plantillas"
@@ -423,6 +429,19 @@ struct VistaFiguras: View {
             .navigationTitle("Figuras")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $modelo.consulta, placement: .toolbar, prompt: "Buscar figuras")
+            .fileImporter(isPresented: $subiendoSvg, allowedContentTypes: [.svg], allowsMultipleSelection: true) { r in
+                guard case let .success(urls) = r, let nucleo = Self.nucleoDeLaVentana else { return }
+                // Se copian a temporales (los de Archivos piden permiso).
+                var rutas: [String] = []
+                for u in urls {
+                    let dentro = u.startAccessingSecurityScopedResource()
+                    defer { if dentro { u.stopAccessingSecurityScopedResource() } }
+                    let copia = FileManager.default.temporaryDirectory.appendingPathComponent(u.lastPathComponent)
+                    try? FileManager.default.removeItem(at: copia)
+                    if (try? FileManager.default.copyItem(at: u, to: copia)) != nil { rutas.append(copia.path) }
+                }
+                if ((try? nucleo.subirSvgAMisFiguras(rutas: rutas)) ?? 0) > 0 { modelo.releer() }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(Lengua.t("pin-cerrar"), action: cerrar).keyboardShortcut(.cancelAction)
@@ -432,6 +451,11 @@ struct VistaFiguras: View {
                         Text("Figuras").font(.headline)
                         Text(subtitulo).font(.caption).foregroundStyle(.secondary)
                     }
+                }
+                // «Más figuras» (los paquetes del servidor) y «Subir SVG»
+                // (Windows 1b2dc7ae, Android 0.207, Mac 6526b84 y 5aa44ad).
+                ToolbarItem(placement: .primaryAction) {
+                    MasFiguras(modelo: modelo, subirSvg: { subiendoSvg = true })
                 }
                 // ☀/☾: dice el modo puesto y, de noche, va encendido.
                 ToolbarItem(placement: .primaryAction) {
@@ -704,5 +728,65 @@ struct VistaFiguras: View {
                 .keyboardType(.numbersAndPunctuation)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+/// **«Más figuras»** (Windows 1b2dc7ae, Android 0.207.0, Mac 5aa44ad): los
+/// paquetes de figuras del servidor de PinDesk (`GET /v1/figuras`, sin
+/// cuenta), con cuantas traen y lo que pesan; descargar uno mete sus
+/// figuras en la biblioteca (tambien sin red despues) y quitarlo las saca.
+/// Y «Subir SVG»: uno o varios `.svg` a «Mis figuras».
+private struct MasFiguras: View {
+    @ObservedObject var modelo: ModeloFiguras
+    let subirSvg: () -> Void
+    @State private var paquetes: [PaqueteDeFiguras] = []
+    @State private var aviso: String?
+
+    var body: some View {
+        Menu {
+            Button(action: subirSvg) {
+                Label(Lengua.t("figuras-subir-svg"), systemImage: "square.and.arrow.up")
+            }
+            Section(Lengua.t("figuras-mas")) {
+                if paquetes.isEmpty {
+                    Text(aviso ?? "…")
+                }
+                ForEach(paquetes, id: \.id) { p in
+                    Button { hacer(p) } label: {
+                        let peso = ByteCountFormatter.string(fromByteCount: Int64(p.bytes), countStyle: .file)
+                        if p.descargado {
+                            Label("\(p.nombre) · \(p.figuras) · \(peso)", systemImage: "checkmark")
+                        } else {
+                            Text("\(p.nombre) · \(p.figuras) · \(peso)")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(Lengua.t("figuras-mas"), systemImage: "square.and.arrow.down")
+        }
+        .task { await leer() }
+    }
+
+    private func leer() async {
+        guard let nucleo = VistaFiguras.nucleoDeLaVentana else { return }
+        switch await Task.detached(priority: .utility, operation: { Result { try nucleo.paquetesDeFiguras() } }).value {
+        case .success(let l): paquetes = l
+        case .failure(let e): aviso = e.localizedDescription
+        }
+    }
+
+    /// Descargado: se quita; si no, se descarga.
+    private func hacer(_ p: PaqueteDeFiguras) {
+        guard let nucleo = VistaFiguras.nucleoDeLaVentana else { return }
+        Task {
+            _ = await Task.detached(priority: .userInitiated) {
+                p.descargado ? try? nucleo.quitarPaqueteDeFiguras(id: p.id)
+                             : try? nucleo.descargarPaqueteDeFiguras(id: p.id)
+            }.value
+            modelo.releer()
+            await leer()
+        }
     }
 }

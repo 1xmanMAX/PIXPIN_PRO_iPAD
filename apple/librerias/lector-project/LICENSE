@@ -1,0 +1,18 @@
+lector-project — Licencia propietaria
+
+Copyright (c) 2026 Max Anthony Mamani Maquera. Todos los derechos reservados.
+
+Esta libreria, su codigo fuente y todo lo que contiene son propiedad
+exclusiva del autor. No se concede ninguna licencia para usar, copiar,
+modificar, fusionar, publicar, distribuir, sublicenciar ni vender el codigo
+fuente, ni para crear obras derivadas de el, salvo autorizacion previa y por
+escrito del autor.
+
+Escrita desde cero a partir de la especificacion de formatos de
+docs/formato-project (hechos de los formatos, sin codigo) y de documentacion
+publica: [MS-CFB] y [MS-OLEPS] de Microsoft, el esquema MSPDI, la descripcion
+del formato MPX y la documentacion del esquema de Primavera P6. No contiene
+codigo de terceros (ver PROCEDENCIA.md).
+
+EL SOFTWARE SE ENTREGA «TAL CUAL», SIN GARANTIA DE NINGUN TIPO, EXPRESA O
+IMPLICITA.

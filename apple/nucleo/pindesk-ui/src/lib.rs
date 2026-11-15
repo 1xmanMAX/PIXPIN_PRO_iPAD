@@ -7,9 +7,15 @@
 //! relajar la regla.
 #![forbid(unsafe_code)]
 
+/// El ahorro de energia de la interfaz: que adornos se quitan y cuando.
+pub mod ahorro;
 pub mod ajustes;
+/// El estilo de color «Aurora» (Android 0.220): sus colores de dia y de noche, y si esta puesto.
+pub mod aurora;
 pub mod barra;
 pub mod barra_marcar;
+/// El buscador de los ajustes: sin tildes, en plural, con erratas y sinonimos (Android 0.215).
+pub mod buscador_ajustes;
 /// Buscar dentro de todos los chats desde el buscador de la lista.
 pub mod buscar_en_chats;
 pub mod caja_herramientas;
@@ -21,6 +27,8 @@ pub mod confirmar;
 pub mod conversacion;
 /// Un cupo de memoria por bytes que suelta lo menos usado (LRU).
 pub mod cupo;
+/// La cruz de mover pintada en la capa de lo que se arrastra.
+pub mod cursor_dibujado;
 /// El historial sin saltos: la rueda animada, el ancla y la precarga.
 pub mod desliz;
 /// El boton ☀/☾ redondo de las cabeceras, como el del movil.
@@ -36,6 +44,11 @@ pub mod evento_anotador;
 pub mod foto_del_chat;
 /// La pantalla de Funciones del chat: la rejilla de mosaicos.
 pub mod funciones;
+/// Las paginas que llevan sus gestos (un plano o un lienzo exportados): el
+/// visor no las amplia como una foto.
+pub mod gestos_de_la_pagina;
+/// El video como TikTok: clic, salto relativo, brillo y volumen (Android 0.211).
+pub mod gestos_del_video;
 /// El giro del boton de sincronizar mientras hay una vuelta en marcha.
 pub mod giro;
 pub mod historial;
@@ -45,6 +58,10 @@ pub mod info;
 /// El interruptor Chat · Funciones de la barra del chat.
 pub mod interruptor;
 pub mod lupa;
+/// Las hojas de Office pintadas una vez a un mapa: claves, validez y cache.
+pub mod mapas_de_hojas;
+/// Medir el historial poco a poco: lo cercano ya, lo lejano estimado.
+pub mod medida_progresiva;
 pub mod menu;
 pub mod mini;
 /// La nota del chat como un Markdown pequeno: bloques y album de fotos.
@@ -54,7 +71,12 @@ pub mod panel;
 pub mod panel_lateral;
 /// Las pegatinas de comentario en la pantalla (3-nov-2026).
 pub mod pegatinas;
+/// Hasta cuando puede dormir un bucle: el primero de sus plazos.
+pub mod plazos;
 pub mod propiedades;
+/// Recolocar el historial midiendo solo lo que cambio.
+pub mod recolocar;
+pub mod rendimiento;
 pub mod reproductor;
 pub mod resaltado;
 pub mod riel_a_la_vista;
@@ -64,10 +86,14 @@ pub mod selector_color;
 pub mod tabla;
 /// Lo que no se mueve bajo el raton en Tareas: lo recien tachado y el orden.
 pub mod tareas_quietas;
+/// Una lista de tareas en la burbuja del chat, como en el movil: sus tareas con casilla.
+pub mod tarjeta_de_tareas;
 /// La figura en grande en la ventana de las figuras: el reparto, la rueda y el aumento.
 pub mod vista_figura;
 /// Las vistas de la ventana de Tareas: Tarjetas, Kanban y Horario.
 pub mod vista_tareas;
+/// Lo que se lee de cada burbuja del chat, cuando se va a ver.
+pub mod vistas_perezosas;
 
 pub use barra::{AccionBarra, Barra};
 pub use caja_herramientas::{

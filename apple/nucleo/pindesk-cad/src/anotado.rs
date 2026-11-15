@@ -252,6 +252,10 @@ pub trait Anotador {
     fn antes(&mut self, _ev: EventoPlano, _vista: &VistaPlano) -> Respuesta {
         Respuesta::default()
     }
+    /// **Si el plano se esta editando** (11-nov-2026): anotando o poniendo
+    /// cotas. Las pegatinas de comentario solo se ponen mirando; el visor lo
+    /// dice antes de [`Anotador::antes`] y de [`Anotador::pintar`].
+    fn editando(&mut self, _si: bool) {}
     /// Si cambio algo por fuera que haya que pintar (lo que llego de otro
     /// aparato a las pegatinas). Se pregunta en cada vuelta.
     fn al_dia(&mut self) -> bool {

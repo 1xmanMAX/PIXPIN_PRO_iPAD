@@ -24,6 +24,9 @@ pub enum BotonMarcar {
     Marcar(Marca),
     /// Quitar las marcas que caen en lo elegido.
     Quitar,
+    /// Lo elegido en Lectura Veloz (8-nov-2026), detras de copiar: solo
+    /// con su integracion encendida ([`disponer_con`]).
+    LecturaVeloz,
 }
 
 /// Un rectangulo en pixeles de la ventana.
@@ -85,6 +88,18 @@ impl Barrita {
 /// pantalla. Va centrada encima; si arriba no cabe, debajo; si tampoco,
 /// pegada arriba de la ventana. Nunca se sale por los lados.
 pub fn disponer(eleccion: [f32; 4], ventana: (f32, f32), e: f32) -> Barrita {
+    disponer_con(eleccion, ventana, e, false)
+}
+
+/// [`disponer`], y con `lectura_veloz` el boton
+/// [`BotonMarcar::LecturaVeloz`] detras de copiar (antes de la raya: los
+/// dos sacan lo elegido, no lo marcan).
+pub fn disponer_con(
+    eleccion: [f32; 4],
+    ventana: (f32, f32),
+    e: f32,
+    lectura_veloz: bool,
+) -> Barrita {
     let e = e.max(0.5);
     let alto = ALTO * e;
     let lado = BOTON * e;
@@ -104,6 +119,9 @@ pub fn disponer(eleccion: [f32; 4], ventana: (f32, f32), e: f32) -> Barrita {
         *x += ancho + HUECO * e;
     };
     poner(BotonMarcar::Copiar, BOTON * e, &mut x);
+    if lectura_veloz {
+        poner(BotonMarcar::LecturaVeloz, BOTON * e, &mut x);
+    }
     let raya = x + RAYA * e / 2.0 - HUECO * e / 2.0;
     x += RAYA * e;
     for k in 0..COLORES.len() {
@@ -156,6 +174,30 @@ pub fn disponer(eleccion: [f32; 4], ventana: (f32, f32), e: f32) -> Barrita {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn lectura_veloz_va_detras_de_copiar_solo_si_se_pide() {
+        let sin = disponer([300.0, 300.0, 500.0, 320.0], (1200.0, 800.0), 1.0);
+        let con = disponer_con([300.0, 300.0, 500.0, 320.0], (1200.0, 800.0), 1.0, true);
+        assert!(
+            !sin.botones
+                .iter()
+                .any(|(_, b)| *b == BotonMarcar::LecturaVeloz)
+        );
+        assert_eq!(con.botones[1].1, BotonMarcar::LecturaVeloz);
+        assert_eq!(con.botones.len(), sin.botones.len() + 1);
+        assert!(con.caja.ancho > sin.caja.ancho);
+        // La raya queda detras de los dos, y nada se pisa.
+        assert!(con.raya > con.botones[1].0.x + con.botones[1].0.ancho - 1.0);
+        for w in con.botones.windows(2) {
+            assert!(w[0].0.x + w[0].0.ancho <= w[1].0.x);
+        }
+        let c = con.botones[1].0;
+        assert_eq!(
+            con.boton_en((c.x + c.ancho / 2.0, c.y + c.alto / 2.0)),
+            Some(BotonMarcar::LecturaVeloz)
+        );
+    }
 
     #[test]
     fn los_botones_del_pin_en_su_orden() {

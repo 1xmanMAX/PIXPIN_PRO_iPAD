@@ -1,113 +1,106 @@
 //! Curvas a rayas: arcos, arcos de polilinea (*bulge*), elipses y splines.
-//! Se trocean una vez, al abrir: lo bastante finas para verse redondas
-//! acercandose mucho, sin pasarse (cada vertice es memoria de la GPU).
+//! Se trocean una vez, al abrir, con las primitivas de `lector-cad`
+//! (`lector_cad::teselar`) y **su regla**: la flecha de la cuerda va con el
+//! radio de cada curva, no con lo que mide el plano.
+//!
+//! 10-nov-2026: antes la flecha era `max(r·0,002, lado del plano·5e-7)` y un
+//! circulo pequeno en un plano grande (o con un objeto olvidado a kilometros,
+//! que agranda el plano) salia con tres o cuatro lados: al acercarse, las
+//! esquinas redondeadas y los circulos hechos con polilineas eran rombos.
 
 use std::f64::consts::TAU;
 
-thread_local! {
-    /// El error de cuerda que no se nota en este plano: una parte en dos
-    /// millones de lo que mide (ver [`poner_tamano_del_plano`]).
-    static TOLERANCIA: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
-}
+/// La flecha de la cuerda como fraccion del radio: 71 lados en un circulo
+/// entero. La libreria usa 0,005 (32 lados) porque quien la pinta vuelve a
+/// trocear al acercarse; aqui se trocea una sola vez y se mira de muy cerca.
+pub const FLECHA_RELATIVA: f64 = 1e-3;
 
-/// Lo que mide el plano (su lado mayor), para trocear las curvas solo lo
-/// que se pueda ver: un circulo de medio metro en un plano de cinco
-/// kilometros no necesita cien lados.
-pub fn poner_tamano_del_plano(lado: f64) {
-    let t = if lado.is_finite() && lado > 0.0 {
-        lado * 5e-7
-    } else {
-        0.0
-    };
-    TOLERANCIA.with(|c| c.set(t));
-}
+/// Tope de trozos de un arco (un circulo entero pide 71).
+const TROZOS_MAX: usize = 720;
 
-/// Cuantos trozos para un arco de `barrido` radianes y radio `r`: el error
-/// de cuerda es 1/500 del radio o la tolerancia del plano, lo que sea mayor.
+/// Cuantos trozos para un arco de `barrido` radianes y radio `r`.
 pub fn trozos(barrido: f64, r: f64) -> usize {
-    let r = r.abs();
-    if !(r > 0.0) || !r.is_finite() {
-        return 4;
+    lector_cad::geom::tramos_arco(r.abs(), barrido, r.abs() * FLECHA_RELATIVA, TROZOS_MAX)
+}
+
+/// Lo que barre un arco de `a0` a `a1`, contra reloj: entre 0 y una vuelta.
+/// Los dos angulos iguales (o a una vuelta justa, con el error de escribirla
+/// en el fichero) son la vuelta entera, no un arco de nada.
+fn barrido(a0: f64, a1: f64) -> Option<f64> {
+    let d = a1 - a0;
+    if !d.is_finite() || !a0.is_finite() {
+        return None;
     }
-    let tol = (r * 0.002).max(TOLERANCIA.with(|c| c.get())).min(r * 0.5);
-    let paso = 2.0 * (1.0 - tol / r).clamp(-1.0, 1.0).acos();
-    ((barrido.abs() / paso.max(1e-3)).ceil() as usize).clamp(4, 360)
+    let b = d.rem_euclid(TAU);
+    Some(if b < 1e-9 { TAU } else { b })
+}
+
+/// Los puntos de un arco de radio `r`, con `n` trozos.
+fn puntos_de_arco(c: [f64; 2], r: f64, a0: f64, b: f64, n: usize) -> Vec<[f64; 2]> {
+    let n = n.max(1);
+    (0..=n)
+        .map(|i| {
+            let (s, k) = (a0 + b * i as f64 / n as f64).sin_cos();
+            [c[0] + r * k, c[1] + r * s]
+        })
+        .collect()
 }
 
 /// Un arco de `a0` a `a1` (radianes, contra reloj).
 pub fn arco(c: [f64; 2], r: f64, a0: f64, a1: f64) -> Vec<[f64; 2]> {
-    let mut barrido = a1 - a0;
-    while barrido <= 0.0 {
-        barrido += TAU;
-    }
-    if barrido > TAU {
-        barrido = TAU;
-    }
-    let n = trozos(barrido, r);
-    (0..=n)
-        .map(|i| {
-            let a = a0 + barrido * i as f64 / n as f64;
-            [c[0] + r * a.cos(), c[1] + r * a.sin()]
-        })
-        .collect()
+    let r = r.abs();
+    let Some(b) = barrido(a0, a1).filter(|_| r > 0.0 && r.is_finite()) else {
+        return Vec::new();
+    };
+    puntos_de_arco(c, r, a0, b, trozos(b, r))
 }
 
 pub fn circulo(c: [f64; 2], r: f64) -> Vec<[f64; 2]> {
-    let n = trozos(TAU, r);
-    (0..=n)
-        .map(|i| {
-            let a = TAU * i as f64 / n as f64;
-            [c[0] + r * a.cos(), c[1] + r * a.sin()]
-        })
-        .collect()
+    let mut p = arco(c, r, 0.0, TAU);
+    // Cerrado de verdad: el ultimo punto es el primero, sin el error del seno.
+    if let (Some(a), Some(u)) = (p.first().copied(), p.last_mut()) {
+        *u = a;
+    }
+    p
 }
 
 /// El tramo de polilinea de `p` a `q` con su `bulge` (tangente de un
 /// cuarto del angulo; positivo = contra reloj), sin el punto `p`.
 pub fn tramo_bulge(p: [f64; 2], q: [f64; 2], bulge: f64, salida: &mut Vec<[f64; 2]>) {
     let bulge = bulge.clamp(-1e6, 1e6);
-    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-    let cuerda = (dx * dx + dy * dy).sqrt();
-    if bulge.abs() < 1e-9 || cuerda < 1e-12 || !bulge.is_finite() {
+    let cuerda = (q[0] - p[0]).hypot(q[1] - p[1]);
+    if bulge.abs() < 1e-9 || cuerda < 1e-12 || !bulge.is_finite() || !cuerda.is_finite() {
         salida.push(q);
         return;
     }
-    let theta = 4.0 * bulge.atan();
+    // El radio del arco: de el sale la flecha, como en la libreria.
     let r = cuerda * (1.0 + bulge * bulge) / (4.0 * bulge.abs());
-    // Centro: en la mediatriz, a la izquierda de p→q si el arco va contra
-    // reloj y es menor que media vuelta.
-    let (mx, my) = ((p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0);
-    let (nx, ny) = (-dy / cuerda, dx / cuerda);
-    let h = cuerda * (1.0 - bulge * bulge) / (4.0 * bulge);
-    let c = [mx + nx * h, my + ny * h];
-    let a0 = (p[1] - c[1]).atan2(p[0] - c[0]);
-    let n = trozos(theta, r);
-    for i in 1..=n {
-        let a = a0 + theta * i as f64 / n as f64;
-        salida.push([c[0] + r * a.cos(), c[1] + r * a.sin()]);
-    }
-    if let Some(u) = salida.last_mut() {
-        *u = q;
-    }
+    lector_cad::teselar::tramo_bulto(p, q, bulge, r * FLECHA_RELATIVA, salida);
+}
+
+/// El circulo unidad de `t0` a `t1` (coseno y seno de cada punto), para una
+/// elipse de razon `razon` entre sus ejes: cuanto mas aplastada, mas trozos,
+/// que sus puntas doblan mucho mas que un circulo de su radio mayor.
+pub fn circulo_unidad(razon: f64, t0: f64, t1: f64) -> Vec<[f64; 2]> {
+    let k = if razon.is_finite() {
+        razon.abs().clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    let Some(b) = barrido(t0, t1) else {
+        return Vec::new();
+    };
+    let n = lector_cad::geom::tramos_arco(1.0, b, FLECHA_RELATIVA * k, TROZOS_MAX * 4);
+    puntos_de_arco([0.0, 0.0], 1.0, t0, b, n)
 }
 
 /// Una elipse (o un trozo): centro, semieje mayor como vector, razon del
 /// menor y parametros de inicio y fin.
 pub fn elipse(c: [f64; 2], mayor: [f64; 2], razon: f64, t0: f64, t1: f64) -> Vec<[f64; 2]> {
     let menor = [-mayor[1] * razon, mayor[0] * razon];
-    let mut barrido = t1 - t0;
-    while barrido <= 0.0 {
-        barrido += TAU;
-    }
-    if barrido > TAU + 1e-9 {
-        barrido = TAU;
-    }
-    let r = (mayor[0] * mayor[0] + mayor[1] * mayor[1]).sqrt();
-    let n = trozos(barrido, r);
-    (0..=n)
-        .map(|i| {
-            let t = t0 + barrido * i as f64 / n as f64;
-            let (s, k) = t.sin_cos();
+    circulo_unidad(razon, t0, t1)
+        .into_iter()
+        .map(|[k, s]| {
             [
                 c[0] + mayor[0] * k + menor[0] * s,
                 c[1] + mayor[1] * k + menor[1] * s,
@@ -116,9 +109,9 @@ pub fn elipse(c: [f64; 2], mayor: [f64; 2], razon: f64, t0: f64, t1: f64) -> Vec
         .collect()
 }
 
-/// Una B-spline (racional si hay pesos), evaluada con de Boor en
-/// `muestras` puntos repartidos por su dominio.
-#[allow(clippy::needless_range_loop)]
+/// Una B-spline (racional si hay pesos), con `lector_cad::teselar::spline`:
+/// trozos segun lo que mide su poligono de control y al menos cuatro por
+/// polo.
 pub fn spline(grado: usize, nudos: &[f64], control: &[[f64; 3]], pesos: &[f64]) -> Vec<[f64; 2]> {
     let n = control.len();
     if n < 2 {
@@ -126,59 +119,31 @@ pub fn spline(grado: usize, nudos: &[f64], control: &[[f64; 3]], pesos: &[f64]) 
     }
     let p = grado.clamp(1, 10).min(n - 1);
     // Nudos que faltan o no cuadran: uniformes y anclados.
-    let nudos: Vec<f64> = if nudos.len() == n + p + 1 {
-        nudos.to_vec()
+    let propios: Vec<f64>;
+    let nudos: &[f64] = if nudos.len() == n + p + 1 {
+        nudos
     } else {
         let mut k = vec![0.0; p + 1];
         for i in 1..(n - p) {
             k.push(i as f64);
         }
         k.extend(std::iter::repeat_n((n - p) as f64, p + 1));
-        k
+        propios = k;
+        &propios
     };
-    let peso = |i: usize| -> f64 {
-        let w = pesos.get(i).copied().unwrap_or(1.0);
-        if w > 0.0 && w.is_finite() { w } else { 1.0 }
+    let largo: f64 = control
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .sum();
+    let tol = if largo.is_finite() && largo > 0.0 {
+        largo * FLECHA_RELATIVA / 4.0
+    } else {
+        0.0
     };
-    let (u0, u1) = (nudos[p], nudos[n]);
-    if !(u1 > u0) {
-        return control.iter().map(|c| [c[0], c[1]]).collect();
-    }
-    let muestras = (n * 12).clamp(16, 2000);
-    let mut out = Vec::with_capacity(muestras + 1);
-    for s in 0..=muestras {
-        let u = u0 + (u1 - u0) * s as f64 / muestras as f64;
-        // El tramo de nudos donde cae u.
-        let mut k = p;
-        while k < n - 1 && nudos[k + 1] <= u {
-            k += 1;
-        }
-        let mut d: Vec<[f64; 3]> = (0..=p)
-            .map(|j| {
-                let c = control[j + k - p];
-                let w = peso(j + k - p);
-                [c[0] * w, c[1] * w, w]
-            })
-            .collect();
-        for r in 1..=p {
-            for j in (r..=p).rev() {
-                let i = j + k - p;
-                let den = nudos[i + p + 1 - r] - nudos[i];
-                let a = if den.abs() < 1e-300 {
-                    0.0
-                } else {
-                    (u - nudos[i]) / den
-                };
-                let antes = d[j - 1];
-                for (e, v) in d[j].iter_mut().enumerate() {
-                    *v = (1.0 - a) * antes[e] + a * *v;
-                }
-            }
-        }
-        let w = if d[p][2].abs() < 1e-300 { 1.0 } else { d[p][2] };
-        out.push([d[p][0] / w, d[p][1] / w]);
-    }
-    out
+    lector_cad::teselar::spline(p as u32, nudos, control, pesos, &[], tol)
+        .into_iter()
+        .map(|q| [q[0], q[1]])
+        .collect()
 }
 
 /// Una curva suave por los puntos (spline solo con puntos de paso): Catmull-Rom.
@@ -186,13 +151,14 @@ pub fn por_puntos(pts: &[[f64; 2]]) -> Vec<[f64; 2]> {
     if pts.len() < 3 {
         return pts.to_vec();
     }
+    const PASOS: usize = 16;
     let mut out = vec![pts[0]];
     for i in 0..pts.len() - 1 {
         let p0 = pts[i.saturating_sub(1)];
         let (p1, p2) = (pts[i], pts[i + 1]);
         let p3 = pts[(i + 2).min(pts.len() - 1)];
-        for s in 1..=8 {
-            let t = s as f64 / 8.0;
+        for s in 1..=PASOS {
+            let t = s as f64 / PASOS as f64;
             let (t2, t3) = (t * t, t * t * t);
             let f = |a: f64, b: f64, c: f64, d: f64| {
                 0.5 * (2.0 * b
@@ -243,6 +209,49 @@ mod pruebas {
         assert!(circulo([0.0, 0.0], 5.0).len() > 50);
     }
 
+    /// Lo que pedia el usuario (10-nov-2026): redondo sea cual sea el tamano
+    /// del circulo y el del plano. Antes, uno de 1 mm en un plano de 5 km
+    /// salia con cuatro lados.
+    #[test]
+    fn un_circulo_diminuto_tiene_los_mismos_lados_que_uno_enorme() {
+        let n = |r: f64| circulo([8_285_000.0, 378_900.0], r).len() - 1;
+        assert!(n(1e-3) >= 64, "{}", n(1e-3));
+        assert_eq!(n(1e-3), n(5_000.0));
+        // La esquina redondeada de una polilinea (un cuarto de vuelta): 18 trozos, no 1.
+        let mut v = Vec::new();
+        tramo_bulge(
+            [0.0, 0.0],
+            [0.002, 0.002],
+            (std::f64::consts::FRAC_PI_8).tan(),
+            &mut v,
+        );
+        assert!(v.len() >= 16, "{}", v.len());
+        // Caso negativo: una recta sigue siendo un solo punto y un arco sin radio, nada.
+        assert!(arco([0.0, 0.0], 0.0, 0.0, 1.0).is_empty());
+        // El circulo cierra en su primer punto, exacto.
+        let c = circulo([3.0, 4.0], 2.5);
+        assert_eq!(c.first(), c.last());
+    }
+
+    #[test]
+    fn la_elipse_aplastada_lleva_mas_trozos_en_las_puntas() {
+        let redonda = elipse([0.0, 0.0], [2.0, 0.0], 1.0, 0.0, TAU).len();
+        let aplastada = elipse([0.0, 0.0], [2.0, 0.0], 0.1, 0.0, TAU).len();
+        assert!(aplastada > redonda * 2, "{aplastada} y {redonda}");
+        let e = elipse([0.0, 0.0], [2.0, 0.0], 0.5, 0.0, TAU);
+        assert!(cerca(e[0], [2.0, 0.0]));
+        // Un cuarto de vuelta acaba en la punta del eje menor.
+        let q = elipse(
+            [0.0, 0.0],
+            [2.0, 0.0],
+            0.5,
+            0.0,
+            std::f64::consts::FRAC_PI_2,
+        );
+        let u = *q.last().unwrap();
+        assert!(u[0].abs() < 1e-9 && (u[1] - 1.0).abs() < 1e-9, "{u:?}");
+    }
+
     #[test]
     fn la_spline_pasa_por_sus_extremos() {
         let s = spline(
@@ -252,9 +261,10 @@ mod pruebas {
             &[],
         );
         assert!(cerca(s[0], [0.0, 0.0]) && cerca(*s.last().unwrap(), [4.0, 0.0]));
+        assert!(s.len() > 100, "{}", s.len());
         // Nudos que no cuadran: se inventan y sigue saliendo algo.
-        assert!(!spline(3, &[1.0], &[[0., 0., 0.], [1., 1., 0.], [2., 0., 0.]], &[]).is_empty());
-        let e = elipse([0.0, 0.0], [2.0, 0.0], 0.5, 0.0, TAU);
-        assert!(cerca(e[0], [2.0, 0.0]));
+        assert!(spline(3, &[1.0], &[[0., 0., 0.], [1., 1., 0.], [2., 0., 0.]], &[]).len() > 8);
+        // Caso negativo: con un solo polo no hay curva.
+        assert!(spline(3, &[], &[[0., 0., 0.]], &[]).is_empty());
     }
 }

@@ -213,7 +213,11 @@ final class VozVentanasClaseIdiomasTests: XCTestCase {
     }
 
     func testLasHerramientasDeVozDeLaHojaDeAdjuntar() {
-        XCTAssertEqual(HerramientaDeVoz.allCases.map(\.rotulo), ["Conversación", "Teleprónter", "Pronunciar", "Grabar clase"])
+        XCTAssertEqual(HerramientaDeVoz.allCases.map(\.rotulo).prefix(4),
+                       ["Conversación", "Teleprónter", "Pronunciar", "Grabar clase"])
+        // «Llamar a la IA» (Mac 242219d), con su texto del catalogo.
+        XCTAssertEqual(HerramientaDeVoz.allCases.last, .llamadaIa)
+        XCTAssertFalse(HerramientaDeVoz.llamadaIa.rotulo.isEmpty)
         XCTAssertEqual(AccionAdjuntar.voz(.telepronter), AccionAdjuntar.voz(.telepronter))
         XCTAssertNotEqual(AccionAdjuntar.voz(.telepronter), AccionAdjuntar.voz(.pronunciar))
         XCTAssertEqual(QuienLlama.limpiar("  " + String(repeating: "x", count: 60) + " "), String(repeating: "x", count: 40))

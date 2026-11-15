@@ -509,6 +509,14 @@ struct MenuDeMensaje<Propias: View>: View {
                     Navegacion.compartida.abrir(.nota(chat: c.chat, mensaje: m))
                 } label: { Label(Lengua.t("chat-editar-nota"), systemImage: "square.and.pencil") }
             }
+            // «Editar en Word…» (Windows, Android 0.223, Mac 6da35fb): el
+            // archivo de verdad en otra app del iPad; lo guardado vuelve con
+            // la chapa «Editado».
+            if let r = m.ruta, !r.isEmpty, seEditaFuera(ruta: r) {
+                Button { EditarFuera.editar(m, chat: c.chat, almacen: c.almacen) } label: {
+                    Label(Lengua.t("chat-editar-fuera"), systemImage: "pencil.and.outline")
+                }
+            }
             if ChatAbierto.textoParaEscuchar(m) != nil {
                 Button { c.escuchar(m) } label: {
                     Label(LeerEnVoz.compartida.suena(c.claveDeEscuchar(m)) ? "Pausar o seguir" : "Escuchar",
@@ -781,6 +789,14 @@ struct MarcasDeMensaje: View {
             if let e = mensaje.emoji, !e.isEmpty {
                 Text(e)
             }
+            // Editado en otra aplicacion: «Editado · 10:32» (tambien la que
+            // llega del movil).
+            if let ed = mensaje.editado {
+                let cuando = Date(timeIntervalSince1970: TimeInterval(ed.fecha) / 1000)
+                Label(Lengua.t("chat-editado", ["cuando": cuando.formatted(date: .omitted, time: .shortened)]),
+                      systemImage: "pencil.and.outline")
+                    .help(ed.app)
+            }
         }
         .font(.caption2)
     }
@@ -973,5 +989,67 @@ extension Almacen {
     /// pagina del medio, el chat otra vez desde el final).
     func alFinal(_ m: MensajeChat, en chat: String) async {
         anadir([m], en: chat)
+    }
+}
+
+
+/// **«Editar en…»** (Windows «Editar en Word…», Android 0.223): abre el
+/// archivo de verdad del mensaje en la app del Mac que lo edita, lo apunta
+/// y mira cada 2 s si se guardo; lo guardado pone la marca «editado» en su
+/// mensaje (viaja) y se dice «Actualizado desde Pages».
+@MainActor
+enum EditarFuera {
+    private static var reloj: Timer?
+
+    static func editar(_ m: MensajeChat, chat: String, almacen: Almacen) {
+        guard let ruta = m.ruta else { return }
+        Task {
+            guard let url = await almacen.url(deRuta: ruta, en: chat),
+                  FileManager.default.fileExists(atPath: url.path),
+                  let app = NSWorkspace.shared.urlForApplication(toOpen: url) else {
+                let a = NSAlert()
+                a.messageText = Lengua.t("chat-editar-fuera-no-se-puede")
+                a.runModal()
+                return
+            }
+            let nombre = FileManager.default.displayName(atPath: app.path)
+                .replacingOccurrences(of: ".app", with: "")
+            try? almacen.nucleo.editarFueraApuntar(chat: chat, mensaje: m.id, ruta: url.path, app: nombre)
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+            vigilar(almacen)
+        }
+    }
+
+    /// Mira lo abierto fuera mientras quede algo (tambien al abrir la app,
+    /// si quedo apuntado de antes).
+    static func vigilar(_ almacen: Almacen) {
+        guard reloj == nil else { return }
+        let r = Timer(timeInterval: 2, repeats: true) { _ in
+            MainActor.assumeIsolated { mirar(almacen) }
+        }
+        RunLoop.main.add(r, forMode: .common)
+        reloj = r
+    }
+
+    private static func mirar(_ almacen: Almacen) {
+        let nucleo = almacen.nucleo
+        Task {
+            let (vueltas, quedan) = await Task.detached(priority: .utility) {
+                (nucleo.editarFueraRevisar(), nucleo.editarFueraPendiente())
+            }.value
+            for v in vueltas {
+                await almacen.abrir(chat: v.chat)
+                CentroAvisos.compartido.mostrarEnLaApp(
+                    Aviso(id: "editado-\(v.mensaje)", categoria: .recordatorio,
+                          titulo: Lengua.t("chat-editado-actualizado", ["app": v.app]),
+                          texto: Lengua.t("chat-editado-actualizado", ["app": v.app]), datos: [:]),
+                    sonar: false)
+            }
+            if !vueltas.isEmpty { NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil) }
+            if !quedan {
+                reloj?.invalidate()
+                reloj = nil
+            }
+        }
     }
 }

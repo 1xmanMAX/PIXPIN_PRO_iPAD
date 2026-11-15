@@ -1,0 +1,18 @@
+MPX,Microsoft Project for Windows,4.0,ANSI
+10,S/,0,2,",",.
+11,2,0,1,8.00,40.00,S/0.00/h,S/0.00/h,1,0
+12,0,0,480,/,:,am,pm,8,0
+20,Estandar,0,1,1,1,1,1,1
+25,2,8:00 am,12:00 pm,1:00 pm,5:00 pm
+25,7,8:00 am,12:00 pm
+26,3/9/26,3/9/26,0
+30,Casa Lima,Constructora Andes,Ana Quispe,Estandar,3/2/26 8:00 am,3/20/26 5:00 pm,0
+61,90,98,1,2,3,40,50,51,70,44
+70,1,1,Obras preliminares,1,1,4d,3/2/26 8:00 am,3/5/26 5:00 pm,,100
+70,2,2,Trazo y replanteo,1.1,2,2d,3/2/26 8:00 am,3/3/26 5:00 pm,,100
+70,3,3,Limpieza del terreno,1.2,2,2d,3/4/26 8:00 am,3/5/26 5:00 pm,2,100
+70,4,4,Estructuras,2,1,13d,3/6/26 8:00 am,3/20/26 5:00 pm,,30
+70,5,5,Excavacion de zanjas,2.1,2,3d,3/6/26 8:00 am,3/11/26 5:00 pm,3,60
+70,6,6,Vaciado de cimientos,2.2,2,4d,3/10/26 8:00 am,3/13/26 5:00 pm,5SS+2d,10
+70,7,7,Muros de albanileria,2.3,2,6d,3/14/26 8:00 am,3/20/26 5:00 pm,6FF+5d,0
+70,8,8,Fin de estructuras,2.4,2,0d,3/20/26 5:00 pm,3/20/26 5:00 pm,7,0

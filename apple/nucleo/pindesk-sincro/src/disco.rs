@@ -33,8 +33,12 @@ pub const GENERAL: &str = "general";
 pub const NOMBRE_GENERAL: &str = "Conversación general";
 /// El resumen de un mensaje borrado.
 pub const BORRADO: &str = "borrado";
-/// Por encima de esto el resumen de un archivo se recuerda por tamano y
-/// fecha: medir lo pequeno cada vez cuesta nada, un PDF de 300 MB no.
+/// Por encima de esto el resumen de un archivo **de texto** se recuerda por
+/// tamano y fecha (sin su `crudo`, que pide leerlo). Los binarios se
+/// recuerdan todos (8-nov-2026): con la nube, cada vuelta volvia a medir
+/// cada foto de menos de 4 MB de cada chat, y en un portatil viejo eso se
+/// nota. El resumen de un binario es el de sus bytes, el mismo que su
+/// `crudo`.
 pub const UMBRAL_DE_CACHE: u64 = 4 * 1024 * 1024;
 /// Las carpetas de PinDesk donde se puede escribir lo que llega.
 pub const CARPETAS: [&str; 7] = [
@@ -740,7 +744,7 @@ pub trait Disco {
         chat: &str,
         conocidos: &HashMap<String, ArchivoInfo>,
     ) -> io::Result<Vec<ArchivoInfo>> {
-        let mut cache = self.leer_cache();
+        let cache = Resumenes::de(&self.sincro().join("resumenes.txt"));
         let mut tocada = false;
         let mut salida = Vec::new();
         let alcance = self.alcance(chat)?;
@@ -768,26 +772,33 @@ pub trait Disco {
                 continue;
             }
             let sello = format!("{largo}:{fecha}");
-            let guardado = cache.get(&rel).cloned();
+            let texto = es_texto(&rel);
+            let guardado = cache.get(&rel);
             let info = match guardado {
                 Some(g)
-                    if largo as u64 > UMBRAL_DE_CACHE
+                    if (!texto || largo as u64 > UMBRAL_DE_CACHE)
                         && g.split('|').next() == Some(sello.as_str()) =>
                 {
+                    let resumen: String = g.split_once('|').map(|x| x.1).unwrap_or("").into();
                     ArchivoInfo {
                         ruta: rel.clone(),
-                        resumen: g.split_once('|').map(|x| x.1).unwrap_or("").into(),
+                        // El de un binario es el de sus bytes; el de un texto
+                        // grande no se sabe sin leerlo.
+                        crudo: if texto {
+                            String::new()
+                        } else {
+                            resumen.clone()
+                        },
+                        resumen,
                         bytes: largo,
                         tocado: fecha,
                         etiqueta,
-                        crudo: String::new(),
                     }
                 }
-                _ if es_texto(&rel) => {
+                _ if texto => {
                     let texto = self.texto_de(chat, &rel)?;
                     let resumen = canonico::resumen(&texto);
-                    cache.insert(rel.clone(), format!("{sello}|{resumen}"));
-                    tocada = true;
+                    tocada |= cache.poner(&rel, format!("{sello}|{resumen}"));
                     ArchivoInfo {
                         ruta: rel.clone(),
                         resumen,
@@ -799,8 +810,7 @@ pub trait Disco {
                 }
                 _ => {
                     let resumen = self.resumen_de_archivo(chat, &rel)?;
-                    cache.insert(rel.clone(), format!("{sello}|{resumen}"));
-                    tocada = true;
+                    tocada |= cache.poner(&rel, format!("{sello}|{resumen}"));
                     ArchivoInfo {
                         ruta: rel.clone(),
                         resumen: resumen.clone(),
@@ -814,25 +824,9 @@ pub trait Disco {
             salida.push(info);
         }
         if tocada {
-            self.guardar_cache(&cache)?;
+            cache.guardar()?;
         }
         Ok(salida)
-    }
-
-    fn leer_cache(&self) -> HashMap<String, String> {
-        std::fs::read_to_string(self.sincro().join("resumenes.txt"))
-            .map(|t| {
-                t.lines()
-                    .filter_map(|l| l.split_once('\t'))
-                    .map(|(a, b)| (a.to_string(), b.to_string()))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    fn guardar_cache(&self, m: &HashMap<String, String>) -> io::Result<()> {
-        let texto: String = m.iter().map(|(k, v)| format!("{k}\t{v}\n")).collect();
-        escribir_atomico(&self.sincro().join("resumenes.txt"), texto.as_bytes())
     }
 
     /// `Disco.textoBase`: el texto de la version `resumen` de un archivo: lo
@@ -1858,6 +1852,120 @@ pub fn escribir_atomico(destino: &Path, bytes: &[u8]) -> io::Result<()> {
     reemplazar(&tmp, destino)
 }
 
+// ------------------------------------------------------ resumenes.txt
+
+/// **`sincro/resumenes.txt` en memoria** (8-nov-2026): antes cada
+/// [`Disco::archivos`] lo leia entero y, si habia medido algo (y con los
+/// textos siempre), lo reescribia entero. Ahora se lee una vez por proceso
+/// y se vuelve a leer solo si el fichero cambio por fuera (su tamano o su
+/// fecha); se escribe solo si cambio algun resumen. El formato es el de
+/// siempre: una linea `ruta\ttamano:fecha|resumen` por archivo.
+pub struct Resumenes {
+    ruta: PathBuf,
+    dentro: std::sync::Mutex<DentroDeResumenes>,
+}
+
+#[derive(Default)]
+struct DentroDeResumenes {
+    /// El tamano y la fecha del fichero cuando se leyo o se escribio
+    /// (`None` dentro: no estaba); `None`: aun no se leyo.
+    sello: Option<Option<Sello>>,
+    mapa: HashMap<String, String>,
+}
+
+/// Las de este proceso (una por carpeta de datos; pocas, salvo en pruebas).
+static RESUMENES: std::sync::Mutex<Vec<std::sync::Arc<Resumenes>>> =
+    std::sync::Mutex::new(Vec::new());
+/// Cuantas se guardan como mucho: las pruebas crean muchas carpetas.
+const TOPE_DE_RESUMENES: usize = 8;
+
+type Sello = (u64, Option<std::time::SystemTime>);
+
+fn sello_de(ruta: &Path) -> Option<Sello> {
+    std::fs::metadata(ruta)
+        .ok()
+        .map(|m| (m.len(), m.modified().ok()))
+}
+
+fn leer_resumenes(ruta: &Path) -> HashMap<String, String> {
+    std::fs::read_to_string(ruta)
+        .map(|t| {
+            t.lines()
+                .filter_map(|l| l.split_once('\t'))
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+impl Resumenes {
+    /// La de `ruta`, al dia con el disco.
+    pub fn de(ruta: &Path) -> std::sync::Arc<Resumenes> {
+        let r = {
+            let mut v = RESUMENES.lock().unwrap_or_else(|e| e.into_inner());
+            match v.iter().position(|r| r.ruta == ruta) {
+                Some(i) => {
+                    // La ultima usada, al final.
+                    let r = v.remove(i);
+                    v.push(r.clone());
+                    r
+                }
+                None => {
+                    let r = std::sync::Arc::new(Resumenes {
+                        ruta: ruta.to_path_buf(),
+                        dentro: std::sync::Mutex::new(DentroDeResumenes::default()),
+                    });
+                    if v.len() >= TOPE_DE_RESUMENES {
+                        v.remove(0);
+                    }
+                    v.push(r.clone());
+                    r
+                }
+            }
+        };
+        r.al_dia();
+        r
+    }
+
+    fn dentro(&self) -> std::sync::MutexGuard<'_, DentroDeResumenes> {
+        self.dentro.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Si el fichero cambio por fuera (o no se leyo nunca), se relee.
+    fn al_dia(&self) {
+        let ahora = sello_de(&self.ruta);
+        let mut d = self.dentro();
+        if d.sello != Some(ahora) {
+            d.mapa = leer_resumenes(&self.ruta);
+            d.sello = Some(ahora);
+        }
+    }
+
+    /// Lo apuntado de `rel` (`tamano:fecha|resumen`).
+    pub fn get(&self, rel: &str) -> Option<String> {
+        self.dentro().mapa.get(rel).cloned()
+    }
+
+    /// Apunta lo de `rel`. Devuelve si cambio algo (si hay que guardar).
+    pub fn poner(&self, rel: &str, valor: String) -> bool {
+        let mut d = self.dentro();
+        if d.mapa.get(rel) == Some(&valor) {
+            return false;
+        }
+        d.mapa.insert(rel.to_string(), valor);
+        true
+    }
+
+    /// Lo escribe entero, como siempre.
+    pub fn guardar(&self) -> io::Result<()> {
+        let mut d = self.dentro();
+        let texto: String = d.mapa.iter().map(|(k, v)| format!("{k}\t{v}\n")).collect();
+        escribir_atomico(&self.ruta, texto.as_bytes())?;
+        d.sello = Some(sello_de(&self.ruta));
+        Ok(())
+    }
+}
+
 /// La fecha de un fichero en milisegundos, como `File.lastModified()`.
 pub fn milis(meta: &std::fs::Metadata) -> i64 {
     meta.modified()
@@ -2069,6 +2177,34 @@ pub fn alcance_de<D: Disco + ?Sized>(d: &D, chat: &str) -> io::Result<Vec<(Strin
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn los_resumenes_se_leen_una_vez_y_se_releen_si_cambian_por_fuera() {
+        let d = std::env::temp_dir().join(format!("pixpin-resumenes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let ruta = d.join("resumenes.txt");
+        // El formato de siempre, escrito por una version de antes.
+        std::fs::write(&ruta, "pins/a.png\t10:5|aaa\n").unwrap();
+        let r = Resumenes::de(&ruta);
+        assert_eq!(r.get("pins/a.png").as_deref(), Some("10:5|aaa"));
+        // Caso negativo: lo mismo no cuenta como cambio.
+        assert!(!r.poner("pins/a.png", "10:5|aaa".into()));
+        assert!(r.poner("pins/b.png", "20:6|bbb".into()));
+        r.guardar().unwrap();
+        let escrito = std::fs::read_to_string(&ruta).unwrap();
+        assert!(escrito.contains("pins/a.png\t10:5|aaa\n"));
+        assert!(escrito.contains("pins/b.png\t20:6|bbb\n"));
+        // La misma, sin releer: lo de memoria.
+        let otra = Resumenes::de(&ruta);
+        assert_eq!(otra.get("pins/b.png").as_deref(), Some("20:6|bbb"));
+        // Otro programa la cambia (otro tamano): se relee.
+        std::fs::write(&ruta, "pins/c.png\t30:7|ccc\n").unwrap();
+        let otra = Resumenes::de(&ruta);
+        assert_eq!(otra.get("pins/c.png").as_deref(), Some("30:7|ccc"));
+        assert_eq!(otra.get("pins/b.png"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn solo_se_escribe_dentro_de_las_carpetas_de_pindesk() {

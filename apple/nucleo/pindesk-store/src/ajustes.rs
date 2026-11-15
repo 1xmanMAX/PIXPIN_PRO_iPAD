@@ -144,6 +144,78 @@ pub enum PreferenciaNivel {
     Ligero,
 }
 
+/// «Ahorro de energia» (`[rendimiento] ahorro`, P10): que adornos de la
+/// interfaz se quitan para gastar menos (`pindesk_ui::ahorro`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum PreferenciaAhorro {
+    /// Con el ahorro de bateria de Windows, todo; en nivel Ligero, solo lo
+    /// que adorna.
+    #[default]
+    Auto,
+    /// Siempre, aunque este enchufado.
+    Siempre,
+    /// Nunca, aunque Windows este ahorrando.
+    Nunca,
+}
+
+/// **Lo elegido para una optimizacion** (Ajustes → General → Rendimiento,
+/// Android v0.200): automatica (de fabrica: lo decide el equipo), activada o
+/// desactivada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Eleccion {
+    #[default]
+    Auto,
+    Si,
+    No,
+}
+
+/// `[rendimiento.optimizaciones]`: una por cada optimizacion con nombre
+/// (`pindesk_ui::rendimiento::OPTIMIZACIONES`, por su id).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Optimizaciones {
+    pub animaciones: Eleccion,
+    pub efectos: Eleccion,
+    pub fondo: Eleccion,
+    pub precarga: Eleccion,
+    pub rueda: Eleccion,
+    pub detalle: Eleccion,
+    pub imagenes: Eleccion,
+}
+
+impl Optimizaciones {
+    /// La de `id` (el de `pindesk_ui::rendimiento`).
+    pub fn de(&self, id: &str) -> Eleccion {
+        match id {
+            "animaciones" => self.animaciones,
+            "efectos" => self.efectos,
+            "fondo" => self.fondo,
+            "precarga" => self.precarga,
+            "rueda" => self.rueda,
+            "detalle" => self.detalle,
+            "imagenes" => self.imagenes,
+            _ => Eleccion::Auto,
+        }
+    }
+
+    /// Pone la de `id`; un id que no es, nada.
+    pub fn poner(&mut self, id: &str, e: Eleccion) {
+        let campo = match id {
+            "animaciones" => &mut self.animaciones,
+            "efectos" => &mut self.efectos,
+            "fondo" => &mut self.fondo,
+            "precarga" => &mut self.precarga,
+            "rueda" => &mut self.rueda,
+            "detalle" => &mut self.detalle,
+            "imagenes" => &mut self.imagenes,
+            _ => return,
+        };
+        *campo = e;
+    }
+}
+
 /// Seccion `[rendimiento]` del fichero de ajustes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -169,6 +241,23 @@ pub struct Rendimiento {
     /// entre panear a 15-83 ms por fotograma y no pintar nada hasta parar.
     /// A `false` vuelve el repintado por fotograma de siempre.
     pub paneo_por_composicion: bool,
+    /// «Ahorro de energia»: `auto` (de fabrica), `siempre` o `nunca`. Vale
+    /// al momento, sin reiniciar.
+    pub ahorro: PreferenciaAhorro,
+    /// Repintar en el chat solo el trozo que cambio (la rayita, el medidor
+    /// de la voz, la fila bajo el raton) y presentar solo ese trozo (P8).
+    /// Encendido de fabrica; a `false` vuelve a pintarse entero, al momento.
+    pub repintado_parcial: bool,
+    /// Las optimizaciones con nombre, cada una automatica, activada o
+    /// desactivada (Android v0.200). Valen al momento.
+    pub optimizaciones: Optimizaciones,
+    /// «Avisar si va lento»: si el chat o un visor va a saltos un rato, se
+    /// ofrece aligerarlo (nunca a mitad de un gesto). Encendido de fabrica.
+    pub avisar_si_va_lento: bool,
+    /// «Inercia al mover los planos»: al soltar el plano arrastrado con
+    /// prisa, sigue un poco y se frena solo (Android v0.205). Encendido de
+    /// fabrica; vale al momento.
+    pub inercia_planos: bool,
 }
 
 impl Default for Rendimiento {
@@ -178,6 +267,11 @@ impl Default for Rendimiento {
             medir_fotogramas: false,
             ritmo: false,
             paneo_por_composicion: true,
+            ahorro: PreferenciaAhorro::default(),
+            repintado_parcial: true,
+            optimizaciones: Optimizaciones::default(),
+            avisar_si_va_lento: true,
+            inercia_planos: true,
         }
     }
 }
@@ -218,6 +312,17 @@ pub enum FormatoColor {
     Hex,
     Rgb,
     Hsl,
+}
+
+/// **El juego de colores** (Android 0.220, `EstiloDeColor`): el de siempre
+/// (con su tema Cosmos) o Aurora, con su dia y su noche. El dia o la noche
+/// los sigue decidiendo Windows. Ver `pindesk_ui::aurora`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum EstiloColor {
+    #[default]
+    Clasico,
+    Aurora,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -313,6 +418,10 @@ pub struct Ajustes {
     /// no hay modo noche propio, una casilla, apagada de fabrica para no
     /// cambiarle el aspecto a nadie sin pedirlo.
     pub tema_cosmos: bool,
+    /// El estilo de color (Android 0.220): el de siempre o Aurora. Aurora no
+    /// se lleva con Cosmos (Cosmos es su propio juego, siempre de noche):
+    /// Ajustes apaga uno al poner el otro.
+    pub estilo_color: EstiloColor,
     /// Tope de altura de la captura con scroll. Sin el, una pagina infinita
     /// capturaria hasta agotar la memoria.
     pub limite_scroll_px: u32,
@@ -351,6 +460,16 @@ pub struct Ajustes {
     /// un ajuste que se guarda y no se lee-. La regla de capas lo permite:
     /// store es capa 2 y motor2d es capa 1.
     pub enganche: pindesk_motor2d::enganche::Ajustes,
+    /// Las guias de alineacion al mover (`[guias]`): los bordes y el centro
+    /// de lo que se arrastra en el lienzo casan con los de alrededor. De
+    /// fabrica apagadas, y aparte del iman: el iman es de poner puntos al
+    /// trazar; esto, de colocar lo ya dibujado. Tabla, como `enganche`, y por
+    /// lo mismo el tipo vive en el motor.
+    pub guias: pindesk_motor2d::guias_alineacion::AjustesGuias,
+    /// Arrastrar en el lienzo (`[arrastre]`): predecir el raton (encendido
+    /// de fabrica) y el cursor dibujado en la capa de lo que se arrastra
+    /// (apagado). Tabla, y el tipo en el motor, como `guias`.
+    pub arrastre: pindesk_motor2d::prediccion_arrastre::AjustesArrastre,
     /// Sincronizar con el movil.
     ///
     /// Es una tabla (`[sincro]`) y por eso va al final, detras de las claves
@@ -379,6 +498,120 @@ pub struct Ajustes {
     /// NO va aqui: va cifrada en su fichero (`pindesk_typesafe::claves`).
     /// Tabla: al final.
     pub jev: Jev,
+    /// Las otras apps del usuario con las que habla PinDesk (`[integraciones]`,
+    /// 8-nov-2026, docs/integraciones.md). Tabla: al final.
+    pub integraciones: Integraciones,
+    /// La llamada con IA: con que oye, con que voz habla y como se turnan
+    /// (`[llamada]`, Android 0.209–0.216). Tabla: al final.
+    pub llamada: Llamada,
+    /// El agente en todas las pantallas (`[agente]`, Android 0.216). Tabla:
+    /// al final.
+    pub agente: Agente,
+    /// El navegador del agente («Navegar», `[navegar]`, Android 0.221).
+    /// Tabla: al final.
+    pub navegar: Navegar,
+}
+
+/// Seccion `[navegar]`: el navegador del agente (Android `agente_navegar`,
+/// 14-nov-2026). Encendido de serie; ademas pide el asistente del catalogo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Navegar {
+    /// Si el asistente puede abrir su navegador y navegar por ti.
+    pub encendido: bool,
+}
+
+impl Default for Navegar {
+    fn default() -> Self {
+        Navegar { encendido: true }
+    }
+}
+
+/// Seccion `[llamada]`: el «oido» y la voz de la llamada con IA (Ajustes ›
+/// Voz, Android `757db20a`, `17c5cf1b`, `d7011b37`). Lo aprendido del eco y
+/// de como le gustan las llamadas no va aqui (va en `<datos>/turnos` y en
+/// la memoria del asistente).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Llamada {
+    /// Con que se oye: vacio (automatico), `whisper`, `vosk`, `windows` o
+    /// `servidor` (`pindesk_voz::llamada::oido::EleccionDelOido`).
+    pub oido: String,
+    /// Con que voz habla: vacio (automatica: la de Microsoft si hay red, la
+    /// de Windows si no), `windows`, o el nombre corto de una voz de
+    /// Microsoft (`es-ES-ElviraNeural`).
+    pub voz: String,
+    /// Interrumpirla hablandole encima.
+    pub interrumpir: bool,
+    /// Cuanto cuesta interrumpirla: 0 baja, 1 normal, 2 alta.
+    pub sensibilidad: u8,
+    /// Silero y Smart Turn (y bajar sus modelos, 11 MB).
+    pub turnos_listos: bool,
+    /// Pedir la respuesta en la pausa, antes de que acabe la frase.
+    pub adelantar: bool,
+    /// «Vale.», «Mmm, a ver…» si tarda en contestar.
+    pub muletillas: bool,
+}
+
+impl Default for Llamada {
+    fn default() -> Self {
+        Llamada {
+            oido: String::new(),
+            voz: String::new(),
+            interrumpir: true,
+            sensibilidad: 1,
+            turnos_listos: true,
+            adelantar: true,
+            muletillas: true,
+        }
+    }
+}
+
+/// Seccion `[agente]`: la barra del agente (Android `f0629e03`), que en el
+/// PC es una barra flotante que se abre con su atajo o desde la bandeja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agente {
+    /// Si la barra se puede abrir.
+    pub encendido: bool,
+    /// Si contesta tambien en voz alta (con la voz de la llamada).
+    pub voz: bool,
+}
+
+impl Default for Agente {
+    fn default() -> Self {
+        Agente {
+            encendido: true,
+            voz: true,
+        }
+    }
+}
+
+/// Seccion `[integraciones]`: si se ofrece cada app del usuario. Encendidas
+/// de fabrica: sin la app instalada no sale nada que no funcione (se dice
+/// donde bajarla), y apagarla quita sus entradas de los menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Integraciones {
+    /// PixAgent, el agente avanzado: «Enviar a PixAgent» en el menu del
+    /// mensaje, en la barra de la captura y en la bandeja.
+    pub pixagent: bool,
+    /// Fijar en pantalla lo que vuelve de PixAgent (ademas de traerlo al
+    /// chat). Lo que el propio agente pide fijar se fija siempre.
+    pub pixagent_fijar: bool,
+    /// Lectura Veloz: «⚡ Lectura veloz» del menu del mensaje, de la nota y
+    /// de lo elegido en los lectores.
+    pub lectura_veloz: bool,
+}
+
+impl Default for Integraciones {
+    fn default() -> Self {
+        Integraciones {
+            pixagent: true,
+            pixagent_fijar: false,
+            lectura_veloz: true,
+        }
+    }
 }
 
 /// Seccion `[jev]`: que funciones le preguntan a Jev (`docs/jev.md`). Todas
@@ -424,6 +657,9 @@ pub struct Jev {
     /// **Repasar en voz alta** (29-oct-2026): en «Estudiar la clase», se
     /// explica la clase de viva voz y se ve que puntos clave se cubren.
     pub repaso: bool,
+    /// **Navegar** (Android 0.221-0.222): Jev hace los pasos del navegador
+    /// del agente (Claude da la orden una vez).
+    pub navegar: bool,
 }
 
 impl Default for Jev {
@@ -443,6 +679,7 @@ impl Default for Jev {
             fechas_al_horario: true,
             dictado: true,
             repaso: true,
+            navegar: true,
         }
     }
 }
@@ -794,6 +1031,14 @@ pub struct Asistente {
     /// (`asistente::nube::eleccion` en la app). Las claves NO van aqui: van
     /// cifradas en su fichero propio (`pindesk_ia::nube::claves`).
     pub motor: String,
+    /// **La calidad de las respuestas** con Claude (12-nov-2026, Android
+    /// v0.206 `asistente_calidad`): vacio = automatica (Sonnet para
+    /// conversar, Opus para crear y calcular), `maxima` (siempre Opus) o
+    /// `ahorro` (siempre Sonnet pensando poco). Ver
+    /// `pindesk_ia::nube::calidad`. Vacio no se escribe: un TOML de antes
+    /// sigue igual byte a byte.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub calidad: String,
     /// Si con un motor de la nube se le pueden mandar trozos de los
     /// documentos propios (`buscar_en_mis_cosas`): vacio = preguntar la
     /// primera vez, `si` o `no` (13-oct-2026).
@@ -823,6 +1068,7 @@ impl Default for Ajustes {
             // modo portable no toca el registro, se quiera o no.
             arranque_con_windows: true,
             tema_cosmos: false,
+            estilo_color: EstiloColor::Clasico,
             limite_scroll_px: 30_000,
             gif: Gif::default(),
             ignorar_programas: Vec::new(),
@@ -831,6 +1077,8 @@ impl Default for Ajustes {
             abrir_con: true,
             vista_rapida: true,
             enganche: pindesk_motor2d::enganche::Ajustes::default(),
+            guias: pindesk_motor2d::guias_alineacion::AjustesGuias::default(),
+            arrastre: pindesk_motor2d::prediccion_arrastre::AjustesArrastre::default(),
             sincro: Sincro::default(),
             capturas: Capturas::default(),
             pdf: Pdf::default(),
@@ -841,6 +1089,10 @@ impl Default for Ajustes {
             tareas: Tareas::default(),
             ocr: Ocr::default(),
             jev: Jev::default(),
+            integraciones: Integraciones::default(),
+            llamada: Llamada::default(),
+            agente: Agente::default(),
+            navegar: Navegar::default(),
         }
     }
 }
@@ -1024,6 +1276,21 @@ mod pruebas {
         // Un TOML de antes, sin `[tareas]`: las de fabrica.
         let viejo: Ajustes = toml::from_str("idioma = \"es\"\n").unwrap();
         assert_eq!(viejo.tareas, Tareas::default());
+    }
+
+    /// `[integraciones]` (8-nov-2026): un TOML de antes no la trae y sale
+    /// todo encendido salvo fijar lo de PixAgent; apagar una se guarda.
+    #[test]
+    fn las_integraciones_de_fabrica_y_apagadas() {
+        let viejo: Ajustes = toml::from_str("idioma = \"es\"\n").unwrap();
+        assert_eq!(viejo.integraciones, Integraciones::default());
+        assert!(viejo.integraciones.pixagent && viejo.integraciones.lectura_veloz);
+        assert!(!viejo.integraciones.pixagent_fijar);
+        let a: Ajustes = toml::from_str("[integraciones]\npixagent = false\n").unwrap();
+        assert!(!a.integraciones.pixagent);
+        assert!(a.integraciones.lectura_veloz, "lo que no dice, de fabrica");
+        let vuelta: Ajustes = toml::from_str(&toml::to_string(&a).unwrap()).unwrap();
+        assert_eq!(vuelta.integraciones, a.integraciones);
     }
 
     /// «Leer siempre las respuestas» se quito (17-oct-2026): un TOML que
@@ -1365,6 +1632,24 @@ arranque_con_windows = true
     }
 
     #[test]
+    fn el_estilo_de_color_viene_clasico_y_aurora_se_guarda() {
+        assert_eq!(Ajustes::default().estilo_color, EstiloColor::Clasico);
+        let a = Ajustes {
+            estilo_color: EstiloColor::Aurora,
+            ..Default::default()
+        };
+        let texto = toml::to_string_pretty(&a).unwrap();
+        assert!(texto.contains("estilo_color = \"aurora\""), "{texto}");
+        assert_eq!(
+            toml::from_str::<Ajustes>(&texto).unwrap().estilo_color,
+            EstiloColor::Aurora
+        );
+        // Caso negativo: un TOML de antes, sin la clave, sigue con el de siempre.
+        let viejo: Ajustes = toml::from_str("tema_cosmos = true\n").unwrap();
+        assert_eq!(viejo.estilo_color, EstiloColor::Clasico);
+    }
+
+    #[test]
     fn sobrevive_la_ida_y_vuelta_por_toml() {
         let original = Ajustes {
             idioma: PreferenciaIdioma::Ingles,
@@ -1449,6 +1734,64 @@ arranque_con_windows = true
             e.to_string().contains("NoEsUnAtajo"),
             "el error debe decir que valor concreto esta mal, dijo: {e}"
         );
+    }
+
+    #[test]
+    fn el_repintado_parcial_va_encendido_de_fabrica() {
+        let viejo: Ajustes = toml::from_str("[rendimiento]\nnivel = \"ligero\"").unwrap();
+        assert!(viejo.rendimiento.repintado_parcial);
+        let a: Ajustes = toml::from_str("[rendimiento]\nrepintado_parcial = false").unwrap();
+        assert!(
+            !a.rendimiento.repintado_parcial,
+            "caso negativo: se puede apagar"
+        );
+    }
+
+    #[test]
+    fn la_inercia_de_los_planos_viene_encendida_y_se_apaga() {
+        assert!(Ajustes::default().rendimiento.inercia_planos);
+        // Un fichero de antes, sin la clave: encendida.
+        let viejo: Ajustes = toml::from_str("[rendimiento]\nnivel = \"ligero\"").unwrap();
+        assert!(viejo.rendimiento.inercia_planos);
+        let a: Ajustes = toml::from_str("[rendimiento]\ninercia_planos = false").unwrap();
+        assert!(
+            !a.rendimiento.inercia_planos,
+            "caso negativo: se puede apagar"
+        );
+    }
+
+    #[test]
+    fn el_ahorro_de_energia_se_lee_y_por_defecto_es_auto() {
+        // Las optimizaciones con nombre: de fabrica automaticas y con aviso.
+        let d = Ajustes::default();
+        assert_eq!(d.rendimiento.optimizaciones.de("detalle"), Eleccion::Auto);
+        assert!(d.rendimiento.avisar_si_va_lento);
+        let a: Ajustes = toml::from_str(
+            "[rendimiento]\navisar_si_va_lento = false\n[rendimiento.optimizaciones]\ndetalle = \"si\"\nimagenes = \"no\"",
+        )
+        .unwrap();
+        assert_eq!(a.rendimiento.optimizaciones.detalle, Eleccion::Si);
+        assert_eq!(a.rendimiento.optimizaciones.de("imagenes"), Eleccion::No);
+        assert!(!a.rendimiento.avisar_si_va_lento);
+        let mut o = Optimizaciones::default();
+        o.poner("rueda", Eleccion::Si);
+        o.poner("no-existe", Eleccion::No);
+        assert_eq!((o.rueda, o.de("no-existe")), (Eleccion::Si, Eleccion::Auto));
+        let a: Ajustes = toml::from_str("[rendimiento]\nahorro = \"siempre\"").unwrap();
+        assert_eq!(a.rendimiento.ahorro, PreferenciaAhorro::Siempre);
+        let a: Ajustes = toml::from_str("[rendimiento]\nahorro = \"nunca\"").unwrap();
+        assert_eq!(a.rendimiento.ahorro, PreferenciaAhorro::Nunca);
+        // Un fichero de antes, sin la linea: automatico.
+        let viejo: Ajustes = toml::from_str("[rendimiento]\nnivel = \"ligero\"").unwrap();
+        assert_eq!(viejo.rendimiento.ahorro, PreferenciaAhorro::Auto);
+        // Caso negativo: un valor que no existe no se acepta.
+        assert!(toml::from_str::<Ajustes>("[rendimiento]\nahorro = \"turbo\"").is_err());
+        // Y de ida y vuelta.
+        let mut a = Ajustes::default();
+        a.rendimiento.ahorro = PreferenciaAhorro::Nunca;
+        let texto = toml::to_string(&a).unwrap();
+        let b: Ajustes = toml::from_str(&texto).unwrap();
+        assert_eq!(b.rendimiento.ahorro, PreferenciaAhorro::Nunca);
     }
 
     #[test]
@@ -1648,6 +1991,66 @@ alto = 200
             vuelta.enganche, original.enganche,
             "el iman sobrevive a la ida y vuelta con regiones de por medio:\n{texto}"
         );
+    }
+
+    #[test]
+    fn las_guias_al_mover_nacen_apagadas_y_sobreviven_a_guardar_y_leer() {
+        // De fabrica, mover no ajusta a nada: es lo que se pidio.
+        let a = Ajustes::default();
+        assert!(!a.guias.activo);
+        assert!(a.enganche.activo, "y no tienen que ver con el iman");
+        // Un fichero de antes, sin `[guias]`, se lee con ellas apagadas.
+        let viejo: Ajustes = toml::from_str("[enganche]\nactivo = true\n").expect("se lee");
+        assert!(!viejo.guias.activo);
+        assert_eq!(viejo.guias.umbral_px, 6.0);
+        // Encendidas, con regiones y el iman de por medio (tablas las tres).
+        let original = Ajustes {
+            regiones: vec![crate::regiones::Region {
+                nombre: "panel".into(),
+                x: 1,
+                y: 2,
+                ancho: 300,
+                alto: 200,
+                atajo: None,
+            }],
+            guias: pindesk_motor2d::guias_alineacion::AjustesGuias {
+                activo: true,
+                umbral_px: 8.0,
+            },
+            ..Ajustes::default()
+        };
+        let texto = toml::to_string_pretty(&original).expect("serializa");
+        assert!(texto.contains("[guias]"), "{texto}");
+        let vuelta: Ajustes = toml::from_str(&texto).expect("se relee");
+        assert_eq!(vuelta.guias, original.guias);
+        assert_eq!(vuelta.enganche, original.enganche);
+    }
+
+    #[test]
+    fn arrastrar_predice_de_fabrica_y_sobrevive_a_guardar_y_leer() {
+        let a = Ajustes::default();
+        assert!(a.arrastre.predecir);
+        assert!(!a.arrastre.cursor_dibujado);
+        // Un fichero de antes, sin `[arrastre]`, se lee con lo de fabrica.
+        let viejo: Ajustes = toml::from_str("[guias]\nactivo = true\n").expect("se lee");
+        assert_eq!(viejo.arrastre, a.arrastre);
+        // Cambiados, con otras tablas de por medio.
+        let original = Ajustes {
+            arrastre: pindesk_motor2d::prediccion_arrastre::AjustesArrastre {
+                predecir: false,
+                cursor_dibujado: true,
+            },
+            guias: pindesk_motor2d::guias_alineacion::AjustesGuias {
+                activo: true,
+                umbral_px: 8.0,
+            },
+            ..Ajustes::default()
+        };
+        let texto = toml::to_string_pretty(&original).expect("serializa");
+        assert!(texto.contains("[arrastre]"), "{texto}");
+        let vuelta: Ajustes = toml::from_str(&texto).expect("se relee");
+        assert_eq!(vuelta.arrastre, original.arrastre);
+        assert_eq!(vuelta.guias, original.guias);
     }
 
     #[test]

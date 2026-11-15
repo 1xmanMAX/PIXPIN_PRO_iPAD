@@ -18,4 +18,9 @@ pub struct Hechos {
     pub gpu_es_software: bool,
     /// Nivel de caracteristica D3D. Cero significa "no se pudo crear".
     pub nivel_caracteristica: u32,
+    /// Lo que da de si el procesador por su generacion (su nombre,
+    /// `crate::gama::fuerza_del_procesador`).
+    pub procesador: crate::gama::Fuerza,
+    /// Y la grafica (`crate::gama::fuerza_de_la_grafica`).
+    pub grafica: crate::gama::Fuerza,
 }

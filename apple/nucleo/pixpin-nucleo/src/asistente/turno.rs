@@ -122,6 +122,11 @@ pub fn eleccion_con(motor: &str, hay_clave: impl Fn(Proveedor) -> bool) -> Prove
     })
 }
 
+/// Lo elegido, para la llamada con IA (`llamada_ia`).
+pub(crate) fn eleccion_publica(motor: &str) -> Proveedor {
+    eleccion(motor)
+}
+
 /// Lo elegido con las claves del Llavero (ver [`eleccion_con`]).
 fn eleccion(motor: &str) -> Proveedor {
     eleccion_con(motor, |p| claves::leer(p).is_some())
@@ -1507,6 +1512,27 @@ impl EjecutorDelMac {
 
 impl Ejecutor for EjecutorDelMac {
     fn ejecutar(&mut self, llamada: &Llamada) -> Result<String, String> {
+        // `crear_figura_svg` (Windows 9a18caad, Android b27d4f3b): como
+        // `dibujar_svg` y, con `guardar_como`, tambien a «Mías», la
+        // biblioteca de las figuras (la que viaja).
+        if let Llamada::Svg(s) = llamada
+            && let Some(f) = &s.figura
+            && let Some(nombre) = f.guardar_como.clone()
+        {
+            let dibujado = self.ejecutar(&Llamada::Svg(pindesk_ia::svg::Svg { figura: None, ..s.clone() }))?;
+            let guardado = match (&self.nucleo, pindesk_ia::svg::figura_de_svg(&f.svg, &nombre)) {
+                (Some(n), Ok(mut figura)) => {
+                    figura.nombre = nombre.clone();
+                    match n.biblioteca_anadir(figura) {
+                        Ok(true) => format!("Guardada tambien en «Mias» como «{nombre}»."),
+                        _ => "No se pudo guardar en «Mias»: no se pudo escribir la biblioteca de figuras.".into(),
+                    }
+                }
+                (_, Err(e)) => format!("No se pudo guardar en «Mias»: {e}"),
+                (None, _) => "No se pudo guardar en «Mias» desde aqui.".into(),
+            };
+            return Ok(format!("{dibujado}\n{guardado}"));
+        }
         match llamada {
             l if l.dibuja() => {
                 self.semilla += 1;
@@ -1517,6 +1543,15 @@ impl Ejecutor for EjecutorDelMac {
                 let nuevos = pindesk_ia::lienzo::elementos(l, self.origen(), self.semilla);
                 Ok(self.poner(nuevos))
             }
+            // Preguntar al plano (Windows 2478716e): un DWG/DXF del chat.
+            Llamada::Artefacto(pindesk_artefactos::Pedido::AlPlano(p)) => {
+                let raiz = self.nucleo.as_ref().map(|n| n.ruta().to_path_buf());
+                let chat = self.chat.as_ref().map(|c| c.chat.clone());
+                match raiz {
+                    Some(r) => super::planos::hacer(p, &r, chat.as_deref()),
+                    None => Err("aqui no hay un chat con planos".into()),
+                }
+            }
             Llamada::Calcar(p) => self.calcar(p),
             Llamada::Ocr(p) => self.leer(p),
             Llamada::Editar(e) if self.chat.is_some() => self.editar(e),
@@ -1525,6 +1560,12 @@ impl Ejecutor for EjecutorDelMac {
             Llamada::Buscar(p) => self.buscar(p),
             Llamada::App(a) if a.herramienta == pindesk_ia::hoja::NOMBRE && self.chat.is_some() => self.hoja_a_lienzo(&a.pedido),
             Llamada::App(a) if pindesk_ia::acciones::es_de_lienzos(a.herramienta) && self.chat.is_some() => self.lienzos(a),
+            // El navegador del agente (Windows 3fc1764e): lo delicado se pregunta.
+            Llamada::App(a) if pindesk_ia::navegar::es_de_navegar(a.herramienta) => {
+                let app = self.app.clone();
+                let confirmar = |q: &str| app.as_ref().is_some_and(|x| x.confirmar(q.to_string()));
+                crate::navegar::hacer(a, &confirmar, self.desfase_ms)
+            }
             Llamada::App(a) if el_mac_lo_hace(a.herramienta, self.chat.is_some()) => self.accion(a),
             otra => Err(format!("{} aun no se puede hacer en PinDesk para Mac", otra.nombre())),
         }
@@ -1622,10 +1663,10 @@ fn recortar(texto: &str, n: usize) -> String {
 
 /// **Las tareas del usuario, para el asistente**: las listas de todos los
 /// chats como las ve la ventana de Tareas (`Nucleo::tareas`) y los chats.
-struct FuenteDelMac {
-    nucleo: Arc<Nucleo>,
-    desfase_ms: i64,
-    ahora: Momento,
+pub(crate) struct FuenteDelMac {
+    pub(crate) nucleo: Arc<Nucleo>,
+    pub(crate) desfase_ms: i64,
+    pub(crate) ahora: Momento,
 }
 
 impl FuenteTareas for FuenteDelMac {

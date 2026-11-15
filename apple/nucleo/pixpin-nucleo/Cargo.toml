@@ -25,6 +25,15 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
+# El navegador del agente (Windows 3fc1764e, Android 0.221): la fachada sobre
+# el WebKit del Mac.
+pindesk-navegar = { path = "../pindesk-navegar" }
+pindesk-paginas = { path = "../pindesk-paginas" }
+# Preguntar al plano (Windows 2478716e): las consultas de al_plano.
+pindesk-artefactos = { path = "../pindesk-artefactos" }
+# Abrir un PDF, Word, Excel o PowerPoint con contrasena (Windows a852a63d,
+# Android 0.210): descifrar a una copia en claro que leen los visores.
+pindesk-conclave = { path = "../pindesk-conclave" }
 # La edicion (completa o restringida) y el catalogo de funciones, los mismos
 # ids que Windows y Android (Windows 7-nov-2026, docs/licencias.md).
 pindesk-licencia = { path = "../pindesk-licencia" }
@@ -106,6 +115,8 @@ pindesk-hojas = { path = "../pindesk-hojas" }
 pdfsqueeze-core = { workspace = true }
 rayon = "1"
 sha2 = "0.10"
+# Los paquetes de figuras del servidor vienen en gzip.
+flate2 = "1.1"
 
 [dev-dependencies]
 # El «movil» de las pruebas: un Disco con la carpeta de Android.

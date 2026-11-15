@@ -830,3 +830,66 @@ fn guardar_imagen_de_tarea(
         pindesk_proyecto::vista::virtual_de(&chat, &format!("archivos/{nombre}"))
     ))
 }
+
+// --------------------------------------------- la lista en la burbuja del chat
+
+/// Una tarea de la burbuja de una lista en el chat (Windows 1ba1d927,
+/// Android `MensajesActivity.FilaDeMiniApp`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TareaDelChat {
+    /// Su numero en el documento (para [`crate::Nucleo::marcar_tarea`]).
+    pub indice: u32,
+    /// El texto tal cual (lo que comprueba `marcar_tarea`).
+    pub crudo: String,
+    /// Lo que se lee: sin la hora (⏰), la fecha (➕) ni las imagenes, en una
+    /// linea (🖼 si solo tiene imagenes).
+    pub legible: String,
+    pub hecha: bool,
+}
+
+/// Lo que se lee de una tarea, como `lista_de_tareas::legible` de Windows.
+fn legible_en_el_chat(crudo: &str) -> String {
+    let sin_hora = sin_hora(crudo);
+    let (visible, _) = mini::partir(&sin_hora);
+    let (texto, imagenes) = mini::imagenes_de(visible);
+    let texto = texto.split_whitespace().collect::<Vec<_>>().join(" ");
+    if texto.is_empty() && !imagenes.is_empty() {
+        "\u{1f5bc}".to_string()
+    } else {
+        texto
+    }
+}
+
+/// **Las tareas de una lista del chat** (`texto`, el documento del mensaje),
+/// en el orden del documento.
+#[uniffi::export]
+pub fn tareas_del_chat(texto: String) -> Vec<TareaDelChat> {
+    mini::leer_tareas(&texto)
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| TareaDelChat {
+            indice: i as u32,
+            legible: legible_en_el_chat(&t.texto),
+            crudo: t.texto,
+            hecha: t.hecha,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod pruebas_del_chat {
+    use super::*;
+
+    #[test]
+    fn la_burbuja_lee_las_tareas_sin_sus_marcas() {
+        let t = tareas_del_chat("# Compras\n- [ ] pan\n- [x] leche\n- [ ] ![](foto.png)\n".into());
+        assert_eq!(t.len(), 3);
+        assert_eq!((t[0].legible.as_str(), t[0].hecha, t[0].indice), ("pan", false, 0));
+        assert_eq!((t[1].legible.as_str(), t[1].hecha), ("leche", true));
+        assert_eq!(t[1].crudo, "leche");
+        // Solo una imagen: su icono.
+        assert_eq!(t[2].legible, "\u{1f5bc}");
+        // Caso negativo: una nota sin casillas no tiene tareas.
+        assert!(tareas_del_chat("hola\n- pan".into()).is_empty());
+    }
+}

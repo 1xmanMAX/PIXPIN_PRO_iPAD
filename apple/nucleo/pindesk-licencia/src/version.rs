@@ -61,6 +61,16 @@ pub fn mas_nueva(a: &str, b: &str) -> bool {
     }
 }
 
+/// Si el documento ya comprobado trae **la parte de Windows** (aunque no sea
+/// mas nueva): entonces manda el servidor y no se miran las releases.
+pub fn con_windows(v: &Value) -> bool {
+    v.get("tipo").and_then(Value::as_str) == Some("version")
+        && v.get("windows")
+            .and_then(|w| w.get("version"))
+            .and_then(Value::as_str)
+            .is_some_and(|s| numeros(s).is_some())
+}
+
 /// **La version para Windows** del documento ya comprobado, si es mas nueva
 /// que `actual`. Pura, para las pruebas.
 pub fn desde(v: &Value, actual: &str) -> Option<Nueva> {
@@ -226,8 +236,10 @@ fn ps(s: &str) -> String {
 /// «Instalar» en Android: espera a que PinDesk (`pid`) se cierre del todo
 /// —se le pide salir antes, para que guarde lo suyo—, descomprime el ZIP
 /// (ya con su huella comprobada) en `carpeta` y ejecuta su `Instalar.cmd`,
-/// que copia los `.exe` a `%LOCALAPPDATA%\Programs\PinDesk` y la abre otra
-/// vez. Los datos del usuario no se tocan. Puro, para probarlo sin Windows.
+/// que copia los `.exe` —y `lector_project.dll` con su licencia, su aviso y
+/// sus fuentes (docs/lector-project.md)— a `%LOCALAPPDATA%\Programs\PinDesk`
+/// y la abre otra vez. Los datos del usuario no se tocan. Puro, para
+/// probarlo sin Windows.
 pub fn guion_de_instalar(pid: u32, zip: &str, carpeta: &str) -> String {
     let orden = format!(
         "try {{ Wait-Process -Id {pid} -Timeout 120 -ErrorAction SilentlyContinue }} catch {{}}; \
@@ -284,6 +296,20 @@ mod pruebas {
 
     fn doc(w: Value) -> Value {
         json!({"tipo": "version", "versionCode": 300, "url": "https://x/a.apk", "sha256": "a".repeat(64), "windows": w})
+    }
+
+    #[test]
+    fn con_la_parte_de_windows_manda_el_servidor_aunque_no_sea_nueva() {
+        let w = json!({"version": "0.1.0", "url": "https://x/w.zip", "sha256": "b".repeat(64)});
+        assert!(con_windows(&doc(w.clone())));
+        // La de ahora: el servidor dice que no hay nada nuevo (GitHub no se mira).
+        assert_eq!(desde(&doc(w), "0.1.0"), None);
+        // Solo la de Android (lo de antes del panel), o `{"sin": true}`: GitHub.
+        assert!(!con_windows(
+            &json!({"tipo": "version", "versionCode": 300})
+        ));
+        assert!(!con_windows(&json!({"sin": true})));
+        assert!(!con_windows(&doc(json!({"version": "raro"}))));
     }
 
     #[test]

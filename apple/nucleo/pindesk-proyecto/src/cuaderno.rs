@@ -555,6 +555,7 @@ pub fn cambiar(
     let texto = std::fs::read_to_string(&fichero)?;
     let Some(mut m) = texto
         .lines()
+        .filter(|l| puede_ser_suya(l, id))
         .filter_map(|l| serde_json::from_str::<Mensaje>(l).ok())
         .find(|m| m.id == id)
     else {
@@ -609,7 +610,8 @@ fn reescribir_con_el(fichero: &std::path::Path, texto: &str, m: &Mensaje) -> std
     let mut salida = String::with_capacity(texto.len() + nueva.len());
     let mut encontrado = false;
     for linea in texto.lines() {
-        let suya = serde_json::from_str::<Mensaje>(linea).is_ok_and(|otro| otro.id == m.id);
+        let suya = puede_ser_suya(linea, &m.id)
+            && serde_json::from_str::<Mensaje>(linea).is_ok_and(|otro| otro.id == m.id);
         if suya {
             salida.push_str(&nueva);
             encontrado = true;
@@ -628,6 +630,49 @@ fn reescribir_con_el(fichero: &std::path::Path, texto: &str, m: &Mensaje) -> std
         apuntar_en_el_diario(carpeta);
     }
     Ok(true)
+}
+
+/// **Si la linea puede ser la del mensaje `id`** sin leerla entera
+/// (rendimiento, 8-nov-2026): el asistente reescribe su respuesta cada dos
+/// segundos, y entender con `serde` las mil lineas del cuaderno para dar con
+/// una era lo caro. La linea del mensaje lleva su id escrito tal cual, salvo
+/// que el JSON lo escapase: con un id que se escribe sin escapes, una linea
+/// sin el id (y sin ningun `\u`) no es la suya. Ante la duda, `true`: se lee.
+fn puede_ser_suya(linea: &str, id: &str) -> bool {
+    let sin_escapes = !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\' && b != b'/');
+    !sin_escapes || linea.contains(id) || linea.contains("\\u")
+}
+
+/// **Hasta donde se leyo un cuaderno** ([`Cuaderno::leer_desde`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marca {
+    /// Los bytes leidos, hasta el ultimo salto de linea.
+    pub largo: u64,
+    /// Lo que media el fichero entonces, y su fecha: si los dos siguen
+    /// igual, no hay nada nuevo.
+    pub total: u64,
+    pub fecha: Option<std::time::SystemTime>,
+    /// La huella de los `largo` bytes leidos: si lo de antes de la marca ya
+    /// no da la misma, alguien lo reescribio.
+    huella: u64,
+    /// Si lo leido acababa en su salto de linea: si no, la siguiente vez
+    /// se lee entero.
+    completa: bool,
+}
+
+/// Lo que dio [`Cuaderno::leer_desde`].
+#[derive(Debug, Clone)]
+pub enum Lectura {
+    /// Se leyo entero: esto es todo el cuaderno.
+    Entera(Cuaderno),
+    /// Solo lo anadido desde la marca: lo de antes sigue igual y esto va
+    /// detras (con sus propias lineas rotas).
+    Anadida(Cuaderno),
+    /// Nada cambio desde la marca.
+    Igual,
 }
 
 /// Un cuaderno leido.
@@ -691,6 +736,79 @@ impl Cuaderno {
     pub fn leer_de(carpeta: &std::path::Path) -> std::io::Result<Cuaderno> {
         let texto = std::fs::read_to_string(carpeta.join("guardados.jsonl"))?;
         Ok(Cuaderno::leer(&texto))
+    }
+
+    /// **Entiende solo lo que se anadio** al `guardados.jsonl` de una
+    /// carpeta desde la `marca` de la ultima lectura (P3, rendimiento,
+    /// 9-nov-2026). El cuaderno se escribe anadiendo lineas al final, y
+    /// entender el JSON de todas las lineas tras cada sincronizacion era lo
+    /// caro de un chat de miles de mensajes.
+    ///
+    /// - Con el mismo largo y la misma fecha, nada cambio y no se lee nada
+    ///   ([`Lectura::Igual`]): lo normal cuando la sincronizacion trajo
+    ///   cosas de otros chats.
+    /// - Si lo de antes de la marca sigue siendo lo mismo, solo las lineas
+    ///   nuevas ([`Lectura::Anadida`]): con lo leido antes dan lo mismo que
+    ///   leerlo entero.
+    /// - Sin marca, si el fichero encogio o si lo de antes cambio (alguien
+    ///   reescribio una linea: `reemplazar`, `quitar`, una sincronizacion
+    ///   que mezcla), entero ([`Lectura::Entera`]).
+    ///
+    /// Lo de antes se comprueba entero, por su huella: leer los bytes del
+    /// fichero es lo barato (acaba de escribirse y esta en la cache del
+    /// sistema); una comprobacion por muestras se dejaria escapar una linea
+    /// vieja cambiada por otra del mismo largo (una casilla marcada en el
+    /// movil) que llegase junto con mensajes nuevos.
+    ///
+    /// Una ultima linea sin su salto (se esta escribiendo) no se cuenta como
+    /// leida: la siguiente vez se lee entero.
+    pub fn leer_desde(
+        carpeta: &std::path::Path,
+        marca: Option<&Marca>,
+    ) -> std::io::Result<(Lectura, Marca)> {
+        use std::hash::Hasher;
+        let ruta = carpeta.join("guardados.jsonl");
+        let meta = std::fs::metadata(&ruta)?;
+        let fecha = meta.modified().ok();
+        let marca = marca.filter(|m| m.completa);
+        if let Some(m) = marca
+            && meta.len() == m.total
+            && fecha.is_some()
+            && fecha == m.fecha
+        {
+            return Ok((Lectura::Igual, m.clone()));
+        }
+        let texto = std::fs::read_to_string(&ruta)?;
+        let leido = texto.rfind('\n').map_or(0, |i| i + 1);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        // Lo de antes, si sigue igual: desde donde se entiende.
+        let mut desde = None;
+        if let Some(m) = marca
+            && let Ok(largo) = usize::try_from(m.largo)
+            && largo <= leido
+        {
+            h.write(&texto.as_bytes()[..largo]);
+            if h.finish() == m.huella {
+                desde = Some(largo);
+            }
+            // La huella de la marca nueva sigue desde ahi (la misma que la
+            // de los `leido` bytes de una vez).
+            h.write(&texto.as_bytes()[largo..leido]);
+        } else {
+            h.write(&texto.as_bytes()[..leido]);
+        }
+        let nueva = Marca {
+            largo: leido as u64,
+            total: texto.len() as u64,
+            fecha,
+            huella: h.finish(),
+            completa: leido == texto.len(),
+        };
+        let lectura = match desde {
+            Some(largo) => Lectura::Anadida(Cuaderno::leer(&texto[largo..leido])),
+            None => Lectura::Entera(Cuaderno::leer(&texto)),
+        };
+        Ok((lectura, nueva))
     }
 
     /// El numero que le toca al siguiente mensaje de una conversacion.
@@ -934,6 +1052,49 @@ mod pruebas {
             std::fs::read_to_string(d.join("guardados.jsonl")).unwrap(),
             antes
         );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn solo_se_lee_la_linea_que_lleva_el_id() {
+        assert!(puede_ser_suya(r#"{"id":"m-12","texto":"a"}"#, "m-12"));
+        assert!(!puede_ser_suya(r#"{"id":"m-13","texto":"a"}"#, "m-12"));
+        // Con un escape en la linea o en el id, por si acaso se lee.
+        assert!(puede_ser_suya(r#"{"id":"m-12"}"#, "m-12"));
+        assert!(puede_ser_suya(r#"{"id":"a\/b"}"#, "a/b"));
+        assert!(puede_ser_suya(r#"{"id":"cañ"}"#, "cañ"));
+        assert!(puede_ser_suya("{}", ""));
+    }
+
+    #[test]
+    fn cambiar_entre_muchos_da_con_el_suyo_y_deja_los_demas() {
+        let d = carpeta_temporal("cambiar-muchos");
+        for n in 0..50 {
+            let mut m = Mensaje::nota(&format!("texto {n}"), &sello(n, n));
+            m.id = format!("m{n}");
+            // Uno contesta a otro: su linea lleva el id de aquel sin serlo.
+            if n == 31 {
+                m.responde_a = Some("m3".into());
+            }
+            anadir(&d, &m).unwrap();
+        }
+        let hecho = cambiar(&d, "m3", |m| {
+            m.texto = "nuevo".into();
+            true
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(hecho.id, "m3");
+        let leido = Cuaderno::leer_de(&d).unwrap().mensajes;
+        assert_eq!(leido.len(), 50);
+        for m in &leido {
+            let esperado = if m.id == "m3" {
+                "nuevo".to_string()
+            } else {
+                format!("texto {}", &m.id[1..])
+            };
+            assert_eq!(m.texto, esperado, "{}", m.id);
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1538,5 +1699,165 @@ mod pruebas_fuente {
             Some("K7Q2")
         );
         assert_eq!(Cuaderno::leer("{no es json\n").lineas_rotas, 1);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_leer_desde {
+    use super::*;
+
+    fn carpeta(etiqueta: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "pixpin-leer-desde-{etiqueta}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn nota(n: i64, texto: &str) -> Mensaje {
+        Mensaje::nota(
+            texto,
+            &Sello {
+                cuando: n,
+                numero: n,
+                aparato: "K".into(),
+                proyecto: "p".into(),
+            },
+        )
+    }
+
+    fn textos(c: &Cuaderno) -> Vec<String> {
+        c.mensajes.iter().map(|m| m.texto.clone()).collect()
+    }
+
+    /// Lo mismo que leerlo entero: lo de antes y lo anadido, juntos.
+    fn juntar(antes: &mut Vec<String>, l: &Lectura) {
+        match l {
+            Lectura::Entera(c) => *antes = textos(c),
+            Lectura::Anadida(c) => antes.extend(textos(c)),
+            Lectura::Igual => {}
+        }
+    }
+
+    #[test]
+    fn solo_se_lee_lo_anadido_y_da_lo_mismo_que_leerlo_entero() {
+        let d = carpeta("anadido");
+        anadir(&d, &nota(1, "uno")).unwrap();
+        anadir(&d, &nota(2, "dos")).unwrap();
+        let (l, marca) = Cuaderno::leer_desde(&d, None).unwrap();
+        assert!(matches!(l, Lectura::Entera(_)), "sin marca, entero");
+        let mut visto = Vec::new();
+        juntar(&mut visto, &l);
+        assert_eq!(visto, ["uno", "dos"]);
+        // Nada nuevo: igual.
+        let (l, marca) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        assert!(matches!(l, Lectura::Igual));
+        // Llegan dos: solo esas.
+        anadir(&d, &nota(3, "tres")).unwrap();
+        anadir(&d, &nota(4, "cuatro")).unwrap();
+        let (l, marca) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        match &l {
+            Lectura::Anadida(c) => assert_eq!(textos(c), ["tres", "cuatro"]),
+            otra => panic!("tenia que ser lo anadido: {otra:?}"),
+        }
+        juntar(&mut visto, &l);
+        assert_eq!(visto, textos(&Cuaderno::leer_de(&d).unwrap()));
+        // Y otra vez, desde la marca nueva.
+        anadir(&d, &nota(5, "cinco")).unwrap();
+        let (l, _) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        assert!(matches!(l, Lectura::Anadida(_)));
+        juntar(&mut visto, &l);
+        assert_eq!(visto, textos(&Cuaderno::leer_de(&d).unwrap()));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn si_encoge_o_se_reescribe_lo_de_antes_se_lee_entero() {
+        let d = carpeta("reescrito");
+        for n in 1..=3 {
+            anadir(&d, &nota(n, &format!("nota {n}"))).unwrap();
+        }
+        let (_, marca) = Cuaderno::leer_desde(&d, None).unwrap();
+        // Se reescribe una de antes (mas larga) y se anade otra.
+        let mut dos = Cuaderno::leer_de(&d).unwrap().mensajes[1].clone();
+        dos.texto = "nota 2, cambiada y mas larga".into();
+        assert!(reemplazar(&d, &dos).unwrap());
+        anadir(&d, &nota(4, "nota 4")).unwrap();
+        let (l, marca) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        match &l {
+            Lectura::Entera(c) => {
+                assert_eq!(c.mensajes[1].texto, "nota 2, cambiada y mas larga")
+            }
+            otra => panic!("lo de antes cambio: {otra:?}"),
+        }
+        // Se quita una: encoge.
+        let fuera: std::collections::BTreeSet<String> =
+            [Cuaderno::leer_de(&d).unwrap().mensajes[0].id.clone()].into();
+        quitar(&d, &fuera).unwrap();
+        let (l, _) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        match &l {
+            Lectura::Entera(c) => assert_eq!(c.mensajes.len(), 3),
+            otra => panic!("encogio: {otra:?}"),
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn una_linea_a_medias_no_cuenta_hasta_que_se_acaba() {
+        use std::io::Write;
+        let d = carpeta("a-medias");
+        anadir(&d, &nota(1, "uno")).unwrap();
+        let (_, marca) = Cuaderno::leer_desde(&d, None).unwrap();
+        let linea = linea_de(&nota(2, "dos")).unwrap();
+        let (mitad, resto) = linea.split_at(linea.len() / 2);
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(d.join("guardados.jsonl"))
+            .unwrap();
+        f.write_all(mitad.as_bytes()).unwrap();
+        let (l, marca) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        match &l {
+            Lectura::Anadida(c) => {
+                assert!(c.mensajes.is_empty() && c.lineas_rotas == 0, "{c:?}")
+            }
+            otra => panic!("{otra:?}"),
+        }
+        // Al acabarse la linea sale (una vez, sin repetir lo de antes).
+        writeln!(f, "{resto}").unwrap();
+        let (l, _) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        let mut visto = vec!["uno".to_string()];
+        juntar(&mut visto, &l);
+        assert_eq!(visto, ["uno", "dos"]);
+        // Caso negativo: sin fichero, el error de siempre.
+        assert!(Cuaderno::leer_desde(&d.join("no-existe"), None).is_err());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn una_linea_vieja_cambiada_del_mismo_largo_se_ve_aunque_lleguen_mas() {
+        let d = carpeta("mismo-largo");
+        // Lo bastante para que la linea cambiada quede lejos del final.
+        let lineas: Vec<String> = (1..=2000)
+            .map(|n| linea_de(&nota(n, &format!("[ ] tarea numero {n:04}"))).unwrap())
+            .collect();
+        anadir_lineas(&d, &lineas).unwrap();
+        let (_, marca) = Cuaderno::leer_desde(&d, None).unwrap();
+        // Se marca una casilla de en medio (el mismo largo) y llega otra.
+        let texto = std::fs::read_to_string(d.join("guardados.jsonl")).unwrap();
+        let cambiado = texto.replacen("[ ] tarea numero 1000", "[x] tarea numero 1000", 1);
+        assert_eq!(cambiado.len(), texto.len());
+        std::fs::write(d.join("guardados.jsonl"), cambiado).unwrap();
+        anadir(&d, &nota(2001, "nueva")).unwrap();
+        let (l, _) = Cuaderno::leer_desde(&d, Some(&marca)).unwrap();
+        match &l {
+            Lectura::Entera(c) => {
+                assert_eq!(c.mensajes[999].texto, "[x] tarea numero 1000");
+                assert_eq!(c.mensajes.len(), 2001);
+            }
+            otra => panic!("lo de antes cambio: {otra:?}"),
+        }
+        let _ = std::fs::remove_dir_all(d);
     }
 }

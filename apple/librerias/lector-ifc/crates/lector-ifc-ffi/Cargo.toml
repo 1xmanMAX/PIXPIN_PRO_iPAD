@@ -1,0 +1,30 @@
+[package]
+name = "lector-ifc-ffi"
+description = "API en C (y JNI opcional, y Wasm) de lector-ifc."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "lector_ifc"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+default = ["hilos"]
+# La geometria en un hilo aparte (y el nucleo en varios). Sin ella (Wasm),
+# `lifc_geometry_next` triangula el siguiente elemento al pedirlo.
+hilos = ["nucleo/hilos"]
+# Puente JNI para Android: `com.forge.pixpin.motor.LectorIfcNativo`.
+jni = ["dep:jni"]
+
+[dependencies]
+# Con otro nombre: la libreria de este crate tambien se llama `lector_ifc` (por el .so).
+nucleo = { package = "lector-ifc", path = "../lector-ifc", default-features = false, features = ["serde", "ifczip"] }
+serde_json = "1"
+jni = { version = "0.21", optional = true, default-features = false }
+
+[dev-dependencies]
+cc = "1"

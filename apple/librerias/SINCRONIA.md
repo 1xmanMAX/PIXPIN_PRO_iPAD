@@ -1,0 +1,233 @@
+# Las librerias de formatos, iguales en Windows y en Android
+
+Las cuatro librerias de `librerias/` son de PinDesk y viven **iguales** en los dos repositorios
+(`PIXPIN_PRO_WINDOWS` y `PIXPIN_PRO_ANDROID`), cada una en su propio espacio de Cargo. Este fichero dice de que
+commit de cada lado sale la version de aqui y que tiene que copiar el otro lado para quedar igual.
+
+## Unificacion del 10-nov-2026
+
+| | Commit |
+|---|---|
+| Android (`PIXPIN_PRO_ANDROID`, `main`) | `1c70d3ec` (0.200.0). Las librerias, de `04550640` (lector-cad, lector-ifc, lector-rvt) y `f1584394` (lector-project; la reescritura es `fb4e43d2`..`f1584394`, y `a0143b94` recompila la `.so`) |
+| Windows (`PIXPIN_PRO_WINDOWS`, `main`) | `b9e00496` (las librerias, como en `6b51a29e`), con las ramas `claude/lector-cad-unificado` (`ceaaa93d`) y `claude/lectores-bim` (`ae2f67aa`), que salen de `6b51a29e` |
+| La unificada, en Windows | `4cd2356` (lector-cad, lector-ifc, lector-rvt), `6e43daa` (lector-project) y `7e9129a` (la capa nativa: lo de Android en `pindesk-cad` y `pindesk-bim`) |
+
+### lector-cad
+
+Comparacion a tres bandas: la base es `main` de Windows (`6b51a29e`: `$DIMASZ`, `\U+XXXX`, el 3D con `acis/`,
+`tres_d/` y LC3D, MESH, los atributos de varias lineas de 2018); Android (`04550640`) copio con `git archive` la rama
+de Windows `claude/lector-cad-unificado` (`ceaaa93d`), que sale de esa base y la amplia. **No hay nada de un lado que
+falte en el otro**: Android es la rama byte a byte (mas su `PROCEDENCIA.md`) y Windows `main` no cambio la libreria
+despues de `6b51a29e`. La unificada es `ceaaa93d`:
+
+- de Windows (la base): todo lo de `main` hasta el 9-nov-2026;
+- de la rama (lo que Android ya tenia): un solo 3D (`tres_d`, sin el modulo `solidos` ni `Forma::Acis`/`MallaSub`:
+  las entidades 3D son `Forma::Desconocida` con `Entidad::tres_d`), ACIS 1.x y el SAB de ASM, la malla por entidad
+  (`tres_d::malla_de_entidad`, `aristas_de_entidad`), pliegues a medias de los MESH, el teselado 2D con curvas
+  redondas, polilineas anchas en inglete, trazos unidos y niveles de detalle que no vacian el plano, MPOLYGON con su
+  relleno, el DXF ASCII mas ligero y la malla por entidad en la API en C.
+
+Pruebas, clippy (`--all-features -D warnings`) y fmt de su espacio: pasan.
+
+### lector-ifc
+
+Igual: Android (`04550640`) es la rama `claude/lectores-bim` (`ae2f67aa`) de Windows, que sale de `main`
+(`6b51a29e`: los nombres canonicos del esquema y las booleanas sin juntas en T). La unificada es `ae2f67aa`: mallas
+cosidas (`geom/coser.rs`), `tipo_ifc()`, `en_el_mundo()` (da la vuelta a los espejos), `aristas()` por elemento, los
+huecos de una vez, `IfcGridPlacement`, juntas cerradas tras restar los huecos y los tubos con 14 lados. Pruebas,
+clippy y fmt: pasan.
+
+### lector-rvt
+
+Igual: la rama `claude/lectores-bim` (`ae2f67aa`) sobre la fase 2 de `main` (grafo de objetos, elementos, vistas,
+materiales, geometria, IFC, las funciones publicas del IFC y `VERSIONES_SOPORTADAS`). La unificada anade la escena
+directa (`Revit::escena` / `Revit::dibujar`, tambien por la API en C y JNI), los colores por cara, la geometria
+cerrada y orientada, las superficies de revolucion y las aristas de cada elemento. `docs/formato-rvt.md` y
+`docs/integracion.md` de la raiz de Windows son los `librerias/lector-rvt/docs/` de Android. Pruebas, clippy y fmt:
+pasan.
+
+### lector-project
+
+Android lo **reescribio desde cero** (sala limpia, propietario; ver su `PROCEDENCIA.md` y `docs/formato-project/`,
+que tambien esta aqui). La copia de Windows era la anterior, LGPL, derivada de MPXJ, y Windows no le habia cambiado
+nada (solo la habia copiado, `3b2c0259`): **se quita entera** y la unificada es la de Android (`f1584394`), sin
+mezclar nada de la vieja (la sala limpia lo pide). Lo unico de Windows: **`cargo fmt`** (el codigo de Android no
+pasaba `cargo fmt --check` en su espacio; solo cambian saltos de linea y sangrias). Pruebas (sin `LP_MUESTRAS`),
+clippy y fmt: pasan.
+
+Windows la enlaza por ruta en `crates/pindesk-cronogramas` (ya no hay `lector_project.dll`; ver
+`docs/lector-project.md`).
+
+## Lo que tiene que copiar Android para quedar igual
+
+Desde un clon de Windows (sin `target/`):
+
+```sh
+# lector-project: el mismo codigo, formateado con cargo fmt (6e43daa).
+git -C <repo del PC> archive 6e43daa librerias/lector-project | tar -x -C <repo de Android>
+```
+
+y apuntarlo en su `PROCEDENCIA.md`. Despues, `cargo fmt --all --check` y `cargo test --workspace` en
+`librerias/lector-project` y recompilar la `liblector_project.so` (`compilar-android.sh`): el codigo es el mismo, asi
+que la app no cambia.
+
+Eso es todo lo de las librerias: **lector-cad, lector-ifc y lector-rvt ya son iguales** en los dos (Android tiene
+ademas sus `PROCEDENCIA.md` y `librerias/lector-rvt/docs/`, que se quedan; Windows tiene `docs/formato-rvt.md` y
+`docs/integracion.md` en la raiz, con el mismo texto). `docs/formato-project/` tambien es igual.
+
+### Hallazgos para Android (no son cambios de las librerias)
+
+- **lector-project con un `.xer` sin tabla `CALENDAR`** (como `crates/pindesk-cronogramas/muestras/obra.xer`): la
+  duracion de cada actividad sale 0 (se calcula con el calendario) y el codigo de la tarea es la ruta de la EDT
+  (`LP.EST`), no su `task_code` de P6 (`A1000`). Windows sigue leyendo el `.xer` y el MSPDI con sus lectores propios
+  primero y la libreria de reserva (ver `docs/lector-project.md`).
+- **La capa nativa de Android** (`herramientas/pixpin-cad-android/src/pc/`) y la de Windows (`crates/pindesk-cad`,
+  `crates/pindesk-bim`) ya llevan las mismas reglas (lo de `94d85484` esta en Windows desde `7e9129a`). Windows tiene ademas cosas que Android no: el 3D del plano entero con
+  `tres_d::modelo` y los bloques cocidos (`convertir3d.rs`), las claves estables de los elementos y niveles (PX3D v4),
+  el `calidad.rs` del visor del PC y los textos del plano para el asistente. Para traerlas, comparar a mano: su
+  `traer-del-pc.sh` se niega con razon.
+
+## Rendimiento de los lectores BIM (rama `opt-bim`, 10-nov-2026)
+
+Una tanda de optimizaciones de `lector-ifc`, `lector-rvt` y `lector-project` y una libreria nueva,
+**`librerias/geometria-comun`** (orejas, aristas, dispersion rapida, soldar vertices, paleta por clase y reales
+STEP: lo que antes estaba copiado en los dos lectores BIM). Las dos la toman **por ruta**
+(`../../../geometria-comun`), asi que van juntas: copiar una sin la otra no compila.
+
+Salvo donde se dice, la salida es **la misma** (sumas de mallas, aristas, mallas en el mundo, modelo, escena e IFC
+de Revit y proyectos con sus calendarios, en las muestras de prueba y en archivos sinteticos grandes). Lo que
+cambia:
+
+- **lector-ifc, huecos en 2D** (`geom/huecos.rs`): los huecos que son cajas y atraviesan un muro caja se restan sin
+  booleanas. Mismo volumen (1e-9), area y caja (1e-6) que las booleanas; otros triangulos. Por eso la cache 3D del
+  PC pasa a `lp3` (`apps/pindesk/src/modelo_bim.rs`); si Android guarda mallas de un IFC, que cambie tambien su
+  clave.
+- **lector-ifc, colores por cara**: los grupos de igual tamano salian en el orden de un `HashMap` (cambiaba de una
+  corrida a otra); ahora, por color.
+- **lector-rvt, paleta**: la de lector-ifc (anade IfcSite, IfcSystemFurnitureElement y los huecos; la escena de
+  Revit no los da).
+- **API nueva (sin quitar nada)**: `lector_ifc::Opciones::{aristas, en_el_mundo}`,
+  `GeometriaElemento::tomar_aristas`, `Instancia::tomar_mundo` (las aristas y las mallas en el mundo, hechas en los
+  hilos que triangulan; `pindesk-bim` las usa). `GeometriaElemento` e `Instancia` tienen ahora campos privados: ya
+  no se pueden armar con un literal fuera de la libreria (nadie lo hacia).
+
+### Lo que tiene que copiar Android
+
+Desde un clon de Windows en la punta de `opt-bim` (sin `target/`):
+
+```sh
+git -C <repo del PC> archive opt-bim librerias/geometria-comun librerias/lector-ifc librerias/lector-rvt \
+    librerias/lector-project | tar -x -C <repo de Android>
+```
+
+y apuntarlo en sus `PROCEDENCIA.md`. Despues, en cada uno de los cuatro espacios: `cargo fmt --all --check`,
+`cargo clippy --all-targets --all-features -- -D warnings` y `cargo test --workspace`; y recompilar las `.so`
+(`compilar-android.sh` de cada lector: `geometria-comun` entra sola por la ruta). La API en C y el JNI no cambian.
+Para aprovechar las aristas en los hilos desde la capa nativa de Android, pedirlas con `Opciones::aristas` y
+tomarlas con `tomar_aristas` (como `crates/pindesk-bim/src/ifc.rs`); sin eso, todo sigue como antes.
+
+`lector-cad` va en la seccion siguiente (rama `opt-cad`).
+
+## Rendimiento de lector-cad (rama `opt-cad`, 10-nov-2026)
+
+En Windows, la rama `opt-cad` (desde `main`, `a22e8de`) cambia **lector-cad** para leer, teselar y guardar los
+planos con menos tiempo y memoria (ver «Rendimiento» en `lector-cad/README.md` y los commits de la rama, uno por
+cambio). Las otras tres librerias no cambian. **Android tiene que copiar `lector-cad` de esta rama** (el ultimo
+commit de la rama que toca `librerias/lector-cad`):
+
+```sh
+git -C <repo del PC> archive <ultimo commit de opt-cad> librerias/lector-cad | tar -x -C <repo de Android>
+```
+
+y apuntarlo en su `PROCEDENCIA.md`; despues `cargo fmt --all --check`, `cargo clippy --all-targets --all-features
+-- -D warnings` y `cargo test` en `librerias/lector-cad`, y recompilar `libpixpincad.so` (`compilar-android.sh`).
+
+Lo que sale por la API en C y JNI **no cambia**: el JSON (`lc_to_json`, `lc_entity_json`, `LectorCadNativo.leer`,
+con la caja de cada entidad y el nombre de su tipo de linea), el paquete del teselado (LCM1), el del 3D (LC3D) y las
+estructuras de `include/lector_cad.h` son los mismos byte a byte. Lo de Kotlin no se toca.
+
+Lo que **si cambia es la API de Rust**, y con ella la capa nativa de Android (`herramientas/pixpin-cad-android/src/pc/`,
+la copia de `crates/pindesk-cad`): hay que hacerle lo mismo que a `pindesk-cad` en esta rama.
+
+- `Forma`: Elipse, Spline, Insercion, Solido, Cara3d e Imagen son structs en caja (`Forma::Insercion(i)`,
+  `i.bloque`...); Texto, TextoM, Sombreado, LiderM y Ventana van en `Box`.
+- `Entidad::caja` ya no esta: `Bloque::cajas` / `Bloque::caja(i)`. `Opciones::default()` ya no calcula las cajas
+  (`cajas: true` para pedirlas; la API en C y el JSON de JNI las piden).
+- `RefTipoLinea::Nombre(u32)`: indice en `Dibujo::nombres_tipo_linea` (`Dibujo::nombre_tipo_linea`).
+- `Forma::Polilinea::vertices` es `Vertices` (se recorre con `.iter()`, que da `Vertice`).
+- `teselar::Trazo` no lleva sus puntos ni su estilo: `Teselado::puntos_de`, `estilo_de`, `recorrer`.
+- `Opciones::hilos`: los objetos de un DWG se leen en hilos (0 = los de la maquina; en Wasm, uno).
+
+## lector-rvt de Android 0.204-0.208 (12-nov-2026, rama `and-planos`)
+
+Android copio las librerias del PC en `e91ff3a` (su commit `59c76449`) y despues cambio **solo lector-rvt**
+(`77df758a`, `e8282dea`, `2b9ccabb`, `2ecb818e` y los docs de `d926e97d`; su `origin/main` en `c7f2f60e`, 0.208.0).
+`geometria-comun`, `lector-ifc`, `lector-cad` y `lector-project` no cambiaron alli desde `59c76449`: son iguales
+byte a byte (menos sus `PROCEDENCIA.md`).
+
+Comparacion: lo de Android en `59c76449` y lo de Windows antes de esta rama eran iguales byte a byte en las cinco
+librerias (Windows no las toco despues de `e91ff3a`), asi que el diff de Android `59c76449..d926e97d` de
+`librerias/lector-rvt` entra entero y sin conflictos, y no se pierde nada de Windows. Lo que trae:
+
+- **La misma malla en cada lectura** (`geometria/triangular.rs`): afinar y refinar las caras curvas ya no recorren un
+  mapa de `std`.
+- **La mitad de memoria** (`inflar.rs`, `lib.rs`, `grafo/cadena.rs`, `grafo/objeto.rs`, `modelo.rs`,
+  `geometria/modelo.rs`): `Revit::inflar_documento` y `cadena::Frontera` (de cada particion, solo el documento del
+  archivo, sin las familias cargadas), `inflar::quitar_colas_en` e `inflar_hasta`, `Valor::Bytes`, y `Valor` (24
+  bytes) y `Objeto` (32) mas chicos. **Cambia la API** de quien arme o desarme un `Valor` u `Objeto`
+  (`Cadena(Box<str>)`, `Lista(Box<[Valor]>)`, `Objeto::campos: Box<[Valor]>`); en Windows nadie fuera de la
+  libreria lo hace. `Revit::dibujar` y `Revit::a_ifc` (lo que usa `pindesk-bim`) tambien leen solo el documento.
+- **Cada elemento en su planta** (`modelo.rs`, `escena.rs`, `ifc/mod.rs`): el nivel por el plano de trabajo (las
+  vigas no tenian) y `Modelo::planta_de`.
+- `lrvt-dump registros` dice cuanto ocupa el documento 0 y los registros mas grandes.
+- `README.md` con lo medido; el `docs/formato-rvt.md` de Android es el `docs/formato-rvt.md` de la raiz de Windows.
+
+Como la malla de un Revit cambia (las plantas de las vigas, los triangulos de las caras curvas), la cache 3D del PC
+pasa a `lp4` (`apps/pindesk/src/modelo_bim.rs`).
+
+Despues de esto, **lector-rvt vuelve a ser igual en los dos** (menos el `PROCEDENCIA.md` de Android y los docs, que en
+Windows van en la raiz). Android no tiene que copiar nada. Pruebas, clippy (`--all-targets --all-features -D
+warnings`) y fmt de los cinco espacios: pasan.
+
+## lector-rvt y geometria-comun de Android 0.209-0.216 (13-nov-2026, rama `a2-revit3d`)
+
+Windows estaba en `8c53957` (lo de Android `c7f2f60e`, 0.208.0) y no toco las librerias despues. Comparado con
+`git archive c7f2f60e librerias` de Android: las cinco librerias eran iguales byte a byte (menos los
+`PROCEDENCIA.md` de Android, los `librerias/lector-rvt/docs/` que en Windows van en `docs/` de la raiz y el
+`teselar.rs.orig` que Windows guarda en lector-cad). Asi que el diff de Android `c7f2f60e..5b3d5fe5` (0.216.0) de
+`librerias/` entra entero, sin conflictos y sin perder nada de Windows. Solo cambiaron alli **lector-rvt** y
+**geometria-comun** (`7c22aa68` y `4dabdc08`); lector-cad, lector-ifc y lector-project siguen iguales.
+
+Lo que trae (commits de Android `9e35aa9f`, `bd22bfad`, `a5b694f3`, `84e9c038`, `9d16d584`, `cc0828d6`, `0a04620a`,
+`305e6f86`, `7c22aa68`, `1ed9f643`, `4dabdc08`):
+
+- **Cada particion en corriente** (`grafo/cadena.rs`, `grafo/documento.rs`, `inflar.rs`): el modelo pide la mitad
+  de memoria.
+- **Datos del proyecto, cajetin de cada hoja, revisiones y ejes** (`modelo.rs`, `parametros/mod.rs`,
+  `vistas/mod.rs`), tambien los ejes en arco.
+- **Dibujos 2D, anotaciones y tablas** (`dibujos.rs`, `anotaciones.rs`, `tablas.rs`, `geometria/mod.rs`,
+  `elementos/mod.rs`): las curvas y textos de cada grafico, lo que una familia dibuja solo en planta, `GPolyMesh`
+  (topografia clasica y siluetas RPC), notas, cotas, etiquetas y rotulos, tablas de planificacion, lo que cada vista
+  esconde, la escala y el rotulo de cada ventana y la marca de las puertas. `Recorte` y `Ventana` tienen campos
+  nuevos (**cambia la API**).
+- **3D mas fiel** (`escena.rs`, `ifc/mod.rs`, `geometria/`): sin masas conceptuales, sin copias de grupos sin
+  colocar ni caras calcadas, losas sin cunas, caras enteras y la rampa curva cerrada; `geometria-comun/orejas.rs`
+  triangula mejor los contornos con huecos (la malla cambia tambien en lector-ifc).
+- `lrvt-dump nodos2d` y `registros`; `docs/formato-rvt.md` (en la raiz) con lo medido.
+
+Lo de Windows: **`cargo fmt`** (el codigo de Android no pasaba `cargo fmt --check` en su espacio) y tres arreglos de
+clippy 1.97 (`collapsible_match` en `dibujos.rs`, `too_many_arguments` en `documento::leer_en_corriente` y dos
+alias de tipo, `modelo::Enlace` y `explorar::PorClase`). Pruebas, clippy (`--all-targets --all-features -D
+warnings`) y fmt de geometria-comun, lector-rvt y lector-ifc: pasan.
+
+Como cambian las mallas de Revit y de IFC, la cache 3D del PC pasa a `lp5` (`apps/pindesk/src/modelo_bim.rs`).
+
+### Lo que tiene que copiar Android
+
+Solo el formato y los arreglos de clippy de lector-rvt (el codigo hace lo mismo):
+
+```sh
+git -C <repo del PC> archive <este commit> librerias/lector-rvt | tar -x -C <repo de Android>
+```
+
+y apuntarlo en su `PROCEDENCIA.md`.

@@ -1,0 +1,13 @@
+lector-cad — Licencia propietaria
+
+Copyright (c) 2026 Max Anthony Mamani Maquera. Todos los derechos reservados.
+
+Esta libreria, su codigo fuente y todo lo que contiene son propiedad
+exclusiva del autor. No se concede ninguna licencia para usar, copiar,
+modificar, fusionar, publicar, distribuir, sublicenciar ni vender el codigo
+fuente, ni para crear obras derivadas de el, salvo autorizacion previa y por
+escrito del autor.
+
+Escrita desde cero a partir de documentacion publica (ver docs/formato-dwg.md):
+la «Open Design Specification for .dwg files» de la Open Design Alliance y la
+«DXF Reference» de Autodesk. No contiene codigo de terceros.

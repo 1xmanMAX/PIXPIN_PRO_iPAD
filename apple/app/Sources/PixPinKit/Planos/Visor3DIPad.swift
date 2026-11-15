@@ -23,6 +23,7 @@
 
 import Metal
 import MetalKit
+import PDFKit
 import PixPinCore
 import SwiftUI
 import UIKit
@@ -73,13 +74,28 @@ final class ModeloEnTarjeta: @unchecked Sendable {
 @MainActor
 final class VisorModelo3D: ObservableObject {
     @Published private(set) var datos: ModeloEnTarjeta?
+    /// El modo paseo (V): recorrerlo en primera persona (`Paseo3DIPad.swift`).
+    let paseo = PaseoDelVisor()
     @Published private(set) var error: String?
     @Published private(set) var niveles: [Nivel3d] = []
     @Published private(set) var categorias: [Categoria3d] = []
     @Published private(set) var filtro = Filtro3d(nivelesOcultos: [], tiposOcultos: [], aislado: nil)
     @Published private(set) var elegido: InfoElemento3d?
     @Published var aristas = true { didSet { vista?.repintar() } }
-    @Published var conCorte = false { didSet { vista?.repintar() } }
+    @Published var conCorte = false { didSet { if !conCorte { cajaOculta = false }; vista?.repintar() } }
+    /// **Las tijeras** (Windows d919e2cb, Android v0.203, Mac cdf9b78): el
+    /// corte se queda pero sin la caja ni sus asas.
+    @Published var cajaOculta = false { didSet { vista?.repintar() } }
+
+    /// Las tijeras (C): sin corte → con caja → solo el corte → con caja.
+    func tijeras() {
+        if !conCorte {
+            conCorte = true
+            cajaOculta = false
+        } else {
+            cajaOculta.toggle()
+        }
+    }
     /// La caja de seccion: minimo y maximo de cada eje, de 0 a 1.
     @Published var corte: [Double] = [0, 0, 0, 1, 1, 1] { didSet { vista?.repintar() } }
     /// El panel (lo elegido, la caja, niveles y categorias).
@@ -261,6 +277,7 @@ final class VisorModelo3D: ObservableObject {
                                 "altura": c.altura, "dist": c.dist, "claro": claro, "aristas": aristas]
         if let k = cajaDeCorte {
             e["seccion"] = [k.x0, k.y0, k.z0, k.x1, k.y1, k.z1].map { Double($0) }
+            e["caja_oculta"] = cajaOculta
         } else {
             e["seccion"] = NSNull()
         }
@@ -284,6 +301,7 @@ final class VisorModelo3D: ObservableObject {
             corte = [f(k[0], c.x0, c.x1), f(k[1], c.y0, c.y1), f(k[2], c.z0, c.z1),
                      f(k[3], c.x0, c.x1), f(k[4], c.y0, c.y1), f(k[5], c.z0, c.z1)]
             conCorte = true
+            cajaOculta = e["caja_oculta"] as? Bool ?? false
         } else {
             conCorte = false
         }
@@ -529,6 +547,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         // Para leer lo pintado (la foto de la vista).
         framebufferOnly = false
         encima.vista = self
+        visor.paseo.vista = self
         encima.frame = bounds
         encima.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(encima)
@@ -671,13 +690,21 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
 
     /// Lo que el sombreador 3D sabe de la vista (`Vista3d`, 176 bytes).
     static func vista(_ c: Camara3d, ancho: UInt32, alto: UInt32, radio: Double, corte: Caja3d?,
-                      elegido: UInt32?, aislado: UInt32?, claro: Bool, radioPuntos: Float) -> PalabrasUniforme {
+                      elegido: UInt32?, aislado: UInt32?, claro: Bool, radioPuntos: Float,
+                      paseo: VistaPaseo? = nil) -> PalabrasUniforme {
         var u = PalabrasUniforme()
-        for x in camaraMatriz(camara: c, ancho: ancho, alto: alto, radio: radio) { u.f(x) }
-        let l = luzDeCamara(c)
-        u.f4(l.x, l.y, l.z, 0)
-        let o = camaraOjo(camara: c)
-        u.f4(Float(o.x), Float(o.y), Float(o.z), 1)
+        if let p = paseo {
+            // Paseando: la camara, la luz y el ojo del paseo.
+            for x in p.matriz { u.f(x) }
+            u.f4(Float(p.luz.x), Float(p.luz.y), Float(p.luz.z), 0)
+            u.f4(Float(p.ojo.x), Float(p.ojo.y), Float(p.ojo.z), 1)
+        } else {
+            for x in camaraMatriz(camara: c, ancho: ancho, alto: alto, radio: radio) { u.f(x) }
+            let l = luzDeCamara(c)
+            u.f4(l.x, l.y, l.z, 0)
+            let o = camaraOjo(camara: c)
+            u.f4(Float(o.x), Float(o.y), Float(o.z), 1)
+        }
         u.f4(corte == nil ? 0 : 1, 0, radioPuntos, 0)
         u.f4(corte?.x0 ?? 0, corte?.y0 ?? 0, corte?.z0 ?? 0, 0)
         u.f4(corte?.x1 ?? 0, corte?.y1 ?? 0, corte?.z1 ?? 0, 0)
@@ -728,7 +755,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         let corte = visor.cajaDeCorte
         let u = VistaModeloMetal.vista(camara, ancho: ancho, alto: alto, radio: radio, corte: corte,
                                        elegido: visor.elegido?.id, aislado: visor.filtro.aislado, claro: claro,
-                                       radioPuntos: Float(4.5 * escala))
+                                       radioPuntos: Float(4.5 * escala), paseo: visor.paseo.ultima)
         let largo = u.bytes
         u.palabras.withUnsafeBytes { b in
             if let base = b.baseAddress {
@@ -808,6 +835,15 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     /// dedos (o la rueda del trackpad) mueven. Un solo gesto para los dos:
     /// al poner o quitar un dedo cambia lo que hace, sin saltos.
     @objc private func alArrastrar(_ g: UIPanGestureRecognizer) {
+        // Paseando, arrastrar es mirar.
+        if visor.paseo.activo {
+            switch g.state {
+            case .began: visor.paseo.bajar(g.location(in: self))
+            case .changed: visor.paseo.arrastrar(g.location(in: self))
+            default: visor.paseo.subir()
+            }
+            return
+        }
         let t = g.translation(in: self)
         let dedos = g.numberOfTouches
         switch g.state {
@@ -859,6 +895,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
 
     /// Pellizcar: acercar hacia lo que hay entre los dedos.
     @objc private func alPellizcar(_ g: UIPinchGestureRecognizer) {
+        if visor.paseo.activo { return }
         switch g.state {
         case .began:
             fijoPellizco = puntoBajo(g.location(in: self))
@@ -875,6 +912,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     }
 
     @objc private func alTocar(_ g: UITapGestureRecognizer) {
+        if visor.paseo.activo { return }
         let e = elegir(g.location(in: self))
         if visor.midiendo {
             // Midiendo, el toque pone un punto (sobre el modelo).
@@ -886,7 +924,30 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         visor.elegir(e)
     }
 
-    @objc private func alDobleToque(_ g: UITapGestureRecognizer) { encuadrar() }
+    @objc private func alDobleToque(_ g: UITapGestureRecognizer) {
+        if visor.paseo.activo { return }
+        encuadrar()
+    }
+
+    // MARK: El teclado del paseo (W A S D, flechas, Espacio, Mayus, Tab)
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var usadas = false
+        for p in presses {
+            if let k = p.key, !k.modifierFlags.contains(.command), visor.paseo.teclaAbajo(k) { usadas = true }
+        }
+        if !usadas { super.pressesBegan(presses, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var usadas = false
+        for p in presses {
+            if let k = p.key, visor.paseo.teclaArriba(k) { usadas = true }
+        }
+        if !usadas { super.pressesEnded(presses, with: event) }
+    }
 
     // MARK: La caja de seccion en la pantalla
 
@@ -933,6 +994,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     /// El asa bajo `p` (su numero de cara), si la caja esta puesta (a un
     /// dedo de distancia).
     func asaBajo(_ p: CGPoint) -> Int? {
+        guard visor.conCorte, !visor.cajaOculta else { return nil }
         var mejor: (Int, CGFloat)?
         for (i, c) in carasDelCorte().enumerated() {
             guard let q = aPantalla(c.centro) else { continue }
@@ -982,7 +1044,7 @@ final class CapaEncimaModelo: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let v = vista, let ctx = UIGraphicsGetCurrentContext() else { return }
-        if v.visor.conCorte, let k = v.visor.cajaDeCorte { caja(v, k, ctx) }
+        if v.visor.conCorte, !v.visor.cajaOculta, let k = v.visor.cajaDeCorte { caja(v, k, ctx) }
         if v.visor.midiendo { medida(v, ctx) }
         if let p = v.pivoteVisible, let q = v.aPantalla(p) {
             ctx.setFillColor(UIColor.white.cgColor)
@@ -1098,6 +1160,7 @@ public struct Visor3DIPad: View {
         ZStack(alignment: .top) {
             Color(white: noche.activo ? 0.15 : 0.96).ignoresSafeArea()
             contenido.ignoresSafeArea()
+                .overlay { MandosDelPaseoSiActivo(paseo: visor.paseo) }
             if visor.datos != nil {
                 // En el iPhone los marcadores van en el riel (`mandosCompactos`).
                 CapaMarcos3DIPad(visor: visor, marcos: visor.marcos3d, marcadores: visor.marcadores,
@@ -1137,6 +1200,10 @@ public struct Visor3DIPad: View {
 
     @ViewBuilder private var botones: some View {
         Group {
+            // El modo paseo (V, Windows/Android, Mac e31bbbe).
+            BotonPaseo3D(paseo: visor.paseo)
+            // Lo de al lado de un Revit (datos, vistas, laminas, tablas).
+            if !revit.isEmpty { MenuRevit(visor: visor, entradas: revit) }
             if clase == .compact {
                 botonesCompactos
             } else {
@@ -1146,6 +1213,18 @@ public struct Visor3DIPad: View {
             }
         }
         .disabled(visor.datos == nil)
+        .task(id: visor.datos == nil) { await cargarRevit() }
+    }
+
+    /// Lo de al lado de un Revit (Windows e4fece4c, Mac ffae35e), si lo trae.
+    @State private var revit: [EntradaRevit] = []
+
+    private func cargarRevit() async {
+        guard visor.datos != nil, let nucleo = visor.nucleo else { return }
+        let ruta = visor.ruta
+        revit = await Task.detached(priority: .utility) {
+            nucleo.menuRevit(ruta: ruta, textos: Lengua.catalogo)
+        }.value
     }
 
     /// **En el iPhone, la pastilla de Android** (`Visor3DActivity`): el tema,
@@ -1163,9 +1242,18 @@ public struct Visor3DIPad: View {
         Button { visor.planta() } label: { Image(systemName: "map") }
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Vista en planta")
-        Button { visor.conCorte.toggle() } label: { Image(systemName: "scissors") }
+        // Las tijeras: sin corte → con caja → solo el corte; mantener quita
+        // el corte.
+        Button { visor.tijeras() } label: {
+            Image(systemName: visor.cajaOculta ? "scissors" : "square.split.bottomrightquarter")
+        }
             .foregroundStyle(visor.conCorte ? Paleta.v2.acento : Color.primary)
             .accessibilityLabel("Caja de sección")
+            .contextMenu {
+                if visor.conCorte {
+                    Button(role: .destructive) { visor.conCorte = false } label: { Label("Quitar corte", systemImage: "xmark.square") }
+                }
+            }
         Menu {
             Button { visor.exportar(jpg: false) } label: { Label("Lo que se ve (PNG)", systemImage: "photo") }
             Button { visor.exportar(jpg: true) } label: { Label("Lo que se ve (JPG)", systemImage: "photo.fill") }
@@ -1347,10 +1435,17 @@ public struct Visor3DIPad: View {
                 .foregroundStyle(visor.aristas ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("e", modifiers: [])
                 .help("Aristas (E)")
-            Button { visor.conCorte.toggle() } label: { Image(systemName: "square.split.bottomrightquarter") }
+            Button { visor.tijeras() } label: {
+                Image(systemName: visor.cajaOculta ? "scissors" : "square.split.bottomrightquarter")
+            }
                 .foregroundStyle(visor.conCorte ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("c", modifiers: [])
-                .help("Caja de sección (C)")
+                .help("Caja de sección (C) · Quitar corte (⇧C)")
+            if visor.conCorte {
+                Button { visor.conCorte = false } label: { Image(systemName: "xmark.square") }
+                    .keyboardShortcut("c", modifiers: [.shift])
+                    .help("Quitar corte (⇧C)")
+            }
             if visor.elegido != nil || visor.filtro.aislado != nil {
                 Button { visor.aislar() } label: { Image(systemName: "scope") }
                     .foregroundStyle(visor.filtro.aislado != nil ? Paleta.v2.acento : Color.primary)
@@ -1543,5 +1638,108 @@ struct CapaMarcos3DIPad: View {
                 .contextMenu { Button("Quitar", role: .destructive) { visor.quitarMarcador(m.id) } }
             }
         }
+    }
+}
+
+
+/// **El menu «Revit»** del visor 3D (Windows e4fece4c, Android 0.209-0.216,
+/// Mac ffae35e y 80c81d3): los datos del proyecto y las propiedades de lo
+/// elegido, la planta de cada nivel, las vistas y laminas (DXF, al visor de
+/// planos), las tablas (CSV, al visor de hojas) y todas las laminas en un PDF.
+struct MenuRevit: View {
+    @ObservedObject var visor: VisorModelo3D
+    let entradas: [EntradaRevit]
+
+    var body: some View {
+        Menu {
+            ForEach(Array(entradas.filter { $0.grupo.isEmpty }.enumerated()), id: \.offset) { _, e in
+                Button(e.texto) { hacer(e) }
+            }
+            if let el = visor.elegido {
+                Button(Lengua.t("revit-propiedades")) {
+                    hacer(EntradaRevit(que: "propiedades", indice: el.id, texto: "", grupo: ""))
+                }
+            }
+            if entradas.contains(where: { $0.grupo == Lengua.t("revit-clase-laminas") }) {
+                Button(Lengua.t("revit-laminas-pdf")) { laminasEnPdf() }
+            }
+            ForEach(grupos, id: \.self) { g in
+                Menu(g) {
+                    ForEach(Array(entradas.filter { $0.grupo == g }.enumerated()), id: \.offset) { _, e in
+                        Button(e.texto) { hacer(e) }
+                    }
+                }
+            }
+        } label: { Text("Revit").font(.system(size: 13, weight: .semibold)) }
+            .help(Lengua.t("revit-menu"))
+    }
+
+    private var grupos: [String] {
+        var vistos: [String] = []
+        for e in entradas where !e.grupo.isEmpty && !vistos.contains(e.grupo) { vistos.append(e.grupo) }
+        return vistos
+    }
+
+    private func hacer(_ e: EntradaRevit) {
+        guard let nucleo = visor.nucleo else { return }
+        let ruta = visor.ruta
+        Task {
+            let r = await Task.detached(priority: .userInitiated) {
+                Result { try nucleo.hacerRevit(ruta: ruta, que: e.que, indice: e.indice, textos: Lengua.catalogo) }
+            }.value
+            switch r {
+            case .success(let f): _ = HacerPedidos.compartidos.abrir(fichero: URL(fileURLWithPath: f))
+            case .failure(let error): CuadrosIPad.avisar(error.localizedDescription)
+            }
+        }
+    }
+
+    /// **Todas las laminas en un PDF** (Windows e4fece4c): cada lamina (su
+    /// DXF) pintada en vectores en su pagina con el pintor de los planos.
+    private func laminasEnPdf() {
+        guard let nucleo = visor.nucleo, let motor = MotorMetal.compartido else { return }
+        let ruta = visor.ruta
+        let nombre = URL(fileURLWithPath: ruta).deletingPathExtension().lastPathComponent
+            + " - " + Lengua.t("revit-clase-laminas") + ".pdf"
+        Task {
+            let dxfs = await Task.detached(priority: .userInitiated) { nucleo.laminasRevit(ruta: ruta) }.value
+            let todo = PDFDocument()
+            for dxf in dxfs {
+                guard let d = await Task.detached(priority: .userInitiated, operation: {
+                    try? PlanoEnTarjeta.cargar(ruta: dxf, nucleo: nucleo, motor: motor)
+                }).value,
+                    let datos = ExportarPlanoIPad.pdf(d, visibles: Set(d.plano.gruposVisibles()), marcos: [],
+                                                      util: d.resumen.cajaUtil, encima: nil),
+                    let hoja = PDFDocument(data: datos) else { continue }
+                for i in 0 ..< hoja.pageCount {
+                    if let p = hoja.page(at: i) { todo.insert(p, at: todo.pageCount) }
+                }
+            }
+            guard todo.pageCount > 0 else { return CuadrosIPad.avisar(Lengua.t("revit-laminas-pdf-fallo")) }
+            let destino = FileManager.default.temporaryDirectory.appendingPathComponent(nombre)
+            if todo.write(to: destino) { _ = HacerPedidos.compartidos.abrir(fichero: destino) }
+        }
+    }
+}
+
+
+/// El boton del modo paseo (encendido mientras se pasea).
+struct BotonPaseo3D: View {
+    @ObservedObject var paseo: PaseoDelVisor
+
+    var body: some View {
+        Button { paseo.alternar() } label: { Image(systemName: "figure.walk") }
+            .foregroundStyle(paseo.activo ? Paleta.v2.acento : Color.primary)
+            .keyboardShortcut("v", modifiers: [])
+            .help(Lengua.t("cad-paseo") + " (V)")
+    }
+}
+
+/// Los mandos del paseo, solo mientras se pasea.
+private struct MandosDelPaseoSiActivo: View {
+    @ObservedObject var paseo: PaseoDelVisor
+
+    var body: some View {
+        if paseo.activo { MandosPaseoIPad(paseo: paseo) }
     }
 }

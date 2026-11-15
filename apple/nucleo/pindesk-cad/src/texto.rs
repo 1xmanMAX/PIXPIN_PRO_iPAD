@@ -253,6 +253,10 @@ impl Textos {
     }
 
     fn fuente(&mut self, estilo: &str) -> Option<&mut Fuente> {
+        // Casi siempre ya en minusculas y ya abierta: sin una cadena nueva.
+        if !estilo.bytes().any(|b| b.is_ascii_uppercase()) && self.fuentes.contains_key(estilo) {
+            return self.fuentes.get_mut(estilo)?.as_mut();
+        }
         let clave = estilo.to_ascii_lowercase();
         if !self.fuentes.contains_key(&clave) {
             let mut f = None;
@@ -592,50 +596,43 @@ pub struct Trozo {
     pub ancho: Option<f64>,
 }
 
-/// Los parrafos de un MTEXT con el formato de cada trozo.
+/// Los parrafos de un MTEXT con el formato de cada trozo (lo lee
+/// `lector_cad::mtext`).
 pub fn parrafos_de_mtext(valor: &str) -> Vec<Vec<Trozo>> {
-    use opencadcodec::entities::mtext_format::{MTextColor, MTextScalar};
-    let doc = opencadcodec::entities::mtext_format::parse_mtext(valor, true);
-    let mut v: Vec<Vec<Trozo>> = doc
-        .paragraphs
-        .iter()
+    parrafos_de_mtext_con(valor, &mut clave_de_familia)
+}
+
+/// Como [`parrafos_de_mtext`], con quien da la clave de cada familia (el
+/// visor la recuerda mientras convierte: buscarla mira las carpetas de
+/// letras cada vez).
+pub fn parrafos_de_mtext_con(
+    valor: &str,
+    clave: &mut dyn FnMut(&str, bool) -> Option<String>,
+) -> Vec<Vec<Trozo>> {
+    let mut v: Vec<Vec<Trozo>> = lector_cad::mtext::parrafos(valor)
+        .into_iter()
         .map(|p| {
-            p.spans
-                .iter()
+            p.into_iter()
                 .map(|s| {
-                    let pr = &s.properties;
-                    let texto = match &s.stacking {
-                        Some(st) if !st.numerator.is_empty() || !st.denominator.is_empty() => {
-                            format!("{}{}/{}", s.text, st.numerator, st.denominator)
+                    let texto = match &s.apilado {
+                        Some((arriba, abajo)) if !arriba.is_empty() || !abajo.is_empty() => {
+                            format!("{}{arriba}/{abajo}", s.texto)
                         }
-                        _ => s.text.clone(),
-                    };
-                    let color = match (pr.color_rgb, pr.color) {
-                        (Some((r, g, b)), _) => Some(crate::convertir::rgba(r, g, b)),
-                        (None, Some(MTextColor::TrueColor(c))) => Some(crate::convertir::rgba(
-                            (c >> 16) as u8,
-                            (c >> 8) as u8,
-                            c as u8,
-                        )),
-                        (None, Some(MTextColor::Index(i))) if i > 0 && i < 256 => {
-                            crate::convertir::de_color(&opencadcodec::types::Color::Index(i as u8))
-                        }
-                        _ => None,
+                        _ => s.texto,
                     };
                     Trozo {
                         texto,
-                        fuente: pr
-                            .font
-                            .as_ref()
-                            .and_then(|f| clave_de_familia(&f.name, f.bold)),
-                        color,
-                        alto: pr.height.map(|h| match h {
-                            MTextScalar::Factor(f) => (true, f),
-                            MTextScalar::Absolute(a) => (false, a),
+                        fuente: s.fuente.as_ref().and_then(|f| clave(f, s.negrita)),
+                        color: s.color.as_ref().and_then(crate::convertir::de_color),
+                        alto: s.alto.map(|h| match h {
+                            lector_cad::mtext::Alto::Factor(f) => (true, f),
+                            lector_cad::mtext::Alto::Absoluto(a) => (false, a),
                         }),
-                        ancho: pr.width_factor,
+                        ancho: s.ancho,
                     }
                 })
+                // Un trozo vacio (un cambio de formato sin texto) no pinta nada.
+                .filter(|t| !t.texto.is_empty())
                 .collect()
         })
         .collect();
@@ -775,26 +772,12 @@ fn rellenar_letra(datos: &[u8], ch: char) -> Option<Letra> {
 /// Los renglones de un MTEXT sin sus codigos de formato (`\P`, `\f…;`,
 /// llaves, `\S` de las fracciones…), con la libreria.
 pub fn lineas_de_mtext(valor: &str) -> Vec<String> {
-    let doc = opencadcodec::entities::mtext_format::parse_mtext(valor, true);
-    let mut v: Vec<String> = doc
-        .paragraphs
-        .iter()
-        .map(|p| p.spans.iter().map(|s| s.text.as_str()).collect::<String>())
-        .collect();
-    if v.is_empty() {
-        v.push(String::new());
-    }
-    v
+    lector_cad::mtext::lineas(valor)
 }
 
 /// El texto de un TEXT con sus `%%d`, `%%c`... ya cambiados.
 pub fn texto_plano(valor: &str) -> String {
-    let doc = opencadcodec::entities::mtext_format::parse_plain_text(valor);
-    doc.paragraphs
-        .iter()
-        .map(|p| p.spans.iter().map(|s| s.text.as_str()).collect::<String>())
-        .collect::<Vec<_>>()
-        .join(" ")
+    lector_cad::teselar::texto_plano(valor)
 }
 
 #[cfg(test)]

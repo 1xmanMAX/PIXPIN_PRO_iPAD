@@ -28,6 +28,11 @@ pub enum Razon {
     GpuPorSoftware,
     NivelCaracteristicaBajo,
     GraficosIntegradosConPocaRam,
+    /// Un procesador de hace muchos anos (Core de 4a generacion o antes,
+    /// Celeron, Atom, AMD A o FX: `crate::gama`), aunque tenga nucleos.
+    ProcesadorViejo,
+    /// Una grafica floja (Intel HD 2000 a 6000, GeForce GT, Radeon HD).
+    GraficaFloja,
     ForzadoPorAjuste,
 }
 
@@ -62,6 +67,15 @@ pub fn decidir(hechos: &Hechos, preferencia: Preferencia) -> Decision {
     if hechos.vram_dedicada_bytes == 0 && hechos.ram_fisica_bytes < 8 * GIB {
         razones.push(Razon::GraficosIntegradosConPocaRam);
     }
+    // La generacion manda sobre los numeros (Android v0.200): un Core i5 de
+    // 3a con 8 GB y su HD 4000 tiene la memoria de uno de hoy y va a la
+    // mitad.
+    if hechos.procesador == crate::gama::Fuerza::Floja {
+        razones.push(Razon::ProcesadorViejo);
+    }
+    if hechos.grafica == crate::gama::Fuerza::Floja && !hechos.gpu_es_software {
+        razones.push(Razon::GraficaFloja);
+    }
     let nivel = if razones.is_empty() {
         Nivel::Completo
     } else {
@@ -84,6 +98,8 @@ mod pruebas {
             vram_dedicada_bytes: 0,
             gpu_es_software: false,
             nivel_caracteristica: FL_11_0,
+            procesador: crate::gama::Fuerza::Desconocida,
+            grafica: crate::gama::Fuerza::Desconocida,
         }
     }
 
@@ -94,7 +110,9 @@ mod pruebas {
             nucleos_logicos: 16,
             vram_dedicada_bytes: 8 * GIB,
             gpu_es_software: false,
-            nivel_caracteristica: 0xb100, // 11_1
+            nivel_caracteristica: 0xb100,
+            procesador: crate::gama::Fuerza::Desconocida,
+            grafica: crate::gama::Fuerza::Desconocida, // 11_1
         }
     }
 
@@ -137,6 +155,8 @@ mod pruebas {
             vram_dedicada_bytes: 2 * GIB,
             gpu_es_software: false,
             nivel_caracteristica: FL_11_0,
+            procesador: crate::gama::Fuerza::Desconocida,
+            grafica: crate::gama::Fuerza::Desconocida,
         };
         let d = decidir(&h, Preferencia::Auto);
         assert_eq!(d.nivel, Nivel::Completo, "razones: {:?}", d.razones);
@@ -162,6 +182,8 @@ mod pruebas {
             vram_dedicada_bytes: 0,
             gpu_es_software: false,
             nivel_caracteristica: FL_11_0,
+            procesador: crate::gama::Fuerza::Desconocida,
+            grafica: crate::gama::Fuerza::Desconocida,
         };
         let d = decidir(&justa, Preferencia::Auto);
         assert_eq!(d.nivel, Nivel::Ligero);
@@ -172,6 +194,29 @@ mod pruebas {
             ..justa
         };
         assert_eq!(decidir(&holgada, Preferencia::Auto).nivel, Nivel::Completo);
+    }
+
+    #[test]
+    fn la_generacion_manda_sobre_los_numeros() {
+        // Un i5 de 3a con 8 GB, 4 nucleos y su HD 4000: los numeros dan
+        // Completo, la generacion no.
+        let viejo = Hechos {
+            ram_fisica_bytes: 8 * GIB,
+            nucleos_fisicos: 4,
+            procesador: crate::gama::Fuerza::Floja,
+            grafica: crate::gama::Fuerza::Floja,
+            ..maquina_potente()
+        };
+        let d = decidir(&viejo, Preferencia::Auto);
+        assert_eq!(d.nivel, Nivel::Ligero);
+        assert_eq!(d.razones, vec![Razon::ProcesadorViejo, Razon::GraficaFloja]);
+        // Caso negativo: uno de hoy reconocido no cae, ni uno sin reconocer.
+        let nuevo = Hechos {
+            procesador: crate::gama::Fuerza::Fuerte,
+            grafica: crate::gama::Fuerza::Normal,
+            ..maquina_potente()
+        };
+        assert_eq!(decidir(&nuevo, Preferencia::Auto).nivel, Nivel::Completo);
     }
 
     #[test]

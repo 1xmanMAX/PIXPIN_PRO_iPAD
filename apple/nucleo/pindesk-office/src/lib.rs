@@ -66,7 +66,8 @@ impl Documento {
     /// Abre un `.docx` o un `.pptx` (lee el ZIP y las partes de estilo, sin
     /// maquetar nada).
     pub fn abrir(ruta: &Path) -> Result<Documento, ErrorOffice> {
-        let bytes: Arc<[u8]> = Arc::from(std::fs::read(ruta)?);
+        // Con contrasena y abierto en PinDesk: su copia en claro (el ZIP).
+        let bytes: Arc<[u8]> = Arc::from(pindesk_conclave::archivos::leer(ruta)?);
         let nombre = ruta
             .file_name()
             .map(|n| n.to_string_lossy().to_string())

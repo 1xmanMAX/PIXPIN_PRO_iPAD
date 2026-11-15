@@ -44,7 +44,7 @@ fn main() {
                 println!("  {} {} {:?}", e.tipo, e.nombre, e.medidas);
             }
             if let Some(s) = a.get(2) {
-                std::fs::write(s, m.a_bytes()).unwrap();
+                m.guardar(std::path::Path::new(s)).unwrap();
             }
         }
         Err(e) => println!("error: {e}"),

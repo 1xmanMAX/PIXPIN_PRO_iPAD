@@ -1,0 +1,85 @@
+//! **Lo puro de la llamada con IA** (Android 0.209–0.216, 12 a 14-nov-2026):
+//! el oido, los turnos, la interrupcion y lo de al colgar, sin Windows y sin
+//! el modelo, para que se pruebe en Linux con audio de mentira (las pruebas
+//! son las de Android, `asistente/*Test.kt`, traidas aqui).
+//!
+//! - [`micro`]: cuanto suena, si el microfono esta mudo y **el detector de voz
+//!   por energia** (suelo adaptativo, histeresis, cierre por caida y tope de
+//!   12 s; `MicroDeLaLlamada.kt`, `c1002fb8`).
+//! - [`silero`] y [`smart_turn`]: las dos puertas con modelo (Silero VAD v5 y
+//!   Smart Turn v3.2), corridas con el ONNX Runtime que ya trae Windows
+//!   (`crate::ort`), y [`modelos`], de donde se bajan (`d7011b37`).
+//! - [`oido`]: que reconocedor se usa (y en que orden), que texto vale (el
+//!   del servidor si llega a tiempo), lo que contesta `/v1/voz-a-texto` y **la
+//!   oreja**: el microfono a frases, con las pausas para adelantar la
+//!   respuesta y la interrupcion.
+//! - [`interrumpir`]: hablarle encima (`InterrumpirAlHablar.kt`, `17c5cf1b`).
+//! - [`turnos`]: el fin de frase que aprende y el «¿sigues ahi?».
+//! - [`adelanto`]: la respuesta adelantada y las muletillas.
+//! - [`al_colgar`]: si se pidio algo, que se manda y lo que recuerda de como
+//!   le gustan las llamadas (`AlColgarLaLlamada.kt`, `0add7e95`).
+//! - [`habla`]: en que trozos se dice cada respuesta y que parte se oyo.
+
+pub mod adelanto;
+pub mod al_colgar;
+pub mod habla;
+pub mod interrumpir;
+pub mod lo_que_dice;
+pub mod micro;
+pub mod modelos;
+pub mod oido;
+pub mod silero;
+pub mod smart_turn;
+pub mod turnos;
+
+/// Una letra sin tilde ni dieresis, en minuscula (lo que hace
+/// `Normalizer.NFD` + quitar marcas en Android, para las letras latinas).
+fn sin_tilde(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'Á' | 'À' | 'Â' | 'Ä' | 'Ã' | 'Å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' | 'Í' | 'Ì' | 'Î' | 'Ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' | 'Ú' | 'Ù' | 'Û' | 'Ü' => 'u',
+        'ñ' | 'Ñ' => 'n',
+        'ç' | 'Ç' => 'c',
+        otra => otra,
+    }
+}
+
+/// **El texto en minusculas y sin tildes.**
+pub fn normalizar(t: &str) -> String {
+    t.chars()
+        .flat_map(char::to_lowercase)
+        .map(sin_tilde)
+        .collect()
+}
+
+/// **Las palabras** de `t`: en minusculas, sin tildes ni signos.
+pub fn palabras(t: &str) -> Vec<String> {
+    normalizar(t)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Las palabras juntas con un espacio (para comparar lo entendido).
+pub fn comparable(t: &str) -> String {
+    palabras(t).join(" ")
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn sin_tildes_ni_signos() {
+        assert_eq!(comparable("¡Vale, apúntalo!"), "vale apuntalo");
+        assert_eq!(
+            palabras("Mañana, ¿a qué hora?"),
+            ["manana", "a", "que", "hora"]
+        );
+        assert_eq!(normalizar("ÁÉÍÓÚÜÑ"), "aeiouun");
+    }
+}

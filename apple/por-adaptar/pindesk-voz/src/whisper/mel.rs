@@ -116,22 +116,30 @@ fn tablas() -> &'static (Vec<f32>, Vec<f32>) {
 /// `audio` son muestras de -1 a 1 a 16 kHz; lo que pase de 30 s se ignora
 /// (quien llama trocea antes: ver `cortes`).
 pub fn log_mel(audio: &[f32]) -> Vec<f32> {
-    let n = audio.len().min(MUESTRAS_30S);
+    log_mel_de(audio, MUESTRAS_30S)
+}
+
+/// **El log-mel de una ventana de `total` muestras** (`total / SALTO`
+/// marcos), con el mismo relleno y el mismo recorte que [`log_mel`]: es lo
+/// que pide Smart Turn con sus 8 s (`[1, 80, 800]`, `llamada::smart_turn`).
+pub fn log_mel_de(audio: &[f32], total: usize) -> Vec<f32> {
+    let marcos = total / SALTO;
+    let n = audio.len().min(total);
     // Relleno a 30 s y, alrededor, el reflejo de `center=True`: 200
     // muestras a cada lado, `x[-k] = x[k]` sin repetir el borde.
     let mitad = N_FFT / 2;
-    let mut senal = vec![0f32; MUESTRAS_30S + 2 * mitad];
+    let mut senal = vec![0f32; total + 2 * mitad];
     senal[mitad..mitad + n].copy_from_slice(&audio[..n]);
     for i in 0..mitad {
         senal[mitad - 1 - i] = senal[mitad + i + 1];
-        senal[mitad + MUESTRAS_30S + i] = senal[mitad + MUESTRAS_30S - 2 - i];
+        senal[mitad + total + i] = senal[mitad + total - 2 - i];
     }
 
     let (cos, sin) = tablas();
     let w = filtros();
-    let mut mel = vec![0f32; BANDAS * MARCOS];
+    let mut mel = vec![0f32; BANDAS * marcos];
     let mut potencia = [0f32; CUBOS];
-    for m in 0..MARCOS {
+    for m in 0..marcos {
         let trozo = &senal[m * SALTO..m * SALTO + N_FFT];
         // Un marco de puro relleno da potencia cero en todos los cubos: no
         // hace falta la DFT. Con una tanda de 5 s son 5 de cada 6 marcos.
@@ -162,7 +170,7 @@ pub fn log_mel(audio: &[f32]) -> Vec<f32> {
         for b in 0..BANDAS {
             let fila = &w[b * CUBOS..(b + 1) * CUBOS];
             let e: f32 = fila.iter().zip(&potencia).map(|(a, p)| a * p).sum();
-            mel[b * MARCOS + m] = e.max(1e-10).log10();
+            mel[b * marcos + m] = e.max(1e-10).log10();
         }
     }
 

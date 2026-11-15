@@ -1229,8 +1229,13 @@ impl EditorLienzo {
     /// Todo el dibujo, sin lo de encima (miniatura, exportar, pruebas).
     pub fn plano(&self) -> LienzoPlano {
         let st = self.tomar();
+        // Las hojas con su papel (el PDF por marcos de un cuaderno: una
+        // pagina por hoja), y encima lo dibujado.
+        let mut ordenes =
+            crate::editor_cuaderno::ordenes_de_las_hojas(&st.escena, f32::INFINITY, None);
+        ordenes.extend(crate::grafito_plano::ordenes_de_escena(&st.escena));
         empaquetar(
-            &crate::grafito_plano::ordenes_de_escena(&st.escena),
+            &ordenes,
             st.escena.fondo,
             st.escena.caja(),
         )
@@ -1260,6 +1265,11 @@ impl EditorLienzo {
         let st = &mut *guarda;
         st.vista = Some(ventana);
         let mut ordenes: Vec<Orden> = Vec::new();
+        // **Las hojas del cuaderno, debajo de todo** (Windows 1ba5eebe,
+        // Android 0.209-0.214): el papel de cada marco con papel, del color
+        // del papel del lienzo, con su pauta al detalle del aumento y su
+        // folio, antes que lo dibujado.
+        ordenes.extend(crate::editor_cuaderno::ordenes_de_las_hojas(&st.escena, zoom, Some(ventana)));
         for e in st
             .escena
             .a_la_vista()

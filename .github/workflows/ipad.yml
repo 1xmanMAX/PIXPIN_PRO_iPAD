@@ -22,6 +22,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # La cuenta de PinDesk (`cuenta.rs`, Mac b69f72b), como Windows: sin estas
+  # variables del repositorio la app va sola con el catalogo de fabrica.
+  SERVIDOR_PINDESK: ${{ vars.SERVIDOR_PINDESK }}
+  FIRMA_PUBLICA: ${{ vars.FIRMA_PUBLICA }}
+  PAGINA_PRO: ${{ vars.PAGINA_PRO }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"

@@ -6,13 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-# Lee DWG (R13 a 2018+) y DXF. MPL-2.0: se usa tal cual, como dependencia;
-# sus ficheros siguen siendo MPL. Es la libreria de OpenCADStudio
-# (github.com/HakanSeven12/OpenCADStudio), el visor que el usuario pidio
-# como guia; la aplicacion en si es GPL y de ella no se copia codigo.
-# Su repositorio desaparecio (8-nov-2026): la misma revision c9ffcac, guardada
-# en apple/terceros (MPL-2.0).
-opencadcodec = { path = "../../terceros/opencadcodec" }
+# Lee DWG (R13 a 2018+) y DXF (ASCII y binario, R12 a 2018+): la libreria
+# propia (librerias/lector-cad, su propio espacio de trabajo), por ruta y
+# enlazada en el ejecutable. Ver librerias/lector-cad/docs/integracion.md.
+lector-cad = { path = "../../librerias/lector-cad/crates/lector-cad" }
 # Rellenar sombreados y letras (MIT/Apache).
 lyon_tessellation = "1.0"
 # El contorno de las letras de las fuentes de Windows (MIT/Apache).
@@ -24,6 +21,8 @@ serde_json = "1.0"
 flate2 = "1.1"
 # La regla de cuando se ve el riel, la de todos los visores (`riel_a_la_vista`).
 pindesk-ui = { path = "../pindesk-ui" }
+# El modo paseo y las tijeras del visor 3D, en cuentas puras (portable).
+pindesk-geom = { path = "../pindesk-geom" }
 # Solo con el rasgo `pintar-png` (las pruebas de la app).
 png = { version = "0.18", optional = true }
 

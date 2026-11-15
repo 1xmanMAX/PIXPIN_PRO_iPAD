@@ -6,6 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# Un Word con contrasena abierto en PinDesk se lee de su copia en claro.
+pindesk-conclave = { path = "../pindesk-conclave" }
 # Un `.docx` y un `.epub` son ZIP con XML dentro. Es el mismo lector que ya
 # usa `pindesk-proyecto` para el `.pixpin`, con la misma version y los mismos
 # metodos: solo `deflate`, que es lo unico que Word y los libros usan.

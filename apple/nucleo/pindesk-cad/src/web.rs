@@ -679,8 +679,14 @@ pub fn pagina(grupos: &[Grupo], o: &OpcionesWeb) -> String {
         comprimido.len() * 4 / 3 + datos.len() + svg.len() + GESTOS.len() + GUION.len() + 4096,
     );
     s.push_str("<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\">\n");
-    s.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n");
+    // **El zoom es de la pagina, no del navegador** (Android v0.203): sin
+    // esto, pellizcar la barra (o un visor que amplia por su cuenta) agranda
+    // la pagina entera, botones incluidos, como una foto.
+    s.push_str("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover\">\n");
     s.push_str("<meta name=\"generator\" content=\"PinDesk · plano\">\n");
+    // Que el visor de PinDesk sepa que la pagina lleva sus gestos.
+    s.push_str(pindesk_ui::gestos_de_la_pagina::META);
+    s.push('\n');
     s.push_str(&format!("<title>{titulo}</title>\n"));
     s.push_str(ESTILO);
     s.push_str("</head><body class=\"");
@@ -728,7 +734,7 @@ const ESTILO: &str = r#"<style>
 body.claro{--fondo:#fcfcf9;--barra:#f1f1f3;--texto:#1b1b1f;--suave:#5f6068;--boton:#e3e3e8;--sobre:#d6d6dc}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var(--texto);font:14px "Segoe UI",system-ui,sans-serif}
-#barra{position:fixed;left:0;right:0;top:0;height:44px;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--barra);z-index:3;border-bottom:1px solid rgba(127,127,127,.25)}
+#barra{position:fixed;left:0;right:0;top:0;height:44px;touch-action:pan-x;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--barra);z-index:3;border-bottom:1px solid rgba(127,127,127,.25)}
 #nombre{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw;margin-right:8px}
 #barra button{background:var(--boton);color:var(--texto);border:0;border-radius:8px;padding:6px 11px;font:inherit;cursor:pointer}
 #barra button:hover{background:var(--sobre)}
@@ -736,7 +742,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var
 #pista{margin-left:auto;color:var(--suave);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lienzo{position:fixed;left:0;right:0;top:44px;bottom:0;overflow:hidden;touch-action:none;cursor:grab}
 #lienzo.moviendo{cursor:grabbing}
-#lienzo canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+#lienzo canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}
 #anot{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 #anot svg{display:block;overflow:visible}
 #panel{position:fixed;right:10px;top:52px;bottom:10px;width:min(320px,calc(100vw - 20px));overflow:auto;background:var(--barra);border-radius:12px;padding:10px;z-index:4;box-shadow:0 6px 24px rgba(0,0,0,.35)}
@@ -876,6 +882,9 @@ mod pruebas {
         assert!(h.contains("caja.addEventListener('wheel'") && h.contains("{passive:false}"));
         assert!(h.contains("gesturechange") && h.contains("e.deltaX"));
         assert!(h.contains("touch-action:none"));
+        // La pagina lleva sus gestos: el visor de PinDesk no la amplia.
+        assert!(pindesk_ui::gestos_de_la_pagina::marcada(&h));
+        assert!(pindesk_ui::gestos_de_la_pagina::propios(&h));
         // Y la rueda vieja, que solo acercaba, ya no esta.
         assert!(!h.contains("lienzo.addEventListener('wheel'"));
     }

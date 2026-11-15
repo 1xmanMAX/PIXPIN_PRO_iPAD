@@ -1,0 +1,57 @@
+# archivo	contraseña (\uXXXX escapado)	solo propietario	texto literal en la hoja	páginas	qué es
+fpdf2-aes-128-sin-metadatos.pdf	clave	false	true	1	fpdf2 AES_128 encrypt_metadata=False
+fpdf2-aes-128.pdf	clave	false	true	1	fpdf2 AES_128 encrypt_metadata=True
+fpdf2-aes-256-r6-sin-metadatos.pdf	clave	false	true	1	fpdf2 AES_256 encrypt_metadata=False
+fpdf2-aes-256-r6.pdf	clave	false	true	1	fpdf2 AES_256 encrypt_metadata=True
+fpdf2-rc4-128-sin-metadatos.pdf	clave	false	true	1	fpdf2 RC4 encrypt_metadata=False
+fpdf2-rc4-128.pdf	clave	false	true	1	fpdf2 RC4 encrypt_metadata=True
+itext5-aes-128-comprimido.pdf	clave	false	true	1	iText 5.5.13 aes-128-comprimido
+itext5-aes-128-incremental.pdf	clave	false	true	1	iText 5.5.13 aes-128-incremental
+itext5-aes-128-sin-metadatos.pdf	clave	false	true	1	iText 5.5.13 aes-128-sin-metadatos
+itext5-aes-128.pdf	clave	false	true	1	iText 5.5.13 aes-128
+itext5-aes-256-comprimido.pdf	clave	false	true	1	iText 5.5.13 aes-256-comprimido
+itext5-aes-256.pdf	clave	false	true	1	iText 5.5.13 aes-256
+itext5-rc4-128-sin-metadatos.pdf	clave	false	true	1	iText 5.5.13 rc4-128-sin-metadatos
+itext5-rc4-128.pdf	clave	false	true	1	iText 5.5.13 rc4-128
+itext5-rc4-40.pdf	clave	false	true	1	iText 5.5.13 rc4-40
+libreoffice-unicode.pdf	contrase\u00f1a\u20ac	false	false	1	LibreOffice 24.2, contraseña con ñ y €
+libreoffice.pdf	clave	false	false	1	LibreOffice 24.2 exportar con contraseña
+pdfbox-aes-128.pdf	clave	false	true	1	PDFBox 3.0.3 aes-128
+pdfbox-aes-256-r6-solo-propietario.pdf		true	true	1	PDFBox 3.0.3 aes-256-r6-solo-propietario
+pdfbox-aes-256-r6-unicode.pdf	contrase\u00f1a\u20ac	false	true	1	PDFBox 3.0.3 aes-256-r6-unicode
+pdfbox-aes-256-r6.pdf	clave	false	true	1	PDFBox 3.0.3 aes-256-r6
+pdfbox-rc4-128.pdf	clave	false	true	1	PDFBox 3.0.3 rc4-128
+pdfbox-rc4-40.pdf	clave	false	true	1	PDFBox 3.0.3 rc4-40
+pypdf-aes-128.pdf	clave	false	true	1	pypdf AES-128
+pypdf-aes-256-r5.pdf	clave	false	true	1	pypdf AES-256-R5
+pypdf-aes-256-r6.pdf	clave	false	true	1	pypdf AES-256
+pypdf-rc4-128.pdf	clave	false	true	1	pypdf RC4-128
+pypdf-rc4-40.pdf	clave	false	true	1	pypdf RC4-40
+qpdf-aes-128-incremental.pdf	clave	false	true	1	qpdf AES-128 + actualización incremental (tabla clásica)
+qpdf-aes-128-lineal-objstm.pdf	clave	false	true	3	qpdf R4 aes=True meta=True objstm=True lineal=True
+qpdf-aes-128-objstm.pdf	clave	false	true	3	qpdf R4 aes=True meta=True objstm=True lineal=False
+qpdf-aes-128-sin-metadatos.pdf	clave	false	true	1	qpdf R4 aes=True meta=False objstm=False lineal=False
+qpdf-aes-128-solo-propietario.pdf		true	true	1	qpdf R4 aes=True meta=True objstm=False lineal=False
+qpdf-aes-128-unicode.pdf	contrase\u00f1a\u20ac	false	true	1	qpdf R4 aes=True meta=True objstm=False lineal=False
+qpdf-aes-128.pdf	clave	false	true	1	qpdf R4 aes=True meta=True objstm=False lineal=False
+qpdf-aes-256-r6-lineal.pdf	clave	false	true	3	qpdf R6 aes=True meta=True objstm=False lineal=True
+qpdf-aes-256-r6-objstm-incremental.pdf	clave	false	true	1	qpdf R6 objstm + actualización incremental con índice comprimido
+qpdf-aes-256-r6-objstm.pdf	clave	false	true	3	qpdf R6 aes=True meta=True objstm=True lineal=False
+qpdf-aes-256-r6-saslprep.pdf	\u216bpa\u00a0s\u00ads	false	true	1	cifrado con saslprep('Ⅻpa\u00a0s\u00ads'); se abre escribiendo la cruda
+qpdf-aes-256-r6-sin-metadatos.pdf	clave	false	true	1	qpdf R6 aes=True meta=False objstm=False lineal=False
+qpdf-aes-256-r6-sin-normalizar.pdf	cafe\u0301	false	true	1	cifrado con la forma descompuesta, sin NFKC
+qpdf-aes-256-r6-solo-propietario.pdf		true	true	1	qpdf R6 aes=True meta=True objstm=False lineal=False
+qpdf-aes-256-r6-unicode.pdf	contrase\u00f1a\u20ac\u00f1\U0001f600	false	true	1	qpdf R6 aes=True meta=True objstm=False lineal=False
+qpdf-aes-256-r6.pdf	clave	false	true	1	qpdf R6 aes=True meta=True objstm=False lineal=False
+qpdf-lo-aes-256-r6.pdf	clave	false	false	1	qpdf R6 aes=True meta=True objstm=False lineal=False
+qpdf-lo-rc4-128.pdf	clave	false	false	1	qpdf R3 aes=False meta=True objstm=False lineal=False
+qpdf-rc4-128-objstm.pdf	clave	false	true	3	qpdf R4 aes=False meta=True objstm=True lineal=False
+qpdf-rc4-128-r4-sin-metadatos.pdf	clave	false	true	1	qpdf R4 aes=False meta=False objstm=False lineal=False
+qpdf-rc4-128-solo-propietario.pdf		true	true	1	qpdf R3 aes=False meta=True objstm=False lineal=False
+qpdf-rc4-128-unicode.pdf	contrase\u00f1a\u20ac	false	true	1	qpdf R3 aes=False meta=True objstm=False lineal=False
+qpdf-rc4-128.pdf	clave	false	true	1	qpdf R3 aes=False meta=True objstm=False lineal=False
+qpdf-rc4-40-lineal.pdf	clave	false	true	3	qpdf R2 aes=False meta=True objstm=False lineal=True
+qpdf-rc4-40-solo-propietario.pdf		true	true	1	qpdf R2 aes=False meta=True objstm=False lineal=False
+qpdf-rc4-40.pdf	clave	false	true	1	qpdf R2 aes=False meta=True objstm=False lineal=False
+reportlab-rc4-128.pdf	clave	false	true	1	reportlab RC4 128
+reportlab-rc4-40.pdf	clave	false	true	1	reportlab RC4 40

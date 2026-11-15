@@ -1,5 +1,6 @@
-//! **El asistente con modelos de la nube**: Claude Haiku 5.5 o DeepSeek
-//! V4.1 Flash, con la clave del usuario.
+//! **El asistente con modelos de la nube**: Claude (Sonnet u Opus 5.5 segun
+//! la tarea, [`calidad`]) o DeepSeek V4.1 Flash, con la clave del usuario o
+//! la cuenta de PinDesk.
 //!
 //! Pedido del usuario (13-oct-2026): poder cambiar del modelo local a la API
 //! de Claude o de DeepSeek (y el 27-oct-2026, quitar el local: solo la nube), con los modelos ya elegidos (solo se le pide la
@@ -32,6 +33,7 @@
 //!
 //! Las claves: [`claves`] (DPAPI, fichero propio, nunca en el TOML).
 
+pub mod calidad;
 pub mod claude;
 pub mod claves;
 pub mod deepseek;
@@ -78,7 +80,8 @@ impl Proveedor {
     /// El nombre que ve el usuario.
     pub fn nombre(self) -> &'static str {
         match self {
-            Proveedor::Claude => "Claude Haiku 5.5",
+            // El modelo de cada vuelta lo elige `calidad` (12-nov-2026).
+            Proveedor::Claude => "Claude",
             Proveedor::DeepSeek => "DeepSeek V4.1 Flash",
         }
     }
@@ -333,7 +336,22 @@ pub struct MotorNube {
     /// `clave` es la sesion de la cuenta y va como `Authorization: Bearer`;
     /// el servidor pone su clave de Claude y cuenta el cupo del dia.
     por_el_servidor: bool,
+    /// **La calidad** ([`calidad::Ruta`], 12-nov-2026): con Claude, el modelo
+    /// y el esfuerzo de cada vuelta; manda sobre `modelo`.
+    ruta: Option<std::sync::Arc<calidad::Ruta>>,
+    /// El modelo que contesto la ultima vuelta (lo dice `message_start`).
+    servido: Mutex<Option<String>>,
+    /// A quien decirselo cuando cambia (la pastilla del chat).
+    al_servir: Option<AlServir>,
+    /// **Las peticiones que el servidor cuenta como una** (11-nov-2026, la
+    /// llamada con IA, Android v0.206.0): por el servidor, va en
+    /// `x-pindesk-grupo` y solo la primera del grupo gasta cupo. Con una
+    /// clave propia no se manda.
+    grupo: Option<String>,
 }
+
+/// A quien avisar del modelo que contesto ([`MotorNube::al_servir`]).
+pub type AlServir = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
 
 /// **La web, apagada** en este proceso: la cuenta de Claude contesto que no
 /// la tiene activada (400 «Web search is not enabled for this
@@ -343,6 +361,43 @@ static WEB_APAGADA: AtomicBool = AtomicBool::new(false);
 /// Si el asistente puede usar la web (la cuenta no la rechazo).
 pub fn web_disponible() -> bool {
     !WEB_APAGADA.load(Ordering::Relaxed)
+}
+
+/// **Si un 400 de Claude dice que la busqueda o la lectura web no estan
+/// habilitadas** para la organizacion de la clave (Consola de Claude →
+/// Capabilities; `Nube.webApagadaEnLaCuenta` de Android v0.203). Entonces
+/// toda peticion con esas herramientas da 400, hasta un «hola»: se repite
+/// sin ellas. Que hable de la web no basta (un `web_search` mal pedido no
+/// es una cuenta sin web): tiene que decir que no esta habilitada.
+pub fn web_apagada_en_la_cuenta(cuerpo: &str) -> bool {
+    let b = cuerpo.to_lowercase();
+    let de_la_web = ["web search", "web_search", "web fetch", "web_fetch"]
+        .iter()
+        .any(|p| b.contains(p));
+    de_la_web
+        && ["not enabled", "disabled", "not available", "not allowed"]
+            .iter()
+            .any(|p| b.contains(p))
+}
+
+/// **El motivo de un rechazo, para el registro** (Android v0.203 y el
+/// servidor): `tipo: mensaje` del error de la API, o el principio del
+/// cuerpo; 300 letras como mucho. Al usuario no se le ensena (puede traer
+/// trozos tecnicos) y nunca lleva lo que se pregunto: es la respuesta.
+pub fn motivo_del_rechazo(cuerpo: &str) -> String {
+    let error = serde_json::from_str::<Value>(cuerpo)
+        .ok()
+        .and_then(|v| v.get("error").cloned());
+    let motivo = match error {
+        Some(e) if e.get("message").is_some() => format!(
+            "{}: {}",
+            e.get("type").and_then(Value::as_str).unwrap_or("error"),
+            e.get("message").and_then(Value::as_str).unwrap_or("")
+        ),
+        Some(Value::String(e)) => e,
+        _ => cuerpo.to_string(),
+    };
+    motivo.chars().take(300).collect()
 }
 
 /// Quita del cuerpo de Claude las herramientas de la web (y `tools` si se
@@ -388,7 +443,30 @@ impl MotorNube {
             ligero: false,
             modelo: None,
             por_el_servidor: false,
+            ruta: None,
+            servido: Mutex::new(None),
+            al_servir: None,
+            grupo: None,
         }
+    }
+
+    /// **Con la calidad de las respuestas** ([`calidad::Ruta`]): con Claude,
+    /// cada vuelta elige su modelo y su esfuerzo. Con DeepSeek no hace nada.
+    pub fn con_calidad(mut self, ruta: std::sync::Arc<calidad::Ruta>) -> MotorNube {
+        self.ruta = Some(ruta);
+        self
+    }
+
+    /// A quien avisar del modelo que contesto de verdad (el respaldo, o el
+    /// que puso el servidor de PinDesk).
+    pub fn al_servir(mut self, f: AlServir) -> MotorNube {
+        self.al_servir = Some(f);
+        self
+    }
+
+    /// El modelo que contesto la ultima vuelta, si ya hubo una.
+    pub fn servido(&self) -> Option<String> {
+        self.servido.lock().ok().and_then(|s| s.clone())
     }
 
     /// **Claude por el servidor de PinDesk** (`servidor/pindesk`, como el
@@ -410,13 +488,29 @@ impl MotorNube {
 
     fn cabeceras(&self) -> Vec<(&'static str, String)> {
         if self.por_el_servidor {
-            vec![
+            let mut c = vec![
                 ("Authorization", format!("Bearer {}", self.clave)),
                 ("anthropic-version", claude::VERSION_API.to_string()),
-            ]
+            ];
+            if let Some(g) = &self.grupo {
+                c.push(("x-pindesk-grupo", g.clone()));
+            }
+            c
         } else {
             self.proveedor.cabeceras(&self.clave)
         }
+    }
+
+    /// **En un grupo** (la llamada con IA): por el servidor, todas sus
+    /// peticiones cuentan un uso del cupo (`x-pindesk-grupo`). El servidor
+    /// solo acepta `[A-Za-z0-9:_-]{8,80}`; otro se ignora.
+    pub fn con_grupo(mut self, grupo: impl Into<String>) -> MotorNube {
+        let g = grupo.into();
+        let vale = (8..=80).contains(&g.len())
+            && g.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-'));
+        self.grupo = vale.then_some(g);
+        self
     }
 
     /// Otra direccion (el servidor falso de las pruebas).
@@ -483,6 +577,11 @@ impl MotorNube {
             modelo: Some(MotorNube::modelo_fuerte(self.proveedor)),
             // Por el servidor sigue por el servidor (alli se decide el modelo).
             por_el_servidor: self.por_el_servidor,
+            // Con la calidad, la ruta sigue mandando (sube a Opus al crear).
+            ruta: self.ruta.clone(),
+            servido: Mutex::new(None),
+            al_servir: self.al_servir.clone(),
+            grupo: self.grupo.clone(),
         }
     }
 
@@ -494,7 +593,23 @@ impl MotorNube {
         // llegan ya en las herramientas de la peticion.
         // Sin pensar no hace falta sitio para el pensamiento.
         let pensar = self.pensar.load(Ordering::Relaxed);
-        let reserva = if self.ligero || !pensar {
+        // **El modelo y el esfuerzo de esta vuelta** (Claude): los de la ruta
+        // de calidad o, sin ella, los de siempre. Ligero baja el esfuerzo,
+        // salvo en el modo Maxima.
+        let (modelo, esfuerzo) = match &self.ruta {
+            Some(r) if self.proveedor == Proveedor::Claude => {
+                let e = r.para(p);
+                let bajo = self.ligero && r.modo != calidad::Modo::Maxima;
+                (e.modelo, if bajo { "low" } else { e.esfuerzo })
+            }
+            _ => (
+                self.modelo.unwrap_or(claude::MODELO),
+                if self.ligero { "low" } else { claude::ESFUERZO },
+            ),
+        };
+        // Opus/Sonnet 5.5 piensan siempre: su reserva va aunque no se ensene.
+        let piensa_igual = self.proveedor == Proveedor::Claude && calidad::con_respaldo(modelo);
+        let reserva = if self.ligero || (!pensar && !piensa_igual) {
             0
         } else {
             RESERVA_PENSAR
@@ -504,26 +619,17 @@ impl MotorNube {
             .saturating_add(reserva)
             .min(self.proveedor.max_tokens());
         let mut c = match self.proveedor {
-            Proveedor::Claude if self.ligero => {
-                let mut c = claude::cuerpo(p, &memoria, max);
-                if let Some(m) = c.as_object_mut() {
-                    m.remove("thinking");
-                }
-                c["output_config"] = serde_json::json!({"effort": "low"});
-                c
+            Proveedor::Claude => {
+                claude::cuerpo_con(p, &memoria, max, modelo, esfuerzo, pensar && !self.ligero)
             }
-            Proveedor::Claude if !pensar => {
-                let mut c = claude::cuerpo(p, &memoria, max);
-                c["thinking"] = serde_json::json!({"type": "disabled"});
-                c
-            }
-            Proveedor::Claude => claude::cuerpo(p, &memoria, max),
             Proveedor::DeepSeek => deepseek::cuerpo(p, &memoria, pensar, max),
         };
         if self.proveedor == Proveedor::Claude && !web_disponible() {
             sin_la_web(&mut c);
         }
-        if let Some(m) = self.modelo {
+        if self.proveedor == Proveedor::DeepSeek
+            && let Some(m) = self.modelo
+        {
             c["model"] = Value::String(m.into());
         }
         c
@@ -551,12 +657,20 @@ impl MotorNube {
         al_trozo: &mut dyn FnMut(&Trozo) -> Seguir,
         emitido: &mut bool,
     ) -> Result<Respuesta, Intento> {
-        let cuerpo = serde_json::to_vec(&self.cuerpo(p))
+        let json = self.cuerpo(p);
+        let cuerpo = serde_json::to_vec(&json)
             .map_err(|e| Intento::Fallo(ErrorIa::Protocolo(e.to_string())))?;
         let mut grabacion = Grabacion::nueva(self.proveedor, &cuerpo);
+        let mut cabeceras = self.cabeceras();
+        if self.proveedor == Proveedor::Claude {
+            let betas = claude::betas_de(&json);
+            if !betas.is_empty() {
+                cabeceras.push(("anthropic-beta", betas.join(",")));
+            }
+        }
         let pedido = http::Pedido {
             url: &self.url,
-            cabeceras: self.cabeceras(),
+            cabeceras,
             cuerpo: &cuerpo,
         };
         let n = self.proveedor.nombre();
@@ -612,6 +726,20 @@ impl MotorNube {
                     });
                 }
                 let salida = lector.acabar(cortado);
+                if let Some(m) = &salida.modelo {
+                    let nuevo = self
+                        .servido
+                        .lock()
+                        .map(|mut s| {
+                            let nuevo = s.as_deref() != Some(m.as_str());
+                            *s = Some(m.clone());
+                            nuevo
+                        })
+                        .unwrap_or(false);
+                    if nuevo && let Some(f) = &self.al_servir {
+                        f(m);
+                    }
+                }
                 let mut r = salida.respuesta;
                 match salida.motivo.as_deref() {
                     Some("refusal") => {
@@ -718,12 +846,14 @@ impl MotorNube {
                 let bajo = cuerpo.to_lowercase();
                 if codigo == 400
                     && self.proveedor == Proveedor::Claude
-                    && (bajo.contains("web search") || bajo.contains("web fetch"))
+                    && web_apagada_en_la_cuenta(&cuerpo)
                     && !WEB_APAGADA.swap(true, Ordering::Relaxed)
                 {
-                    // La cuenta no tiene la web activada (Console →
-                    // Privacidad): se sigue sin ella, sin romper el chat.
+                    // La cuenta no tiene la web activada (Consola de Claude →
+                    // Capabilities): se sigue sin ella, sin romper el chat, y
+                    // se recuerda mientras dure la app.
                     tracing::warn!(
+                        motivo = %motivo_del_rechazo(&cuerpo),
                         "asistente: la cuenta de {n} no tiene la web activada; se sigue sin la web"
                     );
                     return Err(Intento::Cambiar(
@@ -743,7 +873,12 @@ impl MotorNube {
                     ));
                 }
                 let (aviso, pasajero) = clasificar(self.proveedor, codigo, &cuerpo);
-                tracing::warn!(codigo, "asistente: {n} contesto con error");
+                // El motivo, al registro (al usuario va el aviso en palabras).
+                tracing::warn!(
+                    codigo,
+                    motivo = %motivo_del_rechazo(&cuerpo),
+                    "asistente: {n} contesto con error"
+                );
                 let error = self.nube(aviso);
                 Err(if pasajero {
                     Intento::Reintentar { error, esperar }
@@ -897,5 +1032,40 @@ pub fn probar_en(p: Proveedor, clave: &str, url: &str) -> Result<String, String>
             Err(format!("no hay conexion con {}", p.nombre()))
         }
         Err(http::Fallo::Http { codigo, cuerpo, .. }) => Err(clasificar(p, codigo, &cuerpo).0),
+    }
+}
+
+/// El grupo de la llamada con IA (`x-pindesk-grupo`).
+#[cfg(test)]
+mod pruebas_grupo {
+    use super::*;
+
+    fn grupo_de(m: &MotorNube) -> Option<String> {
+        m.cabeceras()
+            .into_iter()
+            .find(|(k, _)| *k == "x-pindesk-grupo")
+            .map(|(_, v)| v)
+    }
+
+    #[test]
+    fn el_grupo_va_solo_por_el_servidor_y_si_vale() {
+        let m = MotorNube::por_el_servidor("https://api.ejemplo.com", "sesion")
+            .con_grupo("llamada-abc123def456");
+        assert_eq!(grupo_de(&m).as_deref(), Some("llamada-abc123def456"));
+        // El fuerte de la ejecucion lo lleva tambien (con su «:hacer»).
+        let f = MotorNube::por_el_servidor("https://api.ejemplo.com", "sesion")
+            .con_grupo("llamada-abc123def456:hacer")
+            .fuerte();
+        assert_eq!(grupo_de(&f).as_deref(), Some("llamada-abc123def456:hacer"));
+        // Casos negativos: con clave propia no se manda; uno que el
+        // servidor no acepta, tampoco.
+        let propia =
+            MotorNube::nuevo(Proveedor::Claude, "sk-ant-x").con_grupo("llamada-abc123def456");
+        assert_eq!(grupo_de(&propia), None);
+        let corto = MotorNube::por_el_servidor("https://api.ejemplo.com", "s").con_grupo("x");
+        assert_eq!(grupo_de(&corto), None);
+        let raro = MotorNube::por_el_servidor("https://api.ejemplo.com", "s")
+            .con_grupo("llamada con espacios");
+        assert_eq!(grupo_de(&raro), None);
     }
 }

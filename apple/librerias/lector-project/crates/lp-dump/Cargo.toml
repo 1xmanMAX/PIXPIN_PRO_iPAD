@@ -1,0 +1,12 @@
+[package]
+name = "lp-dump"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Volcado de cronogramas con lector-project, comparacion con resultados de referencia y tiempos."
+
+[dependencies]
+lector-project = { path = "../lector-project" }

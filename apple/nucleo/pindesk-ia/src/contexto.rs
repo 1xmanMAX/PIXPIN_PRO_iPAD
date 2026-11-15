@@ -74,6 +74,9 @@ pub fn estimar(mensajes: &[Mensaje], herramientas: &[Herramienta]) -> u32 {
             n += match p {
                 Parte::Texto(t) => tokens_de_texto(t),
                 Parte::Imagen { .. } => TOKENS_IMAGEN,
+                // Un PDF entero: unas 1 500 por hoja de texto (~40 bytes
+                // por token en lo que ocupa).
+                Parte::Documento { bytes, .. } => (bytes.len() / 40) as u32,
             };
         }
         for l in &m.llamadas {

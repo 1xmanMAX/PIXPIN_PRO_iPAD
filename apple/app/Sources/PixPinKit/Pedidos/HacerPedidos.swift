@@ -39,9 +39,18 @@ public final class HacerPedidos {
 
     public init() {}
 
+    /// El almacen con que trabaja la app (la llamada con IA, el agente).
+    var almacenDeLaApp: Almacen? { almacen }
+
     /// La app dice con que trabaja (una vez, al arrancar).
     public func registrar(almacen: Almacen?, sincro: Sincronizador?) {
         self.almacen = almacen
+        // El estilo de color de pindesk.toml (Aurora o el de siempre).
+        EstiloAurora.leer(almacen?.nucleo)
+        // El navegador del agente (Navegar): WebKit para el nucleo.
+        ponerNavegador(n: NavegadorDelAgente.compartido)
+        // Lo que quedo abierto en otra app de antes (Editar en…).
+        if let almacen, almacen.nucleo.editarFueraPendiente() { EditarFuera.vigilar(almacen) }
         self.sincro = sincro
         registrado = true
         let ya = pendientes

@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/lector-rvt", "crates/lector-rvt-ffi", "crates/lrvt-dump"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-PinDesk-Propietaria AND Apache-2.0"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# La FFI atrapa los panicos en la frontera (catch_unwind), asi que no abort.
+panic = "unwind"
+opt-level = 3
+
+# Las pruebas de mutaciones leen miles de archivos rotos: rapido tambien sin --release.
+[profile.test]
+opt-level = 2

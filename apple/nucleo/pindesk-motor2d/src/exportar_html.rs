@@ -535,6 +535,13 @@ impl HojaDeLaPagina<'_> {
     }
 }
 
+/// **La marca de una pagina que lleva sus gestos** (10-nov-2026, Android
+/// v0.203, `GestosDeLaPagina.META`): su pellizco, su arrastre y sus botones
+/// fijos. El visor de HTML de PinDesk no amplia una pagina asi (ver
+/// `pindesk_ui::gestos_de_la_pagina`). La llevan el lienzo exportado solo
+/// con dibujos y la pagina de un plano.
+pub const META_GESTOS_PROPIOS: &str = "<meta name=\"pindesk-gestos\" content=\"propios\">";
+
 /// **La pagina entera con hojas de cualquier clase** (`paginas` del movil
 /// con `HojaWeb` sellada). Un documento va como nota (`data-tipo="nota"`)
 /// con su `.doc-caja`: la columna, sus dos margenes, lo anotado atado a sus
@@ -564,6 +571,13 @@ pub fn paginas_mixtas(
         if oscuro { "dark" } else { "light" }
     ));
     s.push_str("<meta name=\"generator\" content=\"PinDesk\"/>\n");
+    // **Solo dibujos: la pagina lleva sus gestos** (Android v0.203) y el
+    // visor de PinDesk no la amplia como una foto. Con una nota o una tabla
+    // no: se leen con el zoom del visor.
+    if hojas.iter().all(|h| matches!(h, HojaDeLaPagina::Dibujo(_))) {
+        s.push_str(META_GESTOS_PROPIOS);
+        s.push('\n');
+    }
     s.push_str(&format!("<title>{}</title>\n", escapar(titulo)));
     s.push_str("<style>");
     let hay_tabla = hojas.iter().any(|h| matches!(h, HojaDeLaPagina::Tabla(_)));
@@ -730,6 +744,8 @@ mod pruebas {
         .expect("hay hoja");
         assert!(html.starts_with("<!DOCTYPE html>\n<html lang=\"es\">"));
         assert_eq!(cuantas(&html, "class=\"hoja\""), 1);
+        // Solo dibujos: la pagina lleva sus gestos (el visor no la amplia).
+        assert_eq!(cuantas(&html, META_GESTOS_PROPIOS), 1);
         assert!(!html.contains("class=\"varias\""));
         assert!(!html.contains("<details id=\"indice-fijo\""));
         assert!(!html.contains("data-nombre=\"Hoja 1\" hidden"));
@@ -905,6 +921,8 @@ mod pruebas {
         )
         .expect("hoja");
         assert!(html.contains("data-tipo=\"nota\""));
+        // Con una nota la pagina no lleva sus gestos: se lee con el zoom del visor.
+        assert!(!html.contains(META_GESTOS_PROPIOS));
         assert!(html.contains(
             "<div class=\"doc-caja\" data-columna=\"600\" data-margen=\"400\" data-letra=\"17.5\" data-bloques=\"[data-b]\" data-tops=\"32.0,57.3\" style=\"width:1400px\">"
         ));

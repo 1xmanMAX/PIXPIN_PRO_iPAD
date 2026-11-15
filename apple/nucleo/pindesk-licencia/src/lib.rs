@@ -19,6 +19,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod correo;
 pub mod disponible;
 pub mod documentos;
 pub mod firma;

@@ -66,9 +66,20 @@ pub const PLANOS_MEDIR: &str = "planos.medir";
 pub const WIDGETS: &str = "widgets";
 pub const JEV: &str = "jev";
 pub const COMUNIDAD: &str = "comunidad";
+/// **PinDesk dentro de Flow Launcher** (`p …`, Android `Disponible.FLOW`):
+/// en Windows, lo que el plugin (`pindesk-lanzador`) le pide a la app y lo
+/// que ensena al buscar (`apps/pindesk/src/puerta_de_flow.rs`).
+pub const FLOW: &str = "flow";
+/// **Excel, Word, PowerPoint y PDF de verdad del asistente**, hechos en el
+/// servidor con las skills de Claude (12-nov-2026, Android v0.206
+/// `Disponible.ASISTENTE_DOCUMENTOS`). Pide tambien [`ASISTENTE`].
+pub const ASISTENTE_DOCUMENTOS: &str = "asistente.documentos";
+/// **La memoria de las clases grabadas**: resumenes por niveles, preguntas
+/// con su minuto y apuntes en PDF (Android `Disponible.MEMORIA_CLASES`).
+pub const MEMORIA_CLASES: &str = "memoria.clases";
 
 /// Todos los de Android, en el orden de `Disponible.kt`.
-pub const DE_ANDROID: [&str; 25] = [
+pub const DE_ANDROID: [&str; 28] = [
     VISORES,
     ASISTENTE,
     TAREAS,
@@ -94,6 +105,9 @@ pub const DE_ANDROID: [&str; 25] = [
     WIDGETS,
     JEV,
     COMUNIDAD,
+    FLOW,
+    ASISTENTE_DOCUMENTOS,
+    MEMORIA_CLASES,
 ];
 
 // ---------------------------------------------------------------------------
@@ -110,15 +124,21 @@ pub const GRUPOS_VENTANAS: &str = "grupos.ventanas";
 pub const WINDOWS: [&str; 3] = [PLANOS_CAD, PLANTILLAS_IA, GRUPOS_VENTANAS];
 
 /// **El catalogo de fabrica**: el del relanzamiento, el mismo que Android
-/// (`Disponible.DE_FABRICA`). Lo que no esta aqui, oculto. Manda sin
-/// servidor, o hasta que llega el primer catalogo firmado.
-pub const DE_FABRICA: [(&str, Estado); 5] = [
+/// (`Disponible.DE_FABRICA`, 0.184.0) y que la revision 3 de
+/// `catalogo-inicial.mjs`: solo **los visores** (para ver), **las tareas** y
+/// **la cuenta**. El asistente, los pines, PinDesk en Flow y todo lo demas
+/// se abren desde el panel. Lo que no esta aqui, oculto (tambien los ids de
+/// [`WINDOWS`]). Manda sin servidor, o hasta que llega el primer catalogo
+/// firmado.
+pub const DE_FABRICA: [(&str, Estado); 3] = [
     (VISORES, Estado::Gratis),
-    (ASISTENTE, Estado::Gratis),
     (TAREAS, Estado::Gratis),
     (CUENTA, Estado::Gratis),
-    (PINES, Estado::Gratis),
 ];
+
+/// La revision de `catalogo-inicial.mjs` con la que se copio
+/// [`DE_FABRICA`] (sube al cambiar la de Android).
+pub const REVISION_DE_FABRICA: u32 = 3;
 
 /// El estado de fabrica de `id`.
 pub fn de_fabrica(id: &str) -> Estado {
@@ -155,7 +175,12 @@ mod pruebas {
     #[test]
     fn el_de_fabrica_es_el_del_relanzamiento() {
         assert_eq!(de_fabrica(VISORES), Estado::Gratis);
-        assert_eq!(de_fabrica(PINES), Estado::Gratis);
+        assert_eq!(de_fabrica(TAREAS), Estado::Gratis);
+        assert_eq!(de_fabrica(CUENTA), Estado::Gratis);
+        // Revision 3 (Android 0.184.0): ocultos de fabrica.
+        assert_eq!(de_fabrica(ASISTENTE), Estado::Oculta);
+        assert_eq!(de_fabrica(PINES), Estado::Oculta);
+        assert_eq!(de_fabrica(FLOW), Estado::Oculta);
         assert_eq!(de_fabrica(CHATS), Estado::Oculta);
         assert_eq!(de_fabrica(PLANOS_CAD), Estado::Oculta);
         assert_eq!(de_fabrica("teletransporte"), Estado::Oculta);
@@ -177,9 +202,10 @@ mod pruebas {
             serde_json::from_str(include_str!("../pruebas/servidor.json")).unwrap();
         let k = crate::Publica::de_base64(m["publica"].as_str().unwrap()).unwrap();
         let c = k.comprobar(&m["catalogo"]).unwrap();
+        // (Desde la revision 3 el servidor trae tambien los de Windows.)
         for id in c["funciones"].as_object().unwrap().keys() {
             assert!(
-                DE_ANDROID.contains(&id.as_str()),
+                DE_ANDROID.contains(&id.as_str()) || WINDOWS.contains(&id.as_str()),
                 "id nuevo del servidor: {id}"
             );
         }

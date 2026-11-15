@@ -1,8 +1,11 @@
 //! **Una nube falsa en memoria** para las pruebas: las reglas de §3, §4 y
 //! §10 del manual (PUT con `base`, PATCH, `cambios`, objetos), sin red, y
-//! contando los bytes que suben.
+//! contando los bytes que suben. Los objetos tambien se suben y se bajan a
+//! trozos ([`Transporte::subir_desde`], [`Transporte::bajar_en`]), y se
+//! cuenta cuantos fueron por ahi.
 
 use std::collections::{BTreeMap, HashSet};
+use std::io::{Read, Write};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -28,7 +31,13 @@ struct Dentro {
     /// Bytes que subieron (cuerpos de PUT, PATCH y objetos).
     subidos: u64,
     pedidos: Vec<String>,
+    /// Objetos que subieron o bajaron a trozos.
+    a_trozos: u64,
 }
+
+/// De que tamano escribe la nube falsa cada trozo al bajar (pequeno, para
+/// que el resumen se calcule de verdad a trozos).
+const TROZO: usize = 4096;
 
 /// La nube falsa. Con `deltas: false` es una nube del protocolo 1.
 pub struct NubeFalsa {
@@ -84,6 +93,22 @@ impl NubeFalsa {
     /// El inventario de la nube.
     pub fn inventario(&self, chat: &str) -> Inventario {
         self.dentro.lock().unwrap().chats[chat].inv.clone()
+    }
+
+    /// Cuantos objetos fueron a trozos (borra la cuenta).
+    pub fn a_trozos(&self) -> u64 {
+        std::mem::take(&mut self.dentro.lock().unwrap().a_trozos)
+    }
+
+    /// **Estropea un objeto guardado** (cambia su primer byte): lo que baja
+    /// ya no es lo que dice su nombre.
+    pub fn estropear(&self, sha: &str) {
+        if let Some(b) = self.dentro.lock().unwrap().objetos.get_mut(sha) {
+            match b.first_mut() {
+                Some(x) => *x ^= 0xff,
+                None => b.push(0),
+            }
+        }
     }
 
     pub fn objeto(&self, sha: &str) -> Option<Vec<u8>> {
@@ -243,6 +268,55 @@ impl Transporte for NubeFalsa {
             }
             _ => codigo(404, json!({"error": format!("{metodo} {ruta}")})),
         }
+    }
+
+    fn subir_desde(
+        &self,
+        metodo: &str,
+        url: &str,
+        cab: &[(&'static str, String)],
+        fuente: &mut dyn Read,
+        largo: u64,
+        t: Duration,
+    ) -> Result<Contestado, String> {
+        // Se lee a trozos, como haria el de verdad (aqui se guarda en
+        // memoria porque la nube falsa es memoria).
+        let mut b = Vec::new();
+        let mut trozo = [0u8; TROZO];
+        let mut f = fuente.take(largo);
+        loop {
+            let n = f.read(&mut trozo).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            b.extend_from_slice(&trozo[..n]);
+        }
+        if b.len() as u64 != largo {
+            return Err("el cuerpo se acorto".into());
+        }
+        self.dentro.lock().unwrap().a_trozos += 1;
+        self.enviar(metodo, url, cab, &b, t)
+    }
+
+    fn bajar_en(
+        &self,
+        url: &str,
+        cab: &[(&'static str, String)],
+        destino: &mut dyn Write,
+        t: Duration,
+    ) -> Result<Contestado, String> {
+        let r = self.enviar("GET", url, cab, &[], t)?;
+        if !(200..300).contains(&r.codigo) {
+            return Ok(r);
+        }
+        self.dentro.lock().unwrap().a_trozos += 1;
+        for c in r.cuerpo.chunks(TROZO) {
+            destino.write_all(c).map_err(|e| e.to_string())?;
+        }
+        Ok(Contestado {
+            codigo: r.codigo,
+            cuerpo: Vec::new(),
+        })
     }
 }
 

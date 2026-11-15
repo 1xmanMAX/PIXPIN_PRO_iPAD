@@ -255,6 +255,11 @@ impl Modelo3dApple {
         }
     }
 
+    /// El modelo leido (para el paseo).
+    pub(crate) fn modelo(&self) -> &Modelo3d {
+        &self.m
+    }
+
     /// Para las pruebas y para quien ya tiene el modelo leido.
     pub fn de_modelo(m: Modelo3d) -> Arc<Modelo3dApple> {
         Arc::new(Modelo3dApple {
@@ -683,16 +688,33 @@ pub(crate) fn modelo_con_cache(raiz: &Path, ruta: &Path) -> Result<Modelo3d, Err
         }
         return Ok(m);
     }
-    let m = leer_modelo(ruta)?;
+    // Un Revit trae ademas sus datos, vistas y tablas: al lado del modelo
+    // (Windows e4fece4c, `crate::revit`).
+    let (m, al_lado) = match pindesk_bim::convertir_fichero_con_datos(ruta) {
+        Ok((m, al_lado)) if al_lado.is_some() && !m.vacio() => (m, al_lado),
+        _ => (leer_modelo(ruta)?, None),
+    };
     if let Some(d) = destino
         && std::fs::create_dir_all(&carpeta).is_ok()
     {
+        if al_lado.is_some() {
+            let _ = pindesk_bim::al_lado::guardar(&d, al_lado.as_ref());
+        }
         let tmp = d.with_extension("tmp");
         if std::fs::write(&tmp, m.a_bytes()).is_ok() && std::fs::rename(&tmp, &d).is_ok() {
             podar(&carpeta);
         }
     }
     Ok(m)
+}
+
+/// Donde esta en la cache el modelo de `original` (si ya se leyo).
+pub(crate) fn ruta_en_cache(raiz: &Path, original: &Path) -> Option<std::path::PathBuf> {
+    let d = raiz
+        .join("cache")
+        .join("bim")
+        .join(format!("{}.px3d", crate::planos::clave(original)?));
+    d.is_file().then_some(d)
 }
 
 /// Deja los `EN_CACHE` modelos mas recientes.

@@ -538,6 +538,38 @@ impl Ultimos {
     }
 }
 
+// ------------------------------------------------------------ un texto suelto
+
+/// Lo mas largo (ya codificado) que va dentro del enlace. `ShellExecute`
+/// pasa el enlace a Lectura Veloz en su linea de ordenes (32 767 letras en
+/// Windows, con la ruta del programa); lo que no cabe va en un fichero.
+pub const TOPE_ENLACE_DE_TEXTO: usize = 24_000;
+
+/// **Un texto suelto en Lectura Veloz** (lo elegido en un lector, 8-nov-2026):
+/// `lecturaveloz://read?text=<texto>`, el enlace de su `docs/PIXPIN.md`
+/// (§10.1: «lee directamente el texto del parametro»). `None` si no hay
+/// nada que leer o, codificado, pasa de [`TOPE_ENLACE_DE_TEXTO`] (entonces
+/// se le manda como `.md` con [`Salida`]).
+pub fn enlace_de_texto(texto: &str) -> Option<String> {
+    let t = texto.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let c = codificar(t);
+    (c.len() <= TOPE_ENLACE_DE_TEXTO).then(|| format!("{ESQUEMA}://read?text={c}"))
+}
+
+/// El `.md` de un texto largo: su nombre (la huella del texto, asi el
+/// mismo texto es el mismo libro alli) y lo que lleva.
+pub fn fichero_de_texto(texto: &str) -> (String, String) {
+    let huella = id_de_ruta(texto.trim());
+    let huella = huella.trim_start_matches(PREFIJO_RUTA);
+    (
+        format!("Seleccion {huella}.md"),
+        format!("{}\n", texto.trim()),
+    )
+}
+
 // ------------------------------------------------------------ por que no
 
 /// Si un `doc` vale: no vacio, sin blancos a los lados, corto y sin
@@ -618,6 +650,37 @@ pub fn motivo_de_error(paso: &str, causa: &str) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn lo_elegido_va_en_el_enlace_read_de_su_manual() {
+        // `lecturaveloz://read?text=Hola%20mundo` (docs/PIXPIN.md, 4.7).
+        assert_eq!(
+            enlace_de_texto("Hola mundo").as_deref(),
+            Some("lecturaveloz://read?text=Hola%20mundo")
+        );
+        // Acentos, saltos y signos codificados; los blancos de los lados fuera.
+        assert_eq!(
+            enlace_de_texto("  Ñandú: ¿y & =?\n").as_deref(),
+            Some("lecturaveloz://read?text=%C3%91and%C3%BA%3A%20%C2%BFy%20%26%20%3D%3F")
+        );
+    }
+
+    #[test]
+    fn caso_negativo_nada_que_leer_o_demasiado_para_el_enlace() {
+        assert_eq!(enlace_de_texto(""), None);
+        assert_eq!(enlace_de_texto(" \n\t "), None);
+        let largo = "palabra ".repeat(3_000);
+        assert!(codificar(largo.trim()).len() > TOPE_ENLACE_DE_TEXTO);
+        assert_eq!(enlace_de_texto(&largo), None);
+        // Entonces va en un `.md`: el mismo texto, el mismo nombre.
+        let (n1, c1) = fichero_de_texto(&largo);
+        let (n2, _) = fichero_de_texto(&format!("  {largo}"));
+        assert_eq!(n1, n2);
+        assert!(n1.starts_with("Seleccion ") && n1.ends_with(".md"));
+        assert!(tipo_de(Path::new(&n1)) == Some(Tipo::Texto));
+        assert_eq!(c1, format!("{}\n", largo.trim()));
+        assert_ne!(fichero_de_texto("otro").0, n1);
+    }
 
     fn campos(pares: &[(&str, &str)]) -> BTreeMap<String, String> {
         pares

@@ -91,6 +91,31 @@ impl Fecha {
         dias_civiles(self.ano, self.mes, self.dia)
     }
 
+    /// El dia `d` desde el 1-1-1970, a las 0:00 (lo contrario de
+    /// [`Fecha::dias`]).
+    pub fn de_dias(d: i64) -> Fecha {
+        let (ano, mes, dia) = civil_de_dias(d);
+        Fecha {
+            ano,
+            mes,
+            dia,
+            hora: 0,
+            minuto: 0,
+            segundo: 0,
+        }
+    }
+
+    /// El dia de la semana: 1 el lunes ... 7 el domingo (ISO).
+    pub fn dia_de_la_semana(&self) -> u8 {
+        // El 1-1-1970 fue jueves (4).
+        ((self.dias() + 3).rem_euclid(7) + 1) as u8
+    }
+
+    /// El mismo dia `n` dias despues (o antes), a las 0:00.
+    pub fn mas_dias(&self, n: i64) -> Fecha {
+        Fecha::de_dias(self.dias() + n)
+    }
+
     /// Los segundos desde el 1-1-1970 a las 0:00.
     pub fn segundos(&self) -> i64 {
         self.dias() * 86_400
@@ -180,6 +205,20 @@ fn dias_civiles(ano: i32, mes: u8, dia: u8) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// El año, mes y dia del dia `z` desde el 1-1-1970 (Howard Hinnant).
+fn civil_de_dias(z: i64) -> (i32, u8, u8) {
+    let z = z + 719_468;
+    let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u8;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
+    ((y + if m <= 2 { 1 } else { 0 }) as i32, m, d)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -217,5 +256,22 @@ mod pruebas {
         assert_eq!(dic.primero_del_mes().dia, 1);
         assert_eq!(a.corta(), "05/01/26");
         assert!(a < b);
+    }
+
+    #[test]
+    fn de_dias_es_lo_contrario_de_dias_y_sabe_el_dia_de_la_semana() {
+        for d in [-800_000, -1, 0, 1, 11_017, 20_514, 2_000_000] {
+            assert_eq!(Fecha::de_dias(d).dias(), d, "{d}");
+        }
+        let f = Fecha::de_dias(Fecha::nueva(2024, 2, 29, 0, 0, 0).unwrap().dias());
+        assert_eq!((f.ano, f.mes, f.dia), (2024, 2, 29));
+        // El 1-1-1970 fue jueves; el 2-3-2026, lunes; el 8-3-2026, domingo.
+        assert_eq!(Fecha::de_dias(0).dia_de_la_semana(), 4);
+        let lunes = Fecha::nueva(2026, 3, 2, 8, 0, 0).unwrap();
+        assert_eq!(lunes.dia_de_la_semana(), 1);
+        assert_eq!(lunes.mas_dias(6).dia_de_la_semana(), 7);
+        assert_eq!(lunes.mas_dias(6).dia, 8);
+        // Caso negativo: antes de 1970 tambien (no da la vuelta).
+        assert_eq!(Fecha::de_dias(-1).dia_de_la_semana(), 3);
     }
 }

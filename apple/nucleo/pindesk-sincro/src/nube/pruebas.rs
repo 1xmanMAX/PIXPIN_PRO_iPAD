@@ -384,3 +384,135 @@ fn la_firma_de_yo_es_la_del_texto_del_manual() {
     assert!(super::llave_valida("pxn_abcdefghijklmnop"));
     assert!(!super::llave_valida("sk_abcdefghijklmnop"));
 }
+
+/// Un archivo de `bytes` bytes que no se comprime solo (como una foto).
+fn adjunto(d: &DiscoAndroid, rel: &str, bytes: usize, id: &str) -> Vec<u8> {
+    let f = d.raiz().join(rel);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    let mut x = 0x9e37_79b9_u32;
+    let b: Vec<u8> = (0..bytes)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as u8
+        })
+        .collect();
+    std::fs::write(&f, &b).unwrap();
+    let m = Json::de_valor(&json!({
+        "id": id, "cuando": 1_000, "clase": "ARCHIVO", "texto": "",
+        "proyecto": "p1", "ruta": d.absoluta(rel), "referencia": null, "numero": 1,
+    }));
+    let m = kotlin::normalizar_mensaje(&m).unwrap();
+    d.aplicar_mensajes("p1", &[m.a_texto()], &[], 1_000)
+        .unwrap();
+    b
+}
+
+/// Lo que quedo en la carpeta de lo que se esta bajando.
+fn temporales(d: &DiscoAndroid) -> Vec<String> {
+    std::fs::read_dir(d.sincro().join("bajando"))
+        .map(|r| {
+            r.filter_map(|e| e.ok())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+const FOTO: &str = "guardados/foto.png";
+
+#[test]
+fn un_archivo_grande_sube_y_baja_a_trozos_sin_dejar_temporales() {
+    let banco = montar("a-trozos");
+    let foto = adjunto(&banco.a, FOTO, 300 * 1024 + 17, "f1");
+    let f = NubeFalsa::nueva(true);
+    let n = nube(&f);
+    vuelta_de_chat(&banco.a, &n, "p1", &op(true, 10, &NadaRetenido, false)).unwrap();
+    let sha = crate::canonico::sha256_hex(&foto);
+    assert_eq!(f.objeto(&sha).as_deref(), Some(&foto[..]), "subio entera");
+    assert!(f.a_trozos() >= 1, "la foto sube desde el fichero, a trozos");
+
+    vuelta_de_chat(&banco.b, &n, "p1", &op(true, 11, &NadaRetenido, true)).unwrap();
+    assert_eq!(std::fs::read(banco.b.raiz().join(FOTO)).unwrap(), foto);
+    assert!(f.a_trozos() >= 1, "y baja a disco, a trozos");
+    assert!(
+        temporales(&banco.b).is_empty(),
+        "{:?}",
+        temporales(&banco.b)
+    );
+    // Y ya no hay nada que subir.
+    let i = vuelta_de_chat(&banco.b, &n, "p1", &op(true, 12, &NadaRetenido, false)).unwrap();
+    assert!(!i.subido, "{i:?}");
+}
+
+#[test]
+fn un_objeto_que_llega_cambiado_no_se_escribe_y_se_borra_su_temporal() {
+    let banco = montar("cambiado");
+    let foto = adjunto(&banco.a, FOTO, 100 * 1024, "f1");
+    let f = NubeFalsa::nueva(true);
+    let n = nube(&f);
+    vuelta_de_chat(&banco.a, &n, "p1", &op(true, 10, &NadaRetenido, false)).unwrap();
+    let sha = crate::canonico::sha256_hex(&foto);
+    f.estropear(&sha);
+
+    let r = vuelta_de_chat(&banco.b, &n, "p1", &op(true, 11, &NadaRetenido, true));
+    assert!(
+        matches!(r, Err(super::cliente::FalloNube::Formato(_))),
+        "{r:?}"
+    );
+    assert!(!banco.b.raiz().join(FOTO).exists(), "no se escribe");
+    assert!(
+        temporales(&banco.b).is_empty(),
+        "{:?}",
+        temporales(&banco.b)
+    );
+}
+
+#[test]
+fn bajar_un_objeto_a_disco_comprueba_su_resumen_a_trozos() {
+    let banco = montar("objeto-a-disco");
+    let f = NubeFalsa::nueva(true);
+    let n = nube(&f);
+    let b: Vec<u8> = (0..50_000u32).map(|i| (i * 7 % 251) as u8).collect();
+    let sha = crate::canonico::sha256_hex(&b);
+    n.subir_objeto(&sha, &b).unwrap();
+    let destino = banco.dir.join("bajado/objeto");
+    let temporal = crate::disco::con_sufijo(&destino, ".bajando");
+
+    assert_eq!(n.bajar_objeto_a(&sha, &destino).unwrap(), b.len() as u64);
+    assert_eq!(std::fs::read(&destino).unwrap(), b);
+    assert!(!temporal.exists());
+
+    // Cambiado en la nube: error, el temporal se borra y lo de antes queda.
+    f.estropear(&sha);
+    assert!(matches!(
+        n.bajar_objeto_a(&sha, &destino),
+        Err(super::cliente::FalloNube::Formato(_))
+    ));
+    assert!(!temporal.exists(), "el temporal se borra");
+    assert_eq!(
+        std::fs::read(&destino).unwrap(),
+        b,
+        "lo de antes no se toca"
+    );
+
+    // Lo que no esta: 404, sin temporal.
+    let otro = banco.dir.join("bajado/otro");
+    assert!(matches!(
+        n.bajar_objeto_a(&"0".repeat(64), &otro),
+        Err(super::cliente::FalloNube::NoEsta)
+    ));
+    assert!(!otro.exists() && !crate::disco::con_sufijo(&otro, ".bajando").exists());
+
+    // Y subir desde un fichero va a trozos y la nube lo comprueba.
+    f.a_trozos();
+    let fichero = banco.dir.join("subir.bin");
+    let c: Vec<u8> = b.iter().rev().copied().collect();
+    std::fs::write(&fichero, &c).unwrap();
+    let sc = crate::canonico::sha256_hex(&c);
+    assert_eq!(n.subir_objeto_desde(&sc, &fichero).unwrap(), c.len() as u64);
+    assert_eq!(f.objeto(&sc), Some(c));
+    assert_eq!(f.a_trozos(), 1);
+    assert!(n.subir_objeto_desde(&sha, &fichero).is_err(), "no es ese");
+}

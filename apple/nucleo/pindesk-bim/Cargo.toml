@@ -7,15 +7,24 @@ license.workspace = true
 
 [dependencies]
 pindesk-cad = { path = "../pindesk-cad" }
-# Lee IFC (2x3, 4, 4.3) y lo convierte en mallas: ifc-lite, Rust puro,
-# MPL-2.0 (github.com/LTplus-AG/ifc-lite). Se usa tal cual, como dependencia.
-ifc-lite-processing = "20.3"
-# Lee Revit (.rvt) sin Revit y lo pasa a IFC4: rvt-rs, Apache-2.0
-# (github.com/DrunkOnJava/rvt-rs), de git: la 0.4 publicada aun no lee los
-# proyectos de Revit 2023 ni dibuja los muebles con sus mallas guardadas.
-rvt = { git = "https://github.com/DrunkOnJava/rvt-rs", rev = "120e2f9" }
+# Lee IFC (2x3, 4, 4.3, y .ifczip) y lo convierte en mallas: lector-ifc,
+# propio (librerias/lector-ifc), Rust puro, sin dependencias. Por ruta: es su
+# propio espacio de trabajo, fuera del de la raiz.
+lector-ifc = { path = "../../librerias/lector-ifc/crates/lector-ifc" }
+# Lee Revit (.rvt, .rfa) sin Revit: lector-rvt, propio (librerias/lector-rvt;
+# dos de sus archivos son Apache-2.0, adaptados de rvt-rs: ver su NOTICE y
+# THIRD-PARTY-NOTICES.md). Con `paralelo`: varias particiones a la vez.
+lector-rvt = { path = "../../librerias/lector-rvt/crates/lector-rvt", features = ["paralelo"] }
 # LandXML de Civil 3D (MIT/Apache).
 roxmltree = "0.20"
 # Triangular los puntos sueltos en una superficie (ISC).
 delaunator = "1.0"
 tracing = "0.1"
+# Leer lo que va al lado del modelo (datos, vistas y tablas de un Revit).
+serde_json = "1.0"
+
+[dev-dependencies]
+# Un Revit sintetico para las pruebas (no se compila en la app).
+lector-rvt = { path = "../../librerias/lector-rvt/crates/lector-rvt", features = ["paralelo", "sintetico"] }
+# Las fotos de las pruebas de pintar (MIT/Apache; ya esta en el arbol).
+png = "0.18"

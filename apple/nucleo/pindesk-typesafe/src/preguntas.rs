@@ -864,6 +864,103 @@ pub mod pizarra {
     }
 }
 
+/// **El navegador del agente** (Android 0.221-0.222, «Navegar»): Jev hace los
+/// pasos de cada pagina en una sola peticion (las preguntas juntas). Estado:
+/// `objetivo`, `encargo` (`respuesta`, `condiciones`, `datos`), `hechos` (lo
+/// ya hecho), `pagina` (`titulo`, `url`, `encabezados`, `texto`) y las
+/// opciones por su clave: `candidatos` (`e12`…), `campos` y `fichas`
+/// (`a0`…). Lo hace `pindesk_navegar::jev`; las decisiones, en codigo
+/// (`pindesk_navegar::via_rapida`).
+pub mod navegar {
+    use super::*;
+
+    pub const CAPTCHA: &str = "captcha";
+    pub const MURO: &str = "muro";
+    pub const LOGRADO: &str = "logrado";
+    pub const HAY_PASO: &str = "hay_paso";
+    pub const PASO: &str = "paso";
+    pub const MEJOR: &str = "mejor";
+    /// Por dato: `hay_<clave>` y `campo_<clave>`.
+    pub const HAY_CAMPO: &str = "hay_";
+    pub const CAMPO: &str = "campo_";
+
+    pub fn captcha() -> Pregunta {
+        Pregunta::noul(
+            "Does `pagina` ask to prove that you are a person (a captcha, «no soy un robot», a browser check) before letting you continue?",
+            "Yes: a captcha or a check blocks the page.",
+            "No: the page lets you continue.",
+        )
+    }
+
+    pub fn muro() -> Pregunta {
+        Pregunta::noul(
+            "Does `pagina` require logging in or signing up to go on towards `objetivo`?",
+            "Yes: without an account you cannot continue.",
+            "No: you can continue without an account.",
+        )
+    }
+
+    pub fn logrado() -> Pregunta {
+        Pregunta::noul(
+            "Does `pagina` already show what `encargo.respuesta` asks for `objetivo` (e.g. the list of flights, products or the requested information, with their data), so that reading it is enough?",
+            "Yes: the answer is visible on this page.",
+            "No: you still need to navigate, fill in a form or search.",
+        )
+    }
+
+    pub fn hay_paso() -> Pregunta {
+        Pregunta::noul(
+            "Is any element of `candidatos` the natural next step towards `objetivo` (opening the section, the result or the button that searches or continues)?",
+            "Yes: clicking one of them gets closer to the goal.",
+            "No: none helps; you would have to look elsewhere or type something.",
+        )
+    }
+
+    /// `opciones`: (clave «e12», descripcion), los del contenido primero.
+    pub fn paso(opciones: &[(String, String)]) -> Pregunta {
+        Pregunta::Choice {
+            instructions: "Which element of `candidatos` should be clicked now to move towards `objetivo`? If `hechos` says the form data was already filled in, the button that searches or continues.".into(),
+            criteria: opciones.to_vec(),
+        }
+    }
+
+    /// Si hay un campo para el dato `clave` («Origen»).
+    pub fn hay_campo(clave: &str, etiqueta: &str) -> Pregunta {
+        Pregunta::noul(
+            &format!(
+                "Is there a field in `campos` to enter «{etiqueta}» (the item `{clave}` of `encargo.datos`)?"
+            ),
+            "Yes: one of the fields is for that item.",
+            "No: none of the fields is for that item.",
+        )
+    }
+
+    /// En que campo va el dato `clave`, con su valor.
+    pub fn campo(
+        clave: &str,
+        etiqueta: &str,
+        valor: &str,
+        opciones: &[(String, String)],
+    ) -> Pregunta {
+        Pregunta::Choice {
+            instructions: format!(
+                "Which field of `campos` is for «{etiqueta}» (the item `{clave}` of `encargo.datos`, value «{valor}»)?"
+            ),
+            criteria: opciones.to_vec(),
+        }
+    }
+
+    /// Que ficha («a0»…) cumple mejor.
+    pub fn mejor(opciones: &[(String, String)]) -> Pregunta {
+        Pregunta::Choice {
+            instructions:
+                "Which card of `fichas` best answers `objetivo` and meets `encargo.condiciones`?"
+                    .into(),
+            criteria: opciones.to_vec(),
+        }
+    }
+}
+
 /// **Que OCR lee una imagen**: si tiene texto, de que clase es (la Choice
 /// con la que el codigo elige el motor) y, si ya hay lecturas de los dos
 /// motores, cual copia mejor el texto. Estado: `imagen`.
@@ -1070,5 +1167,26 @@ mod pruebas {
                 .iter()
                 .any(|(n, _)| *n == urgencia::PIDEN_YA)
         );
+    }
+
+    #[test]
+    fn las_del_navegador_nombran_su_campo() {
+        let o = vec![("e3".to_string(), "botón «Buscar»".to_string())];
+        for p in [
+            navegar::captcha(),
+            navegar::muro(),
+            navegar::logrado(),
+            navegar::hay_paso(),
+            navegar::paso(&o),
+            navegar::hay_campo("origen", "Origen"),
+            navegar::campo("origen", "Origen", "Madrid", &o),
+            navegar::mejor(&o),
+        ] {
+            let t = serde_json::to_string(&p).unwrap();
+            assert!(t.contains('`'), "{t}");
+        }
+        // Las opciones, en el orden dado y con su clave.
+        let t = serde_json::to_string(&navegar::paso(&o)).unwrap();
+        assert!(t.contains("\"e3\":\"botón «Buscar»\""), "{t}");
     }
 }

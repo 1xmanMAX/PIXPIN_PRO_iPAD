@@ -48,6 +48,9 @@ pub const TEXTO: Familia = familia("Texto", 0x607D8B, false);
 pub const LIBRO: Familia = familia("Libro", 0x3B5BDB, false);
 pub const APLICACION: Familia = familia("Aplicacion", 0x6CBF5B, false);
 pub const PINDESK: Familia = familia("PixPin", 0x7048E8, false);
+/// **Las paginas del navegador del agente** (Android `20a56a08`,
+/// 14-nov-2026): la pastilla «WEB» con su color propio.
+pub const WEB: Familia = familia("Web", 0x1C7ED6, false);
 
 /// Lo que no tiene extension: gris, «Archivo».
 pub const SIN_EXTENSION: Familia = familia("Archivo", 0x868E96, false);
@@ -128,6 +131,7 @@ const TABLA: &[(&Familia, &[&str])] = &[
         ],
     ),
     (&PINDESK, &["pindesk", "pixpin", "excalidraw"]),
+    (&WEB, &["web"]),
 ];
 
 /// Para lo que no esta en la tabla: colores que se distinguen de los de las
@@ -203,6 +207,15 @@ mod pruebas {
         assert_eq!(PDF.color, 0xE5484D);
         assert!(PLANO.texto_oscuro, "sobre el amarillo el texto va oscuro");
         assert!(!PDF.texto_oscuro);
+    }
+
+    #[test]
+    fn la_pastilla_web_del_navegador_lleva_su_color() {
+        assert_eq!(de("iberia.com.web"), WEB);
+        assert_eq!(WEB.color, 0x1C7ED6);
+        assert_eq!(rotulo("pagina.web"), "web");
+        // Caso negativo: no es el azul de los documentos.
+        assert_ne!(WEB.color, WORD.color);
     }
 
     #[test]

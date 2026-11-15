@@ -41,6 +41,7 @@ pub mod formato;
 pub mod hoja;
 pub mod libro;
 pub mod minigraficos;
+pub mod paneles_fijos;
 pub mod paquete;
 pub mod rejilla;
 pub mod tablas;

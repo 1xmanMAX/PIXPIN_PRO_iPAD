@@ -110,12 +110,28 @@ impl Mensajero for Windows {
     }
 }
 
+/// **De donde viene el pedido** (9-nov-2026): cada pedido del plugin lleva
+/// `"origen": "flow"`, para que la app mire la funcion `flow` del catalogo
+/// (`apps/pindesk/src/puerta_de_flow.rs`). La app ignora los campos que no
+/// conoce, asi que una PinDesk de antes lo atiende igual. Si el JSON no es
+/// un objeto, va tal cual (la app lo rechazara).
+pub fn con_origen(json: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(json) {
+        Ok(serde_json::Value::Object(mut o)) => {
+            o.insert("origen".into(), serde_json::Value::from("flow"));
+            serde_json::Value::Object(o).to_string()
+        }
+        _ => json.to_string(),
+    }
+}
+
 /// Cuanto se espera, como mucho, a que la app conteste un aviso.
 pub const ESPERA_AVISO_MS: u32 = 250;
 
 /// Manda el pedido solo si PinDesk ya esta abierta (nunca la arranca), con
 /// poca espera: es para lo que no corre prisa.
 pub fn avisar(json: &str) -> Envio {
+    let json = &con_origen(json);
     if json.len() > MAXIMO {
         return Envio::NoEntendido;
     }
@@ -219,6 +235,7 @@ fn arrancar(exe: &Path) -> Result<(), String> {
 
 /// Manda el pedido, arrancando PinDesk si hace falta.
 pub fn enviar(json: &str) -> Envio {
+    let json = &con_origen(json);
     if json.len() > MAXIMO {
         return Envio::NoEntendido;
     }

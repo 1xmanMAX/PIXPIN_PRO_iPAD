@@ -93,6 +93,15 @@ pub fn muestrear(puntos: &[Punto2]) -> Vec<Punto2> {
 /// y curvarlos otra vez perderia los 90 grados, igual que en el movil), o con
 /// dos puntos, donde la curva ES la recta y no hace falta pagarla.
 pub fn trazado_curvo(e: &Elemento) -> Option<Vec<Punto2>> {
+    puntos_de_curva(e).map(muestrear)
+}
+
+/// Si `e` se pinta curvo ([`trazado_curvo`] da algo), sin muestrear nada.
+pub fn puede_curvarse(e: &Elemento) -> bool {
+    puntos_de_curva(e).is_some()
+}
+
+fn puntos_de_curva(e: &Elemento) -> Option<&[Punto2]> {
     if !e.redondo {
         return None;
     }
@@ -105,7 +114,7 @@ pub fn trazado_curvo(e: &Elemento) -> Option<Vec<Punto2>> {
         | Figura::Linea { puntos } => puntos,
         _ => return None,
     };
-    (puntos.len() >= 3).then(|| muestrear(puntos))
+    (puntos.len() >= 3).then_some(puntos.as_slice())
 }
 
 /// Las pasadas «a mano» de la curva, como `Rough.curveThrough`: dos curvas

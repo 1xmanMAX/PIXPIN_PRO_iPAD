@@ -17,10 +17,22 @@
 //! - Niveles y categorias (boton de la barra o L): un panel para mostrar u
 //!   ocultar plantas y categorias; lo elegido dice su nivel, su volumen y su
 //!   area (sacados de su malla).
-//! - Teclas: Esc (suelta lo elegido; si no hay, cierra), B tema, C caja,
-//!   A aristas, T encima, P planta, flechas para girar.
+//! - Teclas: Esc (deja los marcos o anotar, suelta lo elegido; sin nada,
+//!   cierra), B tema, C caja, E aristas, T encima, P planta, flechas para
+//!   girar; F11 pantalla completa (y Esc, la primera vez, sale de ella). Las
+//!   de todos los visores: I los marcos, Supr el ultimo, Ctrl+P imprimirlos,
+//!   M o Ctrl+M un marcador, A anotar.
+//! - **Las tijeras** (C, 10-nov-2026, Android v0.203): ponen la caja; otra
+//!   vez la esconden y dejan el corte; otra, la vuelven a ensenar. «Quitar
+//!   corte» (Mayus+C o el menu) deja el modelo entero
+//!   (`pindesk_geom::corte3d`).
+//! - **El modo paseo** (V, 10-nov-2026, Android v0.203): recorrer el modelo en
+//!   primera persona, de fantasma o en creativo (ver [`paseo`]).
 
 mod arbol;
+mod paseo;
+
+pub use paseo::TextosPaseo;
 
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -56,6 +68,7 @@ use crate::ventana::{
 };
 use crate::ventana::{M_IMPRIMIR_ENTERO, M_IMPRIMIR_LOS_MARCOS, TextosImprimir, menu_de_imprimir};
 use arbol::Arbol;
+use pindesk_geom::corte3d::EstadoDelCorte;
 
 const INFINITE: u32 = u32::MAX;
 const BOTONES: [&str; 5] = ["asa", "tema", "corte", "capas", "fijar"];
@@ -80,6 +93,12 @@ pub struct TextosUi3d {
     pub cerrar: String,
     pub altura_corte: String,
     pub pista: String,
+    /// Las tijeras con la caja a la vista: esconderla (el corte se queda).
+    pub esconder_caja: String,
+    /// «Quitar corte», con su tecla.
+    pub quitar_corte: String,
+    /// El modo paseo.
+    pub paseo: TextosPaseo,
 }
 
 impl Default for TextosUi3d {
@@ -103,6 +122,9 @@ impl Default for TextosUi3d {
             cerrar: "Cerrar\tEsc".into(),
             altura_corte: "Corte".into(),
             pista: "Arrastrar: girar · Derecho: mover · Rueda: acercar · Clic: ver que es · Otro clic: aislarlo".into(),
+            esconder_caja: "Esconder la caja (el corte se queda)\tC".into(),
+            quitar_corte: "Quitar corte\tMayús+C".into(),
+            paseo: TextosPaseo::default(),
         }
     }
 }
@@ -117,6 +139,13 @@ const M_CERRAR: u32 = 7;
 const M_AISLAR: u32 = 8;
 const M_PANEL: u32 = 9;
 const M_EXPORTAR: u32 = 10;
+const M_MARCADOR: u32 = 11;
+const M_MARCOS: u32 = 12;
+const M_IMPRIMIR: u32 = 13;
+const M_BORRAR_MARCOS: u32 = 14;
+const M_ANOTAR: u32 = 15;
+const M_QUITAR_CORTE: u32 = 16;
+const M_PASEO: u32 = 17;
 /// La primera vista guardada; las demas, seguidas.
 const M_VISTA: u32 = 100;
 
@@ -124,13 +153,17 @@ const M_VISTA: u32 = 100;
 fn menu(
     hwnd: HWND,
     t: &TextosUi3d,
-    corte: bool,
+    corte: EstadoDelCorte,
+    paseando: bool,
     aislado: Option<bool>,
     panel: bool,
     aristas: bool,
     fijada: bool,
     vistas: &[String],
     exportar: Option<&str>,
+    marcos: &[(u32, &str, bool)],
+    del_modelo: &[EntradaDeMenu],
+    ajustes_paseo: &[EntradaDeMenu],
 ) {
     // SAFETY: menu propio que se destruye antes de salir; cadenas vivas.
     unsafe {
@@ -151,7 +184,19 @@ fn menu(
         poner(M_TODO, &t.todo, false);
         poner(M_PLANTA, &t.planta, false);
         poner(M_TEMA, &t.tema, false);
-        poner(M_CORTE, &t.corte, corte);
+        // Las tijeras: con la caja a la vista, esconderla; si no, ponerla o
+        // volver a ensenarla. Y, con corte, quitarlo.
+        if corte.caja_a_la_vista() {
+            poner(M_CORTE, &t.esconder_caja, true);
+        } else {
+            poner(M_CORTE, &t.corte, corte.corta());
+        }
+        if corte.corta() {
+            poner(M_QUITAR_CORTE, &t.quitar_corte, false);
+        }
+        poner(M_PASEO, &t.paseo.menu, paseando);
+        // Paseando, sus ajustes (sensibilidad, campo, balanceo, ojo de pez).
+        poner_entradas(m, ajustes_paseo, paseo::M_AJUSTES);
         // Solo si hay algo elegido o aislado.
         if let Some(a) = aislado {
             poner(M_AISLAR, &t.aislar, a);
@@ -170,6 +215,18 @@ fn menu(
                 poner(M_VISTA + i as u32, &texto, false);
             }
         }
+        // Los marcadores y los marcos para imprimir.
+        if !marcos.is_empty() {
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+            for (id, texto, marca) in marcos {
+                poner(*id, texto, *marca);
+            }
+        }
+        // Lo que trae el modelo (un Revit: datos, vistas, laminas, tablas).
+        if !del_modelo.is_empty() {
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+            poner_entradas(m, del_modelo, M_DEL_MODELO);
+        }
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         if let Some(e) = exportar {
             poner(M_EXPORTAR, e, false);
@@ -181,6 +238,64 @@ fn menu(
         let _ = TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, Some(0), hwnd, None);
         let _ = DestroyMenu(m);
     }
+}
+
+/// Pone las entradas del menu del modelo en `m` (los submenus, dentro).
+///
+/// # Safety
+/// `m` es un menu vivo; los submenus quedan suyos y se destruyen con el.
+unsafe fn poner_entradas(m: HMENU, entradas: &[EntradaDeMenu], base: u32) {
+    let ancho = |t: &str| -> Vec<u16> { t.encode_utf16().chain(std::iter::once(0)).collect() };
+    for e in entradas {
+        // SAFETY: menus propios; cadenas vivas durante la llamada.
+        unsafe {
+            match e {
+                EntradaDeMenu::Orden { id, texto } => {
+                    let v = ancho(texto);
+                    let _ = AppendMenuW(m, MF_STRING, (base + id) as usize, PCWSTR(v.as_ptr()));
+                }
+                EntradaDeMenu::Raya => {
+                    let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+                }
+                EntradaDeMenu::Sub { texto, dentro } => {
+                    let Ok(sub) = CreatePopupMenu() else { continue };
+                    poner_entradas(sub, dentro, base);
+                    let v = ancho(texto);
+                    let banderas = if dentro.is_empty() {
+                        MF_POPUP | MF_GRAYED
+                    } else {
+                        MF_POPUP
+                    };
+                    let _ = AppendMenuW(m, banderas, sub.0 as usize, PCWSTR(v.as_ptr()));
+                }
+            }
+        }
+    }
+}
+
+/// El motor y lo de los niveles, para el diagnostico: el puesto (lo que
+/// hace), el medido, con cual se empezo, lo predicho, el mas alto, los
+/// cambios y las paradas.
+fn motor_con_nivel(
+    motor: &str,
+    r: &pindesk_geom::ritmo::ControlDeNiveles,
+    paradas: u32,
+    tarjeta: &pindesk_geom::ritmo::TarjetaEnMarcha,
+) -> String {
+    format!(
+        "{motor}, nivel {} ({}), medido {}, inicial {}, predicho {:?}, max {}, cambios {}, paradas {paradas}, fotogramas en marcha {}, muy lentos {} (de mas de {} ms), {}",
+        r.puesto(),
+        pindesk_geom::ritmo::Ritmo3d::que_hace(r.puesto()),
+        r.nivel(),
+        r.inicial,
+        r.predicho,
+        r.maximo_puesto(),
+        r.cambios(),
+        r.medidos(),
+        r.muy_lentos(),
+        pindesk_geom::ritmo::ControlDeNiveles::HUECO_MS,
+        tarjeta.texto()
+    )
 }
 
 /// Lo que se escribe tras una cota: metros, pies o nada (un DWG no lo dice).
@@ -372,6 +487,11 @@ struct Encima<'a> {
     pivote: Option<[f64; 2]>,
     unidad: &'a str,
     pista: Option<&'a str>,
+    /// Paseando: el modo (arriba) y sus teclas (abajo).
+    paseo: Option<&'a (String, String)>,
+    /// Paseando: el letrero de arriba (brujula, planta, lo que hay en la
+    /// mira) y la mira en el centro.
+    letrero: Option<&'a str>,
 }
 
 /// Lo que va plano encima del modelo: el nombre de lo elegido, la caja de
@@ -405,7 +525,25 @@ fn encima_del_modelo(
             x + ancho + 40.0 * e,
         );
     };
-    if let Some(t) = &a.elegido {
+    if let Some(l) = a.letrero {
+        pastilla(textos, &mut c, l, 12.0 * e, 12.0 * e);
+        // La mira: una cruz fina con su borde, en el centro.
+        let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+        let (r, borde) = (9.0 * e, rgba(0, 0, 0) & 0x00ff_ffff | 0x9000_0000);
+        for (g, col) in [(3.0 * e, borde), (1.4 * e, rgba(255, 255, 255))] {
+            raya(&mut c, [cx - r, cy], [cx + r, cy], g, col);
+            raya(&mut c, [cx, cy - r], [cx, cy + r], g, col);
+        }
+    }
+    if let Some((modo, teclas)) = a.paseo {
+        let abajo = h as f64 - 38.0 * e;
+        if teclas.is_empty() {
+            pastilla(textos, &mut c, modo, 12.0 * e, abajo);
+        } else {
+            pastilla(textos, &mut c, teclas, 12.0 * e, abajo);
+            pastilla(textos, &mut c, modo, 12.0 * e, abajo - 32.0 * e);
+        }
+    } else if let Some(t) = &a.elegido {
         pastilla(textos, &mut c, t, 12.0 * e, h as f64 - 38.0 * e);
     } else if let Some(p) = a.pista {
         pastilla(textos, &mut c, p, 12.0 * e, h as f64 - 38.0 * e);
@@ -480,7 +618,43 @@ pub struct Extras {
     pub vistas: Vec<crate::croquis::Vista3D>,
     /// «Exportar…» en el menu (y Ctrl+E): quien abre la ventana sabe como.
     pub exportar: Option<AlExportar>,
+    /// **Lo que el archivo trae ademas de sus formas** (un Revit: los datos
+    /// del proyecto, sus plantas, cortes, alzados y laminas, sus tablas y
+    /// las propiedades de lo elegido, Android 0.209-0.216): un submenu del
+    /// clic derecho que arma y atiende quien abre la ventana.
+    pub del_modelo: Option<MenuDelModelo>,
 }
+
+/// Una entrada del menu de lo que trae el modelo.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntradaDeMenu {
+    /// Una orden: su numero (el de quien la atiende) y su texto.
+    Orden { id: u32, texto: String },
+    /// Un submenu.
+    Sub {
+        texto: String,
+        dentro: Vec<EntradaDeMenu>,
+    },
+    /// Una raya entre grupos.
+    Raya,
+}
+
+/// El menu de lo que trae el modelo: que entradas tiene (con el elemento
+/// elegido, por su indice) y que hacer con la orden pedida.
+#[derive(Clone)]
+pub struct MenuDelModelo {
+    pub entradas: std::sync::Arc<dyn Fn(Option<u32>) -> Vec<EntradaDeMenu> + Send + Sync>,
+    pub hacer: std::sync::Arc<dyn Fn(u32, Option<u32>) + Send + Sync>,
+}
+
+impl std::fmt::Debug for MenuDelModelo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MenuDelModelo").finish_non_exhaustive()
+    }
+}
+
+/// Donde empiezan los numeros de las ordenes del menu del modelo.
+const M_DEL_MODELO: u32 = 10_000;
 
 /// La foto de lo que se ve: `(ancho, alto, RGBA)`.
 pub type Foto = (u32, u32, Vec<u8>);
@@ -659,6 +833,7 @@ fn estado_de(
     cam: &Orbita,
     m: &Modelo3d,
     seccion: Option<[f32; 6]>,
+    corte: EstadoDelCorte,
     aislado: Option<u32>,
     arbol: Option<&Arbol>,
     claro: bool,
@@ -680,6 +855,7 @@ fn estado_de(
         ocultos: arbol.map(|a| a.ocultos_en_texto(m)).unwrap_or_default(),
         claro,
         aristas,
+        caja_oculta: seccion.and(corte.a_guardar()),
     }
 }
 
@@ -942,6 +1118,13 @@ pub fn ver_con_barra(
     let mut aristas = true;
     // La caja de seccion (relativa al origen del modelo), si esta puesta.
     let mut seccion: Option<[f32; 6]> = None;
+    // **Las tijeras** (Android v0.203): con la caja a la vista o solo el
+    // corte. `seccion` es la caja; `corte.corta()` va siempre con ella.
+    let mut corte = EstadoDelCorte::SinCorte;
+    // **El modo paseo**: la rejilla de choques, el modo, los ojos y donde se
+    // anda. Lo que el panel deja ver cambia: el filtro de la rejilla se rehace.
+    let mut recorrido = paseo::Recorrido::default();
+    let mut version_visibles: u64 = 0;
     // Arrastrando un tirador: la cara, desde donde, su valor al empezar y
     // cuantos pixeles se mueve en pantalla por unidad del mundo.
     let mut tirador: Option<(usize, i32, i32, f64, [f64; 2])> = None;
@@ -998,15 +1181,54 @@ pub fn ver_con_barra(
             claro: if claro { 1.0 } else { 0.0 },
             pantalla: [w as f32, h as f32],
             aislado: aislado.map_or(0, |e| e + 1),
-            relleno: [0.0; 3],
+            // Las aristas apretadas se atenuan (o se quitan en gama baja).
+            arista: [
+                crate::gpu3d::pixeles_a_distancia_uno(FOV, h),
+                crate::gpu3d::piso_de_aristas(crate::calidad::gama()),
+                1.0,
+            ],
         }
+    };
+    // Lo que pasa al pintar (fps, dibujos, trozos quitados), al registro.
+    // Con el intervalo del gesto (sin las pausas del raton) y su hueco de
+    // dos segundos: lo muy lento tambien se ve (Android 0.217).
+    let mut diagnostico =
+        crate::diagnostico::Diagnostico::con_hueco(pindesk_geom::ritmo::Ritmo3d::HUECO_MS);
+    // **Barato en marcha, entero al parar** (Android 0.209-0.216): una sola
+    // version del modelo por gesto (`MarchaDelGesto`) y el nivel que pide lo
+    // medido (`ControlDeNiveles`, `Ritmo3d`), empezando por lo aprendido en
+    // este equipo con modelos de su peso. Quieto, todo.
+    // Los fotogramas lentos de verdad cuentan y, si van muy lentos, sube a
+    // saltos (`Ritmo3d::control`); y uno solo en la tarjeta (Android 0.217).
+    use pindesk_geom::ritmo::{MarchaDelGesto, Ritmo3d, TarjetaEnMarcha};
+    let reloj = Instant::now();
+    let ms_de = |t: Instant| t.saturating_duration_since(reloj).as_millis() as i64 + 1;
+    let mut marcha = MarchaDelGesto::default();
+    let mut ritmo = Ritmo3d::control(0);
+    let mut tarjeta = TarjetaEnMarcha::default();
+    // Cuando se tomo la camara del ultimo fotograma pintado (ms).
+    let mut camara_del_anterior = 0i64;
+    let mut complejidad = 0u64;
+    let mut matriz_pintada: Option<[[f32; 4]; 4]> = None;
+    let (mut ultimo_en_marcha, mut fin_del_anterior) = (0i64, 0i64);
+    let motor_3d = if crate::trozos3d::con_trozos() {
+        "trozos"
+    } else {
+        "entero"
     };
     'bucle: loop {
         let animando = cam != destino;
         // SAFETY: bucle de mensajes de este hilo.
         unsafe {
-            if !animando && !sucio && !barra_sucia {
-                let espera = if modelo.is_none()
+            if !animando && !sucio && !barra_sucia && imprimiendo.is_none() {
+                let espera = if recorrido.en_marcha(hwnd) {
+                    // Paseando con algo pulsado (o cayendo): un fotograma.
+                    8
+                } else if marcha.en_marcha() {
+                    // El fotograma entero de al parar, a su hora.
+                    let falta = marcha.falta_para_parar(ms_de(Instant::now()), arrastre.is_some());
+                    falta.clamp(1, MarchaDelGesto::SONDEO_MS) as u32
+                } else if modelo.is_none()
                     || barra_visible
                     || fuera_desde.is_some()
                     || pista_hasta.is_some()
@@ -1047,6 +1269,19 @@ pub fn ver_con_barra(
                             arbol_m = Some(Arbol::de(&m, &ui));
                             cam = encuadre(caja_vista, w, h);
                             destino = cam;
+                            // Lo aprendido con modelos de su peso, menos uno.
+                            let (tri, ari) = g.cuantos();
+                            complejidad = Ritmo3d::complejidad(tri, ari);
+                            let a = crate::calidad::aprendido("3d", Ritmo3d::NIVEL_MAXIMO);
+                            ritmo = Ritmo3d::control(a.nivel_inicial(complejidad));
+                            ritmo.predicho = a.nivel_predicho(complejidad);
+                            tracing::info!(
+                                complejidad,
+                                inicial = ritmo.inicial,
+                                predicho = ?ritmo.predicho,
+                                con_caja = g.con_caja(),
+                                "3d: niveles"
+                            );
                             modelo = Some((m, g));
                             mensaje.clear();
                         }
@@ -1070,6 +1305,7 @@ pub fn ver_con_barra(
         let (mut cambiar_tema, mut cambiar_corte, mut cambiar_encima, mut encuadrar, mut planta) =
             (false, false, false, false, false);
         let mut cambiar_pantalla = false;
+        let (mut quitar_corte, mut cambiar_paseo) = (false, false);
         // Los marcadores y los marcos: poner uno aqui, ir a uno o quitarlo;
         // anotar; marcar; imprimir; y el estado que hay que poner.
         let mut poner_marcador = false;
@@ -1230,6 +1466,32 @@ pub fn ver_con_barra(
                 cambiar_pantalla = true;
                 continue;
             }
+            // **Paseando, el teclado y el raton son del paseo** (salvo las
+            // teclas del tema, las tijeras, las aristas, el panel, encima y el
+            // menu del derecho).
+            // El panel de niveles y categorias abierto sigue siendo suyo.
+            let en_el_panel = match ev {
+                Ev::Bajar(x, y, _) | Ev::Doble(x, y) | Ev::Rueda(x, y, _) => {
+                    panel && arbol_m.as_ref().is_some_and(|ar| ar.dentro(x, y, h, e))
+                }
+                _ => false,
+            };
+            if de == De::Plano && (recorrido.andando() || recorrido.preparando()) && !en_el_panel {
+                if matches!(ev, Ev::Mover(..)) {
+                    dentro_plano = true;
+                }
+                match recorrido.evento(&ev, w, h) {
+                    paseo::Respuesta::Comido => {
+                        sucio = true;
+                        continue;
+                    }
+                    paseo::Respuesta::Salir => {
+                        cambiar_paseo = true;
+                        continue;
+                    }
+                    paseo::Respuesta::Sigue => {}
+                }
+            }
             // **Anotando sobre un marcador, el raton y el teclado son del motor
             // del lienzo** (como en el plano). La rueda no: moveria la vista y
             // lo anotado es de esta.
@@ -1334,6 +1596,7 @@ pub fn ver_con_barra(
                                     &cam,
                                     m,
                                     seccion,
+                                    corte,
                                     aislado.map(|a| a.0),
                                     arbol_m.as_ref(),
                                     claro,
@@ -1440,7 +1703,7 @@ pub fn ver_con_barra(
                             arrastre = Some((x, y, cam, b, pivote, true));
                             sucio = true;
                         }
-                    } else if let Some(c) = seccion {
+                    } else if let Some(c) = seccion.filter(|_| corte.caja_a_la_vista()) {
                         let cv = caja_en_pantalla(c, &cam.matriz(w, h, radio), w, h, None);
                         let encima = tirador_en(&cv, x, y, e);
                         if encima != tirador_encima {
@@ -1478,6 +1741,7 @@ pub fn ver_con_barra(
                         }
                     } else if let Some(c) = seccion
                         && b == 0
+                        && corte.caja_a_la_vista()
                         && let Some(k) = tirador_en(
                             &caja_en_pantalla(c, &cam.matriz(w, h, radio), w, h, None),
                             x,
@@ -1552,13 +1816,21 @@ pub fn ver_con_barra(
                         menu(
                             hwnd,
                             &ui,
-                            seccion.is_some(),
+                            corte,
+                            recorrido.andando() || recorrido.preparando(),
                             a,
                             panel,
                             aristas,
                             fijada,
                             &nombres_de_vistas,
                             extras.exportar.as_ref().map(|x| x.texto.as_str()),
+                            &de_marcos,
+                            &extras
+                                .del_modelo
+                                .as_ref()
+                                .map(|d| (d.entradas)(elegido))
+                                .unwrap_or_default(),
+                            &recorrido.menu(&ui.paseo),
                         );
                     } else if b == 0
                         && let Some((_, g)) = &modelo
@@ -1678,6 +1950,8 @@ pub fn ver_con_barra(
                     M_TODO => encuadrar = true,
                     M_TEMA => cambiar_tema = true,
                     M_CORTE => cambiar_corte = true,
+                    M_QUITAR_CORTE => quitar_corte = true,
+                    M_PASEO => cambiar_paseo = true,
                     M_AISLAR => aislar = Some(if aislado.is_some() { None } else { elegido }),
                     M_PANEL => cambiar_panel = true,
                     M_ARISTAS => {
@@ -1705,6 +1979,15 @@ pub fn ver_con_barra(
                     n if (M_VISTA..M_VISTA + extras.vistas.len() as u32).contains(&n) => {
                         vista_pedida = Some((n - M_VISTA) as usize)
                     }
+                    n if (paseo::M_AJUSTES..M_DEL_MODELO).contains(&n) => {
+                        recorrido.ajuste(n - paseo::M_AJUSTES);
+                        sucio = true;
+                    }
+                    n if n >= M_DEL_MODELO => {
+                        if let Some(d) = &extras.del_modelo {
+                            (d.hacer)(n - M_DEL_MODELO, elegido);
+                        }
+                    }
                     _ => {}
                 },
                 (De::Plano, Ev::TeclaSoltada(_) | Ev::Caracter(_)) => {}
@@ -1721,7 +2004,11 @@ pub fn ver_con_barra(
                     }
                     0x46 | 0x24 => encuadrar = true,
                     0x42 => cambiar_tema = true,
+                    // C: las tijeras; Mayus+C: quitar el corte.
+                    // SAFETY: lee el estado de Mayus.
+                    0x43 if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 => quitar_corte = true,
                     0x43 => cambiar_corte = true,
+                    0x56 => cambiar_paseo = true,
                     0x49 => aislar = Some(if aislado.is_some() { None } else { elegido }),
                     0x4C => cambiar_panel = true,
                     0x41 => {
@@ -1771,6 +2058,45 @@ pub fn ver_con_barra(
             o.dist = o.distancia_para(caja, w, h).max(1e-3);
             destino = o;
         }
+        // ---- El modo paseo (10-nov-2026). Lo que va con la vista de la
+        // orbita (un marcador, anotar, los marcos, imprimir, ir a una vista)
+        // deja el paseo.
+        let paseando = recorrido.andando() || recorrido.preparando();
+        if paseando
+            && (poner_marcador
+                || cambiar_anotar
+                || cambiar_marcos
+                || imprimir_marcos
+                || imprimir_vista
+                || ir_a_marcador.is_some()
+                || pedir_estado.is_some()
+                || vista_pedida.is_some())
+        {
+            recorrido.salir();
+            sucio = true;
+        } else if cambiar_paseo && paseando {
+            recorrido.salir();
+            barra_sucia = true;
+            sucio = true;
+        } else if cambiar_paseo && let Some((m, _)) = &modelo {
+            if let Some(id) = anotando.take()
+                && let Some(a) = anotadores.get_mut(&id)
+            {
+                a.terminar();
+            }
+            marcando = false;
+            nuevo_marco = None;
+            arrastre = None;
+            tirador = None;
+            tirador_encima = None;
+            elegido = None;
+            pista_hasta = None;
+            sin_tocar = false;
+            cam = destino;
+            recorrido.pedir(m);
+            barra_sucia = true;
+            sucio = true;
+        }
         // ---- Los marcadores, lo anotado y los marcos (19-oct-2026).
         if imprimir_al_abrir.is_some_and(|t| Instant::now() >= t) {
             // Para las pruebas (`PINDESK_IMPRIMIR_MARCOS_AL_ABRIR`): una vez.
@@ -1806,6 +2132,7 @@ pub fn ver_con_barra(
                 &destino,
                 m,
                 seccion,
+                corte,
                 aislado.map(|a| a.0),
                 arbol_m.as_ref(),
                 claro,
@@ -1878,6 +2205,7 @@ pub fn ver_con_barra(
                 &destino,
                 m,
                 seccion,
+                corte,
                 aislado.map(|a| a.0),
                 arbol_m.as_ref(),
                 claro,
@@ -1940,6 +2268,7 @@ pub fn ver_con_barra(
             seccion = est
                 .seccion
                 .map(|s| std::array::from_fn(|k| (s[k] - o[k % 3]) as f32));
+            corte = EstadoDelCorte::de_vista(seccion.is_some(), est.caja_oculta);
             tirador = None;
             tirador_encima = None;
             let el = est
@@ -1976,6 +2305,9 @@ pub fn ver_con_barra(
             barra_sucia = true;
             sucio = true;
         }
+        if refiltrar {
+            version_visibles += 1;
+        }
         if refiltrar && let (Some((m, g)), Some(ar)) = (&mut modelo, &arbol_m) {
             let ver = |k: u32| m.elementos.get(k as usize).is_none_or(|el| ar.visible(el));
             if let Err(err) = gpu.filtrar_3d(g, m, &ver) {
@@ -1994,11 +2326,21 @@ pub fn ver_con_barra(
             sucio = true;
         }
         if cambiar_corte && modelo.is_some() {
-            seccion = if seccion.is_some() {
-                None
-            } else {
-                Some(caja_inicial(caja))
-            };
+            // Las tijeras: la caja nueva (la de lo que se ve, algo holgada:
+            // que no corte nada), esconderla o volver a ensenarla.
+            let nuevo = corte.tijeras();
+            if !corte.corta() || seccion.is_none() {
+                seccion = Some(caja_inicial(caja));
+            }
+            corte = nuevo;
+            tirador = None;
+            tirador_encima = None;
+            barra_sucia = true;
+            sucio = true;
+        }
+        if quitar_corte && seccion.is_some() {
+            seccion = None;
+            corte = corte.quitar();
             tirador = None;
             tirador_encima = None;
             barra_sucia = true;
@@ -2063,6 +2405,29 @@ pub fn ver_con_barra(
             cam = if c.cerca_de(&destino) { destino } else { c };
             sucio = true;
         }
+        // Paseando: lo llegado de la rejilla, su filtro (lo escondido y lo
+        // cortado no se pisa) y un paso con los mandos de ahora.
+        if let Some((m, _)) = &modelo
+            && (recorrido.andando() || recorrido.preparando())
+        {
+            recorrido.recibir();
+            let ver =
+                |el: &crate::modelo3d::Elemento| arbol_m.as_ref().is_none_or(|a| a.visible(el));
+            recorrido.filtrar(
+                || m.elementos.iter().map(ver).collect(),
+                aislado.map(|a| a.0),
+                seccion,
+                version_visibles,
+            );
+            let inicio = paseo::Inicio {
+                objetivo: destino.objetivo,
+                rumbo: destino.rumbo,
+                seccion,
+            };
+            if recorrido.vuelta(hwnd, m, inicio) {
+                sucio = true;
+            }
+        }
         // **El riel se va con la barra** (y vuelve con ella): si cambia, se
         // repinta; escondido, nada suyo tiene el raton encima.
         let riel_ve = riel_a_la_vista(
@@ -2086,7 +2451,7 @@ pub fn ver_con_barra(
             let activos: Vec<bool> = botones
                 .iter()
                 .map(|b| match *b {
-                    "corte" => seccion.is_some(),
+                    "corte" => corte.corta(),
                     "capas" => panel,
                     "fijar" => fijada,
                     _ => false,
@@ -2135,6 +2500,51 @@ pub fn ver_con_barra(
             aviso_ui = gpu.subir(&m).ok().map(|p| (m, p));
             sucio = true;
         }
+        // **El marcador que es la vista de ahora** (la que se ve): su punto
+        // en azul y su tinta a la vista. Si se anotaba sobre otro (se giro,
+        // se corto...), se deja de anotar y su capa se guarda.
+        let estado_ahora = modelo.as_ref().map(|(m, _)| {
+            estado_de(
+                &cam,
+                m,
+                seccion,
+                corte,
+                aislado.map(|a| a.0),
+                arbol_m.as_ref(),
+                claro,
+                aristas,
+            )
+        });
+        let antes = actual;
+        actual = estado_ahora.as_ref().and_then(|s| {
+            guardados
+                .c
+                .modelo
+                .iter()
+                .position(|mk| crate::marcadores::coincide(s, &mk.estado))
+        });
+        if actual != antes {
+            sucio = true;
+        }
+        let id_actual = actual.map(|i| guardados.c.modelo[i].id.clone());
+        if anotando.is_some() && anotando != id_actual {
+            if let Some(a) = anotando.take().and_then(|id| anotadores.get_mut(&id)) {
+                a.terminar();
+            }
+            sucio = true;
+        }
+        if let (Some(id), Some(f)) = (&id_actual, &hacer_anotador)
+            && !anotadores.contains_key(id)
+        {
+            anotadores.insert(id.clone(), f(id));
+        }
+        // Quieto ya: el fotograma entero de al parar.
+        if marcha.en_marcha()
+            && marcha.falta_para_parar(ms_de(Instant::now()), arrastre.is_some()) <= 0
+        {
+            sucio = true;
+        }
+        let mut pintado = false;
         if sucio {
             let fondo = match extras.fondo {
                 Some(f) if !tema_tocado => f,
@@ -2147,17 +2557,72 @@ pub fn ver_con_barra(
             } else if let Some((m, p)) = &aviso_ui {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
+            // Marcando, su pista va abajo en vez de la de siempre.
+            let pista_propia = if marcando {
+                Some(tm.pista_marcos.as_str())
+            } else {
+                anotando.as_ref().map(|_| tm.pista_anotar.as_str())
+            };
+            // Paseando, se pinta desde sus ojos y abajo van su modo y sus teclas.
+            let cam_paseo = modelo
+                .as_ref()
+                .and_then(|(m, _)| recorrido.camara(m, radio, w, h));
+            let matriz = cam_paseo.map_or_else(|| cam.matriz(w, h, radio), |c| c.matriz(w, h));
+            // En marcha o quieto, y el nivel de este fotograma.
+            let ahora_ms = ms_de(Instant::now());
+            let se_movio = matriz_pintada.is_some_and(|p| p != matriz);
+            let boton = arrastre.is_some() || recorrido.en_marcha(hwnd);
+            let en_marcha = marcha.fotograma(ahora_ms, se_movio, boton);
+            let mut intervalo_marcha = None;
+            if se_movio {
+                let i = MarchaDelGesto::intervalo(
+                    ahora_ms,
+                    ultimo_en_marcha,
+                    fin_del_anterior,
+                    ahora_ms,
+                );
+                ritmo.anotar(i);
+                intervalo_marcha = Some(i).filter(|i| *i > 0.0);
+                ultimo_en_marcha = ahora_ms;
+            } else {
+                ultimo_en_marcha = 0;
+            }
+            if marcha.acaba_de_parar || marcha.empieza_otro {
+                ritmo.al_parar();
+            }
+            ritmo.cargando = modelo.is_none();
+            let puesto = ritmo.puesto();
+            let aristas_ahora = aristas && !(en_marcha && Ritmo3d::sin_aristas(puesto));
+            if let Some((_, g)) = &modelo {
+                if en_marcha {
+                    g.poner_marcha(
+                        Ritmo3d::minimo_px(puesto, crate::trozos3d::MINIMO_PX),
+                        Ritmo3d::barato_bajo_px(puesto),
+                    );
+                } else {
+                    g.poner_marcha(crate::trozos3d::MINIMO_PX, 0.0);
+                }
+            }
+            let pista_paseo = recorrido.pista(&ui.paseo);
+            let letrero_paseo = modelo
+                .as_ref()
+                .and_then(|(m, _)| recorrido.letrero(m, &ui.paseo))
+                .filter(|_| !sin_interfaz);
             let datos = Encima {
-                elegido: modelo.as_ref().and_then(|(m, _)| {
-                    Some(arbol::describir(
-                        m.elementos.get(elegido? as usize)?,
-                        m,
-                        unidad_de(m.metros),
-                    ))
-                }),
+                elegido: modelo
+                    .as_ref()
+                    .filter(|_| pista_propia.is_none() && pista_paseo.is_none())
+                    .and_then(|(m, _)| {
+                        Some(arbol::describir(
+                            m.elementos.get(elegido? as usize)?,
+                            m,
+                            unidad_de(m.metros),
+                        ))
+                    }),
                 arbol: arbol_m.as_ref().filter(|_| panel),
                 caja: seccion
-                    .map(|c| caja_en_pantalla(c, &cam.matriz(w, h, radio), w, h, tirador_encima)),
+                    .filter(|_| corte.caja_a_la_vista())
+                    .map(|c| caja_en_pantalla(c, &matriz, w, h, tirador_encima)),
                 cara: tirador.and_then(|t| {
                     Some((
                         t.0,
@@ -2168,7 +2633,12 @@ pub fn ver_con_barra(
                     .filter(|a| a.5 && a.3 == 0)
                     .and_then(|a| en_pantalla(&cam.matriz(w, h, radio), a.4, w, h)),
                 unidad: modelo.as_ref().map_or("", |(m, _)| unidad_de(m.metros)),
-                pista: pista_hasta.is_some().then_some(ui.pista.as_str()),
+                pista: pista_hasta
+                    .is_some()
+                    .then_some(ui.pista.as_str())
+                    .filter(|_| pista_propia.is_none() && pista_paseo.is_none()),
+                paseo: pista_paseo.as_ref(),
+                letrero: letrero_paseo.as_deref(),
             };
             let encima = if modelo.is_some() {
                 let m = encima_del_modelo(&mut textos, &datos, &ui, w, h, e, claro);
@@ -2266,12 +2736,195 @@ pub fn ver_con_barra(
                 aislado.map(|a| a.0),
                 claro,
             );
-            let r = gpu.dibujar_3d(fondo, modelo.as_ref().map(|(_, g)| (g, v)), aristas, &capas);
+            let v = match &cam_paseo {
+                Some(c) => paseo::vista_desde(c, v, w, h),
+                None => v,
+            };
+            let mut mira_cambio = false;
+            // Paseando con el ojo de pez curvo, el modelo se curva al pintarlo.
+            let curva = recorrido
+                .curva(w, h)
+                .filter(|_| cam_paseo.is_some() && !sin_interfaz);
+            if let Err(err) = gpu.poner_ojo_de_pez(curva) {
+                tracing::debug!(error = %err, "3d: sin ojo de pez");
+            }
+            // **La mira**: lo que hay en el centro, al parar (elegir cuesta
+            // un fotograma de ids: en marcha no).
+            if cam_paseo.is_some()
+                && !en_marcha
+                && let Some((m, g)) = &modelo
+            {
+                let nuevo = gpu
+                    .elegir(g, &v, (w / 2) as i32, (h / 2) as i32)
+                    .ok()
+                    .flatten()
+                    .and_then(|(e, _)| m.elementos.get(e as usize))
+                    .map(|el| {
+                        pindesk_geom::paseo::juego::rotulo(
+                            &crate::modelo3d::tipo_legible(&el.tipo),
+                            &el.nombre,
+                            56,
+                        )
+                    });
+                // Lo nuevo en la mira sale en el letrero del fotograma siguiente.
+                mira_cambio = nuevo != recorrido.mirado;
+                recorrido.mirado = nuevo;
+            }
+            // Lo anotado sobre el marcador de esta vista, con el motor del
+            // lienzo en el mismo dispositivo (y su barra, anotando).
+            let vt = vista_de_tinta(hwnd, w, h, e, claro);
+            let con_motor = anotando.is_some() && !sin_interfaz;
+            // Lo anotado es de la vista exacta del marcador (va en pixeles):
+            // solo con la camara ya parada en ella. Llegando aun se mueve un
+            // poco (lo que deja `coincide`) y lo anotado iria fuera de su
+            // sitio, detras del modelo.
+            let id_tinta = id_actual
+                .as_ref()
+                .filter(|_| (cam == destino || anotando.is_some()) && cam_paseo.is_none());
+            // **Uno solo en la tarjeta** (Android 0.217): antes de mandar
+            // este, que la tarjeta haya acabado el anterior (como mucho
+            // `ESPERA_MAXIMA_MS`). Lo que se ve va como mucho un fotograma
+            // por detras del raton y el ritmo mide lo que de verdad tarda.
+            let espera =
+                gpu.esperar_valla(Duration::from_millis(TarjetaEnMarcha::ESPERA_MAXIMA_MS));
+            if en_marcha
+                && modelo.is_some()
+                && let Some((d, agotada)) = espera
+            {
+                let retraso = (ms_de(Instant::now()) - camara_del_anterior).max(0);
+                tarjeta.espera(d.as_secs_f32() * 1000.0, agotada, retraso as f32);
+            }
+            let t0 = Instant::now();
+            let r = match id_tinta.and_then(|id| anotadores.get_mut(id)) {
+                Some(a) => gpu.dibujar_3d_con(
+                    fondo,
+                    modelo.as_ref().map(|(_, g)| (g, v)),
+                    aristas_ahora,
+                    &capas,
+                    Some(&mut |d, t| a.pintar(d, t, &vt, con_motor)),
+                ),
+                None => gpu.dibujar_3d(
+                    fondo,
+                    modelo.as_ref().map(|(_, g)| (g, v)),
+                    aristas_ahora,
+                    &capas,
+                ),
+            };
             if let Err(err) = r {
                 tracing::warn!(error = %err, "no se pudo dibujar el modelo");
             }
-            sucio = false;
+            let cpu = t0.elapsed();
+            gpu.poner_valla();
+            tarjeta.sin_vallas = gpu.sin_vallas;
+            camara_del_anterior = ahora_ms;
+            fin_del_anterior = ms_de(Instant::now());
+            matriz_pintada = Some(matriz);
+            if let Some((_, g)) = &modelo {
+                if en_marcha {
+                    tarjeta.fotograma(puesto);
+                }
+                let d = g.diagnostico();
+                diagnostico.fotograma_con(
+                    intervalo_marcha,
+                    cpu,
+                    d.dibujos,
+                    d.indices,
+                    d.trozos_quitados(),
+                    d.trozos,
+                );
+                if diagnostico.toca_apuntar() {
+                    diagnostico.apuntar(
+                        "3d",
+                        &motor_con_nivel(motor_3d, &ritmo, marcha.paradas, &tarjeta),
+                    );
+                }
+            }
+            // Lo anotado iba en su foto estirada: otro fotograma, ya nitido.
+            sucio = imprimiendo.is_none()
+                && (mira_cambio
+                    || id_tinta
+                        .and_then(|id| anotadores.get(id))
+                        .is_some_and(|a| a.falta_pintar()));
+            pintado = true;
         }
+        // Imprimiendo: la foto del marco recien pintado, o entregar las fotos.
+        if pintado && let Some(imp) = &mut imprimiendo {
+            match imp.paso {
+                PasoDeImprimir::Fotografiar => {
+                    // Que lo pintado este ya en la pantalla.
+                    // SAFETY: sin precondiciones; sin DWM no se espera.
+                    unsafe {
+                        let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+                        let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+                    }
+                    let caja = match imp
+                        .cola
+                        .get(imp.siguiente)
+                        .copied()
+                        .flatten()
+                        .and_then(|i| guardados.c.marcos.get(i))
+                    {
+                        Some(m) => crate::marcadores::caja_en_pixeles(m.caja, w, h),
+                        None => [0.0, 0.0, w as f64, h as f64],
+                    };
+                    let mut o = windows::Win32::Foundation::POINT::default();
+                    // SAFETY: ventana propia; punto local.
+                    let _ = unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut o) };
+                    let (x0, y0) = (
+                        caja[0].max(0.0).round() as i32,
+                        caja[1].max(0.0).round() as i32,
+                    );
+                    let (x1, y1) = (
+                        caja[2].min(w as f64).round() as i32,
+                        caja[3].min(h as f64).round() as i32,
+                    );
+                    if x1 > x0
+                        && y1 > y0
+                        && let Some(f) = &foto
+                        && let Some(ft) = f([o.x + x0, o.y + y0, x1 - x0, y1 - y0])
+                    {
+                        imp.fotos.push(ft);
+                    }
+                    imp.siguiente += 1;
+                    imp.paso = if imp.siguiente < imp.cola.len() {
+                        PasoDeImprimir::Poner
+                    } else {
+                        PasoDeImprimir::Volver
+                    };
+                    sucio = true;
+                }
+                PasoDeImprimir::Entregar => {
+                    if let Some(imp) = imprimiendo.take() {
+                        tema_tocado = imp.tema_tocado;
+                        sucio = true;
+                        tracing::info!(hojas = imp.fotos.len(), "modelo: marcos a imprimir");
+                        if !imp.fotos.is_empty()
+                            && let Some(f) = &al_imprimir
+                        {
+                            f(hwnd.0 as isize, imp.fotos);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    diagnostico.apuntar(
+        "3d",
+        &motor_con_nivel(motor_3d, &ritmo, marcha.paradas, &tarjeta),
+    );
+    // Lo que fue bien con este modelo, para el siguiente de su peso.
+    if complejidad > 0
+        && let Some(n) = ritmo.observacion()
+    {
+        crate::calidad::apuntar("3d", Ritmo3d::NIVEL_MAXIMO, complejidad, n);
+    }
+    // Lo que se anotaba se queda escrito y las capas se guardan.
+    for a in anotadores.values_mut() {
+        a.terminar();
+    }
+    if let Some(f) = &globo_barra {
+        f("", [0; 4], e);
     }
     // SAFETY: ventanas propias.
     unsafe {

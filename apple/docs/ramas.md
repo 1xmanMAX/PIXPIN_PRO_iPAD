@@ -24,9 +24,13 @@ las funciones restringidas como se está haciendo en Android también».
 - En la **restringida**, como Android: sin chats, la pantalla principal es **Funciones** (sin lupa, «+» ni
   cámara; sincronizar solo si su id se ve), con «Abrir un archivo» y «Asistente»; cada mosaico, cada cosa
   de la hoja «Adjuntar» y cada botón del riel de los visores (marcador, lápiz, marco) mira su id.
-- **El servidor**: si la compilación trae `SERVIDOR_PINDESK` y `FIRMA_PUBLICA` (las de Android y
-  Windows), la app pide `GET /v1/catalogo` al abrirse y cada 6 horas; sin ellas, manda el de fábrica.
-  Lo bueno se guarda en `<datos>/cuenta/` y solo vale si su firma cuadra.
+- **La cuenta y el servidor** (Mac b69f72b, `cuenta.rs` del núcleo): Ajustes › General › Cuenta para
+  entrar con el correo (un código de 6 cifras), el plan, el cupo del asistente y «Cómo tener Pro». Si la
+  compilación trae `SERVIDOR_PINDESK` y `FIRMA_PUBLICA` (variables del repositorio, las de Android y
+  Windows; la CI las pasa), la app pregunta al servidor al abrirse y cada 6 horas; sin ellas, manda el de
+  fábrica. Lo guardado va cifrado (AES-GCM) con una llave que solo vive en el Llavero del aparato, y el
+  catálogo y la licencia solo valen si su firma cuadra. «Entrar con Google» no está en iOS (el núcleo abre
+  el navegador como en un ordenador).
 - Nunca se borra nada del usuario: lo que deja de verse sigue en su sitio.
 
 ## Cómo se trabaja

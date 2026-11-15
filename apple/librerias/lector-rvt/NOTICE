@@ -1,0 +1,82 @@
+lector-rvt — lector de archivos de Autodesk Revit en Rust.
+Copyright (c) 2026 Max Anthony Mamani Maquera. Todos los derechos reservados.
+
+Licencia: la propietaria de PinDesk (ver LICENSE en la raiz del repositorio),
+salvo los archivos marcados abajo, que conservan la Apache License 2.0.
+
+==============================================================================
+rvt-rs (Apache-2.0)
+==============================================================================
+
+Partes de esta libreria se basan en rvt-rs, «Apache-2.0 clean-room reader for
+Autodesk Revit files»:
+
+  rvt-rs — open reader for Autodesk Revit files
+  Copyright 2026 Griffin Long
+  https://github.com/DrunkOnJava/rvt-rs
+  Licensed under the Apache License, Version 2.0 (ver LICENSE-APACHE).
+
+Archivos derivados de rvt-rs (codigo adaptado; llevan el aviso Apache-2.0 en
+su cabecera y estan bajo la Apache License 2.0):
+
+  crates/lector-rvt/src/esquema.rs  — la gramatica de Formats/Latest
+                                       (rvt-rs src/formats.rs, schema_classes)
+  crates/lector-rvt/src/niveles.rs  — el bloque de nombre y cota de los
+                                       niveles (rvt-rs
+                                       src/partition_level_records.rs)
+
+Hechos del formato aprendidos de la documentacion y el codigo de rvt-rs (sin
+copiar codigo; ver docs/formato-rvt.md en la raiz del repositorio):
+
+  - las paginas de 65 249 bytes con 353 de suma de comprobacion en
+    Partitions/*, Formats/Latest y Global/*;
+  - el gzip sin cola (CRC32/ISIZE) de Revit;
+  - el bloque «Clave: valor» de BasicFileInfo y su valor de un byte;
+  - el ZIP de ProjectInformation;
+  - la disposicion de Global/ElemTable (28 y 40 bytes por registro);
+  - la cabecera de RevitPreview4.0 delante del PNG;
+  - (fase 2, de sus informes reports/element-framing/) la cadena de
+    cabeceras de las particiones con su ElementId y su eco, y su forma de
+    32 bits hasta 2023 (RE-35, RE-136, RE-140; medidas de STE1200,
+    jakobhirn-bit y puzzbobb en la discusion #112 de rvt-rs), que la
+    etiqueta de una clase es su orden de definicion (RE-76, RE-133), que la
+    copia de la ultima particion es la actual (RE-145), los proyectos de
+    muestra de Autodesk por version (RE-140, research/) y varias constantes
+    BuiltInCategory comprobadas contra exportaciones de Revit
+    (partition_element_records.rs: RE-21, RE-33, RE-36, RE-37, RE-39, RE-40).
+
+Es propio (fase 2, sin codigo de rvt-rs): la lectura generica de los
+objetos con el esquema (tipos de campo, punteros con identidad y en cola,
+referencias debiles, campos que no se guardan), el cuerpo y el grafico de
+cada elemento, el modelo (nombres, tipos, niveles, fases, parametros,
+vistas, hojas, recortes, materiales y capas), la geometria (superficies,
+teselado del B-rep, ejemplares) y la exportacion a IFC4.
+
+El aviso de rvt-rs dice ademas:
+
+  "Autodesk" and "Revit" are registered trademarks of Autodesk, Inc.
+  This project is not affiliated with, endorsed by, or sponsored by
+  Autodesk.
+
+Lo mismo vale para lector-rvt.
+
+==============================================================================
+Otras fuentes
+==============================================================================
+
+  - [MS-CFB] Compound File Binary File Format, Microsoft Open Specifications:
+    el contenedor (cfb.rs), escrito desde la especificacion.
+  - RFC 1951 (DEFLATE), RFC 1952 (gzip), APPNOTE.TXT de PKWARE (ZIP) y la
+    especificacion de PNG (W3C): inflar.rs, zip.rs, vista_previa.rs.
+  - BuiltInCategory.OST_Levels (-2000240), de la API publica de Revit.
+
+No se uso ni se copio codigo GPL ni LGPL. En particular, el lector CFB no
+viene de librerias/lector-project de PinDesk para Android (LGPL).
+
+==============================================================================
+Dependencias
+==============================================================================
+
+  miniz_oxide — MIT OR Zlib OR Apache-2.0 (el DEFLATE)
+  serde, serde_json — MIT OR Apache-2.0 (solo la FFI y lrvt-dump)
+  jni — MIT OR Apache-2.0 (solo con la feature `jni`)
