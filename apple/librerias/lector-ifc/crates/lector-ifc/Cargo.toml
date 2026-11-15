@@ -1,0 +1,29 @@
+[package]
+name = "lector-ifc"
+description = "Lector de IFC (2x3, 4, 4.3) en STEP y .ifczip: indice perezoso, estructura espacial, propiedades, materiales y mallas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+default = ["hilos", "ifczip"]
+# Indexar y triangular en varios hilos (std::thread). Sin ella todo va en un
+# hilo: es lo que se usa para Wasm.
+hilos = []
+# Abrir .ifczip (zip con un .ifc dentro), con un inflador propio.
+ifczip = []
+# Serializar el modelo (estructura, propiedades, mallas) con serde.
+serde = ["dep:serde"]
+
+[dependencies]
+# Lo comun con el otro lector BIM (orejas, aristas, dispersion, paleta,
+# reales STEP): librerias/geometria-comun, por ruta, sin dependencias.
+geometria-comun = { path = "../../../geometria-comun" }
+serde = { version = "1", features = ["derive"], optional = true }
+
+[[bench]]
+name = "rendimiento"
+harness = false

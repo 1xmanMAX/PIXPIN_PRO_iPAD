@@ -1,0 +1,19 @@
+# geometria-comun: lo que comparten lector-ifc y lector-rvt (por ruta). Su
+# propio espacio de trabajo; sin dependencias y sin `unsafe`.
+[workspace]
+resolver = "3"
+
+[package]
+name = "geometria-comun"
+description = "Lo comun de la geometria de los lectores BIM: orejas, aristas, dispersion rapida, soldar vertices, paleta por clase y reales STEP."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+
+[dependencies]
+
+[profile.test]
+opt-level = 2

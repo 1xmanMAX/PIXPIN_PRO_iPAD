@@ -1704,3 +1704,59 @@ fn la_urgencia_de_una_lista_viaja_y_se_junta_en_los_dos() {
     .unwrap();
     assert_eq!(pendiente, 0, "todo acordado");
 }
+
+#[test]
+fn un_adjunto_pequeno_se_mide_una_vez_y_la_cache_no_se_reescribe_sin_cambios() {
+    // 8-nov-2026: cada vuelta de la nube volvia a medir cada foto de menos
+    // de 4 MB. Ahora se recuerda por tamano y fecha, como lo grande.
+    let p = montar("resumenes");
+    adjunto(&p, "guardados/foto.png", 2_000, "f1", None);
+    let foto = |d: &DiscoAndroid| {
+        d.archivos(GENERAL, &Default::default())
+            .unwrap()
+            .into_iter()
+            .find(|a| a.ruta == "guardados/foto.png")
+            .unwrap()
+    };
+    let a = foto(&p.tel);
+    let bueno = canonico::sha256_hex(&[7u8; 2_000]);
+    assert_eq!(a.resumen, bueno);
+    assert_eq!(a.crudo, bueno, "el crudo de un binario es el de sus bytes");
+    let cache = p.tel.sincro().join("resumenes.txt");
+    let texto = std::fs::read_to_string(&cache).unwrap();
+    assert!(texto.contains("guardados/foto.png\t2000:"), "{texto}");
+
+    // Lo apuntado vale mientras no cambie el archivo: con un resumen falso
+    // a mano (y el mismo tamano y fecha), sale el falso. Es la prueba de
+    // que no se volvio a medir.
+    let falso = texto.replace(&bueno, "falso");
+    std::fs::write(&cache, &falso).unwrap();
+    let b = foto(&p.tel);
+    assert_eq!(b.resumen, "falso");
+    assert_eq!(b.crudo, "falso");
+
+    // Sin nada nuevo que apuntar, el fichero no se reescribe.
+    let viejo = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(&cache)
+        .unwrap()
+        .set_modified(viejo)
+        .unwrap();
+    let _ = foto(&p.tel);
+    assert_eq!(
+        std::fs::metadata(&cache).unwrap().modified().unwrap(),
+        viejo,
+        "no se reescribio"
+    );
+
+    // Caso negativo: el archivo cambia (otro tamano) y se vuelve a medir.
+    std::fs::write(p.tel.raiz().join("guardados/foto.png"), vec![9u8; 3_000]).unwrap();
+    let c = foto(&p.tel);
+    assert_eq!(c.resumen, canonico::sha256_hex(&[9u8; 3_000]));
+    assert!(
+        std::fs::read_to_string(&cache)
+            .unwrap()
+            .contains("guardados/foto.png\t3000:")
+    );
+}

@@ -47,6 +47,13 @@ pub enum Parte {
         bytes: Vec<u8>,
         mime: String,
     },
+    /// **Un documento entero** (un PDF) para que el modelo lo lea de una vez
+    /// (Android `4ce6cbcb`, `PdfDeUnaVez`): Claude lo recibe como bloque
+    /// `document`; en la forma de OpenAI (DeepSeek) no cabe y se dice.
+    Documento {
+        bytes: Vec<u8>,
+        mime: String,
+    },
 }
 
 /// Una llamada a herramienta tal como la escribio el modelo, sin validar.
@@ -143,7 +150,7 @@ impl Mensaje {
             .iter()
             .filter_map(|p| match p {
                 Parte::Texto(t) => Some(t.as_str()),
-                Parte::Imagen { .. } => None,
+                Parte::Imagen { .. } | Parte::Documento { .. } => None,
             })
             .collect()
     }
@@ -170,6 +177,8 @@ impl Mensaje {
                             "type": "image_url",
                             "image_url": {"url": format!("data:{mime};base64,{}", crate::base64::codificar(bytes))}
                         }),
+                        Parte::Documento { .. } => json!({"type": "text",
+                            "text": "(Venia un documento entero, pero este modelo no lee documentos: pidele el texto.)"}),
                     })
                     .collect(),
             )

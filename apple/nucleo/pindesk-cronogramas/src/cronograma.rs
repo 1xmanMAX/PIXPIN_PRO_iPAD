@@ -7,9 +7,10 @@
 //! - **MS Project en XML (MSPDI)**: «Guardar como → XML» de Project,
 //!   ProjectLibre, GanttProject… Sin DTD ni entidades (`pindesk_docs::xml`).
 //!
-//! El `.mpp` binario no: solo lo lee MPXJ, y en Android tambien esta
-//! pendiente. La pagina (resumen, tabla con la EDT y la Gantt) va en
-//! [`crate::pagina`].
+//! Los originales de MS Project (`.mpp`, `.mpt`, `.mpx`) los lee
+//! `lector-project` (la libreria propia, la misma de Android):
+//! [`crate::lector_project`]. La pagina (la tabla con la EDT y la Gantt a la
+//! manera de Project) va en [`crate::pagina`].
 
 use std::collections::{HashMap, HashSet};
 
@@ -31,10 +32,14 @@ pub enum Relacion {
     ComienzoFin,
 }
 
-/// Una predecesora: el codigo (o el numero) de la actividad y su relacion.
+/// Una predecesora: el codigo (o el numero) de la actividad, como se lee en
+/// la tabla, su [`Tarea::id`] (para dibujar la flecha, Android v0.196.0) y su
+/// relacion.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Predecesora {
     pub codigo: String,
+    /// El `id` de la tarea predecesora (vacio si no se sabe).
+    pub id: String,
     pub relacion: Option<Relacion>,
 }
 
@@ -84,7 +89,14 @@ impl Tarea {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origen {
     Primavera,
+    /// El XML de Project (MSPDI).
     MsProject,
+    /// Un `.mpp` (Project 98 a 2024), leido con `lector-project`.
+    MsProjectMpp,
+    /// Una plantilla `.mpt`, como el `.mpp`.
+    MsProjectMpt,
+    /// Un `.mpx` (el texto de Project 4 a 98).
+    MsProjectMpx,
 }
 
 impl Origen {
@@ -93,6 +105,9 @@ impl Origen {
         match self {
             Origen::Primavera => "Primavera P6 (.xer)",
             Origen::MsProject => "MS Project (XML)",
+            Origen::MsProjectMpp => "MS Project (.mpp)",
+            Origen::MsProjectMpt => "MS Project (.mpt)",
+            Origen::MsProjectMpx => "MS Project (.mpx)",
         }
     }
 }
@@ -103,6 +118,11 @@ pub struct Proyecto {
     pub nombre: String,
     pub tareas: Vec<Tarea>,
     pub origen: Origen,
+    /// Los dias no laborables del calendario del proyecto (domingos,
+    /// feriados...), en dias desde el 1-1-1970 y ordenados, para sombrearlos
+    /// en la Gantt como Project (Android v0.196.0). `None` si el formato no
+    /// los trae: entonces sabado y domingo.
+    pub libres: Option<Vec<i64>>,
 }
 
 impl Proyecto {
@@ -331,7 +351,8 @@ pub fn xer(texto: &str, nombre: &str) -> Result<Proyecto, NoSeLee> {
                             .map(|p| {
                                 let pid = campo(p, "pred_task_id");
                                 Predecesora {
-                                    codigo: codigo_de.get(&pid).cloned().unwrap_or(pid),
+                                    codigo: codigo_de.get(&pid).cloned().unwrap_or(pid.clone()),
+                                    id: pid,
                                     relacion: relacion(p),
                                 }
                             })
@@ -390,6 +411,7 @@ pub fn xer(texto: &str, nombre: &str) -> Result<Proyecto, NoSeLee> {
         nombre: nombre_proyecto,
         tareas: salida,
         origen: Origen::Primavera,
+        libres: None,
     })
 }
 
@@ -509,6 +531,7 @@ pub fn mspdi(bytes: &[u8], nombre: &str) -> Result<Proyecto, NoSeLee> {
                     codigo: hijo(p, "PredecessorUID")
                         .and_then(|u| por_uid.get(&u).cloned())
                         .unwrap_or_else(|| "?".into()),
+                    id: hijo(p, "PredecessorUID").unwrap_or_default(),
                     relacion: match hijo(p, "Type").as_deref() {
                         Some("0") => Some(Relacion::FinFin),
                         Some("1") => Some(Relacion::FinComienzo),
@@ -557,5 +580,6 @@ pub fn mspdi(bytes: &[u8], nombre: &str) -> Result<Proyecto, NoSeLee> {
         nombre: nombre_proyecto,
         tareas,
         origen: Origen::MsProject,
+        libres: None,
     })
 }

@@ -1598,6 +1598,8 @@ const M_ANOTAR: u32 = 11;
 const M_LETRAS: u32 = 12;
 const M_EXPORTAR: u32 = 13;
 const M_MARCADOR: u32 = 14;
+/// «Preguntar al asistente sobre esta zona» ([`Acciones::preguntar`]).
+const M_PREGUNTAR: u32 = 15;
 // Las del clic derecho en el boton del marco del riel (tambien las del 3D).
 pub(crate) const M_IMPRIMIR_LOS_MARCOS: u32 = 60;
 pub(crate) const M_IMPRIMIR_ENTERO: u32 = 61;
@@ -1747,6 +1749,10 @@ pub struct Letras {
 /// Cada cuanto se mira si cambiaron las letras con el plano abierto.
 const MIRAR_LETRAS_CADA_MS: u32 = 2000;
 
+/// Sin moverse la camara este rato, el plano esta quieto y se pinta entero
+/// (ver [`crate::calidad`]).
+const QUIETO_TRAS: Duration = Duration::from_millis(120);
+
 #[allow(clippy::too_many_arguments)]
 fn menu(
     hwnd: HWND,
@@ -1756,6 +1762,7 @@ fn menu(
     fijada: bool,
     marcando: bool,
     hay_marcos: bool,
+    preguntar: Option<&str>,
 ) {
     // SAFETY: menu propio que se destruye antes de salir; cadenas vivas.
     unsafe {
@@ -1783,6 +1790,10 @@ fn menu(
         poner(M_IMPRIMIR, &t.imprimir, false, false);
         poner(M_EXPORTAR, &t.exportar, false, false);
         poner(M_BORRAR_MARCOS, &t.borrar_marcos, false, !hay_marcos);
+        if let Some(r) = preguntar {
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+            poner(M_PREGUNTAR, r, false, false);
+        }
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         poner(M_ENCIMA, &t.encima, fijada, false);
         poner(M_CERRAR, &t.cerrar, false, false);
@@ -1830,6 +1841,12 @@ pub struct Acciones {
     /// «En línea / Sin conexión» (un documento de un chat de la nube): con
     /// el, la barra lleva su boton.
     pub en_linea: Option<EnLinea>,
+    /// **«Preguntar al asistente sobre esta zona»** (12-nov-2026, Android
+    /// v0.206): su rotulo en el menu y lo que hace con el plano y la zona
+    /// `[x0, y0, x1, y1]` en coordenadas del dibujo (absolutas): el ultimo
+    /// marco puesto o, sin marcos, lo que se ve.
+    #[allow(clippy::type_complexity)]
+    pub preguntar: Option<(String, Box<dyn Fn(&Modelo, [f64; 4])>)>,
 }
 
 /// **El marcador de la vista de ahora** en el plano: el centro (absoluto) y
@@ -2004,6 +2021,14 @@ pub fn ver(
     };
     let mut raton = (0i32, 0i32);
     let mut sucio = true;
+    // Cuanto se pinta mientras se mueve (como Android, ver crate::calidad):
+    // lo aprendido de este equipo, la camara del ultimo fotograma, cuando se
+    // movio por ultima vez y si ese fotograma iba aligerado (entonces, al
+    // parar, otro con todo).
+    let mut calidad = crate::calidad::Calidad::nueva();
+    let mut camara_pintada: Option<Camara> = None;
+    let mut movido_en: Option<Instant> = None;
+    let mut pintado_moviendo = false;
     let mut barra_sucia = true;
     let mut aviso_ui: Option<(Modelo, PlanoGpu)> = None;
     // Objetos de Civil 3D guardados sin su dibujo: cuantos, y hasta cuando se avisa.
@@ -2017,13 +2042,26 @@ pub fn ver(
     // se guardan (viajan con ella, como en Android).
     let mut firma_guardada = firma_de(&acotar.hechas, &marcos);
     let mut aviso_civil_hasta: Option<Instant> = None;
+    // Lo 3D del plano (solidos, superficies, mallas, espesores): cuantos
+    // objetos, y hasta cuando se dice abajo con el boton «3D» encendido.
+    let mut con_3d = 0u32;
+    let mut aviso_3d_hasta: Option<Instant> = None;
     // Las letras con que se leyo el plano (su huella) y cuando se miraron:
     // si cambian sin el boton «Aa» (llegaron de otro aparato propio), el
     // plano se vuelve a leer sin mover la vista.
     let mut huella_leida: Option<String> = None;
     let mut letras_miradas = Instant::now();
+    // **Inercia** (como Android, ver crate::inercia): por donde iba el
+    // arrastre y, al soltarlo con prisa, el plano siguiendo (con cuando se
+    // dio el ultimo paso). Se apaga en los ajustes. El reloj del arrastre
+    // empieza al bajar el boton (los ms en `f32` no pierden precision).
+    let mut reloj = Instant::now();
+    let mut velocidad = crate::inercia::Velocidad::default();
+    let mut inercia: Option<(crate::inercia::Inercia, Instant)> = None;
+    // Lo que pasa al pintar (fps, dibujos), al registro (crate::diagnostico).
+    let mut diagnostico = crate::diagnostico::Diagnostico::default();
     'bucle: loop {
-        let animando = camara != destino;
+        let animando = camara != destino || inercia.is_some();
         // SAFETY: bucle de mensajes de este hilo.
         unsafe {
             if !animando && !sucio && !barra_sucia {
@@ -2039,6 +2077,13 @@ pub fn ver(
                 // (las pegatinas de comentario), se mira de vez en cuando.
                 let espera = if anotador.is_some() {
                     espera.min(2000)
+                } else {
+                    espera
+                };
+                // Un fotograma aligerado se cambia por uno entero en cuanto
+                // se para: no se espera a que llegue algo.
+                let espera = if pintado_moviendo {
+                    espera.min(QUIETO_TRAS.as_millis() as u32 + 10)
                 } else {
                     espera
                 };
@@ -2068,8 +2113,18 @@ pub fn ver(
             }
             match llegado {
                 Ok(Ok(m)) => {
+                    con_3d = crate::convertir3d::cuantos_3d(&m.sin_dibujar);
                     if m.vacio() {
-                        mensaje = textos_ui.vacio.clone();
+                        // Solo 3D (solidos sin su dibujo en planta): al visor 3D.
+                        mensaje = match abrir_3d {
+                            Some(f) if con_3d > 0 => {
+                                if !otra_vez {
+                                    f();
+                                }
+                                textos_ui.solo_3d.clone()
+                            }
+                            _ => textos_ui.vacio.clone(),
+                        };
                     } else {
                         match gpu.subir(&m) {
                             Ok(p) => {
@@ -2128,6 +2183,10 @@ pub fn ver(
                                     aviso_civil_hasta =
                                         Some(Instant::now() + Duration::from_secs(12));
                                 }
+                                // Con 3D, se ofrece verlo (el 2D se queda como estaba).
+                                if con_3d > 0 && abrir_3d.is_some() && !otra_vez {
+                                    aviso_3d_hasta = Some(Instant::now() + Duration::from_secs(10));
+                                }
                                 if let Some(f) = hacer_anotador.take() {
                                     let a = f(&m);
                                     // Las cotas y los marcos guardados en la capa (de aqui o del movil).
@@ -2135,6 +2194,10 @@ pub fn ver(
                                     firma_guardada = firma_de(&acotar.hechas, &marcos);
                                     anotador = Some(a);
                                 }
+                                // Lo aprendido con planos de su peso, menos uno
+                                // (lo de antes se aprende primero).
+                                calidad.aprender();
+                                calidad = crate::calidad::Calidad::para_plano(m.carga());
                                 plano = Some((m, p));
                                 mensaje.clear();
                             }
@@ -2176,6 +2239,7 @@ pub fn ver(
         // El clic derecho en el boton del marco: el plano entero.
         let mut imprimir_entero = false;
         let mut exportar = false;
+        let mut preguntar = false;
         let mut guardar = false;
         let mut cambiar_nube = false;
         let mut ver_letras = false;
@@ -2316,6 +2380,7 @@ pub fn ver(
                     _ => None,
                 };
                 if let Some(evm) = ev_encima {
+                    a.editando(anotando || acotar.activo);
                     let r = a.antes(evm, &v);
                     if r.consumido {
                         sucio = true;
@@ -2432,6 +2497,7 @@ pub fn ver(
                     }
                 }
                 (De::Plano, Ev::Mover(x, y)) => {
+                    let antes = raton;
                     raton = (x, y);
                     dentro_plano = true;
                     if let Some((a, _)) = nuevo_marco {
@@ -2454,6 +2520,11 @@ pub fn ver(
                             camara = c;
                             destino = c;
                             sucio = true;
+                            velocidad.mover(
+                                (x - antes.0) as f32,
+                                (y - antes.1) as f32,
+                                reloj.elapsed().as_secs_f32() * 1000.0,
+                            );
                         }
                     }
                     if acotar.activo {
@@ -2479,6 +2550,8 @@ pub fn ver(
                     }
                 }
                 (De::Plano, Ev::Bajar(x, y, b)) => {
+                    // Tocar para la inercia.
+                    inercia = None;
                     // SAFETY: lee el estado de la tecla Ctrl.
                     let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
                     if b == 0 && ctrl {
@@ -2498,6 +2571,8 @@ pub fn ver(
                         nuevo_marco = Some((p, p));
                     } else if b <= 1 {
                         arrastre = Some((x, y, camara, false));
+                        velocidad.empezar();
+                        reloj = Instant::now();
                     } else {
                         let hay_cotas = !acotar.hechas.is_empty() || !acotar.puntos.is_empty();
                         menu(
@@ -2508,6 +2583,7 @@ pub fn ver(
                             fijada,
                             marcando,
                             !marcos.is_empty(),
+                            acciones.preguntar.as_ref().map(|(r, _)| r.as_str()),
                         );
                     }
                 }
@@ -2530,6 +2606,15 @@ pub fn ver(
                     }
                     let clic =
                         arrastre.is_some_and(|(x0, y0, _, _)| (x - x0).abs() + (y - y0).abs() <= 3);
+                    // Soltado con prisa tras mover el plano: sigue un poco.
+                    if !clic
+                        && crate::inercia::activa()
+                        && arrastre.is_some_and(|(_, _, c0, ventana)| !ventana && c0 != camara)
+                    {
+                        let (vx, vy) = velocidad.calcular(reloj.elapsed().as_secs_f32() * 1000.0);
+                        inercia = crate::inercia::Inercia::al_soltar(vx, vy, e as f32)
+                            .map(|i| (i, Instant::now()));
+                    }
                     arrastre = None;
                     if b == 0 && clic && acotar.activo && plano.is_some() {
                         let p = camara.plano(x as f64, y as f64, w, h);
@@ -2559,7 +2644,17 @@ pub fn ver(
                         encuadrar = true;
                     }
                 }
+                // Dos dedos en el panel tactil: mover el plano con los dedos.
+                (De::Plano, Ev::Desplazar(_, _, dx, dy)) => {
+                    inercia = None;
+                    for c in [&mut camara, &mut destino] {
+                        c.centro[0] -= dx * c.px;
+                        c.centro[1] += dy * c.px;
+                    }
+                    sucio = true;
+                }
                 (De::Plano, Ev::Rueda(x, y, d)) => {
+                    inercia = None;
                     let factor = 1.25f64.powf(-(d as f64) / 120.0);
                     destino = destino.zoom(factor, x as f64, y as f64, w, h);
                 }
@@ -2576,6 +2671,7 @@ pub fn ver(
                     M_IMPRIMIR | M_IMPRIMIR_LOS_MARCOS => imprimir = true,
                     M_IMPRIMIR_ENTERO => imprimir_entero = true,
                     M_EXPORTAR => exportar = true,
+                    M_PREGUNTAR => preguntar = true,
                     M_BORRAR_MARCOS => {
                         marcos.clear();
                         sucio = true;
@@ -2641,6 +2737,7 @@ pub fn ver(
         }
         if encuadrar && let Some((m, _)) = &plano {
             destino = Camara::encuadrar(m.caja_util(), w, h);
+            inercia = None;
         }
         if cambiar_tema {
             claro = !claro;
@@ -2690,6 +2787,30 @@ pub fn ver(
         if cambiar_nube && let Some(n) = &acciones.en_linea {
             (n.cambiar)();
             barra_sucia = true;
+        }
+        if preguntar && let (Some((_, f)), Some((m, _))) = (&acciones.preguntar, &plano) {
+            // El ultimo marco o, sin marcos, lo que se ve; en absolutas.
+            let z = marcos.last().copied().unwrap_or_else(|| {
+                let (mw, mh) = (
+                    w.max(1) as f64 * camara.px / 2.0,
+                    h.max(1) as f64 * camara.px / 2.0,
+                );
+                [
+                    camara.centro[0] - mw,
+                    camara.centro[1] - mh,
+                    camara.centro[0] + mw,
+                    camara.centro[1] + mh,
+                ]
+            });
+            f(
+                m,
+                [
+                    z[0].min(z[2]) + m.origen[0],
+                    z[1].min(z[3]) + m.origen[1],
+                    z[0].max(z[2]) + m.origen[0],
+                    z[1].max(z[3]) + m.origen[1],
+                ],
+            );
         }
         if exportar && let (Some(f), Some((m, _))) = (&acciones.exportar, &plano) {
             let mut cotas = acotar.hechas.clone();
@@ -2749,9 +2870,12 @@ pub fn ver(
             barra_sucia = true;
         }
         if ver_en_3d
-            && plano.is_some()
+            && (plano.is_some() || con_3d > 0)
             && let Some(f) = abrir_3d
         {
+            aviso_3d_hasta = None;
+            barra_sucia = true;
+            sucio = true;
             f();
         }
         // El boton «Aa»: las letras que faltan, añadir las propias o quitarlas.
@@ -2802,6 +2926,11 @@ pub fn ver(
         }
         if aviso_civil_hasta.is_some_and(|t| Instant::now() > t) {
             aviso_civil_hasta = None;
+            sucio = true;
+        }
+        if aviso_3d_hasta.is_some_and(|t| Instant::now() > t) {
+            aviso_3d_hasta = None;
+            barra_sucia = true;
             sucio = true;
         }
         if acotar.activo {
@@ -2860,6 +2989,20 @@ pub fn ver(
             // SAFETY: ventana propia.
             let _ = unsafe { ShowWindow(hbarra, SW_HIDE) };
         }
+        // La inercia: lo que toca correr desde el ultimo paso.
+        if let Some((i, antes)) = &mut inercia {
+            let ahora = Instant::now();
+            let (dx, dy) = i.paso(ahora.saturating_duration_since(*antes).as_secs_f32() * 1000.0);
+            *antes = ahora;
+            for c in [&mut camara, &mut destino] {
+                c.centro[0] -= dx as f64 * c.px;
+                c.centro[1] += dy as f64 * c.px;
+            }
+            sucio = true;
+            if i.acabada() {
+                inercia = None;
+            }
+        }
         // La camara va hacia su destino: suave, sin pasarse.
         if camara != destino {
             let k = 0.38;
@@ -2903,6 +3046,7 @@ pub fn ver(
                 .map(|b| match *b {
                     "acotar" => acotar.activo,
                     "fijar" => fijada,
+                    "tres" => aviso_3d_hasta.is_some(),
                     _ => false,
                 })
                 .collect();
@@ -2955,6 +3099,21 @@ pub fn ver(
         if aviso_ui.is_none() && !mensaje.is_empty() {
             let m = aviso(&mut textos, &mensaje, w, h, e, claro);
             aviso_ui = gpu.subir(&m).ok().map(|p| (m, p));
+            sucio = true;
+        }
+        // **Moviendose**: arrastrando el plano, yendo la camara a su destino
+        // (la rueda, encuadrar) o movida hace nada (el panel tactil manda el
+        // arrastre a saltos). Entonces se pinta segun `calidad`; al parar,
+        // un fotograma con todo.
+        let ahora = Instant::now();
+        if camara_pintada.is_some_and(|c| c != camara) {
+            movido_en = Some(ahora);
+        }
+        let moviendose = plano.is_some()
+            && (camara != destino
+                || arrastre.is_some_and(|(_, _, c0, ventana)| !ventana && c0 != camara)
+                || movido_en.is_some_and(|t| ahora.saturating_duration_since(t) < QUIETO_TRAS));
+        if pintado_moviendo && !moviendose {
             sucio = true;
         }
         if sucio {
@@ -3023,6 +3182,9 @@ pub fn ver(
                     .replace("{n}", &faltan_letras.len().to_string());
                 let m = pastilla_abajo(&mut textos, &t, h, e, claro);
                 gpu.subir(&m).ok().map(|p| (m, p))
+            } else if aviso_3d_hasta.is_some() && !acotar.activo {
+                let m = pastilla_abajo(&mut textos, &textos_ui.tiene_3d, h, e, claro);
+                gpu.subir(&m).ok().map(|p| (m, p))
             } else {
                 None
             };
@@ -3086,9 +3248,15 @@ pub fn ver(
             if let Some((m, p)) = &puntos_m {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
+            gpu.poner_detalle(calidad.detalle(moviendose));
+            calidad.fotograma(ahora, moviendose);
+            pintado_moviendo = moviendose;
+            camara_pintada = Some(camara);
+            let t0 = Instant::now();
             let dibujado = match (anotador.as_mut(), &plano) {
                 (Some(a), Some((m, _))) => {
                     let v = vista_para_el_motor(hwnd, &camara, w, h, e, m, claro);
+                    a.editando(anotando || acotar.activo);
                     gpu.dibujar_con(fondo, &capas, &mut |d, t| a.pintar(d, t, &v, anotando))
                 }
                 _ => gpu.dibujar(fondo, &capas),
@@ -3096,11 +3264,23 @@ pub fn ver(
             if let Err(err) = dibujado {
                 tracing::warn!(error = %err, "no se pudo dibujar el plano");
             }
+            // Para que las pausas del raton no cuenten como lentas.
+            calidad.pintado(Instant::now());
+            if plano.is_some() {
+                let d = gpu.cuentas();
+                diagnostico.fotograma(t0.elapsed(), d.dibujos, d.indices, d.quitados, d.de);
+                if diagnostico.toca_apuntar() {
+                    diagnostico.apuntar("plano", "directo");
+                }
+            }
             // Lo anotado iba en su foto estirada (o a medio rehacer): otro
             // fotograma, ya nitido, aunque la camara no se mueva.
             sucio = anotador.as_ref().is_some_and(|a| a.falta_pintar());
         }
     }
+    diagnostico.apuntar("plano", "directo");
+    // Lo que fue bien con este plano, para el siguiente de su peso.
+    calidad.aprender();
     if anotando && let Some(a) = anotador.as_mut() {
         a.terminar();
     }
@@ -3167,6 +3347,12 @@ pub struct TextosUi {
     /// Con `{n}`: cuantas faltan.
     pub faltan_letras: String,
     pub releyendo: String,
+    /// El aviso de abajo si el plano tiene solidos, superficies o mallas en
+    /// 3D (el boton «3D» se enciende mientras se ve).
+    pub tiene_3d: String,
+    /// El mensaje si el plano solo tiene 3D (en planta no hay nada): se abre
+    /// el visor 3D solo.
+    pub solo_3d: String,
     /// El clic derecho en el boton del marco del riel.
     pub imprimir_menu: TextosImprimir,
 }
@@ -3205,6 +3391,8 @@ impl Default for TextosUi {
             letras_quitar: "Quitar las mías ({n})".into(),
             faltan_letras: "Faltan {n} letras del plano: pulsa Aa arriba para añadirlas".into(),
             releyendo: "Leyendo el plano con tus letras…".into(),
+            tiene_3d: "Este plano tiene sólidos, superficies o mallas en 3D: pulsa 3 para verlos".into(),
+            solo_3d: "Este plano solo tiene objetos en 3D: se abre en el visor 3D".into(),
             imprimir_menu: TextosImprimir::plano(),
         }
     }

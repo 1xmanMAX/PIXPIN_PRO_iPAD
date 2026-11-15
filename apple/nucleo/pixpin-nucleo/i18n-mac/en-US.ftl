@@ -10,3 +10,7 @@ carpeta-despues = Later
 carpeta-renombrar = Rename
 carpeta-quitar = Remove from folder
 clase-importante-nada = None of this in the class
+
+# Ajustes › Voz, la llamada con IA (en el Mac)
+mac-ajustes-llamada-micro = Speak and watch the bar: if it doesn't move, the Mac isn't giving PinDesk the microphone (System Settings › Privacy & Security › Microphone).
+mac-ajustes-llamada-voz = Mac voices work offline; the “enhanced” and “premium” ones sound more natural (download them in System Settings › Accessibility › Spoken Content).

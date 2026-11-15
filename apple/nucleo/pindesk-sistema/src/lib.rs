@@ -16,9 +16,21 @@
 
 pub mod archivos;
 pub mod atajo;
+pub mod campana;
 pub mod entorno;
+/// El grupo de hilos de fondo: leer del disco fuera del hilo de la ventana.
+pub mod fondo;
+/// Los hilos de fondo, en los nucleos eficientes (EcoQoS).
+pub mod hilo;
+/// El informe de fallos: el panico, el rastro paso a paso y lo pendiente de ver.
+pub mod informe_de_fallo;
 pub mod mp4;
 pub mod nombre;
+/// Si hay alguien delante: la sesion bloqueada estira lo de fondo.
+pub mod presencia;
+/// El ritmo de las animaciones: despertar en el refresco del monitor.
+pub mod ritmo;
 pub mod union;
 
 pub use atajo::{Atajo, ErrorAtajo, Modificadores, Tecla};
+pub use hilo::hilo_de_fondo;

@@ -20,6 +20,10 @@
 //!   debajo de la barra de herramientas. En el movil salian detras de la
 //!   barra y no se podian tocar (v0.81.2); aqui se colocan contra ella y no
 //!   debajo de nada.
+//! - **La lista de los marcadores que hay**, debajo de la tira (Android
+//!   v0.200, `ElegirEmojiDeMarca`): una fila por marcador, que lleva a el, y
+//!   su papelera, que lo quita de un clic. Antes solo se quitaban con el
+//!   derecho sobre su punto, y eso no lo encontraba nadie.
 //!
 //! Todo va en pixeles de la VENTANA (0,0 en su esquina), no del escritorio:
 //! quien llama resta el origen de la ventana al punto del raton.
@@ -43,6 +47,9 @@ pub const PUNTO_ELEGIDO: u32 = 44;
 pub const SALTO: u32 = 40;
 /// Una celda de la tira de emoticonos.
 const CELDA_TIRA: u32 = 40;
+/// El alto de una fila de la lista de marcadores, y su ancho minimo.
+pub const FILA_LISTA: u32 = 34;
+const ANCHO_LISTA: u32 = 300;
 
 /// Lo que hay bajo un punto de la ventana.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +66,10 @@ pub enum DestinoRiel {
     Emoji(usize),
     /// La cruz de la tira: dejar de poner la marca.
     CerrarTira,
+    /// La fila `i` de la lista de marcadores: ir a esa marca.
+    IrAMarca(usize),
+    /// La papelera de la fila `i`: quitar esa marca.
+    QuitarMarca(usize),
     /// Dentro del riel o de la tira pero fuera de todo boton: no es del
     /// lienzo (un clic ahi no puede dejar un punto de tinta), pero no hace
     /// nada.
@@ -91,6 +102,11 @@ pub struct Tira {
     pub marco: Rect,
     pub celdas: Vec<Rect>,
     pub cerrar: Rect,
+    /// La lista de los marcadores que hay (vacia sin marcas): su marco y,
+    /// de cada fila (en el orden del riel), la fila y su papelera. Si no
+    /// caben todas, las primeras.
+    pub lista: Option<Rect>,
+    pub filas: Vec<(Rect, Rect)>,
 }
 
 fn e(v: u32, escala_por_cien: u32) -> u32 {
@@ -182,10 +198,48 @@ impl Riel {
                 ancho: celda,
                 alto: celda,
             };
+            // La lista, debajo de la tira y centrada con ella.
+            let fila = px(FILA_LISTA);
+            let ancho_lista = ancho_tira
+                .max(px(ANCHO_LISTA))
+                .min(ancho.saturating_sub(2 * px(BORDE)));
+            let arriba_lista = marco.abajo() + px(6) as i32;
+            let caben = ((alto as i32 - arriba_lista - px(BORDE) as i32 - 2 * relleno as i32).max(0)
+                as u32
+                / fila) as usize;
+            let n = cuantas.min(caben);
+            let lista = (n > 0).then(|| Rect {
+                x: (ancho as i32 - ancho_lista as i32) / 2,
+                y: arriba_lista,
+                ancho: ancho_lista,
+                alto: n as u32 * fila + 2 * relleno,
+            });
+            let filas = lista
+                .map(|l| {
+                    (0..n as u32)
+                        .map(|i| {
+                            let f = Rect {
+                                x: l.x + relleno as i32,
+                                y: l.y + (relleno + i * fila) as i32,
+                                ancho: l.ancho - 2 * relleno,
+                                alto: fila,
+                            };
+                            let quitar = Rect {
+                                x: f.derecha() - fila as i32,
+                                ancho: fila,
+                                ..f
+                            };
+                            (f, quitar)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             Tira {
                 marco,
                 celdas: (0..emojis as u32).map(celda_en).collect(),
                 cerrar: celda_en(emojis as u32),
+                lista,
+                filas,
             }
         });
         Riel {
@@ -208,6 +262,17 @@ impl Riel {
             }
             if t.cerrar.contiene(p) {
                 return DestinoRiel::CerrarTira;
+            }
+            for (i, (fila, quitar)) in t.filas.iter().enumerate() {
+                if quitar.contiene(p) {
+                    return DestinoRiel::QuitarMarca(i);
+                }
+                if fila.contiene(p) {
+                    return DestinoRiel::IrAMarca(i);
+                }
+            }
+            if t.lista.is_some_and(|l| l.contiene(p)) {
+                return DestinoRiel::Hueco;
             }
             if t.marco.contiene(p) {
                 return DestinoRiel::Hueco;
@@ -259,6 +324,38 @@ mod pruebas {
 
     fn riel(cuantas: usize, tira: bool) -> Riel {
         Riel::colocar(1600, 900, 100, cuantas, tira, 12, 60)
+    }
+
+    #[test]
+    fn la_lista_de_la_tira_lleva_a_cada_marca_y_la_quita() {
+        let r = riel(3, true);
+        let t = r.tira.as_ref().unwrap();
+        let l = t.lista.unwrap();
+        assert!(l.y >= t.marco.abajo(), "debajo de la tira");
+        assert_eq!(t.filas.len(), 3);
+        let centro = |c: Rect| Punto {
+            x: c.x + c.ancho as i32 / 2,
+            y: c.y + c.alto as i32 / 2,
+        };
+        for (i, (fila, quitar)) in t.filas.iter().enumerate() {
+            assert_eq!(
+                r.destino(Punto {
+                    x: fila.x + 10,
+                    y: centro(*fila).y
+                }),
+                DestinoRiel::IrAMarca(i)
+            );
+            assert_eq!(r.destino(centro(*quitar)), DestinoRiel::QuitarMarca(i));
+            assert!(quitar.derecha() <= fila.derecha() && l.contiene(centro(*quitar)));
+        }
+        // Casos negativos: sin marcas no hay lista; con la tira cerrada, tampoco.
+        assert!(riel(0, true).tira.unwrap().lista.is_none());
+        assert!(riel(3, false).tira.is_none());
+        // En una ventana baja, las que caben y sin salirse.
+        let bajo = Riel::colocar(1600, 260, 100, 24, true, 12, 60);
+        let t = bajo.tira.unwrap();
+        assert!(!t.filas.is_empty() && t.filas.len() < 24);
+        assert!(t.lista.unwrap().abajo() <= 260);
     }
 
     #[test]

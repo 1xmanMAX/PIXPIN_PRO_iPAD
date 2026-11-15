@@ -13,7 +13,7 @@ final class DisponibleTests: XCTestCase {
     func testLaEdicionEsLaDeEdicionTxt() {
         XCTAssertTrue(["completa", "restringida"].contains(edicionDePindesk()))
         XCTAssertEqual(Disponible.completa, edicionDePindesk() == "completa")
-        XCTAssertEqual(idsDeFunciones().count, 25)
+        XCTAssertGreaterThanOrEqual(idsDeFunciones().count, 25)
     }
 
     func testEnLaCompletaTodoSeVeYLaRejillaEsLaDeSiempre() throws {

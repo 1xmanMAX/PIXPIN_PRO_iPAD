@@ -1,0 +1,21 @@
+[package]
+name = "lector-cad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Lector de planos DWG (R13 a 2018+) y DXF (ASCII y binario, R12 a 2018+), sin unsafe."
+
+[features]
+default = []
+# El modelo se puede pasar a JSON (lo usa lector-cad-ffi para lc_to_json).
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+
+[[bench]]
+name = "lectura"
+harness = false

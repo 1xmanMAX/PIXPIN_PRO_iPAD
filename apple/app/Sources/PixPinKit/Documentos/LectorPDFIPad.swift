@@ -98,6 +98,8 @@ final class ModeloLectorIPad: ObservableObject {
     @Published var nota: String?
 
     var anotando: Bool { herramienta != "leer" }
+    /// El tipo de pegatina elegido en el riel: el siguiente toque la pega.
+    @Published var pegatinaPorPoner: String?
 
     /// El nombre con la hoja que se ve: «Tema 3 · 4/20» (como Windows).
     var titulo: String {
@@ -326,7 +328,23 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         DocumentosDelIPad.activar()
     }
 
+    /// Las pegatinas de comentario (solo leyendo; `PegatinasDelLectorIPad`).
+    let pegatinas = CapaPegatinasIPad()
+
+    /// «💬» del riel: el siguiente toque leyendo pega una de `tipo`.
+    func ponerPegatina(_ tipo: String?) {
+        pegatinas.porPoner = tipo
+        modelo.pegatinaPorPoner = tipo
+    }
+
     private func montar() {
+        pegatinas.nucleo = nucleo
+        pegatinas.ruta = { [weak self] in self?.url.path ?? "" }
+        pegatinas.leyendo = { [weak self] in
+            guard let self else { return false }
+            return !self.modelo.anotando && !self.marcos.activo && !self.cerrado
+        }
+        pegatinas.alPoner = { [weak self] in self?.modelo.pegatinaPorPoner = nil }
         vistaPDF.displayMode = .singlePageContinuous
         vistaPDF.displayDirection = .vertical
         vistaPDF.displaysPageBreaks = true
@@ -470,6 +488,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         let auto = vistaPDF.autoScales, escala = vistaPDF.scaleFactor
         hojas = [:]
         vistaPDF.document = nuevo
+        pegatinas.montar(en: vistaPDF)
         vistaPDF.autoScales = auto
         if !auto { vistaPDF.scaleFactor = escala }
         if let p = nuevo.page(at: min(i, nuevo.pageCount - 1)) { vistaPDF.go(to: p) }
@@ -525,6 +544,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private func poner(_ doc: PDFDocument, lectura: LecturaDocumento) {
         TonosDeDocumentos.compartidos.poner(tono, a: doc)
         vistaPDF.document = doc
+        pegatinas.montar(en: vistaPDF)
         modelo.paginas = doc.pageCount
         ponerMargenes()
         actualizarGestos()
@@ -797,6 +817,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         hojas = [:]
         vistaPDF.document = nil
         vistaPDF.document = doc
+        pegatinas.montar(en: vistaPDF)
         vistaPDF.autoScales = auto
         if !auto { vistaPDF.scaleFactor = escala }
         if let destino { vistaPDF.go(to: destino) }
@@ -1243,6 +1264,9 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// Mira (en la cola de guardar) si la tinta de alguna hoja abierta
     /// cambio en el disco; las que no tienen nada a medias se releen.
     private func mirarElDisco() {
+        // Las pegatinas que llegan de otro aparato.
+        pegatinas.recargar(sinPrisa: true)
+        pegatinas.setNeedsDisplay()
         guard !editores.isEmpty else { return }
         let abiertas = editores.mapValues { $0.ruta() }
         let alDia = self.alDia
@@ -1503,6 +1527,8 @@ extension ControladorLectorIPad {
 
     /// ⇧⌘S: el original y, si tiene tinta, «<nombre> (anotado).pdf».
     func compartir() {
+        // Lo descifrado de un archivo con contrasena no sale (`ConClaveIPad`).
+        if ConClave.noDeja(url) { return }
         var cosas: [Any] = [url]
         let anotado = hayTinta ? pdfConTinta() : nil
         if let anotado { cosas.append(anotado) }
@@ -1512,6 +1538,7 @@ extension ControladorLectorIPad {
     /// ⌘P: con lo anotado encima. Con marcos, se imprimen ellos en grupo
     /// (una hoja por marco), como Windows.
     func imprimir() {
+        if ConClave.noDeja(url) { return }
         guard let doc = vistaPDF.document else { return }
         let titulo = url.deletingPathExtension().lastPathComponent
         let anotado = hayTinta ? pdfConTinta() : nil

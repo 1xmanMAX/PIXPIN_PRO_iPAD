@@ -31,8 +31,9 @@ use crate::vector::Punto2;
 pub const ANCHO_DE_LA_HOJA: f32 = 820.0;
 
 /// El hueco entre dos hojas seguidas. Lo justo para que se lean como dos y no
-/// como una.
-pub const HUECO_ENTRE_HOJAS: f32 = 60.0;
+/// como una: unos 6 mm de un A4, como el visor de PDF de cualquier telefono
+/// (Android 0.214, el usuario las queria «un poco mas juntas»; eran 60).
+pub const HUECO_ENTRE_HOJAS: f32 = 24.0;
 
 /// El paso de la pauta impresa, el mismo que el de la cuadricula del lienzo.
 pub const PASO_DE_LA_PAUTA: f32 = 20.0;
@@ -151,12 +152,29 @@ pub fn rayas_de_la_pauta(hoja: &Elemento, paso: f32) -> Vec<(Punto2, Punto2)> {
 }
 
 /// Lo que hay que pintar de la hoja **antes** de su contenido: el papel y su
-/// pauta.
+/// pauta, como al exportar (papel blanco, la pauta entera y de dia).
 ///
 /// Va antes y no despues por lo obvio: el papel debajo de lo escrito. Un
 /// marco sin `papel` no devuelve nada, que es como se comportaba hasta ahora y
 /// como tiene que seguir comportandose un marco que solo agrupa laminas.
 pub fn ordenes_del_papel(e: &Elemento) -> Vec<Orden> {
+    ordenes_del_papel_con(e, f32::INFINITY, ColorRgba::opaco(1.0, 1.0, 1.0), None)
+}
+
+/// **El papel de una hoja en pantalla** (Android 0.209–0.214, el cuaderno):
+/// del color del papel del lienzo (`papel`; de noche, sus rayas de noche),
+/// con la pauta de su tipo (`pautas_de_hoja`) al detalle del aumento `zoom`
+/// —las rayas miden lo mismo en pixeles a cualquier aumento; con
+/// `f32::INFINITY`, todo y en unidades de la escena, como al exportar— y,
+/// si se da, su folio («3») abajo en el centro, en un gris que se lee de dia
+/// y de noche.
+pub fn ordenes_del_papel_con(
+    e: &Elemento,
+    zoom: f32,
+    papel: ColorRgba,
+    folio: Option<&str>,
+) -> Vec<Orden> {
+    use crate::pautas_de_hoja::{ClaseRaya, pauta_de_la_hoja};
     if !es_marco(e) || e.extras.papel.is_none() {
         return Vec::new();
     }
@@ -168,25 +186,128 @@ pub fn ordenes_del_papel(e: &Elemento) -> Vec<Orden> {
             Punto2::nuevo(x2, y2),
             Punto2::nuevo(x1, y2),
         ],
-        // Papel blanco y opaco: una hoja translucida sobre el lienzo no es una
-        // hoja, y lo que la hoja promete es que lo de debajo no se ve.
-        color: ColorRgba::opaco(1.0, 1.0, 1.0),
+        // Opaco: una hoja translucida sobre el lienzo no es una hoja, y lo
+        // que la hoja promete es que lo de debajo no se ve.
+        color: ColorRgba { a: 1.0, ..papel },
     }];
-    let tinta = ColorRgba {
-        a: OPACIDAD_DE_LA_PAUTA,
-        ..e.trazo
+    let noche = (0.2126 * papel.r + 0.7152 * papel.g + 0.0722 * papel.b) < 0.5;
+    let px = if zoom.is_finite() && zoom > 0.0 {
+        1.0 / zoom
+    } else {
+        1.0
     };
-    for (a, b) in rayas_de_la_pauta(e, PASO_DE_LA_PAUTA) {
+    let tinta = |clase: ClaseRaya| {
+        let c = clase.color(noche);
+        ColorRgba::opaco(
+            ((c >> 16) & 0xFF) as f32 / 255.0,
+            ((c >> 8) & 0xFF) as f32 / 255.0,
+            (c & 0xFF) as f32 / 255.0,
+        )
+    };
+    let dentro = |a: (f64, f64), b: (f64, f64)| recortar(a, b, (x1, y1, x2, y2));
+    for r in pauta_de_la_hoja(e, zoom as f64) {
+        let color = tinta(r.clase);
+        let estilo = if r.clase == ClaseRaya::Guia {
+            crate::elemento::EstiloTrazo::Discontinuo
+        } else {
+            crate::elemento::EstiloTrazo::Solido
+        };
+        if r.clase == ClaseRaya::Punto {
+            // Un punto es un segmento de largo cero: con el extremo redondo
+            // de Direct2D sale el redondel.
+            let p = Punto2::nuevo(r.a.0 as f32, r.a.1 as f32);
+            salida.push(Orden::Polilinea {
+                puntos: vec![p, p],
+                color,
+                grosor: 2.4 * px,
+                estilo,
+            });
+            continue;
+        }
+        let grosor = r.clase.grosor() * px;
+        if r.radio > 0.0 {
+            // Un circulo (el papel polar), en tramos y sin salirse de la hoja.
+            const LADOS: usize = 96;
+            let punto = |i: usize| {
+                let t = i as f64 / LADOS as f64 * std::f64::consts::TAU;
+                (r.a.0 + r.radio * t.cos(), r.a.1 + r.radio * t.sin())
+            };
+            for i in 0..LADOS {
+                if let Some((a, b)) = dentro(punto(i), punto(i + 1)) {
+                    salida.push(Orden::Polilinea {
+                        puntos: vec![a, b],
+                        color,
+                        grosor,
+                        estilo,
+                    });
+                }
+            }
+            continue;
+        }
         salida.push(Orden::Polilinea {
-            // Un punto se pinta como un segmento de largo cero; con el
-            // extremo redondo de Direct2D sale el redondel que toca.
-            puntos: vec![a, b],
-            color: tinta,
-            grosor: 1.0,
-            estilo: crate::elemento::EstiloTrazo::Solido,
+            puntos: vec![
+                Punto2::nuevo(r.a.0 as f32, r.a.1 as f32),
+                Punto2::nuevo(r.b.0 as f32, r.b.1 as f32),
+            ],
+            color,
+            grosor,
+            estilo,
+        });
+    }
+    if let Some(n) = folio {
+        // El folio de un cuaderno: pequeno y gris, abajo en el centro. Un
+        // gris que se lee sobre la hoja de dia y de noche (Android c146f643:
+        // el de la pauta se quedaba por debajo de 3:1 sobre blanco, y negro
+        // sobre oscuro no se leia).
+        let tam = 11.0 * px;
+        let ancho = tam * 0.6 * n.chars().count() as f32;
+        let gris = if noche { 0xAEB6C2u32 } else { 0x6B7280 };
+        salida.push(Orden::Texto {
+            texto: n.to_string(),
+            x: (x1 + x2) / 2.0 - ancho / 2.0,
+            y: y2 - 18.0 * px - tam,
+            tam,
+            familia: crate::texto::FAMILIA_DEL_SISTEMA.to_string(),
+            color: ColorRgba::opaco(
+                ((gris >> 16) & 0xFF) as f32 / 255.0,
+                ((gris >> 8) & 0xFF) as f32 / 255.0,
+                (gris & 0xFF) as f32 / 255.0,
+            ),
+            ancho_max: crate::texto::SIN_PARTIR,
+            negrita: false,
+            cursiva: false,
         });
     }
     salida
+}
+
+/// El tramo de `a` a `b` que cae dentro de `caja` (Liang–Barsky).
+fn recortar(a: (f64, f64), b: (f64, f64), caja: (f32, f32, f32, f32)) -> Option<(Punto2, Punto2)> {
+    let (cx1, cy1, cx2, cy2) = (caja.0 as f64, caja.1 as f64, caja.2 as f64, caja.3 as f64);
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let p = [-dx, dx, -dy, dy];
+    let q = [a.0 - cx1, cx2 - a.0, a.1 - cy1, cy2 - a.1];
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for i in 0..4 {
+        if p[i].abs() < 1e-12 {
+            if q[i] < 0.0 {
+                return None;
+            }
+        } else {
+            let r = q[i] / p[i];
+            if p[i] < 0.0 {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+        }
+    }
+    (t1 > t0).then(|| {
+        (
+            Punto2::nuevo((a.0 + t0 * dx) as f32, (a.1 + t0 * dy) as f32),
+            Punto2::nuevo((a.0 + t1 * dx) as f32, (a.1 + t1 * dy) as f32),
+        )
+    })
 }
 
 /// La hoja que **contiene** a un punto, si alguna. Es lo que decide en que
@@ -444,18 +565,42 @@ mod pruebas {
         // transparente: pintarle papel blanco taparia el dibujo de debajo.
         let sin = hoja(1, 0.0, None, PautaHoja::Rayada);
         assert!(ordenes_del_papel(&sin).is_empty(), "sin papel no hay hoja");
-        let con = hoja(1, 0.0, Some(TamanoPapel::A4), PautaHoja::Rayada);
+        let mut con = hoja(1, 0.0, Some(TamanoPapel::A4), PautaHoja::Rayada);
+        con.ancho = ANCHO_DE_LA_HOJA;
+        con.alto = ANCHO_DE_LA_HOJA * TamanoPapel::A4.proporcion();
         let o = ordenes_del_papel(&con);
         assert!(
             matches!(o.first(), Some(Orden::Relleno { .. })),
             "el papel va primero, debajo de todo"
         );
-        assert_eq!(o.len(), 1 + 6, "el papel y sus seis rayas");
-        // Y la pauta va tenue: si compitiera con lo escrito seria ruido.
+        // Renglones de 8 mm con su margen rojo: mas de treinta rayas.
+        assert!(o.len() > 30, "{} ordenes", o.len());
+        // Y la pauta va tenue, en el azul grisaceo del papel de cuaderno.
         let Orden::Polilinea { color, .. } = &o[1] else {
             panic!("raya esperada");
         };
-        assert_eq!(color.a, OPACIDAD_DE_LA_PAUTA);
+        assert!(color.r > 0.7 && color.b > color.r, "{color:?}");
+    }
+
+    #[test]
+    fn de_noche_la_hoja_es_del_papel_del_lienzo_y_el_folio_se_lee() {
+        let mut h = hoja(1, 0.0, Some(TamanoPapel::A4), PautaHoja::Cuadros);
+        h.ancho = ANCHO_DE_LA_HOJA;
+        h.alto = ANCHO_DE_LA_HOJA * TamanoPapel::A4.proporcion();
+        let pizarra = ColorRgba::opaco(0.07, 0.07, 0.07);
+        let o = ordenes_del_papel_con(&h, 1.0, pizarra, Some("3"));
+        let Orden::Relleno { color, .. } = &o[0] else {
+            panic!("papel");
+        };
+        assert_eq!(*color, pizarra);
+        let Some(Orden::Texto { texto, color, .. }) = o.last() else {
+            panic!("folio");
+        };
+        assert_eq!(texto, "3");
+        assert!(color.r > 0.6, "claro sobre la hoja oscura: {color:?}");
+        // De lejos, menos rayas (solo las fuertes).
+        let lejos = ordenes_del_papel_con(&h, 0.15, pizarra, None);
+        assert!(lejos.len() < o.len());
     }
 
     #[test]

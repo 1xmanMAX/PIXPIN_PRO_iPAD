@@ -1,7 +1,9 @@
 //! **Cronogramas y presupuestos de obra, leidos y pasados a pagina.**
 //!
 //! Puerto de Android v0.181.0 (d891e2ca: `motor/CronogramaDeObra.kt`,
-//! `motor/Presupuesto.kt`, `motor/ObraAPagina.kt` y `ObraTest.kt`):
+//! `motor/Presupuesto.kt`, `motor/ObraAPagina.kt` y `ObraTest.kt`), con lo
+//! de v0.183.0 (3a4d5fcf: la Gantt con una barra al final y el BC3 segun la
+//! norma FIEBDC-3/2024, `Bc3NormaTest.kt`):
 //!
 //! - [`cronograma`]: Primavera P6 (`.xer`) y MS Project en XML (MSPDI), con
 //!   su EDT, fechas, duraciones, avance, predecesoras, holgura, costo, hitos
@@ -14,10 +16,16 @@
 //!
 //! Crate puro: no sabe de Windows. La app lo abre en el visor de paginas
 //! (`apps/pindesk/src/visor_obra.rs`).
+//!
+//! Los originales de MS Project (`.mpp`, `.mpt`, `.mpx`) los lee
+//! [`lector_project`], con `lector-project`, la libreria propia (la misma de
+//! Android, enlazada; `docs/lector-project.md`). [`leer`] los deja a ese
+//! modulo ([`NoSeLee::Mpp`]).
 
 pub mod cronograma;
 pub mod fecha;
 pub mod juego;
+pub mod lector_project;
 pub mod pagina;
 pub mod presupuesto;
 
@@ -34,7 +42,8 @@ pub enum NoSeLee {
     XmlIlegible,
     /// Un XML de Project sin tareas.
     XmlSinTareas,
-    /// El `.mpp` binario: hace falta guardarlo como XML.
+    /// Un original de MS Project (`.mpp`, `.mpt`, `.mpx`): no lo lee
+    /// [`leer`] sino [`lector_project::leer`].
     Mpp,
     /// Un BC3 sin raiz (un codigo que acabe en `##`).
     Bc3SinRaiz,
@@ -60,7 +69,9 @@ impl NoSeLee {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Obra {
     Cronograma(Proyecto),
-    Presupuesto(Presupuesto),
+    /// En caja: con el numero de certificacion y el total del archivo es
+    /// mucho mas grande que un cronograma.
+    Presupuesto(Box<Presupuesto>),
 }
 
 /// La extension en minusculas, sin el punto (vacia si no hay).
@@ -71,10 +82,11 @@ pub fn extension(nombre: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Si es un cronograma por su extension (`esCronograma`: tambien el `.mpp`
-/// y el `.mpx`, que aun no se leen).
+/// Si es un cronograma por su extension (`esCronograma`: tambien los
+/// originales de MS Project, `.mpp`, `.mpt` y `.mpx`, que lee
+/// [`lector_project`]).
 pub fn es_cronograma(nombre: &str) -> bool {
-    matches!(extension(nombre).as_str(), "xer" | "mpp" | "mpx")
+    matches!(extension(nombre).as_str(), "xer" | "mpp" | "mpt" | "mpx")
 }
 
 /// Si es un presupuesto BC3.
@@ -96,10 +108,10 @@ pub fn es_xml_de_project(cabeza: &[u8]) -> bool {
 /// **Lee** un cronograma o un presupuesto por su nombre.
 pub fn leer(bytes: &[u8], nombre: &str) -> Result<Obra, NoSeLee> {
     match extension(nombre).as_str() {
-        "bc3" => presupuesto::leer(bytes).map(Obra::Presupuesto),
+        "bc3" => presupuesto::leer(bytes).map(|p| Obra::Presupuesto(Box::new(p))),
         "xer" => cronograma::xer_de_bytes(bytes, nombre).map(Obra::Cronograma),
         "xml" => cronograma::mspdi(bytes, nombre).map(Obra::Cronograma),
-        "mpp" | "mpx" => Err(NoSeLee::Mpp),
+        "mpp" | "mpt" | "mpx" => Err(NoSeLee::Mpp),
         _ => Err(NoSeLee::NoEsDeObra),
     }
 }

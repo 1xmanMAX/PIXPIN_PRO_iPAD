@@ -1,0 +1,13 @@
+[package]
+name = "lifc-dump"
+description = "Volcado, tiempos y comparacion de lector-ifc."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+lector-ifc = { path = "../lector-ifc", features = ["serde"] }
+serde_json = "1"

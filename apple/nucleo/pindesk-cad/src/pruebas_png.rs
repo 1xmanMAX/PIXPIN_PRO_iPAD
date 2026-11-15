@@ -34,15 +34,118 @@ fn rgb(c: u32) -> [u8; 3] {
 impl Lienzo {
     /// `centro` y `ancho` en coordenadas del plano (absolutas).
     pub fn nuevo(m: &Modelo, centro: [f64; 2], ancho: f64, w: usize, h: usize) -> Lienzo {
+        Lienzo::con_origen(m.origen, centro, ancho, w, h)
+    }
+
+    /// Como [`Lienzo::nuevo`], para lo que va respecto a `origen`.
+    pub fn con_origen(
+        origen: [f64; 2],
+        centro: [f64; 2],
+        ancho: f64,
+        w: usize,
+        h: usize,
+    ) -> Lienzo {
         let upp = ancho / w as f64;
         Lienzo {
             w,
             h,
             px: vec![[255, 255, 255, 255]; w * h],
-            x0: centro[0] - m.origen[0] - ancho / 2.0,
-            y0: centro[1] - m.origen[1] - upp * h as f64 / 2.0,
+            x0: centro[0] - origen[0] - ancho / 2.0,
+            y0: centro[1] - origen[1] - upp * h as f64 / 2.0,
             upp,
         }
+    }
+
+    /// **El teselado de `lector-cad`** (polilineas y rellenos en el mundo;
+    /// sin letras, que la libreria solo coloca). Para comparar con lo que
+    /// pinta el visor y para ver los niveles de detalle. Pinta lo que se
+    /// veria con `detalle` (quieto o moviendose) a esta escala.
+    pub fn pintar_teselado(
+        &mut self,
+        t: &lector_cad::teselar::Teselado,
+        detalle: &lector_cad::teselar::Detalle,
+    ) {
+        use lector_cad::teselar::COLOR_7;
+        let color = |c: u32| {
+            if c & COLOR_7 != 0 {
+                crate::convertir::COLOR_7
+            } else {
+                crate::convertir::de_rgb(c)
+            }
+        };
+        let vista = lector_cad::Caja {
+            min: [self.x0, self.y0],
+            max: [
+                self.x0 + self.upp * self.w as f64,
+                self.y0 + self.upp * self.h as f64,
+            ],
+        };
+        let px_por_unidad = 1.0 / self.upp;
+        let f = |p: &[f64; 2]| [p[0] as f32, p[1] as f32];
+        // Los rellenos de un mismo grupo van juntos (par-impar: los huecos).
+        type Anillos = Vec<Vec<[f64; 2]>>;
+        let mut grupos: std::collections::BTreeMap<u32, (u32, Anillos)> = Default::default();
+        for tr in t.visibles(&vista, px_por_unidad, detalle) {
+            let e = t.estilo_de(tr);
+            if e.relleno {
+                let g = grupos.entry(tr.grupo).or_insert((e.color, Vec::new()));
+                g.1.push(t.puntos_de(tr).to_vec());
+            }
+        }
+        for (c, anillos) in grupos.values() {
+            let (p, i) = crate::relleno::rellenar(anillos);
+            for k in i.chunks_exact(3) {
+                let (a, b, cc) = (p[k[0] as usize], p[k[1] as usize], p[k[2] as usize]);
+                self.triangulo(f(&a), f(&b), f(&cc), color(*c), 1.0);
+                self.triangulo(f(&a), f(&cc), f(&b), color(*c), 1.0);
+            }
+        }
+        for tr in t.visibles(&vista, px_por_unidad, detalle) {
+            let (e, puntos) = (t.estilo_de(tr), t.puntos_de(tr));
+            if e.relleno {
+                continue;
+            }
+            for w in puntos.windows(2) {
+                self.raya(f(&w[0]), f(&w[1]), color(e.color));
+            }
+            if tr.cerrado
+                && let (Some(a), Some(b)) = (puntos.last(), puntos.first())
+            {
+                self.raya(f(a), f(b), color(e.color));
+            }
+        }
+    }
+
+    /// Cuantos pixeles tienen algo (no son el blanco del fondo).
+    pub fn con_tinta(&self) -> usize {
+        self.px.iter().filter(|p| p[..3] != [255, 255, 255]).count()
+    }
+
+    /// De los pixeles con algo en `self`, cuantos tienen algo en `otro` a
+    /// `radio` pixeles o menos (0 a 1).
+    pub fn cubierto_por(&self, otro: &Lienzo, radio: i64) -> f64 {
+        let tinta = |l: &Lienzo, x: i64, y: i64| {
+            x >= 0
+                && y >= 0
+                && (x as usize) < l.w
+                && (y as usize) < l.h
+                && l.px[y as usize * l.w + x as usize][..3] != [255, 255, 255]
+        };
+        let (mut n, mut si) = (0usize, 0usize);
+        for y in 0..self.h as i64 {
+            for x in 0..self.w as i64 {
+                if !tinta(self, x, y) {
+                    continue;
+                }
+                n += 1;
+                let cerca = (-radio..=radio)
+                    .any(|dy| (-radio..=radio).any(|dx| tinta(otro, x + dx, y + dy)));
+                if cerca {
+                    si += 1;
+                }
+            }
+        }
+        if n == 0 { 1.0 } else { si as f64 / n as f64 }
     }
 
     pub fn a_pixel(&self, p: [f32; 2]) -> [f64; 2] {
@@ -175,6 +278,7 @@ impl Lienzo {
         }
     }
 
+    #[cfg(any(test, feature = "pintar-png"))]
     pub fn guardar(&self, ruta: &str) {
         let f = std::fs::File::create(ruta).unwrap();
         let mut e = png::Encoder::new(std::io::BufWriter::new(f), self.w as u32, self.h as u32);
@@ -186,6 +290,7 @@ impl Lienzo {
 }
 
 /// Pinta un modelo a PNG (para las pruebas de cada arreglo).
+#[cfg(any(test, feature = "pintar-png"))]
 pub fn pintar_a_png(m: &Modelo, centro: [f64; 2], ancho: f64, ruta: &str) {
     let mut l = Lienzo::nuevo(m, centro, ancho, 1000, 750);
     l.pintar(m);
@@ -232,7 +337,7 @@ fn pintar_vista() {
 #[test]
 #[ignore = "vuelca las entidades de PINDESK_CAD_PLANO en PINDESK_CAD_CAJA"]
 fn volcar_zona() {
-    use opencadcodec::entities::EntityType;
+    use lector_cad::{Borde, Forma};
     let plano = std::env::var("PINDESK_CAD_PLANO").unwrap();
     let c: Vec<f64> = std::env::var("PINDESK_CAD_CAJA")
         .unwrap()
@@ -242,50 +347,109 @@ fn volcar_zona() {
     let dentro = |x: f64, y: f64| x >= c[0] && x <= c[2] && y >= c[1] && y <= c[3];
     let doc = crate::leer::leer(std::path::Path::new(&plano)).unwrap();
     let largo = std::env::var("PINDESK_CAD_LARGO").map_or(600, |v| v.parse().unwrap_or(600));
-    for e in doc.model_space_entities() {
-        let pts: Vec<(f64, f64)> = match e {
-            EntityType::Line(l) => vec![(l.start.x, l.start.y), (l.end.x, l.end.y)],
-            EntityType::LwPolyline(p) => p
-                .vertices
-                .iter()
-                .map(|v| (v.location.x, v.location.y))
-                .collect(),
-            EntityType::Polyline2D(p) => p
-                .vertices
-                .iter()
-                .map(|v| (v.location.x, v.location.y))
-                .collect(),
-            EntityType::Solid(s) => vec![
-                (s.first_corner.x, s.first_corner.y),
-                (s.fourth_corner.x, s.fourth_corner.y),
+    for e in doc.modelo() {
+        let pts: Vec<(f64, f64)> = match &e.forma {
+            Forma::Linea { a, b } => vec![(a[0], a[1]), (b[0], b[1])],
+            Forma::Polilinea { vertices, .. } => {
+                vertices.iter().map(|v| (v.p[0], v.p[1])).collect()
+            }
+            Forma::Solido(s) => vec![
+                (s.esquinas[0][0], s.esquinas[0][1]),
+                (s.esquinas[3][0], s.esquinas[3][1]),
             ],
-            EntityType::Insert(i) => vec![(i.insert_point.x, i.insert_point.y)],
-            EntityType::Text(t) => vec![(t.insertion_point.x, t.insertion_point.y)],
-            EntityType::MText(t) => vec![(t.insertion_point.x, t.insertion_point.y)],
-            EntityType::Hatch(h) => h
-                .paths
+            Forma::Insercion(i) => vec![(i.pos[0], i.pos[1])],
+            Forma::Texto(t) => vec![(t.pos[0], t.pos[1])],
+            Forma::TextoM(t) => vec![(t.pos[0], t.pos[1])],
+            Forma::Sombreado(h) => h
+                .contornos
                 .iter()
-                .flat_map(|p| p.edges.iter())
+                .flat_map(|p| p.bordes.iter())
                 .filter_map(|b| match b {
-                    opencadcodec::entities::BoundaryEdge::Line(l) => Some((l.start.x, l.start.y)),
-                    opencadcodec::entities::BoundaryEdge::Polyline(p) => {
-                        p.vertices.first().map(|v| (v.x, v.y))
-                    }
+                    Borde::Linea { a, .. } => Some((a[0], a[1])),
+                    Borde::Polilinea { vertices, .. } => vertices.first().map(|v| (v[0], v[1])),
                     _ => None,
                 })
                 .collect(),
-            EntityType::Circle(k) => vec![(k.center.x, k.center.y)],
-            EntityType::Arc(k) => vec![(k.center.x, k.center.y)],
+            Forma::Circulo { centro, .. } | Forma::Arco { centro, .. } => {
+                vec![(centro[0], centro[1])]
+            }
             _ => vec![],
         };
         if pts.iter().any(|p| dentro(p.0, p.1)) {
             let mut s = format!("{e:?}");
             s.truncate(largo);
-            println!(
-                "{} {} :: {s}\n",
-                e.as_entity().entity_type(),
-                e.common().layer
-            );
+            println!("{} {} :: {s}\n", e.tipo(), doc.capa_de(e).nombre);
         }
     }
+}
+
+/// Donde dejar los PNG de las pruebas: `PINDESK_CAD_PNG_CARPETA` (para
+/// mirarlos) o la carpeta temporal.
+#[cfg(test)]
+fn carpeta_png() -> std::path::PathBuf {
+    let d = std::env::var_os("PINDESK_CAD_PNG_CARPETA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("pindesk-cad-png"));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// **El teselado de `lector-cad` dibuja lo mismo que el visor**: la planta
+/// de muestra pintada de las dos maneras (sin letras: la libreria no las
+/// dibuja), y lo que pinta la libreria cae donde pinta el visor. Y sus
+/// niveles de detalle: mientras se mueve se pinta menos, quieto lo mismo.
+#[test]
+fn el_teselado_de_la_libreria_dibuja_lo_mismo_que_el_visor() {
+    use lector_cad::teselar::{Detalle, Niveles, OpcionesTeselado, teselar};
+    let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("muestras")
+        .join("planta-2000.dxf");
+    let d = crate::leer::leer(&ruta).unwrap();
+    let (m, _) = crate::convertir::Convertidor::nuevo(&d).convertir();
+    let (centro, ancho) = ([3000.0, 1800.0], 7200.0);
+    let carpeta = carpeta_png();
+    let mut visor = Lienzo::nuevo(&m, centro, ancho, 1000, 750);
+    {
+        // Sin las letras, para comparar con la libreria.
+        let mut sin_letras = m.clone();
+        sin_letras.letras.clear();
+        visor.pintar(&sin_letras);
+    }
+    visor.guardar(carpeta.join("planta-visor.png").to_str().unwrap());
+
+    let fino = teselar(&d, &OpcionesTeselado::default());
+    assert!(fino.sin_dibujar.is_empty(), "{:?}", fino.sin_dibujar);
+    let mut libreria = Lienzo::con_origen([0.0, 0.0], centro, ancho, 1000, 750);
+    libreria.pintar_teselado(&fino, &Detalle::QUIETO);
+    libreria.guardar(carpeta.join("planta-teselado.png").to_str().unwrap());
+
+    let (a, b) = (visor.con_tinta(), libreria.con_tinta());
+    assert!(a > 5_000 && b > 5_000, "{a} {b}");
+    // Lo de la libreria cae donde pinta el visor (con dos pixeles de margen:
+    // las curvas se trocean distinto). Al reves no se compara: el visor
+    // rellena la trama en tenue y la libreria raya sus lineas.
+    let cubierto = libreria.cubierto_por(&visor, 2);
+    assert!(
+        cubierto > 0.97,
+        "solo {cubierto:.3} de la libreria cae en el visor"
+    );
+
+    // Los niveles de detalle: mas ligeros, la misma caja.
+    let niveles = Niveles::nuevo(fino.clone(), 4);
+    assert_eq!(niveles.niveles.len(), 4);
+    let px_por_unidad = 1000.0 / ancho;
+    let quieto = niveles.para(px_por_unidad, false);
+    let moviendo = niveles.para(px_por_unidad, true);
+    assert!(moviendo.puntos() <= quieto.puntos());
+    assert_eq!(quieto.caja, fino.caja);
+    let mut mov = Lienzo::con_origen([0.0, 0.0], centro, ancho, 1000, 750);
+    mov.pintar_teselado(moviendo, &Detalle::de(true, 3));
+    mov.guardar(carpeta.join("planta-moviendo.png").to_str().unwrap());
+    // Moviendose se pinta menos, pero lo que se pinta es lo de quieto.
+    let (q, mv) = (libreria.con_tinta(), mov.con_tinta());
+    assert!(mv <= q, "{mv} {q}");
+    assert!(mov.cubierto_por(&libreria, 2) > 0.97);
+    // Y lo grande (los muros, la cota) sigue: mas de la mitad de la tinta.
+    assert!(mv * 2 > q, "{mv} {q}");
 }

@@ -173,7 +173,13 @@ public enum FilasAjustes {
     // MARK: General
 
     static var general: [FilaAjuste] {
-        [
+        // La cuenta de PinDesk (Windows 7-nov-2026, Mac b69f72b): entrar, el
+        // plan y salir. (Abrir al iniciar sesion es solo del Mac.)
+        let cuenta = FilaAjuste(id: "cuenta", seccion: .general, grupo: Lengua.t("ajustes2-g-cuenta"),
+                                titulo: Lengua.t("ajustes2-g-cuenta"), ayuda: Lengua.t("ajustes2-ayuda-cuenta-salir"),
+                                control: .vista { _ in AnyView(SeccionCuenta()) })
+        return [
+            cuenta,
             filaIdioma(Lengua.t("ajustes-idioma")),
             filaPdfAligerar(), filaPdfNivel(), filaEscala(),
             numero(.general, "Galería", "caducidad", "Días hasta borrar",
@@ -280,11 +286,38 @@ public enum FilasAjustes {
         filas.append(opcion(.voz, notas, "voz-modo", Lengua.t("ajustes-voz-modo"), Lengua.t("ajustes2-ayuda-voz-modo"),
                             \.vozModoDeIdiomas, [(Lengua.t("ajustes-voz-modo-cada-uno"), "cada_uno"),
                                                  (Lengua.t("ajustes-voz-modo-todo-en-uno"), "todo_en_uno")]))
-        return filas
+        return filas + llamada
     }
 
     static var vocesMicrosoft: Bool {
         UserDefaults.standard.object(forKey: claveVocesMicrosoft) as? Bool ?? true
+    }
+
+    /// **La llamada con IA** (Windows 488649b4, Android `OidoDeLaLlamadaCard`):
+    /// en el iPad y el iPhone (como el Mac) se oye con el reconocimiento del sistema, asi que no hay
+    /// modelos que bajar; quedan probar el microfono, la voz, interrumpir y
+    /// su sensibilidad, y las muletillas. En la seccion `[llamada]`, la de
+    /// Windows.
+    static var llamada: [FilaAjuste] {
+        let g = Lengua.t("ajustes2-g-llamada")
+        let micro = FilaAjuste(id: "llamada-micro", seccion: .voz, grupo: g, titulo: Lengua.t("ajustes2-llamada-micro"),
+                               ayuda: "Habla y mira la barra: si no se mueve, el \(esteAparato) no le da el micrófono a PinDesk (Ajustes › PinDesk › Micrófono).",
+                               control: .vista { _ in AnyView(PruebaDelMicro()) })
+        let voces = [(Lengua.t("ajustes2-llamada-voz-auto"), "")] + VocesDelMac.delIdioma().map { ($0.nombre, $0.id) }
+        return [
+            micro,
+            opcion(.voz, g, "llamada-voz", Lengua.t("ajustes2-llamada-voz"),
+                   "Las voces del \(esteAparato) van sin red; las «mejoradas» y «premium» suenan más naturales (se bajan en Ajustes › Accesibilidad › Contenido leído › Voces).",
+                   \.llamadaVoz, voces),
+            interruptor(.voz, g, "llamada-interrumpir", Lengua.t("ajustes2-llamada-interrumpir"),
+                        Lengua.t("ajustes2-ayuda-llamada-interrumpir"), \.llamadaInterrumpir),
+            opcion(.voz, g, "llamada-sensibilidad", Lengua.t("ajustes2-llamada-sensibilidad"),
+                   Lengua.t("ajustes2-ayuda-llamada-sensibilidad"), \.llamadaSensibilidad,
+                   [(Lengua.t("ajustes2-llamada-sens-baja"), UInt8(0)), (Lengua.t("ajustes2-llamada-sens-normal"), UInt8(1)),
+                    (Lengua.t("ajustes2-llamada-sens-alta"), UInt8(2))]),
+            interruptor(.voz, g, "llamada-muletillas", Lengua.t("ajustes2-llamada-muletillas"),
+                        Lengua.t("ajustes2-ayuda-llamada-muletillas"), \.llamadaMuletillas),
+        ]
     }
 
     // MARK: Asistente
@@ -380,7 +413,19 @@ public enum FilasAjustes {
                              set: { m, i in m.tema = Tema.allCases[i] }))
         tema.cambiada = { $0.tema != .sistema }
         tema.restablecerOtro = { $0.tema = .sistema }
-        return [tema]
+        // El estilo de color (Windows 1dd16971, Android 0.220): en
+        // pindesk.toml, el mismo que Windows; vale al momento.
+        let opciones = [(Lengua.t("ajustes2-estilo-clasico"), "clasico"), (Lengua.t("ajustes2-estilo-aurora"), "aurora")]
+        let estilo = toml(.apariencia, Lengua.t("ajustes2-g-tema"), "estilo-color", Lengua.t("ajustes2-estilo-color"),
+                          Lengua.t("ajustes2-ayuda-estilo-color"), \.estiloColor) { get, set in
+            .opcion(opciones.map(\.0),
+                    get: { m in opciones.firstIndex { $0.1 == get(m) } ?? 0 },
+                    set: { m, i in
+                        set(m, opciones[i].1)
+                        EstiloAurora.activo = opciones[i].1 == "aurora"
+                    })
+        }
+        return [tema, estilo]
     }
 
     static var avanzado: [FilaAjuste] {
@@ -404,17 +449,27 @@ public enum FilasAjustes {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
     }
 
-    /// Si la fila habla de `busqueda` (todas las palabras, en el titulo, la
-    /// explicacion, el grupo o la seccion).
-    public static func coincide(_ f: FilaAjuste, _ busqueda: String) -> Bool {
-        let texto = plano([f.titulo, f.ayuda, f.grupo, f.seccion.titulo].joined(separator: " "))
-        let palabras = plano(busqueda).split(whereSeparator: \.isWhitespace)
-        return !palabras.isEmpty && palabras.allSatisfy { texto.contains($0) }
+    /// **Los puntos de la fila** para `busqueda` (el buscador de Windows y
+    /// Android, `puntuar_ajuste`: sin tildes, en plural, con erratas y
+    /// sinonimos en los catorce idiomas). `nil`: no habla de eso.
+    public static func puntos(_ f: FilaAjuste, _ busqueda: String) -> UInt32? {
+        puntuarAjuste(consulta: busqueda, titulo: f.titulo,
+                      resto: "\(f.grupo) \(f.seccion.titulo)", ayuda: f.ayuda)
     }
 
-    /// Las que coinciden de TODAS las secciones, en su orden.
+    /// Si la fila habla de `busqueda`.
+    public static func coincide(_ f: FilaAjuste, _ busqueda: String) -> Bool {
+        puntos(f, busqueda) != nil
+    }
+
+    /// **Las que coinciden de TODAS las secciones, lo mejor primero** (Windows
+    /// 1d1106a6): las erratas solo si no hay nada mejor.
     public static func buscar(_ busqueda: String) -> [FilaAjuste] {
-        todas.filter { coincide($0, busqueda) }
+        let con = todas.enumerated().compactMap { i, f in puntos(f, busqueda).map { (p: $0, i: i, f: f) } }
+        let n = max(1, palabrasBuscadas(consulta: busqueda))
+        let mejor = con.map { $0.p / n }.max() ?? 0
+        let buenas = mejor >= 150 ? con.filter { $0.p / n >= 75 } : con
+        return buenas.sorted { $0.p != $1.p ? $0.p > $1.p : $0.i < $1.i }.map(\.f)
     }
 
     /// Si algo de la seccion no esta como de fabrica.

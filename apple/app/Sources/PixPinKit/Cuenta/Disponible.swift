@@ -1,6 +1,7 @@
 // **Que funciones se ven y cuales se pueden usar** (8-nov-2026), como
 // `cuenta/Disponible.kt` de Android y `pindesk-licencia` de Windows: las
-// cuentas son del nucleo (`funciones_disponibles.rs`).
+// cuentas son del nucleo (`edicion.rs` y `cuenta.rs` del Mac, con el
+// catalogo y la licencia firmados que trae la cuenta).
 //
 // - En la **edicion completa** (`apple/edicion.txt` = `completa`, la rama
 //   `claude/vibrant-gates-0lx4dc`) todo se ve y se usa.
@@ -45,6 +46,9 @@ public final class Disponible: ObservableObject {
     public static let widgets = "widgets"
     public static let jev = "jev"
     public static let comunidad = "comunidad"
+    public static let flow = "flow"
+    public static let asistenteDocumentos = "asistente.documentos"
+    public static let memoriaClases = "memoria.clases"
 
     /// Sube cuando cambia lo que se ve (la pantalla se repinta).
     @Published public private(set) var version = 0
@@ -59,12 +63,12 @@ public final class Disponible: ObservableObject {
 
     /// **Si `id` se ve.** Oculta: no sale en absoluto.
     public nonisolated static func ve(_ id: String) -> Bool {
-        completa || abiertoEnPruebas || funcionSeVeConCatalogo(id: id)
+        completa || abiertoEnPruebas || funcionSeVe(id: id)
     }
 
     /// **Si `id` se puede usar ya** (una de Pro sin Pro se ve, pero no).
     public nonisolated static func puede(_ id: String) -> Bool {
-        completa || abiertoEnPruebas || funcionSePuedeConCatalogo(id: id)
+        completa || abiertoEnPruebas || funcionSePuede(id: id)
     }
 
     /// Si es de Pro y aun no se tiene: al tocarla se ofrece Pro.
@@ -74,37 +78,27 @@ public final class Disponible: ObservableObject {
 
     private var arrancado = false
 
-    /// **Al arrancar**: lo guardado y, si esta compilacion trae servidor,
-    /// el catalogo de ahora (`GET /v1/catalogo`), como Android al abrir y
-    /// cada 6 horas.
+    /// **Al arrancar**: la cuenta (lo guardado, cifrado en el Llavero) y,
+    /// si esta compilacion trae servidor, lo nuevo (`/v1/estado` o
+    /// `/v1/catalogo`) al abrir y cada 6 horas, como Android (Mac b69f72b).
     public func arrancar(datos: URL) {
         guard !arrancado else { return }
         arrancado = true
-        guard !Self.completa else { return }
-        abrirFuncionesDisponibles(datos: datos.path)
-        version += 1
-        pedirAlServidor()
-        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
-            MainActor.assumeIsolated { Disponible.compartido.pedirAlServidor() }
+        CuentaDePinDesk.arrancarUnaVez()
+        CuentaDePinDesk.compartida.vigilar()
+        // Lo que se ve cambia con lo que llega de la cuenta.
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let n = cuentaNovedades()
+                if n != Disponible.compartido.novedades {
+                    Disponible.compartido.novedades = n
+                    Disponible.compartido.version += 1
+                }
+            }
         }
     }
 
-    /// Pide el catalogo al servidor (sin cuenta) y lo aplica si su firma cuadra.
-    public func pedirAlServidor() {
-        guard let servidor = servidorDeFunciones(),
-              let url = URL(string: servidor + "/v1/catalogo") else { return }
-        var peticion = URLRequest(url: url, timeoutInterval: 20)
-        peticion.setValue("application/json", forHTTPHeaderField: "Accept")
-        Task {
-            guard let (cuerpo, r) = try? await URLSession.shared.data(for: peticion),
-                  (r as? HTTPURLResponse)?.statusCode == 200,
-                  let texto = String(data: cuerpo, encoding: .utf8) else { return }
-            let cambio = await Task.detached(priority: .utility) {
-                recibirFuncionesDelServidor(respuesta: texto)
-            }.value
-            if cambio { version += 1 }
-        }
-    }
+    private var novedades: UInt64 = 0
 
     /// **«Función Pro»**: lo que se dice al tocar una de Pro sin tenerla.
     public static func ofrecerPro(_ id: String) {

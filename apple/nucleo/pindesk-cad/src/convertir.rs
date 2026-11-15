@@ -3,17 +3,31 @@
 //! filas y columnas de MINSERT), se trocean las curvas y se resuelven los
 //! colores (por capa, por bloque, el 7 que cambia con el fondo).
 //!
-//! Hecho a partir de como lo cuenta OpenCADStudio (su arquitectura, no su
-//! codigo) y de la especificacion DXF: el sistema de coordenadas del objeto
-//! (OCS) con su eje arbitrario, la capa «0» que hereda la del bloque, los
-//! colores *ByBlock*. Donde la libreria tiene un fallo conocido (la matriz
-//! del INSERT sin el punto base, el MINSERT sin girar) se hace aqui.
+//! El plano lo lee `lector-cad` (la libreria propia); aqui se hace lo de
+//! PinDesk, a partir de la especificacion DXF: el sistema de coordenadas del
+//! objeto (OCS) con su eje arbitrario, la capa «0» que hereda la del bloque,
+//! los colores *ByBlock*. El punto base de cada bloque ya viene en
+//! [`lector_cad::Bloque::base`].
+//!
+//! Con las reglas del teselado de la libreria (`lector_cad::teselar`), como
+//! Android desde el 10-nov-2026 (`herramientas/pixpin-cad-android`, 94d8548:
+//! rayas que «se agrietaban» y detalles que desaparecian al mover el plano):
+//!
+//! - las curvas se trocean segun su radio, no segun lo que mide el plano
+//!   ([`crate::teselar`]);
+//! - las rayas seguidas que se tocan y se pintan igual se unen en una sola
+//!   (una curva explotada en rectas sueltas ya no se va trozo a trozo);
+//! - las polilineas con ancho las trocea la libreria: unidas en inglete, sin
+//!   la cuna que quedaba en cada esquina, y con el ancho que cambia (flechas);
+//! - los solidos, superficies y MESH sin dibujo de reserva se ven en planta
+//!   en alambre.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use opencadcodec::CadDocument;
-use opencadcodec::entities::{BoundaryEdge, EntityType};
-use opencadcodec::types::{Color, LineWeight, Matrix3, Vector3};
+use lector_cad::modelo::{
+    Atributo, Borde, Entidad, Forma, GROSOR_POR_BLOQUE, Grosor, P3, Sombreado, TipoPolilinea,
+};
+use lector_cad::{Color, Dibujo};
 
 use crate::modelo::{Constructor, Modelo};
 use crate::teselar;
@@ -38,14 +52,9 @@ impl Afin {
         a
     }
 
-    pub fn de_matriz3(r: &Matrix3) -> Afin {
-        let mut a = Afin::IDENTIDAD;
-        for i in 0..3 {
-            for j in 0..3 {
-                a.m[i][j] = r.m[i][j];
-            }
-        }
-        a
+    /// De una matriz de `lector-cad` (la misma forma: 3x4 por filas).
+    pub fn de_matriz(r: &lector_cad::geom::Matriz) -> Afin {
+        Afin { m: r.0 }
     }
 
     pub fn giro_z(ang: f64) -> Afin {
@@ -83,8 +92,8 @@ impl Afin {
         ]
     }
 
-    pub fn p3(&self, v: &Vector3) -> [f64; 2] {
-        self.punto(v.x, v.y, v.z)
+    pub fn p3(&self, v: &P3) -> [f64; 2] {
+        self.punto(v[0], v[1], v[2])
     }
 
     /// Cuanto agranda (para el tamano de lo dibujado y el de los textos).
@@ -123,14 +132,8 @@ pub fn volteo_de_texto(
 }
 
 /// El OCS de una entidad con su `normal` (eje arbitrario de AutoCAD).
-pub fn ocs(normal: &Vector3) -> Afin {
-    let n = normal;
-    let largo = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
-    if !largo.is_finite() || largo < 1e-12 || (n.x.abs() < 1e-12 && n.y.abs() < 1e-12 && n.z > 0.0)
-    {
-        return Afin::IDENTIDAD;
-    }
-    Afin::de_matriz3(&Matrix3::arbitrary_axis(*normal))
+pub fn ocs(normal: &P3) -> Afin {
+    Afin::de_matriz(&lector_cad::geom::ocs(*normal))
 }
 
 // --------------------------------------------------------------- colores
@@ -140,6 +143,11 @@ pub fn rgba(r: u8, g: u8, b: u8) -> u32 {
     r as u32 | (g as u32) << 8 | (b as u32) << 16 | 0xff00_0000
 }
 
+/// De `0xRRGGBB` (lo de `lector-cad`) a [`rgba`].
+pub fn de_rgb(c: u32) -> u32 {
+    rgba((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
 /// El color 7 (blanco en fondo oscuro, negro en claro): alfa 0.
 pub const COLOR_7: u32 = 0x00ff_ffff;
 
@@ -147,12 +155,14 @@ pub const COLOR_7: u32 = 0x00ff_ffff;
 /// reserva (solo la caja): «sin dibujo: AeccDbSurfaceTin (AeccLand130)».
 pub const PROXY_SIN_DIBUJO: &str = "sin dibujo: ";
 
+/// Un color concreto (indice o RGB) como RGBA; `None` si es por capa o por
+/// bloque.
 pub(crate) fn de_color(c: &Color) -> Option<u32> {
     match c {
-        Color::Index(7) => Some(COLOR_7),
-        Color::Rgb { r, g, b } => Some(rgba(*r, *g, *b)),
-        Color::Index(_) => c.rgb().map(|(r, g, b)| rgba(r, g, b)),
-        _ => None,
+        Color::Indice(7) => Some(COLOR_7),
+        Color::Indice(i) => Some(de_rgb(lector_cad::color::aci_a_rgb(*i))),
+        Color::Rgb(v) => Some(de_rgb(*v)),
+        Color::PorCapa | Color::PorBloque => None,
     }
 }
 
@@ -160,10 +170,10 @@ pub(crate) fn de_color(c: &Color) -> Option<u32> {
 
 /// Lo heredado al entrar en un bloque.
 #[derive(Clone)]
-struct Contexto<'a> {
+struct Contexto {
     m: Afin,
-    /// La capa del INSERT, para lo que esta en la capa «0».
-    capa: Option<&'a str>,
+    /// La capa del INSERT (su indice), para lo que esta en la capa «0».
+    capa: Option<u32>,
     /// El color del INSERT ya resuelto, para lo *ByBlock*.
     color: u32,
     /// El grosor del INSERT ya resuelto (centesimas de mm; [`GROSOR_NORMAL`]),
@@ -173,7 +183,7 @@ struct Contexto<'a> {
 }
 
 /// El grosor «por defecto» de AutoCAD (una raya fina).
-pub const GROSOR_NORMAL: i16 = -3;
+pub const GROSOR_NORMAL: i16 = lector_cad::modelo::GROSOR_NORMAL;
 
 /// **La conversion por capas** (para exportar a HTML, 13-oct-2026): un
 /// [`Constructor`] por cada capa y grosor, para poder encender y apagar las
@@ -227,19 +237,79 @@ pub struct Cuentas {
 }
 
 pub struct Convertidor<'d> {
-    doc: &'d CadDocument,
+    doc: &'d Dibujo,
     /// `Some`: la conversion por capas (ver [`PorCapas`]).
     por_capas: Option<PorCapas>,
     c: Constructor,
     pub cuentas: Cuentas,
     textos: Textos,
     /// Los bloques que se estan desplegando (para no entrar en bucle).
-    abiertos: HashSet<String>,
+    abiertos: HashSet<usize>,
+    /// Los bloques por nombre (AutoCAD no distingue mayusculas): un plano
+    /// con miles de INSERT no busca uno a uno entre miles de bloques.
+    bloques: Bloques<'d>,
+    /// El indice de la capa «0», la que hereda la del INSERT.
+    capa_cero: Option<u32>,
     copias_minsert: usize,
     /// `Some`: ademas de dibujar, apunta cada texto con su sitio (ver
     /// [`textos_del_fichero`]).
     recogidos: Option<Vec<TextoDelPlano>>,
+    /// La ultima raya, sin soltar todavia: si la siguiente empieza donde
+    /// esta acaba y es del mismo color, se le une (ver [`Convertidor::linea`]).
+    pendiente: Option<(Vec<[f64; 2]>, u32)>,
+    /// Un vector de trabajo para [`Convertidor::linea`] (se reutiliza).
+    libre: Vec<[f64; 2]>,
+    /// Un plano de una sola entidad, para pedirle a la libreria el troceado
+    /// de una polilinea con ancho (ver [`Convertidor::ancha`]).
+    mini: Option<Dibujo>,
+    /// Las aristas de cada solido ya sacadas (un bloque con solidos puesto
+    /// cien veces no lee cien veces su ACIS). La clave es la entidad.
+    alambres: HashMap<usize, std::rc::Rc<Vec<Vec<P3>>>>,
+    /// Los vertices por tipo mientras se convierte (sin una cadena nueva
+    /// por entidad); al acabar pasan a [`Cuentas::vertices_por_tipo`].
+    por_tipo: HashMap<&'d str, usize>,
+    /// La fuente de cada estilo de texto ya buscada (ver
+    /// [`Convertidor::fuente_de`]).
+    fuente_de_estilo: HashMap<String, String>,
+    /// La clave de cada familia TrueType ya buscada, sin y con negrita
+    /// (buscarla mira las carpetas de letras del usuario cada vez).
+    familias: HashMap<String, [Option<Option<String>>; 2]>,
 }
+
+/// **Los bloques por nombre**, sin distinguir mayusculas (el primero si
+/// hay dos iguales). Casi todos los INSERT escriben el nombre igual que su
+/// bloque: se buscan tal cual, sin pasar a minusculas (una cadena nueva)
+/// en cada uno; los demas, en minusculas.
+pub(crate) struct Bloques<'d> {
+    exacto: HashMap<&'d str, usize>,
+    minus: HashMap<String, usize>,
+}
+
+impl<'d> Bloques<'d> {
+    pub(crate) fn nuevo(doc: &'d Dibujo) -> Bloques<'d> {
+        let mut minus: HashMap<String, usize> = HashMap::with_capacity(doc.bloques.len());
+        for (i, b) in doc.bloques.iter().enumerate() {
+            minus.entry(b.nombre.to_lowercase()).or_insert(i);
+        }
+        let mut exacto: HashMap<&'d str, usize> = HashMap::with_capacity(doc.bloques.len());
+        for b in &doc.bloques {
+            if let Some(&i) = minus.get(&b.nombre.to_lowercase()) {
+                exacto.entry(b.nombre.as_str()).or_insert(i);
+            }
+        }
+        Bloques { exacto, minus }
+    }
+
+    pub(crate) fn get(&self, nombre: &str) -> Option<usize> {
+        if let Some(&i) = self.exacto.get(nombre) {
+            return Some(i);
+        }
+        self.minus.get(&nombre.to_lowercase()).copied()
+    }
+}
+
+/// Mas puntos que estos no se juntan en una raya (como la libreria).
+const PUNTOS_UNIDOS_MAX: usize = 2048;
 
 /// **Un texto del plano y donde esta**, en coordenadas del dibujo (las de
 /// AutoCAD, las mismas que `PINDESK_CAD_VISTA`). Para que el asistente
@@ -256,24 +326,43 @@ pub struct TextoDelPlano {
 
 const PROFUNDIDAD_MAX: u32 = 32;
 const MINSERT_MAX: usize = 20_000;
+const Z: P3 = [0.0, 0.0, 1.0];
+
+/// La capa de un plano sin capas (no pasa: `lector-cad` siempre pone la 0).
+static CAPA_CERO: std::sync::LazyLock<lector_cad::Capa> =
+    std::sync::LazyLock::new(lector_cad::Capa::cero);
 
 impl<'d> Convertidor<'d> {
-    pub fn nuevo(doc: &'d CadDocument) -> Self {
+    pub fn nuevo(doc: &'d Dibujo) -> Self {
+        let bloques = Bloques::nuevo(doc);
         Self {
             doc,
             c: Constructor::nuevo(),
             cuentas: Cuentas::default(),
             textos: Textos::nuevo(),
             abiertos: HashSet::new(),
+            bloques,
+            capa_cero: doc
+                .capas
+                .iter()
+                .position(|c| c.nombre == "0")
+                .map(|i| i as u32),
             copias_minsert: 0,
             por_capas: None,
             recogidos: None,
+            pendiente: None,
+            libre: Vec::new(),
+            mini: None,
+            alambres: HashMap::new(),
+            por_tipo: HashMap::new(),
+            fuente_de_estilo: HashMap::new(),
+            familias: HashMap::new(),
         }
     }
 
     /// Para [`Convertidor::convertir_por_capas`]: tambien lo de las capas
     /// apagadas, que en la pagina se pueden encender.
-    pub fn por_capas(doc: &'d CadDocument) -> Self {
+    pub fn por_capas(doc: &'d Dibujo) -> Self {
         let mut c = Self::nuevo(doc);
         c.por_capas = Some(PorCapas {
             actual: ("0".into(), GROSOR_NORMAL),
@@ -305,7 +394,7 @@ impl<'d> Convertidor<'d> {
             .into_iter()
             .map(|((capa, grosor), mut c)| {
                 c.unidades = unidades;
-                let encendida = doc.layers.get(&capa).is_none_or(|l| l.is_visible());
+                let encendida = doc.capa(&capa).is_none_or(|l| l.visible());
                 Grupo {
                     capa,
                     grosor,
@@ -330,10 +419,12 @@ impl<'d> Convertidor<'d> {
     /// Pasa a dibujar en el constructor de `clave` (la conversion por capas)
     /// y dice cual habia.
     fn cambiar_a(&mut self, clave: (String, i16)) -> Option<(String, i16)> {
-        let pc = self.por_capas.as_mut()?;
-        if pc.actual == clave {
+        if self.por_capas.as_ref()?.actual == clave {
             return None;
         }
+        // La raya a medias es de la capa que se deja.
+        self.soltar();
+        let pc = self.por_capas.as_mut()?;
         let nuevo = pc
             .aparcados
             .remove(&clave)
@@ -344,25 +435,36 @@ impl<'d> Convertidor<'d> {
         Some(antes)
     }
 
+    /// La capa de un indice (la primera si no vale).
+    fn capa(&self, i: u32) -> &'d lector_cad::Capa {
+        let d = self.doc;
+        d.capas
+            .get(i as usize)
+            .or_else(|| d.capas.first())
+            .unwrap_or(&CAPA_CERO)
+    }
+
     /// El grosor de una entidad, en centesimas de mm.
-    fn grosor_de(&self, lw: &LineWeight, capa: &str, del_bloque: i16) -> i16 {
-        match lw {
-            LineWeight::ByBlock => del_bloque,
-            LineWeight::Default => GROSOR_NORMAL,
-            LineWeight::Value(v) if *v >= 0 => *v,
-            LineWeight::Value(_) | LineWeight::ByLayer => {
-                match self.doc.layers.get(capa).map(|l| &l.line_weight) {
-                    Some(LineWeight::Value(v)) if *v >= 0 => *v,
-                    _ => GROSOR_NORMAL,
-                }
-            }
+    fn grosor_de(&self, g: Grosor, capa: u32, del_bloque: i16) -> i16 {
+        match g {
+            GROSOR_POR_BLOQUE => del_bloque,
+            GROSOR_NORMAL => GROSOR_NORMAL,
+            v if v >= 0 => v,
+            // Por capa (o un negativo raro).
+            _ => match self.capa(capa).grosor {
+                v if v >= 0 => v,
+                _ => GROSOR_NORMAL,
+            },
         }
     }
 
     /// El espacio modelo; si esta vacio, el papel.
     pub fn convertir(mut self) -> (Modelo, Cuentas) {
         self.recorrer();
-        let cuentas = self.cuentas.clone();
+        let mut cuentas = std::mem::take(&mut self.cuentas);
+        for (t, n) in self.por_tipo.drain() {
+            *cuentas.vertices_por_tipo.entry(t.to_string()).or_default() += n;
+        }
         (self.c.terminar(), cuentas)
     }
 
@@ -374,24 +476,17 @@ impl<'d> Convertidor<'d> {
             grosor: GROSOR_NORMAL,
             profundidad: 0,
         };
-        // Lo que mide el plano (de su cabecera, si es creible): para trocear
-        // las curvas solo lo que se vea.
-        let (a, b) = (
-            &self.doc.header.model_space_extents_min,
-            &self.doc.header.model_space_extents_max,
-        );
-        let lado = (b.x - a.x).max(b.y - a.y);
-        teselar::poner_tamano_del_plano(if lado.is_finite() && lado > 0.0 && lado < 1e9 {
-            lado
-        } else {
-            0.0
-        });
-        self.c.unidades = self.doc.header.insertion_units.max(0) as u32;
-        let entidades: Vec<&EntityType> = self.doc.model_space_entities().collect();
-        let espacio: Vec<&EntityType> = if entidades.iter().any(|e| dibujable(e)) {
+        // Las curvas se trocean por su radio ([`crate::teselar`]), no por lo
+        // que mide el plano: un objeto olvidado a kilometros agrandaba la
+        // cabecera y los circulos pequenos salian con cuatro lados.
+        self.c.unidades = self.doc.cabecera.insunits.max(0) as u32;
+        let doc = self.doc;
+        let entidades = doc.modelo();
+        let espacio: &[Entidad] = if entidades.iter().any(dibujable) {
             entidades
         } else {
-            self.doc.entities_in_block("*Paper_Space").collect()
+            doc.bloque("*Paper_Space")
+                .map_or(&[], |b| b.entidades.as_slice())
         };
         for e in espacio {
             if self.c.lleno() {
@@ -399,50 +494,89 @@ impl<'d> Convertidor<'d> {
             }
             self.entidad(e, &raiz);
         }
+        // La ultima raya a medias.
+        self.soltar();
     }
 
-    fn capa_visible(&self, nombre: &str) -> bool {
+    fn capa_visible(&self, capa: u32) -> bool {
         // Por capas va todo: en la pagina las apagadas se pueden encender.
-        self.por_capas.is_some() || self.doc.layers.get(nombre).is_none_or(|l| l.is_visible())
+        self.por_capas.is_some() || self.capa(capa).visible()
+    }
+
+    /// La capa efectiva (la «0» hereda la del INSERT).
+    fn capa_efectiva(&self, capa: u32, cx: &Contexto) -> u32 {
+        match cx.capa {
+            Some(c) if Some(capa) == self.capa_cero => c,
+            _ => capa,
+        }
     }
 
     /// La capa efectiva y el color de una entidad.
-    fn estilo<'a>(&self, e: &'a EntityType, cx: &Contexto<'a>) -> Option<(&'a str, u32)>
-    where
-        'd: 'a,
-    {
-        let comun = e.common();
-        if comun.invisible {
+    fn estilo(&self, e: &Entidad, cx: &Contexto) -> Option<(u32, u32)> {
+        if e.invisible {
             return None;
         }
-        let capa: &'a str = match (comun.layer.as_str(), cx.capa) {
-            ("0", Some(c)) => c,
-            (c, _) => c,
-        };
+        let capa = self.capa_efectiva(e.capa, cx);
         if !self.capa_visible(capa) {
             return None;
         }
-        let color = match &comun.color {
-            Color::ByBlock => cx.color,
-            Color::ByLayer | Color::None => self
-                .doc
-                .layers
-                .get(capa)
-                .and_then(|l| de_color(&l.color))
-                .unwrap_or(COLOR_7),
-            c => de_color(c).unwrap_or(COLOR_7),
-        };
-        Some((capa, color))
+        Some((capa, self.color_de(&e.color, capa, cx.color)))
     }
 
+    /// Una raya. **Si empieza donde acaba la anterior y es del mismo color,
+    /// se le une** (la regla `unir_trazos` de la libreria): una curva
+    /// explotada en rectas sueltas, o el contorno de una pieza dibujado raya a
+    /// raya, queda como una polilinea. Cada trozo suelto era una pieza
+    /// diminuta que el visor quitaba por su tamano al alejarse o al mover el
+    /// plano: la raya se «agrietaba». Fuera los puntos repetidos o no finitos;
+    /// una raya de largo cero no pinta nada.
     fn linea(&mut self, pts: &[[f64; 2]], color: u32) {
-        self.c.polilinea(pts, color, None);
+        // En el vector de trabajo (sin pedir memoria por raya).
+        let mut p = std::mem::take(&mut self.libre);
+        p.clear();
+        p.extend(
+            pts.iter()
+                .copied()
+                .filter(|q| q[0].is_finite() && q[1].is_finite()),
+        );
+        p.dedup();
+        if p.len() < 2 {
+            self.libre = p;
+            return;
+        }
+        if let Some((u, c)) = &mut self.pendiente
+            && *c == color
+            && u.len() + p.len() <= PUNTOS_UNIDOS_MAX
+            && u.last() == p.first()
+            // Ni cerrar sobre lo cerrado ni volver por donde vino (dos rectas iguales).
+            && u.first() != u.last()
+            && p.first() != p.last()
+            && u.get(u.len() - 2) != p.get(1)
+        {
+            u.extend_from_slice(&p[1..]);
+            self.libre = p;
+            return;
+        }
+        self.soltar();
+        self.pendiente = Some((p, color));
     }
 
-    fn entidad<'a>(&mut self, e: &'a EntityType, cx: &Contexto<'a>)
-    where
-        'd: 'a,
-    {
+    /// Pasa al modelo la raya que estaba a medias.
+    fn soltar(&mut self) {
+        if let Some((p, color)) = self.pendiente.take() {
+            self.c.polilinea(&p, color, None);
+            if p.capacity() > self.libre.capacity() {
+                self.libre = p;
+            }
+        }
+    }
+
+    /// Los vertices puestos, con los de la raya a medias.
+    fn vertices(&self) -> usize {
+        self.c.vertices() + self.pendiente.as_ref().map_or(0, |(p, _)| p.len())
+    }
+
+    fn entidad(&mut self, e: &'d Entidad, cx: &Contexto) {
         let Some((capa, color)) = self.estilo(e, cx) else {
             return;
         };
@@ -450,247 +584,236 @@ impl<'d> Convertidor<'d> {
         if self.por_capas.is_some() {
             // Cada cosa a lo de su capa y su grosor, y lo de despues (los
             // atributos de un INSERT, la entidad siguiente) a lo de antes.
-            let grosor = self.grosor_de(&e.common().line_weight, capa, cx.grosor);
+            let grosor = self.grosor_de(e.grosor, capa, cx.grosor);
             let cx = &Contexto {
                 grosor,
                 ..cx.clone()
             };
-            let antes = self.cambiar_a((capa.to_string(), grosor));
+            let antes = self.cambiar_a((self.capa(capa).nombre.clone(), grosor));
             self.entidad_sin_medir(e, cx, capa, color);
             if let Some(a) = antes {
                 self.cambiar_a(a);
             }
             return;
         }
-        let antes = self.c.vertices();
+        let antes = self.vertices();
         self.entidad_sin_medir(e, cx, capa, color);
-        if !matches!(e, EntityType::Insert(_) | EntityType::Dimension(_)) {
-            *self
-                .cuentas
-                .vertices_por_tipo
-                .entry(e.as_entity().entity_type().to_string())
-                .or_default() += self.c.vertices() - antes;
+        if !matches!(e.forma, Forma::Insercion { .. } | Forma::Cota(_)) {
+            *self.por_tipo.entry(e.tipo()).or_default() += self.vertices().saturating_sub(antes);
         }
     }
 
-    fn entidad_sin_medir<'a>(
-        &mut self,
-        e: &'a EntityType,
-        cx: &Contexto<'a>,
-        capa: &'a str,
-        color: u32,
-    ) where
-        'd: 'a,
-    {
+    fn entidad_sin_medir(&mut self, e: &'d Entidad, cx: &Contexto, capa: u32, color: u32) {
         let m = cx.m;
-        match e {
-            EntityType::Line(l) => {
-                let pts = [m.p3(&l.start), m.p3(&l.end)];
+        match &e.forma {
+            Forma::Linea { a, b } => {
+                let pts = [m.p3(a), m.p3(b)];
                 self.linea(&pts, color);
             }
-            EntityType::Point(p) => {
+            Forma::Punto { p, .. } => {
                 // Un punto: una cruz diminuta, que de cerca se ve.
-                let c = m.p3(&p.location);
+                let c = m.p3(p);
                 let r = 1e-3 * m.escala_media();
                 self.c
                     .polilinea(&[[c[0] - r, c[1]], [c[0] + r, c[1]]], color, Some(r));
                 self.c
                     .polilinea(&[[c[0], c[1] - r], [c[0], c[1] + r]], color, Some(r));
             }
-            EntityType::Circle(k) => {
-                let t = m.por(&ocs(&k.normal));
-                let z = k.center.z;
+            Forma::Circulo {
+                centro,
+                radio,
+                normal,
+            } => {
+                let t = m.por(&ocs(normal));
+                let z = centro[2];
                 if let Some((c, r, _)) = como_circulo(
                     &t,
-                    [k.center.x, k.center.y, z],
-                    k.radius,
+                    [centro[0], centro[1], z],
+                    *radio,
                     0.0,
                     std::f64::consts::TAU,
                 ) {
                     self.c.arco(c, r, 0.0, std::f64::consts::TAU, color);
                     return;
                 }
-                let pts: Vec<_> = teselar::circulo([k.center.x, k.center.y], k.radius)
+                let pts: Vec<_> = teselar::circulo([centro[0], centro[1]], *radio)
                     .into_iter()
                     .map(|p| t.punto(p[0], p[1], z))
                     .collect();
                 self.linea(&pts, color);
             }
-            EntityType::Arc(a) => {
-                let t = m.por(&ocs(&a.normal));
-                let z = a.center.z;
-                let mut barrido = a.end_angle - a.start_angle;
-                while barrido <= 0.0 {
-                    barrido += std::f64::consts::TAU;
-                }
-                if let Some((c, r, inicio)) = como_circulo(
-                    &t,
-                    [a.center.x, a.center.y, z],
-                    a.radius,
-                    a.start_angle,
-                    barrido.min(std::f64::consts::TAU),
-                ) {
-                    self.c
-                        .arco(c, r, inicio, barrido.min(std::f64::consts::TAU), color);
+            Forma::Arco {
+                centro,
+                radio,
+                inicio,
+                fin,
+                normal,
+            } => {
+                let t = m.por(&ocs(normal));
+                let z = centro[2];
+                let barrido = barrido_de(*inicio, *fin);
+                if let Some((c, r, ini)) =
+                    como_circulo(&t, [centro[0], centro[1], z], *radio, *inicio, barrido)
+                {
+                    self.c.arco(c, r, ini, barrido, color);
                     return;
                 }
-                let pts: Vec<_> = teselar::arco(
-                    [a.center.x, a.center.y],
-                    a.radius,
-                    a.start_angle,
-                    a.end_angle,
-                )
-                .into_iter()
-                .map(|p| t.punto(p[0], p[1], z))
-                .collect();
+                let pts: Vec<_> = teselar::arco([centro[0], centro[1]], *radio, *inicio, *fin)
+                    .into_iter()
+                    .map(|p| t.punto(p[0], p[1], z))
+                    .collect();
                 self.linea(&pts, color);
             }
-            EntityType::Ellipse(el) => {
+            Forma::Elipse(fv) => {
+                let lector_cad::modelo::Elipse {
+                    centro,
+                    eje,
+                    razon,
+                    inicio,
+                    fin,
+                    normal,
+                } = &**fv;
                 // En WCS: el eje menor sale de la normal por el mayor.
-                let n = &el.normal;
-                let a = &el.major_axis;
-                let menor = Vector3::new(
-                    n.y * a.z - n.z * a.y,
-                    n.z * a.x - n.x * a.z,
-                    n.x * a.y - n.y * a.x,
-                );
-                let r = el.minor_axis_ratio;
-                let pts: Vec<_> = teselar::elipse(
-                    [0.0, 0.0],
-                    [1.0, 0.0],
-                    1.0,
-                    el.start_parameter,
-                    el.end_parameter,
-                )
-                .into_iter()
-                .map(|p| {
-                    let (k, s) = (p[0], p[1]);
-                    m.punto(
-                        el.center.x + a.x * k + menor.x * r * s,
-                        el.center.y + a.y * k + menor.y * r * s,
-                        el.center.z + a.z * k + menor.z * r * s,
-                    )
-                })
-                .collect();
+                let (n, a) = (normal, eje);
+                let menor = [
+                    n[1] * a[2] - n[2] * a[1],
+                    n[2] * a[0] - n[0] * a[2],
+                    n[0] * a[1] - n[1] * a[0],
+                ];
+                let r = *razon;
+                // Mas trozos cuanto mas aplastada (sus puntas doblan mas).
+                let pts: Vec<_> = teselar::circulo_unidad(r, *inicio, *fin)
+                    .into_iter()
+                    .map(|p| {
+                        let (k, s) = (p[0], p[1]);
+                        m.punto(
+                            centro[0] + a[0] * k + menor[0] * r * s,
+                            centro[1] + a[1] * k + menor[1] * r * s,
+                            centro[2] + a[2] * k + menor[2] * r * s,
+                        )
+                    })
+                    .collect();
                 self.linea(&pts, color);
             }
-            EntityType::LwPolyline(p) => {
-                let t = m.por(&ocs(&p.normal));
-                let v: Vec<([f64; 2], f64)> = p
-                    .vertices
-                    .iter()
-                    .map(|v| ([v.location.x, v.location.y], v.bulge))
-                    .collect();
-                let pts = polilinea_2d(&v, p.is_closed);
-                let z = p.elevation;
-                let pts: Vec<_> = pts.into_iter().map(|q| t.punto(q[0], q[1], z)).collect();
-                if p.constant_width > 0.0 && pts.len() >= 2 {
-                    self.ancha(&pts, p.constant_width * t.escala_media(), color);
-                } else {
-                    self.linea(&pts, color);
-                }
-            }
-            EntityType::Polyline2D(p) => {
-                let t = m.por(&ocs(&p.normal));
-                let v: Vec<([f64; 2], f64)> = p
-                    .vertices
-                    .iter()
-                    .filter(|v| v.flags.bits() & 16 == 0)
-                    .map(|v| ([v.location.x, v.location.y], v.bulge))
-                    .collect();
-                let pts = polilinea_2d(&v, p.flags.is_closed());
-                let z = p.elevation;
-                let pts: Vec<_> = pts.into_iter().map(|q| t.punto(q[0], q[1], z)).collect();
-                self.linea(&pts, color);
-            }
-            EntityType::Polyline3D(p) => {
-                let mut pts: Vec<_> = p.vertices.iter().map(|v| m.p3(&v.position)).collect();
-                if p.flags.closed && pts.len() > 2 {
+            Forma::Polilinea {
+                tipo: TipoPolilinea::D3,
+                vertices,
+                cerrada,
+                ..
+            } => {
+                let mut pts: Vec<_> = vertices.iter().map(|v| m.p3(&v.p)).collect();
+                if *cerrada && pts.len() > 2 {
                     pts.push(pts[0]);
                 }
                 self.linea(&pts, color);
             }
-            EntityType::Spline(s) => {
-                let pts = if s.control_points.len() >= 2 {
-                    let cp: Vec<[f64; 3]> =
-                        s.control_points.iter().map(|c| [c.x, c.y, c.z]).collect();
+            Forma::Polilinea {
+                tipo,
+                vertices,
+                cerrada,
+                elevacion,
+                ancho_constante,
+                normal,
+            } => {
+                let t = m.por(&ocs(normal));
+                let z = *elevacion;
+                // Con ancho (el de toda ella o el de algun vertice): una banda
+                // rellena, la de la libreria (tambien las 2D antiguas, con el
+                // ancho de cada vertice).
+                let con_ancho = *ancho_constante > 0.0
+                    || vertices
+                        .iter()
+                        .any(|v| v.ancho_ini > 0.0 || v.ancho_fin > 0.0);
+                if con_ancho
+                    && vertices.len() >= 2
+                    && self.ancha(*tipo, vertices, *cerrada, *ancho_constante, &t, z, color)
+                {
+                    return;
+                }
+                let v: Vec<([f64; 2], f64)> = vertices
+                    .iter()
+                    .map(|v| ([v.p[0], v.p[1]], v.bulto))
+                    .collect();
+                let pts: Vec<_> = polilinea_2d(&v, *cerrada)
+                    .into_iter()
+                    .map(|q| t.punto(q[0], q[1], z))
+                    .collect();
+                self.linea(&pts, color);
+            }
+            Forma::Spline(fv) => {
+                let lector_cad::modelo::Spline {
+                    grado,
+                    nudos,
+                    control,
+                    pesos,
+                    ajuste,
+                    ..
+                } = &**fv;
+                let pts = if control.len() >= 2 {
                     // De Boor da x,y; la z se pierde: el plano se ve desde arriba.
-                    teselar::spline(s.degree.max(1) as usize, &s.knots, &cp, &s.weights)
+                    teselar::spline((*grado).max(1) as usize, nudos, control, pesos)
                 } else {
-                    let fp: Vec<[f64; 2]> = s.fit_points.iter().map(|c| [c.x, c.y]).collect();
+                    let fp: Vec<[f64; 2]> = ajuste.iter().map(|c| [c[0], c[1]]).collect();
                     teselar::por_puntos(&fp)
                 };
                 let pts: Vec<_> = pts.into_iter().map(|q| m.punto(q[0], q[1], 0.0)).collect();
                 self.linea(&pts, color);
             }
-            EntityType::Solid(s) => {
-                let t = m.por(&ocs(&s.normal));
-                let p: Vec<[f64; 2]> = [
-                    &s.first_corner,
-                    &s.second_corner,
-                    &s.third_corner,
-                    &s.fourth_corner,
-                ]
-                .iter()
-                .map(|v| t.p3(v))
-                .collect();
+            Forma::Solido(fv) => {
+                let lector_cad::modelo::Solido { esquinas, normal } = &**fv;
+                let t = m.por(&ocs(normal));
+                let p: Vec<[f64; 2]> = esquinas.iter().map(|v| t.p3(v)).collect();
                 // El orden de un SOLID es 1-2-4-3.
                 self.c
                     .triangulos(&[p[0], p[1], p[2], p[1], p[3], p[2]], color, None);
             }
-            EntityType::Face3D(f) => {
-                let p: Vec<[f64; 2]> = [
-                    &f.first_corner,
-                    &f.second_corner,
-                    &f.third_corner,
-                    &f.fourth_corner,
-                    &f.first_corner,
-                ]
-                .iter()
-                .map(|v| m.p3(v))
-                .collect();
+            Forma::Cara3d(fv) => {
+                let lector_cad::modelo::Cara3d { esquinas, .. } = &**fv;
+                let p: Vec<[f64; 2]> = esquinas
+                    .iter()
+                    .chain(std::iter::once(&esquinas[0]))
+                    .map(|v| m.p3(v))
+                    .collect();
                 self.linea(&p, color);
             }
-            EntityType::Leader(l) => {
-                let pts: Vec<_> = l.vertices.iter().map(|v| m.p3(v)).collect();
+            Forma::Lider {
+                vertices, flecha, ..
+            } => {
+                let pts: Vec<_> = vertices.iter().map(|v| m.p3(v)).collect();
                 self.linea(&pts, color);
-                if l.arrow_enabled && pts.len() >= 2 {
+                if *flecha && pts.len() >= 2 {
                     self.flecha(
                         pts[1],
                         pts[0],
-                        l.arrow_size.max(0.0) * m.escala_media(),
+                        tamano_de_flecha(self.doc) * m.escala_media(),
                         color,
                     );
                 }
             }
-            EntityType::MultiLeader(ml) => {
-                for raiz in &ml.context.leader_roots {
-                    for linea in &raiz.lines {
-                        let pts: Vec<_> = linea.points.iter().map(|v| m.p3(v)).collect();
-                        self.linea(&pts, color);
-                    }
+            Forma::LiderM(ml) => {
+                for linea in &ml.lineas {
+                    let pts: Vec<_> = linea.iter().map(|v| m.p3(v)).collect();
+                    self.linea(&pts, color);
                 }
-                let t = &ml.context;
-                if !t.text_string.is_empty() {
+                if let Some(texto) = ml.texto.as_deref().filter(|t| !t.is_empty()) {
                     self.texto_mtext(
-                        &t.text_string,
+                        texto,
                         "",
-                        &t.text_location,
-                        t.text_height,
+                        &ml.pos_texto,
+                        ml.alto_texto,
                         0.0,
                         None,
                         1,
                         0.0,
-                        &Vector3::new(0., 0., 1.),
+                        &Z,
                         color,
                         &m,
                     );
                 }
             }
-            EntityType::Insert(ins) => self.insertar(ins, capa, color, cx),
-            EntityType::Dimension(d) => {
-                let b = d.base();
-                if !b.block_name.is_empty() {
+            Forma::Insercion { .. } => self.insertar(e, capa, color, cx),
+            Forma::Cota(d) => {
+                if !d.bloque.is_empty() {
                     let hijo = Contexto {
                         m,
                         capa: Some(capa),
@@ -698,72 +821,73 @@ impl<'d> Convertidor<'d> {
                         grosor: cx.grosor,
                         profundidad: cx.profundidad + 1,
                     };
-                    self.bloque(&b.block_name, &hijo);
+                    if let Some(i) = self.indice_bloque(&d.bloque) {
+                        self.bloque(i, &hijo);
+                    }
                 }
             }
-            EntityType::Hatch(h) => self.sombreado(h, color, &m),
-            EntityType::Text(t) => {
-                let alt = t.alignment_point.as_ref();
+            Forma::Sombreado(h) => self.sombreado(h, color, &m),
+            Forma::Texto(t) => {
                 self.texto_simple(
-                    &t.value,
-                    &t.insertion_point,
-                    alt,
-                    t.height,
-                    t.rotation,
-                    t.width_factor,
-                    t.oblique_angle,
-                    &t.style,
-                    t.horizontal_alignment as u8,
-                    t.vertical_alignment as u8,
+                    &t.texto,
+                    &t.pos,
+                    t.alineado.as_ref(),
+                    t.alto,
+                    t.giro,
+                    t.factor_ancho,
+                    t.oblicuo,
+                    &t.estilo,
+                    t.alin_h,
+                    t.alin_v,
                     &t.normal,
                     color,
                     &m,
-                    t.generation_flags,
+                    t.volteo as i16,
                 );
             }
-            EntityType::MText(t) => {
-                let ap = t.attachment_point as u8;
+            Forma::TextoM(t) => {
                 self.texto_mtext(
-                    &t.value,
-                    &t.style,
-                    &t.insertion_point,
-                    t.height,
-                    t.rotation,
-                    t.dwg_x_direction.as_ref(),
-                    ap,
-                    t.rectangle_width,
+                    &t.texto,
+                    &t.estilo,
+                    &t.pos,
+                    t.alto,
+                    t.giro,
+                    t.direccion.as_ref(),
+                    t.adjunto,
+                    t.ancho,
                     &t.normal,
                     color,
                     &m,
                 );
             }
-            EntityType::AttributeEntity(a) => self.atributo(a, color, &m),
-            EntityType::Block(_)
-            | EntityType::BlockEnd(_)
-            | EntityType::Seqend(_)
-            | EntityType::AttributeDefinition(_)
-            | EntityType::Viewport(_) => {}
-            // Los objetos de otras aplicaciones (Civil 3D...): su dibujo de reserva.
-            EntityType::Unknown(u) => match u
-                .common
-                .graphic_data
-                .as_deref()
-                .and_then(crate::proxy::leer)
-            {
-                Some(crate::proxy::Reserva::Dibujo(prims)) => self.reserva(&prims, color, &m),
-                Some(crate::proxy::Reserva::SoloCaja(clase)) => {
-                    self.c.no_dibujado(&format!("{PROXY_SIN_DIBUJO}{clase}"))
+            Forma::Atributo(a) => self.atributo(a, color, &m),
+            Forma::DefAtributo(_) | Forma::Ventana(_) => {}
+            // Los objetos de otras aplicaciones (Civil 3D...), los ACIS
+            // (3DSOLID, REGION...) y la MESH: su dibujo de reserva; y los que
+            // son 3D y no lo traen (los solidos de un DXF, casi siempre), en
+            // alambre.
+            Forma::Desconocida { tipo, grafico } => {
+                match grafico.as_deref().and_then(crate::proxy::leer) {
+                    Some(crate::proxy::Reserva::Dibujo(prims)) if !prims.is_empty() => {
+                        self.reserva(&prims, color, &m)
+                    }
+                    _ if self.alambre(e, color, &m) => {}
+                    // Un dibujo de reserva vacio se dice como no dibujado.
+                    Some(crate::proxy::Reserva::Dibujo(_)) => self.c.no_dibujado(tipo),
+                    Some(crate::proxy::Reserva::SoloCaja(clase)) => {
+                        self.c.no_dibujado(&format!("{PROXY_SIN_DIBUJO}{clase}"))
+                    }
+                    None => self.c.no_dibujado(tipo),
                 }
-                None => self.c.no_dibujado(&u.dxf_name),
-            },
-            EntityType::PolyfaceMesh(p) => {
-                let v: Vec<[f64; 2]> = p.vertices.iter().map(|v| m.p3(&v.location)).collect();
-                for f in &p.faces {
-                    let idx: Vec<i16> = f.vertex_indices();
-                    // Indices desde 1; negativo: arista invisible.
+            }
+            Forma::Malla { vertices, caras } => {
+                let v: Vec<[f64; 2]> = vertices.iter().map(|q| m.p3(q)).collect();
+                for f in caras {
+                    // Indices desde 1 (0: no hay); negativo: arista invisible.
+                    let idx: Vec<i32> = f.iter().copied().filter(|&i| i != 0).collect();
                     for k in 0..idx.len() {
                         let (a, b) = (idx[k], idx[(k + 1) % idx.len()]);
-                        if a <= 0 || b == 0 {
+                        if a <= 0 {
                             continue;
                         }
                         if let (Some(pa), Some(pb)) =
@@ -774,61 +898,41 @@ impl<'d> Convertidor<'d> {
                     }
                 }
             }
-            EntityType::PolygonMesh(p) => {
-                let (fm, cn) = (
-                    p.m_vertex_count.max(0) as usize,
-                    p.n_vertex_count.max(0) as usize,
-                );
-                let v: Vec<[f64; 2]> = p.vertices.iter().map(|v| m.p3(&v.location)).collect();
-                if fm * cn == v.len() {
-                    for i in 0..fm {
-                        self.linea(&v[i * cn..(i + 1) * cn], color);
-                    }
-                    for j in 0..cn {
-                        let col: Vec<[f64; 2]> = (0..fm).map(|i| v[i * cn + j]).collect();
-                        self.linea(&col, color);
-                    }
-                }
-            }
-            EntityType::Mesh(me) => {
-                let v: Vec<[f64; 2]> = me.vertices.iter().map(|q| m.p3(q)).collect();
-                for f in &me.faces {
-                    let mut pts: Vec<[f64; 2]> = f
-                        .vertices
-                        .iter()
-                        .filter_map(|&i| v.get(i).copied())
-                        .collect();
-                    if pts.len() > 2 {
-                        pts.push(pts[0]);
-                        self.linea(&pts, color);
-                    }
-                }
-            }
             // Una imagen: por capas se apunta, para que quien exporta la lea.
-            EntityType::RasterImage(im) if self.por_capas.is_some() => {
-                let o = m.p3(&im.insertion_point);
-                let (w, h) = (im.size.x.max(0.0), im.size.y.max(0.0));
-                let lado = |v: &Vector3, n: f64| {
-                    let a = m.punto(v.x * n, v.y * n, v.z * n);
+            Forma::Imagen(im) if self.por_capas.is_some() => {
+                let lector_cad::modelo::Imagen {
+                    ruta,
+                    pos,
+                    u,
+                    v,
+                    tamano,
+                } = &**im;
+                let o = m.p3(pos);
+                let (w, h) = (tamano[0].max(0.0), tamano[1].max(0.0));
+                let lado = |v: &P3, n: f64| {
+                    let a = m.punto(v[0] * n, v[1] * n, v[2] * n);
                     let z = m.punto(0.0, 0.0, 0.0);
                     [a[0] - z[0], a[1] - z[1]]
                 };
-                let (u, v) = (lado(&im.u_vector, w), lado(&im.v_vector, h));
+                let (u, v) = (lado(u, w), lado(v, h));
+                let nombre_capa = &self.capa(capa).nombre;
                 if let Some(pc) = self.por_capas.as_mut()
                     && w > 0.0
                     && h > 0.0
-                    && !im.file_path.trim().is_empty()
+                    && !ruta.trim().is_empty()
                 {
                     pc.imagenes.push(ImagenDelPlano {
-                        capa: capa.to_string(),
-                        ruta: im.file_path.clone(),
+                        capa: nombre_capa.clone(),
+                        ruta: ruta.clone(),
                         esquina: o,
                         u,
                         v,
                     });
                 }
             }
-            otro => self.c.no_dibujado(otro.as_entity().entity_type()),
+            Forma::Imagen { .. } | Forma::Rayo { .. } | Forma::LineaX { .. } => {
+                self.c.no_dibujado(e.tipo())
+            }
         }
     }
 
@@ -857,10 +961,9 @@ impl<'d> Convertidor<'d> {
                 } => {
                     let giro = dir[1].atan2(dir[0]);
                     let ancho = if *ancho > 0.0 { *ancho } else { 1.0 };
-                    let z = Vector3::new(0.0, 0.0, 1.0);
                     self.texto_simple(
                         texto,
-                        &Vector3::new(pos[0], pos[1], pos[2]),
+                        pos,
                         None,
                         *alto,
                         giro,
@@ -869,7 +972,7 @@ impl<'d> Convertidor<'d> {
                         "",
                         0,
                         0,
-                        &z,
+                        &Z,
                         c.unwrap_or(color),
                         m,
                         0,
@@ -879,82 +982,83 @@ impl<'d> Convertidor<'d> {
         }
     }
 
-    fn atributo(&mut self, a: &opencadcodec::entities::AttributeEntity, color: u32, m: &Afin) {
-        if a.flags.invisible || a.value.is_empty() {
+    fn atributo(&mut self, a: &Atributo, color: u32, m: &Afin) {
+        if a.invisible || a.texto.texto.is_empty() {
             return;
         }
-        if let Some(mt) = &a.embedded_mtext {
+        if let Some(mt) = &a.mtext {
             self.texto_mtext(
-                &mt.value,
-                &mt.style,
-                &mt.insertion_point,
-                mt.height,
-                mt.rotation,
-                mt.dwg_x_direction.as_ref(),
-                mt.attachment_point as u8,
-                mt.rectangle_width,
+                &mt.texto,
+                &mt.estilo,
+                &mt.pos,
+                mt.alto,
+                mt.giro,
+                mt.direccion.as_ref(),
+                mt.adjunto,
+                mt.ancho,
                 &mt.normal,
                 color,
                 m,
             );
             return;
         }
-        let alt = Some(&a.alignment_point);
+        let t = &a.texto;
         self.texto_simple(
-            &a.value,
-            &a.insertion_point,
-            alt,
-            a.height,
-            a.rotation,
-            a.width_factor,
-            a.oblique_angle,
-            &a.text_style,
-            a.horizontal_alignment as u8,
-            a.vertical_alignment as u8,
-            &a.normal,
+            &t.texto,
+            &t.pos,
+            t.alineado.as_ref(),
+            t.alto,
+            t.giro,
+            t.factor_ancho,
+            t.oblicuo,
+            &t.estilo,
+            t.alin_h,
+            t.alin_v,
+            &t.normal,
             color,
             m,
             0,
         );
     }
 
-    fn insertar<'a>(
-        &mut self,
-        ins: &'a opencadcodec::entities::Insert,
-        capa: &'a str,
-        color: u32,
-        cx: &Contexto<'a>,
-    ) where
-        'd: 'a,
-    {
-        // Los atributos van en el sistema de quien contiene al INSERT.
-        for a in &ins.attributes {
-            if self.estilo_attr(a, cx).is_some() {
-                self.atributo(
-                    a,
-                    if matches!(a.common.color, Color::ByBlock) {
-                        color
-                    } else {
-                        self.color_de(&a.common.color, capa, color)
-                    },
-                    &cx.m,
-                );
-            }
-        }
-        if cx.profundidad >= PROFUNDIDAD_MAX || self.abiertos.contains(&ins.block_name) {
-            return;
-        }
-        let Some(br) = self.doc.block_records.get(&ins.block_name) else {
+    fn indice_bloque(&self, nombre: &str) -> Option<usize> {
+        self.bloques.get(nombre)
+    }
+
+    fn insertar(&mut self, e: &'d Entidad, capa: u32, color: u32, cx: &Contexto) {
+        let Forma::Insercion(ins) = &e.forma else {
             return;
         };
-        let base = &self
-            .bloque_base(&ins.block_name)
-            .unwrap_or(Vector3::new(0., 0., 0.));
-        let (filas, cols) = (
-            ins.row_count.max(1) as usize,
-            ins.column_count.max(1) as usize,
-        );
-        let _ = br;
+        let lector_cad::modelo::Insercion {
+            bloque,
+            pos,
+            escala,
+            giro,
+            normal,
+            columnas,
+            filas,
+            esp_columnas,
+            esp_filas,
+            atributos,
+        } = &**ins;
+        // Los atributos van en el sistema de quien contiene al INSERT.
+        for at in atributos {
+            let Forma::Atributo(a) = &at.forma else {
+                continue;
+            };
+            if !at.invisible && self.capa_visible(self.capa_efectiva(at.capa, cx)) {
+                let c = self.color_de(&at.color, capa, color);
+                self.atributo(a, c, &cx.m);
+            }
+        }
+        let Some(i) = self.indice_bloque(bloque) else {
+            return;
+        };
+        if cx.profundidad >= PROFUNDIDAD_MAX || self.abiertos.contains(&i) {
+            return;
+        }
+        let base = self.doc.bloques[i].base;
+        let (filas, cols) = ((*filas).max(1) as usize, (*columnas).max(1) as usize);
         let mut copias = filas * cols;
         if copias > 1 {
             self.copias_minsert += copias;
@@ -963,22 +1067,17 @@ impl<'d> Convertidor<'d> {
             }
         }
         let comun =
-            cx.m.por(&ocs(&ins.normal))
-                .por(&Afin::traslacion(
-                    ins.insert_point.x,
-                    ins.insert_point.y,
-                    ins.insert_point.z,
-                ))
-                .por(&Afin::giro_z(ins.rotation));
-        let escala = Afin::escala(ins.x_scale(), ins.y_scale(), ins.z_scale())
-            .por(&Afin::traslacion(-base.x, -base.y, -base.z));
-        self.abiertos.insert(ins.block_name.clone());
-        for i in 0..copias {
-            let (f, c) = (i / cols, i % cols);
+            cx.m.por(&ocs(normal))
+                .por(&Afin::traslacion(pos[0], pos[1], pos[2]))
+                .por(&Afin::giro_z(*giro));
+        let escala = Afin::escala(escala[0], escala[1], escala[2])
+            .por(&Afin::traslacion(-base[0], -base[1], -base[2]));
+        for k in 0..copias {
+            let (f, c) = (k / cols, k % cols);
             let m = comun
                 .por(&Afin::traslacion(
-                    c as f64 * ins.column_spacing,
-                    f as f64 * ins.row_spacing,
+                    c as f64 * esp_columnas,
+                    f as f64 * esp_filas,
                     0.0,
                 ))
                 .por(&escala);
@@ -989,89 +1088,158 @@ impl<'d> Convertidor<'d> {
                 grosor: cx.grosor,
                 profundidad: cx.profundidad + 1,
             };
-            self.bloque(&ins.block_name, &hijo);
+            self.bloque(i, &hijo);
         }
-        self.abiertos.remove(&ins.block_name);
     }
 
-    fn estilo_attr(
-        &self,
-        a: &opencadcodec::entities::AttributeEntity,
-        cx: &Contexto,
-    ) -> Option<()> {
-        if a.common.invisible {
-            return None;
-        }
-        let capa = match (a.common.layer.as_str(), cx.capa) {
-            ("0", Some(c)) => c,
-            (c, _) => c,
-        };
-        self.capa_visible(capa).then_some(())
-    }
-
-    fn color_de(&self, c: &Color, capa: &str, del_bloque: u32) -> u32 {
+    /// Un color: el del INSERT si es *ByBlock*, el de la capa si es por
+    /// capa, o el suyo.
+    fn color_de(&self, c: &Color, capa: u32, del_bloque: u32) -> u32 {
         match c {
-            Color::ByBlock => del_bloque,
-            Color::ByLayer | Color::None => self
-                .doc
-                .layers
-                .get(capa)
-                .and_then(|l| de_color(&l.color))
-                .unwrap_or(COLOR_7),
+            Color::PorBloque => del_bloque,
+            Color::PorCapa => de_color(&self.capa(capa).color).unwrap_or(COLOR_7),
             c => de_color(c).unwrap_or(COLOR_7),
         }
     }
 
-    fn bloque_base(&self, nombre: &str) -> Option<Vector3> {
-        let br = self.doc.block_records.get(nombre)?;
-        match self.doc.get_entity(br.block_entity_handle) {
-            Some(EntityType::Block(b)) => Some(b.base_point),
-            _ => None,
-        }
-    }
-
-    fn bloque<'a>(&mut self, nombre: &str, cx: &Contexto<'a>)
-    where
-        'd: 'a,
-    {
+    fn bloque(&mut self, i: usize, cx: &Contexto) {
         let doc = self.doc;
-        self.abiertos.insert(nombre.to_string());
-        for e in doc.entities_in_block(nombre) {
+        let Some(b) = doc.bloques.get(i) else {
+            return;
+        };
+        self.abiertos.insert(i);
+        for e in &b.entidades {
             if self.c.lleno() {
                 break;
             }
             self.entidad(e, cx);
         }
-        self.abiertos.remove(nombre);
+        self.abiertos.remove(&i);
     }
 
-    /// Una polilinea con ancho: una cinta de triangulos.
-    fn ancha(&mut self, pts: &[[f64; 2]], ancho: f64, color: u32) {
-        let h = ancho / 2.0;
-        let mut tri = Vec::with_capacity(pts.len() * 6);
-        for w in pts.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let l = (dx * dx + dy * dy).sqrt();
-            if l < 1e-12 {
+    /// **Un solido, una superficie o un MESH visto desde arriba, en alambre**
+    /// (sus aristas, `tres_d::aristas_de_entidad`), cuando no trae dibujo de
+    /// reserva: antes no se veia nada en planta. Dice si pinto algo.
+    fn alambre(&mut self, e: &'d Entidad, color: u32, m: &Afin) -> bool {
+        if !matches!(
+            e.tres_d.as_deref(),
+            Some(lector_cad::Geom3d::Acis(_) | lector_cad::Geom3d::Subd(_))
+        ) {
+            return false;
+        }
+        let clave = e as *const Entidad as usize;
+        let aristas = match self.alambres.get(&clave) {
+            Some(a) => a.clone(),
+            None => {
+                // Un ACIS roto no tumba el plano: se queda sin dibujar.
+                let a = std::panic::catch_unwind(|| lector_cad::tres_d::aristas_de_entidad(e, 0.0))
+                    .unwrap_or_default();
+                let a = std::rc::Rc::new(a);
+                self.alambres.insert(clave, a.clone());
+                a
+            }
+        };
+        if aristas.is_empty() {
+            return false;
+        }
+        for a in aristas.iter() {
+            let pts: Vec<[f64; 2]> = a.iter().map(|q| m.p3(q)).collect();
+            self.linea(&pts, color);
+        }
+        true
+    }
+
+    /// **Una polilinea con ancho**, troceada por la libreria
+    /// (`lector_cad::teselar`, un plano de esa sola entidad): un poligono por
+    /// tramo —el arco entero, no una pieza por cuerda—, unidos en inglete y
+    /// con el ancho que cambia a lo largo de un tramo (las flechas). Antes era
+    /// un rectangulo por cuerda, sin unir: en cada esquina quedaba una cuna
+    /// sin pintar. Va en su plano (`t` lo lleva al del dibujo) y sale como
+    /// una sola pieza, para que no se vaya tramo a tramo al alejarse. Dice si
+    /// pinto algo (si no, queda la raya de su eje).
+    #[allow(clippy::too_many_arguments)]
+    fn ancha(
+        &mut self,
+        tipo: TipoPolilinea,
+        vertices: &lector_cad::Vertices,
+        cerrada: bool,
+        ancho_constante: f64,
+        t: &Afin,
+        z: f64,
+        color: u32,
+    ) -> bool {
+        let mut mini = self.mini.take().unwrap_or_else(|| {
+            let mut d = Dibujo::default();
+            d.capas.push(lector_cad::Capa::cero());
+            d.bloques.push(lector_cad::Bloque {
+                nombre: "*Model_Space".into(),
+                ..Default::default()
+            });
+            d
+        });
+        let plana = Forma::Polilinea {
+            tipo,
+            vertices: vertices
+                .iter()
+                .map(|v| lector_cad::Vertice {
+                    p: [v.p[0], v.p[1], 0.0],
+                    ..v
+                })
+                .collect(),
+            cerrada,
+            elevacion: 0.0,
+            ancho_constante,
+            normal: lector_cad::Z,
+        };
+        let o = lector_cad::teselar::OpcionesTeselado {
+            tolerancia_relativa: teselar::FLECHA_RELATIVA,
+            unir_trazos: false,
+            ..Default::default()
+        };
+        let tes = match mini.bloques.first_mut() {
+            Some(b) => {
+                b.entidades.clear();
+                b.entidades.push(Entidad::nueva(plana));
+                lector_cad::teselar::teselar(&mini, &o)
+            }
+            None => Default::default(),
+        };
+        self.mini = Some(mini);
+        let (mut puntos, mut indices): (Vec<[f64; 2]>, Vec<u32>) = (Vec::new(), Vec::new());
+        let mut rayas: Vec<Vec<[f64; 2]>> = Vec::new();
+        for (_, e, tp) in tes.recorrer() {
+            let pts: Vec<[f64; 2]> = tp.iter().map(|q| t.punto(q[0], q[1], z)).collect();
+            if !e.relleno {
+                rayas.push(pts);
                 continue;
             }
-            let (nx, ny) = (-dy / l * h, dx / l * h);
-            let (a1, a2, b1, b2) = (
-                [a[0] + nx, a[1] + ny],
-                [a[0] - nx, a[1] - ny],
-                [b[0] + nx, b[1] + ny],
-                [b[0] - nx, b[1] - ny],
-            );
-            tri.extend_from_slice(&[a1, a2, b1, a2, b2, b1]);
+            let base = puntos.len() as u32;
+            if convexo(tp) {
+                // Lo normal (un tramo recto): un abanico, sin pasar por lyon.
+                indices
+                    .extend((1..pts.len() as u32 - 1).flat_map(|k| [base, base + k, base + k + 1]));
+                puntos.extend(pts);
+            } else {
+                let (p, i) = crate::relleno::rellenar(&[pts]);
+                indices.extend(i.iter().map(|k| base + k));
+                puntos.extend(p);
+            }
         }
-        self.c.triangulos(&tri, color, None);
+        if indices.is_empty() && rayas.is_empty() {
+            return false;
+        }
+        self.c.malla(&puntos, &indices, color, None);
+        // Los tramos sin ancho de una polilinea que lo tiene en otros.
+        for r in rayas {
+            self.linea(&r, color);
+        }
+        true
     }
 
     fn flecha(&mut self, desde: [f64; 2], punta: [f64; 2], largo: f64, color: u32) {
         let (dx, dy) = (punta[0] - desde[0], punta[1] - desde[1]);
         let l = (dx * dx + dy * dy).sqrt();
-        if l < 1e-12 || largo <= 0.0 {
+        if l < 1e-12 || !(largo > 0.0) {
             return;
         }
         let (ux, uy) = (dx / l, dy / l);
@@ -1090,100 +1258,15 @@ impl<'d> Convertidor<'d> {
 
     // ----------------------------------------------------------- sombreados
 
-    fn sombreado(&mut self, h: &opencadcodec::entities::Hatch, color: u32, m: &Afin) {
+    fn sombreado(&mut self, h: &Sombreado, color: u32, m: &Afin) {
         let t = m.por(&ocs(&h.normal));
-        let z = h.elevation;
-        // Los contornos, en el plano del sombreado.
-        let mut anillos: Vec<Vec<[f64; 2]>> = Vec::new();
-        for camino in &h.paths {
-            if camino.flags.bits() & 8 != 0 {
-                continue; // el hueco de un texto
-            }
-            let mut a: Vec<[f64; 2]> = Vec::new();
-            for borde in &camino.edges {
-                match borde {
-                    BoundaryEdge::Line(l) => {
-                        a.push([l.start.x, l.start.y]);
-                        a.push([l.end.x, l.end.y]);
-                    }
-                    BoundaryEdge::CircularArc(c) => {
-                        let (a0, a1) = if c.counter_clockwise {
-                            (c.start_angle, c.end_angle)
-                        } else {
-                            (-c.start_angle, -c.end_angle)
-                        };
-                        let mut p = if c.counter_clockwise {
-                            teselar::arco([c.center.x, c.center.y], c.radius, a0, a1)
-                        } else {
-                            let mut v = teselar::arco([c.center.x, c.center.y], c.radius, a1, a0);
-                            v.reverse();
-                            v
-                        };
-                        a.append(&mut p);
-                    }
-                    BoundaryEdge::EllipticArc(e) => {
-                        let ccw = e.counter_clockwise;
-                        let (t0, t1) = if ccw {
-                            (e.start_angle, e.end_angle)
-                        } else {
-                            (-e.start_angle, -e.end_angle)
-                        };
-                        let mayor = [e.major_axis_endpoint.x, e.major_axis_endpoint.y];
-                        let mut p = if ccw {
-                            teselar::elipse(
-                                [e.center.x, e.center.y],
-                                mayor,
-                                e.minor_axis_ratio,
-                                t0,
-                                t1,
-                            )
-                        } else {
-                            let mut v = teselar::elipse(
-                                [e.center.x, e.center.y],
-                                mayor,
-                                e.minor_axis_ratio,
-                                t1,
-                                t0,
-                            );
-                            v.reverse();
-                            v
-                        };
-                        a.append(&mut p);
-                    }
-                    BoundaryEdge::Spline(s) => {
-                        let cp: Vec<[f64; 3]> =
-                            s.control_points.iter().map(|c| [c.x, c.y, 0.0]).collect();
-                        let pesos: Vec<f64> = if s.rational {
-                            s.control_points.iter().map(|c| c.z).collect()
-                        } else {
-                            Vec::new()
-                        };
-                        let mut p = if cp.len() >= 2 {
-                            teselar::spline(s.degree.max(1) as usize, &s.knots, &cp, &pesos)
-                        } else {
-                            teselar::por_puntos(
-                                &s.fit_points.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
-                            )
-                        };
-                        a.append(&mut p);
-                    }
-                    BoundaryEdge::Polyline(p) => {
-                        let v: Vec<([f64; 2], f64)> =
-                            p.vertices.iter().map(|v| ([v.x, v.y], v.z)).collect();
-                        a.extend(polilinea_2d(&v, p.is_closed));
-                    }
-                }
-            }
-            a.dedup();
-            if a.len() >= 3 && a.len() < 200_000 {
-                anillos.push(a);
-            }
-        }
+        let z = h.elevacion;
+        let anillos = anillos_de(h);
         if anillos.is_empty() {
             return;
         }
         let a_mundo = |p: &[f64; 2]| t.punto(p[0], p[1], z);
-        if h.is_solid || h.pattern.lines.is_empty() {
+        if h.solido || h.lineas.is_empty() {
             let (p, i) = crate::relleno::rellenar(&anillos);
             let p: Vec<[f64; 2]> = p.iter().map(a_mundo).collect();
             self.c.malla(&p, &i, color, None);
@@ -1201,14 +1284,13 @@ impl<'d> Convertidor<'d> {
             t.m[1][2] * z + t.m[1][3],
         ];
         let familias: Vec<crate::modelo::FamiliaPlano> = h
-            .pattern
-            .lines
+            .lineas
             .iter()
             .map(|f| crate::modelo::FamiliaPlano {
-                angulo: f.angle,
-                base: [f.base_point.x, f.base_point.y],
-                desplazamiento: [f.offset.x, f.offset.y],
-                trazos: f.dash_lengths.clone(),
+                angulo: f.angulo,
+                base: f.base,
+                desplazamiento: f.desplazamiento,
+                trazos: f.trazos.clone(),
             })
             .collect();
         self.c.trama(&p, &i, color, al_plano, &familias);
@@ -1220,8 +1302,8 @@ impl<'d> Convertidor<'d> {
     fn texto_simple(
         &mut self,
         valor: &str,
-        ins: &Vector3,
-        alineado: Option<&Vector3>,
+        ins: &P3,
+        alineado: Option<&P3>,
         alto: f64,
         giro: f64,
         ancho: f64,
@@ -1229,7 +1311,7 @@ impl<'d> Convertidor<'d> {
         estilo: &str,
         h: u8,
         v: u8,
-        normal: &Vector3,
+        normal: &P3,
         color: u32,
         m: &Afin,
         volteo: i16,
@@ -1238,8 +1320,8 @@ impl<'d> Convertidor<'d> {
         self.cuentas.letras += texto.chars().count();
         let t = m.por(&ocs(normal)).por(&volteo_de_texto(
             volteo,
-            [ins.x, ins.y, ins.z],
-            alineado.map(|a| [a.x, a.y, a.z]),
+            *ins,
+            alineado.copied(),
             h,
             v,
             giro,
@@ -1247,7 +1329,7 @@ impl<'d> Convertidor<'d> {
         if let Some(r) = self.recogidos.as_mut()
             && !texto.trim().is_empty()
         {
-            let p = t.punto(ins.x, ins.y, ins.z);
+            let p = t.p3(ins);
             r.push(TextoDelPlano {
                 texto: texto.trim().to_string(),
                 x: p[0],
@@ -1259,8 +1341,8 @@ impl<'d> Convertidor<'d> {
         self.textos.simple(
             &mut self.c,
             &texto,
-            [ins.x, ins.y, ins.z],
-            alineado.map(|a| [a.x, a.y, a.z]),
+            *ins,
+            alineado.copied(),
             alto,
             giro,
             ancho,
@@ -1278,27 +1360,24 @@ impl<'d> Convertidor<'d> {
         &mut self,
         valor: &str,
         estilo: &str,
-        ins: &Vector3,
+        ins: &P3,
         alto: f64,
         giro: f64,
-        dir_x: Option<&Vector3>,
+        dir_x: Option<&P3>,
         ap: u8,
         caja: f64,
-        normal: &Vector3,
+        normal: &P3,
         color: u32,
         m: &Afin,
     ) {
-        let mut lineas = crate::texto::parrafos_de_mtext(valor);
-        // El ancho de letra del estilo vale para todo el MTEXT salvo un \W.
-        let ancho_estilo = self
-            .doc
-            .text_styles
-            .get(if estilo.is_empty() {
-                "Standard"
-            } else {
-                estilo
+        let mut lineas = {
+            let familias = &mut self.familias;
+            crate::texto::parrafos_de_mtext_con(valor, &mut |f, negrita| {
+                clave_de_familia_recordada(familias, f, negrita)
             })
-            .map_or(1.0, |s| s.width_factor);
+        };
+        // El ancho de letra del estilo vale para todo el MTEXT salvo un \W.
+        let ancho_estilo = self.estilo_de_texto(estilo).map_or(1.0, |s| s.factor_ancho);
         if ancho_estilo > 0.0 && (ancho_estilo - 1.0).abs() > 1e-6 {
             for t in lineas.iter_mut().flatten() {
                 t.ancho.get_or_insert(ancho_estilo);
@@ -1310,8 +1389,8 @@ impl<'d> Convertidor<'d> {
             .map(|l| l.texto.chars().count())
             .sum::<usize>();
         let (t, giro) = match dir_x {
-            // `dwg_x_direction` va en WCS: el giro sale de ella.
-            Some(d) if d.x.abs() + d.y.abs() > 1e-12 => (*m, d.y.atan2(d.x)),
+            // La direccion del eje x va en WCS: el giro sale de ella.
+            Some(d) if d[0].abs() + d[1].abs() > 1e-12 => (*m, d[1].atan2(d[0])),
             _ => (m.por(&ocs(normal)), giro),
         };
         if let Some(r) = self.recogidos.as_mut() {
@@ -1321,7 +1400,7 @@ impl<'d> Convertidor<'d> {
                 .filter(|l| !l.trim().is_empty())
                 .collect();
             if !junto.is_empty() {
-                let p = t.punto(ins.x, ins.y, ins.z);
+                let p = t.p3(ins);
                 r.push(TextoDelPlano {
                     texto: junto.join(" ").trim().to_string(),
                     x: p[0],
@@ -1334,7 +1413,7 @@ impl<'d> Convertidor<'d> {
         self.textos.multilinea(
             &mut self.c,
             &lineas,
-            [ins.x, ins.y, ins.z],
+            *ins,
             alto,
             giro,
             ap,
@@ -1345,33 +1424,186 @@ impl<'d> Convertidor<'d> {
         );
     }
 
-    /// La fuente de un estilo: su SHX, o su TrueType por el nombre de la
-    /// familia (el registro de Windows dice que fichero es), o su fichero.
-    fn fuente_de(&self, estilo: &str) -> String {
-        let Some(s) = self.doc.text_styles.get(if estilo.is_empty() {
+    fn estilo_de_texto(&self, estilo: &str) -> Option<&'d lector_cad::EstiloTexto> {
+        self.doc.estilo(if estilo.is_empty() {
             "Standard"
         } else {
             estilo
-        }) else {
+        })
+    }
+
+    /// La fuente de un estilo: su SHX, o su TrueType por el nombre de la
+    /// familia (el registro de Windows dice que fichero es), o su fichero.
+    /// Se busca una vez por estilo.
+    fn fuente_de(&mut self, estilo: &str) -> String {
+        if let Some(f) = self.fuente_de_estilo.get(estilo) {
+            return f.clone();
+        }
+        let f = self.buscar_fuente_de(estilo);
+        self.fuente_de_estilo.insert(estilo.to_string(), f.clone());
+        f
+    }
+
+    fn buscar_fuente_de(&mut self, estilo: &str) -> String {
+        let Some(s) = self.estilo_de_texto(estilo) else {
             return String::new();
         };
-        let f = s.font_file.trim().to_lowercase();
+        let f = s.fuente.trim().to_lowercase();
         if f.ends_with(".shx") {
             return f;
         }
-        if !s.true_type_font.trim().is_empty()
-            && let Some(k) = crate::texto::clave_de_familia(&s.true_type_font, false)
+        if let Some(familia) = s.familia_ttf.as_deref().filter(|t| !t.trim().is_empty())
+            && let Some(k) = clave_de_familia_recordada(&mut self.familias, familia, false)
         {
             return k;
         }
         if !f.is_empty()
             && !f.contains('.')
-            && let Some(k) = crate::texto::clave_de_familia(&f, false)
+            && let Some(k) = clave_de_familia_recordada(&mut self.familias, &f, false)
         {
             return k;
         }
-        s.font_file.clone()
+        s.fuente.clone()
     }
+}
+
+/// [`crate::texto::clave_de_familia`] recordada en `memo`.
+fn clave_de_familia_recordada(
+    memo: &mut HashMap<String, [Option<Option<String>>; 2]>,
+    familia: &str,
+    negrita: bool,
+) -> Option<String> {
+    let i = usize::from(negrita);
+    if let Some(Some(k)) = memo.get(familia).map(|m| &m[i]) {
+        return k.clone();
+    }
+    let k = crate::texto::clave_de_familia(familia, negrita);
+    memo.entry(familia.to_string()).or_default()[i] = Some(k.clone());
+    k
+}
+
+/// Lo que barre un arco de `inicio` a `fin` (antihorario), entre 0 y una
+/// vuelta. Sin bucles: con un angulo enorme sumar vueltas no terminaria.
+fn barrido_de(inicio: f64, fin: f64) -> f64 {
+    let b = (fin - inicio).rem_euclid(std::f64::consts::TAU);
+    if b > 0.0 && b.is_finite() {
+        b
+    } else {
+        std::f64::consts::TAU
+    }
+}
+
+/// El largo de la flecha de un LEADER: `$DIMASZ` por `$DIMSCALE`, como el
+/// estilo de cota de por defecto (los LEADER de 2000 en adelante no lo
+/// guardan en la entidad).
+fn tamano_de_flecha(d: &Dibujo) -> f64 {
+    let c = &d.cabecera;
+    let escala = if c.dimscale > 0.0 && c.dimscale.is_finite() {
+        c.dimscale
+    } else {
+        1.0
+    };
+    if c.dimasz > 0.0 && c.dimasz.is_finite() {
+        c.dimasz * escala
+    } else {
+        0.0
+    }
+}
+
+/// Si un poligono es convexo (todas sus esquinas giran hacia el mismo lado).
+fn convexo(p: &[[f64; 2]]) -> bool {
+    let n = p.len();
+    if n < 3 {
+        return false;
+    }
+    let mut signo = 0.0f64;
+    for i in 0..n {
+        let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]);
+        let x = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if x != 0.0 {
+            if signo != 0.0 && x.signum() != signo {
+                return false;
+            }
+            signo = x.signum();
+        }
+    }
+    signo != 0.0
+}
+
+/// Los contornos de un sombreado (en su plano, sin los huecos de los
+/// textos), cada uno troceado.
+pub(crate) fn anillos_de(h: &Sombreado) -> Vec<Vec<[f64; 2]>> {
+    let mut anillos: Vec<Vec<[f64; 2]>> = Vec::new();
+    for camino in &h.contornos {
+        if camino.flags & 8 != 0 {
+            continue; // el hueco de un texto
+        }
+        let mut a: Vec<[f64; 2]> = Vec::new();
+        for borde in &camino.bordes {
+            match borde {
+                Borde::Linea { a: p, b: q } => {
+                    a.push(*p);
+                    a.push(*q);
+                }
+                Borde::Arco {
+                    centro,
+                    radio,
+                    inicio,
+                    fin,
+                    antihorario,
+                } => {
+                    // En sentido horario los angulos del fichero van reflejados.
+                    let mut p = if *antihorario {
+                        teselar::arco(*centro, *radio, *inicio, *fin)
+                    } else {
+                        let mut v = teselar::arco(*centro, *radio, -*fin, -*inicio);
+                        v.reverse();
+                        v
+                    };
+                    a.append(&mut p);
+                }
+                Borde::Elipse {
+                    centro,
+                    eje,
+                    razon,
+                    inicio,
+                    fin,
+                    antihorario,
+                } => {
+                    let mut p = if *antihorario {
+                        teselar::elipse(*centro, *eje, *razon, *inicio, *fin)
+                    } else {
+                        let mut v = teselar::elipse(*centro, *eje, *razon, -*fin, -*inicio);
+                        v.reverse();
+                        v
+                    };
+                    a.append(&mut p);
+                }
+                Borde::Spline {
+                    grado,
+                    nudos,
+                    control,
+                    pesos,
+                } => {
+                    if control.len() >= 2 {
+                        let cp: Vec<[f64; 3]> = control.iter().map(|c| [c[0], c[1], 0.0]).collect();
+                        let mut p = teselar::spline((*grado).max(1) as usize, nudos, &cp, pesos);
+                        a.append(&mut p);
+                    }
+                }
+                Borde::Polilinea { vertices, cerrada } => {
+                    let v: Vec<([f64; 2], f64)> =
+                        vertices.iter().map(|v| ([v[0], v[1]], v[2])).collect();
+                    a.extend(polilinea_2d(&v, *cerrada));
+                }
+            }
+        }
+        a.dedup();
+        if a.len() >= 3 && a.len() < 200_000 {
+            anillos.push(a);
+        }
+    }
+    anillos
 }
 
 /// Si `t` lleva un circulo a un circulo (giro, escala igual en los dos ejes,
@@ -1405,14 +1637,8 @@ fn como_circulo(
     Some((cen, radio * s, inicio_plano))
 }
 
-fn dibujable(e: &EntityType) -> bool {
-    !matches!(
-        e,
-        EntityType::Viewport(_)
-            | EntityType::Block(_)
-            | EntityType::BlockEnd(_)
-            | EntityType::Seqend(_)
-    )
+fn dibujable(e: &Entidad) -> bool {
+    !matches!(e.forma, Forma::Ventana(_))
 }
 
 /// Los puntos de una polilinea 2D con sus *bulges*.
@@ -1448,10 +1674,17 @@ pub fn textos_del_fichero(ruta: &std::path::Path) -> Result<Vec<TextoDelPlano>, 
     Ok(c.recogidos.take().unwrap_or_default())
 }
 
-/// Abre y convierte. Bloquea: hilo o proceso aparte.
+/// Abre y convierte. Bloquea: hilo o proceso aparte. Si el plano tiene algo
+/// en 3D, lo apunta en `sin_dibujar` (`3d: 3DSOLID`...,
+/// [`crate::convertir3d::CON_3D`]): el visor ofrece entonces verlo en 3D.
 pub fn convertir_fichero(ruta: &std::path::Path) -> Result<(Modelo, Cuentas), String> {
     let doc = crate::leer::leer(ruta)?;
-    Ok(Convertidor::nuevo(&doc).convertir())
+    let (mut m, c) = Convertidor::nuevo(&doc).convertir();
+    for (tipo, n) in crate::convertir3d::lo_que_tiene_3d(&doc) {
+        m.sin_dibujar
+            .push((format!("{}{tipo}", crate::convertir3d::CON_3D), n));
+    }
+    Ok((m, c))
 }
 
 #[cfg(test)]
@@ -1473,11 +1706,11 @@ mod pruebas {
 
     #[test]
     fn la_normal_hacia_abajo_da_la_vuelta_a_x() {
-        let t = ocs(&Vector3::new(0.0, 0.0, -1.0));
+        let t = ocs(&[0.0, 0.0, -1.0]);
         let p = t.punto(1.0, 0.0, 0.0);
         assert!((p[0] + 1.0).abs() < 1e-9);
         // Caso negativo: la normal de siempre no cambia nada.
-        assert_eq!(ocs(&Vector3::new(0.0, 0.0, 1.0)), Afin::IDENTIDAD);
+        assert_eq!(ocs(&[0.0, 0.0, 1.0]), Afin::IDENTIDAD);
     }
 
     #[test]
@@ -1508,9 +1741,171 @@ mod pruebas {
 
     #[test]
     fn el_color_7_cambia_con_el_fondo_y_los_demas_no() {
-        assert_eq!(de_color(&Color::Index(7)), Some(COLOR_7));
-        assert_eq!(de_color(&Color::Index(1)), Some(rgba(255, 0, 0)));
-        assert_eq!(de_color(&Color::ByLayer), None);
+        assert_eq!(de_color(&Color::Indice(7)), Some(COLOR_7));
+        assert_eq!(de_color(&Color::Indice(1)), Some(rgba(255, 0, 0)));
+        assert_eq!(
+            de_color(&Color::Rgb(0x10_20_30)),
+            Some(rgba(0x10, 0x20, 0x30))
+        );
+        assert_eq!(de_color(&Color::PorCapa), None);
+    }
+
+    #[test]
+    fn el_barrido_de_un_arco_da_la_vuelta_y_no_se_cuelga() {
+        let b = barrido_de(1.5 * std::f64::consts::PI, 0.5 * std::f64::consts::PI);
+        assert!((b - std::f64::consts::PI).abs() < 1e-9);
+        assert!((barrido_de(1.0, 1.0) - std::f64::consts::TAU).abs() < 1e-12);
+        // Caso negativo: un angulo absurdo no cuelga y da una vuelta.
+        assert!(barrido_de(0.0, f64::NAN) == std::f64::consts::TAU);
+        assert!(barrido_de(0.0, 1e300).is_finite());
+    }
+
+    /// Un plano con estas entidades en el espacio modelo.
+    fn plano(entidades: Vec<Entidad>) -> Dibujo {
+        let mut d = Dibujo::default();
+        d.capas.push(lector_cad::Capa::cero());
+        d.bloques.push(lector_cad::Bloque {
+            nombre: "*Model_Space".into(),
+            entidades,
+            ..Default::default()
+        });
+        d
+    }
+
+    fn recta(a: [f64; 2], b: [f64; 2]) -> Entidad {
+        Entidad::nueva(Forma::Linea {
+            a: [a[0], a[1], 0.0],
+            b: [b[0], b[1], 0.0],
+        })
+    }
+
+    fn tiras(m: &Modelo) -> usize {
+        m.lineas
+            .iter()
+            .filter(|i| **i == crate::modelo::CORTE)
+            .count()
+    }
+
+    #[test]
+    fn las_rectas_seguidas_que_se_tocan_son_una_sola_raya() {
+        // Un arco explotado en 40 rectas de 1 cm en un plano de 100 m: suelta,
+        // cada una era una pieza diminuta que se iba al alejarse.
+        let mut e: Vec<Entidad> = (0..40)
+            .map(|i| {
+                let p = |k: i32| [(k as f64 * 0.04).cos(), (k as f64 * 0.04).sin()];
+                recta(p(i), p(i + 1))
+            })
+            .collect();
+        e.push(recta([0.0, 0.0], [100.0, 0.0]));
+        let (m, _) = Convertidor::nuevo(&plano(e)).convertir();
+        assert_eq!(tiras(&m), 2, "el arco y la recta larga");
+        assert_eq!(m.vertices.len(), 41 + 2);
+        // El arco entero mide casi un metro: va en un tramo de ese tamano, no en 40 de un centimetro.
+        assert!(
+            m.tramos_lineas.iter().all(|t| t.tamano >= 0.5),
+            "{:?}",
+            m.tramos_lineas
+        );
+        // Casos negativos: otro color no se une; ni una recta que vuelve por donde vino; ni lo que no se toca.
+        let mut roja = recta([1.0, 0.0], [2.0, 0.0]);
+        roja.color = Color::Indice(1);
+        let e = vec![
+            recta([0.0, 0.0], [1.0, 0.0]),
+            roja,
+            recta([5.0, 0.0], [6.0, 0.0]),
+            recta([6.0, 0.0], [5.0, 0.0]),
+            recta([7.0, 0.0], [7.0, 0.0]),
+        ];
+        let (m, _) = Convertidor::nuevo(&plano(e)).convertir();
+        assert_eq!(tiras(&m), 4, "la de largo cero no pinta nada");
+    }
+
+    #[test]
+    fn el_circulo_de_una_polilinea_es_redondo_aunque_el_plano_sea_enorme() {
+        // Un circulo de 5 mm de radio hecho con dos medias vueltas (como los
+        // hace AutoCAD con DONUT) en un plano con un objeto olvidado a 340 km:
+        // la tolerancia de antes (la del plano) lo dejaba en cuatro lados.
+        let v = |x: f64| lector_cad::Vertice {
+            p: [x, 0.0, 0.0],
+            bulto: 1.0,
+            ..Default::default()
+        };
+        let circulo = Entidad::nueva(Forma::Polilinea {
+            tipo: TipoPolilinea::Ligera,
+            vertices: vec![v(-0.005), v(0.005)].into(),
+            cerrada: true,
+            elevacion: 0.0,
+            ancho_constante: 0.0,
+            normal: lector_cad::Z,
+        });
+        let mut d = plano(vec![circulo, recta([340_000.0, 0.0], [340_001.0, 0.0])]);
+        d.cabecera.ext_min = Some([-1.0, -1.0, 0.0]);
+        d.cabecera.ext_max = Some([340_001.0, 1.0, 0.0]);
+        let (m, _) = Convertidor::nuevo(&d).convertir();
+        assert!(m.vertices.len() - 2 >= 64, "{} vertices", m.vertices.len());
+        // Todos a 5 mm del centro (con lo que da un f32 a 170 km del origen no
+        // se puede medir: se mira en un plano sin lo lejano).
+        let (m, _) = Convertidor::nuevo(&plano(vec![d.modelo()[0].clone()])).convertir();
+        for p in &m.vertices {
+            let r =
+                ((p.x as f64 + m.origen[0]).powi(2) + (p.y as f64 + m.origen[1]).powi(2)).sqrt();
+            assert!((r - 0.005).abs() < 1e-6, "{r}");
+        }
+    }
+
+    #[test]
+    fn la_polilinea_ancha_va_unida_en_inglete_y_en_una_pieza() {
+        // Una L de 10 x 10 con 2 de ancho: su area es 2·(10 + 10) = 40 con el
+        // inglete; con un rectangulo por tramo, sin unir, faltaba la cuna de
+        // la esquina (y lo solapado se pintaba dos veces).
+        let v = |x: f64, y: f64| lector_cad::Vertice {
+            p: [x, y, 0.0],
+            ..Default::default()
+        };
+        let ele = Entidad::nueva(Forma::Polilinea {
+            tipo: TipoPolilinea::Ligera,
+            vertices: vec![v(0.0, 0.0), v(10.0, 0.0), v(10.0, 10.0)].into(),
+            cerrada: false,
+            elevacion: 0.0,
+            ancho_constante: 2.0,
+            normal: lector_cad::Z,
+        });
+        let (m, _) = Convertidor::nuevo(&plano(vec![ele.clone()])).convertir();
+        let area: f64 = m
+            .triangulos
+            .chunks_exact(3)
+            .map(|t| {
+                let p = |i: u32| {
+                    (
+                        m.vertices[i as usize].x as f64,
+                        m.vertices[i as usize].y as f64,
+                    )
+                };
+                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                ((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() / 2.0
+            })
+            .sum();
+        assert!((area - 40.0).abs() < 1e-3, "area {area}");
+        // La punta de fuera de la esquina, (11, -1), esta pintada.
+        assert!(
+            m.vertices
+                .iter()
+                .any(|p| (p.x as f64 + m.origen[0] - 11.0).abs() < 1e-4
+                    && (p.y as f64 + m.origen[1] + 1.0).abs() < 1e-4)
+        );
+        // Una sola pieza: no se va tramo a tramo al alejarse.
+        assert_eq!(m.tramos_triangulos.len(), 1);
+        assert!(m.lineas.is_empty());
+        // Caso negativo: sin ancho es una raya, sin relleno.
+        let mut fina = ele;
+        if let Forma::Polilinea {
+            ancho_constante, ..
+        } = &mut fina.forma
+        {
+            *ancho_constante = 0.0;
+        }
+        let (m, _) = Convertidor::nuevo(&plano(vec![fina])).convertir();
+        assert!(m.triangulos.is_empty() && tiras(&m) == 1);
     }
 
     #[test]

@@ -173,6 +173,9 @@ final class ModeloLlamada: ObservableObject {
     @Published private(set) var desde = Date()
     @Published private(set) var altavoz = false
     @Published private(set) var dicho: String?
+    /// **La IA tras el recado** (Windows 6d42463c, Mac 242219d): contestar
+    /// es querer algo; acabada la nota habla la IA y se le puede hablar.
+    @Published private(set) var ia: ConversacionIa?
     private var timbre: AVAudioPlayer?
     private var voz: AVAudioPlayer?
     private var acaboEn: Date?
@@ -272,6 +275,7 @@ final class ModeloLlamada: ObservableObject {
         timbre?.stop()
         voz?.stop()
         habla.stopSpeaking(at: .immediate)
+        ia?.colgar()
         timbre = nil
         voz = nil
         sesion(activa: false)
@@ -316,7 +320,20 @@ final class ModeloLlamada: ObservableObject {
         if fase == .contestada, acaboEn == nil, voz?.isPlaying != true {
             // Tras la nota, la voz lee lo apuntado; acaba cuando calla.
             if textoALeer != nil, !leido { leer() }
-            if !habla.isSpeaking { acaboEn = ahora }
+            if !habla.isSpeaking {
+                acaboEn = ahora
+                // Acabado el recado, habla la IA (con el asistente a mano).
+                if ia == nil, Disponible.puede(Disponible.asistente) {
+                    let c = ConversacionIa(nucleo: nucleo, nombre: llamada.nombre)
+                    ia = c
+                    c.empezar(recado: textoALeer ?? llamada.nombre, laPidio: false)
+                }
+            }
+        }
+        // Con la IA, se cuelga cuando ella acaba (o si no la hay).
+        if let ia {
+            if ia.tocaColgar || ia.sinIa { colgar() }
+            return
         }
         if dicho == nil, Llamada.tocaColgar(fase, desde: desde, ahora: ahora, acaboEn: acaboEn) {
             if fase == .sonando { perdida() }
@@ -389,7 +406,9 @@ struct VistaLlamada: View {
                     .multilineTextAlignment(.center).padding(.horizontal, 16).padding(.top, 6)
             }
             Spacer()
-            if let dicho = m.dicho {
+            if let ia = m.ia {
+                EstadoDeLaIa(c: ia, texto: texto).padding(.horizontal, 18).padding(.bottom, 20)
+            } else if let dicho = m.dicho {
                 Text(dicho).font(.system(size: 15)).foregroundStyle(texto).padding(.bottom, 24)
             } else {
                 volver
@@ -509,5 +528,22 @@ extension Llamada {
         v.makeKeyAndVisible()
         m.sonar()
         if contestada { m.contestar() }
+    }
+}
+
+
+/// Lo que hace la IA en la llamada («Te escucho…») y lo ultimo que dijo.
+struct EstadoDeLaIa: View {
+    @ObservedObject var c: ConversacionIa
+    let texto: Color
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(c.sinIa ? "" : c.rotulo).font(.system(size: 14)).foregroundStyle(texto.opacity(0.7))
+            if !c.dicho.isEmpty {
+                Text(c.dicho).font(.system(size: 16)).foregroundStyle(texto)
+                    .lineLimit(4).multilineTextAlignment(.center)
+            }
+        }
     }
 }

@@ -600,19 +600,22 @@ pub fn normalizar(s: &str) -> String {
         .collect()
 }
 
-/// Si una fila sale al buscar `aguja`: TODAS las palabras tienen que estar
-/// en la etiqueta o en la explicacion (asi «gif fotogramas» afina en vez de
-/// ensanchar). Los titulos de grupo no salen solos.
+/// Si una fila sale al buscar `aguja`: TODAS las palabras tienen que casar
+/// con la etiqueta o la explicacion (asi «gif fotogramas» afina en vez de
+/// ensanchar), sin tildes, en plural, con erratas y con sinonimos
+/// ([`crate::buscador_ajustes`]). Los titulos de grupo no salen solos.
 pub fn coincide(aguja: &str, fila: &Fila) -> bool {
+    puntos(aguja, fila, "").is_some()
+}
+
+/// **Los puntos de una fila** al buscar `aguja`, con `donde` (su grupo y su
+/// seccion), para ordenar lo hallado (`crate::buscador_ajustes::puntuar`).
+/// `None`: no sale. Los titulos de grupo no salen solos.
+pub fn puntos(aguja: &str, fila: &Fila, donde: &str) -> Option<u32> {
     if fila.es_grupo() {
-        return false;
+        return None;
     }
-    let pajar = normalizar(&format!("{} {}", fila.etiqueta, fila.ayuda));
-    let palabras: Vec<String> = normalizar(aguja)
-        .split_whitespace()
-        .map(str::to_string)
-        .collect();
-    !palabras.is_empty() && palabras.iter().all(|p| pajar.contains(p.as_str()))
+    crate::buscador_ajustes::puntuar(aguja, &fila.etiqueta, donde, &fila.ayuda)
 }
 
 /// Lo que se escribe en una caja: un caracter mas. Los de control (los que

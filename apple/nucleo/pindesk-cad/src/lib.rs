@@ -1,7 +1,7 @@
 //! pindesk-cad — ver planos DWG y DXF en una ventana como un pin, fluido
 //! aunque el plano sea grande y el equipo modesto.
 //!
-//! - [`leer`]: abrir el fichero con `opencadcodec` (MPL-2.0).
+//! - [`leer`]: abrir el fichero con `lector-cad` (la libreria propia).
 //! - [`convertir`]: del plano a rayas y triangulos ([`modelo::Modelo`]).
 //! - [`modelo`]: lo que va a la tarjeta grafica, ordenado para dibujar solo
 //!   lo que se ve, y su cache en disco.
@@ -17,14 +17,25 @@
 // avisa un Clippy nuevo; el codigo es el de Windows, tal cual.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 pub mod anotado;
+/// Cuanto se pinta mientras se mueve el plano (como Android).
+pub mod calidad;
 pub mod convertir;
 pub mod convertir3d;
 pub mod croquis;
 pub mod enganche;
+/// Lo que pasa al pintar un visor (fps, dibujos, lo quitado), al registro.
+pub mod diagnostico;
 #[cfg(windows)]
 pub mod gpu;
 #[cfg(windows)]
 pub mod gpu3d;
+#[cfg(windows)]
+pub mod iconos;
+/// El plano sigue un poco al soltarlo (como Android).
+pub mod inercia;
+/// Lo que dice un plano (capas, bloques, textos, cotas, areas), para
+/// preguntarle desde el asistente (PXINFO, como Android).
+pub mod info;
 pub mod leer;
 pub mod letras;
 pub mod marcadores;
@@ -32,9 +43,9 @@ pub mod modelo;
 pub mod modelo3d;
 pub mod orbita;
 pub mod proxy;
-/// Pintar un plano a PNG en la CPU: para las pruebas y, con el rasgo
-/// `pintar-png`, para las de la app (el banco del asistente).
-#[cfg(any(test, feature = "pintar-png"))]
+/// Pintar un plano en la CPU: para las pruebas y, desde el 12-nov-2026,
+/// para el asistente (`mirar_zona`: la zona de un plano en una imagen).
+/// Guardarlo a PNG, solo con el rasgo `pintar-png` (las pruebas de la app).
 pub mod pruebas_png;
 pub mod regla;
 pub mod relleno;
@@ -42,11 +53,12 @@ pub mod shx;
 pub mod teselar;
 pub mod texto;
 #[cfg(windows)]
+mod trayecto_svg;
+/// El modelo 3D en trozos con su caja: solo se pinta lo que cae en la
+/// pantalla (como Android).
+pub mod trozos3d;
+#[cfg(windows)]
 pub mod ventana;
 #[cfg(windows)]
 pub mod ventana3d;
-#[cfg(windows)]
-pub mod iconos;
-#[cfg(windows)]
-mod trayecto_svg;
 pub mod web;

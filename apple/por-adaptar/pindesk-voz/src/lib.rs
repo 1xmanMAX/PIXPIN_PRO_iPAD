@@ -128,6 +128,9 @@ pub mod idiomas;
 /// La letra de una cancion: leer LRC, guardarla como la leen el PC y el
 /// movil, la linea que suena y sincronizarla a toques (27-oct-2026).
 pub mod letra_de_cancion;
+/// Lo puro de la llamada con IA: el oido, los turnos, la interrupcion y lo
+/// de al colgar (Android 0.209–0.216, 12 a 14-nov-2026).
+pub mod llamada;
 /// Qwen3-ASR-0.6B, el motor opcional de las grabaciones (ver `qwen3`).
 pub mod qwen3;
 pub mod telepronter;

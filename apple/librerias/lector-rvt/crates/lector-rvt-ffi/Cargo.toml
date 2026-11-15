@@ -1,0 +1,28 @@
+[package]
+name = "lector-rvt-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "API en C (manija + JSON) de lector-rvt; con la feature `jni`, el puente de Android; tambien Wasm."
+
+[lib]
+name = "lector_rvt"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+default = []
+# Puente JNI para Android: `com.forge.pixpin.motor.LectorRvtNativo`.
+jni = ["dep:jni"]
+
+[dependencies]
+# Con otro nombre: la libreria de este crate tambien se llama `lector_rvt` (por el .so).
+nucleo = { package = "lector-rvt", path = "../lector-rvt", features = ["serde"] }
+serde_json = "1"
+jni = { version = "0.21", optional = true, default-features = false }
+
+[dev-dependencies]
+# El Revit sintetico de las pruebas.
+nucleo = { package = "lector-rvt", path = "../lector-rvt", features = ["serde", "sintetico"] }

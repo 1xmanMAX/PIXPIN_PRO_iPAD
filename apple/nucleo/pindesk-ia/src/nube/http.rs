@@ -206,6 +206,39 @@ pub fn enviar(p: &Pedido, al_trozo: &mut dyn FnMut(&[u8]) -> Seguir) -> Result<b
             0,
         )
         .map_err(|e| Fallo::Red(format!("no se pudo mandar: {}", e.message())))?;
+        if let Some(r) = lector.as_mut() {
+            // El cuerpo a trozos de 64 KB: lo que ocupa en memoria es el
+            // trozo, no el fichero.
+            let mut buf = vec![0u8; 64 * 1024];
+            let mut quedan = total;
+            while quedan > 0 {
+                let pide = buf.len().min(quedan as usize);
+                let n = match r.read(&mut buf[..pide]) {
+                    Ok(0) => {
+                        return Err(Fallo::Red("el fichero se acorto mientras se subia".into()));
+                    }
+                    Ok(n) => n,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(Fallo::Red(format!("no se pudo leer: {e}"))),
+                };
+                let mut hecho = 0usize;
+                while hecho < n {
+                    let mut escrito: u32 = 0;
+                    WinHttpWriteData(
+                        peticion.0,
+                        Some(buf[hecho..n].as_ptr().cast()),
+                        (n - hecho) as u32,
+                        &mut escrito,
+                    )
+                    .map_err(|e| Fallo::Red(format!("no se pudo mandar: {}", e.message())))?;
+                    if escrito == 0 {
+                        return Err(Fallo::Red("no se pudo mandar: conexion cerrada".into()));
+                    }
+                    hecho += escrito as usize;
+                }
+                quedan -= n as u64;
+            }
+        }
         WinHttpReceiveResponse(peticion.0, std::ptr::null_mut())
             .map_err(|e| Fallo::Red(format!("el servidor no contesto: {}", e.message())))?;
         let mut codigo: u32 = 0;

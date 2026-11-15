@@ -93,6 +93,9 @@ pub fn catalogo() -> Vec<Herramienta> {
     // Las cuentas exactas (8-nov-2026). Aqui y no en `catalogo_base`: el
     // modelo local, que elige de alli por palabras, sigue como estaba.
     c.push(herramienta_calcular());
+    // Una figura en SVG para el lienzo y «Mías» (Android b27d4f3b), tras
+    // las de editar como en el movil.
+    c.push(crate::figura_svg::herramienta());
     c
 }
 
@@ -112,6 +115,9 @@ pub fn herramienta_calcular() -> Herramienta {
 pub fn herramientas_de_crear() -> Vec<Herramienta> {
     pindesk_artefactos::herramientas()
         .into_iter()
+        // Y las de los planos (12-nov-2026, Android v0.206): preguntar al
+        // plano y mirar una zona, por el mismo camino.
+        .chain(pindesk_artefactos::al_plano::herramientas())
         .map(|e| Herramienta {
             nombre: e.nombre.into(),
             descripcion: e.descripcion.into(),
@@ -439,6 +445,7 @@ impl Llamada {
             Llamada::Calcar(_) => CALCAR,
             Llamada::App(a) => a.herramienta,
             Llamada::Ayuda(_) => AYUDA,
+            Llamada::Svg(s) if s.figura.is_some() => crate::figura_svg::NOMBRE,
             Llamada::Svg(_) => SVG,
             Llamada::Funciones(_) => FUNCION,
             Llamada::Ecuacion(_) => ECUACION,
@@ -755,6 +762,7 @@ pub fn validar(
         DIBUJAR => Llamada::Dibujar(validar_dibujo(&args, &mut avisos)?),
         GRAFICA => Llamada::Grafica(validar_grafica(&args, &mut avisos)?),
         SVG => Llamada::Svg(crate::svg::validar(&args, &mut avisos)?),
+        crate::figura_svg::NOMBRE => Llamada::Svg(crate::figura_svg::validar(&args, &mut avisos)?),
         FUNCION => Llamada::Funciones(crate::funciones::validar(&args, &mut avisos)?),
         ECUACION => Llamada::Ecuacion(crate::ecuacion::validar(&args, &mut avisos)?),
         CRONOGRAMA => Llamada::Cronograma(crate::cronograma::validar(&args, &mut avisos)?),
@@ -2075,7 +2083,7 @@ mod pruebas {
             13 + crate::edicion::FILAS.len()
                 + crate::acciones::todas().count()
                 + herramientas_de_crear().len()
-                + 1
+                + 2
         );
         for h in lista {
             assert_eq!(h["type"], "function");

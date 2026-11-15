@@ -1,0 +1,24 @@
+# lector-ifc: su propio espacio de trabajo, fuera del de la raiz (que solo
+# toma crates/* y apps/*). Se compila desde esta carpeta.
+[workspace]
+resolver = "3"
+members = ["crates/lector-ifc", "crates/lector-ifc-ffi", "crates/lifc-dump"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# La FFI atrapa los panicos en la frontera (no deberia haber ninguno).
+panic = "unwind"
+opt-level = 3
+
+[profile.bench]
+lto = "thin"
+codegen-units = 16

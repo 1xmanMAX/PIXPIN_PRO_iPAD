@@ -1,0 +1,11 @@
+[package]
+name = "lector-project"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Lector de cronogramas: .mpp/.mpt de MS Project 98 a 2024, MSPDI (XML), MPX y Primavera XER. Sin unsafe y sin dependencias."
+
+[dependencies]

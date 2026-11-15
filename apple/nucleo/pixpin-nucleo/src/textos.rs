@@ -189,6 +189,12 @@ impl CatalogoDeTextos {
         texto_idioma(self.preferencia).to_string()
     }
 
+    /// El nombre del idioma de la app en su lengua («español», «English»):
+    /// en que contesta la llamada con IA.
+    pub fn nombre_del_idioma(&self) -> String {
+        self.idioma.nombre_propio().to_string()
+    }
+
     /// Las quince opciones del selector, en el orden de Windows: el del
     /// sistema y los catorce idiomas, cada uno con su nombre en su lengua.
     pub fn opciones_de_idioma(&self) -> Vec<OpcionDeIdioma> {

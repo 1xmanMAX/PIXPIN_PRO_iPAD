@@ -31,7 +31,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use pindesk_ia::acciones::{AccionApp, normalizar};
-use pindesk_ia::acciones_documentos::{ABRIR, ANOTAR, BUSCAR_EN, EXPORTAR, TABLA};
+use pindesk_ia::acciones_documentos::{ABRIR, ANOTAR, BUSCAR_EN, EXPORTAR, FILTRAR, PROPONER, TABLA};
 use pindesk_ia::tabla_escaneada::{self, Palabra, TablaLeida};
 use pindesk_motor2d::{ColorRgba, Elemento, Figura, Punto2};
 use pindesk_pdf::texto::PaginaDeTexto;
@@ -77,6 +77,8 @@ pub fn hacer(a: &AccionApp, cx: &Contexto) -> Result<String, String> {
         BUSCAR_EN => buscar_en(args, cx),
         ABRIR => abrir(args, cx),
         EXPORTAR => exportar(args, cx),
+        PROPONER => proponer(args, cx),
+        FILTRAR => filtrar(args, cx),
         otra => Err(format!("la herramienta «{otra}» no es de documentos")),
     }
 }
@@ -1474,6 +1476,130 @@ fn exportar(args: &Value, cx: &Contexto) -> Result<String, String> {
     )?;
     let nombres: Vec<String> = hechos.iter().map(|r| pindesk_docs::nombre(Path::new(r))).collect();
     Ok(format!("hecho: «{}» exportado a {formato} ({}), ya esta en el chat", c.nombre, nombres.join(", ")))
+}
+
+// ---------------------------------------------------------------------------
+// Proponer cambios (Windows, Android d7efdc36 `PropuestaDeCambios`)
+
+/// **Propone cambios a un documento** sin tocar el original: la copia
+/// revisada (`pindesk_docs::propuesta`) entra en el mismo chat como
+/// «<nombre> (revisado)» para que el usuario la mire; el original se queda.
+/// (En Windows se acepta o rechaza en la pildora; en el Mac, la copia queda
+/// en el chat y basta con borrarla si no vale.)
+fn proponer(args: &Value, cx: &Contexto) -> Result<String, String> {
+    let renglones: Vec<String> = args
+        .get("cambios")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let cambios = pindesk_docs::propuesta::leer_cambios(&renglones);
+    let c = elegir(cx, texto_de(args, "archivo"), Sirve::Cualquiera)?;
+    let ext = extension(&c.nombre);
+    if !pindesk_docs::propuesta::se_cambia(&ext) {
+        return Err(pindesk_docs::propuesta::por_que_no(&ext));
+    }
+    let carpeta = carpeta_temporal();
+    std::fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
+    let copia = carpeta.join(format!("propuesta-{}.{ext}", crate::ahora_ms()));
+    let legible = pindesk_conclave::archivos::legible(&c.ruta);
+    let dichos = pindesk_docs::propuesta::proponer(&legible, &c.nombre, &cambios, &copia)?;
+    let revisado = pindesk_docs::propuesta::nombre_revisado(&c.nombre);
+    cx.nucleo
+        .adjuntar(c.proyecto.clone(), copia.to_string_lossy().into_owned(), Some(revisado.clone()))
+        .map_err(|e| format!("no se pudo dejar la propuesta en el chat: {e}"))?;
+    let _ = std::fs::remove_file(&copia);
+    Ok(format!(
+        "propuesta lista para «{}»: {} cambio(s) ({}). Esta en el chat como «{revisado}»; el original no se toca. No digas que el original ya esta cambiado.",
+        c.nombre,
+        dichos.len(),
+        dichos.join("; ")
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// Filtrar lo de los chats (Windows, Android 4ce6cbcb `AccionesDeFiltro`)
+
+/// Cuantos se le dicen al modelo de lo filtrado.
+const FILTRADOS_DICHOS: usize = 15;
+
+/// **Filtra lo de los chats** por tipo, extension, fechas dichas y texto, y
+/// dice cuantos y los primeros (lo mas nuevo antes); si todos son de un
+/// chat, lo abre.
+fn filtrar(args: &Value, cx: &Contexto) -> Result<String, String> {
+    let desfase = cx.desfase_ms;
+    let ahora = crate::ahora_ms();
+    let (desde, hasta) = match texto_de(args, "fechas") {
+        Some(f) => {
+            let hoy = pindesk_ia::fechas::Momento::de_ms_locales(ahora + desfase);
+            let r = pindesk_ia::fechas::rango(f, hoy).ok_or_else(|| {
+                format!("no entiendo las fechas «{f}»: di por ejemplo «hoy», «la semana pasada», «los últimos 7 días» o «en octubre»")
+            })?;
+            const DIA: i64 = 86_400_000;
+            (Some(r.desde * DIA - desfase), Some(r.hasta * DIA - desfase))
+        }
+        None => (None, None),
+    };
+    let filtro = pindesk_proyecto::filtro::Filtro::de(
+        texto_de(args, "tipo"),
+        texto_de(args, "extension"),
+        desde,
+        hasta,
+        texto_de(args, "consulta"),
+    );
+    let chat = texto_de(args, "chat").map(pindesk_ia::acciones::normalizar);
+    let mut hallados: Vec<(i64, String, String, String)> = Vec::new();
+    let mut chats = std::collections::BTreeSet::new();
+    for ficha in almacen::Indice::leer(cx.raiz()).proyectos {
+        if ficha.es_asistente() {
+            continue;
+        }
+        if let Some(c) = &chat
+            && !pindesk_ia::acciones::normalizar(&ficha.nombre).contains(c.as_str())
+        {
+            continue;
+        }
+        let Ok(cuaderno) = Cuaderno::leer_de(&almacen::carpeta(cx.raiz(), &ficha.id)) else {
+            continue;
+        };
+        for i in pindesk_proyecto::filtro::filtrar(&cuaderno.mensajes, &filtro) {
+            let m = &cuaderno.mensajes[i];
+            let que = if m.nombre.trim().is_empty() {
+                m.texto.chars().take(60).collect()
+            } else {
+                m.nombre.clone()
+            };
+            chats.insert(ficha.id.clone());
+            hallados.push((m.cuando, que, ficha.nombre.clone(), ficha.id.clone()));
+        }
+    }
+    if chat.is_some() && chats.is_empty() && hallados.is_empty() {
+        let c = texto_de(args, "chat").unwrap_or_default();
+        return Ok(format!("nada: no hay ningun chat «{c}» o no tiene nada asi"));
+    }
+    hallados.sort_by_key(|h| std::cmp::Reverse(h.0));
+    let n = hallados.len();
+    if n == 0 {
+        return Ok("nada: no hay nada asi en los chats".into());
+    }
+    let lista: Vec<String> = hallados
+        .iter()
+        .take(FILTRADOS_DICHOS)
+        .map(|(cuando, que, chat, _)| {
+            let f = pindesk_ia::fechas::fecha_y_hora(*cuando, desfase).unwrap_or_default();
+            format!("«{que}» (chat «{chat}», {f})")
+        })
+        .collect();
+    if chats.len() == 1
+        && let Some(id) = chats.iter().next()
+    {
+        let _ = mandar(cx, json!({"pindesk": 1, "accion": "abrir", "que": {"tipo": "proyecto", "proyecto": id}}));
+    }
+    Ok(format!(
+        "{n} encontrado(s){}: {}{}",
+        if chats.len() == 1 { " (todo de un chat: ya esta abierto)" } else { "" },
+        lista.join("; "),
+        if n > FILTRADOS_DICHOS { "; …" } else { "" }
+    ))
 }
 
 #[cfg(test)]

@@ -315,6 +315,12 @@ impl<M: Mensajero, W: Write> Plugin<M, W> {
             .unwrap_or(crate::PALABRA_CLAVE);
         self.palabra_clave = k.to_string();
         let busqueda = q.get("search").and_then(Value::as_str).unwrap_or("");
+        // PinDesk en Flow no esta en esta PinDesk, o falta entrar con Google
+        // (lo decide la app, `crate::puerta`): un solo resultado que lo dice.
+        if let Some(p) = crate::puerta::leer(self.datos.raiz()) {
+            let r = vec![p.resultado(&self.palabra_clave, busqueda)];
+            return json!({ "result": resultados::lista_json(&r, &self.icono), "settingsChange": {}, "debugMessage": "" });
+        }
         let inicio = Instant::now();
         // Las imagenes pegadas cuya ficha ya no esta en la caja, olvidadas:
         // una tarea nueva vuelve a empezar en `[img 01]`.
@@ -339,7 +345,7 @@ impl<M: Mensajero, W: Write> Plugin<M, W> {
     fn menu(&mut self, params: &Value) -> Value {
         // En versiones de Flow con el fallo #4686 llega `[null]`: lista vacia.
         let c = primero(params);
-        let r = if c.is_object() {
+        let r = if c.is_object() && crate::puerta::leer(self.datos.raiz()).is_none() {
             resultados::menu(c, &self.contexto())
         } else {
             Vec::new()

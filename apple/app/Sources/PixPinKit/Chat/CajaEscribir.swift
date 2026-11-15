@@ -39,22 +39,23 @@ extension Paleta {
                 : UIColor(red: 0x10 / 255, green: 0x1B / 255, blue: 0x24 / 255, alpha: 0.10)
         })
         /// La pastilla donde se escribe y lo apagado de dentro.
-        public static let campo = Color(claro: 0xECEEF8, oscuro: 0x242B55)
+        public static let campo = Color(claro: 0xECEEF8, oscuro: 0x242B55, aurora: \.superficieAlta)
         public static let campoApagado = Color(claro: 0x5D5F71, oscuro: 0xB4B9D7)
         /// Enviar y lo que se pulsa en el chat.
-        public static let enviar = Color(claro: 0x40A7E3, oscuro: 0x5288C1)
+        public static let enviar = Color(claro: 0x40A7E3, oscuro: 0x5288C1, aurora: \.acento)
         /// Lo elegido con el teclado (`AZUL_ELEGIDO`).
         public static let azulElegido = Color(hex: 0x0060DF)
         /// Grabando (`#E5534B`).
         public static let grabando = Color(hex: 0xE5534B)
         /// Las burbujas (`burbuja_mia` y `burbuja_otra`, la del asistente),
-        /// su texto y su hora.
-        public static let burbujaMia = Color(claro: 0xEFFFDE, oscuro: 0x3E618A)
-        public static let burbujaOtra = Color(claro: 0xFFFFFF, oscuro: 0x243447)
-        public static let textoMio = Color(claro: 0x101B24, oscuro: 0xFAFAFA)
+        /// su texto y su hora. Con el estilo «Aurora» (Ajustes › Apariencia,
+        /// Windows 1dd16971, Mac b43b727), los de Aurora.
+        public static let burbujaMia = Color(claro: 0xEFFFDE, oscuro: 0x3E618A, aurora: \.burbujaMia)
+        public static let burbujaOtra = Color(claro: 0xFFFFFF, oscuro: 0x243447, aurora: \.burbujaAsistente)
+        public static let textoMio = Color(claro: 0x101B24, oscuro: 0xFAFAFA, aurora: \.tintaMia)
         public static let horaMia = Color(claro: 0x3F7A30, oscuro: 0xA8CCE8)
         /// La pildora que separa los dias (`separador_dia`) y su texto.
-        public static let separadorDia = Color(claro: 0xE1E3F3, oscuro: 0x242B55)
+        public static let separadorDia = Color(claro: 0xE1E3F3, oscuro: 0x242B55, aurora: \.superficieAlta)
         public static let textoSeparador = Color(claro: 0x42465E, oscuro: 0xC5C9EA)
         /// Las pastillas de la cabecera (`pildora`) y su texto.
         public static let pildora = Color(claro: 0xFFFFFF, oscuro: 0x161B31)
@@ -337,6 +338,7 @@ struct HojaAdjuntarChat: View {
         (.voz(.telepronter), HerramientaDeVoz.telepronter.rotulo, HerramientaDeVoz.telepronter.simbolo),
         (.voz(.pronunciar), HerramientaDeVoz.pronunciar.rotulo, HerramientaDeVoz.pronunciar.simbolo),
         (.voz(.clase), HerramientaDeVoz.clase.rotulo, HerramientaDeVoz.clase.simbolo),
+        (.voz(.llamadaIa), HerramientaDeVoz.llamadaIa.rotulo, HerramientaDeVoz.llamadaIa.simbolo),
     ]
 
     /// Los chips de esta hoja: en la del asistente, primero «Figura» y
@@ -363,6 +365,7 @@ struct HojaAdjuntarChat: View {
         case .lienzo, .figura, .pedirFigura: Disponible.lienzo
         case .tareas: Disponible.tareas
         case .voz(.clase): Disponible.grabar
+        case .voz(.llamadaIa): Disponible.asistente
         default: Disponible.chats
         }
     }

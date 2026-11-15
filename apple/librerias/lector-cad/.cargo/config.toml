@@ -1,0 +1,24 @@
+# Compilacion cruzada. Nada apunta a una maquina concreta: los enlazadores del
+# NDK se buscan en el PATH (compilar-android.sh agrega
+# $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/<host>/bin) y cualquier valor se
+# puede pisar con las variables de Cargo, p. ej.
+# CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/otra/ruta/clang.
+#
+# API minima 24 (Android 7.0), como la app. Paginas de 16 KB (obligatorio
+# para Android 15+ en Google Play).
+
+[target.aarch64-linux-android]
+linker = "aarch64-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+linker = "armv7a-linux-androideabi24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+linker = "x86_64-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.i686-linux-android]
+linker = "i686-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

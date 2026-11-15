@@ -1,0 +1,205 @@
+// **El agente en todas las pantallas** (Windows a5204aeb, Android f0629e03 y
+// a27c0c5a; Mac ed3ec1d): una barra siempre encima, abajo a la izquierda,
+// que maneja PinDesk escribiendole o hablandole. En el iPad y el iPhone va
+// en una ventana propia encima de todo (tambien de los visores) que deja
+// pasar los toques fuera de la barra; se abre con ✨ en la cabecera de la
+// pantalla principal o con ⌘⇧Espacio. Se escribe e Intro, o se pulsa el
+// microfono para hablar; ✕ (o Esc) la calla y la cierra.
+//
+// Lo que se pide lo hace el asistente de siempre: va al chat «Asistente» como
+// un mensaje mas (`AsistenteEnElChat`), con el motor de Ajustes y sus
+// herramientas, que ya abren ventanas y chats, crean tareas y notas y dibujan;
+// lo que borra pregunta en su burbuja. Su respuesta sale en la barra y, con
+// «Contestar en voz alta», se dice con la voz del sistema; hablarle (pulsar
+// el microfono) la calla.
+
+import AVFoundation
+import PixPinCore
+import SwiftUI
+import UIKit
+
+@MainActor
+final class AgenteGlobal: ObservableObject {
+    static let compartido = AgenteGlobal()
+
+    @Published var texto = ""
+    @Published private(set) var estado: String = ""
+    @Published private(set) var respuesta = ""
+    @Published private(set) var trabajando = false
+    let dictado = DictadoAsistente()
+    private let voz = AVSpeechSynthesizer()
+    private var ventana: UIWindow?
+    @Published var abierta = false
+
+    /// Contestar en voz alta (Ajustes › Asistente › Agente en todas las
+    /// pantallas; aqui, lo recordado en este aparato).
+    var enVozAlta: Bool {
+        get { UserDefaults.standard.object(forKey: "agenteEnVozAlta") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "agenteEnVozAlta") }
+    }
+
+    /// **Abre la barra** (o la trae delante), en una ventana propia encima
+    /// de todo que solo se queda los toques de la barra.
+    func abrir() {
+        guard Disponible.puede(Disponible.asistente) else {
+            return Disponible.ofrecerPro(Disponible.asistente)
+        }
+        if ventana == nil {
+            guard let escena = ArribaUIKit.escena() else { return }
+            let v = VentanaQueDejaPasar(windowScene: escena)
+            v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
+            v.backgroundColor = .clear
+            let raiz = UIHostingController(rootView: VistaAgenteGlobal(a: self))
+            raiz.view.backgroundColor = .clear
+            v.rootViewController = raiz
+            ventana = v
+        }
+        estado = Lengua.t("agente-invitacion")
+        ventana?.isHidden = false
+        ventana?.makeKeyAndVisible()
+        abierta = true
+    }
+
+    /// Esc o ✕: calla y cierra.
+    func cerrar() {
+        voz.stopSpeaking(at: .immediate)
+        dictado.parar()
+        ventana?.isHidden = true
+        abierta = false
+        // El teclado vuelve a la ventana de la app.
+        ArribaUIKit.escena()?.windows.first { !($0 is VentanaQueDejaPasar) && !$0.isHidden }?.makeKey()
+    }
+
+    /// El microfono: empezar o acabar de hablar. Hablarle la calla.
+    func microfono() {
+        voz.stopSpeaking(at: .immediate)
+        if dictado.escuchando {
+            dictado.parar()
+            return
+        }
+        estado = Lengua.t("agente-escucho")
+        Task {
+            // Lo hablado va detras de lo escrito, sin borrarlo (agente
+            // paciente, Windows 73924578).
+            await dictado.empezar(caja: texto, alTexto: { [weak self] t in self?.texto = t },
+                                  alAcabar: { [weak self] t in
+                                      guard let self else { return }
+                                      self.texto = t
+                                      if t.isEmpty {
+                                          self.estado = Lengua.t("agente-no-entendi")
+                                      } else {
+                                          self.enviar()
+                                      }
+                                  })
+            if let a = dictado.aviso { estado = a }
+        }
+    }
+
+    /// **Lo pedido, al asistente**: al chat «Asistente» como un mensaje mas,
+    /// y su respuesta a la barra (y en voz alta).
+    func enviar() {
+        let pedido = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !pedido.isEmpty, !trabajando else { return }
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else {
+            estado = Lengua.t("agente-sin-asistente")
+            return
+        }
+        trabajando = true
+        estado = Lengua.t("agente-pensando")
+        respuesta = ""
+        texto = ""
+        Task {
+            defer { trabajando = false }
+            // El chat «Asistente» (lo crea si no esta).
+            let nucleo = almacen.nucleo
+            let ficha = try? await Task.detached { try nucleo.chatAsistente() }.value
+            await almacen.cargarChats()
+            guard let chat = ficha?.id, let m = await almacen.escribir(nota: pedido, en: chat) else {
+                estado = Lengua.t("agente-sin-asistente")
+                return
+            }
+            for t in AsistenteEnElChat.compartido.alEnviar([m], chat: chat, almacen: almacen) { await t.value }
+            await almacen.abrir(chat: chat)
+            let dicha = almacen.mensajes[chat]?.last(where: { $0.esDelAsistente })?.texto ?? ""
+            respuesta = dicha
+            estado = Lengua.t("agente-invitacion")
+            if enVozAlta, !dicha.isEmpty {
+                estado = Lengua.t("agente-hablando")
+                let u = AVSpeechUtterance(string: VozAlta.paraDecir(dicha))
+                u.voice = VozAlta.voz(para: Lengua.locale.identifier, preferida: nil)
+                voz.speak(u)
+            }
+        }
+    }
+}
+
+struct VistaAgenteGlobal: View {
+    @ObservedObject var a: AgenteGlobal
+    @ObservedObject private var dictado: DictadoAsistente
+
+    init(a: AgenteGlobal) {
+        self.a = a
+        _dictado = ObservedObject(wrappedValue: a.dictado)
+    }
+
+    @Environment(\.horizontalSizeClass) private var clase
+
+    var body: some View {
+        VStack {
+            Spacer()
+            HStack {
+                barra
+                    .frame(maxWidth: clase == .compact ? .infinity : 560)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, clase == .compact ? 10 : 24)
+        .padding(.bottom, 24)
+    }
+
+    private var barra: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles").font(.title2).foregroundStyle(.tint)
+                TextField(Lengua.t("agente-invitacion"), text: $a.texto)
+                    .textFieldStyle(.plain).font(.system(size: 17))
+                    .submitLabel(.send)
+                    .onSubmit { a.enviar() }
+                    .disabled(a.trabajando)
+                Button { a.microfono() } label: {
+                    Image(systemName: dictado.escuchando ? "mic.fill" : "mic")
+                        .font(.title2).foregroundStyle(dictado.escuchando ? Color.red : Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Lengua.t("agente-ayuda"))
+                Button { a.cerrar() } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.escape, modifiers: [])
+            }
+            Text(a.trabajando ? Lengua.t("agente-pensando") : a.estado)
+                .font(.caption).foregroundStyle(.secondary)
+            if !a.respuesta.isEmpty {
+                ScrollView {
+                    Text(a.respuesta).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxHeight: 120)
+            }
+        }
+        .padding(14)
+        .cristal(RoundedRectangle(cornerRadius: 26))
+        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 1))
+    }
+}
+
+
+/// Una ventana encima de todo que solo se queda los toques de lo que pinta
+/// (la barra); lo demas pasa a la app de debajo.
+final class VentanaQueDejaPasar: UIWindow {
+    override func hitTest(_ punto: CGPoint, with evento: UIEvent?) -> UIView? {
+        let v = super.hitTest(punto, with: evento)
+        return v === rootViewController?.view ? nil : v
+    }
+}

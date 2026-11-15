@@ -152,6 +152,8 @@ public struct VistaProyectos: View {
                         .keyboardShortcut("n", modifiers: .command)
                     Button("") { nav.enFunciones = false; nav.buscando = true }
                         .keyboardShortcut("f", modifiers: [.command, .shift])
+                    Button("") { AgenteGlobal.compartido.abrir() }
+                        .keyboardShortcut(.space, modifiers: [.command, .shift])
                 }
                 .opacity(0)
                 .accessibilityHidden(true)
@@ -225,6 +227,12 @@ public struct VistaProyectos: View {
                         BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
                                        ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
                             nav.buscando.toggle()
+                        }
+                    }
+                    // El agente en todas las pantallas (Windows a5204aeb, Mac ed3ec1d).
+                    if Disponible.ve(Disponible.asistente) {
+                        BotonDeCristal("sparkles", ayuda: Lengua.t("agente-invitacion")) {
+                            AgenteGlobal.compartido.abrir()
                         }
                     }
                     BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }

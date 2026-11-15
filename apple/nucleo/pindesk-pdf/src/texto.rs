@@ -90,7 +90,8 @@ pub fn de_bytes(bytes: &[u8]) -> Result<Vec<PaginaDeTexto>, SinTexto> {
 
 /// Lo mismo, del fichero.
 pub fn de_fichero(ruta: &std::path::Path) -> Result<Vec<PaginaDeTexto>, SinTexto> {
-    let bytes = std::fs::read(ruta).map_err(|_| SinTexto::NoEsPdf)?;
+    // Uno con contrasena abierto en PinDesk, de su copia en claro.
+    let bytes = pindesk_conclave::archivos::leer(ruta).map_err(|_| SinTexto::NoEsPdf)?;
     de_bytes(&bytes)
 }
 
@@ -129,7 +130,8 @@ pub fn trozos_de_bytes(bytes: &[u8]) -> Result<Vec<Vec<TrozoDeTexto>>, SinTexto>
 
 /// Lo mismo, del fichero.
 pub fn trozos_de_fichero(ruta: &std::path::Path) -> Result<Vec<Vec<TrozoDeTexto>>, SinTexto> {
-    let bytes = std::fs::read(ruta).map_err(|_| SinTexto::NoEsPdf)?;
+    // Uno con contrasena abierto en PinDesk, de su copia en claro.
+    let bytes = pindesk_conclave::archivos::leer(ruta).map_err(|_| SinTexto::NoEsPdf)?;
     trozos_de_bytes(&bytes)
 }
 

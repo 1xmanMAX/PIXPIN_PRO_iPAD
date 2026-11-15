@@ -1,0 +1,14 @@
+[package]
+name = "lrvt-dump"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Volcado de Revit con lector-rvt: resumen, flujos, vista previa, particiones, tiempos y comparacion con un oraculo."
+
+[dependencies]
+lector-rvt = { path = "../lector-rvt", features = ["serde", "paralelo"] }
+serde_json = "1"
+serde = "1"

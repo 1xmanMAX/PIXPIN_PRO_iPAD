@@ -156,6 +156,166 @@ pub fn fecha_y_hora(ms_utc: i64, desfase_ms: i64) -> Option<String> {
     ))
 }
 
+/// **La hora para el modelo, con lo que se resuelve solo** (Android
+/// `4ce6cbcb`, `TiempoRelativo`: «la fecha, la hora, el dia de la semana, la
+/// zona y su desfase, y mañana y el lunes de esta semana ya resueltos», en
+/// cada vuelta del agente): `vie 13-nov-2026 18:05 (UTC-05:00); mañana: sáb
+/// 14-nov-2026; el lunes de esta semana: lun 9-nov-2026`. `None` sin reloj.
+pub fn ahora_con_contexto(ms_utc: i64, desfase_ms: i64) -> Option<String> {
+    let ahora = fecha_y_hora(ms_utc, desfase_ms)?;
+    let m = Momento::de_ms_locales(ms_utc + desfase_ms);
+    const MESES: [&str; 12] = [
+        "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+    ];
+    const SEMANA: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+    let dia = |n: i64| {
+        let (y, mes, d) = fecha_de(n);
+        format!(
+            "{} {d}-{}-{y}",
+            SEMANA[dia_de_la_semana(n) as usize],
+            MESES[(mes - 1) as usize]
+        )
+    };
+    let minutos = desfase_ms / 60_000;
+    let signo = if minutos < 0 { '-' } else { '+' };
+    let (h, mm) = (minutos.abs() / 60, minutos.abs() % 60);
+    Some(format!(
+        "{ahora} (UTC{signo}{h:02}:{mm:02}); mañana: {}; el lunes de esta semana: {}",
+        dia(m.dia + 1),
+        dia(m.dia - dia_de_la_semana(m.dia))
+    ))
+}
+
+/// **Un rango de dias dicho** («hoy», «la semana pasada», «los últimos 7
+/// días», «en octubre»; Android `TiempoRelativo.rango`, `4ce6cbcb`): para
+/// filtrar lo de los chats. `desde` y `hasta` son dias locales desde 1970;
+/// `hasta` no entra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rango {
+    pub desde: i64,
+    pub hasta: i64,
+}
+
+const MONTHS: &[&str] = &[
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+
+/// **El rango de dias de lo dicho**, desde `ahora` (en español y en inglés).
+/// `None` si no se entiende.
+pub fn rango(frase: &str, ahora: Momento) -> Option<Rango> {
+    let t = normalizar(frase.trim());
+    let t: String = t
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    let p: Vec<&str> = t
+        .split_whitespace()
+        .filter(|w| {
+            !matches!(
+                *w,
+                "el" | "la" | "los" | "las" | "de" | "en" | "del" | "in" | "the" | "of"
+            )
+        })
+        .collect();
+    let d = ahora.dia;
+    let lunes = d - dia_de_la_semana(d);
+    let (y, m, _) = fecha_de(d);
+    let mes_de = |y: i64, m: i64| {
+        let (y2, m2) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+        Rango {
+            desde: dias_de(y, m, 1),
+            hasta: dias_de(y2, m2, 1),
+        }
+    };
+    let dicho = p.join(" ");
+    let r = match dicho.as_str() {
+        "hoy" | "today" => Rango {
+            desde: d,
+            hasta: d + 1,
+        },
+        "ayer" | "yesterday" => Rango {
+            desde: d - 1,
+            hasta: d,
+        },
+        "esta semana" | "this week" => Rango {
+            desde: lunes,
+            hasta: lunes + 7,
+        },
+        "semana pasada" | "last week" => Rango {
+            desde: lunes - 7,
+            hasta: lunes,
+        },
+        "este mes" | "this month" => mes_de(y, m),
+        "mes pasado" | "last month" => {
+            if m == 1 {
+                mes_de(y - 1, 12)
+            } else {
+                mes_de(y, m - 1)
+            }
+        }
+        "este ano" | "this year" => Rango {
+            desde: dias_de(y, 1, 1),
+            hasta: dias_de(y + 1, 1, 1),
+        },
+        "ano pasado" | "last year" => Rango {
+            desde: dias_de(y - 1, 1, 1),
+            hasta: dias_de(y, 1, 1),
+        },
+        _ => {
+            // «los últimos 7 días», «last 7 days», «últimas 2 semanas».
+            let n = p.iter().find_map(|w| numero(w));
+            let ultimos = p
+                .first()
+                .is_some_and(|w| w.starts_with("ultim") || *w == "last" || *w == "past");
+            if ultimos && let Some(n) = n.filter(|n| *n > 0 && *n <= 3_650) {
+                let por = if p
+                    .iter()
+                    .any(|w| w.starts_with("seman") || w.starts_with("week"))
+                {
+                    7
+                } else if p
+                    .iter()
+                    .any(|w| w.starts_with("mes") || w.starts_with("month"))
+                {
+                    30
+                } else {
+                    1
+                };
+                return Some(Rango {
+                    desde: d - n * por + 1,
+                    hasta: d + 1,
+                });
+            }
+            // «octubre», «en octubre de 2025», «in October».
+            let nm = p.first().and_then(|w| {
+                mes(w).or_else(|| MONTHS.iter().position(|x| x == w).map(|i| i as i64 + 1))
+            })?;
+            let ano = p
+                .get(1)
+                .and_then(|w| w.parse::<i64>().ok())
+                .filter(|a| (1970..3000).contains(a));
+            if p.len() > 2 || (p.len() == 2 && ano.is_none()) {
+                return None;
+            }
+            // Sin año, el ultimo que ya llego (en marzo, «octubre» es el pasado).
+            let y2 = ano.unwrap_or(if nm > m { y - 1 } else { y });
+            mes_de(y2, nm)
+        }
+    };
+    Some(r)
+}
+
 /// Por que no vale una fecha (el texto va al usuario o al modelo).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorFecha {
@@ -279,7 +439,47 @@ fn relleno(p: &str) -> bool {
 }
 
 /// **La fecha de una frase entera.** `ahora`: el momento local de ahora.
+///
+/// Las fechas **con numeros** que esto no entiende solo («tomorrow at
+/// 9:30», «20/11 at 17:40») se le preguntan al calendario del navegador del
+/// agente ([`crate::calendario`], Android `670b0811`), y solo si la frase
+/// entera es la fecha: sigue siendo estricto.
 pub fn interpretar(frase: &str, ahora: Momento) -> Result<Momento, ErrorFecha> {
+    match interpretar_solo(frase, ahora) {
+        Err(ErrorFecha::NoEntiendo(o)) => {
+            con_el_calendario(frase, ahora).unwrap_or(Err(ErrorFecha::NoEntiendo(o)))
+        }
+        r => r,
+    }
+}
+
+/// Lo que da [`crate::calendario`] para una frase con numeros que es toda
+/// ella una fecha; `None` si no.
+fn con_el_calendario(frase: &str, ahora: Momento) -> Option<Result<Momento, ErrorFecha>> {
+    if !frase.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let c = crate::calendario::resolver(frase, ahora);
+    if !c.entero || (c.dia.is_none() && c.minuto.is_none()) {
+        return None;
+    }
+    let minuto = c.minuto.unwrap_or(HORA_POR_OMISION);
+    let dia = match c.dia {
+        Some(d) => d,
+        None if minuto > ahora.minuto => ahora.dia,
+        None => ahora.dia + 1,
+    };
+    let r = Momento { dia, minuto };
+    let original = frase.trim().to_string();
+    Some(if r < ahora {
+        Err(ErrorFecha::Pasada(original))
+    } else {
+        Ok(r)
+    })
+}
+
+/// [`interpretar`] sin el calendario.
+fn interpretar_solo(frase: &str, ahora: Momento) -> Result<Momento, ErrorFecha> {
     let original = frase
         .trim()
         .trim_end_matches(['.', ',', ';'])
@@ -644,6 +844,83 @@ pub fn separar(frase: &str, ahora: Momento) -> Result<(String, Option<Momento>),
 mod pruebas {
 
     #[test]
+    fn los_rangos_dichos_para_filtrar() {
+        use super::{Momento, Rango, dias_de, rango};
+        // Sábado 14-nov-2026 al mediodia.
+        let hoy = dias_de(2026, 11, 14);
+        let ahora = Momento {
+            dia: hoy,
+            minuto: 12 * 60,
+        };
+        let lunes = dias_de(2026, 11, 9);
+        assert_eq!(
+            rango("hoy", ahora),
+            Some(Rango {
+                desde: hoy,
+                hasta: hoy + 1
+            })
+        );
+        assert_eq!(
+            rango("la semana pasada", ahora),
+            Some(Rango {
+                desde: lunes - 7,
+                hasta: lunes
+            })
+        );
+        assert_eq!(rango("Last week", ahora), rango("la semana pasada", ahora));
+        assert_eq!(
+            rango("los últimos 7 días", ahora),
+            Some(Rango {
+                desde: hoy - 6,
+                hasta: hoy + 1
+            })
+        );
+        assert_eq!(
+            rango("en octubre", ahora),
+            Some(Rango {
+                desde: dias_de(2026, 10, 1),
+                hasta: dias_de(2026, 11, 1)
+            })
+        );
+        // Un mes que aun no llego es el del año pasado.
+        assert_eq!(
+            rango("diciembre", ahora).unwrap().desde,
+            dias_de(2025, 12, 1)
+        );
+        assert_eq!(
+            rango("in March 2025", ahora).unwrap().desde,
+            dias_de(2025, 3, 1)
+        );
+        assert_eq!(
+            rango("el mes pasado", ahora).unwrap().desde,
+            dias_de(2026, 10, 1)
+        );
+        assert_eq!(rango("pasado mañana a las 5", ahora), None);
+        assert_eq!(rango("", ahora), None);
+    }
+
+    #[test]
+    fn la_hora_del_agente_trae_manana_el_lunes_y_la_zona() {
+        // 3-oct-2026 00:00 UTC = vie 2-oct 19:00 en Lima (UTC-5).
+        let t = 1_790_985_600_000;
+        assert_eq!(
+            super::ahora_con_contexto(t, -5 * 3_600_000).as_deref(),
+            Some(
+                "vie 2-oct-2026 19:00 (UTC-05:00); mañana: sáb 3-oct-2026; el lunes de esta semana: lun 28-sep-2026"
+            )
+        );
+        // Un lunes es su propio lunes; la India va con media hora.
+        let lunes = t + 2 * 86_400_000 + 12 * 3_600_000;
+        let r = super::ahora_con_contexto(lunes, 5 * 3_600_000 + 30 * 60_000).unwrap();
+        assert!(r.starts_with("lun 5-oct-2026 17:30 (UTC+05:30)"), "{r}");
+        assert!(
+            r.ends_with("el lunes de esta semana: lun 5-oct-2026"),
+            "{r}"
+        );
+        assert_eq!(super::ahora_con_contexto(0, 0), None);
+    }
+
+    #[test]
     fn fecha_y_hora_al_minuto_en_hora_local() {
         // 3-oct-2026 00:00 UTC = 2-oct 19:00 en Lima (UTC-5).
         let t = 1_790_985_600_000;
@@ -808,6 +1085,21 @@ mod pruebas {
         );
         assert_eq!(separar("comprar 3 sacos", ahora()).unwrap().1, None);
         assert!(separar("pagar el alquiler el 31 de febrero", ahora()).is_err());
+    }
+
+    #[test]
+    fn las_fechas_con_numeros_reusan_el_calendario_del_navegador() {
+        // Lo que ya se entendia sigue igual.
+        assert_eq!(en("el 20/10 a las 9:30"), "⏰ 2026-10-20 09:30");
+        // Con numeros y en ingles, por el calendario (Android 670b0811).
+        assert_eq!(en("tomorrow at 9:30"), "⏰ 2026-10-15 09:30");
+        assert_eq!(en("20/10 at 17:40"), "⏰ 2026-10-20 17:40");
+        // Caso negativo: lo que lleva mas que la fecha no se adivina.
+        assert!(interpretar("llama a Juan tomorrow at 9:30", ahora()).is_err());
+        assert!(
+            interpretar("tomorrow", ahora()).is_err(),
+            "sin numeros, como antes"
+        );
     }
 
     #[test]

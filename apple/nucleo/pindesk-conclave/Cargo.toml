@@ -1,0 +1,28 @@
+[package]
+name = "pindesk-conclave"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Abrir un PDF, Word, Excel o PowerPoint con contrasena (puerto de Android
+# 0.210, `conclave/`). Portable: no sabe de Windows; lo usan el lector de PDF,
+# los de Office y de hojas, las miniaturas y el asistente.
+[dependencies]
+# Los cifrados de las normas (PDF 1.7/2.0 §7.6 y [MS-OFFCRYPTO]): AES y los
+# hashes, de RustCrypto (MIT o Apache-2.0). `aes`, `sha2`, `md-5` y `base64`
+# ya estan en el arbol (Cargo.lock); `sha1` es su hermano. RC4 se escribe a
+# mano, como en Android: son quince lineas y solo sirve para leer.
+aes = "0.8"
+sha1 = "0.10"
+sha2 = "0.10"
+md-5 = "0.10"
+base64 = "0.22"
+# Los flujos de objetos de un PDF y los indices comprimidos van en Flate.
+flate2 = "1.1"
+# NFKC de las contrasenas de AES-256 (SASLprep). Ya esta en el arbol.
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+# Leer el ZIP que sale de un Office descifrado, en las pruebas.
+zip = { version = "2", default-features = false, features = ["deflate"] }

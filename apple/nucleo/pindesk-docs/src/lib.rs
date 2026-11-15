@@ -48,6 +48,7 @@ pub mod md_vivo;
 pub mod pdf;
 /// Un PDF pasado a texto para leerlo como un Word (Android v0.92-v0.93).
 pub mod pdf_a_texto;
+pub mod propuesta;
 pub mod tabla;
 pub mod vista;
 pub mod voz_alta;
@@ -228,7 +229,8 @@ impl<T: Read + Seek> LeerYBuscar for T {}
 
 impl<'a> Paquete<'a> {
     pub fn abrir(ruta: &Path) -> Result<Self, ErrorDocs> {
-        let f = std::fs::File::open(ruta)?;
+        // Un Word con contrasena abierto en PinDesk: su copia en claro.
+        let f = std::fs::File::open(pindesk_conclave::archivos::legible(ruta))?;
         Self::de_lector(Box::new(f))
     }
 

@@ -34,6 +34,28 @@ impl Presupuesto {
     }
 }
 
+/// **Por cuanto se dividen los topes fijos de las caches** (9-nov-2026): las
+/// miniaturas, las vistas previas, el grafito, las imagenes de Office, las
+/// hojas de un PDF... Cada una tenia su tope pensado para un equipo con
+/// memoria de sobra, y sumados pasaban de lo que cabe en uno de 4 GB con
+/// graficos integrados (alli cada bitmap vive tambien en la RAM).
+///
+/// - `4`: **4 GB o menos y nivel Ligero**, la maquina suelo (el «modo
+///   cuidadoso» de aligerar PDF y de Whisper, con la RAM como razon).
+/// - `2`: 4 GB o menos (con el nivel forzado a Completo) o nivel Ligero
+///   (un equipo de 6 u 8 GB con graficos integrados, o pocos nucleos).
+/// - `1`: lo demas.
+///
+/// Una RAM desconocida (0) no cuenta, como en `aligerar::modo_cuidadoso`.
+pub fn divisor_de_caches(ram_fisica_bytes: u64, nivel: Nivel) -> u8 {
+    let poca = ram_fisica_bytes > 0 && ram_fisica_bytes <= 4 * crate::hechos::GIB;
+    match (poca, nivel) {
+        (true, Nivel::Ligero) => 4,
+        (true, Nivel::Completo) | (false, Nivel::Ligero) => 2,
+        (false, Nivel::Completo) => 1,
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -48,6 +70,8 @@ mod pruebas {
             vram_dedicada_bytes: 0,
             gpu_es_software: false,
             nivel_caracteristica: FL_11_0,
+            procesador: crate::gama::Fuerza::Desconocida,
+            grafica: crate::gama::Fuerza::Desconocida,
         }
     }
 
@@ -59,6 +83,8 @@ mod pruebas {
             vram_dedicada_bytes: 8 * GIB,
             gpu_es_software: false,
             nivel_caracteristica: 0xb100,
+            procesador: crate::gama::Fuerza::Desconocida,
+            grafica: crate::gama::Fuerza::Desconocida,
         }
     }
 
@@ -106,6 +132,22 @@ mod pruebas {
             Presupuesto::desde(&grande, Nivel::Completo).cache_bytes_max,
             128 * 1024 * 1024
         );
+    }
+
+    #[test]
+    fn las_caches_se_dividen_por_la_ram_y_el_nivel() {
+        assert_eq!(
+            divisor_de_caches(4 * GIB, Nivel::Ligero),
+            4,
+            "maquina suelo"
+        );
+        assert_eq!(divisor_de_caches(3 * GIB, Nivel::Ligero), 4);
+        assert_eq!(divisor_de_caches(4 * GIB, Nivel::Completo), 2, "forzado");
+        assert_eq!(divisor_de_caches(8 * GIB, Nivel::Ligero), 2);
+        assert_eq!(divisor_de_caches(32 * GIB, Nivel::Completo), 1);
+        // Una RAM que no se sabe no cuenta como poca.
+        assert_eq!(divisor_de_caches(0, Nivel::Completo), 1);
+        assert_eq!(divisor_de_caches(0, Nivel::Ligero), 2);
     }
 
     #[test]

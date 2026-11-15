@@ -33,7 +33,14 @@ impl Publica {
     /// De la SPKI DER en base64 (estandar, con o sin `=`, espacios y saltos
     /// de linea alrededor). `None` si no es una clave P-256.
     pub fn de_base64(b64: &str) -> Option<Publica> {
-        let limpio: String = b64.chars().filter(|c| !c.is_whitespace()).collect();
+        // Como `base64("FIRMA_PUBLICA")` de Android: solo las letras del
+        // base64 (y, si se pego con la cabecera PEM, sin sus lineas `-----`).
+        let limpio: String = b64
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("-----"))
+            .flat_map(str::chars)
+            .filter(|c| c.is_ascii_alphanumeric() || "+/=".contains(*c))
+            .collect();
         if limpio.is_empty() {
             return None;
         }
@@ -137,5 +144,15 @@ mod pruebas {
                 .is_none()
         );
         assert!(k.comprobar_texto("basura").is_none());
+    }
+
+    #[test]
+    fn la_clave_vale_tambien_pegada_como_pem_o_con_saltos() {
+        let m: Value = serde_json::from_str(include_str!("../pruebas/servidor.json")).unwrap();
+        let b64 = m["publica"].as_str().unwrap();
+        let (a, b) = b64.split_at(b64.len() / 2);
+        let pem = format!("-----BEGIN PUBLIC KEY-----\r\n{a}\n{b}\n-----END PUBLIC KEY-----\n");
+        assert!(Publica::de_base64(&pem).is_some());
+        assert!(Publica::de_base64(&format!(" {a} {b} ")).is_some());
     }
 }

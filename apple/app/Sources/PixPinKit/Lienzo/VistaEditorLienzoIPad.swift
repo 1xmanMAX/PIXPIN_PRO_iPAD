@@ -594,6 +594,9 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         CGPoint(x: origen.x + p.x / zoom, y: origen.y + p.y / zoom)
     }
 
+    /// El centro de lo que se ve, en el mundo del lienzo (el cuaderno).
+    func centroEnMundo() -> CGPoint { alMundo(CGPoint(x: bounds.midX, y: bounds.midY)) }
+
     /// Donde esta el toque en la vista: el Pencil con su precision fina.
     private func enVista(_ t: UITouch) -> CGPoint {
         t.type == .pencil ? t.preciseLocation(in: self) : t.location(in: self)

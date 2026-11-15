@@ -1,0 +1,16 @@
+[package]
+name = "pindesk-navegar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# «Navegar» (Android 0.221-0.222): el navegador del agente sin ventanas. La
+# foto de la pagina y sus guiones, las reglas (nunca contraseñas ni pagos;
+# preguntar antes de lo delicado), el encargo de Claude, los pasos de Jev y
+# el bucle rapido. Portable: la ventana con el WebView2 es de la app
+# (apps/pindesk/src/navegar.rs) y aqui solo llega como `Fachada`.
+[dependencies]
+serde_json = "1.0"
+pindesk-frase = { path = "../pindesk-frase" }
+pindesk-typesafe = { path = "../pindesk-typesafe" }

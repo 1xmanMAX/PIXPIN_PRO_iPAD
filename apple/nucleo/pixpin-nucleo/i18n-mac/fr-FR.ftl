@@ -10,3 +10,7 @@ carpeta-despues = Plus tard
 carpeta-renombrar = Renommer
 carpeta-quitar = Retirer du dossier
 clase-importante-nada = Rien de tel dans le cours
+
+# Ajustes › Voz, la llamada con IA (en el Mac)
+mac-ajustes-llamada-micro = Parlez et regardez la barre : si elle ne bouge pas, le Mac ne donne pas le micro à PinDesk (Réglages Système › Confidentialité et sécurité › Micro).
+mac-ajustes-llamada-voz = Les voix du Mac marchent hors ligne ; les « améliorées » et « premium » sont plus naturelles (à télécharger dans Réglages Système › Accessibilité › Contenu énoncé).

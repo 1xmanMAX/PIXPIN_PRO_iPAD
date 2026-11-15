@@ -1066,6 +1066,12 @@ fn extras_desde(v: &Value) -> Extras {
             .and_then(Value::as_str)
             .and_then(PautaHoja::desde_palabra)
             .unwrap_or_default(),
+        // La pauta fina, tal cual (tambien una que no se conoce: se conserva).
+        tipo_de_pauta: v
+            .get("tipoDePauta")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string),
         // **Con que id entro.** Nuestro `id` es un `u64` derivado de este
         // texto, y esa cuenta no se puede deshacer: sin guardarlo, un
         // enganche nacido aqui apuntaria a un id que al reabrir ya no
@@ -1141,6 +1147,8 @@ fn extras_desde(v: &Value) -> Extras {
         marca_angulo: crate::geometria_exacta::marca_desde(v),
         degradado: crate::geometria_exacta::degradado_desde(v),
         nube: nube_desde(v).map(|(r, _)| r),
+        // No es del fichero: la memoria de la caja nace vacia.
+        caja_hecha: Default::default(),
     }
 }
 
@@ -1423,6 +1431,15 @@ fn enganche_hacia(b: &Enganche) -> Value {
 /// deja intacto un `papel` de una version futura del movil que aqui se leyo
 /// como «ninguno».
 fn extras_hacia(mapa: &mut Map<String, Value>, x: &Extras) {
+    // La pauta fina (Android 0.214): solo si no es de las cuatro de siempre.
+    match &x.tipo_de_pauta {
+        Some(t) => {
+            mapa.insert("tipoDePauta".into(), Value::String(t.clone()));
+        }
+        None => {
+            mapa.remove("tipoDePauta");
+        }
+    }
     // El recorte va por su cuenta y solo si el JSON no lo trae ya: aqui no se
     // edita, asi que el del original es el bueno —reescribirlo cambiaria
     // `10` por `10.0` en un fichero que nadie toco—. Lo que cubre es el
@@ -2303,6 +2320,35 @@ mod pruebas {
         assert_eq!(
             leer(&vuelta).unwrap().elementos()[0].figura,
             Figura::Mosaico { desenfoque: true }
+        );
+    }
+
+    /// **La opacidad, en los dos sentidos** (Android `d0ce82d1`): se lee
+    /// igual entera (la del movil y la de ahora) que con decimales (lo que
+    /// escribian el `dibujar_svg` de antes y el SVG subido como figura), y
+    /// sale siempre entera, que es lo unico que el `Element` del movil lee.
+    #[test]
+    fn la_opacidad_se_lee_entera_o_con_decimales_y_sale_entera() {
+        let json = r##"{"type":"excalidraw","elements":[
+            {"type":"rectangle","x":0,"y":0,"width":10,"height":10,"opacity":100},
+            {"type":"rectangle","x":0,"y":0,"width":10,"height":10,"opacity":100.0},
+            {"type":"ellipse","x":0,"y":0,"width":10,"height":10,"opacity":50.0},
+            {"type":"text","x":0,"y":0,"width":10,"height":10,"text":"a","opacity":33.3}
+        ]}"##;
+        let els = leer(json).unwrap().elementos();
+        assert_eq!(els.len(), 4);
+        assert_eq!((els[0].opacidad, els[1].opacidad), (1.0, 1.0));
+        assert_eq!(els[2].opacidad, 0.5);
+        assert!((els[3].opacidad - 0.333).abs() < 1e-3);
+        let salida = elementos_a_json(&els);
+        let opacidades: Vec<&Value> = salida.iter().map(|e| &e["opacity"]).collect();
+        assert!(opacidades.iter().all(|o| o.is_i64()), "{opacidades:?}");
+        assert_eq!(
+            opacidades
+                .iter()
+                .map(|o| o.as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [100, 100, 50, 33]
         );
     }
 

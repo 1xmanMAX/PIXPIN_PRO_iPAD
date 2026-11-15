@@ -131,9 +131,55 @@ fn escapar(t: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// **Un paso de rejilla redondo** (1, 2 o 5 por una potencia de 10) para
+/// unas 6-15 rayas en el lado largo (Android `VistaDelPlano.pasoRedondo`).
+pub fn paso_redondo(largo: f64) -> f64 {
+    if !largo.is_finite() || largo <= 0.0 {
+        return 1.0;
+    }
+    let crudo = largo / 10.0;
+    let e = 10f64.powf(crudo.log10().floor());
+    let m = crudo / e;
+    e * if m < 1.5 {
+        1.0
+    } else if m < 3.5 {
+        2.0
+    } else if m < 7.5 {
+        5.0
+    } else {
+        10.0
+    }
+}
+
+/// El paso de la rejilla de medida de un plano.
+pub fn paso_de_la_rejilla(p: &Plano) -> f64 {
+    let l = dxf::limites(p);
+    paso_redondo((l[2] - l[0]).max(l[3] - l[1]))
+}
+
+/// «1», «0.5», «200»: el paso sin ceros de mas.
+pub fn paso_escrito(paso: f64) -> String {
+    n(paso)
+}
+
+/// **Lo que se le dice al modelo con la captura del plano** (12-nov-2026,
+/// Android v0.206 `VistaDelPlano.leyenda`): la rejilla y que revisar.
+pub fn leyenda_del_plano(p: &Plano) -> String {
+    format!(
+        "Va adjunta una captura del plano (la rejilla gris es de {} {}, con su medida en los bordes): revisala con ojo critico \
+(muros que no cierran, puertas que no abren a ningun ambiente, ambientes que se pisan o no cuadran con sus cotas, textos fuera \
+de su ambiente) y, si algo falla, vuelve a mandar el plano entero corregido.",
+        paso_escrito(paso_de_la_rejilla(p)),
+        p.unidades
+    )
+}
+
 /// **El plano en SVG**, en una pagina para la prueba en vivo: Y hacia
 /// arriba, cada capa con su color, las cotas con sus marcas y su medida, como
-/// las escribe el DXF ([`dxf::escribir`]).
+/// las escribe el DXF ([`dxf::escribir`]). Debajo, **una rejilla de medida**
+/// redonda con sus valores en los bordes (12-nov-2026, Android v0.206): lo
+/// que hace un arquitecto al imprimir una prueba, para que el modelo vea a
+/// ojo si lo dibujado mide lo que dice.
 pub fn svg_del_plano(p: &Plano) -> String {
     let lim = dxf::limites(p);
     let (ancho, alto) = ((lim[2] - lim[0]).max(1e-6), (lim[3] - lim[1]).max(1e-6));
@@ -173,6 +219,38 @@ pub fn svg_del_plano(p: &Plano) -> String {
             escapar(t)
         ));
     };
+    // La rejilla, gris y debajo de todo, con su medida en los bordes.
+    let paso = paso_redondo(ancho.max(alto));
+    let gris = "#e3e3e3";
+    let rotulo = "#9e9e9e";
+    let mut x = (lim[0] / paso).floor() * paso;
+    while x <= lim[2] + 1e-9 {
+        linea(&mut s, gris, (x, lim[1]), (x, lim[3]));
+        texto(
+            &mut s,
+            rotulo,
+            (x, lim[1] - margen * 0.6),
+            &dxf::medida(x, &p.unidades),
+            letra * 0.9,
+            0.0,
+            true,
+        );
+        x += paso;
+    }
+    let mut y = (lim[1] / paso).floor() * paso;
+    while y <= lim[3] + 1e-9 {
+        linea(&mut s, gris, (lim[0], y), (lim[2], y));
+        texto(
+            &mut s,
+            rotulo,
+            (lim[0] - margen * 0.5, y),
+            &dxf::medida(y, &p.unidades),
+            letra * 0.9,
+            0.0,
+            true,
+        );
+        y += paso;
+    }
     for e in &p.entidades {
         let c = color_de(e.capa());
         match e {
@@ -328,6 +406,17 @@ mod pruebas {
     }
 
     #[test]
+    fn el_paso_de_la_rejilla_es_redondo() {
+        assert_eq!(paso_redondo(10.0), 1.0);
+        assert_eq!(paso_redondo(25.0), 2.0);
+        assert_eq!(paso_redondo(60.0), 5.0);
+        assert_eq!(paso_redondo(8000.0), 1000.0);
+        assert_eq!(paso_redondo(0.0), 1.0);
+        assert_eq!(paso_escrito(0.5), "0.5");
+        assert_eq!(paso_escrito(200.0), "200");
+    }
+
+    #[test]
     fn la_foto_no_pasa_de_mil() {
         assert_eq!(tamano_foto(780, 1688), (462, 1000));
         assert_eq!(tamano_foto(500, 300), (500, 300));
@@ -358,6 +447,10 @@ mod pruebas {
         assert!(h.contains("Sala &lt;1&gt;"), "{h}");
         assert!(h.contains(">8.00</text>"), "la medida de la cota: {h}");
         assert!(h.contains("scale(1 -1)"), "Y hacia arriba");
+        // La rejilla de medida: de 1 m en un plano de 8 x 10 m (mas la cota).
+        assert_eq!(paso_de_la_rejilla(&p), 1.0);
+        assert!(h.contains("#e3e3e3") && h.contains(">10.00</text>"), "{h}");
+        assert!(leyenda_del_plano(&p).contains("rejilla gris es de 1 m"));
         let (a, h) = pantalla_del_plano(&p);
         assert!(h == 1000 && (700..900).contains(&a), "{a}x{h}: de pie");
     }

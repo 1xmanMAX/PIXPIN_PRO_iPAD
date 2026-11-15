@@ -103,8 +103,14 @@ pub enum Faena {
     AMano,
     /// Recolocando un punto de algo ya dibujado.
     Afinando,
-    /// Arrastrando algo entero de un sitio a otro.
-    Moviendo,
+    // **No hay `Moviendo`, y es a proposito** (11-nov-2026). La hubo, con un
+    // radio una vez y media mayor: al arrastrar una figura, el punto por
+    // donde se la tenia cogida se pegaba a las anclas de las demas, la
+    // figura se quedaba clavada 21 px y luego saltaba. El usuario lo veia
+    // como que «va por detras del raton». Mover algo entero no es poner un
+    // punto: va con el cursor 1:1, y para casar bordes y centros estan las
+    // guias de alineacion (`guias_alineacion`), que ajustan la CAJA y se
+    // pintan. Sin la variante, nadie puede volver a cablearlo por descuido.
 }
 
 /// Que se engancha. Es la parte **configurable**: cada clase de punto se
@@ -246,14 +252,6 @@ impl AjustesFinos {
 pub fn ajustes_para(faena: Faena, config: &Ajustes) -> Ajustes {
     match faena {
         Faena::Trazando | Faena::Afinando => *config,
-
-        // Moviendo se busca un sitio, no se traza: se puede ser mas
-        // generoso con el radio sin que estorbe, porque no hay un trazo en
-        // curso al que dar un tiron.
-        Faena::Moviendo => Ajustes {
-            radio_px: config.radio_px * 1.5,
-            ..*config
-        },
 
         // A mano alzada, nada. Un trazo que salta a un vertice en mitad del
         // recorrido no se corrige, **se rompe**: el garabato pega un tiron y
@@ -1130,12 +1128,12 @@ mod pruebas {
                 &es,
                 Punto2::nuevo(3.0, 3.0),
                 1.0,
-                Faena::Moviendo,
+                Faena::Afinando,
                 &todo(),
                 &[1, 2]
             )
             .is_none(),
-            "un grupo que se mueve no puede pegarse a sus propios miembros"
+            "un grupo que se estira no puede pegarse a sus propios miembros"
         );
     }
 
@@ -1221,7 +1219,7 @@ mod pruebas {
             esquinas: false,
             ..Ajustes::default()
         };
-        for faena in [Faena::Trazando, Faena::Afinando, Faena::Moviendo] {
+        for faena in [Faena::Trazando, Faena::Afinando] {
             let a = sitio(&es, Punto2::nuevo(1.0, 1.0), 1.0, faena, &sin_esquinas, &[]);
             assert!(
                 a.is_none_or(|a| a.tipo != TipoAnclaje::Esquina),
@@ -1270,13 +1268,18 @@ mod pruebas {
     }
 
     #[test]
-    fn moviendo_engancha_mas_lejos_que_trazando() {
+    fn todas_las_faenas_que_enganchan_usan_el_radio_del_usuario_tal_cual() {
+        // Hubo una faena `Moviendo` con el radio multiplicado por 1,5: a 18
+        // de la esquina agarraba donde `Trazando` no. Ya no existe (mover no
+        // imanta) y ninguna faena estira el radio que el usuario eligio.
         let es = [rectangulo(1)];
-        // 18 de escena: fuera del radio 14 de `Trazando`, dentro del 21
-        // (14 x 1,5) de `Moviendo`.
-        let p = Punto2::nuevo(-18.0, 0.0);
-        assert!(sitio(&es, p, 1.0, Faena::Trazando, &todo(), &[]).is_none());
-        assert!(sitio(&es, p, 1.0, Faena::Moviendo, &todo(), &[]).is_some());
+        let fuera = Punto2::nuevo(-18.0, 0.0);
+        let dentro = Punto2::nuevo(-12.0, 0.0);
+        for faena in [Faena::Trazando, Faena::Afinando] {
+            assert!(sitio(&es, fuera, 1.0, faena, &todo(), &[]).is_none());
+            assert!(sitio(&es, dentro, 1.0, faena, &todo(), &[]).is_some());
+            assert_eq!(ajustes_para(faena, &todo()).radio_px, todo().radio_px);
+        }
     }
 
     fn puntos_de(o: &Orden) -> Vec<Punto2> {

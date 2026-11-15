@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/lector-cad", "crates/lector-cad-ffi", "crates/lcad-dump"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "LicenseRef-PinDesk-Propietaria"
+rust-version = "1.80"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "unwind"   # la FFI atrapa los panicos en la frontera
+opt-level = 3
+
+# Las pruebas de mutacion recorren miles de ficheros rotos: con algo de
+# optimizacion van diez veces mas rapido y siguen comprobando desbordes.
+[profile.test]
+opt-level = 1
+overflow-checks = true
+
+[profile.bench]
+debug = false

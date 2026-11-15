@@ -74,6 +74,17 @@ public struct VisorDocumentoIPad: View {
     }
 
     public var body: some View {
+        // Un PDF, Word, PowerPoint o Excel con contrasena: se pide y se abre
+        // su copia en claro (`ConClaveIPad.swift`).
+        if ConClave.puedeTenerla(url) {
+            ConClaveIPad(url: url, nucleo: almacen.nucleo) { visor($0) }
+        } else {
+            visor(url)
+        }
+    }
+
+    /// El visor que toca a `url` (el archivo o su copia en claro).
+    @ViewBuilder private func visor(_ url: URL) -> some View {
         switch VisorDeDocumento.para(url, deUnChat: chat != nil && mensaje != nil) {
         case .lector:
             LectorPDFIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)

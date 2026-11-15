@@ -98,7 +98,9 @@ struct CacheMini {
 
 impl Libro {
     pub fn abrir(ruta: &Path, regional: Regional) -> Result<Libro, ErrorHojas> {
-        let bytes = std::fs::read(ruta).map_err(|e| ErrorHojas::Io(e.to_string()))?;
+        // Con contrasena y abierto en PinDesk: su copia en claro.
+        let bytes =
+            pindesk_conclave::archivos::leer(ruta).map_err(|e| ErrorHojas::Io(e.to_string()))?;
         Self::desde_bytes(bytes, regional)
     }
 

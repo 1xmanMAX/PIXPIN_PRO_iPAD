@@ -362,3 +362,88 @@ fn las_seis_marcas_del_iman_se_distinguen_de_un_vistazo() {
         }
     }
 }
+
+#[test]
+fn la_guia_de_alineacion_se_ve_y_no_se_confunde_con_la_marca_del_iman() {
+    // Mover ya no imanta: lo que alinea al mover son las guias, y tienen que
+    // leerse como otra cosa. La marca del iman es un simbolo pequeno en un
+    // punto; la guia, una raya larga de otro color que une lo que se mueve
+    // con el vecino con el que casa.
+    use pindesk_motor2d::guias_alineacion::{
+        AjustesGuias, COLOR_GUIA, Estado, alinear, guias, ordenes,
+    };
+    let vecino = (60.0, 120.0, 180.0, 190.0);
+    // Lo que se mueve, con la izquierda a 4 de la del vecino y arriba, lejos.
+    let libre = (64.0, 20.0, 144.0, 70.0);
+    let ajustes = AjustesGuias {
+        activo: true,
+        ..AjustesGuias::default()
+    };
+    let r = alinear(libre, &[vecino], 1.0, &ajustes, Estado::default());
+    assert_eq!((r.dx, r.dy), (-4.0, 0.0), "solo se ajusta la X");
+    let caja = (libre.0 + r.dx, libre.1, libre.2 + r.dx, libre.3);
+    let rectas = guias(caja, &[vecino], &r.estado, 1.0);
+    assert_eq!(rectas.len(), 1);
+
+    let borde = |c: (f32, f32, f32, f32)| Orden::Polilinea {
+        puntos: vec![
+            Punto2::nuevo(c.0, c.1),
+            Punto2::nuevo(c.2, c.1),
+            Punto2::nuevo(c.2, c.3),
+            Punto2::nuevo(c.0, c.3),
+            Punto2::nuevo(c.0, c.1),
+        ],
+        color: pindesk_motor2d::ColorRgba::opaco(0.1, 0.1, 0.1),
+        grosor: 1.0,
+        estilo: pindesk_motor2d::EstiloTrazo::Solido,
+    };
+    let mut v = lienzo();
+    pintar(&mut v, &[borde(vecino), borde(caja)]);
+    let antes = manchados(&v);
+    let de_guia = ordenes(&rectas, 1.0);
+    pintar(&mut v, &de_guia);
+    // Al lado, la marca del iman en una esquina, para compararlas a ojo.
+    let marca = pista(
+        &Anclaje {
+            punto: Punto2::nuevo(300.0, 110.0),
+            tipo: TipoAnclaje::Esquina,
+            id: 1,
+        },
+        1.0 / 3.0,
+    );
+    pintar(&mut v, std::slice::from_ref(&marca));
+    guardar("guia-de-alineacion.png", &v);
+
+    // La raya une los dos: va de lo alto de lo que se mueve (20) a lo bajo
+    // del vecino (190), y se ve (un pixel de ancho por mas de 170 de largo;
+    // parte cae sobre los bordes ya pintados).
+    let Orden::Polilinea { puntos, color, .. } = &de_guia[0] else {
+        panic!("la guia es una raya");
+    };
+    assert!(puntos[0].y <= 20.0 && puntos[1].y >= 190.0, "{puntos:?}");
+    assert_eq!(puntos[0].x, 60.0, "en la izquierda comun");
+    let solo_guia = {
+        let mut s = lienzo();
+        pintar(&mut s, &de_guia);
+        manchados(&s)
+    };
+    assert!(
+        solo_guia >= 170,
+        "la guia apenas se ve: {solo_guia} pixeles"
+    );
+    assert!(manchados(&v) > antes, "la guia no anadio nada a lo pintado");
+    // Y de otro color que la marca del iman.
+    assert_eq!(*color, COLOR_GUIA);
+    let Orden::Polilinea {
+        color: del_iman, ..
+    } = &marca
+    else {
+        panic!("la pista es una polilinea");
+    };
+    let lejos =
+        (color.r - del_iman.r).abs() + (color.g - del_iman.g).abs() + (color.b - del_iman.b).abs();
+    assert!(
+        lejos > 0.5,
+        "la guia y la marca del iman se pintan casi del mismo color"
+    );
+}

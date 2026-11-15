@@ -18,6 +18,9 @@ import UIKit
 /// Las ventanitas de la voz que se abren desde la hoja del clip.
 public enum HerramientaDeVoz: String, CaseIterable, Hashable, Sendable {
     case conversacion, telepronter, pronunciar, clase
+    /// «Llamar a la IA» (Windows 6d42463c, Mac 242219d): hablarle como en
+    /// una llamada, y lo pedido va al chat «Asistente» al colgar.
+    case llamadaIa
 
     /// Lo que pone en la hoja de adjuntar (los textos de Windows).
     public var rotulo: String {
@@ -26,6 +29,7 @@ public enum HerramientaDeVoz: String, CaseIterable, Hashable, Sendable {
         case .telepronter: return "Teleprónter"
         case .pronunciar: return "Pronunciar"
         case .clase: return "Grabar clase"
+        case .llamadaIa: return Lengua.t("bandeja-llamada-ia")
         }
     }
 
@@ -35,6 +39,7 @@ public enum HerramientaDeVoz: String, CaseIterable, Hashable, Sendable {
         case .telepronter: return "text.alignleft"
         case .pronunciar: return "waveform.and.mic"
         case .clase: return "record.circle"
+        case .llamadaIa: return "phone.bubble"
         }
     }
 }
@@ -133,6 +138,7 @@ public enum VozEnElChat {
         case .telepronter: telepronter(chat: chat, almacen: almacen, borrador: borrador)
         case .pronunciar: pronunciar(chat: chat, almacen: almacen)
         case .clase: GrabarClase.abrir(chat: chat, almacen: almacen)
+        case .llamadaIa: LlamadaConIa.llamar(nucleo: almacen.nucleo)
         }
     }
 

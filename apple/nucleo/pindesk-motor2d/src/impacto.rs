@@ -109,6 +109,17 @@ pub fn toca(e: &Elemento, p: Punto2) -> bool {
 
     let margen = e.grosor / 2.0 + TOLERANCIA;
 
+    // Descarte por la caja ANTES de nada mas: lo que no se curva no se sale
+    // de ella, y para eso no hace falta muestrear ninguna curva (que pide
+    // memoria en cada toque). Pasar el raton por un lienzo grande pregunta
+    // esto a cada elemento.
+    let fuera = |(x0, y0, x1, y1): (f32, f32, f32, f32)| {
+        p.x < x0 - margen || p.x > x1 + margen || p.y < y0 - margen || p.y > y1 + margen
+    };
+    if !crate::curva::puede_curvarse(e) && fuera((x0, y0, x1, y1)) {
+        return false;
+    }
+
     // **La flecha curva se toca por la curva**, que es lo que se ve, y no
     // por la quebrada de sus puntos: en una vuelta cerrada las dos se
     // separan varios pixeles y se agarraba aire. Su caja tambien es la de la
@@ -121,7 +132,7 @@ pub fn toca(e: &Elemento, p: Punto2) -> bool {
 
     // Descarte rapido por caja: barato y evita el trabajo fino en la inmensa
     // mayoria de los elementos de una escena grande.
-    if p.x < x0 - margen || p.x > x1 + margen || p.y < y0 - margen || p.y > y1 + margen {
+    if fuera((x0, y0, x1, y1)) {
         return false;
     }
     if let Some(c) = &curva {

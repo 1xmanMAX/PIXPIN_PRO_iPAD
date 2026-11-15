@@ -599,8 +599,16 @@ pub fn fusionar(base: &Comentarios, mio: &Comentarios, disco: &Comentarios) -> C
             h
         },
     );
+    // Lo demas del fichero (las `pegatinas` de los visores, 11-nov-2026, o
+    // lo de una version mas nueva): lo del disco, salvo lo que se cambio
+    // AQUI desde que se leyo. Antes ganaba siempre lo de aqui, y guardar un
+    // comentario de la nota pisaba las pegatinas puestas mientras tanto.
     let mut resto = disco.resto.clone();
-    resto.extend(mio.resto.clone());
+    for (k, v) in &mio.resto {
+        if base.resto.get(k) != Some(v) {
+            resto.insert(k.clone(), v.clone());
+        }
+    }
     Comentarios {
         version: mio.version.max(disco.version),
         comentarios: hilos,
@@ -909,5 +917,30 @@ mod pruebas {
         );
         // Sin cambios en ningun lado, juntar no cambia nada.
         assert_eq!(fusionar(&base, &base, &base), base);
+    }
+
+    #[test]
+    fn juntar_no_pisa_lo_demas_que_cambio_en_el_disco() {
+        let mut base = Comentarios::default();
+        base.resto
+            .insert("pegatinas".into(), serde_json::json!([{"id": "a"}]));
+        base.resto.insert("otra".into(), serde_json::json!(1));
+        // Aqui solo se comenta; en el disco, un visor puso otra pegatina.
+        let mut mio = base.clone();
+        mio.nuevo(ancla(NOTA, "losa", 0), &yo(), 1, "a").unwrap();
+        let mut disco = base.clone();
+        disco.resto.insert(
+            "pegatinas".into(),
+            serde_json::json!([{"id": "a"}, {"id": "b"}]),
+        );
+        let j = fusionar(&base, &mio, &disco);
+        assert_eq!(j.resto["pegatinas"], disco.resto["pegatinas"]);
+        assert_eq!(j.comentarios.len(), 1);
+        // Caso negativo: lo que se cambio aqui si gana.
+        let mut mio2 = base.clone();
+        mio2.resto.insert("otra".into(), serde_json::json!(2));
+        let j = fusionar(&base, &mio2, &disco);
+        assert_eq!(j.resto["otra"], serde_json::json!(2));
+        assert_eq!(j.resto["pegatinas"], disco.resto["pegatinas"]);
     }
 }

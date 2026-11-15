@@ -1,0 +1,28 @@
+# Compilacion cruzada. Nada apunta a una maquina concreta: los enlazadores del
+# NDK se buscan en el PATH (compilar-android.sh agrega
+# $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/<host>/bin) y cualquier valor se
+# puede pisar con las variables de Cargo, p. ej.
+# CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/otra/ruta/clang.
+#
+# API minima 24 (Android 7.0), como la app. Paginas de 16 KB (obligatorio
+# para Android 15+ en Google Play) y SONAME, que el cargador de Android pide.
+
+[target.aarch64-linux-android]
+linker = "aarch64-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384", "-C", "link-arg=-Wl,-soname,liblector_project.so"]
+
+[target.armv7-linux-androideabi]
+linker = "armv7a-linux-androideabi24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384", "-C", "link-arg=-Wl,-soname,liblector_project.so"]
+
+[target.x86_64-linux-android]
+linker = "x86_64-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384", "-C", "link-arg=-Wl,-soname,liblector_project.so"]
+
+[target.i686-linux-android]
+linker = "i686-linux-android24-clang"
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384", "-C", "link-arg=-Wl,-soname,liblector_project.so"]
+
+# Wasm: sin simbolos de depuracion y con la pila justa.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=1048576"]

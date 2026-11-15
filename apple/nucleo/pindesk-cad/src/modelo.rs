@@ -20,6 +20,9 @@
 //!   tamano). Lo que en pantalla mediria menos de un pixel no se dibuja.
 //! - **Por sitio.** El plano se parte en una rejilla; de cada nivel solo se
 //!   dibujan las celdas que caen en la ventana.
+//! - **Con testigos** (10-nov-2026): de lo pequeno que se quitaria queda una
+//!   pieza de cada sitio, para que un detalle no desaparezca del todo al
+//!   alejarse o al mover el plano. Ver [`testigos`].
 //!
 //! Coordenadas en `f32` **respecto a un origen** en `f64` (el centro): un
 //! plano en UTM se veria a saltos con `f32` a secas.
@@ -204,6 +207,22 @@ impl Modelo {
         out
     }
 
+    /// **Lo que pesa el plano** (como `ModeloCad.carga` de Android,
+    /// 10-nov-2026): los vertices que pasarian por la tarjeta pintandolo
+    /// entero, a ojo (un arco son seis; una letra, unos treinta).
+    pub fn carga(&self) -> u64 {
+        self.vertices.len() as u64
+            + self.vertices_trama.len() as u64
+            + 6 * self.arcos.len() as u64
+            + 32 * self.letras.len() as u64
+    }
+
+    /// Un plano que pesa: al moverlo se empieza un nivel mas ligero (ver
+    /// [`crate::calidad::Calidad::para_plano`]).
+    pub fn pesado(&self) -> bool {
+        self.carga() >= PESADO
+    }
+
     pub fn vacio(&self) -> bool {
         self.lineas.is_empty()
             && self.triangulos.is_empty()
@@ -285,6 +304,70 @@ fn nivel_de(tamano: f64) -> i32 {
         return -1000;
     }
     tamano.log2().floor().clamp(-60.0, 60.0) as i32
+}
+
+/// Cuantos niveles sube el testigo de una celda: lo mismo que el visor sube
+/// el tamano minimo mientras se mueve el plano (de 0,75 a 4 px: mas de dos
+/// potencias de dos), para que el testigo se siga viendo en marcha hasta el
+/// tamano en que quieto tambien se dejaria.
+const SUBE_EL_TESTIGO: i32 = 2;
+
+/// **Testigos: lo pequeno no desaparece, se entresaca.** El visor no dibuja
+/// los tramos cuyo tamano en pantalla queda por debajo de un minimo (0,75 px
+/// quieto; hasta 4 px mientras se mueve el plano, `CalidadDelPlano` de la
+/// app). Con cada pieza en el nivel de su tamano, al arrastrar un plano se
+/// iban de golpe todas las cosas de 1 a 4 px —los simbolos, las bisagras, los
+/// circulos de los ejes— y una zona de mil cosas diminutas quedaba en blanco
+/// (el usuario, 10-nov-2026: «los detalles desaparecen»). La libreria
+/// (`Teselado::simplificado`) no quita lo pequeno: lo deja en dos puntos.
+/// Aqui, sin cambiar el formato: de las piezas de un mismo nivel que caen en
+/// la misma celda de 16 veces su tamano, **una sube dos niveles** (y una de
+/// cada celda de 8 veces, un nivel), asi que se sigue dibujando cuando sus
+/// vecinas ya no. En pantalla nunca hay mas de un testigo por nivel cada 4
+/// minimos de lado (16 px en marcha): cuesta poco y el detalle sigue ahi.
+///
+/// La pieza no cambia, solo en que tramo va: quien dibuje todos los tramos
+/// ve lo mismo que antes.
+fn testigos(piezas: &mut [Pieza]) {
+    // La clave: nivel (7 bits), celda grande en x e y (27 bits cada una) y en
+    // cual de sus cuatro cuartos cae (2 bits). Ordenadas, las de una misma
+    // celda van seguidas; a igual clave, primero la que se dibujo antes.
+    const MEDIA: i64 = 1 << 26;
+    let mut claves: Vec<(u64, u32)> = Vec::with_capacity(piezas.len());
+    for (i, p) in piezas.iter().enumerate() {
+        if !(-60..=60).contains(&p.nivel) {
+            continue;
+        }
+        let lado = 2f64.powi(p.nivel + SUBE_EL_TESTIGO + 1);
+        let cuarto = |a: f64, b: f64| -> Option<i64> {
+            let c = ((a + b) * 0.5 / lado).floor();
+            (c.is_finite() && c.abs() < (MEDIA * 2 - 2) as f64).then_some(c as i64)
+        };
+        let (Some(x), Some(y)) = (cuarto(p.caja[0], p.caja[2]), cuarto(p.caja[1], p.caja[3]))
+        else {
+            continue;
+        };
+        let (gx, gy) = ((x >> 1) + MEDIA, (y >> 1) + MEDIA);
+        let clave = ((p.nivel + 64) as u64) << 56
+            | (gx as u64) << 29
+            | (gy as u64) << 2
+            | ((x & 1) as u64) << 1
+            | (y & 1) as u64;
+        claves.push((clave, i as u32));
+    }
+    claves.sort_unstable();
+    let mut anterior: Option<u64> = None;
+    for &(clave, i) in &claves {
+        let sube = match anterior {
+            Some(a) if a == clave => 0,
+            Some(a) if a >> 2 == clave >> 2 => 1,
+            _ => SUBE_EL_TESTIGO,
+        };
+        anterior = Some(clave);
+        if let Some(p) = piezas.get_mut(i as usize) {
+            p.nivel += sube;
+        }
+    }
 }
 
 fn crecer(c: &mut Option<[f64; 4]>, p: [f64; 2]) {
@@ -644,7 +727,12 @@ impl Constructor {
     }
 
     /// Lo ordena todo y lo pasa a `f32` respecto al centro.
-    pub fn terminar(self) -> Modelo {
+    pub fn terminar(mut self) -> Modelo {
+        // Rayas, rellenos y arcos. Las letras no (una letra suelta de una
+        // palabra no dice nada) ni los sombreados con patron.
+        testigos(&mut self.piezas_l);
+        testigos(&mut self.piezas_t);
+        testigos(&mut self.piezas_ar);
         let Some(caja) = self.caja else {
             return Modelo {
                 sin_dibujar: self.sin_dibujar.into_iter().collect(),
@@ -661,25 +749,53 @@ impl Constructor {
                 (c[3] - origen[1]) as f32,
             ]
         };
-        const REJILLA: f64 = 24.0;
+        // **Celdas cuadradas** (como Android ee72f73c, 10-nov-2026, el P40 del
+        // usuario con una tira de secciones de 2,1 km x 75 m): con 24 x 24
+        // sobre la caja, cada celda media 88 m x 3 m y una vista de 10 m de
+        // ancho mandaba a la tarjeta lo de 90 a 180 m. Ahora unas [`CELDAS`]
+        // del mismo lado, sea cual sea la forma del plano, en orden de Morton.
         let (ancho, alto) = ((util[2] - util[0]).max(1e-9), (util[3] - util[1]).max(1e-9));
+        let lado = (ancho * alto / CELDAS)
+            .sqrt()
+            .max(ancho.max(alto) / LADO_MAX as f64);
+        let (nx, ny) = (
+            ((ancho / lado).ceil() as u32).clamp(1, LADO_MAX),
+            ((alto / lado).ceil() as u32).clamp(1, LADO_MAX),
+        );
         let celda = |c: &[f64; 4]| -> u32 {
-            let cx = (((c[0] + c[2]) / 2.0 - util[0]) / ancho * REJILLA).clamp(0.0, REJILLA - 1.0);
-            let cy = (((c[1] + c[3]) / 2.0 - util[1]) / alto * REJILLA).clamp(0.0, REJILLA - 1.0);
-            cy as u32 * REJILLA as u32 + cx as u32
+            let cx = (((c[0] + c[2]) / 2.0 - util[0]) / ancho * nx as f64)
+                .clamp(0.0, nx as f64 - 1.0) as u32;
+            let cy = (((c[1] + c[3]) / 2.0 - util[1]) / alto * ny as f64)
+                .clamp(0.0, ny as f64 - 1.0) as u32;
+            morton(cx, cy)
         };
-        // Ordena las piezas por (nivel de mayor a menor, celda, clase) y
-        // devuelve el nuevo orden de sus trozos y los tramos.
+        // Ordena las piezas por (nivel de mayor a menor, clase, celda) y
+        // devuelve el nuevo orden de sus trozos y los tramos. La clase antes
+        // que la celda (como Android): asi las celdas vecinas de una misma
+        // clase de letras van seguidas y se dibujan de una vez.
         let ordenar = |piezas: Vec<Pieza>| -> (Vec<(u32, u32)>, Vec<Tramo>) {
-            let mut piezas: Vec<(i32, u32, Pieza)> = piezas
-                .into_iter()
-                .map(|p| (p.nivel, celda(&p.caja), p))
+            // Una clave de 128 bits por pieza (nivel al reves, clase, celda y
+            // su sitio, que deja las iguales en el orden en que llegaron):
+            // se ordenan numeros, sin comparar tuplas ni mover piezas.
+            let mut claves: Vec<u128> = piezas
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let nivel = u128::from(!((p.nivel as u32) ^ 0x8000_0000));
+                    nivel << 96
+                        | u128::from(p.clase) << 64
+                        | u128::from(celda(&p.caja)) << 32
+                        | i as u128
+                })
                 .collect();
-            piezas.sort_by(|a, b| {
-                b.0.cmp(&a.0)
-                    .then(a.1.cmp(&b.1))
-                    .then(a.2.clase.cmp(&b.2.clase))
-            });
+            claves.sort_unstable();
+            let piezas: Vec<(i32, u32, Pieza)> = claves
+                .iter()
+                .map(|&k| {
+                    let p = piezas[(k as u32) as usize];
+                    (p.nivel, celda(&p.caja), p)
+                })
+                .collect();
             let mut orden = Vec::with_capacity(piezas.len());
             let mut tramos: Vec<Tramo> = Vec::new();
             let mut actual: Option<(i32, u32, Tramo)> = None;
@@ -817,10 +933,60 @@ impl Constructor {
     }
 }
 
+/// **Lo que se ve, en tandas** (como `ModeloCad.Tramos.tandas` de Android,
+/// 10-nov-2026): como `gpu::visibles`, pero solo junta los tramos seguidos de
+/// la misma clase (las letras de una clase se dibujan con el mismo numero de
+/// vertices). Da `(desde, cuantos, clase)`.
+pub fn tandas(tramos: &[Tramo], caja: &[f32; 4], minimo: f32) -> Vec<(u32, u32, u32)> {
+    let mut out: Vec<(u32, u32, u32)> = Vec::new();
+    let corta =
+        |a: &[f32; 4]| a[0] <= caja[2] && a[2] >= caja[0] && a[1] <= caja[3] && a[3] >= caja[1];
+    for t in tramos {
+        if t.tamano < minimo || !corta(&t.caja) {
+            continue;
+        }
+        match out.last_mut() {
+            Some((d, n, c)) if *c == t.clase && *d + *n == t.desde => *n += t.cuantos,
+            _ => out.push((t.desde, t.cuantos, t.clase)),
+        }
+    }
+    out
+}
+
+/// Desde cuanta [`Modelo::carga`] un plano es [`Modelo::pesado`] (la de
+/// Android: la mitad de la del plano de secciones del P40 del usuario).
+pub const PESADO: u64 = 3_000_000;
+
+/// Cuantas celdas tiene la rejilla de lo que se ve (cuadradas: ver
+/// `terminar`).
+const CELDAS: f64 = 1024.0;
+/// Las celdas de un lado como mucho (la clave de Morton cabe en 24 bits).
+const LADO_MAX: u32 = 4096;
+
+/// La celda (x, y) en orden de Morton: las celdas vecinas quedan cerca en
+/// el orden, y lo que se ve de un trozo del plano sale en pocos tramos
+/// seguidos (pocos dibujos), sea el plano alto o apaisado.
+fn morton(x: u32, y: u32) -> u32 {
+    let separar = |mut v: u32| {
+        v &= 0xffff;
+        v = (v | v << 8) & 0x00ff_00ff;
+        v = (v | v << 4) & 0x0f0f_0f0f;
+        v = (v | v << 2) & 0x3333_3333;
+        (v | v << 1) & 0x5555_5555
+    };
+    separar(x) | separar(y) << 1
+}
+
 /// Las letras se dibujan todas con el mismo numero de vertices dentro de un
-/// tramo: se agrupan por el que necesitan, redondeado a potencias de dos.
+/// tramo: se agrupan por el que necesitan, redondeado a potencias de dos o a
+/// vez y media una (como Android ee72f73c: 24, 32, 48, 64, 96…). Con solo
+/// potencias de dos la tarjeta hacia de media 1,45 veces los vertices de
+/// verdad (las TrueType de un plano de secciones: unos 90 por letra, y se
+/// pedian 128).
 fn clase_de(n: u32) -> u32 {
-    n.max(24).next_power_of_two()
+    let n = n.max(24);
+    let p = n.next_power_of_two();
+    if n <= p / 4 * 3 { p / 4 * 3 } else { p }
 }
 
 // ------------------------------------------------------------- guardar
@@ -1170,6 +1336,107 @@ mod pruebas {
     use super::*;
 
     #[test]
+    fn en_una_tira_larga_las_celdas_son_cuadradas_y_una_vista_pequena_ve_poco() {
+        // Las secciones del P40 del usuario (10-nov-2026): 2 km de largo y 20 m
+        // de alto, una raya de 1 m cada medio metro. Con la rejilla de 24 x 24
+        // cada celda media 83 m de largo.
+        let mut c = Constructor::nuevo();
+        for i in 0..4000 {
+            let x = i as f64 * 0.5;
+            for k in 0..4 {
+                c.polilinea(
+                    &[[x, k as f64 * 5.0], [x + 0.4, k as f64 * 5.0 + 0.6]],
+                    0xff00_00ff,
+                    None,
+                );
+            }
+        }
+        let m = c.terminar();
+        let lado = (2000.0f32 * 15.6 / CELDAS as f32).sqrt();
+        // (Las de los extremos no: lo que cae fuera de la caja util va a la
+        // celda del borde.)
+        let anchas = m
+            .tramos_lineas
+            .iter()
+            .filter(|t| t.caja[2] - t.caja[0] > lado + 1.0)
+            .count();
+        assert!(
+            anchas * 50 < m.tramos_lineas.len(),
+            "{anchas} de {}",
+            m.tramos_lineas.len()
+        );
+        // Una vista de 10 x 20 m: lo que llega a ella es poco mas que lo que
+        // cae dentro.
+        let v = [-5.0f32, -10.0, 5.0, 10.0];
+        let vistas: usize = m
+            .tramos_lineas
+            .iter()
+            .filter(|t| {
+                !(t.caja[0] > v[2] || t.caja[2] < v[0] || t.caja[1] > v[3] || t.caja[3] < v[1])
+            })
+            .map(|t| t.cuantos as usize)
+            .sum();
+        let total = m.lineas.len();
+        assert!(vistas * 50 < total, "{vistas} de {total}");
+        // Caso negativo: las celdas no se cuentan a millones en un plano que
+        // es casi una raya.
+        let mut c = Constructor::nuevo();
+        for i in 0..300 {
+            c.polilinea(&[[i as f64, 0.0], [i as f64 + 0.5, 0.0]], 0xff00_00ff, None);
+        }
+        assert!(c.terminar().tramos_lineas.len() <= 300);
+    }
+
+    #[test]
+    fn las_clases_de_letras_van_de_potencia_en_vez_y_media() {
+        let v: Vec<u32> = [1, 24, 25, 33, 48, 49, 90, 96, 97, 129]
+            .iter()
+            .map(|&n| clase_de(n))
+            .collect();
+        assert_eq!(v, [24, 24, 32, 48, 48, 64, 96, 96, 128, 192]);
+        // Nunca menos vertices de los que tiene la letra.
+        assert!((1..2000).all(|n| clase_de(n) >= n));
+    }
+
+    #[test]
+    fn el_orden_de_morton_deja_juntas_las_celdas_vecinas() {
+        assert_eq!(
+            (
+                morton(0, 0),
+                morton(1, 0),
+                morton(0, 1),
+                morton(1, 1),
+                morton(2, 0)
+            ),
+            (0, 1, 2, 3, 4)
+        );
+        assert!(morton(4095, 4095) < 1 << 24);
+    }
+
+    #[test]
+    fn las_letras_seguidas_de_una_clase_van_en_una_tanda() {
+        let t = |desde, cuantos, clase, x: f32| Tramo {
+            desde,
+            cuantos,
+            caja: [x, 0.0, x + 1.0, 1.0],
+            tamano: 10.0,
+            clase,
+        };
+        let tramos = [
+            t(0, 4, 32, 0.0),
+            t(4, 2, 32, 1.0),
+            t(6, 3, 48, 2.0),
+            t(9, 1, 48, 50.0),
+            t(10, 5, 48, 3.0),
+        ];
+        let v = tandas(&tramos, &[0.0, 0.0, 10.0, 10.0], 1.0);
+        // El de fuera corta la tanda (no son seguidos en el monton).
+        assert_eq!(v, vec![(0, 6, 32), (6, 3, 48), (10, 5, 48)]);
+        // Caso negativo: lo pequeno no se dibuja.
+        assert!(tandas(&tramos, &[0.0, 0.0, 10.0, 10.0], 20.0).is_empty());
+    }
+
+    #[test]
     fn un_objeto_suelto_a_kilometros_no_cuenta_para_encuadrar() {
         // El plano de demolicion del usuario: todo en una esquina de 1,5 km
         // y dos cositas a 340 km, en la otra.
@@ -1254,6 +1521,60 @@ mod pruebas {
         // Y la rejilla reparte el plano en celdas (con la caja entera, todo
         // caia en una y se dibujaba siempre entero).
         assert!(m.tramos_lineas.len() >= 4, "{}", m.tramos_lineas.len());
+    }
+
+    /// Lo que dibuja el visor con un tamano minimo: los vertices de las rayas
+    /// de los tramos que llegan a el (como `Tramos.visibles` de la app).
+    fn dibujadas(m: &Modelo, minimo: f32) -> usize {
+        m.tramos_lineas
+            .iter()
+            .filter(|t| t.tamano >= minimo)
+            .map(|t| {
+                m.lineas[t.desde as usize..(t.desde + t.cuantos) as usize]
+                    .iter()
+                    .filter(|i| **i == CORTE)
+                    .count()
+            })
+            .sum()
+    }
+
+    #[test]
+    fn de_lo_pequeno_queda_un_testigo_en_cada_sitio() {
+        // Mil rayitas de 1,5 (nivel 0: de 1 a 2) apretadas en 80 x 80, y diez
+        // rayas grandes. Al mover el plano el visor sube el minimo: con 4
+        // unidades por minimo, antes se iban las mil.
+        let mut c = Constructor::nuevo();
+        for i in 0..1000 {
+            let (x, y) = ((i % 40) as f64 * 2.0, (i / 40) as f64 * 3.2);
+            c.polilinea(&[[x, y], [x + 1.5, y]], 0xff00_00ff, None);
+        }
+        for i in 0..10 {
+            c.polilinea(
+                &[[0.0, i as f64 * 8.0], [80.0, i as f64 * 8.0]],
+                0xff00_00ff,
+                None,
+            );
+        }
+        let m = c.terminar();
+        assert!(m.valido());
+        // Todo sigue ahi: las mismas rayas y vertices, solo en otros tramos.
+        assert_eq!((m.vertices.len(), dibujadas(&m, 0.0)), (2020, 1010));
+        // Quieto y de cerca (minimo 1): todas.
+        assert_eq!(dibujadas(&m, 1.0), 1010);
+        // En marcha (minimo 4): las grandes y un testigo por celda de 16 x 16
+        // (5 x 5 celdas): 25, no ninguna.
+        assert_eq!(dibujadas(&m, 4.0), 10 + 25);
+        // Con minimo 2, ademas uno por cada uno de los otros tres cuartos de celda.
+        assert_eq!(dibujadas(&m, 2.0), 10 + 25 + 75);
+        // Caso negativo: mas lejos todavia (minimo 8) ya no queda ninguna
+        // pequena: nunca se dibuja mas de un testigo por cada 4 minimos de lado.
+        assert_eq!(dibujadas(&m, 8.0), 10);
+        // Y una pieza sola en su sitio es su propio testigo.
+        let mut c = Constructor::nuevo();
+        c.polilinea(&[[0.0, 0.0], [1000.0, 0.0]], 0, None);
+        c.arco([500.0, 300.0], 0.75, 0.0, 1.0, 0);
+        let m = c.terminar();
+        assert_eq!(m.tramos_arcos[0].tamano, 4.0);
     }
 
     fn de_prueba() -> Modelo {

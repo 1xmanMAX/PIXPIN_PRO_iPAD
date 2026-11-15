@@ -14,6 +14,7 @@
 //   **sigue el tema del sistema**: el claro y el oscuro de Telegram
 //   (`CLARO` y `OSCURO`). Aqui cada color tiene su par y SwiftUI elige.
 
+import PixPinCore
 import SwiftUI
 import UIKit
 
@@ -41,6 +42,36 @@ extension Color {
                            green: CGFloat((h >> 8) & 0xFF) / 255,
                            blue: CGFloat(h & 0xFF) / 255,
                            alpha: CGFloat(noche ? alfaOscuro : alfaClaro))
+        })
+    }
+}
+
+/// **El estilo de color «Aurora»** (Windows 1dd16971, Android 0.220):
+/// `estilo_color = "aurora"` en `pindesk.toml` (Ajustes › Apariencia). Los
+/// colores que lo siguen lo miran al pintarse, asi que cambiarlo no pide
+/// volver a abrir nada.
+public enum EstiloAurora {
+    nonisolated(unsafe) public static var activo = false
+    static let dia = paletaAurora(noche: false)
+    static let noche = paletaAurora(noche: true)
+
+    /// Lo lee de los ajustes (al arrancar y al cambiarlo en Ajustes).
+    public static func leer(_ nucleo: Nucleo?) {
+        activo = (try? nucleo?.ajustes())?.estiloColor == "aurora"
+    }
+}
+
+extension Color {
+    /// Uno de dia y otro de noche, o el de Aurora si esta puesto.
+    init(claro: UInt32, oscuro: UInt32, aurora: KeyPath<PaletaAurora, UInt32>) {
+        self.init(uiColor: UIColor { rasgos in
+            let noche = rasgos.userInterfaceStyle == .dark
+            let h = EstiloAurora.activo
+                ? (noche ? EstiloAurora.noche : EstiloAurora.dia)[keyPath: aurora]
+                : (noche ? oscuro : claro)
+            return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255,
+                           green: CGFloat((h >> 8) & 0xFF) / 255,
+                           blue: CGFloat(h & 0xFF) / 255, alpha: 1)
         })
     }
 }
@@ -75,23 +106,30 @@ public enum Paleta {
     /// de Proyectos.
     public enum proyectos {
         /// La franja de arriba (`titleBg`).
-        public static let barra = Color(claro: 0xF1F1F1, oscuro: 0x242F3D)
+        public static let barra = Color(claro: 0xF1F1F1, oscuro: 0x242F3D, aurora: \.superficieAlta)
         /// Un boton de la franja con el raton encima, y la ✕ (roja).
-        public static let botonEncima = Color(claro: 0xE5E5E5, oscuro: 0x2C3847)
+        public static let botonEncima = Color(claro: 0xE5E5E5, oscuro: 0x2C3847, aurora: \.superficieBaja)
         public static let cerrarEncima = Color(claro: 0xE81123, oscuro: 0xE92539)
         /// El fondo de la lista de proyectos.
-        public static let lista = Color(claro: 0xFFFFFF, oscuro: 0x17212B)
+        public static let lista = Color(claro: 0xFFFFFF, oscuro: 0x17212B, aurora: \.superficie)
         /// El papel del chat, arriba y abajo (el «mar» de `FONDOS`).
-        public static let papelArriba = Color(claro: 0x86BFB2, oscuro: 0x151E27)
-        public static let papelAbajo = Color(claro: 0x8AB8D2, oscuro: 0x10161D)
-        public static let separador = Color(claro: 0xE0E0E0, oscuro: 0x101921)
-        public static let texto = Color(claro: 0x222222, oscuro: 0xF5F5F5)
-        public static let apagado = Color(claro: 0x999999, oscuro: 0x7F91A4)
-        public static let filaEncima = Color(claro: 0xF1F1F1, oscuro: 0x202B36)
-        public static let filaElegida = Color(claro: 0x419FD9, oscuro: 0x2B5278)
+        public static let papelArriba = Color(claro: 0x86BFB2, oscuro: 0x151E27, aurora: \.papelA)
+        public static let papelAbajo = Color(claro: 0x8AB8D2, oscuro: 0x10161D, aurora: \.papelB)
+        public static let separador = Color(claro: 0xE0E0E0, oscuro: 0x101921, aurora: \.separador)
+        public static let texto = Color(claro: 0x222222, oscuro: 0xF5F5F5, aurora: \.texto)
+        public static let apagado = Color(claro: 0x999999, oscuro: 0x7F91A4, aurora: \.apagado)
+        public static let filaEncima = Color(claro: 0xF1F1F1, oscuro: 0x202B36, aurora: \.superficieAlta)
+        public static let filaElegida = Color(claro: 0x419FD9, oscuro: 0x2B5278, aurora: \.acentoSuave)
         /// La pildora de pendientes y el boton redondo de proyecto nuevo.
-        public static let contador = Color(claro: 0x40A7E3, oscuro: 0x4082BC)
-        public static let buscador = Color(claro: 0xF1F1F1, oscuro: 0x242F3D)
+        public static let contador = Color(claro: 0x40A7E3, oscuro: 0x4082BC, aurora: \.acento)
+        public static let buscador = Color(claro: 0xF1F1F1, oscuro: 0x242F3D, aurora: \.superficieAlta)
+    }
+
+    /// Las burbujas de Aurora (solo se usan con Aurora puesto).
+    public enum aurora {
+        public static let burbujaMia = Color(claro: 0, oscuro: 0, aurora: \.burbujaMia)
+        public static let burbujaAjena = Color(claro: 0, oscuro: 0, aurora: \.burbujaAjena)
+        public static let burbujaAsistente = Color(claro: 0, oscuro: 0, aurora: \.burbujaAsistente)
     }
 
     /// Los siete colores de los avatares de Telegram; cual toca sale del

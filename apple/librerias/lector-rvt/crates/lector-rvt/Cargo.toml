@@ -1,0 +1,26 @@
+[package]
+name = "lector-rvt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Lector de Revit (.rvt, .rfa, .rte, .rft) sin Revit: metadatos, grafo de objetos, elementos, parametros, vistas, materiales, geometria e IFC4."
+
+[features]
+default = []
+serde = ["dep:serde"]
+# Un Revit sintetico para las pruebas de la FFI (no para las apps).
+sintetico = []
+# Lee varias particiones a la vez (hilos de std; no se usa en Wasm).
+paralelo = []
+
+[dependencies]
+# Lo comun con el otro lector BIM (orejas, aristas, dispersion, paleta,
+# reales STEP): librerias/geometria-comun, por ruta, sin dependencias.
+geometria-comun = { path = "../../../geometria-comun" }
+# DEFLATE en Rust puro y sin unsafe (MIT OR Zlib OR Apache-2.0). Lo unico de
+# fuera: el contenedor CFB, el gzip, el ZIP y el XML son nuestros.
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+serde = { version = "1", features = ["derive"], optional = true }

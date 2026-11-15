@@ -1,0 +1,30 @@
+~V|PRESTO|FIEBDC-3/2024|Presto 25||ANSI|Certificacion|3|4|
+~K|\2\2\3\2\2\2\2\EUR\|
+~C|EDIF##||Edificio de oficinas Mirador|||0|
+~C|01#||Movimiento de tierras|||0|
+~C|02#||Estructura|||0|
+~C|E01|m3|Excavación de zanjas|||0|
+~C|E02|m3|Hormigón HA-25 en cimentación|||0|
+~C|E03|m2|Forjado unidireccional|||0|
+~C|MOOF|h|Oficial de primera|21.40||1|
+~C|MOPE|h|Peón ordinario|17.85||1|
+~C|MQRE|h|Retroexcavadora|48.00||2|
+~C|MTHA|m3|Hormigón HA-25/B/20/IIa|82.30||3|
+~C|MTAC|kg|Acero B 500 S|0.98||3|
+~C|M%AUX|%|Medios auxiliares|||
+~C|%CI|%|Costes indirectos|||
+~D|EDIF##|01#\1\1\02#\1\1\|
+~D|01#|E01\1\1\|
+~D|02|E02\1\1\|
+~Y|02|E03\1\1\|
+~D|E01|MOPE\1\0.25\MQRE\1\0.12\M%AUX\1\0.02\%CI\1\0.03\|
+~D|E02||MOOF\1\0.4\\MOPE\1\0.8\\MTHA\1\1.05\\MTAC\1\40\\%CI\1\0.03\\|
+~D|E03|MOOF\1\0.35\MOPE\1\0.35\MTHA\1\0.11\MTAC\1\4.5\%CI\1\0.03\|
+~M|01\E01|1\1\|34.33|\Zanja eje A\1\24.00\0.60\1.20\\Zanja eje B\1\18.50\0.60\1.20\1\\\\\\3\p*(a/2)^2*b\1.20\1.50\\\\Pozo P-2\1.20\1.80\\\|1.1|
+~N|01\E01|1\1\|1.92|\Zanja de acometida\1\6.00\0.40\0.80\|
+~M|02\E02|1\1\|14.55|\Zapata Z-1\4\1.80\1.80\0.60\\Zapata Z-2\2\2.20\2.20\0.70\2\\\\\\|2.1|
+~M|02\E03|1\2\|638|\Planta primera\1\22.00\14.50\\\Planta segunda\1\22.00\14.50\\|2.2|
+~M|EDIF\01|1\|1||1|
+~M|EDIF\02|2\|1||2|
+~T|E01|Excavación en zanjas de cimentación en terreno compacto, con medios mecánicos, incluso carga sobre camión.|
+~T|E02|Hormigón armado HA-25/B/20/IIa en zapatas y vigas de atado, vertido con cubilote, vibrado y curado.|

@@ -1,12 +1,11 @@
 //! pindesk-bim — leer modelos BIM para verlos en PinDesk como un pin.
 //!
-//! - IFC con `ifc-lite` (MPL-2.0): de cada elemento, sus triangulos con su
-//!   color.
-//! - Revit (.rvt) con `rvt-rs` (Apache-2.0): se pasa a IFC4 y se lee igual.
-//!   Revit es un formato cerrado; `rvt-rs` saca muros, losas, columnas y
-//!   vigas de los proyectos de Revit 2023 a 2025, y las puertas, ventanas y
-//!   muebles como los dibujo Revit (o como cajas). Lo demas no sale.
-//!
+//! - IFC ([`ifc`]) con `lector-ifc`, el lector propio (`librerias/lector-ifc`):
+//!   de cada elemento, sus mallas con su color, su `GlobalId` y su planta.
+//! - Revit, `.rvt` y familias `.rfa` ([`revit`]), con `lector-rvt`, el lector
+//!   propio (`librerias/lector-rvt`): el modelo y su geometria van directos
+//!   al [`Modelo3d`] (sin pasar por un IFC), y la ficha de un archivo
+//!   (version, categoria, proyecto, miniatura) se lee en milisegundos.
 //! - Civil 3D ([`civil`]): LandXML y ficheros de puntos.
 //!
 //! El resultado es un [`pindesk_cad::modelo3d::Modelo3d`].
@@ -15,183 +14,119 @@
 // comparacion y se rechaza con ella (`partial_cmp` lo esconderia).
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+pub mod al_lado;
 pub mod civil;
+pub mod datos;
+pub mod dibujo_vista;
+pub mod ifc;
 pub mod niveles;
+pub mod revit;
+pub mod suplentes;
+pub mod tablas;
+pub mod vistas;
 
 use std::path::Path;
 
-use ifc_lite_processing::{
-    OpeningFilterMode, TessellationQuality, process_geometry_filtered_with_quality_and_ids,
-};
-use pindesk_cad::modelo3d::{Constructor3d, Modelo3d, Nivel};
+pub use ifc::de_ifc;
+use pindesk_cad::modelo3d::Modelo3d;
 
-/// Las extensiones que se abren aqui siempre (BIM).
+/// Las extensiones que se abren aqui siempre (BIM): IFC y Revit (proyectos y
+/// familias).
 pub fn se_abre(extension: &str) -> bool {
-    matches!(extension.to_ascii_lowercase().as_str(), "ifc" | "rvt")
+    matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "ifc" | "rvt" | "rfa"
+    )
 }
 
 /// Lo que se abre aqui mirando el contenido: un LandXML o un fichero de
 /// puntos (un .xml, .csv o .txt cualquiera no).
 pub fn es_de_civil(ruta: &Path) -> bool {
-    let ext = ruta
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
+    let ext = extension(ruta);
     (ext == "xml" && civil::es_landxml(ruta)) || civil::es_fichero_de_puntos(ruta)
 }
 
-/// Pila grande: las operaciones booleanas de IFC recurren hondo (lo mismo
-/// que hacen los enlaces de `ifc-lite`).
+fn extension(ruta: &Path) -> String {
+    ruta.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// La pila del hilo de leer. lector-ifc y lector-rvt no recurren sin tope;
+/// el plano DWG visto en 3D (`pindesk_cad::convertir3d`, bloques dentro de
+/// bloques) si puede, y es reservar memoria virtual, no gastarla.
 const PILA: usize = 256 * 1024 * 1024;
 
-/// Lee un IFC o un Revit. En otro hilo con pila grande.
+/// Lee un IFC, un Revit, un plano en 3D o unos puntos de Civil 3D. En otro
+/// hilo (con pila grande, por los planos).
 pub fn convertir_fichero(ruta: &Path) -> Result<Modelo3d, String> {
+    convertir_fichero_con_datos(ruta).map(|(m, _)| m)
+}
+
+/// **Lo que va al lado de un modelo leido** (solo un Revit lo trae, como en
+/// Android 0.209-0.216): los datos del proyecto y de cada elemento
+/// ([`datos`]), lo que cada vista y cada lamina dibuja ([`vistas`]) y las
+/// tablas de planificacion ([`tablas`]). Es JSON, el mismo que escribe
+/// Android.
+#[derive(Debug, Clone, Default)]
+pub struct AlLado {
+    /// `<modelo>.px3d.datos.json`.
+    pub datos: String,
+    /// `<modelo>.px3d.vistas.jsonl`.
+    pub vistas: String,
+    /// `<modelo>.px3d.tablas.json`.
+    pub tablas: String,
+}
+
+/// Como [`convertir_fichero`], y con lo que el archivo dice ademas de sus
+/// formas ([`AlLado`]; solo un Revit lo trae).
+pub fn convertir_fichero_con_datos(ruta: &Path) -> Result<(Modelo3d, Option<AlLado>), String> {
     let ruta = ruta.to_path_buf();
     std::thread::Builder::new()
         .stack_size(PILA)
         .name("bim-leer".into())
         .spawn(move || {
-            let ext = ruta
-                .extension()
-                .map(|e| e.to_string_lossy().to_ascii_lowercase())
-                .unwrap_or_default();
+            let ext = extension(&ruta);
             // Un plano DWG o DXF visto en 3D (el boton «3D» del visor de planos).
             if matches!(ext.as_str(), "dwg" | "dxf") {
-                return pindesk_cad::convertir3d::convertir3d_fichero(&ruta);
+                return pindesk_cad::convertir3d::convertir3d_fichero(&ruta).map(|m| (m, None));
             }
             if ext == "xml" {
                 let t = std::fs::read(&ruta).map_err(|e| e.to_string())?;
-                return civil::de_landxml(&String::from_utf8_lossy(&t));
+                return civil::de_landxml(&String::from_utf8_lossy(&t)).map(|m| (m, None));
             }
-            if !matches!(ext.as_str(), "ifc" | "rvt") {
+            if revit::es_revit(&ruta) {
+                return revit::de_revit_con_datos(&ruta).map(|(m, d)| (m, Some(d)));
+            }
+            if ext != "ifc" {
                 let t = std::fs::read(&ruta).map_err(|e| e.to_string())?;
                 let nombre = ruta
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                return civil::de_puntos(&String::from_utf8_lossy(&t), &nombre);
+                return civil::de_puntos(&String::from_utf8_lossy(&t), &nombre).map(|m| (m, None));
             }
-            let ifc = if ext == "rvt" {
-                revit_a_ifc(&ruta)?
-            } else {
-                std::fs::read(&ruta).map_err(|e| e.to_string())?
-            };
-            Ok(de_ifc(&ifc))
+            let ifc = std::fs::read(&ruta).map_err(|e| e.to_string())?;
+            de_ifc(&ifc).map(|m| (m, None))
         })
         .map_err(|e| e.to_string())?
         .join()
         .map_err(|_| "el modelo no se pudo leer".to_string())?
 }
 
-/// Lo que no se dibuja: volumenes de aire, huecos y anotaciones.
-fn se_esconde(tipo: &str) -> bool {
-    matches!(
-        tipo.to_ascii_lowercase().as_str(),
-        "ifcspace"
-            | "ifcopeningelement"
-            | "ifcopeningstandardcase"
-            | "ifcvirtualelement"
-            | "ifcannotation"
-            | "ifczone"
-            | "ifcspatialzone"
-    )
-}
+#[cfg(test)]
+mod pruebas {
+    use super::*;
 
-/// De los bytes de un IFC al modelo.
-pub fn de_ifc(ifc: &[u8]) -> Modelo3d {
-    let r = process_geometry_filtered_with_quality_and_ids(
-        ifc,
-        OpeningFilterMode::Default,
-        TessellationQuality::default(),
-        None,
-    );
-    let mut c = Constructor3d::nuevo();
-    let mut elementos: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
-    // Los elementos sin `GlobalId` de `ifc-lite`: se busca en el texto.
-    let mut sin_global: std::collections::HashSet<u32> = std::collections::HashSet::new();
-    for m in &r.meshes {
-        // Solo lo colocado en el modelo: no las formas de los «tipos».
-        if matches!(m.geometry_class, 1 | 2) || m.indices.is_empty() || se_esconde(&m.ifc_type) {
-            continue;
+    #[test]
+    fn se_abren_los_ifc_los_proyectos_y_las_familias_de_revit() {
+        for e in ["ifc", "IFC", "rvt", "RVT", "rfa", "Rfa"] {
+            assert!(se_abre(e), "{e}");
         }
-        let e = *elementos.entry(m.express_id).or_insert_with(|| {
-            let e = c.elemento(&m.ifc_type, m.name.as_deref().unwrap_or(""));
-            // Su clave estable (la de los marcadores): el GlobalId.
-            match m
-                .global_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|g| !g.is_empty())
-            {
-                Some(g) => c.poner_clave(e, g),
-                None => {
-                    sin_global.insert(m.express_id);
-                }
-            }
-            e
-        });
-        let o = m.origin;
-        let puntos: Vec<[f64; 3]> = m
-            .positions
-            .chunks_exact(3)
-            .map(|p| [p[0] as f64 + o[0], p[1] as f64 + o[1], p[2] as f64 + o[2]])
-            .collect();
-        let normales: Vec<[f32; 3]> = m
-            .normals
-            .chunks_exact(3)
-            .map(|n| [n[0], n[1], n[2]])
-            .collect();
-        let normales = (normales.len() == puntos.len()).then_some(normales.as_slice());
-        c.malla(e, &puntos, normales, &m.indices, m.color);
-    }
-    // Los niveles (plantas) y en cual esta cada elemento.
-    let esp = niveles::de_ifc_con(ifc, &sin_global);
-    for (id, g) in &esp.globales {
-        if let Some(e) = elementos.get(id) {
-            c.poner_clave(*e, g);
+        // Caso negativo: lo demas no (un DWG va al visor de planos; las
+        // plantillas de Revit no se abren).
+        for e in ["dwg", "dxf", "rte", "rft", "", "ifcx"] {
+            assert!(!se_abre(e), "{e}");
         }
     }
-    if !esp.niveles.is_empty() {
-        let indice: std::collections::HashMap<u32, u32> = esp
-            .niveles
-            .iter()
-            .enumerate()
-            .map(|(k, n)| (n.id, k as u32))
-            .collect();
-        let de: Vec<(u32, u32)> = elementos
-            .iter()
-            .filter_map(|(id, e)| Some((*e, *indice.get(esp.de.get(id)?)?)))
-            .collect();
-        c.niveles(
-            esp.niveles
-                .into_iter()
-                .map(|n| Nivel {
-                    nombre: n.nombre,
-                    cota: n.cota,
-                    clave: n.global,
-                })
-                .collect(),
-            &de,
-        );
-    }
-    c.terminar()
-}
-
-/// Un Revit, a IFC4 con su geometria (y los muebles como Revit los guardo).
-fn revit_a_ifc(ruta: &Path) -> Result<Vec<u8>, String> {
-    use rvt::ifc::{ExportQualityMode, RvtDocExporter};
-    let mut rf =
-        rvt::RevitFile::open(ruta).map_err(|e| format!("no es un Revit que se pueda leer: {e}"))?;
-    let r = RvtDocExporter
-        .export_with_diagnostics_mode_and_limits(
-            &mut rf,
-            ExportQualityMode::Scaffold,
-            rvt::walker::WalkerLimits::default(),
-        )
-        .map_err(|e| e.to_string())?;
-    let mut modelo = r.model;
-    if let Err(e) = rvt::ifc::saved_meshes::attach(&mut rf, &mut modelo) {
-        tracing::info!(%e, "revit: sin las mallas guardadas");
-    }
-    Ok(rvt::ifc::write_step(&modelo).into_bytes())
 }

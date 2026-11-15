@@ -1,70 +1,113 @@
-//! Abrir un DWG o un DXF con `opencadcodec`.
+//! Abrir un DWG o un DXF con `lector-cad` (la libreria propia,
+//! `librerias/lector-cad`).
 use std::path::Path;
 
-pub use opencadcodec::CadDocument;
+pub use lector_cad::Dibujo;
 
 /// Si los primeros bytes son de un DWG (`AC10xx`).
 pub fn es_dwg(cabeza: &[u8]) -> bool {
     cabeza.len() >= 6 && cabeza.starts_with(b"AC10")
 }
 
-/// Lee el plano: primero estricto y, si se salto algo, otra vez en modo
-/// tolerante (lo que hace OpenCADStudio).
-pub fn leer(ruta: &Path) -> Result<CadDocument, String> {
-    let mut cabeza = [0u8; 6];
-    {
-        use std::io::Read;
-        let mut f = std::fs::File::open(ruta).map_err(|e| e.to_string())?;
-        let _ = f.read(&mut cabeza);
+/// Como se lee: lo de siempre de la libreria (sus topes para un fichero no
+/// confiable), sin las cajas de cada entidad, que aqui no se usan (la
+/// conversion hace las suyas al trocear).
+fn opciones() -> lector_cad::Opciones {
+    lector_cad::Opciones {
+        cajas: false,
+        ..Default::default()
     }
-    if es_dwg(&cabeza) {
-        use opencadcodec::{DwgReadOptions, DwgReader};
-        let estricto = DwgReader::from_file(ruta)
-            .map_err(|e| e.to_string())?
-            .read_with_stats();
-        match estricto {
-            Ok(r) if r.stats.skipped_source_records == 0 && r.stats.stream_completed => {
-                Ok(r.document)
-            }
-            _ => DwgReader::from_file_with_options(ruta, DwgReadOptions::failsafe())
-                .map_err(|e| e.to_string())?
-                .read()
-                .map_err(|e| e.to_string()),
-        }
-    } else {
-        use opencadcodec::{DxfReader, DxfReaderConfiguration};
-        let estricto = DxfReader::from_file(ruta)
-            .map_err(|e| e.to_string())?
-            .read_with_stats();
-        match estricto {
-            Ok(r) if r.stats.skipped_source_records == 0 && r.stats.stream_completed => {
-                Ok(r.document)
-            }
-            _ => DxfReader::from_file(ruta)
-                .map_err(|e| e.to_string())?
-                .with_configuration(DxfReaderConfiguration {
-                    failsafe: true,
-                    default_encoding: None,
-                })
-                .read()
-                .map_err(|e| e.to_string()),
-        }
+}
+
+/// **Lo que se le dice al usuario** cuando un plano no se abre. Los dos que
+/// el usuario puede arreglar (la contrasena y la version) dicen como.
+pub fn mensaje(e: &lector_cad::Error) -> String {
+    use lector_cad::Error;
+    match e {
+        Error::Cifrado => "El plano está protegido con contraseña. Guárdalo sin contraseña \
+                           (en AutoCAD: Opciones de seguridad) para abrirlo aquí."
+            .into(),
+        Error::VersionNoSoportada(v) => format!(
+            "El plano es de una versión de AutoCAD que no se lee ({v}). Se leen los DWG de \
+             R13 a 2018 y posteriores y los DXF de R12 en adelante: guárdalo en una de esas \
+             versiones."
+        ),
+        Error::FormatoDesconocido => "No es un plano DWG ni DXF.".into(),
+        Error::Truncado(donde) => format!("El plano está incompleto ({donde})."),
+        Error::Corrupto(m) => format!("El plano está dañado: {m}."),
+        Error::Limite(que) => format!("El plano es demasiado grande para abrirlo ({que})."),
+        Error::Io(m) => format!("No se puede leer el archivo: {m}."),
+    }
+}
+
+/// Lee el plano. Siempre tolerante: lo que no se entiende se salta y queda
+/// en `Dibujo::avisos`, que van al registro.
+pub fn leer(ruta: &Path) -> Result<Dibujo, String> {
+    let d = lector_cad::leer_archivo(ruta, &opciones()).map_err(|e| {
+        tracing::warn!(plano = %ruta.display(), error = %e, "no se pudo leer el plano");
+        mensaje(&e)
+    })?;
+    avisar(ruta, &d);
+    Ok(d)
+}
+
+/// Lee un plano de memoria (las pruebas y quien ya tiene los bytes).
+pub fn leer_bytes(datos: &[u8]) -> Result<Dibujo, String> {
+    let d = lector_cad::leer(datos, &opciones()).map_err(|e| mensaje(&e))?;
+    avisar(Path::new("(memoria)"), &d);
+    Ok(d)
+}
+
+/// Los objetos rotos que se saltaron, al registro (como mucho unos pocos
+/// uno a uno y la cuenta del resto: un plano danado puede traer miles).
+fn avisar(ruta: &Path, d: &Dibujo) {
+    const UNO_A_UNO: usize = 20;
+    for a in d.avisos.iter().take(UNO_A_UNO) {
+        tracing::warn!(plano = %ruta.display(), aviso = %a, "se salto algo del plano");
+    }
+    if d.avisos.len() > UNO_A_UNO {
+        tracing::warn!(
+            plano = %ruta.display(),
+            mas = d.avisos.len() - UNO_A_UNO,
+            "y mas cosas saltadas del plano"
+        );
     }
 }
 
 /// **El plano como DXF** (para exportar un DWG a algo que abre cualquier
-/// programa de CAD). Bloquea y puede caerse con un fichero roto: proceso
-/// aparte, como al abrir.
+/// programa de CAD): un DXF R12, el que abre todo programa (lo que R12 no
+/// tiene se baja a polilineas, TEXT e INSERT). Proceso aparte, como al abrir.
 pub fn a_dxf(entrada: &Path, salida: &Path) -> Result<(), String> {
     let doc = leer(entrada)?;
-    opencadcodec::DxfWriter::new(&doc)
-        .write_to_file(salida)
-        .map_err(|e| e.to_string())
+    std::fs::write(salida, lector_cad::escribir::a_dxf_r12(&doc)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_contrasena_y_la_version_dicen_que_hacer() {
+        let m = mensaje(&lector_cad::Error::Cifrado);
+        assert!(
+            m.contains("contraseña") && m.contains("sin contraseña"),
+            "{m}"
+        );
+        let m = mensaje(&lector_cad::Error::VersionNoSoportada("AC1009".into()));
+        assert!(m.contains("AC1009") && m.contains("R13"), "{m}");
+        // Un fichero que no es un plano no se abre y lo dice.
+        let e = leer_bytes(b"esto no es un plano").unwrap_err();
+        assert!(e.contains("DWG ni DXF"), "{e}");
+    }
+
+    #[test]
+    fn un_dwg_antiguo_o_con_contrasena_da_su_mensaje() {
+        // Un DWG de R12 (AC1009): de antes de R13, no se lee.
+        let mut viejo = b"AC1009".to_vec();
+        viejo.resize(256, 0);
+        let e = leer_bytes(&viejo).unwrap_err();
+        assert!(e.contains("versión"), "{e}");
+    }
 
     #[test]
     #[ignore = "lee los planos de muestra de E:/pindesk-cad/muestras"]
@@ -76,22 +119,15 @@ mod pruebas {
             let t = std::time::Instant::now();
             match leer(&e.path()) {
                 Ok(doc) => {
-                    let mut tipos = std::collections::BTreeMap::<String, usize>::new();
-                    let mut n = 0;
-                    for ent in doc.model_space_entities() {
-                        *tipos
-                            .entry(ent.as_entity().entity_type().to_string())
-                            .or_default() += 1;
-                        n += 1;
-                    }
                     println!(
-                        "{:?}: {:?} {} entidades, {} bloques, {:?}\n  {:?}",
+                        "{:?}: {:?} {} entidades, {} bloques, {} avisos, {:?}\n  {:?}",
                         e.file_name(),
                         doc.version,
-                        n,
-                        doc.block_records.iter().count(),
+                        doc.modelo().len(),
+                        doc.bloques.len(),
+                        doc.avisos.len(),
                         t.elapsed(),
-                        tipos
+                        doc.cuenta_por_tipo()
                     );
                 }
                 Err(err) => println!("{:?}: ERROR {err}", e.file_name()),
@@ -102,11 +138,12 @@ mod pruebas {
 
 #[cfg(test)]
 mod volcar {
+    use lector_cad::{Entidad, Forma};
+
     /// Vuelca los textos de un plano que contengan algo (para investigar).
     #[test]
     #[ignore = "vuelca textos de una muestra"]
     fn volcar_textos() {
-        use opencadcodec::entities::EntityType;
         let ruta = std::env::var("PINDESK_CAD_PLANO").unwrap();
         let buscar = std::env::var("PINDESK_CAD_BUSCAR").unwrap_or_default();
         let doc = super::leer(std::path::Path::new(&ruta)).unwrap();
@@ -115,69 +152,67 @@ mod volcar {
             Some(e) => crate::texto::texto_plano(v).trim() == e,
             None => v.contains(&buscar),
         };
-        let mut ver = |e: &EntityType, donde: &str| match e {
-            EntityType::MText(t) if coincide(&t.value) && n < 12 => {
+        let mut ver = |e: &Entidad, donde: &str| match &e.forma {
+            Forma::TextoM(t) if coincide(&t.texto) && n < 12 => {
                 n += 1;
                 println!(
-                    "MTEXT[{donde}] en={:?} {:?} h={} w={} ls={} est={:?} ap={:?} rot={} dir={:?}",
-                    t.insertion_point,
-                    t.value,
-                    t.height,
-                    t.rectangle_width,
-                    t.line_spacing_factor,
-                    t.style,
-                    t.attachment_point,
-                    t.rotation,
-                    t.dwg_x_direction
+                    "MTEXT[{donde}] en={:?} {:?} h={} w={} ls={} est={:?} ap={} rot={} dir={:?}",
+                    t.pos,
+                    t.texto,
+                    t.alto,
+                    t.ancho,
+                    t.interlineado,
+                    t.estilo,
+                    t.adjunto,
+                    t.giro,
+                    t.direccion
                 );
             }
-            EntityType::Text(t) if coincide(&t.value) && n < 12 => {
+            Forma::Texto(t) if coincide(&t.texto) && n < 12 => {
                 n += 1;
                 println!(
-                    "TEXT[{donde}] {:?} h={} wf={} est={:?} h_al={:?} v_al={:?}",
-                    t.value,
-                    t.height,
-                    t.width_factor,
-                    t.style,
-                    t.horizontal_alignment,
-                    t.vertical_alignment
+                    "TEXT[{donde}] {:?} h={} wf={} est={:?} h_al={} v_al={}",
+                    t.texto, t.alto, t.factor_ancho, t.estilo, t.alin_h, t.alin_v
                 );
             }
-            EntityType::Insert(ins) => {
-                for at in &ins.attributes {
-                    if coincide(&at.value) && n < 12 {
+            Forma::Insercion(fv) => {
+                let lector_cad::modelo::Insercion {
+                    bloque,
+                    escala,
+                    giro,
+                    atributos,
+                    ..
+                } = &**fv;
+                for at in atributos {
+                    let Forma::Atributo(a) = &at.forma else {
+                        continue;
+                    };
+                    if coincide(&a.texto.texto) && n < 12 {
                         n += 1;
                         println!(
-                            "ATTRIB[{donde}] bloque={:?} esc=({},{}) rot={} en={:?} {:?} h={} rot={} ali=({:?},{:?}) mt={}",
-                            ins.block_name,
-                            ins.x_scale(),
-                            ins.y_scale(),
-                            ins.rotation,
-                            at.insertion_point,
-                            at.value,
-                            at.height,
-                            at.rotation,
-                            at.horizontal_alignment,
-                            at.vertical_alignment,
-                            at.embedded_mtext.is_some()
+                            "ATTRIB[{donde}] bloque={bloque:?} esc={escala:?} rot={giro} en={:?} {:?} h={} rot={} ali=({},{}) mt={}",
+                            a.texto.pos,
+                            a.texto.texto,
+                            a.texto.alto,
+                            a.texto.giro,
+                            a.texto.alin_h,
+                            a.texto.alin_v,
+                            a.mtext.is_some()
                         );
                     }
                 }
             }
             _ => {}
         };
-        for e in doc.model_space_entities() {
-            ver(e, "modelo");
-        }
-        for br in doc.block_records.iter() {
-            for e in doc.entities_in_block(&br.name) {
-                ver(e, &br.name);
+        for b in &doc.bloques {
+            for e in &b.entidades {
+                ver(e, &b.nombre);
             }
         }
-        for s in doc.text_styles.iter() {
+        for s in &doc.estilos_texto {
             println!(
                 "ESTILO {:?} fuente={:?} big={:?} ttf={:?} alto={} ancho={}",
-                s.name, s.font_file, s.big_font_file, s.true_type_font, s.height, s.width_factor
+                s.nombre, s.fuente, s.fuente_grande, s.familia_ttf, s.alto, s.factor_ancho
             );
         }
     }
@@ -185,56 +220,53 @@ mod volcar {
 
 #[cfg(test)]
 mod civil {
+    use lector_cad::Forma;
+
     /// Que objetos desconocidos (Civil 3D y otros) trae un plano y cuantos
     /// con su dibujo de reserva (proxy).
     #[test]
     #[ignore = "vuelca los objetos desconocidos de PINDESK_CAD_PLANO"]
     fn volcar_desconocidos() {
-        use opencadcodec::entities::EntityType;
         let ruta = std::env::var("PINDESK_CAD_PLANO").unwrap();
         let doc = super::leer(std::path::Path::new(&ruta)).unwrap();
         let mut cuenta = std::collections::BTreeMap::<String, (usize, usize, usize)>::new();
-        let mut ver = |e: &EntityType| {
-            let c = e.common();
-            let nombre = match e {
-                EntityType::Unknown(u) => format!("?{}", u.dxf_name),
-                otro => otro.as_entity().entity_type().to_string(),
+        for e in doc.modelo() {
+            let (nombre, g) = match &e.forma {
+                Forma::Desconocida { tipo, grafico } => {
+                    (format!("?{tipo}"), grafico.as_ref().map_or(0, |g| g.len()))
+                }
+                otro => (otro.tipo().to_string(), 0),
             };
-            let g = c.graphic_data.as_ref().map_or(0, |g| g.len());
             let x = cuenta.entry(nombre).or_default();
             x.0 += 1;
             if g > 0 {
                 x.1 += 1;
                 x.2 += g;
             }
-        };
-        for e in doc.model_space_entities() {
-            ver(e);
         }
         for (k, v) in &cuenta {
             println!("{k}: {} (con dibujo {} · {} bytes)", v.0, v.1, v.2);
         }
     }
-}
 
-#[cfg(test)]
-mod civil_registros {
     /// Los registros del dibujo de reserva del primer objeto de cada clase.
     #[test]
     #[ignore = "vuelca los registros proxy de PINDESK_CAD_PLANO"]
     fn volcar_registros_proxy() {
-        use opencadcodec::entities::EntityType;
         let ruta = std::env::var("PINDESK_CAD_PLANO").unwrap();
         let doc = super::leer(std::path::Path::new(&ruta)).unwrap();
         let mut vistos = std::collections::BTreeSet::new();
-        for e in doc.model_space_entities() {
-            let EntityType::Unknown(u) = e else { continue };
-            if !vistos.insert(u.dxf_name.clone()) {
-                continue;
-            }
-            let Some(g) = &u.common.graphic_data else {
+        for e in doc.modelo() {
+            let Forma::Desconocida {
+                tipo,
+                grafico: Some(g),
+            } = &e.forma
+            else {
                 continue;
             };
+            if !vistos.insert(tipo.clone()) || g.len() < 8 {
+                continue;
+            }
             let rd = |o: usize| u32::from_le_bytes(g[o..o + 4].try_into().unwrap());
             let (total, n) = (rd(0), rd(4));
             let mut o = 8;
@@ -243,24 +275,21 @@ mod civil_registros {
                 if o + 8 > g.len() {
                     break;
                 }
-                let (tam, tipo) = (rd(o) as usize, rd(o + 4));
-                v.push(format!("{tipo}:{tam}"));
+                let (tam, clase) = (rd(o) as usize, rd(o + 4));
+                v.push(format!("{clase}:{tam}"));
                 o += tam.max(8);
             }
-            println!(
-                "{} total={total} n={n} [{}] {:?}",
-                u.dxf_name,
-                v.join(" "),
-                u.common.proxy_graphics().map(|p| p
-                    .records
+            let textos: Vec<String> = match crate::proxy::leer(g) {
+                Some(crate::proxy::Reserva::Dibujo(p)) => p
                     .iter()
-                    .filter_map(|r| match r {
-                        opencadcodec::entities::ProxyGraphicRecord::UnicodeText(t) =>
-                            Some(t.text.clone()),
+                    .filter_map(|p| match p {
+                        crate::proxy::Primitiva::Texto { texto, .. } => Some(texto.clone()),
                         _ => None,
                     })
-                    .collect::<Vec<_>>())
-            );
+                    .collect(),
+                _ => Vec::new(),
+            };
+            println!("{tipo} total={total} n={n} [{}] {textos:?}", v.join(" "));
         }
     }
 }

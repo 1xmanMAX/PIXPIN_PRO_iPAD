@@ -135,6 +135,8 @@ pub fn color_a_u32(c: [f32; 4]) -> u32 {
 /// Para ir llenando el modelo malla a malla, en coordenadas del mundo.
 pub struct Constructor3d {
     m: Modelo3d,
+    /// Las mallas van sin sus aristas (ver [`Constructor3d::malla_de_elemento`]).
+    sin_aristas: bool,
     origen: Option<[f64; 3]>,
     min: [f64; 3],
     max: [f64; 3],
@@ -153,6 +155,7 @@ impl Constructor3d {
                 metros: 1.0,
                 ..Default::default()
             },
+            sin_aristas: false,
             origen: None,
             min: [f64::INFINITY; 3],
             max: [f64::NEG_INFINITY; 3],
@@ -259,9 +262,173 @@ impl Constructor3d {
             &mut self.m.opacos
         };
         destino.extend(idx.iter().map(|i| i + base));
-        if color[3] >= 0.98 {
+        if color[3] >= 0.98 && !self.sin_aristas {
             let aristas = aristas_vivas(&pts_locales, &idx, 30.0);
             self.m.aristas.extend(aristas.iter().map(|i| i + base));
+        }
+    }
+
+    /// Cuantos vertices van: lo que hay que apuntar antes de poner las mallas
+    /// de un elemento para darle despues sus aristas ([`Constructor3d::aristas`]).
+    pub fn marca(&self) -> usize {
+        self.m.vertices.len()
+    }
+
+    /// Una malla **sin calcularle aristas** (las del elemento entero se dan
+    /// despues con [`Constructor3d::aristas`]): `normales` como en
+    /// [`Constructor3d::malla`].
+    pub fn malla_de_elemento(
+        &mut self,
+        elemento: u32,
+        puntos: &[[f64; 3]],
+        normales: Option<&[[f32; 3]]>,
+        indices: &[u32],
+        color: [f32; 4],
+    ) {
+        let antes = std::mem::replace(&mut self.sin_aristas, true);
+        self.malla(elemento, puntos, normales, indices, color);
+        self.sin_aristas = antes;
+    }
+
+    /// Una malla que no trae normales (las piezas de Revit), **lisa donde
+    /// dobla poco**: cada punto lleva la normal media de las caras que lo
+    /// tocan y doblan menos de `grados` entre si; donde doblan mas (el canto
+    /// de un muro) el punto se repite, una vez por cada lado. Sin esto habia
+    /// que repetir cada punto en cada triangulo (72 bytes por triangulo: un
+    /// Revit de 400 000 son 29 MB) y un tubo se veia a facetas. Sin aristas:
+    /// se dan con [`Constructor3d::aristas`].
+    pub fn malla_lisa(
+        &mut self,
+        elemento: u32,
+        puntos: &[[f64; 3]],
+        indices: &[u32],
+        color: [f32; 4],
+        grados: f32,
+    ) {
+        let n = puntos.len();
+        let tri: Vec<[u32; 3]> = indices
+            .chunks_exact(3)
+            .filter(|t| t.iter().all(|&i| (i as usize) < n))
+            .map(|t| [t[0], t[1], t[2]])
+            .collect();
+        if tri.is_empty() {
+            return;
+        }
+        // La normal de cada cara, con su area por largo (pesa mas la cara grande).
+        let d = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let caras: Vec<[f64; 3]> = tri
+            .iter()
+            .map(|t| {
+                let (u, v) = (
+                    d(puntos[t[1] as usize], puntos[t[0] as usize]),
+                    d(puntos[t[2] as usize], puntos[t[0] as usize]),
+                );
+                [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ]
+            })
+            .collect();
+        let largo = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        let umbral = (grados as f64).to_radians().cos();
+        // De cada punto, sus grupos de caras que doblan poco: (la normal de la
+        // primera, la suma de todas, el vertice nuevo).
+        type Grupo = ([f64; 3], [f64; 3], u32);
+        let mut grupos: Vec<Vec<Grupo>> = vec![Vec::new(); n];
+        let mut nuevos: Vec<u32> = Vec::new();
+        let mut idx: Vec<u32> = Vec::with_capacity(tri.len() * 3);
+        for (t, c) in tri.iter().zip(&caras) {
+            let l = largo(*c);
+            if !(l > 0.0) || !l.is_finite() {
+                continue;
+            }
+            let u = [c[0] / l, c[1] / l, c[2] / l];
+            for &i in t {
+                let g = &mut grupos[i as usize];
+                let k = match g
+                    .iter()
+                    .position(|(r, ..)| r[0] * u[0] + r[1] * u[1] + r[2] * u[2] >= umbral)
+                {
+                    Some(k) => k,
+                    None => {
+                        g.push((u, [0.0; 3], nuevos.len() as u32));
+                        nuevos.push(i);
+                        g.len() - 1
+                    }
+                };
+                for (s, v) in g[k].1.iter_mut().zip(c) {
+                    *s += v;
+                }
+                idx.push(g[k].2);
+            }
+        }
+        if idx.is_empty() {
+            return;
+        }
+        let mut normales = vec![[0f32, 0.0, 1.0]; nuevos.len()];
+        for g in grupos.iter().flatten() {
+            let l = largo(g.1);
+            if l > 0.0 && l.is_finite() {
+                normales[g.2 as usize] = [
+                    (g.1[0] / l) as f32,
+                    (g.1[1] / l) as f32,
+                    (g.1[2] / l) as f32,
+                ];
+            }
+        }
+        let pts: Vec<[f64; 3]> = nuevos.iter().map(|&i| puntos[i as usize]).collect();
+        self.malla_de_elemento(elemento, &pts, Some(&normales), &idx, color);
+    }
+
+    /// **Las aristas de un elemento, ya calculadas por quien lo leyo** (pares
+    /// de puntos del mundo; `GeometriaElemento::aristas` de lector-ifc y
+    /// `ElementoEscena::aristas` de lector-rvt): sobre el elemento entero y
+    /// sin repetir. Calculadas aqui malla a malla, la arista donde se tocan
+    /// dos mallas del mismo elemento (el marco y el vidrio, las capas de un
+    /// muro) salia dos veces, casi en el mismo sitio, y en pantalla las dos
+    /// rayas se pisaban a trozos: «filas de cuadraditos» (el usuario,
+    /// 10-nov-2026). `desde` es la [`Constructor3d::marca`] de antes de poner
+    /// sus mallas: cada extremo usa el vertice del elemento que esta en ese
+    /// punto (no ocupa mas); si no lo hay, se anade.
+    pub fn aristas(&mut self, elemento: u32, desde: usize, pares: &[[[f64; 3]; 2]]) {
+        if pares.is_empty() {
+            return;
+        }
+        let Some(o) = self.origen else { return };
+        let bits = |p: [f32; 3]| p.map(|v| (v + 0.0).to_bits());
+        let mut por_sitio: HashMap<[u32; 3], u32> =
+            HashMap::with_capacity(self.m.vertices.len().saturating_sub(desde));
+        for (i, v) in self.m.vertices.iter().enumerate().skip(desde) {
+            por_sitio.entry(bits(v.pos)).or_insert(i as u32);
+        }
+        let color = self.m.vertices.get(desde).map_or(0xff80_8080, |v| v.color);
+        // Sin repetir tampoco aqui (la misma arista en los dos sentidos).
+        let mut puestas: std::collections::HashSet<(u32, u32)> =
+            std::collections::HashSet::with_capacity(pares.len());
+        for par in pares {
+            if par.iter().flatten().any(|v| !v.is_finite()) {
+                continue;
+            }
+            let [a, b] = par.map(|p| {
+                let pos = [
+                    (p[0] - o[0]) as f32,
+                    (p[1] - o[1]) as f32,
+                    (p[2] - o[2]) as f32,
+                ];
+                *por_sitio.entry(bits(pos)).or_insert_with(|| {
+                    self.m.vertices.push(V3 {
+                        pos,
+                        normal: 0,
+                        color,
+                        elemento,
+                    });
+                    (self.m.vertices.len() - 1) as u32
+                })
+            });
+            if a != b && puestas.insert((a.min(b), a.max(b))) {
+                self.m.aristas.extend([a, b]);
+            }
         }
     }
 
@@ -304,7 +471,6 @@ impl Constructor3d {
         }
     }
     /// Segmentos sueltos: `puntos` de dos en dos.
-    /// Segmentos sueltos:  de dos en dos.
     pub fn segmentos(&mut self, elemento: u32, puntos: &[[f64; 3]], color: [f32; 4]) {
         let col = color_a_u32(color);
         for par in puntos.chunks_exact(2) {
@@ -412,69 +578,109 @@ pub fn medir(m: &mut Modelo3d) {
         let k = |v: f32| ((v as f64 / lado * 1.0e6).round() as i64 & 0x1f_ffff) as u64;
         k(p[0]) | k(p[1]) << 21 | k(p[2]) << 42
     };
+    // Las aristas de cada elemento, para saber si su malla es cerrada (como
+    // Android, 41bfed7d). Las listas vienen por elemento (el constructor las
+    // llena de a uno): se cuentan las de un elemento cada vez. Antes se
+    // guardaban las de todo el modelo a la vez para ordenarlas: 24 bytes
+    // por arista, 72 por triangulo (35 MB con medio millon, y el doble
+    // mientras crecia), justo en el pico de leer un modelo. Si alguna lista
+    // no viene en orden, todas juntas, como antes.
+    let de = |t: &[u32]| m.vertices[t[0] as usize].elemento;
+    let por_elemento = [&m.opacos, &m.transparentes]
+        .iter()
+        .all(|l| l.chunks_exact(3).map(de).is_sorted());
+    let mut abierto = vec![false; n];
     let mut aristas: Vec<(u32, u64, u64)> = Vec::new();
-    for lista in [&m.opacos, &m.transparentes] {
-        for t in lista.chunks_exact(3) {
-            let (a, b, c) = (
-                m.vertices[t[0] as usize],
-                m.vertices[t[1] as usize],
-                m.vertices[t[2] as usize],
-            );
-            let e = a.elemento as usize;
-            if e >= n {
-                continue;
+    // Cuenta las de `aristas` (todas de los elementos que lleve) y la vacia.
+    let cerrar = |aristas: &mut Vec<(u32, u64, u64)>, abierto: &mut [bool]| {
+        aristas.sort_unstable();
+        let mut i = 0;
+        while i < aristas.len() {
+            let mut j = i + 1;
+            while j < aristas.len() && aristas[j] == aristas[i] {
+                j += 1;
             }
-            let (p0, p1, p2) = (a.pos, b.pos, c.pos);
-            let d = |u: [f32; 3]| [u[0] as f64, u[1] as f64, u[2] as f64];
-            let (p0, p1, p2) = (d(p0), d(p1), d(p2));
-            let u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-            let v = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-            let c3 = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            let area = 0.5 * (c3[0] * c3[0] + c3[1] * c3[1] + c3[2] * c3[2]).sqrt();
-            if area <= 0.0 {
-                continue;
+            if (j - i) % 2 == 1 {
+                abierto[aristas[i].0 as usize] = true;
             }
-            // p0 · (p1 × p2) / 6
-            let x = [
-                p1[1] * p2[2] - p1[2] * p2[1],
-                p1[2] * p2[0] - p1[0] * p2[2],
-                p1[0] * p2[1] - p1[1] * p2[0],
-            ];
-            vol[e] += (p0[0] * x[0] + p0[1] * x[1] + p0[2] * x[2]) / 6.0;
-            let nz = c3[2] / (2.0 * area);
-            let mm = &mut me[e];
-            mm.superficie += area as f32;
-            if nz > 0.0 {
-                mm.planta += (area * nz) as f32;
+            i = j;
+        }
+        aristas.clear();
+    };
+    // Con las listas por elemento: las dos a la vez, del elemento menor al
+    // mayor (un elemento puede tener triangulos en las dos).
+    let listas = [&m.opacos, &m.transparentes];
+    let mut cursor = [0usize; 2];
+    loop {
+        let siguiente = |k: usize| listas[k].get(cursor[k]..cursor[k] + 3).map(de);
+        let Some(actual) = [siguiente(0), siguiente(1)].into_iter().flatten().min() else {
+            break;
+        };
+        for k in 0..2 {
+            let lista = listas[k];
+            let desde = cursor[k];
+            let mut hasta = desde;
+            if por_elemento {
+                while lista.get(hasta..hasta + 3).map(de) == Some(actual) {
+                    hasta += 3;
+                }
+            } else {
+                hasta = lista.len() - lista.len() % 3;
             }
-            if nz.abs() < 0.3 {
-                mm.alzado += (area / 2.0) as f32;
-            }
-            let (k0, k1, k2) = (q(a.pos), q(b.pos), q(c.pos));
-            for (x, y) in [(k0, k1), (k1, k2), (k2, k0)] {
-                if x != y {
-                    aristas.push((e as u32, x.min(y), x.max(y)));
+            cursor[k] = hasta;
+            for t in lista[desde..hasta].chunks_exact(3) {
+                let (a, b, c) = (
+                    m.vertices[t[0] as usize],
+                    m.vertices[t[1] as usize],
+                    m.vertices[t[2] as usize],
+                );
+                let e = a.elemento as usize;
+                if e >= n {
+                    continue;
+                }
+                let (p0, p1, p2) = (a.pos, b.pos, c.pos);
+                let d = |u: [f32; 3]| [u[0] as f64, u[1] as f64, u[2] as f64];
+                let (p0, p1, p2) = (d(p0), d(p1), d(p2));
+                let u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+                let v = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+                let c3 = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ];
+                let area = 0.5 * (c3[0] * c3[0] + c3[1] * c3[1] + c3[2] * c3[2]).sqrt();
+                if area <= 0.0 {
+                    continue;
+                }
+                // p0 · (p1 × p2) / 6
+                let x = [
+                    p1[1] * p2[2] - p1[2] * p2[1],
+                    p1[2] * p2[0] - p1[0] * p2[2],
+                    p1[0] * p2[1] - p1[1] * p2[0],
+                ];
+                vol[e] += (p0[0] * x[0] + p0[1] * x[1] + p0[2] * x[2]) / 6.0;
+                let nz = c3[2] / (2.0 * area);
+                let mm = &mut me[e];
+                mm.superficie += area as f32;
+                if nz > 0.0 {
+                    mm.planta += (area * nz) as f32;
+                }
+                if nz.abs() < 0.3 {
+                    mm.alzado += (area / 2.0) as f32;
+                }
+                let (k0, k1, k2) = (q(a.pos), q(b.pos), q(c.pos));
+                for (x, y) in [(k0, k1), (k1, k2), (k2, k0)] {
+                    if x != y {
+                        aristas.push((e as u32, x.min(y), x.max(y)));
+                    }
                 }
             }
         }
-    }
-    aristas.sort_unstable();
-    let mut abierto = vec![false; n];
-    let mut i = 0;
-    while i < aristas.len() {
-        let mut j = i + 1;
-        while j < aristas.len() && aristas[j] == aristas[i] {
-            j += 1;
+        if por_elemento {
+            cerrar(&mut aristas, &mut abierto);
         }
-        if (j - i) % 2 == 1 {
-            abierto[aristas[i].0 as usize] = true;
-        }
-        i = j;
     }
+    cerrar(&mut aristas, &mut abierto);
     for (k, el) in m.elementos.iter_mut().enumerate() {
         let mut mm = me[k];
         mm.volumen = vol[k].abs() as f32;
@@ -574,6 +780,75 @@ pub fn aristas_vivas(puntos: &[[f32; 3]], indices: &[u32], grados: f32) -> Vec<u
 const MAGIA: &[u8; 8] = b"PX3D\0\0\0\x04";
 
 impl Modelo3d {
+    /// **Lo que separa las aristas de cada elemento** (como
+    /// `SeparacionDeAristas` de Android, 6f0951e6): la superficie del
+    /// elemento entre lo que suman sus aristas, en unidades del modelo. En un
+    /// balaustre de 2 cm sale unos 2 cm; en un muro, metro y pico. Cuando esa
+    /// medida, vista en pantalla, baja de unos pixeles, las aristas del
+    /// elemento caen varias en el mismo pixel y centellean a puntos al girar:
+    /// el visor las atenua (`vs_arista` de `gpu3d`). Uno por elemento; 0 si no
+    /// se sabe (sin aristas o sin caras), y entonces van enteras.
+    pub fn separacion_de_aristas(&self) -> Vec<f32> {
+        let n = self.elementos.len();
+        let (mut area, mut largo) = (vec![0f64; n], vec![0f64; n]);
+        let v = &self.vertices;
+        let p = |i: u32| v.get(i as usize).map(|q| q.pos.map(f64::from));
+        let resta = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let largo_de = |u: [f64; 3]| (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt();
+        for t in self
+            .opacos
+            .chunks_exact(3)
+            .chain(self.transparentes.chunks_exact(3))
+        {
+            let (Some(a), Some(b), Some(c)) = (p(t[0]), p(t[1]), p(t[2])) else {
+                continue;
+            };
+            let Some(e) = v
+                .get(t[0] as usize)
+                .map(|q| q.elemento as usize)
+                .filter(|e| *e < n)
+            else {
+                continue;
+            };
+            let (u, w) = (resta(b, a), resta(c, a));
+            let x = [
+                u[1] * w[2] - u[2] * w[1],
+                u[2] * w[0] - u[0] * w[2],
+                u[0] * w[1] - u[1] * w[0],
+            ];
+            let s = largo_de(x) * 0.5;
+            if s.is_finite() {
+                area[e] += s;
+            }
+        }
+        for par in self.aristas.chunks_exact(2) {
+            let (Some(a), Some(b)) = (p(par[0]), p(par[1])) else {
+                continue;
+            };
+            let Some(e) = v
+                .get(par[0] as usize)
+                .map(|q| q.elemento as usize)
+                .filter(|e| *e < n)
+            else {
+                continue;
+            };
+            let l = largo_de(resta(b, a));
+            if l.is_finite() {
+                largo[e] += l;
+            }
+        }
+        area.iter()
+            .zip(&largo)
+            .map(|(a, l)| {
+                if *a > 0.0 && *l > 0.0 {
+                    (a / l) as f32
+                } else {
+                    0.0
+                }
+            })
+            .collect()
+    }
+
     /// **La clave estable del elemento `el`** (la que guardan los
     /// marcadores, 20-oct-2026): su `GlobalId` si lo trae; si no,
     /// `~<tipo>|<nombre>|<k>`, con `k` el orden entre los de su mismo tipo y
@@ -686,22 +961,34 @@ impl Modelo3d {
             + self.lineas.len()
             + self.puntos.len();
         let mut b: Vec<u8> = Vec::with_capacity(self.vertices.len() * 24 + indices * 4 + 1024);
-        b.extend_from_slice(MAGIA);
+        // Escribir en un `Vec` no falla.
+        let _ = self.escribir(&mut b);
+        b
+    }
+
+    /// Lo mismo que [`Modelo3d::a_bytes`], escrito de a poco en `w` (un
+    /// archivo con su `BufWriter`): sin tener el modelo dos veces en memoria,
+    /// que con un Revit de medio millon de triangulos son decenas de MB de
+    /// mas justo en el pico (como Android, 41bfed7d). Byte a byte lo mismo.
+    pub fn escribir(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
+        w.write_all(MAGIA)?;
         for v in self.origen {
-            b.extend_from_slice(&v.to_le_bytes());
+            w.write_all(&v.to_le_bytes())?;
         }
         for v in self.caja {
-            b.extend_from_slice(&v.to_le_bytes());
+            w.write_all(&v.to_le_bytes())?;
         }
-        b.extend_from_slice(&self.metros.to_le_bytes());
-        b.extend_from_slice(&(self.vertices.len() as u32).to_le_bytes());
+        w.write_all(&self.metros.to_le_bytes())?;
+        w.write_all(&(self.vertices.len() as u32).to_le_bytes())?;
         for v in &self.vertices {
-            for x in v.pos {
-                b.extend_from_slice(&x.to_le_bytes());
+            let mut b = [0u8; 24];
+            for (k, x) in v.pos.iter().enumerate() {
+                b[k * 4..k * 4 + 4].copy_from_slice(&x.to_le_bytes());
             }
-            for x in [v.normal, v.color, v.elemento] {
-                b.extend_from_slice(&x.to_le_bytes());
+            for (k, x) in [v.normal, v.color, v.elemento].iter().enumerate() {
+                b[12 + k * 4..16 + k * 4].copy_from_slice(&x.to_le_bytes());
             }
+            w.write_all(&b)?;
         }
         for l in [
             &self.opacos,
@@ -710,33 +997,45 @@ impl Modelo3d {
             &self.lineas,
             &self.puntos,
         ] {
-            b.extend_from_slice(&(l.len() as u32).to_le_bytes());
+            w.write_all(&(l.len() as u32).to_le_bytes())?;
             for x in l.iter() {
-                b.extend_from_slice(&x.to_le_bytes());
+                w.write_all(&x.to_le_bytes())?;
             }
         }
-        b.extend_from_slice(&(self.elementos.len() as u32).to_le_bytes());
+        w.write_all(&(self.elementos.len() as u32).to_le_bytes())?;
         for e in &self.elementos {
             for s in [&e.tipo, &e.nombre, &e.clave] {
-                b.extend_from_slice(&(s.len() as u32).to_le_bytes());
-                b.extend_from_slice(s.as_bytes());
+                w.write_all(&(s.len() as u32).to_le_bytes())?;
+                w.write_all(s.as_bytes())?;
             }
-            b.extend_from_slice(&e.nivel.unwrap_or(u32::MAX).to_le_bytes());
+            w.write_all(&e.nivel.unwrap_or(u32::MAX).to_le_bytes())?;
             let md = e.medidas;
             for x in [md.volumen, md.planta, md.alzado, md.superficie] {
-                b.extend_from_slice(&x.to_le_bytes());
+                w.write_all(&x.to_le_bytes())?;
             }
-            b.push(md.cerrado as u8);
+            w.write_all(&[md.cerrado as u8])?;
         }
-        b.extend_from_slice(&(self.niveles.len() as u32).to_le_bytes());
+        w.write_all(&(self.niveles.len() as u32).to_le_bytes())?;
         for nv in &self.niveles {
-            b.extend_from_slice(&(nv.nombre.len() as u32).to_le_bytes());
-            b.extend_from_slice(nv.nombre.as_bytes());
-            b.extend_from_slice(&nv.cota.to_le_bytes());
-            b.extend_from_slice(&(nv.clave.len() as u32).to_le_bytes());
-            b.extend_from_slice(nv.clave.as_bytes());
+            w.write_all(&(nv.nombre.len() as u32).to_le_bytes())?;
+            w.write_all(nv.nombre.as_bytes())?;
+            w.write_all(&nv.cota.to_le_bytes())?;
+            w.write_all(&(nv.clave.len() as u32).to_le_bytes())?;
+            w.write_all(nv.clave.as_bytes())?;
         }
-        b
+        Ok(())
+    }
+
+    /// [`Modelo3d::escribir`] en un archivo: primero a `<ruta>.tmp` y luego se
+    /// renombra, para que un corte a medias no deje un PX3D roto en la cache.
+    pub fn guardar(&self, ruta: &std::path::Path) -> std::io::Result<()> {
+        use std::io::Write;
+        let temporal = ruta.with_extension("tmp");
+        let mut w = std::io::BufWriter::with_capacity(1 << 16, std::fs::File::create(&temporal)?);
+        self.escribir(&mut w)?;
+        w.flush()?;
+        drop(w);
+        std::fs::rename(&temporal, ruta)
     }
 
     pub fn de_bytes(b: &[u8]) -> Option<Modelo3d> {
@@ -903,6 +1202,22 @@ pub fn tipo_legible(tipo: &str) -> String {
         "ifcbuildingelementpart" | "ifcelementassembly" => "Conjunto",
         "ifcchimney" => "Chimenea",
         "ifcshadingdevice" => "Parasol",
+        // Lo de un plano DWG o DXF en 3D (`convertir3d`): su tipo DXF.
+        "3dsolid" => "Sólido 3D",
+        "region" => "Región",
+        "body" => "Cuerpo",
+        "planesurface" | "extrudedsurface" | "loftedsurface" | "revolvedsurface"
+        | "sweptsurface" | "nurbsurface" | "surface" => "Superficie",
+        "mesh" => "Malla",
+        "polyface" => "Malla de caras",
+        "3dface" => "Cara 3D",
+        "line" => "Línea con espesor",
+        "circle" => "Círculo con espesor",
+        "arc" => "Arco con espesor",
+        "lwpolyline" | "polyline" => "Polilínea con espesor",
+        "solid" | "trace" => "Sólido 2D con espesor",
+        "lineas" => "Líneas",
+        "caras" => "Caras",
         _ => "",
     };
     if es.is_empty() {
@@ -942,6 +1257,94 @@ mod pruebas {
     }
 
     #[test]
+    fn las_medidas_no_dependen_del_orden_de_los_triangulos() {
+        // Cinco elementos: cerrados, uno abierto (sin tapa) y uno con una
+        // parte de vidrio (triangulos en las dos listas).
+        let mut c = Constructor3d::nuevo();
+        for k in 0..5u32 {
+            let e = c.elemento("IfcWall", "");
+            let p: Vec<[f64; 3]> = (0..8)
+                .map(|i| {
+                    [
+                        (i & 1) as f64 + 3.0 * k as f64,
+                        ((i >> 1) & 1) as f64,
+                        ((i >> 2) & 1) as f64,
+                    ]
+                })
+                .collect();
+            let caras: &[[u32; 4]] = &[
+                [4, 6, 7, 5],
+                [0, 1, 3, 2],
+                [0, 4, 5, 1],
+                [2, 3, 7, 6],
+                [0, 2, 6, 4],
+                [1, 5, 7, 3],
+            ];
+            let (opacas, vidrio) = match k {
+                2 => (&caras[1..], &caras[..0]),
+                3 => (&caras[..3], &caras[3..]),
+                _ => (caras, &caras[..0]),
+            };
+            for (lista, color) in [
+                (opacas, [0.8, 0.8, 0.8, 1.0]),
+                (vidrio, [0.5, 0.7, 0.9, 0.3]),
+            ] {
+                let idx: Vec<u32> = lista
+                    .iter()
+                    .flat_map(|f| [f[0], f[1], f[2], f[0], f[2], f[3]])
+                    .collect();
+                if !idx.is_empty() {
+                    c.malla(e, &p, None, &idx, color);
+                }
+            }
+        }
+        let m = c.terminar();
+        assert!(!m.transparentes.is_empty());
+        let cerrados: Vec<bool> = m.elementos.iter().map(|e| e.medidas.cerrado).collect();
+        assert_eq!(cerrados, [true, true, false, true, true]);
+        assert!(
+            m.elementos
+                .iter()
+                .filter(|e| e.medidas.cerrado)
+                .all(|e| (e.medidas.volumen - 1.0).abs() < 1e-4)
+        );
+        // Con los triangulos barajados (ya no van por elemento), lo mismo.
+        let mut barajado = m.clone();
+        for lista in [&mut barajado.opacos, &mut barajado.transparentes] {
+            let mut t: Vec<[u32; 3]> = lista.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+            let n = t.len();
+            for k in 0..n {
+                t.swap(k, (k * 7 + 3) % n);
+            }
+            *lista = t.into_iter().flatten().collect();
+        }
+        assert!(
+            !barajado
+                .opacos
+                .chunks_exact(3)
+                .map(|t| barajado.vertices[t[0] as usize].elemento)
+                .is_sorted()
+        );
+        medir(&mut barajado);
+        for (a, b) in m.elementos.iter().zip(&barajado.elementos) {
+            assert_eq!(a.medidas.cerrado, b.medidas.cerrado);
+            assert!((a.medidas.volumen - b.medidas.volumen).abs() < 1e-5);
+            assert!((a.medidas.superficie - b.medidas.superficie).abs() < 1e-5);
+        }
+        // Y lo escrito de a poco es lo mismo que `a_bytes`, tambien en un
+        // archivo (y se vuelve a leer igual).
+        let mut escrito = Vec::new();
+        m.escribir(&mut escrito).unwrap();
+        assert_eq!(escrito, m.a_bytes());
+        let ruta = std::env::temp_dir().join(format!("pindesk-px3d-{}.px3d", std::process::id()));
+        m.guardar(&ruta).unwrap();
+        let leido = std::fs::read(&ruta).unwrap();
+        let _ = std::fs::remove_file(&ruta);
+        assert_eq!(leido, escrito);
+        assert_eq!(Modelo3d::de_bytes(&leido).as_ref(), Some(&m));
+    }
+
+    #[test]
     fn un_cubo_tiene_doce_aristas_vivas_y_no_las_diagonales() {
         let mut c = Constructor3d::nuevo();
         let e = c.elemento("IfcWall", "Muro 1");
@@ -952,6 +1355,185 @@ mod pruebas {
         // Relativo al origen: nada a mil metros.
         assert!(m.caja[5] <= 1.0 + 1e-6 && m.caja[2] >= -1e-6);
         assert_eq!(m.origen[2], 1000.0);
+    }
+
+    #[test]
+    fn las_aristas_del_elemento_no_se_repiten_donde_se_tocan_dos_mallas() {
+        // Dos medios cubos pegados (dos mallas del mismo elemento, como el
+        // marco y el vidrio): calculadas malla a malla, las cuatro aristas
+        // de la cara comun salian dos veces.
+        let mitad = |c: &mut Constructor3d, e: u32, x0: f64, con: bool| {
+            let p: Vec<[f64; 3]> = (0..8)
+                .map(|i| {
+                    [
+                        x0 + (i & 1) as f64 * 0.5,
+                        ((i >> 1) & 1) as f64,
+                        ((i >> 2) & 1) as f64,
+                    ]
+                })
+                .collect();
+            let caras = [
+                [0, 1, 3, 2],
+                [4, 6, 7, 5],
+                [0, 4, 5, 1],
+                [2, 3, 7, 6],
+                [0, 2, 6, 4],
+                [1, 5, 7, 3],
+            ];
+            let idx: Vec<u32> = caras
+                .iter()
+                .flat_map(|f| [f[0], f[1], f[2], f[0], f[2], f[3]])
+                .collect();
+            if con {
+                c.malla(e, &p, None, &idx, [0.8; 4].map(|v: f32| v.max(1.0)))
+            } else {
+                c.malla_de_elemento(e, &p, None, &idx, [1.0; 4])
+            }
+        };
+        let mut c = Constructor3d::nuevo();
+        let e = c.elemento("IfcWindow", "");
+        mitad(&mut c, e, 0.0, true);
+        mitad(&mut c, e, 0.5, true);
+        assert_eq!(
+            c.terminar().aristas.len(),
+            2 * 24,
+            "malla a malla: 24 aristas, 4 de ellas dos veces"
+        );
+        // Con las del elemento entero (las doce de la caja, cada una con su
+        // punto medio: 20 trozos, dadas dos veces y en los dos sentidos).
+        let mut c = Constructor3d::nuevo();
+        let e = c.elemento("IfcWindow", "");
+        let marca = c.marca();
+        mitad(&mut c, e, 0.0, false);
+        mitad(&mut c, e, 0.5, false);
+        let antes = c.marca();
+        let mut pares: Vec<[[f64; 3]; 2]> = Vec::new();
+        for (y, z) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+            pares.extend([[[0.0, y, z], [0.5, y, z]], [[0.5, y, z], [1.0, y, z]]]);
+        }
+        for x in [0.0, 1.0] {
+            pares.extend([
+                [[x, 0.0, 0.0], [x, 1.0, 0.0]],
+                [[x, 0.0, 1.0], [x, 1.0, 1.0]],
+                [[x, 0.0, 0.0], [x, 0.0, 1.0]],
+                [[x, 1.0, 0.0], [x, 1.0, 1.0]],
+            ]);
+        }
+        let n = pares.len();
+        pares.extend(pares.clone().iter().map(|p| [p[1], p[0]]));
+        c.aristas(e, marca, &pares);
+        // Ningun vertice de mas: cada extremo es uno del elemento.
+        assert_eq!(c.marca(), antes);
+        // Caso negativo: un extremo que no es de la malla se anade; lo que no es un numero, no.
+        c.aristas(
+            e,
+            marca,
+            &[
+                [[0.25, 0.25, 0.25], [0.0, 0.0, 0.0]],
+                [[f64::NAN, 0.0, 0.0], [1.0, 1.0, 1.0]],
+            ],
+        );
+        assert_eq!(c.marca(), antes + 1);
+        let m = c.terminar();
+        assert_eq!(m.aristas.len(), 2 * (n + 1));
+        assert!(m.aristas.iter().all(|i| (*i as usize) < m.vertices.len()));
+    }
+
+    #[test]
+    fn la_malla_lisa_comparte_los_puntos_y_parte_los_cantos() {
+        // Un cubo con sus 8 puntos compartidos: cada punto queda tres veces
+        // (una por cara que lo toca), no seis (una por triangulo), y cada
+        // normal es la de su cara.
+        let p: Vec<[f64; 3]> = (0..8)
+            .map(|i| [(i & 1) as f64, ((i >> 1) & 1) as f64, ((i >> 2) & 1) as f64])
+            .collect();
+        let caras = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        let idx: Vec<u32> = caras
+            .iter()
+            .flat_map(|f| [f[0], f[1], f[2], f[0], f[2], f[3]])
+            .collect();
+        let mut c = Constructor3d::nuevo();
+        let e = c.elemento("IfcColumn", "");
+        c.malla_lisa(e, &p, &idx, [1.0; 4], 30.0);
+        let m = c.terminar();
+        assert_eq!(
+            (m.vertices.len(), m.opacos.len(), m.aristas.len()),
+            (24, 36, 0)
+        );
+        for t in m.opacos.chunks_exact(3) {
+            let v = [
+                m.vertices[t[0] as usize],
+                m.vertices[t[1] as usize],
+                m.vertices[t[2] as usize],
+            ];
+            let n = cruz(resta(v[1].pos, v[0].pos), resta(v[2].pos, v[0].pos));
+            assert!(v.iter().all(|q| q.normal == normal_a_u32(n)), "{n:?}");
+        }
+        assert!(
+            (m.elementos[0].medidas.volumen - 1.0).abs() < 1e-5 && m.elementos[0].medidas.cerrado
+        );
+        // Un tubo de 16 lados (22,5° entre caras): liso, un punto por esquina.
+        let n = 16;
+        let mut p = Vec::new();
+        for k in 0..n {
+            let a = std::f64::consts::TAU * k as f64 / n as f64;
+            p.extend([[a.cos(), a.sin(), 0.0], [a.cos(), a.sin(), 3.0]]);
+        }
+        let idx: Vec<u32> = (0..n as u32)
+            .flat_map(|k| {
+                let (a, b) = (2 * k, 2 * ((k + 1) % n as u32));
+                [a, b, b + 1, a, b + 1, a + 1]
+            })
+            .collect();
+        let mut c = Constructor3d::nuevo();
+        let e = c.elemento("IfcPipeSegment", "");
+        c.malla_lisa(e, &p, &idx, [1.0; 4], 30.0);
+        assert_eq!(c.terminar().vertices.len(), 2 * n);
+        // Caso negativo: indices que se salen no entran, y no hay panico.
+        let mut c = Constructor3d::nuevo();
+        let e = c.elemento("x", "");
+        c.malla_lisa(e, &p, &[0, 1, 999], [1.0; 4], 30.0);
+        assert!(c.terminar().vacio());
+    }
+
+    #[test]
+    fn la_separacion_de_las_aristas_es_la_superficie_entre_lo_que_miden() {
+        // Un cubo de 1 con sus 12 aristas: 6 de superficie entre 12 de largo.
+        let p: Vec<[f64; 3]> = (0..8)
+            .map(|i| [(i & 1) as f64, ((i >> 1) & 1) as f64, ((i >> 2) & 1) as f64])
+            .collect();
+        let caras = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        let idx: Vec<u32> = caras
+            .iter()
+            .flat_map(|f| [f[0], f[1], f[2], f[0], f[2], f[3]])
+            .collect();
+        let mut c = Constructor3d::nuevo();
+        let e = c.elemento("IfcColumn", "");
+        c.malla(e, &p, None, &idx, [1.0; 4]);
+        // Uno sin aristas (una raya suelta): 0, sus aristas irian enteras.
+        let r = c.elemento("Lineas", "");
+        c.linea(r, &[[0.0; 3], [5.0, 0.0, 0.0]], [1.0; 4]);
+        let m = c.terminar();
+        let s = m.separacion_de_aristas();
+        assert_eq!(s.len(), 2);
+        assert!((s[0] - 0.5).abs() < 1e-5, "{s:?}");
+        assert_eq!(s[1], 0.0);
+        // Caso negativo: un modelo vacio no da nada (ni un panico).
+        assert!(Modelo3d::default().separacion_de_aristas().is_empty());
     }
 
     #[test]

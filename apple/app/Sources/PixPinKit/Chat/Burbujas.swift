@@ -83,7 +83,7 @@ struct BurbujaChat: View {
         case "TABLA":
             BurbujaTablaChat(mensaje: mensaje)
         case "MINIAPP" where BurbujaTareas.esTareas(mensaje):
-            BurbujaTareas(mensaje: mensaje)
+            BurbujaTareas(mensaje: mensaje, chat: chat, almacen: almacen)
         case "MINIAPP" where BurbujaTablaChat.esTabla(mensaje):
             BurbujaTablaChat(mensaje: mensaje)
         // La de una clase grabada, una sola tarjeta que la abre para estudiarla.
@@ -116,6 +116,8 @@ struct BurbujaChat: View {
     private var pie: some View {
         HStack(spacing: 6 * escala) {
             if let punto = mensaje.punto { PuntoDeProyecto(verde: punto) }
+            // Editado en otra app: «Editado · 10:32» (Mac 6da35fb).
+            if let ed = mensaje.editado { ChapaEditado(editado: ed) }
             Spacer(minLength: 0)
             MarcasDeMensaje(mensaje: mensaje)
             if let codigo = mensaje.codigoChat, !codigo.isEmpty {
@@ -343,7 +345,12 @@ struct BurbujaTablaChat: View {
 /// hecho («3 de 7»), como `fila_de_fichero` de Windows.
 struct BurbujaTareas: View {
     let mensaje: MensajeChat
+    var chat = ""
+    var almacen: Almacen?
     @Environment(\.escalaChat) private var escala
+    /// Lo marcado aqui mientras llega el mensaje reescrito (por su numero).
+    @State private var puestas: [UInt32: Bool] = [:]
+    @State private var aviso: String?
 
     static func esTareas(_ m: MensajeChat) -> Bool { m.miniapp == "tareas" }
 
@@ -369,26 +376,90 @@ struct BurbujaTareas: View {
         return limpia.isEmpty ? "Tareas" : limpia
     }
 
+    /// **Una lista de tareas en el chat, como en Android** (Windows
+    /// 1ba1d927, Mac 7123cfb): el titulo y, debajo, hasta ocho tareas con su
+    /// casilla (lo hecho, tachado) y «y N más». Tocar una la tacha o la
+    /// destacha aqui mismo (`marcar_tarea`, que comprueba que sigue siendo
+    /// esa tarea, y sincroniza); lo demas de la burbuja abre la lista.
     var body: some View {
-        let c = Self.cuenta(mensaje.texto)
-        HStack(spacing: 10 * escala) {
-            Image(systemName: "checklist")
-                .font(.system(size: 22 * escala))
-                .foregroundStyle(.white)
-                .frame(width: 40 * escala, height: 40 * escala)
-                .background(Color(hex: 0x1E7A4A), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Self.nombre(mensaje)).font(.system(size: 14 * escala, weight: .semibold))
-                Text(c.total == 0 ? "Lista de tareas · vacía" : "Lista de tareas · \(c.hechas) de \(c.total)")
+        let tareas = tareasDelChat(texto: mensaje.texto)
+        VStack(alignment: .leading, spacing: 5 * escala) {
+            HStack(spacing: 10 * escala) {
+                Image(systemName: "checklist")
+                    .font(.system(size: 18 * escala))
+                    .foregroundStyle(.white)
+                    .frame(width: 32 * escala, height: 32 * escala)
+                    .background(Color(hex: 0x1E7A4A), in: RoundedRectangle(cornerRadius: 8))
+                Text(Self.nombre(mensaje)).font(.system(size: 14 * escala, weight: .bold))
+            }
+            if tareas.isEmpty {
+                Text("Lista de tareas · vacía").font(.system(size: 12 * escala)).opacity(0.7)
+            }
+            ForEach(tareas.prefix(Self.enLaBurbuja), id: \.indice) { t in
+                fila(t)
+            }
+            if tareas.count > Self.enLaBurbuja {
+                Text(Lengua.t("chat-tareas-y-mas", ["n": tareas.count - Self.enLaBurbuja]))
                     .font(.system(size: 12 * escala)).opacity(0.7)
-                if c.total > 0 {
-                    ProgressView(value: Double(c.hechas), total: Double(c.total))
-                        .tint(Paleta.chat.enviar)
-                        .frame(width: 140 * escala)
-                }
+            }
+            if let aviso {
+                Text(aviso).font(.system(size: 12 * escala)).foregroundStyle(.orange)
             }
         }
         .padding(.vertical, 2)
+        .onChange(of: mensaje.texto) { puestas = [:] }
+    }
+
+    /// Cuantas se ven en la burbuja (como Android).
+    static let enLaBurbuja = 8
+
+    private func fila(_ t: TareaDelChat) -> some View {
+        let hecha = puestas[t.indice] ?? t.hecha
+        return HStack(alignment: .firstTextBaseline, spacing: 8 * escala) {
+            Image(systemName: hecha ? "checkmark.square.fill" : "square")
+                .font(.system(size: 16 * escala))
+                .foregroundStyle(hecha ? Paleta.chat.enviar : Color.secondary)
+            Text(t.legible)
+                .font(.system(size: 14 * escala))
+                .strikethrough(hecha)
+                .opacity(hecha ? 0.6 : 1)
+                .lineLimit(2)
+        }
+        // Un dedo entero, para no fallar la casilla.
+        .frame(minHeight: 30 * escala, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { alternar(t, a: !hecha) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(hecha ? "Hecha" : "Pendiente")
+    }
+
+    /// Tacha o destacha la tarea en su mensaje (y viaja a los demas aparatos).
+    private func alternar(_ t: TareaDelChat, a hecha: Bool) {
+        guard let almacen, !chat.isEmpty else { return }
+        puestas[t.indice] = hecha
+        aviso = nil
+        let nucleo = almacen.nucleo
+        let (chat, id) = (self.chat, mensaje.id)
+        Task {
+            let r = await Task.detached(priority: .userInitiated) {
+                Result { try nucleo.marcarTarea(chat: chat, mensaje: id, indice: t.indice, crudo: t.crudo, hecha: hecha) }
+            }.value
+            switch r {
+            case .success(true): break
+            case .success(false):
+                puestas[t.indice] = nil
+                aviso = Lengua.t("tareas-cambio")
+            case .failure(let e):
+                puestas[t.indice] = nil
+                aviso = e.localizedDescription
+            }
+            // Lo marcado se queda puesto hasta que llega el mensaje reescrito;
+            // la sincronizacion, Tareas y los avisos, como al marcar en Tareas.
+            await almacen.abrir(chat: chat)
+            NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+            NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: chat)
+        }
     }
 }
 

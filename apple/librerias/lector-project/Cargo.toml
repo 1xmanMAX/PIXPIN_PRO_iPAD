@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+members = ["crates/lector-project", "crates/lector-project-ffi", "crates/lp-dump"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "LicenseRef-PinDesk-Propietaria"
+rust-version = "1.82"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "unwind"   # la FFI atrapa los panicos en la frontera
+opt-level = 3
+
+# Las pruebas de mutacion abren miles de archivos rotos: con algo de
+# optimizacion van mucho mas rapido y siguen comprobando desbordes.
+[profile.test]
+opt-level = 1
+overflow-checks = true
+
+# Para la mutacion en 32 bits (Wasm): optimizado pero comprobando desbordes y aserciones, de modo
+# que cualquier suma con un valor del archivo que se pase de 32 bits detenga el modulo.
+#   cargo build --profile estricto -p lector-project-ffi --target wasm32-unknown-unknown
+#   node crates/lector-project-ffi/tests/wasm/mutacion.mjs target/wasm32-unknown-unknown/estricto/lector_project.wasm <muestras>
+[profile.estricto]
+inherits = "release"
+lto = false
+codegen-units = 16
+overflow-checks = true
+debug-assertions = true

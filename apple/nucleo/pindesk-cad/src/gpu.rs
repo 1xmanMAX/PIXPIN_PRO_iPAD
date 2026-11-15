@@ -24,6 +24,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{Interface, PCSTR, s};
 
+use crate::calidad::Detalle;
 use crate::modelo::{Modelo, Tramo};
 
 const SOMBREADORES: &str = r#"
@@ -246,6 +247,31 @@ pub struct Gpu {
     /// Cuantos refrescos espera `Present`: 1, y 0 solo al medir (ver
     /// [`Gpu::para_medir`]: sin esperar al refresco se mide el trabajo).
     intervalo: u32,
+    /// Lo que se pinta del plano (el primero de los que se dibujan): todo
+    /// quieto, menos mientras se mueve si no da tiempo (ver
+    /// [`crate::calidad`]). Lo de encima (barra, avisos) siempre entero.
+    detalle_plano: Detalle,
+    /// Lo que se mando del plano en el ultimo fotograma (el diagnostico).
+    cuentas: std::cell::Cell<Cuentas>,
+    /// **Uno solo en la tarjeta** (Android 0.217): la valla del ultimo
+    /// fotograma del 3D (una consulta de evento), si esta puesta. Ver
+    /// [`Gpu::poner_valla`].
+    valla: Option<ID3D11Query>,
+    valla_puesta: bool,
+    /// La tarjeta no dio la consulta (o fallo): se pinta sin esperar.
+    pub(crate) sin_vallas: bool,
+}
+
+/// **Lo que se mando del plano en un fotograma** (el primero de los que se
+/// dibujan), para [`crate::diagnostico`]: los `Draw*`, lo que dibujan
+/// (indices, o instancias de arcos y letras) y los tramos que se quitaron
+/// (fuera de la ventana o diminutos) de los que hay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Cuentas {
+    pub dibujos: u32,
+    pub indices: u64,
+    pub quitados: u32,
+    pub de: u32,
 }
 
 fn compilar(punto: PCSTR, perfil: PCSTR) -> windows::core::Result<Vec<u8>> {
@@ -497,6 +523,7 @@ impl Gpu {
                 muestras,
                 destino: None,
                 tres: None,
+                cuentas: Default::default(),
                 ancho: ancho.max(1),
                 alto: alto.max(1),
                 cb: cb.ok_or_else(falta)?,
@@ -515,6 +542,10 @@ impl Gpu {
                 mezcla: mezcla.ok_or_else(falta)?,
                 raster: raster.ok_or_else(falta)?,
                 intervalo: 1,
+                detalle_plano: Detalle::QUIETO,
+                valla: None,
+                valla_puesta: false,
+                sin_vallas: false,
             };
             g.preparar_destino()?;
             Ok(g)
@@ -646,6 +677,85 @@ impl Gpu {
         }
     }
 
+    /// **La valla del fotograma** (Android 0.217, `Pintor3D.ponerValla`; el
+    /// dueno con un Revit pesado: «al mover el modelo vibra y al soltar se
+    /// teletransporta»). `Present` deja al procesador ir varios fotogramas
+    /// por delante de la tarjeta: con un modelo a cientos de milisegundos por
+    /// fotograma, lo que se veia era la camara de hace un segundo. Tras
+    /// presentar se pone una consulta de evento y, antes del siguiente,
+    /// [`Gpu::esperar_valla`] espera a que la tarjeta lo acabe.
+    pub fn poner_valla(&mut self) {
+        if self.sin_vallas {
+            return;
+        }
+        if self.valla.is_none() {
+            let mut q: Option<ID3D11Query> = None;
+            // SAFETY: consulta del dispositivo propio, en su hilo.
+            let creada = unsafe {
+                self.dispositivo.CreateQuery(
+                    &D3D11_QUERY_DESC {
+                        Query: D3D11_QUERY_EVENT,
+                        MiscFlags: 0,
+                    },
+                    Some(&mut q),
+                )
+            };
+            if creada.is_err() || q.is_none() {
+                self.sin_vallas = true;
+                return;
+            }
+            self.valla = q;
+        }
+        if let Some(q) = &self.valla {
+            // SAFETY: consulta de este dispositivo; `End` la vuelve a lanzar.
+            unsafe { self.contexto.End(q) };
+            self.valla_puesta = true;
+        }
+    }
+
+    /// **Antes de mandar otro fotograma, que la tarjeta haya acabado el
+    /// anterior** (como mucho `maximo`: nunca se cuelga). Devuelve lo que se
+    /// espero y si se agoto la espera; `None` sin valla puesta.
+    pub fn esperar_valla(
+        &mut self,
+        maximo: std::time::Duration,
+    ) -> Option<(std::time::Duration, bool)> {
+        if !std::mem::take(&mut self.valla_puesta) {
+            return None;
+        }
+        let q = self.valla.clone()?;
+        let t = std::time::Instant::now();
+        let mut banderas = 0u32;
+        loop {
+            let mut hecho: i32 = 0;
+            // SAFETY: consulta de evento del dispositivo propio; `hecho` es
+            // local y del tamano que se pide.
+            let r = unsafe {
+                self.contexto
+                    .GetData(&q, Some(&mut hecho as *mut i32 as *mut c_void), 4, banderas)
+            };
+            if r.is_err() {
+                // Dispositivo perdido o consulta rota: sin vallas desde ya.
+                self.sin_vallas = true;
+                self.valla = None;
+                return Some((t.elapsed(), false));
+            }
+            if hecho != 0 {
+                return Some((t.elapsed(), false));
+            }
+            if t.elapsed() >= maximo {
+                return Some((t.elapsed(), true));
+            }
+            // La primera vez manda lo encolado; despues solo se pregunta.
+            banderas = D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32;
+            if t.elapsed() < std::time::Duration::from_millis(1) {
+                std::thread::yield_now();
+            } else {
+                std::thread::sleep(std::time::Duration::from_micros(250));
+            }
+        }
+    }
+
     pub(crate) fn buffer(
         &self,
         bytes: &[u8],
@@ -680,7 +790,7 @@ impl Gpu {
         Ok(b)
     }
 
-    fn estructurado(
+    pub(crate) fn estructurado(
         &self,
         bytes: &[u8],
         paso: u32,
@@ -743,6 +853,18 @@ impl Gpu {
         })
     }
 
+    /// Cuanto se pinta del plano en los fotogramas que siguen (el primero
+    /// de `planos` en [`Gpu::dibujar`]): `Detalle::QUIETO`, todo, como
+    /// siempre; uno de `Detalle::MOVIENDO` mientras se arrastra.
+    pub fn poner_detalle(&mut self, d: Detalle) {
+        self.detalle_plano = d;
+    }
+
+    /// Lo que se mando del plano en el ultimo fotograma ([`Cuentas`]).
+    pub fn cuentas(&self) -> Cuentas {
+        self.cuentas.get()
+    }
+
     /// Dibuja `planos` (el plano y, encima, la barra) con su vista cada uno.
     pub fn dibujar(
         &mut self,
@@ -802,7 +924,19 @@ impl Gpu {
             ctx.OMSetBlendState(&self.mezcla, None, 0xffff_ffff);
             ctx.VSSetConstantBuffers(0, Some(&[Some(self.cb.clone())]));
             ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb.clone())]));
-            for (p, vista) in planos {
+            let mut cuenta = Cuentas::default();
+            for (i, (p, vista)) in planos.iter().enumerate() {
+                // Solo se cuenta el plano (el primero), no lo de encima.
+                let mut nada = Cuentas::default();
+                let c = if i == 0 { &mut cuenta } else { &mut nada };
+                // Lo minimo que se pinta, en pixeles: el detalle pedido para
+                // el plano; lo de encima, entero.
+                let det = if i == 0 {
+                    self.detalle_plano
+                } else {
+                    Detalle::QUIETO
+                };
+                let px = |minimo: f64| vista.px * minimo as f32;
                 ctx.UpdateSubresource(
                     &self.cb,
                     0,
@@ -820,8 +954,11 @@ impl Gpu {
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                     ctx.VSSetShader(&self.vs_simple, None);
                     ctx.PSSetShader(&self.ps_relleno, None);
-                    for (d, n) in visibles(&p.tramos_triangulos, &caja, vista.px * 1.0) {
+                    let m = px(det.min_rellenos);
+                    contar(c, &p.tramos_triangulos, &caja, m);
+                    for (d, n) in visibles(&p.tramos_triangulos, &caja, m) {
                         ctx.DrawIndexed(n, d, 0);
+                        (c.dibujos, c.indices) = (c.dibujos + 1, c.indices + n as u64);
                     }
                 }
                 // 2. Sombreados con patron.
@@ -833,8 +970,11 @@ impl Gpu {
                     ctx.VSSetShader(&self.vs_trama, None);
                     ctx.PSSetShader(&self.ps_trama, None);
                     ctx.PSSetShaderResources(0, Some(&[p.tramas.clone(), p.familias.clone()]));
-                    for (d, n) in visibles(&p.tramos_trama, &caja, vista.px * 2.0) {
+                    let m = px(det.min_tramas);
+                    contar(c, &p.tramos_trama, &caja, m);
+                    for (d, n) in visibles(&p.tramos_trama, &caja, m) {
                         ctx.DrawIndexed(n, d, 0);
+                        (c.dibujos, c.indices) = (c.dibujos + 1, c.indices + n as u64);
                     }
                 }
                 // 3. Rayas.
@@ -845,8 +985,11 @@ impl Gpu {
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_LINESTRIP);
                     ctx.VSSetShader(&self.vs_simple, None);
                     ctx.PSSetShader(&self.ps_color, None);
-                    for (d, n) in visibles(&p.tramos_lineas, &caja, vista.px * 0.75) {
+                    let m = px(det.min_lineas);
+                    contar(c, &p.tramos_lineas, &caja, m);
+                    for (d, n) in visibles(&p.tramos_lineas, &caja, m) {
                         ctx.DrawIndexed(n, d, 0);
+                        (c.dibujos, c.indices) = (c.dibujos + 1, c.indices + n as u64);
                     }
                 }
                 // 3b. Circulos y arcos.
@@ -856,38 +999,48 @@ impl Gpu {
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                     ctx.VSSetShader(&self.vs_arco, None);
                     ctx.PSSetShader(&self.ps_arco, None);
-                    for (d, n) in visibles(&p.tramos_arcos, &caja, vista.px * 0.75) {
+                    let m = px(det.min_arcos);
+                    contar(c, &p.tramos_arcos, &caja, m);
+                    for (d, n) in visibles(&p.tramos_arcos, &caja, m) {
                         ctx.DrawInstanced(6, n, 0, d);
+                        (c.dibujos, c.indices) = (c.dibujos + 1, c.indices + n as u64);
                     }
                 }
-                // 4. Letras: un texto de menos de 3 pixeles no se lee.
+                // 4. Letras: un texto de menos de 3 pixeles no se lee (quieto).
                 if let (Some(lb), Some(_)) = (&p.letras, &p.malla) {
                     ctx.IASetInputLayout(&self.il_letra);
                     ctx.IASetVertexBuffers(0, 1, Some(&Some(lb.clone())), Some(&32), Some(&0));
                     ctx.VSSetShader(&self.vs_letra, None);
                     ctx.PSSetShader(&self.ps_color, None);
                     ctx.VSSetShaderResources(2, Some(&[p.malla.clone(), p.glifos.clone()]));
-                    for t in p
-                        .tramos_letras
-                        .iter()
-                        .filter(|t| t.tamano >= vista.px * 3.0 && corta(&t.caja, &caja))
+                    // Los tramos seguidos de una misma clase, de una vez
+                    // (como Android 7a0307e2): antes, un dibujo por tramo.
+                    let mut topologia = None;
+                    let m = px(det.min_letras);
+                    contar(c, &p.tramos_letras, &caja, m);
+                    for (desde, cuantos, clase) in crate::modelo::tandas(&p.tramos_letras, &caja, m)
                     {
+                        (c.dibujos, c.indices) = (c.dibujos + 1, c.indices + cuantos as u64);
                         // Las de una fuente SHX son rayas; las TrueType, triangulos.
-                        let rayas = t.clase & crate::modelo::GLIFO_DE_RAYAS != 0;
-                        ctx.IASetPrimitiveTopology(if rayas {
-                            D3D_PRIMITIVE_TOPOLOGY_LINELIST
-                        } else {
-                            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST
-                        });
+                        let rayas = clase & crate::modelo::GLIFO_DE_RAYAS != 0;
+                        if topologia != Some(rayas) {
+                            topologia = Some(rayas);
+                            ctx.IASetPrimitiveTopology(if rayas {
+                                D3D_PRIMITIVE_TOPOLOGY_LINELIST
+                            } else {
+                                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST
+                            });
+                        }
                         ctx.DrawInstanced(
-                            t.clase & !crate::modelo::GLIFO_DE_RAYAS,
-                            t.cuantos,
+                            clase & !crate::modelo::GLIFO_DE_RAYAS,
+                            cuantos,
                             0,
-                            t.desde,
+                            desde,
                         );
                     }
                 }
             }
+            self.cuentas.set(cuenta);
         }
     }
 
@@ -984,6 +1137,18 @@ fn caja_de_vista(v: &Vista, ancho: u32, alto: u32) -> [f32; 4] {
 
 fn corta(a: &[f32; 4], b: &[f32; 4]) -> bool {
     a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
+}
+
+/// Para el diagnostico: suma a `c` los tramos de `tramos` y los que no se
+/// pintan con esa `caja` y ese `minimo` (lo mismo que mira [`visibles`]).
+fn contar(c: &mut Cuentas, tramos: &[Tramo], caja: &[f32; 4], minimo: f32) {
+    let vistos = tramos
+        .iter()
+        .take_while(|t| t.tamano >= minimo)
+        .filter(|t| corta(&t.caja, caja))
+        .count();
+    c.de += tramos.len() as u32;
+    c.quitados += (tramos.len() - vistos) as u32;
 }
 
 /// Los tramos que se ven (por sitio y por tamano), juntando los seguidos.

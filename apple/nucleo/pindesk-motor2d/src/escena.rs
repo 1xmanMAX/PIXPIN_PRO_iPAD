@@ -420,6 +420,11 @@ impl Escena {
         }
     }
 
+    /// Si hay un paso abierto (quien abre uno solo lo cierra si lo abrio el).
+    pub fn paso_abierto(&self) -> bool {
+        self.en_curso.is_some()
+    }
+
     /// Guarda el estado actual de un elemento para poder volver a el.
     ///
     /// Apuntarlo dos veces dentro del mismo paso guarda **solo la primera**:

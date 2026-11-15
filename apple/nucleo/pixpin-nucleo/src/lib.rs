@@ -86,6 +86,7 @@ pub mod diapositivas;
 pub mod documentos;
 pub mod editor;
 pub mod editor_construir;
+pub mod editor_cuaderno;
 pub mod editor_estilo;
 pub mod editor_exportar;
 pub mod editor_figuras;
@@ -146,9 +147,20 @@ pub mod zona_al_chat;
 // Google Calendar, solo para ver (Windows, 18-oct).
 pub mod calendario_google;
 pub mod carpetas;
+pub mod con_clave;
+pub mod cuenta;
 pub mod edicion;
+pub mod editar_fuera;
+pub mod figuras_del_servidor;
 pub mod horario;
+pub mod informe_de_fallo;
+pub mod llamada_ia;
+pub mod memoria_de_clase;
+pub mod navegar;
 pub mod obra;
+pub mod paseo3d;
+pub mod pegatinas;
+pub mod revit;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
 pub mod carpetas_flow;

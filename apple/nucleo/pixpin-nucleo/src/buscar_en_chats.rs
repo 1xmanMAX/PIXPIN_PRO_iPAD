@@ -291,7 +291,7 @@ impl Indice {
                     })
                     .collect();
                 MensajeEncontrado {
-                    chat: e.chat.clone(),
+                    chat: e.chat.to_string(),
                     mensaje: l.id.clone(),
                     posicion: l.posicion,
                     codigo: e.codigo.clone(),

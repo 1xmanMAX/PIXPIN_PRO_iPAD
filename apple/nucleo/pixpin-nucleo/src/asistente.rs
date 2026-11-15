@@ -44,6 +44,7 @@ pub mod ojos;
 pub mod recetas;
 pub mod transporte;
 pub mod turno;
+pub mod planos;
 
 /// Un mensaje de la conversacion que guarda Swift, para la vuelta
 /// siguiente. Solo texto: las llamadas a herramientas de turnos pasados no

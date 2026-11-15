@@ -9,3 +9,9 @@ license.workspace = true
 pindesk-geom = { path = "../pindesk-geom" }
 pindesk-motor2d = { path = "../pindesk-motor2d" }
 pindesk-comentarios = { path = "../pindesk-comentarios" }
+# El ahorro de energia (`ahorro`) mira el de Windows (portable, capa 0).
+pindesk-sistema = { path = "../pindesk-sistema" }
+
+[dev-dependencies]
+# Los textos de los catorce idiomas, para probar el buscador de los ajustes.
+pindesk-store = { path = "../pindesk-store" }

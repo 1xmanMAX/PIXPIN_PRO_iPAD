@@ -31,6 +31,7 @@ pub mod cara_exacta;
 pub mod codo;
 pub mod contraste;
 pub mod cortes;
+pub mod cuaderno;
 pub mod cuadricula;
 pub mod curva;
 pub mod ecuacion;
@@ -46,6 +47,8 @@ pub mod exportar;
 pub mod exportar_html;
 pub mod exportar_svg;
 pub mod figuras_de_serie;
+/// Las figuras de serie por paquetes desde el servidor (Android v0.207.0).
+pub mod figuras_del_servidor;
 pub mod forma_rapida;
 pub mod formas;
 pub mod formato;
@@ -54,6 +57,9 @@ pub mod formulas;
 pub mod geometria_exacta;
 pub mod gesto;
 pub mod grafica;
+/// Alinear lo que se mueve con los bordes y centros de lo de alrededor,
+/// con su guia a la vista (11-nov-2026). Sustituye al iman de mover.
+pub mod guias_alineacion;
 pub mod hoja_de_plantilla;
 pub mod hojita;
 pub mod impacto;
@@ -70,9 +76,14 @@ pub mod nube_revision;
 pub mod nudos;
 pub mod organizar;
 pub mod papel_de_la_hoja;
+/// Las 28 pautas de hoja del cuaderno (Android 0.214).
+pub mod pautas_de_hoja;
 pub mod perimetros;
 pub mod pintado;
 pub mod portapapeles;
+/// Adelantar lo que se arrastra el refresco que DWM le lleva al cursor
+/// (11-nov-2026, `docs/investigacion/2026-11-11-arrastre-del-lienzo.md`).
+pub mod prediccion_arrastre;
 pub mod puntero_laser;
 pub mod puntos_etiquetados;
 pub mod recorte;

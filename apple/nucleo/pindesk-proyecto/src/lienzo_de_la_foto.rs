@@ -261,8 +261,10 @@ fn lienzo_con_foto(fichero: &str, mime: &str, (ancho, alto): (f32, f32), ahora: 
             "fillStyle": "solid",
             "strokeWidth": 2.0,
             "strokeStyle": "solid",
-            "roughness": 1.0,
-            "opacity": 100.0,
+            // Enteros: el `Element` del movil los lee como `Int` y un `1.0`
+            // o un `100.0` no le valen (Android `d0ce82d1`).
+            "roughness": 1,
+            "opacity": 100,
             "seed": 1,
             "version": 1,
             "versionNonce": 0,
@@ -520,6 +522,10 @@ mod pruebas {
         assert_eq!(v["elements"].as_array().unwrap().len(), 1);
         assert_eq!(e["type"], "image");
         assert_eq!(e["locked"], true);
+        // Los `Int` del movil, sin «.0» (la opacidad y la rugosidad).
+        for k in ["opacity", "roughness", "seed", "version"] {
+            assert!(e[k].is_i64(), "{k}: {}", e[k]);
+        }
         assert_eq!((e["x"].as_f64(), e["y"].as_f64()), (Some(0.0), Some(0.0)));
         assert_eq!(
             (e["width"].as_f64(), e["height"].as_f64()),

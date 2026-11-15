@@ -183,12 +183,17 @@ impl Documento {
         if !ruta.is_file() {
             return Err(ErrorPdf::NoExiste(ruta.to_path_buf()));
         }
+        // **Un PDF con contrasena abierto en PinDesk** se lee de su copia en
+        // claro (`pindesk_conclave::archivos`); el documento sigue siendo el
+        // original para todo lo demas (`ruta()`, los errores).
+        let legible = pindesk_conclave::archivos::legible(ruta);
+        let ruta_de_verdad = legible.as_path();
 
         // Se mira la cabecera ANTES de molestar a WinRT. Asi un .docx mal
         // arrastrado se rechaza en microsegundos y con el error exacto, en vez
         // de gastar la carga entera para recibir un HRESULT que no distingue
         // "no es un PDF" de "es un PDF roto".
-        if !parece_pdf(&leer_cabecera(ruta)) {
+        if !parece_pdf(&leer_cabecera(ruta_de_verdad)) {
             return Err(ErrorPdf::NoEsPdf(ruta.to_path_buf()));
         }
 
@@ -197,7 +202,7 @@ impl Documento {
         // `GetFileFromPathAsync` exige una ruta absoluta y NO traga el prefijo
         // extendido `\\?\` que devuelve `canonicalize`: falla por sintaxis.
         // Por eso se normaliza a mano.
-        let absoluta = ruta_para_winrt(ruta)?;
+        let absoluta = ruta_para_winrt(ruta_de_verdad)?;
         let fichero: StorageFile = esperar_operacion(&StorageFile::GetFileFromPathAsync(
             &HSTRING::from(&absoluta),
         )?)?;

@@ -19,6 +19,8 @@ use windows::core::s;
 
 use crate::gpu::{Gpu, PintarEncima, PlanoGpu, Vista, compilar_de, elemento};
 use crate::modelo3d::Modelo3d;
+use crate::modelo3d::V3;
+use crate::trozos3d::{Barato, Diag3d, MINIMO_PX, TRAMOS_MAX, Trozos};
 
 const SOMBREADORES_3D: &str = r#"
 cbuffer Vista3d : register(b1) {
@@ -32,8 +34,13 @@ cbuffer Vista3d : register(b1) {
     float claro;     // 1 fondo claro
     float2 pantalla; // ancho y alto en pixeles
     uint aislado;    // el unico elemento que se ve + 1 (0: todos)
-    float3 relleno3;
+    // Las aristas: x, los pixeles que mide una unidad a distancia 1; y, el
+    // piso de la gama (0: las apretadas se quitan); z, 1 si hay separaciones.
+    float3 arista;
 };
+
+// Lo que separa las aristas de cada elemento (`Modelo3d::separacion_de_aristas`).
+StructuredBuffer<float> separacion : register(t0);
 
 struct S3 {
     float4 pos : SV_Position;
@@ -193,11 +200,42 @@ float4 ps_linea(S3 i) : SV_Target {
     return float4(de_contraste(i), i.c.a);
 }
 
+// **Las aristas que se sostienen** (como el Pintor3D de Android, 6f0951e6:
+// «las lineas se vuelven un conjunto de cuadraditos»): un poco hacia el ojo
+// por su mismo rayo (en pantalla no se mueven; en profundidad ganan a su cara,
+// que de lejos empataba con ellas), y con la fuerza que les toca segun lo
+// apretadas que caen las de su elemento: muchas en un pixel centellean a
+// puntos al girar, y se atenuan (o se quitan en la gama baja). La fuerza va
+// en el alfa del color.
+static const float ACERCAR = 0.001;
+static const float SEPARACION_HOLGADA = 3.0;
+S3 vs_arista(float3 p : POS, uint n : NORMAL, uint c : COLOR, uint e : ELEM) {
+    S3 o = vs_3d(p, n, c, e);
+    o.pos = mul(float4(p + (ojo.xyz - p) * ACERCAR, 1), mvp);
+    o.c.a = 1.0;
+    if (arista.z > 0.5 && o.pos.w > 0.0) {
+        uint cuantos, paso;
+        separacion.GetDimensions(cuantos, paso);
+        float sep = e < cuantos ? separacion[e] : 0.0;
+        if (sep > 0.0) {
+            float f = saturate(sep * arista.x / o.pos.w / SEPARACION_HOLGADA);
+            if (arista.y <= 0.0) {
+                if (f < 0.3333) f = 0.0;
+            } else {
+                f = max(f, arista.y);
+            }
+            o.c.a = f;
+        }
+    }
+    return o;
+}
+
 float4 ps_arista(S3 i) : SV_Target {
     cortar(i.w, i.e);
+    if (i.c.a < 0.02) discard;
     float3 base = i.c.rgb * 0.28;
     if (i.e + 1 == elegido) base = float3(0.0, 0.30, 0.75);
-    return float4(base, claro > 0.5 ? 0.75 : 0.85);
+    return float4(base, (claro > 0.5 ? 0.75 : 0.85) * i.c.a);
 }
 
 struct Eleccion { uint id : SV_Target0; float4 mundo : SV_Target1; };
@@ -227,7 +265,26 @@ pub struct Vista3d {
     pub claro: f32,
     pub pantalla: [f32; 2],
     pub aislado: u32,
-    pub relleno: [f32; 3],
+    /// Las aristas: los pixeles que mide una unidad a distancia 1, el piso
+    /// de la gama ([`piso_de_aristas`]) y 1 si hay separaciones.
+    pub arista: [f32; 3],
+}
+
+/// Hasta cuanto se atenuan las aristas apretadas (las de un elemento que
+/// caen varias en un pixel): en la gama baja se quitan (0); en las demas,
+/// hasta una quinta parte (como `pisoDeAristas` de Android).
+pub fn piso_de_aristas(g: crate::calidad::Gama) -> f32 {
+    match g {
+        crate::calidad::Gama::Baja => 0.0,
+        _ => 0.2,
+    }
+}
+
+/// Los pixeles que mide una unidad del mundo a distancia 1 de la camara
+/// (la `arista.x` de [`Vista3d`]): con el angulo de vision vertical `fov` y
+/// `alto` pixeles.
+pub fn pixeles_a_distancia_uno(fov: f64, alto: u32) -> f32 {
+    (alto.max(1) as f64 / 2.0 / (fov / 2.0).tan()) as f32
 }
 
 /// El modelo en la tarjeta.
@@ -238,16 +295,175 @@ pub struct ModeloGpu {
     aristas: Option<ID3D11Buffer>,
     lineas: Option<ID3D11Buffer>,
     puntos: Option<ID3D11Buffer>,
+    /// Lo que separa las aristas de cada elemento (`vs_arista`).
+    separacion: Option<ID3D11ShaderResourceView>,
     n_opacos: u32,
     n_transparentes: u32,
     n_aristas: u32,
     n_lineas: u32,
     n_puntos: u32,
+    /// Los opacos y las aristas partidos en trozos con su caja (sus bufers
+    /// ya van reordenados), para pintar solo lo que cae en la pantalla
+    /// ([`crate::trozos3d`]); `None`: la lista entera, como antes.
+    trozos_opacos: Option<Trozos>,
+    trozos_aristas: Option<Trozos>,
+    /// **Las cajas baratas de lo detallado** (Android e8960833): sus indices
+    /// (sus vertices van detras de los del modelo), sus trozos y la copia de
+    /// lo de cada una para rehacerlas al esconder algo. Solo si lo opaco va
+    /// en trozos.
+    cajas: Option<ID3D11Buffer>,
+    n_cajas: u32,
+    trozos_cajas: Option<Trozos>,
+    cajas_cpu: (Vec<V3>, Vec<u32>),
+    /// El orden nuevo de los vertices (`nuevo[viejo]`): los de cada trozo,
+    /// seguidos ([`crate::trozos3d::contiguos`]).
+    nuevo: Vec<u32>,
+    detallado: Vec<bool>,
+    /// Lo que se quita en marcha: lo que mide menos de estos pixeles y lo
+    /// detallado que va con su caja ([`ModeloGpu::poner_marcha`]).
+    marcha: std::cell::Cell<(f32, Barato)>,
+    /// Lo que se pinto en el ultimo fotograma.
+    diag: std::cell::Cell<Diag3d>,
+}
+
+impl ModeloGpu {
+    /// Lo que se pinto en el ultimo fotograma ([`Diag3d`]).
+    pub fn diagnostico(&self) -> Diag3d {
+        self.diag.get()
+    }
+
+    /// **Lo barato del fotograma que viene** (el nivel de
+    /// `pindesk_geom::ritmo::Ritmo3d`): no se pinta lo que mide menos de
+    /// `minimo_px`, y lo detallado de menos de `cajas_bajo_px` va con su
+    /// caja (0: ninguna). Quieto: [`MINIMO_PX`] y 0.
+    pub fn poner_marcha(&self, minimo_px: f32, cajas_bajo_px: f32) {
+        let barato = if cajas_bajo_px > 0.0 && self.trozos_cajas.is_some() {
+            Barato::QuitarBajo(cajas_bajo_px)
+        } else {
+            Barato::Nada
+        };
+        self.marcha.set((minimo_px.max(MINIMO_PX), barato));
+    }
+
+    /// Los triangulos (opacos y vidrios) y las aristas que tiene, para lo
+    /// que pesa ([`pindesk_geom::ritmo::Ritmo3d::complejidad`]).
+    pub fn cuantos(&self) -> (u64, u64) {
+        (
+            u64::from(self.n_opacos + self.n_transparentes) / 3,
+            u64::from(self.n_aristas) / 2,
+        )
+    }
+
+    /// Cuantos elementos van con caja barata.
+    pub fn con_caja(&self) -> usize {
+        self.cajas_cpu.1.len() / 36
+    }
+}
+
+/// Una lista de indices con los vertices en su orden nuevo.
+fn renumerar(l: &[u32], nuevo: &[u32]) -> Vec<u32> {
+    l.iter()
+        .map(|&i| nuevo.get(i as usize).copied().unwrap_or(i))
+        .collect()
+}
+
+/// Las cajas de los elementos que `ver` deja (los de `todas`), con sus
+/// trozos (sus indices ya llevan `base`).
+fn cajas_en_trozos(
+    todas: &(Vec<V3>, Vec<u32>),
+    base: u32,
+    ver: &dyn Fn(u32) -> bool,
+) -> (Vec<u32>, Option<Trozos>) {
+    let (vs, ix) = todas;
+    let locales: Vec<u32> = ix
+        .chunks_exact(3)
+        .filter(|t| {
+            vs.get((t[0] - base) as usize)
+                .is_some_and(|v| ver(v.elemento))
+        })
+        .flat_map(|t| [t[0] - base, t[1] - base, t[2] - base])
+        .collect();
+    let n_el = vs
+        .iter()
+        .map(|v| v.elemento as usize + 1)
+        .max()
+        .unwrap_or(0);
+    match Trozos::de_con(vs, &locales, 3, n_el, crate::trozos3d::POR_TROZO, 1) {
+        Some((orden, t)) => (orden.into_iter().map(|i| i + base).collect(), Some(t)),
+        None => (Vec::new(), None),
+    }
+}
+
+/// La lista `l` (de a `pp`) reordenada en trozos si merece la pena; si no,
+/// tal cual.
+fn en_trozos(
+    m: &Modelo3d,
+    l: Vec<u32>,
+    pp: usize,
+    detallado: Option<&[bool]>,
+) -> (Vec<u32>, Option<Trozos>) {
+    if !crate::trozos3d::con_trozos() {
+        return (l, None);
+    }
+    match Trozos::de_con_detalle(&m.vertices, &l, pp, m.elementos.len(), detallado) {
+        Some((orden, t)) => (orden, Some(t)),
+        None => (l, None),
+    }
+}
+
+/// Los opacos y las aristas en trozos a la vez, cada lista en su hilo (con
+/// 3,6 millones de triangulos, unos 0,35 s en un hilo).
+type EnTrozos = (Vec<u32>, Option<Trozos>);
+fn en_trozos_las_dos(
+    m: &Modelo3d,
+    opacos: Vec<u32>,
+    aristas: Vec<u32>,
+    detallado: &[bool],
+) -> (EnTrozos, EnTrozos) {
+    std::thread::scope(|s| {
+        let h = s.spawn(|| en_trozos(m, aristas, 2, None));
+        let o = en_trozos(m, opacos, 3, Some(detallado));
+        let a = h.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+        (o, a)
+    })
+}
+
+/// Pinta `n` indices del bufer ya puesto: enteros o, con trozos, solo los
+/// `tramos` de este fotograma. Cuenta los dibujos y los indices.
+///
+/// # Safety
+///
+/// `ctx` con el bufer de indices, la topologia y los sombreadores puestos.
+unsafe fn pintar_tramos(
+    ctx: &ID3D11DeviceContext,
+    n: u32,
+    tramos: Option<&[(u32, u32)]>,
+    d: &mut Diag3d,
+) {
+    // SAFETY: lo dice la funcion; los tramos caben en el bufer (salen de sus
+    // trozos).
+    unsafe {
+        match tramos {
+            Some(t) => {
+                for &(desde, cuantos) in t {
+                    ctx.DrawIndexed(cuantos, desde, 0);
+                    d.dibujos += 1;
+                    d.indices += cuantos as u64;
+                }
+            }
+            None => {
+                ctx.DrawIndexed(n, 0, 0);
+                d.dibujos += 1;
+                d.indices += n as u64;
+            }
+        }
+    }
 }
 
 pub(crate) struct Tres {
     vs: ID3D11VertexShader,
     vs_punto: ID3D11VertexShader,
+    vs_arista: ID3D11VertexShader,
     ps_punto: ID3D11PixelShader,
     ps_linea: ID3D11PixelShader,
     ps: ID3D11PixelShader,
@@ -266,7 +482,47 @@ pub(crate) struct Tres {
     raster_id: ID3D11RasterizerState,
     profundidad: Option<ID3D11DepthStencilView>,
     eleccion: Option<Destinos>,
+    /// **El ojo de pez curvo del paseo** (Android 878b8546 y 5eddc8ea): lo
+    /// que va al sombreador ([`pindesk_geom::paseo::juego::Curva::uniformes`])
+    /// si esta puesto, y su lienzo (se hace la primera vez).
+    curva: Option<[f32; 4]>,
+    pez: Option<Pez>,
 }
+
+/// El lienzo y los sombreadores de la pasada que curva.
+struct Pez {
+    tex: ID3D11Texture2D,
+    srv: ID3D11ShaderResourceView,
+    vs: ID3D11VertexShader,
+    ps: ID3D11PixelShader,
+    muestreo: ID3D11SamplerState,
+    cb: ID3D11Buffer,
+    ancho: u32,
+    alto: u32,
+}
+
+/// La pasada que curva: un triangulo que cubre la pantalla y, en cada
+/// pixel, el punto del lienzo del que sale (la cuenta de `Curva::fuente`).
+const SOMBREADOR_PEZ: &str = r#"
+cbuffer Curva : register(b0) { float4 curva; };
+Texture2D lienzo : register(t0);
+SamplerState muestreo : register(s0);
+struct S { float4 p : SV_Position; float2 q : TEXCOORD0; };
+S vs_pez(uint i : SV_VertexID) {
+    S o;
+    float2 c = float2((i << 1) & 2, i & 2);
+    o.q = c * float2(2.0, -2.0) + float2(-1.0, 1.0);
+    o.p = float4(o.q, 0.0, 1.0);
+    return o;
+}
+float4 ps_pez(S i) : SV_Target {
+    float2 q = i.q * curva.zw;
+    float2 f = i.q * (curva.y / (1.0 - dot(q, q) * curva.x));
+    float2 uv = float2(f.x * 0.5 + 0.5, 0.5 - f.y * 0.5);
+    if (any(uv < 0.0) || any(uv > 1.0)) return float4(0.0, 0.0, 0.0, 1.0);
+    return float4(lienzo.SampleLevel(muestreo, uv, 0).rgb, 1.0);
+}
+"#;
 
 struct Destinos {
     id: (ID3D11Texture2D, ID3D11RenderTargetView),
@@ -280,6 +536,7 @@ impl Tres {
     pub(crate) fn soltar_destinos(&mut self) {
         self.profundidad = None;
         self.eleccion = None;
+        self.pez = None;
     }
 }
 
@@ -303,6 +560,7 @@ impl Gpu {
         let pa = compilar_de(SOMBREADORES_3D, s!("ps_arista"), s!("ps_5_0"))?;
         let pi = compilar_de(SOMBREADORES_3D, s!("ps_id"), s!("ps_5_0"))?;
         let vp = compilar_de(SOMBREADORES_3D, s!("vs_punto"), s!("vs_5_0"))?;
+        let va = compilar_de(SOMBREADORES_3D, s!("vs_arista"), s!("vs_5_0"))?;
         let pp = compilar_de(SOMBREADORES_3D, s!("ps_punto"), s!("ps_5_0"))?;
         let pl = compilar_de(SOMBREADORES_3D, s!("ps_linea"), s!("ps_5_0"))?;
         let pv = compilar_de(SOMBREADORES_3D, s!("ps_vidrio"), s!("ps_5_0"))?;
@@ -315,8 +573,9 @@ impl Gpu {
             d.CreatePixelShader(&ps, None, Some(&mut p))?;
             d.CreatePixelShader(&pa, None, Some(&mut p2))?;
             d.CreatePixelShader(&pi, None, Some(&mut p3))?;
-            let (mut v2, mut p4, mut p5) = (None, None, None);
+            let (mut v2, mut p4, mut p5, mut v3) = (None, None, None, None);
             d.CreateVertexShader(&vp, None, Some(&mut v2))?;
+            d.CreateVertexShader(&va, None, Some(&mut v3))?;
             d.CreatePixelShader(&pp, None, Some(&mut p4))?;
             d.CreatePixelShader(&pl, None, Some(&mut p5))?;
             let (mut p6, mut p7) = (None, None);
@@ -373,6 +632,7 @@ impl Gpu {
             self.tres = Some(Tres {
                 vs: v.ok_or_else(falta)?,
                 vs_punto: v2.ok_or_else(falta)?,
+                vs_arista: v3.ok_or_else(falta)?,
                 ps_punto: p4.ok_or_else(falta)?,
                 ps_linea: p5.ok_or_else(falta)?,
                 ps: p.ok_or_else(falta)?,
@@ -389,6 +649,8 @@ impl Gpu {
                 raster_id: ri.ok_or_else(falta)?,
                 profundidad: None,
                 eleccion: None,
+                curva: None,
+                pez: None,
             });
         }
         Ok(())
@@ -457,10 +719,39 @@ impl Gpu {
         v.ok_or_else(falta)
     }
 
-    /// Sube el modelo 3D.
+    /// Sube el modelo 3D: lo opaco y las aristas en trozos (lo detallado
+    /// aparte, con sus cajas baratas detras de los vertices del modelo), y
+    /// los vertices en el orden de los trozos (los de cada uno, seguidos).
     pub fn subir_3d(&self, m: &Modelo3d) -> windows::core::Result<ModeloGpu> {
-        let vb: Vec<u32> = m
-            .vertices
+        let detallado = crate::trozos3d::detallados(m);
+        let ((opacos, trozos_opacos), (aristas, trozos_aristas)) =
+            en_trozos_las_dos(m, m.opacos.clone(), m.aristas.clone(), &detallado);
+        let nv = m.vertices.len();
+        let nuevo = crate::trozos3d::contiguos(
+            nv,
+            &[&opacos, &m.transparentes, &aristas, &m.lineas, &m.puntos],
+        );
+        let mut ordenados = vec![
+            V3 {
+                pos: [0.0; 3],
+                normal: 0,
+                color: 0,
+                elemento: 0
+            };
+            nv
+        ];
+        for (viejo, v) in m.vertices.iter().enumerate() {
+            ordenados[nuevo[viejo] as usize] = *v;
+        }
+        // Las cajas, solo con lo opaco en trozos (un modelo chico va fluido).
+        let cajas_cpu = if trozos_opacos.is_some() {
+            crate::trozos3d::cajas(m, &detallado, nv as u32)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let (cajas, trozos_cajas) = cajas_en_trozos(&cajas_cpu, nv as u32, &|_| true);
+        ordenados.extend_from_slice(&cajas_cpu.0);
+        let vb: Vec<u32> = ordenados
             .iter()
             .flat_map(|v| {
                 [
@@ -473,18 +764,53 @@ impl Gpu {
                 ]
             })
             .collect();
+        drop(ordenados);
+        let (opacos, aristas) = (renumerar(&opacos, &nuevo), renumerar(&aristas, &nuevo));
+        if !cajas.is_empty() {
+            tracing::info!(
+                elementos = cajas.len() / 36,
+                "3d: cajas baratas de lo detallado"
+            );
+        }
         Ok(ModeloGpu {
             vertices: self.buffer(bytes_de(&vb), D3D11_BIND_VERTEX_BUFFER, 0)?,
-            opacos: self.buffer(bytes_de(&m.opacos), D3D11_BIND_INDEX_BUFFER, 0)?,
-            transparentes: self.buffer(bytes_de(&m.transparentes), D3D11_BIND_INDEX_BUFFER, 0)?,
-            aristas: self.buffer(bytes_de(&m.aristas), D3D11_BIND_INDEX_BUFFER, 0)?,
-            lineas: self.buffer(bytes_de(&m.lineas), D3D11_BIND_INDEX_BUFFER, 0)?,
-            puntos: self.buffer(bytes_de(&m.puntos), D3D11_BIND_INDEX_BUFFER, 0)?,
+            opacos: self.buffer(bytes_de(&opacos), D3D11_BIND_INDEX_BUFFER, 0)?,
+            transparentes: self.buffer(
+                bytes_de(&renumerar(&m.transparentes, &nuevo)),
+                D3D11_BIND_INDEX_BUFFER,
+                0,
+            )?,
+            aristas: self.buffer(bytes_de(&aristas), D3D11_BIND_INDEX_BUFFER, 0)?,
+            lineas: self.buffer(
+                bytes_de(&renumerar(&m.lineas, &nuevo)),
+                D3D11_BIND_INDEX_BUFFER,
+                0,
+            )?,
+            puntos: self.buffer(
+                bytes_de(&renumerar(&m.puntos, &nuevo)),
+                D3D11_BIND_INDEX_BUFFER,
+                0,
+            )?,
+            separacion: if m.aristas.is_empty() {
+                None
+            } else {
+                self.estructurado(bytes_de(&m.separacion_de_aristas()), 4)?
+            },
             n_lineas: m.lineas.len() as u32,
             n_puntos: m.puntos.len() as u32,
             n_opacos: m.opacos.len() as u32,
             n_transparentes: m.transparentes.len() as u32,
             n_aristas: m.aristas.len() as u32,
+            trozos_opacos,
+            trozos_aristas,
+            cajas: self.buffer(bytes_de(&cajas), D3D11_BIND_INDEX_BUFFER, 0)?,
+            n_cajas: cajas.len() as u32,
+            trozos_cajas,
+            cajas_cpu,
+            nuevo,
+            detallado,
+            marcha: std::cell::Cell::new((MINIMO_PX, Barato::Nada)),
+            diag: Default::default(),
         })
     }
 
@@ -496,18 +822,40 @@ impl Gpu {
         m: &Modelo3d,
         ver: &dyn Fn(u32) -> bool,
     ) -> windows::core::Result<()> {
-        let crate::modelo3d::Visibles {
-            opacos: o,
-            transparentes: t,
-            aristas: a,
-            lineas: l,
-            puntos: p,
-        } = m.visibles(ver);
-        g.opacos = self.buffer(bytes_de(&o), D3D11_BIND_INDEX_BUFFER, 0)?;
-        g.transparentes = self.buffer(bytes_de(&t), D3D11_BIND_INDEX_BUFFER, 0)?;
-        g.aristas = self.buffer(bytes_de(&a), D3D11_BIND_INDEX_BUFFER, 0)?;
-        g.lineas = self.buffer(bytes_de(&l), D3D11_BIND_INDEX_BUFFER, 0)?;
-        g.puntos = self.buffer(bytes_de(&p), D3D11_BIND_INDEX_BUFFER, 0)?;
+        let f = |l: &[u32], paso: usize| -> Vec<u32> {
+            l.chunks_exact(paso)
+                .filter(|t| {
+                    m.vertices
+                        .get(t[0] as usize)
+                        .is_some_and(|v| ver(v.elemento))
+                })
+                .flatten()
+                .copied()
+                .collect()
+        };
+        let (o, t, a, l, p) = (
+            f(&m.opacos, 3),
+            f(&m.transparentes, 3),
+            f(&m.aristas, 2),
+            f(&m.lineas, 2),
+            f(&m.puntos, 6),
+        );
+        let ((o, trozos_opacos), (a, trozos_aristas)) = en_trozos_las_dos(m, o, a, &g.detallado);
+        let r = |l: &[u32]| renumerar(l, &g.nuevo);
+        g.opacos = self.buffer(bytes_de(&r(&o)), D3D11_BIND_INDEX_BUFFER, 0)?;
+        g.transparentes = self.buffer(bytes_de(&r(&t)), D3D11_BIND_INDEX_BUFFER, 0)?;
+        g.aristas = self.buffer(bytes_de(&r(&a)), D3D11_BIND_INDEX_BUFFER, 0)?;
+        (g.trozos_opacos, g.trozos_aristas) = (trozos_opacos, trozos_aristas);
+        g.lineas = self.buffer(bytes_de(&r(&l)), D3D11_BIND_INDEX_BUFFER, 0)?;
+        g.puntos = self.buffer(bytes_de(&r(&p)), D3D11_BIND_INDEX_BUFFER, 0)?;
+        // Las cajas, de lo que se sigue viendo (sin trozos de lo opaco, ninguna).
+        let (cajas, trozos_cajas) = if g.trozos_opacos.is_some() {
+            cajas_en_trozos(&g.cajas_cpu, m.vertices.len() as u32, ver)
+        } else {
+            (Vec::new(), None)
+        };
+        g.cajas = self.buffer(bytes_de(&cajas), D3D11_BIND_INDEX_BUFFER, 0)?;
+        (g.n_cajas, g.trozos_cajas) = (cajas.len() as u32, trozos_cajas);
         (
             g.n_opacos,
             g.n_transparentes,
@@ -537,6 +885,120 @@ impl Gpu {
         }
     }
 
+    /// **El ojo de pez curvo**: con `Some(uniformes)`, el modelo se pinta en
+    /// un lienzo (con la vista recta mas abierta que pide la curva) y una
+    /// pasada lo curva en la pantalla; `None`, recto como siempre.
+    pub fn poner_ojo_de_pez(&mut self, curva: Option<[f32; 4]>) -> windows::core::Result<()> {
+        self.preparar_3d()?;
+        if let Some(t) = &mut self.tres {
+            t.curva = curva;
+        }
+        Ok(())
+    }
+
+    /// El lienzo y los sombreadores de la curva, si hacen falta y no estan
+    /// (o la ventana cambio de tamano).
+    fn preparar_pez(&mut self) -> windows::core::Result<()> {
+        let quiere = self.tres.as_ref().is_some_and(|t| t.curva.is_some());
+        let vale = self
+            .tres
+            .as_ref()
+            .and_then(|t| t.pez.as_ref())
+            .is_some_and(|p| p.ancho == self.ancho && p.alto == self.alto);
+        if !quiere || vale {
+            return Ok(());
+        }
+        let d = &self.dispositivo;
+        let vs = compilar_de(SOMBREADOR_PEZ, s!("vs_pez"), s!("vs_5_0"))?;
+        let ps = compilar_de(SOMBREADOR_PEZ, s!("ps_pez"), s!("ps_5_0"))?;
+        let tex = self.textura(
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+            1,
+            D3D11_BIND_SHADER_RESOURCE,
+            self.ancho,
+            self.alto,
+        )?;
+        // SAFETY: llamadas sobre el dispositivo propio; descripciones locales.
+        let pez = unsafe {
+            let (mut v, mut p, mut srv, mut m, mut cb) = (None, None, None, None, None);
+            d.CreateVertexShader(&vs, None, Some(&mut v))?;
+            d.CreatePixelShader(&ps, None, Some(&mut p))?;
+            d.CreateShaderResourceView(&tex, None, Some(&mut srv))?;
+            d.CreateSamplerState(
+                &D3D11_SAMPLER_DESC {
+                    Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+                    AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
+                    AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
+                    AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
+                    MaxLOD: f32::MAX,
+                    ..Default::default()
+                },
+                Some(&mut m),
+            )?;
+            d.CreateBuffer(
+                &D3D11_BUFFER_DESC {
+                    ByteWidth: 16,
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+                    ..Default::default()
+                },
+                None,
+                Some(&mut cb),
+            )?;
+            Pez {
+                tex,
+                srv: srv.ok_or_else(falta)?,
+                vs: v.ok_or_else(falta)?,
+                ps: p.ok_or_else(falta)?,
+                muestreo: m.ok_or_else(falta)?,
+                cb: cb.ok_or_else(falta)?,
+                ancho: self.ancho,
+                alto: self.alto,
+            }
+        };
+        if let Some(t) = &mut self.tres {
+            t.pez = Some(pez);
+        }
+        Ok(())
+    }
+
+    /// **La pasada que curva**: lo pintado (en `tex`, con su suavizado) al
+    /// lienzo y, curvado, de vuelta a la pantalla.
+    ///
+    /// # Safety
+    /// `tex` y `rtv` son el destino de este dispositivo y este hilo.
+    unsafe fn curvar(&self, tex: &ID3D11Texture2D, rtv: &ID3D11RenderTargetView, fondo: &[f32; 4]) {
+        let Some(t) = &self.tres else { return };
+        let (Some(u), Some(p)) = (t.curva, &t.pez) else {
+            return;
+        };
+        let ctx = &self.contexto;
+        // SAFETY: lo dice la funcion; recursos propios.
+        unsafe {
+            if self.muestras > 1 {
+                ctx.ResolveSubresource(&p.tex, 0, tex, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
+            } else {
+                ctx.CopyResource(&p.tex, tex);
+            }
+            ctx.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
+            ctx.ClearRenderTargetView(rtv, fondo);
+            ctx.RSSetViewports(Some(&[self.ventana_entera()]));
+            ctx.OMSetBlendState(None, None, 0xffff_ffff);
+            ctx.OMSetDepthStencilState(None, 0);
+            ctx.RSSetState(None);
+            ctx.UpdateSubresource(&p.cb, 0, None, u.as_ptr() as *const c_void, 0, 0);
+            ctx.IASetInputLayout(None);
+            ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            ctx.VSSetShader(&p.vs, None);
+            ctx.PSSetShader(&p.ps, None);
+            ctx.PSSetConstantBuffers(0, Some(&[Some(p.cb.clone())]));
+            ctx.PSSetShaderResources(0, Some(&[Some(p.srv.clone())]));
+            ctx.PSSetSamplers(0, Some(&[Some(p.muestreo.clone())]));
+            ctx.Draw(3, 0);
+            ctx.PSSetShaderResources(0, Some(&[None]));
+        }
+    }
+
     /// Dibuja el modelo y, encima, lo plano (`encima`, sin profundidad).
     pub fn dibujar_3d(
         &mut self,
@@ -559,6 +1021,12 @@ impl Gpu {
         tinta: PintarEncima<'_>,
     ) -> windows::core::Result<()> {
         self.preparar_3d()?;
+        if let Err(e) = self.preparar_pez() {
+            tracing::warn!(error = %e, "3d: sin ojo de pez curvo");
+            if let Some(t) = &mut self.tres {
+                t.curva = None;
+            }
+        }
         let Some((tex, rtv)) = self.destino.clone() else {
             return Ok(());
         };
@@ -580,6 +1048,55 @@ impl Gpu {
             return Ok(());
         };
         let ctx = &self.contexto;
+        // **Lo que cae en la pantalla y se veria** ([`crate::trozos3d`]): los
+        // tramos de este fotograma, para lo opaco (y sus tapas) y para las
+        // aristas. Sin trozos, la lista entera.
+        let (mut tramos_o, mut tramos_a, mut tramos_c) = (Vec::new(), Vec::new(), Vec::new());
+        let mut diag = Diag3d::default();
+        let mut con_cajas = false;
+        if let Some((m, v)) = &modelo {
+            let ojo = [v.ojo[0], v.ojo[1], v.ojo[2]];
+            // En marcha, lo barato del nivel puesto (quieto, todo).
+            let (minimo, barato) = m.marcha.get();
+            let solo = match barato {
+                Barato::QuitarBajo(u) => Barato::SoloBajo(u),
+                _ => Barato::Nada,
+            };
+            con_cajas = solo != Barato::Nada;
+            for (t, salida, b) in [
+                (&m.trozos_opacos, &mut tramos_o, barato),
+                (&m.trozos_aristas, &mut tramos_a, Barato::Nada),
+                (&m.trozos_cajas, &mut tramos_c, solo),
+            ] {
+                if b == Barato::Nada && std::ptr::eq(t, &m.trozos_cajas) {
+                    continue;
+                }
+                if let Some(t) = t {
+                    let visto =
+                        t.visibles_con(&v.mvp, ojo, v.arista[0], minimo, b, TRAMOS_MAX, salida);
+                    diag.trozos += visto.trozos;
+                    diag.trozos_vistos += visto.trozos_vistos;
+                }
+            }
+            diag.indices_total = [
+                m.n_opacos,
+                m.n_transparentes,
+                m.n_aristas,
+                m.n_lineas,
+                m.n_puntos,
+            ]
+            .iter()
+            .map(|&n| n as u64)
+            .sum();
+        }
+        let tramos_opacos = modelo
+            .as_ref()
+            .and_then(|(m, _)| m.trozos_opacos.as_ref())
+            .map(|_| tramos_o.as_slice());
+        let tramos_aristas = modelo
+            .as_ref()
+            .and_then(|(m, _)| m.trozos_aristas.as_ref())
+            .map(|_| tramos_a.as_slice());
         // SAFETY: todo es de este dispositivo y de este hilo.
         unsafe {
             ctx.ClearRenderTargetView(&rtv, &fondo);
@@ -596,17 +1113,49 @@ impl Gpu {
                 ctx.PSSetShader(&t.ps, None);
                 if let Some(ib) = &m.opacos {
                     ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx.DrawIndexed(m.n_opacos, 0, 0);
+                    pintar_tramos(ctx, m.n_opacos, tramos_opacos, &mut diag);
+                }
+                // 1b. En marcha, las cajas de lo detallado que no se pinto.
+                if con_cajas && let Some(ib) = &m.cajas {
+                    ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
+                    pintar_tramos(ctx, m.n_cajas, Some(&tramos_c), &mut diag);
                 }
                 // 2. Las aristas, encima.
                 if aristas && let Some(ib) = &m.aristas {
                     ctx.OMSetBlendState(&self.mezcla, None, 0xffff_ffff);
                     ctx.OMSetDepthStencilState(&t.prof_leer, 0);
                     ctx.RSSetState(&t.raster_aristas);
+                    // Si no hay separaciones, las aristas van enteras.
+                    let mut va = v;
+                    if m.separacion.is_none() {
+                        va.arista[2] = 0.0;
+                        ctx.UpdateSubresource(
+                            &t.cb,
+                            0,
+                            None,
+                            &va as *const Vista3d as *const c_void,
+                            0,
+                            0,
+                        );
+                    }
+                    ctx.VSSetShaderResources(0, Some(std::slice::from_ref(&m.separacion)));
+                    ctx.VSSetShader(&t.vs_arista, None);
                     ctx.PSSetShader(&t.ps_arista, None);
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_LINELIST);
                     ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx.DrawIndexed(m.n_aristas, 0, 0);
+                    pintar_tramos(ctx, m.n_aristas, tramos_aristas, &mut diag);
+                    ctx.VSSetShader(&t.vs, None);
+                    ctx.VSSetShaderResources(0, Some(&[None]));
+                    if m.separacion.is_none() {
+                        ctx.UpdateSubresource(
+                            &t.cb,
+                            0,
+                            None,
+                            &v as *const Vista3d as *const c_void,
+                            0,
+                            0,
+                        );
+                    }
                 }
                 // 2a. Las tapas de la caja de seccion: despues de las aristas,
                 // para que las de dentro del solido (las del fondo) queden tapadas.
@@ -619,7 +1168,7 @@ impl Gpu {
                     ctx.PSSetShader(&t.ps_tapa, None);
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                     ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx.DrawIndexed(m.n_opacos, 0, 0);
+                    pintar_tramos(ctx, m.n_opacos, tramos_opacos, &mut diag);
                 }
                 // 2b. Las rayas sueltas y los puntos.
                 if let Some(ib) = &m.lineas {
@@ -629,7 +1178,7 @@ impl Gpu {
                     ctx.PSSetShader(&t.ps_linea, None);
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_LINELIST);
                     ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx.DrawIndexed(m.n_lineas, 0, 0);
+                    pintar_tramos(ctx, m.n_lineas, None, &mut diag);
                 }
                 if let Some(ib) = &m.puntos {
                     ctx.OMSetBlendState(None, None, 0xffff_ffff);
@@ -639,7 +1188,7 @@ impl Gpu {
                     ctx.PSSetShader(&t.ps_punto, None);
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                     ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx.DrawIndexed(m.n_puntos, 0, 0);
+                    pintar_tramos(ctx, m.n_puntos, None, &mut diag);
                     ctx.VSSetShader(&t.vs, None);
                 }
                 // 3. Los vidrios, al final y sin tapar.
@@ -650,8 +1199,11 @@ impl Gpu {
                     ctx.PSSetShader(&t.ps_vidrio, None);
                     ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                     ctx.IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx.DrawIndexed(m.n_transparentes, 0, 0);
+                    pintar_tramos(ctx, m.n_transparentes, None, &mut diag);
                 }
+                m.diag.set(diag);
+                // 4. El ojo de pez curvo, si esta puesto (lo plano va despues, recto).
+                self.curvar(&tex, &rtv, &fondo);
             }
         }
         self.pasadas_2d(&rtv, encima);
@@ -788,6 +1340,7 @@ mod pruebas {
         for (punto, perfil) in [
             (s!("vs_3d"), s!("vs_5_0")),
             (s!("vs_punto"), s!("vs_5_0")),
+            (s!("vs_arista"), s!("vs_5_0")),
             (s!("ps_3d"), s!("ps_5_0")),
             (s!("ps_arista"), s!("ps_5_0")),
             (s!("ps_id"), s!("ps_5_0")),

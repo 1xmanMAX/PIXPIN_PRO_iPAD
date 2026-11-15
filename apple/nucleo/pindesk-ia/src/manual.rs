@@ -108,6 +108,7 @@ const SITIOS: &[Sitio] = &[
 const POR_NOMBRE: &[(&str, &str)] = &[
     ("dibujar_en_lienzo", "Lienzo: crear"),
     ("dibujar_svg", "Lienzo: crear"),
+    ("crear_figura_svg", "Lienzo: crear"),
     ("grafica", "Lienzo: crear"),
     ("graficar_funcion", "Lienzo: crear"),
     ("escribir_ecuacion", "Lienzo: crear"),
@@ -145,6 +146,18 @@ const POR_NOMBRE: &[(&str, &str)] = &[
     // Las de la web que hace PinDesk (con DeepSeek, `web.rs`).
     (crate::web::BUSCAR, "Saber y recordar"),
     (crate::web::ABRIR, "Saber y recordar"),
+    // El navegador del agente (Android 0.221, `navegar.rs`).
+    (crate::navegar::NAVEGAR, "Saber y recordar"),
+    (crate::navegar::ABRIR, "Saber y recordar"),
+    (crate::navegar::LEER, "Saber y recordar"),
+    (crate::navegar::PULSAR, "Saber y recordar"),
+    (crate::navegar::ESCRIBIR, "Saber y recordar"),
+    (crate::navegar::ELEGIR, "Saber y recordar"),
+    (crate::navegar::DESPLAZAR, "Saber y recordar"),
+    (crate::navegar::VOLVER, "Saber y recordar"),
+    (crate::navegar::ENVIAR, "Saber y recordar"),
+    (crate::navegar::MARCAR, "Saber y recordar"),
+    (crate::navegar::VER, "Saber y recordar"),
     // Las cuentas exactas (Calculator PROMAX, 8-nov-2026).
     (crate::herramientas::CALCULAR, "Saber y recordar"),
     (pindesk_artefactos::CREAR, "Archivos que creas"),

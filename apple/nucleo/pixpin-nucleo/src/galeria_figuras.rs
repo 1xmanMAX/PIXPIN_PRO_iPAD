@@ -934,3 +934,32 @@ impl Nucleo {
 #[cfg(test)]
 #[path = "galeria_figuras_pruebas.rs"]
 mod pruebas;
+
+// ------------------------------------------------ subir SVG a «Mis figuras»
+
+#[uniffi::export]
+impl Nucleo {
+    /// **«Subir SVG»** (Windows 1b2dc7ae, Android 0.207.0 `FiguraDeSvg`):
+    /// cada `.svg` pasa a una figura propia de «Mis figuras» con el mismo
+    /// lector que `dibujar_svg`, encajada en 320 × 320, y viaja con la
+    /// biblioteca. Devuelve cuantas entraron.
+    pub fn subir_svg_a_mis_figuras(&self, rutas: Vec<String>) -> Result<u32, ErrorNucleo> {
+        let mut n = 0;
+        for r in rutas {
+            let Ok(texto) = std::fs::read_to_string(&r) else {
+                continue;
+            };
+            let nombre = std::path::Path::new(&r)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "SVG".into());
+            if let Ok(mut f) = pindesk_ia::svg::figura_de_svg(&texto, &nombre) {
+                f.nombre = nombre;
+                if self.biblioteca_anadir(f)? {
+                    n += 1;
+                }
+            }
+        }
+        Ok(n)
+    }
+}

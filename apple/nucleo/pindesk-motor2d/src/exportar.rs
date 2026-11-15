@@ -539,8 +539,10 @@ fn por_marcos(escena: &Escena, papel: Option<(f32, f32)>) -> Vec<Hoja> {
     marco::hojas_en_orden(&escena.elementos)
         .into_iter()
         // Como el movil: un marco vacio no es una pagina, es un hueco. Vacio
-        // de verdad: lo que solo lo cruza tambien se ve en el.
-        .filter(|m| !a_la_vista_en(escena, m).is_empty())
+        // de verdad: lo que solo lo cruza tambien se ve en el. **Una hoja de
+        // cuaderno (con papel) si**, aunque este en blanco: un cuaderno con una
+        // pagina vacia en medio la tiene (Android 7adbf793).
+        .filter(|m| m.extras.papel.is_some() || !a_la_vista_en(escena, m).is_empty())
         .filter_map(|m| de_un_marco(escena, m, papel))
         .collect()
 }

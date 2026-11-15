@@ -8,12 +8,20 @@
 #![forbid(unsafe_code)]
 
 pub mod ajuste;
+/// Los triangulos de un modelo 3D para chocar con ellos (el modo paseo).
+pub mod choques;
+/// Las tijeras del visor 3D: la caja de seccion a la vista o escondida.
+pub mod corte3d;
 pub mod marco_vivo;
 pub mod monitores;
 pub mod parrafos;
+/// El modo paseo del visor 3D: fantasma y creativo.
+pub mod paseo;
 pub mod pin_geometria;
 pub mod punto;
 pub mod rect;
+/// Niveles de optimizacion medidos y aprendidos (el 3D y los planos).
+pub mod ritmo;
 pub mod seleccion;
 pub mod seleccion_texto;
 

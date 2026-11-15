@@ -1338,6 +1338,18 @@ pub const SOLO_NUBE: &[&str] = &[
     // La web (28-oct, `crate::web`): buscar y abrir paginas.
     crate::web::BUSCAR,
     crate::web::ABRIR,
+    // El navegador del agente (Android 0.221, `crate::navegar`).
+    crate::navegar::NAVEGAR,
+    crate::navegar::ABRIR,
+    crate::navegar::LEER,
+    crate::navegar::PULSAR,
+    crate::navegar::ESCRIBIR,
+    crate::navegar::ELEGIR,
+    crate::navegar::DESPLAZAR,
+    crate::navegar::VOLVER,
+    crate::navegar::ENVIAR,
+    crate::navegar::MARCAR,
+    crate::navegar::VER,
 ];
 
 /// **Las opciones que solo ve la nube** en una fila de las de siempre
@@ -1391,6 +1403,7 @@ pub fn todas() -> impl Iterator<Item = &'static Accion> {
         .chain(crate::acciones_documentos::ACCIONES_DOCUMENTOS.iter())
         .chain(crate::conexiones::acciones::ACCIONES_CONEXIONES.iter())
         .chain(crate::web::ACCIONES_WEB.iter())
+        .chain(crate::navegar::ACCIONES_NAVEGAR.iter())
 }
 
 /// Busca una fila por el nombre de su herramienta.

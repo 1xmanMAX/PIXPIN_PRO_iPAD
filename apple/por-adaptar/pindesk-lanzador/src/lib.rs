@@ -36,6 +36,7 @@ pub mod lecciones;
 pub mod menu;
 pub mod normalizar;
 pub mod pedido;
+pub mod puerta;
 pub mod resultados;
 pub mod rpc;
 
@@ -119,11 +120,16 @@ pub fn ejecutar(args: &[String]) -> i32 {
         Some("buscar") => {
             let texto = args[1..].join(" ");
             let mut d = datos_de_un_proceso(raiz);
-            let proyectos = d.proyectos();
-            let mut ctx = resultados::Contexto::nuevo(PALABRA_CLAVE);
-            ctx.iconos = Some(iconos::carpeta(d.raiz()));
-            ctx.portapapeles = imagenes::WINDOWS;
-            let r = resultados::resultados(&proyectos, &texto, &ctx);
+            let r = match puerta::leer(d.raiz()) {
+                Some(p) => vec![p.resultado(PALABRA_CLAVE, &texto)],
+                None => {
+                    let proyectos = d.proyectos();
+                    let mut ctx = resultados::Contexto::nuevo(PALABRA_CLAVE);
+                    ctx.iconos = Some(iconos::carpeta(d.raiz()));
+                    ctx.portapapeles = imagenes::WINDOWS;
+                    resultados::resultados(&proyectos, &texto, &ctx)
+                }
+            };
             let icono = icono_por_defecto();
             let mut salida = String::new();
             for v in resultados::lista_json(&r, &icono) {

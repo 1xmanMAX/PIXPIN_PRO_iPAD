@@ -74,6 +74,10 @@ pub struct Estado {
     /// su clave de serie y lo que no es de fabrica, «hasta=40;por-hoja=10»
     /// (`figuras_de_serie::Parametros::a_texto`).
     pub figuras_parametros: std::collections::BTreeMap<String, String>,
+    /// **Los libros con «Inmovilizar paneles» apagado** en el visor de hojas
+    /// (su ruta o, una tabla del chat, su nombre): los demas van como dice
+    /// el archivo. Solo se guardan los apagados, los ultimos 200.
+    pub hojas_sin_paneles: Vec<String>,
 }
 
 fn fichero(ubicacion: &Ubicacion) -> PathBuf {
@@ -129,6 +133,7 @@ mod pruebas {
             lienzo_rugosidad: Some(2),
             lienzo_colores_recientes: vec!["#123456".into(), "#abcdef".into()],
             figuras_parametros: [("metas".to_string(), "hasta=30".to_string())].into(),
+            hojas_sin_paneles: vec!["C:\\Obra\\cronograma.xlsx".into()],
         };
         guardar(&u, &e).unwrap();
         assert_eq!(cargar(&u), e);

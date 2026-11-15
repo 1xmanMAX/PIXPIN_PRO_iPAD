@@ -26,7 +26,6 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -663,11 +662,17 @@ pub fn nombres_dentro(c: &ChatCompartido) -> Vec<String> {
 /// pantalla, la escucha y la sincronizacion escriben la misma lista.
 static CERROJO: Mutex<()> = Mutex::new(());
 /// Sube cada vez que se guarda algo: las pantallas lo miran para releer.
-static VERSION: AtomicU64 = AtomicU64::new(0);
+static VERSION: pindesk_sistema::campana::Campana = pindesk_sistema::campana::Campana::nueva();
 
 /// `CompartidosEnDisco.version`.
 pub fn version() -> u64 {
-    VERSION.load(Ordering::SeqCst)
+    VERSION.version()
+}
+
+/// Que avise a `f` cada vez que cambie la lista (corre en el hilo que la
+/// guarda: corta). El anuncio mDNS lo usa para no mirar cada medio segundo.
+pub fn al_cambiar(f: impl Fn() + Send + 'static) -> u64 {
+    VERSION.oir(f)
 }
 
 /// `persona.json`: la ficha de este aparato.
@@ -725,7 +730,7 @@ impl CompartidosEnDisco {
 
     fn guardar_sin_cerrojo(&self, lista: &[ChatCompartido]) -> io::Result<()> {
         escribir_atomico(&self.archivo(), a_texto(lista).as_bytes())?;
-        VERSION.fetch_add(1, Ordering::SeqCst);
+        VERSION.tocar();
         Ok(())
     }
 
@@ -809,7 +814,7 @@ impl CompartidosEnDisco {
         let limpio: String = nombre.trim().chars().take(NOMBRE_MAX).collect();
         f.nombre = (!limpio.is_empty()).then_some(limpio);
         self.guardar_ficha(&f)?;
-        VERSION.fetch_add(1, Ordering::SeqCst);
+        VERSION.tocar();
         Ok(())
     }
 

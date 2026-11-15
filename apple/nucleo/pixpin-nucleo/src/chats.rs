@@ -145,6 +145,10 @@ pub struct MensajeChat {
     /// «Asignaturas». `None`: de ninguna.
     #[uniffi(default = None)]
     pub asignatura: Option<String>,
+    /// **Editado en otra aplicacion** (Windows «Editar en Word…», Android
+    /// 0.223): la chapa «Editado · 10:32». `None`: nunca.
+    #[uniffi(default = None)]
+    pub editado: Option<crate::editar_fuera::EditadoFuera>,
 }
 
 /// Una pagina de mensajes, del mas antiguo al mas nuevo.
@@ -204,8 +208,14 @@ impl From<Mensaje> for MensajeChat {
         let (viene_de, viene_de_dibujo) = crate::burbujas::viene_de(&m).unzip();
         let tipo = crate::opciones_del_mensaje::tipo_de(&m);
         let asignatura = pindesk_proyecto::asignatura::de(&m).map(str::to_string);
+        let editado = pindesk_proyecto::editado_fuera::de(&m).map(|e| crate::editar_fuera::EditadoFuera {
+            app: e.app,
+            fecha: e.fecha,
+            veces: e.veces,
+        });
         MensajeChat {
             asignatura,
+            editado,
             tipo: Some(tipo),
             menu_recordar: crate::opciones_del_mensaje::recordar(tipo, false),
             menu_leccion: if es_leccion {

@@ -82,10 +82,13 @@ struct Objeto {
 }
 
 impl Objeto {
-    fn leer(&self) -> std::io::Result<Vec<u8>> {
+    /// Lo sube: lo de memoria tal cual y un fichero **a trozos**, sin
+    /// leerlo entero (9-nov-2026: un objeto puede pesar 512 MB). Devuelve
+    /// los bytes subidos.
+    fn subir(&self, nube: &Nube<'_>) -> Result<u64, FalloNube> {
         match &self.fuente {
-            Fuente::Memoria(b) => Ok(b.clone()),
-            Fuente::Fichero(f) => std::fs::read(f),
+            Fuente::Memoria(b) => nube.subir_objeto(&self.sha, b).map(|_| b.len() as u64),
+            Fuente::Fichero(f) => nube.subir_objeto_desde(&self.sha, f),
         }
     }
 }
@@ -351,15 +354,24 @@ fn preparar<D: Disco + ?Sized>(
     })
 }
 
-/// Los bytes de un fichero ya sabido, vueltos a sacar del disco (lo que la
-/// nube dice que le falta y no estaba en esta subida).
-fn bytes_de<D: Disco + ?Sized>(d: &D, chat: &str, rel: &str, s: &str) -> Option<Vec<u8>> {
-    let b = if disco::es_texto(rel) {
-        bytes_de_texto(rel, &d.texto_de(chat, rel).ok()?)
+/// **Sube un fichero ya sabido, vuelto a sacar del disco** (lo que la nube
+/// dice que le falta y no estaba en esta subida), si sigue siendo `s`. Lo
+/// que no es texto se resume y se sube a trozos, sin leerlo entero.
+fn subir_de_disco<D: Disco + ?Sized>(
+    d: &D,
+    nube: &Nube<'_>,
+    chat: &str,
+    rel: &str,
+    s: &str,
+) -> Option<Result<u64, FalloNube>> {
+    if disco::es_texto(rel) {
+        let b = bytes_de_texto(rel, &d.texto_de(chat, rel).ok()?);
+        (sha(&b) == s).then(|| nube.subir_objeto(s, &b).map(|_| b.len() as u64))
     } else {
-        std::fs::read(d.ruta(chat, rel)).ok()?
-    };
-    (sha(&b) == s).then_some(b)
+        let f = d.ruta(chat, rel);
+        let h = disco::sha256_de(&mut std::fs::File::open(&f).ok()?).ok()?;
+        (h == s).then(|| nube.subir_objeto_desde(s, &f))
+    }
 }
 
 fn subir_objetos(nube: &Nube<'_>, objetos: &[Objeto], inf: &mut Informe) -> Result<(), FalloNube> {
@@ -371,7 +383,7 @@ fn subir_objetos(nube: &Nube<'_>, objetos: &[Objeto], inf: &mut Informe) -> Resu
         if o.bytes > SIN_PREGUNTAR && nube.hay_objeto(&o.sha)? {
             continue;
         }
-        nube.subir_objeto(&o.sha, &o.leer()?)?;
+        o.subir(nube)?;
         inf.objetos += 1;
         inf.bytes_de_objetos += o.bytes;
     }
@@ -389,22 +401,27 @@ fn subir_faltan<D: Disco + ?Sized>(
 ) -> Vec<String> {
     let mut quedan = Vec::new();
     for s in faltan {
-        let bytes = prep
+        let de_disco = || {
+            prep.nuevo
+                .archivos
+                .iter()
+                .find(|(_, e)| e.sha256 == *s)
+                .and_then(|(rel, _)| subir_de_disco(d, nube, chat, rel, s))
+        };
+        // Si el de esta subida no se pudo leer, se vuelve a sacar del disco.
+        let hecho = match prep
             .objetos
             .iter()
             .find(|o| o.sha == *s)
-            .and_then(|o| o.leer().ok())
-            .or_else(|| {
-                prep.nuevo
-                    .archivos
-                    .iter()
-                    .find(|(_, e)| e.sha256 == *s)
-                    .and_then(|(rel, _)| bytes_de(d, chat, rel, s))
-            });
-        match bytes.map(|b| nube.subir_objeto(s, &b).map(|_| b.len())) {
+            .map(|o| o.subir(nube))
+        {
+            None | Some(Err(FalloNube::Disco(_))) => de_disco(),
+            otro => otro,
+        };
+        match hecho {
             Some(Ok(n)) => {
                 inf.objetos += 1;
-                inf.bytes_de_objetos += n as u64;
+                inf.bytes_de_objetos += n;
             }
             _ => quedan.push(s.clone()),
         }
@@ -886,8 +903,52 @@ fn aplicar_archivo<D: Disco + ?Sized>(
         est.archivos.insert(rel.clone(), e);
         return Ok(());
     }
-    let bytes = nube.bajar_objeto(&a.sha256)?;
     let es_json = rel.ends_with(".json");
+    // **Lo grande que no hay que juntar baja a trozos a disco** (9-nov-2026):
+    // una foto o un PDF de cientos de MB ya no pasa entero por la memoria.
+    // Lo que se lee o se junta (un texto, un JSON que tambien cambio aqui,
+    // la revision de urgencia) baja entero, que es pequeno.
+    let a_disco = !disco::es_texto(rel)
+        && !rel.ends_with(crate::anotado::URGENCIA)
+        && !(cambiado_aqui && es_json);
+    if a_disco {
+        let bajado = Bajado(
+            d.sincro()
+                .join("bajando")
+                .join(format!("{}.nube", a.sha256)),
+        );
+        let n = nube.bajar_objeto_a(&a.sha256, &bajado.0)?;
+        let mut escrito = true;
+        let mut juntado_al_llegar = false;
+        if cambiado_aqui {
+            // Lo de aqui gana: sube en la vuelta siguiente.
+            escrito = false;
+        } else {
+            let puesto = d.escribir_archivo_de(chat, rel, n as i64, &mut |w| {
+                std::io::copy(&mut std::fs::File::open(&bajado.0)?, w)?;
+                Ok(true)
+            })?;
+            juntado_al_llegar = puesto
+                && disco::se_junta_al_llegar(rel)
+                && d.resumen_de_archivo(chat, rel)? != a.sha256;
+        }
+        if let Some(f) = &copia {
+            if let Some(c) = f.parent() {
+                std::fs::create_dir_all(c)?;
+            }
+            let tmp = disco::con_sufijo(f, ".tmp");
+            std::fs::copy(&bajado.0, &tmp)?;
+            disco::reemplazar(&tmp, f)?;
+        }
+        e.local = if cambiado_aqui || !escrito || juntado_al_llegar {
+            prev.map(|x| x.local).unwrap_or_default()
+        } else {
+            d.resumen_de_archivo(chat, rel)?
+        };
+        est.archivos.insert(rel.clone(), e);
+        return Ok(());
+    }
+    let bytes = nube.bajar_objeto(&a.sha256)?;
     let juntado = |mio: &str, suyo: &str| -> Option<String> {
         let m = Json::analizar(mio).ok()?;
         let s = Json::analizar(suyo).ok()?;
@@ -961,6 +1022,16 @@ fn aplicar_archivo<D: Disco + ?Sized>(
     };
     est.archivos.insert(rel.clone(), e);
     Ok(())
+}
+
+/// Un objeto bajado a disco ([`Nube::bajar_objeto_a`]), que se borra al
+/// acabar con el.
+struct Bajado(PathBuf);
+
+impl Drop for Bajado {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// **Una vuelta entera de un chat**: lo sabido de disco, bajar (si toca o

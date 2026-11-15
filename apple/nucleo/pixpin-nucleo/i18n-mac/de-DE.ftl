@@ -10,3 +10,7 @@ carpeta-despues = Später
 carpeta-renombrar = Umbenennen
 carpeta-quitar = Aus dem Ordner entfernen
 clase-importante-nada = Nichts davon im Unterricht
+
+# Ajustes › Voz, la llamada con IA (en el Mac)
+mac-ajustes-llamada-micro = Sprich und sieh auf den Balken: Bewegt er sich nicht, gibt der Mac PinDesk kein Mikrofon (Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon).
+mac-ajustes-llamada-voz = Mac-Stimmen funktionieren offline; „erweiterte“ und „Premium“-Stimmen klingen natürlicher (Download unter Systemeinstellungen › Bedienungshilfen › Gesprochene Inhalte).

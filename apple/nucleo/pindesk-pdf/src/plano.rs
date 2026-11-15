@@ -219,7 +219,7 @@ pub fn de_bytes(bytes: &[u8], pagina: usize) -> Option<Plano> {
 
 /// Lo mismo desde el disco.
 pub fn de_ruta(ruta: &Path, pagina: usize) -> Option<Plano> {
-    de_bytes(&std::fs::read(ruta).ok()?, pagina)
+    de_bytes(&pindesk_conclave::archivos::leer(ruta).ok()?, pagina)
 }
 
 /// **Varias paginas de una vez**, abriendo el indice una sola: el analisis

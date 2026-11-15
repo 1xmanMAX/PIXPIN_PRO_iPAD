@@ -89,6 +89,9 @@ fn clave_de(b: BotonMarcar) -> &'static str {
         BotonMarcar::Marcar(Marca::Tachar) => "pin-v2-marca-tachar",
         BotonMarcar::Marcar(Marca::Tapar) => "pin-v2-marca-tapar",
         BotonMarcar::Quitar => "pin-v2-marca-quitar",
+        // Solo sale con su integracion encendida (`disponer_con`); el Mac
+        // usa `disponer`, sin ella.
+        BotonMarcar::LecturaVeloz => "lector-lectura-veloz-eleccion",
     }
 }
 
@@ -124,6 +127,7 @@ pub fn disponer_barrita_de_marcar(
                     BotonMarcar::Color(_) => "color".into(),
                     BotonMarcar::Marcar(m) => m.nombre().into(),
                     BotonMarcar::Quitar => "quitar".into(),
+                    BotonMarcar::LecturaVeloz => "lectura-veloz".into(),
                 },
                 color: match boton {
                     BotonMarcar::Color(k) => *k,

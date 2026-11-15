@@ -137,6 +137,9 @@ pub enum Pieza {
 pub struct Svg {
     pub piezas: Vec<Pieza>,
     pub modo: Modo,
+    /// De `crear_figura_svg` (`figura_svg`): el SVG tal cual, el nombre
+    /// para «Mías» y si sustituye la anterior. `None` en `dibujar_svg`.
+    pub figura: Option<crate::figura_svg::Figura>,
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +217,11 @@ pub fn validar(
         caja.unwrap_or([60.0, 40.0, ANCHO_LIENZO - 120.0, ALTO_LIENZO - 80.0]),
         avisos,
     )?;
-    Ok(Svg { piezas, modo })
+    Ok(Svg {
+        piezas,
+        modo,
+        figura: None,
+    })
 }
 
 /// **Lee un SVG** y lo encaja en `destino` (del lienzo de 800x600),
@@ -1790,7 +1797,7 @@ pub(crate) fn elementos(f: &mut Fabrica, s: &Svg) {
                 f.texto(*x, *y, texto, *tam, color, alinear);
                 if let Some(e) = f.salida.last_mut() {
                     e["fontFamily"] = json!(familia);
-                    e["opacity"] = json!(opacidad);
+                    e["opacity"] = json!(opacidad_entera(*opacidad));
                 }
             }
         }
@@ -1801,12 +1808,84 @@ pub(crate) fn elementos(f: &mut Fabrica, s: &Svg) {
                     || e["backgroundColor"] != "transparent" && e["type"] != "freedraw"
                 {
                     let o = e["opacity"].as_f64().unwrap_or(100.0);
-                    e["opacity"] = json!((o * 0.45).round().max(5.0));
+                    e["opacity"] = json!(opacidad_entera(o * 0.45).max(5));
                 }
             }
         }
     }
     f.grupo = antes;
+}
+
+/// El lado de la caja en la que se encaja un SVG subido como figura, sin
+/// deformarlo (`FiguraDeSvg.LADO` del movil).
+pub const LADO_DE_FIGURA: f64 = 320.0;
+
+/// **Una figura propia desde un SVG** (Android v0.207.0, «Subir SVG»: el
+/// usuario, «una opcion para subir a la app sus propias figuras a traves de
+/// un formato de archivo SVG que se pueda insertar»).
+///
+/// Se lee con el mismo lector que `dibujar_svg` (sus topes: 200 KB, sin
+/// DOCTYPE ni scripts), se pasa a elementos del lienzo de verdad
+/// (rectangulos, elipses, trazos y textos que se mueven y se recolorean),
+/// encajado en [`LADO_DE_FIGURA`], y queda normalizada al origen como toda
+/// figura guardada. `archivo`: el nombre del fichero, para el de la figura
+/// ([`nombre_de_figura`]). `Err`: el motivo, legible.
+pub fn figura_de_svg(
+    texto: &str,
+    archivo: &str,
+) -> Result<pindesk_motor2d::biblioteca::FiguraGuardada, String> {
+    use pindesk_motor2d::biblioteca;
+    let mut args = Map::new();
+    args.insert("svg".into(), Value::String(texto.to_string()));
+    args.insert(
+        "caja".into(),
+        json!([0.0, 0.0, LADO_DE_FIGURA, LADO_DE_FIGURA]),
+    );
+    let dibujo = validar(&args, &mut Vec::new()).map_err(|e| e.to_string())?;
+    let semilla = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_nanos() as u64);
+    let mut f = Fabrica::nueva((0.0, 0.0), semilla);
+    elementos(&mut f, &dibujo);
+    let piezas = pindesk_motor2d::excalidraw::elementos_de_json(&f.salida);
+    if piezas.is_empty() {
+        return Err("ese SVG no tiene nada que dibujar".into());
+    }
+    Ok(biblioteca::FiguraGuardada {
+        id: biblioteca::id_nuevo(),
+        nombre: nombre_de_figura(archivo),
+        elementos: biblioteca::normalizar(&piezas),
+    })
+}
+
+/// «C:\Logos\Mi_logo.svg» → «Mi logo» (`FiguraDeSvg.nombreDe`).
+pub fn nombre_de_figura(archivo: &str) -> String {
+    let base = archivo.rsplit(['/', '\\']).next().unwrap_or(archivo);
+    let base = match base.len().checked_sub(4) {
+        Some(i)
+            if base
+                .get(i..)
+                .is_some_and(|e| e.eq_ignore_ascii_case(".svg")) =>
+        {
+            &base[..i]
+        }
+        _ => base,
+    };
+    let n: String = base.replace('_', " ").trim().chars().take(80).collect();
+    if n.is_empty() { "Figura SVG".into() } else { n }
+}
+
+/// **La opacidad como la quiere el elemento del lienzo**: un entero de 0 a
+/// 100 (11-nov-2026, Android `d0ce82d1`). Con `json!(100.0)` salia `100.0`,
+/// y el `Element` del movil, que la lee como `Int`, no leia la figura entera
+/// («Failed to parse literal '100.0' as an int»): un SVG subido como figura
+/// o dibujado aqui con `dibujar_svg` que viajaba tal cual no se abria alli.
+pub(crate) fn opacidad_entera(o: f64) -> i64 {
+    if o.is_finite() {
+        o.round().clamp(0.0, 100.0) as i64
+    } else {
+        100
+    }
 }
 
 /// Un `#rrggbb` mas oscuro (el contorno a lapiz de una mancha).
@@ -1820,7 +1899,7 @@ fn oscurecer(hex: &str) -> String {
 
 fn pintar(e: &mut Value, pinta: &Pintura, rugosidad: u8) {
     e["strokeWidth"] = json!((pinta.grosor * 100.0).round() / 100.0);
-    e["opacity"] = json!(pinta.opacidad);
+    e["opacity"] = json!(opacidad_entera(pinta.opacidad));
     e["roughness"] = json!(rugosidad);
     if pinta.discontinuo {
         e["strokeStyle"] = json!("dashed");
@@ -1908,7 +1987,7 @@ fn forma(
                 f.lapiz(&pts, trazo, Some(material), dureza);
                 if let Some(e) = f.salida.last_mut() {
                     e["strokeWidth"] = json!((pinta.grosor * 100.0).round() / 100.0);
-                    e["opacity"] = json!(pinta.opacidad);
+                    e["opacity"] = json!(opacidad_entera(pinta.opacidad));
                 }
             }
             None => {
@@ -1973,6 +2052,77 @@ mod pruebas {
         assert_eq!(f.salida[3]["text"], "Arbol");
     }
 
+    /// **La opacidad sale entera** (Android `d0ce82d1`): el `Element` del
+    /// movil la lee como `Int` y un `100.0` tiraba la figura entera. En los
+    /// cuatro sitios que la escriben (cajas, formas, textos y el modo
+    /// lapiz), y de vuelta el lienzo la lee igual.
+    #[test]
+    fn la_opacidad_sale_como_numero_entero_y_se_lee_igual() {
+        let svg = r##"<svg viewBox="0 0 100 100">
+            <rect x="5" y="5" width="40" height="40" fill="#e03131" opacity="0.5"/>
+            <path d="M50 50 L90 50 L90 90 Z" fill="#1971c2" fill-opacity="0.333"/>
+            <polyline points="5 90 30 70 45 95" fill="none" stroke="#000"/>
+            <text x="50" y="20" font-size="8" opacity="0.25">Hola</text></svg>"##;
+        for trazo in ["liso", "lapiz"] {
+            let s = validar_(json!({"svg": svg, "trazo": trazo})).unwrap();
+            let mut f = Fabrica::nueva((0.0, 0.0), 9);
+            elementos(&mut f, &s);
+            assert!(!f.salida.is_empty());
+            for e in &f.salida {
+                let o = &e["opacity"];
+                // Lo que el movil aceptaria: un entero JSON, sin «.0».
+                assert!(o.is_i64(), "{trazo}: {e}");
+                assert!(!o.to_string().contains('.'), "{trazo}: {o}");
+                assert!((0..=100).contains(&o.as_i64().unwrap()));
+            }
+            // Y el lienzo de aqui lo lee como siempre (0-1).
+            let doc = crate::lienzo::documento(f.salida.clone());
+            let lienzo = pindesk_motor2d::excalidraw::leer(&doc).unwrap();
+            assert!(lienzo.elementos().iter().all(|e| e.opacidad > 0.0));
+        }
+        // La caja a medias: 50 justo; el texto, 25.
+        let s = validar_(json!({"svg": svg})).unwrap();
+        let mut f = Fabrica::nueva((0.0, 0.0), 9);
+        elementos(&mut f, &s);
+        assert_eq!(f.salida[0]["opacity"], 50);
+        let texto = f.salida.iter().find(|e| e["type"] == "text").unwrap();
+        assert_eq!(texto["opacity"], 25);
+        // Caso negativo: lo que no es un numero no sale como NaN.
+        assert_eq!(opacidad_entera(f64::NAN), 100);
+        assert_eq!(opacidad_entera(140.4), 100);
+        assert_eq!(opacidad_entera(-3.0), 0);
+    }
+
+    #[test]
+    fn un_svg_subido_es_una_figura_propia_encajada_y_normalizada() {
+        let svg = r##"<svg viewBox="0 0 200 100">
+            <rect x="0" y="0" width="200" height="100" fill="#ffd43b" opacity="0.8"/>
+            <circle cx="100" cy="50" r="30" fill="none" stroke="#1e1e1e"/></svg>"##;
+        let f = figura_de_svg(svg, r"C:\Logos\Mi_logo.SVG").unwrap();
+        assert_eq!(f.nombre, "Mi logo");
+        assert!(!f.id.starts_with("serie-"));
+        assert_eq!(f.elementos.len(), 2);
+        let (w, h) = f.tamano();
+        // Encajado en 320 sin deformar: 2:1.
+        assert!(
+            (w - 320.0).abs() < 1.0 && (h - 160.0).abs() < 1.0,
+            "{w}x{h}"
+        );
+        let caja = pindesk_motor2d::biblioteca::caja_de(&f.elementos).unwrap();
+        assert!(
+            caja.0.abs() < 0.01 && caja.1.abs() < 0.01,
+            "al origen: {caja:?}"
+        );
+        // Viaja al movil con la opacidad entera.
+        let json = pindesk_motor2d::biblioteca::a_json(std::slice::from_ref(&f));
+        assert!(json.contains("\"opacity\":80"), "{json}");
+        // Casos negativos: lo que no es SVG, o no dibuja nada, se dice.
+        assert!(figura_de_svg("<html/>", "x.svg").is_err());
+        assert!(figura_de_svg(r#"<svg viewBox="0 0 10 10"></svg>"#, "x.svg").is_err());
+        assert_eq!(nombre_de_figura("/a/b/.svg"), "Figura SVG");
+        assert_eq!(nombre_de_figura("plano"), "plano");
+    }
+
     #[test]
     fn caminos_con_relativos_arcos_y_agujeros() {
         // Un anillo: un cuadrado con un agujero dentro, en un solo path.
@@ -1987,6 +2137,7 @@ mod pruebas {
             &Svg {
                 piezas: p,
                 modo: Modo::Liso,
+                figura: None,
             },
         );
         assert_eq!(f.salida.len(), 1);

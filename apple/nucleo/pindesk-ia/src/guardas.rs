@@ -113,7 +113,10 @@ pub fn duplicaria(pedido: &str, llamada: &Llamada) -> Option<String> {
     }
     let hay_plantilla = pedido.contains(MARCA_PLANTILLAS);
     let crea = match llamada {
-        Llamada::Cronograma(_) | Llamada::Svg(_) => true,
+        Llamada::Cronograma(_) => true,
+        // Corregir la figura propia del turno (`crear_figura_svg` con
+        // `reemplazar`) no pone otra al lado.
+        Llamada::Svg(s) => s.figura.as_ref().is_none_or(|f| !f.reemplazar),
         Llamada::Figuras(crate::figuras::PedidoFiguras::Poner { .. }) => hay_plantilla,
         _ => false,
     };
