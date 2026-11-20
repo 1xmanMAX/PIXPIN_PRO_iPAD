@@ -30,6 +30,7 @@ use crate::mensajes::{
     Aparato, ArchivoInfo, Chat, Hola, LapidaDeChat, OCUPADO, Peticion, Respuesta,
 };
 use crate::mezcla::Mando;
+use crate::turno;
 
 /// Lo que puede salir mal hablando con el otro.
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +52,12 @@ pub enum ErrorSincro {
 }
 
 impl ErrorSincro {
+    /// Si es una vuelta automatica que cedio el paso a un envio o a una
+    /// manual ([`turno::CEDIDO`]): no es un fallo, se repite enseguida.
+    pub fn cedio(&self) -> bool {
+        matches!(self, ErrorSincro::Protocolo(t) if t == turno::CEDIDO)
+    }
+
     /// Si la conexion se corto sin despedirse.
     pub fn es_corte(&self) -> bool {
         let io = match self {
@@ -93,6 +100,36 @@ pub fn soltar<D: Disco + ?Sized>(d: &D) {
     if let Ok(mut s) = OCUPADOS.lock() {
         s.remove(&d.raiz());
     }
+}
+
+/// **El cerrojo, esperando el turno si es manual** (`Sesion.ocuparConTurno`
+/// de Android 0.236, [`turno`]): mientras espera, la automatica de aqui cede
+/// en su siguiente punto seguro y a quien atiende la del otro se le contesta
+/// «ocupado» en su siguiente peticion. Sin `manual`, como siempre: libre o
+/// no, sin esperar. Hasta `plazo` ms, mirando cada 150.
+pub fn ocupar_con_turno<D: Disco + ?Sized>(
+    d: &D,
+    manual: bool,
+    al_esperar: &mut dyn FnMut(&str),
+    plazo: i64,
+    ahora: &dyn Fn() -> i64,
+    dormir: &dyn Fn(i64),
+) -> bool {
+    if ocupar(d) {
+        return true;
+    }
+    if !manual {
+        return false;
+    }
+    al_esperar("La sincronización automática termina lo que tiene a medias y te deja paso…");
+    let hasta = ahora() + plazo;
+    while ahora() < hasta {
+        dormir(150);
+        if ocupar(d) {
+            return true;
+        }
+    }
+    false
 }
 
 // ------------------------------------------------------------ el cable
@@ -688,14 +725,29 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             )?;
         }
         (self.al_saludar)(&otro, hola.puerto);
-        if !ocupar(d) {
+        // **Lo pulsado a mano va antes** (Android 0.236, [`turno`]): con una
+        // manual de aqui en marcha o esperando, la automatica del otro oye
+        // «ocupado» y vuelve luego; la manual del otro no, espera su turno
+        // con el cerrojo.
+        let reloj = ahora_de_verdad();
+        if (!hola.manual && turno::ahora().hay_manual(reloj)) || !ocupar(d) {
+            // El otro la pidio a mano y aqui iba una automatica: que ceda.
+            if hola.manual {
+                turno::pedida_de_fuera(reloj);
+            }
             // Un archivo suelto no toca lo sincronizado: se atiende aunque
-            // este aparato este ocupado con otro.
-            return self.contestar_ocupado(&mut canal, &otro, true);
+            // este aparato este ocupado con otro. Y sin el «ocupado» de
+            // delante: quien manda lo leia como la respuesta a su primer
+            // archivo y lo daba por fallado; quien sincroniza lo oye igual
+            // con su primera peticion.
+            return self.contestar_ocupado(&mut canal, &otro, true, false);
         }
         antes_de_la_vuelta(d);
         let sus = en_comun(&hola.capacidades, capacidades);
-        let hecho = self.responder(&mut canal, &otro, galeria, None, &sus);
+        let atendida = turno::Atendida {
+            manual: hola.manual,
+        };
+        let hecho = self.responder(&mut canal, &otro, galeria, None, &sus, Some(atendida));
         soltar(d);
         hecho
     }
@@ -707,6 +759,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         galeria: Option<&dyn CapturasDelAparato>,
         acceso: Option<&AccesoDePersona<'_, D>>,
         sus_capacidades: &BTreeSet<String>,
+        atendida: Option<turno::Atendida>,
     ) -> Resultado<()> {
         let mut con = Conexion {
             con_diario: sus_capacidades.contains(crate::DIARIO) && diario::activo(),
@@ -719,6 +772,32 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 Err(e) if e.es_corte() => return Ok(()),
                 Err(e) => return Err(e),
             };
+            // **Punto seguro** ([`turno::Atendida`]): una manual de aqui, y
+            // esta es la automatica del otro. Lo hecho hasta aqui esta
+            // entero en los dos lados; lo demas, en su proxima vuelta. Nunca
+            // a mitad de un archivo: lo que trae datos detras se atiende y
+            // se corta en la siguiente.
+            if atendida.is_some_and(|a| a.cortar_antes_de(&p.t, &turno::ahora(), ahora_de_verdad()))
+            {
+                return self.contestar_ocupado(canal, otro, true, true);
+            }
+            // **«Enviados» no viaja** ([`turno::ENVIADOS`]): ni se mira, ni
+            // se escribe, ni se borra desde fuera. Un `pon` trae los trozos
+            // detras (salvo el reanudable, que espera la respuesta): se leen
+            // y se tiran.
+            if turno::es_local(p.chat.as_deref()) {
+                if p.t == "pon" && !(p.reanudar && con.reanudable) {
+                    recibir_trozos(canal, p.bytes, &mut io::sink(), &mut |_| {})?;
+                }
+                enviar(
+                    canal,
+                    &Respuesta {
+                        error: Some(turno::NO_VIAJA.into()),
+                        ..Default::default()
+                    },
+                )?;
+                continue;
+            }
             // **A una persona de un chat compartido, lo del aparato entero no
             // se le contesta**: como un PixPin de antes (`SOLO_DEL_GRUPO`).
             // (Un `suelto` espera el «vale» antes de mandar los trozos: con
@@ -902,6 +981,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                     chats: d
                         .chats()?
                         .into_iter()
+                        .filter(|c| !turno::es_local(Some(&c.id)))
                         .filter(|c| acceso.is_none_or(|a| a.puede(&c.id)))
                         .collect(),
                     ..Default::default()
@@ -913,8 +993,12 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             "lapidas" => enviar(
                 canal,
                 &Respuesta {
+                    // Las de «Enviados» no: cada aparato tiene el suyo.
                     lapidas: if acceso.is_none() {
                         d.lapidas()
+                            .into_iter()
+                            .filter(|l| !turno::es_local(Some(&l.chat)))
+                            .collect()
                     } else {
                         Vec::new()
                     },
@@ -1352,18 +1436,25 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
     /// Cerrar aqui mismo, como el movil, en Windows manda un RST si su
     /// siguiente peticion ya viene de camino, y ese RST se lleva el «ocupado»
     /// sin leer.
+    ///
+    /// `avisar_ya`: el «ocupado» va enseguida, sin esperar peticion. A una
+    /// persona, como siempre; al grupo ya no tras el `hola` (Android 0.236):
+    /// solo como respuesta a la peticion que se corta en un punto seguro.
     fn contestar_ocupado<F: Read + Write>(
         &self,
         canal: &mut Canal<F>,
         otro: &Aparato,
         con_sueltos: bool,
+        avisar_ya: bool,
     ) -> Resultado<()> {
         let ocupado = Respuesta {
             error: Some(OCUPADO.into()),
             ..Default::default()
         };
-        enviar(canal, &ocupado)?;
-        canal.vaciar()?;
+        if avisar_ya {
+            enviar(canal, &ocupado)?;
+            canal.vaciar()?;
+        }
         while let Ok((p, cruda)) = leer_peticion_cruda(canal) {
             if con_sueltos && p.t == crate::al_lienzo::SUELTO {
                 if self.atender_suelto(canal, otro, &cruda).is_err() {
@@ -1450,13 +1541,20 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             },
         )?;
         (self.al_saludar)(&otro, hola.puerto);
-        if !ocupar(d) {
-            return self.contestar_ocupado(&mut canal, &otro, false);
+        let reloj = ahora_de_verdad();
+        if (!hola.manual && turno::ahora().hay_manual(reloj)) || !ocupar(d) {
+            if hola.manual {
+                turno::pedida_de_fuera(reloj);
+            }
+            return self.contestar_ocupado(&mut canal, &otro, false, true);
         }
         antes_de_la_vuelta(d);
         let acceso = AccesoDePersona::nuevo(d, &yo.id, &persona.id);
         let sus = en_comun(&hola.capacidades, capacidades);
-        let hecho = self.responder(&mut canal, &otro, None, Some(&acceso), &sus);
+        let atendida = turno::Atendida {
+            manual: hola.manual,
+        };
+        let hecho = self.responder(&mut canal, &otro, None, Some(&acceso), &sus, Some(atendida));
         soltar(d);
         hecho
     }
@@ -1802,6 +1900,10 @@ pub struct Sesion<'a, D: Disco + ?Sized, F: Read + Write> {
     pub capacidades: BTreeSet<String>,
     /// El diario en esta vuelta (ver [Sesion::preparar]).
     diario: ConDiario,
+    /// **Esta vuelta cede el paso** (la automatica, [`turno`]): en sus
+    /// puntos seguros se para si hay un envio o una manual. La pulsada a
+    /// mano, no.
+    cede: bool,
 }
 
 /// Lo que la sesion sabe del diario en esta vuelta.
@@ -1863,12 +1965,76 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         nonce: [u8; 32],
         capacidades: &[&str],
     ) -> Resultado<Sesion<'a, D, F>> {
+        Sesion::conectar_con_turno(
+            flujo,
+            disco,
+            unirme,
+            codigo,
+            ahora,
+            mi_puerto,
+            nonce,
+            capacidades,
+            false,
+            &mut |_| {},
+        )
+    }
+
+    /// **La pidio el usuario a mano** ([`turno`], Android 0.236): si este
+    /// aparato esta con una automatica, se espera a que ceda en su siguiente
+    /// punto seguro en vez de negarse (`al_esperar` lo dice), y el otro lo
+    /// sabe por el `hola` (`manual: true`). Quien llama tiene puesta la
+    /// guarda [`turno::Manual`] mientras dura la vuelta.
+    #[allow(clippy::too_many_arguments)]
+    pub fn conectar_a_mano(
+        flujo: F,
+        disco: &'a D,
+        unirme: bool,
+        codigo: Option<&str>,
+        ahora: impl Fn() -> i64 + 'a,
+        mi_puerto: u32,
+        nonce: [u8; 32],
+        al_esperar: &mut dyn FnMut(&str),
+    ) -> Resultado<Sesion<'a, D, F>> {
+        Sesion::conectar_con_turno(
+            flujo,
+            disco,
+            unirme,
+            codigo,
+            ahora,
+            mi_puerto,
+            nonce,
+            &crate::CAPACIDADES,
+            true,
+            al_esperar,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn conectar_con_turno(
+        flujo: F,
+        disco: &'a D,
+        unirme: bool,
+        codigo: Option<&str>,
+        ahora: impl Fn() -> i64 + 'a,
+        mi_puerto: u32,
+        nonce: [u8; 32],
+        capacidades: &[&str],
+        manual: bool,
+        al_esperar: &mut dyn FnMut(&str),
+    ) -> Resultado<Sesion<'a, D, F>> {
         let id = disco.identidad()?;
         let el_codigo = codigo
             .map(str::to_string)
             .or(id.codigo.clone())
             .ok_or_else(|| fallo("Este aparato no está en un grupo"))?;
-        if !ocupar(disco) {
+        if !ocupar_con_turno(
+            disco,
+            manual,
+            al_esperar,
+            turno::PLAZO_MANUAL / 2,
+            &ahora_de_verdad,
+            &|ms| std::thread::sleep(std::time::Duration::from_millis(ms as u64)),
+        ) {
             return Err(ErrorSincro::Remoto(OCUPADO.into()));
         }
         let ahora: Box<dyn Fn() -> i64 + 'a> = Box::new(ahora);
@@ -1887,6 +2053,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                         unirme,
                         puerto: mi_puerto,
                         capacidades: capacidades.iter().map(|c| c.to_string()).collect(),
+                        manual,
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -1939,6 +2106,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 capturas: None,
                 acceso: None,
                 diario: ConDiario::default(),
+                cede: false,
             })
         })();
         match abierta {
@@ -2043,6 +2211,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 ahora: Box::new(|| 0),
                 capacidades: en_comun(&hola.capacidades, capacidades),
                 diario: ConDiario::default(),
+                cede: false,
                 otro: Aparato {
                     id: persona.id.clone(),
                     nombre: persona.nombre.clone(),
@@ -3369,6 +3538,25 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         }
         self.terminada = true;
         soltar(self.disco);
+    }
+
+    /// **Que esta vuelta ceda el paso** ([`turno`]): la automatica si; la
+    /// pulsada a mano, no (es lo de por omision).
+    pub fn ceder_el_paso(&mut self, si: bool) {
+        self.cede = si;
+    }
+
+    /// **Un punto seguro de la vuelta** (entre chat y chat, entre archivo y
+    /// archivo, `Sesion.cederSiToca`): si cede y hay un envio o una manual en
+    /// marcha, se despide bien (lo pasado ya esta entero en los dos lados y
+    /// el otro queda libre ya) y para con [`turno::CEDIDO`], que no es un
+    /// fallo.
+    pub fn ceder_si_toca(&mut self) -> Resultado<()> {
+        if self.cede && turno::ahora().debe_ceder(turno::Turno::Automatica, ahora_de_verdad()) {
+            self.adios();
+            return Err(ErrorSincro::Protocolo(turno::CEDIDO.into()));
+        }
+        Ok(())
     }
 
     /// **Con galeria**: la vuelta pasa tambien la galeria de capturas de este

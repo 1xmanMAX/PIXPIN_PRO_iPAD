@@ -16,6 +16,7 @@
 // Los ajustes (sensibilidad, campo de vision y balanceo) se recuerdan en
 // este aparato.
 
+import Metal
 import PixPinCore
 import SwiftUI
 import UIKit
@@ -28,6 +29,8 @@ final class PaseoDelVisor: ObservableObject {
     @Published private(set) var andando = false
     /// Lo ultimo que dio el nucleo: lo que se pinta.
     private(set) var ultima: VistaPaseo?
+    /// Lo que hay en la mira (al pararse, como Windows; Mac 506ccde).
+    private var mirado: String?
     /// Lo que dicen los letreros (arriba y abajo).
     @Published private(set) var letrero = ""
     @Published private(set) var pista = ""
@@ -78,6 +81,7 @@ final class PaseoDelVisor: ObservableObject {
         andando = false
         paseo = nil
         ultima = nil
+        mirado = nil
         teclas = []
         palanca = .zero
         subirDedo = false
@@ -113,9 +117,10 @@ final class PaseoDelVisor: ObservableObject {
         let m = mandos
         let r = p.paso(mandos: m, ancho: v.ancho, alto: v.alto, radio: v.radio)
         ultima = r
+        let seguir = r.enMarcha || m.avance != 0 || m.lado != 0 || m.subir || m.bajar
+        if seguir { mirado = nil } else if mirado == nil { mirar(r) }
         rotular(r)
         v.repintar()
-        let seguir = r.enMarcha || m.avance != 0 || m.lado != 0 || m.subir || m.bajar
         if seguir, reloj == nil {
             let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.vuelta() }
@@ -128,6 +133,13 @@ final class PaseoDelVisor: ObservableObject {
         }
     }
 
+    /// **Que hay en la mira**: el rayo del centro contra lo que se ve.
+    private func mirar(_ r: VistaPaseo) {
+        guard let v = vista, let d = v.visor.datos else { return }
+        let e = d.modelo.elegir(origen: r.ojo, direccion: r.adelante, filtro: v.visor.filtro, corte: v.visor.cajaDeCorte)
+        mirado = e.flatMap { d.modelo.elemento(id: $0.elemento) }.map { $0.nombre.isEmpty ? $0.categoria : $0.nombre } ?? ""
+    }
+
     private func rotular(_ r: VistaPaseo) {
         let modo = r.modo == "fantasma" ? "cad-paseo-fantasma" : "cad-paseo-creativo"
         var arriba = Lengua.t(modo, ["ojos": "\(r.ojosCm)"])
@@ -136,6 +148,7 @@ final class PaseoDelVisor: ObservableObject {
         let rumbo = Int(r.rumbo) < rumbos.count ? rumbos[Int(r.rumbo)] : ""
         var partes = [Lengua.t("cad-paseo-brujula", ["rumbo": rumbo])]
         if let n = r.nivel { partes.append(n) }
+        if let x = mirado, !x.isEmpty { partes.append("⌖ \(x)") }
         if r.agachado { partes.append(Lengua.t("cad-paseo-agachado")) } else if r.corriendo { partes.append(Lengua.t("cad-paseo-corriendo")) }
         letrero = partes.joined(separator: " · ")
         pista = arriba
@@ -183,6 +196,7 @@ final class PaseoDelVisor: ObservableObject {
         let dx = Double(p.x - m.x) * v.escala, dy = -Double(p.y - m.y) * v.escala
         paseo.mirar(dx: dx, dy: dy, ancho: v.ancho, alto: v.alto)
         mirando = p
+        mirado = nil
         vuelta()
     }
 
@@ -199,6 +213,7 @@ final class PaseoDelVisor: ObservableObject {
         switch k.keyCode {
         case .keyboardSpacebar: p.espacio(abajo: true)
         case .keyboardTab: p.otroModo()
+        case .keyboardO: cambiar { $0.curvo.toggle() }
         case .keyboardEqualSign, .keypadPlus: p.ojos(mas: true)
         case .keyboardHyphen, .keypadHyphen: p.ojos(mas: false)
         default: break
@@ -230,13 +245,15 @@ final class PaseoDelVisor: ObservableObject {
             let d = UserDefaults.standard
             return AjustesPaseo(sensibilidad: d.object(forKey: "paseoSensibilidad") as? Double ?? 1,
                                 campo: Int32(d.object(forKey: "paseoCampo") as? Int ?? 60),
-                                balanceo: d.object(forKey: "paseoBalanceo") as? Bool ?? true)
+                                balanceo: d.object(forKey: "paseoBalanceo") as? Bool ?? true,
+                                curvo: d.object(forKey: "paseoCurvo") as? Bool ?? false)
         }
         set {
             let d = UserDefaults.standard
             d.set(newValue.sensibilidad, forKey: "paseoSensibilidad")
             d.set(Int(newValue.campo), forKey: "paseoCampo")
             d.set(newValue.balanceo, forKey: "paseoBalanceo")
+            d.set(newValue.curvo, forKey: "paseoCurvo")
         }
     }
 
@@ -346,6 +363,10 @@ struct MandosPaseoIPad: View {
             Button { paseo.cambiar { $0.balanceo.toggle() } } label: {
                 marcado(Lengua.t("cad-paseo-balanceo"), PaseoDelVisor.ajustes.balanceo)
             }
+            // El ojo de pez curvo (Windows `gpu3d.rs`, Mac 506ccde; O en el teclado).
+            Button { paseo.cambiar { $0.curvo.toggle() } } label: {
+                marcado(Lengua.t("cad-paseo-curvo"), PaseoDelVisor.ajustes.curvo)
+            }
             Divider()
             Button { paseo.ojos(mas: true) } label: { Label("+", systemImage: "eye") }
             Button { paseo.ojos(mas: false) } label: { Label("−", systemImage: "eye") }
@@ -390,5 +411,111 @@ struct PalancaPaseo: View {
                 mover(.zero)
             })
         .accessibilityLabel(Lengua.t("cad-paseo"))
+    }
+}
+
+// MARK: - El ojo de pez
+
+/// **El ojo de pez curvo del paseo** (Windows `gpu3d.rs`, `SOMBREADOR_PEZ`):
+/// el modelo se pinta recto, con la vista mas abierta que pide la curva,
+/// en un lienzo del tamano de la vista; un triangulo que cubre la pantalla
+/// lo lee curvado (`Curva::fuente`, de `pindesk_geom`).
+final class OjoDePez: @unchecked Sendable {
+    static let compartido = OjoDePez()
+
+    struct Lienzo {
+        let pasada: MTLRenderPassDescriptor
+        let textura: MTLTexture
+    }
+
+    private var hecho: (ancho: Int, alto: Int, muestras: Int, textura: MTLTexture, msaa: MTLTexture?, prof: MTLTexture?)?
+
+    static let fuente = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct S { float4 p [[position]]; float2 q; };
+    vertex S vs_pez(uint i [[vertex_id]]) {
+        S o;
+        float2 c = float2((i << 1) & 2, i & 2);
+        o.q = c * float2(2.0, -2.0) + float2(-1.0, 1.0);
+        o.p = float4(o.q, 0.0, 1.0);
+        return o;
+    }
+    fragment float4 ps_pez(S i [[stage_in]], constant float4 &curva [[buffer(0)]],
+                           texture2d<float> lienzo [[texture(0)]]) {
+        constexpr sampler m(filter::linear, address::clamp_to_edge);
+        float2 q = i.q * curva.zw;
+        float2 f = i.q * (curva.y / (1.0 - dot(q, q) * curva.x));
+        float2 uv = float2(f.x * 0.5 + 0.5, 0.5 - f.y * 0.5);
+        if (any(uv < 0.0) || any(uv > 1.0)) return float4(0.0, 0.0, 0.0, 1.0);
+        return float4(lienzo.sample(m, uv).rgb, 1.0);
+    }
+    """
+
+    /// El lienzo (rehecho si cambia el tamano) y su pasada, que limpia con
+    /// `fondo`.
+    func lienzo(motor: MotorMetal, ancho: Int, alto: Int, muestras: Int, color: MTLPixelFormat,
+                profundidad: MTLPixelFormat, fondo: MTLClearColor) -> Lienzo? {
+        if hecho == nil || hecho!.ancho != ancho || hecho!.alto != alto || hecho!.muestras != muestras {
+            let dev = motor.dispositivo
+            let dt = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color, width: ancho, height: alto, mipmapped: false)
+            dt.usage = [.renderTarget, .shaderRead]
+            dt.storageMode = .private
+            guard let t = dev.makeTexture(descriptor: dt) else { return nil }
+            var msaa: MTLTexture?
+            if muestras > 1 {
+                let dm = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color, width: ancho, height: alto, mipmapped: false)
+                dm.textureType = .type2DMultisample
+                dm.sampleCount = muestras
+                dm.usage = .renderTarget
+                dm.storageMode = .private
+                msaa = dev.makeTexture(descriptor: dm)
+            }
+            var prof: MTLTexture?
+            if profundidad != .invalid {
+                let dp = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: profundidad, width: ancho, height: alto, mipmapped: false)
+                if muestras > 1 {
+                    dp.textureType = .type2DMultisample
+                    dp.sampleCount = muestras
+                }
+                dp.usage = .renderTarget
+                dp.storageMode = .private
+                prof = dev.makeTexture(descriptor: dp)
+            }
+            hecho = (ancho, alto, muestras, t, msaa, prof)
+        }
+        guard let h = hecho else { return nil }
+        let p = MTLRenderPassDescriptor()
+        let c = p.colorAttachments[0]!
+        if let m = h.msaa {
+            c.texture = m
+            c.resolveTexture = h.textura
+            c.storeAction = .multisampleResolve
+        } else {
+            c.texture = h.textura
+            c.storeAction = .store
+        }
+        c.loadAction = .clear
+        c.clearColor = fondo
+        if let d = h.prof {
+            p.depthAttachment.texture = d
+            p.depthAttachment.loadAction = .clear
+            p.depthAttachment.clearDepth = 1
+            p.depthAttachment.storeAction = .dontCare
+        }
+        return Lienzo(pasada: p, textura: h.textura)
+    }
+
+    /// La pasada que curva, en la pantalla.
+    func curvar(_ enc: MTLRenderCommandEncoder, motor: MotorMetal, lienzo: MTLTexture, curva: [Float],
+                color: MTLPixelFormat, profundidad: MTLPixelFormat, muestras: Int) throws {
+        let t = try motor.tuberia(fuente: Self.fuente, claveFuente: "ojo-de-pez", vertice: "vs_pez", fragmento: "ps_pez",
+                                  color: color, profundidad: profundidad, muestras: muestras, mezcla: false)
+        enc.setRenderPipelineState(t)
+        if let sin = motor.profundidad(escribe: false) { enc.setDepthStencilState(sin) }
+        var u = SIMD4<Float>(curva[0], curva[1], curva[2], curva[3])
+        enc.setFragmentBytes(&u, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
+        enc.setFragmentTexture(lienzo, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 }

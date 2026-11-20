@@ -118,6 +118,13 @@ pub fn diagnostico_acds(datos: &[u8]) -> Resultado<Option<Vec<u8>>> {
     dwg::seccion_acds(datos)
 }
 
+/// Para investigar: la seccion de objetos de un DWG (descomprimida) y su
+/// mapa (handle, byte). No es parte estable de la API.
+#[doc(hidden)]
+pub fn diagnostico_objetos_dwg(datos: &[u8]) -> Resultado<dwg::SeccionObjetos> {
+    dwg::seccion_objetos(datos)
+}
+
 /// Lee un plano de memoria.
 pub fn leer(datos: &[u8], opciones: &Opciones) -> Resultado<Dibujo> {
     if datos.len() > opciones.limites.max_bytes {

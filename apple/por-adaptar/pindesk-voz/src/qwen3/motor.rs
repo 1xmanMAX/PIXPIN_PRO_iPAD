@@ -58,6 +58,9 @@ pub struct Qwen3 {
     decoder: Sesion<'static>,
     fichas: Fichas,
     guion: Guion,
+    /// Las fusiones de `merges.txt`: para codificar el contexto de la voz en
+    /// vivo (la pista), que cambia con cada frase.
+    fusiones: Fusiones,
     capas: usize,
 }
 
@@ -101,11 +104,9 @@ impl Qwen3 {
         };
         let fichas = Fichas::leer(&leer(catalogo::VOCAB)?, &leer(catalogo::CONFIG)?)
             .ok_or_else(|| ilegible(c))?;
-        // Las fusiones solo hacen falta para el guion: se sueltan al salir.
-        let guion = {
-            let fusiones = Fusiones::leer(&leer(catalogo::MERGES)?);
-            Guion::nuevo(&fichas, &fusiones).ok_or_else(|| ilegible(c))?
-        };
+        // Las fusiones, para el guion y para el contexto de la voz en vivo.
+        let fusiones = Fusiones::leer(&leer(catalogo::MERGES)?);
+        let guion = Guion::nuevo(&fichas, &fusiones).ok_or_else(|| ilegible(c))?;
         let config: &[(&CStr, &CStr)] = if reparto.preempaquetar {
             &[]
         } else {
@@ -143,6 +144,7 @@ impl Qwen3 {
             decoder,
             fichas,
             guion,
+            fusiones,
             capas,
         })
     }
@@ -232,12 +234,54 @@ impl Qwen3 {
         })
     }
 
+    /// **El contexto, codificado** para [`Qwen3::una_tanda_con`] (ver
+    /// [`guion::contexto`]).
+    pub fn codificar_contexto(&self, texto: &str) -> Vec<i64> {
+        if texto.trim().is_empty() {
+            Vec::new()
+        } else {
+            self.fichas.codificar(texto, &self.fusiones)
+        }
+    }
+
+    /// **Una frase de la voz en vivo** (Android `Qwen3EnVivo`, gama alta):
+    /// el PCM de la frase (16 kHz) en el idioma `codigo`, con el contexto ya
+    /// codificado. `Ok(None)` si no se entiende nada o no se sostiene.
+    pub fn frase(
+        &self,
+        muestras: &[i16],
+        codigo: &str,
+        contexto: &[i64],
+        cancelado: &AtomicBool,
+    ) -> Result<Option<String>, ErrorVoz> {
+        if muestras.is_empty() || guion::callada(muestras) {
+            return Ok(None);
+        }
+        let nombre = guion::nombre_del_idioma(codigo);
+        let audio: Vec<f32> = muestras.iter().map(|&m| m as f32 / 32_768.0).collect();
+        let o = self.una_tanda_con(&audio, nombre, contexto, &mut |_| {}, cancelado)?;
+        let t = o.texto.trim();
+        Ok((!t.is_empty() && creible(t, codigo)).then(|| t.to_string()))
+    }
+
     /// **Una tanda**: mel → frente → encoder → decoder voraz. `nombre` es
     /// el idioma como lo entiende Qwen (`Spanish`) o `None`.
     pub fn una_tanda(
         &self,
         audio: &[f32],
         nombre: Option<&str>,
+        avance: &mut dyn FnMut(f32),
+        cancelado: &AtomicBool,
+    ) -> Result<Oido, ErrorVoz> {
+        self.una_tanda_con(audio, nombre, &[], avance, cancelado)
+    }
+
+    /// Lo mismo con el `contexto` ya codificado en el turno del sistema.
+    pub fn una_tanda_con(
+        &self,
+        audio: &[f32],
+        nombre: Option<&str>,
+        contexto: &[i64],
         avance: &mut dyn FnMut(f32),
         cancelado: &AtomicBool,
     ) -> Result<Oido, ErrorVoz> {
@@ -277,7 +321,7 @@ impl Qwen3 {
         drop(audio_v);
         avance(0.2);
 
-        let fuente = self.guion.fuente(n, nombre);
+        let fuente = self.guion.fuente_con(n, nombre, contexto);
         let tope = guion::tope_de_tokens(audio.len());
         let largo = fuente.len() + tope;
         let mut cache = Cache::nueva(rt, self.capas, largo)?;

@@ -1,0 +1,465 @@
+//! **El turno del agente** (Android `Planificador` y `TurnoEnCurso`): lo que
+//! dijo el usuario, hecho paso a paso.
+//!
+//! 1. **Al instante** si es una orden de las comunes ([`crate::intenciones`]):
+//!    sin modelo, en milisegundos.
+//! 2. Si no, **el modelo con las acciones del registro** (pocas por vuelta,
+//!    `mas_acciones` para las demas), como mucho [`Opciones::max_pasos`]
+//!    vueltas. Cada accion pasa por [`Agente::hacer`]: lo que borra o envia se
+//!    pregunta en la pildora («Sí / No»).
+//! 3. **Paciente** (Android `5b9e1c6f`): tras un fallo, un «no» o algo que
+//!    falta (cual de varios), la vuelta siguiente va sin herramientas: el
+//!    modelo solo cuenta que paso y pregunta, no lo intenta otra vez.
+//! 4. **Nunca callado**: un fallo del modelo o de una accion se dice
+//!    ([`Final::avisos`]); lo apagado, con lo que hay que encender.
+
+use serde_json::{Map, Value};
+
+use crate::Dicho;
+use crate::app::App;
+use crate::ejecutar::{Agente, Pildora};
+use crate::registro::{self, Herramienta};
+
+/// Quien habla en el historial.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rol {
+    Usuario,
+    Asistente,
+    /// El resultado de una accion.
+    Resultado,
+}
+
+/// Una llamada del modelo a una accion.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Llamada {
+    pub id: String,
+    pub nombre: String,
+    /// El JSON de los argumentos, como texto (puede venir roto).
+    pub argumentos: String,
+}
+
+/// Un mensaje del historial del agente.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mensaje {
+    pub rol: Rol,
+    pub texto: String,
+    pub llamadas: Vec<Llamada>,
+    /// En un resultado: a que llamada responde.
+    pub de_llamada: Option<String>,
+    /// Lo que va con lo del usuario: la foto de lo de delante (JPEG o PNG) o
+    /// un PDF entero (`application/pdf`), con su tipo.
+    pub adjunto: Option<(Vec<u8>, String)>,
+    /// En un resultado: las imagenes que trae (la captura de `ver_pantalla`,
+    /// las zonas de `acercar`), con su tipo.
+    pub imagenes: Vec<(Vec<u8>, String)>,
+}
+
+impl Mensaje {
+    pub fn usuario(t: impl Into<String>) -> Mensaje {
+        Mensaje {
+            rol: Rol::Usuario,
+            texto: t.into(),
+            llamadas: Vec::new(),
+            de_llamada: None,
+            adjunto: None,
+            imagenes: Vec::new(),
+        }
+    }
+
+    pub fn asistente(t: impl Into<String>) -> Mensaje {
+        Mensaje {
+            rol: Rol::Asistente,
+            ..Mensaje::usuario(t)
+        }
+    }
+
+    pub fn resultado(id: &str, t: impl Into<String>) -> Mensaje {
+        Mensaje {
+            rol: Rol::Resultado,
+            de_llamada: Some(id.to_string()),
+            ..Mensaje::usuario(t)
+        }
+    }
+}
+
+/// Lo que contesto el modelo en una vuelta.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Respuesta {
+    pub texto: String,
+    pub llamadas: Vec<Llamada>,
+}
+
+/// **El modelo**, visto por el agente (en Windows, el motor de Ajustes:
+/// DeepSeek o Claude; en las pruebas, un guion).
+pub trait Modelo {
+    /// Una vuelta. `al_texto` recibe la respuesta segun se escribe.
+    fn completar(
+        &self,
+        sistema: &str,
+        mensajes: &[Mensaje],
+        herramientas: &[Herramienta],
+        al_texto: &mut dyn FnMut(&str),
+    ) -> Result<Respuesta, String>;
+}
+
+/// Lo que va pasando, para la pildora.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Paso {
+    Pensando,
+    /// Texto de la respuesta segun llega.
+    Texto(String),
+    /// La vuelta acabo pidiendo acciones: lo escrito no era la respuesta.
+    Herramientas,
+    Haciendo(String),
+    Hecho {
+        accion: String,
+        ok: bool,
+    },
+}
+
+/// Como acabo el turno.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Motivo {
+    /// Al instante, sin modelo.
+    Rapido,
+    Listo,
+    /// Se paso de vueltas.
+    Limite,
+    Error,
+    Parado,
+}
+
+/// **El final del turno.**
+#[derive(Debug, Clone, PartialEq)]
+pub struct Final {
+    /// Lo que escribio el modelo (vacio sin modelo).
+    pub texto: String,
+    /// Lo que se le dice al usuario ademas (o en vez) del texto: lo hecho al
+    /// instante, un fallo, lo que hay que encender.
+    pub avisos: Vec<Dicho>,
+    pub motivo: Motivo,
+    /// Las acciones que se hicieron bien, en orden.
+    pub hechas: Vec<String>,
+    pub vueltas: usize,
+}
+
+/// Como se hace el turno.
+#[derive(Debug, Clone)]
+pub struct Opciones {
+    pub max_pasos: usize,
+    /// Las ordenes comunes, al instante.
+    pub rapido: bool,
+    /// Lo que se le dice al modelo y no se ve (la ventana de delante, la hora).
+    pub nota: Option<String>,
+    /// La foto de lo de delante (si se pidio verla) o el PDF que se lee de
+    /// una vez.
+    pub adjunto: Option<(Vec<u8>, String)>,
+    /// Cuantos mensajes de antes se le dan al modelo.
+    pub memoria: usize,
+    /// **Si el modelo ve imagenes**: solo entonces se le dan las acciones de
+    /// mirar con precision (`ver_pantalla`, `acercar`…).
+    pub ve_imagenes: bool,
+    /// Lo que aprovecha de cada imagen ([`crate::vista_precisa`]).
+    pub presupuesto: crate::vista_precisa::Presupuesto,
+    /// La captura que va en `adjunto`, para apuntarla (acercar y marcar
+    /// sobre ella) y decirle al modelo sus coordenadas.
+    pub captura: Option<crate::vista_precisa::NuevaCaptura>,
+}
+
+impl Default for Opciones {
+    fn default() -> Opciones {
+        Opciones {
+            max_pasos: MAX_PASOS,
+            rapido: true,
+            nota: None,
+            adjunto: None,
+            memoria: 12,
+            ve_imagenes: false,
+            presupuesto: crate::vista_precisa::CLAUDE,
+            captura: None,
+        }
+    }
+}
+
+/// Las vueltas del modelo como mucho en un turno.
+pub const MAX_PASOS: usize = 6;
+
+/// Lo que se le dice al modelo cuando ya no debe hacer nada mas.
+pub const SOLO_HABLAR: &str = "No hagas nada más en este turno: algo falló, falta un dato o el usuario dijo que no. Cuéntale en una frase corta qué pasó o pregúntale lo que falta; no lo intentes otra vez por tu cuenta.";
+
+/// **Las instrucciones** del agente para el modelo.
+pub fn sistema(app: &dyn App) -> String {
+    let mut s = String::from(
+        "Eres el agente de PinDesk en Windows: la píldora que está encima de todas las ventanas. Haces lo que pide el usuario con tus acciones, que pasan de verdad en su app (abren ventanas, crean tareas, mandan mensajes).\n\
+Reglas:\n\
+- Contesta corto: una o dos frases que se puedan decir en voz alta, en el idioma del usuario y sin Markdown.\n\
+- Para abrir un archivo usa abrir_documento con el nombre como lo dijo; nunca inventes rutas. Para un chat, abrir_chat; una pantalla, abrir_pantalla; Ajustes en una sección, abrir_ajuste.\n\
+- Si una acción dice que hay varios, pregunta cuál y no abras nada.\n\
+- Si una acción falla o el usuario dice que no, no lo intentes otra vez: di qué pasó en una frase.\n\
+- Si falta algo que cambia el resultado (el destino, la fecha, a quién), pregúntalo antes de hacer nada.\n\
+- Lo largo o pesado (un informe, comparar o resumir varios documentos, dibujar en un lienzo, investigar) va con delegar_al_chat.\n",
+    );
+    let apagadas = registro::apagadas(app);
+    if !apagadas.is_empty() {
+        let mut por_funcion: Vec<String> = Vec::new();
+        let mut por_manejar = Vec::new();
+        for (n, b) in apagadas {
+            match b {
+                registro::Bloqueo::Funcion(f) => por_funcion.push(format!("{n} (función «{f}»)")),
+                registro::Bloqueo::Manejar => por_manejar.push(n),
+                registro::Bloqueo::SinHerramienta => {}
+            }
+        }
+        if !por_funcion.is_empty() {
+            s.push_str(&format!(
+                "- Apagado en esta edición o plan (si lo pide, dile que no está disponible): {}.\n",
+                por_funcion.join(", ")
+            ));
+        }
+        if !por_manejar.is_empty() {
+            s.push_str(&format!(
+                "- Apagado porque el usuario quitó «Dejar que el agente maneje la app» (Ajustes › Asistente; si lo pide, díselo): {}.\n",
+                por_manejar.join(", ")
+            ));
+        }
+    }
+    s
+}
+
+/// Los argumentos de una llamada: el JSON (o vacio); `None` si esta roto.
+fn argumentos(t: &str) -> Option<Value> {
+    let t = t.trim();
+    if t.is_empty() {
+        return Some(Value::Object(Map::new()));
+    }
+    match serde_json::from_str::<Value>(t) {
+        Ok(v @ Value::Object(_)) => Some(v),
+        Ok(Value::Null) => Some(Value::Object(Map::new())),
+        _ => None,
+    }
+}
+
+/// **Un turno** con lo que dijo el usuario. `historial` trae lo hablado
+/// antes (y se lleva este turno). Sin `modelo`, solo lo de al instante.
+pub fn turno(
+    agente: &mut Agente,
+    app: &mut dyn App,
+    modelo: Option<&dyn Modelo>,
+    pildora: &mut dyn Pildora,
+    historial: &mut Vec<Mensaje>,
+    pedido: &str,
+    o: &Opciones,
+) -> Final {
+    let pedido = pedido.trim();
+    // 1. Al instante.
+    if o.rapido
+        && let Some(orden) = crate::intenciones::interpretar(pedido, app, agente)
+    {
+        pildora.paso(&Paso::Haciendo(orden.accion.to_string()));
+        let h = agente.hacer(app, pildora, orden.accion, &orden.args);
+        pildora.paso(&Paso::Hecho {
+            accion: orden.accion.to_string(),
+            ok: h.ok,
+        });
+        historial.push(Mensaje::usuario(pedido));
+        historial.push(Mensaje::asistente(format!(
+            "(hecho al instante con {}: {})",
+            orden.accion, h.para_el_modelo
+        )));
+        recortar(historial, o.memoria);
+        return Final {
+            texto: String::new(),
+            avisos: h.dicho.into_iter().collect(),
+            motivo: if h.ok { Motivo::Rapido } else { Motivo::Error },
+            hechas: if h.ok {
+                vec![orden.accion.to_string()]
+            } else {
+                Vec::new()
+            },
+            vueltas: 0,
+        };
+    }
+    // 2. Con el modelo.
+    let Some(modelo) = modelo else {
+        return Final {
+            texto: String::new(),
+            avisos: vec![Dicho::solo("agente-sin-modelo")],
+            motivo: Motivo::Error,
+            hechas: Vec::new(),
+            vueltas: 0,
+        };
+    };
+    let antes = historial.len();
+    agente.presupuesto = o.presupuesto;
+    // Lo de antes ya no va con sus imagenes: pesan y el modelo ya las vio.
+    for m in historial.iter_mut() {
+        if !m.imagenes.is_empty() {
+            m.imagenes.clear();
+            m.texto.push_str(" (la imagen de entonces ya no va)");
+        }
+    }
+    let mut texto = match &o.nota {
+        Some(n) if !n.trim().is_empty() => format!("{pedido}\n\n{n}"),
+        _ => pedido.to_string(),
+    };
+    // La captura de delante: apuntada, para acercar y marcar sobre ella.
+    if let Some(c) = &o.captura {
+        let c = agente.vistas.nueva_captura(c.clone());
+        texto.push_str(&format!(
+            "\n\n({})",
+            crate::vista_precisa::texto_de_la_captura(&c)
+        ));
+    }
+    let mut u = Mensaje::usuario(texto);
+    u.adjunto = o.adjunto.clone();
+    historial.push(u);
+    let mut fin = Final {
+        texto: String::new(),
+        avisos: Vec::new(),
+        motivo: Motivo::Limite,
+        hechas: Vec::new(),
+        vueltas: 0,
+    };
+    let mut todas = false;
+    let mut solo_hablar = false;
+    let mut json_rotos = 0;
+    let mut ultimo_fallo: Option<Dicho> = None;
+    let mut base = sistema(app);
+    if o.ve_imagenes {
+        base.push_str(crate::vista_precisa::REGLAS);
+    }
+    for vuelta in 1..=o.max_pasos.max(1) {
+        fin.vueltas = vuelta;
+        if pildora.parado() {
+            fin.motivo = Motivo::Parado;
+            break;
+        }
+        let herramientas = if solo_hablar {
+            Vec::new()
+        } else {
+            registro::de_la_vuelta(app, pedido, todas)
+                .into_iter()
+                .filter(|h| o.ve_imagenes || !registro::DE_LA_VISTA.contains(&h.nombre.as_str()))
+                .collect()
+        };
+        let sistema = if solo_hablar {
+            format!("{base}\n{SOLO_HABLAR}")
+        } else {
+            base.clone()
+        };
+        pildora.paso(&Paso::Pensando);
+        let r = {
+            let mut al_texto = |t: &str| pildora.paso(&Paso::Texto(t.to_string()));
+            modelo.completar(&sistema, historial, &herramientas, &mut al_texto)
+        };
+        let r = match r {
+            Ok(r) => r,
+            Err(e) => {
+                fin.motivo = Motivo::Error;
+                fin.avisos
+                    .push(Dicho::con("agente-no-pude", &[("motivo", &e)]));
+                break;
+            }
+        };
+        // Sin acciones (o ya sin poder hacerlas): es la respuesta.
+        if r.llamadas.is_empty() || solo_hablar {
+            fin.texto = r.texto.trim().to_string();
+            historial.push(Mensaje::asistente(fin.texto.clone()));
+            fin.motivo = Motivo::Listo;
+            break;
+        }
+        pildora.paso(&Paso::Herramientas);
+        historial.push(Mensaje {
+            rol: Rol::Asistente,
+            texto: r.texto.clone(),
+            llamadas: r.llamadas.clone(),
+            de_llamada: None,
+            adjunto: None,
+            imagenes: Vec::new(),
+        });
+        for l in &r.llamadas {
+            if pildora.parado() {
+                historial.push(Mensaje::resultado(&l.id, "Parado."));
+                continue;
+            }
+            if solo_hablar {
+                historial.push(Mensaje::resultado(&l.id, SOLO_HABLAR));
+                continue;
+            }
+            if l.nombre == registro::MAS_ACCIONES {
+                todas = true;
+                historial.push(Mensaje::resultado(
+                    &l.id,
+                    "Listo: en la vuelta siguiente tienes todas las acciones.",
+                ));
+                continue;
+            }
+            let Some(args) = argumentos(&l.argumentos) else {
+                json_rotos += 1;
+                if json_rotos > 1 {
+                    solo_hablar = true;
+                }
+                historial.push(Mensaje::resultado(
+                    &l.id,
+                    "ERROR: los argumentos no eran un objeto JSON; vuelve a llamar con JSON válido.",
+                ));
+                continue;
+            };
+            pildora.paso(&Paso::Haciendo(l.nombre.clone()));
+            let h = agente.hacer(app, pildora, &l.nombre, &args);
+            pildora.paso(&Paso::Hecho {
+                accion: l.nombre.clone(),
+                ok: h.ok,
+            });
+            if h.ok {
+                fin.hechas.push(l.nombre.clone());
+            }
+            if h.bloqueo.is_some()
+                && let Some(d) = &h.dicho
+                && !fin.avisos.contains(d)
+            {
+                fin.avisos.push(d.clone());
+            } else if !h.ok && !h.no {
+                ultimo_fallo = h.dicho.clone();
+            }
+            if !h.ok || h.falta || h.no {
+                solo_hablar = true;
+            }
+            let mut m = Mensaje::resultado(&l.id, h.para_el_modelo);
+            m.imagenes = h.imagenes;
+            historial.push(m);
+        }
+    }
+    if fin.motivo == Motivo::Limite {
+        fin.avisos.push(Dicho::con(
+            "agente-limite",
+            &[("pasos", &o.max_pasos.to_string())],
+        ));
+    }
+    // Un fallo que el modelo no conto: que se vea igual.
+    if fin.texto.is_empty()
+        && let Some(d) = ultimo_fallo
+        && !fin.avisos.contains(&d)
+    {
+        fin.avisos.push(d);
+    }
+    if fin.motivo == Motivo::Parado {
+        // Lo de este turno se olvida: no paso.
+        historial.truncate(antes);
+    }
+    recortar(historial, o.memoria);
+    fin
+}
+
+/// Se queda con lo ultimo del historial, empezando por un mensaje del
+/// usuario (un resultado suelto, sin su llamada, no vale).
+fn recortar(h: &mut Vec<Mensaje>, n: usize) {
+    if h.len() <= n {
+        return;
+    }
+    let mut desde = h.len() - n;
+    while desde < h.len() && h[desde].rol != Rol::Usuario {
+        desde += 1;
+    }
+    h.drain(..desde);
+}

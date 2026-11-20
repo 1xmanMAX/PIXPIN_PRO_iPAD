@@ -295,13 +295,34 @@ fn leer_fuente(archivo: &Archivo, d: &Dicc) -> Fuente {
             }
         }
     } else {
+        // **Type3** (Android `6cc48f2f`): sus `/Widths` van en el espacio de
+        // sus glifos y la `/FontMatrix` los lleva al del texto (de serie 0,001,
+        // pero pdfTeX y otros ponen la suya). Se pasan a milesimas, como las
+        // demas.
+        let por_mil = if nombre_de(en(d, b"Subtype")) == Some(b"Type3") {
+            match archivo.resolver(en(d, b"FontMatrix")) {
+                Some(Valor::Lista(m)) => m
+                    .first()
+                    .and_then(|v| archivo.resolver(Some(v)))
+                    .as_ref()
+                    .and_then(numero_de)
+                    .filter(|a| a.is_finite() && *a != 0.0)
+                    .map_or(1.0, |a| a.abs() * 1000.0),
+                _ => 1.0,
+            }
+        } else {
+            1.0
+        };
         let primero = entero(en(d, b"FirstChar")).unwrap_or(0).max(0) as u32;
         if let Some(Valor::Lista(w)) = archivo.resolver(en(d, b"Widths")) {
             for (i, v) in w.iter().enumerate() {
                 if let Some(a) = archivo.resolver(Some(v)).as_ref().and_then(numero_de) {
-                    f.anchos.insert(primero + i as u32, a);
+                    f.anchos.insert(primero + i as u32, a * por_mil);
                 }
             }
+        }
+        if por_mil != 1.0 {
+            f.ancho_por_omision *= por_mil;
         }
         if let Some(desc) = archivo.dicc_de(en(d, b"FontDescriptor"))
             && let Some(a) = archivo
@@ -840,6 +861,40 @@ fn pagina(archivo: &Archivo, n: u32, fuentes: &mut Fuentes) -> PaginaDeTexto {
     leer_hoja(archivo, n, fuentes, false).0
 }
 
+/// **Lo que se ve de la hoja** (Android `6cc48f2f`, `PlanoDePdf.visible`):
+/// la `/CropBox` cortada con la `/MediaBox`, que es lo que pinta Windows y
+/// sobre lo que se mide cada fraccion. Una `/CropBox` que se sale del papel
+/// (las hay, de imprenta) corria y encogia la capa de texto respecto a la
+/// hoja pintada: lo resaltado caia entre los renglones.
+fn caja_visible(recorte: Option<[f32; 4]>, papel: Option<[f32; 4]>) -> [f32; 4] {
+    let ordenar = |c: [f32; 4]| {
+        [
+            c[0].min(c[2]),
+            c[1].min(c[3]),
+            c[0].max(c[2]),
+            c[1].max(c[3]),
+        ]
+    };
+    match (recorte.map(ordenar), papel.map(ordenar)) {
+        (Some(c), Some(m)) => {
+            let v = [
+                c[0].max(m[0]),
+                c[1].max(m[1]),
+                c[2].min(m[2]),
+                c[3].min(m[3]),
+            ];
+            if v[2] - v[0] >= 1.0 && v[3] - v[1] >= 1.0 {
+                v
+            } else {
+                m
+            }
+        }
+        (Some(c), None) => c,
+        (None, Some(m)) => m,
+        (None, None) => [0.0, 0.0, 612.0, 792.0],
+    }
+}
+
 /// Una hoja leida: su texto con las cajas y, con `con_trozos`, sus trozos de
 /// texto corrido (sin ellos no se apunta nada de mas).
 fn leer_hoja(
@@ -851,9 +906,10 @@ fn leer_hoja(
     let Some(d) = archivo.dicc_de(Some(&Valor::Ref(n, 0))) else {
         return Default::default();
     };
-    let caja = caja_de(heredado(archivo, &d, b"CropBox"))
-        .or_else(|| caja_de(heredado(archivo, &d, b"MediaBox")))
-        .unwrap_or([0.0, 0.0, 612.0, 792.0]);
+    let caja = caja_visible(
+        caja_de(heredado(archivo, &d, b"CropBox")),
+        caja_de(heredado(archivo, &d, b"MediaBox")),
+    );
     let giro = giro_de_la_hoja(archivo, &d);
     let recursos = heredado(archivo, &d, b"Resources")
         .and_then(|v| match v {
@@ -1262,6 +1318,65 @@ mod pruebas {
         // Las letras van de izquierda a derecha.
         let o = p[0].cajas[1].unwrap();
         assert!(o[0] >= h[2] - 1e-3);
+    }
+
+    /// **Lo que se ve es la `/CropBox` cortada con la `/MediaBox`** (Android
+    /// `6cc48f2f`): una de imprenta que se sale del papel no corre la capa.
+    #[test]
+    fn la_capa_se_mide_por_lo_que_se_ve_de_la_hoja() {
+        // Recorte dentro del papel: la H en x=20 cae a 10 de los 100 que se ven.
+        let b = una_hoja(
+            "BT /F1 10 Tf 20 50 Td (Hola) Tj ET",
+            "/CropBox [10 0 110 100]",
+        );
+        let h = de_bytes(&b).unwrap()[0].cajas[0].unwrap();
+        assert!((h[0] - 0.1).abs() < 1e-3, "{h:?}");
+        // Recorte que se sale del papel por la derecha y por abajo: cuenta
+        // solo lo que hay de papel (0..200 x 0..100), igual que sin recorte.
+        let b = una_hoja(
+            "BT /F1 10 Tf 20 50 Td (Hola) Tj ET",
+            "/CropBox [0 -50 400 100]",
+        );
+        let h = de_bytes(&b).unwrap()[0].cajas[0].unwrap();
+        assert!(
+            (h[0] - 0.1).abs() < 1e-3 && (h[2] - 0.13).abs() < 1e-3,
+            "{h:?}"
+        );
+        assert!(h[1] < 0.5 && h[3] > 0.5, "{h:?}");
+        // Casos negativos: un recorte fuera del papel no vale (el papel) y sin
+        // ninguna caja, la carta.
+        assert_eq!(
+            caja_visible(
+                Some([500.0, 500.0, 600.0, 600.0]),
+                Some([0.0, 0.0, 200.0, 100.0])
+            ),
+            [0.0, 0.0, 200.0, 100.0]
+        );
+        assert_eq!(caja_visible(None, None), [0.0, 0.0, 612.0, 792.0]);
+    }
+
+    /// **Una Type3 con su `/FontMatrix`**: el ancho de cada letra por ella, no
+    /// por el 0,001 de las demas (pdfTeX pone matrices de 0,01 o 1).
+    #[test]
+    fn las_letras_de_una_type3_miden_lo_de_su_matriz() {
+        let b = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 100] >>".into(),
+            "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F3 5 0 R >> >> /Contents 4 0 R >>".into(),
+            flujo("BT /F3 10 Tf 20 50 Td (ab) Tj ET"),
+            // 60 en el espacio del glifo con 0,01 por unidad: 0,6 eme (6 puntos).
+            "<< /Type /Font /Subtype /Type3 /FontMatrix [0.01 0 0 0.01 0 0] /FontBBox [0 0 100 100] /FirstChar 97 /LastChar 98 /Widths [60 30] /CharProcs << >> /Encoding << /Differences [97 /a /b] >> >>".into(),
+        ]);
+        let p = &de_bytes(&b).unwrap()[0];
+        assert_eq!(p.texto, "ab");
+        let a = p.cajas[0].unwrap();
+        let bb = p.cajas[1].unwrap();
+        assert!((a[2] - a[0] - 0.03).abs() < 1e-3, "{a:?}");
+        assert!(
+            (bb[0] - a[2]).abs() < 1e-3,
+            "la b empieza donde acaba la a: {bb:?}"
+        );
+        assert!((bb[2] - bb[0] - 0.015).abs() < 1e-3, "{bb:?}");
     }
 
     // ---- Los trozos de texto corrido (el PDF pasado a texto) ----

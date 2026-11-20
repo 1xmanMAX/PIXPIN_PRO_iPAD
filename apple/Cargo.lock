@@ -60,6 +60,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+
+[[package]]
 name = "anstyle"
 version = "1.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -649,6 +655,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "foldhash"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
 name = "fs-err"
 version = "3.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -735,6 +747,17 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
+version = "0.15.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash",
+]
+
+[[package]]
+name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
@@ -796,7 +819,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9"
 dependencies = [
  "equivalent",
- "hashbrown",
+ "hashbrown 0.17.1",
  "serde",
  "serde_core",
 ]
@@ -856,6 +879,10 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lector-cad"
+version = "0.1.0"
+
+[[package]]
+name = "lector-ecw"
 version = "0.1.0"
 
 [[package]]
@@ -1125,6 +1152,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "pindesk-agente"
+version = "0.1.0"
+dependencies = [
+ "pindesk-frase",
+ "pindesk-licencia",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "pindesk-anki"
 version = "0.1.0"
 dependencies = [
@@ -1159,7 +1196,10 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "lector-cad",
+ "lector-ecw",
  "lyon_tessellation",
+ "pindesk-codec",
+ "pindesk-docs",
  "pindesk-geom",
  "pindesk-ui",
  "png 0.18.1",
@@ -1223,10 +1263,12 @@ name = "pindesk-docs"
 version = "0.1.0"
 dependencies = [
  "pindesk-conclave",
+ "pindesk-geom",
  "pindesk-motor2d",
  "serde",
  "serde_json",
  "thiserror",
+ "whatlang",
  "zip",
 ]
 
@@ -1269,6 +1311,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tracing",
+ "unicode-normalization",
  "windows",
  "zip",
 ]
@@ -1529,6 +1572,7 @@ dependencies = [
  "fluent-bundle",
  "getrandom 0.2.17",
  "pdfsqueeze-core",
+ "pindesk-agente",
  "pindesk-anki",
  "pindesk-artefactos",
  "pindesk-bim",
@@ -2442,6 +2486,15 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "whatlang"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e8f38b596e2a359b755342473520a99421e43658548c79489ee221b728c107"
+dependencies = [
+ "hashbrown 0.15.5",
+]
 
 [[package]]
 name = "windows"

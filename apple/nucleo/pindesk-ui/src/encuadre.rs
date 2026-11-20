@@ -18,9 +18,12 @@
 //!   hay.
 //! - **No se aleja de «encajada»**: mas pequena que su caja no ensena nada
 //!   mas, solo deja marco negro.
-//! - **No se pierde de vista**: al moverla, la imagen acercada nunca deja
-//!   hueco dentro de la caja por un lado mientras sobra por el otro; en el
-//!   eje en que cabe, va centrada.
+//! - **Libre, sin iman al centro** (17-nov-2026, el dueño: «quita el imán
+//!   que te lleva al centro; que sea libre»): se queda donde se deja, en los
+//!   dos ejes y a cualquier aumento, aunque quepa entera. Solo se frena antes
+//!   de perderla de vista: queda dentro de la caja al menos un 20 % de ella
+//!   (o la imagen entera, si es mas pequeña), la regla de todos los visores
+//!   (`pindesk_geom::libre`). Centrada solo al abrir y al encajarla.
 
 /// Un rectangulo `(x, y, ancho, alto)` en pixeles de la ventana.
 pub type Caja = (f32, f32, f32, f32);
@@ -95,27 +98,25 @@ impl Encuadre {
         (self.destino(caja, w, h).2 / w * 100.0).round().max(1.0) as u32
     }
 
-    /// Que no se salga: sin hueco dentro de la caja si la imagen es mas
-    /// grande que ella; centrada en el eje en que cabe.
+    /// **Que no se pierda**, sin llevarla a ningun sitio: queda donde se
+    /// dejo mientras asome lo que pide `pindesk_geom::libre` (sin iman al
+    /// centro, tambien encajada o en el eje en que cabe).
     pub fn acotar(&mut self, caja: Caja, w: f32, h: f32) {
         self.aumento = self.aumento.clamp(1.0, AUMENTO_MAXIMO);
         let (bx, by, bw, bh) = encajada(caja, w, h);
         let (x, y, cw, ch) = caja;
-        let holgura = |base: f32, lado_base: f32, borde: f32, lado_caja: f32| {
+        // En cada eje, la caja como la «ventana» que mira la imagen: empieza
+        // en `borde - inicio` contado desde el borde de la imagen, que mide
+        // `lado` (lo que hace `pindesk_docs::vista::libre` con un documento).
+        let eje = |d: f32, base: f32, lado_base: f32, borde: f32, lado_caja: f32| {
             let lado = lado_base * self.aumento;
-            if lado <= lado_caja {
-                return (0.0, 0.0);
-            }
-            // Lo que se puede correr hacia cada lado sin dejar hueco.
-            let centro = base + lado_base / 2.0;
-            let min = (borde + lado_caja) - (centro + lado / 2.0);
-            let max = borde - (centro - lado / 2.0);
-            (min, max)
+            let sin_mover = base + lado_base / 2.0 - lado / 2.0;
+            let mira = borde - (sin_mover + d);
+            let mira = pindesk_geom::libre::en_eje(mira, borde - sin_mover, 0.0, lado, lado_caja);
+            borde - mira - sin_mover
         };
-        let (mx, xx) = holgura(bx, bw, x, cw);
-        let (my, xy) = holgura(by, bh, y, ch);
-        self.dx = self.dx.clamp(mx.min(xx), xx.max(mx));
-        self.dy = self.dy.clamp(my.min(xy), xy.max(my));
+        self.dx = eje(self.dx, bx, bw, x, cw);
+        self.dy = eje(self.dy, by, bh, y, ch);
     }
 
     /// **Acerca (`factor` > 1) o aleja hacia `punto`**: lo que hay bajo el
@@ -194,29 +195,48 @@ mod pruebas {
         assert!(e.aumento > 1.5 && e.aumento < 1.6, "{}", e.aumento);
         let despues = e.a_la_imagen(CAJA, 1600.0, 900.0, raton).unwrap();
         assert!(cerca(antes.0, despues.0) && cerca(antes.1, despues.1));
-        // Y alejar del todo vuelve a encajarla.
+        // Alejar del todo vuelve al aumento de encajada, con el raton
+        // quieto sobre lo mismo: sin iman que la recoloque en medio.
         e.rueda(CAJA, 1600.0, 900.0, -2400, raton);
-        assert!(e.encajado(), "{e:?}");
+        assert!(cerca(e.aumento, 1.0), "{e:?}");
+        let despues = e.a_la_imagen(CAJA, 1600.0, 900.0, raton).unwrap();
+        assert!(cerca(antes.0, despues.0) && cerca(antes.1, despues.1));
+        // Encajarla (doble clic, Ctrl+0) si la centra.
+        e.encajar();
+        assert!(e.encajado());
     }
 
+    /// **Sin iman al centro**: se queda donde se suelta, aunque quepa, y
+    /// solo se frena antes de perderla de vista.
     #[test]
-    fn arrastrar_la_mueve_sin_dejar_hueco() {
+    fn arrastrar_la_deja_donde_se_suelta_sin_perderla() {
         let mut e = Encuadre::default();
         e.acercar(CAJA, 1600.0, 900.0, 2.0, (500.0, 275.0));
-        // Llevarla muy a la derecha: su borde izquierdo se queda en el de la
-        // caja, no mas alla.
-        e.mover(CAJA, 1600.0, 900.0, 5_000.0, 0.0);
+        // Acercada, un poco mas alla del borde: se queda (antes se pegaba).
+        let antes = e.destino(CAJA, 1600.0, 900.0);
+        e.mover(CAJA, 1600.0, 900.0, 300.0, 0.0);
         let d = e.destino(CAJA, 1600.0, 900.0);
-        assert!(cerca(d.0, CAJA.0), "{d:?}");
-        e.mover(CAJA, 1600.0, 900.0, -10_000.0, 0.0);
+        assert!(cerca(d.0, antes.0 + 300.0), "{d:?}");
+        // Caso negativo: muy a la derecha, asoma el 20 % de la caja (160).
+        e.mover(CAJA, 1600.0, 900.0, 50_000.0, 0.0);
         let d = e.destino(CAJA, 1600.0, 900.0);
-        assert!(cerca(d.0 + d.2, CAJA.0 + CAJA.2), "{d:?}");
-        // Caso negativo: encajada no se mueve (no hay nada fuera que ver).
-        let mut quieta = Encuadre::default();
-        quieta.mover(CAJA, 1600.0, 900.0, 300.0, 200.0);
-        assert!(quieta.encajado());
-        quieta.encajar();
-        assert_eq!(quieta, Encuadre::default());
+        assert!(cerca(d.0, CAJA.0 + CAJA.2 - 160.0), "{d:?}");
+        e.mover(CAJA, 1600.0, 900.0, -100_000.0, 0.0);
+        let d = e.destino(CAJA, 1600.0, 900.0);
+        assert!(cerca(d.0 + d.2, CAJA.0 + 160.0), "{d:?}");
+        // Encajada tambien se mueve, y se queda donde se suelta.
+        let mut libre = Encuadre::default();
+        libre.mover(CAJA, 1600.0, 900.0, 300.0, 200.0);
+        assert_eq!((libre.dx, libre.dy), (300.0, 200.0));
+        libre.acotar(CAJA, 1600.0, 900.0);
+        assert_eq!((libre.dx, libre.dy), (300.0, 200.0), "ningun iman");
+        // Caso negativo: hacia abajo no se va del todo (90 de 450 a la vista).
+        libre.mover(CAJA, 1600.0, 900.0, 0.0, 10_000.0);
+        let d = libre.destino(CAJA, 1600.0, 900.0);
+        assert!(cerca(d.1, CAJA.1 + CAJA.3 - 90.0), "{d:?}");
+        // Encajar la devuelve al centro.
+        libre.encajar();
+        assert_eq!(libre, Encuadre::default());
     }
 
     #[test]

@@ -253,7 +253,9 @@ pub fn nombre_del_pdf_de_carpeta(titulo: String) -> String {
 /// Si un mensaje se ofrece para «Añadir a carpeta…» (`carpetas::se_ofrece`
 /// de Windows): lo que puede ser una pagina y se ve en el chat.
 pub fn se_ofrece(m: &Mensaje) -> bool {
-    carpetas::puede_ir(m)
+    // De todo dentro, tambien otro cuaderno (Windows 83109db6, Android
+    // 93a06d12): `puede_meterse`.
+    carpetas::puede_meterse(m)
 }
 
 /// Lo que se ensena de una pagina sin titulo: su nombre, «Lienzo» en un
@@ -569,6 +571,13 @@ impl Nucleo {
         else {
             return Err(no_existe(&pagina));
         };
+        // Un cuaderno no entra en si mismo ni en uno suyo (sin circulos), ni
+        // en una grabacion.
+        if let Some(c) = mensajes.iter().find(|x| x.id == carpeta)
+            && !carpetas::puede_ir_en(m, c, &mensajes)
+        {
+            return Ok(None);
+        }
         let nombre = nombre_de_hoja(m);
         let (mut titulo, mut ya) = (String::new(), false);
         let hecha = self.cambiar_en_disco(&dir, &carpeta, |c| {
@@ -621,6 +630,40 @@ impl Nucleo {
             carpeta: MensajeChat::from(c),
             nombre,
         }))
+    }
+
+    /// **Mueve el mensaje `id` al cuaderno `hacia`** (Windows ec12ff5d:
+    /// soltarlo encima de un subcuaderno, o en el camino para sacarlo), delante
+    /// de `antes_de` (`None`: al final). Si venia de otro cuaderno (`desde`),
+    /// sale de el solo si entro. `true` si entro. Bloqueante.
+    pub fn mover_a_carpeta(
+        &self,
+        chat: String,
+        id: String,
+        desde: Option<String>,
+        hacia: String,
+        antes_de: Option<String>,
+    ) -> Result<bool, ErrorNucleo> {
+        let dir = self.dir_de(&chat)?;
+        let r = carpetas::mover_en_disco(
+            &dir,
+            &id,
+            desde.as_deref(),
+            carpetas::Destino {
+                carpeta: &hacia,
+                antes_de: antes_de.as_deref(),
+            },
+            "",
+            PAGINA_DE_SERIE,
+        )?;
+        Ok(matches!(r, carpetas::Movida::Puesta(_)))
+    }
+
+    /// **Saca `id` de todos los cuadernos** (vuelve a verse suelto en el
+    /// chat). Cuantos eran. Bloqueante.
+    pub fn sacar_de_carpetas(&self, chat: String, id: String) -> Result<u32, ErrorNucleo> {
+        let dir = self.dir_de(&chat)?;
+        Ok(carpetas::sacar_de_todas(&dir, &id)? as u32)
     }
 
     /// **Cambia una carpeta** desde su ventana (reordenar, renombrar una
@@ -992,12 +1035,14 @@ mod pruebas {
         // Lo borrado del chat desaparece de la carpeta sin romperla.
         n.borrar_mensajes(chat.clone(), vec![b.id.clone()]).unwrap();
         assert_eq!(ids(&n), [a.id.as_str()]);
-        // Casos negativos: una carpeta en otra, una carpeta que no esta.
-        assert!(!n.se_puede_anadir_a_carpeta(chat.clone(), c.id.clone()));
+        // De todo dentro (Windows 83109db6): un cuaderno se ofrece para ir en
+        // otro, pero nunca en si mismo (sin circulos).
+        assert!(n.se_puede_anadir_a_carpeta(chat.clone(), c.id.clone()));
         assert!(n.se_puede_anadir_a_carpeta(chat.clone(), a.id.clone()));
         assert!(
             n.anadir_a_carpeta(chat.clone(), c.id.clone(), c.id.clone())
-                .is_err()
+                .unwrap()
+                .is_none()
         );
         assert!(
             n.anadir_a_carpeta(chat.clone(), "nada".into(), a.id.clone())
@@ -1170,7 +1215,9 @@ mod pruebas {
         assert_eq!(g.capturas, vec![foto.id.clone()]);
         assert_eq!(g.detalle, "1:05 · 1 captura");
         // Una nota del chat entra como adjunto, con su nombre y sin minuto.
-        let nota = n.escribir_nota(chat.clone(), "Apuntes".into(), None).unwrap();
+        let nota = n
+            .escribir_nota(chat.clone(), "Apuntes".into(), None)
+            .unwrap();
         let a = n
             .anadir_a_carpeta(chat.clone(), carpeta.id.clone(), nota.id.clone())
             .unwrap()
@@ -1185,14 +1232,30 @@ mod pruebas {
             .unwrap();
         assert_eq!(adj.nombre, "Temario.pdf");
         assert_eq!(adj.mensaje.clase, "ARCHIVO");
-        let leida = n.carpeta_de_paginas(chat.clone(), carpeta.id.clone()).unwrap().unwrap();
+        let leida = n
+            .carpeta_de_paginas(chat.clone(), carpeta.id.clone())
+            .unwrap()
+            .unwrap();
         assert!(leida.grabacion);
-        assert_eq!((leida.voz.as_str(), leida.video.as_str()), (voz.id.as_str(), ""));
-        assert_eq!(leida.detalle, "1:05 · 1 captura", "lo adjuntado no es una captura");
+        assert_eq!(
+            (leida.voz.as_str(), leida.video.as_str()),
+            (voz.id.as_str(), "")
+        );
+        assert_eq!(
+            leida.detalle, "1:05 · 1 captura",
+            "lo adjuntado no es una captura"
+        );
         let filas: Vec<(&str, bool, &str, &str)> = leida
             .paginas
             .iter()
-            .map(|p| (p.mensaje.id.as_str(), p.adjunto, p.esquina.as_str(), p.titulo.as_str()))
+            .map(|p| {
+                (
+                    p.mensaje.id.as_str(),
+                    p.adjunto,
+                    p.esquina.as_str(),
+                    p.titulo.as_str(),
+                )
+            })
             .collect();
         assert_eq!(
             filas,
@@ -1207,7 +1270,10 @@ mod pruebas {
         // En el disco, el adjunto lleva `adjunto: true` y no lleva `ms`.
         let texto = adj.carpeta.texto.clone();
         assert!(
-            texto.contains(&format!(r#"{{"id":"{}","titulo":"Apuntes","adjunto":true}}"#, nota.id)),
+            texto.contains(&format!(
+                r#"{{"id":"{}","titulo":"Apuntes","adjunto":true}}"#,
+                nota.id
+            )),
             "{texto}"
         );
         // Lo de dentro no sale suelto, tampoco lo adjuntado.

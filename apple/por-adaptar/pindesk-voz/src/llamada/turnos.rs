@@ -146,7 +146,9 @@ impl FinDeTurno {
         let Some(u) = p.last() else {
             return false;
         };
-        if CONECTORES.contains(&u.as_str()) {
+        if CONECTORES.contains(&u.as_str())
+            || super::dichos_en_ingles::CONECTORES_DEL_TURNO.contains(&u.as_str())
+        {
             return true;
         }
         if p.len() >= 2 && p[p.len() - 2] == "o" && u == "sea" {
@@ -293,6 +295,23 @@ impl LatenciaDelTurno {
 mod pruebas {
     //! Las de `TurnosDeLaLlamadaTest.kt` que no necesitan el modelo.
     use super::*;
+
+    #[test]
+    fn una_frase_que_acaba_en_un_conector_ingles_pide_mas() {
+        // Android `49ee1085`: el dueno mezcla los dos idiomas.
+        for si in [
+            "send it to",
+            "open the calendar and then",
+            "book it for my",
+            "uh",
+        ] {
+            assert!(FinDeTurno::pide_mas(si), "{si}");
+        }
+        // «in» y «on» acaban muchas frases en ingles.
+        for no in ["log in", "turn it on", "open my tasks"] {
+            assert!(!FinDeTurno::pide_mas(no), "{no}");
+        }
+    }
 
     #[test]
     fn el_fin_de_turno_empieza_agil_y_sube_si_se_le_corta() {

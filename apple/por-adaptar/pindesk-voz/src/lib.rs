@@ -131,9 +131,21 @@ pub mod letra_de_cancion;
 /// Lo puro de la llamada con IA: el oido, los turnos, la interrupcion y lo
 /// de al colgar (Android 0.209–0.216, 12 a 14-nov-2026).
 pub mod llamada;
+/// **Un solo motor de voz** para toda la app, de gama alta o baja (Android
+/// `45d9962e`, 17-nov-2026): con que se oye y se afina en cada sitio.
+pub mod motor_unico;
+/// Cada palabra dicha con su tiempo, y el texto bueno casado con los
+/// tiempos de Vosk (Android `17eb6e82`, 16-nov-2026).
+pub mod palabras;
 /// Qwen3-ASR-0.6B, el motor opcional de las grabaciones (ver `qwen3`).
 pub mod qwen3;
+/// Los subtitulos en vivo: la frase cerrada y lo que se va oyendo, con la
+/// ficha del idioma (Android `d13bb292`, 16-nov-2026).
+pub mod subtitulos;
 pub mod telepronter;
+/// Los terminos de la app bien escritos en lo oido («pe de efe» → PDF;
+/// Android `6110c57e`, 15-nov-2026).
+pub mod terminos;
 pub mod tiempos;
 pub mod turnos;
 /// Bajar la biblioteca y el modelo de Vosk al elegirlo para escuchar en

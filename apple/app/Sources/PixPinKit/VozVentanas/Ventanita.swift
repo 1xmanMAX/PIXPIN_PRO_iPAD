@@ -192,10 +192,17 @@ final class MicrofonoSuelto {
             MicrofonoSuelto.soltarSesion()
             throw error
         }
+        m.copia = copia
         microfono = m
         enPausa = false
         desde = Date()
         vigilarInterrupciones()
+    }
+
+    /// Lo que se graba, tambien a otro (Jev en la reunion, Mac bf64a4a).
+    /// Se pone antes de `empezar` o mientras graba.
+    var copia: (([Float]) -> Void)? {
+        didSet { microfono?.copia = copia }
     }
 
     /// Para un rato sin cerrar el fichero (lo pausado no se graba).

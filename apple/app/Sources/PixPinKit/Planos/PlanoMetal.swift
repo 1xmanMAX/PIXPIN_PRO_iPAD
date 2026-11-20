@@ -79,8 +79,12 @@ public final class PlanoEnTarjeta: @unchecked Sendable {
     /// **Lee el plano y lo sube** (bloquea: desde una `Task` aparte). Cada
     /// grupo cruza el puente una vez; ya en la tarjeta, Rust suelta lo que
     /// solo servia para dibujar.
-    public static func cargar(ruta: String, nucleo: Nucleo, motor: MotorMetal) throws -> PlanoEnTarjeta {
-        let plano = try nucleo.abrirPlano(ruta: ruta)
+    public static func cargar(ruta: String, nucleo: Nucleo, motor: MotorMetal,
+                              presentacion: UInt32? = nil) throws -> PlanoEnTarjeta {
+        // El modelo, o una presentacion (la lamina con su cajetin, Windows y
+        // Android 0.237).
+        let plano = try presentacion.map { try nucleo.abrirPresentacion(ruta: ruta, n: $0) }
+            ?? nucleo.abrirPlano(ruta: ruta)
         var grupos: [GrupoMetal] = []
         for g in plano.grupos() {
             let b = try plano.buferes(indice: g.indice)
@@ -210,5 +214,59 @@ struct PintorPlano {
                 }
             }
         }
+    }
+}
+
+/// **La ortofoto debajo del plano** (Windows `gpu_orto.rs`, Android 0.236):
+/// la imagen con sus cuatro esquinas en el dibujo, en un cuadrilatero con su
+/// textura y la opacidad elegida, antes que las rayas.
+enum OrtofotoMetal {
+    static let fuente = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct V { float2 p; float2 uv; };
+    struct S { float4 pos [[position]]; float2 uv; };
+    vertex S vs_orto(uint vid [[vertex_id]], constant V* v [[buffer(0)]]) {
+        S o;
+        o.pos = float4(v[vid].p, 0.5, 1.0);
+        o.uv = v[vid].uv;
+        return o;
+    }
+    fragment float4 ps_orto(S i [[stage_in]], constant float& opacidad [[buffer(0)]],
+                            texture2d<float> t [[texture(0)]]) {
+        constexpr sampler m(filter::linear, address::clamp_to_edge);
+        float4 c = t.sample(m, i.uv);
+        return float4(c.rgb, c.a * opacidad);
+    }
+    """
+
+    /// `esquinas`: arriba-izquierda, arriba-derecha, abajo-derecha,
+    /// abajo-izquierda (x, y absolutas del dibujo).
+    static func pintar(_ t: MTLTexture, esquinas: [Double], camara c: CamaraPlano, ancho: Double, alto: Double,
+                       opacidad: Float, motor: MotorMetal, color: MTLPixelFormat, muestras: Int,
+                       en enc: MTLRenderCommandEncoder) throws {
+        guard esquinas.count == 8, ancho > 0, alto > 0, c.px > 0 else { return }
+        let tuberia = try motor.tuberia(fuente: fuente, claveFuente: "orto", vertice: "vs_orto", fragmento: "ps_orto",
+                                        color: color, profundidad: .invalid, muestras: muestras, mezcla: true)
+        func ndc(_ i: Int) -> (Float, Float) {
+            (Float((esquinas[2 * i] - c.centroX) * 2 / (ancho * c.px)),
+             Float((esquinas[2 * i + 1] - c.centroY) * 2 / (alto * c.px)))
+        }
+        // Tira de triangulos: arriba-izquierda, arriba-derecha, abajo-izquierda,
+        // abajo-derecha.
+        let orden: [(Int, Float, Float)] = [(0, 0, 0), (1, 1, 0), (3, 0, 1), (2, 1, 1)]
+        var datos: [Float] = []
+        for (i, u, v) in orden {
+            let (x, y) = ndc(i)
+            datos += [x, y, u, v]
+        }
+        enc.setRenderPipelineState(tuberia)
+        datos.withUnsafeBytes { b in
+            if let base = b.baseAddress { enc.setVertexBytes(base, length: b.count, index: 0) }
+        }
+        var o = opacidad
+        enc.setFragmentBytes(&o, length: MemoryLayout<Float>.size, index: 0)
+        enc.setFragmentTexture(t, index: 0)
+        enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
 }

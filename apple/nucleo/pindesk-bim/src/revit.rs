@@ -4,9 +4,11 @@
 //! Dos cosas:
 //!
 //! - [`ficha`]: lo de nivel 1 (version, build, si es proyecto o familia, la
-//!   categoria, el nombre del proyecto y la miniatura PNG). Solo lee flujos
-//!   chicos: milisegundos y pocos megas aun con un proyecto de cientos. Es lo
-//!   que ensenan las fichas del chat y la vista rapida antes de abrir nada.
+//!   categoria y el nombre del proyecto). Solo lee flujos chicos:
+//!   milisegundos y pocos megas aun con un proyecto de cientos. Es lo que
+//!   dicen las fichas del chat y la vista rapida antes de abrir nada. La
+//!   miniatura que guarda Revit ya no se saca (15-nov-2026): un Revit se
+//!   ensena con su logo, no con el plano que lleva dentro.
 //! - [`de_revit`]: el modelo entero al [`Modelo3d`]. **Directo, sin IFC**:
 //!   la escena de `lector-rvt` ([`lector_rvt::Revit::dibujar`], 10-nov-2026,
 //!   la misma que usa Android), con la clase IFC, el nombre, la planta y el
@@ -52,8 +54,6 @@ pub struct Ficha {
     pub proyecto: Option<String>,
     /// Si es de trabajo compartido (central o local).
     pub compartido: bool,
-    /// La miniatura que guardo Revit, en PNG (128 × 128 en las muestras).
-    pub miniatura: Option<Vec<u8>>,
 }
 
 impl Ficha {
@@ -106,13 +106,6 @@ pub fn ficha_de(r: &Revit) -> Ficha {
             .trabajo_compartido
             .as_deref()
             .is_some_and(|t| !t.trim().is_empty() && !t.eq_ignore_ascii_case("not enabled"));
-    let miniatura = match r.miniatura() {
-        Ok(m) => m.map(|m| m.png).filter(|p| !p.is_empty()),
-        Err(e) => {
-            tracing::debug!(%e, "revit: sin miniatura");
-            None
-        }
-    };
     Ficha {
         version: info.version,
         build: info.build.clone(),
@@ -120,7 +113,6 @@ pub fn ficha_de(r: &Revit) -> Ficha {
         categoria,
         proyecto,
         compartido,
-        miniatura,
     }
 }
 

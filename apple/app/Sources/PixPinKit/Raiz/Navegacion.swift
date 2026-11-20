@@ -272,6 +272,10 @@ public final class Navegacion: ObservableObject {
     /// al reproductor, lo demas a Vista Rapida.
     public func abrirFichero(_ url: URL, titulo: String? = nil, chat: String? = nil, mensaje: MensajeChat? = nil) {
         let nombre = titulo ?? url.lastPathComponent
+        // Un ZIP, como mini carpeta (Windows ac6e6d85, Android 0.236, Mac f5c2f63).
+        if url.isFileURL, esZip(nombre: url.lastPathComponent), let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {
+            return CarpetaZip.abrir(url, nucleo: nucleo)
+        }
         switch TipoDeFichero(url) {
         case .plano: abrir(.plano(url: url, titulo: nombre))
         case .modelo3d: abrir(.modelo3d(url: url, titulo: nombre))

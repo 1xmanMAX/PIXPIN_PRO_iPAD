@@ -307,6 +307,33 @@ pub fn ancho_ajustado(pedido: i32, ancho_ventana: u32, escala_por_cien: u32) -> 
     pedido.clamp(e(LISTA_MINIMA), e(LISTA_MAXIMA).min(tope)) as u32
 }
 
+/// **La lista como quedo la ultima vez** (Android `9e77c27c`: los dos
+/// paneles recuerdan su proporcion): `por_mil` del ancho de la ventana (0:
+/// plegada), sujeto a los topes de [`ancho_ajustado`]. Sin nada recordado,
+/// la de fabrica ([`ancho_inicial`]).
+pub fn ancho_recordado(por_mil: Option<u32>, ancho: u32, escala_por_cien: u32) -> u32 {
+    match por_mil {
+        None => ancho_inicial(ancho, escala_por_cien),
+        Some(0) => ancho_ajustado(0, ancho, escala_por_cien),
+        Some(p) => {
+            let pedido = (u64::from(ancho) * u64::from(p.min(1_000)) / 1_000) as i32;
+            // Lo recordado nunca pliega por quedar estrecho en una ventana
+            // mas pequena: plegar es solo lo que se pidio.
+            let minimo = (LISTA_MINIMA * escala_por_cien / 100) as i32;
+            ancho_ajustado(pedido.max(minimo), ancho, escala_por_cien)
+        }
+    }
+}
+
+/// Lo que se recuerda de la lista: su ancho en milesimas del de la ventana
+/// (0 si esta plegada).
+pub fn por_mil_de_la_lista(ancho_lista: u32, ancho: u32, escala_por_cien: u32) -> u32 {
+    if ancho_lista <= LISTA_PLEGADA * escala_por_cien / 100 || ancho == 0 {
+        return 0;
+    }
+    (u64::from(ancho_lista) * 1_000 / u64::from(ancho)).min(1_000) as u32
+}
+
 impl Disposicion {
     /// Reparte una ventana de `ancho` x `alto` (fisicos) con la lista al
     /// ancho `ancho_lista`. `vista` solo manda cuando hay una sola columna.
@@ -885,6 +912,26 @@ mod pruebas {
         assert_eq!(ancho_inicial(3000, 100), LISTA_MAXIMA);
         // Y escala con el DPI.
         assert_eq!(ancho_inicial(2800, 200), 1000);
+    }
+
+    #[test]
+    fn la_lista_vuelve_con_la_proporcion_que_tenia() {
+        // Sin nada recordado, la de fabrica.
+        assert_eq!(ancho_recordado(None, 1400, 100), ancho_inicial(1400, 100));
+        // Lo que se dejo, en la misma ventana, vuelve igual.
+        let p = por_mil_de_la_lista(420, 1400, 100);
+        assert_eq!(p, 300);
+        assert_eq!(ancho_recordado(Some(p), 1400, 100), 420);
+        // En otra ventana, la misma proporcion, dentro de los topes.
+        assert_eq!(ancho_recordado(Some(p), 1600, 100), 480);
+        assert_eq!(ancho_recordado(Some(p), 700, 100), LISTA_MINIMA);
+        assert_eq!(ancho_recordado(Some(900), 1400, 100), LISTA_MAXIMA);
+        // Plegada, plegada.
+        assert_eq!(por_mil_de_la_lista(LISTA_PLEGADA, 1400, 100), 0);
+        assert_eq!(ancho_recordado(Some(0), 1400, 100), LISTA_PLEGADA);
+        // Y con el DPI.
+        assert_eq!(por_mil_de_la_lista(2 * LISTA_PLEGADA, 2800, 200), 0);
+        assert_eq!(ancho_recordado(Some(300), 2800, 200), 840);
     }
 
     #[test]
@@ -1947,6 +1994,45 @@ pub const COMENTAR_TOPE: u32 = 80;
 /// Y desde donde soltar ya comenta.
 pub const COMENTAR_GATILLO: u32 = 50;
 
+/// **Lo mas inclinado** (en grados sobre la horizontal) que puede ir el
+/// gesto para ser comentar (Android `GestoDeResponder`, `12165e09`; el dueno:
+/// «al hacer scroll, de vez en cuando se confunde con responder; deberia
+/// diferenciar por el angulo del gesto»).
+pub const COMENTAR_ANGULO_MAXIMO: f64 = 25.0;
+/// Lo que hay que recorrer antes de decidir que es el gesto: hasta ahi es un
+/// toque (el `touchSlop` del movil).
+pub const COMENTAR_ARRANQUE: u32 = 8;
+
+/// Que es el gesto que empezo sobre una burbuja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GestoDeLaBurbuja {
+    /// Aun no se ha movido lo bastante: si se suelta, es un toque.
+    AunNo,
+    /// Casi horizontal y hacia la derecha: la burbuja sigue al raton.
+    Comentar,
+    /// Hacia otro lado (o muy inclinado): no es comentar ni un toque, y la
+    /// burbuja no se mueve. Una vez decidido no cambia a mitad.
+    NoEs,
+}
+
+/// **Que es el gesto** con lo recorrido desde que se pulso (`dx`, `dy`):
+/// antes de [`COMENTAR_ARRANQUE`], aun no se sabe; despues, comentar solo si
+/// va a la derecha (aqui las burbujas van pegadas a la izquierda) y como
+/// mucho [`COMENTAR_ANGULO_MAXIMO`] sobre la horizontal.
+pub fn decidir_gesto_de_la_burbuja(dx: i32, dy: i32, escala_por_cien: u32) -> GestoDeLaBurbuja {
+    let arranque = f64::from(COMENTAR_ARRANQUE * escala_por_cien / 100);
+    let (x, y) = (f64::from(dx), f64::from(dy));
+    if x * x + y * y < arranque * arranque {
+        return GestoDeLaBurbuja::AunNo;
+    }
+    let pendiente = COMENTAR_ANGULO_MAXIMO.to_radians().tan();
+    if dx > 0 && y.abs() <= x * pendiente {
+        GestoDeLaBurbuja::Comentar
+    } else {
+        GestoDeLaBurbuja::NoEs
+    }
+}
+
 /// Lo que se corre la burbuja habiendo arrastrado `dx` desde donde se agarro.
 /// Nunca a la izquierda, y nunca mas alla del tope: pasado el tope deja de
 /// seguir al raton, que es lo que avisa de que ya esta sin mirar nada.
@@ -2059,6 +2145,27 @@ mod pruebas_buscar {
         assert_eq!(corrimiento_de_comentar(-40, 100), 0);
         // Y escala con el DPI.
         assert_eq!(corrimiento_de_comentar(400, 200), 2 * COMENTAR_TOPE as i32);
+    }
+
+    #[test]
+    fn comentar_solo_con_un_gesto_casi_horizontal_a_la_derecha() {
+        use GestoDeLaBurbuja::*;
+        // Antes del arranque aun no se sabe (un toque con temblor).
+        assert_eq!(decidir_gesto_de_la_burbuja(5, -3, 100), AunNo);
+        assert_eq!(decidir_gesto_de_la_burbuja(0, 0, 100), AunNo);
+        // Casi horizontal a la derecha: comentar (~21 grados).
+        assert_eq!(decidir_gesto_de_la_burbuja(40, 0, 100), Comentar);
+        assert_eq!(decidir_gesto_de_la_burbuja(40, 15, 100), Comentar);
+        assert_eq!(decidir_gesto_de_la_burbuja(40, -15, 100), Comentar);
+        // Un desplazamiento algo torcido no lo es (~56 y 45 grados).
+        assert_eq!(decidir_gesto_de_la_burbuja(20, 30, 100), NoEs);
+        assert_eq!(decidir_gesto_de_la_burbuja(30, -30, 100), NoEs);
+        assert_eq!(decidir_gesto_de_la_burbuja(0, 40, 100), NoEs);
+        // Hacia el otro lado, nunca.
+        assert_eq!(decidir_gesto_de_la_burbuja(-40, 0, 100), NoEs);
+        // El arranque escala con el DPI.
+        assert_eq!(decidir_gesto_de_la_burbuja(12, 0, 200), AunNo);
+        assert_eq!(decidir_gesto_de_la_burbuja(16, 0, 200), Comentar);
     }
 
     #[test]

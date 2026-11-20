@@ -38,7 +38,7 @@ use pindesk_motor2d::exportar_svg::{self, Incrustada, OpcionesSvg};
 use pindesk_motor2d::pintado::Orden;
 use pindesk_proyecto::almacen::{self, Indice};
 use pindesk_proyecto::carpeta_de_paginas::Carpeta;
-use pindesk_proyecto::clase::Marcador;
+use pindesk_proyecto::clase::{self, Marcador};
 use pindesk_proyecto::clase_exportar::{self as ce, ClaseParaExportar, Fila, Medio, Rotulos};
 use pindesk_proyecto::cuaderno::{self, Mensaje};
 
@@ -98,6 +98,11 @@ pub struct GrabacionParaCompartir {
     pub originales: Vec<String>,
     /// El mazo de Anki (`PinDesk::<proyecto>`).
     pub mazo: String,
+    /// **Lo de Jev de la nota** (lo importante, los temas y el acta en
+    /// vivo), en JSON con las claves del `resto` (Windows lo lleva en la
+    /// pagina: las chapitas, los temas tratados y el acta). Vacio: nada.
+    #[uniffi(default = "")]
+    pub jev: String,
 }
 
 /// Las fotos de las hojas: el `id_objeto` de cada imagen y su fichero.
@@ -163,7 +168,12 @@ impl GrabacionParaCompartir {
                 .map(|r| texto_de(&r))
                 .collect(),
             mazo,
+            jev: String::new(),
         }
+    }
+
+    fn resto_de_jev(&self) -> Option<serde_json::Map<String, serde_json::Value>> {
+        serde_json::from_str(&self.jev).ok()
     }
 
     /// Lo del nucleo comun, para sacar cada formato.
@@ -193,11 +203,20 @@ impl GrabacionParaCompartir {
                 })
                 .collect(),
             adjuntos: self.adjuntos.iter().map(PathBuf::from).collect(),
-            // Lo de Jev (lo importante, los temas y el acta en vivo) no
-            // viaja en la grabacion compartida.
-            importantes: Vec::new(),
-            temas: Vec::new(),
-            acta: Default::default(),
+            // Lo de Jev (lo importante, los temas y el acta en vivo), de la
+            // nota (las chapitas, los temas y el acta de la pagina).
+            importantes: self
+                .resto_de_jev()
+                .and_then(|r| clase::importantes_de(&r))
+                .unwrap_or_default(),
+            temas: self
+                .resto_de_jev()
+                .map(|r| pindesk_proyecto::temas::temas_de(&r))
+                .unwrap_or_default(),
+            acta: self
+                .resto_de_jev()
+                .map(|r| pindesk_proyecto::acta_viva::de(&r))
+                .unwrap_or_default(),
         }
     }
 }
@@ -827,11 +846,31 @@ impl Nucleo {
             .buscar(&chat)
             .map(|f| f.nombre.clone())
             .unwrap_or_default();
-        Ok(Some(GrabacionParaCompartir::de(
-            &datos,
-            voz.cuando,
-            crate::anki::mazo_de(&nombre),
-        )))
+        let mut g = GrabacionParaCompartir::de(&datos, voz.cuando, crate::anki::mazo_de(&nombre));
+        // Lo de Jev viaja en la pagina (Windows `compartir/clase.rs`).
+        let jev: serde_json::Map<String, serde_json::Value> = voz
+            .resto
+            .iter()
+            .filter(|(k, _)| {
+                matches!(
+                    k.as_str(),
+                    "importantes"
+                        | "importantesDe"
+                        | "temas"
+                        | "temasLista"
+                        | "decisiones"
+                        | "preguntasAbiertas"
+                        | "tiempoPorTema"
+                        | "propuestas"
+                        | "cambiosDeUrgencia"
+                )
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if !jev.is_empty() {
+            g.jev = serde_json::Value::Object(jev).to_string();
+        }
+        Ok(Some(g))
     }
 }
 

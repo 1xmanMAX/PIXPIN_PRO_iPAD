@@ -54,6 +54,9 @@ pindesk-sistema = { version = "0.1.0", path = "../pindesk-sistema" }
 pindesk-store = { version = "0.1.0", path = "../pindesk-store" }
 pindesk-lecciones = { version = "0.1.0", path = "../pindesk-lecciones" }
 pindesk-ia = { version = "0.1.0", path = "../pindesk-ia" }
+# El agente de la pildora (Windows 0.23.1): lo comun al instante, los nombres
+# sin erratas y pocas acciones por vuelta con el modelo.
+pindesk-agente = { path = "../pindesk-agente" }
 # Lo que se entiende al escribir una tarea (#etiquetas, urgencia, hora).
 pindesk-frase = { path = "../pindesk-frase" }
 # El timeline (`momentos.jsonl`), el mismo crate que Windows.

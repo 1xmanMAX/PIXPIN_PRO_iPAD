@@ -719,6 +719,76 @@ pub fn para_el_pedido(pedido: &str, con_imagen: bool) -> Vec<Herramienta> {
     elegidas
 }
 
+/// **Las de un turno con la nube** (17-nov-2026): Claude y DeepSeek ya no
+/// reciben el catalogo entero (~140; DeepSeek admite 128 y a Claude tantas
+/// lo hacen ir lento), sino las que vienen a cuento y `mas_acciones`
+/// ([`crate::mas_acciones`]) para traer las demas. `todas` es el catalogo
+/// YA FILTRADO por la app (edicion, servidor, navegador, manejar la app):
+/// solo se elige de ahi, asi que lo que no se ofrece no sale ni nombrado.
+///
+/// Siempre: las de crear archivos, `calcular`, la ayuda y buscar en sus
+/// cosas. El lienzo (dibujar, editar, SVG, graficas y plantillas) si el
+/// pedido es del lienzo, trae una imagen o no encaja con ninguna de la app
+/// (lo que no se sabe que es, al lienzo, como antes). De la app, las que
+/// encajan por sus claves, y las de documentos con algo adjunto o
+/// nombrandolos. Nunca mas de `TOPE - RESERVA` con `mas_acciones`.
+pub fn para_la_nube(
+    pedido: &str,
+    con_imagen: bool,
+    con_adjuntos: bool,
+    todas: &[Herramienta],
+) -> Vec<Herramienta> {
+    let q = normalizar(pedido);
+    let palabras: Vec<&str> = q
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .collect();
+    let documentos = con_adjuntos || habla_de_documentos(&palabras);
+    // Las de la app que encajan.
+    let de_la_app = |n: &str| crate::acciones::por_nombre(n);
+    let encaja_app = |n: &str| {
+        de_la_app(n).is_some_and(|a| {
+            puntuar(a.claves, &q, &palabras) >= 2
+                || (documentos && crate::acciones_documentos::es_de_documentos(n))
+                || (con_imagen && n == crate::hoja::NOMBRE)
+        })
+    };
+    let alguna_app = todas.iter().any(|h| encaja_app(&h.nombre));
+    let lienzo = con_imagen || !alguna_app || crate::edicion::viene_a_cuento(pedido);
+    let elegidas: Vec<Herramienta> = todas
+        .iter()
+        .filter(|h| {
+            let n = h.nombre.as_str();
+            if n == crate::mas_acciones::NOMBRE {
+                return false;
+            }
+            if crate::artefactos::es_artefacto(n)
+                || [
+                    AYUDA,
+                    crate::documentos::BUSCAR,
+                    crate::herramientas::CALCULAR,
+                ]
+                .contains(&n)
+            {
+                return true;
+            }
+            if de_la_app(n).is_some() {
+                return encaja_app(n);
+            }
+            // Lo demas es del lienzo: las propias, las de editar y el SVG.
+            lienzo
+                || puntuar(claves_base(n), &q, &palabras) >= 2
+                || crate::edicion::fila(n).is_some_and(|f| puntuar(f.claves, &q, &palabras) >= 2)
+        })
+        .cloned()
+        .collect();
+    crate::mas_acciones::con_mas(
+        elegidas,
+        todas,
+        crate::mas_acciones::TOPE - crate::mas_acciones::RESERVA,
+    )
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -1193,5 +1263,98 @@ mod pruebas {
                 .any(|x| x == crate::edicion::SELECCIONAR)
         );
         assert!(!pide_reescribir_textos("dibuja un circulo rojo"));
+    }
+
+    /// **Nunca mas de 128 con la nube** (DeepSeek documenta ese tope), para
+    /// cualquier pedido: vacio, una charla, cada tipo de pedido y uno con
+    /// TODAS las claves de la app a la vez (el peor caso). Y lo filtrado no
+    /// sale, ni elegido ni nombrado en `mas_acciones`.
+    #[test]
+    fn con_la_nube_nunca_mas_de_128_y_lo_filtrado_no_sale() {
+        use crate::mas_acciones::{NOMBRE, RESERVA, TOPE, ampliar};
+        let todas = crate::herramientas::catalogo();
+        assert!(todas.len() > 100, "el catalogo tiene {}", todas.len());
+        let mut todas_las_claves: Vec<&str> = Vec::new();
+        for a in crate::acciones::todas() {
+            todas_las_claves.extend(a.claves);
+        }
+        for f in crate::edicion::filas() {
+            todas_las_claves.extend(f.claves);
+        }
+        let peor = todas_las_claves.join(" ");
+        let pedidos = [
+            "",
+            "hola",
+            "dibuja una casa con tres ventanas",
+            "apunta comprar pan mañana a las 9",
+            "abre el pdf del presupuesto y resalta el total",
+            "busca en la web el horario de la biblioteca",
+            "resume este documento",
+            peor.as_str(),
+        ];
+        for pedido in pedidos {
+            for (img, adj) in [(false, false), (true, false), (false, true), (true, true)] {
+                let v = para_la_nube(pedido, img, adj, &todas);
+                assert!(v.len() <= TOPE - RESERVA, "{pedido:?}: {}", v.len());
+                // Sin repetidas, y todas del catalogo (o `mas_acciones`).
+                let mut vistos = std::collections::HashSet::new();
+                for h in &v {
+                    assert!(vistos.insert(h.nombre.clone()), "repetida {}", h.nombre);
+                    assert!(h.nombre == NOMBRE || todas.iter().any(|t| t.nombre == h.nombre));
+                }
+                // Pedir mas tampoco pasa del tope.
+                let (mas, _) = ampliar(&v, &todas, &[]);
+                assert!(mas.len() <= TOPE, "{pedido:?}: {}", mas.len());
+            }
+        }
+        // Un pedido de tareas no lleva el lienzo entero, y si `mas_acciones`.
+        let v = para_la_nube("apunta comprar pan mañana a las 9", false, false, &todas);
+        assert!(
+            v.iter().any(|h| h.nombre == "anadir_tarea"),
+            "{:?}",
+            v.iter().map(|h| &h.nombre).collect::<Vec<_>>()
+        );
+        assert!(!v.iter().any(|h| h.nombre == DIBUJAR));
+        assert!(v.len() < todas.len() / 2, "{}", v.len());
+        assert_eq!(v.last().unwrap().nombre, NOMBRE);
+        // El lienzo, al pedir dibujar.
+        let v = para_la_nube("dibuja una casa", false, false, &todas);
+        assert!(v.iter().any(|h| h.nombre == DIBUJAR));
+        // **Los filtros**: lo que la app quito (aqui, las del navegador y las
+        // de manejar la app) no sale ni nombrado.
+        let filtradas: Vec<Herramienta> = todas
+            .iter()
+            .filter(|h| {
+                !crate::navegar::es_de_navegar(&h.nombre) && !crate::la_app::es_de_la_app(&h.nombre)
+            })
+            .cloned()
+            .collect();
+        assert!(filtradas.len() < todas.len());
+        let v = para_la_nube(
+            "navega a la web de la tienda y abre la pantalla de ajustes",
+            false,
+            false,
+            &filtradas,
+        );
+        let (mas, _) = ampliar(&v, &filtradas, &[]);
+        for lista in [&v, &mas] {
+            for h in lista.iter() {
+                assert!(!crate::navegar::es_de_navegar(&h.nombre), "{}", h.nombre);
+                assert!(!crate::la_app::es_de_la_app(&h.nombre), "{}", h.nombre);
+                if h.nombre == NOMBRE {
+                    for quitada in todas
+                        .iter()
+                        .filter(|t| !filtradas.iter().any(|f| f.nombre == t.nombre))
+                    {
+                        assert!(
+                            !h.descripcion.contains(&format!(" {},", quitada.nombre))
+                                && !h.descripcion.contains(&format!(" {}.", quitada.nombre)),
+                            "mas_acciones nombra {}",
+                            quitada.nombre
+                        );
+                    }
+                }
+            }
+        }
     }
 }

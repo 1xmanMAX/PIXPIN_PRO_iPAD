@@ -14,6 +14,8 @@ pub mod ajustes;
 pub mod aurora;
 pub mod barra;
 pub mod barra_marcar;
+/// Las barras se apartan mientras se mueve la vista, mirando (Android `aLaVista`).
+pub mod barras_al_mover;
 /// El buscador de los ajustes: sin tildes, en plural, con erratas y sinonimos (Android 0.215).
 pub mod buscador_ajustes;
 /// Buscar dentro de todos los chats desde el buscador de la lista.
@@ -33,10 +35,15 @@ pub mod cursor_dibujado;
 pub mod desliz;
 /// El boton ☀/☾ redondo de las cabeceras, como el del movil.
 pub mod dia_noche;
+/// El lenguaje de los dialogos pintados: medidas, colores y estados de los botones.
+pub mod dialogo;
 /// Donde se dejo cada chat y lo que queda sin ver debajo (el «↓»).
 pub mod donde_se_dejo;
 /// Acercar y mover una imagen en su caja, como en un lienzo.
 pub mod encuadre;
+/// La ventana de entrar y la hoja «Función Pro»: medidas, colores, botones,
+/// los seis cuadros del codigo y el circulo de espera.
+pub mod entrar;
 /// Los puntitos del estado de Claude, DeepSeek y Jev junto a sincronizar.
 pub mod estado_ia;
 pub mod evento_anotador;
@@ -57,6 +64,8 @@ pub mod hojita;
 pub mod info;
 /// El interruptor Chat · Funciones de la barra del chat.
 pub mod interruptor;
+/// El logo del tipo de un archivo: la «R» de Revit, la «A» de AutoCAD... (15-nov-2026).
+pub mod logo_de_tipo;
 pub mod lupa;
 /// Las hojas de Office pintadas una vez a un mapa: claves, validez y cache.
 pub mod mapas_de_hojas;
@@ -69,6 +78,8 @@ pub mod nota_rica;
 pub mod overlay;
 pub mod panel;
 pub mod panel_lateral;
+/// Lo puro del dialogo de la contrasena de un archivo: el campo, el foco y donde va cada cosa.
+pub mod pedir_clave;
 /// Las pegatinas de comentario en la pantalla (3-nov-2026).
 pub mod pegatinas;
 /// Hasta cuando puede dormir un bucle: el primero de sus plazos.
@@ -83,11 +94,17 @@ pub mod riel_a_la_vista;
 pub mod riel_marcas;
 /// Las cuentas del selector de color: HSV, codigos, contraste y recientes.
 pub mod selector_color;
+/// Donde cae lo que se arrastra a un cuaderno del chat (el hueco o un
+/// subcuaderno) y su raya de insercion.
+pub mod soltar_en_cuaderno;
 pub mod tabla;
 /// Lo que no se mueve bajo el raton en Tareas: lo recien tachado y el orden.
 pub mod tareas_quietas;
 /// Una lista de tareas en la burbuja del chat, como en el movil: sus tareas con casilla.
 pub mod tarjeta_de_tareas;
+/// Que la captura nunca deje la app parada: el presupuesto para congelar y el
+/// vigia del overlay.
+pub mod vigia_captura;
 /// La figura en grande en la ventana de las figuras: el reparto, la rueda y el aumento.
 pub mod vista_figura;
 /// Las vistas de la ventana de Tareas: Tarjetas, Kanban y Horario.

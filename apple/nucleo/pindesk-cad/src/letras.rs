@@ -319,9 +319,38 @@ pub fn convertir_con_letras(
     entrada: &Path,
     carpeta: Option<PathBuf>,
 ) -> Result<crate::modelo::Modelo, String> {
+    convertir_con_letras_y_civil(entrada, carpeta).map(|(m, _)| m)
+}
+
+/// Como [`convertir_con_letras`], y con lo de Civil 3D del plano (lo que va
+/// a su lado en la cache, [`crate::civil`]).
+pub fn convertir_con_letras_y_civil(
+    entrada: &Path,
+    carpeta: Option<PathBuf>,
+) -> Result<(crate::modelo::Modelo, Option<crate::civil::LoCivil>), String> {
     poner_carpeta(carpeta);
     sacar_lo_que_falta();
-    let (mut modelo, _) = crate::convertir::convertir_fichero(entrada)?;
+    let (mut modelo, _, civil) = crate::convertir::convertir_fichero_con_civil(entrada)?;
+    for f in sacar_lo_que_falta() {
+        modelo
+            .sin_dibujar
+            .push((format!("{FUENTE_QUE_FALTA}{f}"), 1));
+    }
+    Ok((modelo, civil))
+}
+
+/// **La presentacion `n` del plano** (Android 0.237, [`crate::presentaciones`])
+/// con las letras del usuario, como [`convertir_con_letras`]: en las
+/// coordenadas del papel y con las presentaciones del plano en
+/// [`crate::modelo::Modelo::presentaciones`].
+pub fn convertir_presentacion_con_letras(
+    entrada: &Path,
+    carpeta: Option<PathBuf>,
+    n: usize,
+) -> Result<crate::modelo::Modelo, String> {
+    poner_carpeta(carpeta);
+    sacar_lo_que_falta();
+    let (mut modelo, _) = crate::presentaciones::convertir_fichero(entrada, n)?;
     for f in sacar_lo_que_falta() {
         modelo
             .sin_dibujar

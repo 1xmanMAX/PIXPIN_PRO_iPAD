@@ -158,7 +158,12 @@ pub(crate) fn lo_importante_de(m: &Mensaje) -> LoImportante {
         cuantos: TipoImportante::TODOS
             .into_iter()
             .filter_map(|t| {
-                let n = v.iter().filter(|i| i.tipo == t).map(|i| i.ms).collect::<BTreeSet<_>>().len();
+                let n = v
+                    .iter()
+                    .filter(|i| i.tipo == t)
+                    .map(|i| i.ms)
+                    .collect::<BTreeSet<_>>()
+                    .len();
                 (n > 0).then(|| CuantosImportantes {
                     tipo: t.id().into(),
                     color: color_de(t),
@@ -174,7 +179,7 @@ pub(crate) fn lo_importante_de(m: &Mensaje) -> LoImportante {
 }
 
 impl Nucleo {
-    fn nota_de_voz(&self, chat: &str, voz: &str) -> Result<Mensaje, ErrorNucleo> {
+    pub(crate) fn nota_de_voz(&self, chat: &str, voz: &str) -> Result<Mensaje, ErrorNucleo> {
         validar_chat(chat)?;
         cuaderno::Cuaderno::leer_de(&almacen::carpeta(self.ruta(), chat))?
             .mensajes
@@ -186,7 +191,7 @@ impl Nucleo {
     }
 
     /// Cambia la nota en el cuaderno, con la cache del chat tomada.
-    fn cambiar_nota_de_voz(
+    pub(crate) fn cambiar_nota_de_voz(
         &self,
         chat: &str,
         voz: &str,
@@ -206,7 +211,11 @@ impl Nucleo {
 impl Nucleo {
     /// **Lo importante de la nota de voz** `voz` de `chat` (lo guardado y si
     /// Jev la esta mirando).
-    pub fn jev_lo_importante(&self, chat: String, voz: String) -> Result<LoImportante, ErrorNucleo> {
+    pub fn jev_lo_importante(
+        &self,
+        chat: String,
+        voz: String,
+    ) -> Result<LoImportante, ErrorNucleo> {
         Ok(lo_importante_de(&self.nota_de_voz(&chat, &voz)?))
     }
 
@@ -214,7 +223,12 @@ impl Nucleo {
     /// esta encendida y la nota aun no se miro (`forzar`: aunque ya se
     /// mirara, tras volver a pasarla a texto). Bloquea (unos segundos por
     /// clase): Swift lo llama en segundo plano. Devuelve si se escribio.
-    pub fn jev_buscar_lo_importante(&self, chat: String, voz: String, forzar: bool) -> Result<bool, ErrorNucleo> {
+    pub fn jev_buscar_lo_importante(
+        &self,
+        chat: String,
+        voz: String,
+        forzar: bool,
+    ) -> Result<bool, ErrorNucleo> {
         let Some(cliente) = super::para(self.ruta(), Funcion::Reunion) else {
             return Ok(false);
         };
@@ -229,7 +243,12 @@ impl Nucleo {
         if !con_en_marcha(|s| s.insert(voz.clone())) {
             return Ok(false);
         }
-        let hallado = jr::buscar(&cliente, &crate::anki::titulo_de_audio(&m), &renglones, A_LA_VEZ);
+        let hallado = jr::buscar(
+            &cliente,
+            &crate::anki::titulo_de_audio(&m),
+            &renglones,
+            A_LA_VEZ,
+        );
         let r = match hallado {
             Ok((hallado, modelo)) => {
                 let v: Vec<Importante> = hallado.iter().map(a_guardar).collect();
@@ -241,7 +260,9 @@ impl Nucleo {
                 })
                 .map(|_| puesto)
             }
-            Err(e) => Err(ErrorNucleo::Asistente { detalle: e.to_string() }),
+            Err(e) => Err(ErrorNucleo::Asistente {
+                detalle: e.to_string(),
+            }),
         };
         con_en_marcha(|s| s.remove(&voz));
         r
@@ -250,7 +271,12 @@ impl Nucleo {
     /// **Apunta en el Inbox de Tareas** las tareas halladas en la nota que
     /// aun no se apuntaron (con su clase y su minuto en la nota) y las marca
     /// (`enTareas`). Devuelve cuantas.
-    pub fn jev_importantes_a_tareas(&self, chat: String, voz: String, desfase_ms: i64) -> Result<u32, ErrorNucleo> {
+    pub fn jev_importantes_a_tareas(
+        &self,
+        chat: String,
+        voz: String,
+        desfase_ms: i64,
+    ) -> Result<u32, ErrorNucleo> {
         let m = self.nota_de_voz(&chat, &voz)?;
         let pendientes: Vec<i64> = clase::importantes_de(&m.resto)
             .unwrap_or_default()
@@ -268,12 +294,17 @@ impl Nucleo {
             let Some(r) = renglones.iter().find(|r| r.ms == Some(ms)) else {
                 continue;
             };
-            if self.apuntar_tarea(texto_de_tarea(&r.texto, &titulo, ms), desfase_ms).is_ok() {
+            if self
+                .apuntar_tarea(texto_de_tarea(&r.texto, &titulo, ms), desfase_ms)
+                .is_ok()
+            {
                 hechas.push(ms);
             }
         }
         if !hechas.is_empty() {
-            self.cambiar_nota_de_voz(&chat, &voz, |n| clase::marcar_en_tareas(&mut n.resto, &hechas))?;
+            self.cambiar_nota_de_voz(&chat, &voz, |n| {
+                clase::marcar_en_tareas(&mut n.resto, &hechas)
+            })?;
         }
         Ok(hechas.len() as u32)
     }
@@ -295,14 +326,23 @@ mod pruebas {
 
     #[test]
     fn la_tarea_lleva_de_que_clase_y_que_minuto() {
-        let t = texto_de_tarea("Para el lunes   resuelvan los ejercicios del 1 al 5.", "Cálculo I", 65_000);
-        assert_eq!(t, "Para el lunes resuelvan los ejercicios del 1 al 5. 💬 🎙 Cálculo I ⏱ 1:05");
+        let t = texto_de_tarea(
+            "Para el lunes   resuelvan los ejercicios del 1 al 5.",
+            "Cálculo I",
+            65_000,
+        );
+        assert_eq!(
+            t,
+            "Para el lunes resuelvan los ejercicios del 1 al 5. 💬 🎙 Cálculo I ⏱ 1:05"
+        );
         assert!(texto_de_tarea(&"palabra ".repeat(60), "x", 0).contains('…'));
     }
 
     #[test]
     fn los_renglones_son_los_de_estudiar_la_clase() {
-        let m = nota("[0:00] Hola a todos.\n\n[1:05] Para el lunes resuelvan del 1 al 5.\n\n![foto](x.png)");
+        let m = nota(
+            "[0:00] Hola a todos.\n\n[1:05] Para el lunes resuelvan del 1 al 5.\n\n![foto](x.png)",
+        );
         let r = renglones_de(&m);
         assert_eq!(r.len(), 2);
         assert_eq!(r[1].ms, Some(65_000));
@@ -356,7 +396,10 @@ mod pruebas {
         let dir = std::env::temp_dir().join(format!("pixpin-jev-reunion-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let n = Nucleo::abrir(dir.display().to_string(), "Mac".into()).unwrap();
-        assert!(!n.jev_buscar_lo_importante("x".into(), "n1".into(), true).unwrap());
+        assert!(
+            !n.jev_buscar_lo_importante("x".into(), "n1".into(), true)
+                .unwrap()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

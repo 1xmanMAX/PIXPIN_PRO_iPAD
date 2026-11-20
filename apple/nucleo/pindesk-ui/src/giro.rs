@@ -11,6 +11,30 @@ pub const VUELTA_MS: u64 = 1000;
 /// suave y no le quita el procesador a la sincronizacion.
 pub const PASO_MS: u32 = 33;
 
+/// **Lo que se mueve para decir «en marcha», quieto** (18-nov-2026, Android
+/// 0.236 `d37af930`: «el circulito de "en marcha" quieto sin animaciones»):
+/// con el ahorro de las animaciones ([`crate::ahorro::Ahorro::ANIMACIONES`],
+/// que tambien pone el ahorro de bateria de Windows), el giro del boton de
+/// sincronizar, el circulito de espera y la barra sin total se pintan en una
+/// postura fija y no piden repintar. Antes daban cuatro pasos por segundo.
+pub fn quieto() -> bool {
+    quieto_con(crate::ahorro::actual())
+}
+
+/// Lo de [`quieto`] con el ahorro dado (lo puro).
+pub fn quieto_con(a: crate::ahorro::Ahorro) -> bool {
+    a.contiene(crate::ahorro::Ahorro::ANIMACIONES)
+}
+
+/// La fraccion de vuelta (de 0 a 1) de algo que gira con un periodo de
+/// `periodo_ms` a los `ms` de un reloj; quieto, siempre la misma.
+pub fn fase(ms: u128, periodo_ms: u128, quieto: bool) -> f32 {
+    if quieto || periodo_ms == 0 {
+        return 0.0;
+    }
+    (ms % periodo_ms) as f32 / periodo_ms as f32
+}
+
 /// Si gira y desde cuando (en ms de cualquier reloj que solo avance).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Giro {
@@ -53,6 +77,17 @@ impl Giro {
     pub fn ms_hasta(&self) -> Option<u32> {
         self.desde.map(|_| PASO_MS)
     }
+
+    /// [`Giro::angulo`], quieto si `quieto` ([`self::quieto`]): el icono como
+    /// siempre, sin dar vueltas.
+    pub fn angulo_con(&self, ahora: u64, quieto: bool) -> f32 {
+        if quieto { 0.0 } else { self.angulo(ahora) }
+    }
+
+    /// [`Giro::ms_hasta`], sin repintar si esta quieto.
+    pub fn ms_hasta_con(&self, quieto: bool) -> Option<u32> {
+        if quieto { None } else { self.ms_hasta() }
+    }
 }
 
 #[cfg(test)]
@@ -78,6 +113,27 @@ mod pruebas {
         // A la vuelta entera, de nuevo al principio.
         assert!(g.angulo(1000 + VUELTA_MS) < 1e-3);
         assert_eq!(g.ms_hasta(), Some(PASO_MS));
+    }
+
+    #[test]
+    fn sin_animaciones_se_queda_quieto_y_no_pide_repintar() {
+        use crate::ahorro::Ahorro;
+        assert!(quieto_con(Ahorro::ANIMACIONES));
+        assert!(quieto_con(Ahorro::TODO));
+        assert!(!quieto_con(Ahorro::NADA));
+        assert!(!quieto_con(Ahorro::DE_LIGERO), "Ligero no quita el giro");
+        let mut g = Giro::default();
+        g.poner(true, 0);
+        assert!(g.gira(), "sigue en marcha: solo no se mueve");
+        assert_eq!(g.angulo_con(VUELTA_MS / 4, true), 0.0);
+        assert_eq!(g.angulo_con(VUELTA_MS / 3, true), 0.0);
+        assert_eq!(g.ms_hasta_con(true), None);
+        assert!(g.angulo_con(VUELTA_MS / 4, false) > 0.0);
+        assert_eq!(g.ms_hasta_con(false), Some(PASO_MS));
+        // La fase del circulito y de la barra sin total.
+        assert_eq!(fase(300, 1200, false), 0.25);
+        assert_eq!(fase(300, 1200, true), 0.0);
+        assert_eq!(fase(900, 1200, true), 0.0);
     }
 
     #[test]

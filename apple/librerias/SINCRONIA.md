@@ -1,6 +1,6 @@
 # Las librerias de formatos, iguales en Windows y en Android
 
-Las cuatro librerias de `librerias/` son de PinDesk y viven **iguales** en los dos repositorios
+Las librerias de `librerias/` son de PinDesk y viven **iguales** en los dos repositorios
 (`PIXPIN_PRO_WINDOWS` y `PIXPIN_PRO_ANDROID`), cada una en su propio espacio de Cargo. Este fichero dice de que
 commit de cada lado sale la version de aqui y que tiene que copiar el otro lado para quedar igual.
 
@@ -231,3 +231,73 @@ git -C <repo del PC> archive <este commit> librerias/lector-rvt | tar -x -C <rep
 ```
 
 y apuntarlo en su `PROCEDENCIA.md`.
+
+## lector-cad de Android 0.236 (18-nov-2026, rama `a7-civil`)
+
+Windows estaba en `029dc6e` (lo de Android `5b3d5fe5`, 0.216.0) y no toco las librerias despues. Comparado con
+`git archive 5b3d5fe5 librerias` de Android: las cinco librerias eran iguales byte a byte (menos los `PROCEDENCIA.md`
+de Android, sus `librerias/lector-rvt/docs/` y el `teselar.rs.orig` que Windows guarda en lector-cad). Desde entonces
+Android (`origin/main` en `d37af930`) solo cambio **lector-cad**, en `6096a435`; `geometria-comun`, `lector-ifc`,
+`lector-rvt` y `lector-project` siguen iguales. El diff entra entero y sin conflictos:
+
+- **Civil 3D y la georreferencia** (`dwg/civil.rs`, `dwg/objetos.rs`, `dwg/mod.rs`, `modelo.rs`): el sistema de
+  coordenadas del `GEODATA` (el XML de CS-MAP: codigo, descripcion y datum) en `Dibujo::geo` y los puntos COGO del
+  `AECC_POINT_NODE` (numero, este, norte, cota) en `Dibujo::puntos_cogo`, con pruebas sobre un nodo sintetico que no
+  inventa puntos de lo roto. **Cambia la API**: `Dibujo` tiene dos campos mas (quien lo arme con un literal tiene que
+  ponerlos; en Windows nadie fuera de la libreria lo hace).
+- `diagnostico_objetos_dwg` (oculta, para investigar): la seccion de objetos y su mapa.
+
+Lo de Windows: **`cargo fmt`** (el codigo de Android no pasaba `cargo fmt --check` en su espacio) y tres arreglos de
+clippy 1.97 (el alias `dwg::SeccionObjetos` por `type_complexity`, `indexing_slicing` permitido en las pruebas de
+`civil.rs` como en las demas y los bits de una cabecera de prueba agrupados de cuatro en cuatro, el mismo numero).
+Pruebas, clippy (`--all-targets --all-features -D warnings`) y fmt de lector-cad: pasan.
+
+Como los puntos COGO ahora se dibujan, el plano leido cambia: la cache de planos del PC pasa a `l5`
+(`apps/pindesk/src/plano_cad.rs`), y al lado de cada plano leido va `<plano>.pxcad.civil.json`, con el mismo formato
+que el de Android (`civil_json` de `herramientas/pixpin-cad-android`; en Windows, `pindesk_cad::civil`).
+
+### Lo que tiene que copiar Android
+
+Solo el formato y los arreglos de clippy (el codigo hace lo mismo):
+
+```sh
+git -C <repo del PC> archive <este commit> librerias/lector-cad | tar -x -C <repo de Android>
+```
+
+y apuntarlo en su `PROCEDENCIA.md`.
+
+## lector-ecw y lector-cad de Android 0.237 (19-nov-2026, rama `a8-ecw`)
+
+Windows estaba en `3f8324e` (lo de Android `d37af930`, 0.236) y no toco las librerias despues. Android (`origin/main`
+en `7d4f1c34`, 0.237.0) trae una libreria nueva y cambia lector-cad; `geometria-comun`, `lector-ifc`, `lector-rvt` y
+`lector-project` siguen iguales.
+
+- **`lector-ecw`, nueva** (`c6938036`): el lector propio de ECW v1 y v2 (cabecera, piramide, georreferencia y
+  cualquier ventana a RGBA leyendo solo los bloques necesarios). Sin dependencias en el nucleo (la feature `jni` es
+  solo el puente de Android). Propietaria (`LicenseRef-PinDesk-Propietaria`, como las demas), escrita en sala limpia
+  a partir de una especificacion: ver su `PROCEDENCIA.md`, que viene con ella (no hay codigo de terceros; las pruebas
+  usan solo sinteticos). Copiada con `git archive 7d4f1c34 librerias/lector-ecw`.
+- **lector-cad** (`9039dcba`, las presentaciones): `Ventana::recorte` y `Ventana::capas_congeladas` (DXF 340 y 341, y
+  lo mismo del DWG) y `Presentacion::papel` con el `struct Papel` nuevo (lo de `AcDbPlotSettings`). Solo se lee mas;
+  **cambia la API** para quien arme una `Ventana` o una `Presentacion` con un literal (en Windows nadie fuera de la
+  libreria). El diff entra entero y sin conflictos sobre lo formateado de Windows.
+
+Lo de Windows: **`cargo fmt`** en lector-ecw (no pasaba `cargo fmt --check`; lector-cad si) y seis arreglos de clippy
+1.97 en lector-ecw: `question_mark` en `cabecera.rs` (`SUTM`), `unnecessary_lazy_evaluations` en `jni.rs`,
+`too_many_arguments` permitido en `ondicula::sintetizar` y `Ecw::leer_por_teselas`, y en las pruebas `sort_by_key`,
+`repeat_n`, un alias de tipo (`Forma` en `sinteticos.rs`) y `needless_range_loop` permitido en un bucle. El codigo
+hace lo mismo. Pruebas, clippy (`--all-targets --all-features -D warnings`) y fmt de lector-ecw y lector-cad: pasan.
+
+Windows enlaza lector-ecw por ruta en `crates/pindesk-cad` (las ortofotos ECW del plano, `ortofoto.rs`), sin la
+feature `jni`. Las presentaciones en Windows: `crates/pindesk-cad/src/presentaciones.rs` y `recorte.rs` (lo de
+`herramientas/pixpin-cad-android/src/` de Android, sobre el `convertir.rs` de Windows).
+
+### Lo que tiene que copiar Android
+
+Solo el formato y los arreglos de clippy de lector-ecw (el codigo hace lo mismo); lector-cad ya es igual:
+
+```sh
+git -C <repo del PC> archive <este commit> librerias/lector-ecw | tar -x -C <repo de Android>
+```
+
+y apuntarlo en su `PROCEDENCIA.md`; despues `cargo test` en `librerias/lector-ecw` (la `.so` no cambia de comportamiento).

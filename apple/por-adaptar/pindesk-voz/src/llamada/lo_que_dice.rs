@@ -57,7 +57,10 @@ pub fn a_medias(t: &str) -> bool {
     let Some(u) = p.last() else {
         return false;
     };
-    if FinDeTurno::pide_mas(limpio) || CONECTORES_EN.contains(&u.as_str()) {
+    if FinDeTurno::pide_mas(limpio)
+        || CONECTORES_EN.contains(&u.as_str())
+        || super::dichos_en_ingles::a_medias(&p)
+    {
         return true;
     }
     if p.len() >= 2 && Y.contains(&p[p.len() - 2].as_str()) && TRAS_Y.contains(&u.as_str()) {
@@ -138,6 +141,7 @@ pub fn es_enmienda(t: &str) -> bool {
     ENMIENDAS
         .iter()
         .any(|e| junto == *e || junto.starts_with(&format!("{e} ")))
+        || super::dichos_en_ingles::es_enmienda(&p)
 }
 
 /// **Une** lo dicho antes y lo de ahora en un solo pedido.
@@ -175,6 +179,9 @@ mod pruebas {
             "pon una tarea para el…",
             "search flights to Lima and",
             "pero",
+            // Mezclado (Android `49ee1085`).
+            "abre el chat de la obra and also",
+            "busca el plano in my",
         ] {
             assert!(a_medias(si), "{si}");
         }
@@ -199,6 +206,8 @@ mod pruebas {
             "no, desde Lima",
             "el viernes",
             "tomorrow",
+            "no wait, from Lima",
+            "better on Monday",
         ] {
             assert!(es_enmienda(si), "{si}");
         }

@@ -63,6 +63,20 @@ pub const PROPONER: &str = "proponer_cambios";
 /// **Filtrar lo de los chats** (Android `4ce6cbcb`, `AccionesDeFiltro`):
 /// por seccion, tipo de archivo, fechas dichas y un texto.
 pub const FILTRAR: &str = "filtrar_contenido";
+/// **Localizar sin ver** (Android `1ed2e144`, `Localizar`): el titulo, los
+/// encabezados, el parrafo N, la fecha, la firma o un texto de un PDF, con
+/// su pagina y su zona para anotarlo (sirve con DeepSeek, que no ve).
+pub const LOCALIZAR: &str = "localizar_en_documento";
+
+/// Lo que se localiza por su papel.
+pub const PAPELES: &[&str] = &[
+    "texto",
+    "titulo",
+    "encabezados",
+    "parrafo",
+    "fecha",
+    "firma",
+];
 
 /// Los tipos de [`FILTRAR`]: las secciones del chat y notas y listas.
 pub const TIPOS_DE_FILTRO: &[&str] = &[
@@ -475,6 +489,47 @@ pub const ACCIONES_DOCUMENTOS: &[Accion] = &[
                 Tipo::Texto,
                 false,
                 "el chat por su nombre; omitir: todos",
+            ),
+        ],
+        confirmar: None,
+        hecho: "Hecho.",
+    },
+    Accion {
+        herramienta: LOCALIZAR,
+        accion: LOCALIZAR,
+        descripcion: "Localiza en un PDF del chat (o el de delante) lo que nombra el usuario, sin capturas: un texto, o por su papel el título, los encabezados, el párrafo N, la fecha o la firma. Lee la capa de texto del PDF (o, si es escaneado, el OCR de la hoja) y da cada hallazgo con su página y su zona [x, y, ancho, alto] en fracciones: con eso, anotar_documento lo subraya, resalta o encierra exacto. Ejemplo: «subraya el título» → localizar_en_documento(que=titulo) y luego anotar_documento(tipo=subrayar, pagina=1, zona=[…]).",
+        categoria: Categoria::Notas,
+        claves: &[
+            "subraya el titulo",
+            "el titulo",
+            "los encabezados",
+            "el parrafo",
+            "la firma",
+            "la fecha",
+            "localiza",
+            "donde esta",
+        ],
+        fijos: "{}",
+        params: &[
+            p(
+                "que",
+                Tipo::Opciones(PAPELES),
+                true,
+                "qué se busca: un texto o su papel",
+            ),
+            p(
+                "texto",
+                Tipo::Texto,
+                false,
+                "con que=texto: lo que hay que encontrar, tal cual o un trozo",
+            ),
+            p("n", Tipo::Entero, false, "con que=parrafo: cuál, desde 1"),
+            p("archivo", Tipo::Texto, false, ARCHIVO),
+            p(
+                "pagina",
+                Tipo::Entero,
+                false,
+                "solo en esta página, desde 1",
             ),
         ],
         confirmar: None,

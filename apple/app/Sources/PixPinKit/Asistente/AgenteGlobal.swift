@@ -95,8 +95,11 @@ final class AgenteGlobal: ObservableObject {
         }
     }
 
-    /// **Lo pedido, al asistente**: al chat «Asistente» como un mensaje mas,
-    /// y su respuesta a la barra (y en voz alta).
+    /// **Lo pedido, al agente** (Windows 0.23.1, `pindesk_agente`): lo comun
+    /// al instante y sin modelo («abre el PDF Presupuesto», «crea una tarea
+    /// mañana a las 9»), los nombres sin erratas y lo demas con el modelo de
+    /// Ajustes, pocas acciones por vuelta. Lo que borra pregunta aqui. La
+    /// respuesta sale en la barra y, con «Contestar en voz alta», se dice.
     func enviar() {
         let pedido = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !pedido.isEmpty, !trabajando else { return }
@@ -108,29 +111,84 @@ final class AgenteGlobal: ObservableObject {
         estado = Lengua.t("agente-pensando")
         respuesta = ""
         texto = ""
-        Task {
-            defer { trabajando = false }
-            // El chat «Asistente» (lo crea si no esta).
-            let nucleo = almacen.nucleo
-            let ficha = try? await Task.detached { try nucleo.chatAsistente() }.value
-            await almacen.cargarChats()
-            guard let chat = ficha?.id, let m = await almacen.escribir(nota: pedido, en: chat) else {
-                estado = Lengua.t("agente-sin-asistente")
-                return
+        let nucleo = almacen.nucleo
+        let agente = self.agente ?? {
+            let manos = ManosDelAsistente(nucleo: nucleo, corte: CorteIa.nuevo()) { pregunta, responder in
+                AgenteGlobal.preguntar(pregunta, responder: responder)
             }
-            for t in AsistenteEnElChat.compartido.alEnviar([m], chat: chat, almacen: almacen) { await t.value }
-            await almacen.abrir(chat: chat)
-            let dicha = almacen.mensajes[chat]?.last(where: { $0.esDelAsistente })?.texto ?? ""
-            respuesta = dicha
+            let a = nucleo.agenteMac(app: manos, textos: Lengua.catalogo)
+            self.agente = a
+            return a
+        }()
+        let a = try? nucleo.ajustes()
+        let ajustes = AjustesIa(motor: a?.asistenteMotor ?? "", pensar: a?.asistentePensar,
+                                documentosALaNube: a?.asistenteDocumentosALaNube ?? "")
+        let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
+        let barra = BarraDelAgente(agente: self)
+        Task {
+            let f = await Task.detached(priority: .userInitiated) {
+                agente.pedir(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
+            }.value
+            trabajando = false
+            respuesta = f.texto
             estado = Lengua.t("agente-invitacion")
-            if enVozAlta, !dicha.isEmpty {
+            if enVozAlta, !f.texto.isEmpty {
                 estado = Lengua.t("agente-hablando")
-                let u = AVSpeechUtterance(string: VozAlta.paraDecir(dicha))
+                let u = AVSpeechUtterance(string: VozAlta.paraDecir(f.texto))
                 u.voice = VozAlta.voz(para: Lengua.locale.identifier, preferida: nil)
                 voz.speak(u)
             }
         }
     }
+
+    /// El agente (recuerda lo encontrado y lo hablado entre pedidos).
+    private var agente: AgenteMac?
+
+    /// «¿Borro el chat Prueba?» con «Sí» y «No», encima de la barra (en el
+    /// Mac un `NSAlert` que espera; aqui nada espera en el principal:
+    /// contesta llamando a `responder`).
+    static func preguntar(_ pregunta: String, responder: @escaping @MainActor (Bool) -> Void) {
+        CuadrosIPad.confirmar(pregunta, peligro: true, responder: responder)
+    }
+
+    /// Lo que va escribiendo el modelo, en la barra.
+    func paso(_ t: String) {
+        respuesta += t
+    }
+}
+
+/// **La barra, vista por el agente** (`PildoraMac`): pregunta en el
+/// principal y espera; lo que escribe el modelo va a la barra.
+final class BarraDelAgente: PildoraMac, @unchecked Sendable {
+    private weak var agente: AgenteGlobal?
+    init(agente: AgenteGlobal) { self.agente = agente }
+
+    /// El agente trabaja fuera del principal (`Task.detached`): aqui se
+    /// espera la respuesta del cuadro. En el principal no se puede esperar,
+    /// asi que alli es «No».
+    func confirmar(pregunta: String) -> Bool {
+        if Thread.isMainThread { return false }
+        let listo = DispatchSemaphore(value: 0)
+        let caja = CajaDeRespuesta()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                AgenteGlobal.preguntar(pregunta) { si in
+                    caja.si = si
+                    listo.signal()
+                }
+            }
+        }
+        listo.wait()
+        return caja.si
+    }
+
+    func paso(texto: String) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.agente?.paso(texto) }
+        }
+    }
+
+    func parado() -> Bool { false }
 }
 
 struct VistaAgenteGlobal: View {
@@ -194,12 +252,10 @@ struct VistaAgenteGlobal: View {
     }
 }
 
+// `VentanaQueDejaPasar` (la ventana que solo se queda los toques de lo que
+// pinta) es la de los avisos (`Avisos/CentroAvisos.swift`).
 
-/// Una ventana encima de todo que solo se queda los toques de lo que pinta
-/// (la barra); lo demas pasa a la app de debajo.
-final class VentanaQueDejaPasar: UIWindow {
-    override func hitTest(_ punto: CGPoint, with evento: UIEvent?) -> UIView? {
-        let v = super.hitTest(punto, with: evento)
-        return v === rootViewController?.view ? nil : v
-    }
+/// La respuesta del cuadro, de un hilo a otro (la guarda el semaforo).
+private final class CajaDeRespuesta: @unchecked Sendable {
+    var si = false
 }

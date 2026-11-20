@@ -276,7 +276,15 @@ const PALABRAS: [(&str, &[&str]); 6] = [
 /// **De que idioma es el texto**, por sus palabras mas corrientes
 /// (`VozAlta.idiomaDelTexto`). Un libro en ingles leido con la voz
 /// castellana no se entiende. Si la muestra no deja claro nada, `por_defecto`.
+///
+/// **Primero con whatlang** (Android `d13bb292`, con ML Kit:
+/// [`crate::idioma_del_texto`]): sabe unos setenta idiomas y no solo los de
+/// la lista de palabras; si no esta seguro, las palabras de siempre.
 pub fn idioma_del_texto(muestra: &str, por_defecto: &str) -> String {
+    let inicio: String = muestra.chars().take(3_000).collect();
+    if let Some(i) = crate::idioma_del_texto::identificar(&inicio) {
+        return i;
+    }
     let minus = muestra.to_lowercase();
     let palabras: Vec<&str> = minus
         .split(|c: char| !(c.is_alphabetic() || c == '\''))

@@ -78,6 +78,7 @@ pub mod nube;
 pub mod prioridad;
 pub mod protocolo;
 pub mod reintentos;
+pub mod turno;
 pub mod urgencias;
 pub mod valla;
 pub mod vuelta;

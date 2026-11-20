@@ -199,6 +199,28 @@ impl Almacen {
         &self.indice.grupos
     }
 
+    /// **Los pines abiertos que NO vuelven solos al arrancar** (15-nov-2026,
+    /// el usuario: «solo los que tenian grupo aparezcan al abrir la app»).
+    /// Con `solo_grupos` (lo de fabrica), todo pin abierto sin grupo; sin el,
+    /// ninguno. Los de un grupo oculto tampoco salen, pero esos se quedan
+    /// como estan: los devuelve el grupo desde la bandeja. En orden de id
+    /// (el mas nuevo, al final).
+    pub fn pines_que_no_vuelven_al_arrancar(&self, solo_grupos: bool) -> Vec<u64> {
+        if !solo_grupos {
+            return Vec::new();
+        }
+        let existe = |g: u32| self.indice.grupos.iter().any(|x| x.id == g);
+        let mut v: Vec<u64> = self
+            .indice
+            .entradas
+            .iter()
+            .filter(|e| e.pin.is_some() && !e.grupo.is_some_and(existe))
+            .map(|e| e.id)
+            .collect();
+        v.sort_unstable();
+        v
+    }
+
     pub fn grupo_de(&self, id_entrada: u64) -> Option<Grupo> {
         let g = self
             .indice
@@ -543,6 +565,31 @@ mod pruebas {
             brillo: 0,
             opacidad: 100,
         }
+    }
+
+    #[test]
+    fn al_arrancar_solo_vuelven_los_pines_de_un_grupo() {
+        let r = raiz("arrancar-grupos");
+        let mut a = Almacen::abrir(&r).unwrap();
+        let suelto = a.guardar_imagen(BYTES, "x", Some(pin())).unwrap();
+        let agrupado = a.guardar_imagen(BYTES, "x", Some(pin())).unwrap();
+        let cerrado = a.guardar_imagen(BYTES, "x", None).unwrap();
+        let otro_suelto = a.guardar_nota("hola", "x", Some(pin())).unwrap();
+        a.poner_grupo(agrupado, Some(ColorGrupo::por_indice(0).unwrap()))
+            .unwrap();
+        // De fabrica: los sueltos abiertos se apartan; el del grupo vuelve.
+        let fuera = a.pines_que_no_vuelven_al_arrancar(true);
+        assert_eq!(fuera, vec![suelto, otro_suelto]);
+        assert!(!fuera.contains(&agrupado), "el del grupo vuelve");
+        assert!(!fuera.contains(&cerrado), "el cerrado ni cuenta");
+        // Con el ajuste para volver todos, no se aparta ninguno.
+        assert!(a.pines_que_no_vuelven_al_arrancar(false).is_empty());
+        // Caso negativo: sin grupo ya, el que lo tenia tampoco vuelve.
+        a.poner_grupo(agrupado, None).unwrap();
+        assert_eq!(
+            a.pines_que_no_vuelven_al_arrancar(true),
+            vec![suelto, agrupado, otro_suelto]
+        );
     }
 
     #[test]

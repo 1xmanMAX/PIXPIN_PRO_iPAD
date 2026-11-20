@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# La regla de mover la vista libre, sin iman al centro (`vista::libre`), la
+# misma de los demas visores (`pindesk_geom::libre`).
+pindesk-geom = { path = "../pindesk-geom" }
 # Un Word con contrasena abierto en PinDesk se lee de su copia en claro.
 pindesk-conclave = { path = "../pindesk-conclave" }
 # Un `.docx` y un `.epub` son ZIP con XML dentro. Es el mismo lector que ya
@@ -20,3 +23,8 @@ serde_json = "1.0"
 # Las formulas `$…$` viven en el motor del lienzo desde el 15-oct (Windows:
 # `pindesk_notas::formulas` las reexporta); aqui igual.
 pindesk-motor2d = { path = "../pindesk-motor2d" }
+# **De que idioma es un texto** (`idioma_del_texto`, Android `d13bb292`, que
+# usa ML Kit): whatlang (MIT), en Rust puro, sin red ni modelo aparte; unos
+# setenta idiomas por trigramas. Para la voz que lee un documento y la ficha
+# de idioma de los subtitulos.
+whatlang = { version = "0.18", default-features = false }

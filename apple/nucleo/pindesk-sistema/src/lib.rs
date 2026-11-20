@@ -17,6 +17,8 @@
 pub mod archivos;
 pub mod atajo;
 pub mod campana;
+/// El vigia de cuelgues: cuando la interfaz deja de responder.
+pub mod cuelgue;
 pub mod entorno;
 /// El grupo de hilos de fondo: leer del disco fuera del hilo de la ventana.
 pub mod fondo;

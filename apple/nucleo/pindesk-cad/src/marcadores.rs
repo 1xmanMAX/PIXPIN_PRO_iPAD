@@ -370,6 +370,9 @@ pub struct Guardados {
     restos: [Resto; 2],
     sellos: [Sello; 2],
     mirado: Option<std::time::Instant>,
+    /// Los ajustes del plano puestos aqui ([`Guardados::poner_ajuste`]):
+    /// van encima de lo que traiga el disco al guardar.
+    ajustes: Resto,
 }
 
 /// Lo leido de los dos ficheros.
@@ -437,12 +440,29 @@ impl Guardados {
             restos: l.restos,
             sellos: [sello_de(f), sello_de(&marcos_junto_a(f))],
             mirado: None,
+            ajustes: Resto::new(),
         };
         // Los marcos de antes, con su id y en su fichero, una vez.
         if l.sin_id {
             g.guardar();
         }
         g
+    }
+
+    /// **Un ajuste del plano** que viaja con el en su fichero de los
+    /// marcadores (`geo`: el sistema de coordenadas y la ortofoto, como
+    /// Android 0.236), o `None`.
+    pub fn ajuste(&self, clave: &str) -> Option<&serde_json::Value> {
+        self.ajustes
+            .get(clave)
+            .or_else(|| self.restos[0].get(clave))
+    }
+
+    /// Pone un ajuste del plano y lo guarda (sin tocar lo demas).
+    pub fn poner_ajuste(&mut self, clave: &str, valor: serde_json::Value) {
+        self.ajustes.insert(clave.to_string(), valor.clone());
+        self.restos[0].insert(clave.to_string(), valor);
+        self.guardar();
     }
 
     /// El fichero de los marcadores, si lo hay.
@@ -466,7 +486,7 @@ impl Guardados {
             resto: self.restos[1].clone(),
         };
         let vacios = [
-            self.c.plano.is_empty() && self.c.modelo.is_empty(),
+            self.c.plano.is_empty() && self.c.modelo.is_empty() && self.restos[0].is_empty(),
             self.c.marcos.is_empty(),
         ];
         let t = [
@@ -495,6 +515,9 @@ impl Guardados {
             self.c = juntar(&self.base, &self.c, &disco.c);
             self.textos = disco.textos;
             self.restos = disco.restos;
+        }
+        for (k, v) in &self.ajustes {
+            self.restos[0].insert(k.clone(), v.clone());
         }
         let rutas = [f.clone(), marcos_junto_a(&f)];
         let nuevos = self.textos_de_ahora();

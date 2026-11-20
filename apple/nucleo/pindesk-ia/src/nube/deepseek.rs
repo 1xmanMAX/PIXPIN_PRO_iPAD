@@ -7,7 +7,9 @@
 //! `deepseek-v4-flash-vision-exp` aun se aceptan pero sus modelos se
 //! retiraron. Contexto de 1M, piensa (por omision) o no, llama herramientas
 //! y **ve imagenes** (guia de vision: bloques `image_url` con URL `data:`,
-//! solo en mensajes del usuario).
+//! en los mensajes del usuario y en los resultados de herramienta, nunca en
+//! los del asistente; Android `0ed8ffc8`). Si su API las rechaza, se baja un
+//! escalon y se recuerda: [`vision`].
 //!
 //! Decisiones, segun sus guias:
 //!
@@ -32,7 +34,7 @@ use serde_json::{Value, json};
 use crate::herramientas::Herramienta;
 use crate::motor::{Mensaje, Peticion, Rol};
 
-use super::{Proveedor, instrucciones};
+use super::{Proveedor, instrucciones, vision};
 
 pub const URL: &str = "https://api.deepseek.com/chat/completions";
 /// La lista de modelos (`GET /models`, no gasta tokens): la comprobacion
@@ -47,12 +49,28 @@ pub const ESFUERZO: &str = "high";
 /// Tope de salida de cada vuelta (el razonamiento cuenta dentro).
 pub const MAX_TOKENS: u32 = 16_000;
 
-/// **El cuerpo de la peticion.** `pensar`: el modo con razonamiento.
+/// **El cuerpo de la peticion.** `pensar`: el modo con razonamiento. Las
+/// imagenes, con el escalon de ahora ([`vision::actual`]) y todas.
 pub fn cuerpo(
     p: &Peticion,
     memoria: &HashMap<String, Value>,
     pensar: bool,
     max_tokens: u32,
+) -> Value {
+    cuerpo_con(p, memoria, pensar, max_tokens, vision::actual(), false)
+}
+
+/// [`cuerpo`] con **las imagenes** segun `escalon` ([`vision::Vision`]: en
+/// su mensaje, del usuario o de herramienta; en un mensaje del usuario
+/// detras de los resultados de la vuelta; o fuera) y, con `solo_la_ultima`
+/// (la pildora), solo las de lo ultimo mirado. Nunca en uno del asistente.
+pub fn cuerpo_con(
+    p: &Peticion,
+    memoria: &HashMap<String, Value>,
+    pensar: bool,
+    max_tokens: u32,
+    escalon: vision::Vision,
+    solo_la_ultima: bool,
 ) -> Value {
     let base = p
         .mensajes
@@ -62,21 +80,19 @@ pub fn cuerpo(
         .unwrap_or_default();
     let mut mensajes = vec![json!({"role": "system",
         "content": instrucciones::para(Proveedor::DeepSeek, &base, &p.herramientas)})];
-    for (i, m) in p.mensajes.iter().enumerate() {
-        if i == 0 && m.rol == Rol::Sistema {
-            continue;
-        }
-        let mut j = m.a_json();
-        if m.rol == Rol::Asistente {
+    mensajes.extend(vision::mensajes(
+        &p.mensajes,
+        escalon,
+        solo_la_ultima,
+        &mut |m, j| {
             if !m.llamadas.is_empty() && j["content"].as_str().is_some_and(str::is_empty) {
                 j["content"] = Value::Null;
             }
             if pensar && let Some(r) = m.llamadas.first().and_then(|l| memoria.get(&l.id)) {
                 j["reasoning_content"] = r.clone();
             }
-        }
-        mensajes.push(j);
-    }
+        },
+    ));
     let mut c = json!({
         "model": MODELO,
         "messages": mensajes,
@@ -122,7 +138,14 @@ mod pruebas {
             Mensaje::usuario_con_imagen("que es", vec![1], "image/jpeg"),
         ]);
         p.herramientas = catalogo();
-        let c = cuerpo(&p, &HashMap::new(), true, MAX_TOKENS);
+        let c = cuerpo_con(
+            &p,
+            &HashMap::new(),
+            true,
+            MAX_TOKENS,
+            vision::Vision::EnLaHerramienta,
+            false,
+        );
         assert_eq!(c["model"], "deepseek-flash");
         assert_eq!(c["thinking"]["type"], "enabled");
         assert_eq!(c["reasoning_effort"], "high");
@@ -133,7 +156,14 @@ mod pruebas {
         assert_eq!(m.len(), 2, "un solo mensaje de sistema");
         assert!(m[0]["content"].as_str().unwrap().starts_with("Base."));
         assert_eq!(m[1]["content"][0]["type"], "image_url");
-        let sin = cuerpo(&p, &HashMap::new(), false, MAX_TOKENS);
+        let sin = cuerpo_con(
+            &p,
+            &HashMap::new(),
+            false,
+            MAX_TOKENS,
+            vision::Vision::EnLaHerramienta,
+            false,
+        );
         assert_eq!(sin["thinking"]["type"], "disabled");
         assert!(sin.get("reasoning_effort").is_none());
     }

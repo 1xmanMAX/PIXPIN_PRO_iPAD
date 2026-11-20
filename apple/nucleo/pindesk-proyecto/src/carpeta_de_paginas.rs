@@ -86,6 +86,33 @@
 //!             {"id":"1761400000002","titulo":"","ms":0},
 //!             {"id":"1761400000003","titulo":"⏱ 01:05","ms":65000}]}
 //! ```
+//!
+//! ## El cuaderno como carpeta de un proyecto (17-nov-2026)
+//!
+//! Portado de PinDesk Android (`CarpetaDePaginas.kt`, 93a06d12). El usuario:
+//! «que los cuadernos funcionen como carpetas dentro del chat en la que pueda
+//! meter todo tipo de documento, lienzo y mas, para organizar mejor todo en
+//! caso de proyectos». Y en el PC: «que se pueda jalar y soltar al cuaderno
+//! directamente cualquier documento, de forma que los pueda ordenar tambien
+//! todo de acuerdo a lo que necesite».
+//!
+//! - **Cualquier mensaje entra** ([`puede_meterse`]): un PDF, un Word, un
+//!   plano, una foto, un video, un audio, un enlace, una nota… y **otro
+//!   cuaderno** (un subcuaderno). Lo de sistema, no.
+//! - **Subcuadernos sin circulos** ([`puede_ir_en`], [`descendientes`]): ni
+//!   en si mismo, ni en uno suyo, ni en una grabacion. Si llegara un circulo
+//!   de otro aparato, [`escondidos_del_chat`] no esconde lo que solo cuelga
+//!   de el: nada desaparece sin tarjeta a la vista.
+//! - **El orden es el de `paginas`**, el mismo campo de siempre: reordenar es
+//!   reescribir la lista ([`Carpeta::llevar`], [`Carpeta::meter_en`]). **No
+//!   hay campo nuevo** (sigue `formato: 1`): Android, el PC y los aparatos de
+//!   antes leen el mismo orden. Ver `docs/manual-sincronizar-lo-nuevo.md` §5.2.
+//! - **Mover entre cuadernos** ([`mover_entre`], [`mover_en_disco`]): primero
+//!   entra en el nuevo y solo despues sale del viejo, asi nunca se queda sin
+//!   cuaderno a medio camino.
+//! - Para la pantalla: [`Grupo`], [`grupo_de`] y [`resumen`] (filtrar y la
+//!   tarjeta), [`coincide`] (buscar dentro), [`ruta_de`] («Obra › Planos») y
+//!   [`es_hoja`] (solo las hojas siguen la serie de titulos «Dia 3»).
 
 use serde::{Deserialize, Serialize};
 
@@ -517,6 +544,433 @@ pub fn cambiar_en_disco(
     Ok(resultado)
 }
 
+// --- El cuaderno como carpeta de un proyecto (17-nov-2026) ---------------------
+
+/// **Lo que se puede meter en un cuaderno, sea lo que sea**: todo lo de
+/// [`puede_ir`] y **tambien otro cuaderno** (un subcuaderno). Lo de sistema,
+/// no (Android `puedeMeterse`).
+pub fn puede_meterse(m: &Mensaje) -> bool {
+    puede_ir(m) || (es_carpeta(m) && !m.id.is_empty() && !crate::cuaderno::es_de_sistema(m))
+}
+
+/// **Si `m` puede entrar en el cuaderno `carpeta`** de `mensajes`: que
+/// `carpeta` sea un cuaderno, que no sea el mismo y, si `m` es otro
+/// cuaderno, que `carpeta` no sea una grabacion (lo de una clase es de la
+/// clase) ni cuelgue de `m` (no se hacen circulos). Android `puedeIrEn`.
+pub fn puede_ir_en(m: &Mensaje, carpeta: &Mensaje, mensajes: &[Mensaje]) -> bool {
+    if !puede_meterse(m) || !es_carpeta(carpeta) || m.id == carpeta.id {
+        return false;
+    }
+    if !es_carpeta(m) {
+        return true;
+    }
+    if es_grabacion(carpeta) {
+        return false;
+    }
+    !descendientes(&m.id, mensajes).contains(&carpeta.id)
+}
+
+/// **Todo lo que cuelga del cuaderno `id`**, a cualquier profundidad (sus
+/// piezas, las de sus subcuadernos…), sin el mismo salvo que este en un
+/// circulo. Sirve para no meter un cuaderno dentro de si mismo ni de uno suyo.
+pub fn descendientes(id: &str, mensajes: &[Mensaje]) -> std::collections::HashSet<String> {
+    let por_id: std::collections::HashMap<&str, &Mensaje> =
+        mensajes.iter().map(|m| (m.id.as_str(), m)).collect();
+    let mut vistos = std::collections::HashSet::new();
+    let mut pendientes = std::collections::VecDeque::from([id.to_string()]);
+    while let Some(c) = pendientes.pop_front() {
+        let Some(c) = por_id.get(c.as_str()).and_then(|m| Carpeta::de_mensaje(m)) else {
+            continue;
+        };
+        for p in c.paginas {
+            if vistos.insert(p.id.clone()) {
+                pendientes.push_back(p.id);
+            }
+        }
+    }
+    vistos
+}
+
+/// **Lo que no sale suelto en el chat porque lo representa una tarjeta que
+/// si se ve** (Android `escondidosDelChat`). Las raices son los cuadernos de
+/// `mensajes` que no estan dentro de ningun otro; se esconde todo lo que
+/// cuelga de ellos, a cualquier profundidad. Lo que solo cuelga de cuadernos
+/// metidos en un circulo (A dentro de B y B dentro de A: aqui no se deja
+/// hacer, pero podria llegar de otro aparato) **no se esconde**.
+pub fn escondidos_del_chat(mensajes: &[Mensaje]) -> std::collections::HashSet<String> {
+    let mut hijos: std::collections::HashMap<String, Vec<String>> = Default::default();
+    let mut orden = Vec::new();
+    for m in mensajes {
+        if let Some(c) = Carpeta::de_mensaje(m) {
+            orden.push(m.id.clone());
+            hijos.insert(m.id.clone(), c.paginas.into_iter().map(|p| p.id).collect());
+        }
+    }
+    let contenidos: std::collections::HashSet<&String> = hijos.values().flatten().collect();
+    let mut pendientes: std::collections::VecDeque<String> = orden
+        .iter()
+        .filter(|id| !contenidos.contains(id))
+        .cloned()
+        .collect();
+    let mut alcanzados = std::collections::HashSet::new();
+    while let Some(c) = pendientes.pop_front() {
+        for h in hijos.get(&c).into_iter().flatten() {
+            if alcanzados.insert(h.clone()) && hijos.contains_key(h) {
+                pendientes.push_back(h.clone());
+            }
+        }
+    }
+    alcanzados
+}
+
+/// **Los cuadernos de `mensajes` que llevan dentro `id`** (directamente),
+/// por su posicion.
+pub fn donde_esta(id: &str, mensajes: &[Mensaje]) -> Vec<usize> {
+    mensajes
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| Carpeta::de_mensaje(m).is_some_and(|c| c.contiene(id)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// **El camino de un cuaderno** desde el de mas fuera, por su posicion en
+/// `mensajes`: el ultimo es el mismo. Si cuelga de varios, el primero; un
+/// circulo se corta (Android `rutaDe`).
+pub fn ruta_de(id: &str, mensajes: &[Mensaje]) -> Vec<usize> {
+    let mut camino = Vec::new();
+    let mut vistos = std::collections::HashSet::new();
+    let mut actual = mensajes.iter().position(|m| m.id == id);
+    while let Some(i) = actual {
+        if !vistos.insert(mensajes[i].id.clone()) {
+            break;
+        }
+        camino.insert(0, i);
+        let aqui = mensajes[i].id.clone();
+        actual = mensajes.iter().position(|m| {
+            !vistos.contains(&m.id) && Carpeta::de_mensaje(m).is_some_and(|c| c.contiene(&aqui))
+        });
+    }
+    camino
+}
+
+/// **De que grupo es una pieza**, para filtrar dentro de un cuaderno y para
+/// el resumen de su tarjeta: lienzos y hojas, documentos, fotos, videos,
+/// audio, notas y enlaces, cuadernos (y grabaciones) y lo demas. El mismo
+/// orden que Android (`CarpetaDePaginas.Grupo`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Grupo {
+    Lienzo,
+    Documento,
+    Imagen,
+    Video,
+    Audio,
+    Nota,
+    Cuaderno,
+    Otro,
+}
+
+impl Grupo {
+    pub const TODOS: [Grupo; 8] = [
+        Grupo::Lienzo,
+        Grupo::Documento,
+        Grupo::Imagen,
+        Grupo::Video,
+        Grupo::Audio,
+        Grupo::Nota,
+        Grupo::Cuaderno,
+        Grupo::Otro,
+    ];
+}
+
+/// De que [`Grupo`] es una pieza.
+pub fn grupo_de(m: &Mensaje) -> Grupo {
+    if es_carpeta(m) {
+        return Grupo::Cuaderno;
+    }
+    if crate::cuaderno::es_video(m) {
+        return Grupo::Video;
+    }
+    match &m.clase {
+        Some(Clase::Dibujo | Clase::Pagina) => Grupo::Lienzo,
+        Some(Clase::Otra(c)) if c == "TABLA" || c == "CROQUIS" => Grupo::Lienzo,
+        Some(Clase::Imagen) => Grupo::Imagen,
+        Some(Clase::Voz) => Grupo::Audio,
+        Some(Clase::Nota) | None => Grupo::Nota,
+        Some(Clase::Archivo) => Grupo::Documento,
+        _ => Grupo::Otro,
+    }
+}
+
+/// **Cuantas piezas hay de cada grupo**, en el orden de [`Grupo`] y sin los
+/// que no tienen ninguna.
+pub fn resumen<'a>(piezas: impl IntoIterator<Item = &'a Mensaje>) -> Vec<(Grupo, usize)> {
+    let mut n = [0usize; 8];
+    for m in piezas {
+        n[grupo_de(m) as usize] += 1;
+    }
+    Grupo::TODOS
+        .into_iter()
+        .zip(n)
+        .filter(|(_, k)| *k > 0)
+        .collect()
+}
+
+/// El texto sin mayusculas ni tildes, para buscar («Cafe» encuentra «café»).
+pub fn plano(s: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    use unicode_normalization::char::is_combining_mark;
+    s.to_lowercase()
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect()
+}
+
+/// **Si la pieza `m`, con el titulo `titulo` en su cuaderno, sale al buscar
+/// `consulta`**: por su titulo, su nombre, su texto o su transcripcion, sin
+/// mirar mayusculas ni tildes. Una consulta vacia lo deja todo. El texto de
+/// un subcuaderno (su JSON) no cuenta.
+pub fn coincide(m: &Mensaje, titulo: &str, consulta: &str) -> bool {
+    let q = plano(consulta.trim());
+    if q.is_empty() {
+        return true;
+    }
+    let texto = if es_carpeta(m) { "" } else { m.texto.as_str() };
+    [
+        titulo,
+        m.nombre.as_str(),
+        texto,
+        m.transcripcion.as_deref().unwrap_or_default(),
+    ]
+    .iter()
+    .any(|t| plano(t).contains(&q))
+}
+
+/// **Si una pieza es una hoja** (un lienzo, una pagina de un PDF, una foto):
+/// las que siguen la serie de titulos del cuaderno («Dia 3» tras «Dia 2»).
+/// Un documento, un audio o un subcuaderno entran sin titulo, y se ve su
+/// nombre.
+pub fn es_hoja(m: &Mensaje) -> bool {
+    matches!(m.clase, Some(Clase::Dibujo | Clase::Pagina | Clase::Imagen)) && !es_carpeta(m)
+}
+
+impl Carpeta {
+    /// **Mete una pagina delante de la de `antes_de`** (al final si es
+    /// `None` o ya no esta). `false` si ya estaba o no lleva id. Es lo que
+    /// hace soltar algo entre dos piezas.
+    pub fn meter_antes(&mut self, id: &str, titulo: &str, antes_de: Option<&str>) -> bool {
+        if !self.anadir(id, titulo) {
+            return false;
+        }
+        if let Some(j) = antes_de.and_then(|b| self.posicion(b)) {
+            let p = self.paginas.pop().expect("recien anadida");
+            self.paginas.insert(j, p);
+        }
+        true
+    }
+
+    /// **Lleva la pagina `id` delante de la de `antes_de`** (al final si es
+    /// `None`): reordenar arrastrando. Devuelve si cambio el orden; ponerla
+    /// delante de si misma no lo cambia.
+    pub fn colocar(&mut self, id: &str, antes_de: Option<&str>) -> bool {
+        let Some(i) = self.posicion(id) else {
+            return false;
+        };
+        if antes_de == Some(id) {
+            return false;
+        }
+        let p = self.paginas.remove(i);
+        let j = antes_de
+            .and_then(|b| self.posicion(b))
+            .unwrap_or(self.paginas.len());
+        self.paginas.insert(j, p);
+        i != j
+    }
+}
+
+/// **El puesto final de lo que se arrastra** desde `desde` y se suelta en el
+/// hueco `hueco` (0 es delante de la primera, `n` detras de la ultima,
+/// contando la que se mueve). Soltar justo delante o detras de si misma la
+/// deja donde estaba.
+pub fn destino_al_soltar(desde: usize, hueco: usize) -> usize {
+    if hueco > desde { hueco - 1 } else { hueco }
+}
+
+/// Lo que paso al meter (o mover) algo en un cuaderno.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Movida {
+    /// Entro, con este titulo (vacio: se ve su nombre).
+    Puesta(String),
+    /// Ya estaba (o, en el mismo, el orden no cambio).
+    YaEstaba,
+    /// No puede ir ahi: el mismo cuaderno, uno suyo, una grabacion, o ya no
+    /// esta.
+    NoPuede,
+}
+
+/// Como entra `m` en un cuaderno `c`: con el titulo de la serie si es una
+/// hoja (`nombre_de_hoja` el suyo, sin extension; vacio si es el de serie),
+/// sin titulo lo demas; en una grabacion, como adjunto. `misma`: se esta
+/// reordenando dentro de el.
+fn entrar(
+    c: &mut Carpeta,
+    m: &Mensaje,
+    antes_de: Option<&str>,
+    nombre_de_hoja: &str,
+    por_defecto: &str,
+    misma: bool,
+) -> Movida {
+    if misma {
+        return if c.colocar(&m.id, antes_de) {
+            Movida::Puesta(String::new())
+        } else {
+            Movida::YaEstaba
+        };
+    }
+    if c.contiene(&m.id) {
+        return Movida::YaEstaba;
+    }
+    if c.es_grabacion() {
+        let t = if nombre_de_hoja.trim().is_empty() {
+            m.nombre.trim().to_string()
+        } else {
+            nombre_de_hoja.to_string()
+        };
+        return if c.adjuntar(&m.id, &t) {
+            Movida::Puesta(limpio(&t))
+        } else {
+            Movida::NoPuede
+        };
+    }
+    let titulo = if es_hoja(m) {
+        c.titulo_al_anadir(nombre_de_hoja, por_defecto)
+    } else {
+        String::new()
+    };
+    if c.meter_antes(&m.id, &titulo, antes_de) {
+        Movida::Puesta(limpio(&titulo))
+    } else {
+        Movida::NoPuede
+    }
+}
+
+/// Adonde va lo que se mete o se mueve.
+#[derive(Debug, Clone, Copy)]
+pub struct Destino<'a> {
+    /// El `id` del cuaderno.
+    pub carpeta: &'a str,
+    /// Delante de que pieza (`None`: al final).
+    pub antes_de: Option<&'a str>,
+}
+
+/// **Mete (o mueve) el mensaje `id` en el cuaderno `hacia`**, en memoria:
+/// si viene de otro cuaderno (`desde`), sale de el solo si entro (o ya
+/// estaba) en el nuevo. Con `desde == hacia`, reordena. `nombre_de_hoja` y
+/// `por_defecto` son los del titulo de una hoja ([`entrar`]). Lo de dentro
+/// de los cuadernos tocados se reescribe en su `texto`.
+pub fn mover_entre(
+    mensajes: &mut [Mensaje],
+    id: &str,
+    desde: Option<&str>,
+    hacia: Destino<'_>,
+    nombre_de_hoja: &str,
+    por_defecto: &str,
+) -> Movida {
+    let (Some(m), Some(k)) = (
+        mensajes.iter().find(|m| m.id == id).cloned(),
+        mensajes.iter().position(|m| m.id == hacia.carpeta),
+    ) else {
+        return Movida::NoPuede;
+    };
+    let misma = desde == Some(hacia.carpeta);
+    if !misma && !puede_ir_en(&m, &mensajes[k], mensajes) {
+        return Movida::NoPuede;
+    }
+    let Some(mut c) = Carpeta::de_mensaje(&mensajes[k]) else {
+        return Movida::NoPuede;
+    };
+    if misma && !c.contiene(id) {
+        return Movida::NoPuede;
+    }
+    let r = entrar(
+        &mut c,
+        &m,
+        hacia.antes_de,
+        nombre_de_hoja,
+        por_defecto,
+        misma,
+    );
+    if matches!(r, Movida::Puesta(_)) {
+        mensajes[k].texto = c.escribir();
+    }
+    if !misma
+        && r != Movida::NoPuede
+        && let Some(d) = desde
+        && let Some(j) = mensajes.iter().position(|x| x.id == d)
+        && let Some(mut v) = Carpeta::de_mensaje(&mensajes[j])
+        && v.quitar(id)
+    {
+        mensajes[j].texto = v.escribir();
+    }
+    r
+}
+
+/// **[`mover_entre`] en el cuaderno de `dir`**, con el cerrojo tomado en
+/// cada paso: primero entra en `hacia` y, solo si entro (o ya estaba), sale
+/// de `desde`. Asi un corte en medio lo deja en los dos, nunca en ninguno.
+pub fn mover_en_disco(
+    dir: &std::path::Path,
+    id: &str,
+    desde: Option<&str>,
+    hacia: Destino<'_>,
+    nombre_de_hoja: &str,
+    por_defecto: &str,
+) -> std::io::Result<Movida> {
+    let mensajes = crate::cuaderno::Cuaderno::leer_de(dir)?.mensajes;
+    let (Some(m), Some(carpeta)) = (
+        mensajes.iter().find(|m| m.id == id),
+        mensajes.iter().find(|m| m.id == hacia.carpeta),
+    ) else {
+        return Ok(Movida::NoPuede);
+    };
+    let misma = desde == Some(hacia.carpeta);
+    if !misma && !puede_ir_en(m, carpeta, &mensajes) {
+        return Ok(Movida::NoPuede);
+    }
+    let mut r = Movida::NoPuede;
+    cambiar_en_disco(dir, hacia.carpeta, |c| {
+        if misma && !c.contiene(id) {
+            return false;
+        }
+        r = entrar(c, m, hacia.antes_de, nombre_de_hoja, por_defecto, misma);
+        matches!(r, Movida::Puesta(_))
+    })?;
+    if !misma
+        && r != Movida::NoPuede
+        && let Some(d) = desde
+    {
+        cambiar_en_disco(dir, d, |c| c.quitar(id))?;
+    }
+    Ok(r)
+}
+
+/// **Saca `id` de todos los cuadernos que lo llevan** («Sacar del
+/// cuaderno» fuera de uno): el mensaje no se toca y vuelve a verse suelto en
+/// el chat. Cuantos eran.
+pub fn sacar_de_todas(dir: &std::path::Path, id: &str) -> std::io::Result<usize> {
+    let mensajes = crate::cuaderno::Cuaderno::leer_de(dir)?.mensajes;
+    let mut n = 0;
+    for i in donde_esta(id, &mensajes) {
+        let mut sacada = false;
+        cambiar_en_disco(dir, &mensajes[i].id, |c| {
+            sacada = c.quitar(id);
+            sacada
+        })?;
+        n += usize::from(sacada);
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -846,5 +1300,347 @@ mod pruebas {
         assert!(texto.contains("\"adjunto\":true"), "{texto}");
         assert_eq!(texto.matches("adjunto").count(), 1, "solo en el adjunto");
         assert_eq!(Carpeta::leer(&texto).unwrap(), c);
+    }
+
+    // --- El cuaderno como carpeta de un proyecto (17-nov-2026) -------------
+
+    fn cuaderno(id: &str, nombre: &str, dentro: &[&str]) -> Mensaje {
+        let mut c = Carpeta::default();
+        for d in dentro {
+            c.anadir(d, "");
+        }
+        let mut m = Mensaje::miniapp(MINIAPP, nombre, &c.escribir(), &sello(9));
+        m.id = id.into();
+        m
+    }
+
+    fn con_clase(id: &str, clase: Clase, nombre: &str) -> Mensaje {
+        Mensaje {
+            id: id.into(),
+            clase: Some(clase),
+            nombre: nombre.into(),
+            ..Default::default()
+        }
+    }
+
+    fn ids_de(m: &Mensaje) -> Vec<String> {
+        Carpeta::de_mensaje(m)
+            .unwrap()
+            .paginas
+            .into_iter()
+            .map(|p| p.id)
+            .collect()
+    }
+
+    #[test]
+    fn en_un_cuaderno_cabe_de_todo_y_tambien_otro_cuaderno() {
+        let obra = cuaderno("obra", "Obra", &[]);
+        let planos = cuaderno("planos", "Planos", &[]);
+        let pdf = con_clase("pdf", Clase::Archivo, "Memoria.pdf");
+        let todos = vec![obra.clone(), planos.clone(), pdf.clone()];
+        assert!(puede_meterse(&pdf) && puede_meterse(&planos));
+        assert!(puede_ir_en(&pdf, &obra, &todos));
+        assert!(puede_ir_en(&planos, &obra, &todos), "un subcuaderno");
+        // Casos negativos: en si mismo, en algo que no es cuaderno, lo de
+        // sistema y un cuaderno dentro de una grabacion.
+        assert!(!puede_ir_en(&obra, &obra, &todos));
+        assert!(!puede_ir_en(&planos, &pdf, &todos));
+        let mut sistema = cuaderno("auto-x", "X", &[]);
+        sistema.id = "auto-x".into();
+        assert!(!puede_meterse(&sistema));
+        let g = mensaje_de_grabacion("Clase", &Carpeta::grabacion("v", 9), &sello(3));
+        assert!(!puede_ir_en(&planos, &g, &todos));
+        assert!(puede_ir_en(&pdf, &g, &todos), "un archivo, como adjunto");
+    }
+
+    #[test]
+    fn no_se_hacen_circulos_ni_en_uno_de_dentro() {
+        let todos = vec![
+            cuaderno("obra", "Obra", &["planos"]),
+            cuaderno("planos", "Planos", &["fachada", "a"]),
+            cuaderno("fachada", "Fachada", &["b"]),
+            lienzo("a"),
+            lienzo("b"),
+        ];
+        let d = descendientes("obra", &todos);
+        for id in ["planos", "fachada", "a", "b"] {
+            assert!(d.contains(id), "{id}");
+        }
+        assert!(!d.contains("obra"));
+        // Obra no puede entrar en Fachada (cuelga de ella), Fachada en Obra si.
+        assert!(!puede_ir_en(&todos[0], &todos[2], &todos));
+        assert!(puede_ir_en(&todos[2], &todos[0], &todos));
+        // El camino, del de mas fuera al mismo.
+        let nombres: Vec<&str> = ruta_de("fachada", &todos)
+            .into_iter()
+            .map(|i| todos[i].nombre.as_str())
+            .collect();
+        assert_eq!(nombres, ["Obra", "Planos", "Fachada"]);
+        assert!(ruta_de("nadie", &todos).is_empty());
+        assert_eq!(donde_esta("a", &todos), [1]);
+    }
+
+    #[test]
+    fn solo_se_esconde_lo_que_tiene_su_tarjeta_a_la_vista() {
+        let todos = vec![
+            cuaderno("obra", "Obra", &["planos", "a"]),
+            cuaderno("planos", "Planos", &["b"]),
+            lienzo("a"),
+            lienzo("b"),
+            lienzo("suelto"),
+            // Un circulo llegado de otro aparato: nada suyo se esconde.
+            cuaderno("x", "X", &["y", "c"]),
+            cuaderno("y", "Y", &["x"]),
+            lienzo("c"),
+        ];
+        let e = escondidos_del_chat(&todos);
+        let mut v: Vec<&str> = e.iter().map(String::as_str).collect();
+        v.sort();
+        assert_eq!(v, ["a", "b", "planos"]);
+        assert!(!e.contains("obra") && !e.contains("suelto") && !e.contains("c"));
+    }
+
+    #[test]
+    fn los_grupos_el_resumen_y_buscar_sin_tildes() {
+        let mut video = con_clase("v", Clase::Archivo, "obra.mp4");
+        video.texto = String::new();
+        let piezas = [
+            lienzo("a"),
+            con_clase("p", Clase::Archivo, "Presupuesto.xlsx"),
+            con_clase("f", Clase::Imagen, "foto.jpg"),
+            video,
+            con_clase("m", Clase::Voz, "nota.m4a"),
+            Mensaje::nota("Llamar al fontanero", &sello(1)),
+            cuaderno("c", "Planos", &[]),
+            con_clase("t", Clase::MiniApp, "Tareas"),
+        ];
+        let grupos: Vec<Grupo> = piezas.iter().map(grupo_de).collect();
+        assert_eq!(grupos, Grupo::TODOS);
+        let r = resumen(&piezas[..3]);
+        assert_eq!(
+            r,
+            [
+                (Grupo::Lienzo, 1),
+                (Grupo::Documento, 1),
+                (Grupo::Imagen, 1)
+            ]
+        );
+        assert!(resumen(std::iter::empty()).is_empty());
+        let nota = &piezas[5];
+        assert!(coincide(nota, "", "FONTÁNERO"));
+        assert!(coincide(&piezas[1], "", "presu"));
+        assert!(coincide(&piezas[0], "Día 1", "dia"));
+        assert!(coincide(nota, "", "   "), "vacia lo deja todo");
+        // Casos negativos: lo que no esta, y el JSON de un subcuaderno.
+        assert!(!coincide(nota, "", "electricista"));
+        assert!(!coincide(&piezas[6], "", "formato"));
+        assert!(es_hoja(&piezas[0]) && es_hoja(&piezas[2]));
+        assert!(!es_hoja(&piezas[1]) && !es_hoja(&piezas[6]));
+    }
+
+    #[test]
+    fn meter_entre_dos_y_reordenar_por_id() {
+        let mut c = Carpeta::default();
+        for id in ["a", "b", "c"] {
+            c.anadir(id, "");
+        }
+        let ids = |c: &Carpeta| c.paginas.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert!(c.meter_antes("n", "", Some("b")));
+        assert_eq!(ids(&c), ["a", "n", "b", "c"]);
+        assert!(c.meter_antes("z", "", None));
+        assert!(c.meter_antes("y", "", Some("no-esta")), "al final");
+        assert_eq!(ids(&c), ["a", "n", "b", "c", "z", "y"]);
+        assert!(!c.meter_antes("a", "", Some("c")), "ya estaba");
+        assert!(c.colocar("y", Some("a")));
+        assert_eq!(ids(&c), ["y", "a", "n", "b", "c", "z"]);
+        assert!(c.colocar("y", None));
+        assert_eq!(ids(&c), ["a", "n", "b", "c", "z", "y"]);
+        // Casos negativos: delante de si misma, delante de la siguiente (no
+        // cambia nada) y una que no esta.
+        assert!(!c.colocar("b", Some("b")));
+        assert!(!c.colocar("b", Some("c")));
+        assert!(!c.colocar("no", None));
+        assert_eq!(ids(&c), ["a", "n", "b", "c", "z", "y"]);
+    }
+
+    #[test]
+    fn el_puesto_al_soltar_cuenta_el_hueco_que_deja() {
+        // De la 1 al hueco 3 (entre la 2 y la 3): queda en el puesto 2.
+        assert_eq!(destino_al_soltar(1, 3), 2);
+        assert_eq!(destino_al_soltar(3, 0), 0);
+        assert_eq!(destino_al_soltar(0, 4), 3, "al final de cuatro");
+        // Delante o detras de si misma: no se mueve.
+        assert_eq!(destino_al_soltar(2, 2), 2);
+        assert_eq!(destino_al_soltar(2, 3), 2);
+        let mut c = Carpeta::default();
+        for id in ["a", "b", "c", "d"] {
+            c.anadir(id, "");
+        }
+        assert!(c.mover(1, destino_al_soltar(1, 3)));
+        let ids: Vec<&str> = c.paginas.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["a", "c", "b", "d"]);
+    }
+
+    #[test]
+    fn mover_entre_cuadernos_dentro_y_fuera_de_un_subcuaderno() {
+        let mut todos = vec![
+            cuaderno("obra", "Obra", &["planos", "a"]),
+            cuaderno("planos", "Planos", &["b"]),
+            lienzo("a"),
+            lienzo("b"),
+            con_clase("pdf", Clase::Archivo, "Memoria.pdf"),
+        ];
+        let aqui = |carpeta, antes_de| Destino { carpeta, antes_de };
+        // Del chat a Obra, delante de «a»: un documento entra sin titulo.
+        let r = mover_entre(
+            &mut todos,
+            "pdf",
+            None,
+            aqui("obra", Some("a")),
+            "",
+            "Página",
+        );
+        assert_eq!(r, Movida::Puesta(String::new()));
+        assert_eq!(ids_de(&todos[0]), ["planos", "pdf", "a"]);
+        // De Obra a su subcuaderno Planos (arrastrar sobre el).
+        let r = mover_entre(
+            &mut todos,
+            "a",
+            Some("obra"),
+            aqui("planos", None),
+            "",
+            "Página",
+        );
+        assert_eq!(
+            r,
+            Movida::Puesta("Página 2".into()),
+            "una hoja, con la serie"
+        );
+        assert_eq!(ids_de(&todos[0]), ["planos", "pdf"]);
+        assert_eq!(ids_de(&todos[1]), ["b", "a"]);
+        // Y de vuelta fuera (soltar en el camino «Obra ›»).
+        let r = mover_entre(
+            &mut todos,
+            "b",
+            Some("planos"),
+            aqui("obra", Some("planos")),
+            "Plano",
+            "Página",
+        );
+        assert!(matches!(r, Movida::Puesta(_)));
+        assert_eq!(ids_de(&todos[0]), ["b", "planos", "pdf"]);
+        assert_eq!(ids_de(&todos[1]), ["a"]);
+        // Reordenar en el mismo.
+        let r = mover_entre(
+            &mut todos,
+            "pdf",
+            Some("obra"),
+            aqui("obra", Some("b")),
+            "",
+            "",
+        );
+        assert!(matches!(r, Movida::Puesta(_)));
+        assert_eq!(ids_de(&todos[0]), ["pdf", "b", "planos"]);
+        // Casos negativos: Obra dentro de Planos (circulo) no toca nada; lo
+        // que ya esta da YaEstaba y sale del de origen igual.
+        let antes: Vec<String> = todos.iter().map(|m| m.texto.clone()).collect();
+        let r = mover_entre(&mut todos, "obra", None, aqui("planos", None), "", "");
+        assert_eq!(r, Movida::NoPuede);
+        assert_eq!(
+            todos.iter().map(|m| m.texto.clone()).collect::<Vec<_>>(),
+            antes
+        );
+        assert_eq!(
+            mover_entre(
+                &mut todos,
+                "pdf",
+                Some("obra"),
+                aqui("obra", Some("b")),
+                "",
+                ""
+            ),
+            Movida::YaEstaba
+        );
+        assert_eq!(
+            mover_entre(&mut todos, "nadie", None, aqui("obra", None), "", ""),
+            Movida::NoPuede
+        );
+    }
+
+    #[test]
+    fn mover_y_sacar_en_disco() {
+        let dir = std::env::temp_dir().join(format!("pixpin-cuadernos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for m in [
+            cuaderno("obra", "Obra", &["a"]),
+            cuaderno("planos", "Planos", &[]),
+            lienzo("a"),
+        ] {
+            crate::cuaderno::anadir(&dir, &m).unwrap();
+        }
+        let r = mover_en_disco(
+            &dir,
+            "a",
+            Some("obra"),
+            Destino {
+                carpeta: "planos",
+                antes_de: None,
+            },
+            "",
+            "Página",
+        )
+        .unwrap();
+        assert!(matches!(r, Movida::Puesta(_)));
+        let leidos = crate::cuaderno::Cuaderno::leer_de(&dir).unwrap().mensajes;
+        let de = |id: &str| ids_de(leidos.iter().find(|m| m.id == id).unwrap());
+        assert!(de("obra").is_empty());
+        assert_eq!(de("planos"), ["a"]);
+        // Planos dentro de Obra, y luego no se puede al reves.
+        let dentro = Destino {
+            carpeta: "obra",
+            antes_de: None,
+        };
+        assert!(matches!(
+            mover_en_disco(&dir, "planos", None, dentro, "", "").unwrap(),
+            Movida::Puesta(_)
+        ));
+        let al_reves = Destino {
+            carpeta: "planos",
+            antes_de: None,
+        };
+        assert_eq!(
+            mover_en_disco(&dir, "obra", None, al_reves, "", "").unwrap(),
+            Movida::NoPuede
+        );
+        assert_eq!(sacar_de_todas(&dir, "a").unwrap(), 1);
+        assert_eq!(
+            sacar_de_todas(&dir, "a").unwrap(),
+            0,
+            "ya no esta en ninguno"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **Lo que escribe Android se lee y se reescribe byte a byte igual**
+    /// (`CarpetaDePaginas.escribir`: las claves en el mismo orden). Y el orden
+    /// libre no anade claves: es el de `paginas`.
+    #[test]
+    fn lo_de_android_se_reescribe_igual_y_el_orden_no_anade_claves() {
+        let muestras = [
+            r#"{"formato":1,"paginas":[]}"#,
+            r#"{"formato":1,"paginas":[{"id":"1761400000000","titulo":"Día 1"},{"id":"1761486400000","titulo":"Día 2"}]}"#,
+            r#"{"formato":1,"tipo":"grabacion","voz":"1761400000001","video":"1761400000002","duracionMs":5400000,"paginas":[{"id":"1761400000001","titulo":"","ms":0},{"id":"1761400000002","titulo":"","ms":0},{"id":"1761400000003","titulo":"⏱ 1:05","ms":65000},{"id":"9","titulo":"Apuntes","adjunto":true}]}"#,
+            // Un subcuaderno y un PDF: solo ids, como cualquier pagina.
+            r#"{"formato":1,"paginas":[{"id":"1763390000000","titulo":""},{"id":"pdf-1","titulo":""},{"id":"a","titulo":"Día 1"}]}"#,
+        ];
+        for t in muestras {
+            assert_eq!(Carpeta::leer(t).unwrap().escribir(), t);
+        }
+        let mut c = Carpeta::leer(muestras[3]).unwrap();
+        assert!(c.colocar("a", Some("1763390000000")));
+        assert_eq!(
+            c.escribir(),
+            r#"{"formato":1,"paginas":[{"id":"a","titulo":"Día 1"},{"id":"1763390000000","titulo":""},{"id":"pdf-1","titulo":""}]}"#
+        );
     }
 }

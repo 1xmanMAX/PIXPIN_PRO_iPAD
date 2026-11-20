@@ -310,6 +310,26 @@ pub struct Presentacion {
     pub lim_max: P2,
     pub ext_min: P3,
     pub ext_max: P3,
+    /// El papel de su configuracion de impresion, si la trae (Android,
+    /// 18-nov-2026: para dibujar la lamina; ver PROCEDENCIA.md).
+    pub papel: Option<Papel>,
+}
+
+/// El papel de una presentacion (lo de AcDbPlotSettings: DXF 40-47, 72, 73).
+/// Las medidas, en milimetros, como vienen.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+pub struct Papel {
+    pub ancho: f64,
+    pub alto: f64,
+    /// Margenes sin imprimir: izquierda, abajo, derecha, arriba.
+    pub margenes: [f64; 4],
+    /// Donde cae el origen de la presentacion respecto a la zona imprimible.
+    pub origen: P2,
+    /// 0 pulgadas, 1 mm, 2 pixeles (DXF 72).
+    pub unidades: i16,
+    /// 0, 1, 2, 3: 0, 90, 180 y 270 grados (DXF 73).
+    pub giro: i16,
 }
 
 /// Como se pide el tipo de linea de una entidad.
@@ -846,6 +866,11 @@ pub struct Ventana {
     pub id: i32,
     /// 90: 0x20000 apagada... (como DXF).
     pub estado: u32,
+    /// El handle de la entidad que la recorta (DXF 340; 0 si no hay).
+    /// Android, 18-nov-2026 (ver PROCEDENCIA.md).
+    pub recorte: u64,
+    /// Los handles de las capas inutilizadas en esta ventana (DXF 341).
+    pub capas_congeladas: Vec<u64>,
 }
 
 /// Una ELLIPSE (WCS).
@@ -1053,6 +1078,31 @@ pub struct Dibujo {
     /// Los nombres de tipo de linea que piden las entidades
     /// ([`RefTipoLinea::Nombre`] es su indice aqui), cada uno una vez.
     pub nombres_tipo_linea: Vec<String>,
+    /// El sistema de coordenadas del dibujo (GEODATA), si lo dice.
+    pub geo: Option<GeoDatos>,
+    /// Los puntos COGO de Civil 3D (de su `AECC_POINT_NODE`), por numero.
+    pub puntos_cogo: Vec<PuntoCogo>,
+}
+
+/// El sistema de coordenadas de un dibujo georreferenciado (lo de su GEODATA).
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+pub struct GeoDatos {
+    /// El codigo CS-MAP (`UTM84-19S`, `SIRGAS2000.UTM-19S`, `LL84`...).
+    pub sistema: String,
+    pub descripcion: String,
+    /// El datum (`WGS84`, `SIRGAS2000`, `PSAD56`...), si lo dice.
+    pub datum: String,
+}
+
+/// Un punto COGO de Civil 3D: su numero y donde esta (unidades del dibujo).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+pub struct PuntoCogo {
+    pub numero: i64,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
 }
 
 impl Dibujo {

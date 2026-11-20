@@ -142,6 +142,16 @@ private struct BarraEstudiar: View {
                 }
             }
                 .help("Anotar (A)")
+            // Repasar en voz alta (Jev), si se puede con esta clase.
+            if let r = m.repaso {
+                Button { RepasoOral.abrir(r, titulo: m.clase.nombre) { ms in m.irA(ms) } } label: {
+                    if clase == .compact {
+                        Image(systemName: "graduationcap").accessibilityLabel(Lengua.t("ajustes2-jev-repaso"))
+                    } else {
+                        Label(Lengua.t("ajustes2-jev-repaso"), systemImage: "graduationcap")
+                    }
+                }
+            }
             // La memoria de la clase (Windows d4f485db, Mac 6526b84): el
             // resumen con sus minutos y los apuntes en PDF al chat. En la
             // restringida, segun su funcion del catalogo.
@@ -204,6 +214,9 @@ final class ModeloEstudiar: ObservableObject {
     let desplazar = DesplazamientoDeClase()
 
     @Published private(set) var clase: ClaseParaEstudiar
+    /// Repasar en voz alta (Jev, Mac e4dc4a3): `nil` sin clave, apagado o
+    /// sin puntos.
+    @Published private(set) var repaso: RepasoJev?
     @Published private(set) var jugador: AVPlayer?
     @Published private(set) var esVideo = false
     @Published private(set) var sonando = false
@@ -291,6 +304,12 @@ final class ModeloEstudiar: ObservableObject {
     func cargar(_ c: ClaseParaEstudiar, ms: Int64) {
         jugador?.pause()
         clase = c
+        repaso = nil
+        let (nucleo, chat, voz) = (almacen.nucleo, c.chat, c.id)
+        _ = Task<Void, Never> {
+            let r = await RepasoOral.disponible(nucleo: nucleo, chat: chat, voz: voz)
+            if clase.id == voz { repaso = r }
+        }
         escribiendo = nil
         verCapturas = false
         altosTexto = [:]

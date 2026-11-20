@@ -88,6 +88,8 @@ public struct EditorLienzoIPad: View {
                     }
                     // El cuaderno (Windows 1ba5eebe, Mac 6526b84).
                     MenuCuadernoLienzo(modelo: modelo)
+                    // Las pegatinas de comentario (Mac 8a26e9d).
+                    if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa) }
                     Button { modelo.vista?.encajar() } label: {
                         Image(systemName: clase == .compact ? "viewfinder" : "arrow.up.left.and.arrow.down.right")
                     }

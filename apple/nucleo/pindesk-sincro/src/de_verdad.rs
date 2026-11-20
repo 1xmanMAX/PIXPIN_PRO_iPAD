@@ -1760,3 +1760,320 @@ fn un_adjunto_pequeno_se_mide_una_vez_y_la_cache_no_se_reescribe_sin_cambios() {
             .contains("guardados/foto.png\t3000:")
     );
 }
+
+// ------------------------------------------------ quien va primero (0.236)
+
+/// Responde `hacia` en otro hilo (con quien atiende los sueltos, que lo
+/// guarda en «Enviados») y `desde` dirige aqui; `a_mano`: con el `hola` de
+/// una manual (`Sesion::conectar_a_mano`).
+fn con_turno<T>(
+    p: &Par,
+    a_mano: bool,
+    uso: impl FnOnce(&mut protocolo::Sesion<'_, DiscoAndroid, std::net::TcpStream>) -> T,
+) -> protocolo::Resultado<T> {
+    let escucha = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+    let puerto = escucha.local_addr()?.port();
+    std::thread::scope(|hilos| {
+        hilos.spawn(|| {
+            if let Ok((flujo, _)) = escucha.accept() {
+                let r = protocolo::Respondedor {
+                    disco: &p.tab,
+                    estado: &|_| {},
+                    ahora: &|| p.reloj.ahora(),
+                    mi_puerto: 0,
+                    al_saludar: &|_, _| {},
+                    suelto: None,
+                };
+                let _ = r.atender_con(flujo, [7u8; 32], None, &crate::CAPACIDADES);
+            }
+        });
+        let flujo = std::net::TcpStream::connect(("127.0.0.1", puerto))?;
+        let mut s = if a_mano {
+            protocolo::Sesion::conectar_a_mano(
+                flujo,
+                &p.tel,
+                false,
+                None,
+                || p.reloj.ahora(),
+                0,
+                [3u8; 32],
+                &mut |_| {},
+            )?
+        } else {
+            protocolo::Sesion::conectar(
+                flujo,
+                &p.tel,
+                false,
+                None,
+                || p.reloj.ahora(),
+                0,
+                [3u8; 32],
+            )?
+        };
+        let r = uso(&mut s);
+        s.adios();
+        Ok(r)
+    })
+}
+
+fn es_ocupado<T: std::fmt::Debug>(r: protocolo::Resultado<T>) -> bool {
+    matches!(&r, Err(ErrorSincro::Remoto(e)) if e == crate::mensajes::OCUPADO)
+}
+
+#[test]
+fn enviados_no_viaja_ni_en_el_catalogo_ni_en_la_vuelta_ni_pidiendolo() {
+    crate::turno::reiniciar();
+    let p = montar("enviados");
+    p.emparejar();
+    // Cada uno tiene su «Enviados», con el mismo id, y algo dentro.
+    for (d, id) in [(&p.tel, "env-tel"), (&p.tab, "env-tab")] {
+        proyecto(
+            d,
+            json!({"id": crate::turno::ENVIADOS, "nombre": "Enviados", "tocado": 1}),
+        );
+        mensaje(
+            d,
+            &p.reloj,
+            Nuevo {
+                proyecto: Some(crate::turno::ENVIADOS),
+                ..nota(id, "solo de aqui")
+            },
+        );
+    }
+    mensaje(&p.tel, &p.reloj, nota("g1", "esto si viaja"));
+    con_turno(&p, false, |s| {
+        let catalogo = s.catalogo().unwrap();
+        assert!(
+            !catalogo.iter().any(|c| c.id == crate::turno::ENVIADOS),
+            "no se ofrece: {catalogo:?}"
+        );
+        // Y pedido a mano, se dice que no viaja.
+        let r = s
+            .pedir_sin_lanzar(&crate::mensajes::Peticion::sobre(
+                "inventario",
+                crate::turno::ENVIADOS,
+            ))
+            .unwrap();
+        assert_eq!(r.error.as_deref(), Some(crate::turno::NO_VIAJA));
+        // La conversacion sigue sana despues del «no».
+        assert!(s.lapidas().is_ok());
+    })
+    .unwrap();
+    let v = p.vuelta_del_tel(None);
+    assert!(!v.cancelada);
+    let ids = |d: &DiscoAndroid| -> Vec<String> {
+        d.leer_mensajes()
+            .iter()
+            .filter_map(|m| kotlin::cadena(m, "id").map(String::from))
+            .collect()
+    };
+    let tab = ids(&p.tab);
+    assert!(tab.contains(&"g1".to_string()), "lo normal pasa: {tab:?}");
+    assert!(
+        !tab.contains(&"env-tel".to_string()),
+        "lo de «Enviados» no: {tab:?}"
+    );
+    assert!(!ids(&p.tel).contains(&"env-tab".to_string()));
+    // Borrar mi «Enviados» no borra el suyo.
+    p.reloj.saltar(10_000);
+    p.tel
+        .borrar_chat(crate::turno::ENVIADOS, "prueba", p.reloj.ahora(), "")
+        .unwrap();
+    p.vuelta_del_tel(Some(&mut |pr: crate::vuelta::Pregunta| {
+        assert!(!pr.filas.iter().any(|f| f.id == crate::turno::ENVIADOS));
+        assert!(pr.se_borran_alli.is_empty(), "{:?}", pr.se_borran_alli);
+        Some(todo_marcado(&pr, false))
+    }));
+    assert!(ids(&p.tab).contains(&"env-tab".to_string()));
+}
+
+#[test]
+fn una_automatica_cede_el_paso_a_un_envio_y_la_manual_no() {
+    crate::turno::reiniciar();
+    let p = montar("cede");
+    p.emparejar();
+    mensaje(&p.tel, &p.reloj, nota("n1", "uno"));
+    let envio = crate::turno::Envio::empezar();
+    let r = con_turno(&p, false, |s| {
+        s.ceder_el_paso(true);
+        let mut hecho = Hecho::default();
+        crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {})
+    })
+    .unwrap();
+    match r {
+        Err(e) => assert!(e.cedio(), "cedio, no fallo: {e:?}"),
+        Ok(v) => panic!("tenia que ceder: {v:?}"),
+    }
+    // Se despidio bien: los dos quedan libres para lo siguiente.
+    assert!(protocolo::ocupar(&p.tab), "el otro quedo libre");
+    protocolo::soltar(&p.tab);
+    assert!(protocolo::ocupar(&p.tel));
+    protocolo::soltar(&p.tel);
+    // La pulsada a mano no cede aunque siga el envio.
+    let r = con_turno(&p, true, |s| {
+        let mut hecho = Hecho::default();
+        crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {})
+    })
+    .unwrap();
+    assert!(r.is_ok(), "{r:?}");
+    drop(envio);
+    assert_eq!(texto_de(&p.tab), texto_de(&p.tel), "la manual paso lo suyo");
+    crate::turno::reiniciar();
+}
+
+#[test]
+fn con_una_manual_aqui_la_automatica_del_otro_oye_ocupado_y_la_manual_no() {
+    crate::turno::reiniciar();
+    let p = montar("manual-delante");
+    p.emparejar();
+    let manual = crate::turno::Manual::empezar();
+    // Sin el «ocupado» de delante: la primera peticion lo recibe.
+    assert!(es_ocupado(con_turno(&p, false, |s| s.catalogo()).unwrap()));
+    // Pedida a mano por el otro, se atiende.
+    let r = con_turno(&p, true, |s| s.catalogo()).unwrap();
+    assert!(r.is_ok(), "{r:?}");
+    drop(manual);
+    crate::turno::reiniciar();
+}
+
+#[test]
+fn la_automatica_que_ya_se_atiende_se_corta_en_la_siguiente_peticion() {
+    crate::turno::reiniciar();
+    let p = montar("corte-seguro");
+    p.emparejar();
+    con_turno(&p, false, |s| {
+        assert!(s.catalogo().is_ok(), "sin manual, se atiende");
+        let manual = crate::turno::Manual::empezar();
+        assert!(es_ocupado(s.lapidas()), "punto seguro: ocupado");
+        // Y lo sigue diciendo hasta el adios.
+        assert!(es_ocupado(s.catalogo()));
+        drop(manual);
+    })
+    .unwrap();
+    // El cerrojo del otro se solto.
+    assert!(protocolo::ocupar(&p.tab));
+    protocolo::soltar(&p.tab);
+    crate::turno::reiniciar();
+}
+
+#[test]
+fn una_manual_espera_a_que_la_automatica_suelte_el_cerrojo() {
+    use std::cell::Cell;
+    let p = montar("espera-cerrojo");
+    assert!(protocolo::ocupar(&p.tel));
+    let reloj = Cell::new(0i64);
+    let mut dicho = Vec::new();
+    // A la tercera mirada lo soltó la automatica.
+    let entro = protocolo::ocupar_con_turno(
+        &p.tel,
+        true,
+        &mut |t| dicho.push(t.to_string()),
+        60_000,
+        &|| reloj.get(),
+        &|ms| {
+            reloj.set(reloj.get() + ms);
+            if reloj.get() >= 450 {
+                protocolo::soltar(&p.tel);
+            }
+        },
+    );
+    assert!(entro);
+    assert_eq!(dicho.len(), 1, "se dice una vez que espera");
+    protocolo::soltar(&p.tel);
+    // Sin manual no se espera; y con el plazo cumplido, tampoco.
+    assert!(protocolo::ocupar(&p.tel));
+    assert!(!protocolo::ocupar_con_turno(
+        &p.tel,
+        false,
+        &mut |_| panic!(),
+        60_000,
+        &|| 0,
+        &|_| panic!()
+    ));
+    let reloj = Cell::new(0i64);
+    assert!(!protocolo::ocupar_con_turno(
+        &p.tel,
+        true,
+        &mut |_| {},
+        1_000,
+        &|| reloj.get(),
+        &|ms| reloj.set(reloj.get() + ms)
+    ));
+    protocolo::soltar(&p.tel);
+}
+
+/// Quien recibe un `suelto` en la prueba: apunta lo que llego y dice que
+/// quedo en su «Enviados».
+struct AlEnviados(std::sync::Arc<std::sync::Mutex<Vec<crate::al_lienzo::Suelto>>>);
+
+impl crate::al_lienzo::Recibe for AlEnviados {
+    fn aceptar(&mut self, _: &crate::al_lienzo::Suelto) -> Result<(), String> {
+        Ok(())
+    }
+    fn guardar(
+        &mut self,
+        p: &crate::al_lienzo::Suelto,
+        _: &std::path::Path,
+    ) -> Result<crate::al_lienzo::Llegada, String> {
+        self.0.lock().unwrap().push(p.clone());
+        Ok(crate::al_lienzo::Llegada {
+            donde: crate::al_lienzo::Donde::ChatAbierto,
+            chat: Some("Enviados".into()),
+            solo_aqui: true,
+        })
+    }
+}
+
+#[test]
+fn un_envio_entra_aunque_el_otro_este_sincronizando_y_sin_ocupado_delante() {
+    crate::turno::reiniciar();
+    let p = montar("envio-ocupado");
+    p.emparejar();
+    // El otro, en mitad de una vuelta con otro aparato.
+    assert!(protocolo::ocupar(&p.tab));
+    let llegados = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let fichero = p.dir.join("informe.pdf");
+    std::fs::write(&fichero, b"%PDF-1.4 prueba").unwrap();
+    let escucha = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let puerto = escucha.local_addr().unwrap().port();
+    let llegada = std::thread::scope(|hilos| {
+        hilos.spawn(|| {
+            let (flujo, _) = escucha.accept().unwrap();
+            let fabrica = |_: &crate::mensajes::Aparato| -> Box<dyn crate::al_lienzo::Recibe> {
+                Box::new(AlEnviados(llegados.clone()))
+            };
+            let r = protocolo::Respondedor {
+                disco: &p.tab,
+                estado: &|_| {},
+                ahora: &|| p.reloj.ahora(),
+                mi_puerto: 0,
+                al_saludar: &|_, _| {},
+                suelto: Some(&fabrica),
+            };
+            let _ = r.atender_con(flujo, [7u8; 32], None, &crate::CAPACIDADES);
+        });
+        let flujo = std::net::TcpStream::connect(("127.0.0.1", puerto)).unwrap();
+        let id = p.tel.identidad().unwrap();
+        let mut c = crate::al_lienzo::Conexion::abrir(
+            flujo,
+            "ABCDE23456",
+            [3u8; 32],
+            crate::mensajes::Hola {
+                yo: id.yo.clone(),
+                miembros: id.miembros.clone(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        // Sin el «ocupado» de delante, el primer archivo entra a la primera.
+        let l = c.mandar(&fichero, "informe.pdf").unwrap();
+        c.adios();
+        l
+    });
+    assert!(llegada.solo_aqui, "quedo en «Enviados»: {llegada:?}");
+    assert_eq!(llegada.chat.as_deref(), Some("Enviados"));
+    let llegados = llegados.lock().unwrap();
+    assert_eq!(llegados.len(), 1);
+    assert!(llegados[0].enviados, "va marcado como envio a mi mismo");
+    protocolo::soltar(&p.tab);
+}

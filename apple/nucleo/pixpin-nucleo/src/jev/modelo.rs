@@ -76,18 +76,19 @@ pub struct MotorSegunJev {
 
 impl MotorSegunJev {
     fn elegido(&self) -> &Arc<dyn Motor> {
-        self.elegido.get_or_init(|| match jm::elegir(&self.cliente, &self.contexto) {
-            Ok((ruta, _)) => {
-                let (motor, rotulo) = match ruta {
-                    Ruta::Fuerte => (&self.fuerte, self.rotulos.1),
-                    Ruta::Rapido => (&self.rapido, self.rotulos.0),
-                };
-                apuntar(&self.chat, rotulo);
-                motor.clone()
-            }
-            // Un fallo no elige nada: el de siempre.
-            Err(_) => self.rapido.clone(),
-        })
+        self.elegido
+            .get_or_init(|| match jm::elegir(&self.cliente, &self.contexto) {
+                Ok((ruta, _)) => {
+                    let (motor, rotulo) = match ruta {
+                        Ruta::Fuerte => (&self.fuerte, self.rotulos.1),
+                        Ruta::Rapido => (&self.rapido, self.rotulos.0),
+                    };
+                    apuntar(&self.chat, rotulo);
+                    motor.clone()
+                }
+                // Un fallo no elige nada: el de siempre.
+                Err(_) => self.rapido.clone(),
+            })
     }
 }
 
@@ -150,7 +151,11 @@ pub(crate) fn segun_jev(
         return motor;
     };
     let (modelo, nombre) = fuerte_de(p);
-    let fuerte: Arc<dyn Motor> = Arc::new(MotorNube::nuevo(p, clave).con_modelo(modelo).pensando(pensar));
+    let fuerte: Arc<dyn Motor> = Arc::new(
+        MotorNube::nuevo(p, clave)
+            .con_modelo(modelo)
+            .pensando(pensar),
+    );
     Arc::new(MotorSegunJev {
         rapido: motor,
         fuerte,
@@ -187,7 +192,15 @@ mod pruebas {
     #[test]
     fn sin_jev_el_motor_es_el_mismo() {
         let m: Arc<dyn Motor> = Arc::new(pindesk_ia::motor::MotorGuionado::nuevo(vec![]));
-        let r = segun_jev(&std::env::temp_dir(), "p", m.clone(), Proveedor::Claude, false, "explica la entropía", &[]);
+        let r = segun_jev(
+            &std::env::temp_dir(),
+            "p",
+            m.clone(),
+            Proveedor::Claude,
+            false,
+            "explica la entropía",
+            &[],
+        );
         assert!(Arc::ptr_eq(&m, &r));
         assert!(jev_rotulo_del_modelo("p".into()).is_none());
     }
@@ -195,7 +208,10 @@ mod pruebas {
     #[test]
     fn el_rotulo_dura_un_rato() {
         apuntar("chat-de-prueba", "Claude Sonnet");
-        assert_eq!(jev_rotulo_del_modelo("chat-de-prueba".into()).as_deref(), Some("Claude Sonnet · Jev"));
+        assert_eq!(
+            jev_rotulo_del_modelo("chat-de-prueba".into()).as_deref(),
+            Some("Claude Sonnet · Jev")
+        );
         assert!(jev_rotulo_del_modelo("otro".into()).is_none());
     }
 }

@@ -1217,7 +1217,10 @@ mod pruebas {
         let lejos = encuadre_acercar(e, caja, 1600.0, 900.0, 0.5, 400.0, 225.0);
         assert!(encuadre_esta_encajado(lejos));
         let movida = encuadre_mover(a, caja, 1600.0, 900.0, 5_000.0, 0.0);
-        assert!(encuadre_destino(movida, caja, 1600.0, 900.0).x <= 0.0);
+        // Sin iman al centro (Windows c576d2a0): se queda donde se deja, pero
+        // al menos un 20 % de la caja sigue mostrando la imagen.
+        let d = encuadre_destino(movida, caja, 1600.0, 900.0);
+        assert!(d.x <= caja.ancho * 0.8 + 1.0, "{d:?}");
         assert!(encuadre_paso() > 1.0);
         assert_eq!(clase_posicion_a_la_vista(27_000, Some(4_000)), 4_000);
         assert_eq!(clase_posicion_a_la_vista(27_000, None), 27_000);

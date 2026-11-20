@@ -18,7 +18,8 @@
 //! - **[`tecla_de_zoom`]**: «+», «−» y «0» (encajar).
 //!
 //! El acercar y el mover en si son los de [`crate::encuadre`]: el aumento
-//! cuenta desde «encajada» y la figura no se pierde de vista. La ventana
+//! cuenta desde «encajada» y la figura no se pierde de vista, sin iman al
+//! centro (se queda donde se deja). La ventana
 //! vuelve a pintar las ordenes del dibujo en el rectangulo que sale, asi
 //! que se ve nitida a cualquier aumento (no se estira un mapa de bits).
 
@@ -189,12 +190,13 @@ mod pruebas {
         if let Gesto::Mover { dx, dy } = gesto_de_rueda(-120, false, false, 1.0) {
             e.mover(CAJA, w, h, dx, dy);
         }
-        // Caso negativo: por mucho que se lleve, no queda hueco en la caja.
+        // Caso negativo: por mucho que se lleve, no se pierde de vista (sin
+        // iman al centro: se frena con un 20 % de la caja a la vista).
         for _ in 0..100 {
             e.mover(CAJA, w, h, 0.0, -500.0);
         }
         let d = e.destino(CAJA, w, h);
-        assert!(d.1 + d.3 >= CAJA.1 + CAJA.3 - 0.5);
+        assert!((d.1 + d.3 - (CAJA.1 + 0.2 * CAJA.3)).abs() < 0.5, "{d:?}");
         assert_eq!(tecla_de_zoom(0x30), Some(TeclaZoom::Encajar));
         e.encajar();
         assert!(e.encajado());

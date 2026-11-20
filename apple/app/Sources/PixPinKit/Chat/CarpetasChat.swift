@@ -508,6 +508,18 @@ final class ModeloCarpeta: ObservableObject {
         await aplicar(.mover(desde: UInt32(i), hasta: UInt32(hasta)))
     }
 
+    /// **Mete `pieza` en el subcuaderno `sub`** (Windows ec12ff5d, Mac
+    /// ade20f4): sale de este solo si entro.
+    func meter(_ pieza: String, en sub: String) async {
+        let (nucleo, chat, id) = (almacen.nucleo, self.chat, self.id)
+        let bien = await Task.detached(priority: .userInitiated) {
+            (try? nucleo.moverACarpeta(chat: chat, id: pieza, desde: id, hacia: sub, antesDe: nil)) ?? false
+        }.value
+        if !bien { avisar(TextosCarpeta.noSePudo) }
+        await almacen.cargarChats()
+        await recargar()
+    }
+
     /// Un puesto antes (`paso` -1) o despues (+1), entre las vivas.
     func correr(_ pagina: String, _ paso: Int) async {
         guard let i = paginas.firstIndex(where: { $0.mensaje.id == pagina }) else { return }
@@ -770,6 +782,13 @@ struct VistaCarpeta: View {
                 titulo = CarpetasChat.titulo(p)
                 renombrando = p
             } label: { Label("Renombrar", systemImage: "pencil") }
+            // Comentar en el chat (Windows 6c345dd4, Mac 7df4c37): el chat
+            // con la pieza encima de la caja (responder a su mensaje).
+            Button {
+                let (chat, id) = (modelo.chat, p.mensaje.id)
+                cerrar()
+                ResponderEnChat.abrir(chat: chat, id: id)
+            } label: { Label(Lengua.t("carpeta-comentar"), systemImage: "text.bubble") }
             if numero > 1, !fijo {
                 Button { _ = Task<Void, Never> { await modelo.correr(pid, -1) } } label: {
                     Label("Antes", systemImage: "arrow.left")
@@ -868,6 +887,11 @@ private struct SoltarPagina: DropDelegate {
         let destino = self.destino
         _ = Task<Void, Never> { @MainActor in
             guard let j = modelo.paginas.firstIndex(where: { $0.mensaje.id == destino }) else { return }
+            // Encima de un subcuaderno: dentro (cuadernos como carpetas).
+            let d = modelo.paginas[j].mensaje
+            if esCarpetaDePaginas(clase: d.clase, miniapp: d.miniapp) {
+                return await modelo.meter(movida, en: destino)
+            }
             await modelo.mover(movida, a: j)
         }
         return true

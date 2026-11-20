@@ -148,6 +148,10 @@ pub struct Datos {
     pub ahora: String,
     /// El idioma en que contestar, con su nombre («español», «English»).
     pub idioma: String,
+    /// **El segundo idioma que entiende** (Android `49ee1085`, «inglés», o
+    /// `None`): con el, contesta en el idioma de la ultima frase del usuario
+    /// (en el primero si duda); sin el, en el primero, como siempre.
+    pub segundo_idioma: Option<String>,
     /// El id de esta llamada: todos sus turnos van con el al servidor
     /// (`x-pindesk-grupo`).
     pub grupo: String,
@@ -157,6 +161,21 @@ pub struct Datos {
     /// **Lo que sabe de como le gustan las llamadas** (lo apuntado al colgar
     /// las anteriores, `llamadas.md` de la memoria): da forma al saludo.
     pub preferencias: Vec<String>,
+}
+
+/// **En que idioma contesta** (sin el punto final): en `idioma`; con un
+/// `segundo` distinto, en el de la ultima frase del usuario (si mezcla o no
+/// esta claro, en el primero). Android `DosIdiomas.comoContestar`.
+pub fn como_contestar(idioma: &str, segundo: Option<&str>) -> String {
+    let Some(s) = segundo
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(idioma.trim()))
+    else {
+        return format!("Contesta en {idioma}");
+    };
+    format!(
+        "Te puede hablar en {idioma} o en {s}, y mezclarlos (lo que oyes puede venir mitad y mitad). Contesta en el idioma de su última frase: si te habla en {s}, en {s}; si mezcla o dudas, en {idioma}"
+    )
 }
 
 /// Lo que hace una herramienta de mirar (nombre y argumentos en JSON):
@@ -292,8 +311,9 @@ impl LlamadaConIa {
         } else {
             d.idioma.trim()
         };
+        let como = como_contestar(idioma, d.segundo_idioma.as_deref());
         s.push_str(&format!(
-            "Cómo hablar: es una llamada y la fluidez es lo primero. Contesta en {idioma}, natural y MUY corto (una o dos frases, como mucho unas 35 palabras), empezando por lo importante. Sin listas, sin emojis, sin markdown, sin enlaces: todo se lee en voz alta.\n"
+            "Cómo hablar: es una llamada y la fluidez es lo primero. {como}, natural y MUY corto (una o dos frases, como mucho unas 35 palabras), empezando por lo importante. Sin listas, sin emojis, sin markdown, sin enlaces: todo se lee en voz alta.\n"
         ));
         s.push_str("Lo que oyes viene de un reconocedor de voz y puede traer errores: interprétalo con sentido común y, si no se entiende, pregunta.\n");
         s.push_str("Puede interrumpirte hablándote encima: si tu última respuesta acaba en «…», solo llegó a oír hasta ahí. No repitas lo que ya oyó: atiende a lo que dice él y, si hace falta, termina lo que te faltaba en pocas palabras.\n\n");
@@ -688,11 +708,16 @@ impl LlamadaConIa {
 /// detalle»…), se dice entero. Lo de markdown se quita ([`limpiar`]).
 #[derive(Debug, Clone)]
 pub struct HablaEnStreaming {
-    llegado: String,
+    /// Desde el 17-nov-2026 los trozos los corta [`pindesk_frase::troceo`] (Android
+    /// `1bd0915e`): el primero de 5 a 8 palabras y luego unos diez, en las
+    /// comas, los puntos o antes de una conjuncion.
+    troceo: pindesk_frase::troceo::TroceoDeVoz,
     max_letras: usize,
     letras: usize,
     trozos: usize,
     cortada: bool,
+    /// Si lo ultimo dado acababa una frase (ahi se puede dejar de hablar).
+    en_fin_de_frase: bool,
 }
 
 impl HablaEnStreaming {
@@ -700,14 +725,18 @@ impl HablaEnStreaming {
     pub const MAX_LETRAS: usize = 260;
     /// Pidiendo detalle, todo (con un tope por si acaso).
     pub const MAX_LETRAS_CON_DETALLE: usize = 4_000;
+    /// Sin un fin de frase a la vista, se para igual al pasar del tope por
+    /// esto: se para **al acabar una frase**, no a media frase.
+    pub const TOPE_DURO: f64 = 1.6;
 
     pub fn nueva(max_letras: usize) -> HablaEnStreaming {
         HablaEnStreaming {
-            llegado: String::new(),
+            troceo: pindesk_frase::troceo::TroceoDeVoz::nuevo(),
             max_letras,
             letras: 0,
             trozos: 0,
             cortada: false,
+            en_fin_de_frase: true,
         }
     }
 
@@ -768,9 +797,7 @@ impl HablaEnStreaming {
         if self.cortada || t.is_empty() {
             return Vec::new();
         }
-        self.llegado.push_str(t);
-        let primera = self.trozos == 0;
-        let f = sacar_frases_desde(&mut self.llegado, primera);
+        let f = self.troceo.meter(t);
         self.limitar(f)
     }
 
@@ -779,25 +806,27 @@ impl HablaEnStreaming {
         if self.cortada {
             return Vec::new();
         }
-        let resto = limpiar(&std::mem::take(&mut self.llegado)).0;
-        if resto.trim().is_empty() {
-            Vec::new()
-        } else {
-            self.limitar(vec![resto])
-        }
+        let f = self.troceo.acabar();
+        self.limitar(f)
     }
 
-    fn limitar(&mut self, frases: Vec<String>) -> Vec<String> {
+    fn limitar(&mut self, trozos: Vec<pindesk_frase::troceo::Trozo>) -> Vec<String> {
         let mut v = Vec::new();
-        for f in frases {
-            let n = f.chars().count();
-            if self.trozos > 0 && self.letras + n > self.max_letras {
+        for f in trozos {
+            if self.cortada {
+                break;
+            }
+            let n = f.texto.chars().count();
+            let pasa = self.letras + n > self.max_letras;
+            let duro = (self.letras + n) as f64 > self.max_letras as f64 * Self::TOPE_DURO;
+            if self.trozos > 0 && pasa && (self.en_fin_de_frase || duro) {
                 self.cortada = true;
                 break;
             }
             self.trozos += 1;
             self.letras += n;
-            v.push(f);
+            self.en_fin_de_frase = f.acaba_frase;
+            v.push(f.texto);
         }
         v
     }
@@ -1066,6 +1095,23 @@ mod pruebas {
         assert!(!d.cortada());
     }
 
+    #[test]
+    fn lo_dicho_en_voz_alta_para_al_acabar_una_frase() {
+        let mut h = HablaEnStreaming::nueva(60);
+        let texto = "He abierto el documento del contrato, y la cláusula tercera dice que la entrega es en marzo. \
+            Además hay una penalización. Y otra cosa más que no se dice.";
+        let letras: Vec<char> = texto.chars().collect();
+        let mut dicho = Vec::new();
+        for c in letras.chunks(5) {
+            dicho.extend(h.meter(&c.iter().collect::<String>()));
+        }
+        dicho.extend(h.acabar());
+        assert!(h.cortada());
+        // Lo ultimo dicho acaba una frase: no se queda a medias en la coma.
+        assert!(dicho.last().unwrap().ends_with('.'), "{dicho:?}");
+        assert!(!dicho.join(" ").contains("otra cosa"));
+    }
+
     fn datos() -> Datos {
         Datos {
             nombre: "Comprar el cargador".into(),
@@ -1073,6 +1119,7 @@ mod pruebas {
             pendientes: Some("Inbox: 1. llamar al banco (vence hoy 17:00)".into()),
             ahora: "martes 11 de noviembre, 18:30".into(),
             idioma: "español".into(),
+            segundo_idioma: None,
             grupo: "llamada-abc123def456".into(),
             la_pidio: false,
             preferencias: Vec::new(),
@@ -1150,6 +1197,23 @@ mod pruebas {
         let i = LlamadaConIa::nueva(d).instrucciones();
         assert!(!i.contains("recordatorio programado"));
         assert!(i.contains("Contesta en español"));
+    }
+
+    #[test]
+    fn con_dos_idiomas_contesta_en_el_de_la_ultima_frase() {
+        let mut d = datos();
+        d.segundo_idioma = Some("inglés".into());
+        let i = LlamadaConIa::nueva(d).instrucciones();
+        assert!(i.contains("Te puede hablar en español o en inglés"), "{i}");
+        assert!(i.contains("si te habla en inglés, en inglés; si mezcla o dudas, en español"));
+        assert!(!i.contains("Contesta en español,"));
+        // El mismo o vacio es como uno solo.
+        assert_eq!(
+            como_contestar("español", Some("Español")),
+            "Contesta en español"
+        );
+        assert_eq!(como_contestar("español", Some(" ")), "Contesta en español");
+        assert_eq!(como_contestar("English", None), "Contesta en English");
     }
 
     #[test]

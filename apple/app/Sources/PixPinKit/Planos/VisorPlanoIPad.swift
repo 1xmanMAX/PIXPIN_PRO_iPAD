@@ -80,6 +80,24 @@ final class VisorPlano: ObservableObject {
     @Published var verLetras = false
     /// Las letras que el plano pide y no estan.
     @Published private(set) var faltan: [String] = []
+    /// **Las presentaciones del plano** (Windows y Android 0.237, Mac
+    /// 7451efc: las pestanas de AutoCAD con algo dibujado) y la que se ve
+    /// (`nil`: el modelo). Cada una abre el plano otra vez, con su anotado.
+    @Published private(set) var presentaciones: [String] = []
+    @Published private(set) var presentacion: UInt32?
+    /// **Lo de Civil 3D** (Windows y Android 0.236): el sistema de
+    /// coordenadas, los puntos COGO y la ortofoto.
+    @Published private(set) var extras: ExtrasDelPlano?
+    /// Las coordenadas bajo el dedo o el puntero (lat/lon con sistema; si
+    /// no, las del dibujo), con «Coordenadas» encendido.
+    @Published var verCoordenadas = false { didSet { if !verCoordenadas { coordenadas = "" } } }
+    @Published private(set) var coordenadas = ""
+    /// La ortofoto leida (textura y esquinas), si se pidio, y su opacidad.
+    @Published private(set) var ortofoto: (textura: MTLTexture, esquinas: [Double])?
+    @Published var verOrtofoto = false { didSet { cambioDeOrtofoto() } }
+    @Published var opacidadOrtofoto: Double = 0.85 { didSet { vista?.repintar() } }
+    @Published private(set) var avisoOrtofoto: String?
+    private var leyendoOrtofoto = false
     /// Cuantos objetos de Civil 3D se guardaron sin su dibujo
     /// (`PROXYGRAPHICS = 0`), y si el aviso se ve.
     @Published private(set) var sinDibujoCivil: UInt32 = 0
@@ -127,10 +145,21 @@ final class VisorPlano: ObservableObject {
         }
         self.nucleo = nucleo
         let ruta = self.ruta
+        let presentacion = self.presentacion
         Task {
             let hecho = await Task.detached(priority: .userInitiated) { () -> Result<PlanoEnTarjeta, Error> in
-                Result { try PlanoEnTarjeta.cargar(ruta: ruta, nucleo: nucleo, motor: motor) }
+                Result { try PlanoEnTarjeta.cargar(ruta: ruta, nucleo: nucleo, motor: motor, presentacion: presentacion) }
             }.value
+            // Las presentaciones y lo de Civil 3D, una vez (vuelve a leer el
+            // plano: de fondo).
+            if self.extras == nil, ["dwg", "dxf"].contains((ruta as NSString).pathExtension.lowercased()) {
+                let textos = Lengua.catalogo
+                Task {
+                    let x = await Task.detached(priority: .utility) { nucleo.extrasDelPlano(ruta: ruta, textos: textos) }.value
+                    self.extras = x
+                    self.presentaciones = x.presentaciones
+                }
+            }
             switch hecho {
             case let .success(d): self.poner(d)
             case let .failure(e): self.error = "No se pudo abrir el plano: \(e)"
@@ -198,6 +227,84 @@ final class VisorPlano: ObservableObject {
     /// El aviso de Civil 3D, con los textos de Windows.
     var textoAvisoCivil: String {
         "\(sinDibujoCivil) objetos de Civil 3D se guardaron sin su dibujo: guárdalo con PROXYGRAPHICS = 1 o exporta a LandXML"
+    }
+
+    // MARK: Civil 3D y presentaciones (Mac 7451efc)
+
+    /// Las coordenadas de un punto del dibujo, para la barra.
+    func ponerCoordenadas(de p: PuntoPlano) {
+        guard verCoordenadas else { return }
+        let sep = Lengua.t("civil-separador-decimal")
+        func n(_ v: Double, _ d: Int) -> String { String(format: "%.\(d)f", v).replacingOccurrences(of: ".", with: sep) }
+        if let x = extras, let s = x.sistema,
+           let g = geograficasDelPlano(sistema: s, datum: x.datum, unidades: x.unidades, x: p.x, y: p.y), g.count == 2 {
+            coordenadas = "\(n(g[0], 6)), \(n(g[1], 6))"
+        } else {
+            coordenadas = "X \(n(p.x, 3))  Y \(n(p.y, 3))"
+        }
+    }
+
+    /// «Abrir en el mapa» del ultimo punto con lat/lon.
+    func abrirEnElMapa() {
+        let t = coordenadas.replacingOccurrences(of: Lengua.t("civil-separador-decimal"), with: ".")
+        let partes = t.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard partes.count == 2, let u = URL(string: "https://maps.apple.com/?ll=\(partes[0]),\(partes[1])") else { return }
+        UIApplication.shared.open(u)
+    }
+
+    /// Los puntos COGO en CSV (numero, x, y, z) al portapapeles.
+    func copiarPuntosCogo() {
+        guard let p = extras?.puntos, !p.isEmpty else { return }
+        let csv = (["numero,x,y,z"] + p.map { "\($0.numero),\($0.x),\($0.y),\($0.z)" }).joined(separator: "\n")
+        UIPasteboard.general.string = csv
+        CuadrosIPad.avisar(Lengua.t("civil-puntos", ["n": p.count]))
+    }
+
+    private func cambioDeOrtofoto() {
+        vista?.repintar()
+        guard verOrtofoto, ortofoto == nil, !leyendoOrtofoto, let nucleo, let x = extras, x.conOrtofoto,
+              let motor = MotorMetal.compartido else { return }
+        leyendoOrtofoto = true
+        avisoOrtofoto = Lengua.t("civil-ortofoto-leyendo")
+        let (ruta, civil, textos) = (self.ruta, x.civil, Lengua.catalogo)
+        Task {
+            let o = await Task.detached(priority: .userInitiated) {
+                nucleo.ortofotoDelPlano(ruta: ruta, civil: civil, transparente: true, textos: textos)
+            }.value
+            leyendoOrtofoto = false
+            avisoOrtofoto = o?.aviso
+            if let o, o.aviso == nil, o.ancho > 0, o.alto > 0, o.esquinas.count == 8 {
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: Int(o.ancho),
+                                                                 height: Int(o.alto), mipmapped: false)
+                d.usage = .shaderRead
+                if let t = motor.dispositivo.makeTexture(descriptor: d) {
+                    o.rgba.withUnsafeBytes { b in
+                        if let base = b.baseAddress {
+                            t.replace(region: MTLRegionMake2D(0, 0, Int(o.ancho), Int(o.alto)), mipmapLevel: 0,
+                                      withBytes: base, bytesPerRow: Int(o.ancho) * 4)
+                        }
+                    }
+                    ortofoto = (t, o.esquinas)
+                }
+            }
+            vista?.repintar()
+        }
+    }
+
+    /// **Ver otra presentacion** (`nil`: el modelo).
+    func verPresentacion(_ n: UInt32?) {
+        guard n != presentacion else { return }
+        presentacion = n
+        releer()
+    }
+
+    /// La presentacion de antes o la de despues (⌃RePág / ⌃AvPág).
+    func otraPresentacion(_ paso: Int) {
+        let n = presentaciones.count
+        guard n > 0 else { return }
+        let actual = presentacion.map { Int($0) + 1 } ?? 0 // 0: el modelo
+        let otra = min(max(actual + paso, 0), n)
+        verPresentacion(otra == 0 ? nil : UInt32(otra - 1))
     }
 
     /// **Vuelve a leer el plano** (con letras nuevas): fuera lo de la
@@ -619,10 +726,17 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     private let motor: MotorMetal
     private let pintor: PintorPlano
     private(set) var camara = CamaraPlano(centroX: 0, centroY: 0, px: 1) {
-        didSet { seguirAnotador() }
+        didSet {
+            seguirAnotador()
+            pegatinas.setNeedsDisplay()
+        }
     }
     private var encuadrado = false
     let encima = CapaEncimaPlano()
+    /// **Las pegatinas de comentario del plano** (Windows `plano_cad/anotar.rs`,
+    /// Mac 8a26e9d): en las unidades del dibujo, solo moviendo (sin medir,
+    /// marcar ni anotar). Se pegan con 💬 en la barra.
+    let pegatinas = CapaPegatinasIPad()
 
     // La regla y el marco.
     private(set) var cadena: [PuntoPlano] = []
@@ -661,6 +775,20 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         encima.frame = bounds
         encima.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(encima)
+        pegatinas.frame = bounds
+        pegatinas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pegatinas.ruta = { [weak visor] in visor?.ruta ?? "" }
+        pegatinas.leyendo = { [weak visor] in visor.map { $0.modo == .mover && $0.anotador == nil } ?? false }
+        pegatinas.ubicar = { [weak self] p in
+            guard let self else { return nil }
+            return self.pegatinas.convert(self.aVista(PuntoPlano(x: p.x, y: p.y)), from: self)
+        }
+        pegatinas.situar = { [weak self] q in
+            guard let self else { return nil }
+            let d = self.aDibujo(self.convert(q, from: self.pegatinas))
+            return (0, d.x, d.y)
+        }
+        addSubview(pegatinas)
 
         mover.addTarget(self, action: #selector(alMover(_:)))
         herramienta.addTarget(self, action: #selector(alArrastrarHerramienta(_:)))
@@ -678,6 +806,8 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         }
         // Con raton o trackpad, la rueda mueve el plano.
         mover.allowedScrollTypesMask = .continuous
+        // Las coordenadas de Civil 3D bajo el puntero (Mac 7451efc).
+        addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(alPasar(_:))))
         reloj.alPararse = { [weak self] in
             // Vence en la cola principal (`RelojFormaRapida.conDispatch`).
             MainActor.assumeIsolated { self?.alPararse() }
@@ -727,6 +857,10 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     }
 
     func alLlegarElPlano() {
+        if pegatinas.nucleo == nil, let n = visor.nucleo {
+            pegatinas.nucleo = n
+            pegatinas.recargar()
+        }
         encuadrado = false
         encuadrar()
     }
@@ -782,6 +916,16 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
               let cb = motor.cola.makeCommandBuffer(),
               let enc = cb.makeRenderCommandEncoder(descriptor: pasada) else { return }
         if let d = visor.datos {
+            // La ortofoto, debajo del plano (Windows `gpu_orto`, Mac 7451efc).
+            if visor.verOrtofoto, let o = visor.ortofoto {
+                do {
+                    try OrtofotoMetal.pintar(o.textura, esquinas: o.esquinas, camara: camara, ancho: anchoPx, alto: altoPx,
+                                             opacidad: Float(visor.opacidadOrtofoto), motor: motor,
+                                             color: colorPixelFormat, muestras: sampleCount, en: enc)
+                } catch {
+                    NSLog("PixPin planos: ortofoto: \(error)")
+                }
+            }
             do {
                 try pintor.pintar(d, visibles: visor.visibles, camara: camara, ancho: anchoPx, alto: altoPx,
                                   oscuro: oscuro, en: enc)
@@ -831,7 +975,14 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         repintarYa()
     }
 
+    /// Las coordenadas bajo el puntero (trackpad o raton) o el dedo.
+    @objc private func alPasar(_ g: UIHoverGestureRecognizer) {
+        guard visor.verCoordenadas, visor.datos != nil else { return }
+        visor.ponerCoordenadas(de: aDibujo(g.location(in: self)))
+    }
+
     @objc private func alMover(_ g: UIPanGestureRecognizer) {
+        if visor.verCoordenadas, visor.datos != nil { visor.ponerCoordenadas(de: aDibujo(g.location(in: self))) }
         let p = g.translation(in: self)
         switch g.state {
         case .began:
@@ -1263,6 +1414,14 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     /// se escribe.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var usadas = false
+        // ⌃RePág / ⌃AvPág: la presentacion de antes o la de despues (como las
+        // pestanas de AutoCAD; Windows y el Mac igual).
+        for p in presses {
+            guard let k = p.key, k.modifierFlags.contains(.control), !visor.presentaciones.isEmpty,
+                  k.keyCode == .keyboardPageUp || k.keyCode == .keyboardPageDown else { continue }
+            visor.otraPresentacion(k.keyCode == .keyboardPageUp ? -1 : 1)
+            usadas = true
+        }
         if let a = visor.anotador, a.editor.escribiendo() {
             for p in presses {
                 guard let k = p.key else { continue }
@@ -1560,6 +1719,10 @@ public struct VisorPlanoIPad: View {
                 botonesDeVer
                 menuMas
             }
+            // Civil 3D y las presentaciones (Mac 7451efc).
+            MenusCivilDelPlano(visor: visor, compacto: clase == .compact)
+            // Las pegatinas de comentario (Mac 8a26e9d).
+            if let capa = visor.vista?.pegatinas { BotonPegatinas(capa: capa) }
         }
         .disabled(visor.datos == nil)
     }
@@ -2085,5 +2248,62 @@ struct PanelFlotantePlano<Contenido: View>: View {
             .padding(.top, 64 + AltoBarraVisor.extra(clase))
             .padding(.trailing, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    }
+}
+
+/// **Lo de Civil 3D y las presentaciones** en la barra del plano (Windows
+/// 0.24.2-0.24.3, Android 0.236-0.237, Mac 7451efc): las coordenadas bajo
+/// el dedo con abrir en el mapa, los puntos COGO a CSV, la ortofoto con su
+/// opacidad y el menu de las presentaciones.
+struct MenusCivilDelPlano: View {
+    @ObservedObject var visor: VisorPlano
+    let compacto: Bool
+
+    var body: some View {
+        if visor.verCoordenadas, !visor.coordenadas.isEmpty, !compacto {
+            Text(visor.coordenadas).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+        }
+        if let x = visor.extras, x.sistema != nil || !x.puntos.isEmpty || x.conOrtofoto {
+            Menu {
+                Toggle(Lengua.t("civil-coordenadas"), isOn: $visor.verCoordenadas)
+                if compacto, visor.verCoordenadas, !visor.coordenadas.isEmpty { Text(visor.coordenadas) }
+                if x.sistema != nil {
+                    Text(x.sistemaNombre ?? (x.sistema ?? ""))
+                    Button(Lengua.t("civil-abrir-mapa")) { visor.abrirEnElMapa() }
+                        .disabled(visor.coordenadas.isEmpty)
+                } else {
+                    Text(Lengua.t("civil-sin-sistema"))
+                }
+                if !x.puntos.isEmpty {
+                    Divider()
+                    Text(Lengua.t("civil-puntos", ["n": x.puntos.count]))
+                    Button(Lengua.t("civil-copiar-puntos")) { visor.copiarPuntosCogo() }
+                }
+                if x.conOrtofoto {
+                    Divider()
+                    Toggle(Lengua.t("civil-ortofoto"), isOn: $visor.verOrtofoto)
+                    Picker(Lengua.t("civil-opacidad"), selection: $visor.opacidadOrtofoto) {
+                        ForEach([0.25, 0.5, 0.85, 1.0], id: \.self) { v in Text("\(Int(v * 100)) %").tag(v) }
+                    }
+                    if let a = visor.avisoOrtofoto { Text(a) }
+                }
+            } label: {
+                Image(systemName: "globe.americas")
+            }
+            .accessibilityLabel(Lengua.t("civil-sistema"))
+        }
+        if !visor.presentaciones.isEmpty {
+            Menu {
+                Button((visor.presentacion == nil ? "✓ " : "") + Lengua.t("cad-presentacion-modelo")) { visor.verPresentacion(nil) }
+                Divider()
+                ForEach(Array(visor.presentaciones.enumerated()), id: \.offset) { i, n in
+                    Button((visor.presentacion == UInt32(i) ? "✓ " : "") + n) { visor.verPresentacion(UInt32(i)) }
+                }
+            } label: {
+                Image(systemName: "doc.richtext")
+            }
+            .accessibilityLabel(Lengua.t("cad-presentaciones"))
+        }
     }
 }

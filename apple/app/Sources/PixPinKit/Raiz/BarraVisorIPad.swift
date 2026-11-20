@@ -331,18 +331,31 @@ struct IconoDeFormato: View {
     let archivo: String
     var lado: CGFloat = 30
 
+    /// Con la marca de su programa (Windows 2c39fc20, Mac 11262e4,
+    /// `pindesk_ui::logo_de_tipo`) y la extension debajo, si cabe.
     var body: some View {
         let familia = FormatoDeArchivo.familia(de: archivo)
-        let rotulo = FormatoDeArchivo.rotulo(de: archivo).uppercased()
+        let l = logoDeArchivo(nombre: archivo)
+        let rotulo = (l.rotulo.isEmpty ? FormatoDeArchivo.rotulo(de: archivo) : l.rotulo).uppercased()
+        let tinta = l.textoOscuro ? Color(hex: 0x3A2B00) : Color.white
         RoundedRectangle(cornerRadius: lado * 0.2, style: .continuous)
-            .fill(Color(hex: familia.color))
+            .fill(Color(hex: l.color))
             .frame(width: lado, height: lado)
             .overlay {
-                if !rotulo.isEmpty {
-                    Text(rotulo)
-                        .font(.system(size: lado * (rotulo.count <= 3 ? 0.36 : 0.29), weight: .bold))
+                if let marca = l.marca, lado >= 26 {
+                    VStack(spacing: 0) {
+                        Text(marca).font(.system(size: lado * 0.46, weight: .bold))
+                        Text(rotulo).font(.system(size: lado * 0.22, weight: .semibold))
+                    }
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .padding(.horizontal, 2)
+                    .foregroundStyle(tinta)
+                } else if let marca = l.marca ?? (rotulo.isEmpty ? nil : rotulo) {
+                    Text(marca)
+                        .font(.system(size: lado * (marca.count <= 3 ? 0.36 : 0.29), weight: .bold))
                         .kerning(-0.3)
-                        .foregroundStyle(familia.textoOscuro ? Color(hex: 0x3A2B00) : Color.white)
+                        .foregroundStyle(tinta)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }

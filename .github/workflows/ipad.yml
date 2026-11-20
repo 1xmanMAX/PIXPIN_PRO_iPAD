@@ -48,7 +48,7 @@ jobs:
       # el iPad tambien toca son `pindesk-*` (Windows 322e8a2): la camara del
       # PC en `pindesk-sincro` y el manifiesto en `pindesk-proyecto`.
       - name: Pruebas del puente con Swift
-        run: cargo test -p pixpin-nucleo -p pindesk-sincro -p pindesk-proyecto -- --test-threads=2
+        run: cargo test -p pixpin-nucleo -p pindesk-sincro -p pindesk-proyecto -- --test-threads=1
 
   ipad:
     runs-on: macos-15

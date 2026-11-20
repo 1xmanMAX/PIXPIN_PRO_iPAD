@@ -1079,6 +1079,12 @@ pub fn ver_con_barra(
     // **El riel se va con la barra** (27-oct-2026, como en el plano y los
     // demas visores): si se veia en el ultimo pintado, y el raton dentro.
     let mut riel_visto = false;
+    // **Mirando, las barras se apartan al mover la vista** (girar, llevar,
+    // acercar, pasear) y vuelven al parar (`pindesk_ui::barras_al_mover`):
+    // la de arriba y el riel, a la vez. El reloj, en ms desde que se abrio.
+    let mut al_mover = pindesk_ui::barras_al_mover::BarrasAlMover::nuevo();
+    let reloj_al_mover = Instant::now();
+    let mut cargado_al_mover = false;
     let mut raton_dentro: Option<(i32, i32)> = None;
     // **Los marcadores y los marcos** (19-oct-2026), con todo el estado.
     let mut guardados = crate::marcadores::Guardados::de(fichero_marcadores.as_deref());
@@ -1237,6 +1243,10 @@ pub fn ver_con_barra(
                 } else {
                     INFINITE
                 };
+                // Las barras apartadas al mover la vista vuelven a su hora.
+                let espera = al_mover
+                    .proxima_ms(reloj_al_mover.elapsed().as_millis() as u64)
+                    .map_or(espera, |t| espera.min(t as u32));
                 let _ = MsgWaitForMultipleObjectsEx(None, espera, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             }
             let mut m = MSG::default();
@@ -1355,6 +1365,7 @@ pub fn ver_con_barra(
             w,
             h,
             e,
+            al_mover.apartadas(reloj_al_mover.elapsed().as_millis() as u64),
         );
         for (de, ev) in eventos {
             if matches!((de, &ev), (De::Plano, Ev::Tecla(_))) {
@@ -2355,6 +2366,28 @@ pub fn ver_con_barra(
             pista_hasta = None;
             sucio = true;
         }
+        // Mirando, moverla las aparta; lo que la mueve el modelo al
+        // llegar no cuenta.
+        let ms_al_mover = reloj_al_mover.elapsed().as_millis() as u64;
+        let vista_al_mover = [
+            cam.objetivo[0] + cam.objetivo[1] * 1e3 + cam.objetivo[2] * 1e6,
+            cam.rumbo + cam.altura * 1e3,
+            cam.dist,
+        ];
+        if cargado_al_mover != modelo.is_some() {
+            cargado_al_mover = modelo.is_some();
+            al_mover.asentar(vista_al_mover);
+        }
+        al_mover.al_dia(
+            ms_al_mover,
+            pindesk_ui::barras_al_mover::Entrada {
+                vista: vista_al_mover,
+                mirando: anotando.is_none() && !marcando,
+                pulsado: arrastre.is_some(),
+                retener: dentro_barra || panel || riel_encima.is_some() || punto_encima.is_some(),
+            },
+        );
+        let apartadas = al_mover.apartadas(ms_al_mover);
         // La barra, como en los planos.
         let quiere = dentro_plano || dentro_barra || arrastre.is_some();
         if quiere {
@@ -2362,8 +2395,9 @@ pub fn ver_con_barra(
         } else if barra_visible && fuera_desde.is_none() {
             fuera_desde = Some(Instant::now());
         }
-        let mostrar =
-            quiere || fuera_desde.is_some_and(|t| t.elapsed() < Duration::from_millis(600));
+        let mostrar = imprimiendo.is_none()
+            && !apartadas
+            && (quiere || fuera_desde.is_some_and(|t| t.elapsed() < Duration::from_millis(600)));
         if !mostrar {
             fuera_desde = None;
         }
@@ -2438,6 +2472,7 @@ pub fn ver_con_barra(
             w,
             h,
             e,
+            apartadas,
         );
         if !riel_ve {
             riel_encima = None;

@@ -414,10 +414,19 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     let mios: HashMap<String, Chat> = lista_mia.into_iter().map(|c| (c.id.clone(), c)).collect();
     let catalogo = s.catalogo()?;
     let suyos: HashMap<String, Chat> = catalogo.iter().map(|c| (c.id.clone(), c.clone())).collect();
-    let sus_lapidas = s.lapidas()?;
-    let plan = plan_de_borrados(&disco.lapidas(), &sus_lapidas, &mios, &suyos, s.desfase);
+    // Las lapidas de «Enviados» no viajan en ningun sentido: borrar el
+    // suyo no es borrar el mio.
+    let viaja = |l: &crate::mensajes::LapidaDeChat| !crate::turno::es_local(Some(&l.chat));
+    let sus_lapidas: Vec<_> = s.lapidas()?.into_iter().filter(viaja).collect();
+    let mis_lapidas: Vec<_> = disco.lapidas().into_iter().filter(viaja).collect();
+    let plan = plan_de_borrados(&mis_lapidas, &sus_lapidas, &mios, &suyos, s.desfase);
     let mut ids: Vec<String> = Vec::new();
     for id in orden_mio.iter().chain(catalogo.iter().map(|c| &c.id)) {
+        // «Enviados» nunca entra, lo ofrezca quien lo ofrezca
+        // (`crate::turno::ENVIADOS`).
+        if crate::turno::es_local(Some(id)) {
+            continue;
+        }
         if !ids.contains(id) && plan.es_candidato(id) {
             ids.push(id.clone());
         }
@@ -551,6 +560,10 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     // diario: `Sesion::preparar`).
     let mut preps: Vec<(Preparado, String)> = Vec::new();
     for chat in &orden {
+        // **Un punto seguro** (Android 0.236, `turno`): la automatica cede
+        // aqui a un envio o a una manual; lo de los chats ya juntados queda
+        // bien en los dos lados.
+        s.ceder_si_toca()?;
         let nombre = nombre_de_fila(chat);
         progreso(Trabajo::solo(format!(
             "{rotulo}Comparando «{nombre}» con {}…",
@@ -598,6 +611,9 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
         let t0 = std::time::Instant::now();
         let mut ultimo = std::time::Instant::now() - std::time::Duration::from_secs(1);
         for (i, paso) in orden {
+            // Y entre archivo y archivo. Lo acordado de los mensajes ya se
+            // cerro arriba; lo que falte sale en la vuelta siguiente.
+            s.ceder_si_toca()?;
             let (_, archivos, nombre) = &pendientes[i];
             s.aplicar_pasos(archivos, &[paso], hecho, &mut |n| {
                 hechos += n;
@@ -627,6 +643,7 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     // **La galeria de capturas**, con sus fechas de irse (Android v0.107.0).
     // Si el otro no sabe de galerias, no pasa nada.
     if solo.is_none() && s.tiene_galeria() {
+        s.ceder_si_toca()?;
         progreso(Trabajo::solo(format!(
             "{rotulo}Juntando la galería con {}…",
             otro.nombre

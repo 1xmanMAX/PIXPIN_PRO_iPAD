@@ -139,7 +139,10 @@ pub fn ia_estado_novedades() -> u64 {
 
 fn bucle(arranque: u64) {
     loop {
-        let claves: Vec<(Servicio, bool)> = Servicio::TODOS.into_iter().map(|s| (s, hay_clave(s))).collect();
+        let claves: Vec<(Servicio, bool)> = Servicio::TODOS
+            .into_iter()
+            .map(|s| (s, hay_clave(s)))
+            .collect();
         let ahora = ahora_ms();
         let (toca, cambiado) = con(|t| {
             let mut cambiado = false;
@@ -269,7 +272,11 @@ fn linea(textos: &pindesk_store::idioma::Catalogo, s: Servicio, f: &Ficha, ahora
     if let Some(c) = f.estado.codigo() {
         args.set("codigo", c.to_string());
     }
-    let mut l = format!("{} · {}", s.nombre(), textos.t_args(f.estado.clave(), &args));
+    let mut l = format!(
+        "{} · {}",
+        s.nombre(),
+        textos.t_args(f.estado.clave(), &args)
+    );
     if f.hay_clave()
         && let Some(cuando) = f.cuando
     {
@@ -330,7 +337,13 @@ mod pruebas {
         assert_eq!(e.servicios[1].luz, LuzIa::Hueca);
         assert_eq!(e.servicios[1].linea, "DeepSeek · sin clave");
         assert_eq!(e.servicios[2].luz, LuzIa::Roja);
-        assert!(e.servicios[2].linea.starts_with("Jev · la clave no es válida (401)"), "{}", e.servicios[2].linea);
+        assert!(
+            e.servicios[2]
+                .linea
+                .starts_with("Jev · la clave no es válida (401)"),
+            "{}",
+            e.servicios[2].linea
+        );
         assert_eq!(e.comprobar, "Comprobar ahora");
         assert!(!e.todo_bien);
     }

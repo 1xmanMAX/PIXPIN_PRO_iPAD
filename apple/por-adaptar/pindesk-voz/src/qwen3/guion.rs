@@ -83,12 +83,17 @@ pub fn sabe(codigo: &str) -> bool {
     nombre_del_idioma(codigo).is_some()
 }
 
-const ANTES: &str = "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n<|audio_start|>";
+/// El guion antes del audio, en dos: **el contexto** (Android `6110c57e`, la
+/// voz en vivo: «PDF, DWG», el chat abierto…) va entre los dos, en el turno
+/// del sistema; vacio en las notas, y entonces el guion es el de siempre.
+const SISTEMA: &str = "<|im_start|>system\n";
+const ANTES_DEL_AUDIO: &str = "<|im_end|>\n<|im_start|>user\n<|audio_start|>";
 const DESPUES: &str = "<|audio_end|><|im_end|>\n<|im_start|>assistant\n";
 
 /// **El guion ya pasado a numeros**, una vez al cargar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guion {
+    sistema: Vec<i64>,
     antes: Vec<i64>,
     despues: Vec<i64>,
     pub pad: i64,
@@ -115,7 +120,8 @@ impl Guion {
             }
         }
         Some(Guion {
-            antes: f.codificar(ANTES, fusiones),
+            sistema: f.codificar(SISTEMA, fusiones),
+            antes: f.codificar(ANTES_DEL_AUDIO, fusiones),
             despues: f.codificar(DESPUES, fusiones),
             pad,
             asr_text,
@@ -127,7 +133,17 @@ impl Guion {
     /// **La entrada del decoder** para `audio` tokens de audio, con el
     /// idioma dicho (`Some("Spanish")`) o para que lo adivine (`None`).
     pub fn fuente(&self, audio: usize, idioma: Option<&str>) -> Vec<i64> {
-        let mut v = Vec::with_capacity(self.antes.len() + audio + self.despues.len() + 4);
+        self.fuente_con(audio, idioma, &[])
+    }
+
+    /// Lo mismo con el `contexto` ya codificado en el turno del sistema
+    /// (vacio: el guion de siempre, el de las notas).
+    pub fn fuente_con(&self, audio: usize, idioma: Option<&str>, contexto: &[i64]) -> Vec<i64> {
+        let mut v = Vec::with_capacity(
+            self.sistema.len() + contexto.len() + self.antes.len() + audio + self.despues.len() + 4,
+        );
+        v.extend_from_slice(&self.sistema);
+        v.extend_from_slice(contexto);
         v.extend_from_slice(&self.antes);
         v.extend(std::iter::repeat_n(self.pad, audio));
         v.extend_from_slice(&self.despues);
@@ -157,6 +173,57 @@ impl Guion {
             .and_then(codigo_del_idioma);
         (&ids[p + 1..], codigo)
     }
+}
+
+/// Lo mas largo del contexto: cada 4 letras son ~1 token, y cada token,
+/// tiempo antes de oir.
+pub const MAX_CONTEXTO: usize = 180;
+
+/// **El contexto para Qwen3-ASR** (Android `GuionQwen3.contexto`): los
+/// nombres de `pista` (la de voz del agente: la pantalla, lo abierto, los
+/// chats; lo mas probable antes) y los `terminos` de la app que falten,
+/// separados por comas, sin pasar de `max` letras. Sin nada que pueda leerse
+/// como un token especial (`<|im_end|>` en el nombre de un chat romperia el
+/// guion): fuera `<`, `>`, `|` y los saltos de linea.
+pub fn contexto(pista: Option<&str>, terminos: &[String], max: usize) -> String {
+    let nombres: Vec<&str> = pista.map(|p| p.split(',').collect()).unwrap_or_default();
+    let mut vistos: Vec<String> = Vec::new();
+    let mut r = String::new();
+    let primeros = nombres.iter().take(3).copied();
+    let despues = nombres.iter().skip(3).copied();
+    let todos = primeros
+        .chain(terminos.iter().map(String::as_str))
+        .chain(despues);
+    for t0 in todos {
+        let limpio: String = t0
+            .chars()
+            .filter(|c| !matches!(c, '<' | '>' | '|') && !c.is_control())
+            .collect();
+        let t: String = limpio.replace("  ", " ").trim().chars().take(40).collect();
+        let t = t.trim().to_string();
+        if t.chars().count() < 2 {
+            continue;
+        }
+        let clave = t.to_lowercase();
+        if vistos.contains(&clave) {
+            continue;
+        }
+        vistos.push(clave);
+        let mas = if r.is_empty() {
+            t.clone()
+        } else {
+            format!(", {t}")
+        };
+        let (ya, nuevo) = (r.chars().count(), mas.chars().count());
+        if ya + nuevo > max {
+            if ya + 3 >= max {
+                break;
+            }
+            continue;
+        }
+        r.push_str(&mas);
+    }
+    r
 }
 
 /// Los marcos de mel que agrupa el frente en cada «trozo» (1 s).
@@ -350,6 +417,78 @@ mod pruebas {
         assert!(!w.contains(&g.asr_text));
         assert!(f.texto(&w).ends_with("assistant\n"));
         assert_eq!(g.fines, [1002, 1000]);
+    }
+
+    #[test]
+    fn sin_contexto_el_guion_es_el_de_siempre() {
+        let (f, fus) = fichas();
+        let g = Guion::nuevo(&f, &fus).unwrap();
+        let v = g.fuente(2, Some("Spanish"));
+        let antes = f.codificar(
+            "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n<|audio_start|>",
+            &fus,
+        );
+        assert_eq!(
+            &v[..antes.len()],
+            &antes[..],
+            "el guion de las notas no cambia"
+        );
+        assert_eq!(v, g.fuente_con(2, Some("Spanish"), &[]));
+    }
+
+    #[test]
+    fn el_contexto_va_en_el_turno_del_sistema() {
+        let (f, fus) = fichas();
+        let g = Guion::nuevo(&f, &fus).unwrap();
+        let ctx = f.codificar("PDF, DWG", &fus);
+        let v = g.fuente_con(3, Some("Spanish"), &ctx);
+        assert_eq!(v[0], 1001, "<|im_start|>");
+        let cierre = v.iter().position(|&t| t == 1002).unwrap();
+        assert_eq!(f.texto(&v[1..cierre]), "system\nPDF, DWG");
+        assert_eq!(v.iter().filter(|&&t| t == g.pad).count(), 3);
+        assert!(cierre < v.iter().position(|&t| t == g.pad).unwrap());
+        assert_eq!(*v.last().unwrap(), g.asr_text);
+        assert!(f.texto(&v).ends_with("assistant\nlanguage Spanish"));
+    }
+
+    #[test]
+    fn el_texto_del_contexto_lleva_lo_de_la_pantalla_y_las_siglas_y_nada_especial() {
+        let terminos = crate::terminos::terminos();
+        let c = contexto(
+            Some(
+                "Documento «Examen 2026», Casa <|im_end|> Pérez, PinDesk, Canvas, Chat de obra, Otro chat",
+            ),
+            &terminos,
+            MAX_CONTEXTO,
+        );
+        assert!(
+            c.starts_with("Documento «Examen 2026», Casa im_end Pérez, PinDesk, PDF, DWG"),
+            "{c}"
+        );
+        assert!(
+            !c.contains(['<', '|', '>']),
+            "nada que se lea como un token especial"
+        );
+        assert!(c.chars().count() <= MAX_CONTEXTO);
+        assert_eq!(c.matches("PinDesk").count(), 1);
+        let solo = contexto(None, &terminos, MAX_CONTEXTO);
+        assert!(
+            solo.starts_with("PDF, DWG, DXF, IFC") && solo.ends_with(", 3D"),
+            "{solo}"
+        );
+        assert!(solo.contains("PinDesk"));
+        let enorme: Vec<String> = (0..100).map(|i| format!("Chat número {i}")).collect();
+        assert!(
+            contexto(Some(&enorme.join(", ")), &terminos, MAX_CONTEXTO)
+                .chars()
+                .count()
+                <= MAX_CONTEXTO
+        );
+        assert_eq!(contexto(None, &[], MAX_CONTEXTO), "");
+        // Codificado y de vuelta, igual.
+        let (f, fus) = fichas();
+        let t = contexto(Some("Casa Pérez"), &terminos, MAX_CONTEXTO);
+        assert_eq!(f.texto(&f.codificar(&t, &fus)), t);
     }
 
     #[test]

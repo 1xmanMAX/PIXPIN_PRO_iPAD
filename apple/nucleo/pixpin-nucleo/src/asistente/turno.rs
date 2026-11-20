@@ -145,8 +145,13 @@ pub fn falta_la_clave(p: Proveedor) -> String {
 /// Windows): la nube de los ajustes, en modo ligero (sin pensar). `None`:
 /// sin clave o sin HTTPS.
 fn motor_de_vision(nucleo: &Nucleo) -> Option<Arc<dyn Motor>> {
-    let (p, clave) = nube_elegida(nucleo)?;
-    pindesk_ia::nube::http::hay_transporte().then(|| Arc::new(MotorNube::nuevo(p, clave).pensando(false)) as Arc<dyn Motor>)
+    if !pindesk_ia::nube::http::hay_transporte() {
+        return None;
+    }
+    match nube_elegida(nucleo) {
+        Some((p, clave)) => Some(Arc::new(MotorNube::nuevo(p, clave).pensando(false)) as Arc<dyn Motor>),
+        None => crate::cuenta::motor_por_el_servidor().map(|m| Arc::new(m.pensando(false)) as Arc<dyn Motor>),
+    }
 }
 
 /// **Quien contestaria con estos ajustes.** Mira el Llavero: fuera del hilo
@@ -350,7 +355,10 @@ pub(crate) fn herramientas_del_turno_en(pedido: &str, con_imagen: bool, adjuntos
         );
     }
     h.retain(|x| el_mac_lo_hace(&x.nombre, en_chat));
-    h
+    // Nunca mas de 128 (Windows 018a9f26): lo que no cabe se pide con
+    // `mas_acciones`, que el turno atiende con `Opciones::mas`.
+    let todas = h.clone();
+    pindesk_ia::mas_acciones::con_mas(h, &todas, pindesk_ia::mas_acciones::TOPE)
 }
 
 /// **Un turno con los ajustes**: elige el motor, piensa si toca, usa las
@@ -433,12 +441,17 @@ pub fn ia_es_orden_rapida(pedido: String) -> bool {
 }
 
 fn motor_de_la_nube(a: &AjustesIa, p: Proveedor, pedido: &str) -> Result<Arc<dyn Motor>, String> {
-    let clave = claves::leer(p).ok_or_else(|| falta_la_clave(p))?;
+    // Sin clave propia, con la cuenta: Claude por el servidor de PinDesk
+    // (Windows `asistente/nube.rs`).
+    let motor = match claves::leer(p) {
+        Some(clave) => MotorNube::nuevo(p, clave),
+        None => crate::cuenta::motor_por_el_servidor().ok_or_else(|| falta_la_clave(p))?,
+    };
     if !pindesk_ia::nube::http::hay_transporte() {
         return Err(format!("No hay conexion con {} desde esta app (falta el HTTPS del sistema).", p.nombre()));
     }
     let pensar = pindesk_ia::complejidad::decidir(a.pensar, pedido);
-    Ok(Arc::new(MotorNube::nuevo(p, clave).pensando(pensar)))
+    Ok(Arc::new(motor.pensando(pensar)))
 }
 
 /// **El «motor» cuando no hay ninguno** (Windows, `rapido::SinMotor`): el
@@ -700,6 +713,7 @@ pub(crate) fn turno_nucleo(
         ventana: entorno.ventana,
         buscar: (preparado.reiniciado || hoja.reinicios > 0).then_some(&buscar as &dyn Fn(&str) -> String),
         ampliar: Some(&todas[..]),
+        mas: Some(&todas[..]),
         rapido: Some(ahora),
         ojos,
         // Con la nube, las rondas de la revision con rubrica (Windows,

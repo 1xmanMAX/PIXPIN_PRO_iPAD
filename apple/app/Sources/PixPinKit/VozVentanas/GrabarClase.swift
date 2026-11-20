@@ -124,6 +124,45 @@ final class ModeloClase: ObservableObject {
     /// Las capturas que entraron en el chat (`ClaseGuardada.capturas`).
     private var guardadas = 0
     var cerrar: (() -> Void)?
+    /// **Jev en la reunion** (Mac bf64a4a): si tiene clave y alguna idea
+    /// encendida, escucha lo que se graba.
+    @Published private(set) var jev: JevEnLaReunion?
+    /// **La agenda de la reunion** (Jev, Windows `temas.rs`, Mac d8df972):
+    /// una lista de tareas cuyas pendientes son los temas, y la duracion.
+    @Published private(set) var agendas: [AgendaDeReunion] = []
+    @Published private(set) var agenda: Int?
+    @Published private(set) var duracionMin: UInt32?
+    static let duraciones: [UInt32?] = [nil, 15, 30, 45, 60, 90, 120]
+
+    /// Las listas que pueden ser la agenda (las del chat elegido primero).
+    func cargarAgendas() {
+        let nucleo = almacen.nucleo, chat = destino
+        let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
+        _ = Task<Void, Never> {
+            let a = await Task.detached(priority: .utility) {
+                nucleo.agendasDeReunion(chat: chat, desfaseMs: desfase)
+            }.value
+            agendas = a
+            agenda = nil
+        }
+    }
+
+    func otraAgenda() {
+        guard !agendas.isEmpty else { return }
+        agenda = agenda.map { $0 + 1 < agendas.count ? $0 + 1 : nil } ?? 0
+    }
+
+    func otraDuracion() {
+        let d = ModeloClase.duraciones
+        let i = d.firstIndex(where: { $0 == duracionMin }) ?? 0
+        duracionMin = d[(i + 1) % d.count]
+    }
+
+    private func pararJev() {
+        jev?.parar()
+        jev = nil
+        mic.copia = nil
+    }
 
     init(almacen: Almacen, chat: String) {
         self.almacen = almacen
@@ -151,6 +190,17 @@ final class ModeloClase: ObservableObject {
                 fotos = []
                 pausado = false
                 fase = .grabando
+                // Jev escucha la reunion, si puede (sin esperarlo).
+                let nucleo = almacen.nucleo, titulo = nombreDestino
+                let laAgenda = agenda.flatMap { agendas.indices.contains($0) ? agendas[$0] : nil }
+                let minutos = duracionMin
+                _ = Task<Void, Never> {
+                    guard let j = await JevEnLaReunion.empezar(nucleo: nucleo, titulo: titulo, agenda: laAgenda,
+                                                               duracionMin: minutos) else { return }
+                    guard fase == .grabando else { return j.parar() }
+                    jev = j
+                    mic.copia = { [weak j] m in j?.dar(m) }
+                }
             } catch {
                 aviso.decir(MicrofonoSuelto.explicar(error))
             }
@@ -198,6 +248,7 @@ final class ModeloClase: ObservableObject {
     /// ✕: el primer toque avisa, el segundo tira (`clase-tirar`).
     func tirar() {
         if let hasta = tirarHasta, hasta > Date() {
+            pararJev()
             mic.cancelar()
             cerrar?()
             return
@@ -211,6 +262,8 @@ final class ModeloClase: ObservableObject {
         fase = .guardando
         let (almacen, chat, fotos) = (self.almacen, destino, self.fotos)
         let nombreProyecto = nombreDestino
+        let jevDeEsta = jev
+        pararJev()
         _ = Task<Void, Never> {
             guard let nota = await mic.parar() else { return }
             let corta = nota.duracionMs < FormatoVoz.minimoMs
@@ -261,6 +314,8 @@ final class ModeloClase: ObservableObject {
                 fase = .preparar
                 return
             }
+            // Lo que saco Jev, a la nota (antes de pasarla a texto).
+            jevDeEsta?.alaNota(chat: chat, voz: voz.id)
             ClaseEnElChat.olvidar(chat: chat, mensaje: voz.id)
             guardadaEn = (chat, voz.id)
             fase = .pasandoATexto
@@ -316,6 +371,7 @@ final class ModeloClase: ObservableObject {
 
     /// Cerrar a medias tira lo grabado (con ✕ se pregunta antes).
     func soltar() {
+        pararJev()
         mic.cancelar()
     }
 
@@ -419,6 +475,7 @@ struct VistaClase: View {
                 .background(ColoresVoz.boton, in: RoundedRectangle(cornerRadius: 10))
             }
             .padding(.top, 14)
+            agendaDeJev.padding(.top, 10)
             Spacer()
             avisoAbajo.frame(maxWidth: .infinity).padding(.bottom, 10)
             BotonVentanita(m.abriendo ? "Abriendo el audio…" : "Empezar a grabar", color: ColoresVoz.rojo,
@@ -430,8 +487,41 @@ struct VistaClase: View {
         .frame(maxWidth: 680)
     }
 
+    /// La agenda (Jev, Mac d8df972): una lista de tareas y la duracion prevista.
+    private var agendaDeJev: some View {
+        HStack(spacing: 8) {
+            Button { m.otraAgenda() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "list.bullet").frame(width: 20)
+                    Text(m.agenda.flatMap { m.agendas.indices.contains($0) ? "Temas: \(m.agendas[$0].titulo)" : nil }
+                        ?? "Sin temas").lineLimit(1).truncationMode(.tail)
+                    Spacer()
+                }
+                .font(.system(size: 15)).foregroundStyle(ColoresVoz.texto)
+                .padding(.horizontal, 14).frame(height: 44)
+                .background(ColoresVoz.boton, in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(m.agendas.isEmpty)
+            .accessibilityHint("Una lista de tareas como agenda: Jev cuenta los minutos de cada tema y avisa del olvidado")
+            Button { m.otraDuracion() } label: {
+                Text(m.duracionMin.map { Lengua.t("clase-vivo-duracion-n", ["minutos": $0]) } ?? Lengua.t("clase-vivo-duracion"))
+                    .font(.system(size: 14)).foregroundStyle(ColoresVoz.texto).lineLimit(1)
+                    .padding(.horizontal, 12).frame(height: 44)
+                    .background(ColoresVoz.boton, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .onAppear { m.cargarAgendas() }
+        .onChange(of: m.destino) { _, _ in m.cargarAgendas() }
+    }
+
     private var grabando: some View {
         VStack(spacing: 22) {
+            // Lo que va diciendo Jev (tareas, decisiones, preguntas).
+            if let j = m.jev { FichasDeJevSiHay(j: j).padding(.top, 12) }
             Spacer()
             if let desde = m.desde {
                 TimelineView(.periodic(from: desde, by: 1)) { _ in
@@ -513,6 +603,18 @@ extension GrabarClase {
         let m = ModeloClase(almacen: almacen, chat: chat)
         Ventanita.abrir(nombreVentanita, alCerrar: { m.soltar() }) { cerrar in
             VistaClase(m: m).onAppear { m.cerrar = cerrar }
+        }
+    }
+}
+
+/// Las fichas de Jev, solo si dijo algo (como el panelito del Mac).
+private struct FichasDeJevSiHay: View {
+    @ObservedObject var j: JevEnLaReunion
+
+    var body: some View {
+        if !j.fichas.isEmpty || j.aviso != nil {
+            let alto = CGFloat(min(j.fichas.count, 3)) * 40 + (j.aviso == nil ? 16 : 40)
+            VistaJevEnLaReunion(j: j).frame(maxWidth: 520).frame(height: alto)
         }
     }
 }

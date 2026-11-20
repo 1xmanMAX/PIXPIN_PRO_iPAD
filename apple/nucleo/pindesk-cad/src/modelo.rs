@@ -172,6 +172,15 @@ pub struct Modelo {
     pub unidades: u32,
     /// Lo que no se pudo dibujar, por tipo (para decirlo, no para fallar).
     pub sin_dibujar: Vec<(String, u32)>,
+    /// **Lo de Civil 3D** (el sistema de coordenadas, los puntos COGO y las
+    /// IMAGE): no va en [`Modelo::a_bytes`] sino al lado del plano leido
+    /// ([`crate::civil::ruta_al_lado`]); lo pone quien lo carga.
+    pub civil: Option<crate::civil::LoCivil>,
+    /// **Las presentaciones del plano** con algo dibujado, en el orden de sus
+    /// pestañas (Android 0.237, [`crate::presentaciones`]). Tampoco va en
+    /// [`Modelo::a_bytes`]: al lado del plano leido, en
+    /// `<plano>.pxcad.presentaciones`; lo pone quien lo carga.
+    pub presentaciones: Vec<String>,
 }
 
 impl Modelo {
@@ -297,6 +306,10 @@ pub struct Constructor {
     pub sin_dibujar: std::collections::BTreeMap<String, u32>,
     /// Tope de vertices, para no ahogar un portatil con un plano enorme.
     pub tope: usize,
+    /// **El recorte de una ventana grafica** (Android 0.237, las
+    /// presentaciones, [`crate::presentaciones`]): con el, lo que se pone se
+    /// recorta antes de guardarse. Ver [`crate::recorte`].
+    pub recorte: Option<Box<crate::recorte::Recorte>>,
 }
 
 fn nivel_de(tamano: f64) -> i32 {
@@ -455,6 +468,13 @@ impl Constructor {
         if puntos.len() < 2 || self.lleno() {
             return;
         }
+        if let Some(r) = self.recorte.take() {
+            for trozo in r.rayas(puntos) {
+                self.polilinea(&trozo, color, tamano);
+            }
+            self.recorte = Some(r);
+            return;
+        }
         let mut caja = None;
         let desde = self.lineas.len() as u32;
         let mut n = 0;
@@ -488,6 +508,12 @@ impl Constructor {
         if puntos.len() < 3 || self.lleno() {
             return;
         }
+        if let Some(r) = self.recorte.take() {
+            let dentro = r.triangulos(puntos);
+            self.triangulos(&dentro, color, tamano);
+            self.recorte = Some(r);
+            return;
+        }
         let mut caja = None;
         let desde = self.triangulos.len() as u32;
         for tri in puntos.chunks_exact(3) {
@@ -515,6 +541,12 @@ impl Constructor {
     /// Una malla de triangulos con sus puntos compartidos (un relleno).
     pub fn malla(&mut self, puntos: &[[f64; 2]], indices: &[u32], color: u32, tamano: Option<f64>) {
         if indices.len() < 3 || self.lleno() || puntos.iter().any(|p| !valido(*p)) {
+            return;
+        }
+        // Con recorte, triangulos sueltos (que [`Constructor::triangulos`] recorta).
+        if self.recorte.is_some() {
+            let sueltos = crate::recorte::de_indices(puntos, indices);
+            self.triangulos(&sueltos, color, tamano);
             return;
         }
         let base = self.puntos.len() as u32;
@@ -557,6 +589,17 @@ impl Constructor {
             || self.lleno()
             || puntos.iter().any(|p| !valido(*p))
         {
+            return;
+        }
+        // Con recorte: el contorno recortado (su patron lo pinta la tarjeta
+        // dentro de el, asi que queda recortado tambien).
+        if let Some(r) = self.recorte.take() {
+            let dentro = r.triangulos(&crate::recorte::de_indices(puntos, indices));
+            let seguidos: Vec<u32> = (0..dentro.len() as u32).collect();
+            if !dentro.is_empty() {
+                self.trama(&dentro, &seguidos, color, al_plano, familias);
+            }
+            self.recorte = Some(r);
             return;
         }
         let mut caja = None;
@@ -643,6 +686,14 @@ impl Constructor {
         if !valido(centro) || !(radio > 0.0) || !radio.is_finite() || self.lleno() {
             return;
         }
+        // Con recorte, sigue exacto: partido por donde cruza el borde.
+        if let Some(r) = self.recorte.take() {
+            for (ini, barre) in r.arcos(centro, radio, inicio, barrido) {
+                self.arco(centro, radio, ini, barre, color);
+            }
+            self.recorte = Some(r);
+            return;
+        }
         let caja = [
             centro[0] - radio,
             centro[1] - radio,
@@ -694,6 +745,44 @@ impl Constructor {
         let rayas = n & GLIFO_DE_RAYAS;
         let n = n & !GLIFO_DE_RAYAS;
         if n == 0 || !valido(pos) || self.lleno() {
+            return;
+        }
+        // Con recorte: entera dentro, se queda; fuera, se va; a caballo, su
+        // malla pasa a rayas o rellenos recortados (ver
+        // [`crate::recorte::Recorte::letra`]).
+        if let Some(r) = self.recorte.take() {
+            let que = r.letra(pos, m);
+            if que == crate::recorte::Letra::Dentro {
+                self.letra(glifo, pos, m, color, alto);
+            } else if que == crate::recorte::Letra::ACaballo {
+                let suya = self
+                    .glifos
+                    .get(glifo as usize)
+                    .map(|g| g[0] as usize)
+                    .and_then(|d| self.malla_letras.get(d..d + n as usize))
+                    .map(<[_]>::to_vec);
+                if let Some(malla) = suya {
+                    let pts: Vec<[f64; 2]> = malla
+                        .iter()
+                        .map(|q| {
+                            [
+                                pos[0] + m[0] * q[0] as f64 + m[1] * q[1] as f64,
+                                pos[1] + m[2] * q[0] as f64 + m[3] * q[1] as f64,
+                            ]
+                        })
+                        .collect();
+                    self.recorte = Some(r);
+                    if rayas != 0 {
+                        for par in pts.chunks_exact(2) {
+                            self.polilinea(par, color, Some(alto));
+                        }
+                    } else {
+                        self.triangulos(&pts, color, Some(alto));
+                    }
+                    return;
+                }
+            }
+            self.recorte = Some(r);
             return;
         }
         // La caja de la letra: su em cuadrado llevado al plano.
@@ -929,6 +1018,8 @@ impl Constructor {
             tramos_arcos,
             unidades: self.unidades,
             sin_dibujar: self.sin_dibujar.into_iter().collect(),
+            civil: None,
+            presentaciones: Vec::new(),
         }
     }
 }
@@ -1293,6 +1384,8 @@ impl Modelo {
                 }
                 v
             },
+            civil: None,
+            presentaciones: Vec::new(),
         };
         m.valido().then_some(m)
     }

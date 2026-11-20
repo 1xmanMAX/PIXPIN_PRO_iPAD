@@ -17,7 +17,7 @@ fn en_disco(nombre: &str, bytes: Vec<u8>) -> (std::path::PathBuf, std::path::Pat
 }
 
 #[test]
-fn la_ficha_de_una_familia_trae_version_categoria_y_miniatura() {
+fn la_ficha_de_una_familia_trae_version_y_categoria() {
     let (dir, ruta) = en_disco("mesa.rfa", revit_sintetico());
     let f = revit::ficha(&ruta).unwrap();
     assert_eq!(f.version, 2024);
@@ -25,12 +25,6 @@ fn la_ficha_de_una_familia_trae_version_categoria_y_miniatura() {
     assert!(f.familia && f.compartido && f.soportada());
     assert_eq!(f.categoria.as_deref(), Some("Furniture"));
     assert_eq!(f.proyecto.as_deref(), Some("mesa"));
-    assert!(
-        f.miniatura
-            .as_ref()
-            .unwrap()
-            .starts_with(b"\x89PNG\r\n\x1a\n")
-    );
     assert!(revit::es_revit(&ruta));
     let _ = std::fs::remove_dir_all(&dir);
 }
