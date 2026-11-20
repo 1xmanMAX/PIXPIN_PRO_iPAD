@@ -32,6 +32,10 @@ pub struct Estado {
     /// Donde y de que tamano quedo la ventana de chat: (x, y, ancho, alto)
     /// en pixeles fisicos. `None` la primera vez.
     pub chat_ventana: Option<[i32; 4]>,
+    /// **Lo ancha que quedo la lista de chats**, en milesimas del ancho de
+    /// la ventana (0: plegada), como la proporcion guardada de los dos
+    /// paneles del movil (Android `9e77c27c`). `None`: la de fabrica.
+    pub chat_lista: Option<u32>,
     /// La escala de la interfaz del chat, en por ciento, como la de
     /// Telegram: cuanto agrandar o encoger sobre lo que ya manda el DPI del
     /// monitor. `None` es «lo que diga el monitor».
@@ -124,6 +128,7 @@ mod pruebas {
         let e = Estado {
             gif_por_segundo: Some(25),
             chat_ventana: Some([10, 20, 900, 700]),
+            chat_lista: Some(300),
             escala_interfaz: Some(125),
             lectores_oscuros: Some(true),
             palabras_por_minuto: Some(260),

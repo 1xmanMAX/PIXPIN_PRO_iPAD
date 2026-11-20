@@ -119,7 +119,10 @@ const TABLA: &[(&Familia, &[&str])] = &[
             "cpp", "hpp", "cs", "rs", "go", "sh", "sql", "yml", "yaml", "tex", "m", "ipynb",
         ],
     ),
-    (&TEXTO, &["txt", "md", "log", "ini", "cfg", "srt", "vtt"]),
+    (
+        &TEXTO,
+        &["txt", "md", "markdown", "log", "ini", "cfg", "srt", "vtt"],
+    ),
     (
         &LIBRO,
         &["epub", "mobi", "azw", "azw3", "fb2", "djvu", "cbz", "cbr"],
@@ -203,6 +206,8 @@ mod pruebas {
         assert_eq!(de("corte.dxf"), PLANO);
         assert_eq!(de("cuentas.xlsx"), HOJA);
         assert_eq!(de("charla.pptx"), PRESENTACION);
+        // «markdown» tambien, como en el movil (`poner(TEXTO, ..., "markdown", ...)`).
+        assert_eq!(de("LEEME.markdown"), TEXTO);
         assert_eq!(de("/storage/Download/PixPin-0.98.4.apk"), APLICACION);
         assert_eq!(PDF.color, 0xE5484D);
         assert!(PLANO.texto_oscuro, "sobre el amarillo el texto va oscuro");

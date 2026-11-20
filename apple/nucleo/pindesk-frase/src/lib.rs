@@ -9,12 +9,27 @@
 //!   cualquier sitio, urgencia normal / urgente / muy urgente y la hora de
 //!   recordar).
 //!
+//! - [`mapa`], [`arbol`] y [`otros_documentos`]: la app legible para el
+//!   agente (Android `a1642fd5`): el mapa de los sitios de PinDesk, el arbol
+//!   de lo que hay abierto y buscar en los otros documentos de un chat.
+//!
 //! Un solo parser para la ventana de Tareas, el pin de una tarea, el pedido
 //! `anadir_tarea` y el plugin de Flow Launcher (18-oct-2026): por eso vive
 //! aqui, sin dependencias, y no dentro de la app.
 
 #![forbid(unsafe_code)]
 
+/// Lo que se entiende del agente de la pantalla y de lo que contesta.
+pub mod agente;
+pub mod arbol;
 pub mod calendario;
 pub mod fechas;
+/// Los dias y las horas de una clase como se dicen (el horario del agente).
+pub mod horario_dicho;
+/// Encontrar en un documento lo que se nombra, sin verlo (el agente).
+pub mod localizar;
+pub mod mapa;
+pub mod otros_documentos;
 pub mod tarea;
+/// La respuesta en trozos para la voz, segun llega (Android `1bd0915e`).
+pub mod troceo;

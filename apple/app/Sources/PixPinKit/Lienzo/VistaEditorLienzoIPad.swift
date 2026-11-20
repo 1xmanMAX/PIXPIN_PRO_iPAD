@@ -42,8 +42,11 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     let modelo: ModeloEditorLienzo
     private var editor: EditorLienzo { modelo.editor }
 
-    public private(set) var origen = CGPoint.zero
-    public private(set) var zoom: CGFloat = 1
+    public private(set) var origen = CGPoint.zero { didSet { capaPegatinas?.setNeedsDisplay() } }
+    public private(set) var zoom: CGFloat = 1 { didSet { capaPegatinas?.setNeedsDisplay() } }
+    /// **Las pegatinas de comentario del lienzo** (Windows
+    /// `comentarios/lienzo.rs`, Mac 8a26e9d): en la escena, con 💬 en la barra.
+    private(set) var capaPegatinas: CapaPegatinasIPad?
     /// Los topes del aumento; el vuelo a una marca encaja su vista con los
     /// mismos (`ZOOM_MINIMO_DEL_EDITOR` en `marcas_lienzo.rs`, Windows 64af3c3).
     static let zoomMinimo: CGFloat = 0.05
@@ -117,6 +120,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
             MainActor.assumeIsolated { self?.alPararse() }
         }
         montarGestos()
+        ponerPegatinas()
         let lapiz = UIPencilInteraction()
         lapiz.delegate = self
         addInteraction(lapiz)
@@ -136,6 +140,33 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
+
+    /// La capa de las pegatinas, si es un lienzo de verdad (no la tinta
+    /// encima de un PDF o un plano, que tienen las suyas).
+    private func ponerPegatinas() {
+        let ruta = modelo.editor.ruta()
+        let ext = (ruta as NSString).pathExtension.lowercased()
+        guard let nucleo = modelo.nucleo, ["excalidraw", "pixpin", "pixpin2d"].contains(ext) else { return }
+        let c = CapaPegatinasIPad()
+        c.frame = bounds
+        c.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        c.nucleo = nucleo
+        c.ruta = { ruta }
+        // En el iPad el lienzo no tiene «solo mirar»: la capa solo se queda
+        // los toques de sus pegatinas (o el de pegar una).
+        c.leyendo = { true }
+        c.ubicar = { [weak self] p in
+            guard let self else { return nil }
+            return CGPoint(x: (CGFloat(p.x) - self.origen.x) * self.zoom, y: (CGFloat(p.y) - self.origen.y) * self.zoom)
+        }
+        c.situar = { [weak self] q in
+            guard let self else { return nil }
+            return (0, Double(self.origen.x + q.x / self.zoom), Double(self.origen.y + q.y / self.zoom))
+        }
+        addSubview(c)
+        capaPegatinas = c
+        c.recargar()
+    }
 
     private func montarGestos() {
         let directo = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -493,6 +524,8 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     /// Tras algo que pudo cambiar el dibujo: repinta si cambio la version y
     /// avisa al modelo (guardar, la barra).
     func trasCambio(version: UInt64? = nil) {
+        // Las pegatinas que llegan de otro aparato (como mucho cada 3 s).
+        capaPegatinas?.recargar(sinPrisa: true)
         let v = version ?? editor.version()
         if v != versionVista {
             setNeedsDisplay()

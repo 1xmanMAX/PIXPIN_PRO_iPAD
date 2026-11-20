@@ -116,11 +116,20 @@ struct IslaDeEscribir: View {
     @State private var hoja = false
     /// Compacto (el iPhone): la hoja de adjuntar sale abajo a lo ancho.
     @Environment(\.horizontalSizeClass) private var clase
+    /// Dictar en la caja (clic derecho en el microfono) y Jev.
+    @StateObject private var dictar = DictarAlChat()
 
     private var hayTexto: Bool { !borrador.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var grabandoAqui: Bool { grabadora.grabando(en: chat) }
 
     var body: some View {
+        VStack(spacing: 4) {
+            ChapaDictado(d: dictar, borrador: $borrador, chat: chat, almacen: almacen)
+            isla
+        }
+    }
+
+    private var isla: some View {
         HStack(alignment: .bottom, spacing: MedidasIsla.rellenoX * f) {
             campo
             botonDeVoz
@@ -218,6 +227,15 @@ struct IslaDeEscribir: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            // Mantener el microfono (el clic derecho del Mac, 771f6fb).
+            Button {
+                dictar.alternar(borrador: $borrador, chat: chat, almacen: almacen)
+            } label: {
+                Label(dictar.dictado.escuchando ? "Parar de dictar" : "Dictar en la caja",
+                      systemImage: dictar.dictado.escuchando ? "stop.circle" : "text.bubble")
+            }
+        }
         .disabled(!hayTexto && vozOcupadaEnOtro)
         .accessibilityLabel(grabandoAqui ? "Parar y mandar la nota de voz"
                             : (hayTexto ? "Enviar" : "Grabar una nota de voz"))

@@ -12,6 +12,7 @@ mod acds;
 mod archivo;
 mod bits;
 mod cabecera;
+mod civil;
 mod comprimir;
 mod flujos;
 mod objetos;
@@ -169,6 +170,20 @@ pub fn seccion_acds(datos: &[u8]) -> Resultado<Option<Vec<u8>>> {
     Ok(sec.acds.map(|c| c.into_owned()))
 }
 
+/// La seccion de objetos descomprimida y el mapa (handle, byte donde
+/// empieza cada objeto).
+pub type SeccionObjetos = (Vec<u8>, Vec<(u64, usize)>);
+
+/// Para investigar: la seccion de objetos descomprimida y el mapa (handle,
+/// byte donde empieza cada objeto).
+pub fn seccion_objetos(datos: &[u8]) -> Resultado<SeccionObjetos> {
+    let v = version(datos)?;
+    let lim = crate::Limites::default();
+    let sec = archivo::leer(datos, v, &lim)?;
+    let m = mapa(&sec.mapa, lim.max_objetos)?;
+    Ok((sec.objetos.to_vec(), m))
+}
+
 /// Para investigar: una linea por objeto (handle, tipo, lo leido o el error).
 pub fn diagnostico(datos: &[u8]) -> Resultado<Vec<String>> {
     let v = version(datos)?;
@@ -216,6 +231,8 @@ pub fn diagnostico(datos: &[u8]) -> Resultado<Vec<String>> {
             Ok(Leido::TipoLinea(t)) => format!("tipo {}", t.nombre),
             Ok(Leido::Presentacion(p, _)) => format!("presentacion {}", p.nombre),
             Ok(Leido::DefImagen(_, x)) => format!("imagen {x}"),
+            Ok(Leido::Geo(g)) => format!("geodata {}", g.sistema),
+            Ok(Leido::PuntosCogo(p)) => format!("puntos cogo {}", p.len()),
             Ok(Leido::Nada) => "-".into(),
             Err(e) => format!("ERROR {e}"),
         };
@@ -296,6 +313,12 @@ pub fn leer(datos: &[u8], o: &Opciones) -> Resultado<Dibujo> {
                 Ok(Leido::DefImagen(h, r)) => {
                     imagenes.insert(h, r);
                 }
+                Ok(Leido::Geo(g)) => {
+                    if a.d.geo.is_none() {
+                        a.d.geo = Some(g);
+                    }
+                }
+                Ok(Leido::PuntosCogo(p)) => a.d.puntos_cogo.extend(p),
                 Ok(Leido::Nada) => {}
                 Err(e) => {
                     rotos += 1;

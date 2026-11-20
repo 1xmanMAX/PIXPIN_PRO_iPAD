@@ -1387,7 +1387,8 @@ pub fn para_la_nube(h: &mut crate::herramientas::Herramienta) {
 
 /// Si la herramienta es solo para la nube ([`SOLO_NUBE`]).
 pub fn es_solo_nube(herramienta: &str) -> bool {
-    SOLO_NUBE.contains(&herramienta)
+    // Y las de la app para el agente (Android 0.225-0.228, `crate::la_app`).
+    SOLO_NUBE.contains(&herramienta) || crate::la_app::es_de_la_app(herramienta)
 }
 
 /// Si la herramienta la hace el ejecutor del chat ([`EN_EL_CHAT`]).
@@ -1404,6 +1405,8 @@ pub fn todas() -> impl Iterator<Item = &'static Accion> {
         .chain(crate::conexiones::acciones::ACCIONES_CONEXIONES.iter())
         .chain(crate::web::ACCIONES_WEB.iter())
         .chain(crate::navegar::ACCIONES_NAVEGAR.iter())
+        .chain(crate::la_app::ACCIONES_LA_APP.iter())
+        .chain(crate::la_app::ACCIONES_DE_LA_APP.iter())
 }
 
 /// Busca una fila por el nombre de su herramienta.
@@ -1565,19 +1568,23 @@ fn mal(m: impl Into<String>) -> ErrorHerramienta {
 }
 
 /// Minusculas y sin tildes (para las opciones y para elegir herramientas).
+///
+/// Sin los diacriticos de ningun idioma (16-nov-2026, Android f0792302:
+/// «Demonstração» no casaba porque la ç y la ã se quedaban, y un nombre en
+/// NFD —letra y marca aparte— se partia en dos palabras): se descompone y se
+/// quitan las marcas. Las silabas del coreano se dejan enteras.
 pub fn normalizar(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' | 'à' => 'a',
-            'é' | 'è' => 'e',
-            'í' => 'i',
-            'ó' => 'o',
-            'ú' | 'ü' => 'u',
-            'ñ' => 'n',
-            otro => otro,
-        })
-        .collect()
+    use unicode_normalization::UnicodeNormalization;
+    use unicode_normalization::char::is_combining_mark;
+    let mut v = String::with_capacity(s.len());
+    for c in s.to_lowercase().chars() {
+        if ('\u{AC00}'..='\u{D7A3}').contains(&c) {
+            v.push(c);
+        } else {
+            v.extend(std::iter::once(c).nfd().filter(|m| !is_combining_mark(*m)));
+        }
+    }
+    v
 }
 
 fn valor(p: &Param, v: &Value) -> Result<Value, ErrorHerramienta> {

@@ -19,16 +19,24 @@
 pub mod anotado;
 /// Cuanto se pinta mientras se mueve el plano (como Android).
 pub mod calidad;
+/// Lo de Civil 3D al lado del plano leido: el sistema de coordenadas, los
+/// puntos COGO y las IMAGE (Android 0.236).
+pub mod civil;
 pub mod convertir;
 pub mod convertir3d;
 pub mod croquis;
-pub mod enganche;
 /// Lo que pasa al pintar un visor (fps, dibujos, lo quitado), al registro.
 pub mod diagnostico;
+/// Las ortofotos ECW, con el lector propio (Android 0.237).
+pub mod ecw;
+pub mod enganche;
 #[cfg(windows)]
 pub mod gpu;
 #[cfg(windows)]
 pub mod gpu3d;
+/// La ortofoto de un plano de Civil 3D, debajo del plano (Android 0.236).
+#[cfg(windows)]
+pub mod gpu_orto;
 #[cfg(windows)]
 pub mod iconos;
 /// El plano sigue un poco al soltarlo (como Android).
@@ -42,11 +50,18 @@ pub mod marcadores;
 pub mod modelo;
 pub mod modelo3d;
 pub mod orbita;
+/// La ortofoto del plano: buscarla, leerla reducida y colocarla.
+pub mod ortofoto;
+/// Las presentaciones del plano (espacio papel con sus ventanas graficas),
+/// Android 0.237.
+pub mod presentaciones;
 pub mod proxy;
 /// Pintar un plano en la CPU: para las pruebas y, desde el 12-nov-2026,
 /// para el asistente (`mirar_zona`: la zona de un plano en una imagen).
 /// Guardarlo a PNG, solo con el rasgo `pintar-png` (las pruebas de la app).
 pub mod pruebas_png;
+/// El recorte de una ventana grafica (para las presentaciones).
+pub mod recorte;
 pub mod regla;
 pub mod relleno;
 pub mod shx;
@@ -61,4 +76,7 @@ pub mod trozos3d;
 pub mod ventana;
 #[cfg(windows)]
 pub mod ventana3d;
+/// Las coordenadas de un plano de Civil 3D en el visor (Android 0.236).
+#[cfg(windows)]
+pub mod ventana_civil;
 pub mod web;

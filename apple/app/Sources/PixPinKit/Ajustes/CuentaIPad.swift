@@ -112,6 +112,8 @@ final class CuentaDePinDesk: ObservableObject {
         guard n != vista else { return }
         vista = n
         ficha = cuentaFicha()
+        // Al salir, o si la sesion caduco: volver a pedir que entre (Mac a0e3c6a).
+        if ficha.faltaEntrar { EntrarAlAbrir.siHaceFalta() }
     }
 
     func actualizar() {
@@ -275,5 +277,69 @@ struct SeccionCuenta: View {
         case "prueba": Lengua.t("pro-plan-prueba")
         default: Lengua.t("pro-plan-gratis")
         }
+    }
+}
+
+// MARK: - Entrar al abrir
+
+/// **Entrar es obligatorio** (Windows `cuenta_obligatoria`, Android
+/// `Cuenta.obligatoria`, Mac a0e3c6a): si esta compilacion trae el servidor
+/// y en este aparato no se ha entrado, al abrir sale esta pantalla encima de
+/// todo y no se quita sin entrar. Se pide una vez: despues vale tambien sin
+/// red. En iOS no hay «Salir de PinDesk» (la app no se cierra sola) y se
+/// entra con el correo (Google abre el navegador del Mac).
+@MainActor
+enum EntrarAlAbrir {
+    private static var ventana: UIWindow?
+    private static var vigia: Timer?
+
+    static func siHaceFalta() {
+        guard !Disponible.abiertoEnPruebas, cuentaFicha().faltaEntrar, ventana == nil else { return }
+        guard let escena = ArribaUIKit.escena() else {
+            // Aun sin escena (al arrancar): otra vez en un momento.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                MainActor.assumeIsolated { siHaceFalta() }
+            }
+            return
+        }
+        let v = UIWindow(windowScene: escena)
+        v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 2)
+        let raiz = UIHostingController(rootView: VistaEntrarAlAbrir())
+        v.rootViewController = raiz
+        ventana = v
+        v.makeKeyAndVisible()
+        // Se quita sola al entrar.
+        let t = Timer(timeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                CuentaDePinDesk.compartida.refrescar()
+                if !CuentaDePinDesk.compartida.ficha.faltaEntrar { cerrar() }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        vigia = t
+    }
+
+    static func cerrar() {
+        vigia?.invalidate()
+        vigia = nil
+        ventana?.isHidden = true
+        ventana = nil
+    }
+}
+
+struct VistaEntrarAlAbrir: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 44)).foregroundStyle(.tint)
+                Text(Lengua.t("cuenta-correo-entrar")).font(.title2.bold())
+                Text(Lengua.t("cuenta-bienvenida-texto")).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                SeccionCuenta()
+            }
+            .padding(24)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
     }
 }

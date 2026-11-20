@@ -48,7 +48,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::credibilidad::creible;
-use crate::dos_idiomas::{Idiomas, MINIMO_PARA_ADIVINAR_MS, Tarea};
+use crate::dos_idiomas::{Idiomas, Tarea};
 use crate::ort::{Runtime, Sesion, Valor};
 use crate::tiempos::Transcripcion;
 use crate::tiempos::{Segmento, con_tiempos, estado_de, lineas};
@@ -545,7 +545,7 @@ impl Whisper {
         let dura_ms = pcm::ms_de_muestra(audio.len());
         let mut lengua = principal.clone();
         let mut oido = None;
-        if idiomas.adivinar() && dura_ms >= MINIMO_PARA_ADIVINAR_MS {
+        if idiomas.adivina_en(dura_ms) {
             // Solo se decodifica en lo adivinado si es uno de los dos: si
             // Whisper dice otra lengua, el movil lo tira y rehace con el
             // primero; aqui se va directo al primero y se ahorra la vuelta.

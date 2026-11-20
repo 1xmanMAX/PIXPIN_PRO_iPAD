@@ -18,7 +18,7 @@
 //!   por [`archivos::legible`] y se borra al cerrar).
 //!
 //! Crate puro: no sabe de Windows, sin `unsafe`. El dialogo de la contrasena
-//! (`pindesk-shell::pedir_clave`) y recordarla cifrada con DPAPI viven en la
+//! (`apps/pindesk/src/pedir_clave.rs`) y recordarla cifrada con DPAPI viven en la
 //! aplicacion.
 #![forbid(unsafe_code)]
 

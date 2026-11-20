@@ -13,7 +13,8 @@
 //!   enviar, marcar y mirar, con esas reglas, sobre una [`acciones::Fachada`].
 //! - [`encargo`], [`jev`], [`via_rapida`] y [`navegante`]: Claude da la
 //!   orden una vez y Jev hace los pasos (una petición por página).
-//! - [`noche`]: día y noche por dominio. [`consultas`] y [`extraer`]: la
+//! - [`noche`]: día y noche por dominio. [`escritorio`]: el agente de
+//!   usuario, siempre de PC. [`consultas`] y [`extraer`]: la
 //!   búsqueda de lo dicho, precios y horas en código.
 //!
 //! La ventana (WebView2) es de la app (`apps/pindesk/src/navegar.rs`).
@@ -24,6 +25,8 @@
 pub mod acciones;
 pub mod consultas;
 pub mod encargo;
+/// El sitio de escritorio: que la web no se presente como un movil (Android 61be6565).
+pub mod escritorio;
 pub mod extraer;
 pub mod guion;
 pub mod instantanea;

@@ -28,8 +28,10 @@
 //! oye en ella mientras se graba (`en_vivo`, `temas`), dictar al chat y
 //! repasar en voz alta. Sus interruptores se conservan en el TOML tal cual.
 
+pub mod en_vivo;
 pub mod estado_ia;
 pub mod modelo;
+pub mod repaso;
 pub mod reunion;
 pub mod urgencia;
 
@@ -103,7 +105,9 @@ fn contestado_de(r: Result<http::Respuesta, Fallo>) -> Result<Contestado, String
             codigo: codigo(r.codigo),
             cuerpo: r.cuerpo,
         }),
-        Err(Fallo::Http { codigo: c, cuerpo, .. }) => Ok(Contestado {
+        Err(Fallo::Http {
+            codigo: c, cuerpo, ..
+        }) => Ok(Contestado {
             codigo: codigo(c),
             cuerpo: cuerpo.into_bytes(),
         }),
@@ -124,7 +128,10 @@ impl Transporte for PorLaApp {
             return Err("falta el HTTPS de la app".into());
         }
         let mut cab = cabeceras.to_vec();
-        cab.push((CABECERA_PLAZO, format!("{:.1}", tiempo.as_secs_f64().max(0.5))));
+        cab.push((
+            CABECERA_PLAZO,
+            format!("{:.1}", tiempo.as_secs_f64().max(0.5)),
+        ));
         let (metodo, url, cuerpo) = (metodo.to_string(), url.to_string(), cuerpo.to_vec());
         let (tx, rx) = channel();
         // En su hilo: si URLSession se pasa del plazo, Jev no espera mas (la
@@ -162,6 +169,15 @@ pub(crate) fn para(raiz: &Path, f: Funcion) -> Option<Cliente> {
     })
     .unwrap_or_default();
     f.encendida_en(&a.jev).then(|| cliente(clave))
+}
+
+/// El cliente con la clave y el HTTPS, sin mirar un interruptor (quien lo
+/// pide ya miro los suyos: las ideas de la reunion en vivo).
+pub(crate) fn cliente_sin_interruptor() -> Option<Cliente> {
+    if cfg!(test) || !http::hay_transporte() {
+        return None;
+    }
+    clave().map(cliente)
 }
 
 // ---------------------------------------------------------------------------
@@ -265,7 +281,9 @@ pub fn jev_probar_clave() -> Result<String, ErrorNucleo> {
     }
     let modelos = cliente(clave)
         .modelos()
-        .map_err(|e| ErrorNucleo::Asistente { detalle: e.to_string() })?;
+        .map_err(|e| ErrorNucleo::Asistente {
+            detalle: e.to_string(),
+        })?;
     Ok(modelos
         .into_iter()
         .map(|m| m.name)
@@ -289,6 +307,25 @@ pub struct AjustesJev {
     pub urgencia: bool,
     /// Elegir el modelo segun el pedido (`modelo`).
     pub modelo: bool,
+    /// **La reunion en vivo** (Windows 29-oct-2026): lo que Jev saca
+    /// mientras se graba (`jev/en_vivo.rs`).
+    #[uniffi(default = true)]
+    pub tareas_dichas: bool,
+    #[uniffi(default = true)]
+    pub decisiones: bool,
+    #[uniffi(default = true)]
+    pub preguntas_pendientes: bool,
+    #[uniffi(default = true)]
+    pub fechas_al_horario: bool,
+    #[uniffi(default = true)]
+    pub tiempo_por_tema: bool,
+    #[uniffi(default = true)]
+    pub tema_olvidado: bool,
+    /// Dictar al chat (`dictado`) y repasar en voz alta (`repaso`).
+    #[uniffi(default = true)]
+    pub dictado: bool,
+    #[uniffi(default = true)]
+    pub repaso: bool,
 }
 
 impl From<&ajustes::Jev> for AjustesJev {
@@ -298,6 +335,14 @@ impl From<&ajustes::Jev> for AjustesJev {
             anki: a.anki,
             urgencia: a.urgencia,
             modelo: a.modelo,
+            tareas_dichas: a.tareas_dichas,
+            decisiones: a.decisiones,
+            preguntas_pendientes: a.preguntas_pendientes,
+            fechas_al_horario: a.fechas_al_horario,
+            tiempo_por_tema: a.tiempo_por_tema,
+            tema_olvidado: a.tema_olvidado,
+            dictado: a.dictado,
+            repaso: a.repaso,
         }
     }
 }
@@ -322,6 +367,14 @@ impl Nucleo {
         a.jev.anki = nuevos.anki;
         a.jev.urgencia = nuevos.urgencia;
         a.jev.modelo = nuevos.modelo;
+        a.jev.tareas_dichas = nuevos.tareas_dichas;
+        a.jev.decisiones = nuevos.decisiones;
+        a.jev.preguntas_pendientes = nuevos.preguntas_pendientes;
+        a.jev.fechas_al_horario = nuevos.fechas_al_horario;
+        a.jev.tiempo_por_tema = nuevos.tiempo_por_tema;
+        a.jev.tema_olvidado = nuevos.tema_olvidado;
+        a.jev.dictado = nuevos.dictado;
+        a.jev.repaso = nuevos.repaso;
         ajustes::guardar_conservando(&u, &a)?;
         Ok(())
     }
@@ -356,6 +409,8 @@ pub struct TextosJev {
     pub anki: TextoInterruptorJev,
     pub urgencia: TextoInterruptorJev,
     pub modelo: TextoInterruptorJev,
+    /// Los de la reunion en vivo, en el orden de [`AjustesJev`].
+    pub en_vivo: Vec<TextoInterruptorJev>,
     /// «Todo», «Tarea», «Decisión», «Pregunta», «Examen».
     pub importante_todo: String,
     pub importante_tarea: String,
@@ -406,6 +461,22 @@ pub fn textos_de_jev(locale: String) -> TextosJev {
         anki: par("ajustes2-jev-anki", "ajustes2-ayuda-jev-anki"),
         urgencia: par("ajustes2-jev-urgencia", "ajustes2-ayuda-jev-urgencia"),
         modelo: par("ajustes2-jev-modelo", "ajustes2-ayuda-jev-modelo"),
+        en_vivo: [
+            "tareas-dichas",
+            "decisiones",
+            "preguntas-pendientes",
+            "fechas-al-horario",
+            "tiempo-por-tema",
+            "tema-olvidado",
+        ]
+        .iter()
+        .map(|k| {
+            par(
+                &format!("ajustes2-jev-{k}"),
+                &format!("ajustes2-ayuda-jev-{k}"),
+            )
+        })
+        .collect(),
         importante_todo: t.t("clase-importante-todo"),
         importante_tarea: t.t("clase-importante-tarea"),
         importante_decision: t.t("clase-importante-decision"),
@@ -479,7 +550,10 @@ mod pruebas {
             ll.leer(SERVICIO.into(), CUENTA.into()).as_deref(),
             Some("ts-0123456789abcdefABCDEF")
         );
-        assert_eq!(leer_de(Some(&ll)).as_deref(), Some("ts-0123456789abcdefABCDEF"));
+        assert_eq!(
+            leer_de(Some(&ll)).as_deref(),
+            Some("ts-0123456789abcdefABCDEF")
+        );
         // Lo que no parece una clave no se guarda.
         assert!(guardar_en(&ll, "hola que tal").is_err());
         assert!(guardar_en(&ll, "corta").is_err());
@@ -488,7 +562,12 @@ mod pruebas {
     #[test]
     fn en_las_pruebas_no_hay_cliente() {
         let dir = std::env::temp_dir().join("pixpin-jev-mac-sin-red");
-        for f in [Funcion::Reunion, Funcion::Anki, Funcion::Urgencia, Funcion::Modelo] {
+        for f in [
+            Funcion::Reunion,
+            Funcion::Anki,
+            Funcion::Urgencia,
+            Funcion::Modelo,
+        ] {
             assert!(para(&dir, f).is_none());
         }
         assert!(!jev_hay_clave());

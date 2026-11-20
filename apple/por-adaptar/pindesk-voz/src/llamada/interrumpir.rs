@@ -15,7 +15,7 @@
 //! se pide siempre el margen de «sin cancelador».
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use super::micro::VadDeEnergia;
 use super::silero;
@@ -121,6 +121,10 @@ struct Tramo {
     sobre: Option<Vec<f32>>,
     trama_ms: i64,
     hasta: i64,
+    /// Su audio muestra a muestra (mono, a `hz`), para restar su eco
+    /// (`super::eco`); llega aparte, como la envolvente.
+    pcm: Option<Arc<Vec<i16>>>,
+    hz: u32,
 }
 
 impl Tramo {
@@ -171,6 +175,8 @@ impl ReferenciaDeLaVoz {
             sobre,
             trama_ms,
             hasta: i64::MAX,
+            pcm: None,
+            hz: 16_000,
         });
         while d.tramos.len() > 1 && d.tramos[0].fin() < desde - CONSERVAR_MS {
             d.tramos.pop_front();
@@ -186,6 +192,57 @@ impl ReferenciaDeLaVoz {
         if let Some(t) = self.d().tramos.iter_mut().rev().find(|t| t.id == id) {
             t.sobre = Some(sobre);
         }
+    }
+
+    /// **El audio de `id`, muestra a muestra** (mono, a `hz`; Android
+    /// `45d9962e`): con el, el oido resta su eco ([`super::eco::EcoEnElMicro`]).
+    pub fn con_pcm(&self, id: u32, pcm: Arc<Vec<i16>>, hz: u32) {
+        if let Some(t) = self.d().tramos.iter_mut().rev().find(|t| t.id == id) {
+            t.pcm = Some(pcm);
+            t.hz = hz.max(1);
+        }
+    }
+
+    /// **Lo que sono de `desde` en adelante**, `n` muestras a `hz` (con el
+    /// volumen de entonces; silencio donde no sonaba nada). `None` si no
+    /// sonaba nada en el rato, o si sonaba algo sin su PCM (no se sabe que).
+    pub fn muestras(&self, desde: i64, n: usize, hz: u32) -> Option<Vec<i16>> {
+        if n == 0 || hz == 0 {
+            return None;
+        }
+        let hz64 = i64::from(hz);
+        let hasta = desde + n as i64 * 1000 / hz64;
+        let d = self.d();
+        let v = d
+            .volumenes
+            .iter()
+            .rev()
+            .find(|(t, _)| *t <= desde)
+            .map_or(1.0, |x| x.1);
+        let mut salida = vec![0i16; n];
+        let mut alguno = false;
+        for t in &d.tramos {
+            if t.desde >= hasta || t.fin() <= desde {
+                continue;
+            }
+            let pcm = t.pcm.as_ref()?;
+            if t.hz != hz {
+                return None;
+            }
+            alguno = true;
+            let fin = t.hasta.min(t.desde + pcm.len() as i64 * 1000 / hz64);
+            for (k, s) in salida.iter_mut().enumerate() {
+                let en_ms = desde + k as i64 * 1000 / hz64;
+                if en_ms < t.desde || en_ms >= fin {
+                    continue;
+                }
+                let i = desde * hz64 / 1000 + k as i64 - t.desde * hz64 / 1000;
+                if let Some(m) = usize::try_from(i).ok().and_then(|i| pcm.get(i)) {
+                    *s = (f64::from(*m) * v).clamp(-32_768.0, 32_767.0) as i16;
+                }
+            }
+        }
+        alguno.then_some(salida)
     }
 
     /// Lo que suena de verdad empezo en `desde` (el reproductor dice por

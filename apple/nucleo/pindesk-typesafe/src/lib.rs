@@ -39,6 +39,8 @@
 //!   una rafaga), [`pizarra`] (recortar la pizarra o la hoja de una foto),
 //!   [`motor_ocr`] (Windows o Indra), [`alertas`] (que aviso interrumpe) y
 //!   [`horario_de_chat`] (citas propuestas y aceptadas en un chat).
+//! - [`en_la_app`]: a que sitio del mapa de PinDesk lleva lo que pide el
+//!   agente (Android `a1642fd5`, «ir rápido por la app»).
 //!
 //! Sin clave no se llama a nadie: quien usa esto sigue como siempre.
 
@@ -51,6 +53,7 @@ pub mod claves;
 pub mod cliente;
 pub mod compromisos;
 pub mod dictado;
+pub mod en_la_app;
 pub mod en_la_reunion;
 pub mod etiquetas;
 pub mod fechas;

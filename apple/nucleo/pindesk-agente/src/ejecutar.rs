@@ -1,0 +1,990 @@
+//! **Hacer una accion** (Android `AccionDePantalla.hacer` y `Planificador`
+//! alrededor): mirar si se puede, preguntar antes lo que borra o envia,
+//! resolver los nombres y pedirselo a la app. Lo mismo para la orden al
+//! instante que para la que pide el modelo.
+
+use serde_json::{Value, json};
+
+use crate::Dicho;
+use crate::app::{App, Archivo, Chat, Clase, Pantalla, Peticion, Ventana};
+use crate::nombres::{self, Candidato, Eleccion};
+use crate::registro::{self, Bloqueo};
+use crate::texto::llano;
+
+/// **Quien esta delante**: la pildora, que pregunta «Sí / No», ensena lo que
+/// va pasando y sabe si se paro.
+pub trait Pildora {
+    /// Pregunta y espera. Sin respuesta, no.
+    fn confirmar(&mut self, pregunta: &Dicho) -> bool;
+    fn paso(&mut self, _paso: &crate::planificador::Paso) {}
+    fn parado(&self) -> bool {
+        false
+    }
+}
+
+/// Lo ultimo encontrado (para «el segundo», «ese»).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Hallado {
+    Archivo(Archivo),
+    Chat(Chat),
+}
+
+impl Hallado {
+    pub fn nombre(&self) -> &str {
+        match self {
+            Hallado::Archivo(a) => &a.nombre,
+            Hallado::Chat(c) => &c.nombre,
+        }
+    }
+}
+
+/// **Como acabo una accion.**
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hecho {
+    pub ok: bool,
+    /// Lo que se le contesta al modelo.
+    pub para_el_modelo: String,
+    /// Lo que se le dice al usuario si no hay modelo de por medio (la orden
+    /// al instante), y siempre en un bloqueo o un fallo.
+    pub dicho: Option<Dicho>,
+    /// Falta algo para hacerlo (cual de varios): se pregunta, no se sigue.
+    pub falta: bool,
+    /// El usuario dijo que no.
+    pub no: bool,
+    /// No se pudo por lo que esta apagado (se dice que encender).
+    pub bloqueo: Option<Bloqueo>,
+    /// Las imagenes que van con el resultado (lo mirado de cerca).
+    pub imagenes: Vec<(Vec<u8>, String)>,
+}
+
+impl Hecho {
+    pub(crate) fn bien(para_el_modelo: impl Into<String>, dicho: Dicho) -> Hecho {
+        Hecho {
+            ok: true,
+            para_el_modelo: para_el_modelo.into(),
+            dicho: Some(dicho),
+            falta: false,
+            no: false,
+            bloqueo: None,
+            imagenes: Vec::new(),
+        }
+    }
+
+    pub(crate) fn mal(para_el_modelo: impl Into<String>, dicho: Dicho) -> Hecho {
+        Hecho {
+            ok: false,
+            para_el_modelo: format!("ERROR: {}", para_el_modelo.into()),
+            dicho: Some(dicho),
+            falta: false,
+            no: false,
+            bloqueo: None,
+            imagenes: Vec::new(),
+        }
+    }
+
+    fn falta(para_el_modelo: impl Into<String>, dicho: Dicho) -> Hecho {
+        Hecho {
+            falta: true,
+            ..Hecho::bien(para_el_modelo, dicho)
+        }
+    }
+
+    /// El texto de un fallo de la app, para el usuario.
+    pub(crate) fn fallo(e: &str) -> Hecho {
+        Hecho::mal(e, Dicho::con("agente-no-pude", &[("motivo", e)]))
+    }
+}
+
+/// El dicho de un bloqueo.
+pub fn dicho_de_bloqueo(b: Bloqueo) -> Dicho {
+    match b {
+        Bloqueo::Funcion(f) => Dicho::con("agente-apagada-funcion", &[("funcion", f)]),
+        Bloqueo::Manejar => Dicho::solo("agente-apagado-manejar"),
+        Bloqueo::SinHerramienta => Dicho::solo("agente-apagada-herramienta"),
+    }
+}
+
+fn texto<'a>(args: &'a Value, campo: &str) -> Option<&'a str> {
+    args.get(campo)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn entero(args: &Value, campo: &str) -> Option<i64> {
+    match args.get(campo)? {
+        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// Una lista para decirla: «1) A (chat X); 2) B».
+fn numerada(nombres: &[String]) -> String {
+    nombres
+        .iter()
+        .enumerate()
+        .map(|(i, n)| format!("{}) {n}", i + 1))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn de_archivo(a: &Archivo) -> String {
+    if a.chat.is_empty() {
+        a.nombre.clone()
+    } else {
+        format!("{} ({})", a.nombre, a.chat)
+    }
+}
+
+/// Cuantos encontrados se dicen como mucho.
+pub const ENCONTRADOS: usize = 8;
+
+/// **El agente**: lo que recuerda entre un pedido y otro (lo encontrado).
+#[derive(Debug, Default)]
+pub struct Agente {
+    pub hallados: Vec<Hallado>,
+    /// Lo mirado (capturas y zonas), para acercar y marcar por coordenadas.
+    pub vistas: crate::vista_precisa::Registro,
+    /// Lo que aprovecha el modelo de este turno de cada imagen.
+    pub presupuesto: crate::vista_precisa::Presupuesto,
+}
+
+impl Agente {
+    pub fn nuevo() -> Agente {
+        Agente::default()
+    }
+
+    /// **Hace la accion `nombre`** con `args`.
+    pub fn hacer(
+        &mut self,
+        app: &mut dyn App,
+        pildora: &mut dyn Pildora,
+        nombre: &str,
+        args: &Value,
+    ) -> Hecho {
+        let Some(fila) = registro::por_nombre(nombre) else {
+            return Hecho::mal(
+                format!("no hay ninguna acción «{nombre}»"),
+                Dicho::con("agente-no-pude", &[("motivo", nombre)]),
+            );
+        };
+        if let Err(b) = registro::disponible(fila, app) {
+            let mut h = Hecho::mal(
+                match b {
+                    Bloqueo::Funcion(f) => format!(
+                        "«{nombre}» necesita la función «{f}», que no está en esta edición o en su plan: díselo y no lo intentes de otra forma"
+                    ),
+                    Bloqueo::Manejar => "el usuario apagó «Dejar que el agente maneje la app» (Ajustes › Asistente): díselo".into(),
+                    Bloqueo::SinHerramienta => format!("«{nombre}» está apagado ahora en esta app"),
+                },
+                dicho_de_bloqueo(b),
+            );
+            h.bloqueo = Some(b);
+            return h;
+        }
+        // Lo que falta antes de preguntar nada.
+        if !fila.nativa
+            && let Some(f) = falta_obligatorio(app, fila.nombre, args)
+        {
+            return Hecho::mal(
+                format!("falta «{f}»: pregúntaselo al usuario"),
+                Dicho::con("agente-falta-dato", &[("dato", &f)]),
+            );
+        }
+        if let Some(clave) = fila.confirmar {
+            let pregunta = pregunta(clave, args, app);
+            if !pildora.confirmar(&pregunta) {
+                return Hecho {
+                    ok: false,
+                    para_el_modelo: "El usuario dijo que no: no se hizo nada.".into(),
+                    dicho: Some(Dicho::solo("agente-dijo-que-no")),
+                    falta: false,
+                    no: true,
+                    bloqueo: None,
+                    imagenes: Vec::new(),
+                };
+            }
+        }
+        match nombre {
+            registro::ABRIR_DOCUMENTO => self.abrir_documento(app, args),
+            registro::ABRIR_CHAT => self.abrir_chat(app, args),
+            registro::ABRIR_PANTALLA => abrir_pantalla(app, texto(args, "pantalla").unwrap_or("")),
+            registro::ABRIR_AJUSTE => abrir_ajuste(app, texto(args, "seccion").unwrap_or("")),
+            registro::BUSCAR => self.buscar(app, args),
+            registro::ABRIR_ENCONTRADO => {
+                self.abrir_encontrado(app, texto(args, "cual").unwrap_or(""))
+            }
+            registro::CERRAR => cerrar(app, texto(args, "cual")),
+            registro::VENTANAS => ventanas_abiertas(app),
+            registro::IR_A_PAGINA => self.ir_a_pagina(app, args),
+            registro::TEMPORIZADOR => temporizador(app, args),
+            registro::VER_PANTALLA => self.ver_pantalla(app, args),
+            registro::ACERCAR => self.acercar(app, args),
+            registro::CUADRANTES => self.acercar_cuadrantes(app, args),
+            registro::MARCAR => self.marcar_en_imagen(app, args),
+            _ => {
+                let r = app.hacer(Peticion::Herramienta {
+                    nombre: nombre.to_string(),
+                    args: args.clone(),
+                    confirmado: fila.confirmar.is_some(),
+                });
+                match r {
+                    Ok(t) => Hecho::bien(t.clone(), Dicho::con("agente-texto", &[("texto", &t)])),
+                    Err(e) => Hecho::fallo(&e),
+                }
+            }
+        }
+    }
+
+    fn abrir(app: &mut dyn App, a: Archivo, pagina: Option<u32>, buscar: Option<String>) -> Hecho {
+        let nombre = a.nombre.clone();
+        let visto = de_archivo(&a);
+        match app.hacer(Peticion::AbrirDocumento {
+            archivo: a,
+            pagina,
+            buscar,
+        }) {
+            Ok(t) => Hecho::bien(
+                format!("Abierto «{visto}». {t}"),
+                Dicho::con("agente-abriendo", &[("nombre", &nombre)]),
+            ),
+            Err(e) => Hecho::fallo(&e),
+        }
+    }
+
+    fn abrir_chat_de_verdad(app: &mut dyn App, c: Chat) -> Hecho {
+        let nombre = c.nombre.clone();
+        match app.hacer(Peticion::AbrirChat(c)) {
+            Ok(_) => Hecho::bien(
+                format!("Abierto el chat «{nombre}»."),
+                Dicho::con("agente-abriendo-chat", &[("nombre", &nombre)]),
+            ),
+            Err(e) => Hecho::fallo(&e),
+        }
+    }
+
+    fn abrir_documento(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        let nombre = texto(args, "nombre").unwrap_or("");
+        let dicho = match texto(args, "tipo") {
+            Some(t) if !llano(nombre).contains(t) => format!("{t} {nombre}"),
+            _ => nombre.to_string(),
+        };
+        let pagina = entero(args, "pagina")
+            .and_then(|p| u32::try_from(p).ok())
+            .filter(|p| *p >= 1);
+        let buscar = texto(args, "buscar").map(String::from);
+        if llano(&dicho).is_empty() {
+            return Hecho::mal(
+                "falta el nombre del archivo: pregúntaselo",
+                Dicho::con("agente-falta-dato", &[("dato", "nombre")]),
+            );
+        }
+        // «Ábrelo», «el segundo»: de lo encontrado.
+        if !self.hallados.is_empty() && nombres::ordinal(&dicho, self.hallados.len()).is_some() {
+            return self.abrir_encontrado(app, &dicho);
+        }
+        let archivos = app.archivos();
+        let c: Vec<Candidato> = archivos
+            .iter()
+            .map(|a| Candidato {
+                nombre: &a.nombre,
+                contexto: &a.chat,
+                tipo: a.tipo(),
+                cuando: a.cuando,
+            })
+            .collect();
+        match nombres::elegir(&dicho, &c) {
+            Eleccion::Uno(i) => Agente::abrir(app, archivos[i].clone(), pagina, buscar),
+            Eleccion::Varios(v) => {
+                let hallados: Vec<Archivo> = v
+                    .iter()
+                    .take(ENCONTRADOS)
+                    .map(|i| archivos[*i].clone())
+                    .collect();
+                self.varios_archivos(hallados)
+            }
+            Eleccion::Ninguno => Hecho::mal(
+                format!(
+                    "no hay ningún archivo en los chats que se llame o trate de «{nombre}»; díselo y pregúntale el nombre (no inventes una ruta)"
+                ),
+                Dicho::con("agente-no-encuentro-archivo", &[("nombre", nombre)]),
+            ),
+        }
+    }
+
+    fn varios_archivos(&mut self, hallados: Vec<Archivo>) -> Hecho {
+        let nombres: Vec<String> = hallados.iter().map(de_archivo).collect();
+        let lista = numerada(&nombres);
+        self.hallados = hallados.into_iter().map(Hallado::Archivo).collect();
+        Hecho::falta(
+            format!(
+                "Hay {} que encajan: {lista}. No abras nada todavía: pregúntale cuál (luego abrir_encontrado).",
+                nombres.len()
+            ),
+            Dicho::con("agente-varios", &[("lista", &lista)]),
+        )
+    }
+
+    fn abrir_chat(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        let nombre = texto(args, "nombre").unwrap_or("");
+        if !self.hallados.is_empty() && nombres::ordinal(nombre, self.hallados.len()).is_some() {
+            return self.abrir_encontrado(app, nombre);
+        }
+        let chats = app.chats();
+        match elegir_chat(nombre, &chats) {
+            Eleccion::Uno(i) => Agente::abrir_chat_de_verdad(app, chats[i].clone()),
+            Eleccion::Varios(v) => {
+                let hallados: Vec<Chat> = v
+                    .iter()
+                    .take(ENCONTRADOS)
+                    .map(|i| chats[*i].clone())
+                    .collect();
+                let lista = numerada(
+                    &hallados
+                        .iter()
+                        .map(|c| c.nombre.clone())
+                        .collect::<Vec<_>>(),
+                );
+                self.hallados = hallados.into_iter().map(Hallado::Chat).collect();
+                Hecho::falta(
+                    format!("Hay varios chats que encajan: {lista}. Pregúntale cuál."),
+                    Dicho::con("agente-varios", &[("lista", &lista)]),
+                )
+            }
+            Eleccion::Ninguno => Hecho::mal(
+                format!("no hay ningún chat «{nombre}»; díselo"),
+                Dicho::con("agente-no-encuentro-chat", &[("nombre", nombre)]),
+            ),
+        }
+    }
+
+    fn buscar(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        let consulta = texto(args, "consulta").unwrap_or("");
+        let q = match texto(args, "tipo") {
+            Some(t) => format!("{t} {consulta}"),
+            None => consulta.to_string(),
+        };
+        if llano(&q).is_empty() {
+            return Hecho::mal(
+                "falta qué buscar",
+                Dicho::con("agente-falta-dato", &[("dato", "consulta")]),
+            );
+        }
+        let archivos = app.archivos();
+        let chats = app.chats();
+        let mut puntos: Vec<(f64, i64, Hallado)> = Vec::new();
+        for a in &archivos {
+            let p = nombres::puntuar(
+                &q,
+                &Candidato {
+                    nombre: &a.nombre,
+                    contexto: &a.chat,
+                    tipo: a.tipo(),
+                    cuando: a.cuando,
+                },
+            );
+            if p >= nombres::MINIMO {
+                puntos.push((p, a.cuando, Hallado::Archivo(a.clone())));
+            }
+        }
+        for c in &chats {
+            let p = nombres::puntuar(
+                &q,
+                &Candidato {
+                    nombre: &c.nombre,
+                    contexto: "",
+                    tipo: "",
+                    cuando: c.cuando,
+                },
+            );
+            if p >= nombres::MINIMO {
+                puntos.push((p, c.cuando, Hallado::Chat(c.clone())));
+            }
+        }
+        puntos.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+        puntos.truncate(ENCONTRADOS);
+        if puntos.is_empty() {
+            return Hecho::bien(
+                format!(
+                    "No hay nada que se llame «{consulta}» en los archivos ni en los chats (busca dentro del texto con buscar_en_mis_cosas si hace falta)."
+                ),
+                Dicho::con("agente-nada-encontrado", &[("consulta", consulta)]),
+            );
+        }
+        self.hallados = puntos.into_iter().map(|(_, _, h)| h).collect();
+        let nombres: Vec<String> = self
+            .hallados
+            .iter()
+            .map(|h| match h {
+                Hallado::Archivo(a) => de_archivo(a),
+                Hallado::Chat(c) => format!("chat «{}»", c.nombre),
+            })
+            .collect();
+        let lista = numerada(&nombres);
+        Hecho::bien(
+            format!("Encontrado: {lista}. (Para abrir uno: abrir_encontrado.)"),
+            Dicho::con(
+                "agente-encontrados",
+                &[("cuantos", &nombres.len().to_string()), ("lista", &lista)],
+            ),
+        )
+    }
+
+    fn abrir_encontrado(&mut self, app: &mut dyn App, cual: &str) -> Hecho {
+        if self.hallados.is_empty() {
+            return Hecho::mal(
+                "no hay nada encontrado ahora: busca primero",
+                Dicho::solo("agente-nada-hallado"),
+            );
+        }
+        let i = match nombres::ordinal(cual, self.hallados.len()) {
+            Some(Ok(i)) => i,
+            Some(Err(n)) => {
+                return Hecho::mal(
+                    format!("solo hay {n}"),
+                    Dicho::con("agente-fuera-de-rango", &[("cuantos", &n.to_string())]),
+                );
+            }
+            None => {
+                let c: Vec<Candidato> = self
+                    .hallados
+                    .iter()
+                    .map(|h| match h {
+                        Hallado::Archivo(a) => Candidato {
+                            nombre: &a.nombre,
+                            contexto: &a.chat,
+                            tipo: a.tipo(),
+                            cuando: a.cuando,
+                        },
+                        Hallado::Chat(c) => Candidato {
+                            nombre: &c.nombre,
+                            contexto: "",
+                            tipo: "",
+                            cuando: c.cuando,
+                        },
+                    })
+                    .collect();
+                match nombres::elegir(cual, &c) {
+                    Eleccion::Uno(i) => i,
+                    _ => {
+                        let lista = numerada(
+                            &self
+                                .hallados
+                                .iter()
+                                .map(|h| h.nombre().to_string())
+                                .collect::<Vec<_>>(),
+                        );
+                        return Hecho::falta(
+                            format!("No sé cuál de estos: {lista}. Pregúntale."),
+                            Dicho::con("agente-varios", &[("lista", &lista)]),
+                        );
+                    }
+                }
+            }
+        };
+        match self.hallados[i].clone() {
+            Hallado::Archivo(a) => Agente::abrir(app, a, None, None),
+            Hallado::Chat(c) => Agente::abrir_chat_de_verdad(app, c),
+        }
+    }
+
+    fn ir_a_pagina(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        let pagina = entero(args, "pagina")
+            .and_then(|p| u32::try_from(p).ok())
+            .filter(|p| *p >= 1);
+        let buscar = texto(args, "buscar").map(String::from);
+        if pagina.is_none() && buscar.is_none() {
+            return Hecho::mal(
+                "falta la página o el texto",
+                Dicho::con("agente-falta-dato", &[("dato", "pagina")]),
+            );
+        }
+        if let Some(d) = texto(args, "documento") {
+            let mut a = args.clone();
+            a["nombre"] = json!(d);
+            return self.abrir_documento(app, &a);
+        }
+        let Some(ruta) = app
+            .ventanas()
+            .into_iter()
+            .find(|v| v.clase == Clase::Lector)
+            .and_then(|v| v.documento)
+        else {
+            return Hecho::mal(
+                "no hay ningún documento abierto en el lector: pregúntale cuál",
+                Dicho::solo("agente-sin-lector"),
+            );
+        };
+        let a = app
+            .archivos()
+            .into_iter()
+            .find(|a| a.ruta == ruta)
+            .unwrap_or_else(|| Archivo {
+                nombre: ruta.rsplit(['\\', '/']).next().unwrap_or(&ruta).to_string(),
+                ruta: ruta.clone(),
+                chat_id: String::new(),
+                chat: String::new(),
+                mensaje: String::new(),
+                cuando: 0,
+            });
+        Agente::abrir(app, a, pagina, buscar)
+    }
+}
+
+/// Un chat por su nombre («guardados» tambien).
+pub fn elegir_chat(nombre: &str, chats: &[Chat]) -> Eleccion {
+    let c: Vec<Candidato> = chats
+        .iter()
+        .map(|c| Candidato {
+            nombre: &c.nombre,
+            contexto: "",
+            tipo: "",
+            cuando: c.cuando,
+        })
+        .collect();
+    nombres::elegir(nombre, &c)
+}
+
+/// La pantalla que dice `dicho` (su nombre o como se dice).
+pub fn pantalla_dicha(dicho: &str) -> Option<Pantalla> {
+    let q = llano(dicho);
+    let q = q
+        .strip_prefix("la ")
+        .or_else(|| q.strip_prefix("el "))
+        .or_else(|| q.strip_prefix("los "))
+        .or_else(|| q.strip_prefix("las "))
+        .or_else(|| q.strip_prefix("the "))
+        .unwrap_or(&q);
+    Pantalla::de(q).or_else(|| {
+        Pantalla::TODAS
+            .into_iter()
+            .find(|p| p.dichos().contains(&q))
+    })
+}
+
+fn abrir_pantalla(app: &mut dyn App, dicho: &str) -> Hecho {
+    let Some(p) = pantalla_dicha(dicho) else {
+        return Hecho::mal(
+            format!("no hay ninguna pantalla «{dicho}»"),
+            Dicho::con("agente-no-encuentro-pantalla", &[("nombre", dicho)]),
+        );
+    };
+    if let Some(f) = p.funcion()
+        && !app.ve(f)
+    {
+        let mut h = Hecho::mal(
+            format!(
+                "«{}» necesita la función «{f}», que no está en esta edición",
+                p.nombre()
+            ),
+            dicho_de_bloqueo(Bloqueo::Funcion(f)),
+        );
+        h.bloqueo = Some(Bloqueo::Funcion(f));
+        return h;
+    }
+    match app.hacer(Peticion::AbrirPantalla(p)) {
+        Ok(_) => Hecho::bien(
+            format!("Abierta la pantalla {}.", p.nombre()),
+            Dicho::solo(clave_de_pantalla(p)),
+        ),
+        Err(e) => Hecho::fallo(&e),
+    }
+}
+
+/// La frase de «abriendo…» de cada pantalla.
+pub fn clave_de_pantalla(p: Pantalla) -> &'static str {
+    match p {
+        Pantalla::Chats => "agente-abriendo-chats",
+        Pantalla::Guardados => "agente-abriendo-guardados",
+        Pantalla::Asistente => "agente-abriendo-asistente",
+        Pantalla::Tareas => "agente-abriendo-tareas",
+        Pantalla::Horario => "agente-abriendo-horario",
+        Pantalla::Galeria => "agente-abriendo-galeria",
+        Pantalla::Lecciones => "agente-abriendo-lecciones",
+        Pantalla::Timeline => "agente-abriendo-timeline",
+        Pantalla::Buscador => "agente-abriendo-buscador",
+        Pantalla::Sincronizar => "agente-abriendo-sincronizar",
+        Pantalla::Ajustes => "agente-abriendo-ajustes",
+        Pantalla::Grabadora => "agente-abriendo-grabadora",
+    }
+}
+
+/// Como se dice cada seccion de Ajustes, ademas de su titulo.
+const SECCIONES_DICHAS: &[(&str, &[&str])] = &[
+    ("general", &["general", "generales"]),
+    (
+        "cuenta",
+        &["cuenta", "account", "perfil", "profile", "licencia", "plan"],
+    ),
+    (
+        "captura",
+        &[
+            "captura",
+            "capturas",
+            "capture",
+            "screenshot",
+            "screenshots",
+        ],
+    ),
+    ("pinear", &["pinear", "pines", "pin", "pins"]),
+    ("tareas", &["tareas", "tasks", "recordatorios", "reminders"]),
+    ("lienzo", &["lienzo", "canvas", "pizarra", "dibujo"]),
+    (
+        "voz",
+        &[
+            "voz",
+            "voice",
+            "microfono",
+            "dictado",
+            "hablar",
+            "speech",
+            "audio",
+        ],
+    ),
+    (
+        "asistente",
+        &[
+            "asistente",
+            "assistant",
+            "ia",
+            "ai",
+            "agente",
+            "agent",
+            "modelo",
+            "claude",
+            "deepseek",
+        ],
+    ),
+    (
+        "atajos",
+        &[
+            "atajos",
+            "teclas",
+            "shortcuts",
+            "hotkeys",
+            "teclado",
+            "keyboard",
+        ],
+    ),
+    (
+        "sincro",
+        &[
+            "sincro",
+            "sincronizar",
+            "sincronizacion",
+            "sync",
+            "movil",
+            "celular",
+            "phone",
+        ],
+    ),
+    ("apps", &["apps", "aplicaciones", "applications"]),
+    (
+        "integraciones",
+        &["integraciones", "integrations", "conexiones", "connections"],
+    ),
+    (
+        "apariencia",
+        &[
+            "apariencia",
+            "appearance",
+            "tema",
+            "theme",
+            "oscuro",
+            "dark",
+            "colores",
+            "aspecto",
+        ],
+    ),
+    ("avanzado", &["avanzado", "avanzados", "advanced"]),
+];
+
+/// La seccion de Ajustes que dice `dicho` («voz», «la cuenta», «voice»).
+pub fn seccion_dicha(dicho: &str, secciones: &[crate::app::Seccion]) -> Option<usize> {
+    let ps: Vec<String> = crate::texto::palabras(dicho)
+        .into_iter()
+        .filter(|w| {
+            !matches!(
+                w.as_str(),
+                "de" | "del"
+                    | "la"
+                    | "el"
+                    | "los"
+                    | "las"
+                    | "the"
+                    | "settings"
+                    | "ajustes"
+                    | "configuracion"
+                    | "seccion"
+                    | "section"
+            )
+        })
+        .collect();
+    if ps.is_empty() {
+        return None;
+    }
+    // Por su nombre interno o como se dice.
+    for (i, s) in secciones.iter().enumerate() {
+        let dichos = SECCIONES_DICHAS
+            .iter()
+            .find(|(id, _)| *id == s.id)
+            .map(|(_, d)| *d)
+            .unwrap_or(&[]);
+        if ps
+            .iter()
+            .any(|w| *w == s.id || dichos.contains(&w.as_str()))
+        {
+            return Some(i);
+        }
+    }
+    // Por su titulo en el idioma de la app.
+    let c: Vec<Candidato> = secciones
+        .iter()
+        .map(|s| Candidato {
+            nombre: &s.titulo,
+            contexto: "",
+            tipo: "",
+            cuando: 0,
+        })
+        .collect();
+    match nombres::elegir(&ps.join(" "), &c) {
+        Eleccion::Uno(i) => Some(i),
+        _ => None,
+    }
+}
+
+fn abrir_ajuste(app: &mut dyn App, dicho: &str) -> Hecho {
+    let secciones = app.secciones();
+    let Some(i) = seccion_dicha(dicho, &secciones) else {
+        let lista: Vec<String> = secciones.iter().map(|s| s.titulo.clone()).collect();
+        return Hecho::mal(
+            format!(
+                "no hay ninguna sección de Ajustes «{dicho}»; hay: {}",
+                lista.join(", ")
+            ),
+            Dicho::con("agente-no-encuentro-ajuste", &[("nombre", dicho)]),
+        );
+    };
+    let s = secciones[i].clone();
+    let titulo = s.titulo.clone();
+    match app.hacer(Peticion::AbrirAjuste(s)) {
+        Ok(_) => Hecho::bien(
+            format!("Abierto Ajustes › {titulo}."),
+            Dicho::con("agente-abriendo-ajuste", &[("seccion", &titulo)]),
+        ),
+        Err(e) => Hecho::fallo(&e),
+    }
+}
+
+/// La ventana que dice `cual` (vacio: la de delante).
+pub fn ventana_dicha(cual: Option<&str>, ventanas: &[Ventana]) -> Option<usize> {
+    let Some(q) = cual.map(llano).filter(|q| {
+        !q.is_empty()
+            && !matches!(
+                q.as_str(),
+                "esto"
+                    | "eso"
+                    | "esta"
+                    | "esta ventana"
+                    | "la ventana"
+                    | "this"
+                    | "it"
+                    | "this window"
+                    | "ventana"
+                    | "window"
+            )
+    }) else {
+        return (!ventanas.is_empty()).then_some(0);
+    };
+    let clase = if [
+        "lector",
+        "documento",
+        "pdf",
+        "visor",
+        "reader",
+        "viewer",
+        "document",
+    ]
+    .iter()
+    .any(|w| q.split(' ').any(|x| x == *w))
+    {
+        Some(Clase::Lector)
+    } else if ["ajustes", "configuracion", "settings"]
+        .iter()
+        .any(|w| q.contains(w))
+    {
+        Some(Clase::Ajustes)
+    } else if ["lienzo", "canvas", "pizarra"]
+        .iter()
+        .any(|w| q.contains(w))
+    {
+        Some(Clase::Lienzo)
+    } else if q.split(' ').any(|x| x == "nota" || x == "note") {
+        Some(Clase::Nota)
+    } else if q.split(' ').any(|x| x == "chat" || x == "chats") {
+        Some(Clase::Chat)
+    } else {
+        None
+    };
+    // Por su titulo (el nombre del documento) antes que por su clase.
+    let c: Vec<Candidato> = ventanas
+        .iter()
+        .map(|v| Candidato {
+            nombre: &v.titulo,
+            contexto: "",
+            tipo: "",
+            cuando: 0,
+        })
+        .collect();
+    if let Eleccion::Uno(i) = nombres::elegir(&q, &c) {
+        return Some(i);
+    }
+    clase.and_then(|k| ventanas.iter().position(|v| v.clase == k))
+}
+
+fn cerrar(app: &mut dyn App, cual: Option<&str>) -> Hecho {
+    let ventanas = app.ventanas();
+    if ventanas.is_empty() {
+        return Hecho::mal(
+            "no hay ninguna ventana de PinDesk abierta",
+            Dicho::solo("agente-sin-ventanas"),
+        );
+    }
+    let Some(i) = ventana_dicha(cual, &ventanas) else {
+        return Hecho::mal(
+            format!(
+                "no hay ninguna ventana «{}» abierta",
+                cual.unwrap_or_default()
+            ),
+            Dicho::con(
+                "agente-no-encuentro-ventana",
+                &[("nombre", cual.unwrap_or_default())],
+            ),
+        );
+    };
+    let v = ventanas[i].clone();
+    let titulo = v.titulo.clone();
+    match app.hacer(Peticion::CerrarVentana(v)) {
+        Ok(_) => Hecho::bien(
+            format!("Cerrada «{titulo}»."),
+            Dicho::con("agente-cerrada", &[("nombre", &titulo)]),
+        ),
+        Err(e) => Hecho::fallo(&e),
+    }
+}
+
+fn ventanas_abiertas(app: &mut dyn App) -> Hecho {
+    let v = app.ventanas();
+    if v.is_empty() {
+        return Hecho::bien(
+            "No hay ninguna ventana de PinDesk abierta.",
+            Dicho::solo("agente-sin-ventanas"),
+        );
+    }
+    let lineas: Vec<String> = v
+        .iter()
+        .map(|w| match &w.documento {
+            Some(d) => format!("{} [{:?}: {d}]", w.titulo, w.clase),
+            None => format!("{} [{:?}]", w.titulo, w.clase),
+        })
+        .collect();
+    let lista = numerada(&v.iter().map(|w| w.titulo.clone()).collect::<Vec<_>>());
+    Hecho::bien(
+        format!("Abiertas, de delante a atrás: {}", lineas.join("; ")),
+        Dicho::con("agente-ventanas", &[("lista", &lista)]),
+    )
+}
+
+/// «Hoy a las HH:MM» (o mañana) dentro de `minutos`.
+pub fn dentro_de(ahora: pindesk_frase::fechas::Momento, minutos: u32) -> String {
+    let total = ahora.minuto + minutos;
+    let (dias, minuto) = (total / 1440, total % 1440);
+    let hora = format!("{:02}:{:02}", minuto / 60, minuto % 60);
+    match dias {
+        0 => format!("hoy a las {hora}"),
+        1 => format!("mañana a las {hora}"),
+        _ => format!("pasado mañana a las {hora}"),
+    }
+}
+
+fn temporizador(app: &mut dyn App, args: &Value) -> Hecho {
+    let Some(m) = entero(args, "minutos").filter(|m| (1..=1440).contains(m)) else {
+        return Hecho::mal(
+            "falta cuántos minutos (de 1 a 1440)",
+            Dicho::con("agente-falta-dato", &[("dato", "minutos")]),
+        );
+    };
+    let fecha = dentro_de(app.ahora(), m as u32);
+    let texto = texto(args, "motivo")
+        .map(|t| format!("⏱ {t}"))
+        .unwrap_or_else(|| format!("⏱ {m} min"));
+    match app.hacer(Peticion::Herramienta {
+        nombre: "anadir_tarea".into(),
+        args: json!({"texto": texto, "fecha": fecha}),
+        confirmado: false,
+    }) {
+        Ok(t) => Hecho::bien(
+            t,
+            Dicho::con("agente-temporizador", &[("minutos", &m.to_string())]),
+        ),
+        Err(e) => Hecho::fallo(&e),
+    }
+}
+
+/// Lo obligatorio del esquema de la app que no vino.
+fn falta_obligatorio(app: &dyn App, nombre: &str, args: &Value) -> Option<String> {
+    let e = app.esquema(nombre)?;
+    let esquema = e.get("parametros").unwrap_or(&e);
+    let req = esquema.get("required")?.as_array()?;
+    req.iter().filter_map(Value::as_str).find_map(|r| {
+        let v = args.get(r);
+        let vacio = match v {
+            None | Some(Value::Null) => true,
+            Some(Value::String(s)) => s.trim().is_empty(),
+            Some(Value::Array(a)) => a.is_empty(),
+            _ => false,
+        };
+        vacio.then(|| r.to_string())
+    })
+}
+
+/// **La pregunta de antes** de una accion que borra, manda o comparte, con
+/// los nombres que se puedan poner.
+pub fn pregunta(clave: &'static str, args: &Value, app: &dyn App) -> Dicho {
+    let t = |c: &str| texto(args, c).unwrap_or("").to_string();
+    // El chat dicho, con su nombre de verdad si se encuentra; si no se dice,
+    // el de la ventana de delante.
+    let chat = |c: &str| -> String {
+        match texto(args, c) {
+            Some(n) => {
+                let chats = app.chats();
+                match elegir_chat(n, &chats) {
+                    Eleccion::Uno(i) => chats[i].nombre.clone(),
+                    _ => n.to_string(),
+                }
+            }
+            None => app
+                .ventanas()
+                .into_iter()
+                .find(|v| v.clase == Clase::Chat)
+                .map(|v| v.titulo)
+                .unwrap_or_default(),
+        }
+    };
+    match clave {
+        "agente-preg-borrar-chat" | "agente-preg-compartir-chat" => {
+            Dicho::con(clave, &[("nombre", &chat("chat"))])
+        }
+        "agente-preg-borrar-mensaje" => Dicho::con(clave, &[("mensaje", &t("mensaje"))]),
+        "agente-preg-mover-mensaje" | "agente-preg-reenviar" => Dicho::con(
+            clave,
+            &[("mensaje", &t("mensaje")), ("chat", &chat("destino"))],
+        ),
+        "agente-preg-quitar-tarea" => Dicho::con(clave, &[("tarea", &t("tarea"))]),
+        "agente-preg-borrar-lista" => Dicho::con(clave, &[("lista", &t("lista"))]),
+        "agente-preg-quitar-clase" => Dicho::con(clave, &[("asignatura", &t("asignatura"))]),
+        "agente-preg-borrar-captura" => Dicho::con(clave, &[("ruta", &t("ruta"))]),
+        _ => Dicho::solo(clave),
+    }
+}

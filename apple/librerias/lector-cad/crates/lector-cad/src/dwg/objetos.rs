@@ -186,8 +186,15 @@ pub enum Leido {
     /// La presentacion y el handle de su BLOCK_RECORD.
     Presentacion(Presentacion, u64),
     DefImagen(u64, String),
+    /// El sistema de coordenadas (GEODATA).
+    Geo(GeoDatos),
+    /// Los puntos de un `AECC_POINT_NODE` de Civil 3D.
+    PuntosCogo(Vec<PuntoCogo>),
     Nada,
 }
+
+/// Los puntos COGO que se leen de un plano, como mucho.
+const MAX_PUNTOS_COGO: usize = 2_000_000;
 
 /// Indice de grosor del DWG (0-23) a centesimas de milimetro.
 const GROSORES: [i16; 24] = [
@@ -694,14 +701,23 @@ fn leer_objeto(o: &mut Obj, clase: Option<&str>) -> Resultado<Leido> {
             f.tv()?;
             f.tv()?;
             f.bs()?;
-            for _ in 0..6 {
-                f.bd()?;
+            let mut medidas = [0.0; 6];
+            for m in &mut medidas {
+                *m = f.bd()?;
             }
             f.tv()?;
-            f.bd2()?;
+            let origen = f.bd2()?;
+            let unidades = f.bs()?;
+            let giro = f.bs()?;
             f.bs()?;
-            f.bs()?;
-            f.bs()?;
+            let papel = (medidas[4] > 0.0 && medidas[5] > 0.0).then_some(Papel {
+                ancho: medidas[4],
+                alto: medidas[5],
+                margenes: [medidas[0], medidas[1], medidas[2], medidas[3]],
+                origen,
+                unidades,
+                giro,
+            });
             f.bd2()?;
             f.bd2()?;
             if v <= Version::R2000 {
@@ -747,6 +763,7 @@ fn leer_objeto(o: &mut Obj, clase: Option<&str>) -> Resultado<Leido> {
                     lim_max,
                     ext_min,
                     ext_max,
+                    papel,
                 },
                 bloque,
             ))
@@ -758,6 +775,19 @@ fn leer_objeto(o: &mut Obj, clase: Option<&str>) -> Resultado<Leido> {
             f.rd2()?;
             let ruta = f.tv()?;
             Ok(Leido::DefImagen(o.handle, ruta))
+        }
+        // La definicion del sistema es el primer TV (va en el flujo de cadenas).
+        (_, Some("GEODATA")) if v >= Version::R2007 => {
+            o.comun_objeto()?;
+            let xml = o.f.tv()?;
+            Ok(super::civil::geodatos_de_xml(&xml).map_or(Leido::Nada, Leido::Geo))
+        }
+        (_, Some("AECC_POINT_NODE")) => {
+            o.comun_objeto()?;
+            Ok(Leido::PuntosCogo(super::civil::puntos_del_nodo(
+                &o.f.d,
+                MAX_PUNTOS_COGO,
+            )))
         }
         _ => Ok(Leido::Nada),
     }
@@ -1213,8 +1243,28 @@ fn entidad(o: &mut Obj, e: &mut EntDwg, clase: &str, max_v: usize) -> Resultado<
                 if v >= Version::R2007 {
                     f.bs()?;
                 }
-                f.bl()?;
+                let congeladas = f.bl()?;
                 vt.estado = f.bl()? as u32;
+                // Lo de los handles (ODA 20.4.33): las capas inutilizadas en la
+                // ventana y la entidad que la recorta. Si no cuadra, sin ellos.
+                let base = e.handle;
+                let mut capas = Vec::new();
+                let mut bien = (0..=10_000).contains(&congeladas);
+                for _ in 0..congeladas.clamp(0, 10_000) {
+                    match f.ha(base) {
+                        Ok(h) => capas.push(h),
+                        Err(_) => {
+                            bien = false;
+                            break;
+                        }
+                    }
+                }
+                if bien {
+                    if let Ok(h) = f.ha(base) {
+                        vt.recorte = h;
+                        vt.capas_congeladas = capas;
+                    }
+                }
             }
             Forma::Ventana(Box::new(vt))
         }

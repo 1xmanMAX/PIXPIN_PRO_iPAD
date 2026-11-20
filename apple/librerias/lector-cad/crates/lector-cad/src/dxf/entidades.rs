@@ -194,6 +194,16 @@ pub(crate) fn presentacion(buf: &[Par]) -> (Presentacion, Option<u64>) {
         .find(|p| p.codigo == 330)
         .map(Par::handle)
         .filter(|&h| h != 0);
+    // El papel, de lo de AcDbPlotSettings (antes de AcDbLayout).
+    let ps = G(buf.get(..corte).unwrap_or(&[]));
+    let papel = (ps.f(44, 0.0) > 0.0 && ps.f(45, 0.0) > 0.0).then(|| Papel {
+        ancho: ps.f(44, 0.0),
+        alto: ps.f(45, 0.0),
+        margenes: [ps.f(40, 0.0), ps.f(41, 0.0), ps.f(42, 0.0), ps.f(43, 0.0)],
+        origen: [ps.f(46, 0.0), ps.f(47, 0.0)],
+        unidades: ps.i(72, 1) as i16,
+        giro: ps.i(73, 0) as i16,
+    });
     (
         Presentacion {
             nombre: g.s(1),
@@ -203,6 +213,7 @@ pub(crate) fn presentacion(buf: &[Par]) -> (Presentacion, Option<u64>) {
             lim_max: [g.f(11, 0.0), g.f(21, 0.0)],
             ext_min: g.p3(14),
             ext_max: g.p3(15),
+            papel,
         },
         h,
     )
@@ -399,6 +410,14 @@ pub(crate) fn entidad(tipo: &str, buf: &[Par], a: &mut Armador, _pend: &mut Pend
             giro: rad(g.f(51, 0.0)),
             id: g.i(69, 0) as i32,
             estado: g.i(90, 0) as u32,
+            recorte: buscar_handle(buf, 340).unwrap_or(0),
+            capas_congeladas: buf
+                .iter()
+                .filter(|p| p.codigo == 341)
+                .map(Par::handle)
+                .filter(|&h| h != 0)
+                .take(10_000)
+                .collect(),
         })),
         "IMAGE" => Forma::Imagen(Box::new(Imagen {
             ruta: String::new(),

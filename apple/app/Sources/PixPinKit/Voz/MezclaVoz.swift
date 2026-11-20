@@ -118,6 +118,9 @@ final class MicrofonoConMezcla: @unchecked Sendable {
     private var tic: DispatchSourceTimer?
     /// En `cola`: ya se saco lo ultimo.
     private var cerrado = false
+    /// Lo que se escribe, tambien a otro (Jev en la reunion; mono a
+    /// `MezclaVoz.muestreo`). Se llama en `cola`.
+    var copia: (([Float]) -> Void)?
 
     /// Abre el microfono de por defecto para grabar en `url` (aun no
     /// graba). Lanza si no hay microfono.
@@ -198,6 +201,7 @@ final class MicrofonoConMezcla: @unchecked Sendable {
     }
 
     private func escribir(_ b: BloqueMezclado) {
+        if let copia, !b.muestras.isEmpty { copia(b.muestras) }
         guard let pcm = MezclaVoz.bloque(b.muestras, formato: formatoNota) else { return }
         try? escritor.escribir(pcm)
     }

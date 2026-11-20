@@ -274,6 +274,10 @@ pub struct Convertidor<'d> {
     /// La clave de cada familia TrueType ya buscada, sin y con negrita
     /// (buscarla mira las carpetas de letras del usuario cada vez).
     familias: HashMap<String, [Option<Option<String>>; 2]>,
+    /// Las capas que no se dibujan aunque esten encendidas: las inutilizadas
+    /// en la ventana grafica que se esta dibujando (Android 0.237, ver
+    /// [`crate::presentaciones`]).
+    capas_fuera: HashSet<u32>,
 }
 
 /// **Los bloques por nombre**, sin distinguir mayusculas (el primero si
@@ -357,6 +361,7 @@ impl<'d> Convertidor<'d> {
             por_tipo: HashMap::new(),
             fuente_de_estilo: HashMap::new(),
             familias: HashMap::new(),
+            capas_fuera: HashSet::new(),
         }
     }
 
@@ -468,6 +473,67 @@ impl<'d> Convertidor<'d> {
         (self.c.terminar(), cuentas)
     }
 
+    /// **Para las presentaciones** (Android 0.237, [`crate::presentaciones`]):
+    /// dibuja `entidades` con la matriz `m` (del modelo al papel, en una
+    /// ventana grafica), sin lo de las capas `fuera` y, con `zona`, sin lo
+    /// que segun su caja (`cajas`, en el sistema de `entidades`) cae fuera de
+    /// ella. Lo dibujado va al constructor, que lo recorta si tiene recorte.
+    pub(crate) fn dibujar_con(
+        &mut self,
+        entidades: &'d [Entidad],
+        cajas: &[Option<lector_cad::geom::Caja>],
+        zona: Option<[f64; 4]>,
+        m: Afin,
+        fuera: HashSet<u32>,
+        con_cogo: bool,
+    ) {
+        self.soltar();
+        self.capas_fuera = fuera;
+        self.copias_minsert = 0;
+        let raiz = Contexto {
+            m,
+            capa: None,
+            color: COLOR_7,
+            grosor: GROSOR_NORMAL,
+            profundidad: 0,
+        };
+        for (i, e) in entidades.iter().enumerate() {
+            if self.c.lleno() {
+                break;
+            }
+            if let (Some(z), Some(Some(c))) = (zona, cajas.get(i))
+                && (c.min[0] > z[2] || c.max[0] < z[0] || c.min[1] > z[3] || c.max[1] < z[1])
+            {
+                continue;
+            }
+            self.entidad(e, &raiz);
+        }
+        // Los puntos COGO van con el modelo (ver [`Convertidor::puntos_cogo`]).
+        if con_cogo {
+            self.puntos_cogo(&m);
+        }
+        self.soltar();
+        self.capas_fuera.clear();
+    }
+
+    /// El constructor, para lo que las presentaciones ponen aparte (la
+    /// lamina, el marco de las ventanas, el recorte). La raya a medias se
+    /// suelta antes.
+    pub(crate) fn constructor(&mut self) -> &mut Constructor {
+        self.soltar();
+        &mut self.c
+    }
+
+    /// Lo dibujado con [`Convertidor::dibujar_con`], terminado.
+    pub(crate) fn terminar_dibujado(mut self) -> (Modelo, Cuentas) {
+        self.soltar();
+        let mut cuentas = std::mem::take(&mut self.cuentas);
+        for (t, n) in self.por_tipo.drain() {
+            *cuentas.vertices_por_tipo.entry(t.to_string()).or_default() += n;
+        }
+        (self.c.terminar(), cuentas)
+    }
+
     fn recorrer(&mut self) {
         let raiz = Contexto {
             m: Afin::IDENTIDAD,
@@ -494,13 +560,81 @@ impl<'d> Convertidor<'d> {
             }
             self.entidad(e, &raiz);
         }
+        // Los puntos COGO de Civil 3D, en el espacio modelo (no al exportar
+        // por capas ni en los textos para el asistente, como Android).
+        if std::ptr::eq(espacio.as_ptr(), entidades.as_ptr())
+            && self.por_capas.is_none()
+            && self.recogidos.is_none()
+        {
+            self.puntos_cogo(&Afin::IDENTIDAD);
+        }
         // La ultima raya a medias.
+        self.soltar();
+    }
+
+    /// **Los puntos COGO de Civil 3D** (Android 0.236): una cruz y su numero
+    /// en cada uno. Sus entidades no traen dibujo (Civil 3D los guarda sin el
+    /// si `PROXYGRAPHICS` es 0) y lo que importa, donde estan, va en el nodo
+    /// de puntos que lee `lector-cad`. El tamano, segun lo juntos que estan:
+    /// unos 2,5 m en un levantamiento de un pueblo. `m`: del modelo a donde
+    /// se dibuja (en una presentacion, al papel por su ventana).
+    fn puntos_cogo(&mut self, m: &Afin) {
+        let doc = self.doc;
+        let p = &doc.puntos_cogo;
+        if p.is_empty() {
+            return;
+        }
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for q in p {
+            x0 = x0.min(q.x);
+            y0 = y0.min(q.y);
+            x1 = x1.max(q.x);
+            y1 = y1.max(q.y);
+        }
+        let diag = (x1 - x0).hypot(y1 - y0);
+        let lado = if diag > 0.0 {
+            (diag / (p.len() as f64).sqrt() * 0.08).clamp(diag * 1e-4, diag * 0.02)
+        } else {
+            1.0
+        };
+        let color = rgba(255, 64, 200);
+        for q in p {
+            if self.c.lleno() {
+                break;
+            }
+            let r = lado / 2.0;
+            self.linea(
+                &[m.punto(q.x - r, q.y, 0.0), m.punto(q.x + r, q.y, 0.0)],
+                color,
+            );
+            self.linea(
+                &[m.punto(q.x, q.y - r, 0.0), m.punto(q.x, q.y + r, 0.0)],
+                color,
+            );
+            let ins = [q.x + r * 0.6, q.y + r * 0.6, 0.0];
+            self.texto_simple(
+                &q.numero.to_string(),
+                &ins,
+                None,
+                lado * 0.55,
+                0.0,
+                1.0,
+                0.0,
+                "",
+                0,
+                0,
+                &[0.0, 0.0, 1.0],
+                color,
+                m,
+                0,
+            );
+        }
         self.soltar();
     }
 
     fn capa_visible(&self, capa: u32) -> bool {
         // Por capas va todo: en la pagina las apagadas se pueden encender.
-        self.por_capas.is_some() || self.capa(capa).visible()
+        (self.por_capas.is_some() || self.capa(capa).visible()) && !self.capas_fuera.contains(&capa)
     }
 
     /// La capa efectiva (la «0» hereda la del INSERT).
@@ -871,6 +1005,9 @@ impl<'d> Convertidor<'d> {
                     Some(crate::proxy::Reserva::Dibujo(prims)) if !prims.is_empty() => {
                         self.reserva(&prims, color, &m)
                     }
+                    // Un punto COGO sin dibujo: se pinta con los del nodo de
+                    // puntos (ver [`Convertidor::puntos_cogo`]).
+                    _ if tipo == "AECC_COGO_POINT" && !self.doc.puntos_cogo.is_empty() => {}
                     _ if self.alambre(e, color, &m) => {}
                     // Un dibujo de reserva vacio se dice como no dibujado.
                     Some(crate::proxy::Reserva::Dibujo(_)) => self.c.no_dibujado(tipo),
@@ -1641,6 +1778,20 @@ fn dibujable(e: &Entidad) -> bool {
     !matches!(e.forma, Forma::Ventana(_))
 }
 
+/// Un color resuelto sin convertidor (como [`Convertidor::color_de`]): el
+/// del INSERT si es *ByBlock*, el de la capa si es por capa, o el suyo.
+pub(crate) fn color_resuelto(doc: &Dibujo, c: &Color, capa: u32, del_bloque: u32) -> u32 {
+    match c {
+        Color::PorBloque => del_bloque,
+        Color::PorCapa => doc
+            .capas
+            .get(capa as usize)
+            .and_then(|l| de_color(&l.color))
+            .unwrap_or(COLOR_7),
+        c => de_color(c).unwrap_or(COLOR_7),
+    }
+}
+
 /// Los puntos de una polilinea 2D con sus *bulges*.
 pub fn polilinea_2d(v: &[([f64; 2], f64)], cerrada: bool) -> Vec<[f64; 2]> {
     if v.is_empty() {
@@ -1678,13 +1829,25 @@ pub fn textos_del_fichero(ruta: &std::path::Path) -> Result<Vec<TextoDelPlano>, 
 /// en 3D, lo apunta en `sin_dibujar` (`3d: 3DSOLID`...,
 /// [`crate::convertir3d::CON_3D`]): el visor ofrece entonces verlo en 3D.
 pub fn convertir_fichero(ruta: &std::path::Path) -> Result<(Modelo, Cuentas), String> {
+    convertir_fichero_con_civil(ruta).map(|(m, c, _)| (m, c))
+}
+
+/// Como [`convertir_fichero`], y con lo de Civil 3D y la georreferencia
+/// ([`crate::civil::LoCivil`], lo que va al lado del plano leido) y las
+/// presentaciones del plano en [`Modelo::presentaciones`].
+pub fn convertir_fichero_con_civil(
+    ruta: &std::path::Path,
+) -> Result<(Modelo, Cuentas, Option<crate::civil::LoCivil>), String> {
     let doc = crate::leer::leer(ruta)?;
+    let civil = crate::civil::LoCivil::de_dibujo(&doc);
     let (mut m, c) = Convertidor::nuevo(&doc).convertir();
+    // Las presentaciones con algo (Android 0.237): para las pestañas del visor.
+    m.presentaciones = crate::presentaciones::nombres(&doc);
     for (tipo, n) in crate::convertir3d::lo_que_tiene_3d(&doc) {
         m.sin_dibujar
             .push((format!("{}{tipo}", crate::convertir3d::CON_3D), n));
     }
-    Ok((m, c))
+    Ok((m, c, civil))
 }
 
 #[cfg(test)]

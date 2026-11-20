@@ -20,6 +20,14 @@
 //! [`REPO_PUBLICO`] (`PinDesk-Windows-x64.zip`); la completa, las
 //! `-prueba` de este repositorio ([`REPO_DESARROLLO`], privado: sin token
 //! GitHub contesta 404 y no hay version, ver docs/ramas.md).
+//!
+//! **El instalador antes que el ZIP** (16-nov-2026): si la release trae
+//! tambien el instalador de un solo `.exe` ([`SETUP_PUBLICO`],
+//! `apps/pindesk-instalador`) con su huella, se ofrece ese y se instala con
+//! `/S` ([`guion_de_instalar_exe`]); si no, el ZIP de siempre. Las versiones
+//! de antes solo miran el ZIP, asi que el ZIP se sigue publicando. Una
+//! direccion del servidor que acabe en `.exe` se trata igual
+//! ([`Nueva::es_instalador`]).
 
 use serde_json::Value;
 
@@ -37,6 +45,15 @@ pub struct Nueva {
     pub notas: String,
     /// Esta version es mas vieja que la minima: hay que actualizar.
     pub obligatoria: bool,
+}
+
+impl Nueva {
+    /// Si lo que se baja es el instalador (`PinDesk-Setup.exe`, se ejecuta
+    /// con `/S`) y no el ZIP (se descomprime y se ejecuta su `Instalar.cmd`).
+    pub fn es_instalador(&self) -> bool {
+        let sin_query = self.url.split(['?', '#']).next().unwrap_or_default();
+        sin_query.to_ascii_lowercase().ends_with(".exe")
+    }
 }
 
 /// Los numeros de `0.12.3` (lo de despues de `-` o `+` no cuenta).
@@ -113,6 +130,9 @@ pub const REPO_PUBLICO: &str = "1xmanMAX/PINDESK-";
 pub const REPO_DESARROLLO: &str = "1xmanMAX/PIXPIN_PRO_WINDOWS";
 /// El ZIP de Windows en el repositorio publico (nombre fijo, `entrega.yml`).
 pub const ZIP_PUBLICO: &str = "PinDesk-Windows-x64.zip";
+/// El instalador de un solo `.exe` en el repositorio publico (nombre fijo,
+/// `entrega.yml`): el que enlaza la web y el que se prefiere al actualizar.
+pub const SETUP_PUBLICO: &str = "PinDesk-Windows-x64-Setup.exe";
 /// Lo que hace obligatoria una release, en sus notas (como en Android).
 pub const MARCA_OBLIGATORIA: &str = "[obligatoria]";
 
@@ -142,6 +162,16 @@ fn es_el_zip(nombre: &str, publicas: bool) -> bool {
     n.starts_with("pindesk-windows-x64") && n.ends_with(".zip")
 }
 
+/// Si `nombre` es el instalador de Windows: en el publico, el de nombre
+/// fijo; en el de desarrollo, `PinDesk-Setup.exe` (o `PinDesk-Setup-….exe`).
+fn es_el_instalador(nombre: &str, publicas: bool) -> bool {
+    if publicas {
+        return nombre == SETUP_PUBLICO;
+    }
+    let n = nombre.to_ascii_lowercase();
+    n.starts_with("pindesk-setup") && n.ends_with(".exe")
+}
+
 /// `sha256:ABC…` → `abc…`, solo si es una huella SHA-256 entera.
 fn huella_de(digest: &str) -> Option<String> {
     let h = digest.trim().strip_prefix("sha256:")?.to_ascii_lowercase();
@@ -167,26 +197,30 @@ fn de_una_release(r: &Value, publicas: bool) -> Option<Nueva> {
     }
     let version = tag.trim_start_matches('v').split('-').next()?.to_string();
     numeros(&version)?;
-    let zip = r.get("assets")?.as_array()?.iter().find(|a| {
-        a.get("name")
-            .and_then(Value::as_str)
-            .is_some_and(|n| es_el_zip(n, publicas))
-    })?;
-    let url = zip
-        .get("browser_download_url")?
-        .as_str()?
-        .trim()
-        .to_string();
-    let sha256 = huella_de(zip.get("digest")?.as_str()?)?;
-    if !url.starts_with("https://") {
-        return None;
-    }
+    let assets = r.get("assets")?.as_array()?;
+    // Un fichero de la release que vale: su direccion `https://`, su huella
+    // y su tamano.
+    let valido = |es: &dyn Fn(&str) -> bool| {
+        assets.iter().find_map(|a| {
+            let nombre = a.get("name").and_then(Value::as_str)?;
+            if !es(nombre) {
+                return None;
+            }
+            let url = a.get("browser_download_url")?.as_str()?.trim().to_string();
+            let sha256 = huella_de(a.get("digest")?.as_str()?)?;
+            url.starts_with("https://")
+                .then(|| (url, sha256, a.get("size").and_then(Value::as_u64)))
+        })
+    };
+    // El instalador si esta (y vale); si no, el ZIP de siempre.
+    let (url, sha256, tamano) = valido(&|n| es_el_instalador(n, publicas))
+        .or_else(|| valido(&|n| es_el_zip(n, publicas)))?;
     let notas = r.get("body").and_then(Value::as_str).unwrap_or_default();
     Some(Nueva {
         version,
         url,
         sha256,
-        tamano: zip.get("size").and_then(Value::as_u64),
+        tamano,
         notas: notas
             .replace(MARCA_OBLIGATORIA, "")
             .trim()
@@ -260,6 +294,27 @@ pub fn guion_de_instalar(pid: u32, zip: &str, carpeta: &str) -> String {
     .join("\r\n")
 }
 
+/// **El `.cmd` que instala la version bajada cuando es el instalador**
+/// (`PinDesk-Setup.exe`, ya con su huella comprobada): espera a que PinDesk
+/// (`pid`) se cierre y lo ejecuta con `/S`, sin ventana. Hace lo mismo que
+/// `Instalar.cmd` (cierra lo que quede, copia a
+/// `%LOCALAPPDATA%\Programs\PinDesk`, migra lo de PixPin Max) y abre PinDesk
+/// otra vez. Puro, para probarlo sin Windows.
+pub fn guion_de_instalar_exe(pid: u32, exe: &str) -> String {
+    let orden = format!(
+        "try {{ Wait-Process -Id {pid} -Timeout 120 -ErrorAction SilentlyContinue }} catch {{}}"
+    );
+    [
+        "@echo off".to_string(),
+        "rem PinDesk: instala la actualizacion cuando PinDesk se cierra.".to_string(),
+        format!("powershell -NoProfile -ExecutionPolicy Bypass -Command \"{orden}\""),
+        format!("if not exist \"{exe}\" exit /b 1"),
+        format!("\"{exe}\" /S"),
+        String::new(),
+    ]
+    .join("\r\n")
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -282,6 +337,17 @@ mod pruebas {
             g.contains(r#"call "C:\Users\O'Neil\AppData\Local\Temp\PinDesk\v0.2.0\Instalar.cmd""#)
         );
         assert!(g.find("Expand-Archive").unwrap() < g.find("call ").unwrap());
+    }
+
+    #[test]
+    fn el_guion_del_instalador_espera_y_lo_lanza_sin_ventana() {
+        let exe =
+            r"C:\Users\O'Neil\AppData\Local\Temp\PinDesk-actualizacion\PinDesk-Setup-0.24.0.exe";
+        let g = guion_de_instalar_exe(4242, exe);
+        assert!(g.starts_with("@echo off\r\n"));
+        assert!(g.contains("Wait-Process -Id 4242"));
+        assert!(g.contains(&format!("\"{exe}\" /S")));
+        assert!(g.find("Wait-Process").unwrap() < g.find(" /S").unwrap());
     }
 
     #[test]
@@ -452,6 +518,74 @@ mod pruebas {
         // Las versiones se comparan como numeros, con y sin sufijo.
         assert!(mas_nueva("v0.17.1-prueba", "0.17.0"));
         assert!(!mas_nueva("v0.17.0-restringida", "0.17.0"));
+    }
+
+    #[test]
+    fn github_prefiere_el_instalador_al_zip() {
+        let setup = |tag: &str, nombre: &str, digest: Option<&str>| {
+            let mut a = json!({"name": nombre, "size": 41_000_000,
+                "browser_download_url": format!("https://github.com/1xmanMAX/PINDESK-/releases/download/{tag}/{nombre}")});
+            if let Some(d) = digest {
+                a["digest"] = json!(d);
+            }
+            a
+        };
+        let publica = |tag: &str| rel(tag, false, Some(&huella_b()), "Novedades", ZIP_PUBLICO);
+        // Con los dos: el instalador.
+        let mut r = publica("windows-v0.24.0");
+        r["assets"].as_array_mut().unwrap().push(setup(
+            "windows-v0.24.0",
+            SETUP_PUBLICO,
+            Some(&huella_b()),
+        ));
+        let n = de_github(&json!([r.clone()]), "0.23.0", true).unwrap();
+        assert!(
+            n.url.ends_with("/PinDesk-Windows-x64-Setup.exe"),
+            "{}",
+            n.url
+        );
+        assert!(n.es_instalador());
+        assert_eq!(n.tamano, Some(41_000_000));
+        // El instalador sin huella no vale: el ZIP.
+        let mut sin = publica("windows-v0.24.0");
+        sin["assets"]
+            .as_array_mut()
+            .unwrap()
+            .push(setup("windows-v0.24.0", SETUP_PUBLICO, None));
+        let n = de_github(&json!([sin]), "0.23.0", true).unwrap();
+        assert!(n.url.ends_with("/PinDesk-Windows-x64.zip"));
+        assert!(!n.es_instalador());
+        // Solo el instalador (sin ZIP) tambien vale.
+        let solo = json!({"tag_name": "windows-v0.25.0", "draft": false, "prerelease": false, "body": "",
+            "assets": [setup("windows-v0.25.0", SETUP_PUBLICO, Some(&huella_b()))]});
+        assert_eq!(
+            de_github(&json!([solo]), "0.23.0", true).unwrap().version,
+            "0.25.0"
+        );
+        // En el de desarrollo, `PinDesk-Setup.exe` junto al ZIP de prueba.
+        let mut p = buena("v0.24.0-prueba");
+        p["assets"].as_array_mut().unwrap().push(setup(
+            "v0.24.0-prueba",
+            "PinDesk-Setup.exe",
+            Some(&huella_b()),
+        ));
+        let n = de_github(&json!([p]), "0.23.0", false).unwrap();
+        assert!(n.es_instalador());
+        // Otro .exe cualquiera no es el instalador.
+        let mut otro = publica("windows-v0.24.0");
+        otro["assets"].as_array_mut().unwrap().push(setup(
+            "windows-v0.24.0",
+            "pindesk.exe",
+            Some(&huella_b()),
+        ));
+        assert!(
+            !de_github(&json!([otro]), "0.23.0", true)
+                .unwrap()
+                .es_instalador()
+        );
+        // La del servidor: por la direccion.
+        let w = json!({"version": "0.24.0", "url": "https://x/PinDesk-Setup.EXE?x=1", "sha256": "b".repeat(64)});
+        assert!(desde(&doc(w), "0.23.0").unwrap().es_instalador());
     }
 
     #[test]

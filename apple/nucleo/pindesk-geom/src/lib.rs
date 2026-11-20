@@ -10,8 +10,12 @@
 pub mod ajuste;
 /// Los triangulos de un modelo 3D para chocar con ellos (el modo paseo).
 pub mod choques;
+/// Las coordenadas de un plano de Civil 3D: UTM, datums y georreferencia.
+pub mod civil;
 /// Las tijeras del visor 3D: la caja de seccion a la vista o escondida.
 pub mod corte3d;
+/// Mover la vista libre, sin iman al centro (todos los visores).
+pub mod libre;
 pub mod marco_vivo;
 pub mod monitores;
 pub mod parrafos;

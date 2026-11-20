@@ -57,6 +57,18 @@ pub const NUMERO_VALOR: f32 = 84.0;
 pub const ENTRADA_ANCHO: f32 = 220.0;
 /// Aire entre controles de una misma fila.
 pub const HUECO: f32 = 8.0;
+/// **Una tarjeta grande** de [`Control::Tarjetas`] (Ajustes › Asistente,
+/// Android 597ac3c5: Claude o DeepSeek en dos cuadrados grandes): su alto.
+pub const TARJETAS_ALTO: f32 = 112.0;
+/// El aire entre dos tarjetas.
+pub const TARJETAS_HUECO: f32 = 12.0;
+
+/// Una tarjeta de [`Control::Tarjetas`]: su nombre y de que va, en corto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tarjeta {
+    pub titulo: String,
+    pub detalle: String,
+}
 
 /// Lo que se puede tocar en una fila.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +81,14 @@ pub enum Control {
     /// Una de varias, excluyentes, en botones seguidos.
     Opcion {
         opciones: Vec<String>,
+        elegida: usize,
+    },
+    /// **Una de pocas, en tarjetas grandes** que ocupan la fila entera (17-nov-2026,
+    /// Android 597ac3c5: quien contesta, Claude o DeepSeek). Cada tarjeta es
+    /// un [`Parte::Elegir`]; la etiqueta y la explicacion de la fila no se
+    /// pintan (las dice el grupo de encima), pero el buscador las lee.
+    Tarjetas {
+        opciones: Vec<Tarjeta>,
         elegida: usize,
     },
     /// Un numero con sus topes, que se cambia con «−» y «+». `texto` es como
@@ -134,6 +154,8 @@ impl Fila {
     pub fn alto(&self) -> f32 {
         if self.es_grupo() {
             GRUPO_ALTO
+        } else if matches!(self.control, Control::Tarjetas { .. }) {
+            TARJETAS_ALTO + 2.0 * FILA_AIRE
         } else {
             FILA_ALTO.max(self.alto_de_textos as f32 + 2.0 * FILA_AIRE)
         }
@@ -423,6 +445,30 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
     }
     match &fila.control {
         Control::Grupo | Control::Nada => {}
+        Control::Tarjetas { opciones, .. } => {
+            // A todo lo ancho; si cambio, el boton de volver a fabrica a la
+            // derecha, centrado.
+            if fila.cambiado {
+                let c = caja(r, derecha, CONTROL_ALTO, CONTROL_ALTO);
+                derecha = c.x - HUECO;
+                v.push((Parte::Restablecer, c));
+            }
+            let izquierda = r.x + TARJETA_RELLENO;
+            let n = opciones.len().max(1) as f32;
+            let ancho = ((derecha - izquierda - TARJETAS_HUECO * (n - 1.0)) / n).max(40.0);
+            for i in 0..opciones.len() {
+                v.push((
+                    Parte::Elegir(i),
+                    Recta {
+                        x: izquierda + i as f32 * (ancho + TARJETAS_HUECO),
+                        y: r.y + (r.alto - TARJETAS_ALTO) / 2.0,
+                        ancho,
+                        alto: TARJETAS_ALTO,
+                    },
+                ));
+            }
+            return v;
+        }
         Control::Interruptor(_) => {
             let c = caja(r, derecha, INTERRUPTOR_ANCHO, INTERRUPTOR_ALTO);
             derecha = c.x - HUECO;
@@ -787,6 +833,63 @@ mod pruebas {
             None,
         );
         assert_eq!(sin, None);
+    }
+
+    /// **Las tarjetas grandes** (Ajustes › Asistente): las dos del mismo
+    /// ancho, a todo lo ancho de la fila, sin pisarse; un clic en cada una
+    /// la elige; y con «volver a fabrica», su boton no pisa ninguna.
+    #[test]
+    fn las_tarjetas_grandes_se_reparten_la_fila_y_cada_una_se_elige() {
+        let tarjetas = Control::Tarjetas {
+            opciones: vec![
+                Tarjeta {
+                    titulo: "Claude".into(),
+                    detalle: "a".into(),
+                },
+                Tarjeta {
+                    titulo: "DeepSeek".into(),
+                    detalle: "b".into(),
+                },
+            ],
+            elegida: 0,
+        };
+        let f = vec![Fila::grupo("Quién contesta"), fila("Motor", tarjetas)];
+        assert_eq!(f[1].alto(), TARJETAS_ALTO + 2.0 * FILA_AIRE);
+        let zona = contenido(1000.0, 680.0);
+        let r = rect_de_fila(&f, 1, 0, zona);
+        let partes = partes_de_fila(&f[1], r);
+        assert_eq!(partes.len(), 2);
+        let (a, b) = (partes[0].1, partes[1].1);
+        assert!((a.ancho - b.ancho).abs() < 0.01);
+        assert!(a.ancho > 200.0, "{}", a.ancho);
+        assert!(a.x + a.ancho <= b.x, "se pisan");
+        assert_eq!(a.alto, TARJETAS_ALTO);
+        let e = Estado::default();
+        assert_eq!(
+            golpe(punto_en(a), &f, &e),
+            Some(Golpe::Fila(1, Parte::Elegir(0)))
+        );
+        assert_eq!(
+            golpe(punto_en(b), &f, &e),
+            Some(Golpe::Fila(1, Parte::Elegir(1)))
+        );
+        // Cambiada: el boton de fabrica, a la derecha y sin pisar.
+        let cambiada = Fila {
+            cambiado: true,
+            ..f[1].clone()
+        };
+        let partes = partes_de_fila(&cambiada, r);
+        let (_, rest) = partes
+            .iter()
+            .find(|(p, _)| *p == Parte::Restablecer)
+            .unwrap();
+        for (p, c) in &partes {
+            if *p != Parte::Restablecer {
+                assert!(c.x + c.ancho <= rest.x, "{p:?}");
+            }
+        }
+        // Negativo: el titulo del grupo no se elige.
+        assert!(partes_de_fila(&f[0], rect_de_fila(&f, 0, 0, zona)).is_empty());
     }
 
     #[test]

@@ -102,6 +102,7 @@ pub mod anotacion;
 pub mod base64;
 pub mod calcar;
 pub mod calculo;
+pub mod captura_reciente;
 pub mod complejidad;
 pub mod conexiones;
 pub mod conocimiento;
@@ -123,11 +124,15 @@ pub mod guardas;
 pub mod herramientas;
 pub mod hoja;
 pub mod hoja_trabajo;
+/// La app para el agente (Android 0.225-0.228): leerla y manejarla.
+pub mod la_app;
 pub mod lienzo;
 pub mod lint;
 /// La llamada con IA: lo que no necesita Windows (Android v0.206.0).
 pub mod llamada;
 pub mod manual;
+/// Pocas herramientas por turno con la nube y las demas a peticion (17-nov-2026).
+pub mod mas_acciones;
 pub mod memoria;
 pub mod motor;
 pub mod navegar;

@@ -147,7 +147,9 @@ public final class ModeloAjustes: ObservableObject {
     public static let pdfDeFabrica = AjustesPdf(aligerarAlEntrar: true, nivel: .equilibrado)
 
     /// Los de fabrica de `[jev]` (`Jev::default` de Windows: todo encendido).
-    public static let jevDeFabrica = AjustesJev(reunion: true, anki: true, urgencia: true, modelo: true)
+    public static let jevDeFabrica = AjustesJev(reunion: true, anki: true, urgencia: true, modelo: true, tareasDichas: true, decisiones: true,
+                                                    preguntasPendientes: true, fechasAlHorario: true, tiempoPorTema: true,
+                                                    temaOlvidado: true, dictado: true, repaso: true)
 
     public let nucleo: Nucleo
     /// La sincronizacion de la app, para encender o apagar la automatica.

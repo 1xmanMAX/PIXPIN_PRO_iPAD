@@ -212,6 +212,7 @@ impl Recibe for RecibeAlFrente<'_> {
             FrenteMac::Chat { id, nombre: titulo } => match self.al_chat(&id, &nombre, fichero) {
                 Ok(m) => (
                     Llegada {
+                        solo_aqui: false,
                         donde: Donde::ChatAbierto,
                         chat: Some(titulo),
                     },

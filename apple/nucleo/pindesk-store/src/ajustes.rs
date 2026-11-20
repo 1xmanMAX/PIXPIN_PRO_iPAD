@@ -451,6 +451,13 @@ pub struct Ajustes {
     /// **Vista rapida**: el espacio en el Explorador (o el escritorio) abre
     /// en PinDesk lo elegido que sabe abrir (10-oct-2026).
     pub vista_rapida: bool,
+    /// **Al abrir PinDesk: solo los pines de un grupo** (15-nov-2026, el
+    /// usuario: «solo los que tenian grupo aparezcan al abrir la app»).
+    /// Encendido de fabrica: al arrancar vuelven, a su sitio, solo los pines
+    /// que estan en un grupo de color; los sueltos no salen (siguen en el
+    /// historial y «Restaurar ultimo pin» los devuelve). Apagado: vuelven
+    /// todos los que quedaron abiertos, como antes.
+    pub pines_al_abrir_solo_grupos: bool,
     /// A que se pega el cursor al dibujar (fase B.6).
     ///
     /// El tipo vive en el motor y no aqui, aunque eso ate `pindesk-store` a
@@ -551,6 +558,10 @@ pub struct Llamada {
     pub adelantar: bool,
     /// «Vale.», «Mmm, a ver…» si tarda en contestar.
     pub muletillas: bool,
+    /// **Entender ingles y espanol a la vez** (Android `49ee1085`): la
+    /// llamada y la pildora del agente oyen en el idioma de la app y en el
+    /// segundo de `[voz]` (o en ingles), mezclados.
+    pub dos_idiomas: bool,
 }
 
 impl Default for Llamada {
@@ -563,6 +574,7 @@ impl Default for Llamada {
             turnos_listos: true,
             adelantar: true,
             muletillas: true,
+            dos_idiomas: true,
         }
     }
 }
@@ -576,6 +588,11 @@ pub struct Agente {
     pub encendido: bool,
     /// Si contesta tambien en voz alta (con la voz de la llamada).
     pub voz: bool,
+    /// **Dejar que el agente maneje la app** (Android `a1642fd5`,
+    /// `agenteManejar`): que lea lo que hay abierto de PinDesk (el arbol de
+    /// la pantalla) y lo pulse por el usuario, e `ir_en_la_app`. Lo que
+    /// borra, manda o comparte se pregunta igual.
+    pub manejar: bool,
 }
 
 impl Default for Agente {
@@ -583,6 +600,7 @@ impl Default for Agente {
         Agente {
             encendido: true,
             voz: true,
+            manejar: true,
         }
     }
 }
@@ -660,6 +678,9 @@ pub struct Jev {
     /// **Navegar** (Android 0.221-0.222): Jev hace los pasos del navegador
     /// del agente (Claude da la orden una vez).
     pub navegar: bool,
+    /// **Ir rapido por la app** (Android `a1642fd5`, `Funcion.EN_LA_APP`):
+    /// Jev elige a que sitio del mapa de PinDesk lleva lo que pide el agente.
+    pub en_la_app: bool,
 }
 
 impl Default for Jev {
@@ -680,6 +701,7 @@ impl Default for Jev {
             dictado: true,
             repaso: true,
             navegar: true,
+            en_la_app: true,
         }
     }
 }
@@ -964,16 +986,28 @@ pub enum MotorEnVivo {
 ///
 /// `segundoIdiomaDeVoz` y `modoDeIdiomas` del movil (`SettingsRepository`):
 /// el primer idioma es el de la interfaz (ver `apps/pindesk/src/voz.rs`), y
-/// el segundo, vacio = ninguno. `motor` es solo del PC.
+/// el segundo, vacio = ninguno.
+///
+/// **El motor de voz unico** (17-nov-2026, Android `45d9962e`): toda la app
+/// oye con el de gama alta o baja (`gama`, ver `pindesk_voz::motor_unico`).
+/// `motor` y `en_vivo` **ya no se eligen**: solo se leen una vez para pasar
+/// lo de antes a la gama ([`Ajustes::migrar_motor_de_voz`]) y se escriben de
+/// fabrica desde entonces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Voz {
     /// Codigo corto (`en`, `pt`…) o vacio.
     pub segundo_idioma: String,
     pub modo_de_idiomas: ModoDeIdiomas,
+    /// Solo para migrar (ver arriba).
     pub motor: MotorDeVoz,
-    /// Con que se escucha en vivo (solo del PC).
+    /// Solo para migrar (ver arriba).
     pub en_vivo: MotorEnVivo,
+    /// **El motor de voz de toda la app**: vacio (el recomendado para este
+    /// equipo), `alta` o `baja`. Se escribe siempre, tambien vacio: si no,
+    /// al volver a «automatico» se quedaria la de antes en el fichero
+    /// (`guardar_conservando` no borra lo que no escribe).
+    pub gama: String,
 }
 
 // --- Tareas (18-oct-2026) -------------------------------------------------
@@ -1051,6 +1085,31 @@ pub struct Asistente {
     // sigue leyendo (sin `deny_unknown_fields`) y al guardar desaparece.
 }
 
+impl Ajustes {
+    /// **Lo de antes, al motor de voz unico** (Android `MotorDeVoz.migrar`,
+    /// se hace una vez y sin decir nada): quien eligio Qwen3-ASR para las
+    /// notas (`[voz] motor = "qwen3"`) pasa a la gama alta si cabe en el
+    /// equipo (`alta_posible`) y no habia elegido otra; lo demas (Whisper, el
+    /// reconocedor de Windows o Vosk en vivo) ya no es una eleccion. Las
+    /// claves viejas se dejan de fabrica, asi que no se vuelve a migrar.
+    /// Devuelve si cambio algo (hay que guardar).
+    pub fn migrar_motor_de_voz(&mut self, alta_posible: bool) -> bool {
+        let mut cambio = false;
+        if self.voz.motor == MotorDeVoz::Qwen3 {
+            if self.voz.gama.trim().is_empty() && alta_posible {
+                self.voz.gama = "alta".to_string();
+            }
+            self.voz.motor = MotorDeVoz::default();
+            cambio = true;
+        }
+        if self.voz.en_vivo != MotorEnVivo::default() {
+            self.voz.en_vivo = MotorEnVivo::default();
+            cambio = true;
+        }
+        cambio
+    }
+}
+
 impl Default for Ajustes {
     fn default() -> Self {
         Self {
@@ -1076,6 +1135,7 @@ impl Default for Ajustes {
             regiones: Vec::new(),
             abrir_con: true,
             vista_rapida: true,
+            pines_al_abrir_solo_grupos: true,
             enganche: pindesk_motor2d::enganche::Ajustes::default(),
             guias: pindesk_motor2d::guias_alineacion::AjustesGuias::default(),
             arrastre: pindesk_motor2d::prediccion_arrastre::AjustesArrastre::default(),
@@ -1618,6 +1678,24 @@ arranque_con_windows = true
     }
 
     #[test]
+    fn al_abrir_solo_los_pines_de_un_grupo_viene_encendido_y_se_guarda() {
+        assert!(Ajustes::default().pines_al_abrir_solo_grupos);
+        // Un fichero de antes, sin la clave: la regla nueva, encendida.
+        let viejo: Ajustes = toml::from_str("vista_rapida = true\n").unwrap();
+        assert!(viejo.pines_al_abrir_solo_grupos);
+        let todos = Ajustes {
+            pines_al_abrir_solo_grupos: false,
+            ..Ajustes::default()
+        };
+        let texto = toml::to_string_pretty(&todos).unwrap();
+        assert!(
+            !toml::from_str::<Ajustes>(&texto)
+                .unwrap()
+                .pines_al_abrir_solo_grupos
+        );
+    }
+
+    #[test]
     fn el_tema_cosmos_viene_apagado_se_guarda_y_un_fichero_viejo_lo_deja_apagado() {
         assert!(!Ajustes::default().tema_cosmos);
         let a = Ajustes {
@@ -2054,6 +2132,16 @@ alto = 200
     }
 
     #[test]
+    fn la_llamada_entiende_dos_idiomas_de_fabrica_y_se_puede_quitar() {
+        assert!(Ajustes::default().llamada.dos_idiomas);
+        // Un fichero de antes (sin la clave) se queda con el de fabrica.
+        let a: Ajustes = toml::from_str("[llamada]\nmuletillas = false\n").unwrap();
+        assert!(a.llamada.dos_idiomas);
+        let b: Ajustes = toml::from_str("[llamada]\ndos_idiomas = false\n").unwrap();
+        assert!(!b.llamada.dos_idiomas);
+    }
+
+    #[test]
     fn la_voz_viene_sin_segundo_idioma_y_cada_trozo_como_se_dijo() {
         let a: Ajustes = toml::from_str("").unwrap();
         assert_eq!(a.voz.segundo_idioma, "");
@@ -2072,6 +2160,36 @@ alto = 200
         // Unos ajustes de antes (sin `motor`) siguen con Whisper.
         let c: Ajustes = toml::from_str("[voz]\nsegundo_idioma = \"en\"\n").unwrap();
         assert_eq!(c.voz.motor, MotorDeVoz::Whisper);
+    }
+
+    #[test]
+    fn el_motor_de_antes_pasa_una_vez_a_la_gama() {
+        // Qwen3-ASR para las notas: gama alta si cabe.
+        let mut a: Ajustes = toml::from_str("[voz]\nmotor = \"qwen3\"\n").unwrap();
+        assert!(a.migrar_motor_de_voz(true));
+        assert_eq!(a.voz.gama, "alta");
+        assert_eq!(a.voz.motor, MotorDeVoz::Whisper);
+        // Leido otra vez de lo escrito: ya no se migra.
+        let texto = toml::to_string(&a).unwrap();
+        assert!(texto.contains("gama = \"alta\""), "{texto}");
+        let mut b: Ajustes = toml::from_str(&texto).unwrap();
+        assert!(!b.migrar_motor_de_voz(true));
+        assert_eq!(b.voz.gama, "alta");
+        // Sin sitio para Qwen3-ASR: sin elegir (vale la recomendada).
+        let mut c: Ajustes = toml::from_str("[voz]\nmotor = \"qwen3\"\n").unwrap();
+        assert!(c.migrar_motor_de_voz(false));
+        assert_eq!(c.voz.gama, "");
+        // Lo elegido ya no se pisa.
+        let mut d: Ajustes = toml::from_str("[voz]\nmotor = \"qwen3\"\ngama = \"baja\"\n").unwrap();
+        d.migrar_motor_de_voz(true);
+        assert_eq!(d.voz.gama, "baja");
+        // Vosk en vivo ya no es una eleccion: se quita sin tocar la gama.
+        let mut e: Ajustes = toml::from_str("[voz]\nen_vivo = \"vosk\"\n").unwrap();
+        assert!(e.migrar_motor_de_voz(true));
+        assert_eq!(e.voz.en_vivo, MotorEnVivo::Sistema);
+        assert_eq!(e.voz.gama, "");
+        // Unos ajustes nuevos no cambian.
+        assert!(!Ajustes::default().migrar_motor_de_voz(true));
     }
 
     #[test]

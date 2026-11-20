@@ -91,6 +91,48 @@ pub fn letras_en(cajas: &[Option<[f32; 4]>], zona: [f32; 4]) -> Option<(usize, u
     Some((primera, ultima + 1))
 }
 
+/// **La tinta de lo que cae en `zona`** (Android `6cc48f2f`, «lo que el
+/// agente resalta cae en la tinta»): una zona dada a ojo (por el modelo, en
+/// fracciones de la hoja, `[x0, y0, x1, y1]`) se lleva a las cajas de las
+/// letras cuyo centro cae dentro, juntas por renglon: lo que se resalta,
+/// subraya o tacha va justo sobre las letras y no sobre el blanco de
+/// alrededor. La zona se ensancha un poco a lo alto (una zona apretada a un
+/// renglon suele cortar el centro de sus letras). Vacio si no cae ninguna.
+pub fn tinta_en(cajas: &[Option<[f32; 4]>], zona: [f32; 4]) -> Vec<[f32; 4]> {
+    let (x0, x1) = (zona[0].min(zona[2]), zona[0].max(zona[2]));
+    let (y0, y1) = (zona[1].min(zona[3]), zona[1].max(zona[3]));
+    let holgura = (y1 - y0) * 0.15;
+    let dentro = |c: &[f32; 4]| {
+        let (cx, cy) = ((c[0] + c[2]) / 2.0, (c[1] + c[3]) / 2.0);
+        cx >= x0 && cx <= x1 && cy >= y0 - holgura && cy <= y1 + holgura
+    };
+    let mut salida: Vec<[f32; 4]> = Vec::new();
+    // Cada letra que no cae corta el trozo: dos columnas no se juntan.
+    let mut seguido = false;
+    for c in cajas {
+        match c {
+            Some(c) if dentro(c) => {
+                if seguido && let Some(u) = salida.last_mut() {
+                    let alto = (u[3] - u[1]).max(c[3] - c[1]);
+                    if (c[1] - u[1]).abs() < alto * 0.5 && c[0] >= u[0] - alto {
+                        u[0] = u[0].min(c[0]);
+                        u[1] = u[1].min(c[1]);
+                        u[2] = u[2].max(c[2]);
+                        u[3] = u[3].max(c[3]);
+                        continue;
+                    }
+                }
+                salida.push(*c);
+                seguido = true;
+            }
+            Some(_) => seguido = false,
+            // Los blancos entre palabras no cortan.
+            None => {}
+        }
+    }
+    salida
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -124,6 +166,42 @@ mod pruebas {
         // Caso negativo: un renglon sin palabras no deja ni el salto.
         let (t, c) = de_palabras(&[vec![], vec![p(0.0, 10.0, 0.0, "")]], 10.0, 10.0);
         assert!(t.is_empty() && c.is_empty());
+    }
+
+    #[test]
+    fn una_zona_a_ojo_va_a_la_tinta_de_sus_letras_por_renglon() {
+        // Dos renglones de «abc def» y una columna a la derecha.
+        let mut cajas = Vec::new();
+        for (fila, y) in [0.10f32, 0.14].into_iter().enumerate() {
+            if fila > 0 {
+                cajas.push(None);
+            }
+            for k in 0..7 {
+                cajas.push((k != 3).then(|| {
+                    let x = 0.1 + k as f32 * 0.02;
+                    [x, y, x + 0.018, y + 0.02]
+                }));
+            }
+            cajas.push(Some([0.8, y, 0.82, y + 0.02]));
+        }
+        // Una zona holgada sobre los dos renglones de la izquierda: una caja
+        // por renglon, justo de la primera a la ultima letra.
+        let t = tinta_en(&cajas, [0.05, 0.09, 0.4, 0.17]);
+        assert_eq!(t.len(), 2, "{t:?}");
+        assert!(
+            (t[0][0] - 0.1).abs() < 1e-5 && (t[0][2] - 0.238).abs() < 1e-5,
+            "{t:?}"
+        );
+        assert!((t[0][1] - 0.10).abs() < 1e-5 && (t[1][1] - 0.14).abs() < 1e-5);
+        // Apretada a medio renglon, al reves y solo «def»: tambien su tinta.
+        let t = tinta_en(&cajas, [0.235, 0.115, 0.15, 0.105]);
+        assert_eq!(t.len(), 1);
+        assert!(
+            (t[0][0] - 0.18).abs() < 1e-5 && (t[0][3] - 0.12).abs() < 1e-5,
+            "{t:?}"
+        );
+        // Caso negativo: en el blanco no hay tinta.
+        assert!(tinta_en(&cajas, [0.5, 0.5, 0.7, 0.7]).is_empty());
     }
 
     #[test]

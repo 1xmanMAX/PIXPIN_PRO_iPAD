@@ -437,6 +437,17 @@ impl Plano {
     /// Junta los grupos leidos. `raiz` es la carpeta de datos (para la capa
     /// de un plano que no es de ningun chat).
     fn de_grupos(grupos: Vec<Grupo>, raiz: &Path, ruta: &Path) -> Plano {
+        Plano::de_grupos_en(grupos, raiz, ruta, None)
+    }
+
+    /// Como [`Plano::de_grupos`], de la presentacion `presentacion` (su
+    /// anotado va aparte: no se mezcla con el del modelo).
+    fn de_grupos_en(
+        grupos: Vec<Grupo>,
+        raiz: &Path,
+        ruta: &Path,
+        presentacion: Option<(u32, String)>,
+    ) -> Plano {
         let mut fichas = Vec::with_capacity(grupos.len());
         let mut modelos = Vec::with_capacity(grupos.len());
         let mut unidades = 0;
@@ -512,7 +523,10 @@ impl Plano {
                 .into_iter()
                 .filter(|(t, _)| !t.starts_with(pindesk_cad::letras::FUENTE_QUE_FALTA))
                 .collect(),
-            rutas: rutas_de_la_capa(raiz, ruta),
+            rutas: match &presentacion {
+                None => rutas_de_la_capa(raiz, ruta),
+                Some((_, nombre)) => rutas_de_la_presentacion(raiz, ruta, nombre),
+            },
             ruta: ruta.to_path_buf(),
             raiz: raiz.to_path_buf(),
         }
@@ -893,6 +907,46 @@ impl Nucleo {
         Ok(Arc::new(Plano::de_grupos(leido.grupos, self.ruta(), &ruta)))
     }
 
+    /// **Las presentaciones del plano** (Windows y Android 0.237: las
+    /// pestanas de AutoCAD con algo dibujado, con su lamina y su cajetin).
+    /// Bloquea (lee el plano otra vez): Swift lo llama de fondo.
+    pub fn presentaciones_del_plano(&self, ruta: String) -> Vec<String> {
+        pindesk_cad::leer::leer(Path::new(&ruta))
+            .map(|d| pindesk_cad::presentaciones::nombres(&d))
+            .unwrap_or_default()
+    }
+
+    /// **Abre la presentacion `n`** del plano (desde 0, en el orden de
+    /// [`Nucleo::presentaciones_del_plano`]), en las coordenadas del papel:
+    /// el visor la ensena como el modelo (zoom, medir, anotar, imprimir).
+    pub fn abrir_presentacion(&self, ruta: String, n: u32) -> Result<Arc<Plano>, ErrorNucleo> {
+        let ruta = PathBuf::from(ruta);
+        let carpeta = pindesk_cad::letras::carpeta_en(self.ruta());
+        let modelo = pindesk_cad::letras::convertir_presentacion_con_letras(
+            &ruta,
+            Some(carpeta),
+            n as usize,
+        )
+        .map_err(|e| ErrorNucleo::Argumento { detalle: e })?;
+        let nombre = modelo
+            .presentaciones
+            .get(n as usize)
+            .cloned()
+            .unwrap_or_else(|| n.to_string());
+        let g = Grupo {
+            capa: nombre.clone(),
+            grosor: pindesk_cad::convertir::GROSOR_NORMAL,
+            encendida: true,
+            modelo,
+        };
+        Ok(Arc::new(Plano::de_grupos_en(
+            vec![g],
+            self.ruta(),
+            &ruta,
+            Some((n, nombre)),
+        )))
+    }
+
     /// Cuantas letras puso el usuario para los planos (`fuentes-shx`, el
     /// boton «Aa» de Windows y Android).
     pub fn letras_de_planos(&self) -> u32 {
@@ -944,6 +998,21 @@ pub(crate) fn clave(ruta: &Path) -> Option<String> {
     Some(format!("{h:016x}"))
 }
 
+/// Donde vive lo anotado sobre la presentacion `nombre` de `plano`: en la
+/// cache, con la huella de la presentacion (Windows y Android abren cada una
+/// como un visor aparte: su anotado, sus marcadores y sus cotas no se
+/// mezclan con los del modelo).
+fn rutas_de_la_presentacion(raiz: &Path, plano: &Path, nombre: &str) -> RutasCapa {
+    let clave = clave(plano).unwrap_or_else(|| "plano".into());
+    let huella = pindesk_cad::presentaciones::huella(nombre);
+    let carpeta = cache::carpeta(raiz);
+    RutasCapa {
+        tinta: carpeta.join(format!("{clave}-p{huella}.anot.excalidraw")),
+        hoja: carpeta.join(format!("{clave}-p{huella}.anot.hoja")),
+        base: None,
+    }
+}
+
 /// Donde vive lo anotado sobre `plano`: si es un adjunto de un chat, en los
 /// ficheros de su mensaje (`anot-<uid>`, los que viajan); si no, en la cache.
 fn rutas_de_la_capa(raiz: &Path, plano: &Path) -> RutasCapa {
@@ -974,7 +1043,8 @@ fn leer_hoja(ruta: &Path) -> Option<[f64; 4]> {
 /// Escribe la `.hoja` solo si no dice ya lo mismo.
 fn escribir_hoja(ruta: &Path, h: [f64; 4]) -> std::io::Result<()> {
     let m = MarcoDeLaHoja::nuevo(h[0] as f32, h[1] as f32, h[2] as f32, h[3] as f32);
-    if let Some(ya) = pindesk_proyecto::anotado::leer(ruta).and_then(|t| MarcoDeLaHoja::de_texto(&t))
+    if let Some(ya) =
+        pindesk_proyecto::anotado::leer(ruta).and_then(|t| MarcoDeLaHoja::de_texto(&t))
         && ya.casi_igual(&m)
     {
         return Ok(());

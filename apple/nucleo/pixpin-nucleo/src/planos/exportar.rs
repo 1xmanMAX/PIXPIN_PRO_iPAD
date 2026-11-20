@@ -52,8 +52,10 @@ fn imagenes(
                 "jpg" | "jpeg" => ("image/jpeg", std::fs::read(&ruta).ok()?),
                 _ => (
                     "image/png",
-                    pindesk_codec::imagen::codificar_png(&pindesk_codec::imagen::cargar(&ruta).ok()?)
-                        .ok()?,
+                    pindesk_codec::imagen::codificar_png(
+                        &pindesk_codec::imagen::cargar(&ruta).ok()?,
+                    )
+                    .ok()?,
                 ),
             };
             let rel = |p: [f64; 2]| [p[0] - origen[0], p[1] - origen[1]];

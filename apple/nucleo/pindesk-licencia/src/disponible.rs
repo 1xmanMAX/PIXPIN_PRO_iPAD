@@ -220,6 +220,27 @@ mod pruebas {
         assert!(!d.ve(PLANOS_CAD, 0));
     }
 
+    /// **La voz en la nube** (`voz.nube`, revision 5 del catalogo): un
+    /// catalogo de antes que no la trae no la quita; quitada a la cuenta, o
+    /// oculta y sin regalar, no; el modo «ilimitado» o «limitado» del panel
+    /// la regala aunque este oculta.
+    #[test]
+    fn la_voz_en_la_nube_se_respeta_y_un_catalogo_de_antes_no_la_quita() {
+        let mut d = Disponible::nuevo(Edicion::Restringida);
+        assert!(d.puede(VOZ_NUBE, 0));
+        d.catalogo = Some(catalogo(&[(CHATS, Estado::Pro)]));
+        assert!(d.puede(VOZ_NUBE, 0));
+        d.catalogo = Some(catalogo(&[(VOZ_NUBE, Estado::Oculta)]));
+        assert!(!d.puede(VOZ_NUBE, 0));
+        d.licencia = Some(licencia(Plan::Gratis, 100, &[VOZ_NUBE]));
+        assert!(d.puede(VOZ_NUBE, 0));
+        d.catalogo = Some(catalogo(&[(VOZ_NUBE, Estado::Gratis)]));
+        let mut l = licencia(Plan::Gratis, 100, &[]);
+        l.quitadas = vec![VOZ_NUBE.to_string()];
+        d.licencia = Some(l);
+        assert!(!d.puede(VOZ_NUBE, 0));
+    }
+
     #[test]
     fn el_catalogo_manda_y_pro_pide_licencia_al_dia() {
         let mut d = Disponible::nuevo(Edicion::Restringida);

@@ -60,6 +60,12 @@ pub struct Hola {
     /// no lo lee: con el, todo va como siempre.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub capacidades: Vec<String>,
+    /// **La pidio el usuario a mano** (18-nov-2026, Android 0.236,
+    /// `Hola.manual`, opcional): quien atiende no la corta por una manual
+    /// suya y, si esta con una automatica, la hace ceder
+    /// ([`crate::turno`]). Quien no lo conoce lo ignora.
+    #[serde(skip_serializing_if = "es_falso")]
+    pub manual: bool,
 }
 
 impl Default for Hola {
@@ -74,6 +80,7 @@ impl Default for Hola {
             unirme: false,
             puerto: 0,
             capacidades: Vec::new(),
+            manual: false,
         }
     }
 }
@@ -402,6 +409,33 @@ mod pruebas {
         assert_eq!(r.lapidas[0].chat, "pr-1");
         assert_eq!(r.lapidas[0].aparato, "9FMQ");
         assert!(r.error.is_none());
+    }
+
+    #[test]
+    fn manual_en_el_hola_solo_viaja_si_lo_es_y_se_lee_como_android() {
+        // Sin pulsar nada, el saludo de siempre: un aparato de antes no ve
+        // nada nuevo.
+        assert!(
+            !serde_json::to_string(&Hola::default())
+                .unwrap()
+                .contains("manual")
+        );
+        let h = Hola {
+            manual: true,
+            ..Default::default()
+        };
+        assert!(
+            serde_json::to_string(&h)
+                .unwrap()
+                .contains(r#""manual":true"#)
+        );
+        let leido: Hola =
+            serde_json::from_str(r#"{"yo":{"id":"a","nombre":"Tel"},"version":4,"manual":true}"#)
+                .unwrap();
+        assert!(leido.manual);
+        let de_antes: Hola =
+            serde_json::from_str(r#"{"yo":{"id":"a","nombre":"Tel"},"version":4}"#).unwrap();
+        assert!(!de_antes.manual);
     }
 
     #[test]

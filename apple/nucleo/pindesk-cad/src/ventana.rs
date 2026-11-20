@@ -1002,6 +1002,8 @@ pub(crate) fn riel_en(w: u32, e: f64, n: usize, x: i32, y: i32) -> Option<Option
 /// todos los visores): con la barra a la vista, mientras se anota o se
 /// enmarca, o con el raton (`raton`, si esta dentro) cerca del borde
 /// derecho de la ventana de `w` x `h`. Pixeles de la ventana, escala `e`.
+/// Con las barras `apartadas` (moviendo el plano, `barras_al_mover`), no.
+#[allow(clippy::too_many_arguments)] // lo que decide si se ve, tal cual
 pub(crate) fn riel_a_la_vista(
     barra: bool,
     anotando: bool,
@@ -1010,11 +1012,12 @@ pub(crate) fn riel_a_la_vista(
     w: u32,
     h: u32,
     e: f64,
+    apartadas: bool,
 ) -> bool {
     use pindesk_ui::riel_a_la_vista as rv;
     let cerca = raton
         .is_some_and(|(x, y)| rv::raton_cerca((x as f32, y as f32), w as f32, h as f32, e as f32));
-    rv::visible(
+    rv::visible_al_mover(
         barra,
         rv::EnUso {
             anotando,
@@ -1022,6 +1025,7 @@ pub(crate) fn riel_a_la_vista(
             poniendo_marca: false,
         },
         cerca,
+        apartadas,
     )
 }
 
@@ -1603,6 +1607,12 @@ const M_PREGUNTAR: u32 = 15;
 // Las del clic derecho en el boton del marco del riel (tambien las del 3D).
 pub(crate) const M_IMPRIMIR_LOS_MARCOS: u32 = 60;
 pub(crate) const M_IMPRIMIR_ENTERO: u32 = 61;
+// Las del submenu de las presentaciones: «Modelo» y despues cada una
+// (Android 0.237, [`Presentaciones`]). Los de lo civil van de 100 a 121 y
+// desde 1000.
+const M_PRESENTACION: u32 = 300;
+/// Cuantas presentaciones caben en el submenu (AutoCAD no suele pasar de 20).
+const PRESENTACIONES_EN_EL_MENU: usize = 64;
 // Las del menu del boton «Aa».
 const M_ANADIR_LETRAS: u32 = 40;
 const M_QUITAR_LETRAS: u32 = 41;
@@ -1763,6 +1773,11 @@ fn menu(
     marcando: bool,
     hay_marcos: bool,
     preguntar: Option<&str>,
+    civil: Option<(
+        &crate::ventana_civil::EstadoCivil,
+        &crate::ventana_civil::TextosCivil,
+    )>,
+    presentaciones: Option<(&Presentaciones, &[String])>,
 ) {
     // SAFETY: menu propio que se destruye antes de salir; cadenas vivas.
     unsafe {
@@ -1778,6 +1793,42 @@ fn menu(
             }
             let _ = AppendMenuW(m, f, id as usize, PCWSTR(v.as_ptr()));
         };
+        // Las presentaciones, arriba (como las pestañas de AutoCAD): la que
+        // se ve, marcada.
+        if let Some((p, nombres)) = presentaciones.filter(|(_, n)| !n.is_empty())
+            && let Ok(sm) = CreatePopupMenu()
+        {
+            let entradas = std::iter::once((p.modelo.as_str(), None))
+                .chain(nombres.iter().map(String::as_str).zip((0..).map(Some)))
+                .take(PRESENTACIONES_EN_EL_MENU + 1);
+            for (k, (nombre, i)) in entradas.enumerate() {
+                // Un «&» del nombre no es una tecla del menu.
+                let v: Vec<u16> = nombre
+                    .replace('&', "&&")
+                    .encode_utf16()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let f = if i == p.actual {
+                    MF_STRING | MF_CHECKED
+                } else {
+                    MF_STRING
+                };
+                let _ = AppendMenuW(
+                    sm,
+                    f,
+                    (M_PRESENTACION + k as u32) as usize,
+                    PCWSTR(v.as_ptr()),
+                );
+            }
+            let actual = p
+                .actual
+                .and_then(|i| nombres.get(i))
+                .map_or(p.modelo.as_str(), String::as_str);
+            let rotulo = format!("{} — {}", p.rotulo, actual.replace('&', "&&"));
+            let v: Vec<u16> = rotulo.encode_utf16().chain(std::iter::once(0)).collect();
+            let _ = AppendMenuW(m, MF_POPUP, sm.0 as usize, PCWSTR(v.as_ptr()));
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+        }
         poner(M_TODO, &t.todo, false, false);
         poner(M_TEMA, &t.tema, false, false);
         poner(M_ACOTAR, &t.acotar, acotando, false);
@@ -1793,6 +1844,9 @@ fn menu(
         if let Some(r) = preguntar {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
             poner(M_PREGUNTAR, r, false, false);
+        }
+        if let Some((e, tc)) = civil {
+            crate::ventana_civil::poner_en_menu(m, e, tc);
         }
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         poner(M_ENCIMA, &t.encima, fijada, false);
@@ -1847,6 +1901,38 @@ pub struct Acciones {
     /// marco puesto o, sin marcos, lo que se ve.
     #[allow(clippy::type_complexity)]
     pub preguntar: Option<(String, Box<dyn Fn(&Modelo, [f64; 4])>)>,
+    /// **Las coordenadas de Civil 3D** (Android 0.236): con esto, el menu
+    /// lleva «Coordenadas» y lo civil del plano (ver [`crate::ventana_civil`]).
+    pub civil: Option<crate::ventana_civil::CivilDelVisor>,
+    /// **Las presentaciones del plano** (Android 0.237): con esto, el menu
+    /// lleva «Modelo» y las presentaciones (ver [`Presentaciones`]).
+    pub presentaciones: Option<Presentaciones>,
+    /// Donde nace la ventana (`[x, y, ancho, alto]` en la pantalla), en vez
+    /// de en el centro del monitor del raton: la misma de antes al pasar a
+    /// otra presentacion.
+    pub donde: Option<[i32; 4]>,
+}
+
+/// **Las presentaciones del plano** (Android 0.237, `PresentacionesDelPlano`):
+/// «Modelo» y las pestañas de AutoCAD con algo dibujado, en el submenu de
+/// arriba del clic derecho (y con Ctrl+RePag y Ctrl+AvPag, como en AutoCAD).
+/// Como en Android, **cada una abre el visor otra vez** con la suya: lo
+/// anotado, los marcadores, las cotas y los marcos van con lo que se ve y no
+/// se mezclan. Al elegir otra, el visor se cierra y llama a
+/// [`Presentaciones::elegir`]; quien lo abrio lo abre con ella, en su sitio.
+pub struct Presentaciones {
+    /// La que se ve (`None`: el modelo).
+    pub actual: Option<usize>,
+    /// Los nombres, si ya se saben (los del plano leido mandan:
+    /// [`Modelo::presentaciones`]); con ellos el menu sigue aunque la
+    /// presentacion no se pudiera leer, para volver.
+    pub nombres: Vec<String>,
+    /// «Presentaciones» (el submenu) y «Modelo», en el idioma.
+    pub rotulo: String,
+    pub modelo: String,
+    /// La elegida (`None`: el modelo) y donde estaba la ventana.
+    #[allow(clippy::type_complexity)]
+    pub elegir: Box<dyn Fn(Option<usize>, [i32; 4])>,
 }
 
 /// **El marcador de la vista de ahora** en el plano: el centro (absoluto) y
@@ -1961,15 +2047,42 @@ pub fn ver(
     let mut riel_encima: Option<usize> = None;
     // Si el riel se veia en el ultimo pintado (se va con la barra).
     let mut riel_visto = false;
+    // **Mirando, las barras se apartan al mover el plano** y vuelven al
+    // parar (`pindesk_ui::barras_al_mover`): la de arriba (su ventana) y el
+    // riel, de golpe y a la vez. El reloj, en ms desde que se abrio.
+    let mut al_mover = pindesk_ui::barras_al_mover::BarrasAlMover::nuevo();
+    let reloj_al_mover = Instant::now();
+    let mut leido_al_mover = (false, false);
     // **Los marcadores** (19-oct-2026): la vista (centro y zoom) con su
     // numero; sus puntos van bajo el riel. El que tiene el raton encima.
     let mut marcadores = crate::marcadores::Guardados::de(acciones.marcadores.as_deref());
     let mut punto_encima: Option<usize> = None;
+    // **Lo de Civil 3D** (Android 0.236): las coordenadas, el sistema, los
+    // puntos COGO y la ortofoto (donde cae, respecto a que origen).
+    let civil_visor = acciones.civil.take();
+    let mut civil = crate::ventana_civil::EstadoCivil::nuevo();
+    civil.leer_ajustes(marcadores.ajuste(crate::ventana_civil::CLAVE));
+    let mut origen_ortofoto: Option<[f64; 2]> = None;
     let vista_inicial = acciones.vista_inicial.take();
     let mut anotador: Option<Box<dyn crate::anotado::Anotador>> = None;
     let mut anotando = false;
     let (hwnd, mut w, mut h) = crear_ventana(w!("PinDeskPlanoCad"), &format!("{titulo} — PinDesk"))
         .map_err(|e| e.to_string())?;
+    // La de antes (otra presentacion del mismo plano): en su sitio.
+    if let Some([x, y, aw, ah]) = acciones.donde.take().filter(|d| d[2] > 0 && d[3] > 0) {
+        // SAFETY: ventana propia; su `WM_SIZE` llega al bucle como siempre.
+        unsafe {
+            let _ = SetWindowPos(hwnd, None, x, y, aw, ah, SWP_NOZORDER | SWP_NOACTIVATE);
+            let mut r = RECT::default();
+            if GetClientRect(hwnd, &mut r).is_ok() {
+                w = (r.right - r.left).max(1) as u32;
+                h = (r.bottom - r.top).max(1) as u32;
+            }
+        }
+    }
+    let presentaciones = acciones.presentaciones.take();
+    // Lo elegido en el menu (o con Ctrl+RePag/AvPag): se cierra y se abre con ella.
+    let mut otra_presentacion: Option<Option<usize>> = None;
     let mut gpu = match Gpu::nueva(hwnd, w, h) {
         Ok(g) => g,
         Err(e) => {
@@ -2087,6 +2200,10 @@ pub fn ver(
                 } else {
                     espera
                 };
+                // Las barras apartadas al mover el plano vuelven a su hora.
+                let espera = al_mover
+                    .proxima_ms(reloj_al_mover.elapsed().as_millis() as u64)
+                    .map_or(espera, |t| espera.min(t as u32));
                 let _ = MsgWaitForMultipleObjectsEx(None, espera, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             }
             let mut m = MSG::default();
@@ -2194,6 +2311,21 @@ pub fn ver(
                                     firma_guardada = firma_de(&acotar.hechas, &marcos);
                                     anotador = Some(a);
                                 }
+                                // Lo de Civil 3D y, si tiene, su ortofoto (en otro
+                                // hilo; con el plano releido en otro origen, otra vez).
+                                if let Some(cv) = &civil_visor {
+                                    civil.civil = m.civil.clone().unwrap_or_default();
+                                    if !civil.civil.imagenes.is_empty()
+                                        && civil.leyendo.is_none()
+                                        && origen_ortofoto != Some(m.origen)
+                                    {
+                                        civil.leyendo = Some(leer_ortofoto(
+                                            cv,
+                                            &civil.civil,
+                                            civil.fondo_transparente,
+                                        ));
+                                    }
+                                }
                                 // Lo aprendido con planos de su peso, menos uno
                                 // (lo de antes se aprende primero).
                                 calidad.aprender();
@@ -2243,6 +2375,8 @@ pub fn ver(
         let mut guardar = false;
         let mut cambiar_nube = false;
         let mut ver_letras = false;
+        let mut cambiar_coordenadas = false;
+        let mut pedido_civil: Option<crate::ventana_civil::Pedido> = None;
         // Poner un marcador aqui, ir a uno o quitarlo.
         let mut poner_marcador = false;
         let mut ir_a_marcador: Option<usize> = None;
@@ -2273,6 +2407,7 @@ pub fn ver(
             w,
             h,
             e,
+            al_mover.apartadas(reloj_al_mover.elapsed().as_millis() as u64),
         );
         for (de, ev) in eventos {
             // **El riel de la derecha** (marcador, lapiz y marco) y los puntos
@@ -2527,6 +2662,13 @@ pub fn ver(
                             );
                         }
                     }
+                    if civil.activo
+                        && let Some((m, _)) = &plano
+                    {
+                        let p = camara.plano(x as f64, y as f64, w, h);
+                        civil.raton = Some([p[0] + m.origen[0], p[1] + m.origen[1]]);
+                        sucio = true;
+                    }
                     if acotar.activo {
                         let p = camara.plano(x as f64, y as f64, w, h);
                         acotar.cursor = Some(p);
@@ -2543,6 +2685,9 @@ pub fn ver(
                 }
                 (De::Plano, Ev::Salir) => {
                     dentro_plano = false;
+                    if civil.raton.take().is_some() {
+                        sucio = true;
+                    }
                     if acotar.activo {
                         acotar.cursor = None;
                         acotar.enganche = None;
@@ -2584,6 +2729,16 @@ pub fn ver(
                             marcando,
                             !marcos.is_empty(),
                             acciones.preguntar.as_ref().map(|(r, _)| r.as_str()),
+                            civil_visor.as_ref().map(|cv| (&civil, &cv.textos)),
+                            presentaciones.as_ref().map(|p| {
+                                let nombres = match &plano {
+                                    Some((m, _)) if !m.presentaciones.is_empty() => {
+                                        m.presentaciones.as_slice()
+                                    }
+                                    _ => p.nombres.as_slice(),
+                                };
+                                (p, nombres)
+                            }),
                         );
                     }
                 }
@@ -2616,6 +2771,22 @@ pub fn ver(
                             .map(|i| (i, Instant::now()));
                     }
                     arrastre = None;
+                    // Con las coordenadas, un clic deja el punto (enganchado al
+                    // punto COGO a menos de 24 pixeles).
+                    if b == 0
+                        && clic
+                        && civil.activo
+                        && !acotar.activo
+                        && !marcando
+                        && let Some((m, _)) = &plano
+                    {
+                        let p = camara.plano(x as f64, y as f64, w, h);
+                        civil.tocar(
+                            [p[0] + m.origen[0], p[1] + m.origen[1]],
+                            24.0 * e * camara.px,
+                        );
+                        sucio = true;
+                    }
                     if b == 0 && clic && acotar.activo && plano.is_some() {
                         let p = camara.plano(x as f64, y as f64, w, h);
                         let p = enganchar(
@@ -2677,10 +2848,27 @@ pub fn ver(
                         sucio = true;
                     }
                     M_CERRAR => break 'bucle,
-                    _ => {}
+                    otro if (M_PRESENTACION
+                        ..=M_PRESENTACION + PRESENTACIONES_EN_EL_MENU as u32)
+                        .contains(&otro) =>
+                    {
+                        otra_presentacion = crate::presentaciones::del_menu(
+                            otro,
+                            M_PRESENTACION,
+                            PRESENTACIONES_EN_EL_MENU,
+                        );
+                    }
+                    otro => {
+                        pedido_civil = crate::ventana_civil::al_menu(otro, &mut civil);
+                    }
                 },
                 (De::Plano, Ev::TeclaSoltada(_) | Ev::Caracter(_)) => {}
                 (De::Plano, Ev::Tecla(vk)) => match vk {
+                    // Esc deja primero lo que se hace; solo sin nada, cierra.
+                    // Con las coordenadas puestas, Esc las quita primero.
+                    0x1B if civil.activo && !acotar.activo && !marcando => {
+                        cambiar_coordenadas = true;
+                    }
                     0x1B => {
                         if !acotar.puntos.is_empty() {
                             acotar.puntos.clear();
@@ -2690,6 +2878,28 @@ pub fn ver(
                         } else {
                             break 'bucle;
                         }
+                    }
+                    // Ctrl+RePag / Ctrl+AvPag: la presentacion de antes o la
+                    // de despues (como las pestañas de AutoCAD).
+                    // SAFETY: lee el estado de la tecla Ctrl.
+                    0x21 | 0x22 if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => {
+                        if let Some(p) = &presentaciones {
+                            let n = plano
+                                .as_ref()
+                                .map(|(m, _)| m.presentaciones.len())
+                                .filter(|n| *n > 0)
+                                .unwrap_or(p.nombres.len());
+                            otra_presentacion = crate::presentaciones::de_al_lado(
+                                p.actual,
+                                n,
+                                if vk == 0x21 { -1 } else { 1 },
+                            );
+                        }
+                    }
+                    // Ctrl+1 a Ctrl+9: ir al marcador con ese numero.
+                    // SAFETY: lee el estado de la tecla Ctrl.
+                    0x31..=0x39 if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => {
+                        ir_a_marcador = Some((vk - 0x31) as usize)
                     }
                     0x0D => {
                         if acotar.puntos.len() >= 2 {
@@ -2716,6 +2926,12 @@ pub fn ver(
                     0x49 => cambiar_marcos = true,
                     0x41 => cambiar_anotar = true,
                     0x4C => ver_letras = true,
+                    // G: las coordenadas (y Ctrl+C las copia).
+                    0x47 if civil_visor.is_some() => cambiar_coordenadas = true,
+                    // SAFETY: lee el estado de la tecla Ctrl.
+                    0x43 if civil.activo && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => {
+                        pedido_civil = Some(crate::ventana_civil::Pedido::Copiar)
+                    }
                     0x46 | 0x24 => encuadrar = true,
                     0x42 => cambiar_tema = true,
                     0x4D => cambiar_acotar = true,
@@ -2738,6 +2954,179 @@ pub fn ver(
         if encuadrar && let Some((m, _)) = &plano {
             destino = Camara::encuadrar(m.caja_util(), w, h);
             inercia = None;
+        }
+        // Los marcadores: el de la vista de ahora (la que se ve al pararse),
+        // ir a uno (la camara va alli suave, como al encuadrar) o quitarlo.
+        if let Some((m, _)) = &plano {
+            if poner_marcador
+                && marcador_actual(&marcadores.c.plano, &destino, m.origen, w, h).is_none()
+            {
+                marcadores
+                    .c
+                    .plano
+                    .push(marcador_de(&destino, m.origen, w, h));
+                marcadores.guardar();
+                sucio = true;
+            }
+            if let Some(mk) = ir_a_marcador.and_then(|i| marcadores.c.plano.get(i)) {
+                destino = camara_de_marcador(mk, m.origen, w, h);
+            }
+            // La ficha de un marco: la camara va suave hasta llenar la
+            // ventana con el.
+            if let Some(mc) = ir_a_marco.and_then(|i| marcos.get(i)) {
+                destino = camara_de_marco(*mc, w, h);
+            }
+            if let Some(i) = quitar_marcador.filter(|i| *i < marcadores.c.plano.len()) {
+                marcadores.c.plano.remove(i);
+                marcadores.guardar();
+                punto_encima = None;
+                sucio = true;
+            }
+        }
+        // **Otra presentacion** (o el modelo): el visor se cierra y quien lo
+        // abrio lo abre con ella, donde estaba esta ventana.
+        if let (Some(elegida), Some(p)) = (otra_presentacion.take(), &presentaciones)
+            && elegida != p.actual
+        {
+            let mut r = RECT::default();
+            // SAFETY: ventana propia; rectangulo local.
+            let _ = unsafe { GetWindowRect(hwnd, &mut r) };
+            // A pantalla completa, el sitio de antes.
+            let r = antes_de_pantalla_completa.unwrap_or(r);
+            (p.elegir)(elegida, [r.left, r.top, r.right - r.left, r.bottom - r.top]);
+            break 'bucle;
+        }
+        // **Lo civil**: lo pedido en el menu o con las teclas.
+        match pedido_civil {
+            Some(crate::ventana_civil::Pedido::Alternar) => cambiar_coordenadas = true,
+            Some(crate::ventana_civil::Pedido::Copiar) => {
+                if let Some(t) = civil.para_copiar()
+                    && let Err(err) = pindesk_codec::portapapeles::copiar_texto(&t)
+                {
+                    tracing::warn!(?err, "plano: no se pudieron copiar las coordenadas");
+                }
+            }
+            Some(crate::ventana_civil::Pedido::Mapa) => {
+                if let (Some(cv), Some(g)) = (
+                    &civil_visor,
+                    civil.donde().and_then(|p| civil.geograficas(p)),
+                ) {
+                    (cv.abrir_url)(&pindesk_geom::civil::url_del_mapa(g[0], g[1]));
+                }
+            }
+            Some(crate::ventana_civil::Pedido::Csv) => {
+                let t = pindesk_geom::civil::puntos_en_csv(&civil.civil.puntos);
+                if let Err(err) = pindesk_codec::portapapeles::copiar_texto(&t) {
+                    tracing::warn!(?err, "plano: no se pudieron copiar los puntos COGO");
+                }
+            }
+            Some(crate::ventana_civil::Pedido::Ortofoto) => {
+                civil.ver_ortofoto = !civil.ver_ortofoto;
+                marcadores.poner_ajuste(crate::ventana_civil::CLAVE, civil.ajustes());
+                sucio = true;
+            }
+            Some(crate::ventana_civil::Pedido::Ajustes) => {
+                marcadores.poner_ajuste(crate::ventana_civil::CLAVE, civil.ajustes());
+                sucio = true;
+            }
+            // El fondo de un ECW, con o sin pintar: se vuelve a leer (de la
+            // cache, si ya se leyo asi) y se cambia al llegar.
+            Some(crate::ventana_civil::Pedido::Fondo) => {
+                marcadores.poner_ajuste(crate::ventana_civil::CLAVE, civil.ajustes());
+                if let Some(cv) = &civil_visor
+                    && civil.leyendo.is_none()
+                {
+                    civil.leyendo = Some(leer_ortofoto(cv, &civil.civil, civil.fondo_transparente));
+                }
+                sucio = true;
+            }
+            None => {}
+        }
+        // Las coordenadas y medir (o marcar) no van a la vez: el clic seria de los dos.
+        if cambiar_coordenadas && plano.is_some() {
+            if civil.activo {
+                civil.soltar();
+            } else {
+                civil.activo = true;
+                if anotando {
+                    cambiar_anotar = true;
+                }
+                if acotar.activo {
+                    cambiar_acotar = true;
+                }
+                if marcando {
+                    cambiar_marcos = true;
+                }
+                if let Some((m, _)) = &plano {
+                    let p = camara.plano(raton.0 as f64, raton.1 as f64, w, h);
+                    civil.raton = dentro_plano.then_some([p[0] + m.origen[0], p[1] + m.origen[1]]);
+                }
+            }
+            // SAFETY: cursor del sistema.
+            unsafe {
+                let _ = SetCursor(
+                    LoadCursorW(None, if civil.activo { IDC_CROSS } else { IDC_ARROW }).ok(),
+                );
+            }
+            sucio = true;
+        }
+        if ((cambiar_acotar && !acotar.activo) || (cambiar_marcos && !marcando) || cambiar_anotar)
+            && civil.activo
+            && !cambiar_coordenadas
+        {
+            civil.soltar();
+            sucio = true;
+        }
+        // La ortofoto, cuando llega: a la tarjeta, en su sitio.
+        if let Some(rx) = &civil.leyendo {
+            match rx.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                llegado => {
+                    civil.leyendo = None;
+                    let t = civil_visor.as_ref().map(|cv| &cv.textos);
+                    match (llegado.ok().flatten(), &plano) {
+                        (Some(crate::ortofoto::Resultado::Hecha(l)), Some((m, _))) => {
+                            let o = m.origen;
+                            let rel = l
+                                .esquinas
+                                .map(|q| [(q[0] - o[0]) as f32, (q[1] - o[1]) as f32]);
+                            match crate::gpu_orto::Ortofoto::subir(
+                                &gpu, &l.rgba, l.ancho, l.alto, rel,
+                            ) {
+                                Ok(g) => {
+                                    gpu.poner_ortofoto(Some(g));
+                                    civil.hay_ortofoto = true;
+                                    civil.epsg_ortofoto = l.epsg;
+                                    civil.con_fondo = l.con_fondo;
+                                    origen_ortofoto = Some(o);
+                                    civil.poner_aviso(None);
+                                }
+                                Err(err) => {
+                                    tracing::warn!(%err, "plano: la ortofoto no cabe en la tarjeta");
+                                    if let Some(t) = t {
+                                        civil.poner_aviso(Some(
+                                            t.ortofoto_rota.replace("{motivo}", &err.to_string()),
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        (Some(r), _) => {
+                            if let Some(t) = t {
+                                civil.poner_aviso(crate::ventana_civil::EstadoCivil::aviso_de(
+                                    &r, t,
+                                ));
+                            }
+                        }
+                        (None, _) => {}
+                    }
+                    sucio = true;
+                }
+            }
+        }
+        if civil.aviso_hasta.is_some_and(|t| Instant::now() > t) {
+            civil.aviso_hasta = None;
+            sucio = true;
         }
         if cambiar_tema {
             claro = !claro;
@@ -2933,7 +3322,7 @@ pub fn ver(
             barra_sucia = true;
             sucio = true;
         }
-        if acotar.activo {
+        if acotar.activo || civil.activo {
             // SAFETY: cursor del sistema, sobre la ventana propia.
             unsafe {
                 if dentro_plano {
@@ -2943,14 +3332,32 @@ pub fn ver(
         }
         // La barra: sale con el raton encima del plano o de ella, y se va
         // un poco despues de salir de los dos.
+        // Mirando, moverlo las aparta; lo que mueve el plano solo al
+        // llegar o al releerse no cuenta.
+        let ms_al_mover = reloj_al_mover.elapsed().as_millis() as u64;
+        let vista_al_mover = [camara.centro[0], camara.centro[1], camara.px];
+        if leido_al_mover != (plano.is_some(), releyendo) {
+            leido_al_mover = (plano.is_some(), releyendo);
+            al_mover.asentar(vista_al_mover);
+        }
+        al_mover.al_dia(
+            ms_al_mover,
+            pindesk_ui::barras_al_mover::Entrada {
+                vista: vista_al_mover,
+                mirando: !anotando && !marcando && !acotar.activo && !civil.activo,
+                pulsado: arrastre.is_some(),
+                retener: dentro_barra || riel_encima.is_some() || punto_encima.is_some(),
+            },
+        );
+        let apartadas = al_mover.apartadas(ms_al_mover);
         let quiere = dentro_plano || dentro_barra || arrastre.is_some();
         if quiere {
             fuera_desde = None;
         } else if barra_visible && fuera_desde.is_none() {
             fuera_desde = Some(Instant::now());
         }
-        let mostrar =
-            quiere || fuera_desde.is_some_and(|t| t.elapsed() < Duration::from_millis(600));
+        let mostrar = !apartadas
+            && (quiere || fuera_desde.is_some_and(|t| t.elapsed() < Duration::from_millis(600)));
         if !mostrar {
             fuera_desde = None;
         }
@@ -3031,6 +3438,7 @@ pub fn ver(
             w,
             h,
             e,
+            apartadas,
         );
         if !riel_ve {
             riel_encima = None;
@@ -3169,7 +3577,56 @@ pub fn ver(
             if let Some((m, p)) = &encima {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
-            let civil = if aviso_civil_hasta.is_some() && !acotar.activo {
+            // Lo civil: las coordenadas de los vertices medidos y el panel.
+            let coma = civil_visor.as_ref().is_some_and(|cv| cv.textos.coma);
+            let vertices_m = match &plano {
+                Some((pm, _))
+                    if civil.hay_algo()
+                        && (acotar.activo || !acotar.hechas.is_empty())
+                        && !anotando =>
+                {
+                    let mut cadenas: Vec<&[[f64; 2]]> =
+                        acotar.hechas.iter().map(|v| v.as_slice()).collect();
+                    cadenas.push(&acotar.puntos);
+                    let m = crate::ventana_civil::vertices(
+                        &mut textos,
+                        &cadenas,
+                        &camara,
+                        pm.origen,
+                        w,
+                        h,
+                        e,
+                        claro,
+                        coma,
+                    );
+                    gpu.subir(&m).ok().map(|p| (m, p))
+                }
+                _ => None,
+            };
+            if let Some((m, p)) = &vertices_m {
+                capas.push((p, vista_pantalla(m, w, h)));
+            }
+            let panel_m = match (&plano, &civil_visor) {
+                (Some((pm, _)), Some(cv)) if civil.activo => {
+                    let m = crate::ventana_civil::panel(
+                        &mut textos,
+                        &civil,
+                        &cv.textos,
+                        &camara,
+                        pm.origen,
+                        w,
+                        h,
+                        e,
+                        claro,
+                    );
+                    gpu.subir(&m).ok().map(|p| (m, p))
+                }
+                _ => None,
+            };
+            if let Some((m, p)) = &panel_m {
+                capas.push((p, vista_pantalla(m, w, h)));
+            }
+            let aviso_abajo = if aviso_civil_hasta.is_some() && !acotar.activo {
                 let t = textos_ui
                     .sin_dibujo_civil
                     .replace("{n}", &sin_dibujo_civil.to_string());
@@ -3185,10 +3642,18 @@ pub fn ver(
             } else if aviso_3d_hasta.is_some() && !acotar.activo {
                 let m = pastilla_abajo(&mut textos, &textos_ui.tiene_3d, h, e, claro);
                 gpu.subir(&m).ok().map(|p| (m, p))
+            } else if let Some(a) = civil
+                .aviso
+                .as_ref()
+                .filter(|_| civil.aviso_hasta.is_some() && !acotar.activo && !civil.activo)
+            {
+                // La ortofoto que no se puso (en el panel de las coordenadas, entera).
+                let m = pastilla_abajo(&mut textos, a, h, e, claro);
+                gpu.subir(&m).ok().map(|p| (m, p))
             } else {
                 None
             };
-            if let Some((m, p)) = &civil {
+            if let Some((m, p)) = &aviso_abajo {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
             // El riel de la derecha, encima del plano.
@@ -3248,6 +3713,7 @@ pub fn ver(
             if let Some((m, p)) = &puntos_m {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
+            gpu.poner_opacidad_ortofoto(civil.opacidad_a_pintar());
             gpu.poner_detalle(calidad.detalle(moviendose));
             calidad.fotograma(ahora, moviendose);
             pintado_moviendo = moviendose;
@@ -3290,6 +3756,40 @@ pub fn ver(
         let _ = DestroyWindow(hwnd);
     }
     Ok(())
+}
+
+/// **La ortofoto del plano, en otro hilo** (buscarla y leerla puede costar
+/// segundos): llega por el canal.
+fn leer_ortofoto(
+    cv: &crate::ventana_civil::CivilDelVisor,
+    civil: &crate::civil::LoCivil,
+    transparente: bool,
+) -> Receiver<Option<crate::ortofoto::Resultado>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (civil, raices, sueltos, nombre, cache) = (
+        civil.clone(),
+        cv.raices.clone(),
+        cv.sueltos.clone(),
+        cv.nombre_plano.clone(),
+        cv.cache.clone(),
+    );
+    let lanzado = std::thread::Builder::new()
+        .name("plano-ortofoto".into())
+        .spawn(move || {
+            let r = crate::ortofoto::preparar(
+                &civil,
+                nombre.as_deref(),
+                &raices,
+                &sueltos,
+                cache.as_deref(),
+                transparente,
+            );
+            let _ = tx.send(r);
+        });
+    if let Err(err) = lanzado {
+        tracing::warn!(?err, "plano: no se pudo lanzar la lectura de la ortofoto");
+    }
+    rx
 }
 
 /// **Si el plano (o el modelo 3D) nace «siempre encima»: no** (13-oct-2026,
@@ -3583,10 +4083,12 @@ mod pruebas_letras {
     #[test]
     fn el_riel_se_va_con_la_barra_salvo_usandolo_o_con_el_raton_al_borde() {
         let (w, h) = (1000, 700);
-        assert!(riel_a_la_vista(true, false, false, None, w, h, 1.0));
-        assert!(!riel_a_la_vista(false, false, false, None, w, h, 1.0));
-        assert!(riel_a_la_vista(false, true, false, None, w, h, 1.0));
-        assert!(riel_a_la_vista(false, false, true, None, w, h, 1.0));
+        assert!(riel_a_la_vista(true, false, false, None, w, h, 1.0, false));
+        assert!(!riel_a_la_vista(
+            false, false, false, None, w, h, 1.0, false
+        ));
+        assert!(riel_a_la_vista(false, true, false, None, w, h, 1.0, false));
+        assert!(riel_a_la_vista(false, false, true, None, w, h, 1.0, false));
         assert!(riel_a_la_vista(
             false,
             false,
@@ -3594,7 +4096,8 @@ mod pruebas_letras {
             Some((990, 300)),
             w,
             h,
-            1.0
+            1.0,
+            false
         ));
         assert!(!riel_a_la_vista(
             false,
@@ -3603,8 +4106,22 @@ mod pruebas_letras {
             Some((500, 300)),
             w,
             h,
-            1.0
+            1.0,
+            false
         ));
+        // Moviendo el plano se va con la barra aunque el raton ande al
+        // borde; anotando, no (`barras_al_mover`).
+        assert!(!riel_a_la_vista(
+            true,
+            false,
+            false,
+            Some((990, 300)),
+            w,
+            h,
+            1.0,
+            true
+        ));
+        assert!(riel_a_la_vista(false, true, false, None, w, h, 1.0, true));
     }
 
     #[test]

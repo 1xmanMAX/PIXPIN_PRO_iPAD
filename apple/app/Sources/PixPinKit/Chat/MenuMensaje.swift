@@ -161,7 +161,24 @@ final class ChatAbierto: ObservableObject {
     init(chat: String, almacen: Almacen) {
         self.chat = chat
         self.almacen = almacen
+        // Comentar algo de un cuaderno (Windows 6c345dd4): responder a su
+        // mensaje, con el chat recien abierto o ya abierto.
+        if let r = ResponderEnChat.pendiente, r.chat == chat {
+            respondiendo = r.id
+            ResponderEnChat.pendiente = nil
+        }
+        vigia = NotificationCenter.default.addObserver(forName: .pixpinResponderEnChat, object: nil, queue: .main) {
+            [weak self] n in
+            guard let par = n.object as? [String], par.count == 2 else { return }
+            MainActor.assumeIsolated {
+                guard let self, par[0] == self.chat else { return }
+                self.respondiendo = par[1]
+                ResponderEnChat.pendiente = nil
+            }
+        }
     }
+
+    private var vigia: Any?
 
     var cargados: [MensajeChat] { almacen.mensajes[chat] ?? [] }
 
@@ -756,11 +773,37 @@ private extension EscrituraMensaje {
 struct CitaDeMensaje: View {
     let citado: MensajeChat?
     let irA: () -> Void
+    /// Si el citado esta dentro de un cuaderno: su tarjeta (nombre, camino y
+    /// el logo de su tipo), como Windows y el movil.
+    var cuaderno: CitaDeCuaderno?
 
     var body: some View {
+        if let c = cuaderno, citado != nil {
+            HStack(spacing: 8) {
+                if !c.archivo.isEmpty {
+                    CuadroExtensionChat(ext: (c.archivo as NSString).pathExtension, lado: 26)
+                } else {
+                    Image(systemName: "book.closed").frame(width: 26, height: 26).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.titulo).font(.caption.weight(.semibold)).lineLimit(1)
+                    Text(c.camino).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .padding(6)
+            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .frame(maxWidth: 320, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { irA() }
+        } else {
+            linea
+        }
+    }
+
+    private var linea: some View {
         HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1.5).fill(Paleta.chat.enviar).frame(width: 3)
-            Text(citado.map { $0.resumen.isEmpty ? $0.nombre : $0.resumen } ?? "Mensaje que ya no está")
+            Text(citado.map { $0.resumen.isEmpty ? $0.nombre : $0.resumen } ?? Lengua.t("chat-referencia-ya-no-esta"))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .padding(.vertical, 2)
@@ -993,63 +1036,42 @@ extension Almacen {
 }
 
 
-/// **«Editar en…»** (Windows «Editar en Word…», Android 0.223): abre el
-/// archivo de verdad del mensaje en la app del Mac que lo edita, lo apunta
-/// y mira cada 2 s si se guardo; lo guardado pone la marca «editado» en su
-/// mensaje (viaja) y se dice «Actualizado desde Pages».
+/// **Lo que esta dentro de los cuadernos de cada chat** (Windows 6c345dd4),
+/// para la tarjeta de la cita: se pide al nucleo una vez por chat y se
+/// renueva cada poco (lo movido de un cuaderno a otro cambia su camino).
 @MainActor
-enum EditarFuera {
-    private static var reloj: Timer?
+final class CitasDeCuadernos: ObservableObject {
+    static let compartidas = CitasDeCuadernos()
+    @Published private var porChat: [String: [String: CitaDeCuaderno]] = [:]
+    private var leido: [String: Date] = [:]
 
-    static func editar(_ m: MensajeChat, chat: String, almacen: Almacen) {
-        guard let ruta = m.ruta else { return }
-        Task {
-            guard let url = await almacen.url(deRuta: ruta, en: chat),
-                  FileManager.default.fileExists(atPath: url.path),
-                  let app = NSWorkspace.shared.urlForApplication(toOpen: url) else {
-                let a = NSAlert()
-                a.messageText = Lengua.t("chat-editar-fuera-no-se-puede")
-                a.runModal()
-                return
-            }
-            let nombre = FileManager.default.displayName(atPath: app.path)
-                .replacingOccurrences(of: ".app", with: "")
-            try? almacen.nucleo.editarFueraApuntar(chat: chat, mensaje: m.id, ruta: url.path, app: nombre)
-            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-            vigilar(almacen)
-        }
-    }
-
-    /// Mira lo abierto fuera mientras quede algo (tambien al abrir la app,
-    /// si quedo apuntado de antes).
-    static func vigilar(_ almacen: Almacen) {
-        guard reloj == nil else { return }
-        let r = Timer(timeInterval: 2, repeats: true) { _ in
-            MainActor.assumeIsolated { mirar(almacen) }
-        }
-        RunLoop.main.add(r, forMode: .common)
-        reloj = r
-    }
-
-    private static func mirar(_ almacen: Almacen) {
-        let nucleo = almacen.nucleo
-        Task {
-            let (vueltas, quedan) = await Task.detached(priority: .utility) {
-                (nucleo.editarFueraRevisar(), nucleo.editarFueraPendiente())
-            }.value
-            for v in vueltas {
-                await almacen.abrir(chat: v.chat)
-                CentroAvisos.compartido.mostrarEnLaApp(
-                    Aviso(id: "editado-\(v.mensaje)", categoria: .recordatorio,
-                          titulo: Lengua.t("chat-editado-actualizado", ["app": v.app]),
-                          texto: Lengua.t("chat-editado-actualizado", ["app": v.app]), datos: [:]),
-                    sonar: false)
-            }
-            if !vueltas.isEmpty { NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil) }
-            if !quedan {
-                reloj?.invalidate()
-                reloj = nil
+    func cita(_ id: String, en chat: String, nucleo: Nucleo) -> CitaDeCuaderno? {
+        if Date().timeIntervalSince(leido[chat] ?? .distantPast) > 20 {
+            leido[chat] = Date()
+            Task {
+                let v = await Task.detached(priority: .utility) { nucleo.citasDeCuaderno(chat: chat) }.value
+                porChat[chat] = Dictionary(v.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             }
         }
+        return porChat[chat]?[id]
     }
+}
+
+/// **Comentar en el chat algo de un cuaderno** (Windows 6c345dd4, Mac
+/// 7df4c37): el mensaje al que responder al abrir el chat (`chat`, `id`).
+@MainActor
+enum ResponderEnChat {
+    static var pendiente: (chat: String, id: String)?
+
+    /// Abre `chat` respondiendo a `id` (recien abierto o ya abierto).
+    static func abrir(chat: String, id: String) {
+        pendiente = (chat, id)
+        NotificationCenter.default.post(name: .pixpinResponderEnChat, object: [chat, id])
+        Navegacion.compartida.irAlChat(chat)
+    }
+}
+
+extension Notification.Name {
+    /// Responder en un chat ya abierto (`object`: `[chat, id]`).
+    static let pixpinResponderEnChat = Notification.Name("pixpinResponderEnChat")
 }

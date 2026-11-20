@@ -162,6 +162,7 @@ pub mod paseo3d;
 pub mod pegatinas;
 pub mod revit;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
+pub mod agente_mac;
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
 pub mod carpetas_flow;
 pub mod funciones_disponibles;
@@ -180,6 +181,8 @@ pub mod office;
 pub mod opciones_del_mensaje;
 pub mod paginas;
 pub mod planos;
+pub mod planos_civil;
+pub mod zip_del_chat;
 // Renombrar y archivar proyectos (iPad, 25-oct).
 pub mod proyectos;
 pub mod recepcion;

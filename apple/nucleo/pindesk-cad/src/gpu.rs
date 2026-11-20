@@ -260,6 +260,10 @@ pub struct Gpu {
     valla_puesta: bool,
     /// La tarjeta no dio la consulta (o fallo): se pinta sin esperar.
     pub(crate) sin_vallas: bool,
+    /// **La ortofoto debajo del plano** (Android 0.236) y su opacidad (0:
+    /// no se pinta). Ver [`crate::gpu_orto`].
+    ortofoto: Option<crate::gpu_orto::Ortofoto>,
+    opacidad_ortofoto: f32,
 }
 
 /// **Lo que se mando del plano en un fotograma** (el primero de los que se
@@ -546,6 +550,8 @@ impl Gpu {
                 valla: None,
                 valla_puesta: false,
                 sin_vallas: false,
+                ortofoto: None,
+                opacidad_ortofoto: 0.0,
             };
             g.preparar_destino()?;
             Ok(g)
@@ -860,6 +866,17 @@ impl Gpu {
         self.detalle_plano = d;
     }
 
+    /// La ortofoto que va debajo del plano (el primero de los que se
+    /// dibujan), o ninguna.
+    pub fn poner_ortofoto(&mut self, o: Option<crate::gpu_orto::Ortofoto>) {
+        self.ortofoto = o;
+    }
+
+    /// La opacidad de la ortofoto (0: escondida).
+    pub fn poner_opacidad_ortofoto(&mut self, opacidad: f32) {
+        self.opacidad_ortofoto = opacidad.clamp(0.0, 1.0);
+    }
+
     /// Lo que se mando del plano en el ultimo fotograma ([`Cuentas`]).
     pub fn cuentas(&self) -> Cuentas {
         self.cuentas.get()
@@ -937,6 +954,13 @@ impl Gpu {
                     Detalle::QUIETO
                 };
                 let px = |minimo: f64| vista.px * minimo as f32;
+                // 0. La ortofoto, debajo de todo el plano.
+                if i == 0
+                    && self.opacidad_ortofoto > 0.0
+                    && let Some(o) = &self.ortofoto
+                {
+                    o.pintar(ctx, &self.cb, vista, self.opacidad_ortofoto);
+                }
                 ctx.UpdateSubresource(
                     &self.cb,
                     0,

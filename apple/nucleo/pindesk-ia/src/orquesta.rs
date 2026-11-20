@@ -343,6 +343,9 @@ Termina con una o dos frases de lo que hiciste.\n\nTu tarea ({n} de {total}): {}
         // de lo que se ve la hace el jefe al final.
         repasar: false,
         revisar: 0,
+        // Con pocas herramientas (`mas_acciones`), el trabajador tambien
+        // puede pedir las que le falten.
+        mas: opciones.mas,
         ..Default::default()
     };
     let mut informe = Informe::default();

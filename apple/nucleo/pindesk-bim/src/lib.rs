@@ -5,7 +5,7 @@
 //! - Revit, `.rvt` y familias `.rfa` ([`revit`]), con `lector-rvt`, el lector
 //!   propio (`librerias/lector-rvt`): el modelo y su geometria van directos
 //!   al [`Modelo3d`] (sin pasar por un IFC), y la ficha de un archivo
-//!   (version, categoria, proyecto, miniatura) se lee en milisegundos.
+//!   (version, categoria, proyecto) se lee en milisegundos.
 //! - Civil 3D ([`civil`]): LandXML y ficheros de puntos.
 //!
 //! El resultado es un [`pindesk_cad::modelo3d::Modelo3d`].

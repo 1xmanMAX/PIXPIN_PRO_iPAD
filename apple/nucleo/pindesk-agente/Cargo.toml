@@ -1,0 +1,25 @@
+[package]
+name = "pindesk-agente"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **El nucleo del agente de la pildora** (Android `agente/`: `AccionesGlobales`,
+# `IntencionesRapidas`, `Planificador`, `DocumentosHallados`): el registro de
+# acciones, las ordenes al instante, los nombres de archivos y chats y el
+# bucle con el modelo, detras de un rasgo (`App`) para el lado de la app.
+# Portable a proposito, sin Windows: asi se prueba entero en Linux con una
+# app y un modelo de mentira (`tests/arnes.rs`), y el dia de Apple sirve tal
+# cual. La app de Windows pone su lado en `apps/pindesk/src/agente_global/`.
+[dependencies]
+serde_json = "1.0"
+# Las fechas dichas («mañana a las 9»), las mismas que las tareas.
+pindesk-frase = { path = "../pindesk-frase" }
+# Los ids de las funciones del catalogo (`tareas`, `horario`…), los mismos
+# que mira la cuenta.
+pindesk-licencia = { path = "../pindesk-licencia" }
+# Quitar los diacriticos de cualquier idioma, tambien de un nombre guardado en
+# NFD (letra y marca aparte: «Demonstração» de un Mac o del movil). Ya estaba
+# en el arbol por pindesk-conclave; Rust puro.
+unicode-normalization = "0.1"

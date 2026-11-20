@@ -33,6 +33,8 @@ pub mod exportar_docx;
 /// las usan el editor de notas y el asistente (`pindesk-ia::ecuacion`).
 pub mod formulas;
 pub mod html;
+/// De que idioma es un texto (whatlang, con umbral; Android `d13bb292`).
+pub mod idioma_del_texto;
 pub mod indice;
 pub mod lectura;
 /// El puente con Lectura Veloz (`docs/integracion-lectura-veloz.md`).
@@ -49,10 +51,15 @@ pub mod pdf;
 /// Un PDF pasado a texto para leerlo como un Word (Android v0.92-v0.93).
 pub mod pdf_a_texto;
 pub mod propuesta;
+/// Lo que un documento referencia (la ortofoto de un plano), buscado.
+pub mod referencias;
+pub mod seleccion_texto;
 pub mod tabla;
 pub mod vista;
 pub mod voz_alta;
 pub mod xml;
+/// Un ZIP del chat como mini carpeta (Android 0.236).
+pub mod zip_carpeta;
 
 pub use documento::{Bloque, Clase, Documento, Estilo, Trozo};
 

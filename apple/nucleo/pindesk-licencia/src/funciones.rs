@@ -111,6 +111,22 @@ pub const DE_ANDROID: [&str; 28] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Los que solo trae el servidor
+
+/// **La voz a texto en la nube** (Whisper en Groq, por el servidor;
+/// `catalogo-inicial.mjs` revision 5, Android `03173ea3`): la llamada con IA
+/// y la pildora del agente la usan si esta; sin ella, o quitada a la cuenta,
+/// se oye solo con lo del PC. **Gratis de fabrica** (como en el servidor),
+/// para que nadie la pierda con un catalogo de antes que no la trae. El modo
+/// de cada persona (plan, ilimitado, limitado o solo de pago) lo decide el
+/// servidor en cada peticion (`pindesk_cuenta::voz_a_texto`).
+pub const VOZ_NUBE: &str = "voz.nube";
+
+/// Los ids del catalogo del servidor que no son de una pantalla de Android
+/// ni solo de Windows.
+pub const DEL_SERVIDOR: [&str; 1] = [VOZ_NUBE];
+
+// ---------------------------------------------------------------------------
 // Los que solo tiene Windows
 
 /// Abrir y editar planos CAD (DWG/DXF) con su editor.
@@ -129,11 +145,13 @@ pub const WINDOWS: [&str; 3] = [PLANOS_CAD, PLANTILLAS_IA, GRUPOS_VENTANAS];
 /// **la cuenta**. El asistente, los pines, PinDesk en Flow y todo lo demas
 /// se abren desde el panel. Lo que no esta aqui, oculto (tambien los ids de
 /// [`WINDOWS`]). Manda sin servidor, o hasta que llega el primer catalogo
-/// firmado.
-pub const DE_FABRICA: [(&str, Estado); 3] = [
+/// firmado. Y, de la revision 5, [`VOZ_NUBE`] gratis: un catalogo firmado
+/// de antes que no la trae la deja como estaba (gratis).
+pub const DE_FABRICA: [(&str, Estado); 4] = [
     (VISORES, Estado::Gratis),
     (TAREAS, Estado::Gratis),
     (CUENTA, Estado::Gratis),
+    (VOZ_NUBE, Estado::Gratis),
 ];
 
 /// La revision de `catalogo-inicial.mjs` con la que se copio
@@ -164,7 +182,11 @@ mod pruebas {
     #[test]
     fn los_ids_son_los_de_android_y_validos_para_el_panel() {
         let mut vistos = std::collections::HashSet::new();
-        for id in DE_ANDROID.iter().chain(WINDOWS.iter()) {
+        for id in DE_ANDROID
+            .iter()
+            .chain(WINDOWS.iter())
+            .chain(DEL_SERVIDOR.iter())
+        {
             assert!(id_valido(id), "{id}");
             assert!(vistos.insert(*id), "repetido: {id}");
         }
@@ -177,6 +199,8 @@ mod pruebas {
         assert_eq!(de_fabrica(VISORES), Estado::Gratis);
         assert_eq!(de_fabrica(TAREAS), Estado::Gratis);
         assert_eq!(de_fabrica(CUENTA), Estado::Gratis);
+        // Revision 5: la voz en la nube, gratis (como en el servidor).
+        assert_eq!(de_fabrica(VOZ_NUBE), Estado::Gratis);
         // Revision 3 (Android 0.184.0): ocultos de fabrica.
         assert_eq!(de_fabrica(ASISTENTE), Estado::Oculta);
         assert_eq!(de_fabrica(PINES), Estado::Oculta);
@@ -205,7 +229,9 @@ mod pruebas {
         // (Desde la revision 3 el servidor trae tambien los de Windows.)
         for id in c["funciones"].as_object().unwrap().keys() {
             assert!(
-                DE_ANDROID.contains(&id.as_str()) || WINDOWS.contains(&id.as_str()),
+                DE_ANDROID.contains(&id.as_str())
+                    || WINDOWS.contains(&id.as_str())
+                    || DEL_SERVIDOR.contains(&id.as_str()),
                 "id nuevo del servidor: {id}"
             );
         }

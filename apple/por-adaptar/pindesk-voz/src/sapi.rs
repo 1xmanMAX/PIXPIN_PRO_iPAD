@@ -789,6 +789,23 @@ impl Lector {
         hecho.is_ok() && estado.dwRunningState & SPRS_DONE.0 as u32 != 0
     }
 
+    /// **La palabra que esta diciendo** (Android `17eb6e82`, la palabra
+    /// encendida al sonar): donde empieza en lo que se le dio a [`Lector::leer`]
+    /// y cuanto mide, en unidades UTF-16 (lo que cuenta SAPI: es el
+    /// `ulInputWordPos` de su estado, el mismo sitio que da el evento
+    /// `SPEI_WORD_BOUNDARY`). `None` si no dice nada ahora.
+    pub fn palabra_que_suena(&self) -> Option<(usize, usize)> {
+        use windows::Win32::Media::Speech::{SPRS_IS_SPEAKING, SPVOICESTATUS};
+        let mut estado = SPVOICESTATUS::default();
+        // SAFETY: voz viva; el estado es nuestro y sin marcador (nulo).
+        let hecho = unsafe { self.voz.GetStatus(&mut estado, std::ptr::null_mut()) };
+        if hecho.is_err() || estado.dwRunningState & SPRS_IS_SPEAKING.0 as u32 == 0 {
+            return None;
+        }
+        let largo = estado.ulInputWordLen as usize;
+        (largo > 0).then_some((estado.ulInputWordPos as usize, largo))
+    }
+
     /// Lee `texto` desde el principio, cortando lo que estuviera leyendo.
     pub fn leer(&self, texto: &str) {
         // Purgar con la voz en pausa la dejaria esperando: antes se suelta.

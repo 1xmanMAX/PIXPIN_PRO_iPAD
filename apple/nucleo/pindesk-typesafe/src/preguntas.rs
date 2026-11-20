@@ -1117,6 +1117,37 @@ pub mod horario_de_chat {
     }
 }
 
+/// **Ir por la app** (Android `a1642fd5`, `EjecutorEnLaApp`): a cual de los
+/// sitios del mapa de PinDesk lleva lo que pide el usuario. Un Noul (si
+/// alguno es el sitio) y una Choice sobre los candidatos del mapa. Estado:
+/// `objetivo`, `delante` (la ventana de delante) y `candidatos`.
+pub mod en_la_app {
+    use super::*;
+
+    pub const HAY: &str = "hay_destino";
+    pub const DESTINO: &str = "destino";
+
+    pub fn hay() -> Pregunta {
+        Pregunta::noul(
+            "Is one of `candidatos` the place in the PinDesk app where `objetivo` is done or shown?",
+            "One of them is where the user wants to go, e.g. «Ajustes › Voz» for «pon la voz en inglés» or the chat «Obra» for «abre el chat de la obra».",
+            "None of them fits, e.g. `objetivo` asks for something outside the app or for a place that is not in the list.",
+        )
+    }
+
+    /// `opciones`: (clave, renglon del mapa) de cada candidato.
+    pub fn destino(opciones: &[(String, String)]) -> Pregunta {
+        Pregunta::Choice {
+            instructions: "Which place of `candidatos` should be opened to do `objetivo`?"
+                .to_string(),
+            criteria: opciones
+                .iter()
+                .map(|(k, n)| (k.clone(), format!("The place {n}.")))
+                .collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

@@ -773,3 +773,29 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// **La sesion para el asistente** (`servidor`, `sesion`; Windows
+/// `asistente_por_el_servidor`): con servidor, con la cuenta y con el
+/// asistente abierto. Sin clave propia, Claude va por el servidor de PinDesk,
+/// que vuelve a mirar el plan, el catalogo y el cupo en cada pregunta.
+pub(crate) fn asistente_por_el_servidor() -> Option<(&'static str, String)> {
+    if cfg!(test) || !configurado() {
+        return None;
+    }
+    let s = servidor()?;
+    let ahora = ahora_ms();
+    let abierto =
+        con(|x| x.d.todo_abierto() || x.d.puede(pindesk_licencia::funciones::ASISTENTE, ahora));
+    if !abierto {
+        return None;
+    }
+    let sesion = con(|x| x.g.sesion.clone()).filter(|s| !s.is_empty())?;
+    Some((s, sesion))
+}
+
+/// Claude por el servidor de PinDesk, si se puede (ver
+/// [`asistente_por_el_servidor`]).
+pub(crate) fn motor_por_el_servidor() -> Option<pindesk_ia::nube::MotorNube> {
+    let (s, sesion) = asistente_por_el_servidor()?;
+    Some(pindesk_ia::nube::MotorNube::por_el_servidor(s, sesion))
+}

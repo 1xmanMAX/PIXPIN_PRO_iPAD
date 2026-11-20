@@ -57,6 +57,10 @@ pub struct Idiomas {
     /// El segundo, solo si hay uno y es distinto del primero.
     pub otro: Option<String>,
     pub modo: ModoDeIdiomas,
+    /// Desde cuanto audio por tanda se deja adivinar el idioma: lo de una
+    /// nota ([`MINIMO_PARA_ADIVINAR_MS`]) o, para las frases de la llamada y
+    /// del agente, [`MINIMO_EN_FRASES_MS`] ([`Idiomas::para_frases`]).
+    pub minimo_para_adivinar_ms: i64,
 }
 
 /// `transcribe` o `translate`: las dos tareas que trae Whisper de fabrica.
@@ -69,6 +73,14 @@ pub enum Tarea {
 /// Menos que esto no se le deja adivinar el idioma
 /// (`MINIMO_PARA_ADIVINAR_SEGUNDOS = 3`): un trozo corto adivina mal.
 pub const MINIMO_PARA_ADIVINAR_MS: i64 = 3_000;
+
+/// **En una frase hablada** (la llamada con IA y la pildora del agente,
+/// Android `49ee1085`: «unas cosas las digo en ingles y otras en espanol»)
+/// las ordenes son cortas («open my tasks», 1-2 s): con los 3 s de una nota
+/// todas saldrian forzadas en el primero. Solo se acepta lo adivinado si es
+/// uno de los dos y se sostiene ([`Idiomas::acepta`]), asi que adivinar en
+/// poco audio no mete lenguas que nadie hablo.
+pub const MINIMO_EN_FRASES_MS: i64 = 1_000;
 
 /// El codigo corto que entiende Whisper (`es-PE` → `es`), o `None` si
 /// Whisper no lo sabe. El movil cae a «es» con uno raro; aqui quien llama
@@ -85,6 +97,7 @@ impl Idiomas {
             principal: principal.to_string(),
             otro: None,
             modo: ModoDeIdiomas::CadaUno,
+            minimo_para_adivinar_ms: MINIMO_PARA_ADIVINAR_MS,
         }
     }
 
@@ -96,7 +109,20 @@ impl Idiomas {
             principal: principal.to_string(),
             otro,
             modo,
+            minimo_para_adivinar_ms: MINIMO_PARA_ADIVINAR_MS,
         }
+    }
+
+    /// **Para frases cortas habladas** (la llamada y el agente): se adivina
+    /// el idioma desde [`MINIMO_EN_FRASES_MS`].
+    pub fn para_frases(mut self) -> Idiomas {
+        self.minimo_para_adivinar_ms = MINIMO_EN_FRASES_MS;
+        self
+    }
+
+    /// Si una tanda de `dura_ms` se deja adivinar.
+    pub fn adivina_en(&self, dura_ms: i64) -> bool {
+        self.adivinar() && dura_ms >= self.minimo_para_adivinar_ms
     }
 
     /// Si en cada tanda se deja adivinar el idioma: solo con dos idiomas y
@@ -173,6 +199,18 @@ mod pruebas {
         assert!(Idiomas::con("es", "en", ModoDeIdiomas::CadaUno).adivinar());
         assert!(!Idiomas::con("es", "en", ModoDeIdiomas::TodoEnUno).adivinar());
         assert!(!Idiomas::uno("es").adivinar());
+    }
+
+    #[test]
+    fn en_frases_habladas_se_adivina_desde_un_segundo_y_en_notas_desde_tres() {
+        let nota = Idiomas::con("es", "en", ModoDeIdiomas::CadaUno);
+        assert!(!nota.adivina_en(1_500));
+        assert!(nota.adivina_en(3_000));
+        let frase = nota.clone().para_frases();
+        assert!(frase.adivina_en(1_500));
+        assert!(!frase.adivina_en(800));
+        // Con un solo idioma no se adivina nunca.
+        assert!(!Idiomas::uno("es").para_frases().adivina_en(5_000));
     }
 
     #[test]

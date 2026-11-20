@@ -325,13 +325,16 @@ public enum FilasAjustes {
     static var asistente: [FilaAjuste] {
         let g = Lengua.t("ajustes2-g-asistente"), v = Lengua.t("ajustes2-g-asistente-voz")
         var filas = [
-            // Sin modelo local desde el 27-oct-2026 (Windows `f86732c`, Mac
-            // `9d9acf2`): lo vacio o el `local` de antes salen como Claude.
-            // Sin ninguna clave contesta Apple Intelligence, si este aparato
-            // la tiene.
-            opcion(.asistente, g, "asistente-motor", Lengua.t("ajustes2-asistente-motor"),
-                   "Contesta por internet con tu clave: Claude Haiku o DeepSeek. Sin clave, Apple Intelligence (si este \(esteAparato) la tiene).",
-                   \.asistenteMotor, [("Claude", "claude"), ("DeepSeek", "deepseek")]),
+            // Sin modelo local desde el 27-oct-2026 (Windows `f86732c`): lo
+            // vacio o el `local` de antes salen como Claude. Sin ninguna clave
+            // contesta Apple Intelligence, si este aparato la tiene.
+            // «Quién contesta» en dos tarjetas grandes (Windows 0751610e,
+            // Android 597ac3c5): Claude en naranja y DeepSeek en azul.
+            toml(.asistente, Lengua.t("ajustes2-g-quien-contesta"), "asistente-motor", Lengua.t("ajustes2-asistente-motor"),
+                 "Contesta por internet con tu clave: Claude o DeepSeek. Sin clave, Apple Intelligence (si este \(esteAparato) la tiene).",
+                 \.asistenteMotor) { get, set in
+                .vista { m in AnyView(TarjetasDeQuienContesta(elegido: get(m) == "deepseek" ? "deepseek" : "claude") { set(m, $0) }) }
+            },
             FilaAjuste(id: "asistente-claves", seccion: .asistente, grupo: Lengua.t("ajustes2-g-claves"), titulo: "Claves de la nube",
                        ayuda: "Se guardan en el Llavero de este \(esteAparato), nunca en claro. Sácalas en console.anthropic.com o platform.deepseek.com.",
                        control: .vista { m in AnyView(BotonClavesAsistente(modelo: m)) }),
@@ -363,6 +366,12 @@ public enum FilasAjustes {
         filas.append(filaJev("anki", tj.anki, \.anki))
         filas.append(filaJev("urgencia", tj.urgencia, \.urgencia))
         filas.append(filaJev("modelo", tj.modelo, \.modelo))
+        // La reunion en vivo (Windows 29-oct-2026, `JevEnLaReunion.swift`).
+        let kpsEnVivo: [WritableKeyPath<AjustesJev, Bool>] = [\.tareasDichas, \.decisiones, \.preguntasPendientes, \.fechasAlHorario, \.tiempoPorTema, \.temaOlvidado, \.dictado, \.repaso]
+        let idsEnVivo = ["tareas-dichas", "decisiones", "preguntas-pendientes", "fechas-al-horario", "tiempo-por-tema", "tema-olvidado", "dictado", "repaso"]
+        for (i, t) in tj.enVivo.enumerated() where i < kpsEnVivo.count {
+            filas.append(filaJev(idsEnVivo[i], t, kpsEnVivo[i]))
+        }
         // Las conexiones (Windows, 17-oct): Google Drive y Calendar para el
         // asistente de la nube, con el ID de cliente del usuario y OAuth.
         for c in iaConexiones() {
@@ -636,5 +645,44 @@ struct SelectorDeIdioma: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .fixedSize()
+    }
+}
+
+
+/// **Quién contesta**: Claude o DeepSeek, en dos tarjetas del mismo ancho; la
+/// elegida con borde de su color, fondo tenido y marca.
+struct TarjetasDeQuienContesta: View {
+    let elegido: String
+    let elegir: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            tarjeta("claude", "Claude", Lengua.t("ajustes2-proveedor-claude-desc"), Color(hex: 0xD97757))
+            tarjeta("deepseek", "DeepSeek", Lengua.t("ajustes2-proveedor-deepseek-desc"), Color(hex: 0x4D6BFE))
+        }
+        .frame(maxWidth: 440)
+    }
+
+    private func tarjeta(_ id: String, _ nombre: String, _ desc: String, _ color: Color) -> some View {
+        let si = elegido == id
+        return Button { elegir(id) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Circle().fill(color).frame(width: 22, height: 22)
+                        .overlay(Text(String(nombre.prefix(1))).font(.caption.bold()).foregroundStyle(.white))
+                    Text(nombre).font(.headline)
+                    Spacer()
+                    if si { Image(systemName: "checkmark.circle.fill").foregroundStyle(color) }
+                }
+                Text(desc).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(si ? color.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(si ? color : Color.secondary.opacity(0.25), lineWidth: si ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 }

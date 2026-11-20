@@ -2763,6 +2763,8 @@ pub(crate) fn puntos_de(f: &Forma, tol: f64) -> Vec<P2> {
 
 static DIBUJO_VACIO: Dibujo = Dibujo {
     nombres_tipo_linea: Vec::new(),
+    geo: None,
+    puntos_cogo: Vec::new(),
     formato: Formato::Dwg,
     version: Version::R2018,
     cabecera: Cabecera {

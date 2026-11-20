@@ -96,6 +96,16 @@ pub struct Suelto {
     /// dice `desdeByte`). Sin el, entero cada vez.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub clave: String,
+    /// **Es un envio a mi mismo** (18-nov-2026, Android 0.236, opcional):
+    /// que quien recibe lo deje en su «Enviados» y no lo sincronice
+    /// ([`crate::turno::ENVIADOS`]). Quien no lo conoce lo pone donde
+    /// siempre.
+    #[serde(skip_serializing_if = "es_falso")]
+    pub enviados: bool,
+}
+
+fn es_falso(v: &bool) -> bool {
+    !*v
 }
 
 fn es_cero(v: &i64) -> bool {
@@ -116,6 +126,7 @@ impl Default for Suelto {
             reloj: 0,
             duracion_ms: 0,
             clave: String::new(),
+            enviados: false,
         }
     }
 }
@@ -148,6 +159,11 @@ pub struct Contestacion {
     /// intento anterior. Quien manda sigue desde ahi.
     #[serde(rename = "desdeByte", skip_serializing_if = "es_cero")]
     pub desde_byte: i64,
+    /// El «listo» de un `suelto` (Android 0.236, opcional): quedo en el chat
+    /// de solo ese aparato, «Enviados», que no se sincroniza. Va con
+    /// `donde: "chat_abierto"` y `chat` con su nombre.
+    #[serde(rename = "soloAqui", skip_serializing_if = "es_falso")]
+    pub solo_aqui: bool,
 }
 
 /// Donde quedo en el otro aparato.
@@ -188,11 +204,17 @@ impl Donde {
 pub struct Llegada {
     pub donde: Donde,
     pub chat: Option<String>,
+    /// En el «Enviados» del otro, que no se sincroniza (`soloAqui`).
+    pub solo_aqui: bool,
 }
 
 impl Llegada {
     pub fn en(donde: Donde) -> Llegada {
-        Llegada { donde, chat: None }
+        Llegada {
+            donde,
+            chat: None,
+            solo_aqui: false,
+        }
     }
 }
 
@@ -387,12 +409,16 @@ impl<F: Read + Write> Conexion<F> {
             Suelto {
                 nombre: nombre.to_string(),
                 mime: mime_de(nombre).to_string(),
+                // A otro aparato mio: que lo deje en su «Enviados» y no
+                // vuelva a todos sincronizando (Android 0.236).
+                enviados: true,
                 ..Default::default()
             },
         )?;
         Ok(Llegada {
             donde: Donde::de_texto(listo.donde.as_deref()),
             chat: listo.chat.filter(|c| !c.trim().is_empty()),
+            solo_aqui: listo.solo_aqui,
         })
     }
 
@@ -622,6 +648,7 @@ pub fn responder<F: Read + Write>(
                     t: Some(LISTO.into()),
                     donde: Some(l.donde.texto().into()),
                     chat: l.chat,
+                    solo_aqui: l.solo_aqui,
                     ..Default::default()
                 },
                 Err(e) => Contestacion {
@@ -742,6 +769,7 @@ mod pruebas {
                 (false, Some(c)) => Llegada {
                     donde: Donde::ChatAbierto,
                     chat: Some(c.into()),
+                    solo_aqui: false,
                 },
                 (false, None) => Llegada::en(Donde::Chat),
             })

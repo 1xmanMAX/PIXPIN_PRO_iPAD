@@ -39,8 +39,36 @@ pub struct EntradaMac {
     pub cuando: i64,
 }
 
+/// Si `doc` es un lienzo (`lienzos/<d>.excalidraw` de un chat, o un dibujo
+/// suelto): sus pegatinas van en la escena (Windows `Sitio::del_lienzo`).
+fn es_lienzo(doc: &Path) -> bool {
+    doc.extension().is_some_and(|e| {
+        let e = e.to_string_lossy().to_ascii_lowercase();
+        matches!(e.as_str(), "excalidraw" | "pixpin" | "pixpin2d")
+    })
+}
+
+/// El ancla de un punto: en la escena de un lienzo, o en la pagina.
+fn ancla(doc: &Path, pagina: u32, x: f64, y: f64) -> Ancla {
+    if es_lienzo(doc) {
+        Ancla::escena(x, y)
+    } else {
+        Ancla::pagina(pagina, x, y)
+    }
+}
+
 /// El fichero de las pegatinas del documento `doc`.
 fn fichero_de(raiz: &Path, doc: &Path) -> PathBuf {
+    if es_lienzo(doc) {
+        return match an::base_del_lienzo(doc) {
+            Some(b) => b.fichero(pindesk_sincro::anotado::COMENTARIOS),
+            None => {
+                let mut n = doc.as_os_str().to_owned();
+                n.push(fichero::TERMINACION_SUELTA);
+                PathBuf::from(n)
+            }
+        };
+    }
     let es_pdf = doc
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
@@ -110,7 +138,8 @@ impl Nucleo {
         let (_, p) = leer(&f);
         p.vivas()
             .filter_map(|c| {
-                let pagina = c.ancla.pagina?;
+                // Las de un lienzo van en la escena, sin pagina.
+                let pagina = c.ancla.pagina.unwrap_or(0);
                 Some(PegatinaMac {
                     id: c.id.clone(),
                     tipo: c.tipo.nombre().into(),
@@ -149,7 +178,7 @@ impl Nucleo {
         cambiar(&f, |p| {
             id = p.poner(
                 Tipo::de_nombre(&tipo),
-                Ancla::pagina(pagina, x, y),
+                ancla(Path::new(&ruta), pagina, x, y),
                 &quien,
                 ahora(),
             );
@@ -200,7 +229,8 @@ impl Nucleo {
         y: f64,
     ) -> Result<bool, ErrorNucleo> {
         let f = fichero_de(self.ruta(), Path::new(&ruta));
-        cambiar(&f, |p| p.mover(&id, Ancla::pagina(pagina, x, y), ahora()))
+        let a = ancla(Path::new(&ruta), pagina, x, y);
+        cambiar(&f, |p| p.mover(&id, a, ahora()))
     }
 }
 
@@ -241,5 +271,37 @@ mod pruebas {
         assert!(n.quitar_pegatina(ruta.clone(), id).unwrap());
         assert!(n.pegatinas_del_documento(ruta).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn en_un_lienzo_suelto_va_en_la_escena_y_al_lado() {
+        let dir = std::env::temp_dir().join(format!(
+            "pindesk-mac-pegatinas-lienzo-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dibujo = dir.join("idea.excalidraw");
+        std::fs::write(&dibujo, b"{}").unwrap();
+        let n = crate::Nucleo::abrir(
+            dir.join("datos").to_string_lossy().into(),
+            "Mac de prueba".into(),
+        )
+        .unwrap();
+        let ruta = dibujo.to_string_lossy().to_string();
+        let id = n
+            .poner_pegatina(ruta.clone(), "nota".into(), 0, 120.0, -40.0)
+            .unwrap();
+        let t = std::fs::read_to_string(format!(
+            "{ruta}{}",
+            pindesk_comentarios::fichero::TERMINACION_SUELTA
+        ))
+        .unwrap();
+        assert!(t.contains("escena"), "{t}");
+        let p = n.pegatinas_del_documento(ruta.clone());
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].x, p[0].y), (120.0, -40.0));
+        assert!(n.mover_pegatina(ruta.clone(), id, 0, 5.0, 6.0).unwrap());
+        assert_eq!(n.pegatinas_del_documento(ruta)[0].x, 5.0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

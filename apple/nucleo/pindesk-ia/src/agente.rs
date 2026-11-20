@@ -190,6 +190,12 @@ pub struct Opciones<'a> {
     /// vuelta de planear elige entre ellas, y las que nombre se anaden a las
     /// del turno aunque la seleccion por palabras no las diera.
     pub ampliar: Option<&'a [Herramienta]>,
+    /// **De donde trae `mas_acciones` las que faltan** (17-nov-2026,
+    /// [`crate::mas_acciones`]): el catalogo ya filtrado por la app. Con
+    /// esto, el turno atiende `mas_acciones` y una llamada a una que existe
+    /// pero no se ofrecio la carga para la vuelta siguiente. `None`: lo que
+    /// se da es todo lo que hay.
+    pub mas: Option<&'a [Herramienta]>,
     /// **El camino rapido** (14-oct): con el «ahora» local, las ordenes
     /// simples («abre la galería», «apunta comprar pan mañana») se hacen sin
     /// preguntar al modelo ([`crate::rapido`]). `None`: siempre el modelo.
@@ -926,6 +932,10 @@ struct Estado {
     /// Cuantas veces mando la lista sin hacer nada mas en esa respuesta: no
     /// gastan vuelta hasta [`ACTUALIZAR_PASOS`].
     solo_pasos: usize,
+    /// **Las herramientas tras pedir mas** ([`crate::mas_acciones`]): desde
+    /// que el modelo llama a `mas_acciones`, las de cada vuelta (tambien en
+    /// el repaso y la revision). `None`: las del turno.
+    ampliadas: Option<Vec<Herramienta>>,
 }
 
 impl Default for Estado {
@@ -945,6 +955,7 @@ impl Default for Estado {
             empujones: 0,
             pasos: Vec::new(),
             solo_pasos: 0,
+            ampliadas: None,
         }
     }
 }
@@ -1185,13 +1196,14 @@ fn repasar(
 fn vueltas(
     motor: &dyn Motor,
     historial: &mut Vec<Mensaje>,
-    herramientas: &[Herramienta],
+    herramientas_del_turno: &[Herramienta],
     ejecutor: &mut dyn Ejecutor,
     opciones: &Opciones,
     crono: &mut Cronometro,
     est: &mut Estado,
     al_evento: &mut dyn FnMut(Evento) -> Seguir,
 ) -> Result<Option<String>, ErrorIa> {
+    let herramientas = herramientas_del_turno;
     let ojos = herramientas.iter().any(|h| h.nombre == crate::ojos::NOMBRE);
     // Los reintentos de ESTA tanda (la revision tiene los suyos).
     let mut reintentos = 0;
@@ -1213,6 +1225,14 @@ fn vueltas(
     let mut vuelta = 0;
     while vuelta < tope_vueltas {
         vuelta += 1;
+        // Las de esta vuelta: las del turno o, tras `mas_acciones`, las
+        // ampliadas; nunca mas de `mas_acciones::TOPE` (DeepSeek no admite mas).
+        let mut de_la_vuelta = est
+            .ampliadas
+            .clone()
+            .unwrap_or_else(|| herramientas_del_turno.to_vec());
+        crate::mas_acciones::topar(&mut de_la_vuelta, crate::mas_acciones::TOPE);
+        let herramientas = &de_la_vuelta[..];
         if recoger_entrantes(historial, opciones) == Some(true) {
             est.cortado = true;
             break;
@@ -1385,6 +1405,63 @@ fn vueltas(
                 continue;
             }
             solo_pasos_aqui = false;
+            // **`mas_acciones`** (17-nov-2026): trae las que faltan para la
+            // vuelta siguiente. Y una que existe pero no se le dio (la vio
+            // nombrada), igual: se carga y se le pide que la repita.
+            if let Some(todas) = opciones.mas {
+                let nombre = cruda.nombre.trim();
+                let pedidas = if nombre == crate::mas_acciones::NOMBRE {
+                    Some(crate::mas_acciones::pedidas(&cruda.argumentos))
+                } else if !herramientas.iter().any(|h| h.nombre == nombre)
+                    && todas.iter().any(|h| h.nombre == nombre)
+                {
+                    Some(vec![nombre.to_string()])
+                } else {
+                    None
+                };
+                if let Some(pedidas) = pedidas {
+                    let (mut lista, anadidas) =
+                        crate::mas_acciones::ampliar(herramientas, todas, &pedidas);
+                    if motor.catalogo_completo() {
+                        let nuevas: Vec<usize> = lista
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, h)| anadidas.contains(&h.nombre))
+                            .map(|(i, _)| i)
+                            .collect();
+                        for i in nuevas {
+                            crate::herramientas::para_la_nube(std::slice::from_mut(&mut lista[i]));
+                        }
+                    }
+                    let texto = if nombre != crate::mas_acciones::NOMBRE {
+                        format!(
+                            "ERROR: «{nombre}» no la tenías cargada; ya la tienes: vuelve a llamarla con sus parámetros."
+                        )
+                    } else if anadidas.is_empty() {
+                        "No hay más que traer: ya tienes todas las que se pueden usar aquí."
+                            .to_string()
+                    } else {
+                        format!(
+                            "Listo: en la vuelta siguiente tienes también {}.",
+                            anadidas.join(", ")
+                        )
+                    };
+                    tracing::info!(
+                        herramienta = nombre,
+                        nuevas = anadidas.len(),
+                        total = lista.len(),
+                        "asistente: mas herramientas"
+                    );
+                    est.ampliadas = Some(lista);
+                    al_evento(Evento::Resultado {
+                        nombre: crate::mas_acciones::NOMBRE.to_string(),
+                        ok: true,
+                        texto: cortar(&texto, 300),
+                    });
+                    huecos.push((cruda.id.clone(), Some(texto)));
+                    continue;
+                }
+            }
             // La memoria tampoco: es un almacen de ficheros, el mismo para
             // todos los modelos (`memoria.rs`).
             if let Some(m) = opciones
@@ -2402,6 +2479,63 @@ mod pruebas {
         let p = &local.recibido.lock().unwrap()[0];
         assert_eq!(p.max_tokens, tope_de_tokens(p));
         assert!(p.max_tokens < MAX_TOKENS_NUBE);
+    }
+
+    /// **`mas_acciones`** (17-nov-2026): la nube empieza con pocas; al
+    /// pedir mas, la vuelta siguiente lleva mas, y nunca pasan de 128. Una
+    /// que existe pero no se dio, se carga y se le pide que la repita.
+    #[test]
+    fn mas_acciones_trae_las_que_faltan_sin_pasar_de_128() {
+        use crate::mas_acciones::{NOMBRE, TOPE};
+        let todas = catalogo();
+        let base =
+            crate::seleccion::para_la_nube("apunta comprar pan mañana", false, false, &todas);
+        assert!(base.iter().any(|h| h.nombre == NOMBRE));
+        assert!(
+            !base
+                .iter()
+                .any(|h| h.nombre == crate::herramientas::DIBUJAR)
+        );
+        let nube = Nube(MotorGuionado::nuevo(vec![
+            Respuesta::de_llamada(NOMBRE, "{}"),
+            Respuesta::de_llamada(crate::herramientas::GRAFICA, "{}"),
+            Respuesta::de_texto("Listo."),
+        ]));
+        let o = Opciones {
+            mas: Some(&todas),
+            ..Default::default()
+        };
+        let mut h = vec![
+            Mensaje::sistema(instrucciones()),
+            Mensaje::usuario("apunta comprar pan mañana"),
+        ];
+        let mut ej = Apunta::default();
+        turno_con(&nube, &mut h, &base, &mut ej, &o, &mut |_| Seguir::Si).unwrap();
+        let recibido = nube.0.recibido.lock().unwrap();
+        assert!(recibido.len() >= 2);
+        for p in recibido.iter() {
+            assert!(p.herramientas.len() <= TOPE, "{}", p.herramientas.len());
+        }
+        assert!(recibido[1].herramientas.len() > recibido[0].herramientas.len());
+        assert!(
+            recibido[1]
+                .herramientas
+                .iter()
+                .any(|x| x.nombre == crate::herramientas::DIBUJAR)
+        );
+        // Negativo: sin `mas`, lo que se da es todo y no se amplia.
+        drop(recibido);
+        let nube = Nube(MotorGuionado::nuevo(vec![
+            Respuesta::de_llamada(NOMBRE, "{}"),
+            Respuesta::de_texto("Listo."),
+        ]));
+        let mut h = vec![Mensaje::sistema(instrucciones()), Mensaje::usuario("hola")];
+        turno(&nube, &mut h, &base, &mut ej, &mut |_| Seguir::Si).unwrap();
+        let r = nube.0.recibido.lock().unwrap();
+        assert_eq!(
+            r[0].herramientas.len(),
+            r.last().unwrap().herramientas.len()
+        );
     }
 
     /// **Crear un plano en mm**: la llamada llega al ejecutor sin sanear

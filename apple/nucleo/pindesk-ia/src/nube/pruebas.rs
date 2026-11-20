@@ -760,6 +760,227 @@ fn deepseek_503_y_luego_bien() {
     assert_eq!(r.texto, "ya");
 }
 
+// --- DeepSeek ve imagenes (Android `VisionDeDeepSeekTest`, el respaldo) -----
+
+const RECHAZO_DE_IMAGEN: &str = r#"{"error":{"message":"Failed to deserialize the JSON body: messages[3].content: unknown variant `image_url`, expected `text`","type":"invalid_request_error"}}"#;
+
+fn visto() -> Falsa {
+    guion_deepseek(vec![d_trozo(json!({"content": "Visto."}), Some("stop"))])
+}
+
+/// Un turno que ya miro la pantalla: la captura va en el resultado.
+fn turno_con_captura() -> Peticion {
+    let mut a = Mensaje::texto(crate::motor::Rol::Asistente, "");
+    a.llamadas = vec![crate::motor::LlamadaCruda {
+        id: "c1".into(),
+        nombre: "ver_pantalla".into(),
+        argumentos: "{}".into(),
+    }];
+    Peticion::nueva(vec![
+        Mensaje::sistema("sistema"),
+        Mensaje::usuario("¿qué ves?"),
+        a,
+        Mensaje::resultado_con_imagen("c1", "Captura (460×1024 px).", vec![9, 8, 7], "image/jpeg"),
+    ])
+}
+
+fn imagenes_en(v: &Value) -> usize {
+    v.to_string().matches("data:image/").count()
+}
+
+/// El escalon de todo el proceso, de una prueba en una y al primero.
+fn con_la_vision_de_serie() -> std::sync::MutexGuard<'static, ()> {
+    let g = vision::PRUEBAS.lock().unwrap_or_else(|e| e.into_inner());
+    vision::reiniciar();
+    g
+}
+
+#[test]
+fn deepseek_ve_la_captura_en_el_resultado_y_el_flash_dice_que_ve() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor("/chat/completions", vec![visto()]);
+    let m = deepseek(&s.url);
+    assert!(m.ve_imagenes());
+    assert!(!m.fuerte().ve_imagenes(), "V4 Pro no ve");
+    m.completar(&turno_con_captura(), &mut |_| Seguir::Si)
+        .unwrap();
+    let rec = s.recibidas.lock().unwrap();
+    let tool = rec[0].cuerpo["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["role"] == "tool")
+        .unwrap()
+        .clone();
+    assert_eq!(tool["content"][1]["type"], "image_url");
+    assert!(
+        tool["content"][1]["image_url"]["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/jpeg;base64,")
+    );
+    assert_eq!(imagenes_en(&rec[0].cuerpo), 1);
+}
+
+#[test]
+fn deepseek_si_rechaza_la_imagen_del_resultado_prueba_en_el_usuario_y_luego_sin_ella() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor(
+        "/chat/completions",
+        vec![
+            crudo(400, RECHAZO_DE_IMAGEN),
+            crudo(400, RECHAZO_DE_IMAGEN),
+            visto(),
+        ],
+    );
+    let m = deepseek(&s.url);
+    let r = m
+        .completar(&turno_con_captura(), &mut |_| Seguir::Si)
+        .unwrap();
+    assert_eq!(r.texto, "Visto.");
+    let rec = s.recibidas.lock().unwrap().clone();
+    assert_eq!(rec.len(), 3);
+    assert_eq!(imagenes_en(&rec[0].cuerpo), 1);
+    let ultimo = rec[1].cuerpo["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(ultimo["role"], "user");
+    assert_eq!(imagenes_en(&ultimo), 1);
+    assert!(!rec[2].cuerpo.to_string().contains("image_url"));
+    // Se recuerda: el flash ya no dice que ve (la pildora vuelve al OCR).
+    assert_eq!(vision::actual(), vision::Vision::Sin);
+    assert!(!m.ve_imagenes());
+    let otra = servidor("/chat/completions", vec![visto()]);
+    deepseek(&otra.url)
+        .completar(&turno_con_captura(), &mut |_| Seguir::Si)
+        .unwrap();
+    assert!(
+        !otra.recibidas.lock().unwrap()[0]
+            .cuerpo
+            .to_string()
+            .contains("image_url")
+    );
+    vision::reiniciar();
+}
+
+#[test]
+fn deepseek_si_basta_en_el_usuario_se_queda_ahi() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor(
+        "/chat/completions",
+        vec![crudo(400, RECHAZO_DE_IMAGEN), visto()],
+    );
+    deepseek(&s.url)
+        .completar(&turno_con_captura(), &mut |_| Seguir::Si)
+        .unwrap();
+    assert_eq!(s.recibidas.lock().unwrap().len(), 2);
+    assert_eq!(vision::actual(), vision::Vision::EnElUsuario);
+    assert!(vision::ve());
+    vision::reiniciar();
+}
+
+#[test]
+fn deepseek_la_foto_del_usuario_rechazada_va_sin_ella_directamente() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor(
+        "/chat/completions",
+        vec![
+            crudo(
+                400,
+                r#"{"error":{"message":"This model does not support image input"}}"#,
+            ),
+            visto(),
+        ],
+    );
+    let p = Peticion::nueva(vec![
+        Mensaje::sistema("s"),
+        Mensaje::usuario_con_imagen("¿qué es?", vec![1, 2, 3], "image/jpeg"),
+    ]);
+    deepseek(&s.url).completar(&p, &mut |_| Seguir::Si).unwrap();
+    let rec = s.recibidas.lock().unwrap();
+    assert_eq!(rec.len(), 2);
+    assert!(rec[1].cuerpo.to_string().contains(vision::SIN_IMAGEN));
+    assert_eq!(vision::actual(), vision::Vision::Sin);
+    vision::reiniciar();
+}
+
+#[test]
+fn deepseek_otro_400_no_toca_la_vision() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor(
+        "/chat/completions",
+        vec![crudo(400, r#"{"error":{"message":"Invalid tool_choice"}}"#)],
+    );
+    assert!(
+        deepseek(&s.url)
+            .completar(&turno_con_captura(), &mut |_| Seguir::Si)
+            .is_err()
+    );
+    assert_eq!(s.recibidas.lock().unwrap().len(), 1);
+    assert_eq!(vision::actual(), vision::Vision::EnLaHerramienta);
+    // Ni un 400 que habla de imagenes si la peticion no llevaba ninguna.
+    let sin = servidor("/chat/completions", vec![crudo(400, RECHAZO_DE_IMAGEN)]);
+    assert!(
+        deepseek(&sin.url)
+            .completar(&Peticion::nueva(historial("hola")), &mut |_| Seguir::Si)
+            .is_err()
+    );
+    assert_eq!(sin.recibidas.lock().unwrap().len(), 1);
+    assert_eq!(vision::actual(), vision::Vision::EnLaHerramienta);
+}
+
+#[test]
+fn deepseek_otro_modelo_como_antes_sin_la_imagen_del_resultado() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor("/chat/completions", vec![visto()]);
+    deepseek(&s.url)
+        .fuerte()
+        .completar(&turno_con_captura(), &mut |_| Seguir::Si)
+        .unwrap();
+    let rec = s.recibidas.lock().unwrap();
+    assert_eq!(rec[0].cuerpo["model"], deepseek::MODELO_PRO);
+    assert!(!rec[0].cuerpo.to_string().contains("image_url"));
+    assert_eq!(vision::actual(), vision::Vision::EnLaHerramienta);
+}
+
+/// **Ligero** (la pildora): en el turno siguiente la captura de antes ya no
+/// va; solo la nueva.
+#[test]
+fn deepseek_la_pildora_solo_manda_la_ultima_captura() {
+    let _g = con_la_vision_de_serie();
+    let s = servidor("/chat/completions", vec![visto(), visto()]);
+    let mut p = turno_con_captura();
+    p.mensajes
+        .push(Mensaje::texto(crate::motor::Rol::Asistente, "Un plano."));
+    p.mensajes.push(Mensaje::usuario("¿y ahora?"));
+    let mut a = Mensaje::texto(crate::motor::Rol::Asistente, "");
+    a.llamadas = vec![crate::motor::LlamadaCruda {
+        id: "c2".into(),
+        nombre: "ver_pantalla".into(),
+        argumentos: "{}".into(),
+    }];
+    p.mensajes.push(a);
+    p.mensajes.push(Mensaje::resultado_con_imagen(
+        "c2",
+        "Otra captura.",
+        vec![4, 5, 6],
+        "image/jpeg",
+    ));
+    deepseek(&s.url)
+        .solo_la_ultima_imagen()
+        .completar(&p, &mut |_| Seguir::Si)
+        .unwrap();
+    deepseek(&s.url).completar(&p, &mut |_| Seguir::Si).unwrap();
+    let rec = s.recibidas.lock().unwrap();
+    assert_eq!(imagenes_en(&rec[0].cuerpo), 1);
+    assert!(rec[0].cuerpo.to_string().contains(vision::IMAGEN_ANTERIOR));
+    // El chat las manda todas.
+    assert_eq!(imagenes_en(&rec[1].cuerpo), 2);
+}
+
 // ===========================================================================
 // Probar la clave, respaldo y sin red
 

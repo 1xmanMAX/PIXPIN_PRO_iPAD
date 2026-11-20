@@ -22,6 +22,11 @@ import UIKit
 @MainActor
 final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
     weak var vistaPDF: PDFView?
+    /// Otro visor (el lienzo, el plano; Mac 8a26e9d): de una pegatina a esta
+    /// capa y de un punto de esta capa al sitio (pagina, x, y) en sus
+    /// unidades. Sin ellos, las cuentas son las del PDF.
+    var ubicar: ((PegatinaMac) -> CGPoint?)?
+    var situar: ((CGPoint) -> (pagina: UInt32, x: Double, y: Double)?)?
     var nucleo: Nucleo?
     /// La ruta del documento ahora.
     var ruta: (() -> String)?
@@ -96,6 +101,7 @@ final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMen
 
     /// El centro de la pegatina en esta capa.
     private func centro(_ p: PegatinaMac) -> CGPoint? {
+        if let ubicar { return ubicar(p) }
         guard let v = vistaPDF, let doc = v.document, Int(p.pagina) < doc.pageCount,
               let hoja = doc.page(at: Int(p.pagina)), let docView = v.documentView else { return nil }
         let caja = hoja.bounds(for: v.displayBox)
@@ -107,6 +113,7 @@ final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMen
 
     /// La hoja y el punto (puntos, y hacia abajo) bajo `punto` de esta capa.
     private func sitio(_ punto: CGPoint) -> (pagina: UInt32, x: Double, y: Double)? {
+        if let situar { return situar(punto) }
         guard let v = vistaPDF, let doc = v.document, let docView = v.documentView else { return nil }
         let enVista = v.convert(convert(punto, to: docView), from: docView)
         guard let hoja = v.page(for: enVista, nearest: true) else { return nil }
@@ -405,5 +412,36 @@ extension UIColor {
     convenience init(rgb: UInt32) {
         self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
                   blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
+}
+
+/// **💬 en la barra de un visor** (el lienzo y el plano; Mac 8a26e9d, alli
+/// con el clic derecho): el tipo y el siguiente toque la pega.
+struct BotonPegatinas: View {
+    let capa: CapaPegatinasIPad
+    @State private var porPoner: String?
+
+    var body: some View {
+        Menu {
+            ForEach(CapaPegatinasIPad.tipos, id: \.0) { t in
+                Button("\(t.1) \(Lengua.t(t.2))") {
+                    Disponible.siSePuede(Disponible.comentarios) { elegir(t.0) }
+                }
+            }
+            if porPoner != nil {
+                Button(Lengua.t("clave-cancelar"), role: .cancel) { elegir(nil) }
+            }
+        } label: {
+            Image(systemName: porPoner == nil ? "text.bubble" : "text.bubble.fill")
+        }
+        .help(Lengua.t("comentario-tipo-nota"))
+        .opacity(Disponible.ve(Disponible.comentarios) ? 1 : 0)
+        .disabled(!Disponible.ve(Disponible.comentarios))
+    }
+
+    private func elegir(_ t: String?) {
+        porPoner = t
+        capa.porPoner = t
+        capa.alPoner = { porPoner = nil }
     }
 }

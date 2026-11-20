@@ -80,7 +80,13 @@ impl OrejaDeLlamada {
 
     /// **Audio nuevo** (16 kHz, mono) que acaba en `ahora_ms`. `ia_hablando`:
     /// suena su voz; `interrumpible`: se la puede cortar.
-    pub fn trozo(&self, pcm: Vec<i16>, ahora_ms: i64, ia_hablando: bool, interrumpible: bool) -> Vec<EventoDeOreja> {
+    pub fn trozo(
+        &self,
+        pcm: Vec<i16>,
+        ahora_ms: i64,
+        ia_hablando: bool,
+        interrumpible: bool,
+    ) -> Vec<EventoDeOreja> {
         let mut o = self.oreja.lock().unwrap_or_else(|e| e.into_inner());
         o.trozo(&pcm, ahora_ms, ia_hablando, interrumpible)
             .into_iter()
@@ -88,7 +94,9 @@ impl OrejaDeLlamada {
                 Oido::Empieza => Some(EventoDeOreja::Empieza),
                 Oido::Pausa { .. } => Some(EventoDeOreja::Pausa),
                 Oido::Sigue => Some(EventoDeOreja::Sigue),
-                Oido::Frase { audio, ms_de_voz, .. } => Some(EventoDeOreja::Frase {
+                Oido::Frase {
+                    audio, ms_de_voz, ..
+                } => Some(EventoDeOreja::Frase {
                     wav: pindesk_voz::llamada::oido::wav_16k(&audio),
                     ms_de_voz,
                 }),
@@ -126,16 +134,31 @@ pub struct LlamadaIa {
 
 fn grupo_nuevo() -> String {
     let b = pindesk_ia::conexiones::oauth::aleatorio(10);
-    format!("llamada-{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>())
+    format!(
+        "llamada-{}",
+        b.iter().map(|x| format!("{x:02x}")).collect::<String>()
+    )
 }
 
 /// La fecha y la hora locales en palabras sencillas.
 fn ahora_en_palabras(local_ms: i64) -> String {
     let m = Momento::de_ms_locales(local_ms);
     let (y, mes, d) = fechas::fecha_de(m.dia);
-    const DIAS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+    const DIAS: [&str; 7] = [
+        "lunes",
+        "martes",
+        "miércoles",
+        "jueves",
+        "viernes",
+        "sábado",
+        "domingo",
+    ];
     let dia = DIAS[fechas::dia_de_la_semana(m.dia) as usize % 7];
-    format!("{dia} {y}-{mes:02}-{d:02}, {:02}:{:02}", m.minuto / 60, m.minuto % 60)
+    format!(
+        "{dia} {y}-{mes:02}-{d:02}, {:02}:{:02}",
+        m.minuto / 60,
+        m.minuto % 60
+    )
 }
 
 /// El almacen de la memoria del asistente (el chat «Asistente», la que
@@ -143,7 +166,8 @@ fn ahora_en_palabras(local_ms: i64) -> String {
 fn almacen_de_memoria(nucleo: &Nucleo) -> Option<Arc<dyn Almacen>> {
     let aparato = nucleo.identidad().ok()?.yo.codigo();
     let (proyecto, carpeta) =
-        crate::automatizaciones::chat_del_asistente(nucleo.ruta(), &aparato, crate::ahora_ms()).ok()?;
+        crate::automatizaciones::chat_del_asistente(nucleo.ruta(), &aparato, crate::ahora_ms())
+            .ok()?;
     Some(Arc::new(crate::asistente::memoria::AlmacenQueViaja::nuevo(
         nucleo.ruta(),
         &proyecto,
@@ -179,10 +203,18 @@ impl Nucleo {
         desfase_ms: i64,
     ) -> Result<Arc<LlamadaIa>, ErrorNucleo> {
         let p = crate::asistente::turno::eleccion_publica(&ajustes.motor);
-        let clave = claves::leer(p).ok_or_else(|| ErrorNucleo::Asistente {
-            detalle: format!("Falta la clave de {}", p.nombre()),
-        })?;
-        let rapido: Arc<dyn Motor> = Arc::new(MotorNube::nuevo(p, clave).ligero());
+        let rapido: Arc<dyn Motor> = match claves::leer(p) {
+            Some(clave) => Arc::new(MotorNube::nuevo(p, clave).ligero()),
+            // Sin clave propia, con la cuenta: por el servidor de PinDesk
+            // (Windows `llamada_con_ia.rs`).
+            None => Arc::new(
+                crate::cuenta::motor_por_el_servidor()
+                    .ok_or_else(|| ErrorNucleo::Asistente {
+                        detalle: format!("Falta la clave de {}", p.nombre()),
+                    })?
+                    .ligero(),
+            ),
+        };
         let fuente = FuenteDelMac {
             nucleo: Arc::clone(&self),
             desfase_ms,
@@ -192,6 +224,7 @@ impl Nucleo {
         filtro.insert("estado".into(), Value::from("pendientes"));
         let pendientes = pindesk_ia::tareas::consultar(&filtro, &fuente).ok();
         let datos = Datos {
+            segundo_idioma: None,
             nombre: nombre.clone(),
             recado,
             pendientes,
@@ -215,7 +248,8 @@ impl Nucleo {
                 desfase_ms,
                 ahora: Momento::de_ms_locales(crate::ahora_ms() + desfase_ms),
             };
-            pindesk_ia::tareas::consultar(&filtro, &fuente).unwrap_or_else(|e| format!("ERROR: {e}"))
+            pindesk_ia::tareas::consultar(&filtro, &fuente)
+                .unwrap_or_else(|e| format!("ERROR: {e}"))
         });
         let ia = LlamadaConIa::con_herramientas(datos, ll::herramientas_de_mirar(), mirar)
             .con_frases(&adios, &repite);
@@ -237,11 +271,16 @@ impl LlamadaIa {
     pub fn contestar(&self, frases: Arc<dyn FrasesDeLlamada>) -> Result<(), ErrorNucleo> {
         let f = Arc::clone(&frases);
         self.ia
-            .contestar_con(self.rapido.as_ref(), &mut || {}, &mut || f.mirando(), &mut |t| {
-                frases.frase(t.to_string())
-            })
+            .contestar_con(
+                self.rapido.as_ref(),
+                &mut || {},
+                &mut || f.mirando(),
+                &mut |t| frases.frase(t.to_string()),
+            )
             .map(|_| ())
-            .map_err(|e| ErrorNucleo::Asistente { detalle: e.to_string() })
+            .map_err(|e| ErrorNucleo::Asistente {
+                detalle: e.to_string(),
+            })
     }
 
     /// Lo que dijo el usuario (ya en texto).
@@ -306,7 +345,12 @@ impl LlamadaIa {
         }
         let _ = self.desfase_ms;
         let acciones = al_colgar::decidir(&turnos, analisis.as_ref())?;
-        Some(al_colgar::pedido(&self.nombre, segundos, &acciones, &turnos))
+        Some(al_colgar::pedido(
+            &self.nombre,
+            segundos,
+            &acciones,
+            &turnos,
+        ))
     }
 }
 
@@ -324,12 +368,19 @@ mod pruebas {
             ms += 20;
             eventos.extend(o.trozo(vec![0i16; 320], ms, false, false));
         }
-        assert!(!eventos.iter().any(|e| matches!(e, EventoDeOreja::Frase { .. })));
+        assert!(
+            !eventos
+                .iter()
+                .any(|e| matches!(e, EventoDeOreja::Frase { .. }))
+        );
         // Un tono de voz de un segundo y luego silencio: una frase.
         for k in 0..60 {
             ms += 20;
             let t: Vec<i16> = (0..320)
-                .map(|i| ((((k * 320 + i) as f64) * 2.0 * std::f64::consts::PI * 220.0 / 16_000.0).sin() * 8000.0) as i16)
+                .map(|i| {
+                    ((((k * 320 + i) as f64) * 2.0 * std::f64::consts::PI * 220.0 / 16_000.0).sin()
+                        * 8000.0) as i16
+                })
                 .collect();
             eventos.extend(o.trozo(t, ms, false, false));
         }

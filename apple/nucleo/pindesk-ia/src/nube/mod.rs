@@ -39,6 +39,7 @@ pub mod claves;
 pub mod deepseek;
 pub mod http;
 pub mod instrucciones;
+pub mod vision;
 
 #[cfg(test)]
 mod pruebas;
@@ -348,6 +349,10 @@ pub struct MotorNube {
     /// `x-pindesk-grupo` y solo la primera del grupo gasta cupo. Con una
     /// clave propia no se manda.
     grupo: Option<String>,
+    /// **Solo las imagenes de lo ultimo mirado** (DeepSeek, la pildora;
+    /// Android `sistemaPropio`): las vueltas siguientes no vuelven a mandar
+    /// las capturas de antes ([`vision::con_imagen`]).
+    solo_la_ultima_imagen: bool,
 }
 
 /// A quien avisar del modelo que contesto ([`MotorNube::al_servir`]).
@@ -447,6 +452,7 @@ impl MotorNube {
             servido: Mutex::new(None),
             al_servir: None,
             grupo: None,
+            solo_la_ultima_imagen: false,
         }
     }
 
@@ -549,8 +555,20 @@ impl MotorNube {
         self
     }
 
+    /// **Ligero con las imagenes** (DeepSeek, la pildora): solo van las de lo
+    /// ultimo mirado; las de antes, una nota ([`vision::IMAGEN_ANTERIOR`]).
+    pub fn solo_la_ultima_imagen(mut self) -> MotorNube {
+        self.solo_la_ultima_imagen = true;
+        self
+    }
+
     pub fn proveedor(&self) -> Proveedor {
         self.proveedor
+    }
+
+    /// Si es el flash de DeepSeek (el que ve; V4 Pro no).
+    fn es_el_flash(&self) -> bool {
+        self.proveedor == Proveedor::DeepSeek && self.modelo.is_none_or(|m| m == deepseek::MODELO)
     }
 
     /// El modelo fuerte del mismo proveedor: Sonnet con Claude, V4 Pro con
@@ -582,6 +600,7 @@ impl MotorNube {
             servido: Mutex::new(None),
             al_servir: self.al_servir.clone(),
             grupo: self.grupo.clone(),
+            solo_la_ultima_imagen: self.solo_la_ultima_imagen,
         }
     }
 
@@ -622,7 +641,21 @@ impl MotorNube {
             Proveedor::Claude => {
                 claude::cuerpo_con(p, &memoria, max, modelo, esfuerzo, pensar && !self.ligero)
             }
-            Proveedor::DeepSeek => deepseek::cuerpo(p, &memoria, pensar, max),
+            Proveedor::DeepSeek if self.es_el_flash() => deepseek::cuerpo_con(
+                p,
+                &memoria,
+                pensar,
+                max,
+                vision::actual(),
+                self.solo_la_ultima_imagen,
+            ),
+            // Otro modelo de DeepSeek (V4 Pro): como antes de la vision del
+            // flash, los resultados de herramienta solo con su texto.
+            Proveedor::DeepSeek => {
+                let mut solo_texto = p.clone();
+                solo_texto.mensajes = vision::sin_las_de_los_resultados(&p.mensajes);
+                deepseek::cuerpo_con(&solo_texto, &memoria, pensar, max, vision::actual(), false)
+            }
         };
         if self.proveedor == Proveedor::Claude && !web_disponible() {
             sin_la_web(&mut c);
@@ -657,6 +690,14 @@ impl MotorNube {
         al_trozo: &mut dyn FnMut(&Trozo) -> Seguir,
         emitido: &mut bool,
     ) -> Result<Respuesta, Intento> {
+        // El escalon de las imagenes de DeepSeek con que va, y si lleva alguna
+        // (solo el flash baja de escalon si las rechaza).
+        let escalon = vision::actual();
+        let imagenes = if self.es_el_flash() && escalon != vision::Vision::Sin {
+            vision::imagenes(&p.mensajes, self.solo_la_ultima_imagen)
+        } else {
+            (false, false)
+        };
         let json = self.cuerpo(p);
         let cuerpo = serde_json::to_vec(&json)
             .map_err(|e| Intento::Fallo(ErrorIa::Protocolo(e.to_string())))?;
@@ -693,7 +734,7 @@ impl MotorNube {
                         Seguir::Parar
                     }
                 });
-                let cortado = self.resultado_http(r)?;
+                let cortado = self.resultado_http(r, escalon, imagenes)?;
                 if let Some(e) = roto {
                     return Err(Intento::Fallo(e));
                 }
@@ -793,7 +834,7 @@ impl MotorNube {
                         Seguir::Parar
                     }
                 });
-                let cortado = self.resultado_http(r)?;
+                let cortado = self.resultado_http(r, escalon, imagenes)?;
                 if let Some(e) = roto {
                     tracing::warn!(%e, "asistente: error a mitad del flujo");
                     let error = self.nube(format!(
@@ -824,8 +865,15 @@ impl MotorNube {
         }
     }
 
-    /// Lo que dijo la capa HTTP, ya como intento.
-    fn resultado_http(&self, r: Result<bool, http::Fallo>) -> Result<bool, Intento> {
+    /// Lo que dijo la capa HTTP, ya como intento. `escalon` e `imagenes` (si
+    /// la peticion llevaba imagenes, y si alguna en un resultado): para que
+    /// un 400 de DeepSeek que las rechaza baje un escalon y se repita.
+    fn resultado_http(
+        &self,
+        r: Result<bool, http::Fallo>,
+        escalon: vision::Vision,
+        imagenes: (bool, bool),
+    ) -> Result<bool, Intento> {
         let n = self.proveedor.nombre();
         // El puntito del estado de las IA: lo que contesto el servidor.
         avisar(self.proveedor, desenlace(&r));
@@ -855,6 +903,26 @@ impl MotorNube {
                     tracing::warn!(
                         motivo = %motivo_del_rechazo(&cuerpo),
                         "asistente: la cuenta de {n} no tiene la web activada; se sigue sin la web"
+                    );
+                    return Err(Intento::Cambiar(
+                        self.nube(clasificar(self.proveedor, codigo, &cuerpo).0),
+                    ));
+                }
+                // **DeepSeek no admitio las imagenes** (Android `0ed8ffc8`):
+                // con las de un resultado, primero en un mensaje del usuario;
+                // si no, sin ellas (y lo que se mira vuelve al OCR). Se
+                // recuerda mientras dure la app.
+                if codigo == 400
+                    && self.proveedor == Proveedor::DeepSeek
+                    && imagenes.0
+                    && vision::imagen_rechazada(&cuerpo)
+                {
+                    let queda = vision::bajar_a(escalon.siguiente(imagenes.1));
+                    tracing::warn!(
+                        ?escalon,
+                        ?queda,
+                        motivo = %motivo_del_rechazo(&cuerpo),
+                        "asistente: {n} no admitio las imagenes; se sigue con menos"
                     );
                     return Err(Intento::Cambiar(
                         self.nube(clasificar(self.proveedor, codigo, &cuerpo).0),
@@ -907,9 +975,14 @@ impl Motor for MotorNube {
     }
 
     /// Claude Haiku 5.5, Sonnet y DeepSeek V4.1 Flash ven imagenes;
-    /// DeepSeek V4 Pro (el jefe con DeepSeek) no.
+    /// DeepSeek V4 Pro (el jefe con DeepSeek) no. El flash, mientras su API
+    /// las admita ([`vision::ve`]): si las rechazo, lo que se mira va en
+    /// texto (OCR y datos).
     fn ve_imagenes(&self) -> bool {
-        self.modelo != Some(deepseek::MODELO_PRO)
+        match self.proveedor {
+            Proveedor::Claude => true,
+            Proveedor::DeepSeek => self.es_el_flash() && vision::ve(),
+        }
     }
 
     fn completar(
@@ -931,7 +1004,9 @@ impl Motor for MotorNube {
                 Ok(r) => return Ok(r),
                 Err(Intento::Fallo(e)) => return Err(e),
                 Err(Intento::Cambiar(e)) => {
-                    if emitido || cambios >= 2 {
+                    // Hasta tres: sin la web o sin pensar, y los dos escalones
+                    // de las imagenes de DeepSeek.
+                    if emitido || cambios >= 3 {
                         return Err(e);
                     }
                     cambios += 1;

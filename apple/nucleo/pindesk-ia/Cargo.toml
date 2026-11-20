@@ -57,6 +57,9 @@ pindesk-notas = { package = "pindesk-docs", path = "../pindesk-docs" }
 # Leer el SVG de las ilustraciones (`svg.rs`). Ya esta en el arbol por
 # pindesk-bim; no carga DTD ni entidades (nada de bombas de XML).
 roxmltree = "0.20"
+# Quitar los diacriticos de cualquier idioma al normalizar (`acciones::normalizar`),
+# tambien en NFD. Ya estaba en el arbol; Rust puro.
+unicode-normalization = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 # Bajar por HTTPS con WinHTTP (lo que ya trae Windows): se reutiliza el de la

@@ -86,6 +86,9 @@ public final class Disponible: ObservableObject {
         arrancado = true
         CuentaDePinDesk.arrancarUnaVez()
         CuentaDePinDesk.compartida.vigilar()
+        // Con servidor y sin haber entrado en este aparato: entrar primero
+        // (Mac a0e3c6a, como Windows y Android).
+        EntrarAlAbrir.siHaceFalta()
         // Lo que se ve cambia con lo que llega de la cuenta.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
             MainActor.assumeIsolated {

@@ -308,6 +308,125 @@ pub fn al_panicar(info: &std::panic::PanicHookInfo<'_>, version: &str) -> String
     texto
 }
 
+/// La carpeta de [`instalar`], si se puso.
+pub fn carpeta() -> Option<PathBuf> {
+    estado().carpeta.clone()
+}
+
+/// **El informe de un cuelgue** (15-nov-2026): la interfaz lleva `ms` sin
+/// atender mensajes. Lleva el rastro y, si se pudo hacer, el volcado de
+/// memoria. Lo guarda en la carpeta de [`instalar`] y devuelve el texto.
+pub fn al_colgarse(version: &str, ms: u64, volcado: Option<&Path>) -> String {
+    let d = Datos {
+        version: version.to_string(),
+        cuando_ms: ahora_ms(),
+        mensaje: format!(
+            "PinDesk dejo de responder: la ventana principal lleva {} s sin atender",
+            ms / 1000
+        ),
+        donde: None,
+        hilo: "principal (visto desde el vigia)".to_string(),
+        seccion: seccion(),
+        pasos: pasos(),
+        traza: volcado
+            .map(|v| format!("Volcado de memoria: {}", v.display()))
+            .unwrap_or_default(),
+    };
+    let texto = redactar(&d);
+    if let Some(c) = carpeta() {
+        let _ = guardar(&c, &texto);
+    }
+    texto
+}
+
+/// **El informe de un fallo nativo** (una excepcion de Windows que nadie
+/// atendio: acceso a memoria no valida, pila desbordada...). `codigo` es el
+/// de la excepcion y `direccion` donde salto.
+pub fn al_reventar(
+    version: &str,
+    codigo: u32,
+    direccion: usize,
+    hilo: &str,
+    volcado: Option<&Path>,
+) -> String {
+    let d = Datos {
+        version: version.to_string(),
+        cuando_ms: ahora_ms(),
+        mensaje: format!(
+            "fallo nativo 0x{codigo:08X} ({}) en 0x{direccion:X}",
+            nombre_de_excepcion(codigo)
+        ),
+        donde: None,
+        hilo: hilo.to_string(),
+        seccion: seccion(),
+        pasos: pasos(),
+        traza: volcado
+            .map(|v| format!("Volcado de memoria: {}", v.display()))
+            .unwrap_or_default(),
+    };
+    let texto = redactar(&d);
+    if let Some(c) = carpeta() {
+        let _ = guardar(&c, &texto);
+    }
+    texto
+}
+
+/// Lo que es cada excepcion de Windows, dicho para el informe.
+pub fn nombre_de_excepcion(codigo: u32) -> &'static str {
+    match codigo {
+        0xC000_0005 => "acceso a memoria no valida",
+        0xC000_00FD => "pila desbordada",
+        0xC000_0409 => "comprobacion de pila o cierre rapido",
+        0xC000_001D => "instruccion no valida",
+        0xC000_0094 => "division entera por cero",
+        0xC000_0374 => "monton danado",
+        0xC000_0006 => "fallo de pagina al leer",
+        0x8000_0003 => "punto de parada",
+        _ => "excepcion de Windows",
+    }
+}
+
+/// Prefijo de los volcados de memoria (`*.dmp`) en la carpeta del informe.
+pub const PREFIJO_VOLCADO: &str = "volcado-";
+/// Cuantos volcados se guardan: pesan megas, y para entender un fallo basta
+/// con los ultimos.
+pub const VOLCADOS: usize = 3;
+
+/// **Los volcados que sobran** de `nombres` (los de la carpeta): de los que
+/// empiezan por [`PREFIJO_VOLCADO`] y acaban en `.dmp`, todos menos los
+/// [`VOLCADOS`] ultimos (el nombre lleva la hora, asi que ordenar por nombre
+/// es ordenar por fecha). Lo demas no se toca.
+pub fn volcados_que_sobran(nombres: &[String]) -> Vec<String> {
+    let mut v: Vec<&String> = nombres
+        .iter()
+        .filter(|n| n.starts_with(PREFIJO_VOLCADO) && n.ends_with(".dmp"))
+        .collect();
+    v.sort();
+    let sobran = v.len().saturating_sub(VOLCADOS);
+    v.into_iter().take(sobran).cloned().collect()
+}
+
+/// El nombre de un volcado nuevo: `volcado-AAAAMMDD-hhmmss-<que>.dmp` (la
+/// hora delante, para que el orden por nombre sea el de las fechas).
+pub fn nombre_de_volcado(que: &str, ms: u128) -> String {
+    let s = sello(ms);
+    let limpio: String = s
+        .trim_end_matches(" UTC")
+        .chars()
+        .filter_map(|c| match c {
+            '0'..='9' => Some(c),
+            ' ' => Some('-'),
+            _ => None,
+        })
+        .collect();
+    format!("{PREFIJO_VOLCADO}{limpio}-{que}.dmp")
+}
+
+/// La hora de ahora en ms (para [`nombre_de_volcado`]).
+pub fn ahora() -> u128 {
+    ahora_ms()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -404,6 +523,58 @@ mod pruebas {
         // Caso negativo: con un informe de panico pendiente no se duplica.
         assert!(!recoger_cierre_sin_traza(&c, "0.20.0"));
         let _ = fs::remove_dir_all(&c);
+    }
+
+    #[test]
+    fn un_cuelgue_y_un_fallo_nativo_dicen_que_paso_y_donde_esta_el_volcado() {
+        let c = carpeta("cuelgue");
+        instalar(&c);
+        paso("captura: congelar monitor 1");
+        let t = al_colgarse("0.22.1", 7_400, Some(Path::new("C:\\r\\volcado-x.dmp")));
+        assert!(t.contains("dejo de responder"));
+        assert!(t.contains("7 s"));
+        assert!(t.contains("captura: congelar monitor 1"));
+        assert!(t.contains("volcado-x.dmp"));
+        assert!(pendiente(&c).is_some());
+        let n = al_reventar("0.22.1", 0xC000_0005, 0x7FF6_1234, "principal", None);
+        assert!(n.contains("0xC0000005"));
+        assert!(n.contains("acceso a memoria no valida"));
+        assert!(n.contains("0x7FF61234"));
+        // Caso negativo: un codigo raro no se inventa nombre.
+        assert_eq!(nombre_de_excepcion(0x1234), "excepcion de Windows");
+        let _ = fs::remove_dir_all(&c);
+    }
+
+    #[test]
+    fn solo_se_guardan_los_ultimos_volcados() {
+        let nombres: Vec<String> = [
+            "volcado-20261115-101010-cuelgue.dmp",
+            "volcado-20261113-090000-cuelgue.dmp",
+            "volcado-20261114-120000-nativo.dmp",
+            "volcado-20261116-080000-cuelgue.dmp",
+            "fallo.txt",
+            "volcado-mal.txt",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let sobran = volcados_que_sobran(&nombres);
+        // El mas viejo, sea de lo que sea.
+        assert_eq!(
+            sobran,
+            vec!["volcado-20261113-090000-cuelgue.dmp".to_string()]
+        );
+        // Caso negativo: con pocos no sobra ninguno, y lo ajeno nunca.
+        assert!(volcados_que_sobran(&nombres[..3]).is_empty());
+        assert!(volcados_que_sobran(&["fallo.txt".to_string()]).is_empty());
+    }
+
+    #[test]
+    fn el_nombre_del_volcado_lleva_la_hora() {
+        assert_eq!(
+            nombre_de_volcado("cuelgue", 1_794_565_230_000),
+            "volcado-20261113-102030-cuelgue.dmp"
+        );
     }
 
     #[test]

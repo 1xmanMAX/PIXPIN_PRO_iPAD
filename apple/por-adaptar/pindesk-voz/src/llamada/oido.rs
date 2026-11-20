@@ -222,32 +222,129 @@ pub fn es_invento(texto: &str) -> bool {
 
 // ---------------------------------------------------------------- el servidor
 
-/// Lo que dice `GET /v1/voz-a-texto`.
+/// **Por que la voz en la nube no es para esta cuenta** (el servidor,
+/// Android `03173ea3`: la funcion `voz.nube` del catalogo y el modo de cada
+/// persona en el panel, plan, ilimitado, limitado o solo de pago). Se le
+/// dice al usuario una vez y se oye con lo del PC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EstadoDelServidor {
-    pub configurada: bool,
-    /// Lo que queda del cupo de voz de hoy, si lo dice.
-    pub quedan: Option<i64>,
+pub enum SinNube {
+    /// `voz_no_permitida`: su plan (o el panel) no le da la voz en la nube.
+    NoPermitida,
+    /// `voz_solo_pago`: solo con Pro, lo pagado o la prueba.
+    SoloPago,
+    /// `cupo_de_voz_agotado`: se acabo lo de hoy.
+    CupoAgotado,
 }
 
-impl EstadoDelServidor {
-    /// Si se puede oir con el: configurado y con cupo.
-    pub fn vale(&self) -> bool {
-        self.configurada && self.quedan.is_none_or(|q| q > 0)
+impl SinNube {
+    /// El de un codigo de error del servidor.
+    pub fn de_codigo(codigo: &str) -> Option<SinNube> {
+        match codigo.trim() {
+            "voz_no_permitida" => Some(SinNube::NoPermitida),
+            "voz_solo_pago" => Some(SinNube::SoloPago),
+            "cupo_de_voz_agotado" => Some(SinNube::CupoAgotado),
+            _ => None,
+        }
+    }
+
+    /// El de una respuesta de error del POST (`{"error": "…"}`), o `None`.
+    pub fn de_respuesta(cuerpo: &str) -> Option<SinNube> {
+        serde_json::from_str::<serde_json::Value>(cuerpo)
+            .ok()
+            .and_then(|v| v.get("error")?.as_str().and_then(SinNube::de_codigo))
+    }
+
+    /// Para guardarlo en un atomico (0 es «ninguno»).
+    pub fn numero(self) -> u8 {
+        match self {
+            SinNube::NoPermitida => 1,
+            SinNube::SoloPago => 2,
+            SinNube::CupoAgotado => 3,
+        }
+    }
+
+    pub fn de_numero(n: u8) -> Option<SinNube> {
+        match n {
+            1 => Some(SinNube::NoPermitida),
+            2 => Some(SinNube::SoloPago),
+            3 => Some(SinNube::CupoAgotado),
+            _ => None,
+        }
+    }
+
+    /// La clave del texto para el usuario (`crates/pindesk-store/i18n`).
+    pub fn clave_del_aviso(self) -> &'static str {
+        match self {
+            SinNube::NoPermitida => "voz-nube-no-permitida",
+            SinNube::SoloPago => "voz-nube-solo-pago",
+            SinNube::CupoAgotado => "voz-nube-cupo-agotado",
+        }
     }
 }
 
-/// `{"configurada": true, "modelo": …, "cupo": {"quedan": 120, …}}`
+/// Lo que dice `GET /v1/voz-a-texto`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EstadoDelServidor {
+    pub configurada: bool,
+    /// Si esta cuenta puede usarla (un servidor de antes no lo dice: si).
+    pub permitida: bool,
+    /// Por que no, si lo dice (`error`: `voz_no_permitida`, `voz_solo_pago`).
+    pub error: Option<String>,
+    /// Lo que queda del cupo de voz de hoy, si lo dice.
+    pub quedan: Option<i64>,
+    /// El modelo de Whisper que le toca (el del panel o el suyo), si lo dice.
+    pub modelo: Option<String>,
+    /// Su modo en el panel (`plan`, `ilimitado`, `limitado`, `pago`).
+    pub modo: Option<String>,
+}
+
+impl EstadoDelServidor {
+    /// Si se puede oir con el: configurado, permitido y con cupo.
+    pub fn vale(&self) -> bool {
+        self.configurada && self.permitida && self.quedan.is_none_or(|q| q > 0)
+    }
+
+    /// **Lo que hay que decirle al usuario**, si la nube no es para el (no
+    /// lo es por su plan o su cupo; sin la clave en el servidor no se dice
+    /// nada: se oye con lo del PC como siempre).
+    pub fn sin_nube(&self) -> Option<SinNube> {
+        if !self.permitida {
+            return Some(
+                self.error
+                    .as_deref()
+                    .and_then(SinNube::de_codigo)
+                    .unwrap_or(SinNube::NoPermitida),
+            );
+        }
+        (self.configurada && self.quedan.is_some_and(|q| q <= 0)).then_some(SinNube::CupoAgotado)
+    }
+}
+
+/// `{"configurada": true, "permitida": true, "modelo": …, "modo": "plan",
+/// "cupo": {"quedan": 120, …}}`; sin permiso, `configurada: false`,
+/// `permitida: false` y su `error`.
 pub fn leer_estado(json: &str) -> Option<EstadoDelServidor> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let configurada = v.get("configurada")?.as_bool()?;
+    let texto = |k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+    };
     let quedan = v
         .get("cupo")
         .and_then(|c| c.get("quedan"))
         .and_then(serde_json::Value::as_i64);
     Some(EstadoDelServidor {
         configurada,
+        permitida: v
+            .get("permitida")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true),
+        error: texto("error"),
         quedan,
+        modelo: texto("modelo"),
+        modo: texto("modo"),
     })
 }
 
@@ -258,13 +355,16 @@ pub fn leer_texto(json: &str) -> Option<String> {
 }
 
 /// Si un fallo del servidor deja fuera la nube lo que queda de llamada (sin
-/// configurar, sin sesion, sin asistente, sin cupo).
+/// configurar, sin sesion, sin asistente, sin cupo, sin permiso o solo de
+/// pago).
 pub fn fallo_definitivo(codigo: u32, cuerpo: &str) -> bool {
     matches!(codigo, 401 | 403)
         || [
             "voz_no_configurada",
             "cupo_de_voz_agotado",
             "asistente_no_disponible",
+            "voz_no_permitida",
+            "voz_solo_pago",
         ]
         .iter()
         .any(|e| cuerpo.contains(e))
@@ -361,6 +461,10 @@ pub struct Oreja {
     /// Tras una interrupcion, lo que suena es del usuario aunque la voz
     /// tarde un poco en callar.
     interrumpida: bool,
+    /// **El cancelador de eco con lo que suena** (Android `45d9962e`,
+    /// [`super::eco::EcoEnElMicro`]): lo que suena se resta del microfono
+    /// antes de todo lo demas. `None`: como antes.
+    eco: Option<super::eco::EcoEnElMicro>,
 }
 
 impl Oreja {
@@ -385,7 +489,21 @@ impl Oreja {
             id_pausa: 0,
             en_la_ia: false,
             interrumpida: false,
+            eco: None,
         }
+    }
+
+    /// Con el cancelador de eco propio delante ([`super::eco::EcoEnElMicro`]).
+    pub fn con_eco(mut self, eco: super::eco::EcoEnElMicro) -> Oreja {
+        self.eco = Some(eco);
+        self
+    }
+
+    /// El retraso del eco medido y lo que se quita (dB), para el registro.
+    pub fn eco_medido(&self) -> Option<(Option<i64>, f64)> {
+        self.eco
+            .as_ref()
+            .map(|e| (e.retraso_ms(), e.atenuacion_db()))
     }
 
     /// El silencio que cierra la frase ahora (lo aprendido).
@@ -435,6 +553,9 @@ impl Oreja {
         ia_hablando: bool,
         interrumpible: bool,
     ) -> Vec<Oido> {
+        // Lo que suena, restado antes de que lo oiga nadie.
+        let limpio = self.eco.as_mut().and_then(|e| e.limpiar(pcm, ahora_ms));
+        let pcm = limpio.as_deref().unwrap_or(pcm);
         let mut salida = Vec::new();
         if let Some(s) = &mut self.silero {
             s.alimentar(pcm);
@@ -706,6 +827,60 @@ mod pruebas {
             503,
             r#"{"error":"el_reconocedor_esta_ocupado"}"#
         ));
+    }
+
+    /// **La voz en la nube por persona** (el servidor, Android `03173ea3`):
+    /// sin permiso, `configurada: false` con `permitida: false` y su motivo;
+    /// el POST, 403 `voz_no_permitida` o `voz_solo_pago`, o 429 sin cupo.
+    #[test]
+    fn la_voz_por_persona_sin_permiso_solo_de_pago_o_sin_cupo() {
+        let no = leer_estado(r#"{"configurada":false,"permitida":false,"error":"voz_no_permitida","motivo":"«voz.nube» no está activada para esta cuenta","modelo":null,"modo":"plan","cupo":{"total":150,"usado":0,"quedan":150}}"#).unwrap();
+        assert!(!no.vale());
+        assert_eq!(no.sin_nube(), Some(SinNube::NoPermitida));
+        let pago = leer_estado(r#"{"configurada":false,"permitida":false,"error":"voz_solo_pago","modo":"pago","cupo":{"quedan":150}}"#).unwrap();
+        assert_eq!(pago.sin_nube(), Some(SinNube::SoloPago));
+        assert_eq!(pago.modo.as_deref(), Some("pago"));
+        // Con permiso, el modelo que le toca y su modo.
+        let si = leer_estado(r#"{"configurada":true,"permitida":true,"modelo":"whisper-large-v3","modo":"ilimitado","cupo":{"total":20000,"usado":3,"quedan":19997,"ilimitado":true}}"#).unwrap();
+        assert!(si.vale());
+        assert_eq!(si.sin_nube(), None);
+        assert_eq!(si.modelo.as_deref(), Some("whisper-large-v3"));
+        // Sin cupo hoy.
+        let agotado = leer_estado(
+            r#"{"configurada":true,"permitida":true,"modo":"limitado","cupo":{"quedan":0}}"#,
+        )
+        .unwrap();
+        assert!(!agotado.vale());
+        assert_eq!(agotado.sin_nube(), Some(SinNube::CupoAgotado));
+        // Sin la clave de Groq en el servidor no se le dice nada.
+        let sin_clave = leer_estado(r#"{"configurada":false,"permitida":true,"modelo":null,"motivo":"falta GROQ_API_KEY en el servidor"}"#).unwrap();
+        assert!(!sin_clave.vale());
+        assert_eq!(sin_clave.sin_nube(), None);
+        // Un servidor de antes (sin «permitida»): como siempre.
+        let viejo = leer_estado(r#"{"configurada":true,"cupo":{"quedan":3}}"#).unwrap();
+        assert!(viejo.permitida && viejo.vale());
+        // El POST.
+        assert!(fallo_definitivo(403, r#"{"error":"voz_no_permitida"}"#));
+        assert!(fallo_definitivo(403, r#"{"error":"voz_solo_pago"}"#));
+        assert_eq!(
+            SinNube::de_respuesta(r#"{"error":"voz_solo_pago"}"#),
+            Some(SinNube::SoloPago)
+        );
+        assert_eq!(
+            SinNube::de_respuesta(r#"{"error":"cupo_de_voz_agotado"}"#),
+            Some(SinNube::CupoAgotado)
+        );
+        assert_eq!(SinNube::de_respuesta(r#"{"error":"sin_sesion"}"#), None);
+        assert_eq!(SinNube::de_respuesta("no"), None);
+        for m in [
+            SinNube::NoPermitida,
+            SinNube::SoloPago,
+            SinNube::CupoAgotado,
+        ] {
+            assert_eq!(SinNube::de_numero(m.numero()), Some(m));
+            assert!(m.clave_del_aviso().starts_with("voz-nube-"));
+        }
+        assert_eq!(SinNube::de_numero(0), None);
     }
 
     #[test]

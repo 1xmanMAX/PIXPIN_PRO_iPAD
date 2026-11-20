@@ -733,16 +733,38 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
                 : MTLClearColor(red: 0.13, green: 0.15, blue: 0.19, alpha: 1)
         }
         guard let pasada = currentRenderPassDescriptor, let dibujable = currentDrawable,
-              let cb = motor.cola.makeCommandBuffer(),
-              let enc = cb.makeRenderCommandEncoder(descriptor: pasada) else { return }
-        if let d = visor.datos, let vb = d.vertices {
-            do {
-                try pintar(d, vb, enc, claro: claro)
-            } catch {
-                NSLog("PixPin 3D: \(error)")
+              let cb = motor.cola.makeCommandBuffer() else { return }
+        // El ojo de pez del paseo: se pinta recto en un lienzo y una pasada
+        // lo curva en la pantalla (Windows `curvar`, Mac 506ccde).
+        if let curva = visor.paseo.ultima?.curva, curva.count == 4,
+           let lienzo = OjoDePez.compartido.lienzo(motor: motor, ancho: Int(ancho), alto: Int(alto),
+                                                   muestras: muestras, color: colorPixelFormat,
+                                                   profundidad: depthStencilPixelFormat, fondo: clearColor),
+           let enc0 = cb.makeRenderCommandEncoder(descriptor: lienzo.pasada) {
+            if let d = visor.datos, let vb = d.vertices {
+                do { try pintar(d, vb, enc0, claro: claro) } catch { NSLog("PixPin 3D: \(error)") }
             }
+            enc0.endEncoding()
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: pasada) else { return }
+            do {
+                try OjoDePez.compartido.curvar(enc, motor: motor, lienzo: lienzo.textura, curva: curva,
+                                               color: colorPixelFormat, profundidad: depthStencilPixelFormat,
+                                               muestras: muestras)
+            } catch {
+                NSLog("PixPin 3D: ojo de pez: \(error)")
+            }
+            enc.endEncoding()
+        } else {
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: pasada) else { return }
+            if let d = visor.datos, let vb = d.vertices {
+                do {
+                    try pintar(d, vb, enc, claro: claro)
+                } catch {
+                    NSLog("PixPin 3D: \(error)")
+                }
+            }
+            enc.endEncoding()
         }
-        enc.endEncoding()
         if let pedido = pedidoDeFoto {
             pedidoDeFoto = nil
             leerFoto(dibujable.texture, cb, pedido)

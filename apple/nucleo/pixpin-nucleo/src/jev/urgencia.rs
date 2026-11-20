@@ -33,8 +33,8 @@ use pindesk_typesafe::urgencia::{self as ju, Contexto, Marca, Prioridad, Senales
 
 use super::Funcion;
 use crate::tareas::ListaTareas;
-use crate::{ErrorNucleo, Nucleo};
 use crate::tareas::frase::{self, Urgencia};
+use crate::{ErrorNucleo, Nucleo};
 
 enum Sabido {
     Senales(Senales),
@@ -87,7 +87,11 @@ pub fn pista_de_jev(motivo: MotivoJev, locale: String) -> String {
         _ => "tareas-jev-consecuencia-grave",
     };
     let mut partes = vec![t.t(consecuencia)];
-    partes.push(t.t(if m.espera { "tareas-jev-la-esperan" } else { "tareas-jev-nadie-espera" }));
+    partes.push(t.t(if m.espera {
+        "tareas-jev-la-esperan"
+    } else {
+        "tareas-jev-nadie-espera"
+    }));
     if m.plazo_ajeno {
         partes.push(t.t("tareas-jev-plazo-ajeno"));
     }
@@ -338,7 +342,9 @@ fn preguntar(cliente: &pindesk_typesafe::Cliente, raiz: &Path, faltan: Vec<Falta
     let faltan: Vec<Falta> = faltan
         .into_iter()
         .filter_map(|mut f| {
-            let leido = chats.entry(f.chat.clone()).or_insert_with(|| leer_chat(raiz, &f.chat));
+            let leido = chats
+                .entry(f.chat.clone())
+                .or_insert_with(|| leer_chat(raiz, &f.chat));
             if leido.temas.contains(&(f.chat.clone(), f.mensaje.clone())) {
                 temas.push(f.clave);
                 return None;
@@ -496,7 +502,10 @@ mod pruebas {
 
     #[test]
     fn lo_sabido_se_pone_y_lo_demas_se_pregunta() {
-        let mut l = vec![lista(&["entregar el informe al jefe", "regar las plantas zz-prueba"])];
+        let mut l = vec![lista(&[
+            "entregar el informe al jefe",
+            "regar las plantas zz-prueba",
+        ])];
         let clave = clave_de("p", "Inbox", "entregar el informe al jefe");
         // Dano serio (3), otro la espera y el plazo es ajeno: 5 puntos.
         let escala = Escala {
@@ -524,7 +533,10 @@ mod pruebas {
         assert_eq!(faltan[0].contexto.chat, "Mensajes guardados");
         // Sin marca del usuario, con su porque.
         let m = l[0].tareas[0].motivo_jev.clone().unwrap();
-        assert_eq!((m.consecuencia, m.espera, m.plazo_ajeno, m.dias), (3, true, true, None));
+        assert_eq!(
+            (m.consecuencia, m.espera, m.plazo_ajeno, m.dias),
+            (3, true, true, None)
+        );
     }
 
     /// **Lo que ya reviso otro aparato se lee del fichero de su lista**, el
@@ -599,7 +611,10 @@ mod pruebas {
             pista_de_jev(m, "es-ES".into()),
             "Jev: consecuencia grave · alguien la espera · plazo de otro · hoy (por el título de la lista)"
         );
-        assert_eq!(super::super::textos_de_jev("es-ES".into()).prioridad_normal, "Normal");
+        assert_eq!(
+            super::super::textos_de_jev("es-ES".into()).prioridad_normal,
+            "Normal"
+        );
     }
 
     #[test]

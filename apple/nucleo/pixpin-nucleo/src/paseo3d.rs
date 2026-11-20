@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use pindesk_geom::choques::{RejillaDeChoques, SopaEnArrays};
-use pindesk_geom::paseo::juego::{self, Balanceo, CampoDeVision, OjoSuave, Patada};
+use pindesk_geom::paseo::juego::{self, Balanceo, CampoDeVision, Curva, OjoSuave, Patada};
 use pindesk_geom::paseo::{self, Cuerpo, DobleToque, Mandos, Modo, Reglas};
 
 use crate::modelos3d::{Caja3d, Modelo3dApple, Punto3d};
@@ -46,6 +46,10 @@ pub struct AjustesPaseo {
     /// Los grados del lado corto (60 a 110).
     pub campo: i32,
     pub balanceo: bool,
+    /// El ojo de pez curvo (O): la vista recta mas abierta y una pasada que
+    /// la curva en la pantalla (Windows `gpu3d.rs`, `SOMBREADOR_PEZ`).
+    #[uniffi(default = false)]
+    pub curvo: bool,
 }
 
 /// **Lo que se pinta** este fotograma y lo que se escribe encima.
@@ -70,6 +74,12 @@ pub struct VistaPaseo {
     pub nivel: Option<String>,
     pub agachado: bool,
     pub corriendo: bool,
+    /// Hacia donde se mira (unitaria): el rayo de la mira, para saber que
+    /// hay en ella.
+    pub adelante: Punto3d,
+    /// Con el ojo de pez, los 4 numeros del sombreador que curva
+    /// (`Curva::uniformes`); vacio, recto.
+    pub curva: Vec<f32>,
 }
 
 struct Estado {
@@ -210,6 +220,7 @@ impl Modelo3dApple {
                 sensibilidad: 1.0,
                 campo: CampoDeVision::LIBRE_MIN,
                 balanceo: true,
+                curvo: false,
             },
         };
         let reglas = e.reglas();
@@ -282,10 +293,14 @@ impl Paseo3d {
         a.cuerpo = n;
         a.ojo_mostrado = Some(mostrado);
 
-        let campo = juego::abierto(
-            CampoDeVision::vertical(a.ajustes.campo, ancho, alto),
-            a.k_campo,
-        );
+        let campo = if a.ajustes.curvo {
+            Curva::para(ancho, alto).vertical_de_la_fuente()
+        } else {
+            juego::abierto(
+                CampoDeVision::vertical(a.ajustes.campo, ancho, alto),
+                a.k_campo,
+            )
+        };
         let cam = paseo::camara_con(&a.cuerpo, &reglas, a.centro, radio, campo, a.ojo_mostrado);
         let matriz: Vec<f32> = cam.matriz(ancho, alto).iter().flatten().copied().collect();
         let (r, u, f) = cam.ejes();
@@ -318,6 +333,12 @@ impl Paseo3d {
             nivel: juego::nivel(&a.niveles, pies_m),
             agachado: a.cuerpo.agachado,
             corriendo: a.corriendo,
+            adelante: p3(f),
+            curva: if a.ajustes.curvo {
+                Curva::para(ancho, alto).uniformes().to_vec()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -372,6 +393,7 @@ impl Paseo3d {
             sensibilidad: juego::sensibilidad(ajustes.sensibilidad),
             campo: CampoDeVision::ajustar(ajustes.campo),
             balanceo: ajustes.balanceo,
+            curvo: ajustes.curvo,
         };
     }
 }

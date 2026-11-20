@@ -10,6 +10,10 @@ license.workspace = true
 # propia (librerias/lector-cad, su propio espacio de trabajo), por ruta y
 # enlazada en el ejecutable. Ver librerias/lector-cad/docs/integracion.md.
 lector-cad = { path = "../../librerias/lector-cad/crates/lector-cad" }
+# Las ortofotos ECW (v1 y v2) de un plano de Civil 3D: el lector propio
+# (librerias/lector-ecw, su propio espacio de trabajo, sin dependencias),
+# por ruta y sin la feature `jni` de Android. Ver librerias/SINCRONIA.md.
+lector-ecw = { path = "../../librerias/lector-ecw" }
 # Rellenar sombreados y letras (MIT/Apache).
 lyon_tessellation = "1.0"
 # El contorno de las letras de las fuentes de Windows (MIT/Apache).
@@ -23,6 +27,11 @@ flate2 = "1.1"
 pindesk-ui = { path = "../pindesk-ui" }
 # El modo paseo y las tijeras del visor 3D, en cuentas puras (portable).
 pindesk-geom = { path = "../pindesk-geom" }
+# La ortofoto de un plano de Civil 3D: leerla reducida (WIC: GeoTIFF, JPEG,
+# PNG...) y copiar las coordenadas al portapapeles.
+pindesk-codec = { path = "../pindesk-codec" }
+# Buscar la ortofoto que referencia el plano (`referencias`).
+pindesk-docs = { path = "../pindesk-docs" }
 # Solo con el rasgo `pintar-png` (las pruebas de la app).
 png = { version = "0.18", optional = true }
 

@@ -50,9 +50,6 @@ pub const MARGEN_DEL_PDF: f32 = 0.75;
 pub const ESPACIO_IZQUIERDA: u8 = 1;
 pub const ESPACIO_DERECHA: u8 = 2;
 
-/// Muy cerca del centro, se encaja siempre (`CERCA_DEL_CENTRO`).
-const CERCA_DEL_CENTRO: f32 = 0.12;
-
 /// Cuanto margen se abre a cada lado de la columna de un Word para anotar:
 /// **dos tercios de su ancho** (`Lectura.margenDe`).
 pub fn margen_de(columna: f32) -> f32 {
@@ -174,6 +171,36 @@ pub fn dentro(
     (x, y)
 }
 
+/// **Lo que se ve siempre del documento al moverlo a mano**: al menos esta
+/// parte de la ventana (o el documento entero, si es mas pequeño) se queda
+/// con documento dentro, para no perderlo de vista del todo. La misma de
+/// todos los visores (`pindesk_geom::libre`).
+pub use pindesk_geom::libre::SIEMPRE_A_LA_VISTA;
+
+/// **Donde puede estar la vista moviendola libre** (17-nov-2026, el dueño:
+/// «quita el imán al centro de la pantalla en los PDF; que sea libre»). Como
+/// [`dentro`], pero sin llevar a ningun sitio: la hoja se queda donde se
+/// suelta, a lo ancho y a lo alto, a cualquier aumento, aunque quepa entera
+/// en la ventana. Solo se frena cuando del documento quedaria a la vista
+/// menos de [`SIEMPRE_A_LA_VISTA`] de la ventana (o menos de el entero, si es
+/// mas pequeño). Un `x` o `y` que no es un numero va al sitio de [`dentro`].
+pub fn libre(
+    x: f32,
+    y: f32,
+    izq: f32,
+    der: f32,
+    alto: f32,
+    vista_ancho: f32,
+    vista_alto: f32,
+) -> (f32, f32) {
+    let (x0, y0) = dentro(x, y, izq, der, alto, vista_ancho, vista_alto);
+    let eje = pindesk_geom::libre::en_eje;
+    (
+        eje(x, x0, izq, der, vista_ancho),
+        eje(y, y0, 0.0, alto, vista_alto),
+    )
+}
+
 /// **El punto bajo el raton se queda quieto** al cambiar el aumento: sin
 /// esto el documento crece desde la esquina y lo que se queria mirar se
 /// escapa por un lado. Devuelve la nueva esquina de la vista (una
@@ -211,22 +238,6 @@ pub fn zoom_minimo(ancho_doc: f32, vista_px: f32, px_por_unidad: f32) -> f32 {
         return 1.0;
     }
     (vista_px / (ancho_doc * px_por_unidad)).clamp(ZOOM_MINIMO, 1.0)
-}
-
-/// **El iman del centro** (`Lectura.imanDelCentro`). Con margenes a los
-/// lados lo que hay que ver siempre es el texto: se puede ir a un margen y
-/// quedarse en el, pero en cuanto se empuja de vuelta hacia el centro, la
-/// vista se va al centro y encaja. `antes` y `ahora` son la esquina de la
-/// vista al empezar y al acabar el gesto; `centro`, la esquina con el texto
-/// de borde a borde. Devuelve a donde ir, o `None` para quedarse.
-pub fn iman_del_centro(antes: f32, ahora: f32, centro: f32, margen: f32) -> Option<f32> {
-    let lejos = (ahora - centro).abs();
-    if lejos < 0.5 {
-        return None;
-    }
-    let casi = lejos <= margen * CERCA_DEL_CENTRO;
-    let hacia = lejos < (antes - centro).abs() - 1.0;
-    (casi || hacia).then_some(centro)
 }
 
 /// Las hojas de un PDF una debajo de otra, en unidades: donde empieza cada
@@ -421,16 +432,43 @@ mod pruebas {
         assert_eq!(zoom_minimo(1e9, 10.0, 1.0), ZOOM_MINIMO);
     }
 
+    /// **Sin iman al centro**: la vista se queda donde se deja, aunque la
+    /// hoja quepa entera, y solo se frena antes de perder el documento.
     #[test]
-    fn el_iman_lleva_al_centro_si_se_vuelve_hacia_el() {
-        // Estaba en el margen (0) y se empuja hacia el centro (400): encaja.
-        assert_eq!(iman_del_centro(0.0, 150.0, 400.0, 400.0), Some(400.0));
-        // Se aleja del centro hacia el margen: se queda donde se solto.
-        assert_eq!(iman_del_centro(400.0, 150.0, 400.0, 400.0), None);
-        // Casi en el centro: encaja siempre.
-        assert_eq!(iman_del_centro(0.0, 390.0, 400.0, 400.0), Some(400.0));
-        // Ya en el centro: nada que hacer.
-        assert_eq!(iman_del_centro(0.0, 400.2, 400.0, 400.0), None);
+    fn moviendo_libre_no_hay_iman_y_el_documento_no_se_pierde() {
+        // Hoja de 1400 en una ventana de 2000 (cabe): `dentro` la centraba.
+        assert_eq!(
+            dentro(-100.0, 0.0, 0.0, 1400.0, 5000.0, 2000.0, 1000.0).0,
+            -300.0
+        );
+        // Libre, se queda donde se solto, a lo ancho y a lo alto.
+        assert_eq!(
+            libre(-100.0, 37.0, 0.0, 1400.0, 5000.0, 2000.0, 1000.0),
+            (-100.0, 37.0)
+        );
+        assert_eq!(
+            libre(-1000.0, -300.0, 0.0, 1400.0, 5000.0, 2000.0, 1000.0),
+            (-1000.0, -300.0)
+        );
+        // Mas cerca que la ventana (hoja mas ancha): tambien libre por dentro.
+        assert_eq!(
+            libre(250.0, 900.0, 0.0, 1400.0, 5000.0, 600.0, 800.0),
+            (250.0, 900.0)
+        );
+        // Casos negativos: no se puede echar del todo fuera. Queda a la vista
+        // un 20 % de la ventana (400 de 2000 a lo ancho, 200 de 1000 a lo alto).
+        let (x, y) = libre(1e6, 1e6, 0.0, 1400.0, 5000.0, 2000.0, 1000.0);
+        assert_eq!((x, y), (1400.0 - 400.0, 5000.0 - 200.0));
+        let (x, y) = libre(-1e6, -1e6, 0.0, 1400.0, 5000.0, 2000.0, 1000.0);
+        assert_eq!((x, y), (400.0 - 2000.0, 200.0 - 1000.0));
+        // Un documento mas pequeño que ese 20 %: se ve entero como poco.
+        let (x, _) = libre(1e6, 0.0, 0.0, 100.0, 5000.0, 2000.0, 1000.0);
+        assert_eq!(x, 0.0);
+        // Sin sitio (NaN): al de siempre, centrado.
+        assert_eq!(
+            libre(f32::NAN, f32::NAN, 0.0, 1400.0, 5000.0, 2000.0, 1000.0),
+            (-300.0, 0.0)
+        );
     }
 
     fn tres() -> Hojas {

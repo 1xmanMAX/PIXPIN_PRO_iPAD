@@ -19,11 +19,23 @@
 //! - [`al_colgar`]: si se pidio algo, que se manda y lo que recuerda de como
 //!   le gustan las llamadas (`AlColgarLaLlamada.kt`, `0add7e95`).
 //! - [`habla`]: en que trozos se dice cada respuesta y que parte se oyo.
+//! - [`dos_idiomas`] y [`dichos_en_ingles`]: oir y entender ingles y espanol
+//!   a la vez (Android `49ee1085`).
+//! - [`filtro_de_eco`]: que la IA no se conteste a si misma (`1ed2e144`).
+//! - [`eco`]: el cancelador de eco propio (NLMS con lo que suena y su
+//!   retraso medido, Android `45d9962e`).
+//! - [`latencia`]: lo que tarda cada etapa de un turno de voz y la
+//!   confirmacion de lo pedido por adelantado (Android `1bd0915e`).
 
 pub mod adelanto;
 pub mod al_colgar;
+pub mod dichos_en_ingles;
+pub mod dos_idiomas;
+pub mod eco;
+pub mod filtro_de_eco;
 pub mod habla;
 pub mod interrumpir;
+pub mod latencia;
 pub mod lo_que_dice;
 pub mod micro;
 pub mod modelos;

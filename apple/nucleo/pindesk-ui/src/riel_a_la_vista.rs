@@ -50,6 +50,14 @@ pub fn visible(barras: bool, uso: EnUso, cerca: bool) -> bool {
     barras || uso.alguno() || cerca
 }
 
+/// **Y mientras se mueve la vista** (15-nov-2026, `crate::barras_al_mover`):
+/// con las barras `apartadas` se va con ellas aunque el raton ande cerca de
+/// su borde (la barra de desplazar de muchos ratones esta ahi); usandolo,
+/// no.
+pub fn visible_al_mover(barras: bool, uso: EnUso, cerca: bool, apartadas: bool) -> bool {
+    uso.alguno() || (!apartadas && visible(barras, uso, cerca))
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -92,5 +100,20 @@ mod pruebas {
         assert!(!raton_cerca((1001.0, 300.0), w, h, 1.0));
         assert!(!raton_cerca((990.0, -1.0), w, h, 1.0));
         assert!(visible(false, EnUso::default(), true));
+    }
+
+    #[test]
+    fn moviendo_la_vista_se_va_con_las_barras_salvo_usandolo() {
+        let nada = EnUso::default();
+        assert!(
+            !visible_al_mover(true, nada, true, true),
+            "aunque el raton este cerca"
+        );
+        assert!(visible_al_mover(true, nada, false, false));
+        let anotando = EnUso {
+            anotando: true,
+            ..nada
+        };
+        assert!(visible_al_mover(false, anotando, false, true));
     }
 }
