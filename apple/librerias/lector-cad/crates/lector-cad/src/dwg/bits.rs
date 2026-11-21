@@ -313,9 +313,14 @@ impl<'a> Bits<'a> {
         while u.last() == Some(&0) {
             u.pop();
         }
-        Ok(char::decode_utf16(u)
-            .map(|r| r.unwrap_or('\u{FFFD}'))
-            .collect())
+        // Tambien aqui puede venir un `\U+XXXX` (lo deja asi Civil 3D en los
+        // MTEXT de sus etiquetas: «m\U+00B2»), como en las de 8 bits y en DXF.
+        // Android, 19-nov-2026 (ver PROCEDENCIA.md).
+        Ok(crate::texto::escapes_unicode_owned(
+            char::decode_utf16(u)
+                .map(|r| r.unwrap_or('\u{FFFD}'))
+                .collect(),
+        ))
     }
     /// OT: tipo de objeto (2010+: dos bits y uno o dos bytes).
     pub fn ot(&mut self) -> Resultado<u16> {
@@ -457,5 +462,28 @@ mod pruebas {
         // Pasarse del final es un error, no un panico.
         let mut r = Bits::nuevo(&[0xff], Version::R2000);
         assert!(r.rl().is_err());
+    }
+
+    /// Una TU (2007+) con un `\U+XXXX` sale con su caracter, como las de
+    /// 8 bits y las de DXF (Android, 19-nov-2026).
+    #[test]
+    fn la_cadena_utf16_cambia_los_escapes_unicode() {
+        let texto: Vec<u16> = "5 m\\U+00B2".encode_utf16().collect();
+        // BS con codigo 01 (un RC con la cuenta) y los caracteres en RS.
+        let mut bits = String::from("01");
+        bits += &format!("{:08b}", texto.len());
+        for u in &texto {
+            for byte in u.to_le_bytes() {
+                bits += &format!("{byte:08b}");
+            }
+        }
+        let mut b = vec![0u8; bits.len().div_ceil(8)];
+        for (i, c) in bits.chars().enumerate() {
+            if c == '1' {
+                b[i / 8] |= 0x80 >> (i % 8);
+            }
+        }
+        let mut r = Bits::nuevo(&b, Version::R2018);
+        assert_eq!(r.tu().unwrap(), "5 m\u{B2}");
     }
 }

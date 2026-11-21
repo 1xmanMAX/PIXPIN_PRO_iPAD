@@ -886,6 +886,10 @@ name = "lector-ecw"
 version = "0.1.0"
 
 [[package]]
+name = "lector-estructural"
+version = "0.1.0"
+
+[[package]]
 name = "lector-ifc"
 version = "0.1.0"
 dependencies = [
@@ -1181,6 +1185,7 @@ name = "pindesk-bim"
 version = "0.1.0"
 dependencies = [
  "delaunator",
+ "lector-estructural",
  "lector-ifc",
  "lector-rvt",
  "pindesk-cad",
@@ -1467,6 +1472,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pindesk-replanteo"
+version = "0.1.0"
+dependencies = [
+ "pindesk-geom",
+]
+
+[[package]]
 name = "pindesk-sincro"
 version = "0.1.0"
 dependencies = [
@@ -1479,6 +1491,7 @@ dependencies = [
  "pbkdf2",
  "pindesk-comentarios",
  "pindesk-lecciones",
+ "pindesk-replanteo",
  "pindesk-sistema",
  "rand_core 0.6.4",
  "serde",
@@ -1596,6 +1609,7 @@ dependencies = [
  "pindesk-paginas",
  "pindesk-pdf",
  "pindesk-proyecto",
+ "pindesk-replanteo",
  "pindesk-sincro",
  "pindesk-sistema",
  "pindesk-store",

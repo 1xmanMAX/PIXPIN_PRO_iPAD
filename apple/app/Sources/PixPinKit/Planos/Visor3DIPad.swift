@@ -155,6 +155,12 @@ final class VisorModelo3D: ObservableObject {
             error = "Este \(esteAparato) no tiene una tarjeta gráfica con Metal."
             return
         }
+        // Un binario de SAP2000, ETABS, SAFE, CSiBridge o Robot no se lee sin
+        // su programa: que es y como exportarlo a texto (Windows 0.24.5).
+        if let b = avisoDeBinarioEstructural(ruta: ruta, textos: Lengua.catalogo) {
+            error = b.titulo + "\n\n" + b.texto
+            return
+        }
         let abrir = self.abrir
         Task {
             let hecho = await Task.detached(priority: .userInitiated) { () -> Result<ModeloEnTarjeta, Error> in
@@ -1692,8 +1698,12 @@ struct MenuRevit: View {
                     }
                 }
             }
-        } label: { Text("Revit").font(.system(size: 13, weight: .semibold)) }
-            .help(Lengua.t("revit-menu"))
+        } label: {
+            // Un modelo de calculo de estructuras no es «Revit» (Windows 0.24.5).
+            Text(esModeloEstructural(ruta: visor.ruta) ? Lengua.t("estructural-menu") : "Revit")
+                .font(.system(size: 13, weight: .semibold))
+        }
+            .help(Lengua.t(esModeloEstructural(ruta: visor.ruta) ? "estructural-menu" : "revit-menu"))
     }
 
     private var grupos: [String] {

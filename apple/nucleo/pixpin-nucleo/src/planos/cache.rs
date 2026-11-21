@@ -32,8 +32,10 @@ use pindesk_cad::letras;
 pub(crate) const EN_CACHE: usize = 24;
 
 /// Cambia cuando cambia lo que se guarda del plano leido (la de Windows: la
-/// `l1` trae las letras que faltan).
-const REVISION_DE_LETRAS: &str = "l1";
+/// `l1` trae las letras que faltan; la `l2`, 20-nov-2026, Windows 0.24.5 y
+/// Android 0.239, la lamina de una presentacion en sus limites y los
+/// `\U+XXXX` de las cadenas de un DWG 2007+ cambiados por su caracter).
+const REVISION_DE_LETRAS: &str = "l2";
 
 /// La carpeta de la cache de planos.
 pub(crate) fn carpeta(raiz: &Path) -> PathBuf {

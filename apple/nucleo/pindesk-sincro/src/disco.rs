@@ -590,6 +590,8 @@ pub trait Disco {
             juntar_comentarios(rel, &destino, &tmp)?;
             // Y la revision de urgencia de una lista: tarea a tarea.
             juntar_urgencia(rel, &destino, &tmp)?;
+            // Y el avance de un replanteo: punto a punto.
+            juntar_replanteo(rel, &destino, &tmp)?;
             reemplazar(&tmp, &destino)?;
             Ok(true)
         })();
@@ -1182,6 +1184,27 @@ pub fn juntar_urgencia(rel: &str, destino: &Path, tmp: &Path) -> io::Result<()> 
     Ok(())
 }
 
+/// **El avance del replanteo que llega, junto con el de aqui** (Android
+/// 0.238, `Disco.escribirArchivo`): cada punto con su marca mas reciente, y
+/// lo tomado y las lineas por su codigo
+/// ([`pindesk_replanteo::avance::al_llegar`]). Si alguno esta roto, `tmp`
+/// no se toca.
+pub fn juntar_replanteo(rel: &str, destino: &Path, tmp: &Path) -> io::Result<()> {
+    if !rel.ends_with(crate::anotado::REPLANTEO) || !destino.is_file() {
+        return Ok(());
+    }
+    let (Ok(aqui), Ok(llega)) = (
+        std::fs::read_to_string(destino),
+        std::fs::read_to_string(tmp),
+    ) else {
+        return Ok(());
+    };
+    if let Some(junto) = pindesk_replanteo::avance::al_llegar(&aqui, &llega) {
+        std::fs::write(tmp, junto)?;
+    }
+    Ok(())
+}
+
 /// **Si `rel` se junta con lo de aqui al llegar** (los comentarios, la
 /// urgencia y las lecciones) en vez de pisarlo. De esos, lo acordado tras
 /// traerlos es el resumen de lo que LLEGO, no el de lo juntado
@@ -1190,6 +1213,7 @@ pub fn juntar_urgencia(rel: &str, destino: &Path, tmp: &Path) -> io::Result<()> 
 pub fn se_junta_al_llegar(rel: &str) -> bool {
     rel.ends_with(crate::anotado::COMENTARIOS)
         || rel.ends_with(crate::anotado::URGENCIA)
+        || rel.ends_with(crate::anotado::REPLANTEO)
         || rel.ends_with(pindesk_lecciones::leccion::EXTENSION)
 }
 

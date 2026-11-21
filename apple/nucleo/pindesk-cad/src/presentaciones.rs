@@ -298,8 +298,18 @@ fn contorno(e: &Entidad) -> Option<Vec<[f64; 2]>> {
 /// **La lámina** en el papel: el papel de su configuración de impresión si lo trae (en las unidades
 /// del papel, con sus márgenes y el origen de la zona imprimible), o sus límites. Ninguna si lo
 /// dibujado cae del todo fuera (con lo de impresión mal leído, mejor sin lámina que con una que miente).
+///
+/// **Los límites mandan si miden lo que el papel** (Android 0.239, 19-nov-2026, el usuario: «algunas
+/// líneas salen desfasadas, en especial en los membretes»; ver
+/// `docs/presentaciones-desfase-para-el-pc.md` de Android): AutoCAD deja en los límites de la
+/// presentación el papel tal como lo enseña, en su sitio. Con un trazado por ventana o centrado, ese
+/// sitio no sale del origen de impresión (que sigue en 0): la lámina calculada con él caía corrida y
+/// su borde gris cruzaba el cajetín y las ventanas, a unos milímetros del marco de verdad.
 fn lamina(p: &Presentacion, contenido: Option<[f64; 4]>) -> Option<[f64; 4]> {
     let mut candidatas = Vec::new();
+    let limites = [p.lim_min[0], p.lim_min[1], p.lim_max[0], p.lim_max[1]];
+    let limites_buenos =
+        limites.iter().all(|v| v.is_finite()) && limites[2] > limites[0] && limites[3] > limites[1];
     if let Some(pp) = &p.papel {
         let k = if pp.unidades == 0 { 1.0 / 25.4 } else { 1.0 };
         let [izq, abajo, der, arriba] = pp.margenes;
@@ -311,10 +321,18 @@ fn lamina(p: &Presentacion, contenido: Option<[f64; 4]>) -> Option<[f64; 4]> {
         };
         let x0 = -(l + pp.origen[0]) * k;
         let y0 = -(b + pp.origen[1]) * k;
-        candidatas.push([x0, y0, x0 + w * k, y0 + h * k]);
+        let (w, h) = (w * k, h * k);
+        let tol = 1e-3 * (w.abs() + h.abs()) + 1e-6;
+        if limites_buenos
+            && ((limites[2] - limites[0]) - w).abs() <= tol
+            && ((limites[3] - limites[1]) - h).abs() <= tol
+        {
+            candidatas.push(limites);
+        }
+        candidatas.push([x0, y0, x0 + w, y0 + h]);
     }
-    if p.lim_max[0] > p.lim_min[0] && p.lim_max[1] > p.lim_min[1] {
-        candidatas.push([p.lim_min[0], p.lim_min[1], p.lim_max[0], p.lim_max[1]]);
+    if limites_buenos {
+        candidatas.push(limites);
     }
     let buena = |c: &[f64; 4]| c.iter().all(|v| v.is_finite()) && c[2] > c[0] && c[3] > c[1];
     let Some(con) = contenido else {
@@ -566,6 +584,301 @@ mod pruebas {
                 t.elapsed()
             );
         }
+    }
+
+    /// Pares DXF (código, valor) a texto.
+    fn dxf(pares: &[(i32, &str)]) -> String {
+        pares.iter().map(|(c, v)| format!("{c}\n{v}\n")).collect()
+    }
+
+    /// **Un plano sintético con su cajetín** (19-nov-2026): el bloque `CAJETIN` (punto base 100,50; un
+    /// marco de 821 x 574 con una casilla dentro y un relleno ancho) puesto en una presentación cuyo papel
+    /// (A1 vertical girado, origen de impresión 0) AutoCAD enseña donde dicen sus límites, corridos del
+    /// origen, como en los planos que se trazan por ventana: de -200,10 a 641,604. Y el mismo bloque en
+    /// el modelo, girado y a escala.
+    fn plano_con_cajetin() -> Dibujo {
+        let mut s = String::new();
+        s += &dxf(&[
+            (0, "SECTION"),
+            (2, "TABLES"),
+            (0, "TABLE"),
+            (2, "BLOCK_RECORD"),
+        ]);
+        for (h, n) in [
+            ("1F", "*Model_Space"),
+            ("20", "*Paper_Space"),
+            ("21", "CAJETIN"),
+        ] {
+            s += &dxf(&[(0, "BLOCK_RECORD"), (5, h), (2, n)]);
+        }
+        s += &dxf(&[(0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "BLOCKS")]);
+        s += &dxf(&[
+            (0, "BLOCK"),
+            (5, "30"),
+            (8, "0"),
+            (2, "*Model_Space"),
+            (70, "0"),
+            (10, "0"),
+            (20, "0"),
+            (30, "0"),
+            (0, "ENDBLK"),
+        ]);
+        s += &dxf(&[
+            (0, "BLOCK"),
+            (5, "31"),
+            (8, "0"),
+            (2, "*Paper_Space"),
+            (70, "0"),
+            (10, "0"),
+            (20, "0"),
+            (30, "0"),
+            (0, "ENDBLK"),
+        ]);
+        s += &dxf(&[
+            (0, "BLOCK"),
+            (5, "32"),
+            (8, "0"),
+            (2, "CAJETIN"),
+            (70, "0"),
+            (10, "100"),
+            (20, "50"),
+            (30, "0"),
+        ]);
+        // El marco.
+        s += &dxf(&[(0, "LWPOLYLINE"), (5, "40"), (8, "0"), (90, "4"), (70, "1")]);
+        for (x, y) in [("100", "50"), ("921", "50"), ("921", "624"), ("100", "624")] {
+            s += &dxf(&[(10, x), (20, y)]);
+        }
+        // Una casilla del membrete y su línea de en medio, que deben caer en el marco.
+        s += &dxf(&[
+            (0, "LINE"),
+            (5, "41"),
+            (8, "0"),
+            (10, "821"),
+            (20, "50"),
+            (30, "0"),
+            (11, "821"),
+            (21, "624"),
+            (31, "0"),
+        ]);
+        s += &dxf(&[
+            (0, "LINE"),
+            (5, "42"),
+            (8, "0"),
+            (10, "821"),
+            (20, "150"),
+            (30, "0"),
+            (11, "921"),
+            (21, "150"),
+            (31, "0"),
+        ]);
+        // Una banda gris (polilínea con ancho) pegada a la casilla.
+        s += &dxf(&[
+            (0, "LWPOLYLINE"),
+            (5, "43"),
+            (8, "0"),
+            (62, "8"),
+            (90, "2"),
+            (70, "0"),
+            (43, "2"),
+            (10, "821"),
+            (20, "160"),
+            (10, "921"),
+            (20, "160"),
+        ]);
+        s += &dxf(&[(0, "ENDBLK")]);
+        s += &dxf(&[(0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES")]);
+        // En el papel: su ventana (la nº 1) y el cajetín, con su punto base en el borde del marco.
+        s += &dxf(&[
+            (0, "VIEWPORT"),
+            (5, "50"),
+            (67, "1"),
+            (8, "0"),
+            (10, "220.5"),
+            (20, "307"),
+            (30, "0"),
+            (40, "841"),
+            (41, "594"),
+            (68, "1"),
+            (69, "1"),
+            (12, "220.5"),
+            (22, "307"),
+            (45, "594"),
+        ]);
+        s += &dxf(&[
+            (0, "INSERT"),
+            (5, "51"),
+            (67, "1"),
+            (8, "0"),
+            (2, "CAJETIN"),
+            (10, "-190"),
+            (20, "20"),
+            (30, "0"),
+        ]);
+        // En el modelo: el mismo bloque, a escala 2 y girado 90 grados en (1000, 2000).
+        s += &dxf(&[
+            (0, "INSERT"),
+            (5, "52"),
+            (8, "0"),
+            (2, "CAJETIN"),
+            (10, "1000"),
+            (20, "2000"),
+            (30, "0"),
+            (41, "2"),
+            (42, "2"),
+            (43, "2"),
+            (50, "90"),
+        ]);
+        s += &dxf(&[(0, "ENDSEC"), (0, "SECTION"), (2, "OBJECTS")]);
+        s += &dxf(&[
+            (0, "LAYOUT"),
+            (5, "60"),
+            (100, "AcDbPlotSettings"),
+            (1, ""),
+            (40, "0"),
+            (41, "0"),
+            (42, "0"),
+            (43, "0"),
+            (44, "594"),
+            (45, "841"),
+            (46, "0"),
+            (47, "0"),
+            (72, "1"),
+            (73, "1"),
+            (100, "AcDbLayout"),
+            (1, "A1"),
+            (71, "1"),
+            (10, "-200"),
+            (20, "10"),
+            (11, "641"),
+            (21, "604"),
+            (330, "20"),
+        ]);
+        s += &dxf(&[(0, "ENDSEC"), (0, "EOF")]);
+        lector_cad::leer(s.as_bytes(), &crate::leer::opciones()).unwrap()
+    }
+
+    /// Los puntos (en el plano) de las rayas y rellenos de `m` de un color, o de los que no son de él.
+    fn puntos(m: &Modelo, color: u32, de_ese: bool) -> Vec<[f64; 2]> {
+        m.vertices
+            .iter()
+            .filter(|v| (v.color == color) == de_ese)
+            .map(|v| [v.x as f64 + m.origen[0], v.y as f64 + m.origen[1]])
+            .collect()
+    }
+
+    fn caja(p: &[[f64; 2]]) -> [f64; 4] {
+        p.iter()
+            .fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |c, q| {
+                [
+                    c[0].min(q[0]),
+                    c[1].min(q[1]),
+                    c[2].max(q[0]),
+                    c[3].max(q[1]),
+                ]
+            })
+    }
+
+    fn cerca(a: [f64; 4], b: [f64; 4], tol: f64) -> bool {
+        a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
+    }
+
+    #[test]
+    fn la_lamina_cae_en_los_limites_y_el_cajetin_dentro_de_ella() {
+        let mut doc = plano_con_cajetin();
+        let p = doc
+            .presentaciones
+            .iter()
+            .find(|p| p.nombre == "A1")
+            .unwrap();
+        assert_eq!(p.papel.map(|p| p.giro), Some(1));
+        assert_eq!(con_contenido(&doc).len(), 1);
+        let (m, _) = convertir(&mut doc, 0).unwrap();
+        // La lámina: el papel donde lo enseña AutoCAD (los límites), no en el origen de impresión
+        // (0,0 a 841,594: su borde izquierdo cruzaba el cajetín y el de abajo caía 20 mm por debajo del marco).
+        let lamina = caja(&puntos(&m, COLOR_DE_LA_LAMINA, true));
+        assert!(
+            cerca(lamina, [-200.0, 10.0, 641.0, 604.0], 1e-3),
+            "{lamina:?}"
+        );
+        // El cajetín, con su punto base restado: el marco de -190,20 a 631,594, a 10 mm del borde del papel.
+        let cajetin = caja(&puntos(&m, COLOR_DE_LA_LAMINA, false));
+        assert!(
+            cerca(cajetin, [-190.0, 20.0, 631.0, 594.0], 1e-3),
+            "{cajetin:?}"
+        );
+        // La casilla, en su sitio: su raya vertical en x = 531 de abajo arriba del marco.
+        let v: Vec<[f64; 2]> = puntos(&m, COLOR_DE_LA_LAMINA, false)
+            .into_iter()
+            .filter(|q| (q[0] - 531.0).abs() < 1e-3)
+            .collect();
+        assert!(
+            v.iter().any(|q| (q[1] - 20.0).abs() < 1e-3)
+                && v.iter().any(|q| (q[1] - 594.0).abs() < 1e-3),
+            "{v:?}"
+        );
+        // La banda gris (ancho 2) a lo largo de y = 130, de la casilla al marco.
+        let banda = caja(&puntos(&m, crate::convertir::rgba(128, 128, 128), true));
+        assert!(
+            cerca(banda, [531.0, 129.0, 631.0, 131.0], 1e-3),
+            "{banda:?}"
+        );
+    }
+
+    #[test]
+    fn sin_limites_que_midan_el_papel_la_lamina_sale_del_papel() {
+        let mut p = Presentacion {
+            lim_min: [0.0, 0.0],
+            lim_max: [12.0, 9.0],
+            papel: Some(lector_cad::modelo::Papel {
+                ancho: 420.0,
+                alto: 297.0,
+                margenes: [5.0, 5.0, 5.0, 5.0],
+                origen: [0.0, 0.0],
+                unidades: 1,
+                giro: 0,
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            lamina(&p, Some([10.0, 10.0, 50.0, 50.0])),
+            Some([-5.0, -5.0, 415.0, 292.0])
+        );
+        // Con los del papel: ellos, también si el papel va girado.
+        p.lim_min = [-10.0, -20.0];
+        p.lim_max = [410.0, 277.0];
+        assert_eq!(
+            lamina(&p, Some([10.0, 10.0, 50.0, 50.0])),
+            Some([-10.0, -20.0, 410.0, 277.0])
+        );
+    }
+
+    #[test]
+    fn el_cajetin_en_el_modelo_va_con_su_punto_base_su_escala_y_su_giro() {
+        let doc = plano_con_cajetin();
+        let (m, _) = Convertidor::nuevo(&doc).convertir();
+        // Del bloque (x, y) al modelo: 1000,2000 + R(90)·2·((x, y) − (100, 50)).
+        let al_modelo = |x: f64, y: f64| [1000.0 - 2.0 * (y - 50.0), 2000.0 + 2.0 * (x - 100.0)];
+        let todo = puntos(&m, crate::convertir::rgba(128, 128, 128), false);
+        let marco = caja(&todo);
+        let (a, b) = (al_modelo(100.0, 50.0), al_modelo(921.0, 624.0));
+        assert!(cerca(marco, [b[0], a[1], a[0], b[1]], 1e-3), "{marco:?}");
+        // La raya de la casilla, entera en su sitio.
+        for (x, y) in [(821.0, 50.0), (821.0, 624.0), (921.0, 150.0)] {
+            let q = al_modelo(x, y);
+            assert!(
+                todo.iter()
+                    .any(|p| (p[0] - q[0]).abs() < 1e-3 && (p[1] - q[1]).abs() < 1e-3),
+                "{q:?}"
+            );
+        }
+        // La banda: ancho 2 del bloque, 4 en el modelo, a lo largo de x del bloque (y del modelo).
+        let banda = caja(&puntos(&m, crate::convertir::rgba(128, 128, 128), true));
+        let (c, d) = (al_modelo(821.0, 160.0), al_modelo(921.0, 160.0));
+        assert!(
+            cerca(banda, [c[0] - 2.0, c[1], d[0] + 2.0, d[1]], 1e-3),
+            "{banda:?}"
+        );
     }
 
     #[test]

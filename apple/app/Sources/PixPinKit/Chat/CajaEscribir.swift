@@ -281,12 +281,16 @@ enum AccionAdjuntar: Hashable {
     case figura, pedirFigura
     /// Una carpeta de paginas (26-oct-2026): un cuaderno con nombre.
     case carpeta
+    /// Un levantamiento topografico nuevo (Windows 0.24.4, Android 0.238):
+    /// un fichero de puntos vacio que se abre en el replanteo.
+    case levantamiento
 
     static func == (a: AccionAdjuntar, b: AccionAdjuntar) -> Bool {
         switch (a, b) {
         case (.foto, .foto), (.archivo, .archivo), (.lienzo, .lienzo), (.nota, .nota),
              (.tareas, .tareas), (.tabla, .tabla), (.camara, .camara), (.proyecto, .proyecto),
-             (.pagina, .pagina), (.figura, .figura), (.pedirFigura, .pedirFigura), (.carpeta, .carpeta): true
+             (.pagina, .pagina), (.figura, .figura), (.pedirFigura, .pedirFigura), (.carpeta, .carpeta),
+             (.levantamiento, .levantamiento): true
         case let (.pegar(x), .pegar(y)): x == y
         case let (.mini(x), .mini(y)): x == y
         case let (.voz(x), .voz(y)): x == y
@@ -311,6 +315,7 @@ enum AccionAdjuntar: Hashable {
         case .figura: h.combine(12)
         case .pedirFigura: h.combine(13)
         case .carpeta: h.combine(14)
+        case .levantamiento: h.combine(15)
         }
     }
 }
@@ -346,6 +351,7 @@ struct HojaAdjuntarChat: View {
         // las figuras para elegirla viendola, con su boton «Adjuntar».
         (.figura, "Figura", "paintpalette"),
         (.carpeta, "Carpeta de páginas", "book"),
+        (.levantamiento, Lengua.t("adjuntar-levantamiento"), "ruler"),
         (.mini("contador"), "Contador", "plus.forwardslash.minus"),
         (.mini("ruleta"), "Ruleta", "circle.dashed"),
         (.mini("gastos"), "Gastos", "eurosign.circle"),
@@ -379,7 +385,7 @@ struct HojaAdjuntarChat: View {
     /// (`OpcionesDeAdjuntar.delCatalogo` de Android): oculta, no sale.
     static func delCatalogo(_ a: AccionAdjuntar) -> String {
         switch a {
-        case .foto, .archivo, .camara, .pegar: Disponible.visores
+        case .foto, .archivo, .camara, .pegar, .levantamiento: Disponible.visores
         case .lienzo, .figura, .pedirFigura: Disponible.lienzo
         case .tareas: Disponible.tareas
         case .voz(.clase): Disponible.grabar

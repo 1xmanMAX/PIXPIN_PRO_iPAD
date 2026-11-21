@@ -39,6 +39,9 @@ pub const HOJA: Familia = familia("Hoja de calculo", 0x2E9E4F, false);
 pub const PRESENTACION: Familia = familia("Presentacion", 0xF2711C, false);
 pub const PLANO: Familia = familia("Plano", 0xF5B800, true);
 pub const MODELO: Familia = familia("Modelo 3D", 0x0FA3A3, false);
+/// Los modelos de calculo de estructuras (Android 0.240): SAP2000, ETABS,
+/// SAFE, CSiBridge, STAAD.Pro, Robot.
+pub const ESTRUCTURA: Familia = familia("Estructura", 0x2F9E44, false);
 pub const IMAGEN: Familia = familia("Imagen", 0xD6336C, false);
 pub const AUDIO: Familia = familia("Audio", 0x8E44AD, false);
 pub const VIDEO: Familia = familia("Video", 0x5B3CC4, false);
@@ -80,6 +83,13 @@ const TABLA: &[(&Familia, &[&str])] = &[
         &PLANO,
         &[
             "dwg", "dxf", "dwf", "dwfx", "dgn", "dwt", "plt", "rvt", "rfa", "ifc", "nwd", "nwc",
+        ],
+    ),
+    (
+        &ESTRUCTURA,
+        &[
+            "s2k", "$2k", "e2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb", "fdb", "bdb",
+            "rtd",
         ],
     ),
     (
@@ -212,6 +222,17 @@ mod pruebas {
         assert_eq!(PDF.color, 0xE5484D);
         assert!(PLANO.texto_oscuro, "sobre el amarillo el texto va oscuro");
         assert!(!PDF.texto_oscuro);
+    }
+
+    #[test]
+    fn los_modelos_de_calculo_son_de_la_familia_estructura() {
+        // `ModelosEstructuralesTest` de Android: su color en el chat.
+        assert_eq!(de("edificio.e2k"), ESTRUCTURA);
+        assert_eq!(de("copia.$2k"), ESTRUCTURA);
+        assert_eq!(de("MODELO.SDB").nombre, "Estructura");
+        assert_eq!(ESTRUCTURA.color, 0x2F9E44);
+        // Caso negativo: un IFC sigue siendo de los planos.
+        assert_eq!(de("casa.ifc"), PLANO);
     }
 
     #[test]

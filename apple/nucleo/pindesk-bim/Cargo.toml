@@ -15,6 +15,11 @@ lector-ifc = { path = "../../librerias/lector-ifc/crates/lector-ifc" }
 # dos de sus archivos son Apache-2.0, adaptados de rvt-rs: ver su NOTICE y
 # THIRD-PARTY-NOTICES.md). Con `paralelo`: varias particiones a la vez.
 lector-rvt = { path = "../../librerias/lector-rvt/crates/lector-rvt", features = ["paralelo"] }
+# Los modelos de calculo de estructuras (SAP2000, ETABS, SAFE, CSiBridge,
+# STAAD.Pro, OpenSees y Robot en texto; Android 0.240): lector-estructural,
+# propio (librerias/lector-estructural), sin dependencias. Por ruta: es su
+# propio espacio de trabajo (librerias/SINCRONIA.md).
+lector-estructural = { path = "../../librerias/lector-estructural" }
 # LandXML de Civil 3D (MIT/Apache).
 roxmltree = "0.20"
 # Triangular los puntos sueltos en una superficie (ISC).

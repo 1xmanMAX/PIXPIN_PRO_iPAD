@@ -370,6 +370,49 @@ fn la_urgencia_de_una_lista_se_junta_por_la_nube() {
     }
 }
 
+/// **El avance del replanteo por la nube** (Android 0.238): los dos marcan
+/// otro punto del mismo fichero a la vez; con el 409 se junta punto a punto
+/// (no con la fusion generica de JSON) y lo juntado vuelve a subir.
+#[test]
+fn el_avance_del_replanteo_se_junta_por_la_nube() {
+    use pindesk_replanteo::avance::{self as a, Avance};
+    let banco = montar("replanteo");
+    mensaje(&banco.a, "pt", "A1,10.0,20.0\nA2,11.0,21.0\n", "NOTA", None);
+    let uid = kotlin::unico(
+        &banco
+            .a
+            .mensajes("p1")
+            .unwrap()
+            .into_iter()
+            .find(|m| kotlin::cadena(m, "id") == Some("pt"))
+            .unwrap(),
+    );
+    let rel = format!("pins/draw/anot-{uid}.replanteo.json");
+    let (en_a, en_b) = (banco.a.raiz().join(&rel), banco.b.raiz().join(&rel));
+    a::guardar(&en_a, &Avance::default().marcar("A1", true, 1, "a")).unwrap();
+    let f = NubeFalsa::nueva(true);
+    let n = nube(&f);
+    vuelta_de_chat(&banco.a, &n, "p1", &op(true, 10, &NadaRetenido, false)).unwrap();
+    vuelta_de_chat(&banco.b, &n, "p1", &op(true, 11, &NadaRetenido, true)).unwrap();
+    assert!(a::leer(&en_b).hecho("A1"), "viaja");
+    a::guardar(&en_a, &Avance::default().marcar("A2", true, 2, "a")).unwrap();
+    a::guardar(&en_b, &Avance::default().marcar("A1", false, 3, "b")).unwrap();
+    vuelta_de_chat(&banco.a, &n, "p1", &op(true, 12, &NadaRetenido, false)).unwrap();
+    // B sube sin haber bajado: 409, baja, junta y vuelve a subir.
+    vuelta_de_chat(&banco.b, &n, "p1", &op(true, 13, &NadaRetenido, false)).unwrap();
+    vuelta_de_chat(&banco.a, &n, "p1", &op(true, 14, &NadaRetenido, true)).unwrap();
+    for f in [&en_a, &en_b] {
+        let x = a::leer(f);
+        assert!(!x.hecho("A1") && x.hecho("A2"), "en {}", f.display());
+        // Escrito como lo escribe el movil, no por la fusion generica.
+        let t = std::fs::read_to_string(f).unwrap();
+        assert!(
+            t.starts_with("{\n  \"version\": 1,\n  \"puntos\": [\n"),
+            "{t}"
+        );
+    }
+}
+
 #[test]
 fn la_firma_de_yo_es_la_del_texto_del_manual() {
     let ll = crate::compartidos::Llaves::nuevas();

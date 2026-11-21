@@ -1,0 +1,21 @@
+# lector-estructural: los modelos de cálculo de estructuras (SAP2000, ETABS, SAFE, CSiBridge, STAAD.Pro,
+# OpenSees, Robot) leídos de sus archivos de texto y pasados a una escena 3D. Su propio espacio de trabajo;
+# sin dependencias y sin `unsafe`: sirve igual en Android (dentro de libpixpincad.so) y en el PC con Windows.
+[workspace]
+resolver = "3"
+
+[package]
+name = "lector-estructural"
+description = "Lector propio de modelos estructurales en texto (s2k/$2k, e2k/$et, f2k, b2k, std, tcl, str) y de la cabecera de los binarios de CSI (sdb/edb)"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+
+[dependencies]
+
+[profile.test]
+opt-level = 1
+overflow-checks = true

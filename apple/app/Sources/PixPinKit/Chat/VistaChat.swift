@@ -850,6 +850,24 @@ public struct VistaChat: View {
                 guard let c = await AccionesCarpeta.crear(en: chat, con: nil, almacen: almacen) else { return }
                 menu.escritura = .renombrar(c)
             }
+        case .levantamiento:
+            // El `.csv` de puntos con solo su cabecera, al chat, y se abre en
+            // el replanteo para ir metiendo lo tomado (Windows 0.24.4).
+            let (nucleo, menu) = (almacen.nucleo, self.menu)
+            let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
+            Task {
+                let hecho = await Task.detached(priority: .userInitiated) {
+                    Result { try nucleo.crearLevantamiento(chat: chat, desfaseMs: desfase) }
+                }.value
+                guard case let .success(m) = hecho else {
+                    menu.avisar(Lengua.t("replanteo-sin-puntos"))
+                    return
+                }
+                almacen.anadir([m], en: chat)
+                await almacen.cargarChats()
+                guard let ruta = m.ruta, let url = await almacen.url(deRuta: ruta, en: chat) else { return }
+                ReplanteoIPad.abrir(url, nombre: m.nombre, nucleo: nucleo)
+            }
         }
     }
 

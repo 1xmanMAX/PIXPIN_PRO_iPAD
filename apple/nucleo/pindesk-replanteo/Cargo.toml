@@ -1,0 +1,16 @@
+[package]
+name = "pindesk-replanteo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# El replanteo y el levantamiento en campo (Android 0.238,
+# `planos/replanteo/`): leer los ficheros de puntos de Civil 3D, las cuentas
+# de la estacion total, el avance que viaja (`anot-<uid>.replanteo.json`) y
+# exportar en PNEZD y DXF. Solo cuentas y texto, sin ventanas: lo usan la
+# ventana de replanteo de la app y la sincronizacion (juntar al llegar), y lo
+# pueden copiar tal cual Mac y iPad. Ver docs/replanteo-que-viaja.md.
+[dependencies]
+# El sistema de coordenadas que dice el archivo (`# UTM84-19S`).
+pindesk-geom = { path = "../pindesk-geom" }

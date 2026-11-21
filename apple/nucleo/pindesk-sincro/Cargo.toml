@@ -35,6 +35,9 @@ pindesk-lecciones = { path = "../pindesk-lecciones" }
 # Lo mismo con las pegatinas de comentario (`disco::juntar_comentarios`): se
 # juntan por id al llegar en vez de quedarse la ultima. Logica pura.
 pindesk-comentarios = { path = "../pindesk-comentarios" }
+# Y el avance de un replanteo (`disco::juntar_replanteo`): cada punto con su
+# marca mas reciente, como Android 0.238. Logica pura.
+pindesk-replanteo = { path = "../pindesk-replanteo" }
 # El diario de cambios (27-oct-2026, `diario`): el nodo de cada fichero (el
 # indice de NTFS en Windows, el inodo en Unix) y el espacio libre del disco,
 # que piden llamar al sistema y aqui no se puede (`forbid(unsafe_code)`).

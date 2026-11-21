@@ -18,6 +18,7 @@ pub mod al_lado;
 pub mod civil;
 pub mod datos;
 pub mod dibujo_vista;
+pub mod estructural;
 pub mod ifc;
 pub mod niveles;
 pub mod revit;
@@ -31,12 +32,20 @@ pub use ifc::de_ifc;
 use pindesk_cad::modelo3d::Modelo3d;
 
 /// Las extensiones que se abren aqui siempre (BIM): IFC y Revit (proyectos y
-/// familias).
+/// familias) y, desde Android 0.240, los modelos de calculo de estructuras
+/// por su nombre ([`estructural::por_su_nombre`]: SAP2000, ETABS, SAFE,
+/// CSiBridge, STAAD.Pro y los binarios de CSI y Robot).
 pub fn se_abre(extension: &str) -> bool {
     matches!(
         extension.to_ascii_lowercase().as_str(),
         "ifc" | "rvt" | "rfa"
-    )
+    ) || estructural::por_su_nombre(&format!("x.{extension}"))
+}
+
+/// Como [`se_abre`], mirando tambien dentro: un `.tcl` de OpenSees o un
+/// `.str` de Robot (otros programas usan las mismas extensiones).
+pub fn se_abre_fichero(ruta: &Path) -> bool {
+    se_abre(&extension(ruta)) || estructural::es_estructural(ruta)
 }
 
 /// Lo que se abre aqui mirando el contenido: un LandXML o un fichero de
@@ -63,8 +72,8 @@ pub fn convertir_fichero(ruta: &Path) -> Result<Modelo3d, String> {
     convertir_fichero_con_datos(ruta).map(|(m, _)| m)
 }
 
-/// **Lo que va al lado de un modelo leido** (solo un Revit lo trae, como en
-/// Android 0.209-0.216): los datos del proyecto y de cada elemento
+/// **Lo que va al lado de un modelo leido** (un Revit lo trae, como en
+/// Android 0.209-0.216, y un modelo de calculo, Android 0.240): los datos del proyecto y de cada elemento
 /// ([`datos`]), lo que cada vista y cada lamina dibuja ([`vistas`]) y las
 /// tablas de planificacion ([`tablas`]). Es JSON, el mismo que escribe
 /// Android.
@@ -79,7 +88,7 @@ pub struct AlLado {
 }
 
 /// Como [`convertir_fichero`], y con lo que el archivo dice ademas de sus
-/// formas ([`AlLado`]; solo un Revit lo trae).
+/// formas ([`AlLado`]; un Revit o un modelo de calculo lo traen).
 pub fn convertir_fichero_con_datos(ruta: &Path) -> Result<(Modelo3d, Option<AlLado>), String> {
     let ruta = ruta.to_path_buf();
     std::thread::Builder::new()
@@ -97,6 +106,11 @@ pub fn convertir_fichero_con_datos(ruta: &Path) -> Result<(Modelo3d, Option<AlLa
             }
             if revit::es_revit(&ruta) {
                 return revit::de_revit_con_datos(&ruta).map(|(m, d)| (m, Some(d)));
+            }
+            // Un modelo de calculo (SAP2000, ETABS…): con su lector, y sus
+            // datos y tablas al lado como los de un Revit.
+            if estructural::es_estructural(&ruta) {
+                return estructural::convertir(&ruta).map(|(m, d)| (m, Some(d)));
             }
             if ext != "ifc" {
                 let t = std::fs::read(&ruta).map_err(|e| e.to_string())?;
@@ -123,9 +137,16 @@ mod pruebas {
         for e in ["ifc", "IFC", "rvt", "RVT", "rfa", "Rfa"] {
             assert!(se_abre(e), "{e}");
         }
+        // Y los modelos de calculo por su nombre (Android 0.240).
+        for e in [
+            "e2k", "S2K", "$2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb",
+        ] {
+            assert!(se_abre(e), "{e}");
+        }
         // Caso negativo: lo demas no (un DWG va al visor de planos; las
-        // plantillas de Revit no se abren).
-        for e in ["dwg", "dxf", "rte", "rft", "", "ifcx"] {
+        // plantillas de Revit no se abren; un .tcl o un .str, solo mirando
+        // dentro).
+        for e in ["dwg", "dxf", "rte", "rft", "", "ifcx", "tcl", "str"] {
             assert!(!se_abre(e), "{e}");
         }
     }

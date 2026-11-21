@@ -231,6 +231,9 @@ pub fn clase_de_modelo(ruta: String) -> ClaseDeModelo {
     if matches!(ext.as_str(), "dwg" | "dxf") {
         ClaseDeModelo::Plano
     } else if pindesk_bim::se_abre(&ext)
+        // Un `.tcl` de OpenSees o un `.str` de Robot, mirando dentro
+        // (Windows 0.24.5, Android 0.240).
+        || pindesk_bim::estructural::es_estructural(ruta)
         || (ext == "landxml" && pindesk_bim::civil::es_landxml(ruta))
         || pindesk_bim::es_de_civil(ruta)
     {
@@ -731,6 +734,61 @@ fn podar(carpeta: &Path) {
     for (_, p) in v.into_iter().skip(EN_CACHE) {
         let _ = std::fs::remove_file(p);
     }
+}
+
+/// **Un binario de SAP2000, ETABS, SAFE, CSiBridge o Robot** (Windows
+/// 0.24.5, Android 0.240): no se lee sin su programa; en vez de «no se pudo
+/// abrir», que es, con que version se guardo y como exportarlo a texto.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AvisoDeBinario {
+    pub titulo: String,
+    pub texto: String,
+}
+
+/// El aviso de un binario de calculo de estructuras, o `None` si `ruta` no
+/// lo es.
+#[uniffi::export]
+pub fn aviso_de_binario_estructural(
+    ruta: String,
+    textos: Arc<crate::textos::CatalogoDeTextos>,
+) -> Option<AvisoDeBinario> {
+    let ruta = Path::new(&ruta);
+    if !pindesk_bim::estructural::es_binario(ruta) {
+        return None;
+    }
+    let c = textos.catalogo();
+    let b = pindesk_bim::estructural::binario(ruta);
+    let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let con = |clave: &str, vars: &[(&str, &str)]| {
+        let mut a = fluent_bundle::FluentArgs::new();
+        for (k, v) in vars {
+            a.set(*k, v.to_string());
+        }
+        c.t_args(clave, &a)
+    };
+    let titulo = con("estructural-binario-titulo", &[("programa", &b.programa)]);
+    let ext = ruta.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let como = match ext.as_str() {
+        "edb" => "estructural-exportar-etabs",
+        "fdb" => "estructural-exportar-safe",
+        "bdb" => "estructural-exportar-csibridge",
+        "rtd" => "estructural-exportar-robot",
+        _ => "estructural-exportar-sap2000",
+    };
+    let mut partes = Vec::new();
+    if let Some(g) = &b.guardado_con {
+        partes.push(con("estructural-binario-guardado", &[("version", g)]));
+    }
+    partes.push(con("estructural-binario-explicacion", &[("archivo", &nombre), ("programa", &b.programa)]));
+    partes.push(format!("{}: {}", c.t("estructural-binario-como"), c.t(como)));
+    partes.push(c.t("estructural-binario-tambien"));
+    Some(AvisoDeBinario { titulo, texto: partes.join(" · ") })
+}
+
+/// Si `ruta` es un modelo de calculo de estructuras (su menu no es «Revit»).
+#[uniffi::export]
+pub fn es_modelo_estructural(ruta: String) -> bool {
+    pindesk_bim::estructural::es_estructural(Path::new(&ruta))
 }
 
 #[uniffi::export]

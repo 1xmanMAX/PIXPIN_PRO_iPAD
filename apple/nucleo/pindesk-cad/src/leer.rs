@@ -12,7 +12,7 @@ pub fn es_dwg(cabeza: &[u8]) -> bool {
 /// Como se lee: lo de siempre de la libreria (sus topes para un fichero no
 /// confiable), sin las cajas de cada entidad, que aqui no se usan (la
 /// conversion hace las suyas al trocear).
-fn opciones() -> lector_cad::Opciones {
+pub(crate) fn opciones() -> lector_cad::Opciones {
     lector_cad::Opciones {
         cajas: false,
         ..Default::default()

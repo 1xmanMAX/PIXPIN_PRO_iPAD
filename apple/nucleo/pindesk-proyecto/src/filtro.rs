@@ -79,6 +79,9 @@ pub fn extensiones_de(dicho: Option<&str>) -> Vec<String> {
             "dwg" | "dxf" | "autocad" | "planos" | "plano" | "cad" => &["dwg", "dxf"],
             "powerpoint" | "ppt" | "pptx" | "presentaciones" => &["ppt", "pptx"],
             "revit" | "rvt" => &["rvt", "rfa"],
+            "etabs" => &["e2k", "$et", "edb"],
+            "sap2000" | "sap" => &["s2k", "$2k", "sdb"],
+            "staad" => &["std"],
             "imagen" | "imagenes" | "jpg" | "png" => &["jpg", "jpeg", "png", "webp", "heic"],
             otra => {
                 v.push(otra.trim_start_matches('.').to_string());
