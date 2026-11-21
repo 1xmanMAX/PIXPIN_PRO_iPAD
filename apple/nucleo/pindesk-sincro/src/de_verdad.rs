@@ -1705,6 +1705,74 @@ fn la_urgencia_de_una_lista_viaja_y_se_junta_en_los_dos() {
     assert_eq!(pendiente, 0, "todo acordado");
 }
 
+/// **El avance del replanteo de un fichero de puntos viaja y se junta**
+/// (Android 0.238, `el avance del replanteo de un fichero de puntos viaja y
+/// se junta` de `SincronizarDeVerdadTest`): lo marcado en un aparato llega
+/// al otro, y si los dos marcan a la vez (uno quita una marca y toma un
+/// punto en campo) al cabo de dos vueltas los dos tienen lo mismo, byte a
+/// byte.
+#[test]
+fn el_avance_del_replanteo_viaja_y_se_junta_en_los_dos() {
+    use pindesk_replanteo::avance::{self as a, Avance};
+    use pindesk_replanteo::levantamiento::Tomado;
+    let p = montar("replanteo");
+    p.emparejar();
+    let m = mensaje(
+        &p.tel,
+        &p.reloj,
+        nota("pt", "A1,10.0,20.0,1.0,Eje\nA2,11.0,21.0,1.0,Eje\n"),
+    );
+    let rel = format!("pins/draw/anot-{}.replanteo.json", kotlin::unico(&m));
+    let (en_tel, en_tab) = (p.tel.raiz().join(&rel), p.tab.raiz().join(&rel));
+    a::guardar(&en_tel, &Avance::default().marcar("A1", true, 5, "tel")).unwrap();
+    p.general();
+    assert!(a::leer(&en_tab).hecho("A1"), "el avance viaja");
+
+    // Los dos marcan a la vez: se juntan, y lo quitado en uno tambien llega.
+    a::guardar(&en_tel, &Avance::default().marcar("A2", true, 7, "tel")).unwrap();
+    let tomado = Tomado {
+        id: "aaaaaaaaaaaa".into(),
+        nombre: "L1".into(),
+        norte: "12.001".into(),
+        este: "22.002".into(),
+        codigo: "BORDE".into(),
+        de: Some("A1".into()),
+        cuando: 8,
+        aparato: "tab".into(),
+        ..Default::default()
+    };
+    a::guardar(
+        &en_tab,
+        &Avance::default()
+            .marcar("A1", false, 8, "tab")
+            .con_tomado(tomado),
+    )
+    .unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&en_tab)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    p.general();
+    p.general();
+    for f in [&en_tel, &en_tab] {
+        let x = a::leer(f);
+        assert!(!x.hecho("A1"), "en {}", f.display());
+        assert!(x.hecho("A2"), "en {}", f.display());
+        assert_eq!(
+            x.vivos()[0].norte,
+            "12.001",
+            "el punto tomado tambien viaja"
+        );
+    }
+    assert_eq!(
+        std::fs::read(&en_tel).unwrap(),
+        std::fs::read(&en_tab).unwrap(),
+        "byte a byte"
+    );
+}
+
 #[test]
 fn un_adjunto_pequeno_se_mide_una_vez_y_la_cache_no_se_reescribe_sin_cambios() {
     // 8-nov-2026: cada vuelta de la nube volvia a medir cada foto de menos

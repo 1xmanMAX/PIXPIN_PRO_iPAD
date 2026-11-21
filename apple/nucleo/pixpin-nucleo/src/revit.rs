@@ -72,8 +72,67 @@ fn etiquetas(c: &Catalogo) -> Etiquetas {
         materiales: c.t("revit-campo-materiales"),
         del_tipo: c.t("revit-del-tipo"),
         id_revit: c.t("revit-campo-id-revit"),
+        // Los modelos de calculo de estructuras (Windows 0.24.5, Android 0.240).
+        unidades: c.t("estructural-unidades"),
+        nombres: nombres_estructurales(c),
+        carga: c
+            .t_args("estructural-carga", &{
+                let mut a = fluent_bundle::FluentArgs::new();
+                a.set("patron", "\u{1}");
+                a
+            })
+            .replace('\u{1}', "{}"),
     }
 }
+
+/// Lo que dice un modelo de calculo de estructuras (`lector_estructural::ficha`,
+/// en espanol) y su clave en el catalogo (`FichaDelModelo.kt` de Android).
+const NOMBRES_ESTRUCTURALES: &[(&str, &str)] = &[
+    ("Programa", "estructural-programa"),
+    ("Unidades", "estructural-unidades"),
+    ("Nudos", "estructural-nudos"),
+    ("Vigas", "estructural-vigas"),
+    ("Columnas", "estructural-columnas"),
+    ("Arriostres", "estructural-arriostres"),
+    ("Barras", "estructural-barras"),
+    ("Enlaces", "estructural-enlaces"),
+    ("Cables", "estructural-cables"),
+    ("Tendones", "estructural-tendones"),
+    ("Losas", "estructural-losas"),
+    ("Muros", "estructural-muros"),
+    ("Rampas", "estructural-rampas"),
+    ("Áreas", "estructural-areas"),
+    ("Sólidos", "estructural-solidos"),
+    ("Apoyos", "estructural-apoyos"),
+    ("Pisos", "estructural-pisos"),
+    ("Niveles", "estructural-niveles"),
+    ("Cargas", "estructural-cargas"),
+    ("Avisos", "estructural-avisos"),
+    ("Etiqueta", "estructural-etiqueta"),
+    ("Sección", "estructural-seccion"),
+    ("Forma", "estructural-forma"),
+    ("Medidas", "estructural-medidas"),
+    ("Medidas (aprox.)", "estructural-medidas-aprox"),
+    ("Longitud", "estructural-longitud"),
+    ("Nudo I", "estructural-nudo-i"),
+    ("Nudo J", "estructural-nudo-j"),
+    ("Nudo", "estructural-nudo"),
+    ("Ángulo", "estructural-angulo"),
+    ("Punto de inserción", "estructural-insercion"),
+    ("Espesor", "estructural-espesor"),
+    ("Superficie", "estructural-superficie"),
+    ("Tipo de apoyo", "estructural-tipo-apoyo"),
+    ("Restricciones", "estructural-restricciones"),
+    ("Muelle", "estructural-muelle"),
+];
+
+fn nombres_estructurales(c: &Catalogo) -> std::collections::HashMap<String, String> {
+    NOMBRES_ESTRUCTURALES
+        .iter()
+        .map(|(n, k)| (n.to_string(), c.t(k)))
+        .collect()
+}
+
 
 /// Las laminas del menu: el titulo y el indice de la que se dibuja.
 fn laminas(l: &Leido) -> Vec<(String, usize)> {

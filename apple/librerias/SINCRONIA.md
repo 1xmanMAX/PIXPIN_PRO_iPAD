@@ -301,3 +301,53 @@ git -C <repo del PC> archive <este commit> librerias/lector-ecw | tar -x -C <rep
 ```
 
 y apuntarlo en su `PROCEDENCIA.md`; despues `cargo test` en `librerias/lector-ecw` (la `.so` no cambia de comportamiento).
+
+## lector-cad de Android 0.239 y lector-estructural de Android 0.240 (20-nov-2026, rama `a10-estructural`)
+
+Windows estaba en `5e15b0c` (lo de Android 0.238) y no toco las librerias despues de `a8-ecw`. Android (`origin/main`
+en `2a2c1dc6`, 0.240.0) cambia lector-cad y trae una libreria nueva; `geometria-comun`, `lector-ifc`, `lector-rvt`,
+`lector-project` y `lector-ecw` siguen iguales.
+
+- **lector-cad** (`3dc15323`, ver `docs/presentaciones-desfase-para-el-pc.md` de Android): `dwg/bits.rs`, `Bits::tu`
+  (las cadenas UTF-16 de un DWG 2007+) cambia los `\U+XXXX` por su caracter con `texto::escapes_unicode_owned`, como
+  ya hacian `Bits::t8` y el DXF (las etiquetas de area de Civil 3D salian «12.34 m\U+00b2»), con su prueba
+  (`la_cadena_utf16_cambia_los_escapes_unicode`). El diff entra entero y sin conflictos (`git apply`). Windows no
+  guarda el `PROCEDENCIA.md` de lector-cad (se queda en Android, ver arriba): lo de Android lo apunta alli y aqui va
+  esta seccion. Pruebas de `dwg::bits`: pasan.
+
+- **`lector-estructural`, nueva** (`a0bb4aac`, juntada en `46edf420`): el lector propio de los modelos de calculo de
+  estructuras en texto —SAP2000 (`.s2k`, `.$2k`), ETABS (`.e2k`, `.$et`), SAFE (`.f2k`), CSiBridge (`.b2k`, `.$br`),
+  STAAD.Pro (`.std`), OpenSees (`.tcl`) y Robot (`.str`)— y de la cabecera de los binarios de CSI (`.sdb`, `.edb`,
+  `.fdb`, `.bdb`: programa, version y miniatura). Sin dependencias ni `unsafe`; propietaria
+  (`LicenseRef-PinDesk-Propietaria`), escrita en sala limpia mirando archivos de ejemplo como datos: ver su
+  `PROCEDENCIA.md`, que viene con ella (las pruebas usan solo modelos sinteticos). Copiada con
+  `git archive 2a2c1dc6 librerias/lector-estructural`, con sus pruebas (`tests/`) y sus ejemplos.
+
+Lo de Windows en lector-estructural: **`cargo fmt`** (no pasaba `cargo fmt --check`; solo cambian saltos de linea y
+sangrias), su `.gitignore` (`target/`, como lector-ecw) y, en `src/lib.rs`, un `#![allow(...)]` con los cinco avisos
+de clippy 1.97 que el codigo de Android no atiende (`result_large_err` en `leer_bytes` y `leer_archivo`,
+`type_complexity` y `needless_range_loop` en `opensees.rs`, `let_and_return` en `secciones.rs` y
+`tabs_in_doc_comments` en el ejemplo de `.str` de `robot.rs`, donde el tabulador es a proposito). El codigo hace lo
+mismo. Pruebas (33), clippy (`--all-targets --all-features -D warnings`) y fmt de su espacio: pasan.
+
+Windows la enlaza por ruta en `crates/pindesk-bim` (`estructural.rs`, lo de `herramientas/pixpin-cad-android/src/
+estructural.rs` de Android: el modelo al visor 3D con sus datos y tablas al lado, como un Revit). Sus pruebas van en el
+trabajo `nucleo-portable` de `.github/workflows/ci.yml`, en un paso suyo (`cargo test --manifest-path
+librerias/lector-estructural/Cargo.toml`): no es del espacio de trabajo y la lista `PORTABLES` (`-p`) no la encuentra. La cache 3D de un modelo
+de calculo es `le1` (`apps/pindesk/src/modelo_bim.rs`).
+
+### Lo que tiene que copiar Android
+
+Solo el formato y el `#![allow(...)]` de clippy de lector-estructural (el codigo hace lo mismo); lector-cad ya es igual:
+
+```sh
+git -C <repo del PC> archive <este commit> librerias/lector-estructural | tar -x -C <repo de Android>
+```
+
+y apuntarlo en su `PROCEDENCIA.md`; despues `cargo test` en `librerias/lector-estructural` (la `.so` no cambia de
+comportamiento).
+
+Lo que no es de la libreria pero va con ella: la lamina de las presentaciones en sus limites
+(`crates/pindesk-cad/src/presentaciones.rs`, `lamina`, lo de `herramientas/pixpin-cad-android/src/presentaciones.rs` de
+Android con sus tres pruebas), y como el plano leido cambia, la cache de planos del PC pasa a `l7`
+(`apps/pindesk/src/plano_cad.rs`; en Android, `REVISION_DE_LETRAS` = 9).

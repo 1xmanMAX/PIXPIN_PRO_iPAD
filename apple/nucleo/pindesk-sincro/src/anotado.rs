@@ -27,6 +27,8 @@
 //!   ([`lleva_anotado`], [`hojas_quitadas`]).
 //! - `anot-<uid>.asistente.json`: lo que penso el asistente al escribir esa
 //!   nota y su hoja de trabajo (13-oct, [`ASISTENTE`]).
+//! - `anot-<uid>.replanteo.json`: **el avance del replanteo** de un fichero
+//!   de puntos y su levantamiento (Android 0.238, [`REPLANTEO`]).
 //! - `anot-<uid>.marcas-texto.json`: **las marcas de texto** de una nota o
 //!   de una pagina web (resaltar, subrayar, tachar..., 2-nov,
 //!   [`MARCAS_TEXTO`]), ancladas por su cita.
@@ -56,7 +58,7 @@ pub const CARPETA: &str = "pins/draw";
 pub const PREFIJO: &str = "anot-";
 
 /// Las terminaciones de lo anotado (`TERMINACIONES`): ni temporales ni otra cosa.
-pub const TERMINACIONES: [&str; 14] = [
+pub const TERMINACIONES: [&str; 15] = [
     ".excalidraw.gz",
     ".marcas",
     ".espacios",
@@ -71,6 +73,7 @@ pub const TERMINACIONES: [&str; 14] = [
     MARCAS_TEXTO,
     URGENCIA,
     ADJUNTO,
+    REPLANTEO,
 ];
 
 /// **La revision de urgencia de una lista de tareas** (4-nov-2026, Android
@@ -79,6 +82,14 @@ pub const TERMINACIONES: [&str; 14] = [
 /// lista y se junta al llegar, tarea a tarea ([`crate::urgencias`]). Ver
 /// `docs/urgencia-que-viaja.md` de Android.
 pub const URGENCIA: &str = ".urgencia.json";
+
+/// **El avance del replanteo de un fichero de puntos** (Android 0.238):
+/// `anot-<uid del mensaje>.replanteo.json`, que puntos estan hechos, la
+/// estacion, el punto atras, la union y el levantamiento. Viaja con el
+/// mensaje del fichero y se junta al llegar, punto a punto
+/// (`pindesk_replanteo::avance`). Ver `docs/replanteo-que-viaja.md` de
+/// Android.
+pub const REPLANTEO: &str = pindesk_replanteo::avance::TERMINACION;
 
 /// **Lo adjuntado a una pegatina de comentario** (3-nov-2026,
 /// `pindesk_comentarios`): `<base>.a<huella>.adjunto`, el fichero tal cual
@@ -997,6 +1008,24 @@ mod pruebas {
         assert_eq!(
             m.get("ABCDE23456").map(Vec::as_slice),
             Some(&["pins/draw/anot-ABCDE23456.urgencia.json".to_string()][..])
+        );
+        assert_eq!(m.len(), 1);
+    }
+
+    /// **El avance del replanteo** (Android 0.238): es del mensaje del
+    /// fichero de puntos, como la urgencia; su temporal no.
+    #[test]
+    fn el_avance_del_replanteo_es_de_su_mensaje_y_su_temporal_no() {
+        assert!(TERMINACIONES.contains(&REPLANTEO));
+        let rels = [
+            "pins/draw/anot-ABCDE23456.replanteo.json",
+            "pins/draw/anot-ABCDE23456.replanteo.json.tmp",
+            "pins/draw/replanteo/1a2b-x.csv.replanteo.json",
+        ];
+        let m = por_uid(rels);
+        assert_eq!(
+            m.get("ABCDE23456").map(Vec::as_slice),
+            Some(&["pins/draw/anot-ABCDE23456.replanteo.json".to_string()][..])
         );
         assert_eq!(m.len(), 1);
     }

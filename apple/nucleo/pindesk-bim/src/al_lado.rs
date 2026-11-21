@@ -136,10 +136,14 @@ fn punto(v: Option<&Value>) -> Option<[f64; 2]> {
 
 // ------------------------------------------------------------ datos.json
 
-/// Lo del archivo: con que Revit se guardo y donde.
+/// Lo del archivo: con que Revit se guardo y donde. `programa` y `unidades`:
+/// los de un modelo de calculo de estructuras (SAP2000, ETABS…; Android
+/// 0.240, ver [`crate::estructural`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Archivo {
     pub revit: Option<i64>,
+    pub programa: Option<String>,
+    pub unidades: Option<String>,
     pub build: Option<String>,
     pub guardado_en: Option<String>,
     pub idioma: Option<String>,
@@ -299,6 +303,8 @@ impl Datos {
         Some(Datos {
             archivo: Archivo {
                 revit: i(&a, "revit"),
+                programa: t(&a, "programa"),
+                unidades: t(&a, "unidades"),
                 build: t(&a, "build"),
                 guardado_en: t(&a, "guardado_en"),
                 idioma: t(&a, "idioma"),
@@ -464,7 +470,7 @@ impl Datos {
             pon(&e.autor, &p.autor);
             pon(&e.organizacion, &p.organizacion);
             pon(&e.descripcion_organizacion, &p.descripcion_organizacion);
-            v.extend(p.otros.iter().cloned());
+            v.extend(p.otros.iter().map(|(n, x)| (e.nombre(n), x.clone())));
         }
         v
     }
@@ -486,6 +492,8 @@ impl Datos {
                 v.push((n.to_string(), x));
             }
         };
+        pon(&e.guardado_con, a.programa.clone());
+        pon(&e.unidades, a.unidades.clone());
         pon(&e.guardado_en, a.guardado_en.clone());
         pon(&e.veces_guardado, a.veces_guardado.map(|x| x.to_string()));
         pon(&e.trabajo_compartido, a.trabajo_compartido.clone());
@@ -558,11 +566,15 @@ impl Datos {
             };
             v.push((n.clone(), x.materiales.join(", ")));
         }
-        v.extend(x.propiedades.iter().cloned());
+        v.extend(x.propiedades.iter().map(|(n, y)| (e.nombre(n), y.clone())));
         for (n, y) in &x.propiedades_del_tipo {
             v.push((format!("{n} ({})", e.del_tipo), y.clone()));
         }
-        v.push((e.id_revit.clone(), x.id.to_string()));
+        // Los de un modelo de calculo no tienen id (van con 0): su etiqueta
+        // ya esta en sus propiedades.
+        if x.id != 0 {
+            v.push((e.id_revit.clone(), x.id.to_string()));
+        }
         (v.len() > 1).then_some(v)
     }
 }
@@ -609,6 +621,28 @@ pub struct Etiquetas {
     pub materiales: String,
     pub del_tipo: String,
     pub id_revit: String,
+    /// Las unidades de un modelo de calculo.
+    pub unidades: String,
+    /// Los nombres de lo que dice un modelo de calculo
+    /// (`lector_estructural::ficha`: «Longitud», «Nudo I», «Pisos»…), en el
+    /// idioma de la app; lo que no esta, como viene.
+    pub nombres: std::collections::HashMap<String, String>,
+    /// «Carga { $patron }»: la carga de un patron sobre la pieza
+    /// (`Carga MUERTA`); `{}` es el patron. Vacio: como viene.
+    pub carga: String,
+}
+
+impl Etiquetas {
+    /// El nombre de una propiedad en el idioma de la app ([`Etiquetas::nombres`]).
+    pub fn nombre(&self, n: &str) -> String {
+        if let Some(t) = self.nombres.get(n) {
+            return t.clone();
+        }
+        match n.strip_prefix("Carga ") {
+            Some(patron) if self.carga.contains("{}") => self.carga.replace("{}", patron),
+            _ => n.to_string(),
+        }
+    }
 }
 
 impl Default for Etiquetas {
@@ -653,6 +687,9 @@ impl Default for Etiquetas {
             materiales: s("Materiales"),
             del_tipo: s("tipo"),
             id_revit: s("Id de Revit"),
+            unidades: s("Unidades"),
+            nombres: Default::default(),
+            carga: String::new(),
         }
     }
 }

@@ -388,6 +388,8 @@ enum FormatoDeArchivo {
     static let libro = Familia(nombre: "Libro", color: 0x3B5BDB)
     static let aplicacion = Familia(nombre: "Aplicación", color: 0x6CBF5B)
     static let pixpin = Familia(nombre: "PinDesk", color: 0x7048E8)
+    /// Los modelos de calculo de estructuras (Windows 0.24.5, Android 0.240).
+    static let estructura = Familia(nombre: "Estructura", color: 0x2F9E44)
 
     private static let porExtension: [String: Familia] = {
         var t: [String: Familia] = [:]
@@ -410,6 +412,7 @@ enum FormatoDeArchivo {
         poner(libro, ["epub", "mobi", "azw", "azw3", "fb2", "djvu", "cbz", "cbr"])
         poner(aplicacion, ["apk", "aab", "xapk", "apks", "exe", "msi", "dmg", "deb", "appimage"])
         poner(pixpin, ["pindesk", "pixpin", "excalidraw"])
+        poner(estructura, ["s2k", "$2k", "e2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb", "fdb", "bdb", "rtd"])
         return t
     }()
 

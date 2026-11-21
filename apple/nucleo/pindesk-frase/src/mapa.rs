@@ -389,6 +389,7 @@ pub fn tipo_de(nombre: &str) -> &'static str {
         "pptx" | "ppt" => "powerpoint",
         "dwg" | "dxf" => "plano",
         "rvt" | "ifc" => "modelo",
+        "s2k" | "e2k" | "f2k" | "b2k" | "std" | "sdb" | "edb" => "modelo",
         "txt" | "md" | "markdown" | "json" | "log" => "texto",
         "html" | "htm" | "xhtml" | "epub" => "web",
         "jpg" | "jpeg" | "png" | "webp" | "heic" | "bmp" | "gif" => "imagen",

@@ -910,6 +910,7 @@ fn aplicar_archivo<D: Disco + ?Sized>(
     // la revision de urgencia) baja entero, que es pequeno.
     let a_disco = !disco::es_texto(rel)
         && !rel.ends_with(crate::anotado::URGENCIA)
+        && !rel.ends_with(crate::anotado::REPLANTEO)
         && !(cambiado_aqui && es_json);
     if a_disco {
         let bajado = Bajado(
@@ -978,9 +979,12 @@ fn aplicar_archivo<D: Disco + ?Sized>(
             escribir_copia(f, &d.a_local(chat, suyo), gz)?;
         }
     } else {
-        let fin = if rel.ends_with(crate::anotado::URGENCIA) {
+        let fin = if rel.ends_with(crate::anotado::URGENCIA)
+            || rel.ends_with(crate::anotado::REPLANTEO)
+        {
             // La revision de urgencia se junta tarea a tarea al escribirla
-            // (`disco::juntar_urgencia`), haya cambiado aqui o no: la
+            // (`disco::juntar_urgencia`), y el avance de un replanteo punto
+            // a punto (`disco::juntar_replanteo`), haya cambiado aqui o no: la
             // fusion generica de JSON no sabe de `cuando` ni de `aparato`.
             Some(bytes.clone())
         } else if cambiado_aqui {

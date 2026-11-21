@@ -1,0 +1,1014 @@
+// **El replanteo y el levantamiento en campo** (Windows 0.24.4 y 0.24.5,
+// `apps/pindesk/src/replanteo.rs`; Android 0.238-0.239,
+// `planos/replanteo/ReplanteoActivity.kt`; el usuario, topografo: «ver las
+// coordenadas de replanteo que se pasan a traves de Civil 3D, ir marcando
+// los que ya hice y los que faltan; y seguir ingresando los puntos que tome
+// en campo, como un levantamiento funcional»).
+//
+// Un `.csv` o `.txt` de puntos de Civil 3D (o un levantamiento nuevo del «+»
+// del chat) se abre aqui: **el plano a escala** (la malla, la escala, el
+// norte, los puntos con sus nombres, lo unido y las lineas) y **la ficha**
+// del elegido (sus coordenadas enteras; desde la estacion, el azimut, el
+// angulo horizontal con el punto atras, la distancia y el desnivel; lo que
+// se separo lo tomado del diseño) con **la lista** (Todos/Faltan/Hechos/
+// Tomados y el buscador). En el iPad, lado a lado; en el iPhone, la lista
+// debajo del plano, como Android.
+//
+// Todo lo que se cuenta es del nucleo (`ReplanteoMac`, de
+// `pindesk_replanteo`); el avance va en `anot-<uid>.replanteo.json` y viaja
+// con su chat. Lo que llega de otro aparato se junta solo (se mira cada
+// 2,5 s). Sin GPS por ahora.
+
+import PixPinCore
+import SwiftUI
+import UIKit
+
+@MainActor
+final class ModeloReplanteo: ObservableObject {
+    let r: ReplanteoMac
+    let nombre: String
+    let url: URL
+    let nucleo: Nucleo
+    @Published private(set) var vista: VistaReplanteo
+    @Published var filtro = "todos" { didSet { refrescar() } }
+    @Published var buscar = "" { didSet { refrescar() } }
+    @Published private(set) var ficha: FichaReplanteo?
+    @Published private(set) var perfil: PerfilReplanteo?
+    /// El formulario abierto (meter o editar un punto tomado).
+    @Published var formulario: FormularioReplanteo?
+    @Published var aviso: String?
+    /// El encuadre del plano: el centro (este, norte) y los puntos por metro.
+    @Published var centroE = 0.0
+    @Published var centroN = 0.0
+    @Published var escala = 1.0
+    private var encuadrado = false
+    private var reloj: Timer?
+    private var guardarPendiente: DispatchWorkItem?
+
+    init(r: ReplanteoMac, nombre: String, url: URL, nucleo: Nucleo) {
+        self.r = r
+        self.nombre = nombre
+        self.url = url
+        self.nucleo = nucleo
+        vista = r.vista(filtro: "todos", buscar: "")
+        let t = Timer(timeInterval: 2.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.r.mirar() { self.refrescar() }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        reloj = t
+    }
+
+    /// Lo de la pantalla, otra vez del nucleo.
+    func refrescar() {
+        vista = r.vista(filtro: filtro, buscar: buscar)
+        ficha = vista.elegido.flatMap { r.ficha(nombre: $0) }
+        perfil = vista.conPerfil ? r.perfil(textos: Lengua.catalogo) : nil
+    }
+
+    /// Tras un cambio: se repinta y se guarda en un momento (juntando con lo
+    /// que haya llegado).
+    func cambio() {
+        refrescar()
+        guardarPendiente?.cancel()
+        let g = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.guardarYa() } }
+        guardarPendiente = g
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: g)
+    }
+
+    func guardarYa() {
+        guardarPendiente?.cancel()
+        guardarPendiente = nil
+        if let motivo = r.guardar() {
+            avisar(Lengua.t("replanteo-no-se-guardo", ["motivo": motivo]))
+        }
+        refrescar()
+    }
+
+    func cerrar() {
+        reloj?.invalidate()
+        reloj = nil
+        guardarYa()
+    }
+
+    func avisar(_ t: String) {
+        aviso = t
+        let este = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            MainActor.assumeIsolated { if self?.aviso == este { self?.aviso = nil } }
+        }
+    }
+
+    // MARK: El encuadre
+
+    /// Todos los puntos a la vista en `tamano` (con un margen).
+    func encuadrar(_ tamano: CGSize) {
+        let ps = vista.puntos
+        guard !ps.isEmpty, tamano.width > 40, tamano.height > 40 else { return }
+        let es = ps.map(\.este), ns = ps.map(\.norte)
+        let (e0, e1, n0, n1) = (es.min()!, es.max()!, ns.min()!, ns.max()!)
+        centroE = (e0 + e1) / 2
+        centroN = (n0 + n1) / 2
+        let ancho = max(e1 - e0, 1), alto = max(n1 - n0, 1)
+        escala = min((tamano.width - 80) / ancho, (tamano.height - 80) / alto)
+        encuadrado = true
+    }
+
+    func encuadrarSiHaceFalta(_ tamano: CGSize) {
+        if !encuadrado { encuadrar(tamano) }
+    }
+
+    func aPantalla(_ e: Double, _ n: Double, _ t: CGSize) -> CGPoint {
+        CGPoint(x: t.width / 2 + (e - centroE) * escala, y: t.height / 2 - (n - centroN) * escala)
+    }
+
+    func aTerreno(_ p: CGPoint, _ t: CGSize) -> (Double, Double) {
+        (centroE + (p.x - t.width / 2) / escala, centroN - (p.y - t.height / 2) / escala)
+    }
+
+    func centrarEn(_ nombre: String) {
+        guard let p = vista.puntos.first(where: { $0.nombre == nombre }) else { return }
+        centroE = p.este
+        centroN = p.norte
+    }
+
+    // MARK: Tocar
+
+    /// Un toque en el plano: el punto mas cercano (a 24 pt) o una linea.
+    func tocar(en q: CGPoint, _ t: CGSize) {
+        let cerca = vista.puntos.map { ($0, hypot(aPantalla($0.este, $0.norte, t).x - q.x, aPantalla($0.este, $0.norte, t).y - q.y)) }
+            .filter { $0.1 < 24 }
+            .min { $0.1 < $1.1 }
+        if let c = cerca {
+            elegir(c.0.nombre)
+            return
+        }
+        if vista.trazando == nil, vista.eligiendo == nil, let l = lineaCercana(q, t) {
+            r.elegirLinea(id: l)
+            refrescar()
+            return
+        }
+        r.tocar(nombre: nil)
+        if vista.lineaElegida != nil { r.elegirLinea(id: nil) }
+        refrescar()
+    }
+
+    private func lineaCercana(_ q: CGPoint, _ t: CGSize) -> String? {
+        var mejor: (String, CGFloat)?
+        for l in vista.lineas {
+            var ps = zip(l.este, l.norte).map { aPantalla($0, $1, t) }
+            if l.cerrada, let f = ps.first { ps.append(f) }
+            for (a, b) in zip(ps, ps.dropFirst()) {
+                let d = Self.distancia(q, a, b)
+                if d < 16, d < (mejor?.1 ?? .infinity) { mejor = (l.id, d) }
+            }
+        }
+        return mejor?.0
+    }
+
+    private static func distancia(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let ab = CGPoint(x: b.x - a.x, y: b.y - a.y)
+        let l2 = ab.x * ab.x + ab.y * ab.y
+        let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2)) : 0
+        return hypot(p.x - (a.x + ab.x * t), p.y - (a.y + ab.y * t))
+    }
+
+    func elegir(_ nombre: String) {
+        r.tocar(nombre: nombre)
+        // Trazando o uniendo por toques, cambia el avance: se guarda.
+        if vista.trazando != nil || vista.union == "toques" || vista.eligiendo != nil { cambio() } else { refrescar() }
+    }
+
+    // MARK: Lo que se hace
+
+    func alternar(_ nombre: String) {
+        r.alternar(nombre: nombre)
+        cambio()
+    }
+
+    func siguiente() {
+        if let n = r.siguiente() {
+            centrarEn(n)
+        } else {
+            avisar(Lengua.t("replanteo-todos-hechos"))
+        }
+        refrescar()
+    }
+
+    func copiar(_ p: PuntoReplanteo) {
+        var t = "\(p.textoNorte), \(p.textoEste)"
+        if let z = p.textoCota { t += ", \(z)" }
+        UIPasteboard.general.string = t
+        avisar(Lengua.t("replanteo-copiado", ["texto": t]))
+    }
+
+    func nuevoPunto() {
+        formulario = r.abrirFormulario(tomado: nil)
+    }
+
+    func editar(_ nombre: String) {
+        formulario = r.abrirFormulario(tomado: nombre)
+    }
+
+    /// `false` si no se pudo (falta una cifra o el nombre ya existe).
+    func guardarFormulario(_ f: FormularioReplanteo, otro: Bool) -> Bool {
+        guard r.guardarFormulario(formulario: f) else {
+            avisar(Lengua.t("levantamiento-nombre-usado"))
+            return false
+        }
+        formulario = otro ? r.formularioParaOtro(formulario: f) : nil
+        cambio()
+        return true
+    }
+
+    func hacer(_ f: (ReplanteoMac) -> Void) {
+        f(r)
+        cambio()
+    }
+
+    // MARK: Exportar
+
+    /// El texto a un fichero de paso y la hoja de compartir del sistema.
+    func exportar(_ texto: String, nombre: String) {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent(nombre)
+        do {
+            try Data(texto.utf8).write(to: u, options: .atomic)
+        } catch {
+            avisar(Lengua.t("replanteo-no-se-guardo", ["motivo": error.localizedDescription]))
+            return
+        }
+        let a = UIActivityViewController(activityItems: [u], applicationActivities: nil)
+        a.popoverPresentationController?.sourceView = ArribaUIKit.controladorDeArriba()?.view
+        a.popoverPresentationController?.sourceRect = CGRect(x: 40, y: 40, width: 1, height: 1)
+        ArribaUIKit.presentar(a)
+    }
+
+    var base: String { (nombre as NSString).deletingPathExtension }
+
+    func exportarCsv() {
+        let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
+        exportar(r.exportarCsv(desfaseMs: desfase, textos: Lengua.catalogo), nombre: "\(base)-avance.csv")
+    }
+
+    func exportarPnezd() { exportar(r.exportarPnezd(), nombre: "\(base)-PNEZD.csv") }
+    func exportarDxf() { exportar(r.exportarDxf(), nombre: "\(base).dxf") }
+}
+
+extension ReplanteoIPad {
+    /// **Abre el replanteo de `url`** (`nombre`: el del mensaje), a
+    /// pantalla completa. Si no se lee, se abre en su visor de siempre.
+    @MainActor
+    static func abrir(_ url: URL, nombre: String, nucleo: Nucleo) {
+        let ruta = url.path
+        Task {
+            let r = await Task.detached(priority: .userInitiated) { try? nucleo.abrirReplanteo(ruta: ruta) }.value
+            guard let r else {
+                return Navegacion.compartida.abrirFichero(url, titulo: nombre, sinReplanteo: true)
+            }
+            let m = ModeloReplanteo(r: r, nombre: nombre, url: url, nucleo: nucleo)
+            _ = ArribaUIKit.presentar(estilo: .fullScreen) { cerrar in
+                ReplanteoIPad(m: m) {
+                    m.cerrar()
+                    cerrar()
+                }
+            }
+        }
+    }
+}
+
+/// La pantalla.
+struct ReplanteoIPad: View {
+    @ObservedObject var m: ModeloReplanteo
+    let cerrar: () -> Void
+    @Environment(\.horizontalSizeClass) private var clase
+    @State private var eligiendo: Eleccion?
+    @State private var porCodigo = false
+    @State private var umbrales = false
+
+    enum Eleccion: Identifiable {
+        case estacion, atras, malla, union
+        var id: Int { hashValue }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            barra
+            Divider()
+            if m.vista.puntos.isEmpty && m.vista.tomados == 0 {
+                vacio
+            } else if clase == .compact {
+                VStack(spacing: 0) {
+                    plano.frame(maxHeight: .infinity)
+                    if m.perfil != nil { PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: 300) }
+                    panel.frame(height: 300)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        plano
+                        if m.perfil != nil { PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: 320) }
+                    }
+                    Divider()
+                    panel.frame(width: 380)
+                }
+            }
+        }
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if let a = m.aviso {
+                Text(a).font(.callout).padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule()).padding(.bottom, 24)
+            }
+        }
+        .sheet(item: Binding(get: { m.formulario.map { CajaFormulario(f: $0) } },
+                             set: { if $0 == nil { m.formulario = nil } })) { c in
+            FormularioPuntoIPad(m: m, f: c.f)
+        }
+        .confirmationDialog(tituloDeEleccion, isPresented: Binding(get: { eligiendo != nil }, set: { if !$0 { eligiendo = nil } }),
+                            titleVisibility: .visible) { opcionesDeEleccion }
+        .sheet(isPresented: $porCodigo) { PorCodigoIPad(m: m) }
+        .sheet(isPresented: $umbrales) { UmbralesIPad(m: m) }
+        .onDisappear { m.cerrar() }
+    }
+
+    // MARK: Arriba
+
+    private var barra: some View {
+        HStack(spacing: 10) {
+            Button(action: cerrar) { Image(systemName: "chevron.left").font(.headline) }
+                .accessibilityLabel(Lengua.t("replanteo-cerrar"))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(m.nombre).font(.headline).lineLimit(1)
+                Text(contador).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Button { m.hacer { $0.cambiarEjes() } } label: { Text(m.vista.ejes).font(.caption.bold()) }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(Lengua.t("replanteo-ejes"))
+            menuMas
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private var contador: String {
+        var t = Lengua.t("replanteo-contador", ["hechos": m.vista.hechos, "total": m.vista.total])
+        if m.vista.tomados > 0 { t += " · " + Lengua.t("levantamiento-tomados", ["n": m.vista.tomados]) }
+        if m.vista.omitidas > 0 { t += " · " + Lengua.t("replanteo-omitidas", ["n": m.vista.omitidas]) }
+        if let s = m.vista.sistema { t += " · " + s }
+        return t
+    }
+
+    private var menuMas: some View {
+        Menu {
+            Button { eligiendo = .estacion } label: { Label(Lengua.t("replanteo-estacion"), systemImage: "scope") }
+            Button { eligiendo = .atras } label: { Label(Lengua.t("replanteo-atras"), systemImage: "arrow.uturn.backward.circle") }
+            Button { eligiendo = .malla } label: { Label(Lengua.t("replanteo-malla"), systemImage: "grid") }
+            Button { eligiendo = .union } label: { Label(Lengua.t("replanteo-unir"), systemImage: "point.3.connected.trianglepath.dotted") }
+            Button { porCodigo = true } label: { Label(Lengua.t("levantamiento-por-codigo"), systemImage: "link") }
+            Divider()
+            Button {
+                m.hacer { $0.empezarAElegir() }
+                m.avisar(Lengua.t("perfil-toca-puntos"))
+            } label: { Label(Lengua.t("perfil-elegir"), systemImage: "chart.xyaxis.line") }
+            Button {
+                if !m.r.verPerfilDeLaUnion() { m.avisar(Lengua.t("perfil-sin-puntos")) }
+                m.refrescar()
+            } label: { Label(Lengua.t("perfil-de-la-union"), systemImage: "chart.line.uptrend.xyaxis") }
+            Divider()
+            Button { m.exportarCsv() } label: { Label(Lengua.t("replanteo-exportar"), systemImage: "square.and.arrow.up") }
+            Button { m.exportarPnezd() } label: { Label(Lengua.t("levantamiento-exportar-pnezd"), systemImage: "square.and.arrow.up") }
+            Button { m.exportarDxf() } label: { Label(Lengua.t("levantamiento-exportar-dxf"), systemImage: "square.and.arrow.up") }
+            Divider()
+            Button {
+                let u = m.url
+                cerrar()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    MainActor.assumeIsolated { Navegacion.compartida.abrir(.modelo3d(url: u, titulo: u.lastPathComponent)) }
+                }
+            } label: { Label(Lengua.t("replanteo-en-3d"), systemImage: "cube") }
+            Button {
+                let u = m.url
+                cerrar()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    MainActor.assumeIsolated { Navegacion.compartida.abrir(.vistaRapida(url: u)) }
+                }
+            } label: { Label(Lengua.t("replanteo-como-tabla"), systemImage: "tablecells") }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3)
+        }
+        .accessibilityLabel(Lengua.t("replanteo-mas"))
+    }
+
+    private var vacio: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Text(Lengua.t("levantamiento-vacio")).font(.title3).multilineTextAlignment(.center).padding(.horizontal, 30)
+            Button { m.nuevoPunto() } label: { Text(Lengua.t("levantamiento-punto")).font(.headline).padding(.horizontal, 16) }
+                .buttonStyle(.borderedProminent)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Elegir (estacion, atras, malla, union)
+
+    private var tituloDeEleccion: String {
+        switch eligiendo {
+        case .estacion: Lengua.t("replanteo-estacion")
+        case .atras: Lengua.t("replanteo-atras")
+        case .malla: Lengua.t("replanteo-malla")
+        case .union: Lengua.t("replanteo-unir")
+        case nil: ""
+        }
+    }
+
+    @ViewBuilder private var opcionesDeEleccion: some View {
+        switch eligiendo {
+        case .estacion:
+            Button(Lengua.t("replanteo-automatica")) { m.hacer { $0.ponerEstacion(nombre: nil) } }
+            if let e = m.vista.elegido {
+                Button("\(e) (\(Lengua.t("replanteo-estacion")))") { m.hacer { $0.ponerEstacion(nombre: e) } }
+            }
+        case .atras:
+            Button(Lengua.t("replanteo-automatica")) { m.hacer { $0.ponerAtras(nombre: nil, automatico: true) } }
+            Button(Lengua.t("replanteo-ninguno")) { m.hacer { $0.ponerAtras(nombre: nil, automatico: false) } }
+            if let e = m.vista.elegido {
+                Button("\(e) (\(Lengua.t("replanteo-atras")))") { m.hacer { $0.ponerAtras(nombre: e, automatico: false) } }
+            }
+        case .malla:
+            Button(Lengua.t("replanteo-sin-malla")) { m.hacer { $0.ponerMalla(paso: nil) } }
+            Button(Lengua.t("replanteo-malla-auto")) { m.hacer { $0.ponerMalla(paso: 0) } }
+            ForEach([1.0, 5, 10, 20, 50, 100], id: \.self) { v in
+                Button("\(Int(v)) m") { m.hacer { $0.ponerMalla(paso: v) } }
+            }
+        case .union:
+            Button(Lengua.t("replanteo-unir-no")) { m.hacer { $0.ponerUnion(union: "no") } }
+            Button(Lengua.t("replanteo-unir-archivo")) { m.hacer { $0.ponerUnion(union: "archivo") } }
+            Button(Lengua.t("replanteo-unir-toques")) {
+                m.hacer { $0.ponerUnion(union: "toques") }
+                m.avisar(Lengua.t("replanteo-toca-para-unir"))
+            }
+            if m.vista.union == "toques" && !m.vista.unidosEste.isEmpty {
+                Button(Lengua.t("replanteo-borrar-trazo"), role: .destructive) { m.hacer { $0.borrarTrazo() } }
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    // MARK: El plano
+
+    private var plano: some View {
+        ZStack(alignment: .topTrailing) {
+            PlanoReplanteoIPad(m: m)
+            VStack(spacing: 10) {
+                redondo(m.vista.malla != nil ? "grid" : "grid.circle", Lengua.t("replanteo-malla"), m.vista.malla != nil) {
+                    m.hacer { $0.ponerMalla(paso: m.vista.malla == nil ? 0 : nil) }
+                }
+                redondo("point.3.connected.trianglepath.dotted", Lengua.t("replanteo-unir"), m.vista.union != "no") {
+                    eligiendo = .union
+                }
+                redondo("scribble", Lengua.t("levantamiento-linea"), m.vista.trazando != nil) {
+                    if m.vista.trazando == nil {
+                        m.hacer { $0.empezarLinea() }
+                    } else {
+                        m.hacer { $0.terminarLinea(cerrar: false) }
+                    }
+                }
+                redondo("arrow.up.left.and.arrow.down.right", Lengua.t("replanteo-encuadrar"), false) {
+                    NotificationCenter.default.post(name: PlanoReplanteoIPad.encuadrar, object: nil)
+                }
+            }
+            .padding(12)
+        }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                if m.vista.trazando != nil { barraDeLinea }
+                if let e = m.vista.eligiendo { barraDeElegir(e) }
+                HStack(spacing: 10) {
+                    Button { m.siguiente() } label: {
+                        Text(m.vista.faltan > 0 ? Lengua.t("replanteo-siguiente") : Lengua.t("replanteo-todos-hechos"))
+                            .font(.headline)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(m.vista.faltan == 0)
+                    Button { m.nuevoPunto() } label: { Text(Lengua.t("levantamiento-punto")).font(.headline) }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private func redondo(_ simbolo: String, _ texto: String, _ activo: Bool, _ accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            Image(systemName: simbolo).font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .foregroundStyle(activo ? Color.white : Color.primary)
+                .background(activo ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: Circle())
+                .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+        }
+        .accessibilityLabel(texto)
+    }
+
+    private var barraDeLinea: some View {
+        let l = m.vista.lineas.first { $0.id == m.vista.trazando }
+        let n = l?.nombres.count ?? 0
+        return HStack(spacing: 8) {
+            Text(n == 0 ? Lengua.t("levantamiento-toca-puntos")
+                 : Lengua.t("levantamiento-linea-en-curso", ["n": n, "largo": String(format: "%.3f", l?.largo ?? 0)]))
+                .font(.callout).lineLimit(2)
+            Spacer()
+            Button(Lengua.t("levantamiento-deshacer")) { m.hacer { $0.deshacerEnLinea() } }.disabled(n == 0)
+            Button(Lengua.t("levantamiento-cerrar")) { m.hacer { $0.terminarLinea(cerrar: true) } }.disabled(n < 3)
+            Button(Lengua.t("levantamiento-terminar")) { m.hacer { $0.terminarLinea(cerrar: false) } }
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func barraDeElegir(_ n: [String]) -> some View {
+        HStack(spacing: 8) {
+            Text(n.isEmpty ? Lengua.t("perfil-toca-puntos") : Lengua.t("perfil-elegidos", ["n": n.count]) + " · " + n.joined(separator: " – "))
+                .font(.callout).lineLimit(2)
+            Spacer()
+            Button(Lengua.t("levantamiento-deshacer")) { m.hacer { $0.deshacerElegido() } }.disabled(n.isEmpty)
+            Button(Lengua.t("levantamiento-cancelar")) { m.hacer { $0.cancelarElegir() } }
+            Button(Lengua.t("perfil-de-puntos")) {
+                if !m.r.perfilDeLosElegidos() { m.avisar(Lengua.t("perfil-sin-puntos")) }
+                m.cambio()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(n.count < 2)
+        }
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    // MARK: La ficha y la lista
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            if let f = m.ficha {
+                TarjetaPuntoIPad(m: m, f: f).padding(10)
+            } else if let id = m.vista.lineaElegida, let l = m.vista.lineas.first(where: { $0.id == id }) {
+                TarjetaLineaIPad(m: m, l: l).padding(10)
+            }
+            Picker("", selection: $m.filtro) {
+                Text(Lengua.t("replanteo-todos", ["n": m.vista.puntos.count])).tag("todos")
+                Text(Lengua.t("replanteo-faltan", ["n": m.vista.faltan])).tag("faltan")
+                Text(Lengua.t("replanteo-hechos", ["n": m.vista.hechos])).tag("hechos")
+                Text(Lengua.t("levantamiento-tomados", ["n": m.vista.tomados])).tag("tomados")
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 10)
+            TextField(Lengua.t("replanteo-buscar"), text: $m.buscar)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .padding(10)
+            List(m.vista.lista, id: \.self) { n in
+                filaDeLista(n)
+            }
+            .listStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private func filaDeLista(_ n: String) -> some View {
+        let p = m.vista.puntos.first { $0.nombre == n }
+        Button {
+            m.elegir(n)
+            m.centrarEn(n)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: p?.hecho == true ? "checkmark.circle.fill" : (p?.tomado == true ? "plus.diamond" : "circle"))
+                    .foregroundStyle(p?.hecho == true ? Color.green : (p?.tomado == true ? Color.blue : Color.secondary))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(n).font(.body.weight(m.vista.elegido == n ? .bold : .regular))
+                    if let d = p?.descripcion, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if let p { Text("\(p.textoNorte)  \(p.textoEste)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions {
+            if p?.cuenta == true {
+                Button(p?.hecho == true ? Lengua.t("replanteo-estado-falta") : Lengua.t("replanteo-marcar-hecho")) { m.alternar(n) }
+                    .tint(.green)
+            }
+        }
+    }
+}
+
+/// El formulario, para `sheet(item:)`.
+private struct CajaFormulario: Identifiable {
+    let f: FormularioReplanteo
+    var id: String { f.id ?? "nuevo" }
+}
+
+// MARK: - El plano
+
+/// **El plano a escala**: la malla, la escala, el norte, lo unido, las
+/// lineas y los puntos con sus nombres; arrastrar mueve, pellizcar acerca y
+/// un toque elige.
+struct PlanoReplanteoIPad: View {
+    @ObservedObject var m: ModeloReplanteo
+    static let encuadrar = Notification.Name("pindesk.replanteo.encuadrar")
+    @State private var arrastre: CGSize = .zero
+    @State private var pellizco: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { geo in
+            let t = geo.size
+            Canvas { ctx, tam in
+                pintar(&ctx, tam)
+            }
+            .background(Color(uiColor: .secondarySystemBackground))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { v in
+                        let d = CGSize(width: v.translation.width - arrastre.width, height: v.translation.height - arrastre.height)
+                        arrastre = v.translation
+                        m.centroE -= d.width / m.escala
+                        m.centroN += d.height / m.escala
+                    }
+                    .onEnded { _ in arrastre = .zero }
+            )
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { v in
+                        let f = v / pellizco
+                        pellizco = v
+                        m.escala = min(max(m.escala * f, 1e-4), 1e4)
+                    }
+                    .onEnded { _ in pellizco = 1 }
+            )
+            .onTapGesture(coordinateSpace: .local) { q in m.tocar(en: q, t) }
+            .onAppear { m.encuadrarSiHaceFalta(t) }
+            .onReceive(NotificationCenter.default.publisher(for: Self.encuadrar)) { _ in m.encuadrar(t) }
+        }
+    }
+
+    private func pintar(_ c: inout GraphicsContext, _ t: CGSize) {
+        let v = m.vista
+        if let paso = v.malla { malla(&c, t, paso: paso) }
+        // Lo unido.
+        if v.unidosEste.count >= 2 {
+            var p = Path()
+            for (i, (e, n)) in zip(v.unidosEste, v.unidosNorte).enumerated() {
+                let q = m.aPantalla(e, n, t)
+                if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+            }
+            c.stroke(p, with: .color(.orange.opacity(0.8)), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+        }
+        // Las lineas del levantamiento.
+        for l in v.lineas {
+            var p = Path()
+            for (i, (e, n)) in zip(l.este, l.norte).enumerated() {
+                let q = m.aPantalla(e, n, t)
+                if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+            }
+            if l.cerrada { p.closeSubpath() }
+            let elegida = l.id == v.lineaElegida || l.id == v.trazando
+            c.stroke(p, with: .color(elegida ? .accentColor : .blue.opacity(0.75)), lineWidth: elegida ? 3.5 : 2)
+        }
+        // Los elegidos para un perfil, en orden.
+        if let el = v.eligiendo, el.count >= 2 {
+            var p = Path()
+            for (i, n) in el.enumerated() {
+                guard let x = v.puntos.first(where: { $0.nombre == n }) else { continue }
+                let q = m.aPantalla(x.este, x.norte, t)
+                if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+            }
+            c.stroke(p, with: .color(.purple), lineWidth: 3)
+        }
+        // Los puntos.
+        let conNombres = v.puntos.count < 400 || m.escala > 4
+        for p in v.puntos {
+            let q = m.aPantalla(p.este, p.norte, t)
+            guard q.x > -30, q.y > -30, q.x < t.width + 30, q.y < t.height + 30 else { continue }
+            let r: CGFloat = 5.5
+            let caja = CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)
+            let color: Color = p.nombre == v.estacion ? .primary : (p.nombre == v.atras ? .gray
+                : (p.tomado ? .blue : (p.hecho ? .green : .orange)))
+            if p.nombre == v.estacion {
+                var tri = Path()
+                tri.move(to: CGPoint(x: q.x, y: q.y - 8))
+                tri.addLine(to: CGPoint(x: q.x + 7, y: q.y + 5))
+                tri.addLine(to: CGPoint(x: q.x - 7, y: q.y + 5))
+                tri.closeSubpath()
+                c.fill(tri, with: .color(color))
+            } else if p.tomado {
+                c.fill(Path(caja.insetBy(dx: 0.5, dy: 0.5)), with: .color(color))
+            } else {
+                c.fill(Path(ellipseIn: caja), with: .color(color))
+                if p.hecho {
+                    c.draw(Text("✓").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: q)
+                }
+            }
+            if p.nombre == v.elegido {
+                c.stroke(Path(ellipseIn: caja.insetBy(dx: -6, dy: -6)), with: .color(.accentColor), lineWidth: 2.5)
+            }
+            if conNombres {
+                c.draw(Text(p.nombre).font(.system(size: 11, weight: .medium)).foregroundColor(.primary),
+                       at: CGPoint(x: q.x + 9, y: q.y - 9), anchor: .leading)
+            }
+        }
+        norte(&c, t)
+        escalaGrafica(&c, t)
+    }
+
+    /// La malla: cada `paso` metros (0: segun el zoom, unos 90 pt).
+    private func malla(_ c: inout GraphicsContext, _ t: CGSize, paso: Double) {
+        var s = paso
+        if s <= 0 { s = Self.pasoBonito(90 / m.escala) }
+        guard s > 0, s * m.escala >= 8 else { return }
+        let (e0, n1) = m.aTerreno(.zero, t)
+        let (e1, n0) = m.aTerreno(CGPoint(x: t.width, y: t.height), t)
+        var p = Path()
+        var e = (e0 / s).rounded(.down) * s
+        while e <= e1 {
+            let x = m.aPantalla(e, 0, t).x
+            p.move(to: CGPoint(x: x, y: 0))
+            p.addLine(to: CGPoint(x: x, y: t.height))
+            e += s
+        }
+        var n = (n0 / s).rounded(.down) * s
+        while n <= n1 {
+            let y = m.aPantalla(0, n, t).y
+            p.move(to: CGPoint(x: 0, y: y))
+            p.addLine(to: CGPoint(x: t.width, y: y))
+            n += s
+        }
+        c.stroke(p, with: .color(.secondary.opacity(0.22)), lineWidth: 0.6)
+    }
+
+    /// 1, 2 o 5 por una potencia de diez, lo mas cerca de `m`.
+    static func pasoBonito(_ m: Double) -> Double {
+        guard m > 0, m.isFinite else { return 1 }
+        let p = pow(10, floor(log10(m)))
+        for k in [1.0, 2, 5, 10] where k * p >= m { return k * p }
+        return 10 * p
+    }
+
+    private func norte(_ c: inout GraphicsContext, _ t: CGSize) {
+        let o = CGPoint(x: 28, y: 36)
+        var f = Path()
+        f.move(to: CGPoint(x: o.x, y: o.y - 14))
+        f.addLine(to: CGPoint(x: o.x + 7, y: o.y + 6))
+        f.addLine(to: CGPoint(x: o.x, y: o.y + 2))
+        f.addLine(to: CGPoint(x: o.x - 7, y: o.y + 6))
+        f.closeSubpath()
+        c.fill(f, with: .color(.primary))
+        c.draw(Text("N").font(.caption.bold()), at: CGPoint(x: o.x, y: o.y - 24))
+    }
+
+    private func escalaGrafica(_ c: inout GraphicsContext, _ t: CGSize) {
+        let metros = Self.pasoBonito(110 / m.escala)
+        let largo = metros * m.escala
+        let y = t.height - 86, x0: CGFloat = 16
+        var p = Path()
+        p.move(to: CGPoint(x: x0, y: y))
+        p.addLine(to: CGPoint(x: x0 + largo, y: y))
+        p.move(to: CGPoint(x: x0, y: y - 5))
+        p.addLine(to: CGPoint(x: x0, y: y + 5))
+        p.move(to: CGPoint(x: x0 + largo, y: y - 5))
+        p.addLine(to: CGPoint(x: x0 + largo, y: y + 5))
+        c.stroke(p, with: .color(.primary), lineWidth: 1.5)
+        let texto = metros >= 1 ? "\(Int(metros)) m" : String(format: "%g m", metros)
+        c.draw(Text(texto).font(.caption2), at: CGPoint(x: x0 + largo / 2, y: y - 10))
+    }
+}
+
+// MARK: - La ficha de un punto
+
+struct TarjetaPuntoIPad: View {
+    @ObservedObject var m: ModeloReplanteo
+    let f: FichaReplanteo
+
+    var body: some View {
+        let p = f.punto
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(p.nombre).font(.title3.bold())
+                if !p.descripcion.isEmpty { Text(p.descripcion).foregroundStyle(.secondary).lineLimit(1) }
+                Spacer()
+                Button { m.copiar(p) } label: { Image(systemName: "doc.on.doc") }
+                    .accessibilityLabel(Lengua.t("replanteo-copiar"))
+                Button {
+                    m.r.tocar(nombre: nil)
+                    m.refrescar()
+                } label: { Image(systemName: "xmark") }
+                    .accessibilityLabel(Lengua.t("replanteo-cerrar"))
+            }
+            Text("N \(p.textoNorte)   E \(p.textoEste)" + (p.textoCota.map { "   Z \($0)" } ?? ""))
+                .font(.callout.monospacedDigit())
+                .textSelection(.enabled)
+            if let d = f.desde, let est = m.vista.estacion {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Lengua.t("replanteo-desde", ["punto": est])).font(.caption.bold()).foregroundStyle(.secondary)
+                    fila(Lengua.t("replanteo-azimut"), "\(d.azimut)  (\(d.rumbo))")
+                    if let a = d.angulo { fila(Lengua.t("replanteo-angulo"), a) }
+                    fila(Lengua.t("replanteo-distancia"), "\(d.distancia) m")
+                    if let z = d.desnivel { fila(Lengua.t("replanteo-desnivel"), "\(z) m") }
+                }
+            }
+            ForEach(f.separaciones, id: \.nombre) { s in
+                Text(Lengua.t("levantamiento-tomado-de", ["tomado": s.nombre, "diseno": p.nombre])
+                     + ": ΔN \(s.dNorte) · ΔE \(s.dEste)" + (s.dCota.map { " · ΔZ \($0)" } ?? "") + " · \(s.horizontal) m")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                if p.cuenta {
+                    Button { m.alternar(p.nombre) } label: {
+                        Label(p.hecho ? Lengua.t("replanteo-estado-hecho") : Lengua.t("replanteo-marcar-hecho"),
+                              systemImage: p.hecho ? "checkmark.circle.fill" : "checkmark.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(p.hecho ? .green : .accentColor)
+                }
+                if p.tomado {
+                    Button(Lengua.t("levantamiento-editar-corto")) { m.editar(p.nombre) }.buttonStyle(.bordered)
+                    Button(Lengua.t("levantamiento-borrar"), role: .destructive) { m.hacer { $0.borrarTomado(nombre: p.nombre) } }
+                        .buttonStyle(.bordered)
+                } else if p.cuenta {
+                    Button(Lengua.t("levantamiento-punto")) { m.nuevoPunto() }.buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func fila(_ a: String, _ b: String) -> some View {
+        HStack {
+            Text(a).font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Text(b).font(.callout.monospacedDigit())
+        }
+    }
+}
+
+// MARK: - La ficha de una linea
+
+struct TarjetaLineaIPad: View {
+    @ObservedObject var m: ModeloReplanteo
+    let l: LineaReplanteo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(l.codigo ?? l.nombres.prefix(4).joined(separator: " – ")).font(.headline).lineLimit(1)
+                Spacer()
+                Button { m.hacer { $0.elegirLinea(id: nil) } } label: { Image(systemName: "xmark") }
+            }
+            Text(l.cerrada
+                 ? Lengua.t("levantamiento-largo-area", ["largo": String(format: "%.3f", l.largo), "area": String(format: "%.3f", l.area ?? 0)])
+                 : Lengua.t("levantamiento-largo", ["largo": String(format: "%.3f", l.largo)]))
+                .font(.callout.monospacedDigit())
+            HStack {
+                Button(Lengua.t("perfil-ver")) { m.hacer { $0.verPerfilDeLinea(id: l.id) } }
+                    .buttonStyle(.borderedProminent)
+                Button(Lengua.t("levantamiento-borrar-linea"), role: .destructive) { m.hacer { $0.borrarLinea(id: l.id) } }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+// MARK: - Meter un punto tomado
+
+/// **«+ Punto»** (Android `MeterPunto.kt`): con sus coordenadas o como lo da
+/// la estacion, con lo calculado a la vista; «Guardar y otro» deja el
+/// siguiente listo.
+struct FormularioPuntoIPad: View {
+    @ObservedObject var m: ModeloReplanteo
+    @State var f: FormularioReplanteo
+    @Environment(\.dismiss) private var cerrar
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(Lengua.t("levantamiento-nombre"), text: $f.nombre)
+                    if let d = f.de { Text(Lengua.t("levantamiento-replanteo-de", ["punto": d])).foregroundStyle(.secondary) }
+                }
+                if f.hayEstacion {
+                    Picker("", selection: $f.polar) {
+                        Text(Lengua.t("levantamiento-coordenadas")).tag(false)
+                        Text(Lengua.t("levantamiento-desde-estacion")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                if f.polar && f.hayEstacion {
+                    Section {
+                        cifra(Lengua.t("levantamiento-ah"), $f.angulo)
+                        Picker("", selection: $f.inclinada) {
+                            Text(Lengua.t("levantamiento-horizontal")).tag(false)
+                            Text(Lengua.t("levantamiento-inclinada")).tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        cifra(Lengua.t("levantamiento-distancia"), $f.distancia)
+                        cifra(Lengua.t("levantamiento-vertical"), $f.vertical)
+                        Picker("", selection: $f.cenital) {
+                            Text(Lengua.t("levantamiento-cenital")).tag(true)
+                            Text(Lengua.t("levantamiento-elevacion")).tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        cifra(Lengua.t("levantamiento-hi"), $f.alturaInstrumento)
+                        cifra(Lengua.t("levantamiento-hp"), $f.alturaPrisma)
+                        Text(m.r.calculado(formulario: f)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Section(Lengua.t("levantamiento-coordenadas")) {
+                        cifra("N", $f.norte)
+                        cifra("E", $f.este)
+                        cifra("Z", $f.cota)
+                    }
+                }
+                Section {
+                    TextField(Lengua.t("levantamiento-codigo"), text: $f.codigo)
+                        .textInputAutocapitalization(.characters)
+                    let recientes = m.r.codigosRecientes()
+                    if !recientes.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(recientes, id: \.self) { c in
+                                    Button(c) { f.codigo = c }.buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(f.id == nil ? Lengua.t("levantamiento-nuevo-punto") : Lengua.t("levantamiento-editar"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Lengua.t("levantamiento-cancelar")) { m.formulario = nil }
+                }
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    if f.id == nil {
+                        Button(Lengua.t("levantamiento-guardar-y-otro")) {
+                            if m.guardarFormulario(f, otro: true), let otro = m.formulario { f = otro }
+                        }
+                    }
+                    Button(Lengua.t("levantamiento-guardar")) { _ = m.guardarFormulario(f, otro: false) }
+                        .bold()
+                }
+            }
+        }
+    }
+
+    private func cifra(_ t: String, _ v: Binding<String>) -> some View {
+        TextField(t, text: v)
+            .keyboardType(.numbersAndPunctuation)
+            .autocorrectionDisabled()
+            .font(.body.monospacedDigit())
+    }
+}
+
+// MARK: - Unir por codigo
+
+struct PorCodigoIPad: View {
+    @ObservedObject var m: ModeloReplanteo
+    @Environment(\.dismiss) private var cerrar
+    @State private var cerradas: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            List {
+                let codigos = m.r.codigos()
+                if codigos.isEmpty { Text(Lengua.t("levantamiento-sin-codigos")).foregroundStyle(.secondary) }
+                ForEach(codigos, id: \.self) { c in
+                    HStack {
+                        Text(c)
+                        Spacer()
+                        Toggle(Lengua.t("levantamiento-cerrada"), isOn: Binding(
+                            get: { cerradas.contains(c) },
+                            set: { if $0 { cerradas.insert(c) } else { cerradas.remove(c) } }))
+                            .fixedSize()
+                        Button(Lengua.t("replanteo-unir")) {
+                            m.hacer { $0.ponerPorCodigo(codigo: c, unir: true, cerrada: cerradas.contains(c)) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            .navigationTitle(Lengua.t("levantamiento-por-codigo"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Lengua.t("replanteo-cerrar")) { cerrar() } } }
+        }
+    }
+}

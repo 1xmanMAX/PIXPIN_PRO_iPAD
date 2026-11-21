@@ -270,8 +270,16 @@ public final class Navegacion: ObservableObject {
     /// Abre un fichero con su visor, segun su extension (como el doble clic
     /// de Windows): planos y 3D a Metal, documentos al lector, video y audio
     /// al reproductor, lo demas a Vista Rapida.
-    public func abrirFichero(_ url: URL, titulo: String? = nil, chat: String? = nil, mensaje: MensajeChat? = nil) {
+    public func abrirFichero(_ url: URL, titulo: String? = nil, chat: String? = nil, mensaje: MensajeChat? = nil,
+                             sinReplanteo: Bool = false) {
         let nombre = titulo ?? url.lastPathComponent
+        // Unos puntos de replanteo (un `.csv` o `.txt` de Civil 3D, mirando
+        // dentro), a su pantalla (Windows 0.24.4, Android 0.238). Una tabla
+        // normal no pasa.
+        if !sinReplanteo, url.isFileURL, esDePuntos(ruta: url.path, nombre: titulo),
+           let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {
+            return ReplanteoIPad.abrir(url, nombre: nombre, nucleo: nucleo)
+        }
         // Un ZIP, como mini carpeta (Windows ac6e6d85, Android 0.236, Mac f5c2f63).
         if url.isFileURL, esZip(nombre: url.lastPathComponent), let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {
             return CarpetaZip.abrir(url, nucleo: nucleo)
@@ -296,7 +304,9 @@ public enum TipoDeFichero: Equatable, Sendable {
         // Un LandXML o unos puntos (.csv/.txt) son terreno: lo dice el nucleo
         // mirando lo que traen dentro.
         let e = url.pathExtension.lowercased()
-        if ["xml", "csv", "txt"].contains(e), url.isFileURL, claseDeModelo(ruta: url.path) == .modelo3d {
+        // Un `.tcl` de OpenSees o un `.str` de Robot, tambien mirando dentro
+        // (Windows 0.24.5, Android 0.240).
+        if ["xml", "csv", "txt", "tcl", "str"].contains(e), url.isFileURL, claseDeModelo(ruta: url.path) == .modelo3d {
             self = .modelo3d
             return
         }
@@ -307,6 +317,9 @@ public enum TipoDeFichero: Equatable, Sendable {
         switch e.lowercased() {
         case "dwg", "dxf", "dwf", "dgn": self = .plano
         case "ifc", "ifczip", "rvt", "rfa", "landxml", "las", "laz", "e57", "ply", "obj", "stl", "gltf", "glb": self = .modelo3d
+        // Los modelos de calculo de estructuras (SAP2000, ETABS, SAFE,
+        // CSiBridge, STAAD.Pro y Robot; Windows 0.24.5, Android 0.240).
+        case "s2k", "$2k", "e2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb", "fdb", "bdb", "rtd": self = .modelo3d
         case "pdf", "docx", "doc", "pptx", "ppt", "epub", "html", "htm", "md", "markdown", "txt",
              "xlsx", "xls", "csv", "tsv", "odt", "ods", "odp", "rtf": self = .documento
         case "mp4", "mov", "m4v", "mp3", "m4a", "wav", "aac", "ogg", "opus", "webm", "3gp": self = .medio

@@ -12066,6 +12066,17 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func volverARecordar(chat: String, mensaje: String, cuandoUtcMs: Int64) throws  -> Bool
     
     /**
+     * **Abre el archivo de puntos `ruta`** con su avance.
+     */
+    func abrirReplanteo(ruta: String) throws  -> ReplanteoMac
+    
+    /**
+     * **Un levantamiento nuevo en `chat`** (el «+» del chat,
+     * «Levantamiento»): el `.csv` con solo su cabecera, como mensaje.
+     */
+    func crearLevantamiento(chat: String, desfaseMs: Int64) throws  -> MensajeChat
+    
+    /**
      * **Hace lo de una entrada del menu «Revit»** y devuelve el fichero que
      * abrir (HTML, DXF o CSV). Bloquea (dibujar una vista tarda).
      */
@@ -17416,6 +17427,34 @@ open func volverARecordar(chat: String, mensaje: String, cuandoUtcMs: Int64)thro
 }
     
     /**
+     * **Abre el archivo de puntos `ruta`** con su avance.
+     */
+open func abrirReplanteo(ruta: String)throws  -> ReplanteoMac  {
+    return try  FfiConverterTypeReplanteoMac_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_abrir_replanteo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Un levantamiento nuevo en `chat`** (el «+» del chat,
+     * «Levantamiento»): el `.csv` con solo su cabecera, como mensaje.
+     */
+open func crearLevantamiento(chat: String, desfaseMs: Int64)throws  -> MensajeChat  {
+    return try  FfiConverterTypeMensajeChat_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_crear_levantamiento(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterInt64.lower(desfaseMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Hace lo de una entrada del menu «Revit»** y devuelve el fichero que
      * abrir (HTML, DXF o CSV). Bloquea (dibujar una vista tarda).
      */
@@ -21417,6 +21456,834 @@ public func FfiConverterTypeRepasoJev_lower(_ value: RepasoJev) -> UInt64 {
 
 
 /**
+ * **Un archivo de puntos abierto** en la pantalla de replanteo.
+ */
+public protocol ReplanteoMacProtocol: AnyObject, Sendable {
+    
+    /**
+     * **Abre el formulario**: uno nuevo (con un punto del diseño elegido,
+     * como su replanteo) o el del tomado `nombre`.
+     */
+    func abrirFormulario(tomado: String?)  -> FormularioReplanteo?
+    
+    /**
+     * Marca o desmarca `nombre` como hecho.
+     */
+    func alternar(nombre: String) 
+    
+    func borrarLinea(id: String) 
+    
+    func borrarTomado(nombre: String) 
+    
+    func borrarTrazo() 
+    
+    /**
+     * Lo calculado desde la estacion («N …  E …  Z …»).
+     */
+    func calculado(formulario: FormularioReplanteo)  -> String
+    
+    /**
+     * Norte y este al reves (el archivo los traia cambiados).
+     */
+    func cambiarEjes() 
+    
+    func cancelarElegir() 
+    
+    func cerrarPerfil() 
+    
+    func codigos()  -> [String]
+    
+    func codigosRecientes()  -> [String]
+    
+    func deshacerElegido() 
+    
+    func deshacerEnLinea() 
+    
+    func elegirLinea(id: String?) 
+    
+    func empezarAElegir() 
+    
+    func empezarLinea() 
+    
+    /**
+     * El avance en CSV (cada punto con su estado y cuando se marco).
+     */
+    func exportarCsv(desfaseMs: Int64, textos: CatalogoDeTextos)  -> String
+    
+    /**
+     * Todo en DXF R12 (puntos, lineas y perfiles).
+     */
+    func exportarDxf()  -> String
+    
+    /**
+     * Los puntos en PNEZD, para Civil 3D.
+     */
+    func exportarPnezd()  -> String
+    
+    /**
+     * **La ficha de `nombre`**: sus coordenadas, desde la estacion y lo
+     * que se separo lo tomado.
+     */
+    func ficha(nombre: String)  -> FichaReplanteo?
+    
+    /**
+     * «Guardar y otro»: el nombre siguiente y lo medido en blanco.
+     */
+    func formularioParaOtro(formulario: FormularioReplanteo)  -> FormularioReplanteo
+    
+    /**
+     * **Lo cambiado, al disco** (juntado con lo que haya llegado). `None`
+     * si fue bien o no habia nada; si no, el motivo.
+     */
+    func guardar()  -> String?
+    
+    /**
+     * **Guarda el punto del formulario**. `false` si falta una cifra o el
+     * nombre ya es de otro punto.
+     */
+    func guardarFormulario(formulario: FormularioReplanteo)  -> Bool
+    
+    /**
+     * **Guarda un punto tomado** (nuevo sin `id`). `false` si falta el
+     * nombre, las cifras no se leen o el nombre ya es de otro punto.
+     */
+    func guardarTomado(nombre: String, norte: String, este: String, cota: String?, codigo: String, de: String?, id: String?)  -> Bool
+    
+    func invertirPerfil() 
+    
+    /**
+     * **Lo que llego de otro aparato**: si el fichero del avance cambio, se
+     * junta. `true` si cambio algo.
+     */
+    func mirar()  -> Bool
+    
+    func nombreSiguiente()  -> String
+    
+    /**
+     * El perfil abierto, si lo hay.
+     */
+    func perfil(textos: CatalogoDeTextos)  -> PerfilReplanteo?
+    
+    /**
+     * El perfil abierto en CSV.
+     */
+    func perfilCsv(textos: CatalogoDeTextos)  -> String?
+    
+    /**
+     * El perfil de la linea `id` (su ficha, sin abrirlo).
+     */
+    func perfilDeLinea(id: String, textos: CatalogoDeTextos)  -> PerfilReplanteo?
+    
+    /**
+     * `false` si no hay dos elegidos.
+     */
+    func perfilDeLosElegidos()  -> Bool
+    
+    /**
+     * `automatico`: el de la descripcion; si no, `nombre` (o ninguno).
+     */
+    func ponerAtras(nombre: String?, automatico: Bool) 
+    
+    func ponerEstacion(nombre: String?) 
+    
+    /**
+     * La exageracion vertical (`0`: automatica).
+     */
+    func ponerExageracion(v: Double) 
+    
+    /**
+     * `None`, sin malla; `Some(0)`, automatica; si no, el paso.
+     */
+    func ponerMalla(paso: Double?) 
+    
+    /**
+     * Une los tomados de un codigo (`unir` falso: lo deshace).
+     */
+    func ponerPorCodigo(codigo: String, unir: Bool, cerrada: Bool) 
+    
+    /**
+     * Los umbrales de la pendiente (en %): `false` si no se leen.
+     */
+    func ponerUmbrales(suave: String, fuerte: String)  -> Bool
+    
+    /**
+     * `no`, `archivo` o `toques`.
+     */
+    func ponerUnion(union: String) 
+    
+    /**
+     * Con un punto del diseño elegido, de cual seria el replanteo.
+     */
+    func replanteoDeLoElegido()  -> String?
+    
+    /**
+     * El siguiente que falta (el mas cercano al ultimo hecho).
+     */
+    func siguiente()  -> String?
+    
+    func terminarLinea(cerrar: Bool) 
+    
+    /**
+     * Toca un punto (`None`: ninguno): se elige; trazando, se añade.
+     */
+    func tocar(nombre: String?) 
+    
+    func tomado(nombre: String)  -> TomadoReplanteo?
+    
+    /**
+     * `false` si lo unido no tiene dos puntos.
+     */
+    func verPerfilDeLaUnion()  -> Bool
+    
+    func verPerfilDeLinea(id: String) 
+    
+    func viaja()  -> Bool
+    
+    /**
+     * **Lo que se ve**, con el filtro (`todos`, `faltan`, `hechos`,
+     * `tomados`) y lo buscado.
+     */
+    func vista(filtro: String, buscar: String)  -> VistaReplanteo
+    
+}
+/**
+ * **Un archivo de puntos abierto** en la pantalla de replanteo.
+ */
+open class ReplanteoMac: ReplanteoMacProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_replanteomac(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_replanteomac(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * **Abre el formulario**: uno nuevo (con un punto del diseño elegido,
+     * como su replanteo) o el del tomado `nombre`.
+     */
+open func abrirFormulario(tomado: String?) -> FormularioReplanteo?  {
+    return try!  FfiConverterOptionTypeFormularioReplanteo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_abrir_formulario(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(tomado),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Marca o desmarca `nombre` como hecho.
+     */
+open func alternar(nombre: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_alternar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+}
+}
+    
+open func borrarLinea(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_borrar_linea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+open func borrarTomado(nombre: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_borrar_tomado(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+}
+}
+    
+open func borrarTrazo()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_borrar_trazo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Lo calculado desde la estacion («N …  E …  Z …»).
+     */
+open func calculado(formulario: FormularioReplanteo) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_calculado(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFormularioReplanteo_lower(formulario),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Norte y este al reves (el archivo los traia cambiados).
+     */
+open func cambiarEjes()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_cambiar_ejes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func cancelarElegir()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_cancelar_elegir(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func cerrarPerfil()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_cerrar_perfil(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func codigos() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_codigos(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func codigosRecientes() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_codigos_recientes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func deshacerElegido()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_deshacer_elegido(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func deshacerEnLinea()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_deshacer_en_linea(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func elegirLinea(id: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_elegir_linea(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+open func empezarAElegir()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_empezar_a_elegir(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func empezarLinea()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_empezar_linea(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * El avance en CSV (cada punto con su estado y cuando se marco).
+     */
+open func exportarCsv(desfaseMs: Int64, textos: CatalogoDeTextos) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_exportar_csv(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(desfaseMs),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Todo en DXF R12 (puntos, lineas y perfiles).
+     */
+open func exportarDxf() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_exportar_dxf(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los puntos en PNEZD, para Civil 3D.
+     */
+open func exportarPnezd() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_exportar_pnezd(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La ficha de `nombre`**: sus coordenadas, desde la estacion y lo
+     * que se separo lo tomado.
+     */
+open func ficha(nombre: String) -> FichaReplanteo?  {
+    return try!  FfiConverterOptionTypeFichaReplanteo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_ficha(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «Guardar y otro»: el nombre siguiente y lo medido en blanco.
+     */
+open func formularioParaOtro(formulario: FormularioReplanteo) -> FormularioReplanteo  {
+    return try!  FfiConverterTypeFormularioReplanteo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_formulario_para_otro(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFormularioReplanteo_lower(formulario),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo cambiado, al disco** (juntado con lo que haya llegado). `None`
+     * si fue bien o no habia nada; si no, el motivo.
+     */
+open func guardar() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_guardar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Guarda el punto del formulario**. `false` si falta una cifra o el
+     * nombre ya es de otro punto.
+     */
+open func guardarFormulario(formulario: FormularioReplanteo) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_guardar_formulario(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFormularioReplanteo_lower(formulario),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Guarda un punto tomado** (nuevo sin `id`). `false` si falta el
+     * nombre, las cifras no se leen o el nombre ya es de otro punto.
+     */
+open func guardarTomado(nombre: String, norte: String, este: String, cota: String?, codigo: String, de: String?, id: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_guardar_tomado(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),
+        FfiConverterString.lower(norte),
+        FfiConverterString.lower(este),
+        FfiConverterOptionString.lower(cota),
+        FfiConverterString.lower(codigo),
+        FfiConverterOptionString.lower(de),
+        FfiConverterOptionString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func invertirPerfil()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_invertir_perfil(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **Lo que llego de otro aparato**: si el fichero del avance cambio, se
+     * junta. `true` si cambio algo.
+     */
+open func mirar() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_mirar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func nombreSiguiente() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_nombre_siguiente(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El perfil abierto, si lo hay.
+     */
+open func perfil(textos: CatalogoDeTextos) -> PerfilReplanteo?  {
+    return try!  FfiConverterOptionTypePerfilReplanteo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_perfil(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El perfil abierto en CSV.
+     */
+open func perfilCsv(textos: CatalogoDeTextos) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_perfil_csv(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El perfil de la linea `id` (su ficha, sin abrirlo).
+     */
+open func perfilDeLinea(id: String, textos: CatalogoDeTextos) -> PerfilReplanteo?  {
+    return try!  FfiConverterOptionTypePerfilReplanteo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_perfil_de_linea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * `false` si no hay dos elegidos.
+     */
+open func perfilDeLosElegidos() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_perfil_de_los_elegidos(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * `automatico`: el de la descripcion; si no, `nombre` (o ninguno).
+     */
+open func ponerAtras(nombre: String?, automatico: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_atras(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(nombre),
+        FfiConverterBool.lower(automatico),uniffiCallStatus
+    )
+}
+}
+    
+open func ponerEstacion(nombre: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_estacion(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(nombre),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * La exageracion vertical (`0`: automatica).
+     */
+open func ponerExageracion(v: Double)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_exageracion(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(v),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * `None`, sin malla; `Some(0)`, automatica; si no, el paso.
+     */
+open func ponerMalla(paso: Double?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_malla(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionDouble.lower(paso),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Une los tomados de un codigo (`unir` falso: lo deshace).
+     */
+open func ponerPorCodigo(codigo: String, unir: Bool, cerrada: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_por_codigo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(codigo),
+        FfiConverterBool.lower(unir),
+        FfiConverterBool.lower(cerrada),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Los umbrales de la pendiente (en %): `false` si no se leen.
+     */
+open func ponerUmbrales(suave: String, fuerte: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_umbrales(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(suave),
+        FfiConverterString.lower(fuerte),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * `no`, `archivo` o `toques`.
+     */
+open func ponerUnion(union: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_union(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(union),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Con un punto del diseño elegido, de cual seria el replanteo.
+     */
+open func replanteoDeLoElegido() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_replanteo_de_lo_elegido(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El siguiente que falta (el mas cercano al ultimo hecho).
+     */
+open func siguiente() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_siguiente(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func terminarLinea(cerrar: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_terminar_linea(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(cerrar),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Toca un punto (`None`: ninguno): se elige; trazando, se añade.
+     */
+open func tocar(nombre: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_tocar(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(nombre),uniffiCallStatus
+    )
+}
+}
+    
+open func tomado(nombre: String) -> TomadoReplanteo?  {
+    return try!  FfiConverterOptionTypeTomadoReplanteo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_tomado(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * `false` si lo unido no tiene dos puntos.
+     */
+open func verPerfilDeLaUnion() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_ver_perfil_de_la_union(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func verPerfilDeLinea(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_ver_perfil_de_linea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+open func viaja() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_viaja(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo que se ve**, con el filtro (`todos`, `faltan`, `hechos`,
+     * `tomados`) y lo buscado.
+     */
+open func vista(filtro: String, buscar: String) -> VistaReplanteo  {
+    return try!  FfiConverterTypeVistaReplanteo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_vista(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(filtro),
+        FfiConverterString.lower(buscar),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReplanteoMac: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ReplanteoMac
+
+    public static func lift(_ handle: UInt64) throws -> ReplanteoMac {
+        return ReplanteoMac(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ReplanteoMac) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReplanteoMac {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ReplanteoMac, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReplanteoMac_lift(_ handle: UInt64) throws -> ReplanteoMac {
+    return try FfiConverterTypeReplanteoMac.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReplanteoMac_lower(_ value: ReplanteoMac) -> UInt64 {
+    return FfiConverterTypeReplanteoMac.lower(value)
+}
+
+
+
+
+
+
+/**
  * **Una reunion con Jev** (una por grabacion).
  */
 public protocol ReunionJevProtocol: AnyObject, Sendable {
@@ -25291,6 +26158,65 @@ public func FfiConverterTypeAutoriaDeMensaje_lift(_ buf: RustBuffer) throws -> A
 #endif
 public func FfiConverterTypeAutoriaDeMensaje_lower(_ value: AutoriaDeMensaje) -> RustBuffer {
     return FfiConverterTypeAutoriaDeMensaje.lower(value)
+}
+
+
+/**
+ * **Un binario de SAP2000, ETABS, SAFE, CSiBridge o Robot** (Windows
+ * 0.24.5, Android 0.240): no se lee sin su programa; en vez de «no se pudo
+ * abrir», que es, con que version se guardo y como exportarlo a texto.
+ */
+public struct AvisoDeBinario: Equatable, Hashable {
+    public var titulo: String
+    public var texto: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(titulo: String, texto: String) {
+        self.titulo = titulo
+        self.texto = texto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AvisoDeBinario: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAvisoDeBinario: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AvisoDeBinario {
+        return
+            try AvisoDeBinario(
+                titulo: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AvisoDeBinario, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvisoDeBinario_lift(_ buf: RustBuffer) throws -> AvisoDeBinario {
+    return try FfiConverterTypeAvisoDeBinario.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvisoDeBinario_lower(_ value: AvisoDeBinario) -> RustBuffer {
+    return FfiConverterTypeAvisoDeBinario.lower(value)
 }
 
 
@@ -30953,6 +31879,79 @@ public func FfiConverterTypeCuentaMini_lower(_ value: CuentaMini) -> RustBuffer 
 
 
 /**
+ * Desde la estacion: lo que se mete en el instrumento.
+ */
+public struct DesdeLaEstacionMac: Equatable, Hashable {
+    public var azimut: String
+    public var rumbo: String
+    public var angulo: String?
+    public var distancia: String
+    public var desnivel: String?
+    public var inclinada: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(azimut: String, rumbo: String, angulo: String?, distancia: String, desnivel: String?, inclinada: String?) {
+        self.azimut = azimut
+        self.rumbo = rumbo
+        self.angulo = angulo
+        self.distancia = distancia
+        self.desnivel = desnivel
+        self.inclinada = inclinada
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DesdeLaEstacionMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDesdeLaEstacionMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DesdeLaEstacionMac {
+        return
+            try DesdeLaEstacionMac(
+                azimut: FfiConverterString.read(from: &buf), 
+                rumbo: FfiConverterString.read(from: &buf), 
+                angulo: FfiConverterOptionString.read(from: &buf), 
+                distancia: FfiConverterString.read(from: &buf), 
+                desnivel: FfiConverterOptionString.read(from: &buf), 
+                inclinada: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DesdeLaEstacionMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.azimut, into: &buf)
+        FfiConverterString.write(value.rumbo, into: &buf)
+        FfiConverterOptionString.write(value.angulo, into: &buf)
+        FfiConverterString.write(value.distancia, into: &buf)
+        FfiConverterOptionString.write(value.desnivel, into: &buf)
+        FfiConverterOptionString.write(value.inclinada, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDesdeLaEstacionMac_lift(_ buf: RustBuffer) throws -> DesdeLaEstacionMac {
+    return try FfiConverterTypeDesdeLaEstacionMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDesdeLaEstacionMac_lower(_ value: DesdeLaEstacionMac) -> RustBuffer {
+    return FfiConverterTypeDesdeLaEstacionMac.lower(value)
+}
+
+
+/**
  * Donde se pinta la foto ENTERA para que su cuadrado llene la caja.
  */
 public struct DestinoDeLaFoto: Equatable, Hashable {
@@ -34735,6 +35734,81 @@ public func FfiConverterTypeFichaLeccion_lower(_ value: FichaLeccion) -> RustBuf
 
 
 /**
+ * **La ficha del punto elegido.**
+ */
+public struct FichaReplanteo: Equatable, Hashable {
+    public var punto: PuntoReplanteo
+    public var desde: DesdeLaEstacionMac?
+    public var separaciones: [SeparacionReplanteo]
+    /**
+     * Si es un tomado: su codigo y de que punto es el replanteo.
+     */
+    public var codigo: String?
+    public var de: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(punto: PuntoReplanteo, desde: DesdeLaEstacionMac?, separaciones: [SeparacionReplanteo], 
+        /**
+         * Si es un tomado: su codigo y de que punto es el replanteo.
+         */codigo: String?, de: String?) {
+        self.punto = punto
+        self.desde = desde
+        self.separaciones = separaciones
+        self.codigo = codigo
+        self.de = de
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FichaReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFichaReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FichaReplanteo {
+        return
+            try FichaReplanteo(
+                punto: FfiConverterTypePuntoReplanteo.read(from: &buf), 
+                desde: FfiConverterOptionTypeDesdeLaEstacionMac.read(from: &buf), 
+                separaciones: FfiConverterSequenceTypeSeparacionReplanteo.read(from: &buf), 
+                codigo: FfiConverterOptionString.read(from: &buf), 
+                de: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FichaReplanteo, into buf: inout [UInt8]) {
+        FfiConverterTypePuntoReplanteo.write(value.punto, into: &buf)
+        FfiConverterOptionTypeDesdeLaEstacionMac.write(value.desde, into: &buf)
+        FfiConverterSequenceTypeSeparacionReplanteo.write(value.separaciones, into: &buf)
+        FfiConverterOptionString.write(value.codigo, into: &buf)
+        FfiConverterOptionString.write(value.de, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFichaReplanteo_lift(_ buf: RustBuffer) throws -> FichaReplanteo {
+    return try FfiConverterTypeFichaReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFichaReplanteo_lower(_ value: FichaReplanteo) -> RustBuffer {
+    return FfiConverterTypeFichaReplanteo.lower(value)
+}
+
+
+/**
  * Una figura de la biblioteca, para el menu.
  */
 public struct FiguraDeBiblioteca: Equatable, Hashable {
@@ -35409,6 +36483,145 @@ public func FfiConverterTypeFormatoRespuesta_lift(_ buf: RustBuffer) throws -> F
 #endif
 public func FfiConverterTypeFormatoRespuesta_lower(_ value: FormatoRespuesta) -> RustBuffer {
     return FfiConverterTypeFormatoRespuesta.lower(value)
+}
+
+
+/**
+ * **El formulario de un punto tomado** (Android `MeterPunto.kt`): con sus
+ * coordenadas o como lo da la estacion. Las alturas se quedan de un punto
+ * al siguiente.
+ */
+public struct FormularioReplanteo: Equatable, Hashable {
+    /**
+     * El id del tomado que se edita (`None`: uno nuevo).
+     */
+    public var id: String?
+    public var nombre: String
+    public var norte: String
+    public var este: String
+    public var cota: String
+    public var codigo: String
+    /**
+     * De que punto del diseño es el replanteo.
+     */
+    public var de: String?
+    /**
+     * Desde la estacion (si no, con sus coordenadas).
+     */
+    public var polar: Bool
+    public var angulo: String
+    public var distancia: String
+    public var inclinada: Bool
+    public var vertical: String
+    public var cenital: Bool
+    public var alturaInstrumento: String
+    public var alturaPrisma: String
+    /**
+     * Si hay estacion (si no, solo coordenadas).
+     */
+    public var hayEstacion: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El id del tomado que se edita (`None`: uno nuevo).
+         */id: String?, nombre: String, norte: String, este: String, cota: String, codigo: String, 
+        /**
+         * De que punto del diseño es el replanteo.
+         */de: String?, 
+        /**
+         * Desde la estacion (si no, con sus coordenadas).
+         */polar: Bool, angulo: String, distancia: String, inclinada: Bool, vertical: String, cenital: Bool, alturaInstrumento: String, alturaPrisma: String, 
+        /**
+         * Si hay estacion (si no, solo coordenadas).
+         */hayEstacion: Bool) {
+        self.id = id
+        self.nombre = nombre
+        self.norte = norte
+        self.este = este
+        self.cota = cota
+        self.codigo = codigo
+        self.de = de
+        self.polar = polar
+        self.angulo = angulo
+        self.distancia = distancia
+        self.inclinada = inclinada
+        self.vertical = vertical
+        self.cenital = cenital
+        self.alturaInstrumento = alturaInstrumento
+        self.alturaPrisma = alturaPrisma
+        self.hayEstacion = hayEstacion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FormularioReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFormularioReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FormularioReplanteo {
+        return
+            try FormularioReplanteo(
+                id: FfiConverterOptionString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                norte: FfiConverterString.read(from: &buf), 
+                este: FfiConverterString.read(from: &buf), 
+                cota: FfiConverterString.read(from: &buf), 
+                codigo: FfiConverterString.read(from: &buf), 
+                de: FfiConverterOptionString.read(from: &buf), 
+                polar: FfiConverterBool.read(from: &buf), 
+                angulo: FfiConverterString.read(from: &buf), 
+                distancia: FfiConverterString.read(from: &buf), 
+                inclinada: FfiConverterBool.read(from: &buf), 
+                vertical: FfiConverterString.read(from: &buf), 
+                cenital: FfiConverterBool.read(from: &buf), 
+                alturaInstrumento: FfiConverterString.read(from: &buf), 
+                alturaPrisma: FfiConverterString.read(from: &buf), 
+                hayEstacion: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FormularioReplanteo, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.norte, into: &buf)
+        FfiConverterString.write(value.este, into: &buf)
+        FfiConverterString.write(value.cota, into: &buf)
+        FfiConverterString.write(value.codigo, into: &buf)
+        FfiConverterOptionString.write(value.de, into: &buf)
+        FfiConverterBool.write(value.polar, into: &buf)
+        FfiConverterString.write(value.angulo, into: &buf)
+        FfiConverterString.write(value.distancia, into: &buf)
+        FfiConverterBool.write(value.inclinada, into: &buf)
+        FfiConverterString.write(value.vertical, into: &buf)
+        FfiConverterBool.write(value.cenital, into: &buf)
+        FfiConverterString.write(value.alturaInstrumento, into: &buf)
+        FfiConverterString.write(value.alturaPrisma, into: &buf)
+        FfiConverterBool.write(value.hayEstacion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFormularioReplanteo_lift(_ buf: RustBuffer) throws -> FormularioReplanteo {
+    return try FfiConverterTypeFormularioReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFormularioReplanteo_lower(_ value: FormularioReplanteo) -> RustBuffer {
+    return FfiConverterTypeFormularioReplanteo.lower(value)
 }
 
 
@@ -39890,6 +41103,87 @@ public func FfiConverterTypeLineaDeGrabacion_lift(_ buf: RustBuffer) throws -> L
 #endif
 public func FfiConverterTypeLineaDeGrabacion_lower(_ value: LineaDeGrabacion) -> RustBuffer {
     return FfiConverterTypeLineaDeGrabacion.lower(value)
+}
+
+
+/**
+ * Una linea del levantamiento (a mano o por codigo).
+ */
+public struct LineaReplanteo: Equatable, Hashable {
+    public var id: String
+    public var codigo: String?
+    public var cerrada: Bool
+    public var nombres: [String]
+    public var este: [Double]
+    public var norte: [Double]
+    public var largo: Double
+    public var area: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, codigo: String?, cerrada: Bool, nombres: [String], este: [Double], norte: [Double], largo: Double, area: Double?) {
+        self.id = id
+        self.codigo = codigo
+        self.cerrada = cerrada
+        self.nombres = nombres
+        self.este = este
+        self.norte = norte
+        self.largo = largo
+        self.area = area
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LineaReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLineaReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LineaReplanteo {
+        return
+            try LineaReplanteo(
+                id: FfiConverterString.read(from: &buf), 
+                codigo: FfiConverterOptionString.read(from: &buf), 
+                cerrada: FfiConverterBool.read(from: &buf), 
+                nombres: FfiConverterSequenceString.read(from: &buf), 
+                este: FfiConverterSequenceDouble.read(from: &buf), 
+                norte: FfiConverterSequenceDouble.read(from: &buf), 
+                largo: FfiConverterDouble.read(from: &buf), 
+                area: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LineaReplanteo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.codigo, into: &buf)
+        FfiConverterBool.write(value.cerrada, into: &buf)
+        FfiConverterSequenceString.write(value.nombres, into: &buf)
+        FfiConverterSequenceDouble.write(value.este, into: &buf)
+        FfiConverterSequenceDouble.write(value.norte, into: &buf)
+        FfiConverterDouble.write(value.largo, into: &buf)
+        FfiConverterOptionDouble.write(value.area, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLineaReplanteo_lift(_ buf: RustBuffer) throws -> LineaReplanteo {
+    return try FfiConverterTypeLineaReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLineaReplanteo_lower(_ value: LineaReplanteo) -> RustBuffer {
+    return FfiConverterTypeLineaReplanteo.lower(value)
 }
 
 
@@ -45946,6 +47240,125 @@ public func FfiConverterTypePensadoIa_lower(_ value: PensadoIa) -> RustBuffer {
 
 
 /**
+ * **El perfil en elevacion** con la pendiente de cada tramo (Android 0.239).
+ */
+public struct PerfilReplanteo: Equatable, Hashable {
+    public var titulo: String
+    public var cerrada: Bool
+    public var invertido: Bool
+    public var vertices: [VerticePerfil]
+    public var tramos: [TramoPerfil]
+    public var planta: Double
+    public var real: Double
+    public var subida: Double
+    public var bajada: Double
+    public var desnivel: Double?
+    public var maxima: Double?
+    public var minima: Double?
+    /**
+     * La exageracion vertical guardada (`0`: automatica).
+     */
+    public var exageracion: Double
+    public var suave: Double
+    public var fuerte: Double
+    public var decimales: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(titulo: String, cerrada: Bool, invertido: Bool, vertices: [VerticePerfil], tramos: [TramoPerfil], planta: Double, real: Double, subida: Double, bajada: Double, desnivel: Double?, maxima: Double?, minima: Double?, 
+        /**
+         * La exageracion vertical guardada (`0`: automatica).
+         */exageracion: Double, suave: Double, fuerte: Double, decimales: UInt32) {
+        self.titulo = titulo
+        self.cerrada = cerrada
+        self.invertido = invertido
+        self.vertices = vertices
+        self.tramos = tramos
+        self.planta = planta
+        self.real = real
+        self.subida = subida
+        self.bajada = bajada
+        self.desnivel = desnivel
+        self.maxima = maxima
+        self.minima = minima
+        self.exageracion = exageracion
+        self.suave = suave
+        self.fuerte = fuerte
+        self.decimales = decimales
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PerfilReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePerfilReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PerfilReplanteo {
+        return
+            try PerfilReplanteo(
+                titulo: FfiConverterString.read(from: &buf), 
+                cerrada: FfiConverterBool.read(from: &buf), 
+                invertido: FfiConverterBool.read(from: &buf), 
+                vertices: FfiConverterSequenceTypeVerticePerfil.read(from: &buf), 
+                tramos: FfiConverterSequenceTypeTramoPerfil.read(from: &buf), 
+                planta: FfiConverterDouble.read(from: &buf), 
+                real: FfiConverterDouble.read(from: &buf), 
+                subida: FfiConverterDouble.read(from: &buf), 
+                bajada: FfiConverterDouble.read(from: &buf), 
+                desnivel: FfiConverterOptionDouble.read(from: &buf), 
+                maxima: FfiConverterOptionDouble.read(from: &buf), 
+                minima: FfiConverterOptionDouble.read(from: &buf), 
+                exageracion: FfiConverterDouble.read(from: &buf), 
+                suave: FfiConverterDouble.read(from: &buf), 
+                fuerte: FfiConverterDouble.read(from: &buf), 
+                decimales: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PerfilReplanteo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterBool.write(value.cerrada, into: &buf)
+        FfiConverterBool.write(value.invertido, into: &buf)
+        FfiConverterSequenceTypeVerticePerfil.write(value.vertices, into: &buf)
+        FfiConverterSequenceTypeTramoPerfil.write(value.tramos, into: &buf)
+        FfiConverterDouble.write(value.planta, into: &buf)
+        FfiConverterDouble.write(value.real, into: &buf)
+        FfiConverterDouble.write(value.subida, into: &buf)
+        FfiConverterDouble.write(value.bajada, into: &buf)
+        FfiConverterOptionDouble.write(value.desnivel, into: &buf)
+        FfiConverterOptionDouble.write(value.maxima, into: &buf)
+        FfiConverterOptionDouble.write(value.minima, into: &buf)
+        FfiConverterDouble.write(value.exageracion, into: &buf)
+        FfiConverterDouble.write(value.suave, into: &buf)
+        FfiConverterDouble.write(value.fuerte, into: &buf)
+        FfiConverterUInt32.write(value.decimales, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePerfilReplanteo_lift(_ buf: RustBuffer) throws -> PerfilReplanteo {
+    return try FfiConverterTypePerfilReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePerfilReplanteo_lower(_ value: PerfilReplanteo) -> RustBuffer {
+    return FfiConverterTypePerfilReplanteo.lower(value)
+}
+
+
+/**
  * Una persona (un aparato de una persona) de un chat compartido.
  */
 public struct PersonaCompartida: Equatable, Hashable {
@@ -46775,6 +48188,117 @@ public func FfiConverterTypePuntoRepaso_lift(_ buf: RustBuffer) throws -> PuntoR
 #endif
 public func FfiConverterTypePuntoRepaso_lower(_ value: PuntoRepaso) -> RustBuffer {
     return FfiConverterTypePuntoRepaso.lower(value)
+}
+
+
+/**
+ * Un punto del plano y de la lista.
+ */
+public struct PuntoReplanteo: Equatable, Hashable {
+    public var nombre: String
+    public var norte: Double
+    public var este: Double
+    public var cota: Double?
+    /**
+     * Las coordenadas como estan en el archivo (todas sus cifras).
+     */
+    public var textoNorte: String
+    public var textoEste: String
+    public var textoCota: String?
+    public var descripcion: String
+    /**
+     * Tomado en campo (no del diseño).
+     */
+    public var tomado: Bool
+    public var hecho: Bool
+    /**
+     * Si cuenta para el avance (no la estacion ni el punto atras).
+     */
+    public var cuenta: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, norte: Double, este: Double, cota: Double?, 
+        /**
+         * Las coordenadas como estan en el archivo (todas sus cifras).
+         */textoNorte: String, textoEste: String, textoCota: String?, descripcion: String, 
+        /**
+         * Tomado en campo (no del diseño).
+         */tomado: Bool, hecho: Bool, 
+        /**
+         * Si cuenta para el avance (no la estacion ni el punto atras).
+         */cuenta: Bool) {
+        self.nombre = nombre
+        self.norte = norte
+        self.este = este
+        self.cota = cota
+        self.textoNorte = textoNorte
+        self.textoEste = textoEste
+        self.textoCota = textoCota
+        self.descripcion = descripcion
+        self.tomado = tomado
+        self.hecho = hecho
+        self.cuenta = cuenta
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PuntoReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePuntoReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PuntoReplanteo {
+        return
+            try PuntoReplanteo(
+                nombre: FfiConverterString.read(from: &buf), 
+                norte: FfiConverterDouble.read(from: &buf), 
+                este: FfiConverterDouble.read(from: &buf), 
+                cota: FfiConverterOptionDouble.read(from: &buf), 
+                textoNorte: FfiConverterString.read(from: &buf), 
+                textoEste: FfiConverterString.read(from: &buf), 
+                textoCota: FfiConverterOptionString.read(from: &buf), 
+                descripcion: FfiConverterString.read(from: &buf), 
+                tomado: FfiConverterBool.read(from: &buf), 
+                hecho: FfiConverterBool.read(from: &buf), 
+                cuenta: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PuntoReplanteo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterDouble.write(value.norte, into: &buf)
+        FfiConverterDouble.write(value.este, into: &buf)
+        FfiConverterOptionDouble.write(value.cota, into: &buf)
+        FfiConverterString.write(value.textoNorte, into: &buf)
+        FfiConverterString.write(value.textoEste, into: &buf)
+        FfiConverterOptionString.write(value.textoCota, into: &buf)
+        FfiConverterString.write(value.descripcion, into: &buf)
+        FfiConverterBool.write(value.tomado, into: &buf)
+        FfiConverterBool.write(value.hecho, into: &buf)
+        FfiConverterBool.write(value.cuenta, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoReplanteo_lift(_ buf: RustBuffer) throws -> PuntoReplanteo {
+    return try FfiConverterTypePuntoReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoReplanteo_lower(_ value: PuntoReplanteo) -> RustBuffer {
+    return FfiConverterTypePuntoReplanteo.lower(value)
 }
 
 
@@ -49490,6 +51014,75 @@ public func FfiConverterTypeSenalDeClase_lower(_ value: SenalDeClase) -> RustBuf
 
 
 /**
+ * Lo que se separo un tomado del punto del diseño que replantea.
+ */
+public struct SeparacionReplanteo: Equatable, Hashable {
+    public var nombre: String
+    public var dNorte: String
+    public var dEste: String
+    public var dCota: String?
+    public var horizontal: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, dNorte: String, dEste: String, dCota: String?, horizontal: String) {
+        self.nombre = nombre
+        self.dNorte = dNorte
+        self.dEste = dEste
+        self.dCota = dCota
+        self.horizontal = horizontal
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SeparacionReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSeparacionReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SeparacionReplanteo {
+        return
+            try SeparacionReplanteo(
+                nombre: FfiConverterString.read(from: &buf), 
+                dNorte: FfiConverterString.read(from: &buf), 
+                dEste: FfiConverterString.read(from: &buf), 
+                dCota: FfiConverterOptionString.read(from: &buf), 
+                horizontal: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SeparacionReplanteo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.dNorte, into: &buf)
+        FfiConverterString.write(value.dEste, into: &buf)
+        FfiConverterOptionString.write(value.dCota, into: &buf)
+        FfiConverterString.write(value.horizontal, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeparacionReplanteo_lift(_ buf: RustBuffer) throws -> SeparacionReplanteo {
+    return try FfiConverterTypeSeparacionReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeparacionReplanteo_lower(_ value: SeparacionReplanteo) -> RustBuffer {
+    return FfiConverterTypeSeparacionReplanteo.lower(value)
+}
+
+
+/**
  * Una serie de un grafico.
  */
 public struct SerieGrafico: Equatable, Hashable {
@@ -51196,6 +52789,83 @@ public func FfiConverterTypeTintaDePantalla_lower(_ value: TintaDePantalla) -> R
 
 
 /**
+ * Un tomado, para editarlo.
+ */
+public struct TomadoReplanteo: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    public var norte: String
+    public var este: String
+    public var cota: String?
+    public var codigo: String
+    public var de: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, norte: String, este: String, cota: String?, codigo: String, de: String?) {
+        self.id = id
+        self.nombre = nombre
+        self.norte = norte
+        self.este = este
+        self.cota = cota
+        self.codigo = codigo
+        self.de = de
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TomadoReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTomadoReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TomadoReplanteo {
+        return
+            try TomadoReplanteo(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                norte: FfiConverterString.read(from: &buf), 
+                este: FfiConverterString.read(from: &buf), 
+                cota: FfiConverterOptionString.read(from: &buf), 
+                codigo: FfiConverterString.read(from: &buf), 
+                de: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TomadoReplanteo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.norte, into: &buf)
+        FfiConverterString.write(value.este, into: &buf)
+        FfiConverterOptionString.write(value.cota, into: &buf)
+        FfiConverterString.write(value.codigo, into: &buf)
+        FfiConverterOptionString.write(value.de, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTomadoReplanteo_lift(_ buf: RustBuffer) throws -> TomadoReplanteo {
+    return try FfiConverterTypeTomadoReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTomadoReplanteo_lower(_ value: TomadoReplanteo) -> RustBuffer {
+    return FfiConverterTypeTomadoReplanteo.lower(value)
+}
+
+
+/**
  * Un trozo de lo buscado dentro de un nombre, en unidades UTF-16 (las de
  * `NSString`): va en negrita.
  */
@@ -51566,6 +53236,89 @@ public func FfiConverterTypeTramoNegrita_lower(_ value: TramoNegrita) -> RustBuf
 
 
 /**
+ * Un tramo del perfil.
+ */
+public struct TramoPerfil: Equatable, Hashable {
+    public var desde: UInt32
+    public var hasta: UInt32
+    public var horizontal: Double
+    public var desnivel: Double?
+    public var pendiente: Double?
+    /**
+     * `suave`, `moderada`, `fuerte` o `sin-z`.
+     */
+    public var clase: String
+    public var texto: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(desde: UInt32, hasta: UInt32, horizontal: Double, desnivel: Double?, pendiente: Double?, 
+        /**
+         * `suave`, `moderada`, `fuerte` o `sin-z`.
+         */clase: String, texto: String) {
+        self.desde = desde
+        self.hasta = hasta
+        self.horizontal = horizontal
+        self.desnivel = desnivel
+        self.pendiente = pendiente
+        self.clase = clase
+        self.texto = texto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TramoPerfil: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTramoPerfil: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TramoPerfil {
+        return
+            try TramoPerfil(
+                desde: FfiConverterUInt32.read(from: &buf), 
+                hasta: FfiConverterUInt32.read(from: &buf), 
+                horizontal: FfiConverterDouble.read(from: &buf), 
+                desnivel: FfiConverterOptionDouble.read(from: &buf), 
+                pendiente: FfiConverterOptionDouble.read(from: &buf), 
+                clase: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TramoPerfil, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.desde, into: &buf)
+        FfiConverterUInt32.write(value.hasta, into: &buf)
+        FfiConverterDouble.write(value.horizontal, into: &buf)
+        FfiConverterOptionDouble.write(value.desnivel, into: &buf)
+        FfiConverterOptionDouble.write(value.pendiente, into: &buf)
+        FfiConverterString.write(value.clase, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTramoPerfil_lift(_ buf: RustBuffer) throws -> TramoPerfil {
+    return try FfiConverterTypeTramoPerfil.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTramoPerfil_lower(_ value: TramoPerfil) -> RustBuffer {
+    return FfiConverterTypeTramoPerfil.lower(value)
+}
+
+
+/**
  * Un tramo de un parrafo con otro estilo, en unidades UTF-16.
  */
 public struct TramoReflujo: Equatable, Hashable {
@@ -51901,6 +53654,67 @@ public func FfiConverterTypeValorDeCampo_lift(_ buf: RustBuffer) throws -> Valor
 #endif
 public func FfiConverterTypeValorDeCampo_lower(_ value: ValorDeCampo) -> RustBuffer {
     return FfiConverterTypeValorDeCampo.lower(value)
+}
+
+
+/**
+ * Un vertice del perfil.
+ */
+public struct VerticePerfil: Equatable, Hashable {
+    public var nombre: String
+    public var progresiva: Double
+    public var cota: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, progresiva: Double, cota: Double?) {
+        self.nombre = nombre
+        self.progresiva = progresiva
+        self.cota = cota
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VerticePerfil: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVerticePerfil: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VerticePerfil {
+        return
+            try VerticePerfil(
+                nombre: FfiConverterString.read(from: &buf), 
+                progresiva: FfiConverterDouble.read(from: &buf), 
+                cota: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VerticePerfil, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterDouble.write(value.progresiva, into: &buf)
+        FfiConverterOptionDouble.write(value.cota, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerticePerfil_lift(_ buf: RustBuffer) throws -> VerticePerfil {
+    return try FfiConverterTypeVerticePerfil.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVerticePerfil_lower(_ value: VerticePerfil) -> RustBuffer {
+    return FfiConverterTypeVerticePerfil.lower(value)
 }
 
 
@@ -52294,6 +54108,207 @@ public func FfiConverterTypeVistaPaseo_lift(_ buf: RustBuffer) throws -> VistaPa
 #endif
 public func FfiConverterTypeVistaPaseo_lower(_ value: VistaPaseo) -> RustBuffer {
     return FfiConverterTypeVistaPaseo.lower(value)
+}
+
+
+/**
+ * **Lo que se ve ahora** (el plano, la lista y la barra).
+ */
+public struct VistaReplanteo: Equatable, Hashable {
+    /**
+     * Sube con cada cambio.
+     */
+    public var version: UInt64
+    public var puntos: [PuntoReplanteo]
+    /**
+     * Los nombres de la lista (con el filtro y la busqueda), en su orden.
+     */
+    public var lista: [String]
+    public var total: UInt32
+    public var hechos: UInt32
+    public var faltan: UInt32
+    public var tomados: UInt32
+    public var estacion: String?
+    public var atras: String?
+    /**
+     * `no`, `archivo` o `toques`.
+     */
+    public var union: String
+    /**
+     * Lo unido (los puntos en el orden de la union).
+     */
+    public var unidosEste: [Double]
+    public var unidosNorte: [Double]
+    public var lineas: [LineaReplanteo]
+    /**
+     * La linea que se esta trazando (su id).
+     */
+    public var trazando: String?
+    public var elegido: String?
+    public var lineaElegida: String?
+    /**
+     * Eligiendo puntos para un perfil: los tocados en orden.
+     */
+    public var eligiendo: [String]?
+    /**
+     * Si hay un perfil abierto.
+     */
+    public var conPerfil: Bool
+    /**
+     * El sistema de coordenadas (su nombre), si lo hay.
+     */
+    public var sistema: String?
+    public var decimales: UInt32
+    /**
+     * `None`, sin malla; `Some(0)`, automatica; si no, el paso en metros.
+     */
+    public var malla: Double?
+    /**
+     * `NE` o `EN`: el orden de los ejes en el archivo.
+     */
+    public var ejes: String
+    public var omitidas: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Sube con cada cambio.
+         */version: UInt64, puntos: [PuntoReplanteo], 
+        /**
+         * Los nombres de la lista (con el filtro y la busqueda), en su orden.
+         */lista: [String], total: UInt32, hechos: UInt32, faltan: UInt32, tomados: UInt32, estacion: String?, atras: String?, 
+        /**
+         * `no`, `archivo` o `toques`.
+         */union: String, 
+        /**
+         * Lo unido (los puntos en el orden de la union).
+         */unidosEste: [Double], unidosNorte: [Double], lineas: [LineaReplanteo], 
+        /**
+         * La linea que se esta trazando (su id).
+         */trazando: String?, elegido: String?, lineaElegida: String?, 
+        /**
+         * Eligiendo puntos para un perfil: los tocados en orden.
+         */eligiendo: [String]?, 
+        /**
+         * Si hay un perfil abierto.
+         */conPerfil: Bool, 
+        /**
+         * El sistema de coordenadas (su nombre), si lo hay.
+         */sistema: String?, decimales: UInt32, 
+        /**
+         * `None`, sin malla; `Some(0)`, automatica; si no, el paso en metros.
+         */malla: Double?, 
+        /**
+         * `NE` o `EN`: el orden de los ejes en el archivo.
+         */ejes: String, omitidas: UInt32) {
+        self.version = version
+        self.puntos = puntos
+        self.lista = lista
+        self.total = total
+        self.hechos = hechos
+        self.faltan = faltan
+        self.tomados = tomados
+        self.estacion = estacion
+        self.atras = atras
+        self.union = union
+        self.unidosEste = unidosEste
+        self.unidosNorte = unidosNorte
+        self.lineas = lineas
+        self.trazando = trazando
+        self.elegido = elegido
+        self.lineaElegida = lineaElegida
+        self.eligiendo = eligiendo
+        self.conPerfil = conPerfil
+        self.sistema = sistema
+        self.decimales = decimales
+        self.malla = malla
+        self.ejes = ejes
+        self.omitidas = omitidas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VistaReplanteo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVistaReplanteo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VistaReplanteo {
+        return
+            try VistaReplanteo(
+                version: FfiConverterUInt64.read(from: &buf), 
+                puntos: FfiConverterSequenceTypePuntoReplanteo.read(from: &buf), 
+                lista: FfiConverterSequenceString.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                hechos: FfiConverterUInt32.read(from: &buf), 
+                faltan: FfiConverterUInt32.read(from: &buf), 
+                tomados: FfiConverterUInt32.read(from: &buf), 
+                estacion: FfiConverterOptionString.read(from: &buf), 
+                atras: FfiConverterOptionString.read(from: &buf), 
+                union: FfiConverterString.read(from: &buf), 
+                unidosEste: FfiConverterSequenceDouble.read(from: &buf), 
+                unidosNorte: FfiConverterSequenceDouble.read(from: &buf), 
+                lineas: FfiConverterSequenceTypeLineaReplanteo.read(from: &buf), 
+                trazando: FfiConverterOptionString.read(from: &buf), 
+                elegido: FfiConverterOptionString.read(from: &buf), 
+                lineaElegida: FfiConverterOptionString.read(from: &buf), 
+                eligiendo: FfiConverterOptionSequenceString.read(from: &buf), 
+                conPerfil: FfiConverterBool.read(from: &buf), 
+                sistema: FfiConverterOptionString.read(from: &buf), 
+                decimales: FfiConverterUInt32.read(from: &buf), 
+                malla: FfiConverterOptionDouble.read(from: &buf), 
+                ejes: FfiConverterString.read(from: &buf), 
+                omitidas: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VistaReplanteo, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.version, into: &buf)
+        FfiConverterSequenceTypePuntoReplanteo.write(value.puntos, into: &buf)
+        FfiConverterSequenceString.write(value.lista, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterUInt32.write(value.hechos, into: &buf)
+        FfiConverterUInt32.write(value.faltan, into: &buf)
+        FfiConverterUInt32.write(value.tomados, into: &buf)
+        FfiConverterOptionString.write(value.estacion, into: &buf)
+        FfiConverterOptionString.write(value.atras, into: &buf)
+        FfiConverterString.write(value.union, into: &buf)
+        FfiConverterSequenceDouble.write(value.unidosEste, into: &buf)
+        FfiConverterSequenceDouble.write(value.unidosNorte, into: &buf)
+        FfiConverterSequenceTypeLineaReplanteo.write(value.lineas, into: &buf)
+        FfiConverterOptionString.write(value.trazando, into: &buf)
+        FfiConverterOptionString.write(value.elegido, into: &buf)
+        FfiConverterOptionString.write(value.lineaElegida, into: &buf)
+        FfiConverterOptionSequenceString.write(value.eligiendo, into: &buf)
+        FfiConverterBool.write(value.conPerfil, into: &buf)
+        FfiConverterOptionString.write(value.sistema, into: &buf)
+        FfiConverterUInt32.write(value.decimales, into: &buf)
+        FfiConverterOptionDouble.write(value.malla, into: &buf)
+        FfiConverterString.write(value.ejes, into: &buf)
+        FfiConverterUInt32.write(value.omitidas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaReplanteo_lift(_ buf: RustBuffer) throws -> VistaReplanteo {
+    return try FfiConverterTypeVistaReplanteo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaReplanteo_lower(_ value: VistaReplanteo) -> RustBuffer {
+    return FfiConverterTypeVistaReplanteo.lower(value)
 }
 
 
@@ -62078,6 +64093,30 @@ fileprivate struct FfiConverterOptionTypeAnuncioBonjour: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAvisoDeBinario: FfiConverterRustBuffer {
+    typealias SwiftType = AvisoDeBinario?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAvisoDeBinario.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAvisoDeBinario.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAvisoDeCamara: FfiConverterRustBuffer {
     typealias SwiftType = AvisoDeCamara?
 
@@ -62486,6 +64525,30 @@ fileprivate struct FfiConverterOptionTypeConversacionCompartida: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDesdeLaEstacionMac: FfiConverterRustBuffer {
+    typealias SwiftType = DesdeLaEstacionMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDesdeLaEstacionMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDesdeLaEstacionMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeDetalleDeFigura: FfiConverterRustBuffer {
     typealias SwiftType = DetalleDeFigura?
 
@@ -62798,6 +64861,30 @@ fileprivate struct FfiConverterOptionTypeFichaDeClase: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFichaReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = FichaReplanteo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFichaReplanteo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFichaReplanteo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFondoDeLaFoto: FfiConverterRustBuffer {
     typealias SwiftType = FondoDeLaFoto?
 
@@ -62814,6 +64901,30 @@ fileprivate struct FfiConverterOptionTypeFondoDeLaFoto: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFondoDeLaFoto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFormularioReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = FormularioReplanteo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFormularioReplanteo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFormularioReplanteo.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -63518,6 +65629,30 @@ fileprivate struct FfiConverterOptionTypePensadoIa: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePerfilReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = PerfilReplanteo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePerfilReplanteo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePerfilReplanteo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePreviaDeIntervalo: FfiConverterRustBuffer {
     typealias SwiftType = PreviaDeIntervalo?
 
@@ -63846,6 +65981,30 @@ fileprivate struct FfiConverterOptionTypeTextosDeCuaderno: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeTextosDeCuaderno.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTomadoReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = TomadoReplanteo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTomadoReplanteo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTomadoReplanteo.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -67062,6 +69221,31 @@ fileprivate struct FfiConverterSequenceTypeLineaDeGrabacion: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLineaReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = [LineaReplanteo]
+
+    public static func write(_ value: [LineaReplanteo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLineaReplanteo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LineaReplanteo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LineaReplanteo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLineaReplanteo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeListaParaCompartir: FfiConverterRustBuffer {
     typealias SwiftType = [ListaParaCompartir]
 
@@ -68037,6 +70221,31 @@ fileprivate struct FfiConverterSequenceTypePuntoRepaso: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePuntoReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = [PuntoReplanteo]
+
+    public static func write(_ value: [PuntoReplanteo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePuntoReplanteo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PuntoReplanteo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PuntoReplanteo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePuntoReplanteo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeRangoPaginas: FfiConverterRustBuffer {
     typealias SwiftType = [RangoPaginas]
 
@@ -68354,6 +70563,31 @@ fileprivate struct FfiConverterSequenceTypeSenalDeClase: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSenalDeClase.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSeparacionReplanteo: FfiConverterRustBuffer {
+    typealias SwiftType = [SeparacionReplanteo]
+
+    public static func write(_ value: [SeparacionReplanteo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSeparacionReplanteo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SeparacionReplanteo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SeparacionReplanteo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSeparacionReplanteo.read(from: &buf))
         }
         return seq
     }
@@ -68687,6 +70921,31 @@ fileprivate struct FfiConverterSequenceTypeTramoNegrita: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTramoPerfil: FfiConverterRustBuffer {
+    typealias SwiftType = [TramoPerfil]
+
+    public static func write(_ value: [TramoPerfil], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTramoPerfil.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TramoPerfil] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TramoPerfil]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTramoPerfil.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTramoReflujo: FfiConverterRustBuffer {
     typealias SwiftType = [TramoReflujo]
 
@@ -68754,6 +71013,31 @@ fileprivate struct FfiConverterSequenceTypeValorDeCampo: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeValorDeCampo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVerticePerfil: FfiConverterRustBuffer {
+    typealias SwiftType = [VerticePerfil]
+
+    public static func write(_ value: [VerticePerfil], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVerticePerfil.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VerticePerfil] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VerticePerfil]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVerticePerfil.read(from: &buf))
         }
         return seq
     }
@@ -72493,6 +74777,19 @@ public func miniTodas() -> [String]  {
 })
 }
 /**
+ * El aviso de un binario de calculo de estructuras, o `None` si `ruta` no
+ * lo es.
+ */
+public func avisoDeBinarioEstructural(ruta: String, textos: CatalogoDeTextos) -> AvisoDeBinario?  {
+    return try!  FfiConverterOptionTypeAvisoDeBinario.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_aviso_de_binario_estructural(
+        FfiConverterString.lower(ruta),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+/**
  * Si ya casi se llego (para acabar la animacion).
  */
 public func camaraCercaDe(camara: Camara3d, destino: Camara3d) -> Bool  {
@@ -72641,6 +74938,17 @@ public func claseDeModelo(ruta: String) -> ClaseDeModelo  {
     return try!  FfiConverterTypeClaseDeModelo_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_clase_de_modelo(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si `ruta` es un modelo de calculo de estructuras (su menu no es «Revit»).
+ */
+public func esModeloEstructural(ruta: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_es_modelo_estructural(
         FfiConverterString.lower(ruta),uniffiCallStatus
     )
 })
@@ -73101,6 +75409,19 @@ public func geograficasDelPlano(sistema: String, datum: String?, unidades: Int32
         FfiConverterInt32.lower(unidades),
         FfiConverterDouble.lower(x),
         FfiConverterDouble.lower(y),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si `ruta` se abre en el replanteo**: un fichero de puntos por lo que
+ * lleva dentro (`nombre`: el del mensaje). Una tabla normal no.
+ */
+public func esDePuntos(ruta: String, nombre: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_es_de_puntos(
+        FfiConverterString.lower(ruta),
+        FfiConverterOptionString.lower(nombre),uniffiCallStatus
     )
 })
 }
@@ -74523,6 +76844,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_mini_todas() != 50586) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_aviso_de_binario_estructural() != 13218) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_camara_cerca_de() != 59670) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -74554,6 +76878,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_clase_de_modelo() != 2579) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_es_modelo_estructural() != 59257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_caminos_del_video() != 43599) {
@@ -74662,6 +76989,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_geograficas_del_plano() != 915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_es_de_puntos() != 50158) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_color_de_hsv() != 59788) {
@@ -75742,6 +78072,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_volver_a_recordar() != 58502) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_abrir_replanteo() != 37870) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_levantamiento() != 24096) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_hacer_revit() != 10616) {
@@ -76936,6 +79272,147 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_plano_buscar_textos() != 10978) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_abrir_formulario() != 53620) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_alternar() != 10444) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_borrar_linea() != 22666) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_borrar_tomado() != 17461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_borrar_trazo() != 26104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_calculado() != 13259) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_cambiar_ejes() != 57231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_cancelar_elegir() != 23742) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_cerrar_perfil() != 40332) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_codigos() != 11986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_codigos_recientes() != 34625) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_deshacer_elegido() != 49464) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_deshacer_en_linea() != 38208) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_elegir_linea() != 54942) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_empezar_a_elegir() != 41786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_empezar_linea() != 30366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_csv() != 60538) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_dxf() != 62511) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_pnezd() != 21512) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_ficha() != 45069) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_formulario_para_otro() != 35055) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_guardar() != 38663) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_guardar_formulario() != 63142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_guardar_tomado() != 11111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_invertir_perfil() != 52847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_mirar() != 7281) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_nombre_siguiente() != 6468) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_perfil() != 63272) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_perfil_csv() != 63362) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_perfil_de_linea() != 9070) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_perfil_de_los_elegidos() != 8928) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_atras() != 63491) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_estacion() != 35978) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_exageracion() != 37789) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_malla() != 47432) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_por_codigo() != 36904) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_umbrales() != 61611) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_union() != 41740) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_replanteo_de_lo_elegido() != 10671) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_siguiente() != 1934) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_terminar_linea() != 64895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_tocar() != 59446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_tomado() != 35854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_ver_perfil_de_la_union() != 1411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_ver_perfil_de_linea() != 6675) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_viaja() != 49999) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_vista() != 55879) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_escucha_atender() != 13245) {
