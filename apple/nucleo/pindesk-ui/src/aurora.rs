@@ -29,8 +29,8 @@
 //! Cada ventana los lee de aqui: con el estilo de siempre [`actual`] da
 //! `None` y cada sitio sigue con sus colores de antes.
 
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 /// El esquema de Material 3 del movil, con los mismos nombres (en
@@ -144,6 +144,10 @@ pub struct Aurora {
     pub noche: bool,
     pub esquema: Esquema,
     pub colores: Colores,
+    /// El acento lleno de noche, el que lleva blanco encima: [`ACENTO_NOCHE`]
+    /// en Aurora; con el color del tema, el suyo
+    /// ([`crate::tema_de_semilla::acento_noche`]).
+    pub acento_noche: u32,
 }
 
 pub const ESQUEMA_DIA: Esquema = Esquema {
@@ -312,12 +316,14 @@ pub const DIA: Aurora = Aurora {
     noche: false,
     esquema: ESQUEMA_DIA,
     colores: COLORES_DIA,
+    acento_noche: ACENTO_NOCHE,
 };
 
 pub const NOCHE: Aurora = Aurora {
     noche: true,
     esquema: ESQUEMA_NOCHE,
     colores: COLORES_NOCHE,
+    acento_noche: ACENTO_NOCHE,
 };
 
 /// **El acento lleno de noche** para lo que en el PC lleva tinta blanca
@@ -365,7 +371,7 @@ pub const fn barra(a: &Aurora) -> ColoresBarra {
         tinta: e.on_surface,
         tenue: e.on_surface_variant,
         velo: e.on_surface,
-        acento: if a.noche { ACENTO_NOCHE } else { e.primary },
+        acento: if a.noche { a.acento_noche } else { e.primary },
     }
 }
 
@@ -417,9 +423,85 @@ pub fn fijar(activo: bool) {
     ACTIVO.store(activo, Ordering::Relaxed);
 }
 
-/// Si esta puesto Aurora.
+/// **El color del tema** (Android 0.242): la semilla puesta (con el bit 24
+/// encendido; 0 sin color) y si de noche va en negro puro.
+static SEMILLA: AtomicU32 = AtomicU32::new(0);
+static NEGRO: AtomicBool = AtomicBool::new(false);
+const CON_SEMILLA: u32 = 1 << 24;
+
+/// **Pone el color del tema** para toda la app (`None`: sin color propio,
+/// manda [`fijar`]). Con una semilla, Aurora va puesto con los colores de
+/// esa semilla ([`crate::tema_de_semilla`]) aunque el estilo sea el de
+/// siempre; `negro`: de noche, los fondos a `#000000`.
+pub fn fijar_color(semilla: Option<u32>, negro: bool) {
+    SEMILLA.store(
+        semilla.map_or(0, |s| (s & 0xFF_FFFF) | CON_SEMILLA),
+        Ordering::Relaxed,
+    );
+    NEGRO.store(negro && semilla.is_some(), Ordering::Relaxed);
+}
+
+/// La semilla del color del tema puesta, si hay.
+pub fn semilla() -> Option<u32> {
+    let s = SEMILLA.load(Ordering::Relaxed);
+    (s & CON_SEMILLA != 0).then_some(s & 0xFF_FFFF)
+}
+
+/// Si esta puesto Aurora (o un color del tema, que es Aurora de otro color).
 pub fn activo() -> bool {
-    ACTIVO.load(Ordering::Relaxed)
+    ACTIVO.load(Ordering::Relaxed) || semilla().is_some()
+}
+
+/// **El juego de dia o de noche de ahora**: el del color del tema si hay uno
+/// (calculado una vez por semilla y guardado), o el de Aurora.
+pub fn juego(noche: bool) -> &'static Aurora {
+    match semilla() {
+        Some(s) => tenido(s, noche, NEGRO.load(Ordering::Relaxed) && noche),
+        None => de(noche),
+    }
+}
+
+/// Los juegos de las semillas ya calculados: pocos (uno por color elegido y
+/// momento), y viven lo que la app.
+fn tenido(semilla: u32, noche: bool, negro: bool) -> &'static Aurora {
+    static HECHOS: Mutex<Vec<(u32, bool, bool, &'static Aurora)>> = Mutex::new(Vec::new());
+    let mut v = HECHOS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, _, _, a)) = v
+        .iter()
+        .find(|(s, n, b, _)| *s == semilla && *n == noche && *b == negro)
+    {
+        return a;
+    }
+    let a: &'static Aurora = Box::leak(Box::new(crate::tema_de_semilla::juego(
+        semilla, noche, negro,
+    )));
+    v.push((semilla, noche, negro, a));
+    a
+}
+
+/// **Lo que una ventana saca de un juego** (su paleta, su tema del chat),
+/// hecho una vez por juego y tipo y guardado lo que dura la app: las
+/// ventanas piden su paleta en cada fotograma por `&'static`, y con el color
+/// del tema el juego ya no es una constante.
+pub fn derivado<T: Send + Sync + 'static>(
+    a: &'static Aurora,
+    hacer: impl FnOnce(&Aurora) -> T,
+) -> &'static T {
+    use std::any::{Any, TypeId};
+    type Hecho = (TypeId, usize, &'static (dyn Any + Send + Sync));
+    static HECHOS: Mutex<Vec<Hecho>> = Mutex::new(Vec::new());
+    let clave = (TypeId::of::<T>(), a as *const Aurora as usize);
+    let mut v = HECHOS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = v
+        .iter()
+        .find(|(t, p, _)| (*t, *p) == clave)
+        .and_then(|(_, _, h)| h.downcast_ref::<T>())
+    {
+        return t;
+    }
+    let nuevo: &'static T = Box::leak(Box::new(hacer(a)));
+    v.push((clave.0, clave.1, nuevo));
+    nuevo
 }
 
 /// **El juego de ahora**, si esta puesto: el de dia o el de noche segun
@@ -428,7 +510,7 @@ pub fn activo() -> bool {
 /// Se pide muchas veces por fotograma (cada color de Ajustes): el tema de
 /// Windows se relee como mucho cada [`RELEER_MS`], no en cada llamada.
 pub fn actual() -> Option<&'static Aurora> {
-    activo().then(|| de(noche_de_windows()))
+    activo().then(|| juego(noche_de_windows()))
 }
 
 /// Cada cuanto se vuelve a mirar si Windows va de dia o de noche.
@@ -455,7 +537,7 @@ fn noche_de_windows() -> bool {
 /// El de dia o el de noche, si esta puesto, cuando quien pinta ya sabe si va
 /// de noche (los visores, con su luna/sol propia).
 pub fn con_noche(noche: bool) -> Option<&'static Aurora> {
-    activo().then(|| de(noche))
+    activo().then(|| juego(noche))
 }
 
 /// El cristal de los visores: el de Aurora, con el alfa de `de_siempre`, si
@@ -463,7 +545,7 @@ pub fn con_noche(noche: bool) -> Option<&'static Aurora> {
 /// Los colores van como `(rgb, alfa)`.
 pub fn cristal_del_visor(de_siempre: u32) -> u32 {
     if activo() {
-        COLORES_DIA.cristal_visor
+        juego(false).colores.cristal_visor
     } else {
         de_siempre
     }
@@ -472,7 +554,7 @@ pub fn cristal_del_visor(de_siempre: u32) -> u32 {
 /// Lo elegido en el cristal de los visores (`elegidoDelVisor`).
 pub fn elegido_del_visor(de_siempre: u32) -> u32 {
     if activo() {
-        COLORES_DIA.cristal_visor_elegido
+        juego(false).colores.cristal_visor_elegido
     } else {
         de_siempre
     }
@@ -489,11 +571,8 @@ fn css(c: u32) -> String {
 /// `herramientas/lector-md`) con Aurora: el papel, la tinta, los grises
 /// frios, las burbujas del chat y los acentos, de dia o de noche.
 pub fn variables_nota(noche: bool) -> Vec<(&'static str, String)> {
-    let (e, c) = if noche {
-        (&ESQUEMA_NOCHE, &COLORES_NOCHE)
-    } else {
-        (&ESQUEMA_DIA, &COLORES_DIA)
-    };
+    let a = juego(noche);
+    let (e, c) = (&a.esquema, &a.colores);
     let v = |k: &'static str, x: u32| (k, css(x));
     if noche {
         vec![
@@ -632,7 +711,7 @@ pub fn mezclar(arriba: u32, alfa: f32, abajo: u32) -> u32 {
 /// fondo y el minimo (4,5 el texto, 3 un icono, un borde o letra grande).
 pub fn pares(a: &Aurora) -> Vec<(&'static str, u32, u32, f64)> {
     let (e, c) = (&a.esquema, &a.colores);
-    let acento = if a.noche { ACENTO_NOCHE } else { e.primary };
+    let acento = if a.noche { a.acento_noche } else { e.primary };
     let ag = agente(a);
     let ba = barra(a);
     vec![
@@ -825,6 +904,47 @@ mod pruebas {
         assert_eq!(cristal_del_visor(0x14182B), 0x1E2A2F);
         assert_eq!(elegido_del_visor(0x0060DF), 0x006561);
         fijar(false);
+    }
+
+    #[test]
+    fn con_un_color_del_tema_aurora_va_puesto_con_sus_colores() {
+        fijar(false);
+        fijar_color(Some(0x1A73E8), false);
+        assert!(activo());
+        assert_eq!(semilla(), Some(0x1A73E8));
+        let dia = con_noche(false).unwrap();
+        assert_eq!(
+            dia.esquema,
+            crate::tema_de_semilla::esquema(0x1A73E8, false, false)
+        );
+        assert_ne!(dia.esquema, ESQUEMA_DIA);
+        // El mismo juego cada vez (de la cache).
+        assert!(std::ptr::eq(dia, con_noche(false).unwrap()));
+        // Con el negro puro: de noche los fondos a negro; de dia, nada.
+        fijar_color(Some(0x1A73E8), true);
+        assert_eq!(con_noche(true).unwrap().esquema.surface, 0x000000);
+        assert_ne!(con_noche(false).unwrap().esquema.surface, 0x000000);
+        assert_eq!(cristal_del_visor(0x14182B), dia.colores.cristal_visor);
+        // Sin color, como antes.
+        fijar_color(None, true);
+        assert!(!activo());
+        assert_eq!(semilla(), None);
+    }
+
+    #[test]
+    fn lo_derivado_de_un_juego_se_hace_una_vez() {
+        let mut veces = 0;
+        let a: &'static u32 = derivado(&DIA, |a| {
+            veces += 1;
+            a.esquema.primary
+        });
+        let b: &'static u32 = derivado(&DIA, |_| 0);
+        assert_eq!(veces, 1);
+        assert!(std::ptr::eq(a, b));
+        assert_eq!(*a, ESQUEMA_DIA.primary);
+        // Otro tipo, otra cuenta.
+        let c: &'static u64 = derivado(&DIA, |_| 7);
+        assert_eq!(*c, 7);
     }
 
     #[test]

@@ -60,8 +60,24 @@ final class AgenteGlobal: ObservableObject {
         abierta = true
     }
 
-    /// Esc o ✕: calla y cierra.
+    /// Lo pidio parar (Esc): el agente lo mira entre paso y paso.
+    nonisolated(unsafe) var pararPedido = false
+
+    /// **Esc** (Windows 210756c8, Mac 9132708): primero para la respuesta
+    /// (calla y cancela lo que estuviera haciendo); si no hacia nada, cierra.
+    func escape() {
+        if voz.isSpeaking || trabajando {
+            voz.stopSpeaking(at: .immediate)
+            if trabajando { pararPedido = true }
+            estado = Lengua.t("agente-invitacion")
+            return
+        }
+        cerrar()
+    }
+
+    /// ✕: calla, corta lo que hacia y se va.
     func cerrar() {
+        if trabajando { pararPedido = true }
         voz.stopSpeaking(at: .immediate)
         dictado.parar()
         ventana?.isHidden = true
@@ -108,6 +124,7 @@ final class AgenteGlobal: ObservableObject {
             return
         }
         trabajando = true
+        pararPedido = false
         estado = Lengua.t("agente-pensando")
         respuesta = ""
         texto = ""
@@ -130,9 +147,11 @@ final class AgenteGlobal: ObservableObject {
                 agente.pedir(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
             }.value
             trabajando = false
+            let parado = pararPedido
+            pararPedido = false
             respuesta = f.texto
             estado = Lengua.t("agente-invitacion")
-            if enVozAlta, !f.texto.isEmpty {
+            if enVozAlta, !f.texto.isEmpty, !parado {
                 estado = Lengua.t("agente-hablando")
                 let u = AVSpeechUtterance(string: VozAlta.paraDecir(f.texto))
                 u.voice = VozAlta.voz(para: Lengua.locale.identifier, preferida: nil)
@@ -188,7 +207,8 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
         }
     }
 
-    func parado() -> Bool { false }
+    /// Esc o cerrar la barra: el turno se corta en el siguiente paso.
+    func parado() -> Bool { agente?.pararPedido ?? false }
 }
 
 struct VistaAgenteGlobal: View {
@@ -234,7 +254,13 @@ struct VistaAgenteGlobal: View {
                     Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.escape, modifiers: [])
+                // Esc con teclado: primero para la respuesta; si no hacia
+                // nada, cierra (Windows 210756c8).
+                Button { a.escape() } label: { EmptyView() }
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
+                    .accessibilityHidden(true)
             }
             Text(a.trabajando ? Lengua.t("agente-pensando") : a.estado)
                 .font(.caption).foregroundStyle(.secondary)

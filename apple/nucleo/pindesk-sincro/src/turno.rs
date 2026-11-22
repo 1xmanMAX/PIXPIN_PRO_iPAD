@@ -60,6 +60,25 @@ pub const PLAZO_MANUAL: i64 = 2 * 60_000;
 /// (`SincroManual.PEDIDA_DE_FUERA`).
 pub const PEDIDA_DE_FUERA: i64 = 30_000;
 
+/// Cuanto puede llevar quien atiende sin recibir nada, con una manual
+/// esperando, antes de cerrarle (`SincroManual.QUIETA_MAX`): esta muerto o
+/// pensando, y el cerrojo lo necesita la manual.
+pub const QUIETA_MAX: i64 = 20_000;
+
+/// Cuanto se calla la automatica tras «Detener»
+/// (`SincroManual.PAUSA_AL_DETENER`).
+pub const PAUSA_AL_DETENER: i64 = 10 * 60_000;
+
+/// El motivo con que se corta una vuelta que el usuario detuvo: no es un
+/// fallo (`SincroManual.DETENIDA`).
+pub const DETENIDA: &str = "Sincronización detenida";
+
+/// **Cuanto espera quien atiende la siguiente peticion**
+/// (`Red.ESPERA_DE_QUIEN_ATIENDE` de Android 0.236): 5 minutos, no 30. Un
+/// aparato que se iba de la Wi-Fi a mitad dejaba el cerrojo puesto media hora
+/// y el boton girando.
+pub const ESPERA_DE_QUIEN_ATIENDE: i64 = 5 * 60_000;
+
 /// Peticiones que traen un archivo detras: se atienden enteras y se corta en
 /// la siguiente (`SincroManual.CON_DATOS_DETRAS`).
 pub const CON_DATOS_DETRAS: [&str; 4] = ["pon", "poncaptura", "suelto", crate::camara::PETICION];
@@ -79,6 +98,87 @@ where
         .filter(|c| !es_local(Some(c.as_str())))
         .cloned()
         .collect()
+}
+
+/// El nombre con que nace «Enviados» (lo que se ve lo pone el idioma).
+pub const NOMBRE_ENVIADOS: &str = "Enviados";
+
+const DIA: i64 = 24 * 60 * 60 * 1000;
+
+/// **Cuanto dura lo de «Enviados»** (`Enviados.Caducidad`): 3 o 7 dias, o
+/// se mantiene (nunca se borra solo). Se guarda por su nombre.
+///
+/// Eran 1, 7 o 30 dias o nunca, como Android; el dueno las quiso asi
+/// (21-nov-2026: dos botones grandes, «Borrar en 3 días» y «Borrar en 7
+/// días», y «Mantener»). Es de este aparato solo (`sincro/enviados.json`,
+/// no viaja), asi que no tiene que coincidir con el movil. Lo guardado con
+/// los nombres de antes se lee sin perder nada ([`Caducidad::de`]): «1 dia»
+/// pasa a 3 (lo mas corto que hay) y «30 dias» a mantener (pasarlo a 7
+/// borraria de golpe lo de entre 7 y 30 dias que el usuario queria guardar).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Caducidad {
+    TresDias,
+    #[default]
+    SieteDias,
+    Nunca,
+}
+
+impl Caducidad {
+    pub const TODAS: [Caducidad; 3] = [Caducidad::TresDias, Caducidad::SieteDias, Caducidad::Nunca];
+
+    pub fn dias(self) -> Option<i64> {
+        match self {
+            Caducidad::TresDias => Some(3),
+            Caducidad::SieteDias => Some(7),
+            Caducidad::Nunca => None,
+        }
+    }
+
+    /// El nombre guardado (`TRES_DIAS`, `SIETE_DIAS`, `NUNCA`).
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Caducidad::TresDias => "TRES_DIAS",
+            Caducidad::SieteDias => "SIETE_DIAS",
+            Caducidad::Nunca => "NUNCA",
+        }
+    }
+
+    /// Lo que no se conozca (o nada), la de por omision: 7 dias. Los nombres
+    /// de antes: `UN_DIA`, 3 dias; `TREINTA_DIAS`, mantener.
+    pub fn de(nombre: Option<&str>) -> Caducidad {
+        match nombre {
+            Some("UN_DIA") => Caducidad::TresDias,
+            Some("TREINTA_DIAS") => Caducidad::Nunca,
+            _ => Caducidad::TODAS
+                .into_iter()
+                .find(|c| Some(c.nombre()) == nombre)
+                .unwrap_or_default(),
+        }
+    }
+
+    /// **Cuando se borra** un mensaje de `chat` escrito en `cuando`, o `None`
+    /// si no caduca: de otro chat, fijado, o [`Caducidad::Nunca`]
+    /// (`Enviados.caduca`).
+    pub fn caduca(self, chat: Option<&str>, fijado: bool, cuando: i64) -> Option<i64> {
+        let dias = self.dias()?;
+        if !es_local(chat) || fijado {
+            return None;
+        }
+        Some(cuando.saturating_add(dias * DIA))
+    }
+
+    /// Si ya tocaba borrarlo (`Enviados.caducados`).
+    pub fn caducado(self, chat: Option<&str>, fijado: bool, cuando: i64, ahora: i64) -> bool {
+        self.caduca(chat, fijado, cuando)
+            .is_some_and(|t| t <= ahora)
+    }
+
+    /// Si se borra en menos de un dia (`Enviados.porCaducar`): el aviso de
+    /// arriba del chat los cuenta.
+    pub fn por_caducar(self, chat: Option<&str>, fijado: bool, cuando: i64, ahora: i64) -> bool {
+        self.caduca(chat, fijado, cuando)
+            .is_some_and(|t| t > ahora && t <= ahora + DIA)
+    }
 }
 
 // ------------------------------------------------------------ el orden
@@ -220,6 +320,11 @@ pub struct Manual(());
 impl Manual {
     pub fn empezar() -> Manual {
         MANUALES.fetch_add(1, Ordering::SeqCst);
+        // Una manual nueva quita la pausa de «Detener»: el usuario quiere
+        // sincronizar. Y a la automatica del otro que se atiende quieta, se
+        // le cierra ya (`SincroManual.empezar`).
+        con_reloj(&PAUSADA_HASTA, |a| a.store(0, Ordering::SeqCst));
+        cortar_las_quietas(reloj(), false);
         Manual(())
     }
 }
@@ -235,6 +340,234 @@ impl Drop for Manual {
 /// aqui ceda, durante [`PEDIDA_DE_FUERA`] (`SincroManual.pedidaDeFuera`).
 pub fn pedida_de_fuera(ahora: i64) {
     DE_FUERA_HASTA.fetch_max(ahora + PEDIDA_DE_FUERA, Ordering::SeqCst);
+    cortar_las_quietas(ahora, false);
+}
+
+fn reloj() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+// ------------------------------------------------------------ «Detener»
+
+// En las pruebas, «Detener» es del hilo que lo pulsa: las demas pruebas, que
+// sincronizan a la vez en el mismo proceso, no se paran.
+#[cfg(not(test))]
+static PAUSADA_HASTA: AtomicI64 = AtomicI64::new(0);
+#[cfg(not(test))]
+static DETENER_DESDE: AtomicI64 = AtomicI64::new(0);
+#[cfg(test)]
+thread_local! {
+    static PAUSADA_HASTA: AtomicI64 = const { AtomicI64::new(0) };
+    static DETENER_DESDE: AtomicI64 = const { AtomicI64::new(0) };
+}
+
+#[cfg(not(test))]
+fn con_reloj<R>(c: &'static AtomicI64, f: impl FnOnce(&AtomicI64) -> R) -> R {
+    f(c)
+}
+#[cfg(test)]
+fn con_reloj<R>(
+    c: &'static std::thread::LocalKey<AtomicI64>,
+    f: impl FnOnce(&AtomicI64) -> R,
+) -> R {
+    c.with(|a| f(a))
+}
+
+/// **«Detener»** (`SincroManual.detener`): lo que este en marcha se para en
+/// su siguiente punto seguro (no cuenta como fallo) y la automatica no
+/// vuelve a empezar hasta pasados [`PAUSA_AL_DETENER`] o hasta la proxima
+/// manual. A quien se atiende se le contesta «ocupado» en su siguiente
+/// peticion: cerrarle sin mas lo daria por fallo al otro.
+pub fn detener(ahora: i64) {
+    con_reloj(&DETENER_DESDE, |a| a.store(ahora, Ordering::SeqCst));
+    con_reloj(&PAUSADA_HASTA, |a| {
+        a.store(ahora + PAUSA_AL_DETENER, Ordering::SeqCst)
+    });
+    if let Ok(mut a) = ATENDIDAS.lock() {
+        for r in a.values_mut() {
+            #[cfg(test)]
+            if r.hilo != std::thread::current().id() {
+                continue;
+            }
+            r.detener = true;
+        }
+    }
+    cortar_las_quietas(ahora, false);
+}
+
+/// Si una vuelta que empezo en `desde` tiene que pararse por «Detener»
+/// (`SincroManual.detenida`).
+pub fn detenida(desde: i64) -> bool {
+    let d = con_reloj(&DETENER_DESDE, |a| a.load(Ordering::SeqCst));
+    d != 0 && d >= desde
+}
+
+/// La automatica, ¿callada por «Detener»? (`SincroManual.automaticaEnPausa`)
+pub fn automatica_en_pausa(ahora: i64) -> bool {
+    ahora < con_reloj(&PAUSADA_HASTA, |a| a.load(Ordering::SeqCst))
+}
+
+// ------------------------------------------------------------ las atendidas
+
+/// Como cerrar una conversacion que se atiende: cerrar el socket despierta
+/// la lectura que la espera.
+pub type Cerrar = Box<dyn Fn() + Send + Sync>;
+
+thread_local! {
+    static CIERRE: std::cell::RefCell<Option<std::sync::Arc<dyn Fn() + Send + Sync>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// **Atiende con `cerrar` a mano** (`Atendida(cerrar = …)`): lo que el
+/// `Respondedor` atienda dentro de `f`, en este hilo, se puede cerrar desde
+/// fuera si se queda quieto ([`cortar_las_quietas`]). Va aparte y no como un
+/// campo del `Respondedor` para no romper a quien ya lo construye.
+pub fn con_cierre<R>(cerrar: impl Fn() + Send + Sync + 'static, f: impl FnOnce() -> R) -> R {
+    let antes = CIERRE.with(|c| c.replace(Some(std::sync::Arc::new(cerrar))));
+    let r = f();
+    CIERRE.with(|c| *c.borrow_mut() = antes);
+    r
+}
+
+/// El cierre que puso [`con_cierre`] en este hilo, si lo hay.
+pub fn cierre() -> Option<Cerrar> {
+    CIERRE
+        .with(|c| c.borrow().clone())
+        .map(|f| Box::new(move || f()) as Cerrar)
+}
+
+struct Registro {
+    manual: bool,
+    ultima: i64,
+    esperando: bool,
+    detener: bool,
+    cerrar: Option<Cerrar>,
+    #[cfg(test)]
+    hilo: std::thread::ThreadId,
+}
+
+static ATENDIDAS: Mutex<std::collections::BTreeMap<u64, Registro>> =
+    Mutex::new(std::collections::BTreeMap::new());
+static SIGUIENTE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// **Si a quien se atiende se le cierra ya** (`Atendida.cerrarSiQuieta`):
+/// solo si esta esperando su siguiente peticion (nunca a mitad de una) y es
+/// la automatica del otro quieta [`QUIETA_MAX`] (o `todas`), o se pulso
+/// «Detener».
+pub fn cerrar_si_quieta(
+    esperando: bool,
+    manual: bool,
+    detener: bool,
+    ultima: i64,
+    ahora: i64,
+    todas: bool,
+) -> bool {
+    esperando && (detener || (!manual && (todas || ahora - ultima >= QUIETA_MAX)))
+}
+
+/// **Una conversacion que se esta atendiendo**, apuntada mientras viva
+/// (`SincroManual.atender` / `soltar`). El bucle de peticiones marca
+/// [`Atendiendo::antes_de_pedir`] y [`Atendiendo::al_pedir`]: entre una y
+/// otra es un punto seguro, y si es la automatica del otro y lleva
+/// [`QUIETA_MAX`] sin pedir nada con una manual esperando aqui, se le cierra
+/// ([`cortar_las_quietas`]).
+#[must_use = "cuenta como atendida mientras viva la guarda"]
+pub struct Atendiendo(u64);
+
+impl Atendiendo {
+    pub fn empezar(manual: bool, cerrar: Option<Cerrar>, ahora: i64) -> Atendiendo {
+        let id = SIGUIENTE.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut a) = ATENDIDAS.lock() {
+            a.insert(
+                id,
+                Registro {
+                    manual,
+                    ultima: ahora,
+                    esperando: false,
+                    detener: false,
+                    cerrar,
+                    #[cfg(test)]
+                    hilo: std::thread::current().id(),
+                },
+            );
+        }
+        Atendiendo(id)
+    }
+
+    fn con(&self, f: impl FnOnce(&mut Registro)) {
+        if let Ok(mut a) = ATENDIDAS.lock()
+            && let Some(r) = a.get_mut(&self.0)
+        {
+            f(r);
+        }
+    }
+
+    pub fn antes_de_pedir(&self, ahora: i64) {
+        self.con(|r| {
+            r.esperando = true;
+            r.ultima = ahora;
+        });
+    }
+
+    pub fn al_pedir(&self, ahora: i64) {
+        self.con(|r| {
+            r.esperando = false;
+            r.ultima = ahora;
+        });
+    }
+
+    /// Si se pulso «Detener» mientras se atendia.
+    pub fn detener(&self) -> bool {
+        ATENDIDAS
+            .lock()
+            .ok()
+            .and_then(|a| a.get(&self.0).map(|r| r.detener))
+            .unwrap_or(false)
+    }
+}
+
+impl Drop for Atendiendo {
+    fn drop(&mut self) {
+        if let Ok(mut a) = ATENDIDAS.lock() {
+            a.remove(&self.0);
+        }
+    }
+}
+
+/// **Cierra a quien atiende una automatica quieta** (`cortarLasQuietas`):
+/// la que lleva [`QUIETA_MAX`] sin pedir nada (con `todas`, todas las
+/// automaticas que esperan su siguiente peticion). Solo si hay una manual en
+/// marcha o esperando aqui, o se pulso «Detener».
+pub fn cortar_las_quietas(ahora: i64, todas: bool) {
+    let hay = ahora_cola().hay_manual(ahora);
+    let Ok(a) = ATENDIDAS.lock() else {
+        return;
+    };
+    for r in a.values() {
+        let toca = cerrar_si_quieta(
+            r.esperando,
+            r.manual || !hay,
+            r.detener,
+            r.ultima,
+            ahora,
+            todas,
+        );
+        if toca && let Some(c) = &r.cerrar {
+            c();
+        }
+    }
+}
+
+/// Cuantas conversaciones se atienden ahora (para la pantalla y las
+/// pruebas).
+pub fn atendidas() -> usize {
+    ATENDIDAS.lock().map_or(0, |a| a.len())
+}
+
+fn ahora_cola() -> Cola {
+    ahora()
 }
 
 /// Solo para las pruebas: como recien arrancado.
@@ -243,6 +576,8 @@ pub(crate) fn reiniciar() {
     ENVIOS.store(0, Ordering::SeqCst);
     MANUALES.store(0, Ordering::SeqCst);
     DE_FUERA_HASTA.store(0, Ordering::SeqCst);
+    con_reloj(&PAUSADA_HASTA, |a| a.store(0, Ordering::SeqCst));
+    con_reloj(&DETENER_DESDE, |a| a.store(0, Ordering::SeqCst));
     if let Ok(mut g) = AL_QUEDAR_LIBRE.lock() {
         *g = None;
     }
@@ -545,6 +880,126 @@ mod pruebas {
         // envio de aqui no necesita el cerrojo).
         assert!(!Atendida { manual: true }.cortar_antes_de("inventario", &manual_aqui, 0));
         assert!(!auto.cortar_antes_de("inventario", &cola(1, 0), 0));
+    }
+
+    #[test]
+    fn lo_de_enviados_caduca_a_los_siete_dias_y_lo_fijado_o_de_otro_chat_no() {
+        // Los vectores de `EnviadosTest` de Android.
+        let c = Caducidad::de(None);
+        assert_eq!(c, Caducidad::SieteDias, "por defecto");
+        assert_eq!(Caducidad::de(Some("raro")), Caducidad::SieteDias);
+        for x in Caducidad::TODAS {
+            assert_eq!(Caducidad::de(Some(x.nombre())), x);
+        }
+        let e = Some(ENVIADOS);
+        assert_eq!(c.caduca(e, false, 1_000), Some(1_000 + 7 * DIA));
+        assert!(!c.caducado(e, false, 0, 7 * DIA - 1));
+        assert!(c.caducado(e, false, 0, 7 * DIA));
+        assert!(c.por_caducar(e, false, 0, 6 * DIA + 1));
+        assert!(!c.por_caducar(e, false, 0, 5 * DIA));
+        // Fijado, de otro chat o «nunca»: no se va.
+        assert_eq!(c.caduca(e, true, 0), None);
+        assert_eq!(c.caduca(Some("general"), false, 0), None);
+        assert_eq!(c.caduca(None, false, 0), None);
+        assert_eq!(Caducidad::Nunca.caduca(e, false, 0), None);
+        assert_eq!(Caducidad::TresDias.caduca(e, false, 0), Some(3 * DIA));
+    }
+
+    /// Las de antes (1, 7 y 30 dias) se leen sin perder nada (21-nov-2026):
+    /// 1 dia pasa a 3, 30 a mantener; 7 sigue siendo 7.
+    #[test]
+    fn las_caducidades_de_antes_se_leen_sin_borrar_de_mas() {
+        assert_eq!(Caducidad::de(Some("UN_DIA")), Caducidad::TresDias);
+        assert_eq!(Caducidad::de(Some("SIETE_DIAS")), Caducidad::SieteDias);
+        assert_eq!(Caducidad::de(Some("TREINTA_DIAS")), Caducidad::Nunca);
+        assert_eq!(Caducidad::de(Some("TRES_DIAS")), Caducidad::TresDias);
+        // Caso negativo: lo de 30 dias no se borra a los 8.
+        let e = Some(ENVIADOS);
+        assert!(!Caducidad::de(Some("TREINTA_DIAS")).caducado(e, false, 0, 8 * DIA));
+        assert_eq!(Caducidad::TODAS.len(), 3);
+    }
+
+    #[test]
+    fn una_atendida_quieta_se_cierra_solo_entre_peticiones() {
+        // Esperando y automatica: a los 20 s, o ya con `todas`.
+        assert!(!cerrar_si_quieta(
+            true,
+            false,
+            false,
+            0,
+            QUIETA_MAX - 1,
+            false
+        ));
+        assert!(cerrar_si_quieta(true, false, false, 0, QUIETA_MAX, false));
+        assert!(cerrar_si_quieta(true, false, false, 0, 1, true));
+        // A mitad de una peticion, nunca.
+        assert!(!cerrar_si_quieta(
+            false,
+            false,
+            true,
+            0,
+            QUIETA_MAX * 9,
+            true
+        ));
+        // La manual del otro no se cierra; con «Detener», si.
+        assert!(!cerrar_si_quieta(
+            true,
+            true,
+            false,
+            0,
+            QUIETA_MAX * 9,
+            true
+        ));
+        assert!(cerrar_si_quieta(true, true, true, 0, 0, false));
+    }
+
+    #[test]
+    fn la_automatica_del_otro_quieta_se_cierra_al_empezar_una_manual_y_detener_la_calla() {
+        reiniciar();
+        let cerradas = std::sync::Arc::new(AtomicU32::new(0));
+        let c = cerradas.clone();
+        let vieja = reloj() - QUIETA_MAX - 1;
+        let auto = Atendiendo::empezar(
+            false,
+            Some(Box::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+            })),
+            vieja,
+        );
+        let c2 = cerradas.clone();
+        let manual = Atendiendo::empezar(
+            true,
+            Some(Box::new(move || {
+                c2.fetch_add(100, Ordering::SeqCst);
+            })),
+            vieja,
+        );
+        auto.antes_de_pedir(vieja);
+        manual.antes_de_pedir(vieja);
+        // Sin manual aqui no se cierra nada.
+        cortar_las_quietas(reloj(), false);
+        assert_eq!(cerradas.load(Ordering::SeqCst), 0);
+        let m = Manual::empezar();
+        assert_eq!(cerradas.load(Ordering::SeqCst), 1, "solo la automatica");
+        drop(m);
+        // «Detener»: la vuelta que va se para, la automatica se calla diez
+        // minutos y lo atendido oye «ocupado» en su siguiente peticion.
+        let t = reloj();
+        assert!(!detenida(t + 1));
+        detener(t);
+        assert!(detenida(t - 5), "la que empezo antes se para");
+        assert!(!detenida(t + 1), "la que empieza despues, no");
+        assert!(automatica_en_pausa(t + PAUSA_AL_DETENER - 1));
+        assert!(!automatica_en_pausa(t + PAUSA_AL_DETENER));
+        assert!(auto.detener() && manual.detener());
+        // Una manual nueva quita la pausa.
+        drop(Manual::empezar());
+        assert!(!automatica_en_pausa(t + 1));
+        assert_eq!(atendidas(), 2);
+        drop(auto);
+        drop(manual);
+        assert_eq!(atendidas(), 0);
+        reiniciar();
     }
 
     #[test]

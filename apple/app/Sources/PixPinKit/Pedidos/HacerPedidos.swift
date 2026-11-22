@@ -47,6 +47,13 @@ public final class HacerPedidos {
         self.almacen = almacen
         // El estilo de color de pindesk.toml (Aurora o el de siempre).
         EstiloAurora.leer(almacen?.nucleo)
+        // Los widgets que estaban puestos (Windows c2e6f5b3).
+        if let n = almacen?.nucleo { PinesDeWidget.restaurar(nucleo: n) }
+        // Lo caducado de «Enviados», fuera al arrancar (Windows 6fd05b0f).
+        if let n = almacen?.nucleo {
+            let idos = n.limpiarLoCaducadoDeEnviados()
+            if idos > 0 { avisar(Lengua.t("enviados-borrados", ["n": idos])) }
+        }
         // El navegador del agente (Navegar): WebKit para el nucleo.
         ponerNavegador(n: NavegadorDelAgente.compartido)
         // Lo que quedo abierto en otra app de antes (Editar en…).

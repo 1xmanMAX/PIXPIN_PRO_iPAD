@@ -31,7 +31,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use pindesk_ia::acciones::{AccionApp, normalizar};
-use pindesk_ia::acciones_documentos::{ABRIR, ANOTAR, BUSCAR_EN, EXPORTAR, FILTRAR, PROPONER, TABLA};
+use pindesk_ia::acciones_documentos::{ABRIR, ACOTAR, ANOTAR, BUSCAR_EN, ESTRUCTURA, EXPORTAR, FILTRAR, PROPONER, TABLA};
 use pindesk_ia::tabla_escaneada::{self, Palabra, TablaLeida};
 use pindesk_motor2d::{ColorRgba, Elemento, Figura, Punto2};
 use pindesk_pdf::texto::PaginaDeTexto;
@@ -79,6 +79,8 @@ pub fn hacer(a: &AccionApp, cx: &Contexto) -> Result<String, String> {
         EXPORTAR => exportar(args, cx),
         PROPONER => proponer(args, cx),
         FILTRAR => filtrar(args, cx),
+        ACOTAR => acotar(args, cx),
+        ESTRUCTURA => estructura(args, cx),
         otra => Err(format!("la herramienta «{otra}» no es de documentos")),
     }
 }
@@ -1599,6 +1601,166 @@ fn filtrar(args: &Value, cx: &Contexto) -> Result<String, String> {
         if chats.len() == 1 { " (todo de un chat: ya esta abierto)" } else { "" },
         lista.join("; "),
         if n > FILTRADOS_DICHOS { "; …" } else { "" }
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// Solo un trozo (Windows 6eb75890, Android 0.241 `Secciones`)
+
+/// Lo mas que se le da al modelo de un trozo.
+const MAX_LETRAS_DEL_TROZO: usize = 14_000;
+/// Las hojas que se leen como mucho para buscar una seccion.
+const MAX_PAGINAS_BUSCAR: u32 = 60;
+
+/// El PDF de lo pedido (el nombrado o el de delante), si lo es.
+fn pdf_pedido(args: &Value, cx: &Contexto) -> Result<Candidato, String> {
+    let c = elegir(cx, texto_de(args, "archivo"), Sirve::Documento)?;
+    if extension(&c.nombre) != "pdf" {
+        return Err(format!("«{}» no es un PDF: léelo entero con leer_documento", c.nombre));
+    }
+    Ok(c)
+}
+
+/// **Los renglones de las hojas `desde..=hasta`** de un PDF (la capa de
+/// texto o, si es escaneado, Vision), si hubo que leerlas con el OCR y
+/// cuantas hojas tiene.
+fn renglones_del_pdf(
+    c: &Candidato,
+    desde: u32,
+    hasta: u32,
+    cx: &Contexto,
+) -> Result<(Vec<pindesk_frase::localizar::Pieza>, bool, u32), String> {
+    let capa = pindesk_pdf::texto::de_fichero(&c.ruta).unwrap_or_default();
+    let p = paginas(cx.app, &c.ruta, cx.parar)?;
+    let total = p.textos.len().max(1) as u32;
+    let mut piezas = Vec::new();
+    let mut con_ocr = false;
+    for i in desde.max(1)..=hasta.min(total) {
+        if (cx.parar)() {
+            return Err("parado por el usuario".into());
+        }
+        let Some(h) = p.textos.get(i as usize - 1) else { continue };
+        let de_la_capa = capa.get(i as usize - 1).is_some_and(|k| k.texto == h.texto);
+        con_ocr |= !de_la_capa && !h.texto.trim().is_empty();
+        piezas.extend(pindesk_frase::localizar::renglones_de_letras(&h.texto, &h.cajas, i));
+    }
+    Ok((piezas, con_ocr, total))
+}
+
+fn origen_de(con_ocr: bool) -> &'static str {
+    if con_ocr { "leído con el OCR del Mac" } else { "capa de texto del PDF" }
+}
+
+/// **El texto con su estructura** de unas hojas: los bloques con su id,
+/// si son titulos, su pagina y su caja.
+fn estructura(args: &Value, cx: &Contexto) -> Result<String, String> {
+    use pindesk_frase::secciones as s;
+    let c = pdf_pedido(args, cx)?;
+    let desde = args.get("pagina").and_then(Value::as_u64).unwrap_or(1).max(1) as u32;
+    let hasta = args
+        .get("hasta")
+        .and_then(Value::as_u64)
+        .map_or(desde, |h| h as u32)
+        .clamp(desde, desde + 9);
+    let (piezas, con_ocr, _) = renglones_del_pdf(&c, desde, hasta, cx)?;
+    let b = s::estructura(&piezas);
+    Ok(format!(
+        "«{}» ({}), páginas {desde} a {hasta}.\n{}",
+        c.nombre,
+        origen_de(con_ocr),
+        s::dicha(&b, 140)
+    ))
+}
+
+/// Lo que se le pide al modelo con el trozo.
+fn instruccion(para: &str, idioma: Option<&str>) -> String {
+    match para {
+        "traducir" => format!(
+            "Tradúcelo entero{}, sin resumir ni comentar, con sus títulos.",
+            idioma.map(|i| format!(" al {i}")).unwrap_or_default()
+        ),
+        "resumir" => "Resúmelo en pocas frases, solo esto.".into(),
+        "explicar" => "Explícalo con palabras sencillas, solo esto.".into(),
+        _ => "Léeselo tal cual (en voz alta, sin los «#»).".into(),
+    }
+}
+
+/// **Solo un trozo**: una seccion, lo que empieza a una altura, el parrafo
+/// N o unos bloques, con lo que hay que hacer con el.
+fn acotar(args: &Value, cx: &Contexto) -> Result<String, String> {
+    use pindesk_frase::secciones as s;
+    let c = pdf_pedido(args, cx)?;
+    let pagina = args.get("pagina").and_then(Value::as_u64).map(|p| (p as u32).max(1));
+    let para = texto_de(args, "para").unwrap_or("leer");
+    let seccion = texto_de(args, "seccion");
+    let posicion = texto_de(args, "posicion").and_then(s::posicion);
+    let parrafo = args.get("parrafo").and_then(Value::as_i64).filter(|n| *n != 0);
+    let bloques = texto_de(args, "bloques");
+    let (desde, hasta) = match (pagina, seccion) {
+        (Some(p), None) => (p, p + 4),
+        (Some(p), Some(_)) => (p, p + 19),
+        (None, _) => (1, MAX_PAGINAS_BUSCAR),
+    };
+    let (piezas, con_ocr, total) = renglones_del_pdf(&c, desde, hasta, cx)?;
+    let pagina = pagina.map(|p| p.min(total));
+    let b = s::estructura(&piezas);
+    if b.is_empty() {
+        return Err(format!("«{}» no tiene texto que leer en esas páginas", c.nombre));
+    }
+    let tramo = if let Some(ids) = bloques {
+        s::de_bloques(&b, ids).ok_or_else(|| format!("no hay bloques «{ids}»: pide texto_con_estructura"))?
+    } else if let (Some(n), Some(p)) = (parrafo, pagina) {
+        s::parrafo(&b, p, n as i32).ok_or_else(|| format!("la página {p} no tiene el párrafo {n}"))?
+    } else if let (Some(y), Some(p)) = (posicion, pagina) {
+        let alcance = s::Alcance::de(texto_de(args, "alcance").unwrap_or("seccion"));
+        s::por_posicion(&b, p, y, alcance).ok_or_else(|| format!("la página {p} no tiene texto"))?
+    } else if let Some(q) = seccion {
+        let esta = matches!(
+            pindesk_frase::fechas::normalizar(q).as_str(),
+            "esta" | "este" | "this" | "aqui" | "actual" | "current"
+        );
+        let i = if esta {
+            pagina.and_then(|p| b.iter().position(|k| k.pagina == p && k.es_titulo()))
+        } else {
+            s::buscar_seccion(&b, q)
+        };
+        let Some(i) = i else {
+            let titulos: Vec<String> = b
+                .iter()
+                .filter(|k| k.es_titulo())
+                .take(30)
+                .map(|k| format!("«{}» (pág. {})", k.texto, k.pagina))
+                .collect();
+            return Err(format!(
+                "no encuentro la sección «{q}» en «{}». Sus títulos: {}. Pregúntale cuál, o acota por página y posición.",
+                c.nombre,
+                titulos.join(", ")
+            ));
+        };
+        s::seccion_desde(&b, i)
+    } else {
+        return Err("di qué trozo: seccion, o pagina con posicion o parrafo, o bloques".into());
+    };
+    let mut texto = s::texto(&tramo, true);
+    let mut cortado = false;
+    if texto.chars().count() > MAX_LETRAS_DEL_TROZO {
+        texto = texto.chars().take(MAX_LETRAS_DEL_TROZO).collect();
+        cortado = true;
+    }
+    let sigue = if cortado {
+        " Es largo: va cortado; dilo."
+    } else if !tramo.cerrado {
+        " Puede seguir en las páginas siguientes."
+    } else {
+        ""
+    };
+    Ok(format!(
+        "Trozo de «{}»: {} ({}; {}).{sigue} {} Dile qué tomaste en una frase.\n\n{texto}",
+        c.nombre,
+        tramo.que,
+        s::paginas_dichas(&tramo),
+        origen_de(con_ocr),
+        instruccion(para, texto_de(args, "idioma")),
     ))
 }
 

@@ -153,6 +153,95 @@ impl Curva {
     }
 }
 
+/// **Correr como en un juego de bloques** (21-nov-2026, `MandosDeJuego.Carrera`
+/// de Android 878b8546): se empieza con dos empujones seguidos hacia delante
+/// (el segundo antes de [`Carrera::VENTANA_MS`] de soltar el primero: dos
+/// toques de W) o con `a_fondo` (el joystick en el borde; en el teclado,
+/// Ctrl), y se sigue corriendo, aunque se suelte Ctrl, hasta que se deja de
+/// ir hacia delante o se agacha uno.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Carrera {
+    pub corriendo: bool,
+    empujando: bool,
+    soltado: Option<u64>,
+}
+
+impl Carrera {
+    pub const VENTANA_MS: u64 = 300;
+
+    /// Con `avance` (-1..1) a los `ahora` ms: si se corre.
+    pub fn actualizar(&mut self, avance: f64, a_fondo: bool, ahora: u64, agachado: bool) -> bool {
+        let adelante = avance >= 0.5;
+        if adelante
+            && !self.empujando
+            && self
+                .soltado
+                .is_some_and(|s| ahora >= s && ahora - s <= Self::VENTANA_MS)
+        {
+            self.corriendo = true;
+        }
+        if !adelante && self.empujando {
+            self.soltado = Some(ahora);
+        }
+        self.empujando = adelante;
+        if a_fondo && adelante {
+            self.corriendo = true;
+        }
+        if avance < 0.3 || agachado {
+            self.corriendo = false;
+        }
+        self.corriendo
+    }
+
+    pub fn soltar(&mut self) {
+        *self = Carrera::default();
+    }
+}
+
+/// **Arrancar y frenar** (`MandosDeJuego.Empuje` de Android): lo que se manda
+/// de verdad se acerca a lo pedido con una curva exponencial
+/// ([`Empuje::ARRANCAR`] s para dos tercios; frenando, [`Empuje::FRENAR`]),
+/// igual a 30 que a 120 fotogramas por segundo. Por debajo de un 1 % se da
+/// por parado (el visor deja de pintar).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Empuje {
+    pub avance: f64,
+    pub lado: f64,
+}
+
+impl Empuje {
+    pub const ARRANCAR: f64 = 0.09;
+    pub const FRENAR: f64 = 0.06;
+    pub const PARADO: f64 = 0.01;
+
+    pub fn paso(&mut self, avance: f64, lado: f64, dt: f64) {
+        if dt.is_nan() || dt <= 0.0 {
+            return;
+        }
+        let frena =
+            avance * avance + lado * lado < self.avance * self.avance + self.lado * self.lado;
+        let k = 1.0 - (-dt / if frena { Self::FRENAR } else { Self::ARRANCAR }).exp();
+        self.avance += (avance - self.avance) * k;
+        self.lado += (lado - self.lado) * k;
+        if avance == 0.0
+            && lado == 0.0
+            && self.avance.abs() < Self::PARADO
+            && self.lado.abs() < Self::PARADO
+        {
+            self.parar();
+        }
+    }
+
+    pub fn parar(&mut self) {
+        *self = Empuje::default();
+    }
+
+    /// Si aun se mueve (sin nada pulsado, frenando).
+    pub fn en_marcha(&self) -> bool {
+        self.avance != 0.0 || self.lado != 0.0
+    }
+}
+
 /// La sensibilidad al mirar: de 0,4 al doble de la de siempre.
 pub const SENSIBILIDAD_MIN: f64 = 0.4;
 pub const SENSIBILIDAD_MAX: f64 = 2.0;
@@ -338,6 +427,57 @@ pub fn rotulo(categoria: &str, nombre: &str, largo: usize) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn dos_toques_de_w_o_ctrl_corren_y_se_sigue_hasta_soltar() {
+        let mut c = Carrera::default();
+        assert!(!c.actualizar(1.0, false, 1000, false));
+        assert!(!c.actualizar(0.0, false, 1100, false));
+        assert!(
+            c.actualizar(1.0, false, 1250, false),
+            "el segundo toque, 150 ms despues"
+        );
+        assert!(
+            c.actualizar(0.6, false, 3000, false),
+            "sigue mientras va adelante"
+        );
+        assert!(!c.actualizar(0.0, false, 3100, false), "al soltar, no");
+        // Dos toques separados por mas de 300 ms no son correr.
+        assert!(!c.actualizar(1.0, false, 5000, false));
+        c.actualizar(0.0, false, 5100, false);
+        assert!(!c.actualizar(1.0, false, 5600, false));
+        // Ctrl corre; soltandolo se sigue; agachado o hacia atras, no.
+        let mut c = Carrera::default();
+        assert!(c.actualizar(1.0, true, 0, false));
+        assert!(c.actualizar(1.0, false, 16, false));
+        assert!(!c.actualizar(-1.0, true, 32, false));
+        assert!(!c.actualizar(1.0, true, 48, true));
+    }
+
+    #[test]
+    fn arrancar_y_frenar_tienen_su_curva_igual_a_cualquier_ritmo() {
+        let tras = |segundos: f64, fps: u32, pide: f64, mut e: Empuje| {
+            for _ in 0..(segundos * fps as f64).round() as u32 {
+                e.paso(pide, 0.0, 1.0 / fps as f64);
+            }
+            e
+        };
+        let a = tras(0.1, 60, 1.0, Empuje::default()).avance;
+        assert!((0.55..0.8).contains(&a), "{a}");
+        assert!((0.95..=1.0).contains(&tras(0.3, 60, 1.0, Empuje::default()).avance));
+        let v30 = tras(0.2, 30, 1.0, Empuje::default()).avance;
+        let v60 = tras(0.2, 60, 1.0, Empuje::default()).avance;
+        let v120 = tras(0.2, 120, 1.0, Empuje::default()).avance;
+        assert!((v30 - v60).abs() < 1e-9 && (v120 - v60).abs() < 1e-9);
+        // Frenar: parado del todo, cero exacto.
+        let f = tras(0.3, 60, 0.0, tras(1.0, 60, 1.0, Empuje::default()));
+        assert_eq!(f.avance, 0.0);
+        assert!(!f.en_marcha());
+        // Caso negativo: un paso sin tiempo no cambia nada.
+        let mut e = Empuje::default();
+        e.paso(1.0, 0.0, 0.0);
+        assert!(!e.en_marcha());
+    }
 
     #[test]
     fn el_campo_natural_es_el_del_lado_corto() {

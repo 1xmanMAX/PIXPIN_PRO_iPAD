@@ -68,6 +68,42 @@ pub struct PaginaDeCarpeta {
     /// su minuto («⏱ 1:05») o lo que dura la nota (vacio en el video y en
     /// lo adjuntado).
     pub esquina: String,
+    /// **Adonde va al pulsarla** (Windows af23c0b7): un archivo en su
+    /// visor, nunca de vuelta al chat (lo de dentro de un cuaderno no sale
+    /// suelto en el hilo).
+    pub apertura: AperturaDePieza,
+    /// El otro chat, si la pieza es un proyecto adjunto.
+    pub otro_chat: Option<String>,
+}
+
+/// Adonde va una pieza de un cuaderno al pulsarla
+/// (`pindesk_proyecto::pieza_de_cuaderno::Apertura`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AperturaDePieza {
+    Clase,
+    Subcuaderno,
+    Tareas,
+    OtroChat,
+    Lienzo,
+    Foto,
+    Nota,
+    Visor,
+    EnElChat,
+}
+
+fn apertura_de(m: &pindesk_proyecto::cuaderno::Mensaje) -> (AperturaDePieza, Option<String>) {
+    use pindesk_proyecto::pieza_de_cuaderno::{apertura, Apertura as A};
+    match apertura(m) {
+        A::Clase => (AperturaDePieza::Clase, None),
+        A::Subcuaderno => (AperturaDePieza::Subcuaderno, None),
+        A::Tareas => (AperturaDePieza::Tareas, None),
+        A::OtroChat(id) => (AperturaDePieza::OtroChat, Some(id)),
+        A::Lienzo => (AperturaDePieza::Lienzo, None),
+        A::Foto => (AperturaDePieza::Foto, None),
+        A::Nota => (AperturaDePieza::Nota, None),
+        A::Visor => (AperturaDePieza::Visor, None),
+        A::EnElChat => (AperturaDePieza::EnElChat, None),
+    }
 }
 
 /// **Una carpeta leida**: su nombre y sus paginas vivas, en orden.
@@ -116,7 +152,21 @@ pub struct AdjuntadoALaClase {
     pub nombre: String,
 }
 
-/// Una carpeta del chat para el menu «Añadir a carpeta…».
+/// **Un cuaderno de la app** (la funcion «Cuadernos»).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CuadernoDeLaApp {
+    pub chat: String,
+    pub nombre_del_chat: String,
+    pub id: String,
+    pub nombre: String,
+    pub piezas: u32,
+    pub grabacion: bool,
+    /// **Los ficheros de sus primeras piezas** (Windows 2ea3c5ef), para el
+    /// logo de cada formato en la fila; vacio lo que no es un archivo.
+    pub logos: Vec<String>,
+}
+
+/// Un cuaderno de un chat para «Añadir a carpeta…».
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CarpetaDelChat {
     pub id: String,
@@ -490,6 +540,7 @@ impl Nucleo {
             .enumerate()
             .map(|(k, (i, p))| {
                 let pm = &mensajes[i];
+                let (apertura, otro_chat) = apertura_de(pm);
                 PaginaDeCarpeta {
                     titulo: if p.titulo.trim().is_empty() {
                         nombre_visible(pm)
@@ -500,6 +551,8 @@ impl Nucleo {
                     ms: p.ms,
                     adjunto: grabacion && p.adjunto,
                     esquina: esquina_de(grabacion, k, p, pm),
+                    apertura,
+                    otro_chat,
                 }
             })
             .collect();
@@ -519,6 +572,42 @@ impl Nucleo {
             duracion_ms: c.duracion_ms,
             detalle,
         }))
+    }
+
+    /// **Todos los cuadernos de todos los chats** (la funcion «Cuadernos»,
+    /// Windows cef497e9): los de fuera de cada chat (no los que van dentro de
+    /// otro), con cuantas piezas llevan, del chat tocado hace menos primero.
+    pub fn todos_los_cuadernos(&self) -> Vec<CuadernoDeLaApp> {
+        let mut fichas = pindesk_proyecto::almacen::Indice::leer(self.ruta()).proyectos;
+        fichas.sort_by_key(|f| std::cmp::Reverse(f.tocado));
+        let mut v = Vec::new();
+        for f in fichas {
+            let Ok(dir) = self.dir_de(&f.id) else { continue };
+            let Ok(mensajes) = mensajes_de(&dir) else { continue };
+            let dentro = carpetas::escondidos_del_chat(&mensajes);
+            for i in carpetas::carpetas_de(&mensajes) {
+                let m = &mensajes[i];
+                if dentro.contains(&m.id) {
+                    continue;
+                }
+                v.push(CuadernoDeLaApp {
+                    chat: f.id.clone(),
+                    nombre_del_chat: f.nombre.clone(),
+                    id: m.id.clone(),
+                    nombre: nombre_visible(m),
+                    piezas: Carpeta::de_mensaje(m).map_or(0, |c| c.paginas.len() as u32),
+                    grabacion: carpetas::es_grabacion(m),
+                    logos: pindesk_proyecto::pieza_de_cuaderno::primeras_caras(m, &mensajes, 4)
+                        .into_iter()
+                        .map(|(_, c)| match c {
+                            pindesk_proyecto::pieza_de_cuaderno::Cara::Logo(n) => n,
+                            _ => String::new(),
+                        })
+                        .collect(),
+                });
+            }
+        }
+        v
     }
 
     /// **Las carpetas del chat** para «Añadir a carpeta…» de `pagina`, la

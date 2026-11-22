@@ -427,9 +427,10 @@ fn caso_05_archivo_que_no_existe() {
     let mut b = Banco::nuevo();
     let f = b.rapido("abre el PDF Factura del agua");
     assert!(b.app.hecho.is_empty());
-    assert_eq!(f.motivo, Motivo::Error);
-    assert_eq!(clave(&f), "agente-no-encuentro-archivo");
-    assert_eq!(f.avisos[0].arg("nombre"), Some("PDF Factura del agua"));
+    // Nunca un «no lo encuentro» a secas (Android 0.241): lo ultimo de ese
+    // tipo, para que diga si es alguno.
+    assert_eq!(clave(&f), "agente-nada-pero");
+    assert_eq!(f.avisos[0].arg("oido"), Some("factura agua"));
 }
 
 /// Caso 6: «abre el chat Obra Lima».
@@ -1187,4 +1188,56 @@ fn caso_43_mirar_sin_vision_o_fuera_del_documento() {
         .agente
         .que_marcar(&json!({"forma": "circulo", "celda": "Z99"}));
     assert!(a.unwrap_err().contains("no existe"));
+}
+
+/// Caso 44 (Android 0.241, `BuscarDipsikTest`): «busca el paper de dipsik en
+/// guardados» con «DeepSeek-R1.pdf» en Mensajes guardados: lo encuentra por
+/// como suena, y abrirlo dice lo entendido.
+#[test]
+fn caso_44_el_paper_de_dipsik() {
+    let mut b = Banco::nuevo();
+    b.app.archivos.push(archivo(
+        "DeepSeek-R1 Incentivizing Reasoning.pdf",
+        "Mensajes guardados",
+        70,
+    ));
+    // Al instante: lo mas parecido, dicho, y «el primero» lo abre.
+    let f = b.rapido("busca el paper de dipsik en guardados");
+    assert!(b.app.hecho.is_empty());
+    assert_eq!(clave(&f), "agente-entendi-lo-abro", "{:?}", f.avisos);
+    assert_eq!(
+        f.avisos[0].arg("nombre"),
+        Some("DeepSeek-R1 Incentivizing Reasoning.pdf")
+    );
+    b.rapido("ábrelo");
+    assert_eq!(
+        abierto(b.app.unica()),
+        "DeepSeek-R1 Incentivizing Reasoning.pdf"
+    );
+    // Abrirlo de una vez: «Entendí «dipsik»: abro…».
+    let mut b = Banco::nuevo();
+    b.app.archivos.push(archivo(
+        "DeepSeek-R1 Incentivizing Reasoning.pdf",
+        "Mensajes guardados",
+        70,
+    ));
+    let m = ModeloGuionado::nuevo(vec![
+        Ok(llama(
+            "abrir_documento",
+            json!({"nombre": "el paper de dipsik"}),
+        )),
+        Ok(texto("")),
+    ]);
+    let f = b.pedir("abre el paper de dipsik", Some(&m));
+    assert_eq!(
+        abierto(b.app.unica()),
+        "DeepSeek-R1 Incentivizing Reasoning.pdf"
+    );
+    assert!(f.avisos.is_empty(), "{:?}", f.avisos);
+    // Al modelo se le dice lo oido, para que lo cuente.
+    assert!(
+        b.historial
+            .iter()
+            .any(|m| m.de_llamada.is_some() && m.texto.contains("lo oído fue «dipsik»"))
+    );
 }

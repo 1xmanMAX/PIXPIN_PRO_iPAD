@@ -344,6 +344,55 @@ impl EditorLienzo {
     }
 }
 
+// --- El punto del estilo (Windows fc686a43, Android 0.241) ----------------
+
+/// Un sitio del abanico del punto del estilo, respecto de su centro.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct SitioDelAbanico {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// **Los colores del abanico**: los recientes y la paleta corta, sin
+/// repetir y con tope (`pindesk_ui::punto_de_estilo::colores_del_abanico`).
+#[uniffi::export]
+pub fn abanico_de_estilo(recientes: Vec<ColorEstilo>) -> Vec<ColorEstilo> {
+    let r: Vec<ColorRgba> = recientes.into_iter().map(color_de).collect();
+    pindesk_ui::punto_de_estilo::colores_del_abanico(&r).into_iter().map(color_hacia).collect()
+}
+
+/// **Donde cae cada uno de los `n` del abanico** del rincon de arriba a la
+/// izquierda (hacia el lienzo), en puntos.
+#[uniffi::export]
+pub fn sitios_del_abanico_de_estilo(n: u32) -> Vec<SitioDelAbanico> {
+    pindesk_ui::punto_de_estilo::sitios_del_rincon(n as usize, 1.0)
+        .into_iter()
+        .map(|(x, y)| SitioDelAbanico { x, y })
+        .collect()
+}
+
+/// **El del abanico bajo el raton** (`x`, `y` respecto del centro del
+/// punto) de `n`, o `None`.
+#[uniffi::export]
+pub fn cual_del_abanico_de_estilo(x: f32, y: f32, n: u32) -> Option<u32> {
+    let s = pindesk_ui::punto_de_estilo::sitios_del_rincon(n as usize, 1.0);
+    pindesk_ui::punto_de_estilo::cual_del_abanico((x, y), &s, pindesk_ui::punto_de_estilo::BOLA_DEL_ABANICO)
+        .map(|i| i as u32)
+}
+
+/// **Lo que mide el punto de dentro** para el grosor elegido (el mismo para
+/// el lapiz y las figuras, «un solo grosor» de Windows 00f50359).
+#[uniffi::export]
+pub fn lado_del_punto_de_estilo(grosor: GrosorEstilo) -> f32 {
+    pindesk_ui::punto_de_estilo::lado_de_dentro(grosor_de(grosor).de_forma() * 2.0)
+}
+
+/// Lo que se mueve el raton antes de que el clic del punto sea un arrastre.
+#[uniffi::export]
+pub fn umbral_del_punto_de_estilo() -> f32 {
+    pindesk_ui::punto_de_estilo::UMBRAL_DE_ARRASTRE
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

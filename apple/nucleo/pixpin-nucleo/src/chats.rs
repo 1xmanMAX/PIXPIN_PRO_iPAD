@@ -514,6 +514,19 @@ impl Nucleo {
         chat: String,
         cuantos: u32,
     ) -> Result<PaginaMensajes, ErrorNucleo> {
+        // **El buzon se limpia al entrar** (Windows c2f1dac7, como el movil):
+        // lo que paso su semana se va, con su marca y su fichero, y no se
+        // queda aqui cuando ya se fue de los demas aparatos.
+        if validar_chat(&chat).is_ok() {
+            match pindesk_proyecto::vista::limpiar_el_buzon(self.ruta(), &chat, crate::ahora_ms()) {
+                Ok(idos) if !idos.is_empty() => {
+                    let carpeta = almacen::carpeta(self.ruta(), &chat);
+                    self.cache_tomada().quitar(&carpeta.join("guardados.jsonl"));
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("PinDesk: no se pudo limpiar el buzon: {e}"),
+            }
+        }
         self.pagina(&chat, None, cuantos)
     }
 

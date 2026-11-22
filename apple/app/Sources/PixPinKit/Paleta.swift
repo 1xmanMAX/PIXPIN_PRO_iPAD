@@ -52,12 +52,58 @@ extension Color {
 /// volver a abrir nada.
 public enum EstiloAurora {
     nonisolated(unsafe) public static var activo = false
-    static let dia = paletaAurora(noche: false)
-    static let noche = paletaAurora(noche: true)
+    nonisolated(unsafe) static var dia = paletaAurora(noche: false)
+    nonisolated(unsafe) static var noche = paletaAurora(noche: true)
+    /// La semilla del color del tema puesta (Windows e4601bde), si hay.
+    nonisolated(unsafe) public static var semilla: UInt32?
 
     /// Lo lee de los ajustes (al arrancar y al cambiarlo en Ajustes).
     public static func leer(_ nucleo: Nucleo?) {
-        activo = (try? nucleo?.ajustes())?.estiloColor == "aurora"
+        guard let a = try? nucleo?.ajustes() else { return }
+        poner(estilo: a.estiloColor, color: a.colorTema, ultimo: a.colorTemaUltimo)
+    }
+
+    /// **Pone el estilo y el color del tema**: con un color, Aurora de ese
+    /// color (aunque el estilo sea el clasico); «Negro puro», de noche los
+    /// fondos a #000000; «El del sistema», el color de enfasis del Mac.
+    public static func poner(estilo: String, color: String, ultimo: String?) {
+        semilla = semillaDelTema(color: color, ultimo: ultimo, delSistema: enfasisDelMac())
+        let negro = color == "negro"
+        if let s = semilla {
+            dia = paletaDeSemilla(semilla: s, noche: false, negro: false)
+            noche = paletaDeSemilla(semilla: s, noche: true, negro: negro)
+        } else {
+            dia = paletaAurora(noche: false)
+            noche = paletaAurora(noche: true)
+        }
+        activo = estilo == "aurora" || semilla != nil
+    }
+
+    /// **Repinta las ventanas abiertas** con los colores nuevos: los
+    /// colores de dia y de noche se resuelven al cambiar el aspecto, asi que
+    /// se le da la vuelta al de cada ventana y se devuelve.
+    /// Se repinta todo con el color nuevo (iOS vuelve a pedir los colores
+    /// dinamicos al cambiar el estilo de la interfaz).
+    @MainActor public static func repintar() {
+        for escena in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for w in escena.windows {
+                let antes = w.overrideUserInterfaceStyle
+                let noche = w.traitCollection.userInterfaceStyle == .dark
+                w.overrideUserInterfaceStyle = noche ? .light : .dark
+                w.overrideUserInterfaceStyle = antes
+                w.rootViewController?.view.setNeedsDisplay()
+            }
+        }
+        NotificationCenter.default.post(name: .pindeskColorDelTema, object: nil)
+    }
+
+    /// El color de enfasis del sistema («El de Windows» de alla). iOS no
+    /// deja elegirlo: el de la app (`tintColor`) si lo hay.
+    static func enfasisDelMac() -> UInt32? {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor.tintColor.getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
+        let v = { (x: CGFloat) in UInt32((max(0, min(1, x)) * 255).rounded()) & 0xFF }
+        return v(r) << 16 | v(g) << 8 | v(b)
     }
 }
 

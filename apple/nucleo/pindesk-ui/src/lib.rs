@@ -33,6 +33,8 @@ pub mod cupo;
 pub mod cursor_dibujado;
 /// El historial sin saltos: la rueda animada, el ancla y la precarga.
 pub mod desliz;
+/// Deslizar con dos dedos en el panel tactil, como Telegram: responder y volver (21-nov-2026).
+pub mod deslizar;
 /// El boton ☀/☾ redondo de las cabeceras, como el del movil.
 pub mod dia_noche;
 /// El lenguaje de los dialogos pintados: medidas, colores y estados de los botones.
@@ -47,6 +49,8 @@ pub mod entrar;
 /// Los puntitos del estado de Claude, DeepSeek y Jev junto a sincronizar.
 pub mod estado_ia;
 pub mod evento_anotador;
+/// La hoja de elegir dia y hora: atajos, calendario, ruedas y resumen (Android 0.242).
+pub mod fecha_y_hora;
 /// La foto del chat: los fondos, los emojis y el recorte de una imagen.
 pub mod foto_del_chat;
 /// La pantalla de Funciones del chat: la rejilla de mosaicos.
@@ -85,6 +89,8 @@ pub mod pegatinas;
 /// Hasta cuando puede dormir un bucle: el primero de sus plazos.
 pub mod plazos;
 pub mod propiedades;
+/// El punto del estilo del lienzo y su abanico de colores (Android 0.241).
+pub mod punto_de_estilo;
 /// Recolocar el historial midiendo solo lo que cambio.
 pub mod recolocar;
 pub mod rendimiento;
@@ -102,6 +108,8 @@ pub mod tabla;
 pub mod tareas_quietas;
 /// Una lista de tareas en la burbuja del chat, como en el movil: sus tareas con casilla.
 pub mod tarjeta_de_tareas;
+/// Un tema entero de un color: el «¿Qué color de tema quieres?» (Android 0.242).
+pub mod tema_de_semilla;
 /// Que la captura nunca deje la app parada: el presupuesto para congelar y el
 /// vigia del overlay.
 pub mod vigia_captura;
@@ -111,6 +119,8 @@ pub mod vista_figura;
 pub mod vista_tareas;
 /// Lo que se lee de cada burbuja del chat, cuando se va a ver.
 pub mod vistas_perezosas;
+/// Los widgets del movil en el PC: «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
+pub mod widgets;
 
 pub use barra::{AccionBarra, Barra};
 pub use caja_herramientas::{

@@ -136,6 +136,61 @@ pub const CLOSE: Icono = Icono {
     par_impar: false,
 };
 
+/// `directions_walk` de Material, el de `pindesk_render::icono::material::DIRECTIONS_WALK`:
+/// el paseo en primera persona del riel del modelo (21-nov-2026).
+pub const DIRECTIONS_WALK: Icono = Icono {
+    d: "M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7",
+    par_impar: false,
+};
+
+/// `info` de Material, el de `pindesk_render::icono::material::INFO`: «Datos
+/// y planos» del riel del modelo.
+pub const INFO: Icono = Icono {
+    d: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
+    par_impar: false,
+};
+
+/// `more_vert` de Material, el de `pindesk_render::icono::material::MORE_VERT`:
+/// el ⋮ de la barra con lo de vez en cuando (21-nov-2026, el dueño: «lo que
+/// se usa menos, oculto como en Android, pero que siga ahi»).
+pub const MORE_VERT: Icono = Icono {
+    d: "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+    par_impar: false,
+};
+
+/// `ios_share` de Material, el de `pindesk_render::icono::material::IOS_SHARE`:
+/// exportar, el de compartir de los demas visores.
+pub const IOS_SHARE: Icono = Icono {
+    d: "M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z",
+    par_impar: false,
+};
+
+/// `forum` de Material, el de `pindesk_render::icono::material::FORUM`:
+/// preguntar al asistente por una zona del plano (el `QuestionAnswer` de
+/// Android).
+pub const FORUM: Icono = Icono {
+    d: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
+    par_impar: false,
+};
+
+/// `grid_on` de Material, el de `pindesk_render::icono::material::GRID_ON`:
+/// las aristas del modelo 3D.
+pub const GRID_ON: Icono = Icono {
+    d: "M20 2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM8 20H4v-4h4v4zm0-6H4v-4h4v4zm0-6H4V4h4v4zm6 12h-4v-4h4v4zm0-6h-4v-4h4v4zm0-6h-4V4h4v4zm6 12h-4v-4h4v4zm0-6h-4v-4h4v4zm0-6h-4V4h4v4z",
+    par_impar: false,
+};
+
+/// `map` de Material, el de `pindesk_render::icono::material::MAP`: la
+/// vista en planta del modelo 3D.
+pub const MAP: Icono = Icono {
+    d: "M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z",
+    par_impar: false,
+};
+
+/// Los del riel del modelo 3D (21-nov-2026), por su nombre en `material`:
+/// los comprueba la app (`modelo_bim`) igual que [`TODOS`].
+pub const DEL_RIEL_3D: &[(&str, Icono)] = &[("DIRECTIONS_WALK", DIRECTIONS_WALK), ("INFO", INFO)];
+
 /// Todos, por su nombre en `material`: para comprobarlos de una vez.
 pub const TODOS: &[(&str, Icono)] = &[
     ("DRAG_INDICATOR", DRAG_INDICATOR),
@@ -156,6 +211,11 @@ pub const TODOS: &[(&str, Icono)] = &[
     ("SAVE", SAVE),
     ("CLOUD_DONE", CLOUD_DONE),
     ("CLOUD_OFF", CLOUD_OFF),
+    ("MORE_VERT", MORE_VERT),
+    ("IOS_SHARE", IOS_SHARE),
+    ("FORUM", FORUM),
+    ("GRID_ON", GRID_ON),
+    ("MAP", MAP),
 ];
 
 /// **El icono de cada boton de la barra**, el mismo que en los demas
@@ -181,6 +241,18 @@ pub fn de_boton(boton: &str, claro: bool, pantalla_completa: bool) -> Option<Ico
         "guardar" => SAVE,
         "nube" => CLOUD_DONE,
         "nube-sin" => CLOUD_OFF,
+        // Los de mas del riel del modelo (21-nov-2026, como los de Android).
+        "paseo" => DIRECTIONS_WALK,
+        "piezas" => LAYERS,
+        "medir" => STRAIGHTEN,
+        "datos" => INFO,
+        // Lo de la barra a la vista como en Android, y el ⋮ con lo demas
+        // (21-nov-2026).
+        "mas" => MORE_VERT,
+        "exportar" => IOS_SHARE,
+        "preguntar" => FORUM,
+        "aristas" => GRID_ON,
+        "planta" => MAP,
         _ => return None,
     })
 }
@@ -292,7 +364,7 @@ mod pruebas {
 
     #[test]
     fn todos_se_leen_y_pintan_dentro_de_su_cuadrado() {
-        for (nombre, i) in TODOS {
+        for (nombre, i) in TODOS.iter().chain(DEL_RIEL_3D) {
             let t = triangulos(*i, 10.0, 20.0, 24.0);
             assert!(!t.is_empty(), "{nombre} no pinta nada");
             assert!(
@@ -332,6 +404,8 @@ mod pruebas {
         assert_eq!(de_boton("tema", false, false), Some(LIGHT_MODE));
         assert_eq!(de_boton("tema", true, false), Some(DARK_MODE));
         assert_eq!(de_boton("pantalla", false, true), Some(FULLSCREEN_EXIT));
+        assert_eq!(de_boton("paseo", false, false), Some(DIRECTIONS_WALK));
+        assert_eq!(de_boton("datos", false, false), Some(INFO));
         assert_eq!(de_boton("nombre", false, false), None);
     }
 }

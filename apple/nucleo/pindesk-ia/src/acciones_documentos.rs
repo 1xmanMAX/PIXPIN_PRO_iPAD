@@ -67,6 +67,18 @@ pub const FILTRAR: &str = "filtrar_contenido";
 /// encabezados, el parrafo N, la fecha, la firma o un texto de un PDF, con
 /// su pagina y su zona para anotarlo (sirve con DeepSeek, que no ve).
 pub const LOCALIZAR: &str = "localizar_en_documento";
+/// **Solo un trozo** (Android 0.241, `AccionesDeSecciones`): leer,
+/// traducir, resumir o explicar una seccion, lo que empieza a media pagina,
+/// el parrafo N o unos bloques, no la pagina entera.
+pub const ACOTAR: &str = "texto_acotado";
+/// **El texto con su estructura**: los bloques en orden de lectura, con sus
+/// titulos, su pagina y su caja (para acotar despues con `texto_acotado`).
+pub const ESTRUCTURA: &str = "texto_con_estructura";
+
+/// Lo que se hace con el trozo.
+pub const PARA: &[&str] = &["leer", "traducir", "resumir", "explicar"];
+/// Hasta donde llega lo que empieza en una posicion.
+pub const ALCANCES: &[&str] = &["seccion", "hasta_fin_de_pagina", "parrafo"];
 
 /// Lo que se localiza por su papel.
 pub const PAPELES: &[&str] = &[
@@ -531,6 +543,96 @@ pub const ACCIONES_DOCUMENTOS: &[Accion] = &[
                 false,
                 "solo en esta página, desde 1",
             ),
+        ],
+        confirmar: None,
+        hecho: "Hecho.",
+    },
+    Accion {
+        herramienta: ACOTAR,
+        accion: ACOTAR,
+        descripcion: "Da SOLO un trozo de un PDF (el de delante o uno del chat) para leerlo, traducirlo, resumirlo o explicarlo, no la página entera: una sección por su nombre o su número (hasta la siguiente de su nivel, aunque cruce páginas), lo que empieza a una altura de la hoja (posicion=mitad o 0.4; alcance=seccion, hasta_fin_de_pagina o parrafo), el párrafo N de una página (-1 el último) o unos bloques de texto_con_estructura (bloques=B3-B5). Devuelve el texto del trozo y qué es: haz con él lo pedido y di qué tomaste. Ejemplos: «tradúceme la sección 3.2» → texto_acotado(seccion=3.2, para=traducir); «tradúceme desde la mitad de la página 4» → texto_acotado(pagina=4, posicion=mitad, alcance=hasta_fin_de_pagina, para=traducir).",
+        categoria: Categoria::Notas,
+        claves: &[
+            "esta seccion",
+            "la seccion",
+            "el apartado",
+            "el capitulo",
+            "el parrafo",
+            "desde la mitad",
+            "this section",
+            "the paragraph",
+        ],
+        fijos: "{}",
+        params: &[
+            p(
+                "para",
+                Tipo::Opciones(PARA),
+                true,
+                "qué hace el usuario con el trozo",
+            ),
+            p(
+                "seccion",
+                Tipo::Texto,
+                false,
+                "el nombre o el número de la sección («3.2», «Metodología», «capítulo IV»)",
+            ),
+            p(
+                "pagina",
+                Tipo::Entero,
+                false,
+                "la página, desde 1 (con posicion o parrafo)",
+            ),
+            p(
+                "posicion",
+                Tipo::Texto,
+                false,
+                "dónde empieza en la hoja: arriba, mitad, abajo o una fracción (0.4)",
+            ),
+            p(
+                "alcance",
+                Tipo::Opciones(ALCANCES),
+                false,
+                "con posicion: hasta dónde (de serie, la sección)",
+            ),
+            p(
+                "parrafo",
+                Tipo::Entero,
+                false,
+                "el párrafo N de la página (-1 el último)",
+            ),
+            p(
+                "bloques",
+                Tipo::Texto,
+                false,
+                "ids de texto_con_estructura: «B3», «B3-B5»",
+            ),
+            p(
+                "idioma",
+                Tipo::Texto,
+                false,
+                "con para=traducir: a qué idioma",
+            ),
+            p("archivo", Tipo::Texto, false, ARCHIVO),
+        ],
+        confirmar: None,
+        hecho: "Hecho.",
+    },
+    Accion {
+        herramienta: ESTRUCTURA,
+        accion: ESTRUCTURA,
+        descripcion: "Da el texto de unas páginas de un PDF (el de delante o uno del chat) con su estructura: cada bloque en orden de lectura con su id (B1, B2…), si es título y de qué nivel, su página y su caja. Úsala para saber dónde empieza y acaba algo antes de texto_acotado.",
+        categoria: Categoria::Notas,
+        claves: &["estructura", "titulos del documento", "indice"],
+        fijos: "{}",
+        params: &[
+            p("pagina", Tipo::Entero, false, "desde esta página, desde 1"),
+            p(
+                "hasta",
+                Tipo::Entero,
+                false,
+                "hasta esta página (de serie, la misma)",
+            ),
+            p("archivo", Tipo::Texto, false, ARCHIVO),
         ],
         confirmar: None,
         hecho: "Hecho.",

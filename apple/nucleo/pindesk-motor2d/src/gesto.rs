@@ -788,7 +788,9 @@ impl Gesto {
         let grosor = if es_resaltador {
             crate::tinta::ancho_del_resaltador(e.grosor)
         } else {
-            crate::estilo::NivelGrosor::de_elemento(&e.figura, e.grosor).de_forma()
+            // La raya o la figura del gesto, tan gorda como se veia el lapiz
+            // (Android 0.241, un solo grosor).
+            crate::estilo::NivelGrosor::de_elemento(&e.figura, e.grosor).de_figura(e.material)
         };
         let relleno = self.estilo.relleno;
         let e = escena.buscar_mut(id)?;
@@ -1508,6 +1510,7 @@ impl Gesto {
             // Rectangulo y todo lo demas que deje rastro.
             _ => Figura::Rectangulo,
         };
+        let de_trazo = crate::estilo::es_de_trazo(&figura);
         let mut e = Elemento {
             id: 0, // lo pone `Escena::anadir`
             figura,
@@ -1531,6 +1534,9 @@ impl Gesto {
                 self.grosor_tinta
             } else if self.herramienta == Herramienta::Resaltador {
                 self.estilo.grosor.de_resaltador()
+            } else if de_trazo {
+                // **Tan gorda como el lapiz** (Android 0.241, un solo grosor).
+                self.estilo.grosor.de_figura(self.material_de_lo_nuevo())
             } else {
                 self.estilo.grosor.de_forma()
             },
@@ -3359,6 +3365,75 @@ mod pruebas {
             panic!("no es lapiz")
         };
         (puntos.clone(), presiones.clone(), *opciones, el.grosor)
+    }
+
+    /// **Un solo grosor** (Android 0.241, `UnSoloGrosorTest`): con el mismo
+    /// nivel, lo que se ve del lapiz (su ancho por el factor de la tinta)
+    /// es el ancho de la figura.
+    #[test]
+    fn el_lapiz_y_las_figuras_salen_igual_de_gordos_con_el_mismo_nivel() {
+        use crate::estilo::NivelGrosor;
+        let a_la_vista = |el: &Elemento| match el.figura {
+            Figura::Lapiz { .. } => el.grosor * crate::tinta::FACTOR_VARIABLE,
+            _ => el.grosor,
+        };
+        for nivel in [NivelGrosor::Fino, NivelGrosor::Medio, NivelGrosor::Grueso] {
+            let (mut g, mut e) = (Gesto::nuevo(), Escena::nueva());
+            g.estilo.grosor = nivel;
+            g.grosor_tinta = nivel.de_tinta();
+            g.herramienta = Herramienta::Lapiz;
+            pulsar_con_gesto(&mut g, &mut e, 0.0, 0.0, None);
+            mover_con_gesto(&mut g, &mut e, 50.0, 20.0, None);
+            g.evento(
+                EventoGesto::Soltar {
+                    p: Punto2::nuevo(100.0, 40.0),
+                },
+                &mut e,
+                1.0,
+            );
+            let lapiz = e.visibles().last().unwrap().clone();
+            for h in [
+                Herramienta::Rectangulo,
+                Herramienta::Elipse,
+                Herramienta::Flecha,
+                Herramienta::Linea,
+                Herramienta::Rombo,
+            ] {
+                g.herramienta = h;
+                pulsar_con_gesto(&mut g, &mut e, 200.0, 0.0, None);
+                mover_con_gesto(&mut g, &mut e, 300.0, 80.0, None);
+                g.evento(
+                    EventoGesto::Soltar {
+                        p: Punto2::nuevo(300.0, 80.0),
+                    },
+                    &mut e,
+                    1.0,
+                );
+                let f = e.visibles().last().unwrap();
+                assert!(
+                    (a_la_vista(&lapiz) - a_la_vista(f)).abs() < 1e-5,
+                    "{h:?} con {nivel:?}: {} y {}",
+                    a_la_vista(&lapiz),
+                    a_la_vista(f)
+                );
+                // Y elegida, la figura dice en el panel el nivel con el que
+                // se hizo.
+                assert_eq!(NivelGrosor::de_elemento(&f.figura, f.grosor), nivel);
+            }
+        }
+        // El grafito se queda a su escala; lo guardado de antes, igual.
+        assert_eq!(
+            NivelGrosor::Medio.de_figura(crate::tinta::MaterialTinta::Cuadritos),
+            2.0
+        );
+        assert_eq!(
+            NivelGrosor::de_elemento(&Figura::Rectangulo, 2.0),
+            NivelGrosor::Medio
+        );
+        assert_eq!(
+            NivelGrosor::de_elemento(&Figura::Rectangulo, 4.0),
+            NivelGrosor::Grueso
+        );
     }
 
     #[test]

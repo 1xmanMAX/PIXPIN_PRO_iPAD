@@ -276,7 +276,7 @@ public final class Navegacion: ObservableObject {
         // Unos puntos de replanteo (un `.csv` o `.txt` de Civil 3D, mirando
         // dentro), a su pantalla (Windows 0.24.4, Android 0.238). Una tabla
         // normal no pasa.
-        if !sinReplanteo, url.isFileURL, esDePuntos(ruta: url.path, nombre: titulo),
+        if !sinReplanteo, url.isFileURL, esFicheroDePuntos(ruta: url.path, nombre: titulo),
            let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {
             return ReplanteoIPad.abrir(url, nombre: nombre, nucleo: nucleo)
         }

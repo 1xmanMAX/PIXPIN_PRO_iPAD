@@ -246,9 +246,75 @@ pub fn numero(elementos: &[Elemento], id: u64) -> Option<(usize, usize)> {
     p.iter().position(|h| h.id == id).map(|i| (i + 1, p.len()))
 }
 
+/// Las claves de la escena de un cuaderno (`docs/cuaderno-android.md` de
+/// Android, «El formato»): un lector que no las entiende abre el cuaderno como
+/// lo que es, un lienzo con sus hojas en fila.
+pub const CLAVE_DISPOSICION: &str = "disposicion";
+pub const CLAVE_CUADRICULA: &str = "cuadricula";
+pub const CLAVE_CUADRICULA_AL_EXPORTAR: &str = "cuadriculaAlExportar";
+
+/// **Un cuaderno nuevo** (21-nov-2026, el mosaico «Cuaderno de hojas» de
+/// Funciones; el usuario: «quiero el modo cuaderno del lienzo, las hojas de
+/// papel»): lo que escribe `cuadernoNuevo` de Android, para que nazca igual
+/// venga de donde venga. Una hoja A4 cuadriculada junto al origen
+/// ([`anadir_hoja`]), `disposicion: "cuaderno"`, el fondo pautado como la
+/// hoja (`cuadricula: "cuadros"`) y el papel en el PDF de entrada
+/// (`cuadriculaAlExportar: true`). Es el formato del lienzo de siempre: el
+/// mismo fichero, el mismo `.pindesk` y la misma sincronizacion.
+pub fn cuaderno_nuevo() -> crate::excalidraw::Lienzo {
+    let mut escena = Escena::nueva();
+    anadir_hoja(&mut escena, Punto2::nuevo(0.0, 0.0));
+    let mut lienzo = crate::excalidraw::con_escena(&crate::excalidraw::Lienzo::vacio(), &escena);
+    lienzo
+        .resto
+        .insert(CLAVE_DISPOSICION.into(), "cuaderno".into());
+    lienzo
+        .resto
+        .insert(CLAVE_CUADRICULA.into(), "cuadros".into());
+    lienzo
+        .resto
+        .insert(CLAVE_CUADRICULA_AL_EXPORTAR.into(), true.into());
+    lienzo
+}
+
+/// Si el lienzo es un cuaderno (`disposicion: "cuaderno"`, el de Android).
+pub fn es_cuaderno(lienzo: &crate::excalidraw::Lienzo) -> bool {
+    lienzo.resto.get(CLAVE_DISPOSICION).and_then(|v| v.as_str()) == Some("cuaderno")
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// 21-nov-2026: el cuaderno nuevo es el del movil y vuelve igual del
+    /// disco (las claves que el PC no pinta se conservan al guardar).
+    #[test]
+    fn un_cuaderno_nuevo_nace_con_su_hoja_a4_y_las_claves_del_movil() {
+        let l = cuaderno_nuevo();
+        assert!(es_cuaderno(&l));
+        let escena = crate::excalidraw::a_escena(&l);
+        let hojas = paginas(&escena.elementos);
+        assert_eq!(hojas.len(), 1, "una hoja");
+        let h = hojas[0];
+        assert_eq!(h.extras.papel, Some(TamanoPapel::A4));
+        assert_eq!(h.extras.pauta, PautaHoja::Cuadros);
+        assert_eq!(h.ancho, ANCHO_DE_LA_HOJA);
+        assert!(h.alto > h.ancho, "vertical");
+        let json = crate::excalidraw::escribir(&l);
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["disposicion"], "cuaderno");
+        assert_eq!(v["cuadricula"], "cuadros");
+        assert_eq!(v["cuadriculaAlExportar"], true);
+        assert!(!json.contains("\"excalidraw.com\""), "nada de otra app");
+        // Vuelve del disco igual.
+        let vuelta = crate::excalidraw::leer(&json).unwrap();
+        assert!(es_cuaderno(&vuelta));
+        let guardado =
+            crate::excalidraw::con_escena(&vuelta, &crate::excalidraw::a_escena(&vuelta));
+        assert!(es_cuaderno(&guardado));
+        // Caso negativo: un lienzo de siempre no es cuaderno.
+        assert!(!es_cuaderno(&crate::excalidraw::Lienzo::vacio()));
+    }
 
     fn cuaderno(n: usize) -> Escena {
         let mut e = Escena::nueva();

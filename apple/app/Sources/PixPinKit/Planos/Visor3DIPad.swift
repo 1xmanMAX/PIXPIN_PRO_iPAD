@@ -1720,6 +1720,12 @@ struct MenuRevit: View {
                 Result { try nucleo.hacerRevit(ruta: ruta, que: e.que, indice: e.indice, textos: Lengua.catalogo) }
             }.value
             switch r {
+            case .success(let f) where e.que == "vista" || e.que == "nivel":
+                // Con las otras vistas del modelo (Windows 143767fb, Mac 6366624).
+                let planos = entradas.filter { $0.que == "vista" || $0.que == "nivel" }
+                let k = planos.firstIndex { $0.que == e.que && $0.indice == e.indice } ?? 0
+                VistasDelModelo.abrirPlano(f, titulo: e.texto,
+                                           vistas: VistasDelModelo(modelo: ruta, entradas: planos, actual: k, nucleo: nucleo))
             case .success(let f): _ = HacerPedidos.compartidos.abrir(fichero: URL(fileURLWithPath: f))
             case .failure(let error): CuadrosIPad.avisar(error.localizedDescription)
             }

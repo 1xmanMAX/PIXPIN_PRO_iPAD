@@ -319,6 +319,49 @@ pub fn paleta_aurora(noche: bool) -> PaletaAurora {
     } else {
         (ESQUEMA_DIA, COLORES_DIA)
     };
+    paleta_de(e, c)
+}
+
+/// **La paleta del color del tema** (Windows e4601bde, Android 0.242): la
+/// de Aurora teñida con `semilla` (`0xRRGGBB`), de dia o de noche; `negro`,
+/// de noche los fondos a `#000000` (`pindesk_ui::tema_de_semilla::juego`).
+#[uniffi::export]
+pub fn paleta_de_semilla(semilla: u32, noche: bool, negro: bool) -> PaletaAurora {
+    let j = pindesk_ui::tema_de_semilla::juego(semilla & 0xFF_FFFF, noche, negro);
+    paleta_de(j.esquema, j.colores)
+}
+
+/// Un color del tema para Ajustes › Apariencia: su nombre guardado, la
+/// clave de su texto y su semilla (`None`: de siempre, negro o del sistema).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ColorDelTema {
+    pub nombre: String,
+    pub clave: String,
+    pub semilla: Option<u32>,
+}
+
+/// **Los colores del tema**, en el orden de las muestras de Windows.
+#[uniffi::export]
+pub fn colores_del_tema() -> Vec<ColorDelTema> {
+    pindesk_store::ajustes::ColorTema::TODOS
+        .into_iter()
+        .map(|c| ColorDelTema {
+            nombre: c.nombre().into(),
+            clave: c.clave().into(),
+            semilla: c.semilla(),
+        })
+        .collect()
+}
+
+/// **La semilla con que se pinta** `color` (con el negro, la del `ultimo` o
+/// grafito; «del sistema», `del_sistema`, el color de enfasis del Mac).
+#[uniffi::export]
+pub fn semilla_del_tema(color: String, ultimo: Option<String>, del_sistema: Option<u32>) -> Option<u32> {
+    use pindesk_store::ajustes::ColorTema;
+    ColorTema::from(color).semilla_con(ultimo.map(ColorTema::from), del_sistema)
+}
+
+fn paleta_de(e: pindesk_ui::aurora::Esquema, c: pindesk_ui::aurora::Colores) -> PaletaAurora {
     PaletaAurora {
         fondo: e.background,
         superficie: e.surface,

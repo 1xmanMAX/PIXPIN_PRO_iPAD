@@ -22,7 +22,7 @@ fn sin_tilde(c: char) -> char {
 /// nombre guardado en NFD —letra y marca aparte— se partia en dos palabras):
 /// se descompone (NFD) y se quitan las marcas, venga como venga escrito. Las
 /// silabas del coreano se dejan enteras (descompuestas serian otras letras).
-fn sin_marcas(t: &str) -> impl Iterator<Item = char> + '_ {
+pub(crate) fn sin_marcas(t: &str) -> impl Iterator<Item = char> + '_ {
     use unicode_normalization::UnicodeNormalization;
     use unicode_normalization::char::is_combining_mark;
     t.chars()

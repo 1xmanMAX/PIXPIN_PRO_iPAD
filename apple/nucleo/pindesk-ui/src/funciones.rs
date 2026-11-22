@@ -21,6 +21,11 @@ pub enum Funcion {
     Grabar,
     /// Un lienzo en blanco, en el chat abierto o en «Guardados».
     Lienzo,
+    /// **Un lienzo en modo cuaderno** (21-nov-2026, el usuario: «no quiero
+    /// solo la funcion Cuadernos, quiero el modo cuaderno del lienzo, las
+    /// hojas de papel»): el mismo lienzo con su primera hoja A4 de papel de
+    /// cuaderno, como el «Cuaderno» de «¿Lienzo o cuaderno?» del movil.
+    CuadernoDelLienzo,
     /// Las listas de tareas de todos los chats juntas.
     Tareas,
     /// Lo que pasa en el dia, minuto a minuto, con las lecciones dentro.
@@ -32,18 +37,31 @@ pub enum Funcion {
     /// La biblioteca de figuras guardadas (antes, la parte «Figuras» del
     /// interruptor).
     Figuras,
+    /// Los cuadernos de todos los chats (21-nov-2026, como Android): su
+    /// lista, y cada uno se abre en su ventana.
+    Cuadernos,
+    /// Abrir un archivo del equipo en su visor (Android 7-nov-2026, `abrir`).
+    Abrir,
+    /// **El color del tema** (21-nov-2026, el usuario: «no veo la funcion de
+    /// cambiar colores»): «¿Que color de tema quieres?» de Ajustes (Android
+    /// 0.242).
+    Color,
 }
 
 impl Funcion {
     /// Todas, en su orden.
-    pub const TODAS: [Funcion; 7] = [
+    pub const TODAS: [Funcion; 11] = [
         Funcion::Grabar,
         Funcion::Lienzo,
+        Funcion::CuadernoDelLienzo,
         Funcion::Tareas,
         Funcion::Timeline,
         Funcion::Horario,
         Funcion::Galeria,
         Funcion::Figuras,
+        Funcion::Cuadernos,
+        Funcion::Abrir,
+        Funcion::Color,
     ];
 
     /// El nombre estable, el mismo en todos los aparatos.
@@ -56,6 +74,10 @@ impl Funcion {
             Funcion::Horario => "horario",
             Funcion::Galeria => "galeria",
             Funcion::Figuras => "figuras",
+            Funcion::Cuadernos => "cuadernos",
+            Funcion::CuadernoDelLienzo => "cuaderno-lienzo",
+            Funcion::Abrir => "abrir",
+            Funcion::Color => "color",
         }
     }
 
@@ -69,6 +91,10 @@ impl Funcion {
             Funcion::Horario => "funciones-horario",
             Funcion::Galeria => "funciones-galeria",
             Funcion::Figuras => "funciones-figuras",
+            Funcion::Cuadernos => "funciones-cuadernos",
+            Funcion::CuadernoDelLienzo => "funciones-cuaderno-lienzo",
+            Funcion::Abrir => "funciones-abrir",
+            Funcion::Color => "funciones-color",
         }
     }
 
@@ -82,6 +108,10 @@ impl Funcion {
             Funcion::Horario => "funciones-horario-detalle",
             Funcion::Galeria => "funciones-galeria-detalle",
             Funcion::Figuras => "funciones-figuras-detalle",
+            Funcion::Cuadernos => "funciones-cuadernos-detalle",
+            Funcion::CuadernoDelLienzo => "funciones-cuaderno-lienzo-detalle",
+            Funcion::Abrir => "funciones-abrir-detalle",
+            Funcion::Color => "funciones-color-detalle",
         }
     }
 }
@@ -263,6 +293,12 @@ mod pruebas {
     fn las_funciones_van_en_su_orden_y_cada_una_con_sus_claves() {
         assert_eq!(Funcion::TODAS[0], Funcion::Grabar);
         assert_eq!(Funcion::TODAS[1], Funcion::Lienzo);
+        // 21-nov-2026: el modo cuaderno del lienzo, al lado del lienzo, y el
+        // color del tema, al final.
+        assert_eq!(Funcion::TODAS[2], Funcion::CuadernoDelLienzo);
+        assert_eq!(Funcion::TODAS.last(), Some(&Funcion::Color));
+        assert!(Funcion::TODAS.contains(&Funcion::Cuadernos));
+        assert!(Funcion::TODAS.contains(&Funcion::Abrir));
         let mut nombres: Vec<_> = Funcion::TODAS.iter().map(|f| f.nombre()).collect();
         nombres.sort();
         nombres.dedup();

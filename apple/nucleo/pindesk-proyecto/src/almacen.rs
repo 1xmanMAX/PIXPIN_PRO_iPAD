@@ -430,8 +430,9 @@ pub fn importar_paquete(
                         .unwrap_or(0);
                     let mut m = cuaderno::Mensaje::adjunto(
                         cuaderno::Clase::Dibujo,
+                        // Sin nombre, el de serie y no su fichero (21-nov-2026).
                         if hoja.nombre.is_empty() {
-                            &nombre
+                            cuaderno::NOMBRE_DE_SERIE_DEL_LIENZO
                         } else {
                             &hoja.nombre
                         },
@@ -564,12 +565,46 @@ fn renovar_cuaderno(
     anotados: &std::collections::HashSet<String>,
     cambiados: &mut std::collections::HashMap<String, String>,
 ) -> String {
+    use crate::carpeta_de_paginas::Carpeta;
     use crate::cuaderno::Mensaje;
     let texto = String::from_utf8_lossy(bytes);
+    let lineas: Vec<&str> = texto.lines().filter(|l| !l.trim().is_empty()).collect();
+    // **Los id nuevos, antes de escribir ninguno** (`Recepcion.renovado` de
+    // Android, 17-nov-2026): lo que contesta a otro (`respondeA`) y el
+    // documento de un cuaderno (`paginas[].id`, y `voz`/`video` en una
+    // grabacion) apuntan a sus piezas por el `id`. Con los de alli, el
+    // cuaderno llegaba vacio, sus piezas sueltas y sus subcuadernos rotos.
+    // Una lectura (`lec-…`) sigue siendolo.
+    let mut ids: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for (i, linea) in lineas.iter().enumerate() {
+        if let Ok(m) = serde_json::from_str::<Mensaje>(linea)
+            && !m.id.is_empty()
+        {
+            let n = (ahora + i as i64).to_string();
+            let nuevo = if m.id.starts_with("lec-") {
+                format!("lec-{n}")
+            } else {
+                n
+            };
+            ids.entry(m.id).or_insert(nuevo);
+        }
+    }
     let mut salida = String::with_capacity(texto.len());
-    for (i, linea) in texto.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+    for (i, linea) in lineas.iter().copied().enumerate() {
         match serde_json::from_str::<Mensaje>(linea) {
             Ok(m) => {
+                let id = ids
+                    .get(&m.id)
+                    .cloned()
+                    .unwrap_or_else(|| (ahora + i as i64).to_string());
+                let responde_a = m
+                    .responde_a
+                    .as_ref()
+                    .map(|r| ids.get(r).cloned().unwrap_or_else(|| r.clone()));
+                let texto = match Carpeta::de_mensaje(&m) {
+                    Some(c) => c.con_ids(|viejo| ids.get(viejo).cloned()).escribir(),
+                    None => m.texto.clone(),
+                };
                 let uid = m
                     .uid
                     .as_ref()
@@ -581,8 +616,10 @@ fn renovar_cuaderno(
                             .clone()
                     });
                 let puesto = Mensaje {
-                    id: (ahora + i as i64).to_string(),
+                    id,
                     cuando: ahora + i as i64,
+                    responde_a,
+                    texto,
                     uid,
                     numero: 0,
                     letra: None,
@@ -990,8 +1027,9 @@ pub fn hojas_que_faltan(
                     .unwrap_or(0);
                 let mut m = cuaderno::Mensaje::adjunto(
                     cuaderno::Clase::Dibujo,
+                    // Sin nombre, el de serie y no su fichero (21-nov-2026).
                     if hoja.nombre.is_empty() {
-                        &nombre
+                        cuaderno::NOMBRE_DE_SERIE_DEL_LIENZO
                     } else {
                         &hoja.nombre
                     },
@@ -1932,6 +1970,83 @@ mod pruebas {
             nuevo.nombres().all(|n| !n.contains("MMMMMMMMMM")),
             "nada con el codigo viejo"
         );
+    }
+
+    #[test]
+    fn crear_como_nuevo_reescribe_el_cuaderno_y_lo_comentado_con_los_id_nuevos() {
+        // §6 bis de la guia de Android («como nuevo»): un cuaderno con dos
+        // piezas, un subcuaderno, una grabacion con su voz y su video, y una
+        // nota que comenta una pieza (`respondeA`). Antes llegaba apuntando a
+        // los `id` de alli: vacio y con lo suyo suelto.
+        use crate::carpeta_de_paginas::Carpeta;
+        let lineas_del_movil = [
+            r#"{"id":"plano","cuando":100,"clase":"ARCHIVO","nombre":"plano.pdf"}"#,
+            r#"{"id":"foto","cuando":101,"clase":"IMAGEN"}"#,
+            r#"{"id":"sub","cuando":102,"clase":"MINIAPP","miniapp":"carpeta","texto":"{\"formato\":1,\"paginas\":[{\"id\":\"foto\",\"titulo\":\"Fachada\"}]}"}"#,
+            r#"{"id":"obra","cuando":103,"clase":"MINIAPP","miniapp":"carpeta","texto":"{\"formato\":1,\"paginas\":[{\"id\":\"plano\",\"titulo\":\"Planos\",\"futuro\":7},{\"id\":\"sub\"}],\"clave-nueva\":true}"}"#,
+            r#"{"id":"voz","cuando":104,"clase":"VOZ"}"#,
+            r#"{"id":"vid","cuando":105,"clase":"ARCHIVO"}"#,
+            r#"{"id":"clase","cuando":106,"clase":"MINIAPP","miniapp":"carpeta","texto":"{\"formato\":1,\"tipo\":\"grabacion\",\"voz\":\"voz\",\"video\":\"vid\",\"paginas\":[{\"id\":\"foto\",\"ms\":5}]}"}"#,
+            r#"{"id":"nota","cuando":107,"clase":"NOTA","texto":"revisar cotas","respondeA":"plano"}"#,
+            r#"{"id":"suelta","cuando":108,"clase":"NOTA","texto":"a lo de fuera","respondeA":"de-otro-chat"}"#,
+        ];
+        let mut p = paquete("Obra", "VVT587BFCA", 1);
+        p.poner_entrada(
+            "guardados.jsonl",
+            format!("{}\n", lineas_del_movil.join("\n")).into_bytes(),
+        );
+        let nuevo = renovar(&p, 9_000_000);
+        let ms: Vec<crate::cuaderno::Mensaje> =
+            String::from_utf8(nuevo.entrada("guardados.jsonl").unwrap().to_vec())
+                .unwrap()
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect();
+        let id_de = |cuando_viejo: usize| ms[cuando_viejo].id.clone();
+        let viejos = [
+            "plano", "foto", "sub", "obra", "voz", "vid", "clase", "nota", "suelta",
+        ];
+        for (m, v) in ms.iter().zip(viejos) {
+            assert_ne!(m.id, v, "estrena id");
+        }
+        let obra = Carpeta::de_mensaje(&ms[3]).unwrap();
+        assert_eq!(
+            obra.paginas
+                .iter()
+                .map(|p| p.id.clone())
+                .collect::<Vec<_>>(),
+            [id_de(0), id_de(2)],
+            "el cuaderno, con sus piezas nuevas y su subcuaderno"
+        );
+        assert_eq!(obra.paginas[0].titulo, "Planos");
+        assert_eq!(
+            obra.paginas[0].resto["futuro"], 7,
+            "lo que no se conoce, intacto"
+        );
+        assert_eq!(obra.resto["clave-nueva"], true);
+        assert_eq!(obra.formato, 1, "sin formato nuevo");
+        let sub = Carpeta::de_mensaje(&ms[2]).unwrap();
+        assert_eq!(sub.paginas[0].id, id_de(1));
+        let clase = Carpeta::de_mensaje(&ms[6]).unwrap();
+        assert!(clase.es_grabacion());
+        assert_eq!(
+            (clase.voz.clone(), clase.video.clone()),
+            (id_de(4), id_de(5))
+        );
+        assert_eq!(clase.paginas[0].id, id_de(1));
+        assert_eq!(clase.paginas[0].ms, Some(5));
+        // Lo comentado sigue contestando a su pieza; lo que contesta a algo
+        // que no viene, como estaba.
+        assert_eq!(ms[7].responde_a.as_deref(), Some(id_de(0).as_str()));
+        assert_eq!(ms[8].responde_a.as_deref(), Some("de-otro-chat"));
+        // Y al importarlo, el chat ve el cuaderno lleno.
+        let raiz = carpeta_temporal("como-nuevo-cuaderno");
+        let ficha = importar_paquete(&raiz, &nuevo, "ZZZZ").unwrap();
+        let puestos = lineas(&raiz, &ficha.id);
+        let dentro = crate::carpeta_de_paginas::dentro_de_carpetas(&puestos);
+        for i in [0, 1, 2] {
+            assert!(dentro.contains(&id_de(i)), "{i} sigue dentro: {dentro:?}");
+        }
     }
 
     #[test]

@@ -405,12 +405,25 @@ struct Leido {
 }
 
 /// «en 3 dias»: «en» seguido de un numero y una unidad.
+///
+/// Con los minutos tambien (21-nov-2026, el dueno: «que me llame en 10
+/// minutos»): «en 10 minutos», «en 10 min», «dentro de 5 minutos».
 fn en_unidad(p: &str, sig: Option<&str>, unidad: Option<&str>) -> bool {
     p == "en"
         && sig.and_then(numero).is_some()
         && matches!(
             unidad,
-            Some("dia" | "dias" | "semana" | "semanas" | "hora" | "horas")
+            Some(
+                "dia"
+                    | "dias"
+                    | "semana"
+                    | "semanas"
+                    | "hora"
+                    | "horas"
+                    | "minuto"
+                    | "minutos"
+                    | "min"
+            )
         )
 }
 
@@ -601,8 +614,9 @@ fn interpretar_solo(frase: &str, ahora: Momento) -> Result<Momento, ErrorFecha> 
             match unidad {
                 "dia" | "dias" => poner_dia(&mut l, ahora.dia + n)?,
                 "semana" | "semanas" => poner_dia(&mut l, ahora.dia + 7 * n)?,
-                "hora" | "horas" => {
-                    let total = ahora.dia * 1440 + i64::from(ahora.minuto) + 60 * n;
+                "hora" | "horas" | "minuto" | "minutos" | "min" => {
+                    let por = if unidad.starts_with('h') { 60 } else { 1 };
+                    let total = ahora.dia * 1440 + i64::from(ahora.minuto) + por * n;
                     poner_dia(&mut l, total.div_euclid(1440))?;
                     if l.minuto.is_some() {
                         return Err(no_entiendo());
@@ -962,6 +976,22 @@ mod pruebas {
                 && !existe(2026, 13, 1)
         );
         assert_eq!(fecha_de(dias_de(2026, 12, 31)), (2026, 12, 31));
+    }
+
+    /// «Que me llame en 10 minutos» (21-nov-2026): los minutos, como las
+    /// horas, cuentan desde ahora (las 10:30 de `ahora`).
+    #[test]
+    fn en_unos_minutos() {
+        assert_eq!(en("en 10 minutos"), "⏰ 2026-10-14 10:40");
+        assert_eq!(en("en 10 min"), "⏰ 2026-10-14 10:40");
+        assert_eq!(en("dentro de cinco minutos"), "⏰ 2026-10-14 10:35");
+        assert_eq!(en("en un minuto"), "⏰ 2026-10-14 10:31");
+        assert_eq!(en("en 90 minutos"), "⏰ 2026-10-14 12:00");
+        // Pasando la medianoche, al dia siguiente.
+        assert_eq!(en("en 900 minutos"), "⏰ 2026-10-15 01:30");
+        // Casos negativos: sin numero, o con una hora encima, no se adivina.
+        assert!(interpretar("en minutos", ahora()).is_err());
+        assert!(interpretar("en 10 minutos a las 9", ahora()).is_err());
     }
 
     #[test]

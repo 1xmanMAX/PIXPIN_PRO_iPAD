@@ -231,9 +231,9 @@ pub fn clase_de_modelo(ruta: String) -> ClaseDeModelo {
     if matches!(ext.as_str(), "dwg" | "dxf") {
         ClaseDeModelo::Plano
     } else if pindesk_bim::se_abre(&ext)
-        // Un `.tcl` de OpenSees o un `.str` de Robot, mirando dentro
-        // (Windows 0.24.5, Android 0.240).
-        || pindesk_bim::estructural::es_estructural(ruta)
+        // Los modelos de calculo (SAP2000, ETABS, STAAD.Pro, OpenSees, Robot;
+        // Windows 0be4f7f4): un .std, .tcl o .str mirando dentro.
+        || pindesk_bim::se_abre_fichero(ruta)
         || (ext == "landxml" && pindesk_bim::civil::es_landxml(ruta))
         || pindesk_bim::es_de_civil(ruta)
     {
@@ -758,7 +758,10 @@ pub fn aviso_de_binario_estructural(
     }
     let c = textos.catalogo();
     let b = pindesk_bim::estructural::binario(ruta);
-    let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let nombre = ruta
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let con = |clave: &str, vars: &[(&str, &str)]| {
         let mut a = fluent_bundle::FluentArgs::new();
         for (k, v) in vars {
@@ -767,7 +770,10 @@ pub fn aviso_de_binario_estructural(
         c.t_args(clave, &a)
     };
     let titulo = con("estructural-binario-titulo", &[("programa", &b.programa)]);
-    let ext = ruta.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = ruta
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
     let como = match ext.as_str() {
         "edb" => "estructural-exportar-etabs",
         "fdb" => "estructural-exportar-safe",
@@ -779,10 +785,20 @@ pub fn aviso_de_binario_estructural(
     if let Some(g) = &b.guardado_con {
         partes.push(con("estructural-binario-guardado", &[("version", g)]));
     }
-    partes.push(con("estructural-binario-explicacion", &[("archivo", &nombre), ("programa", &b.programa)]));
-    partes.push(format!("{}: {}", c.t("estructural-binario-como"), c.t(como)));
+    partes.push(con(
+        "estructural-binario-explicacion",
+        &[("archivo", &nombre), ("programa", &b.programa)],
+    ));
+    partes.push(format!(
+        "{}: {}",
+        c.t("estructural-binario-como"),
+        c.t(como)
+    ));
     partes.push(c.t("estructural-binario-tambien"));
-    Some(AvisoDeBinario { titulo, texto: partes.join(" · ") })
+    Some(AvisoDeBinario {
+        titulo,
+        texto: partes.join(" · "),
+    })
 }
 
 /// Si `ruta` es un modelo de calculo de estructuras (su menu no es «Revit»).

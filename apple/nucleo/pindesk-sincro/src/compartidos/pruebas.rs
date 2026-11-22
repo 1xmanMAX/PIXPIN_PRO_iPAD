@@ -560,3 +560,23 @@ fn la_clave_de_la_invitacion_es_la_de_java() {
     );
     assert_eq!(crate::invitacion::etiqueta("K7Q2M9XP"), "23d4106b5634be11");
 }
+
+#[test]
+fn enviados_no_se_comparte_aunque_llegue_a_la_lista() {
+    // §9.4 de la guia de Android: «Enviados» fuera de los chats compartidos
+    // y de la nube. Aunque una version de antes lo metiera en la lista, no
+    // se lee, y lo de verdad compartido sigue.
+    let dir = std::env::temp_dir().join(format!(
+        "pixpin-compartidos-enviados-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let d = CompartidosEnDisco::nuevo(&dir);
+    let g = gente();
+    let tesis = crear("p1", "Tesis", &g.max, 1);
+    let enviados = crear(crate::turno::ENVIADOS, "Enviados", &g.max, 1);
+    d.guardar(&[tesis.clone(), enviados]).unwrap();
+    assert_eq!(d.leer(), vec![tesis]);
+    assert!(d.de(crate::turno::ENVIADOS).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

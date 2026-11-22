@@ -38,6 +38,25 @@ impl NivelGrosor {
         self.de_forma() / 2.0 * crate::tinta::ENGORDE_DEL_MARCADOR
     }
 
+    /// **El grosor de una figura nueva: el mismo que se ve en el lapiz**
+    /// (Android 0.241, `ItemStyle.figuraWidthFor`; el usuario: «escribo
+    /// grueso con el lapiz y la figura sale con una linea delgadita»). El
+    /// lapiz guarda la mitad del nivel ([`NivelGrosor::de_tinta`]) y se pinta
+    /// a [`crate::tinta::FACTOR_VARIABLE`] veces eso; la raya de una figura,
+    /// tal cual su numero: con el mismo nivel, la caja, la flecha o el ovalo
+    /// salian de menos de la mitad que la letra. Ahora nacen con
+    /// [`FIGURA_POR_FORMA`] veces el de siempre. El grafito
+    /// ([`MaterialTinta::Cuadritos`]) se pinta a otra escala, la misma para
+    /// el lapiz y la figura, y se queda como estaba. El formato no cambia y
+    /// lo guardado se queda igual.
+    pub fn de_figura(self, material: MaterialTinta) -> f32 {
+        if material == MaterialTinta::Cuadritos {
+            self.de_forma()
+        } else {
+            self.de_forma() * FIGURA_POR_FORMA
+        }
+    }
+
     /// El `strokeWidth` del lapiz, que la tinta multiplica por su factor.
     pub fn de_tinta(self) -> f32 {
         match self {
@@ -61,7 +80,20 @@ impl NivelGrosor {
                 NivelGrosor::Medio.de_resaltador(),
                 NivelGrosor::Grueso.de_resaltador(),
             ),
-            _ => (1.0, 2.0, 4.0),
+            // Una figura: la de antes (1, 2, 4) o la de ahora, tan gorda como
+            // el lapiz ([`NivelGrosor::de_figura`]); el mas cercano de las dos.
+            _ => {
+                let k = FIGURA_POR_FORMA;
+                let d = |a: f32, b: f32| (grosor - a).abs().min((grosor - b).abs());
+                let (f, m, g) = (d(1.0, k), d(2.0, 2.0 * k), d(4.0, 4.0 * k));
+                return if f <= m && f <= g {
+                    NivelGrosor::Fino
+                } else if m <= g {
+                    NivelGrosor::Medio
+                } else {
+                    NivelGrosor::Grueso
+                };
+            }
         };
         let d = |v: f32| (grosor - v).abs();
         if d(fino) <= d(medio) && d(fino) <= d(grueso) {
@@ -72,6 +104,27 @@ impl NivelGrosor {
             NivelGrosor::Grueso
         }
     }
+}
+
+/// **Lo que mide a la vista el lapiz por cada punto del nivel de una
+/// figura** (Android `ItemStyle.FIGURA_POR_MANDO`): el lapiz guarda la mitad
+/// y se pinta a [`crate::tinta::FACTOR_VARIABLE`] veces eso.
+pub const FIGURA_POR_FORMA: f32 = crate::tinta::FACTOR_VARIABLE / 2.0;
+
+/// Si `figura` es de las de trazo que miden como el lapiz
+/// ([`NivelGrosor::de_figura`]): la linea, la flecha, la caja, el rombo, el
+/// ovalo, el arco y la cota.
+pub fn es_de_trazo(figura: &Figura) -> bool {
+    matches!(
+        figura,
+        Figura::Linea { .. }
+            | Figura::Flecha { .. }
+            | Figura::Rectangulo
+            | Figura::Rombo
+            | Figura::Elipse
+            | Figura::Arco { .. }
+            | Figura::Cota { .. }
+    )
 }
 
 /// El «actual» del panel: con esto nace cada elemento nuevo.
@@ -286,13 +339,22 @@ impl TipoFlecha {
     }
 }
 
-/// El grosor que tendria `figura` con el nivel `g`.
-fn grosor_para(figura: &Figura, g: NivelGrosor) -> f32 {
-    match figura {
+/// El grosor que tendria `e` con el nivel `g` (una figura de trazo, tan
+/// gorda como el lapiz: [`NivelGrosor::de_figura`]).
+fn grosor_para(e: &crate::elemento::Elemento, g: NivelGrosor) -> f32 {
+    match &e.figura {
         Figura::Lapiz { .. } => g.de_tinta(),
         Figura::Resaltador { .. } => g.de_resaltador(),
+        f if es_de_trazo(f) => g.de_figura(e.material),
         _ => g.de_forma(),
     }
+}
+
+/// Si `e` ya tiene el nivel `g`: su grosor de ahora o, en una figura de
+/// trazo guardada antes de medir como el lapiz, el de entonces (pulsar el
+/// nivel que ya tiene no cambia nada, y lo guardado se queda igual).
+fn ya_tiene_el_grosor(e: &crate::elemento::Elemento, g: NivelGrosor) -> bool {
+    e.grosor == grosor_para(e, g) || (es_de_trazo(&e.figura) && e.grosor == g.de_forma())
 }
 
 /// Lleva el cambio a todo lo seleccionado, como UN paso de deshacer. Solo
@@ -314,7 +376,7 @@ pub fn aplicar_en_el_paso(escena: &mut Escena, sel: &Seleccion, cambio: CambioEs
         CambioEstilo::Trazo(c) => e.trazo != c,
         CambioEstilo::Relleno(c) => e.relleno != c,
         CambioEstilo::EstiloRelleno(r) => e.estilo_relleno != r,
-        CambioEstilo::Grosor(g) => e.grosor != grosor_para(&e.figura, g),
+        CambioEstilo::Grosor(g) => !ya_tiene_el_grosor(e, g),
         CambioEstilo::Estilo(s) => e.estilo != s,
         CambioEstilo::Rugosidad(r) => e.rugosidad != r.clamp(0.0, 2.0),
         CambioEstilo::Opacidad(o) => e.opacidad != o.clamp(0.0, 1.0),
@@ -337,7 +399,7 @@ pub fn aplicar_en_el_paso(escena: &mut Escena, sel: &Seleccion, cambio: CambioEs
                 CambioEstilo::Trazo(c) => e.trazo = c,
                 CambioEstilo::Relleno(c) => e.relleno = c,
                 CambioEstilo::EstiloRelleno(r) => e.estilo_relleno = r,
-                CambioEstilo::Grosor(g) => e.grosor = grosor_para(&e.figura, g),
+                CambioEstilo::Grosor(g) => e.grosor = grosor_para(e, g),
                 CambioEstilo::Estilo(s) => e.estilo = s,
                 CambioEstilo::Rugosidad(r) => e.rugosidad = r.clamp(0.0, 2.0),
                 CambioEstilo::Opacidad(o) => e.opacidad = o.clamp(0.0, 1.0),
@@ -1048,7 +1110,11 @@ fn aplicar_propiedad(e: &mut crate::elemento::Elemento, p: Propiedad, c: &Estilo
         // figuras miden en escalas distintas, asi que copiar el 2 de un
         // rectangulo a un lapiz le pondria un trazo que no es ninguno de sus
         // tres.
-        Propiedad::Grosor => e.grosor = grosor_para(&e.figura, c.grosor),
+        Propiedad::Grosor => {
+            if !ya_tiene_el_grosor(e, c.grosor) {
+                e.grosor = grosor_para(e, c.grosor);
+            }
+        }
         Propiedad::Rugosidad => e.rugosidad = c.rugosidad,
         Propiedad::Esquinas => e.redondo = c.redondo,
         Propiedad::Material => {
@@ -1071,7 +1137,7 @@ fn cambiaria(e: &crate::elemento::Elemento, c: &EstiloCopiado) -> bool {
         Propiedad::Fondo => e.relleno != c.relleno,
         Propiedad::Relleno => e.estilo_relleno != c.estilo_relleno,
         Propiedad::Linea => e.estilo != c.estilo,
-        Propiedad::Grosor => e.grosor != grosor_para(&e.figura, c.grosor),
+        Propiedad::Grosor => !ya_tiene_el_grosor(e, c.grosor),
         Propiedad::Rugosidad => e.rugosidad != c.rugosidad,
         Propiedad::Esquinas => e.redondo != c.redondo,
         Propiedad::Material => {

@@ -7,9 +7,9 @@ import XCTest
 @testable import PixPinKit
 
 final class MenuDelMensajeTipoTests: XCTestCase {
-    /// El menu segun el tipo (Windows 12e107b): un PDF no ofrece ni
-    /// recordatorio ni leccion; una foto, en «Más»; sin el tipo (un mensaje
-    /// hecho a mano), como antes.
+    /// El menu segun el tipo (Windows 12e107b): un PDF no ofrece
+    /// recordatorio; una foto, en «Más»; sin el tipo (un mensaje hecho a
+    /// mano), como antes. «Hacer lección» ya no esta (Windows e5ccd69c).
     func testElMenuVaSegunElTipoDelMensaje() {
         var m = MensajeChat(id: "1", cuando: 0, clase: "ARCHIVO", texto: "", nombre: "Tesis.pdf", ruta: "a/Tesis.pdf",
                             bytes: 0, resumen: "", codigoChat: nil, respondeA: nil, emoji: nil, fijado: false,
@@ -17,20 +17,14 @@ final class MenuDelMensajeTipoTests: XCTestCase {
                             enBuzon: false, recuerdaEn: nil, miniapp: nil, esLeccion: false,
                             sePuedeRenombrar: false, sePuedeDescribir: false, punto: nil, soloLaFoto: true,
                             vieneDe: nil, vieneDeDibujo: nil, recibidoDe: nil, lienzoIa: nil)
-        // Sin tipo: lo de antes (un archivo no hace leccion).
+        // Sin tipo: lo de antes.
         XCTAssertEqual(m.sitioDeRecordar, .vista)
-        XCTAssertNil(m.sitioDeLeccion)
+        // Caso negativo: un documento no ofrece recordatorio.
         m.tipo = .documento
         XCTAssertNil(m.sitioDeRecordar)
-        XCTAssertNil(m.sitioDeLeccion)
         m.tipo = .foto
         m.menuRecordar = .mas
-        m.menuLeccion = .mas
         XCTAssertEqual(m.sitioDeRecordar, .mas)
-        XCTAssertEqual(m.sitioDeLeccion, .mas)
-        // Caso negativo: una leccion no hace otra.
-        m.esLeccion = true
-        XCTAssertNil(m.sitioDeLeccion)
     }
 
     /// La caja de una foto que aun se lee es la de la foto ya leida

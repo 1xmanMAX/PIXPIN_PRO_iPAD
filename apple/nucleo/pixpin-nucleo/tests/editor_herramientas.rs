@@ -320,7 +320,8 @@ fn el_estilo_de_la_barra_va_a_lo_proximo_y_a_lo_elegido() {
     assert!(ed.cambiar_estilo(CambioDeEstilo::Fondo { color: Some(rojo) }));
     assert!(ed.guardar().unwrap());
     let e = &elementos(&ruta)[0];
-    assert_eq!(e["strokeWidth"], 4.0);
+    // Un solo grosor (Windows 00f50359): la figura, tan gorda como el lapiz.
+    assert_eq!(e["strokeWidth"], 8.5);
     assert_eq!(e["backgroundColor"], "#ff0000");
     assert!(ed.deshacer());
     // Deshacer suelta lo elegido: la barra vuelve al «actual», que se queda

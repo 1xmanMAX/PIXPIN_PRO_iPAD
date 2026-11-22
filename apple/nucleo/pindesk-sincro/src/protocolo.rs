@@ -58,6 +58,11 @@ impl ErrorSincro {
         matches!(self, ErrorSincro::Protocolo(t) if t == turno::CEDIDO)
     }
 
+    /// Si el usuario la detuvo ([`turno::DETENIDA`]): tampoco es un fallo.
+    pub fn detenida(&self) -> bool {
+        matches!(self, ErrorSincro::Protocolo(t) if t == turno::DETENIDA)
+    }
+
     /// Si la conexion se corto sin despedirse.
     pub fn es_corte(&self) -> bool {
         let io = match self {
@@ -124,6 +129,9 @@ pub fn ocupar_con_turno<D: Disco + ?Sized>(
     al_esperar("La sincronización automática termina lo que tiene a medias y te deja paso…");
     let hasta = ahora() + plazo;
     while ahora() < hasta {
+        // A quien se atiende quieto (la automatica del otro que ni pide ni
+        // se va), se le cierra: el cerrojo lo necesita esta manual.
+        turno::cortar_las_quietas(ahora_de_verdad(), false);
         dormir(150);
         if ocupar(d) {
             return true;
@@ -747,7 +755,16 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         let atendida = turno::Atendida {
             manual: hola.manual,
         };
-        let hecho = self.responder(&mut canal, &otro, galeria, None, &sus, Some(atendida));
+        let guarda = turno::Atendiendo::empezar(hola.manual, turno::cierre(), reloj);
+        let hecho = self.responder(
+            &mut canal,
+            &otro,
+            galeria,
+            None,
+            &sus,
+            Some((atendida, &guarda)),
+        );
+        drop(guarda);
         soltar(d);
         hecho
     }
@@ -759,7 +776,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         galeria: Option<&dyn CapturasDelAparato>,
         acceso: Option<&AccesoDePersona<'_, D>>,
         sus_capacidades: &BTreeSet<String>,
-        atendida: Option<turno::Atendida>,
+        atendida: Option<(turno::Atendida, &turno::Atendiendo)>,
     ) -> Resultado<()> {
         let mut con = Conexion {
             con_diario: sus_capacidades.contains(crate::DIARIO) && diario::activo(),
@@ -767,18 +784,33 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             ..Default::default()
         };
         loop {
-            let (p, cruda) = match leer_peticion_cruda(canal) {
+            if let Some((_, g)) = atendida {
+                g.antes_de_pedir(ahora_de_verdad());
+            }
+            let leida = leer_peticion_cruda(canal);
+            if let Some((_, g)) = atendida {
+                g.al_pedir(ahora_de_verdad());
+            }
+            let (p, cruda) = match leida {
                 Ok(p) => p,
                 Err(e) if e.es_corte() => return Ok(()),
                 Err(e) => return Err(e),
             };
+            #[cfg(test)]
+            oido::apuntar(&p);
             // **Punto seguro** ([`turno::Atendida`]): una manual de aqui, y
             // esta es la automatica del otro. Lo hecho hasta aqui esta
             // entero en los dos lados; lo demas, en su proxima vuelta. Nunca
             // a mitad de un archivo: lo que trae datos detras se atiende y
             // se corta en la siguiente.
-            if atendida.is_some_and(|a| a.cortar_antes_de(&p.t, &turno::ahora(), ahora_de_verdad()))
-            {
+            // Con «Detener» aqui, tambien a la manual del otro
+            // (`Atendida.cortarAntesDe` con `detener`).
+            if atendida.is_some_and(|(a, g)| {
+                a.cortar_antes_de(&p.t, &turno::ahora(), ahora_de_verdad())
+                    || (g.detener()
+                        && !turno::CON_DATOS_DETRAS.contains(&p.t.as_str())
+                        && p.t != "adios")
+            }) {
                 return self.contestar_ocupado(canal, otro, true, true);
             }
             // **«Enviados» no viaja** ([`turno::ENVIADOS`]): ni se mira, ni
@@ -1554,7 +1586,16 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         let atendida = turno::Atendida {
             manual: hola.manual,
         };
-        let hecho = self.responder(&mut canal, &otro, None, Some(&acceso), &sus, Some(atendida));
+        let guarda = turno::Atendiendo::empezar(hola.manual, turno::cierre(), reloj);
+        let hecho = self.responder(
+            &mut canal,
+            &otro,
+            None,
+            Some(&acceso),
+            &sus,
+            Some((atendida, &guarda)),
+        );
+        drop(guarda);
         soltar(d);
         hecho
     }
@@ -1904,6 +1945,8 @@ pub struct Sesion<'a, D: Disco + ?Sized, F: Read + Write> {
     /// puntos seguros se para si hay un envio o una manual. La pulsada a
     /// mano, no.
     cede: bool,
+    /// Cuando empezo (reloj de verdad): un «Detener» de despues la para.
+    empezo: i64,
 }
 
 /// Lo que la sesion sabe del diario en esta vuelta.
@@ -2107,6 +2150,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 acceso: None,
                 diario: ConDiario::default(),
                 cede: false,
+                empezo: ahora_de_verdad(),
             })
         })();
         match abierta {
@@ -2212,6 +2256,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 capacidades: en_comun(&hola.capacidades, capacidades),
                 diario: ConDiario::default(),
                 cede: false,
+                empezo: ahora_de_verdad(),
                 otro: Aparato {
                     id: persona.id.clone(),
                     nombre: persona.nombre.clone(),
@@ -3552,6 +3597,12 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     /// el otro queda libre ya) y para con [`turno::CEDIDO`], que no es un
     /// fallo.
     pub fn ceder_si_toca(&mut self) -> Resultado<()> {
+        // **«Detener»** ([`turno::detener`]): la manual tambien, y sin ser un
+        // fallo (`SincroManual.DETENIDA`).
+        if turno::detenida(self.empezo) {
+            self.adios();
+            return Err(ErrorSincro::Protocolo(turno::DETENIDA.into()));
+        }
         if self.cede && turno::ahora().debe_ceder(turno::Turno::Automatica, ahora_de_verdad()) {
             self.adios();
             return Err(ErrorSincro::Protocolo(turno::CEDIDO.into()));
@@ -3568,6 +3619,13 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     /// Si esta vuelta lleva galeria.
     pub fn tiene_galeria(&self) -> bool {
         self.capturas.is_some()
+    }
+
+    /// El canal tal cual, para hablar a mano en las pruebas (los vectores
+    /// de la guia de Android, §7.4 y §7.5).
+    #[cfg(test)]
+    pub(crate) fn canal_de_prueba(&mut self) -> &mut Canal<F> {
+        &mut self.canal
     }
 
     /// Un `poncaptura` con el nombre que se quiera, para probar que el otro
@@ -3719,4 +3777,35 @@ fn traducir(
             (rel.to_string(), v)
         })
         .collect()
+}
+
+/// **Lo que oye quien responde, en las pruebas**: cada peticion que llega
+/// (`t` y `chat`), en el hilo que la atiende. Para comprobar que una vuelta
+/// pide exactamente lo de los vectores de la guia de Android (§7.2, §7.3).
+#[cfg(test)]
+pub(crate) mod oido {
+    use std::cell::RefCell;
+
+    thread_local! {
+        static OIDO: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    }
+
+    pub fn escuchar() {
+        OIDO.with(|o| *o.borrow_mut() = Some(Vec::new()));
+    }
+
+    pub fn lo_oido() -> Vec<String> {
+        OIDO.with(|o| o.borrow_mut().take().unwrap_or_default())
+    }
+
+    pub(super) fn apuntar(p: &crate::mensajes::Peticion) {
+        OIDO.with(|o| {
+            if let Some(v) = o.borrow_mut().as_mut() {
+                v.push(match &p.chat {
+                    Some(c) => format!("{} {c}", p.t),
+                    None => p.t.clone(),
+                });
+            }
+        });
+    }
 }

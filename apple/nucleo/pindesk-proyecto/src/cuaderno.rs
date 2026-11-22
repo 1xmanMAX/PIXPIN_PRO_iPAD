@@ -434,6 +434,58 @@ pub fn clase_de_nombre(nombre: &str) -> Clase {
     }
 }
 
+/// **El nombre de serie de un lienzo nuevo** (21-nov-2026, el usuario: «por
+/// que se siguen creando lienzos en Excalidraw? … hicimos un formato
+/// unificado de PinDesk para todas las plataformas»). Es el de Android
+/// (`NombreDelLienzo.DE_SERIE`): antes el PC le ponia al mensaje el nombre de
+/// su fichero (`<id>.excalidraw`), y ese nombre salia en la lista de chats,
+/// en el pin y en lo que se mandaba. El fichero de dentro del proyecto sigue
+/// en `lienzos/<id>.excalidraw`: esa ruta es la del formato comun (la del
+/// `.pindesk` y la sincronizacion con el movil y el Mac), no un nombre que
+/// se enseñe. Quien pinta la fila lo traduce («Canvas» en ingles).
+pub const NOMBRE_DE_SERIE_DEL_LIENZO: &str = "Lienzo";
+
+/// Las terminaciones de antes del fichero de un lienzo: se leen siempre,
+/// ya no se enseñan ni se escriben como nombre.
+const EXTENSIONES_VIEJAS_DEL_LIENZO: [&str; 2] = [".excalidraw.gz", ".excalidraw"];
+
+/// `nombre` sin la extension vieja del lienzo (`.excalidraw` o
+/// `.excalidraw.gz`), como `NombreDelLienzo.sinExtension` del movil.
+pub fn sin_extension_del_lienzo(nombre: &str) -> &str {
+    let n = nombre.trim();
+    for fin in EXTENSIONES_VIEJAS_DEL_LIENZO {
+        if n.len() >= fin.len()
+            && n.is_char_boundary(n.len() - fin.len())
+            && n[n.len() - fin.len()..].eq_ignore_ascii_case(fin)
+        {
+            return n[..n.len() - fin.len()].trim();
+        }
+    }
+    n
+}
+
+/// Si `nombre` acaba en `.excalidraw` (o `.excalidraw.gz`): un fichero de
+/// lienzo de antes.
+pub fn es_fichero_de_lienzo_viejo(nombre: &str) -> bool {
+    sin_extension_del_lienzo(nombre).len() != nombre.trim().len()
+}
+
+/// **Si es el nombre de serie de un lienzo** y no uno puesto a mano: vacio,
+/// «Lienzo» (el de ahora y el del movil) o el fichero con que lo creaban el
+/// PC y el Mac (`<referencia>.excalidraw`, o solo `.excalidraw`). Es la
+/// regla de `NombreDelLienzo.esDeSerie` de Android.
+pub fn es_nombre_de_serie_del_lienzo(nombre: &str, referencia: Option<&str>) -> bool {
+    let n = nombre.trim();
+    if n.is_empty() || n == NOMBRE_DE_SERIE_DEL_LIENZO {
+        return true;
+    }
+    if !es_fichero_de_lienzo_viejo(n) {
+        return false;
+    }
+    let base = sin_extension_del_lienzo(n);
+    base.is_empty() || Some(base) == referencia
+}
+
 /// El cerrojo de los cuadernos: todo lo que escribe en un `guardados.jsonl`
 /// lo toma mientras escribe.
 ///
@@ -862,6 +914,41 @@ pub fn es_de_sistema(m: &Mensaje) -> bool {
     m.id.starts_with(PREFIJO_DE_SISTEMA)
 }
 
+/// Cuanto aguanta algo en el buzon antes de irse solo, en dias.
+///
+/// Era la semana de `DIAS_DEL_BUZON` de `Mensajes.kt`; el dueno lo pidio
+/// corto (21-nov-2026: «que lo reduzcas a 2 o 3 dias, sale como una semana,
+/// es excesivo»). No es parte del cable: cada aparato limpia su buzon con
+/// su plazo, pero la marca de borrado que deja el PC al limpiar viaja, asi
+/// que con el PC en el grupo lo del buzon se va de todos a los 3 dias
+/// aunque el movil aun diga 7 en su «llego → se va».
+pub const DIAS_DEL_BUZON: i64 = 3;
+
+/// Cuando se va del buzon algo que llego en `cuando` (milisegundos UTC):
+/// la fecha de la derecha de «19 nov → 22 nov».
+pub fn se_va_el(cuando: i64) -> i64 {
+    cuando.saturating_add(DIAS_DEL_BUZON * 86_400_000)
+}
+
+/// **Si `m` ya se fue del buzon** a la hora `ahora` (`caducados` de
+/// `Mensajes.kt`): esta en el buzon, no se fijo y su plazo ya paso. Lo
+/// fijado y lo rescatado no caducan nunca: eso ya lo decidio alguien.
+pub fn caducado(m: &Mensaje, ahora: i64) -> bool {
+    m.en_buzon && !m.fijado && se_va_el(m.cuando) < ahora
+}
+
+/// **Los del buzon que ya han caducado** (`caducados` de `Mensajes.kt`).
+///
+/// El movil los quita al abrir el chat, con su marca de borrado, y el PC
+/// no los quitaba nunca (21-nov-2026, el dueno: «el APK que borre en mi
+/// celular todavia aparece aqui, con fecha de eliminacion, 19/26 de
+/// noviembre»): lo del buzon se quedaba en el PC para siempre con su
+/// «llego → se va» aunque ya se hubiera ido de todos los demas aparatos.
+/// Ver `vista::limpiar_el_buzon`.
+pub fn caducados(mensajes: &[Mensaje], ahora: i64) -> Vec<&Mensaje> {
+    mensajes.iter().filter(|m| caducado(m, ahora)).collect()
+}
+
 /// QUE mensajes son de una seccion, por su posicion en la lista.
 ///
 /// Va aparte de `Cuaderno::de_seccion` porque quien pinta necesita el numero
@@ -918,6 +1005,77 @@ pub fn indices_de_seccion(mensajes: &[Mensaje], seccion: Seccion) -> Vec<usize> 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    const DIA: i64 = 86_400_000;
+
+    /// 21-nov-2026: los lienzos nuevos se llaman «Lienzo», como en el movil,
+    /// y los nombres de antes (`<id>.excalidraw`) se siguen reconociendo.
+    #[test]
+    fn el_nombre_de_serie_del_lienzo_es_el_del_movil_y_lee_el_de_antes() {
+        let r = Some("k7q2m9x3ab");
+        assert!(es_nombre_de_serie_del_lienzo("Lienzo", r));
+        assert!(es_nombre_de_serie_del_lienzo("  ", r));
+        assert!(es_nombre_de_serie_del_lienzo("k7q2m9x3ab.excalidraw", r));
+        assert!(es_nombre_de_serie_del_lienzo(".excalidraw", None));
+        assert!(es_nombre_de_serie_del_lienzo(
+            "K7Q2M9X3AB.EXCALIDRAW",
+            Some("K7Q2M9X3AB")
+        ));
+        // Puestos a mano: se respetan.
+        assert!(!es_nombre_de_serie_del_lienzo("Planta baja", r));
+        assert!(!es_nombre_de_serie_del_lienzo("Planta.excalidraw", r));
+        assert_eq!(sin_extension_del_lienzo("Planta.excalidraw"), "Planta");
+        assert_eq!(sin_extension_del_lienzo("a.excalidraw.gz"), "a");
+        assert_eq!(sin_extension_del_lienzo("Plano.pdf"), "Plano.pdf");
+        assert!(es_fichero_de_lienzo_viejo("x.Excalidraw"));
+        assert!(!es_fichero_de_lienzo_viejo("Lienzo"));
+        // Un nombre con letras de varios bytes no rompe el corte.
+        assert_eq!(sin_extension_del_lienzo("ñandú"), "ñandú");
+    }
+
+    fn del_buzon(id: &str, cuando: i64) -> Mensaje {
+        Mensaje {
+            id: id.into(),
+            cuando,
+            clase: Some(Clase::Archivo),
+            nombre: format!("{id}.apk"),
+            en_buzon: true,
+            ..Mensaje::default()
+        }
+    }
+
+    /// El caso del dueno: un APK que llego al buzon el 19 sale «19 nov →
+    /// 22 nov» (3 dias, no la semana de antes) y el 22 pasado ya no esta.
+    #[test]
+    fn lo_del_buzon_caduca_a_los_tres_dias() {
+        let llego = 1_795_046_400_000; // 19-nov-2026, 00:00 UTC
+        assert_eq!(DIAS_DEL_BUZON, 3);
+        assert_eq!(se_va_el(llego), llego + 3 * DIA);
+        let apk = del_buzon("apk", llego);
+        assert!(!caducado(&apk, llego + 2 * DIA), "el 21 aun no");
+        assert!(!caducado(&apk, se_va_el(llego)), "el mismo 22 tampoco");
+        assert!(caducado(&apk, se_va_el(llego) + 1), "pasado el 22, si");
+        // Caso negativo: lo que la semana de antes aun guardaba (5 dias) ya
+        // se ha ido.
+        assert!(caducado(&apk, llego + 5 * DIA));
+        // Casos negativos: lo fijado, lo rescatado y lo que no es del buzon
+        // no caducan nunca, por viejo que sea.
+        let mut fijado = del_buzon("fijado", 0);
+        fijado.fijado = true;
+        let mut rescatado = del_buzon("rescatado", 0);
+        rescatado.en_buzon = false;
+        let lejos = llego + 365 * DIA;
+        for m in [&fijado, &rescatado] {
+            assert!(!caducado(m, lejos), "{}", m.id);
+        }
+        let todos = [apk.clone(), fijado, rescatado, del_buzon("nuevo", lejos)];
+        let idos: Vec<&str> = caducados(&todos, lejos)
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect();
+        assert_eq!(idos, ["apk"]);
+        assert!(caducados(&todos, llego).is_empty());
+    }
 
     fn carpeta_temporal(etiqueta: &str) -> std::path::PathBuf {
         let d =

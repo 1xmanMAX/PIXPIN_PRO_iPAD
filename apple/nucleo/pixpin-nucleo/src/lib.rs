@@ -160,7 +160,6 @@ pub mod navegar;
 pub mod obra;
 pub mod paseo3d;
 pub mod pegatinas;
-pub mod replanteo;
 pub mod revit;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 pub mod agente_mac;
@@ -185,10 +184,13 @@ pub mod planos;
 pub mod planos_civil;
 pub mod zip_del_chat;
 // Renombrar y archivar proyectos (iPad, 25-oct).
+pub mod enviados;
+pub mod fecha_y_hora;
 pub mod proyectos;
 pub mod recepcion;
 pub mod recordatorios;
 pub mod red;
+pub mod replanteo;
 /// El selector de color avanzado del lienzo (Windows 6fd2732a, 19f0c8c9).
 pub mod selector_color;
 pub mod sincro;
@@ -204,6 +206,7 @@ pub mod version;
 /// semana (Windows 5dab99a, 25-oct).
 pub mod vista_tareas;
 pub mod voz;
+pub mod widgets;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU16;

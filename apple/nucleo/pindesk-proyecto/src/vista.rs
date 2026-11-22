@@ -683,6 +683,64 @@ pub fn anotar_borrados(
     disco::anotar_marcas_en(&d.sincro(), &disco::marcas_de(&chat, &portatiles, cuando))
 }
 
+/// **Limpia el buzon del chat de `ficha_id`**: quita lo que ya caduco
+/// (`cuaderno::caducados`), con su marca de borrado y su adjunto, como hace
+/// el movil al abrir el chat (`MensajesActivity.cargar`). Devuelve lo que
+/// quito.
+///
+/// La marca es lo que hace que no vuelva: sin ella, la siguiente vuelta lo
+/// traeria otra vez de un aparato que aun no lo hubiera limpiado. El
+/// adjunto se va solo si es de `guardados/` y ningun mensaje que se queda lo
+/// sigue senalando (lo mismo que al aplicar un borrado que llega).
+///
+/// Es lo que deja limpio el disco de un PC que nunca quitaba nada del buzon
+/// (21-nov-2026): los APK y los zip del dueno se quedaban con su «llego →
+/// se va» mucho despues de irse del movil.
+pub fn limpiar_el_buzon(
+    raiz: &Path,
+    ficha_id: &str,
+    ahora: i64,
+) -> io::Result<Vec<crate::cuaderno::Mensaje>> {
+    let carpeta = almacen::carpeta(raiz, ficha_id);
+    let cuaderno = match crate::cuaderno::Cuaderno::leer_de(&carpeta) {
+        Ok(c) => c,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let ids: BTreeSet<String> = crate::cuaderno::caducados(&cuaderno.mensajes, ahora)
+        .into_iter()
+        .map(|m| m.id.clone())
+        .filter(|id| !id.is_empty())
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    // `quitar` vuelve a leer con el cerrojo: si algo cambio entre medias,
+    // solo se van los que siguen alli.
+    let quitados = crate::cuaderno::quitar(&carpeta, &ids)?;
+    if quitados.is_empty() {
+        return Ok(quitados);
+    }
+    anotar_borrados(raiz, ficha_id, &quitados, ahora)?;
+    if let Some(chat) = chat_de_ficha(raiz, ficha_id) {
+        let d = DiscoPc::nuevo(raiz);
+        let portatil = |m: &crate::cuaderno::Mensaje| {
+            serde_json::to_value(m)
+                .ok()
+                .and_then(|v| d.portatil_de(&chat, &Json::de_valor(&v)))
+        };
+        let idos: Vec<Json> = quitados.iter().filter_map(portatil).collect();
+        let quedan: Vec<Json> = cuaderno
+            .mensajes
+            .iter()
+            .filter(|m| !ids.contains(&m.id))
+            .filter_map(portatil)
+            .collect();
+        d.borrar_adjuntos(&chat, &idos, &quedan);
+    }
+    Ok(quitados)
+}
+
 /// La huella de un cuaderno: cuando se toco y cuanto pesa.
 type Huella = (std::time::SystemTime, u64);
 
@@ -1338,6 +1396,102 @@ impl DiscoPc {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// El caso del dueno en el disco: el APK y el zip del buzon que ya se
+    /// fueron del movil se van tambien del PC, con su marca y su fichero; lo
+    /// demas se queda.
+    #[test]
+    fn limpiar_el_buzon_quita_lo_caducado_con_su_marca_y_su_fichero() {
+        const DIA: i64 = 86_400_000;
+        let raiz = std::env::temp_dir().join(format!("pixpin-vista-buzon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        let ficha = almacen::asegurar_guardados(&raiz, 1, "PC01").unwrap();
+        let chat = chat_de_ficha(&raiz, &ficha.id).unwrap();
+        let carpeta = almacen::carpeta(&raiz, &ficha.id);
+        let d = DiscoPc::nuevo(&raiz);
+        let ahora = 100 * DIA;
+        let fichero = |rel: &str| {
+            let f = d.ruta(&chat, rel);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(&f, b"PK").unwrap();
+            f
+        };
+        let apk = fichero("guardados/app.apk");
+        let zip = fichero("guardados/fotos.zip");
+        let compartido = fichero("guardados/plano.pdf");
+        let linea = |id: &str, cuando: i64, ruta: &str, buzon: bool, fijado: bool| {
+            serde_json::json!({
+                "id": id, "cuando": cuando, "clase": "ARCHIVO", "nombre": id,
+                "ruta": format!("{PORTATIL}{ruta}"), "enBuzon": buzon, "fijado": fijado,
+                "uid": format!("U{id}"), "numero": 1, "letra": "a",
+            })
+            .to_string()
+        };
+        let lineas = [
+            linea("apk", ahora - 4 * DIA, "guardados/app.apk", true, false),
+            linea("zip", ahora - 30 * DIA, "guardados/fotos.zip", true, false),
+            // Caducado, pero su fichero lo sigue usando otro que se queda.
+            linea(
+                "pdf-buzon",
+                ahora - 9 * DIA,
+                "guardados/plano.pdf",
+                true,
+                false,
+            ),
+            linea("pdf", ahora - 9 * DIA, "guardados/plano.pdf", false, false),
+            // Casos negativos: lo reciente y lo fijado del buzon se quedan.
+            linea("nuevo", ahora - DIA, "guardados/nuevo.apk", true, false),
+            linea(
+                "fijado",
+                ahora - 50 * DIA,
+                "guardados/fijado.apk",
+                true,
+                true,
+            ),
+        ];
+        std::fs::write(carpeta.join("guardados.jsonl"), lineas.join("\n") + "\n").unwrap();
+
+        let mut idos: Vec<String> = limpiar_el_buzon(&raiz, &ficha.id, ahora)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        idos.sort();
+        assert_eq!(idos, ["apk", "pdf-buzon", "zip"]);
+        let quedan: Vec<String> = crate::cuaderno::Cuaderno::leer_de(&carpeta)
+            .unwrap()
+            .mensajes
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert_eq!(quedan, ["pdf", "nuevo", "fijado"]);
+        assert!(!apk.exists() && !zip.exists(), "sus ficheros se van");
+        assert!(compartido.exists(), "el que otro sigue usando, no");
+        // Con su marca: la vuelta siguiente no los trae del otro aparato.
+        let marcas: BTreeSet<String> = d
+            .marcas()
+            .into_iter()
+            .filter(|m| m.chat == chat)
+            .filter_map(|m| m.uid)
+            .collect();
+        for uid in ["Uapk", "Uzip", "Updf-buzon"] {
+            assert!(marcas.contains(uid), "{uid}: {marcas:?}");
+        }
+        assert!(!marcas.contains("Unuevo") && !marcas.contains("Updf"));
+        // Otra vez no hace nada.
+        assert!(
+            limpiar_el_buzon(&raiz, &ficha.id, ahora)
+                .unwrap()
+                .is_empty()
+        );
+        // Un chat sin cuaderno tampoco falla.
+        assert!(
+            limpiar_el_buzon(&raiz, "no-esta", ahora)
+                .unwrap()
+                .is_empty()
+        );
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
 
     #[test]
     fn el_pdf_unido_aqui_viaja_al_movil_con_el_nombre_de_campo_y_la_ruta_que_entiende() {

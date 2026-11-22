@@ -431,10 +431,21 @@ public enum FilasAjustes {
                     get: { m in opciones.firstIndex { $0.1 == get(m) } ?? 0 },
                     set: { m, i in
                         set(m, opciones[i].1)
-                        EstiloAurora.activo = opciones[i].1 == "aurora"
+                        // Elegir un estilo devuelve el color al de siempre
+                        // (Windows e4601bde: el color manda sobre el estilo).
+                        m.cambiar { $0.colorTema = "de-siempre" }
+                        EstiloAurora.poner(estilo: opciones[i].1, color: "de-siempre", ultimo: m.valores.colorTemaUltimo)
+                        EstiloAurora.repintar()
                     })
         }
-        return [tema, estilo]
+        // «¿Qué color de tema quieres?» (Windows e4601bde, Android 0.242):
+        // muestras redondas con su nombre; se aplica al momento.
+        var color = toml(.apariencia, Lengua.t("ajustes2-g-tema"), "color-tema", Lengua.t("color-tema-titulo"),
+                         Lengua.t("color-tema-desc"), \.colorTema) { get, set in
+            .vista { m in AnyView(MuestrasDeColorDelTema(modelo: m, get: get, set: set)) }
+        }
+        color.cambiada = { $0.valores.colorTema != "de-siempre" }
+        return [tema, estilo, color]
     }
 
     static var avanzado: [FilaAjuste] {
@@ -685,4 +696,63 @@ struct TarjetasDeQuienContesta: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// **Las muestras del color del tema**: el de siempre, negro puro, el del
+/// sistema y los doce de la paleta, en dos filas, con su nombre debajo y la
+/// marca en el elegido.
+struct MuestrasDeColorDelTema: View {
+    @ObservedObject var modelo: ModeloAjustes
+    let get: @MainActor (ModeloAjustes) -> String
+    let set: @MainActor (ModeloAjustes, String) -> Void
+    private let colores = coloresDelTema()
+
+    private func relleno(_ c: ColorDelTema) -> AnyShapeStyle {
+        switch c.nombre {
+        case "negro": return AnyShapeStyle(Color.black)
+        case "de-windows": return AnyShapeStyle(Color.accentColor)
+        case "de-siempre": return AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x006561), Color(hex: 0x3CDBD5)],
+                                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+        default: return AnyShapeStyle(Color(hex: c.semilla ?? 0x888888))
+        }
+    }
+
+    private func nombre(_ c: ColorDelTema) -> String {
+        c.nombre == "de-windows" ? "Del sistema" : Lengua.t(c.clave)
+    }
+
+    var body: some View {
+        let elegido = get(modelo)
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: 8), spacing: 8) {
+            ForEach(colores, id: \.nombre) { c in
+                Button {
+                    set(modelo, c.nombre)
+                    if c.semilla != nil { modelo.cambiar { $0.colorTemaUltimo = c.nombre } }
+                    EstiloAurora.poner(estilo: modelo.valores.estiloColor, color: c.nombre, ultimo: modelo.valores.colorTemaUltimo)
+                    EstiloAurora.repintar()
+                } label: {
+                    VStack(spacing: 3) {
+                        Circle().fill(relleno(c))
+                            .frame(width: 28, height: 28)
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 1))
+                            .overlay {
+                                if elegido == c.nombre {
+                                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                                }
+                            }
+                        Text(nombre(c)).font(.system(size: 9.5)).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 58)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(elegido == c.nombre ? "\(nombre(c)) · \(Lengua.t("color-tema-elegido"))" : nombre(c))
+            }
+        }
+    }
+}
+
+extension Notification.Name {
+    /// Cambio el color del tema: las ventanas que siguen a Aurora se repintan.
+    public static let pindeskColorDelTema = Notification.Name("PinDeskColorDelTema")
 }

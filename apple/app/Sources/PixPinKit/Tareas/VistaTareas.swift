@@ -742,7 +742,12 @@ struct FilaTarea: View {
                 ForEach(AtajosDeHora.atajos(ahora: Date()), id: \.titulo) { a in
                     Button(a.titulo) { acciones.recordar(a.cuando) }
                 }
-                Button("Elegir fecha y hora…") { acciones.elegirHora() }
+                // La hoja propia de dia y hora (Windows fee52fc5, Mac a7c7e79).
+                Button {
+                    let acciones = self.acciones
+                    HojaDeFecha.pedir(titulo: Lengua.t("fecha-titulo-recordar"),
+                                      inicial: t.tarea.recuerda.map(HojaDeFecha.fecha)) { acciones.recordar($0) }
+                } label: { Label(Lengua.t("fecha-elegir"), systemImage: "calendar") }
             } label: { Label(Lengua.t("chat-recordar"), systemImage: "alarm") }
         }
         if t.tarea.recuerda != nil {

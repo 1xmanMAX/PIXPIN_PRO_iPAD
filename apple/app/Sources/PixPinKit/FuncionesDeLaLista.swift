@@ -70,6 +70,14 @@ enum AccionDeFuncion: Equatable {
     case vistaDeTareas(VistaPedidaDeTareas)
     /// La biblioteca de figuras.
     case figuras
+    /// Todos los cuadernos de todos los chats (Windows cef497e9).
+    case cuadernos
+    /// Un lienzo en hojas A4 de cuaderno (Windows 0d291f7b).
+    case cuadernoDeHojas
+    /// Un archivo del Mac en su visor.
+    case abrirArchivo
+    /// Ajustes › Apariencia, «¿Qué color de tema quieres?».
+    case colorDelTema
 
     static func de(_ f: FuncionDeLaLista) -> AccionDeFuncion {
         switch f {
@@ -81,6 +89,10 @@ enum AccionDeFuncion: Equatable {
         case .horario: .vistaDeTareas(.horario)
         case .galeria: .ventana(IdVentana.galeria)
         case .figuras: .figuras
+        case .cuadernos: .cuadernos
+        case .cuadernoDelLienzo: .cuadernoDeHojas
+        case .abrir: .abrirArchivo
+        case .color: .colorDelTema
         }
     }
 }
@@ -113,6 +125,10 @@ struct EntradaDeFunciones {
         case .timeline: Disponible.lecciones
         case .horario: Disponible.horario
         case .galeria: Disponible.capturas
+        // Las de Windows 0.24.6-0.24.8 (Mac 4b9e783, 6366624).
+        case .cuadernos: Disponible.chats
+        case .cuadernoDelLienzo: Disponible.lienzo
+        case .abrir, .color: Disponible.visores
         }
     }
 
@@ -335,6 +351,14 @@ struct FuncionesDeLaLista: View {
         case .horario: VistaTareas.abrir(vista: .horario)
         case .galeria: nav.abrirFuncion(.galeria)
         case .figuras: VistaFiguras.abrir(almacen: almacen, chat: abierto)
+        // Todos los cuadernos de todos los chats (Windows cef497e9).
+        case .cuadernos: VistaCuadernos.abrir(almacen: almacen)
+        // Un lienzo en hojas A4 de cuaderno (Windows 0d291f7b).
+        case .cuadernoDelLienzo: _ = Task<Void, Never> { await nuevoLienzo(cuaderno: true) }
+        // Un archivo de Archivos en su visor (el selector de siempre).
+        case .abrir: abriendo = true
+        // Ajustes › Apariencia, «¿Qué color de tema quieres?».
+        case .color: nav.abrirFuncion(.ajustes)
         }
     }
 
@@ -349,11 +373,19 @@ struct FuncionesDeLaLista: View {
     /// **Nuevo lienzo**: uno en blanco en el chat abierto (sale en su
     /// conversacion, como el «Lienzo» del clip) o, sin chat abierto, en
     /// «Mensajes guardados»; y se abre al momento a pantalla completa.
-    private func nuevoLienzo() async {
+    private func nuevoLienzo(cuaderno: Bool = false) async {
         guard let chat = await destino() else {
             return almacen.ponerError("No se pudo crear el lienzo")
         }
-        guard let m = await almacen.crearLienzo(en: chat) else { return }
+        let creado: MensajeChat?
+        if cuaderno {
+            let nucleo = almacen.nucleo
+            creado = try? await Task.detached { try nucleo.crearCuadernoDeHojas(chat: chat) }.value
+            if let creado { almacen.anadir([creado], en: chat) }
+        } else {
+            creado = await almacen.crearLienzo(en: chat)
+        }
+        guard let m = creado else { return }
         // Sube en la lista, como en Windows (`subir_en_la_lista`).
         await almacen.cargarChats()
         Navegacion.compartida.abrir(.lienzo(chat: chat, mensaje: m, foto: nil))

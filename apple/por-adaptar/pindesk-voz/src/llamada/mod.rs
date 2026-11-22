@@ -24,6 +24,9 @@
 //! - [`filtro_de_eco`]: que la IA no se conteste a si misma (`1ed2e144`).
 //! - [`eco`]: el cancelador de eco propio (NLMS con lo que suena y su
 //!   retraso medido, Android `45d9962e`).
+//! - [`eco_del_agente`] y [`espera_del_micro`]: la ultima puerta contra su
+//!   propio eco en la conversacion del agente y el microfono que se abre
+//!   solo con su voz callada de verdad (Android 0.241).
 //! - [`latencia`]: lo que tarda cada etapa de un turno de voz y la
 //!   confirmacion de lo pedido por adelantado (Android `1bd0915e`).
 
@@ -32,6 +35,8 @@ pub mod al_colgar;
 pub mod dichos_en_ingles;
 pub mod dos_idiomas;
 pub mod eco;
+pub mod eco_del_agente;
+pub mod espera_del_micro;
 pub mod filtro_de_eco;
 pub mod habla;
 pub mod interrumpir;

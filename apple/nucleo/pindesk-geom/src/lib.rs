@@ -28,6 +28,8 @@ pub mod rect;
 pub mod ritmo;
 pub mod seleccion;
 pub mod seleccion_texto;
+/// Acercar el modelo 3D sin ir y venir: la rueda, el pellizco y su camino.
+pub mod zoom3d;
 
 pub use ajuste::{Candidato, resolver_ajuste};
 pub use monitores::{DisposicionMonitores, Monitor};

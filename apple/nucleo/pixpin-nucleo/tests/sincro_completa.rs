@@ -165,12 +165,14 @@ fn un_archivo_suelto_va_a_lo_que_el_otro_tiene_delante() {
     let pdf = t.fichero("informe.pdf", b"%PDF-1.4 nada");
     let png = t.fichero("foto.png", b"\x89PNG\r\n\x1a\n foto");
 
-    // Sin nada delante: a «Mensajes guardados».
+    // Sin nada delante: a «Enviados», que no se sincroniza (Windows
+    // 6fd05b0f): desde «Mensajes guardados» volvia a todos los aparatos.
     let r = mac
         .enviar_a_aparato("127.0.0.1".into(), puerto, vec![pdf.clone()])
         .unwrap();
     assert_eq!(r.len(), 1);
-    assert_eq!(r[0].donde, Some(DondeLlego::Chat), "{r:?}");
+    assert_eq!(r[0].donde, Some(DondeLlego::ChatAbierto), "{r:?}");
+    assert_eq!(r[0].chat.as_deref(), Some("Enviados"));
     let a = rx.recv_timeout(Duration::from_secs(10)).unwrap();
     let Atendido::Archivos {
         nombre, llegadas, ..
@@ -180,11 +182,12 @@ fn un_archivo_suelto_va_a_lo_que_el_otro_tiene_delante() {
     };
     assert_eq!(nombre, "Mac");
     assert_eq!(llegadas[0].nombre, "informe.pdf");
-    let guardados = pc.chat_guardados().unwrap();
-    let m = pc.ultimos_mensajes(guardados.id.clone(), 10).unwrap();
+    let enviados = pixpin_nucleo::enviados::id_de_enviados();
+    let m = pc.ultimos_mensajes(enviados.clone(), 10).unwrap();
     assert_eq!(m.mensajes.last().unwrap().nombre, "informe.pdf");
 
-    // Con un chat abierto: a ese chat, y el otro sabe su nombre.
+    // Caso negativo: con un chat abierto tampoco va a ese chat (se
+    // sincroniza), sino a «Enviados».
     let obra = pc.crear_chat("Obra".into()).unwrap();
     pc.poner_al_frente(FrenteMac::Chat {
         id: obra.id.clone(),
@@ -193,32 +196,26 @@ fn un_archivo_suelto_va_a_lo_que_el_otro_tiene_delante() {
     let r = mac
         .enviar_a_aparato("127.0.0.1".into(), puerto, vec![png.clone()])
         .unwrap();
-    assert_eq!(r[0].donde, Some(DondeLlego::ChatAbierto));
-    assert_eq!(r[0].chat.as_deref(), Some("Obra"));
+    assert_eq!(r[0].chat.as_deref(), Some("Enviados"));
     let _ = rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    let m = pc.ultimos_mensajes(obra.id.clone(), 10).unwrap();
-    assert_eq!(m.mensajes[0].clase, "IMAGEN");
+    assert!(pc.ultimos_mensajes(obra.id.clone(), 10).unwrap().mensajes.is_empty());
 
-    // Con un lienzo delante: la foto si (espera en `sincro/al-lienzo`), el
-    // PDF no, y no corta lo que va detras.
+    // Con un lienzo delante: la foto al lienzo (espera en `sincro/al-lienzo`)
+    // y el PDF, ya sin negarse, a «Enviados».
     pc.poner_al_frente(FrenteMac::Lienzo {
         chat: obra.id.clone(),
     });
     let r = mac
         .enviar_a_aparato("127.0.0.1".into(), puerto, vec![pdf, png])
         .unwrap();
-    assert_eq!(r[0].donde, None);
-    assert!(
-        r[0].error.as_deref().unwrap().contains("solo acepta fotos"),
-        "{r:?}"
-    );
+    assert_eq!(r[0].chat.as_deref(), Some("Enviados"), "{r:?}");
     assert_eq!(r[1].donde, Some(DondeLlego::Lienzo));
     let Atendido::Archivos { llegadas, .. } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
     else {
         panic!()
     };
-    assert_eq!(llegadas.len(), 1);
-    assert!(PathBuf::from(llegadas[0].ruta.clone().unwrap()).is_file());
+    assert_eq!(llegadas.len(), 2);
+    assert!(PathBuf::from(llegadas[1].ruta.clone().unwrap()).is_file());
 
     // Caso negativo: sin grupo no se manda nada.
     let solo = t.nucleo("Solo");

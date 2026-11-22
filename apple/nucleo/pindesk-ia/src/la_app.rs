@@ -189,7 +189,7 @@ pub const ACCIONES_LA_APP: &[Accion] = &[
     fila(
         TRADUCIR,
         Categoria::Abrir,
-        "Traduce lo que se ve ahora en la ventana de delante (la hoja del PDF, el documento, la página web o lo de la pantalla, aunque sea escaneado) a otro idioma, entero. Úsala para «tradúceme esta página», «translate this page». Contesta con la traducción tal cual, sin repetirla ni resumirla.",
+        "Traduce lo que se ve ahora en la ventana de delante (la hoja del PDF, el documento, la página web o lo de la pantalla, aunque sea escaneado) a otro idioma, entero. Úsala para «tradúceme esta página», «translate this page». Solo una sección, un párrafo o lo que empieza a media página, no: eso es texto_acotado. Contesta con la traducción tal cual, sin repetirla ni resumirla.",
         &[p(
             "idioma",
             Tipo::Texto,

@@ -48,6 +48,7 @@ enum TextosCarpeta {
     static let grabacionPista = "Toca una pieza para estudiarla en su minuto · «Adjuntar a la clase» suma un archivo, una foto o una nota sin mezclarlo con lo grabado"
     static let noSePudo = "No se pudo: mira el registro de PinDesk"
     static let noEsta = "Esa carpeta ya no está en el chat"
+    static let renombrar = "Cambiar nombre"
 }
 
 /// El color de lo adjuntado a una clase (no es de lo grabado): un ambar que
@@ -530,6 +531,19 @@ final class ModeloCarpeta: ObservableObject {
 
     func quitar(_ pagina: String) async { await aplicar(.quitar(pagina: pagina)) }
 
+    /// **Cambia el nombre del cuaderno** (Windows 2ea3c5ef, Mac 6366624).
+    func renombrarElCuaderno() {
+        let antes = carpeta?.nombre ?? ""
+        CuadrosIPad.pedirTexto(TextosCarpeta.renombrar, pista: antes.isEmpty ? nombre : antes, boton: "OK") { [weak self] t in
+            guard let self, let nuevo = t?.trimmingCharacters(in: .whitespacesAndNewlines), !nuevo.isEmpty, nuevo != antes else { return }
+            let (almacen, chat, id) = (self.almacen, self.chat, self.id)
+            _ = Task<Void, Never> {
+                _ = await almacen.cambiar(mensaje: id, en: chat, .nombre(nombre: nuevo))
+                await self.recargar()
+            }
+        }
+    }
+
     func renombrar(_ pagina: String, _ titulo: String) async {
         await aplicar(.renombrar(pagina: pagina, titulo: titulo))
     }
@@ -625,6 +639,12 @@ struct VistaCarpeta: View {
                         Button(Lengua.t("pin-cerrar"), action: cerrar).keyboardShortcut(.cancelAction)
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
+                        // Cambiar el nombre del cuaderno (Windows 2ea3c5ef).
+                        if !modelo.esGrabacion {
+                            Button { modelo.renombrarElCuaderno() } label: {
+                                Label(TextosCarpeta.renombrar, systemImage: "character.cursor.ibeam")
+                            }
+                        }
                         Button { exportar() } label: { Label("Exportar PDF", systemImage: "doc.richtext") }
                             .disabled(modelo.vivas.isEmpty || exportando)
                         // En una grabacion, adjuntar y estudiar (si hay nota);
@@ -818,7 +838,52 @@ struct VistaCarpeta: View {
         if modelo.esGrabacion, !p.adjunto, !modelo.voz.isEmpty {
             return modelo.estudiar(ms: p.ms ?? 0)
         }
-        abrir(p.mensaje)
+        abrirPieza(p)
+    }
+
+    /// **Abre una pieza del cuaderno donde toca** (Windows af23c0b7 y
+    /// 3df7fed9, Mac 8905282): un archivo en su visor (el PDF en el lector,
+    /// el plano en el de planos...), una nota en el editor, una grabacion
+    /// para estudiarla, un subcuaderno en su hoja, la tabla en la suya; solo
+    /// lo que vive en el chat vuelve al chat. Lo decide el nucleo
+    /// (`pieza_de_cuaderno::apertura`), como en Windows y el movil.
+    private func abrirPieza(_ p: PaginaDeCarpeta) {
+        let m = p.mensaje
+        let (chat, almacen) = (modelo.chat, modelo.almacen)
+        let nav = Navegacion.compartida
+        switch p.apertura {
+        case .clase:
+            guard let c = ClaseEnElChat.deUnaClase(m, chat: chat, nucleo: almacen.nucleo) else { return abrir(m) }
+            cerrar()
+            EstudiarClase.abrir(chat: chat, mensaje: c.voz, ms: c.ms, almacen: almacen)
+        case .subcuaderno:
+            VistaCarpeta.abrir(chat: chat, carpeta: m.id, almacen: almacen)
+        case .tareas:
+            cerrar()
+            nav.abrirFuncion(.tareas)
+        case .otroChat:
+            guard let otro = p.otroChat else { return }
+            cerrar()
+            nav.irAlChat(otro)
+        case .lienzo, .foto:
+            abrir(m)
+        case .nota:
+            cerrar()
+            nav.abrir(.nota(chat: chat, mensaje: m))
+        case .visor:
+            if m.miniapp == "tabla" || m.clase == "TABLA" {
+                cerrar()
+                return nav.abrir(.hoja(chat: chat, mensaje: m))
+            }
+            _ = Task<Void, Never> {
+                guard let url = await resolverFichero(m, chat, almacen) else { return abrir(m) }
+                cerrar()
+                nav.abrirFichero(url, titulo: m.nombre.isEmpty ? nil : m.nombre, chat: chat, mensaje: m)
+            }
+        case .enElChat:
+            cerrar()
+            nav.irAlChat(chat, mensaje: m.id)
+        }
     }
 
     private func abrir(_ m: MensajeChat?) {

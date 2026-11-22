@@ -63,6 +63,25 @@ pub const TARJETAS_ALTO: f32 = 112.0;
 /// El aire entre dos tarjetas.
 pub const TARJETAS_HUECO: f32 = 12.0;
 
+/// **Las muestras de color** de [`Control::Muestras`] (Android 0.242, «¿Qué
+/// color de tema quieres?»): su lado, el aire entre ellas y entre sus dos
+/// filas, y la linea de debajo con el nombre de la que esta bajo el raton.
+pub const MUESTRA: f32 = 32.0;
+pub const MUESTRAS_HUECO: f32 = 12.0;
+pub const MUESTRAS_NOMBRE: f32 = 22.0;
+/// Lo que mide el control entero: dos filas y el nombre.
+pub const MUESTRAS_ALTO: f32 = 2.0 * MUESTRA + MUESTRAS_HUECO + MUESTRAS_NOMBRE;
+
+/// Una muestra de [`Control::Muestras`]: su relleno (`0xRRGGBB`), un anillo
+/// dentro si lo lleva (el negro puro, con el acento que pintaria) y su
+/// nombre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Muestra {
+    pub relleno: u32,
+    pub anillo: Option<u32>,
+    pub nombre: String,
+}
+
 /// Una tarjeta de [`Control::Tarjetas`]: su nombre y de que va, en corto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tarjeta {
@@ -89,6 +108,15 @@ pub enum Control {
     /// pintan (las dice el grupo de encima), pero el buscador las lee.
     Tarjetas {
         opciones: Vec<Tarjeta>,
+        elegida: usize,
+    },
+    /// **Una de muchas, en muestras de color redondas** (Android 0.242, el
+    /// color del tema): a lo ancho, en dos filas, con el nombre de la que
+    /// esta bajo el raton (o la elegida) debajo. Como las tarjetas, la
+    /// etiqueta de la fila no se pinta (la dice el grupo de encima), pero el
+    /// buscador la lee.
+    Muestras {
+        muestras: Vec<Muestra>,
         elegida: usize,
     },
     /// Un numero con sus topes, que se cambia con «−» y «+». `texto` es como
@@ -156,6 +184,8 @@ impl Fila {
             GRUPO_ALTO
         } else if matches!(self.control, Control::Tarjetas { .. }) {
             TARJETAS_ALTO + 2.0 * FILA_AIRE
+        } else if matches!(self.control, Control::Muestras { .. }) {
+            MUESTRAS_ALTO + 2.0 * FILA_AIRE
         } else {
             FILA_ALTO.max(self.alto_de_textos as f32 + 2.0 * FILA_AIRE)
         }
@@ -464,6 +494,34 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
                         y: r.y + (r.alto - TARJETAS_ALTO) / 2.0,
                         ancho,
                         alto: TARJETAS_ALTO,
+                    },
+                ));
+            }
+            return v;
+        }
+        Control::Muestras { muestras, .. } => {
+            // Dos filas desde la izquierda; si cambio, volver a fabrica a la
+            // derecha, centrado en las muestras.
+            if fila.cambiado {
+                let c = Recta {
+                    x: derecha - CONTROL_ALTO,
+                    y: r.y + FILA_AIRE + (2.0 * MUESTRA + MUESTRAS_HUECO - CONTROL_ALTO) / 2.0,
+                    ancho: CONTROL_ALTO,
+                    alto: CONTROL_ALTO,
+                };
+                v.push((Parte::Restablecer, c));
+            }
+            let por_fila = muestras.len().div_ceil(2).max(1);
+            let izquierda = r.x + TARJETA_RELLENO;
+            for i in 0..muestras.len() {
+                let (f, k) = (i / por_fila, i % por_fila);
+                v.push((
+                    Parte::Elegir(i),
+                    Recta {
+                        x: izquierda + k as f32 * (MUESTRA + MUESTRAS_HUECO),
+                        y: r.y + FILA_AIRE + f as f32 * (MUESTRA + MUESTRAS_HUECO),
+                        ancho: MUESTRA,
+                        alto: MUESTRA,
                     },
                 ));
             }
@@ -840,6 +898,40 @@ mod pruebas {
     /// la elige; y con «volver a fabrica», su boton no pisa ninguna.
     #[test]
     fn las_tarjetas_grandes_se_reparten_la_fila_y_cada_una_se_elige() {
+        let muestras = Fila {
+            etiqueta: "Color".into(),
+            ayuda: String::new(),
+            control: Control::Muestras {
+                muestras: (0..15)
+                    .map(|i| Muestra {
+                        relleno: i,
+                        anillo: None,
+                        nombre: format!("{i}"),
+                    })
+                    .collect(),
+                elegida: 0,
+            },
+            cambiado: false,
+            quitar: false,
+            alto_de_textos: 0,
+        };
+        assert_eq!(muestras.alto(), MUESTRAS_ALTO + 2.0 * FILA_AIRE);
+        let r = Recta {
+            x: 0.0,
+            y: 0.0,
+            ancho: 600.0,
+            alto: muestras.alto(),
+        };
+        let p = partes_de_fila(&muestras, r);
+        assert_eq!(p.len(), 15, "una por muestra");
+        // Ocho arriba y siete abajo, sin pisarse ni salirse.
+        assert_eq!(p[8].1.y, p[0].1.y + MUESTRA + MUESTRAS_HUECO);
+        assert_eq!(p[8].1.x, p[0].1.x);
+        assert!(
+            p.iter()
+                .all(|(_, c)| c.x + c.ancho <= r.ancho && c.y + c.alto <= r.alto)
+        );
+        assert_eq!(p[3].0, Parte::Elegir(3));
         let tarjetas = Control::Tarjetas {
             opciones: vec![
                 Tarjeta {

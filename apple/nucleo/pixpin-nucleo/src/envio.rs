@@ -115,11 +115,14 @@ pub struct EnvioSuelto {
 }
 
 /// A donde va algo que llega, segun lo que hay delante. Pura (`decidir` de
-/// Windows): un lienzo solo acepta fotos.
-fn decidir(frente: &FrenteMac, es_imagen: bool) -> Result<FrenteMac, ()> {
+/// Windows): una foto con un lienzo delante, al lienzo; todo lo demas, a
+/// **«Enviados»** (Windows 6fd05b0f, Android 0.236): el chat de solo este
+/// aparato, que no se sincroniza. Desde el chat abierto o «Mensajes
+/// guardados» la vuelta siguiente lo devolvia a todos. Ya no se niega nada.
+fn decidir(frente: &FrenteMac, es_imagen: bool) -> Option<String> {
     match frente {
-        FrenteMac::Lienzo { .. } if !es_imagen => Err(()),
-        otro => Ok(otro.clone()),
+        FrenteMac::Lienzo { chat } if es_imagen => Some(chat.clone()),
+        _ => None,
     }
 }
 
@@ -137,7 +140,8 @@ fn solo_nombre(nombre: &str) -> String {
 /// donde quedo cada uno.
 pub(crate) struct RecibeAlFrente<'a> {
     nucleo: &'a Nucleo,
-    /// Este aparato, para el «solo acepta fotos».
+    /// Este aparato (ya no se niega nada: lo que no cabe va a «Enviados»).
+    #[allow(dead_code)]
     yo: &'a str,
     llegadas: &'a std::cell::RefCell<Vec<ArchivoLlegado>>,
     /// La camara (`camara_remota`): el aviso del PC que graba.
@@ -173,27 +177,17 @@ impl Recibe for RecibeAlFrente<'_> {
         Some(&mut self.camara)
     }
 
-    fn aceptar(&mut self, p: &Suelto) -> Result<(), String> {
-        decidir(&self.nucleo.al_frente(), p.es_imagen())
-            .map(|_| ())
-            .map_err(|_| format!("{} {}", self.yo, al_lienzo::SOLO_FOTOS))
+    fn aceptar(&mut self, _: &Suelto) -> Result<(), String> {
+        // Nada se niega ya: lo que no cabe en el lienzo va a «Enviados».
+        Ok(())
     }
 
     fn guardar(&mut self, p: &Suelto, fichero: &Path) -> Result<Llegada, String> {
         // Se decide otra vez: entre el «vale» y el ultimo trozo pudo cerrarse
-        // el lienzo o cambiar el chat.
-        let destino = decidir(&self.nucleo.al_frente(), p.es_imagen())
-            .map_err(|_| format!("{} {}", self.yo, al_lienzo::SOLO_FOTOS))?;
+        // el lienzo.
         let nombre = solo_nombre(&p.nombre);
-        let guardados = || -> Result<(String, String), String> {
-            let g = self.nucleo.chat_guardados().map_err(|e| e.to_string())?;
-            let m = self
-                .al_chat(&g.id, &nombre, fichero)
-                .map_err(|e| e.to_string())?;
-            Ok((g.id, m))
-        };
-        let (llegada, archivo) = match destino {
-            FrenteMac::Lienzo { chat } => {
+        let (llegada, archivo) = match decidir(&self.nucleo.al_frente(), p.es_imagen()) {
+            Some(chat) => {
                 let carpeta = self.nucleo.ruta().join("sincro").join("al-lienzo");
                 std::fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
                 let propia = carpeta.join(format!("{}-{nombre}", crate::ahora_ms()));
@@ -209,45 +203,21 @@ impl Recibe for RecibeAlFrente<'_> {
                     },
                 )
             }
-            FrenteMac::Chat { id, nombre: titulo } => match self.al_chat(&id, &nombre, fichero) {
-                Ok(m) => (
+            None => {
+                let ficha = self.nucleo.asegurar_enviados().map_err(|e| e.to_string())?;
+                let m = self.al_chat(&ficha.id, &nombre, fichero).map_err(|e| e.to_string())?;
+                self.nucleo.limpiar_enviados();
+                // Por el cable, como Windows: el nombre y `soloAqui`.
+                (
                     Llegada {
-                        solo_aqui: false,
+                        solo_aqui: true,
                         donde: Donde::ChatAbierto,
-                        chat: Some(titulo),
+                        chat: Some(ficha.nombre),
                     },
                     ArchivoLlegado {
                         nombre,
                         donde: DondeLlego::ChatAbierto,
-                        chat: id,
-                        mensaje: Some(m),
-                        ruta: None,
-                    },
-                ),
-                // El chat ya no esta (se borro mientras): a la general.
-                Err(ErrorNucleo::NoExiste { .. }) => {
-                    let (g, m) = guardados()?;
-                    (
-                        Llegada::en(Donde::Chat),
-                        ArchivoLlegado {
-                            nombre,
-                            donde: DondeLlego::Chat,
-                            chat: g,
-                            mensaje: Some(m),
-                            ruta: None,
-                        },
-                    )
-                }
-                Err(e) => return Err(e.to_string()),
-            },
-            FrenteMac::Nada => {
-                let (g, m) = guardados()?;
-                (
-                    Llegada::en(Donde::Chat),
-                    ArchivoLlegado {
-                        nombre,
-                        donde: DondeLlego::Chat,
-                        chat: g,
+                        chat: ficha.id,
                         mensaje: Some(m),
                         ruta: None,
                     },
@@ -1315,6 +1285,7 @@ fn recibir_por(
             &cosas,
             &como_nuevo,
             crate::ahora_ms(),
+            &r.oferta.de_id,
         );
         let salida = guardados
             .into_iter()
@@ -1335,16 +1306,18 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn un_lienzo_delante_solo_acepta_fotos() {
+    fn una_foto_va_al_lienzo_de_delante_y_lo_demas_a_enviados() {
         let lienzo = FrenteMac::Lienzo { chat: "c".into() };
-        assert!(decidir(&lienzo, true).is_ok());
-        assert!(decidir(&lienzo, false).is_err());
+        assert_eq!(decidir(&lienzo, true), Some("c".into()));
+        // Ya no se niega: un PDF con un lienzo delante, a «Enviados».
+        assert_eq!(decidir(&lienzo, false), None);
         let chat = FrenteMac::Chat {
             id: "c".into(),
             nombre: "Tesis".into(),
         };
-        assert_eq!(decidir(&chat, false), Ok(chat.clone()));
-        assert_eq!(decidir(&FrenteMac::Nada, false), Ok(FrenteMac::Nada));
+        // Caso negativo: ni el chat abierto, que se sincroniza.
+        assert_eq!(decidir(&chat, true), None);
+        assert_eq!(decidir(&FrenteMac::Nada, false), None);
     }
 
     #[test]
