@@ -235,6 +235,8 @@ public struct VistaProyectos: View {
                             AgenteGlobal.compartido.abrir()
                         }
                     }
+                    // Los widgets del movil como tarjetas (Windows c2e6f5b3, Mac a7c7e79).
+                    if Disponible.ve(Disponible.tareas) { MenuDeWidgets(nucleo: almacen.nucleo) }
                     BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }
                     if Disponible.ve(Disponible.sincronizar) {
                         BotonSincronizar { nav.seccion = .aparatos }

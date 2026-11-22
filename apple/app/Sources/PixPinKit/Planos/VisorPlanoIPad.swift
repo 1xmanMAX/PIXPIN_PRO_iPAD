@@ -112,6 +112,9 @@ final class VisorPlano: ObservableObject {
 
     let titulo: String
     let ruta: String
+    /// **Las otras vistas del mismo modelo** (Windows 143767fb): un plano que
+    /// sale de una vista de un Revit trae las demas.
+    @Published var vistasDelModelo: VistasDelModelo?
     /// Los grupos que se ven.
     private(set) var visibles: Set<UInt32> = []
     /// Lo anotado con el lapiz (la capa del lienzo), para verlo.
@@ -130,6 +133,7 @@ final class VisorPlano: ObservableObject {
 
     init(ruta: String, titulo: String) {
         self.ruta = ruta
+        vistasDelModelo = VistasDelModelo.tomar(ruta)
         self.titulo = titulo
     }
 
@@ -1422,6 +1426,13 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
             visor.otraPresentacion(k.keyCode == .keyboardPageUp ? -1 : 1)
             usadas = true
         }
+        // Sin presentaciones, las otras vistas del modelo de Revit (Mac 6366624).
+        for p in presses where visor.presentaciones.isEmpty {
+            guard let k = p.key, k.modifierFlags.contains(.control), let v = visor.vistasDelModelo,
+                  k.keyCode == .keyboardPageUp || k.keyCode == .keyboardPageDown else { continue }
+            v.abrirVecina(k.keyCode == .keyboardPageUp ? -1 : 1)
+            usadas = true
+        }
         if let a = visor.anotador, a.editor.escribiendo() {
             for p in presses {
                 guard let k = p.key else { continue }
@@ -1721,6 +1732,8 @@ public struct VisorPlanoIPad: View {
             }
             // Civil 3D y las presentaciones (Mac 7451efc).
             MenusCivilDelPlano(visor: visor, compacto: clase == .compact)
+            // Las otras vistas del modelo de Revit (Windows 143767fb).
+            if let v = visor.vistasDelModelo { MenuOtrasVistas(v: v) }
             // Las pegatinas de comentario (Mac 8a26e9d).
             if let capa = visor.vista?.pegatinas { BotonPegatinas(capa: capa) }
         }
@@ -2305,5 +2318,87 @@ struct MenusCivilDelPlano: View {
             }
             .accessibilityLabel(Lengua.t("cad-presentaciones"))
         }
+    }
+}
+
+/// **Las otras vistas del mismo modelo de Revit** (Windows 143767fb, Mac
+/// 6366624, `pindesk_cad::otras_vistas`): las vistas del menu «Revit», la que
+/// se ve y como abrir otra (se dibuja con el nucleo y se abre en el visor de
+/// planos con la misma lista). Con ⌃RePág / ⌃AvPág, la de antes o la de
+/// despues.
+@MainActor
+final class VistasDelModelo {
+    let modelo: String
+    let entradas: [EntradaRevit]
+    let actual: Int
+    weak var nucleo: Nucleo?
+    /// Las del plano que se va a abrir (por su ruta), hasta que el visor las tome.
+    private static var pendientes: [String: VistasDelModelo] = [:]
+
+    init(modelo: String, entradas: [EntradaRevit], actual: Int, nucleo: Nucleo) {
+        self.modelo = modelo
+        self.entradas = entradas
+        self.actual = actual
+        self.nucleo = nucleo
+    }
+
+    var grupos: [String] {
+        var v: [String] = []
+        for e in entradas where !v.contains(e.grupo) { v.append(e.grupo) }
+        return v
+    }
+
+    /// Abre el plano `ruta` en el visor con estas vistas.
+    static func abrirPlano(_ ruta: String, titulo: String, vistas: VistasDelModelo) {
+        pendientes[ruta] = vistas
+        Navegacion.compartida.abrir(.plano(url: URL(fileURLWithPath: ruta), titulo: titulo))
+    }
+
+    /// Las que pidio quien abrio `ruta` (una vez).
+    static func tomar(_ ruta: String) -> VistasDelModelo? {
+        pendientes.removeValue(forKey: ruta)
+    }
+
+    /// La de antes (`-1`) o la de despues (`1`), si la hay.
+    func abrirVecina(_ paso: Int) {
+        let k = actual + paso
+        guard entradas.indices.contains(k) else { return }
+        abrir(k)
+    }
+
+    /// **Abre la vista `k`** (dibujarla puede tardar: un aviso lo dice).
+    func abrir(_ k: Int) {
+        guard k != actual, entradas.indices.contains(k), let nucleo else { return }
+        let e = entradas[k]
+        let modelo = self.modelo, entradas = self.entradas
+        CuadrosIPad.avisar(Lengua.t("revit-dibujando", ["vista": e.texto]))
+        Task {
+            let r = await Task.detached(priority: .userInitiated) {
+                Result { try nucleo.hacerRevit(ruta: modelo, que: e.que, indice: e.indice, textos: Lengua.catalogo) }
+            }.value
+            guard case .success(let f) = r else { return }
+            VistasDelModelo.abrirPlano(f, titulo: e.texto,
+                                       vistas: VistasDelModelo(modelo: modelo, entradas: entradas, actual: k, nucleo: nucleo))
+        }
+    }
+}
+
+/// El menu de las otras vistas del modelo, en la barra del plano.
+struct MenuOtrasVistas: View {
+    let v: VistasDelModelo
+
+    var body: some View {
+        Menu {
+            ForEach(v.grupos, id: \.self) { g in
+                Menu(g.isEmpty ? Lengua.t("revit-menu") : g) {
+                    ForEach(Array(v.entradas.enumerated()).filter { $0.element.grupo == g }, id: \.offset) { k, e in
+                        Button((k == v.actual ? "✓ " : "") + e.texto) { v.abrir(k) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "square.stack.3d.up")
+        }
+        .accessibilityLabel(Lengua.t("revit-otras-vistas"))
     }
 }

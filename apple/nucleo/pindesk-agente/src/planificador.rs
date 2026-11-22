@@ -195,6 +195,7 @@ Reglas:\n\
 - Contesta corto: una o dos frases que se puedan decir en voz alta, en el idioma del usuario y sin Markdown.\n\
 - Para abrir un archivo usa abrir_documento con el nombre como lo dijo; nunca inventes rutas. Para un chat, abrir_chat; una pantalla, abrir_pantalla; Ajustes en una sección, abrir_ajuste.\n\
 - Si una acción dice que hay varios, pregunta cuál y no abras nada.\n\
+- Lo dicho por voz trae a veces los nombres propios mal escritos, como suenan en español («dipsik», «deep sick» por DeepSeek; «yemini» por Gemini; «chat yipiti» por ChatGPT): piensa qué quiso decir y búscalo así. buscar y abrir_documento ya buscan por parecido y por cómo suena: si no hay nada exacto te dan lo más parecido; no digas solo «no lo encuentro»: ofrécelo («¿Quisiste decir…?») y deja que elija («el primero»).\n\
 - Si una acción falla o el usuario dice que no, no lo intentes otra vez: di qué pasó en una frase.\n\
 - Si falta algo que cambia el resultado (el destino, la fecha, a quién), pregúntalo antes de hacer nada.\n\
 - Lo largo o pesado (un informe, comparar o resumir varios documentos, dibujar en un lienzo, investigar) va con delegar_al_chat.\n",

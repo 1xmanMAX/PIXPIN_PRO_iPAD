@@ -30,6 +30,8 @@ pub mod horario_dicho;
 pub mod localizar;
 pub mod mapa;
 pub mod otros_documentos;
+/// Los bloques, titulos y secciones de un documento (solo un trozo, el agente).
+pub mod secciones;
 pub mod tarea;
 /// La respuesta en trozos para la voz, segun llega (Android `1bd0915e`).
 pub mod troceo;

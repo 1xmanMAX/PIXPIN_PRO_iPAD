@@ -165,6 +165,11 @@ fn hacer_con<D: Disco + ?Sized>(
     ahora: i64,
     ademas: &[String],
 ) -> io::Result<bool> {
+    // «Enviados» no lleva copias de seguridad (`Copias` de Android): no es
+    // de ninguna vuelta y caduca solo.
+    if crate::turno::es_local(Some(chat)) {
+        return Ok(false);
+    }
     let p = d.proyecto_portatil(chat)?;
     let mensajes: Vec<String> = d.mensajes(chat)?.iter().map(|m| m.a_texto()).collect();
     if p.is_none() && mensajes.is_empty() {

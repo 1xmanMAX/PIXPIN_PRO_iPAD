@@ -15,8 +15,10 @@
 //!   una letra, un color y la esquina doblada bastan para reconocerlo.
 //! - **El color** sale de la tabla del movil (`color_de_extension`), igual
 //!   en los dos aparatos, salvo en los formatos de marca que el movil pinta
-//!   con el color de su familia: Revit va azul y AutoCAD rojo, no amarillo
-//!   «plano», que era justo lo que no los distinguia.
+//!   con el color de su familia: Revit va azul, no amarillo «plano», que
+//!   era justo lo que no los distinguia. AutoCAD (DWG y DXF) va ambar con
+//!   la letra oscura (21-nov-2026, el usuario: el rojo de antes se
+//!   confundia con el de los PDF).
 //! - **La marca** ([`Logo::marca`]) va grande en el centro y, debajo, la
 //!   extension en pequeno. Sin marca, la extension sola en el centro, como
 //!   en el movil.
@@ -67,8 +69,10 @@ const fn marca(
 pub const REVIT: u32 = 0x186BC7;
 /// Las familias de Revit, un azul mas claro: se distinguen del proyecto.
 pub const FAMILIA_REVIT: u32 = 0x4C8DDB;
-/// El rojo de AutoCAD (el `.dwg`): mas oscuro que el de los PDF.
-pub const AUTOCAD: u32 = 0xC8102E;
+/// El ambar de AutoCAD (el `.dwg` y el `.dxf`), con la letra oscura: nada
+/// que ver con el rojo de los PDF, y algo mas tostado que el amarillo
+/// «plano» del movil para que se lea sobre el fondo claro.
+pub const AUTOCAD: u32 = 0xF0A202;
 /// Los modelos IFC (buildingSMART), en verde azulado.
 pub const IFC: u32 = 0x00897B;
 /// Navisworks.
@@ -99,7 +103,7 @@ const MARCAS: &[Marca] = &[
     // Planos y BIM.
     marca(&["rvt", "rte"], Some("R"), REVIT, false),
     marca(&["rfa", "rft"], Some("R"), FAMILIA_REVIT, false),
-    marca(&["dwg", "dwt", "dws"], Some("A"), AUTOCAD, false),
+    marca(&["dwg", "dxf", "dwt", "dws"], Some("A"), AUTOCAD, true),
     marca(&["ifc", "ifczip", "ifcxml"], None, IFC, false),
     marca(&["nwd", "nwc", "nwf"], Some("N"), NAVISWORKS, false),
     // Cronogramas y presupuestos.
@@ -232,10 +236,11 @@ mod pruebas {
     #[test]
     fn cada_formato_de_obra_tiene_su_logo() {
         assert_eq!(con_marca("planta.dwg"), (Some("A"), AUTOCAD));
-        // El DXF es el plano de intercambio: el amarillo del movil.
+        assert!(de("planta.dwg").texto_oscuro, "sobre el ambar, oscura");
+        // El DXF tambien es de AutoCAD: su «A» ambar, con su extension.
         let dxf = de("corte.dxf");
-        assert_eq!((dxf.marca, dxf.color), (None, ce::PLANO.color));
-        assert!(dxf.texto_oscuro, "sobre el amarillo la letra va oscura");
+        assert_eq!((dxf.marca, dxf.color), (Some("A"), AUTOCAD));
+        assert!(dxf.texto_oscuro, "sobre el ambar la letra va oscura");
         assert_eq!(dxf.rotulo, "dxf");
         assert_eq!(con_marca("modelo.ifc"), (None, IFC));
         assert_eq!(de("modelo.ifc").rotulo, "ifc");
@@ -243,8 +248,13 @@ mod pruebas {
         assert_eq!(con_marca("obra.mpp"), (Some("P"), PROJECT));
         assert_eq!(con_marca("programa.xer"), (Some("P6"), PRIMAVERA));
         assert_eq!(con_marca("presupuesto.bc3"), (Some("€"), BC3));
-        // El rojo de AutoCAD no es el de los PDF.
+        // AutoCAD no es rojo como los PDF: ambar (mucho verde, poco azul).
         assert_ne!(AUTOCAD, ce::PDF.color);
+        let (r, g, b) = rgb(&de("planta.dwg"));
+        assert!(r > 0.8 && g > 0.5 && b < 0.2, "{r} {g} {b}");
+        let (_, g_pdf, _) = rgb(&de("Tesis.pdf"));
+        assert!(g > g_pdf + 0.2, "el ambar se distingue del rojo");
+        assert!(!de("Tesis.pdf").texto_oscuro);
         // Ni el verde de Project el de Excel.
         assert_ne!(PROJECT, ce::HOJA.color);
     }

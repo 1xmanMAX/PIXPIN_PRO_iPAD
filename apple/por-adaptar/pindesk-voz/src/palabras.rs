@@ -349,7 +349,86 @@ pub fn alinear(texto: &[String], referencia: &[Palabra], desde_ms: i64, hasta_ms
 }
 
 fn casan(x: &str, y: &str) -> bool {
-    (x == y && !x.is_empty()) || parecidas(x, y)
+    (x == y && !x.is_empty()) || parecidas(x, y) || mismo_numero(x, y)
+}
+
+/// Los numeros del 0 al 20 dichos con letra, en los idiomas de las notas
+/// que mas se usan. Whisper y Qwen3-ASR escriben «1, 2, 3» y Vosk oye
+/// «uno dos tres»: sin esto no casaba ninguno y la nota salia aproximada
+/// (21-nov-2026, el dueno probo con «Hola, probando uno dos tres»).
+const NUMEROS: [&[&str]; 21] = [
+    &["cero", "zero", "zéro", "null"],
+    &["uno", "una", "un", "one", "um", "uma", "eins", "ein"],
+    &["dos", "two", "dois", "duas", "due", "deux", "zwei"],
+    &["tres", "three", "três", "tre", "trois", "drei"],
+    &["cuatro", "four", "quatro", "quattro", "quatre", "vier"],
+    &["cinco", "five", "cinque", "cinq", "funf", "fünf"],
+    &["seis", "six", "sei", "sechs"],
+    &["siete", "seven", "sete", "sette", "sept", "sieben"],
+    &["ocho", "eight", "oito", "otto", "huit", "acht"],
+    &["nueve", "nine", "nove", "neuf", "neun"],
+    &["diez", "ten", "dez", "dieci", "dix", "zehn"],
+    &["once", "eleven", "onze", "undici", "elf"],
+    &[
+        "doce", "twelve", "doze", "dodici", "douze", "zwolf", "zwölf",
+    ],
+    &[
+        "trece", "thirteen", "treze", "tredici", "treize", "dreizehn",
+    ],
+    &[
+        "catorce",
+        "fourteen",
+        "catorze",
+        "quatorze",
+        "quattordici",
+        "vierzehn",
+    ],
+    &[
+        "quince",
+        "fifteen",
+        "quinze",
+        "quindici",
+        "funfzehn",
+        "fünfzehn",
+    ],
+    &[
+        "dieciseis",
+        "dieciséis",
+        "sixteen",
+        "dezesseis",
+        "sedici",
+        "seize",
+        "sechzehn",
+    ],
+    &[
+        "diecisiete",
+        "seventeen",
+        "dezessete",
+        "diciassette",
+        "siebzehn",
+    ],
+    &["dieciocho", "eighteen", "dezoito", "diciotto", "achtzehn"],
+    &[
+        "diecinueve",
+        "nineteen",
+        "dezenove",
+        "diciannove",
+        "neunzehn",
+    ],
+    &["veinte", "twenty", "vinte", "venti", "vingt", "zwanzig"],
+];
+
+/// Si una palabra (ya normalizada) es un numero en cifras y la otra el
+/// mismo dicho con letra: «3» y «tres».
+fn mismo_numero(x: &str, y: &str) -> bool {
+    let con_letra = |cifras: &str, letra: &str| {
+        cifras
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| NUMEROS.get(n))
+            .is_some_and(|ws| ws.iter().any(|w| normalizar(w) == letra))
+    };
+    con_letra(x, y) || con_letra(y, x)
 }
 
 /// La alineacion de edicion entera (Needleman-Wunsch): 0 si casan, 1 si se
@@ -368,7 +447,9 @@ fn tabla(a: &[String], b: &[String]) -> (Vec<Option<usize>>, usize) {
         ahora[0] = i as u32 * 2;
         desde[i * ancho] = 1;
         for j in 1..=m {
-            let cambio = if a[i - 1] == b[j - 1] && !a[i - 1].is_empty() {
+            let cambio = if (a[i - 1] == b[j - 1] && !a[i - 1].is_empty())
+                || mismo_numero(&a[i - 1], &b[j - 1])
+            {
                 0
             } else if parecidas(&a[i - 1], &b[j - 1]) {
                 1
@@ -420,7 +501,7 @@ fn casar_por_delante(a: &[String], b: &[String]) -> (Vec<Option<usize>>, usize) 
             continue;
         }
         let tope = b.len().min(j + MIRAR_POR_DELANTE);
-        if let Some(k) = (j..tope).find(|&k| b[k] == *x || parecidas(x, &b[k])) {
+        if let Some(k) = (j..tope).find(|&k| casan(x, &b[k])) {
             pareja[i] = Some(k);
             j = k + 1;
             casadas += 1;
@@ -582,46 +663,70 @@ fn mitad(p: &Palabra) -> i64 {
 }
 
 /// **Las palabras de una transcripcion por tandas** (Whisper, Qwen3-ASR, el
-/// servidor): cada tanda se casa con las palabras de Vosk de su tramo (una
-/// palabra es de la tanda en que cae su mitad). Sin `vosk`, el tiempo de
-/// cada tanda repartido. **Aproximadas** si no habia Vosk o si caso menos de
-/// la mitad.
+/// servidor): cada tanda se casa con las palabras de Vosk de su tramo. Sin
+/// `vosk`, el tiempo de cada tanda repartido. **Aproximadas** si no habia
+/// Vosk o si caso menos de la mitad.
+///
+/// **De que tanda es cada palabra de Vosk** (21-nov-2026): de la mas
+/// cercana, partiendo por la mitad del hueco entre dos tandas; lo de antes
+/// de la primera es de la primera y lo de despues de la ultima, de la
+/// ultima. Antes era de la tanda en la que caia su mitad, y lo que caia
+/// fuera de todas se perdia: Whisper suele poner el principio de una tanda
+/// unas decimas tarde, y el «Hola» de «Hola, probando uno dos tres» se
+/// quedaba sin su tiempo de Vosk (repartido despues de cuando se dijo),
+/// igual que lo dicho en el hueco entre dos tandas o tras una ultima tanda
+/// sin final.
 pub fn de_tandas(tandas: &[Segmento], vosk: Option<&[Palabra]>, motor: &str) -> Guardadas {
-    let mut salida = Vec::new();
-    let mut casadas = 0;
     let ordenadas: Option<Vec<Palabra>> = vosk.map(|v| {
         let mut v = v.to_vec();
         v.sort_by_key(|p| p.desde_ms);
         v
     });
+    // Las tandas con algo que decir, con sus palabras y su final.
+    let con_texto: Vec<(Vec<String>, i64, i64)> = tandas
+        .iter()
+        .enumerate()
+        .filter_map(|(t, s)| {
+            let palabras: Vec<String> = fichas(&s.texto, 0).into_iter().map(|f| f.texto).collect();
+            if palabras.is_empty() {
+                return None;
+            }
+            let fin = if s.hasta_ms > s.desde_ms {
+                s.hasta_ms
+            } else {
+                tandas
+                    .get(t + 1)
+                    .map_or(s.desde_ms + palabras.len() as i64 * 400, |x| x.desde_ms)
+            };
+            Some((palabras, s.desde_ms, fin.max(s.desde_ms)))
+        })
+        .collect();
+    let mut salida: Vec<Palabra> = Vec::new();
+    let mut casadas = 0;
     let mut k = 0;
-    for (t, s) in tandas.iter().enumerate() {
-        let palabras: Vec<String> = fichas(&s.texto, 0).into_iter().map(|f| f.texto).collect();
-        if palabras.is_empty() {
-            continue;
-        }
-        let fin = if s.hasta_ms > s.desde_ms {
-            s.hasta_ms
-        } else {
-            tandas
-                .get(t + 1)
-                .map_or(s.desde_ms + palabras.len() as i64 * 400, |x| x.desde_ms)
-        };
+    for (n, (palabras, desde, fin)) in con_texto.iter().enumerate() {
         let mut suyas = Vec::new();
         if let Some(o) = &ordenadas {
-            while k < o.len() && mitad(&o[k]) < s.desde_ms {
+            // Hasta la mitad del hueco con la siguiente; la ultima, todo.
+            let corte = con_texto
+                .get(n + 1)
+                .map_or(i64::MAX, |(_, siguiente, _)| *fin + (*siguiente - *fin) / 2);
+            while k < o.len() && mitad(&o[k]) < corte {
+                suyas.push(o[k].clone());
                 k += 1;
             }
-            let mut q = k;
-            while q < o.len() && mitad(&o[q]) < fin {
-                suyas.push(o[q].clone());
-                q += 1;
-            }
-            k = q;
         }
-        let r = alinear(&palabras, &suyas, s.desde_ms, fin);
+        let r = alinear(palabras, &suyas, *desde, *fin);
         casadas += r.casadas;
         salida.extend(r.palabras);
+    }
+    // El tiempo nunca va hacia atras, tampoco de una tanda a la siguiente.
+    for i in 1..salida.len() {
+        if salida[i].desde_ms < salida[i - 1].desde_ms {
+            let d = salida[i - 1].desde_ms;
+            salida[i].desde_ms = d;
+            salida[i].hasta_ms = salida[i].hasta_ms.max(d);
+        }
     }
     let aproximadas = ordenadas.is_none() || salida.is_empty() || casadas * 2 < salida.len();
     Guardadas {
@@ -685,6 +790,69 @@ pub fn en_el_texto(
             hasta_ms: p.hasta_ms,
         })
         .collect()
+}
+
+/// **Las palabras de cada parrafo de una transcripcion** con su tiempo
+/// (`palabrasDeLasLineas` de `EstudiarClaseActivity.kt` y la burbuja de
+/// `MensajesActivity.kt`, 17-nov-2026): las de `palabras` que caen entre el
+/// minuto de cada parrafo y el del siguiente con minuto, casadas con su
+/// texto ([`en_el_texto`]). Un parrafo sin minuto no lleva ninguna.
+pub fn de_los_parrafos(
+    parrafos: &[(Option<i64>, &str)],
+    palabras: &[Palabra],
+) -> Vec<Vec<EnElTexto>> {
+    parrafos
+        .iter()
+        .enumerate()
+        .map(|(i, (ms, texto))| {
+            let Some(ms) = ms else {
+                return Vec::new();
+            };
+            let siguiente = parrafos[i + 1..]
+                .iter()
+                .find_map(|(m, _)| *m)
+                .unwrap_or(i64::MAX);
+            en_el_texto(texto, palabras, *ms, siguiente)
+        })
+        .collect()
+}
+
+/// **La palabra que contiene el byte `letra`** del texto (o la que acaba
+/// justo ahi), o `None` (`palabraEn` de `PalabrasAlSonar.kt`): para llevar
+/// el audio a la palabra pulsada.
+pub fn palabra_en(palabras: &[EnElTexto], letra: usize) -> Option<&EnElTexto> {
+    let i = palabras.partition_point(|p| p.fin < letra);
+    palabras.get(i).filter(|p| p.inicio <= letra)
+}
+
+/// **Que palabra de un parrafo suena en `ms`** ([`indice_en`] sobre lo de
+/// [`en_el_texto`]).
+pub fn suena_en(palabras: &[EnElTexto], ms: i64) -> Option<usize> {
+    let i = palabras.partition_point(|p| p.desde_ms <= ms);
+    let i = i.checked_sub(1)?;
+    (ms <= palabras[i].hasta_ms + HOLGURA_MS).then_some(i)
+}
+
+/// De un byte de `texto` a su posicion en unidades UTF-16 (lo que cuenta
+/// DirectWrite).
+pub fn utf16_de(texto: &str, byte: usize) -> usize {
+    texto[..byte.min(texto.len())]
+        .chars()
+        .map(char::len_utf16)
+        .sum()
+}
+
+/// Lo contrario de [`utf16_de`]: el byte de `texto` en la unidad UTF-16
+/// `u` (la letra pulsada que da DirectWrite).
+pub fn byte_de_utf16(texto: &str, u: usize) -> usize {
+    let mut cuenta = 0;
+    for (i, c) in texto.char_indices() {
+        if cuenta >= u {
+            return i;
+        }
+        cuenta += c.len_utf16();
+    }
+    texto.len()
 }
 
 /// Donde acaba `**Nombre:** ` al principio del texto (0 si no hay).
@@ -937,6 +1105,63 @@ mod pruebas {
         assert!(en_el_texto(texto, &todas, 60_000, 75_000).is_empty());
     }
 
+    /// `PalabrasEnLaPantallaDeEstudiarTest`: cada renglon con sus palabras y
+    /// su tiempo, la palabra pulsada y la que suena.
+    #[test]
+    fn cada_renglon_con_sus_palabras_y_su_tiempo() {
+        let todas = vec![
+            p(0, 400, "hola", None),
+            p(450, 700, "qué", None),
+            p(800, 1_200, "tal", None),
+            p(2_000, 2_300, "abre", None),
+            p(2_350, 2_450, "el", None),
+            p(2_500, 3_000, "PDF", None),
+        ];
+        let lineas = [
+            (Some(0), "Hola qué tal"),
+            (None, ""),
+            (Some(2_000), "abre el PDF"),
+        ];
+        let p = de_los_parrafos(&lineas, &todas);
+        assert_eq!(p[0].len(), 3);
+        assert_eq!(p[1].len(), 0);
+        assert_eq!(
+            p[2].iter().map(|x| x.desde_ms).collect::<Vec<_>>(),
+            [2_000, 2_350, 2_500]
+        );
+        // Pulsar la letra 9 («PDF») lleva a su milisegundo.
+        assert_eq!(palabra_en(&p[2], 9).unwrap().desde_ms, 2_500);
+        // Sonando a los 2 400 ms, se enciende «el».
+        assert_eq!(suena_en(&p[2], 2_400), Some(1));
+        // Casos negativos: entre palabras nada pulsado; en un silencio largo
+        // tras la ultima, nada encendido.
+        assert!(palabra_en(&p[2], 4).is_some(), "el final de «abre» cuenta");
+        assert!(palabra_en(&p[0], 50).is_none());
+        assert_eq!(suena_en(&p[2], 3_000 + HOLGURA_MS + 1), None);
+        assert_eq!(suena_en(&p[2], 1_000), None, "antes de la primera");
+    }
+
+    #[test]
+    fn la_palabra_pulsada_en_la_letra_de_en_medio() {
+        let todas = vec![
+            p(15_000, 15_300, "hola", None),
+            p(15_400, 15_800, "que", None),
+            p(15_900, 16_300, "tal", None),
+        ];
+        let texto = "**Ana:** Hola, ¿qué tal?";
+        let e = en_el_texto(texto, &todas, 15_000, 30_000);
+        let que = texto.find("qué").unwrap();
+        assert_eq!(palabra_en(&e, que + 1).unwrap().desde_ms, 15_400);
+        assert!(
+            palabra_en(&e, 2).is_none(),
+            "el nombre no es una palabra dicha"
+        );
+        // Y la ida y vuelta a UTF-16, con letras de dos bytes delante.
+        let u = utf16_de(texto, que);
+        assert_eq!(byte_de_utf16(texto, u), que);
+        assert_eq!(utf16_de(texto, texto.len()), texto.encode_utf16().count());
+    }
+
     #[test]
     fn normalizar_quita_mayusculas_tildes_y_signos() {
         assert_eq!(normalizar("¿Qué?"), "que");
@@ -1048,6 +1273,84 @@ mod pruebas {
             g.palabras.iter().map(|x| x.desde_ms).collect::<Vec<_>>(),
             [100, 500, 900, 2100, 2500, 2900]
         );
+    }
+
+    /// Lo que oye Vosk de «Hola, probando uno dos tres» (el dueno,
+    /// 21-nov-2026), con su tiempo de verdad.
+    fn hola_probando() -> Vec<Palabra> {
+        vec![
+            p(320, 700, "hola", Some(0.98)),
+            p(900, 1500, "probando", Some(0.95)),
+            p(1700, 1950, "uno", Some(0.9)),
+            p(2100, 2350, "dos", Some(0.9)),
+            p(2500, 2850, "tres", Some(0.9)),
+        ]
+    }
+
+    fn tiempos(g: &Guardadas) -> Vec<(i64, i64)> {
+        g.palabras
+            .iter()
+            .map(|x| (x.desde_ms, x.hasta_ms))
+            .collect()
+    }
+
+    const DE_VOSK: [(i64, i64); 5] = [
+        (320, 700),
+        (900, 1500),
+        (1700, 1950),
+        (2100, 2350),
+        (2500, 2850),
+    ];
+
+    #[test]
+    fn hola_probando_con_la_tanda_empezada_tarde_cada_palabra_lleva_su_tiempo_de_vosk() {
+        // Whisper pone el principio de la tanda unas decimas tarde: la mitad
+        // del «hola» de Vosk (510) cae antes. Antes se perdia y «Hola,» salia
+        // a los 600, despues de haberlo dicho.
+        let tandas = [Segmento::entre(600, 3200, "Hola, probando uno dos tres.")];
+        let g = de_tandas(&tandas, Some(&hola_probando()), "whisper");
+        assert_eq!(tiempos(&g), DE_VOSK);
+        assert!(!g.aproximadas);
+    }
+
+    #[test]
+    fn hola_probando_en_cifras_casa_con_los_numeros_que_oye_vosk() {
+        // Whisper y Qwen3-ASR lo escriben en cifras; Vosk oye «uno dos tres».
+        for texto in ["Hola, probando 1, 2, 3.", "Hola, probando 1 2 3"] {
+            let tandas = [Segmento::entre(0, 3200, texto)];
+            let g = de_tandas(&tandas, Some(&hola_probando()), "qwen3");
+            assert_eq!(tiempos(&g), DE_VOSK, "{texto}");
+            assert!(!g.aproximadas, "{texto}: casan todas, no es aproximado");
+            assert!(g.palabras.iter().all(|x| x.conf.is_some()), "{texto}");
+        }
+        // Caso negativo: un numero que no es el que se oyo no casa.
+        assert!(mismo_numero("3", "tres") && mismo_numero("tres", "3"));
+        assert!(mismo_numero("2", "two") && mismo_numero("10", "diez"));
+        assert!(!mismo_numero("3", "dos") && !mismo_numero("tres", "tres"));
+        assert!(!mismo_numero("123", "tres") && !mismo_numero("", "cero"));
+    }
+
+    #[test]
+    fn hola_probando_partido_en_dos_tandas_no_pierde_lo_dicho_en_el_hueco() {
+        // Dos tandas con un hueco en medio en el que cae «probando» (y una
+        // ultima sin final): antes no era de ninguna y salia repartido.
+        let tandas = [
+            Segmento::entre(0, 800, "Hola,"),
+            Segmento::nuevo(1600, "probando uno dos tres."),
+        ];
+        let g = de_tandas(&tandas, Some(&hola_probando()), "whisper");
+        assert_eq!(
+            g.palabras
+                .iter()
+                .map(|x| x.texto.as_str())
+                .collect::<Vec<_>>(),
+            ["Hola,", "probando", "uno", "dos", "tres."]
+        );
+        assert_eq!(tiempos(&g), DE_VOSK);
+        assert!(!g.aproximadas);
+        for w in g.palabras.windows(2) {
+            assert!(w[1].desde_ms >= w[0].desde_ms, "{w:?}");
+        }
     }
 
     #[test]

@@ -23,8 +23,8 @@
 //! Una respuesta de verdad que comparte una o dos palabras con lo dicho
 //! («si», «vale, abrelo») se queda. Puro: el reloj (ms) lo da quien lo usa.
 
-/// Cuanto se recuerda lo dicho tras callar.
-pub const VENTANA_MS: i64 = 15_000;
+/// Cuanto se recuerda lo dicho tras callar (Android 0.241: 20 s, antes 15).
+pub const VENTANA_MS: i64 = 20_000;
 /// La cola del eco de la sala tras callar.
 pub const COLA_MS: i64 = 600;
 pub const PARTE_DE_ECO: f64 = 0.7;
@@ -245,6 +245,24 @@ impl FiltroDeEco {
         }
     }
 
+    /// **Si `frase` es lo que dijo hace poco, solo por el texto** (sin mirar
+    /// la hora; Android 0.241): para no dejar que su propio eco la calle como
+    /// si le hablaran encima.
+    pub fn es_eco_por_texto(&mut self, frase: &str, ahora: i64) -> bool {
+        self.olvidar_viejo(ahora);
+        let eco: Vec<String> = self.trozos.iter().flat_map(|(p, _)| p.clone()).collect();
+        let nuestras = palabras(frase);
+        if eco.is_empty() || nuestras.len() < MIN_PALABRAS {
+            return false;
+        }
+        let dentro = nuestras
+            .iter()
+            .filter(|w| eco.iter().any(|e| iguales(w, e)))
+            .count();
+        dentro as f64 / nuestras.len() as f64 >= PARTE_DE_ECO
+            || parecido_a_un_trozo(&nuestras, &eco) >= PARECIDO_DE_ECO
+    }
+
     /// **Que se hace con `frase`**, que empezo a oirse en `empezo_en`
     /// (`None`: no se sabe, se toma `ahora`).
     pub fn filtrar(&mut self, frase: &str, empezo_en: Option<i64>, ahora: i64) -> Veredicto {
@@ -435,6 +453,15 @@ mod pruebas {
                 .texto
                 .is_some()
         );
+    }
+
+    #[test]
+    fn el_eco_por_el_texto_sin_mirar_la_hora() {
+        let mut f = tras_decir("Te apunto la reunión para mañana a las nueve.");
+        assert!(f.es_eco_por_texto("la reunion para mañana", 4_000));
+        assert!(!f.es_eco_por_texto("no, para el lunes", 4_000));
+        assert!(!f.es_eco_por_texto("reunion", 4_000));
+        assert!(!f.es_eco_por_texto("la reunion para mañana", 3_000 + VENTANA_MS + 1));
     }
 
     #[test]

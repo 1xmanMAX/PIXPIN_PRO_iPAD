@@ -36,6 +36,9 @@ pub enum Donde {
     Guardados,
     /// Ya estaba en un chat con sus tres codigos y se puso al dia alli.
     GuardadosAlDia,
+    /// De un aparato de mi grupo: en «Enviados», que no se sincroniza
+    /// (Windows 6fd05b0f, Android 0.236).
+    Enviados,
     /// Llego, pero solo quedo en la carpeta `recibidos/`.
     Carpeta,
 }
@@ -48,6 +51,7 @@ impl Donde {
             Donde::ProyectoAlDia => "proyecto_al_dia",
             Donde::Guardados => "guardados",
             Donde::GuardadosAlDia => "guardados_al_dia",
+            Donde::Enviados => "enviados",
             Donde::Carpeta => "carpeta",
         }
     }
@@ -178,7 +182,13 @@ pub fn guardar_lo_recibido(
     cosas: &[(Elemento, PathBuf)],
     como_nuevo: &ComoNuevo,
     ahora: i64,
+    de_id: &str,
 ) -> Vec<Guardado> {
+    // **De un aparato mio, a «Enviados»** (Windows 6fd05b0f): mandarmelo a
+    // mi mismo por el codigo o el QR es lo mismo que «a mis aparatos», y no
+    // tiene que volver a todos sincronizando. Lo de otra persona sigue en
+    // «Mensajes guardados».
+    let mio = de_mis_aparatos(raiz, de_id);
     // El codigo CORTO del aparato (`6ARJ`), no su identificador entero: es
     // lo que va en el codigo de chat de cada mensaje.
     let aparato = pindesk_proyecto::codigos::de_aparato(id);
@@ -242,7 +252,7 @@ pub fn guardar_lo_recibido(
         }
     }
     // Y lo suelto, al cuaderno, para que se vea en el chat.
-    match al_cuaderno(raiz, &aparato, &resto, como_nuevo, ahora) {
+    match al_cuaderno(raiz, &aparato, &resto, como_nuevo, ahora, mio) {
         Ok(sueltos) => guardados.extend(sueltos),
         Err(_) => {
             for (e, r) in &resto {
@@ -331,6 +341,7 @@ pub fn al_cuaderno(
     cosas: &[(Elemento, PathBuf)],
     como_nuevo: &ComoNuevo,
     ahora: i64,
+    a_enviados: bool,
 ) -> std::io::Result<Vec<Guardado>> {
     let sueltos: Vec<_> = cosas
         .iter()
@@ -339,7 +350,11 @@ pub fn al_cuaderno(
     if sueltos.is_empty() {
         return Ok(Vec::new());
     }
-    let ficha = almacen::asegurar_guardados(raiz, ahora, aparato)?;
+    let ficha = if a_enviados {
+        pindesk_proyecto::enviados::asegurar(raiz, "", ahora, aparato)?
+    } else {
+        almacen::asegurar_guardados(raiz, ahora, aparato)?
+    };
     let carpeta = almacen::carpeta(raiz, &ficha.id);
     let previos = cuaderno::Cuaderno::leer_de(&carpeta).unwrap_or_default();
     // El numero sigue al ultimo del cuaderno: es el que ordena la
@@ -352,7 +367,8 @@ pub fn al_cuaderno(
             .get(&elemento.identidad)
             .copied()
             .unwrap_or(false);
-        let antes = (!nuevo)
+        // En «Enviados» cada envio es uno mas: no pone al dia nada.
+        let antes = (!nuevo && !a_enviados)
             .then(|| mensaje_que_sustituye(raiz, &indice, elemento))
             .flatten();
         let bytes = std::fs::read(ruta)?;
@@ -397,7 +413,7 @@ pub fn al_cuaderno(
                     m.aparato = elemento.aparato.clone().or(Some(aparato.to_string()));
                 }
                 cuaderno::anadir(&carpeta, &m)?;
-                (Donde::Guardados, ficha.id.clone())
+                (if a_enviados { Donde::Enviados } else { Donde::Guardados }, ficha.id.clone())
             }
         };
         salida.push(Guardado {
@@ -406,6 +422,9 @@ pub fn al_cuaderno(
             chat,
         });
     }
+    if a_enviados {
+        let _ = pindesk_proyecto::enviados::limpiar(raiz, ahora);
+    }
     // La ficha sube en la lista, como con cualquier mensaje nuevo.
     let mut indice = almacen::Indice::leer(raiz);
     if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha.id) {
@@ -413,6 +432,14 @@ pub fn al_cuaderno(
         let _ = indice.guardar(raiz);
     }
     Ok(salida)
+}
+
+/// Si `id` es de este aparato o de otro de su grupo (`Recepcion.deMisAparatos`).
+fn de_mis_aparatos(raiz: &Path, id: &str) -> bool {
+    !id.trim().is_empty()
+        && pindesk_proyecto::identidad::Identidad::leer_o_crear(raiz, "Mac").is_ok_and(|i| {
+            i.codigo.is_some() && (i.yo.id == id || i.miembros.iter().any(|m| m.id == id))
+        })
 }
 
 /// Escribe lo que llega **encima del archivo que ya tenia** ese mensaje, sin
@@ -606,7 +633,7 @@ mod pruebas {
             (elemento_suelto("Fachada"), foto),
             (elemento_suelto("datos.bin"), otro),
         ];
-        al_cuaderno(&raiz, "ZZZZ", &cosas, &ComoNuevo::new(), 5).unwrap();
+        al_cuaderno(&raiz, "ZZZZ", &cosas, &ComoNuevo::new(), 5, false).unwrap();
         let ficha = almacen::asegurar_guardados(&raiz, 0, "ZZZZ").unwrap();
         let mensajes = cuaderno::Cuaderno::leer_de(&almacen::carpeta(&raiz, &ficha.id))
             .unwrap()
@@ -641,7 +668,7 @@ mod pruebas {
         e.aparato = Some("K7Q2".into());
         e.creado = 1_757_000_000_000;
         let hecho =
-            al_cuaderno(&raiz, "ZZZZ", &[(e.clone(), primero)], &ComoNuevo::new(), 5).unwrap();
+            al_cuaderno(&raiz, "ZZZZ", &[(e.clone(), primero)], &ComoNuevo::new(), 5, false).unwrap();
         assert_eq!(hecho[0].donde, Donde::Guardados);
         let ficha = almacen::asegurar_guardados(&raiz, 0, "ZZZZ").unwrap();
         let carpeta = almacen::carpeta(&raiz, &ficha.id);
@@ -655,7 +682,7 @@ mod pruebas {
         let segundo = raiz.join("llegado-2");
         std::fs::write(&segundo, b"%PDF-1.4 v2").unwrap();
         let hecho =
-            al_cuaderno(&raiz, "ZZZZ", &[(e.clone(), segundo)], &ComoNuevo::new(), 6).unwrap();
+            al_cuaderno(&raiz, "ZZZZ", &[(e.clone(), segundo)], &ComoNuevo::new(), 6, false).unwrap();
         assert_eq!(hecho[0].donde, Donde::GuardadosAlDia);
         let mensajes = cuaderno::Cuaderno::leer_de(&carpeta).unwrap().mensajes;
         assert_eq!(mensajes.len(), 1, "la misma burbuja");
@@ -666,7 +693,7 @@ mod pruebas {
         let tercero = raiz.join("llegado-3");
         std::fs::write(&tercero, b"%PDF-1.4 v3").unwrap();
         let nuevo: ComoNuevo = [(e.identidad.clone(), true)].into();
-        let hecho = al_cuaderno(&raiz, "ZZZZ", &[(e, tercero)], &nuevo, 7).unwrap();
+        let hecho = al_cuaderno(&raiz, "ZZZZ", &[(e, tercero)], &nuevo, 7, false).unwrap();
         assert_eq!(hecho[0].donde, Donde::Guardados);
         assert_eq!(
             cuaderno::Cuaderno::leer_de(&carpeta)
@@ -691,6 +718,7 @@ mod pruebas {
             &[(e, roto)],
             &ComoNuevo::new(),
             5,
+            "",
         );
         assert_eq!(g[0].donde, Donde::Carpeta);
         assert!(raiz.join("recibidos/Roto.pindesk").is_file());

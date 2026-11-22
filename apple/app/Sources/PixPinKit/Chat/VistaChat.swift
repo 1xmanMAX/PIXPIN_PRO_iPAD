@@ -306,6 +306,17 @@ public struct VistaChat: View {
     // MARK: La conversacion
 
     private var conversacion: some View {
+        VStack(spacing: 0) {
+            // «Enviados» (Windows 72a39366): cuanto dura lo de aqui.
+            if chat == idDeEnviados() {
+                FranjaDeEnviados(almacen: almacen, chat: chat)
+                Divider()
+            }
+            conversacionDeslizable
+        }
+    }
+
+    private var conversacionDeslizable: some View {
         ScrollViewReader { lector in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6 * f) {
@@ -318,7 +329,11 @@ public struct VistaChat: View {
                         if !buscador.filtrando, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
                             SeparadorDeDia(cuando: m.cuando)
                         }
-                        fila(m).id(m.id)
+                        fila(m)
+                            // Deslizar a la izquierda para responder, como
+                            // Telegram (Windows 9b09dccf, Mac 6366624).
+                            .modifier(DeslizarParaResponder { menu.responder(m) })
+                            .id(m.id)
                     }
                     if !buscador.filtrando, almacen.quedanPosteriores(chat: chat) {
                         ProgressView().frame(maxWidth: .infinity)
@@ -857,7 +872,7 @@ public struct VistaChat: View {
             let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
             Task {
                 let hecho = await Task.detached(priority: .userInitiated) {
-                    Result { try nucleo.crearLevantamiento(chat: chat, desfaseMs: desfase) }
+                    Result { try nucleo.nuevoLevantamiento(chat: chat, desfaseMs: desfase) }
                 }.value
                 guard case let .success(m) = hecho else {
                     menu.avisar(Lengua.t("replanteo-sin-puntos"))
@@ -1156,5 +1171,94 @@ extension ChatAbierto {
         case "MINIAPP": return BurbujaTablaChat.esTabla(m)
         default: return false
         }
+    }
+}
+
+/// **La franja de «Enviados»** (Windows 72a39366, Mac 6366624): «Borrar en
+/// 3 días», «Borrar en 7 días» y «Mantener», con el elegido marcado.
+/// Cambiarla borra al momento lo que ya tocaba, con un aviso de cuántos se
+/// fueron.
+struct FranjaDeEnviados: View {
+    @ObservedObject var almacen: Almacen
+    let chat: String
+    @State private var dias: Int = 7
+    @State private var aviso: String?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Image(systemName: "tray.and.arrow.down").foregroundStyle(.secondary)
+                ForEach([(3, "enviados-borrar-3"), (7, "enviados-borrar-7"), (0, "enviados-mantener")], id: \.0) { d, clave in
+                    Button(Lengua.t(clave)) { poner(d) }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .tint(dias == d ? Color.accentColor : nil)
+                }
+                if let aviso { Text(aviso).font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+        .onAppear {
+            dias = almacen.nucleo.caducidadDeEnviados().map(Int.init) ?? 0
+            // Al abrirlo tambien se limpia lo caducado.
+            let n = almacen.nucleo.limpiarLoCaducadoDeEnviados()
+            if n > 0 {
+                aviso = Lengua.t("enviados-borrados", ["n": n])
+                Task { await almacen.abrir(chat: chat) }
+            }
+        }
+    }
+
+    private func poner(_ d: Int) {
+        let n = (try? almacen.nucleo.ponerCaducidadDeEnviados(dias: d == 0 ? nil : UInt32(d))) ?? 0
+        dias = d
+        aviso = n > 0 ? Lengua.t("enviados-borrados", ["n": n]) : nil
+        if n > 0 { Task { await almacen.abrir(chat: chat) } }
+    }
+}
+
+/// **Deslizar para responder** (Windows 9b09dccf, Mac 6366624, como
+/// Telegram): hacia la izquierda sobre un mensaje lo corre y asoma la
+/// flecha; soltando pasado el umbral (50 puntos, el de
+/// `pindesk_ui::deslizar`) se le contesta; antes, vuelve a su sitio. Si gana
+/// lo vertical, se desplaza como siempre.
+struct DeslizarParaResponder: ViewModifier {
+    let responder: () -> Void
+    static let umbral: CGFloat = 50
+    @State private var corrido: CGFloat = 0
+    @State private var deLado: Bool?
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: -corrido)
+            .overlay(alignment: .trailing) {
+                if corrido > 4 {
+                    let r = min(1, corrido / Self.umbral)
+                    Image(systemName: "arrowshape.turn.up.left.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(Color.accentColor)
+                        .opacity(Double(r))
+                        .scaleEffect(r >= 1 ? 1.15 : 0.85)
+                        .padding(.trailing, 6)
+                        .allowsHitTesting(false)
+                }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14)
+                    .onChanged { v in
+                        if deLado == nil {
+                            deLado = abs(v.translation.width) > abs(v.translation.height) * 1.5
+                        }
+                        guard deLado == true else { return }
+                        corrido = min(max(-v.translation.width, 0), Self.umbral * 1.4)
+                    }
+                    .onEnded { _ in
+                        if deLado == true, corrido >= Self.umbral {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            responder()
+                        }
+                        withAnimation(.spring(duration: 0.25)) { corrido = 0 }
+                        deLado = nil
+                    }
+            )
     }
 }

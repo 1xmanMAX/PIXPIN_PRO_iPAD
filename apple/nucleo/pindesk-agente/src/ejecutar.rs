@@ -304,13 +304,182 @@ impl Agente {
                     .collect();
                 self.varios_archivos(hallados)
             }
-            Eleccion::Ninguno => Hecho::mal(
-                format!(
-                    "no hay ningún archivo en los chats que se llame o trate de «{nombre}»; díselo y pregúntale el nombre (no inventes una ruta)"
-                ),
-                Dicho::con("agente-no-encuentro-archivo", &[("nombre", nombre)]),
-            ),
+            // **Buscar entendiendo** (Android 0.241): «el paper de dipsik»
+            // es «DeepSeek-R1.pdf».
+            Eleccion::Ninguno => self
+                .tolerante(app, &dicho, &archivos, &[], true, pagina, buscar)
+                .unwrap_or_else(|| {
+                    Hecho::mal(
+                        format!(
+                            "no hay ningún archivo en los chats que se llame o trate de «{nombre}»; díselo y pregúntale el nombre (no inventes una ruta)"
+                        ),
+                        Dicho::con("agente-no-encuentro-archivo", &[("nombre", nombre)]),
+                    )
+                }),
         }
+    }
+
+    /// **La busqueda tolerante** (Android `BuscarEnChatsDelAgente`, 0.241)
+    /// cuando lo de siempre no encontro nada: por como suena y sin relleno.
+    /// Con `abrir`, lo claro se abre diciendo lo entendido; lo dudoso se
+    /// ofrece («¿Quisiste decir…?», y «el segundo» lo abre); sin nada
+    /// parecido, lo ultimo de ese tipo y de ese sitio. `None`: ni eso.
+    #[allow(clippy::too_many_arguments)]
+    fn tolerante(
+        &mut self,
+        app: &mut dyn App,
+        consulta: &str,
+        archivos: &[Archivo],
+        chats: &[Chat],
+        abrir: bool,
+        pagina: Option<u32>,
+        buscar: Option<String>,
+    ) -> Option<Hecho> {
+        use crate::busqueda_tolerante::{self as bt, Doc, Veredicto};
+        let mut docs: Vec<Doc> = archivos
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                Doc::archivo(
+                    &format!("a{i}"),
+                    crate::texto::sin_extension(&a.nombre),
+                    &a.nombre,
+                    &a.chat,
+                    a.cuando,
+                )
+            })
+            .collect();
+        docs.extend(chats.iter().enumerate().map(|(i, c)| Doc {
+            id: format!("c{i}"),
+            nombre: c.nombre.clone(),
+            cuando: c.cuando,
+            abrible: true,
+            ..Doc::default()
+        }));
+        let hallado = |d: &Doc| -> Option<Hallado> {
+            let (k, n) = d.id.split_at(1);
+            let i: usize = n.parse().ok()?;
+            match k {
+                "a" => archivos.get(i).cloned().map(Hallado::Archivo),
+                _ => chats.get(i).cloned().map(Hallado::Chat),
+            }
+        };
+        let visto = |h: &Hallado| match h {
+            Hallado::Archivo(a) => de_archivo(a),
+            Hallado::Chat(c) => format!("chat «{}»", c.nombre),
+        };
+        let donde = |h: &Hallado| match h {
+            Hallado::Archivo(a) if !a.chat.is_empty() => a.chat.clone(),
+            Hallado::Archivo(a) => a.tipo().to_string(),
+            Hallado::Chat(_) => "chat".to_string(),
+        };
+        let ofrecer = |s: &mut Agente, l: Vec<Hallado>| -> String {
+            let nombres: Vec<String> = l.iter().map(visto).collect();
+            s.hallados = l;
+            numerada(&nombres)
+        };
+        match bt::decidir(consulta, &docs) {
+            Veredicto::Exacto(c) => {
+                let l: Vec<Hallado> = c.iter().filter_map(|k| hallado(&k.doc)).collect();
+                if l.len() == 1 && abrir {
+                    let h = l.into_iter().next()?;
+                    self.hallados = vec![h.clone()];
+                    return Some(self.abrir_hallado(app, h, pagina, buscar, None));
+                }
+                let lista = ofrecer(self, l);
+                Some(Hecho::falta(
+                    format!(
+                        "Hay varios que encajan: {lista}. Pregúntale cuál (luego abrir_encontrado)."
+                    ),
+                    Dicho::con("agente-varios", &[("lista", &lista)]),
+                ))
+            }
+            Veredicto::Claro { candidato, oido } => {
+                let h = hallado(&candidato.doc)?;
+                self.hallados = vec![h.clone()];
+                // Si lo oido ya es el nombre, sin «Entendi…».
+                let o = crate::fonetico::compacto(&oido);
+                let mismo = !o.is_empty() && crate::fonetico::compacto(h.nombre()).contains(&o);
+                if abrir {
+                    let oido = (!mismo).then_some(oido);
+                    return Some(self.abrir_hallado(app, h, pagina, buscar, oido.as_deref()));
+                }
+                let (n, d) = (h.nombre().to_string(), donde(&h));
+                Some(Hecho::bien(
+                    format!(
+                        "Lo más parecido a «{oido}»: {} (no está escrito igual; ofrécelo, y abrir_encontrado lo abre).",
+                        visto(&h)
+                    ),
+                    Dicho::con(
+                        "agente-entendi-lo-abro",
+                        &[("oido", &oido), ("nombre", &n), ("donde", &d)],
+                    ),
+                ))
+            }
+            Veredicto::Opciones { candidatos, oido } => {
+                let l: Vec<Hallado> = candidatos.iter().filter_map(|k| hallado(&k.doc)).collect();
+                if l.is_empty() {
+                    return None;
+                }
+                let lista = ofrecer(self, l);
+                Some(Hecho::falta(
+                    format!(
+                        "Sin coincidencia exacta para «{oido}». Lo más parecido: {lista}. Ofréceselo («¿Quisiste decir…?») y que elija; luego abrir_encontrado. No digas solo que no está."
+                    ),
+                    Dicho::con(
+                        "agente-quisiste-decir",
+                        &[("oido", &oido), ("lista", &lista)],
+                    ),
+                ))
+            }
+            Veredicto::Nada { recientes, oido } => {
+                // Lo ultimo «de ese tipo y de ese sitio»: sin decir ni tipo ni
+                // sitio, lo ultimo de todo no ayuda y se dice que no esta.
+                let p = bt::pistas(consulta);
+                let l: Vec<Hallado> = recientes.iter().filter_map(hallado).collect();
+                if l.is_empty() || (p.tipo.is_none() && !p.en_guardados) {
+                    return None;
+                }
+                let lista = ofrecer(self, l);
+                Some(Hecho::falta(
+                    format!(
+                        "Nada se parece a «{oido}». Lo último que hay: {lista}. Pregúntale si es alguno (abrir_encontrado)."
+                    ),
+                    Dicho::con("agente-nada-pero", &[("oido", &oido), ("lista", &lista)]),
+                ))
+            }
+        }
+    }
+
+    /// Abre lo hallado; con `oido`, lo dice («Entendi "dipsik": abro…»).
+    fn abrir_hallado(
+        &mut self,
+        app: &mut dyn App,
+        h: Hallado,
+        pagina: Option<u32>,
+        buscar: Option<String>,
+        oido: Option<&str>,
+    ) -> Hecho {
+        let donde = match &h {
+            Hallado::Archivo(a) if !a.chat.is_empty() => a.chat.clone(),
+            Hallado::Archivo(a) => a.tipo().to_string(),
+            Hallado::Chat(_) => "chat".to_string(),
+        };
+        let nombre = h.nombre().to_string();
+        let mut hecho = match h {
+            Hallado::Archivo(a) => Agente::abrir(app, a, pagina, buscar),
+            Hallado::Chat(c) => Agente::abrir_chat_de_verdad(app, c),
+        };
+        if let Some(o) = oido
+            && hecho.ok
+        {
+            hecho.para_el_modelo = format!("{} (lo oído fue «{o}»)", hecho.para_el_modelo);
+            hecho.dicho = Some(Dicho::con(
+                "agente-entendi-abro",
+                &[("oido", o), ("nombre", &nombre), ("donde", &donde)],
+            ));
+        }
+        hecho
     }
 
     fn varios_archivos(&mut self, hallados: Vec<Archivo>) -> Hecho {
@@ -404,6 +573,13 @@ impl Agente {
         }
         puntos.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
         puntos.truncate(ENCONTRADOS);
+        // **Buscar entendiendo** (Android 0.241): «el paper de dipsik en
+        // guardados» no esta escrito asi en ningun sitio.
+        if puntos.is_empty()
+            && let Some(h) = self.tolerante(app, &q, &archivos, &chats, false, None, None)
+        {
+            return h;
+        }
         if puntos.is_empty() {
             return Hecho::bien(
                 format!(

@@ -713,10 +713,16 @@ impl CompartidosEnDisco {
     }
 
     fn leer_sin_cerrojo(&self) -> Vec<ChatCompartido> {
+        // «Enviados» no se comparte con nadie ([`crate::turno::ENVIADOS`],
+        // `Compartidos.crear` de Android): si llegara a la lista, ni se
+        // ofrece a las personas ni sube a la nube.
         std::fs::read_to_string(self.archivo())
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| serde_json::from_str::<Vec<ChatCompartido>>(&t).ok())
             .unwrap_or_default()
+            .into_iter()
+            .filter(|c| !crate::turno::es_local(Some(&c.chat)))
+            .collect()
     }
 
     pub fn leer(&self) -> Vec<ChatCompartido> {
@@ -888,7 +894,7 @@ impl<'a, D: Disco + ?Sized> AccesoDePersona<'a, D> {
     }
 
     pub fn puede(&self, chat: &str) -> bool {
-        self.chats().iter().any(|c| c == chat)
+        !crate::turno::es_local(Some(chat)) && self.chats().iter().any(|c| c == chat)
     }
 
     /// Si `rel` de `chat` lleva a un fichero de otro chat.

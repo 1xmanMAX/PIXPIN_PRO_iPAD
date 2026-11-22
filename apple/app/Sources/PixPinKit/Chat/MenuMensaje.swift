@@ -382,6 +382,21 @@ final class ChatAbierto: ObservableObject {
     func reenviar(_ ids: [String], a destino: String) {
         let almacen = self.almacen
         let chat = self.chat
+        // Desde «Enviados» es «Guardar en un chat» (Windows 6fd05b0f): la
+        // copia se sincroniza y de «Enviados» se quita.
+        if chat == idDeEnviados() {
+            let nucleo = almacen.nucleo
+            let nombre = almacen.chats.first { $0.id == destino }?.nombre ?? ""
+            Task {
+                let n = (try? await Task.detached { try nucleo.guardarDeEnviados(ids: ids, destino: destino) }.value) ?? 0
+                if n > 0 {
+                    eleccion.vaciar()
+                    await almacen.abrir(chat: chat)
+                    avisar(Lengua.t("enviados-guardado", ["chat": nombre]))
+                }
+            }
+            return
+        }
         Task {
             let n = await almacen.reenviar(mensajes: ids, de: chat, a: destino)
             if n > 0 {
@@ -578,18 +593,44 @@ struct MenuDeMensaje<Propias: View>: View {
                     Label("Aligerar el PDF", systemImage: "arrow.down.right.and.arrow.up.left")
                 }
             }
-            // Recordarmelo y Hacer leccion, solo donde tienen sentido (Windows
-            // 12e107b, `opciones_del_mensaje`): a la vista, en «Más» o nada.
+            // Recordarmelo, solo donde tiene sentido (Windows 12e107b,
+            // `opciones_del_mensaje`): a la vista, en «Más» o nada. «Hacer
+            // lección» ya no está en este menú (Windows e5ccd69c, Mac 8905282).
             if m.recuerdaEn != nil {
                 Button { c.olvidar(m) } label: { Label(Lengua.t("chat-recordatorio-quitar"), systemImage: "alarm") }
             } else if m.sitioDeRecordar == .vista {
                 recordar
             }
-            if m.sitioDeLeccion == .vista {
-                leccion
-            }
             // Mis figuras, carpetas de paginas y Anki (`MenuEstudio.swift`).
             EntradasDeEstudio(m: m, c: c)
+            // «Enviados» (Windows 6fd05b0f): guardar en un chat y cuanto dura.
+            if c.chat == idDeEnviados() {
+                Menu {
+                    ForEach(c.otrosChats, id: \.id) { f in
+                        Button { c.reenviar([m.id], a: f.id) } label: {
+                            Label(f.nombre, systemImage: f.esGuardados ? "bookmark" : "folder")
+                        }
+                    }
+                } label: { Label(Lengua.t("enviados-guardar-en-chat"), systemImage: "tray.and.arrow.up") }
+                Menu {
+                    ForEach([(3, "enviados-borrar-3"), (7, "enviados-borrar-7"), (0, "enviados-mantener")], id: \.0) { d, clave in
+                        Button {
+                            let nucleo = c.almacen.nucleo
+                            let n = (try? nucleo.ponerCaducidadDeEnviados(dias: d == 0 ? nil : UInt32(d))) ?? 0
+                            if n > 0 {
+                                c.avisar(Lengua.t("enviados-borrados", ["n": n]))
+                                Task { await c.almacen.abrir(chat: c.chat) }
+                            }
+                        } label: {
+                            if (c.almacen.nucleo.caducidadDeEnviados().map(Int.init) ?? 0) == d {
+                                Label(Lengua.t(clave), systemImage: "checkmark")
+                            } else {
+                                Text(Lengua.t(clave))
+                            }
+                        }
+                    }
+                } label: { Label(Lengua.t("enviados-caducidad"), systemImage: "clock.arrow.circlepath") }
+            }
         }
 
         // ── «Más»: lo que se usa poco ──
@@ -603,9 +644,6 @@ struct MenuDeMensaje<Propias: View>: View {
                 }
                 if m.recuerdaEn == nil, m.sitioDeRecordar == .mas {
                     recordar
-                }
-                if m.sitioDeLeccion == .mas {
-                    leccion
                 }
                 if m.enBuzon {
                     Button { c.cambiar([m.id], .rescatar, aviso: "Guardado") } label: {
@@ -650,16 +688,15 @@ extension MenuDeMensaje {
             ForEach(AtajosDeHora.atajos(ahora: Date()), id: \.titulo) { h in
                 Button { c.recordar(m, en: h.cuando) } label: { Label(h.titulo, systemImage: "alarm") }
             }
+            // La hoja propia de dia y hora (Windows fee52fc5).
+            Button {
+                let titulo = Lengua.t(m.clase == "VOZ" ? "fecha-titulo-llamada" : "fecha-titulo-recordar")
+                let c = self.c, m = self.m
+                HojaDeFecha.pedir(titulo: titulo) { c.recordar(m, en: $0) }
+            } label: { Label(Lengua.t("fecha-elegir"), systemImage: "calendar") }
             Button { c.escritura = .hora(m) } label: { Label(Lengua.t("chat-recordar-hora"), systemImage: "pencil") }
         } label: {
             Label(Lengua.t("chat-recordar"), systemImage: "alarm")
-        }
-    }
-
-    /// «Hacer lección» (por el gancho de Lecciones).
-    @ViewBuilder var leccion: some View {
-        if let hacer = GanchosChat.hacerLeccion {
-            Button { hacer(c.chat, m, c.almacen) } label: { Label(Lengua.t("chat-hacer-leccion"), systemImage: "lightbulb") }
         }
     }
 }
@@ -669,12 +706,6 @@ extension MensajeChat {
     /// tipo de mensaje no tiene sentido (un PDF, una cancion, una clase...).
     /// Sin el tipo (un mensaje hecho a mano en las pruebas), a la vista.
     var sitioDeRecordar: SitioEnElMenu? { tipo == nil ? .vista : menuRecordar }
-
-    /// Donde va «Hacer lección», o `nil` si de este mensaje no sale una.
-    var sitioDeLeccion: SitioEnElMenu? {
-        if tipo == nil { return esLeccion || clase == "ARCHIVO" ? nil : .vista }
-        return esLeccion ? nil : menuLeccion
-    }
 }
 
 // MARK: - La hoja de escribir una linea

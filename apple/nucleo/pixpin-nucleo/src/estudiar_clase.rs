@@ -209,6 +209,67 @@ pub struct ClaseParaEstudiar {
     pub senales: Vec<SenalDeClase>,
     /// El texto con las senales en su minuto.
     pub filas: Vec<FilaDeClase>,
+    /// **Palabra a palabra** (Windows 2cb2ddee, `PalabrasAlSonar` del
+    /// movil): las de cada linea de `lineas`, en el mismo orden, casadas con
+    /// `<audio>.palabras.json`. Vacio sin ese fichero (notas de antes): se
+    /// sigue por parrafos y no se pinta una precision que no hay.
+    pub palabras: Vec<PalabrasDeLinea>,
+}
+
+/// Las palabras de una linea de la clase.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PalabrasDeLinea {
+    pub palabras: Vec<PalabraQueSuena>,
+}
+
+/// Una palabra con su sitio en el texto de la linea (en unidades UTF-16,
+/// las de `NSString`) y cuando suena.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PalabraQueSuena {
+    pub inicio: u32,
+    pub fin: u32,
+    pub desde_ms: i64,
+    pub hasta_ms: i64,
+}
+
+/// Las palabras de cada linea, si hay `.palabras.json` junto al audio.
+fn palabras_de_las_lineas(audio: Option<&str>, lineas: &[LineaDeClase]) -> Vec<PalabrasDeLinea> {
+    use pindesk_voz::palabras as pal;
+    let Some(g) = audio.and_then(|a| pal::leer(std::path::Path::new(a))) else {
+        return Vec::new();
+    };
+    let parrafos: Vec<(Option<i64>, &str)> = lineas.iter().map(|l| (l.ms, l.texto.as_str())).collect();
+    pal::de_los_parrafos(&parrafos, &g.palabras)
+        .into_iter()
+        .zip(lineas)
+        .map(|(ps, l)| PalabrasDeLinea {
+            palabras: ps
+                .into_iter()
+                .map(|p| PalabraQueSuena {
+                    inicio: pal::utf16_de(&l.texto, p.inicio) as u32,
+                    fin: pal::utf16_de(&l.texto, p.fin) as u32,
+                    desde_ms: p.desde_ms,
+                    hasta_ms: p.hasta_ms,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// **Que palabra de una linea suena en `ms`** (`suena_en` de
+/// `pindesk_voz::palabras`, con su holgura), o `None`.
+#[uniffi::export]
+pub fn palabra_que_suena(palabras: Vec<PalabraQueSuena>, ms: i64) -> Option<u32> {
+    let en: Vec<pindesk_voz::palabras::EnElTexto> = palabras
+        .iter()
+        .map(|p| pindesk_voz::palabras::EnElTexto {
+            inicio: p.inicio as usize,
+            fin: p.fin as usize,
+            desde_ms: p.desde_ms,
+            hasta_ms: p.hasta_ms,
+        })
+        .collect();
+    pindesk_voz::palabras::suena_en(&en, ms).map(|i| i as u32)
 }
 
 /// El milisegundo de un `[1:23] texto` y el texto sin la marca
@@ -429,6 +490,8 @@ impl Nucleo {
                 .collect();
         let senales = senales_de(voz);
         let filas = filas_de(&lineas, &senales);
+        let audio = ruta_de(voz);
+        let palabras = palabras_de_las_lineas(audio.as_deref(), &lineas);
         Ok(ClaseParaEstudiar {
             chat: chat.to_string(),
             id: voz.id.clone(),
@@ -438,12 +501,13 @@ impl Nucleo {
                 voz.nombre.trim_end_matches(".m4a").to_string()
             },
             duracion_ms: voz.duracion_ms.max(0),
-            audio: ruta_de(voz),
+            audio,
             video,
             capturas,
             lineas,
             senales,
             filas,
+            palabras,
         })
     }
 
@@ -1224,5 +1288,42 @@ mod pruebas {
         assert!(encuadre_paso() > 1.0);
         assert_eq!(clase_posicion_a_la_vista(27_000, Some(4_000)), 4_000);
         assert_eq!(clase_posicion_a_la_vista(27_000, None), 27_000);
+    }
+
+    /// Palabra a palabra (Windows 2cb2ddee): con `.palabras.json` cada
+    /// linea lleva las suyas (en UTF-16, la tilde cuenta una) y se sabe la
+    /// que suena; sin el fichero, nada.
+    #[test]
+    fn cada_linea_lleva_sus_palabras_y_se_sabe_la_que_suena() {
+        use pindesk_voz::palabras::{self as pal, Guardadas, Palabra};
+        let dir = std::env::temp_dir().join(format!("pixpin-palabras-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let audio = dir.join("clase.m4a");
+        std::fs::write(&audio, b"m4a").unwrap();
+        let lineas = vec![
+            LineaDeClase { ms: Some(0), texto: "Hola qué tal".into() },
+            LineaDeClase { ms: None, texto: String::new() },
+            LineaDeClase { ms: Some(2_000), texto: "abre el PDF".into() },
+        ];
+        let a = audio.display().to_string();
+        // Caso negativo: sin el fichero de palabras, nada.
+        assert!(palabras_de_las_lineas(Some(&a), &lineas).is_empty());
+        let p = |d, h, t: &str| Palabra { desde_ms: d, hasta_ms: h, texto: t.into(), conf: None };
+        let g = Guardadas {
+            palabras: vec![p(0, 400, "hola"), p(450, 700, "qué"), p(800, 1_200, "tal"), p(2_000, 2_300, "abre"), p(2_350, 2_450, "el"), p(2_500, 3_000, "PDF")],
+            aproximadas: false,
+            motor: "vosk".into(),
+        };
+        pal::guardar(&audio, Some(&g)).unwrap();
+        let v = palabras_de_las_lineas(Some(&a), &lineas);
+        assert_eq!(v.len(), 3);
+        assert_eq!(v[0].palabras.len(), 3);
+        assert!(v[1].palabras.is_empty());
+        // «tal» empieza en la letra 9 contando la «é» como una.
+        assert_eq!((v[0].palabras[2].inicio, v[0].palabras[2].fin), (9, 12));
+        assert_eq!(palabra_que_suena(v[2].palabras.clone(), 2_400), Some(1));
+        assert_eq!(palabra_que_suena(v[0].palabras.clone(), 50_000), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

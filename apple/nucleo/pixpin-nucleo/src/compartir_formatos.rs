@@ -386,6 +386,8 @@ mod pruebas {
             ms: None,
             adjunto: false,
             esquina: String::new(),
+            apertura: crate::carpetas::AperturaDePieza::Visor,
+            otro_chat: None,
         }
     }
 

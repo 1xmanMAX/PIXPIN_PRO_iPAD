@@ -354,6 +354,7 @@ public func textoDeRecibido(_ cosas: [RecibidoEnvio], de: String = "") -> String
         case "proyecto_al_dia": "«\(c.nombre)» puesto al día"
         case "guardados_al_dia": "«\(c.nombre)» puesto al día en Mensajes guardados"
         case "guardados": "\(c.nombre): en «Mensajes guardados»"
+        case "enviados": "\(c.nombre): en «Enviados» (solo en este \(esteAparato))"
         case "carpeta": "\(c.nombre): solo en la carpeta «recibidos»"
         default: "\(c.nombre): en la lista de proyectos"
         }

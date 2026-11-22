@@ -135,10 +135,31 @@ fn conectado<T>(
     como: Como<'_>,
     uso: impl FnOnce(&mut Sesion<'_, DiscoAndroid, CortaTras>) -> Resultado<T>,
 ) -> Resultado<T> {
-    let escucha = TcpListener::bind(("127.0.0.1", 0))?;
-    let puerto = escucha.local_addr()?.port();
+    conectado_oyendo(desde, hacia, unirme, codigo, reloj, como, uso).0
+}
+
+/// [conectado], y lo que oyo quien responde: cada peticion tras el `hola`
+/// (`t` y `chat`), en orden.
+fn conectado_oyendo<T>(
+    desde: &DiscoAndroid,
+    hacia: &DiscoAndroid,
+    unirme: bool,
+    codigo: Option<&str>,
+    reloj: &Reloj,
+    como: Como<'_>,
+    uso: impl FnOnce(&mut Sesion<'_, DiscoAndroid, CortaTras>) -> Resultado<T>,
+) -> (Resultado<T>, Vec<String>) {
+    let escucha = match TcpListener::bind(("127.0.0.1", 0)) {
+        Ok(e) => e,
+        Err(e) => return (Err(e.into()), Vec::new()),
+    };
+    let puerto = match escucha.local_addr() {
+        Ok(d) => d.port(),
+        Err(e) => return (Err(e.into()), Vec::new()),
+    };
     std::thread::scope(|hilos| {
-        hilos.spawn(|| {
+        let oyente = hilos.spawn(|| {
+            protocolo::oido::escuchar();
             if let Ok((flujo, _)) = escucha.accept() {
                 let flujo = CortaTras {
                     dentro: flujo,
@@ -154,28 +175,36 @@ fn conectado<T>(
                 };
                 let _ = r.atender_con(flujo, [7u8; 32], None, como.caps_responde);
             }
+            protocolo::oido::lo_oido()
         });
-        let flujo = CortaTras {
-            dentro: TcpStream::connect(("127.0.0.1", puerto))?,
-            quedan: como.cortar_dirige_tras,
-        };
-        let mut s = Sesion::conectar_con(
-            flujo,
-            desde,
-            unirme,
-            codigo,
-            || reloj.ahora(),
-            0,
-            [3u8; 32],
-            como.caps_dirige,
-        )?;
-        let r = uso(&mut s);
-        // Cortada, sin despedirse: el socket se cierra al soltar la sesion.
-        match &r {
-            Ok(_) => s.adios(),
-            Err(_) => s.soltar(),
+        let r = (|| {
+            let flujo = CortaTras {
+                dentro: TcpStream::connect(("127.0.0.1", puerto))?,
+                quedan: como.cortar_dirige_tras,
+            };
+            let mut s = Sesion::conectar_con(
+                flujo,
+                desde,
+                unirme,
+                codigo,
+                || reloj.ahora(),
+                0,
+                [3u8; 32],
+                como.caps_dirige,
+            )?;
+            let r = uso(&mut s);
+            // Cortada, sin despedirse: el socket se cierra al soltar la sesion.
+            match &r {
+                Ok(_) => s.adios(),
+                Err(_) => s.soltar(),
+            }
+            r
+        })();
+        if r.is_err() {
+            // Que la escucha no se quede esperando a quien no llego.
+            let _ = TcpStream::connect(("127.0.0.1", puerto));
         }
-        r
+        (r, oyente.join().unwrap_or_default())
     })
 }
 
@@ -1096,4 +1125,261 @@ fn lo_que_no_se_conoce_se_contesta_con_un_error_y_la_conversacion_sigue() {
         })
         .unwrap();
     }
+}
+
+// ------------------------------------------------------------ los vectores de la guia (§7)
+
+fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
+/// Lo que se pide a mano, tal cual por el cable: el JSON de la respuesta
+/// en texto.
+fn pedir_crudo(s: &mut Sesion<'_, DiscoAndroid, CortaTras>, json: &str) -> Resultado<String> {
+    let c = s.canal_de_prueba();
+    c.mandar(crate::canal::Tipo::Json, json.as_bytes())?;
+    let (tipo, datos) = c.recibir()?;
+    assert_eq!(tipo, crate::canal::Tipo::Json);
+    Ok(String::from_utf8(datos).unwrap())
+}
+
+#[test]
+fn vector_7_2_entre_dos_con_diario_la_vuelta_sin_cambios_es_una_sola_pregunta() {
+    // §7.2: los dos dicen `diario1`; tras el `hola`, `novedades` y nada mas
+    // por los chats quietos (lo del aparato entero, el catalogo y las
+    // lapidas, va como siempre), y `adios`.
+    let p = montar("vector-7-2");
+    tres_chats_al_dia(&p);
+    let (v, oido) = conectado_oyendo(
+        &p.tel,
+        &p.tab,
+        false,
+        None,
+        &p.reloj,
+        Como::default(),
+        |s| {
+            let mut hecho = Hecho::default();
+            crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {})?;
+            Ok(hecho)
+        },
+    );
+    assert_eq!(v.unwrap().quietos, 3);
+    // Ni una peticion de un chat: todas son del aparato entero (catalogo,
+    // lapidas, las listas de compartidos) y una sola `novedades`.
+    assert!(!oido.iter().any(|t| t.contains(' ')), "{oido:?}");
+    assert_eq!(
+        oido.iter().filter(|t| *t == "novedades").count(),
+        1,
+        "{oido:?}"
+    );
+    assert_eq!(oido.last().map(String::as_str), Some("adios"));
+    for t in &oido {
+        assert!(
+            ["catalogo", "lapidas", "novedades", "compartidos", "adios"].contains(&t.as_str()),
+            "{oido:?}"
+        );
+    }
+    // Y la respuesta a `novedades`, con el nombre de Android.
+    conectado(
+        &p.tel,
+        &p.tab,
+        false,
+        None,
+        &p.reloj,
+        Como::default(),
+        |s| {
+            let r = pedir_crudo(s, r#"{"t":"novedades"}"#)?;
+            let v: serde_json::Value = serde_json::from_str(&r).unwrap();
+            let mut quietos: Vec<&str> = v["quietos"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_str().unwrap())
+                .collect();
+            quietos.sort();
+            assert_eq!(quietos, [GENERAL, "p1", "p2"], "{r}");
+            Ok(())
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn vector_7_3_con_un_pc_de_hoy_el_chat_quieto_solo_pide_inventario_y_archivos() {
+    // §7.3: el otro no dice capacidades. Por cada chat quieto, `inventario`
+    // y `archivos`; la huella y el sello son los del cursor, asi que nada
+    // mas (ni `mensajes`, ni `aplicar`, ni `base`).
+    let p = montar("vector-7-3");
+    p.emparejar();
+    proyecto(&p.tel, "p1", "Uno");
+    mensaje(&p.tel, &p.reloj, nota("g1", "hola"));
+    mensaje(
+        &p.tel,
+        &p.reloj,
+        Nuevo {
+            proyecto: Some("p1"),
+            ..nota("a1", "en uno")
+        },
+    );
+    let de_hoy = Como {
+        caps_responde: &[],
+        ..Como::default()
+    };
+    p.vuelta_de(&p.tel, &p.tab, de_hoy).unwrap();
+    let (v, oido) = conectado_oyendo(&p.tel, &p.tab, false, None, &p.reloj, de_hoy, |s| {
+        let mut hecho = Hecho::default();
+        crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {})?;
+        Ok(hecho)
+    });
+    assert_eq!(v.unwrap().quietos, 2);
+    let por_chat: Vec<&String> = oido.iter().filter(|t| t.contains(' ')).collect();
+    let mut esperado = vec![
+        format!("inventario {GENERAL}"),
+        format!("archivos {GENERAL}"),
+        "inventario p1".to_string(),
+        "archivos p1".to_string(),
+    ];
+    let mut oidos: Vec<String> = por_chat.iter().map(|t| t.to_string()).collect();
+    esperado.sort();
+    oidos.sort();
+    assert_eq!(oidos, esperado, "{oido:?}");
+    assert!(!oido.iter().any(|t| t == "novedades"), "{oido:?}");
+}
+
+/// Un archivo de 4 MiB en la tableta, nombrado por un mensaje de la
+/// general: lo que piden los vectores de reanudar.
+fn obra_de_cuatro_megas(p: &Par, d: &DiscoAndroid, rel: &str, id: &str) -> Vec<u8> {
+    let datos = binario(d, rel, 4 << 20, 5);
+    mensaje(
+        d,
+        &p.reloj,
+        Nuevo {
+            clase: "ARCHIVO",
+            ruta: Some(d.absoluta(rel)),
+            ..nota(id, "")
+        },
+    );
+    datos
+}
+
+#[test]
+fn vector_7_4_reanudar_al_traer_manda_solo_lo_que_falta_y_su_resumen() {
+    let p = montar("vector-7-4");
+    p.emparejar();
+    let datos = obra_de_cuatro_megas(&p, &p.tab, "guardados/clase.mp4", "c1");
+    conectado(
+        &p.tel,
+        &p.tab,
+        false,
+        None,
+        &p.reloj,
+        Como::default(),
+        |s| {
+            let r = pedir_crudo(
+                s,
+                r#"{"t":"dame","chat":"general","ruta":"guardados/clase.mp4","desdeByte":2097152}"#,
+            )?;
+            assert_eq!(r, r#"{"bytes":2097152,"desdeByte":2097152}"#);
+            let c = s.canal_de_prueba();
+            let mut llegado = Vec::new();
+            while llegado.len() < 2 << 20 {
+                let (tipo, trozo) = c.recibir()?;
+                assert_eq!(tipo, crate::canal::Tipo::Trozo);
+                llegado.extend(trozo);
+            }
+            assert_eq!(llegado, datos[2 << 20..]);
+            let (tipo, cola) = c.recibir()?;
+            assert_eq!(tipo, crate::canal::Tipo::Json);
+            let cola: serde_json::Value = serde_json::from_slice(&cola).unwrap();
+            assert_eq!(cola["resumen"], sha256_hex(&datos[2 << 20..]));
+            // Lo de quien recibe: parcial + esto = el entero, con el resumen del
+            // inventario.
+            let mut entero = datos[..2 << 20].to_vec();
+            entero.extend(llegado);
+            assert_eq!(sha256_hex(&entero), sha256_hex(&datos));
+            Ok(())
+        },
+    )
+    .unwrap();
+    // Sin `reanudar1` en los dos, `desdeByte` no vale: el entero.
+    let sin = Como {
+        caps_responde: &[crate::DIARIO],
+        ..Como::default()
+    };
+    conectado(&p.tel, &p.tab, false, None, &p.reloj, sin, |s| {
+        let r = pedir_crudo(
+            s,
+            r#"{"t":"dame","chat":"general","ruta":"guardados/clase.mp4","desdeByte":2097152}"#,
+        )?;
+        assert_eq!(r, r#"{"bytes":4194304}"#);
+        s.soltar();
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn vector_7_5_reanudar_al_mandar_dice_desde_donde_y_comprueba_el_entero() {
+    let p = montar("vector-7-5");
+    p.emparejar();
+    let rel = "guardados/obra.mp4";
+    let datos = binario(&p.tel, rel, 4 << 20, 6);
+    let resumen = sha256_hex(&datos);
+    // Lo llegado de una vuelta cortada: el primer MiB, con su ficha.
+    let destino = p.tab.raiz().join(rel);
+    std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+    std::fs::write(
+        p.tab.raiz().join(format!("{rel}.parcial")),
+        &datos[..1 << 20],
+    )
+    .unwrap();
+    std::fs::write(
+        p.tab.raiz().join(format!("{rel}.parcial.json")),
+        json!({"resumen": resumen, "largo": 4 << 20, "cuando": p.reloj.ahora()}).to_string(),
+    )
+    .unwrap();
+    conectado(&p.tel, &p.tab, false, None, &p.reloj, Como::default(), |s| {
+        let peticion = format!(
+            r#"{{"t":"pon","chat":"general","ruta":"{rel}","bytes":4194304,"resumen":"{resumen}","reanudar":true}}"#
+        );
+        let r = pedir_crudo(s, &peticion)?;
+        assert_eq!(r, r#"{"desdeByte":1048576}"#);
+        let c = s.canal_de_prueba();
+        for trozo in datos[1 << 20..].chunks(crate::canal::TOPE_DE_TRAMO) {
+            c.mandar(crate::canal::Tipo::Trozo, trozo)?;
+        }
+        let cola = json!({"resumen": sha256_hex(&datos[1 << 20..])}).to_string();
+        c.mandar(crate::canal::Tipo::Json, cola.as_bytes())?;
+        let (_, r) = c.recibir()?;
+        assert_eq!(String::from_utf8(r).unwrap(), "{}");
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(std::fs::read(&destino).unwrap(), datos);
+    assert!(!p.tab.raiz().join(format!("{rel}.parcial")).exists());
+    // Con otro entero prometido (el resumen no cuadra al acabar), «saltado»
+    // y nada en su sitio.
+    let otro = p.tab.raiz().join("guardados/otra.mp4");
+    conectado(&p.tel, &p.tab, false, None, &p.reloj, Como::default(), |s| {
+        let falso = "0".repeat(64);
+        let peticion = format!(
+            r#"{{"t":"pon","chat":"general","ruta":"guardados/otra.mp4","bytes":2097152,"resumen":"{falso}","reanudar":true}}"#
+        );
+        assert_eq!(pedir_crudo(s, &peticion)?, "{}", "nada llegado: desde 0");
+        let c = s.canal_de_prueba();
+        for trozo in datos[..2 << 20].chunks(crate::canal::TOPE_DE_TRAMO) {
+            c.mandar(crate::canal::Tipo::Trozo, trozo)?;
+        }
+        let cola = json!({"resumen": sha256_hex(&datos[..2 << 20])}).to_string();
+        c.mandar(crate::canal::Tipo::Json, cola.as_bytes())?;
+        let (_, r) = c.recibir()?;
+        assert_eq!(String::from_utf8(r).unwrap(), r#"{"saltado":true}"#);
+        Ok(())
+    })
+    .unwrap();
+    assert!(!otro.exists());
 }

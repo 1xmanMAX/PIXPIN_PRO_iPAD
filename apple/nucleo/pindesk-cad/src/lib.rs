@@ -16,6 +16,9 @@
 // `!(x > 0.0)` va a proposito en todo el crate: tambien descarta NaN. Lo
 // avisa un Clippy nuevo; el codigo es el de Windows, tal cual.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
+
+/// Acercar el plano sin vaiven: la rueda, el pellizco y la camara suave.
+pub mod acercar;
 pub mod anotado;
 /// Cuanto se pinta mientras se mueve el plano (como Android).
 pub mod calidad;
@@ -52,6 +55,9 @@ pub mod modelo3d;
 pub mod orbita;
 /// La ortofoto del plano: buscarla, leerla reducida y colocarla.
 pub mod ortofoto;
+/// Las otras vistas y laminas del mismo modelo (un Revit) desde el visor de
+/// planos.
+pub mod otras_vistas;
 /// Las presentaciones del plano (espacio papel con sus ventanas graficas),
 /// Android 0.237.
 pub mod presentaciones;

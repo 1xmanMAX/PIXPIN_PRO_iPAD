@@ -291,6 +291,11 @@ pub fn idioma_de(pedido: &str) -> &'static str {
 /// **Si es «tradúceme esta página»**: corto, sin otra orden detras, y de lo
 /// que se ve (la pagina, la pantalla, esto).
 pub fn es_traducir_pagina(pedido: &str) -> bool {
+    // «Tradúceme esta sección», «translate this highlighted part»: solo un
+    // trozo, no la pagina (Android 0.241, `texto_acotado`).
+    if crate::secciones::pide_un_trozo(pedido) {
+        return false;
+    }
     let n = normalizar(pedido.trim());
     if n.chars().count() > 90
         || n.contains("y luego")

@@ -8,9 +8,18 @@
 //! - Arrastrar (izquierdo o central): mover el plano. Ctrl + arrastrar, o el
 //!   asa de la barra: mover la ventana.
 //! - Doble clic: el plano entero (o, acotando, terminar la medida).
-//! - Clic derecho: un menu (todo, tema, acotar, encima, cerrar).
-//! - Teclas: Esc (acotando: deja la medida; si no, cierra), F o Inicio
-//!   todo, B tema, M acotar, T encima, flechas, + y −.
+//! - Clic derecho: un menu (todo, tema, acotar, encima, cerrar); el mismo
+//!   cuelga del ⋮ de la barra (21-nov-2026), asi que nada queda solo ahi.
+//! - Teclas: Esc (deja primero lo que se hace: la medida, acotar, los
+//!   marcos, anotar; sin nada de eso, cierra), F o Inicio todo, B tema,
+//!   D acotar, T encima, flechas, + y −; F11 pantalla completa (y Esc, la
+//!   primera vez, sale de ella). Las de todos los visores ([`Unificada`]):
+//!   I los marcos, Supr el ultimo marco, Ctrl+P imprimir, M o Ctrl+M un
+//!   marcador, A anotar.
+//! - La barra, como la de los demas visores: el tipo y el nombre del
+//!   archivo a la izquierda; lo principal a la vista (acotar, 3D, letras,
+//!   preguntar, exportar) y el ⋮; pantalla completa, el pin y cerrar al
+//!   final.
 //!
 //! No se dibuja nada si nada cambia: en reposo no gasta.
 
@@ -504,8 +513,21 @@ pub use crate::enganche::{Enganches, medida, sufijo};
 
 // ------------------------------------------------------------------ pintar
 
-const BOTONES: [&str; 8] = [
-    "asa", "tema", "acotar", "marcos", "anotar", "tres", "letras", "fijar",
+/// **La barra, en el orden de la de los demas visores** (la del lector como
+/// pin): el asa, el nombre con el recuadro de su tipo, los botones propios
+/// y, a la derecha, el tema, pantalla completa, el pin y cerrar. El lapiz y
+/// el marco para imprimir van en el riel de la derecha ([`riel`]), como en
+/// los lectores de PDF y Word.
+///
+/// **Lo principal a la vista y lo demas en el ⋮** (21-nov-2026, el dueño:
+/// «en los visores, que se parezcan mas a Android: los botones de las
+/// funciones principales deben aparecer claramente; las funciones menos
+/// usadas se ocultan como en Android, pero siguen ahi»): el ⋮ («mas») es el
+/// ultimo de los propios y abre el mismo menu del clic derecho, asi que nada
+/// queda solo en el clic derecho. Preguntar y exportar, a la vista como en
+/// la pastilla del plano de Android, van si la app los da ([`con_boton`]).
+const BOTONES: [&str; 10] = [
+    "asa", "nombre", "acotar", "tres", "letras", "mas", "tema", "pantalla", "fijar", "cerrar",
 ];
 pub(crate) const ALTO_BARRA: f64 = 48.0;
 
@@ -513,10 +535,25 @@ pub(crate) const ALTO_BARRA: f64 = 48.0;
 /// fichero de fuera, que no es de ningun chat): antes de luna/sol, como en
 /// la barra de los lectores (`lector_pin`).
 pub(crate) fn con_guardar(botones: &[&'static str], si: bool) -> Vec<&'static str> {
-    let mut v = botones.to_vec();
+    con_boton(botones.to_vec(), "guardar", si)
+}
+
+/// **Un boton propio mas, si `si`**: al final de los propios, justo antes
+/// del ⋮ (o, sin el, antes de luna/sol), que siempre es el ultimo de ellos
+/// como en la pastilla de Android (21-nov-2026).
+pub(crate) fn con_boton(
+    botones: Vec<&'static str>,
+    boton: &'static str,
+    si: bool,
+) -> Vec<&'static str> {
+    let mut v = botones;
     if si {
-        let i = v.iter().position(|b| *b == "tema").unwrap_or(v.len());
-        v.insert(i, "guardar");
+        let i = v
+            .iter()
+            .position(|b| *b == "mas")
+            .or_else(|| v.iter().position(|b| *b == "tema"))
+            .unwrap_or(v.len());
+        v.insert(i, boton);
     }
     v
 }
@@ -524,12 +561,7 @@ pub(crate) fn con_guardar(botones: &[&'static str], si: bool) -> Vec<&'static st
 /// **Los botones de la barra con «En línea / Sin conexión»** si lo abierto
 /// es de un chat de la nube: antes de luna/sol, junto a «Guardar».
 pub(crate) fn con_nube(botones: Vec<&'static str>, si: bool) -> Vec<&'static str> {
-    let mut v = botones;
-    if si {
-        let i = v.iter().position(|b| *b == "tema").unwrap_or(v.len());
-        v.insert(i, "nube");
-    }
-    v
+    con_boton(botones, "nube", si)
 }
 
 /// **«En línea / Sin conexión»** de un documento de un chat de la nube
@@ -1119,6 +1151,9 @@ pub(crate) fn tecla_de_boton(boton: &str) -> Option<&'static str> {
         "pantalla" => "F11",
         "fijar" => "T",
         "cerrar" => "Esc",
+        "exportar" => "Ctrl+E",
+        "aristas" => "E",
+        "planta" => "P",
         _ => return None,
     })
 }
@@ -1143,6 +1178,15 @@ pub struct NombresDeBotones {
     pub guardar: String,
     /// «En línea / Sin conexión» en un chat de la nube.
     pub nube: String,
+    /// El ⋮: «Más opciones» (21-nov-2026).
+    pub mas: String,
+    /// Exportar, a la vista (antes solo en el clic derecho y con Ctrl+E).
+    pub exportar: String,
+    /// Preguntar al asistente por una zona del plano.
+    pub preguntar: String,
+    /// Las aristas y la vista en planta del modelo 3D.
+    pub aristas: String,
+    pub planta: String,
 }
 
 impl Default for NombresDeBotones {
@@ -1163,6 +1207,11 @@ impl Default for NombresDeBotones {
             cerrar: "Cerrar".into(),
             guardar: "Guardar en un chat".into(),
             nube: "En línea / Sin conexión".into(),
+            mas: "Más opciones".into(),
+            exportar: "Exportar".into(),
+            preguntar: "Preguntar al asistente".into(),
+            aristas: "Aristas".into(),
+            planta: "Vista en planta".into(),
         }
     }
 }
@@ -1185,6 +1234,11 @@ impl NombresDeBotones {
             cerrar: "Close".into(),
             guardar: "Save to a chat".into(),
             nube: "Online / Offline".into(),
+            mas: "More options".into(),
+            exportar: "Export".into(),
+            preguntar: "Ask the assistant".into(),
+            aristas: "Edges".into(),
+            planta: "Plan view".into(),
         }
     }
 
@@ -1207,6 +1261,11 @@ impl NombresDeBotones {
             "cerrar" => &self.cerrar,
             "guardar" => &self.guardar,
             "nube" => &self.nube,
+            "mas" => &self.mas,
+            "exportar" => &self.exportar,
+            "preguntar" => &self.preguntar,
+            "aristas" => &self.aristas,
+            "planta" => &self.planta,
             _ => return None,
         };
         Some(match tecla_de_boton(boton) {
@@ -1778,10 +1837,58 @@ fn menu(
         &crate::ventana_civil::TextosCivil,
     )>,
     presentaciones: Option<(&Presentaciones, &[String])>,
+    otras: Option<&crate::otras_vistas::OtrasVistas>,
+    donde: Option<POINT>,
 ) {
     // SAFETY: menu propio que se destruye antes de salir; cadenas vivas.
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return };
+        // **Las otras vistas del modelo** (un Revit), arriba: un submenu por
+        // clase, con la que se ve marcada.
+        if let Some(o) = otras.filter(|o| crate::otras_vistas::cuantas(&o.grupos) > 0)
+            && let Ok(sm) = CreatePopupMenu()
+        {
+            let ancho = |t: &str| -> Vec<u16> {
+                t.replace('&', "&&")
+                    .encode_utf16()
+                    .chain(std::iter::once(0))
+                    .collect()
+            };
+            for (g, (clase, vistas)) in o.grupos.iter().enumerate() {
+                let Ok(gm) = CreatePopupMenu() else { continue };
+                let mut puestas = 0;
+                for (j, nombre) in vistas.iter().enumerate() {
+                    let k = crate::otras_vistas::plana(&o.grupos, g, j);
+                    let Some(id) = crate::otras_vistas::orden(k) else {
+                        break;
+                    };
+                    let f = if Some(k) == o.actual {
+                        MF_STRING | MF_CHECKED
+                    } else {
+                        MF_STRING
+                    };
+                    let v = ancho(nombre);
+                    let _ = AppendMenuW(gm, f, id as usize, PCWSTR(v.as_ptr()));
+                    puestas += 1;
+                }
+                if puestas == 0 {
+                    let _ = DestroyMenu(gm);
+                    continue;
+                }
+                let v = ancho(&format!("{clase} ({puestas})"));
+                let _ = AppendMenuW(sm, MF_POPUP, gm.0 as usize, PCWSTR(v.as_ptr()));
+            }
+            let rotulo = match o
+                .actual
+                .and_then(|k| crate::otras_vistas::nombre(&o.grupos, k))
+            {
+                Some(n) => format!("{} — {n}", o.rotulo),
+                None => o.rotulo.clone(),
+            };
+            let v = ancho(&rotulo);
+            let _ = AppendMenuW(m, MF_POPUP, sm.0 as usize, PCWSTR(v.as_ptr()));
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+        }
         let poner = |id: u32, texto: &str, marca: bool, gris: bool| {
             let v: Vec<u16> = texto.encode_utf16().chain(std::iter::once(0)).collect();
             let mut f = MF_STRING;
@@ -1851,11 +1958,43 @@ fn menu(
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         poner(M_ENCIMA, &t.encima, fijada, false);
         poner(M_CERRAR, &t.cerrar, false, false);
-        let mut p = POINT::default();
-        let _ = GetCursorPos(&mut p);
-        let _ = TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, Some(0), hwnd, None);
+        sacar_menu(m, hwnd, donde);
         let _ = DestroyMenu(m);
     }
+}
+
+/// **Saca el menu `m`**: junto al raton (el clic derecho) o, desde el ⋮ de
+/// la barra, colgando de el en `donde` (pixeles de la pantalla), como el
+/// `DropdownMenu` de la pastilla de Android. Lo elegido llega a `hwnd`.
+///
+/// # Safety
+/// `m` es un menu vivo y `hwnd` una ventana viva.
+pub(crate) unsafe fn sacar_menu(m: HMENU, hwnd: HWND, donde: Option<POINT>) {
+    // SAFETY: lo garantiza quien llama.
+    unsafe {
+        let (p, banderas) = match donde {
+            Some(p) => (p, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON),
+            None => {
+                let mut p = POINT::default();
+                let _ = GetCursorPos(&mut p);
+                (p, TPM_RIGHTBUTTON)
+            }
+        };
+        let _ = TrackPopupMenu(m, banderas, p.x, p.y, Some(0), hwnd, None);
+    }
+}
+
+/// **Donde cuelga el menu del ⋮**: bajo el boton `i` de la barra `hbarra`
+/// (`cajas`, lo de [`botones_barra`]), en pixeles de la pantalla.
+pub(crate) fn bajo_el_boton(hbarra: HWND, cajas: &[(f64, f64)], i: usize, e: f64) -> POINT {
+    let x0 = cajas.get(i).map_or(0.0, |c| c.0);
+    let mut p = POINT {
+        x: x0.round() as i32,
+        y: (ALTO_BARRA * e).round() as i32,
+    };
+    // SAFETY: ventana propia; estructura local.
+    let _ = unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(hbarra, &mut p) };
+    p
 }
 
 /// **Abre la ventana del plano** y no vuelve hasta que se cierra. `cargando`
@@ -1907,6 +2046,10 @@ pub struct Acciones {
     /// **Las presentaciones del plano** (Android 0.237): con esto, el menu
     /// lleva «Modelo» y las presentaciones (ver [`Presentaciones`]).
     pub presentaciones: Option<Presentaciones>,
+    /// **Las otras vistas y laminas del mismo modelo** (un Revit, 21-nov-2026):
+    /// con esto, el menu las lleva arriba y Ctrl+RePag y Ctrl+AvPag pasan a
+    /// la de antes o la de despues (ver [`crate::otras_vistas`]).
+    pub otras_vistas: Option<crate::otras_vistas::OtrasVistas>,
     /// Donde nace la ventana (`[x, y, ancho, alto]` en la pantalla), en vez
     /// de en el centro del monitor del raton: la misma de antes al pasar a
     /// otra presentacion.
@@ -2083,6 +2226,9 @@ pub fn ver(
     let presentaciones = acciones.presentaciones.take();
     // Lo elegido en el menu (o con Ctrl+RePag/AvPag): se cierra y se abre con ella.
     let mut otra_presentacion: Option<Option<usize>> = None;
+    // Lo mismo con las otras vistas del modelo (un Revit).
+    let otras_vistas = acciones.otras_vistas.take();
+    let mut otra_vista: Option<usize> = None;
     let mut gpu = match Gpu::nueva(hwnd, w, h) {
         Ok(g) => g,
         Err(e) => {
@@ -2096,8 +2242,14 @@ pub fn ver(
     let e = dpi as f64 / 96.0;
     let mut textos = Textos::nuevo();
     let cabecera = Cabecera::nueva(&mut textos, titulo, acciones.tipo.take(), e);
+    // Preguntar y exportar a la vista, si la app los da (21-nov-2026).
+    let botones = con_boton(
+        con_boton(BOTONES.to_vec(), "preguntar", acciones.preguntar.is_some()),
+        "exportar",
+        acciones.exportar.is_some(),
+    );
     let botones = con_nube(
-        con_guardar(&BOTONES, acciones.guardar.is_some()),
+        con_guardar(&botones, acciones.guardar.is_some()),
         acciones.en_linea.is_some(),
     );
     let (bw, bh) = (
@@ -2375,6 +2527,8 @@ pub fn ver(
         let mut guardar = false;
         let mut cambiar_nube = false;
         let mut ver_letras = false;
+        // El menu (el del clic derecho): junto al raton o colgando del ⋮.
+        let mut abrir_menu: Option<Option<POINT>> = None;
         let mut cambiar_coordenadas = false;
         let mut pedido_civil: Option<crate::ventana_civil::Pedido> = None;
         // Poner un marcador aqui, ir a uno o quitarlo.
@@ -2614,6 +2768,12 @@ pub fn ver(
                     Some("acotar") => cambiar_acotar = true,
                     Some("tres") => ver_en_3d = true,
                     Some("letras") => ver_letras = true,
+                    Some("preguntar") => preguntar = true,
+                    Some("exportar") => exportar = true,
+                    Some("mas") => {
+                        abrir_menu =
+                            boton_en(x).map(|i| Some(bajo_el_boton(hbarra, &b_barra, i, e)))
+                    }
                     Some("guardar") => guardar = true,
                     Some("nube") => cambiar_nube = true,
                     Some("pantalla") => cambiar_pantalla = true,
@@ -2719,27 +2879,7 @@ pub fn ver(
                         velocidad.empezar();
                         reloj = Instant::now();
                     } else {
-                        let hay_cotas = !acotar.hechas.is_empty() || !acotar.puntos.is_empty();
-                        menu(
-                            hwnd,
-                            &textos_ui,
-                            acotar.activo,
-                            hay_cotas,
-                            fijada,
-                            marcando,
-                            !marcos.is_empty(),
-                            acciones.preguntar.as_ref().map(|(r, _)| r.as_str()),
-                            civil_visor.as_ref().map(|cv| (&civil, &cv.textos)),
-                            presentaciones.as_ref().map(|p| {
-                                let nombres = match &plano {
-                                    Some((m, _)) if !m.presentaciones.is_empty() => {
-                                        m.presentaciones.as_slice()
-                                    }
-                                    _ => p.nombres.as_slice(),
-                                };
-                                (p, nombres)
-                            }),
-                        );
+                        abrir_menu = Some(None);
                     }
                 }
                 (De::Plano, Ev::Subir(x, y, b)) => {
@@ -2826,8 +2966,14 @@ pub fn ver(
                 }
                 (De::Plano, Ev::Rueda(x, y, d)) => {
                     inercia = None;
-                    let factor = 1.25f64.powf(-(d as f64) / 120.0);
+                    // El pellizco del panel tactil va en el acto y mas suave;
+                    // la muesca del raton, suave (ver `crate::acercar`).
+                    let (factor, en_el_acto) = crate::acercar::factor_de_rueda(d);
                     destino = destino.zoom(factor, x as f64, y as f64, w, h);
+                    if en_el_acto {
+                        camara = camara.zoom(factor, x as f64, y as f64, w, h);
+                        sucio = true;
+                    }
                 }
                 (De::Plano, Ev::Menu(id)) => match id {
                     M_TODO => encuadrar = true,
@@ -2858,6 +3004,18 @@ pub fn ver(
                             PRESENTACIONES_EN_EL_MENU,
                         );
                     }
+                    otro if otras_vistas.as_ref().is_some_and(|o| {
+                        crate::otras_vistas::del_menu(otro, crate::otras_vistas::cuantas(&o.grupos))
+                            .is_some()
+                    }) =>
+                    {
+                        otra_vista = otras_vistas.as_ref().and_then(|o| {
+                            crate::otras_vistas::del_menu(
+                                otro,
+                                crate::otras_vistas::cuantas(&o.grupos),
+                            )
+                        });
+                    }
                     otro => {
                         pedido_civil = crate::ventana_civil::al_menu(otro, &mut civil);
                     }
@@ -2883,7 +3041,15 @@ pub fn ver(
                     // de despues (como las pestañas de AutoCAD).
                     // SAFETY: lee el estado de la tecla Ctrl.
                     0x21 | 0x22 if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => {
-                        if let Some(p) = &presentaciones {
+                        // Las otras vistas del modelo, si las hay (un plano
+                        // de un Revit no trae presentaciones).
+                        if let Some(o) = &otras_vistas {
+                            otra_vista = crate::otras_vistas::de_al_lado(
+                                o.actual,
+                                crate::otras_vistas::cuantas(&o.grupos),
+                                if vk == 0x21 { -1 } else { 1 },
+                            );
+                        } else if let Some(p) = &presentaciones {
                             let n = plano
                                 .as_ref()
                                 .map(|(m, _)| m.presentaciones.len())
@@ -2994,6 +3160,17 @@ pub fn ver(
             // A pantalla completa, el sitio de antes.
             let r = antes_de_pantalla_completa.unwrap_or(r);
             (p.elegir)(elegida, [r.left, r.top, r.right - r.left, r.bottom - r.top]);
+            break 'bucle;
+        }
+        // **Otra vista del modelo**: igual, quien lo abrio la abre.
+        if let (Some(k), Some(o)) = (otra_vista.take(), &otras_vistas)
+            && Some(k) != o.actual
+        {
+            let mut r = RECT::default();
+            // SAFETY: ventana propia; rectangulo local.
+            let _ = unsafe { GetWindowRect(hwnd, &mut r) };
+            let r = antes_de_pantalla_completa.unwrap_or(r);
+            (o.elegir)(k, [r.left, r.top, r.right - r.left, r.bottom - r.top]);
             break 'bucle;
         }
         // **Lo civil**: lo pedido en el menu o con las teclas.
@@ -3123,6 +3300,30 @@ pub fn ver(
                     sucio = true;
                 }
             }
+        }
+        // **El menu** del clic derecho o del ⋮ de la barra: el mismo.
+        if let Some(donde) = abrir_menu {
+            let hay_cotas = !acotar.hechas.is_empty() || !acotar.puntos.is_empty();
+            menu(
+                hwnd,
+                &textos_ui,
+                acotar.activo,
+                hay_cotas,
+                fijada,
+                marcando,
+                !marcos.is_empty(),
+                acciones.preguntar.as_ref().map(|(r, _)| r.as_str()),
+                civil_visor.as_ref().map(|cv| (&civil, &cv.textos)),
+                presentaciones.as_ref().map(|p| {
+                    let nombres = match &plano {
+                        Some((m, _)) if !m.presentaciones.is_empty() => m.presentaciones.as_slice(),
+                        _ => p.nombres.as_slice(),
+                    };
+                    (p, nombres)
+                }),
+                otras_vistas.as_ref(),
+                donde,
+            );
         }
         if civil.aviso_hasta.is_some_and(|t| Instant::now() > t) {
             civil.aviso_hasta = None;
@@ -3410,14 +3611,13 @@ pub fn ver(
                 inercia = None;
             }
         }
-        // La camara va hacia su destino: suave, sin pasarse.
+        // La camara va hacia su destino: suave, sin pasarse, y alrededor del
+        // punto que no se mueve entre las dos (lo de bajo el cursor no va y
+        // viene a mitad del camino: `crate::acercar::hacia`).
         if camara != destino {
             let k = 0.38;
-            let px = (camara.px.ln() + (destino.px.ln() - camara.px.ln()) * k).exp();
-            let centro = [
-                camara.centro[0] + (destino.centro[0] - camara.centro[0]) * k,
-                camara.centro[1] + (destino.centro[1] - camara.centro[1]) * k,
-            ];
+            let (centro, px) =
+                crate::acercar::hacia((camara.centro, camara.px), (destino.centro, destino.px), k);
             camara = if (px - destino.px).abs() < destino.px * 1e-4
                 && (centro[0] - destino.centro[0]).abs() < destino.px * 0.05
                 && (centro[1] - destino.centro[1]).abs() < destino.px * 0.05
@@ -3970,12 +4170,22 @@ mod pruebas {
 mod pruebas_letras {
     use super::*;
 
-    /// El boton «Aa» esta en la barra, antes de la chincheta, y el menu
-    /// tiene su entrada; sin letras que falten, el «Aa» no va en ambar.
+    fn cabecera_de_prueba(e: f64) -> Cabecera {
+        let tipo = TipoDeArchivo {
+            rotulo: "dwg".into(),
+            fondo: [0xF2, 0xC0, 0x1E],
+            tinta_oscura: true,
+        };
+        Cabecera::nueva(&mut Textos::nuevo(), "Planta baja", Some(tipo), e)
+    }
+
+    /// El boton «Aa» es el ultimo de los propios antes del ⋮ (y este, justo
+    /// antes del grupo de la derecha) y el menu tiene su entrada; sin letras
+    /// que falten, el «Aa» no va en ambar.
     #[test]
     fn el_boton_aa_esta_en_la_barra_y_en_el_menu() {
         let i = BOTONES.iter().position(|b| *b == "letras").unwrap();
-        assert_eq!(BOTONES[i + 1], "fijar");
+        assert_eq!(&BOTONES[i + 1..i + 3], &["mas", "tema"]);
         let t = TextosUi::default();
         assert!(
             t.letras.contains("\tL")
@@ -4051,7 +4261,7 @@ mod pruebas_letras {
     fn guardar_va_antes_de_la_luna_solo_si_es_de_paso() {
         let con = con_guardar(&BOTONES, true);
         let i = con.iter().position(|b| *b == "guardar").unwrap();
-        assert_eq!(con[i + 1], "tema");
+        assert_eq!(&con[i + 1..i + 3], &["mas", "tema"]);
         assert_eq!(con.len(), BOTONES.len() + 1);
         assert!(crate::iconos::de_boton("guardar", false, false).is_some());
         // Caso negativo: lo que ya es de un chat no lo lleva.
@@ -4059,15 +4269,45 @@ mod pruebas_letras {
         let tres = con_guardar(&crate::ventana3d::BOTONES, true);
         assert_eq!(
             tres[tres.iter().position(|b| *b == "guardar").unwrap() + 1],
-            "tema"
+            "mas"
         );
+    }
+
+    /// **Lo principal a la vista y el ⋮ al final de los propios**
+    /// (21-nov-2026): preguntar y exportar entran antes del ⋮ solo si la app
+    /// los da; todos tienen icono y globo, y el ⋮ es el ultimo de ellos en
+    /// el plano y en el modelo.
+    #[test]
+    fn lo_principal_a_la_vista_y_el_mas_al_final() {
+        let v = con_boton(
+            con_boton(BOTONES.to_vec(), "preguntar", true),
+            "exportar",
+            true,
+        );
+        let i = v.iter().position(|b| *b == "mas").unwrap();
+        assert_eq!(&v[i - 2..i + 2], &["preguntar", "exportar", "mas", "tema"]);
+        // Caso negativo: sin lo que hace, no hay boton.
+        assert_eq!(
+            con_boton(BOTONES.to_vec(), "exportar", false),
+            BOTONES.to_vec()
+        );
+        let n = NombresDeBotones::default();
+        for b in ["mas", "exportar", "preguntar", "aristas", "planta"] {
+            assert!(crate::iconos::de_boton(b, false, false).is_some(), "{b}");
+            assert!(n.globo(b).is_some(), "{b}");
+        }
+        assert_eq!(n.globo("exportar").as_deref(), Some("Exportar (Ctrl+E)"));
+        for barra in [&BOTONES[..], &crate::ventana3d::BOTONES[..]] {
+            let i = barra.iter().position(|b| *b == "mas").unwrap();
+            assert_eq!(barra[i + 1], "tema");
+        }
     }
 
     #[test]
     fn la_nube_va_antes_de_la_luna_solo_en_un_chat_de_la_nube() {
         let con = con_nube(con_guardar(&BOTONES, true), true);
         let i = con.iter().position(|b| *b == "nube").unwrap();
-        assert_eq!((con[i - 1], con[i + 1]), ("guardar", "tema"));
+        assert_eq!((con[i - 1], con[i + 1]), ("guardar", "mas"));
         assert!(crate::iconos::de_boton("nube", false, false).is_some());
         assert!(crate::iconos::de_boton("nube-sin", false, false).is_some());
         assert!(NombresDeBotones::default().globo("nube").is_some());
@@ -4076,7 +4316,7 @@ mod pruebas_letras {
         let tres = con_nube(crate::ventana3d::BOTONES.to_vec(), true);
         assert_eq!(
             tres[tres.iter().position(|b| *b == "nube").unwrap() + 1],
-            "tema"
+            "mas"
         );
     }
 

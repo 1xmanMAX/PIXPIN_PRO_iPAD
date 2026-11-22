@@ -315,12 +315,24 @@ struct EditorLienzoVistaIPad: View {
                         .padding(.horizontal, borde)
                 }
                 // En el iPhone el panel de estilo va en su hoja (la paleta).
-                if clase != .compact, !modelo.panelEscondido,
-                   modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
+                let arribaDelPanel = arriba + MedidasBarraLienzo.yPanel - MedidasBarraLienzo.distanciaBorde
+                    + (filas - 1) * (MedidasBarraLienzo.lado + MedidasBarraLienzo.relleno)
+                let conEstilo = modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta)
+                // **El punto del estilo** (Windows fc686a43, Android 0.241,
+                // Mac c60f45b): el color y el grosor de lo proximo; un toque
+                // saca o quita el panel (en el iPhone, su hoja) y arrastrar
+                // abre el abanico de colores.
+                if conEstilo, clase != .compact {
+                    PuntoDeEstiloIPad(modelo: modelo) { modelo.panelEscondido.toggle() }
+                        .padding(.leading, MedidasBarraLienzo.distanciaBorde)
+                        .padding(.top, arribaDelPanel)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .zIndex(2)
+                }
+                if clase != .compact, !modelo.panelEscondido, conEstilo {
                     PanelEstiloLienzo(modelo: modelo)
                         .padding(.leading, MedidasBarraLienzo.distanciaBorde)
-                        .padding(.top, arriba + MedidasBarraLienzo.yPanel - MedidasBarraLienzo.distanciaBorde
-                                 + (filas - 1) * (MedidasBarraLienzo.lado + MedidasBarraLienzo.relleno))
+                        .padding(.top, arribaDelPanel + PuntoDeEstiloIPad.lado + 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 if let error = modelo.error {

@@ -887,7 +887,11 @@ fn atender_saludo(
 ) -> Result<Atendido, ErrorNucleo> {
     // Largo, como `Red.escuchar` del movil: mientras el otro decide que
     // sincronizar, aqui no llega nada.
-    flujo.set_read_timeout(Some(Duration::from_secs(30 * 60)))?;
+    // **5 minutos, no 30** (Windows 6fd05b0f, `turno::ESPERA_DE_QUIEN_ATIENDE`):
+    // un aparato que se iba de la Wi-Fi a mitad dejaba el cerrojo media hora.
+    flujo.set_read_timeout(Some(Duration::from_millis(
+        pindesk_sincro::turno::ESPERA_DE_QUIEN_ATIENDE as u64,
+    )))?;
     let raiz = nucleo.ruta();
     let disco = DiscoPc::nuevo(raiz);
     let quien: std::cell::RefCell<Option<Aparato>> = std::cell::RefCell::new(None);
@@ -917,12 +921,22 @@ fn atender_saludo(
     // (`PXS1`) o una persona de un chat compartido (`PXC1`): a esa solo se
     // le deja tocar los chats que compartimos (la valla).
     let persona = n == 4 && &cuatro == pindesk_sincro::canal::MAGIA_DE_PERSONA;
+    // **Se le puede cerrar si se queda quieto** (Windows 6fd05b0f,
+    // `turno::cortar_las_quietas`): la automatica del otro, con una manual
+    // esperando aqui. Cerrar el socket despierta la lectura que la espera.
+    let para_cerrar = flujo.try_clone().ok();
+    let cerrar = move || {
+        if let Some(f) = &para_cerrar {
+            let _ = f.shutdown(std::net::Shutdown::Both);
+        }
+    };
+    let nonce = nonce()?;
     if persona {
-        r.atender_persona(flujo, nonce()?)?;
+        pindesk_sincro::turno::con_cierre(cerrar, || r.atender_persona(flujo, nonce))?;
     } else {
         // Con la galeria de capturas: si el otro la pide, la tiene.
         let capturas = CapturasDelMac::nuevas(raiz);
-        r.atender_con_galeria(flujo, nonce()?, Some(&capturas))?;
+        pindesk_sincro::turno::con_cierre(cerrar, || r.atender_con_galeria(flujo, nonce, Some(&capturas)))?;
     }
     let otro = quien.take().unwrap_or_default();
     let llegadas = llegadas.take();

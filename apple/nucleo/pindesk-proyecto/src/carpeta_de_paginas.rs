@@ -347,6 +347,29 @@ impl Carpeta {
         true
     }
 
+    /// **La misma carpeta con los `id` de sus mensajes cambiados** por
+    /// `nuevo` (los que den `None` se quedan como estaban): sus paginas y, en
+    /// una grabacion, su voz y su video (`CarpetaDePaginas.conIds` de
+    /// Android). Lo usa quien recibe un paquete «como nuevo», que da un `id`
+    /// nuevo a cada mensaje. El resto de cada pagina y del documento va tal
+    /// cual.
+    pub fn con_ids(&self, nuevo: impl Fn(&str) -> Option<String>) -> Carpeta {
+        let mut c = self.clone();
+        for p in &mut c.paginas {
+            if let Some(n) = nuevo(&p.id) {
+                p.id = n;
+            }
+        }
+        for campo in [&mut c.voz, &mut c.video] {
+            if !campo.is_empty()
+                && let Some(n) = nuevo(campo)
+            {
+                *campo = n;
+            }
+        }
+        c
+    }
+
     /// El documento, para ir en `Mensaje::texto`.
     pub fn escribir(&self) -> String {
         let mut c = self.clone();

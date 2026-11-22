@@ -65,8 +65,7 @@ pindesk-timeline = { version = "0.1.0", path = "../pindesk-timeline" }
 # Metal: los mismos crates que el visor de Windows, sin su D3D11.
 pindesk-cad = { version = "0.1.0", path = "../pindesk-cad" }
 pindesk-bim = { version = "0.1.0", path = "../pindesk-bim" }
-# El replanteo y el levantamiento en campo (Windows 0.24.4, Android 0.238).
-pindesk-replanteo = { version = "0.1.0", path = "../pindesk-replanteo" }
+pindesk-replanteo = { path = "../pindesk-replanteo" }
 # Medir una foto del chat (su lienzo propio, B9) y leer las de un croquis
 # 3D: el mismo crate que Windows (ya estaba en el arbol por `pindesk-ia`).
 pindesk-codec = { path = "../pindesk-codec" }

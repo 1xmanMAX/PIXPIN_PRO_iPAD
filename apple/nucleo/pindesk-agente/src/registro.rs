@@ -478,6 +478,28 @@ pub const ACCIONES: &[Accion] = &[
         Some(f::VISORES),
         &["donde", "localiza", "senala", "marca"],
     ),
+    // Solo un trozo (Android 0.241, `AccionesDeSecciones`): una seccion, lo
+    // que empieza a media pagina, el parrafo N.
+    del_asistente(
+        "texto_acotado",
+        Some(f::VISORES),
+        &[
+            "seccion",
+            "apartado",
+            "capitulo",
+            "parrafo",
+            "mitad",
+            "section",
+            "paragraph",
+            "chapter",
+            "half",
+        ],
+    ),
+    del_asistente(
+        "texto_con_estructura",
+        Some(f::VISORES),
+        &["estructura", "titulos", "indice", "seccion", "section"],
+    ),
     del_asistente(
         "anotar_documento",
         Some(f::VISORES),

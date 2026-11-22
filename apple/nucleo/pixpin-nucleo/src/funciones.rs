@@ -26,6 +26,14 @@ pub enum FuncionDeLaLista {
     Horario,
     Galeria,
     Figuras,
+    /// Todos los cuadernos de todos los chats (Windows cef497e9).
+    Cuadernos,
+    /// Un lienzo en modo cuaderno: su primera hoja A4 de papel (Windows 0d291f7b).
+    CuadernoDelLienzo,
+    /// Abrir un archivo del Mac en su visor.
+    Abrir,
+    /// «¿Qué color de tema quieres?» de Ajustes.
+    Color,
 }
 
 impl From<Funcion> for FuncionDeLaLista {
@@ -38,6 +46,10 @@ impl From<Funcion> for FuncionDeLaLista {
             Funcion::Horario => FuncionDeLaLista::Horario,
             Funcion::Galeria => FuncionDeLaLista::Galeria,
             Funcion::Figuras => FuncionDeLaLista::Figuras,
+            Funcion::Cuadernos => FuncionDeLaLista::Cuadernos,
+            Funcion::CuadernoDelLienzo => FuncionDeLaLista::CuadernoDelLienzo,
+            Funcion::Abrir => FuncionDeLaLista::Abrir,
+            Funcion::Color => FuncionDeLaLista::Color,
         }
     }
 }
@@ -54,6 +66,10 @@ fn icono_y_color(f: Funcion) -> (&'static str, u32) {
         Funcion::Horario => ("calendar_month", 0xF76B15),
         Funcion::Galeria => ("photo_library", 0x12A594),
         Funcion::Figuras => ("layers", 0x3E63DD),
+        Funcion::Cuadernos => ("menu_book", 0x7A5900),
+        Funcion::CuadernoDelLienzo => ("edit_note", 0xAB4ABA),
+        Funcion::Abrir => ("folder", 0x0A84FF),
+        Funcion::Color => ("palette", 0xD6409F),
     }
 }
 
@@ -303,7 +319,8 @@ mod pruebas {
         assert_eq!(
             nombres,
             [
-                "grabar", "lienzo", "tareas", "timeline", "horario", "galeria", "figuras"
+                "grabar", "lienzo", "cuaderno-lienzo", "tareas", "timeline", "horario", "galeria",
+                "figuras", "cuadernos", "abrir", "color"
             ]
         );
         assert_eq!(es.mosaicos[0].titulo, "Grabar reunión");
@@ -311,14 +328,14 @@ mod pruebas {
             es.mosaicos[0].detalle,
             "Clase o reunión, con capturas y transcripción"
         );
-        assert_eq!(es.mosaicos[5].titulo, "Capturas");
-        assert_eq!(es.mosaicos[4].funcion, FuncionDeLaLista::Horario);
-        assert_eq!(es.mosaicos[4].icono, "calendar_month");
-        assert_eq!(es.mosaicos[4].color, 0xF76B15);
+        assert_eq!(es.mosaicos[6].titulo, "Capturas");
+        assert_eq!(es.mosaicos[5].funcion, FuncionDeLaLista::Horario);
+        assert_eq!(es.mosaicos[5].icono, "calendar_month");
+        assert_eq!(es.mosaicos[5].color, 0xF76B15);
         let en = textos_de_funciones("en_US".into());
         assert_eq!(en.interruptor_funciones, "Functions");
-        assert_eq!(en.mosaicos[4].titulo, "Timetable");
-        assert_eq!(en.mosaicos[6].titulo, "Shapes");
+        assert_eq!(en.mosaicos[5].titulo, "Timetable");
+        assert_eq!(en.mosaicos[7].titulo, "Shapes");
         // Caso negativo: ningun texto se queda en su clave.
         for m in es.mosaicos.iter().chain(&en.mosaicos) {
             assert!(!m.titulo.starts_with("funciones-"), "{m:?}");
@@ -328,10 +345,11 @@ mod pruebas {
 
     #[test]
     fn la_rejilla_de_la_lista_de_siempre_es_la_de_windows() {
-        let g = rejilla_de_funciones(320, 700);
+        // Con once mosaicos (Windows 0d291f7b) caben a su alto con 900.
+        let g = rejilla_de_funciones(320, 900);
         assert_eq!(g.columnas, 2);
         assert!(g.con_detalle && !g.solo_iconos);
-        assert_eq!(g.mosaicos.len(), 7);
+        assert_eq!(g.mosaicos.len(), 11);
         assert_eq!(g.titulo.alto, ui::TITULO_ALTO);
         assert_eq!(g.mosaicos[0].x, ui::MARGEN as i32);
         assert_eq!(g.mosaicos[0].alto, ui::MOSAICO_ALTO);
@@ -355,11 +373,15 @@ mod pruebas {
         let esperado = [
             ("grabar", "Grabar reunión", F::Grabar),
             ("lienzo", "Nuevo lienzo", F::Lienzo),
+            ("cuaderno-lienzo", "Cuaderno de hojas", F::CuadernoDelLienzo),
             ("tareas", "Tareas", F::Tareas),
             ("timeline", "Timeline", F::Timeline),
             ("horario", "Horario", F::Horario),
             ("galeria", "Capturas", F::Galeria),
             ("figuras", "Figuras", F::Figuras),
+            ("cuadernos", "Cuadernos", F::Cuadernos),
+            ("abrir", "Abrir un archivo", F::Abrir),
+            ("color", "Color del tema", F::Color),
         ];
         let es = textos_de_funciones("es-ES".into());
         // De la lista de siempre a una columna ancha o bajita: mismos atados.
@@ -419,11 +441,11 @@ mod pruebas {
         assert_eq!(
             tecla_en_funciones(Some(1), T::Abajo, 2).elegida,
             Some(3),
-            "Timeline"
+            "Tareas"
         );
         // Tab da la vuelta; las flechas no.
-        assert_eq!(tecla_en_funciones(Some(6), T::Tab, 2).elegida, Some(0));
-        assert_eq!(tecla_en_funciones(Some(6), T::Derecha, 2).elegida, Some(6));
+        assert_eq!(tecla_en_funciones(Some(10), T::Tab, 2).elegida, Some(0));
+        assert_eq!(tecla_en_funciones(Some(10), T::Derecha, 2).elegida, Some(10));
         // Intro sin elegido elige el primero sin hacer nada.
         let r = tecla_en_funciones(None, T::Hacer, 2);
         assert_eq!((r.elegida, r.hacer), (Some(0), None));

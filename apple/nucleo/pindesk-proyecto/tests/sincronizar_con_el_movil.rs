@@ -3513,3 +3513,117 @@ fn la_urgencia_de_una_lista_del_pc_viaja_y_se_junta_con_la_del_movil() {
     assert!(urgencias::leer(&en_movil).contains_key("Revisar planos"));
     assert_eq!(urgencias::leer(&en_movil).len(), 4);
 }
+
+/// Un archivo del buzon del movil (lo que entra solo: un APK, un zip), como
+/// lo guarda su chat. Devuelve su codigo unico.
+fn del_buzon_movil(p: &Par, id: &str, fichero: &str, cuando: i64) -> String {
+    let rel = format!("guardados/{fichero}");
+    let f = p.movil.raiz().join(&rel);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(&f, b"PK\x03\x04").unwrap();
+    let m = Json::de_valor(&json!({
+        "id": id, "cuando": cuando, "clase": "ARCHIVO", "ruta": p.movil.absoluta(&rel),
+        "nombre": fichero, "bytes": 4, "enBuzon": true,
+        "numero": p.movil.leer_mensajes().len() + 1, "letra": "a",
+    }));
+    p.movil.anadir_mensaje(&m).unwrap();
+    kotlin::unico(&m)
+}
+
+/// Lo que el PC ensena en el buzon de un chat, y sus ficheros.
+fn buzon_pc(p: &Par, ficha_id: &str) -> Vec<(String, Option<PathBuf>)> {
+    let c = Cuaderno::leer_de(&almacen::carpeta(&p.raiz(), ficha_id)).unwrap();
+    c.de_seccion(cuaderno::Seccion::Buzon)
+        .into_iter()
+        .map(|m| {
+            let f = m
+                .ruta
+                .as_deref()
+                .and_then(|r| vista::ruta_real(&p.raiz(), ficha_id, r));
+            (m.nombre.clone(), f)
+        })
+        .collect()
+}
+
+/// El caso del dueno (21-nov-2026): el APK y el zip que borro en el movil
+/// se van tambien de la lista y del disco del PC, dirija quien dirija.
+#[test]
+fn lo_del_buzon_borrado_en_el_movil_se_va_del_pc_con_su_fichero() {
+    for pc_dirige in [true, false] {
+        let p = montar(&format!("buzon-borrado-{pc_dirige}"));
+        let g = p.guardados();
+        p.nota_pc(&g, "se queda");
+        let apk = del_buzon_movil(&p, "apk1", "PinDesk.apk", p.reloj.tic());
+        del_buzon_movil(&p, "zip1", "fotos.zip", p.reloj.tic());
+        p.vuelta_desde_pc();
+        let antes = buzon_pc(&p, &g.id);
+        assert_eq!(antes.len(), 2, "{antes:?}");
+        let ficheros: Vec<PathBuf> = antes.iter().filter_map(|(_, f)| f.clone()).collect();
+        assert!(ficheros.iter().all(|f| f.is_file()), "{ficheros:?}");
+
+        // Borrados en el movil, como su chat: fuera, con su marca.
+        p.reloj.saltar(10_000);
+        let todos = p.movil.leer_mensajes();
+        let (idos, quedan): (Vec<Json>, Vec<Json>) = todos.into_iter().partition(|m| {
+            kotlin::unico(m) == apk || kotlin::cadena(m, "nombre") == Some("fotos.zip")
+        });
+        p.movil.escribir_mensajes(&quedan).unwrap();
+        let marcas: Vec<pindesk_sincro::disco::Marca> = idos
+            .iter()
+            .map(|m| pindesk_sincro::disco::Marca {
+                chat: kotlin::chat_de(m),
+                sena: kotlin::de_chat(m).unwrap_or_default(),
+                cuando: p.reloj.tic(),
+                uid: Some(kotlin::unico(m)),
+            })
+            .collect();
+        p.movil.anotar_borrados(&marcas).unwrap();
+
+        if pc_dirige {
+            p.vuelta_desde_pc();
+        } else {
+            p.desde_movil(&[GENERAL]);
+        }
+        assert!(buzon_pc(&p, &g.id).is_empty(), "pc_dirige={pc_dirige}");
+        assert!(ficheros.iter().all(|f| !f.exists()), "{ficheros:?}");
+        assert_eq!(p.textos_pc(&g.id), ["se queda".to_string()].into());
+        // Y no vuelven en la vuelta siguiente.
+        p.vuelta_desde_pc();
+        assert!(buzon_pc(&p, &g.id).is_empty());
+        assert!(
+            p.movil
+                .leer_mensajes()
+                .iter()
+                .all(|m| kotlin::unico(m) != apk)
+        );
+    }
+}
+
+/// Lo que el PC quita del buzon al caducar se va tambien del movil, y no
+/// vuelve de alli: lleva su marca, como lo que caduca en el movil.
+#[test]
+fn lo_que_caduca_en_el_buzon_del_pc_se_va_del_movil_y_no_vuelve() {
+    let p = montar("buzon-caduca");
+    let g = p.guardados();
+    let llego = p.reloj.tic();
+    let apk = del_buzon_movil(&p, "apk1", "PinDesk.apk", llego);
+    let reciente = del_buzon_movil(&p, "apk2", "otra.apk", llego + 6 * 86_400_000);
+    p.vuelta_desde_pc();
+    assert_eq!(buzon_pc(&p, &g.id).len(), 2);
+
+    let ahora = cuaderno::se_va_el(llego) + 1;
+    let idos = vista::limpiar_el_buzon(&p.raiz(), &g.id, ahora).unwrap();
+    assert_eq!(idos.len(), 1);
+    assert_eq!(idos[0].nombre, "PinDesk.apk");
+    let nombres =
+        |v: Vec<(String, Option<PathBuf>)>| v.into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+    assert_eq!(nombres(buzon_pc(&p, &g.id)), ["otra.apk"]);
+
+    p.reloj.saltar(10_000);
+    p.vuelta_desde_pc();
+    let del_movil: Vec<String> = p.movil.leer_mensajes().iter().map(kotlin::unico).collect();
+    assert!(!del_movil.contains(&apk), "se fue del movil");
+    assert!(del_movil.contains(&reciente), "lo reciente sigue alli");
+    p.desde_movil(&[GENERAL]);
+    assert_eq!(nombres(buzon_pc(&p, &g.id)), ["otra.apk"], "no vuelve");
+}

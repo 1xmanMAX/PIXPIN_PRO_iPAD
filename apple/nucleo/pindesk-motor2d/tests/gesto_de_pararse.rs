@@ -289,9 +289,10 @@ fn la_raya_que_sale_del_resaltador_al_pararse_es_tan_ancha_como_su_tinta() {
 }
 
 #[test]
-fn la_raya_que_sale_del_lapiz_al_pararse_sigue_con_el_grosor_de_las_lineas() {
-    // Caso negativo: el arreglo es del resaltador. El lapiz se vuelve la
-    // raya de la herramienta de linea, con su grosor, como en el movil.
+fn la_raya_que_sale_del_lapiz_al_pararse_sale_tan_gorda_como_el_lapiz() {
+    // El lapiz se vuelve la raya de la herramienta de linea, y con un solo
+    // grosor (Android 0.241) tan gorda como se veia el lapiz: su ancho por
+    // el factor de la tinta, no el numero fino de las lineas de antes.
     let mut escena = Escena::nueva();
     let mut g = con(Herramienta::Lapiz);
     ev(&mut g, &mut escena, pulsar(0.0, 0.0));
@@ -302,6 +303,11 @@ fn la_raya_que_sale_del_lapiz_al_pararse_sigue_con_el_grosor_de_las_lineas() {
         .unwrap();
     let raya = ultimo(&escena);
     assert!(matches!(raya.figura, Figura::Linea { .. }));
-    assert!(raya.grosor <= 4.0, "{}", raya.grosor);
+    let lapiz = g.grosor_tinta * pindesk_motor2d::tinta::FACTOR_VARIABLE;
+    assert!(
+        (raya.grosor - lapiz).abs() < 1e-4,
+        "{} y {lapiz}",
+        raya.grosor
+    );
     assert_eq!(raya.opacidad, 1.0);
 }

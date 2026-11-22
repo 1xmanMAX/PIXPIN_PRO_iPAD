@@ -21,7 +21,7 @@ final class FuncionesTests: XCTestCase {
             XCTAssertNotNil(TrazadosMaterial.todos[m.icono], m.icono)
         }
         // Caso negativo: en ingles no sale el espanol.
-        XCTAssertEqual(textosDeFunciones(locale: "en-US").mosaicos[4].titulo, "Timetable")
+        XCTAssertEqual(textosDeFunciones(locale: "en-US").mosaicos[5].titulo, "Timetable")
     }
 
     /// **Cada mosaico abre lo suyo** (Mac 99d1dbe; el usuario: «pulsar
@@ -31,11 +31,16 @@ final class FuncionesTests: XCTestCase {
         let esperado: [(String, AccionDeFuncion)] = [
             ("Grabar reunión", .grabarClase),
             ("Nuevo lienzo", .nuevoLienzo),
+            // Las de Windows 0.24.6-0.24.8 (Mac 4b9e783, 6366624).
+            ("Cuaderno de hojas", .cuadernoDeHojas),
             ("Tareas", .ventana(IdVentana.tareas)),
             ("Timeline", .ventana(IdVentana.timeline)),
             ("Horario", .vistaDeTareas(.horario)),
             ("Capturas", .ventana(IdVentana.galeria)),
             ("Figuras", .figuras),
+            ("Cuadernos", .cuadernos),
+            ("Abrir un archivo", .abrirArchivo),
+            ("Color del tema", .colorDelTema),
         ]
         let es = textosDeFunciones(locale: "es-ES")
         XCTAssertEqual(es.mosaicos.map(\.titulo), esperado.map(\.0))
@@ -56,14 +61,15 @@ final class FuncionesTests: XCTestCase {
     }
 
     func testLaRejillaYElTeclado() {
-        let g = rejillaDeFunciones(ancho: 320, alto: 700)
+        // Con once mosaicos (Windows 0d291f7b) caben con su detalle a 900.
+        let g = rejillaDeFunciones(ancho: 320, alto: 900)
         XCTAssertEqual(g.columnas, 2)
         XCTAssertTrue(g.conDetalle)
-        XCTAssertEqual(g.mosaicos.count, 7)
+        XCTAssertEqual(g.mosaicos.count, 11)
         let r = teclaEnFunciones(elegida: nil, tecla: .abajo, columnas: g.columnas)
         XCTAssertEqual(r.elegida, 0)
-        XCTAssertEqual(teclaEnFunciones(elegida: 4, tecla: .hacer, columnas: 2).hacer, .horario)
-        XCTAssertTrue(teclaEnFunciones(elegida: 4, tecla: .escape, columnas: 2).volver)
+        XCTAssertEqual(teclaEnFunciones(elegida: 5, tecla: .hacer, columnas: 2).hacer, .horario)
+        XCTAssertTrue(teclaEnFunciones(elegida: 5, tecla: .escape, columnas: 2).volver)
     }
 
     /// El mosaico Horario (y el pedido `ventana horario`) lleva a Tareas y

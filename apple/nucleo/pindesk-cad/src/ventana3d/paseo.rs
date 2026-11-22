@@ -5,16 +5,24 @@
 //! `pindesk_geom::choques`; aqui, lo de la ventana: la rejilla hecha en otro
 //! hilo, los mandos del teclado y el raton, y la camara que se pinta.
 //!
-//! Mandos del escritorio (como un juego de bloques, Android 0.210-0.216):
+//! Mandos del escritorio (como un juego de bloques, Android 0.210-0.216; las
+//! teclas de Minecraft desde el 21-nov-2026, el usuario: «no hay modo
+//! Minecraft, no hay vista en primera persona»):
 //! - W A S D (Z Q S D en AZERTY) o las flechas: andar (o volar) hacia
-//!   delante, atras y a los lados.
+//!   delante, atras y a los lados, arrancando y frenando con su curva
+//!   (`juego::Empuje`, Android 878b8546).
 //! - Arrastrar con el izquierdo: mirar (con la sensibilidad de los ajustes).
+//!   Un clic sin arrastrar elige lo que hay en la mira (sus datos, en el
+//!   menu del derecho).
 //! - Espacio: saltar (dos veces seguidas, volar o volver a andar); volando,
 //!   subir.
-//! - Ctrl o C: agacharse (mas bajo, despacio y sin caerse de un borde);
+//! - Mayus o C: agacharse (mas bajo, despacio y sin caerse de un borde);
 //!   volando, bajar (al llegar al suelo se anda).
-//! - Mayus: correr (el campo se abre un poco). Tab: fantasma o creativo.
-//!   + y -: la altura de los ojos. O: el ojo de pez curvo.
+//! - Ctrl, o dos toques de W: correr hasta dejar de ir hacia delante
+//!   (`juego::Carrera`; el campo se abre un poco).
+//! - Tab: fantasma o creativo. Las teclas + y -: la altura de los ojos. O:
+//!   el ojo de pez curvo. F1: esconder la mira, el letrero y las teclas
+//!   (para una captura).
 //! - Esc (o V): salir del paseo, a la orbita de antes.
 //!
 //! En pantalla: la mira en el centro y el letrero de arriba, con hacia donde
@@ -27,7 +35,9 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
 use pindesk_geom::choques::{RejillaDeChoques, SopaEnArrays};
-use pindesk_geom::paseo::juego::{self, Balanceo, CampoDeVision, Curva, OjoSuave, Patada};
+use pindesk_geom::paseo::juego::{
+    self, Balanceo, CampoDeVision, Carrera, Curva, Empuje, OjoSuave, Patada,
+};
 use pindesk_geom::paseo::{self, CamaraDePaseo, Cuerpo, DobleToque, Mandos, Modo, Reglas};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
@@ -73,8 +83,8 @@ impl Default for TextosPaseo {
             sin_choques: "No se pudo preparar el suelo: paseo sin choques".into(),
             fantasma: "Fantasma: atraviesas todo · Ojos a {ojos} cm".into(),
             creativo: "Creativo: no atraviesas nada · Ojos a {ojos} cm".into(),
-            teclas_fantasma: "WASD o flechas: moverte · Arrastrar: mirar · Espacio/Mayús: subir/bajar · Ctrl: correr · Tab: creativo · +/−: ojos · Esc: salir".into(),
-            teclas_creativo: "WASD o flechas: andar · Arrastrar: mirar · Espacio: saltar (dos veces: volar) · Mayús: bajar · Ctrl: correr · Tab: fantasma · +/−: ojos · Esc: salir".into(),
+            teclas_fantasma: "WASD o flechas: moverte · Arrastrar: mirar · Clic: lo de la mira · Espacio/Mayús: subir/bajar · Ctrl o W dos veces: correr · Tab: creativo · +/−: ojos · O: ojo de pez · F1: esconder · Esc: salir".into(),
+            teclas_creativo: "WASD o flechas: andar · Arrastrar: mirar · Clic: lo de la mira · Espacio: saltar (dos veces: volar) · Mayús o C: agacharse · Ctrl o W dos veces: correr · Tab: fantasma · +/−: ojos · O: ojo de pez · F1: esconder · Esc: salir".into(),
             rumbos: "N,NE,E,SE,S,SO,O,NO".into(),
             brujula: "Mirando al {rumbo}".into(),
             corriendo: "Corriendo".into(),
@@ -95,6 +105,8 @@ pub(super) enum Respuesta {
     Sigue,
     /// Del paseo, ya hecho (y hay que repintar).
     Comido,
+    /// Un clic sin arrastrar: elegir lo que hay en la mira.
+    Elegir,
     /// Salir del paseo.
     Salir,
 }
@@ -106,6 +118,11 @@ struct Andando {
     doble: DobleToque,
     /// Arrastrando para mirar: el ultimo punto.
     mirando: Option<(i32, i32)>,
+    /// Lo arrastrado desde que se pulso (pixeles): poco es un clic.
+    arrastrado: i32,
+    /// Correr con Ctrl o dos toques de W, y arrancar y frenar con su curva.
+    carrera: Carrera,
+    empuje: Empuje,
     espacio_abajo: bool,
     /// El ojo sin saltos en una escalera, el balanceo y la patada al correr.
     ojo_suave: OjoSuave,
@@ -213,6 +230,8 @@ pub(super) struct Recorrido {
     pub(super) mirado: Option<String>,
     /// Los niveles del modelo (nombre y cota en metros), para el letrero.
     niveles: Vec<(String, f64)>,
+    /// F1: la mira, el letrero y las teclas, escondidos (para una captura).
+    sin_rotulos: bool,
 }
 
 /// Lo que hace falta para empezar: la orbita y lo cortado.
@@ -230,6 +249,25 @@ impl Recorrido {
     /// Esperando a la rejilla para empezar.
     pub(super) fn preparando(&self) -> bool {
         self.entrar && self.andando.is_none()
+    }
+
+    /// Si se esta arrastrando para mirar (su soltar es del paseo).
+    pub(super) fn mirando(&self) -> bool {
+        self.andando.as_ref().is_some_and(|a| a.mirando.is_some())
+    }
+
+    /// El modo en que se pasea (o se va a pasear).
+    pub(super) fn modo(&self) -> Modo {
+        self.modo
+    }
+
+    /// **Pasear en `modo`** (el boton del riel, 21-nov-2026): sin pasear,
+    /// el modo con que se entrara; paseando, se cambia ya.
+    pub(super) fn poner_modo(&mut self, modo: Modo) {
+        self.modo = modo;
+        if let Some(a) = &mut self.andando {
+            a.cuerpo = paseo::con_modo(&a.cuerpo, modo);
+        }
     }
 
     /// **Entrar a pasear**: la rejilla, si aun no esta, se pide a otro hilo
@@ -407,6 +445,9 @@ impl Recorrido {
                 ultimo: Instant::now(),
                 doble: DobleToque::default(),
                 mirando: None,
+                arrastrado: 0,
+                carrera: Carrera::default(),
+                empuje: Empuje::default(),
                 espacio_abajo: false,
                 ojo_suave: OjoSuave::default(),
                 balanceo: Balanceo::default(),
@@ -416,16 +457,32 @@ impl Recorrido {
                 corriendo: false,
             });
             self.mirado = None;
+            self.sin_rotulos = false;
             cambio = true;
         }
         let reglas = self.reglas(m);
-        let mandos = mandos_del_teclado(hwnd);
+        let pulsado = mandos_del_teclado(hwnd);
         let mundo = self.rejilla.as_ref().map(|r| r as &dyn paseo::Mundo);
         let ajustes = self.ajustes.unwrap_or_default();
         if let Some(a) = &mut self.andando {
             let ahora = Instant::now();
             let dt = ahora.duration_since(a.ultimo).as_secs_f64();
             a.ultimo = ahora;
+            // Lo pulsado, con su curva al arrancar y al frenar; y correr con
+            // Ctrl o con dos toques de W, hasta dejar de ir hacia delante.
+            // (Con el tope de tiempo del paso: tras un rato quieto no se salta.)
+            a.empuje.paso(pulsado.avance, pulsado.lado, dt.min(0.1));
+            let mandos = Mandos {
+                avance: a.empuje.avance,
+                lado: a.empuje.lado,
+                correr: a.carrera.actualizar(
+                    pulsado.avance,
+                    pulsado.correr,
+                    ahora_ms(),
+                    pulsado.agachar || a.cuerpo.agachado,
+                ),
+                ..pulsado
+            };
             let n = paseo::paso(&a.cuerpo, &mandos, dt, &reglas, mundo);
             // El ojo ensenado: sin saltos en una escalera (pisando antes y
             // despues, o al agacharse) y con el vaiven de andar.
@@ -458,6 +515,7 @@ impl Recorrido {
         self.preparando()
             || self.andando.as_ref().is_some_and(|a| {
                 !mandos_del_teclado(hwnd).quieto()
+                    || a.empuje.en_marcha()
                     || a.cuerpo.vz != 0.0
                     || a.ojo_suave.falta != 0.0
                     || (a.patada.cuanto > 0.0 && a.patada.cuanto < 1.0)
@@ -570,6 +628,9 @@ impl Recorrido {
             return Some((t.preparando.clone(), String::new()));
         }
         self.andando.as_ref()?;
+        if self.sin_rotulos {
+            return None;
+        }
         let cm = format!("{:.0}", self.ojos() * 100.0);
         let (modo, teclas) = match self.modo {
             Modo::Fantasma => (&t.fantasma, &t.teclas_fantasma),
@@ -587,6 +648,9 @@ impl Recorrido {
     /// mira.
     pub(super) fn letrero(&self, m: &Modelo3d, t: &TextosPaseo) -> Option<String> {
         let a = self.andando.as_ref()?;
+        if self.sin_rotulos {
+            return None;
+        }
         let rumbos: Vec<&str> = t.rumbos.split(',').map(str::trim).collect();
         let rumbo = rumbos
             .get(juego::cardinal(a.cuerpo.rumbo))
@@ -645,6 +709,12 @@ impl Recorrido {
                 a.cuerpo = paseo::con_modo(&a.cuerpo, self.modo);
                 Respuesta::Comido
             }
+            // F1: esconder (o volver a ensenar) la mira, el letrero y las
+            // teclas, como en los juegos de bloques.
+            Ev::Tecla(0x70) => {
+                self.sin_rotulos = !self.sin_rotulos;
+                Respuesta::Comido
+            }
             // O: el ojo de pez curvo.
             Ev::Tecla(0x4F) => {
                 self.ajuste(21);
@@ -673,6 +743,7 @@ impl Recorrido {
             Ev::Caracter(_) => Respuesta::Comido,
             Ev::Bajar(x, y, 0) => {
                 a.mirando = Some((x, y));
+                a.arrastrado = 0;
                 Respuesta::Comido
             }
             Ev::Mover(x, y) => {
@@ -685,16 +756,21 @@ impl Recorrido {
                     a.cuerpo =
                         paseo::mirar(&a.cuerpo, -((x - x0) as f64) * k, -((y - y0) as f64) * k);
                     a.mirando = Some((x, y));
+                    a.arrastrado = a.arrastrado.saturating_add((x - x0).abs() + (y - y0).abs());
                 }
                 Respuesta::Comido
             }
             // Soltar lo que se arrastraba para mirar; si no se miraba (se
             // pulso en el panel), es de la ventana.
+            // Un clic sin arrastrar (como el toque en la mira de Android):
+            // elegir lo que hay en la mira.
             Ev::Subir(_, _, 0) => {
-                if a.mirando.take().is_some() {
-                    Respuesta::Comido
-                } else {
+                if a.mirando.take().is_none() {
                     Respuesta::Sigue
+                } else if a.arrastrado <= 4 {
+                    Respuesta::Elegir
+                } else {
+                    Respuesta::Comido
                 }
             }
             // El derecho saca el menu (al soltarlo); el resto del raton no
@@ -736,11 +812,11 @@ fn mandos_del_teclado(hwnd: HWND) -> Mandos {
             abajo(0x41) || abajo(0x51) || abajo(0x25),
         ),
         subir: abajo(0x20),
-        // Ctrl o C: agacharse andando; volando (y de fantasma), bajar.
-        bajar: abajo(0x11) || abajo(0x43),
-        agachar: abajo(0x11) || abajo(0x43),
-        // Mayus: correr.
-        correr: abajo(0x10),
+        // Mayus o C: agacharse andando; volando (y de fantasma), bajar.
+        bajar: abajo(0x10) || abajo(0x43),
+        agachar: abajo(0x10) || abajo(0x43),
+        // Ctrl: correr (como en los juegos de bloques; tambien dos toques de W).
+        correr: abajo(0x11),
     }
 }
 

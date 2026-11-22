@@ -202,7 +202,15 @@ struct FilaVecino: View {
     @ViewBuilder private var estado: some View {
         switch fila.estado {
         case .sincronizando:
-            HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Sincronizando…") }
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text("Sincronizando…")
+                // «Detener» (Windows 6fd05b0f): para en el siguiente punto
+                // seguro sin contar como fallo y calla la automatica 10 min.
+                Button("Detener") { detenerSincronizacion() }
+                    .buttonStyle(.borderless).controlSize(.small)
+                    .help("Para en cuanto acabe lo que tiene entre manos; lo ya pasado está bien")
+            }
         case .fallo:
             Text(textoDeAparato(fila, ahora: ahora)).foregroundStyle(.red)
         default:

@@ -1767,7 +1767,7 @@ private struct ColumnaDelTexto: View {
             // Con el filtro de lo importante, lo demas no se ve (mide 0:
             // las cuentas del scroll siguen valiendo).
             if m.seVe(m.clase.lineas[i]) {
-                linea(m.clase.lineas[i], esActual: actual == i)
+                linea(m.clase.lineas[i], indice: i, esActual: actual == i)
             } else {
                 Color.clear.frame(height: 0)
             }
@@ -1776,7 +1776,25 @@ private struct ColumnaDelTexto: View {
         }
     }
 
-    private func linea(_ l: LineaDeClase, esActual: Bool) -> some View {
+    /// **El texto de la linea, palabra a palabra al sonar** (Windows
+    /// 2cb2ddee, Mac 0320024, `PalabrasAlSonar` del movil): la que suena,
+    /// resaltada; sin `.palabras.json`, el renglon entero como siempre.
+    private func textoDe(_ l: LineaDeClase, indice: Int, esActual: Bool) -> AttributedString {
+        var a = AttributedString(l.texto)
+        guard esActual, m.sonando, m.clase.palabras.indices.contains(indice) else { return a }
+        let ps = m.clase.palabras[indice].palabras
+        guard let k = palabraQueSuena(palabras: ps, ms: m.posicionMs).map(Int.init), ps.indices.contains(k) else { return a }
+        let ns = l.texto as NSString
+        let r = NSRange(location: Int(ps[k].inicio), length: Int(ps[k].fin) - Int(ps[k].inicio))
+        guard r.length > 0, NSMaxRange(r) <= ns.length, let rango = Range(r, in: l.texto),
+              let desde = AttributedString.Index(rango.lowerBound, within: a),
+              let hasta = AttributedString.Index(rango.upperBound, within: a) else { return a }
+        a[desde..<hasta].backgroundColor = Color.accentColor.opacity(0.35)
+        a[desde..<hasta].font = .system(size: 16, weight: .semibold)
+        return a
+    }
+
+    private func linea(_ l: LineaDeClase, indice: Int, esActual: Bool) -> some View {
         // Lo que aun no se ha oido, un poco apagado.
         let futuro = m.sonando && (l.ms.map { $0 > m.posicionMs } ?? false)
         let suyos = m.importantes(en: l.ms)
@@ -1795,7 +1813,7 @@ private struct ColumnaDelTexto: View {
                 }
             }
             .frame(width: 46, alignment: .leading)
-            Text(l.texto)
+            Text(textoDe(l, indice: indice, esActual: esActual))
                 .font(.system(size: 16))
                 .foregroundStyle(Color.primary.opacity(futuro ? 0.6 : 1))
                 .fixedSize(horizontal: false, vertical: true)

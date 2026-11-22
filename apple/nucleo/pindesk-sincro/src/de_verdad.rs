@@ -1852,7 +1852,19 @@ fn con_turno<T>(
                     al_saludar: &|_, _| {},
                     suelto: None,
                 };
-                let _ = r.atender_con(flujo, [7u8; 32], None, &crate::CAPACIDADES);
+                // Como el PC: quien atiende se puede cerrar desde fuera si
+                // se queda quieto (`turno::cortar_las_quietas`).
+                let otro = flujo.try_clone().ok();
+                crate::turno::con_cierre(
+                    move || {
+                        if let Some(o) = &otro {
+                            let _ = o.shutdown(std::net::Shutdown::Both);
+                        }
+                    },
+                    || {
+                        let _ = r.atender_con(flujo, [7u8; 32], None, &crate::CAPACIDADES);
+                    },
+                );
             }
         });
         let flujo = std::net::TcpStream::connect(("127.0.0.1", puerto))?;
@@ -1909,6 +1921,10 @@ fn enviados_no_viaja_ni_en_el_catalogo_ni_en_la_vuelta_ni_pidiendolo() {
         );
     }
     mensaje(&p.tel, &p.reloj, nota("g1", "esto si viaja"));
+    // Ni copia de seguridad (`Copias` de Android).
+    assert!(
+        !crate::copias::hacer(&p.tel, crate::turno::ENVIADOS, "prueba", p.reloj.ahora()).unwrap()
+    );
     con_turno(&p, false, |s| {
         let catalogo = s.catalogo().unwrap();
         assert!(
@@ -2022,6 +2038,71 @@ fn la_automatica_que_ya_se_atiende_se_corta_en_la_siguiente_peticion() {
     assert!(protocolo::ocupar(&p.tab));
     protocolo::soltar(&p.tab);
     crate::turno::reiniciar();
+}
+
+#[test]
+fn la_automatica_del_otro_quieta_veinte_segundos_se_cierra_para_la_manual() {
+    // §9.5: «si lleva 20 s sin pedir nada, se le cierra». Lo atendido queda
+    // libre (el cerrojo) sin esperar a los 5 minutos de quien atiende.
+    crate::turno::reiniciar();
+    let p = montar("quieta");
+    p.emparejar();
+    con_turno(&p, false, |s| {
+        assert!(s.catalogo().is_ok());
+        assert_eq!(crate::turno::atendidas(), 1);
+        let manual = crate::turno::Manual::empezar();
+        // Recien pedido: no se le cierra todavia.
+        assert_eq!(crate::turno::atendidas(), 1);
+        crate::turno::cortar_las_quietas(ahora_ms() + crate::turno::QUIETA_MAX + 1, false);
+        assert!(s.lapidas().is_err(), "la conexion se cerro");
+        drop(manual);
+    })
+    .unwrap();
+    assert!(protocolo::ocupar(&p.tab), "el cerrojo del otro se solto");
+    protocolo::soltar(&p.tab);
+    // La manual del otro no se cierra por quieta.
+    con_turno(&p, true, |s| {
+        let manual = crate::turno::Manual::empezar();
+        crate::turno::cortar_las_quietas(ahora_ms() + crate::turno::QUIETA_MAX + 1, false);
+        assert!(s.catalogo().is_ok(), "sigue atendida");
+        drop(manual);
+    })
+    .unwrap();
+    crate::turno::reiniciar();
+}
+
+#[test]
+fn detener_para_la_vuelta_en_un_punto_seguro_sin_ser_un_fallo() {
+    crate::turno::reiniciar();
+    let p = montar("detener");
+    p.emparejar();
+    mensaje(&p.tel, &p.reloj, nota("n1", "uno"));
+    // La que dirige este aparato, aunque sea manual.
+    let r = con_turno(&p, true, |s| {
+        crate::turno::detener(ahora_ms());
+        let mut hecho = Hecho::default();
+        crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {})
+    })
+    .unwrap();
+    match r {
+        Err(e) => assert!(e.detenida() && !e.cedio(), "detenida: {e:?}"),
+        Ok(v) => panic!("tenia que pararse: {v:?}"),
+    }
+    assert!(crate::turno::automatica_en_pausa(ahora_ms()));
+    assert!(protocolo::ocupar(&p.tab), "se despidio bien");
+    protocolo::soltar(&p.tab);
+    // (Lo que se atiende oye «ocupado» en su siguiente peticion: en
+    // `turno::pruebas`, que en las pruebas «Detener» es solo del hilo.)
+    crate::turno::reiniciar();
+    // Despues, como siempre.
+    let v = p.vuelta_del_tel(None);
+    assert!(!v.cancelada);
+}
+
+fn ahora_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 #[test]

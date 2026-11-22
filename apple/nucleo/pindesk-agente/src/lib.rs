@@ -18,13 +18,16 @@
 //! Lo que se le dice al modelo va en español, como en el resto del asistente.
 
 pub mod app;
+pub mod busqueda_tolerante;
 pub mod ejecutar;
+pub mod fonetico;
 pub mod intenciones;
 pub mod nombres;
 pub mod planificador;
 pub mod registro;
 pub mod texto;
 pub mod vista_precisa;
+pub mod vocabulario;
 
 pub use app::{
     App, Archivo, Chat, Clase, DeCerca, Imagen, Mirada, Pantalla, Peticion, Seccion, Ventana,

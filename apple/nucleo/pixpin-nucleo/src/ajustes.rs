@@ -66,6 +66,14 @@ pub struct AjustesMac {
     /// el estilo de color de las ventanas.
     #[uniffi(default = "clasico")]
     pub estilo_color: String,
+    /// **El color del tema** (`color_tema`, Windows e4601bde): `de-siempre`,
+    /// `negro`, `de-windows` (aqui, el color de enfasis del Mac) o uno de la
+    /// paleta (`azul`, `verde-azulado`…), y el ultimo de la paleta elegido
+    /// (los acentos del negro). No viaja.
+    #[uniffi(default = "de-siempre")]
+    pub color_tema: String,
+    #[uniffi(default = None)]
+    pub color_tema_ultimo: Option<String>,
     /// **Ajustes › Voz, la llamada con IA** (seccion `[llamada]`, Windows
     /// 488649b4): con que voz habla (vacio, la automatica; si no, el
     /// identificador de una voz del Mac), interrumpirla hablandole encima y
@@ -179,6 +187,8 @@ impl From<&ajustes::Ajustes> for AjustesMac {
                 ajustes::EstiloColor::Clasico => "clasico",
             }
             .into(),
+            color_tema: a.color_tema.nombre().into(),
+            color_tema_ultimo: a.color_tema_ultimo.map(|c| c.nombre().into()),
             llamada_voz: a.llamada.voz.clone(),
             llamada_interrumpir: a.llamada.interrumpir,
             llamada_sensibilidad: a.llamada.sensibilidad.min(2),
@@ -250,6 +260,11 @@ impl AjustesMac {
             "aurora" => ajustes::EstiloColor::Aurora,
             _ => ajustes::EstiloColor::Clasico,
         };
+        a.color_tema = ajustes::ColorTema::from(self.color_tema.clone());
+        a.color_tema_ultimo = self.color_tema_ultimo.clone().map(ajustes::ColorTema::from);
+        if a.color_tema.semilla().is_some() {
+            a.color_tema_ultimo = Some(a.color_tema);
+        }
         a.llamada.voz = self.llamada_voz.clone();
         a.llamada.interrumpir = self.llamada_interrumpir;
         a.llamada.sensibilidad = self.llamada_sensibilidad.min(2);

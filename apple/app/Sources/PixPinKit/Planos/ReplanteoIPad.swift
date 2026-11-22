@@ -54,7 +54,7 @@ final class ModeloReplanteo: ObservableObject {
         let t = Timer(timeInterval: 2.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if self.r.mirar() { self.refrescar() }
+                if self.r.recargar() { self.refrescar() }
             }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -81,9 +81,7 @@ final class ModeloReplanteo: ObservableObject {
     func guardarYa() {
         guardarPendiente?.cancel()
         guardarPendiente = nil
-        if let motivo = r.guardar() {
-            avisar(Lengua.t("replanteo-no-se-guardo", ["motivo": motivo]))
-        }
+        _ = r.guardar()
         refrescar()
     }
 
@@ -249,7 +247,8 @@ final class ModeloReplanteo: ObservableObject {
 
     func exportarCsv() {
         let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
-        exportar(r.exportarCsv(desfaseMs: desfase, textos: Lengua.catalogo), nombre: "\(base)-avance.csv")
+        exportar(r.exportarCsv(desfaseMs: desfase, hecho: Lengua.t("replanteo-estado-hecho"), falta: Lengua.t("replanteo-estado-falta")),
+                 nombre: "\(base)-avance.csv")
     }
 
     func exportarPnezd() { exportar(r.exportarPnezd(), nombre: "\(base)-PNEZD.csv") }
@@ -263,7 +262,7 @@ extension ReplanteoIPad {
     static func abrir(_ url: URL, nombre: String, nucleo: Nucleo) {
         let ruta = url.path
         Task {
-            let r = await Task.detached(priority: .userInitiated) { try? nucleo.abrirReplanteo(ruta: ruta) }.value
+            let r = await Task.detached(priority: .userInitiated) { try? nucleo.abrirReplanteo(ruta: ruta, nombre: nombre) }.value
             guard let r else {
                 return Navegacion.compartida.abrirFichero(url, titulo: nombre, sinReplanteo: true)
             }
@@ -433,10 +432,10 @@ struct ReplanteoIPad: View {
                 Button("\(e) (\(Lengua.t("replanteo-estacion")))") { m.hacer { $0.ponerEstacion(nombre: e) } }
             }
         case .atras:
-            Button(Lengua.t("replanteo-automatica")) { m.hacer { $0.ponerAtras(nombre: nil, automatico: true) } }
-            Button(Lengua.t("replanteo-ninguno")) { m.hacer { $0.ponerAtras(nombre: nil, automatico: false) } }
+            Button(Lengua.t("replanteo-automatica")) { m.hacer { $0.ponerAtrasAutomatico() } }
+            Button(Lengua.t("replanteo-ninguno")) { m.hacer { $0.ponerAtras(nombre: nil) } }
             if let e = m.vista.elegido {
-                Button("\(e) (\(Lengua.t("replanteo-atras")))") { m.hacer { $0.ponerAtras(nombre: e, automatico: false) } }
+                Button("\(e) (\(Lengua.t("replanteo-atras")))") { m.hacer { $0.ponerAtras(nombre: e) } }
             }
         case .malla:
             Button(Lengua.t("replanteo-sin-malla")) { m.hacer { $0.ponerMalla(paso: nil) } }

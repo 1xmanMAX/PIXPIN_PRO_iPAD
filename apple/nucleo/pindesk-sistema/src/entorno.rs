@@ -277,6 +277,43 @@ pub fn tema_claro() -> bool {
     valor != 0
 }
 
+/// **El color de enfasis de Windows** (`0xRRGGBB`), el de Configuracion ›
+/// Personalizacion › Colores (que Windows puede sacar del fondo de
+/// pantalla): el «Del fondo de pantalla» del color del tema del movil
+/// (Android 0.242). `None` si no se puede leer.
+#[cfg(windows)]
+pub fn color_de_acento() -> Option<u32> {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+
+    let mut valor: u32 = 0;
+    let mut tam = size_of::<u32>() as u32;
+    // SAFETY: como en `tema_claro`: rutas constantes, un DWORD a un u32 propio.
+    let estado = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\DWM"),
+            w!("AccentColor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut valor as *mut u32 as *mut _),
+            Some(&mut tam),
+        )
+    };
+    // Lo guarda como 0xAABBGGRR.
+    (estado == ERROR_SUCCESS).then(|| {
+        let (r, g, b) = (valor & 0xFF, (valor >> 8) & 0xFF, (valor >> 16) & 0xFF);
+        (r << 16) | (g << 8) | b
+    })
+}
+
+/// Sin Windows no hay color de enfasis que leer.
+#[cfg(not(windows))]
+pub fn color_de_acento() -> Option<u32> {
+    None
+}
+
 /// Sin Windows, claro: el aspecto por defecto. En Mac la interfaz es nativa
 /// y sigue sola el tema del sistema; esto solo lo miran los crates de logica.
 #[cfg(not(windows))]

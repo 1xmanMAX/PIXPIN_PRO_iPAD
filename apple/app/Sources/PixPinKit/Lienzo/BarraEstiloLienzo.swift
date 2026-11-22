@@ -581,3 +581,84 @@ private struct OtroColorLienzo: View {
         }
     }
 }
+
+/// **El punto del estilo** (Windows fc686a43, Android 0.241 `PuntoDeEstilo`,
+/// Mac c60f45b): un boton redondo con el color de lo proximo, del tamaño de
+/// su grosor (el mismo para el lapiz y las figuras). Un toque saca o quita el
+/// panel; arrastrar desde el abre un abanico hacia el lienzo con los colores
+/// recientes y la paleta corta, y «…», que saca el panel con el selector
+/// entero. Soltar sobre uno lo elige; soltar fuera no cambia nada. Las
+/// cuentas son de `pindesk_ui::punto_de_estilo`.
+struct PuntoDeEstiloIPad: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+    let alTocar: () -> Void
+    static let lado: CGFloat = 40
+    @State private var abanico: [ColorEstilo]?
+    @State private var bajo: Int?
+
+    private var lado: CGFloat { Self.lado }
+    private var n: UInt32 { UInt32((abanico?.count ?? 0) + 1) }
+
+    var body: some View {
+        let dentro = CGFloat(ladoDelPuntoDeEstilo(grosor: modelo.estilo.grosor))
+        ZStack {
+            Circle()
+                .fill(OpcionesEstiloLienzo.color(modelo.estilo.trazo))
+                .overlay(Circle().strokeBorder(Color.black.opacity(0.18), lineWidth: 1))
+                .frame(width: min(dentro, lado - 8), height: min(dentro, lado - 8))
+        }
+        .frame(width: lado, height: lado)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: MedidasBarraLienzo.radio))
+        .contentShape(Rectangle())
+        .accessibilityLabel(modelo.panelEscondido ? "Mostrar las propiedades" : "Quitar las propiedades")
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { v in
+                    let d = hypot(v.translation.width, v.translation.height)
+                    if abanico == nil, d >= CGFloat(umbralDelPuntoDeEstilo()) {
+                        abanico = abanicoDeEstilo(recientes: modelo.nucleo?.lienzoColoresRecientes() ?? [])
+                    }
+                    if abanico != nil {
+                        bajo = cualDelAbanicoDeEstilo(x: Float(v.location.x - lado / 2), y: Float(v.location.y - lado / 2), n: n)
+                            .map(Int.init)
+                    }
+                }
+                .onEnded { _ in
+                    defer { abanico = nil; bajo = nil }
+                    guard let colores = abanico else { return alTocar() }
+                    guard let i = bajo else { return }
+                    if i < colores.count {
+                        let c = colores[i]
+                        modelo.cambiarEstilo(.trazo(color: c))
+                        _ = modelo.nucleo?.apuntarColorReciente(color: c)
+                    } else {
+                        // «…»: el panel con el selector entero.
+                        modelo.panelEscondido = false
+                    }
+                }
+        )
+        .overlay(alignment: .topLeading) {
+            if let colores = abanico {
+                let sitios = sitiosDelAbanicoDeEstilo(n: n)
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(sitios.enumerated()), id: \.offset) { i, p in
+                        let bola: CGFloat = bajo == i ? 34 : 28
+                        Group {
+                            if i < colores.count {
+                                Circle().fill(OpcionesEstiloLienzo.color(colores[i]))
+                                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                            } else {
+                                Circle().fill(.regularMaterial)
+                                    .overlay(Text("…").font(.headline))
+                            }
+                        }
+                        .frame(width: bola, height: bola)
+                        .shadow(radius: 2)
+                        .offset(x: lado / 2 + CGFloat(p.x) - bola / 2, y: lado / 2 + CGFloat(p.y) - bola / 2)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+    }
+}

@@ -1715,6 +1715,19 @@ impl Nucleo {
             .map(crate::MensajeChat::from)
     }
 
+    /// **Un cuaderno de hojas** (Funciones › «Cuaderno de hojas», Windows
+    /// 0d291f7b): un lienzo nuevo con su primera hoja A4 cuadriculada y la
+    /// disposicion de cuaderno (`pindesk_motor2d::cuaderno::cuaderno_nuevo`,
+    /// el `cuadernoNuevo` de Android).
+    pub fn crear_cuaderno_de_hojas(&self, chat: String) -> Result<crate::MensajeChat, ErrorNucleo> {
+        let m = self.crear_lienzo_con(chat.clone(), None, |_| {})?;
+        let dibujo = m.referencia.clone().unwrap_or_default();
+        let ruta = pindesk_proyecto::almacen::lienzo(self.ruta(), &chat, &dibujo);
+        let c = pindesk_motor2d::cuaderno::cuaderno_nuevo();
+        escribir_seguro(&ruta, &excalidraw::escribir(&c))?;
+        Ok(crate::MensajeChat::from(m))
+    }
+
     /// **Un lienzo nuevo en un chat con `json` dentro** (un `.excalidraw`
     /// entero, el que dibuja el asistente): un mensaje `DIBUJO` con su
     /// `lienzos/<codigo>.excalidraw`, lo mismo que [`Nucleo::crear_lienzo`],
@@ -1767,10 +1780,13 @@ impl Nucleo {
             .map_or(0, |i| i.mayor_numero)
             + 1;
         let cuando = crate::chats::hora_unica();
+        // El mensaje se llama «Lienzo» (el de serie, el de Android; Windows
+        // 0d291f7b) y no su fichero: la ruta `lienzos/<id>.excalidraw` es la
+        // del formato comun, no un nombre que se enseñe.
         let fichero = format!("{id}.excalidraw");
         let mut m = cuaderno::Mensaje::adjunto(
             cuaderno::Clase::Dibujo,
-            &fichero,
+            cuaderno::NOMBRE_DE_SERIE_DEL_LIENZO,
             &format!("lienzos/{fichero}"),
             json.len() as i64,
             &cuaderno::Sello {

@@ -325,6 +325,157 @@ pub enum EstiloColor {
     Aurora,
 }
 
+/// **El color del tema** (Android 0.242, `ColorDeTema`): «¿Qué color de
+/// tema quieres?». Con uno de la paleta ([`ColorTema::semilla`]) toda la
+/// interfaz se tiñe de ese color, de dia y de noche (lo calcula
+/// `pindesk_ui::aurora::tema_de_semilla`) y manda sobre el «Estilo de color»;
+/// [`ColorTema::DeSiempre`] deja mandar al estilo, como hasta ahora (el de
+/// fabrica). [`ColorTema::Negro`]: de noche, los fondos a `#000000`, con los
+/// acentos del ultimo color elegido (o grafito). [`ColorTema::DeWindows`] es
+/// el «Del fondo de pantalla» del movil: el color de enfasis de Windows.
+///
+/// Se guarda por su nombre (`color_tema = "azul"`) y lo que no se reconoce
+/// (un fichero de una version futura) se lee como el de siempre. No viaja a
+/// otros aparatos: en el movil tampoco.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum ColorTema {
+    #[default]
+    DeSiempre,
+    Negro,
+    DeWindows,
+    Azul,
+    Indigo,
+    Violeta,
+    Rosa,
+    Rojo,
+    Naranja,
+    Ambar,
+    Verde,
+    VerdeAzulado,
+    Cian,
+    Grafito,
+    Arena,
+}
+
+impl ColorTema {
+    /// Todos, en el orden de las muestras de Ajustes.
+    pub const TODOS: [ColorTema; 15] = [
+        ColorTema::DeSiempre,
+        ColorTema::Negro,
+        ColorTema::DeWindows,
+        ColorTema::Azul,
+        ColorTema::Indigo,
+        ColorTema::Violeta,
+        ColorTema::Rosa,
+        ColorTema::Rojo,
+        ColorTema::Naranja,
+        ColorTema::Ambar,
+        ColorTema::Verde,
+        ColorTema::VerdeAzulado,
+        ColorTema::Cian,
+        ColorTema::Grafito,
+        ColorTema::Arena,
+    ];
+
+    /// El color de partida (`0xRRGGBB`) de los de la paleta; los del movil.
+    pub fn semilla(self) -> Option<u32> {
+        Some(match self {
+            ColorTema::DeSiempre | ColorTema::Negro | ColorTema::DeWindows => return None,
+            ColorTema::Azul => 0x1A73E8,
+            ColorTema::Indigo => 0x3F51B5,
+            ColorTema::Violeta => 0x7E57C2,
+            ColorTema::Rosa => 0xD81B60,
+            ColorTema::Rojo => 0xD32F2F,
+            ColorTema::Naranja => 0xF4511E,
+            ColorTema::Ambar => 0xFFB300,
+            ColorTema::Verde => 0x2E7D32,
+            ColorTema::VerdeAzulado => 0x00897B,
+            ColorTema::Cian => 0x00ACC1,
+            ColorTema::Grafito => 0x5F6368,
+            ColorTema::Arena => 0xC2A878,
+        })
+    }
+
+    /// Los doce de la paleta, los que tienen semilla.
+    pub fn paleta() -> impl Iterator<Item = ColorTema> {
+        ColorTema::TODOS
+            .into_iter()
+            .filter(|c| c.semilla().is_some())
+    }
+
+    /// El nombre con que se guarda.
+    pub fn nombre(self) -> &'static str {
+        match self {
+            ColorTema::DeSiempre => "de-siempre",
+            ColorTema::Negro => "negro",
+            ColorTema::DeWindows => "de-windows",
+            ColorTema::Azul => "azul",
+            ColorTema::Indigo => "indigo",
+            ColorTema::Violeta => "violeta",
+            ColorTema::Rosa => "rosa",
+            ColorTema::Rojo => "rojo",
+            ColorTema::Naranja => "naranja",
+            ColorTema::Ambar => "ambar",
+            ColorTema::Verde => "verde",
+            ColorTema::VerdeAzulado => "verde-azulado",
+            ColorTema::Cian => "cian",
+            ColorTema::Grafito => "grafito",
+            ColorTema::Arena => "arena",
+        }
+    }
+
+    /// La clave de su nombre en el catalogo (`color-tema-azul`…).
+    pub fn clave(self) -> &'static str {
+        match self {
+            ColorTema::DeSiempre => "color-tema-de-siempre",
+            ColorTema::Negro => "color-tema-negro",
+            ColorTema::DeWindows => "color-tema-de-windows",
+            ColorTema::Azul => "color-tema-azul",
+            ColorTema::Indigo => "color-tema-indigo",
+            ColorTema::Violeta => "color-tema-violeta",
+            ColorTema::Rosa => "color-tema-rosa",
+            ColorTema::Rojo => "color-tema-rojo",
+            ColorTema::Naranja => "color-tema-naranja",
+            ColorTema::Ambar => "color-tema-ambar",
+            ColorTema::Verde => "color-tema-verde",
+            ColorTema::VerdeAzulado => "color-tema-verde-azulado",
+            ColorTema::Cian => "color-tema-cian",
+            ColorTema::Grafito => "color-tema-grafito",
+            ColorTema::Arena => "color-tema-arena",
+        }
+    }
+
+    /// La semilla con que se pinta: la suya; con el negro, la del ultimo
+    /// color elegido o grafito (`TemaDeSemilla.semillaDe`); con el de Windows,
+    /// su color de enfasis si se sabe. `None`: sin color propio.
+    pub fn semilla_con(self, ultimo: Option<ColorTema>, de_windows: Option<u32>) -> Option<u32> {
+        match self {
+            ColorTema::DeSiempre => None,
+            ColorTema::Negro => ultimo
+                .and_then(ColorTema::semilla)
+                .or(ColorTema::Grafito.semilla()),
+            ColorTema::DeWindows => de_windows,
+            c => c.semilla(),
+        }
+    }
+}
+
+impl From<String> for ColorTema {
+    fn from(s: String) -> Self {
+        ColorTema::TODOS
+            .into_iter()
+            .find(|c| c.nombre() == s)
+            .unwrap_or_default()
+    }
+}
+
+impl From<ColorTema> for String {
+    fn from(c: ColorTema) -> Self {
+        c.nombre().to_string()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Atajos {
@@ -422,6 +573,12 @@ pub struct Ajustes {
     /// se lleva con Cosmos (Cosmos es su propio juego, siempre de noche):
     /// Ajustes apaga uno al poner el otro.
     pub estilo_color: EstiloColor,
+    /// El color del tema (Android 0.242, ver [`ColorTema`]): manda sobre
+    /// `estilo_color` si no es el de siempre; con Cosmos, Cosmos (Ajustes
+    /// apaga uno al poner el otro).
+    pub color_tema: ColorTema,
+    /// El ultimo de la paleta que se eligio: los acentos del negro puro.
+    pub color_tema_ultimo: Option<ColorTema>,
     /// Tope de altura de la captura con scroll. Sin el, una pagina infinita
     /// capturaria hasta agotar la memoria.
     pub limite_scroll_px: u32,
@@ -1128,6 +1285,8 @@ impl Default for Ajustes {
             arranque_con_windows: true,
             tema_cosmos: false,
             estilo_color: EstiloColor::Clasico,
+            color_tema: ColorTema::DeSiempre,
+            color_tema_ultimo: None,
             limite_scroll_px: 30_000,
             gif: Gif::default(),
             ignorar_programas: Vec::new(),
@@ -1707,6 +1866,55 @@ arranque_con_windows = true
         // Caso negativo: un TOML de antes, sin la clave.
         let viejo: Ajustes = toml::from_str("arranque_con_windows = true\n").unwrap();
         assert!(!viejo.tema_cosmos);
+    }
+
+    #[test]
+    fn el_color_del_tema_viene_de_siempre_se_guarda_y_lo_raro_es_el_de_siempre() {
+        assert_eq!(Ajustes::default().color_tema, ColorTema::DeSiempre);
+        let a = Ajustes {
+            color_tema: ColorTema::VerdeAzulado,
+            color_tema_ultimo: Some(ColorTema::VerdeAzulado),
+            ..Default::default()
+        };
+        let texto = toml::to_string_pretty(&a).unwrap();
+        assert!(texto.contains("color_tema = \"verde-azulado\""), "{texto}");
+        let leido = toml::from_str::<Ajustes>(&texto).unwrap();
+        assert_eq!(leido.color_tema, ColorTema::VerdeAzulado);
+        assert_eq!(leido.color_tema_ultimo, Some(ColorTema::VerdeAzulado));
+        // Un nombre que no se conoce (de una version futura), el de siempre;
+        // y un fichero de antes, sin la clave, tambien.
+        let raro: Ajustes = toml::from_str("color_tema = \"fucsia\"\n").unwrap();
+        assert_eq!(raro.color_tema, ColorTema::DeSiempre);
+        let viejo: Ajustes = toml::from_str("tema_cosmos = true\n").unwrap();
+        assert_eq!(viejo.color_tema, ColorTema::DeSiempre);
+    }
+
+    #[test]
+    fn la_paleta_son_doce_colores_y_el_negro_toma_el_ultimo() {
+        let semillas: std::collections::HashSet<u32> =
+            ColorTema::paleta().filter_map(ColorTema::semilla).collect();
+        assert_eq!(semillas.len(), 12, "doce, sin repetir");
+        assert_eq!(
+            ColorTema::Negro.semilla_con(Some(ColorTema::Verde), None),
+            ColorTema::Verde.semilla()
+        );
+        assert_eq!(
+            ColorTema::Negro.semilla_con(None, None),
+            ColorTema::Grafito.semilla()
+        );
+        assert_eq!(
+            ColorTema::DeSiempre.semilla_con(Some(ColorTema::Verde), None),
+            None
+        );
+        assert_eq!(
+            ColorTema::DeWindows.semilla_con(None, Some(0x0078D4)),
+            Some(0x0078D4)
+        );
+        assert_eq!(ColorTema::DeWindows.semilla_con(None, None), None);
+        for c in ColorTema::TODOS {
+            assert_eq!(ColorTema::from(String::from(c)), c);
+            assert!(c.clave().starts_with("color-tema-"));
+        }
     }
 
     #[test]
