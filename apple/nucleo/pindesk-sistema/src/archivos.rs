@@ -100,6 +100,39 @@ pub fn espacio_libre(_carpeta: &Path) -> Option<u64> {
     None
 }
 
+/// **Copia `origen` a `destino` tal cual** (Android 0.255,
+/// `GuardarEnDescargas`, el usuario: «al guardar no se guarda tal cual»):
+/// los mismos bytes, y comprueba que quedaron todos; si no, no deja la copia
+/// a medias. Devuelve los bytes copiados. Si son el mismo fichero, nada.
+pub fn copiar_tal_cual(origen: &Path, destino: &Path) -> std::io::Result<u64> {
+    let largo = std::fs::metadata(origen)?.len();
+    let mismo = match (
+        std::fs::canonicalize(origen),
+        std::fs::canonicalize(destino),
+    ) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if mismo {
+        return Ok(largo);
+    }
+    let copiados =
+        std::fs::copy(origen, destino).and_then(|n| Ok((n, std::fs::metadata(destino)?.len())));
+    match copiados {
+        Ok((n, en_disco)) if n == largo && en_disco == largo => Ok(largo),
+        Ok((_, en_disco)) => {
+            let _ = std::fs::remove_file(destino);
+            Err(std::io::Error::other(format!(
+                "se copiaron {en_disco} de {largo} bytes"
+            )))
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(destino);
+            Err(e)
+        }
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -133,5 +166,26 @@ mod pruebas {
     fn el_espacio_libre_de_la_carpeta_temporal_se_sabe() {
         let libre = espacio_libre(&std::env::temp_dir());
         assert!(libre.is_some_and(|b| b > 0), "{libre:?}");
+    }
+
+    #[test]
+    fn copiar_tal_cual_deja_los_mismos_bytes() {
+        let dir = std::env::temp_dir().join(format!("pixpin-tal-cual-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("Planta.dwg");
+        let bytes: Vec<u8> = (0..70_000u32).map(|i| (i * 7) as u8).collect();
+        std::fs::write(&a, &bytes).unwrap();
+        let b = dir.join("copia.dwg");
+        assert_eq!(copiar_tal_cual(&a, &b).unwrap(), bytes.len() as u64);
+        assert_eq!(std::fs::read(&b).unwrap(), bytes);
+        // El mismo fichero: no se toca.
+        assert_eq!(copiar_tal_cual(&a, &a).unwrap(), bytes.len() as u64);
+        assert_eq!(std::fs::read(&a).unwrap(), bytes);
+        // Caso negativo: sin origen, error y nada a medias.
+        let c = dir.join("nada.dwg");
+        assert!(copiar_tal_cual(&dir.join("no-esta"), &c).is_err());
+        assert!(!c.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

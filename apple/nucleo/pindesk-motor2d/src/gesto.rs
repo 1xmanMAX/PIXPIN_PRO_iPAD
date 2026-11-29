@@ -167,6 +167,11 @@ pub enum Herramienta {
     /// se quiera y va entrando en la seleccion; volver a pasar lo saca. La
     /// lleva quien tiene la escena, como el lazo (ver `bolita.rs`).
     Bolita,
+    /// **Las piezas de anotar** (`Tool.PIEZAS` del movil, 22-nov-2026): la
+    /// nota adhesiva, el sello, la insignia, el kit de revision... Al
+    /// elegirla sale su panel, y lo elegido se pone con un clic: lo lleva
+    /// quien tiene la escena, como el lazo (ver `piezas::mano`).
+    Piezas,
 }
 
 impl Herramienta {
@@ -253,6 +258,8 @@ impl Herramienta {
                 | Herramienta::Nudo
                 // Selecciona, como el lazo.
                 | Herramienta::Bolita
+                // Pone sus piezas la mano del anfitrion, de un clic.
+                | Herramienta::Piezas
                 // La marca la pone el gesto entera al pulsar
                 // (`gesto/geometria.rs`): no nace arrastrando.
                 | Herramienta::Angulo
@@ -367,6 +374,10 @@ pub struct Gesto {
     estado: Estado,
     pub seleccion: Seleccion,
     pub herramienta: Herramienta,
+    /// **Se escribe en un campo de un panel de fuera** (el de las piezas de
+    /// anotar): para la ventana es como escribir un texto —las teclas son
+    /// letras y no atajos—, aunque el gesto no tenga ningun texto abierto.
+    pub escribe_en_panel: bool,
     /// El trazo en curso. Se reserva una vez y se reutiliza con `clear()`.
     trazo: Vec<Punto2>,
     /// A que se pega el cursor. Lo escribe la ventana desde los ajustes
@@ -545,6 +556,7 @@ impl Default for Gesto {
             estado: Estado::Reposo,
             seleccion: Seleccion::nueva(),
             herramienta: Herramienta::Lapiz,
+            escribe_en_panel: false,
             clics_arco: Default::default(),
             arqueando: None,
             ultima_marca: None,
@@ -2875,7 +2887,7 @@ impl Gesto {
     /// Si se esta escribiendo ahora mismo. La ventana lo mira para saber si
     /// una tecla es texto o un atajo de herramienta.
     pub fn esta_escribiendo(&self) -> bool {
-        self.escribiendo.is_some()
+        self.escribiendo.is_some() || self.escribe_en_panel
     }
 
     /// Si hay que pintar el marco y los tiradores de lo elegido. **No

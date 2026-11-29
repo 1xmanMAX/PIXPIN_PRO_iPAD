@@ -13,6 +13,9 @@ pub mod ajustes;
 /// El estilo de color «Aurora» (Android 0.220): sus colores de dia y de noche, y si esta puesto.
 pub mod aurora;
 pub mod barra;
+/// La barra lateral de soltar que sale del borde mientras se arrastra algo
+/// del chat: su lado, sus filas, el desplazamiento solo y su entrada.
+pub mod barra_de_soltar;
 pub mod barra_marcar;
 /// Las barras se apartan mientras se mueve la vista, mirando (Android `aLaVista`).
 pub mod barras_al_mover;
@@ -51,6 +54,8 @@ pub mod estado_ia;
 pub mod evento_anotador;
 /// La hoja de elegir dia y hora: atajos, calendario, ruedas y resumen (Android 0.242).
 pub mod fecha_y_hora;
+/// El fondo de cada chat: el degradado de cuatro colores y sus dibujos.
+pub mod fondo_del_chat;
 /// La foto del chat: los fondos, los emojis y el recorte de una imagen.
 pub mod foto_del_chat;
 /// La pantalla de Funciones del chat: la rejilla de mosaicos.
@@ -68,6 +73,8 @@ pub mod hojita;
 pub mod info;
 /// El interruptor Chat · Funciones de la barra del chat.
 pub mod interruptor;
+/// La pildora del agente se aparta de lo que se toca debajo (Android 0.249).
+pub mod lo_que_hay_debajo;
 /// El logo del tipo de un archivo: la «R» de Revit, la «A» de AutoCAD... (15-nov-2026).
 pub mod logo_de_tipo;
 pub mod lupa;
@@ -77,11 +84,18 @@ pub mod mapas_de_hojas;
 pub mod medida_progresiva;
 pub mod menu;
 pub mod mini;
+/// Lo abierto de fuera: que hacer con un archivo tocado y que opciones salen
+/// al compartirlo a PinDesk (Android 0.254).
+pub mod modo_de_paso;
 /// La nota del chat como un Markdown pequeno: bloques y album de fotos.
 pub mod nota_rica;
 pub mod overlay;
 pub mod panel;
+/// El panel lateral del chat: chats, cuadernos, clases y reuniones, y que hace soltar en cada uno.
+pub mod panel_del_chat;
 pub mod panel_lateral;
+/// Lo que mueve cada giro de la rueda: muescas animadas, panel tactil al pixel y Ctrl rapido.
+pub mod paso_de_rueda;
 /// Lo puro del dialogo de la contrasena de un archivo: el campo, el foco y donde va cada cosa.
 pub mod pedir_clave;
 /// Las pegatinas de comentario en la pantalla (3-nov-2026).
@@ -113,6 +127,7 @@ pub mod tema_de_semilla;
 /// Que la captura nunca deje la app parada: el presupuesto para congelar y el
 /// vigia del overlay.
 pub mod vigia_captura;
+pub mod vista_del_lienzo;
 /// La figura en grande en la ventana de las figuras: el reparto, la rueda y el aumento.
 pub mod vista_figura;
 /// Las vistas de la ventana de Tareas: Tarjetas, Kanban y Horario.

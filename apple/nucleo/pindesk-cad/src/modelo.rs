@@ -184,36 +184,62 @@ pub struct Modelo {
 }
 
 impl Modelo {
-    /// **La caja de lo que importa** para encuadrar: sin los pocos puntos
-    /// sueltos muy lejos (una raya con una cota absurda, un objeto olvidado a
-    /// kilometros) que dejan el plano diminuto, como si no abriera (10-oct-
-    /// 2026, el usuario: «hay un dwg que no abre»). Del 0,5 % al 99,5 % de
-    /// los vertices en cada eje, con un margen; igual que el visor 3D.
+    /// **La caja de lo que importa** para encuadrar: sin lo suelto muy lejos
+    /// (una raya con una cota absurda, un objeto olvidado a kilometros) que
+    /// deja el plano diminuto, como si no abriera (10-oct-2026, el usuario:
+    /// «hay un dwg que no abre»). Desde Android 0.254, la zona donde se
+    /// concentra el dibujo ([`pindesk_geom::encuadre`]) en lugar de los
+    /// percentiles por eje, que fallaban cuando lo lejano pasaba del 0,5 % de
+    /// los vertices; y un dibujo sin nada lejos se encuadra con su caja
+    /// entera, exacta. Solo para encuadrar.
+    ///
+    /// Los puntos: los vertices de las rayas y los triangulos, las cajas de
+    /// los arcos, las posiciones de las letras y los vertices de las tramas;
+    /// salteados si pasan de [`pindesk_geom::encuadre::MAX_PUNTOS`].
     pub fn caja_util(&self) -> [f32; 4] {
-        let n = self.vertices.len();
-        if n < 200 {
-            return self.caja;
+        use pindesk_geom::encuadre;
+        let total = self.vertices.len()
+            + self.arcos.len() * 2
+            + self.letras.len()
+            + self.vertices_trama.len();
+        let paso = encuadre::paso_de_muestreo(total);
+        let mut p: Vec<[f64; 2]> = Vec::with_capacity(total / paso + 8);
+        let f = |x: f32, y: f32| [x as f64, y as f64];
+        p.extend(self.vertices.iter().step_by(paso).map(|v| f(v.x, v.y)));
+        for a in self.arcos.iter().step_by(paso) {
+            let [cx, cy] = a.centro;
+            p.push(f(cx - a.radio, cy - a.radio));
+            p.push(f(cx + a.radio, cy + a.radio));
         }
-        let paso = (n / 40_000).max(1);
-        let mut out = self.caja;
-        for k in 0..2 {
-            let mut v: Vec<f32> = self
-                .vertices
+        p.extend(
+            self.letras
                 .iter()
                 .step_by(paso)
-                .map(|p| if k == 0 { p.x } else { p.y })
-                .filter(|x| x.is_finite())
-                .collect();
-            if v.len() < 100 {
-                continue;
-            }
-            v.sort_by(f32::total_cmp);
-            let (a, b) = (v[v.len() / 200], v[v.len() - 1 - v.len() / 200]);
-            let margen = (b - a) * 0.05;
-            out[k] = (a - margen).max(self.caja[k]);
-            out[k + 2] = (b + margen).min(self.caja[k + 2]);
+                .map(|l| f(l.pos[0], l.pos[1])),
+        );
+        p.extend(
+            self.vertices_trama
+                .iter()
+                .step_by(paso)
+                .map(|v| f(v.x, v.y)),
+        );
+        let caja = self.caja.map(f64::from);
+        let u = encuadre::zona_densa(&p, caja);
+        if encuadre::es_la_entera(&u, &caja) {
+            return self.caja;
         }
-        out
+        [
+            (u[0] as f32).max(self.caja[0]),
+            (u[1] as f32).max(self.caja[1]),
+            (u[2] as f32).min(self.caja[2]),
+            (u[3] as f32).min(self.caja[3]),
+        ]
+    }
+
+    /// Si hay algo lejos que [`Modelo::caja_util`] deja fuera (y entonces
+    /// «ver todo» puede enseñar tambien la [`Modelo::caja`] entera).
+    pub fn tiene_lo_lejano(&self) -> bool {
+        self.caja_util() != self.caja
     }
 
     /// **Lo que pesa el plano** (como `ModeloCad.carga` de Android,
@@ -1556,6 +1582,36 @@ mod pruebas {
         c.polilinea(&[[0.0, 0.0], [100.0, 50.0]], 0xff00_00ff, None);
         let m = c.terminar();
         assert_eq!(m.caja_util(), m.caja);
+    }
+
+    #[test]
+    fn un_bloque_entero_lejos_tampoco_cuenta_y_se_sabe_que_hay_algo_lejos() {
+        // Android 0.254: lo que los percentiles no quitaban, un 5 % de las
+        // rayas juntas a 500 km.
+        let mut c = Constructor::nuevo();
+        for i in 0..400 {
+            let x = (i % 20) as f64 * 10.0;
+            let y = (i / 20) as f64 * 5.0;
+            c.polilinea(&[[x, y], [x + 8.0, y + 3.0]], 0xff00_00ff, None);
+        }
+        for i in 0..20 {
+            let x = 500_000.0 + i as f64 * 0.1;
+            c.polilinea(&[[x, 500_000.0], [x, 500_002.0]], 0xff00_00ff, None);
+        }
+        let m = c.terminar();
+        let u = m.caja_util();
+        assert!(m.tiene_lo_lejano());
+        assert!(u[2] - u[0] < 300.0 && u[3] - u[1] < 300.0, "{u:?}");
+        assert!(m.caja[2] - m.caja[0] > 400_000.0);
+        // Y un plano normal, sin nada lejos.
+        let mut c = Constructor::nuevo();
+        for i in 0..400 {
+            let x = (i % 20) as f64 * 10.0;
+            c.polilinea(&[[x, 0.0], [x + 8.0, 30.0]], 0xff00_00ff, None);
+        }
+        let m = c.terminar();
+        assert!(!m.tiene_lo_lejano());
+        assert!(!Modelo::default().tiene_lo_lejano());
     }
 
     #[test]

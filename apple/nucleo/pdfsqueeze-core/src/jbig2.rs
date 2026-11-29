@@ -276,9 +276,9 @@ pub struct Bitmap {
     pub bits: Vec<u8>,
 }
 
-/// Context ordering follows the sorted (y, then x) template used by every
-/// mainstream decoder: row −2 (x−2..x+2), row −1 (x−3..x+3), row 0 (x−4..x−1).
-#[inline]
+/// Template-0 context of pixel `x` from scratch, with 16 bounds-checked
+/// reads. Kept as the reference the sliding [`RowContext`] is tested against.
+#[cfg(test)]
 fn context(bits: &[u8], w: usize, x: usize, y: usize) -> u16 {
     let px = |dx: isize, dy: isize| -> u16 {
         let xx = x as isize + dx;
@@ -302,6 +302,66 @@ fn context(bits: &[u8], w: usize, x: usize, y: usize) -> u16 {
     c
 }
 
+/// The template-0 context slid along a row. Context ordering follows the
+/// sorted (y, then x) template used by every mainstream decoder: row −2
+/// (x−2..x+2), row −1 (x−3..x+3), row 0 (x−4..x−1). Three shift registers
+/// each gain one pixel per step instead of 16 reads per pixel.
+struct RowContext<'a> {
+    r2: &'a [u8],
+    r1: &'a [u8],
+    c2: u16,
+    c1: u16,
+    c0: u16,
+}
+
+#[inline]
+fn px_or_0(r: &[u8], x: usize) -> u16 {
+    r.get(x).copied().unwrap_or(0) as u16
+}
+
+impl<'a> RowContext<'a> {
+    /// `r2`/`r1`: the rows two and one above (empty above the top edge).
+    fn new(r2: &'a [u8], r1: &'a [u8]) -> Self {
+        RowContext {
+            r2,
+            r1,
+            c2: (px_or_0(r2, 0) << 2) | (px_or_0(r2, 1) << 1) | px_or_0(r2, 2),
+            c1: (px_or_0(r1, 0) << 3)
+                | (px_or_0(r1, 1) << 2)
+                | (px_or_0(r1, 2) << 1)
+                | px_or_0(r1, 3),
+            c0: 0,
+        }
+    }
+    #[inline]
+    fn get(&self) -> usize {
+        ((self.c2 << 11) | (self.c1 << 4) | self.c0) as usize
+    }
+    /// Move from `x` to `x + 1`, `v` being the value of pixel `x`.
+    #[inline]
+    fn advance(&mut self, x: usize, v: u8) {
+        self.c2 = ((self.c2 << 1) | px_or_0(self.r2, x + 3)) & 0x1F;
+        self.c1 = ((self.c1 << 1) | px_or_0(self.r1, x + 4)) & 0x7F;
+        self.c0 = ((self.c0 << 1) | v as u16) & 0x0F;
+    }
+}
+
+/// The two rows above `y` of a `w`-wide bitmap whose first `y` rows are
+/// `prev` (empty slices above the top edge).
+fn rows_above(prev: &[u8], w: usize, y: usize) -> (&[u8], &[u8]) {
+    let r1 = if y >= 1 {
+        &prev[(y - 1) * w..y * w]
+    } else {
+        &[][..]
+    };
+    let r2 = if y >= 2 {
+        &prev[(y - 2) * w..(y - 1) * w]
+    } else {
+        &[][..]
+    };
+    (r2, r1)
+}
+
 const TPGDON_CONTEXT: usize = 0x9B25;
 
 pub fn encode_generic(bm: &Bitmap, tpgdon: bool) -> Vec<u8> {
@@ -320,9 +380,11 @@ pub fn encode_generic(bm: &Bitmap, tpgdon: bool) -> Vec<u8> {
                 continue;
             }
         }
-        for x in 0..w {
-            let c = context(&bm.bits, w, x, y) as usize;
-            enc.encode(&mut cx[c], bm.bits[y * w + x]);
+        let (r2, r1) = rows_above(&bm.bits[..y * w], w, y);
+        let mut ctx = RowContext::new(r2, r1);
+        for (x, &v) in bm.bits[y * w..(y + 1) * w].iter().enumerate() {
+            enc.encode(&mut cx[ctx.get()], v);
+            ctx.advance(x, v);
         }
     }
     enc.flush()
@@ -346,9 +408,13 @@ pub fn decode_generic(data: &[u8], width: u32, height: u32, tpgdon: bool) -> Bit
                 continue;
             }
         }
-        for x in 0..w {
-            let c = context(&bits, w, x, y) as usize;
-            bits[y * w + x] = dec.decode(&mut cx[c]);
+        let (prev, cur) = bits.split_at_mut(y * w);
+        let (r2, r1) = rows_above(prev, w, y);
+        let mut ctx = RowContext::new(r2, r1);
+        for (x, out) in cur[..w].iter_mut().enumerate() {
+            let v = dec.decode(&mut cx[ctx.get()]);
+            *out = v;
+            ctx.advance(x, v);
         }
     }
     Bitmap {
@@ -537,6 +603,24 @@ mod tests {
             let coded = encode_pdf_stream(&bm, tpgdon);
             let back = decode_pdf_stream(&coded, 203, 117).expect("decodes");
             assert_eq!(back.bits, bm.bits, "tpgdon={tpgdon}");
+        }
+    }
+
+    #[test]
+    fn el_contexto_deslizante_es_el_de_dieciseis_lecturas() {
+        // Anchos por debajo de la plantilla (1..4) y por encima, y bordes.
+        for (w, h) in [(1u32, 3u32), (2, 5), (4, 4), (5, 3), (37, 9), (203, 11)] {
+            let bm = checker(w, h);
+            let (w, h) = (w as usize, h as usize);
+            for y in 0..h {
+                let (r2, r1) = rows_above(&bm.bits[..y * w], w, y);
+                let mut ctx = RowContext::new(r2, r1);
+                for x in 0..w {
+                    let esperado = context(&bm.bits, w, x, y) as usize;
+                    assert_eq!(ctx.get(), esperado, "{w}x{h} ({x},{y})");
+                    ctx.advance(x, bm.bits[y * w + x]);
+                }
+            }
         }
     }
 

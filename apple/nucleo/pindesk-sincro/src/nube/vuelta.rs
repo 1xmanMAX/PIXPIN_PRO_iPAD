@@ -716,11 +716,32 @@ fn aplicar_parche<D: Disco + ?Sized>(
             .map(|m| (id_de(&m), m))
             .collect();
         let mut poner = Vec::new();
+        // **Las marcas de borrado de aqui tambien cuentan en la nube**
+        // (Android 0.245, `docs/sincro-borrados.md`). La nube no guarda
+        // marcas: lo que un aparato atrasado subia volvia aqui aunque se
+        // hubiera borrado. Ahora, si lo que llega **es lo mismo que se borro**
+        // (el testigo de la marca), no entra y se apunta como sabido, con lo
+        // que la subida de despues lo quita de la nube. Si es otra cosa, se
+        // cambio despues: entra, con su aviso.
+        let marcas: HashMap<String, Option<String>> = d
+            .marcas()
+            .into_iter()
+            .filter(|mk| mk.chat == chat)
+            .filter_map(|mk| mk.uid.map(|u| (u, mk.visto)))
+            .collect();
         for v in &p.mensajes.poner {
             let m = Json::de_valor(v);
             let m = kotlin::normalizar_mensaje(&m).unwrap_or(m);
             let k = id_de(&m);
             let r = kotlin::resumen_de(&m);
+            if !locales.contains_key(&k)
+                && marcas
+                    .get(&kotlin::unico(&m))
+                    .is_some_and(|v| v.as_deref() == Some(r.as_str()))
+            {
+                est.mensajes.insert(k, r);
+                continue;
+            }
             let fin = match locales.get(&k) {
                 Some(l)
                     if est.mensajes.get(&k) != Some(&kotlin::resumen_de(l))
@@ -741,11 +762,34 @@ fn aplicar_parche<D: Disco + ?Sized>(
                 && est.mensajes.get(k) == Some(&kotlin::resumen_de(l))
             {
                 quitar.push(kotlin::unico(l));
+            } else if let Some(l) = locales.get(k)
+                && est.mensajes.contains_key(k)
+            {
+                // Se quito en la nube y aqui cambio despues: se queda (y
+                // vuelve a subir), con su aviso.
+                crate::borrados::anotar_aviso(
+                    d,
+                    crate::borrados::AvisoDeBorrado {
+                        chat: chat.into(),
+                        uid: Some(kotlin::unico(l)),
+                        cuando: op.ahora,
+                        ..Default::default()
+                    },
+                );
             }
             est.mensajes.remove(k);
         }
         if !poner.is_empty() || !quitar.is_empty() {
-            d.aplicar_mensajes(chat, &poner, &quitar, op.ahora)?;
+            // Lo que se va, a la papelera, y lo que vuelve contra una marca,
+            // con su aviso (`borrados::aplicar_sabiendo`).
+            crate::borrados::aplicar_sabiendo(
+                d,
+                chat,
+                &poner,
+                &quitar,
+                op.ahora,
+                &crate::borrados::Sabido::default(),
+            )?;
         }
     }
 

@@ -32,9 +32,17 @@ pub const MARGEN_ALTAVOZ_MS: i64 = 650;
 /// Con cascos apenas hay eco: solo lo del bufer.
 pub const MARGEN_CASCOS_MS: i64 = 200;
 
-/// El margen tras callar, segun por donde sale la voz.
-pub fn margen(cascos: bool) -> i64 {
-    if cascos {
+/// **Con el cancelador de eco propio aprendido** (Android `63e74e77`): la
+/// cola de su eco ya no llega a lo limpio, asi que basta lo del bufer; el
+/// margen largo se comia el principio de una respuesta rapida del usuario.
+pub const MARGEN_CON_ECO_MS: i64 = 150;
+
+/// El margen tras callar, segun por donde sale la voz y si el cancelador de
+/// eco es de fiar ([`super::interrumpir::ReferenciaDeLaVoz::eco_de_fiar_hace`]).
+pub fn margen(cascos: bool, eco_de_fiar: bool) -> i64 {
+    if eco_de_fiar {
+        MARGEN_CON_ECO_MS
+    } else if cascos {
         MARGEN_CASCOS_MS
     } else {
         MARGEN_ALTAVOZ_MS
@@ -199,11 +207,12 @@ mod pruebas {
 
     #[test]
     fn con_cascos_el_margen_es_menor() {
-        assert!(margen(true) < margen(false));
+        assert!(margen(true, false) < margen(false, false));
+        assert!(margen(false, true) < margen(true, false));
         let mut e = EsperaDelMicro::default();
         e.al_acabar();
         assert_eq!(
-            pasar(&mut e, 0, 5_000, |_| false, margen(true)),
+            pasar(&mut e, 0, 5_000, |_| false, margen(true, false)),
             Some(MARGEN_CASCOS_MS)
         );
     }

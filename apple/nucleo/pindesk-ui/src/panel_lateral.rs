@@ -987,6 +987,30 @@ pub struct PanelLateral {
     pub plegado: bool,
 }
 
+/// **Donde va el panel de la izquierda** (y su boton de mostrar y quitar,
+/// encima): el `area` de la interfaz, salvo que la barra de herramientas
+/// (`barra`, su marco) les caiga encima (en una ventana estrecha, donde se
+/// parte en dos filas o llega hasta la izquierda): entonces empiezan debajo
+/// de ella. El panel ya se reparte en columnas con el alto que le quede.
+/// La regla del lienzo, comun a todos los visores.
+pub fn area_del_panel(area: Rect, barra: Rect, escala_por_cien: u32) -> Rect {
+    let e = |v: u32| (v * escala_por_cien / 100) as i32;
+    // Donde empieza el boton de quitar el panel (16, `boton_plegar`) y lo
+    // que ocupa a lo ancho (16 de margen y el panel).
+    let (arriba, ancho) = (e(X_LOGICA), e(X_LOGICA + ANCHO_LOGICO));
+    let pisa = barra.x < area.x + ancho && barra.derecha() > area.x;
+    let falta = barra.abajo() + e(8) - (area.y + arriba);
+    if !pisa || falta <= 0 {
+        return area;
+    }
+    let falta = falta.min(area.alto as i32 / 2);
+    Rect {
+        y: area.y + falta,
+        alto: area.alto - falta as u32,
+        ..area
+    }
+}
+
 /// **Donde va el boton de mostrar y quitar el panel**: arriba a la
 /// izquierda del `area`, encima de donde empieza el panel.
 pub fn boton_plegar(area: Rect, escala_por_cien: u32) -> Rect {
@@ -2405,6 +2429,31 @@ mod pruebas {
         );
         assert_eq!(p.marco.ancho, ANCHO_LOGICO);
         assert_eq!((p.marco.x, p.marco.y), (16, Y_LOGICA as i32));
+    }
+
+    /// Con la barra encima del sitio del panel (una ventana estrecha), el
+    /// panel y su boton empiezan bajo ella; con la barra en el centro, nada
+    /// se mueve.
+    #[test]
+    fn el_area_del_panel_baja_solo_si_la_barra_le_cae_encima() {
+        for escala in [100u32, 150, 200] {
+            let e = |v: u32| (v * escala / 100) as i32;
+            let encima = Rect {
+                x: e(10),
+                y: e(16),
+                ancho: 500,
+                alto: e(84) as u32,
+            };
+            let a = area_del_panel(area(), encima, escala);
+            let b = boton_plegar(a, escala);
+            assert!(b.y >= encima.abajo(), "{escala}: {b:?} bajo {encima:?}");
+            assert_eq!(a.abajo(), area().abajo(), "{escala}");
+            let lejos = Rect {
+                x: e(16 + ANCHO_LOGICO + 10),
+                ..encima
+            };
+            assert_eq!(area_del_panel(area(), lejos, escala), area(), "{escala}");
+        }
     }
 
     /// 24-oct-2026: el boton de arriba a la izquierda quita el panel y lo

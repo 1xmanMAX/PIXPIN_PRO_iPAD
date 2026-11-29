@@ -25,6 +25,8 @@ pub enum Accion {
 struct EnCurso {
     id: u32,
     normalizado: String,
+    /// Lo pedido, tal cual (para [`super::como_el_dictado::mismo_sentido`]).
+    texto: String,
 }
 
 /// **La respuesta adelantada.** Como mucho [`MAXIMO_POR_TURNO`] por turno
@@ -91,6 +93,7 @@ impl RespuestaAdelantada {
         self.en_curso = Some(EnCurso {
             id: self.ids,
             normalizado: n,
+            texto: texto.trim().to_string(),
         });
         self.en_este_turno += 1;
         salida.push(Accion::Pedir {
@@ -115,13 +118,18 @@ impl RespuestaAdelantada {
     }
 
     /// **La frase acabo** con `texto`: si es lo pedido, soltarla; si no,
-    /// tirarla. El turno del usuario acaba aqui.
+    /// tirarla. El turno del usuario acaba aqui. **Si la correccion no
+    /// cambia el sentido, vale lo pedido** (Android 0.248,
+    /// [`super::como_el_dictado::mismo_sentido`]): mayusculas, tildes,
+    /// signos, muletillas o palabras juntas o separadas.
     pub fn frase(&mut self, texto: &str) -> Vec<Accion> {
         self.en_este_turno = 0;
         let Some(e) = self.en_curso.take() else {
             return Vec::new();
         };
-        if super::comparable(texto) == e.normalizado {
+        if super::comparable(texto) == e.normalizado
+            || super::como_el_dictado::mismo_sentido(&e.texto, texto)
+        {
             self.soltadas += 1;
             return vec![Accion::Soltar { id: e.id }];
         }
@@ -241,6 +249,26 @@ mod pruebas {
         assert_eq!(r.frase("vale, apúntalo."), [Accion::Soltar { id: 1 }]);
         assert_eq!(r.soltadas, 1);
         assert_eq!(r.pendiente(), None);
+    }
+
+    #[test]
+    fn con_el_mismo_sentido_se_suelta_y_si_cambia_se_tira() {
+        // Las de `LlamadaComoElDictadoTest.kt`: el texto rapido con su
+        // muletilla y la version corregida piden lo mismo.
+        let mut r = RespuestaAdelantada::default();
+        assert!(matches!(
+            r.pausa("eh apunta comprar pan")[..],
+            [Accion::Pedir { id: 1, .. }]
+        ));
+        assert_eq!(r.frase("Apunta comprar pan."), [Accion::Soltar { id: 1 }]);
+        r.pausa("manda lo por whats app");
+        assert_eq!(r.frase("Mándalo por WhatsApp."), [Accion::Soltar { id: 2 }]);
+        // Otra palabra («flan» → «pan»): se tira.
+        r.pausa("apunta comprar flan");
+        assert!(matches!(
+            r.frase("Apunta comprar pan.")[..],
+            [Accion::Cancelar { id: 3, .. }]
+        ));
     }
 
     #[test]

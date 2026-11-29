@@ -512,6 +512,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "eco-de-voz"
+version = "0.1.0"
+
+[[package]]
 name = "either"
 version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1159,9 +1163,11 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 name = "pindesk-agente"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "pindesk-frase",
  "pindesk-licencia",
  "serde_json",
+ "sha2",
  "unicode-normalization",
 ]
 
@@ -1300,6 +1306,7 @@ name = "pindesk-ia"
 version = "0.1.0"
 dependencies = [
  "image",
+ "pindesk-agente",
  "pindesk-artefactos",
  "pindesk-calculadora",
  "pindesk-codec",
@@ -1569,6 +1576,7 @@ dependencies = [
 name = "pindesk-voz"
 version = "0.1.0"
 dependencies = [
+ "eco-de-voz",
  "serde_json",
  "sha2",
  "thiserror",

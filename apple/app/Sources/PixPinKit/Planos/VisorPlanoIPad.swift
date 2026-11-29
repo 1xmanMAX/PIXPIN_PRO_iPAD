@@ -98,6 +98,14 @@ final class VisorPlano: ObservableObject {
     @Published var opacidadOrtofoto: Double = 0.85 { didSet { vista?.repintar() } }
     @Published private(set) var avisoOrtofoto: String?
     private var leyendoOrtofoto = false
+    /// **El fondo de satelite** (Windows 4123e1a2, Mac 083e2ef): las teselas
+    /// de Esri debajo de las rayas, con el sistema del plano (o UTM 19S
+    /// WGS84 si no trae) y el velo.
+    @Published var verSatelite = false { didSet { cambioDeSatelite() } }
+    @Published var veloSatelite = true { didSet { vista?.repintar() } }
+    @Published private(set) var avisoSatelite: String?
+    let satelite = FondoSatelite()
+    private var llegadasDelSatelite: AnyCancellable?
     /// Cuantos objetos de Civil 3D se guardaron sin su dibujo
     /// (`PROXYGRAPHICS = 0`), y si el aviso se ve.
     @Published private(set) var sinDibujoCivil: UInt32 = 0
@@ -262,6 +270,27 @@ final class VisorPlano: ObservableObject {
         let csv = (["numero,x,y,z"] + p.map { "\($0.numero),\($0.x),\($0.y),\($0.z)" }).joined(separator: "\n")
         UIPasteboard.general.string = csv
         CuadrosIPad.avisar(Lengua.t("civil-puntos", ["n": p.count]))
+    }
+
+    private func cambioDeSatelite() {
+        avisoSatelite = nil
+        if verSatelite {
+            if let v = vista, let x = extras,
+               let motivo = motivoSinSateliteEnPlano(x: v.camara.centroX, y: v.camara.centroY, sistema: x.sistema,
+                                                     datum: x.datum, unidades: x.unidades, textos: Lengua.catalogo) {
+                avisoSatelite = motivo
+                verSatelite = false
+                return
+            }
+            if llegadasDelSatelite == nil {
+                llegadasDelSatelite = satelite.$llegadas.sink { [weak self] _ in
+                    DispatchQueue.main.async { self?.vista?.repintar() }
+                }
+            }
+        } else {
+            satelite.apagar()
+        }
+        vista?.repintar()
     }
 
     private func cambioDeOrtofoto() {
@@ -912,6 +941,47 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     // MARK: Pintar
 
+    private var texturaDelVelo: (MTLTexture, Bool)?
+
+    /// El satelite, debajo de todo: cada cuadro con su trozo de tesela y,
+    /// encima, el velo del color del fondo para que se lean las rayas.
+    private func pintarSatelite(_ x: ExtrasDelPlano, oscuro: Bool, en enc: MTLRenderCommandEncoder) {
+        let v = VistaDelPlanoSatelite(ancho: UInt32(max(anchoPx, 1)), alto: UInt32(max(altoPx, 1)),
+                                      centroX: camara.centroX, centroY: camara.centroY, px: camara.px,
+                                      sistema: x.sistema, datum: x.datum, unidades: x.unidades)
+        let f = visor.satelite.capa.fondoDelPlano(v: v)
+        do {
+            for c in f.cuadros {
+                guard let t = visor.satelite.textura(c.ruta, dispositivo: motor.dispositivo) else { continue }
+                try OrtofotoMetal.pintar(t, esquinas: c.esquinas, camara: camara, ancho: anchoPx, alto: altoPx,
+                                         opacidad: 1, motor: motor, color: colorPixelFormat, muestras: sampleCount,
+                                         uv: c.uv, en: enc)
+            }
+            if visor.veloSatelite, let velo = velo(oscuro) {
+                let (w, h) = (anchoPx * camara.px / 2, altoPx * camara.px / 2)
+                let (cx, cy) = (camara.centroX, camara.centroY)
+                try OrtofotoMetal.pintar(velo, esquinas: [cx - w, cy + h, cx + w, cy + h, cx + w, cy - h, cx - w, cy - h],
+                                         camara: camara, ancho: anchoPx, alto: altoPx, opacidad: veloDeSatelite(),
+                                         motor: motor, color: colorPixelFormat, muestras: sampleCount, en: enc)
+            }
+        } catch {
+            NSLog("PixPin planos: satelite: \(error)")
+        }
+        visor.satelite.trasPintar(pendientes: f.pendientes, sinRed: f.sinRed)
+    }
+
+    /// Un pixel del color del fondo (claro u oscuro), para el velo.
+    private func velo(_ oscuro: Bool) -> MTLTexture? {
+        if let (t, o) = texturaDelVelo, o == oscuro { return t }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        d.usage = .shaderRead
+        guard let t = motor.dispositivo.makeTexture(descriptor: d) else { return nil }
+        var p: [UInt8] = oscuro ? [33, 38, 48, 255] : [252, 252, 249, 255]
+        t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &p, bytesPerRow: 4)
+        texturaDelVelo = (t, oscuro)
+        return t
+    }
+
     override func draw(_ rect: CGRect) {
         let oscuro = visor.oscuro
         clearColor = oscuro ? MTLClearColor(red: 0.13, green: 0.15, blue: 0.19, alpha: 1)
@@ -930,6 +1000,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
                     NSLog("PixPin planos: ortofoto: \(error)")
                 }
             }
+            if visor.verSatelite, let x = visor.extras { pintarSatelite(x, oscuro: oscuro, en: enc) }
             do {
                 try pintor.pintar(d, visibles: visor.visibles, camara: camara, ancho: anchoPx, alto: altoPx,
                                   oscuro: oscuro, en: enc)
@@ -2277,8 +2348,16 @@ struct MenusCivilDelPlano: View {
             Text(visor.coordenadas).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
         }
-        if let x = visor.extras, x.sistema != nil || !x.puntos.isEmpty || x.conOrtofoto {
+        if let x = visor.extras {
             Menu {
+                Toggle(Lengua.t("satelite-boton"), isOn: $visor.verSatelite)
+                if visor.verSatelite {
+                    Toggle(Lengua.t("satelite-velo"), isOn: $visor.veloSatelite)
+                    Text(atribucionDeSatelite())
+                    if visor.satelite.capa.sinRed() { Text(Lengua.t("satelite-sin-red")) }
+                }
+                if let a = visor.avisoSatelite { Text(a) }
+                Divider()
                 Toggle(Lengua.t("civil-coordenadas"), isOn: $visor.verCoordenadas)
                 if compacto, visor.verCoordenadas, !visor.coordenadas.isEmpty { Text(visor.coordenadas) }
                 if x.sistema != nil {

@@ -386,7 +386,23 @@ fn con_campo(q: &[Pieza], juntas: &[Pieza], piezas: &[Pieza]) -> (f64, bool) {
     }
     let mut sueltas: Vec<f64> = q.iter().map(|x| mejor(x, piezas)).collect();
     for i in 0..q.len().saturating_sub(1) {
-        let junta = mejor(&juntas[i], piezas);
+        // Solo contra lo que es mas largo que cada una (Android 22-nov-2026,
+        // el banco): «contrato olibos» junto empieza por «contrato», pero eso
+        // no hace que «olibos» case (abria el contrato de alquiler; «factura
+        // abril» casaba con la de marzo).
+        let largo = q[i].c.chars().count().max(q[i + 1].c.chars().count());
+        let largas: Vec<&Pieza> = piezas
+            .iter()
+            .filter(|p| p.c.chars().count() > largo)
+            .collect();
+        let junta = largas.iter().fold(0.0_f64, |m, p| {
+            m.max(fonetico::parecido_hecho(
+                &juntas[i].c,
+                &juntas[i].k,
+                &p.c,
+                &p.k,
+            ))
+        });
         let media = (sueltas[i] + sueltas[i + 1]) / 2.0;
         if junta > sueltas[i] || junta > sueltas[i + 1] {
             let m = junta.max(media);
@@ -569,6 +585,62 @@ pub fn decidir(consulta: &str, docs: &[Doc]) -> Veredicto {
     recientes.sort_by_key(|d| std::cmp::Reverse(d.cuando));
     recientes.truncate(3);
     Veredicto::Nada { recientes, oido }
+}
+
+/// Lo que casa un nombre mal oido entre unos pocos ([`por_nombre`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PorNombre {
+    Uno(usize),
+    /// Dos o tres que se acercan: hay que preguntar.
+    Dudoso(Vec<usize>),
+    Nada,
+}
+
+/// Lo que hace falta para tomar un nombre mal oido («los holivos» → «Obra
+/// Los Olivos»).
+pub const UMBRAL_NOMBRE: f64 = 0.6;
+
+/// **El nombre que dijo, entre `nombres`**, por como suena (Android
+/// `BusquedaTolerante.porNombre`, 22-nov-2026, el banco del agente:
+/// «holivos», «idrología», «proveedor es», «semento»). Uno por encima de
+/// [`UMBRAL_NOMBRE`] y con [`VENTAJA`] sobre el segundo se toma; si dos se
+/// acercan, [`PorNombre::Dudoso`].
+pub fn por_nombre(consulta: &str, nombres: &[String]) -> PorNombre {
+    let q = significativas(consulta);
+    if q.is_empty() || nombres.is_empty() {
+        return PorNombre::Nada;
+    }
+    let sin_pistas = Pistas {
+        tipo: None,
+        en_guardados: false,
+    };
+    let mut puntuados: Vec<(usize, f64)> = nombres
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| {
+            let d = Doc {
+                id: i.to_string(),
+                nombre: n.clone(),
+                ..Doc::default()
+            };
+            puntuar(&q, &sin_pistas, &d).map(|c| (i, c.puntos))
+        })
+        .collect();
+    puntuados.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let Some(&(i, p)) = puntuados.first().filter(|x| x.1 >= UMBRAL_NOMBRE) else {
+        return PorNombre::Nada;
+    };
+    match puntuados.get(1) {
+        Some(&(_, p2)) if p - p2 < VENTAJA => PorNombre::Dudoso(
+            puntuados
+                .iter()
+                .filter(|x| p - x.1 < VENTAJA)
+                .take(3)
+                .map(|x| x.0)
+                .collect(),
+        ),
+        _ => PorNombre::Uno(i),
+    }
 }
 
 #[cfg(test)]

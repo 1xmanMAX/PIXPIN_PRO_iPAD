@@ -885,7 +885,7 @@ struct VistaDetalleMomento: View {
                         Button { _ = Task<Void, Never> { await modelo.alternarLeccion(m) } } label: {
                             Image(systemName: m.leccion != nil ? "lightbulb.fill" : "lightbulb")
                         }
-                        .accessibilityLabel(Lengua.t("chat-hacer-leccion"))
+                        .accessibilityLabel(Lengua.t("timeline-leccion"))
                         Button { corregir(m) } label: { Image(systemName: "pencil") }
                             .accessibilityLabel("Corregir")
                         if m.fotos.isEmpty {

@@ -54,7 +54,13 @@ public final class ReproductorVoz: NSObject, ObservableObject {
     @Published public private(set) var acabadas = 0
     /// Lo que espera en la fila, detras de lo que suena.
     @Published public private(set) var cola: [Pista] = []
+    /// Lo que ya sono de la fila (para «anterior»).
+    @Published public private(set) var sonadas: [Pista] = []
+    /// Repetir lo que suena y tocar la fila al azar (Windows 713a0634).
+    @Published public var repetir = false
+    @Published public var aleatorio = false
     public private(set) var url: URL?
+    private var pistaActual: Pista?
 
     private var reproductor: AVAudioPlayer?
     /// Sin tarjeta de sonido (las pruebas): todo igual, pero no suena.
@@ -121,6 +127,7 @@ public final class ReproductorVoz: NSObject, ObservableObject {
             return
         }
         cola = []
+        sonadas = []
         cargar(Pista(id: id, url: url, titulo: titulo), arrancar: true)
     }
 
@@ -130,6 +137,7 @@ public final class ReproductorVoz: NSObject, ObservableObject {
     public func poner(_ pistas: [Pista]) {
         guard let primera = pistas.first else { return }
         cola = Array(pistas.dropFirst())
+        sonadas = []
         cargar(primera, arrancar: true)
     }
 
@@ -169,6 +177,7 @@ public final class ReproductorVoz: NSObject, ObservableObject {
         r.rate = velocidad
         r.prepareToPlay()
         reproductor = r
+        pistaActual = p
         actual = p.id
         url = p.url
         titulo = p.titulo.isEmpty ? p.url.deletingPathExtension().lastPathComponent : p.titulo
@@ -251,12 +260,43 @@ public final class ReproductorVoz: NSObject, ObservableObject {
         reproductor = nil
     }
 
-    func acabo() {
-        acabadas += 1
-        if !cola.isEmpty {
-            cargar(cola.removeFirst(), arrancar: true)
+    /// **La siguiente de la fila** (al azar si se pidio). `false` sin fila.
+    @discardableResult
+    public func siguiente() -> Bool {
+        guard !cola.isEmpty else { return false }
+        let i = aleatorio ? Int.random(in: 0 ..< cola.count) : 0
+        if let p = pistaActual { sonadas.append(p) }
+        cargar(cola.remove(at: i), arrancar: true)
+        return true
+    }
+
+    /// **La anterior**: pasados 3 s, al principio de esta; si no, la de antes.
+    public func anterior() {
+        if posicionMs > 3000 || sonadas.isEmpty {
+            reproductor?.currentTime = 0
+            alDia()
             return
         }
+        let p = sonadas.removeLast()
+        if let a = pistaActual { cola.insert(a, at: 0) }
+        cargar(p, arrancar: true)
+    }
+
+    /// Pone una velocidad de las del ciclo.
+    public func poner(velocidad v: Float) {
+        velocidad = v
+        if let r = reproductor, sonando { r.rate = v }
+        alDia()
+    }
+
+    func acabo() {
+        acabadas += 1
+        if repetir {
+            reproductor?.currentTime = 0
+            seguir()
+            return
+        }
+        if siguiente() { return }
         // Se queda cargada al principio, como el movil: otro toque la repite.
         reproductor?.currentTime = 0
         sonando = false

@@ -7,6 +7,7 @@
 
 pub mod georreferencia;
 pub mod sistema;
+pub mod teselas;
 pub mod utm;
 
 pub use georreferencia::{EtiquetasGeo, Georreferencia};

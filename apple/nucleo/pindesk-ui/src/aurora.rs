@@ -420,7 +420,29 @@ static ACTIVO: AtomicBool = AtomicBool::new(false);
 
 /// Pone o quita Aurora para toda la app.
 pub fn fijar(activo: bool) {
-    ACTIVO.store(activo, Ordering::Relaxed);
+    if ACTIVO.swap(activo, Ordering::Relaxed) != activo {
+        avisar_cambio();
+    }
+}
+
+/// **Cuantas veces ha cambiado el aspecto** (el estilo, el color del tema, el
+/// dia o la noche de Ajustes, Cosmos): las ventanas abiertas guardan la que
+/// vieron y, si ya no es esta, vuelven a sacar sus colores y se repintan
+/// enteras. Asi un cambio en Ajustes se ve al momento, sin cerrar nada.
+static VERSION: AtomicU64 = AtomicU64::new(0);
+
+/// La version del aspecto de ahora (ver [`VERSION`]).
+pub fn version() -> u64 {
+    VERSION.load(Ordering::Relaxed)
+}
+
+/// **Algo del aspecto cambio** (lo llama quien lo cambia, tambien lo que no
+/// es de aqui: el «Aspecto» de `pindesk_sistema::entorno`, Cosmos): sube la
+/// version y olvida si era de dia o de noche, para que el siguiente
+/// [`actual`] lo vuelva a mirar ya y no dentro de [`RELEER_MS`].
+pub fn avisar_cambio() {
+    NOCHE_VISTA.store(0, Ordering::Relaxed);
+    VERSION.fetch_add(1, Ordering::Relaxed);
 }
 
 /// **El color del tema** (Android 0.242): la semilla puesta (con el bit 24
@@ -434,11 +456,14 @@ const CON_SEMILLA: u32 = 1 << 24;
 /// esa semilla ([`crate::tema_de_semilla`]) aunque el estilo sea el de
 /// siempre; `negro`: de noche, los fondos a `#000000`.
 pub fn fijar_color(semilla: Option<u32>, negro: bool) {
-    SEMILLA.store(
+    let antes = SEMILLA.swap(
         semilla.map_or(0, |s| (s & 0xFF_FFFF) | CON_SEMILLA),
         Ordering::Relaxed,
     );
-    NEGRO.store(negro && semilla.is_some(), Ordering::Relaxed);
+    let negro_antes = NEGRO.swap(negro && semilla.is_some(), Ordering::Relaxed);
+    if antes != SEMILLA.load(Ordering::Relaxed) || negro_antes != NEGRO.load(Ordering::Relaxed) {
+        avisar_cambio();
+    }
 }
 
 /// La semilla del color del tema puesta, si hay.
@@ -557,6 +582,86 @@ pub fn elegido_del_visor(de_siempre: u32) -> u32 {
         juego(false).colores.cristal_visor_elegido
     } else {
         de_siempre
+    }
+}
+
+// ------------------------------------------------------------- maqueta
+
+/// **Una pantalla en miniatura** (Android `MaquetaDelTema`, en Ajustes ›
+/// Apariencia encima de las muestras del color): los pocos colores con que
+/// se pinta, de dia o de noche, para ver el tema antes de quedarselo. La
+/// barra de arriba con su titulo y un punto del acento, una ficha elegida y
+/// otra con borde, una tarjeta con dos lineas, el boton principal y la barra
+/// de abajo con lo elegido marcado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Maqueta {
+    /// El papel de detras y su borde.
+    pub fondo: u32,
+    pub borde: u32,
+    /// Las barras de arriba y de abajo.
+    pub barra: u32,
+    /// La tinta de los titulos y la tenue de lo demas.
+    pub tinta: u32,
+    pub tenue: u32,
+    /// El acento lleno (el boton principal) y lo de encima.
+    pub acento: u32,
+    pub sobre_acento: u32,
+    /// Lo elegido (una ficha, la pestana de abajo) y lo de encima.
+    pub elegido: u32,
+    pub sobre_elegido: u32,
+    /// La tarjeta de en medio.
+    pub tarjeta: u32,
+}
+
+/// La maqueta de un juego de Aurora o de un color del tema (los roles de
+/// Material que usa la del movil).
+pub const fn maqueta(a: &Aurora) -> Maqueta {
+    let e = &a.esquema;
+    Maqueta {
+        fondo: e.background,
+        borde: e.outline_variant,
+        barra: e.surface_container,
+        tinta: e.on_surface,
+        tenue: e.on_surface_variant,
+        acento: e.primary,
+        sobre_acento: e.on_primary,
+        elegido: e.secondary_container,
+        sobre_elegido: e.on_secondary_container,
+        tarjeta: e.surface_container_highest,
+    }
+}
+
+/// **La del estilo de siempre** (Clasico, que no tiene esquema): los
+/// colores del chat de siempre, los de Telegram de dia y de noche.
+pub const fn maqueta_clasica(noche: bool) -> Maqueta {
+    if noche {
+        Maqueta {
+            fondo: 0x17212B,
+            borde: 0x2C3847,
+            barra: 0x242F3D,
+            tinta: 0xF5F5F5,
+            tenue: 0x7F91A4,
+            acento: 0x5288C1,
+            sobre_acento: 0xFFFFFF,
+            elegido: 0x2B5278,
+            sobre_elegido: 0xFFFFFF,
+            tarjeta: 0x243447,
+        }
+    } else {
+        Maqueta {
+            fondo: 0xFFFFFF,
+            borde: 0xE0E0E0,
+            barra: 0xF1F1F1,
+            tinta: 0x222222,
+            tenue: 0x707579,
+            // El azul de Telegram un punto mas hondo: con blanco encima,
+            // mas de 3:1 en la miniatura.
+            acento: 0x168ACD,
+            sobre_acento: 0xFFFFFF,
+            elegido: 0x2A7FC0,
+            sobre_elegido: 0xFFFFFF,
+            tarjeta: 0xEFFFDE,
+        }
     }
 }
 
@@ -929,6 +1034,51 @@ mod pruebas {
         fijar_color(None, true);
         assert!(!activo());
         assert_eq!(semilla(), None);
+    }
+
+    #[test]
+    fn cambiar_el_aspecto_sube_la_version_y_no_cambiar_no() {
+        let v = version();
+        fijar_color(Some(0x3F51B5), false);
+        let v1 = version();
+        assert!(v1 > v);
+        // Lo mismo otra vez: nada que repintar.
+        fijar_color(Some(0x3F51B5), false);
+        assert_eq!(version(), v1);
+        fijar_color(Some(0x3F51B5), true);
+        assert!(version() > v1);
+        fijar_color(None, false);
+        let v2 = version();
+        avisar_cambio();
+        assert!(version() > v2);
+    }
+
+    #[test]
+    fn la_maqueta_se_lee_de_dia_y_de_noche() {
+        // El boton principal y la ficha elegida, con lo de encima legible;
+        // la tinta sobre la tarjeta y sobre el papel; con Aurora, con cada
+        // color del tema y con el de siempre.
+        let mut maquetas = vec![
+            maqueta(&DIA),
+            maqueta(&NOCHE),
+            maqueta_clasica(false),
+            maqueta_clasica(true),
+        ];
+        for s in [0x1A73E8, 0xD32F2F, 0xFFB300, 0x5F6368] {
+            for (noche, negro) in [(false, false), (true, false), (true, true)] {
+                maquetas.push(maqueta(&crate::tema_de_semilla::juego(s, noche, negro)));
+            }
+        }
+        for m in maquetas {
+            assert!(contraste(m.sobre_acento, m.acento) >= 3.0, "{m:?}");
+            assert!(contraste(m.sobre_elegido, m.elegido) >= 3.0, "{m:?}");
+            assert!(contraste(m.tinta, m.tarjeta) >= 4.5, "{m:?}");
+            assert!(contraste(m.tinta, m.fondo) >= 4.5, "{m:?}");
+            assert!(contraste(m.tenue, m.fondo) >= 3.0, "{m:?}");
+        }
+        // Caso negativo: la de dia y la de noche no son la misma.
+        assert_ne!(maqueta(&DIA), maqueta(&NOCHE));
+        assert_ne!(maqueta_clasica(false), maqueta_clasica(true));
     }
 
     #[test]

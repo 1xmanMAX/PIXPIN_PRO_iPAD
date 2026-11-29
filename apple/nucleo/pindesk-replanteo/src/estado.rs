@@ -10,11 +10,50 @@ use std::collections::HashSet;
 use pindesk_geom::civil::Sistema;
 
 use crate::avance::{self, Ajustes, Avance, NINGUNO, Union};
+use crate::conjunto;
 use crate::cuentas;
+use crate::filtro::{self, Categorias};
+use crate::formulario::Radiacion;
 use crate::levantamiento::{self as lev, Linea, Tomado, Trazada};
+use crate::leyenda::{self, Leyenda};
+use crate::medida::{self, Medida};
 use crate::papel;
 use crate::perfil::{self, Guardado, Perfil};
 use crate::puntos::{self, Ejes, Leido, Punto};
+use crate::reglas::{self, Juego, Tipo};
+use crate::seccion::{self, Proyectado, Seccion};
+use crate::tres_d::Camara;
+use crate::vereda::{self, Parametros, Resultado};
+
+/// **Lo que se ve** (Android 0.256): la planta (2D), los puntos en 3D o el
+/// perfil por una seccion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vista {
+    Plano,
+    TresD,
+    Perfil,
+}
+
+/// Las etiquetas del plano: el nombre, con el codigo, con el codigo y la
+/// cota, o ninguna (Android 0.255).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rotulo {
+    Nombre,
+    Codigo,
+    Todo,
+    Ninguna,
+}
+
+impl Rotulo {
+    pub fn siguiente(self) -> Rotulo {
+        match self {
+            Rotulo::Nombre => Rotulo::Codigo,
+            Rotulo::Codigo => Rotulo::Todo,
+            Rotulo::Todo => Rotulo::Ninguna,
+            Rotulo::Ninguna => Rotulo::Nombre,
+        }
+    }
+}
 
 /// El filtro de la lista.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,18 +135,16 @@ impl Encuadre {
         )
     }
 
-    /// Todos los puntos a la vista, con `margen` pixeles alrededor.
+    /// Todos los puntos a la vista, con `margen` pixeles alrededor; sin los
+    /// pocos que queden sueltos muy lejos, que dejarian el resto diminuto en
+    /// un rincon (Android 0.255, [`conjunto`]).
     pub fn encuadrar(&mut self, puntos: &[Punto], margen: f32) {
         if puntos.is_empty() || self.ancho <= 0.0 || self.alto <= 0.0 {
             return;
         }
-        let (mut e0, mut e1, mut n0, mut n1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
-        for p in puntos {
-            e0 = e0.min(p.este);
-            e1 = e1.max(p.este);
-            n0 = n0.min(p.norte);
-            n1 = n1.max(p.norte);
-        }
+        let Some([e0, n0, e1, n1]) = conjunto::caja(puntos, false) else {
+            return;
+        };
         self.centro_e = (e0 + e1) / 2.0;
         self.centro_n = (n0 + n1) / 2.0;
         let w = (e1 - e0).max(1.0);
@@ -145,8 +182,21 @@ impl Encuadre {
         y: f32,
         radio: f32,
     ) -> Option<&'a Punto> {
+        self.cercano_si(puntos, x, y, radio, |_| true)
+    }
+
+    /// Como [`Encuadre::cercano`], solo entre los que `vale` (los que se
+    /// ven con el filtro por categoria).
+    pub fn cercano_si<'a>(
+        &self,
+        puntos: &'a [Punto],
+        x: f32,
+        y: f32,
+        radio: f32,
+        vale: impl Fn(&Punto) -> bool,
+    ) -> Option<&'a Punto> {
         let mut mejor: Option<(&Punto, f32)> = None;
-        for p in puntos {
+        for p in puntos.iter().filter(|p| vale(p)) {
             let (px, py) = self.de_punto(p);
             let d = (px - x).powi(2) + (py - y).powi(2);
             if mejor.is_none_or(|(_, m)| d < m) {
@@ -195,6 +245,18 @@ fn distancia_a_tramo(o: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
     (o.0 - (a.0 + ab.0 * t)).hypot(o.1 - (a.1 + ab.1 * t))
 }
 
+/// Cuantos pasos se pueden deshacer como mucho.
+const PASOS: usize = 50;
+
+/// Lo que paso al añadir puntos de golpe: cuantos entraron, cuantos ya
+/// estaban igual y cuantos cambiaron de nombre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Anadidos {
+    pub nuevos: usize,
+    pub repetidos: usize,
+    pub renombrados: usize,
+}
+
 /// **El estado de un archivo de puntos abierto.**
 pub struct Estado {
     texto: String,
@@ -210,6 +272,9 @@ pub struct Estado {
     pub filtro: Filtro,
     pub buscar: String,
     pub elegido: Option<String>,
+    /// La linea del archivo del elegido: dos puntos pueden llamarse igual
+    /// (una estacion observada dos veces) y la ficha es la del tocado.
+    pub elegido_en_linea: Option<i64>,
     /// La malla: `None`, sin malla; `Some(0.0)`, automatica; si no, el paso.
     pub malla: Option<f64>,
     /// La linea que se esta trazando (su codigo).
@@ -221,6 +286,12 @@ pub struct Estado {
     /// siguiente (en texto, como se escribieron).
     pub altura_instrumento: String,
     pub altura_prisma: String,
+    /// La estacion y la referencia de la radiacion de «+ Punto» (Android
+    /// 0.257): se quedan de un punto al siguiente.
+    pub radiacion: Radiacion,
+    /// Lo que se puede deshacer de los tomados (Android 0.257): cada paso,
+    /// los que cambio (su codigo y como estaban antes; `None`, no estaban).
+    pasos: Vec<Vec<(String, Option<Tomado>)>>,
     pub encuadre: Encuadre,
     /// El perfil abierto (debajo del plano), o `None` (Android 0.239).
     pub perfil: Option<Fuente>,
@@ -235,6 +306,47 @@ pub struct Estado {
     /// Lo que se calcula de todo lo de arriba (los puntos de diseño y los
     /// tomados), rehecho en cada cambio.
     cache_puntos: Vec<Punto>,
+
+    // ---- el visor de puntos v2 (Android 0.255 y 0.256)
+    /// Que significa cada codigo (las de vereda para este archivo).
+    pub juego: Juego,
+    /// La leyenda de los codigos de todos los puntos.
+    pub leyenda: Leyenda,
+    /// Los parametros de diseño de la revision.
+    pub parametros: Parametros,
+    /// La revision con las reglas de vereda (se rehace si cambian los
+    /// puntos o los parametros).
+    pub analisis: Resultado,
+    pub vista: Vista,
+    pub rotulo: Rotulo,
+    /// Si se ve la leyenda (`None`: plegada de partida).
+    pub leyenda_visible: Option<bool>,
+    /// Las etiquetas que no caben a este zoom (las cuenta el plano).
+    pub etiquetas_ocultas: usize,
+    /// Midiendo: cada clic se añade a la cadena `medidos`.
+    pub midiendo: bool,
+    pub medidos: Vec<Punto>,
+    /// En la planta, los puntos del color de su cota.
+    pub color_por_cota: bool,
+    pub camara: Camara,
+    pub exageracion_3d: f64,
+    pub exageracion_perfil: f64,
+    /// La seccion del perfil (`None`: de oeste a este por el centro).
+    pub seccion: Option<Seccion>,
+    /// El ancho de la banda del perfil (`None`: todos).
+    pub banda: Option<f64>,
+    pub encuadre_corte: seccion::Encuadre,
+    pub corte_listo: bool,
+    /// Trazando la seccion en la planta: el primer clic (este, norte).
+    pub trazando_seccion: bool,
+    pub inicio_de_seccion: Option<(f64, f64)>,
+    /// La revision abierta en el panel.
+    pub revision_abierta: bool,
+    /// **El filtro por categoria** (Android 0.260, [`filtro`]): las claves
+    /// de la leyenda que se ven; `None`, sin filtro. Se recuerda por archivo.
+    pub filtro_categorias: Categorias,
+    /// Si el filtro cambio y hay que recordarlo (lo guarda la ventana).
+    pub filtro_por_guardar: bool,
 }
 
 impl Estado {
@@ -264,13 +376,40 @@ impl Estado {
             replanteo_de: None,
             altura_instrumento: String::new(),
             altura_prisma: String::new(),
+            radiacion: Radiacion::default(),
+            pasos: Vec::new(),
             encuadre: Encuadre::default(),
             perfil: None,
             eligiendo: None,
             linea_elegida: None,
             encuadre_perfil: perfil::Encuadre::default(),
             cache_puntos: Vec::new(),
+            elegido_en_linea: None,
+            juego: reglas::predeterminadas(),
+            leyenda: leyenda::predeterminada(&[]),
+            parametros: Parametros::default(),
+            analisis: Resultado::default(),
+            vista: Vista::Plano,
+            rotulo: Rotulo::Nombre,
+            leyenda_visible: None,
+            etiquetas_ocultas: 0,
+            midiendo: false,
+            medidos: Vec::new(),
+            color_por_cota: false,
+            camara: Camara::default(),
+            exageracion_3d: 2.0,
+            exageracion_perfil: 2.0,
+            seccion: None,
+            banda: None,
+            encuadre_corte: seccion::Encuadre::default(),
+            corte_listo: false,
+            trazando_seccion: false,
+            inicio_de_seccion: None,
+            revision_abierta: false,
+            filtro_categorias: None,
+            filtro_por_guardar: false,
         };
+        e.rehacer_reglas();
         e.rehacer();
         e
     }
@@ -282,8 +421,43 @@ impl Estado {
     fn rehacer(&mut self) {
         let mut v = self.leido.puntos.clone();
         v.extend(self.tomados());
+        let iguales = v == self.cache_puntos;
         self.cache_puntos = v;
         self.version += 1;
+        // Las reglas, la leyenda y la revision solo si cambiaron los puntos
+        // (marcar uno hecho no las toca).
+        if !iguales {
+            self.rehacer_reglas();
+        }
+    }
+
+    /// Las reglas del archivo, la leyenda y la revision, de nuevo.
+    fn rehacer_reglas(&mut self) {
+        self.juego = reglas::para_archivo(&self.leido.puntos);
+        self.leyenda = leyenda::de(&self.cache_puntos, &self.juego);
+        self.rehacer_analisis();
+    }
+
+    fn rehacer_analisis(&mut self) {
+        self.analisis = vereda::analizar(
+            &self.cache_puntos,
+            &self.juego,
+            &self.parametros,
+            self.decimales(),
+        );
+        self.corte_listo = false;
+    }
+
+    /// Pone los parametros de diseño y rehace la revision.
+    pub fn poner_parametros(&mut self, p: Parametros) {
+        self.parametros = p;
+        self.rehacer_analisis();
+        self.version += 1;
+    }
+
+    /// El tipo de `p` por las reglas.
+    pub fn tipo(&self, p: &Punto) -> Option<Tipo> {
+        self.juego.tipo(p)
     }
 
     fn cambiado(&mut self) {
@@ -320,8 +494,34 @@ impl Estado {
         self.cache_puntos.iter().find(|p| p.nombre == nombre)
     }
 
+    /// El elegido: el de su linea si se toco uno concreto; si no, el
+    /// primero con su nombre.
     pub fn punto_elegido(&self) -> Option<&Punto> {
-        self.elegido.as_deref().and_then(|n| self.punto(n))
+        let n = self.elegido.as_deref()?;
+        self.elegido_en_linea
+            .and_then(|l| {
+                self.cache_puntos
+                    .iter()
+                    .find(|p| p.nombre == n && p.linea == l)
+            })
+            .or_else(|| self.punto(n))
+    }
+
+    /// Cuantos puntos se llaman como `p` (el incluido).
+    pub fn con_su_nombre(&self, p: &Punto) -> usize {
+        self.cache_puntos
+            .iter()
+            .filter(|x| x.nombre == p.nombre)
+            .count()
+    }
+
+    /// **Tocar un punto concreto** (con su linea): como [`Estado::tocar`],
+    /// y la ficha es la suya aunque otro se llame igual.
+    pub fn tocar_punto(&mut self, p: Option<&Punto>) {
+        let linea = p.map(|p| p.linea);
+        let nombre = p.map(|p| p.nombre.clone());
+        self.tocar(nombre.as_deref());
+        self.elegido_en_linea = linea;
     }
 
     /// La estacion: la elegida a mano o, si no, la que dice su descripcion.
@@ -440,6 +640,7 @@ impl Estado {
     }
 
     pub fn poner_estacion(&mut self, nombre: Option<String>) {
+        self.radiacion = Radiacion::default();
         self.ajustar(|a| Ajustes {
             estacion: nombre,
             ..a
@@ -449,6 +650,7 @@ impl Estado {
     /// `nombre` `None`: ninguno a proposito; `automatico`: el de la
     /// descripcion.
     pub fn poner_atras(&mut self, nombre: Option<String>, automatico: bool) {
+        self.radiacion = Radiacion::default();
         self.ajustar(|a| Ajustes {
             atras: if automatico {
                 None
@@ -514,6 +716,7 @@ impl Estado {
     /// añade; uniendo por toques, se añade al trazo (si no es el ultimo ya).
     pub fn tocar(&mut self, nombre: Option<&str>) {
         self.elegido = nombre.map(str::to_string);
+        self.elegido_en_linea = None;
         self.linea_elegida = None;
         // Eligiendo puntos para un perfil: se le añade (si no es el ultimo).
         if let (Some(n), Some(l)) = (nombre, self.eligiendo.as_mut()) {
@@ -653,6 +856,8 @@ impl Estado {
             None => None,
         };
         let antes = id.and_then(|i| self.avance.tomados.get(i)).cloned();
+        // Como estaba, para deshacer (`None`: es nuevo).
+        let para_deshacer = antes.clone();
         if self.cache_puntos.iter().any(|p| p.nombre == limpio)
             && antes.as_ref().map(|a| a.nombre.as_str()) != Some(limpio.as_str())
         {
@@ -706,6 +911,7 @@ impl Estado {
             }
         }
         self.avance = a;
+        self.recordar(vec![(t.id.clone(), para_deshacer)]);
         self.cambiado();
         Some(t)
     }
@@ -717,6 +923,7 @@ impl Estado {
         };
         let ahora = self.ahora();
         let a = std::mem::take(&mut self.avance);
+        self.recordar(vec![(t.id.clone(), Some(t.clone()))]);
         self.avance = a.con_tomado(Tomado {
             borrado: true,
             cuando: ahora,
@@ -727,6 +934,126 @@ impl Estado {
             self.elegido = None;
         }
         self.cambiado();
+    }
+
+    // ---------------------------- añadir de golpe y deshacer (Android 0.257)
+
+    fn recordar(&mut self, cambios: Vec<(String, Option<Tomado>)>) {
+        if cambios.is_empty() {
+            return;
+        }
+        self.pasos.push(cambios);
+        if self.pasos.len() > PASOS {
+            self.pasos.remove(0);
+        }
+    }
+
+    /// Cuantos pasos se pueden deshacer.
+    pub fn deshacibles(&self) -> usize {
+        self.pasos.len()
+    }
+
+    /// **Añade `ps` como puntos tomados**, de una vez (un solo paso de
+    /// deshacer), en su orden (el de un archivo de la estacion total,
+    /// [`crate::estacion_total`]). Un nombre que ya esta con las mismas
+    /// cifras no se repite; con otras, se le pone `-2`, `-3`...
+    pub fn anadir_tomados(&mut self, ps: &[Punto]) -> Anadidos {
+        let mut usados: std::collections::HashMap<String, Punto> = self
+            .cache_puntos
+            .iter()
+            .map(|p| (p.nombre.clone(), p.clone()))
+            .collect();
+        // Todos a la misma hora y con codigos que se ordenan como el
+        // archivo: asi salen en su orden ([`Avance::vivos`]).
+        let t0 = self.ahora();
+        let prefijo: String = lev::nuevo_id().chars().take(6).collect();
+        let mut nuevos: Vec<Tomado> = Vec::new();
+        let mut r = Anadidos::default();
+        for p in ps {
+            let igual = usados.get(&p.nombre);
+            if igual.is_some_and(|i| {
+                i.texto_norte == p.texto_norte
+                    && i.texto_este == p.texto_este
+                    && i.texto_cota == p.texto_cota
+            }) {
+                r.repetidos += 1;
+                continue;
+            }
+            let mut nombre = p.nombre.clone();
+            if igual.is_some() {
+                let mut k = 2;
+                while usados.contains_key(&format!("{nombre}-{k}")) {
+                    k += 1;
+                }
+                nombre = format!("{nombre}-{k}");
+                r.renombrados += 1;
+            }
+            nuevos.push(Tomado {
+                id: format!("{prefijo}{:06x}", nuevos.len()),
+                nombre: nombre.clone(),
+                norte: p.texto_norte.clone(),
+                este: p.texto_este.clone(),
+                cota: p.texto_cota.clone(),
+                codigo: p.descripcion.trim().to_string(),
+                de: None,
+                cuando: t0,
+                aparato: self.aparato.clone(),
+                borrado: false,
+            });
+            usados.insert(
+                nombre.clone(),
+                Punto {
+                    nombre,
+                    ..p.clone()
+                },
+            );
+        }
+        r.nuevos = nuevos.len();
+        if !nuevos.is_empty() {
+            self.recordar(nuevos.iter().map(|t| (t.id.clone(), None)).collect());
+            for t in nuevos {
+                self.avance.tomados.insert(t.id.clone(), t);
+            }
+            self.cambiado();
+        }
+        r
+    }
+
+    /// **Deshace** el ultimo cambio de los tomados (añadir, editar, borrar o
+    /// importar). `false` si no hay nada.
+    pub fn deshacer(&mut self) -> bool {
+        let Some(paso) = self.pasos.pop() else {
+            return false;
+        };
+        let t = self.ahora();
+        for (id, antes) in paso {
+            let Some(ahora_es) = self.avance.tomados.get(&id).cloned() else {
+                continue;
+            };
+            let vuelto = match antes {
+                None => Tomado {
+                    borrado: true,
+                    cuando: t,
+                    aparato: self.aparato.clone(),
+                    ..ahora_es
+                },
+                Some(a) => Tomado {
+                    cuando: t,
+                    aparato: self.aparato.clone(),
+                    ..a
+                },
+            };
+            self.avance.tomados.insert(id, vuelto);
+        }
+        self.cambiado();
+        if self
+            .elegido
+            .as_deref()
+            .is_some_and(|n| self.punto(n).is_none())
+        {
+            self.elegido = None;
+        }
+        true
     }
 
     /// Los tomados que son el replanteo de `p` (un punto del diseño).
@@ -750,7 +1077,30 @@ impl Estado {
             .filter(|p| self.cuenta(p))
             .map(|p| p.nombre.clone());
         self.editando = Some(Editando::Nuevo);
+        self.preparar_radiacion();
         self.version += 1;
+    }
+
+    /// La estacion de la radiacion, la del levantamiento si no se escribio
+    /// otra (con el punto atras como referencia), como Android 0.257.
+    pub fn preparar_radiacion(&mut self) {
+        if !self.radiacion.este.trim().is_empty() || !self.radiacion.norte.trim().is_empty() {
+            return;
+        }
+        let Some(est) = self.estacion().cloned() else {
+            return;
+        };
+        let atras = self.atras().map(|a| a.nombre.clone());
+        let r = &mut self.radiacion;
+        r.este = est.texto_este;
+        r.norte = est.texto_norte;
+        r.cota = est.texto_cota.unwrap_or_default();
+        if let Some(a) = atras
+            && r.punto.trim().is_empty()
+        {
+            r.punto = a;
+            r.por_punto = true;
+        }
     }
 
     /// Empieza una linea nueva: los puntos que se toquen se le añaden.
@@ -901,6 +1251,34 @@ impl Estado {
             .map(|a| a.por_codigo.clone())
             .unwrap_or_default();
         v.extend(lev::por_codigo(&self.leido.puntos, &con_hora, &codigos));
+        // Las que piden las reglas de los codigos (fachadas, muros, lotes,
+        // el eje) y los bordes de cada lado (Android 0.256).
+        for l in reglas::lineas(&self.leido.puntos, &self.juego) {
+            let puntos: Vec<Punto> = l
+                .indices
+                .iter()
+                .map(|&i| self.leido.puntos[i].clone())
+                .collect();
+            let codigo = Some(leyenda::clave(&puntos[0].descripcion));
+            v.push(Trazada {
+                id: format!("regla-{}", l.clave),
+                puntos,
+                cerrada: l.cerrada,
+                codigo,
+            });
+        }
+        // Los bordes, solo con eje (ordenados por su progresiva); sin eje
+        // serian los BC en el orden del archivo, como «unir por codigo».
+        for (lado, ps) in &self.analisis.bordes {
+            if ps.len() >= 2 && !self.analisis.eje.is_empty() {
+                v.push(Trazada {
+                    id: format!("borde-{lado:?}"),
+                    codigo: Some(leyenda::clave(&ps[0].descripcion)),
+                    puntos: ps.clone(),
+                    cerrada: false,
+                });
+            }
+        }
         v
     }
 
@@ -1158,12 +1536,228 @@ impl Estado {
         s
     }
 
-    /// Todos los puntos a la vista.
+    // ------------------------------------------------------------ medir, 3D y perfil
+
+    /// Las medidas de la cadena: A→B, B→C...
+    pub fn medidas(&self) -> Vec<Medida> {
+        medida::cadena(&self.medidos)
+    }
+
+    /// Añade `p` a la cadena de medir (si no es el ultimo ya).
+    pub fn medir_en(&mut self, p: &Punto) {
+        if self.medidos.last() == Some(p) {
+            return;
+        }
+        self.medidos.push(p.clone());
+        self.elegido = Some(p.nombre.clone());
+        self.elegido_en_linea = Some(p.linea);
+        self.version += 1;
+    }
+
+    pub fn borrar_medidas(&mut self) {
+        self.medidos.clear();
+        self.version += 1;
+    }
+
+    /// Empieza o deja de medir (lo medido se sigue viendo hasta borrarlo).
+    pub fn alternar_medir(&mut self) {
+        self.midiendo = !self.midiendo;
+        if self.midiendo {
+            self.trazando_seccion = false;
+            self.inicio_de_seccion = None;
+        }
+        self.version += 1;
+    }
+
+    /// La cota mas baja y la mas alta de los puntos que la tienen.
+    pub fn rango_de_cotas(&self) -> Option<(f64, f64)> {
+        let mut it = self.cache_puntos.iter().filter_map(|p| p.cota);
+        let primera = it.next()?;
+        Some(it.fold((primera, primera), |(a, b), z| (a.min(z), b.max(z))))
+    }
+
+    pub fn seccion_actual(&self) -> Seccion {
+        self.seccion.unwrap_or_else(|| self.seccion_por_defecto())
+    }
+
+    /// Por el centro de lo que se encuadra, de oeste a este, sin fin.
+    pub fn seccion_por_defecto(&self) -> Seccion {
+        match conjunto::caja(&self.cache_puntos, false) {
+            Some(c) => Seccion::nueva((c[0] + c[2]) / 2.0, (c[1] + c[3]) / 2.0, 90.0),
+            None => Seccion::nueva(0.0, 0.0, 90.0),
+        }
+    }
+
+    /// Los puntos con cota en la seccion y la banda de ahora.
+    pub fn proyectados(&self) -> Vec<Proyectado> {
+        seccion::proyectar(&self.cache_puntos, &self.seccion_actual(), self.banda)
+    }
+
+    /// Gira la seccion a `azimut` grados alrededor de su centro.
+    pub fn girar_seccion(&mut self, azimut: f64) {
+        self.seccion = Some(self.seccion_actual().girada(azimut));
+        self.corte_listo = false;
+        self.version += 1;
+    }
+
+    pub fn poner_banda(&mut self, b: Option<f64>) {
+        self.banda = b;
+        self.corte_listo = false;
+        self.version += 1;
+    }
+
+    pub fn poner_exageracion_perfil(&mut self, v: f64) {
+        self.exageracion_perfil = v;
+        self.corte_listo = false;
+        self.version += 1;
+    }
+
+    /// A la planta, a trazar la seccion (dos clics o arrastrando).
+    pub fn empezar_seccion(&mut self) {
+        self.trazando_seccion = true;
+        self.inicio_de_seccion = None;
+        self.midiendo = false;
+        self.vista = Vista::Plano;
+        self.version += 1;
+    }
+
+    pub fn cancelar_seccion(&mut self) {
+        self.trazando_seccion = false;
+        self.inicio_de_seccion = None;
+        self.version += 1;
+    }
+
+    /// Un clic trazando la seccion: el primero es el principio; el segundo,
+    /// el final (y se pasa al perfil). Si quedo puesta.
+    pub fn tocar_seccion(&mut self, este: f64, norte: f64) -> bool {
+        match self.inicio_de_seccion {
+            None => {
+                self.inicio_de_seccion = Some((este, norte));
+                self.version += 1;
+                false
+            }
+            Some((e0, n0)) => self.poner_seccion(e0, n0, este, norte),
+        }
+    }
+
+    /// La seccion de (e0, n0) a (e1, n1), y al perfil. Falso si los dos
+    /// extremos son el mismo sitio.
+    pub fn poner_seccion(&mut self, e0: f64, n0: f64, e1: f64, n1: f64) -> bool {
+        if (e1 - e0).hypot(n1 - n0) < 1e-6 {
+            return false;
+        }
+        self.seccion = Some(seccion::entre(e0, n0, e1, n1));
+        self.inicio_de_seccion = None;
+        self.trazando_seccion = false;
+        self.corte_listo = false;
+        self.vista = Vista::Perfil;
+        self.version += 1;
+        true
+    }
+
+    /// Cambia de vista; trazar la seccion solo se hace en la planta.
+    pub fn poner_vista(&mut self, v: Vista) {
+        if v != Vista::Plano {
+            self.trazando_seccion = false;
+            self.inicio_de_seccion = None;
+        }
+        if v == Vista::Perfil {
+            self.corte_listo = false;
+        }
+        self.vista = v;
+        self.version += 1;
+    }
+
+    /// Todos los puntos a la vista; con filtro, los que se ven (si queda
+    /// alguno).
     pub fn encuadrar(&mut self, margen: f32) {
         let ps = std::mem::take(&mut self.cache_puntos);
-        self.encuadre.encuadrar(&ps, margen);
+        let vistos: Vec<Punto> = filtro::filtrar(&self.filtro_categorias, &ps)
+            .into_iter()
+            .cloned()
+            .collect();
+        if vistos.is_empty() || vistos.len() == ps.len() {
+            self.encuadre.encuadrar(&ps, margen);
+        } else {
+            self.encuadre.encuadrar(&vistos, margen);
+        }
         self.cache_puntos = ps;
         self.version += 1;
+    }
+
+    // ------------------------------------------------------------ el filtro por categoria
+
+    /// Las categorias que hay: las de la leyenda, en su orden.
+    pub fn categorias(&self) -> Vec<String> {
+        self.leyenda
+            .entradas
+            .iter()
+            .map(|e| e.clave.clone())
+            .collect()
+    }
+
+    pub fn filtro_activo(&self) -> bool {
+        self.filtro_categorias.is_some()
+    }
+
+    /// Si `p` se ve normal (esta en el filtro, o no hay filtro); si no, se
+    /// pinta atenuado y no se puede tocar ni medir.
+    pub fn se_ve(&self, p: &Punto) -> bool {
+        filtro::dentro(&self.filtro_categorias, p)
+    }
+
+    pub fn se_ve_linea(&self, l: &Trazada) -> bool {
+        filtro::linea_dentro(&self.filtro_categorias, l)
+    }
+
+    /// El punto que se ve mas cercano a `(x, y)` del plano, a menos de
+    /// `radio` pixeles (lo atenuado por el filtro no se toca).
+    pub fn cercano_que_se_ve(&self, x: f32, y: f32, radio: f32) -> Option<&Punto> {
+        self.encuadre
+            .cercano_si(&self.cache_puntos, x, y, radio, |p| self.se_ve(p))
+    }
+
+    /// Pone el filtro (el que no filtra nada queda en `None`); lo elegido
+    /// que queda fuera deja de estarlo. `avisar`: si hay que recordarlo (al
+    /// abrir, el guardado se pone sin avisar).
+    pub fn poner_filtro(&mut self, f: Categorias, avisar: bool) {
+        self.filtro_categorias = filtro::normalizar(f, &self.categorias());
+        if self.punto_elegido().is_some_and(|p| !self.se_ve(p)) {
+            self.elegido = None;
+            self.elegido_en_linea = None;
+        }
+        if let Some(id) = self.linea_elegida.clone()
+            && self.linea(&id).is_some_and(|l| !self.se_ve_linea(&l))
+        {
+            self.linea_elegida = None;
+        }
+        if avisar {
+            self.filtro_por_guardar = true;
+        }
+        self.corte_listo = false;
+        self.version += 1;
+    }
+
+    /// La casilla de `clave`: se ve o deja de verse.
+    pub fn alternar_categoria(&mut self, clave: &str) {
+        let f = filtro::alternar(&self.filtro_categorias, clave, &self.categorias());
+        self.poner_filtro(f, true);
+    }
+
+    /// «Solo esta».
+    pub fn solo_categoria(&mut self, clave: &str) {
+        let f = filtro::solo(clave, &self.categorias());
+        self.poner_filtro(f, true);
+    }
+
+    /// «Ninguno»: todo atenuado, para ir marcando las que se quieren ver.
+    pub fn ninguna_categoria(&mut self) {
+        self.poner_filtro(Some(Default::default()), true);
+    }
+
+    /// «Todos» o «Quitar»: sin filtro.
+    pub fn quitar_filtro(&mut self) {
+        self.poner_filtro(None, true);
     }
 }
 
@@ -1550,5 +2144,225 @@ pub(crate) mod pruebas {
         e.cerrar_perfil();
         assert!(!e.ver_perfil_de_la_union());
         assert!(e.perfil.is_none());
+    }
+
+    // ---- `PlanoDeLosPuntosTest.kt` y `VisorDePuntosCuentasTest.kt` (el
+    // estado del visor v2).
+
+    #[test]
+    fn el_encuadre_del_estado_usa_la_zona_densa() {
+        let (_, ahora) = reloj();
+        let mut t = String::new();
+        let mut n = 1;
+        for i in 0..10 {
+            for j in 0..10 {
+                t.push_str(&format!(
+                    "{n},M6,{:.3},{:.3},100.000\n",
+                    450000.0 + f64::from(i) * 2.0,
+                    4600000.0 + f64::from(j) * 2.0
+                ));
+                n += 1;
+            }
+        }
+        t.push_str("999,M6,0.000,0.000,0.000\n");
+        let mut e = Estado::nuevo(t, Avance::default(), "pc1", ahora);
+        e.encuadre.ancho = 1000.0;
+        e.encuadre.alto = 1000.0;
+        e.encuadrar(50.0);
+        assert!(e.encuadre.escala > 40.0, "{}", e.encuadre.escala);
+        assert!((e.encuadre.centro_e - 450_009.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn tocar_el_segundo_de_dos_con_el_mismo_nombre_elige_ese() {
+        let (_, ahora) = reloj();
+        let mut e = Estado::nuevo(
+            "01,EST,0.000,0.000,0.000\n02,EST,0.000,5.000,0.000\n01,EST,0.010,0.020,0.000\n".into(),
+            Avance::default(),
+            "pc1",
+            ahora,
+        );
+        let segundo = e.puntos()[2].clone();
+        e.tocar_punto(Some(&segundo));
+        assert_eq!(e.punto_elegido(), Some(&segundo));
+        assert_eq!(e.con_su_nombre(&segundo), 2);
+        let primero = e.puntos()[0].clone();
+        e.tocar_punto(Some(&primero));
+        assert_eq!(e.punto_elegido().unwrap().linea, 1);
+    }
+
+    #[test]
+    fn las_reglas_la_leyenda_la_revision_medir_y_la_seccion() {
+        let (_, ahora) = reloj();
+        let t = "E1,EJ,0.000,0.000,100.000\nE2,EJ,20.000,0.000,100.000\nB1,BC,0.000,3.000,99.950\nB2,BC,20.000,3.000,99.950\nC1,CA1,0.000,4.000,100.200\nC2,CA1,10.000,4.000,100.200\n";
+        let mut e = Estado::nuevo(t.into(), Avance::default(), "pc1", ahora);
+        assert_eq!(e.tipo(&e.puntos()[0].clone()), Some(Tipo::Eje));
+        assert!(e.leyenda.entradas.iter().any(|x| x.clave == "CA"));
+        assert!(
+            e.analisis
+                .hallazgos
+                .iter()
+                .any(|h| h.clase == vereda::Clase::VeredaEstrecha)
+        );
+        // La fachada, el eje y el borde, como lineas.
+        let ids: Vec<String> = e.lineas().into_iter().map(|l| l.id).collect();
+        assert!(
+            ids.iter().any(|i| i.starts_with("regla-FACHADA")),
+            "{ids:?}"
+        );
+        assert!(ids.iter().any(|i| i.starts_with("borde-")), "{ids:?}");
+        // Con una vereda minima de 0.5 m ya no es estrecha.
+        e.poner_parametros(Parametros {
+            vereda_minima: 0.5,
+            vereda_recomendada: 0.6,
+            ..Parametros::default()
+        });
+        assert!(
+            e.analisis
+                .hallazgos
+                .iter()
+                .all(|h| h.clase != vereda::Clase::VeredaEstrecha)
+        );
+        // Medir: encadenado, sin repetir el ultimo.
+        let (a, b) = (e.puntos()[0].clone(), e.puntos()[1].clone());
+        e.alternar_medir();
+        e.medir_en(&a);
+        e.medir_en(&a);
+        e.medir_en(&b);
+        assert_eq!(e.medidas().len(), 1);
+        assert!((e.medidas()[0].horizontal - 20.0).abs() < 1e-9);
+        // La seccion: dos clics y al perfil.
+        e.empezar_seccion();
+        assert!(!e.midiendo);
+        assert!(!e.tocar_seccion(0.0, 1.0));
+        assert!(e.tocar_seccion(20.0, 1.0));
+        assert_eq!(e.vista, Vista::Perfil);
+        assert_eq!(e.proyectados().len(), 6, "sin banda, todos los del tramo");
+        e.poner_banda(Some(2.2));
+        assert_eq!(e.proyectados().len(), 2, "en la banda, el eje");
+        assert_eq!(e.rango_de_cotas(), Some((99.95, 100.2)));
+        assert_eq!(Rotulo::Ninguna.siguiente(), Rotulo::Nombre);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_del_filtro {
+    //! `FiltroDeCategoriasTest.kt`: que queda dentro y fuera, «Sin codigo»,
+    //! las lineas, el toque y el encuadre, y como se guarda. Con una calle
+    //! inventada.
+    use super::pruebas::reloj;
+    use super::*;
+
+    const CALLE: &str = "E1,EJ,0.000,0.000,100.000\nE2,EJ,20.000,0.000,100.000\n\
+        B1,BC,0.000,3.000,99.950\nB2,BC,20.000,3.000,99.950\n\
+        C1,CA1,0.000,6.000,100.200\nC2,CA1,20.000,6.000,100.200\n\
+        C3,CA2,0.000,9.000,100.200\nC4,CA2,20.000,9.000,100.200\n\
+        PO1,PO,15.000,2.000,100.000\nX1,,10.000,30.000,100.000\n";
+
+    fn estado() -> Estado {
+        let (_, ahora) = reloj();
+        Estado::nuevo(CALLE.into(), Avance::default(), "pc1", ahora)
+    }
+
+    fn nombres(e: &Estado) -> Vec<String> {
+        e.puntos()
+            .iter()
+            .filter(|p| e.se_ve(p))
+            .map(|p| p.nombre.clone())
+            .collect()
+    }
+
+    #[test]
+    fn las_categorias_son_las_de_la_leyenda_y_sin_codigo_es_la_clave_vacia() {
+        let e = estado();
+        let cats: HashSet<String> = e.categorias().into_iter().collect();
+        let esperadas: HashSet<String> = ["EJ", "BC", "CA", "PO", ""]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(cats, esperadas);
+        assert_eq!(filtro::categoria(e.punto("X1").unwrap()), "");
+        assert_eq!(filtro::categoria(e.punto("C3").unwrap()), "CA");
+    }
+
+    #[test]
+    fn con_filtro_solo_se_ven_los_de_sus_categorias() {
+        let mut e = estado();
+        assert!(e.puntos().iter().all(|p| e.se_ve(p)));
+        e.solo_categoria("CA");
+        assert_eq!(
+            e.filtro_categorias,
+            Some(["CA".to_string()].into_iter().collect())
+        );
+        assert_eq!(nombres(&e), ["C1", "C2", "C3", "C4"]);
+        // Las lineas de las fachadas (CA1 y CA2) se ven; la del eje, no.
+        let lineas = e.lineas();
+        let vistas: Vec<Option<String>> = lineas
+            .iter()
+            .filter(|l| e.se_ve_linea(l))
+            .map(|l| l.codigo.clone())
+            .collect();
+        assert!(
+            !vistas.is_empty() && vistas.iter().all(|c| c.as_deref() == Some("CA")),
+            "{vistas:?}"
+        );
+        assert!(lineas.iter().any(|l| !e.se_ve_linea(l)));
+        // «Sin codigo» tambien es una categoria.
+        e.alternar_categoria("");
+        assert!(e.se_ve(e.punto("X1").unwrap()));
+        assert!(!e.se_ve(e.punto("PO1").unwrap()));
+    }
+
+    #[test]
+    fn ninguna_y_quitar() {
+        let mut e = estado();
+        e.ninguna_categoria();
+        assert!(e.filtro_activo());
+        assert!(e.puntos().iter().all(|p| !e.se_ve(p)));
+        e.quitar_filtro();
+        assert!(!e.filtro_activo());
+    }
+
+    #[test]
+    fn lo_de_fuera_no_se_toca_y_lo_elegido_fuera_se_suelta() {
+        let mut e = estado();
+        e.encuadre.ancho = 1000.0;
+        e.encuadre.alto = 1000.0;
+        e.encuadrar(50.0);
+        let po = e.punto("PO1").unwrap().clone();
+        let (sx, sy) = e.encuadre.de_punto(&po);
+        assert_eq!(
+            e.cercano_que_se_ve(sx, sy, 20.0).map(|p| p.nombre.as_str()),
+            Some("PO1")
+        );
+        e.tocar_punto(Some(&po));
+        e.solo_categoria("BC");
+        assert_eq!(e.elegido, None, "elegido fuera del filtro");
+        let cerca = e.cercano_que_se_ve(sx, sy, 20.0);
+        assert!(cerca.is_none_or(|p| p.nombre.starts_with('B')));
+        let (xx, xy) = e.encuadre.de_punto(e.punto("X1").unwrap());
+        assert!(e.cercano_que_se_ve(xx, xy, 5.0).is_none());
+        // Encuadrar lo filtrado: los bordes, no el punto suelto del norte.
+        e.encuadrar(50.0);
+        let (b1, b2) = (e.punto("B1").unwrap(), e.punto("B2").unwrap());
+        assert!((e.encuadre.centro_n - (b1.norte + b2.norte) / 2.0).abs() < 1e-6);
+        assert!((e.encuadre.centro_e - (b1.este + b2.este) / 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn al_abrir_el_guardado_se_pone_sin_avisar() {
+        let mut e = estado();
+        let guardado = filtro::escribir(&Some(
+            ["PO".to_string(), String::new()].into_iter().collect(),
+        ));
+        e.poner_filtro(filtro::leer(guardado.as_deref()), false);
+        assert!(!e.filtro_por_guardar);
+        assert_eq!(nombres(&e), ["PO1", "X1"]);
+        e.alternar_categoria("PO");
+        assert!(e.filtro_por_guardar);
+        // Un filtro con todas no filtra.
+        let todas = e.categorias().into_iter().collect();
+        e.poner_filtro(Some(todas), true);
+        assert_eq!(e.filtro_categorias, None);
     }
 }

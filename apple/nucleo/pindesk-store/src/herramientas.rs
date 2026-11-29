@@ -60,10 +60,13 @@ pub const NOMBRES: &[&str] = &[
     "extender",
     "nudo",
     "copiar-estilo",
+    // Las piezas de anotar (22-nov-2026): el panel de la nota, el sello, la
+    // insignia y el kit de revision.
+    "piezas",
     "figuras",
-    // Las dos que sacan el dibujo del lienzo (el grupo «sacar» de la barra).
-    "imprimir",
-    "compartir",
+    // «imprimir» y «compartir» estuvieron aqui hasta que salieron de la
+    // barra de editar (22-nov-2026); si siguen en un TOML viejo, no hacen
+    // nada.
 ];
 
 /// Seccion `[herramientas]`.

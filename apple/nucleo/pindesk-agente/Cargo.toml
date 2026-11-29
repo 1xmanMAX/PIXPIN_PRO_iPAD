@@ -23,3 +23,8 @@ pindesk-licencia = { path = "../pindesk-licencia" }
 # NFD (letra y marca aparte: «Demonstração» de un Mac o del movil). Ya estaba
 # en el arbol por pindesk-conclave; Rust puro.
 unicode-normalization = "0.1"
+# Los conectores (`conectores/`, Android `751dab1a`): el reto PKCE
+# (SHA-256) y el base64 de PKCE, del `state` y de las cabeceras de MCP. Ya
+# estaban en el arbol (pindesk-licencia, pindesk-ia); Rust puro.
+sha2 = "0.10.9"
+base64 = "0.22.1"

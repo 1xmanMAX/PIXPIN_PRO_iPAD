@@ -1,0 +1,109 @@
+{
+  "_": "Lo que cambia en Windows para el banco del agente (tests/banco.rs). Los casos (*.jsonl, mundo.json, pantallas.json) son los de Android tal cual; aqui solo los nombres del PC, lo que no aplica a la pildora y lo que se espera que falle hoy, con su motivo.",
+  "acciones": {
+    "_": "La accion de Android → la de la pildora de Windows.",
+    "abrir_chat_por_nombre": "abrir_chat",
+    "buscar_en_chats": "buscar"
+  },
+  "argumentos": {
+    "abrir_ajuste": {
+      "busqueda": "seccion"
+    }
+  },
+  "no_aplica_categorias": {
+    "interrupciones": "La conversacion por voz de la pildora (parar, seguir hablando, lo dicho a medias, el eco, la peticion adelantada) vive en la app (agente_global.rs) y en pindesk-voz, no en el nucleo: este banco no la pasa."
+  },
+  "no_aplica": {
+    "simple-comunidad": "El PC no tiene la pantalla Comunidad.",
+    "ya-volver": "La pildora del PC no tiene «volver atrás» (son ventanas, no una pila de pantallas).",
+    "oido-benavides": "La busqueda de la pildora en el PC mira los nombres de archivos y chats; el texto de las notas lo busca buscar_en_mis_cosas en la app (sin datos en el banco)."
+  },
+  "falla_hoy": {},
+  "cambios": {
+    "simple-cuenta": {
+      "_": "En el PC la cuenta es una seccion de Ajustes.",
+      "acciones": [
+        {
+          "id": "abrir_ajuste",
+          "args": {
+            "seccion": "cuenta"
+          }
+        }
+      ]
+    },
+    "simple-abre-chat": {
+      "_": "En el PC «abre el chat de X» se hace al instante (Android lo manda al modelo).",
+      "al_instante": null
+    },
+    "simple-abre-doc-alquiler": {
+      "_": "En el PC un documento con nombre claro se abre al instante.",
+      "al_instante": null
+    },
+    "oculta-tareas-abre": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-tareas-apunta": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-tareas-pendientes": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-horario": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-lecciones": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-grabadora": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-galeria": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-chats-busca": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "oculta-visores": {
+      "_": "En el PC lo oculto se dice al instante, sin modelo («no está en esta edición»: agente-apagada-funcion).",
+      "al_instante": null
+    },
+    "ya-tareas": {
+      "_": "Lo que el PC le da al modelo de lo hecho al instante: «Abierta la pantalla tareas» (Android: «Abriendo Tareas»).",
+      "el_modelo_ve": [
+        "pantalla tareas"
+      ]
+    },
+    "ya-esta": {
+      "_": "Lo que el PC le da al modelo de lo hecho al instante: «Abierta la pantalla tareas» (Android: «Abriendo Tareas»).",
+      "el_modelo_ve": [
+        "pantalla tareas"
+      ]
+    },
+    "charla-repite": {
+      "_": "Lo que el PC le da al modelo de lo hecho al instante: «Abierta la pantalla tareas» (Android: «Abriendo Tareas»).",
+      "el_modelo_ve": [
+        "pantalla tareas"
+      ]
+    },
+    "charla-que-dia": {
+      "_": "La fecha le llega al modelo con la nota de la hora (Android: en «Pantalla ahora»).",
+      "el_modelo_ve": [
+        "23-nov-2026"
+      ]
+    }
+  },
+  "equivalentes": {
+    "_": "Lo que el PC hace con otra accion que vale lo mismo.",
+    "abrir_documento": [
+      "abrir_encontrado"
+    ]
+  }
+}

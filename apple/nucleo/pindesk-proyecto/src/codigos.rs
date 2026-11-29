@@ -134,6 +134,26 @@ pub fn de_aparato(id_aparato: &str) -> String {
     signos_de(&sha256(id_aparato.as_bytes()), 4)
 }
 
+/// Hasta este largo, lo que trae `aparato` ya es un codigo corto.
+const CORTO_MAXIMO: usize = 6;
+
+/// **El codigo del aparato tal como se ensena** (Android 7e034496,
+/// `Codigos.aparatoVisible`, 27-nov-2026): el corto de siempre (`K7Q2`,
+/// `IA`) tal cual; uno largo —el id entero del aparato (`861f4d6a-79bb-…`),
+/// que algunos mensajes de fuera o de antes traen en `aparato` en vez de su
+/// codigo— se ensena con los cuatro signos que salen de el, que son justo
+/// el [`de_aparato`] de ese aparato. Solo para la vista: lo guardado y
+/// [`de_chat`] (con el que se reconoce un mensaje al sincronizar) no cambian.
+pub fn aparato_visible(aparato: &str) -> String {
+    if aparato.chars().count() <= CORTO_MAXIMO
+        && !aparato.chars().any(|c| c == '-' || c.is_whitespace())
+    {
+        aparato.to_string()
+    } else {
+        de_aparato(aparato)
+    }
+}
+
 /// El codigo de chat: `47·K7Q2`, el de antes `47a`, o `None` sin numero.
 pub fn de_chat(numero: i64, aparato: Option<&str>, letra: Option<&str>) -> Option<String> {
     if numero <= 0 {
@@ -216,5 +236,27 @@ mod pruebas {
         assert_eq!(de_chat(47, None, Some("a")).as_deref(), Some("47a"));
         assert_eq!(de_chat(0, Some("K7Q2"), None), None);
         assert_eq!(de_chat(5, None, None), None);
+    }
+
+    #[test]
+    fn el_codigo_del_aparato_se_ve_siempre_corto() {
+        // Como `PieDeLaBurbujaTest` de Android, con un UUID inventado.
+        let id_largo = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+        assert_eq!(aparato_visible("K7Q2"), "K7Q2");
+        assert_eq!(aparato_visible("IA"), "IA");
+        let corto = aparato_visible(id_largo);
+        assert_eq!(corto.len(), 4);
+        assert!(corto.bytes().all(|b| SIGNOS.contains(&b)), "{corto}");
+        // Estable, y el mismo que el codigo de ese aparato.
+        assert_eq!(aparato_visible(id_largo), corto);
+        assert_eq!(de_aparato(id_largo), corto);
+        // Corto pero con guion o espacio: no es un codigo, se acorta.
+        assert_eq!(aparato_visible("AB-C"), de_aparato("AB-C"));
+        assert_eq!(aparato_visible("A B"), de_aparato("A B"));
+        // Lo guardado y el codigo con el que se sincroniza no cambian.
+        assert_eq!(
+            de_chat(1, Some(id_largo), None),
+            Some(format!("1{PUNTO}{id_largo}"))
+        );
     }
 }

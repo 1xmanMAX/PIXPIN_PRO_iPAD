@@ -290,6 +290,49 @@ fn limpiar_imagenes(raiz: &Path, id: &str, queda: Option<&str>) {
     }
 }
 
+/// **El logo de fabrica** de los chats que trae la app (22-nov-2026, el
+/// dueno: «que vengan con un logo por defecto en la bola donde iria la foto,
+/// y asi ya lo tienen la primera vez»): «Asistente», «Enviados» y «Mensajes
+/// guardados». Se pinta en vez de las iniciales mientras el usuario no les
+/// ponga una foto propia; la que ponga manda siempre.
+///
+/// El movil hace lo mismo a su manera: el marcador en «Mensajes guardados»
+/// y el robot en el del asistente (`ListaDeChats.kt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeFabrica {
+    /// Chispas sobre violeta.
+    Asistente,
+    /// El avion de papel sobre azul.
+    Enviados,
+    /// El marcador sobre ambar, el amarillo del disco de las carpetas.
+    Guardados,
+}
+
+impl DeFabrica {
+    /// El de la ficha `f`, si es uno de los chats de la app.
+    pub fn de(f: &Ficha) -> Option<DeFabrica> {
+        if crate::enviados::es_enviados(f) {
+            Some(DeFabrica::Enviados)
+        } else if f.es_asistente() {
+            Some(DeFabrica::Asistente)
+        } else if f.es_guardados() {
+            Some(DeFabrica::Guardados)
+        } else {
+            None
+        }
+    }
+
+    /// El degradado del circulo `(arriba, abajo)` en `0xRRGGBB`, de la
+    /// misma familia que los de la paleta de la foto.
+    pub fn fondo(self) -> (u32, u32) {
+        match self {
+            DeFabrica::Asistente => (0xB49CFF, 0x6A4DF4),
+            DeFabrica::Enviados => (0x72D5FD, 0x2A9EF1),
+            DeFabrica::Guardados => (0xFFCD6A, 0xF59E2E),
+        }
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -406,5 +449,29 @@ mod pruebas {
         assert!(!es_imagen_de_avatar("avatar-.png"));
         assert!(!es_imagen_de_avatar("avatar-casa.png"));
         assert!(!es_imagen_de_avatar("captura.png"));
+    }
+
+    #[test]
+    fn los_chats_de_la_app_traen_su_logo_y_los_demas_no() {
+        let mut asistente = Ficha::nueva("Asistente", 1, "PC01");
+        almacen::poner_marca_asistente(&mut asistente);
+        assert_eq!(DeFabrica::de(&asistente), Some(DeFabrica::Asistente));
+        let mut guardados = Ficha::nueva("Mensajes guardados", 1, "PC01");
+        guardados
+            .resto
+            .insert("guardados".into(), serde_json::Value::Bool(true));
+        assert_eq!(DeFabrica::de(&guardados), Some(DeFabrica::Guardados));
+        let mut enviados = Ficha::nueva("Enviados", 1, "PC01");
+        enviados.id = crate::enviados::ENVIADOS.to_string();
+        assert_eq!(DeFabrica::de(&enviados), Some(DeFabrica::Enviados));
+        // Caso negativo: un chat cualquiera, aunque se llame igual, no.
+        assert_eq!(DeFabrica::de(&Ficha::nueva("Asistente", 1, "PC01")), None);
+        // Y cada uno con su color, distinto de los otros.
+        let fondos = [
+            DeFabrica::Asistente.fondo(),
+            DeFabrica::Enviados.fondo(),
+            DeFabrica::Guardados.fondo(),
+        ];
+        assert!(fondos[0] != fondos[1] && fondos[1] != fondos[2] && fondos[0] != fondos[2]);
     }
 }

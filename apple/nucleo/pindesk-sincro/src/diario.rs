@@ -1387,6 +1387,7 @@ mod pruebas {
             resumen: resumen.into(),
             borrado,
             alias: None,
+            ..Default::default()
         };
         let h = huella_de_inventario(
             &[ap("b", "2", false), ap("a", "1", true)],

@@ -1,0 +1,26 @@
+{
+  "_": "El mundo de partida del banco del agente: chats, documentos, notas y tareas INVENTADOS (nada del usuario). Cada pasada lo rehace en el almacén de la prueba.",
+  "chats": ["Obra Los Olivos", "Reforma Cocina Marta", "Tesis Hidrología", "Proveedores", "Familia"],
+  "documentos": [
+    {"nombre": "Contrato de obra Los Olivos.pdf", "chat": "Obra Los Olivos"},
+    {"nombre": "Contrato de alquiler del local.pdf", "chat": "Proveedores"},
+    {"nombre": "Presupuesto cocina.xlsx", "chat": "Reforma Cocina Marta"},
+    {"nombre": "Presupuesto estructura.xlsx", "chat": "Obra Los Olivos"},
+    {"nombre": "Plano planta baja.dwg", "chat": "Obra Los Olivos"},
+    {"nombre": "Plano de instalaciones.dwg", "chat": "Obra Los Olivos"},
+    {"nombre": "Informe geotécnico Kessler.pdf", "chat": "Obra Los Olivos"},
+    {"nombre": "Manual Schneider Electric.pdf", "chat": "Proveedores"},
+    {"nombre": "Catálogo Hörmann puertas.pdf", "chat": "Proveedores"},
+    {"nombre": "Paper Qwen-VL.pdf", "chat": "Tesis Hidrología"},
+    {"nombre": "Factura Ferretería Ibáñez marzo.pdf", "chat": "Proveedores"},
+    {"nombre": "Factura Ferretería Ibáñez abril.pdf", "chat": "Proveedores"},
+    {"nombre": "Tesis capítulo 3 escorrentía.docx", "chat": "Tesis Hidrología"},
+    {"nombre": "Acta de reunión 12 de marzo.txt", "chat": "Obra Los Olivos", "texto": "Acta de la reunión del 12 de marzo. Asisten: la dirección facultativa, la constructora y la propiedad. Acuerdos: 1) El hormigonado del forjado de planta primera pasa al lunes 23. 2) Se aprueba el cambio de carpintería a aluminio con rotura de puente térmico, con un sobrecoste de 3.850 euros. 3) La constructora entregará el plan de seguridad revisado antes del viernes. Próxima reunión: 26 de marzo a las 9:30 en la caseta de obra."},
+    {"nombre": "Notas de Kubernetes.md", "texto": "# Notas de Kubernetes\n\nUn pod es la unidad mínima de despliegue. Un deployment mantiene el número de réplicas. Un service da una dirección estable a un conjunto de pods. Para ver los pods: kubectl get pods. Para ver los registros: kubectl logs nombre-del-pod."}
+  ],
+  "notas": [
+    {"texto": "Llamar al arquitecto Benavides el jueves por lo del forjado", "chat": "Obra Los Olivos"},
+    {"texto": "Medidas de la encimera: 2,40 por 0,62 metros", "chat": "Reforma Cocina Marta"}
+  ],
+  "tareas": ["Comprar cemento", "Enviar presupuesto a Marta", "Revisar plano de instalaciones", "Llamar al aparejador"]
+}

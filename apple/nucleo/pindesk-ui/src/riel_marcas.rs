@@ -113,6 +113,18 @@ fn e(v: u32, escala_por_cien: u32) -> u32 {
     (v * escala_por_cien.max(1) / 100).max(1)
 }
 
+/// **Lo que la isla del riel ocupa arriba a la derecha** de una ventana, en
+/// pixeles fisicos: el ancho desde el borde derecho (con su aire y 8 mas de
+/// hueco) y hasta donde baja desde arriba. Lo que va arriba —la barra de
+/// herramientas (`CajaHerramientas::barra_superior_junto_al_riel`)— lo deja
+/// libre para no pisarla.
+pub fn reserva_de_la_isla(escala_por_cien: u32) -> (u32, u32) {
+    let px = |v: u32| e(v, escala_por_cien);
+    let ancho_isla = px(LADO_BOTON) + 2 * px(RELLENO);
+    let alto_isla = 3 * px(LADO_BOTON) + 2 * px(RELLENO);
+    (px(BORDE) + ancho_isla + px(8), px(BORDE) + alto_isla)
+}
+
 impl Riel {
     /// Coloca el riel en una ventana de `ancho` x `alto`. `bajo_la_barra` es
     /// la y (de ventana) del borde de abajo de la barra de herramientas: la
@@ -324,6 +336,16 @@ mod pruebas {
 
     fn riel(cuantas: usize, tira: bool) -> Riel {
         Riel::colocar(1600, 900, 100, cuantas, tira, 12, 60)
+    }
+
+    #[test]
+    fn la_reserva_cubre_la_isla_entera_a_cualquier_escala() {
+        for escala in [100, 125, 150, 200, 300] {
+            let r = Riel::colocar(1000, 700, escala, 0, false, 12, 60);
+            let (ancho, abajo) = reserva_de_la_isla(escala);
+            assert!(1000 - ancho as i32 <= r.isla.x, "{escala}: {r:?}");
+            assert_eq!(abajo as i32, r.isla.abajo(), "{escala}");
+        }
     }
 
     #[test]

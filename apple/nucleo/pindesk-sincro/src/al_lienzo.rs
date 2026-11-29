@@ -271,43 +271,11 @@ pub fn es_sin_soporte(error: &str) -> bool {
 }
 
 /// El tipo de un fichero por su extension. Quien recibe lo mira para
-/// decidir: una imagen puede ir a un lienzo; lo demas, solo a un chat.
+/// decidir: una imagen puede ir a un lienzo; lo demas, solo a un chat. La
+/// tabla de todo lo que sale de PinDesk (Android 0.255): un DWG va como
+/// `application/acad`, nunca como imagen.
 pub fn mime_de(nombre: &str) -> &'static str {
-    let ext = nombre
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "heic" => "image/heic",
-        "pdf" => "application/pdf",
-        "txt" => "text/plain",
-        "md" => "text/markdown",
-        "csv" => "text/csv",
-        "html" | "htm" => "text/html",
-        "json" => "application/json",
-        "zip" => "application/zip",
-        "doc" => "application/msword",
-        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xls" => "application/vnd.ms-excel",
-        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "ppt" => "application/vnd.ms-powerpoint",
-        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "epub" => "application/epub+zip",
-        "mp3" => "audio/mpeg",
-        "m4a" => "audio/mp4",
-        "wav" => "audio/wav",
-        "ogg" | "opus" => "audio/ogg",
-        "mp4" => "video/mp4",
-        "mov" => "video/quicktime",
-        "mkv" => "video/x-matroska",
-        "webm" => "video/webm",
-        _ => "application/octet-stream",
-    }
+    pindesk_sistema::tipos_mime::de_o_generico(nombre)
 }
 
 fn enviar<F: Read + Write, T: Serialize>(c: &mut Canal<F>, cosa: &T) -> Result<(), ErrorAlLienzo> {
@@ -1083,5 +1051,6 @@ mod pruebas {
         ));
         assert_eq!(mime_de("Informe.PDF"), "application/pdf");
         assert!(mime_de("x.docx").contains("wordprocessingml"));
+        assert_eq!(mime_de("Planta.dwg"), "application/acad");
     }
 }

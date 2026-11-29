@@ -42,10 +42,12 @@ pub mod clase;
 pub mod clase_exportar;
 pub mod codigos;
 pub mod comentarios_de_notas;
+pub mod contenedores;
 pub mod cuaderno;
 pub mod editado_fuera;
 pub mod enviados;
 pub mod filtro;
+pub mod fondo;
 pub mod formula;
 pub mod grabacion_a_medias;
 pub mod identidad;
@@ -115,6 +117,33 @@ pub fn es_extension_de_paquete(ext: &str) -> bool {
 /// `<tronco>.pindesk`, el nombre de un paquete nuevo.
 pub fn nombre_de_paquete(tronco: &str) -> String {
     format!("{tronco}.{EXTENSION}")
+}
+
+/// **Las entradas `lienzos/<d>.pindesk` de un paquete se leen como
+/// `lienzos/<d>.excalidraw`** (Android 0.243, `PaquetePixpin.importar` con
+/// `FormatoLienzo.sinExtension`): es el mismo JSON con el nombre nuevo, el
+/// que escribira quien pase a la «fase B». Dentro del paquete y en la carpeta
+/// del proyecto se sigue escribiendo `.excalidraw` (es la ruta que buscan el
+/// PC y el movil de antes); si vinieran las dos, gana la de siempre.
+fn lienzos_con_el_nombre_de_siempre(entradas: &mut BTreeMap<String, Vec<u8>>) {
+    let nuevos: Vec<String> = entradas
+        .keys()
+        .filter(|n| {
+            n.strip_prefix("lienzos/")
+                .is_some_and(|d| !d.contains('/') && pindesk_sincro::formato_lienzo::es_pindesk(d))
+        })
+        .cloned()
+        .collect();
+    for n in nuevos {
+        let d = pindesk_sincro::formato_lienzo::sin_extension(&n["lienzos/".len()..]).to_string();
+        let de_siempre = format!(
+            "lienzos/{d}{}",
+            pindesk_sincro::formato_lienzo::EXTENSION_DE_ANTES
+        );
+        if let Some(datos) = entradas.remove(&n) {
+            entradas.entry(de_siempre).or_insert(datos);
+        }
+    }
 }
 
 /// Quien escribio el paquete y cuando.
@@ -324,6 +353,7 @@ impl Paquete {
                 .map_err(|e| ErrorProyecto::Io(e, nombre.clone()))?;
             entradas.insert(nombre, datos);
         }
+        lienzos_con_el_nombre_de_siempre(&mut entradas);
 
         let crudo_proyecto = entradas
             .get("proyecto.json")
@@ -346,6 +376,9 @@ impl Paquete {
     }
 
     /// El lienzo de una hoja, ya traducido a elementos nuestros.
+    ///
+    /// (Un `lienzos/<d>.pindesk` de un paquete nuevo ya se leyo como
+    /// `lienzos/<d>.excalidraw`: ver [lienzos_con_el_nombre_de_siempre].)
     ///
     /// `None` si la hoja no tiene dibujo o si su fichero no esta en el
     /// paquete — que pasa si el movil lo escribio a medias.
@@ -583,6 +616,24 @@ mod pruebas {
         // Y las hojas que lo referencian siguen ahi.
         assert_eq!(vuelta.proyecto.hojas.len(), 3);
         assert_eq!(vuelta.proyecto.croquis, vec!["cr-1".to_string()]);
+    }
+
+    #[test]
+    fn un_lienzo_con_el_nombre_nuevo_se_lee_como_el_de_siempre() {
+        // Android 0.243: un paquete de la «fase B» lleva `lienzos/<d>.pindesk`.
+        let mut p = Paquete::desde_bytes(&paquete_de_prueba()).unwrap();
+        let json = p.entrada("lienzos/dib-1.excalidraw").unwrap().to_vec();
+        p.entradas.remove("lienzos/dib-1.excalidraw");
+        p.poner_entrada("lienzos/dib-1.pindesk", json.clone());
+        let vuelta = Paquete::desde_bytes(&p.a_bytes().unwrap()).unwrap();
+        assert!(vuelta.entrada("lienzos/dib-1.pindesk").is_none());
+        assert_eq!(vuelta.entrada("lienzos/dib-1.excalidraw"), Some(&json[..]));
+        assert!(vuelta.lienzo_de(&vuelta.proyecto.hojas[0]).unwrap().is_ok());
+        // Con las dos, gana la de siempre.
+        let mut dos = Paquete::desde_bytes(&vuelta.a_bytes().unwrap()).unwrap();
+        dos.poner_entrada("lienzos/dib-1.pindesk", b"{}".to_vec());
+        let dos = Paquete::desde_bytes(&dos.a_bytes().unwrap()).unwrap();
+        assert_eq!(dos.entrada("lienzos/dib-1.excalidraw"), Some(&json[..]));
     }
 
     #[test]

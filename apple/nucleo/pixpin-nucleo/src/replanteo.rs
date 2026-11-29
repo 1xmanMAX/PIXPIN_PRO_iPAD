@@ -60,7 +60,27 @@ pub struct PuntoDeReplanteo {
     pub id: Option<String>,
     pub codigo: String,
     pub de: Option<String>,
+    /// Si se ve normal (esta en el filtro por categoria); si no, atenuado
+    /// y sin tocar (Windows 79a54c7d).
+    pub se_ve: bool,
+    /// Su color de la leyenda (`0xRRGGBB`, de dia).
+    pub color: u32,
 }
+
+/// Una entrada de la leyenda: un codigo (`BC`, `VE`…, vacio «Sin codigo»),
+/// cuantos puntos, su color y si se ve con el filtro puesto.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EntradaDeLeyenda {
+    pub clave: String,
+    pub cuantos: u32,
+    pub color: u32,
+    pub se_ve: bool,
+}
+
+/// La paleta de la leyenda (`replanteo/pintar.rs` de Windows), de dia.
+const PALETA: [u32; 8] = [
+    0x1565C0, 0xC62828, 0x6A1B9A, 0x00897B, 0xEF6C00, 0x5D4037, 0xAD1457, 0x283593,
+];
 
 /// **Las cuentas desde la estacion** hasta un punto: azimut (y el angulo
 /// con el punto atras si lo hay), distancia horizontal, desnivel e
@@ -114,7 +134,7 @@ pub struct ReplanteoMac {
 }
 
 impl ReplanteoMac {
-    fn con<T>(&self, f: impl FnOnce(&mut Estado) -> T) -> T {
+    pub(crate) fn con<T>(&self, f: impl FnOnce(&mut Estado) -> T) -> T {
         let mut e = self.estado.lock().unwrap_or_else(|p| p.into_inner());
         f(&mut e)
     }
@@ -135,6 +155,8 @@ impl ReplanteoMac {
             id: t.map(|t| t.id.clone()),
             codigo: t.map(|t| t.codigo.clone()).unwrap_or_default(),
             de: t.and_then(|t| t.de.clone()),
+            se_ve: e.se_ve(p),
+            color: PALETA[e.leyenda.color(p) % PALETA.len()],
         }
     }
 }
@@ -272,6 +294,111 @@ impl ReplanteoMac {
         self.con(|e| e.borrar_tomado(&nombre));
     }
 
+    /// **La leyenda** (Windows 4123e1a2 y 79a54c7d): los codigos de los
+    /// puntos, de mas a menos, con su color y si se ven con el filtro.
+    pub fn leyenda(&self) -> Vec<EntradaDeLeyenda> {
+        self.con(|e| {
+            let filtro = e.filtro_activo();
+            let todas = e.categorias();
+            e.leyenda
+                .entradas
+                .iter()
+                .map(|x| EntradaDeLeyenda {
+                    clave: x.clave.clone(),
+                    cuantos: x.cuantos as u32,
+                    color: PALETA[x.color % PALETA.len()],
+                    se_ve: !filtro
+                        || e.puntos().iter().any(|p| {
+                            pindesk_replanteo::filtro::categoria(p) == x.clave && e.se_ve(p)
+                        }),
+                })
+                .filter(|_| !todas.is_empty())
+                .collect::<Vec<_>>()
+        })
+    }
+
+    /// La casilla de una categoria: se ve o deja de verse.
+    pub fn alternar_categoria(&self, clave: String) {
+        self.con(|e| e.alternar_categoria(&clave));
+    }
+
+    /// «Solo esta».
+    pub fn solo_categoria(&self, clave: String) {
+        self.con(|e| e.solo_categoria(&clave));
+    }
+
+    /// «Todos»: sin filtro.
+    pub fn quitar_filtro(&self) {
+        self.con(|e| e.quitar_filtro());
+    }
+
+    pub fn filtro_activo(&self) -> bool {
+        self.con(|e| e.filtro_activo())
+    }
+
+    /// **Importa los puntos de una estacion total** (Leica GSI, Sokkia SDR,
+    /// Nikon RAW, Trimble JobXML, DXF o CSV; Windows 6350065e) como tomados.
+    /// Devuelve el resumen («12 puntos importados (Leica GSI-16) · …») en el
+    /// idioma de `textos`.
+    pub fn importar_de_estacion(
+        &self,
+        ruta: String,
+        textos: Arc<crate::textos::CatalogoDeTextos>,
+    ) -> String {
+        use pindesk_replanteo::estacion_total;
+        let t = textos.catalogo();
+        let con = |clave: &str, args: &[(&str, String)]| {
+            let mut a = fluent_bundle::FluentArgs::new();
+            for (k, v) in args {
+                a.set(*k, v.clone());
+            }
+            t.t_args(clave, &a)
+        };
+        let leido = std::fs::metadata(&ruta)
+            .ok()
+            .filter(|m| m.len() <= 64 * 1024 * 1024)
+            .and_then(|_| std::fs::read(&ruta).ok())
+            .filter(|b| !b.contains(&0))
+            .map(|b| estacion_total::leer_bytes(&b));
+        match leido {
+            None => t.t("levantamiento-no-se-pudo-leer"),
+            Some(l) if l.puntos.is_empty() => t.t("levantamiento-sin-puntos"),
+            Some(l) => {
+                let r = self.con(|e| e.anadir_tomados(&l.puntos));
+                let mut v = vec![con(
+                    "levantamiento-importados",
+                    &[("n", r.nuevos.to_string()), ("formato", l.etiqueta())],
+                )];
+                for (clave, n) in [
+                    ("levantamiento-reducidos", l.reducidos),
+                    ("levantamiento-omitidas", l.no_entendidas()),
+                    ("levantamiento-repetidos", r.repetidos),
+                    ("levantamiento-renombrados", r.renombrados),
+                ] {
+                    if n > 0 {
+                        v.push(con(clave, &[("n", n.to_string())]));
+                    }
+                }
+                v.join(" · ")
+            }
+        }
+    }
+
+    /// Deshace el ultimo cambio de los tomados (⌘Z). `true` si habia algo.
+    pub fn deshacer(&self) -> bool {
+        self.con(|e| e.deshacer())
+    }
+
+    /// Todos los puntos en PDENZ (el orden de otras estaciones).
+    pub fn exportar_pdenz(&self) -> String {
+        self.con(|e| {
+            pindesk_replanteo::estacion_total::exportar(
+                e.puntos(),
+                pindesk_replanteo::estacion_total::Orden::Pdenz,
+            )
+        })
+    }
+
     /// Las lineas del levantamiento.
     pub fn lineas(&self) -> Vec<LineaDeReplanteo> {
         self.con(|e| {
@@ -381,17 +508,22 @@ impl Nucleo {
     /// **Abre el replanteo de `ruta`** (un fichero de puntos; `nombre`, el
     /// del mensaje). El avance, al lado del adjunto si es del chat (viaja);
     /// si no, en la cache de este Mac.
-    pub fn abrir_replanteo(&self, ruta: String, nombre: String) -> Result<Arc<ReplanteoMac>, ErrorNucleo> {
+    pub fn abrir_replanteo(
+        &self,
+        ruta: String,
+        nombre: String,
+    ) -> Result<Arc<ReplanteoMac>, ErrorNucleo> {
         let ruta = PathBuf::from(ruta);
         let bytes = std::fs::read(&ruta)?;
         let texto = pindesk_replanteo::texto::texto_de(&bytes);
-        let (fichero, viaja) = match pindesk_proyecto::anotado::base_del_documento(&self.raiz, &ruta) {
-            Some(b) => (b.fichero(avance::TERMINACION), true),
-            None => (
-                avance::archivo_suelto(&self.raiz.join("cache"), &ruta.to_string_lossy()),
-                false,
-            ),
-        };
+        let (fichero, viaja) =
+            match pindesk_proyecto::anotado::base_del_documento(&self.raiz, &ruta) {
+                Some(b) => (b.fichero(avance::TERMINACION), true),
+                None => (
+                    avance::archivo_suelto(&self.raiz.join("cache"), &ruta.to_string_lossy()),
+                    false,
+                ),
+            };
         let yo = self.identidad().map(|i| i.yo.codigo()).unwrap_or_default();
         let e = Estado::nuevo(texto, avance::leer(&fichero), &yo, ahora_ms);
         Ok(Arc::new(ReplanteoMac {
@@ -405,7 +537,11 @@ impl Nucleo {
     /// **Un levantamiento nuevo** en el chat (la hoja «+» de Windows): un
     /// fichero de puntos vacio con su nombre de fecha y hora local
     /// (`desfase_ms`), que se abre en el replanteo para tomar puntos.
-    pub fn nuevo_levantamiento(&self, chat: String, desfase_ms: i64) -> Result<crate::MensajeChat, ErrorNucleo> {
+    pub fn nuevo_levantamiento(
+        &self,
+        chat: String,
+        desfase_ms: i64,
+    ) -> Result<crate::MensajeChat, ErrorNucleo> {
         let nombre = pindesk_replanteo::nuevo::nombre(ahora_ms() + desfase_ms);
         let dir = self.raiz.join("cache");
         std::fs::create_dir_all(&dir)?;
@@ -652,7 +788,6 @@ impl FormularioReplanteo {
     }
 }
 
-
 fn filtro_de(t: &str) -> Filtro {
     match t {
         "faltan" => Filtro::Faltan,
@@ -690,7 +825,10 @@ fn clase_de(c: Clase) -> &'static str {
 fn perfil_mac(e: &Estado, f: &Fuente, p: &Perfil, t: &CatalogoDeTextos) -> PerfilReplanteo {
     let g = e.guardado_de(Some(f));
     let dec = e.decimales();
-    let (sin_z, vertical) = (t.catalogo().t("perfil-sin-z"), t.catalogo().t("perfil-vertical-tramo"));
+    let (sin_z, vertical) = (
+        t.catalogo().t("perfil-sin-z"),
+        t.catalogo().t("perfil-vertical-tramo"),
+    );
     PerfilReplanteo {
         titulo: e.titulo_de(Some(f)),
         cerrada: p.cerrada,
@@ -811,7 +949,10 @@ impl ReplanteoMac {
                     nombre: t.nombre.clone(),
                     d_norte: cuentas::con_signo(t.norte - p.norte, dec),
                     d_este: cuentas::con_signo(t.este - p.este, dec),
-                    d_cota: t.cota.zip(p.cota).map(|(a, b)| cuentas::con_signo(a - b, dec)),
+                    d_cota: t
+                        .cota
+                        .zip(p.cota)
+                        .map(|(a, b)| cuentas::con_signo(a - b, dec)),
                     horizontal: cuentas::metros(cuentas::distancia(&p, t), dec),
                 })
                 .collect();
@@ -956,13 +1097,22 @@ impl ReplanteoMac {
     }
 
     pub fn poner_exageracion(&self, v: f64) {
-        self.con(|e| e.cambiar_perfil(|g| perfil::Guardado { exageracion: v.max(0.0), ..g }));
+        self.con(|e| {
+            e.cambiar_perfil(|g| perfil::Guardado {
+                exageracion: v.max(0.0),
+                ..g
+            })
+        });
     }
 
     pub fn poner_umbrales(&self, suave: String, fuerte: String) -> bool {
         self.con(|e| match perfil::umbrales(&suave, &fuerte) {
             Some((s, f)) => {
-                e.cambiar_perfil(|g| perfil::Guardado { suave: s, fuerte: f, ..g });
+                e.cambiar_perfil(|g| perfil::Guardado {
+                    suave: s,
+                    fuerte: f,
+                    ..g
+                });
                 true
             }
             None => false,
@@ -981,7 +1131,12 @@ impl ReplanteoMac {
         let c = textos.catalogo();
         self.con(|e| {
             let p = e.perfil_actual()?;
-            Some(perfil::csv(&p, e.decimales(), &c.t("perfil-sin-z"), &c.t("perfil-vertical-tramo")))
+            Some(perfil::csv(
+                &p,
+                e.decimales(),
+                &c.t("perfil-sin-z"),
+                &c.t("perfil-vertical-tramo"),
+            ))
         })
     }
 }
@@ -991,7 +1146,10 @@ mod pruebas {
     use super::*;
 
     fn nucleo(etiqueta: &str) -> (PathBuf, Arc<Nucleo>) {
-        let r = std::env::temp_dir().join(format!("pixpin-replanteo-{etiqueta}-{}", std::process::id()));
+        let r = std::env::temp_dir().join(format!(
+            "pixpin-replanteo-{etiqueta}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&r);
         std::fs::create_dir_all(&r).unwrap();
         let n = Nucleo::abrir(r.display().to_string(), "Mac".into()).unwrap();
@@ -1007,12 +1165,20 @@ mod pruebas {
         let f = r.join("puntos.csv");
         std::fs::write(&f, PNEZD).unwrap();
         assert!(es_fichero_de_puntos(f.display().to_string(), None));
-        let m = n.adjuntar(chat.id.clone(), f.display().to_string(), Some("puntos.csv".into())).unwrap();
+        let m = n
+            .adjuntar(
+                chat.id.clone(),
+                f.display().to_string(),
+                Some("puntos.csv".into()),
+            )
+            .unwrap();
         let ruta = pindesk_proyecto::almacen::carpeta(&r, &chat.id)
             .join(m.ruta.clone().expect("el adjunto tiene ruta"))
             .display()
             .to_string();
-        let rp = n.abrir_replanteo(ruta.clone(), "puntos.csv".into()).unwrap();
+        let rp = n
+            .abrir_replanteo(ruta.clone(), "puntos.csv".into())
+            .unwrap();
         assert!(rp.viaja());
         // La estacion (EST) no cuenta: es de donde se mide.
         assert_eq!((rp.hechos(), rp.total()), (0, 2));
@@ -1040,14 +1206,35 @@ mod pruebas {
         let (r, n) = nucleo("tomado");
         let f = r.join("suelto.csv");
         std::fs::write(&f, PNEZD).unwrap();
-        let rp = n.abrir_replanteo(f.display().to_string(), "suelto.csv".into()).unwrap();
+        let rp = n
+            .abrir_replanteo(f.display().to_string(), "suelto.csv".into())
+            .unwrap();
         assert!(!rp.viaja());
-        assert!(rp.guardar_tomado("T1".into(), "1020,0".into(), "2000".into(), Some("98".into()), "BORDE".into(), Some("3".into()), None));
+        assert!(rp.guardar_tomado(
+            "T1".into(),
+            "1020,0".into(),
+            "2000".into(),
+            Some("98".into()),
+            "BORDE".into(),
+            Some("3".into()),
+            None
+        ));
         // Caso negativo: el nombre ya es de otro punto.
-        assert!(!rp.guardar_tomado("1".into(), "0".into(), "0".into(), None, String::new(), None, None));
+        assert!(!rp.guardar_tomado(
+            "1".into(),
+            "0".into(),
+            "0".into(),
+            None,
+            String::new(),
+            None,
+            None
+        ));
         let t = rp.puntos().into_iter().find(|p| p.nombre == "T1").unwrap();
         assert!(t.tomado && t.id.is_some() && t.codigo == "BORDE");
-        assert!(rp.puntos().iter().any(|p| p.nombre == "3" && p.hecho), "el replanteo marca su punto");
+        assert!(
+            rp.puntos().iter().any(|p| p.nombre == "3" && p.hecho),
+            "el replanteo marca su punto"
+        );
         let tr = rp.perfil_de_puntos(vec!["1".into(), "3".into()]);
         assert_eq!(tr.len(), 1);
         assert!((tr[0].pendiente.unwrap() + 10.0).abs() < 1e-6);
@@ -1061,11 +1248,16 @@ mod pruebas {
         let (r, n) = nucleo("ipad");
         let f = r.join("suelto.csv");
         std::fs::write(&f, PNEZD).unwrap();
-        let rp = n.abrir_replanteo(f.display().to_string(), "suelto.csv".into()).unwrap();
+        let rp = n
+            .abrir_replanteo(f.display().to_string(), "suelto.csv".into())
+            .unwrap();
         let v = rp.vista("todos".into(), String::new());
         assert_eq!(v.puntos.len(), 3);
         rp.alternar("3".into());
-        assert_eq!(rp.vista("hechos".into(), String::new()).lista, vec!["3".to_string()]);
+        assert_eq!(
+            rp.vista("hechos".into(), String::new()).lista,
+            vec!["3".to_string()]
+        );
         rp.poner_estacion(Some("1".into()));
         rp.poner_atras_automatico();
         // Desde la estacion: 10 m al norte.
@@ -1090,5 +1282,4 @@ mod pruebas {
         assert!(rp.ficha("no-esta".into()).is_none());
         let _ = std::fs::remove_dir_all(&r);
     }
-
 }

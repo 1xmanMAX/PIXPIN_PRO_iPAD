@@ -1,6 +1,6 @@
 //! Cheap content statistics that drive candidate selection.
 
-use super::RawImage;
+use super::{luma_of, RawImage};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,7 +42,6 @@ pub fn stats(img: &RawImage) -> Stats {
     let mut dark = 0usize;
     let mut extreme = 0usize;
     let mut sampled = 0usize;
-    let luma = img.luma();
     let mut i = 0;
     while i < npix {
         let p = &img.data[i * ch..i * ch + ch];
@@ -67,7 +66,9 @@ pub fn stats(img: &RawImage) -> Stats {
             is_gray = false;
             is_gray_exact = false;
         }
-        let l = luma[i];
+        // Only the sampled pixels: a full luma plane here was 8.7 MB per
+        // 300-dpi page, built twice per image to read 200 000 values.
+        let l = luma_of(p);
         if l >= 190 {
             white += 1;
         }
@@ -85,6 +86,14 @@ pub fn stats(img: &RawImage) -> Stats {
     let dark_frac = dark as f32 / sampled;
     let extreme_frac = extreme as f32 / sampled;
     let unique_colors = uniq.len();
+    // A sample cannot prove R==G==B everywhere, and an "exact" gray
+    // conversion is taken as lossless: check every pixel (cheap, one pass).
+    if is_gray_exact && ch == 3 && stride > 1 {
+        is_gray_exact = img
+            .data
+            .chunks_exact(3)
+            .all(|p| p[0] == p[1] && p[1] == p[2]);
+    }
     let bilevel = unique_colors <= 2 && img.data.iter().all(|&v| v == 0 || v == 255);
     let kind = if bilevel {
         Kind::Bilevel
@@ -107,5 +116,36 @@ pub fn stats(img: &RawImage) -> Stats {
         dark_frac,
         text_like,
         extreme_frac,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gris(w: u32, h: u32) -> RawImage {
+        let data = (0..w * h).flat_map(|i| [(i % 251) as u8; 3]).collect();
+        RawImage {
+            width: w,
+            height: h,
+            channels: 3,
+            data,
+            cs: super::super::ColorKind::Rgb,
+            is_mask: false,
+            orig_bpc: 8,
+            lossy_decode: false,
+        }
+    }
+
+    #[test]
+    fn un_solo_pixel_de_color_que_la_muestra_no_ve_impide_el_gris_exacto() {
+        // 1000x1000: se muestrea uno de cada cinco pixeles.
+        let mut img = gris(1000, 1000);
+        assert!(stats(&img).is_gray_exact);
+        // El pixel 1 no cae en la muestra (0, 5, 10...).
+        img.data[3] = 7;
+        let s = stats(&img);
+        assert!(!s.is_gray_exact, "pasarlo a gris perderia ese pixel");
+        assert!(s.is_gray, "pero a ojo sigue siendo gris");
     }
 }

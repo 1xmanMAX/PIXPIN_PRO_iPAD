@@ -242,10 +242,12 @@ enum OrtofotoMetal {
 
     /// `esquinas`: arriba-izquierda, arriba-derecha, abajo-derecha,
     /// abajo-izquierda (x, y absolutas del dibujo).
+    /// `uv`: el trozo de la textura (`u0 v0 u1 v1`; toda, de partida), para
+    /// las teselas del satelite y sus recortes.
     static func pintar(_ t: MTLTexture, esquinas: [Double], camara c: CamaraPlano, ancho: Double, alto: Double,
                        opacidad: Float, motor: MotorMetal, color: MTLPixelFormat, muestras: Int,
-                       en enc: MTLRenderCommandEncoder) throws {
-        guard esquinas.count == 8, ancho > 0, alto > 0, c.px > 0 else { return }
+                       uv: [Float] = [0, 0, 1, 1], en enc: MTLRenderCommandEncoder) throws {
+        guard esquinas.count == 8, uv.count == 4, ancho > 0, alto > 0, c.px > 0 else { return }
         let tuberia = try motor.tuberia(fuente: fuente, claveFuente: "orto", vertice: "vs_orto", fragmento: "ps_orto",
                                         color: color, profundidad: .invalid, muestras: muestras, mezcla: true)
         func ndc(_ i: Int) -> (Float, Float) {
@@ -254,7 +256,7 @@ enum OrtofotoMetal {
         }
         // Tira de triangulos: arriba-izquierda, arriba-derecha, abajo-izquierda,
         // abajo-derecha.
-        let orden: [(Int, Float, Float)] = [(0, 0, 0), (1, 1, 0), (3, 0, 1), (2, 1, 1)]
+        let orden: [(Int, Float, Float)] = [(0, uv[0], uv[1]), (1, uv[2], uv[1]), (3, uv[0], uv[3]), (2, uv[2], uv[3])]
         var datos: [Float] = []
         for (i, u, v) in orden {
             let (x, y) = ndc(i)

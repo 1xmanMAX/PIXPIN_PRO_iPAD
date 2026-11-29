@@ -21,6 +21,10 @@ sha2 = "0.10"
 # Desempaquetar Vosk al bajarlo para escuchar en vivo (`vosk_instalar`). Ya
 # esta en el arbol (`pindesk-indra`, `pindesk-docs`).
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+# El cancelador de eco propio (Android `db31d843`): libreria compartida con
+# Android, su propio espacio de trabajo y sin dependencias; por ruta
+# (librerias/SINCRONIA.md). Portable: se prueba en Linux.
+eco-de-voz = { path = "../../librerias/eco-de-voz" }
 
 # Solo en Windows: asi las partes puras del crate (cortes, tiempos, el mel y
 # los tokens de Qwen3-ASR…) compilan y se prueban tambien en Linux.

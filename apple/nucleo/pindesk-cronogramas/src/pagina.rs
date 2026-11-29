@@ -547,6 +547,10 @@ const NIVELES: usize = 6;
 const PX_LETRA: f64 = 7.3;
 /// Lo que miden juntas las columnas de los datos: 78 + 72 + 72 + 72 + 104 + 62.
 const ANCHO_DATOS: usize = 460;
+/// **Lo que mide la cabeza en el visor** (las cifras, las fases, la
+/// leyenda): fijo, como lo demas, para que al acercar no se recoloque al
+/// ancho de la ventana; si el plan es mas estrecho, lo del plan.
+const ANCHO_CABEZA: usize = 980;
 
 /// Lo que ocupa el numero de fila: con mil filas o mas tiene una cifra mas.
 fn ancho_del_numero(filas: usize) -> usize {
@@ -1622,7 +1626,7 @@ pub fn cronograma_con_hoy(p: &Proyecto, t: &dyn Textos, hoy: Option<Fecha>) -> S
 {COMUN}{HOJA_CRONOGRAMA}
 @media print{{.crono{{width:auto}}.cabeza{{position:static;width:auto}}.cabeza,.nom,.th,.regla{{transform:none!important}}.nom,.th,.regla{{position:static}}.nom{{box-shadow:none}}.plan{{display:inline-flex;vertical-align:top;zoom:var(--zp,{al_imprimir}%)}}
 html.anotada .plan{{zoom:1}}html.anotada body{{zoom:var(--zp,{al_imprimir}%)}}}}
-</style></head><body><div class="crono">
+</style></head><body><div class="crono" style="--cab:{cab}px">
 <div class="cabeza"><p class="ante">{ante}</p><h1>{titulo}</h1>
 <div class="kpis">{k}</div>{vistazo}
 <div class="ley"><span><i class="m mb"></i>{l_tarea}</span><span><i class="m mc"></i>{l_cri}</span><span><i class="m mh"></i>{l_av}</span><span><i class="m mr"></i>{l_fase}</span><span><i class="m md"></i>{l_hito}</span><span><i class="m ml"></i>{l_lib}</span><span><i class="m my"></i>{l_hoy}</span></div></div>
@@ -1644,37 +1648,89 @@ html.anotada .plan{{zoom:1}}html.anotada body{{zoom:var(--zp,{al_imprimir}%)}}}}
         l_lib = esc(&t.t("obra-ley-no-laborable")),
         l_hoy = esc(&t.t("obra-ley-hoy")),
         pie = esc(&pie.join(" · ")),
+        cab = ancho_del_plan.min(ANCHO_CABEZA),
     )
 }
 
 /// **Alejar y acercar el cronograma** (Android v0.200, «no puedo alejar, no
 /// puedo ver todo el cronograma»), con lo de Windows: el pellizco del panel
 /// tactil y Ctrl+rueda llegan a la pagina como una rueda con Ctrl, y los dos
-/// dedos de una pantalla tactil como toques. En el visor de PinDesk (con
-/// `chrome.webview`) se le pide al visor el zoom de la pagina (el de
-/// Ctrl+rueda de Edge, que llega al 25 %): con el, la pagina se maqueta mas
-/// ancha y lo pegado (los nombres, la escala, la cabeza) sigue en su sitio,
-/// cosa que el pellizco del navegador (que no baja del 100 %) no deja. El
-/// punto bajo el raton o los dedos se queda donde estaba. Fuera del visor
-/// (un navegador) no se toca nada: el zoom de siempre.
+/// dedos de una pantalla tactil como toques. Fuera del visor de PinDesk (un
+/// navegador, sin `chrome.webview`) no se toca nada: el zoom de siempre.
+///
+/// **En el visor** (22-nov-2026), con las cuentas de [`crate::vista`] (las
+/// mismas constantes; una prueba lo vigila): la pagina pasa a `fija` (todo
+/// con medidas fijas en pixeles CSS, la cabeza tambien: ni se recoloca ni
+/// cambia de alto al acercar) y el zoom es una **transformacion** de lo ya
+/// maquetado: mientras dura el gesto solo cambian la escala y el
+/// desplazamiento de `.crono` y de la capa de la tinta, alrededor del raton
+/// o de los dedos (la rueda suave, el pellizco en el acto). Quieto
+/// [`crate::vista::QUIETO_MS`], se confirma una vez: el zoom del navegador
+/// (`{"pixpin_crono":"zoom","z":…}`, el que el riel ya sigue; las letras
+/// vuelven nitidas) y, por debajo del 25 %, el resto como escala de la capa
+/// (`lejos`: entonces nada pegado). Lo mas lejos, la obra entera centrada;
+/// lo desplazado no deja hueco. La pagina pregunta el zoom de ahora con
+/// `{"pixpin_crono":"hola"}` y el visor contesta con `cronoVisor(z)`. Lo que
+/// la capa transforma lo cuenta en `window.__pixpinZoomPropio` (`k`, `x`,
+/// `y`: documento a lo pintado), que el riel lee para la tinta.
 ///
 /// Y **lo anotado**: en cuanto la pagina tiene tinta o marcos del riel
 /// (`#pixpin-riel-capa`), pasa a [`CLASE_ANOTADA`] (nada pegado: lo anotado
 /// va en coordenadas del documento). El visor la pasa antes, al pulsar el
 /// lapiz o los marcos, con `cronoAnotar()`: la primera vez, sin recargar.
-pub const ALEJAR: &str = r#"(function(){var d=document.documentElement,W=window.chrome&&window.chrome.webview,ancla=null,dedos=null;
+pub const ALEJAR: &str = r#"(function(){var d=document.documentElement,W=window.chrome&&window.chrome.webview,dedos=null,cen=null,V=null;
 function anotar(){if(!d.classList.contains('anotada'))d.classList.add('anotada')}
 window.cronoAnotar=anotar;
-function mirar(){var c=document.getElementById('pixpin-riel-capa');if(c&&c.querySelector('svg *'))anotar()}
+function mirar(){var c=document.getElementById('pixpin-riel-capa');if(c&&c.querySelector('svg *'))anotar();if(V)V(c)}
 new MutationObserver(mirar).observe(d,{childList:true,subtree:true});mirar();
-if(!W)return;
-function pedir(f,cx,cy){if(!(f>0)||Math.abs(f-1)<0.002)return;ancla={x:scrollX+cx,y:scrollY+cy,cx:cx,cy:cy,r:devicePixelRatio};try{W.postMessage(JSON.stringify({pixpin_crono:'zoom',f:f}))}catch(_){}}
-addEventListener('resize',function(){if(!ancla)return;var a=ancla,k=a.r/devicePixelRatio;ancla=null;scrollTo(a.x-a.cx*k,a.y-a.cy*k)});
-addEventListener('wheel',function(e){if(!e.ctrlKey)return;e.preventDefault();var dy=e.deltaMode===1?e.deltaY*33:e.deltaY;pedir(Math.exp(-Math.max(-300,Math.min(300,dy))*0.002),e.clientX,e.clientY)},{passive:false});
-function lejos(t){var a=t[0],b=t[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
-addEventListener('touchstart',function(e){if(e.touches.length===2)dedos=lejos(e.touches)},{passive:true});
-addEventListener('touchmove',function(e){if(e.touches.length!==2||!dedos)return;e.preventDefault();var l=lejos(e.touches),a=e.touches[0],b=e.touches[1];if(Math.abs(l/dedos-1)>0.04){pedir(l/dedos,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);dedos=l}},{passive:false});
-addEventListener('touchend',function(e){if(e.touches.length<2)dedos=null},{passive:true})})()"#;
+var C=document.querySelector('.crono');if(!W||!C)return;
+d.classList.add('fija');
+var PM=1.25,GP=0.5,MP=1.15,PXM=100,ZMAX=5,ZNAV=0.25,SUAVE=70,QUIETO=180;
+function factor(dy,mu){if(!isFinite(dy)||dy===0)return[1,false];if(mu)return[Math.pow(PM,-dy/PXM),false];return[pellizco(Math.exp(-dy/PXM)),true]}
+function pellizco(f){if(!(f>0)||!isFinite(f))return 1;return Math.min(MP,Math.max(1/MP,Math.pow(f,GP)))}
+function minimo(vw,vh,cw,ch){function e(v,c){return v>0&&c>0?v/c:1}return Math.max(1e-3,Math.min(1,e(vw,cw),e(vh,ch)))}
+function acotar(s,m){m=m>0?Math.min(m,ZMAX):ZNAV;return isFinite(s)?Math.min(ZMAX,Math.max(m,s)):m}
+function repartir(s){var z=Math.min(ZMAX,Math.max(ZNAV,s));return[z,s/z]}
+function encajar(x,t,v){if(!isFinite(x+t+v))return 0;return t<=v?(v-t)/2:Math.min(0,Math.max(v-t,x))}
+function paso(a,b,dt){if(!(a>0)||!(b>0))return b;var f=Math.log(b/a);if(Math.abs(f)<2e-3)return b;return a*Math.exp(f*(1-Math.exp(-Math.max(0,dt)/SUAVE)))}
+var zw=1,dpi=devicePixelRatio||1,dprV=dpi,Z={k:1,x:0,y:0},cw=0,ch=0,lx=0,ly=0,capa=null,P=null,pend=null,quieto=0,espera=0;
+function medir(){var b=getComputedStyle(document.body);lx=C.offsetLeft;ly=C.offsetTop;cw=lx+C.offsetWidth+(parseFloat(b.paddingRight)||0);ch=ly+C.offsetHeight+(parseFloat(b.paddingBottom)||0)}
+function poner(e,M,ox,oy){e.style.transformOrigin='0 0';e.style.transform=Math.abs(M.k-1)<1e-6&&Math.abs(M.x)<0.01&&Math.abs(M.y)<0.01?'':'translate('+(M.x+(M.k-1)*ox)+'px,'+(M.y+(M.k-1)*oy)+'px) scale('+M.k+')'}
+function aplicar(M){poner(C,M,lx,ly);if(capa)poner(capa,M,parseFloat(capa.style.left)||0,parseFloat(capa.style.top)||0);window.__pixpinZoomPropio=M}
+function previa(){if(!P)return Z;var sx=scrollX,sy=scrollY;return{k:P.k*Z.k,x:P.k*(Z.x-sx)+P.tx+sx,y:P.k*(Z.y-sy)+P.ty+sy}}
+V=function(c){if(c&&c!==capa){capa=c;aplicar(previa())}};
+function minimoAhora(){return minimo(innerWidth*zw,innerHeight*zw,cw,ch)}
+function empezar(){if(!P){P={k:1,tx:0,ty:0,dest:null,ax:0,ay:0,t:0,raf:0};d.classList.add('mueve')}}
+function mover(nk,cx,cy,dx,dy){var s=zw*Z.k;nk=acotar(s*nk,minimoAhora())/s;var f=nk/P.k;P.tx=cx+(P.tx-cx)*f+(dx||0);P.ty=cy+(P.ty-cy)*f+(dy||0);P.k=nk;
+var sx=scrollX,sy=scrollY,t=P.k*Z.k,x0=P.k*(Z.x-sx)+P.tx,y0=P.k*(Z.y-sy)+P.ty;P.tx+=encajar(x0,t*cw,d.clientWidth)-x0;P.ty+=encajar(y0,t*ch,d.clientHeight)-y0;aplicar(previa())}
+function cuadro(t){if(!P)return;P.raf=0;if(P.dest==null)return;var dt=Math.min(64,t-P.t);P.t=t;mover(paso(P.k,P.dest,dt),P.ax,P.ay);if(Math.abs(P.k/P.dest-1)>1e-6)P.raf=requestAnimationFrame(cuadro);else P.dest=null}
+function esperar(){quieto=performance.now();clearTimeout(espera);espera=setTimeout(asentarse,QUIETO)}
+function asentarse(){if(!P||pend)return;if(P.raf||performance.now()-quieto<QUIETO-5){clearTimeout(espera);espera=setTimeout(asentarse,QUIETO);return}var M=previa();fijar(zw*M.k,M.x-scrollX,M.y-scrollY)}
+function fijar(sN,x0,y0){var r=repartir(sN),f=devicePixelRatio||1;pend={s:sN,z:r[0],x:x0*f,y:y0*f};clearTimeout(espera);
+if(Math.abs(r[0]-zw)>1e-4){try{W.postMessage(JSON.stringify({pixpin_crono:'zoom',z:r[0]}))}catch(_){}espera=setTimeout(asentar,600)}else asentar()}
+function asentar(){clearTimeout(espera);var q=pend;if(!q)return;pend=null;var f=devicePixelRatio||1,za=f/dpi;
+if(Math.abs(za-q.z)<0.02*q.z){zw=q.z;dpi=f/q.z}else zw=za;
+var res=Math.min(1,q.s/zw),lejos=res<0.999;d.classList.toggle('lejos',lejos);
+C.style.marginRight=lejos?(-(1-res)*C.offsetWidth)+'px':'';C.style.marginBottom=lejos?(-(1-res)*C.offsetHeight)+'px':'';
+P=null;d.classList.remove('mueve');
+var vw=d.clientWidth,vh=d.clientHeight,ww=res*cw,hh=res*ch,x=encajar(q.x/f,ww,vw),y=encajar(q.y/f,hh,vh);
+Z={k:res,x:ww<=vw?x:0,y:hh<=vh?y:0};aplicar(Z);
+scrollTo({left:ww<=vw?0:-x,top:hh<=vh?0:-y,behavior:'instant'});document.dispatchEvent(new Event('scroll'))}
+function reencajar(){if(P||pend)return;var s=zw*Z.k,sN=acotar(s,minimoAhora()),k=sN/s,cx=d.clientWidth/2,cy=d.clientHeight/2,x0=Z.x-scrollX,y0=Z.y-scrollY;fijar(sN,cx+(x0-cx)*k,cy+(y0-cy)*k)}
+function hola(){try{W.postMessage(JSON.stringify({pixpin_crono:'hola'}))}catch(_){}}
+window.cronoVisor=function(z){if(!(z>0))return;zw=z;dpi=(devicePixelRatio||1)/z;reencajar()};
+addEventListener('resize',function(){var f=devicePixelRatio||1,otro=Math.abs(f-dprV)>1e-6;dprV=f;if(pend){if(otro)asentar();return}if(otro){zw=f/dpi;hola()}reencajar()});
+addEventListener('wheel',function(e){if(!e.ctrlKey)return;e.preventDefault();if(pend)return;var w=e.wheelDeltaY||0,mu=e.deltaMode===1||(w!==0&&w%120===0&&Math.abs(e.deltaY)>=20);
+var dy=e.deltaMode===1?e.deltaY*PXM/3:mu?-w*PXM/120:e.deltaY,r=factor(dy,mu);if(r[0]===1)return;empezar();
+if(r[1]){P.dest=null;mover(P.k*r[0],e.clientX,e.clientY)}else{var s=zw*Z.k;P.dest=acotar((P.dest||P.k)*s*r[0],minimoAhora())/s;P.ax=e.clientX;P.ay=e.clientY;if(!P.raf){P.t=performance.now();P.raf=requestAnimationFrame(cuadro)}}esperar()},{passive:false});
+function separados(t){return Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)}
+function centro(t){return[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2]}
+addEventListener('touchstart',function(e){if(e.touches.length===2){dedos=separados(e.touches);cen=centro(e.touches)}},{passive:true});
+addEventListener('touchmove',function(e){if(e.touches.length!==2||!dedos)return;e.preventDefault();if(pend)return;var l=separados(e.touches),c=centro(e.touches);if(l>0){empezar();P.dest=null;mover(P.k*l/dedos,c[0],c[1],c[0]-cen[0],c[1]-cen[1]);dedos=l;cen=c;esperar()}},{passive:false});
+addEventListener('touchend',function(e){if(e.touches.length<2){dedos=null;cen=null}},{passive:true});
+medir();if(window.ResizeObserver)new ResizeObserver(function(){medir();reencajar()}).observe(C);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){medir();reencajar()});
+hola();reencajar()})()"#;
 
 /// **La hoja del cronograma** (Android `CronogramaDeObra.HOJA`): ni un
 /// color fijo, todos por variables.
@@ -1724,11 +1780,15 @@ svg text{font-size:10.5px;fill:var(--suave)}
 .b{fill:var(--barra)}.b.c{fill:var(--cri)}.h{fill:var(--hecho)}.h.c{fill:var(--cri-hecho)}.rs{fill:var(--resumen)}.hi{fill:var(--hito)}.hi.c{fill:var(--rojo)}
 .fe{fill:var(--tinta)}.fe.hf{font-weight:700}
 .pie{margin:10px 0 0;font-size:11.5px;color:var(--tenue)}
-@media (max-width:520px){html:not(.anotada) .nom{width:calc(130px + var(--num,30px))}html:not(.anotada) .nom i{width:calc(var(--num,30px) - 4px);padding-right:6px}html:not(.anotada) .dat{order:3;border-right:0;border-left:1px solid var(--borde)}
-html:not(.anotada) .g1 .t{margin-left:4px}html:not(.anotada) .g2 .t{margin-left:8px}html:not(.anotada) .g3 .t{margin-left:12px}html:not(.anotada) .g4 .t{margin-left:16px}html:not(.anotada) .g5 .t{margin-left:20px}html:not(.anotada) .g6 .t{margin-left:24px}
-html:not(.anotada) .nom .f:focus{position:relative;z-index:1;width:calc(194px + var(--num,30px));box-shadow:0 0 0 1px var(--borde),8px 0 14px -6px var(--sombra)}}
+@media (max-width:520px){html:not(.anotada):not(.fija) .nom{width:calc(130px + var(--num,30px))}html:not(.anotada):not(.fija) .nom i{width:calc(var(--num,30px) - 4px);padding-right:6px}html:not(.anotada):not(.fija) .dat{order:3;border-right:0;border-left:1px solid var(--borde)}
+html:not(.anotada):not(.fija) .g1 .t{margin-left:4px}html:not(.anotada):not(.fija) .g2 .t{margin-left:8px}html:not(.anotada):not(.fija) .g3 .t{margin-left:12px}html:not(.anotada):not(.fija) .g4 .t{margin-left:16px}html:not(.anotada):not(.fija) .g5 .t{margin-left:20px}html:not(.anotada):not(.fija) .g6 .t{margin-left:24px}
+html:not(.anotada):not(.fija) .nom .f:focus{position:relative;z-index:1;width:calc(194px + var(--num,30px));box-shadow:0 0 0 1px var(--borde),8px 0 14px -6px var(--sombra)}}
 html.anotada .cabeza,html.anotada .nom,html.anotada .th,html.anotada .regla{position:static}html.anotada .nom{box-shadow:none}
-html.anotada .crono,html.anotada .cabeza{width:auto}"#;
+html.anotada .crono,html.anotada .cabeza{width:auto}
+html.fija .crono{width:max-content;min-width:0}html.fija .cabeza{width:var(--cab,980px);max-width:none}
+html.fija.lejos .cabeza,html.fija.lejos .nom,html.fija.lejos .th,html.fija.lejos .regla{position:static}html.fija.lejos .nom{box-shadow:none}
+html.fija.mueve .crono{will-change:transform}
+@media print{html.fija .crono{transform:none!important;margin:0!important}}"#;
 
 /// **La pagina de un original de Project que no se deja leer** (con
 /// contrasena, de una version que la libreria no conoce, danado...): el

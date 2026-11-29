@@ -105,6 +105,10 @@ pub const FIJADO_ALTO: u32 = 49;
 pub const FIJADO_MARGEN_X: u32 = 17;
 /// La rayita de color que lo marca a la izquierda.
 pub const FIJADO_RAYA: u32 = 2;
+/// El aire de arriba y abajo de la pastilla flotante del fijado dentro de
+/// su franja ([`Disposicion::fijado_pastilla`]); a los lados, el de las
+/// pastillas de la cabecera ([`PILDORA_AIRE`]).
+pub const FIJADO_AIRE_Y: u32 = 3;
 /// Margen a la derecha de la fila para la hora y el contador.
 pub const MARGEN_DERECHO: u32 = 10;
 
@@ -775,6 +779,29 @@ impl Disposicion {
         }
     }
 
+    /// **La pastilla flotante del fijado** (22-nov-2026, el dueno: «la
+    /// barra de los fijados sigue siendo un rectangulo; tiene que ser una
+    /// pastilla flotante, como la nueva de Telegram»): la franja de
+    /// [`Disposicion::fijado`] sin su aire, separada de los lados lo mismo
+    /// que las pastillas de la cabecera, para que queden en columna. Se
+    /// pinta con los extremos redondos enteros (radio = medio alto) y las
+    /// burbujas pasan por detras, por los lados y por el aire de arriba y
+    /// abajo.
+    pub fn fijado_pastilla(&self, escala_por_cien: u32) -> Rect {
+        let e = |v: u32| v * escala_por_cien / 100;
+        let f = self.fijado(escala_por_cien);
+        if f.ancho == 0 || f.alto == 0 {
+            return vacio();
+        }
+        let (ax, ay) = (e(PILDORA_AIRE), e(FIJADO_AIRE_Y));
+        Rect {
+            x: f.x + ax as i32,
+            y: f.y + ay as i32,
+            ancho: f.ancho.saturating_sub(2 * ax),
+            alto: f.alto.saturating_sub(2 * ay),
+        }
+    }
+
     /// La caja de escribir, pegada abajo de la columna del proyecto.
     pub fn redaccion(&self, alto_texto: u32, escala_por_cien: u32) -> Rect {
         let alto = self.alto_redaccion(alto_texto, escala_por_cien);
@@ -1087,6 +1114,42 @@ pub fn redimensionar(marco: Rect, borde: Borde, cursor: Punto, escala_por_cien: 
         y: y0,
         ancho: (x1 - x0) as u32,
         alto: (y1 - y0) as u32,
+    }
+}
+
+#[cfg(test)]
+mod pruebas_fijado {
+    use super::*;
+
+    #[test]
+    fn la_pastilla_del_fijado_flota_dentro_de_su_franja_alineada_con_la_cabecera() {
+        for escala in [100, 150, 200] {
+            let d = Disposicion::calcular(
+                1200 * escala / 100,
+                800 * escala / 100,
+                escala,
+                320 * escala / 100,
+                Vista::Ambas,
+            );
+            let franja = d.fijado(escala);
+            assert!(franja.ancho > 0);
+            let p = d.fijado_pastilla(escala);
+            // Despegada de los cuatro lados: no es una barra de lado a lado.
+            assert!(p.x > franja.x && p.derecha() < franja.derecha());
+            assert!(p.y > franja.y && p.abajo() < franja.abajo());
+            // Y en columna con el boton de volver y con los tres puntos.
+            let pil = d.pildoras(escala);
+            assert_eq!(p.x, pil.volver.x);
+            assert_eq!(p.derecha(), pil.derecha.derecha());
+        }
+    }
+
+    #[test]
+    fn sin_columna_no_hay_pastilla() {
+        // Caso negativo: con la lista entera no hay chat, ni su pastilla.
+        let d = Disposicion::calcular(500, 700, 100, 260, Vista::SoloLista);
+        assert_eq!(d.chat.ancho, 0);
+        assert_eq!(d.fijado_pastilla(100), vacio());
     }
 }
 
@@ -1609,11 +1672,12 @@ mod pruebas_hora {
 /// (`ALTO_DE_LA_PILDORA` y `AIRE_DE_LA_PILDORA` de `CabeceraFlotante.kt`).
 pub const PILDORA: u32 = 46;
 pub const PILDORA_AIRE: u32 = 6;
-/// La de la derecha lleva botones de 48: la lupa y los tres puntos, como en
-/// el movil (el del universo se quito con el, 3-oct-2026).
+/// La de la derecha lleva botones de 48: la lupa, el del panel lateral
+/// (25-nov-2026, Android 0.256) y los tres puntos (el del universo se quito
+/// con el, 3-oct-2026).
 pub const PILDORA_BOTON: u32 = 48;
 /// Cuantos botones lleva la pastilla de la derecha.
-pub const PILDORA_BOTONES: u32 = 2;
+pub const PILDORA_BOTONES: u32 = 3;
 /// La del centro se mide a su contenido, pero no pasa de aqui.
 pub const PILDORA_CENTRO_MAXIMA: u32 = 420;
 
@@ -1626,9 +1690,10 @@ pub struct Pildoras {
     /// texto y la centra aqui dentro.
     pub centro: Rect,
     /// La pastilla de la derecha entera, y sus botones de izquierda a
-    /// derecha: la lupa y los tres puntos.
+    /// derecha: la lupa, el del panel lateral y los tres puntos.
     pub derecha: Rect,
     pub buscar: Rect,
+    pub panel: Rect,
     pub menu: Rect,
 }
 
@@ -1662,11 +1727,16 @@ impl Disposicion {
             ancho: medio,
             ..derecha
         };
+        let panel = Rect {
+            x: buscar.derecha(),
+            ancho: medio,
+            ..derecha
+        };
         // El ultimo se queda con lo que sobre del redondeo: asi la pastilla
         // acaba justo donde acaba su boton.
         let menu = Rect {
-            x: buscar.derecha(),
-            ancho: ancho_derecha - medio,
+            x: panel.derecha(),
+            ancho: ancho_derecha - 2 * medio,
             ..derecha
         };
         let izquierda = volver.derecha() + aire;
@@ -1681,6 +1751,7 @@ impl Disposicion {
             centro,
             derecha,
             buscar,
+            panel,
             menu,
         }
     }
@@ -1811,13 +1882,12 @@ pub const ETIQUETAS: [&str; 6] = [
     "\u{1f4cd}",
 ];
 
-/// La fila de dentro de una burbuja: el boton redondo de 44, el punto de si
-/// vive en un proyecto, el nombre y el boton de sacarlo a la pantalla
-/// (`FilaDeArchivo`).
+/// La fila de dentro de una burbuja: el boton redondo de 44, el nombre y el
+/// boton de sacarlo a la pantalla (`FilaDeArchivo`). Sin el punto de si vive
+/// en un proyecto desde Android 0.247.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FilaArchivo {
     pub circulo: Rect,
-    pub punto: Rect,
     /// Donde empieza el texto y cuanto puede ocupar.
     pub texto: Rect,
     pub abrir: Rect,
@@ -1825,8 +1895,6 @@ pub struct FilaArchivo {
 
 /// Lo que mide el boton redondo de la fila (`BOTON_DEL_ARCHIVO`).
 pub const FILA_CIRCULO: u32 = 44;
-/// El punto verde, con su halo blanco de 2.
-pub const FILA_PUNTO: u32 = 12;
 /// La pastilla de «abrir fuera»: 30 x 24, esquinas de 8
 /// (`ANCHO_DEL_BOTON_DE_TEXTO`, `ALTO_DEL_BOTON_DE_TEXTO`).
 pub const FILA_ABRIR_ANCHO: u32 = 30;
@@ -1854,13 +1922,7 @@ pub fn fila_archivo(
         alto: e(FILA_CIRCULO),
     };
     let medio = y + e(FILA_CIRCULO) as i32 / 2;
-    let punto = Rect {
-        x: circulo.derecha() + e(6) as i32,
-        y: medio - e(FILA_PUNTO) as i32 / 2,
-        ancho: e(FILA_PUNTO),
-        alto: e(FILA_PUNTO),
-    };
-    let texto_x = punto.derecha() + e(10) as i32;
+    let texto_x = circulo.derecha() + e(10) as i32;
     let reservado = (texto_x - x).max(0) as u32 + e(8) + e(FILA_ABRIR_ANCHO);
     let ancho = ancho_texto.min(ancho_max.saturating_sub(reservado));
     let texto = Rect {
@@ -1877,7 +1939,6 @@ pub fn fila_archivo(
     };
     FilaArchivo {
         circulo,
-        punto,
         texto,
         abrir,
     }
@@ -1952,6 +2013,66 @@ pub fn ancho_de_chapas(anchos_texto: &[u32], escala_por_cien: u32) -> u32 {
     chapas_de_la_burbuja(0, 0, anchos_texto, u32::MAX / 4, escala_por_cien)
         .last()
         .map_or(0, |r| r.derecha().max(0) as u32)
+}
+
+// --- El pie de la burbuja ---------------------------------------------------
+
+/// **La chapa del codigo cede, la hora no** (Android 7e034496, 27-nov-2026,
+/// `PieDeLaBurbujaTest`): en el pie de la burbuja (y en la pastilla de la
+/// foto) la chapa `#47·K7Q2` va delante de la etiqueta, el despertador, la
+/// chincheta y la hora. Si no cabe todo en `sitio` (de donde empieza la
+/// chapa al final de la burbuja), lo que se recorta, con «…», es el texto
+/// de la chapa; la hora y lo de detras (`resto`) se miden antes y enteros.
+///
+/// Devuelve el ancho para el texto de la chapa: el suyo (`ancho_texto`) si
+/// cabe, lo que quede si no, o `None` si no queda ni `minimo` (entonces no
+/// se pinta: una chapa con solo «…» no dice nada). `relleno` es lo que la
+/// chapa ocupa ademas de su texto (su relleno y el aire hasta lo siguiente).
+pub fn texto_de_la_chapa_del_pie(
+    ancho_texto: f32,
+    relleno: f32,
+    resto: f32,
+    sitio: f32,
+    minimo: f32,
+) -> Option<f32> {
+    let queda = sitio - resto - relleno;
+    if ancho_texto <= queda {
+        Some(ancho_texto.max(0.0))
+    } else if queda >= minimo {
+        Some(queda)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod pruebas_pie {
+    use super::texto_de_la_chapa_del_pie as chapa;
+
+    #[test]
+    fn si_cabe_la_chapa_va_entera() {
+        assert_eq!(chapa(40.0, 12.0, 30.0, 200.0, 16.0), Some(40.0));
+        // Justo lo que hay: entera.
+        assert_eq!(chapa(40.0, 12.0, 30.0, 82.0, 16.0), Some(40.0));
+    }
+
+    #[test]
+    fn la_que_cede_es_la_chapa_y_no_la_hora() {
+        // Una burbuja estrecha con todo en la esquina y un numero enorme:
+        // la hora y lo de detras (resto) quedan enteros y la chapa se
+        // recorta a lo que sobra.
+        let (texto, relleno, resto, sitio) = (120.0, 12.0, 60.0, 130.0);
+        let t = chapa(texto, relleno, resto, sitio, 16.0).expect("queda sitio");
+        assert!(t < texto);
+        assert!((t + relleno + resto - sitio).abs() < 1e-3, "{t}");
+    }
+
+    #[test]
+    fn sin_sitio_ni_para_los_puntos_no_hay_chapa() {
+        assert_eq!(chapa(120.0, 12.0, 60.0, 80.0, 16.0), None);
+        // Una chapa mas corta que el minimo pero que cabe, si va.
+        assert_eq!(chapa(10.0, 12.0, 60.0, 82.0, 16.0), Some(10.0));
+    }
 }
 
 // --- Buscar dentro de la conversacion -------------------------------------
@@ -2234,20 +2355,23 @@ mod pruebas_movil {
         }
         assert!(p.volver.derecha() < p.centro.x);
         assert!(p.centro.derecha() < p.derecha.x);
-        // Volver es un circulo de 46 y la de la derecha, dos botones de 48.
+        // Volver es un circulo de 46 y la de la derecha, tres botones de 48.
         assert_eq!((p.volver.ancho, p.volver.alto), (PILDORA, PILDORA));
-        assert_eq!(p.derecha.ancho, 2 * PILDORA_BOTON);
-        assert_eq!(p.buscar.derecha(), p.menu.x, "la lupa y los puntos, juntos");
+        assert_eq!(p.derecha.ancho, 3 * PILDORA_BOTON);
+        assert_eq!(p.buscar.derecha(), p.panel.x, "la lupa y el panel, juntos");
+        assert_eq!(p.panel.derecha(), p.menu.x, "el panel y los puntos, juntos");
         assert_eq!(p.menu.derecha(), p.derecha.derecha());
     }
 
     #[test]
-    fn la_pastilla_de_la_derecha_lleva_la_lupa_y_los_tres_puntos_como_el_movil() {
+    fn la_pastilla_de_la_derecha_lleva_la_lupa_el_panel_y_los_tres_puntos() {
         let d = disposicion();
         let p = d.pildoras(100);
-        assert_eq!(p.derecha.ancho, 2 * PILDORA_BOTON);
+        assert_eq!(p.derecha.ancho, 3 * PILDORA_BOTON);
         assert_eq!(p.buscar.x, p.derecha.x, "la lupa es la primera");
-        assert_eq!(p.buscar.derecha(), p.menu.x);
+        assert_eq!(p.buscar.derecha(), p.panel.x);
+        assert_eq!(p.panel.ancho, PILDORA_BOTON);
+        assert_eq!(p.panel.derecha(), p.menu.x);
         assert_eq!(p.menu.derecha(), p.derecha.derecha());
         // Caso negativo: no se monta encima del titulo.
         assert!(p.centro.derecha() < p.buscar.x);
@@ -2353,8 +2477,7 @@ mod pruebas_movil {
     fn la_fila_de_un_archivo_va_en_su_orden_y_el_nombre_cede_sitio() {
         let f = fila_archivo(10, 20, 150, 400, 100);
         assert_eq!((f.circulo.ancho, f.circulo.alto), (44, 44));
-        assert!(f.circulo.derecha() < f.punto.x);
-        assert!(f.punto.derecha() < f.texto.x);
+        assert!(f.circulo.derecha() < f.texto.x);
         assert!(f.texto.derecha() < f.abrir.x);
         assert_eq!(f.texto.ancho, 150);
         assert_eq!(

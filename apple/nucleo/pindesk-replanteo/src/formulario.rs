@@ -6,13 +6,40 @@
 //! codigo es el del ultimo tomado, y **«Guardar y otro»** deja el formulario
 //! listo para el siguiente.
 //!
-//! En el PC los angulos van en un campo cada uno (`123 45 06`, `123°45'06"`
-//! o decimal), que se recorre con Tab; el movil los parte en tres.
+//! **La radiacion** (Android 0.257, `PuntosDeLaEstacion.kt`): desde la
+//! estacion elegida o desde una escrita a mano (E, N, Z y altura de
+//! instrumento), orientada a una referencia por azimut o por un punto
+//! conocido, con la lectura que se le dio al visarla; los angulos en
+//! `g.mmss` (o `g m s`) o en gon ([`crate::radiacion`]). La estacion, la
+//! referencia y las alturas se quedan de un punto al siguiente
+//! ([`Estado::radiacion`]). Con la estacion y el punto atras elegidos, la
+//! referencia es el punto atras leido a 0°, lo de siempre.
+//!
+//! En el PC los angulos van en un campo cada uno, que se recorre con Tab;
+//! el movil los parte en tres.
 
 use crate::cuentas;
 use crate::estado::{Editando, Estado};
 use crate::levantamiento::{self as lev, Distancia, Medicion, Medido, Vertical};
 use crate::puntos;
+use crate::radiacion::{self, Estacion, Unidad};
+use crate::reglas::Tipo;
+
+/// **La estacion y la referencia de la radiacion**, en texto, como se
+/// escribieron.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Radiacion {
+    pub unidad: Unidad,
+    pub este: String,
+    pub norte: String,
+    pub cota: String,
+    /// La referencia es un punto conocido (si no, un azimut).
+    pub por_punto: bool,
+    pub azimut: String,
+    pub punto: String,
+    /// El angulo horizontal que marcaba el aparato al visar la referencia.
+    pub lectura: String,
+}
 
 /// Cada campo del formulario, en el orden del Tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,6 +48,13 @@ pub enum Campo {
     Norte,
     Este,
     Cota,
+    /// La estacion de la radiacion.
+    EstacionEste,
+    EstacionNorte,
+    EstacionCota,
+    /// La referencia: su azimut o el nombre del punto.
+    Referencia,
+    LecturaReferencia,
     AnguloHorizontal,
     Distancia,
     Vertical,
@@ -79,7 +113,7 @@ impl Formulario {
                     .map(|t| t.codigo.clone())
                     .unwrap_or_default(),
                 de: e.replanteo_de.clone(),
-                polar: e.estacion().is_some(),
+                polar: e.estacion().is_some() || !e.radiacion.este.trim().is_empty(),
                 cenital: true,
                 ..Default::default()
             },
@@ -91,14 +125,19 @@ impl Formulario {
     }
 
     /// Los campos que se ven, en el orden del Tab.
-    pub fn campos(&self, hay_estacion: bool) -> Vec<Campo> {
+    pub fn campos(&self) -> Vec<Campo> {
         let mut v = vec![Campo::Nombre];
-        if self.polar && hay_estacion {
+        if self.polar {
             v.extend([
+                Campo::EstacionEste,
+                Campo::EstacionNorte,
+                Campo::EstacionCota,
+                Campo::AlturaInstrumento,
+                Campo::Referencia,
+                Campo::LecturaReferencia,
                 Campo::AnguloHorizontal,
                 Campo::Distancia,
                 Campo::Vertical,
-                Campo::AlturaInstrumento,
                 Campo::AlturaPrisma,
             ]);
         } else {
@@ -116,6 +155,12 @@ impl Formulario {
             Campo::Norte => &self.norte,
             Campo::Este => &self.este,
             Campo::Cota => &self.cota,
+            Campo::EstacionEste => &e.radiacion.este,
+            Campo::EstacionNorte => &e.radiacion.norte,
+            Campo::EstacionCota => &e.radiacion.cota,
+            Campo::Referencia if e.radiacion.por_punto => &e.radiacion.punto,
+            Campo::Referencia => &e.radiacion.azimut,
+            Campo::LecturaReferencia => &e.radiacion.lectura,
             Campo::AnguloHorizontal => &self.angulo,
             Campo::Distancia => &self.distancia,
             Campo::Vertical => &self.vertical,
@@ -131,6 +176,12 @@ impl Formulario {
             Campo::Norte => self.norte = t,
             Campo::Este => self.este = t,
             Campo::Cota => self.cota = t,
+            Campo::EstacionEste => e.radiacion.este = t,
+            Campo::EstacionNorte => e.radiacion.norte = t,
+            Campo::EstacionCota => e.radiacion.cota = t,
+            Campo::Referencia if e.radiacion.por_punto => e.radiacion.punto = t,
+            Campo::Referencia => e.radiacion.azimut = t,
+            Campo::LecturaReferencia => e.radiacion.lectura = t,
             Campo::AnguloHorizontal => self.angulo = t,
             Campo::Distancia => self.distancia = t,
             Campo::Vertical => self.vertical = t,
@@ -144,31 +195,85 @@ impl Formulario {
         puntos::numero(t, true).map(|n| n.0)
     }
 
+    /// La estacion escrita (`None` si faltan E o N).
+    pub fn estacion(e: &Estado) -> Option<Estacion> {
+        let r = &e.radiacion;
+        Some(Estacion {
+            este: Self::num(&r.este)?,
+            norte: Self::num(&r.norte)?,
+            cota: Self::num(&r.cota),
+            altura_instrumento: Self::num(&e.altura_instrumento).unwrap_or(0.0),
+        })
+    }
+
+    /// El azimut a la referencia: el escrito (en blanco, 0) o el de la
+    /// estacion al punto conocido. `None` si no se sabe.
+    pub fn azimut_de_referencia(e: &Estado, est: &Estacion) -> Option<f64> {
+        let r = &e.radiacion;
+        if r.por_punto {
+            let p = e.punto(r.punto.trim())?;
+            Some(radiacion::azimut(est.este, est.norte, p.este, p.norte))
+        } else if r.azimut.trim().is_empty() {
+            Some(0.0)
+        } else {
+            radiacion::angulo(&r.azimut, r.unidad)
+        }
+    }
+
     /// **Lo calculado** desde la estacion (`None` si no es desde la
     /// estacion o falta algo).
     pub fn medido(&self, e: &Estado) -> Option<Medido> {
         if !self.polar {
             return None;
         }
-        let est = e.estacion()?;
+        let u = e.radiacion.unidad;
+        let est = Self::estacion(e)?;
+        let az = Self::azimut_de_referencia(e, &est)?;
+        let lectura = match e.radiacion.lectura.trim() {
+            "" => 0.0,
+            t => radiacion::angulo(t, u)?,
+        };
         let m = Medicion {
-            angulo_horizontal: lev::angulo(&self.angulo)?,
+            angulo_horizontal: radiacion::angulo(&self.angulo, u)?,
             distancia: Self::num(&self.distancia)?,
             tipo: if self.inclinada {
                 Distancia::Inclinada
             } else {
                 Distancia::Horizontal
             },
-            vertical: lev::angulo(&self.vertical),
+            vertical: radiacion::angulo(&self.vertical, u),
             tipo_vertical: if self.cenital {
                 Vertical::Cenital
             } else {
                 Vertical::Elevacion
             },
-            altura_instrumento: Self::num(&e.altura_instrumento).unwrap_or(0.0),
+            altura_instrumento: est.altura_instrumento,
             altura_prisma: Self::num(&e.altura_prisma).unwrap_or(0.0),
         };
-        lev::polar(est, e.atras(), &m)
+        lev::polar_orientado(&est, az, lectura, &m)
+    }
+
+    /// **Los codigos a un clic**: los usados hace poco y los de las reglas
+    /// (Android 0.257), filtrados por lo escrito si no es ya uno de ellos.
+    pub fn codigos_sugeridos(&self, e: &Estado) -> Vec<String> {
+        let escrito = lev::clave_de_codigo(&self.codigo);
+        let mut vistos = std::collections::HashSet::new();
+        let todos: Vec<String> = e
+            .codigos_recientes(6)
+            .into_iter()
+            .chain(
+                Tipo::TODOS
+                    .iter()
+                    .flat_map(|t| t.codigos().iter().map(|c| c.to_string())),
+            )
+            .filter(|c| vistos.insert(lev::clave_de_codigo(c)))
+            .collect();
+        let entero = escrito.is_empty() || todos.iter().any(|c| lev::clave_de_codigo(c) == escrito);
+        todos
+            .into_iter()
+            .filter(|c| entero || lev::clave_de_codigo(c).starts_with(&escrito))
+            .take(14)
+            .collect()
     }
 
     /// Lo calculado en una linea: «N 5010.006  E 3010.006  Z 250.000».
@@ -190,7 +295,7 @@ impl Formulario {
     /// **Guarda el punto** en `e`. `false` si no se pudo (falta una cifra o
     /// el nombre ya es de otro).
     pub fn guardar(&self, e: &mut Estado) -> bool {
-        let (n, es, z) = if self.polar && e.estacion().is_some() {
+        let (n, es, z) = if self.polar {
             let Some(m) = self.medido(e) else {
                 return false;
             };
@@ -253,7 +358,7 @@ mod pruebas {
         assert!(!f.polar, "sin estacion, con coordenadas");
         assert_eq!(f.nombre, "L1");
         assert_eq!(
-            f.campos(false),
+            f.campos(),
             [
                 Campo::Nombre,
                 Campo::Norte,
@@ -298,7 +403,12 @@ mod pruebas {
         let mut f = Formulario::abrir(&e).unwrap();
         assert!(f.polar);
         assert_eq!(f.de.as_deref(), Some("A1"));
-        assert_eq!(f.campos(true)[1], Campo::AnguloHorizontal);
+        assert_eq!(f.campos()[1], Campo::EstacionEste);
+        assert_eq!(f.campos()[7], Campo::AnguloHorizontal);
+        // La estacion y la referencia, las del levantamiento.
+        assert_eq!(f.texto(&e, Campo::EstacionNorte), "5000.000");
+        assert!(e.radiacion.por_punto);
+        assert_eq!(f.texto(&e, Campo::Referencia), "REF");
         // A1 esta a 45° de azimut y REF a 90°: 315° de angulo horizontal,
         // 14,15 m (algo mas que los 14,142 del diseño).
         f.angulo = "315".into();
@@ -336,5 +446,77 @@ mod pruebas {
         x.inclinada = true;
         assert!(x.medido(&e).is_none());
         assert!(!x.guardar(&mut e));
+    }
+
+    #[test]
+    fn radiacion_desde_una_estacion_escrita_con_azimut_o_punto_y_en_gon() {
+        let (_, ahora) = reloj();
+        let mut e = Estado::nuevo(crate::nuevo::texto(), Avance::default(), "pc1", ahora);
+        e.meter_punto();
+        let mut f = Formulario::abrir(&e).unwrap();
+        assert!(!f.polar, "sin estacion, con coordenadas de partida");
+        f.polar = true;
+        assert!(f.medido(&e).is_none(), "falta la estacion");
+        for (c, t) in [
+            (Campo::EstacionEste, "1000"),
+            (Campo::EstacionNorte, "1000"),
+            (Campo::EstacionCota, "100"),
+            (Campo::AlturaInstrumento, "1.5"),
+            (Campo::AlturaPrisma, "1.5"),
+            (Campo::Referencia, "45.0000"),
+        ] {
+            f.poner(&mut e, c, t.into());
+        }
+        f.angulo = "0".into();
+        f.distancia = "100".into();
+        f.inclinada = true;
+        f.vertical = "90.0000".into();
+        assert_eq!(f.calculado(&e), "N 1070.711  E 1070.711  Z 100.000");
+        // En gon: el azimut 50 y el cenital 100.
+        e.radiacion.unidad = Unidad::Centesimal;
+        f.poner(&mut e, Campo::Referencia, "50".into());
+        f.vertical = "100".into();
+        assert_eq!(f.calculado(&e), "N 1070.711  E 1070.711  Z 100.000");
+        assert!(f.guardar(&mut e));
+        let t = e.avance.vivos()[0].clone();
+        assert_eq!(
+            (t.este.as_str(), t.norte.as_str()),
+            ("1070.711", "1070.711")
+        );
+        // La referencia por un punto conocido (el recien tomado, a 45°)
+        // leida a 30°: el punto leido a 75° va a azimut 90.
+        e.radiacion.unidad = Unidad::Sexagesimal;
+        e.radiacion.por_punto = true;
+        f.limpiar_para_otro(&e);
+        f.poner(&mut e, Campo::Referencia, t.nombre.clone());
+        f.poner(&mut e, Campo::LecturaReferencia, "30".into());
+        f.angulo = "75".into();
+        f.distancia = "10".into();
+        f.vertical = "90".into();
+        assert_eq!(f.calculado(&e), "N 1000.000  E 1010.000  Z 100.000");
+        f.poner(&mut e, Campo::Referencia, "NO-ESTA".into());
+        assert!(f.medido(&e).is_none(), "un punto que no esta");
+        // Lo que se queda para el siguiente.
+        e.meter_punto();
+        let g = Formulario::abrir(&e).unwrap();
+        assert!(g.polar, "con la estacion escrita, desde la estacion");
+        assert_eq!(g.texto(&e, Campo::EstacionEste), "1000");
+    }
+
+    #[test]
+    fn los_codigos_sugeridos_con_los_de_las_reglas() {
+        let (_, ahora) = reloj();
+        let mut e = Estado::nuevo(crate::nuevo::texto(), Avance::default(), "pc1", ahora);
+        e.meter_punto();
+        let mut f = Formulario::abrir(&e).unwrap();
+        let todos = f.codigos_sugeridos(&e);
+        assert!(todos.iter().any(|c| c == "TN") && todos.iter().any(|c| c == "BC"));
+        f.codigo = "c".into();
+        let v = f.codigos_sugeridos(&e);
+        assert!(v.iter().all(|c| c.starts_with('C')), "{v:?}");
+        assert!(v.iter().any(|c| c == "CA"));
+        // Con un codigo entero escrito, todos (el puesto se ve elegido).
+        f.codigo = "TN".into();
+        assert_eq!(f.codigos_sugeridos(&e), todos);
     }
 }

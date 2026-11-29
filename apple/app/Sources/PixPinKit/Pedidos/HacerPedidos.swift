@@ -47,6 +47,11 @@ public final class HacerPedidos {
         self.almacen = almacen
         // El estilo de color de pindesk.toml (Aurora o el de siempre).
         EstiloAurora.leer(almacen?.nucleo)
+        // Los conectores MCP del agente (Windows 8e7bdec3): su lista y la red.
+        if let n = almacen?.nucleo {
+            TransporteHttps.instalar()
+            conectoresArrancar(raiz: n.raiz())
+        }
         // Los widgets que estaban puestos (Windows c2e6f5b3).
         if let n = almacen?.nucleo { PinesDeWidget.restaurar(nucleo: n) }
         // Lo caducado de «Enviados», fuera al arrancar (Windows 6fd05b0f).

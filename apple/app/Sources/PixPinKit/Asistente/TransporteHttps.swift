@@ -139,6 +139,41 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         return delegado.error
     }
 
+    /// **Una peticion de un conector MCP** (Windows 8e7bdec3): su metodo,
+    /// cabeceras y cuerpo, sin cookies ni credenciales y sin seguir
+    /// redirecciones. Primero cada cabecera de la respuesta, luego el
+    /// codigo y despues los datos a medida que llegan.
+    public func mcp(metodo: String, url: String, cabeceras: [CabeceraHttp], cuerpo: Data,
+                    receptor: ReceptorHttp) -> String? {
+        guard let destino = URL(string: url), destino.scheme == "https" || destino.host == "127.0.0.1" else {
+            return "dirección no válida"
+        }
+        var pedido = URLRequest(url: destino)
+        pedido.httpMethod = metodo
+        pedido.httpShouldHandleCookies = false
+        pedido.timeoutInterval = 60
+        for c in cabeceras { pedido.setValue(c.valor, forHTTPHeaderField: c.nombre) }
+        if !cuerpo.isEmpty { pedido.httpBody = cuerpo }
+        let configuracion = URLSessionConfiguration.ephemeral
+        configuracion.httpCookieStorage = nil
+        configuracion.httpShouldSetCookies = false
+        configuracion.urlCredentialStorage = nil
+        configuracion.urlCache = nil
+        configuracion.waitsForConnectivity = false
+        configuracion.timeoutIntervalForResource = 600
+        let delegado = Delegado(receptor: receptor)
+        delegado.sinRedirecciones = true
+        delegado.todasLasCabeceras = true
+        let cola = OperationQueue()
+        cola.maxConcurrentOperationCount = 1
+        cola.qualityOfService = .utility
+        let sesion = URLSession(configuration: configuracion, delegate: delegado, delegateQueue: cola)
+        sesion.dataTask(with: pedido).resume()
+        delegado.hecho.wait()
+        sesion.finishTasksAndInvalidate()
+        return delegado.error
+    }
+
     /// Pasa la respuesta a Rust mientras llega.
     final class Delegado: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let receptor: ReceptorHttp
@@ -146,6 +181,8 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         var error: String?
         /// La web: una redireccion no se sigue, vuelve tal cual a Rust.
         var sinRedirecciones = false
+        /// Los conectores: todas las cabeceras, y antes que el codigo.
+        var todasLasCabeceras = false
         private var cortado = false
 
         init(receptor: ReceptorHttp) {
@@ -155,6 +192,11 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
             let http = response as? HTTPURLResponse
+            if todasLasCabeceras, let http {
+                for (k, v) in http.allHeaderFields {
+                    receptor.cabecera(nombre: "\(k)", valor: "\(v)")
+                }
+            }
             let espera = http?.value(forHTTPHeaderField: "retry-after").flatMap(Double.init) ?? -1
             receptor.estado(codigo: UInt32(http?.statusCode ?? 0), reintentarEnS: espera)
             if let donde = http?.value(forHTTPHeaderField: "Location") {

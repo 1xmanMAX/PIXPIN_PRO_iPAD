@@ -22,16 +22,25 @@
 //! - [`dos_idiomas`] y [`dichos_en_ingles`]: oir y entender ingles y espanol
 //!   a la vez (Android `49ee1085`).
 //! - [`filtro_de_eco`]: que la IA no se conteste a si misma (`1ed2e144`).
-//! - [`eco`]: el cancelador de eco propio (NLMS con lo que suena y su
-//!   retraso medido, Android `45d9962e`).
+//! - [`eco`]: el cancelador de eco puesto en el oido: el propio de
+//!   `librerias/eco-de-voz` (Android `db31d843`, `63e74e77`), o el NLMS de
+//!   antes con lo que suena y su retraso medido (Android `45d9962e`).
+//! - [`voz_tras_el_eco`]: hablarle encima mirando solo lo que queda tras
+//!   quitar el eco (el duplex, Android `63e74e77`).
 //! - [`eco_del_agente`] y [`espera_del_micro`]: la ultima puerta contra su
 //!   propio eco en la conversacion del agente y el microfono que se abre
 //!   solo con su voz callada de verdad (Android 0.241).
+//! - [`maquina_de_voz`]: escuchando, pensando, hablando o interrumpido,
+//!   con un tiempo maximo en cada uno, para que no se atasque (Android
+//!   `63e74e77`).
 //! - [`latencia`]: lo que tarda cada etapa de un turno de voz y la
 //!   confirmacion de lo pedido por adelantado (Android `1bd0915e`).
+//! - [`como_el_dictado`]: el texto rapido y la version corregida, como el
+//!   dictado (si cambia el sentido y el plazo para decir; Android 0.248).
 
 pub mod adelanto;
 pub mod al_colgar;
+pub mod como_el_dictado;
 pub mod dichos_en_ingles;
 pub mod dos_idiomas;
 pub mod eco;
@@ -42,12 +51,14 @@ pub mod habla;
 pub mod interrumpir;
 pub mod latencia;
 pub mod lo_que_dice;
+pub mod maquina_de_voz;
 pub mod micro;
 pub mod modelos;
 pub mod oido;
 pub mod silero;
 pub mod smart_turn;
 pub mod turnos;
+pub mod voz_tras_el_eco;
 
 /// Una letra sin tilde ni dieresis, en minuscula (lo que hace
 /// `Normalizer.NFD` + quitar marcas en Android, para las letras latinas).

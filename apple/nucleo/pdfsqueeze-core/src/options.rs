@@ -52,7 +52,9 @@ pub struct Options {
     pub strip_metadata: bool,
     /// Remove application-private data (PieceInfo, page thumbnails, ...).
     pub strip_private: bool,
-    /// Zopfli iterations for Flate streams. 0 = plain deflate (fast).
+    /// Zopfli iterations for Flate streams. 0 = zlib level 9 (the default in
+    /// every profile: zopfli saved ~4.5 % of the Flate bytes at 100-250x the
+    /// time on real documents, minutes on a long one).
     pub zopfli_iterations: u8,
     /// Streams larger than this fall back to plain deflate regardless.
     pub zopfli_max_bytes: usize,
@@ -93,7 +95,7 @@ impl Options {
             mrc_max_fg_scale: 4,
             strip_metadata: false,
             strip_private: true,
-            zopfli_iterations: 5,
+            zopfli_iterations: 0,
             zopfli_max_bytes: 1 << 20,
             minify_content: true,
             object_streams: true,
@@ -106,9 +108,6 @@ impl Options {
                 allow_lossy: false,
                 max_dpi: None,
                 mrc: false,
-                zopfli_iterations: 8,
-                // Big Flate images are the whole game here: worth the minutes.
-                zopfli_max_bytes: 8 << 20,
                 minify_content: false,
                 ..base
             },
@@ -129,7 +128,6 @@ impl Options {
                 mrc_ssim_slack: 0.10,
                 strip_metadata: true,
                 jpeg_min_quality: 15,
-                zopfli_iterations: 3,
                 ..base
             },
         }

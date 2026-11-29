@@ -92,6 +92,12 @@ pub struct Respuesta {
 /// **El modelo**, visto por el agente (en Windows, el motor de Ajustes:
 /// DeepSeek o Claude; en las pruebas, un guion).
 pub trait Modelo {
+    /// **Lo mas que puede escribir en la vuelta que viene** (Android
+    /// `MAX_TOKENS_TRAS_ACTUAR`, 21-nov-2026): tras hacer algo que se ve, lo
+    /// que queda es decir «Listo.», con menos sitio. Lo llama el turno antes
+    /// de cada vuelta; un modelo sin tope lo ignora.
+    fn poner_tope(&self, _max_tokens: u32) {}
+
     /// Una vuelta. `al_texto` recibe la respuesta segun se escribe.
     fn completar(
         &self,
@@ -129,6 +135,20 @@ pub enum Motivo {
     Parado,
 }
 
+/// **Una accion del turno**, con lo que paso (para la bitacora, los
+/// registros y el banco del agente).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hecha {
+    pub accion: String,
+    pub args: Value,
+    /// Salio bien y del todo (no falto nada, no dijeron que no).
+    pub ok: bool,
+    /// Faltaba algo (cual de varios): no se hizo.
+    pub falta: bool,
+    /// Lo que se le dijo al modelo.
+    pub resultado: String,
+}
+
 /// **El final del turno.**
 #[derive(Debug, Clone, PartialEq)]
 pub struct Final {
@@ -141,6 +161,8 @@ pub struct Final {
     /// Las acciones que se hicieron bien, en orden.
     pub hechas: Vec<String>,
     pub vueltas: usize,
+    /// Todas las que se intentaron, en orden, con sus argumentos.
+    pub detalle: Vec<Hecha>,
 }
 
 /// Como se hace el turno.
@@ -183,6 +205,10 @@ impl Default for Opciones {
 
 /// Las vueltas del modelo como mucho en un turno.
 pub const MAX_PASOS: usize = 6;
+/// Lo que puede escribir el modelo en una vuelta…
+pub const MAX_TOKENS: u32 = 1024;
+/// …y tras hacer algo que se ve, cuando solo queda decir «Listo.».
+pub const MAX_TOKENS_TRAS_ACTUAR: u32 = 400;
 
 /// Lo que se le dice al modelo cuando ya no debe hacer nada mas.
 pub const SOLO_HABLAR: &str = "No hagas nada más en este turno: algo falló, falta un dato o el usuario dijo que no. Cuéntale en una frase corta qué pasó o pregúntale lo que falta; no lo intentes otra vez por tu cuenta.";
@@ -192,7 +218,11 @@ pub fn sistema(app: &dyn App) -> String {
     let mut s = String::from(
         "Eres el agente de PinDesk en Windows: la píldora que está encima de todas las ventanas. Haces lo que pide el usuario con tus acciones, que pasan de verdad en su app (abren ventanas, crean tareas, mandan mensajes).\n\
 Reglas:\n\
-- Contesta corto: una o dos frases que se puedan decir en voz alta, en el idioma del usuario y sin Markdown.\n\
+- Contesta corto: una o dos frases que se puedan decir en voz alta, en el idioma del usuario y sin Markdown (nada de asteriscos, almohadillas, listas, tablas ni enlaces; sin emojis).\n\
+- Al actuar: nada de preámbulo («claro, lo voy a hacer»): llama a la acción y ya. Si lo hecho se ve en pantalla (abrir, apuntar, tachar, marcar, cambiar algo), contesta SOLO «Listo.» o «Ya lo puse.» (en su idioma, 2 a 6 palabras) y NO cuentes ni repitas lo que hiciste. Da detalle solo si algo falló, si tiene que elegir o si lo hecho no se ve (lo que encontraste, lo abierto por su nombre).\n\
+- A «¿ya lo hiciste?», «¿lo pusiste?», «¿qué hiciste?» contesta la verdad con la nota «Lo que hiciste en esta sesión» (o lo_que_hice); no lo vuelvas a hacer.\n\
+- Encadena los pasos tú solo hasta acabar lo pedido («busca el PDF del contrato, ábrelo y ve a la página 5»), sin parar a contar cada paso. Pregunta solo si de verdad falta algo que no puedes deducir.\n\
+- No te quedes en «no puedo»: si no tienes la acción aquí, pide mas_acciones o usa delegar_al_chat. Di que no se puede solo si la app no lo tiene.\n\
 - Para abrir un archivo usa abrir_documento con el nombre como lo dijo; nunca inventes rutas. Para un chat, abrir_chat; una pantalla, abrir_pantalla; Ajustes en una sección, abrir_ajuste.\n\
 - Si una acción dice que hay varios, pregunta cuál y no abras nada.\n\
 - Lo dicho por voz trae a veces los nombres propios mal escritos, como suenan en español («dipsik», «deep sick» por DeepSeek; «yemini» por Gemini; «chat yipiti» por ChatGPT): piensa qué quiso decir y búscalo así. buscar y abrir_documento ya buscan por parecido y por cómo suena: si no hay nada exacto te dan lo más parecido; no digas solo «no lo encuentro»: ofrécelo («¿Quisiste decir…?») y deja que elija («el primero»).\n\
@@ -200,6 +230,12 @@ Reglas:\n\
 - Si falta algo que cambia el resultado (el destino, la fecha, a quién), pregúntalo antes de hacer nada.\n\
 - Lo largo o pesado (un informe, comparar o resumir varios documentos, dibujar en un lienzo, investigar) va con delegar_al_chat.\n",
     );
+    // **Con conectores, el aviso de que lo suyo son datos** (Android
+    // `conAvisoDeConectores`): solo si hay alguno (sin ellos, las
+    // instrucciones son las de siempre).
+    if app.ve(crate::conectores::acciones::FUNCION) && !app.conectores().is_empty() {
+        s.push_str(crate::conectores::acciones::AVISO_AL_MODELO);
+    }
     let apagadas = registro::apagadas(app);
     if !apagadas.is_empty() {
         let mut por_funcion: Vec<String> = Vec::new();
@@ -257,20 +293,30 @@ pub fn turno(
         && let Some(orden) = crate::intenciones::interpretar(pedido, app, agente)
     {
         pildora.paso(&Paso::Haciendo(orden.accion.to_string()));
+        let donde = delante(app);
         let h = agente.hacer(app, pildora, orden.accion, &orden.args);
         pildora.paso(&Paso::Hecho {
             accion: orden.accion.to_string(),
             ok: h.ok,
         });
+        apuntar(agente, app, donde, pedido, orden.accion, &h);
         historial.push(Mensaje::usuario(pedido));
         historial.push(Mensaje::asistente(format!(
             "(hecho al instante con {}: {})",
             orden.accion, h.para_el_modelo
         )));
         recortar(historial, o.memoria);
+        let detalle = vec![hecha(orden.accion, &orden.args, &h)];
+        // **Corto** (Android `RespuestaCorta.deLoLocal`): lo que dice la
+        // accion si ya es corto; las tareas pendientes, cuales.
+        let avisos = h
+            .dicho
+            .into_iter()
+            .map(|d| corto_de_lo_local(d, orden.accion, h.ok, pedido))
+            .collect();
         return Final {
             texto: String::new(),
-            avisos: h.dicho.into_iter().collect(),
+            avisos,
             motivo: if h.ok { Motivo::Rapido } else { Motivo::Error },
             hechas: if h.ok {
                 vec![orden.accion.to_string()]
@@ -278,6 +324,7 @@ pub fn turno(
                 Vec::new()
             },
             vueltas: 0,
+            detalle,
         };
     }
     // 2. Con el modelo.
@@ -288,6 +335,7 @@ pub fn turno(
             motivo: Motivo::Error,
             hechas: Vec::new(),
             vueltas: 0,
+            detalle: Vec::new(),
         };
     };
     let antes = historial.len();
@@ -303,6 +351,11 @@ pub fn turno(
         Some(n) if !n.trim().is_empty() => format!("{pedido}\n\n{n}"),
         _ => pedido.to_string(),
     };
+    // **Lo hecho en la sesion**, resumido (Android `BitacoraDelAgente`):
+    // para contestar la verdad a «¿ya lo hiciste?».
+    if let Some(b) = agente.bitacora.para_el_modelo(app.ahora()) {
+        texto.push_str(&format!("\n\n({b})"));
+    }
     // La captura de delante: apuntada, para acercar y marcar sobre ella.
     if let Some(c) = &o.captura {
         let c = agente.vistas.nueva_captura(c.clone());
@@ -320,8 +373,16 @@ pub fn turno(
         motivo: Motivo::Limite,
         hechas: Vec::new(),
         vueltas: 0,
+        detalle: Vec::new(),
     };
     let mut todas = false;
+    // Algo del turno no salio (un fallo, algo que faltaba, un «no»): la
+    // respuesta se deja entera.
+    let mut con_detalle = false;
+    // En la ultima tanda: si alguna solo leyo y si alguna hizo algo que se
+    // ve (lo siguiente suele ser solo «Listo.»: menos sitio).
+    let mut leyo = false;
+    let mut actuo = false;
     let mut solo_hablar = false;
     let mut json_rotos = 0;
     let mut ultimo_fallo: Option<Dicho> = None;
@@ -348,6 +409,11 @@ pub fn turno(
         } else {
             base.clone()
         };
+        modelo.poner_tope(if solo_hablar || (vuelta > 1 && actuo && !leyo) {
+            MAX_TOKENS_TRAS_ACTUAR
+        } else {
+            MAX_TOKENS
+        });
         pildora.paso(&Paso::Pensando);
         let r = {
             let mut al_texto = |t: &str| pildora.paso(&Paso::Texto(t.to_string()));
@@ -364,12 +430,33 @@ pub fn turno(
         };
         // Sin acciones (o ya sin poder hacerlas): es la respuesta.
         if r.llamadas.is_empty() || solo_hablar {
-            fin.texto = r.texto.trim().to_string();
+            let escrito = if r.llamadas.is_empty() {
+                r.texto.trim().to_string()
+            } else {
+                String::new()
+            };
+            // **Tras hacer algo que se ve, corto** (Android
+            // `RespuestaCorta.trasActuar`): sin preambulo ni repetir lo hecho.
+            let escrito = if escrito.is_empty() && !fin.hechas.is_empty() && !solo_hablar {
+                crate::respuesta_corta::listo(crate::respuesta_corta::idioma_de(pedido, "es"))
+                    .to_string()
+            } else {
+                escrito
+            };
+            fin.texto = crate::respuesta_corta::tras_actuar(
+                &escrito,
+                &fin.hechas,
+                fin.hechas.iter().all(|h| !registro::no_se_ve(h)),
+                con_detalle || solo_hablar,
+                pedido,
+            );
             historial.push(Mensaje::asistente(fin.texto.clone()));
             fin.motivo = Motivo::Listo;
             break;
         }
         pildora.paso(&Paso::Herramientas);
+        leyo = false;
+        actuo = false;
         historial.push(Mensaje {
             rol: Rol::Asistente,
             texto: r.texto.clone(),
@@ -407,13 +494,24 @@ pub fn turno(
                 continue;
             };
             pildora.paso(&Paso::Haciendo(l.nombre.clone()));
+            let donde = delante(app);
             let h = agente.hacer(app, pildora, &l.nombre, &args);
             pildora.paso(&Paso::Hecho {
                 accion: l.nombre.clone(),
                 ok: h.ok,
             });
-            if h.ok {
+            apuntar(agente, app, donde, pedido, &l.nombre, &h);
+            fin.detalle.push(hecha(&l.nombre, &args, &h));
+            if h.ok && !h.falta {
                 fin.hechas.push(l.nombre.clone());
+                if registro::no_se_ve(&l.nombre) {
+                    leyo = true;
+                } else {
+                    actuo = true;
+                }
+            }
+            if !h.ok || h.falta || h.no {
+                con_detalle = true;
             }
             if h.bloqueo.is_some()
                 && let Some(d) = &h.dicho
@@ -450,6 +548,74 @@ pub fn turno(
     }
     recortar(historial, o.memoria);
     fin
+}
+
+/// La ventana de delante (para la bitacora: donde se pidio).
+fn delante(app: &dyn App) -> Option<String> {
+    app.ventanas().first().map(|v| v.titulo.clone())
+}
+
+/// La [`Hecha`] de una accion.
+fn hecha(accion: &str, args: &Value, h: &crate::ejecutar::Hecho) -> Hecha {
+    Hecha {
+        accion: accion.to_string(),
+        args: args.clone(),
+        // Lo que solo lee y ofrece lo parecido («¿quisiste decir…?») si
+        // se hizo: busco.
+        ok: h.ok && !h.no && (!h.falta || registro::SOLO_LEEN.contains(&accion)),
+        falta: h.falta,
+        resultado: h.para_el_modelo.clone(),
+    }
+}
+
+/// **A la bitacora** lo que paso con `accion` (lo que solo lee y salio
+/// bien, no: no cambio nada).
+fn apuntar(
+    agente: &mut Agente,
+    app: &dyn App,
+    donde: Option<String>,
+    pedido: &str,
+    accion: &str,
+    h: &crate::ejecutar::Hecho,
+) {
+    let ok = h.ok && !h.falta && !h.no;
+    if accion == registro::LO_HECHO || (ok && registro::SOLO_LEEN.contains(&accion)) {
+        return;
+    }
+    let pantalla = donde;
+    let resultado = if h.falta {
+        format!("faltaba saber: {}", h.para_el_modelo)
+    } else {
+        h.para_el_modelo.clone()
+    };
+    agente.bitacora.apuntar(crate::bitacora::Apunte {
+        pedido: pedido.to_string(),
+        accion: accion.to_string(),
+        ok,
+        resultado,
+        cuando: app.ahora(),
+        pantalla,
+        dijo_que_no: h.no,
+    });
+}
+
+/// Lo que se dice de una orden hecha al instante: corto (las tareas
+/// pendientes, cuales; un texto largo de la app, su primera frase o
+/// «Listo.»). Las claves del catalogo ya son cortas.
+fn corto_de_lo_local(d: Dicho, accion: &str, ok: bool, pedido: &str) -> Dicho {
+    if d.clave != "agente-texto" || !ok {
+        return d;
+    }
+    let t = d.arg("texto").unwrap_or_default();
+    let c = if accion == "consultar_tareas" {
+        crate::respuesta_corta::de_las_tareas(t, pedido)
+            .unwrap_or_else(|| crate::respuesta_corta::de_lo_local(t, false, pedido))
+    } else if accion == registro::LO_HECHO {
+        t.to_string()
+    } else {
+        crate::respuesta_corta::de_lo_local(t, !registro::no_se_ve(accion), pedido)
+    };
+    Dicho::con("agente-texto", &[("texto", &c)])
 }
 
 /// Se queda con lo ultimo del historial, empezando por un mensaje del

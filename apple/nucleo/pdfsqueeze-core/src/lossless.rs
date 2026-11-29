@@ -506,8 +506,8 @@ pub fn minify_content_streams(doc: &mut Document, _effort: Effort) -> (usize, i6
             // Compare like with like: both the original and the minified text
             // through the same cheap deflate.
             let _ = before;
-            let probe = deflate::zlib_best(&out).len();
-            let baseline = deflate::zlib_best(&plain).len();
+            let probe = deflate::zlib_level(&out, 4).len();
+            let baseline = deflate::zlib_level(&plain, 4).len();
             if probe < baseline && out.len() < plain.len() {
                 Some((id, out, baseline as i64 - probe as i64))
             } else {

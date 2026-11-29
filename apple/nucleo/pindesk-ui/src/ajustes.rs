@@ -457,6 +457,44 @@ fn caja(fila: Recta, derecha: f32, ancho: f32, alto: f32) -> Recta {
     }
 }
 
+/// El ancho mas grande de una miniatura de [`sitios_de_la_maqueta`].
+pub const MAQUETA_ANCHO: f32 = 132.0;
+/// Lo menos que mide: con menos no se distingue nada y no se pinta.
+pub const MAQUETA_MINIMO: f32 = 84.0;
+
+/// **Donde van las dos miniaturas** (de dia y de noche, Android
+/// `MaquetaDelTema`) de una fila de [`Control::Muestras`]: a la derecha de
+/// las muestras, en el hueco que dejan, del alto de las dos filas y el
+/// nombre, sin pisar el boton de volver a fabrica. No se tocan (no son una
+/// [`Parte`]). `None` si la fila no es de muestras o no caben.
+pub fn sitios_de_la_maqueta(fila: &Fila, r: Recta) -> Option<[Recta; 2]> {
+    let Control::Muestras { muestras, .. } = &fila.control else {
+        return None;
+    };
+    let por_fila = muestras.len().div_ceil(2).max(1) as f32;
+    let izquierda = r.x + TARJETA_RELLENO + por_fila * (MUESTRA + MUESTRAS_HUECO) + TARJETAS_HUECO;
+    let mut derecha = r.x + r.ancho - TARJETA_RELLENO;
+    if fila.cambiado {
+        derecha -= CONTROL_ALTO + HUECO;
+    }
+    let ancho = ((derecha - izquierda - TARJETAS_HUECO) / 2.0).min(MAQUETA_ANCHO);
+    if ancho < MAQUETA_MINIMO {
+        return None;
+    }
+    let y = r.y + FILA_AIRE;
+    let noche = Recta {
+        x: derecha - ancho,
+        y,
+        ancho,
+        alto: MUESTRAS_ALTO,
+    };
+    let dia = Recta {
+        x: noche.x - TARJETAS_HUECO - ancho,
+        ..noche
+    };
+    Some([dia, noche])
+}
+
 /// **Las partes que se pueden tocar de una fila**, de derecha a izquierda:
 /// quitar (si hay), el control, y volver al de fabrica (si cambio).
 ///
@@ -719,7 +757,20 @@ pub fn puntos(aguja: &str, fila: &Fila, donde: &str) -> Option<u32> {
     if fila.es_grupo() {
         return None;
     }
-    crate::buscador_ajustes::puntuar(aguja, &fila.etiqueta, donde, &fila.ayuda)
+    // Lo que se elige tambien cuenta (Android `Parte` del catalogo): «oscuro»
+    // encuentra el «Aspecto» y «azul» el color del tema, aunque su titulo no
+    // lo diga.
+    let opciones: Vec<&str> = match &fila.control {
+        Control::Opcion { opciones, .. } => opciones.iter().map(String::as_str).collect(),
+        Control::Tarjetas { opciones, .. } => opciones.iter().map(|t| t.titulo.as_str()).collect(),
+        Control::Muestras { muestras, .. } => muestras.iter().map(|m| m.nombre.as_str()).collect(),
+        _ => Vec::new(),
+    };
+    if opciones.is_empty() {
+        return crate::buscador_ajustes::puntuar(aguja, &fila.etiqueta, donde, &fila.ayuda);
+    }
+    let resto = format!("{donde} {}", opciones.join(" "));
+    crate::buscador_ajustes::puntuar(aguja, &fila.etiqueta, &resto, &fila.ayuda)
 }
 
 /// Lo que se escribe en una caja: un caracter mas. Los de control (los que
@@ -932,6 +983,38 @@ mod pruebas {
                 .all(|(_, c)| c.x + c.ancho <= r.ancho && c.y + c.alto <= r.alto)
         );
         assert_eq!(p[3].0, Parte::Elegir(3));
+        // Las miniaturas del tema, a la derecha de las muestras: sin
+        // pisarlas, sin salirse y, con «volver a fabrica», sin pisar su boton.
+        let [dia, noche] = sitios_de_la_maqueta(&muestras, r).expect("caben en 600");
+        let ultima = p.iter().map(|(_, c)| c.x + c.ancho).fold(0.0, f32::max);
+        assert!(dia.x > ultima, "pisa las muestras");
+        assert!(dia.x + dia.ancho < noche.x);
+        assert!(noche.x + noche.ancho <= r.ancho - TARJETA_RELLENO);
+        assert!(noche.y + noche.alto <= r.alto);
+        let mut cambiada = muestras.clone();
+        cambiada.cambiado = true;
+        let ancha = Recta { ancho: 700.0, ..r };
+        let boton = partes_de_fila(&cambiada, ancha)
+            .into_iter()
+            .find(|(pa, _)| *pa == Parte::Restablecer)
+            .unwrap()
+            .1;
+        let [_, n2] = sitios_de_la_maqueta(&cambiada, ancha).unwrap();
+        assert!(n2.x + n2.ancho <= boton.x, "pisa volver a fabrica");
+        // El buscador encuentra una fila por lo que se elige en ella.
+        let aspecto = fila(
+            "Aspecto",
+            Control::Opcion {
+                opciones: vec!["Claro".into(), "Oscuro".into()],
+                elegida: 0,
+            },
+        );
+        assert!(puntos("oscuro", &aspecto, "Tema Apariencia").is_some());
+        assert!(puntos("violeta", &aspecto, "Tema Apariencia").is_none());
+        // Caso negativo: en una fila estrecha, o que no es de muestras, nada.
+        let estrecha = Recta { ancho: 420.0, ..r };
+        assert!(sitios_de_la_maqueta(&muestras, estrecha).is_none());
+        assert!(sitios_de_la_maqueta(&fila("x", Control::Interruptor(true)), r).is_none());
         let tarjetas = Control::Tarjetas {
             opciones: vec![
                 Tarjeta {

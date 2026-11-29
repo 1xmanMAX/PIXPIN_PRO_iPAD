@@ -184,13 +184,18 @@ pub mod planos;
 pub mod planos_civil;
 pub mod zip_del_chat;
 // Renombrar y archivar proyectos (iPad, 25-oct).
+pub mod conectores;
 pub mod enviados;
 pub mod fecha_y_hora;
+pub mod panel_del_chat;
+pub mod piezas;
 pub mod proyectos;
 pub mod recepcion;
 pub mod recordatorios;
 pub mod red;
 pub mod replanteo;
+pub mod replanteo_v2;
+pub mod satelite;
 /// El selector de color avanzado del lienzo (Windows 6fd2732a, 19f0c8c9).
 pub mod selector_color;
 pub mod sincro;

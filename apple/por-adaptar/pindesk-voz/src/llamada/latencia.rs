@@ -75,6 +75,12 @@ pub struct LatenciaDeVoz {
     pub relleno: Option<i64>,
     /// Quien contesto («DeepSeek», «Claude»…).
     pub modelo: Option<String>,
+    /// **Lo que se espero a la correccion** (ms, Android 0.248,
+    /// [`super::como_el_dictado`]): lo que el metodo del dictado anadio al
+    /// turno. `None`: no espero.
+    pub correccion: Option<i64>,
+    /// Sono (o se pidio) sin esperar mas a la correccion: paso el plazo.
+    pub por_plazo: bool,
 }
 
 impl LatenciaDeVoz {
@@ -147,6 +153,9 @@ impl LatenciaDeVoz {
         d(Some(Hito::Token), Hito::Trozo, "1.er trozo");
         d(Some(Hito::Trozo), Hito::Audio, "audio");
         d(Some(Hito::Audio), Hito::Suena, "suena");
+        if let Some(c) = self.correccion {
+            v.push(("corrección", c));
+        }
         v
     }
 
@@ -184,6 +193,13 @@ impl LatenciaDeVoz {
                 "adelantado".to_string()
             });
         }
+        if let Some(c) = self.correccion {
+            partes.push(if self.por_plazo {
+                format!("esperó a la corrección {c} ms (plazo: con el texto rápido)")
+            } else {
+                format!("esperó a la corrección {c} ms")
+            });
+        }
         partes.join(" · ")
     }
 }
@@ -199,6 +215,13 @@ pub struct ConfirmacionDelTurno {
     texto: bool,
     cancelada: bool,
     silencio_minimo_ms: i64,
+    /// **El plazo para decir sin la correccion** (Android 0.248,
+    /// [`super::como_el_dictado::PLAZO_PARA_DECIR_MS`]): con lo contestado
+    /// ya listo y el silencio cumplido, lo mas que se espera al texto bueno
+    /// antes de dejarlo sonar. `None`: sin plazo. Las acciones nunca lo usan.
+    plazo_para_decir_ms: Option<i64>,
+    por_plazo: bool,
+    esperado_por_el_texto: i64,
 }
 
 impl ConfirmacionDelTurno {
@@ -214,7 +237,32 @@ impl ConfirmacionDelTurno {
             texto: texto_confirmado,
             cancelada: false,
             silencio_minimo_ms: Self::SILENCIO_ANTES_DE_HABLAR_MS,
+            plazo_para_decir_ms: None,
+            por_plazo: false,
+            esperado_por_el_texto: 0,
         }
+    }
+
+    /// Con el plazo para decir lo contestado sin la correccion.
+    pub fn con_plazo_para_decir(mut self, ms: i64) -> ConfirmacionDelTurno {
+        self.plazo_para_decir_ms = Some(ms);
+        self
+    }
+
+    /// Si el texto bueno ya llego.
+    pub fn confirmado(&self) -> bool {
+        self.texto
+    }
+
+    /// **Se dejo sonar sin la correccion** (paso el plazo): si la correccion
+    /// cambia el sentido, vuelta atras.
+    pub fn por_plazo(&self) -> bool {
+        self.por_plazo
+    }
+
+    /// Lo que lo contestado ya listo lleva esperando al texto bueno (ms).
+    pub fn esperado_por_el_texto(&self) -> i64 {
+        self.esperado_por_el_texto
     }
 
     pub fn confirmar_texto(&mut self) {
@@ -249,6 +297,19 @@ impl ConfirmacionDelTurno {
         parar: &dyn Fn() -> bool,
         max_ms: i64,
     ) -> bool {
+        self.esperar_con(reloj, dormir, parar, max_ms, false)
+    }
+
+    /// Lo mismo; con `para_decir` (lo contestado, no una accion) vale el
+    /// plazo de la correccion ([`ConfirmacionDelTurno::con_plazo_para_decir`]).
+    pub fn esperar_con(
+        &mut self,
+        reloj: &mut dyn FnMut() -> i64,
+        dormir: &mut dyn FnMut(i64),
+        parar: &dyn Fn() -> bool,
+        max_ms: i64,
+        para_decir: bool,
+    ) -> bool {
         let hasta = reloj() + max_ms;
         let mut dormido = 0;
         loop {
@@ -257,6 +318,17 @@ impl ConfirmacionDelTurno {
             }
             let ahora = reloj();
             if self.abierta(ahora) {
+                return true;
+            }
+            let solo_el_texto = !self.texto && self.falta(ahora) == 0;
+            if para_decir
+                && solo_el_texto
+                && (self.por_plazo
+                    || self
+                        .plazo_para_decir_ms
+                        .is_some_and(|p| self.esperado_por_el_texto >= p))
+            {
+                self.por_plazo = true;
                 return true;
             }
             if ahora >= hasta || dormido >= max_ms {
@@ -271,6 +343,9 @@ impl ConfirmacionDelTurno {
             };
             dormir(paso);
             dormido += paso;
+            if solo_el_texto {
+                self.esperado_por_el_texto += paso;
+            }
         }
     }
 
@@ -384,6 +459,76 @@ mod pruebas {
         assert!(y.cancelada());
         // Sin saber cuando callo, no se espera.
         assert!(ConfirmacionDelTurno::nueva(None, true).abierta(0));
+    }
+
+    #[test]
+    fn el_plazo_solo_vale_para_decir_no_para_actuar() {
+        // `AgenteComoElDictadoTest.kt`.
+        use super::super::como_el_dictado::PLAZO_PARA_DECIR_MS;
+        let ahora = Cell::new(0i64);
+        let nueva = || {
+            ConfirmacionDelTurno::nueva(Some(0), false).con_plazo_para_decir(PLAZO_PARA_DECIR_MS)
+        };
+        // Actuar: sin la correccion no se hace nada (se rinde y se cancela).
+        let mut d = nueva();
+        assert!(!d.esperar(
+            &mut || ahora.get(),
+            &mut |ms| ahora.set(ahora.get() + ms),
+            &|| false,
+            3_000
+        ));
+        // Decir: el silencio (950 ms, que no cuenta) y el plazo; luego suena,
+        // con el texto aun sin confirmar.
+        ahora.set(0);
+        let mut c = nueva();
+        assert!(c.esperar_con(
+            &mut || ahora.get(),
+            &mut |ms| ahora.set(ahora.get() + ms),
+            &|| false,
+            ConfirmacionDelTurno::ESPERA_MAXIMA_MS,
+            true
+        ));
+        assert!(c.por_plazo());
+        assert!(!c.confirmado());
+        assert_eq!(c.esperado_por_el_texto(), PLAZO_PARA_DECIR_MS);
+        let minimo = ConfirmacionDelTurno::SILENCIO_ANTES_DE_HABLAR_MS + PLAZO_PARA_DECIR_MS;
+        assert!(
+            (minimo..=minimo + 40).contains(&ahora.get()),
+            "{}",
+            ahora.get()
+        );
+        // Y actuar sigue esperando la correccion.
+        assert!(!c.abierta(ahora.get()));
+        c.confirmar_texto();
+        assert!(c.esperar(
+            &mut || ahora.get(),
+            &mut |ms| ahora.set(ahora.get() + ms),
+            &|| false,
+            1_000
+        ));
+        // Sin plazo (lo de siempre), decir tambien espera al texto bueno.
+        let mut sin = ConfirmacionDelTurno::nueva(Some(0), false);
+        assert!(!sin.esperar_con(&mut || 0, &mut |_| {}, &|| false, 2_000, true));
+    }
+
+    #[test]
+    fn la_correccion_va_a_la_linea_y_a_sus_etapas() {
+        let mut l = LatenciaDeVoz::nueva();
+        l.marcar(Hito::Callo, 0);
+        l.marcar(Hito::Turno, 450);
+        l.marcar(Hito::Texto, 600);
+        l.marcar(Hito::Pedido, 620);
+        l.marcar(Hito::Trozo, 1_500);
+        assert_eq!(l.etapa("corrección"), None);
+        l.correccion = Some(700);
+        l.por_plazo = true;
+        assert_eq!(l.etapa("corrección"), Some(700));
+        assert!(
+            l.linea()
+                .ends_with("esperó a la corrección 700 ms (plazo: con el texto rápido)"),
+            "{}",
+            l.linea()
+        );
     }
 
     #[test]

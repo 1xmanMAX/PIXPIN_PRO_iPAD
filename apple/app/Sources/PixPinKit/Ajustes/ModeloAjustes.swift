@@ -25,6 +25,9 @@ public enum Tema: String, CaseIterable, Identifiable, Sendable {
     /// El del movil: noche y el cielo del sistema solar detras de la lista
     /// de proyectos (`Sistema/CieloCosmos.swift`).
     case cosmos
+    /// De noche de ocho de la tarde a siete de la mañana (Windows 941258c8,
+    /// Android `ModoNoche`, Mac bb56b03).
+    case automatico
 
     public var id: String { rawValue }
 
@@ -34,7 +37,14 @@ public enum Tema: String, CaseIterable, Identifiable, Sendable {
         case .claro: return "Claro"
         case .oscuro: return "Oscuro"
         case .cosmos: return "Cosmos"
+        case .automatico: return Lengua.t("modo-noche-auto")
         }
+    }
+
+    /// Si a esta hora va de noche («Automático»: de 20:00 a 7:00).
+    nonisolated static func deNoche(_ fecha: Date = Date()) -> Bool {
+        let h = Calendar.current.component(.hour, from: fecha)
+        return h >= 20 || h < 7
     }
 
     static let clave = "tema"
@@ -53,6 +63,7 @@ public enum Tema: String, CaseIterable, Identifiable, Sendable {
         case .sistema: return nil
         case .claro: return .light
         case .oscuro, .cosmos: return .dark
+        case .automatico: return Tema.deNoche() ? .dark : .light
         }
     }
 
@@ -62,8 +73,11 @@ public enum Tema: String, CaseIterable, Identifiable, Sendable {
         case .sistema: return .unspecified
         case .claro: return .light
         case .oscuro, .cosmos: return .dark
+        case .automatico: return Tema.deNoche() ? .dark : .light
         }
     }
+
+    @MainActor private static var reloj: Timer?
 
     /// **Lo pone en todas las ventanas abiertas** (con Stage Manager puede
     /// haber varias): asi vale tambien para hojas y menus, y los colores de
@@ -73,6 +87,14 @@ public enum Tema: String, CaseIterable, Identifiable, Sendable {
         for escena in UIApplication.shared.connectedScenes {
             guard let ventanas = (escena as? UIWindowScene)?.windows else { continue }
             for v in ventanas { v.overrideUserInterfaceStyle = estilo }
+        }
+        // «Automático»: se vuelve a mirar cada pocos minutos.
+        Tema.reloj?.invalidate()
+        Tema.reloj = nil
+        if self == .automatico {
+            Tema.reloj = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
+                MainActor.assumeIsolated { Tema.guardado().aplicar() }
+            }
         }
     }
 

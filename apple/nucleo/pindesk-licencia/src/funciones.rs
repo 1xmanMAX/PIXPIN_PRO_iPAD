@@ -77,9 +77,13 @@ pub const ASISTENTE_DOCUMENTOS: &str = "asistente.documentos";
 /// **La memoria de las clases grabadas**: resumenes por niveles, preguntas
 /// con su minuto y apuntes en PDF (Android `Disponible.MEMORIA_CLASES`).
 pub const MEMORIA_CLASES: &str = "memoria.clases";
+/// **Los conectores del agente** (servidores MCP: Drive, Notion, GitHub…;
+/// Android `Disponible.CONECTORES`, `751dab1a`). Oculta de fabrica, como en
+/// `catalogo-inicial.mjs`: se abre desde el panel.
+pub const CONECTORES: &str = "agente.conectores";
 
 /// Todos los de Android, en el orden de `Disponible.kt`.
-pub const DE_ANDROID: [&str; 28] = [
+pub const DE_ANDROID: [&str; 29] = [
     VISORES,
     ASISTENTE,
     TAREAS,
@@ -108,6 +112,7 @@ pub const DE_ANDROID: [&str; 28] = [
     FLOW,
     ASISTENTE_DOCUMENTOS,
     MEMORIA_CLASES,
+    CONECTORES,
 ];
 
 // ---------------------------------------------------------------------------

@@ -54,6 +54,7 @@ pub mod al_lienzo;
 pub mod anotado;
 pub mod baliza;
 pub mod base;
+pub mod borrados;
 pub mod camara;
 pub mod canal;
 pub mod canonico;
@@ -67,6 +68,7 @@ pub mod disco;
 pub mod disco_android;
 pub mod emparejar;
 pub mod envio;
+pub mod formato_lienzo;
 pub mod fusion;
 pub mod galeria;
 pub mod grupo;
@@ -106,12 +108,25 @@ pub const VERSION: u32 = 4;
 ///   (`desdeByte`, y `pon` con `reanudar`, que contesta antes de los trozos).
 pub const DIARIO: &str = "diario1";
 pub const REANUDAR: &str = "reanudar1";
-pub const CAPACIDADES: [&str; 2] = [DIARIO, REANUDAR];
+/// - [formato_lienzo::CAPACIDAD] (`lienzopindesk1`, Android 0.243): abre y
+///   reconoce lienzos `.pindesk` ademas de `.excalidraw`. Solo informa.
+/// - [BORRADOS] (`borrados2`, Android 0.245): las marcas de borrado llevan
+///   su testigo y quien borro, lo que sobrevive a un borrado se avisa y las
+///   lapidas de proyecto se cumplen solas si no se toco (`borrados`).
+pub const CAPACIDADES: [&str; 4] = [DIARIO, REANUDAR, formato_lienzo::CAPACIDAD, BORRADOS];
+/// Ver `borrados::CAPACIDAD`.
+pub const BORRADOS: &str = borrados::CAPACIDAD;
 /// [CAPACIDADES] mas [camara::CAPACIDAD] (`camara1`): lo que dice el PC que
 /// recibe las fotos y clips del movil en sus grabaciones. Va aparte porque
 /// solo lo puede decir quien de verdad las atiende
 /// ([`al_lienzo::Recibe::camara`]).
-pub const CAPACIDADES_CON_CAMARA: [&str; 3] = [DIARIO, REANUDAR, camara::CAPACIDAD];
+pub const CAPACIDADES_CON_CAMARA: [&str; 5] = [
+    DIARIO,
+    REANUDAR,
+    formato_lienzo::CAPACIDAD,
+    BORRADOS,
+    camara::CAPACIDAD,
+];
 /// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): que sabe
 /// hacer de camara de la grabacion del PC (`camara_remota`, el aviso del PC
 /// y los `suelto` con `destino: "grabacion"`).

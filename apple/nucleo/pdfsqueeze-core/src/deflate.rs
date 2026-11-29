@@ -1,5 +1,10 @@
 //! Flate (zlib) encoding with a quality/speed knob. Output is always a standard
 //! zlib stream, i.e. a valid `/FlateDecode` payload for any PDF reader.
+//!
+//! The backend is zlib-rs (through flate2): a port of zlib-ng, 1.5–3× faster
+//! than miniz_oxide at the same level. Zopfli is still available but off by
+//! default: measured on real documents it saves ~4.5 % of the Flate bytes at
+//! 100–250× the time (a 311-page RFC: 47 s of zopfli for 47 KB).
 
 use std::io::Write;
 use std::num::NonZeroU64;
@@ -8,13 +13,26 @@ use std::num::NonZeroU64;
 pub struct Effort {
     pub zopfli_iterations: u8,
     pub zopfli_max_bytes: usize,
+    /// zlib level (1..=9) for whatever zopfli does not take.
+    pub level: u32,
 }
 
 impl Effort {
+    /// Plain zlib at its best level: what every final stream gets.
     pub fn fast() -> Self {
         Effort {
             zopfli_iterations: 0,
             zopfli_max_bytes: 0,
+            level: 9,
+        }
+    }
+    /// A quick level to *compare* candidates. Rankings at level 4 and 9 agree
+    /// (the gap is ~2 %, the same for every candidate); the winner alone is
+    /// re-encoded with the final effort ([`crate::images::encode::squeeze`]).
+    pub fn probe() -> Self {
+        Effort {
+            level: 4,
+            ..Self::fast()
         }
     }
 }
@@ -43,17 +61,21 @@ pub fn zlib(data: &[u8], effort: Effort) -> Vec<u8> {
         let mut out = Vec::with_capacity(data.len() / 2);
         if zopfli::compress(opts, zopfli::Format::Zlib, data, &mut out).is_ok() {
             // Zopfli is not guaranteed to beat zlib-9 on every input; keep the best.
-            let plain = zlib_best(data);
+            let plain = zlib_level(data, 9);
             return if plain.len() < out.len() { plain } else { out };
         }
     }
-    zlib_best(data)
+    zlib_level(data, effort.level)
 }
 
 pub fn zlib_best(data: &[u8]) -> Vec<u8> {
+    zlib_level(data, 9)
+}
+
+pub fn zlib_level(data: &[u8], level: u32) -> Vec<u8> {
     let mut enc = flate2::write::ZlibEncoder::new(
-        Vec::with_capacity(data.len() / 2),
-        flate2::Compression::best(),
+        Vec::with_capacity(data.len() / 2 + 64),
+        flate2::Compression::new(level.clamp(1, 9)),
     );
     enc.write_all(data).expect("in-memory write");
     enc.finish().expect("in-memory finish")

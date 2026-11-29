@@ -133,10 +133,21 @@ pub fn carpeta(raiz: &Path, id: &str) -> PathBuf {
 /// El fichero de un lienzo del proyecto, con el mismo nombre que dentro del
 /// `.pindesk` (`lienzos/<dibujo>.excalidraw`): asi un proyecto abierto y uno
 /// empaquetado se leen igual.
+///
+/// Si solo esta `lienzos/<dibujo>.pindesk` (el nombre nuevo de Android
+/// 0.243, si un dia llega asi: `pins/draw/<dibujo>.pindesk.gz`), ese; nunca
+/// los dos a la vez (`ExcalidrawStore.rutaDe`).
 pub fn lienzo(raiz: &Path, id: &str, dibujo: &str) -> PathBuf {
-    carpeta(raiz, id)
-        .join("lienzos")
-        .join(format!("{dibujo}.excalidraw"))
+    let lienzos = carpeta(raiz, id).join("lienzos");
+    let de_siempre = lienzos.join(format!("{dibujo}.excalidraw"));
+    if de_siempre.exists() {
+        return de_siempre;
+    }
+    let nuevo = lienzos.join(format!(
+        "{dibujo}{}",
+        pindesk_sincro::formato_lienzo::EXTENSION
+    ));
+    if nuevo.exists() { nuevo } else { de_siempre }
 }
 
 /// Deja un nombre de fichero en algo que se pueda escribir en cualquier
@@ -1298,13 +1309,23 @@ pub fn borrar_proyectos(
         .map(|f| (f.clone(), crate::vista::chat_de_ficha(raiz, &f.id)))
         .collect();
     let chats: Vec<String> = se_van.iter().filter_map(|(_, c)| c.clone()).collect();
+    // Cada lapida con su testigo y quien borro (Android 0.245): la huella de
+    // como era el proyecto, calculada antes de tocar nada. Con ella el otro
+    // aparato lo borra solo si alli sigue igual, sin mirar horas.
+    let lapidas: Vec<pindesk_sincro::mensajes::LapidaDeChat> = {
+        let d = crate::vista::DiscoPc::nuevo(raiz);
+        chats
+            .iter()
+            .map(|c| pindesk_sincro::borrados::lapida_al_borrar(&d, c, cuando, "", None))
+            .collect()
+    };
     // «Mensajes guardados» no se borra: es donde cae lo que llega, y sin el
     // lo siguiente que llegara no tendria adonde ir.
     indice
         .proyectos
         .retain(|f| f.es_guardados() || !validos.contains(&&f.id));
-    for chat in &chats {
-        pindesk_sincro::disco::anotar_lapida_en(&raiz.join("sincro"), chat, cuando, "")?;
+    for l in &lapidas {
+        pindesk_sincro::disco::anotar_lapida_entera_en(&raiz.join("sincro"), l)?;
     }
     let validos: Vec<&String> = validos
         .into_iter()
@@ -1531,6 +1552,15 @@ pub fn recuperar(raiz: &Path, en: &EnPapelera, ahora: i64) -> std::io::Result<Fi
         .clone()
         .or_else(|| crate::vista::chat_de_ficha(raiz, &id));
     if let Some(c) = &chat {
+        // **Vuelve a proposito** (Android 0.245, `docs/sincro-borrados.md`
+        // §2.7): sus mensajes llevan `devuelto` (ganan a las marcas que dejo
+        // borrarlo, tambien en los demas aparatos), su lapida se levanta con
+        // esas marcas y queda apuntada como no cumplida para que los demas
+        // levanten la suya.
+        let d = crate::vista::DiscoPc::nuevo(raiz);
+        // Sin esto vuelve igual (como antes): solo pierde la ventaja frente a
+        // las marcas de otro aparato.
+        let _ = pindesk_sincro::borrados::conservar_chat(&d, c, None, ahora);
         pindesk_sincro::disco::quitar_lapida_en(&sincro, c)?;
         pindesk_sincro::disco::olvidar_bases_en(&sincro, c)?;
     }

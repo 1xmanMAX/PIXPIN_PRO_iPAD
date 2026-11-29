@@ -19,12 +19,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod borrar_cuenta;
 pub mod correo;
 pub mod disponible;
 pub mod documentos;
+pub mod fallo_de_google;
 pub mod firma;
 pub mod funciones;
 pub mod guardado;
+/// Un intento de entrar con Google a la vez (Android 0.254).
+pub mod intento_de_google;
 pub mod version;
 
 #[cfg(test)]

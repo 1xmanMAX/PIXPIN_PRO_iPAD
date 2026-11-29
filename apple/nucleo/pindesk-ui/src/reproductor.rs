@@ -1,142 +1,621 @@
-//! La barra del reproductor: donde cae cada boton y por donde va la pista.
+//! **La barra de lo que suena, compacta y la misma en toda la app** (Android
+//! 0.247 y 0.248: `BarraCompactaDelReproductor.kt`, `BarraDeLoQueSuena.kt`
+//! y `Reproductor.kt`). Geometria y cuentas puras: aqui no se sabe que suena
+//! ni se toca la tarjeta. Quien pinta lee el estado de
+//! `pindesk_audio::reloj::Estado` y usa estos rectangulos y estas cuentas.
 //!
-//! Es `guardados/BarraDelReproductor.kt` del movil (:46-106). Geometria
-//! pura: aqui no se sabe que suena, ni si suena. Quien pinta pregunta el
-//! estado a `pindesk_audio::reloj::Estado` y usa estos rectangulos.
+//! Lo que pidio el usuario en el movil (22-nov-2026): «aparece una interfaz
+//! gruesa y grande, con botones grandes; quiero que sea mas pequena y simple
+//! sin perder funciones». Y al dia siguiente: «que todo audio, en cualquier
+//! parte, se reproduzca con la misma interfaz y el mismo aspecto».
 //!
-//! Tres decisiones que no son evidentes:
-//!
-//! - **Los tres botones de transporte van juntos a la izquierda.** Atras,
-//!   play y adelante se pulsan en racimo mientras se escucha; repartirlos por
-//!   toda la barra obligaria a buscar cada uno.
-//! - **La linea de avance es toda la barra, no un cacho.** Es la unica forma
-//!   de que pinchar en la mitad de una nota lleve a la mitad, que es lo que
-//!   la mano espera; el movil usa un `Slider` de ancho completo por lo mismo.
-//! - **Nada se invierte en una barra estrecha.** Los botones se reparten
-//!   desde los extremos y el hueco del texto es lo que sobra, que puede ser
-//!   cero. En `u32` un ancho negativo pinta fuera de la ventana.
+//! - **Una fila**: play o pausa (con anterior y siguiente pequenos a los lados
+//!   si hay cola), el titulo con «0:12 / 3:40» debajo, la velocidad de un
+//!   toque (1× → 1,5× → 2× → 1×), «⋮» y el aspa. Lo demas —±10 s, las otras
+//!   velocidades, ir al mensaje, la letra, el bucle, el aleatorio y lo propio
+//!   de cada pantalla— va en el «⋮» ([`menu`]).
+//! - **La raya del progreso, fina** ([`RAYA_FINA`]), en el canto de arriba de
+//!   la barra. Se arrastra desde **cualquier punto** de la barra que no sea un
+//!   boton y el audio avanza o retrocede **lo que se mueve** el raton
+//!   ([`destino`]), como en TikTok: no salta al punto pinchado. Mientras se
+//!   arrastra, la raya se ensancha ([`RAYA_ANCHA`]) y sale una burbuja con el
+//!   tiempo al que se ira ([`Compacta::burbuja`]); al soltar se va ahi.
+//! - **Un clic sin arrastrar es play o pausa** ([`Gesto`]): lo que se va
+//!   antes en vertical no toca el audio.
+//! - **Las marcas** (capturas y banderas de una clase) son rayitas sobre la
+//!   raya ([`Compacta::marca`]).
+//! - **La pildora del agente no la tapa** (Android 0.247.1): la barra deja a
+//!   la izquierda el sitio de la pildora cuando la pisa
+//!   ([`sin_la_pildora`]) y el historial deja libre abajo lo que la pildora
+//!   sube por encima de el ([`techo_de_la_pildora`]).
+//! - **La cola de la musica** ([`siguiente_en_la_cola`], [`al_acabar`]):
+//!   anterior y siguiente, el aleatorio y el bucle son del audio, no de una
+//!   pantalla.
 
 use pindesk_geom::{Punto, Rect};
 
-/// Lo que ocupa la barra, en pixeles logicos.
+/// Lo que mide la barra entera, con su aire de abajo (la misma altura que la
+/// barra de «a quien se contesta», que va en el mismo sitio).
 pub const ALTO: u32 = 46;
-/// El lado de cada boton redondo.
-pub const BOTON: u32 = 32;
-/// El aire a los lados de la barra.
-pub const MARGEN: u32 = 10;
-/// Entre dos botones del mismo racimo.
-pub const HUECO: u32 = 2;
-pub const TEXTO_TAM: f32 = 12.0;
-/// Lo gruesa que es la linea de avance, pegada al canto de abajo.
-pub const PROGRESO_ALTO: u32 = 3;
+/// El aire de debajo de la tarjeta, hasta la isla de escribir.
+pub const AIRE_ABAJO: u32 = 6;
+/// El radio de la tarjeta (`RoundedCornerShape(16.dp)`).
+pub const RADIO: u32 = 16;
+/// El boton de play o pausa.
+pub const TOCAR: u32 = 40;
+/// Los botones pequenos de anterior y siguiente (`30 x 40`).
+pub const PASO: u32 = 30;
+/// El «⋮» y el aspa.
+pub const BOTON: u32 = 36;
+/// La velocidad, que se escribe: `44 x 36`.
+pub const VELOCIDAD: u32 = 44;
+/// Los tamanos de letra del titulo y del tiempo.
+pub const TITULO_TAM: f32 = 13.0;
+pub const TIEMPO_TAM: f32 = 11.0;
+/// La raya del progreso en reposo y con el raton arrastrando, en pixeles
+/// logicos.
+pub const RAYA_FINA: f32 = 2.5;
+pub const RAYA_ANCHA: f32 = 9.0;
+/// Lo que la raya se separa de los cantos de la barra.
+pub const RAYA_MARGEN: u32 = 14;
+/// La burbuja del tiempo: su ancho y lo que sube por encima de la raya.
+pub const BURBUJA_ANCHO: u32 = 96;
+pub const BURBUJA_SOBRE: u32 = 30;
+/// Lo que se mueve el raton antes de que un clic pase a ser un arrastre.
+pub const HOLGURA: i32 = 4;
+/// Cuanto saltan ±10 s.
+pub const SALTO_MS: i64 = 10_000;
+/// Pasado esto, «anterior» vuelve al principio de la que suena en vez de ir
+/// a la de antes (como todos los reproductores).
+pub const ANTERIOR_REINICIA_MS: i64 = 3_000;
 
-/// Como queda repartida la barra.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Disposicion {
-    pub barra: Rect,
-    /// Menos diez segundos.
-    pub atras: Rect,
-    /// El unico boton que cambia de cara: play o pausa.
-    pub tocar: Rect,
-    /// Mas diez segundos.
-    pub adelante: Rect,
-    /// La velocidad, que se recorre en ciclo al pulsarla.
-    pub velocidad: Rect,
-    /// Soltar la pista: la barra desaparece.
-    pub cerrar: Rect,
-    /// Lo que queda en medio: el titulo y el tiempo. Puede medir cero.
-    pub texto: Rect,
-    /// La linea de avance, a todo lo ancho y pegada abajo.
-    pub progreso: Rect,
+/// Las velocidades de un toque: 1×, 1,5× y 2×, y vuelta a empezar.
+pub const DE_UN_TOQUE: [f32; 3] = [1.0, 1.5, 2.0];
+/// Las que quedan para el «⋮».
+pub const EN_EL_MENU: [f32; 2] = [0.75, 1.25];
+
+/// La siguiente de un toque: la primera mayor que `v` o, pasada la ultima,
+/// 1×. Una velocidad de fuera de la lista (0,75×) sube a la siguiente.
+pub fn siguiente_de_un_toque(v: f32) -> f32 {
+    DE_UN_TOQUE
+        .iter()
+        .copied()
+        .find(|d| *d > v + 0.01)
+        .unwrap_or(DE_UN_TOQUE[0])
 }
 
-impl Disposicion {
-    pub fn calcular(barra: Rect, escala_por_cien: u32) -> Disposicion {
+/// Las velocidades del «⋮», de menor a mayor y sin la que ya suena.
+pub fn velocidades_del_menu(actual: f32) -> Vec<f32> {
+    let mut v: Vec<f32> = EN_EL_MENU
+        .iter()
+        .chain(DE_UN_TOQUE.iter())
+        .copied()
+        .collect();
+    v.sort_by(|a, b| a.total_cmp(b));
+    v.retain(|x| (x - actual).abs() > 0.01);
+    v
+}
+
+/// **El arrastre relativo, como TikTok**: no se salta al punto pinchado, se
+/// avanza o retrocede lo que se mueve el raton. El ancho entero de la barra
+/// es el audio entero: mover la mitad del ancho avanza la mitad de lo que
+/// dura, empiece donde empiece. Sin duracion o sin ancho, se queda donde iba.
+pub fn destino(inicio_ms: i64, desplazamiento_px: i32, ancho_px: u32, duracion_ms: i64) -> i64 {
+    if duracion_ms <= 0 || ancho_px == 0 {
+        return inicio_ms.max(0);
+    }
+    let delta = (desplazamiento_px as f64 / ancho_px as f64 * duracion_ms as f64).round() as i64;
+    inicio_ms.saturating_add(delta).clamp(0, duracion_ms)
+}
+
+/// Por donde va, de 0 a 1 (0 sin duracion).
+pub fn fraccion(posicion_ms: i64, duracion_ms: i64) -> f32 {
+    if duracion_ms <= 0 {
+        return 0.0;
+    }
+    (posicion_ms as f32 / duracion_ms as f32).clamp(0.0, 1.0)
+}
+
+/// Los botones de la barra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Boton {
+    Anterior,
+    Tocar,
+    Siguiente,
+    Velocidad,
+    Mas,
+    Cerrar,
+}
+
+/// **Como queda repartida la barra**, en pixeles fisicos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Compacta {
+    /// Todo el sitio de la barra: lo que agarra el arrastre.
+    pub sitio: Rect,
+    /// La tarjeta que se pinta (el sitio sin su aire de abajo).
+    pub tarjeta: Rect,
+    pub anterior: Option<Rect>,
+    pub tocar: Rect,
+    pub siguiente: Option<Rect>,
+    /// El titulo arriba y el tiempo debajo. Puede medir cero.
+    pub texto: Rect,
+    pub velocidad: Rect,
+    pub mas: Rect,
+    /// El aspa: soltar lo que suena. `None` donde la barra no se cierra (en
+    /// Estudiar la clase, la barra es de la ventana).
+    pub cerrar: Option<Rect>,
+    /// Lo que se pinta de la raya fina: a lo ancho de la tarjeta menos sus
+    /// margenes, pegada al canto de arriba.
+    pub raya: Rect,
+    escala: u32,
+}
+
+impl Compacta {
+    /// Reparte `sitio`. Con `con_pasos`, anterior y siguiente a los lados del
+    /// play (la musica con cola). Nada se invierte en una barra estrecha: los
+    /// botones se ponen desde los cantos y el texto se queda lo que sobre,
+    /// que puede ser cero.
+    pub fn calcular(sitio: Rect, escala_por_cien: u32, con_pasos: bool) -> Compacta {
+        Compacta::calcular_con(sitio, escala_por_cien, con_pasos, true)
+    }
+
+    /// Como [`Compacta::calcular`], con o sin el aspa.
+    pub fn calcular_con(
+        sitio: Rect,
+        escala_por_cien: u32,
+        con_pasos: bool,
+        con_cerrar: bool,
+    ) -> Compacta {
         let e = |v: u32| v * escala_por_cien / 100;
-        let lado = e(BOTON).min(barra.alto);
-        let margen = e(MARGEN) as i32;
-        let hueco = e(HUECO) as i32;
-        let y = barra.y + (barra.alto.saturating_sub(lado) / 2) as i32;
-        let redondo = |x: i32| Rect {
-            x,
-            y,
-            ancho: lado,
-            alto: lado,
+        let tarjeta = Rect {
+            alto: sitio
+                .alto
+                .saturating_sub(e(AIRE_ABAJO))
+                .max(1)
+                .min(sitio.alto),
+            ..sitio
         };
-
-        let atras = redondo(barra.x + margen);
-        let tocar = redondo(atras.derecha() + hueco);
-        let adelante = redondo(tocar.derecha() + hueco);
-        // Los de la derecha se colocan desde el canto hacia dentro: asi el
-        // aspa siempre acaba en el margen, mida lo que mida la ventana.
-        let cerrar = redondo(barra.derecha() - margen - lado as i32);
-        let velocidad = redondo(cerrar.x - hueco - lado as i32);
-
-        let x_texto = adelante.derecha() + margen;
-        let ancho_texto = (velocidad.x - margen - x_texto).max(0) as u32;
-        Disposicion {
-            barra,
-            atras,
+        let medio = tarjeta.y + tarjeta.alto as i32 / 2;
+        let caja = |x: i32, ancho: u32, alto: u32| {
+            let alto = alto.min(tarjeta.alto);
+            Rect {
+                x,
+                y: medio - alto as i32 / 2,
+                ancho,
+                alto,
+            }
+        };
+        let mut x = tarjeta.x + e(2) as i32;
+        let anterior = con_pasos.then(|| {
+            let r = caja(x, e(PASO), e(TOCAR));
+            x = r.derecha();
+            r
+        });
+        let tocar = caja(x, e(TOCAR), e(TOCAR));
+        x = tocar.derecha();
+        let siguiente = con_pasos.then(|| {
+            let r = caja(x, e(PASO), e(TOCAR));
+            x = r.derecha();
+            r
+        });
+        let derecha = tarjeta.derecha() - e(2) as i32;
+        let cerrar = con_cerrar.then(|| caja(derecha - e(BOTON) as i32, e(BOTON), e(BOTON)));
+        let mas = caja(
+            cerrar.map_or(derecha, |c| c.x) - e(BOTON) as i32,
+            e(BOTON),
+            e(BOTON),
+        );
+        let velocidad = caja(mas.x - e(VELOCIDAD) as i32, e(VELOCIDAD), e(BOTON));
+        let x_texto = x + e(2) as i32;
+        let texto = Rect {
+            x: x_texto,
+            y: tarjeta.y,
+            ancho: (velocidad.x - e(4) as i32 - x_texto).max(0) as u32,
+            alto: tarjeta.alto,
+        };
+        let margen = e(RAYA_MARGEN);
+        let fina = ((RAYA_FINA * escala_por_cien as f32 / 100.0).round() as u32).max(1);
+        let raya = Rect {
+            x: tarjeta.x + margen as i32,
+            y: tarjeta.y,
+            ancho: tarjeta.ancho.saturating_sub(2 * margen),
+            alto: fina.min(tarjeta.alto),
+        };
+        Compacta {
+            sitio,
+            tarjeta,
+            anterior,
             tocar,
-            adelante,
+            siguiente,
+            texto,
             velocidad,
+            mas,
             cerrar,
-            texto: Rect {
-                x: x_texto,
-                y: barra.y,
-                ancho: ancho_texto,
-                alto: barra.alto,
-            },
-            progreso: Rect {
-                x: barra.x,
-                y: barra.abajo() - e(PROGRESO_ALTO).min(barra.alto) as i32,
-                ancho: barra.ancho,
-                alto: e(PROGRESO_ALTO).min(barra.alto),
-            },
+            raya,
+            escala: escala_por_cien,
         }
     }
 
-    /// Lo que se llena de la linea de avance, de 0 a 1.
-    pub fn avance(&self, fraccion: f32) -> Rect {
-        let f = fraccion.clamp(0.0, 1.0);
+    /// Los botones con su caja.
+    pub fn botones(&self) -> Vec<(Boton, Rect)> {
+        let mut v = Vec::with_capacity(6);
+        if let Some(r) = self.anterior {
+            v.push((Boton::Anterior, r));
+        }
+        v.push((Boton::Tocar, self.tocar));
+        if let Some(r) = self.siguiente {
+            v.push((Boton::Siguiente, r));
+        }
+        v.push((Boton::Velocidad, self.velocidad));
+        v.push((Boton::Mas, self.mas));
+        if let Some(r) = self.cerrar {
+            v.push((Boton::Cerrar, r));
+        }
+        v
+    }
+
+    /// El boton bajo `p`, si hay alguno.
+    pub fn boton_en(&self, p: Punto) -> Option<Boton> {
+        self.botones()
+            .into_iter()
+            .find(|(_, r)| r.contiene(p))
+            .map(|(b, _)| b)
+    }
+
+    /// **Si `p` agarra la raya**: dentro del sitio de la barra y fuera de los
+    /// botones (cada boton se queda con su clic).
+    pub fn agarra(&self, p: Punto) -> bool {
+        self.sitio.contiene(p) && self.boton_en(p).is_none()
+    }
+
+    /// La raya con el grueso que toque: fina en reposo, ancha arrastrando.
+    /// **Crece hacia arriba**, desde el canto de la tarjeta: no empuja nada
+    /// ni tapa los mandos.
+    pub fn raya_con(&self, arrastrando: bool) -> Rect {
+        if !arrastrando {
+            return self.raya;
+        }
+        let ancha = ((RAYA_ANCHA * self.escala as f32 / 100.0).round() as u32).max(1);
+        let sube = ancha.saturating_sub(self.raya.alto) as i32;
         Rect {
-            ancho: (self.progreso.ancho as f32 * f) as u32,
-            ..self.progreso
+            y: self.raya.y - sube,
+            alto: ancha,
+            ..self.raya
         }
     }
 
-    /// A que punto de la pista lleva un clic, de 0 a 1.
-    ///
-    /// `None` fuera de la barra, y **tambien sobre un boton**: pinchar en
-    /// pausa no puede ademas saltar al segundo 12 porque ahi cayo el dedo.
-    pub fn punto_de(&self, p: Punto) -> Option<f32> {
-        if !self.barra.contiene(p) {
+    /// Lo lleno de `raya`, de 0 a 1.
+    pub fn lleno(raya: Rect, f: f32) -> Rect {
+        let f = if f.is_nan() { 0.0 } else { f.clamp(0.0, 1.0) };
+        Rect {
+            ancho: (raya.ancho as f32 * f).round() as u32,
+            ..raya
+        }
+    }
+
+    /// **Una marca** en la fraccion `f`: una rayita de 2 que asoma 3 por
+    /// encima de la raya (se ve tambien fina).
+    pub fn marca(raya: Rect, f: f32, escala_por_cien: u32) -> Rect {
+        let e = |v: u32| v * escala_por_cien / 100;
+        let f = if f.is_nan() { 0.0 } else { f.clamp(0.0, 1.0) };
+        let grosor = e(2).max(1);
+        let sobre = e(3);
+        let x = raya.x + (raya.ancho as f32 * f).round() as i32 - grosor as i32 / 2;
+        Rect {
+            x,
+            y: raya.y - sobre as i32,
+            ancho: grosor,
+            alto: raya.alto + sobre,
+        }
+    }
+
+    /// **La burbuja del tiempo** mientras se arrastra: encima de la raya, por
+    /// donde iria, y sin salirse de la barra por los lados.
+    pub fn burbuja(&self, f: f32, raya: Rect) -> Rect {
+        let e = |v: u32| v * self.escala / 100;
+        let ancho = e(BURBUJA_ANCHO).min(self.sitio.ancho);
+        let alto = e(22);
+        let f = if f.is_nan() { 0.0 } else { f.clamp(0.0, 1.0) };
+        let centro = raya.x + (raya.ancho as f32 * f).round() as i32;
+        let min = self.sitio.x;
+        let max = (self.sitio.derecha() - ancho as i32).max(min);
+        Rect {
+            x: (centro - ancho as i32 / 2).clamp(min, max),
+            y: raya.y - e(BURBUJA_SOBRE) as i32,
+            ancho,
+            alto,
+        }
+    }
+}
+
+/// **El gesto de la raya**: de pulsar a soltar. Un clic sin moverse es play o
+/// pausa; lo que se va en horizontal arrastra la raya; lo que se va antes en
+/// vertical no toca el audio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gesto {
+    desde: Punto,
+    inicio_ms: i64,
+    /// Ya decidido: arrastra la raya.
+    horizontal: bool,
+    /// Ya decidido: se fue en vertical y no es de la barra.
+    vertical: bool,
+    destino: Option<i64>,
+}
+
+/// Lo que pasa al soltar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinDelGesto {
+    /// Un clic sin arrastrar: play o pausa.
+    Toque,
+    /// Ir a este punto, en ms.
+    Ir(i64),
+    /// Nada (se fue en vertical).
+    Nada,
+}
+
+impl Gesto {
+    /// Se pulso en `p` con el audio en `posicion_ms`.
+    pub fn empezar(p: Punto, posicion_ms: i64) -> Gesto {
+        Gesto {
+            desde: p,
+            inicio_ms: posicion_ms.max(0),
+            horizontal: false,
+            vertical: false,
+            destino: None,
+        }
+    }
+
+    /// El raton en `p`. Con `ancho_px` (el de la barra) y `duracion_ms`,
+    /// devuelve a donde se iria si se soltara ahora, si se esta arrastrando.
+    pub fn mover(
+        &mut self,
+        p: Punto,
+        holgura: i32,
+        ancho_px: u32,
+        duracion_ms: i64,
+    ) -> Option<i64> {
+        if self.vertical {
             return None;
         }
-        for b in [
-            self.atras,
-            self.tocar,
-            self.adelante,
-            self.velocidad,
-            self.cerrar,
-        ] {
-            if b.contiene(p) {
+        let (dx, dy) = (p.x - self.desde.x, p.y - self.desde.y);
+        if !self.horizontal {
+            if dx.abs() > holgura && dx.abs() > dy.abs() {
+                self.horizontal = true;
+            } else if dy.abs() > holgura {
+                self.vertical = true;
                 return None;
             }
         }
-
-        if self.barra.ancho == 0 {
-            return None;
+        if self.horizontal {
+            self.destino = Some(destino(self.inicio_ms, dx, ancho_px, duracion_ms));
         }
-        Some(((p.x - self.barra.x) as f32 / self.barra.ancho as f32).clamp(0.0, 1.0))
+        self.destino
     }
+
+    /// A donde se iria ahora, si se arrastra.
+    pub fn destino(&self) -> Option<i64> {
+        self.destino.filter(|_| self.horizontal)
+    }
+
+    /// Si la raya va ancha (se esta arrastrando).
+    pub fn arrastrando(&self) -> bool {
+        self.horizontal
+    }
+
+    /// Se solto.
+    pub fn soltar(self) -> FinDelGesto {
+        match (self.horizontal, self.vertical, self.destino) {
+            (true, _, Some(ms)) => FinDelGesto::Ir(ms),
+            (true, _, None) | (_, true, _) => FinDelGesto::Nada,
+            (false, false, _) => FinDelGesto::Toque,
+        }
+    }
+}
+
+/// **La marca de antes** de `posicion_ms` (Android: la ultima que queda mas
+/// de 1,5 s atras, para que pulsar otra vez no se quede en la misma).
+pub fn marca_anterior(posicion_ms: i64, marcas: &[i64]) -> Option<i64> {
+    marcas
+        .iter()
+        .copied()
+        .filter(|m| *m < posicion_ms - 1_500)
+        .max()
+}
+
+/// **La marca de despues** de `posicion_ms` (la primera a mas de 0,5 s).
+pub fn marca_siguiente(posicion_ms: i64, marcas: &[i64]) -> Option<i64> {
+    marcas
+        .iter()
+        .copied()
+        .filter(|m| *m > posicion_ms + 500)
+        .min()
+}
+
+/// **Lo que lleva el «⋮»**, en su orden (Android: atrasar y adelantar 10 s,
+/// las otras velocidades, ir al mensaje, la letra, el bucle, el aleatorio y
+/// lo propio de la pantalla). La salida de audio del movil (altavoz o
+/// auricular de llamadas) no existe en el PC.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Opcion {
+    Atrasar,
+    Adelantar,
+    Velocidad(f32),
+    IrAlMensaje,
+    AbrirLaLetra,
+    Repetir {
+        puesto: bool,
+    },
+    Aleatorio {
+        puesto: bool,
+    },
+    /// La `n`-esima de las de la pantalla.
+    Propia(usize),
+}
+
+/// Lo que decide que lleva el «⋮».
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DelMenu {
+    pub velocidad: f32,
+    /// ±10 s (todo audio).
+    pub con_saltos: bool,
+    /// El bucle (y el aleatorio si hay cola).
+    pub con_repetir: bool,
+    pub repetir: bool,
+    pub aleatorio: bool,
+    /// Cuantos audios hay en la cola (0 o 1: un audio suelto).
+    pub en_la_cola: usize,
+    pub ir_al_mensaje: bool,
+    pub letra: bool,
+    /// Cuantas opciones propias pone la pantalla.
+    pub propias: usize,
+}
+
+impl Default for DelMenu {
+    fn default() -> Self {
+        DelMenu {
+            velocidad: 1.0,
+            con_saltos: true,
+            con_repetir: true,
+            repetir: false,
+            aleatorio: false,
+            en_la_cola: 0,
+            ir_al_mensaje: false,
+            letra: false,
+            propias: 0,
+        }
+    }
+}
+
+/// Las opciones del «⋮».
+pub fn menu(m: &DelMenu) -> Vec<Opcion> {
+    let mut v = Vec::new();
+    if m.con_saltos {
+        v.push(Opcion::Atrasar);
+        v.push(Opcion::Adelantar);
+    }
+    v.extend(
+        velocidades_del_menu(m.velocidad)
+            .into_iter()
+            .map(Opcion::Velocidad),
+    );
+    if m.ir_al_mensaje {
+        v.push(Opcion::IrAlMensaje);
+    }
+    if m.letra {
+        v.push(Opcion::AbrirLaLetra);
+    }
+    if m.con_repetir {
+        v.push(Opcion::Repetir { puesto: m.repetir });
+        if m.en_la_cola > 1 {
+            v.push(Opcion::Aleatorio {
+                puesto: m.aleatorio,
+            });
+        }
+    }
+    v.extend((0..m.propias).map(Opcion::Propia));
+    v
+}
+
+/// **La siguiente de la cola** desde `i` (`None`: lo que suena no esta en
+/// ella) en una cola de `n`: tras la ultima, la primera; con `aleatorio`,
+/// otra cualquiera que no sea la de ahora, elegida con `azar`. `None` sin
+/// cola (menos de dos).
+pub fn siguiente_en_la_cola(
+    i: Option<usize>,
+    n: usize,
+    aleatorio: bool,
+    azar: u64,
+) -> Option<usize> {
+    if n < 2 {
+        return None;
+    }
+    if aleatorio {
+        let j = (azar % (n as u64 - 1)) as usize;
+        return Some(match i {
+            Some(i) if j >= i => j + 1,
+            _ => j,
+        });
+    }
+    Some(match i {
+        None => 0,
+        Some(i) => (i + 1) % n,
+    })
+}
+
+/// La anterior de `i`: antes de la primera, la ultima. `None` sin cola.
+pub fn anterior_en_la_cola(i: Option<usize>, n: usize) -> Option<usize> {
+    if n < 2 {
+        return None;
+    }
+    Some(match i {
+        None | Some(0) => n - 1,
+        Some(i) => (i - 1).min(n - 1),
+    })
+}
+
+/// Lo que se hace al acabar un audio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlAcabar {
+    /// El bucle: otra vez desde el principio.
+    OtraVez,
+    /// La siguiente de la cola.
+    Siguiente,
+    /// Al principio y en pausa, como siempre.
+    Parar,
+}
+
+/// **Al acabar**: con el bucle, otra vez; con cola, la siguiente (con el
+/// aleatorio siempre, sin el hasta la ultima); si no, se para.
+pub fn al_acabar(repetir: bool, en_la_cola: Option<usize>, n: usize, aleatorio: bool) -> AlAcabar {
+    if repetir {
+        return AlAcabar::OtraVez;
+    }
+    let antes_de_la_ultima = en_la_cola.is_none_or(|i| i + 1 < n);
+    if n > 1 && (aleatorio || antes_de_la_ultima) {
+        AlAcabar::Siguiente
+    } else {
+        AlAcabar::Parar
+    }
+}
+
+/// **La barra sin la pildora del agente** (Android `HUECO_EN_EL_CHAT`): si la
+/// pildora pisa la barra, la barra empieza a su derecha, con `aire`. Asi no
+/// tapa el play. Si no la pisa (o no se ve), la barra tal cual.
+pub fn sin_la_pildora(barra: Rect, pildora: Option<Rect>, aire: u32) -> Rect {
+    let Some(p) = pildora.filter(|p| p.ancho > 0 && p.alto > 0) else {
+        return barra;
+    };
+    if barra.interseccion(p).is_none() {
+        return barra;
+    }
+    let x = (p.derecha() + aire as i32).max(barra.x);
+    Rect {
+        x,
+        ancho: (barra.derecha() - x).max(0) as u32,
+        ..barra
+    }
+}
+
+/// **Lo que el historial tiene que dejar libre abajo** para que el ultimo
+/// mensaje no quede debajo de la pildora (Android `SitioDeLaPildora.techoEn`):
+/// cuanto sube la pildora por encima del canto de abajo de `historial`, con
+/// `aire`. Cero si no lo pisa.
+pub fn techo_de_la_pildora(historial: Rect, pildora: Option<Rect>, aire: u32) -> u32 {
+    let Some(p) = pildora.filter(|p| p.ancho > 0 && p.alto > 0) else {
+        return 0;
+    };
+    let cruza_x = p.x < historial.derecha() && historial.x < p.derecha();
+    if !cruza_x || p.y >= historial.abajo() || p.abajo() <= historial.y {
+        return 0;
+    }
+    (historial.abajo() - p.y + aire as i32).clamp(0, historial.alto as i32) as u32
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
 
-    fn barra() -> Rect {
+    fn sitio() -> Rect {
         Rect {
             x: 100,
             y: 500,
@@ -145,88 +624,278 @@ mod pruebas {
         }
     }
 
-    #[test]
-    fn los_tres_del_transporte_van_juntos_a_la_izquierda() {
-        let d = Disposicion::calcular(barra(), 100);
-        assert_eq!(d.atras.x, barra().x + MARGEN as i32);
-        assert!(d.atras.derecha() <= d.tocar.x);
-        assert!(d.tocar.derecha() <= d.adelante.x);
-        assert_eq!(d.atras.y, d.tocar.y);
+    fn punto(x: i32, y: i32) -> Punto {
+        Punto { x, y }
     }
 
     #[test]
-    fn el_aspa_acaba_en_el_margen_derecho() {
-        let d = Disposicion::calcular(barra(), 100);
-        assert_eq!(d.cerrar.derecha(), barra().derecha() - MARGEN as i32);
-        assert!(d.velocidad.derecha() <= d.cerrar.x);
+    fn la_velocidad_de_un_toque_va_de_uno_a_uno_y_medio_a_dos_y_vuelve() {
+        assert_eq!(siguiente_de_un_toque(1.0), 1.5);
+        assert_eq!(siguiente_de_un_toque(1.5), 2.0);
+        assert_eq!(siguiente_de_un_toque(2.0), 1.0);
+        // Una del menu sube a la siguiente de un toque.
+        assert_eq!(siguiente_de_un_toque(0.75), 1.0);
+        assert_eq!(siguiente_de_un_toque(1.25), 1.5);
     }
 
     #[test]
-    fn el_texto_se_queda_con_lo_que_sobra_y_nunca_con_menos_de_nada() {
-        let d = Disposicion::calcular(barra(), 100);
-        assert!(d.texto.ancho > 0);
-        assert!(d.texto.x >= d.adelante.derecha());
-        // Caso negativo: una barra mas estrecha que los cinco botones deja
-        // el texto en cero en vez de dar la vuelta al `u32`.
-        let estrecha = Disposicion::calcular(
+    fn el_menu_ofrece_las_otras_velocidades_ordenadas_y_sin_la_de_ahora() {
+        assert_eq!(velocidades_del_menu(1.0), vec![0.75, 1.25, 1.5, 2.0]);
+        assert_eq!(velocidades_del_menu(2.0), vec![0.75, 1.0, 1.25, 1.5]);
+    }
+
+    #[test]
+    fn el_arrastre_es_relativo_y_no_salta_al_punto_pinchado() {
+        // La mitad del ancho es la mitad de lo que dura, empiece donde empiece.
+        assert_eq!(destino(10_000, 200, 400, 100_000), 60_000);
+        assert_eq!(destino(10_000, -200, 400, 100_000), 0);
+        assert_eq!(destino(90_000, 200, 400, 100_000), 100_000);
+        // Sin mover, donde iba.
+        assert_eq!(destino(42_000, 0, 400, 100_000), 42_000);
+        // Caso negativo: sin duracion o sin ancho no se inventa nada.
+        assert_eq!(destino(5_000, 200, 400, 0), 5_000);
+        assert_eq!(destino(5_000, 200, 0, 100_000), 5_000);
+        assert_eq!(destino(-3, 0, 0, 0), 0);
+    }
+
+    #[test]
+    fn un_clic_sin_mover_es_play_o_pausa() {
+        let mut g = Gesto::empezar(punto(200, 520), 30_000);
+        assert_eq!(g.mover(punto(202, 521), HOLGURA, 400, 100_000), None);
+        assert!(!g.arrastrando());
+        assert_eq!(g.soltar(), FinDelGesto::Toque);
+    }
+
+    #[test]
+    fn arrastrar_en_horizontal_lleva_lo_movido_y_ensancha_la_raya() {
+        let mut g = Gesto::empezar(punto(200, 520), 30_000);
+        assert_eq!(
+            g.mover(punto(300, 522), HOLGURA, 400, 100_000),
+            Some(55_000)
+        );
+        assert!(g.arrastrando());
+        assert_eq!(g.destino(), Some(55_000));
+        // Vuelve hacia atras: cuenta desde donde se pulso.
+        assert_eq!(g.mover(punto(100, 530), HOLGURA, 400, 100_000), Some(5_000));
+        assert_eq!(g.soltar(), FinDelGesto::Ir(5_000));
+    }
+
+    #[test]
+    fn lo_que_se_va_antes_en_vertical_no_toca_el_audio() {
+        let mut g = Gesto::empezar(punto(200, 520), 30_000);
+        assert_eq!(g.mover(punto(203, 500), HOLGURA, 400, 100_000), None);
+        // Aunque luego se vaya en horizontal.
+        assert_eq!(g.mover(punto(380, 500), HOLGURA, 400, 100_000), None);
+        assert!(!g.arrastrando());
+        assert_eq!(g.soltar(), FinDelGesto::Nada);
+    }
+
+    #[test]
+    fn la_barra_reparte_play_texto_velocidad_mas_y_cerrar_sin_pisarse() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        assert!(b.anterior.is_none() && b.siguiente.is_none());
+        assert_eq!(b.tarjeta.alto, ALTO - AIRE_ABAJO);
+        assert!(b.tocar.derecha() <= b.texto.x);
+        assert!(b.texto.derecha() <= b.velocidad.x);
+        assert!(b.velocidad.derecha() <= b.mas.x);
+        let cerrar = b.cerrar.unwrap();
+        assert!(b.mas.derecha() <= cerrar.x);
+        assert!(cerrar.derecha() <= sitio().derecha());
+        assert!(b.texto.ancho > 0);
+        // Todos dentro de la tarjeta, de arriba abajo.
+        for (_, r) in b.botones() {
+            assert!(
+                r.y >= b.tarjeta.y && r.abajo() <= b.tarjeta.abajo(),
+                "{r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn con_cola_anterior_y_siguiente_van_a_los_lados_del_play() {
+        let b = Compacta::calcular(sitio(), 100, true);
+        let (a, s) = (b.anterior.unwrap(), b.siguiente.unwrap());
+        assert_eq!(a.derecha(), b.tocar.x);
+        assert_eq!(b.tocar.derecha(), s.x);
+        assert!(s.derecha() <= b.texto.x);
+        assert_eq!(b.boton_en(punto(a.x + 2, a.y + 2)), Some(Boton::Anterior));
+    }
+
+    #[test]
+    fn una_barra_estrecha_deja_el_texto_en_cero_y_no_da_la_vuelta() {
+        let b = Compacta::calcular(
             Rect {
-                ancho: 40,
-                ..barra()
+                ancho: 60,
+                ..sitio()
             },
             100,
+            true,
         );
-        assert_eq!(estrecha.texto.ancho, 0);
+        assert_eq!(b.texto.ancho, 0);
+        assert_eq!(b.raya.ancho, 32);
     }
 
     #[test]
-    fn pinchar_en_la_mitad_lleva_a_la_mitad() {
-        let d = Disposicion::calcular(barra(), 100);
-        let medio = Punto {
-            x: barra().x + 200,
-            y: barra().y + 2,
-        };
-        assert_eq!(d.punto_de(medio), Some(0.5));
+    fn agarrar_la_raya_es_fuera_de_los_botones() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        assert!(b.agarra(punto(b.texto.x + 5, b.texto.y + 5)));
+        assert!(!b.agarra(punto(b.tocar.x + 5, b.tocar.y + 5)));
+        let cerrar = b.cerrar.unwrap();
+        assert!(!b.agarra(punto(cerrar.x + 5, cerrar.y + 5)));
+        // Caso negativo: fuera de la barra no agarra nada.
+        assert!(!b.agarra(punto(sitio().x - 3, sitio().y + 5)));
     }
 
     #[test]
-    fn pinchar_un_boton_no_ademas_salta_de_sitio() {
-        let d = Disposicion::calcular(barra(), 100);
-        let encima = Punto {
-            x: d.tocar.x + 2,
-            y: d.tocar.y + 2,
-        };
-        assert_eq!(d.punto_de(encima), None);
-        // Y fuera de la barra, tampoco.
+    fn la_raya_es_fina_en_reposo_y_crece_hacia_arriba_al_arrastrar() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        let fina = b.raya_con(false);
+        let ancha = b.raya_con(true);
+        assert_eq!(fina.alto, 3);
+        assert_eq!(ancha.alto, 9);
+        // El canto de abajo no se mueve: no empuja los mandos.
+        assert_eq!(fina.abajo(), ancha.abajo());
+        assert_eq!(fina.x, sitio().x + RAYA_MARGEN as i32);
+        assert_eq!(Compacta::lleno(fina, 0.5).ancho, fina.ancho / 2);
+        assert_eq!(Compacta::lleno(fina, 7.0).ancho, fina.ancho);
+        assert_eq!(Compacta::lleno(fina, f32::NAN).ancho, 0);
+    }
+
+    #[test]
+    fn las_marcas_asoman_encima_de_la_raya_en_su_sitio() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        let m = Compacta::marca(b.raya, 0.5, 100);
+        assert_eq!(m.x + 1, b.raya.x + b.raya.ancho as i32 / 2);
+        assert!(m.y < b.raya.y);
+        assert_eq!(m.abajo(), b.raya.abajo());
+    }
+
+    #[test]
+    fn la_burbuja_va_por_donde_iria_sin_salirse() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        let raya = b.raya_con(true);
+        let medio = b.burbuja(0.5, raya);
         assert_eq!(
-            d.punto_de(Punto {
-                x: barra().x - 5,
-                y: barra().y
-            }),
-            None
+            medio.x + medio.ancho as i32 / 2,
+            raya.x + raya.ancho as i32 / 2
         );
+        assert!(medio.abajo() <= raya.y);
+        assert_eq!(b.burbuja(0.0, raya).x, sitio().x);
+        assert_eq!(b.burbuja(1.0, raya).derecha(), sitio().derecha());
     }
 
     #[test]
-    fn la_linea_de_avance_va_pegada_abajo_y_se_llena_con_la_fraccion() {
-        let d = Disposicion::calcular(barra(), 100);
-        assert_eq!(d.progreso.abajo(), barra().abajo());
-        assert_eq!(d.progreso.ancho, barra().ancho);
-        assert_eq!(d.avance(0.0).ancho, 0);
-        assert_eq!(d.avance(0.25).ancho, 100);
-        assert_eq!(d.avance(1.0).ancho, 400);
-        // Un valor fuera de rango no pinta una barra mas larga que la barra.
-        assert_eq!(d.avance(5.0).ancho, 400);
-        assert_eq!(d.avance(-1.0).ancho, 0);
+    fn sin_aspa_el_menu_se_pega_al_canto() {
+        let b = Compacta::calcular_con(sitio(), 100, false, false);
+        assert!(b.cerrar.is_none());
+        assert_eq!(b.mas.derecha(), sitio().derecha() - 2);
+        assert!(!b.botones().iter().any(|(x, _)| *x == Boton::Cerrar));
     }
 
     #[test]
-    fn una_barra_mas_baja_que_un_boton_no_lo_desborda() {
-        let baja = Rect {
-            alto: 10,
-            ..barra()
+    fn las_marcas_de_antes_y_de_despues_no_se_quedan_en_la_misma() {
+        let marcas = [10_000, 30_000, 60_000];
+        assert_eq!(marca_siguiente(10_000, &marcas), Some(30_000));
+        assert_eq!(marca_anterior(30_000, &marcas), Some(10_000));
+        // Recien pasada una marca, «anterior» va a la de antes de ella.
+        assert_eq!(marca_anterior(31_000, &marcas), Some(10_000));
+        assert_eq!(marca_anterior(32_000, &marcas), Some(30_000));
+        // Caso negativo: antes de la primera y tras la ultima, nada.
+        assert_eq!(marca_anterior(5_000, &marcas), None);
+        assert_eq!(marca_siguiente(60_000, &marcas), None);
+        assert_eq!(marca_siguiente(0, &[]), None);
+    }
+
+    #[test]
+    fn el_menu_lleva_lo_de_siempre_y_lo_de_cada_sitio() {
+        let m = menu(&DelMenu {
+            ir_al_mensaje: true,
+            letra: true,
+            propias: 2,
+            ..DelMenu::default()
+        });
+        assert_eq!(m[0], Opcion::Atrasar);
+        assert_eq!(m[1], Opcion::Adelantar);
+        assert!(m.contains(&Opcion::Velocidad(1.5)));
+        assert!(!m.contains(&Opcion::Velocidad(1.0)));
+        assert!(m.contains(&Opcion::IrAlMensaje));
+        assert!(m.contains(&Opcion::Repetir { puesto: false }));
+        // Sin cola no hay aleatorio.
+        assert!(!m.iter().any(|o| matches!(o, Opcion::Aleatorio { .. })));
+        assert_eq!(&m[m.len() - 2..], &[Opcion::Propia(0), Opcion::Propia(1)]);
+        let con_cola = menu(&DelMenu {
+            en_la_cola: 3,
+            aleatorio: true,
+            con_saltos: false,
+            ..DelMenu::default()
+        });
+        assert!(con_cola.contains(&Opcion::Aleatorio { puesto: true }));
+        assert!(!con_cola.contains(&Opcion::Atrasar));
+    }
+
+    #[test]
+    fn la_cola_da_la_vuelta_y_el_aleatorio_no_repite_la_de_ahora() {
+        assert_eq!(siguiente_en_la_cola(Some(0), 3, false, 0), Some(1));
+        assert_eq!(siguiente_en_la_cola(Some(2), 3, false, 0), Some(0));
+        assert_eq!(siguiente_en_la_cola(None, 3, false, 0), Some(0));
+        for azar in 0..20 {
+            let j = siguiente_en_la_cola(Some(1), 3, true, azar).unwrap();
+            assert!(j != 1 && j < 3, "{j}");
+        }
+        assert_eq!(anterior_en_la_cola(Some(0), 3), Some(2));
+        assert_eq!(anterior_en_la_cola(Some(2), 3), Some(1));
+        // Caso negativo: un audio suelto no tiene cola.
+        assert_eq!(siguiente_en_la_cola(Some(0), 1, false, 0), None);
+        assert_eq!(anterior_en_la_cola(Some(0), 1), None);
+    }
+
+    #[test]
+    fn al_acabar_el_bucle_repite_la_cola_sigue_y_lo_suelto_para() {
+        assert_eq!(al_acabar(true, None, 0, false), AlAcabar::OtraVez);
+        assert_eq!(al_acabar(false, Some(0), 3, false), AlAcabar::Siguiente);
+        assert_eq!(al_acabar(false, Some(2), 3, false), AlAcabar::Parar);
+        assert_eq!(al_acabar(false, Some(2), 3, true), AlAcabar::Siguiente);
+        assert_eq!(al_acabar(false, None, 1, false), AlAcabar::Parar);
+    }
+
+    #[test]
+    fn la_barra_deja_el_sitio_de_la_pildora_solo_si_la_pisa() {
+        let barra = sitio();
+        let pildora = Rect {
+            x: 90,
+            y: 380,
+            ancho: 40,
+            alto: 164,
         };
-        let d = Disposicion::calcular(baja, 100);
-        assert_eq!(d.tocar.alto, 10);
-        assert_eq!(d.progreso.alto, PROGRESO_ALTO);
+        let sin = sin_la_pildora(barra, Some(pildora), 8);
+        assert_eq!(sin.x, pildora.derecha() + 8);
+        assert_eq!(sin.derecha(), barra.derecha());
+        // Lejos, la barra tal cual.
+        let lejos = Rect { y: 100, ..pildora };
+        assert_eq!(sin_la_pildora(barra, Some(lejos), 8), barra);
+        assert_eq!(sin_la_pildora(barra, None, 8), barra);
+    }
+
+    #[test]
+    fn el_historial_deja_libre_lo_que_sube_la_pildora() {
+        let historial = Rect {
+            x: 0,
+            y: 60,
+            ancho: 600,
+            alto: 440,
+        };
+        let pildora = Rect {
+            x: 8,
+            y: 400,
+            ancho: 40,
+            alto: 164,
+        };
+        assert_eq!(techo_de_la_pildora(historial, Some(pildora), 8), 108);
+        // Debajo del historial, o a un lado, no pide nada.
+        let abajo = Rect { y: 520, ..pildora };
+        assert_eq!(techo_de_la_pildora(historial, Some(abajo), 8), 0);
+        let al_lado = Rect { x: 700, ..pildora };
+        assert_eq!(techo_de_la_pildora(historial, Some(al_lado), 8), 0);
+        assert_eq!(techo_de_la_pildora(historial, None, 8), 0);
     }
 }

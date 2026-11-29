@@ -227,7 +227,12 @@ impl Disco for DiscoAndroid {
         let (salida, quitados) =
             disco::aplicar_en_lista(self.leer_mensajes(), chat, &llegan, &quitar);
         self.escribir_mensajes(&salida)?;
-        self.marcas_tras_aplicar(chat, &llegan, borrar, &quitados, ahora)?;
+        // El testigo de cada marca es el resumen portatil, el del inventario.
+        let idos: Vec<Json> = quitados
+            .iter()
+            .filter_map(|m| self.portatil_de(m))
+            .collect();
+        self.marcas_tras_aplicar(chat, &llegan, borrar, &idos, ahora)?;
         for m in &quitados {
             if let Some(r) = kotlin::cadena(m, "ruta")
                 .and_then(|r| r.strip_prefix(&self.prefijo))
@@ -289,6 +294,7 @@ impl Disco for DiscoAndroid {
     }
 
     fn borrar_chat(&self, chat: &str, motivo: &str, cuando: i64, aparato: &str) -> io::Result<()> {
+        let lapida = crate::borrados::lapida_al_borrar(self, chat, cuando, aparato, None);
         self.hacer_copia(chat, motivo, cuando)?;
         let claves: Vec<String> = self
             .mensajes_por_clave(chat)?
@@ -297,6 +303,7 @@ impl Disco for DiscoAndroid {
             .collect();
         if !claves.is_empty() {
             self.aplicar_mensajes(chat, &[], &claves, cuando)?;
+            crate::borrados::marcas_del_chat_borrado(self, chat, &claves, &lapida)?;
         }
         let quedan: Vec<Json> = self
             .leer_proyectos()
@@ -304,7 +311,9 @@ impl Disco for DiscoAndroid {
             .filter(|p| kotlin::cadena(p, "id") != Some(chat))
             .collect();
         self.escribir_proyectos(&quedan)?;
-        self.anotar_lapida(chat, cuando, aparato)
+        disco::anotar_lapida_entera_en(&self.sincro(), &lapida)?;
+        crate::borrados::salir_del_compartido(self, chat, cuando);
+        Ok(())
     }
 
     fn proyecto_portatil(&self, chat: &str) -> io::Result<Option<Json>> {

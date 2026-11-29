@@ -15,10 +15,11 @@
 //!   [`MIN_PALABRAS`]) estan en lo dicho, o se parece entera a un trozo de lo
 //!   dicho (>= [`PARECIDO_DE_ECO`]), es su eco y se tira. Si solo el
 //!   principio o el final es eco, se queda lo nuevo.
-//! - **La hora**: lo que empezo a sonar mientras hablaba (o en los
-//!   [`COLA_MS`] de despues, la cola del eco de la sala) solo vale si el
+//! - **La hora**: lo que empezo a sonar mientras hablaba solo vale si el
 //!   vigia de voz confirmo que le hablaban encima
-//!   ([`FiltroDeEco::interrumpida`]); si no, se tira.
+//!   ([`FiltroDeEco::interrumpida`]); si no, se tira. Lo que empezo en los
+//!   [`COLA_MS`] de despues (la cola del eco de la sala) **se mira solo por
+//!   el texto** (Android `ce4d66f7`, ver [`FiltroDeEco::filtrar`]).
 //!
 //! Una respuesta de verdad que comparte una o dos palabras con lo dicho
 //! («si», «vale, abrelo») se queda. Puro: el reloj (ms) lo da quien lo usa.
@@ -36,11 +37,13 @@ const TROZOS_MAX: usize = 80;
 const NUNCA: i64 = i64::MIN / 2;
 
 /// Lo que se hace con una frase: `texto`, lo que se queda (`None`: se tira),
-/// y por que.
+/// y por que. `tras_callar_ms`: si empezo en la cola de su voz, cuanto
+/// despues de callar (para el registro).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Veredicto {
     pub texto: Option<String>,
     pub porque: String,
+    pub tras_callar_ms: Option<i64>,
 }
 
 /// El filtro de una conversacion (la llamada o la pildora del agente).
@@ -242,6 +245,7 @@ impl FiltroDeEco {
         Veredicto {
             texto: None,
             porque: porque.to_string(),
+            tras_callar_ms: None,
         }
     }
 
@@ -277,19 +281,31 @@ impl FiltroDeEco {
         if nuestras.is_empty() {
             return self.descartar("vacia", frase);
         }
-        // **La hora**: empezo mientras sonaba su voz o en la cola del eco.
-        // Sin interrupcion confirmada desde entonces, eco.
-        let en_su_voz = inicio >= self.empezo && (self.sonando || inicio <= self.callo + COLA_MS);
+        // **La hora**: empezo mientras sonaba su voz. Sin interrupcion
+        // confirmada desde entonces, eco.
+        let durante = inicio >= self.empezo && (self.sonando || inicio < self.callo);
+        // **En la cola** (los [`COLA_MS`] tras callar), solo por el texto
+        // (Android `ce4d66f7`, el dueno: «le contesto a su "¿que necesitas?",
+        // veo mi frase en la pantalla y vuelve a preguntar»): quien contesta
+        // enseguida a una pregunta empieza justo ahi, y su frase entera se
+        // tiraba por la hora aunque no se pareciera en nada a lo dicho. Su eco
+        // de verdad en la cola es lo que acaba de decir: lo tiran las reglas
+        // del texto de abajo (entero, a medias, mal transcrito o una palabra
+        // de lo ultimo). **No volver a tirarla aqui por la hora.**
+        let en_la_cola = !durante && inicio >= self.empezo && inicio <= self.callo + COLA_MS;
+        let en_su_voz = durante || en_la_cola;
         let confirmada = self.interrupcion >= inicio - COLA_MS;
-        if en_su_voz && !confirmada {
+        if durante && !confirmada {
             return self.descartar(
                 "empezo mientras hablaba la IA y nadie le hablo encima",
                 frase,
             );
         }
+        let cola = en_la_cola.then(|| inicio - self.callo);
         let queda = |t: String, porque: String| Veredicto {
             texto: Some(t),
             porque,
+            tras_callar_ms: cola,
         };
         if eco.is_empty() {
             return queda(
@@ -419,12 +435,15 @@ mod pruebas {
             f.filtrar("abre el calendario", Some(1_500), 2_000).texto,
             None
         );
-        // En la cola del eco, tras callar, igual.
+        // **En la cola del eco, solo por el texto** (Android `ce4d66f7`):
+        // quien contesta enseguida empieza ahi; lo que no es lo que dijo
+        // vale, y su eco se sigue tirando.
         f.calla(2_000);
-        assert_eq!(
-            f.filtrar("abre el calendario", Some(2_400), 3_000).texto,
-            None
-        );
+        let v = f.filtrar("abre el calendario", Some(2_400), 3_000);
+        assert_eq!(v.texto.as_deref(), Some("abre el calendario"));
+        assert_eq!(v.tras_callar_ms, Some(400));
+        assert_eq!(f.filtrar("mmm a ver", Some(2_400), 3_000).texto, None);
+        assert_eq!(f.filtrar("ver", Some(2_400), 3_000).texto, None);
         // Confirmado que le hablaban encima: vale.
         f.interrumpida(2_450);
         assert_eq!(

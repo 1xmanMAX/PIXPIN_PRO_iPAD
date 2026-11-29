@@ -23,7 +23,10 @@ memchr = "2"
 # Windows. En Mac/iPad/iPhone las paginas las pinta PDFKit desde Swift.
 [target.'cfg(windows)'.dependencies]
 windows-future = "0.3"
-windows = { version = "0.62.2", features = ["Data_Pdf", "Storage", "Storage_Streams", "Graphics_Imaging", "Foundation", "Win32_Foundation", "Win32_System_Com", "Win32_Graphics_DirectWrite"] }
+# `Win32_System_Memory`, `Win32_Security` y `Win32_Storage_FileSystem`:
+# proyectar el PDF en memoria en vez de leerlo entero (`vistazo::Mapa`). Ya
+# estan en el arbol por otros crates: no se compila nada nuevo.
+windows = { version = "0.62.2", features = ["Data_Pdf", "Storage", "Storage_Streams", "Graphics_Imaging", "Foundation", "Win32_Foundation", "Win32_System_Com", "Win32_Graphics_DirectWrite", "Win32_System_Memory", "Win32_Security", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 # Leer el JSON del plano en las pruebas como lo lee la pagina. Ya esta en el

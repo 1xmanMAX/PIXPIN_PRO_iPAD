@@ -60,6 +60,16 @@ impl Termino {
     pub fn del_usuario(texto: &str) -> Termino {
         Termino::nuevo(texto, &[], false)
     }
+
+    /// Como se escribe, sin tildes, mayusculas ni espacios.
+    pub fn compacto(&self) -> &str {
+        &self.compacto
+    }
+
+    /// Si `w` (ya [`normal`]) es una de las formas conocidas en que se dice.
+    pub fn es_forma(&self, w: &str) -> bool {
+        self.formas_normales.contains(w)
+    }
 }
 
 /// La clave de `t` y, si lleva siglas («ChatGPT», «GPT-4»), tambien con cada

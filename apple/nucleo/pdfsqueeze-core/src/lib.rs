@@ -2,7 +2,7 @@
 //!
 //! The pipeline is: analyze → lossless structure pass → per-image codec racing
 //! under a perceptual quality constraint → optional MRC layering for scans →
-//! custom serializer (object streams + xref stream + zopfli) → verification
+//! custom serializer (object streams + xref stream + zlib) → verification
 //! with a size non-regression guarantee.
 
 pub mod analyze;

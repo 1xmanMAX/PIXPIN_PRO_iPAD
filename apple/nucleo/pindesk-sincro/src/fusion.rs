@@ -1107,6 +1107,42 @@ mod pruebas {
         assert_eq!(biblioteca(&aqui, "no es json", &Criterio::default()), None);
     }
 
+    /// `HojaDePiezasTest` del movil (Android 0.250): dos aparatos con
+    /// favoritos distintos se juntan sin perder ninguno, y el borrado gana si
+    /// es mas nuevo.
+    #[test]
+    fn las_piezas_favoritas_de_los_dos_se_juntan_y_el_borrado_mas_nuevo_gana() {
+        let fav = |id: &str, nombre: &str, tipo: &str, updated: i64, borrado: bool| {
+            format!(
+                r#"{{"id":"{id}","nombre":"{nombre}","entrada":"{tipo}","tipo":"{tipo}","pieza":{{"color":"amarillo","escala":1.0}},"updated":{updated}{}}}"#,
+                if borrado { r#","borrado":true"# } else { "" }
+            )
+        };
+        let mio = format!(
+            "[{},{}]",
+            fav("fav-a", "A", "nota", 10, false),
+            fav("fav-b", "B", "sello", 30, true)
+        );
+        let suyo = format!("[{}]", fav("fav-b", "B", "sello", 20, false));
+        let junta = biblioteca(&mio, &suyo, &Criterio::default()).unwrap();
+        let l = j(&junta);
+        let filas = l.como_lista().unwrap();
+        let ids: Vec<&str> = filas.iter().filter_map(id_de).collect();
+        assert_eq!(ids, ["fav-a", "fav-b"]);
+        assert!(junta.contains(r#""borrado":true"#), "{junta}");
+        // Al reves (el suyo mas nuevo, sin borrar), vuelve.
+        let suyo = format!("[{}]", fav("fav-b", "B2", "sello", 40, false));
+        let junta = biblioteca(&mio, &suyo, &Criterio::default()).unwrap();
+        assert!(junta.contains(r#""nombre":"B2""#), "{junta}");
+        assert!(crate::disco::es_lista_que_se_junta(
+            crate::disco::PIEZAS_FAVORITAS
+        ));
+        assert!(crate::disco::es_lista_que_se_junta(
+            crate::disco::BIBLIOTECA_DE_FIGURAS
+        ));
+        assert!(!crate::disco::es_lista_que_se_junta("pins/draw/otra.json"));
+    }
+
     #[test]
     fn a_mas_b_y_a_mas_c_dan_a_mas_b_mas_c() {
         let base = lienzo(&[f("a")]);

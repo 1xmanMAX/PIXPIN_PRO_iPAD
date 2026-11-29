@@ -351,3 +351,34 @@ Lo que no es de la libreria pero va con ella: la lamina de las presentaciones en
 (`crates/pindesk-cad/src/presentaciones.rs`, `lamina`, lo de `herramientas/pixpin-cad-android/src/presentaciones.rs` de
 Android con sus tres pruebas), y como el plano leido cambia, la cache de planos del PC pasa a `l7`
 (`apps/pindesk/src/plano_cad.rs`; en Android, `REVISION_DE_LETRAS` = 9).
+
+## eco-de-voz de Android 0.244 (23-nov-2026, rama `and-voz`)
+
+Windows estaba en lo de Android 0.242 y no tenia esta libreria. Android (`origin/main` en `a13dd6b6`, 0.246.0) la
+trae nueva; las demas (`geometria-comun`, `lector-cad`, `lector-ifc`, `lector-rvt`, `lector-project`, `lector-ecw`,
+`lector-estructural`) no cambiaron alli desde la ultima seccion.
+
+- **`eco-de-voz`, nueva** (`db31d843`, con los cambios de `63e74e77` y `03bf378a`, el ultimo que la toca): el
+  cancelador de eco acustico propio, con la voz del agente como referencia (filtro adaptativo por bloques en
+  frecuencia con 16 particiones y dos filtros, el retardo medido por las huellas por bandas y que la habla doble ya no
+  mueve, el supresor del eco residual con la fuga casilla a casilla, ruido por minimos y Wiener, AGC y la voz cercana
+  de cada trozo para decidir la interrupcion). Sin dependencias en el nucleo (la feature `jni` es solo el puente de
+  Android). Propietaria, escrita desde la teoria publicada: ver su `PROCEDENCIA.md`, que viene con ella (las pruebas
+  usan solo senales sinteticas). Copiada con `git archive 03bf378a librerias/eco-de-voz`: **igual byte a byte** que la
+  de Android.
+
+Lo de Windows: **solo un `rustfmt.toml`** (`disable_all_formatting = true`), para que el codigo quede igual que el de
+Android. El de Android no pasa `cargo fmt --check`, y `cargo fmt --all` del espacio de Windows formatea tambien las
+dependencias por ruta (las demas librerias se formatearon al copiarlas; esta no, para no apartarse de Android). El dia
+que Android la formatee, se quita el `rustfmt.toml` y se copia de nuevo. Clippy (`--all-targets -D warnings`, sin la
+feature `jni`) y las pruebas (`cargo test --release`: 15) de su espacio: pasan en Linux.
+
+Windows la enlaza por ruta en `crates/pindesk-voz` (`llamada::eco::EcoEnElMicro`, el cancelador del oido de la llamada
+y de la pildora del agente, con el NLMS de antes de reserva). Sus pruebas van en el trabajo `nucleo-portable` de
+`.github/workflows/ci.yml`, en un paso suyo, como lector-estructural. La API que usa es la de `docs/eco-y-voz.md` de
+Android (`Cancelador::nuevo`, `procesar`, `estadisticas`); la referencia es el PCM de cada frase de la voz, reanclado a
+la posicion del reproductor (`ReferenciaDeLaVoz::reanclar_por_posicion`).
+
+### Lo que tiene que copiar Android
+
+Nada: es la suya. Si se quiere, el `rustfmt.toml` (no cambia nada del codigo).

@@ -174,6 +174,9 @@ public enum BotonBarraLienzo: Hashable {
     /// **Las figuras** (el `Figuras` de Windows): la biblioteca y las de
     /// fabrica —la tabla en blanco, la grafica de una funcion—.
     case figuras
+    /// **Las piezas de anotar** (Windows 8543a811): pegatinas, notas,
+    /// sellos, insignias, membretes… en su panel.
+    case piezas
     case deshacer
     case rehacer
     /// Cerrar el lienzo (el `Salir` de Windows; se guarda solo).
@@ -188,7 +191,7 @@ public enum BotonBarraLienzo: Hashable {
         .herramienta("seleccion"), .grupo(.elegir),
         .herramienta("lapiz"), .grupo(.trazar), .grupo(.formas), .grupo(.flechas), .grupo(.arreglar),
         .grupo(.nombrar),
-        .grupo(.tapar), .grupo(.medir), .figuras, .herramienta("imagen"), .herramienta("borrador"),
+        .grupo(.tapar), .grupo(.medir), .figuras, .piezas, .herramienta("imagen"), .herramienta("borrador"),
         .grupo(.sacar), .deshacer, .rehacer, .salir,
     ]
 
@@ -200,7 +203,7 @@ public enum BotonBarraLienzo: Hashable {
         case .herramienta("seleccion"), .grupo(.elegir): return 0
         case .herramienta("lapiz"), .grupo(.trazar), .grupo(.formas), .grupo(.flechas), .grupo(.arreglar),
              .grupo(.nombrar): return 1
-        case .grupo(.tapar), .grupo(.medir), .figuras, .herramienta("imagen"), .herramienta("borrador"): return 2
+        case .grupo(.tapar), .grupo(.medir), .figuras, .piezas, .herramienta("imagen"), .herramienta("borrador"): return 2
         case .grupo(.sacar), .deshacer, .rehacer, .salir: return 3
         case .herramienta: return 1
         }
@@ -228,6 +231,7 @@ public enum BotonBarraLienzo: Hashable {
             case let .herramienta(id): return !ocultas.contains(id)
             case let .grupo(g): return !g.miembros(sin: ocultas).isEmpty
             case .figuras: return !ocultas.contains("figuras")
+            case .piezas: return !ocultas.contains("piezas")
             case .deshacer, .rehacer, .salir: return true
             }
         }

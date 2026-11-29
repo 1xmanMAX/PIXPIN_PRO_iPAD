@@ -499,22 +499,19 @@ fn fichero_sfnt(tablas: &BTreeMap<Etiqueta, Vec<u8>>) -> Vec<u8> {
     salida
 }
 
-/// Una cara de letra del sistema (DirectWrite).
+/// Una cara de letra del sistema: la de DirectWrite en Windows; fuera de
+/// Windows no hay ninguna (las pruebas portables usan letras ya leidas).
 #[cfg(windows)]
 type Cara = windows::Win32::Graphics::DirectWrite::IDWriteFontFace;
-
-/// Fuera de Windows no hay caras del sistema: un tipo sin valores, que nunca
-/// se construye (ver [`cara_del_sistema`]).
 #[cfg(not(windows))]
-enum Cara {}
+type Cara = std::convert::Infallible;
 
-/// Fuera de Windows no hay DirectWrite: ninguna familia esta.
+/// Fuera de Windows no se pregunta a nadie: no hay letras del sistema.
 #[cfg(not(windows))]
 fn cara_del_sistema(_familia: &str) -> Option<Cara> {
     None
 }
 
-/// Fuera de Windows no hay caras ([`Cara`] no tiene valores).
 #[cfg(not(windows))]
 fn tabla_de_cara(cara: &Cara, _t: &Etiqueta) -> Option<Vec<u8>> {
     match *cara {}
@@ -524,9 +521,7 @@ fn tabla_de_cara(cara: &Cara, _t: &Etiqueta) -> Option<Vec<u8>> {
 /// `CreateTextFormat` con peso, anchura y estilo normales. `None` si la
 /// familia no esta instalada.
 #[cfg(windows)]
-fn cara_del_sistema(
-    familia: &str,
-) -> Option<windows::Win32::Graphics::DirectWrite::IDWriteFontFace> {
+fn cara_del_sistema(familia: &str) -> Option<Cara> {
     use windows::Win32::Graphics::DirectWrite::{
         DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
         DWRITE_FONT_WEIGHT_NORMAL, DWriteCreateFactory, IDWriteFactory,
@@ -564,10 +559,7 @@ fn cara_del_sistema(
 
 /// Una tabla de la cara, copiada.
 #[cfg(windows)]
-fn tabla_de_cara(
-    cara: &windows::Win32::Graphics::DirectWrite::IDWriteFontFace,
-    t: &Etiqueta,
-) -> Option<Vec<u8>> {
+fn tabla_de_cara(cara: &Cara, t: &Etiqueta) -> Option<Vec<u8>> {
     use windows::core::BOOL;
     // `DWRITE_MAKE_OPENTYPE_TAG`: las cuatro letras al reves.
     let etiqueta = u32::from_le_bytes(*t);

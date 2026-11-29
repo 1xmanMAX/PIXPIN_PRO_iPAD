@@ -88,6 +88,23 @@ pub struct Marca {
     pub cuando: i64,
     /// Su codigo unico. Nulo en las de antes de los codigos.
     pub uid: Option<String>,
+    /// **Quien lo borro** (Android 0.245, `crate::borrados`): el id del
+    /// aparato y su nombre de entonces, para decir «Borrado en Tableta».
+    /// Nulos en las marcas de antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aparato: Option<String>,
+    #[serde(rename = "deNombre", skip_serializing_if = "Option::is_none")]
+    pub de_nombre: Option<String>,
+    /// **El testigo: el resumen de lo que se borro** (`kotlin::resumen_de`).
+    /// Con el se sabe, sin nada acordado y sin mirar ninguna hora, si lo que
+    /// otro aparato tiene vivo es lo mismo que se borro (entonces se borra)
+    /// u otra cosa (se cambio despues: se queda, con su aviso).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visto: Option<String>,
+    /// «Borrar para siempre»: ya no esta en la papelera de quien lo borro, y
+    /// sale de las demas.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fin: bool,
 }
 
 /// Lo que escribe un aparato cuando le llega un archivo: `llenar` escribe y
@@ -186,6 +203,13 @@ pub trait Disco {
             .collect();
         salida.sort();
         salida
+    }
+
+    /// **Lo que se va junto a la papelera** (Android 0.246): de cada `id` de
+    /// `idos` (portatiles), el codigo unico del contenedor con que se fue
+    /// (una clase, un cuaderno). Por defecto, nada: cada uno por su lado.
+    fn grupos_para_la_papelera(&self, _idos: &[Json]) -> HashMap<String, String> {
+        HashMap::new()
     }
 
     /// Borra lo anotado sobre el mensaje `uid` de `chat` (`todoDe(...).delete()`):
@@ -358,6 +382,7 @@ pub trait Disco {
                 resumen: kotlin::resumen_de(&m),
                 borrado: false,
                 alias: kotlin::de_chat(&m),
+                ..Default::default()
             });
         }
         let senas: HashSet<String> = vivos.iter().filter_map(|a| a.alias.clone()).collect();
@@ -380,6 +405,10 @@ pub trait Disco {
                 resumen: BORRADO.into(),
                 borrado: true,
                 alias: Some(mk.sena.clone()).filter(|s| !s.trim().is_empty()),
+                visto: mk.visto.clone(),
+                aparato: mk.aparato.clone(),
+                de_nombre: mk.de_nombre.clone(),
+                fin: mk.fin,
             };
             // `associateBy`: la ultima gana, en el sitio de la primera.
             match borrados.iter_mut().find(|a| a.sena == ap.sena) {
@@ -457,16 +486,17 @@ pub trait Disco {
             {
                 continue;
             }
-            let sena = quitados
-                .iter()
-                .find(|m| kotlin::unico(m) == *k)
-                .and_then(kotlin::de_chat)
-                .unwrap_or_default();
+            let ido = quitados.iter().find(|m| kotlin::unico(m) == *k);
+            let sena = ido.and_then(kotlin::de_chat).unwrap_or_default();
             nuevas.push(Marca {
                 chat: chat.into(),
                 sena,
                 cuando: ahora,
                 uid: Some(k.clone()),
+                // El testigo de lo que se fue (Android 0.245); quien lo borro
+                // lo pone `borrados::aplicar_sabiendo` si se sabe.
+                visto: ido.map(kotlin::resumen_de),
+                ..Default::default()
             });
         }
         if nuevas != viejas {
@@ -1093,7 +1123,8 @@ pub trait Disco {
 /// `Disco.esTexto`: los lienzos, croquis y tablas viajan como texto
 /// portatil.
 pub fn es_texto(rel: &str) -> bool {
-    rel.ends_with(".excalidraw.gz")
+    // `.pindesk.gz` tambien (Android 0.243, `FormatoLienzo.esDelAlmacen`).
+    crate::formato_lienzo::es_del_almacen(rel)
         || rel.ends_with(".croquis.gz")
         || (rel.starts_with("tablas/") && rel.ends_with(".json"))
 }
@@ -1109,6 +1140,20 @@ pub const BIBLIOTECA_DE_FIGURAS: &str = "pins/draw/figuras.json";
 /// (`fusion::biblioteca`).
 pub fn es_biblioteca_de_figuras(rel: &str) -> bool {
     rel == BIBLIOTECA_DE_FIGURAS
+}
+
+/// **Las piezas favoritas de anotar** (`FavoritosDePiezas` del movil,
+/// Android 0.250, 23-nov-2026; `pindesk_motor2d::piezas::favoritos` del PC):
+/// una lista de `{id, nombre, entrada, tipo, pieza, updated, borrado?}`
+/// senalada por el mensaje `auto-piezas-favoritas`, que se junta como la
+/// biblioteca de figuras.
+pub const PIEZAS_FAVORITAS: &str = "pins/draw/piezas-favoritas.json";
+
+/// **Los archivos que, cambiados en los dos aparatos, se juntan elemento a
+/// elemento por su `id`** (`fusion::biblioteca`): la biblioteca de figuras y
+/// las piezas favoritas (`Disco.esListaQueSeJunta` del movil).
+pub fn es_lista_que_se_junta(rel: &str) -> bool {
+    rel == BIBLIOTECA_DE_FIGURAS || rel == PIEZAS_FAVORITAS
 }
 
 /// **Lo que llega de una leccion aprendida, junto con lo de aqui** (mejora
@@ -1575,7 +1620,20 @@ fn cadenas(o: &Json, clave: &str) -> Vec<String> {
 }
 
 /// Las marcas de borrado de unos mensajes que se van (`Disco.borradosEntre`).
+/// Llevan su testigo (el resumen de lo que se fue, Android 0.245); quien lo
+/// borra, con [marcas_de_quien].
 pub fn marcas_de(chat: &str, quitados: &[Json], ahora: i64) -> Vec<Marca> {
+    marcas_de_quien(chat, quitados, ahora, None)
+}
+
+/// [marcas_de] diciendo quien borra (`borradosEntre` con `quien`): con ello
+/// el otro aparato dice «Borrado en ‹nombre›».
+pub fn marcas_de_quien(
+    chat: &str,
+    quitados: &[Json],
+    ahora: i64,
+    quien: Option<&Aparato>,
+) -> Vec<Marca> {
     quitados
         .iter()
         .map(|m| Marca {
@@ -1583,6 +1641,10 @@ pub fn marcas_de(chat: &str, quitados: &[Json], ahora: i64) -> Vec<Marca> {
             sena: kotlin::de_chat(m).unwrap_or_default(),
             cuando: ahora,
             uid: Some(kotlin::unico(m)),
+            aparato: quien.map(|a| a.id.clone()),
+            de_nombre: quien.map(|a| a.nombre.clone()),
+            visto: Some(kotlin::resumen_de(m)),
+            fin: false,
         })
         .collect()
 }
@@ -1596,9 +1658,21 @@ pub fn anotar_lapida_en(sincro: &Path, chat: &str, cuando: i64, aparato: &str) -
             chat: chat.into(),
             cuando,
             aparato: aparato.into(),
+            ..Default::default()
         }],
     )?;
     diario_de_sincro(sincro).lapida(chat, diario::ALTA);
+    Ok(())
+}
+
+/// Apunta la lapida entera, con su testigo y de quien es (Android 0.245,
+/// `Disco.anotarLapida(l)`).
+pub fn anotar_lapida_entera_en(sincro: &Path, l: &LapidaDeChat) -> io::Result<()> {
+    if crate::turno::es_local(Some(&l.chat)) {
+        return Ok(());
+    }
+    anadir_lineas(&sincro.join("chatsborrados.jsonl"), std::slice::from_ref(l))?;
+    diario_de_sincro(sincro).lapida(&l.chat, diario::ALTA);
     Ok(())
 }
 

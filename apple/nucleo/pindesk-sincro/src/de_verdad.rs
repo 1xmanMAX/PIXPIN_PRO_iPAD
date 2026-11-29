@@ -193,6 +193,7 @@ fn borrar(d: &DiscoAndroid, reloj: &Reloj, id: &str) {
                 .unwrap_or_default(),
             cuando,
             uid: Some(kotlin::unico(m)),
+            ..Default::default()
         })
         .collect();
     d.anotar_borrados(&marcas).unwrap();
@@ -490,6 +491,7 @@ fn una_marca_de_borrado_de_antes_de_los_codigos_sigue_borrando() {
             sena: "1a".into(),
             cuando: p.reloj.tic(),
             uid: None,
+            ..Default::default()
         }])
         .unwrap();
     p.general();
@@ -974,26 +976,78 @@ fn un_proyecto_borrado_en_un_lado_se_borra_en_el_otro_con_su_lapida() {
     p.tel
         .borrar_chat("pr-9", "prueba", p.reloj.ahora(), "")
         .unwrap();
-    // Sin preguntar («con todos») no se borra en ningun lado: se avisa.
-    let v = p.vuelta_del_tel(None);
-    assert_eq!(p.tab.leer_proyectos().len(), 1, "sin preguntar no se borra");
+    // **Sin preguntar, la lapida se resuelve** (Android 0.245): la tableta
+    // lo tiene igual que lo vio el telefono al borrarlo (su testigo), asi que
+    // se borra alli tambien, con su copia delante.
+    p.vuelta_del_tel(None);
     assert!(
-        v.avisos.iter().any(|a| a.contains("Viejo")),
-        "y se dice que quedo pendiente: {:?}",
-        v.avisos
+        p.tab.leer_proyectos().is_empty(),
+        "sin tocar alli: se borra"
     );
-    // Preguntando, la lista lo avisa en rojo y al sincronizar se borra alli.
-    let mut vistos = Vec::new();
-    p.vuelta_del_tel(Some(&mut |pr: crate::vuelta::Pregunta| {
-        vistos = pr.se_borran_alli.clone();
-        Some(crate::vuelta::Eleccion {
-            elegidos: pr.filas.iter().map(|f| f.id.clone()).collect(),
-            lo_mio_manda: false,
-        })
-    }));
-    assert_eq!(vistos, ["Viejo"], "la lista dice lo que se borrara alli");
-    assert!(p.tab.leer_proyectos().is_empty(), "borrado alli tambien");
     assert!(senas(&p.tab, "pr-9").is_empty());
+    assert!(
+        !crate::copias::lista(&p.tab, "pr-9").is_empty(),
+        "queda copia de lo borrado"
+    );
+    // La lapida que se cumplio es la misma en los dos.
+    let l_tel = p
+        .tel
+        .lapidas()
+        .into_iter()
+        .find(|l| l.chat == "pr-9")
+        .unwrap();
+    let l_tab = p
+        .tab
+        .lapidas()
+        .into_iter()
+        .find(|l| l.chat == "pr-9")
+        .unwrap();
+    assert!(l_tel.id.is_some() && l_tel.es_la_misma(&l_tab));
+}
+
+#[test]
+fn sin_preguntar_un_proyecto_borrado_que_alli_cambio_se_queda_con_su_aviso() {
+    let p = montar("lapida-cambiada");
+    p.emparejar();
+    proyecto(&p.tel, json!({"id":"pr-9","nombre":"Viejo","tocado":1}));
+    mensaje(
+        &p.tel,
+        &p.reloj,
+        Nuevo {
+            proyecto: Some("pr-9"),
+            ..nota("t1", "algo")
+        },
+    );
+    p.sincronizar(&["pr-9"]);
+    p.reloj.saltar(10_000);
+    // La tableta escribe dentro y luego el telefono lo borra sin saberlo.
+    mensaje(
+        &p.tab,
+        &p.reloj,
+        Nuevo {
+            proyecto: Some("pr-9"),
+            ..nota("t2", "escrito despues")
+        },
+    );
+    p.tel
+        .borrar_chat("pr-9", "prueba", p.reloj.ahora(), "")
+        .unwrap();
+    p.vuelta_del_tel(None);
+    assert_eq!(p.tab.leer_proyectos().len(), 1, "cambiado alli: se queda");
+    assert_eq!(senas(&p.tab, "pr-9").len(), 2, "con lo escrito despues");
+    let alli = crate::borrados::avisos(&p.tab);
+    assert!(
+        alli.iter()
+            .any(|a| a.chat == "pr-9" && a.uid.is_none() && a.clase == crate::borrados::AQUI_SIGUE),
+        "alli se dice que se borro en el otro: {alli:?}"
+    );
+    let aqui = crate::borrados::avisos(&p.tel);
+    assert!(
+        aqui.iter()
+            .any(|a| a.chat == "pr-9" && a.clase == crate::borrados::ALLI_SIGUE),
+        "y aqui, que sigue alli: {aqui:?}"
+    );
+    assert!(p.tel.leer_proyectos().is_empty(), "ni resucita aqui");
 }
 
 /// Un proyecto que la tableta borro y el telefono no ha tocado desde
@@ -1072,18 +1126,16 @@ fn lo_borrado_en_el_otro_se_borra_aqui_solo_si_se_marca() {
 }
 
 #[test]
-fn sin_preguntar_lo_borrado_en_el_otro_no_se_borra_aqui_y_se_avisa() {
-    // «Sincronizar con todos» no ensena la lista: nada se borra.
+fn sin_preguntar_lo_borrado_en_el_otro_y_sin_tocar_aqui_se_borra_aqui_con_copia() {
+    // «Sincronizar con todos» (Android 0.245): el telefono no ha tocado el
+    // proyecto desde que la tableta lo borro: se borra aqui, con su copia.
     let p = borrado_en_la_tableta("k4-sin-preguntar");
-    let v = p.vuelta_del_tel(None);
-    assert_eq!(p.tel.leer_proyectos().len(), 1);
-    assert_eq!(senas(&p.tel, "pr-9").len(), 1, "los mensajes siguen");
+    p.vuelta_del_tel(None);
+    assert!(p.tel.leer_proyectos().is_empty());
+    assert!(senas(&p.tel, "pr-9").is_empty());
     assert!(
-        v.avisos
-            .iter()
-            .any(|a| a.contains("Tesis") && a.contains("Tableta")),
-        "{:?}",
-        v.avisos
+        !crate::copias::lista(&p.tel, "pr-9").is_empty(),
+        "queda copia de lo borrado"
     );
     assert!(p.tab.leer_proyectos().is_empty(), "ni resucita alli");
 }
@@ -2225,4 +2277,63 @@ fn un_envio_entra_aunque_el_otro_este_sincronizando_y_sin_ocupado_delante() {
     assert_eq!(llegados.len(), 1);
     assert!(llegados[0].enviados, "va marcado como envio a mi mismo");
     protocolo::soltar(&p.tab);
+}
+
+#[test]
+fn lo_borrado_con_testigo_se_borra_alli_aunque_no_quede_nada_acordado() {
+    // S10 de `BorradosQueViajanTest` (Android 0.245): una vuelta cortada, o un
+    // aparato que olvido lo acordado. Antes lo borrado volvia.
+    let p = montar("testigo-sin-base");
+    p.emparejar();
+    let m = mensaje(&p.tel, &p.reloj, nota("t1", "se borrara"));
+    mensaje(&p.tel, &p.reloj, nota("t2", "se queda"));
+    p.general();
+    assert_eq!(senas(&p.tab, GENERAL).len(), 2);
+    let uid = kotlin::unico(&m);
+    crate::borrados::borrar_mensaje(&p.tel, GENERAL, &uid, p.reloj.tic()).unwrap();
+    // Los dos olvidan lo acordado.
+    crate::disco::olvidar_bases_en(&p.tel.sincro(), GENERAL).unwrap();
+    crate::disco::olvidar_bases_en(&p.tab.sincro(), GENERAL).unwrap();
+    p.general();
+    assert_eq!(senas(&p.tab, GENERAL).len(), 1, "se borra alli");
+    assert_eq!(senas(&p.tel, GENERAL).len(), 1, "y no vuelve aqui");
+    // Alli queda en su papelera, «Borrado en Telefono».
+    let t = crate::borrados::tirado(&p.tab, GENERAL, &uid).expect("en la papelera de alli");
+    assert_eq!(t.de_nombre.as_deref(), Some("Teléfono"));
+    // Restaurarlo alli lo devuelve a los dos: gana a la marca de aqui.
+    crate::borrados::devolver(&p.tab, GENERAL, &uid, p.reloj.tic()).unwrap();
+    p.general();
+    assert_eq!(senas(&p.tel, GENERAL).len(), 2, "vuelve a los dos");
+    assert!(
+        crate::borrados::avisos(&p.tel).is_empty(),
+        "devuelto a proposito: sin aviso"
+    );
+}
+
+#[test]
+fn lo_borrado_aqui_y_cambiado_alli_se_queda_con_su_aviso_en_los_dos() {
+    // S08: A borra y B edita lo mismo. Gana lo editado y se dice.
+    let p = montar("testigo-editado");
+    p.emparejar();
+    let m = mensaje(&p.tel, &p.reloj, nota("t1", "antes"));
+    p.general();
+    let uid = kotlin::unico(&m);
+    crate::borrados::borrar_mensaje(&p.tel, GENERAL, &uid, p.reloj.tic()).unwrap();
+    editar(&p.tab, "t1", |m| {
+        kotlin::poner(m, "texto", Json::cadena("cambiado"))
+    });
+    p.general();
+    assert_eq!(senas(&p.tel, GENERAL).len(), 1, "lo cambiado vuelve");
+    assert!(
+        crate::borrados::avisos(&p.tel)
+            .iter()
+            .any(|a| a.uid.as_deref() == Some(uid.as_str())),
+        "con su aviso aqui"
+    );
+    assert!(
+        crate::borrados::avisos(&p.tab)
+            .iter()
+            .any(|a| a.uid.as_deref() == Some(uid.as_str())),
+        "y alli"
+    );
 }

@@ -180,7 +180,7 @@ pub fn de(elementos: &[Elemento]) -> Mapa {
             mapa.como_se_diseno.extend(piezas.iter().map(|(_, e)| e.id));
             hojas.push(h);
         } else if piezas.len() <= PIEZAS_MAXIMAS_DE_UNA_FIGURA {
-            papeles_dentro_de(piezas, &mut mapa.papel_de);
+            papeles_dentro_de(piezas, &mut mapa.papel_de, &mut mapa.como_se_diseno);
         }
     }
     if hojas.is_empty() {
@@ -237,7 +237,11 @@ type Relleno<'a> = (usize, &'a Elemento, (f32, f32, f32, f32), ColorRgba);
 /// opaco de la propia figura que tiene debajo de su centro (el de mas
 /// arriba de los de debajo). Las que no tienen ninguno debajo no salen: van
 /// contra el lienzo.
-fn papeles_dentro_de(piezas: &[(usize, &Elemento)], papel_de: &mut HashMap<u64, ColorRgba>) {
+fn papeles_dentro_de(
+    piezas: &[(usize, &Elemento)],
+    papel_de: &mut HashMap<u64, ColorRgba>,
+    como_se_diseno: &mut HashSet<u64>,
+) {
     let rellenos: Vec<Relleno<'_>> = piezas
         .iter()
         .filter(|(_, e)| con_relleno(e))
@@ -246,6 +250,15 @@ fn papeles_dentro_de(piezas: &[(usize, &Elemento)], papel_de: &mut HashMap<u64, 
     if rellenos.is_empty() {
         return;
     }
+    // **El papel de una pieza de anotar es su papel** (Android 0.246): el
+    // panel blanco de una tarjeta sobre el lienzo blanco no se da la vuelta
+    // a negro de noche. Sus rellenos opacos van como se disenaron.
+    let de_pieza = |e: &Elemento| e.extras.datos.is_some();
+    for (_, e, _, _) in &rellenos {
+        if de_pieza(e) {
+            como_se_diseno.insert(e.id);
+        }
+    }
     for (i, e) in piezas {
         let (mx, my) = centro(e.caja());
         if let Some((_, _, _, papel)) = rellenos
@@ -253,6 +266,12 @@ fn papeles_dentro_de(piezas: &[(usize, &Elemento)], papel_de: &mut HashMap<u64, 
             .rev()
             .find(|(j, r, c, _)| j < i && cubre(r, *c, mx, my))
         {
+            // Lo de una pieza sobre su propio relleno, como se diseno: el
+            // numero blanco de una insignia amarilla es blanco.
+            if de_pieza(e) {
+                como_se_diseno.insert(e.id);
+                continue;
+            }
             papel_de.insert(e.id, *papel);
         }
     }
@@ -434,6 +453,21 @@ mod pruebas {
         for e in dentro {
             assert_eq!(mapa.tinta(Some(e.id), grafito, hex(PIZARRA)), grafito);
         }
+    }
+
+    #[test]
+    fn lo_de_una_pieza_de_anotar_va_como_se_diseno() {
+        use crate::piezas::{ColorDePieza, Receta, TipoDePieza, construir};
+        let medir = |t: &str, _: u8, tam: f64| (t.chars().count() as f64 * tam * 0.6, tam * 1.25);
+        let r = Receta::nueva(TipoDePieza::Insignia, ColorDePieza::Amarillo).con_n("numero", 1.0);
+        let mut v = construir::construir_en(&r, "pieza-i", 50.0, 50.0, &medir, 0);
+        for (i, e) in v.iter_mut().enumerate() {
+            e.id = i as u64 + 1;
+        }
+        let mapa = de(&v);
+        assert!(mapa.como_se_diseno.contains(&1), "el circulo");
+        assert!(mapa.como_se_diseno.contains(&2), "el numero blanco");
+        assert!(mapa.papel_de.is_empty());
     }
 
     #[test]

@@ -264,10 +264,51 @@ fn hacer_con<D: Disco + ?Sized>(
 /// falten y deja el proyecto como estaba **conservando al final los lienzos
 /// que se anadieron despues**: volver a una copia no es borrar.
 pub fn restaurar<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io::Result<()> {
+    restaurar_contando(d, c, ahora).map(|_| ())
+}
+
+/// [restaurar], diciendo cuantos mensajes de la copia **no** volvieron por
+/// estar borrados a proposito (Android 0.245, `Copias.sinDevolver`).
+///
+/// **Restaurar no resucita lo borrado a proposito**: si el proyecto sigue
+/// vivo, los mensajes que se borraron despues de la copia (tienen su marca)
+/// no vuelven; siguen en la papelera, de donde se restauran uno a uno. Si lo
+/// que se recupera es un proyecto borrado entero (tiene lapida), vuelve todo
+/// con `devuelto`, y la lapida queda apuntada como no cumplida.
+pub fn restaurar_contando<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io::Result<usize> {
     let extra: Vec<String> = c.archivos.keys().cloned().collect();
     hacer_con(d, &c.chat, &motivo_de_vuelta(&c.motivo), ahora, &extra)?;
+    let lapida = d.lapidas().into_iter().find(|l| l.chat == c.chat);
+    let borrados: HashSet<String> = if lapida.is_some() {
+        HashSet::new()
+    } else {
+        d.marcas()
+            .into_iter()
+            .filter(|m| m.chat == c.chat)
+            .filter_map(|m| m.uid)
+            .collect()
+    };
+    let mensajes: Vec<Json> = c
+        .mensajes
+        .iter()
+        .filter_map(|t| crate::kotlin::mensaje_de_texto(t))
+        .collect();
+    let vuelven: Vec<&Json> = mensajes
+        .iter()
+        .filter(|m| !borrados.contains(&crate::kotlin::unico(m)))
+        .collect();
+    let sin_devolver = mensajes.len() - vuelven.len();
+    let adjuntos_de_borrados: HashSet<&str> = mensajes
+        .iter()
+        .filter(|m| borrados.contains(&crate::kotlin::unico(m)))
+        .filter_map(|m| crate::kotlin::cadena(m, "ruta"))
+        .filter_map(|r| r.strip_prefix(crate::disco::PORTATIL))
+        .collect();
     let objetos = raiz(d).join("objetos");
     for (rel, resumen) in &c.archivos {
+        if adjuntos_de_borrados.contains(rel.as_str()) {
+            continue;
+        }
         let origen = objetos.join(resumen);
         if !origen.is_file() {
             // El objeto se recogio (ninguna copia lo senalaba ya). Lo que
@@ -286,7 +327,28 @@ pub fn restaurar<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io::Result<
     }
     // Los mensajes de entonces vuelven; los de despues siguen donde estan,
     // porque `aplicar_mensajes` pone y cambia, pero sin `borrar` no quita.
-    d.aplicar_mensajes(&c.chat, &c.mensajes, &[], ahora)?;
+    let poner: Vec<String> =
+        if mensajes.len() == c.mensajes.len() && sin_devolver == 0 && lapida.is_none() {
+            c.mensajes.clone()
+        } else {
+            vuelven
+                .iter()
+                .map(|m| {
+                    if lapida.is_some() {
+                        crate::borrados::con_devuelto(m, ahora).a_texto()
+                    } else {
+                        m.a_texto()
+                    }
+                })
+                .collect()
+        };
+    d.aplicar_mensajes(&c.chat, &poner, &[], ahora)?;
+    if let Some(l) = &lapida {
+        // El proyecto estaba borrado y deja de estarlo: la lapida no se
+        // cumple, y los demas la levantan.
+        crate::borrados::anotar_conservado(d, l);
+        d.quitar_lapida(&c.chat)?;
+    }
     if let Some(texto) = &c.proyecto
         && let Ok(de_entonces) = Json::analizar(texto)
     {
@@ -297,7 +359,7 @@ pub fn restaurar<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io::Result<
         ))?;
     }
     d.avisar(Cambio::Archivos);
-    Ok(())
+    Ok(sin_devolver)
 }
 
 /// «Antes de volver a la copia de antes de sincronizar con Tableta».

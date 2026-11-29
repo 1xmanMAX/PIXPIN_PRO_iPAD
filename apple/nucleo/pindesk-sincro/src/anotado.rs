@@ -58,8 +58,10 @@ pub const CARPETA: &str = "pins/draw";
 pub const PREFIJO: &str = "anot-";
 
 /// Las terminaciones de lo anotado (`TERMINACIONES`): ni temporales ni otra cosa.
-pub const TERMINACIONES: [&str; 15] = [
+pub const TERMINACIONES: [&str; 16] = [
     ".excalidraw.gz",
+    // El nombre nuevo del almacen (Android 0.243): se reconoce ya.
+    ".pindesk.gz",
     ".marcas",
     ".espacios",
     ".maqueta",
@@ -228,7 +230,10 @@ pub fn rel(base: &str, terminacion: &str) -> String {
 /// `None` si no es un dibujo de esa carpeta.
 pub fn marcas_junto_a(rel: &str) -> Option<String> {
     let resto = rel.strip_prefix(CARPETA)?.strip_prefix('/')?;
-    let base = resto.strip_suffix(".excalidraw.gz")?;
+    if !crate::formato_lienzo::es_del_almacen(resto) {
+        return None;
+    }
+    let base = crate::formato_lienzo::sin_almacen(resto);
     (!resto.contains('/')).then(|| format!("{CARPETA}/{base}.marcas"))
 }
 

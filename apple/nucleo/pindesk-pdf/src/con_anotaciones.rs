@@ -367,6 +367,16 @@ pub fn marcadores_del_indice(bytes: &[u8], tope: usize) -> Vec<Marcador> {
     let Some(archivo) = Archivo::leer(bytes) else {
         return Vec::new();
     };
+    marcadores_del_indice_en(&archivo, None, tope)
+}
+
+/// Lo mismo con el indice ya leido y, si ya se tiene, la lista de las hojas
+/// (sin ella se recorre el arbol, y solo si hay indice que mirar).
+pub(crate) fn marcadores_del_indice_en(
+    archivo: &Archivo,
+    paginas: Option<&[u32]>,
+    tope: usize,
+) -> Vec<Marcador> {
     if archivo.cifrado() {
         return Vec::new();
     }
@@ -376,7 +386,14 @@ pub fn marcadores_del_indice(bytes: &[u8], tope: usize) -> Vec<Marcador> {
     else {
         return Vec::new();
     };
-    let paginas = archivo.paginas();
+    let recorridas;
+    let paginas = match paginas {
+        Some(p) => p,
+        None => {
+            recorridas = archivo.paginas();
+            &recorridas
+        }
+    };
     let por_numero: HashMap<u32, usize> =
         paginas.iter().enumerate().map(|(i, n)| (*n, i)).collect();
     let mut salida = Vec::new();
@@ -411,12 +428,12 @@ pub fn marcadores_del_indice(bytes: &[u8], tope: usize) -> Vec<Marcador> {
                 // Con `/XYZ izquierda arriba zoom`, la altura; si no, lo alto de la hoja.
                 let arriba = match l.get(1) {
                     Some(Valor::Nombre(x)) if x == b"XYZ" => {
-                        l.get(3).and_then(|v| real_de(&archivo, v))
+                        l.get(3).and_then(|v| real_de(archivo, v))
                     }
                     _ => None,
                 };
                 let dicc = archivo.dicc_de(Some(&Valor::Ref(*p, 0)));
-                let caja = dicc.as_ref().and_then(|d| caja_de(&archivo, d));
+                let caja = dicc.as_ref().and_then(|d| caja_de(archivo, d));
                 let alto = match (arriba, caja) {
                     (Some(a), Some(c)) if c[3] > c[1] => {
                         ((c[3] - a) / (c[3] - c[1])).clamp(0.0, 1.0)

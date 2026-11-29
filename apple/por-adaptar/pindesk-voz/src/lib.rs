@@ -139,6 +139,9 @@ pub mod motor_unico;
 pub mod palabras;
 /// Qwen3-ASR-0.6B, el motor opcional de las grabaciones (ver `qwen3`).
 pub mod qwen3;
+/// **La voz en la nube de alta precision**: Soniox en streaming con la
+/// clave del usuario (Android `deccefb7` y `b975f747`, 21-nov-2026).
+pub mod soniox;
 /// Los subtitulos en vivo: la frase cerrada y lo que se va oyendo, con la
 /// ficha del idioma (Android `d13bb292`, 16-nov-2026).
 pub mod subtitulos;

@@ -64,6 +64,10 @@ pub fn pegar(escena: &mut Escena, elementos: &[Elemento], dx: f32, dy: f32) -> V
                             n,
                             &format!("g{}", escena.siguiente_id),
                         ),
+                        // Una pieza de anotar sigue siendo una pieza.
+                        None if g.starts_with("pieza-") => {
+                            format!("pieza-g{}", escena.siguiente_id)
+                        }
                         None => format!("g{}", escena.siguiente_id),
                     };
                     escena.siguiente_id += 1;
@@ -73,6 +77,18 @@ pub fn pegar(escena: &mut Escena, elementos: &[Elemento], dx: f32, dy: f32) -> V
             })
             .collect();
         copia.grupos = grupos;
+        // **Lo de una pieza estrena sus ids** `<grupo>-<rol>`: con los del
+        // original, el fichero llevaria dos elementos con el mismo id.
+        let id_de_pieza = match (
+            copia.grupos.first().filter(|g| g.starts_with("pieza-")),
+            crate::piezas::en_escena::rol_de(&copia),
+        ) {
+            (Some(g), Some(rol)) => Some(format!("{g}-{rol}")),
+            _ => None,
+        };
+        if id_de_pieza.is_some() {
+            copia.extras.id_de_fichero = id_de_pieza;
+        }
         nuevos.push(escena.anadir(copia));
     }
     escena.cerrar_paso();

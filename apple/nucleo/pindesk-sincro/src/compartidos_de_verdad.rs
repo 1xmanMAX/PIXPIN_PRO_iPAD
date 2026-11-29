@@ -380,6 +380,7 @@ fn lo_que_escribe_ana_llega_a_max_con_su_nombre_y_al_reves() {
             sena: kotlin::de_chat(borrado).unwrap_or_default(),
             cuando: g.reloj.tic(),
             uid: Some(kotlin::unico(borrado)),
+            ..Default::default()
         }])
         .unwrap();
     vuelta(&g.ana, &g.max, &g.reloj).unwrap();
@@ -744,6 +745,7 @@ fn borrar_un_mensaje_compartido_no_se_lleva_un_adjunto_de_otro_chat() {
             sena: kotlin::de_chat(&m8).unwrap_or_default(),
             cuando: r.tic(),
             uid: Some(kotlin::unico(&m8)),
+            ..Default::default()
         }])
         .unwrap();
     vuelta(&g.ana, &g.max, r).unwrap();

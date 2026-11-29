@@ -173,8 +173,11 @@ struct BurbujaVoz: View {
     }
 }
 
-/// **La barra de lo que suena**: sale solo si hay algo cargado. Va encima de
-/// la caja de escribir del chat.
+/// **La barra de lo que suena, compacta** (Windows 713a0634, Android
+/// 0.248, Mac bfea943, como TikTok): play o pausa, el titulo con el tiempo
+/// debajo, la velocidad de un toque, el «⋯» (±10 s, las velocidades,
+/// repetir y, con fila, aleatorio y la cola) y el aspa; debajo la raya
+/// fina. Va encima de la caja de escribir del chat.
 struct BarraReproductor: View {
     @ObservedObject private var r = ReproductorVoz.compartido
     /// Sin el aspa (quien la use tiene la suya).
@@ -182,35 +185,44 @@ struct BarraReproductor: View {
 
     var body: some View {
         if r.hayAlgo {
-            VStack(spacing: 4) {
-                HStack(spacing: 2) {
-                    boton("gobackward.10", "Atrás 10 s") { r.atras() }
-                    boton(r.sonando ? "pause.fill" : "play.fill", r.sonando ? "Pausa" : "Escuchar") {
+            VStack(spacing: 3) {
+                HStack(spacing: 4) {
+                    boton(r.sonando ? "pause.fill" : "play.fill", r.sonando ? "Pausa" : "Escuchar", tam: 17) {
                         if r.sonando { r.pausar() } else { r.seguir() }
                     }
-                    boton("goforward.10", "Adelante 10 s") { r.adelante() }
+                    if !r.cola.isEmpty || !r.sonadas.isEmpty {
+                        boton("backward.end.fill", "Anterior", tam: 12) { r.anterior() }
+                        boton("forward.end.fill", "Siguiente", tam: 12) { r.siguiente() }
+                            .disabled(r.cola.isEmpty)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(r.titulo).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                        TiempoReproductor()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     // La velocidad se escribe: «1,5×» dice mas que un icono.
-                    Button { r.otraVelocidad() } label: {
+                    Button { r.poner(velocidad: abs(r.velocidad - 1) < 0.01 ? 1.5 : (abs(r.velocidad - 1.5) < 0.01 ? 2 : 1)) } label: {
                         Text(VozAlta.rotulo(r.velocidad))
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Paleta.chat.enviar)
+                            .foregroundStyle(abs(r.velocidad - 1) > 0.01 ? Color.accentColor : Color.primary)
                             .frame(minWidth: 44, minHeight: 34)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Velocidad")
-                    Text(r.titulo)
-                        .font(.system(size: 13))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 4)
-                    TiempoReproductor()
-                    if !r.cola.isEmpty {
-                        // La cola: lo que espera, para saltar a ello o quitarlo.
-                        Menu {
-                            Button { r.siguiente() } label: { Label("Siguiente", systemImage: "forward.end.fill") }
-                            Section("En la cola") {
+                    Menu {
+                        Button(Lengua.t("reproductor-atrasar-10")) { r.atras() }
+                        Button(Lengua.t("reproductor-adelantar-10")) { r.adelante() }
+                        Divider()
+                        ForEach(ReproductorVoz.velocidades.sorted(), id: \.self) { v in
+                            Button((abs(v - r.velocidad) < 0.01 ? "✓ " : "") + VozAlta.rotulo(v)) { r.poner(velocidad: v) }
+                        }
+                        Divider()
+                        Toggle(Lengua.t("reproductor-repetir"), isOn: $r.repetir)
+                        if !r.cola.isEmpty {
+                            Toggle(Lengua.t("reproductor-aleatorio"), isOn: $r.aleatorio)
+                            // La cola: lo que espera, para quitarlo.
+                            Section("En la cola (\(r.cola.count))") {
                                 ForEach(r.cola, id: \.id) { p in
                                     Button(role: .destructive) { r.quitarDeLaCola(p.id) } label: {
                                         Label(p.titulo.isEmpty ? p.url.lastPathComponent : p.titulo,
@@ -218,28 +230,24 @@ struct BarraReproductor: View {
                                     }
                                 }
                             }
-                        } label: {
-                            Text("+\(r.cola.count)")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(minWidth: 34, minHeight: 34)
-                                .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("La cola: \(r.cola.count)")
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 38, height: 34).contentShape(Rectangle())
                     }
-                    if conCerrar { boton("xmark", "Cerrar") { r.parar() } }
+                    .accessibilityLabel("Más")
+                    if conCerrar { boton("xmark", "Cerrar", tam: 11) { r.parar() } }
                 }
                 PistaAvance()
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .cristal(RoundedRectangle(cornerRadius: 16))
         }
     }
 
-    private func boton(_ simbolo: String, _ ayuda: String, _ accion: @escaping () -> Void) -> some View {
+    private func boton(_ simbolo: String, _ ayuda: String, tam: CGFloat, _ accion: @escaping () -> Void) -> some View {
         Button(action: accion) {
-            Image(systemName: simbolo).font(.system(size: 16)).frame(width: 38, height: 34)
+            Image(systemName: simbolo).font(.system(size: tam + 2)).frame(width: 38, height: 34)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -269,6 +277,7 @@ struct TiempoReproductor: View {
 /// La linea de avance con su bolita: tocar o arrastrar va a ese punto.
 struct PistaAvance: View {
     @ObservedObject private var r = ReproductorVoz.compartido
+    @State private var desde: Double?
 
     var body: some View {
         GeometryReader { g in
@@ -280,9 +289,22 @@ struct PistaAvance: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                r.irA(fraccion: Double(v.location.x / max(g.size.width, 1)))
-            })
+            // Se arrastra desde cualquier sitio y avanza lo movido, sin
+            // saltar al punto (Windows 713a0634); un clic va a ese punto.
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if desde == nil { desde = r.fraccion }
+                    let movido = Double((v.location.x - v.startLocation.x) / max(g.size.width, 1))
+                    if abs(v.location.x - v.startLocation.x) > 3 {
+                        r.irA(fraccion: min(max((desde ?? 0) + movido, 0), 1))
+                    }
+                }
+                .onEnded { v in
+                    if abs(v.location.x - v.startLocation.x) <= 3 {
+                        r.irA(fraccion: Double(v.location.x / max(g.size.width, 1)))
+                    }
+                    desde = nil
+                })
         }
         .frame(height: 14)
         .accessibilityLabel("Ir a un punto")

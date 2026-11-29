@@ -19,6 +19,8 @@ pub mod atajo;
 pub mod campana;
 /// El vigia de cuelgues: cuando la interfaz deja de responder.
 pub mod cuelgue;
+/// Los dedos en el panel tactil: si siguen puestos o se levantaron.
+pub mod dedos;
 pub mod entorno;
 /// El grupo de hilos de fondo: leer del disco fuera del hilo de la ventana.
 pub mod fondo;
@@ -32,6 +34,8 @@ pub mod nombre;
 pub mod presencia;
 /// El ritmo de las animaciones: despertar en el refresco del monitor.
 pub mod ritmo;
+/// El tipo MIME de lo que sale de PinDesk, por su extension (Android 0.255).
+pub mod tipos_mime;
 pub mod union;
 
 pub use atajo::{Atajo, ErrorAtajo, Modificadores, Tecla};

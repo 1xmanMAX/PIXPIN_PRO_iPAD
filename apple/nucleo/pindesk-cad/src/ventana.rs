@@ -445,6 +445,27 @@ pub struct Camara {
     pub px: f64,
 }
 
+/// **Ver todo** (Android 0.254): lo que importa, no la caja entera (un
+/// objeto suelto a kilometros dejaba el plano diminuto, la pantalla en
+/// blanco; ver [`Modelo::caja_util`]). Si hay algo lejos (`lejano`) y la
+/// camara (`ahora`) ya enseña el dibujo encuadrado, la caja entera, con lo
+/// lejano; si no, el dibujo. Devuelve la camara y si enseña la entera.
+pub fn ver_todo(
+    util: [f32; 4],
+    entera: [f32; 4],
+    lejano: bool,
+    ahora: &Camara,
+    w: u32,
+    h: u32,
+) -> (Camara, bool) {
+    let dibujo = Camara::encuadrar(util, w, h);
+    if lejano && *ahora == dibujo {
+        (Camara::encuadrar(entera, w, h), true)
+    } else {
+        (dibujo, false)
+    }
+}
+
 impl Camara {
     /// El plano entero en una ventana de `w` x `h`, con un margen.
     pub fn encuadrar(caja: [f32; 4], w: u32, h: u32) -> Camara {
@@ -1154,6 +1175,7 @@ pub(crate) fn tecla_de_boton(boton: &str) -> Option<&'static str> {
         "exportar" => "Ctrl+E",
         "aristas" => "E",
         "planta" => "P",
+        "satelite" => "S",
         _ => return None,
     })
 }
@@ -1187,6 +1209,8 @@ pub struct NombresDeBotones {
     /// Las aristas y la vista en planta del modelo 3D.
     pub aristas: String,
     pub planta: String,
+    /// El fondo de satelite (Android 0.256+).
+    pub satelite: String,
 }
 
 impl Default for NombresDeBotones {
@@ -1212,6 +1236,7 @@ impl Default for NombresDeBotones {
             preguntar: "Preguntar al asistente".into(),
             aristas: "Aristas".into(),
             planta: "Vista en planta".into(),
+            satelite: "Vista de satélite".into(),
         }
     }
 }
@@ -1239,6 +1264,7 @@ impl NombresDeBotones {
             preguntar: "Ask the assistant".into(),
             aristas: "Edges".into(),
             planta: "Plan view".into(),
+            satelite: "Satellite view".into(),
         }
     }
 
@@ -1266,6 +1292,7 @@ impl NombresDeBotones {
             "preguntar" => &self.preguntar,
             "aristas" => &self.aristas,
             "planta" => &self.planta,
+            "satelite" => &self.satelite,
             _ => return None,
         };
         Some(match tecla_de_boton(boton) {
@@ -1663,6 +1690,9 @@ const M_EXPORTAR: u32 = 13;
 const M_MARCADOR: u32 = 14;
 /// «Preguntar al asistente sobre esta zona» ([`Acciones::preguntar`]).
 const M_PREGUNTAR: u32 = 15;
+/// El fondo de satelite y su velo (Android 0.256+).
+const M_SATELITE: u32 = 16;
+const M_VELO: u32 = 17;
 // Las del clic derecho en el boton del marco del riel (tambien las del 3D).
 pub(crate) const M_IMPRIMIR_LOS_MARCOS: u32 = 60;
 pub(crate) const M_IMPRIMIR_ENTERO: u32 = 61;
@@ -1836,6 +1866,10 @@ fn menu(
         &crate::ventana_civil::EstadoCivil,
         &crate::ventana_civil::TextosCivil,
     )>,
+    satelite: Option<(
+        &crate::satelite::EstadoSatelite,
+        &crate::satelite::TextosSatelite,
+    )>,
     presentaciones: Option<(&Presentaciones, &[String])>,
     otras: Option<&crate::otras_vistas::OtrasVistas>,
     donde: Option<POINT>,
@@ -1955,6 +1989,12 @@ fn menu(
         if let Some((e, tc)) = civil {
             crate::ventana_civil::poner_en_menu(m, e, tc);
         }
+        if let Some((st, ts)) = satelite {
+            poner(M_SATELITE, &ts.boton, st.encendido, false);
+            if st.encendido {
+                poner(M_VELO, &ts.velo, st.velo, false);
+            }
+        }
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         poner(M_ENCIMA, &t.encima, fijada, false);
         poner(M_CERRAR, &t.cerrar, false, false);
@@ -2043,6 +2083,9 @@ pub struct Acciones {
     /// **Las coordenadas de Civil 3D** (Android 0.236): con esto, el menu
     /// lleva «Coordenadas» y lo civil del plano (ver [`crate::ventana_civil`]).
     pub civil: Option<crate::ventana_civil::CivilDelVisor>,
+    /// **El fondo de satelite** (Android 0.256+): con esto (y con `civil`,
+    /// que da el sistema), la barra lleva su boton (ver [`crate::satelite`]).
+    pub satelite: Option<crate::satelite::SateliteDelVisor>,
     /// **Las presentaciones del plano** (Android 0.237): con esto, el menu
     /// lleva «Modelo» y las presentaciones (ver [`Presentaciones`]).
     pub presentaciones: Option<Presentaciones>,
@@ -2206,6 +2249,11 @@ pub fn ver(
     let mut civil = crate::ventana_civil::EstadoCivil::nuevo();
     civil.leer_ajustes(marcadores.ajuste(crate::ventana_civil::CLAVE));
     let mut origen_ortofoto: Option<[f64; 2]> = None;
+    // **El fondo de satelite** (Android 0.256+): con lo civil, que da el
+    // sistema; puesto y con velo como se dejo en este plano.
+    let satelite_visor = acciones.satelite.take().filter(|_| civil_visor.is_some());
+    let mut satelite = crate::satelite::EstadoSatelite::nuevo();
+    satelite.leer_ajustes(marcadores.ajuste(crate::satelite::CLAVE));
     let vista_inicial = acciones.vista_inicial.take();
     let mut anotador: Option<Box<dyn crate::anotado::Anotador>> = None;
     let mut anotando = false;
@@ -2242,9 +2290,14 @@ pub fn ver(
     let e = dpi as f64 / 96.0;
     let mut textos = Textos::nuevo();
     let cabecera = Cabecera::nueva(&mut textos, titulo, acciones.tipo.take(), e);
-    // Preguntar y exportar a la vista, si la app los da (21-nov-2026).
+    // Preguntar y exportar a la vista, si la app los da (21-nov-2026), y
+    // el satelite (como en la barra de Android).
     let botones = con_boton(
-        con_boton(BOTONES.to_vec(), "preguntar", acciones.preguntar.is_some()),
+        con_boton(
+            con_boton(BOTONES.to_vec(), "satelite", satelite_visor.is_some()),
+            "preguntar",
+            acciones.preguntar.is_some(),
+        ),
         "exportar",
         acciones.exportar.is_some(),
     );
@@ -2311,6 +2364,13 @@ pub fn ver(
     // objetos, y hasta cuando se dice abajo con el boton «3D» encendido.
     let mut con_3d = 0u32;
     let mut aviso_3d_hasta: Option<Instant> = None;
+    // **El encuadre del dibujo** (Android 0.254): la zona densa del plano y
+    // si deja algo lejos fuera, calculados una vez al llegar el plano; el
+    // aviso de abajo (true: se ve la caja entera, con lo lejano) y si ya se
+    // dijo que hay algo lejos.
+    let mut encuadre: ([f32; 4], bool) = ([0.0; 4], false);
+    let mut aviso_lejos: Option<(bool, Instant)> = None;
+    let mut avisado_lo_lejano = false;
     // Las letras con que se leyo el plano (su huella) y cuando se miraron:
     // si cambian sin el boton «Aa» (llegaron de otro aparato propio), el
     // plano se vuelve a leer sin mover la vista.
@@ -2352,6 +2412,9 @@ pub fn ver(
                 } else {
                     espera
                 };
+                // Con el satelite bajando teselas, de vez en cuando (por
+                // si el aviso de una se pierde) y, sin red, a reintentar.
+                let espera = satelite.espera().map_or(espera, |t| espera.min(t));
                 // Las barras apartadas al mover el plano vuelven a su hora.
                 let espera = al_mover
                     .proxima_ms(reloj_al_mover.elapsed().as_millis() as u64)
@@ -2365,6 +2428,10 @@ pub fn ver(
             }
         }
         if anotador.as_mut().is_some_and(|a| a.al_dia()) {
+            sucio = true;
+        }
+        // Llego una tesela del satelite (o sin red toca probar otra vez).
+        if satelite.toca_pintar() {
             sucio = true;
         }
         // Los marcadores que trajo la sincronizacion (o la ventana del
@@ -2400,8 +2467,12 @@ pub fn ver(
                                 // Lo que importa, no la caja entera: un objeto suelto a
                                 // kilometros dejaba el plano diminuto, como si no abriera.
                                 // Releido con otras letras, se queda donde se miraba.
+                                let util = m.caja_util();
+                                encuadre = (util, util != m.caja);
                                 if !otra_vez {
-                                    camara = Camara::encuadrar(m.caja_util(), w, h);
+                                    camara = Camara::encuadrar(util, w, h);
+                                    avisado_lo_lejano = false;
+                                    aviso_lejos = None;
                                 }
                                 enganches = None;
                                 faltan_letras = crate::letras::las_que_faltan(&m.sin_dibujar);
@@ -2467,6 +2538,13 @@ pub fn ver(
                                 // hilo; con el plano releido en otro origen, otra vez).
                                 if let Some(cv) = &civil_visor {
                                     civil.civil = m.civil.clone().unwrap_or_default();
+                                    // El satelite como se dejo, si este plano
+                                    // se puede poner en el mapa (como Android).
+                                    if satelite.encendido
+                                        && crate::satelite::motivo(util, &m, &civil).is_some()
+                                    {
+                                        satelite.encendido = false;
+                                    }
                                     if !civil.civil.imagenes.is_empty()
                                         && civil.leyendo.is_none()
                                         && origen_ortofoto != Some(m.origen)
@@ -2531,6 +2609,11 @@ pub fn ver(
         let mut abrir_menu: Option<Option<POINT>> = None;
         let mut cambiar_coordenadas = false;
         let mut pedido_civil: Option<crate::ventana_civil::Pedido> = None;
+        // El satelite: el boton (y de donde cuelga el menu del sistema si
+        // hay que elegirlo) y lo tocado en su pie.
+        let mut cambiar_satelite: Option<Option<POINT>> = None;
+        let mut cambiar_velo = false;
+        let mut elegir_sistema: Option<POINT> = None;
         // Poner un marcador aqui, ir a uno o quitarlo.
         let mut poner_marcador = false;
         let mut ir_a_marcador: Option<usize> = None;
@@ -2564,6 +2647,40 @@ pub fn ver(
             al_mover.apartadas(reloj_al_mover.elapsed().as_millis() as u64),
         );
         for (de, ev) in eventos {
+            // **El pie del satelite**: el sistema y el velo.
+            if de == De::Plano
+                && satelite.encendido
+                && arrastre.is_none()
+                && nuevo_marco.is_none()
+                && let Ev::Bajar(x, y, _) | Ev::Doble(x, y) | Ev::Subir(x, y, _) = ev
+                && let Some(md) = satelite.mando_en(x, y)
+            {
+                if matches!(ev, Ev::Bajar(_, _, 0)) {
+                    match md {
+                        crate::satelite::Mando::Velo => cambiar_velo = true,
+                        crate::satelite::Mando::Sistema => {
+                            let c = satelite
+                                .mandos
+                                .iter()
+                                .find(|(_, m)| *m == md)
+                                .map(|(c, _)| *c)
+                                .unwrap_or_default();
+                            let mut p = POINT {
+                                x: c[0] as i32,
+                                y: c[1] as i32,
+                            };
+                            // SAFETY: ventana propia; punto local.
+                            let _ = unsafe {
+                                windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut p)
+                            };
+                            elegir_sistema = Some(p);
+                        }
+                    }
+                }
+                // SAFETY: suelta la captura que puso el boton.
+                let _ = unsafe { ReleaseCapture() };
+                continue;
+            }
             // **El riel de la derecha** (marcador, lapiz y marco) y los puntos
             // de los marcadores: sus clics no son del plano ni del motor del
             // lienzo.
@@ -2770,6 +2887,10 @@ pub fn ver(
                     Some("letras") => ver_letras = true,
                     Some("preguntar") => preguntar = true,
                     Some("exportar") => exportar = true,
+                    Some("satelite") => {
+                        cambiar_satelite =
+                            boton_en(x).map(|i| Some(bajo_el_boton(hbarra, &b_barra, i, e)))
+                    }
                     Some("mas") => {
                         abrir_menu =
                             boton_en(x).map(|i| Some(bajo_el_boton(hbarra, &b_barra, i, e)))
@@ -2989,6 +3110,8 @@ pub fn ver(
                     M_IMPRIMIR_ENTERO => imprimir_entero = true,
                     M_EXPORTAR => exportar = true,
                     M_PREGUNTAR => preguntar = true,
+                    M_SATELITE => cambiar_satelite = Some(None),
+                    M_VELO => cambiar_velo = true,
                     M_BORRAR_MARCOS => {
                         marcos.clear();
                         sucio = true;
@@ -3094,6 +3217,8 @@ pub fn ver(
                     0x4C => ver_letras = true,
                     // G: las coordenadas (y Ctrl+C las copia).
                     0x47 if civil_visor.is_some() => cambiar_coordenadas = true,
+                    // S: el fondo de satelite.
+                    0x53 if satelite_visor.is_some() => cambiar_satelite = Some(None),
                     // SAFETY: lee el estado de la tecla Ctrl.
                     0x43 if civil.activo && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => {
                         pedido_civil = Some(crate::ventana_civil::Pedido::Copiar)
@@ -3118,8 +3243,19 @@ pub fn ver(
             }
         }
         if encuadrar && let Some((m, _)) = &plano {
-            destino = Camara::encuadrar(m.caja_util(), w, h);
+            // Primero el dibujo; si hay algo lejos y ya se ve el dibujo, otra
+            // vez (doble clic, F) la caja entera, y la siguiente vuelve.
+            let (util, lejano) = encuadre;
+            let (camara_nueva, viendo_todo) = ver_todo(util, m.caja, lejano, &destino, w, h);
+            destino = camara_nueva;
             inercia = None;
+            if lejano && (viendo_todo || !avisado_lo_lejano) {
+                aviso_lejos = Some((viendo_todo, Instant::now() + Duration::from_secs(5)));
+            } else {
+                aviso_lejos = None;
+            }
+            avisado_lo_lejano |= lejano;
+            sucio = true;
         }
         // Los marcadores: el de la vista de ahora (la que se ve al pararse),
         // ir a uno (la camara va alli suave, como al encuadrar) o quitarlo.
@@ -3204,6 +3340,13 @@ pub fn ver(
             }
             Some(crate::ventana_civil::Pedido::Ajustes) => {
                 marcadores.poner_ajuste(crate::ventana_civil::CLAVE, civil.ajustes());
+                // Se pidio el satelite sin sistema: con uno, se pone.
+                if std::mem::take(&mut satelite.al_elegir)
+                    && !satelite.encendido
+                    && !civil.sin_sistema
+                {
+                    cambiar_satelite = Some(None);
+                }
                 sucio = true;
             }
             // El fondo de un ECW, con o sin pintar: se vuelve a leer (de la
@@ -3218,6 +3361,38 @@ pub fn ver(
                 sucio = true;
             }
             None => {}
+        }
+        // **El satelite**: ponerlo o quitarlo (o decir por que no), el velo
+        // y elegir su sistema.
+        if let (Some(donde), Some(sv), Some((m, _))) = (cambiar_satelite, &satelite_visor, &plano) {
+            match satelite.alternar(crate::satelite::motivo(encuadre.0, m, &civil)) {
+                None => {}
+                Some(pindesk_geom::civil::teselas::Motivo::Locales) => {
+                    civil.poner_aviso(Some(sv.textos.locales.clone()));
+                }
+                Some(pindesk_geom::civil::teselas::Motivo::SinSistema) => {
+                    civil.poner_aviso(Some(sv.textos.sin_sistema.clone()));
+                    satelite.al_elegir = true;
+                    let p = donde.unwrap_or_else(|| {
+                        let mut p = POINT::default();
+                        // SAFETY: lee la posicion del raton.
+                        let _ = unsafe { GetCursorPos(&mut p) };
+                        p
+                    });
+                    elegir_sistema = Some(p);
+                }
+            }
+            marcadores.poner_ajuste(crate::satelite::CLAVE, satelite.ajustes());
+            barra_sucia = true;
+            sucio = true;
+        }
+        if cambiar_velo && satelite.encendido {
+            satelite.velo = !satelite.velo;
+            marcadores.poner_ajuste(crate::satelite::CLAVE, satelite.ajustes());
+            sucio = true;
+        }
+        if let (Some(p), Some(cv)) = (elegir_sistema, &civil_visor) {
+            crate::ventana_civil::menu_de_sistema(hwnd, &civil, &cv.textos, Some(p));
         }
         // Las coordenadas y medir (o marcar) no van a la vez: el clic seria de los dos.
         if cambiar_coordenadas && plano.is_some() {
@@ -3314,6 +3489,7 @@ pub fn ver(
                 !marcos.is_empty(),
                 acciones.preguntar.as_ref().map(|(r, _)| r.as_str()),
                 civil_visor.as_ref().map(|cv| (&civil, &cv.textos)),
+                satelite_visor.as_ref().map(|sv| (&satelite, &sv.textos)),
                 presentaciones.as_ref().map(|p| {
                     let nombres = match &plano {
                         Some((m, _)) if !m.presentaciones.is_empty() => m.presentaciones.as_slice(),
@@ -3518,6 +3694,10 @@ pub fn ver(
             aviso_civil_hasta = None;
             sucio = true;
         }
+        if aviso_lejos.is_some_and(|(_, t)| Instant::now() > t) {
+            aviso_lejos = None;
+            sucio = true;
+        }
         if aviso_3d_hasta.is_some_and(|t| Instant::now() > t) {
             aviso_3d_hasta = None;
             barra_sucia = true;
@@ -3655,6 +3835,7 @@ pub fn ver(
                     "acotar" => acotar.activo,
                     "fijar" => fijada,
                     "tres" => aviso_3d_hasta.is_some(),
+                    "satelite" => satelite.encendido,
                     _ => false,
                 })
                 .collect();
@@ -3725,19 +3906,44 @@ pub fn ver(
             sucio = true;
         }
         if sucio {
-            let fondo = if claro {
+            // **El satelite**, debajo de todo: las teselas de la vista a la
+            // tarjeta. Con el puesto, el dibujo va en el tema oscuro (claro
+            // sobre la foto se lee mejor que el negro), como Android.
+            let con_satelite = match (&satelite_visor, &plano) {
+                (Some(sv), Some((m, _)))
+                    if satelite.encendido
+                        && crate::satelite::motivo(encuadre.0, m, &civil).is_none() =>
+                {
+                    let piezas = satelite.piezas(hwnd.0 as isize, sv, m, &civil, &camara, w, h);
+                    let velo = if satelite.velo {
+                        crate::satelite::VELO
+                    } else {
+                        0.0
+                    };
+                    gpu.poner_satelite(Some((&piezas, m.origen)), velo) > 0
+                }
+                _ => {
+                    gpu.poner_satelite(None, 0.0);
+                    false
+                }
+            };
+            let claro_plano = claro && !con_satelite;
+            let fondo = if claro_plano {
                 [0.99, 0.988, 0.976, 1.0]
             } else {
                 [0.13, 0.15, 0.19, 1.0]
             };
-            let color7 = if claro {
+            let color7 = if claro_plano {
                 [0.0, 0.0, 0.0, 1.0]
             } else {
                 [1.0, 1.0, 1.0, 1.0]
             };
             let mut capas: Vec<(&PlanoGpu, Vista)> = Vec::new();
             if let Some((_, p)) = &plano {
-                capas.push((p, camara.vista(w, h, color7, if claro { 2.0 } else { 1.0 })));
+                capas.push((
+                    p,
+                    camara.vista(w, h, color7, if claro_plano { 2.0 } else { 1.0 }),
+                ));
             }
             if mensaje.is_empty() {
                 aviso_ui = None;
@@ -3826,7 +4032,38 @@ pub fn ver(
             if let Some((m, p)) = &panel_m {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
-            let aviso_abajo = if aviso_civil_hasta.is_some() && !acotar.activo {
+            // El pie del satelite (el sistema, el velo y siempre la
+            // atribucion), abajo a la derecha, encima del panel si esta.
+            let pie_m = match (&satelite_visor, &plano) {
+                (Some(sv), Some(_)) if satelite.encendido => {
+                    let abajo = panel_m.as_ref().map_or(h as f64 - 12.0 * e, |(m, _)| {
+                        m.caja[1] as f64 + m.origen[1] - 8.0 * e
+                    });
+                    let m = satelite.pie(
+                        &mut textos,
+                        sv,
+                        crate::satelite::sistema(&civil),
+                        w,
+                        abajo,
+                        e,
+                    );
+                    gpu.subir(&m).ok().map(|p| (m, p))
+                }
+                _ => None,
+            };
+            if let Some((m, p)) = &pie_m {
+                capas.push((p, vista_pantalla(m, w, h)));
+            }
+            let aviso_abajo = if let Some((viendo_todo, _)) = aviso_lejos.filter(|_| !acotar.activo)
+            {
+                let t = if viendo_todo {
+                    &textos_ui.viendo_lo_lejano
+                } else {
+                    &textos_ui.hay_algo_lejos
+                };
+                let m = pastilla_abajo(&mut textos, t, h, e, claro);
+                gpu.subir(&m).ok().map(|p| (m, p))
+            } else if aviso_civil_hasta.is_some() && !acotar.activo {
                 let t = textos_ui
                     .sin_dibujo_civil
                     .replace("{n}", &sin_dibujo_civil.to_string());
@@ -4053,6 +4290,11 @@ pub struct TextosUi {
     /// El mensaje si el plano solo tiene 3D (en planta no hay nada): se abre
     /// el visor 3D solo.
     pub solo_3d: String,
+    /// El aviso de abajo al ver todo con algo suelto lejos del dibujo
+    /// (Android 0.254): que otra vez lo ensena todo...
+    pub hay_algo_lejos: String,
+    /// ...y que se esta viendo todo, tambien lo lejano.
+    pub viendo_lo_lejano: String,
     /// El clic derecho en el boton del marco del riel.
     pub imprimir_menu: TextosImprimir,
 }
@@ -4093,6 +4335,8 @@ impl Default for TextosUi {
             releyendo: "Leyendo el plano con tus letras…".into(),
             tiene_3d: "Este plano tiene sólidos, superficies o mallas en 3D: pulsa 3 para verlos".into(),
             solo_3d: "Este plano solo tiene objetos en 3D: se abre en el visor 3D".into(),
+            hay_algo_lejos: "Hay objetos sueltos lejos del dibujo. Doble clic para verlo todo.".into(),
+            viendo_lo_lejano: "Todo el plano, también lo que queda lejos. Doble clic para volver al dibujo.".into(),
             imprimir_menu: TextosImprimir::plano(),
         }
     }
@@ -4116,6 +4360,26 @@ mod pruebas {
         // Ida y vuelta entre pantalla y plano.
         let p = c.pantalla(antes, 800, 600);
         assert!((p[0] - 30.0).abs() < 1e-9 && (p[1] - 400.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ver_todo_alterna_entre_el_dibujo_y_la_caja_entera_si_hay_algo_lejos() {
+        let (util, entera) = ([0.0, 0.0, 100.0, 50.0], [0.0, 0.0, 400_000.0, 50.0]);
+        let lejos = Camara {
+            centro: [9.0, 9.0],
+            px: 3.0,
+        };
+        let (c1, todo1) = ver_todo(util, entera, true, &lejos, 800, 600);
+        assert!(!todo1);
+        assert_eq!(c1, Camara::encuadrar(util, 800, 600));
+        let (c2, todo2) = ver_todo(util, entera, true, &c1, 800, 600);
+        assert!(todo2);
+        assert_eq!(c2, Camara::encuadrar(entera, 800, 600));
+        let (c3, todo3) = ver_todo(util, entera, true, &c2, 800, 600);
+        assert!(!todo3 && c3 == c1);
+        // Caso negativo: sin nada lejos, siempre el dibujo.
+        let (c4, todo4) = ver_todo(util, util, false, &c1, 800, 600);
+        assert!(!todo4 && c4 == c1);
     }
 
     #[test]

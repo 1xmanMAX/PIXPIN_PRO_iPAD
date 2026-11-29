@@ -187,6 +187,13 @@ pub const MAP: Icono = Icono {
     par_impar: false,
 };
 
+/// `public` de Material (el globo), el de `pindesk_render::icono::material::PUBLIC`:
+/// el fondo de satelite.
+pub const PUBLIC: Icono = Icono {
+    d: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z",
+    par_impar: false,
+};
+
 /// Los del riel del modelo 3D (21-nov-2026), por su nombre en `material`:
 /// los comprueba la app (`modelo_bim`) igual que [`TODOS`].
 pub const DEL_RIEL_3D: &[(&str, Icono)] = &[("DIRECTIONS_WALK", DIRECTIONS_WALK), ("INFO", INFO)];
@@ -216,6 +223,7 @@ pub const TODOS: &[(&str, Icono)] = &[
     ("FORUM", FORUM),
     ("GRID_ON", GRID_ON),
     ("MAP", MAP),
+    ("PUBLIC", PUBLIC),
 ];
 
 /// **El icono de cada boton de la barra**, el mismo que en los demas
@@ -253,6 +261,8 @@ pub fn de_boton(boton: &str, claro: bool, pantalla_completa: bool) -> Option<Ico
         "preguntar" => FORUM,
         "aristas" => GRID_ON,
         "planta" => MAP,
+        // El fondo de satelite (Android 0.256+).
+        "satelite" => PUBLIC,
         _ => return None,
     })
 }

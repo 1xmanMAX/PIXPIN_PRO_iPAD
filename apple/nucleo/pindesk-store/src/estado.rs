@@ -82,6 +82,31 @@ pub struct Estado {
     /// (su ruta o, una tabla del chat, su nombre): los demas van como dice
     /// el archivo. Solo se guardan los apagados, los ultimos 200.
     pub hojas_sin_paneles: Vec<String>,
+    /// **Los visores con el panel de propiedades quitado** (el boton de
+    /// arriba a la izquierda del lienzo, el punto del estilo): uno por
+    /// clase de visor («lienzo», «pdf», «hoja»…). Solo se guardan los
+    /// quitados; los demas lo llevan a la vista, como de fabrica.
+    pub paneles_quitados: Vec<String>,
+}
+
+impl Estado {
+    /// Si el panel de propiedades del visor `tipo` esta quitado.
+    pub fn panel_quitado(&self, tipo: &str) -> bool {
+        self.paneles_quitados.iter().any(|t| t == tipo)
+    }
+
+    /// Quita (`si`) o saca el panel del visor `tipo`. Devuelve si cambio.
+    pub fn poner_panel_quitado(&mut self, tipo: &str, si: bool) -> bool {
+        if self.panel_quitado(tipo) == si {
+            return false;
+        }
+        if si {
+            self.paneles_quitados.push(tipo.to_string());
+        } else {
+            self.paneles_quitados.retain(|t| t != tipo);
+        }
+        true
+    }
 }
 
 fn fichero(ubicacion: &Ubicacion) -> PathBuf {
@@ -139,6 +164,7 @@ mod pruebas {
             lienzo_colores_recientes: vec!["#123456".into(), "#abcdef".into()],
             figuras_parametros: [("metas".to_string(), "hasta=30".to_string())].into(),
             hojas_sin_paneles: vec!["C:\\Obra\\cronograma.xlsx".into()],
+            paneles_quitados: vec!["pdf".into()],
         };
         guardar(&u, &e).unwrap();
         assert_eq!(cargar(&u), e);
@@ -152,6 +178,18 @@ mod pruebas {
         let u = temporal("roto");
         fs::write(fichero(&u), "esto no es TOML = = [[[").unwrap();
         assert_eq!(cargar(&u), Estado::default());
+    }
+
+    #[test]
+    fn cada_visor_recuerda_su_panel_quitado() {
+        let mut e = Estado::default();
+        assert!(!e.panel_quitado("pdf"), "de fabrica, a la vista");
+        assert!(e.poner_panel_quitado("pdf", true));
+        assert!(!e.poner_panel_quitado("pdf", true), "dos veces, uno");
+        assert!(e.panel_quitado("pdf"));
+        assert!(!e.panel_quitado("lienzo"), "el de otro visor no cambia");
+        assert!(e.poner_panel_quitado("pdf", false));
+        assert!(e.paneles_quitados.is_empty());
     }
 
     #[test]

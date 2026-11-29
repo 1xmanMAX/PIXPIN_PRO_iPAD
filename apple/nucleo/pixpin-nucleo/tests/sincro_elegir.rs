@@ -221,19 +221,6 @@ fn lo_borrado_en_el_pc_no_vuelve_y_solo_se_borra_en_el_mac_si_se_deja_marcado() 
     assert!(p.pc.borrar_proyecto(p.ficha(&p.pc, "Obra")).unwrap());
     assert!(!p.tiene(&p.pc, "Obra"));
 
-    // 1. Con todos (la automatica): no se borra nada en ningun lado, no
-    // vuelve al PC y se avisa.
-    let r = p.con_todos();
-    assert!(p.tiene(&p.mac, "Obra"), "sin preguntar no se borra aqui");
-    assert!(!p.tiene(&p.pc, "Obra"), "y no resucita en el PC");
-    assert!(
-        r.avisos
-            .iter()
-            .any(|a| a.contains("No se ha borrado «Obra» aquí")),
-        "{:?}",
-        r.avisos
-    );
-
     // 2. Preguntando y cancelando: nada.
     let cancela = Contesta::nuevo(|_| None);
     let r = p.preguntando(Arc::clone(&cancela));
@@ -274,22 +261,31 @@ fn lo_borrado_en_el_pc_no_vuelve_y_solo_se_borra_en_el_mac_si_se_deja_marcado() 
     assert!(!p.tiene(&p.mac, "Obra") && !p.tiene(&p.pc, "Obra"));
 }
 
+/// **Sin preguntar, las lapidas se resuelven** (Windows 4e14ef90, Android
+/// 0.245): lo borrado en un aparato que el otro tiene sin tocar se borra
+/// tambien alli (con su copia), en los dos sentidos, y no resucita.
+#[test]
+fn la_automatica_borra_lo_que_el_otro_borro_si_aqui_no_se_toco() {
+    let p = Pareja::nueva("lapidas-alli");
+    assert!(p.pc.borrar_proyecto(p.ficha(&p.pc, "Obra")).unwrap());
+    p.con_todos();
+    assert!(!p.tiene(&p.mac, "Obra"), "sin tocar aqui, se borra aqui");
+    assert!(!p.tiene(&p.pc, "Obra"), "y no resucita en el PC");
+    assert!(p.tiene(&p.mac, "Casa") && p.tiene(&p.pc, "Casa"));
+
+    let q = Pareja::nueva("lapidas-aqui");
+    assert!(q.mac.borrar_proyecto(q.ficha(&q.mac, "Obra")).unwrap());
+    q.con_todos();
+    assert!(!q.tiene(&q.pc, "Obra"), "sin tocar alli, se borra alli");
+    assert!(!q.tiene(&q.mac, "Obra"), "y no resucita en el Mac");
+    // Caso negativo: lo que no se borro sigue en los dos.
+    assert!(q.tiene(&q.mac, "Casa") && q.tiene(&q.pc, "Casa"));
+}
+
 #[test]
 fn lo_borrado_en_el_mac_se_borra_en_el_pc_preguntando_y_no_sin_preguntar() {
     let p = Pareja::nueva("borrado-aqui");
     assert!(p.mac.borrar_proyecto(p.ficha(&p.mac, "Obra")).unwrap());
-
-    // Sin preguntar: ni vuelve al Mac ni se borra en el PC.
-    let r = p.con_todos();
-    assert!(!p.tiene(&p.mac, "Obra"), "no resucita en el Mac");
-    assert!(p.tiene(&p.pc, "Obra"), "sin preguntar no se borra alli");
-    assert!(
-        r.avisos
-            .iter()
-            .any(|a| a.contains("se borró aquí y sigue en PC")),
-        "{:?}",
-        r.avisos
-    );
 
     // Preguntando: la lista lo dice en rojo y se borra alli.
     let quien = Contesta::nuevo(como_viene);
