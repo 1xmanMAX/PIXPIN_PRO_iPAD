@@ -1147,6 +1147,13 @@ fn extras_desde(v: &Value) -> Extras {
         marca_angulo: crate::geometria_exacta::marca_desde(v),
         degradado: crate::geometria_exacta::degradado_desde(v),
         nube: nube_desde(v).map(|(r, _)| r),
+        // El `customData` de una pieza de anotar (`piezas`): solo el que
+        // dice `pindesk`. El del emoji suelto lo rehace su rama al escribir.
+        datos: v
+            .get("customData")
+            .filter(|c| c.get("pindesk").and_then(Value::as_str).is_some())
+            .filter(|c| c.get("pindesk").and_then(Value::as_str) != Some("emoji"))
+            .map(|c| Box::new(c.clone())),
         // No es del fichero: la memoria de la caja nace vacia.
         caja_hecha: Default::default(),
     }
@@ -1930,6 +1937,11 @@ fn elemento_hacia(e: &Elemento, original: &Value, objetos: bool) -> Value {
         Figura::Rectangulo | Figura::Rombo | Figura::Elipse | Figura::Imagen { .. } => {}
     }
     nube_hacia(&mut mapa, e, objetos);
+    // El `customData` de una pieza de anotar, encima del original: rehacer
+    // la pieza aqui cambia su receta, y lo que nace aqui no tiene original.
+    if let Some(d) = &e.extras.datos {
+        mapa.insert("customData".into(), (**d).clone());
+    }
     // La letra elegida de lo que rotula sin ser un texto, en su `fontFamily`
     // como en el movil (`newElement` la pone en la cota; el panel, en todo lo
     // que ofrece FUENTE).

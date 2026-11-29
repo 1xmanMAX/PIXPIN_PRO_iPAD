@@ -70,6 +70,10 @@ pub mod pruebas_png;
 pub mod recorte;
 pub mod regla;
 pub mod relleno;
+/// El fondo de satelite bajo el plano, apagable (Android 0.256+). Pinta en
+/// la ventana de Windows.
+#[cfg(windows)]
+pub mod satelite;
 pub mod shx;
 pub mod teselar;
 pub mod texto;

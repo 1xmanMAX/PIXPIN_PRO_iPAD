@@ -445,29 +445,17 @@ pub fn clase_de_nombre(nombre: &str) -> Clase {
 /// se enseñe. Quien pinta la fila lo traduce («Canvas» en ingles).
 pub const NOMBRE_DE_SERIE_DEL_LIENZO: &str = "Lienzo";
 
-/// Las terminaciones de antes del fichero de un lienzo: se leen siempre,
-/// ya no se enseñan ni se escriben como nombre.
-const EXTENSIONES_VIEJAS_DEL_LIENZO: [&str; 2] = [".excalidraw.gz", ".excalidraw"];
-
-/// `nombre` sin la extension vieja del lienzo (`.excalidraw` o
-/// `.excalidraw.gz`), como `NombreDelLienzo.sinExtension` del movil.
+/// `nombre` sin la extension del lienzo (`.pindesk`, `.excalidraw` o los
+/// `.gz` del almacen), como `NombreDelLienzo.sinExtension` del movil
+/// (Android 0.243: `FormatoLienzo.sinExtension`). Ninguna se enseña.
 pub fn sin_extension_del_lienzo(nombre: &str) -> &str {
-    let n = nombre.trim();
-    for fin in EXTENSIONES_VIEJAS_DEL_LIENZO {
-        if n.len() >= fin.len()
-            && n.is_char_boundary(n.len() - fin.len())
-            && n[n.len() - fin.len()..].eq_ignore_ascii_case(fin)
-        {
-            return n[..n.len() - fin.len()].trim();
-        }
-    }
-    n
+    pindesk_sincro::formato_lienzo::sin_extension(nombre)
 }
 
-/// Si `nombre` acaba en `.excalidraw` (o `.excalidraw.gz`): un fichero de
-/// lienzo de antes.
+/// Si `nombre` lleva una extension de lienzo (`.pindesk`, `.excalidraw` o
+/// sus `.gz`): el nombre de un fichero de lienzo, no uno puesto a mano.
 pub fn es_fichero_de_lienzo_viejo(nombre: &str) -> bool {
-    sin_extension_del_lienzo(nombre).len() != nombre.trim().len()
+    pindesk_sincro::formato_lienzo::tiene_extension(nombre)
 }
 
 /// **Si es el nombre de serie de un lienzo** y no uno puesto a mano: vacio,
@@ -1026,6 +1014,9 @@ mod pruebas {
         assert!(!es_nombre_de_serie_del_lienzo("Planta.excalidraw", r));
         assert_eq!(sin_extension_del_lienzo("Planta.excalidraw"), "Planta");
         assert_eq!(sin_extension_del_lienzo("a.excalidraw.gz"), "a");
+        // Android 0.243: el mensaje `DIBUJO` de un PC nuevo, `<codigo>.pindesk`.
+        assert!(es_nombre_de_serie_del_lienzo("k7q2m9x3ab.pindesk", r));
+        assert_eq!(sin_extension_del_lienzo("Planta.pindesk"), "Planta");
         assert_eq!(sin_extension_del_lienzo("Plano.pdf"), "Plano.pdf");
         assert!(es_fichero_de_lienzo_viejo("x.Excalidraw"));
         assert!(!es_fichero_de_lienzo_viejo("Lienzo"));

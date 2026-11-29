@@ -185,6 +185,24 @@ pub fn buscar_chat<'a>(chats: &'a [Chat], nombre: &str) -> Result<&'a Chat, Stri
         .filter(|x| x.0 > 0)
         .collect();
     v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    // **Mal oido** (Android 22-nov-2026, «los holivos», «tesis de
+    // idrología», «proveedor es»): por como suena.
+    if v.is_empty() {
+        let nombres: Vec<String> = chats.iter().map(|c| c.nombre.clone()).collect();
+        match pindesk_agente::busqueda_tolerante::por_nombre(nombre, &nombres) {
+            pindesk_agente::busqueda_tolerante::PorNombre::Uno(i) => return Ok(&chats[i]),
+            pindesk_agente::busqueda_tolerante::PorNombre::Dudoso(v) => {
+                return Err(format!(
+                    "¿Quieres decir {}? No hice nada: di cual.",
+                    v.iter()
+                        .map(|i| format!("«{}»", chats[*i].nombre))
+                        .collect::<Vec<_>>()
+                        .join(" o ")
+                ));
+            }
+            pindesk_agente::busqueda_tolerante::PorNombre::Nada => {}
+        }
+    }
     match v.as_slice() {
         [] => Err(format!(
             "No hay ningun chat «{nombre}». Chats: {}. No hice nada.",
@@ -309,6 +327,28 @@ pub fn buscar_tarea<'a>(
         }
     }
     v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    // **Mal oido** (Android 22-nov-2026, «comprar semento»): por como suena,
+    // entre todas las de donde se busca.
+    if v.is_empty() {
+        let todas: Vec<(&VistaLista, &VistaTarea)> = donde
+            .iter()
+            .flat_map(|l| l.tareas.iter().map(move |t| (*l, t)))
+            .collect();
+        let textos: Vec<String> = todas.iter().map(|(_, t)| t.texto.clone()).collect();
+        match pindesk_agente::busqueda_tolerante::por_nombre(consulta, &textos) {
+            pindesk_agente::busqueda_tolerante::PorNombre::Uno(i) => return Ok(todas[i]),
+            pindesk_agente::busqueda_tolerante::PorNombre::Dudoso(v) => {
+                return Err(format!(
+                    "¿Quieres decir {}? No hice nada: di cual.",
+                    v.iter()
+                        .map(|i| format!("«{}»", todas[*i].1.texto))
+                        .collect::<Vec<_>>()
+                        .join(" o ")
+                ));
+            }
+            pindesk_agente::busqueda_tolerante::PorNombre::Nada => {}
+        }
+    }
     match v.as_slice() {
         [] => {
             let pendientes: Vec<String> = donde

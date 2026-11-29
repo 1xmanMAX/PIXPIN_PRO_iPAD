@@ -21,6 +21,7 @@
 
 import PixPinCore
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 @MainActor
@@ -43,6 +44,153 @@ final class ModeloReplanteo: ObservableObject {
     @Published var escala = 1.0
     private var encuadrado = false
     private var reloj: Timer?
+
+    // MARK: Lo del visor v2 y el satelite (Windows 0.24.9-0.25.2, Mac 04f4b98)
+
+    /// Los puntos como los da la fachada comun (con `seVe`, el color...).
+    @Published private(set) var puntos: [PuntoDeReplanteo] = []
+    /// La leyenda con el filtro por categoria (Windows 79a54c7d).
+    @Published private(set) var leyenda: [EntradaDeLeyenda] = []
+    /// El fondo de satelite (Windows 143cd308): si esta puesto y con que
+    /// sistema; la hoja de elegirlo si falta.
+    @Published var satelite = false
+    @Published private(set) var sistema: String?
+    @Published var eligiendoSistema = false
+    private var sateliteAlElegir = false
+    let fondo = FondoSatelite()
+    /// El visor v2 (Windows `replanteo/visor.rs`): la vista, la camara 3D,
+    /// la exageracion, el color por cota, medir y la seccion.
+    @Published var modoVista: VistaDePuntos = .plano
+    @Published var camara3D = camaraDePuntosInicial()
+    @Published var mover3D = false
+    @Published var exageracion: Double = 1
+    @Published var colorPorCota = false
+    @Published var midiendo = false { didSet { if !midiendo { borrarMedidas() } } }
+    @Published private(set) var medidas: [MedidaDePuntos] = []
+    @Published private(set) var trazandoSeccion = false
+    @Published private(set) var inicioDeSeccion: (Double, Double)?
+    @Published private(set) var seccion: SeccionEnPlanta?
+    @Published private(set) var perfilDeSeccion: [PuntoEnSeccion] = []
+    @Published var revisando = false
+
+    /// Los que se ven con el filtro de la leyenda.
+    func seVe(_ nombre: String) -> Bool { puntos.first { $0.nombre == nombre }?.seVe ?? true }
+
+    /// El elegido (las vistas v2 y la revision lo leen y lo cambian).
+    var elegido: String? {
+        get { vista.elegido }
+        set {
+            r.tocar(nombre: newValue)
+            refrescar()
+            if let n = newValue { centrarEn(n) }
+        }
+    }
+
+    /// **Pone o quita el satelite**: sin sistema, se pide; con coordenadas
+    /// locales, se dice por que no.
+    func alternarSatelite() {
+        if satelite {
+            satelite = false
+            fondo.apagar()
+            return
+        }
+        if let motivo = r.motivoSinSatelite(textos: Lengua.catalogo) {
+            if r.sistema() == nil {
+                sateliteAlElegir = true
+                eligiendoSistema = true
+            } else {
+                avisar(motivo)
+            }
+            return
+        }
+        sistema = r.sistema()
+        satelite = true
+    }
+
+    func elegirSistema(_ s: SistemaPorPartes?) {
+        eligiendoSistema = false
+        _ = r.ponerSistema(sistema: s)
+        cambio()
+        sistema = r.sistema()
+        if satelite, sistema == nil { satelite = false; fondo.apagar() }
+        if sateliteAlElegir {
+            sateliteAlElegir = false
+            if s != nil { alternarSatelite() }
+        }
+    }
+
+    func refrescarSeccion() {
+        seccion = r.seccionEnPlanta()
+        perfilDeSeccion = r.perfilDeSeccion()
+    }
+
+    /// Un toque en un punto de cualquier vista: con «Medir», a la cadena; si
+    /// no, se elige.
+    func tocarEnVista(_ n: String) {
+        if midiendo {
+            _ = r.medirEn(nombre: n)
+            medidas = r.medidas()
+        }
+        elegir(n)
+    }
+
+    func borrarMedidas() {
+        r.borrarMedidas()
+        medidas = []
+    }
+
+    /// «Trazar en planta»: dos toques en la planta.
+    func empezarSeccion() {
+        modoVista = .plano
+        trazandoSeccion = true
+        inicioDeSeccion = nil
+        avisar(Lengua.t("puntos-trazar-ayuda"))
+    }
+
+    /// Un toque en la planta mientras se traza: el primero fija el inicio; el
+    /// segundo, la seccion, y al perfil.
+    func clicDeSeccion(este: Double, norte: Double) {
+        guard let inicio = inicioDeSeccion else {
+            inicioDeSeccion = (este, norte)
+            return
+        }
+        let (e0, n0) = inicio
+        trazandoSeccion = false
+        inicioDeSeccion = nil
+        if r.trazarSeccion(e0: e0, n0: n0, e1: este, n1: norte) {
+            refrescarSeccion()
+            modoVista = .perfil
+        }
+    }
+
+    func girarSeccion(_ azimut: Double) {
+        r.girarSeccion(azimut: azimut)
+        refrescarSeccion()
+    }
+
+    func ponerBanda(_ b: Double) {
+        r.ponerBanda(banda: b > 0 ? b : nil)
+        refrescarSeccion()
+    }
+
+    /// **Importar de la estacion total** (Windows 6350065e): GSI, SDR, RAW,
+    /// JobXML, DXF o CSV, como puntos tomados.
+    func importar(_ urls: [URL]) {
+        let avisos = urls.map { u -> String in
+            let dentro = u.startAccessingSecurityScopedResource()
+            defer { if dentro { u.stopAccessingSecurityScopedResource() } }
+            return r.importarDeEstacion(ruta: u.path, textos: Lengua.catalogo)
+        }
+        cambio()
+        let dicho = avisos.filter { !$0.isEmpty }
+        if !dicho.isEmpty { avisar(dicho.joined(separator: " — ")) }
+    }
+
+    func deshacer() {
+        if r.deshacer() { cambio() }
+    }
+
+    func exportarPdenz() { exportar(r.exportarPdenz(), nombre: "\(base)-PDENZ.csv") }
     private var guardarPendiente: DispatchWorkItem?
 
     init(r: ReplanteoMac, nombre: String, url: URL, nucleo: Nucleo) {
@@ -64,6 +212,10 @@ final class ModeloReplanteo: ObservableObject {
     /// Lo de la pantalla, otra vez del nucleo.
     func refrescar() {
         vista = r.vista(filtro: filtro, buscar: buscar)
+        puntos = r.puntos()
+        leyenda = r.leyenda()
+        medidas = r.medidas()
+        if modoVista == .perfil || seccion != nil { refrescarSeccion() }
         ficha = vista.elegido.flatMap { r.ficha(nombre: $0) }
         perfil = vista.conPerfil ? r.perfil(textos: Lengua.catalogo) : nil
     }
@@ -86,6 +238,7 @@ final class ModeloReplanteo: ObservableObject {
     }
 
     func cerrar() {
+        fondo.apagar()
         reloj?.invalidate()
         reloj = nil
         guardarYa()
@@ -136,10 +289,15 @@ final class ModeloReplanteo: ObservableObject {
 
     /// Un toque en el plano: el punto mas cercano (a 24 pt) o una linea.
     func tocar(en q: CGPoint, _ t: CGSize) {
+        if trazandoSeccion {
+            let (e, n) = aTerreno(q, t)
+            return clicDeSeccion(este: e, norte: n)
+        }
         let cerca = vista.puntos.map { ($0, hypot(aPantalla($0.este, $0.norte, t).x - q.x, aPantalla($0.este, $0.norte, t).y - q.y)) }
             .filter { $0.1 < 24 }
             .min { $0.1 < $1.1 }
-        if let c = cerca {
+        if let c = cerca, seVe(c.0.nombre) {
+            if midiendo { return tocarEnVista(c.0.nombre) }
             elegir(c.0.nombre)
             return
         }
@@ -285,6 +443,7 @@ struct ReplanteoIPad: View {
     @State private var eligiendo: Eleccion?
     @State private var porCodigo = false
     @State private var umbrales = false
+    @State private var importando = false
 
     enum Eleccion: Identifiable {
         case estacion, atras, malla, union
@@ -299,14 +458,14 @@ struct ReplanteoIPad: View {
                 vacio
             } else if clase == .compact {
                 VStack(spacing: 0) {
-                    plano.frame(maxHeight: .infinity)
+                    zona.frame(maxHeight: .infinity)
                     if m.perfil != nil { PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: 300) }
                     panel.frame(height: 300)
                 }
             } else {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        plano
+                        zona
                         if m.perfil != nil { PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: 320) }
                     }
                     Divider()
@@ -329,7 +488,91 @@ struct ReplanteoIPad: View {
                             titleVisibility: .visible) { opcionesDeEleccion }
         .sheet(isPresented: $porCodigo) { PorCodigoIPad(m: m) }
         .sheet(isPresented: $umbrales) { UmbralesIPad(m: m) }
+        .sheet(isPresented: $m.revisando) {
+            NavigationStack { HojaDeRevision(m: m) { m.revisando = false } }
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $m.eligiendoSistema) {
+            HojaDeSistema(propuesto: m.r.sistemaPropuesto()) { m.elegirSistema($0) }
+                .padding()
+                .presentationDetents([.medium])
+        }
+        .fileImporter(isPresented: $importando, allowedContentTypes: [.data, .commaSeparatedText, .plainText, .xml],
+                      allowsMultipleSelection: true) { res in
+            if case let .success(urls) = res { m.importar(urls) }
+        }
         .onDisappear { m.cerrar() }
+    }
+
+    // MARK: El visor v2 (Windows 0.25.2): planta, 3D o perfil por seccion
+
+    private var zona: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Picker("", selection: Binding(get: { m.modoVista }, set: { v in
+                    m.modoVista = v
+                    if v == .perfil { m.refrescarSeccion() }
+                })) {
+                    Text(Lengua.t("puntos-vista-plano")).tag(VistaDePuntos.plano)
+                    Text(Lengua.t("puntos-vista-3d")).tag(VistaDePuntos.tres)
+                    Text(Lengua.t("puntos-vista-perfil")).tag(VistaDePuntos.perfil)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Toggle(isOn: $m.midiendo) { Image(systemName: "ruler") }
+                    .toggleStyle(.button)
+                    .accessibilityLabel(Lengua.t("puntos-medir"))
+                Toggle(isOn: Binding(get: { m.satelite }, set: { _ in m.alternarSatelite() })) {
+                    Image(systemName: "globe.americas")
+                }
+                .toggleStyle(.button)
+                .accessibilityLabel(Lengua.t("satelite-boton"))
+                .contextMenu { Button(Lengua.t("civil-sistema")) { m.eligiendoSistema = true } }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            leyenda
+            Group {
+                switch m.modoVista {
+                case .plano: plano
+                case .tres: Vista3DDePuntos(m: m)
+                case .perfil: PerfilDeSeccion(m: m)
+                }
+            }
+            .frame(maxHeight: .infinity)
+            if m.midiendo {
+                Divider()
+                PanelDeMedidas(m: m)
+            }
+        }
+    }
+
+    /// La leyenda: tocar muestra u oculta la categoria; mantener, solo esa
+    /// (Windows 79a54c7d). Lo de fuera queda atenuado.
+    @ViewBuilder private var leyenda: some View {
+        if m.leyenda.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(m.leyenda, id: \.clave) { e in
+                        HStack(spacing: 4) {
+                            Circle().fill(Color(hex: e.color)).frame(width: 9, height: 9)
+                            Text("\(e.clave.isEmpty ? "—" : e.clave) \(e.cuantos)").font(.caption)
+                        }
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(.thinMaterial, in: Capsule())
+                        .opacity(e.seVe ? 1 : 0.35)
+                        .contentShape(Capsule())
+                        .onTapGesture { m.r.alternarCategoria(clave: e.clave); m.refrescar() }
+                        .onLongPressGesture { m.r.soloCategoria(clave: e.clave); m.refrescar() }
+                    }
+                    if m.r.filtroActivo() {
+                        Button(Lengua.t("replanteo-todos", ["n": m.puntos.count])) { m.r.quitarFiltro(); m.refrescar() }
+                            .font(.caption)
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            .padding(.bottom, 4)
+        }
     }
 
     // MARK: Arriba
@@ -376,10 +619,21 @@ struct ReplanteoIPad: View {
                 if !m.r.verPerfilDeLaUnion() { m.avisar(Lengua.t("perfil-sin-puntos")) }
                 m.refrescar()
             } label: { Label(Lengua.t("perfil-de-la-union"), systemImage: "chart.line.uptrend.xyaxis") }
+            Button { m.empezarSeccion() } label: { Label(Lengua.t("puntos-trazar-seccion"), systemImage: "line.diagonal") }
+            Button { m.revisando = true } label: { Label(Lengua.t("rev-titulo"), systemImage: "checklist") }
+            Button { m.eligiendoSistema = true } label: { Label(Lengua.t("civil-sistema"), systemImage: "globe") }
+            Toggle(isOn: $m.colorPorCota) { Label(Lengua.t("puntos-color-por-cota"), systemImage: "paintpalette") }
+            Picker(selection: $m.exageracion) {
+                ForEach([1.0, 2.0, 5.0, 10.0, 20.0], id: \.self) { e in Text("×\(Int(e))").tag(e) }
+            } label: { Label(Lengua.t("puntos-exageracion"), systemImage: "arrow.up.and.down") }
+            Divider()
+            Button { importando = true } label: { Label(Lengua.t("levantamiento-importar"), systemImage: "square.and.arrow.down") }
+            Button { m.deshacer() } label: { Label(Lengua.t("levantamiento-deshacer"), systemImage: "arrow.uturn.backward") }
             Divider()
             Button { m.exportarCsv() } label: { Label(Lengua.t("replanteo-exportar"), systemImage: "square.and.arrow.up") }
             Button { m.exportarPnezd() } label: { Label(Lengua.t("levantamiento-exportar-pnezd"), systemImage: "square.and.arrow.up") }
             Button { m.exportarDxf() } label: { Label(Lengua.t("levantamiento-exportar-dxf"), systemImage: "square.and.arrow.up") }
+            Button { m.exportarPdenz() } label: { Label("PDENZ", systemImage: "square.and.arrow.up") }
             Divider()
             Button {
                 let u = m.url
@@ -618,6 +872,12 @@ private struct CajaFormulario: Identifiable {
 /// un toque elige.
 struct PlanoReplanteoIPad: View {
     @ObservedObject var m: ModeloReplanteo
+    @ObservedObject private var fondo: FondoSatelite
+
+    init(m: ModeloReplanteo) {
+        self.m = m
+        _fondo = ObservedObject(wrappedValue: m.fondo)
+    }
     static let encuadrar = Notification.Name("pindesk.replanteo.encuadrar")
     @State private var arrastre: CGSize = .zero
     @State private var pellizco: CGFloat = 1
@@ -650,6 +910,18 @@ struct PlanoReplanteoIPad: View {
                     .onEnded { _ in pellizco = 1 }
             )
             .onTapGesture(coordinateSpace: .local) { q in m.tocar(en: q, t) }
+            .overlay(alignment: .bottomTrailing) {
+                if m.satelite {
+                    Text(atribucionDeSatelite()).font(.system(size: 9)).foregroundStyle(.secondary)
+                        .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4)).padding(6)
+                }
+            }
+            .overlay(alignment: .top) {
+                if m.satelite, fondo.llegadas >= 0, fondo.capa.sinRed() {
+                    Text(Lengua.t("satelite-sin-red")).font(.caption)
+                        .padding(6).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 6)).padding(6)
+                }
+            }
             .onAppear { m.encuadrarSiHaceFalta(t) }
             .onReceive(NotificationCenter.default.publisher(for: Self.encuadrar)) { _ in m.encuadrar(t) }
         }
@@ -657,6 +929,16 @@ struct PlanoReplanteoIPad: View {
 
     private func pintar(_ c: inout GraphicsContext, _ t: CGSize) {
         let v = m.vista
+        // El satelite, debajo de todo, encajado al metro: el este y el norte
+        // del pixel (0, 0) y los metros de un pixel.
+        if m.satelite, let s = m.sistema, m.escala > 0, fondo.llegadas >= 0 {
+            let vs = VistaDeSatelite(
+                ancho: UInt32(max(t.width, 1)), alto: UInt32(max(t.height, 1)),
+                este0: m.centroE - Double(t.width / 2) / m.escala,
+                norte0: m.centroN + Double(t.height / 2) / m.escala,
+                metrosPorPixel: 1 / m.escala, sistema: s)
+            fondo.pintar(c, vista: vs, tam: t, velo: Color(uiColor: .secondarySystemBackground))
+        }
         if let paso = v.malla { malla(&c, t, paso: paso) }
         // Lo unido.
         if v.unidosEste.count >= 2 {
@@ -695,8 +977,9 @@ struct PlanoReplanteoIPad: View {
             guard q.x > -30, q.y > -30, q.x < t.width + 30, q.y < t.height + 30 else { continue }
             let r: CGFloat = 5.5
             let caja = CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)
-            let color: Color = p.nombre == v.estacion ? .primary : (p.nombre == v.atras ? .gray
-                : (p.tomado ? .blue : (p.hecho ? .green : .orange)))
+            let seVe = m.seVe(p.nombre)
+            let color: Color = (p.nombre == v.estacion ? .primary : (p.nombre == v.atras ? .gray
+                : (p.tomado ? .blue : (p.hecho ? .green : .orange)))).opacity(seVe ? 1 : 0.22)
             if p.nombre == v.estacion {
                 var tri = Path()
                 tri.move(to: CGPoint(x: q.x, y: q.y - 8))
@@ -715,10 +998,31 @@ struct PlanoReplanteoIPad: View {
             if p.nombre == v.elegido {
                 c.stroke(Path(ellipseIn: caja.insetBy(dx: -6, dy: -6)), with: .color(.accentColor), lineWidth: 2.5)
             }
-            if conNombres {
+            if conNombres, seVe {
                 c.draw(Text(p.nombre).font(.system(size: 11, weight: .medium)).foregroundColor(.primary),
                        at: CGPoint(x: q.x + 9, y: q.y - 9), anchor: .leading)
             }
+        }
+        // La seccion (o su inicio mientras se traza) y lo medido.
+        if let s = m.seccion, !m.trazandoSeccion {
+            var l = Path()
+            l.move(to: m.aPantalla(s.e0, s.n0, t))
+            l.addLine(to: m.aPantalla(s.e1, s.n1, t))
+            c.stroke(l, with: .color(.pink.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, dash: [8, 4]))
+        }
+        if let ini = m.inicioDeSeccion {
+            let q = m.aPantalla(ini.0, ini.1, t)
+            c.stroke(Path(ellipseIn: CGRect(x: q.x - 6, y: q.y - 6, width: 12, height: 12)), with: .color(.pink), lineWidth: 2)
+        }
+        if m.midiendo, !m.medidas.isEmpty {
+            var l = Path()
+            for (i, d) in m.medidas.enumerated() {
+                guard let a = m.puntos.first(where: { $0.nombre == d.desde }),
+                      let b = m.puntos.first(where: { $0.nombre == d.hasta }) else { continue }
+                if i == 0 { l.move(to: m.aPantalla(a.este, a.norte, t)) }
+                l.addLine(to: m.aPantalla(b.este, b.norte, t))
+            }
+            c.stroke(l, with: .color(.red), lineWidth: 2)
         }
         norte(&c, t)
         escalaGrafica(&c, t)

@@ -153,6 +153,9 @@ final class ChatAbierto: ObservableObject {
     @Published var compartiendo: CosasACompartir?
     /// Los que se van a borrar, mientras se pregunta.
     @Published var aBorrar: [String]?
+    /// **Borrar un contenedor con lo que contiene** (Windows e1059c25, Mac
+    /// b590ce9): una clase o un cuaderno se van con todo lo suyo.
+    @Published var planBorrar: PlanDeBorrar?
     private var turnoAviso = 0
 
     /// Saltar a un mensaje cargado (lo pone `VistaChat`).
@@ -489,6 +492,12 @@ final class ChatAbierto: ObservableObject {
     /// Pide confirmacion para borrar (la pregunta sale en `VistaChat`).
     func pedirBorrar(_ ids: [String]) {
         guard !ids.isEmpty else { return }
+        // Una clase o un cuaderno se van con todo lo que contienen: se
+        // pregunta con cuantos son y, si hay fotos, si se conservan.
+        if let plan = try? almacen.nucleo.planDeBorrar(chat: chat, ids: ids), plan.cuantos > 0 {
+            planBorrar = plan
+            return
+        }
         aBorrar = ids
     }
 }

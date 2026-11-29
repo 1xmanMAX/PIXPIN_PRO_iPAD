@@ -149,7 +149,18 @@ struct Ref {
 #[derive(Default)]
 pub struct ReferenciaDeLaVoz {
     dentro: Mutex<Ref>,
+    /// **Cuando estuvo de fiar el cancelador de eco** por ultima vez (ms
+    /// del mismo reloj, mas uno; 0: nunca). Lo apunta el oido
+    /// ([`super::eco::EcoEnElMicro`]) y lo mira la sesion para el margen tras
+    /// callar ([`super::espera_del_micro::margen`], Android `63e74e77`).
+    eco_de_fiar_en: std::sync::atomic::AtomicI64,
 }
+
+/// Lo que se puede desviar la hora de lo que suena de la que dice el
+/// reproductor antes de reanclarla ([`ReferenciaDeLaVoz::reanclar_por_posicion`]):
+/// menos, seria mover la referencia por el temblor del reloj (y el filtro
+/// del eco tendria que volver a aprender).
+pub const DESVIO_PARA_REANCLAR_MS: i64 = 25;
 
 const CONSERVAR_MS: i64 = 15_000;
 
@@ -243,6 +254,56 @@ impl ReferenciaDeLaVoz {
             }
         }
         alguno.then_some(salida)
+    }
+
+    /// **Si sono algo sin su PCM** entre `desde` y `hasta` (Android
+    /// `63e74e77`): su eco no se puede restar.
+    pub fn sin_pcm(&self, desde: i64, hasta: i64) -> bool {
+        self.d()
+            .tramos
+            .iter()
+            .any(|t| t.desde < hasta && t.fin() > desde && t.pcm.is_none())
+    }
+
+    /// **El reproductor dice por donde va** (`posicion_ms` de lo que suena
+    /// `id`, en `ahora`): si lo que suena se desvio mas de
+    /// [`DESVIO_PARA_REANCLAR_MS`] de la hora apuntada (lo que tarda en
+    /// arrancar el reproductor), se reancla. `true` si se movio.
+    pub fn reanclar_por_posicion(&self, id: u32, ahora: i64, posicion_ms: i64) -> bool {
+        if posicion_ms <= 0 {
+            return false;
+        }
+        let desde = ahora - posicion_ms;
+        let mut d = self.d();
+        match d
+            .tramos
+            .iter_mut()
+            .rev()
+            .find(|t| t.id == id && t.hasta == i64::MAX)
+        {
+            Some(t) if (t.desde - desde).abs() > DESVIO_PARA_REANCLAR_MS => {
+                t.desde = desde;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// El cancelador de eco esta de fiar en `ahora`.
+    pub fn eco_de_fiar(&self, ahora: i64) {
+        self.eco_de_fiar_en.store(
+            ahora.saturating_add(1),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
+    /// Si el cancelador de eco estuvo de fiar en los ultimos `ms` (a la hora
+    /// `ahora` del mismo reloj).
+    pub fn eco_de_fiar_hace(&self, ahora: i64, ms: i64) -> bool {
+        let en = self
+            .eco_de_fiar_en
+            .load(std::sync::atomic::Ordering::Relaxed);
+        en != 0 && ahora - (en - 1) <= ms
     }
 
     /// Lo que suena de verdad empezo en `desde` (el reproductor dice por

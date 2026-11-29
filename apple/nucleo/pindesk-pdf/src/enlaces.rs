@@ -192,51 +192,60 @@ fn lista_a_hoja(
     Some(Destino::Hoja { hoja, alto })
 }
 
-/// Los destinos con nombre, leidos una vez por hoja cuando hace falta.
+/// Los destinos con nombre ya buscados en esta hoja.
+///
+/// Se busca **cada nombre** bajando por el arbol con sus `/Limits` (estan
+/// ordenados), no leyendo el arbol entero: el manual de Intel tiene decenas
+/// de miles de destinos con nombre, y leerlos todos para el primer enlace de
+/// una hoja costaba dos segundos (medido) en el hilo que dibuja.
 #[derive(Default)]
 struct Nombres {
-    leidos: Option<HashMap<Vec<u8>, Vec<Valor>>>,
+    vistos: HashMap<Vec<u8>, Option<Vec<Valor>>>,
 }
 
 impl Nombres {
     fn buscar(&mut self, archivo: &Archivo, nombre: &[u8]) -> Option<Vec<Valor>> {
-        let tabla = self
-            .leidos
-            .get_or_insert_with(|| todos_los_nombres(archivo));
-        tabla.get(nombre).cloned()
+        if let Some(v) = self.vistos.get(nombre) {
+            return v.clone();
+        }
+        let v = buscar_nombre(archivo, nombre);
+        self.vistos.insert(nombre.to_vec(), v.clone());
+        v
     }
 }
 
-/// `/Dests` del catalogo (PDF 1.1) y el arbol `/Names /Dests` (1.2+),
-/// juntos: nombre -> lista del destino.
-fn todos_los_nombres(archivo: &Archivo) -> HashMap<Vec<u8>, Vec<Valor>> {
-    let mut salida = HashMap::new();
-    let Some(raiz) = archivo.raiz() else {
-        return salida;
-    };
-    let lista_de = |v: Valor| -> Option<Vec<Valor>> {
-        match v {
+/// La lista de un destino con nombre (`[...]` o `<< /D [...] >>`).
+fn lista_de(archivo: &Archivo, v: Valor) -> Option<Vec<Valor>> {
+    match v {
+        Valor::Lista(l) => Some(l),
+        Valor::Dicc(d) => match archivo.resolver(en(&d, b"D"))? {
             Valor::Lista(l) => Some(l),
-            Valor::Dicc(d) => match archivo.resolver(en(&d, b"D"))? {
-                Valor::Lista(l) => Some(l),
-                _ => None,
-            },
             _ => None,
-        }
-    };
-    if let Some(viejos) = archivo.dicc_de(en(&raiz, b"Dests")) {
-        for (k, v) in viejos {
-            if let Some(l) = archivo.resolver(Some(&v)).and_then(lista_de) {
-                salida.insert(k, l);
-            }
-        }
+        },
+        _ => None,
     }
-    let Some(arbol) = archivo
+}
+
+/// Un destino con nombre: en el arbol `/Names /Dests` (1.2+), que manda, o
+/// en `/Dests` del catalogo (PDF 1.1).
+fn buscar_nombre(archivo: &Archivo, nombre: &[u8]) -> Option<Vec<Valor>> {
+    let raiz = archivo.raiz()?;
+    if let Some(arbol) = archivo
         .dicc_de(en(&raiz, b"Names"))
         .and_then(|n| archivo.dicc_de(en(&n, b"Dests")))
-    else {
-        return salida;
-    };
+        && let Some(l) = en_el_arbol(archivo, arbol, nombre)
+    {
+        return Some(l);
+    }
+    let viejos = archivo.dicc_de(en(&raiz, b"Dests"))?;
+    archivo
+        .resolver(en(&viejos, nombre))
+        .and_then(|v| lista_de(archivo, v))
+}
+
+/// Baja por el arbol de nombres solo por las ramas cuyos `/Limits` pueden
+/// tener `nombre` (una rama sin `/Limits` se mira igual).
+fn en_el_arbol(archivo: &Archivo, arbol: Dicc, nombre: &[u8]) -> Option<Vec<Valor>> {
     // Sin recursion: una pila de nodos con su hondura.
     let mut pila = vec![(arbol, 0usize)];
     let mut vistos = 0usize;
@@ -248,20 +257,44 @@ fn todos_los_nombres(archivo: &Archivo) -> HashMap<Vec<u8>, Vec<Valor>> {
         if let Some(Valor::Lista(pares)) = archivo.resolver(en(&nodo, b"Names")) {
             for par in pares.chunks_exact(2) {
                 let Valor::Cadena(c) = &par[0] else { continue };
-                if let Some(l) = archivo.resolver(Some(&par[1])).and_then(lista_de) {
-                    salida.insert(crate::plano::bytes_de_cadena(c), l);
+                if crate::plano::bytes_de_cadena(c) == nombre
+                    && let Some(l) = archivo
+                        .resolver(Some(&par[1]))
+                        .and_then(|v| lista_de(archivo, v))
+                {
+                    return Some(l);
                 }
             }
         }
         if let Some(Valor::Lista(hijos)) = archivo.resolver(en(&nodo, b"Kids")) {
-            for h in hijos {
-                if let Some(d) = archivo.dicc_de(Some(&h)) {
+            for h in hijos.iter().rev() {
+                if let Some(d) = archivo.dicc_de(Some(h))
+                    && puede_tener(archivo, &d, nombre)
+                {
                     pila.push((d, hondo + 1));
                 }
             }
         }
     }
-    salida
+    None
+}
+
+/// Si `nombre` cae entre los `/Limits` de un nodo (sin limites que se
+/// entiendan, si).
+fn puede_tener(archivo: &Archivo, d: &Dicc, nombre: &[u8]) -> bool {
+    let Some(Valor::Lista(l)) = archivo.resolver(en(d, b"Limits")) else {
+        return true;
+    };
+    match (l.first(), l.get(1)) {
+        (Some(Valor::Cadena(a)), Some(Valor::Cadena(b))) => {
+            let (a, b) = (
+                crate::plano::bytes_de_cadena(a),
+                crate::plano::bytes_de_cadena(b),
+            );
+            a.as_slice() <= nombre && nombre <= b.as_slice()
+        }
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -363,5 +396,38 @@ mod pruebas {
             (c[2] - 0.1).abs() < 1e-6 && (c[3] - 0.1).abs() < 1e-6,
             "{c:?}"
         );
+    }
+
+    /// **Un nombre se busca bajando por los `/Limits`** del arbol, no
+    /// leyendolo entero: la rama cuyos limites no lo incluyen ni se mira.
+    #[test]
+    fn un_destino_con_nombre_se_busca_por_las_ramas_de_sus_limites() {
+        let b = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 6 0 R >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R 9 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Subtype /Link /Rect [0 0 10 10] /Dest (m-2) >>",
+            "<< /Kids [7 0 R 8 0 R] >>",
+            "<< /Limits [(a) (f)] /Names [(a) [3 0 R /Fit] (f) [3 0 R /Fit]] >>",
+            // La rama de la m a la z, con el destino bueno y uno fuera de sus limites.
+            "<< /Limits [(m) (z)] /Names [(m-2) [4 0 R /Fit] (b-falso) [4 0 R /Fit]] >>",
+            "<< /Subtype /Link /Rect [0 0 10 10] /Dest (b-falso) >>",
+        ]);
+        let e = de_la_hoja(&b, 0);
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert_eq!(
+            e[0].destino,
+            Destino::Hoja {
+                hoja: 1,
+                alto: None
+            }
+        );
+        // Caso negativo: `b-falso` esta escrito en la rama m-z, que por sus
+        // limites no puede tenerlo; y la a-f, que podria, no lo tiene.
+        let archivo = Archivo::leer(&b).unwrap();
+        assert!(buscar_nombre(&archivo, b"b-falso").is_none());
+        assert!(buscar_nombre(&archivo, b"a").is_some());
+        assert!(buscar_nombre(&archivo, b"zz").is_none());
     }
 }

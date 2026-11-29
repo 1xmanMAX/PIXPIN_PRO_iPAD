@@ -216,6 +216,7 @@ mod pruebas {
         assert!(desfiltrar(&[9, 0, 0, 0], 3, 3).is_none());
     }
 
+    #[cfg(windows)]
     #[test]
     fn el_png_escrito_lo_lee_windows_con_sus_colores_y_su_alfa() {
         let color = [255u8, 0, 0, 0, 0, 255];

@@ -59,6 +59,34 @@ impl Paso {
 /// Los pasos salen ordenados por clave para que dos aparatos calculen la
 /// misma lista en el mismo orden.
 pub fn plan(mio: &[Apunte], suyo: &[Apunte], base: &BTreeMap<String, String>) -> Vec<Paso> {
+    plan_con(mio, suyo, base, base, false)
+}
+
+/// [plan] con las reglas de los borrados con testigo (Android 0.245,
+/// `Diferencia.plan(mio, suyo, base, recuerdo, conTestigo)`,
+/// `docs/sincro-borrados.md` §2.2). Sin `con_testigo`, exactamente [plan].
+///
+/// **Como se sabe si se toco** lo vivo contra una marca de borrado:
+///
+/// 1. Si la marca trae su testigo ([Apunte::visto]) y lo vivo **es eso
+///    mismo**: sin tocar, se borra (haya algo acordado o no).
+/// 2. Si no, por lo acordado; y si lo acordado no vale esta vez (los dos no
+///    recuerdan lo mismo), por `recuerdo`, lo que este aparato apunto la
+///    ultima vez: lo vivo igual a eso tampoco se toco.
+/// 3. Si nada de eso lo demuestra, se queda lo vivo (y quien lo aplica deja
+///    un aviso a la vista).
+///
+/// Ademas, una marca de algo que este aparato nunca tuvo **se trae igual**
+/// (para pasarsela a un tercero que si lo tenga; las de antes de los
+/// codigos no), y un «para siempre» ([Apunte::fin]) pasa al lado que no lo
+/// sabe.
+pub fn plan_con(
+    mio: &[Apunte],
+    suyo: &[Apunte],
+    base: &BTreeMap<String, String>,
+    recuerdo: &BTreeMap<String, String>,
+    con_testigo: bool,
+) -> Vec<Paso> {
     let aqui = por_sena(con_marcas_viejas(mio, suyo));
     let alli = por_sena(con_marcas_viejas(suyo, mio));
     let mut senas: Vec<&String> = aqui.keys().chain(alli.keys()).collect();
@@ -75,7 +103,7 @@ pub fn plan(mio: &[Apunte], suyo: &[Apunte], base: &BTreeMap<String, String>) ->
             // nada que traerse: lo que el borro yo ni siquiera lo llegue a
             // tener.
             (None, Some(b)) => {
-                if !b.borrado {
+                if !b.borrado || (con_testigo && !b.sena.starts_with(MARCA_VIEJA)) {
                     pasos.push(Paso::Traer(sena.clone()));
                 }
             }
@@ -85,7 +113,15 @@ pub fn plan(mio: &[Apunte], suyo: &[Apunte], base: &BTreeMap<String, String>) ->
             (Some(_), None) => pasos.push(Paso::Mandar(sena.clone())),
             (Some(a), Some(b)) => {
                 if a.borrado && b.borrado {
-                    // De acuerdo en que no esta.
+                    // De acuerdo en que no esta. Un «para siempre» pasa al
+                    // que aun lo guarda en la papelera.
+                    if con_testigo && a.fin != b.fin {
+                        pasos.push(if b.fin {
+                            Paso::Traer(sena.clone())
+                        } else {
+                            Paso::Mandar(sena.clone())
+                        });
+                    }
                     continue;
                 }
                 if a.resumen == b.resumen && !a.borrado && !b.borrado {
@@ -98,11 +134,21 @@ pub fn plan(mio: &[Apunte], suyo: &[Apunte], base: &BTreeMap<String, String>) ->
                     .get(sena)
                     .or_else(|| a.alias.as_ref().and_then(|al| base.get(al)))
                     .or_else(|| b.alias.as_ref().and_then(|al| base.get(al)));
+                let recordado = if con_testigo {
+                    recuerdo
+                        .get(sena)
+                        .or_else(|| a.alias.as_ref().and_then(|al| recuerdo.get(al)))
+                        .or_else(|| b.alias.as_ref().and_then(|al| recuerdo.get(al)))
+                } else {
+                    None
+                };
                 pasos.push(que_hacer_con_los_dos(
                     sena,
                     a,
                     b,
                     acordado.map(String::as_str),
+                    recordado.map(String::as_str),
+                    con_testigo,
                 ));
             }
         }
@@ -110,14 +156,26 @@ pub fn plan(mio: &[Apunte], suyo: &[Apunte], base: &BTreeMap<String, String>) ->
     pasos
 }
 
-fn que_hacer_con_los_dos(sena: &str, a: &Apunte, b: &Apunte, base: Option<&str>) -> Paso {
+fn que_hacer_con_los_dos(
+    sena: &str,
+    a: &Apunte,
+    b: &Apunte,
+    base: Option<&str>,
+    recuerdo: Option<&str>,
+    con_testigo: bool,
+) -> Paso {
     let sena = sena.to_string();
     if a.borrado != b.borrado {
         let vivo_es_mio = b.borrado;
-        let vivo = if vivo_es_mio { a } else { b };
+        let (vivo, marca) = if vivo_es_mio { (a, b) } else { (b, a) };
         // Lo modificado gana a lo borrado. Sin base no se sabe si se toco:
-        // se conserva.
-        let tocado = base.is_none_or(|base| vivo.resumen != base);
+        // se conserva. Con testigo: lo vivo que es justo lo que se borro no
+        // se toco, haya base o no.
+        let tocado = if con_testigo {
+            !intacto(vivo, marca, base.or(recuerdo))
+        } else {
+            base.is_none_or(|base| vivo.resumen != base)
+        };
         return if tocado {
             if vivo_es_mio {
                 Paso::Mandar(sena)
@@ -142,6 +200,14 @@ fn que_hacer_con_los_dos(sena: &str, a: &Apunte, b: &Apunte, base: Option<&str>)
         (true, false) => Paso::Mandar(sena),
         _ => Paso::Fusionar(sena),
     }
+}
+
+/// **Lo vivo no se ha tocado desde que se borro en el otro lado**: es lo que
+/// la marca dice haber borrado ([Apunte::visto]), o es lo acordado
+/// (`Diferencia.intacto`).
+pub fn intacto(vivo: &Apunte, marca: &Apunte, acordado: Option<&str>) -> bool {
+    marca.visto.as_deref() == Some(vivo.resumen.as_str())
+        || acordado.is_some_and(|a| a == vivo.resumen)
 }
 
 /// `associateBy { it.sena }`: de dos apuntes con la misma sena se queda el
@@ -416,5 +482,358 @@ mod pruebas {
         let p = plan(&mio, &suyo, &sin_base());
         let senas: Vec<&str> = p.iter().map(Paso::sena).collect();
         assert_eq!(senas, vec!["2t", "9a"]);
+    }
+
+    // ---------------------------------------------- borrados con testigo
+    // Los vectores de `BorradosReglasTest` de Android 0.245, tal cual.
+
+    fn vivo(k: &str, resumen: &str) -> Apunte {
+        Apunte {
+            creado: 1,
+            tocado: 1,
+            ..ap(k, resumen)
+        }
+    }
+
+    fn marca(k: &str, visto: Option<&str>, fin: bool) -> Apunte {
+        Apunte {
+            creado: 2,
+            tocado: 2,
+            visto: visto.map(str::to_string),
+            fin,
+            ..borrado(k, crate::disco::BORRADO)
+        }
+    }
+
+    fn con(
+        mio: Option<Apunte>,
+        suyo: Option<Apunte>,
+        base: Option<&str>,
+        recuerdo: Option<&str>,
+        con_testigo: bool,
+    ) -> Vec<Paso> {
+        let mapa = |v: Option<&str>| -> BTreeMap<String, String> {
+            v.map(|v| ("m".to_string(), v.to_string()))
+                .into_iter()
+                .collect()
+        };
+        plan_con(
+            &mio.into_iter().collect::<Vec<_>>(),
+            &suyo.into_iter().collect::<Vec<_>>(),
+            &mapa(base),
+            &mapa(recuerdo),
+            con_testigo,
+        )
+    }
+
+    fn t(k: &str) -> Vec<Paso> {
+        vec![Paso::Traer(k.into())]
+    }
+
+    fn m(k: &str) -> Vec<Paso> {
+        vec![Paso::Mandar(k.into())]
+    }
+
+    #[test]
+    fn lo_vivo_que_es_justo_lo_que_se_borro_se_borra_aunque_no_haya_nada_acordado() {
+        let r1 = Some("r1");
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", r1, false)),
+                None,
+                None,
+                true
+            ),
+            t("m")
+        );
+        assert_eq!(
+            con(
+                Some(marca("m", r1, false)),
+                Some(vivo("m", "r1")),
+                None,
+                None,
+                true
+            ),
+            m("m")
+        );
+        // Antes: sin base ganaba siempre lo vivo.
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", r1, false)),
+                None,
+                None,
+                false
+            ),
+            m("m")
+        );
+        assert_eq!(
+            con(
+                Some(marca("m", r1, false)),
+                Some(vivo("m", "r1")),
+                None,
+                None,
+                false
+            ),
+            t("m")
+        );
+    }
+
+    #[test]
+    fn lo_vivo_distinto_de_lo_que_se_borro_gana_se_cambio_despues() {
+        let r1 = Some("r1");
+        assert_eq!(
+            con(
+                Some(vivo("m", "r2")),
+                Some(marca("m", r1, false)),
+                None,
+                None,
+                true
+            ),
+            m("m")
+        );
+        assert_eq!(
+            con(
+                Some(marca("m", r1, false)),
+                Some(vivo("m", "r2")),
+                None,
+                None,
+                true
+            ),
+            t("m")
+        );
+        assert_eq!(
+            con(
+                Some(vivo("m", "r2")),
+                Some(marca("m", r1, false)),
+                r1,
+                r1,
+                true
+            ),
+            m("m")
+        );
+    }
+
+    #[test]
+    fn quien_borro_lo_habia_cambiado_justo_antes_lo_acordado_dice_que_el_otro_no_lo_toco() {
+        let r2 = Some("r2");
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", r2, false)),
+                Some("r1"),
+                Some("r1"),
+                true
+            ),
+            t("m")
+        );
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", r2, false)),
+                None,
+                None,
+                true
+            ),
+            m("m")
+        );
+    }
+
+    #[test]
+    fn si_lo_acordado_no_vale_esta_vez_sirve_lo_que_yo_recuerdo() {
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", None, false)),
+                None,
+                Some("r1"),
+                true
+            ),
+            t("m")
+        );
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", None, false)),
+                None,
+                None,
+                true
+            ),
+            m("m")
+        );
+    }
+
+    #[test]
+    fn una_marca_sin_testigo_se_decide_por_lo_acordado_como_siempre() {
+        let b = Some("r1");
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1")),
+                Some(marca("m", None, false)),
+                b,
+                b,
+                true
+            ),
+            t("m")
+        );
+        assert_eq!(
+            con(
+                Some(vivo("m", "r2")),
+                Some(marca("m", None, false)),
+                b,
+                b,
+                true
+            ),
+            m("m")
+        );
+        // Restaurado de la papelera: lo acordado era «borrado» y lo vivo es
+        // otra cosa → vuelve.
+        let bo = Some(crate::disco::BORRADO);
+        assert_eq!(
+            con(
+                Some(vivo("m", "r1+devuelto")),
+                Some(marca("m", None, false)),
+                bo,
+                bo,
+                true
+            ),
+            m("m")
+        );
+    }
+
+    #[test]
+    fn una_marca_de_algo_que_nunca_tuve_se_trae_para_pasarla_y_las_de_antes_de_los_codigos_no() {
+        assert_eq!(
+            con(None, Some(marca("m", Some("r1"), false)), None, None, true),
+            t("m")
+        );
+        assert!(con(None, Some(marca("m", Some("r1"), false)), None, None, false).is_empty());
+        let vieja = Apunte {
+            alias: Some("47a".into()),
+            ..borrado(&format!("{MARCA_VIEJA}47a"), crate::disco::BORRADO)
+        };
+        assert!(plan_con(&[], &[vieja], &sin_base(), &sin_base(), true).is_empty());
+        assert_eq!(
+            con(Some(marca("m", None, false)), None, None, None, true),
+            m("m")
+        );
+    }
+
+    #[test]
+    fn borrado_para_siempre_pasa_al_que_aun_lo_guarda() {
+        assert_eq!(
+            con(
+                Some(marca("m", None, false)),
+                Some(marca("m", None, true)),
+                None,
+                None,
+                true
+            ),
+            t("m")
+        );
+        assert_eq!(
+            con(
+                Some(marca("m", None, true)),
+                Some(marca("m", None, false)),
+                None,
+                None,
+                true
+            ),
+            m("m")
+        );
+        assert!(
+            con(
+                Some(marca("m", None, true)),
+                Some(marca("m", None, true)),
+                None,
+                None,
+                true
+            )
+            .is_empty()
+        );
+        assert!(
+            con(
+                Some(marca("m", None, false)),
+                Some(marca("m", None, false)),
+                None,
+                None,
+                true
+            )
+            .is_empty()
+        );
+        assert!(
+            con(
+                Some(marca("m", None, false)),
+                Some(marca("m", None, true)),
+                None,
+                None,
+                false
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn sin_testigo_el_plan_es_el_de_siempre() {
+        let mios = [
+            vivo("a", "1"),
+            vivo("b", "2"),
+            marca("c", None, false),
+            vivo("d", "4"),
+        ];
+        let suyos = [
+            vivo("a", "1"),
+            marca("b", None, false),
+            vivo("c", "3"),
+            vivo("e", "5"),
+        ];
+        let b = base(&[("a", "1"), ("b", "2"), ("c", "x")]);
+        assert_eq!(
+            plan(&mios, &suyos, &b),
+            vec![
+                Paso::Traer("b".into()),
+                Paso::Traer("c".into()),
+                Paso::Mandar("d".into()),
+                Paso::Traer("e".into())
+            ]
+        );
+        assert_eq!(
+            plan(&mios, &suyos, &b),
+            plan_con(&mios, &suyos, &b, &b, true)
+        );
+    }
+
+    #[test]
+    fn la_misma_lapida_se_reconoce_pase_por_donde_pase() {
+        use crate::mensajes::LapidaDeChat;
+        let l = LapidaDeChat {
+            chat: "p".into(),
+            cuando: 100,
+            aparato: "a".into(),
+            id: Some("a:100".into()),
+            ..Default::default()
+        };
+        assert!(l.es_la_misma(&LapidaDeChat {
+            cuando: 250,
+            ..l.clone()
+        }));
+        assert!(!l.es_la_misma(&LapidaDeChat {
+            id: Some("a:300".into()),
+            ..l.clone()
+        }));
+        let vieja = LapidaDeChat {
+            chat: "p".into(),
+            cuando: 100,
+            ..Default::default()
+        };
+        assert!(vieja.es_la_misma(&LapidaDeChat {
+            aparato: "x".into(),
+            ..vieja.clone()
+        }));
+        assert!(!vieja.es_la_misma(&LapidaDeChat {
+            chat: "q".into(),
+            ..vieja.clone()
+        }));
     }
 }

@@ -200,8 +200,8 @@ pub struct Estado {
     /// El formato puesto, por su posicion en `Compartible::formatos`.
     pub formato: usize,
     pub marcadas: BTreeSet<String>,
-    /// La primera fila de la lista que se ve (la lista se corre con la
-    /// rueda).
+    /// La primera ficha de la tira de paginas que se ve (la tira se corre
+    /// con la rueda y con sus flechas).
     pub primera_fila: usize,
     /// Los formatos (por su posicion) cuyo interruptor se quito.
     pub apagados: BTreeSet<usize>,
@@ -334,9 +334,10 @@ impl Estado {
         self.marcadas.clear();
     }
 
-    /// Corre la lista `filas` hacia abajo (negativo, arriba), sin pasarse.
+    /// Corre la tira de paginas `filas` fichas hacia la derecha (negativo,
+    /// a la izquierda), sin pasarse: la ultima ficha queda pegada al final.
     pub fn correr(&mut self, c: &Compartible, filas: i32) {
-        let tope = c.paginas.len().saturating_sub(FILAS_VISIBLES);
+        let tope = primera_maxima(c);
         let nueva = self.primera_fila as i64 + filas as i64;
         self.primera_fila = nueva.clamp(0, tope as i64) as usize;
     }
@@ -389,6 +390,8 @@ pub enum Destino {
     Ninguna,
     Salida(Salida),
     Interruptor,
+    /// Una flecha de la tira de paginas: `-1` atras, `1` adelante.
+    Correr(i32),
 }
 
 // Medidas en pixeles logicos, las del movil donde las hay (dp).
@@ -399,11 +402,22 @@ pub const CABECERA: f32 = 56.0;
 pub const ANCHO_FORMATO: f32 = 78.0;
 pub const DIAMETRO: f32 = 56.0;
 pub const ALTO_FORMATOS: f32 = 104.0;
-pub const ALTO_TITULO_PAGINAS: f32 = 40.0;
-pub const ALTO_FILA: f32 = 40.0;
-/// Las filas que se ven a la vez; el resto, con la rueda. Las del
-/// `heightIn(max = 280.dp)` del movil.
-pub const FILAS_VISIBLES: usize = 7;
+/// **La franja de las paginas** (22-nov-2026): una linea con el rotulo,
+/// «Todas» y «Ninguna», y debajo una tira de fichas que se corre de lado.
+/// Antes era una lista de hasta siete filas y la hoja de un PDF crecia
+/// 320 puntos; el usuario la queria del tamano de la del Excel, y la misma
+/// en toda la app. La franja esta siempre (sin paginas que elegir dice que
+/// va entero), para que todas las hojas midan lo mismo.
+pub const ALTO_TITULO_PAGINAS: f32 = 32.0;
+pub const ALTO_FICHA: f32 = 32.0;
+pub const ALTO_PAGINAS: f32 = ALTO_TITULO_PAGINAS + ALTO_FICHA + 12.0;
+/// Las fichas: su ancho sale del nombre (estimado, la logica no mide
+/// letras), entre estos dos.
+pub const ANCHO_FICHA_MINIMO: f32 = 64.0;
+pub const ANCHO_FICHA_MAXIMO: f32 = 176.0;
+pub const HUECO_FICHA: f32 = 6.0;
+/// Las flechas de los lados de la tira, cuando no caben todas.
+pub const ANCHO_FLECHA: f32 = 28.0;
 pub const ALTO_PIE: f32 = 68.0;
 const ANCHO_BOTON_PRINCIPAL: f32 = 124.0;
 const ANCHO_BOTON: f32 = 112.0;
@@ -420,13 +434,17 @@ pub struct Disposicion {
     pub titulo: Caja,
     /// `(formato, caja del redondel, caja del nombre)`, solo los visibles.
     pub formatos: Vec<(usize, Caja, Caja)>,
-    /// La franja de las paginas, si hay mas de una.
+    /// La franja de las paginas (siempre esta: sin paginas, dice que va
+    /// entero).
     pub paginas: Option<Caja>,
     pub rotulo_paginas: Caja,
     pub todas: Option<Caja>,
     pub ninguna: Option<Caja>,
-    /// `(clave, fila)` de las filas que se ven.
+    /// `(clave, ficha)` de las fichas de la tira que se ven.
     pub filas: Vec<(String, Caja)>,
+    /// Las flechas de la tira, si no caben todas: `(caja, se puede)`.
+    pub anterior: Option<(Caja, bool)>,
+    pub siguiente: Option<(Caja, bool)>,
     /// Donde se escribe el peso.
     pub peso: Caja,
     /// El interruptor del formato puesto, si lo tiene: encima del peso.
@@ -439,16 +457,82 @@ pub fn con_paginas(c: &Compartible) -> bool {
     c.paginas.len() > 1
 }
 
-/// **El tamano de la ventana**, en pixeles: no cambia al cambiar de formato
-/// para que la hoja no de saltos. La franja de paginas se reserva si alguna
-/// vez hace falta.
+/// **El tamano de la ventana**, en pixeles: el mismo en toda la app (el de
+/// la hoja del Excel, 22-nov-2026) y no cambia al cambiar de formato, para
+/// que la hoja no de saltos. Solo se ensancha si hay tantos formatos que no
+/// caben en fila.
 pub fn tamano(c: &Compartible, escala: f32) -> (f32, f32) {
-    let ancho = ANCHO_MINIMO.max(c.formatos.len() as f32 * ANCHO_FORMATO + 2.0 * MARGEN);
-    let mut alto = CABECERA + ALTO_FORMATOS + ALTO_PIE;
-    if con_paginas(c) {
-        alto += ALTO_TITULO_PAGINAS + ALTO_FILA * c.paginas.len().min(FILAS_VISIBLES) as f32;
-    }
+    tamano_con(c.formatos.len(), escala)
+}
+
+/// [`tamano`] con `formatos` formatos: con cero, el de la hoja mientras se
+/// prepara lo que se comparte (se abre en el acto, antes de saberlo).
+pub fn tamano_con(formatos: usize, escala: f32) -> (f32, f32) {
+    let (ancho, alto) = tamano_logico(formatos);
     (ancho * escala, alto * escala)
+}
+
+fn tamano_logico(formatos: usize) -> (f32, f32) {
+    let ancho = ANCHO_MINIMO.max(formatos as f32 * ANCHO_FORMATO + 2.0 * MARGEN);
+    (ancho, CABECERA + ALTO_FORMATOS + ALTO_PAGINAS + ALTO_PIE)
+}
+
+/// El ancho de la ficha de una pagina, en puntos: estimado por sus letras,
+/// con sitio para la marca.
+pub fn ancho_ficha(p: &Pagina) -> f32 {
+    let letras = p.nombre.chars().count() as f32;
+    (letras * 7.0 + 40.0).clamp(ANCHO_FICHA_MINIMO, ANCHO_FICHA_MAXIMO)
+}
+
+/// El sitio de la tira, en puntos: lo que deja el margen y, si no caben
+/// todas, las dos flechas.
+fn sitio_de_la_tira(c: &Compartible) -> (f32, bool) {
+    let (ancho, _) = tamano_logico(c.formatos.len());
+    let todo = ancho - 2.0 * MARGEN;
+    let total: f32 = c
+        .paginas
+        .iter()
+        .map(|p| ancho_ficha(p) + HUECO_FICHA)
+        .sum::<f32>()
+        - HUECO_FICHA;
+    if total <= todo {
+        (todo, false)
+    } else {
+        (todo - 2.0 * (ANCHO_FLECHA + HUECO_FICHA), true)
+    }
+}
+
+/// La primera ficha mas a la derecha a la que se puede correr: desde ella
+/// caben todas las que quedan.
+fn primera_maxima(c: &Compartible) -> usize {
+    let (sitio, _) = sitio_de_la_tira(c);
+    let mut usado = 0.0;
+    let mut primera = c.paginas.len();
+    for (i, p) in c.paginas.iter().enumerate().rev() {
+        let w = ancho_ficha(p) + if usado > 0.0 { HUECO_FICHA } else { 0.0 };
+        if usado + w > sitio {
+            break;
+        }
+        usado += w;
+        primera = i;
+    }
+    primera.min(c.paginas.len().saturating_sub(1))
+}
+
+/// Cuantas fichas caben desde `desde` (al menos una).
+pub fn fichas_que_caben(c: &Compartible, desde: usize) -> usize {
+    let (sitio, _) = sitio_de_la_tira(c);
+    let mut usado = 0.0;
+    let mut n = 0;
+    for p in c.paginas.iter().skip(desde) {
+        let w = ancho_ficha(p) + if n > 0 { HUECO_FICHA } else { 0.0 };
+        if usado + w > sitio && n > 0 {
+            break;
+        }
+        usado += w;
+        n += 1;
+    }
+    n
 }
 
 /// **Coloca la hoja** para ese estado.
@@ -493,62 +577,79 @@ pub fn disponer(c: &Compartible, e: &Estado, escala: f32) -> Disposicion {
         })
         .collect();
 
-    // Las paginas.
+    // Las paginas: el rotulo con «Todas» y «Ninguna», y la tira.
     let mut y = y0 + ALTO_FORMATOS * k;
-    let mut paginas = None;
     let mut todas = None;
     let mut ninguna = None;
     let mut filas = Vec::new();
-    let mut rotulo_paginas = Caja::default();
+    let mut anterior = None;
+    let mut siguiente = None;
+    let franja = Caja {
+        x: 0.0,
+        y,
+        ancho,
+        alto: ALTO_PAGINAS * k,
+    };
+    let paginas = Some(franja);
+    let rotulo_paginas = Caja {
+        x: MARGEN * k,
+        y,
+        ancho: ancho - 2.0 * MARGEN * k,
+        alto: ALTO_TITULO_PAGINAS * k,
+    };
     if con_paginas(c) {
-        let visibles = c.paginas.len().min(FILAS_VISIBLES);
-        let franja = Caja {
-            x: 0.0,
-            y,
-            ancho,
-            alto: (ALTO_TITULO_PAGINAS + ALTO_FILA * visibles as f32) * k,
-        };
-        paginas = Some(franja);
-        rotulo_paginas = Caja {
-            x: MARGEN * k,
-            y,
-            ancho: ancho - 2.0 * MARGEN * k,
-            alto: ALTO_TITULO_PAGINAS * k,
-        };
         let con_lista = e.formato(c).is_some_and(|f| f.cuantas != Cuantas::Ninguna);
         if e.formato(c).is_some_and(|f| f.cuantas == Cuantas::Varias) {
             let w = 84.0 * k;
             ninguna = Some(Caja {
                 x: ancho - MARGEN * k - w,
-                y: y + 4.0 * k,
+                y: y + 2.0 * k,
                 ancho: w,
-                alto: 32.0 * k,
+                alto: 28.0 * k,
             });
             todas = Some(Caja {
                 x: ancho - MARGEN * k - 2.0 * w,
-                y: y + 4.0 * k,
+                y: y + 2.0 * k,
                 ancho: w,
-                alto: 32.0 * k,
+                alto: 28.0 * k,
             });
         }
         if con_lista {
-            let mut fy = y + ALTO_TITULO_PAGINAS * k;
-            let desde = e.primera_fila.min(c.paginas.len().saturating_sub(visibles));
-            for p in c.paginas.iter().skip(desde).take(visibles) {
+            let fy = y + (ALTO_TITULO_PAGINAS + 4.0) * k;
+            let (_, con_flechas) = sitio_de_la_tira(c);
+            let desde = e.primera_fila.min(primera_maxima(c));
+            let cuantas = fichas_que_caben(c, desde);
+            let mut fx = MARGEN * k;
+            if con_flechas {
+                let flecha = |x: f32| Caja {
+                    x,
+                    y: fy,
+                    ancho: ANCHO_FLECHA * k,
+                    alto: ALTO_FICHA * k,
+                };
+                anterior = Some((flecha(fx), desde > 0));
+                siguiente = Some((
+                    flecha(ancho - (MARGEN + ANCHO_FLECHA) * k),
+                    desde + cuantas < c.paginas.len(),
+                ));
+                fx += (ANCHO_FLECHA + HUECO_FICHA) * k;
+            }
+            for p in c.paginas.iter().skip(desde).take(cuantas) {
+                let w = ancho_ficha(p) * k;
                 filas.push((
                     p.clave.clone(),
                     Caja {
-                        x: 0.0,
+                        x: fx,
                         y: fy,
-                        ancho,
-                        alto: ALTO_FILA * k,
+                        ancho: w,
+                        alto: ALTO_FICHA * k,
                     },
                 ));
-                fy += ALTO_FILA * k;
+                fx += w + HUECO_FICHA * k;
             }
         }
-        y += franja.alto;
     }
+    y += franja.alto;
 
     // El pie: el peso a la izquierda y las salidas a la derecha, la
     // principal la ultima, que es donde se busca en Windows.
@@ -606,6 +707,8 @@ pub fn disponer(c: &Compartible, e: &Estado, escala: f32) -> Disposicion {
         todas,
         ninguna,
         filas,
+        anterior,
+        siguiente,
         peso,
         interruptor,
         salidas,
@@ -631,6 +734,13 @@ pub fn destino_en(d: &Disposicion, x: f32, y: f32) -> Destino {
     for (clave, fila) in &d.filas {
         if fila.contiene(x, y) {
             return Destino::Pagina(clave.clone());
+        }
+    }
+    for (flecha, paso) in [(d.anterior, -1), (d.siguiente, 1)] {
+        if let Some((caja, true)) = flecha
+            && caja.contiene(x, y)
+        {
+            return Destino::Correr(paso);
         }
     }
     for (s, caja) in &d.salidas {
@@ -882,7 +992,55 @@ mod pruebas {
         e.correr(&c, -3);
         assert_eq!(e.primera_fila, 0);
         e.correr(&c, 100);
-        assert_eq!(e.primera_fila, 20 - FILAS_VISIBLES);
+        let tope = e.primera_fila;
+        assert!(tope > 0 && tope < 20);
+        // Desde el tope caben todas las que quedan, y desde antes no.
+        assert_eq!(tope + fichas_que_caben(&c, tope), 20);
+        assert!(tope - 1 + fichas_que_caben(&c, tope - 1) < 20);
+    }
+
+    #[test]
+    fn la_hoja_mide_lo_mismo_con_una_pagina_que_con_cuarenta() {
+        // La del Excel (sin paginas que elegir) y la de un PDF largo.
+        let una = tamano(&compartible(1), 1.25);
+        let muchas = tamano(&compartible(40), 1.25);
+        assert_eq!(una, muchas);
+        // Y la de mientras se prepara, tambien.
+        assert_eq!(tamano_con(0, 1.25), una);
+        // Caso negativo: con mas formatos de los que caben, se ensancha, pero
+        // no crece hacia arriba.
+        let mut c = compartible(3);
+        let f = c.formatos[0].clone();
+        c.formatos.extend(std::iter::repeat_n(f, 10));
+        let ancha = tamano(&c, 1.25);
+        assert!(ancha.0 > una.0);
+        assert_eq!(ancha.1, una.1);
+    }
+
+    #[test]
+    fn las_flechas_de_la_tira_corren_y_no_se_pasan() {
+        let c = compartible(30);
+        let mut e = Estado::nuevo(&c);
+        e.elegir_formato(&c, 1);
+        let d = disponer(&c, &e, 1.0);
+        let (atras, se_puede) = d.anterior.expect("no caben todas: hay flechas");
+        assert!(!se_puede, "al principio no se va atras");
+        let centro = |k: Caja| (k.x + k.ancho / 2.0, k.y + k.alto / 2.0);
+        let (x, y) = centro(atras);
+        assert_eq!(destino_en(&d, x, y), Destino::Nada);
+        let (adelante, se_puede) = d.siguiente.unwrap();
+        assert!(se_puede);
+        let (x, y) = centro(adelante);
+        assert_eq!(destino_en(&d, x, y), Destino::Correr(1));
+        // Las fichas no pisan las flechas ni se salen.
+        for (_, f) in &d.filas {
+            assert!(f.x >= atras.x + atras.ancho && f.x + f.ancho <= adelante.x);
+        }
+        // Con pocas paginas no hay flechas.
+        let c = compartible(3);
+        let d = disponer(&c, &Estado::nuevo(&c), 1.0);
+        assert!(d.anterior.is_none() && d.siguiente.is_none());
+        assert_eq!(d.filas.len(), 3, "caben las tres");
     }
 
     #[test]
@@ -918,12 +1076,15 @@ mod pruebas {
     }
 
     #[test]
-    fn con_una_sola_pagina_no_hay_franja_de_paginas() {
+    fn con_una_sola_pagina_no_hay_fichas_y_la_hoja_mide_lo_mismo() {
         let c = compartible(1);
         let e = Estado::nuevo(&c);
         let d = disponer(&c, &e, 1.0);
-        assert!(d.paginas.is_none() && d.filas.is_empty());
-        assert_eq!(tamano(&c, 1.0).1, CABECERA + ALTO_FORMATOS + ALTO_PIE);
+        assert!(d.filas.is_empty() && d.todas.is_none());
+        assert_eq!(
+            tamano(&c, 1.0).1,
+            CABECERA + ALTO_FORMATOS + ALTO_PAGINAS + ALTO_PIE
+        );
     }
 
     #[test]

@@ -18,13 +18,22 @@
 //! Lo que se le dice al modelo va en español, como en el resto del asistente.
 
 pub mod app;
+pub mod bitacora;
 pub mod busqueda_tolerante;
+/// Los conectores (servidores MCP) del agente (Android `751dab1a`).
+pub mod conectores;
+/// La correccion final de lo oido con el modelo (Android `24ca7223`).
+pub mod correccion_de_lo_oido;
 pub mod ejecutar;
 pub mod fonetico;
 pub mod intenciones;
+pub mod intenciones_de_mas;
 pub mod nombres;
+/// Las palabras que el usuario le ensena a la voz (Android `24ca7223`).
+pub mod palabras_del_usuario;
 pub mod planificador;
 pub mod registro;
+pub mod respuesta_corta;
 pub mod texto;
 pub mod vista_precisa;
 pub mod vocabulario;
@@ -33,7 +42,9 @@ pub use app::{
     App, Archivo, Chat, Clase, DeCerca, Imagen, Mirada, Pantalla, Peticion, Seccion, Ventana,
 };
 pub use ejecutar::{Agente, Hallado, Hecho, Pildora};
-pub use planificador::{Final, Llamada, Mensaje, Modelo, Motivo, Opciones, Paso, Respuesta, Rol};
+pub use planificador::{
+    Final, Hecha, Llamada, Mensaje, Modelo, Motivo, Opciones, Paso, Respuesta, Rol,
+};
 pub use registro::{Bloqueo, Herramienta};
 
 /// **Lo que se le dice al usuario**: una clave del catalogo de idioma y sus
@@ -121,5 +132,8 @@ pub const CLAVES: &[&str] = &[
     "agente-preg-cerrar-pines",
     "agente-preg-enviar-movil",
     "agente-preg-borrar-captura",
+    "agente-preg-conector",
+    "agente-preg-conector-borra",
+    "agente-preg-conector-no-dice",
     "agente-mirando",
 ];

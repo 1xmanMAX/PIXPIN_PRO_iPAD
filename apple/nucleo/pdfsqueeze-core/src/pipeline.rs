@@ -67,21 +67,33 @@ pub fn compress_with(
     let effort = Effort {
         zopfli_iterations: opts.zopfli_iterations,
         zopfli_max_bytes: opts.zopfli_max_bytes,
+        level: 9,
     };
+    let t = Instant::now();
     let (mut doc, load_note) = load_lenient(input)?;
     if doc.is_encrypted() {
         return Err(Error::Encrypted);
     }
-    let original = doc.clone();
     let mut report = Report {
         input_bytes: input.len() as u64,
         pages: doc.get_pages().len() as u32,
         profile: format!("{:?}", opts.profile).to_lowercase(),
         ..Default::default()
     };
-    let before = analyze::analyze(&doc, input.len() as u64);
+    // What verification compares, read before anything changes: no second
+    // copy of the document is kept.
+    let (before, expected) = rayon::join(
+        || analyze::analyze(&doc, input.len() as u64),
+        || opts.verify.then(|| crate::verify::expect(&doc)),
+    );
     report.budget_before = before.budget.clone();
     report.warnings.extend(load_note);
+    report.stages.push(StageStat {
+        name: "load".into(),
+        detail: format!("{} objects", doc.objects.len()),
+        bytes_saved: 0,
+        elapsed_ms: t.elapsed().as_millis(),
+    });
 
     // ---- lossless structure pass -----------------------------------------
     tick(3, "cleanup")?;
@@ -128,7 +140,7 @@ pub fn compress_with(
     let t = Instant::now();
     let placements = placement::scan(&doc);
     let mut smask_ids: HashSet<ObjectId> = HashSet::new();
-    let mut image_ids: Vec<ObjectId> = Vec::new();
+    let mut image_ids: Vec<(ObjectId, u64)> = Vec::new();
     for (&id, obj) in &doc.objects {
         if let Object::Stream(s) = obj {
             if s.dict
@@ -137,38 +149,35 @@ pub fn compress_with(
                 .unwrap_or(b"")
                 == b"Image"
             {
-                image_ids.push(id);
+                image_ids.push((id, s.content.len() as u64));
                 if let Ok(r) = s.dict.get(b"SMask").and_then(Object::as_reference) {
                     smask_ids.insert(r);
                 }
             }
         }
     }
+    // Largest first, handed out one at a time: a 300-dpi scan picked up last
+    // would otherwise run alone on one core while the others sit idle.
+    image_ids.sort_by_key(|&(id, len)| (std::cmp::Reverse(len), id));
     let doc_ref = &doc;
     // Progress inside the parallel section: weight images by their size.
-    let total_img_bytes: u64 = image_ids
-        .iter()
-        .map(|id| match doc_ref.get_object(*id) {
-            Ok(Object::Stream(s)) => s.content.len() as u64,
-            _ => 0,
-        })
-        .sum::<u64>()
-        .max(1);
+    let total_img_bytes: u64 = image_ids.iter().map(|&(_, len)| len).sum::<u64>().max(1);
     let done_bytes = std::sync::atomic::AtomicU64::new(0);
     let done_count = std::sync::atomic::AtomicU32::new(0);
     let cancelled = std::sync::atomic::AtomicBool::new(false);
     let images_total = image_ids.len() as u32;
+    let threads = rayon::current_num_threads();
     let results: Vec<(ObjectId, Decision, ImageDecision)> = image_ids
         .par_iter()
-        .map(|&id| {
+        .with_max_len(1)
+        .map(|&(id, bytes)| {
             if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
                 return (id, Decision::Keep, ImageDecision::default());
             }
-            let r = process_one(doc_ref, id, opts, effort, &placements, &smask_ids);
-            let bytes = match doc_ref.get_object(id) {
-                Ok(Object::Stream(s)) => s.content.len() as u64,
-                _ => 0,
-            };
+            // Fewer images left than threads: each image may use the rest.
+            let in_flight = images_total - done_count.load(std::sync::atomic::Ordering::Relaxed);
+            let spare = (in_flight as usize) < threads;
+            let r = process_one(doc_ref, id, opts, effort, &placements, &smask_ids, spare);
             let db = done_bytes.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed) + bytes;
             let dc = done_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             let percent = 15 + (70.0 * db as f64 / total_img_bytes as f64) as u8;
@@ -188,6 +197,9 @@ pub fn compress_with(
     }
     let mut img_saved = 0i64;
     let mut replaced = 0;
+    // Bytes of every image stream written here: the only ones verification
+    // has to decode again.
+    let mut written: HashSet<(usize, u64)> = HashSet::new();
     for (id, decision, dec) in results {
         match decision {
             Decision::Keep => {
@@ -198,10 +210,14 @@ pub fn compress_with(
                 }
             }
             Decision::Replace(enc) => {
-                apply_encoded(&mut doc, id, &enc);
+                written.insert(crate::verify::content_key(&enc.data));
+                apply_encoded(&mut doc, id, enc);
                 replaced += 1;
             }
             Decision::Mrc(layers, kind) => {
+                for l in [&layers.mask, &layers.fg, &layers.bg] {
+                    written.insert(crate::verify::content_key(&l.data));
+                }
                 mrc::apply(&mut doc, id, &layers, kind);
                 replaced += 1;
             }
@@ -211,6 +227,7 @@ pub fn compress_with(
             report.images.push(dec);
         }
     }
+    report.images.sort_by_key(|d| d.object);
     report.stages.push(StageStat {
         name: "images".into(),
         detail: format!("{replaced}/{} images re-encoded", image_ids.len()),
@@ -227,9 +244,10 @@ pub fn compress_with(
         &WriteOptions {
             object_streams: opts.object_streams,
             effort,
-            objstm_chunk: 200,
+            objstm_chunk: 2000,
         },
     );
+    drop(doc);
     report.stages.push(StageStat {
         name: "serialize".into(),
         detail: format!("object streams={}, xref stream", opts.object_streams),
@@ -237,11 +255,15 @@ pub fn compress_with(
         elapsed_ms: t.elapsed().as_millis(),
     });
 
-    if opts.verify {
+    let mut after_doc = None;
+    if let Some(expected) = &expected {
         tick(94, "verify")?;
         let t = Instant::now();
-        match crate::verify::verify(&original, &out) {
-            Ok(()) => report.verified = true,
+        match crate::verify::check(expected, &out, &written) {
+            Ok(d) => {
+                report.verified = true;
+                after_doc = Some(d);
+            }
             Err(e) => {
                 report
                     .warnings
@@ -269,7 +291,8 @@ pub fn compress_with(
         report.returned_original = true;
     }
     if !report.returned_original {
-        if let Ok(after_doc) = Document::load_mem(&out) {
+        let parsed = after_doc.or_else(|| Document::load_mem(&out).ok());
+        if let Some(after_doc) = parsed {
             report.budget_after = analyze::analyze(&after_doc, out.len() as u64).budget;
         }
     } else {
@@ -296,9 +319,18 @@ fn process_one(
     effort: Effort,
     placements: &std::collections::HashMap<ObjectId, placement::Placement>,
     smask_ids: &HashSet<ObjectId>,
+    spare_threads: bool,
 ) -> (ObjectId, Decision, ImageDecision) {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        process_image(doc_ref, id, opts, effort, placements, smask_ids)
+        process_image(
+            doc_ref,
+            id,
+            opts,
+            effort,
+            placements,
+            smask_ids,
+            spare_threads,
+        )
     })) {
         Ok(r) => r,
         Err(_) => {
@@ -318,7 +350,7 @@ fn process_one(
     }
 }
 
-fn apply_encoded(doc: &mut Document, id: ObjectId, enc: &crate::images::encode::Encoded) {
+fn apply_encoded(doc: &mut Document, id: ObjectId, enc: crate::images::encode::Encoded) {
     if let Some(Object::Stream(s)) = doc.objects.get_mut(&id) {
         s.dict.set("Width", enc.width as i64);
         s.dict.set("Height", enc.height as i64);
@@ -355,7 +387,7 @@ fn apply_encoded(doc: &mut Document, id: ObjectId, enc: &crate::images::encode::
         if let Some(p) = &enc.decode_parms {
             s.dict.set("DecodeParms", Object::Dictionary(p.clone()));
         }
-        s.set_content(enc.data.clone());
+        s.set_content(enc.data);
     }
 }
 
@@ -397,6 +429,7 @@ fn process_image(
     effort: Effort,
     placements: &std::collections::HashMap<ObjectId, placement::Placement>,
     smask_ids: &HashSet<ObjectId>,
+    spare_threads: bool,
 ) -> (ObjectId, Decision, ImageDecision) {
     let s = match doc_ref.get_object(id) {
         Ok(Object::Stream(s)) => s,
@@ -490,6 +523,12 @@ fn process_image(
         is_smask,
         source_lossy,
         size_budget,
+        source_quality: if dec.before_filter == "DCTDecode" {
+            crate::images::encode::jpeg_quality(&s.content)
+        } else {
+            None
+        },
+        spare_threads,
     };
     let raced = race::race(&img, &ctx);
     let mut decision = Decision::Keep;

@@ -123,7 +123,7 @@ pub const BOTONES: [BotonCaja; 14] = [
 /// cada anfitrion se queda con lo suyo (`dibujo::permitidas`) y
 /// `barra_superior` lo agrupa con [`BARRA_AGRUPADA`]. Con cuarenta botones
 /// sueltos no cabia en una fila ni a 120 % en 1080 p.
-pub const BOTONES_EDITOR: [BotonCaja; 39] = [
+pub const BOTONES_EDITOR: [BotonCaja; 40] = [
     BotonCaja::Elegir(Herramienta::Mano),
     BotonCaja::Elegir(Herramienta::Lazo),
     // La bolita, junto al lazo: las dos eligen sin marquesina (`Tool.BOLITA`).
@@ -165,6 +165,8 @@ pub const BOTONES_EDITOR: [BotonCaja; 39] = [
     // movil: las tres arreglan la geometria de lo ya trazado.
     BotonCaja::Elegir(Herramienta::Nudo),
     BotonCaja::Elegir(Herramienta::CopiarEstilo),
+    // Las piezas de anotar (22-nov-2026): una sola entrada, con su panel.
+    BotonCaja::Elegir(Herramienta::Piezas),
     BotonCaja::Figuras,
     // Imprimir con las acciones, antes de deshacer: es lo que se busca al
     // acabar, cerca de Salir, y no se confunde con una herramienta.
@@ -292,8 +294,8 @@ pub fn grupo_de_boton(b: BotonCaja) -> Option<GrupoBarra> {
 /// las formas, las flechas, lo que arregla, lo que nombra, lo que tapa, lo
 /// que mide, la tabla y la grafica, el marco y la goma; y al final lo que saca el
 /// dibujo, el clic a traves (solo en la pantalla viva) y las acciones.
-/// Dieciocho botones en vez de cuarenta y uno.
-pub const BARRA_AGRUPADA: [BotonCaja; 18] = [
+/// Diecinueve botones en vez de cuarenta y dos.
+pub const BARRA_AGRUPADA: [BotonCaja; 19] = [
     BotonCaja::Elegir(Herramienta::Mano),
     BotonCaja::Grupo(GrupoBarra::Elegir),
     BotonCaja::Elegir(Herramienta::Lapiz),
@@ -302,6 +304,9 @@ pub const BARRA_AGRUPADA: [BotonCaja; 18] = [
     BotonCaja::Grupo(GrupoBarra::Flechas),
     BotonCaja::Grupo(GrupoBarra::Arreglar),
     BotonCaja::Grupo(GrupoBarra::Nombrar),
+    // Las piezas de anotar, solas tras lo que nombra (como en el movil): su
+    // boton abre un panel, no cambia de trazo.
+    BotonCaja::Elegir(Herramienta::Piezas),
     BotonCaja::Grupo(GrupoBarra::Tapar),
     BotonCaja::Grupo(GrupoBarra::Medir),
     // La tabla y la grafica, sueltas: eran un grupo con el cronograma, y sin
@@ -495,10 +500,43 @@ impl CajaHerramientas {
         escala_por_cien: u32,
         permitidos: &'static [BotonCaja],
     ) -> CajaHerramientas {
+        Self::barra_superior_reservando(area, escala_por_cien, permitidos, (0, 0))
+    }
+
+    /// **La barra de arriba sin pisar el riel** (22-nov-2026, el usuario:
+    /// «a veces la barra de arriba y la lateral de las tres herramientas se
+    /// chocan»): la de [`Self::barra_superior`], pero sin entrar en la
+    /// columna de la isla del riel de la derecha
+    /// (`riel_marcas::reserva_de_la_isla`). Centrada en el `area` si cabe; si
+    /// no, corrida a la izquierda; si ni partida en dos filas cabe a la
+    /// izquierda del riel, baja hasta debajo de la isla. Asi no se tocan a
+    /// ningun ancho ni escala. La usan el lienzo y todos los visores.
+    pub fn barra_superior_junto_al_riel(
+        area: Rect,
+        escala_por_cien: u32,
+        permitidos: &'static [BotonCaja],
+    ) -> CajaHerramientas {
+        Self::barra_superior_reservando(
+            area,
+            escala_por_cien,
+            permitidos,
+            crate::riel_marcas::reserva_de_la_isla(escala_por_cien),
+        )
+    }
+
+    /// `reserva`: lo que se deja libre arriba a la derecha del `area`
+    /// (ancho desde el borde derecho, alto desde el de arriba).
+    fn barra_superior_reservando(
+        area: Rect,
+        escala_por_cien: u32,
+        permitidos: &'static [BotonCaja],
+        reserva: (u32, u32),
+    ) -> CajaHerramientas {
         let e = |v: u32| v * escala_por_cien / 100;
         let (barra, cuantos) = a_arreglo(&agrupar(permitidos));
         let botones = &barra[..cuantos];
-        let corte = corte_para(botones, escala_por_cien, area.ancho);
+        let libre = area.ancho.saturating_sub(reserva.0).max(1);
+        let corte = corte_para(botones, escala_por_cien, libre);
         let ancho = ancho_de_fila(&botones[..corte], escala_por_cien)
             .max(ancho_de_fila(&botones[corte..], escala_por_cien));
         let filas = if corte < cuantos { 2 } else { 1 };
@@ -506,11 +544,25 @@ impl CajaHerramientas {
             + filas * e(LADO_BARRA_LOGICO)
             + (filas - 1) * e(RELLENO_BARRA_LOGICO);
         let x_ideal = area.x + (area.ancho as i32 - ancho as i32) / 2;
-        let x_max = (area.derecha() - ancho as i32).max(area.izquierda());
+        let cabe = ancho <= libre;
+        // Sin sitio a la izquierda del riel, por debajo de su isla y con
+        // todo el ancho.
+        let (derecha, y) = if cabe || reserva.0 == 0 {
+            (
+                area.derecha() - reserva.0 as i32,
+                area.y + e(DISTANCIA_BORDE_LOGICA) as i32,
+            )
+        } else {
+            (
+                area.derecha(),
+                area.y + (reserva.1 + e(DISTANCIA_BORDE_LOGICA) / 2) as i32,
+            )
+        };
+        let x_max = (derecha - ancho as i32).max(area.izquierda());
         CajaHerramientas {
             marco: Rect {
                 x: x_ideal.clamp(area.izquierda(), x_max),
-                y: area.y + e(DISTANCIA_BORDE_LOGICA) as i32,
+                y,
                 ancho,
                 alto,
             },
@@ -978,8 +1030,9 @@ mod pruebas {
         // 28 desde que entro el grafito, junto al lapiz; 31 con la zona, el
         // laser y el cronograma (F8, F14, F12); 32 con soldar vertices, 33 con
         // la bolita y 32 otra vez al quitar el cronograma; 33 con la marca de
-        // angulo (laminas de geometria); 32 sin el marco, que pone el riel (22-oct).
-        assert_eq!(herramientas, 32, "faltan o sobran herramientas en la caja");
+        // angulo (laminas de geometria); 32 sin el marco, que pone el riel (22-oct);
+        // 33 con las piezas de anotar (22-nov).
+        assert_eq!(herramientas, 33, "faltan o sobran herramientas en la caja");
         assert!(BOTONES_EDITOR.contains(&BotonCaja::Imagen));
         assert!(BOTONES_EDITOR.contains(&BotonCaja::Figuras));
         assert!(BOTONES_EDITOR.contains(&BotonCaja::Elegir(Herramienta::Grafito)));
@@ -1148,13 +1201,72 @@ mod pruebas {
             };
             let b = CajaHerramientas::barra_superior(zona, escala, &BOTONES_EDITOR);
             assert_eq!(b.filas(), 1, "{ancho} a {escala}: {b:?}");
-            assert_eq!(b.botones().len(), 17);
+            assert_eq!(b.botones().len(), 18);
             let salir = b.rect_de(b.botones().len() - 1);
             assert_eq!(b.botones()[b.botones().len() - 1], BotonCaja::Salir);
             assert!(salir.derecha() <= zona.derecha(), "{salir:?}");
         }
         let b = CajaHerramientas::barra_superior(area(), 100, &BOTONES_EDITOR);
-        assert_eq!(b.marco.ancho, 711, "la barra mide otra cosa: {b:?}");
+        assert_eq!(b.marco.ancho, 751, "la barra mide otra cosa: {b:?}");
+    }
+
+    /// **La barra de arriba nunca pisa la isla del riel** (22-nov-2026): a
+    /// cualquier ancho y escala, o va a su izquierda, o por debajo de ella;
+    /// y siempre dentro de la ventana.
+    #[test]
+    fn la_barra_junto_al_riel_no_pisa_su_isla_a_ningun_ancho_ni_escala() {
+        for escala in [100u32, 125, 150, 175, 200, 250] {
+            for ancho in (240u32..=2400).step_by(37) {
+                let zona = Rect {
+                    x: 30,
+                    y: 10,
+                    ancho,
+                    alto: 900,
+                };
+                let b =
+                    CajaHerramientas::barra_superior_junto_al_riel(zona, escala, &BOTONES_EDITOR);
+                let r = crate::riel_marcas::Riel::colocar(ancho, 900, escala, 0, false, 12, 60);
+                // La isla, en las coordenadas de la zona.
+                let isla = Rect {
+                    x: r.isla.x + zona.x,
+                    y: r.isla.y + zona.y,
+                    ..r.isla
+                };
+                let pisa = b.marco.x < isla.derecha()
+                    && isla.x < b.marco.derecha()
+                    && b.marco.y < isla.abajo()
+                    && isla.y < b.marco.abajo();
+                assert!(!pisa, "{ancho} a {escala}: {:?} pisa {isla:?}", b.marco);
+                assert!(b.marco.x >= zona.x, "{ancho} a {escala}: {b:?}");
+                for i in 0..b.botones().len() {
+                    let x = b.rect_de(i);
+                    assert!(
+                        !(x.x < isla.derecha()
+                            && isla.x < x.derecha()
+                            && x.y < isla.abajo()
+                            && isla.y < x.abajo()),
+                        "{ancho} a {escala}: el boton {i} pisa la isla"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Caso negativo: con sitio de sobra sigue centrada y a 16 del borde,
+    /// donde estaba; la barra de siempre no cambia.
+    #[test]
+    fn con_sitio_la_barra_junto_al_riel_queda_donde_estaba() {
+        let a = CajaHerramientas::barra_superior(area(), 100, &BOTONES_EDITOR);
+        let b = CajaHerramientas::barra_superior_junto_al_riel(area(), 100, &BOTONES_EDITOR);
+        assert_eq!(a.marco, b.marco);
+        let estrecha = Rect {
+            x: 0,
+            y: 0,
+            ancho: 300,
+            alto: 800,
+        };
+        let c = CajaHerramientas::barra_superior(estrecha, 100, &BOTONES_EDITOR);
+        assert_eq!(c.marco.y, 16, "sin riel no baja: {c:?}");
     }
 
     /// **En una ventana muy estrecha se parte en dos filas por un separador**

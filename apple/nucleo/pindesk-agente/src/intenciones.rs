@@ -129,6 +129,15 @@ fn dos_ordenes(q: &str) -> bool {
 
 /// **La orden de `texto`**, si es de las que se hacen al instante.
 pub fn interpretar(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden> {
+    // Lo mal oido del principio (Android 22-nov-2026: «habre las tareas»,
+    // «a punta…»).
+    let texto = crate::intenciones_de_mas::corregir_el_principio(texto);
+    let o = entender(&texto, app, agente)?;
+    // «Apunta eso», «busca eso»: no dice que; el modelo pregunta.
+    (!crate::intenciones_de_mas::ajena(&o)).then_some(o)
+}
+
+fn entender(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden> {
     let original = texto.trim();
     if original.is_empty() || original.chars().count() > LARGO_MAXIMO {
         return None;
@@ -137,13 +146,32 @@ pub fn interpretar(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden>
     let (q, delante) = sin_cortesia(&llano(original));
     // El original sin la cortesia, para cortar los nombres tal cual.
     let original = sin_cola(saltar(original, delante));
-    if q.is_empty() || dos_ordenes(&format!(" {q} ")) {
+    if q.is_empty()
+        || dos_ordenes(&format!(" {q} "))
+        || crate::intenciones_de_mas::dos_ordenes(original)
+    {
         return None;
     }
 
     // --- «El segundo», «ábrelo», «ese» (de lo que se acaba de encontrar).
     if !agente.hallados.is_empty() && nombres::ordinal(&q, agente.hallados.len()).is_some() {
         return orden(r::ABRIR_ENCONTRADO, json!({"cual": q}));
+    }
+
+    // --- Tachar, una nota, crear o renombrar un chat, filtrar y buscar en
+    // el documento de delante (Android `IntencionesRapidas`, 22-nov-2026).
+    if let Some(o) = crate::intenciones_de_mas::interpretar(original, &q, app) {
+        return Some(o);
+    }
+
+    // --- «¿Ya lo hiciste?», «¿qué hiciste?» (Android `IntencionesDeMas`,
+    // `BitacoraDelAgente`): la verdad de lo hecho, sin modelo.
+    if let Some(que) = crate::bitacora::pregunta_de(&q) {
+        let idioma = crate::respuesta_corta::idioma_de(original, "es");
+        return orden(
+            r::LO_HECHO,
+            json!({"que": if que == crate::bitacora::Que::Todo { "todo" } else { "ultimo" }, "idioma": idioma}),
+        );
     }
 
     // --- Consultar las tareas (lo unico que vale con «?» delante).
@@ -154,6 +182,12 @@ pub fn interpretar(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden>
         "mis tareas pendientes",
         "tareas pendientes",
         "que me queda por hacer",
+        "que me falta por hacer",
+        "que me falta",
+        "que me queda pendiente",
+        "que tareas tengo pendientes",
+        "what do i need to do",
+        "what are my tasks",
         "what do i have to do",
         "what s pending",
         "whats pending",
@@ -248,7 +282,9 @@ pub fn interpretar(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden>
             || c.contains(" en la web")
             || c.contains(" en internet")
             || c.contains("google")
+            || c.contains(" en esta ")
             || c.contains(" in the ")
+            || c.contains(" in this ")
             || c.contains(" on the ")
         {
             return None;
@@ -388,13 +424,46 @@ fn abrir(resto: &str, app: &dyn App) -> Option<Orden> {
     if q.contains("nuevo") || q.contains("nueva") || q.contains(" new ") || q.starts_with("new ") {
         return None;
     }
+    // «llévame al final del documento»: un sitio del documento, no uno.
+    if [
+        "final",
+        "al final",
+        "el final",
+        "principio",
+        "al principio",
+        "el principio",
+    ]
+    .iter()
+    .any(|p| q == *p || q.starts_with(&format!("{p} ")))
+    {
+        return None;
+    }
     // Una pantalla («las tareas», «my gallery», «la configuración»).
     let sin_art = q
         .trim_start_matches("mis ")
         .trim_start_matches("mi ")
         .trim_start_matches("my ");
-    if let Some(p) = pantalla_dicha(&q).or_else(|| pantalla_dicha(sin_art)) {
+    if let Some(p) = pantalla_dicha(&q)
+        .or_else(|| pantalla_dicha(sin_art))
+        .or_else(|| crate::intenciones_de_mas::pantalla_parecida(&q, app))
+    {
         return orden(r::ABRIR_PANTALLA, json!({"pantalla": p.nombre()}));
+    }
+    // Una seccion de Ajustes dicha por su nombre entero («abre mi cuenta»).
+    let sin_articulo = ["el ", "la ", "los ", "las "]
+        .iter()
+        .find_map(|a| sin_art.strip_prefix(a))
+        .unwrap_or(sin_art);
+    if let Some(s) = app
+        .secciones()
+        .into_iter()
+        .find(|s| s.id == sin_articulo || llano(&s.titulo) == sin_articulo)
+    {
+        // La de una funcion oculta en esta edicion: que lo diga el modelo.
+        if crate::ejecutar::funcion_de_seccion(&s.id).is_some_and(|f| !app.ve(f)) {
+            return None;
+        }
+        return orden(r::ABRIR_AJUSTE, json!({"seccion": s.id}));
     }
     let palabras: Vec<&str> = q.split(' ').collect();
     // «el chat Obra Lima», «the chat X».
@@ -478,7 +547,9 @@ fn abrir(resto: &str, app: &dyn App) -> Option<Orden> {
         (Eleccion::Uno(i), Eleccion::Ninguno) => {
             orden(r::ABRIR_CHAT, json!({"nombre": chats[i].nombre}))
         }
-        (Eleccion::Ninguno, Eleccion::Uno(_) | Eleccion::Varios(_)) => {
+        // Varios archivos sin decir el tipo: el modelo elige o pregunta
+        // (Android: «si duda, no hace nada»).
+        (Eleccion::Ninguno, Eleccion::Uno(_)) => {
             orden(r::ABRIR_DOCUMENTO, json!({"nombre": nombre}))
         }
         // Un chat y un archivo con el mismo nombre, o nada: el modelo.
@@ -681,10 +752,27 @@ fn temporizador(q: &str) -> Option<Orden> {
         let Some(n) = numero(w) else { continue };
         let minutos = match unidad {
             "minuto" | "minutos" | "min" | "minute" | "minutes" | "mins" => n,
-            "hora" | "horas" | "hour" | "hours" => n * 60,
+            // «una hora y media», «dos horas y media», «an hour and a half».
+            "hora" | "horas" | "hour" | "hours" => {
+                let y_media = palabras.get(i + 2..i + 4) == Some(&["y", "media"][..])
+                    || palabras.get(i + 2..i + 5) == Some(&["and", "a", "half"][..]);
+                n * 60 + if y_media { 30 } else { 0 }
+            }
             _ => continue,
         };
         return orden(r::TEMPORIZADOR, json!({"minutos": minutos}));
+    }
+    // «de hora y media», «media hora», «un cuarto de hora».
+    let t = format!(" {q} ");
+    for (dicho, minutos) in [
+        (" de hora y media ", 90),
+        (" media hora ", 30),
+        (" cuarto de hora ", 15),
+        (" half an hour ", 30),
+    ] {
+        if t.contains(dicho) {
+            return orden(r::TEMPORIZADOR, json!({"minutos": minutos}));
+        }
     }
     None
 }

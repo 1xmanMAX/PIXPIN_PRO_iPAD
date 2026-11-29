@@ -24,6 +24,10 @@ serde_json = "1.0"
 # La huella del indice de documentos y el PKCE de las conexiones. Ya estaba
 # en el arbol por pindesk-sincro y pdfsqueeze-core.
 sha2 = "0.10.9"
+# Un nombre mal oido entre unos pocos (`busqueda_tolerante::por_nombre`, el
+# del agente: «los holivos», «comprar semento»), para los chats y las tareas.
+# Portable y sin dependencias nuevas.
+pindesk-agente = { path = "../pindesk-agente" }
 # Leer la web para el asistente con DeepSeek (`web.rs`): direcciones seguras,
 # texto legible y buscadores, sin red (la red la pone `nube::http`).
 pindesk-paginas = { path = "../pindesk-paginas" }

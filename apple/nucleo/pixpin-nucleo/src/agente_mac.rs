@@ -357,6 +357,20 @@ impl AppDelMac {
 }
 
 impl App for AppDelMac {
+    // **Los conectores** (Windows 8e7bdec3): las herramientas encendidas
+    // de los servidores MCP del usuario (`crate::conectores`).
+    fn conectores(&self) -> Vec<pindesk_agente::conectores::AccionDeConector> {
+        crate::conectores::acciones()
+    }
+
+    fn usar_conector(
+        &mut self,
+        a: &pindesk_agente::conectores::AccionDeConector,
+        args: &serde_json::Value,
+    ) -> Result<pindesk_agente::conectores::ResultadoMcp, pindesk_agente::conectores::ErrorMcp> {
+        crate::conectores::usar(a, args)
+    }
+
     fn ve(&self, f: &str) -> bool {
         crate::edicion::funcion_se_puede(f.to_string())
     }

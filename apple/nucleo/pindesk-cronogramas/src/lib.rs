@@ -13,6 +13,8 @@
 //!   textos; las certificaciones como valorizacion.
 //! - [`pagina`]: la pagina HTML de cada uno (la Gantt con la EDT; el arbol
 //!   de capitulos con sus totales), sin JavaScript, para el visor de paginas.
+//! - [`vista`]: las cuentas del zoom del cronograma en el visor (lo mas
+//!   lejos, centrar, la rueda suave y el pellizco).
 //!
 //! Crate puro: no sabe de Windows. La app lo abre en el visor de paginas
 //! (`apps/pindesk/src/visor_obra.rs`).
@@ -28,6 +30,7 @@ pub mod juego;
 pub mod lector_project;
 pub mod pagina;
 pub mod presupuesto;
+pub mod vista;
 
 pub use cronograma::Proyecto;
 pub use pagina::Textos;

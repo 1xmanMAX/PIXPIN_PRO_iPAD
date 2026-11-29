@@ -727,6 +727,40 @@ pub fn cuenta_salir() {
     });
 }
 
+/// **«Borrar mi cuenta»** (Windows 93f5dd00, Android `BorrarCuenta`): con
+/// lo escrito (`escrito`, que tiene que ser la palabra de `textos`), pide al
+/// servidor que borre la cuenta (`DELETE /v1/cuenta`) y cierra la sesion en
+/// este Mac. Lo del Mac no se toca. Devuelve lo que decir.
+#[uniffi::export]
+pub fn cuenta_borrar(escrito: String, textos: Arc<CatalogoDeTextos>) -> String {
+    use pindesk_licencia::borrar_cuenta as b;
+    let t = textos.catalogo();
+    if !b::confirma(&escrito, &t.t("cuenta-borrar-palabra")) {
+        return t.t("cuenta-borrar-no-coincide");
+    }
+    let Some(sesion) = con(|x| x.g.sesion.clone()).filter(|s| !s.is_empty()) else {
+        cuenta_salir();
+        return t.t("cuenta-borrar-hecho");
+    };
+    let Ok(base) = base() else {
+        return t.t("cuenta-borrar-sin-conexion");
+    };
+    let cab = [
+        ("Accept", "application/json".to_string()),
+        ("Authorization", format!("Bearer {sesion}")),
+    ];
+    match http::pedir("DELETE", &format!("{base}{}", b::RUTA), &cab, &[], LIMITE) {
+        Ok(r) => match b::resultado_de(r.codigo) {
+            b::Resultado::Borrada => {
+                cuenta_salir();
+                t.t("cuenta-borrar-hecho")
+            }
+            _ => t.t("cuenta-borrar-sin-conexion"),
+        },
+        Err(_) => t.t("cuenta-borrar-sin-conexion"),
+    }
+}
+
 /// **«Como tener Pro»**: la pagina, con el idioma (`es`, `en`…) como
 /// `?lang=`. `None` si esta compilacion no la trae.
 #[uniffi::export]
@@ -791,6 +825,16 @@ pub(crate) fn asistente_por_el_servidor() -> Option<(&'static str, String)> {
     }
     let sesion = con(|x| x.g.sesion.clone()).filter(|s| !s.is_empty())?;
     Some((s, sesion))
+}
+
+/// Si la funcion `id` del catalogo esta abierta en este Mac (sin la
+/// cuenta configurada, todo abierto: la edicion completa).
+pub(crate) fn puede_funcion(id: &str) -> bool {
+    if cfg!(test) || !configurado() {
+        return true;
+    }
+    let ahora = ahora_ms();
+    con(|x| x.d.todo_abierto() || x.d.puede(id, ahora))
 }
 
 /// Claude por el servidor de PinDesk, si se puede (ver

@@ -372,6 +372,16 @@ impl DiscoPc {
                 }
             }
         }
+        // El fondo del chat (`fondo`, 22-nov-2026), igual: la verdad es la
+        // ficha, y viaja crudo (no lleva rutas).
+        match crate::fondo::valor_de(f) {
+            Some(v) => kotlin::poner(&mut p, crate::fondo::CLAVE, Json::de_valor(v)),
+            None => {
+                if let Json::Objeto(o) = &mut p {
+                    o.quitar(crate::fondo::CLAVE);
+                }
+            }
+        }
         p
     }
 
@@ -476,6 +486,19 @@ pub fn virtual_de(chat: &str, local: &str) -> String {
     {
         return format!("pins/draw/{d}.excalidraw.gz");
     }
+    // El nombre nuevo (Android 0.243, `FormatoLienzo`): `lienzos/<d>.pindesk`
+    // viaja como `pins/draw/<d>.pindesk.gz`, su pareja, y nunca como el de
+    // siempre (serian dos ficheros con una ruta).
+    if let Some(d) = local
+        .strip_prefix("lienzos/")
+        .and_then(|x| x.strip_suffix(pindesk_sincro::formato_lienzo::EXTENSION))
+        .filter(|d| !d.contains('/'))
+    {
+        return format!(
+            "pins/draw/{d}{}",
+            pindesk_sincro::formato_lienzo::ALMACEN_NUEVO
+        );
+    }
     if let Some(x) = local.strip_prefix("android/") {
         return x.to_string();
     }
@@ -532,6 +555,19 @@ pub fn chat_de_ficha(raiz: &Path, ficha_id: &str) -> Option<String> {
 /// senala: una ruta relativa a su carpeta, o una `pixpin:files/…` que llego
 /// del movil. None si es de otro aparato (absoluta).
 pub fn ruta_real(raiz: &Path, ficha_id: &str, ruta: &str) -> Option<PathBuf> {
+    ruta_real_con(raiz, ficha_id, ruta, || chat_de_ficha(raiz, ficha_id))
+}
+
+/// Como [`ruta_real`], pero el chat de la ficha lo da `chat` (solo se pide
+/// para una ruta `pixpin:files/…`). [`chat_de_ficha`] lee y desmenuza el
+/// indice entero (y el `proyecto.json` de las fichas sin marca): quien
+/// pinta lo pregunta por cada foto en cada fotograma y se lo guarda.
+pub fn ruta_real_con(
+    raiz: &Path,
+    ficha_id: &str,
+    ruta: &str,
+    chat: impl FnOnce() -> Option<String>,
+) -> Option<PathBuf> {
     if ruta.is_empty() {
         return None;
     }
@@ -539,7 +575,7 @@ pub fn ruta_real(raiz: &Path, ficha_id: &str, ruta: &str) -> Option<PathBuf> {
         if !disco::permitida(rel) {
             return None;
         }
-        let chat = chat_de_ficha(raiz, ficha_id).unwrap_or_else(|| ficha_id.to_string());
+        let chat = chat().unwrap_or_else(|| ficha_id.to_string());
         return Some(DiscoPc::nuevo(raiz).ruta(&chat, rel));
     }
     if Path::new(ruta).is_absolute() || ruta.starts_with('/') || ruta.contains(':') {
@@ -672,15 +708,108 @@ pub fn anotar_borrados(
         .filter_map(|m| serde_json::to_value(m).ok())
         .filter_map(|v| d.portatil_de(&chat, &Json::de_valor(&v)))
         .collect();
-    // Lo anotado sobre ellos se va con ellos (`MensajesStore.borrarAdjunto(m)`, v0.96).
-    // De una nota, sus comentarios (30-sep).
+    // Lo que se fue con su contenedor (una clase, un cuaderno) va junto a la
+    // papelera, en una sola entrada (Android 0.246).
+    let grupos = grupos_de(quitados);
+    anotar_borrados_en_grupo(&d, &chat, &portatiles, cuando, &grupos)
+}
+
+/// De cada `id` de `idos` al codigo unico del contenedor con que se fue
+/// (`Disco.gruposDeUids`): lo que la papelera enseña junto.
+pub fn grupos_de(idos: &[crate::cuaderno::Mensaje]) -> HashMap<String, String> {
+    let por_id: HashMap<&str, &crate::cuaderno::Mensaje> =
+        idos.iter().map(|m| (m.id.as_str(), m)).collect();
+    crate::contenedores::grupos_para_la_papelera(idos, idos)
+        .into_iter()
+        .filter_map(|(id, de)| por_id.get(de.as_str()).map(|c| (id, c.codigo_unico())))
+        .collect()
+}
+
+/// **Mover de chat no es borrar** (Android 0.245): deja marca en el chat de
+/// antes (para que el otro aparato lo quite de alli) pero no pasa por la
+/// papelera. El fichero adjunto ya viaja con la copia del chat nuevo.
+pub fn anotar_movidos(
+    raiz: &Path,
+    ficha_id: &str,
+    quitados: &[crate::cuaderno::Mensaje],
+    cuando: i64,
+) -> io::Result<()> {
+    let Some(chat) = chat_de_ficha(raiz, ficha_id) else {
+        return Ok(());
+    };
+    let d = DiscoPc::nuevo(raiz);
+    let portatiles: Vec<Json> = quitados
+        .iter()
+        .filter_map(|m| serde_json::to_value(m).ok())
+        .filter_map(|v| d.portatil_de(&chat, &Json::de_valor(&v)))
+        .collect();
     for m in portatiles
         .iter()
         .filter(|m| pindesk_sincro::anotado::lleva_anotado(m))
     {
         d.borrar_anotado(&chat, &kotlin::unico(m));
     }
-    disco::anotar_marcas_en(&d.sincro(), &disco::marcas_de(&chat, &portatiles, cuando))
+    let yo = d.identidad().ok().map(|i| i.yo);
+    disco::anotar_marcas_en(
+        &d.sincro(),
+        &disco::marcas_de_quien(&chat, &portatiles, cuando, yo.as_ref()),
+    )
+}
+
+/// Lo de [anotar_borrados] con los mensajes ya portatiles y, de cada `id`,
+/// el codigo unico del contenedor con que se fue (van juntos a la papelera).
+pub fn anotar_borrados_en_grupo(
+    d: &DiscoPc,
+    chat: &str,
+    portatiles: &[Json],
+    cuando: i64,
+    grupos: &HashMap<String, String>,
+) -> io::Result<()> {
+    let yo = d.identidad().ok().map(|i| i.yo);
+    // **A la papelera** (Android 0.245, `Disco.aLaPapelera`): el mensaje con
+    // su adjunto y lo anotado encima, movidos, 30 dias. Lo que otro mensaje
+    // que se queda sigue nombrando no se mueve.
+    let en_papelera = !pindesk_sincro::turno::es_local(Some(chat));
+    let quedan: HashSet<String> = if en_papelera {
+        d.mensajes(chat)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| kotlin::cadena(m, "ruta"))
+            .filter_map(|r| r.strip_prefix(PORTATIL))
+            .map(str::to_string)
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    for m in portatiles {
+        let metido = en_papelera
+            && pindesk_sincro::borrados::meter(
+                d,
+                chat,
+                m,
+                cuando,
+                yo.as_ref().map(|y| y.id.as_str()),
+                yo.as_ref().map(|y| y.nombre.as_str()),
+                &quedan,
+                cuando,
+                kotlin::cadena(m, "id")
+                    .and_then(|id| grupos.get(id))
+                    .map(String::as_str),
+            )
+            .is_ok();
+        // Lo anotado sobre ellos se va con ellos (`MensajesStore.borrarAdjunto(m)`, v0.96).
+        // De una nota, sus comentarios (30-sep).
+        if !metido && pindesk_sincro::anotado::lleva_anotado(m) {
+            d.borrar_anotado(chat, &kotlin::unico(m));
+        }
+    }
+    // La marca lleva su testigo y quien borro (Android 0.245): con ella el
+    // otro aparato sabe si lo que tiene es lo que se borro, y dice
+    // «Borrado en ‹este PC›».
+    disco::anotar_marcas_en(
+        &d.sincro(),
+        &disco::marcas_de_quien(chat, portatiles, cuando, yo.as_ref()),
+    )
 }
 
 /// **Limpia el buzon del chat de `ficha_id`**: quita lo que ya caduco
@@ -1033,6 +1162,9 @@ impl Disco for DiscoPc {
         let Some(f) = self.ficha_de(chat) else {
             return self.anotar_lapida(chat, cuando, aparato);
         };
+        // El testigo, antes de tocar nada: como era el proyecto que se borra
+        // (Android 0.245, `docs/sincro-borrados.md` §2.6).
+        let lapida = pindesk_sincro::borrados::lapida_al_borrar(self, chat, cuando, aparato, None);
         self.hacer_copia(chat, motivo, cuando)?;
         // Marca de cada mensaje, como `aplicarMensajes`: sin ellas volverian
         // solos en la vuelta siguiente. El cuaderno no se vacia: va entero a
@@ -1041,11 +1173,14 @@ impl Disco for DiscoPc {
         let claves: Vec<String> = todos.iter().map(|(k, _)| k.clone()).collect();
         let mensajes: Vec<Json> = todos.into_iter().map(|(_, m)| m).collect();
         self.marcas_tras_aplicar(chat, &[], &claves, &mensajes, cuando)?;
+        pindesk_sincro::borrados::marcas_del_chat_borrado(self, chat, &claves, &lapida)?;
         almacen::borrar_proyectos(&self.raiz, std::slice::from_ref(&f.id), cuando)?;
         self.olvidar_mapa();
         self.apuntar(chat, diario::BAJA);
-        // `borrar_proyectos` ya dejo lapida; esta dice ademas quien lo borro.
-        self.anotar_lapida(chat, cuando, aparato)?;
+        // `borrar_proyectos` ya dejo lapida; esta dice ademas quien lo borro,
+        // con su testigo.
+        disco::anotar_lapida_entera_en(&self.sincro(), &lapida)?;
+        pindesk_sincro::borrados::salir_del_compartido(self, chat, cuando);
         self.avisar(Cambio::Proyectos);
         Ok(())
     }
@@ -1106,6 +1241,12 @@ impl Disco for DiscoPc {
                 .and_then(|o| o.obtener(crate::avatar::CLAVE))
                 .map(Json::a_valor);
             let foto_cambiada = crate::avatar::al_llegar(f, avatar.as_ref());
+            // Y el fondo del chat.
+            let fondo = puesto
+                .como_objeto()
+                .and_then(|o| o.obtener(crate::fondo::CLAVE))
+                .map(Json::a_valor);
+            crate::fondo::al_llegar(f, fondo.as_ref());
             let con_foto = foto_cambiada.then(|| f.clone());
             indice.guardar(&self.raiz)?;
             if let Some(f) = con_foto {
@@ -1126,6 +1267,15 @@ impl Disco for DiscoPc {
             .filter(|d| !d.contains('/'))
         {
             return p.join("lienzos").join(format!("{d}.excalidraw"));
+        }
+        if let Some(d) = rel
+            .strip_prefix("pins/draw/")
+            .and_then(|x| x.strip_suffix(pindesk_sincro::formato_lienzo::ALMACEN_NUEVO))
+            .filter(|d| !d.contains('/'))
+        {
+            return p
+                .join("lienzos")
+                .join(format!("{d}{}", pindesk_sincro::formato_lienzo::EXTENSION));
         }
         if let Some((c, resto)) = rel
             .strip_prefix("guardados/pc/")
@@ -1304,8 +1454,18 @@ impl Disco for DiscoPc {
     /// ([`crate::para_el_movil`]): un lienzo nacido aqui lleva los puntos
     /// como `[x, y]`, y alli eso tiraba la escena entera. Lo que ya se lee
     /// alli sale tal cual.
+    /// Lo que se va junto a la papelera al aplicar un borrado que llega
+    /// (Android 0.246): de cada `id`, el codigo unico de su contenedor.
+    fn grupos_para_la_papelera(&self, idos: &[Json]) -> HashMap<String, String> {
+        let ms: Vec<crate::cuaderno::Mensaje> = idos
+            .iter()
+            .filter_map(|m| serde_json::from_str(&m.a_texto()).ok())
+            .collect();
+        grupos_de(&ms)
+    }
+
     fn a_portatil(&self, chat: &str, rel: &str, texto: String) -> String {
-        if !rel.ends_with(".excalidraw.gz") {
+        if !pindesk_sincro::formato_lienzo::es_del_almacen(rel) {
             return texto;
         }
         let texto = self.fotos_a_portatil(chat, texto);

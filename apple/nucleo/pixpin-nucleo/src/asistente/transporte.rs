@@ -70,6 +70,21 @@ pub trait TransporteApp: Send + Sync {
     /// `Location` a [`ReceptorHttp::ubicacion`]); el `Content-Type` va a
     /// [`ReceptorHttp::tipo`], ambos tras `estado` y antes de los datos.
     fn bajar_web(&self, url: String, cabeceras: Vec<CabeceraHttp>, receptor: Arc<ReceptorHttp>) -> Option<String>;
+
+    /// **Una peticion de un conector MCP** (Windows 8e7bdec3): su metodo,
+    /// sus cabeceras y su cuerpo, sin cookies ni las credenciales del Mac y
+    /// **sin seguir redirecciones**. Cuenta al receptor **primero cada
+    /// cabecera** de la respuesta ([`ReceptorHttp::cabecera`]), luego
+    /// [`ReceptorHttp::estado`] y despues los datos a medida que llegan (un
+    /// flujo SSE puede no cerrarse: si `datos` devuelve `false`, se cancela).
+    fn mcp(
+        &self,
+        metodo: String,
+        url: String,
+        cabeceras: Vec<CabeceraHttp>,
+        cuerpo: Vec<u8>,
+        receptor: Arc<ReceptorHttp>,
+    ) -> Option<String>;
 }
 
 /// Lo que va llegando, de Swift al hilo del turno.
@@ -78,6 +93,7 @@ enum Llegada {
     Datos(Vec<u8>),
     Ubicacion(String),
     Tipo(String),
+    Cabecera(String, String),
     Fin(Option<String>),
 }
 
@@ -108,6 +124,12 @@ impl ReceptorHttp {
     /// La cabecera `Content-Type` de la respuesta (si la hay), tras `estado`.
     pub fn tipo(&self, valor: String) {
         self.mandar(Llegada::Tipo(valor));
+    }
+
+    /// Una cabecera cualquiera de la respuesta (las peticiones de los
+    /// conectores, antes de `estado`).
+    pub fn cabecera(&self, nombre: String, valor: String) {
+        self.mandar(Llegada::Cabecera(nombre, valor));
     }
 
     pub fn datos(&self, trozo: Vec<u8>) -> bool {
@@ -269,8 +291,103 @@ fn leer(
 
 /// **Instala el HTTPS de la app** (una vez por proceso). Instalarlo otra vez
 /// da error de argumento y se queda el primero.
+/// El transporte de la app, tal cual (los conectores, que necesitan sus
+/// cabeceras y leer a trozos).
+static APP: std::sync::OnceLock<Arc<dyn TransporteApp>> = std::sync::OnceLock::new();
+
+/// **La red de los conectores MCP en el Mac** (Windows 8e7bdec3,
+/// `RedDeWindows`): URLSession sin redirecciones, con todas las cabeceras de
+/// la respuesta y el cuerpo que se lee a medida que llega.
+pub(crate) struct RedDelMac;
+
+/// El cuerpo, leido del canal mientras llega; al soltarlo se corta.
+struct CuerpoPorCanal {
+    rx: Receiver<Llegada>,
+    receptor: Arc<ReceptorHttp>,
+    trozo: Vec<u8>,
+    pos: usize,
+    fin: bool,
+}
+
+impl std::io::Read for CuerpoPorCanal {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        while self.pos >= self.trozo.len() {
+            if self.fin {
+                return Ok(0);
+            }
+            match self.rx.recv() {
+                Ok(Llegada::Datos(b)) => {
+                    self.trozo = b;
+                    self.pos = 0;
+                }
+                Ok(Llegada::Fin(_)) | Err(_) => self.fin = true,
+                Ok(_) => {}
+            }
+        }
+        let n = buf.len().min(self.trozo.len() - self.pos);
+        buf[..n].copy_from_slice(&self.trozo[self.pos..self.pos + n]);
+        self.pos += n;
+        Ok(n)
+    }
+}
+
+impl Drop for CuerpoPorCanal {
+    fn drop(&mut self) {
+        self.receptor.parar.store(true, Ordering::Relaxed);
+    }
+}
+
+impl pindesk_agente::conectores::Transporte for RedDelMac {
+    fn pedir(
+        &self,
+        p: &pindesk_agente::conectores::PeticionHttp,
+    ) -> Result<pindesk_agente::conectores::RespuestaHttp, String> {
+        let app = APP.get().cloned().ok_or("en el Mac la red la pone la app y aun no esta")?;
+        let (receptor, rx) = ReceptorHttp::nuevo();
+        let cabeceras = p
+            .cabeceras
+            .iter()
+            .map(|(k, v)| CabeceraHttp {
+                nombre: k.clone(),
+                valor: v.clone(),
+            })
+            .collect();
+        let (metodo, url, cuerpo, r) = (p.metodo.to_string(), p.url.clone(), p.cuerpo.clone(), receptor.clone());
+        std::thread::Builder::new()
+            .name("conector-https".into())
+            .spawn(move || {
+                let error = app.mcp(metodo, url, cabeceras, cuerpo, r.clone());
+                r.cerrar(error);
+            })
+            .map_err(|e| format!("no se pudo lanzar la peticion: {e}"))?;
+        let mut vistas = Vec::new();
+        loop {
+            match rx.recv() {
+                Ok(Llegada::Cabecera(k, v)) => vistas.push((k, v)),
+                Ok(Llegada::Estado { codigo, .. }) => {
+                    return Ok(pindesk_agente::conectores::RespuestaHttp {
+                        codigo: codigo.min(u32::from(u16::MAX)) as u16,
+                        cabeceras: vistas,
+                        cuerpo: Box::new(CuerpoPorCanal {
+                            rx,
+                            receptor,
+                            trozo: Vec::new(),
+                            pos: 0,
+                            fin: false,
+                        }),
+                    });
+                }
+                Ok(Llegada::Fin(e)) => return Err(e.unwrap_or_else(|| "el servidor no contesto".into())),
+                Ok(_) => {}
+                Err(_) => return Err("el servidor no contesto".into()),
+            }
+        }
+    }
+}
+
 #[uniffi::export]
 pub fn instalar_transporte(transporte: Arc<dyn TransporteApp>) -> Result<(), ErrorNucleo> {
+    let _ = APP.set(transporte.clone());
     http::instalar_transporte(Box::new(Adaptador { app: transporte })).map_err(|detalle| ErrorNucleo::Argumento { detalle })
 }
 
@@ -331,6 +448,45 @@ mod pruebas {
             r.datos(b"<a>".to_vec());
             None
         }
+
+        fn mcp(&self, metodo: String, url: String, cabeceras: Vec<CabeceraHttp>, _c: Vec<u8>, r: Arc<ReceptorHttp>) -> Option<String> {
+            assert_eq!(metodo, "POST");
+            assert!(url.starts_with("https://"));
+            assert!(cabeceras.iter().any(|c| c.nombre == "Authorization"));
+            r.cabecera("Mcp-Session-Id".into(), "s1".into());
+            r.cabecera("WWW-Authenticate".into(), "Bearer x".into());
+            r.estado(401, -1.0);
+            r.datos(b"no".to_vec());
+            r.datos(b" vale".to_vec());
+            None
+        }
+    }
+
+    /// Lo de los conectores: todas las cabeceras antes del codigo y el
+    /// cuerpo leido a trozos.
+    #[test]
+    fn la_red_de_los_conectores_trae_cabeceras_y_cuerpo() {
+        use std::io::Read;
+        let t = Falso {
+            codigo: 200,
+            trozos: vec![],
+            error: None,
+            cancelado: Arc::new(AtomicBool::new(false)),
+        };
+        let _ = APP.set(Arc::new(t));
+        let p = pindesk_agente::conectores::PeticionHttp {
+            metodo: "POST",
+            url: "https://mcp.ejemplo.org/".into(),
+            cabeceras: vec![("Authorization".into(), "Bearer t".into())],
+            cuerpo: b"{}".to_vec(),
+        };
+        let mut r = pindesk_agente::conectores::Transporte::pedir(&RedDelMac, &p).unwrap();
+        assert_eq!(r.codigo, 401);
+        assert_eq!(r.cabecera("mcp-session-id"), Some("s1"));
+        assert_eq!(r.cabecera("www-authenticate"), Some("Bearer x"));
+        let mut todo = String::new();
+        r.cuerpo.read_to_string(&mut todo).unwrap();
+        assert_eq!(todo, "no vale");
     }
 
     #[test]

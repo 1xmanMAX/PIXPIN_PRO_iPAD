@@ -79,6 +79,9 @@ pub mod papel_de_la_hoja;
 /// Las 28 pautas de hoja del cuaderno (Android 0.214).
 pub mod pautas_de_hoja;
 pub mod perimetros;
+/// Las piezas de anotar: notas, sellos, insignias, el kit de revision
+/// (Android 0.246, `docs/piezas-de-anotar.md` del movil).
+pub mod piezas;
 pub mod pintado;
 pub mod portapapeles;
 /// Adelantar lo que se arrastra el refresco que DWM le lleva al cursor

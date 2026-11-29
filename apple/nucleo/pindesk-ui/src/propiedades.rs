@@ -168,7 +168,9 @@ pub fn de_herramienta(h: Herramienta) -> &'static [Propiedad] {
         // Soldar clava lo que ya hay: el clavo no tiene estilo.
         | Herramienta::Nudo
         // La bolita elige, como el lazo.
-        | Herramienta::Bolita => &[],
+        | Herramienta::Bolita
+        // Las piezas traen su estilo: color y textos se eligen en su panel.
+        | Herramienta::Piezas => &[],
     }
 }
 

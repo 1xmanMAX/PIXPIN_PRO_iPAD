@@ -512,6 +512,15 @@ pub struct Extras {
     /// `nube_revision`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nube: Option<f32>,
+    /// **El `customData` de una pieza de anotar** (`piezas`, Android 22-nov-
+    /// 2026): `{"pindesk": "<tipo>", "rol": "<parte>", "pieza": {…}}`. Es lo
+    /// que dice de que pieza es este elemento y, en su elemento base, con que
+    /// receta se rehace. Solo se lee si trae `pindesk` (otro `customData` se
+    /// queda en el original, tal cual); se escribe encima del original. Va
+    /// en una caja para no engordar todos los elementos por los pocos que la
+    /// llevan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datos: Option<Box<serde_json::Value>>,
     /// La caja de un trazo a mano, ya medida (ver [`CajaHecha`]). No es del
     /// documento: ni se guarda ni cuenta al comparar.
     #[serde(skip)]
@@ -701,6 +710,8 @@ impl Extras {
             nube: None,
             // Ni la pauta fina: viaja en su clave (`tipoDePauta`).
             tipo_de_pauta: None,
+            // Ni el `customData` de una pieza: viaja en el suyo.
+            datos: None,
             ..self.clone()
         } == Extras::default()
     }

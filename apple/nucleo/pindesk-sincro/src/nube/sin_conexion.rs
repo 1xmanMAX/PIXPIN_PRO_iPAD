@@ -185,7 +185,7 @@ impl SinConexion {
             .filter(|r| pertenece(clave, r))
             .collect();
         for parte in partes(clave) {
-            for t in [".excalidraw.gz", ".marcas", ".vistas.json"] {
+            for t in [".excalidraw.gz", ".pindesk.gz", ".marcas", ".vistas.json"] {
                 let r = format!("{}/{parte}{t}", anotado::CARPETA);
                 if !v.contains(&r) && d.ruta(chat, &r).is_file() {
                     v.push(r);

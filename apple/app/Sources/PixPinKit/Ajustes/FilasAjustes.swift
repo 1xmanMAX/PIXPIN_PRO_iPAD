@@ -380,6 +380,11 @@ public enum FilasAjustes {
                 ayuda: "El asistente de la nube podrá buscar, leer y bajar tus archivos (y subir, preguntando). Crea el ID de cliente en \(c.consola).",
                 control: .vista { _ in AnyView(FilaConexion(id: c.id)) }))
         }
+        // Los conectores MCP del agente (Windows 8e7bdec3).
+        filas.append(FilaAjuste(
+            id: "conectores", seccion: .asistente, grupo: Lengua.t("conectores-titulo"), titulo: Lengua.t("conectores-titulo"),
+            ayuda: Lengua.t("conectores-desc"),
+            control: .vista { _ in AnyView(SeccionConectores()) }))
         return filas
     }
 
@@ -415,8 +420,8 @@ public enum FilasAjustes {
 
     static var apariencia: [FilaAjuste] {
         var tema = FilaAjuste(
-            id: "tema", seccion: .apariencia, grupo: Lengua.t("ajustes2-g-tema"), titulo: "Aspecto",
-            ayuda: "Claro, oscuro o como el \(esteAparato). Es de este \(esteAparato): no va en el archivo de ajustes.",
+            id: "tema", seccion: .apariencia, grupo: Lengua.t("ajustes2-g-tema"), titulo: Lengua.t("modo-noche-titulo"),
+            ayuda: "Claro, oscuro, como el \(esteAparato) o Automático (de noche de ocho de la tarde a siete de la mañana). Es de este \(esteAparato): no va en el archivo de ajustes.",
             control: .opcion(Tema.allCases.map(\.nombre),
                              get: { Tema.allCases.firstIndex(of: $0.tema) ?? 0 },
                              set: { m, i in m.tema = Tema.allCases[i] }))

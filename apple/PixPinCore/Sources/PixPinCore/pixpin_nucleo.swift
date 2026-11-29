@@ -2147,6 +2147,282 @@ public func FfiConverterTypeBusqueda_lower(_ value: Busqueda) -> UInt64 {
 
 
 /**
+ * **La capa** de un visor: la cola y la cache del disco.
+ */
+public protocol CapaSateliteProtocol: AnyObject, Sendable {
+    
+    /**
+     * Fuera lo pedido (al apagar el fondo).
+     */
+    func cancelar() 
+    
+    /**
+     * Fallo (`sin_red`: por la red); se vuelve a probar al rato.
+     */
+    func fallo(clave: String, sinRed: Bool) 
+    
+    /**
+     * **El fondo de `v`** (el visor de puntos): lo que falta, a la cola
+     * (las del centro primero; lo que ya no se ve, fuera); de cada tesela,
+     * su imagen o la de un nivel mas grueso recortada, en afines de la
+     * pantalla.
+     */
+    func fondo(v: VistaDeSatelite)  -> FondoDeSatelite
+    
+    /**
+     * **El fondo del visor de planos** (Windows 4123e1a2): cada celda de la
+     * malla de cada tesela, un cuadrilatero en coordenadas del dibujo con
+     * su trozo de imagen (`uv`), para pintarlo con la tarjeta debajo de las
+     * rayas como la ortofoto.
+     */
+    func fondoDelPlano(v: VistaDelPlanoSatelite)  -> FondoDelPlano
+    
+    /**
+     * **Llego** `clave`: a la cache del disco. `false` si no se guardo.
+     */
+    func llego(clave: String, bytes: Data)  -> Bool
+    
+    /**
+     * La fuente no la tiene (un 404): se pide un nivel mas grueso.
+     */
+    func noEsta(clave: String) 
+    
+    /**
+     * Si la ultima descarga fallo por la red.
+     */
+    func sinRed()  -> Bool
+    
+    /**
+     * **La siguiente que bajar** (Swift lleva cuatro a la vez).
+     */
+    func tomarPedido()  -> TeselaQuePedir?
+    
+}
+/**
+ * **La capa** de un visor: la cola y la cache del disco.
+ */
+open class CapaSatelite: CapaSateliteProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_capasatelite(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_capasatelite(handle, $0) }
+    }
+
+    
+    /**
+     * Una capa con su cache en `carpeta` (la de las caches del Mac).
+     */
+public static func nueva(carpeta: String) -> CapaSatelite  {
+    return try!  FfiConverterTypeCapaSatelite_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_constructor_capasatelite_nueva(
+        FfiConverterString.lower(carpeta),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * Fuera lo pedido (al apagar el fondo).
+     */
+open func cancelar()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_cancelar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Fallo (`sin_red`: por la red); se vuelve a probar al rato.
+     */
+open func fallo(clave: String, sinRed: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_fallo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clave),
+        FfiConverterBool.lower(sinRed),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **El fondo de `v`** (el visor de puntos): lo que falta, a la cola
+     * (las del centro primero; lo que ya no se ve, fuera); de cada tesela,
+     * su imagen o la de un nivel mas grueso recortada, en afines de la
+     * pantalla.
+     */
+open func fondo(v: VistaDeSatelite) -> FondoDeSatelite  {
+    return try!  FfiConverterTypeFondoDeSatelite_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_fondo(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVistaDeSatelite_lower(v),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El fondo del visor de planos** (Windows 4123e1a2): cada celda de la
+     * malla de cada tesela, un cuadrilatero en coordenadas del dibujo con
+     * su trozo de imagen (`uv`), para pintarlo con la tarjeta debajo de las
+     * rayas como la ortofoto.
+     */
+open func fondoDelPlano(v: VistaDelPlanoSatelite) -> FondoDelPlano  {
+    return try!  FfiConverterTypeFondoDelPlano_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_fondo_del_plano(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVistaDelPlanoSatelite_lower(v),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Llego** `clave`: a la cache del disco. `false` si no se guardo.
+     */
+open func llego(clave: String, bytes: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_llego(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clave),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La fuente no la tiene (un 404): se pide un nivel mas grueso.
+     */
+open func noEsta(clave: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_no_esta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clave),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Si la ultima descarga fallo por la red.
+     */
+open func sinRed() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_sin_red(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La siguiente que bajar** (Swift lleva cuatro a la vez).
+     */
+open func tomarPedido() -> TeselaQuePedir?  {
+    return try!  FfiConverterOptionTypeTeselaQuePedir.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_capasatelite_tomar_pedido(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCapaSatelite: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CapaSatelite
+
+    public static func lift(_ handle: UInt64) throws -> CapaSatelite {
+        return CapaSatelite(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CapaSatelite) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CapaSatelite {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CapaSatelite, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCapaSatelite_lift(_ handle: UInt64) throws -> CapaSatelite {
+    return try FfiConverterTypeCapaSatelite.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCapaSatelite_lower(_ value: CapaSatelite) -> UInt64 {
+    return FfiConverterTypeCapaSatelite.lower(value)
+}
+
+
+
+
+
+
+/**
  * El catalogo de textos de la app, ya resuelto a un idioma.
  */
 public protocol CatalogoDeTextosProtocol: AnyObject, Sendable {
@@ -3898,6 +4174,15 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func sondasDeMarca(grupo: String)  -> [CajaDeMarca]
     
     /**
+     * **Pone la pieza `palabra`** del color `color`, centrada en lo que se
+     * ve (`x0, y0, x1, y1`, en unidades del lienzo), como «Poner» del panel
+     * de Windows y del movil; queda elegida, lista para moverla. Las de dos
+     * toques (el bocadillo, la flecha curva) se ponen con su forma de
+     * fabrica en el centro. `false` si la palabra no es de ninguna pieza.
+     */
+    func ponerPieza(palabra: String, color: String, x0: Float, y0: Float, x1: Float, y1: Float, textos: CatalogoDeTextos)  -> Bool
+    
+    /**
      * **El enlace cuyo icono esta bajo el punto** `(x, y)` del mundo, con
      * `zoom` pixeles por unidad (el icono mide lo mismo en pantalla a
      * cualquier aumento). `None` si no hay ninguno.
@@ -5048,6 +5333,29 @@ open func sondasDeMarca(grupo: String) -> [CajaDeMarca]  {
     uniffi_pixpin_nucleo_fn_method_editorlienzo_sondas_de_marca(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(grupo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pone la pieza `palabra`** del color `color`, centrada en lo que se
+     * ve (`x0, y0, x1, y1`, en unidades del lienzo), como «Poner» del panel
+     * de Windows y del movil; queda elegida, lista para moverla. Las de dos
+     * toques (el bocadillo, la flecha curva) se ponen con su forma de
+     * fabrica en el centro. `false` si la palabra no es de ninguna pieza.
+     */
+open func ponerPieza(palabra: String, color: String, x0: Float, y0: Float, x1: Float, y1: Float, textos: CatalogoDeTextos) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_poner_pieza(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(palabra),
+        FfiConverterString.lower(color),
+        FfiConverterFloat.lower(x0),
+        FfiConverterFloat.lower(y0),
+        FfiConverterFloat.lower(x1),
+        FfiConverterFloat.lower(y1),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
     )
 })
 }
@@ -10546,6 +10854,11 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func mensajes(chat: String, desde: UInt64, cuantos: UInt32) throws  -> PaginaMensajes
     
     /**
+     * **El plan de borrar** `ids` del chat (`contenedores::plan`).
+     */
+    func planDeBorrar(chat: String, ids: [String]) throws  -> PlanDeBorrar
+    
+    /**
      * **Reenvia mensajes a otro chat** (`reenviar` de Windows): una copia
      * de cada uno al final de `destino`, del mas viejo al mas nuevo, con id
      * y hora nuevos, su numero alli, un `uid` nuevo, este aparato, y
@@ -10555,6 +10868,11 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * Devuelve cuantos se copiaron. Bloqueante.
      */
     func reenviarMensajes(chat: String, ids: [String], destino: String) throws  -> UInt32
+    
+    /**
+     * Suelta de su clase las fotos `ids` (al conservarlas en el chat).
+     */
+    func soltarFotosDeLaClase(chat: String, ids: [String]) throws 
     
     /**
      * La ultima pagina: los `cuantos` mensajes mas nuevos. Es la que se pide
@@ -11945,6 +12263,25 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func paginasDeProyecto(proyecto: String)  -> [PaginaElegible]
     
     /**
+     * **Lo que ensena el panel lateral**, filtrado por `consulta`.
+     */
+    func panelDelChat(consulta: String, textos: CatalogoDeTextos)  -> [SeccionDelPanel]
+    
+    /**
+     * **Ficheros del Finder soltados sobre un elemento** del panel: entran
+     * en ese chat como adjuntos y, si es un cuaderno, tambien en el.
+     */
+    func soltarFicherosEnElPanel(rutas: [String], proyecto: String, carpeta: String?, nombre: String, textos: CatalogoDeTextos) throws  -> String
+    
+    /**
+     * **Un mensaje del chat `origen` soltado sobre un elemento** del panel
+     * (`tipo`, `proyecto`, `carpeta`, `nombre`): a otro chat va su copia; a
+     * un cuaderno de este chat entra tal cual, y al de otro, su copia.
+     * Devuelve lo que decir.
+     */
+    func soltarMensajeEnElPanel(origen: String, mensaje: String, tipo: String, proyecto: String, carpeta: String?, nombre: String, textos: CatalogoDeTextos) throws  -> String
+    
+    /**
      * **Escribe en el minichat** de la pegatina `id`.
      */
     func escribirEnPegatina(ruta: String, id: String, texto: String) throws  -> Bool
@@ -11975,6 +12312,28 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * Resuelta o no.
      */
     func resolverPegatina(ruta: String, id: String, si: Bool) throws  -> Bool
+    
+    /**
+     * Quita un favorito (queda la marca, para que no resucite al juntar).
+     */
+    func borrarPiezaFavorita(id: String)  -> Bool
+    
+    /**
+     * **★ Guarda como favorito** la pieza elegida en `editor`, con `nombre`
+     * (vacio: sin nombre). `false` si no hay una pieza elegida.
+     */
+    func guardarPiezaFavorita(editor: EditorLienzo, nombre: String)  -> Bool
+    
+    /**
+     * **Los favoritos de la galeria de piezas** (Windows 9738b5e7): los
+     * que viajan con el chat «Asistente».
+     */
+    func piezasFavoritas()  -> [FavoritoDePieza]
+    
+    /**
+     * **Pone el favorito `id`** centrado en lo que se ve, como una pieza.
+     */
+    func ponerPiezaFavorita(editor: EditorLienzo, id: String, x0: Float, y0: Float, x1: Float, y1: Float)  -> Bool
     
     /**
      * **Abre un plano DWG o DXF** (por capas). Bloquea (un plano grande
@@ -14052,6 +14411,20 @@ open func mensajes(chat: String, desde: UInt64, cuantos: UInt32)throws  -> Pagin
 }
     
     /**
+     * **El plan de borrar** `ids` del chat (`contenedores::plan`).
+     */
+open func planDeBorrar(chat: String, ids: [String])throws  -> PlanDeBorrar  {
+    return try  FfiConverterTypePlanDeBorrar_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_plan_de_borrar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Reenvia mensajes a otro chat** (`reenviar` de Windows): una copia
      * de cada uno al final de `destino`, del mas viejo al mas nuevo, con id
      * y hora nuevos, su numero alli, un `uid` nuevo, este aparato, y
@@ -14070,6 +14443,19 @@ open func reenviarMensajes(chat: String, ids: [String], destino: String)throws  
         FfiConverterString.lower(destino),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Suelta de su clase las fotos `ids` (al conservarlas en el chat).
+     */
+open func soltarFotosDeLaClase(chat: String, ids: [String])throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_soltar_fotos_de_la_clase(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -17190,6 +17576,60 @@ open func paginasDeProyecto(proyecto: String) -> [PaginaElegible]  {
 }
     
     /**
+     * **Lo que ensena el panel lateral**, filtrado por `consulta`.
+     */
+open func panelDelChat(consulta: String, textos: CatalogoDeTextos) -> [SeccionDelPanel]  {
+    return try!  FfiConverterSequenceTypeSeccionDelPanel.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_panel_del_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(consulta),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Ficheros del Finder soltados sobre un elemento** del panel: entran
+     * en ese chat como adjuntos y, si es un cuaderno, tambien en el.
+     */
+open func soltarFicherosEnElPanel(rutas: [String], proyecto: String, carpeta: String?, nombre: String, textos: CatalogoDeTextos)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_soltar_ficheros_en_el_panel(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(rutas),
+        FfiConverterString.lower(proyecto),
+        FfiConverterOptionString.lower(carpeta),
+        FfiConverterString.lower(nombre),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Un mensaje del chat `origen` soltado sobre un elemento** del panel
+     * (`tipo`, `proyecto`, `carpeta`, `nombre`): a otro chat va su copia; a
+     * un cuaderno de este chat entra tal cual, y al de otro, su copia.
+     * Devuelve lo que decir.
+     */
+open func soltarMensajeEnElPanel(origen: String, mensaje: String, tipo: String, proyecto: String, carpeta: String?, nombre: String, textos: CatalogoDeTextos)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_soltar_mensaje_en_el_panel(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(origen),
+        FfiConverterString.lower(mensaje),
+        FfiConverterString.lower(tipo),
+        FfiConverterString.lower(proyecto),
+        FfiConverterOptionString.lower(carpeta),
+        FfiConverterString.lower(nombre),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Escribe en el minichat** de la pegatina `id`.
      */
 open func escribirEnPegatina(ruta: String, id: String, texto: String)throws  -> Bool  {
@@ -17278,6 +17718,65 @@ open func resolverPegatina(ruta: String, id: String, si: Bool)throws  -> Bool  {
         FfiConverterString.lower(ruta),
         FfiConverterString.lower(id),
         FfiConverterBool.lower(si),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Quita un favorito (queda la marca, para que no resucite al juntar).
+     */
+open func borrarPiezaFavorita(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_borrar_pieza_favorita(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **★ Guarda como favorito** la pieza elegida en `editor`, con `nombre`
+     * (vacio: sin nombre). `false` si no hay una pieza elegida.
+     */
+open func guardarPiezaFavorita(editor: EditorLienzo, nombre: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_guardar_pieza_favorita(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeEditorLienzo_lower(editor),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Los favoritos de la galeria de piezas** (Windows 9738b5e7): los
+     * que viajan con el chat «Asistente».
+     */
+open func piezasFavoritas() -> [FavoritoDePieza]  {
+    return try!  FfiConverterSequenceTypeFavoritoDePieza.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_piezas_favoritas(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pone el favorito `id`** centrado en lo que se ve, como una pieza.
+     */
+open func ponerPiezaFavorita(editor: EditorLienzo, id: String, x0: Float, y0: Float, x1: Float, y1: Float) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_poner_pieza_favorita(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeEditorLienzo_lower(editor),
+        FfiConverterString.lower(id),
+        FfiConverterFloat.lower(x0),
+        FfiConverterFloat.lower(y0),
+        FfiConverterFloat.lower(x1),
+        FfiConverterFloat.lower(y1),uniffiCallStatus
     )
 })
 }
@@ -20830,6 +21329,12 @@ public func FfiConverterTypePuertaRecibir_lower(_ value: PuertaRecibir) -> UInt6
  */
 public protocol ReceptorHttpProtocol: AnyObject, Sendable {
     
+    /**
+     * Una cabecera cualquiera de la respuesta (las peticiones de los
+     * conectores, antes de `estado`).
+     */
+    func cabecera(nombre: String, valor: String) 
+    
     func datos(trozo: Data)  -> Bool
     
     /**
@@ -20906,6 +21411,20 @@ open class ReceptorHttp: ReceptorHttpProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Una cabecera cualquiera de la respuesta (las peticiones de los
+     * conectores, antes de `estado`).
+     */
+open func cabecera(nombre: String, valor: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_receptorhttp_cabecera(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),
+        FfiConverterString.lower(valor),uniffiCallStatus
+    )
+}
+}
     
 open func datos(trozo: Data) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -21659,6 +22178,11 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
      */
     func alternar(nombre: String) 
     
+    /**
+     * La casilla de una categoria: se ve o deja de verse.
+     */
+    func alternarCategoria(clave: String) 
+    
     func atras()  -> String?
     
     func borrarLinea(id: String) 
@@ -21693,6 +22217,11 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
      */
     func decimales()  -> UInt32
     
+    /**
+     * Deshace el ultimo cambio de los tomados (⌘Z). `true` si habia algo.
+     */
+    func deshacer()  -> Bool
+    
     func deshacerElegido() 
     
     func deshacerEnLinea() 
@@ -21718,11 +22247,18 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
     func exportarDxf()  -> String
     
     /**
+     * Todos los puntos en PDENZ (el orden de otras estaciones).
+     */
+    func exportarPdenz()  -> String
+    
+    /**
      * Todos los puntos en PNEZD (lo que importa Civil 3D).
      */
     func exportarPnezd()  -> String
     
     func ficha(nombre: String)  -> FichaReplanteo?
+    
+    func filtroActivo()  -> Bool
     
     func formularioParaOtro(formulario: FormularioReplanteo)  -> FormularioReplanteo
     
@@ -21744,7 +22280,21 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
     
     func hechos()  -> UInt32
     
+    /**
+     * **Importa los puntos de una estacion total** (Leica GSI, Sokkia SDR,
+     * Nikon RAW, Trimble JobXML, DXF o CSV; Windows 6350065e) como tomados.
+     * Devuelve el resumen («12 puntos importados (Leica GSI-16) · …») en el
+     * idioma de `textos`.
+     */
+    func importarDeEstacion(ruta: String, textos: CatalogoDeTextos)  -> String
+    
     func invertirPerfil() 
+    
+    /**
+     * **La leyenda** (Windows 4123e1a2 y 79a54c7d): los codigos de los
+     * puntos, de mas a menos, con su color y si se ven con el filtro.
+     */
+    func leyenda()  -> [EntradaDeLeyenda]
     
     /**
      * Las lineas del levantamiento.
@@ -21804,6 +22354,11 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
     func puntos()  -> [PuntoDeReplanteo]
     
     /**
+     * «Todos»: sin filtro.
+     */
+    func quitarFiltro() 
+    
+    /**
      * Lee otra vez el avance del disco (lo que llego de otro aparato) y lo
      * junta. `true` si cambio algo.
      */
@@ -21815,6 +22370,11 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
      * El siguiente que falta (el mas cercano al ultimo hecho), o `None`.
      */
     func siguiente()  -> String?
+    
+    /**
+     * «Solo esta».
+     */
+    func soloCategoria(clave: String) 
     
     func terminarLinea(cerrar: Bool) 
     
@@ -21844,6 +22404,83 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
     func viaja()  -> Bool
     
     func vista(filtro: String, buscar: String)  -> VistaReplanteo
+    
+    func borrarMedidas() 
+    
+    /**
+     * Gira la seccion a `azimut` grados alrededor de su centro.
+     */
+    func girarSeccion(azimut: Double) 
+    
+    /**
+     * Las medidas de la cadena.
+     */
+    func medidas()  -> [MedidaDePuntos]
+    
+    /**
+     * **Medir**: añade el punto `nombre` a la cadena.
+     */
+    func medirEn(nombre: String)  -> Bool
+    
+    /**
+     * **El perfil de la seccion**: los puntos con cota a lo largo de ella.
+     */
+    func perfilDeSeccion()  -> [PuntoEnSeccion]
+    
+    /**
+     * La banda a cada lado de la seccion (`None`: todos los puntos).
+     */
+    func ponerBanda(banda: Double?) 
+    
+    /**
+     * **La revision de veredas** (con las reglas del archivo), dicha en el
+     * idioma de `textos`: los errores primero.
+     */
+    func revisionDeVeredas(textos: CatalogoDeTextos)  -> [HallazgoDeVereda]
+    
+    /**
+     * La seccion de ahora (la trazada o, sin trazar, de oeste a este por el
+     * centro), con sus extremos para dibujarla en la planta.
+     */
+    func seccionEnPlanta()  -> SeccionEnPlanta
+    
+    /**
+     * **Traza la seccion** de (e0, n0) a (e1, n1). `false` si es un punto.
+     */
+    func trazarSeccion(e0: Double, n0: Double, e1: Double, n1: Double)  -> Bool
+    
+    /**
+     * **La vista 3D** de los puntos que se ven, en un lienzo de `ancho` ×
+     * `alto` con la camara `c` y la cota exagerada `exageracion` veces.
+     */
+    func vista3d(c: CamaraDePuntos, ancho: Float, alto: Float, exageracion: Double, porCota: Bool)  -> VistaEn3D
+    
+    /**
+     * **Por que no se puede poner el satelite**, dicho, o `None` si se
+     * puede: sin sistema, o las coordenadas no parecen UTM (son locales).
+     */
+    func motivoSinSatelite(textos: CatalogoDeTextos)  -> String?
+    
+    /**
+     * «WGS 84 / UTM zona 19S».
+     */
+    func nombreDelSistema(textos: CatalogoDeTextos)  -> String?
+    
+    /**
+     * **Pone el sistema** (`None`: solo las coordenadas del dibujo). `false`
+     * si no se conoce.
+     */
+    func ponerSistema(sistema: SistemaPorPartes?)  -> Bool
+    
+    /**
+     * El `id` del sistema del archivo o el elegido (viaja con el avance).
+     */
+    func sistema()  -> String?
+    
+    /**
+     * El que se propone en la hoja: el puesto, o el de por defecto.
+     */
+    func sistemaPropuesto()  -> SistemaPorPartes
     
 }
 /**
@@ -21920,6 +22557,18 @@ open func alternar(nombre: String)  {try! rustCall() {
     uniffi_pixpin_nucleo_fn_method_replanteomac_alternar(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * La casilla de una categoria: se ve o deja de verse.
+     */
+open func alternarCategoria(clave: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_alternar_categoria(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clave),uniffiCallStatus
     )
 }
 }
@@ -22040,6 +22689,18 @@ open func decimales() -> UInt32  {
 })
 }
     
+    /**
+     * Deshace el ultimo cambio de los tomados (⌘Z). `true` si habia algo.
+     */
+open func deshacer() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_deshacer(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func deshacerElegido()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_replanteomac_deshacer_elegido(
@@ -22120,6 +22781,18 @@ open func exportarDxf() -> String  {
 }
     
     /**
+     * Todos los puntos en PDENZ (el orden de otras estaciones).
+     */
+open func exportarPdenz() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_exportar_pdenz(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Todos los puntos en PNEZD (lo que importa Civil 3D).
      */
 open func exportarPnezd() -> String  {
@@ -22137,6 +22810,15 @@ open func ficha(nombre: String) -> FichaReplanteo?  {
     uniffi_pixpin_nucleo_fn_method_replanteomac_ficha(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+open func filtroActivo() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_filtro_activo(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -22205,12 +22887,42 @@ open func hechos() -> UInt32  {
 })
 }
     
+    /**
+     * **Importa los puntos de una estacion total** (Leica GSI, Sokkia SDR,
+     * Nikon RAW, Trimble JobXML, DXF o CSV; Windows 6350065e) como tomados.
+     * Devuelve el resumen («12 puntos importados (Leica GSI-16) · …») en el
+     * idioma de `textos`.
+     */
+open func importarDeEstacion(ruta: String, textos: CatalogoDeTextos) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_importar_de_estacion(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
 open func invertirPerfil()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_replanteomac_invertir_perfil(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * **La leyenda** (Windows 4123e1a2 y 79a54c7d): los codigos de los
+     * puntos, de mas a menos, con su color y si se ven con el filtro.
+     */
+open func leyenda() -> [EntradaDeLeyenda]  {
+    return try!  FfiConverterSequenceTypeEntradaDeLeyenda.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_leyenda(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -22405,6 +23117,17 @@ open func puntos() -> [PuntoDeReplanteo]  {
 }
     
     /**
+     * «Todos»: sin filtro.
+     */
+open func quitarFiltro()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_quitar_filtro(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Lee otra vez el avance del disco (lo que llego de otro aparato) y lo
      * junta. `true` si cambio algo.
      */
@@ -22436,6 +23159,18 @@ open func siguiente() -> String?  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * «Solo esta».
+     */
+open func soloCategoria(clave: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_solo_categoria(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clave),uniffiCallStatus
+    )
+}
 }
     
 open func terminarLinea(cerrar: Bool)  {try! rustCall() {
@@ -22537,6 +23272,201 @@ open func vista(filtro: String, buscar: String) -> VistaReplanteo  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(filtro),
         FfiConverterString.lower(buscar),uniffiCallStatus
+    )
+})
+}
+    
+open func borrarMedidas()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_borrar_medidas(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Gira la seccion a `azimut` grados alrededor de su centro.
+     */
+open func girarSeccion(azimut: Double)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_girar_seccion(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(azimut),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Las medidas de la cadena.
+     */
+open func medidas() -> [MedidaDePuntos]  {
+    return try!  FfiConverterSequenceTypeMedidaDePuntos.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_medidas(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Medir**: añade el punto `nombre` a la cadena.
+     */
+open func medirEn(nombre: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_medir_en(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El perfil de la seccion**: los puntos con cota a lo largo de ella.
+     */
+open func perfilDeSeccion() -> [PuntoEnSeccion]  {
+    return try!  FfiConverterSequenceTypePuntoEnSeccion.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_perfil_de_seccion(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La banda a cada lado de la seccion (`None`: todos los puntos).
+     */
+open func ponerBanda(banda: Double?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_banda(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionDouble.lower(banda),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **La revision de veredas** (con las reglas del archivo), dicha en el
+     * idioma de `textos`: los errores primero.
+     */
+open func revisionDeVeredas(textos: CatalogoDeTextos) -> [HallazgoDeVereda]  {
+    return try!  FfiConverterSequenceTypeHallazgoDeVereda.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_revision_de_veredas(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La seccion de ahora (la trazada o, sin trazar, de oeste a este por el
+     * centro), con sus extremos para dibujarla en la planta.
+     */
+open func seccionEnPlanta() -> SeccionEnPlanta  {
+    return try!  FfiConverterTypeSeccionEnPlanta_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_seccion_en_planta(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Traza la seccion** de (e0, n0) a (e1, n1). `false` si es un punto.
+     */
+open func trazarSeccion(e0: Double, n0: Double, e1: Double, n1: Double) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_trazar_seccion(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(e0),
+        FfiConverterDouble.lower(n0),
+        FfiConverterDouble.lower(e1),
+        FfiConverterDouble.lower(n1),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La vista 3D** de los puntos que se ven, en un lienzo de `ancho` ×
+     * `alto` con la camara `c` y la cota exagerada `exageracion` veces.
+     */
+open func vista3d(c: CamaraDePuntos, ancho: Float, alto: Float, exageracion: Double, porCota: Bool) -> VistaEn3D  {
+    return try!  FfiConverterTypeVistaEn3D_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_vista_3d(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCamaraDePuntos_lower(c),
+        FfiConverterFloat.lower(ancho),
+        FfiConverterFloat.lower(alto),
+        FfiConverterDouble.lower(exageracion),
+        FfiConverterBool.lower(porCota),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Por que no se puede poner el satelite**, dicho, o `None` si se
+     * puede: sin sistema, o las coordenadas no parecen UTM (son locales).
+     */
+open func motivoSinSatelite(textos: CatalogoDeTextos) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_motivo_sin_satelite(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «WGS 84 / UTM zona 19S».
+     */
+open func nombreDelSistema(textos: CatalogoDeTextos) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_nombre_del_sistema(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pone el sistema** (`None`: solo las coordenadas del dibujo). `false`
+     * si no se conoce.
+     */
+open func ponerSistema(sistema: SistemaPorPartes?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_poner_sistema(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeSistemaPorPartes.lower(sistema),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El `id` del sistema del archivo o el elegido (viaja con el avance).
+     */
+open func sistema() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_sistema(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El que se propone en la hoja: el puesto, o el de por defecto.
+     */
+open func sistemaPropuesto() -> SistemaPorPartes  {
+    return try!  FfiConverterTypeSistemaPorPartes_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_sistema_propuesto(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -24134,6 +25064,16 @@ public protocol TransporteApp: AnyObject, Sendable {
      */
     func bajarWeb(url: String, cabeceras: [CabeceraHttp], receptor: ReceptorHttp)  -> String?
     
+    /**
+     * **Una peticion de un conector MCP** (Windows 8e7bdec3): su metodo,
+     * sus cabeceras y su cuerpo, sin cookies ni las credenciales del Mac y
+     * **sin seguir redirecciones**. Cuenta al receptor **primero cada
+     * cabecera** de la respuesta ([`ReceptorHttp::cabecera`]), luego
+     * [`ReceptorHttp::estado`] y despues los datos a medida que llegan (un
+     * flujo SSE puede no cerrarse: si `datos` devuelve `false`, se cancela).
+     */
+    func mcp(metodo: String, url: String, cabeceras: [CabeceraHttp], cuerpo: Data, receptor: ReceptorHttp)  -> String?
+    
 }
 /**
  * **El HTTPS de la app**, implementado en Swift (URLSession).
@@ -24251,6 +25191,28 @@ open func bajarWeb(url: String, cabeceras: [CabeceraHttp], receptor: ReceptorHtt
 })
 }
     
+    /**
+     * **Una peticion de un conector MCP** (Windows 8e7bdec3): su metodo,
+     * sus cabeceras y su cuerpo, sin cookies ni las credenciales del Mac y
+     * **sin seguir redirecciones**. Cuenta al receptor **primero cada
+     * cabecera** de la respuesta ([`ReceptorHttp::cabecera`]), luego
+     * [`ReceptorHttp::estado`] y despues los datos a medida que llegan (un
+     * flujo SSE puede no cerrarse: si `datos` devuelve `false`, se cancela).
+     */
+open func mcp(metodo: String, url: String, cabeceras: [CabeceraHttp], cuerpo: Data, receptor: ReceptorHttp) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_transporteapp_mcp(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(metodo),
+        FfiConverterString.lower(url),
+        FfiConverterSequenceTypeCabeceraHttp.lower(cabeceras),
+        FfiConverterData.lower(cuerpo),
+        FfiConverterTypeReceptorHttp_lower(receptor),uniffiCallStatus
+    )
+})
+}
+    
 
     
 }
@@ -24357,6 +25319,38 @@ fileprivate struct UniffiCallbackInterfaceTransporteApp {
                 return uniffiObj.bajarWeb(
                      url: try FfiConverterString.lift(url),
                      cabeceras: try FfiConverterSequenceTypeCabeceraHttp.lift(cabeceras),
+                     receptor: try FfiConverterTypeReceptorHttp_lift(receptor)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        mcp: { (
+            uniffiHandle: UInt64,
+            metodo: RustBuffer,
+            url: RustBuffer,
+            cabeceras: RustBuffer,
+            cuerpo: RustBuffer,
+            receptor: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterTypeTransporteApp.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.mcp(
+                     metodo: try FfiConverterString.lift(metodo),
+                     url: try FfiConverterString.lift(url),
+                     cabeceras: try FfiConverterSequenceTypeCabeceraHttp.lift(cabeceras),
+                     cuerpo: try FfiConverterData.lift(cuerpo),
                      receptor: try FfiConverterTypeReceptorHttp_lift(receptor)
                 )
             }
@@ -24643,6 +25637,66 @@ public func FfiConverterTypeAdjuntoLeccion_lift(_ buf: RustBuffer) throws -> Adj
 #endif
 public func FfiConverterTypeAdjuntoLeccion_lower(_ value: AdjuntoLeccion) -> RustBuffer {
     return FfiConverterTypeAdjuntoLeccion.lower(value)
+}
+
+
+/**
+ * Un trozo de una imagen (`fuente`: x, y, ancho, alto, en pixeles de una
+ * tesela de 256) puesto en el paralelogramo de `esquinas` (tres puntos de
+ * la pantalla: la esquina de arriba a la izquierda, la de la derecha y la
+ * de abajo).
+ */
+public struct AfinDeSatelite: Equatable, Hashable {
+    public var fuente: [Float]
+    public var esquinas: [Float]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fuente: [Float], esquinas: [Float]) {
+        self.fuente = fuente
+        self.esquinas = esquinas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AfinDeSatelite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAfinDeSatelite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AfinDeSatelite {
+        return
+            try AfinDeSatelite(
+                fuente: FfiConverterSequenceFloat.read(from: &buf), 
+                esquinas: FfiConverterSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AfinDeSatelite, into buf: inout [UInt8]) {
+        FfiConverterSequenceFloat.write(value.fuente, into: &buf)
+        FfiConverterSequenceFloat.write(value.esquinas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAfinDeSatelite_lift(_ buf: RustBuffer) throws -> AfinDeSatelite {
+    return try FfiConverterTypeAfinDeSatelite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAfinDeSatelite_lower(_ value: AfinDeSatelite) -> RustBuffer {
+    return FfiConverterTypeAfinDeSatelite.lower(value)
 }
 
 
@@ -28077,6 +29131,76 @@ public func FfiConverterTypeCamara3d_lower(_ value: Camara3d) -> RustBuffer {
 
 
 /**
+ * La camara de la vista 3D: giro e inclinacion (radianes), zoom y
+ * desplazamiento en pixeles.
+ */
+public struct CamaraDePuntos: Equatable, Hashable {
+    public var giro: Double
+    public var inclinacion: Double
+    public var zoom: Double
+    public var panX: Float
+    public var panY: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(giro: Double, inclinacion: Double, zoom: Double, panX: Float, panY: Float) {
+        self.giro = giro
+        self.inclinacion = inclinacion
+        self.zoom = zoom
+        self.panX = panX
+        self.panY = panY
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CamaraDePuntos: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCamaraDePuntos: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CamaraDePuntos {
+        return
+            try CamaraDePuntos(
+                giro: FfiConverterDouble.read(from: &buf), 
+                inclinacion: FfiConverterDouble.read(from: &buf), 
+                zoom: FfiConverterDouble.read(from: &buf), 
+                panX: FfiConverterFloat.read(from: &buf), 
+                panY: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CamaraDePuntos, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.giro, into: &buf)
+        FfiConverterDouble.write(value.inclinacion, into: &buf)
+        FfiConverterDouble.write(value.zoom, into: &buf)
+        FfiConverterFloat.write(value.panX, into: &buf)
+        FfiConverterFloat.write(value.panY, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCamaraDePuntos_lift(_ buf: RustBuffer) throws -> CamaraDePuntos {
+    return try FfiConverterTypeCamaraDePuntos.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCamaraDePuntos_lower(_ value: CamaraDePuntos) -> RustBuffer {
+    return FfiConverterTypeCamaraDePuntos.lower(value)
+}
+
+
+/**
  * La camara de la vista de Swift: el punto del mundo en la esquina de
  * arriba a la izquierda y los puntos de pantalla por unidad.
  */
@@ -29536,6 +30660,63 @@ public func FfiConverterTypeCategoriaDeFiguras_lower(_ value: CategoriaDeFiguras
 
 
 /**
+ * Una categoria del panel, con sus piezas.
+ */
+public struct CategoriaDePiezas: Equatable, Hashable {
+    public var nombre: String
+    public var piezas: [PiezaDelPanel]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, piezas: [PiezaDelPanel]) {
+        self.nombre = nombre
+        self.piezas = piezas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CategoriaDePiezas: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCategoriaDePiezas: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CategoriaDePiezas {
+        return
+            try CategoriaDePiezas(
+                nombre: FfiConverterString.read(from: &buf), 
+                piezas: FfiConverterSequenceTypePiezaDelPanel.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CategoriaDePiezas, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterSequenceTypePiezaDelPanel.write(value.piezas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCategoriaDePiezas_lift(_ buf: RustBuffer) throws -> CategoriaDePiezas {
+    return try FfiConverterTypeCategoriaDePiezas.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCategoriaDePiezas_lower(_ value: CategoriaDePiezas) -> RustBuffer {
+    return FfiConverterTypeCategoriaDePiezas.lower(value)
+}
+
+
+/**
  * Una celda con algo, tal como se ensena.
  */
 public struct CeldaHoja: Equatable, Hashable {
@@ -30991,6 +32172,67 @@ public func FfiConverterTypeColor3d_lower(_ value: Color3d) -> RustBuffer {
 
 
 /**
+ * Un color de la paleta de las piezas: su palabra y sus dos tonos.
+ */
+public struct ColorDePiezaMac: Equatable, Hashable {
+    public var palabra: String
+    public var fuerte: String
+    public var pastel: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(palabra: String, fuerte: String, pastel: String) {
+        self.palabra = palabra
+        self.fuerte = fuerte
+        self.pastel = pastel
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColorDePiezaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColorDePiezaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColorDePiezaMac {
+        return
+            try ColorDePiezaMac(
+                palabra: FfiConverterString.read(from: &buf), 
+                fuerte: FfiConverterString.read(from: &buf), 
+                pastel: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColorDePiezaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.palabra, into: &buf)
+        FfiConverterString.write(value.fuerte, into: &buf)
+        FfiConverterString.write(value.pastel, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColorDePiezaMac_lift(_ buf: RustBuffer) throws -> ColorDePiezaMac {
+    return try FfiConverterTypeColorDePiezaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColorDePiezaMac_lower(_ value: ColorDePiezaMac) -> RustBuffer {
+    return FfiConverterTypeColorDePiezaMac.lower(value)
+}
+
+
+/**
  * Un color del tema para Ajustes › Apariencia: su nombre guardado, la
  * clave de su texto y su semilla (`None`: de siempre, negro o del sistema).
  */
@@ -31362,6 +32604,107 @@ public func FfiConverterTypeComandoBarraMd_lift(_ buf: RustBuffer) throws -> Com
 #endif
 public func FfiConverterTypeComandoBarraMd_lower(_ value: ComandoBarraMd) -> RustBuffer {
     return FfiConverterTypeComandoBarraMd.lower(value)
+}
+
+
+/**
+ * Un conector, como lo pinta Ajustes › Asistente › Conectores.
+ */
+public struct ConectorDelMac: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    public var url: String
+    /**
+     * `ninguna`, `oauth` o `cabecera`.
+     */
+    public var auth: String
+    public var clientId: String?
+    /**
+     * La linea de debajo: la direccion y como fue lo ultimo.
+     */
+    public var estado: String
+    public var pideSesion: Bool
+    public var ocupado: Bool
+    public var tokenTapado: String?
+    public var herramientas: [HerramientaDeConector]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, url: String, 
+        /**
+         * `ninguna`, `oauth` o `cabecera`.
+         */auth: String, clientId: String?, 
+        /**
+         * La linea de debajo: la direccion y como fue lo ultimo.
+         */estado: String, pideSesion: Bool, ocupado: Bool, tokenTapado: String?, herramientas: [HerramientaDeConector]) {
+        self.id = id
+        self.nombre = nombre
+        self.url = url
+        self.auth = auth
+        self.clientId = clientId
+        self.estado = estado
+        self.pideSesion = pideSesion
+        self.ocupado = ocupado
+        self.tokenTapado = tokenTapado
+        self.herramientas = herramientas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ConectorDelMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConectorDelMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConectorDelMac {
+        return
+            try ConectorDelMac(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                auth: FfiConverterString.read(from: &buf), 
+                clientId: FfiConverterOptionString.read(from: &buf), 
+                estado: FfiConverterString.read(from: &buf), 
+                pideSesion: FfiConverterBool.read(from: &buf), 
+                ocupado: FfiConverterBool.read(from: &buf), 
+                tokenTapado: FfiConverterOptionString.read(from: &buf), 
+                herramientas: FfiConverterSequenceTypeHerramientaDeConector.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ConectorDelMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterString.write(value.auth, into: &buf)
+        FfiConverterOptionString.write(value.clientId, into: &buf)
+        FfiConverterString.write(value.estado, into: &buf)
+        FfiConverterBool.write(value.pideSesion, into: &buf)
+        FfiConverterBool.write(value.ocupado, into: &buf)
+        FfiConverterOptionString.write(value.tokenTapado, into: &buf)
+        FfiConverterSequenceTypeHerramientaDeConector.write(value.herramientas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConectorDelMac_lift(_ buf: RustBuffer) throws -> ConectorDelMac {
+    return try FfiConverterTypeConectorDelMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConectorDelMac_lower(_ value: ConectorDelMac) -> RustBuffer {
+    return FfiConverterTypeConectorDelMac.lower(value)
 }
 
 
@@ -32406,6 +33749,69 @@ public func FfiConverterTypeCuadernoDeLaApp_lower(_ value: CuadernoDeLaApp) -> R
 
 
 /**
+ * Un cuadrilatero del fondo en el dibujo (arriba-izquierda,
+ * arriba-derecha, abajo-derecha, abajo-izquierda) con su trozo de imagen
+ * (`u0 v0 u1 v1`, en fraccion).
+ */
+public struct CuadroDeSatelite: Equatable, Hashable {
+    public var ruta: String
+    public var esquinas: [Double]
+    public var uv: [Float]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ruta: String, esquinas: [Double], uv: [Float]) {
+        self.ruta = ruta
+        self.esquinas = esquinas
+        self.uv = uv
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CuadroDeSatelite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCuadroDeSatelite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CuadroDeSatelite {
+        return
+            try CuadroDeSatelite(
+                ruta: FfiConverterString.read(from: &buf), 
+                esquinas: FfiConverterSequenceDouble.read(from: &buf), 
+                uv: FfiConverterSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CuadroDeSatelite, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.ruta, into: &buf)
+        FfiConverterSequenceDouble.write(value.esquinas, into: &buf)
+        FfiConverterSequenceFloat.write(value.uv, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCuadroDeSatelite_lift(_ buf: RustBuffer) throws -> CuadroDeSatelite {
+    return try FfiConverterTypeCuadroDeSatelite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCuadroDeSatelite_lower(_ value: CuadroDeSatelite) -> RustBuffer {
+    return FfiConverterTypeCuadroDeSatelite.lower(value)
+}
+
+
+/**
  * Cuantos renglones hay de un tipo (la chapita del filtro).
  */
 public struct CuantosImportantes: Equatable, Hashable {
@@ -32599,6 +34005,63 @@ public func FfiConverterTypeCuentasDeReplanteo_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeCuentasDeReplanteo_lower(_ value: CuentasDeReplanteo) -> RustBuffer {
     return FfiConverterTypeCuentasDeReplanteo.lower(value)
+}
+
+
+/**
+ * Un datum para elegir el sistema.
+ */
+public struct DatumDeSistema: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String) {
+        self.id = id
+        self.nombre = nombre
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DatumDeSistema: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDatumDeSistema: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DatumDeSistema {
+        return
+            try DatumDeSistema(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DatumDeSistema, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDatumDeSistema_lift(_ buf: RustBuffer) throws -> DatumDeSistema {
+    return try FfiConverterTypeDatumDeSistema.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDatumDeSistema_lower(_ value: DatumDeSistema) -> RustBuffer {
+    return FfiConverterTypeDatumDeSistema.lower(value)
 }
 
 
@@ -33617,6 +35080,87 @@ public func FfiConverterTypeEleccionSincro_lower(_ value: EleccionSincro) -> Rus
 
 
 /**
+ * Un elemento del panel.
+ */
+public struct ElementoDelPanel: Equatable, Hashable {
+    public var clave: String
+    /**
+     * El chat (el suyo, si es un cuaderno).
+     */
+    public var proyecto: String
+    /**
+     * El mensaje del cuaderno o la grabacion; `None` en un chat.
+     */
+    public var carpeta: String?
+    public var nombre: String
+    public var detalle: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, 
+        /**
+         * El chat (el suyo, si es un cuaderno).
+         */proyecto: String, 
+        /**
+         * El mensaje del cuaderno o la grabacion; `None` en un chat.
+         */carpeta: String?, nombre: String, detalle: String) {
+        self.clave = clave
+        self.proyecto = proyecto
+        self.carpeta = carpeta
+        self.nombre = nombre
+        self.detalle = detalle
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ElementoDelPanel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeElementoDelPanel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ElementoDelPanel {
+        return
+            try ElementoDelPanel(
+                clave: FfiConverterString.read(from: &buf), 
+                proyecto: FfiConverterString.read(from: &buf), 
+                carpeta: FfiConverterOptionString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                detalle: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ElementoDelPanel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.proyecto, into: &buf)
+        FfiConverterOptionString.write(value.carpeta, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.detalle, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElementoDelPanel_lift(_ buf: RustBuffer) throws -> ElementoDelPanel {
+    return try FfiConverterTypeElementoDelPanel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElementoDelPanel_lower(_ value: ElementoDelPanel) -> RustBuffer {
+    return FfiConverterTypeElementoDelPanel.lower(value)
+}
+
+
+/**
  * La clase a la que pertenece un mensaje: su nota de voz y donde empezar.
  */
 public struct EnUnaClase: Equatable, Hashable {
@@ -34401,6 +35945,72 @@ public func FfiConverterTypeEnlaceOffice_lift(_ buf: RustBuffer) throws -> Enlac
 #endif
 public func FfiConverterTypeEnlaceOffice_lower(_ value: EnlaceOffice) -> RustBuffer {
     return FfiConverterTypeEnlaceOffice.lower(value)
+}
+
+
+/**
+ * Una entrada de la leyenda: un codigo (`BC`, `VE`…, vacio «Sin codigo»),
+ * cuantos puntos, su color y si se ve con el filtro puesto.
+ */
+public struct EntradaDeLeyenda: Equatable, Hashable {
+    public var clave: String
+    public var cuantos: UInt32
+    public var color: UInt32
+    public var seVe: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, cuantos: UInt32, color: UInt32, seVe: Bool) {
+        self.clave = clave
+        self.cuantos = cuantos
+        self.color = color
+        self.seVe = seVe
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EntradaDeLeyenda: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEntradaDeLeyenda: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EntradaDeLeyenda {
+        return
+            try EntradaDeLeyenda(
+                clave: FfiConverterString.read(from: &buf), 
+                cuantos: FfiConverterUInt32.read(from: &buf), 
+                color: FfiConverterUInt32.read(from: &buf), 
+                seVe: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EntradaDeLeyenda, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterUInt32.write(value.cuantos, into: &buf)
+        FfiConverterUInt32.write(value.color, into: &buf)
+        FfiConverterBool.write(value.seVe, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEntradaDeLeyenda_lift(_ buf: RustBuffer) throws -> EntradaDeLeyenda {
+    return try FfiConverterTypeEntradaDeLeyenda.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEntradaDeLeyenda_lower(_ value: EntradaDeLeyenda) -> RustBuffer {
+    return FfiConverterTypeEntradaDeLeyenda.lower(value)
 }
 
 
@@ -35514,6 +37124,67 @@ public func FfiConverterTypeExtrasDelPlano_lift(_ buf: RustBuffer) throws -> Ext
 #endif
 public func FfiConverterTypeExtrasDelPlano_lower(_ value: ExtrasDelPlano) -> RustBuffer {
     return FfiConverterTypeExtrasDelPlano.lower(value)
+}
+
+
+/**
+ * Un favorito de la galeria de piezas.
+ */
+public struct FavoritoDePieza: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    public var signo: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, signo: String) {
+        self.id = id
+        self.nombre = nombre
+        self.signo = signo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FavoritoDePieza: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFavoritoDePieza: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FavoritoDePieza {
+        return
+            try FavoritoDePieza(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                signo: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FavoritoDePieza, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.signo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFavoritoDePieza_lift(_ buf: RustBuffer) throws -> FavoritoDePieza {
+    return try FfiConverterTypeFavoritoDePieza.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFavoritoDePieza_lower(_ value: FavoritoDePieza) -> RustBuffer {
+    return FfiConverterTypeFavoritoDePieza.lower(value)
 }
 
 
@@ -37294,6 +38965,148 @@ public func FfiConverterTypeFondoDeLaFoto_lift(_ buf: RustBuffer) throws -> Fond
 #endif
 public func FfiConverterTypeFondoDeLaFoto_lower(_ value: FondoDeLaFoto) -> RustBuffer {
     return FfiConverterTypeFondoDeLaFoto.lower(value)
+}
+
+
+/**
+ * **El fondo de una vista**.
+ */
+public struct FondoDeSatelite: Equatable, Hashable {
+    public var piezas: [PiezaDeSatelite]
+    /**
+     * Si se esta estirando el nivel mas fino.
+     */
+    public var sobremuestreo: Bool
+    public var sinRed: Bool
+    /**
+     * Si quedan descargas (para repintar al llegar).
+     */
+    public var pendientes: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(piezas: [PiezaDeSatelite], 
+        /**
+         * Si se esta estirando el nivel mas fino.
+         */sobremuestreo: Bool, sinRed: Bool, 
+        /**
+         * Si quedan descargas (para repintar al llegar).
+         */pendientes: Bool) {
+        self.piezas = piezas
+        self.sobremuestreo = sobremuestreo
+        self.sinRed = sinRed
+        self.pendientes = pendientes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FondoDeSatelite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFondoDeSatelite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FondoDeSatelite {
+        return
+            try FondoDeSatelite(
+                piezas: FfiConverterSequenceTypePiezaDeSatelite.read(from: &buf), 
+                sobremuestreo: FfiConverterBool.read(from: &buf), 
+                sinRed: FfiConverterBool.read(from: &buf), 
+                pendientes: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FondoDeSatelite, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePiezaDeSatelite.write(value.piezas, into: &buf)
+        FfiConverterBool.write(value.sobremuestreo, into: &buf)
+        FfiConverterBool.write(value.sinRed, into: &buf)
+        FfiConverterBool.write(value.pendientes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFondoDeSatelite_lift(_ buf: RustBuffer) throws -> FondoDeSatelite {
+    return try FfiConverterTypeFondoDeSatelite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFondoDeSatelite_lower(_ value: FondoDeSatelite) -> RustBuffer {
+    return FfiConverterTypeFondoDeSatelite.lower(value)
+}
+
+
+/**
+ * **El fondo de un plano**.
+ */
+public struct FondoDelPlano: Equatable, Hashable {
+    public var cuadros: [CuadroDeSatelite]
+    public var sobremuestreo: Bool
+    public var sinRed: Bool
+    public var pendientes: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cuadros: [CuadroDeSatelite], sobremuestreo: Bool, sinRed: Bool, pendientes: Bool) {
+        self.cuadros = cuadros
+        self.sobremuestreo = sobremuestreo
+        self.sinRed = sinRed
+        self.pendientes = pendientes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FondoDelPlano: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFondoDelPlano: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FondoDelPlano {
+        return
+            try FondoDelPlano(
+                cuadros: FfiConverterSequenceTypeCuadroDeSatelite.read(from: &buf), 
+                sobremuestreo: FfiConverterBool.read(from: &buf), 
+                sinRed: FfiConverterBool.read(from: &buf), 
+                pendientes: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FondoDelPlano, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCuadroDeSatelite.write(value.cuadros, into: &buf)
+        FfiConverterBool.write(value.sobremuestreo, into: &buf)
+        FfiConverterBool.write(value.sinRed, into: &buf)
+        FfiConverterBool.write(value.pendientes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFondoDelPlano_lift(_ buf: RustBuffer) throws -> FondoDelPlano {
+    return try FfiConverterTypeFondoDelPlano.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFondoDelPlano_lower(_ value: FondoDelPlano) -> RustBuffer {
+    return FfiConverterTypeFondoDelPlano.lower(value)
 }
 
 
@@ -39421,6 +41234,89 @@ public func FfiConverterTypeGrupoTareas_lower(_ value: GrupoTareas) -> RustBuffe
 
 
 /**
+ * Un hallazgo de la revision de veredas, ya dicho.
+ */
+public struct HallazgoDeVereda: Equatable, Hashable {
+    /**
+     * `error`, `aviso` o `info`.
+     */
+    public var severidad: String
+    public var texto: String
+    /**
+     * Los puntos que toca (para elegirlos).
+     */
+    public var puntos: [String]
+    /**
+     * «Supone (sin confirmar): …», si se supuso algo.
+     */
+    public var supone: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `error`, `aviso` o `info`.
+         */severidad: String, texto: String, 
+        /**
+         * Los puntos que toca (para elegirlos).
+         */puntos: [String], 
+        /**
+         * «Supone (sin confirmar): …», si se supuso algo.
+         */supone: String?) {
+        self.severidad = severidad
+        self.texto = texto
+        self.puntos = puntos
+        self.supone = supone
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HallazgoDeVereda: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHallazgoDeVereda: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HallazgoDeVereda {
+        return
+            try HallazgoDeVereda(
+                severidad: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                puntos: FfiConverterSequenceString.read(from: &buf), 
+                supone: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HallazgoDeVereda, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.severidad, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterSequenceString.write(value.puntos, into: &buf)
+        FfiConverterOptionString.write(value.supone, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHallazgoDeVereda_lift(_ buf: RustBuffer) throws -> HallazgoDeVereda {
+    return try FfiConverterTypeHallazgoDeVereda.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHallazgoDeVereda_lower(_ value: HallazgoDeVereda) -> RustBuffer {
+    return FfiConverterTypeHallazgoDeVereda.lower(value)
+}
+
+
+/**
  * Una accion de la tabla, para elegirla en el editor.
  */
 public struct HerramientaAutomatizacion: Equatable, Hashable {
@@ -39498,6 +41394,77 @@ public func FfiConverterTypeHerramientaAutomatizacion_lift(_ buf: RustBuffer) th
 #endif
 public func FfiConverterTypeHerramientaAutomatizacion_lower(_ value: HerramientaAutomatizacion) -> RustBuffer {
     return FfiConverterTypeHerramientaAutomatizacion.lower(value)
+}
+
+
+/**
+ * Una herramienta de un conector, para su casilla en Ajustes.
+ */
+public struct HerramientaDeConector: Equatable, Hashable {
+    public var nombre: String
+    public var descripcion: String
+    public var encendida: Bool
+    /**
+     * `conectores-solo-lee`, `conectores-pregunta` o `conectores-destructiva`.
+     */
+    public var tipo: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, descripcion: String, encendida: Bool, 
+        /**
+         * `conectores-solo-lee`, `conectores-pregunta` o `conectores-destructiva`.
+         */tipo: String) {
+        self.nombre = nombre
+        self.descripcion = descripcion
+        self.encendida = encendida
+        self.tipo = tipo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HerramientaDeConector: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHerramientaDeConector: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HerramientaDeConector {
+        return
+            try HerramientaDeConector(
+                nombre: FfiConverterString.read(from: &buf), 
+                descripcion: FfiConverterString.read(from: &buf), 
+                encendida: FfiConverterBool.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HerramientaDeConector, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.descripcion, into: &buf)
+        FfiConverterBool.write(value.encendida, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHerramientaDeConector_lift(_ buf: RustBuffer) throws -> HerramientaDeConector {
+    return try FfiConverterTypeHerramientaDeConector.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHerramientaDeConector_lower(_ value: HerramientaDeConector) -> RustBuffer {
+    return FfiConverterTypeHerramientaDeConector.lower(value)
 }
 
 
@@ -43516,6 +45483,89 @@ public func FfiConverterTypeMedidaDePagina_lift(_ buf: RustBuffer) throws -> Med
 #endif
 public func FfiConverterTypeMedidaDePagina_lower(_ value: MedidaDePagina) -> RustBuffer {
     return FfiConverterTypeMedidaDePagina.lower(value)
+}
+
+
+/**
+ * Una medida de la cadena (A→B, B→C...).
+ */
+public struct MedidaDePuntos: Equatable, Hashable {
+    public var desde: String
+    public var hasta: String
+    public var horizontal: Double
+    public var inclinada: Double?
+    public var desnivel: Double?
+    /**
+     * En %.
+     */
+    public var pendiente: Double?
+    public var azimut: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(desde: String, hasta: String, horizontal: Double, inclinada: Double?, desnivel: Double?, 
+        /**
+         * En %.
+         */pendiente: Double?, azimut: Double) {
+        self.desde = desde
+        self.hasta = hasta
+        self.horizontal = horizontal
+        self.inclinada = inclinada
+        self.desnivel = desnivel
+        self.pendiente = pendiente
+        self.azimut = azimut
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MedidaDePuntos: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMedidaDePuntos: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MedidaDePuntos {
+        return
+            try MedidaDePuntos(
+                desde: FfiConverterString.read(from: &buf), 
+                hasta: FfiConverterString.read(from: &buf), 
+                horizontal: FfiConverterDouble.read(from: &buf), 
+                inclinada: FfiConverterOptionDouble.read(from: &buf), 
+                desnivel: FfiConverterOptionDouble.read(from: &buf), 
+                pendiente: FfiConverterOptionDouble.read(from: &buf), 
+                azimut: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MedidaDePuntos, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.desde, into: &buf)
+        FfiConverterString.write(value.hasta, into: &buf)
+        FfiConverterDouble.write(value.horizontal, into: &buf)
+        FfiConverterOptionDouble.write(value.inclinada, into: &buf)
+        FfiConverterOptionDouble.write(value.desnivel, into: &buf)
+        FfiConverterOptionDouble.write(value.pendiente, into: &buf)
+        FfiConverterDouble.write(value.azimut, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMedidaDePuntos_lift(_ buf: RustBuffer) throws -> MedidaDePuntos {
+    return try FfiConverterTypeMedidaDePuntos.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMedidaDePuntos_lower(_ value: MedidaDePuntos) -> RustBuffer {
+    return FfiConverterTypeMedidaDePuntos.lower(value)
 }
 
 
@@ -48804,6 +50854,234 @@ public func FfiConverterTypePeticionIa_lower(_ value: PeticionIa) -> RustBuffer 
 
 
 /**
+ * **Una tesela para pintar**: el archivo de su imagen (la suya o, mientras
+ * llega, la de un nivel mas grueso) y sus afines.
+ */
+public struct PiezaDeSatelite: Equatable, Hashable {
+    public var ruta: String
+    public var afines: [AfinDeSatelite]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ruta: String, afines: [AfinDeSatelite]) {
+        self.ruta = ruta
+        self.afines = afines
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PiezaDeSatelite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePiezaDeSatelite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PiezaDeSatelite {
+        return
+            try PiezaDeSatelite(
+                ruta: FfiConverterString.read(from: &buf), 
+                afines: FfiConverterSequenceTypeAfinDeSatelite.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PiezaDeSatelite, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.ruta, into: &buf)
+        FfiConverterSequenceTypeAfinDeSatelite.write(value.afines, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePiezaDeSatelite_lift(_ buf: RustBuffer) throws -> PiezaDeSatelite {
+    return try FfiConverterTypePiezaDeSatelite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePiezaDeSatelite_lower(_ value: PiezaDeSatelite) -> RustBuffer {
+    return FfiConverterTypePiezaDeSatelite.lower(value)
+}
+
+
+/**
+ * Una pieza del panel: su palabra (`nota`, `sello`…), su nombre y su signo.
+ */
+public struct PiezaDelPanel: Equatable, Hashable {
+    public var palabra: String
+    public var nombre: String
+    public var signo: String
+    /**
+     * Si se le elige el color.
+     */
+    public var conColor: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(palabra: String, nombre: String, signo: String, 
+        /**
+         * Si se le elige el color.
+         */conColor: Bool) {
+        self.palabra = palabra
+        self.nombre = nombre
+        self.signo = signo
+        self.conColor = conColor
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PiezaDelPanel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePiezaDelPanel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PiezaDelPanel {
+        return
+            try PiezaDelPanel(
+                palabra: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                signo: FfiConverterString.read(from: &buf), 
+                conColor: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PiezaDelPanel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.palabra, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.signo, into: &buf)
+        FfiConverterBool.write(value.conColor, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePiezaDelPanel_lift(_ buf: RustBuffer) throws -> PiezaDelPanel {
+    return try FfiConverterTypePiezaDelPanel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePiezaDelPanel_lower(_ value: PiezaDelPanel) -> RustBuffer {
+    return FfiConverterTypePiezaDelPanel.lower(value)
+}
+
+
+/**
+ * **Lo que se borra con unos mensajes** que llevan contenedores (Windows
+ * e1059c25, Android 0.246): una clase o un cuaderno se van con todo lo que
+ * contienen. Sin contenedores, `cuantos` es 0 y se borra como siempre.
+ */
+public struct PlanDeBorrar: Equatable, Hashable {
+    /**
+     * El nombre del contenedor, para la pregunta.
+     */
+    public var nombre: String
+    /**
+     * Cuantos elementos se van ademas de lo elegido.
+     */
+    public var cuantos: UInt32
+    public var hayFotos: Bool
+    /**
+     * Todo lo que se borra (con o sin las fotos de dentro).
+     */
+    public var todo: [String]
+    public var sinFotos: [String]
+    /**
+     * Las fotos de dentro (las que se sueltan si se conservan).
+     */
+    public var fotos: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El nombre del contenedor, para la pregunta.
+         */nombre: String, 
+        /**
+         * Cuantos elementos se van ademas de lo elegido.
+         */cuantos: UInt32, hayFotos: Bool, 
+        /**
+         * Todo lo que se borra (con o sin las fotos de dentro).
+         */todo: [String], sinFotos: [String], 
+        /**
+         * Las fotos de dentro (las que se sueltan si se conservan).
+         */fotos: [String]) {
+        self.nombre = nombre
+        self.cuantos = cuantos
+        self.hayFotos = hayFotos
+        self.todo = todo
+        self.sinFotos = sinFotos
+        self.fotos = fotos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlanDeBorrar: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlanDeBorrar: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlanDeBorrar {
+        return
+            try PlanDeBorrar(
+                nombre: FfiConverterString.read(from: &buf), 
+                cuantos: FfiConverterUInt32.read(from: &buf), 
+                hayFotos: FfiConverterBool.read(from: &buf), 
+                todo: FfiConverterSequenceString.read(from: &buf), 
+                sinFotos: FfiConverterSequenceString.read(from: &buf), 
+                fotos: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlanDeBorrar, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterUInt32.write(value.cuantos, into: &buf)
+        FfiConverterBool.write(value.hayFotos, into: &buf)
+        FfiConverterSequenceString.write(value.todo, into: &buf)
+        FfiConverterSequenceString.write(value.sinFotos, into: &buf)
+        FfiConverterSequenceString.write(value.fotos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlanDeBorrar_lift(_ buf: RustBuffer) throws -> PlanDeBorrar {
+    return try FfiConverterTypePlanDeBorrar.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlanDeBorrar_lower(_ value: PlanDeBorrar) -> RustBuffer {
+    return FfiConverterTypePlanDeBorrar.lower(value)
+}
+
+
+/**
  * Lo que se le pregunta al usuario antes de una vuelta (`vuelta::Pregunta`).
  */
 public struct PreguntaSincro: Equatable, Hashable {
@@ -49259,6 +51537,15 @@ public struct PuntoDeReplanteo: Equatable, Hashable {
     public var id: String?
     public var codigo: String
     public var de: String?
+    /**
+     * Si se ve normal (esta en el filtro por categoria); si no, atenuado
+     * y sin tocar (Windows 79a54c7d).
+     */
+    public var seVe: Bool
+    /**
+     * Su color de la leyenda (`0xRRGGBB`, de dia).
+     */
+    public var color: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -49275,7 +51562,14 @@ public struct PuntoDeReplanteo: Equatable, Hashable {
         /**
          * Si es un tomado: su id (para cambiarlo), su codigo y de que punto
          * del diseño es el replanteo.
-         */id: String?, codigo: String, de: String?) {
+         */id: String?, codigo: String, de: String?, 
+        /**
+         * Si se ve normal (esta en el filtro por categoria); si no, atenuado
+         * y sin tocar (Windows 79a54c7d).
+         */seVe: Bool, 
+        /**
+         * Su color de la leyenda (`0xRRGGBB`, de dia).
+         */color: UInt32) {
         self.nombre = nombre
         self.norte = norte
         self.este = este
@@ -49289,6 +51583,8 @@ public struct PuntoDeReplanteo: Equatable, Hashable {
         self.id = id
         self.codigo = codigo
         self.de = de
+        self.seVe = seVe
+        self.color = color
     }
 
     
@@ -49319,7 +51615,9 @@ public struct FfiConverterTypePuntoDeReplanteo: FfiConverterRustBuffer {
                 hecho: FfiConverterBool.read(from: &buf), 
                 id: FfiConverterOptionString.read(from: &buf), 
                 codigo: FfiConverterString.read(from: &buf), 
-                de: FfiConverterOptionString.read(from: &buf)
+                de: FfiConverterOptionString.read(from: &buf), 
+                seVe: FfiConverterBool.read(from: &buf), 
+                color: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -49337,6 +51635,8 @@ public struct FfiConverterTypePuntoDeReplanteo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.id, into: &buf)
         FfiConverterString.write(value.codigo, into: &buf)
         FfiConverterOptionString.write(value.de, into: &buf)
+        FfiConverterBool.write(value.seVe, into: &buf)
+        FfiConverterUInt32.write(value.color, into: &buf)
     }
 }
 
@@ -49353,6 +51653,170 @@ public func FfiConverterTypePuntoDeReplanteo_lift(_ buf: RustBuffer) throws -> P
 #endif
 public func FfiConverterTypePuntoDeReplanteo_lower(_ value: PuntoDeReplanteo) -> RustBuffer {
     return FfiConverterTypePuntoDeReplanteo.lower(value)
+}
+
+
+/**
+ * Un punto en la pantalla de la vista 3D, con su palo hasta el suelo.
+ */
+public struct PuntoEn3D: Equatable, Hashable {
+    public var nombre: String
+    public var x: Float
+    public var y: Float
+    /**
+     * Donde toca el suelo (la cota mas baja).
+     */
+    public var sueloX: Float
+    public var sueloY: Float
+    /**
+     * Lo que se achica con la distancia (1: en el centro).
+     */
+    public var escala: Double
+    /**
+     * El color por cota (`0xRRGGBB`), si se pidio y tiene cota.
+     */
+    public var colorPorCota: UInt32?
+    public var conCota: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, x: Float, y: Float, 
+        /**
+         * Donde toca el suelo (la cota mas baja).
+         */sueloX: Float, sueloY: Float, 
+        /**
+         * Lo que se achica con la distancia (1: en el centro).
+         */escala: Double, 
+        /**
+         * El color por cota (`0xRRGGBB`), si se pidio y tiene cota.
+         */colorPorCota: UInt32?, conCota: Bool) {
+        self.nombre = nombre
+        self.x = x
+        self.y = y
+        self.sueloX = sueloX
+        self.sueloY = sueloY
+        self.escala = escala
+        self.colorPorCota = colorPorCota
+        self.conCota = conCota
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PuntoEn3D: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePuntoEn3D: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PuntoEn3D {
+        return
+            try PuntoEn3D(
+                nombre: FfiConverterString.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                sueloX: FfiConverterFloat.read(from: &buf), 
+                sueloY: FfiConverterFloat.read(from: &buf), 
+                escala: FfiConverterDouble.read(from: &buf), 
+                colorPorCota: FfiConverterOptionUInt32.read(from: &buf), 
+                conCota: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PuntoEn3D, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.sueloX, into: &buf)
+        FfiConverterFloat.write(value.sueloY, into: &buf)
+        FfiConverterDouble.write(value.escala, into: &buf)
+        FfiConverterOptionUInt32.write(value.colorPorCota, into: &buf)
+        FfiConverterBool.write(value.conCota, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoEn3D_lift(_ buf: RustBuffer) throws -> PuntoEn3D {
+    return try FfiConverterTypePuntoEn3D.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoEn3D_lower(_ value: PuntoEn3D) -> RustBuffer {
+    return FfiConverterTypePuntoEn3D.lower(value)
+}
+
+
+/**
+ * Un punto en el perfil de la seccion.
+ */
+public struct PuntoEnSeccion: Equatable, Hashable {
+    public var nombre: String
+    public var distancia: Double
+    public var desplazamiento: Double
+    public var cota: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, distancia: Double, desplazamiento: Double, cota: Double) {
+        self.nombre = nombre
+        self.distancia = distancia
+        self.desplazamiento = desplazamiento
+        self.cota = cota
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PuntoEnSeccion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePuntoEnSeccion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PuntoEnSeccion {
+        return
+            try PuntoEnSeccion(
+                nombre: FfiConverterString.read(from: &buf), 
+                distancia: FfiConverterDouble.read(from: &buf), 
+                desplazamiento: FfiConverterDouble.read(from: &buf), 
+                cota: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PuntoEnSeccion, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterDouble.write(value.distancia, into: &buf)
+        FfiConverterDouble.write(value.desplazamiento, into: &buf)
+        FfiConverterDouble.write(value.cota, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoEnSeccion_lift(_ buf: RustBuffer) throws -> PuntoEnSeccion {
+    return try FfiConverterTypePuntoEnSeccion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoEnSeccion_lower(_ value: PuntoEnSeccion) -> RustBuffer {
+    return FfiConverterTypePuntoEnSeccion.lower(value)
 }
 
 
@@ -49651,6 +52115,71 @@ public func FfiConverterTypeRangoPaginas_lift(_ buf: RustBuffer) throws -> Rango
 #endif
 public func FfiConverterTypeRangoPaginas_lower(_ value: RangoPaginas) -> RustBuffer {
     return FfiConverterTypeRangoPaginas.lower(value)
+}
+
+
+/**
+ * Una raya de la pantalla.
+ */
+public struct RayaEn3D: Equatable, Hashable {
+    public var x0: Float
+    public var y0: Float
+    public var x1: Float
+    public var y1: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x0: Float, y0: Float, x1: Float, y1: Float) {
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RayaEn3D: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRayaEn3D: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RayaEn3D {
+        return
+            try RayaEn3D(
+                x0: FfiConverterFloat.read(from: &buf), 
+                y0: FfiConverterFloat.read(from: &buf), 
+                x1: FfiConverterFloat.read(from: &buf), 
+                y1: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RayaEn3D, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x0, into: &buf)
+        FfiConverterFloat.write(value.y0, into: &buf)
+        FfiConverterFloat.write(value.x1, into: &buf)
+        FfiConverterFloat.write(value.y1, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRayaEn3D_lift(_ buf: RustBuffer) throws -> RayaEn3D {
+    return try FfiConverterTypeRayaEn3D.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRayaEn3D_lower(_ value: RayaEn3D) -> RustBuffer {
+    return FfiConverterTypeRayaEn3D.lower(value)
 }
 
 
@@ -52112,6 +54641,151 @@ public func FfiConverterTypeSaludoNube_lower(_ value: SaludoNube) -> RustBuffer 
 
 
 /**
+ * Una seccion: `chat`, `cuaderno`, `clase` o `reunion`, su titulo, lo que
+ * se dice si esta vacia y lo suyo.
+ */
+public struct SeccionDelPanel: Equatable, Hashable {
+    public var tipo: String
+    public var titulo: String
+    public var vacio: String
+    public var elementos: [ElementoDelPanel]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tipo: String, titulo: String, vacio: String, elementos: [ElementoDelPanel]) {
+        self.tipo = tipo
+        self.titulo = titulo
+        self.vacio = vacio
+        self.elementos = elementos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SeccionDelPanel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSeccionDelPanel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SeccionDelPanel {
+        return
+            try SeccionDelPanel(
+                tipo: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                vacio: FfiConverterString.read(from: &buf), 
+                elementos: FfiConverterSequenceTypeElementoDelPanel.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SeccionDelPanel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.tipo, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterString.write(value.vacio, into: &buf)
+        FfiConverterSequenceTypeElementoDelPanel.write(value.elementos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeccionDelPanel_lift(_ buf: RustBuffer) throws -> SeccionDelPanel {
+    return try FfiConverterTypeSeccionDelPanel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeccionDelPanel_lower(_ value: SeccionDelPanel) -> RustBuffer {
+    return FfiConverterTypeSeccionDelPanel.lower(value)
+}
+
+
+/**
+ * La seccion de ahora en la planta: sus extremos y su azimut (grados).
+ */
+public struct SeccionEnPlanta: Equatable, Hashable {
+    public var e0: Double
+    public var n0: Double
+    public var e1: Double
+    public var n1: Double
+    public var azimut: Double
+    /**
+     * La banda a cada lado (`None`: todos los puntos).
+     */
+    public var banda: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(e0: Double, n0: Double, e1: Double, n1: Double, azimut: Double, 
+        /**
+         * La banda a cada lado (`None`: todos los puntos).
+         */banda: Double?) {
+        self.e0 = e0
+        self.n0 = n0
+        self.e1 = e1
+        self.n1 = n1
+        self.azimut = azimut
+        self.banda = banda
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SeccionEnPlanta: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSeccionEnPlanta: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SeccionEnPlanta {
+        return
+            try SeccionEnPlanta(
+                e0: FfiConverterDouble.read(from: &buf), 
+                n0: FfiConverterDouble.read(from: &buf), 
+                e1: FfiConverterDouble.read(from: &buf), 
+                n1: FfiConverterDouble.read(from: &buf), 
+                azimut: FfiConverterDouble.read(from: &buf), 
+                banda: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SeccionEnPlanta, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.e0, into: &buf)
+        FfiConverterDouble.write(value.n0, into: &buf)
+        FfiConverterDouble.write(value.e1, into: &buf)
+        FfiConverterDouble.write(value.n1, into: &buf)
+        FfiConverterDouble.write(value.azimut, into: &buf)
+        FfiConverterOptionDouble.write(value.banda, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeccionEnPlanta_lift(_ buf: RustBuffer) throws -> SeccionEnPlanta {
+    return try FfiConverterTypeSeccionEnPlanta.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeccionEnPlanta_lower(_ value: SeccionEnPlanta) -> RustBuffer {
+    return FfiConverterTypeSeccionEnPlanta.lower(value)
+}
+
+
+/**
  * Un trozo de lo reconocido y en que milisegundo del audio empieza (el
  * `Segmento` de `pindesk-voz`; Swift lo saca de `SFTranscriptionSegment`).
  */
@@ -52571,6 +55245,67 @@ public func FfiConverterTypeServicioIa_lift(_ buf: RustBuffer) throws -> Servici
 #endif
 public func FfiConverterTypeServicioIa_lower(_ value: ServicioIa) -> RustBuffer {
     return FfiConverterTypeServicioIa.lower(value)
+}
+
+
+/**
+ * El sistema por partes, para la hoja de elegirlo.
+ */
+public struct SistemaPorPartes: Equatable, Hashable {
+    public var datum: String
+    public var zona: UInt8
+    public var sur: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(datum: String, zona: UInt8, sur: Bool) {
+        self.datum = datum
+        self.zona = zona
+        self.sur = sur
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SistemaPorPartes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSistemaPorPartes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SistemaPorPartes {
+        return
+            try SistemaPorPartes(
+                datum: FfiConverterString.read(from: &buf), 
+                zona: FfiConverterUInt8.read(from: &buf), 
+                sur: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SistemaPorPartes, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.datum, into: &buf)
+        FfiConverterUInt8.write(value.zona, into: &buf)
+        FfiConverterBool.write(value.sur, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSistemaPorPartes_lift(_ buf: RustBuffer) throws -> SistemaPorPartes {
+    return try FfiConverterTypeSistemaPorPartes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSistemaPorPartes_lower(_ value: SistemaPorPartes) -> RustBuffer {
+    return FfiConverterTypeSistemaPorPartes.lower(value)
 }
 
 
@@ -53321,6 +56056,63 @@ public func FfiConverterTypeTemporizadorMini_lift(_ buf: RustBuffer) throws -> T
 #endif
 public func FfiConverterTypeTemporizadorMini_lower(_ value: TemporizadorMini) -> RustBuffer {
     return FfiConverterTypeTemporizadorMini.lower(value)
+}
+
+
+/**
+ * Una tesela que bajar.
+ */
+public struct TeselaQuePedir: Equatable, Hashable {
+    public var clave: String
+    public var url: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, url: String) {
+        self.clave = clave
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TeselaQuePedir: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTeselaQuePedir: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TeselaQuePedir {
+        return
+            try TeselaQuePedir(
+                clave: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TeselaQuePedir, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTeselaQuePedir_lift(_ buf: RustBuffer) throws -> TeselaQuePedir {
+    return try FfiConverterTypeTeselaQuePedir.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTeselaQuePedir_lower(_ value: TeselaQuePedir) -> RustBuffer {
+    return FfiConverterTypeTeselaQuePedir.lower(value)
 }
 
 
@@ -55398,6 +58190,239 @@ public func FfiConverterTypeVistaDeLaHoja_lift(_ buf: RustBuffer) throws -> Vist
 #endif
 public func FfiConverterTypeVistaDeLaHoja_lower(_ value: VistaDeLaHoja) -> RustBuffer {
     return FfiConverterTypeVistaDeLaHoja.lower(value)
+}
+
+
+/**
+ * **Lo que se ve**: el tamaño en pixeles, el este y el norte del pixel de
+ * arriba a la izquierda, los metros de un pixel y el sistema (su `id`).
+ */
+public struct VistaDeSatelite: Equatable, Hashable {
+    public var ancho: UInt32
+    public var alto: UInt32
+    public var este0: Double
+    public var norte0: Double
+    public var metrosPorPixel: Double
+    public var sistema: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ancho: UInt32, alto: UInt32, este0: Double, norte0: Double, metrosPorPixel: Double, sistema: String) {
+        self.ancho = ancho
+        self.alto = alto
+        self.este0 = este0
+        self.norte0 = norte0
+        self.metrosPorPixel = metrosPorPixel
+        self.sistema = sistema
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VistaDeSatelite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVistaDeSatelite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VistaDeSatelite {
+        return
+            try VistaDeSatelite(
+                ancho: FfiConverterUInt32.read(from: &buf), 
+                alto: FfiConverterUInt32.read(from: &buf), 
+                este0: FfiConverterDouble.read(from: &buf), 
+                norte0: FfiConverterDouble.read(from: &buf), 
+                metrosPorPixel: FfiConverterDouble.read(from: &buf), 
+                sistema: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VistaDeSatelite, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.ancho, into: &buf)
+        FfiConverterUInt32.write(value.alto, into: &buf)
+        FfiConverterDouble.write(value.este0, into: &buf)
+        FfiConverterDouble.write(value.norte0, into: &buf)
+        FfiConverterDouble.write(value.metrosPorPixel, into: &buf)
+        FfiConverterString.write(value.sistema, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaDeSatelite_lift(_ buf: RustBuffer) throws -> VistaDeSatelite {
+    return try FfiConverterTypeVistaDeSatelite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaDeSatelite_lower(_ value: VistaDeSatelite) -> RustBuffer {
+    return FfiConverterTypeVistaDeSatelite.lower(value)
+}
+
+
+/**
+ * La vista del visor de planos: su tamaño en pixeles, la camara (el
+ * centro y las unidades del dibujo por pixel) y el sistema y las unidades
+ * del dibujo (`$INSUNITS`).
+ */
+public struct VistaDelPlanoSatelite: Equatable, Hashable {
+    public var ancho: UInt32
+    public var alto: UInt32
+    public var centroX: Double
+    public var centroY: Double
+    public var px: Double
+    public var sistema: String?
+    public var datum: String?
+    public var unidades: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ancho: UInt32, alto: UInt32, centroX: Double, centroY: Double, px: Double, sistema: String?, datum: String?, unidades: Int32) {
+        self.ancho = ancho
+        self.alto = alto
+        self.centroX = centroX
+        self.centroY = centroY
+        self.px = px
+        self.sistema = sistema
+        self.datum = datum
+        self.unidades = unidades
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VistaDelPlanoSatelite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVistaDelPlanoSatelite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VistaDelPlanoSatelite {
+        return
+            try VistaDelPlanoSatelite(
+                ancho: FfiConverterUInt32.read(from: &buf), 
+                alto: FfiConverterUInt32.read(from: &buf), 
+                centroX: FfiConverterDouble.read(from: &buf), 
+                centroY: FfiConverterDouble.read(from: &buf), 
+                px: FfiConverterDouble.read(from: &buf), 
+                sistema: FfiConverterOptionString.read(from: &buf), 
+                datum: FfiConverterOptionString.read(from: &buf), 
+                unidades: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VistaDelPlanoSatelite, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.ancho, into: &buf)
+        FfiConverterUInt32.write(value.alto, into: &buf)
+        FfiConverterDouble.write(value.centroX, into: &buf)
+        FfiConverterDouble.write(value.centroY, into: &buf)
+        FfiConverterDouble.write(value.px, into: &buf)
+        FfiConverterOptionString.write(value.sistema, into: &buf)
+        FfiConverterOptionString.write(value.datum, into: &buf)
+        FfiConverterInt32.write(value.unidades, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaDelPlanoSatelite_lift(_ buf: RustBuffer) throws -> VistaDelPlanoSatelite {
+    return try FfiConverterTypeVistaDelPlanoSatelite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaDelPlanoSatelite_lower(_ value: VistaDelPlanoSatelite) -> RustBuffer {
+    return FfiConverterTypeVistaDelPlanoSatelite.lower(value)
+}
+
+
+/**
+ * **Lo que pinta la vista 3D**: la malla del suelo y los puntos, de lo
+ * mas lejano a lo mas cercano.
+ */
+public struct VistaEn3D: Equatable, Hashable {
+    public var suelo: [RayaEn3D]
+    /**
+     * El paso de la malla, en metros.
+     */
+    public var paso: Double
+    public var puntos: [PuntoEn3D]
+    public var zMin: Double
+    public var zMax: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(suelo: [RayaEn3D], 
+        /**
+         * El paso de la malla, en metros.
+         */paso: Double, puntos: [PuntoEn3D], zMin: Double, zMax: Double) {
+        self.suelo = suelo
+        self.paso = paso
+        self.puntos = puntos
+        self.zMin = zMin
+        self.zMax = zMax
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VistaEn3D: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVistaEn3D: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VistaEn3D {
+        return
+            try VistaEn3D(
+                suelo: FfiConverterSequenceTypeRayaEn3D.read(from: &buf), 
+                paso: FfiConverterDouble.read(from: &buf), 
+                puntos: FfiConverterSequenceTypePuntoEn3D.read(from: &buf), 
+                zMin: FfiConverterDouble.read(from: &buf), 
+                zMax: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VistaEn3D, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeRayaEn3D.write(value.suelo, into: &buf)
+        FfiConverterDouble.write(value.paso, into: &buf)
+        FfiConverterSequenceTypePuntoEn3D.write(value.puntos, into: &buf)
+        FfiConverterDouble.write(value.zMin, into: &buf)
+        FfiConverterDouble.write(value.zMax, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaEn3D_lift(_ buf: RustBuffer) throws -> VistaEn3D {
+    return try FfiConverterTypeVistaEn3D.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaEn3D_lower(_ value: VistaEn3D) -> RustBuffer {
+    return FfiConverterTypeVistaEn3D.lower(value)
 }
 
 
@@ -67672,6 +70697,30 @@ fileprivate struct FfiConverterOptionTypeResumenMini: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSistemaPorPartes: FfiConverterRustBuffer {
+    typealias SwiftType = SistemaPorPartes?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSistemaPorPartes.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSistemaPorPartes.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSitioNube: FfiConverterRustBuffer {
     typealias SwiftType = SitioNube?
 
@@ -67760,6 +70809,30 @@ fileprivate struct FfiConverterOptionTypeTareaRecordada: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeTareaRecordada.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTeselaQuePedir: FfiConverterRustBuffer {
+    typealias SwiftType = TeselaQuePedir?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTeselaQuePedir.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTeselaQuePedir.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -68490,6 +71563,31 @@ fileprivate struct FfiConverterSequenceTypeAdjuntoLeccion: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAdjuntoLeccion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAfinDeSatelite: FfiConverterRustBuffer {
+    typealias SwiftType = [AfinDeSatelite]
+
+    public static func write(_ value: [AfinDeSatelite], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAfinDeSatelite.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AfinDeSatelite] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AfinDeSatelite]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAfinDeSatelite.read(from: &buf))
         }
         return seq
     }
@@ -69323,6 +72421,31 @@ fileprivate struct FfiConverterSequenceTypeCategoriaDeFiguras: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCategoriaDePiezas: FfiConverterRustBuffer {
+    typealias SwiftType = [CategoriaDePiezas]
+
+    public static func write(_ value: [CategoriaDePiezas], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCategoriaDePiezas.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CategoriaDePiezas] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CategoriaDePiezas]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCategoriaDePiezas.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCeldaHoja: FfiConverterRustBuffer {
     typealias SwiftType = [CeldaHoja]
 
@@ -69573,6 +72696,31 @@ fileprivate struct FfiConverterSequenceTypeColocadoReflujo: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeColorDePiezaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ColorDePiezaMac]
+
+    public static func write(_ value: [ColorDePiezaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeColorDePiezaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ColorDePiezaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ColorDePiezaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeColorDePiezaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeColorDelTema: FfiConverterRustBuffer {
     typealias SwiftType = [ColorDelTema]
 
@@ -69665,6 +72813,31 @@ fileprivate struct FfiConverterSequenceTypeComandoBarraMd: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeComandoBarraMd.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeConectorDelMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ConectorDelMac]
+
+    public static func write(_ value: [ConectorDelMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeConectorDelMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ConectorDelMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ConectorDelMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeConectorDelMac.read(from: &buf))
         }
         return seq
     }
@@ -69823,6 +72996,31 @@ fileprivate struct FfiConverterSequenceTypeCuadernoDeLaApp: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCuadroDeSatelite: FfiConverterRustBuffer {
+    typealias SwiftType = [CuadroDeSatelite]
+
+    public static func write(_ value: [CuadroDeSatelite], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCuadroDeSatelite.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CuadroDeSatelite] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CuadroDeSatelite]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCuadroDeSatelite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCuantosImportantes: FfiConverterRustBuffer {
     typealias SwiftType = [CuantosImportantes]
 
@@ -69840,6 +73038,31 @@ fileprivate struct FfiConverterSequenceTypeCuantosImportantes: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCuantosImportantes.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDatumDeSistema: FfiConverterRustBuffer {
+    typealias SwiftType = [DatumDeSistema]
+
+    public static func write(_ value: [DatumDeSistema], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDatumDeSistema.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DatumDeSistema] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DatumDeSistema]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDatumDeSistema.read(from: &buf))
         }
         return seq
     }
@@ -69973,6 +73196,31 @@ fileprivate struct FfiConverterSequenceTypeDocumentoSinTexto: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeElementoDelPanel: FfiConverterRustBuffer {
+    typealias SwiftType = [ElementoDelPanel]
+
+    public static func write(_ value: [ElementoDelPanel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeElementoDelPanel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ElementoDelPanel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ElementoDelPanel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeElementoDelPanel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeEnlaceDeNota: FfiConverterRustBuffer {
     typealias SwiftType = [EnlaceDeNota]
 
@@ -70040,6 +73288,31 @@ fileprivate struct FfiConverterSequenceTypeEnlaceOffice: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeEnlaceOffice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEntradaDeLeyenda: FfiConverterRustBuffer {
+    typealias SwiftType = [EntradaDeLeyenda]
+
+    public static func write(_ value: [EntradaDeLeyenda], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEntradaDeLeyenda.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EntradaDeLeyenda] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EntradaDeLeyenda]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEntradaDeLeyenda.read(from: &buf))
         }
         return seq
     }
@@ -70215,6 +73488,31 @@ fileprivate struct FfiConverterSequenceTypeEtiquetaContada: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeEtiquetaContada.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFavoritoDePieza: FfiConverterRustBuffer {
+    typealias SwiftType = [FavoritoDePieza]
+
+    public static func write(_ value: [FavoritoDePieza], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFavoritoDePieza.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FavoritoDePieza] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FavoritoDePieza]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFavoritoDePieza.read(from: &buf))
         }
         return seq
     }
@@ -70798,6 +74096,31 @@ fileprivate struct FfiConverterSequenceTypeGrupoTareas: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHallazgoDeVereda: FfiConverterRustBuffer {
+    typealias SwiftType = [HallazgoDeVereda]
+
+    public static func write(_ value: [HallazgoDeVereda], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHallazgoDeVereda.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HallazgoDeVereda] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HallazgoDeVereda]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHallazgoDeVereda.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeHerramientaAutomatizacion: FfiConverterRustBuffer {
     typealias SwiftType = [HerramientaAutomatizacion]
 
@@ -70815,6 +74138,31 @@ fileprivate struct FfiConverterSequenceTypeHerramientaAutomatizacion: FfiConvert
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeHerramientaAutomatizacion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeHerramientaDeConector: FfiConverterRustBuffer {
+    typealias SwiftType = [HerramientaDeConector]
+
+    public static func write(_ value: [HerramientaDeConector], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHerramientaDeConector.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HerramientaDeConector] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HerramientaDeConector]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHerramientaDeConector.read(from: &buf))
         }
         return seq
     }
@@ -71415,6 +74763,31 @@ fileprivate struct FfiConverterSequenceTypeMedidaDePagina: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMedidaDePagina.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMedidaDePuntos: FfiConverterRustBuffer {
+    typealias SwiftType = [MedidaDePuntos]
+
+    public static func write(_ value: [MedidaDePuntos], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMedidaDePuntos.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MedidaDePuntos] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MedidaDePuntos]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMedidaDePuntos.read(from: &buf))
         }
         return seq
     }
@@ -72148,6 +75521,56 @@ fileprivate struct FfiConverterSequenceTypePestanaFicha: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePiezaDeSatelite: FfiConverterRustBuffer {
+    typealias SwiftType = [PiezaDeSatelite]
+
+    public static func write(_ value: [PiezaDeSatelite], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePiezaDeSatelite.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PiezaDeSatelite] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PiezaDeSatelite]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePiezaDeSatelite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePiezaDelPanel: FfiConverterRustBuffer {
+    typealias SwiftType = [PiezaDelPanel]
+
+    public static func write(_ value: [PiezaDelPanel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePiezaDelPanel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PiezaDelPanel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PiezaDelPanel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePiezaDelPanel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeProyectoBorrado: FfiConverterRustBuffer {
     typealias SwiftType = [ProyectoBorrado]
 
@@ -72215,6 +75638,56 @@ fileprivate struct FfiConverterSequenceTypePuntoDeReplanteo: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePuntoDeReplanteo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePuntoEn3D: FfiConverterRustBuffer {
+    typealias SwiftType = [PuntoEn3D]
+
+    public static func write(_ value: [PuntoEn3D], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePuntoEn3D.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PuntoEn3D] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PuntoEn3D]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePuntoEn3D.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePuntoEnSeccion: FfiConverterRustBuffer {
+    typealias SwiftType = [PuntoEnSeccion]
+
+    public static func write(_ value: [PuntoEnSeccion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePuntoEnSeccion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PuntoEnSeccion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PuntoEnSeccion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePuntoEnSeccion.read(from: &buf))
         }
         return seq
     }
@@ -72315,6 +75788,31 @@ fileprivate struct FfiConverterSequenceTypeRangoPaginas: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRangoPaginas.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRayaEn3D: FfiConverterRustBuffer {
+    typealias SwiftType = [RayaEn3D]
+
+    public static func write(_ value: [RayaEn3D], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRayaEn3D.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RayaEn3D] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RayaEn3D]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRayaEn3D.read(from: &buf))
         }
         return seq
     }
@@ -72565,6 +76063,31 @@ fileprivate struct FfiConverterSequenceTypeRotuloVista: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRotuloVista.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSeccionDelPanel: FfiConverterRustBuffer {
+    typealias SwiftType = [SeccionDelPanel]
+
+    public static func write(_ value: [SeccionDelPanel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSeccionDelPanel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SeccionDelPanel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SeccionDelPanel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSeccionDelPanel.read(from: &buf))
         }
         return seq
     }
@@ -73868,10 +77391,6 @@ public func hayTransporte() -> Bool  {
     )
 })
 }
-/**
- * **Instala el HTTPS de la app** (una vez por proceso). Instalarlo otra vez
- * da error de argumento y se queda el primero.
- */
 public func instalarTransporte(transporte: TransporteApp)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_instalar_transporte(
@@ -74518,6 +78037,127 @@ public func huellaDeArchivo(ruta: String) -> String?  {
 })
 }
 /**
+ * **Anade** un conector (`https://…` o `Nombre https://…`) y lo prueba.
+ * `None` si valio; si no, la clave del aviso (`conectores-solo-https`).
+ */
+public func conectoresAnadir(escrito: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_anadir(
+        FfiConverterString.lower(escrito),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Empieza los conectores** con la carpeta de datos de la app (una vez,
+ * al arrancar).
+ */
+public func conectoresArrancar(raiz: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_arrancar(
+        FfiConverterString.lower(raiz),uniffiCallStatus
+    )
+}
+}
+/**
+ * **Enciende o apaga** una herramienta.
+ */
+public func conectoresEncender(id: String, herramienta: String, si: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_encender(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(herramienta),
+        FfiConverterBool.lower(si),uniffiCallStatus
+    )
+}
+}
+/**
+ * El `client_id` de OAuth puesto a mano (vacio: se quita).
+ */
+public func conectoresGuardarClientId(id: String, escrito: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_guardar_client_id(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(escrito),uniffiCallStatus
+    )
+}
+}
+/**
+ * **El token de la cabecera** (suelto o `Cabecera: valor`): al Llavero, y
+ * se prueba. Vacio: se prueba el que hay.
+ */
+public func conectoresGuardarToken(id: String, escrito: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_guardar_token(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(escrito),uniffiCallStatus
+    )
+}
+}
+/**
+ * **Inicia sesion con OAuth**: abre el navegador y espera la vuelta, en su
+ * hilo; guarda los tokens en el Llavero y prueba.
+ */
+public func conectoresIniciarSesion(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_iniciar_sesion(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * **Los conectores** de este Mac, para Ajustes.
+ */
+public func conectoresLista(textos: CatalogoDeTextos) -> [ConectorDelMac]  {
+    return try!  FfiConverterSequenceTypeConectorDelMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_lista(
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sube cuando cambia algo: Ajustes repinta.
+ */
+public func conectoresNovedades() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_novedades(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Como entra**: `ninguna`, `oauth` o `cabecera`.
+ */
+public func conectoresPonerAuth(id: String, auth: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_poner_auth(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(auth),uniffiCallStatus
+    )
+}
+}
+/**
+ * **Prueba** la conexion y guarda sus herramientas, en su hilo.
+ */
+public func conectoresProbar(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_probar(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * **Quita** un conector y su secreto.
+ */
+public func conectoresQuitar(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_conectores_quitar(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
  * **Pregunta al servidor lo de ahora** (bloqueante): con sesion, licencia,
  * catalogo y cupo; sin ella, solo el catalogo. Al arrancar y cada 6 horas
  * (Swift), y con «Comprobar».
@@ -74541,6 +78181,21 @@ public func cuentaArrancar(carpeta: String, boveda: BovedaMac)  {try! rustCall()
         FfiConverterTypeBovedaMac_lower(boveda),uniffiCallStatus
     )
 }
+}
+/**
+ * **«Borrar mi cuenta»** (Windows 93f5dd00, Android `BorrarCuenta`): con
+ * lo escrito (`escrito`, que tiene que ser la palabra de `textos`), pide al
+ * servidor que borre la cuenta (`DELETE /v1/cuenta`) y cierra la sesion en
+ * este Mac. Lo del Mac no se toca. Devuelve lo que decir.
+ */
+public func cuentaBorrar(escrito: String, textos: CatalogoDeTextos) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_cuenta_borrar(
+        FfiConverterString.lower(escrito),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
 }
 /**
  * Corta una espera al navegador en curso.
@@ -77747,6 +81402,27 @@ public func esDocumentoOffice(nombre: String) -> Bool  {
 })
 }
 /**
+ * Los seis colores de las piezas.
+ */
+public func coloresDePiezas() -> [ColorDePiezaMac]  {
+    return try!  FfiConverterSequenceTypeColorDePiezaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_colores_de_piezas(uniffiCallStatus
+    )
+})
+}
+/**
+ * **El panel de las piezas**, por categorias, en el idioma de `textos`.
+ */
+public func panelDePiezas(textos: CatalogoDeTextos) -> [CategoriaDePiezas]  {
+    return try!  FfiConverterSequenceTypeCategoriaDePiezas.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_panel_de_piezas(
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+/**
  * Una medida con sus decimales y su unidad (`$INSUNITS`).
  */
 public func textoDeMedida(distancia: Double, unidades: UInt32) -> String  {
@@ -77785,6 +81461,101 @@ public func esFicheroDePuntos(ruta: String, nombre: String?) -> Bool  {
     uniffi_pixpin_nucleo_fn_func_es_fichero_de_puntos(
         FfiConverterString.lower(ruta),
         FfiConverterOptionString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+/**
+ * Acercada por `factor` (la rueda).
+ */
+public func camaraDePuntosAcercada(c: CamaraDePuntos, factor: Double) -> CamaraDePuntos  {
+    return try!  FfiConverterTypeCamaraDePuntos_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_camara_de_puntos_acercada(
+        FfiConverterTypeCamaraDePuntos_lower(c),
+        FfiConverterDouble.lower(factor),uniffiCallStatus
+    )
+})
+}
+/**
+ * Girada al arrastrar `dx`, `dy` pixeles.
+ */
+public func camaraDePuntosGirada(c: CamaraDePuntos, dx: Float, dy: Float) -> CamaraDePuntos  {
+    return try!  FfiConverterTypeCamaraDePuntos_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_camara_de_puntos_girada(
+        FfiConverterTypeCamaraDePuntos_lower(c),
+        FfiConverterFloat.lower(dx),
+        FfiConverterFloat.lower(dy),uniffiCallStatus
+    )
+})
+}
+/**
+ * La camara de partida (−30° de giro, 35° de inclinacion).
+ */
+public func camaraDePuntosInicial() -> CamaraDePuntos  {
+    return try!  FfiConverterTypeCamaraDePuntos_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_camara_de_puntos_inicial(uniffiCallStatus
+    )
+})
+}
+/**
+ * Movida `dx`, `dy` pixeles (con ⌥ o el boton derecho).
+ */
+public func camaraDePuntosMovida(c: CamaraDePuntos, dx: Float, dy: Float) -> CamaraDePuntos  {
+    return try!  FfiConverterTypeCamaraDePuntos_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_camara_de_puntos_movida(
+        FfiConverterTypeCamaraDePuntos_lower(c),
+        FfiConverterFloat.lower(dx),
+        FfiConverterFloat.lower(dy),uniffiCallStatus
+    )
+})
+}
+/**
+ * La atribucion que se enseña con el fondo puesto.
+ */
+public func atribucionDeSatelite() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_atribucion_de_satelite(uniffiCallStatus
+    )
+})
+}
+/**
+ * Los datums que se pueden elegir.
+ */
+public func datumsDeSistema() -> [DatumDeSistema]  {
+    return try!  FfiConverterSequenceTypeDatumDeSistema.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_datums_de_sistema(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Por que no se puede poner el satelite en un plano** mirando a
+ * (`x`, `y`) del dibujo (coordenadas locales), o `None` si se puede.
+ */
+public func motivoSinSateliteEnPlano(x: Double, y: Double, sistema: String?, datum: String?, unidades: Int32, textos: CatalogoDeTextos) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_motivo_sin_satelite_en_plano(
+        FfiConverterDouble.lower(x),
+        FfiConverterDouble.lower(y),
+        FfiConverterOptionString.lower(sistema),
+        FfiConverterOptionString.lower(datum),
+        FfiConverterInt32.lower(unidades),
+        FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lo que se vela el satelite para que se lea el dibujo encima.
+ */
+public func veloDeSatelite() -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_velo_de_satelite(uniffiCallStatus
     )
 })
 }
@@ -78487,7 +82258,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_hay_transporte() != 42300) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_instalar_transporte() != 12589) {
+    if (uniffi_pixpin_nucleo_checksum_func_instalar_transporte() != 14626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ia_es_orden_rapida() != 5107) {
@@ -78634,10 +82405,46 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_huella_de_archivo() != 10016) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_anadir() != 10980) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_arrancar() != 8807) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_encender() != 24638) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_guardar_client_id() != 43521) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_guardar_token() != 4457) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_iniciar_sesion() != 43779) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_lista() != 33902) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_novedades() != 31014) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_poner_auth() != 31020) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_probar() != 37706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_conectores_quitar() != 16450) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_actualizar() != 42701) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_arrancar() != 52698) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_cuenta_borrar() != 63411) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_cancelar_entrar() != 442) {
@@ -79399,6 +83206,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_es_documento_office() != 43696) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_colores_de_piezas() != 20940) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_panel_de_piezas() != 61062) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_texto_de_medida() != 14072) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -79406,6 +83219,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_fichero_de_puntos() != 43771) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_camara_de_puntos_acercada() != 14967) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_camara_de_puntos_girada() != 8756) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_camara_de_puntos_inicial() != 57326) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_camara_de_puntos_movida() != 20938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_atribucion_de_satelite() != 46461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_datums_de_sistema() != 30670) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_motivo_sin_satelite_en_plano() != 19797) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_velo_de_satelite() != 52856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_color_de_hsv() != 59788) {
@@ -79828,7 +83665,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_mensajes() != 22068) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_plan_de_borrar() != 28279) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_reenviar_mensajes() != 31368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_soltar_fotos_de_la_clase() != 58688) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ultimos_mensajes() != 11441) {
@@ -80434,6 +84277,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_paginas_de_proyecto() != 1839) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_panel_del_chat() != 13871) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_soltar_ficheros_en_el_panel() != 28185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_soltar_mensaje_en_el_panel() != 33162) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_escribir_en_pegatina() != 41277) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -80450,6 +84302,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_resolver_pegatina() != 49600) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_borrar_pieza_favorita() != 14914) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_pieza_favorita() != 58586) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_piezas_favoritas() != 40541) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_pieza_favorita() != 2341) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_abrir_plano() != 5693) {
@@ -80710,6 +84574,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_oyentechatia_vivo() != 42047) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_receptorhttp_cabecera() != 12076) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_receptorhttp_datos() != 12998) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -80729,6 +84596,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_transporteapp_bajar_web() != 62987) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_transporteapp_mcp() != 19757) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_appia_confirmar() != 48692) {
@@ -81053,6 +84923,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_sondas_de_marca() != 2877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_pieza() != 57115) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_enlace_en() != 35484) {
@@ -81721,6 +85594,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_alternar() != 10444) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_alternar_categoria() != 10698) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_atras() != 46561) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -81757,6 +85633,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_decimales() != 46130) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_deshacer() != 4306) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_deshacer_elegido() != 49464) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -81781,10 +85660,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_dxf() != 9600) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_pdenz() != 61376) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_pnezd() != 23546) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_ficha() != 24082) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_filtro_activo() != 49355) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_formulario_para_otro() != 11018) {
@@ -81802,7 +85687,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_hechos() != 38564) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_importar_de_estacion() != 9050) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_invertir_perfil() != 52847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_leyenda() != 41629) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_lineas() != 6245) {
@@ -81859,6 +85750,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_puntos() != 4648) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_quitar_filtro() != 26879) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_recargar() != 30640) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -81866,6 +85760,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_siguiente() != 32281) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_solo_categoria() != 64969) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_terminar_linea() != 64895) {
@@ -81896,6 +85793,75 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_vista() != 52891) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_borrar_medidas() != 59056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_girar_seccion() != 14766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_medidas() != 6259) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_medir_en() != 50079) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_perfil_de_seccion() != 14196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_banda() != 62153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_revision_de_veredas() != 33447) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_seccion_en_planta() != 39) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_trazar_seccion() != 4774) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_vista_3d() != 6815) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_motivo_sin_satelite() != 20666) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_nombre_del_sistema() != 10411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_sistema() != 56549) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_sistema() != 14131) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_sistema_propuesto() != 22566) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_cancelar() != 23986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_fallo() != 48264) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_fondo() != 44658) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_fondo_del_plano() != 52988) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_llego() != 48499) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_no_esta() != 7465) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_sin_red() != 51187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_capasatelite_tomar_pedido() != 10279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_escucha_atender() != 13245) {
@@ -82034,6 +86000,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_documentooffice_abrir() != 54506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_constructor_capasatelite_nueva() != 60199) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_relojsincro_new() != 30980) {

@@ -439,6 +439,9 @@ const HZ: i64 = 16;
 /// interrupcion).
 const GUARDAR_MS: i64 = 3_000;
 
+/// Quien recibe el audio limpio de la oreja ([`Oreja::con_pcm_limpio`]).
+pub type PcmLimpio = Box<dyn FnMut(&[i16]) + Send>;
+
 /// **La oreja de la llamada**: se le da el audio del microfono a 16 kHz a
 /// trozos ([`Oreja::trozo`]) y cuenta lo que oye.
 pub struct Oreja {
@@ -465,6 +468,14 @@ pub struct Oreja {
     /// [`super::eco::EcoEnElMicro`]): lo que suena se resta del microfono
     /// antes de todo lo demas. `None`: como antes.
     eco: Option<super::eco::EcoEnElMicro>,
+    /// **Interrumpirla por lo que queda tras el eco** (Android `63e74e77`,
+    /// [`super::voz_tras_el_eco`]): con el cancelador propio ya aprendido,
+    /// Silero y la voz cercana sobre lo limpio la cortan sin esperar
+    /// palabras, tambien por el altavoz. `None`: solo lo de siempre.
+    voz_tras_eco: Option<super::voz_tras_el_eco::VozEncimaTrasElEco>,
+    /// **El audio limpio, para quien lo quiera** (Android `PcmLimpio` y
+    /// `PcmEnVivo`): la voz en la nube en streaming lo recibe segun se oye.
+    pcm_limpio: Option<PcmLimpio>,
 }
 
 impl Oreja {
@@ -490,6 +501,8 @@ impl Oreja {
             en_la_ia: false,
             interrumpida: false,
             eco: None,
+            voz_tras_eco: None,
+            pcm_limpio: None,
         }
     }
 
@@ -497,6 +510,25 @@ impl Oreja {
     pub fn con_eco(mut self, eco: super::eco::EcoEnElMicro) -> Oreja {
         self.eco = Some(eco);
         self
+    }
+
+    /// Con el vigia de lo limpio ([`super::voz_tras_el_eco`]): solo sirve
+    /// con el cancelador propio delante ([`Oreja::con_eco`]).
+    pub fn con_voz_tras_el_eco(mut self, v: super::voz_tras_el_eco::VozEncimaTrasElEco) -> Oreja {
+        self.voz_tras_eco = Some(v);
+        self
+    }
+
+    /// Con quien recibe el audio ya limpio (16 kHz, mono), trozo a trozo y
+    /// desde el hilo del microfono: no debe bloquear.
+    pub fn con_pcm_limpio(mut self, f: PcmLimpio) -> Oreja {
+        self.pcm_limpio = Some(f);
+        self
+    }
+
+    /// Como va el cancelador de eco propio (para el registro), si lo hay.
+    pub fn estado_del_eco(&self) -> Option<super::eco::EstadoDelEco> {
+        self.eco.as_ref().and_then(super::eco::EcoEnElMicro::estado)
     }
 
     /// El retraso del eco medido y lo que se quita (dB), para el registro.
@@ -556,6 +588,9 @@ impl Oreja {
         // Lo que suena, restado antes de que lo oiga nadie.
         let limpio = self.eco.as_mut().and_then(|e| e.limpiar(pcm, ahora_ms));
         let pcm = limpio.as_deref().unwrap_or(pcm);
+        if let Some(f) = &mut self.pcm_limpio {
+            f(pcm);
+        }
         let mut salida = Vec::new();
         if let Some(s) = &mut self.silero {
             s.alimentar(pcm);
@@ -595,8 +630,43 @@ impl Oreja {
                     if let Some(d) = &mut self.detector {
                         d.reiniciar();
                     }
+                    if let Some(v) = &mut self.voz_tras_eco {
+                        v.reiniciar();
+                    }
                 }
                 self.vad.solo_suelo(r);
+                // **Tras el eco** (Android `63e74e77`): con el cancelador
+                // propio aprendido, lo limpio decide (sin esperar palabras).
+                let limpia = match (&self.eco, &mut self.voz_tras_eco) {
+                    (Some(e), Some(v)) if e.de_fiar(t_ms) => {
+                        let voz = e.estado().map_or(0.0, |x| x.0.voz_cercana);
+                        v.trama(r, self.vad.ruido(), silero, voz, t_ms)
+                    }
+                    _ => None,
+                };
+                if interrumpible && let Some(i) = limpia {
+                    tracing::info!(
+                        voz_ms = i.voz_ms,
+                        vigia = self
+                            .voz_tras_eco
+                            .as_ref()
+                            .map(|v| v.texto())
+                            .unwrap_or_default(),
+                        eco = self.estado_del_eco().map(|e| e.texto()).unwrap_or_default(),
+                        "oido: le hablo encima (tras el eco)"
+                    );
+                    self.vad.forzar_inicio(i.voz_ms, i.mic);
+                    self.vad.callado_ms = self.base_ms;
+                    self.inicio = Some(self.total - (i.desde_ms + ANTES_MS) * HZ);
+                    self.interrumpida = true;
+                    self.en_la_ia = false;
+                    salida.push(Oido::Interrumpe(i));
+                    if let Some(d) = &mut self.detector {
+                        salida.push(Oido::Eco(d.aprendido_ahora()));
+                        d.reiniciar();
+                    }
+                    continue;
+                }
                 if interrumpible && let Some(d) = &mut self.detector {
                     let referencia = match &self.referencia {
                         Some(x) => x.maximo(

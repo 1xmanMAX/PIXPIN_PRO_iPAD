@@ -8,13 +8,17 @@
 //! 1. **La del sistema**: en el PC, la voz va por la salida de las
 //!    comunicaciones (`pindesk_audio::Rol::Comunicaciones`), que es la que
 //!    Windows y el driver tratan como llamada.
-//! 2. **Esta** ([`EcoEnElMicro`]): un cancelador NLMS en el propio oido, a
+//! 2. **Esta** ([`EcoEnElMicro`]): el cancelador en el propio oido, a
 //!    16 kHz, con el audio que suena de verdad (el PCM de la frase que se esta
-//!    reproduciendo, [`super::interrumpir::ReferenciaDeLaVoz::con_pcm`])
-//!    alineado con su retraso medido ([`RetrasoDelEco`]). Lo que suena se
-//!    resta antes de que lo oigan el detector de la interrupcion, Silero y el
-//!    reconocedor. Con la voz del usuario a la vez (habla doble,
-//!    [`CanceladorDeEco::doble_habla`]) el filtro no aprende: no se come su voz.
+//!    reproduciendo, [`super::interrumpir::ReferenciaDeLaVoz::con_pcm`],
+//!    reanclado a la posicion del reproductor). Desde Android `63e74e77`, **el
+//!    propio de `librerias/eco-de-voz`** (filtro por bloques en frecuencia,
+//!    el retardo medido solo, supresor del eco residual y la voz cercana para
+//!    la interrupcion, [`super::voz_tras_el_eco`]); de reserva, el NLMS de
+//!    antes ([`CanceladorDeEco`], con su retraso medido, [`RetrasoDelEco`]).
+//!    Lo que suena se resta antes de que lo oigan el detector de la
+//!    interrupcion, Silero y el reconocedor; con la voz del usuario a la vez
+//!    (habla doble) el filtro no se estropea: no se come su voz.
 //! 3. **Las de siempre**: el detector de la interrupcion
 //!    ([`super::interrumpir`]) y, al final, el texto ([`super::filtro_de_eco`]).
 //!
@@ -286,36 +290,182 @@ impl RetrasoDelEco {
     }
 }
 
+/// **Como va el cancelador propio**: lo que dicen sus
+/// [`eco_de_voz::Estadisticas`], con lo que hace falta para decidir.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EstadoDelEco(pub eco_de_voz::Estadisticas);
+
+impl EstadoDelEco {
+    /// La atenuacion total (dB) con la que uno ya se fia.
+    pub const ERLE_DE_FIAR: f32 = 18.0;
+    /// Y el filtro lineal solo, al menos esto: si no, el supresor tapa un
+    /// filtro que no modela el eco (y la voz cercana engana).
+    pub const ERLE_LINEAL_DE_FIAR: f32 = 12.0;
+
+    /// **Si ya se puede uno fiar de el**: el eco bajando al menos
+    /// [`Self::ERLE_DE_FIAR`] dB (y el lineal [`Self::ERLE_LINEAL_DE_FIAR`]),
+    /// tras un segundo de audio. Hasta entonces, la interrupcion sigue con lo
+    /// de siempre (mas prudente).
+    pub fn de_fiar(&self) -> bool {
+        let e = &self.0;
+        e.erle_total_db >= Self::ERLE_DE_FIAR
+            && e.erle_db >= Self::ERLE_LINEAL_DE_FIAR
+            && e.bloques > 125
+    }
+
+    /// «ERLE 31 dB (lineal 27) · retardo 88 ms · fuga 0.0010 · voz 0.02 ·
+    /// residual −62 dBFS · ruido −70 dBFS», para el registro.
+    pub fn texto(&self) -> String {
+        let e = &self.0;
+        format!(
+            "ERLE {:.0} dB (lineal {:.0}) · retardo {:.0} ms{} · fuga {:.4} · voz {:.2}{} · residual {:.0} dBFS · ruido {:.0} dBFS",
+            e.erle_total_db,
+            e.erle_db,
+            e.retardo_ms,
+            if e.retardo_medido { "" } else { " (sin medir)" },
+            e.fuga,
+            e.voz_cercana,
+            if e.doble_habla { " (los dos)" } else { "" },
+            e.eco_residual_dbfs,
+            e.ruido_dbfs
+        )
+    }
+}
+
+/// **El ultimo retardo medido** (ms) por salida (altavoz o cascos), para que
+/// la siguiente sesion empiece con el: el del aparato no cambia de una
+/// conversacion a otra, y medirlo de nuevo cuesta un segundo de eco.
+static RETARDOS: std::sync::Mutex<[Option<u32>; 2]> = std::sync::Mutex::new([None, None]);
+
+fn retardo_recordado(cascos: bool) -> Option<u32> {
+    RETARDOS.lock().ok().and_then(|r| r[usize::from(cascos)])
+}
+
+fn recordar_retardo(cascos: bool, ms: u32) {
+    if let Ok(mut r) = RETARDOS.lock() {
+        r[usize::from(cascos)] = Some(ms);
+    }
+}
+
 /// **El cancelador puesto en el oido** (lo usa la oreja antes de todo lo
-/// demas, [`super::oido::Oreja::con_eco`]): con la referencia de lo que
-/// suena, mide el retraso del eco ([`RetrasoDelEco`]) y, en cuanto lo sabe,
-/// resta su eco ([`CanceladorDeEco`]). Sin PCM de lo que suena o sin nada
-/// sonando, el audio pasa tal cual.
+/// demas, [`super::oido::Oreja::con_eco`]), con la referencia de lo que
+/// suena:
+///
+/// - **Con el cancelador propio** (Android `63e74e77`, `librerias/eco-de-voz`:
+///   filtro por bloques en frecuencia, retardo medido solo, supresor del eco
+///   residual): cada trozo del microfono va con lo que sonaba en ese mismo
+///   rato, adelantado [`Self::ADELANTO_MS`] para que el eco nunca llegue antes
+///   que su referencia; el retardo que falta (la salida, el aire, la
+///   entrada) lo mide el. Sin nada sonando se le da silencio (la cola del
+///   eco sigue en su filtro). Como va queda en [`Self::estado`].
+/// - **Sin el** ([`Self::nuevo_nlms`]): como antes, mide el retraso
+///   ([`RetrasoDelEco`]) y resta con el NLMS ([`CanceladorDeEco`]). Sin PCM
+///   de lo que suena o sin nada sonando, el audio pasa tal cual.
 pub struct EcoEnElMicro {
     referencia: Arc<ReferenciaDeLaVoz>,
     hz: u32,
     retraso: RetrasoDelEco,
     cancelador: CanceladorDeEco,
+    propio: Option<eco_de_voz::Cancelador>,
+    cascos: bool,
+    estado: Option<EstadoDelEco>,
+    desde_estado: i64,
+    /// Cuando sono por ultima vez algo sin su PCM (no se pudo cancelar).
+    sin_pcm_en: i64,
 }
 
 impl EcoEnElMicro {
+    /// Lo que se adelanta la referencia sobre la hora del trozo: el trozo
+    /// del microfono se lee algo despues de grabarse (y la hora de lo que
+    /// suena puede ir algo desviada); asi el eco siempre llega despues de su
+    /// referencia (lo causal), y el cancelador mide el resto.
+    pub const ADELANTO_MS: i64 = 60;
+    /// Cada cuanto se le pregunta como va.
+    pub const ESTADO_CADA_MS: i64 = 100;
+    /// Lo que deja de ser de fiar tras sonar algo sin su PCM.
+    pub const SIN_PCM_MS: i64 = 1_500;
+    /// El retardo con que se empieza si no hay uno recordado: lo que suele
+    /// tardar la entrada del microfono.
+    pub const RETARDO_INICIAL_MS: u32 = 40;
+
+    /// **Con el cancelador propio** (por el altavoz). Si no se puede abrir
+    /// (otra frecuencia que 16 kHz), el NLMS de antes.
     pub fn nuevo(referencia: Arc<ReferenciaDeLaVoz>, hz: u32) -> EcoEnElMicro {
+        Self::con_salida(referencia, hz, false)
+    }
+
+    /// Igual, sabiendo si la voz sale por cascos: sin supresor del residual
+    /// (apenas hay eco, y asi nunca toca la voz) y con el retardo recordado
+    /// de esa salida.
+    pub fn con_salida(referencia: Arc<ReferenciaDeLaVoz>, hz: u32, cascos: bool) -> EcoEnElMicro {
+        let mut e = Self::nuevo_nlms(referencia, hz);
+        e.cascos = cascos;
+        e.propio = eco_de_voz::Cancelador::nuevo(eco_de_voz::Config {
+            hercios: hz,
+            retardo_inicial_ms: retardo_recordado(cascos).unwrap_or(Self::RETARDO_INICIAL_MS),
+            supresion: if cascos {
+                eco_de_voz::Supresion::Ninguna
+            } else {
+                eco_de_voz::Supresion::Suave
+            },
+            // **Sin quitar el ruido** de lo que va al reconocedor: el filtro
+            // de Wiener cambia el timbre y los reconocedores estan entrenados
+            // con ruido de verdad. Se sigue midiendo (para la voz cercana).
+            ruido: false,
+            agc: false,
+            ..eco_de_voz::Config::default()
+        })
+        .map_err(|e| tracing::info!(%e, "eco: sin el cancelador propio, el NLMS"))
+        .ok();
+        e
+    }
+
+    /// **Con el NLMS de antes** (sin el cancelador propio).
+    pub fn nuevo_nlms(referencia: Arc<ReferenciaDeLaVoz>, hz: u32) -> EcoEnElMicro {
         EcoEnElMicro {
             referencia,
             hz: hz.max(1),
             retraso: RetrasoDelEco::default(),
             cancelador: CanceladorDeEco::default(),
+            propio: None,
+            cascos: false,
+            estado: None,
+            desde_estado: i64::MIN / 2,
+            sin_pcm_en: i64::MIN / 2,
         }
+    }
+
+    /// Si limpia con el cancelador propio.
+    pub fn con_propio(&self) -> bool {
+        self.propio.is_some()
+    }
+
+    /// **Como va el cancelador propio** (lo ultimo medido; `None` sin el).
+    pub fn estado(&self) -> Option<EstadoDelEco> {
+        self.estado
+    }
+
+    /// **Si uno se puede fiar de lo limpio para decidir la interrupcion**:
+    /// con el cancelador propio ya aprendido ([`EstadoDelEco::de_fiar`]) y
+    /// con todo lo que sono en los ultimos [`Self::SIN_PCM_MS`] con su PCM.
+    pub fn de_fiar(&self, ahora: i64) -> bool {
+        self.estado.is_some_and(|e| e.de_fiar()) && ahora - self.sin_pcm_en > Self::SIN_PCM_MS
     }
 
     /// El retraso medido (para el registro), o `None`.
     pub fn retraso_ms(&self) -> Option<i64> {
-        self.retraso.retraso_ms()
+        match &self.estado {
+            Some(e) if e.0.retardo_medido => Some(e.0.retardo_ms.round() as i64),
+            _ => self.retraso.retraso_ms(),
+        }
     }
 
     /// Cuanto eco se quita (dB).
     pub fn atenuacion_db(&self) -> f64 {
-        self.cancelador.atenuacion_db()
+        match &self.estado {
+            Some(e) => f64::from(e.0.erle_total_db),
+            None => self.cancelador.atenuacion_db(),
+        }
     }
 
     /// Las muestras del microfono que acaban en `ahora_ms` (el reloj de la
@@ -326,6 +476,28 @@ impl EcoEnElMicro {
             return None;
         }
         let dur = n as i64 * 1000 / i64::from(self.hz);
+        if let Some(c) = &mut self.propio {
+            let r = self
+                .referencia
+                .muestras(ahora_ms - dur + Self::ADELANTO_MS, n, self.hz);
+            if r.is_none() && self.referencia.sin_pcm(ahora_ms - dur, ahora_ms) {
+                self.sin_pcm_en = ahora_ms;
+            }
+            let mut limpio = vec![0i16; n];
+            c.procesar(pcm, r.as_deref(), &mut limpio);
+            if ahora_ms - self.desde_estado >= Self::ESTADO_CADA_MS {
+                self.desde_estado = ahora_ms;
+                let e = EstadoDelEco(c.estadisticas());
+                self.estado = Some(e);
+                if e.0.retardo_medido {
+                    recordar_retardo(self.cascos, e.0.retardo_ms.max(0.0).round() as u32);
+                }
+            }
+            if self.de_fiar(ahora_ms) {
+                self.referencia.eco_de_fiar(ahora_ms);
+            }
+            return Some(limpio);
+        }
         // Lo que sonaba a la vez (para medir el retraso) y lo que sonaba
         // `retraso` antes (para restarlo).
         let a_la_vez = self.referencia.muestras(ahora_ms - dur, n, self.hz)?;
@@ -500,7 +672,7 @@ mod pruebas {
         referencia.con_pcm(id, Arc::new(sonido.clone()), 16_000);
         let retraso = 1_600; // 100 ms
         let mic = eco(&sonido, retraso, 0.3);
-        let mut e = EcoEnElMicro::nuevo(Arc::clone(&referencia), 16_000);
+        let mut e = EcoEnElMicro::nuevo_nlms(Arc::clone(&referencia), 16_000);
         let mut limpio = Vec::with_capacity(mic.len());
         for (k, m) in mic.chunks_exact(1_600).enumerate() {
             let fin = ((k + 1) * 1_600) as i64 * 1000 / 16_000;
@@ -510,5 +682,55 @@ mod pruebas {
         let desde = mic.len() - 16_000;
         let erle = 20.0 * (rms(&mic[desde..]) / rms(&limpio[desde..]).max(1.0)).log10();
         assert!(erle > 12.0, "quito solo {erle} dB");
+    }
+
+    /// **El cancelador propio en el oido** (Android `63e74e77`): con la
+    /// referencia de lo que suena, sin saber el retraso, lo mide solo, quita
+    /// el eco y pasa a ser de fiar; lo dice tambien la referencia.
+    #[test]
+    fn el_cancelador_propio_en_el_oido_aprende_y_es_de_fiar() {
+        let mut azar = Azar(11);
+        let referencia = Arc::new(ReferenciaDeLaVoz::default());
+        let sonido = voz(&mut azar, 16_000 * 8, 4_000.0);
+        let id = referencia.sonando(0, None, 20);
+        referencia.con_pcm(id, Arc::new(sonido.clone()), 16_000);
+        let mic = eco(&sonido, 1_600, 0.3);
+        let mut e = EcoEnElMicro::nuevo(Arc::clone(&referencia), 16_000);
+        assert!(e.con_propio());
+        assert!(!e.de_fiar(0));
+        let mut limpio = Vec::with_capacity(mic.len());
+        for (k, m) in mic.chunks_exact(1_600).enumerate() {
+            let fin = ((k + 1) * 1_600) as i64 * 1000 / 16_000;
+            limpio.extend(e.limpiar(m, fin).expect("el propio siempre limpia"));
+        }
+        let desde = mic.len() - 16_000;
+        let erle = 20.0 * (rms(&mic[desde..]) / rms(&limpio[desde..]).max(1.0)).log10();
+        assert!(erle > 18.0, "quito solo {erle} dB");
+        let fin = (mic.len() as i64) * 1000 / 16_000;
+        assert!(e.de_fiar(fin), "{:?}", e.estado().map(|x| x.texto()));
+        assert!(referencia.eco_de_fiar_hace(fin, 2_000));
+        // Lo que sono sin su PCM deja de ser de fiar un rato.
+        let r = ReferenciaDeLaVoz::default();
+        r.sonando(10_000, None, 20);
+        assert!(r.sin_pcm(10_000, 10_100));
+        assert!(!r.eco_de_fiar_hace(10_000, 2_000));
+    }
+
+    #[test]
+    fn se_reancla_por_lo_que_dice_el_reproductor() {
+        let r = ReferenciaDeLaVoz::default();
+        let id = r.sonando(1_000, None, 20);
+        r.con_pcm(
+            id,
+            Arc::new((0..16_000).map(|i| (i % 100) as i16).collect()),
+            16_000,
+        );
+        // Aun sin sonar (posicion 0), nada; el reproductor arranco 120 ms tarde.
+        assert!(!r.reanclar_por_posicion(id, 1_050, 0));
+        assert!(r.reanclar_por_posicion(id, 1_200, 80));
+        // El temblor del reloj no la mueve.
+        assert!(!r.reanclar_por_posicion(id, 1_310, 185));
+        let m = r.muestras(1_100, 480, 16_000).unwrap();
+        assert_eq!((m[0], m[319], m[321]), (0, 0, 1));
     }
 }

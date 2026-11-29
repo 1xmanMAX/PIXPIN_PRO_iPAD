@@ -340,10 +340,37 @@ enum Ubic {
 /// objeto y la tabla de (numero, desplazamiento).
 type FlujoDeObjetos = std::rc::Rc<(Vec<u8>, usize, Vec<(u32, usize)>)>;
 
+/// **El hash de los numeros de objeto.** El de serie (SipHash) es para
+/// claves que un atacante elige contra un servidor; aqui son los numeros de
+/// los objetos de un PDF, y un indice de 358 000 objetos (el manual de
+/// Intel) se iba en hashear: medido, la mitad de leer su indice. Este es el
+/// final de splitmix64: una mezcla completa de los bits por dos productos.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct HashDeNumero(u64);
+
+impl std::hash::Hasher for HashDeNumero {
+    fn finish(&self) -> u64 {
+        let mut z = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 << 8) | u64::from(b);
+        }
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.0 = u64::from(n);
+    }
+}
+
+type PorNumero<V> = HashMap<u32, V, std::hash::BuildHasherDefault<HashDeNumero>>;
+
 /// Un PDF leido lo justo para ir a buscar sus objetos.
 pub(crate) struct Archivo<'a> {
     b: &'a [u8],
-    ubic: HashMap<u32, Ubic>,
+    ubic: PorNumero<Ubic>,
     /// El trailer mas nuevo (o el diccionario del flujo de indice mas nuevo).
     trailer: Dicc,
     /// Donde empieza el indice mas nuevo: el `/Prev` del anadido.
@@ -360,7 +387,7 @@ impl<'a> Archivo<'a> {
         }
         let mut a = Archivo {
             b,
-            ubic: HashMap::new(),
+            ubic: PorNumero::default(),
             trailer: Vec::new(),
             ultimo_indice: 0,
             indice_en_flujo: false,
@@ -482,6 +509,10 @@ impl<'a> Archivo<'a> {
             return None;
         }
         let tamano = entero(en(d, b"Size")).unwrap_or(0);
+        // Sitio para todos de una vez, sin crecer a saltos (con tope: el
+        // `/Size` lo escribe quien hizo el PDF).
+        self.ubic
+            .reserve((tamano.clamp(0, 4_000_000) as usize).saturating_sub(self.ubic.len()));
         let tramos: Vec<(i64, i64)> = match en(d, b"Index") {
             Some(Valor::Lista(l)) => l
                 .chunks(2)
@@ -509,21 +540,14 @@ impl<'a> Archivo<'a> {
                 let b = campo(f, w[0], w[1]);
                 let c = campo(f, w[0] + w[1], w[2]);
                 let n = (desde + i) as u32;
-                if self.ubic.contains_key(&n) {
-                    continue;
-                }
-                match tipo {
-                    0 => {
-                        self.ubic.insert(n, Ubic::Directo(0));
-                    }
-                    1 => {
-                        self.ubic.insert(n, Ubic::Directo(b as usize));
-                    }
-                    2 => {
-                        self.ubic.insert(n, Ubic::EnFlujo(b as u32, c as u32));
-                    }
-                    _ => {}
-                }
+                let ubic = match tipo {
+                    0 => Ubic::Directo(0),
+                    1 => Ubic::Directo(b as usize),
+                    2 => Ubic::EnFlujo(b as u32, c as u32),
+                    _ => continue,
+                };
+                // Lo ya puesto (de un indice mas nuevo) manda.
+                self.ubic.entry(n).or_insert(ubic);
             }
         }
         Some(())
@@ -767,26 +791,58 @@ pub(crate) fn descodificar(d: &Dicc, datos: &[u8]) -> Option<Vec<u8>> {
     Some(salida)
 }
 
-/// El predictor PNG de los indices: cada fila lleva delante su tipo.
+/// El predictor PNG de los indices: cada fila lleva delante su tipo. Se
+/// deshace sobre la salida misma (la fila de arriba es la anterior de la
+/// salida), sin copiar cada fila: un indice de 358 000 filas eran 358 000
+/// reservas de memoria.
 pub(crate) fn deshacer_png(datos: &[u8], columnas: usize) -> Option<Vec<u8>> {
     let fila = columnas + 1;
-    let mut salida = Vec::with_capacity(datos.len());
-    let mut arriba = vec![0u8; columnas];
-    for f in datos.chunks(fila) {
-        if f.len() < fila {
-            break;
-        }
+    let filas = datos.len() / fila;
+    let mut salida = Vec::with_capacity(filas * columnas);
+    for (k, f) in datos.chunks_exact(fila).enumerate() {
         let tipo = f[0];
-        let mut actual = f[1..].to_vec();
+        let inicio = k * columnas;
+        salida.extend_from_slice(&f[1..]);
+        // Los tres tipos de siempre en un indice (nada, izquierda, arriba),
+        // de una pasada sobre la fila.
+        let (antes, esta) = salida.split_at_mut(inicio);
+        match tipo {
+            0 => continue,
+            1 => {
+                for i in 1..columnas {
+                    esta[i] = esta[i].wrapping_add(esta[i - 1]);
+                }
+                continue;
+            }
+            2 => {
+                if k > 0 {
+                    let arriba = &antes[inicio - columnas..];
+                    for (x, s) in esta.iter_mut().zip(arriba) {
+                        *x = x.wrapping_add(*s);
+                    }
+                }
+                continue;
+            }
+            _ => {}
+        }
         for i in 0..columnas {
-            let izq = if i > 0 { actual[i - 1] } else { 0 };
-            let sup = arriba[i];
-            let sup_izq = if i > 0 { arriba[i - 1] } else { 0 };
-            actual[i] = match tipo {
-                0 => actual[i],
-                1 => actual[i].wrapping_add(izq),
-                2 => actual[i].wrapping_add(sup),
-                3 => actual[i].wrapping_add(((izq as u16 + sup as u16) / 2) as u8),
+            let izq = if i > 0 { salida[inicio + i - 1] } else { 0 };
+            let sup = if k > 0 {
+                salida[inicio - columnas + i]
+            } else {
+                0
+            };
+            let sup_izq = if k > 0 && i > 0 {
+                salida[inicio - columnas + i - 1]
+            } else {
+                0
+            };
+            let actual = salida[inicio + i];
+            salida[inicio + i] = match tipo {
+                0 => actual,
+                1 => actual.wrapping_add(izq),
+                2 => actual.wrapping_add(sup),
+                3 => actual.wrapping_add(((izq as u16 + sup as u16) / 2) as u8),
                 4 => {
                     let p = izq as i16 + sup as i16 - sup_izq as i16;
                     let (pa, pb, pc) = (
@@ -801,13 +857,11 @@ pub(crate) fn deshacer_png(datos: &[u8], columnas: usize) -> Option<Vec<u8>> {
                     } else {
                         sup_izq
                     };
-                    actual[i].wrapping_add(pred)
+                    actual.wrapping_add(pred)
                 }
                 _ => return None,
             };
         }
-        salida.extend_from_slice(&actual);
-        arriba = actual;
     }
     Some(salida)
 }
@@ -1452,6 +1506,68 @@ mod pruebas {
     #[cfg(windows)]
     /// Con PDF de verdad, que es donde se rompen los analizadores: se pasan
     /// en `PINDESK_PDF_REALES` separados por `;` y se unen de dos en dos.
+    /// El predictor PNG deshecho sobre la salida da lo mismo que fila a fila
+    /// con copias (como se hacia), con los cinco tipos de fila.
+    #[test]
+    fn el_predictor_png_se_deshace_igual_sin_copiar_cada_fila() {
+        fn a_mano(datos: &[u8], columnas: usize) -> Option<Vec<u8>> {
+            let mut salida = Vec::new();
+            let mut arriba = vec![0u8; columnas];
+            for f in datos.chunks_exact(columnas + 1) {
+                let mut actual = f[1..].to_vec();
+                for i in 0..columnas {
+                    let izq = if i > 0 { actual[i - 1] } else { 0 };
+                    let sup = arriba[i];
+                    let si = if i > 0 { arriba[i - 1] } else { 0 };
+                    let p = izq as i16 + sup as i16 - si as i16;
+                    let (pa, pb, pc) = (
+                        (p - izq as i16).abs(),
+                        (p - sup as i16).abs(),
+                        (p - si as i16).abs(),
+                    );
+                    let paeth = if pa <= pb && pa <= pc {
+                        izq
+                    } else if pb <= pc {
+                        sup
+                    } else {
+                        si
+                    };
+                    actual[i] = match f[0] {
+                        0 => actual[i],
+                        1 => actual[i].wrapping_add(izq),
+                        2 => actual[i].wrapping_add(sup),
+                        3 => actual[i].wrapping_add(((izq as u16 + sup as u16) / 2) as u8),
+                        4 => actual[i].wrapping_add(paeth),
+                        _ => return None,
+                    };
+                }
+                salida.extend_from_slice(&actual);
+                arriba = actual;
+            }
+            Some(salida)
+        }
+        let mut semilla = 0x1234_5678u32;
+        let mut azar = || {
+            semilla ^= semilla << 13;
+            semilla ^= semilla >> 17;
+            semilla ^= semilla << 5;
+            semilla
+        };
+        for columnas in [1usize, 3, 5, 7] {
+            let mut datos = Vec::new();
+            for k in 0..40 {
+                datos.push((k % 5) as u8);
+                datos.extend((0..columnas).map(|_| azar() as u8));
+            }
+            // Un trozo de fila al final se ignora, como antes.
+            datos.push(1);
+            assert_eq!(deshacer_png(&datos, columnas), a_mano(&datos, columnas));
+        }
+        // Caso negativo: un tipo de fila que no existe.
+        assert_eq!(deshacer_png(&[7, 1, 2], 2), None);
+    }
+
+    #[cfg(windows)]
     #[test]
     #[ignore = "necesita PDF reales: PINDESK_PDF_REALES=a.pdf;b.pdf"]
     fn pdf_reales_se_unen_y_windows_dibuja_la_ultima_pagina() {

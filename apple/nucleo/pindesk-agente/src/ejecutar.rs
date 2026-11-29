@@ -148,6 +148,8 @@ pub struct Agente {
     pub vistas: crate::vista_precisa::Registro,
     /// Lo que aprovecha el modelo de este turno de cada imagen.
     pub presupuesto: crate::vista_precisa::Presupuesto,
+    /// **Lo hecho en la sesion** («¿ya lo hiciste?»).
+    pub bitacora: crate::bitacora::Bitacora,
 }
 
 impl Agente {
@@ -163,6 +165,9 @@ impl Agente {
         nombre: &str,
         args: &Value,
     ) -> Hecho {
+        if crate::conectores::es_de_conector(nombre) {
+            return usar_conector(app, pildora, nombre, args);
+        }
         let Some(fila) = registro::por_nombre(nombre) else {
             return Hecho::mal(
                 format!("no hay ninguna acción «{nombre}»"),
@@ -219,6 +224,17 @@ impl Agente {
             registro::VENTANAS => ventanas_abiertas(app),
             registro::IR_A_PAGINA => self.ir_a_pagina(app, args),
             registro::TEMPORIZADOR => temporizador(app, args),
+            registro::LO_HECHO => {
+                let que = if texto(args, "que") == Some("todo") {
+                    crate::bitacora::Que::Todo
+                } else {
+                    crate::bitacora::Que::Ultimo
+                };
+                let t =
+                    self.bitacora
+                        .contestar(que, texto(args, "idioma") == Some("en"), app.ahora());
+                Hecho::bien(t.clone(), Dicho::con("agente-texto", &[("texto", &t)]))
+            }
             registro::VER_PANTALLA => self.ver_pantalla(app, args),
             registro::ACERCAR => self.acercar(app, args),
             registro::CUADRANTES => self.acercar_cuadrantes(app, args),
@@ -708,6 +724,19 @@ impl Agente {
     }
 }
 
+/// La funcion del catalogo de una seccion de Ajustes que es de una (la
+/// cuenta, las tareas…), o `None`.
+pub fn funcion_de_seccion(id: &str) -> Option<&'static str> {
+    use pindesk_licencia::funciones as f;
+    match id {
+        "cuenta" => Some(f::CUENTA),
+        "tareas" => Some(f::TAREAS),
+        "sincro" => Some(f::SINCRONIZAR),
+        "lienzo" => Some(f::LIENZO),
+        _ => None,
+    }
+}
+
 /// Un chat por su nombre («guardados» tambien).
 pub fn elegir_chat(nombre: &str, chats: &[Chat]) -> Eleccion {
     let c: Vec<Candidato> = chats
@@ -1105,6 +1134,63 @@ fn temporizador(app: &mut dyn App, args: &Value) -> Hecho {
             Dicho::con("agente-temporizador", &[("minutos", &m.to_string())]),
         ),
         Err(e) => Hecho::fallo(&e),
+    }
+}
+
+/// **Una herramienta de un conector** (Android `AccionesDeConectores.usar`):
+/// sin la funcion del catalogo no se hace; lo que no solo lee se pregunta
+/// con lo que se manda; el resultado va al modelo entre marcas, como datos
+/// de fuera ([`crate::conectores::acciones::envolver`]).
+fn usar_conector(
+    app: &mut dyn App,
+    pildora: &mut dyn Pildora,
+    nombre: &str,
+    args: &Value,
+) -> Hecho {
+    use crate::conectores::{ErrorMcp, acciones as ac};
+    if !app.ve(ac::FUNCION) {
+        let b = Bloqueo::Funcion(ac::FUNCION);
+        let mut h = Hecho::mal(
+            format!(
+                "«{nombre}» necesita la función «{}», que no está en esta edición o en su plan: díselo y no lo intentes de otra forma",
+                ac::FUNCION
+            ),
+            dicho_de_bloqueo(b),
+        );
+        h.bloqueo = Some(b);
+        return h;
+    }
+    let Some(a) = app.conectores().into_iter().find(|a| a.id == nombre) else {
+        return Hecho::mal(
+            format!("no hay ninguna acción «{nombre}» (el conector se quitó o se apagó)"),
+            Dicho::con("agente-no-pude", &[("motivo", nombre)]),
+        );
+    };
+    if a.pregunta() && !pildora.confirmar(&a.dicho_de_la_pregunta(args)) {
+        return Hecho {
+            ok: false,
+            para_el_modelo: "El usuario dijo que no: no se hizo nada.".into(),
+            dicho: Some(Dicho::solo("agente-dijo-que-no")),
+            falta: false,
+            no: true,
+            bloqueo: None,
+            imagenes: Vec::new(),
+        };
+    }
+    match app.usar_conector(&a, args) {
+        Ok(r) => {
+            let t = ac::envolver(&a, args, &r);
+            if r.es_error {
+                Hecho::mal(t, Dicho::con("agente-no-pude", &[("motivo", &r.texto)]))
+            } else {
+                Hecho::bien(t, Dicho::con("agente-texto", &[("texto", &r.texto)]))
+            }
+        }
+        Err(ErrorMcp::FaltaPermiso { .. }) => Hecho::fallo(&format!(
+            "el conector «{}» pide volver a iniciar sesión (Ajustes › Asistente › Conectores)",
+            a.conector
+        )),
+        Err(e) => Hecho::fallo(&format!("el conector «{}»: {e}", a.conector)),
     }
 }
 

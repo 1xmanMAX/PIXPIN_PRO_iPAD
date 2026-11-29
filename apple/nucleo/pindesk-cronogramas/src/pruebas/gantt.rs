@@ -258,11 +258,17 @@ fn el_dia_y_la_noche_sin_un_color_fijo() {
         .collect();
     assert!(reglas.len() > 3);
     assert!(
-        reglas.iter().all(|r| r.starts_with("html:not(.anotada) ")),
+        reglas
+            .iter()
+            .all(|r| r.starts_with("html:not(.anotada):not(.fija) ")),
         "{reglas:?}"
     );
     // El guion de alejar y anotar.
     assert!(h.contains("window.cronoAnotar=") && h.contains("pixpin_crono:'zoom'"));
+    // En el visor, medidas fijas: la cabeza no va al ancho de la ventana.
+    assert!(h.contains(r#"<div class="crono" style="--cab:"#));
+    assert!(h.contains("html.fija .cabeza{width:var(--cab,980px);max-width:none}"));
+    assert!(h.contains("html.fija.mueve .crono{will-change:transform}"));
     assert!(h.contains("@container (max-width:448px)"));
 }
 
@@ -340,4 +346,23 @@ fn la_pagina_de_un_original_que_no_se_lee() {
     // Sin mensaje de la libreria, sin el desplegable.
     let h = pagina::no_se_lee("x.mpp", 99, " ", &Catalogo::de("de-DE"));
     assert!(!h.contains("<details>") && h.contains("Öffnen mit…"));
+}
+
+/// El guion de alejar hace las cuentas de `vista` con sus mismas
+/// constantes: si una cambia en Rust, la prueba pide cambiarla en el guion.
+#[test]
+fn el_guion_del_zoom_lleva_las_constantes_de_la_vista() {
+    use crate::vista::*;
+    let constantes = format!(
+        "var PM={POR_MUESCA},GP={GANANCIA_DEL_PELLIZCO},MP={MAXIMO_POR_PASO},PXM={PX_POR_MUESCA},ZMAX={ZOOM_MAXIMO},ZNAV={ZOOM_MINIMO_DEL_NAVEGADOR},SUAVE={SUAVE_MS},QUIETO={QUIETO_MS};"
+    );
+    assert!(pagina::ALEJAR.contains(&constantes), "{constantes}");
+    // Lo que pide al visor y lo que el visor le contesta.
+    assert!(pagina::ALEJAR.contains("{pixpin_crono:'zoom',z:r[0]}"));
+    assert!(pagina::ALEJAR.contains("{pixpin_crono:'hola'}"));
+    assert!(pagina::ALEJAR.contains("window.cronoVisor=function(z)"));
+    assert!(pagina::ALEJAR.contains("window.__pixpinZoomPropio=M"));
+    // Caso negativo: ya no se maqueta en cada paso (el zoom relativo de
+    // antes, `f`, no se pide).
+    assert!(!pagina::ALEJAR.contains("pixpin_crono:'zoom',f:"));
 }

@@ -14,6 +14,8 @@ pub mod choques;
 pub mod civil;
 /// Las tijeras del visor 3D: la caja de seccion a la vista o escondida.
 pub mod corte3d;
+/// La zona densa de un plano para encuadrarlo, sin lo suelto lejos.
+pub mod encuadre;
 /// Mover la vista libre, sin iman al centro (todos los visores).
 pub mod libre;
 pub mod marco_vivo;

@@ -59,3 +59,19 @@ impl RawImage {
         out
     }
 }
+
+/// Luma of one interleaved pixel (1, 3 or 4 samples), as [`RawImage::luma`].
+pub(crate) fn luma_of(p: &[u8]) -> u8 {
+    match p.len() {
+        1 => p[0],
+        3 => ((77 * p[0] as u32 + 150 * p[1] as u32 + 29 * p[2] as u32) >> 8) as u8,
+        4 => {
+            let k = 255 - p[3] as i32;
+            let r = (255 - p[0] as i32) * k / 255;
+            let g = (255 - p[1] as i32) * k / 255;
+            let b = (255 - p[2] as i32) * k / 255;
+            ((77 * r + 150 * g + 29 * b) >> 8) as u8
+        }
+        _ => 0,
+    }
+}

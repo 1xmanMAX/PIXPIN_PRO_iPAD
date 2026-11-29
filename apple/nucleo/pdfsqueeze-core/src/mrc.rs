@@ -124,16 +124,194 @@ pub fn segment(luma: &[u8], w: usize, h: usize) -> Vec<u8> {
     clean
 }
 
-// Los canales indexan a la vez varios arreglos planos (acc, fg, img.data), y el
-// `if n > 0` guarda tambien `filled`: los bucles por indice se leen mejor.
+/// Block boundaries when `n` pixels are averaged down to `m` blocks: block
+/// `i` covers `[edge[i], edge[i + 1])`, every pixel in exactly one block.
+fn block_of(n: usize, m: usize) -> Vec<u32> {
+    (0..n).map(|x| ((x * m) / n).min(m - 1) as u32).collect()
+}
+
+/// Average, per block of an `nw×nh` grid, of the pixels whose mask value is
+/// `ink` (ink colour for the foreground, paper for the background). Blocks
+/// with no such pixel are filled from their neighbours (left/up, then
+/// right/down) so JPEG has no edges to ring against; `empty` is the value
+/// when the whole plane has none.
+///
+/// This *is* the downscale: one O(pixels) pass per layer scale, instead of
+/// painting over the ink at full resolution (four 300-dpi integral images,
+/// ~140 MB) and then resampling the painted page for every candidate.
+// Los canales indexan a la vez varios arreglos planos (acc, data), y el
+// `if cnt > 0` guarda tambien `filled`: los bucles por indice se leen mejor.
 #[allow(clippy::needless_range_loop, clippy::manual_checked_ops)]
+fn masked_box(
+    img: &RawImage,
+    mask: &[u8],
+    ink: u8,
+    nw: u32,
+    nh: u32,
+    empty: u8,
+    reach: usize,
+) -> RawImage {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let (nw, nh) = (nw as usize, nh as usize);
+    let ch = img.channels as usize;
+    let bx = block_of(w, nw);
+    let by = block_of(h, nh);
+    let mut acc = vec![0u32; nw * nh * ch];
+    let mut cnt = vec![0u32; nw * nh];
+    for y in 0..h {
+        let row = by[y] as usize * nw;
+        let px = &img.data[y * w * ch..(y + 1) * w * ch];
+        let m = &mask[y * w..(y + 1) * w];
+        for x in 0..w {
+            if m[x] == ink {
+                let b = row + bx[x] as usize;
+                cnt[b] += 1;
+                for c in 0..ch {
+                    acc[b * ch + c] += px[x * ch + c] as u32;
+                }
+            }
+        }
+    }
+    let mut data = vec![0u8; nw * nh * ch];
+    let mut filled = vec![false; nw * nh];
+    if reach == 0 {
+        // Plain mean of the block's own pixels of that kind.
+        for b in 0..nw * nh {
+            if cnt[b] > 0 {
+                for c in 0..ch {
+                    data[b * ch + c] = (acc[b * ch + c] / cnt[b]) as u8;
+                }
+                filled[b] = true;
+            }
+        }
+    } else {
+        // Each pixel of the other kind counts as the local mean of this kind
+        // around it (`reach` blocks each way): the page with the ink painted
+        // over by the paper colour, box-downscaled, which is what the
+        // full-resolution fill did. Averaging only the block's own paper
+        // pixels instead leaves per-block noise that JPEG pays for and the
+        // gate rejects on photo pages.
+        let mut tot = vec![0u32; nw * nh];
+        for y in 0..h {
+            let row = by[y] as usize * nw;
+            for x in 0..w {
+                tot[row + bx[x] as usize] += 1;
+            }
+        }
+        // Block-level integral images of the counts and the sums.
+        let iw = nw + 1;
+        let mut icnt = vec![0u64; iw * (nh + 1)];
+        let mut iacc = vec![0u64; iw * (nh + 1) * ch];
+        for y in 0..nh {
+            let mut rc = 0u64;
+            let mut ra = vec![0u64; ch];
+            for x in 0..nw {
+                let b = y * nw + x;
+                rc += cnt[b] as u64;
+                let i = (y + 1) * iw + x + 1;
+                icnt[i] = icnt[i - iw] + rc;
+                for c in 0..ch {
+                    ra[c] += acc[b * ch + c] as u64;
+                    iacc[i * ch + c] = iacc[(i - iw) * ch + c] + ra[c];
+                }
+            }
+        }
+        let rect = |t: &[u64], k: usize, c: usize, x0: usize, y0: usize, x1: usize, y1: usize| {
+            t[(y1 * iw + x1) * k + c] + t[(y0 * iw + x0) * k + c]
+                - t[(y0 * iw + x1) * k + c]
+                - t[(y1 * iw + x0) * k + c]
+        };
+        for y in 0..nh {
+            let (y0, y1) = (y.saturating_sub(reach), (y + reach + 1).min(nh));
+            for x in 0..nw {
+                let (x0, x1) = (x.saturating_sub(reach), (x + reach + 1).min(nw));
+                let b = y * nw + x;
+                let n = rect(&icnt, 1, 0, x0, y0, x1, y1);
+                if n == 0 {
+                    continue;
+                }
+                let other = (tot[b] - cnt[b]) as u64;
+                for c in 0..ch {
+                    let local = rect(&iacc, ch, c, x0, y0, x1, y1) as f64 / n as f64;
+                    let v = (acc[b * ch + c] as f64 + other as f64 * local) / tot[b].max(1) as f64;
+                    data[b * ch + c] = v.round().clamp(0.0, 255.0) as u8;
+                }
+                filled[b] = true;
+            }
+        }
+    }
+    for i in 0..filled.len() {
+        if !filled[i] {
+            let src = if i % nw > 0 && filled[i - 1] {
+                Some(i - 1)
+            } else if i >= nw && filled[i - nw] {
+                Some(i - nw)
+            } else {
+                None
+            };
+            if let Some(s) = src {
+                for c in 0..ch {
+                    data[i * ch + c] = data[s * ch + c];
+                }
+                filled[i] = true;
+            }
+        }
+    }
+    for i in (0..filled.len()).rev() {
+        if !filled[i] {
+            let src = if i % nw < nw - 1 && filled[i + 1] {
+                Some(i + 1)
+            } else if i + nw < filled.len() && filled[i + nw] {
+                Some(i + nw)
+            } else {
+                None
+            };
+            for c in 0..ch {
+                data[i * ch + c] = src.map_or(empty, |s| data[s * ch + c]);
+            }
+            filled[i] = true;
+        }
+    }
+    RawImage {
+        width: nw as u32,
+        height: nh as u32,
+        channels: img.channels,
+        data,
+        cs: img.cs,
+        is_mask: false,
+        orig_bpc: 8,
+        lossy_decode: false,
+    }
+}
+
+/// The mask layer: exact bilevel, JBIG2 vs G4 vs Flate raced in parallel.
+fn encode_mask(mask_gray: &[u8], w: u32, h: u32, effort: Effort) -> Encoded {
+    let ((flate, g4), jb) = rayon::join(
+        || {
+            rayon::join(
+                || encode::bilevel_flate(mask_gray, w, h, Effort::probe(), false),
+                || encode::ccitt_g4(mask_gray, w, h, false),
+            )
+        },
+        || encode::jbig2(mask_gray, w, h, false),
+    );
+    let mut best = flate;
+    for c in [g4, jb].into_iter().flatten() {
+        if c.len() < best.len() {
+            best = c;
+        }
+    }
+    encode::squeeze(&mut best, effort);
+    best.raw = None;
+    best
+}
+
 pub fn build(img: &RawImage, opts: &Options, effort: Effort) -> Option<MrcLayers> {
     let t0 = std::time::Instant::now();
     if img.channels == 4 || img.is_mask || img.width < 400 || img.height < 400 {
         return None;
     }
     let (w, h) = (img.width as usize, img.height as usize);
-    let ch = img.channels as usize;
     let luma = img.luma();
     let mask = segment(&luma, w, h);
     let t_seg = t0.elapsed().as_millis();
@@ -143,159 +321,47 @@ pub fn build(img: &RawImage, opts: &Options, effort: Effort) -> Option<MrcLayers
         log::debug!("mrc: ink fraction {ink_frac:.4} out of range");
         return None;
     }
-
-    // Background: paint over the ink with the local paper colour.
-    let keep = Integral::new(|x, y| 1 - mask[y * w + x] as u32, w, h);
-    let mut chan_integrals = Vec::with_capacity(ch);
-    for c in 0..ch {
-        chan_integrals.push(Integral::new(
-            |x, y| {
-                if mask[y * w + x] == 0 {
-                    img.data[(y * w + x) * ch + c] as u32
-                } else {
-                    0
-                }
-            },
-            w,
-            h,
-        ));
-    }
-    let mut bg = img.data.clone();
-    const R: usize = 10;
-    for y in 0..h {
-        for x in 0..w {
-            if mask[y * w + x] == 0 {
-                continue;
-            }
-            let (x0, y0, x1, y1) = (
-                x.saturating_sub(R),
-                y.saturating_sub(R),
-                (x + R + 1).min(w),
-                (y + R + 1).min(h),
-            );
-            let n = keep.sum(x0, y0, x1, y1);
-            for c in 0..ch {
-                bg[(y * w + x) * ch + c] = chan_integrals[c]
-                    .sum(x0, y0, x1, y1)
-                    .checked_div(n)
-                    .map_or(255, |v| v as u8);
-            }
-        }
-    }
-    let t_bg = t0.elapsed().as_millis();
-
-    // Foreground: ink colour per 4×4 block at full detail; coarser scales are
-    // derived from it. Holes are filled by propagation so JPEG has no edges
-    // to ring against.
-    let fg_base_scale = 4u32;
-    let (fw, fh) = (
-        (img.width / fg_base_scale).max(8),
-        (img.height / fg_base_scale).max(8),
-    );
-    let mut fg = vec![0u8; (fw * fh) as usize * ch];
-    let mut filled = vec![false; (fw * fh) as usize];
-    for by in 0..fh as usize {
-        for bx in 0..fw as usize {
-            let mut acc = vec![0u32; ch];
-            let mut n = 0u32;
-            for y in by * fg_base_scale as usize..((by + 1) * fg_base_scale as usize).min(h) {
-                for x in bx * fg_base_scale as usize..((bx + 1) * fg_base_scale as usize).min(w) {
-                    if mask[y * w + x] == 1 {
-                        for c in 0..ch {
-                            acc[c] += img.data[(y * w + x) * ch + c] as u32;
-                        }
-                        n += 1;
-                    }
-                }
-            }
-            if n > 0 {
-                for c in 0..ch {
-                    fg[(by * fw as usize + bx) * ch + c] = (acc[c] / n) as u8;
-                }
-                filled[by * fw as usize + bx] = true;
-            }
-        }
-    }
-    let fwu = fw as usize;
-    for i in 0..filled.len() {
-        if !filled[i] {
-            let src = if i % fwu > 0 && filled[i - 1] {
-                Some(i - 1)
-            } else if i >= fwu && filled[i - fwu] {
-                Some(i - fwu)
-            } else {
-                None
-            };
-            if let Some(s) = src {
-                for c in 0..ch {
-                    fg[i * ch + c] = fg[s * ch + c];
-                }
-                filled[i] = true;
-            }
-        }
-    }
-    for i in (0..filled.len()).rev() {
-        if !filled[i] {
-            let src = if i % fwu < fwu - 1 && filled[i + 1] {
-                Some(i + 1)
-            } else if i + fwu < filled.len() && filled[i + fwu] {
-                Some(i + fwu)
-            } else {
-                None
-            };
-            match src {
-                Some(s) => {
-                    for c in 0..ch {
-                        fg[i * ch + c] = fg[s * ch + c];
-                    }
-                }
-                None => {
-                    for c in 0..ch {
-                        fg[i * ch + c] = 0;
-                    }
-                }
-            }
-            filled[i] = true;
-        }
-    }
-    let fg_base = RawImage {
-        width: fw,
-        height: fh,
-        channels: img.channels,
-        data: fg,
-        cs: img.cs,
-        is_mask: false,
-        orig_bpc: 8,
-        lossy_decode: false,
-    };
-    let t_fg = t0.elapsed().as_millis();
-
-    // Mask layer: exact bilevel, race JBIG2 vs G4 vs Flate.
     let mask_gray: Vec<u8> = mask.iter().map(|&m| if m == 1 { 255 } else { 0 }).collect();
-    let mut mask_enc =
-        encode::bilevel_flate(&mask_gray, img.width, img.height, Effort::fast(), false);
-    if let Some(g4) = encode::ccitt_g4(&mask_gray, img.width, img.height, false) {
-        if g4.len() < mask_enc.len() {
-            mask_enc = g4;
-        }
-    }
-    if let Some(jb) = encode::jbig2(&mask_gray, img.width, img.height, false) {
-        if jb.len() < mask_enc.len() {
-            mask_enc = jb;
-        }
-    }
-    encode::squeeze(&mut mask_enc, effort);
-    mask_enc.raw = None;
-    log::debug!(
-        "mrc {}x{}: segment {} | bg fill {} | fg {} | mask {} ms (cumulative)",
-        img.width,
-        img.height,
-        t_seg,
-        t_bg,
-        t_fg,
-        t0.elapsed().as_millis()
+    // The mask encoders (a third of a second at 300 dpi) run on another core
+    // while the layers are searched.
+    let (mask_enc, layers) = rayon::join(
+        || encode_mask(&mask_gray, img.width, img.height, effort),
+        || search_layers(img, opts, &luma, &mask, &mask_gray),
     );
+    let (bg_scale, bg_enc, fg_scale, fg_enc, ssim, recomposed_ref, rw, rh) = layers?;
+    log::debug!(
+        "mrc done in {} ms (segment {t_seg}): bg/{bg_scale} fg/{fg_scale} mask {} bg {} fg {} ssim {ssim:.4}",
+        t0.elapsed().as_millis(),
+        mask_enc.len(),
+        bg_enc.len(),
+        fg_enc.len()
+    );
+    Some(MrcLayers {
+        mask: mask_enc,
+        fg: fg_enc,
+        bg: bg_enc,
+        ssim,
+        bg_scale,
+        fg_scale,
+        recomposed_ref,
+        ref_w: rw,
+        ref_h: rh,
+    })
+}
 
+/// (bg scale, bg, fg scale, fg, ssim, recomposed reference, ref w, ref h)
+type Layers = (u32, Encoded, u32, Encoded, f64, Vec<u8>, u32, u32);
+
+/// Background and foreground raced under the recomposition gate by
+/// coordinate descent: background first (it dominates the bytes), then
+/// foreground given the chosen background.
+fn search_layers(
+    img: &RawImage,
+    opts: &Options,
+    luma: &[u8],
+    mask: &[u8],
+    mask_gray: &[u8],
+) -> Option<Layers> {
     let cs = encode::cs_object(img.cs);
     let target = (opts.min_ssim - opts.mrc_ssim_slack).max(0.5);
     // Reference plane for the gate (see images::race::Reference).
@@ -307,87 +373,64 @@ pub fn build(img: &RawImage, opts: &Options, effort: Effort) -> Option<MrcLayers
         ((n as f64 / cap as f64).sqrt()).ceil() as u32
     };
     let (rw, rh) = ((img.width / f).max(8), (img.height / f).max(8));
-    let ref_luma = if f == 1 {
-        luma.clone()
-    } else {
-        resample::resize(
-            &luma,
-            img.width,
-            img.height,
-            1,
-            rw,
-            rh,
-            image::imageops::FilterType::Triangle,
-        )
-    };
-    let mask_ref = if f == 1 {
-        mask_gray.clone()
-    } else {
-        resample::resize(
-            &mask_gray,
-            img.width,
-            img.height,
-            1,
-            rw,
-            rh,
-            image::imageops::FilterType::Triangle,
-        )
-    };
-
-    // Layer candidates. Both layers are raced under the recomposition gate by
-    // coordinate descent: background first (it dominates the bytes), then
-    // foreground given the chosen background.
-    let bg_layer = |scale: u32, q: u8| -> Option<(Encoded, Vec<u8>)> {
-        let (bw, bh) = ((img.width / scale).max(16), (img.height / scale).max(16));
-        let small = RawImage {
-            width: bw,
-            height: bh,
-            channels: img.channels,
-            data: resample::resize(
-                &bg,
+    let to_ref = |plane: &[u8]| -> Vec<u8> {
+        if f == 1 {
+            plane.to_vec()
+        } else {
+            resample::resize(
+                plane,
                 img.width,
                 img.height,
-                img.channels,
-                bw,
-                bh,
+                1,
+                rw,
+                rh,
                 image::imageops::FilterType::Triangle,
-            ),
-            cs: img.cs,
-            is_mask: false,
-            orig_bpc: 8,
-            lossy_decode: false,
-        };
-        let e = encode::jpeg(&small, q, true, cs.clone())?;
-        let l = resample::upscale(&e.decoded.as_ref()?.luma(), bw, bh, 1, rw, rh);
+            )
+        }
+    };
+    let (ref_luma, mask_ref) = rayon::join(|| to_ref(luma), || to_ref(mask_gray));
+
+    let encode_layer = |small: &RawImage, q: u8| -> Option<(Encoded, Vec<u8>)> {
+        let mut e = encode::jpeg(small, q, true, cs.clone())?;
+        let d = e.decoded.take()?;
+        let l = resample::upscale(&d.luma(), d.width, d.height, 1, rw, rh);
         Some((e, l))
     };
-    let fg_layer = |scale: u32, q: u8| -> Option<(Encoded, Vec<u8>)> {
+    let bg_small = |scale: u32| {
+        let (bw, bh) = ((img.width / scale).max(16), (img.height / scale).max(16));
+        // About the 21-pixel window the full-resolution fill used.
+        masked_box(img, mask, 0, bw, bh, 255, (10 / scale as usize).max(1))
+    };
+    // Ink colour per 4×4 block at full detail; coarser scales from it.
+    let fg_base_scale = 4u32;
+    let fg_base = masked_box(
+        img,
+        mask,
+        1,
+        (img.width / fg_base_scale).max(8),
+        (img.height / fg_base_scale).max(8),
+        0,
+        0,
+    );
+    let fg_small = |scale: u32| -> RawImage {
+        if scale == fg_base_scale {
+            return fg_base.clone();
+        }
         let (sw, sh) = ((img.width / scale).max(8), (img.height / scale).max(8));
-        let small = if scale == fg_base_scale {
-            fg_base.clone()
-        } else {
-            RawImage {
-                width: sw,
-                height: sh,
-                channels: img.channels,
-                data: resample::resize(
-                    &fg_base.data,
-                    fw,
-                    fh,
-                    img.channels,
-                    sw,
-                    sh,
-                    image::imageops::FilterType::Triangle,
-                ),
-                cs: img.cs,
-                is_mask: false,
-                orig_bpc: 8,
-                lossy_decode: false,
-            }
-        };
-        let e = encode::jpeg(&small, q, true, cs.clone())?;
-        let l = resample::upscale(&e.decoded.as_ref()?.luma(), sw, sh, 1, rw, rh);
-        Some((e, l))
+        RawImage {
+            width: sw,
+            height: sh,
+            data: resample::resize(
+                &fg_base.data,
+                fg_base.width,
+                fg_base.height,
+                img.channels,
+                sw,
+                sh,
+                image::imageops::FilterType::Triangle,
+            ),
+            ..fg_base.clone()
+        }
     };
     // Gate: global mean SSIM ≥ target AND the 10th percentile of content
     // tiles ≥ target − 0.08 (the degradation a page-level JPEG would show),
@@ -411,83 +454,85 @@ pub fn build(img: &RawImage, opts: &Options, effort: Effort) -> Option<MrcLayers
         }
     };
 
-    // Pass 1: background, with a safe foreground (scale 4, q 45).
-    let (fg0, fg0_l) = fg_layer(fg_base_scale, 45)?;
+    // Pass 1: background, with a safe foreground (scale 4, q 45). Scales go
+    // coarse to fine and, within a scale, qualities low to high, so sizes
+    // only grow: a candidate already larger than the best that passed is
+    // not gated, and a scale whose cheapest JPEG is already larger ends the
+    // search (finer scales are larger still).
+    let (fg0, fg0_l) = encode_layer(&fg_base, 45)?;
     let mut best_bg: Option<(u32, Encoded, Vec<u8>)> = None;
+    let mut gates = 0u32;
     'bg: for scale in [8u32, 6, 4, 3, 2]
         .into_iter()
         .filter(|&s| s <= opts.mrc_max_bg_scale.max(2))
     {
-        for q in [30u8, 45, 60] {
-            if let Some((e, l)) = bg_layer(scale, q) {
-                let s = gate(&l, &fg0_l);
-                log::debug!("mrc bg scale {scale} q{q}: {}B ssim {s:.4}", e.len());
-                if s >= target {
-                    if best_bg
-                        .as_ref()
-                        .map(|b| e.len() < b.1.len())
-                        .unwrap_or(true)
-                    {
-                        best_bg = Some((scale, e, l));
-                    }
-                    continue 'bg; // larger scales are always smaller than the next scale: keep first pass
+        let small = bg_small(scale);
+        for (k, q) in [30u8, 45, 60].into_iter().enumerate() {
+            let Some((e, l)) = encode_layer(&small, q) else {
+                continue;
+            };
+            if best_bg.as_ref().is_some_and(|b| e.len() >= b.1.len()) {
+                if k == 0 {
+                    break 'bg;
                 }
+                continue 'bg;
+            }
+            let s = gate(&l, &fg0_l);
+            gates += 1;
+            log::debug!("mrc bg scale {scale} q{q}: {}B ssim {s:.4}", e.len());
+            if s >= target {
+                best_bg = Some((scale, e, l));
+                continue 'bg;
             }
         }
     }
     let (bg_scale, bg_enc, bg_l) = best_bg?;
-    // Pass 2: foreground given that background.
+    // Pass 2: foreground given that background, same pruning.
     let mut best_fg: Option<(u32, Encoded, Vec<u8>, f64)> = None;
+    let mut fg0 = Some((fg0, fg0_l));
     for (scale, q) in [(8u32, 30u8), (8, 45), (4, 30), (4, 45), (4, 60)]
         .into_iter()
         .filter(|&(s, _)| s <= opts.mrc_max_fg_scale.max(4))
     {
-        if let Some((e, l)) = fg_layer(scale, q) {
-            let s = gate(&bg_l, &l);
-            log::debug!("mrc fg scale {scale} q{q}: {}B ssim {s:.4}", e.len());
-            if s >= target
-                && best_fg
-                    .as_ref()
-                    .map(|b| e.len() < b.1.len())
-                    .unwrap_or(true)
-            {
-                best_fg = Some((scale, e, l, s));
-            }
+        let cand = if (scale, q) == (fg_base_scale, 45) {
+            fg0.clone()
+        } else {
+            encode_layer(&fg_small(scale), q)
+        };
+        let Some((e, l)) = cand else { continue };
+        if best_fg.as_ref().is_some_and(|b| e.len() >= b.1.len()) {
+            continue;
+        }
+        let s = gate(&bg_l, &l);
+        gates += 1;
+        log::debug!("mrc fg scale {scale} q{q}: {}B ssim {s:.4}", e.len());
+        if s >= target {
+            best_fg = Some((scale, e, l, s));
         }
     }
     let (fg_scale, fg_enc, fg_l, ssim) = match best_fg {
         Some(b) => b,
         None => {
-            let s = gate(&bg_l, &fg0_l);
-            (fg_base_scale, fg0, fg0_l, s)
+            let (e, l) = fg0.take()?;
+            let s = gate(&bg_l, &l);
+            (fg_base_scale, e, l, s)
         }
     };
+    log::debug!("mrc layers: {gates} gates");
     if ssim < target {
         return None;
     }
     let recomposed_ref = recompose(&bg_l, &fg_l);
-    let strip = |mut e: Encoded| {
-        e.decoded = None;
-        e
-    };
-    log::debug!(
-        "mrc done in {} ms: bg/{bg_scale} fg/{fg_scale} mask {} bg {} fg {} ssim {ssim:.4}",
-        t0.elapsed().as_millis(),
-        mask_enc.len(),
-        bg_enc.len(),
-        fg_enc.len()
-    );
-    Some(MrcLayers {
-        mask: mask_enc,
-        fg: strip(fg_enc),
-        bg: strip(bg_enc),
-        ssim,
+    Some((
         bg_scale,
+        bg_enc,
         fg_scale,
+        fg_enc,
+        ssim,
         recomposed_ref,
-        ref_w: rw,
-        ref_h: rh,
-    })
+        rw,
+        rh,
+    ))
 }
 
 fn image_stream(e: &Encoded, cs: Object, extra: impl FnOnce(&mut Dictionary)) -> Stream {

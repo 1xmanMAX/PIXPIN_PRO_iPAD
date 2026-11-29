@@ -244,13 +244,83 @@ fn separador_de_etiqueta(etiqueta: &str) -> char {
     }
 }
 
+/// **El «Aspecto» de Ajustes** (Android `ModoNoche`, 22-nov-2026): si la app
+/// sigue el dia o la noche de Windows, va siempre de dia, siempre de noche o
+/// de noche por la hora (de ocho de la tarde a siete de la manana, como el
+/// «Automatico» del movil; aqui no hay sensor de luz). Lo pone quien lee los
+/// ajustes ([`fijar_aspecto`]) y lo mira [`tema_claro`], que es lo que leen
+/// todas las ventanas: asi nadie mas tiene que enterarse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Aspecto {
+    #[default]
+    Sistema,
+    Claro,
+    Oscuro,
+    PorLaHora,
+}
+
+static ASPECTO: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Pone el aspecto de toda la app (desde cualquier hilo).
+pub fn fijar_aspecto(a: Aspecto) {
+    let n = match a {
+        Aspecto::Sistema => 0,
+        Aspecto::Claro => 1,
+        Aspecto::Oscuro => 2,
+        Aspecto::PorLaHora => 3,
+    };
+    ASPECTO.store(n, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// El aspecto puesto.
+pub fn aspecto() -> Aspecto {
+    match ASPECTO.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Aspecto::Claro,
+        2 => Aspecto::Oscuro,
+        3 => Aspecto::PorLaHora,
+        _ => Aspecto::Sistema,
+    }
+}
+
+/// De ocho de la tarde a siete de la manana (`esHoraDeNoche` del movil).
+pub fn es_hora_de_noche(hora: u32) -> bool {
+    !(7..20).contains(&hora)
+}
+
+/// **Si va de dia** con el aspecto `a`, a la `hora` local (0..24): lo de
+/// Windows solo se pregunta con «Sistema». Puro, para probarlo.
+pub fn claro_segun(a: Aspecto, hora: u32, de_windows: impl FnOnce() -> bool) -> bool {
+    match a {
+        Aspecto::Sistema => de_windows(),
+        Aspecto::Claro => true,
+        Aspecto::Oscuro => false,
+        Aspecto::PorLaHora => !es_hora_de_noche(hora),
+    }
+}
+
+/// La hora local de ahora, de 0 a 23.
+fn hora_local() -> u32 {
+    (ahora_local_ms().rem_euclid(86_400_000) / 3_600_000) as u32
+}
+
+/// `true` si la app va de dia: lo que diga el [`Aspecto`] de Ajustes y, con
+/// «Sistema» (el de fabrica), el tema claro de Windows
+/// ([`tema_claro_de_windows`]).
+pub fn tema_claro() -> bool {
+    let a = aspecto();
+    if a == Aspecto::Sistema {
+        return tema_claro_de_windows();
+    }
+    claro_segun(a, hora_local(), tema_claro_de_windows)
+}
+
 /// `true` si Windows esta en tema claro para las aplicaciones.
 ///
 /// Decide el lienzo de las notas y las fichas (D30). Si la clave no existe
 /// —Windows anteriores a la opcion, o una politica que la borro— se asume
 /// claro, que es el aspecto por defecto del sistema.
 #[cfg(windows)]
-pub fn tema_claro() -> bool {
+pub fn tema_claro_de_windows() -> bool {
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
     use windows::core::w;
@@ -317,7 +387,7 @@ pub fn color_de_acento() -> Option<u32> {
 /// Sin Windows, claro: el aspecto por defecto. En Mac la interfaz es nativa
 /// y sigue sola el tema del sistema; esto solo lo miran los crates de logica.
 #[cfg(not(windows))]
-pub fn tema_claro() -> bool {
+pub fn tema_claro_de_windows() -> bool {
     true
 }
 
@@ -443,6 +513,38 @@ mod pruebas {
         // que la consulta al registro no entra en panico ni cuelga, que es
         // lo unico que puede romper el arranque de un pin.
         let _ = tema_claro();
+    }
+
+    #[test]
+    fn el_aspecto_manda_y_por_la_hora_es_de_ocho_a_siete() {
+        // Con «Sistema» se pregunta a Windows; con lo demas, no.
+        assert!(claro_segun(Aspecto::Sistema, 12, || true));
+        assert!(!claro_segun(Aspecto::Sistema, 12, || false));
+        assert!(claro_segun(Aspecto::Claro, 23, || panic!("no se pregunta")));
+        assert!(!claro_segun(Aspecto::Oscuro, 12, || panic!(
+            "no se pregunta"
+        )));
+        // Los bordes del movil: las 20 ya es de noche, las 7 ya es de dia.
+        for (hora, noche) in [
+            (0, true),
+            (6, true),
+            (7, false),
+            (19, false),
+            (20, true),
+            (23, true),
+        ] {
+            assert_eq!(es_hora_de_noche(hora), noche, "{hora}");
+            assert_eq!(claro_segun(Aspecto::PorLaHora, hora, || !noche), !noche);
+        }
+        // Se fija y se lee; de fabrica, «Sistema».
+        assert_eq!(Aspecto::default(), Aspecto::Sistema);
+        fijar_aspecto(Aspecto::Oscuro);
+        assert_eq!(aspecto(), Aspecto::Oscuro);
+        assert!(!tema_claro());
+        fijar_aspecto(Aspecto::Claro);
+        assert!(tema_claro());
+        fijar_aspecto(Aspecto::Sistema);
+        assert_eq!(aspecto(), Aspecto::Sistema);
     }
 
     #[test]

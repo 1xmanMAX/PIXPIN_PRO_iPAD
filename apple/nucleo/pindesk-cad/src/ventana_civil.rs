@@ -294,21 +294,11 @@ fn sub(m: HMENU, hijo: HMENU, texto: &str) {
     let _ = unsafe { AppendMenuW(m, MF_POPUP, hijo.0 as usize, PCWSTR(v.as_ptr())) };
 }
 
-/// **Lo civil en el menu del clic derecho**: coordenadas, copiar, el mapa,
-/// el sistema (sin sistema, el del dibujo y la lista: datum, sur o norte y
-/// zona), los puntos COGO y la ortofoto.
-pub(crate) fn poner_en_menu(m: HMENU, e: &EstadoCivil, t: &TextosCivil) {
-    // SAFETY: separador en el menu vivo de quien llama.
-    let _ = unsafe { AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null()) };
-    poner(m, M_COORDENADAS, &t.coordenadas, e.activo, false, false);
-    let donde = e.donde();
-    poner(m, M_COPIAR, &t.copiar, false, donde.is_none(), false);
-    let geo = donde.and_then(|p| e.geograficas(p));
-    poner(m, M_MAPA, &t.abrir_mapa, false, geo.is_none(), false);
-    // SAFETY: menus nuevos que se cuelgan del de quien llama (se destruyen con el).
-    let Ok(sm) = (unsafe { CreatePopupMenu() }) else {
-        return;
-    };
+/// **El menu del sistema**: sin sistema, el del dibujo y la lista (datum,
+/// sur o norte y zona), con el de ahora marcado. Es de quien lo pide.
+fn submenu_de_sistema(e: &EstadoCivil, t: &TextosCivil) -> Option<HMENU> {
+    // SAFETY: un menu nuevo; quien lo pide lo cuelga del suyo o lo destruye.
+    let sm = unsafe { CreatePopupMenu() }.ok()?;
     let actual = e.sistema();
     poner(
         sm,
@@ -375,6 +365,43 @@ pub(crate) fn poner_en_menu(m: HMENU, e: &EstadoCivil, t: &TextosCivil) {
             },
         );
     }
+    Some(sm)
+}
+
+/// **Solo el sistema**, colgando de `donde` (la ficha del satelite): lo
+/// elegido llega a `hwnd` con los ids de siempre (ver [`al_menu`]).
+pub(crate) fn menu_de_sistema(
+    hwnd: windows::Win32::Foundation::HWND,
+    e: &EstadoCivil,
+    t: &TextosCivil,
+    donde: Option<windows::Win32::Foundation::POINT>,
+) {
+    let Some(sm) = submenu_de_sistema(e, t) else {
+        return;
+    };
+    // SAFETY: el menu es nuestro y se destruye despues; la ventana es la
+    // del visor, viva.
+    unsafe {
+        crate::ventana::sacar_menu(sm, hwnd, donde);
+        let _ = windows::Win32::UI::WindowsAndMessaging::DestroyMenu(sm);
+    }
+}
+
+/// **Lo civil en el menu del clic derecho**: coordenadas, copiar, el mapa,
+/// el sistema (sin sistema, el del dibujo y la lista: datum, sur o norte y
+/// zona), los puntos COGO y la ortofoto.
+pub(crate) fn poner_en_menu(m: HMENU, e: &EstadoCivil, t: &TextosCivil) {
+    // SAFETY: separador en el menu vivo de quien llama.
+    let _ = unsafe { AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null()) };
+    poner(m, M_COORDENADAS, &t.coordenadas, e.activo, false, false);
+    let donde = e.donde();
+    poner(m, M_COPIAR, &t.copiar, false, donde.is_none(), false);
+    let geo = donde.and_then(|p| e.geograficas(p));
+    poner(m, M_MAPA, &t.abrir_mapa, false, geo.is_none(), false);
+    let Some(sm) = submenu_de_sistema(e, t) else {
+        return;
+    };
+    let actual = e.sistema();
     let nombre = match actual {
         Some(s) => format!("{}: {}", t.sistema, s.nombre(&t.zona)),
         None => t.sistema.clone(),

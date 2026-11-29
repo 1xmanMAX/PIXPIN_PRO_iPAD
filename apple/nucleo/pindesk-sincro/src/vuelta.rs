@@ -501,6 +501,19 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
         Mando::Acordar
     });
     let mut decision = decidir_borrados(&plan, preguntado.then_some(&elegidos), lo_mio_manda);
+    // **Sin preguntar, las lapidas se resuelven** (Android 0.245,
+    // `Sesion.resolverLapidas`), sin mirar horas: lo que el otro aparato
+    // tiene sin tocar se borra alli (o aqui), con su copia; lo cambiado se
+    // queda con su aviso a la vista. Antes se saltaban: borrar un proyecto no
+    // lo borraba en ningun otro aparato hasta sincronizar a mano.
+    if !preguntado && !lo_mio_manda && solo.is_none() && s.acceso().is_none() {
+        let aqui: BTreeSet<String> = mios.keys().cloned().collect();
+        let fuera = s.resolver_lapidas(&aqui, &suyos, hecho)?;
+        decision = Decision {
+            fuera: plan.ya_fuera.iter().cloned().chain(fuera).collect(),
+            ..Default::default()
+        };
+    }
     if let Some(solo) = solo {
         // Recortada, solo se toca lo suyo: lo demas lo decide la vuelta
         // entera. Sin preguntar no se borra nada, asi que basta con esto.
@@ -878,6 +891,7 @@ mod pruebas {
             chat: chat.into(),
             cuando,
             aparato: String::new(),
+            ..Default::default()
         }
     }
 

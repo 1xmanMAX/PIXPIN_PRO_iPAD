@@ -339,4 +339,23 @@ pub trait App {
     fn jpeg(&self, _rgba: &[u8], _ancho: u32, _alto: u32) -> Result<(Vec<u8>, String), String> {
         Err("esta app no codifica imagenes".into())
     }
+    /// **Las herramientas de los conectores** (servidores MCP, Android
+    /// `751dab1a`): las encendidas de cada uno, como acciones
+    /// ([`crate::conectores::acciones::acciones`]). Una app sin conectores,
+    /// ninguna.
+    fn conectores(&self) -> Vec<crate::conectores::AccionDeConector> {
+        Vec::new()
+    }
+    /// **Usa una herramienta de un conector** con su cliente MCP (y su
+    /// credencial, que nunca pasa por aqui). El agente ya pregunto si hacia
+    /// falta.
+    fn usar_conector(
+        &mut self,
+        _a: &crate::conectores::AccionDeConector,
+        _args: &Value,
+    ) -> Result<crate::conectores::ResultadoMcp, crate::conectores::ErrorMcp> {
+        Err(crate::conectores::ErrorMcp::m(
+            "esta app no tiene conectores",
+        ))
+    }
 }

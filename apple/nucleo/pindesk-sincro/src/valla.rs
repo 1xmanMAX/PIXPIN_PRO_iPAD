@@ -248,3 +248,28 @@ pub fn aplicar_mensajes_guardando<D: Disco + ?Sized>(
     }
     r
 }
+
+/// [aplicar_mensajes_guardando] con lo que se sabe de cada borrado (Android
+/// 0.245, `borrados::aplicar_sabiendo`): a la papelera, con su marca entera;
+/// lo que es de otro chat no se mueve.
+pub fn aplicar_mensajes_guardando_sabiendo<D: Disco + ?Sized>(
+    d: &D,
+    chat: &str,
+    poner: &[String],
+    borrar: &[String],
+    ahora: i64,
+    no_borrar: &HashSet<PathBuf>,
+    sabido: &crate::borrados::Sabido<'_>,
+) -> io::Result<()> {
+    crate::borrados::aplicar_sabiendo_por(
+        d,
+        chat,
+        poner,
+        borrar,
+        ahora,
+        sabido,
+        &std::collections::HashMap::new(),
+        no_borrar,
+        &|| aplicar_mensajes_guardando(d, chat, poner, borrar, ahora, no_borrar),
+    )
+}

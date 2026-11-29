@@ -402,6 +402,21 @@ impl EditorLienzo {
         }
         r
     }
+
+    /// Como [`EditorLienzo::con_la_escena`], y lo que devuelva `f` (unos ids)
+    /// queda elegido con la herramienta de elegir: lo recien puesto, listo
+    /// para moverlo (las piezas de anotar).
+    pub(crate) fn con_la_escena_y_seleccion(&self, f: impl FnOnce(&mut Escena) -> Vec<u64>) -> Vec<u64> {
+        let ids = self.con_la_escena(|e, _| f(e));
+        if !ids.is_empty() {
+            let mut st = self.tomar();
+            st.gesto.herramienta = Herramienta::Mano;
+            st.gesto.seleccion.poner_todos(ids.clone());
+            drop(st);
+            self.subir_version();
+        }
+        ids
+    }
 }
 
 #[uniffi::export]

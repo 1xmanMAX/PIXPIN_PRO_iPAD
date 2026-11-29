@@ -20,12 +20,43 @@ compilarian PixPin. Copiado, compila en cualquier sitio.
 
 ## Que se cambio respecto al original
 
-**Nada del codigo.** `src/` y `tests/` son byte a byte los de Thesis. Solo el
-`Cargo.toml` es propio: alli las versiones venian de
+Hasta el 2026-11-22, nada del codigo. Desde entonces, **la velocidad** (ver
+«Cambios propios» abajo): **hay que subirlos a Thesis**, o la proxima copia
+los borra. El `Cargo.toml` es propio: alli las versiones venian de
 `[workspace.dependencies]` del workspace de Thesis y aqui estan escritas a mano,
-con los mismos numeros y las mismas features salvo lopdf (ver abajo). La
-edicion se queda en 2021 (la
-de Thesis) y no en la 2024 del workspace de PixPin.
+con los mismos numeros y las mismas features salvo lopdf y flate2 (ver abajo).
+La edicion se queda en 2021 (la de Thesis) y no en la 2024 del workspace de
+PixPin.
+
+### Cambios propios (2026-11-22): aligerar rapido
+
+Medido con `examples/banco.rs` (corpus sintetico de `testgen` + PDF publicos),
+el tiempo se iba en zopfli (40-60 s en un RFC de 311 paginas para ganar un
+4,5 %), en la carrera de imagenes y en el MRC de los escaneos. Lo cambiado:
+
+- `deflate.rs`: zlib-rs (feature `zlib-rs` de flate2, ya en el `Cargo.lock`)
+  y **zopfli apagado en todos los perfiles** (`zopfli_iterations: 0`); un
+  nivel rapido (`Effort::probe`, nivel 4) para comparar candidatos y el 9 solo
+  para el ganador.
+- `images/quality.rs`: SSIM en franjas (O(ancho) de memoria, mismos valores
+  que las imagenes integrales) y el p10 por teselas en la misma pasada.
+- `jbig2.rs`: contexto de la plantilla 0 deslizante (tres registros) en vez de
+  16 lecturas por pixel.
+- `mrc.rs`: el fondo y la tinta salen de una media por bloques con mascara
+  (sin pintar la pagina a resolucion completa con cuatro imagenes integrales,
+  ~140 MB a 300 ppp), la busqueda de capas poda lo que ya es mas grande que lo
+  aprobado, y la mascara se codifica en otro nucleo mientras tanto.
+- `images/race.rs`: busqueda de calidad JPEG por interpolacion (Illinois), sin
+  pasar de la calidad del JPEG de origen a su misma resolucion
+  (`encode::jpeg_quality`), Flate exacto de fotos solo si una muestra dice que
+  puede ganar, y los extremos de la busqueda en paralelo si sobran nucleos.
+- `images/classify.rs`: sin plano de luma entero; y el «gris exacto» se
+  comprueba en todos los pixeles (con muestra podia convertir a gris una
+  imagen con un pixel de color en el perfil sin perdida).
+- `pipeline.rs` y `verify.rs`: sin copia entera del documento para verificar
+  (el texto de cada pagina se lee antes, en paralelo), solo se vuelven a
+  decodificar las imagenes que se escribieron, el PDF de salida se analiza una
+  vez, y las imagenes van de mayor a menor, una a una, a los hilos.
 
 En PixPin solo lo enlaza su propio ejecutable, `pindesk-aligerar.exe`
 (`apps/pindesk-aligerar`), que `pixpinmax.exe` lanza como proceso desde
@@ -54,7 +85,11 @@ Despues:
    y `cargo deny check` (una dependencia nueva tiene que tener licencia de la
    lista de `deny.toml`).
 
-## Dos cosas del Cargo.toml que no son como en Thesis
+## Lo del Cargo.toml que no es como en Thesis
+
+- **flate2 con `zlib-rs`.** Rust puro (una version de zlib-ng), ya en el
+  `Cargo.lock` por `pindesk-hojas`; comprime y descomprime 1,5-3 veces mas
+  rapido que miniz_oxide al mismo nivel.
 
 - **lopdf 0.42 en vez de 0.36.** La 0.36 tiene el aviso RUSTSEC-2026-0187 (un
   PDF con arrays anidados miles de veces agota la pila y aborta el proceso) y

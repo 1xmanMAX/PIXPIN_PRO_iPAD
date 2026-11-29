@@ -559,37 +559,58 @@ fn un_proyecto_borrado_viaja_con_su_lapida_en_los_dos_sentidos() {
             .map(|x| kotlin::cadena(x, "id").unwrap().to_string())
             .collect()
     };
-    // Sin preguntar no se borra en el movil: se avisa.
-    let v = p.vuelta_desde_pc_con_avisos();
-    assert_eq!(ids_movil().len(), 2, "sin preguntar no se borra alli");
-    assert!(v.iter().any(|a| a.contains("Obra del PC")), "{v:?}");
-    p.vuelta_preguntando(&|_| true, false);
+    // **Sin preguntar, la lapida se resuelve** (Android 0.245): el movil lo
+    // tiene igual que lo vio el PC al borrarlo (su testigo), asi que se
+    // borra alli tambien, con su copia.
+    p.vuelta_desde_pc_con_avisos();
     assert_eq!(
         ids_movil(),
         ["pr-1"],
         "{chat_obra} borrado tambien en el movil"
     );
 
-    // Y al reves: borrado en el movil. Sin preguntar el PC NO lo borra.
+    // Y al reves: borrado en el movil, sin tocar en el PC: se borra aqui
+    // sin preguntar, a la papelera.
     p.reloj.saltar(1_000_000);
     p.movil
         .borrar_chat("pr-1", "prueba", p.reloj.ahora(), "")
         .unwrap();
     p.vuelta_desde_pc();
-    assert!(
-        p.pc.ficha_de("pr-1").is_some(),
-        "sin preguntar, sigue en el PC"
-    );
-    // Preguntando y sin tocar la casilla (empieza sin marcar): tampoco.
-    p.vuelta_preguntando(&|f| f.marcado, false);
-    assert!(
-        p.pc.ficha_de("pr-1").is_some(),
-        "desmarcado, sigue en el PC"
-    );
-    // Solo marcado se va, a la papelera.
-    p.vuelta_preguntando(&|_| true, false);
-    assert!(p.pc.ficha_de("pr-1").is_none());
+    assert!(p.pc.ficha_de("pr-1").is_none(), "sin tocar aqui: se borra");
     assert!(almacen::papelera(&p.raiz()).is_dir());
+}
+
+#[test]
+fn un_proyecto_borrado_en_el_movil_que_el_pc_cambio_se_queda_con_su_aviso() {
+    let p = montar("lapida-cambiada");
+    proyecto_del_movil(&p);
+    p.vuelta_desde_pc();
+    p.reloj.saltar(1_000_000);
+    let ficha = p.pc.ficha_de("pr-1").unwrap();
+    p.nota_pc(&ficha, "escrito en el PC despues");
+    p.movil
+        .borrar_chat("pr-1", "prueba", p.reloj.ahora(), "")
+        .unwrap();
+    p.vuelta_desde_pc();
+    assert!(p.pc.ficha_de("pr-1").is_some(), "cambiado aqui: se queda");
+    let avisos = pindesk_sincro::borrados::avisos(&p.pc);
+    assert!(
+        avisos.iter().any(|a| a.chat == "pr-1" && a.uid.is_none()),
+        "con «se borro en el telefono» a la vista: {avisos:?}"
+    );
+    assert!(p.movil.leer_proyectos().is_empty(), "ni resucita alli");
+    // «Conservar»: vuelve entero al movil en la vuelta siguiente.
+    let aviso = avisos.iter().find(|a| a.chat == "pr-1").unwrap();
+    pindesk_sincro::borrados::conservar_chat(&p.pc, "pr-1", aviso.lapida.as_ref(), p.reloj.ahora())
+        .unwrap();
+    assert!(pindesk_sincro::borrados::avisos(&p.pc).is_empty());
+    p.reloj.saltar(1_000);
+    p.vuelta_desde_pc();
+    assert_eq!(p.movil.leer_proyectos().len(), 1, "conservado: vuelve alli");
+    assert!(
+        p.movil.lapidas().iter().all(|l| l.chat != "pr-1"),
+        "y alli se levanto la lapida"
+    );
 }
 
 #[test]
@@ -2182,6 +2203,7 @@ fn un_fichero_que_otro_mensaje_sigue_senalando_no_se_borra() {
             sena: String::new(),
             cuando: p.reloj.tic(),
             uid: Some(uid),
+            ..Default::default()
         }])
         .unwrap();
     p.desde_movil(&[GENERAL]);
@@ -3157,6 +3179,71 @@ fn la_foto_del_chat_viaja_con_su_imagen_y_vuelve_cambiada_desde_el_movil() {
     p.quieto(&chat);
 }
 
+// ------------------------------------- el fondo del chat (22-nov-2026)
+
+/// El `fondo` del proyecto `id` en el movil, tal cual.
+fn fondo_en_movil(p: &Par, id: &str) -> Option<serde_json::Value> {
+    p.movil
+        .leer_proyectos()
+        .iter()
+        .find(|x| kotlin::cadena(x, "id") == Some(id))
+        .and_then(|x| x.como_objeto()?.obtener("fondo").map(Json::a_valor))
+}
+
+#[test]
+fn el_fondo_del_chat_viaja_y_vuelve_cambiado_desde_el_movil() {
+    use pindesk_proyecto::fondo::{self, FondoGuardado};
+    let p = montar("fondo-del-chat");
+    let obra = proyecto_del_pc(&p);
+    let raiz = p.raiz();
+    let chat = vista::chat_de_ficha(&raiz, &obra.id).unwrap();
+    p.desde_pc(&[&chat]);
+    assert_eq!(
+        fondo_en_movil(&p, &chat),
+        None,
+        "sin fondo no sale el campo"
+    );
+
+    // 1. Puesto en el PC, llega al movil tal cual.
+    p.reloj.saltar(1_000);
+    let suyo = FondoGuardado::propio(
+        &[0x86bfb2, 0x8ab8d2],
+        "estudio",
+        40,
+        Some("mar"),
+        p.reloj.tic(),
+    );
+    fondo::poner(&raiz, &obra.id, &suyo).unwrap();
+    p.desde_pc(&[&chat]);
+    assert_eq!(fondo_en_movil(&p, &chat), Some(suyo.a_valor()));
+    p.quieto(&chat);
+
+    // 2. Cambiado en el movil (con un campo que el PC no conoce), vuelve al
+    //    PC y el campo se conserva.
+    p.reloj.saltar(1_000);
+    let otro = json!({"tipo":"propio","colores":["#112233"],"dibujo":"cielo",
+                      "movimiento":true,"cuando": p.reloj.ahora()});
+    let lista: Vec<Json> = p
+        .movil
+        .leer_proyectos()
+        .into_iter()
+        .map(|mut x| {
+            if kotlin::cadena(&x, "id") == Some(chat.as_str()) {
+                kotlin::poner(&mut x, "fondo", Json::de_valor(&otro));
+                kotlin::poner(&mut x, "tocado", Json::numero(p.reloj.tic()));
+            }
+            x
+        })
+        .collect();
+    p.movil.escribir_proyectos(&lista).unwrap();
+    p.desde_movil(&[&chat]);
+    let f = Indice::leer(&raiz).buscar(&obra.id).cloned().unwrap();
+    let en_pc = fondo::de_ficha(&f).expect("el PC tiene el fondo");
+    assert_eq!(en_pc.los_colores(), vec![0x112233]);
+    assert_eq!(en_pc.a_valor()["movimiento"], json!(true));
+    p.quieto(&chat);
+}
+
 #[test]
 fn el_logo_de_antes_empieza_a_viajar_como_foto_del_chat() {
     let p = montar("logo-de-antes");
@@ -3575,6 +3662,7 @@ fn lo_del_buzon_borrado_en_el_movil_se_va_del_pc_con_su_fichero() {
                 sena: kotlin::de_chat(m).unwrap_or_default(),
                 cuando: p.reloj.tic(),
                 uid: Some(kotlin::unico(m)),
+                ..Default::default()
             })
             .collect();
         p.movil.anotar_borrados(&marcas).unwrap();

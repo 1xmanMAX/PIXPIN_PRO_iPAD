@@ -40,6 +40,7 @@ pub mod plano_web;
 mod png;
 pub mod texto;
 pub mod union;
+pub mod vistazo;
 
 #[cfg(windows)]
 use pindesk_codec::imagen::ImagenRgba;
@@ -1188,6 +1189,26 @@ mod pruebas {
         assert!(medidas[0].0 > medidas[0].1, "la primera es apaisada");
         assert!(medidas[2].1 > medidas[2].0, "la tercera es vertical");
         drop(documento);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[cfg(windows)]
+    /// **El vistazo mide como Windows** (`vistazo`): el lector coloca las
+    /// hojas con lo suyo antes de que Windows abra el documento, asi que
+    /// tiene que dar lo mismo que `PdfPage.Size`, en las mismas unidades
+    /// (DIP), con su `/Rotate`.
+    #[test]
+    fn el_vistazo_mide_las_hojas_igual_que_windows() {
+        let (dir, ruta) = pdf_en_disco("vistazo");
+        let de_windows = Documento::abrir(&ruta).unwrap().medidas();
+        let propias = vistazo::medidas_de_fichero(&ruta).expect("las sabe todas");
+        assert_eq!(propias.len(), de_windows.len());
+        for (p, w) in propias.iter().zip(&de_windows) {
+            assert!(
+                (p.0 - w.0).abs() < 1.0 && (p.1 - w.1).abs() < 1.0,
+                "vistazo {p:?}, Windows {w:?}"
+            );
+        }
         let _ = fs::remove_dir_all(dir);
     }
 

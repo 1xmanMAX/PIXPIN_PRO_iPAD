@@ -54,6 +54,10 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// En el iPhone el panel de estilo no flota al lado: sale en una hoja
     /// (el boton de la paleta de la barra la abre).
     @Published public var estiloEnHoja = false
+    /// El panel de las piezas de anotar, abierto (Windows 8543a811, Mac eaf09c0).
+    @Published public var panelDePiezas = false
+    /// El color de las piezas que se ponen.
+    @Published public var colorDePieza = "amarillo"
     /// **La zona va al chat** («Zona al chat» del grupo de elegir): lo que
     /// se recorte con la zona no se queda como copia en el lienzo, va al chat
     /// del lienzo como una foto (`zona_al_chat.rs` de Windows).

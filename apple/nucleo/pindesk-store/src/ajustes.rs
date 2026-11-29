@@ -461,6 +461,69 @@ impl ColorTema {
     }
 }
 
+/// **El «Aspecto»** (Android `ModoNoche`, 22-nov-2026): si la app va de
+/// dia o de noche. «Sistema» (el de fabrica) sigue a Windows, como hasta
+/// ahora; «Claro» y «Oscuro» no le hacen caso; «Automatico» va de noche de
+/// ocho de la tarde a siete de la manana. El Cosmos del movil, que alli es una
+/// opcion mas de esta lista, aqui sigue siendo [`Ajustes::tema_cosmos`]
+/// (Ajustes lo ensena como la primera opcion). Se guarda por su nombre
+/// (`modo_noche = "oscuro"`) y lo que no se reconoce es «Sistema». No viaja:
+/// en el movil tampoco.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum ModoNoche {
+    #[default]
+    Sistema,
+    Claro,
+    Oscuro,
+    Automatico,
+}
+
+impl ModoNoche {
+    /// Todos, en el orden de Ajustes (detras de Cosmos).
+    pub const TODOS: [ModoNoche; 4] = [
+        ModoNoche::Sistema,
+        ModoNoche::Claro,
+        ModoNoche::Oscuro,
+        ModoNoche::Automatico,
+    ];
+
+    /// El nombre con que se guarda.
+    pub fn nombre(self) -> &'static str {
+        match self {
+            ModoNoche::Sistema => "sistema",
+            ModoNoche::Claro => "claro",
+            ModoNoche::Oscuro => "oscuro",
+            ModoNoche::Automatico => "automatico",
+        }
+    }
+
+    /// La clave de su nombre en el catalogo (`modo-noche-claro`…).
+    pub fn clave(self) -> &'static str {
+        match self {
+            ModoNoche::Sistema => "modo-noche-sistema",
+            ModoNoche::Claro => "modo-noche-claro",
+            ModoNoche::Oscuro => "modo-noche-oscuro",
+            ModoNoche::Automatico => "modo-noche-auto",
+        }
+    }
+}
+
+impl From<String> for ModoNoche {
+    fn from(s: String) -> Self {
+        ModoNoche::TODOS
+            .into_iter()
+            .find(|m| m.nombre() == s)
+            .unwrap_or_default()
+    }
+}
+
+impl From<ModoNoche> for String {
+    fn from(m: ModoNoche) -> Self {
+        m.nombre().to_string()
+    }
+}
+
 impl From<String> for ColorTema {
     fn from(s: String) -> Self {
         ColorTema::TODOS
@@ -579,6 +642,9 @@ pub struct Ajustes {
     pub color_tema: ColorTema,
     /// El ultimo de la paleta que se eligio: los acentos del negro puro.
     pub color_tema_ultimo: Option<ColorTema>,
+    /// El «Aspecto» (Android `ModoNoche`): dia o noche como Windows, siempre
+    /// claro, siempre oscuro o por la hora. Con Cosmos, Cosmos (de noche).
+    pub modo_noche: ModoNoche,
     /// Tope de altura de la captura con scroll. Sin el, una pagina infinita
     /// capturaria hasta agotar la memoria.
     pub limite_scroll_px: u32,
@@ -750,6 +816,11 @@ pub struct Agente {
     /// la pantalla) y lo pulse por el usuario, e `ir_en_la_app`. Lo que
     /// borra, manda o comparte se pregunta igual.
     pub manejar: bool,
+    /// **La voz en la nube de alta precision** (Android `deccefb7`,
+    /// `voz_en_vivo`): Soniox en streaming con la clave del usuario (la de
+    /// Ajustes › Agente, cifrada aparte, nunca aqui). De fabrica si: sin
+    /// clave o sin red se oye como siempre.
+    pub voz_en_vivo: bool,
 }
 
 impl Default for Agente {
@@ -758,6 +829,7 @@ impl Default for Agente {
             encendido: true,
             voz: true,
             manejar: true,
+            voz_en_vivo: true,
         }
     }
 }
@@ -1287,6 +1359,7 @@ impl Default for Ajustes {
             estilo_color: EstiloColor::Clasico,
             color_tema: ColorTema::DeSiempre,
             color_tema_ultimo: None,
+            modo_noche: ModoNoche::Sistema,
             limite_scroll_px: 30_000,
             gif: Gif::default(),
             ignorar_programas: Vec::new(),
@@ -1887,6 +1960,28 @@ arranque_con_windows = true
         assert_eq!(raro.color_tema, ColorTema::DeSiempre);
         let viejo: Ajustes = toml::from_str("tema_cosmos = true\n").unwrap();
         assert_eq!(viejo.color_tema, ColorTema::DeSiempre);
+    }
+
+    #[test]
+    fn el_aspecto_viene_en_sistema_se_guarda_y_lo_raro_es_sistema() {
+        assert_eq!(Ajustes::default().modo_noche, ModoNoche::Sistema);
+        for m in ModoNoche::TODOS {
+            let a = Ajustes {
+                modo_noche: m,
+                ..Default::default()
+            };
+            let texto = toml::to_string_pretty(&a).unwrap();
+            assert!(
+                texto.contains(&format!("modo_noche = \"{}\"", m.nombre())),
+                "{texto}"
+            );
+            assert_eq!(toml::from_str::<Ajustes>(&texto).unwrap().modo_noche, m);
+        }
+        // Un nombre de una version futura, o un fichero de antes: «Sistema».
+        let raro: Ajustes = toml::from_str("modo_noche = \"cosmos\"\n").unwrap();
+        assert_eq!(raro.modo_noche, ModoNoche::Sistema);
+        let viejo: Ajustes = toml::from_str("tema_cosmos = true\n").unwrap();
+        assert_eq!(viejo.modo_noche, ModoNoche::Sistema);
     }
 
     #[test]

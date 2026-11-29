@@ -433,6 +433,76 @@ fn decode_jpeg(buf: &[u8], like: &RawImage) -> Option<RawImage> {
     })
 }
 
+/// Luminance quantisation table of ITU-T T.81 Annex K (what libjpeg scales
+/// by its quality setting).
+#[rustfmt::skip]
+const ANNEX_K_LUMA: [u16; 64] = [
+    16, 11, 10, 16, 24, 40, 51, 61,
+    12, 12, 14, 19, 26, 58, 60, 55,
+    14, 13, 16, 24, 40, 57, 69, 56,
+    14, 17, 22, 29, 51, 87, 80, 62,
+    18, 22, 37, 56, 68, 109, 103, 77,
+    24, 35, 55, 64, 81, 104, 113, 92,
+    49, 64, 78, 87, 103, 121, 120, 101,
+    72, 92, 95, 98, 112, 100, 103, 99,
+];
+
+/// The libjpeg-scale quality (1..=100) a JPEG was saved at, estimated from
+/// its first (luminance) quantisation table the way ImageMagick does: the
+/// table's sum against Annex K's gives the scale factor, inverted through
+/// libjpeg's quality→scale mapping. `None` if there is no readable DQT.
+pub fn jpeg_quality(data: &[u8]) -> Option<u8> {
+    if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
+        return None;
+    }
+    let mut i = 2;
+    while i + 4 <= data.len() {
+        if data[i] != 0xFF {
+            return None;
+        }
+        let marker = data[i + 1];
+        if marker == 0xFF {
+            i += 1;
+            continue;
+        }
+        if marker == 0xD9 || marker == 0xDA {
+            return None;
+        }
+        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
+            i += 2;
+            continue;
+        }
+        let len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+        if len < 2 || i + 2 + len > data.len() {
+            return None;
+        }
+        if marker == 0xDB {
+            let seg = &data[i + 4..i + 2 + len];
+            let precision16 = seg.first()? >> 4 != 0;
+            let n = if precision16 { 128 } else { 64 };
+            let table = seg.get(1..1 + n)?;
+            let sum: u32 = if precision16 {
+                table
+                    .chunks_exact(2)
+                    .map(|v| u16::from_be_bytes([v[0], v[1]]) as u32)
+                    .sum()
+            } else {
+                table.iter().map(|&v| v as u32).sum()
+            };
+            let reference: u32 = ANNEX_K_LUMA.iter().map(|&v| v as u32).sum();
+            let scale = 100.0 * sum as f64 / reference as f64;
+            let q = if scale <= 100.0 {
+                (200.0 - scale) / 2.0
+            } else {
+                5000.0 / scale
+            };
+            return Some(q.round().clamp(1.0, 100.0) as u8);
+        }
+        i += 2 + len;
+    }
+    None
+}
+
 /// Re-squeeze a Flate candidate with the (expensive) effort after it has won.
 pub fn squeeze(e: &mut Encoded, effort: Effort) {
     if let Some(raw) = &e.raw {
@@ -442,5 +512,25 @@ pub fn squeeze(e: &mut Encoded, effort: Effort) {
                 e.data = better;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_calidad_de_un_jpeg_se_lee_de_su_tabla() {
+        let img = crate::testgen::photo(64, 48);
+        for q in [30u8, 50, 75, 90] {
+            let mut buf = Vec::new();
+            jpeg_encoder::Encoder::new(&mut buf, q)
+                .encode(&img.data, 64, 48, jpeg_encoder::ColorType::Rgb)
+                .unwrap();
+            let leida = jpeg_quality(&buf).expect("tiene DQT");
+            assert!(leida.abs_diff(q) <= 2, "q{q} leida como {leida}");
+        }
+        // Caso negativo: lo que no es un JPEG no tiene calidad.
+        assert_eq!(jpeg_quality(b"%PDF-1.4"), None);
     }
 }

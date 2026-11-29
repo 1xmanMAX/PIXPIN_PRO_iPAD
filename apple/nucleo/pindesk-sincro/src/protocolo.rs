@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::base::{Base, Mapa};
+use crate::borrados;
 use crate::canal::{Canal, ErrorCanal, MAGIA_DE_INVITACION, TOPE_DE_TRAMO, Tipo};
 use crate::canonico::{self, Json};
 use crate::compartidos::{self, AccesoDePersona, ChatCompartido, CompartidosEnDisco};
@@ -756,6 +757,11 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             manual: hola.manual,
         };
         let guarda = turno::Atendiendo::empezar(hola.manual, turno::cierre(), reloj);
+        let desfase = if hola.reloj > 0 {
+            hola.reloj - ahora
+        } else {
+            0
+        };
         let hecho = self.responder(
             &mut canal,
             &otro,
@@ -763,12 +769,14 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             None,
             &sus,
             Some((atendida, &guarda)),
+            desfase,
         );
         drop(guarda);
         soltar(d);
         hecho
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn responder<F: Read + Write>(
         &self,
         canal: &mut Canal<F>,
@@ -777,10 +785,13 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         acceso: Option<&AccesoDePersona<'_, D>>,
         sus_capacidades: &BTreeSet<String>,
         atendida: Option<(turno::Atendida, &turno::Atendiendo)>,
+        desfase: i64,
     ) -> Resultado<()> {
         let mut con = Conexion {
             con_diario: sus_capacidades.contains(crate::DIARIO) && diario::activo(),
             reanudable: sus_capacidades.contains(crate::REANUDAR),
+            con_borrados: sus_capacidades.contains(crate::borrados::CAPACIDAD),
+            desfase,
             ..Default::default()
         };
         loop {
@@ -1030,6 +1041,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                         d.lapidas()
                             .into_iter()
                             .filter(|l| !turno::es_local(Some(&l.chat)))
+                            .map(|l| if con.con_borrados { l } else { l.de_antes() })
                             .collect()
                     } else {
                         Vec::new()
@@ -1044,17 +1056,110 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                     return Err(fallo("Una persona no borra proyectos"));
                 }
                 let c = chat()?;
-                (self.estado)(&format!(
-                    "Borrando «{}», borrado en {}…",
-                    nombre_de(d, &c),
-                    otro.nombre
-                ));
-                d.borrar_chat(
-                    &c,
-                    &format!("Antes de borrarlo, borrado en {}", otro.nombre),
-                    ahora,
-                    &otro.id,
-                )?;
+                // **Con su lapida, se decide aqui** (Android 0.245): quien lo
+                // tiene vivo es quien sabe si lo toco. Sin tocar, se borra;
+                // decidido conservar, se dice; si no se puede saber, se queda
+                // con su aviso a la vista. Sin lapida, como siempre: se borra.
+                let l = p
+                    .lapida
+                    .as_ref()
+                    .filter(|_| con.con_borrados)
+                    .map(|l| LapidaDeChat {
+                        chat: c.clone(),
+                        cuando: l.cuando - con.desfase,
+                        ..l.clone()
+                    });
+                let vivo =
+                    d.chats()?.iter().any(|x| x.id == c) || !d.mensajes_por_clave(&c)?.is_empty();
+                let que = match &l {
+                    None => borrados::BORRADO,
+                    Some(l) if borrados::conservado(d, l) => borrados::CONSERVADO,
+                    Some(l) if !vivo => {
+                        if !d.lapidas().iter().any(|x| x.chat == c) {
+                            disco::anotar_lapida_entera_en(&d.sincro(), l)?;
+                        }
+                        borrados::BORRADO
+                    }
+                    Some(l) if borrados::intacto(d, &c, l, Some(&otro.id)) => borrados::BORRADO,
+                    Some(_) => borrados::PENDIENTE,
+                };
+                if que == borrados::BORRADO && (l.is_none() || vivo) {
+                    let quien = l
+                        .as_ref()
+                        .and_then(|l| l.de_nombre.clone())
+                        .unwrap_or_else(|| otro.nombre.clone());
+                    (self.estado)(&format!(
+                        "Borrando «{}», borrado en {quien}…",
+                        nombre_de(d, &c),
+                    ));
+                    d.borrar_chat(
+                        &c,
+                        &format!("Antes de borrarlo, borrado en {quien}"),
+                        ahora,
+                        &otro.id,
+                    )?;
+                    if let Some(l) = &l {
+                        // La lapida que se cumple, tal cual (con su `id` y su
+                        // testigo), para pasarla igual a un tercero.
+                        disco::anotar_lapida_entera_en(&d.sincro(), l)?;
+                    }
+                }
+                if que == borrados::PENDIENTE
+                    && let Some(l) = &l
+                {
+                    borrados::anotar_aviso(
+                        d,
+                        borrados::AvisoDeBorrado {
+                            chat: c.clone(),
+                            aparato: Some(if l.aparato.trim().is_empty() {
+                                otro.id.clone()
+                            } else {
+                                l.aparato.clone()
+                            }),
+                            de_nombre: Some(
+                                l.de_nombre.clone().unwrap_or_else(|| otro.nombre.clone()),
+                            ),
+                            cuando: l.cuando,
+                            lapida: Some(l.clone()),
+                            ..Default::default()
+                        },
+                    );
+                }
+                enviar(
+                    canal,
+                    &Respuesta {
+                        t: l.as_ref().map(|_| que.to_string()),
+                        ..Default::default()
+                    },
+                )
+            }
+            // **«Aqui se decidio conservarlo»** (Android 0.245): la lapida de
+            // este aparato, si es esa, se levanta.
+            "levantar" => {
+                if !con.con_borrados || acceso.is_some() {
+                    return Err(fallo("No sé qué es «levantar»"));
+                }
+                let c = chat()?;
+                let mia = d.lapidas().into_iter().find(|l| l.chat == c);
+                if let Some(l) = &p.lapida {
+                    borrados::anotar_conservado(
+                        d,
+                        &LapidaDeChat {
+                            chat: c.clone(),
+                            ..l.clone()
+                        },
+                    );
+                }
+                let es_esa = |mia: &LapidaDeChat| match &p.lapida {
+                    Some(l) if l.id.is_some() => mia.es_la_misma(&LapidaDeChat {
+                        chat: c.clone(),
+                        ..l.clone()
+                    }),
+                    _ => true,
+                };
+                if mia.as_ref().is_some_and(es_esa) {
+                    borrados::levantar_lapida(d, &c, true)?;
+                }
                 enviar(canal, &Respuesta::default())
             }
             // **Que chats siguen como quedaron con quien pregunta** (diario,
@@ -1106,10 +1211,17 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 if con.con_diario {
                     con.visto_en.insert(c.clone(), d.diario().ultimo());
                 }
+                let apuntes = d.apuntes(&c)?;
                 enviar(
                     canal,
                     &Respuesta {
-                        apuntes: d.apuntes(&c)?,
+                        // Los campos de los borrados con testigo, solo a
+                        // quien los sabe (`borrados2`).
+                        apuntes: if con.con_borrados {
+                            apuntes
+                        } else {
+                            apuntes.iter().map(Apunte::de_antes).collect()
+                        },
                         proyecto: d.proyecto_portatil(&c)?.map(|p| p.a_texto()),
                         sello_de_base: d.base(&otro.id, &c).map(|b| b.sello()),
                         ..Default::default()
@@ -1140,21 +1252,41 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                     // y al borrar, nada de otros chats.
                     let vedado = |rel: &str| a.vedado(&c, rel);
                     let poner = crate::valla::solo_de_este_chat(d, &c, &p.poner, &vedado);
-                    crate::valla::aplicar_mensajes_guardando(
+                    let marcas = marcas_a_mi_hora(&p.marcas, &c, con);
+                    crate::valla::aplicar_mensajes_guardando_sabiendo(
                         d,
                         &c,
                         &poner,
                         &p.borrar,
                         ahora,
                         &a.prohibidos(),
+                        &borrados::Sabido {
+                            marcas: &marcas,
+                            quien: Some(otro),
+                        },
                     )?;
+                    avisos_que_llegan(d, &c, &p.avisos, otro, con);
                     let llega = p.proyecto.as_deref().and_then(kotlin::proyecto_de_texto);
                     if let Some(pr) = crate::valla::proyecto_seguro(d, &c, llega, &vedado) {
                         d.guardar_proyecto(&pr)?;
                     }
                     return enviar(canal, &Respuesta::default());
                 }
-                d.aplicar_mensajes(&c, &p.poner, &p.borrar, ahora)?;
+                let marcas = marcas_a_mi_hora(&p.marcas, &c, con);
+                borrados::aplicar_sabiendo(
+                    d,
+                    &c,
+                    &p.poner,
+                    &p.borrar,
+                    ahora,
+                    &borrados::Sabido {
+                        marcas: &marcas,
+                        quien: Some(otro),
+                    },
+                )?;
+                // Lo de aqui que sobrevivio a un borrado del otro: se dice a la
+                // vista.
+                avisos_que_llegan(d, &c, &p.avisos, otro, con);
                 if let Some(pr) = p.proyecto.as_deref().and_then(kotlin::proyecto_de_texto) {
                     // Si llega el proyecto es que alli decidieron que sigue
                     // vivo: se levanta la lapida o la vuelta siguiente lo
@@ -1587,6 +1719,11 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             manual: hola.manual,
         };
         let guarda = turno::Atendiendo::empezar(hola.manual, turno::cierre(), reloj);
+        let desfase = if hola.reloj > 0 {
+            hola.reloj - (self.ahora)()
+        } else {
+            0
+        };
         let hecho = self.responder(
             &mut canal,
             &otro,
@@ -1594,6 +1731,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             Some(&acceso),
             &sus,
             Some((atendida, &guarda)),
+            desfase,
         );
         drop(guarda);
         soltar(d);
@@ -1692,6 +1830,52 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
 
 /// Lo que es del aparato entero y no de un chat: a una persona no se le
 /// contesta (`SOLO_DEL_GRUPO`).
+/// Las marcas que llegan en un `aplicar` (solo con `borrados2`), de ese chat
+/// y en la hora de aqui.
+fn marcas_a_mi_hora(marcas: &[disco::Marca], chat: &str, con: &Conexion) -> Vec<disco::Marca> {
+    if !con.con_borrados {
+        return Vec::new();
+    }
+    marcas
+        .iter()
+        .filter(|m| m.chat == chat)
+        .map(|m| disco::Marca {
+            cuando: m.cuando - con.desfase,
+            ..m.clone()
+        })
+        .collect()
+}
+
+/// Los avisos que llegan en un `aplicar`: lo de aqui que sobrevivio a un
+/// borrado del otro.
+fn avisos_que_llegan<D: Disco + ?Sized>(
+    d: &D,
+    chat: &str,
+    avisos: &[disco::Marca],
+    otro: &Aparato,
+    con: &Conexion,
+) {
+    if !con.con_borrados {
+        return;
+    }
+    for m in avisos.iter().filter(|m| m.chat == chat) {
+        let Some(uid) = &m.uid else {
+            continue;
+        };
+        borrados::anotar_aviso(
+            d,
+            borrados::AvisoDeBorrado {
+                chat: chat.into(),
+                uid: Some(uid.clone()),
+                aparato: Some(m.aparato.clone().unwrap_or_else(|| otro.id.clone())),
+                de_nombre: Some(m.de_nombre.clone().unwrap_or_else(|| otro.nombre.clone())),
+                cuando: m.cuando - con.desfase,
+                ..Default::default()
+            },
+        );
+    }
+}
+
 fn solo_del_grupo(t: &str) -> bool {
     t == crate::al_lienzo::SUELTO
         || t == crate::camara::PETICION
@@ -1735,6 +1919,11 @@ struct Conexion {
     con_diario: bool,
     /// Y de reanudar (`reanudar1`).
     reanudable: bool,
+    /// Y de borrados con testigo (`borrados2`, Android 0.245).
+    con_borrados: bool,
+    /// Cuanto va adelantado el reloj del otro (a ojo, del saludo): para poner
+    /// sus marcas en la hora de aqui.
+    desfase: i64,
 }
 
 /// Lo que saben hacer los dos: lo que dijo el otro y digo yo.
@@ -1755,6 +1944,9 @@ pub fn antes_de_la_vuelta<D: Disco + ?Sized>(d: &D) {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |x| x.as_millis() as i64);
     d.limpiar_restos(ahora);
+    // Las lapidas de lo que volvio a existir y lo que caduco de la papelera
+    // (Android 0.245).
+    crate::borrados::antes_de_la_vuelta(d, ahora);
     d.barrer();
 }
 
@@ -1807,6 +1999,12 @@ pub struct Hecho {
     pub fusionados: usize,
     /// Lo borrado en un lado que se quedo porque en el otro se cambio.
     pub rescatados: usize,
+    /// Proyectos enteros borrados en un lado que se borraron en el otro
+    /// (`Sesion::resolver_lapidas`).
+    pub chats_borrados: usize,
+    /// Lo borrado en un aparato que sigue vivo y ha quedado con su aviso a
+    /// la vista (`borrados::AvisoDeBorrado`).
+    pub avisados: usize,
     /// Bytes que no hizo falta mandar porque viajaron solo los cambios.
     pub ahorrados: i64,
     /// Lo que se estaba guardando mientras se mandaba.
@@ -2408,7 +2606,245 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
 
     /// Los proyectos que el otro tiene borrados.
     pub fn lapidas(&mut self) -> Resultado<Vec<LapidaDeChat>> {
-        Ok(self.pedir(&Peticion::de("lapidas"))?.lapidas)
+        // En la hora de aqui (Android 0.245).
+        let desfase = self.desfase;
+        Ok(self
+            .pedir(&Peticion::de("lapidas"))?
+            .lapidas
+            .into_iter()
+            .map(|l| LapidaDeChat {
+                cuando: l.cuando - desfase,
+                ..l
+            })
+            .collect())
+    }
+
+    /// Con el otro se habla de borrados con testigo (`borrados2`).
+    pub fn con_borrados(&self) -> bool {
+        self.capacidades.contains(borrados::CAPACIDAD)
+    }
+
+    /// La marca de un apunte de borrado (`Sesion.marcaDe`): suya, en la
+    /// hora de aqui (`a_mi_hora`), o mia para mandarsela.
+    fn marca_de(&self, chat: &str, a: &Apunte, a_mi_hora: bool) -> disco::Marca {
+        // Quien no dice quien borro (un PinDesk de antes): se da por borrado
+        // en el.
+        let suya_sin_quien = a_mi_hora && !self.con_borrados();
+        disco::Marca {
+            chat: chat.into(),
+            sena: a.alias.clone().unwrap_or_default(),
+            cuando: if a_mi_hora {
+                a.tocado - self.desfase
+            } else {
+                a.tocado
+            },
+            uid: Some(a.sena.clone()),
+            aparato: a
+                .aparato
+                .clone()
+                .or_else(|| suya_sin_quien.then(|| self.otro.id.clone())),
+            de_nombre: a
+                .de_nombre
+                .clone()
+                .or_else(|| suya_sin_quien.then(|| self.otro.nombre.clone())),
+            visto: a.visto.clone(),
+            fin: a.fin,
+        }
+    }
+
+    /// **Le enseña mi lapida y decide el** (Android 0.245): `borrado` (lo
+    /// tenia sin tocar y lo borro, o ya no lo tenia), `conservado` (alli se
+    /// decidio que sigue) o `pendiente` (alli cambio).
+    pub fn borrar_alla_si_no_se_toco(
+        &mut self,
+        chat: &str,
+        lapida: &LapidaDeChat,
+    ) -> Resultado<String> {
+        let r = self.pedir(&Peticion {
+            lapida: Some(lapida.clone()),
+            ..Peticion::sobre("borrarchat", chat)
+        })?;
+        Ok(r.t.unwrap_or_else(|| borrados::BORRADO.into()))
+    }
+
+    /// **Con quien no sabe de testigos** (un PinDesk de antes), si `chat`
+    /// esta alli **exactamente como se acordo** la ultima vez: entonces
+    /// borrarlo alli no pisa nada. Se le piden su inventario y sus archivos,
+    /// que son lecturas.
+    fn intacto_alli(&mut self, chat: &str) -> Resultado<bool> {
+        let Some(mia) = self.disco.base(&self.otro.id, chat) else {
+            return Ok(false);
+        };
+        let inv = self.pedir(&Peticion::sobre("inventario", chat))?;
+        if inv.sello_de_base.as_deref() != Some(mia.sello().as_str()) {
+            return Ok(false);
+        }
+        let suyos = self.pedir(&Peticion::sobre("archivos", chat))?.archivos;
+        let mensajes: BTreeMap<String, String> = inv
+            .apuntes
+            .into_iter()
+            .filter(|a| !a.borrado)
+            .map(|a| (a.sena, a.resumen))
+            .collect();
+        let archivos: BTreeMap<String, String> =
+            suyos.into_iter().map(|a| (a.ruta, a.resumen)).collect();
+        Ok(borrados::igual_que_lo_acordado(
+            &mia,
+            &mensajes,
+            inv.proyecto.as_deref(),
+            &archivos,
+        ))
+    }
+
+    /// **Los proyectos borrados en un lado, sin preguntar y sin pisar nada**
+    /// (Android 0.245, `Sesion.resolverLapidas`). Con `mios` y `suyos` (los
+    /// catalogos):
+    ///
+    /// - **Borrado aqui, vivo alli**: quien sabe de testigos decide el; con
+    ///   un PinDesk de antes se borra alli solo si esta como se acordo. Si
+    ///   alli cambio, se queda alli y aqui se apunta («sigue en ‹aparato›»);
+    ///   si alli se decidio conservarlo, vuelve.
+    /// - **Borrado alli, vivo aqui**: sin tocar se borra aqui, con su copia;
+    ///   si aqui cambio, se queda con su aviso; si aqui se decidio
+    ///   conservarlo, se le dice que levante la suya.
+    /// - Una lapida de algo que aqui no hay se guarda, para pasarla.
+    ///
+    /// Devuelve los chats que **no** entran en esta vuelta (borrados, o a la
+    /// espera de que alguien decida).
+    pub fn resolver_lapidas(
+        &mut self,
+        mios: &BTreeSet<String>,
+        suyos: &HashMap<String, Chat>,
+        hecho: &mut Hecho,
+    ) -> Resultado<BTreeSet<String>> {
+        let d = self.disco;
+        let mis_lapidas: HashMap<String, LapidaDeChat> = d
+            .lapidas()
+            .into_iter()
+            .filter(|l| !turno::es_local(Some(&l.chat)))
+            .map(|l| (l.chat.clone(), l))
+            .collect();
+        let sus_lapidas: HashMap<String, LapidaDeChat> = self
+            .lapidas()?
+            .into_iter()
+            .map(|l| (l.chat.clone(), l))
+            .collect();
+        let con_borrados = self.con_borrados();
+        let mut fuera = BTreeSet::new();
+        let mut mias: Vec<&LapidaDeChat> = mis_lapidas.values().collect();
+        mias.sort_by(|a, b| a.chat.cmp(&b.chat));
+        for l in mias {
+            let chat = &l.chat;
+            let suyo = suyos.get(chat);
+            if suyo.is_none() || sus_lapidas.contains_key(chat) {
+                fuera.insert(chat.clone());
+                continue;
+            }
+            let que = if con_borrados {
+                self.borrar_alla_si_no_se_toco(chat, l)?
+            } else if self.intacto_alli(chat)? {
+                self.borrar_alla(chat)?;
+                borrados::BORRADO.to_string()
+            } else {
+                borrados::PENDIENTE.to_string()
+            };
+            match que.as_str() {
+                borrados::CONSERVADO => borrados::levantar_lapida(d, chat, true)?,
+                borrados::PENDIENTE => {
+                    fuera.insert(chat.clone());
+                    borrados::anotar_aviso(
+                        d,
+                        borrados::AvisoDeBorrado {
+                            chat: chat.clone(),
+                            aparato: Some(l.aparato.clone()).filter(|a| !a.trim().is_empty()),
+                            de_nombre: l.de_nombre.clone(),
+                            cuando: l.cuando,
+                            clase: borrados::ALLI_SIGUE.into(),
+                            lapida: Some(LapidaDeChat {
+                                nombre: l.nombre.clone().or_else(|| suyo.map(|c| c.nombre.clone())),
+                                ..l.clone()
+                            }),
+                            donde: Some(self.otro.nombre.clone()),
+                            ..Default::default()
+                        },
+                    );
+                }
+                _ => {
+                    fuera.insert(chat.clone());
+                    hecho.chats_borrados += 1;
+                }
+            }
+        }
+        let mut suyas: Vec<&LapidaDeChat> = sus_lapidas.values().collect();
+        suyas.sort_by(|a, b| a.chat.cmp(&b.chat));
+        for l in suyas {
+            let chat = &l.chat;
+            if mis_lapidas.contains_key(chat) {
+                continue;
+            }
+            let aqui = mios.contains(chat) || !d.mensajes_por_clave(chat)?.is_empty();
+            if !aqui {
+                // Aqui no hay nada de ese chat: la lapida se guarda para pasarla.
+                if con_borrados && l.id.is_some() && !borrados::conservado(d, l) {
+                    disco::anotar_lapida_entera_en(&d.sincro(), l)?;
+                }
+                fuera.insert(chat.clone());
+            } else if borrados::conservado(d, l) {
+                if con_borrados {
+                    self.pedir(&Peticion {
+                        lapida: Some(l.clone()),
+                        ..Peticion::sobre("levantar", chat)
+                    })?;
+                }
+            } else if borrados::intacto(d, chat, l, Some(&self.otro.id.clone())) {
+                let quien = l
+                    .de_nombre
+                    .clone()
+                    .unwrap_or_else(|| self.otro.nombre.clone());
+                d.borrar_chat(
+                    chat,
+                    &format!("Antes de borrarlo, borrado en {quien}"),
+                    (self.ahora)(),
+                    &self.otro.id,
+                )?;
+                if l.id.is_some() {
+                    disco::anotar_lapida_entera_en(&d.sincro(), l)?;
+                }
+                fuera.insert(chat.clone());
+                hecho.chats_borrados += 1;
+            } else {
+                fuera.insert(chat.clone());
+                let nombre = l.nombre.clone().or_else(|| {
+                    d.chats()
+                        .ok()
+                        .and_then(|cs| cs.into_iter().find(|c| &c.id == chat))
+                        .map(|c| c.nombre)
+                });
+                borrados::anotar_aviso(
+                    d,
+                    borrados::AvisoDeBorrado {
+                        chat: chat.clone(),
+                        aparato: Some(if l.aparato.trim().is_empty() {
+                            self.otro.id.clone()
+                        } else {
+                            l.aparato.clone()
+                        }),
+                        de_nombre: Some(
+                            l.de_nombre
+                                .clone()
+                                .unwrap_or_else(|| self.otro.nombre.clone()),
+                        ),
+                        cuando: l.cuando,
+                        lapida: Some(LapidaDeChat {
+                            nombre,
+                            ..l.clone()
+                        }),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        Ok(fuera)
     }
 
     /// Le dice al otro que borre ese proyecto.
@@ -2572,6 +3008,13 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         // Lo acordado solo vale si los dos recuerdan lo mismo: si una vuelta
         // se corto a medias uno lo guardo y el otro no, y se hace como la
         // primera vez, que junta todo y nunca pisa nada.
+        // **Lo que yo apunte la ultima vez** (Android 0.245): aunque lo
+        // acordado no valga esta vez, sigue sirviendo para saber si lo vivo
+        // se toco desde un borrado (`diferencia::plan_con`).
+        let recuerdo = mia
+            .as_ref()
+            .map(|b| b.mensajes.a_btree())
+            .unwrap_or_default();
         let base = match mia {
             Some(b) if Some(b.sello()) == r.sello_de_base => b,
             _ => Base::default(),
@@ -2584,7 +3027,13 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         let suyos = por_sena(diferencia::con_marcas_viejas(&r.apuntes, &de_aqui));
         let lista_mia: Vec<Apunte> = mios.values().cloned().collect();
         let lista_suya: Vec<Apunte> = suyos.values().cloned().collect();
-        let pasos = diferencia::plan(&lista_mia, &lista_suya, &base.mensajes.a_btree());
+        let pasos = diferencia::plan_con(
+            &lista_mia,
+            &lista_suya,
+            &base.mensajes.a_btree(),
+            &recuerdo,
+            true,
+        );
         Ok(Preparado {
             chat: chat.into(),
             pasos,
@@ -2720,20 +3169,100 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         }
         let mut poner_aqui = llegan.clone();
         poner_aqui.extend(juntos.iter().cloned());
+        // **Sus marcas, con lo que dicen** (Android 0.245): quien borro,
+        // cuando (en la hora de aqui) y su testigo. Las de algo que aqui
+        // nunca hubo se guardan igual, para pasarlas.
+        let con_borrados = self.con_borrados();
+        let sus_marcas: Vec<disco::Marca> = borrar_aqui
+            .iter()
+            .filter_map(|k| prep.suyos.get(k))
+            .map(|a| self.marca_de(chat, a, true))
+            .collect();
+        let tenia_vivos = borrar_aqui
+            .iter()
+            .filter(|k| borrado(&prep.mios, k) == Some(false))
+            .count();
+        // Lo vivo de aqui que le gano a una marca suya: el lo recibe y lo
+        // avisa solo (tenia la marca); aqui se apunta con lo que su marca
+        // decia. Y lo vivo suyo que gano a una marca mia: se le dice. Lo que
+        // alguien devolvio a proposito no es un conflicto: sin aviso.
+        let vivos_aqui: HashMap<String, Json> = d.mensajes_por_clave(chat)?.into_iter().collect();
+        let ganaron_aqui: Vec<String> = mandar
+            .iter()
+            .filter(|k| {
+                borrado(&prep.mios, k) == Some(false)
+                    && borrado(&prep.suyos, k) == Some(true)
+                    && !vivos_aqui.get(*k).is_some_and(|m| {
+                        borrados::a_proposito(
+                            m,
+                            prep.suyos.get(*k).and_then(|a| a.visto.as_deref()),
+                        )
+                    })
+            })
+            .cloned()
+            .collect();
+        let ganaron_alli: Vec<Apunte> = if con_borrados {
+            let suyos_vivos: HashMap<String, Json> = llegan
+                .iter()
+                .filter_map(|j| kotlin::mensaje_de_texto(j))
+                .map(|m| (kotlin::unico(&m), m))
+                .collect();
+            traer_vivos
+                .iter()
+                .filter(|k| {
+                    borrado(&prep.mios, k) == Some(true)
+                        && !suyos_vivos.get(*k).is_some_and(|m| {
+                            borrados::a_proposito(
+                                m,
+                                prep.mios.get(*k).and_then(|a| a.visto.as_deref()),
+                            )
+                        })
+                })
+                .filter_map(|k| prep.mios.get(k).cloned())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let sabido = borrados::Sabido {
+            marcas: &sus_marcas,
+            quien: Some(&self.otro),
+        };
+        let reloj = (self.ahora)();
         match &self.acceso {
             // Lo que se borra por una persona no se lleva nada de otro chat.
-            Some(a) => crate::valla::aplicar_mensajes_guardando(
+            Some(a) => crate::valla::aplicar_mensajes_guardando_sabiendo(
                 d,
                 chat,
                 &poner_aqui,
                 &borrar_aqui,
-                (self.ahora)(),
+                reloj,
                 &a.prohibidos(),
+                &sabido,
             )?,
-            None => d.aplicar_mensajes(chat, &poner_aqui, &borrar_aqui, (self.ahora)())?,
+            None => borrados::aplicar_sabiendo(d, chat, &poner_aqui, &borrar_aqui, reloj, &sabido)?,
         }
+        for k in &ganaron_aqui {
+            if let Some(a) = prep.suyos.get(k) {
+                borrados::anotar_aviso(
+                    d,
+                    borrados::AvisoDeBorrado {
+                        chat: chat.into(),
+                        uid: Some(k.clone()),
+                        aparato: Some(a.aparato.clone().unwrap_or_else(|| self.otro.id.clone())),
+                        de_nombre: Some(
+                            a.de_nombre
+                                .clone()
+                                .unwrap_or_else(|| self.otro.nombre.clone()),
+                        ),
+                        cuando: a.tocado - self.desfase,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        hecho.avisados += ganaron_aqui.len() + ganaron_alli.len();
         hecho.traidos += llegan.len();
-        hecho.borrados += borrar_aqui.len();
+        hecho.borrados += tenia_vivos;
 
         // Lo que mando.
         let mios = d.mensajes_por_clave(chat)?;
@@ -2816,16 +3345,41 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 })?;
             }
         }
-        if !poner.is_empty() || !borrar_alli.is_empty() || para_alla.is_some() {
+        // Con quien sabe: mis marcas enteras (las de lo que se borra alli y
+        // las que solo son para que las guarde) y los avisos de lo suyo que
+        // sobrevivio. En mi hora: el la pasa a la suya.
+        let marcas_para_alla: Vec<disco::Marca> = if con_borrados {
+            borrar_alli
+                .iter()
+                .filter_map(|k| prep.mios.get(k))
+                .map(|a| self.marca_de(chat, a, false))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let avisos_para_alla: Vec<disco::Marca> = ganaron_alli
+            .iter()
+            .map(|a| self.marca_de(chat, a, false))
+            .collect();
+        if !poner.is_empty()
+            || !borrar_alli.is_empty()
+            || para_alla.is_some()
+            || !avisos_para_alla.is_empty()
+        {
             self.pedir(&Peticion {
                 poner: tandas.last().map(|t| t.to_vec()).unwrap_or_default(),
                 borrar: borrar_alli.clone(),
                 proyecto: para_alla,
+                marcas: marcas_para_alla,
+                avisos: avisos_para_alla,
                 ..Peticion::sobre("aplicar", chat)
             })?;
         }
         hecho.enviados += poner.len() - juntos.len();
-        hecho.borrados += borrar_alli.len();
+        hecho.borrados += borrar_alli
+            .iter()
+            .filter(|k| borrado(&prep.suyos, k) == Some(false))
+            .count();
         let ahora_aqui: HashMap<String, String> = d
             .apuntes(chat)?
             .into_iter()
@@ -2878,6 +3432,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             resumen: a.resumen.clone(),
             borrado: false,
             alias: None,
+            ..Default::default()
         };
         let m: Vec<Apunte> = mios.values().map(apunte).collect();
         let s: Vec<Apunte> = suyos.values().map(apunte).collect();
@@ -2985,9 +3540,10 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 }
                 // La biblioteca de figuras cambiada en los dos se junta
                 // figura a figura (25-oct-2026): guardar una en el movil y
-                // otra en el PC antes de sincronizar ya no pierde ninguna.
+                // otra en el PC antes de sincronizar ya no pierde ninguna. Y
+                // las piezas favoritas (Android 0.250), favorito a favorito.
                 Paso::Fusionar(_)
-                    if disco::es_biblioteca_de_figuras(rel) && mio.is_some() && suyo.is_some() =>
+                    if disco::es_lista_que_se_junta(rel) && mio.is_some() && suyo.is_some() =>
                 {
                     let tm = mio.map_or(0, |a| a.tocado);
                     let ts = suyo.map_or(0, |a| a.tocado);
@@ -3496,7 +4052,8 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         mi_proyecto: Option<&str>,
         chat: &str,
     ) -> bool {
-        if !diferencia::plan(mis_apuntes, &inv.apuntes, &base.mensajes.a_btree()).is_empty() {
+        let acordado = base.mensajes.a_btree();
+        if !diferencia::plan_con(mis_apuntes, &inv.apuntes, &acordado, &acordado, true).is_empty() {
             return false;
         }
         let como_apunte = |(r, h): &(String, String)| Apunte {
@@ -3506,6 +4063,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             resumen: h.clone(),
             borrado: false,
             alias: None,
+            ..Default::default()
         };
         let m: Vec<Apunte> = mios.iter().map(como_apunte).collect();
         let s: Vec<Apunte> = suyos.iter().map(como_apunte).collect();

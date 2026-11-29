@@ -174,7 +174,22 @@ public struct VistaChat: View {
                      figuras: { [almacen, chat] in VistaFiguras.abrir(almacen: almacen, chat: chat) })
     }
 
+    @ObservedObject private var panelLateral = PanelLateralDelChat.compartido
+
     public var body: some View {
+        HStack(spacing: 0) {
+            cuerpoDelChat
+            // El panel lateral (Windows 6de38053, Android 0.256, Mac f37dd29):
+            // chats, cuadernos, clases y reuniones; soltar ahi lo arrastrado.
+            // Con el ancho del iPad (en el iPhone no cabe).
+            if panelLateral.abierto, clase != .compact {
+                Divider()
+                VistaPanelLateral(almacen: almacen, chatAbierto: chat).frame(width: 300)
+            }
+        }
+    }
+
+    private var cuerpoDelChat: some View {
         VStack(spacing: 0) {
             cabecera
             if ficha?.esAsistente == true {
@@ -240,6 +255,25 @@ public struct VistaChat: View {
             Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: { _ in
             Text(ConfirmarBorrar.aviso)
+        }
+        .confirmationDialog(menu.planBorrar.map { p in
+                                p.nombre.trimmingCharacters(in: .whitespaces).isEmpty
+                                    ? Lengua.t("borr-cont-pregunta-sin-nombre")
+                                    : Lengua.t("borr-cont-pregunta", ["nombre": p.nombre])
+                            } ?? "",
+                            isPresented: Binding(get: { menu.planBorrar != nil },
+                                                 set: { if !$0 { menu.planBorrar = nil } }),
+                            titleVisibility: .visible, presenting: menu.planBorrar) { plan in
+            Button(Lengua.t("borr-cont-borrar-todo"), role: .destructive) { borrar(plan.todo) }
+            if plan.hayFotos {
+                Button(Lengua.t("borr-cont-conservar-fotos")) {
+                    try? almacen.nucleo.soltarFotosDeLaClase(chat: chat, ids: plan.fotos)
+                    borrar(plan.sinFotos)
+                }
+            }
+            Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
+        } message: { plan in
+            Text(Lengua.t("borr-cont-texto", ["n": plan.cuantos, "dias": 30]))
         }
         .overlay(alignment: .bottom) {
             if let aviso = menu.aviso { AvisoDelChat(texto: aviso).padding(.bottom, 70 * f) }
@@ -989,6 +1023,8 @@ struct CabeceraChat: View {
     var biblioteca: (() -> Void)?
     /// El panel Información (Todo, Fotos, Archivos, Voz...).
     var informacion: (() -> Void)?
+    @Environment(\.horizontalSizeClass) private var claseCabecera
+    @ObservedObject private var panelLateral = PanelLateralDelChat.compartido
     /// «Carpeta de páginas» nueva y la galería de «Figuras» (Windows, 24 y
     /// 26-oct; `Chat/CarpetasChat.swift`, `Chat/FigurasChat.swift`).
     var nuevaCarpeta: (() -> Void)?
@@ -1035,6 +1071,15 @@ struct CabeceraChat: View {
             .accessibilityHint(informacion != nil ? "Fotos, vídeos, archivos y enlaces del chat" : "")
             Spacer(minLength: 0)
             HStack(spacing: 2) {
+                // El panel lateral del chat (Windows 6de38053), con el ancho del iPad.
+                if claseCabecera != .compact {
+                    Button { PanelLateralDelChat.compartido.alternar() } label: {
+                        Image(systemName: "sidebar.right")
+                            .foregroundStyle(panelLateral.abierto ? Color.accentColor : Color.primary)
+                            .frame(width: 40, height: 40).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(Lengua.t("panel-lateral-titulo"))
+                }
                 Button(action: buscar) {
                     Image(systemName: "magnifyingglass").frame(width: 40, height: 40).contentShape(Rectangle())
                 }

@@ -264,6 +264,10 @@ pub struct Gpu {
     /// no se pinta). Ver [`crate::gpu_orto`].
     ortofoto: Option<crate::gpu_orto::Ortofoto>,
     opacidad_ortofoto: f32,
+    /// **El fondo de satelite**, debajo de la ortofoto (Android 0.256+), y
+    /// su velo. Ver [`crate::gpu_orto::Satelite`].
+    satelite: Option<crate::gpu_orto::Satelite>,
+    velo_satelite: f32,
 }
 
 /// **Lo que se mando del plano en un fotograma** (el primero de los que se
@@ -552,6 +556,8 @@ impl Gpu {
                 sin_vallas: false,
                 ortofoto: None,
                 opacidad_ortofoto: 0.0,
+                satelite: None,
+                velo_satelite: 0.0,
             };
             g.preparar_destino()?;
             Ok(g)
@@ -877,6 +883,35 @@ impl Gpu {
         self.opacidad_ortofoto = opacidad.clamp(0.0, 1.0);
     }
 
+    /// **El fondo de satelite**: las piezas de la vista (con el origen del
+    /// plano en la tarjeta) y el velo; `None` lo quita (y suelta sus
+    /// texturas). Devuelve cuantas teselas se pintan.
+    pub fn poner_satelite(
+        &mut self,
+        piezas: Option<(&[crate::satelite::Pieza], [f64; 2])>,
+        velo: f32,
+    ) -> usize {
+        let Some((piezas, origen)) = piezas else {
+            self.satelite = None;
+            return 0;
+        };
+        self.velo_satelite = velo;
+        if self.satelite.is_none() {
+            match crate::gpu_orto::Satelite::nuevo(&self.dispositivo) {
+                Ok(s) => self.satelite = Some(s),
+                Err(e) => {
+                    tracing::warn!(%e, "satelite: sin sombreadores");
+                    return 0;
+                }
+            }
+        }
+        let Some(s) = self.satelite.as_mut() else {
+            return 0;
+        };
+        s.poner(&self.dispositivo, &self.contexto, piezas, origen);
+        s.cuantas()
+    }
+
     /// Lo que se mando del plano en el ultimo fotograma ([`Cuentas`]).
     pub fn cuentas(&self) -> Cuentas {
         self.cuentas.get()
@@ -954,7 +989,13 @@ impl Gpu {
                     Detalle::QUIETO
                 };
                 let px = |minimo: f64| vista.px * minimo as f32;
-                // 0. La ortofoto, debajo de todo el plano.
+                // 0. El satelite, debajo de todo (y su velo), y encima la
+                // ortofoto del plano, que es la buena.
+                if i == 0
+                    && let Some(s) = &self.satelite
+                {
+                    s.pintar(ctx, &self.cb, vista, self.velo_satelite);
+                }
                 if i == 0
                     && self.opacidad_ortofoto > 0.0
                     && let Some(o) = &self.ortofoto

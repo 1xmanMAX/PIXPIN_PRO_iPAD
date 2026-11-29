@@ -866,7 +866,7 @@ fn pagina(archivo: &Archivo, n: u32, fuentes: &mut Fuentes) -> PaginaDeTexto {
 /// sobre lo que se mide cada fraccion. Una `/CropBox` que se sale del papel
 /// (las hay, de imprenta) corria y encogia la capa de texto respecto a la
 /// hoja pintada: lo resaltado caia entre los renglones.
-fn caja_visible(recorte: Option<[f32; 4]>, papel: Option<[f32; 4]>) -> [f32; 4] {
+pub(crate) fn caja_visible(recorte: Option<[f32; 4]>, papel: Option<[f32; 4]>) -> [f32; 4] {
     let ordenar = |c: [f32; 4]| {
         [
             c[0].min(c[2]),
@@ -1255,16 +1255,26 @@ pub fn hoja_con_enlaces(
     i: usize,
 ) -> Result<(PaginaDeTexto, Vec<crate::enlaces::Enlace>), SinTexto> {
     let archivo = Archivo::leer(bytes).ok_or(SinTexto::NoEsPdf)?;
+    hoja_con_enlaces_en(&archivo, &archivo.paginas(), i)
+}
+
+/// Lo mismo con el indice ya leido y la lista de las hojas ya hecha: lo que
+/// usa [`crate::vistazo::Vistazo`] para no volver a leer el indice ni
+/// recorrer el arbol de hojas cada vez que el raton pasa a otra hoja.
+pub(crate) fn hoja_con_enlaces_en(
+    archivo: &Archivo,
+    paginas: &[u32],
+    i: usize,
+) -> Result<(PaginaDeTexto, Vec<crate::enlaces::Enlace>), SinTexto> {
     if archivo.cifrado() {
         return Err(SinTexto::Cifrado);
     }
-    let paginas = archivo.paginas();
     let Some(&n) = paginas.get(i) else {
         return Ok(Default::default());
     };
     let mut fuentes = Fuentes::default();
-    let texto = pagina(&archivo, n, &mut fuentes);
-    let enlaces = crate::enlaces::de_la_hoja_en(&archivo, &paginas, i);
+    let texto = pagina(archivo, n, &mut fuentes);
+    let enlaces = crate::enlaces::de_la_hoja_en(archivo, paginas, i);
     Ok((texto, enlaces))
 }
 

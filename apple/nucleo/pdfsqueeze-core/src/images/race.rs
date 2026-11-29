@@ -1,5 +1,15 @@
 //! Codec racing: encode an image every plausible way, measure, keep the
 //! smallest candidate that satisfies the quality constraint.
+//!
+//! Cost model (what made the race slow and what it does about it):
+//! * every Flate candidate is compared at a quick zlib level and only the
+//!   winner is re-encoded at the final level ([`encode::squeeze`]);
+//! * exact Flate of a continuous-tone image is tried *after* the JPEG search
+//!   and only when a 1/8 sample says it could win (on a photo it never does,
+//!   and it was two full-size deflates of up to 36 MB);
+//! * the JPEG quality search interpolates on the SSIM curve instead of
+//!   bisecting, and never searches above the quality of a JPEG source at
+//!   its own resolution (re-encoding finer than the source only adds bytes).
 
 use super::classify::{self, Kind, Stats};
 use super::encode::{self, Encoded};
@@ -9,6 +19,7 @@ use super::RawImage;
 use crate::deflate::Effort;
 use crate::options::Options;
 use lopdf::Object;
+use std::borrow::Cow;
 
 #[derive(Clone)]
 pub struct RaceContext<'a> {
@@ -28,6 +39,11 @@ pub struct RaceContext<'a> {
     /// A candidate already in hand (e.g. MRC layers) sets the size a lossy
     /// JPEG must beat; the search aborts as soon as that is impossible.
     pub size_budget: Option<usize>,
+    /// Estimated quality (1..=100) of a JPEG source, from its tables.
+    pub source_quality: Option<u8>,
+    /// There are more worker threads than images in flight: the two ends of
+    /// the JPEG search are encoded in parallel instead of one after another.
+    pub spare_threads: bool,
 }
 
 #[derive(Debug)]
@@ -48,10 +64,10 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
     let t0 = std::time::Instant::now();
     let stats = classify::stats(img);
     let opts = ctx.opts;
-    // Phase 1 races with plain deflate; phase 2 zopfli-squeezes only the winner.
+    // Phase 1 races at a quick level; phase 2 re-encodes only the winner.
     let full_effort = ctx.effort;
     let ctx = &RaceContext {
-        effort: Effort::fast(),
+        effort: Effort::probe(),
         ..ctx.clone()
     };
     let mut cands: Vec<(Encoded, Option<f64>)> = Vec::new();
@@ -66,20 +82,21 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
             || (stats.kind == Kind::Bilevel && (img.channels == 1 || stats.is_gray_exact))
         {
             let g = if img.channels == 1 {
-                img.data.clone()
+                &img.data
             } else {
-                orig_luma.clone()
+                &orig_luma
             };
-            cands.push((
-                encode::bilevel_flate(&g, img.width, img.height, ctx.effort, img.is_mask),
-                None,
-            ));
-            if let Some(c) = encode::ccitt_g4(&g, img.width, img.height, img.is_mask) {
-                cands.push((c, None));
-            }
-            if let Some(c) = encode::jbig2(&g, img.width, img.height, img.is_mask) {
-                cands.push((c, None));
-            }
+            let ((flate, g4), jb) = rayon::join(
+                || {
+                    rayon::join(
+                        || encode::bilevel_flate(g, img.width, img.height, ctx.effort, img.is_mask),
+                        || encode::ccitt_g4(g, img.width, img.height, img.is_mask),
+                    )
+                },
+                || encode::jbig2(g, img.width, img.height, img.is_mask),
+            );
+            cands.push((flate, None));
+            cands.extend([g4, jb].into_iter().flatten().map(|c| (c, None)));
         } else if !ctx.color_key_mask {
             if stats.is_gray_exact && !ctx.is_smask {
                 let g = encode::to_gray(img);
@@ -100,10 +117,12 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
                 }
             }
         }
-        if !img.is_mask && !(ctx.source_lossy && stats.kind == Kind::Continuous) {
-            for c in encode::flate(img, ctx.effort, None) {
-                cands.push((c, None));
-            }
+    }
+    let exact_flate =
+        exact_ok && !img.is_mask && !(ctx.source_lossy && stats.kind == Kind::Continuous);
+    if exact_flate && stats.kind != Kind::Continuous {
+        for c in encode::flate(img, ctx.effort, None) {
+            cands.push((c, None));
         }
     }
 
@@ -116,7 +135,7 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
     let mut best_ssim: Option<f64> = None;
     if lossy_allowed {
         // Downsample plan from the effective DPI.
-        let mut work = img.clone();
+        let mut work: Cow<RawImage> = Cow::Borrowed(img);
         let mut scaled = false;
         if let (Some(dpi), Some(max)) = (ctx.effective_dpi, opts.max_dpi) {
             if dpi > max * 1.15 {
@@ -124,7 +143,7 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
                 let nw = ((img.width as f32 * s).round() as u32).max(16);
                 let nh = ((img.height as f32 * s).round() as u32).max(16);
                 if nw < img.width && nh < img.height {
-                    work = RawImage {
+                    work = Cow::Owned(RawImage {
                         width: nw,
                         height: nh,
                         channels: img.channels,
@@ -136,15 +155,19 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
                             nw,
                             nh,
                         ),
-                        ..img.clone()
-                    };
+                        cs: img.cs,
+                        is_mask: img.is_mask,
+                        orig_bpc: img.orig_bpc,
+                        lossy_decode: img.lossy_decode,
+                    });
                     scaled = true;
                 }
             }
         }
         if stats.is_gray && img.channels == 3 {
-            work = encode::to_gray(&work);
+            work = Cow::Owned(encode::to_gray(&work));
         }
+        let work = work.as_ref();
         // Keep the original colour space object (ICC profiles included) whenever
         // the channel count is unchanged; resampling does not alter colour semantics.
         let work_cs = if work.channels == img.channels {
@@ -153,19 +176,19 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
             device_cs(work.cs)
         };
         // Gray/downsampled Flate candidates for flat content.
-        let wstats = classify::stats(&work);
-        if wstats.kind == Kind::Palette && (scaled || work.channels != img.channels) {
-            if let Some(c) = encode::indexed(&work, ctx.effort, work_cs.clone()) {
-                let s = reference.gate(&work);
-                if s >= opts.min_ssim {
+        let reshaped = scaled || work.channels != img.channels;
+        let wstats = if reshaped {
+            classify::stats(work)
+        } else {
+            stats.clone()
+        };
+        if wstats.kind == Kind::Palette && reshaped {
+            let s = reference.gate(work);
+            if s >= opts.min_ssim {
+                if let Some(c) = encode::indexed(work, ctx.effort, work_cs.clone()) {
                     cands.push((lossy_of(c, work.clone()), Some(s)));
                 }
-            }
-        }
-        if (scaled || work.channels != img.channels) && wstats.kind == Kind::Palette {
-            for c in encode::flate(&work, ctx.effort, Some(work_cs.clone())) {
-                let s = reference.gate(&work);
-                if s >= opts.min_ssim {
+                for c in encode::flate(work, ctx.effort, Some(work_cs.clone())) {
                     cands.push((lossy_of(c, work.clone()), Some(s)));
                 }
             }
@@ -178,41 +201,41 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
                 .map(|&v| if v >= 128 { 255 } else { 0 })
                 .collect();
             let bw = RawImage {
-                data: bits.clone(),
+                data: bits,
                 ..work.clone()
             };
             let s = reference.gate(&bw);
             if s >= opts.min_ssim {
+                let bits = &bw.data;
                 cands.push((
                     lossy_of(
-                        encode::bilevel_flate(&bits, work.width, work.height, ctx.effort, false),
+                        encode::bilevel_flate(bits, work.width, work.height, ctx.effort, false),
                         bw.clone(),
                     ),
                     Some(s),
                 ));
-                if let Some(c) = encode::ccitt_g4(&bits, work.width, work.height, false) {
+                if let Some(c) = encode::ccitt_g4(bits, work.width, work.height, false) {
                     cands.push((lossy_of(c, bw.clone()), Some(s)));
                 }
-                if let Some(c) = encode::jbig2(&bits, work.width, work.height, false) {
-                    cands.push((lossy_of(c, bw), Some(s)));
+                if let Some(c) = encode::jbig2(bits, work.width, work.height, false) {
+                    cands.push((lossy_of(c, bw.clone()), Some(s)));
                 }
             }
         }
         // JPEG quality search, 4:2:0 first (cheaper), 4:4:4 as fallback.
         if work.channels != 4 {
+            // Finer than the source at the source's own resolution only adds bytes.
+            let ceiling = if scaled || work.channels != img.channels {
+                None
+            } else {
+                ctx.source_quality
+            };
             let mut over_budget = false;
             for sub in [true, false] {
                 if sub && work.channels == 1 {
                     continue;
                 }
-                match jpeg_search(
-                    &work,
-                    &reference,
-                    opts,
-                    sub,
-                    work_cs.clone(),
-                    ctx.size_budget,
-                ) {
+                match jpeg_search(work, &reference, opts, sub, work_cs.clone(), ctx, ceiling) {
                     Search::Found(c, s) => {
                         best_ssim = Some(best_ssim.map_or(s, |b: f64| b.max(s)));
                         cands.push((c, Some(s)));
@@ -233,25 +256,39 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
             }
             // Downsampling might have been what killed quality: retry at full size.
             if scaled && !over_budget && cands.iter().all(|(c, _)| !c.lossy) {
-                let full = if stats.is_gray && img.channels == 3 {
-                    encode::to_gray(img)
+                let full: Cow<RawImage> = if stats.is_gray && img.channels == 3 {
+                    Cow::Owned(encode::to_gray(img))
                 } else {
-                    img.clone()
+                    Cow::Borrowed(img)
                 };
-                if let Search::Found(c, s) = jpeg_search(
-                    &full,
-                    &reference,
-                    opts,
-                    true,
-                    if full.channels == img.channels {
-                        orig_cs.clone()
-                    } else {
-                        device_cs(full.cs)
-                    },
-                    ctx.size_budget,
-                ) {
+                let cs = if full.channels == img.channels {
+                    orig_cs.clone()
+                } else {
+                    device_cs(full.cs)
+                };
+                let ceiling = (full.channels == img.channels)
+                    .then_some(ctx.source_quality)
+                    .flatten();
+                if let Search::Found(c, s) =
+                    jpeg_search(&full, &reference, opts, true, cs, ctx, ceiling)
+                {
                     cands.push((c, Some(s)));
                 }
+            }
+        }
+    }
+    // Exact Flate of continuous tone, last and only if it can win: a photo
+    // deflates to ~half its raw size, a JPEG of it to a tenth.
+    if exact_flate && stats.kind == Kind::Continuous {
+        let best_lossy = cands
+            .iter()
+            .filter(|(c, _)| c.lossy)
+            .map(|(c, _)| c.len())
+            .min();
+        let hopeless = best_lossy.is_some_and(|l| flate_estimate(img) > 2 * l);
+        if !hopeless {
+            for c in encode::flate(img, ctx.effort, None) {
+                cands.push((c, None));
             }
         }
     }
@@ -292,6 +329,28 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
         stats,
         action,
     })
+}
+
+/// Size a PNG-predicted Flate of `img` would have, from one band of 16 rows
+/// in every 8 at the probe level (level 1 is no estimate: on flat graphics
+/// it comes out several times larger than level 9).
+fn flate_estimate(img: &RawImage) -> usize {
+    let row = img.width as usize * img.channels as usize;
+    let h = img.height as usize;
+    if row == 0 || h == 0 {
+        return 0;
+    }
+    let mut sample = Vec::new();
+    let mut rows = 0usize;
+    let mut y = 0;
+    while y < h {
+        let n = 16.min(h - y);
+        sample.extend_from_slice(&img.data[y * row..(y + n) * row]);
+        rows += n;
+        y += 128;
+    }
+    let predicted = encode::png_predict(&sample, img.width as usize, img.channels as usize);
+    crate::deflate::zlib(&predicted, Effort::probe()).len() * h / rows.max(1)
 }
 
 fn lossy_of(mut c: Encoded, decoded: RawImage) -> Encoded {
@@ -357,8 +416,6 @@ impl Reference {
     }
 }
 
-/// Lowest JPEG quality that still satisfies `min_ssim`, by binary search
-/// (SSIM is monotone enough in quality for this to be sound).
 // Vive un instante en la pila y se consume enseguida; meterlo en Box no gana nada.
 #[allow(clippy::large_enum_variant)]
 enum Search {
@@ -367,32 +424,77 @@ enum Search {
     Failed,
 }
 
+/// One JPEG of the search, encoded, decoded back and gated.
+fn probe(
+    work: &RawImage,
+    reference: &Reference,
+    q: u8,
+    sub420: bool,
+    cs: &Object,
+) -> Option<(Encoded, f64)> {
+    let mut e = encode::jpeg(work, q, sub420, cs.clone())?;
+    let s = reference.gate(e.decoded.as_ref()?);
+    e.decoded = None;
+    Some((e, s))
+}
+
+/// Next quality to try inside the bracket `lo` (fails, SSIM `s_lo`) ..
+/// `hi` (passes, `s_hi`): where the chord between the two crosses the
+/// target, kept one step inside the ends. SSIM rises with quality in a
+/// concave curve, so the chord lands at or above the answer and the search
+/// closes from above; after two moves of the same end it bisects instead
+/// (Illinois rule), which bounds the worst case at the bisection's.
+pub(crate) fn next_quality(lo: u8, s_lo: f64, hi: u8, s_hi: f64, target: f64, bisect: bool) -> u8 {
+    let q = if bisect || s_hi <= s_lo {
+        (lo as f64 + hi as f64) / 2.0
+    } else {
+        let t = ((target - s_lo) / (s_hi - s_lo)).clamp(0.0, 1.0);
+        lo as f64 + t * (hi as f64 - lo as f64)
+    };
+    (q.round() as u8).clamp(lo + 1, hi - 1)
+}
+
+/// Lowest JPEG quality that still satisfies `min_ssim` (SSIM is monotone
+/// enough in quality for a bracketing search to be sound).
 fn jpeg_search(
     work: &RawImage,
     reference: &Reference,
     opts: &Options,
     sub420: bool,
     cs: Object,
-    budget: Option<usize>,
+    ctx: &RaceContext,
+    ceiling: Option<u8>,
 ) -> Search {
     let t0 = std::time::Instant::now();
-    let mut steps = 1u32;
-    let (mut lo, mut hi) = (
-        opts.jpeg_min_quality.min(opts.jpeg_max_quality),
-        opts.jpeg_max_quality,
-    );
+    let budget = ctx.size_budget;
+    let target = opts.min_ssim;
+    let lo = opts.jpeg_min_quality.min(opts.jpeg_max_quality);
+    let mut hi = opts.jpeg_max_quality;
+    if let Some(c) = ceiling {
+        hi = hi.min(c.saturating_add(3)).max(lo);
+    }
     // Probe the floor first: the lowest quality is the smallest JPEG we can
     // make. If it passes the gate it is the answer; if it is already larger
-    // than the budget, no higher quality can win either.
-    let floor = match encode::jpeg(work, lo, sub420, cs.clone()) {
-        Some(e) => e,
-        None => return Search::Failed,
+    // than the budget, no higher quality can win either. With idle cores the
+    // ceiling is encoded at the same time (it is needed whenever the floor
+    // fails, which is the common case).
+    let (floor, top) = if ctx.spare_threads && budget.is_none() && hi > lo {
+        let (f, t) = rayon::join(
+            || probe(work, reference, lo, sub420, &cs),
+            || probe(work, reference, hi, sub420, &cs),
+        );
+        (f, Some(t))
+    } else {
+        (probe(work, reference, lo, sub420, &cs), None)
     };
+    let Some((floor, s_floor)) = floor else {
+        return Search::Failed;
+    };
+    let label = if sub420 { "420" } else { "444" };
     if let Some(b) = budget {
         if floor.len() >= b {
             log::debug!(
-                "  jpeg-{} {}x{}: floor {}B ≥ budget {}B, skipped",
-                if sub420 { "420" } else { "444" },
+                "  jpeg-{label} {}x{}: floor {}B ≥ budget {}B, skipped",
                 work.width,
                 work.height,
                 floor.len(),
@@ -401,71 +503,82 @@ fn jpeg_search(
             return Search::OverBudget;
         }
     }
-    let s_floor = match floor.decoded.as_ref() {
-        Some(d) => reference.gate(d),
-        None => return Search::Failed,
-    };
-    if s_floor >= opts.min_ssim {
+    if s_floor >= target || hi <= lo {
         log::debug!(
-            "  jpeg-{} {}x{}: floor q{} passes, 1 step",
-            if sub420 { "420" } else { "444" },
+            "  jpeg-{label} {}x{}: floor q{lo} {}, 1 step",
             work.width,
             work.height,
-            lo
+            if s_floor >= target { "passes" } else { "fails" }
         );
-        let mut c = floor;
-        c.decoded = None;
-        return Search::Found(c, s_floor);
+        return if s_floor >= target {
+            Search::Found(floor, s_floor)
+        } else {
+            Search::Failed
+        };
     }
     // Then the ceiling; if even that fails, bail early.
-    let top = match encode::jpeg(work, hi, sub420, cs.clone()) {
-        Some(e) => e,
-        None => return Search::Failed,
+    let top = match top {
+        Some(t) => t,
+        None => probe(work, reference, hi, sub420, &cs),
     };
-    steps += 1;
-    let s = match top.decoded.as_ref() {
-        Some(d) => reference.gate(d),
-        None => return Search::Failed,
+    let Some((top, s_top)) = top else {
+        return Search::Failed;
     };
-    if s < opts.min_ssim {
+    if s_top < target {
         return Search::Failed;
     }
-    let mut best: Option<(Encoded, f64)> = Some((top, s));
+    let mut steps = 2u32;
+    let (mut lo, mut s_lo) = (lo, s_floor);
+    let (mut best, mut s_hi) = (top, s_top);
     let step = opts.jpeg_quality_step.max(1);
-    while lo + step <= hi {
-        let mid = (lo + hi) / 2;
-        if mid == hi {
+    let mut same_end = 0u8;
+    let mut last_moved_hi: Option<bool> = None;
+    while hi - lo > step {
+        let mid = next_quality(lo, s_lo, hi, s_hi, target, same_end >= 2);
+        let Some((c, s)) = probe(work, reference, mid, sub420, &cs) else {
             break;
-        }
-        let c = match encode::jpeg(work, mid, sub420, cs.clone()) {
-            Some(e) => e,
-            None => break,
         };
         steps += 1;
-        let s = match c.decoded.as_ref() {
-            Some(d) => reference.gate(d),
-            None => break,
-        };
-        if s >= opts.min_ssim {
-            hi = mid;
-            best = Some((c, s));
+        let moved_hi = s >= target;
+        same_end = if last_moved_hi == Some(moved_hi) {
+            same_end + 1
         } else {
-            lo = mid + 1;
+            1
+        };
+        last_moved_hi = Some(moved_hi);
+        if moved_hi {
+            hi = mid;
+            s_hi = s;
+            best = c;
+        } else {
+            lo = mid;
+            s_lo = s;
         }
     }
     log::debug!(
-        "  jpeg-{} {}x{}: {} steps, {} ms",
-        if sub420 { "420" } else { "444" },
+        "  jpeg-{label} {}x{}: {steps} steps → q{hi}, {} ms",
         work.width,
         work.height,
-        steps,
         t0.elapsed().as_millis()
     );
-    match best {
-        Some((mut c, s)) => {
-            c.decoded = None;
-            Search::Found(c, s)
-        }
-        None => Search::Failed,
+    Search::Found(best, s_hi)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_siguiente_calidad_cae_dentro_del_intervalo() {
+        // La cuerda corta el objetivo a un cuarto del intervalo.
+        assert_eq!(next_quality(35, 0.90, 95, 0.98, 0.92, false), 50);
+        // Cerca de un extremo, y pegada: se queda un paso dentro.
+        assert_eq!(next_quality(35, 0.969, 95, 0.99, 0.97, false), 38);
+        assert_eq!(next_quality(35, 0.9699, 95, 0.99, 0.97, false), 36);
+        assert_eq!(next_quality(35, 0.90, 95, 0.9701, 0.97, false), 94);
+        // Con la regla de Illinois, la mitad.
+        assert_eq!(next_quality(35, 0.90, 95, 0.98, 0.92, true), 65);
+        // Curva plana (no deberia pasar): biseccion, no division por cero.
+        assert_eq!(next_quality(40, 0.97, 60, 0.97, 0.97, false), 50);
     }
 }

@@ -110,6 +110,52 @@ pub const IR_A_PAGINA: &str = "ir_a_pagina";
 pub const TEMPORIZADOR: &str = "poner_temporizador";
 /// La que trae todas las demas a la vuelta siguiente.
 pub const MAS_ACCIONES: &str = "mas_acciones";
+/// «¿Ya lo hiciste?», «¿qué hiciste?» (Android `BitacoraDelAgente.LO_HECHO`).
+pub const LO_HECHO: &str = "lo_que_hice";
+
+/// **Las que solo leen**: si salen bien no cambian nada (no van a la
+/// bitácora).
+pub const SOLO_LEEN: &[&str] = &[
+    BUSCAR,
+    VENTANAS,
+    VER_PANTALLA,
+    ACERCAR,
+    CUADRANTES,
+    LO_HECHO,
+    MAS_ACCIONES,
+    "consultar_tareas",
+    "consultar_horario",
+    "leer_documento",
+    "buscar_en_documento",
+    "localizar_en_documento",
+    "texto_acotado",
+    "texto_con_estructura",
+    "buscar_en_mis_cosas",
+    "buscar_en_otros_documentos",
+    "buscar_lecciones",
+    "mapa_de_la_app",
+    "arbol_de_la_pantalla",
+    "estado_de_la_cuenta",
+    "leer_excel",
+];
+
+/// **Lo que no se ve en pantalla** (o cuyo resultado es lo que se queria
+/// saber): tras ellas la respuesta del modelo se deja como esta (Android
+/// `Planificador.NO_SE_VEN`, [`crate::respuesta_corta`]).
+pub fn no_se_ve(accion: &str) -> bool {
+    // Lo de los conectores: su resultado es lo que se queria saber (Android
+    // `Planificador.noSeVe`).
+    crate::conectores::es_de_conector(accion)
+        || SOLO_LEEN.contains(&accion)
+        || [
+            TEMPORIZADOR,
+            "delegar_al_chat",
+            "traducir_pagina",
+            "navegar_web",
+            "transcribir_audio",
+        ]
+        .contains(&accion)
+}
 // Mirar con precision (Android `f581008e`, [`crate::vista_precisa`]).
 pub const VER_PANTALLA: &str = "ver_pantalla";
 pub const ACERCAR: &str = "acercar";
@@ -178,7 +224,8 @@ pub const ACCIONES: &[Accion] = &[
         ABRIR_DOCUMENTO,
         "Abre un archivo de los chats (PDF, Word, Excel, plano, foto…) por su nombre tal como lo dice el usuario, sin la ruta: «el PDF Presupuesto», «el plano del primer piso». Con pagina o buscar, lo abre en esa página o buscando ese texto. Si hay varios que encajan te dice cuáles: pregúntale cuál.",
         r#"{"type":"object","properties":{"nombre":{"type":"string","description":"el nombre o lo que trata, como lo dijo"},"tipo":{"type":"string","enum":["pdf","excel","word","presentacion","plano","foto","audio","video"],"description":"si dice el tipo"},"pagina":{"type":"integer","description":"página, desde 1"},"buscar":{"type":"string","description":"texto que buscar dentro"}},"required":["nombre"]}"#,
-        Some(f::CHATS),
+        // Abrir un documento es de los visores (Android `Disponible.VISORES`).
+        Some(f::VISORES),
     ),
     propia(
         ABRIR_CHAT,
@@ -231,6 +278,12 @@ pub const ACCIONES: &[Accion] = &[
         "Lleva el documento abierto delante (o el que diga) a una página o a un texto.",
         r#"{"type":"object","properties":{"pagina":{"type":"integer","description":"página, desde 1"},"buscar":{"type":"string","description":"texto que buscar"},"documento":{"type":"string","description":"cuál, si no es el de delante"}}}"#,
         Some(f::VISORES),
+    ),
+    propia(
+        LO_HECHO,
+        "Dice la verdad de lo que hiciste en esta sesión (qué pidió, qué se hizo, si salió bien, cuándo y dónde): para «¿ya lo hiciste?», «¿lo pusiste?», «¿qué hiciste?». Solo lee.",
+        r#"{"type":"object","properties":{"que":{"type":"string","enum":["ultimo","todo"],"description":"ultimo: lo del último pedido; todo: lo último hecho"},"idioma":{"type":"string","enum":["es","en"],"description":"el del usuario"}}}"#,
+        None,
     ),
     propia(
         TEMPORIZADOR,
@@ -662,6 +715,24 @@ pub fn de_la_vuelta(app: &dyn App, pedido: &str, todas: bool) -> Vec<Herramienta
             v.push(h);
         } else {
             fuera.push(a.nombre);
+        }
+    }
+    // **Los conectores** (Android `751dab1a`): sus herramientas encendidas;
+    // con mas de `MAX_A_LA_VISTA`, detras de «mas_acciones».
+    let mut fuera: Vec<String> = fuera.into_iter().map(str::to_string).collect();
+    if app.ve(crate::conectores::acciones::FUNCION) {
+        let de_conectores = app.conectores();
+        if !todas && de_conectores.len() > crate::conectores::acciones::MAX_A_LA_VISTA {
+            let mut nombres: Vec<String> =
+                de_conectores.iter().map(|a| a.conector.clone()).collect();
+            nombres.dedup();
+            fuera.push(format!(
+                "las {} de los conectores (mcp_…: {})",
+                de_conectores.len(),
+                nombres.join(", ")
+            ));
+        } else {
+            v.extend(de_conectores.iter().map(|a| a.para_el_modelo()));
         }
     }
     if !fuera.is_empty() {

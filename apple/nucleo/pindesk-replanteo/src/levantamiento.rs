@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use crate::cuentas;
 use crate::json::comparar_como_kotlin;
 use crate::puntos::Punto;
+use crate::radiacion::{self, Estacion};
 
 /// **Un punto tomado en campo.** Las coordenadas van en texto (con punto
 /// decimal), como se escribieron o con los decimales con que se calcularon.
@@ -206,15 +207,8 @@ pub enum Vertical {
     Elevacion,
 }
 
-/// Lo calculado de una medicion.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Medido {
-    pub norte: f64,
-    pub este: f64,
-    pub cota: Option<f64>,
-    pub azimut: f64,
-    pub horizontal: f64,
-}
+/// Lo calculado de una medicion: lo radiado ([`crate::radiacion::Radiado`]).
+pub use crate::radiacion::Radiado as Medido;
 
 /// Lo que se midio en la estacion.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -245,53 +239,76 @@ impl Medicion {
 
 /// **Del angulo y la distancia a las coordenadas**, con la estacion en
 /// `estacion` orientada a `atras` (a 0°00'00"; sin el, el angulo es el
-/// azimut):
-///
-/// - azimut = azimut al punto atras + angulo horizontal;
-/// - DH = la dada o, inclinada, `DI·sen(cenital)`;
-/// - desnivel = `DI·cos(cenital)` (o `DH / tan(cenital)`) + altura de
-///   instrumento − altura de prisma;
-/// - N = Nₑ + DH·cos(az), E = Eₑ + DH·sen(az), Z = Zₑ + desnivel.
+/// azimut). Es [`polar_orientado`] con el azimut al punto atras y la
+/// lectura a cero.
 ///
 /// `None` si falta algo para la DH (inclinada sin angulo vertical).
 pub fn polar(estacion: &Punto, atras: Option<&Punto>, m: &Medicion) -> Option<Medido> {
-    let cenital = m.vertical.map(|v| match m.tipo_vertical {
-        Vertical::Cenital => v,
-        Vertical::Elevacion => 90.0 - v,
-    });
-    let dh = match m.tipo {
-        Distancia::Horizontal => m.distancia,
-        Distancia::Inclinada => m.distancia * cenital?.to_radians().sin(),
-    };
-    let dv = match cenital {
-        None => None,
-        Some(c) => Some(match m.tipo {
-            Distancia::Inclinada => m.distancia * c.to_radians().cos(),
-            Distancia::Horizontal => {
-                let t = c.to_radians().tan();
-                if t.abs() < 1e-12 {
-                    return None;
-                }
-                dh / t
-            }
-        }),
+    let est = Estacion {
+        este: estacion.este,
+        norte: estacion.norte,
+        cota: estacion.cota,
+        altura_instrumento: m.altura_instrumento,
     };
     let referencia = atras
         .filter(|a| cuentas::distancia(estacion, a) > 0.0)
         .map(|a| cuentas::azimut_entre(estacion, a))
         .unwrap_or(0.0);
-    let az = cuentas::normal(referencia + m.angulo_horizontal);
-    let a = az.to_radians();
-    let z = estacion
-        .cota
-        .and_then(|ze| dv.map(|d| ze + d + m.altura_instrumento - m.altura_prisma));
-    Some(Medido {
-        norte: estacion.norte + dh * a.cos(),
-        este: estacion.este + dh * a.sin(),
-        cota: z,
-        azimut: az,
-        horizontal: dh,
-    })
+    polar_orientado(&est, referencia, 0.0, m)
+}
+
+/// **La medicion desde una estacion orientada** a una referencia de azimut
+/// `azimut_referencia` leida a `lectura_referencia` (Android 0.257,
+/// `Radiacion.kt`; la altura de instrumento es la de `estacion`):
+///
+/// - azimut = azimut de la referencia + angulo horizontal − lectura;
+/// - DH = la dada o, inclinada, `DI·sen(cenital)`;
+/// - desnivel = `DI·cos(cenital)` (o `DH / tan(cenital)`) + altura de
+///   instrumento − altura de prisma;
+/// - N = Nₑ + DH·cos(az), E = Eₑ + DH·sen(az), Z = Zₑ + desnivel.
+///
+/// Las cuentas son las de [`radiacion::radiar`] y
+/// [`radiacion::radiar_horizontal`]. `None` si falta algo para la DH.
+pub fn polar_orientado(
+    estacion: &Estacion,
+    azimut_referencia: f64,
+    lectura_referencia: f64,
+    m: &Medicion,
+) -> Option<Medido> {
+    let cenital = m.vertical.map(|v| match m.tipo_vertical {
+        Vertical::Cenital => v,
+        Vertical::Elevacion => 90.0 - v,
+    });
+    match m.tipo {
+        Distancia::Inclinada => Some(radiacion::radiar(
+            estacion,
+            azimut_referencia,
+            lectura_referencia,
+            m.angulo_horizontal,
+            cenital?,
+            m.distancia,
+            m.altura_prisma,
+        )),
+        Distancia::Horizontal => {
+            let dv = match cenital {
+                None => None,
+                Some(c) => {
+                    let t = c.to_radians().tan();
+                    if t.abs() < 1e-12 {
+                        return None;
+                    }
+                    Some(m.distancia / t)
+                }
+            };
+            Some(radiacion::radiar_horizontal(
+                estacion,
+                azimut_referencia + m.angulo_horizontal - lectura_referencia,
+                m.distancia,
+                dv,
+                m.altura_prisma,
+            ))
+        }
+    }
 }
 
 /// Lo que se separo lo tomado del diseño (tomado − diseño).

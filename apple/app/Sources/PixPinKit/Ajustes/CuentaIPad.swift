@@ -185,6 +185,31 @@ final class CuentaDePinDesk: ObservableObject {
         refrescar()
     }
 
+    /// **«Borrar mi cuenta»** (Windows 93f5dd00, Mac bb56b03): lo que se
+    /// borra en el servidor, lo que se queda en este aparato y la palabra que
+    /// hay que escribir para confirmarlo.
+    func borrarCuenta() {
+        let palabra = Lengua.t("cuenta-borrar-palabra")
+        let texto = Lengua.t("cuenta-borrar-servidor") + "\n\n"
+            + Lengua.t("cuenta-borrar-equipo").replacingOccurrences(of: "PC", with: esteAparato) + "\n\n"
+            + Lengua.t("cuenta-borrar-escribe", ["palabra": palabra])
+        guard let arriba = ArribaUIKit.controladorDeArriba() else { return }
+        let a = UIAlertController(title: Lengua.t("cuenta-borrar-titulo"), message: texto, preferredStyle: .alert)
+        a.addTextField { $0.autocapitalizationType = .none }
+        a.addAction(UIAlertAction(title: Lengua.t("cuenta-borrar-cancelar"), style: .cancel))
+        a.addAction(UIAlertAction(title: Lengua.t("cuenta-borrar-confirmar"), style: .destructive) { [weak self, weak a] _ in
+            let escrito = a?.textFields?.first?.text ?? ""
+            MainActor.assumeIsolated {
+                Task {
+                    let dicho = await Task.detached { cuentaBorrar(escrito: escrito, textos: Lengua.catalogo) }.value
+                    self?.mensaje = dicho
+                    self?.refrescar()
+                }
+            }
+        })
+        arriba.present(a, animated: true)
+    }
+
     func paginaPro() {
         let idioma = String(Lengua.locale.identifier.prefix(2))
         if let s = cuentaPaginaPro(idioma: idioma), let u = URL(string: s) { UIApplication.shared.open(u) }
@@ -236,6 +261,10 @@ struct SeccionCuenta: View {
                     Button(Lengua.t("ajustes2-cuenta-salir"), role: .destructive) { c.salir() }
                 }
                 .buttonStyle(.bordered)
+                // «Borrar mi cuenta» (Windows 93f5dd00): lo que se borra en el
+                // servidor, lo que se queda aqui y la palabra que escribir.
+                Button(Lengua.t("cuenta-borrar-boton"), role: .destructive) { c.borrarCuenta() }
+                    .font(.caption)
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {

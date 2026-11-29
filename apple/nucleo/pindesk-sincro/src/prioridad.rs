@@ -55,7 +55,7 @@ pub fn nivel_de(rel: &str) -> Nivel {
     let ext = sin_gz.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
     if PESADOS.contains(&ext) {
         Nivel::Pesado
-    } else if nombre.ends_with(".excalidraw.gz")
+    } else if crate::formato_lienzo::es_del_almacen(&nombre)
         || nombre.ends_with(".croquis.gz")
         || rel.starts_with("tablas/")
         || rel.starts_with("notas/")

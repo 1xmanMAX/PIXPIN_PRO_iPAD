@@ -243,7 +243,13 @@ impl From<Mensaje> for MensajeChat {
             } else {
                 m.resumen()
             },
-            codigo_chat: m.codigo_chat(),
+            // El codigo del aparato siempre corto (Windows e2ae8204): un id
+            // largo en `aparato` se ensena con sus cuatro signos.
+            codigo_chat: pindesk_proyecto::codigos::de_chat(
+                m.numero,
+                m.aparato.as_deref().map(pindesk_proyecto::codigos::aparato_visible).as_deref(),
+                m.letra.as_deref(),
+            ),
             duracion_ms: m.duracion_ms,
             transcripcion: m.transcripcion,
             picos,
@@ -651,6 +657,56 @@ impl Nucleo {
             indice.guardar(raiz)?;
         }
         Ok(quitados.len() as u32)
+    }
+}
+
+/// **Lo que se borra con unos mensajes** que llevan contenedores (Windows
+/// e1059c25, Android 0.246): una clase o un cuaderno se van con todo lo que
+/// contienen. Sin contenedores, `cuantos` es 0 y se borra como siempre.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlanDeBorrar {
+    /// El nombre del contenedor, para la pregunta.
+    pub nombre: String,
+    /// Cuantos elementos se van ademas de lo elegido.
+    pub cuantos: u32,
+    pub hay_fotos: bool,
+    /// Todo lo que se borra (con o sin las fotos de dentro).
+    pub todo: Vec<String>,
+    pub sin_fotos: Vec<String>,
+    /// Las fotos de dentro (las que se sueltan si se conservan).
+    pub fotos: Vec<String>,
+}
+
+#[uniffi::export]
+impl Nucleo {
+    /// **El plan de borrar** `ids` del chat (`contenedores::plan`).
+    pub fn plan_de_borrar(&self, chat: String, ids: Vec<String>) -> Result<PlanDeBorrar, ErrorNucleo> {
+        use pindesk_proyecto::contenedores;
+        validar_chat(&chat)?;
+        let carpeta = almacen::carpeta(self.ruta(), &chat);
+        let todos = cuaderno::Cuaderno::leer_de(&carpeta).unwrap_or_default().mensajes;
+        let elegidos: Vec<Mensaje> = todos.iter().filter(|m| ids.contains(&m.id)).cloned().collect();
+        let p = contenedores::plan(&elegidos, &todos);
+        let de = |v: Vec<&Mensaje>| v.into_iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+        Ok(PlanDeBorrar {
+            nombre: p.nombre.clone(),
+            cuantos: p.cuantos() as u32,
+            hay_fotos: !p.fotos().is_empty(),
+            todo: de(p.a_borrar(false)),
+            sin_fotos: de(p.a_borrar(true)),
+            fotos: de(p.fotos()),
+        })
+    }
+
+    /// Suelta de su clase las fotos `ids` (al conservarlas en el chat).
+    pub fn soltar_fotos_de_la_clase(&self, chat: String, ids: Vec<String>) -> Result<(), ErrorNucleo> {
+        validar_chat(&chat)?;
+        let carpeta = almacen::carpeta(self.ruta(), &chat);
+        for id in ids {
+            cuaderno::cambiar(&carpeta, &id, pindesk_proyecto::contenedores::soltar_de_la_grabacion)?;
+        }
+        self.cache_tomada().quitar(&carpeta.join("guardados.jsonl"));
+        Ok(())
     }
 }
 

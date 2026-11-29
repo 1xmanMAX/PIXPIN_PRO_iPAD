@@ -1,0 +1,29 @@
+[package]
+name = "eco-de-voz"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+description = "Cancelador de eco acustico propio con senal de referencia (filtro adaptativo por bloques en frecuencia, retardo, supresor de eco residual, ruido y AGC) para el modo de voz"
+
+# Sin dependencias en el núcleo: sirve igual en Android (dentro de libpixpincad.so, por JNI) y en el PC con Windows.
+[dependencies]
+jni = { version = "0.21", default-features = false, optional = true }
+
+[features]
+# El puente JNI de la app de Android (`com.forge.pixpin.audio.EcoNativo`).
+jni = ["dep:jni"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+
+[profile.test]
+opt-level = 2
+overflow-checks = true
+
+[workspace]

@@ -1,0 +1,72 @@
+{
+  "chats": {
+    "pantalla": "chats", "titulo": "Lista de chats",
+    "texto": "Mensajes guardados · Obra Los Olivos (hoy 9:12: «Plano planta baja.dwg») · Reforma Cocina Marta (ayer: «Medidas de la encimera») · Tesis Hidrología (lunes) · Proveedores (3 sin leer) · Familia"
+  },
+  "chat": {
+    "pantalla": "chat", "titulo": "Chat «Obra Los Olivos»",
+    "texto": "Obra Los Olivos. Hoy. 9:12 Plano planta baja.dwg (2,1 MB). 9:20 Nota: Llamar al arquitecto Benavides el jueves por lo del forjado. 9:41 Contrato de obra Los Olivos.pdf (18 páginas). 10:05 Nota de voz, 0:47. 10:30 Presupuesto estructura.xlsx. 11:02 Informe geotécnico Kessler.pdf (fijado)."
+  },
+  "guardados": {
+    "pantalla": "guardados", "titulo": "Mensajes guardados",
+    "texto": "Mensajes guardados. Notas de Kubernetes.md. Enlace: normativa de accesibilidad. Foto: pizarra de la reunión. Nota: comprar tornillos de 6 por 40."
+  },
+  "tareas": {
+    "pantalla": "tareas", "titulo": "Tareas",
+    "texto": "Tareas. Pendientes (4): Comprar cemento · Enviar presupuesto a Marta (hoy 17:00) · Revisar plano de instalaciones · Llamar al aparejador (mañana 9:00). Hechas (2): Pedir licencia de obra · Medir la cocina."
+  },
+  "horario": {
+    "pantalla": "horario", "titulo": "Horario",
+    "texto": "Horario de la semana. Lunes: 9:00 Estructuras II (aula 204), 11:30 Hidrología (aula 12). Martes: 10:00 Visita de obra Los Olivos. Miércoles: 9:00 Estructuras II (aula 204), 16:00 Tutoría de tesis. Jueves: 12:00 Reunión con proveedores. Viernes: libre."
+  },
+  "ajustes": {
+    "pantalla": "ajustes", "titulo": "Ajustes",
+    "texto": "Ajustes. Aspecto: tema oscuro, color del tema azul. Asistente: motor Claude, calidad Automática, voz del agente activada, idioma de la voz español. Sincronización: activada, última hace 4 minutos. Almacenamiento: 1,2 GB de 5 GB."
+  },
+  "pdf": {
+    "pantalla": "pdf", "titulo": "Documento «Contrato de obra Los Olivos.pdf»",
+    "texto": "Página 3 de 18.\nCLÁUSULA QUINTA. PLAZO DE EJECUCIÓN. El plazo de ejecución de las obras es de catorce (14) meses desde la firma del acta de replanteo. CLÁUSULA SEXTA. PENALIZACIONES. Por cada día natural de retraso se aplicará una penalización del 0,5 por mil del precio del contrato, con un máximo del 10 %. CLÁUSULA SÉPTIMA. PRECIO. El precio cerrado de la obra es de 482.300 euros, IVA no incluido, que se abonará mediante certificaciones mensuales con una retención del 5 % en garantía.",
+    "acciones": [
+      {"id": "ir_a_pagina", "descripcion": "Lleva el documento a una página.", "parametros": {"pagina": "integer"}, "obligatorios": ["pagina"], "resultado": "Página {pagina} de 18."},
+      {"id": "pasar_pagina", "descripcion": "Pasa a la página siguiente o a la anterior.", "parametros": {"hacia": "string"}, "obligatorios": ["hacia"], "resultado": "Página {hacia}."},
+      {"id": "buscar_en_documento", "descripcion": "Busca una palabra o frase en este documento, lleva a la primera vez que sale, la resalta y dice cuántas veces sale.", "parametros": {"consulta": "string", "desde_la_actual": "boolean"}, "obligatorios": ["consulta"], "resultado": "«{consulta}» sale 4 veces; la primera, en la página 3 (resaltada)."},
+      {"id": "siguiente_resultado", "descripcion": "Va a la siguiente (o a la anterior) vez que sale lo último buscado en este documento.", "parametros": {"hacia": "string"}, "resultado": "Resultado 2 de 4, en la página 7."},
+      {"id": "leer_pagina", "descripcion": "Lee el texto de una página del documento (la que se ve si no se dice).", "parametros": {"pagina": "integer"}, "resultado": "Página {pagina}: CLÁUSULA OCTAVA. GARANTÍAS. El contratista responde de los vicios ocultos durante diez años. La garantía de acabados es de un año desde la recepción."},
+      {"id": "resumir_documento", "descripcion": "Lee este documento entero para resumirlo o contestar sobre él.", "parametros": {"desde": "integer"}, "resultado": "Contrato de obra entre la propiedad y la constructora para un edificio de seis viviendas en Los Olivos: plazo de 14 meses, precio cerrado de 482.300 euros, penalización del 0,5 por mil diario, retención del 5 % y garantía decenal."}
+    ]
+  },
+  "excel": {
+    "pantalla": "excel", "titulo": "Hoja «Presupuesto cocina.xlsx»",
+    "texto": "Hoja «Partidas». A1 Partida · B1 Unidades · C1 Precio · D1 Importe. Fila 2: Muebles bajos · 6 · 310 · 1.860. Fila 3: Muebles altos · 5 · 240 · 1.200. Fila 4: Encimera de cuarzo · 1 · 1.450 · 1.450. Fila 5: Electrodomésticos · 1 · 2.300 · 2.300. Fila 6: Mano de obra · 1 · 1.900 · 1.900. Fila 7: Total · · · 8.710.",
+    "acciones": [
+      {"id": "anadir_hoja", "descripcion": "Añade una hoja nueva al libro.", "parametros": {"nombre": "string"}, "resultado": "Añadida la hoja «{nombre}»."},
+      {"id": "deshacer", "descripcion": "Deshace el último cambio.", "resultado": "Deshecho."}
+    ]
+  },
+  "lienzo": {
+    "pantalla": "lienzo", "titulo": "Lienzo «Croquis del baño»",
+    "texto": "Lienzo «Croquis del baño». 3 hojas; se ve la hoja 1. Texto: «Baño principal, 2,10 por 1,80». Dos rectángulos y una cota de 2,10.",
+    "acciones": [
+      {"id": "insertar_texto", "descripcion": "Inserta un texto en el lienzo.", "parametros": {"texto": "string"}, "obligatorios": ["texto"], "resultado": "Insertado el texto «{texto}»."},
+      {"id": "insertar_tabla", "descripcion": "Inserta una tabla en el lienzo.", "parametros": {"filas": "integer", "columnas": "integer"}, "resultado": "Insertada una tabla de {filas} por {columnas}."},
+      {"id": "anadir_hoja", "descripcion": "Añade una hoja nueva al lienzo.", "resultado": "Añadida la hoja 4."},
+      {"id": "deshacer", "descripcion": "Deshace el último cambio.", "resultado": "Deshecho."},
+      {"id": "borrar_hoja", "descripcion": "Borra la hoja que se ve.", "destructiva": true, "resultado": "Borrada la hoja."}
+    ]
+  },
+  "plano": {
+    "pantalla": "plano", "titulo": "Plano «Plano planta baja.dwg»",
+    "texto": "Plano «Plano planta baja.dwg». Capas: Muros, Carpintería, Cotas, Mobiliario, Instalaciones (apagada). Escala 1:50. Se ve la zona del salón y la cocina.",
+    "acciones": [
+      {"id": "ver_plano_entero", "descripcion": "Encaja el plano entero en la pantalla.", "resultado": "Se ve el plano entero."},
+      {"id": "capa_del_plano", "descripcion": "Enciende o apaga una capa del plano.", "parametros": {"capa": "string", "encender": "boolean"}, "obligatorios": ["capa"], "resultado": "Capa «{capa}» cambiada."}
+    ]
+  },
+  "nota": {"pantalla": "nota", "titulo": "Nota nueva", "texto": "Nota nueva (vacía)."},
+  "documento": {"pantalla": "documento", "titulo": "Documento", "texto": "Documento abierto."},
+  "grabadora": {
+    "pantalla": "grabadora", "titulo": "Grabadora", "texto": "Grabadora. Grabando: 0:42.",
+    "acciones": [{"id": "detener_grabacion", "descripcion": "Detiene la grabación en marcha y la guarda.", "resultado": "Grabación guardada (0:42)."}]
+  },
+  "otra": {"pantalla": "otra", "titulo": "Otra pantalla"}
+}

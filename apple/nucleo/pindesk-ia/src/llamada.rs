@@ -412,9 +412,25 @@ impl LlamadaConIa {
         d.historial.push(Mensaje::usuario(t));
     }
 
-    /// **Era de verdad** lo adelantado: ya no se puede retirar.
-    pub fn confirmar_adelantado(&self) {
-        self.dentro().antes_del_adelanto = None;
+    /// **Era de verdad** lo adelantado: ya no se puede retirar. Con
+    /// `corregido` (Android 0.248, `pindesk_voz::llamada::como_el_dictado`),
+    /// la version corregida de la frase, con el mismo sentido: es la que
+    /// queda en la conversacion (lo que se ve, lo que va al chat al colgar y
+    /// lo que lee el modelo en los turnos siguientes).
+    pub fn confirmar_adelantado(&self, corregido: Option<&str>) {
+        let mut d = self.dentro();
+        let Some((h, t)) = d.antes_del_adelanto.take() else {
+            return;
+        };
+        let Some(c) = corregido.map(str::trim).filter(|c| !c.is_empty()) else {
+            return;
+        };
+        if t < d.turnos.len() && d.turnos[t].del_usuario && d.turnos[t].texto != c {
+            d.turnos[t].texto = c.to_string();
+        }
+        if h < d.historial.len() && d.historial[h].rol == Rol::Usuario {
+            d.historial[h] = Mensaje::usuario(c);
+        }
     }
 
     /// **Fuera lo adelantado**: lo que contestaba se corta sin dejar nada y
@@ -1552,9 +1568,69 @@ mod pruebas {
         assert!(c.conversacion().is_empty());
         // Confirmado, ya no se retira.
         c.oir_adelantado("apunta pan");
-        c.confirmar_adelantado();
+        c.confirmar_adelantado(None);
         c.retirar();
         assert_eq!(c.conversacion().len(), 1);
+    }
+
+    /// Lo del usuario que lee el modelo en la peticion `i` (sin las marcas
+    /// de la llamada).
+    fn leido(m: &MotorGuionado, i: usize) -> Vec<String> {
+        m.recibido.lock().unwrap()[i]
+            .mensajes
+            .iter()
+            .filter(|x| x.rol == Rol::Usuario)
+            .map(Mensaje::texto_entero)
+            .filter(|t| t != CONTESTO && t != SILENCIO)
+            .collect()
+    }
+
+    #[test]
+    fn lo_adelantado_se_suelta_con_el_mismo_sentido_y_queda_la_version_corregida() {
+        // `LlamadaComoElDictadoTest.kt` (Android 0.248).
+        let c = LlamadaConIa::nueva(datos());
+        let m = MotorGuionado::nuevo(vec![
+            Respuesta::de_texto("● Vale."),
+            Respuesta::de_texto("● Vale."),
+        ]);
+        // La pausa con el texto rapido: se pide ya.
+        c.oir_adelantado("eh apunta comprar pan");
+        contestar(&c, &m);
+        // La frase cerrada, con la segunda pasada y el mismo sentido: se
+        // suelta y la conversacion se queda con la corregida.
+        c.confirmar_adelantado(Some("Apunta comprar pan."));
+        let conv = c.conversacion();
+        assert_eq!(
+            conv.iter().rfind(|t| t.del_usuario).unwrap().texto,
+            "Apunta comprar pan."
+        );
+        // El turno siguiente: el modelo lee la version corregida.
+        c.oir("y leche");
+        contestar(&c, &m);
+        let l = leido(&m, 1);
+        assert_eq!(l, ["Apunta comprar pan.", "y leche"], "{l:?}");
+    }
+
+    #[test]
+    fn lo_adelantado_se_tira_si_la_correccion_cambia_el_sentido() {
+        let c = LlamadaConIa::nueva(datos());
+        let m = MotorGuionado::nuevo(vec![
+            Respuesta::de_texto("● Vale."),
+            Respuesta::de_texto("● Vale."),
+        ]);
+        c.oir_adelantado("apunta comprar flan");
+        contestar(&c, &m);
+        c.retirar();
+        c.oir("Apunta comprar pan.");
+        contestar(&c, &m);
+        assert_eq!(leido(&m, 1), ["Apunta comprar pan."]);
+        let del: Vec<String> = c
+            .conversacion()
+            .into_iter()
+            .filter(|t| t.del_usuario)
+            .map(|t| t.texto)
+            .collect();
+        assert_eq!(del, ["Apunta comprar pan."]);
     }
 
     #[test]

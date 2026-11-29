@@ -229,6 +229,23 @@ pub fn es_grabacion(m: &Mensaje) -> bool {
     Carpeta::de_mensaje(m).is_some_and(|c| c.es_grabacion())
 }
 
+/// **Si la grabacion `m` es una reunion** y no una clase (22-nov-2026, la
+/// barra de soltar las separa). No hay un dato que lo diga: se mira su nota
+/// de voz, y es reunion la que lleva lo que solo tiene una reunion (sus
+/// temas, lo apuntado en vivo, los clips de la camara de la presencial).
+/// Una clase a secas, o una grabacion sin su nota, es clase.
+pub fn es_reunion(m: &Mensaje, mensajes: &[Mensaje]) -> bool {
+    let Some(c) = Carpeta::de_mensaje(m).filter(|c| c.es_grabacion() && !c.voz.is_empty()) else {
+        return false;
+    };
+    mensajes.iter().find(|v| v.id == c.voz).is_some_and(|v| {
+        std::iter::once(crate::temas::TEMAS)
+            .chain(crate::acta_viva::CLAVES)
+            .chain(std::iter::once(crate::presencial::CLIPS))
+            .any(|k| v.resto.get(k).is_some_and(|x| !x.is_null()))
+    })
+}
+
 /// **Los `id` de lo que esta dentro de alguna carpeta** de la conversacion
 /// (de paginas o de una grabacion): lo que el chat no ensena suelto, porque
 /// lo representa la tarjeta de su carpeta.
@@ -1041,6 +1058,37 @@ mod pruebas {
         assert!(cambiar_en_disco(&dir, "a", |_| true).unwrap().is_none());
         assert!(cambiar_en_disco(&dir, "nadie", |_| true).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn una_grabacion_es_reunion_si_su_nota_lleva_lo_de_una_reunion() {
+        let c = Carpeta::grabacion("voz", 60_000);
+        let clase = mensaje_de_grabacion("Clase", &c, &sello(1));
+        let voz = Mensaje {
+            id: "voz".into(),
+            clase: Some(Clase::Voz),
+            ..Default::default()
+        };
+        // Una nota a secas: clase.
+        assert!(!es_reunion(&clase, &[voz.clone(), clase.clone()]));
+        // Con sus temas, o con lo apuntado en vivo, o con clips: reunion.
+        for clave in [
+            crate::temas::TEMAS,
+            crate::acta_viva::CLAVES[0],
+            crate::presencial::CLIPS,
+        ] {
+            let mut v = voz.clone();
+            v.resto.insert(clave.into(), serde_json::json!([]));
+            assert!(es_reunion(&clase, &[v, clase.clone()]), "{clave}");
+        }
+        // Casos negativos: sin su nota, un cuaderno de paginas, o algo que
+        // no es carpeta, no son reunion.
+        let mut v = voz.clone();
+        v.resto.insert("temas".into(), serde_json::json!([]));
+        assert!(!es_reunion(&clase, std::slice::from_ref(&clase)));
+        let paginas = mensaje_nuevo("Obra", &sello(2));
+        assert!(!es_reunion(&paginas, &[v.clone(), paginas.clone()]));
+        assert!(!es_reunion(&v, std::slice::from_ref(&v)));
     }
 
     fn sello(n: i64) -> Sello {

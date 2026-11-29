@@ -64,6 +64,11 @@ pub fn write_document(doc: &Document, opts: &WriteOptions) -> Vec<u8> {
         }
     }
 
+    // Objects of a kind next to each other (pages with pages, annotations
+    // with annotations...): deflate's 32 KB window then sees the same keys
+    // and shapes over and over. The xref says where each one went, so the
+    // order inside object streams is free.
+    packable.sort_by_cached_key(|(id, obj)| (kind_key(obj), *id));
     // Object streams: build all chunks, compress them in parallel, then emit.
     let mut next_id = max_id + 1;
     let chunk_size = opts.objstm_chunk.max(1);
@@ -165,6 +170,26 @@ pub fn write_document(doc: &Document, opts: &WriteOptions) -> Vec<u8> {
     write_indirect(&mut out, (xref_id, 0), &Object::Stream(stream));
     write!(out, "startxref\n{}\n%%EOF\n", xref_offset).unwrap();
     out
+}
+
+/// Grouping key for object-stream packing: `/Type`, then `/Subtype`, then
+/// the object's shape (dictionaries by their first key, arrays, the rest).
+fn kind_key(obj: &Object) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let name = |d: &Dictionary, k: &[u8]| {
+        d.get(k)
+            .and_then(Object::as_name)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default()
+    };
+    match obj {
+        Object::Dictionary(d) => (
+            name(d, b"Type"),
+            name(d, b"Subtype"),
+            d.iter().next().map(|(k, _)| k.clone()).unwrap_or_default(),
+        ),
+        Object::Array(_) => (b"~array".to_vec(), Vec::new(), Vec::new()),
+        _ => (b"~other".to_vec(), Vec::new(), Vec::new()),
+    }
 }
 
 enum XrefEntry {

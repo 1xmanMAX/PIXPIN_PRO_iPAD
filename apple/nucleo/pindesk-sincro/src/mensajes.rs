@@ -115,6 +115,33 @@ pub struct Apunte {
     /// El codigo de chat (`47·K7Q2`), si lo tiene.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
+    /// [crate::BORRADOS] (Android 0.245, solo en una marca de borrado y solo
+    /// con quien dice la capacidad) **El testigo**: el resumen de lo que se
+    /// borro. Ver `disco::Marca::visto`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visto: Option<String>,
+    /// Quien lo borro: su id y su nombre de entonces.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aparato: Option<String>,
+    #[serde(rename = "deNombre", skip_serializing_if = "Option::is_none")]
+    pub de_nombre: Option<String>,
+    /// «Borrado para siempre»: fuera tambien de las papeleras.
+    #[serde(skip_serializing_if = "es_falso")]
+    pub fin: bool,
+}
+
+impl Apunte {
+    /// Como lo ve quien no sabe de testigos (un PinDesk de antes): sin los
+    /// campos nuevos (`Apunte.deAntes`).
+    pub fn de_antes(&self) -> Apunte {
+        Apunte {
+            visto: None,
+            aparato: None,
+            de_nombre: None,
+            fin: false,
+            ..self.clone()
+        }
+    }
 }
 
 /// Un archivo del otro lado.
@@ -163,6 +190,47 @@ pub struct LapidaDeChat {
     /// En que aparato se borro.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub aparato: String,
+    /// (Android 0.245, [crate::BORRADOS]; todo opcional) **Que lapida es**,
+    /// igual en todos los aparatos por los que pase: `<aparato>:<cuando>` de
+    /// quien borro. Con ella se reconoce la que el usuario decidio no cumplir.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// El nombre de quien borro y el del proyecto, para decirlo.
+    #[serde(rename = "deNombre", skip_serializing_if = "Option::is_none")]
+    pub de_nombre: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nombre: Option<String>,
+    /// **El testigo**: la huella del proyecto tal como se borro
+    /// (`disco::huella_de_vivos`). Si en otro aparato sale la misma, alli no
+    /// se toco y se borra solo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visto: Option<String>,
+}
+
+/// Unos minutos de holgura para reconocer una lapida de antes (sin `id`)
+/// por su hora, que llega pasada de un reloj a otro.
+const HOLGURA_DE_LAPIDA: i64 = 5 * 60_000;
+
+impl LapidaDeChat {
+    /// **La misma lapida**, haya pasado por donde haya pasado
+    /// (`LapidaDeChat.esLaMisma`). Las de antes (sin `id`), por chat y hora.
+    pub fn es_la_misma(&self, o: &LapidaDeChat) -> bool {
+        self.chat == o.chat
+            && match (&self.id, &o.id) {
+                (Some(a), Some(b)) => a == b,
+                _ => (self.cuando - o.cuando).abs() < HOLGURA_DE_LAPIDA,
+            }
+    }
+
+    /// Como la ve quien no sabe de testigos: solo chat, hora y aparato.
+    pub fn de_antes(&self) -> LapidaDeChat {
+        LapidaDeChat {
+            chat: self.chat.clone(),
+            cuando: self.cuando,
+            aparato: self.aparato.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 /// Lo que pide quien conduce la sincronizacion.
@@ -227,6 +295,19 @@ pub struct Peticion {
     /// chat; apunta tu cursor.
     #[serde(skip_serializing_if = "es_falso")]
     pub entero: bool,
+    /// [crate::BORRADOS] — `aplicar`: lo que se sabe de los borrados que van
+    /// en `borrar` (quien, cuando en la hora de quien manda, su testigo) y
+    /// marcas que el otro no tiene, para que las guarde.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marcas: Vec<crate::disco::Marca>,
+    /// [crate::BORRADOS] — `aplicar`: marcas que perdieron contra algo vivo
+    /// de quien responde: que lo avise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub avisos: Vec<crate::disco::Marca>,
+    /// [crate::BORRADOS] — `borrarchat`, `levantar`: la lapida de la que se
+    /// habla, entera.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lapida: Option<LapidaDeChat>,
 }
 
 impl Peticion {
@@ -305,6 +386,10 @@ pub struct Respuesta {
     /// como quedaron la ultima vez que los dos estuvieron identicos.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub quietos: Vec<String>,
+    /// [crate::BORRADOS] — `borrarchat` con su lapida: `borrado`,
+    /// `conservado` o `pendiente` (ver `borrados`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t: Option<String>,
 }
 
 /// El texto que manda Android cuando ya esta sincronizando con otro.
@@ -378,6 +463,7 @@ mod pruebas {
                 chat: "pr-1".into(),
                 cuando: 1_789_500_000_000,
                 aparato: "K7Q2".into(),
+                ..Default::default()
             }],
             ..Default::default()
         };
@@ -393,6 +479,7 @@ mod pruebas {
             chat: "pr-2".into(),
             cuando: 1,
             aparato: String::new(),
+            ..Default::default()
         };
         assert_eq!(
             serde_json::to_string(&sin).unwrap(),
@@ -498,6 +585,7 @@ mod pruebas {
             resumen: "abc123".into(),
             borrado: false,
             alias: Some("47·K7Q2".into()),
+            ..Default::default()
         };
         let json = serde_json::to_string(&a).unwrap();
         // `borrado: false` no se escribe.

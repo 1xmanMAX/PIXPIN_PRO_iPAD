@@ -30,9 +30,11 @@ use serde_json::{Map, Value, json};
 /// Cuantos deltas puede llevar un fichero antes de compactarlo.
 pub const MAX_DELTAS: usize = 20;
 
-/// Si `rel` es un lienzo o una tinta (`*.excalidraw`, `*.excalidraw.gz`).
+/// Si `rel` es un lienzo o una tinta (`*.excalidraw`, `*.excalidraw.gz`, y
+/// desde Android 0.243 `*.pindesk.gz`; `TrazosNube.esTrazos`). Un `.pindesk`
+/// a secas no: puede ser un paquete.
 pub fn es_trazos(rel: &str) -> bool {
-    rel.ends_with(".excalidraw.gz") || rel.ends_with(".excalidraw")
+    crate::formato_lienzo::es_del_almacen(rel) || rel.ends_with(".excalidraw")
 }
 
 /// La `version` y el `versionNonce` de un elemento.
