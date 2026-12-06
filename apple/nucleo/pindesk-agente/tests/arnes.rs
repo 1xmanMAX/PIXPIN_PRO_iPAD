@@ -493,6 +493,25 @@ fn caso_10_tarea_con_la_fecha_detras_y_recuerdame() {
     assert_eq!(a["fecha"], "mañana a las 10");
 }
 
+/// Caso 10b (Android `86b6da0d`): «… y llámame» pone el nivel de aviso de la
+/// tarea al instante; sin pedirlo, no lleva nivel.
+#[test]
+fn caso_10b_tarea_con_llamame_lleva_su_nivel() {
+    let mut b = Banco::nuevo();
+    b.rapido("recuérdame llamar al banco mañana a las 9 y llámame");
+    let (n, a, _) = herramienta(b.app.unica());
+    assert_eq!(n, "anadir_tarea");
+    assert_eq!(a["texto"], "Llamar al banco");
+    assert_eq!(a["fecha"], "mañana a las 9");
+    assert_eq!(a["nivel"], "llamada");
+    b.rapido("apunta pagar la luz el viernes y avísame antes");
+    let (_, a, _) = herramienta(b.app.unica());
+    assert_eq!(a["nivel"], "escalonado");
+    b.rapido("recuérdame llamar a Ana mañana a las 10");
+    let (_, a, _) = herramienta(b.app.unica());
+    assert!(a.get("nivel").is_none());
+}
+
 /// Caso 11: Una tarea sin fecha, en ingles.
 #[test]
 fn caso_11_add_a_task_in_english() {

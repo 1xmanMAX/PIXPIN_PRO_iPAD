@@ -26,9 +26,31 @@ use std::ops::Range;
 
 /// Lo que mas se acerca un documento (`AUMENTO_MAXIMO` del movil).
 pub const ZOOM_MAXIMO: f32 = 5.0;
-/// Lo que mas se acerca un PDF: seis, como el pellizco del lector del
-/// movil (`coerceIn(minimo, 6f)`); un plano pide ver cotas pequenas.
-pub const ZOOM_MAXIMO_PDF: f32 = 6.0;
+/// **Lo que mas se acerca un PDF**: veinticuatro (`Lectura.ACERCADO_DEL_PDF`
+/// del movil, 2-dic-2026, el usuario con un plano A1: «tiene que haber mas
+/// zoom, hay letras pequenas en los planos»). A ese aumento una letra de
+/// 1,5 mm de un A1 se lee de sobra; muy de cerca solo se dibuja el trozo
+/// que se ve, asi que acercarse tanto no cuesta memoria.
+pub const ZOOM_MAXIMO_PDF: f32 = 24.0;
+
+/// **El candado de lado solo vale a su tamano** (`Lectura.candadoDeLado`,
+/// 2-dic-2026, el usuario: «solo me hace zoom al medio y no me puedo mover
+/// al costado»): con el candado puesto el documento no se mueve de lado
+/// leyendo; acercado, se mueve a todas partes.
+pub fn candado_de_lado(candado: bool, aumento: f32) -> bool {
+    candado && aumento <= 1.02
+}
+
+/// **El aumento tras un doble clic** donde no hay texto
+/// (`Lectura.aumentoDelDobleToque`): a su tamano, por tres justo donde se
+/// pulsa; acercado, vuelve al tamano. Sin pasar de `maximo`.
+pub fn aumento_del_doble_clic(aumento: f32, maximo: f32) -> f32 {
+    if aumento > 1.5 {
+        1.0
+    } else {
+        (aumento * 3.0).min(maximo)
+    }
+}
 /// Por debajo de esto no se aleja nada: el texto ya no se distingue y un
 /// aumento cero dejaria el documento sin tamano.
 pub const ZOOM_MINIMO: f32 = 0.1;
@@ -331,6 +353,35 @@ impl Hojas {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn un_plano_se_acerca_veinticuatro_veces() {
+        assert_eq!(ZOOM_MAXIMO_PDF, 24.0);
+        // Una lamina A1 apaisada (2384 pt) a 1000 pixeles de ancho: una letra
+        // de 1,5 mm (4,25 pt) mide menos de 2 pixeles a su tamano y mas de 40
+        // acercada del todo.
+        let px_por_punto = 1000.0 / 2384.0;
+        assert!(4.25 * px_por_punto < 2.0);
+        assert!(4.25 * px_por_punto * ZOOM_MAXIMO_PDF > 40.0);
+    }
+
+    #[test]
+    fn el_candado_de_lado_solo_sujeta_el_documento_a_su_tamano() {
+        assert!(candado_de_lado(true, 1.0));
+        assert!(!candado_de_lado(true, 1.5));
+        assert!(!candado_de_lado(true, 12.0));
+        assert!(!candado_de_lado(false, 1.0));
+    }
+
+    #[test]
+    fn el_doble_clic_acerca_por_tres_y_acercado_vuelve_al_tamano() {
+        assert_eq!(aumento_del_doble_clic(1.0, 24.0), 3.0);
+        assert_eq!(aumento_del_doble_clic(3.0, 24.0), 1.0);
+        // Sin pasar del maximo.
+        assert_eq!(aumento_del_doble_clic(1.2, 3.0), 3.0);
+        // Alejado, tambien acerca.
+        assert!((aumento_del_doble_clic(0.4, 24.0) - 1.2).abs() < 1e-6);
+    }
 
     #[test]
     fn cada_lado_se_abre_a_tercios_de_columna_y_como_mucho_dos() {

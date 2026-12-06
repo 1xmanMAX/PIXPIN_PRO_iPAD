@@ -11,6 +11,11 @@
 //! - **Lo que llega por sincronizacion**: el mensaje llega antes que el
 //!   fichero. Ahora la burbuja ensena el marcador «llegara al sincronizar»
 //!   ([`Falta::SinArchivo`]) del mismo tamano, y no un hueco que luego empuja.
+//! - **Lo que no va a llegar** (29-nov-2026, el dueno: lienzos de hace dos
+//!   meses con «llegara al sincronizar»): si ya se cerro una vuelta con su
+//!   mensaje y el lienzo no paso, el otro aparato no lo tiene
+//!   (`pindesk_sincro::paradero`). Se dice ([`Falta::NoLlego`]) en vez de
+//!   prometer que llegara.
 //! - **Vacios e ilegibles**: un lienzo en blanco o uno que no se deja leer
 //!   tenian una burbuja sin vista; ahora su marcador ([`Falta::Vacio`],
 //!   [`Falta::Ilegible`]).
@@ -30,6 +35,9 @@ pub enum Falta {
     Vacio,
     /// El fichero aun no esta en este equipo (llegara al sincronizar).
     SinArchivo,
+    /// No esta aqui y ya se sincronizo su mensaje sin el: el otro aparato
+    /// no lo tenia. Hay que abrirlo alli para que se guarde y viaje.
+    NoLlego,
     /// El fichero esta pero no se deja leer como lienzo.
     Ilegible,
 }
@@ -40,7 +48,18 @@ impl Falta {
         match self {
             Falta::Vacio => "lienzo-vista-vacio",
             Falta::SinArchivo => "lienzo-vista-sin-llegar",
+            Falta::NoLlego => "lienzo-vista-no-llego",
             Falta::Ilegible => "lienzo-vista-ilegible",
+        }
+    }
+
+    /// Lo que falta cuando no hay fichero, segun lo que dice la
+    /// sincronizacion: `no_llego` si ya se acordo su mensaje sin el.
+    pub fn sin_fichero(no_llego: bool) -> Falta {
+        if no_llego {
+            Falta::NoLlego
+        } else {
+            Falta::SinArchivo
         }
     }
 }
@@ -142,5 +161,14 @@ mod pruebas {
         assert_eq!(falta_de(true, true, false), Some(Falta::Vacio));
         assert_eq!(falta_de(true, true, true), None);
         assert_eq!(Falta::SinArchivo.clave(), "lienzo-vista-sin-llegar");
+    }
+
+    #[test]
+    fn lo_que_no_llego_se_distingue_de_lo_que_llegara() {
+        assert_eq!(Falta::sin_fichero(false), Falta::SinArchivo);
+        assert_eq!(Falta::sin_fichero(true), Falta::NoLlego);
+        assert_eq!(Falta::NoLlego.clave(), "lienzo-vista-no-llego");
+        // Caso negativo: lo que llegara no dice que no llego.
+        assert_ne!(Falta::SinArchivo.clave(), Falta::NoLlego.clave());
     }
 }

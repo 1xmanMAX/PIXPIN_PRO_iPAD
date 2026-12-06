@@ -186,6 +186,10 @@ pub struct Opciones {
     /// La captura que va en `adjunto`, para apuntarla (acercar y marcar
     /// sobre ella) y decirle al modelo sus coordenadas.
     pub captura: Option<crate::vista_precisa::NuevaCaptura>,
+    /// **La respuesta entera, sin acortar** tras actuar (la orden de fondo
+    /// del menu rapido, [`crate::sin_preguntas`]): lo que dice se guarda en
+    /// el chat y nadie lo ve hacerse, asi que «Listo.» no basta.
+    pub entera: bool,
 }
 
 impl Default for Opciones {
@@ -199,6 +203,7 @@ impl Default for Opciones {
             ve_imagenes: false,
             presupuesto: crate::vista_precisa::CLAUDE,
             captura: None,
+            entera: false,
         }
     }
 }
@@ -447,7 +452,7 @@ pub fn turno(
                 &escrito,
                 &fin.hechas,
                 fin.hechas.iter().all(|h| !registro::no_se_ve(h)),
-                con_detalle || solo_hablar,
+                con_detalle || solo_hablar || o.entera,
                 pedido,
             );
             historial.push(Mensaje::asistente(fin.texto.clone()));

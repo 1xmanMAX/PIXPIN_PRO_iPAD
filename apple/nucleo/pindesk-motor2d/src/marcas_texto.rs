@@ -100,8 +100,10 @@ pub fn onda(x0: f32, x1: f32, y: f32, amplitud: f32, paso: f32) -> Vec<(f32, f32
     (0..=n)
         .map(|k| {
             let x = (x0 + k as f32 * paso).min(x1);
-            // Una ola cada 4 pasos.
-            let fase = k as f32 / 4.0 * std::f32::consts::TAU;
+            // Una ola cada 4 pasos. La fase sale de la x y no del numero de
+            // paso: el ultimo, recortado a `x1`, sigue la onda en vez de
+            // caer en picado (con la punta recta asomaba de lado).
+            let fase = (x - x0) / paso / 4.0 * std::f32::consts::TAU;
             (x, y + amplitud * fase.sin())
         })
         .collect()
@@ -578,5 +580,84 @@ mod pruebas {
         let v = de_fracciones(&[[0.1, 0.5, 0.2, 0.51]], 1400.0, 2000.0);
         assert!((v[0][0] - 140.0).abs() < 1e-3 && (v[0][3] - 1020.0).abs() < 1e-3);
         assert!(de_fracciones(&[], 1.0, 1.0).is_empty());
+    }
+
+    /// Lo que ocupan a lo ancho y a lo alto las ordenes de un elemento.
+    fn extension(o: &[crate::pintado::Orden]) -> (f32, f32, f32, f32) {
+        use crate::pintado::Orden;
+        o.iter()
+            .flat_map(|o| match o {
+                Orden::Relleno { puntos, .. } | Orden::Polilinea { puntos, .. } => puntos.clone(),
+                _ => Vec::new(),
+            })
+            .fold(
+                (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
+                |(a, b, c, d), p| (a.min(p.x), b.min(p.y), c.max(p.x), d.max(p.y)),
+            )
+    }
+
+    #[test]
+    fn las_rayas_sobre_el_texto_van_de_punta_recta() {
+        use crate::pintado::{Orden, ordenes};
+        let caja = renglon(10);
+        for m in [Marca::Subrayar, Marca::Tachar, Marca::Ondulada] {
+            let e = &elementos(m, (0, 0, 0), &[caja], "marca-texto-1")[0];
+            let o = ordenes(e);
+            // Una sola cinta rellena, no tramos con la punta redonda.
+            assert_eq!(o.len(), 1, "{m:?}");
+            assert!(matches!(o[0], Orden::Relleno { .. }), "{m:?}");
+            // Empieza y acaba donde la palabra: sin sobresalir medio grosor
+            // por cada lado como con la punta redonda (la ondulada, cortada
+            // a escuadra del renglon y no de su ultimo tramo, apenas asoma
+            // por el inglete del penultimo codo).
+            let (x0, _, x1, _) = extension(&o);
+            let tolerancia = if m == Marca::Ondulada {
+                e.grosor * 0.1
+            } else {
+                1e-3
+            };
+            assert!(
+                (x0 - 10.0).abs() < tolerancia && (x1 - 210.0).abs() < tolerancia,
+                "{m:?}: {x0}..{x1}"
+            );
+        }
+        // La recta, del grosor justo.
+        let e = &elementos(Marca::Subrayar, (0, 0, 0), &[caja], "marca-texto-1")[0];
+        let (_, y0, _, y1) = extension(&ordenes(e));
+        assert!((y1 - y0 - e.grosor).abs() < 1e-3);
+        // Caso negativo: la misma raya dibujada a mano (sin el grupo de las
+        // marcas) sigue con su trazo de siempre.
+        let a_mano = Elemento {
+            grupos: Vec::new(),
+            ..e.clone()
+        };
+        assert!(
+            ordenes(&a_mano)
+                .iter()
+                .all(|o| matches!(o, Orden::Polilinea { .. }))
+        );
+    }
+
+    #[test]
+    fn la_cinta_corta_a_escuadra_y_hace_inglete_en_los_codos() {
+        use crate::pintado::cinta;
+        let p = |x, y| crate::Punto2::nuevo(x, y);
+        // Una recta: un rectangulo de 4 esquinas.
+        let c = cinta(&[p(0.0, 0.0), p(10.0, 0.0)], 2.0);
+        assert_eq!(c.len(), 4);
+        assert!(
+            c.iter()
+                .all(|q| (q.x == 0.0 || q.x == 10.0) && q.y.abs() == 1.0)
+        );
+        // Un codo recto: la esquina de fuera a medio grosor por raiz de dos.
+        let c = cinta(&[p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0)], 2.0);
+        assert_eq!(c.len(), 6);
+        for esquina in [c[1], c[4]] {
+            let d = esquina.distancia(p(10.0, 0.0));
+            assert!((d - std::f32::consts::SQRT_2).abs() < 1e-3, "{d}");
+        }
+        // Casos negativos: sin largo o sin grosor, nada.
+        assert!(cinta(&[p(1.0, 1.0), p(1.0, 1.0)], 2.0).is_empty());
+        assert!(cinta(&[p(0.0, 0.0), p(5.0, 0.0)], 0.0).is_empty());
     }
 }

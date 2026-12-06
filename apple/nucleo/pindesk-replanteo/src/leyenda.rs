@@ -10,6 +10,8 @@
 //! se repiten pasada la paleta. Que es cada codigo (su papel, su simbolo, un
 //! color fijo, si une los puntos) lo dicen las reglas (`reglas`).
 
+use std::collections::HashMap;
+
 use crate::papel::Papel;
 use crate::puntos::Punto;
 use crate::reglas::{self, Estilo, Juego};
@@ -35,12 +37,24 @@ pub struct Entrada {
 pub struct Leyenda {
     pub entradas: Vec<Entrada>,
     pub juego: Juego,
+    /// Donde esta cada clave en `entradas` (nov-2026, rendimiento: el plano
+    /// buscaba la entrada de cada punto recorriendolas todas).
+    indice: HashMap<String, usize>,
 }
 
 impl Leyenda {
     pub fn de(&self, p: &Punto) -> Option<&Entrada> {
-        let k = clave(&p.descripcion);
-        self.entradas.iter().find(|e| e.clave == k)
+        self.de_clave(&clave(&p.descripcion))
+    }
+
+    /// La entrada de la clave `k` (la de una linea por codigo), o `None`.
+    pub fn de_clave(&self, k: &str) -> Option<&Entrada> {
+        self.posicion(k).map(|i| &self.entradas[i])
+    }
+
+    /// Donde esta la clave `k` en [`Leyenda::entradas`].
+    pub fn posicion(&self, k: &str) -> Option<usize> {
+        self.indice.get(k).copied()
     }
 
     /// El color de la paleta de `p`.
@@ -84,11 +98,15 @@ pub fn de(puntos: &[Punto], juego: &Juego) -> Leyenda {
         escritos: Vec<String>,
     }
     let mut grupos: Vec<Grupo> = Vec::new();
+    // La clave de cada grupo (antes se buscaba recorriendo los grupos por
+    // cada punto).
+    let mut donde: HashMap<String, usize> = HashMap::new();
     for (i, p) in puntos.iter().enumerate() {
         let k = clave(&p.descripcion);
-        let pos = match grupos.iter().position(|g| g.clave == k) {
-            Some(pos) => pos,
+        let pos = match donde.get(&k) {
+            Some(&pos) => pos,
             None => {
+                donde.insert(k.clone(), grupos.len());
                 grupos.push(Grupo {
                     clave: k,
                     primero: i,
@@ -109,7 +127,7 @@ pub fn de(puntos: &[Punto], juego: &Juego) -> Leyenda {
     grupos.sort_by(|a, b| b.cuantos.cmp(&a.cuantos).then(a.primero.cmp(&b.primero)));
     // Sin codigo lleva siempre el primer color y no gasta uno de los demas.
     let mut siguiente = 0;
-    let entradas = grupos
+    let entradas: Vec<Entrada> = grupos
         .into_iter()
         .map(|g| {
             let (color, estilo) = if g.clave.is_empty() {
@@ -129,9 +147,15 @@ pub fn de(puntos: &[Punto], juego: &Juego) -> Leyenda {
             }
         })
         .collect();
+    let indice = entradas
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.clave.clone(), i))
+        .collect();
     Leyenda {
         entradas,
         juego: juego.clone(),
+        indice,
     }
 }
 

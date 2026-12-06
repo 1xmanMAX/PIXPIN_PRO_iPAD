@@ -384,6 +384,13 @@ pub const ACCIONES: &[Accion] = &[
             r(p("lista", Tipo::Texto, false, LISTA)),
             r(p("fecha", Tipo::Texto, false, FECHA)),
             r(p("chat", Tipo::Texto, false, CHAT)),
+            // El nivel de aviso (Android `86b6da0d`): va tal cual al pedido.
+            p(
+                "nivel",
+                Tipo::Opciones(&pindesk_frase::avisos::NOMBRES),
+                false,
+                "cómo avisa a su hora, SOLO si lo pide: «llamada» si dice «llámame» o «activa la llamada»; «escalonado» si además quiere avisos antes («avísame antes», «con tiempo»); «tarjeta» para quitar la llamada",
+            ),
         ],
         confirmar: None,
         hecho: "Apuntada «{texto}»[ en «{lista}»][ para {fecha}].",

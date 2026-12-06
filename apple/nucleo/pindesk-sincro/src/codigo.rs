@@ -75,7 +75,7 @@ pub fn clave_cruda(texto: &str) -> [u8; 32] {
 /// vuelve atras.
 pub fn etiqueta(clave: &[u8; 32]) -> String {
     let marca = hmac(clave, b"etiqueta");
-    marca[..8].iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex::hex(&marca[..8])
 }
 
 /// `HMAC-SHA256`, la pieza con la que se deriva todo lo demas.

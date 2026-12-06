@@ -61,6 +61,7 @@ pub mod por_su_hora;
 pub mod portapapeles_tabla;
 pub mod presencial;
 pub mod referencia_de_cuaderno;
+pub mod repetidos;
 pub mod tabla;
 pub mod tabla_web;
 pub mod tabla_xlsx;

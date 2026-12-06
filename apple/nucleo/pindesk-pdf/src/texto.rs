@@ -90,9 +90,14 @@ pub fn de_bytes(bytes: &[u8]) -> Result<Vec<PaginaDeTexto>, SinTexto> {
 
 /// Lo mismo, del fichero.
 pub fn de_fichero(ruta: &std::path::Path) -> Result<Vec<PaginaDeTexto>, SinTexto> {
-    // Uno con contrasena abierto en PinDesk, de su copia en claro.
+    // Uno con contrasena abierto en PinDesk, de su copia en claro; uno con
+    // solo contrasena de propietario, descifrado con la vacia (Android
+    // `4bb94442`, `pdfParaLeer`: se lee como uno plano).
     let bytes = pindesk_conclave::archivos::leer(ruta).map_err(|_| SinTexto::NoEsPdf)?;
-    de_bytes(&bytes)
+    match pindesk_conclave::archivos::pdf_en_claro(bytes.clone()) {
+        Some(claro) => de_bytes(&claro),
+        None => de_bytes(&bytes),
+    }
 }
 
 /// **Un trozo de texto corrido**, para pasar el PDF a texto

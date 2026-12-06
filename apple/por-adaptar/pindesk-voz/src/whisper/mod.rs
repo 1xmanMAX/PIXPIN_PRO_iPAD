@@ -41,6 +41,7 @@ pub mod bajar;
 /// Los cortes viven en la raiz del crate (sin Windows): tambien los usa
 /// Qwen3-ASR (ver [`crate::qwen3`]). Se reexportan para no cambiar rutas.
 pub use crate::cortes;
+pub(crate) mod fft;
 pub mod fichas;
 pub mod mel;
 

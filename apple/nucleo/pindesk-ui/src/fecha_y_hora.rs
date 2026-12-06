@@ -291,6 +291,18 @@ pub fn inicio(inicial: Option<i64>, ahora: i64) -> i64 {
     }
 }
 
+/// **La hora que propone la tarea del menu rapido** (Android `28ca0568`,
+/// `TareaDelMenu.horaPropuesta`): la proxima en punto con al menos media
+/// hora por delante (las 10:00 a las 9:20; las 11:00 a las 9:40).
+pub fn hora_propuesta(ahora: i64) -> i64 {
+    let mas = minuto(ahora) + 30 * MINUTO_MS;
+    mas - mas.rem_euclid(HORA_MS) + HORA_MS
+}
+
+/// Los dias de la rueda del dia de la tarea del menu rapido: de hoy a dos
+/// meses (el 0 es hoy).
+pub const DIAS_DE_RUEDA: i64 = 60;
+
 /// Una hora que ya paso, al dia siguiente a la misma hora; si aun asi no
 /// vale, dentro de un minuto.
 pub fn al_futuro(hora: i64, ahora: i64) -> i64 {
@@ -1445,5 +1457,15 @@ mod pruebas {
         assert_eq!(pasos_de_rueda(60, &mut resto), 0);
         assert_eq!(pasos_de_rueda(60, &mut resto), -1);
         assert_eq!(resto, 0);
+    }
+
+    #[test]
+    fn la_tarea_del_menu_propone_la_proxima_en_punto_con_media_hora() {
+        let dia = dia_de(2026, 11, 30);
+        assert_eq!(hora_propuesta(en(dia, 9, 20)), en(dia, 10, 0));
+        assert_eq!(hora_propuesta(en(dia, 9, 40) + 17_000), en(dia, 11, 0));
+        assert_eq!(hora_propuesta(en(dia, 9, 30)), en(dia, 11, 0));
+        // A ultima hora, al dia siguiente.
+        assert_eq!(hora_propuesta(en(dia, 23, 45)), en(dia + 1, 1, 0));
     }
 }

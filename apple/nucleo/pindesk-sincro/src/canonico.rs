@@ -641,10 +641,7 @@ pub fn double_de_kotlin(v: f64) -> String {
 
 /// SHA-256 en hexadecimal minuscula, como `sha256(bytes)` de Android.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hex::hex(&Sha256::digest(bytes))
 }
 
 /// El resumen de un texto: SHA-256 de su forma canonica en UTF-8. Es lo que

@@ -335,6 +335,33 @@ pub fn tiene_clave(ruta: &Path) -> bool {
     }
 }
 
+/// **Si `ruta` es un PDF cifrado que abre con la contrasena vacia** (solo
+/// tiene la de propietario: «no imprimir», «no copiar»…). Android
+/// `4bb94442` (`ArchivosConClave.soloPropietario`; el usuario: esos se leen,
+/// se buscan y van a la IA de la nube como cualquier PDF, y su indice se
+/// guarda en disco; los que piden la de usuario siguen como antes). Lee el
+/// archivo entero solo si de verdad parece cifrado. Trabajo de disco.
+pub fn solo_propietario(ruta: &Path) -> bool {
+    leer_cabeza(ruta).is_some_and(|c| pdf::es_pdf(&c))
+        && parece_cifrado(ruta)
+        && std::fs::read(ruta).is_ok_and(|b| pdf::examinar(&b) == pdf::Estado::AbreSolo)
+}
+
+/// **Los bytes de un PDF, listos para leer o mandar** (Android
+/// `ArchivosConClave.pdfEnClaro`): ellos mismos si no esta cifrado;
+/// descifrados con la contrasena vacia si solo tiene la de propietario (la
+/// nube no abre uno cifrado ni se parte); `None` si pide contrasena de
+/// verdad o no se entiende.
+pub fn pdf_en_claro(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    if !pdf::tiene_encrypt(&bytes) {
+        return Some(bytes);
+    }
+    if pdf::examinar(&bytes) != pdf::Estado::AbreSolo {
+        return None;
+    }
+    pdf::descifrar(&bytes, "").ok().flatten()
+}
+
 /// **Por que no se abre un PDF** que el visor no pudo pintar: con contrasena
 /// o danado, que son cosas distintas para quien lo tiene delante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -560,6 +587,27 @@ mod pruebas {
         assert!(!bloqueado(&base.join("pdf-plano.pdf")));
         assert_eq!(examinar(&base.join("no-existe.pdf")), Examen::Plano);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Android `PdfSoloPropietarioTest`: el de solo propietario se lee como
+    /// uno plano y a la nube va descifrado; el que pide la de usuario, no.
+    #[test]
+    fn el_de_solo_propietario_va_en_claro_y_el_de_usuario_no() {
+        let base = carpeta("solo-propietario");
+        let propietario = copiar("pdf-solo-propietario.pdf", &base);
+        let usuario = copiar("pdf-rc4-128.pdf", &base);
+        let plano = copiar("pdf-plano.pdf", &base);
+        assert!(solo_propietario(&propietario));
+        assert!(!solo_propietario(&usuario));
+        assert!(!solo_propietario(&plano));
+        assert!(!tiene_clave(&propietario));
+        assert!(tiene_clave(&usuario));
+        let claro = pdf_en_claro(std::fs::read(&propietario).unwrap()).unwrap();
+        assert!(!pdf::tiene_encrypt(&claro));
+        assert_eq!(pdf::examinar(&claro), pdf::Estado::Plano);
+        assert!(pdf_en_claro(std::fs::read(&usuario).unwrap()).is_none());
+        let b = std::fs::read(&plano).unwrap();
+        assert_eq!(pdf_en_claro(b.clone()).unwrap(), b, "el plano, tal cual");
     }
 
     #[test]

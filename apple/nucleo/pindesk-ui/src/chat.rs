@@ -1137,7 +1137,7 @@ mod pruebas_fijado {
             // Despegada de los cuatro lados: no es una barra de lado a lado.
             assert!(p.x > franja.x && p.derecha() < franja.derecha());
             assert!(p.y > franja.y && p.abajo() < franja.abajo());
-            // Y en columna con el boton de volver y con los tres puntos.
+            // Y en columna con el boton de volver y con el boton del panel.
             let pil = d.pildoras(escala);
             assert_eq!(p.x, pil.volver.x);
             assert_eq!(p.derecha(), pil.derecha.derecha());
@@ -1182,10 +1182,11 @@ mod pruebas_extension {
     fn cada_extension_tiene_siempre_el_mismo_color_y_distinto_del_vecino() {
         assert_eq!(color_de_extension("PDF"), color_de_extension("PDF"));
         assert_ne!(color_de_extension("PDF"), color_de_extension("HTML"));
-        // El de la tabla del movil (v0.98.4): los PDF, rojos.
+        // El de la tabla del movil (Android `12bcdae6`): los PDF, rojos.
         let (r, g, b) = color_de_extension("PDF");
-        assert!(r > 0.85 && g < 0.35 && b < 0.35, "{r} {g} {b}");
-        // Y ninguno sale negro ni blanco: el rotulo va en blanco encima.
+        assert!(r > 0.8 && g < 0.35 && b < 0.35, "{r} {g} {b}");
+        // Y ninguno sale negro ni blanco: el rotulo encima (blanco, o la
+        // tinta oscura en los claros) tiene que leerse.
         for ext in ["PDF", "HTML", "PNG", "DOCX", "ZIP", "TXT", ""] {
             let (r, g, b) = color_de_extension(ext);
             let brillo = (r + g + b) / 3.0;
@@ -1672,14 +1673,17 @@ mod pruebas_hora {
 /// (`ALTO_DE_LA_PILDORA` y `AIRE_DE_LA_PILDORA` de `CabeceraFlotante.kt`).
 pub const PILDORA: u32 = 46;
 pub const PILDORA_AIRE: u32 = 6;
-/// La de la derecha lleva botones de 48: la lupa, el del panel lateral
-/// (25-nov-2026, Android 0.256) y los tres puntos (el del universo se quito
-/// con el, 3-oct-2026).
+/// La de la derecha lleva botones de 48: la lupa y el del panel lateral
+/// (25-nov-2026, Android 0.256). Los tres puntos se fueron el 29-nov-2026
+/// (el dueno: «solo dos botones»): su menu esta dentro del panel.
 pub const PILDORA_BOTON: u32 = 48;
 /// Cuantos botones lleva la pastilla de la derecha.
-pub const PILDORA_BOTONES: u32 = 3;
-/// La del centro se mide a su contenido, pero no pasa de aqui.
-pub const PILDORA_CENTRO_MAXIMA: u32 = 420;
+pub const PILDORA_BOTONES: u32 = 2;
+/// La del centro se mide a su contenido, pero no pasa de aqui (ni del
+/// hueco entre los botones). Era 420 y cortaba nombres que si cabian en la
+/// ventana (el dueno, 3-dic-2026: «que se agrande hasta que el nombre
+/// completo pueda entrar; si es muy largo se puede acortar»).
+pub const PILDORA_CENTRO_MAXIMA: u32 = 720;
 
 /// Las tres pastillas flotantes de la cabecera del proyecto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1690,11 +1694,10 @@ pub struct Pildoras {
     /// texto y la centra aqui dentro.
     pub centro: Rect,
     /// La pastilla de la derecha entera, y sus botones de izquierda a
-    /// derecha: la lupa, el del panel lateral y los tres puntos.
+    /// derecha: la lupa y el del panel lateral.
     pub derecha: Rect,
     pub buscar: Rect,
     pub panel: Rect,
-    pub menu: Rect,
 }
 
 impl Disposicion {
@@ -1727,16 +1730,11 @@ impl Disposicion {
             ancho: medio,
             ..derecha
         };
-        let panel = Rect {
-            x: buscar.derecha(),
-            ancho: medio,
-            ..derecha
-        };
         // El ultimo se queda con lo que sobre del redondeo: asi la pastilla
         // acaba justo donde acaba su boton.
-        let menu = Rect {
-            x: panel.derecha(),
-            ancho: ancho_derecha - 2 * medio,
+        let panel = Rect {
+            x: buscar.derecha(),
+            ancho: ancho_derecha - medio,
             ..derecha
         };
         let izquierda = volver.derecha() + aire;
@@ -1752,15 +1750,16 @@ impl Disposicion {
             derecha,
             buscar,
             panel,
-            menu,
         }
     }
 }
 
 /// La pastilla del titulo, ya medida: `contenido` es lo que ocupa lo de
-/// dentro (disco, nombre y flecha) sin su relleno de 14 por lado.
+/// dentro (disco y nombre) sin su relleno de 14 por lado.
 pub fn pildora_centro(sitio: Rect, contenido: u32, escala_por_cien: u32) -> Rect {
-    let e = |v: u32| v * escala_por_cien / 100;
+    // Hacia arriba: truncando, a 125 % el relleno perdia medio pixel por
+    // lado y el nombre ya no cabia (salia cortado aun siendo corto).
+    let e = |v: u32| (v * escala_por_cien).div_ceil(100);
     let ancho = (contenido + 2 * e(14))
         .min(e(PILDORA_CENTRO_MAXIMA))
         .min(sitio.ancho);
@@ -1942,6 +1941,16 @@ pub fn fila_archivo(
         texto,
         abrir,
     }
+}
+
+/// Lo que le queda al nombre en una fila de archivo de `ancho_max` en total:
+/// lo de [`fila_archivo`] sin el boton redondo ni la pastilla. Con un
+/// nombre mas largo que esto, el nombre se parte en varias lineas y la fila
+/// crece hacia abajo (el dueno, 3-dic-2026: «los nombres de los archivos que
+/// entren completos; si no entran en una fila, que entren en dos o mas»).
+pub fn hueco_del_nombre_archivo(ancho_max: u32, escala_por_cien: u32) -> u32 {
+    let e = |v: u32| v * escala_por_cien / 100;
+    ancho_max.saturating_sub(e(FILA_CIRCULO) + e(10) + e(8) + e(FILA_ABRIR_ANCHO))
 }
 
 /// Lo ancho que ocupa una fila de archivo con un texto de `ancho_texto`.
@@ -2355,24 +2364,23 @@ mod pruebas_movil {
         }
         assert!(p.volver.derecha() < p.centro.x);
         assert!(p.centro.derecha() < p.derecha.x);
-        // Volver es un circulo de 46 y la de la derecha, tres botones de 48.
+        // Volver es un circulo de 46 y la de la derecha, dos botones de 48.
         assert_eq!((p.volver.ancho, p.volver.alto), (PILDORA, PILDORA));
-        assert_eq!(p.derecha.ancho, 3 * PILDORA_BOTON);
+        assert_eq!(p.derecha.ancho, 2 * PILDORA_BOTON);
         assert_eq!(p.buscar.derecha(), p.panel.x, "la lupa y el panel, juntos");
-        assert_eq!(p.panel.derecha(), p.menu.x, "el panel y los puntos, juntos");
-        assert_eq!(p.menu.derecha(), p.derecha.derecha());
+        assert_eq!(p.panel.derecha(), p.derecha.derecha());
     }
 
     #[test]
-    fn la_pastilla_de_la_derecha_lleva_la_lupa_el_panel_y_los_tres_puntos() {
+    fn la_pastilla_de_la_derecha_lleva_solo_la_lupa_y_el_panel() {
         let d = disposicion();
         let p = d.pildoras(100);
-        assert_eq!(p.derecha.ancho, 3 * PILDORA_BOTON);
+        assert_eq!(p.derecha.ancho, 2 * PILDORA_BOTON);
         assert_eq!(p.buscar.x, p.derecha.x, "la lupa es la primera");
         assert_eq!(p.buscar.derecha(), p.panel.x);
         assert_eq!(p.panel.ancho, PILDORA_BOTON);
-        assert_eq!(p.panel.derecha(), p.menu.x);
-        assert_eq!(p.menu.derecha(), p.derecha.derecha());
+        // El panel es el ultimo: ya no hay tres puntos detras.
+        assert_eq!(p.panel.derecha(), p.derecha.derecha());
         // Caso negativo: no se monta encima del titulo.
         assert!(p.centro.derecha() < p.buscar.x);
     }
@@ -2398,11 +2406,19 @@ mod pruebas_movil {
         let r = pildora_centro(sitio, 200, 100);
         assert_eq!(r.ancho, 228, "el texto y 14 por cada lado");
         assert_eq!(r.x - sitio.x, sitio.derecha() - r.derecha(), "centrada");
-        // Y no pasa de 420 por largo que sea el nombre.
+        // Y no pasa del hueco ni de la maxima por largo que sea el nombre.
+        assert_eq!(pildora_centro(sitio, 5000, 100).ancho, 600);
+        let ancho = Rect {
+            ancho: 2000,
+            ..sitio
+        };
         assert_eq!(
-            pildora_centro(sitio, 5000, 100).ancho,
+            pildora_centro(ancho, 5000, 100).ancho,
             PILDORA_CENTRO_MAXIMA
         );
+        // A 125 % el relleno se redondea hacia arriba (18 por lado, no 17):
+        // si no, el nombre medido no cabia y salia con «…».
+        assert_eq!(pildora_centro(sitio, 200, 125).ancho, 236);
     }
 
     #[test]
@@ -2484,6 +2500,9 @@ mod pruebas_movil {
             ancho_fila_archivo(150, 100),
             (f.abrir.derecha() - 10) as u32
         );
+        // Lo que le queda al nombre, y nada (no un negativo) si no cabe.
+        assert_eq!(hueco_del_nombre_archivo(300, 100), 300 - 44 - 10 - 8 - 30);
+        assert_eq!(hueco_del_nombre_archivo(50, 100), 0);
         // Caso negativo: un nombre larguisimo no empuja la pastilla fuera.
         let f = fila_archivo(10, 20, 5000, 300, 100);
         assert!(f.abrir.derecha() <= 10 + 300, "{:?}", f.abrir);

@@ -102,3 +102,12 @@ opt-level = 3
 # crate sigue igual de depurable.
 [profile.dev.package.pindesk-proyecto]
 opt-level = 1
+# El lector de PDF propio y su motor de dibujo (librerias/lector-pdf): sin
+# optimizar, pintar una hoja de un plano tarda segundos y las pruebas de
+# `pindesk-pdf-rapido` se eternizan (como Windows).
+[profile.dev.package.lector-pdf]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.ttf-parser]
+opt-level = 3

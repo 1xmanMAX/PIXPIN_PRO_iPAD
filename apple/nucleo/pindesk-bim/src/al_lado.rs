@@ -86,6 +86,12 @@ fn i(o: &Value, k: &str) -> Option<i64> {
     })
 }
 
+/// Un si o no: `true` (o `"true"`, como lo lee Android).
+fn si(o: &Value, k: &str) -> bool {
+    o.get(k)
+        .is_some_and(|v| v.as_bool() == Some(true) || v.as_str() == Some("true"))
+}
+
 fn lista<'a>(o: &'a Value, k: &str) -> &'a [Value] {
     o.get(k)
         .and_then(Value::as_array)
@@ -712,6 +718,9 @@ pub struct Resumen {
     pub cota_nivel: Option<f64>,
     /// Cuantas rayas, arcos y textos trae de suyo.
     pub anotaciones: i64,
+    /// Si trae todo dibujado y no corta el modelo (las de un modelo de
+    /// calculo: ver [`Vista::solo_anotado`]).
+    pub solo_anotado: bool,
 }
 
 impl Resumen {
@@ -740,6 +749,7 @@ impl Resumen {
             nivel: t(o, "nivel"),
             cota_nivel: d(o, "cota_nivel"),
             anotaciones: i(o, "anotaciones").unwrap_or(0),
+            solo_anotado: si(o, "solo_anotado"),
         })
     }
 }
@@ -801,6 +811,11 @@ pub struct Vista {
     /// Laminas: la caja del papel y sus ventanas.
     pub papel: Option<[f64; 4]>,
     pub ventanas: Vec<Ventana>,
+    /// **Si ya trae todo lo que se ve** y no hay que cortar el modelo 3D
+    /// para ella (29-nov-2026, Android `fd27b67e`): las plantas y los
+    /// alzados de un modelo de calculo (ETABS, SAP2000…), dibujados al
+    /// leerlo con sus secciones, ejes y cotas.
+    pub solo_anotado: bool,
 }
 
 impl Vista {
@@ -824,6 +839,7 @@ impl Vista {
             letreros: Vec::new(),
             papel: None,
             ventanas: Vec::new(),
+            solo_anotado: false,
         }
     }
 
@@ -892,6 +908,7 @@ impl Vista {
             letreros,
             papel: vector::<4>(&o, "papel"),
             ventanas,
+            solo_anotado: si(&o, "solo_anotado"),
         })
     }
 }
@@ -909,6 +926,12 @@ pub enum Fallo {
 pub struct Indice {
     pub capas: Vec<String>,
     pub vistas: Vec<Resumen>,
+    /// **El color y el grosor de cada capa** (indice de AutoCAD y
+    /// centesimas de milimetro), si el archivo los dice
+    /// (`"estilos":[[color,grosor],…]`: los dibujos de un modelo de calculo,
+    /// 29-nov-2026); vacio si no (los de un Revit llevan los de siempre, por
+    /// su numero).
+    pub estilos: Vec<[i32; 2]>,
 }
 
 impl Indice {
@@ -919,6 +942,15 @@ impl Indice {
         Some(Indice {
             capas: textos(&o, "capas"),
             vistas: lista(&o, "indice").iter().filter_map(Resumen::de).collect(),
+            estilos: lista(&o, "estilos")
+                .iter()
+                .map(|e| {
+                    let n = |k: usize, si_no: i32| {
+                        e.get(k).and_then(Value::as_i64).map_or(si_no, |x| x as i32)
+                    };
+                    [n(0, 7), n(1, 18)]
+                })
+                .collect(),
         })
     }
 
@@ -936,6 +968,18 @@ impl Indice {
 
     pub fn resumen(&self, id: i64) -> Option<&Resumen> {
         self.vistas.iter().find(|r| r.id == id)
+    }
+
+    /// **La planta ya dibujada del nivel `nivel`** (su indice en
+    /// [`Indice::vistas`]), si el modelo la trae (29-nov-2026, Android
+    /// `AbrirDelModelo.plantaDibujada`: un modelo de calculo dibuja al
+    /// leerlo la planta de cada piso con las columnas con su seccion, las
+    /// vigas con su ancho, las losas, los ejes y las cotas; mejor que cortar
+    /// su 3D, que daba «una rejilla de lineas finas y un cuadrado»).
+    pub fn planta_dibujada(&self, nivel: &str) -> Option<usize> {
+        self.vistas.iter().position(|r| {
+            r.solo_anotado && r.clase == "planta" && r.nivel.as_deref() == Some(nivel)
+        })
     }
 }
 
@@ -970,6 +1014,25 @@ pub fn clave_de_clase(clase: &str) -> &'static str {
 pub const ORDEN_DE_CLASES: [&str; 7] = [
     "planta", "techo", "seccion", "alzado", "dibujo", "leyenda", "lamina",
 ];
+
+/// **El orden de dos vistas de una misma clase en la lista** (Android
+/// `FichaDelModelo`, `Plantas` y `Cortes`): las plantas y los techos **de
+/// arriba abajo, como se lee un edificio** (por la cota de su nivel, la mas
+/// alta primero; las que no la dicen, al final) y, en cada nivel, por
+/// nombre; las demas, por nombre. Asi las de un ETABS salen «Story12,
+/// Story11… Story1, Base» y no «Base, Story1, Story10, Story11, Story12,
+/// Story2…».
+pub fn orden_en_su_clase(a: &Resumen, b: &Resumen) -> std::cmp::Ordering {
+    let nombre = |r: &Resumen| r.nombre.to_lowercase();
+    if matches!(a.clase.as_str(), "planta" | "techo") {
+        let cota = |r: &Resumen| r.cota_nivel.unwrap_or(-1e9);
+        cota(b)
+            .total_cmp(&cota(a))
+            .then_with(|| nombre(a).cmp(&nombre(b)))
+    } else {
+        nombre(a).cmp(&nombre(b))
+    }
+}
 
 // ------------------------------------------------------------ laminas
 
@@ -1172,6 +1235,43 @@ pub fn nombre_de_archivo(modelo: &str, que: &str, extension: &str) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Las plantas de un ETABS, de arriba abajo por su cota (y por nombre en
+    /// el mismo nivel); los alzados, por nombre.
+    #[test]
+    fn las_plantas_van_de_arriba_abajo_y_lo_demas_por_nombre() {
+        let r = |clase: &str, nombre: &str, cota: Option<f64>| Resumen {
+            clase: clase.into(),
+            nombre: nombre.into(),
+            cota_nivel: cota,
+            ..Default::default()
+        };
+        let mut v = [
+            r("planta", "Base", Some(0.0)),
+            r("planta", "Story10", Some(30.0)),
+            r("planta", "Story2", Some(6.0)),
+            r("planta", "sin cota", None),
+            r("planta", "Story1", Some(3.0)),
+            r("planta", "Story1 - B", Some(3.0)),
+        ];
+        v.sort_by(orden_en_su_clase);
+        let n: Vec<&str> = v.iter().map(|r| r.nombre.as_str()).collect();
+        assert_eq!(
+            n,
+            [
+                "Story10",
+                "Story2",
+                "Story1",
+                "Story1 - B",
+                "Base",
+                "sin cota"
+            ]
+        );
+        // Caso negativo: un alzado no mira la cota, solo el nombre.
+        let mut a = [r("alzado", "B", Some(9.0)), r("alzado", "a", Some(1.0))];
+        a.sort_by(orden_en_su_clase);
+        assert_eq!(a[0].nombre, "a");
+    }
 
     #[test]
     fn los_datos_se_leen_y_se_dicen() {

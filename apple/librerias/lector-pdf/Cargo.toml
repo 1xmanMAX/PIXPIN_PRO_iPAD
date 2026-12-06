@@ -1,0 +1,78 @@
+[package]
+name = "lector-pdf"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+description = "Lector propio de PDF (ISO 32000): apertura perezosa, cifrado estándar, árbol de páginas, índice, enlaces, texto con posiciones y búsqueda con índice en disco"
+
+# Escrito desde cero a partir de la especificación (ver PROCEDENCIA.md). Las dependencias son solo de compresión,
+# criptografía, búsqueda de bytes, mapeo del archivo e hilos, todas con licencia MIT o Apache-2.0.
+[lib]
+name = "pixpinpdf"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+miniz_oxide = "0.8"
+aes = "0.8"
+md-5 = "0.10"
+sha2 = "0.10"
+memchr = "2"
+memmap2 = "0.9"
+rayon = { version = "1", optional = true }
+jni = { version = "0.21", default-features = false, optional = true }
+# El dibujo (src/dibujo): rasterizar (BSD-3), contornos de TrueType/CFF/OpenType (MIT/Apache) y JPEG (jpeg-decoder, MIT/Apache).
+# JPEG 2000, JBIG2 y CCITT son propios (src/codecs); los hayro-* (MIT/Apache) solo con la opción `hayro`: prueba
+# diferencial y red si el propio falla. Ver PROCEDENCIA.md.
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std", "glyph-names"] }
+jpeg-decoder = { version = "0.3", default-features = false }
+hayro-jpeg2000 = { version = "0.5", default-features = false, features = ["std"], optional = true }
+hayro-ccitt = { version = "0.5", default-features = false, optional = true }
+hayro-jbig2 = { version = "0.4", default-features = false, features = ["std"], optional = true }
+
+[features]
+default = ["paralelo", "jni"]
+# Los decodificadores de imagen de terceros (hayro-*), solo para la prueba diferencial y como red si el propio falla.
+hayro = ["dep:hayro-ccitt", "dep:hayro-jbig2", "dep:hayro-jpeg2000"]
+# La extracción en paralelo para indexar (cuántos hilos lo dice quien llama: la app, según la memoria del aparato).
+paralelo = ["dep:rayon"]
+# El puente JNI de la app de Android (`com.forge.pixpin.pdf.nativo.PdfNativo`).
+jni = ["dep:jni"]
+
+[[example]]
+name = "banco"
+path = "examples/banco.rs"
+
+[[example]]
+name = "diferencial"
+path = "examples/diferencial.rs"
+
+[[example]]
+name = "extraer"
+path = "examples/extraer.rs"
+
+[[example]]
+name = "pc"
+path = "examples/pc.rs"
+
+[[example]]
+name = "dibujar"
+path = "examples/dibujar.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+# Con `unwind` un pánico se recoge en el puente (catch_unwind) y llega a Kotlin como un fallo, no como una caída.
+panic = "unwind"
+
+[profile.test]
+opt-level = 2
+overflow-checks = true
+
+[workspace]

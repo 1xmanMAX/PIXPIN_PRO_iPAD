@@ -271,16 +271,27 @@ impl Mensaje {
     /// mensaje de voz suele estar vacio, y ensenar el nombre del fichero de
     /// audio no le dice nada a nadie.
     pub fn resumen(&self) -> String {
+        self.resumen_en().into_owned()
+    }
+
+    /// [`Mensaje::resumen`] sin copiarlo cuando no hace falta: filtrar el
+    /// chat con la lupa lo pide de cada mensaje en cada tecla (Android 0.261,
+    /// a04d4640: «sin crear cadenas por mensaje»).
+    pub fn resumen_en(&self) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
         if let Some(t) = self.transcripcion.as_ref().filter(|t| !t.trim().is_empty()) {
-            return t.clone();
+            return Cow::Borrowed(t);
         }
         if !self.texto.trim().is_empty() {
-            return sin_rutas_de_fotos(&self.texto);
+            if !self.texto.contains("![") {
+                return Cow::Borrowed(&self.texto);
+            }
+            return Cow::Owned(sin_rutas_de_fotos(&self.texto));
         }
         if !self.nombre.trim().is_empty() {
-            return self.nombre.clone();
+            return Cow::Borrowed(&self.nombre);
         }
-        String::new()
+        Cow::Borrowed("")
     }
 }
 
@@ -646,25 +657,27 @@ pub fn quitar(
 /// El cuaderno `texto` con la linea de `m` cambiada por la nueva, escrito en
 /// `fichero`. Quien llama tiene el cerrojo.
 fn reescribir_con_el(fichero: &std::path::Path, texto: &str, m: &Mensaje) -> std::io::Result<bool> {
+    use std::io::Write;
     let nueva = serde_json::to_string(m).map_err(std::io::Error::other)?;
-    let mut salida = String::with_capacity(texto.len() + nueva.len());
-    let mut encontrado = false;
-    for linea in texto.lines() {
-        let suya = puede_ser_suya(linea, &m.id)
-            && serde_json::from_str::<Mensaje>(linea).is_ok_and(|otro| otro.id == m.id);
-        if suya {
-            salida.push_str(&nueva);
-            encontrado = true;
-        } else {
-            salida.push_str(linea);
-        }
-        salida.push('\n');
-    }
-    if !encontrado {
+    let suya = |linea: &str| {
+        puede_ser_suya(linea, &m.id)
+            && serde_json::from_str::<Mensaje>(linea).is_ok_and(|otro| otro.id == m.id)
+    };
+    if !texto.lines().any(suya) {
         return Ok(false);
     }
+    // Linea a linea por un bufer (Android 0.261, 7b9dc860): antes se juntaba
+    // el chat entero en otra cadena —tantos megas como el fichero— para
+    // escribirla despues, y el asistente lo reescribe cada dos segundos
+    // mientras contesta. Mismos bytes en el fichero.
     let temporal = fichero.with_extension("jsonl.tmp");
-    std::fs::write(&temporal, salida)?;
+    let mut w = std::io::BufWriter::with_capacity(1 << 16, std::fs::File::create(&temporal)?);
+    for linea in texto.lines() {
+        w.write_all(if suya(linea) { &nueva } else { linea }.as_bytes())?;
+        w.write_all(b"\n")?;
+    }
+    w.into_inner()
+        .map_err(std::io::IntoInnerError::into_error)?;
     std::fs::rename(&temporal, fichero)?;
     if let Some(carpeta) = fichero.parent() {
         apuntar_en_el_diario(carpeta);
@@ -918,11 +931,34 @@ pub fn se_va_el(cuando: i64) -> i64 {
     cuando.saturating_add(DIAS_DEL_BUZON * 86_400_000)
 }
 
+/// **Cuando se va `m` del buzon, si se va** (milisegundos UTC): la fecha
+/// en rojo de su pie, y la misma que mira quien limpia ([caducado]). Una
+/// sola regla para las dos cosas: el pie no puede prometer una fecha que la
+/// limpieza no va a cumplir.
+///
+/// Lo que no esta en el buzon no se va; **lo fijado tampoco** (`caducados`
+/// de `Mensajes.kt`: `it.enBuzon && !it.fijado && it.cuando < limite`, «lo
+/// fijado y lo que se rescato no caducan nunca: eso ya lo decidio
+/// alguien»). Por eso lo fijado del buzon no lleva «→ fecha» (29-nov-2026,
+/// el dueno: «notas tesis.html», fijado, seguia con su «20 sep → 23 sep» en
+/// rojo dos meses despues, y parecia que la limpieza no funcionaba).
+pub fn se_va_del_buzon(m: &Mensaje) -> Option<i64> {
+    (m.en_buzon && !m.fijado).then(|| se_va_el(m.cuando))
+}
+
 /// **Si `m` ya se fue del buzon** a la hora `ahora` (`caducados` de
 /// `Mensajes.kt`): esta en el buzon, no se fijo y su plazo ya paso. Lo
 /// fijado y lo rescatado no caducan nunca: eso ya lo decidio alguien.
 pub fn caducado(m: &Mensaje, ahora: i64) -> bool {
-    m.en_buzon && !m.fijado && se_va_el(m.cuando) < ahora
+    se_va_del_buzon(m).is_some_and(|t| t < ahora)
+}
+
+/// **El fijado de la barra de arriba del chat**: el ultimo fijado que no
+/// esta en el buzon (`MensajesActivity.kt`, la barra de fijados:
+/// `deEsteChat.filter { it.fijado && !it.enBuzon }`). Lo del buzon esta ahi
+/// para decidir si se queda; hasta rescatarlo no es del chat.
+pub fn ultimo_fijado(mensajes: &[Mensaje]) -> Option<usize> {
+    mensajes.iter().rposition(|m| m.fijado && !m.en_buzon)
 }
 
 /// **Los del buzon que ya han caducado** (`caducados` de `Mensajes.kt`).
@@ -1068,6 +1104,59 @@ mod pruebas {
         assert!(caducados(&todos, llego).is_empty());
     }
 
+    /// **El pie y la limpieza dicen lo mismo**: lo que lleva «→ fecha» se va
+    /// pasada esa fecha, y lo que se queda (fijado, rescatado) no la lleva.
+    /// El caso del dueno: «notas tesis.html», del buzon y fijado, salia el
+    /// 29 de noviembre con «20 sep → 23 sep» en rojo y no se iba nunca.
+    #[test]
+    fn el_pie_del_buzon_y_la_limpieza_dicen_lo_mismo() {
+        let llego = 1_789_862_400_000; // 20-sep-2026, 00:00 UTC
+        let hoy = 1_795_910_400_000; // 29-nov-2026, 00:00 UTC
+        let mut tesis = del_buzon("tesis", llego);
+        tesis.fijado = true;
+        let viejo = del_buzon("viejo", llego);
+        let tareas = del_buzon("tareas", hoy - 2 * DIA); // 27 nov → 30 nov
+        let mut rescatado = del_buzon("rescatado", llego);
+        rescatado.en_buzon = false;
+        assert_eq!(se_va_del_buzon(&tesis), None, "lo fijado no se va");
+        assert!(!caducado(&tesis, hoy));
+        assert_eq!(se_va_del_buzon(&viejo), Some(llego + 3 * DIA));
+        assert!(caducado(&viejo, hoy));
+        assert_eq!(se_va_del_buzon(&tareas), Some(hoy + DIA));
+        assert!(!caducado(&tareas, hoy), "aun le queda un dia");
+        assert_eq!(se_va_del_buzon(&rescatado), None);
+        for m in [&tesis, &viejo, &tareas, &rescatado] {
+            for ahora in [llego, hoy, hoy + 10 * DIA] {
+                assert_eq!(
+                    caducado(m, ahora),
+                    se_va_del_buzon(m).is_some_and(|t| t < ahora),
+                    "{} a {ahora}",
+                    m.id
+                );
+            }
+        }
+    }
+
+    /// La barra de fijados no ensena lo del buzon (Android: `fijado &&
+    /// !enBuzon`): el ultimo fijado de fuera del buzon manda.
+    #[test]
+    fn la_barra_de_fijados_no_ensena_lo_del_buzon() {
+        let mut fuera = del_buzon("fuera", 1);
+        fuera.en_buzon = false;
+        fuera.fijado = true;
+        let mut dentro = del_buzon("dentro", 2);
+        dentro.fijado = true;
+        let suelto = Mensaje {
+            id: "suelto".into(),
+            cuando: 3,
+            ..Mensaje::default()
+        };
+        assert_eq!(ultimo_fijado(&[fuera, dentro.clone(), suelto]), Some(0));
+        // Casos negativos: solo lo del buzon, o nada fijado.
+        assert_eq!(ultimo_fijado(std::slice::from_ref(&dentro)), None);
+        assert_eq!(ultimo_fijado(&[]), None);
+    }
+
     fn carpeta_temporal(etiqueta: &str) -> std::path::PathBuf {
         let d =
             std::env::temp_dir().join(format!("pixpin-cuaderno-{etiqueta}-{}", std::process::id()));
@@ -1138,6 +1227,53 @@ mod pruebas {
         ajeno.id = "m9".into();
         assert!(!reemplazar(&d, &ajeno).unwrap());
         assert_eq!(Cuaderno::leer_de(&d).unwrap().mensajes.len(), 2);
+    }
+
+    /// Lo que escribia `reescribir_con_el` antes de Android 0.261 (todo en
+    /// una cadena), para comparar los bytes.
+    fn reescrito_de_antes(texto: &str, m: &Mensaje) -> Option<String> {
+        let nueva = serde_json::to_string(m).unwrap();
+        let mut salida = String::new();
+        let mut encontrado = false;
+        for linea in texto.lines() {
+            if puede_ser_suya(linea, &m.id)
+                && serde_json::from_str::<Mensaje>(linea).is_ok_and(|otro| otro.id == m.id)
+            {
+                salida.push_str(&nueva);
+                encontrado = true;
+            } else {
+                salida.push_str(linea);
+            }
+            salida.push('\n');
+        }
+        encontrado.then_some(salida)
+    }
+
+    #[test]
+    fn reemplazar_por_bufer_escribe_los_mismos_bytes_que_antes() {
+        let d = carpeta_temporal("reemplazar-bufer");
+        for i in 0..40 {
+            let mut m = Mensaje::nota(&format!("nota {i} con \"comillas\" y ñ"), &sello(i, i));
+            // Ids repetidos: se cambian todas sus lineas, como antes.
+            m.id = format!("m{}", i % 17);
+            anadir(&d, &m).unwrap();
+        }
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(d.join("guardados.jsonl"))
+            .map(|mut f| std::io::Write::write_all(&mut f, b"{roto\r\n\n   \nm3 sin cerrar"))
+            .unwrap()
+            .unwrap();
+        for id in ["m3", "m16", "m0", "nadie"] {
+            let fichero = d.join("guardados.jsonl");
+            let antes = std::fs::read_to_string(&fichero).unwrap();
+            let mut m = Mensaje::nota("cambiado", &sello(99, 99));
+            m.id = id.into();
+            let esperado = reescrito_de_antes(&antes, &m);
+            assert_eq!(reemplazar(&d, &m).unwrap(), esperado.is_some(), "{id}");
+            let ahora = std::fs::read_to_string(&fichero).unwrap();
+            assert_eq!(ahora, esperado.unwrap_or(antes), "{id}");
+        }
     }
 
     #[test]

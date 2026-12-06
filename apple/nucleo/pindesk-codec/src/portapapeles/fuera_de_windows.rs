@@ -73,3 +73,9 @@ mod pruebas {
         assert_eq!(secuencia(), 0);
     }
 }
+
+/// El PNG que dejo otra aplicacion: fuera de Windows lo lee la app (en el
+/// Mac, `NSPasteboard` con `public.png`).
+pub fn leer_png() -> Option<Vec<u8>> {
+    None
+}

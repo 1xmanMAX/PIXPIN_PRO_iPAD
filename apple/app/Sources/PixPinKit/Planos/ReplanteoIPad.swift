@@ -71,7 +71,6 @@ final class ModeloReplanteo: ObservableObject {
     @Published private(set) var inicioDeSeccion: (Double, Double)?
     @Published private(set) var seccion: SeccionEnPlanta?
     @Published private(set) var perfilDeSeccion: [PuntoEnSeccion] = []
-    @Published var revisando = false
 
     /// Los que se ven con el filtro de la leyenda.
     func seVe(_ nombre: String) -> Bool { puntos.first { $0.nombre == nombre }?.seVe ?? true }
@@ -94,8 +93,11 @@ final class ModeloReplanteo: ObservableObject {
             fondo.apagar()
             return
         }
-        if let motivo = r.motivoSinSatelite(textos: Lengua.catalogo) {
-            if r.sistema() == nil {
+        // La zona UTM sin preguntar (Windows 82a82ba0): la elegida, la del
+        // archivo o la deducida por el pais y la zona horaria del iPad.
+        let (pais, hora) = (Locale.current.region?.identifier, TimeZone.current.identifier)
+        if let motivo = r.motivoSinSatelite(pais: pais, zonaHoraria: hora, textos: Lengua.catalogo) {
+            if r.sistemaParaElMapa(pais: pais, zonaHoraria: hora) == nil {
                 sateliteAlElegir = true
                 eligiendoSistema = true
             } else {
@@ -103,7 +105,7 @@ final class ModeloReplanteo: ObservableObject {
             }
             return
         }
-        sistema = r.sistema()
+        sistema = r.sistemaParaElMapa(pais: pais, zonaHoraria: hora)
         satelite = true
     }
 
@@ -368,10 +370,26 @@ final class ModeloReplanteo: ObservableObject {
         formulario = r.abrirFormulario(tomado: nombre)
     }
 
+    /// Lo que falta para guardar, dicho (`nil`: se puede).
+    func falta(_ f: FormularioReplanteo) -> String? {
+        switch r.faltaEnFormulario(formulario: f) {
+        case nil: nil
+        case "nombre": Lengua.t("levantamiento-falta-nombre")
+        case "nombre-usado": Lengua.t("levantamiento-nombre-repetido")
+        case "este": Lengua.t("levantamiento-falta-numero", ["campo": "E"])
+        case "norte": Lengua.t("levantamiento-falta-numero", ["campo": "N"])
+        default: Lengua.t("levantamiento-falta-numero", ["campo": "Z"])
+        }
+    }
+
     /// `false` si no se pudo (falta una cifra o el nombre ya existe).
     func guardarFormulario(_ f: FormularioReplanteo, otro: Bool) -> Bool {
+        if let t = falta(f) {
+            avisar(t)
+            return false
+        }
         guard r.guardarFormulario(formulario: f) else {
-            avisar(Lengua.t("levantamiento-nombre-usado"))
+            avisar(Lengua.t("levantamiento-nombre-repetido"))
             return false
         }
         formulario = otro ? r.formularioParaOtro(formulario: f) : nil
@@ -488,10 +506,6 @@ struct ReplanteoIPad: View {
                             titleVisibility: .visible) { opcionesDeEleccion }
         .sheet(isPresented: $porCodigo) { PorCodigoIPad(m: m) }
         .sheet(isPresented: $umbrales) { UmbralesIPad(m: m) }
-        .sheet(isPresented: $m.revisando) {
-            NavigationStack { HojaDeRevision(m: m) { m.revisando = false } }
-                .presentationDetents([.medium, .large])
-        }
         .sheet(isPresented: $m.eligiendoSistema) {
             HojaDeSistema(propuesto: m.r.sistemaPropuesto()) { m.elegirSistema($0) }
                 .padding()
@@ -620,7 +634,6 @@ struct ReplanteoIPad: View {
                 m.refrescar()
             } label: { Label(Lengua.t("perfil-de-la-union"), systemImage: "chart.line.uptrend.xyaxis") }
             Button { m.empezarSeccion() } label: { Label(Lengua.t("puntos-trazar-seccion"), systemImage: "line.diagonal") }
-            Button { m.revisando = true } label: { Label(Lengua.t("rev-titulo"), systemImage: "checklist") }
             Button { m.eligiendoSistema = true } label: { Label(Lengua.t("civil-sistema"), systemImage: "globe") }
             Toggle(isOn: $m.colorPorCota) { Label(Lengua.t("puntos-color-por-cota"), systemImage: "paintpalette") }
             Picker(selection: $m.exageracion) {
@@ -1192,9 +1205,8 @@ struct TarjetaLineaIPad: View {
 
 // MARK: - Meter un punto tomado
 
-/// **«+ Punto»** (Android `MeterPunto.kt`): con sus coordenadas o como lo da
-/// la estacion, con lo calculado a la vista; «Guardar y otro» deja el
-/// siguiente listo.
+/// **«+ Punto»** (Android `MeterPunto.kt`): el nombre, el este, el norte, la
+/// cota y la categoria; «Guardar y otro» deja el siguiente listo.
 struct FormularioPuntoIPad: View {
     @ObservedObject var m: ModeloReplanteo
     @State var f: FormularioReplanteo
@@ -1207,43 +1219,18 @@ struct FormularioPuntoIPad: View {
                     TextField(Lengua.t("levantamiento-nombre"), text: $f.nombre)
                     if let d = f.de { Text(Lengua.t("levantamiento-replanteo-de", ["punto": d])).foregroundStyle(.secondary) }
                 }
-                if f.hayEstacion {
-                    Picker("", selection: $f.polar) {
-                        Text(Lengua.t("levantamiento-coordenadas")).tag(false)
-                        Text(Lengua.t("levantamiento-desde-estacion")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                }
-                if f.polar && f.hayEstacion {
-                    Section {
-                        cifra(Lengua.t("levantamiento-ah"), $f.angulo)
-                        Picker("", selection: $f.inclinada) {
-                            Text(Lengua.t("levantamiento-horizontal")).tag(false)
-                            Text(Lengua.t("levantamiento-inclinada")).tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        cifra(Lengua.t("levantamiento-distancia"), $f.distancia)
-                        cifra(Lengua.t("levantamiento-vertical"), $f.vertical)
-                        Picker("", selection: $f.cenital) {
-                            Text(Lengua.t("levantamiento-cenital")).tag(true)
-                            Text(Lengua.t("levantamiento-elevacion")).tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        cifra(Lengua.t("levantamiento-hi"), $f.alturaInstrumento)
-                        cifra(Lengua.t("levantamiento-hp"), $f.alturaPrisma)
-                        Text(m.r.calculado(formulario: f)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Section(Lengua.t("levantamiento-coordenadas")) {
-                        cifra("N", $f.norte)
-                        cifra("E", $f.este)
-                        cifra("Z", $f.cota)
-                    }
+                // Cinco campos (el dueño, 29-nov-2026): el nombre, el este, el
+                // norte, la cota y la categoria. Lo de la estacion total se
+                // importa de su archivo (menu «Importar»).
+                Section {
+                    cifra("E", $f.este)
+                    cifra("N", $f.norte)
+                    cifra("Z", $f.cota)
                 }
                 Section {
                     TextField(Lengua.t("levantamiento-codigo"), text: $f.codigo)
                         .textInputAutocapitalization(.characters)
-                    let recientes = m.r.codigosRecientes()
+                    let recientes = m.r.codigosSugeridos(formulario: f)
                     if !recientes.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {

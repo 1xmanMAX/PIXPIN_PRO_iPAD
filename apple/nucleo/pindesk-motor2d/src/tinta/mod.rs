@@ -64,6 +64,13 @@ impl Default for OpcionesTinta {
     }
 }
 
+thread_local! {
+    /// El ultimo trazo largo de lapiz que se contorneo en este hilo (ver
+    /// [`contorno_de_lapiz`]).
+    static EN_CURSO: std::cell::RefCell<freehand::TrazoQueCrece> =
+        std::cell::RefCell::new(freehand::TrazoQueCrece::nuevo());
+}
+
 fn a_punto(v: [f64; 2]) -> Punto2 {
     Punto2::nuevo(v[0] as f32, v[1] as f32)
 }
@@ -104,10 +111,9 @@ pub fn contorno_de_lapiz(
             // otra longitud no puede venir de un lapiz y se trata como
             // simulada en vez de leer fuera de rango.
             let simular = presiones.len() != puntos.len();
-            let mut entrada: Vec<freehand::Entrada> = puntos
-                .iter()
-                .enumerate()
-                .map(|(i, p)| freehand::Entrada {
+            let leer = |i: usize| {
+                let p = puntos[i];
+                freehand::Entrada {
                     x: p.x as f64,
                     y: p.y as f64,
                     presion: if simular {
@@ -115,12 +121,8 @@ pub fn contorno_de_lapiz(
                     } else {
                         Some(presiones[i] as f64)
                     },
-                })
-                .collect();
-            // F4, como en `strokeOptionsFor` del movil (`asentarLoRapido =
-            // true`): antes del streamline, que es quien no llega a juntar
-            // muestras tan separadas.
-            freehand::asentar_entrada(&mut entrada);
+                }
+            };
             let op = freehand::Opciones {
                 size: (grosor * FACTOR_VARIABLE) as f64,
                 thinning: 0.6,
@@ -130,7 +132,16 @@ pub fn contorno_de_lapiz(
                 last: true,
                 easing: freehand::seno,
             };
-            freehand::contorno(&entrada, &op)
+            // F4, como en `strokeOptionsFor` del movil (`asentarLoRapido =
+            // true`): se asienta antes del streamline, que es quien no llega
+            // a juntar muestras tan separadas. Y **el trazo en curso solo
+            // rehace su cola** (Android 77bdc980): cada fotograma trae el
+            // mismo trazo con algun punto mas, y lo de antes de la cola sale
+            // de la vez anterior (`freehand::TrazoQueCrece`, identico a
+            // rehacerlo entero). Uno por hilo: lo que pinta la escena son
+            // otros trazos y solo cuesta empezar de cero.
+            EN_CURSO
+                .with(|t| t.borrow_mut().contorno_asentado(puntos.len(), leer, &op))
                 .into_iter()
                 .map(a_punto)
                 .collect()

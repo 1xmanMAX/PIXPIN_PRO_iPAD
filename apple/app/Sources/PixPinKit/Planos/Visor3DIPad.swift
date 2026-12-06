@@ -155,8 +155,9 @@ final class VisorModelo3D: ObservableObject {
             error = "Este \(esteAparato) no tiene una tarjeta gráfica con Metal."
             return
         }
-        // Un binario de SAP2000, ETABS, SAFE, CSiBridge o Robot no se lee sin
-        // su programa: que es y como exportarlo a texto (Windows 0.24.5).
+        // Un binario que no se dibuja (CSI antiguo, Robot, CYPECAD, Tekla):
+        // que es y como exportarlo. Los de CSI de 2013 en adelante se abren
+        // con su vista rapida (Windows 0.25.3).
         if let b = avisoDeBinarioEstructural(ruta: ruta, textos: Lengua.catalogo) {
             error = b.titulo + "\n\n" + b.texto
             return
@@ -175,7 +176,16 @@ final class VisorModelo3D: ObservableObject {
                 if d.resumen.vacio { self.error = "El modelo no tiene nada que se pueda ver." }
                 self.vista?.alLlegarElModelo()
             case let .failure(e):
-                self.error = "No se pudo abrir el modelo: \(e)"
+                // Un binario de calculo que no se dibuja: su ficha y como
+                // exportarlo (Windows 0.25.3, Android 00c1e6cf).
+                let dicho = String(describing: e)
+                if let i = dicho.range(of: "PXBIN1"),
+                   let b = avisoDeMotivoEstructural(motivo: String(dicho[i.lowerBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "\")")), ruta: ruta,
+                                                    textos: Lengua.catalogo) {
+                    self.error = b.titulo + "\n\n" + b.texto
+                } else {
+                    self.error = "No se pudo abrir el modelo: \(e)"
+                }
             }
         }
     }

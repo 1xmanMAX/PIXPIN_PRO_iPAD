@@ -6,7 +6,7 @@ resolver = "3"
 
 [package]
 name = "lector-estructural"
-description = "Lector propio de modelos estructurales en texto (s2k/$2k, e2k/$et, f2k, b2k, std, tcl, str) y de la cabecera de los binarios de CSI (sdb/edb)"
+description = "Lector propio de modelos estructurales: texto (s2k/$2k, e2k/$et, f2k/$sf, b2k/$br, std, tcl, str), vista rápida de los binarios de CSI (sdb/edb/fdb/bdb y sus copias) y la ficha de rtd, c3e/cyp y db1"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"

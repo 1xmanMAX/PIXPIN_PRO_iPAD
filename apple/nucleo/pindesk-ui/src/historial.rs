@@ -257,9 +257,112 @@ pub fn visibles(area: Rect, puestos: &[Puesto], scroll: i32) -> (usize, usize) {
     (primero, cuantos)
 }
 
+/// **Lo que se ve de la pildora de un dia que sube hacia la cabecera**
+/// (Android 2069ac6b y 16113fa9, `alfaDeLaFechaBajoLaCabecera`, 29-nov-2026,
+/// el usuario: «la fecha aparece detras del nombre del chat»). `arriba` es
+/// donde queda el canto de arriba de la pildora respecto del de arriba del
+/// area (0: tocando la cabecera; negativo: ya por detras) y `alto` lo que
+/// mide. Entera a media pildora o mas por debajo, se apaga al acercarse y
+/// **esta apagada del todo antes de tocar la cabecera**: antes llegaba
+/// entera al borde y se metia a medias por detras, asomando entre las
+/// pastillas flotantes del nombre y de buscar.
+pub fn alfa_del_separador_bajo_la_cabecera(arriba: i32, alto: u32) -> f32 {
+    if arriba <= 0 {
+        return 0.0;
+    }
+    let fundido = alto as f32 * 0.5;
+    if fundido <= 0.0 {
+        return 1.0;
+    }
+    (arriba as f32 / fundido).clamp(0.0, 1.0)
+}
+
+/// **El dia de la fecha flotante** bajo la cabecera (Android
+/// `PastillaDeLaFecha`): con `scroll` (el de [`visibles`]), el puesto que
+/// estrena el dia de la primera burbuja que se ve, si su pildora ya llego
+/// arriba (con lo que mide, `alto_pildora`): es cuando
+/// [`alfa_del_separador_bajo_la_cabecera`] la deja apagada del todo, y la
+/// fecha flotante toma el relevo sin que falte ni sobre ninguna.
+/// `None` mientras la pildora de ese dia aun se ve: no hacen falta dos.
+pub fn dia_flotante(puestos: &[Puesto], scroll: i32, alto_pildora: u32) -> Option<usize> {
+    let primera = puestos.partition_point(|p| p.burbuja.abajo() <= scroll);
+    if primera >= puestos.len() {
+        return None;
+    }
+    let estrena = (0..=primera)
+        .rev()
+        .find(|&k| puestos[k].separador.is_some())?;
+    let sep = puestos[estrena].separador?;
+    // La pildora va pegada al canto de abajo de su sitio.
+    let arriba_pildora = sep.abajo() - alto_pildora as i32;
+    (arriba_pildora <= scroll).then_some(estrena)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_pildora_del_dia_esta_apagada_antes_de_tocar_la_cabecera() {
+        // Lejos, entera; a media pildora del borde, entera aun.
+        assert_eq!(alfa_del_separador_bajo_la_cabecera(40, 24), 1.0);
+        assert_eq!(alfa_del_separador_bajo_la_cabecera(12, 24), 1.0);
+        // A medio camino del fundido, a la mitad.
+        assert!((alfa_del_separador_bajo_la_cabecera(6, 24) - 0.5).abs() < 1e-6);
+        // Tocando el borde ya no se ve nada (caso negativo: antes estaba
+        // entera aqui y se metia a medias por detras).
+        assert_eq!(alfa_del_separador_bajo_la_cabecera(0, 24), 0.0);
+        assert_eq!(alfa_del_separador_bajo_la_cabecera(-6, 24), 0.0);
+        // Sin alto que fundir: entera hasta el borde, nunca detras.
+        assert_eq!(alfa_del_separador_bajo_la_cabecera(1, 0), 1.0);
+        assert_eq!(alfa_del_separador_bajo_la_cabecera(0, 0), 0.0);
+    }
+
+    #[test]
+    fn la_fecha_flotante_toma_el_relevo_justo_cuando_la_pildora_se_apaga() {
+        let entradas = [entrada(60, 200, true, 1), entrada(60, 200, false, 1)];
+        let (p, _) = colocar(area(), &entradas, 100);
+        let alto = SEPARADOR_PILDORA;
+        let sep = p[0].separador.unwrap();
+        let arriba_pildora = sep.abajo() - alto as i32;
+        // Un pixel antes de llegar arriba: se ve la pildora y nada flota.
+        let s = arriba_pildora - 1;
+        assert!(alfa_del_separador_bajo_la_cabecera(arriba_pildora - s, alto) > 0.0);
+        assert_eq!(dia_flotante(&p, s, alto), None);
+        // Llegando: apagada, y la flotante ya esta.
+        let s = arriba_pildora;
+        assert_eq!(
+            alfa_del_separador_bajo_la_cabecera(arriba_pildora - s, alto),
+            0.0
+        );
+        assert_eq!(dia_flotante(&p, s, alto), Some(0));
+    }
+
+    #[test]
+    fn la_fecha_flotante_sale_cuando_la_pildora_de_su_dia_ya_se_fue() {
+        // Dos dias: tres burbujas el primero y dos el segundo.
+        let entradas = [
+            entrada(60, 200, true, 1),
+            entrada(60, 200, false, 1),
+            entrada(60, 200, true, 1),
+            entrada(60, 200, false, 2),
+            entrada(60, 200, true, 2),
+        ];
+        let (p, _) = colocar(area(), &entradas, 100);
+        let alto = SEPARADOR_PILDORA;
+        // Arriba del todo, la pildora del primer dia se ve: nada flota.
+        assert_eq!(dia_flotante(&p, 0, alto), None);
+        // Bajando hasta la segunda burbuja, la del primer dia se fue.
+        let segunda = p[1].burbuja.y;
+        assert_eq!(dia_flotante(&p, segunda, alto), Some(0));
+        // Con la pildora del segundo dia a la vista, tampoco flota.
+        let sep2 = p[3].separador.unwrap();
+        assert_eq!(dia_flotante(&p, sep2.y, alto), None);
+        // Y pasada, flota la del segundo dia.
+        assert_eq!(dia_flotante(&p, p[4].burbuja.y, alto), Some(3));
+        // Sin nada, nada.
+        assert_eq!(dia_flotante(&[], 0, alto), None);
+    }
 
     fn area() -> Rect {
         Rect {

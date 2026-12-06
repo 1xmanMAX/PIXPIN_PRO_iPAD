@@ -466,21 +466,48 @@ impl ReplanteoMac {
         true
     }
 
+    /// **El sistema para el mapa** (Windows 82a82ba0, `pindesk_replanteo::zona`):
+    /// el elegido para este archivo, el que dice el archivo o, si no, la zona
+    /// UTM deducida por el pais y la zona horaria del Mac (la de su longitud
+    /// o las de al lado, la que pone los puntos cerca). `None` si no se sabe:
+    /// hay que preguntar.
+    pub fn sistema_para_el_mapa(&self, pais: Option<String>, zona_horaria: Option<String>) -> Option<String> {
+        self.con(|e| {
+            let pistas = pindesk_replanteo::zona::Pistas {
+                elegida: e.sistema_elegido(),
+                del_archivo: e.leido.sistema,
+                ubicacion: None,
+                pais,
+                zona_horaria,
+            };
+            pindesk_replanteo::zona::deducir(centro(e), &pistas).map(|d| d.sistema.id())
+        })
+    }
+
     /// **Por que no se puede poner el satelite**, dicho, o `None` si se
-    /// puede: sin sistema, o las coordenadas no parecen UTM (son locales).
-    pub fn motivo_sin_satelite(&self, textos: Arc<CatalogoDeTextos>) -> Option<String> {
+    /// puede: sin sistema (ni deducido), o las coordenadas no parecen UTM.
+    pub fn motivo_sin_satelite(
+        &self,
+        pais: Option<String>,
+        zona_horaria: Option<String>,
+        textos: Arc<CatalogoDeTextos>,
+    ) -> Option<String> {
         let t = textos.catalogo();
-        let m = self.con(|e| {
-            let ps = e.puntos();
-            let n = ps.len().max(1) as f64;
-            let (este, norte) = ps.iter().fold((0.0, 0.0), |(a, b), p| (a + p.este / n, b + p.norte / n));
-            teselas::motivo(este, norte, e.sistema().as_ref())
-        })?;
+        let s = self.sistema_para_el_mapa(pais, zona_horaria).and_then(|id| Sistema::de_id(&id, None));
+        let (este, norte) = self.con(|e| centro(e));
+        let m = teselas::motivo(este, norte, s.as_ref())?;
         Some(t.t(match m {
             teselas::Motivo::Locales => "satelite-locales",
             teselas::Motivo::SinSistema => "satelite-sin-sistema",
         }))
     }
+}
+
+/// El centro de los puntos (este, norte).
+fn centro(e: &pindesk_replanteo::estado::Estado) -> (f64, f64) {
+    let ps = e.puntos();
+    let n = ps.len().max(1) as f64;
+    ps.iter().fold((0.0, 0.0), |(a, b), p| (a + p.este / n, b + p.norte / n))
 }
 
 #[cfg(test)]
@@ -542,6 +569,26 @@ mod pruebas {
         let t = || CatalogoDeTextos::nuevo("es".into(), "es_ES".into());
         assert!(motivo_sin_satelite_en_plano(346_100.0, 6_299_925.0, None, None, 6, t()).is_none());
         assert!(motivo_sin_satelite_en_plano(100.0, 200.0, None, None, 6, t()).is_some(), "locales");
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn la_zona_se_deduce_del_pais_y_sin_pistas_se_pregunta() {
+        let r = std::env::temp_dir().join(format!("pixpin-zona-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(&r).unwrap();
+        let n = crate::Nucleo::abrir(r.display().to_string(), "Mac".into()).unwrap();
+        // Lima en UTM 18S (PNEZD: el norte primero).
+        let f = r.join("lima.csv");
+        std::fs::write(&f, "1,8665000.000,280000.000,100.000,P\n2,8665010.000,280010.000,101.000,P\n").unwrap();
+        let rp = n.abrir_replanteo(f.display().to_string(), "lima.csv".into()).unwrap();
+        let t = || CatalogoDeTextos::nuevo("es".into(), "es_ES".into());
+        let s = rp.sistema_para_el_mapa(Some("PE".into()), Some("America/Lima".into())).expect("deducida");
+        assert!(s.ends_with("UTM-18S"), "{s}");
+        assert!(rp.motivo_sin_satelite(Some("PE".into()), None, t()).is_none());
+        // Caso negativo: sin pais ni zona horaria, no se sabe y se pregunta.
+        assert!(rp.sistema_para_el_mapa(None, None).is_none());
+        assert!(rp.motivo_sin_satelite(None, None, t()).is_some());
         let _ = std::fs::remove_dir_all(&r);
     }
 }

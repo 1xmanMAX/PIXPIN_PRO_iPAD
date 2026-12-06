@@ -454,6 +454,84 @@ impl DetectorDeLentitud {
     }
 }
 
+/// **Pintar solo lo que se ve** (rendimiento, 29-nov-2026): una ventana
+/// minimizada no se ve, y aun asi seguia pintando y presentando cada paso de
+/// lo que se anima (el giro de sincronizar, la rueda, el nivel del
+/// microfono): trabajo de la GPU que nadie mira. Con esto, mientras esta
+/// minimizada no se pinta (lo pedido se queda pendiente) y al volver se
+/// pinta una vez entera, con lo de ahora.
+///
+/// Solo el pintado: lo demas del bucle (leer lo que dejan los hilos, el
+/// audio, guardar) sigue igual. Quien lo usa quita tambien de la espera los
+/// plazos que solo sirven para pintar ([`SiSeVe::plazo_de_animar`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SiSeVe {
+    escondida: bool,
+}
+
+impl SiSeVe {
+    /// Una vuelta del bucle con la ventana `minimizada` o no. Devuelve si
+    /// acaba de volver a verse: entonces hay que pintarla entera.
+    pub fn vuelta(&mut self, minimizada: bool) -> bool {
+        let vuelve = self.escondida && !minimizada;
+        self.escondida = minimizada;
+        vuelve
+    }
+
+    /// Si esta escondida (lo que dijo la ultima [`SiSeVe::vuelta`]).
+    pub fn escondida(&self) -> bool {
+        self.escondida
+    }
+
+    /// **Si se pinta** lo que se quiere pintar: escondida, no.
+    pub fn pintar(&self, quiere: bool) -> bool {
+        quiere && !self.escondida
+    }
+
+    /// El plazo de algo que solo sirve para pintar (una animacion, la
+    /// rayita, quitar un aviso): escondida no despierta a nadie.
+    pub fn plazo_de_animar(&self, ms: Option<u32>) -> Option<u32> {
+        if self.escondida { None } else { ms }
+    }
+}
+
+/// **Lo que se pinto la ultima vez, en un numero** (rendimiento,
+/// 29-nov-2026). Las ventanas pequenas que miran algo de otro hilo (el
+/// reproductor flotante, la tarjeta del asistente) se despiertan cada pocas
+/// decimas para leerlo, y pintaban y presentaban en cada despertar aunque no
+/// hubiera cambiado nada: con el reproductor en pausa, cuatro fotogramas por
+/// segundo iguales mientras estuviera abierto. Con esto se pinta solo si lo
+/// que sale en pantalla es distinto ([`Huella::cambia`]); cualquier evento
+/// de la ventana o un pintado que fallo lo olvida ([`Huella::olvidar`]) y el
+/// siguiente se pinta seguro, como antes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Huella {
+    ultima: Option<u64>,
+}
+
+impl Huella {
+    /// La huella de lo que se va a pintar: todo lo que lo decide.
+    pub fn de(lo_que_se_ve: impl std::hash::Hash) -> u64 {
+        use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+        BuildHasherDefault::<DefaultHasher>::default().hash_one(lo_que_se_ve)
+    }
+
+    /// Si `huella` no es la de la ultima vez (o no hubo ultima): entonces hay
+    /// que pintar, y se apunta.
+    pub fn cambia(&mut self, huella: u64) -> bool {
+        if self.ultima == Some(huella) {
+            return false;
+        }
+        self.ultima = Some(huella);
+        true
+    }
+
+    /// Que el siguiente se pinte sea como sea.
+    pub fn olvidar(&mut self) {
+        self.ultima = None;
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     #[test]
@@ -489,6 +567,39 @@ mod pruebas {
     }
 
     use super::*;
+
+    #[test]
+    fn escondida_no_se_pinta_y_al_volver_se_pinta_entera() {
+        let mut v = SiSeVe::default();
+        assert!(!v.vuelta(false), "visible de entrada: nada que recuperar");
+        assert!(v.pintar(true));
+        assert!(!v.pintar(false));
+        assert_eq!(v.plazo_de_animar(Some(16)), Some(16));
+        assert!(!v.vuelta(true));
+        assert!(v.escondida());
+        assert!(!v.pintar(true), "minimizada no se pinta");
+        assert_eq!(v.plazo_de_animar(Some(16)), None);
+        assert!(!v.vuelta(true), "sigue escondida: no vuelve");
+        assert!(v.vuelta(false), "al volver, una vez entera");
+        assert!(!v.vuelta(false), "y solo una");
+        assert!(v.pintar(true));
+    }
+
+    #[test]
+    fn la_huella_solo_pinta_lo_que_cambia() {
+        let mut h = Huella::default();
+        let a = Huella::de(("pausa", 1_000i64, false));
+        assert!(h.cambia(a), "lo primero se pinta");
+        assert!(!h.cambia(a), "igual: no se repinta");
+        assert!(!h.cambia(Huella::de(("pausa", 1_000i64, false))));
+        let b = Huella::de(("pausa", 1_050i64, false));
+        assert_ne!(a, b);
+        assert!(h.cambia(b));
+        // Caso negativo: olvidada, lo mismo se vuelve a pintar.
+        h.olvidar();
+        assert!(h.cambia(b));
+        assert!(!h.cambia(b));
+    }
 
     #[test]
     fn el_refresco_siguiente() {

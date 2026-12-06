@@ -1,10 +1,11 @@
 //! **El informe de fallos** (Windows a135322f, Android 0.215–0.216): un
 //! panico del nucleo deja en `<datos>/registros/fallo.txt` el motivo, el
-//! sitio, la traza, la seccion de Ajustes abierta y los ultimos pasos; un
-//! cierre sin traza (la app de Swift se cayo) se nota porque la marca de
-//! sesion sigue puesta al abrir, y deja su informe con el rastro paso a paso.
-//! Al abrir otra vez, Swift ensena «PinDesk se cerró inesperadamente» con
-//! «Copiar» y «Descartar». Todo con `pindesk_sistema::informe_de_fallo`.
+//! sitio, la traza, la seccion de Ajustes abierta y los ultimos pasos.
+//!
+//! **En silencio y solo con fallos de verdad** (Windows 2f500d42, Android
+//! 0194da5e): ya no salta nada al abrir. Una sesion que no se cerro bien
+//! (forzar la salida, apagar, reinstalar) no es un fallo: solo se apunta en
+//! el registro. Todo con `pindesk_sistema::informe_de_fallo`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once};
@@ -19,8 +20,9 @@ fn carpeta() -> Option<PathBuf> {
 
 /// **Al arrancar**: pone la carpeta (`<datos>/registros`), el gancho del
 /// panico (que guarda el informe y sigue con el gancho de antes), recoge el
-/// cierre sin traza de la vez anterior y abre la sesion. Devuelve el informe
-/// pendiente, si lo hay, para ensenarlo.
+/// apunta en el registro si la sesion anterior no se cerro bien y abre la
+/// sesion. Ya no devuelve nada que ensenar (`None` siempre; se queda la
+/// firma para Swift).
 #[uniffi::export]
 pub fn informe_al_arrancar(datos: String, version: String) -> Option<String> {
     let c = Path::new(&datos).join("registros");
@@ -37,10 +39,12 @@ pub fn informe_al_arrancar(datos: String, version: String) -> Option<String> {
             antes(info);
         }));
     });
-    f::recoger_cierre_sin_traza(&c, &version);
+    if let Some(ultimo) = f::sesion_anterior_sin_cerrar(&c) {
+        eprintln!("PinDesk: la sesion anterior no se cerro bien (ultimo paso: {ultimo})");
+    }
     f::abrir_sesion(&c);
     f::paso("PinDesk arranca");
-    f::pendiente(&c)
+    None
 }
 
 /// Lo primero del informe (el motivo y donde), para el aviso.
@@ -49,12 +53,14 @@ pub fn informe_resumen(informe: String) -> String {
     f::lo_ultimo(&informe).lines().take(8).collect::<Vec<_>>().join("\n")
 }
 
-/// Visto el aviso: deja de estar pendiente (el fichero se queda).
+/// Ya no hay aviso que descartar (Windows 2f500d42): no hace nada.
 #[uniffi::export]
-pub fn informe_descartar() {
-    if let Some(c) = carpeta() {
-        f::descartar(&c);
-    }
+pub fn informe_descartar() {}
+
+/// El informe guardado, si hay (para copiarlo desde Ajustes).
+#[uniffi::export]
+pub fn informe_guardado() -> Option<String> {
+    carpeta().and_then(|c| f::leer(&c))
 }
 
 /// Un paso del rastro («Ajustes › Voz», un atajo...).
@@ -82,21 +88,20 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn un_cierre_sin_traza_deja_informe_y_se_descarta() {
+    fn un_cierre_sin_traza_ya_no_salta_ni_deja_informe() {
         let d = std::env::temp_dir().join(format!("pindesk-mac-fallo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let ds = d.to_string_lossy().to_string();
-        // La primera vez no hay nada.
         assert!(informe_al_arrancar(ds.clone(), "0.1.0".into()).is_none());
         informe_paso("abre Tareas".into());
-        // Sin `informe_al_salir`: la vez siguiente hay informe con el rastro.
-        let i = informe_al_arrancar(ds.clone(), "0.1.0".into()).expect("cierre sin traza");
-        assert!(i.contains("abre Tareas"), "{i}");
-        assert!(!informe_resumen(i).is_empty());
-        informe_descartar();
+        // Sin `informe_al_salir` (forzar la salida, reinstalar): no es un
+        // fallo, no hay nada que ensenar ni informe guardado.
+        assert!(informe_al_arrancar(ds.clone(), "0.1.0".into()).is_none());
+        assert!(informe_guardado().is_none());
+        // Un informe de verdad (un panico) se guarda y se puede leer.
+        f::guardar(&d.join("registros"), "panico de prueba").unwrap();
+        assert!(informe_guardado().is_some_and(|t| t.contains("panico de prueba")));
         informe_al_salir();
-        // Caso negativo: salio bien, no hay informe.
-        assert!(informe_al_arrancar(ds, "0.1.0".into()).is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

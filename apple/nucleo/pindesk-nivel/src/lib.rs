@@ -16,6 +16,10 @@ pub mod hechos;
 pub mod lru_por_peso;
 pub mod mapas_de_vista;
 pub mod nivel;
+/// Mapas de bits para volver a usar (las vistas previas del chat).
+pub mod pool_de_mapas;
+/// A Windows le falta memoria: el aviso y quien lo atiende.
+pub mod presion;
 pub mod presupuesto;
 pub mod releible;
 
@@ -24,5 +28,6 @@ pub use gama::{Fuerza, Gama};
 pub use hechos::{FL_11_0, GIB, Hechos};
 pub use lru_por_peso::LruPorPeso;
 pub use nivel::{Decision, Nivel, Preferencia, Razon, decidir};
+pub use pool_de_mapas::PoolDeMapas;
 pub use presupuesto::{Presupuesto, divisor_de_caches};
 pub use releible::Releible;

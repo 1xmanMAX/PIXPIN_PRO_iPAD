@@ -272,7 +272,7 @@ fn leer_aviso<F: Read + Write>(c: &mut Canal<F>, que: &'static str) -> Result<Av
 }
 
 fn a_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex::hex(bytes)
 }
 
 /// Como termino un envio para quien manda (`Envio.Final`).
@@ -605,7 +605,7 @@ impl<F: std::io::Read + std::io::Write> Receptor<F> {
         if cola.saltado {
             return Ok(false);
         }
-        let resumen: String = md.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let resumen = crate::hex::hex(&md.finalize());
         match cola.resumen {
             Some(suyo) if suyo != resumen => Ok(false),
             _ => Ok(true),

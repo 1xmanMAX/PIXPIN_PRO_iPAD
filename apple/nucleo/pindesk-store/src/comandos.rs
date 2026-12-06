@@ -101,6 +101,11 @@ pub enum Comando {
     /// barra flotante que maneja PinDesk hablandole o escribiendole. Nace
     /// sin atajo.
     AgenteGlobal,
+    /// **El menu rapido** (Android `a5de7b91`, el de los botones de volumen
+    /// del movil): un menu corto donde este el raton con lo de deprisa (la
+    /// nota de voz de fondo, una tarea al Inbox, una orden a la IA sin
+    /// preguntas, la reunion y la captura). Nace con `Ctrl+Alt+Q`.
+    MenuRapido,
 }
 
 /// La ficha de un comando en el catalogo.
@@ -362,6 +367,15 @@ pub const CATALOGO: &[Descriptor] = &[
         atajo_por_defecto: None,
         en_bandeja: true,
     },
+    // Al final tambien, por lo mismo. No sale en la bandeja: lo suyo es
+    // el atajo (cada cosa del menu ya tiene alli su entrada).
+    Descriptor {
+        comando: Comando::MenuRapido,
+        nombre: "menu-rapido",
+        clave_titulo: "comando-menu-rapido",
+        atajo_por_defecto: Some("Ctrl+Alt+Q"),
+        en_bandeja: false,
+    },
 ];
 
 impl Comando {
@@ -553,6 +567,7 @@ mod pruebas {
         Comando::GrabarClase,
         Comando::EnviarAPixAgent,
         Comando::AgenteGlobal,
+        Comando::MenuRapido,
     ];
 
     #[test]
@@ -690,7 +705,9 @@ mod pruebas {
         // El atajo general (D140) y Ctrl+2 para ocultar y mostrar los pines,
         // que el usuario pidio por su nombre el 2026-09-22. Ninguno mas.
         assert!(ids.contains(&Comando::AlternarPines.id()));
-        assert_eq!(ids.len(), 2, "solo esos dos atajos de fabrica");
+        // Y el menu rapido (Android `a5de7b91`), que sin atajo no es nada.
+        assert!(ids.contains(&Comando::MenuRapido.id()));
+        assert_eq!(ids.len(), 3, "solo esos tres atajos de fabrica");
         assert!(
             !ids.contains(&Comando::Cuentagotas.id()),
             "el cuentagotas nace sin atajo (D81)"

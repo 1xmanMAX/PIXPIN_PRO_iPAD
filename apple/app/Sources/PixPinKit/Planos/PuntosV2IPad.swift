@@ -3,8 +3,8 @@ import PixPinCore
 import SwiftUI
 
 /// **El visor de puntos v2** (Windows `replanteo/visor.rs`, Android
-/// 0.255–0.256): la vista 3D, el perfil por una seccion, medir y la
-/// revision de veredas. Las cuentas son del nucleo (`pindesk_replanteo`);
+/// 0.255–0.256): la vista 3D, el perfil por una seccion, medir (la
+/// revision de veredas se quito con Windows 0.25.6, como Android). Las cuentas son del nucleo (`pindesk_replanteo`);
 /// aqui se pintan. En el iPad (Mac 04f4b98): arrastrar gira la 3D; con
 /// «Mover» encendido, la mueve; pellizcar acerca.
 enum VistaDePuntos: Hashable {
@@ -156,6 +156,8 @@ struct PerfilDeSeccion: View {
             Divider()
             GeometryReader { g in
                 let ps = m.perfilDeSeccion
+                // Copiados antes del Canvas, que no es del hilo principal.
+                let exageracion = m.exageracion, puntos = m.puntos
                 Canvas { ctx, tam in
                     let texto = esquema == .dark ? Color.white : Color.black
                     guard let d0 = ps.map(\.distancia).min(), let d1 = ps.map(\.distancia).max(),
@@ -165,16 +167,16 @@ struct PerfilDeSeccion: View {
                         return
                     }
                     // La misma escala en los dos ejes, por la exageracion.
-                    let ancho = max(d1 - d0, 1e-3), alto = max(z1 - z0, 1e-3) * m.exageracion
+                    let ancho = max(d1 - d0, 1e-3), alto = max(z1 - z0, 1e-3) * exageracion
                     let k = min(Double(tam.width - 60) / ancho, Double(tam.height - 50) / alto)
                     let ox = (Double(tam.width) - ancho * k) / 2, oy = (Double(tam.height) + alto * k) / 2
                     func a(_ d: Double, _ z: Double) -> CGPoint {
-                        CGPoint(x: ox + (d - d0) * k, y: oy - (z - z0) * m.exageracion * k)
+                        CGPoint(x: ox + (d - d0) * k, y: oy - (z - z0) * exageracion * k)
                     }
                     var linea = Path()
                     linea.addLines(ps.map { a($0.distancia, $0.cota) })
                     ctx.stroke(linea, with: .color(.teal), lineWidth: 1.5)
-                    let porNombre = Dictionary(m.puntos.map { ($0.nombre, $0) }, uniquingKeysWith: { x, _ in x })
+                    let porNombre = Dictionary(puntos.map { ($0.nombre, $0) }, uniquingKeysWith: { x, _ in x })
                     for p in ps {
                         let c = a(p.distancia, p.cota)
                         let color = porNombre[p.nombre].map(colorDe) ?? .gray
@@ -226,44 +228,5 @@ struct PanelDeMedidas: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-    }
-}
-
-/// **La revision de veredas**: los hallazgos (los errores primero); un clic
-/// elige su punto.
-struct HojaDeRevision: View {
-    @ObservedObject var m: ModeloReplanteo
-    let alCerrar: () -> Void
-
-    var body: some View {
-        let hs = m.r.revisionDeVeredas(textos: Lengua.catalogo)
-        VStack(alignment: .leading, spacing: 8) {
-            Text(Lengua.t("rev-titulo")).font(.headline)
-            if hs.isEmpty {
-                Text(Lengua.t("rev-vacia")).foregroundStyle(.secondary)
-            }
-            List(Array(hs.enumerated()), id: \.offset) { _, h in
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: h.severidad == "error" ? "xmark.octagon.fill"
-                          : (h.severidad == "aviso" ? "exclamationmark.triangle.fill" : "info.circle"))
-                        .foregroundStyle(h.severidad == "error" ? .red : (h.severidad == "aviso" ? .orange : .secondary))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(h.texto).textSelection(.enabled)
-                        if let s = h.supone { Text(s).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if let p = h.puntos.first { m.elegido = p }
-                }
-            }
-            .frame(minHeight: 260)
-            HStack {
-                Spacer()
-                Button(Lengua.t("replanteo-cerrar")) { alCerrar() }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

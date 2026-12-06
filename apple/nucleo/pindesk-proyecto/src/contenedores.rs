@@ -308,6 +308,293 @@ pub fn soltar_de_la_grabacion(m: &mut Mensaje) -> bool {
     a || b
 }
 
+// ------------------------------------------------------------ restos de clases borradas
+
+/// **De que clase es `m`** (`Contenedores.claveDeClase`): la nota misma si
+/// es la nota de una clase o reunion grabada; si no, la nota de la que dice
+/// ser (`enGrabacion.de`). Nada si no es de ninguna.
+pub fn clave_de_clase(m: &Mensaje) -> Option<&str> {
+    if es_de_una_clase(m) {
+        Some(&m.id)
+    } else {
+        nota_de_la_pieza(m)
+    }
+}
+
+/// **Lo que la nota de cada grupo dice llevar y no dice ser de ella** (una
+/// foto de otro del chat puesta en la clase: esta en la lista de la nota,
+/// sin `enGrabacion`), al grupo de su nota. Solo lo que no esta en ninguna
+/// carpeta ni en otro grupo.
+fn con_lo_enlazado(
+    mensajes: &[Mensaje],
+    grupos: &mut [(String, Vec<Mensaje>)],
+    en_carpeta: &HashSet<String>,
+) {
+    if grupos.is_empty() {
+        return;
+    }
+    let mut por_id: HashMap<&str, &Mensaje> = HashMap::new();
+    for m in mensajes {
+        por_id.entry(m.id.as_str()).or_insert(m);
+    }
+    let mut ya: HashSet<String> = grupos
+        .iter()
+        .flat_map(|(_, g)| g.iter().map(|m| m.id.clone()))
+        .collect();
+    for (clave, piezas) in grupos.iter_mut() {
+        let Some(nota) = piezas.iter().find(|m| m.id == *clave).cloned() else {
+            continue;
+        };
+        for id in enlazados_de_la_nota(&nota) {
+            let Some(m) = por_id.get(id.as_str()) else {
+                continue;
+            };
+            if es_contenedor(m) || en_carpeta.contains(&m.id) || !ya.insert(id) {
+                continue;
+            }
+            piezas.push((*m).clone());
+        }
+    }
+}
+
+/// **Lo que queda de clases borradas** (`Contenedores.restosDeClasesBorradas`,
+/// Android 29-nov-2026): lo de `mensajes` (un chat) que es de una clase sin
+/// carpeta viva (su nota, sus capturas, su video, sus clips, lo que contesta
+/// a ellos) y cuya clase **se sabe borrada** segun `se_borro(voz,
+/// nota_viva)`. Es lo que dejaba un borrado de antes de 0.246, o un aparato
+/// de antes que solo borro la tarjeta: piezas que apuntan a una clase que ya
+/// no esta.
+///
+/// **Si hay duda, no se toca**: un grupo con algo `intocable` (un aviso de
+/// «borrado en otro aparato», algo devuelto a proposito de la papelera) se
+/// queda entero, y sin prueba de borrado tambien (una clase de antes de las
+/// carpetas, una sincronizacion a medias). Lo que esta en alguna carpeta,
+/// nunca.
+pub fn restos_de_clases_borradas(
+    mensajes: &[Mensaje],
+    intocable: impl Fn(&Mensaje) -> bool,
+    se_borro: impl Fn(&str, bool) -> bool,
+) -> Vec<Mensaje> {
+    let mut con_carpeta: HashSet<String> = HashSet::new();
+    let mut en_carpeta: HashSet<String> = HashSet::new();
+    for m in mensajes {
+        if let Some(c) = Carpeta::de_mensaje(m) {
+            if c.es_grabacion() && !c.voz.is_empty() {
+                con_carpeta.insert(c.voz.clone());
+            }
+            en_carpeta.extend(c.paginas.into_iter().map(|p| p.id));
+        }
+    }
+    let mut grupos: Vec<(String, Vec<Mensaje>)> = Vec::new();
+    for m in mensajes {
+        if es_contenedor(m) || en_carpeta.contains(&m.id) {
+            continue;
+        }
+        let Some(clave) = clave_de_clase(m) else {
+            continue;
+        };
+        if con_carpeta.contains(clave) {
+            continue;
+        }
+        match grupos.iter_mut().find(|(c, _)| c == clave) {
+            Some((_, g)) => g.push(m.clone()),
+            None => grupos.push((clave.to_string(), vec![m.clone()])),
+        }
+    }
+    con_lo_enlazado(mensajes, &mut grupos, &en_carpeta);
+    if grupos.is_empty() {
+        return Vec::new();
+    }
+    let mut respuestas: HashMap<&str, Vec<&Mensaje>> = HashMap::new();
+    for m in mensajes {
+        if let Some(r) = m.responde_a.as_deref()
+            && !es_contenedor(m)
+            && !en_carpeta.contains(&m.id)
+        {
+            respuestas.entry(r).or_default().push(m);
+        }
+    }
+    let mut van: HashSet<String> = HashSet::new();
+    for (clave, piezas) in &grupos {
+        // Y lo que contesta a la nota o a cualquiera de sus piezas, a
+        // cualquier profundidad.
+        let mut todo: Vec<&Mensaje> = piezas.iter().collect();
+        let mut vistos: HashSet<&str> = piezas.iter().map(|m| m.id.as_str()).collect();
+        let mut pendientes: VecDeque<&str> = std::iter::once(clave.as_str())
+            .chain(piezas.iter().map(|m| m.id.as_str()))
+            .collect();
+        while let Some(id) = pendientes.pop_front() {
+            for r in respuestas.get(id).map(Vec::as_slice).unwrap_or_default() {
+                if vistos.insert(r.id.as_str()) {
+                    todo.push(*r);
+                    pendientes.push_back(r.id.as_str());
+                }
+            }
+        }
+        if todo.iter().any(|m| intocable(m)) {
+            continue;
+        }
+        if !se_borro(clave, piezas.iter().any(|m| m.id == *clave)) {
+            continue;
+        }
+        van.extend(todo.iter().map(|m| m.id.clone()));
+    }
+    mensajes
+        .iter()
+        .filter(|m| van.contains(&m.id))
+        .cloned()
+        .collect()
+}
+
+/// **Las clases que hay en la papelera de un chat** (`ClasesEnLaPapelera`,
+/// Android 29-nov-2026): que notas de clase estan tiradas y que carpetas de
+/// grabacion (por la nota que llevan), con la clave de su entrada (su grupo,
+/// o ella misma).
+#[derive(Debug, Clone, Default)]
+pub struct ClasesEnLaPapelera {
+    notas: HashMap<String, String>,
+    carpetas: HashMap<String, String>,
+}
+
+impl ClasesEnLaPapelera {
+    /// De lo tirado de un chat: cada mensaje con su codigo unico y su
+    /// grupo. Lo que esta en `fuera` (lo del lote que se esta tirando ahora,
+    /// por codigo unico) no cuenta.
+    pub fn de<'a>(
+        tirados: impl IntoIterator<Item = (&'a Mensaje, &'a str, Option<&'a str>)>,
+        fuera: &HashSet<String>,
+    ) -> ClasesEnLaPapelera {
+        let mut c = ClasesEnLaPapelera::default();
+        for (m, uid, grupo) in tirados {
+            if fuera.contains(uid) {
+                continue;
+            }
+            let entrada = grupo.unwrap_or(uid).to_string();
+            if es_de_una_clase(m) {
+                c.notas
+                    .entry(m.id.clone())
+                    .or_insert_with(|| entrada.clone());
+            }
+            if let Some(k) =
+                Carpeta::de_mensaje(m).filter(|k| k.es_grabacion() && !k.voz.is_empty())
+            {
+                c.carpetas.entry(k.voz).or_insert(entrada);
+            }
+        }
+        c
+    }
+
+    /// La clave de la entrada de la clase de la nota `voz`: la de su carpeta
+    /// si esta; si no, la de su nota.
+    pub fn entrada_de(&self, voz: &str) -> Option<&str> {
+        self.carpetas
+            .get(voz)
+            .or_else(|| self.notas.get(voz))
+            .map(String::as_str)
+    }
+
+    /// Si su carpeta de grabacion esta tirada.
+    pub fn carpeta_tirada(&self, voz: &str) -> bool {
+        self.carpetas.contains_key(voz)
+    }
+
+    /// Si su nota esta tirada.
+    pub fn nota_tirada(&self, voz: &str) -> bool {
+        self.notas.contains_key(voz)
+    }
+}
+
+/// **Lo de una clase que se va despues que su clase** (`Disco.gruposDeRestos`,
+/// Android 29-nov-2026): una pieza que sobrevivio con su aviso y ahora se
+/// borra, los restos de un borrado de antes que se recogen, lo que un
+/// aparato de antes dejo al borrar solo la tarjeta. Va **con la entrada de
+/// su clase** en la papelera, si sigue alli (su nota o su carpeta, aunque
+/// esta llegase borrada de otro aparato): asi «Restaurar» la devuelve
+/// entera. Si no esta, lo de una misma clase va junto, con la nota si va o
+/// con la primera pieza por su hora.
+///
+/// `agrupados`: lo que ya dijo [grupos_para_la_papelera] (de cada `id` al
+/// codigo unico de su contenedor). Devuelve lo mismo, ampliado.
+pub fn grupos_de_restos(
+    idos: &[Mensaje],
+    agrupados: HashMap<String, String>,
+    en_la_papelera: &ClasesEnLaPapelera,
+) -> HashMap<String, String> {
+    let idos_por_id: HashMap<&str, &Mensaje> = idos.iter().map(|m| (m.id.as_str(), m)).collect();
+    // La nota de una clase que se va con lo suyo, cuando su carpeta ya esta
+    // en la papelera (la borro un aparato de antes): todo con la entrada de
+    // la carpeta.
+    let mut ya = agrupados;
+    let raiz_de: HashSet<String> = ya.values().cloned().collect();
+    for r in idos
+        .iter()
+        .filter(|r| raiz_de.contains(&r.codigo_unico()) && es_de_una_clase(r))
+    {
+        let Some(suya) = en_la_papelera.entrada_de(&r.id) else {
+            continue;
+        };
+        let u = r.codigo_unico();
+        for v in ya.values_mut() {
+            if *v == u {
+                *v = suya.to_string();
+            }
+        }
+        ya.insert(r.id.clone(), suya.to_string());
+    }
+    let claves: HashSet<String> = ya.values().cloned().collect();
+    let notas_del_lote: HashSet<&str> = idos.iter().filter_map(nota_de_la_pieza).collect();
+    let mut por_clase: Vec<(String, Vec<&Mensaje>)> = Vec::new();
+    for m in idos {
+        if ya.contains_key(&m.id) || claves.contains(&m.codigo_unico()) {
+            continue;
+        }
+        // Lo que contesta a la nota (un comentario, los apuntes) o a una
+        // pieza que se va tambien, con ella.
+        let voz = clave_de_clase(m).or_else(|| {
+            let r = m.responde_a.as_deref()?;
+            match idos_por_id.get(r) {
+                Some(x) => clave_de_clase(x),
+                None => notas_del_lote.contains(r).then_some(r),
+            }
+        });
+        let Some(voz) = voz else {
+            continue;
+        };
+        match por_clase.iter_mut().find(|(v, _)| v == voz) {
+            Some((_, g)) => g.push(m),
+            None => por_clase.push((voz.to_string(), vec![m])),
+        }
+    }
+    if por_clase.is_empty() {
+        return ya;
+    }
+    let mut salida = ya.clone();
+    for (voz, piezas) in por_clase {
+        // La nota de la clase va en este mismo lote: ella es la entrada (si
+        // no es ya de otra).
+        let nota = idos_por_id.get(voz.as_str());
+        let grupo = nota
+            .and_then(|n| ya.get(&n.id).cloned())
+            .or_else(|| en_la_papelera.entrada_de(&voz).map(str::to_string))
+            .or_else(|| nota.map(|n| n.codigo_unico()))
+            .or_else(|| {
+                (piezas.len() >= 2)
+                    .then(|| piezas.iter().min_by_key(|m| m.cuando))
+                    .flatten()
+                    .map(|m| m.codigo_unico())
+            });
+        let Some(grupo) = grupo else {
+            continue;
+        };
+        for m in piezas {
+            if m.codigo_unico() != grupo {
+                salida.insert(m.id.clone(), grupo.clone());
+            }
+        }
+    }
+    salida
+}
+
 // ------------------------------------------------------------ huerfanos
 
 /// **Lo de una clase que no tiene su carpeta**: la nota `voz` (su `id`,

@@ -88,6 +88,7 @@ pub fn leer(texto: &str) -> ModeloEstructural {
     let mut tabla_patrones =
         Tabla::nueva("LOAD PATTERNS", "caso", &["Name", "Type", "Self weight"]);
     let mut tabla_casos = Tabla::nueva("LOAD CASES", "caso", &["Name", "Definition"]);
+    let mut tabla_diafragmas = Tabla::nueva("DIAPHRAGMS", "definicion", &["Name", "Type"]);
     let mut tabla_combos =
         Tabla::nueva("LOAD COMBINATIONS", "combinacion", &["Name", "Definition"]);
     let mut tabla_cargas = Tabla::nueva(
@@ -356,6 +357,12 @@ pub fn leer(texto: &str) -> ModeloEstructural {
                     w[2..].join(" "),
                 ]);
             }
+            "DIAPHRAGM" if apartado.starts_with("DIAPHRAGM") => {
+                tabla_diafragmas.filas.push(vec![
+                    w.get(1).cloned().unwrap_or_default(),
+                    tras("TYPE").unwrap_or("").into(),
+                ]);
+            }
             "COMBO" => {
                 tabla_combos.filas.push(vec![
                     w.get(1).cloned().unwrap_or_default(),
@@ -613,7 +620,13 @@ pub fn leer(texto: &str) -> ModeloEstructural {
         }
     }
     rejilla(&mut m, &xs, &ys);
-    for t in [tabla_patrones, tabla_casos, tabla_combos, tabla_cargas] {
+    for t in [
+        tabla_patrones,
+        tabla_casos,
+        tabla_combos,
+        tabla_diafragmas,
+        tabla_cargas,
+    ] {
         if !t.filas.is_empty() {
             m.tablas.push(t);
         }

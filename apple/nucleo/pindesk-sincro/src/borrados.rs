@@ -849,6 +849,16 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
     let claves_llegan: HashSet<String> = llegan.iter().map(kotlin::unico).collect();
     let quitar: HashSet<&str> = borrar.iter().map(String::as_str).collect();
 
+    // La ultima marca de este chat por codigo (lo que daba buscarla de atras
+    // adelante en `viejas`): buscar por cada clave era recorrerlas enteras una
+    // vez por clave (Android 0.261, f9422711).
+    let mut ultima_vieja: HashMap<&str, &Marca> = HashMap::new();
+    for mk in viejas.iter().filter(|mk| mk.chat == chat) {
+        if let Some(u) = mk.uid.as_deref() {
+            ultima_vieja.insert(u, mk);
+        }
+    }
+
     // Lo que llega vivo y aqui tenia marca: gano a la marca.
     let mut nuevos_avisos: Vec<AvisoDeBorrado> = Vec::new();
     let mut en_la_papelera: Option<Vec<Tirado>> = None;
@@ -863,11 +873,7 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
         for t in lista.iter().filter(|t| t.uid == k && t.chat != chat) {
             d.diario().archivos(&sacar(d, t));
         }
-        let Some(mk) = viejas
-            .iter()
-            .rev()
-            .find(|mk| mk.chat == chat && mk.uid.as_deref() == Some(k.as_str()))
-        else {
+        let Some(mk) = ultima_vieja.get(k.as_str()).copied() else {
             continue;
         };
         if let Some(t) = tirado(d, chat, &k) {
@@ -955,21 +961,33 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
         .iter()
         .filter_map(|m| m.uid.clone().map(|u| (m.chat.clone(), u)))
         .collect();
+    // Sin repetir, con un conjunto (en la lista era recorrerla por cada una).
     let mut claves: Vec<&str> = borrar.iter().map(String::as_str).collect();
+    let mut en_claves: HashSet<&str> = claves.iter().copied().collect();
     for k in por_uid.keys() {
-        if !claves.contains(k) {
+        if en_claves.insert(k) {
             claves.push(k);
         }
     }
+    // Donde esta la ultima marca de cada codigo de este chat en `nuevas` (que
+    // empieza siendo `marcas` y solo crece por el final), sin recorrerla por
+    // cada clave; y cada mensaje vivo por su clave, el primero, si hace falta.
+    let mut sitios: HashMap<&str, usize> = HashMap::new();
+    for (i, mk) in marcas.iter().enumerate() {
+        if mk.chat == chat
+            && let Some(u) = mk.uid.as_deref()
+        {
+            sitios.insert(u, i);
+        }
+    }
+    let mut vivo_por_clave: Option<HashMap<&str, &Json>> = None;
     for k in claves {
         if claves_llegan.contains(k) {
             continue;
         }
         let s = por_uid.get(k).copied();
         let recien = !ya.contains(&(chat.to_string(), k.to_string()));
-        let sitio = nuevas
-            .iter()
-            .rposition(|mk| mk.chat == chat && mk.uid.as_deref() == Some(k));
+        let sitio = sitios.get(k).copied();
         match sitio {
             Some(i) if recien => {
                 let mk = &mut nuevas[i];
@@ -987,8 +1005,15 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
                     mk.de_nombre = Some(q.nombre.clone());
                 }
                 // El testigo, del mensaje portatil tal como estaba aqui.
+                let vivo = || {
+                    let mut mapa = HashMap::with_capacity(vivos.len());
+                    for (x, m) in &vivos {
+                        mapa.entry(x.as_str()).or_insert(m);
+                    }
+                    mapa
+                };
                 if mk.visto.is_none()
-                    && let Some((_, m)) = vivos.iter().find(|(x, _)| x == k)
+                    && let Some(m) = vivo_por_clave.get_or_insert_with(vivo).get(k)
                 {
                     mk.visto = Some(kotlin::resumen_de(m));
                 }
@@ -1007,6 +1032,9 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
                         chat: chat.into(),
                         ..s.clone()
                     });
+                    if s.uid.as_deref() == Some(k) {
+                        sitios.insert(k, nuevas.len() - 1);
+                    }
                 }
             }
         }
@@ -1045,7 +1073,28 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
 /// marca de aqui se quita. Un contenedor vuelve con todo lo suyo. Devuelve si
 /// estaba.
 pub fn devolver<D: Disco + ?Sized>(d: &D, chat: &str, uid: &str, ahora: i64) -> io::Result<bool> {
-    let tirados = del_grupo(d, chat, uid);
+    devolver_varios(d, chat, &HashSet::from([uid.to_string()]), ahora)
+}
+
+/// **Varios de una vez** (Android 29-nov-2026, el «Deshacer» del chat): todo
+/// lo de la papelera de `chat` cuyo codigo o grupo esta en `claves`, en una
+/// sola escritura. Devuelve si volvio algo.
+pub fn devolver_varios<D: Disco + ?Sized>(
+    d: &D,
+    chat: &str,
+    claves: &HashSet<String>,
+    ahora: i64,
+) -> io::Result<bool> {
+    if claves.is_empty() {
+        return Ok(false);
+    }
+    let tirados: Vec<Tirado> = papelera(d)
+        .into_iter()
+        .filter(|t| {
+            t.chat == chat
+                && (claves.contains(&t.uid) || t.grupo.as_ref().is_some_and(|g| claves.contains(g)))
+        })
+        .collect();
     if tirados.is_empty() {
         return Ok(false);
     }

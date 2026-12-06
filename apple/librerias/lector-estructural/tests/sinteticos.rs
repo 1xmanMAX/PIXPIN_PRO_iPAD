@@ -439,3 +439,245 @@ fn la_deteccion_por_dentro() {
     assert!(parece_estructural(comun::E2K.as_bytes(), "exportado.txt"));
     assert_eq!(extension("C:\\obras\\Edificio 1.$ET"), "$et");
 }
+
+#[test]
+fn safe_en_su_copia_de_texto() {
+    for nombre in ["losa.$sf", "LOSA.$SF", "losa.f2k"] {
+        let m = leer_bytes(comun::SF.as_bytes(), nombre).unwrap();
+        assert_eq!(m.formato, Formato::Safe, "{nombre}");
+        assert_eq!(m.unidades.texto(), "kN, m, C");
+        assert_eq!(m.areas.len(), 1);
+        assert_eq!(m.areas[0].tipo, TipoArea::Losa);
+        assert_eq!(m.areas[0].espesor, Some(0.25));
+        assert_eq!(m.barras.len(), 1);
+        assert_eq!(m.barras[0].tipo, TipoBarra::Columna);
+        assert_eq!(m.barras[0].seccion.as_deref(), Some("C40"));
+        assert!(m.seccion("C40").is_some_and(|s| s.forma.valida()));
+        assert_eq!(m.apoyos.len(), 1);
+        assert_eq!(m.cargas.len(), 1);
+        assert!(
+            m.tablas
+                .iter()
+                .any(|t| t.nombre == "LOAD COMBINATIONS" && t.clase == "combinacion")
+        );
+        assert!(
+            m.tablas
+                .iter()
+                .any(|t| t.nombre.starts_with("SLAB PROPERTIES") && t.clase == "definicion")
+        );
+    }
+    assert!(es_extension_propia("$SF"));
+}
+
+#[test]
+fn binario_de_sap2000_vista_rapida() {
+    let b = csi_binario::sintetico::sap2000(3, 2, 2, 6);
+    for nombre in ["portico.sdb", "PORTICO.SDB", "copia.sbk", "sin_nombre"] {
+        let m = leer_bytes(&b, nombre).unwrap_or_else(|e| panic!("{nombre}: {e}"));
+        assert_eq!(m.formato, Formato::Sap2000);
+        assert_eq!(m.programa.as_deref(), Some("SAP2000 24.1.0"));
+        assert_eq!(m.unidades.texto(), "kN, m, C");
+        assert_eq!(m.nudos.len(), 4 * 3 * 3);
+        assert_eq!(m.barras.len(), 2 * (4 * 3 + 3 * 3));
+        assert_eq!(
+            m.barras
+                .iter()
+                .filter(|x| x.tipo == TipoBarra::Columna)
+                .count(),
+            24
+        );
+        assert_eq!(m.areas.len(), 6);
+        assert!(m.areas.iter().all(|a| a.tipo == TipoArea::Losa));
+        assert_eq!(m.apoyos.len(), 12);
+        assert!(m.apoyos.iter().all(|a| a.impedidos == [true; 6]));
+        assert!(cerca(nudo(&m, "36").p[2], 6.0));
+        assert!(m.avisos.iter().any(|a| a.contains("Vista rápida")));
+        assert!(
+            m.tablas
+                .iter()
+                .any(|t| t.nombre == "LOAD PATTERNS" && t.filas[0][0] == "DEAD")
+        );
+        assert_eq!(m.materiales[0].nombre, "4000Psi");
+        let e = escena(&m, &Opciones::default());
+        assert_eq!(e.piezas.len(), 42 + 6 + 12);
+    }
+    // Las unidades en pulgadas (eUnits 3: kip, in, F).
+    let m = leer_bytes(&csi_binario::sintetico::sap2000(1, 1, 1, 3), "a.sdb").unwrap();
+    assert_eq!(m.unidades.texto(), "kip, in, F");
+}
+
+#[test]
+fn binario_de_etabs_vista_rapida() {
+    let b = csi_binario::sintetico::etabs(3, 2);
+    for nombre in ["edificio.edb", "EDIFICIO.EDB", "respaldo.ebk", "x"] {
+        let m = leer_bytes(&b, nombre).unwrap_or_else(|e| panic!("{nombre}: {e}"));
+        assert_eq!(m.formato, Formato::Etabs);
+        assert_eq!(m.programa.as_deref(), Some("ETABS 22.50"));
+        assert_eq!(m.unidades.texto(), "N, mm, C");
+        assert_eq!(
+            m.pisos
+                .iter()
+                .map(|p| p.nombre.as_str())
+                .collect::<Vec<_>>(),
+            ["Base", "Story1", "Story2"]
+        );
+        assert!(cerca(m.pisos[2].cota, 6000.0));
+        assert_eq!(m.nudos.len(), 12);
+        assert_eq!(m.barras.len(), 2 * (4 + 3));
+        assert_eq!(
+            m.barras
+                .iter()
+                .filter(|x| x.tipo == TipoBarra::Viga)
+                .count(),
+            6
+        );
+        assert_eq!(m.areas.len(), 1);
+        assert_eq!(m.areas[0].tipo, TipoArea::Muro);
+        // Cada cosa en su piso.
+        assert_eq!(
+            barra(&m, "5").piso.map(|p| m.pisos[p].nombre.as_str()),
+            Some("Story1")
+        );
+        assert_eq!(
+            barra(&m, "8").piso.map(|p| m.pisos[p].nombre.as_str()),
+            Some("Story2")
+        );
+        assert!(
+            m.tablas
+                .iter()
+                .any(|t| t.nombre == "FRAME SECTIONS" && t.filas[0][0] == "C500x500")
+        );
+    }
+    // De las dos versiones de la cabecera, la de dos puntos es la del programa.
+    let mut b2 = b.clone();
+    b2[32..48].copy_from_slice(b"22.5.1          ");
+    assert_eq!(binario::identificar(&b2).unwrap().texto(), "ETABS 22.5.1");
+}
+
+#[test]
+fn binarios_sin_vista_rapida_dan_su_ficha() {
+    // Uno antiguo, sin comprimir: se reconoce, no se lee.
+    let mut b = Vec::new();
+    for t in ["SAP2000", "15.1.0", "15.04"] {
+        let mut x = t.as_bytes().to_vec();
+        x.resize(16, b' ');
+        b.extend(x);
+    }
+    b.extend([6, 0, 0, 0, 3, 0, 0, 0, 4, 0, b'n', b't']);
+    match leer_bytes(&b, "viejo.sdb") {
+        Err(Error::Binario { info: Some(i), .. }) => {
+            assert_eq!(i.contenedor, binario::Contenedor::CsiSinComprimir)
+        }
+        otro => panic!("{otro:?}"),
+    }
+    // CYPECAD, Tekla y Robot por su extensión (y lo que haya dentro).
+    for (n, p) in [
+        ("obra.c3e", "CYPECAD"),
+        ("obra.CYP", "CYPECAD"),
+        ("modelo.db1", "Tekla Structures"),
+        ("nave.rtd", "Robot Structural Analysis"),
+    ] {
+        match leer_bytes(b"\x00\x01\x02 datos propios", n) {
+            Err(Error::Binario {
+                info: Some(i),
+                extension,
+            }) => {
+                assert_eq!(i.programa, p, "{n}");
+                assert!(
+                    binario::como_exportar(&extension).contains(if p.starts_with("Robot") {
+                        ".str"
+                    } else {
+                        "IFC"
+                    })
+                );
+            }
+            otro => panic!("{n}: {otro:?}"),
+        }
+    }
+    // Un modelo de ETABS comprimido pero vacío: su ficha dice lo que tiene (los pisos).
+    let mut v = Vec::new();
+    csi_binario::sintetico::registro(&mut v, "Story", 3);
+    csi_binario::sintetico::cadena(&mut v, &csi_binario::sintetico::guid(1));
+    csi_binario::sintetico::cadena(&mut v, "Azotea");
+    v.extend([0u8; 4]);
+    v.extend(3.0f64.to_le_bytes());
+    v.extend(3.0f64.to_le_bytes());
+    let b = csi_binario::sintetico::archivo("ETABS", "21.10", &v, true);
+    match leer_bytes(&b, "vacio.edb") {
+        Err(Error::Binario { info: Some(i), .. }) => {
+            assert_eq!(i.contenedor, binario::Contenedor::CsiPorTrozos);
+            assert!(
+                i.datos
+                    .iter()
+                    .any(|(k, v)| k == "Pisos" && v.contains("Azotea")),
+                "{:?}",
+                i.datos
+            );
+        }
+        otro => panic!("{otro:?}"),
+    }
+}
+
+#[test]
+fn reconocidos_por_dentro_con_cualquier_nombre() {
+    // Texto de CSI, de ETABS, de STAAD y de Robot sin su extensión (un `content://` sin nombre, un .txt).
+    for (t, n) in [
+        (comun::S2K, "descarga"),
+        (comun::E2K, "modelo.txt"),
+        (comun::SF, "123"),
+        (comun::STD, "archivo.dat"),
+        (comun::STR, "x"),
+    ] {
+        assert!(parece_estructural(t.as_bytes(), n), "{n}");
+        assert!(leer_bytes(t.as_bytes(), n).is_ok(), "{n}");
+    }
+    // Lo que no lo es, no.
+    assert!(!parece_estructural(
+        b"Querido diario: hoy TABLE: no",
+        "nota.txt"
+    ));
+    assert!(!parece_estructural(b"STAADIO de la ciudad", "a.txt"));
+    // Los binarios, por sus primeros bytes.
+    let b = csi_binario::sintetico::sap2000(1, 1, 1, 6);
+    assert!(parece_estructural(&b[..4096.min(b.len())], "sin_nombre"));
+}
+
+#[test]
+fn un_binario_con_su_copia_de_texto_al_lado() {
+    let d = std::env::temp_dir().join(format!("copia-de-texto-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let edb = d.join("Torre.EDB");
+    std::fs::write(&edb, csi_binario::sintetico::etabs(3, 2)).unwrap();
+    // Sin copia: la vista rápida.
+    assert!(copia_de_texto(&edb).is_none());
+    let m = leer_archivo(&edb).unwrap();
+    assert!(m.avisos.iter().any(|a| a.contains("Vista rápida")));
+    // Con la copia que ETABS guarda al lado (en otras mayúsculas): se lee la copia, que está completa.
+    let copia = d.join("TORRE.$et");
+    std::fs::write(&copia, comun::E2K).unwrap();
+    let (c, vieja) = copia_de_texto(&edb).unwrap();
+    assert_eq!(c.file_name().unwrap().to_string_lossy(), "TORRE.$et");
+    assert!(!vieja);
+    let m = leer_archivo(&edb).unwrap();
+    assert!(m.avisos[0].contains("TORRE.$et"), "{:?}", m.avisos);
+    assert!(!m.secciones.is_empty());
+    // Una copia mucho más antigua que el binario: manda el binario, y se avisa de la copia.
+    let hace_una_hora = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(&copia)
+        .unwrap()
+        .set_modified(hace_una_hora)
+        .unwrap();
+    assert!(copia_de_texto(&edb).unwrap().1);
+    let m = leer_archivo(&edb).unwrap();
+    assert!(m.avisos.iter().any(|a| a.contains("Vista rápida")));
+    assert!(m.avisos.iter().any(|a| a.contains("más antigua")));
+    // Y lo mismo con los otros: .sdb → .$2k o .s2k.
+    let sdb = d.join("portico.sdb");
+    std::fs::write(&sdb, csi_binario::sintetico::sap2000(1, 1, 1, 6)).unwrap();
+    std::fs::write(d.join("portico.s2k"), comun::S2K).unwrap();
+    assert!(leer_archivo(&sdb).unwrap().avisos[0].contains("portico.s2k"));
+    let _ = std::fs::remove_dir_all(&d);
+}

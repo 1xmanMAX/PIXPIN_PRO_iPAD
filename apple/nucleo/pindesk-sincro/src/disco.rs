@@ -68,6 +68,8 @@ pub enum Cambio {
     Proyectos,
     Archivos,
     Identidad,
+    /// Las figuras propias de «Mias» (`crate::figuras`).
+    Figuras,
 }
 
 /// `Identidad` de Android: este aparato, el codigo del grupo y los miembros.
@@ -997,6 +999,13 @@ pub trait Disco {
 
     // ------------------------------------------------ elegidos y fechas
 
+    /// **Los chats del asistente** de este aparato (los marcados como suyos):
+    /// viajan, pero no salen en la lista de elegir que sincronizar
+    /// (`lista_de_elegir`, Android 82782bd3).
+    fn chats_del_asistente(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+
     fn elegidos(&self, otro: &str) -> Option<BTreeSet<String>> {
         let t = std::fs::read_to_string(
             self.sincro()
@@ -1638,7 +1647,21 @@ pub fn marcas_de_quien(
         .iter()
         .map(|m| Marca {
             chat: chat.into(),
-            sena: kotlin::de_chat(m).unwrap_or_default(),
+            // Uno aun sin sellar nacio aqui: su sena es la que le pondria el
+            // sellado, con el codigo del aparato y no con su letra, que otro
+            // del grupo podria tener (Android 29-nov-2026).
+            sena: kotlin::de_chat(m)
+                .or_else(|| {
+                    let q = quien?;
+                    let mut m = m.clone();
+                    kotlin::poner(
+                        &mut m,
+                        "aparato",
+                        Json::cadena(crate::grupo::codigo_de_aparato(&q.id)),
+                    );
+                    kotlin::de_chat(&m)
+                })
+                .unwrap_or_default(),
             cuando: ahora,
             uid: Some(kotlin::unico(m)),
             aparato: quien.map(|a| a.id.clone()),
@@ -2085,7 +2108,7 @@ pub fn sha256_de(entrada: &mut dyn Read) -> io::Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::hex::hex(&h.finalize()))
 }
 
 /// Para quien necesite un mapa ordenado de lo acordado.
@@ -2275,6 +2298,28 @@ pub fn alcance_de<D: Disco + ?Sized>(d: &D, chat: &str) -> io::Result<Vec<(Strin
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn lo_borrado_sin_sellar_lleva_la_sena_con_el_codigo_del_aparato() {
+        // `LetraRepetidaTest` de Android: no con su letra, que otro del grupo
+        // podria tener.
+        let m = Json::analizar(r#"{"id":"x","cuando":5,"clase":"NOTA","texto":"x","numero":7}"#)
+            .unwrap();
+        let yo = Aparato {
+            id: "id-phone".into(),
+            nombre: "MaxPhone".into(),
+            letra: Some("a".into()),
+            desde: 200,
+        };
+        let mk = &marcas_de_quien(GENERAL, std::slice::from_ref(&m), 9, Some(&yo))[0];
+        assert_eq!(
+            mk.sena,
+            format!("7·{}", crate::grupo::codigo_de_aparato("id-phone"))
+        );
+        assert_eq!(mk.aparato.as_deref(), Some("id-phone"));
+        // Sin saber quien, como antes: sin sena.
+        assert_eq!(marcas_de(GENERAL, &[m], 9)[0].sena, "");
+    }
 
     #[test]
     fn los_resumenes_se_leen_una_vez_y_se_releen_si_cambian_por_fuera() {

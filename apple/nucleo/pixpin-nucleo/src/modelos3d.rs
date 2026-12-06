@@ -745,8 +745,9 @@ pub struct AvisoDeBinario {
     pub texto: String,
 }
 
-/// El aviso de un binario de calculo de estructuras, o `None` si `ruta` no
-/// lo es.
+/// El aviso de un binario de calculo de estructuras que no se dibuja, o
+/// `None` si `ruta` no es un binario o se puede abrir (los de CSI de 2013 en
+/// adelante tienen su vista rapida: Windows 0.25.3, Android `00c1e6cf`).
 #[uniffi::export]
 pub fn aviso_de_binario_estructural(
     ruta: String,
@@ -756,12 +757,38 @@ pub fn aviso_de_binario_estructural(
     if !pindesk_bim::estructural::es_binario(ruta) {
         return None;
     }
-    let c = textos.catalogo();
-    let b = pindesk_bim::estructural::binario(ruta);
-    let nombre = ruta
-        .file_name()
+    let f = pindesk_bim::estructural::cabecera(ruta);
+    if f.es_de_csi() && !f.es_antiguo() {
+        return None;
+    }
+    Some(aviso_de_la_ficha(&f, &nombre_de(ruta), &textos))
+}
+
+/// El aviso de lo que dijo la lectura de un modelo estructural, si es la
+/// ficha de un binario que no se pudo dibujar (`PXBIN1`…); `None` si es otro
+/// error.
+#[uniffi::export]
+pub fn aviso_de_motivo_estructural(
+    motivo: String,
+    ruta: String,
+    textos: Arc<crate::textos::CatalogoDeTextos>,
+) -> Option<AvisoDeBinario> {
+    let f = pindesk_bim::estructural::Ficha::de(&motivo)?;
+    Some(aviso_de_la_ficha(&f, &nombre_de(Path::new(&ruta)), &textos))
+}
+
+fn nombre_de(ruta: &Path) -> String {
+    ruta.file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn aviso_de_la_ficha(
+    f: &pindesk_bim::estructural::Ficha,
+    nombre: &str,
+    textos: &crate::textos::CatalogoDeTextos,
+) -> AvisoDeBinario {
+    let c = textos.catalogo();
     let con = |clave: &str, vars: &[(&str, &str)]| {
         let mut a = fluent_bundle::FluentArgs::new();
         for (k, v) in vars {
@@ -769,36 +796,39 @@ pub fn aviso_de_binario_estructural(
         }
         c.t_args(clave, &a)
     };
-    let titulo = con("estructural-binario-titulo", &[("programa", &b.programa)]);
-    let ext = ruta
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    let como = match ext.as_str() {
-        "edb" => "estructural-exportar-etabs",
-        "fdb" => "estructural-exportar-safe",
-        "bdb" => "estructural-exportar-csibridge",
+    let titulo = con("estructural-binario-titulo", &[("programa", &f.programa)]);
+    let como = match f.extension.as_str() {
+        "edb" | "ebk" => "estructural-exportar-etabs",
+        "fdb" | "fbk" => "estructural-exportar-safe",
+        "bdb" | "bbk" => "estructural-exportar-csibridge",
         "rtd" => "estructural-exportar-robot",
+        "c3e" | "cyp" => "estructural-exportar-cype",
+        "db1" => "estructural-exportar-tekla",
         _ => "estructural-exportar-sap2000",
     };
     let mut partes = Vec::new();
-    if let Some(g) = &b.guardado_con {
+    if let Some(g) = &f.guardado_con {
         partes.push(con("estructural-binario-guardado", &[("version", g)]));
     }
-    partes.push(con(
-        "estructural-binario-explicacion",
-        &[("archivo", &nombre), ("programa", &b.programa)],
-    ));
-    partes.push(format!(
-        "{}: {}",
-        c.t("estructural-binario-como"),
-        c.t(como)
-    ));
-    partes.push(c.t("estructural-binario-tambien"));
-    Some(AvisoDeBinario {
+    for (k, v) in &f.datos {
+        partes.push(format!("{k}: {v}"));
+    }
+    partes.push(if f.es_antiguo() {
+        c.t("estructural-binario-antiguo")
+    } else {
+        con(
+            "estructural-binario-no-se-ve",
+            &[("archivo", nombre), ("programa", &f.programa)],
+        )
+    });
+    partes.push(c.t(como));
+    if f.es_de_csi() {
+        partes.push(c.t("estructural-binario-tambien2"));
+    }
+    AvisoDeBinario {
         titulo,
         texto: partes.join(" · "),
-    })
+    }
 }
 
 /// Si `ruta` es un modelo de calculo de estructuras (su menu no es «Revit»).

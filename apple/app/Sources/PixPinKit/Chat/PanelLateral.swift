@@ -1,9 +1,10 @@
-// **El panel lateral del chat** (Windows 6de38053 y 2c086da9, Android
-// 0.256): a la derecha del chat, con un buscador y, por este orden, Chats,
-// Cuadernos, Clases grabadas y Reuniones de todos los chats. Pulsar uno lo
-// abre; soltar encima una burbuja del chat o ficheros del Finder lo mete en
-// ese chat o ese cuaderno. En el iPad (Mac f37dd29), solo con el ancho del
-// iPad; tocar abre y se suelta arrastrando. Lo decide el núcleo (`panel_del_chat.rs`).
+// **El panel lateral del chat** (Windows 6de38053, 2779f00c y b89bd8ba;
+// Android 0.256–0.262; Mac f37dd29 y ceabe1d): a la derecha del chat, con un
+// buscador, las acciones de este chat y, por este orden, sus Cuadernos,
+// Clases grabadas y Reuniones (en «Mensajes guardados», los de todos). Sin
+// los chats (ya estan a la izquierda) y sin soltar nada encima: Windows
+// quito la barra de soltar. En el iPad, solo con el ancho del iPad. Tocar
+// uno lo abre. Lo decide el núcleo (`panel_del_chat.rs`).
 
 import PixPinCore
 import SwiftUI
@@ -18,16 +19,6 @@ final class PanelLateralDelChat: ObservableObject {
         abierto.toggle()
         UserDefaults.standard.set(abierto, forKey: Self.clave)
     }
-
-    /// Lo que lleva una burbuja arrastrada: su chat y su id.
-    nonisolated static func arrastre(chat: String, mensaje: String) -> String { "pindesk-mensaje:\(chat)/\(mensaje)" }
-
-    nonisolated static func deArrastre(_ s: String) -> (chat: String, mensaje: String)? {
-        guard s.hasPrefix("pindesk-mensaje:") else { return nil }
-        let resto = s.dropFirst("pindesk-mensaje:".count)
-        guard let i = resto.firstIndex(of: "/") else { return nil }
-        return (String(resto[..<i]), String(resto[resto.index(after: i)...]))
-    }
 }
 
 struct VistaPanelLateral: View {
@@ -35,14 +26,25 @@ struct VistaPanelLateral: View {
     let chatAbierto: String
     @State private var buscar = ""
     @State private var secciones: [SeccionDelPanel] = []
-    @State private var aviso: String?
-    @State private var debajo: String?
+
+    /// Las acciones de este chat (lo que era su menu ⋮ en Windows), con su
+    /// rotulo para buscarlas.
+    private var acciones: [(rotulo: String, icono: String, hacer: () -> Void)] {
+        let chat = chatAbierto
+        return [(TextosFoto.actuales.menu, "photo.circle", { PeticionDeFoto.compartida.chat = chat })]
+    }
+
+    private var accionesQueCasan: [(rotulo: String, icono: String, hacer: () -> Void)] {
+        let todas = acciones
+        return accionesDelPanelQueCasan(rotulos: todas.map(\.rotulo), consulta: buscar)
+            .compactMap { i in Int(i) < todas.count ? todas[Int(i)] : nil }
+    }
 
     private func leer() {
-        let nucleo = almacen.nucleo, q = buscar
+        let nucleo = almacen.nucleo, q = buscar, chat = chatAbierto
         Task {
             secciones = await Task.detached(priority: .userInitiated) {
-                nucleo.panelDelChat(consulta: q, textos: Lengua.catalogo)
+                nucleo.panelDelChat(chat: chat, consulta: q, textos: Lengua.catalogo)
             }.value
         }
     }
@@ -58,11 +60,29 @@ struct VistaPanelLateral: View {
             TextField(Lengua.t("panel-lateral-buscar"), text: $buscar)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: buscar) { _, _ in leer() }
-            if let aviso {
-                Text(aviso).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
+                    let acc = accionesQueCasan
+                    if !acc.isEmpty {
+                        Text(Lengua.t("panel-lateral-acciones")).font(.caption.bold()).foregroundStyle(.secondary)
+                            .padding(.top, 8)
+                        ForEach(Array(acc.enumerated()), id: \.offset) { _, a in
+                            Button(action: a.hacer) {
+                                Label(a.rotulo, systemImage: a.icono).font(.callout)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 4).padding(.horizontal, 6)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    if secciones.isEmpty, buscar.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text(Lengua.t("panel-lateral-chat-vacio")).font(.caption).foregroundStyle(.tertiary)
+                            .padding(.top, 8)
+                    } else if secciones.isEmpty, acc.isEmpty {
+                        Text(Lengua.t("panel-lateral-nada-que-ver")).font(.caption).foregroundStyle(.tertiary)
+                            .padding(.top, 8)
+                    }
                     ForEach(secciones, id: \.tipo) { s in
                         Text(s.titulo).font(.caption.bold()).foregroundStyle(.secondary).padding(.top, 8)
                         if s.elementos.isEmpty {
@@ -77,6 +97,7 @@ struct VistaPanelLateral: View {
         .background(Paleta.proyectos.lista)
         .onAppear { leer() }
         .onChange(of: almacen.chats.count) { _, _ in leer() }
+        .onChange(of: chatAbierto) { _, _ in leer() }
     }
 
     private func icono(_ tipo: String) -> String {
@@ -100,21 +121,10 @@ struct VistaPanelLateral: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4).padding(.horizontal, 6)
-        .background(debajo == e.clave ? Color.accentColor.opacity(0.2) : (e.proyecto == chatAbierto && e.carpeta == nil ? Paleta.proyectos.filaEncima : .clear),
+        .background(e.proyecto == chatAbierto && e.carpeta == nil ? Paleta.proyectos.filaEncima : .clear,
                     in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
         .onTapGesture { abrir(e) }
-        .dropDestination(for: String.self) { cosas, _ in
-            guard let (chat, mensaje) = cosas.compactMap(PanelLateralDelChat.deArrastre).first else { return false }
-            soltarMensaje(chat: chat, mensaje: mensaje, en: e, tipo: tipo)
-            return true
-        } isTargeted: { if $0 { debajo = e.clave } else if debajo == e.clave { debajo = nil } }
-        .dropDestination(for: URL.self) { urls, _ in
-            let rutas = urls.filter(\.isFileURL).map(\.path)
-            guard !rutas.isEmpty else { return false }
-            soltarFicheros(rutas, en: e)
-            return true
-        }
     }
 
     private func abrir(_ e: ElementoDelPanel) {
@@ -122,32 +132,6 @@ struct VistaPanelLateral: View {
             VistaCarpeta.abrir(chat: e.proyecto, carpeta: c, almacen: almacen)
         } else {
             Navegacion.compartida.irAlChat(e.proyecto)
-        }
-    }
-
-    private func soltarMensaje(chat: String, mensaje: String, en e: ElementoDelPanel, tipo: String) {
-        let nucleo = almacen.nucleo
-        Task {
-            let r = await Task.detached(priority: .userInitiated) {
-                try? nucleo.soltarMensajeEnElPanel(origen: chat, mensaje: mensaje, tipo: tipo, proyecto: e.proyecto,
-                                                   carpeta: e.carpeta, nombre: e.nombre, textos: Lengua.catalogo)
-            }.value
-            aviso = r ?? Lengua.t("panel-lateral-no-se-pudo")
-            await almacen.abrir(chat: e.proyecto)
-            leer()
-        }
-    }
-
-    private func soltarFicheros(_ rutas: [String], en e: ElementoDelPanel) {
-        let nucleo = almacen.nucleo
-        Task {
-            let r = await Task.detached(priority: .userInitiated) {
-                try? nucleo.soltarFicherosEnElPanel(rutas: rutas, proyecto: e.proyecto, carpeta: e.carpeta,
-                                                    nombre: e.nombre, textos: Lengua.catalogo)
-            }.value
-            aviso = r ?? Lengua.t("panel-lateral-no-se-pudo")
-            await almacen.abrir(chat: e.proyecto)
-            leer()
         }
     }
 }

@@ -82,6 +82,10 @@ pub fn extensiones_de(dicho: Option<&str>) -> Vec<String> {
             "etabs" => &["e2k", "$et", "edb"],
             "sap2000" | "sap" => &["s2k", "$2k", "sdb"],
             "staad" => &["std"],
+            "safe" => &["f2k", "$sf", "fdb"],
+            "robot" => &["str", "rtd"],
+            "cypecad" | "cype" => &["c3e", "cyp"],
+            "tekla" => &["db1"],
             "imagen" | "imagenes" | "jpg" | "png" => &["jpg", "jpeg", "png", "webp", "heic"],
             otra => {
                 v.push(otra.trim_start_matches('.').to_string());

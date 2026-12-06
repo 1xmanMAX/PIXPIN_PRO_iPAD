@@ -367,9 +367,14 @@ pub struct Respuesta {
     /// JSON dentro (igual que `parche`). Ver `galeria`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub galeria: Option<String>,
-    /// `galeria`: las capturas que tiene de verdad.
+    /// `galeria`: las capturas que tiene de verdad. `figuras`: las figuras
+    /// propias que tiene de verdad.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tengo: Vec<String>,
+    /// `figuras`: su registro de figuras propias, como CADENA con JSON
+    /// dentro. Ver `figuras`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub figuras: Option<String>,
     /// `compartidos`, `unirme`: la ficha de este aparato como persona de un
     /// chat compartido, como CADENA con JSON dentro (Android 13-oct-2026).
     #[serde(skip_serializing_if = "Option::is_none")]

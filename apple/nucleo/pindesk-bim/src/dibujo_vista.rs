@@ -1126,15 +1126,20 @@ pub fn modelo(
 }
 
 /// Lo que la vista anota (ya en su plano), en `t`, con las capas de `capas`
-/// (los nombres por su numero).
-pub fn anotaciones(v: &Vista, capas: &[String], t: &mut Trazos) -> usize {
+/// (los nombres por su numero) y, si el archivo los dice, sus `estilos`
+/// (color y grosor de cada una: ver [`crate::al_lado::Indice::estilos`]).
+pub fn anotaciones(v: &Vista, capas: &[String], estilos: &[[i32; 2]], t: &mut Trazos) -> usize {
     let mut de: HashMap<usize, usize> = HashMap::new();
     let mut capa = |t: &mut Trazos, k: usize| -> usize {
         *de.entry(k).or_insert_with(|| {
-            t.capa(
-                capas.get(k).map_or("Anotacion", String::as_str),
+            let [color, grosor] = estilos.get(k).copied().unwrap_or([
                 COLOR_DE_ANOTACION.get(k).copied().unwrap_or(7),
                 GROSOR_DE_ANOTACION.get(k).copied().unwrap_or(18),
+            ]);
+            t.capa(
+                capas.get(k).map_or("Anotacion", String::as_str),
+                color,
+                grosor,
                 false,
             )
         })
@@ -1348,16 +1353,20 @@ pub fn arco_en_caja(cx: f64, cy: f64, r: f64, g0: f64, g1: f64, c: [f64; 4]) -> 
 }
 
 /// **El dibujo de una vista**, en su plano y en metros: lo que el modelo
-/// deja en ella (si lo mira) y lo que anota. `None` si no hay nada.
+/// deja en ella (si lo mira) y lo que anota. `None` si no hay nada. Lo que
+/// ya trae todo dibujado (un modelo de calculo, [`Vista::solo_anotado`]) no
+/// corta el modelo: se pondria encima lo mismo, peor.
 pub fn dibujar(
     m: Option<&Modelo3d>,
     v: &Vista,
     datos: Option<&Datos>,
     capas: &[String],
+    estilos: &[[i32; 2]],
 ) -> Option<(Trazos, Hecho)> {
     let mut t = Trazos::default();
     let mut hecho = Hecho::default();
-    if let (Some(m), Some(mirada)) = (m, mirada_de(v)) {
+    let mirada = if v.solo_anotado { None } else { mirada_de(v) };
+    if let (Some(m), Some(mirada)) = (m, mirada) {
         let ocultos: HashSet<u32> = match datos {
             Some(d) if !v.ocultos.is_empty() => {
                 let ids: HashSet<i64> = v.ocultos.iter().copied().collect();
@@ -1375,7 +1384,7 @@ pub fn dibujar(
             ejes(v, datos, &mut t);
         }
     }
-    hecho.anotaciones = anotaciones(v, capas, &mut t);
+    hecho.anotaciones = anotaciones(v, capas, estilos, &mut t);
     (!t.vacio()).then_some((t, hecho))
 }
 
@@ -1389,13 +1398,14 @@ pub fn componer(
     vista_de: &dyn Fn(i64) -> Option<Vista>,
     datos: Option<&Datos>,
     capas: &[String],
+    estilos: &[[i32; 2]],
 ) -> (Trazos, usize) {
     let mut hoja = Trazos::default();
     let mut puestas = 0;
     let titulos = hoja.capa("Titulos de vista", 7, 18, false);
     for w in &lamina.ventanas {
         let Some(v) = vista_de(w.vista) else { continue };
-        let Some((t, _)) = dibujar(m, &v, datos, capas) else {
+        let Some((t, _)) = dibujar(m, &v, datos, capas, estilos) else {
             continue;
         };
         // De metros del modelo a milimetros de papel; los renglones que se
@@ -1436,7 +1446,7 @@ pub fn componer(
         }
     }
     let mut cajetin = Trazos::default();
-    anotaciones(lamina, capas, &mut cajetin);
+    anotaciones(lamina, capas, estilos, &mut cajetin);
     hoja.poner(&cajetin, 1000.0, 0.0, 0.0, 0, None, None);
     (hoja, puestas)
 }
@@ -1624,7 +1634,9 @@ pub fn escribir_dxf(t: &mut Trazos, milimetros: bool, titulo: Option<&str>) -> S
             alto,
             giro: 0.0,
             h: 2,
-            v: 2,
+            // Colgado de su borde de arriba, bajo el dibujo (como Android:
+            // apoyado en su linea de base bajaba un alto de mas).
+            v: 0,
             texto: titulo.to_string(),
         };
         texto(&mut w, &en_dxf("Titulo"), &l);
@@ -1641,11 +1653,12 @@ pub fn dxf_de_vista(
     v: &Vista,
     datos: Option<&Datos>,
     capas: &[String],
+    estilos: &[[i32; 2]],
     vista_de: &dyn Fn(i64) -> Option<Vista>,
 ) -> Option<(String, Hecho)> {
     let r = &v.resumen;
     let (mut t, hecho) = if r.es_lamina() {
-        let (t, puestas) = componer(m, v, vista_de, datos, capas);
+        let (t, puestas) = componer(m, v, vista_de, datos, capas, estilos);
         (
             t,
             Hecho {
@@ -1655,7 +1668,7 @@ pub fn dxf_de_vista(
             },
         )
     } else {
-        dibujar(m, v, datos, capas)?
+        dibujar(m, v, datos, capas, estilos)?
     };
     if t.vacio() {
         return None;
@@ -1772,6 +1785,24 @@ mod pruebas {
     use super::*;
     use crate::al_lado::Eje;
     use pindesk_cad::modelo3d::Constructor3d;
+
+    /// El titulo bajo el dibujo, centrado y colgado de su borde de arriba
+    /// (72 = 1, 73 = 3), como el `escribirDxf` de Android.
+    #[test]
+    fn el_titulo_cuelga_bajo_el_dibujo() {
+        let mut t = Trazos::default();
+        let c = t.capa("Muros", 7, 35, false);
+        t.raya(c, [0.0, 0.0, 10.0, 0.0], false);
+        let dxf = escribir_dxf(&mut t, false, Some("Planta 1"));
+        let i = dxf.find("\nPlanta 1\n").unwrap();
+        let resto = &dxf[i..];
+        assert!(resto.contains("\n72\n1\n73\n3\n"), "{resto}");
+        // Caso negativo: sin titulo, ningun texto.
+        let mut t = Trazos::default();
+        let c = t.capa("Muros", 7, 35, false);
+        t.raya(c, [0.0, 0.0, 10.0, 0.0], false);
+        assert!(!escribir_dxf(&mut t, false, None).contains("TEXT"));
+    }
 
     /// Una caja de `a` a `b` (m) como elemento `tipo`.
     fn caja(c: &mut Constructor3d, tipo: &str, a: [f64; 3], b: [f64; 3]) {
@@ -1905,7 +1936,7 @@ mod pruebas {
         v.x = [1.0, 0.0, 0.0];
         v.y = [0.0, 0.0, 1.0];
         v.z = [0.0, -1.0, 0.0];
-        let (t, h) = dibujar(Some(&m), &v, None, &[]).unwrap();
+        let (t, h) = dibujar(Some(&m), &v, None, &[], &[]).unwrap();
         assert!(h.tapadas);
         // Las aristas de la mesa (x de 1 a 2, z hasta 0,7) quedan tapadas.
         let de_mesa = |t: &Trazos| {
@@ -1926,7 +1957,7 @@ mod pruebas {
         );
         let mut m2 = c.terminar();
         m2.metros = 1.0;
-        let (t2, _) = dibujar(Some(&m2), &v, None, &[]).unwrap();
+        let (t2, _) = dibujar(Some(&m2), &v, None, &[], &[]).unwrap();
         assert!(de_mesa(&t2));
     }
 
@@ -1968,7 +1999,14 @@ mod pruebas {
             rotulo: Some([0.1, 0.05]),
         }];
         let p = planta.clone();
-        let (t, n) = componer(None, &lam, &|id| (id == 5).then(|| p.clone()), None, &[]);
+        let (t, n) = componer(
+            None,
+            &lam,
+            &|id| (id == 5).then(|| p.clone()),
+            None,
+            &[],
+            &[],
+        );
         assert_eq!(n, 1);
         // La raya de 1 m a 1:50 son 20 mm de papel, desde (100, 100) mm.
         assert!(
@@ -1985,12 +2023,14 @@ mod pruebas {
                 .any(|l| l.texto.len() < 30 && l.texto.starts_with("Una"))
         );
         assert!(t.letreros.iter().any(|l| l.texto == "1 : 50"));
-        let (dxf, _) =
-            dxf_de_vista(None, &lam, None, &[], &|id| (id == 5).then(|| p.clone())).unwrap();
+        let (dxf, _) = dxf_de_vista(None, &lam, None, &[], &[], &|id| {
+            (id == 5).then(|| p.clone())
+        })
+        .unwrap();
         assert!(dxf.contains("$INSUNITS\n70\n4"));
         // Caso negativo: una vista vacia no da dibujo.
         let vacia = Vista::vacia(Resumen::default());
-        assert!(dxf_de_vista(None, &vacia, None, &[], &|_| None).is_none());
+        assert!(dxf_de_vista(None, &vacia, None, &[], &[], &|_| None).is_none());
     }
 
     #[test]

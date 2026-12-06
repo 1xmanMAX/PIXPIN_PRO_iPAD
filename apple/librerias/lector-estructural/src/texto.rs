@@ -40,39 +40,63 @@ pub fn palabras(linea: &str) -> Vec<String> {
 /// Los pares `clave=valor` de un renglón de una tabla de CSI: la clave y el valor pueden ir entre comillas
 /// (`"Unique Name"=1`, `Shape="I/Wide Flange"`); lo que no es un par se salta.
 pub fn pares(linea: &str) -> Vec<(String, String)> {
-    let c: Vec<char> = linea.chars().collect();
-    let mut v = Vec::new();
-    let mut i = 0;
-    let leer = |i: &mut usize, hasta_igual: bool| -> String {
-        let mut s = String::new();
-        while *i < c.len() && c[*i].is_whitespace() {
-            *i += 1;
-        }
-        if *i < c.len() && c[*i] == '"' {
-            *i += 1;
-            while *i < c.len() && c[*i] != '"' {
-                s.push(c[*i]);
-                *i += 1;
-            }
-            *i += 1;
+    // Por bytes (las marcas, `"`, `=` y los espacios, son ASCII) y cortando trozos del renglón: sin pasarlo a una
+    // lista de caracteres ni copiar carácter a carácter (las tablas grandes tienen millones de pares).
+    let b = linea.as_bytes();
+    let n = b.len();
+    // El carácter en `i` es un espacio (también los de fuera de ASCII, como el de no separación).
+    let espacio = |i: usize| -> (bool, usize) {
+        let c = b[i];
+        if c < 0x80 {
+            (c.is_ascii_whitespace(), 1)
         } else {
-            while *i < c.len() && !c[*i].is_whitespace() && !(hasta_igual && c[*i] == '=') {
-                s.push(c[*i]);
-                *i += 1;
-            }
+            let ch = linea[i..].chars().next().unwrap_or(' ');
+            (ch.is_whitespace(), ch.len_utf8())
         }
-        s
     };
-    while i < c.len() {
+    let saltar = |i: &mut usize| {
+        while *i < n {
+            let (e, l) = espacio(*i);
+            if !e {
+                break;
+            }
+            *i += l;
+        }
+    };
+    let leer = |i: &mut usize, hasta_igual: bool| -> &str {
+        saltar(i);
+        if *i < n && b[*i] == b'"' {
+            let desde = *i + 1;
+            let hasta = b[desde..]
+                .iter()
+                .position(|&c| c == b'"')
+                .map_or(n, |k| desde + k);
+            *i = hasta + 1;
+            &linea[desde..hasta]
+        } else {
+            let desde = *i;
+            while *i < n {
+                let (e, l) = espacio(*i);
+                if e || (hasta_igual && b[*i] == b'=') {
+                    break;
+                }
+                *i += l;
+            }
+            &linea[desde..*i]
+        }
+    };
+    let mut v = Vec::with_capacity(12);
+    let mut i = 0;
+    while i < n {
         let k = leer(&mut i, true);
-        if i < c.len() && c[i] == '=' {
+        if i < n && b[i] == b'=' {
             i += 1;
             let val = leer(&mut i, false);
             if !k.is_empty() {
-                v.push((k, val));
+                v.push((k.to_string(), val.to_string()));
             }
-        } else if k.is_empty() {
-            i += 1;
+        } else if k.is_empty() && i < n {
+            i += espacio(i).1;
         }
     }
     v

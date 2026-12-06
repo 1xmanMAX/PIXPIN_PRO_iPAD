@@ -229,6 +229,22 @@ pub fn cargar(ruta: &Path) -> Result<ImagenRgba, ErrorCodec> {
     })
 }
 
+/// **Una imagen que esta en memoria** (el PNG que deja otra aplicacion en
+/// el portapapeles, ver `portapapeles::leer_png`), a RGBA.
+pub fn cargar_bytes(bytes: &[u8]) -> Result<ImagenRgba, ErrorCodec> {
+    let rgba = image::load_from_memory(bytes)
+        .map_err(|fuente| ErrorCodec::Lectura {
+            ruta: std::path::PathBuf::from("<memoria>"),
+            fuente,
+        })?
+        .into_rgba8();
+    Ok(ImagenRgba {
+        ancho: rgba.width(),
+        alto: rgba.height(),
+        pixeles: rgba.into_raw(),
+    })
+}
+
 /// Cuanto mide una imagen, SIN descomprimirla: solo su cabecera (y la
 /// etiqueta EXIF de orientacion: mide lo que da `cargar`, ya girada).
 ///

@@ -28,14 +28,20 @@ pub mod fondo;
 pub mod hilo;
 /// El informe de fallos: el panico, el rastro paso a paso y lo pendiente de ver.
 pub mod informe_de_fallo;
+/// Donde esta el equipo: su ubicacion, su pais y su zona horaria.
+pub mod lugar;
 pub mod mp4;
 pub mod nombre;
 /// Si hay alguien delante: la sesion bloqueada estira lo de fondo.
 pub mod presencia;
+/// El reloj comun de las animaciones decorativas: todas al mismo paso.
+pub mod reloj_decorativo;
 /// El ritmo de las animaciones: despertar en el refresco del monitor.
 pub mod ritmo;
 /// El tipo MIME de lo que sale de PinDesk, por su extension (Android 0.255).
 pub mod tipos_mime;
+/// Lo que puede esperar al primer fotograma del arranque (Android 773b6f63).
+pub mod tras_el_primer_fotograma;
 pub mod union;
 
 pub use atajo::{Atajo, ErrorAtajo, Modificadores, Tecla};

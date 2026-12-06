@@ -11,14 +11,18 @@
 //!   ([`paso`]).
 //! - **No pisa el anterior**: el nuevo va delante y el de antes detras de
 //!   «— Antes —», con un tope de [`TOPE`] letras (lo que cabe al pegarlo).
-//! - **Los cierres sin traza** (un reventon nativo, Windows matando el
-//!   proceso): al arrancar se deja la marca de sesion abierta
-//!   ([`abrir_sesion`]) y al salir bien se quita ([`cerrar_sesion`]). Si al
-//!   arrancar sigue ahi y no hay informe de panico, se escribe uno con el
-//!   rastro paso a paso que quedo en disco ([`recoger_cierre_sin_traza`]).
-//! - **A la vista al abrir** ([`pendiente`]): la app lo ensena con «Copiar»
-//!   y «Descartar»; descartar solo quita la marca de pendiente
-//!   ([`descartar`]), el fichero se queda.
+//! - **Los fallos nativos** (acceso a memoria no valida, pila desbordada)
+//!   los apunta el filtro de excepciones del vigia ([`al_reventar`]).
+//! - **En silencio y solo con fallos de verdad** (Android `0194da5e`,
+//!   29-nov-2026, el usuario: «me aparece a cada rato que PinDesk se cerro
+//!   de forma inesperada, pero es que la estoy instalando de nuevo, o la
+//!   cierro y vuelvo a entrar»): ya no salta nada al abrir. El informe solo
+//!   se guarda, y solo con un panico o un fallo nativo. Una sesion que no se
+//!   cerro bien (apagar Windows, matarla desde el Administrador de tareas,
+//!   el instalador cerrandola para actualizar) **no es un fallo**: solo se
+//!   apunta en el registro ([`sesion_anterior_sin_cerrar`]). Un cuelgue
+//!   tampoco cuenta (el «no responde» de Android): deja su volcado y su
+//!   linea en el registro ([`al_colgarse`]), no un informe.
 //!
 //! Portable y sin dependencias: lo prueba la CI en Linux.
 
@@ -31,7 +35,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// El fichero del informe (acumulado).
 pub const FICHERO: &str = "fallo.txt";
-/// Hay un informe sin ver.
+/// La marca de «informe sin ver» de antes (ya no se ensena nada al abrir):
+/// se quita si quedo alguna.
 const PENDIENTE: &str = "fallo-pendiente";
 /// La sesion sigue abierta (no se salio bien).
 const SESION: &str = "sesion-abierta";
@@ -203,22 +208,18 @@ pub fn juntar(nuevo: &str, antes: Option<&str>) -> String {
     todo.chars().take(TOPE).collect()
 }
 
-/// **Guarda un informe** en `carpeta` sin pisar el anterior y lo deja
-/// pendiente de ver. Devuelve la ruta del fichero.
+/// **Guarda un informe** en `carpeta` sin pisar el anterior, en silencio.
+/// Devuelve la ruta del fichero.
 pub fn guardar(carpeta: &Path, informe: &str) -> io::Result<PathBuf> {
     fs::create_dir_all(carpeta)?;
     let ruta = carpeta.join(FICHERO);
     let antes = fs::read_to_string(&ruta).ok();
     fs::write(&ruta, juntar(informe, antes.as_deref()))?;
-    fs::write(carpeta.join(PENDIENTE), b"1")?;
     Ok(ruta)
 }
 
-/// El informe por ver, si hay: el texto entero.
-pub fn pendiente(carpeta: &Path) -> Option<String> {
-    if !carpeta.join(PENDIENTE).is_file() {
-        return None;
-    }
+/// El informe guardado, si hay: el texto entero.
+pub fn leer(carpeta: &Path) -> Option<String> {
     fs::read_to_string(carpeta.join(FICHERO))
         .ok()
         .filter(|t| !t.trim().is_empty())
@@ -232,11 +233,6 @@ pub fn lo_ultimo(informe: &str) -> &str {
     }
 }
 
-/// Ya se vio: deja de estar pendiente (el fichero se queda).
-pub fn descartar(carpeta: &Path) {
-    let _ = fs::remove_file(carpeta.join(PENDIENTE));
-}
-
 /// **Al arrancar**: apunta que la sesion esta abierta.
 pub fn abrir_sesion(carpeta: &Path) {
     let _ = fs::create_dir_all(carpeta);
@@ -248,30 +244,27 @@ pub fn cerrar_sesion(carpeta: &Path) {
     let _ = fs::remove_file(carpeta.join(SESION));
 }
 
-/// **Un cierre sin traza**: si la sesion anterior no se cerro bien y no dejo
-/// informe pendiente, escribe uno con el rastro que quedo en disco. Hay que
-/// llamarlo ANTES de [`abrir_sesion`]. Devuelve si escribio algo.
-pub fn recoger_cierre_sin_traza(carpeta: &Path, version: &str) -> bool {
-    if !carpeta.join(SESION).is_file() || carpeta.join(PENDIENTE).is_file() {
-        return false;
+/// **La sesion anterior no se cerro bien**: el ultimo paso del rastro que
+/// quedo en disco, para apuntarlo en el registro. **No escribe informe**
+/// (Android 29-nov-2026): apagar Windows, matarla desde el Administrador de
+/// tareas o cerrarla el instalador para actualizar tambien dejan la marca, y
+/// no son fallos; un panico o un fallo nativo de verdad ya dejaron el suyo.
+/// Quita tambien la marca de «pendiente» de antes. Hay que llamarlo ANTES de
+/// [`abrir_sesion`].
+pub fn sesion_anterior_sin_cerrar(carpeta: &Path) -> Option<String> {
+    let _ = fs::remove_file(carpeta.join(PENDIENTE));
+    if !carpeta.join(SESION).is_file() {
+        return None;
     }
     let rastro = fs::read_to_string(carpeta.join(RASTRO)).unwrap_or_default();
-    let d = Datos {
-        version: version.to_string(),
-        cuando_ms: ahora_ms(),
-        mensaje: "PinDesk se cerro sin dejar traza (la sesion anterior no termino bien)"
-            .to_string(),
-        donde: None,
-        hilo: "-".to_string(),
-        seccion: None,
-        pasos: rastro
+    Some(
+        rastro
             .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(str::to_string)
-            .collect(),
-        traza: String::new(),
-    };
-    guardar(carpeta, &redactar(&d)).is_ok()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or_default()
+            .to_string(),
+    )
 }
 
 /// **El gancho del panico**: redacta el informe con la traza y lo guarda en
@@ -313,9 +306,11 @@ pub fn carpeta() -> Option<PathBuf> {
     estado().carpeta.clone()
 }
 
-/// **El informe de un cuelgue** (15-nov-2026): la interfaz lleva `ms` sin
+/// **El texto de un cuelgue** (15-nov-2026): la interfaz lleva `ms` sin
 /// atender mensajes. Lleva el rastro y, si se pudo hacer, el volcado de
-/// memoria. Lo guarda en la carpeta de [`instalar`] y devuelve el texto.
+/// memoria. **No va al informe** (Android 29-nov-2026: un «no responde» no es
+/// un fallo; a menudo lo atasca otro programa o el sistema): quien llama lo
+/// apunta en el registro.
 pub fn al_colgarse(version: &str, ms: u64, volcado: Option<&Path>) -> String {
     let d = Datos {
         version: version.to_string(),
@@ -332,11 +327,7 @@ pub fn al_colgarse(version: &str, ms: u64, volcado: Option<&Path>) -> String {
             .map(|v| format!("Volcado de memoria: {}", v.display()))
             .unwrap_or_default(),
     };
-    let texto = redactar(&d);
-    if let Some(c) = carpeta() {
-        let _ = guardar(&c, &texto);
-    }
-    texto
+    redactar(&d)
 }
 
 /// **El informe de un fallo nativo** (una excepcion de Windows que nadie
@@ -481,20 +472,17 @@ mod pruebas {
     }
 
     #[test]
-    fn un_informe_nuevo_no_pisa_el_anterior_y_queda_pendiente() {
+    fn un_informe_nuevo_no_pisa_el_anterior_y_no_queda_nada_por_ensenar() {
         let c = carpeta("pisar");
-        assert!(pendiente(&c).is_none());
+        assert!(leer(&c).is_none());
         guardar(&c, "primero").unwrap();
-        descartar(&c);
-        assert!(pendiente(&c).is_none(), "descartado no se ensena");
         guardar(&c, "segundo").unwrap();
-        let t = pendiente(&c).expect("pendiente");
+        let t = leer(&c).expect("guardado");
         assert!(t.starts_with("segundo"));
         assert!(t.contains(ANTES) && t.contains("primero"));
         assert_eq!(lo_ultimo(&t), "segundo");
-        descartar(&c);
-        // El fichero se queda: descartar no borra la historia.
-        assert!(c.join(FICHERO).is_file());
+        // En silencio: ninguna marca de «pendiente» que la app ensene al abrir.
+        assert!(!c.join(PENDIENTE).exists());
         let _ = fs::remove_dir_all(&c);
     }
 
@@ -507,21 +495,26 @@ mod pruebas {
     }
 
     #[test]
-    fn un_cierre_sin_traza_deja_informe_con_el_rastro() {
+    fn una_sesion_sin_cerrar_no_es_un_fallo_y_no_deja_informe() {
         let c = carpeta("sin-traza");
-        // Salir bien: nada que recoger.
+        // Salir bien: nada que decir.
         abrir_sesion(&c);
         cerrar_sesion(&c);
-        assert!(!recoger_cierre_sin_traza(&c, "0.20.0"));
-        // Morir sin traza: la marca sigue y el rastro esta en disco.
+        assert_eq!(sesion_anterior_sin_cerrar(&c), None);
+        // Cerrada de golpe (apagar Windows, el Administrador de tareas,
+        // reinstalar): se sabe el ultimo paso, pero no hay informe.
         abrir_sesion(&c);
-        fs::write(c.join(RASTRO), "x abre Ajustes\ny Ajustes › Voz").unwrap();
-        assert!(recoger_cierre_sin_traza(&c, "0.20.0"));
-        let t = pendiente(&c).expect("pendiente");
-        assert!(t.contains("sin dejar traza"));
-        assert!(t.contains("y Ajustes › Voz"));
-        // Caso negativo: con un informe de panico pendiente no se duplica.
-        assert!(!recoger_cierre_sin_traza(&c, "0.20.0"));
+        fs::write(c.join(RASTRO), "x abre Ajustes\ny Ajustes › Voz\n").unwrap();
+        assert_eq!(
+            sesion_anterior_sin_cerrar(&c).as_deref(),
+            Some("y Ajustes › Voz")
+        );
+        assert!(leer(&c).is_none());
+        // La marca de «pendiente» de una version de antes se va.
+        fs::write(c.join(PENDIENTE), b"1").unwrap();
+        cerrar_sesion(&c);
+        assert_eq!(sesion_anterior_sin_cerrar(&c), None);
+        assert!(!c.join(PENDIENTE).exists());
         let _ = fs::remove_dir_all(&c);
     }
 
@@ -535,11 +528,14 @@ mod pruebas {
         assert!(t.contains("7 s"));
         assert!(t.contains("captura: congelar monitor 1"));
         assert!(t.contains("volcado-x.dmp"));
-        assert!(pendiente(&c).is_some());
+        // Un cuelgue no es un fallo: no va al informe.
+        assert!(leer(&c).is_none());
         let n = al_reventar("0.22.1", 0xC000_0005, 0x7FF6_1234, "principal", None);
         assert!(n.contains("0xC0000005"));
         assert!(n.contains("acceso a memoria no valida"));
         assert!(n.contains("0x7FF61234"));
+        // Un fallo nativo si.
+        assert!(leer(&c).unwrap().contains("acceso a memoria no valida"));
         // Caso negativo: un codigo raro no se inventa nombre.
         assert_eq!(nombre_de_excepcion(0x1234), "excepcion de Windows");
         let _ = fs::remove_dir_all(&c);

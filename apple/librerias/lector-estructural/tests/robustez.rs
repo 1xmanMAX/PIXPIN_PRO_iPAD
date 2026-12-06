@@ -123,3 +123,33 @@ fn basura_y_casos_raros() {
     let t = "ROBOT97\nNODes\n 1 0 0 0\n 2 1 0 0\nELEments\n 1 1 2\nSUPports\n 1to99999999999By1 UX\nEND\n";
     probar(t.as_bytes(), "raro.str");
 }
+
+#[test]
+fn binarios_de_csi_cortados_y_cambiados() {
+    let mut az = Azar(777);
+    for b in [
+        csi_binario::sintetico::sap2000(2, 2, 2, 6),
+        csi_binario::sintetico::etabs(3, 2),
+        csi_binario::sintetico::etabs_completo(2, 2),
+    ] {
+        for k in 0..60 {
+            let corte = (b.len() * k / 60).max(1);
+            probar(&b[..corte], "a.sdb");
+            probar(&b[..corte], "a.edb");
+        }
+        for _ in 0..200 {
+            let mut c = b.clone();
+            for _ in 0..8 {
+                let i = (az.sig() as usize) % c.len();
+                c[i] = az.sig() as u8;
+            }
+            probar(&c, "a.edb");
+        }
+    }
+    // Muchos ceros y uno cortado por la mitad: ni cae ni se cuelga.
+    let ceros = vec![0u8; 3_000_000];
+    let mut b = csi_binario::sintetico::archivo("SAP2000", "24.0.0", &ceros, false);
+    probar(&b, "ceros.sdb");
+    b.truncate(b.len() / 2);
+    probar(&b, "ceros.sdb");
+}

@@ -1,13 +1,15 @@
-//! **Las vistas de la ventana de Tareas**: Tarjetas, Kanban y Horario
+//! **Las vistas de la ventana de Tareas**: Kanban y Horario
 //! (25-oct-2026), las cuentas sin pintar nada.
 //!
 //! El usuario: «ahora quiero que la funcion de Horario aparezca en la
 //! ventana de Tareas; de alli quita la vista de Lista, deja Tarjetas y
-//! Kanban y anade Horario».
+//! Kanban y anade Horario». Y en el telefono, el 29-nov-2026 (Android
+//! a05992b9): «quita la visualizacion de lista y manten solo la de kanban
+//! y horario»; se fueron las tarjetas en rejilla.
 //!
-//! - [`Vista`]: las tres vistas del conmutador, como se recuerdan en
-//!   `tareas-vista.txt` (la «lista» de antes se lee como Tarjetas) y su
-//!   atajo de teclado.
+//! - [`Vista`]: las dos vistas del conmutador, como se recuerdan en
+//!   `tareas-vista.txt` (la «lista» y las «tarjetas» de antes se leen como
+//!   Kanban) y su atajo de teclado.
 //! - [`marco_para`]: la ventana mas ancha en el Horario (la semana necesita
 //!   sitio) y la de siempre en las otras dos, sin salirse de la pantalla.
 //! - [`disponer_horario`]: donde van la lista de asignaturas y la semana
@@ -22,11 +24,10 @@ use pindesk_geom::Rect;
 /// Como se ensenan las tareas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Vista {
-    /// Cuadrados en rejilla, con la foto de fondo (tareas-v4).
-    #[default]
-    Tarjetas,
-    /// Una columna por lista; arrastrar una tarjeta a otra la pasa alli
+    /// Una columna por lista, con las tarjetas cuadradas de tareas-v4 (la
+    /// foto de fondo); arrastrar una tarjeta a otra la pasa alli
     /// (17-oct-2026).
+    #[default]
     Kanban,
     /// La semana del horario de clases, con sus asignaturas al lado
     /// (25-oct-2026).
@@ -35,30 +36,29 @@ pub enum Vista {
 
 impl Vista {
     /// Las vistas en el orden del conmutador.
-    pub const TODAS: [Vista; 3] = [Vista::Tarjetas, Vista::Kanban, Vista::Horario];
+    pub const TODAS: [Vista; 2] = [Vista::Kanban, Vista::Horario];
 
     /// Lo que no se entiende (un fichero roto, de otra version) y la
-    /// «lista» que ya no existe son las tarjetas.
+    /// «lista» y las «tarjetas» que ya no existen son el tablero: quien
+    /// tenia una de ellas abre en Kanban.
     pub fn de_texto(s: &str) -> Vista {
         match s.trim() {
-            "kanban" => Vista::Kanban,
             "horario" => Vista::Horario,
-            _ => Vista::Tarjetas,
+            _ => Vista::Kanban,
         }
     }
 
     pub fn como_texto(self) -> &'static str {
         match self {
-            Vista::Tarjetas => "tarjetas",
             Vista::Kanban => "kanban",
             Vista::Horario => "horario",
         }
     }
 
-    /// Si las tarjetas son las de la vista en cuadrados (con su foto de
-    /// fondo): en la rejilla y en el tablero Kanban, que usa las mismas.
+    /// Si las tarjetas son las cuadradas (con su foto de fondo): las del
+    /// tablero Kanban.
     pub fn con_cuadrados(self) -> bool {
-        matches!(self, Vista::Tarjetas | Vista::Kanban)
+        self == Vista::Kanban
     }
 
     /// Si la vista ensena tareas (y con ellas el buscador y la caja de
@@ -67,10 +67,9 @@ impl Vista {
         self != Vista::Horario
     }
 
-    /// La letra de su atajo, con Ctrl: T, K y H.
+    /// La letra de su atajo, con Ctrl: K y H.
     pub fn atajo(self) -> char {
         match self {
-            Vista::Tarjetas => 'T',
             Vista::Kanban => 'K',
             Vista::Horario => 'H',
         }
@@ -91,7 +90,7 @@ impl Vista {
     }
 }
 
-/// El ancho de la ventana de Tareas en Tarjetas y Kanban (logicos).
+/// El ancho de la ventana de Tareas en Kanban (logicos).
 pub const ANCHO_TAREAS: u32 = 660;
 /// Y en el Horario: lo que media la ventana del horario de antes.
 pub const ANCHO_HORARIO: u32 = 1180;
@@ -289,20 +288,27 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn la_lista_de_antes_se_lee_como_tarjetas_y_cada_vista_vuelve_a_su_texto() {
+    fn la_lista_y_las_tarjetas_de_antes_se_leen_como_kanban_y_cada_vista_vuelve_a_su_texto() {
+        assert_eq!(Vista::TODAS, [Vista::Kanban, Vista::Horario], "solo dos");
         for v in Vista::TODAS {
             assert_eq!(Vista::de_texto(v.como_texto()), v);
             assert_eq!(Vista::de_atajo(v.atajo()), Some(v));
         }
-        assert_eq!(Vista::de_texto("lista"), Vista::Tarjetas, "la que se quito");
+        assert_eq!(Vista::de_texto("lista"), Vista::Kanban, "la que se quito");
+        assert_eq!(
+            Vista::de_texto("tarjetas\n"),
+            Vista::Kanban,
+            "la otra quitada"
+        );
         assert_eq!(Vista::de_texto(" horario\n"), Vista::Horario);
-        assert_eq!(Vista::de_texto("¿?"), Vista::Tarjetas);
-        assert_eq!(Vista::default(), Vista::Tarjetas);
-        // Caso negativo: la L ya no es de ninguna vista.
+        assert_eq!(Vista::de_texto("¿?"), Vista::Kanban);
+        assert_eq!(Vista::default(), Vista::Kanban);
+        // Caso negativo: la L y la T ya no son de ninguna vista.
         assert_eq!(Vista::de_atajo('L'), None);
+        assert_eq!(Vista::de_atajo('T'), None);
         assert_eq!(Vista::de_atajo('h'), Some(Vista::Horario));
         assert!(Vista::Kanban.con_cuadrados() && !Vista::Horario.con_cuadrados());
-        assert!(!Vista::Horario.con_tareas() && Vista::Tarjetas.con_tareas());
+        assert!(!Vista::Horario.con_tareas() && Vista::Kanban.con_tareas());
     }
 
     #[test]
@@ -323,7 +329,7 @@ mod pruebas {
         assert_eq!((h.ancho, h.alto, h.y), (1180, 800, 120));
         assert_eq!(h.x + h.ancho as i32 / 2, 960, "el mismo centro");
         // Y vuelta: el mismo marco de antes.
-        assert_eq!(marco_para(h, trabajo, Vista::Tarjetas.ancho(), 100), tareas);
+        assert_eq!(marco_para(h, trabajo, Vista::Kanban.ancho(), 100), tareas);
         // Pegada al borde izquierdo, crece hacia dentro.
         let izq = marco_para(Rect { x: 0, ..tareas }, trabajo, 1180, 100);
         assert_eq!(izq.x, 0);

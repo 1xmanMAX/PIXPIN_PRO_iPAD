@@ -382,3 +382,161 @@ la posicion del reproductor (`ReferenciaDeLaVoz::reanclar_por_posicion`).
 ### Lo que tiene que copiar Android
 
 Nada: es la suya. Si se quiere, el `rustfmt.toml` (no cambia nada del codigo).
+
+## lector-pdf de Android 0.261 (29-nov-2026, rama `lector-pdf`)
+
+Windows no tenia esta libreria. Android (`origin/main` en `544b7b97`) la trae nueva; las demas (`geometria-comun`,
+`lector-cad`, `lector-ifc`, `lector-rvt`, `lector-project`, `lector-ecw`, `lector-estructural`, `eco-de-voz`) no
+cambiaron alli desde la ultima seccion.
+
+- **`lector-pdf`, nueva** (`f5ab4412`, el unico commit que la toca; `b305277b` solo anade las `.so` de Android): el
+  lector de PDF propio, escrito desde ISO 32000 (apertura perezosa con el archivo leido o proyectado, xref clasica,
+  flujos de xref, hibridos, `/Prev` y reconstruccion, object streams, cache LRU con tope, filtros con predictores,
+  cifrado estandar R2–R6, arbol de paginas, etiquetas, indice, destinos con nombre, enlaces, anotaciones y metadatos;
+  texto con cajas por palabra y renglon en orden de lectura; busqueda sin mayusculas ni tildes con extraccion en
+  paralelo e indice comprimido en disco por documento). La feature `jni` (por defecto) es solo el puente de Android.
+  Propietaria, en sala limpia: ver su `PROCEDENCIA.md`, que viene con ella (las pruebas usan solo PDFs inventados).
+  Copiada con `git archive f5ab4412 librerias/lector-pdf`: **igual byte a byte** que la de Android, con su
+  `.cargo/config.toml` y `compilar.sh` (los del NDK; en Windows no estorban).
+
+Lo de Windows: **solo un `rustfmt.toml`** (`disable_all_formatting = true`), como eco-de-voz: el codigo de Android no
+pasa `cargo fmt --check` y `cargo fmt --all` del espacio de Windows formatearia tambien esta dependencia por ruta.
+Su `Cargo.lock` resuelve contra crates.io sin nada propio (todo ya estaba en el arbol de Windows menos `memmap2`).
+`cargo check --target x86_64-pc-windows-msvc --all-targets` pasa; `cargo clippy -D warnings` da siete avisos de
+clippy 1.97 que **no** se arreglan aqui para no apartarse de Android (no son de Windows): `map_flatten` en
+`texto/interprete.rs:96` y `texto/fuentes.rs:283`, `single_match` en `texto/fuentes.rs:318` y `:367`,
+`redundant_closure` en `texto/codificaciones.rs:83`, `sort_by_key` en `buscar.rs:448` y `useless_vec` en
+`tests/lector.rs:167`. El clippy del espacio de Windows no la mira (no es un miembro). Pruebas (`cargo test
+--release`): pasan en Linux.
+
+Windows la enlaza por ruta, sin la feature `jni`, en **`crates/pindesk-pdf-rapido`** (nuevo, portable: lo de
+`pdf/nativo/PdfRapido.kt` de Android, con sus pruebas de `PdfRapidoTest`), que `crates/pindesk-pdf` envuelve en
+`rapido.rs` con la regla de Windows para proyectar (solo en un disco del equipo) y la copia en claro de un PDF con
+contrasena. Como en Windows un fichero proyectado no se deja sustituir, los proyectados se sueltan tras 20 s sin usarse
+y `rapido::soltar` antes de escribir encima. Se usa para las medidas de las hojas (`vistazo::medidas_de_fichero`), los
+marcadores del indice del lector (`lector_pdf/adelanto.rs`) y, en el asistente y el agente, la busqueda con el indice
+en `<datos>\cache\pdf-indices` (`documentos_acciones::buscar_rapido`), el texto de unas hojas (`estructura`,
+`localizar`, `leer_documento` de un PDF) y el texto para el indice de documentos; si no entiende un archivo, lo de
+siempre. Sus pruebas van en el trabajo `nucleo-portable` de `.github/workflows/ci.yml`, en un paso suyo
+(`cargo test --release`), como eco-de-voz.
+
+### Lo que tiene que copiar Android
+
+Nada: es la suya. Si se quiere, el `rustfmt.toml` (no cambia nada del codigo) y, el dia que se arreglen los siete
+avisos de clippy de arriba, copiarlo aqui otra vez.
+
+## lector-pdf de Android 0.262 (29-nov-2026, rama `pdf-fase2`)
+
+Android (`origin/main` en `c7cdccc8`) amplio mucho `lector-pdf` despues de `f5ab4412`; las demas librerias no
+cambiaron alli. Copiada otra vez con `git archive c7cdccc8 librerias/lector-pdf`: **igual byte a byte** que la de
+Android (`diff -r` sin mas diferencia que el `rustfmt.toml` de Windows, que se conserva). Lo que trae:
+
+- `6267471c`: un `/Encrypt` que no es un diccionario no se da por abierto con la contrasena vacia (`709dd220` solo
+  recompila las `.so`).
+- **El motor de dibujo propio** (`src/dibujo`): vectorial, por teselas, nitido a cualquier aumento (`6fa39a75`,
+  `078557b4`); interprete CFF Type 2 propio y JPEG con `jpeg-decoder` (`8d3990e1`); grupos no aislados y de borrado y
+  gestion de color ICC propia (`8e43efbe`); anotaciones y campos sin apariencia y `/W2` `/DW2` (`488be87e`); lineas
+  finas sin la tuberia de tiny-skia y topes duros por pagina (`e4e02b9f`); una imagen reducida que se amplia se
+  decodifica entera de una vez (`6dda754b`).
+- **Decodificadores propios** (`src/codecs`): CCITT G3/G4 y JBIG2 con su MQ (`09db3d58`), JPEG 2000 parte 1, imagenes
+  a la resolucion necesaria y topes contra archivos malos (`80ec74c1`); los `hayro-*` solo con la opcion `hayro`
+  (prueba diferencial), que Windows no usa.
+- **La capa de OCR de los escaneados** (`src/ocr.rs`, `17fd5876`): `<huella>.pxocr` por documento, que el texto, el
+  indice y la busqueda usan en las hojas sin texto propio.
+- `899b9c13` «listo para el PC»: `docs/integracion.md` (como la trae el PC) y `examples/pc.rs`, la regresion con
+  corpus generado (`herramientas/regresion.sh`) y JBIG2 a prueba de archivos malos.
+
+**Lo que `docs/integracion.md` prepara para el PC, y como se hizo aqui:** depender por ruta **sin** `jni`
+(`default-features = false, features = ["paralelo"]`, ya era asi en `crates/pindesk-pdf-rapido`) y sin `hayro`; el
+`compilar.sh` del NDK se queda en la copia para que siga siendo byte a byte (en Windows no estorba). La nota de
+procedencia de este lado va aqui y no en su `PROCEDENCIA.md`, para no apartarlo del de Android. Dependencias nuevas
+(todas MIT/Apache o BSD-3): `tiny-skia` 0.12, `ttf-parser` 0.25 y `jpeg-decoder` 0.3, Rust puro.
+
+Comprobado: `cargo check --locked --lib --no-default-features --features paralelo --target x86_64-pc-windows-msvc`
+pasa; `cargo test --release` (`-j 1`, un hilo de pruebas) pasa en Linux (77 pruebas). En el espacio de Windows,
+`[profile.dev.package.*]` sube a `opt-level = 3` la libreria, `tiny-skia` y `ttf-parser` (`jpeg-decoder` ya
+estaba): sin optimizar, pintar una hoja tarda segundos en las pruebas.
+
+Windows lo usa en `crates/pindesk-pdf-rapido` (`dibujo.rs`, `ocr.rs`, `abre_sin_clave`) y, por el, en
+`pindesk_pdf::Documento::renderizar` / `renderizar_trozo` (el motor propio primero; `Windows.Data.Pdf` como «PDF:
+dibujo ligero» y como red); ver el commit de la app.
+
+### Lo que tiene que copiar Android
+
+Nada de la libreria: es la suya, sin tocar. Si se quiere, apuntar en su `PROCEDENCIA.md` que el PC la tiene igual
+desde `c7cdccc8` (29-nov-2026), como pide `docs/integracion.md`.
+## Todas iguales con Android `c7cdccc8` (29-nov-2026, rama `librerias-sync`)
+
+Windows estaba en `0b798d5a` (lo de Android 0.261). Android (`origin/main` en `c7cdccc8`) habia copiado ya lo que
+pedian las secciones de arriba (`dfb537f3`: lector-cad, lector-rvt, lector-ecw, lector-estructural y eco-de-voz
+«iguales que las del PC», con sus `PROCEDENCIA.md`), fijado el NDK en r29 (`86899d71`) y ampliado lector-estructural
+(`00c1e6cf`, `12f2fef1`). Comparadas carpeta a carpeta (`diff -r`, sin `target/` ni `.so`), con los `git log` de
+cada lado, **lo nuevo era siempre de Android**; Windows no tenia nada que le faltase a Android. Se trae todo y las
+ocho (salvo `lector-pdf`, que va en su rama) quedan **iguales byte a byte**, menos lo que es de un solo lado (abajo).
+
+- **lector-estructural** (`git archive c7cdccc8 librerias/lector-estructural`; el ultimo commit que la toca es
+  `12f2fef1`): la vista rapida de los binarios de CSI de 2013 en adelante (`.sdb`, `.edb`, `.fdb`, `.bdb` y sus
+  copias `.sbk`, `.ebk`, `.fbk`, `.bbk`: nudos, barras, areas, pisos, apoyos, unidades y nombres de lo definido) con
+  su DEFLATE/gzip propio por trozos (`src/inflar.rs`) y el almacenamiento compuesto de Microsoft (`src/cfb.rs`); la
+  ficha de los que no se dibujan (Robot `.rtd`, CYPECAD `.c3e`/`.cyp`, Tekla `.db1`, CSI antiguos, ZIP, SQLite,
+  Access, RAR/7z); el `.$sf` de SAFE, las tablas de SAFE 2016, los diafragmas del `.e2k` y el reconocimiento por
+  dentro (`es_inconfundible`); la copia de texto de al lado (`copia_de_texto`, que `leer_archivo` lee en lugar del
+  binario si no es mas antigua); las tablas de geometria sin cortar en 50 000 filas, y el ejemplo `banco`. Pasa ya
+  `cargo fmt --check` y trae el `#![allow(...)]` de Windows: no hace falta tocarle nada.
+- **`compilar-android.sh`** de lector-cad, lector-ifc, lector-project y lector-rvt: el NDK r29 (`86899d71`), como
+  Android. En Windows no se usan.
+- **`PROCEDENCIA.md`** de eco-de-voz, lector-ecw, lector-project y lector-estructural: los de Android (lo que
+  apunto al copiar de vuelta). Windows sigue sin guardar los de lector-cad, lector-ifc, lector-rvt y
+  geometria-comun, ni `librerias/lector-rvt/docs/` (sus textos estan en `docs/formato-rvt.md` y
+  `docs/integracion.md` de la raiz), como dicen las secciones de arriba.
+- **Fuera de Windows**: `lector-cad/crates/lector-cad/src/teselar.rs.orig`, un resto de un parche que entro sin
+  querer en `b2a90a3b` (Android nunca lo tuvo; ningun codigo lo usaba).
+
+Lo que es solo de un lado, y se queda: en Android, los `PROCEDENCIA.md` de lector-cad, lector-ifc, lector-rvt y
+geometria-comun y `lector-rvt/docs/`. Nada es solo de Windows (el `rustfmt.toml` de eco-de-voz y los `.gitignore`
+ya estan en los dos).
+
+Pruebas (`cargo test --release`, en Linux) de las ocho y `cargo check --target x86_64-pc-windows-msvc --all-targets`
+de cada una: pasan. Clippy (`--all-targets --all-features -D warnings`) de lector-estructural: pasa.
+
+Lo que no es de la libreria pero va con ella, en Windows: `crates/pindesk-bim/src/estructural.rs` (lo de
+`herramientas/pixpin-cad-android/src/estructural.rs` de Android: la ficha `PXBIN1` con el mismo formato y los
+archivos sin extension que lo diga), el visor 3D, que intenta dibujar todos los binarios y de los que no se dibujan
+ensena su ficha traducida (`apps/pindesk/src/modelo_bim.rs`), y la cache 3D de un modelo de calculo, que pasa a
+`le2`.
+
+### Lo que tiene que copiar Android
+
+Nada de las librerias: ya son las suyas.
+
+## lector-estructural igual que Android `aab19c9c` (29-nov-2026, rama `etabs-planos`)
+
+Windows estaba en la de Android `c7cdccc8` (seccion de arriba; comparada con `diff -r`: igual byte a byte). Android
+la amplio en `fd27b67e` (0.264; `693d61f8` solo recompila sus `.so`) y es el ultimo commit que la toca hasta
+`aab19c9c`. Se trae entera con `git archive aab19c9c librerias/lector-estructural` y queda **igual byte a byte**
+(`diff -r` sin diferencias; su `PROCEDENCIA.md` incluido):
+
+- `src/etabs_binario.rs`: de un `.edb`, el tipo de cada material, la forma y las medidas de cada seccion (I, canal,
+  T, angulo, cajon, tubo, rectangular, circulo…) con su material, el espesor, material y tipo de cada propiedad de
+  area; de cada barra su seccion, giro, punto de insercion, orientacion, etiqueta y piso; de cada area su propiedad,
+  etiqueta y piso; los apoyos, las cargas sobre nudos y areas con su patron y unidades, y los ejes.
+- `src/planos.rs`: la planta de cada piso y el alzado de cada eje, dibujados (secciones rellenas, vigas con su
+  ancho, losas, muros, arriostres, apoyos, ejes con su circulo, cotas, nombre y cota del piso), con sus capas y su
+  color y grosor (`CAPAS`); el ejemplo `planos` los deja en SVG.
+- Pruebas nuevas: `tests/etabs_completo.rs` (un edificio de ETABS inventado) y `tests/modelo_real.rs` (opcional,
+  con `LECTOR_ESTRUCTURAL_MODELO`).
+
+Pruebas (`cargo test --release`, `-j 1`, un hilo, en Linux), `cargo fmt --check` y
+`cargo check --target x86_64-pc-windows-msvc --all-targets`: pasan.
+
+Lo que no es de la libreria pero va con ella, en Windows: `crates/pindesk-bim/src/estructural.rs` escribe esas
+vistas en `vistas.jsonl` como Android (`vistas_jsonl`, con `solo_anotado` y los `estilos` de cada capa);
+`al_lado` las lee (`Resumen::solo_anotado`, `Vista::solo_anotado`, `Indice::estilos`, `Indice::planta_dibujada`);
+`dibujo_vista` no corta el 3D para ellas y usa sus estilos; «Plantas por nivel» de un piso abre su planta dibujada
+(`apps/pindesk/src/revit_del_modelo.rs`, `REVISION_DE_VISTAS` 3); la cache 3D de un modelo de calculo pasa a `le3`
+(`apps/pindesk/src/modelo_bim.rs`); y la lista de categorias del visor 3D lleva el color de cada una
+(`crates/pindesk-cad/src/ventana3d/arbol.rs`).
+
+### Lo que tiene que copiar Android
+
+Nada de la libreria: es la suya, sin tocar.

@@ -727,6 +727,27 @@ pub fn tiene_formato(bloques: &[Bloque], original: &str) -> bool {
     }
 }
 
+/// **La nota, ya analizada** (Android e13e68c8, `NotaRica.Analisis`): sus
+/// bloques y si tiene formato. Mirar si tiene formato ya obliga a partirla
+/// entera, asi que se hace una vez y sirve para las dos cosas: decidir si la
+/// burbuja es rica y medirla. Quien la pide a menudo la guarda en una
+/// [`crate::cache_de_markdown::CacheDeMarkdown`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Analisis {
+    pub bloques: Vec<Bloque>,
+    pub con_formato: bool,
+}
+
+/// [`Analisis`] de `texto`, sin guardar nada.
+pub fn analizar(texto: &str) -> Analisis {
+    let bloques = bloques(texto);
+    let con_formato = tiene_formato(&bloques, texto);
+    Analisis {
+        bloques,
+        con_formato,
+    }
+}
+
 /// Las fotos de una nota, en orden: las del album y ninguna mas.
 pub fn imagenes(bloques: &[Bloque]) -> impl Iterator<Item = &Imagen> {
     bloques.iter().flat_map(|b| match b {
@@ -1027,6 +1048,21 @@ mod pruebas {
         assert_eq!(b[7], Bloque::Regla);
         assert_eq!(b[8], Bloque::Codigo("let a = 1;".into()));
         assert_eq!(b[9], Bloque::Codigo("a  b\n1  22".into()));
+    }
+
+    #[test]
+    fn el_analisis_dice_lo_mismo_que_partir_y_mirar() {
+        for t in [
+            "una linea",
+            "**a**",
+            "a\n\nb",
+            "",
+            "![f](pixpin:files/a.png)",
+        ] {
+            let a = analizar(t);
+            assert_eq!(a.bloques, bloques(t));
+            assert_eq!(a.con_formato, tiene_formato(&bloques(t), t), "{t:?}");
+        }
     }
 
     #[test]

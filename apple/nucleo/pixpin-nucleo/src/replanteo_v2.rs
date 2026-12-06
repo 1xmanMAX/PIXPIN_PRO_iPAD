@@ -1,18 +1,14 @@
 //! **El visor de puntos v2 en el Mac** (Windows `replanteo/visor.rs`,
 //! Android 0.255–0.256): la vista 3D (orbita con el raton), el perfil por
-//! una seccion trazada en la planta o girada por su azimut, medir de punto
-//! a punto y la revision de veredas. Las cuentas son de `pindesk_replanteo`
-//! (`tres_d`, `seccion`, `medida`, `vereda`), las mismas que Windows; Swift
-//! solo pinta lo que sale de aqui.
+//! una seccion trazada en la planta o girada por su azimut y medir de punto
+//! a punto (la revision de veredas se quito con Windows 0.25.6, como
+//! Android). Las cuentas son de `pindesk_replanteo` (`tres_d`, `seccion`,
+//! `medida`), las mismas que Windows; Swift solo pinta lo que sale de aqui.
 
-use std::sync::Arc;
 
 use pindesk_replanteo::tres_d::{self, Camara, Escena};
-use pindesk_replanteo::reglas::Tipo;
-use pindesk_replanteo::vereda::{Clase, Dato, Lado, Parametro, Severidad, Zona};
 
 use crate::replanteo::ReplanteoMac;
-use crate::textos::CatalogoDeTextos;
 
 /// La camara de la vista 3D: giro e inclinacion (radianes), zoom y
 /// desplazamiento en pixeles.
@@ -130,82 +126,6 @@ pub struct MedidaDePuntos {
     /// En %.
     pub pendiente: Option<f64>,
     pub azimut: f64,
-}
-
-/// Un hallazgo de la revision de veredas, ya dicho.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct HallazgoDeVereda {
-    /// `error`, `aviso` o `info`.
-    pub severidad: String,
-    pub texto: String,
-    /// Los puntos que toca (para elegirlos).
-    pub puntos: Vec<String>,
-    /// «Supone (sin confirmar): …», si se supuso algo.
-    pub supone: Option<String>,
-}
-
-fn clave_de_clase(c: Clase) -> &'static str {
-    match c {
-        Clase::VeredaEstrecha => "h-vereda-estrecha",
-        Clase::VeredaJusta => "h-vereda-justa",
-        Clase::SinEje => "h-sin-eje",
-        Clase::SinBorde => "h-sin-borde",
-        Clase::PuertaEnterrada => "h-puerta-enterrada",
-        Clase::Cochera => "h-cochera",
-        Clase::CocheraRampa => "h-cochera-rampa",
-        Clase::CocheraEnterrada => "h-cochera-enterrada",
-        Clase::CocheraSinPar => "h-cochera-sin-par",
-        Clase::TapaSubir => "h-tapa-subir",
-        Clase::TapaBajar => "h-tapa-bajar",
-        Clase::Reubicar => "h-reubicar",
-        Clase::PasoLibre => "h-paso-libre",
-        Clase::Bm => "h-bm",
-        Clase::BmRepetido => "h-bm-repetido",
-        Clase::BmAsignado => "h-bm-asignado",
-        Clase::CentroSinEje => "h-centro-sin-eje",
-        Clase::Desconocidos => "h-desconocidos",
-        Clase::Inferidos => "h-inferidos",
-        Clase::CorteRelleno => "h-corte-relleno",
-    }
-}
-
-fn texto_de_dato(t: &pindesk_store::idioma::Catalogo, d: &Dato) -> String {
-    match d {
-        Dato::Texto(s) => s.clone(),
-        Dato::Zona(z) => t.t(match z {
-            Zona::Calzada => "zona-calzada",
-            Zona::Cuneta => "zona-cuneta",
-            Zona::Sardinel => "zona-sardinel",
-            Zona::Vereda => "zona-vereda",
-        }),
-        Dato::Lado(l) => t.t(match l {
-            Lado::Izquierda => "lado-izquierda",
-            Lado::Derecha => "lado-derecha",
-        }),
-        Dato::Tipo(k) => match k {
-            Tipo::Poste => t.t("tipo-poste"),
-            Tipo::Arbol => t.t("tipo-arbol"),
-            Tipo::Grifo => t.t("tipo-grifo"),
-            Tipo::Senal => t.t("tipo-senal"),
-            Tipo::Buzon => t.t("tipo-buzon"),
-            Tipo::CajaAgua => t.t("tipo-caja-agua"),
-            Tipo::CajaDesague => t.t("tipo-caja-desague"),
-            Tipo::CajaLuz => t.t("tipo-caja-luz"),
-            otro => otro.codigos().first().copied().unwrap_or(otro.id()).to_string(),
-        },
-    }
-}
-
-fn clave_de_parametro(p: Parametro) -> &'static str {
-    match p {
-        Parametro::AlturaSardinel => "sup-altura-sardinel",
-        Parametro::Pendiente => "sup-pendiente",
-        Parametro::CotaVereda => "sup-cota-vereda",
-        Parametro::AnchoCuneta => "sup-ancho-cuneta",
-        Parametro::AnchoSardinel => "sup-ancho-sardinel",
-        Parametro::Rasante => "sup-rasante",
-        Parametro::Tamano => "sup-tamano",
-    }
 }
 
 #[uniffi::export]
@@ -344,40 +264,6 @@ impl ReplanteoMac {
         })
     }
 
-    /// **La revision de veredas** (con las reglas del archivo), dicha en el
-    /// idioma de `textos`: los errores primero.
-    pub fn revision_de_veredas(&self, textos: Arc<CatalogoDeTextos>) -> Vec<HallazgoDeVereda> {
-        let t = textos.catalogo();
-        self.con(|e| {
-            e.analisis
-                .hallazgos
-                .iter()
-                .map(|h| {
-                    let mut a = fluent_bundle::FluentArgs::new();
-                    for (k, d) in ["a", "b", "c", "d", "e"].iter().zip(&h.datos) {
-                        a.set(*k, texto_de_dato(t, d));
-                    }
-                    let supone = (!h.supone.is_empty()).then(|| {
-                        let lista: Vec<String> = h.supone.iter().map(|p| t.t(clave_de_parametro(*p))).collect();
-                        let mut s = fluent_bundle::FluentArgs::new();
-                        s.set("lista", lista.join(", "));
-                        t.t_args("rev-supone", &s)
-                    });
-                    HallazgoDeVereda {
-                        severidad: match h.severidad {
-                            Severidad::Error => "error",
-                            Severidad::Aviso => "aviso",
-                            Severidad::Info => "info",
-                        }
-                        .into(),
-                        texto: t.t_args(clave_de_clase(h.clase), &a),
-                        puntos: h.puntos.iter().map(|p| p.nombre.clone()).collect(),
-                        supone,
-                    }
-                })
-                .collect()
-        })
-    }
 }
 
 #[cfg(test)]
@@ -386,7 +272,7 @@ mod pruebas {
     use crate::Nucleo;
 
     #[test]
-    fn la_vista_3d_la_seccion_medir_y_la_revision_salen_de_los_puntos() {
+    fn la_vista_3d_la_seccion_y_medir_salen_de_los_puntos() {
         let r = std::env::temp_dir().join(format!("pixpin-replanteo-v2-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
         std::fs::create_dir_all(&r).unwrap();
@@ -421,10 +307,6 @@ mod pruebas {
         assert!((m[0].horizontal - 10.0).abs() < 1e-6 && m[0].desnivel.is_some());
         rp.borrar_medidas();
         assert!(rp.medidas().is_empty());
-        // La revision: sin los codigos de vereda, todo dicho en el idioma.
-        let t = CatalogoDeTextos::nuevo("es".into(), "es_ES".into());
-        let rev = rp.revision_de_veredas(t);
-        assert!(rev.iter().all(|h| !h.texto.is_empty() && !h.texto.starts_with("h-")));
         let _ = std::fs::remove_dir_all(&r);
     }
 }

@@ -551,6 +551,23 @@ pub fn chat_de_ficha(raiz: &Path, ficha_id: &str) -> Option<String> {
         .map(|(c, _)| c)
 }
 
+/// **Si el lienzo `dibujo` que falta en la ficha `ficha_id` va a llegar**
+/// (29-nov-2026): por lo acordado de su chat con cada aparato. `unico` es el
+/// codigo unico del mensaje que lo ensena. Ver `pindesk_sincro::paradero`.
+pub fn paradero_del_lienzo(
+    raiz: &Path,
+    ficha_id: &str,
+    unico: &str,
+    dibujo: &str,
+) -> pindesk_sincro::paradero::Paradero {
+    match chat_de_ficha(raiz, ficha_id) {
+        Some(chat) => {
+            pindesk_sincro::paradero::paradero(&DiscoPc::nuevo(raiz).sincro(), &chat, unico, dibujo)
+        }
+        None => pindesk_sincro::paradero::Paradero::Pendiente,
+    }
+}
+
 /// Donde esta en este equipo lo que un mensaje o un lienzo de `ficha_id`
 /// senala: una ruta relativa a su carpeta, o una `pixpin:files/…` que llego
 /// del movil. None si es de otro aparato (absoluta).
@@ -709,9 +726,187 @@ pub fn anotar_borrados(
         .filter_map(|v| d.portatil_de(&chat, &Json::de_valor(&v)))
         .collect();
     // Lo que se fue con su contenedor (una clase, un cuaderno) va junto a la
-    // papelera, en una sola entrada (Android 0.246).
-    let grupos = grupos_de(quitados);
+    // papelera, en una sola entrada (Android 0.246); y lo de una clase que se
+    // va despues que ella, con la entrada de su clase (Android 29-nov-2026).
+    let grupos = grupos_con_restos(&d, &chat, quitados);
     anotar_borrados_en_grupo(&d, &chat, &portatiles, cuando, &grupos)
+}
+
+/// [grupos_de] y, de lo que es de una clase y no va con un contenedor del
+/// lote, la entrada de su clase en la papelera de `chat`
+/// ([`crate::contenedores::grupos_de_restos`]).
+fn grupos_con_restos(
+    d: &DiscoPc,
+    chat: &str,
+    idos: &[crate::cuaderno::Mensaje],
+) -> HashMap<String, String> {
+    let grupos = grupos_de(idos);
+    // La papelera solo se lee si hay restos de una clase de por medio.
+    if !idos
+        .iter()
+        .any(|m| crate::contenedores::clave_de_clase(m).is_some() || m.responde_a.is_some())
+    {
+        return grupos;
+    }
+    let fuera: HashSet<String> = idos.iter().map(|m| m.codigo_unico()).collect();
+    crate::contenedores::grupos_de_restos(idos, grupos, &clases_en_la_papelera(d, chat, &fuera))
+}
+
+/// **Las clases que hay en la papelera de `chat`**
+/// ([`crate::contenedores::ClasesEnLaPapelera`]); lo de `fuera` (codigos
+/// unicos) no cuenta.
+pub fn clases_en_la_papelera(
+    d: &DiscoPc,
+    chat: &str,
+    fuera: &HashSet<String>,
+) -> crate::contenedores::ClasesEnLaPapelera {
+    let tirados: Vec<(crate::cuaderno::Mensaje, String, Option<String>)> =
+        pindesk_sincro::borrados::papelera(d)
+            .into_iter()
+            .filter(|t| t.chat == chat)
+            .filter_map(|t| Some((serde_json::from_str(&t.mensaje).ok()?, t.uid, t.grupo)))
+            .collect();
+    crate::contenedores::ClasesEnLaPapelera::de(
+        tirados
+            .iter()
+            .map(|(m, u, g)| (m, u.as_str(), g.as_deref())),
+        fuera,
+    )
+}
+
+/// **Que restos de clases se pueden recoger sin dudar** en `mensajes` (el
+/// chat `chat`), con lo que dice el disco (`LoDelChat.restosDeClasesBorradas`,
+/// Android 29-nov-2026): la clase se borro si su carpeta de grabacion esta
+/// en la papelera, o (si su nota ya no esta en el chat) si la nota dejo su
+/// marca de borrado o esta en la papelera. Lo que lleva un aviso de
+/// «borrado en otro aparato» o se devolvio a proposito, no se toca. Ver
+/// [`crate::contenedores::restos_de_clases_borradas`].
+pub fn restos_de_clases_borradas(
+    d: &DiscoPc,
+    chat: &str,
+    mensajes: &[crate::cuaderno::Mensaje],
+) -> Vec<crate::cuaderno::Mensaje> {
+    if !mensajes
+        .iter()
+        .any(|m| crate::contenedores::clave_de_clase(m).is_some())
+    {
+        return Vec::new();
+    }
+    let avisos: HashSet<String> = pindesk_sincro::borrados::avisos(d)
+        .into_iter()
+        .filter(|a| a.chat == chat)
+        .filter_map(|a| a.uid)
+        .collect();
+    let marcas: HashSet<String> = d
+        .marcas()
+        .into_iter()
+        .filter(|mk| mk.chat == chat)
+        .filter_map(|mk| mk.uid)
+        .collect();
+    let papelera = clases_en_la_papelera(d, chat, &HashSet::new());
+    let vivos: HashSet<&str> = mensajes.iter().map(|m| m.id.as_str()).collect();
+    crate::contenedores::restos_de_clases_borradas(
+        mensajes,
+        |m| {
+            m.resto
+                .get(pindesk_sincro::borrados::DEVUELTO)
+                .is_some_and(|v| !v.is_null())
+                || avisos.contains(&m.codigo_unico())
+        },
+        |voz, viva| {
+            papelera.carpeta_tirada(voz)
+                || (!viva
+                    && !vivos.contains(voz)
+                    && (marcas.contains(&kotlin::codigo_de(&format!("m:{voz}")))
+                        || papelera.nota_tirada(voz)))
+        },
+    )
+}
+
+/// **Recoge lo que dejaron sueltas las clases borradas** en el chat de
+/// `ficha_id` (`LoDelChat.recogerRestosDeClases`, Android 29-nov-2026): al
+/// abrir el chat, las piezas de una clase **que se sabe borrada**
+/// ([restos_de_clases_borradas]) se van tambien, a la papelera con la
+/// entrada de su clase (restaurarla las devuelve con ella), y su borrado
+/// viaja a los demas aparatos como cualquier otro. Lo dudoso se queda.
+/// Devuelve lo que se recogio.
+pub fn recoger_restos_de_clases(
+    raiz: &Path,
+    ficha_id: &str,
+    ahora: i64,
+) -> io::Result<Vec<crate::cuaderno::Mensaje>> {
+    let Some(chat) = chat_de_ficha(raiz, ficha_id) else {
+        return Ok(Vec::new());
+    };
+    let carpeta = almacen::carpeta(raiz, ficha_id);
+    let cuaderno = match crate::cuaderno::Cuaderno::leer_de(&carpeta) {
+        Ok(c) => c,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let d = DiscoPc::nuevo(raiz);
+    let restos = restos_de_clases_borradas(&d, &chat, &cuaderno.mensajes);
+    if restos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: BTreeSet<String> = restos.iter().map(|m| m.id.clone()).collect();
+    // `quitar` vuelve a leer con el cerrojo: solo se van los que siguen.
+    let quitados = crate::cuaderno::quitar(&carpeta, &ids)?;
+    if !quitados.is_empty() {
+        anotar_borrados(raiz, ficha_id, &quitados, ahora)?;
+    }
+    Ok(quitados)
+}
+
+/// **«Deshacer» un borrado del chat** (`LoDelChat.deshacer`, Android
+/// 29-nov-2026): todo lo de `van` vuelve de la papelera de una vez (una
+/// clase con su nota, su video, sus fotos, sus clips y sus comentarios, con
+/// sus archivos y sus `id` de siempre, asi que vuelve agrupada). `sueltas`:
+/// las fotos que se conservaron en el chat («Conservar las fotos en el
+/// chat») tal como eran: vuelven a su clase. Devuelve si volvio algo.
+pub fn deshacer_borrado(
+    raiz: &Path,
+    ficha_id: &str,
+    van: &[crate::cuaderno::Mensaje],
+    sueltas: &[crate::cuaderno::Mensaje],
+    ahora: i64,
+) -> io::Result<bool> {
+    let mut algo = false;
+    if let Some(chat) = chat_de_ficha(raiz, ficha_id)
+        && se_puede_deshacer(&chat)
+        && !van.is_empty()
+    {
+        let d = DiscoPc::nuevo(raiz);
+        let claves: HashSet<String> = van.iter().map(|m| m.codigo_unico()).collect();
+        algo = pindesk_sincro::borrados::devolver_varios(&d, &chat, &claves, ahora)?;
+    }
+    let carpeta = almacen::carpeta(raiz, ficha_id);
+    for f in sueltas {
+        let de_antes = |clave: &str| f.resto.get(clave).cloned();
+        let cambiado = crate::cuaderno::cambiar(&carpeta, &f.id, |m| {
+            let mut tocado = false;
+            for clave in [
+                crate::contenedores::EN_GRABACION,
+                crate::contenedores::PARA_GRABACION,
+            ] {
+                if let Some(v) = de_antes(clave)
+                    && m.resto.get(clave) != Some(&v)
+                {
+                    m.resto.insert(clave.to_string(), v);
+                    tocado = true;
+                }
+            }
+            tocado
+        })?;
+        algo |= cambiado.is_some();
+    }
+    Ok(algo)
+}
+
+/// Si lo borrado en `chat` se puede deshacer: todo lo que no es de
+/// «Enviados», que no tiene papelera (`LoDelChat.sePuedeDeshacer`).
+pub fn se_puede_deshacer(chat: &str) -> bool {
+    !pindesk_sincro::turno::es_local(Some(chat))
 }
 
 /// De cada `id` de `idos` al codigo unico del contenedor con que se fue
@@ -870,6 +1065,31 @@ pub fn limpiar_el_buzon(
     Ok(quitados)
 }
 
+/// **Limpia el buzon de todos los chats** ([limpiar_el_buzon] en cada
+/// ficha del indice) y devuelve cuantos se fueron.
+///
+/// El movil limpia el buzon entero al entrar (`MensajesActivity.cargar`:
+/// `almacen.leer()` son todos los chats, y lo quitado deja marca y va a la
+/// papelera por `MensajesStore.reescribir`); el PC solo limpiaba el chat que
+/// se abria, asi que lo de los chats que no se abrian seguia aqui con su
+/// «llego → se va» (29-nov-2026, el dueno: «varios mensajes que debieron
+/// desaparecer y nada hasta ahora»). Un chat que falla no para a los demas.
+pub fn limpiar_los_buzones(raiz: &Path, ahora: i64) -> io::Result<usize> {
+    let indice = almacen::Indice::leer_si_esta(raiz)?;
+    let mut idos = 0;
+    let mut fallo = None;
+    for f in &indice.proyectos {
+        match limpiar_el_buzon(raiz, &f.id, ahora) {
+            Ok(v) => idos += v.len(),
+            Err(e) => fallo = Some(e),
+        }
+    }
+    match fallo {
+        Some(e) if idos == 0 => Err(e),
+        _ => Ok(idos),
+    }
+}
+
 /// La huella de un cuaderno: cuando se toco y cuanto pesa.
 type Huella = (std::time::SystemTime, u64);
 
@@ -981,6 +1201,14 @@ impl Disco for DiscoPc {
         if let Some(f) = &self.avisos {
             f(c);
         }
+    }
+
+    fn chats_del_asistente(&self) -> std::collections::BTreeSet<String> {
+        self.mapa()
+            .into_iter()
+            .filter(|(_, f)| f.es_asistente())
+            .map(|(c, _)| c)
+            .collect()
     }
 
     fn chats(&self) -> io::Result<Vec<Chat>> {
@@ -1649,6 +1877,105 @@ mod pruebas {
             limpiar_el_buzon(&raiz, "no-esta", ahora)
                 .unwrap()
                 .is_empty()
+        );
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// **Todos los chats, no solo el que se abre** (29-nov-2026): lo
+    /// caducado de un chat que no se abrio tambien se va, con su marca; lo
+    /// fijado del buzon se queda, como en el movil.
+    #[test]
+    fn limpiar_los_buzones_limpia_cada_chat_y_deja_lo_fijado() {
+        const DIA: i64 = 86_400_000;
+        let raiz =
+            std::env::temp_dir().join(format!("pixpin-vista-buzones-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        let guardados = almacen::asegurar_guardados(&raiz, 1, "PC01").unwrap();
+        let otra = Ficha::nueva("Tesis", 2, "PC01");
+        let mut indice = almacen::Indice::leer(&raiz);
+        indice.proyectos.push(otra.clone());
+        indice.guardar(&raiz).unwrap();
+        let ahora = 100 * DIA;
+        let linea = |id: &str, cuando: i64, fijado: bool| {
+            serde_json::json!({
+                "id": id, "cuando": cuando, "clase": "NOTA", "texto": id,
+                "enBuzon": true, "fijado": fijado, "uid": format!("U{id}"),
+            })
+            .to_string()
+        };
+        for (f, lineas) in [
+            (&guardados.id, vec![linea("a", ahora - 5 * DIA, false)]),
+            (
+                &otra.id,
+                vec![
+                    linea("b", ahora - 70 * DIA, false),
+                    linea("tesis", ahora - 70 * DIA, true),
+                    linea("tareas", ahora - 2 * DIA, false),
+                ],
+            ),
+        ] {
+            let carpeta = almacen::carpeta(&raiz, f);
+            std::fs::create_dir_all(&carpeta).unwrap();
+            std::fs::write(carpeta.join("guardados.jsonl"), lineas.join("\n") + "\n").unwrap();
+        }
+        assert_eq!(limpiar_los_buzones(&raiz, ahora).unwrap(), 2);
+        let ids = |f: &str| -> Vec<String> {
+            crate::cuaderno::Cuaderno::leer_de(&almacen::carpeta(&raiz, f))
+                .unwrap()
+                .mensajes
+                .into_iter()
+                .map(|m| m.id)
+                .collect()
+        };
+        assert!(ids(&guardados.id).is_empty());
+        assert_eq!(ids(&otra.id), ["tesis", "tareas"]);
+        // Lo que quedo no lleva fecha de irse que ya paso: el pie y la
+        // limpieza dicen lo mismo.
+        for m in crate::cuaderno::Cuaderno::leer_de(&almacen::carpeta(&raiz, &otra.id))
+            .unwrap()
+            .mensajes
+        {
+            assert!(crate::cuaderno::se_va_del_buzon(&m).is_none_or(|t| t >= ahora));
+        }
+        // Otra vez, nada; y sin indice tampoco falla.
+        assert_eq!(limpiar_los_buzones(&raiz, ahora).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&raiz);
+        assert_eq!(limpiar_los_buzones(&raiz, ahora).unwrap(), 0);
+    }
+
+    #[test]
+    fn un_lienzo_que_falta_no_llego_si_su_chat_ya_se_acordo_sin_el() {
+        use pindesk_sincro::paradero::Paradero;
+        let raiz =
+            std::env::temp_dir().join(format!("pixpin-vista-paradero-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        let ficha = Ficha::nueva("Obra", 5, "PC01");
+        let mut indice = Indice::default();
+        indice.proyectos.push(ficha.clone());
+        indice.guardar(&raiz).unwrap();
+        let chat = chat_de_ficha(&raiz, &ficha.id).unwrap();
+        let d = DiscoPc::nuevo(&raiz);
+        // Nunca se sincronizo: llegara.
+        assert_eq!(
+            paradero_del_lienzo(&raiz, &ficha.id, "U1", "dib-1"),
+            Paradero::Pendiente
+        );
+        // Se acordo el mensaje con el movil y su lienzo no estaba.
+        let mut base = pindesk_sincro::base::Base::default();
+        base.mensajes.poner("U1", "r");
+        d.guardar_base("movil-1", &chat, &base).unwrap();
+        assert_eq!(
+            paradero_del_lienzo(&raiz, &ficha.id, "U1", "dib-1"),
+            Paradero::NoLlego
+        );
+        // Casos negativos: otra ficha, u otro mensaje que aun no se acordo.
+        assert_eq!(
+            paradero_del_lienzo(&raiz, "otra", "U1", "dib-1"),
+            Paradero::Pendiente
+        );
+        assert_eq!(
+            paradero_del_lienzo(&raiz, &ficha.id, "U2", "dib-2"),
+            Paradero::Pendiente
         );
         let _ = std::fs::remove_dir_all(&raiz);
     }

@@ -60,3 +60,19 @@ Resuelto con las muestras y anotado para que el documento se pueda corregir:
 - `sample.de.mpx`: se lee (la referencia da error).
 - No se listan los calendarios eliminados ni el del recurso interno de ID único 0.
 - La EDT se genera también para la tarea de resumen del proyecto («0») y en archivos de una sola tarea.
+
+## Ida y vuelta con el PC
+
+El repositorio del PC (`github.com/1xmanMAX/pixpin_pro_windows`) adoptó esta librería el 10-nov-2026 en lugar de su
+copia LGPL, que quitó entera, y desde entonces las dos viven iguales (ver `librerias/SINCRONIA.md` del PC). Lo que
+está aquí es su carpeta `librerias/lector-project` de `main` en `e91ff3a` (`e91ff3a1b502b9033e27488ecfd6aa75eb4f6aa7`),
+copiada con `git archive` el 10-nov-2026. Respecto a lo que Android tenía (`f1584394`) trae:
+
+- `6e43daa`: **`cargo fmt`** del espacio entero (solo saltos de línea y sangrías; el código es el mismo).
+- `675866c`: **las excepciones de varios días por trozos** (`crates/lector-project/src/calendario.rs`): cada
+  calendario parte la recta de fechas donde empieza o acaba una excepción de varios días y guarda en cada trozo la
+  primera que lo cubre; la consulta es una búsqueda binaria en vez de recorrerlas todas. Con su prueba contra la
+  búsqueda lineal. Está escrito sobre este código, no sobre el lector anterior ni sobre MPXJ.
+- `355020e`: las medidas de `675866c` en el `README.md`.
+
+Android no tenía nada que le faltase al PC: sin el formato, su copia era byte a byte la de `6e43daa`.

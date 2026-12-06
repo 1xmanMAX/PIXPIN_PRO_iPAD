@@ -532,6 +532,88 @@ pub(crate) fn pasos_del_arco(r: f32) -> usize {
     (por_largo as usize).clamp(crate::arco::PASOS_DEL_ARCO, 1440)
 }
 
+/// **Las rayas de marcar el texto van de punta recta** (Android 360e562d,
+/// 4-dic-2026, el usuario: «se ve medio circular; lo quiero rectangular»):
+/// subrayar, tachar y la ondulada (`marcas_texto`) son lineas lisas de su
+/// grupo; con la punta redonda de las demas rayas sobresalian medio grosor
+/// por cada lado de la palabra. El resto de lineas sigue redondeada.
+fn de_punta_recta(e: &Elemento) -> bool {
+    matches!(&e.figura, Figura::Linea { puntos } if puntos.len() >= 2)
+        && crate::marcas_texto::es_marca(e)
+        && !e.redondo
+        && e.rugosidad <= 0.0
+        && e.estilo == EstiloTrazo::Solido
+}
+
+/// **La cinta de una raya de punta recta**: el contorno cerrado de la
+/// polilinea `puntos` a `grosor`, con los extremos cortados a escuadra (de
+/// la cuerda) y los codos en inglete (con tope, para que un pico muy cerrado no se dispare).
+/// Se rellena como un poligono, asi que la punta es la misma en todos los
+/// que pintan ordenes (pantalla, PDF, SVG, pin) sin que ninguno tenga que
+/// saber de puntas; y al ser una sola figura, los codos de la ondulada no
+/// se oscurecen donde antes se solapaban dos tramos translucidos.
+pub fn cinta(puntos: &[Punto2], grosor: f32) -> Vec<Punto2> {
+    let mut p: Vec<Punto2> = Vec::with_capacity(puntos.len());
+    for q in puntos {
+        if p.last().is_none_or(|u: &Punto2| u.distancia(*q) > 1e-4) {
+            p.push(*q);
+        }
+    }
+    if p.len() < 2 || grosor <= 0.0 {
+        return Vec::new();
+    }
+    let medio = grosor / 2.0;
+    // La normal de cada tramo (a la izquierda de su direccion).
+    let normales: Vec<Punto2> = p
+        .windows(2)
+        .map(|w| w[1].restar(w[0]).unitario().perpendicular().escalar(-1.0))
+        .collect();
+    // Los extremos, a escuadra de la cuerda (del primer punto al ultimo) y
+    // no del tramo de la punta: en la ondulada el ultimo tramo va en
+    // diagonal, y cortado a escuadra de el asomaba igual que la punta
+    // redonda. A escuadra de la cuerda, la raya acaba justo donde la palabra.
+    let cuerda = p[p.len() - 1]
+        .restar(p[0])
+        .unitario()
+        .perpendicular()
+        .escalar(-1.0);
+    let al_extremo = |n: Punto2| -> Punto2 {
+        let coseno = cuerda.producto(n);
+        if cuerda.longitud() <= 1e-4 || coseno.abs() < 0.25 {
+            return n.escalar(medio);
+        }
+        cuerda.escalar(medio / coseno)
+    };
+    let desvio = |i: usize| -> Punto2 {
+        if i == 0 {
+            return al_extremo(normales[0]);
+        }
+        if i == p.len() - 1 {
+            return al_extremo(normales[i - 1]);
+        }
+        let (a, b) = (normales[i - 1], normales[i]);
+        let suma = a.sumar(b);
+        if suma.longitud() <= 1e-4 {
+            // Vuelve sobre sus pasos: sin inglete posible.
+            return a.escalar(medio);
+        }
+        let n = suma.unitario();
+        // El inglete: medio grosor / cos(medio angulo), con tope (x4).
+        let coseno = n.producto(a).max(0.25);
+        n.escalar(medio / coseno)
+    };
+    let mut izquierda = Vec::with_capacity(p.len());
+    let mut derecha = Vec::with_capacity(p.len());
+    for (i, q) in p.iter().enumerate() {
+        let d = desvio(i);
+        izquierda.push(q.sumar(d));
+        derecha.push(q.restar(d));
+    }
+    derecha.reverse();
+    izquierda.extend(derecha);
+    izquierda
+}
+
 /// Las ordenes de dibujo de un elemento, en orden de pintado.
 pub fn ordenes(e: &Elemento) -> Vec<Orden> {
     if e.borrado {
@@ -622,6 +704,18 @@ pub fn ordenes(e: &Elemento) -> Vec<Orden> {
                     color,
                     grosor: e.grosor,
                     estilo: e.estilo,
+                });
+            }
+        }
+
+        // Subrayar, tachar y la ondulada sobre el texto: una cinta de punta
+        // recta (ver `de_punta_recta`).
+        Figura::Linea { puntos } if de_punta_recta(e) => {
+            let contorno = cinta(puntos, e.grosor);
+            if !contorno.is_empty() {
+                salida.push(Orden::Relleno {
+                    puntos: contorno,
+                    color,
                 });
             }
         }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compila liblector_rvt.so (con el puente JNI) para Android.
 #
-#   export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
+#   export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
 #   ./compilar-android.sh                  # arm64-v8a armeabi-v7a x86_64
 #   ./compilar-android.sh arm64-v8a x86    # solo esas
 #
@@ -11,6 +11,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 : "${ANDROID_NDK_HOME:?pon ANDROID_NDK_HOME en la carpeta del NDK}"
+NDK=$ANDROID_NDK_HOME
+rev=$(sed -n 's/^Pkg.Revision *= *\([0-9]*\).*/\1/p' "$NDK/source.properties" 2>/dev/null)
+[ "${rev:-0}" -ge 28 ] || { echo "El NDK de $NDK es r${rev:-?}: hace falta r28 o más (páginas de 16 KB; mejor el 29.0.14206865)" >&2; exit 1; }
 API="${ANDROID_API:-24}"
 SALIDA="${SALIDA:-$PWD/libs}"
 
