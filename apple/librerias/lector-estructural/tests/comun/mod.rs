@@ -331,3 +331,48 @@ pub fn binario(programa: &str, version: &str) -> Vec<u8> {
     b.extend([0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 4, 0]);
     b
 }
+
+/// SAFE 2016 en tablas («.$sf», la copia que deja al lado del `.fdb`): puntos, una línea (columna), una losa con su
+/// propiedad, un apoyo, una combinación y una carga de superficie.
+pub const SF: &str = r#"File C:\prueba\losa.$sf was saved on 1/1/26 at 10:00:00
+
+TABLE:  "PROGRAM CONTROL"
+   ProgramName="SAFE 2016"   Version=16.0.2   CurrUnits="kN, m, C"
+
+TABLE:  "OBJECT GEOMETRY - POINT COORDINATES"
+   Point=1   GlobalX=0   GlobalY=0   GlobalZ=0   SpecialPt=No
+   Point=2   GlobalX=6   GlobalY=0   GlobalZ=0   SpecialPt=No
+   Point=3   GlobalX=6   GlobalY=5   GlobalZ=0   SpecialPt=No
+   Point=4   GlobalX=0   GlobalY=5   GlobalZ=0   SpecialPt=No
+   Point=5   GlobalX=3   GlobalY=2.5   GlobalZ=-3   SpecialPt=Yes
+
+TABLE:  "OBJECT GEOMETRY - LINES 01 - GENERAL"
+   Line=C1   PointI=5   PointJ=1
+
+TABLE:  "OBJECT GEOMETRY - AREAS 01 - GENERAL"
+   Area=L1   Point1=1   Point2=2   Point3=3   Point4=4   Auto=No
+
+TABLE:  "SLAB PROPERTIES 01 - GENERAL"
+   Slab=LOSA25   Type=Slab   ThickPlate=No
+
+TABLE:  "SLAB PROPERTIES 02 - SOLID SLABS"
+   Slab=LOSA25   Type=Slab   MatProp=C25   Thickness=0.25   Ortho=No
+
+TABLE:  "COLUMN PROPERTIES 02 - RECTANGULAR"
+   Column=C40   MatProp=C25   SecDim2=0.4   SecDim3=0.4
+
+TABLE:  "SLAB PROPERTY ASSIGNMENTS"
+   Area=L1   SlabProp=LOSA25
+
+TABLE:  "COLUMN PROPERTY ASSIGNMENTS"
+   Line=C1   ColProp=C40
+
+TABLE:  "POINT RESTRAINT ASSIGNMENTS"
+   Point=5   Ux=Yes   Uy=Yes   Uz=Yes   Rx=Yes   Ry=Yes   Rz=Yes
+
+TABLE:  "LOAD COMBINATIONS"
+   Combo=U1   Load=Dead   SF=1.4   Type="Linear Add"
+
+TABLE:  "LOAD ASSIGNMENTS - SURFACE LOADS"
+   Area=L1   LoadPat=Live   Dir=Gravity   UnifLoad=2
+"#;

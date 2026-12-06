@@ -112,8 +112,14 @@ impl Seleccion {
         // Una pasada por la escena preguntando al conjunto, y no una
         // busqueda en la escena por cada elegido: con mil elegidos eso eran
         // mil recorridos, y la caja se pide en cada fotograma para el marco.
-        escena
-            .elementos
+        // Y sin nada elegido no se recorre la escena (Android bb663476): el
+        // lienzo pregunta la caja en cada fotograma aunque no haya marco.
+        let hasta = if self.ids.is_empty() {
+            0
+        } else {
+            escena.elementos.len()
+        };
+        escena.elementos[..hasta]
             .iter()
             .filter(move |e| !e.borrado && self.conjunto.contains(&e.id))
     }

@@ -34,7 +34,7 @@ use pindesk_cad::modelo3d::Modelo3d;
 /// Las extensiones que se abren aqui siempre (BIM): IFC y Revit (proyectos y
 /// familias) y, desde Android 0.240, los modelos de calculo de estructuras
 /// por su nombre ([`estructural::por_su_nombre`]: SAP2000, ETABS, SAFE,
-/// CSiBridge, STAAD.Pro y los binarios de CSI y Robot).
+/// CSiBridge, STAAD.Pro y los binarios de CSI, Robot, CYPECAD y Tekla).
 pub fn se_abre(extension: &str) -> bool {
     matches!(
         extension.to_ascii_lowercase().as_str(),
@@ -140,6 +140,9 @@ mod pruebas {
         // Y los modelos de calculo por su nombre (Android 0.240).
         for e in [
             "e2k", "S2K", "$2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb",
+            // Y desde el 29-nov-2026: la copia de SAFE, las copias de los
+            // binarios de CSI, Robot, CYPECAD y Tekla.
+            "$sf", "fdb", "bdb", "sbk", "ebk", "fbk", "bbk", "rtd", "c3e", "cyp", "db1",
         ] {
             assert!(se_abre(e), "{e}");
         }

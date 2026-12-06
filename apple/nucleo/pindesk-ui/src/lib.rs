@@ -13,23 +13,29 @@ pub mod ajustes;
 /// El estilo de color «Aurora» (Android 0.220): sus colores de dia y de noche, y si esta puesto.
 pub mod aurora;
 pub mod barra;
-/// La barra lateral de soltar que sale del borde mientras se arrastra algo
-/// del chat: su lado, sus filas, el desplazamiento solo y su entrada.
-pub mod barra_de_soltar;
 pub mod barra_marcar;
 /// Las barras se apartan mientras se mueve la vista, mirando (Android `aLaVista`).
 pub mod barras_al_mover;
+/// Las burbujas del chat del estilo de siempre (el de Telegram), de dia y de
+/// noche: fondo, tinta y hora, con su contraste vigilado.
+pub mod burbujas_del_chat;
 /// El buscador de los ajustes: sin tildes, en plural, con erratas y sinonimos (Android 0.215).
 pub mod buscador_ajustes;
 /// Buscar dentro de todos los chats desde el buscador de la lista.
 pub mod buscar_en_chats;
+/// Lo ya analizado del Markdown del chat, por mensaje y texto (LRU por peso).
+pub mod cache_de_markdown;
 pub mod caja_herramientas;
+/// El panel lateral del chat, dentro de su ventana: su marco, su entrada y sus clics.
+pub mod cajon_lateral;
 pub mod chat;
 /// Un color por tipo de archivo (`ColorDeExtension` del movil, v0.98.4).
 pub mod color_de_extension;
 pub mod confirmar;
 /// Un chat compartido como conversacion: de quien es cada mensaje.
 pub mod conversacion;
+/// El velo translucido de la barra de lo que suena y del menu, leible con lo peor detras.
+pub mod cristal;
 /// Un cupo de memoria por bytes que suelta lo menos usado (LRU).
 pub mod cupo;
 /// La cruz de mover pintada en la capa de lo que se arrastra.
@@ -58,8 +64,10 @@ pub mod fecha_y_hora;
 pub mod fondo_del_chat;
 /// La foto del chat: los fondos, los emojis y el recorte de una imagen.
 pub mod foto_del_chat;
-/// La pantalla de Funciones del chat: la rejilla de mosaicos.
 pub mod funciones;
+/// La pantalla de Funciones del chat: la rejilla de mosaicos.
+/// El fundido de claro a oscuro: los colores pasan de un juego al otro en 300 ms.
+pub mod fundido_del_tema;
 /// Las paginas que llevan sus gestos (un plano o un lienzo exportados): el
 /// visor no las amplia como una foto.
 pub mod gestos_de_la_pagina;
@@ -73,6 +81,11 @@ pub mod hojita;
 pub mod info;
 /// El interruptor Chat · Funciones de la barra del chat.
 pub mod interruptor;
+/// La ventanita de los marcos: ir, quitar con «Deshacer» y ordenar arrastrando (Android 95fa49ba).
+pub mod lista_de_marcos;
+/// La lista del panel lateral del chat (el cajon): sus filas, que hay bajo
+/// el raton, la rueda y su entrada.
+pub mod lista_lateral;
 /// La pildora del agente se aparta de lo que se toca debajo (Android 0.249).
 pub mod lo_que_hay_debajo;
 /// El logo del tipo de un archivo: la «R» de Revit, la «A» de AutoCAD... (15-nov-2026).
@@ -91,7 +104,7 @@ pub mod modo_de_paso;
 pub mod nota_rica;
 pub mod overlay;
 pub mod panel;
-/// El panel lateral del chat: chats, cuadernos, clases y reuniones, y que hace soltar en cada uno.
+/// El panel lateral del chat: sus cuadernos, clases y reuniones, y el buscador.
 pub mod panel_del_chat;
 pub mod panel_lateral;
 /// Lo que mueve cada giro de la rueda: muescas animadas, panel tactil al pixel y Ctrl rapido.
@@ -100,11 +113,15 @@ pub mod paso_de_rueda;
 pub mod pedir_clave;
 /// Las pegatinas de comentario en la pantalla (3-nov-2026).
 pub mod pegatinas;
+/// Las tarjetas de los recordatorios, apiladas en el borde de la pantalla.
+pub mod pila_de_avisos;
 /// Hasta cuando puede dormir un bucle: el primero de sus plazos.
 pub mod plazos;
 pub mod propiedades;
 /// El punto del estilo del lienzo y su abanico de colores (Android 0.241).
 pub mod punto_de_estilo;
+/// La raya del progreso de un audio: pinchar, arrastrar, la rueda de lado y las flechas.
+pub mod raya_de_audio;
 /// Recolocar el historial midiendo solo lo que cambio.
 pub mod recolocar;
 pub mod rendimiento;
@@ -112,12 +129,19 @@ pub mod reproductor;
 pub mod resaltado;
 pub mod riel_a_la_vista;
 pub mod riel_marcas;
+/// Lo que hace la rueda en los visores de planos y de puntos: mover con dos dedos, acercar con
+/// el pellizco y la muesca.
+pub mod rueda_del_visor;
+/// Una rueda de valores que gira como un tambor (la hora de una tarea).
+pub mod rueda_giratoria;
 /// Las cuentas del selector de color: HSV, codigos, contraste y recientes.
 pub mod selector_color;
 /// Donde cae lo que se arrastra a un cuaderno del chat (el hueco o un
 /// subcuaderno) y su raya de insercion.
 pub mod soltar_en_cuaderno;
 pub mod tabla;
+/// La tarea del menu rapido: su nivel y, si llama, el dia y la hora con ruedas.
+pub mod tarea_rapida;
 /// Lo que no se mueve bajo el raton en Tareas: lo recien tachado y el orden.
 pub mod tareas_quietas;
 /// Una lista de tareas en la burbuja del chat, como en el movil: sus tareas con casilla.

@@ -53,24 +53,53 @@ pub struct Pixeles {
 
 /// Un numero corto: dos decimales, sin ceros de sobra. Los caminos de un
 /// dibujo a mano son miles de numeros y cada caracter cuenta.
+#[cfg(test)]
 fn n(v: f32) -> String {
-    if !v.is_finite() {
-        return "0".into();
+    N(v).to_string()
+}
+
+/// [`n`] escrito directamente donde va (`write!(c, "{}", N(x))`), sin dos
+/// cadenas nuevas por numero: un trazo exportado son miles (Android 0.261,
+/// 7a3297ea). Mismas cifras: lo fija una prueba contra la de antes.
+struct N(f32);
+
+impl std::fmt::Display for N {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let v = self.0;
+        if !v.is_finite() {
+            return f.write_str("0");
+        }
+        let r = (v * 100.0).round() / 100.0;
+        if r == r.trunc() {
+            return write!(f, "{}", r as i64);
+        }
+        // `{r:.2}` en la pila: un f32 con dos decimales no pasa de 45 letras.
+        let mut pila = Pila([0; 64], 0);
+        write!(pila, "{r:.2}")?;
+        let escrito = std::str::from_utf8(&pila.0[..pila.1]).map_err(|_| std::fmt::Error)?;
+        f.write_str(escrito.trim_end_matches('0'))
     }
-    let r = (v * 100.0).round() / 100.0;
-    if r == r.trunc() {
-        return format!("{}", r as i64);
+}
+
+/// Un trozo de pila donde se escribe un numero.
+struct Pila([u8; 64], usize);
+
+impl std::fmt::Write for Pila {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        let fin = self.1 + s.len();
+        let hueco = self.0.get_mut(self.1..fin).ok_or(std::fmt::Error)?;
+        hueco.copy_from_slice(s.as_bytes());
+        self.1 = fin;
+        Ok(())
     }
-    let s = format!("{r:.2}");
-    s.trim_end_matches('0').to_string()
 }
 
 fn rgb(c: ColorRgba) -> String {
     format!(
         "{} {} {}",
-        n(c.r.clamp(0.0, 1.0)),
-        n(c.g.clamp(0.0, 1.0)),
-        n(c.b.clamp(0.0, 1.0))
+        N(c.r.clamp(0.0, 1.0)),
+        N(c.g.clamp(0.0, 1.0)),
+        N(c.b.clamp(0.0, 1.0))
     )
 }
 
@@ -128,8 +157,8 @@ fn camino_poligonal(puntos: &[Punto2], cerrar: bool, c: &mut String) {
         let _ = write!(
             c,
             "{} {} {} ",
-            n(p.x),
-            n(p.y),
+            N(p.x),
+            N(p.y),
             if i == 0 { "m" } else { "l" }
         );
     }
@@ -145,7 +174,7 @@ fn camino_de_tinta(contorno: &[Punto2], c: &mut String) {
     let Some((inicio, curvas)) = exportar::curvas_de_tinta(contorno) else {
         return;
     };
-    let _ = write!(c, "{} {} m ", n(inicio.x), n(inicio.y));
+    let _ = write!(c, "{} {} m ", N(inicio.x), N(inicio.y));
     let mut actual = inicio;
     for (q, f) in curvas {
         let c1 = Punto2::nuevo(
@@ -156,16 +185,16 @@ fn camino_de_tinta(contorno: &[Punto2], c: &mut String) {
         let _ = write!(
             c,
             "{} {} {} {} {} {} c ",
-            n(c1.x),
-            n(c1.y),
-            n(c2.x),
-            n(c2.y),
-            n(f.x),
-            n(f.y)
+            N(c1.x),
+            N(c1.y),
+            N(c2.x),
+            N(c2.y),
+            N(f.x),
+            N(f.y)
         );
         actual = f;
     }
-    let _ = write!(c, "{} {} l h ", n(inicio.x), n(inicio.y));
+    let _ = write!(c, "{} {} l h ", N(inicio.x), N(inicio.y));
 }
 
 /// El byte de `ch` en la codificacion de Helvetica (WinAnsi), si lo tiene.
@@ -340,7 +369,7 @@ impl<'a> Juego<'a> {
                 let _ = write!(
                     c,
                     "/F{fuente} {} Tf {}",
-                    n(tam),
+                    N(tam),
                     if helvetica { '(' } else { '<' }
                 );
                 abierta = Some((fuente, helvetica));
@@ -380,18 +409,18 @@ fn contenido(
         "q {:.5} 0 0 {:.5} {} {} cm",
         k,
         -k,
-        n(dx),
-        n(pagina.1 - dy)
+        N(dx),
+        N(pagina.1 - dy)
     );
     let (x0, y0, x1, y1) = hoja.caja;
     // Lo que sobresale de la hoja no se ve, como en el PNG.
     let _ = writeln!(
         c,
         "{} {} {} {} re W n",
-        n(x0),
-        n(y0),
-        n(x1 - x0),
-        n(y1 - y0)
+        N(x0),
+        N(y0),
+        N(x1 - x0),
+        N(y1 - y0)
     );
     if let Some(f) = fondo {
         c.push_str("q ");
@@ -400,10 +429,10 @@ fn contenido(
             c,
             "{} rg {} {} {} {} re f Q",
             rgb(f),
-            n(x0),
-            n(y0),
-            n(x1 - x0),
-            n(y1 - y0)
+            N(x0),
+            N(y0),
+            N(x1 - x0),
+            N(y1 - y0)
         );
     }
     // El grafito, cada mapa justo antes de la orden que le toca; lo que va
@@ -449,9 +478,9 @@ fn contenido(
                 }
                 c.push_str("q ");
                 r.alfa(color.a, &mut c);
-                let _ = write!(c, "{} RG {} w 1 J 1 j ", rgb(*color), n(*grosor));
+                let _ = write!(c, "{} RG {} w 1 J 1 j ", rgb(*color), N(*grosor));
                 if let Some((raya, hueco)) = exportar::rayas(*estilo, *grosor) {
-                    let _ = write!(c, "[{} {}] 0 d ", n(raya), n(hueco));
+                    let _ = write!(c, "[{} {}] 0 d ", N(raya), N(hueco));
                 }
                 camino_poligonal(puntos, false, &mut c);
                 c.push_str("S Q\n");
@@ -463,10 +492,10 @@ fn contenido(
                     c,
                     "{} rg {} {} {} {} re ",
                     rgb(*color),
-                    n(x0),
-                    n(y0),
-                    n(x1 - x0),
-                    n(y1 - y0)
+                    N(x0),
+                    N(y0),
+                    N(x1 - x0),
+                    N(y1 - y0)
                 );
                 camino_poligonal(hueco, true, &mut c);
                 // Par-impar: el hueco agujerea el velo.
@@ -502,7 +531,7 @@ fn contenido(
                     let base = y + tam * (linea_base + interlinea * i as f32);
                     // La matriz del texto vuelve a voltear la Y: con la de la
                     // pagina, las letras saldrian boca abajo.
-                    let _ = write!(c, "1 0 0 -1 {} {} Tm ", n(*x), n(base));
+                    let _ = write!(c, "1 0 0 -1 {} {} Tm ", N(*x), N(base));
                     c.push_str(&juego.renglon(linea, *tam, r));
                 }
                 c.push_str("ET Q\n");
@@ -538,8 +567,8 @@ fn contenido(
                         s,
                         -s,
                         co,
-                        n(cx - cx * co + cy * s),
-                        n(cy - cx * s - cy * co)
+                        N(cx - cx * co + cy * s),
+                        N(cy - cx * s - cy * co)
                     );
                 }
                 let renglon = juego.renglon(texto, *tam, r);
@@ -547,15 +576,15 @@ fn contenido(
                 for (modo, tinta) in [
                     (
                         "1 Tr",
-                        format!("{} RG {} w 1 j 1 J", rgb(*halo), n(*grosor_halo)),
+                        format!("{} RG {} w 1 j 1 J", rgb(*halo), N(*grosor_halo)),
                     ),
                     ("0 Tr", format!("{} rg", rgb(*color))),
                 ] {
                     let _ = write!(
                         c,
                         "{tinta} BT {modo} 1 0 0 -1 {} {} Tm {renglon}ET ",
-                        n(*x),
-                        n(base)
+                        N(*x),
+                        N(base)
                     );
                 }
                 c.push_str("Q\n");
@@ -590,8 +619,8 @@ fn contenido(
                         s,
                         -s,
                         co,
-                        n(cx - cx * co + cy * s),
-                        n(cy - cx * s - cy * co)
+                        N(cx - cx * co + cy * s),
+                        N(cy - cx * s - cy * co)
                     );
                 }
                 // **Recortada**, la imagen entera estirada y corrida para que
@@ -604,7 +633,7 @@ fn contenido(
                     .and_then(|rc| exportar::imagen_entera(caja, &rc))
                 {
                     Some(entera) => {
-                        let _ = write!(c, "{} {} {} {} re W n ", n(*x), n(*y), n(*ancho), n(*alto));
+                        let _ = write!(c, "{} {} {} {} re W n ", N(*x), N(*y), N(*ancho), N(*alto));
                         entera
                     }
                     None => caja,
@@ -615,10 +644,10 @@ fn contenido(
                 let _ = writeln!(
                     c,
                     "{} 0 0 {} {} {} cm /I{} Do Q",
-                    n(iw),
-                    n(-ih),
-                    n(ix),
-                    n(iy + ih),
+                    N(iw),
+                    N(-ih),
+                    N(ix),
+                    N(iy + ih),
                     nombre_imagen(*id_objeto)
                 );
             }
@@ -676,8 +705,8 @@ fn grafito(
             s,
             -s,
             co,
-            n(cx - cx * co + cy * s),
-            n(cy - cx * s - cy * co)
+            N(cx - cx * co + cy * s),
+            N(cy - cx * s - cy * co)
         );
     }
     let (x, y, w, h) = m.caja();
@@ -685,10 +714,10 @@ fn grafito(
     let _ = writeln!(
         c,
         "{} 0 0 {} {} {} cm /I{} Do Q",
-        n(w),
-        n(-h),
-        n(x),
-        n(y + h),
+        N(w),
+        N(-h),
+        N(x),
+        N(y + h),
         nombre_imagen(m.id)
     );
 }
@@ -1151,7 +1180,7 @@ fn escribir_hojas(
                 let v = a as f32 / 255.0;
                 f.poner(
                     o,
-                    format!("<< /Type /ExtGState /ca {} /CA {} >>", n(v), n(v)).into_bytes(),
+                    format!("<< /Type /ExtGState /ca {} /CA {} >>", N(v), N(v)).into_bytes(),
                 );
                 o
             });
@@ -1247,8 +1276,8 @@ fn escribir_hojas(
             pagina,
             format!(
                 "<< /Type /Page /Parent {arbol} 0 R /MediaBox [0 0 {} {}] /Resources << {recursos} >> /Contents {flujo} 0 R >>",
-                n(tam.0),
-                n(tam.1)
+                N(tam.0),
+                N(tam.1)
             )
             .into_bytes(),
         );
@@ -1307,7 +1336,7 @@ fn indice_pdf(
         let mut d = format!(
             "<< /Title {} /Parent {raiz} 0 R /Dest [{pagina} 0 R /XYZ null {} null]",
             texto_unicode(&m.titulo),
-            n(*y)
+            N(*y)
         );
         if j > 0 {
             let _ = write!(d, " /Prev {} 0 R", numeros[j - 1]);
@@ -1334,6 +1363,74 @@ fn indice_pdf(
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// [`n`] como era antes de Android 0.261: dos cadenas por numero.
+    fn n_de_antes(v: f32) -> String {
+        if !v.is_finite() {
+            return "0".into();
+        }
+        let r = (v * 100.0).round() / 100.0;
+        if r == r.trunc() {
+            return format!("{}", r as i64);
+        }
+        let s = format!("{r:.2}");
+        s.trim_end_matches('0').to_string()
+    }
+
+    #[test]
+    fn los_numeros_salen_con_las_mismas_cifras_que_antes() {
+        let mut x: u32 = 1;
+        let mut raros = vec![
+            0.0,
+            -0.0,
+            0.005,
+            -0.005,
+            0.1,
+            1e-9,
+            1e7 + 0.5,
+            3.4e38,
+            -3.4e38,
+        ];
+        raros.extend([
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::MIN_POSITIVE,
+        ]);
+        for v in raros {
+            assert_eq!(N(v).to_string(), n_de_antes(v), "{v}");
+        }
+        for _ in 0..200_000 {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            // Coordenadas de pagina y bits al azar (cualquier f32).
+            let v = (x as f32 / u32::MAX as f32 - 0.5) * 2000.0;
+            assert_eq!(N(v).to_string(), n_de_antes(v), "{v}");
+            let w = f32::from_bits(x);
+            assert_eq!(N(w).to_string(), n_de_antes(w), "{w:e}");
+        }
+    }
+
+    /// `cargo test -p pindesk-pdf escribir::pruebas::medida -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn medida() {
+        use std::fmt::Write;
+        let v: Vec<f32> = (0..300_000).map(|i| i as f32 * 0.137 - 9000.0).collect();
+        let t = std::time::Instant::now();
+        let mut a = String::new();
+        for x in &v {
+            let _ = write!(a, "{} ", n_de_antes(*x));
+        }
+        let antes = t.elapsed();
+        let t = std::time::Instant::now();
+        let mut b = String::new();
+        for x in &v {
+            let _ = write!(b, "{} ", N(*x));
+        }
+        let ahora = t.elapsed();
+        assert_eq!(a, b);
+        println!("300 000 coordenadas: antes {antes:?}, ahora {ahora:?}");
+    }
 
     #[test]
     fn los_numeros_van_cortos() {

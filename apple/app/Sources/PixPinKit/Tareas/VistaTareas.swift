@@ -42,7 +42,7 @@ public struct VistaTareas: View {
     /// El horario semanal de la vista Horario.
     @StateObject private var semana: ModeloSemana
     /// La vista elegida, con la palabra de Windows (`tareas-vista.txt`).
-    @AppStorage("PixPinTareasVista") private var vistaGuardada = "tarjetas"
+    @AppStorage("PixPinTareasVista") private var vistaGuardada = "kanban"
     /// En el Horario, si se ve el domingo (el boton de la barra).
     @AppStorage("PixPinHorarioDomingo") private var conDomingo = false
     @State private var nueva = ""
@@ -115,7 +115,7 @@ public struct VistaTareas: View {
     /// El «+» del encabezado de la lista `l`: lo apuntado va a ella (la de
     /// una asignatura, como su asignatura, que sigue a su enlace).
     private func apuntarEnLaLista(_ l: ListaTareas) {
-        if vista == .horario { cambiarVista(.tarjetas) }
+        if vista == .horario { cambiarVista(.kanban) }
         elegirDestino(destinoDeLaLista(l: l, asignaturas: asignaturas))
         enLaCaja = true
     }
@@ -139,7 +139,7 @@ public struct VistaTareas: View {
     private func irALista(_ clave: String?) {
         guard let clave, !clave.isEmpty else { return }
         VistaTareas.listaPedida = nil
-        if vista == .horario { cambiarVista(.tarjetas) }
+        if vista == .horario { cambiarVista(.kanban) }
         pedida = clave
         resolverPedida()
     }
@@ -170,7 +170,7 @@ public struct VistaTareas: View {
                                      // La chapita: esa tarea en las tarjetas.
                                      modelo.busqueda = ""
                                      resaltada = t.id
-                                     cambiarVista(.tarjetas)
+                                     cambiarVista(.kanban)
                                  },
                                  abrirEnTareas: { nombre in
                                      // Su lista (la de su enlace, Windows
@@ -179,7 +179,7 @@ public struct VistaTareas: View {
                                          irALista("\(l.chat)/\(l.mensaje)")
                                      } else {
                                          modelo.busqueda = nombre
-                                         cambiarVista(.tarjetas)
+                                         cambiarVista(.kanban)
                                      }
                                      destino = nombre
                                      apuntarEn = nil
@@ -199,16 +199,13 @@ public struct VistaTareas: View {
                 }
                 Paleta.v2.linea.frame(height: 1)
                 Group {
-                    switch vista {
-                    case .kanban:
-                        if clase == .compact {
-                            // En el movil (como Android): las columnas de lado.
-                            KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
-                        } else {
-                            TableroKanban(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
-                        }
-                    default: RejillaTarjetas(modelo: modelo, resaltada: $resaltada, acciones: acciones,
-                                             alApuntarEn: { apuntarEnLaLista($0) })
+                    // Solo el Kanban: la rejilla de Tarjetas se quito (Windows
+                    // aaf73429, Android a05992b9, Mac ceabe1d).
+                    if clase == .compact {
+                        // En el movil (como Android): las columnas de lado.
+                        KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
+                    } else {
+                        TableroKanban(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
                     }
                 }
                 .background(Paleta.v2.fondo)

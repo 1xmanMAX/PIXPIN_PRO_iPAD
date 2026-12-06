@@ -23,3 +23,7 @@ Las pruebas usan solo señales generadas en ellas (`tests/comun`: voz sintética
 grabación real va al repositorio.
 
 Propietaria, todos los derechos reservados.
+
+## Igual que la del PC (29-nov-2026)
+
+Copiada de vuelta del PC (`PIXPIN_PRO_WINDOWS`, `main` en `44d8f449`), como pide su `librerias/SINCRONIA.md`: solo el `rustfmt.toml` (`disable_all_formatting = true`) que el PC le pone para que `cargo fmt` no la toque; el código ya era igual byte a byte. **El código hace lo mismo**: `cargo test --release --workspace` pasa aquí y las `.so` no se recompilan por esto (no cambia lo que hacen).

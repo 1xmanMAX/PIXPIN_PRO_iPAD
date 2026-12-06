@@ -173,6 +173,68 @@ pub fn ejes_locales(p: [f64; 3], q: [f64; 3], angulo: f64) -> Option<[[f64; 3]; 
     Some([e1, r2, r3])
 }
 
+/// **La sección de una barra puesta en su sitio**: sus contornos (el de fuera y, si es hueca, el de dentro) como
+/// desplazamientos en METROS desde el eje de la barra, ya girada y en su punto de inserción; `e1` es la dirección
+/// de la barra. `real`: si la forma sale del archivo (si no, una barra fina de `fino` metros).
+pub struct SeccionPuesta {
+    pub e1: [f64; 3],
+    pub contornos: Vec<Vec<[f64; 3]>>,
+    pub real: bool,
+}
+
+/// La sección de la barra `b` en su sitio (ver [`SeccionPuesta`]); `None` si la barra no tiene largo.
+pub fn seccion_puesta(
+    m: &ModeloEstructural,
+    b: &Barra,
+    lados: usize,
+    fino: f64,
+) -> Option<SeccionPuesta> {
+    let a = m.unidades.a_metros;
+    let p = esc(m.nudos.get(b.i)?.p, a);
+    let q = esc(m.nudos.get(b.j)?.p, a);
+    let [e1, e2, e3] = ejes_locales(p, q, b.angulo)?;
+    let sec = b.seccion.as_deref().and_then(|s| m.seccion(s));
+    let mut forma = sec
+        .map(|s| crate::csi_tablas::escalar(&s.forma, a))
+        .unwrap_or(Forma::Desconocida);
+    let real = forma.valida();
+    if !real {
+        forma = Forma::Rectangular { h: fino, b: fino };
+    }
+    let (h, w) = forma.caja();
+    let (fila, col) = cardinal(b.punto_cardinal);
+    let desplaza = add(esc(e2, -fila * h / 2.0), esc(e3, -col * w / 2.0));
+    let contornos = contornos(&forma, lados)
+        .into_iter()
+        .map(|c| {
+            c.into_iter()
+                .map(|[u, v]| add(desplaza, add(esc(e2, u), esc(e3, v))))
+                .collect()
+        })
+        .collect();
+    Some(SeccionPuesta {
+        e1,
+        contornos,
+        real,
+    })
+}
+
+/// Dónde cae el eje de la barra en su sección según su punto de inserción de CSI: (fila, columna) en medios cantos
+/// y medios anchos.
+fn cardinal(k: u8) -> (f64, f64) {
+    match k {
+        1 => (-1.0, -1.0),
+        2 => (-1.0, 0.0),
+        3 => (-1.0, 1.0),
+        4 => (0.0, -1.0),
+        6 => (0.0, 1.0),
+        7 => (1.0, -1.0),
+        8 => (1.0, 0.0),
+        9 => (1.0, 1.0),
+        _ => (0.0, 0.0),
+    }
+}
+
 /// Una malla que se va llenando.
 #[derive(Default)]
 struct Malla {
@@ -343,11 +405,10 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
     let mpos = |i: usize| esc(m.nudos[i].p, a);
 
     // --- Las barras.
-    for (k, b) in m.barras.iter().enumerate() {
+    // Cada pieza por su lado, en varios hilos si son muchas (las barras no dependen unas de otras).
+    let de = |k: usize, b: &Barra| -> Option<Pieza> {
         let (p, q) = (mpos(b.i), mpos(b.j));
-        let Some([e1, e2, e3]) = ejes_locales(p, q, b.angulo) else {
-            continue;
-        };
+        let [e1, e2, e3] = ejes_locales(p, q, b.angulo)?;
         let sec = b.seccion.as_deref().and_then(|s| m.seccion(s));
         let material = m
             .material_de_barra(b)
@@ -375,17 +436,7 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
         }
         let (h, w) = forma.caja();
         // El punto de inserción: dónde cae el eje de la barra en su sección.
-        let (fila, col) = match b.punto_cardinal {
-            1 => (-1.0, -1.0),
-            2 => (-1.0, 0.0),
-            3 => (-1.0, 1.0),
-            4 => (0.0, -1.0),
-            6 => (0.0, 1.0),
-            7 => (1.0, -1.0),
-            8 => (1.0, 0.0),
-            9 => (1.0, 1.0),
-            _ => (0.0, 0.0),
-        };
+        let (fila, col) = cardinal(b.punto_cardinal);
         let desplaza = add(esc(e2, -fila * h / 2.0), esc(e3, -col * w / 2.0));
         let (p, q) = (add(p, desplaza), add(q, desplaza));
         let cs = contornos(&forma, lados);
@@ -408,7 +459,7 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
             TipoBarra::Enlace => Clase::Enlace,
             TipoBarra::Cable | TipoBarra::Tendon => Clase::Cable,
         };
-        e.piezas.push(Pieza {
+        Some(Pieza {
             clase,
             de: De::Barra(k),
             nombre: b.nombre.clone(),
@@ -418,13 +469,14 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
             indices: malla.i,
             color: color(clase, material),
             sin_seccion,
-        });
-    }
+        })
+    };
+    e.piezas.extend(en_paralelo(&m.barras, &de));
 
     // --- Las áreas.
-    for (k, ar) in m.areas.iter().enumerate() {
+    let de = |k: usize, ar: &Area| -> Option<Pieza> {
         let pts: Vec<[f64; 3]> = ar.nudos.iter().map(|&i| mpos(i)).collect();
-        let Some(n) = newell(&pts) else { continue };
+        let n = newell(&pts)?;
         let clase = match ar.tipo {
             TipoArea::Losa => Clase::Losa,
             TipoArea::Muro => Clase::Muro,
@@ -481,7 +533,7 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
                     .unwrap_or_else(|| clase_de_material(n))
             })
             .unwrap_or(ClaseDeMaterial::Hormigon);
-        e.piezas.push(Pieza {
+        Some(Pieza {
             clase,
             de: De::Area(k),
             nombre: ar.nombre.clone(),
@@ -491,8 +543,9 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
             indices: malla.i,
             color: color(clase, material),
             sin_seccion: t.is_none(),
-        });
-    }
+        })
+    };
+    e.piezas.extend(en_paralelo(&m.areas, &de));
 
     // --- Los sólidos.
     for (k, s) in m.solidos.iter().enumerate() {
@@ -595,6 +648,56 @@ pub fn escena(m: &ModeloEstructural, op: &Opciones) -> Escena {
         });
     }
     e
+}
+
+/// **Hace las piezas de una lista en varios hilos** (si son bastantes y el aparato tiene más de un núcleo), en el
+/// orden de la lista. Las piezas no dependen unas de otras: cada hilo hace un trozo seguido.
+fn en_paralelo<T: Sync>(
+    lista: &[T],
+    de: &(dyn Fn(usize, &T) -> Option<Pieza> + Sync),
+) -> Vec<Pieza> {
+    let hilos = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+    if hilos <= 1 || lista.len() < 4000 {
+        return lista
+            .iter()
+            .enumerate()
+            .filter_map(|(k, x)| de(k, x))
+            .collect();
+    }
+    let trozo = lista.len().div_ceil(hilos);
+    std::thread::scope(|s| {
+        let tareas: Vec<_> = lista
+            .chunks(trozo)
+            .enumerate()
+            .map(|(t, c)| {
+                s.spawn(move || {
+                    c.iter()
+                        .enumerate()
+                        .filter_map(|(k, x)| de(t * trozo + k, x))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        // Un hilo que se cae no tira la escena: sus piezas se rehacen aquí, en este hilo.
+        let mut v = Vec::with_capacity(lista.len());
+        for (t, h) in tareas.into_iter().enumerate() {
+            match h.join() {
+                Ok(p) => v.extend(p),
+                Err(_) => {
+                    let desde = t * trozo;
+                    v.extend(
+                        lista[desde..(desde + trozo).min(lista.len())]
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(k, x)| de(desde + k, x)),
+                    );
+                }
+            }
+        }
+        v
+    })
 }
 
 /// La normal de un polígono (Newell), o `None` si es degenerado.

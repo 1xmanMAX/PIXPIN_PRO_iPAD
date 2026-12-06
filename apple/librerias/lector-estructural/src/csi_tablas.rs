@@ -31,6 +31,23 @@ pub struct TablaCruda {
 /// Lo más que se guarda de una tabla de resultados (para no llenar la memoria con un modelo grande).
 const FILAS_POR_TABLA: usize = 50_000;
 
+/// Lo más que se guarda de una tabla de la geometría (nudos, conectividades, asignaciones): esas no se recortan
+/// (recortarlas dejaría el modelo a medias), solo se acotan contra un archivo malicioso.
+const FILAS_DE_GEOMETRIA: usize = 20_000_000;
+
+/// Si una tabla es de la geometría del modelo (no se recorta como las de resultados).
+fn es_de_geometria(nombre: &str) -> bool {
+    !nombre.contains("RESULT")
+        && (nombre.contains("COORDINATES")
+            || nombre.contains("CONNECTIVITY")
+            || nombre.starts_with("OBJECT GEOMETRY")
+            || nombre.contains("ASSIGN")
+            || nombre.contains("SECTION")
+            || nombre.contains("PROPERT")
+            || nombre.starts_with("STORY")
+            || nombre.starts_with("GRID"))
+}
+
 /// Si el texto parece un archivo de tablas de CSI (lo mira en sus primeros renglones).
 pub fn parece(texto: &str) -> bool {
     texto
@@ -41,7 +58,12 @@ pub fn parece(texto: &str) -> bool {
 
 /// Parte el texto en tablas.
 pub fn tablas(texto: &str) -> Vec<TablaCruda> {
-    let mut v: Vec<TablaCruda> = Vec::new();
+    // Primero, en orden, los renglones de cada tabla (juntando los que siguen en el siguiente con « _»), sin copiar
+    // los que no siguen; luego sus pares, en varios hilos si son muchos: cada renglón va por su lado.
+    let empieza = |s: &str, p: &str| {
+        s.len() >= p.len() && s.as_bytes()[..p.len()].eq_ignore_ascii_case(p.as_bytes())
+    };
+    let mut v: Vec<(String, Vec<std::borrow::Cow<str>>, usize)> = Vec::new();
     let mut pendiente = String::new();
     for linea in texto.lines() {
         let t = linea.trim_end();
@@ -49,21 +71,22 @@ pub fn tablas(texto: &str) -> Vec<TablaCruda> {
         if sin.is_empty() {
             continue;
         }
-        let mayus = sin.to_ascii_uppercase();
-        if mayus.starts_with("TABLE:") {
+        if empieza(sin, "TABLE:") {
             pendiente.clear();
             let nombre = sin[6..]
                 .trim()
                 .trim_matches('"')
                 .trim()
                 .to_ascii_uppercase();
-            v.push(TablaCruda {
-                nombre,
-                filas: Vec::new(),
-            });
+            let tope = if es_de_geometria(&nombre) {
+                FILAS_DE_GEOMETRIA
+            } else {
+                FILAS_POR_TABLA
+            };
+            v.push((nombre, Vec::new(), tope));
             continue;
         }
-        if mayus.starts_with("END TABLE DATA") {
+        if empieza(sin, "END TABLE DATA") {
             break;
         }
         let Some(tabla) = v.last_mut() else { continue };
@@ -73,14 +96,56 @@ pub fn tablas(texto: &str) -> Vec<TablaCruda> {
             pendiente.push(' ');
             continue;
         }
-        pendiente.push_str(t);
-        let p = pares(&pendiente);
-        pendiente.clear();
-        if !p.is_empty() && tabla.filas.len() < FILAS_POR_TABLA {
-            tabla.filas.push(p);
+        if tabla.1.len() >= tabla.2 {
+            pendiente.clear();
+            continue;
+        }
+        if pendiente.is_empty() {
+            tabla.1.push(std::borrow::Cow::Borrowed(t));
+        } else {
+            pendiente.push_str(t);
+            tabla
+                .1
+                .push(std::borrow::Cow::Owned(std::mem::take(&mut pendiente)));
         }
     }
-    v
+    v.into_iter()
+        .map(|(nombre, renglones, _)| TablaCruda {
+            nombre,
+            filas: pares_en_paralelo(&renglones),
+        })
+        .collect()
+}
+
+/// Los pares de muchos renglones, en varios hilos si son bastantes (en su orden; los que no tienen pares, fuera).
+fn pares_en_paralelo(r: &[std::borrow::Cow<str>]) -> Vec<Vec<(String, String)>> {
+    let hilos = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+    let uno = |c: &[std::borrow::Cow<str>]| {
+        c.iter()
+            .map(|x| pares(x))
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+    };
+    if hilos <= 1 || r.len() < 20_000 {
+        return uno(r);
+    }
+    let trozo = r.len().div_ceil(hilos);
+    std::thread::scope(|s| {
+        let tareas: Vec<_> = r
+            .chunks(trozo)
+            .map(|c| (c, s.spawn(move || uno(c))))
+            .collect();
+        let mut v = Vec::with_capacity(r.len());
+        for (c, h) in tareas {
+            match h.join() {
+                Ok(p) => v.extend(p),
+                Err(_) => v.extend(uno(c)),
+            }
+        }
+        v
+    })
 }
 
 /// Un renglón con sus pares buscables por varios nombres (sin distinguir mayúsculas ni espacios).
@@ -93,11 +158,74 @@ fn normal(k: &str) -> String {
         .collect()
 }
 
+/// El puesto de un nudo de un área por su clave (`Joint3`, `UniquePt3`, `Point3`, `Pt3`, `Unique Pt 3` → 3), sin
+/// copiar nada.
+fn puesto_de_nudo(k: &str) -> Option<usize> {
+    let mut buf = [0u8; 24];
+    let mut n = 0;
+    for b in k.bytes() {
+        if b == b' ' || b == b'_' {
+            continue;
+        }
+        if n == buf.len() || !b.is_ascii() {
+            return None;
+        }
+        buf[n] = b.to_ascii_lowercase();
+        n += 1;
+    }
+    let c = &buf[..n];
+    let num = [&b"joint"[..], b"uniquept", b"point", b"pt"]
+        .iter()
+        .find_map(|p| c.strip_prefix(*p))?;
+    if num.is_empty() || num.len() > 2 || !num.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let k = num.iter().fold(0usize, |a, d| a * 10 + (d - b'0') as usize);
+    (1..=64).contains(&k).then_some(k)
+}
+
+/// Si dos claves son la misma sin mirar mayúsculas, espacios ni `_` (sin copiar nada: se llama millones de veces).
+fn misma_clave(a: &str, b: &str) -> bool {
+    // Lo de casi siempre, sin recorrerlas: la primera letra distinta, o las dos iguales sin más.
+    let primera = |s: &str| {
+        s.bytes()
+            .find(|c| *c != b' ' && *c != b'_')
+            .map(|c| c.to_ascii_lowercase())
+    };
+    if let (Some(x), Some(y)) = (primera(a), primera(b))
+        && x < 0x80
+        && y < 0x80
+        && x != y
+    {
+        return false;
+    }
+    if a.len() == b.len() && a.eq_ignore_ascii_case(b) {
+        return true;
+    }
+    let simple = |s: &str| s.bytes().all(|c| c.is_ascii_alphanumeric());
+    if simple(a) && simple(b) {
+        return false;
+    }
+    let fuera = |c: &char| !c.is_whitespace() && *c != '_';
+    let mut x = a.chars().filter(fuera);
+    let mut y = b.chars().filter(fuera);
+    loop {
+        match (x.next(), y.next()) {
+            (None, None) => return true,
+            (Some(p), Some(q)) => {
+                if p != q && !p.to_lowercase().eq(q.to_lowercase()) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
 impl Fila<'_> {
     fn t(&self, claves: &[&str]) -> Option<&str> {
         for c in claves {
-            let c = normal(c);
-            if let Some((_, v)) = self.0.iter().find(|(k, _)| normal(k) == c) {
+            if let Some((_, v)) = self.0.iter().find(|(k, _)| misma_clave(k, c)) {
                 return Some(v.as_str());
             }
         }
@@ -205,7 +333,7 @@ fn formato_de(programa: Option<&str>, extension: &str) -> Formato {
         Formato::Sap2000
     } else {
         match extension {
-            "f2k" => Formato::Safe,
+            "f2k" | "$sf" => Formato::Safe,
             "b2k" | "$br" => Formato::CsiBridge,
             _ => Formato::Sap2000,
         }
@@ -416,7 +544,10 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
     let mut barra_de: HashMap<(u8, String), usize> = HashMap::new();
     let mut area_de: HashMap<String, usize> = HashMap::new();
     let mut faltan = 0usize;
-    for t in buscar(&|n| n.contains("CONNECTIVITY") && !es_de_nudos(n)) {
+    let es_de_objetos_safe = |n: &str| {
+        n.starts_with("OBJECT GEOMETRY") && (n.contains("- LINES") || n.contains("- AREAS"))
+    };
+    for t in buscar(&|n| (n.contains("CONNECTIVITY") || es_de_objetos_safe(n)) && !es_de_nudos(n)) {
         let n = t.nombre.as_str();
         let (tipo_barra, del_archivo) = if n.contains("BEAM") {
             (TipoBarra::Viga, true)
@@ -457,6 +588,7 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
             &[
                 "Frame",
                 "Area",
+                "Line",
                 "Solid",
                 "Link",
                 "Cable",
@@ -496,23 +628,21 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
                 continue;
             }
             // Joint1, Joint2… (o UniquePt1…): un área o un sólido.
+            // Se miran los pares una vez (sin escribir las 64 × 5 claves posibles): su número dice su puesto.
+            let mut por_puesto: [Option<&str>; 64] = [None; 64];
+            for (k, v) in f.iter() {
+                if let Some(k) = puesto_de_nudo(k)
+                    && por_puesto[k - 1].is_none()
+                {
+                    por_puesto[k - 1] = Some(v.as_str());
+                }
+            }
             let mut nudos = Vec::new();
             let mut roto = false;
-            for k in 1..=64 {
-                let claves = [
-                    format!("Joint{k}"),
-                    format!("UniquePt{k}"),
-                    format!("Point{k}"),
-                    format!("Pt{k}"),
-                    format!("Unique Pt {k}"),
-                ];
-                let r: Vec<&str> = claves.iter().map(String::as_str).collect();
-                match fila.t(&r) {
-                    Some(nn) => match nudo_de.get(nn) {
-                        Some(&i) => nudos.push(i),
-                        None => roto = true,
-                    },
-                    None => break,
+            for nn in por_puesto.iter().map_while(|x| *x) {
+                match nudo_de.get(nn) {
+                    Some(&i) => nudos.push(i),
+                    None => roto = true,
                 }
             }
             if roto {
@@ -642,18 +772,63 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
         }
     }
 
+    // --- Las de SAFE: «BEAM PROPERTIES 02 - RECTANGULAR BEAM» (Depth, WidthTop), «COLUMN PROPERTIES 02 -
+    // RECTANGULAR» (SecDim2, SecDim3), «COLUMN PROPERTIES 03 - CIRCULAR» (Diameter).
+    for t in buscar(&|n| {
+        (n.starts_with("BEAM PROPERTIES") || n.starts_with("COLUMN PROPERTIES"))
+            && !n.contains("GENERAL")
+            && !n.contains("DESIGN")
+    }) {
+        let circular = t.nombre.contains("CIRC");
+        for f in &t.filas {
+            let fila = Fila(f);
+            let Some(nombre) = fila.t(&["Beam", "Column", "Name"]) else {
+                continue;
+            };
+            if m.seccion(nombre).is_some() {
+                continue;
+            }
+            let g = |c: &[&str]| fila.n(c).unwrap_or(0.0);
+            let (forma_texto, forma) = if circular {
+                let d = g(&["Diameter", "SecDim3", "SecDim2"]);
+                (
+                    "Circular",
+                    secciones::de_csi("Circle", d, d, 0.0, 0.0, 0.0, 0.0),
+                )
+            } else {
+                let h = g(&["Depth", "SecDim3"]);
+                let b = g(&["WidthTop", "Width", "SecDim2"]);
+                (
+                    "Rectangular",
+                    secciones::de_csi("Rectangular", h, b, 0.0, 0.0, 0.0, 0.0),
+                )
+            };
+            m.secciones.push(Seccion {
+                nombre: nombre.into(),
+                material: fila.t(&["MatProp", "Material"]).map(Into::into),
+                forma,
+                forma_texto: forma_texto.into(),
+                aproximada: false,
+                propiedades: resto(f, &["Beam", "Column", "MatProp", "GUID", "Notes", "Color"]),
+            });
+        }
+    }
+
     // --- Las secciones de área.
     for t in buscar(&|n| {
         (n.starts_with("AREA SECTION PROPERT")
             || n.contains("SLAB PROPERTY DEFINITIONS")
             || n.contains("WALL PROPERTY DEFINITIONS")
-            || n.contains("SHELL SECTION"))
+            || n.contains("SHELL SECTION")
+            // SAFE: «SLAB PROPERTIES 01 - GENERAL», «… 02 - SOLID SLABS», «WALL PROPERTIES».
+            || n.starts_with("SLAB PROPERTIES")
+            || n == "WALL PROPERTIES")
             && !n.contains("ASSIGN")
     }) {
         let es_muro = t.nombre.contains("WALL");
         for f in &t.filas {
             let fila = Fila(f);
-            let Some(nombre) = fila.t(&["Section", "Name", "SectionName"]) else {
+            let Some(nombre) = fila.t(&["Section", "Name", "SectionName", "Slab", "Wall"]) else {
                 continue;
             };
             let tipo = fila
@@ -661,7 +836,7 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
                 .map(str::to_string)
                 .or_else(|| es_muro.then(|| "Wall".to_string()));
             let material = fila
-                .t(&["Material", "Concrete Material", "Slab Material"])
+                .t(&["Material", "Concrete Material", "Slab Material", "MatProp"])
                 .map(String::from);
             let espesor = fila
                 .n(&[
@@ -708,13 +883,27 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
         for f in &t.filas {
             let fila = Fila(f);
             let Some(&k) = fila
-                .t(&["Frame", "UniqueName", "Unique Name", "Label"])
+                .t(&["Frame", "Line", "UniqueName", "Unique Name", "Label"])
                 .and_then(|x| barra_de.get(&(0, x.to_string())))
             else {
                 continue;
             };
             let b = &mut m.barras[k];
-            if n.contains("SECTION") && !n.contains("CUT") {
+            if n.contains("PROPERTY ASSIGN") && !n.starts_with("FRAME") {
+                // SAFE: la tabla dice qué es la línea y su sección.
+                if let Some(s) = fila.t(&["ColProp", "BeamProp", "BraceProp", "Property"]) {
+                    b.seccion = Some(s.into());
+                }
+                let (tipo, del_archivo) = if n.starts_with("COLUMN") {
+                    (TipoBarra::Columna, true)
+                } else if n.starts_with("BEAM") {
+                    (TipoBarra::Viga, true)
+                } else {
+                    (TipoBarra::Arriostre, true)
+                };
+                b.tipo = tipo;
+                b.tipo_del_archivo = del_archivo;
+            } else if n.contains("SECTION") && !n.contains("CUT") {
                 if let Some(s) = fila.t(&[
                     "AnalSect",
                     "Section Property",
@@ -757,7 +946,7 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
             || n.starts_with("WALL")
             || n.starts_with("SHELL"))
             && n.contains("ASSIGN")
-            && n.contains("SECTION")
+            && (n.contains("SECTION") || n == "SLAB PROPERTY ASSIGNMENTS")
     }) {
         for f in &t.filas {
             let fila = Fila(f);
@@ -767,8 +956,13 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
             else {
                 continue;
             };
-            if let Some(s) = fila.t(&["Section", "Section Property", "SectionProperty", "Property"])
-            {
+            if let Some(s) = fila.t(&[
+                "Section",
+                "Section Property",
+                "SectionProperty",
+                "Property",
+                "SlabProp",
+            ]) {
                 m.areas[k].seccion = Some(s.into());
             }
         }
@@ -875,15 +1069,20 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
     // --- Las cargas y las tablas que no son geometría.
     for t in &ts {
         let n = t.nombre.as_str();
-        let clase = if n.contains("LOADS") && !n.contains("DEFINITION") {
+        let clase = if n.contains("LOADS")
+            && !n.contains("DEFINITION")
+            && !n.starts_with("LOAD CASES")
+        {
             "carga"
         } else if n.starts_with("LOAD PATTERN")
             || n.contains("LOAD CASE") && n.contains("DEFINITION")
             || n == "LOAD CASE DEFINITIONS"
+            || n.starts_with("LOAD CASES")
             || n.starts_with("CASE - ")
         {
             "caso"
-        } else if n.starts_with("COMBINATION") || n.contains("COMBO") {
+        } else if n.starts_with("COMBINATION") || n.contains("COMBO") || n.contains("COMBINATIONS")
+        {
             "combinacion"
         } else if n.contains("DISPLACEMENT")
             || n.contains("REACTION")
@@ -902,6 +1101,20 @@ pub fn leer(texto: &str, extension: &str) -> ModeloEstructural {
             || n.starts_with("AREA SECTION PROPERT")
             || n.contains("SLAB PROPERTY")
             || n.contains("STORY DEFINITIONS")
+            || n.starts_with("SLAB PROPERTIES")
+            || n.starts_with("BEAM PROPERTIES")
+            || n.starts_with("COLUMN PROPERTIES")
+            || n == "WALL PROPERTIES"
+            || n.starts_with("SOIL PROPERTIES")
+            || n.starts_with("SPRING PROPERTIES")
+            || n.contains("DIAPHRAGM")
+            || n.starts_with("CONSTRAINT DEFINITIONS")
+            || n.starts_with("JOINT CONSTRAINT")
+            || n.contains("RESTRAINT ASSIGNMENTS")
+            || n.contains("SPRING ASSIGNMENTS")
+            || n == "SOIL PROPERTY ASSIGNMENTS"
+            || n.starts_with("GROUPS")
+            || n == "GROUP DEFINITIONS"
         {
             "definicion"
         } else {

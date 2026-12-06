@@ -73,8 +73,11 @@ pub struct BarritaDeMarcar {
     pub y: f32,
     pub ancho: f32,
     pub alto: f32,
-    /// La x de la raya que separa copiar de lo demas.
-    pub raya: f32,
+    /// La raya que separa los colores de copiar, en la fila de arriba
+    /// (Windows 2e59ed5c: la barrita va en dos filas).
+    pub raya: CajaDeMarca,
+    /// La raya que separa las dos filas.
+    pub division: CajaDeMarca,
     pub botones: Vec<BotonDeMarcar>,
 }
 
@@ -113,7 +116,13 @@ pub fn disponer_barrita_de_marcar(
         y: b.caja.y,
         ancho: b.caja.ancho,
         alto: b.caja.alto,
-        raya: b.raya,
+        raya: CajaDeMarca { x0: b.raya.x, y0: b.raya.y, x1: b.raya.x + b.raya.ancho, y1: b.raya.y + b.raya.alto },
+        division: CajaDeMarca {
+            x0: b.division.x,
+            y0: b.division.y,
+            x1: b.division.x + b.division.ancho,
+            y1: b.division.y + b.division.alto,
+        },
         botones: b
             .botones
             .iter()
@@ -457,12 +466,12 @@ mod pruebas {
         assert_eq!(
             que,
             [
-                "copiar", "color", "color", "color", "color", "color", "resaltar", "ondulada",
+                "color", "color", "color", "color", "color", "copiar", "resaltar", "ondulada",
                 "subrayar", "tachar", "tapar", "quitar"
             ]
         );
-        assert_eq!(b.botones[5].color, 4);
-        assert_eq!(b.botones[0].clave, "pin-v2-marca-copiar");
+        assert_eq!(b.botones[4].color, 4);
+        assert_eq!(b.botones[5].clave, "pin-v2-marca-copiar");
         assert_eq!(b.botones[11].clave, "pin-v2-marca-quitar");
         assert!(b.botones[1].clave.is_empty());
         // Encima de lo elegido.

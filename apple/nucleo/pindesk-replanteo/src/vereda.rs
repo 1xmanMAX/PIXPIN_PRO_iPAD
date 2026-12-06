@@ -20,7 +20,7 @@
 //! la calzada, la cuneta o el sardinel, y su paso libre; el corte y relleno
 //! ([`crate::tin`]) en cada vertice de fachada.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::cuentas;
 use crate::perfil;
@@ -465,11 +465,15 @@ pub fn analizar(puntos: &[Punto], juego: &Juego, par: &Parametros, decimales: us
             }
         }
         for v in bordes.values_mut() {
-            v.sort_by(|a, b| {
-                let pa = en_eje(a.este, a.norte).map_or(0.0, |q| q.progresiva);
-                let pb = en_eje(b.este, b.norte).map_or(0.0, |q| q.progresiva);
-                pa.total_cmp(&pb)
-            });
+            // La progresiva de cada uno, una vez (en la comparacion se
+            // proyectaba en el eje dos veces por cada comparacion: casi un
+            // segundo con 10 000 puntos). El mismo orden estable.
+            let mut con_progresiva: Vec<(f64, Punto)> = std::mem::take(v)
+                .into_iter()
+                .map(|p| (en_eje(p.este, p.norte).map_or(0.0, |q| q.progresiva), p))
+                .collect();
+            con_progresiva.sort_by(|a, b| a.0.total_cmp(&b.0));
+            *v = con_progresiva.into_iter().map(|(_, p)| p).collect();
         }
     } else if !bc.is_empty() {
         bordes.insert(Lado::Izquierda, pts(&bc));
@@ -563,8 +567,12 @@ pub fn analizar(puntos: &[Punto], juego: &Juego, par: &Parametros, decimales: us
         .filter(|l| l.tipo.is_some_and(|t| frentes_tipos.contains(&t)))
         .collect();
     let mut frentes: Vec<Vec<usize>> = lineas.iter().map(|l| l.indices.clone()).collect();
+    let en_lineas: HashSet<usize> = lineas
+        .iter()
+        .flat_map(|l| l.indices.iter().copied())
+        .collect();
     for i in 0..puntos.len() {
-        if es(i, &frentes_tipos) && !lineas.iter().any(|l| l.indices.contains(&i)) {
+        if es(i, &frentes_tipos) && !en_lineas.contains(&i) {
             frentes.push(vec![i]);
         }
     }
@@ -835,7 +843,10 @@ pub fn analizar(puntos: &[Punto], juego: &Juego, par: &Parametros, decimales: us
         );
     }
 
-    // Postes, arboles, grifos y señales: ¿en la pista?, y su paso libre.
+    // Postes, arboles, grifos y señales: ¿en la pista?, y su paso libre. El
+    // lado y los puntos de cada frente, una vez (se rehacian por cada poste).
+    let frentes_con_lado: Vec<(Option<Lado>, Vec<Punto>)> =
+        frentes.iter().map(|f| (lado_de(f), pts(f))).collect();
     for i in 0..puntos.len() {
         if !es(i, &[Tipo::Poste, Tipo::Arbol, Tipo::Grifo, Tipo::Senal]) {
             continue;
@@ -852,10 +863,10 @@ pub fn analizar(puntos: &[Punto], juego: &Juego, par: &Parametros, decimales: us
             continue;
         }
         let l = lado(p);
-        let Some(frente) = frentes
+        let Some(frente) = frentes_con_lado
             .iter()
-            .filter(|f| lado_de(f) == l)
-            .filter_map(|f| proyectar(&pts(f), p.este, p.norte))
+            .filter(|(lf, _)| *lf == l)
+            .filter_map(|(_, f)| proyectar(f, p.este, p.norte))
             .min_by(|a, b| a.distancia.total_cmp(&b.distancia))
         else {
             continue;

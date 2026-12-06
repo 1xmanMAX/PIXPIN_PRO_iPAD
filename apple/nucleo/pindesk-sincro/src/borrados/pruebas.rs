@@ -326,3 +326,39 @@ fn el_aviso_se_escribe_como_android() {
     let leido: AvisoDeBorrado = serde_json::from_str(r#"{"chat":"x"}"#).unwrap();
     assert_eq!(leido.clase, AQUI_SIGUE);
 }
+
+#[test]
+fn deshacer_devuelve_de_una_vez_lo_de_varias_entradas_y_nada_mas() {
+    // El «Deshacer» del chat (Android 29-nov-2026): la clase (un grupo) y
+    // una suelta vuelven juntas; lo que no se pidio se queda en la papelera.
+    let d = disco("deshacer");
+    let a = con_foto(&d, "a1");
+    let b = con_foto(&d, "b1");
+    let c = con_foto(&d, "c1");
+    let (ua, ub, uc) = (kotlin::unico(&a), kotlin::unico(&b), kotlin::unico(&c));
+    aplicar_sabiendo(
+        &d,
+        crate::disco::GENERAL,
+        &[],
+        &[ua.clone(), ub.clone(), uc.clone()],
+        5_000,
+        &Sabido::default(),
+    )
+    .unwrap();
+    assert_eq!(papelera(&d).len(), 3);
+    let claves: HashSet<String> = [ua.clone(), ub.clone()].into();
+    assert!(devolver_varios(&d, crate::disco::GENERAL, &claves, 9_000).unwrap());
+    let hay: HashSet<String> = d
+        .mensajes_por_clave(crate::disco::GENERAL)
+        .unwrap()
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(hay, [ua, ub].into());
+    assert_eq!(papelera(&d).len(), 1);
+    assert!(tirado(&d, crate::disco::GENERAL, &uc).is_some());
+    // Caso negativo: sin claves, o con una que no esta, no vuelve nada.
+    assert!(!devolver_varios(&d, crate::disco::GENERAL, &HashSet::new(), 9_500).unwrap());
+    let otra: HashSet<String> = ["NOESTA".to_string()].into();
+    assert!(!devolver_varios(&d, crate::disco::GENERAL, &otra, 9_500).unwrap());
+}

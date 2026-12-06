@@ -11,10 +11,16 @@ license.workspace = true
 pindesk-conclave = { path = "../pindesk-conclave" }
 pindesk-codec = { path = "../pindesk-codec" }
 pindesk-motor2d = { path = "../pindesk-motor2d" }
+# El lector de PDF propio (Android `f5ab4412`, librerias/lector-pdf): contar y
+# medir las hojas, el indice y el texto con cajas, y buscar con un indice en
+# disco (`rapido`). Portable; aqui se le pone la regla de Windows para
+# proyectar el fichero.
+pindesk-pdf-rapido = { path = "../pindesk-pdf-rapido" }
 # Comprimir el PDF que se escribe (`escribir`). Ya esta en el arbol por
 # pindesk-proyecto: no anade ni un byte de descarga.
 flate2 = "1.1"
 thiserror = "2.0"
+tracing = "0.1.44"
 # Buscar las capas cocidas en un PDF de once megas (`cocido`) en el hilo de
 # la interfaz: a mano tardaba 265 ms. Ya esta en el arbol (Cargo.lock).
 memchr = "2"

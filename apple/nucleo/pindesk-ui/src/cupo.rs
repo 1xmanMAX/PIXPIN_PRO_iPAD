@@ -79,7 +79,26 @@ impl<K: Eq + Hash + Clone> Cupo<K> {
     /// Lo que sobra para volver a caber, ya fuera de las cuentas: lo mas
     /// viejo primero y nunca lo del fotograma en curso.
     pub fn sobrante(&mut self) -> Vec<K> {
-        if self.usado <= self.tope {
+        self.soltar_hasta(self.tope)
+    }
+
+    /// **A la mitad** (3-dic-2026, falta memoria con PinDesk delante): lo
+    /// que hay que soltar para quedarse en la mitad de lo que se lleva, lo
+    /// mas viejo primero y nunca lo del fotograma en curso.
+    pub fn a_la_mitad(&mut self) -> Vec<K> {
+        self.soltar_hasta(self.usado / 2)
+    }
+
+    /// **Todo lo que no se ve** (falta mucha memoria): todo menos lo del
+    /// fotograma en curso.
+    pub fn lo_que_no_se_ve(&mut self) -> Vec<K> {
+        self.soltar_hasta(0)
+    }
+
+    /// Lo que hay que soltar para quedarse en `objetivo` bytes, ya fuera de
+    /// las cuentas.
+    fn soltar_hasta(&mut self, objetivo: usize) -> Vec<K> {
+        if self.usado <= objetivo {
             return Vec::new();
         }
         let mut viejas: Vec<(u64, K, usize)> = self
@@ -91,7 +110,7 @@ impl<K: Eq + Hash + Clone> Cupo<K> {
         viejas.sort_by_key(|(cuando, _, _)| *cuando);
         let mut fuera = Vec::new();
         for (_, k, bytes) in viejas {
-            if self.usado <= self.tope {
+            if self.usado <= objetivo {
                 break;
             }
             self.cosas.remove(&k);
@@ -142,6 +161,24 @@ mod pruebas {
         c.usar(&"b");
         assert_eq!(c.sobrante(), vec!["a"]);
         assert_eq!(c.usado(), 80);
+    }
+
+    #[test]
+    fn a_la_mitad_y_lo_que_no_se_ve_sin_tocar_lo_de_ahora() {
+        let mut c = Cupo::nuevo(1000);
+        for k in ["a", "b", "c", "d"] {
+            c.meter(k, 100);
+            c.nuevo_fotograma();
+        }
+        c.usar(&"a");
+        // De 400 a 200: se van las dos mas viejas que no son la «a».
+        assert_eq!(c.a_la_mitad(), vec!["b", "c"]);
+        assert_eq!(c.usado(), 200);
+        // Caso negativo: lo del fotograma en curso se queda.
+        assert_eq!(c.lo_que_no_se_ve(), vec!["d"]);
+        assert_eq!(c.usado(), 100);
+        assert!(c.lo_que_no_se_ve().is_empty());
+        assert!(c.a_la_mitad().is_empty());
     }
 
     #[test]

@@ -182,6 +182,8 @@ pub struct Optimizaciones {
     pub precarga: Eleccion,
     pub rueda: Eleccion,
     pub detalle: Eleccion,
+    /// «PDF: dibujo ligero» (Android `rendimiento_pdf_ligero`).
+    pub pdf_ligero: Eleccion,
     pub imagenes: Eleccion,
 }
 
@@ -195,6 +197,7 @@ impl Optimizaciones {
             "precarga" => self.precarga,
             "rueda" => self.rueda,
             "detalle" => self.detalle,
+            "pdf-ligero" => self.pdf_ligero,
             "imagenes" => self.imagenes,
             _ => Eleccion::Auto,
         }
@@ -209,6 +212,7 @@ impl Optimizaciones {
             "precarga" => &mut self.precarga,
             "rueda" => &mut self.rueda,
             "detalle" => &mut self.detalle,
+            "pdf-ligero" => &mut self.pdf_ligero,
             "imagenes" => &mut self.imagenes,
             _ => return,
         };
@@ -740,6 +744,52 @@ pub struct Ajustes {
     /// El navegador del agente («Navegar», `[navegar]`, Android 0.221).
     /// Tabla: al final.
     pub navegar: Navegar,
+    /// Como avisan las tareas con hora (`[avisos]`, Android `e1d5905a`).
+    /// Tabla: al final.
+    pub avisos: Avisos,
+}
+
+/// Seccion `[avisos]`: los niveles de aviso de las tareas con hora (Android
+/// `AjustesDeAvisos`, `pindesk_frase::avisos`). El nivel de cada tarea no va
+/// aqui: es solo de este equipo y va en su fichero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Avisos {
+    /// El nivel de las tareas a las que no se les eligio otro: 1 tarjeta, 2
+    /// llamada, 3 escalonado.
+    pub predeterminado: u8,
+    /// Los minutos antes de la hora de las tarjetas previas del nivel 3.
+    pub antelaciones: Vec<u32>,
+    /// Que la llamada final del nivel 3 suene aunque Windows este en «No
+    /// molestar». De fabrica, no.
+    pub sonar_con_no_molestar: bool,
+    /// Que la tarjeta suene bajito (unas pocas veces, con tope) mientras
+    /// pide atencion. Con «No molestar», nunca.
+    pub sonido: bool,
+}
+
+impl Default for Avisos {
+    fn default() -> Self {
+        Avisos {
+            predeterminado: pindesk_frase::avisos::Nivel::PREDETERMINADO.numero(),
+            antelaciones: pindesk_frase::avisos::ANTELACIONES.to_vec(),
+            sonar_con_no_molestar: false,
+            sonido: true,
+        }
+    }
+}
+
+impl Avisos {
+    /// El nivel de fabrica de las tareas, ya entendido.
+    pub fn nivel(&self) -> pindesk_frase::avisos::Nivel {
+        pindesk_frase::avisos::Nivel::de_numero(self.predeterminado)
+            .unwrap_or(pindesk_frase::avisos::Nivel::PREDETERMINADO)
+    }
+
+    /// Las antelaciones, limpias.
+    pub fn antes(&self) -> Vec<u32> {
+        pindesk_frase::avisos::limpiar_antelaciones(&self.antelaciones)
+    }
 }
 
 /// Seccion `[navegar]`: el navegador del agente (Android `agente_navegar`,
@@ -1385,6 +1435,7 @@ impl Default for Ajustes {
             llamada: Llamada::default(),
             agente: Agente::default(),
             navegar: Navegar::default(),
+            avisos: Avisos::default(),
         }
     }
 }
@@ -1568,6 +1619,27 @@ mod pruebas {
         // Un TOML de antes, sin `[tareas]`: las de fabrica.
         let viejo: Ajustes = toml::from_str("idioma = \"es\"\n").unwrap();
         assert_eq!(viejo.tareas, Tareas::default());
+    }
+
+    /// `[avisos]` (Android `e1d5905a`): de fabrica, la tarjeta y los avisos
+    /// previos de 4 h, 1 h, 30 y 15 min; lo raro se lee limpio.
+    #[test]
+    fn los_avisos_de_las_tareas_de_fabrica_y_limpios() {
+        let viejo: Ajustes = toml::from_str("idioma = \"es\"\n").unwrap();
+        assert_eq!(viejo.avisos, Avisos::default());
+        assert_eq!(viejo.avisos.nivel(), pindesk_frase::avisos::Nivel::Tarjeta);
+        assert_eq!(viejo.avisos.antes(), [240, 60, 30, 15]);
+        assert!(viejo.avisos.sonido && !viejo.avisos.sonar_con_no_molestar);
+        let a: Ajustes =
+            toml::from_str("[avisos]\npredeterminado = 3\nantelaciones = [5, 0, 120, 5]\n")
+                .unwrap();
+        assert_eq!(a.avisos.nivel(), pindesk_frase::avisos::Nivel::Escalonado);
+        assert_eq!(a.avisos.antes(), [120, 5]);
+        // Caso negativo: un nivel que no existe es el de fabrica.
+        let raro: Ajustes = toml::from_str("[avisos]\npredeterminado = 9\n").unwrap();
+        assert_eq!(raro.avisos.nivel(), pindesk_frase::avisos::Nivel::Tarjeta);
+        let vuelta: Ajustes = toml::from_str(&toml::to_string(&a).unwrap()).unwrap();
+        assert_eq!(vuelta.avisos, a.avisos);
     }
 
     /// `[integraciones]` (8-nov-2026): un TOML de antes no la trae y sale
@@ -2158,6 +2230,17 @@ arranque_con_windows = true
         o.poner("rueda", Eleccion::Si);
         o.poner("no-existe", Eleccion::No);
         assert_eq!((o.rueda, o.de("no-existe")), (Eleccion::Si, Eleccion::Auto));
+        // «PDF: dibujo ligero» (Android `rendimiento_pdf_ligero`): de
+        // fabrica automatico, y se lee y se pone por su id.
+        assert_eq!(
+            d.rendimiento.optimizaciones.de("pdf-ligero"),
+            Eleccion::Auto
+        );
+        o.poner("pdf-ligero", Eleccion::No);
+        assert_eq!(o.pdf_ligero, Eleccion::No);
+        let a: Ajustes =
+            toml::from_str("[rendimiento.optimizaciones]\npdf_ligero = \"si\"").unwrap();
+        assert_eq!(a.rendimiento.optimizaciones.de("pdf-ligero"), Eleccion::Si);
         let a: Ajustes = toml::from_str("[rendimiento]\nahorro = \"siempre\"").unwrap();
         assert_eq!(a.rendimiento.ahorro, PreferenciaAhorro::Siempre);
         let a: Ajustes = toml::from_str("[rendimiento]\nahorro = \"nunca\"").unwrap();

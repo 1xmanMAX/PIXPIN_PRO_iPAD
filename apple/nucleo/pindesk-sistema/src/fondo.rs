@@ -199,6 +199,23 @@ impl Grupo {
         self.interno.hay.notify_one();
     }
 
+    /// **Un trabajo suelto, sin buzon** (29-nov-2026): para lo que deja su
+    /// resultado en su sitio y no tiene a quien despertar (contar los
+    /// archivos de un ZIP del chat, que sale en el siguiente pintado). Antes
+    /// era un hilo nuevo por cada uno: un chat con cien ZIP eran cien hilos a
+    /// la vez leyendo del disco. Aqui van por la cola con todo lo demas, con
+    /// los hilos que tenga el grupo. Un panico no se lleva el hilo.
+    pub fn lanzar(&self, prioridad: Prioridad, trabajo: impl FnOnce() + Send + 'static) {
+        let siempre: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(|| true);
+        self.poner(
+            prioridad,
+            siempre,
+            Box::new(move || {
+                let _ = catch_unwind(AssertUnwindSafe(trabajo));
+            }),
+        );
+    }
+
     /// **Apaga el grupo**: lo que esperaba se tira sin empezar, lo que corre
     /// acaba, y vuelve cuando todos los hilos han salido. Despues, encargar
     /// no hace nada. Soltar el grupo lo apaga tambien.
@@ -295,6 +312,11 @@ pub fn global() -> &'static Grupo {
         };
         Grupo::nuevo(n)
     })
+}
+
+/// [`Grupo::lanzar`] en el grupo de todo el proceso.
+pub fn lanzar(prioridad: Prioridad, trabajo: impl FnOnce() + Send + 'static) {
+    global().lanzar(prioridad, trabajo);
 }
 
 /// Un trabajo entro en panico; lo que dijo, si era un texto.
@@ -538,6 +560,25 @@ mod pruebas {
             0
         });
         (soltar, ya)
+    }
+
+    #[test]
+    fn lo_lanzado_suelto_se_hace_en_los_hilos_del_grupo_aunque_uno_reviente() {
+        let g = grupo(2);
+        let (tx, rx) = mpsc::channel::<u32>();
+        // Caso negativo: un panico no se lleva el hilo ni lo que viene detras.
+        g.lanzar(Prioridad::Luego, || panic!("a proposito"));
+        for i in 0..20 {
+            let tx = tx.clone();
+            g.lanzar(Prioridad::Cerca, move || {
+                let _ = tx.send(i);
+            });
+        }
+        drop(tx);
+        let mut hechos: Vec<u32> = rx.iter().take(20).collect();
+        hechos.sort_unstable();
+        assert_eq!(hechos, (0..20).collect::<Vec<_>>());
+        assert_eq!(g.hilos(), 2, "veinte trabajos, los mismos dos hilos");
     }
 
     #[test]

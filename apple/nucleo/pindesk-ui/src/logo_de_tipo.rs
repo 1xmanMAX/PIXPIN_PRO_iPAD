@@ -91,11 +91,11 @@ pub const ANKI: u32 = 0x3D5A80;
 // Los del movil (`color_de_extension`): copiados aqui porque una tabla
 // `const` no puede leerlos de su `Familia` (lleva un `Cow`). La prueba
 // `los_colores_copiados_son_los_del_movil` comprueba que son los mismos.
-const WORD: u32 = 0x2F7BF5;
-const EXCEL: u32 = 0x2E9E4F;
-const POWERPOINT: u32 = 0xF2711C;
-const HTML: u32 = 0x1098AD;
-const PINDESK: u32 = 0x7048E8;
+const WORD: u32 = 0x0072E4;
+const EXCEL: u32 = 0x0E7F2E;
+const POWERPOINT: u32 = 0xBA5A00;
+const HTML: u32 = 0xFFB27A;
+const PINDESK: u32 = 0x9050D8;
 
 /// Los formatos que llevan marca. Lo que no esta aqui se pinta como en el
 /// movil: la hoja del color de su familia con la extension.
@@ -126,7 +126,7 @@ const MARCAS: &[Marca] = &[
     ),
     // Texto y web.
     marca(&["md", "markdown"], Some("M↓"), MARKDOWN, false),
-    marca(&["html", "htm"], Some("</>"), HTML, false),
+    marca(&["html", "htm"], Some("</>"), HTML, true),
     // Estudio y lo propio de PinDesk.
     marca(&["apkg", "colpkg"], Some("★"), ANKI, false),
     marca(&["excalidraw"], Some("✎"), PINDESK, false),
@@ -272,7 +272,7 @@ mod pruebas {
         let pdf = de("Tesis.pdf");
         assert_eq!(
             (pdf.marca, pdf.color, pdf.rotulo.as_str()),
-            (None, 0xE5484D, "pdf")
+            (None, 0xD8303C, "pdf")
         );
         // Caso negativo: lo de LibreOffice no es de Microsoft, sin letra.
         assert_eq!(con_marca("acta.odt"), (None, ce::WORD.color));
@@ -341,7 +341,7 @@ mod pruebas {
         let sin = de("LEEME");
         assert_eq!(
             (sin.marca, sin.color, sin.rotulo.as_str()),
-            (None, 0x868E96, "")
+            (None, 0xB4B4AE, "")
         );
         assert_eq!(de(""), sin);
     }
@@ -407,6 +407,19 @@ mod pruebas {
         assert_eq!(POWERPOINT, ce::PRESENTACION.color);
         assert_eq!(HTML, ce::CODIGO.color);
         assert_eq!(PINDESK, ce::PINDESK.color);
+        // La letra de la marca va oscura donde la de la familia lo va.
+        assert_eq!(de("index.html").texto_oscuro, ce::CODIGO.texto_oscuro);
+    }
+
+    #[test]
+    fn la_letra_de_cada_marca_se_lee_sobre_su_color() {
+        for m in MARCAS {
+            let k = ce::contraste(m.color, ce::tinta(m.texto_oscuro));
+            // Las marcas llevan letra grande (la «R», la «A»): 3 a 1 basta
+            // (WCAG para texto grande); la de su familia, con letra
+            // pequena, pide 4,5 y lo comprueba `color_de_extension`.
+            assert!(k >= 3.0, "{:?}: {k:.2} a 1", m.exts);
+        }
     }
 
     #[test]

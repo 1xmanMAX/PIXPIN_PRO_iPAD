@@ -416,11 +416,10 @@ public typealias VistaDeTareas = PixPinCore.VistaTareas
 /// guarda y el atajo los da el nucleo, `pixpin_ui::vista_tareas`).
 public extension VistaDeTareas {
     /// En el orden del conmutador.
-    static let todas: [VistaDeTareas] = [.tarjetas, .kanban, .horario]
+    static let todas: [VistaDeTareas] = [.kanban, .horario]
 
     var rotulo: String {
         switch self {
-        case .tarjetas: "Tarjetas"
         case .kanban: "Kanban"
         case .horario: "Horario"
         }
@@ -430,7 +429,7 @@ public extension VistaDeTareas {
     /// el Mac (en Windows es Ctrl+T, Ctrl+K y Ctrl+H).
     var letraAtajo: Character { Character(vistaTareasAtajo(vista: self).lowercased()) }
 
-    /// «Tarjetas · ⌃⌘T», la pista del conmutador (`tareas5-vista-*`).
+    /// «Kanban · ⌃⌘K», la pista del conmutador (`tareas5-vista-*`).
     var pista: String {
         let nombre = self == .kanban ? "Tablero Kanban" : rotulo
         return "\(nombre) · ⌃⌘\(vistaTareasAtajo(vista: self))"

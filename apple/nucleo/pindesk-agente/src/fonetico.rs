@@ -75,9 +75,12 @@ pub fn palabras(s: &str, partir_mayusculas: bool) -> Vec<String> {
     if !partir_mayusculas {
         return enteras;
     }
+    // Sin repetir con un conjunto: en un texto de miles de letras, mirar la
+    // lista por cada palabra era cuadratico.
     let mut out: Vec<String> = Vec::with_capacity(enteras.len());
+    let mut vistas: HashSet<String> = HashSet::with_capacity(enteras.len());
     for w in enteras {
-        if !out.contains(&w) {
+        if vistas.insert(w.clone()) {
             out.push(w);
         }
     }
@@ -86,7 +89,7 @@ pub fn palabras(s: &str, partir_mayusculas: bool) -> Vec<String> {
         if partes.len() > 1 {
             for p in partes {
                 let n = normal(&p);
-                if !n.is_empty() && !out.contains(&n) {
+                if !n.is_empty() && vistas.insert(n.clone()) {
                     out.push(n);
                 }
             }
@@ -304,11 +307,17 @@ pub fn clave(s: &str) -> String {
 
 /// La clave sin la «e» muda del final («Claude» → «klode» → «klod»).
 pub fn sin_e_final(k: &str) -> String {
-    let c: Vec<char> = k.chars().collect();
-    if c.len() >= 4 && c[c.len() - 1] == 'e' && !vocal(Some(c[c.len() - 2])) {
-        c[..c.len() - 1].iter().collect()
+    sin_e_final_en(k).to_string()
+}
+
+/// [`sin_e_final`] sin copiar: un trozo de `k` (la «e» es de un byte).
+fn sin_e_final_en(k: &str) -> &str {
+    let mut atras = k.chars().rev();
+    let (ultima, penultima) = (atras.next(), atras.next());
+    if ultima == Some('e') && !vocal(penultima) && k.chars().nth(3).is_some() {
+        &k[..k.len() - 1]
     } else {
-        k.to_string()
+        k
     }
 }
 
@@ -316,13 +325,23 @@ pub fn sin_e_final(k: &str) -> String {
 /// («klode» y «klod»), de 3 o mas.
 pub fn suenan_igual(ka: &str, kb: &str) -> bool {
     ka.chars().count().min(kb.chars().count()) >= 3
-        && (ka == kb || sin_e_final(ka) == sin_e_final(kb))
+        && (ka == kb || sin_e_final_en(ka) == sin_e_final_en(kb))
 }
 
 /// La [`distancia`] entre dos claves, la menor con o sin la «e» muda del
 /// final.
 pub fn distancia_de_claves(ka: &str, kb: &str, tope: usize) -> usize {
-    distancia(ka, kb, tope).min(distancia(&sin_e_final(ka), &sin_e_final(kb), tope))
+    let d = distancia(ka, kb, tope);
+    if d == 0 {
+        return 0;
+    }
+    let (sa, sb) = (sin_e_final_en(ka), sin_e_final_en(kb));
+    // Sin «e» muda en ninguna, la segunda cuenta seria la misma: no se repite
+    // (Android 0.261, 63d4f82d).
+    if sa.len() == ka.len() && sb.len() == kb.len() {
+        return d;
+    }
+    d.min(distancia(sa, sb, tope))
 }
 
 /// Como se dice cada letra en ingles, escrito a la española.
@@ -451,12 +470,45 @@ pub fn trigramas(s: &str) -> HashSet<String> {
 }
 
 /// **Los trigramas en comun** (Dice: 2·|A∩B| / (|A|+|B|)), de 0 a 1.
+///
+/// Lo mismo que con [`trigramas`], sin un conjunto de cadenas por palabra
+/// comparada (Android 0.261, 63d4f82d): cada trigrama es un numero (tres
+/// letras de 21 bits); ordenados y sin repetir, los comunes se cuentan de
+/// una pasada.
 pub fn dice(a: &str, b: &str) -> f64 {
-    let (ta, tb) = (trigramas(a), trigramas(b));
-    if ta.is_empty() || tb.is_empty() {
+    if a.is_empty() || b.is_empty() {
         return 0.0;
     }
-    2.0 * ta.iter().filter(|t| tb.contains(*t)).count() as f64 / (ta.len() + tb.len()) as f64
+    let (ta, tb) = (trigramas_en_numeros(a), trigramas_en_numeros(b));
+    let (mut i, mut j, mut comunes) = (0, 0, 0usize);
+    while i < ta.len() && j < tb.len() {
+        match ta[i].cmp(&tb[j]) {
+            std::cmp::Ordering::Equal => {
+                comunes += 1;
+                i += 1;
+                j += 1;
+            }
+            std::cmp::Ordering::Less => i += 1,
+            std::cmp::Ordering::Greater => j += 1,
+        }
+    }
+    2.0 * comunes as f64 / (ta.len() + tb.len()) as f64
+}
+
+/// Los [`trigramas`] de `s` (no vacio) como numeros, ordenados y sin repetir.
+fn trigramas_en_numeros(s: &str) -> Vec<u64> {
+    let c: Vec<u64> = s.chars().map(|c| u64::from(u32::from(c))).collect();
+    let borde = u64::from(u32::from(' '));
+    let letra = |k: usize| c.get(k).copied().unwrap_or(borde);
+    let mut v: Vec<u64> = (0..c.len())
+        .map(|i| {
+            let antes = if i == 0 { borde } else { c[i - 1] };
+            (antes << 42) | (c[i] << 21) | letra(i + 1)
+        })
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
 }
 
 /// **Cuanto se parecen dos palabras o nombres cortos** (de 0 a 1): 1
@@ -624,5 +676,110 @@ mod pruebas {
         assert!(parecido("dipsek", "DeepSeek") >= 0.75);
         assert_eq!(parecido("factura", "DeepSeek"), 0.0);
         assert_eq!(parecido("", "DeepSeek"), 0.0);
+    }
+
+    // ---------------------------------------------- lo de antes de optimizar
+
+    fn dice_de_antes(a: &str, b: &str) -> f64 {
+        let (ta, tb) = (trigramas(a), trigramas(b));
+        if ta.is_empty() || tb.is_empty() {
+            return 0.0;
+        }
+        2.0 * ta.iter().filter(|t| tb.contains(*t)).count() as f64 / (ta.len() + tb.len()) as f64
+    }
+
+    fn sin_e_final_de_antes(k: &str) -> String {
+        let c: Vec<char> = k.chars().collect();
+        if c.len() >= 4 && c[c.len() - 1] == 'e' && !vocal(Some(c[c.len() - 2])) {
+            c[..c.len() - 1].iter().collect()
+        } else {
+            k.to_string()
+        }
+    }
+
+    fn distancia_de_claves_de_antes(ka: &str, kb: &str, tope: usize) -> usize {
+        distancia(ka, kb, tope).min(distancia(
+            &sin_e_final_de_antes(ka),
+            &sin_e_final_de_antes(kb),
+            tope,
+        ))
+    }
+
+    /// Palabras al azar de pocas letras (para que se repitan trigramas),
+    /// con alguna tilde, la «e» del final y letras de fuera del plano basico.
+    fn palabras_al_azar(n: usize) -> Vec<String> {
+        let letras = ['a', 'e', 'k', 's', 'd', 'p', 'i', 'é', 'ñ', ' ', '😀', 'e'];
+        let mut x: u64 = 99;
+        (0..n)
+            .map(|_| {
+                x = x
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let largo = (x >> 60) as usize;
+                (0..largo)
+                    .map(|k| letras[((x >> (k * 4 % 56)) & 0xff) as usize % letras.len()])
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn dice_y_la_distancia_de_claves_dan_lo_mismo_que_antes() {
+        let p = palabras_al_azar(400);
+        for a in &p {
+            assert_eq!(sin_e_final(a), sin_e_final_de_antes(a), "{a}");
+            for b in p.iter().take(120) {
+                assert_eq!(
+                    dice(a, b).to_bits(),
+                    dice_de_antes(a, b).to_bits(),
+                    "{a} / {b}"
+                );
+                for tope in [0, 1, 2, 5] {
+                    assert_eq!(
+                        distancia_de_claves(a, b, tope),
+                        distancia_de_claves_de_antes(a, b, tope),
+                        "{a} / {b} / {tope}"
+                    );
+                }
+            }
+        }
+        for (a, b) in [
+            ("klode", "klod"),
+            ("dipsike", "dipsik"),
+            ("", "x"),
+            ("abc", ""),
+        ] {
+            assert_eq!(dice(a, b).to_bits(), dice_de_antes(a, b).to_bits());
+            assert_eq!(
+                distancia_de_claves(a, b, 2),
+                distancia_de_claves_de_antes(a, b, 2)
+            );
+        }
+    }
+
+    /// `cargo test -p pindesk-agente fonetico::pruebas::medida -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn medida() {
+        let p: Vec<String> = palabras_al_azar(300)
+            .into_iter()
+            .map(|w| compacto(&w))
+            .collect();
+        let t = std::time::Instant::now();
+        let mut s = 0.0;
+        for a in &p {
+            for b in &p {
+                s += dice_de_antes(a, b);
+            }
+        }
+        let antes = t.elapsed();
+        let t = std::time::Instant::now();
+        for a in &p {
+            for b in &p {
+                s += dice(a, b);
+            }
+        }
+        let ahora = t.elapsed();
+        println!("dice 300x300: antes {antes:?}, ahora {ahora:?} ({s})");
     }
 }

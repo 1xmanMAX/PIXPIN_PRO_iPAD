@@ -5,7 +5,8 @@
 //! del avance hecho aqui deja [`Estado::por_guardar`] puesto: la ventana lo
 //! guarda (y asi viaja).
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 use pindesk_geom::civil::Sistema;
 
@@ -13,14 +14,13 @@ use crate::avance::{self, Ajustes, Avance, NINGUNO, Union};
 use crate::conjunto;
 use crate::cuentas;
 use crate::filtro::{self, Categorias};
-use crate::formulario::Radiacion;
 use crate::levantamiento::{self as lev, Linea, Tomado, Trazada};
 use crate::leyenda::{self, Leyenda};
 use crate::medida::{self, Medida};
 use crate::papel;
 use crate::perfil::{self, Guardado, Perfil};
 use crate::puntos::{self, Ejes, Leido, Punto};
-use crate::reglas::{self, Juego, Tipo};
+use crate::reglas::{self, Estilo, Juego, Tipo};
 use crate::seccion::{self, Proyectado, Seccion};
 use crate::tres_d::Camara;
 use crate::vereda::{self, Parametros, Resultado};
@@ -257,6 +257,44 @@ pub struct Anadidos {
     pub renombrados: usize,
 }
 
+/// Una seccion, su banda y los puntos proyectados en ella.
+type Proyeccion = (Seccion, Option<f64>, Vec<Proyectado>);
+
+/// **Lo que se calcula de los puntos y el avance, para no repetirlo**
+/// (nov-2026, el dueño: «el visor de los puntos del levantamiento se ve muy
+/// lagueado»; Android efc91b27). El plano pregunta en cada fotograma, y por
+/// cada punto, por la estacion, el punto atras, la leyenda, el estilo, las
+/// cotas extremas y las lineas, y cada pregunta recorria todos los puntos
+/// (la estacion, partiendo y limpiando la descripcion de cada uno): O(n²)
+/// por fotograma, 2,4 s con 1000 puntos y casi un minuto con 5000. Aqui se
+/// rehace en cada cambio ([`Estado::rehacer`], que es por donde pasa todo
+/// cambio de los puntos o del avance) y las preguntas son O(1). Lo mismo que
+/// antes lo fijan las pruebas de `rendimiento` frente a lo calculado de
+/// nuevo.
+#[derive(Default)]
+struct Derivados {
+    /// El primero con cada nombre (lo que daba `find` por el nombre).
+    por_nombre: HashMap<String, usize>,
+    estacion: Option<usize>,
+    atras: Option<usize>,
+    rango_de_cotas: Option<(f64, f64)>,
+    /// La caja de lo que se encuadra (`conjunto::caja` sin todo).
+    caja: Option<[f64; 4]>,
+    /// Los del archivo que repiten nombre (`Leido::repetidos`).
+    repetidos: usize,
+    /// De cada punto, su entrada de la leyenda y su estilo por las reglas.
+    entradas: Vec<Option<usize>>,
+    estilos: Vec<Estilo>,
+    lineas: Vec<Trazada>,
+    /// Cuantos pasan cada [`Filtro`] (en el orden de [`Filtro::TODOS`]), y
+    /// el total y los hechos del contador.
+    cuantos: [usize; 4],
+    total: usize,
+    hechos: usize,
+    /// Los proyectados de la ultima seccion y banda que se pidieron.
+    proyectados: RefCell<Option<Proyeccion>>,
+}
+
 /// **El estado de un archivo de puntos abierto.**
 pub struct Estado {
     texto: String,
@@ -280,15 +318,6 @@ pub struct Estado {
     /// La linea que se esta trazando (su codigo).
     pub trazando: Option<String>,
     pub editando: Option<Editando>,
-    /// El punto del diseño del que sera el replanteo lo que se meta.
-    pub replanteo_de: Option<String>,
-    /// Las alturas de instrumento y de prisma: se quedan de un punto al
-    /// siguiente (en texto, como se escribieron).
-    pub altura_instrumento: String,
-    pub altura_prisma: String,
-    /// La estacion y la referencia de la radiacion de «+ Punto» (Android
-    /// 0.257): se quedan de un punto al siguiente.
-    pub radiacion: Radiacion,
     /// Lo que se puede deshacer de los tomados (Android 0.257): cada paso,
     /// los que cambio (su codigo y como estaban antes; `None`, no estaban).
     pasos: Vec<Vec<(String, Option<Tomado>)>>,
@@ -340,13 +369,13 @@ pub struct Estado {
     /// Trazando la seccion en la planta: el primer clic (este, norte).
     pub trazando_seccion: bool,
     pub inicio_de_seccion: Option<(f64, f64)>,
-    /// La revision abierta en el panel.
-    pub revision_abierta: bool,
     /// **El filtro por categoria** (Android 0.260, [`filtro`]): las claves
     /// de la leyenda que se ven; `None`, sin filtro. Se recuerda por archivo.
     pub filtro_categorias: Categorias,
     /// Si el filtro cambio y hay que recordarlo (lo guarda la ventana).
     pub filtro_por_guardar: bool,
+    /// Lo calculado de todo lo de arriba ([`Derivados`]).
+    hecho: Derivados,
 }
 
 impl Estado {
@@ -373,10 +402,6 @@ impl Estado {
             malla: Some(0.0),
             trazando: None,
             editando: None,
-            replanteo_de: None,
-            altura_instrumento: String::new(),
-            altura_prisma: String::new(),
-            radiacion: Radiacion::default(),
             pasos: Vec::new(),
             encuadre: Encuadre::default(),
             perfil: None,
@@ -405,9 +430,9 @@ impl Estado {
             corte_listo: false,
             trazando_seccion: false,
             inicio_de_seccion: None,
-            revision_abierta: false,
             filtro_categorias: None,
             filtro_por_guardar: false,
+            hecho: Derivados::default(),
         };
         e.rehacer_reglas();
         e.rehacer();
@@ -427,14 +452,51 @@ impl Estado {
         // Las reglas, la leyenda y la revision solo si cambiaron los puntos
         // (marcar uno hecho no las toca).
         if !iguales {
+            self.rehacer_de_los_puntos();
             self.rehacer_reglas();
         }
+        // La estacion, el punto atras y las lineas dependen tambien del
+        // avance (los ajustes, las lineas a mano, la que se traza).
+        self.rehacer_papeles();
+        self.rehacer_lineas();
+        self.rehacer_cuentas();
+        self.hecho.proyectados.replace(None);
+    }
+
+    /// Lo que solo sale de los puntos: por nombre, las cotas y la caja.
+    fn rehacer_de_los_puntos(&mut self) {
+        let mut por_nombre = HashMap::with_capacity(self.cache_puntos.len());
+        for (i, p) in self.cache_puntos.iter().enumerate() {
+            por_nombre.entry(p.nombre.clone()).or_insert(i);
+        }
+        self.hecho.por_nombre = por_nombre;
+        self.hecho.rango_de_cotas = self.rango_de_cotas_sin_recordar();
+        self.hecho.caja = conjunto::caja(&self.cache_puntos, false);
+        self.hecho.repetidos = self.leido.repetidos();
+    }
+
+    /// Cuantos del archivo repiten nombre (`Leido::repetidos`), recordado: el
+    /// pie lo dice en cada fotograma.
+    pub fn repetidos(&self) -> usize {
+        self.hecho.repetidos
     }
 
     /// Las reglas del archivo, la leyenda y la revision, de nuevo.
     fn rehacer_reglas(&mut self) {
         self.juego = reglas::para_archivo(&self.leido.puntos);
         self.leyenda = leyenda::de(&self.cache_puntos, &self.juego);
+        // La entrada y el estilo de cada punto (sus reglas dependen de la
+        // clave y del punto, no del avance).
+        let (entradas, estilos) = self
+            .cache_puntos
+            .iter()
+            .map(|p| {
+                let k = leyenda::clave(&p.descripcion);
+                (self.leyenda.posicion(&k), self.juego.estilo(&k, p))
+            })
+            .unzip();
+        self.hecho.entradas = entradas;
+        self.hecho.estilos = estilos;
         self.rehacer_analisis();
     }
 
@@ -446,6 +508,105 @@ impl Estado {
             self.decimales(),
         );
         self.corte_listo = false;
+        // Los bordes de la revision son lineas.
+        self.rehacer_lineas();
+    }
+
+    /// La estacion y el punto atras (los ajustes o lo que dicen los puntos).
+    fn rehacer_papeles(&mut self) {
+        self.hecho.estacion = self.estacion_sin_recordar().and_then(|p| self.indice(p));
+        self.hecho.atras = self.atras_sin_recordar().and_then(|p| self.indice(p));
+    }
+
+    fn rehacer_lineas(&mut self) {
+        self.hecho.lineas = self.lineas_sin_recordar();
+    }
+
+    /// El contador y lo que pasa cada filtro de la lista.
+    fn rehacer_cuentas(&mut self) {
+        let mut cuantos = [0; 4];
+        for (k, f) in Filtro::TODOS.into_iter().enumerate() {
+            cuantos[k] = self.cuantos_sin_recordar(f);
+        }
+        self.hecho.cuantos = cuantos;
+        self.hecho.total = self.cache_puntos.iter().filter(|p| self.cuenta(p)).count();
+        self.hecho.hechos = self
+            .cache_puntos
+            .iter()
+            .filter(|p| self.cuenta(p) && self.avance.hecho(&p.nombre))
+            .count();
+    }
+
+    /// **Que lo recordado es lo que se calcularia de nuevo** (las pruebas de
+    /// `rendimiento`, tras cada cambio): la estacion, el punto atras, las
+    /// cuentas, las lineas, las cotas, y de cada punto el filtro, el estilo,
+    /// el color y su nombre.
+    #[cfg(test)]
+    pub(crate) fn comprobar_lo_recordado(&self) {
+        assert_eq!(self.estacion(), self.estacion_sin_recordar());
+        assert_eq!(self.atras(), self.atras_sin_recordar());
+        assert_eq!(self.lineas(), self.lineas_sin_recordar().as_slice());
+        assert_eq!(self.rango_de_cotas(), self.rango_de_cotas_sin_recordar());
+        assert_eq!(self.repetidos(), self.leido.repetidos());
+        assert_eq!(
+            self.caja_de_los_puntos(),
+            conjunto::caja(&self.cache_puntos, false)
+        );
+        for f in Filtro::TODOS {
+            assert_eq!(self.cuantos(f), self.cuantos_sin_recordar(f));
+        }
+        let cuenta = |p: &Punto| {
+            !p.tomado
+                && Some(p) != self.estacion_sin_recordar()
+                && Some(p) != self.atras_sin_recordar()
+        };
+        assert_eq!(
+            self.total(),
+            self.cache_puntos.iter().filter(|p| cuenta(p)).count()
+        );
+        assert_eq!(
+            self.hechos(),
+            self.cache_puntos
+                .iter()
+                .filter(|p| cuenta(p) && self.avance.hecho(&p.nombre))
+                .count()
+        );
+        for p in &self.cache_puntos {
+            let copia = p.clone();
+            assert_eq!(self.se_ve(p), filtro::dentro(&self.filtro_categorias, p));
+            assert_eq!(
+                self.se_ve(&copia),
+                filtro::dentro(&self.filtro_categorias, p)
+            );
+            assert_eq!(self.estilo(p), self.leyenda.estilo(p));
+            assert_eq!(self.estilo(&copia), self.leyenda.estilo(p));
+            assert_eq!(self.color_de_paleta(p), self.leyenda.color(p));
+            assert_eq!(
+                self.punto(&p.nombre),
+                self.cache_puntos.iter().find(|x| x.nombre == p.nombre)
+            );
+        }
+        assert_eq!(
+            self.seccion_por_defecto(),
+            match conjunto::caja(&self.cache_puntos, false) {
+                Some(c) => Seccion::nueva((c[0] + c[2]) / 2.0, (c[1] + c[3]) / 2.0, 90.0),
+                None => Seccion::nueva(0.0, 0.0, 90.0),
+            }
+        );
+        assert_eq!(
+            self.proyectados(),
+            seccion::proyectar(&self.cache_puntos, &self.seccion_actual(), self.banda)
+        );
+    }
+
+    /// Donde esta `p` en [`Estado::puntos`], si es uno de ellos (el mismo,
+    /// no una copia): es lo que deja mirar lo recordado de un punto sin
+    /// buscarlo.
+    fn indice(&self, p: &Punto) -> Option<usize> {
+        let base = self.cache_puntos.as_ptr() as usize;
+        let tam = std::mem::size_of::<Punto>().max(1);
+        let i = (std::ptr::from_ref(p) as usize).checked_sub(base)? / tam;
+        (i < self.cache_puntos.len() && std::ptr::eq(&self.cache_puntos[i], p)).then_some(i)
     }
 
     /// Pone los parametros de diseño y rehace la revision.
@@ -490,8 +651,12 @@ impl Estado {
         self.avance.vivos().into_iter().find(|t| t.nombre == nombre)
     }
 
+    /// El primero que se llama `nombre`.
     pub fn punto(&self, nombre: &str) -> Option<&Punto> {
-        self.cache_puntos.iter().find(|p| p.nombre == nombre)
+        self.hecho
+            .por_nombre
+            .get(nombre)
+            .map(|&i| &self.cache_puntos[i])
     }
 
     /// El elegido: el de su linea si se toco uno concreto; si no, el
@@ -526,6 +691,10 @@ impl Estado {
 
     /// La estacion: la elegida a mano o, si no, la que dice su descripcion.
     pub fn estacion(&self) -> Option<&Punto> {
+        self.hecho.estacion.map(|i| &self.cache_puntos[i])
+    }
+
+    fn estacion_sin_recordar(&self) -> Option<&Punto> {
         self.avance
             .ajustes
             .as_ref()
@@ -537,6 +706,10 @@ impl Estado {
     /// El punto atras: el elegido a mano (`-`: ninguno) o el que dice su
     /// descripcion.
     pub fn atras(&self) -> Option<&Punto> {
+        self.hecho.atras.map(|i| &self.cache_puntos[i])
+    }
+
+    fn atras_sin_recordar(&self) -> Option<&Punto> {
         let aj = self
             .avance
             .ajustes
@@ -555,14 +728,11 @@ impl Estado {
     }
 
     pub fn total(&self) -> usize {
-        self.cache_puntos.iter().filter(|p| self.cuenta(p)).count()
+        self.hecho.total
     }
 
     pub fn hechos(&self) -> usize {
-        self.cache_puntos
-            .iter()
-            .filter(|p| self.cuenta(p) && self.avance.hecho(&p.nombre))
-            .count()
+        self.hecho.hechos
     }
 
     /// El sistema: el elegido (viaja con el avance) o el que dice el archivo.
@@ -577,6 +747,17 @@ impl Estado {
             Some(s) => Sistema::de_id(s, None).or(self.leido.sistema),
             None => self.leido.sistema,
         }
+    }
+
+    /// El sistema elegido para este archivo (`Some(None)`: «sin sistema» a
+    /// proposito; `None`: no se eligio, y se puede deducir:
+    /// [`crate::zona`]).
+    pub fn sistema_elegido(&self) -> Option<Option<Sistema>> {
+        let s = self.avance.ajustes.as_ref()?.sistema.as_deref()?;
+        Some(match s {
+            NINGUNO => None,
+            s => Sistema::de_id(s, None).or(self.leido.sistema),
+        })
     }
 
     pub fn ejes(&self) -> Ejes {
@@ -640,7 +821,6 @@ impl Estado {
     }
 
     pub fn poner_estacion(&mut self, nombre: Option<String>) {
-        self.radiacion = Radiacion::default();
         self.ajustar(|a| Ajustes {
             estacion: nombre,
             ..a
@@ -650,7 +830,6 @@ impl Estado {
     /// `nombre` `None`: ninguno a proposito; `automatico`: el de la
     /// descripcion.
     pub fn poner_atras(&mut self, nombre: Option<String>, automatico: bool) {
-        self.radiacion = Radiacion::default();
         self.ajustar(|a| Ajustes {
             atras: if automatico {
                 None
@@ -799,6 +978,13 @@ impl Estado {
     }
 
     pub fn cuantos(&self, f: Filtro) -> usize {
+        Filtro::TODOS
+            .iter()
+            .position(|x| *x == f)
+            .map_or_else(|| self.cuantos_sin_recordar(f), |k| self.hecho.cuantos[k])
+    }
+
+    fn cuantos_sin_recordar(&self, f: Filtro) -> usize {
         match f {
             Filtro::Tomados => self.avance.vivos().len(),
             _ => self.cache_puntos.iter().filter(|p| self.pasa(p, f)).count(),
@@ -1069,38 +1255,11 @@ impl Estado {
             .collect()
     }
 
-    /// Abre la ventana para meter un punto nuevo; con un punto del diseño
-    /// elegido, como su replanteo.
+    /// Abre la ventana para meter un punto nuevo (Android `meterPunto`):
+    /// el nombre, el este, el norte, la cota y la categoria.
     pub fn meter_punto(&mut self) {
-        self.replanteo_de = self
-            .punto_elegido()
-            .filter(|p| self.cuenta(p))
-            .map(|p| p.nombre.clone());
         self.editando = Some(Editando::Nuevo);
-        self.preparar_radiacion();
         self.version += 1;
-    }
-
-    /// La estacion de la radiacion, la del levantamiento si no se escribio
-    /// otra (con el punto atras como referencia), como Android 0.257.
-    pub fn preparar_radiacion(&mut self) {
-        if !self.radiacion.este.trim().is_empty() || !self.radiacion.norte.trim().is_empty() {
-            return;
-        }
-        let Some(est) = self.estacion().cloned() else {
-            return;
-        };
-        let atras = self.atras().map(|a| a.nombre.clone());
-        let r = &mut self.radiacion;
-        r.este = est.texto_este;
-        r.norte = est.texto_norte;
-        r.cota = est.texto_cota.unwrap_or_default();
-        if let Some(a) = atras
-            && r.punto.trim().is_empty()
-        {
-            r.punto = a;
-            r.por_punto = true;
-        }
     }
 
     /// Empieza una linea nueva: los puntos que se toquen se le añaden.
@@ -1218,7 +1377,11 @@ impl Estado {
 
     /// Las lineas a pintar y listar: las trazadas a mano (con sus puntos que
     /// existan) y las de la union por codigo.
-    pub fn lineas(&self) -> Vec<Trazada> {
+    pub fn lineas(&self) -> &[Trazada] {
+        &self.hecho.lineas
+    }
+
+    fn lineas_sin_recordar(&self) -> Vec<Trazada> {
         let mut v: Vec<Trazada> = self
             .avance
             .lineas_vivas()
@@ -1286,7 +1449,7 @@ impl Estado {
 
     /// La linea de codigo `id` (a mano o por codigo), con sus puntos.
     pub fn linea(&self, id: &str) -> Option<Trazada> {
-        self.lineas().into_iter().find(|l| l.id == id)
+        self.lineas().iter().find(|l| l.id == id).cloned()
     }
 
     /// Como se mira el perfil de `f`: lo guardado en su linea (a mano) o, si
@@ -1494,9 +1657,9 @@ impl Estado {
     pub fn perfiles_para_dxf(&self) -> Vec<avance::PerfilEnDxf> {
         let mut fuentes: Vec<Fuente> = self
             .lineas()
-            .into_iter()
+            .iter()
             .filter(|l| l.puntos.len() >= 2)
-            .map(|l| Fuente::DeLinea(l.id))
+            .map(|l| Fuente::DeLinea(l.id.clone()))
             .collect();
         if let Some(f @ Fuente::DePuntos(_)) = &self.perfil {
             fuentes.push(f.clone());
@@ -1571,6 +1734,10 @@ impl Estado {
 
     /// La cota mas baja y la mas alta de los puntos que la tienen.
     pub fn rango_de_cotas(&self) -> Option<(f64, f64)> {
+        self.hecho.rango_de_cotas
+    }
+
+    fn rango_de_cotas_sin_recordar(&self) -> Option<(f64, f64)> {
         let mut it = self.cache_puntos.iter().filter_map(|p| p.cota);
         let primera = it.next()?;
         Some(it.fold((primera, primera), |(a, b), z| (a.min(z), b.max(z))))
@@ -1582,7 +1749,7 @@ impl Estado {
 
     /// Por el centro de lo que se encuadra, de oeste a este, sin fin.
     pub fn seccion_por_defecto(&self) -> Seccion {
-        match conjunto::caja(&self.cache_puntos, false) {
+        match self.hecho.caja {
             Some(c) => Seccion::nueva((c[0] + c[2]) / 2.0, (c[1] + c[3]) / 2.0, 90.0),
             None => Seccion::nueva(0.0, 0.0, 90.0),
         }
@@ -1590,7 +1757,24 @@ impl Estado {
 
     /// Los puntos con cota en la seccion y la banda de ahora.
     pub fn proyectados(&self) -> Vec<Proyectado> {
-        seccion::proyectar(&self.cache_puntos, &self.seccion_actual(), self.banda)
+        let s = self.seccion_actual();
+        let mut hechos = self.hecho.proyectados.borrow_mut();
+        if let Some((s0, b0, v)) = hechos.as_ref()
+            && *s0 == s
+            && *b0 == self.banda
+        {
+            return v.clone();
+        }
+        let v = seccion::proyectar(&self.cache_puntos, &s, self.banda);
+        *hechos = Some((s, self.banda, v.clone()));
+        v
+    }
+
+    /// **La caja de lo que se encuadra** de todos los puntos
+    /// (`conjunto::caja` sin todo), recordada: el plano pequeño del perfil la
+    /// pide en cada fotograma.
+    pub fn caja_de_los_puntos(&self) -> Option<[f64; 4]> {
+        self.hecho.caja
     }
 
     /// Gira la seccion a `azimut` grados alrededor de su centro.
@@ -1703,7 +1887,38 @@ impl Estado {
     /// Si `p` se ve normal (esta en el filtro, o no hay filtro); si no, se
     /// pinta atenuado y no se puede tocar ni medir.
     pub fn se_ve(&self, p: &Punto) -> bool {
-        filtro::dentro(&self.filtro_categorias, p)
+        let Some(f) = &self.filtro_categorias else {
+            return true;
+        };
+        // Lo mismo que `filtro::dentro`, con la clave recordada.
+        match self.entrada(p) {
+            Some(k) => f.contains(&self.leyenda.entradas[k].clave),
+            None => filtro::dentro(&self.filtro_categorias, p),
+        }
+    }
+
+    /// La entrada de la leyenda de `p` (su posicion), recordada si es uno de
+    /// [`Estado::puntos`].
+    fn entrada(&self, p: &Punto) -> Option<usize> {
+        match self.indice(p) {
+            Some(i) => self.hecho.entradas.get(i).copied().flatten(),
+            None => self.leyenda.posicion(&leyenda::clave(&p.descripcion)),
+        }
+    }
+
+    /// **El estilo de `p`** por las reglas (`Leyenda::estilo`), recordado
+    /// si es uno de [`Estado::puntos`].
+    pub fn estilo(&self, p: &Punto) -> Estilo {
+        match self.indice(p).and_then(|i| self.hecho.estilos.get(i)) {
+            Some(e) => *e,
+            None => self.leyenda.estilo(p),
+        }
+    }
+
+    /// El color de la paleta de `p` (`Leyenda::color`), recordado.
+    pub fn color_de_paleta(&self, p: &Punto) -> usize {
+        self.entrada(p)
+            .map_or(0, |k| self.leyenda.entradas[k].color)
     }
 
     pub fn se_ve_linea(&self, l: &Trazada) -> bool {
@@ -1910,7 +2125,7 @@ pub(crate) mod pruebas {
             e.tocar(Some(n));
         }
         e.terminar_linea(true);
-        let l = e.lineas().into_iter().next().unwrap();
+        let l = e.lineas()[0].clone();
         assert!(l.cerrada);
         assert!((l.largo() - (15.0 + 125f64.sqrt())).abs() < 1e-9);
         assert!((l.area() - 25.0).abs() < 1e-9);
@@ -1993,7 +2208,7 @@ pub(crate) mod pruebas {
             e.tocar(Some(n));
         }
         e.terminar_linea(false);
-        let l = e.lineas().into_iter().next().unwrap();
+        let l = e.lineas()[0].clone();
         e.elegido = None;
         // Tocar la linea en el plano (a media distancia entre A1 y A2, donde
         // no hay ningun punto): es ella.
@@ -2005,7 +2220,7 @@ pub(crate) mod pruebas {
                 .cercano(e.puntos(), medio.0, medio.1, 14.0)
                 .is_none()
         );
-        let lineas = e.lineas();
+        let lineas = e.lineas().to_vec();
         let tocada = e
             .encuadre
             .linea_cercana(&lineas, medio.0, medio.1, 22.0)
@@ -2205,7 +2420,7 @@ pub(crate) mod pruebas {
                 .any(|h| h.clase == vereda::Clase::VeredaEstrecha)
         );
         // La fachada, el eje y el borde, como lineas.
-        let ids: Vec<String> = e.lineas().into_iter().map(|l| l.id).collect();
+        let ids: Vec<String> = e.lineas().iter().map(|l| l.id.clone()).collect();
         assert!(
             ids.iter().any(|i| i.starts_with("regla-FACHADA")),
             "{ids:?}"

@@ -31,6 +31,13 @@ pub const DRAG_INDICATOR: Icono = Icono {
     par_impar: false,
 };
 
+/// `delete` de Material, el de `pindesk_render::icono::material::DELETE`:
+/// la papelera de la ventanita de los marcos del plano.
+pub const DELETE: Icono = Icono {
+    d: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+    par_impar: false,
+};
+
 /// `straighten` de Material, el de `pindesk_render::icono::material::STRAIGHTEN`.
 pub const STRAIGHTEN: Icono = Icono {
     d: "M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h2v4h2V8h2v4h2V8h2v4h2V8h2v4h2V8h2v8z",
@@ -201,6 +208,7 @@ pub const DEL_RIEL_3D: &[(&str, Icono)] = &[("DIRECTIONS_WALK", DIRECTIONS_WALK)
 /// Todos, por su nombre en `material`: para comprobarlos de una vez.
 pub const TODOS: &[(&str, Icono)] = &[
     ("DRAG_INDICATOR", DRAG_INDICATOR),
+    ("DELETE", DELETE),
     ("STRAIGHTEN", STRAIGHTEN),
     ("CROP_FREE", CROP_FREE),
     ("EDIT", EDIT),

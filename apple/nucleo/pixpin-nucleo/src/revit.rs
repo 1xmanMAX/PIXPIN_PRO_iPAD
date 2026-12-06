@@ -18,8 +18,9 @@ use pindesk_store::Catalogo;
 use crate::textos::CatalogoDeTextos;
 use crate::{ErrorNucleo, Nucleo};
 
-/// Sube si cambia lo que sale en un DXF de las vistas (como Windows).
-const REVISION_DE_VISTAS: u32 = 1;
+/// Sube si cambia lo que sale en un DXF de las vistas (como Windows; 2: los
+/// estilos de linea y el titulo colgado bajo el dibujo, Windows 0.25.5).
+const REVISION_DE_VISTAS: u32 = 2;
 
 struct Leido {
     px3d: PathBuf,
@@ -168,6 +169,7 @@ fn dxf_de_vista(
             &v,
             l.datos.as_deref(),
             &ind.capas,
+            &ind.estilos,
             &move |id| al_lado::leer_vista(&px3d, id),
         )?;
         let _ = hecho;

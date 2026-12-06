@@ -356,9 +356,11 @@ fn piezas_de(campo: &str) -> Vec<Pieza> {
     }
     let mut p = fonetico::palabras(campo, true);
     let enteras = fonetico::palabras(campo, false);
+    // Sin repetir con un conjunto (mirar la lista era cuadratico).
+    let mut vistas: std::collections::HashSet<String> = p.iter().cloned().collect();
     for w in enteras.windows(2) {
         let j = format!("{}{}", w[0], w[1]);
-        if !p.contains(&j) {
+        if vistas.insert(j.clone()) {
             p.push(j);
         }
     }
@@ -835,5 +837,45 @@ mod pruebas {
             }
             otro => panic!("{otro:?}"),
         }
+    }
+
+    /// Unos documentos con texto largo (palabras inventadas que se repiten).
+    fn biblioteca(n: usize) -> Vec<Doc> {
+        let silabas = [
+            "ca", "ne", "ta", "dre", "na", "je", "plan", "o", "mu", "ro", "sis", "mo",
+        ];
+        let mut x: u64 = 5;
+        let mut palabra = || {
+            x = x
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (0..2 + (x >> 62) as usize)
+                .map(|k| silabas[((x >> (8 * k + 8)) as usize) % silabas.len()])
+                .collect::<String>()
+        };
+        (0..n)
+            .map(|i| {
+                let texto: Vec<String> = (0..600).map(|_| palabra()).collect();
+                let mut d = Doc::archivo(
+                    &format!("d{i}"),
+                    &format!("{} {}", palabra(), palabra()),
+                    &format!("{}.pdf", palabra()),
+                    "Mensajes guardados",
+                    i as i64,
+                );
+                d.texto = texto.join(" ");
+                d
+            })
+            .collect()
+    }
+
+    /// `cargo test -p pindesk-agente busqueda_tolerante::pruebas::medida -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn medida() {
+        let docs = biblioteca(100);
+        let t = std::time::Instant::now();
+        let n = buscar("el plano de los muros de canetas", &docs, 6, 0.0).len();
+        println!("buscar en 100 documentos: {:?} ({n})", t.elapsed());
     }
 }

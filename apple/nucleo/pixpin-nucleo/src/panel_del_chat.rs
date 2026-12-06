@@ -1,19 +1,22 @@
-//! **El panel lateral del chat en el Mac** (Windows 6de38053 y 2c086da9,
-//! Android 0.256): con un buscador y, por este orden, **Chats**,
-//! **Cuadernos**, **Clases grabadas** y **Reuniones** de todos los chats.
-//! Pulsar uno lo abre; soltar encima un mensaje del chat o ficheros del
-//! Finder lo mete en ese chat o ese cuaderno. Lo que se ensena y lo que se
-//! hace al soltar es `pindesk_ui::panel_del_chat`, lo mismo que Windows.
+//! **El panel lateral del chat en el Mac** (Windows 6de38053, 2779f00c y
+//! b89bd8ba; Android 0.256–0.262): con un buscador y, por este orden,
+//! **Cuadernos**, **Clases grabadas** y **Reuniones**. Dentro de un chat,
+//! solo los suyos; en «Mensajes guardados», los de todos. Sin los chats
+//! (ya estan en la lista de la izquierda) y sin soltar nada encima (Windows
+//! quito la barra de soltar: arrastrar es para mandar a otra aplicacion).
+//! Lleva tambien las acciones del chat, filtradas por lo buscado
+//! ([`acciones_del_panel_que_casan`]). Lo que se ensena es
+//! `pindesk_ui::panel_del_chat`, lo mismo que Windows.
 
 use std::sync::Arc;
 
 use pindesk_proyecto::almacen::{self, Indice};
 use pindesk_proyecto::carpeta_de_paginas::{self as cp, Carpeta};
 use pindesk_proyecto::cuaderno;
-use pindesk_ui::panel_del_chat::{self as pd, Accion, Elemento, Tipo};
+use pindesk_ui::panel_del_chat::{self as pd, Elemento, Tipo};
 
 use crate::textos::CatalogoDeTextos;
-use crate::{ErrorNucleo, Nucleo};
+use crate::Nucleo;
 
 /// Un elemento del panel.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -44,21 +47,6 @@ fn nombre_tipo(t: Tipo) -> &'static str {
         Tipo::Clase => "clase",
         Tipo::Reunion => "reunion",
     }
-}
-
-fn tipo_de(s: &str) -> Tipo {
-    match s {
-        "cuaderno" => Tipo::Cuaderno,
-        "clase" => Tipo::Clase,
-        "reunion" => Tipo::Reunion,
-        _ => Tipo::Chat,
-    }
-}
-
-fn con(t: &pindesk_store::idioma::Catalogo, clave: &str, k: &str, v: &str) -> String {
-    let mut a = fluent_bundle::FluentArgs::new();
-    a.set(k, v.to_string());
-    t.t_args(clave, &a)
 }
 
 impl Nucleo {
@@ -92,24 +80,36 @@ impl Nucleo {
         }
         (chats, carpetas)
     }
-
-    fn ultimo_mensaje(&self, chat: &str) -> Option<String> {
-        let dir = almacen::carpeta(self.ruta(), chat);
-        cuaderno::Cuaderno::leer_de(&dir).ok()?.mensajes.last().map(|m| m.id.clone())
-    }
 }
 
 #[uniffi::export]
 impl Nucleo {
-    /// **Lo que ensena el panel lateral**, filtrado por `consulta`.
-    pub fn panel_del_chat(&self, consulta: String, textos: Arc<CatalogoDeTextos>) -> Vec<SeccionDelPanel> {
+    /// **Lo que ensena el panel lateral** con el chat `chat` abierto,
+    /// filtrado por `consulta`: sus cuadernos, clases y reuniones (los de
+    /// todos en «Mensajes guardados» o sin chat). Dentro de un chat sin
+    /// nada, ninguna seccion (Swift dice `panel-lateral-chat-vacio`).
+    pub fn panel_del_chat(
+        &self,
+        chat: Option<String>,
+        consulta: String,
+        textos: Arc<CatalogoDeTextos>,
+    ) -> Vec<SeccionDelPanel> {
         let t = textos.catalogo();
-        let (chats, carpetas) = self.elementos_del_panel(t);
-        let ve = |x: Tipo| match x {
-            Tipo::Chat | Tipo::Cuaderno => true,
-            Tipo::Clase | Tipo::Reunion => crate::edicion::funcion_se_puede("grabar".into()),
+        let (_, carpetas) = self.elementos_del_panel(t);
+        let ve = |x: Tipo| {
+            pd::en_el_panel(x)
+                && match x {
+                    Tipo::Chat | Tipo::Cuaderno => true,
+                    Tipo::Clase | Tipo::Reunion => crate::edicion::funcion_se_puede("grabar".into()),
+                }
         };
-        let todas = pd::secciones(chats, carpetas, ve);
+        let dentro = chat.filter(|c| {
+            !Indice::leer(self.ruta()).ordenadas().iter().any(|f| &f.id == c && f.es_guardados())
+        });
+        let todas = match &dentro {
+            Some(c) => pd::secciones_de_un_chat(carpetas, c, ve),
+            None => pd::secciones(Vec::new(), carpetas, ve),
+        };
         pd::filtrar(&todas, &consulta)
             .into_iter()
             .map(|s| SeccionDelPanel {
@@ -140,92 +140,13 @@ impl Nucleo {
             })
             .collect()
     }
-
-    /// **Un mensaje del chat `origen` soltado sobre un elemento** del panel
-    /// (`tipo`, `proyecto`, `carpeta`, `nombre`): a otro chat va su copia; a
-    /// un cuaderno de este chat entra tal cual, y al de otro, su copia.
-    /// Devuelve lo que decir.
-    pub fn soltar_mensaje_en_el_panel(
-        &self,
-        origen: String,
-        mensaje: String,
-        tipo: String,
-        proyecto: String,
-        carpeta: Option<String>,
-        nombre: String,
-        textos: Arc<CatalogoDeTextos>,
-    ) -> Result<String, ErrorNucleo> {
-        let t = textos.catalogo();
-        let destino = match &carpeta {
-            Some(c) => Elemento::carpeta(tipo_de(&tipo), &proyecto, c, &nombre, "", 0),
-            None => Elemento::chat(&proyecto, &nombre, "", 0),
-        };
-        let se_mete = self.se_puede_anadir_a_carpeta(origen.clone(), mensaje.clone());
-        Ok(match pd::al_soltar(&destino, true, Some(&origen), se_mete) {
-            Accion::Nada if destino.tipo == Tipo::Chat => con(t, "panel-lateral-ya-esta-aqui", "nombre", &nombre),
-            Accion::Nada => t.t("panel-lateral-no-se-pudo"),
-            Accion::AlChat(p) => {
-                if self.reenviar_mensajes(origen, vec![mensaje], p)? > 0 {
-                    con(t, "panel-lateral-enviado-a", "nombre", &nombre)
-                } else {
-                    t.t("panel-lateral-no-se-pudo")
-                }
-            }
-            Accion::AlCuaderno { carpeta, proyecto, copiar_antes } => {
-                let pieza = if copiar_antes || proyecto != origen {
-                    if self.reenviar_mensajes(origen, vec![mensaje], proyecto.clone())? == 0 {
-                        return Ok(t.t("panel-lateral-no-se-pudo"));
-                    }
-                    match self.ultimo_mensaje(&proyecto) {
-                        Some(id) => id,
-                        None => return Ok(t.t("panel-lateral-no-se-pudo")),
-                    }
-                } else {
-                    mensaje
-                };
-                self.meter_en_el_cuaderno(&proyecto, &carpeta, &pieza, &nombre, t)?
-            }
-        })
-    }
-
-    /// **Ficheros del Finder soltados sobre un elemento** del panel: entran
-    /// en ese chat como adjuntos y, si es un cuaderno, tambien en el.
-    pub fn soltar_ficheros_en_el_panel(
-        &self,
-        rutas: Vec<String>,
-        proyecto: String,
-        carpeta: Option<String>,
-        nombre: String,
-        textos: Arc<CatalogoDeTextos>,
-    ) -> Result<String, ErrorNucleo> {
-        let t = textos.catalogo();
-        let mut ultimo = t.t("panel-lateral-no-se-pudo");
-        for r in rutas {
-            let m = self.adjuntar(proyecto.clone(), r, None)?;
-            ultimo = match &carpeta {
-                Some(c) => self.meter_en_el_cuaderno(&proyecto, c, &m.id, &nombre, t)?,
-                None => con(t, "panel-lateral-enviado-a", "nombre", &nombre),
-            };
-        }
-        Ok(ultimo)
-    }
 }
 
-impl Nucleo {
-    fn meter_en_el_cuaderno(
-        &self,
-        proyecto: &str,
-        carpeta: &str,
-        pieza: &str,
-        nombre: &str,
-        t: &pindesk_store::idioma::Catalogo,
-    ) -> Result<String, ErrorNucleo> {
-        Ok(match self.anadir_a_carpeta(proyecto.into(), carpeta.into(), pieza.into())? {
-            Some(a) if a.ya_estaba => con(t, "carpeta-ya-estaba", "carpeta", nombre),
-            Some(_) => con(t, "carpeta-metido", "carpeta", nombre),
-            None => t.t("panel-lateral-no-se-pudo"),
-        })
-    }
+/// **Las acciones del chat que casan con `consulta`** (por sus rotulos, sin
+/// tildes ni mayusculas; sin nada escrito, todas): sus posiciones.
+#[uniffi::export]
+pub fn acciones_del_panel_que_casan(rotulos: Vec<String>, consulta: String) -> Vec<u32> {
+    pd::acciones_que_casan(&rotulos, &consulta).into_iter().map(|i| i as u32).collect()
 }
 
 #[cfg(test)]
@@ -233,7 +154,7 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn el_panel_ensena_los_chats_y_sus_cuadernos_y_lo_soltado_entra() {
+    fn el_panel_ensena_lo_del_chat_abierto_sin_los_chats() {
         let r = std::env::temp_dir().join(format!("pixpin-panel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
         std::fs::create_dir_all(&r).unwrap();
@@ -242,37 +163,23 @@ mod pruebas {
         let obra = n.crear_chat("Obra".into()).unwrap();
         n.escribir_nota(obra.id.clone(), "planos".into(), None).unwrap();
         let casa = n.crear_chat("Casa".into()).unwrap();
+        n.escribir_nota(casa.id.clone(), "medir la cocina".into(), None).unwrap();
         let cuaderno = n.crear_carpeta_de_paginas(obra.id.clone(), None).unwrap();
-        let nota = n.escribir_nota(casa.id.clone(), "medir la cocina".into(), None).unwrap();
-        let s = n.panel_del_chat(String::new(), t());
-        assert_eq!(s[0].tipo, "chat");
-        assert!(s[0].elementos.iter().any(|e| e.nombre == "Obra"));
+        // Sin chat (o en «Mensajes guardados»): lo de todos, sin los chats.
+        let s = n.panel_del_chat(None, String::new(), t());
+        assert!(s.iter().all(|x| x.tipo != "chat"));
         let cu = s.iter().find(|x| x.tipo == "cuaderno").unwrap();
         assert_eq!(cu.elementos.len(), 1);
         assert_eq!(cu.elementos[0].carpeta.as_deref(), Some(cuaderno.id.as_str()));
-        // La nota de Casa, soltada en el cuaderno de Obra: entra su copia.
-        let dicho = n
-            .soltar_mensaje_en_el_panel(
-                casa.id.clone(),
-                nota.id.clone(),
-                "cuaderno".into(),
-                obra.id.clone(),
-                Some(cuaderno.id.clone()),
-                "Cuaderno".into(),
-                t(),
-            )
-            .unwrap();
-        assert!(dicho.starts_with("Guardado en"), "{dicho}");
-        let c = n.carpeta_de_paginas(obra.id.clone(), cuaderno.id.clone()).unwrap().unwrap();
-        assert_eq!(c.paginas.len(), 1);
-        // Caso negativo: en su propio chat no hace nada.
-        let dicho = n
-            .soltar_mensaje_en_el_panel(casa.id.clone(), nota.id, "chat".into(), casa.id.clone(), None, "Casa".into(), t())
-            .unwrap();
-        assert!(dicho.starts_with("Ya está"), "{dicho}");
-        // Y buscando, solo lo que casa.
-        let s = n.panel_del_chat("obr".into(), t());
-        assert!(s.iter().all(|x| x.elementos.iter().all(|e| e.nombre == "Obra" || e.detalle.contains("Obra"))));
+        // Dentro de Obra, su cuaderno; dentro de Casa, nada.
+        let s = n.panel_del_chat(Some(obra.id.clone()), String::new(), t());
+        assert!(s.iter().any(|x| x.elementos.iter().any(|e| e.proyecto == obra.id)));
+        assert!(n.panel_del_chat(Some(casa.id.clone()), String::new(), t()).is_empty());
+        // Buscando, solo lo que casa; las acciones, por su rotulo.
+        assert!(n.panel_del_chat(None, "zzz".into(), t()).is_empty());
+        let rotulos = vec!["Buscar en el chat".to_string(), "Fotos y archivos".to_string()];
+        assert_eq!(acciones_del_panel_que_casan(rotulos.clone(), "fotos".into()), vec![1]);
+        assert_eq!(acciones_del_panel_que_casan(rotulos, String::new()).len(), 2);
         let _ = std::fs::remove_dir_all(&r);
     }
 }

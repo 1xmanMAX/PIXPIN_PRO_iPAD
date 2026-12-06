@@ -54,6 +54,7 @@ use crate::convertir::rgba;
 use crate::gpu::{Gpu, PlanoGpu, Vista};
 use crate::modelo::{Constructor, Modelo};
 use crate::texto::Textos;
+use pindesk_ui::lista_de_marcos as lm;
 
 /// De que ventana es un evento.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +70,8 @@ pub(crate) enum Ev {
     Subir(i32, i32, u8),
     Doble(i32, i32),
     Rueda(i32, i32, i32),
+    /// Dos dedos en el panel tactil: mover lo que se ve (pixeles, ver [`que_rueda`]).
+    Desplazar(i32, i32, f64, f64),
     Tecla(u32),
     TeclaSoltada(u32),
     Caracter(u32),
@@ -83,14 +86,57 @@ pub(crate) struct Estado {
     pub(crate) eventos: VecDeque<(De, Ev)>,
     /// La barra y su separacion del plano: el plano la arrastra consigo.
     pub(crate) barra: Option<(HWND, i32)>,
+    /// A pantalla completa no se estira por los bordes.
+    pub(crate) pantalla_completa: bool,
 }
 
 thread_local! {
     pub(crate) static ESTADO: RefCell<Estado> = RefCell::new(Estado::default());
 }
 
+/// **Que es un giro de rueda** (19-oct-2026, el usuario: «con dos dedos en
+/// el panel tactil, moverlos debe mover el plano en la direccion de los
+/// dedos, y en el modelo igual, sin acercar; acercar es el pellizco»).
+/// Windows manda el arrastre de dos dedos de un panel tactil de precision
+/// como ruedas con pasos pequenos (no multiplos de 120) y la horizontal
+/// como `WM_MOUSEHWHEEL`; el pellizco, como rueda con Ctrl. Una muesca de
+/// la rueda de un raton (120 justos, sin Ctrl) sigue acercando, como en
+/// AutoCAD.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Rueda {
+    /// Acercar o alejar hacia el cursor (el paso de la rueda, + acerca).
+    Acercar(i32),
+    /// Mover lo que se ve (pixeles de pantalla; lo de dentro sigue a los dedos).
+    Mover(f64, f64),
+}
+
+/// Tras un paso del panel tactil, cuanto se siguen tomando por suyos los que
+/// lleguen (alguno puede venir de 120 justos).
+const TACTIL_MS: u64 = pindesk_ui::rueda_del_visor::RACHA_MS as u64;
+
+thread_local! {
+    static TACTIL_HASTA: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Ver [`Rueda`]: la regla de los visores de planos y de puntos
+/// (`pindesk_ui::rueda_del_visor`). `reciente`: llego un paso del panel
+/// tactil hace nada.
+pub(crate) fn que_rueda(delta: i32, horizontal: bool, ctrl: bool, reciente: bool) -> Rueda {
+    use pindesk_ui::rueda_del_visor::{Gesto, gesto};
+    match gesto(delta, horizontal, ctrl, false, reciente) {
+        Gesto::Acercar(d) => Rueda::Acercar(d),
+        Gesto::Mover(dx, dy) => Rueda::Mover(dx, dy),
+    }
+}
+
+/// Lo que llega a las ventanas va a la cola del hilo. Con `try_with`: al
+/// acabar el hilo del plano, Windows aun puede mandar algun mensaje a sus
+/// ventanas cuando las variables del hilo ya se destruyeron, y `with`
+/// tiraba PinDesk entero («cannot access a Thread Local Storage value
+/// during or after destruction», hilo plano-cad, 0.25.6). Entonces se
+/// ignora: ya no hay bucle que lo lea.
 fn apuntar(de: De, e: Ev) {
-    ESTADO.with(|s| s.borrow_mut().eventos.push_back((de, e)));
+    let _ = ESTADO.try_with(|s| s.borrow_mut().eventos.push_back((de, e)));
 }
 
 /// Pone la barra junto al plano. Se llama tambien mientras Windows arrastra
@@ -98,7 +144,7 @@ fn apuntar(de: De, e: Ev) {
 /// No cambia el orden Z: subirla cada vez subia tambien el plano por
 /// encima del recorte de una captura.
 pub(crate) fn seguir_barra(plano: HWND) {
-    let Some((barra, sep)) = ESTADO.with(|s| s.borrow().barra) else {
+    let Some((barra, sep)) = ESTADO.try_with(|s| s.borrow().barra).ok().flatten() else {
         return;
     };
     // SAFETY: ventanas propias; estructuras locales.
@@ -162,6 +208,14 @@ unsafe extern "system" fn procedimiento_barra(
 unsafe fn procedimiento(de: De, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_NCCALCSIZE if wp.0 != 0 && de == De::Plano => return LRESULT(0),
+        WM_NCHITTEST
+            if de == De::Plano
+                && ESTADO
+                    .try_with(|s| s.borrow().pantalla_completa)
+                    .unwrap_or(false) =>
+        {
+            return LRESULT(HTCLIENT as isize);
+        }
         WM_NCHITTEST if de == De::Plano => {
             let (sx, sy) = xy(lp);
             let mut p = POINT { x: sx, y: sy };
@@ -212,6 +266,10 @@ unsafe fn procedimiento(de: De, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             let _ = unsafe { TrackMouseEvent(&mut t) };
             return LRESULT(0);
         }
+        // Para las pruebas (`PINDESK_PRUEBA_RATON_QUIETO`): un raton de
+        // mentira (PostMessage) no deja el plano ni la barra al instante, asi
+        // se puede fotografiar el globo de un boton.
+        WM_MOUSELEAVE if std::env::var_os("PINDESK_PRUEBA_RATON_QUIETO").is_some() => {}
         WM_MOUSELEAVE => apuntar(de, Ev::Salir),
         WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN => {
             let (x, y) = xy(lp);
@@ -260,15 +318,29 @@ unsafe fn procedimiento(de: De, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             apuntar(de, Ev::Doble(x, y));
             return LRESULT(0);
         }
-        WM_MOUSEWHEEL => {
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             let (sx, sy) = xy(lp);
             let mut p = POINT { x: sx, y: sy };
             // SAFETY: ventana propia; punto local.
             let _ = unsafe { ScreenToClient(hwnd, &mut p) };
-            apuntar(
-                de,
-                Ev::Rueda(p.x, p.y, ((wp.0 >> 16) & 0xffff) as i16 as i32),
-            );
+            let delta = ((wp.0 >> 16) & 0xffff) as i16 as i32;
+            // Ctrl en el estado de las teclas que trae el mensaje (el
+            // pellizco del panel tactil lo pone) o pulsada de verdad.
+            // SAFETY: lee el estado de la tecla Ctrl.
+            let ctrl = wp.0 & 0x0008 != 0 || unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+            let ahora = Instant::now();
+            let reciente = TACTIL_HASTA
+                .try_with(|t| t.get().is_some_and(|h| ahora < h))
+                .unwrap_or(false);
+            let ev = match que_rueda(delta, msg == WM_MOUSEHWHEEL, ctrl, reciente) {
+                Rueda::Acercar(d) => Ev::Rueda(p.x, p.y, d),
+                Rueda::Mover(dx, dy) => {
+                    let _ = TACTIL_HASTA
+                        .try_with(|t| t.set(Some(ahora + Duration::from_millis(TACTIL_MS))));
+                    Ev::Desplazar(p.x, p.y, dx, dy)
+                }
+            };
+            apuntar(de, ev);
             return LRESULT(0);
         }
         WM_KEYDOWN => {
@@ -530,7 +602,112 @@ impl Camara {
     }
 }
 
-pub use crate::enganche::{Enganches, medida, sufijo};
+// ------------------------------------------------------------------ enganche
+
+/// Los puntos donde se engancha la cota: los vertices de lo dibujado y los
+/// centros y extremos de los circulos y arcos. Ordenados por celda para
+/// buscar solo cerca del cursor.
+pub struct Enganches {
+    celda: f64,
+    claves: Vec<(u64, [f32; 2])>,
+}
+
+fn clave(x: f64, y: f64, celda: f64) -> u64 {
+    let cx = ((x / celda).floor() as i64 + (1 << 30)) as u64 & 0xffff_ffff;
+    let cy = ((y / celda).floor() as i64 + (1 << 30)) as u64 & 0xffff_ffff;
+    cx << 32 | cy
+}
+
+impl Enganches {
+    pub fn de(m: &Modelo) -> Enganches {
+        let lado = ((m.caja[2] - m.caja[0]).max(m.caja[3] - m.caja[1]) as f64).max(1e-6);
+        let celda = lado / 256.0;
+        let mut puntos: Vec<[f32; 2]> = m.vertices.iter().map(|v| [v.x, v.y]).collect();
+        for a in &m.arcos {
+            puntos.push(a.centro);
+            // Menos que una vuelta entera (con su margen de redondeo).
+            if a.barrido < std::f32::consts::TAU - 0.003 {
+                for ang in [a.inicio, a.inicio + a.barrido] {
+                    puntos.push([
+                        a.centro[0] + a.radio * ang.cos(),
+                        a.centro[1] + a.radio * ang.sin(),
+                    ]);
+                }
+            } else {
+                for k in 0..4 {
+                    let ang = k as f32 * std::f32::consts::FRAC_PI_2;
+                    puntos.push([
+                        a.centro[0] + a.radio * ang.cos(),
+                        a.centro[1] + a.radio * ang.sin(),
+                    ]);
+                }
+            }
+        }
+        let mut claves: Vec<(u64, [f32; 2])> = puntos
+            .into_iter()
+            .map(|p| (clave(p[0] as f64, p[1] as f64, celda), p))
+            .collect();
+        claves.sort_unstable_by_key(|c| c.0);
+        claves.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+        Enganches { celda, claves }
+    }
+
+    /// El punto mas cercano a `p` a menos de `radio` (unidades del plano).
+    pub fn cerca(&self, p: [f64; 2], radio: f64) -> Option<[f64; 2]> {
+        let n = (radio / self.celda).ceil() as i64;
+        if n > 8 {
+            return None; // muy de lejos: no vale la pena
+        }
+        let (cx, cy) = (
+            (p[0] / self.celda).floor() as i64,
+            (p[1] / self.celda).floor() as i64,
+        );
+        let mut mejor: Option<([f64; 2], f64)> = None;
+        for i in cx - n..=cx + n {
+            for j in cy - n..=cy + n {
+                let k = ((i + (1 << 30)) as u64 & 0xffff_ffff) << 32
+                    | ((j + (1 << 30)) as u64 & 0xffff_ffff);
+                let desde = self.claves.partition_point(|c| c.0 < k);
+                for (kk, q) in &self.claves[desde..] {
+                    if *kk != k {
+                        break;
+                    }
+                    let d = (q[0] as f64 - p[0]).hypot(q[1] as f64 - p[1]);
+                    if d <= radio && mejor.is_none_or(|(_, m)| d < m) {
+                        mejor = Some(([q[0] as f64, q[1] as f64], d));
+                    }
+                }
+            }
+        }
+        mejor.map(|(q, _)| q)
+    }
+}
+
+/// Las unidades del plano para escribir una medida.
+pub fn sufijo(unidades: u32) -> &'static str {
+    match unidades {
+        1 => " in",
+        2 => " ft",
+        4 => " mm",
+        5 => " cm",
+        6 => " m",
+        7 => " km",
+        14 => " dm",
+        _ => "",
+    }
+}
+
+/// Una medida con sus decimales justos y su unidad.
+pub fn medida(d: f64, unidades: u32) -> String {
+    let dec = if d >= 1000.0 {
+        1
+    } else if d >= 100.0 {
+        2
+    } else {
+        3
+    };
+    format!("{:.*}{}", dec, d, sufijo(unidades))
+}
 
 // ------------------------------------------------------------------ pintar
 
@@ -595,21 +772,180 @@ pub struct EnLinea {
     pub cambiar: Box<dyn Fn()>,
 }
 const BOTON: f64 = 40.0;
+/// Las medidas del asa, el nombre y el recuadro del tipo: las del lector.
+const ASA: f64 = 22.0;
+const NOMBRE_MAX: f64 = 260.0;
+const TAM_NOMBRE: f64 = 13.0;
+const CUADRO: f64 = 24.0;
+const CUADRO_AIRE: f64 = 7.0;
+/// El icono de cada boton: 20 px, como en la barra del lector.
+const ICONO: f64 = 20.0;
 
-/// Lo que mide la barra con `n` botones (el asa cuenta como uno).
-pub(crate) fn ancho_barra(e: f64, n: usize) -> f64 {
-    (4.0 + 18.0 + (2.0 + BOTON) * (n.max(1) - 1) as f64 + 4.0) * e
+/// **El tipo de archivo** para el recuadro de la barra: el rotulo (la
+/// extension), el color de su familia y si la letra va oscura. Lo pone la
+/// app, que tiene la tabla de colores del chat (asi el DWG sale como en los
+/// demas pines).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TipoDeArchivo {
+    pub rotulo: String,
+    pub fondo: [u8; 3],
+    pub tinta_oscura: bool,
 }
 
-/// Donde cae cada boton de la barra (x desde, x hasta); el primero es el asa.
-pub(crate) fn botones_barra(e: f64, n: usize) -> Vec<(f64, f64)> {
-    let x0 = 4.0 * e;
-    let mut v = vec![(x0, x0 + 18.0 * e)];
-    for _ in 1..n {
-        let a = v[v.len() - 1].1 + 2.0 * e;
-        v.push((a, a + BOTON * e));
+/// Lo que la barra escribe a la izquierda: el nombre del archivo y su tipo,
+/// con lo que ocupa (medido una vez al abrir: la barra no cambia de ancho).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Cabecera {
+    pub(crate) nombre: String,
+    pub(crate) tipo: Option<TipoDeArchivo>,
+    ancho: f64,
+}
+
+impl Cabecera {
+    pub(crate) fn nueva(
+        textos: &mut Textos,
+        nombre: &str,
+        tipo: Option<TipoDeArchivo>,
+        e: f64,
+    ) -> Cabecera {
+        let tipo = tipo.filter(|t| !t.rotulo.is_empty());
+        let cuadro = if tipo.is_some() {
+            (CUADRO + CUADRO_AIRE) * e
+        } else {
+            0.0
+        };
+        let texto = if nombre.is_empty() {
+            0.0
+        } else {
+            textos
+                .medir_pantalla(nombre, TAM_NOMBRE * e)
+                .min(NOMBRE_MAX * e)
+        };
+        let ancho = if cuadro + texto == 0.0 {
+            0.0
+        } else {
+            cuadro + texto + 16.0 * e
+        };
+        Cabecera {
+            nombre: nombre.to_string(),
+            tipo,
+            ancho,
+        }
+    }
+}
+
+/// Lo que mide la barra con estos `botones`.
+pub(crate) fn ancho_barra(e: f64, botones: &[&str], cab: &Cabecera) -> f64 {
+    botones_barra(e, botones, cab).last().map_or(0.0, |b| b.1) + 4.0 * e
+}
+
+/// Donde cae cada boton de la barra (x desde, x hasta); el primero es el
+/// asa. El nombre mide lo que su texto (o nada si no hay), y el grupo de la
+/// derecha (desde el tema o pantalla completa) va un poco apartado.
+pub(crate) fn botones_barra(e: f64, botones: &[&str], cab: &Cabecera) -> Vec<(f64, f64)> {
+    let derecha = botones
+        .iter()
+        .position(|b| matches!(*b, "tema" | "pantalla"));
+    let mut v = Vec::with_capacity(botones.len());
+    let mut x = 4.0 * e;
+    for (i, b) in botones.iter().enumerate() {
+        if Some(i) == derecha {
+            x += 6.0 * e;
+        }
+        let ancho = match *b {
+            "asa" => ASA * e,
+            "nombre" => cab.ancho,
+            _ => BOTON * e,
+        };
+        v.push((x, x + ancho));
+        if ancho > 0.0 {
+            x += ancho + 2.0 * e;
+        }
     }
     v
+}
+
+/// **Pantalla completa, o de vuelta a pin** (como los demas visores): en el
+/// monitor de la ventana, entero; `antes` guarda donde estaba.
+pub(crate) fn alternar_pantalla_completa(hwnd: HWND, antes: &mut Option<RECT>) {
+    // SAFETY: ventana propia; estructuras locales.
+    unsafe {
+        if let Some(r) = antes.take() {
+            ESTADO.with(|s| s.borrow_mut().pantalla_completa = false);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        } else {
+            let mut r = RECT::default();
+            let _ = GetWindowRect(hwnd, &mut r);
+            let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            let _ = GetMonitorInfoW(mon, &mut info);
+            let m = info.rcMonitor;
+            *antes = Some(r);
+            ESTADO.with(|s| s.borrow_mut().pantalla_completa = true);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                m.left,
+                m.top,
+                m.right - m.left,
+                m.bottom - m.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+        // Las teclas (Esc, F11) siguen siendo del plano.
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+/// **Lo que pide una tecla** sobre la pantalla completa, como en los demas
+/// visores: F11 alterna y Esc sale de ella (si no lo esta, Esc sigue con lo
+/// suyo: dejar la medida, cerrar...).
+pub(crate) fn tecla_de_pantalla_completa(vk: u32, pantalla_completa: bool) -> bool {
+    vk == 0x7A || (vk == 0x1B && pantalla_completa)
+}
+
+/// Un rectangulo de esquinas redondas (radio `r`), en abanico desde el centro.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn redondeado_en(
+    c: &mut Constructor,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    r: f64,
+    color: u32,
+    capa: f64,
+) {
+    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+    let mut borde = Vec::with_capacity(28);
+    for (cx, cy, a0) in [
+        (x1 - r, y0 + r, -90.0f64),
+        (x1 - r, y1 - r, 0.0),
+        (x0 + r, y1 - r, 90.0),
+        (x0 + r, y0 + r, 180.0),
+    ] {
+        for k in 0..=6 {
+            let a = (a0 + k as f64 * 15.0).to_radians();
+            borde.push([cx + r * a.cos(), cy + r * a.sin()]);
+        }
+    }
+    let centro = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let mut tri = Vec::with_capacity(borde.len() * 3);
+    for k in 0..borde.len() {
+        tri.extend_from_slice(&[centro, borde[k], borde[(k + 1) % borde.len()]]);
+    }
+    c.triangulos(&tri, color, Some(capa));
 }
 
 /// Lo que va encima se dibuja despues: el modelo ordena por tamano (mayor
@@ -673,29 +1009,35 @@ pub(crate) fn raya_en(
     );
 }
 
-/// La barra: `botones` por nombre (el primero, el asa) y cuales estan
-/// activos (en azul): acotar mientras se mide, el pin si el plano esta
-/// siempre encima de las demas ventanas.
-pub(crate) fn barra(
-    e: f64,
-    botones: &[&str],
-    encima: Option<usize>,
-    claro: bool,
-    activos: &[bool],
-) -> Modelo {
-    barra_con_avisos(e, botones, encima, claro, activos, &[])
+/// Como esta la barra ahora: el boton bajo el raton, el tema, si se ve a
+/// pantalla completa, cuales estan activos (en azul: acotar mientras se
+/// mide, el pin si esta siempre encima) y cuales en ambar (el «Aa» cuando
+/// el plano pide letras que no estan, como en Android), por posicion.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Aspecto<'a> {
+    pub(crate) encima: Option<usize>,
+    pub(crate) claro: bool,
+    pub(crate) pantalla_completa: bool,
+    pub(crate) activos: &'a [bool],
+    pub(crate) avisos: &'a [bool],
 }
 
-/// Como [`barra`], y los botones de `avisos` en ambar (el «Aa» cuando el
-/// plano pide letras que no estan, como en Android).
-pub(crate) fn barra_con_avisos(
+/// La barra: `botones` por nombre (el primero, el asa), la cabecera (nombre
+/// y tipo) y como esta ([`Aspecto`]).
+pub(crate) fn barra(
+    textos: &mut Textos,
     e: f64,
     botones: &[&str],
-    encima: Option<usize>,
-    claro: bool,
-    activos: &[bool],
-    avisos: &[bool],
+    cab: &Cabecera,
+    a: Aspecto,
 ) -> Modelo {
+    let Aspecto {
+        encima,
+        claro,
+        pantalla_completa,
+        activos,
+        avisos,
+    } = a;
     let mut c = Constructor::nuevo();
     let (fondo, tinta, hover, tenue) = if claro {
         (
@@ -708,34 +1050,39 @@ pub(crate) fn barra_con_avisos(
         (
             rgba(0x1E, 0x1E, 0x20),
             rgba(0xF5, 0xF5, 0xF7),
-            0x24ffffffu32,
+            0x1FFF_FFFFu32,
             rgba(0xC7, 0xC7, 0xCC),
         )
     };
-    let (w, h) = (ancho_barra(e, botones.len()), ALTO_BARRA * e);
+    let (w, h) = (ancho_barra(e, botones, cab), ALTO_BARRA * e);
     rect_en(&mut c, 0.0, 0.0, w, h, fondo, CAPA_FONDO);
-    let b = botones_barra(e, botones.len());
+    let b = botones_barra(e, botones, cab);
     let y0 = (h - BOTON * e) / 2.0;
     let azul = rgba(0x00, 0x60, 0xDF);
     for (i, (x0, x1)) in b.iter().enumerate() {
+        if x1 <= x0 {
+            continue;
+        }
         let activo = activos.get(i).copied().unwrap_or(false);
         if activo {
-            rect_en(
+            redondeado_en(
                 &mut c,
                 *x0,
                 y0,
                 *x1,
                 y0 + BOTON * e,
+                8.0 * e,
                 azul,
                 CAPA_RAYAS * 10.0,
             );
-        } else if encima == Some(i) && i > 0 {
-            rect_en(
+        } else if encima == Some(i) && botones[i] != "asa" {
+            redondeado_en(
                 &mut c,
                 *x0,
                 y0,
                 *x1,
                 y0 + BOTON * e,
+                8.0 * e,
                 hover,
                 CAPA_RAYAS * 10.0,
             );
@@ -753,244 +1100,58 @@ pub(crate) fn barra_con_avisos(
         } else {
             tinta
         };
-        match botones[i] {
-            "letras" => {
-                // «Aa»: una A grande y una a pequeña, de rayas.
-                let p = |x: f64, y: f64| [cx + x * e, cy + y * e];
-                raya(&mut c, p(-10.0, 7.0), p(-5.0, -7.0), 1.6 * e, col);
-                raya(&mut c, p(-5.0, -7.0), p(0.0, 7.0), 1.6 * e, col);
-                raya(&mut c, p(-8.0, 2.5), p(-2.0, 2.5), 1.4 * e, col);
-                let anillo: Vec<[f64; 2]> = (0..=24)
-                    .map(|k| {
-                        let a = k as f64 / 24.0 * std::f64::consts::TAU;
-                        p(5.5 + 3.4 * a.cos(), 3.6 + 3.4 * a.sin())
-                    })
-                    .collect();
-                for v in anillo.windows(2) {
-                    raya(&mut c, v[0], v[1], 1.4 * e, col);
-                }
-                raya(&mut c, p(8.9, -0.5), p(8.9, 7.0), 1.4 * e, col);
-            }
-            "asa" => {
-                // Seis puntos: de aqui se arrastra la ventana.
-                for (dx, dy) in [
-                    (-3.0, -6.0),
-                    (3.0, -6.0),
-                    (-3.0, 0.0),
-                    (3.0, 0.0),
-                    (-3.0, 6.0),
-                    (3.0, 6.0),
-                ] {
-                    let (px, py) = (cx + dx * e, cy + dy * e);
-                    rect(
-                        &mut c,
-                        px - 1.2 * e,
-                        py - 1.2 * e,
-                        px + 1.2 * e,
-                        py + 1.2 * e,
-                        tenue,
-                    );
-                }
-            }
-            "tema" => {
-                let circ: Vec<[f64; 2]> = (0..=40)
-                    .map(|k| {
-                        let a = k as f64 / 40.0 * std::f64::consts::TAU;
-                        [cx + r * a.cos(), cy + r * a.sin()]
-                    })
-                    .collect();
-                for v in circ.windows(2) {
-                    raya(&mut c, v[0], v[1], 1.6 * e, col);
-                }
-                let mut tri = Vec::new();
-                for k in 0..20 {
-                    let a0 = -std::f64::consts::FRAC_PI_2 + k as f64 / 20.0 * std::f64::consts::PI;
-                    let a1 =
-                        -std::f64::consts::FRAC_PI_2 + (k + 1) as f64 / 20.0 * std::f64::consts::PI;
-                    tri.extend_from_slice(&[
-                        [cx, cy],
-                        [cx + r * a0.cos(), cy + r * a0.sin()],
-                        [cx + r * a1.cos(), cy + r * a1.sin()],
-                    ]);
-                }
-                c.triangulos(&tri, col, Some(CAPA_RAYAS));
-            }
-            "fijar" => {
-                // Una chincheta inclinada: cabeza, cuerpo, ala y aguja.
-                let (ux, uy) = (
-                    std::f64::consts::FRAC_1_SQRT_2,
-                    -std::f64::consts::FRAC_1_SQRT_2,
+        if botones[i] == "nombre" {
+            // El recuadro del tipo (su color, la extension dentro) y el
+            // nombre, como en la barra del lector.
+            let mut x = x0 + 8.0 * e;
+            if let Some(t) = &cab.tipo {
+                let lado = CUADRO * e;
+                let (bx, by) = (x, (h - lado) / 2.0);
+                redondeado_en(
+                    &mut c,
+                    bx,
+                    by,
+                    bx + lado,
+                    by + lado,
+                    5.0 * e,
+                    rgba(t.fondo[0], t.fondo[1], t.fondo[2]),
+                    CAPA_RAYAS,
                 );
-                let (nx, ny) = (-uy, ux);
-                // El eje va de arriba-derecha (cabeza) a abajo-izquierda (punta).
-                let q =
-                    |t: f64, s: f64| [cx - ux * t * e + nx * s * e, cy - uy * t * e + ny * s * e];
-                // Cabeza redonda, cuerpo, ala ancha y la aguja.
-                let cab: Vec<[f64; 2]> = (0..=24)
-                    .map(|k| {
-                        let a = k as f64 / 24.0 * std::f64::consts::TAU;
-                        let m = q(-8.0, 0.0);
-                        [m[0] + 4.2 * e * a.cos(), m[1] + 4.2 * e * a.sin()]
-                    })
-                    .collect();
-                let centro_cab = q(-8.0, 0.0);
-                let mut tri = Vec::new();
-                for v in cab.windows(2) {
-                    tri.extend_from_slice(&[centro_cab, v[0], v[1]]);
-                }
-                let cuerpo = [q(-8.0, -3.0), q(-8.0, 3.0), q(-1.5, 2.2), q(-1.5, -2.2)];
-                tri.extend_from_slice(&[
-                    cuerpo[0], cuerpo[1], cuerpo[2], cuerpo[0], cuerpo[2], cuerpo[3],
-                ]);
-                let ala = [q(-1.5, -5.5), q(-1.5, 5.5), q(1.0, 5.5), q(1.0, -5.5)];
-                tri.extend_from_slice(&[ala[0], ala[1], ala[2], ala[0], ala[2], ala[3]]);
-                c.triangulos(&tri, col, Some(CAPA_RAYAS));
-                raya(&mut c, q(1.0, 0.0), q(9.5, 0.0), 1.6 * e, col);
-            }
-            "corte" => {
-                // Un cubo en perspectiva con un plano que lo corta.
-                let p = |x: f64, y: f64| [cx + x * e, cy + y * e];
-                for (a, b2) in [
-                    ((-7.0, -3.0), (2.0, -3.0)),
-                    ((2.0, -3.0), (2.0, 8.0)),
-                    ((2.0, 8.0), (-7.0, 8.0)),
-                    ((-7.0, 8.0), (-7.0, -3.0)),
-                    ((-7.0, -3.0), (-2.0, -8.0)),
-                    ((2.0, -3.0), (7.0, -8.0)),
-                    ((-2.0, -8.0), (7.0, -8.0)),
-                    ((7.0, -8.0), (7.0, 3.0)),
-                    ((2.0, 8.0), (7.0, 3.0)),
-                ] {
-                    raya(&mut c, p(a.0, a.1), p(b2.0, b2.1), 1.4 * e, col);
-                }
-                let corte = [p(-10.0, 3.0), p(5.0, 3.0), p(10.0, -2.0), p(-5.0, -2.0)];
-                c.triangulos(
-                    &[corte[0], corte[1], corte[2], corte[0], corte[2], corte[3]],
-                    (col & 0x00ff_ffff) | 0x7000_0000,
-                    Some(CAPA_RAYAS),
-                );
-            }
-            "anotar" => {
-                // Un lapiz en diagonal, con su punta.
-                let (ux, uy) = (
-                    std::f64::consts::FRAC_1_SQRT_2,
-                    -std::f64::consts::FRAC_1_SQRT_2,
-                );
-                let (nx, ny) = (-uy, ux);
-                let q = |t: f64, s2: f64| {
-                    [cx + ux * t * e + nx * s2 * e, cy + uy * t * e + ny * s2 * e]
+                let letra = if t.tinta_oscura {
+                    rgba(0x3a, 0x2b, 0x00)
+                } else {
+                    rgba(255, 255, 255)
                 };
-                let cuerpo = [q(-4.0, -2.6), q(-4.0, 2.6), q(9.0, 2.6), q(9.0, -2.6)];
-                for k in 0..4 {
-                    raya(&mut c, cuerpo[k], cuerpo[(k + 1) % 4], 1.5 * e, col);
+                // La letra mas grande que deja la extension dentro, con un margen.
+                let mut tam = 9.5 * e;
+                let mut ancho = textos.medir_pantalla(&t.rotulo, tam);
+                let cabe = lado - 4.0 * e;
+                if ancho > cabe && ancho > 0.0 {
+                    tam *= cabe / ancho;
+                    ancho = textos.medir_pantalla(&t.rotulo, tam);
                 }
-                raya(&mut c, q(-4.0, -2.6), q(-9.0, 0.0), 1.5 * e, col);
-                raya(&mut c, q(-4.0, 2.6), q(-9.0, 0.0), 1.5 * e, col);
-                raya(&mut c, q(6.0, -2.6), q(6.0, 2.6), 1.3 * e, col);
+                textos.en_pantalla(
+                    &mut c,
+                    &t.rotulo,
+                    bx + (lado - ancho) / 2.0,
+                    by + lado / 2.0 + 0.36 * tam,
+                    tam,
+                    letra,
+                    bx + lado,
+                );
+                x += (CUADRO + CUADRO_AIRE) * e;
             }
-            "marcos" => {
-                // Un recuadro a trazos con las marcas de corte en las esquinas.
-                let (x0, y0, x1, y1) = (cx - 8.0 * e, cy - 6.0 * e, cx + 8.0 * e, cy + 6.0 * e);
-                for (a, b2) in [
-                    ([x0, y0], [x1, y0]),
-                    ([x1, y0], [x1, y1]),
-                    ([x1, y1], [x0, y1]),
-                    ([x0, y1], [x0, y0]),
-                ] {
-                    let l = (b2[0] - a[0]).hypot(b2[1] - a[1]);
-                    let n = (l / (3.0 * e)).floor().max(1.0) as usize;
-                    for k in (0..n).step_by(2) {
-                        let t0 = k as f64 / n as f64;
-                        let t1 = ((k + 1) as f64 / n as f64).min(1.0);
-                        raya(
-                            &mut c,
-                            [a[0] + (b2[0] - a[0]) * t0, a[1] + (b2[1] - a[1]) * t0],
-                            [a[0] + (b2[0] - a[0]) * t1, a[1] + (b2[1] - a[1]) * t1],
-                            1.5 * e,
-                            col,
-                        );
-                    }
-                }
-                for (px, py, dx, dy) in [
-                    (x0, y0, -1.0, -1.0),
-                    (x1, y0, 1.0, -1.0),
-                    (x1, y1, 1.0, 1.0),
-                    (x0, y1, -1.0, 1.0),
-                ] {
-                    raya(
-                        &mut c,
-                        [px + dx * 1.5 * e, py],
-                        [px + dx * 4.0 * e, py],
-                        1.4 * e,
-                        col,
-                    );
-                    raya(
-                        &mut c,
-                        [px, py + dy * 1.5 * e],
-                        [px, py + dy * 4.0 * e],
-                        1.4 * e,
-                        col,
-                    );
-                }
-            }
-            "capas" => {
-                // Una lista: tres rayas con su casilla delante.
-                for k in -1..=1 {
-                    let y = cy + k as f64 * 5.5 * e;
-                    c.triangulos(
-                        &[
-                            [cx - 9.0 * e, y - 1.8 * e],
-                            [cx - 5.4 * e, y - 1.8 * e],
-                            [cx - 5.4 * e, y + 1.8 * e],
-                            [cx - 9.0 * e, y - 1.8 * e],
-                            [cx - 5.4 * e, y + 1.8 * e],
-                            [cx - 9.0 * e, y + 1.8 * e],
-                        ],
-                        col,
-                        Some(CAPA_RAYAS),
-                    );
-                    raya(&mut c, [cx - 2.5 * e, y], [cx + 9.0 * e, y], 1.6 * e, col);
-                }
-            }
-            "aristas" | "tres" => {
-                // Un cubo de rayas.
-                let p = |x: f64, y: f64| [cx + x * e, cy + y * e];
-                for (a, b2) in [
-                    ((-7.0, -3.0), (3.0, -3.0)),
-                    ((3.0, -3.0), (3.0, 8.0)),
-                    ((3.0, 8.0), (-7.0, 8.0)),
-                    ((-7.0, 8.0), (-7.0, -3.0)),
-                    ((-7.0, -3.0), (-3.0, -8.0)),
-                    ((3.0, -3.0), (7.0, -8.0)),
-                    ((-3.0, -8.0), (7.0, -8.0)),
-                    ((7.0, -8.0), (7.0, 3.0)),
-                    ((3.0, 8.0), (7.0, 3.0)),
-                ] {
-                    raya(&mut c, p(a.0, a.1), p(b2.0, b2.1), 1.6 * e, col);
-                }
-            }
-            _ => {
-                // Una regla en diagonal con sus marcas.
-                let (a, bb) = ([cx - 9.0 * e, cy + 5.0 * e], [cx + 9.0 * e, cy - 5.0 * e]);
-                let (dx, dy) = ((bb[0] - a[0]) / 1.0, (bb[1] - a[1]) / 1.0);
-                let l = dx.hypot(dy);
-                let (ux, uy) = (dx / l, dy / l);
-                let (nx, ny) = (-uy, ux);
-                let ancho = 4.5 * e;
-                let p = |t: f64, s: f64| [a[0] + ux * t + nx * s, a[1] + uy * t + ny * s];
-                for (t0, t1, s0, s1) in [
-                    (0.0, l, -ancho, -ancho),
-                    (0.0, l, ancho, ancho),
-                    (0.0, 0.0, -ancho, ancho),
-                    (l, l, -ancho, ancho),
-                ] {
-                    raya(&mut c, p(t0, s0), p(t1, s1), 1.5 * e, col);
-                }
-                for k in 1..5 {
-                    let t = l * k as f64 / 5.0;
-                    let largo = if k % 2 == 0 { ancho * 0.9 } else { ancho * 0.4 };
-                    raya(&mut c, p(t, -ancho), p(t, -ancho + largo), 1.3 * e, col);
-                }
+            if !cab.nombre.is_empty() {
+                let tam = TAM_NOMBRE * e;
+                textos.en_pantalla(
+                    &mut c,
+                    &cab.nombre,
+                    x,
+                    h / 2.0 + 0.36 * tam,
+                    tam,
+                    tinta,
+                    x1 - 8.0 * e,
+                );
             }
         } else if let Some(icono) = crate::iconos::de_boton(
             if botones[i] == "nube" && aviso {
@@ -1352,11 +1513,440 @@ pub(crate) fn globo_izquierda(
     c.terminar()
 }
 
+/// El globo de los botones de la barra, que es su propia ventana: lo
+/// ensena la app (`globo_pista` de PinDesk) con el texto y la caja del
+/// boton en pixeles de la pantalla `[x, y, ancho, alto]` y la escala; con
+/// el texto vacio, lo esconde.
+pub type Globo = Box<dyn Fn(&str, [i32; 4], f64)>;
+
+/// **El globo del boton `i` de la barra**: lo pide a la app (o lo esconde si
+/// no hay boton o la barra no se ve). `hbarra`, la ventana de la barra;
+/// `cajas`, lo de [`botones_barra`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn globo_de_la_barra(
+    globo: Option<&Globo>,
+    hbarra: HWND,
+    visible: bool,
+    boton: Option<usize>,
+    botones: &[&str],
+    cajas: &[(f64, f64)],
+    nombres: &NombresDeBotones,
+    e: f64,
+) {
+    let Some(f) = globo else { return };
+    let texto = boton
+        .filter(|_| visible)
+        .and_then(|i| Some((i, nombres.globo(botones.get(i)?)?)));
+    let Some((i, texto)) = texto else {
+        f("", [0; 4], e);
+        return;
+    };
+    let mut r = RECT::default();
+    // SAFETY: ventana propia; estructura local.
+    let _ = unsafe { GetWindowRect(hbarra, &mut r) };
+    let (x0, x1) = cajas[i];
+    f(
+        &texto,
+        [
+            r.left + x0.round() as i32,
+            r.top,
+            (x1 - x0).round().max(1.0) as i32,
+            r.bottom - r.top,
+        ],
+        e,
+    );
+}
+
+// ------------------------------------------------- las fichas de los marcos
+
+/// Lo que mide una ficha de los marcos y el aire entre dos.
+const FICHA: f64 = 28.0;
+const FICHA_AIRE: f64 = 6.0;
+
+/// **Las fichas de los marcos** (19-oct-2026, el usuario: «los numeritos de
+/// abajo, que al hacer clic me lleven directo a los marcos»): con el modo
+/// de los marcos puesto, una por marco abajo a la izquierda, en su orden,
+/// como en los documentos (`marcos_doc::Marcos::fichas` de PinDesk): 28 px,
+/// 6 de aire, a 12 del borde izquierdo y centradas a ~30 del de abajo. Las
+/// mismas en el plano y en el modelo 3D. `[x0, y0, x1, y1]` de la ventana.
+pub(crate) fn fichas_de_marcos(n: usize, h: u32, e: f64) -> Vec<[f64; 4]> {
+    let lado = FICHA * e;
+    let y = h as f64 - 34.0 * e - lado / 2.0 + 4.0 * e;
+    (0..n)
+        .map(|i| {
+            let x = 12.0 * e + i as f64 * (lado + FICHA_AIRE * e);
+            [x, y, x + lado, y + lado]
+        })
+        .collect()
+}
+
+/// La ficha bajo (x, y): el marco (desde cero) al que ir.
+pub(crate) fn ficha_en(n: usize, h: u32, e: f64, x: i32, y: i32) -> Option<usize> {
+    let (x, y) = (x as f64, y as f64);
+    fichas_de_marcos(n, h, e)
+        .iter()
+        .position(|c| x >= c[0] && x < c[2] && y >= c[1] && y < c[3])
+}
+
+/// Pinta las fichas (azul `#0078D4`, esquinas de 6 y el numero blanco de
+/// 13 px) y, a su derecha, la pista en su pastilla oscura, como los
+/// documentos.
+pub(crate) fn pintar_fichas_y_pista(
+    c: &mut Constructor,
+    textos: &mut Textos,
+    n: usize,
+    h: u32,
+    e: f64,
+    pista: &str,
+) {
+    let fichas = fichas_de_marcos(n, h, e);
+    pintar_fichas(c, textos, &fichas, e);
+    let x0 = fichas.last().map_or(12.0 * e, |k| k[2] + 10.0 * e);
+    pintar_pista(c, textos, x0, h, e, pista);
+}
+
+/// Las fichas (cuadritos azules con su numero).
+fn pintar_fichas(c: &mut Constructor, textos: &mut Textos, fichas: &[[f64; 4]], e: f64) {
+    let azul = rgba(0x00, 0x78, 0xD4);
+    let blanco = rgba(255, 255, 255);
+    let tam = 13.0 * e;
+    for (i, k) in fichas.iter().enumerate() {
+        redondeado_en(c, k[0], k[1], k[2], k[3], 6.0 * e, azul, CAPA_ARRIBA * 0.5);
+        let t = (i + 1).to_string();
+        let ancho = textos.medir_pantalla(&t, tam);
+        textos.en_pantalla(
+            c,
+            &t,
+            (k[0] + k[2] - ancho) / 2.0,
+            (k[1] + k[3]) / 2.0 + 0.36 * tam,
+            tam,
+            blanco,
+            k[2] + 20.0 * e,
+        );
+    }
+}
+
+/// La pista en su pastilla oscura, desde `x0`.
+fn pintar_pista(c: &mut Constructor, textos: &mut Textos, x0: f64, h: u32, e: f64, pista: &str) {
+    if pista.is_empty() {
+        return;
+    }
+    let blanco = rgba(255, 255, 255);
+    let tam = 12.0 * e;
+    let ancho = textos.medir_pantalla(pista, tam);
+    let alto = ALTO_LINEA_GLOBO * e + 12.0 * e;
+    let y0 = h as f64 - 30.0 * e - alto / 2.0;
+    let cristal = (rgba(0x14, 0x14, 0x17) & 0x00ff_ffff) | 0xE600_0000;
+    redondeado_en(
+        c,
+        x0,
+        y0,
+        x0 + ancho + 24.0 * e,
+        y0 + alto,
+        alto / 2.0,
+        cristal,
+        CAPA_ARRIBA * 0.5,
+    );
+    textos.en_pantalla(
+        c,
+        pista,
+        x0 + 12.0 * e,
+        y0 + alto / 2.0 + 0.36 * tam,
+        tam,
+        blanco,
+        x0 + ancho + 60.0 * e,
+    );
+}
+
+// ------------------------------------------- la ventanita de los marcos
+
+/// **Los textos de la ventanita de los marcos** (Android 95fa49ba): los
+/// pone la app, del catalogo; `fila` lleva `{n}` donde va el numero.
+#[derive(Debug, Clone)]
+pub struct TextosListaMarcos {
+    pub fila: String,
+    pub quitado: String,
+    pub deshacer: String,
+    pub ver: String,
+    pub ocultar: String,
+}
+
+impl Default for TextosListaMarcos {
+    fn default() -> Self {
+        Self {
+            fila: "Marco {n}".into(),
+            quitado: "Marco quitado".into(),
+            deshacer: "Deshacer".into(),
+            ver: "Lista".into(),
+            ocultar: "Ocultar lista".into(),
+        }
+    }
+}
+
+/// La ventanita de los marcos del plano: la de todos los visores
+/// (`pindesk_ui::lista_de_marcos`), con los marcos `[x0, y0, x1, y1]`.
+pub(crate) type VentanitaDeMarcos = lm::Ventanita<[f64; 4]>;
+
+/// Lo que miden los textos de la ventanita (los de las acciones a 12 px y
+/// los del aviso a 13, como en los documentos).
+pub(crate) fn medidas_de_la_lista(
+    textos: &mut Textos,
+    t: &TextosListaMarcos,
+    visible: bool,
+    e: f64,
+) -> lm::Medidas {
+    let alternar = if visible { &t.ocultar } else { &t.ver };
+    lm::Medidas {
+        alternar: textos.medir_pantalla(alternar, 12.0 * e) as f32,
+        aviso: textos.medir_pantalla(&t.quitado, 13.0 * e) as f32,
+        deshacer: textos.medir_pantalla(&t.deshacer, 13.0 * e) as f32,
+    }
+}
+
+/// Donde va cada cosa de la ventanita con `n` marcos (ventana de alto `h`).
+pub(crate) fn geometria_de_la_lista(
+    v: &VentanitaDeMarcos,
+    medidas: lm::Medidas,
+    n: usize,
+    h: u32,
+    e: f64,
+) -> lm::Geometria {
+    lm::Geometria::colocar(
+        n,
+        h as f32,
+        e as f32,
+        medidas,
+        v.visible,
+        v.primera,
+        v.con_aviso(),
+    )
+}
+
+/// **Pinta las fichas, el boton de la lista, la ventanita y su aviso** y, a
+/// la derecha de todo, la pista: lo de [`pintar_fichas_y_pista`] con la
+/// ventanita de los marcos encima, como en los documentos.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn pintar_lista_y_pista(
+    c: &mut Constructor,
+    textos: &mut Textos,
+    t: &TextosListaMarcos,
+    v: &VentanitaDeMarcos,
+    n: usize,
+    h: u32,
+    e: f64,
+    pista: &str,
+) {
+    let medidas = medidas_de_la_lista(textos, t, v.visible, e);
+    let g = geometria_de_la_lista(v, medidas, n, h, e);
+    let k = |r: lm::Caja| {
+        [
+            r.x as f64,
+            r.y as f64,
+            (r.x + r.ancho) as f64,
+            (r.y + r.alto) as f64,
+        ]
+    };
+    let fichas: Vec<[f64; 4]> = g.fichas.iter().map(|r| k(*r)).collect();
+    pintar_fichas(c, textos, &fichas, e);
+    let azul = rgba(0x00, 0x78, 0xD4);
+    let blanco = rgba(255, 255, 255);
+    let con_alfa = |c: u32, a: u8| (c & 0x00ff_ffff) | (u32::from(a) << 24);
+    let cristal = con_alfa(rgba(0x14, 0x18, 0x2b), 0xE6);
+    let (fondo, encima) = (CAPA_ARRIBA * 0.7, CAPA_ARRIBA * 0.5);
+    let medio = |r: [f64; 4], tam: f64| (r[1] + r[3]) / 2.0 + 0.36 * tam;
+    if let Some(a) = g.alternar.map(k) {
+        let alternar = if v.visible { &t.ocultar } else { &t.ver };
+        redondeado_en(
+            c,
+            a[0],
+            a[1],
+            a[2],
+            a[3],
+            (a[3] - a[1]) / 2.0,
+            cristal,
+            fondo,
+        );
+        let tam = 12.0 * e;
+        textos.en_pantalla(
+            c,
+            alternar,
+            a[0] + 12.0 * e,
+            medio(a, tam),
+            tam,
+            rgba(0x8a, 0xb4, 0xf8),
+            a[2] + 20.0 * e,
+        );
+    }
+    if let (Some(a), Some(d)) = (g.aviso.map(k), g.deshacer.map(k)) {
+        redondeado_en(
+            c,
+            a[0],
+            a[1],
+            a[2],
+            a[3],
+            (a[3] - a[1]) / 2.0,
+            cristal,
+            fondo,
+        );
+        let tam = 13.0 * e;
+        textos.en_pantalla(
+            c,
+            &t.quitado,
+            a[0] + 16.0 * e,
+            medio(a, tam),
+            tam,
+            blanco,
+            d[0],
+        );
+        textos.en_pantalla(
+            c,
+            &t.deshacer,
+            d[0] + 10.0 * e,
+            medio(d, tam),
+            tam,
+            rgba(0x7f, 0xb2, 0xff),
+            a[2] + 20.0 * e,
+        );
+    }
+    if let Some(l) = g.lista.map(k) {
+        redondeado_en(c, l[0], l[1], l[2], l[3], 12.0 * e, cristal, fondo);
+        let arrastrando = v.arrastre().is_some();
+        for f in v.filas(&g, n) {
+            let r = k(f.caja);
+            if f.elegida {
+                redondeado_en(
+                    c,
+                    r[0],
+                    r[1],
+                    r[2],
+                    r[3],
+                    8.0 * e,
+                    con_alfa(azul, 0x66),
+                    CAPA_ARRIBA * 0.6,
+                );
+            }
+            let lado = 24.0 * e;
+            let (x0, y0) = (r[0] + 10.0 * e, (r[1] + r[3] - lado) / 2.0);
+            redondeado_en(c, x0, y0, x0 + lado, y0 + lado, 6.0 * e, azul, encima);
+            let num = f.numero.to_string();
+            let tam = 12.0 * e;
+            let w = textos.medir_pantalla(&num, tam);
+            textos.en_pantalla(
+                c,
+                &num,
+                x0 + (lado - w) / 2.0,
+                y0 + lado / 2.0 + 0.36 * tam,
+                tam,
+                blanco,
+                x0 + lado + 20.0 * e,
+            );
+            let q = k(f.papelera);
+            let asa = 16.0 * e;
+            let x_asa = q[0] - asa - 4.0 * e;
+            let tam = 13.0 * e;
+            textos.en_pantalla(
+                c,
+                &t.fila.replace("{n}", &f.numero.to_string()),
+                x0 + lado + 12.0 * e,
+                medio(r, tam),
+                tam,
+                con_alfa(blanco, 0xE6),
+                x_asa - 4.0 * e,
+            );
+            crate::iconos::pintar(
+                c,
+                crate::iconos::DRAG_INDICATOR,
+                x_asa,
+                (r[1] + r[3] - asa) / 2.0,
+                asa,
+                con_alfa(blanco, 0x80),
+                encima,
+            );
+            let lado = 18.0 * e;
+            crate::iconos::pintar(
+                c,
+                crate::iconos::DELETE,
+                (q[0] + q[2] - lado) / 2.0,
+                (q[1] + q[3] - lado) / 2.0,
+                lado,
+                con_alfa(blanco, if arrastrando { 0x66 } else { 0xD9 }),
+                encima,
+            );
+        }
+    }
+    pintar_pista(c, textos, g.x_pista as f64, h, e, pista);
+}
+
+/// **La camara que llena la ventana con el marco** `m` (`[x0, y0, x1, y1]`
+/// del plano), centrada: a la que se va al pulsar su ficha.
+pub(crate) fn camara_de_marco(m: [f64; 4], w: u32, h: u32) -> Camara {
+    let (ancho, alto) = ((m[2] - m[0]).abs().max(1e-9), (m[3] - m[1]).abs().max(1e-9));
+    Camara {
+        centro: [(m[0] + m[2]) / 2.0, (m[1] + m[3]) / 2.0],
+        px: (ancho / w.max(1) as f64).max(alto / h.max(1) as f64),
+    }
+}
+
+// ------------------------------------------------------ las teclas de todos
+
+/// **Las teclas que son las mismas en todos los visores** (19-oct-2026, el
+/// usuario: «la I en el PDF funciona y en los demas no; todo unificado»).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unificada {
+    /// I: entrar o salir del modo de los marcos.
+    Marcos,
+    /// Supr, en el modo: quitar el ultimo marco.
+    QuitarUltimoMarco,
+    /// Ctrl+P: imprimir los marcos.
+    Imprimir,
+    /// M o Ctrl+M: un marcador en la vista de ahora.
+    Marcador,
+    /// A: el lapiz (anotar).
+    Anotar,
+}
+
+/// Que pide la tecla `vk` de las de todos (ver [`Unificada`]).
+pub(crate) fn tecla_unificada(vk: u32, ctrl: bool, marcando: bool) -> Option<Unificada> {
+    match (vk, ctrl) {
+        (0x49, false) => Some(Unificada::Marcos),
+        (0x2E, false) if marcando => Some(Unificada::QuitarUltimoMarco),
+        (0x50, true) => Some(Unificada::Imprimir),
+        (0x4D, _) => Some(Unificada::Marcador),
+        (0x41, false) => Some(Unificada::Anotar),
+        _ => None,
+    }
+}
+
+/// Lo que hace Esc en el plano: primero deja lo que se este haciendo (la
+/// medida a medias, acotar, los marcos) y solo sin nada de eso cierra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Esc {
+    DejarLaMedida,
+    SalirDeAcotar,
+    SalirDeLosMarcos,
+    Cerrar,
+}
+
+pub(crate) fn que_hace_esc(puntos_de_medida: bool, acotando: bool, marcando: bool) -> Esc {
+    if puntos_de_medida {
+        Esc::DejarLaMedida
+    } else if acotando {
+        Esc::SalirDeAcotar
+    } else if marcando {
+        Esc::SalirDeLosMarcos
+    } else {
+        Esc::Cerrar
+    }
+}
+
 /// Los marcos para imprimir, para pintarlos.
 struct Marcos<'a> {
     hechos: &'a [[f64; 4]],
     nuevo: Option<([f64; 2], [f64; 2])>,
     marcando: bool,
+    /// La ventanita de los marcos, encima de sus fichas, y sus textos.
+    lista: &'a VentanitaDeMarcos,
+    textos_lista: &'a TextosListaMarcos,
 }
 
 /// Las cotas y lo demas que va encima del plano, en pixeles.
@@ -1559,26 +2149,41 @@ fn encima_del_plano(
                 );
             }
         }
-        // La pista, abajo a la izquierda.
-        let ancho = textos.medir_pantalla(pista, tam);
-        let (x0, y0) = (12.0 * e, h as f64 - 34.0 * e);
-        rect(
-            &mut c,
-            x0,
-            y0,
-            x0 + ancho + 20.0 * e,
-            y0 + 24.0 * e,
-            pildora,
-        );
-        textos.en_pantalla(
-            &mut c,
-            pista,
-            x0 + 10.0 * e,
-            y0 + 16.5 * e,
-            tam,
-            letra,
-            x0 + ancho + 40.0 * e,
-        );
+        if marcos.marcando && !a.activo {
+            // Las fichas de los marcos (pulsar una va a el) y, a su derecha,
+            // la pista: como en el modelo 3D y en los documentos.
+            pintar_lista_y_pista(
+                &mut c,
+                textos,
+                marcos.textos_lista,
+                marcos.lista,
+                marcos.hechos.len(),
+                h,
+                e,
+                pista,
+            );
+        } else {
+            // La pista, abajo a la izquierda.
+            let ancho = textos.medir_pantalla(pista, tam);
+            let (x0, y0) = (12.0 * e, h as f64 - 34.0 * e);
+            rect(
+                &mut c,
+                x0,
+                y0,
+                x0 + ancho + 20.0 * e,
+                y0 + 24.0 * e,
+                pildora,
+            );
+            textos.en_pantalla(
+                &mut c,
+                pista,
+                x0 + 10.0 * e,
+                y0 + 16.5 * e,
+                tam,
+                letra,
+                x0 + ancho + 40.0 * e,
+            );
+        }
     }
     c.terminar()
 }
@@ -1614,7 +2219,9 @@ fn pastilla_abajo(textos: &mut Textos, t: &str, h: u32, e: f64, claro: bool) -> 
     c.terminar()
 }
 
-/// Un aviso en el centro (abriendo, error).
+/// Un aviso en el centro (abriendo, error). Con varios renglones (`\n`; la
+/// ficha de un binario de calculo que no se dibuja, 29-nov-2026) y los
+/// largos partidos por palabras, centrados y sin pasar del alto.
 pub(crate) fn aviso(
     textos: &mut Textos,
     texto: &str,
@@ -1630,17 +2237,55 @@ pub(crate) fn aviso(
     } else {
         rgba(0x9a, 0x98, 0x93)
     };
-    let ancho = textos.medir_pantalla(texto, tam);
-    textos.en_pantalla(
-        &mut c,
-        texto,
-        (w as f64 - ancho) / 2.0,
-        h as f64 / 2.0,
-        tam,
-        tinta,
-        w as f64,
-    );
+    let maximo = (w as f64 - 80.0 * escala).max(120.0 * escala);
+    let renglones = partir_en_renglones(texto, maximo, |t| textos.medir_pantalla(t, tam));
+    let alto = tam * 1.5;
+    let caben = (((h as f64 - 40.0 * escala) / alto).floor() as usize).max(1);
+    let n = renglones.len().min(caben);
+    let y0 = h as f64 / 2.0 - (n as f64 - 1.0) * alto / 2.0;
+    for (i, r) in renglones.iter().take(n).enumerate() {
+        let ancho = textos.medir_pantalla(r, tam).min(maximo);
+        textos.en_pantalla(
+            &mut c,
+            r,
+            (w as f64 - ancho) / 2.0,
+            y0 + i as f64 * alto,
+            tam,
+            tinta,
+            (w as f64 + maximo) / 2.0,
+        );
+    }
     c.terminar()
+}
+
+/// Los renglones de un aviso: uno por `\n` y, si no cabe en `maximo`, partido
+/// por sus espacios (una palabra mas larga que todo se queda sola: la corta
+/// quien la dibuja). Sin renglones vacios.
+pub(crate) fn partir_en_renglones(
+    texto: &str,
+    maximo: f64,
+    mut medir: impl FnMut(&str) -> f64,
+) -> Vec<String> {
+    let mut v = Vec::new();
+    for parrafo in texto.split('\n').map(str::trim).filter(|p| !p.is_empty()) {
+        let mut actual = String::new();
+        for palabra in parrafo.split(' ').filter(|p| !p.is_empty()) {
+            let prueba = if actual.is_empty() {
+                palabra.to_string()
+            } else {
+                format!("{actual} {palabra}")
+            };
+            if !actual.is_empty() && medir(&prueba) > maximo {
+                v.push(std::mem::replace(&mut actual, palabra.to_string()));
+            } else {
+                actual = prueba;
+            }
+        }
+        if !actual.is_empty() {
+            v.push(actual);
+        }
+    }
+    v
 }
 
 /// La vista de un modelo dibujado en pixeles de la ventana (y hacia abajo).
@@ -1977,6 +2622,7 @@ fn menu(
         poner(M_TRES, &t.tres, false, false);
         poner(M_LETRAS, &t.letras, false, false);
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+        poner(M_MARCADOR, &t.marcador, false, false);
         poner(M_ANOTAR, &t.anotar, false, false);
         poner(M_MARCOS, &t.marcos, marcando, false);
         poner(M_IMPRIMIR, &t.imprimir, false, false);
@@ -2255,6 +2901,9 @@ pub fn ver(
     let mut satelite = crate::satelite::EstadoSatelite::nuevo();
     satelite.leer_ajustes(marcadores.ajuste(crate::satelite::CLAVE));
     let vista_inicial = acciones.vista_inicial.take();
+    // El globo de la barra y el boton del que se ensena ahora.
+    let globo_barra = acciones.globo.take();
+    let mut globo_puesto: Option<usize> = None;
     let mut anotador: Option<Box<dyn crate::anotado::Anotador>> = None;
     let mut anotando = false;
     let (hwnd, mut w, mut h) = crear_ventana(w!("PinDeskPlanoCad"), &format!("{titulo} — PinDesk"))
@@ -2312,7 +2961,8 @@ pub fn ver(
     let hbarra = crear_barra(hwnd, bw, bh).map_err(|e| e.to_string())?;
     let mut gpu_barra = Gpu::nueva(hbarra, bw as u32, bh as u32).map_err(|e| e.to_string())?;
     ESTADO.with(|s| s.borrow_mut().barra = Some((hbarra, (8.0 * e) as i32)));
-    let mut textos = Textos::nuevo();
+    // A pantalla completa: donde estaba la ventana antes.
+    let mut antes_de_pantalla_completa: Option<RECT> = None;
     let mut plano: Option<(Modelo, PlanoGpu)> = None;
     let mut enganches: Option<(Enganches, crate::regla::Rayas)> = None;
     let mut mensaje = textos_ui.abriendo.clone();
@@ -2355,6 +3005,9 @@ pub fn ver(
     // el que se arrastra ahora (dos esquinas del plano).
     let mut marcos: Vec<[f64; 4]> = Vec::new();
     let mut marcando = false;
+    // La ventanita de los marcos (Android 95fa49ba): ir, quitar con
+    // «Deshacer» y ordenar arrastrando; el orden es el de imprimir.
+    let mut lista_marcos = VentanitaDeMarcos::default();
     let mut nuevo_marco: Option<([f64; 2], [f64; 2])> = None;
     // La firma de las cotas y los marcos ya guardados en la capa: si cambia,
     // se guardan (viajan con ella, como en Android).
@@ -2590,6 +3243,7 @@ pub fn ver(
                 .position(|(a, b)| (x as f64) >= *a && (x as f64) < *b)
         };
         let mut cambiar_tema = false;
+        let mut cambiar_pantalla = false;
         let mut cambiar_acotar = false;
         let mut cambiar_encima = false;
         let mut borrar_cotas = false;
@@ -2646,7 +3300,76 @@ pub fn ver(
             e,
             al_mover.apartadas(reloj_al_mover.elapsed().as_millis() as u64),
         );
+        // Sin el modo de los marcos no hay ventanita (ni lo quitado vuelve);
+        // con el, el «Deshacer» se va a su rato.
+        if !marcando || anotando {
+            lista_marcos.olvidar();
+        } else if lista_marcos.caducar(reloj_al_mover.elapsed().as_millis() as u64) {
+            sucio = true;
+        }
         for (de, ev) in eventos {
+            // **La ventanita de los marcos**, encima de sus fichas: un clic en
+            // una fila va a ese marco, su papelera lo quita y pulsar y
+            // arrastrar lo cambia de sitio (se guarda con la capa).
+            if de == De::Plano && marcando && !anotando && plano.is_some() {
+                let medidas = medidas_de_la_lista(
+                    &mut textos,
+                    &textos_ui.lista_marcos,
+                    lista_marcos.visible,
+                    e,
+                );
+                let g = geometria_de_la_lista(&lista_marcos, medidas, marcos.len(), h, e);
+                let q = |x: i32, y: i32| (x as f32, y as f32);
+                match ev {
+                    Ev::Bajar(x, y, 0) | Ev::Doble(x, y)
+                        if arrastre.is_none()
+                            && nuevo_marco.is_none()
+                            && !lista_marcos.pulsada()
+                            && lista_marcos.pulsar(&g, q(x, y)) =>
+                    {
+                        sucio = true;
+                        continue;
+                    }
+                    Ev::Mover(x, y) if lista_marcos.pulsada() => {
+                        raton = (x, y);
+                        if lista_marcos.mover(&g, q(x, y), e as f32, marcos.len()) {
+                            sucio = true;
+                        }
+                        continue;
+                    }
+                    Ev::Subir(x, y, _) if lista_marcos.pulsada() => {
+                        match lista_marcos.soltar(&g, q(x, y)) {
+                            lm::Pedido::Ir(i) => ir_a_marco = Some(i),
+                            lm::Pedido::Mover { de, a } => {
+                                lm::mover(&mut marcos, de, a);
+                            }
+                            lm::Pedido::Quitar(i) => {
+                                if let Some(m) = lm::quitar(&mut marcos, i) {
+                                    let ahora = reloj_al_mover.elapsed().as_millis() as u64;
+                                    lista_marcos.recordar_quitado(i, m, ahora);
+                                }
+                            }
+                            lm::Pedido::Deshacer => {
+                                if let Some((i, m)) = lista_marcos.deshacer() {
+                                    lm::devolver(&mut marcos, i, m);
+                                }
+                            }
+                            lm::Pedido::Nada => {}
+                        }
+                        sucio = true;
+                        // SAFETY: suelta la captura que puso el boton.
+                        let _ = unsafe { ReleaseCapture() };
+                        continue;
+                    }
+                    Ev::Rueda(x, y, d)
+                        if lista_marcos.rueda(&g, q(x, y), d as f32 / 120.0, marcos.len()) =>
+                    {
+                        sucio = true;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             // **El pie del satelite**: el sistema y el velo.
             if de == De::Plano
                 && satelite.encendido
@@ -2850,6 +3573,27 @@ pub fn ver(
                     cambiar_anotar = true;
                     continue;
                 }
+            }
+            // Las teclas de todos los visores (I, Supr, Ctrl+P, M, A).
+            // SAFETY: lee el estado de la tecla Ctrl.
+            if let (De::Plano, Ev::Tecla(vk)) = (de, ev)
+                && let Some(u) = tecla_unificada(
+                    vk,
+                    unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0,
+                    marcando,
+                )
+            {
+                match u {
+                    Unificada::Marcos => cambiar_marcos = true,
+                    Unificada::QuitarUltimoMarco => {
+                        marcos.pop();
+                        sucio = true;
+                    }
+                    Unificada::Imprimir => imprimir = true,
+                    Unificada::Marcador => poner_marcador = true,
+                    Unificada::Anotar => cambiar_anotar = true,
+                }
+                continue;
             }
             match (de, ev) {
                 (_, Ev::Cerrar) => break 'bucle,
@@ -3105,6 +3849,7 @@ pub fn ver(
                     M_TRES => ver_en_3d = true,
                     M_MARCOS => cambiar_marcos = true,
                     M_ANOTAR => cambiar_anotar = true,
+                    M_MARCADOR => poner_marcador = true,
                     M_LETRAS => ver_letras = true,
                     M_IMPRIMIR | M_IMPRIMIR_LOS_MARCOS => imprimir = true,
                     M_IMPRIMIR_ENTERO => imprimir_entero = true,
@@ -3151,13 +3896,14 @@ pub fn ver(
                         cambiar_coordenadas = true;
                     }
                     0x1B => {
-                        if !acotar.puntos.is_empty() {
-                            acotar.puntos.clear();
-                            sucio = true;
-                        } else if acotar.activo {
-                            cambiar_acotar = true;
-                        } else {
-                            break 'bucle;
+                        match que_hace_esc(!acotar.puntos.is_empty(), acotar.activo, marcando) {
+                            Esc::DejarLaMedida => {
+                                acotar.puntos.clear();
+                                sucio = true;
+                            }
+                            Esc::SalirDeAcotar => cambiar_acotar = true,
+                            Esc::SalirDeLosMarcos => cambiar_marcos = true,
+                            Esc::Cerrar => break 'bucle,
                         }
                     }
                     // Ctrl+RePag / Ctrl+AvPag: la presentacion de antes o la
@@ -3200,20 +3946,11 @@ pub fn ver(
                         acotar.puntos.pop();
                         sucio = true;
                     }
-                    // Supr: marcando, el ultimo marco; si no, las cotas.
-                    0x2E if marcando => {
-                        marcos.pop();
-                        sucio = true;
-                    }
+                    // Supr, sin marcar (marcando quita el ultimo marco): las cotas.
                     0x2E => borrar_cotas = true,
-                    // Ctrl+P imprimir, como en cualquier programa; I, los marcos.
-                    // SAFETY: lee el estado de la tecla Ctrl.
-                    0x50 if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => imprimir = true,
                     // Ctrl+E: exportar.
                     // SAFETY: lee el estado de la tecla Ctrl.
                     0x45 if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => exportar = true,
-                    0x49 => cambiar_marcos = true,
-                    0x41 => cambiar_anotar = true,
                     0x4C => ver_letras = true,
                     // G: las coordenadas (y Ctrl+C las copia).
                     0x47 if civil_visor.is_some() => cambiar_coordenadas = true,
@@ -3225,7 +3962,8 @@ pub fn ver(
                     }
                     0x46 | 0x24 => encuadrar = true,
                     0x42 => cambiar_tema = true,
-                    0x4D => cambiar_acotar = true,
+                    // D de distancia: acotar (la M es el marcador, como en todos).
+                    0x44 => cambiar_acotar = true,
                     0x54 => cambiar_encima = true,
                     0x33 | 0x63 => ver_en_3d = true,
                     0xBB | 0x6B => {
@@ -3635,6 +4373,10 @@ pub fn ver(
             poner_encima(hwnd, fijada);
             barra_sucia = true;
         }
+        if cambiar_pantalla {
+            alternar_pantalla_completa(hwnd, &mut antes_de_pantalla_completa);
+            barra_sucia = true;
+        }
         if ver_en_3d
             && (plano.is_some() || con_3d > 0)
             && let Some(f) = abrir_3d
@@ -3963,6 +4705,8 @@ pub fn ver(
                         hechos: &marcos,
                         nuevo: nuevo_marco,
                         marcando,
+                        lista: &lista_marcos,
+                        textos_lista: &textos_ui.lista_marcos,
                     };
                     let m = encima_del_plano(
                         &mut textos,
@@ -4187,6 +4931,9 @@ pub fn ver(
     if anotando && let Some(a) = anotador.as_mut() {
         a.terminar();
     }
+    if let Some(f) = &globo_barra {
+        f("", [0; 4], e);
+    }
     // SAFETY: ventanas propias.
     unsafe {
         let _ = DestroyWindow(hbarra);
@@ -4270,6 +5017,10 @@ pub struct TextosUi {
     pub exportar: String,
     pub borrar_marcos: String,
     pub pista_marcos: String,
+    /// Poner un marcador en la vista de ahora (el menu, con su tecla).
+    pub marcador: String,
+    /// Los nombres de los botones de la barra y del riel, para su globo.
+    pub botones: NombresDeBotones,
     /// Con `{n}`: cuantos objetos de Civil 3D vinieron sin su dibujo.
     pub sin_dibujo_civil: String,
     /// El boton «Aa» (como «Letras del plano» de Android).
@@ -4297,6 +5048,8 @@ pub struct TextosUi {
     pub viendo_lo_lejano: String,
     /// El clic derecho en el boton del marco del riel.
     pub imprimir_menu: TextosImprimir,
+    /// La ventanita de los marcos (ir, quitar y ordenar).
+    pub lista_marcos: TextosListaMarcos,
 }
 
 impl Default for TextosUi {
@@ -4308,7 +5061,7 @@ impl Default for TextosUi {
             pista_acotar: "Clic en los puntos para medir · Doble clic o Intro: terminar · Esc: salir".into(),
             todo: "Ver todo el plano\tF".into(),
             tema: "Fondo claro u oscuro\tB".into(),
-            acotar: "Acotar plano\tM".into(),
+            acotar: "Acotar plano\tD".into(),
             borrar_cotas: "Borrar las cotas\tSupr".into(),
             encima: "Siempre encima\tT".into(),
             cerrar: "Cerrar\tEsc".into(),
@@ -4318,7 +5071,9 @@ impl Default for TextosUi {
             imprimir: "Imprimir…\tCtrl+P".into(),
             exportar: "Exportar (HTML, PDF, PNG, DXF…)…\tCtrl+E".into(),
             borrar_marcos: "Borrar los marcos".into(),
-            pista_marcos: "Arrastra para marcar lo que se imprime · Ctrl+P: imprimir · Supr: quitar el último".into(),
+            pista_marcos: "Arrastra para marcar lo que se imprime · Ctrl+P: imprimir · Supr: quitar el último · Esc: salir".into(),
+            marcador: "Marcador aquí\tCtrl+M".into(),
+            botones: NombresDeBotones::default(),
             sin_dibujo_civil: "{n} objetos de Civil 3D se guardaron sin su dibujo: guárdalo con PROXYGRAPHICS = 1 o exporta a LandXML".into(),
             letras: "Letras del plano…	L".into(),
             letras_faltan: "Este plano pide letras que no están; sus textos salen con otras parecidas y pueden no caber en sus recuadros:".into(),
@@ -4338,6 +5093,7 @@ impl Default for TextosUi {
             hay_algo_lejos: "Hay objetos sueltos lejos del dibujo. Doble clic para verlo todo.".into(),
             viendo_lo_lejano: "Todo el plano, también lo que queda lejos. Doble clic para volver al dibujo.".into(),
             imprimir_menu: TextosImprimir::plano(),
+            lista_marcos: TextosListaMarcos::default(),
         }
     }
 }
@@ -4345,6 +5101,24 @@ impl Default for TextosUi {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn un_aviso_largo_se_parte_en_renglones() {
+        // Cada letra mide 1: caben 10.
+        let medir = |t: &str| t.chars().count() as f64;
+        assert_eq!(partir_en_renglones("Abriendo…", 10.0, medir), ["Abriendo…"]);
+        assert_eq!(
+            partir_en_renglones("Modelo binario:\nuno dos tres cuatro", 10.0, medir),
+            ["Modelo", "binario:", "uno dos", "tres", "cuatro"]
+        );
+        // Una palabra mas larga que el renglon se queda sola; los renglones
+        // vacios no cuentan.
+        assert_eq!(
+            partir_en_renglones("a\n\nlarguisimapalabra b", 10.0, medir),
+            ["a", "larguisimapalabra", "b"]
+        );
+        assert!(partir_en_renglones("", 10.0, medir).is_empty());
+    }
 
     #[test]
     fn la_rueda_deja_quieto_el_punto_bajo_el_cursor() {
@@ -4389,6 +5163,33 @@ mod pruebas {
         assert!((c.px - 200.0 / 920.0).abs() < 1e-9);
         // Caso negativo: una caja vacia no da una escala absurda.
         assert!(Camara::encuadrar([0.0; 4], 100, 100).px > 0.0);
+    }
+
+    #[test]
+    fn la_cota_se_engancha_al_vertice_cercano_y_no_al_lejano() {
+        let mut c = Constructor::nuevo();
+        c.polilinea(&[[0.0, 0.0], [100.0, 0.0], [100.0, 50.0]], 0, None);
+        c.arco([50.0, 25.0], 10.0, 0.0, std::f64::consts::TAU, 0);
+        let m = c.terminar();
+        let g = Enganches::de(&m);
+        let o = m.origen;
+        // Cerca de (100,0) del plano (en coordenadas del modelo, relativas).
+        let p = g
+            .cerca([100.0 - o[0] + 0.3, 0.0 - o[1] - 0.2], 1.0)
+            .unwrap();
+        assert!((p[0] - (100.0 - o[0])).abs() < 1e-4);
+        // El centro del circulo tambien engancha.
+        assert!(g.cerca([50.0 - o[0] + 0.5, 25.0 - o[1]], 1.0).is_some());
+        // Caso negativo: lejos de todo, nada.
+        assert!(g.cerca([30.0 - o[0], 40.0 - o[1]], 1.0).is_none());
+    }
+
+    #[test]
+    fn las_medidas_llevan_sus_decimales_y_su_unidad() {
+        assert_eq!(medida(12.34567, 6), "12.346 m");
+        assert_eq!(medida(123.456, 6), "123.46 m");
+        assert_eq!(medida(1234.5, 4), "1234.5 mm");
+        assert_eq!(medida(2.0, 0), "2.000");
     }
 
     #[test]
@@ -4457,15 +5258,25 @@ mod pruebas_letras {
                 && t.letras_quitar.contains("{n}")
         );
         // Con aviso, el «Aa» cambia de color; sin aviso, no.
-        let con = barra_con_avisos(
+        let cab = cabecera_de_prueba(1.0);
+        let avisos = BOTONES.map(|b| b == "letras");
+        let con = barra(
+            &mut Textos::nuevo(),
             1.0,
             &BOTONES,
-            None,
-            false,
-            &[],
-            &[false, false, false, false, false, false, true, false],
+            &cab,
+            Aspecto {
+                avisos: &avisos,
+                ..Aspecto::default()
+            },
         );
-        let sin = barra(1.0, &BOTONES, None, false, &[]);
+        let sin = barra(
+            &mut Textos::nuevo(),
+            1.0,
+            &BOTONES,
+            &cab,
+            Aspecto::default(),
+        );
         let colores = |m: &Modelo| {
             m.vertices
                 .iter()
@@ -4812,21 +5623,29 @@ mod pruebas_letras {
     }
 
     /// Para mirarla: `PINDESK_CAD_PNG=<png> cargo test -p pindesk-cad --lib barra_con_aa -- --ignored`.
+    /// Pinta la del plano y, debajo, la del modelo 3D.
     #[test]
     #[ignore = "pinta la barra del visor de planos a PNG"]
     fn barra_con_aa_a_png() {
         let ruta = std::env::var("PINDESK_CAD_PNG").unwrap_or_else(|_| "barra-planos.png".into());
         let e = 2.0;
-        let avisos = [false, false, false, false, false, false, true, false];
-        let m = barra_con_avisos(
+        let cab = cabecera_de_prueba(e);
+        let avisos = BOTONES.map(|b| b == "letras");
+        let activos = BOTONES.map(|b| b == "fijar");
+        let mut textos = Textos::nuevo();
+        let m = barra(
+            &mut textos,
             e,
             &BOTONES,
-            None,
-            false,
-            &[false, false, false, false, false, false, false, true],
-            &avisos,
+            &cab,
+            Aspecto {
+                activos: &activos,
+                avisos: &avisos,
+                encima: Some(8),
+                ..Aspecto::default()
+            },
         );
-        let (w, h) = (ancho_barra(e, BOTONES.len()), ALTO_BARRA * e);
+        let (w, h) = (ancho_barra(e, &BOTONES, &cab), ALTO_BARRA * e);
         let mut l = crate::pruebas_png::Lienzo::nuevo(
             &m,
             [w / 2.0, h / 2.0],
@@ -4839,5 +5658,64 @@ mod pruebas_letras {
         let filas: Vec<Vec<[u8; 4]>> = l.px.chunks(l.w).map(|f| f.to_vec()).rev().collect();
         l.px = filas.concat();
         l.guardar(&ruta);
+        // La del modelo 3D, clara y a pantalla completa.
+        let tipo = TipoDeArchivo {
+            rotulo: "ifc".into(),
+            fondo: [0xF2, 0xC0, 0x1E],
+            tinta_oscura: true,
+        };
+        let cab = Cabecera::nueva(&mut textos, "Edificio de oficinas", Some(tipo), e);
+        let botones = crate::ventana3d::BOTONES;
+        let m = barra(
+            &mut textos,
+            e,
+            &botones,
+            &cab,
+            Aspecto {
+                claro: true,
+                pantalla_completa: true,
+                ..Aspecto::default()
+            },
+        );
+        let (w, h) = (ancho_barra(e, &botones, &cab), ALTO_BARRA * e);
+        let mut l = crate::pruebas_png::Lienzo::nuevo(
+            &m,
+            [w / 2.0, h / 2.0],
+            w,
+            w.ceil() as usize,
+            h.ceil() as usize,
+        );
+        l.pintar(&m);
+        let filas: Vec<Vec<[u8; 4]>> = l.px.chunks(l.w).map(|f| f.to_vec()).rev().collect();
+        l.px = filas.concat();
+        l.guardar(&ruta.replace(".png", "-3d.png"));
+        // El riel, sobre un fondo de plano.
+        let (w, h) = (300u32, 200.0);
+        let fondo = {
+            let mut c = Constructor::nuevo();
+            rect_en(
+                &mut c,
+                0.0,
+                0.0,
+                w as f64,
+                h,
+                rgba(0x21, 0x26, 0x30),
+                CAPA_FONDO * 10.0,
+            );
+            c.terminar()
+        };
+        let m = riel(e, w, &["anotar", "marcos"], Some(1), &[true, false]);
+        let mut l = crate::pruebas_png::Lienzo::nuevo(
+            &fondo,
+            [w as f64 / 2.0, h / 2.0],
+            w as f64,
+            w as usize,
+            h as usize,
+        );
+        l.pintar(&fondo);
+        l.pintar(&m);
+        let filas: Vec<Vec<[u8; 4]>> = l.px.chunks(l.w).map(|f| f.to_vec()).rev().collect();
+        l.px = filas.concat();
+        l.guardar(&ruta.replace(".png", "-riel.png"));
     }
 }

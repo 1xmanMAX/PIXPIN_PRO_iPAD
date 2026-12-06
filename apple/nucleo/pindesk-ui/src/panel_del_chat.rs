@@ -1,20 +1,21 @@
 //! **El panel lateral del chat** (25-nov-2026, como PinDesk Android 0.256,
-//! `PanelLateralDelChat`): la barra que sale del borde de la pantalla
-//! (`barra_de_soltar`) ya no sale solo al arrastrar algo; su boton de la
-//! cabecera del chat la abre cuando se quiera, con un buscador y, por este
-//! orden, **Chats**, **Cuadernos**, **Clases grabadas** y **Reuniones** de
-//! todos los chats. Pulsar uno lo abre; soltar encima lo arrastrado (una
-//! burbuja, ficheros del Explorador) lo mete en ese chat o ese cuaderno.
+//! `PanelLateralDelChat`): el boton de la cabecera del chat lo abre, con un
+//! buscador y, por este orden, **Cuadernos**, **Clases grabadas** y
+//! **Reuniones**. Pulsar uno lo abre.
 //!
-//! Aqui va lo que se decide sin ventana, para probarlo:
-//! - **que ensena** ([`secciones`], [`filtrar`], [`tipo_de_grabacion`],
-//!   [`duracion`], [`una_linea`]);
-//! - **que se hace al soltar** sobre cada cosa ([`al_soltar`]).
+//! **Desde el 29-nov-2026 el panel no lleva los chats** (el dueno: «todo
+//! menos la lista de chats»; [`en_el_panel`]) y si las acciones del chat, lo
+//! que era el menu de los tres puntos ([`acciones_que_casan`]); se abre
+//! dentro de la ventana del chat (`cajon_lateral`). Ese mismo dia se fue la
+//! barra de soltar del borde de la pantalla, que salia al arrastrar algo del
+//! chat para soltarlo en un chat o un cuaderno (el dueno: «arrastro para
+//! mandarlo a otra aplicacion, no para ordenarlo dentro de PinDesk»).
 //!
-//! Donde cae cada fila, que fila hay bajo el cursor y el desplazamiento solo
-//! cerca de los bordes son de la barra (`barra_de_soltar::Disposicion`).
-//! Quien lee los chats y sus cuadernos, quien pinta y quien suelta es la app
-//! (`ventana_chat::panel_del_chat`).
+//! Aqui va lo que se decide sin ventana, para probarlo: **que ensena**
+//! ([`secciones`], [`filtrar`], [`tipo_de_grabacion`], [`duracion`],
+//! [`una_linea`]). Donde cae cada fila y que fila hay bajo el cursor son de
+//! `lista_lateral::Disposicion`. Quien lee los chats y sus cuadernos y quien
+//! pinta es la app (`ventana_chat::panel_del_chat`).
 
 use crate::resaltado::hay_coincidencia;
 
@@ -188,6 +189,31 @@ pub fn secciones(
         .collect()
 }
 
+/// **Dentro de un chat concreto, solo lo suyo** (Android afb3ef4d,
+/// 29-nov-2026, el usuario: «en el panel lateral no tiene que tener el
+/// listado de chats, solo los cuadernos, clases, reuniones — dentro del
+/// chat, no el universal»): de `carpetas`, solo los cuadernos, las clases y
+/// las reuniones del chat `chat`, en las secciones que `ve` la edicion, sin
+/// la de chats. Si no tiene ninguno, ninguna seccion: el panel dice con una
+/// sola linea que ese chat aun no tiene nada. «Mensajes guardados» es la
+/// universal: ahi va [`secciones`] con todo.
+pub fn secciones_de_un_chat(
+    carpetas: Vec<Elemento>,
+    chat: &str,
+    ve: impl Fn(Tipo) -> bool,
+) -> Vec<Seccion> {
+    let suyas: Vec<Elemento> = carpetas
+        .into_iter()
+        .filter(|e| e.tipo != Tipo::Chat && e.proyecto == chat)
+        .collect();
+    let s = secciones(Vec::new(), suyas, |t| t != Tipo::Chat && ve(t));
+    if s.iter().all(|s| s.elementos.is_empty()) {
+        Vec::new()
+    } else {
+        s
+    }
+}
+
 /// **Lo que casa con `consulta`**, sin mirar tildes ni mayusculas, por su
 /// nombre o su linea de debajo. Sin nada escrito, todo. Las secciones que
 /// se quedan sin nada no salen: al buscar, una cabecera vacia es ruido.
@@ -215,50 +241,67 @@ pub fn filtrar(secciones: &[Seccion], consulta: &str) -> Vec<Seccion> {
         .collect()
 }
 
-/// Lo que se hace con lo soltado sobre un elemento.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Accion {
-    /// Nada (un mensaje soltado en su propio chat ya esta ahi).
-    Nada,
-    /// Entra en el chat `.0`: un mensaje, como «Reenviar»; ficheros, como
-    /// si se soltaran en el.
-    AlChat(String),
-    /// Entra en el cuaderno o la grabacion `carpeta` del chat `proyecto`,
-    /// como «Añadir a cuaderno…». Un cuaderno es de un chat: lo de otro
-    /// (`copiar_antes`) se copia primero a ese chat y entra la copia.
-    AlCuaderno {
-        carpeta: String,
-        proyecto: String,
-        copiar_antes: bool,
-    },
+/// **Si la seccion `t` sale en el panel lateral**: todas menos los chats
+/// (ya estan en la lista de la izquierda).
+pub fn en_el_panel(t: Tipo) -> bool {
+    t != Tipo::Chat
 }
 
-/// **Que se hace al soltar sobre `destino`**: un mensaje del chat `origen`
-/// (`es_mensaje`) o ficheros de fuera, que no son de ningun chat.
-/// `se_puede_meter`: si ese mensaje puede ir en un cuaderno.
-pub fn al_soltar(
-    destino: &Elemento,
-    es_mensaje: bool,
-    origen: Option<&str>,
-    se_puede_meter: bool,
-) -> Accion {
-    match destino.tipo {
-        Tipo::Chat if es_mensaje && origen == Some(destino.proyecto.as_str()) => Accion::Nada,
-        Tipo::Chat => Accion::AlChat(destino.proyecto.clone()),
-        Tipo::Cuaderno | Tipo::Clase | Tipo::Reunion => match &destino.carpeta {
-            Some(carpeta) if !es_mensaje || se_puede_meter => Accion::AlCuaderno {
-                carpeta: carpeta.clone(),
-                proyecto: destino.proyecto.clone(),
-                copiar_antes: !es_mensaje || origen != Some(destino.proyecto.as_str()),
-            },
-            _ => Accion::Nada,
-        },
-    }
+/// **Las acciones del chat que casan con `consulta`** (sus rotulos,
+/// `rotulos`), por su posicion: sin tildes ni mayusculas; sin nada escrito,
+/// todas.
+pub fn acciones_que_casan<S: AsRef<str>>(rotulos: &[S], consulta: &str) -> Vec<usize> {
+    let aguja = consulta.trim();
+    rotulos
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| aguja.is_empty() || hay_coincidencia(r.as_ref(), aguja))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn dentro_de_un_chat_no_salen_chats_sino_sus_cuadernos_clases_y_reuniones() {
+        let obra = secciones_de_un_chat(carpetas(), "obra", |_| true);
+        assert_eq!(
+            obra.iter().map(|s| s.tipo).collect::<Vec<_>>(),
+            vec![Tipo::Cuaderno, Tipo::Clase, Tipo::Reunion]
+        );
+        assert!(
+            obra.iter()
+                .flat_map(|s| &s.elementos)
+                .all(|e| e.proyecto == "obra" && e.tipo != Tipo::Chat)
+        );
+        let nombres = |s: &Seccion| {
+            s.elementos
+                .iter()
+                .map(|e| e.nombre.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(nombres(&obra[0]), vec!["Mediciones"]);
+        assert!(obra[1].elementos.is_empty(), "la clase es de la tesis");
+        assert_eq!(nombres(&obra[2]), vec!["Visita de obra"]);
+        let tesis = secciones_de_un_chat(carpetas(), "tesis", |_| true);
+        assert_eq!(nombres(&tesis[0]), vec!["Apuntes de estructuras"]);
+        assert_eq!(nombres(&tesis[1]), vec!["Clase de cálculo"]);
+    }
+
+    #[test]
+    fn un_chat_sin_cuadernos_clases_ni_reuniones_no_tiene_secciones() {
+        assert!(secciones_de_un_chat(carpetas(), "vacio", |_| true).is_empty());
+        // Y lo que la edicion esconde sigue fuera.
+        let solo = secciones_de_un_chat(carpetas(), "obra", |t| {
+            t == Tipo::Cuaderno || t == Tipo::Chat
+        });
+        assert_eq!(
+            solo.iter().map(|s| s.tipo).collect::<Vec<_>>(),
+            vec![Tipo::Cuaderno]
+        );
+    }
 
     /// Los chats como los da la lista: «Mensajes guardados» primero.
     fn chats() -> Vec<Elemento> {
@@ -432,52 +475,32 @@ mod pruebas {
     }
 
     #[test]
-    fn al_soltar_un_mensaje_en_un_chat_se_envia_y_en_el_suyo_nada() {
-        let chat = Elemento::chat("obra", "Reforma Olmo", "", 0);
+    fn el_panel_no_lleva_los_chats_pero_si_lo_demas() {
+        assert!(!en_el_panel(Tipo::Chat));
+        assert!(en_el_panel(Tipo::Cuaderno));
+        assert!(en_el_panel(Tipo::Clase));
+        assert!(en_el_panel(Tipo::Reunion));
+        let s = todas(en_el_panel);
         assert_eq!(
-            al_soltar(&chat, true, Some("guardados"), true),
-            Accion::AlChat("obra".into())
+            s.iter().map(|s| s.tipo).collect::<Vec<_>>(),
+            vec![Tipo::Cuaderno, Tipo::Clase, Tipo::Reunion]
         );
-        assert_eq!(al_soltar(&chat, true, Some("obra"), true), Accion::Nada);
-        // Unos ficheros de fuera entran aunque sea el chat abierto.
-        assert_eq!(
-            al_soltar(&chat, false, Some("obra"), true),
-            Accion::AlChat("obra".into())
+        // Ni buscando sale un chat.
+        assert!(
+            filtrar(&s, "olmo")
+                .iter()
+                .all(|s| s.elementos.iter().all(|e| e.tipo != Tipo::Chat))
         );
     }
 
     #[test]
-    fn al_soltar_en_un_cuaderno_entra_copiado_antes_si_es_de_otro_chat() {
-        let cuaderno = Elemento::carpeta(Tipo::Cuaderno, "obra", "9", "Mediciones", "", 0);
-        let en = |copiar_antes| Accion::AlCuaderno {
-            carpeta: "9".into(),
-            proyecto: "obra".into(),
-            copiar_antes,
-        };
-        assert_eq!(al_soltar(&cuaderno, true, Some("obra"), true), en(false));
-        assert_eq!(al_soltar(&cuaderno, true, Some("tesis"), true), en(true));
-        assert_eq!(al_soltar(&cuaderno, true, None, true), en(true));
-        assert_eq!(
-            al_soltar(&cuaderno, true, Some("obra"), false),
-            Accion::Nada
-        );
-        // Los ficheros siempre entran antes en el chat del cuaderno.
-        assert_eq!(al_soltar(&cuaderno, false, Some("obra"), false), en(true));
-        let clase = Elemento::carpeta(Tipo::Clase, "tesis", "5", "Clase", "", 0);
-        assert_eq!(
-            al_soltar(&clase, true, Some("tesis"), true),
-            Accion::AlCuaderno {
-                carpeta: "5".into(),
-                proyecto: "tesis".into(),
-                copiar_antes: false,
-            }
-        );
-        // Un cuaderno sin su mensaje (no deberia pasar): nada.
-        let roto = Elemento {
-            carpeta: None,
-            ..cuaderno
-        };
-        assert_eq!(al_soltar(&roto, false, None, true), Accion::Nada);
+    fn las_acciones_se_buscan_por_su_rotulo_sin_tildes() {
+        let rotulos = ["Fondo del chat", "Añadir arrastrando", "Conversación nueva"];
+        assert_eq!(acciones_que_casan(&rotulos, ""), vec![0, 1, 2]);
+        assert_eq!(acciones_que_casan(&rotulos, "  "), vec![0, 1, 2]);
+        assert_eq!(acciones_que_casan(&rotulos, "conversacion"), vec![2]);
+        assert_eq!(acciones_que_casan(&rotulos, "ANADIR"), vec![1]);
+        assert!(acciones_que_casan(&rotulos, "zzz").is_empty());
     }
 
     #[test]

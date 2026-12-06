@@ -152,8 +152,38 @@ pub fn coincidencias(texto: &str, aguja: &str) -> Vec<Tramo> {
 
 /// Si `aguja` aparece en `texto`. Para filtrar una lista larga, donde solo
 /// hace falta el si o el no y calcular todos los tramos seria tirar trabajo.
+///
+/// Sin partir el texto en dos listas (sus letras y donde empieza cada una):
+/// la lupa del chat lo pregunta de cada mensaje en cada tecla (Android
+/// 0.261, a04d4640). Da lo mismo que [`coincidencias`] no vacio.
 pub fn hay_coincidencia(texto: &str, aguja: &str) -> bool {
-    !buscar(texto, aguja, true).is_empty()
+    // La aguja en blanco no coincide con nada; ver la cabecera del modulo.
+    if aguja.trim().is_empty() {
+        return false;
+    }
+    let buscada: Vec<char> = aguja.chars().map(normalizar).collect();
+    let mut resto = texto;
+    loop {
+        let mut letras = resto.chars().map(normalizar);
+        let mut casa = true;
+        for &b in &buscada {
+            match letras.next() {
+                Some(l) if l == b => {}
+                Some(_) => {
+                    casa = false;
+                    break;
+                }
+                // Quedan menos letras que las buscadas: ni aqui ni despues.
+                None => return false,
+            }
+        }
+        if casa {
+            return true;
+        }
+        let mut cs = resto.chars();
+        cs.next();
+        resto = cs.as_str();
+    }
 }
 
 #[cfg(test)]
@@ -337,5 +367,70 @@ mod pruebas {
         // Y uno que parte un caracter por la mitad, tampoco.
         let partido = Tramo { desde: 1, hasta: 2 };
         assert_eq!(partido.en_utf16("ñu"), (0, 0), "la ñ ocupa dos bytes");
+    }
+
+    #[test]
+    fn hay_coincidencia_da_lo_mismo_que_buscar_los_tramos() {
+        let textos = [
+            "",
+            "a",
+            "Cemento para el muro",
+            "viaje a Perú en mayo",
+            "una araña en la viga, ARAÑA",
+            "cigüeñal roto 😀 y más",
+            "İstanbul ΣΑΣ ß",
+            "aaaaab",
+        ];
+        let agujas = [
+            "",
+            " ",
+            "a",
+            "ab",
+            "aab",
+            "muro",
+            "MURO",
+            "peru",
+            "araña",
+            "arana",
+            "😀 y",
+            "ß",
+            "istanbul",
+            "σας",
+            "roto 😀",
+            "aaaaabx",
+            "xyz",
+        ];
+        for t in textos {
+            for a in agujas {
+                assert_eq!(
+                    hay_coincidencia(t, a),
+                    !buscar(t, a, true).is_empty(),
+                    "{t:?} / {a:?}"
+                );
+            }
+        }
+    }
+
+    /// `cargo test -p pindesk-ui resaltado::pruebas::medida -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn medida() {
+        let textos: Vec<String> = (0..5000)
+            .map(|i| format!("Mensaje {i}: el cemento del muro de la obra número {i}, con su acta y sus fotos"))
+            .collect();
+        let t = std::time::Instant::now();
+        let antes = textos
+            .iter()
+            .filter(|x| !buscar(x, "cimentación", true).is_empty())
+            .count();
+        let antes_t = t.elapsed();
+        let t = std::time::Instant::now();
+        let ahora = textos
+            .iter()
+            .filter(|x| hay_coincidencia(x, "cimentación"))
+            .count();
+        let ahora_t = t.elapsed();
+        assert_eq!(antes, ahora);
+        println!("filtrar 5000 mensajes: antes {antes_t:?}, ahora {ahora_t:?}");
     }
 }

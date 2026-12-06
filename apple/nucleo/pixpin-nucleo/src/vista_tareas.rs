@@ -1,5 +1,6 @@
 //! **Las vistas de la ventana de Tareas para Swift** (Windows 5dab99a y
-//! 5139e5d, 25-oct-2026): Tarjetas, Kanban y Horario, sin la Lista.
+//! 5139e5d, 25-oct-2026): Kanban y Horario (sin la Lista ni, desde Windows
+//! aaf73429, las Tarjetas).
 //!
 //! El usuario (en Windows): «ahora quiero que la funcion de Horario aparezca
 //! en la ventana de Tareas; de alli quita la vista de Lista, deja Tarjetas y
@@ -8,7 +9,8 @@
 //! que UniFFI entiende.
 //!
 //! - [`VistaTareas`]: las tres vistas, su palabra (la «lista» y las «por
-//!   fecha» / «por lista» de antes del Mac se leen como Tarjetas) y su
+//!   fecha» / «por lista» de antes del Mac y las tarjetas se leen como
+//!   Kanban) y su
 //!   atajo.
 //! - [`marco_de_vista_tareas`]: la ventana mas ancha en el Horario.
 //! - [`disponer_horario_de_tareas`]: la lista de asignaturas y la semana.
@@ -22,9 +24,8 @@ use pindesk_ui::vista_tareas as vt;
 /// Como se ensenan las tareas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum VistaTareas {
-    /// Cuadrados en rejilla, con la foto de fondo.
-    Tarjetas,
-    /// Una columna por lista.
+    /// Una columna por lista (la rejilla de Tarjetas se quito, Windows
+    /// aaf73429 y Android a05992b9).
     Kanban,
     /// La semana del horario de clases, con sus asignaturas al lado.
     Horario,
@@ -33,7 +34,6 @@ pub enum VistaTareas {
 impl From<vt::Vista> for VistaTareas {
     fn from(v: vt::Vista) -> Self {
         match v {
-            vt::Vista::Tarjetas => VistaTareas::Tarjetas,
             vt::Vista::Kanban => VistaTareas::Kanban,
             vt::Vista::Horario => VistaTareas::Horario,
         }
@@ -43,16 +43,15 @@ impl From<vt::Vista> for VistaTareas {
 impl From<VistaTareas> for vt::Vista {
     fn from(v: VistaTareas) -> Self {
         match v {
-            VistaTareas::Tarjetas => vt::Vista::Tarjetas,
             VistaTareas::Kanban => vt::Vista::Kanban,
             VistaTareas::Horario => vt::Vista::Horario,
         }
     }
 }
 
-/// La vista recordada: `tarjetas`, `kanban` u `horario` (como el
-/// `tareas-vista.txt` de Windows). Lo demas (la «lista» quitada, las «Por
-/// fecha» y «Por lista» que el Mac guardaba antes) son las tarjetas.
+/// La vista recordada: `kanban` u `horario` (como el `tareas-vista.txt` de
+/// Windows). Lo demas (la «lista» y las «tarjetas» quitadas, las «Por
+/// fecha» y «Por lista» que el Mac guardaba antes) es el Kanban.
 #[uniffi::export]
 pub fn vista_tareas_de_texto(texto: String) -> VistaTareas {
     vt::Vista::de_texto(&texto).into()
@@ -236,16 +235,16 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn la_vista_se_lee_de_su_palabra_y_lo_de_antes_del_mac_son_las_tarjetas() {
-        for v in [VistaTareas::Tarjetas, VistaTareas::Kanban, VistaTareas::Horario] {
+    fn la_vista_se_lee_de_su_palabra_y_lo_que_ya_no_existe_es_el_kanban() {
+        for v in [VistaTareas::Kanban, VistaTareas::Horario] {
             assert_eq!(vista_tareas_de_texto(vista_tareas_como_texto(v)), v);
             assert_eq!(vista_tareas_de_atajo(vista_tareas_atajo(v)), Some(v));
         }
-        // Lo que guardaba el Mac antes (AppStorage) y la lista de Windows.
-        for viejo in ["Por fecha", "Por lista", "lista", ""] {
-            assert_eq!(vista_tareas_de_texto(viejo.into()), VistaTareas::Tarjetas);
+        // Lo que guardaba el Mac antes (AppStorage), la lista de Windows y
+        // las tarjetas que se quitaron (Windows aaf73429): al Kanban.
+        for viejo in ["Por fecha", "Por lista", "lista", "tarjetas", ""] {
+            assert_eq!(vista_tareas_de_texto(viejo.into()), VistaTareas::Kanban);
         }
-        assert_eq!(vista_tareas_de_texto("Kanban".into()), VistaTareas::Tarjetas, "la palabra, no el rotulo");
         assert_eq!(vista_tareas_de_atajo("h".into()), Some(VistaTareas::Horario));
         // Casos negativos: la L ya no es de nadie, ni dos letras.
         assert_eq!(vista_tareas_de_atajo("L".into()), None);
@@ -261,7 +260,7 @@ mod pruebas {
         let h = marco_de_vista_tareas(tareas, trabajo, VistaTareas::Horario);
         assert_eq!((h.ancho, h.alto, h.y), (1180, 640, 100));
         assert_eq!(h.x + h.ancho as i32 / 2, 730);
-        assert_eq!(marco_de_vista_tareas(h, trabajo, VistaTareas::Tarjetas), tareas);
+        assert_eq!(marco_de_vista_tareas(h, trabajo, VistaTareas::Kanban), tareas);
         // Una pantalla estrecha: todo lo que hay.
         let chica = MarcoVentanaTareas { x: 0, y: 0, ancho: 1024, alto: 700 };
         assert_eq!(marco_de_vista_tareas(tareas, chica, VistaTareas::Horario).ancho, 1024);

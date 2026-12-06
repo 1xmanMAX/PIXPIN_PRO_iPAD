@@ -32,9 +32,11 @@
 //! - Los puntos de la estacion total (Android 0.257): [`estacion_total`]
 //!   (leer GSI, SDR33, Nikon RAW, JobXML, DXF de puntos y CSV, y exportar
 //!   en PNEZD y PDENZ) y [`radiacion`] (`g.mmss`, gon y la radiacion desde
-//!   la estacion, que tambien usa el «+ Punto» de siempre).
+//!   la estacion).
 //! - El filtro por categoria del visor de puntos (Android 0.260):
 //!   [`filtro`] (que se ve, alternar, «solo esta» y como se recuerda).
+//! - [`zona`]: la zona UTM sin preguntar (la del archivo, o la de donde
+//!   esta el PC, si los puntos caen cerca).
 //!
 //! El formato: `docs/replanteo-que-viaja.md` (el de Android).
 
@@ -64,3 +66,7 @@ pub mod texto;
 pub mod tin;
 pub mod tres_d;
 pub mod vereda;
+pub mod zona;
+
+#[cfg(test)]
+mod rendimiento;

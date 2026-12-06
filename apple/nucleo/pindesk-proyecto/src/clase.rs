@@ -583,9 +583,127 @@ pub fn saltar(ms: i64, delta: i64, duracion_ms: i64) -> i64 {
     ms.saturating_add(delta).clamp(0, fin)
 }
 
+/// **Quien habla en un trozo** («Ana: lo que dijo»; Android dec9a09a,
+/// `EstudiarClase.hablanteDe`, 29-nov-2026): el nombre (hasta tres palabras
+/// de letras que empiezan en mayuscula, de 28 letras como mucho) y lo que
+/// dijo. `None` si el trozo no empieza asi.
+pub fn hablante_de(texto: &str) -> Option<(&str, &str)> {
+    let i = texto.find(": ")?;
+    let nombre = texto[..i].trim();
+    if i < 1 || nombre.chars().count() > 28 || nombre.is_empty() {
+        return None;
+    }
+    if !nombre.chars().next().is_some_and(char::is_uppercase) {
+        return None;
+    }
+    let palabras: Vec<&str> = nombre.split(' ').collect();
+    if palabras.len() > 3 || palabras.iter().any(|p| p.is_empty()) {
+        return None;
+    }
+    if !nombre
+        .chars()
+        .all(|c| c.is_alphabetic() || matches!(c, ' ' | '.' | '-' | '\''))
+    {
+        return None;
+    }
+    let dicho = texto[i + 2..].trim();
+    if dicho.is_empty() {
+        return None;
+    }
+    Some((nombre, dicho))
+}
+
+/// **Los hablantes de una transcripcion**: el de cada trozo (o `None`), solo
+/// si de verdad es una conversacion —al menos dos nombres que salen dos
+/// veces cada uno—; si no, todos `None` («Nota: …» suelto no es nadie).
+pub fn hablantes<S: AsRef<str>>(lineas: &[S]) -> Vec<Option<String>> {
+    let de: Vec<Option<&str>> = lineas
+        .iter()
+        .map(|l| hablante_de(l.as_ref()).map(|(n, _)| n))
+        .collect();
+    let mut veces: std::collections::HashMap<&str, usize> = Default::default();
+    for n in de.iter().flatten() {
+        *veces.entry(n).or_default() += 1;
+    }
+    let repetidos = veces.values().filter(|&&v| v >= 2).count();
+    if repetidos < 2 {
+        return vec![None; lineas.len()];
+    }
+    de.into_iter()
+        .map(|h| {
+            h.filter(|n| veces.get(n).copied().unwrap_or(0) >= 2)
+                .map(str::to_string)
+        })
+        .collect()
+}
+
+/// **El color de cada hablante**, de una paleta de `n`: el mismo nombre,
+/// siempre el mismo (por sus letras, sin mayusculas).
+pub fn color_de_hablante(nombre: &str, n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    let h = nombre
+        .to_lowercase()
+        .bytes()
+        .fold(2_166_136_261u32, |h, b| {
+            (h ^ b as u32).wrapping_mul(16_777_619)
+        });
+    h as usize % n
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn quien_habla_es_un_nombre_corto_en_mayuscula_y_dos_puntos() {
+        assert_eq!(
+            hablante_de("Ana: vale, lo miro"),
+            Some(("Ana", "vale, lo miro"))
+        );
+        assert_eq!(
+            hablante_de("María José Ruiz: empezamos"),
+            Some(("María José Ruiz", "empezamos"))
+        );
+        // Ni minuscula, ni cuatro palabras, ni cifras, ni nada dicho.
+        assert_eq!(hablante_de("ana: hola"), None);
+        assert_eq!(hablante_de("Uno Dos Tres Cuatro: hola"), None);
+        assert_eq!(hablante_de("Punto 3: la losa"), None);
+        assert_eq!(hablante_de("Ana: "), None);
+        assert_eq!(hablante_de("Sin dos puntos"), None);
+    }
+
+    #[test]
+    fn los_hablantes_solo_si_es_una_conversacion() {
+        let charla = [
+            "Ana: empezamos",
+            "Luis: vale",
+            "Nota: esto es suelto",
+            "Ana: la losa",
+            "Luis: de acuerdo",
+        ];
+        assert_eq!(
+            hablantes(&charla),
+            vec![
+                Some("Ana".to_string()),
+                Some("Luis".to_string()),
+                None,
+                Some("Ana".to_string()),
+                Some("Luis".to_string()),
+            ]
+        );
+        // Un solo nombre que se repite no es una conversacion.
+        let sola = ["Ana: uno", "Ana: dos", "texto"];
+        assert_eq!(hablantes(&sola), vec![None, None, None]);
+    }
+
+    #[test]
+    fn cada_hablante_tiene_siempre_su_color() {
+        assert_eq!(color_de_hablante("Ana", 6), color_de_hablante("ana", 6));
+        assert!(color_de_hablante("Luis", 6) < 6);
+        assert_eq!(color_de_hablante("Ana", 0), 0);
+    }
 
     #[test]
     fn los_marcadores_van_y_vuelven_en_orden_y_vacios_quitan_la_clave() {

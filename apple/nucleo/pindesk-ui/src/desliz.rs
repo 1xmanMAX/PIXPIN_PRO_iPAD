@@ -347,10 +347,71 @@ pub fn fraccion_por_tiempo(por_fotograma: f32, dt_ms: f32) -> f32 {
     1.0 - (1.0 - por_fotograma.clamp(0.0, 1.0)).powf(fotogramas)
 }
 
+/// **El `scroll` de quien pinta tras una muesca animada** (Android
+/// 34a1fef6, `PosicionDelChat.queHacer`: «si en la misma foto la lista se ha
+/// movido, manda quien la movio»).
+///
+/// `None` es «pegado al final». Pegado, la muesca empieza desde el final de
+/// ahora (`desde`), pero el `scroll` seguia en `None` hasta el primer paso;
+/// si entre medias cambiaba el alto de lo de abajo (la pildora del agente
+/// acomodando su hueco, una barra que aparece), el final ya era otro, el
+/// paso veia un desplazamiento que no era el suyo y la animacion se rendia:
+/// la vista se quedaba abajo y la subida se perdia. Ahora, si la muesca
+/// arranca una animacion, lo que se ve se apunta ya donde empieza y deja de
+/// estar pegado: la vista es de quien la movio. Una muesca que no mueve nada
+/// (hacia abajo estando abajo) lo deja como estaba.
+pub fn scroll_al_empujar(scroll: Option<i32>, desde: i32, animando: bool) -> Option<i32> {
+    if animando {
+        Some(scroll.unwrap_or(desde))
+    } else {
+        scroll
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use pindesk_geom::Rect;
+
+    /// Un paso de la rueda como lo da el bucle del chat: con lo que se ve
+    /// (`scroll`, o el final si va pegado), y lo que queda apuntado.
+    fn paso(d: &mut Desliz, scroll: Option<i32>, tope: i32, ms: u64) -> Option<i32> {
+        match d.avanzar(scroll.unwrap_or(tope), ms) {
+            Some(s) if s >= tope => None,
+            Some(s) => Some(s),
+            None => scroll,
+        }
+    }
+
+    #[test]
+    fn subir_justo_cuando_cambia_lo_de_abajo_no_vuelve_al_final() {
+        // Pegado al final (tope 1000) y una muesca hacia arriba.
+        let mut d = Desliz::default();
+        d.empujar(1000, -60, 0, 0, 1000);
+        let scroll = scroll_al_empujar(None, 1000, d.activo());
+        assert_eq!(scroll, Some(1000), "ya no esta pegado: manda quien subio");
+        // Antes del primer paso la pildora crece y el final baja a 1048.
+        let scroll = paso(&mut d, scroll, 1048, 15);
+        let s = scroll.expect("la vista sigue subiendo");
+        assert!(s < 1000, "sube desde donde estaba: {s}");
+        // Sin apuntarlo (lo de antes), el paso veia el final nuevo y se
+        // rendia: la vista se quedaba abajo y la subida se perdia.
+        let mut viejo = Desliz::default();
+        viejo.empujar(1000, -60, 0, 0, 1000);
+        assert_eq!(paso(&mut viejo, None, 1048, 15), None);
+        assert!(!viejo.activo());
+    }
+
+    #[test]
+    fn una_muesca_que_no_mueve_nada_deja_la_vista_pegada() {
+        let mut d = Desliz::default();
+        // Hacia abajo estando abajo: no hay animacion.
+        d.empujar(1000, 60, 0, 0, 1000);
+        assert!(!d.activo());
+        assert_eq!(scroll_al_empujar(None, 1000, d.activo()), None);
+        // Y subido, una muesca no toca lo apuntado.
+        assert_eq!(scroll_al_empujar(Some(400), 1000, true), Some(400));
+    }
 
     #[test]
     fn la_fraccion_va_por_el_tiempo() {

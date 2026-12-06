@@ -230,12 +230,21 @@ pub fn con_marcas_viejas(lista: &[Apunte], del_otro: &[Apunte]) -> Vec<Apunte> {
     if !lista.iter().any(es_vieja) {
         return lista.to_vec();
     }
-    // `associate`: el ultimo gana, y `lista` va detras de `delOtro`.
-    let mut por_alias: HashMap<&str, &str> = HashMap::new();
+    // Una sena de antes (`47a`) que llevan dos mensajes distintos (dos
+    // aparatos con la misma letra) no dice cual se borro: ante la duda, la
+    // marca no se aplica a ninguno (Android 29-nov-2026). `None`: compartida.
+    let mut por_alias: HashMap<&str, Option<&str>> = HashMap::new();
     for ap in del_otro.iter().chain(lista.iter()) {
         if !ap.borrado {
             if let Some(alias) = &ap.alias {
-                por_alias.insert(alias, &ap.sena);
+                por_alias
+                    .entry(alias)
+                    .and_modify(|v| {
+                        if *v != Some(ap.sena.as_str()) {
+                            *v = None;
+                        }
+                    })
+                    .or_insert(Some(&ap.sena));
             }
         }
     }
@@ -251,7 +260,7 @@ pub fn con_marcas_viejas(lista: &[Apunte], del_otro: &[Apunte]) -> Vec<Apunte> {
                 return Some(ap.clone());
             }
             let sena_vieja = &ap.sena[MARCA_VIEJA.len()..];
-            let Some(&clave) = por_alias.get(sena_vieja) else {
+            let Some(&Some(clave)) = por_alias.get(sena_vieja) else {
                 return Some(ap.clone());
             };
             if vivos.contains(clave) {
@@ -441,6 +450,32 @@ mod pruebas {
         // Y una marca vieja que nadie reconoce se queda como esta.
         let sola = con_marcas_viejas(std::slice::from_ref(&marca), &[]);
         assert_eq!(sola, vec![marca]);
+    }
+
+    #[test]
+    fn una_marca_vieja_se_pasa_a_su_mensaje_solo_si_la_sena_es_de_uno_solo() {
+        // Dos aparatos con la misma letra: los dos tienen un `1a` de antes. La
+        // marca que solo sabe `1a` no dice cual se borro (Android 29-nov-2026).
+        let vieja = Apunte {
+            alias: Some("1a".into()),
+            ..borrado(&format!("{MARCA_VIEJA}1a"), crate::disco::BORRADO)
+        };
+        let del_pad = Apunte {
+            alias: Some("1a".into()),
+            ..ap("UIDDELPAD1", "r1")
+        };
+        let del_phone = Apunte {
+            alias: Some("1a".into()),
+            ..ap("UIDDELPHO2", "r2")
+        };
+        assert_eq!(
+            con_marcas_viejas(std::slice::from_ref(&vieja), &[del_pad.clone(), del_phone]),
+            vec![vieja.clone()]
+        );
+        assert_eq!(
+            con_marcas_viejas(std::slice::from_ref(&vieja), &[del_pad])[0].sena,
+            "UIDDELPAD1"
+        );
     }
 
     #[test]

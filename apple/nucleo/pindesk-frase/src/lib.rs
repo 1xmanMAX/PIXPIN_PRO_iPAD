@@ -22,7 +22,11 @@
 /// Lo que se entiende del agente de la pantalla y de lo que contesta.
 pub mod agente;
 pub mod arbol;
+/// Los niveles de aviso de las tareas con hora (Android `e1d5905a`).
+pub mod avisos;
 pub mod calendario;
+/// El aspecto de la tarjeta de un recordatorio (Android `e1d5905a`).
+pub mod estilo_de_tarjeta;
 pub mod fechas;
 /// Los dias y las horas de una clase como se dicen (el horario del agente).
 pub mod horario_dicho;

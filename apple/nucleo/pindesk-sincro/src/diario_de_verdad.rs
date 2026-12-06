@@ -1169,7 +1169,8 @@ fn vector_7_2_entre_dos_con_diario_la_vuelta_sin_cambios_es_una_sola_pregunta() 
     );
     assert_eq!(v.unwrap().quietos, 3);
     // Ni una peticion de un chat: todas son del aparato entero (catalogo,
-    // lapidas, las listas de compartidos) y una sola `novedades`.
+    // lapidas, las listas de compartidos, las figuras propias) y una sola
+    // `novedades`.
     assert!(!oido.iter().any(|t| t.contains(' ')), "{oido:?}");
     assert_eq!(
         oido.iter().filter(|t| *t == "novedades").count(),
@@ -1179,7 +1180,16 @@ fn vector_7_2_entre_dos_con_diario_la_vuelta_sin_cambios_es_una_sola_pregunta() 
     assert_eq!(oido.last().map(String::as_str), Some("adios"));
     for t in &oido {
         assert!(
-            ["catalogo", "lapidas", "novedades", "compartidos", "adios"].contains(&t.as_str()),
+            [
+                "catalogo",
+                "lapidas",
+                "novedades",
+                "compartidos",
+                crate::figuras::PETICION,
+                crate::figuras::JUNTAS,
+                "adios"
+            ]
+            .contains(&t.as_str()),
             "{oido:?}"
         );
     }

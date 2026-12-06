@@ -1875,8 +1875,10 @@ impl Gesto {
         // haya bajo el cursor si es un texto, y si no uno nuevo ahi mismo.
         if self.herramienta == Herramienta::Texto {
             self.cerrar_texto(escena);
-            let elementos: Vec<Elemento> = escena.visibles().cloned().collect();
-            let debajo = elemento_en(&elementos, p).and_then(|id| {
+            // Sobre la escena tal cual, sin copiarla: lo borrado no se toca
+            // (`impacto::tocable`), asi que da lo mismo que mirar solo lo
+            // visible, y un clic con el texto ya no copia el dibujo entero.
+            let debajo = elemento_en(&escena.elementos, p).and_then(|id| {
                 escena.buscar(id).and_then(|e| match &e.figura {
                     // Un texto rico se vuelve a editar como fuente: con sus
                     // `$...$` y sus marcas, que se componen al salir.

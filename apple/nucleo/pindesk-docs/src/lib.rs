@@ -36,6 +36,7 @@ pub mod html;
 /// De que idioma es un texto (whatlang, con umbral; Android `d13bb292`).
 pub mod idioma_del_texto;
 pub mod indice;
+pub mod junto;
 pub mod lectura;
 /// El puente con Lectura Veloz (`docs/integracion-lectura-veloz.md`).
 pub mod lectura_veloz;

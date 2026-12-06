@@ -11,9 +11,11 @@
 //!
 //! - **Una fila**: play o pausa (con anterior y siguiente pequenos a los lados
 //!   si hay cola), el titulo con «0:12 / 3:40» debajo, la velocidad de un
-//!   toque (1× → 1,5× → 2× → 1×), «⋮» y el aspa. Lo demas —±10 s, las otras
-//!   velocidades, ir al mensaje, la letra, el bucle, el aleatorio y lo propio
-//!   de cada pantalla— va en el «⋮» ([`menu`]).
+//!   toque (1× → 1,5× → 2× → 1×), «⋮» y el aspa. En el «⋮» ([`menu`]) solo
+//!   lo que no esta ya a la vista (Android f53ee82d, 29-nov-2026): cambiar
+//!   por donde suena, ir al mensaje, la letra y lo propio de cada pantalla.
+//!   Los ±10 s se hacen con la raya (arrastrar, la rueda de lado, las
+//!   flechas) y la velocidad con su boton.
 //! - **La raya del progreso, fina** ([`RAYA_FINA`]), en el canto de arriba de
 //!   la barra. Se arrastra desde **cualquier punto** de la barra que no sea un
 //!   boton y el audio avanza o retrocede **lo que se mueve** el raton
@@ -22,12 +24,20 @@
 //!   tiempo al que se ira ([`Compacta::burbuja`]); al soltar se va ahi.
 //! - **Un clic sin arrastrar es play o pausa** ([`Gesto`]): lo que se va
 //!   antes en vertical no toca el audio.
+//! - **Encima de la raya, en cambio, se va al punto pinchado** (el dueno, en
+//!   Windows: «que se pueda cambiar por donde va con el raton»): la zona que
+//!   agarra la raya ([`Compacta::agarre`], mas alta que lo pintado) es como
+//!   la de cualquier reproductor de escritorio, y arrastrar desde ella lleva
+//!   la raya bajo el raton ([`Gesto::en_la_raya`]). La rueda de lado y las
+//!   flechas son de `raya_de_audio`.
 //! - **Las marcas** (capturas y banderas de una clase) son rayitas sobre la
 //!   raya ([`Compacta::marca`]).
-//! - **La pildora del agente no la tapa** (Android 0.247.1): la barra deja a
-//!   la izquierda el sitio de la pildora cuando la pisa
-//!   ([`sin_la_pildora`]) y el historial deja libre abajo lo que la pildora
-//!   sube por encima de el ([`techo_de_la_pildora`]).
+//! - **A todo el ancho, y la pildora del agente encima** (Android 5d896e2f y
+//!   79f18fcf, 29-nov-2026, el usuario: «la barra de audio no sale con el
+//!   ancho completo; el agente, un poco mas arriba»): la barra ya no deja a
+//!   la izquierda el sitio de la pildora; la pildora sube a ponerse encima
+//!   de ella ([`techo_sobre_la_barra`]) y el historial deja libre abajo lo
+//!   que la pildora sube por encima de el ([`techo_de_la_pildora`]).
 //! - **La cola de la musica** ([`siguiente_en_la_cola`], [`al_acabar`]):
 //!   anterior y siguiente, el aleatorio y el bucle son del audio, no de una
 //!   pantalla.
@@ -262,10 +272,46 @@ impl Compacta {
             .map(|(b, _)| b)
     }
 
-    /// **Si `p` agarra la raya**: dentro del sitio de la barra y fuera de los
-    /// botones (cada boton se queda con su clic).
+    /// **Si `p` agarra la raya**: en la zona de la raya ([`Compacta::agarre`])
+    /// o dentro del sitio de la barra y fuera de los botones (cada boton se
+    /// queda con su clic).
     pub fn agarra(&self, p: Punto) -> bool {
-        self.sitio.contiene(p) && self.boton_en(p).is_none()
+        self.agarre().contiene(p) || (self.sitio.contiene(p) && self.boton_en(p).is_none())
+    }
+
+    /// **La zona de la raya**: mas alta y algo mas ancha que lo pintado
+    /// (`raya_de_audio::agarre`). Ahi un clic va al punto pinchado y el
+    /// raton encima ensena el minuto; gana a los botones en su franja, que es
+    /// el canto de arriba de la tarjeta, donde los botones no pintan nada.
+    pub fn agarre(&self) -> Rect {
+        crate::raya_de_audio::agarre(self.raya, self.escala)
+    }
+
+    /// **El gesto que empieza al pulsar en `p`**: en la raya, al punto
+    /// pinchado ([`Gesto::en_la_raya`]); en el resto de la barra, el de
+    /// siempre (un clic es play o pausa y arrastrar lleva lo movido).
+    pub fn empezar(&self, p: Punto, posicion_ms: i64, duracion_ms: i64) -> Gesto {
+        if self.agarre().contiene(p) {
+            Gesto::en_la_raya(p, self.raya, posicion_ms, duracion_ms)
+        } else {
+            Gesto::empezar(p, posicion_ms)
+        }
+    }
+
+    /// La raya con el raton encima: un poco mas gruesa que la fina (crece
+    /// hacia arriba, como la de arrastrar).
+    pub fn raya_sobre(&self) -> Rect {
+        self.raya_de(crate::raya_de_audio::RAYA_SOBRE)
+    }
+
+    fn raya_de(&self, grueso: f32) -> Rect {
+        let alto = ((grueso * self.escala as f32 / 100.0).round() as u32).max(self.raya.alto);
+        let sube = alto.saturating_sub(self.raya.alto) as i32;
+        Rect {
+            y: self.raya.y - sube,
+            alto,
+            ..self.raya
+        }
     }
 
     /// La raya con el grueso que toque: fina en reposo, ancha arrastrando.
@@ -275,13 +321,7 @@ impl Compacta {
         if !arrastrando {
             return self.raya;
         }
-        let ancha = ((RAYA_ANCHA * self.escala as f32 / 100.0).round() as u32).max(1);
-        let sube = ancha.saturating_sub(self.raya.alto) as i32;
-        Rect {
-            y: self.raya.y - sube,
-            alto: ancha,
-            ..self.raya
-        }
+        self.raya_de(RAYA_ANCHA)
     }
 
     /// Lo lleno de `raya`, de 0 a 1.
@@ -335,6 +375,8 @@ impl Compacta {
 pub struct Gesto {
     desde: Punto,
     inicio_ms: i64,
+    /// Empezo en la raya: va al punto del raton (no lo movido) en esta raya.
+    raya: Option<Rect>,
     /// Ya decidido: arrastra la raya.
     horizontal: bool,
     /// Ya decidido: se fue en vertical y no es de la barra.
@@ -359,9 +401,25 @@ impl Gesto {
         Gesto {
             desde: p,
             inicio_ms: posicion_ms.max(0),
+            raya: None,
             horizontal: false,
             vertical: false,
             destino: None,
+        }
+    }
+
+    /// **Se pulso en la raya** `raya` (en `p`): ya es un arrastre, y va al
+    /// minuto bajo el raton desde el primer momento. Soltar sin moverse va
+    /// ahi; sin duracion todavia, soltar no hace nada.
+    pub fn en_la_raya(p: Punto, raya: Rect, posicion_ms: i64, duracion_ms: i64) -> Gesto {
+        Gesto {
+            desde: p,
+            inicio_ms: posicion_ms.max(0),
+            raya: Some(raya),
+            horizontal: true,
+            vertical: false,
+            destino: (duracion_ms > 0)
+                .then(|| crate::raya_de_audio::ms_en_la_raya(p.x, raya, duracion_ms)),
         }
     }
 
@@ -374,6 +432,13 @@ impl Gesto {
         ancho_px: u32,
         duracion_ms: i64,
     ) -> Option<i64> {
+        if let Some(raya) = self.raya {
+            // En la raya se va a donde esta el raton, se mueva como se mueva.
+            if duracion_ms > 0 {
+                self.destino = Some(crate::raya_de_audio::ms_en_la_raya(p.x, raya, duracion_ms));
+            }
+            return self.destino;
+        }
         if self.vertical {
             return None;
         }
@@ -400,6 +465,11 @@ impl Gesto {
     /// Si la raya va ancha (se esta arrastrando).
     pub fn arrastrando(&self) -> bool {
         self.horizontal
+    }
+
+    /// Si empezo en la raya ([`Gesto::en_la_raya`]): va al punto del raton.
+    pub fn va_al_punto(&self) -> bool {
+        self.raya.is_some()
     }
 
     /// Se solto.
@@ -431,39 +501,26 @@ pub fn marca_siguiente(posicion_ms: i64, marcas: &[i64]) -> Option<i64> {
         .min()
 }
 
-/// **Lo que lleva el «⋮»**, en su orden (Android: atrasar y adelantar 10 s,
-/// las otras velocidades, ir al mensaje, la letra, el bucle, el aleatorio y
-/// lo propio de la pantalla). La salida de audio del movil (altavoz o
-/// auricular de llamadas) no existe en el PC.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// **Lo que lleva el «⋮»**, en su orden (Android f53ee82d, 29-nov-2026:
+/// «solo con "Cambiar por dónde suena", "Ir al mensaje" y "Abrir la letra o
+/// el texto", con iconos»), y despues lo propio de la pantalla. Los ±10 s,
+/// las velocidades, el bucle y el aleatorio salen del menu: los saltos se
+/// hacen con la raya y la velocidad con su boton de la barra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opcion {
-    Atrasar,
-    Adelantar,
-    Velocidad(f32),
+    /// Por donde suena (en el PC, la salida de sonido de Windows).
+    Salida,
     IrAlMensaje,
     AbrirLaLetra,
-    Repetir {
-        puesto: bool,
-    },
-    Aleatorio {
-        puesto: bool,
-    },
     /// La `n`-esima de las de la pantalla.
     Propia(usize),
 }
 
 /// Lo que decide que lleva el «⋮».
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DelMenu {
-    pub velocidad: f32,
-    /// ±10 s (todo audio).
-    pub con_saltos: bool,
-    /// El bucle (y el aleatorio si hay cola).
-    pub con_repetir: bool,
-    pub repetir: bool,
-    pub aleatorio: bool,
-    /// Cuantos audios hay en la cola (0 o 1: un audio suelto).
-    pub en_la_cola: usize,
+    /// «Cambiar por dónde suena» (todo audio).
+    pub salida: bool,
     pub ir_al_mensaje: bool,
     pub letra: bool,
     /// Cuantas opciones propias pone la pantalla.
@@ -473,12 +530,7 @@ pub struct DelMenu {
 impl Default for DelMenu {
     fn default() -> Self {
         DelMenu {
-            velocidad: 1.0,
-            con_saltos: true,
-            con_repetir: true,
-            repetir: false,
-            aleatorio: false,
-            en_la_cola: 0,
+            salida: true,
             ir_al_mensaje: false,
             letra: false,
             propias: 0,
@@ -489,28 +541,14 @@ impl Default for DelMenu {
 /// Las opciones del «⋮».
 pub fn menu(m: &DelMenu) -> Vec<Opcion> {
     let mut v = Vec::new();
-    if m.con_saltos {
-        v.push(Opcion::Atrasar);
-        v.push(Opcion::Adelantar);
+    if m.salida {
+        v.push(Opcion::Salida);
     }
-    v.extend(
-        velocidades_del_menu(m.velocidad)
-            .into_iter()
-            .map(Opcion::Velocidad),
-    );
     if m.ir_al_mensaje {
         v.push(Opcion::IrAlMensaje);
     }
     if m.letra {
         v.push(Opcion::AbrirLaLetra);
-    }
-    if m.con_repetir {
-        v.push(Opcion::Repetir { puesto: m.repetir });
-        if m.en_la_cola > 1 {
-            v.push(Opcion::Aleatorio {
-                puesto: m.aleatorio,
-            });
-        }
     }
     v.extend((0..m.propias).map(Opcion::Propia));
     v
@@ -578,21 +616,22 @@ pub fn al_acabar(repetir: bool, en_la_cola: Option<usize>, n: usize, aleatorio: 
     }
 }
 
-/// **La barra sin la pildora del agente** (Android `HUECO_EN_EL_CHAT`): si la
-/// pildora pisa la barra, la barra empieza a su derecha, con `aire`. Asi no
-/// tapa el play. Si no la pisa (o no se ve), la barra tal cual.
-pub fn sin_la_pildora(barra: Rect, pildora: Option<Rect>, aire: u32) -> Rect {
-    let Some(p) = pildora.filter(|p| p.ancho > 0 && p.alto > 0) else {
-        return barra;
+/// **Cuanto sube la pildora del agente para ir encima de la barra de lo
+/// que suena** (Android `SitioDeLaPildora.ponerBarraDeSonido`, 29-nov-2026):
+/// la barra va a todo el ancho y la pildora, que esta abajo a la izquierda,
+/// se pone encima. `abajo` es donde acabaria la pildora (su canto de abajo),
+/// `x`/`ancho` los suyos y `barra` la barra que suena, todo en el mismo
+/// sistema de coordenadas. Devuelve el nuevo canto de abajo: `aire` por
+/// encima de la barra si la pisaria; si no, el mismo.
+pub fn techo_sobre_la_barra(x: i32, ancho: u32, abajo: i32, barra: Option<Rect>, aire: u32) -> i32 {
+    let Some(b) = barra.filter(|b| b.ancho > 0 && b.alto > 0) else {
+        return abajo;
     };
-    if barra.interseccion(p).is_none() {
-        return barra;
-    }
-    let x = (p.derecha() + aire as i32).max(barra.x);
-    Rect {
-        x,
-        ancho: (barra.derecha() - x).max(0) as u32,
-        ..barra
+    let cruza_x = x < b.derecha() && b.x < x + ancho as i32;
+    if cruza_x && abajo > b.y {
+        abajo.min(b.y - aire as i32)
+    } else {
+        abajo
     }
 }
 
@@ -739,11 +778,59 @@ mod pruebas {
     fn agarrar_la_raya_es_fuera_de_los_botones() {
         let b = Compacta::calcular(sitio(), 100, false);
         assert!(b.agarra(punto(b.texto.x + 5, b.texto.y + 5)));
-        assert!(!b.agarra(punto(b.tocar.x + 5, b.tocar.y + 5)));
+        // En los iconos de los botones, no (la franja de arriba de la
+        // tarjeta es de la raya: ver `pinchar_en_la_raya_va_al_punto`).
+        let centro = |r: Rect| punto(r.x + r.ancho as i32 / 2, r.y + r.alto as i32 / 2);
+        assert!(!b.agarra(centro(b.tocar)));
+        assert!(!b.agarra(punto(b.tocar.x + 5, b.tocar.y + 12)));
         let cerrar = b.cerrar.unwrap();
-        assert!(!b.agarra(punto(cerrar.x + 5, cerrar.y + 5)));
+        assert!(!b.agarra(centro(cerrar)));
         // Caso negativo: fuera de la barra no agarra nada.
         assert!(!b.agarra(punto(sitio().x - 3, sitio().y + 5)));
+    }
+
+    #[test]
+    fn pinchar_en_la_raya_va_al_punto_y_arrastrar_la_lleva_bajo_el_raton() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        let r = b.raya;
+        let z = b.agarre();
+        assert!(z.alto >= crate::raya_de_audio::AGARRE_ALTO);
+        // Un poco por encima de la raya pintada tambien la agarra.
+        let mitad = punto(r.x + r.ancho as i32 / 2, r.y - 4);
+        assert!(b.agarra(mitad));
+        let mut g = b.empezar(mitad, 5_000, 60_000);
+        assert!(g.arrastrando());
+        assert_eq!(g.destino(), Some(30_000));
+        // Va donde esta el raton, aunque se vaya en vertical.
+        assert_eq!(
+            g.mover(punto(r.x + r.ancho as i32 / 4, r.y + 80), 4, 400, 60_000),
+            Some(15_000)
+        );
+        assert_eq!(
+            g.mover(punto(r.x - 50, r.y), 4, 400, 60_000),
+            Some(0),
+            "fuera por la izquierda, el principio"
+        );
+        assert_eq!(g.soltar(), FinDelGesto::Ir(0));
+        // Un clic quieto en la raya va al punto pinchado (no es play).
+        let g = b.empezar(mitad, 5_000, 60_000);
+        assert_eq!(g.soltar(), FinDelGesto::Ir(30_000));
+        // Sin duracion todavia, no hace nada.
+        let mut g = b.empezar(mitad, 0, 0);
+        assert_eq!(g.mover(punto(r.x, r.y), 4, 400, 0), None);
+        assert_eq!(g.soltar(), FinDelGesto::Nada);
+        // En el texto, el gesto de siempre: un clic es play o pausa.
+        let g = b.empezar(punto(b.texto.x + 5, b.texto.y + 20), 5_000, 60_000);
+        assert!(!g.arrastrando());
+        assert_eq!(g.soltar(), FinDelGesto::Toque);
+    }
+
+    #[test]
+    fn con_el_raton_encima_la_raya_engorda_sin_llegar_a_la_de_arrastrar() {
+        let b = Compacta::calcular(sitio(), 100, false);
+        let sobre = b.raya_sobre();
+        assert!(sobre.alto > b.raya.alto && sobre.alto < b.raya_con(true).alto);
+        assert_eq!(sobre.abajo(), b.raya.abajo());
     }
 
     #[test]
@@ -807,30 +894,29 @@ mod pruebas {
     }
 
     #[test]
-    fn el_menu_lleva_lo_de_siempre_y_lo_de_cada_sitio() {
+    fn el_menu_solo_lleva_la_salida_ir_al_mensaje_la_letra_y_lo_de_cada_sitio() {
         let m = menu(&DelMenu {
             ir_al_mensaje: true,
             letra: true,
             propias: 2,
             ..DelMenu::default()
         });
-        assert_eq!(m[0], Opcion::Atrasar);
-        assert_eq!(m[1], Opcion::Adelantar);
-        assert!(m.contains(&Opcion::Velocidad(1.5)));
-        assert!(!m.contains(&Opcion::Velocidad(1.0)));
-        assert!(m.contains(&Opcion::IrAlMensaje));
-        assert!(m.contains(&Opcion::Repetir { puesto: false }));
-        // Sin cola no hay aleatorio.
-        assert!(!m.iter().any(|o| matches!(o, Opcion::Aleatorio { .. })));
-        assert_eq!(&m[m.len() - 2..], &[Opcion::Propia(0), Opcion::Propia(1)]);
-        let con_cola = menu(&DelMenu {
-            en_la_cola: 3,
-            aleatorio: true,
-            con_saltos: false,
+        assert_eq!(
+            m,
+            vec![
+                Opcion::Salida,
+                Opcion::IrAlMensaje,
+                Opcion::AbrirLaLetra,
+                Opcion::Propia(0),
+                Opcion::Propia(1),
+            ]
+        );
+        // Sin mensaje ni letra (Estudiar la clase), la salida y lo suyo.
+        let clase = menu(&DelMenu {
+            propias: 1,
             ..DelMenu::default()
         });
-        assert!(con_cola.contains(&Opcion::Aleatorio { puesto: true }));
-        assert!(!con_cola.contains(&Opcion::Atrasar));
+        assert_eq!(clase, vec![Opcion::Salida, Opcion::Propia(0)]);
     }
 
     #[test]
@@ -859,21 +945,20 @@ mod pruebas {
     }
 
     #[test]
-    fn la_barra_deja_el_sitio_de_la_pildora_solo_si_la_pisa() {
+    fn la_pildora_sube_encima_de_la_barra_entera_solo_si_la_pisa() {
+        // La barra a todo el ancho, de 100 a 500, abajo.
         let barra = sitio();
-        let pildora = Rect {
-            x: 90,
-            y: 380,
-            ancho: 40,
-            alto: 164,
-        };
-        let sin = sin_la_pildora(barra, Some(pildora), 8);
-        assert_eq!(sin.x, pildora.derecha() + 8);
-        assert_eq!(sin.derecha(), barra.derecha());
-        // Lejos, la barra tal cual.
-        let lejos = Rect { y: 100, ..pildora };
-        assert_eq!(sin_la_pildora(barra, Some(lejos), 8), barra);
-        assert_eq!(sin_la_pildora(barra, None, 8), barra);
+        // La pildora abajo a la izquierda acabaria a 560: sube a 8 por
+        // encima de la barra.
+        assert_eq!(
+            techo_sobre_la_barra(90, 40, 560, Some(barra), 8),
+            barra.y - 8
+        );
+        // Ya encima, se queda.
+        assert_eq!(techo_sobre_la_barra(90, 40, 400, Some(barra), 8), 400);
+        // A un lado, o sin barra, tampoco se mueve.
+        assert_eq!(techo_sobre_la_barra(600, 40, 560, Some(barra), 8), 560);
+        assert_eq!(techo_sobre_la_barra(90, 40, 560, None, 8), 560);
     }
 
     #[test]

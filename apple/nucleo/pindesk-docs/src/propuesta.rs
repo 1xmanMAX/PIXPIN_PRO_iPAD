@@ -55,7 +55,7 @@ pub fn por_que_no(ext: &str) -> String {
     match ext {
         "dwg" | "dxf" => "un plano DWG/DXF no se puede editar desde PinDesk: solo analizarlo. Di al usuario qué cambiarías y que lo haga en AutoCAD.".into(),
         "rvt" | "rfa" | "ifc" => "un modelo Revit/IFC no se puede editar desde PinDesk: solo analizarlo. Di qué cambiarías y que lo haga en Revit.".into(),
-        "s2k" | "$2k" | "e2k" | "$et" | "f2k" | "b2k" | "$br" | "std" | "tcl" | "str" | "sdb" | "edb" => "un modelo de cálculo de estructuras (SAP2000, ETABS, SAFE, STAAD.Pro, OpenSees, Robot) no se puede editar desde PinDesk: solo analizarlo. Di qué cambiarías y que lo haga en su programa.".into(),
+        "s2k" | "$2k" | "e2k" | "$et" | "f2k" | "$sf" | "b2k" | "$br" | "std" | "tcl" | "str" | "sdb" | "edb" | "fdb" | "bdb" | "sbk" | "ebk" | "fbk" | "bbk" | "rtd" | "c3e" | "cyp" | "db1" => "un modelo de cálculo de estructuras (SAP2000, ETABS, SAFE, CSiBridge, STAAD.Pro, OpenSees, Robot, CYPECAD, Tekla) no se puede editar desde PinDesk: solo analizarlo. Di qué cambiarías y que lo haga en su programa.".into(),
         "pdf" => "un PDF no se edita así: analízalo y di qué cambiarías.".into(),
         otro => format!("«.{otro}» no se puede editar desde aquí (sí: xlsx, csv, tsv, docx, txt, md)."),
     }

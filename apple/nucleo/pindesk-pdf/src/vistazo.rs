@@ -303,9 +303,30 @@ impl Mapa {
 /// que pide el lector para colocar las hojas antes de que Windows acabe de
 /// abrir el documento. `None` si no se saben todas igual que las diria el
 /// (ver [`Vistazo::medidas_completas`]).
+///
+/// Primero, el lector propio (`crate::rapido`, Android `f5ab4412`), que
+/// tambien entiende un indice roto o cifrado con la contrasena vacia; lo que
+/// no sabe decir igual que Windows, el vistazo.
 pub fn medidas_de_fichero(ruta: &Path) -> Option<Vec<(f32, f32)>> {
+    if let Some(m) = crate::rapido::medidas(ruta) {
+        return Some(m);
+    }
     let mapa = Mapa::abrir(&pindesk_conclave::archivos::legible(ruta)).ok()?;
     Vistazo::de_bytes(mapa.bytes())?.medidas_completas()
+}
+
+/// **Si `ruta` se puede proyectar en memoria** (y no leer entera): en
+/// Windows, solo en un disco del equipo (ver la cabecera del modulo).
+pub fn se_puede_proyectar(ruta: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        proyeccion::en_disco_del_equipo(ruta)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = ruta;
+        false
+    }
 }
 
 #[cfg(windows)]

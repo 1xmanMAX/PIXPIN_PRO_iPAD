@@ -49,6 +49,7 @@ pub mod exportar_svg;
 pub mod figuras_de_serie;
 /// Las figuras de serie por paquetes desde el servidor (Android v0.207.0).
 pub mod figuras_del_servidor;
+pub mod figuras_propias;
 pub mod forma_rapida;
 pub mod formas;
 pub mod formato;

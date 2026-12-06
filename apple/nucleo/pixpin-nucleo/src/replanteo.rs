@@ -406,9 +406,9 @@ impl ReplanteoMac {
                 .into_iter()
                 .map(|l| LineaDeReplanteo {
                     largo: l.largo(),
-                    id: l.id,
-                    codigo: l.codigo,
-                    puntos: l.puntos.into_iter().map(|p| p.nombre).collect(),
+                    id: l.id.clone(),
+                    codigo: l.codigo.clone(),
+                    puntos: l.puntos.iter().map(|p| p.nombre.clone()).collect(),
                     cerrada: l.cerrada,
                 })
                 .collect()
@@ -717,9 +717,9 @@ pub struct TomadoReplanteo {
     pub de: Option<String>,
 }
 
-/// **El formulario de un punto tomado** (Android `MeterPunto.kt`): con sus
-/// coordenadas o como lo da la estacion. Las alturas se quedan de un punto
-/// al siguiente.
+/// **El formulario de un punto tomado** (Android `MeterPunto.kt`; el dueño,
+/// 29-nov-2026: «al añadir un punto, solo el nombre, el este, el norte, la
+/// cota y la categoria»). Lo de la estacion total se importa de su archivo.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FormularioReplanteo {
     /// El id del tomado que se edita (`None`: uno nuevo).
@@ -731,21 +731,10 @@ pub struct FormularioReplanteo {
     pub codigo: String,
     /// De que punto del diseño es el replanteo.
     pub de: Option<String>,
-    /// Desde la estacion (si no, con sus coordenadas).
-    pub polar: bool,
-    pub angulo: String,
-    pub distancia: String,
-    pub inclinada: bool,
-    pub vertical: String,
-    pub cenital: bool,
-    pub altura_instrumento: String,
-    pub altura_prisma: String,
-    /// Si hay estacion (si no, solo coordenadas).
-    pub hay_estacion: bool,
 }
 
 impl FormularioReplanteo {
-    fn de(f: Formulario, e: &Estado) -> FormularioReplanteo {
+    fn de(f: Formulario) -> FormularioReplanteo {
         FormularioReplanteo {
             id: f.id,
             nombre: f.nombre,
@@ -754,22 +743,10 @@ impl FormularioReplanteo {
             cota: f.cota,
             codigo: f.codigo,
             de: f.de,
-            polar: f.polar,
-            angulo: f.angulo,
-            distancia: f.distancia,
-            inclinada: f.inclinada,
-            vertical: f.vertical,
-            cenital: f.cenital,
-            altura_instrumento: e.altura_instrumento.clone(),
-            altura_prisma: e.altura_prisma.clone(),
-            hay_estacion: e.estacion().is_some(),
         }
     }
 
-    /// El formulario del nucleo (y las alturas, al estado).
-    fn al_estado(&self, e: &mut Estado) -> Formulario {
-        e.altura_instrumento = self.altura_instrumento.clone();
-        e.altura_prisma = self.altura_prisma.clone();
+    fn al_nucleo(&self) -> Formulario {
         Formulario {
             id: self.id.clone(),
             nombre: self.nombre.clone(),
@@ -778,14 +755,21 @@ impl FormularioReplanteo {
             cota: self.cota.clone(),
             codigo: self.codigo.clone(),
             de: self.de.clone(),
-            polar: self.polar,
-            angulo: self.angulo.clone(),
-            distancia: self.distancia.clone(),
-            inclinada: self.inclinada,
-            vertical: self.vertical.clone(),
-            cenital: self.cenital,
         }
     }
+}
+
+/// El campo que esta mal: `nombre`, `nombre-usado`, `este`, `norte` o `cota`.
+fn falta_de(f: pindesk_replanteo::formulario::Falta) -> String {
+    use pindesk_replanteo::formulario::Falta;
+    match f {
+        Falta::Nombre => "nombre",
+        Falta::NombreUsado => "nombre-usado",
+        Falta::Este => "este",
+        Falta::Norte => "norte",
+        Falta::Cota => "cota",
+    }
+    .to_string()
 }
 
 fn filtro_de(t: &str) -> Filtro {
@@ -990,14 +974,6 @@ impl ReplanteoMac {
         });
     }
 
-    pub fn replanteo_de_lo_elegido(&self) -> Option<String> {
-        self.con(|e| {
-            e.meter_punto();
-            e.editando = None;
-            e.replanteo_de.clone()
-        })
-    }
-
     pub fn tomado(&self, nombre: String) -> Option<TomadoReplanteo> {
         self.con(|e| {
             e.tomado(&nombre).map(|t| TomadoReplanteo {
@@ -1020,23 +996,29 @@ impl ReplanteoMac {
             }
             let f = Formulario::abrir(e);
             e.editando = None;
-            f.map(|f| FormularioReplanteo::de(f, e))
+            f.map(FormularioReplanteo::de)
         })
     }
 
-    pub fn calculado(&self, formulario: FormularioReplanteo) -> String {
-        self.con(|e| formulario.al_estado(e).calculado(e))
+    /// Lo que falta para guardar (`None`: se puede); ver [`falta_de`].
+    pub fn falta_en_formulario(&self, formulario: FormularioReplanteo) -> Option<String> {
+        self.con(|e| formulario.al_nucleo().revisar(e).map(falta_de))
+    }
+
+    /// Las categorias a un toque: las de hace poco y las de las reglas.
+    pub fn codigos_sugeridos(&self, formulario: FormularioReplanteo) -> Vec<String> {
+        self.con(|e| formulario.al_nucleo().codigos_sugeridos(e))
     }
 
     pub fn guardar_formulario(&self, formulario: FormularioReplanteo) -> bool {
-        self.con(|e| formulario.al_estado(e).guardar(e))
+        self.con(|e| formulario.al_nucleo().guardar(e).is_ok())
     }
 
     pub fn formulario_para_otro(&self, formulario: FormularioReplanteo) -> FormularioReplanteo {
         self.con(|e| {
-            let mut f = formulario.al_estado(e);
+            let mut f = formulario.al_nucleo();
             f.limpiar_para_otro(e);
-            FormularioReplanteo::de(f, e)
+            FormularioReplanteo::de(f)
         })
     }
 
@@ -1244,7 +1226,7 @@ mod pruebas {
     }
 
     #[test]
-    fn la_vista_del_ipad_el_formulario_desde_la_estacion_y_el_perfil() {
+    fn la_vista_del_ipad_el_formulario_y_el_perfil() {
         let (r, n) = nucleo("ipad");
         let f = r.join("suelto.csv");
         std::fs::write(&f, PNEZD).unwrap();
@@ -1258,18 +1240,15 @@ mod pruebas {
             rp.vista("hechos".into(), String::new()).lista,
             vec!["3".to_string()]
         );
-        rp.poner_estacion(Some("1".into()));
-        rp.poner_atras_automatico();
-        // Desde la estacion: 10 m al norte.
+        // Un punto a mano: cinco campos.
         let mut fo = rp.abrir_formulario(None).unwrap();
-        assert!(fo.hay_estacion && fo.polar);
-        fo.angulo = "0".into();
-        fo.distancia = "10".into();
-        assert!(rp.calculado(fo.clone()).contains("1010"));
+        assert_eq!(rp.falta_en_formulario(fo.clone()).as_deref(), Some("este"));
+        fo.este = "1000".into();
+        fo.norte = "1010".into();
+        assert!(rp.falta_en_formulario(fo.clone()).is_none());
         assert!(rp.guardar_formulario(fo.clone()));
         let otro = rp.formulario_para_otro(fo.clone());
-        assert!(otro.distancia.is_empty() && otro.nombre != fo.nombre);
-        assert!(rp.ficha("3".into()).unwrap().desde.is_some());
+        assert!(otro.este.is_empty() && otro.nombre != fo.nombre);
         // El perfil de dos puntos con cota.
         rp.empezar_a_elegir();
         rp.tocar(Some("1".into()));

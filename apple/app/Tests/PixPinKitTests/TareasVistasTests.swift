@@ -2,19 +2,20 @@
 import PixPinCore
 import XCTest
 
-/// Las vistas de Tareas (Tarjetas, Kanban, Horario) y «clase» y «carpeta»
+/// Las vistas de Tareas (Kanban y Horario; Windows aaf73429 quito Tarjetas) y «clase» y «carpeta»
 /// en Buscar (Windows 5139e5d y 22c3ce2, 25-oct-2026; las del Mac). En el
 /// iPad la eleccion del nucleo se llama `VistaDeTareas` (`VistaTareas` es la
 /// seccion).
 @MainActor
 final class TareasVistasTests: XCTestCase {
     func testLasVistasSinListaYSusAtajos() {
-        XCTAssertEqual(VistaDeTareas.todas.map(\.rotulo), ["Tarjetas", "Kanban", "Horario"])
-        XCTAssertEqual(VistaDeTareas.todas.map(\.letraAtajo), ["t", "k", "h"])
+        XCTAssertEqual(VistaDeTareas.todas.map(\.rotulo), ["Kanban", "Horario"])
+        XCTAssertEqual(VistaDeTareas.todas.map(\.letraAtajo), ["k", "h"])
         XCTAssertEqual(VistaDeTareas.horario.pista, "Horario · ⌃⌘H")
-        // Lo que el iPad guardaba antes abre en las tarjetas.
-        XCTAssertEqual(vistaTareasDeTexto(texto: "Por fecha"), .tarjetas)
-        XCTAssertEqual(vistaTareasDeTexto(texto: "Por lista"), .tarjetas)
+        // Lo que el iPad guardaba antes, y las tarjetas que ya no existen, abren en el Kanban.
+        XCTAssertEqual(vistaTareasDeTexto(texto: "Por fecha"), .kanban)
+        XCTAssertEqual(vistaTareasDeTexto(texto: "Por lista"), .kanban)
+        XCTAssertEqual(vistaTareasDeTexto(texto: "tarjetas"), .kanban)
         XCTAssertEqual(vistaTareasDeTexto(texto: VistaPedidaDeTareas.horario.rawValue), .horario)
         XCTAssertEqual(vistaTareasDeTexto(texto: vistaTareasComoTexto(vista: .kanban)), .kanban)
     }

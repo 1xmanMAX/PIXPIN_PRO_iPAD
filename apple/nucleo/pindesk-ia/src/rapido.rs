@@ -620,6 +620,8 @@ pub fn interpretar_con(texto: &str, ahora: Momento, nube: bool) -> Option<Orden>
             return None;
         }
         let texto = sin_conector(&resto, &["que diga", "de", "para", "llamada", "que"]);
+        // «… y llámame» (Android `86b6da0d`): el nivel de aviso de la tarea.
+        let (texto, nivel) = pindesk_frase::avisos::separar_nivel(&texto);
         let (texto, lista) = lista_al_final(&texto);
         let (lista, chat) = partir_chat(lista);
         let (texto, fecha) = con_fecha(&texto, ahora)?;
@@ -636,6 +638,9 @@ pub fn interpretar_con(texto: &str, ahora: Momento, nube: bool) -> Option<Orden>
         }
         if let Some(f) = fecha {
             args["fecha"] = json!(f);
+        }
+        if let Some(n) = nivel {
+            args["nivel"] = json!(n.nombre());
         }
         return Some(Orden::nueva("anadir_tarea", args));
     }
@@ -1288,6 +1293,23 @@ mod pruebas {
             "recuérdame llamar a Juan mañana a las 5 de la tarde",
             "anadir_tarea",
             json!({"texto": "llamar a Juan", "fecha": "2026-10-15 17:00"}),
+        );
+        // El nivel de aviso dicho al final (Android `86b6da0d`).
+        es(
+            "recuérdame llamar al banco mañana a las 9 y llámame",
+            "anadir_tarea",
+            json!({"texto": "llamar al banco", "fecha": "2026-10-15 09:00", "nivel": "llamada"}),
+        );
+        es(
+            "apunta pagar la luz el viernes a las 10 y avísame antes",
+            "anadir_tarea",
+            json!({"texto": "pagar la luz", "fecha": "2026-10-16 10:00", "nivel": "escalonado"}),
+        );
+        // Caso negativo: «llamar» en la tarea no es «llámame».
+        es(
+            "apunta llamar a Juan",
+            "anadir_tarea",
+            json!({"texto": "llamar a Juan"}),
         );
         es(
             "por favor, apunta comprar pan y leche",

@@ -36,7 +36,7 @@ use crate::imagen::ImagenRgba;
 mod fuera_de_windows;
 #[cfg(not(windows))]
 pub use fuera_de_windows::{
-    copiar_ficheros, copiar_imagen, copiar_imagen_y_ficheros, copiar_texto, leer, secuencia,
+    copiar_ficheros, copiar_imagen, copiar_imagen_y_ficheros, copiar_texto, leer, leer_png, secuencia,
 };
 
 /// Las celdas de una tabla: `HTML Format` y texto con tabuladores (J2).
@@ -291,6 +291,36 @@ pub fn leer() -> Option<ContenidoPortapapeles> {
     leer_texto()
         .or_else(texto_plano::leer_con_formato)
         .map(ContenidoPortapapeles::Texto)
+}
+
+/// **El PNG que dejo otra aplicacion**, tal cual (el formato registrado
+/// `PNG`, el que publican los navegadores, Fotos o Recortes al copiar una
+/// imagen con transparencia): las figuras propias de «Mias» guardan asi un
+/// recorte byte a byte, con su fondo transparente, que el `CF_DIB` pierde.
+/// `None` si no lo hay.
+#[cfg(windows)]
+pub fn leer_png() -> Option<Vec<u8>> {
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    // SAFETY: si abre, el guardia de mas abajo garantiza el cierre; el
+    // bloque se lee solo mientras esta bloqueado y dentro de su tamano.
+    unsafe {
+        let formato = RegisterClipboardFormatW(windows::core::w!("PNG"));
+        if formato == 0 {
+            return None;
+        }
+        OpenClipboard(None).ok()?;
+        let _guardia = GuardiaPortapapeles;
+        let handle = GetClipboardData(formato).ok()?;
+        let bloque = HGLOBAL(handle.0);
+        let base = GlobalLock(bloque) as *const u8;
+        if base.is_null() {
+            return None;
+        }
+        let largo = GlobalSize(bloque);
+        let bytes = std::slice::from_raw_parts(base, largo).to_vec();
+        let _ = GlobalUnlock(bloque);
+        bytes.starts_with(b"\x89PNG").then_some(bytes)
+    }
 }
 
 /// **Solo el texto** del portapapeles (el plano o, sin el, el de un HTML o

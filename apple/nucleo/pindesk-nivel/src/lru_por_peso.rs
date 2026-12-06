@@ -132,6 +132,42 @@ impl<K: Eq + Hash + Clone, V> LruPorPeso<K, V> {
         self.peso = 0;
     }
 
+    /// **Suelta todo lo que no se uso en `ahora` ni en el anterior**: a
+    /// Windows le falta memoria ([`crate::presion`]). Lo que se ve se queda
+    /// (soltarlo seria rehacerlo en el fotograma siguiente). Devuelve
+    /// cuantos solto.
+    pub fn aligerar(&mut self, ahora: u64) -> usize {
+        let antes = self.mapa.len();
+        self.mapa.retain(|_, e| e.usado.saturating_add(1) >= ahora);
+        self.peso = self.mapa.values().map(|e| e.peso).sum();
+        antes - self.mapa.len()
+    }
+
+    /// **A la mitad** (3-dic-2026, falta memoria con PinDesk delante,
+    /// [`crate::presion::Recorte::Mitad`]): se suelta lo menos usado hasta
+    /// pesar la mitad de lo que pesaba, sin tocar lo usado en `ahora` ni en
+    /// el anterior. Devuelve cuantos solto.
+    pub fn a_la_mitad(&mut self, ahora: u64) -> usize {
+        let objetivo = self.peso / 2;
+        let mut viejos: Vec<(u64, K)> = self
+            .mapa
+            .iter()
+            .filter(|(_, e)| e.usado.saturating_add(1) < ahora)
+            .map(|(k, e)| (e.usado, k.clone()))
+            .collect();
+        viejos.sort_unstable_by_key(|(usado, _)| *usado);
+        let mut soltados = 0;
+        for (_, k) in viejos {
+            if self.peso <= objetivo {
+                break;
+            }
+            if self.quitar(&k).is_some() {
+                soltados += 1;
+            }
+        }
+        soltados
+    }
+
     /// Lo que pesa todo lo guardado.
     pub fn peso(&self) -> usize {
         self.peso
@@ -150,6 +186,47 @@ impl<K: Eq + Hash + Clone, V> LruPorPeso<K, V> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn aligerar_suelta_lo_viejo_y_deja_lo_que_se_ve() {
+        let mut c = LruPorPeso::nueva(1_000);
+        for i in 0..10u64 {
+            c.meter(i, i, 10, i);
+        }
+        // En el fotograma 9 se ve lo del 8 y el 9.
+        assert_eq!(c.aligerar(9), 8);
+        assert_eq!(c.cuantos(), 2);
+        assert_eq!(c.peso(), 20);
+        assert!(c.get(&8).is_some() && c.get(&9).is_some());
+        // Caso negativo: lo que se uso ahora no se va aunque sea lo unico.
+        assert_eq!(c.aligerar(9), 0);
+        assert_eq!(c.peso(), 20);
+    }
+
+    #[test]
+    fn a_la_mitad_se_queda_lo_mas_reciente_y_lo_que_se_ve() {
+        let mut c = LruPorPeso::nueva(1_000);
+        for i in 0..10u64 {
+            c.meter(i, i, 10, i);
+        }
+        // La mas vieja se vuelve a usar: pasa a ser de las recientes.
+        c.usar(&0, 9);
+        assert_eq!(c.a_la_mitad(9), 5);
+        assert_eq!(c.peso(), 50);
+        assert!(c.get(&0).is_some(), "la recien usada sigue");
+        assert!(
+            c.get(&1).is_none() && c.get(&2).is_none(),
+            "las viejas se van"
+        );
+        assert!(c.get(&8).is_some() && c.get(&9).is_some());
+        // Caso negativo: lo que se ve no se suelta aunque no llegue a la
+        // mitad.
+        let mut d = LruPorPeso::nueva(1_000);
+        d.meter(1u64, 1u64, 10, 5);
+        d.meter(2, 2, 10, 5);
+        assert_eq!(d.a_la_mitad(5), 0);
+        assert_eq!(d.peso(), 20);
+    }
 
     #[test]
     fn pasado_el_tope_se_suelta_lo_mas_viejo_y_no_todo() {

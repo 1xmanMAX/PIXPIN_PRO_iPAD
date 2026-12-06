@@ -176,11 +176,14 @@ struct BarritaMarcarIPad: View {
                 Color.clear
                     .frame(width: CGFloat(b.ancho), height: CGFloat(b.alto))
                     .cristal(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                // La raya entre copiar y los colores.
-                Rectangle()
-                    .fill(Color.primary.opacity(0.2))
-                    .frame(width: 1, height: CGFloat(b.alto) * 0.5)
-                    .offset(x: CGFloat(b.raya - b.x), y: CGFloat(b.alto) * 0.25)
+                // La raya entre copiar y los colores y la que separa las dos
+                // filas (Windows 2e59ed5c, Mac ceabe1d), donde las pone el nucleo.
+                ForEach([b.raya, b.division], id: \.x0) { r in
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.2))
+                        .frame(width: CGFloat(max(r.x1 - r.x0, 1)), height: CGFloat(max(r.y1 - r.y0, 1)))
+                        .offset(x: CGFloat(r.x0 - b.x), y: CGFloat(r.y0 - b.y))
+                }
                 ForEach(Array(b.botones.enumerated()), id: \.offset) { _, boton in
                     BotonDeMarcarIPad(boton: boton, modelo: modelo)
                         .frame(width: CGFloat(boton.ancho), height: CGFloat(boton.alto))

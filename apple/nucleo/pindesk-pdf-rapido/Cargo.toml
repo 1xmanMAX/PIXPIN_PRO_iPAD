@@ -1,0 +1,18 @@
+[package]
+name = "pindesk-pdf-rapido"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **Lo rapido de un PDF largo con el lector propio** (Android `f5ab4412`,
+# `pdf/nativo/PdfRapido.kt`): cuantas hojas tiene y cuanto mide cada una, su
+# indice, el texto de cada hoja con la caja de cada palabra y buscar en todo
+# el documento con un indice en disco, sin leer el archivo entero. Portable,
+# sin Windows: se prueba entero en Linux. `pindesk-pdf` lo usa con la regla
+# de Windows para proyectar el fichero (`vistazo`), y la app, para el agente.
+[dependencies]
+# El lector de PDF propio (librerias/lector-pdf, igual que el de Android: ver
+# librerias/SINCRONIA.md), sin el puente JNI. Sus dependencias ya estan en el
+# arbol (miniz_oxide, aes, md-5, sha2, memchr, rayon) menos memmap2.
+lector-pdf = { path = "../../librerias/lector-pdf", default-features = false, features = ["paralelo"] }

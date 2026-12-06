@@ -318,7 +318,7 @@ impl Salida {
                     || ahora
                         .as_ref()
                         .is_none_or(|m| m.len() != entero || disco::milis(m) != fecha);
-                let r: String = md.finalize().iter().map(|b| format!("{b:02x}")).collect();
+                let r = crate::hex::hex(&md.finalize());
                 enviar(
                     c,
                     &Respuesta {
@@ -365,7 +365,7 @@ pub fn recibir_trozos<F: Read + Write>(
     if cola.saltado {
         return Ok(None);
     }
-    let r: String = md.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let r = crate::hex::hex(&md.finalize());
     if cola.resumen.as_ref().is_some_and(|x| *x != r) {
         return Err(fallo("Un archivo llegó distinto de como salió"));
     }
@@ -443,6 +443,61 @@ fn recibir_captura<F: Read + Write>(
         recibir_trozos(canal, largo, &mut io::sink(), &mut |_| {})?;
     }
     Ok(entera)
+}
+
+/// **Recibe una figura propia** de `largo` bytes que ya viene por el cable
+/// (`FigurasQueViajan.guardar` con sus trozos). `true` si quedo entera.
+/// Como [`recibir_captura`]: los trozos se leen todos pase lo que pase aqui,
+/// y solo falla si fallo la red.
+fn recibir_figura<F: Read + Write>(
+    canal: &mut Canal<F>,
+    raiz: &std::path::Path,
+    e: &crate::figuras::Entrada,
+    largo: i64,
+    avance: &mut dyn FnMut(u64),
+) -> Resultado<bool> {
+    let mut leidos = false;
+    let guardado = crate::figuras::guardar(raiz, e, |w| {
+        leidos = true;
+        let mut a = Aguanta {
+            dentro: w,
+            fallo: false,
+        };
+        let resumen = recibir_trozos(canal, largo, &mut a, avance)?;
+        Ok::<bool, ErrorSincro>(resumen.is_some() && !a.fallo)
+    });
+    let entera = match guardado {
+        Ok(Ok(b)) => b,
+        // A medio leer y por la red: no hay conversacion que salvar.
+        Ok(Err(err)) => return Err(err),
+        // Lo de este aparato (no se pudo crear el fichero, ni ponerlo en su
+        // sitio): la figura se queda para otra vez.
+        Err(_) => false,
+    };
+    if !leidos {
+        recibir_trozos(canal, largo, &mut io::sink(), &mut |_| {})?;
+    }
+    Ok(entera)
+}
+
+/// **Los aparatos de antes de las figuras**, para las pruebas: su
+/// `Respondedor` contesta «No sé qué es «figuras»», como un PinDesk de
+/// antes del 5-dic-2026.
+#[cfg(test)]
+pub(crate) mod sin_figuras {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    static RAICES: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+    pub fn fingir(raiz: &Path) {
+        RAICES.lock().unwrap().insert(raiz.to_path_buf());
+    }
+
+    pub fn es(raiz: &Path) -> bool {
+        RAICES.lock().unwrap().contains(raiz)
+    }
 }
 
 fn json(texto: &str) -> Resultado<Json> {
@@ -665,18 +720,22 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         let otro;
         if hola.unirme {
             let miembros = grupo::juntar(&base, &hola.miembros, None);
-            // Si vuelve alguien que ya estuvo, recupera su letra: lo que
-            // sello con ella sigue siendo suyo.
-            let suya = miembros
-                .iter()
-                .find(|x| x.id == hola.yo.id)
-                .and_then(|x| x.letra.as_ref())
-                .and_then(|l| l.chars().next());
+            // Si vuelve alguien que ya estuvo, recupera su letra **si sigue
+            // libre** (Android 29-nov-2026): antes la recuperaba aunque otro
+            // la tuviera ya, y asi salian dos aparatos con la misma. Lo que
+            // sello con ella sigue siendo suyo igual: lo de ahora lleva su
+            // codigo, no su letra.
             let ocupadas: Vec<char> = miembros
                 .iter()
                 .filter(|x| x.id != hola.yo.id)
                 .filter_map(|x| x.letra.as_ref().and_then(|l| l.chars().next()))
                 .collect();
+            let suya = miembros
+                .iter()
+                .find(|x| x.id == hola.yo.id)
+                .and_then(|x| x.letra.as_ref())
+                .and_then(|l| l.chars().next())
+                .filter(|l| !ocupadas.contains(l));
             let libre = suya
                 .or_else(|| grupo::sena::libre(&ocupadas))
                 .ok_or_else(|| fallo("El grupo ya tiene 26 aparatos"))?;
@@ -715,13 +774,17 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             ));
             otro = nuevo;
         } else {
-            let juntos = grupo::juntar(&base, &hola.miembros, Some(&hola.yo));
-            d.guardar_identidad(&Identidad {
-                miembros: juntos.clone(),
+            // Si el otro trae a alguien que entro antes con mi letra, me pongo
+            // otra ya, y se la digo en este mismo saludo
+            // ([`grupo::sin_letra_repetida`]).
+            let actual = grupo::con_letra_propia(Identidad {
+                miembros: grupo::juntar(&base, &hola.miembros, Some(&hola.yo)),
                 ..actual.clone()
-            })?;
+            });
+            d.guardar_identidad(&actual)?;
             d.avisar(disco::Cambio::Identidad);
             otro = hola.yo.clone();
+            let juntos = actual.miembros.clone();
             enviar(
                 &mut canal,
                 &respuesta_hola(
@@ -870,7 +933,11 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             }
             // **La galeria** (8-oct-2026). Sin capturas en este aparato,
             // como uno de antes: «No sé qué es».
-            let hecho = if galeria::es_de_galeria(&p.t) {
+            // **Las figuras propias** de «Mias» (Android 5-dic-2026): en la
+            // carpeta de datos, como en el movil. Ver `figuras`.
+            let hecho = if crate::figuras::es_de_figuras(&p.t) {
+                self.responder_figuras(canal, &p)
+            } else if galeria::es_de_galeria(&p.t) {
                 match galeria {
                     Some(c) => self.responder_galeria(canal, &p, c),
                     None => Err(fallo(format!("No sé qué es «{}»", p.t))),
@@ -963,6 +1030,91 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 if entera {
                     galeria::apuntar_que_llego(c, &n)?;
                     c.avisar();
+                }
+                enviar(
+                    canal,
+                    &Respuesta {
+                        saltado: !entera,
+                        ..Default::default()
+                    },
+                )
+            }
+            otra => Err(fallo(format!("No sé qué es «{otra}»"))),
+        }
+    }
+
+    /// **Las cuatro peticiones de las figuras propias**
+    /// (`Respondedor.responderFiguras`): lo que pide quien dirige
+    /// ([`Sesion::figuras`]). Solo devuelve un error de red si la
+    /// conversacion ya no se puede seguir; lo demas va al otro como
+    /// `{"error":…}`.
+    fn responder_figuras<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        p: &Peticion,
+    ) -> Resultado<()> {
+        use crate::figuras;
+        let raiz = self.disco.raiz();
+        #[cfg(test)]
+        if sin_figuras::es(&raiz) {
+            if p.t == figuras::PON {
+                recibir_trozos(canal, p.bytes, &mut io::sink(), &mut |_| {})?;
+            }
+            return Err(fallo(format!("No sé qué es «{}»", p.t)));
+        }
+        let ahora = (self.ahora)();
+        match p.t.as_str() {
+            figuras::PETICION => {
+                (self.estado)("Comparando las figuras…");
+                let e = figuras::poner_al_dia(&raiz, ahora)?;
+                enviar(
+                    canal,
+                    &Respuesta {
+                        figuras: Some(figuras::entradas_a_texto(&e.entradas)),
+                        tengo: e.tenia.into_iter().collect(),
+                        ..Default::default()
+                    },
+                )
+            }
+            figuras::JUNTAS => {
+                let juntas = figuras::entradas_de_texto(p.parche.as_deref().unwrap_or("[]"));
+                figuras::aplicar_juntas(&raiz, &juntas)?;
+                self.disco.avisar(disco::Cambio::Figuras);
+                enviar(canal, &Respuesta::default())
+            }
+            figuras::DAME => {
+                let id = figuras::id_valido(p.ruta.as_deref()).map_err(fallo)?;
+                let sale = figuras::abrir(&raiz, &id)
+                    .and_then(|r| Salida::de_fichero(&r).ok())
+                    .ok_or_else(|| fallo(format!("No tengo «{id}»")))?;
+                enviar(
+                    canal,
+                    &Respuesta {
+                        bytes: sale.largo,
+                        ..Default::default()
+                    },
+                )?;
+                sale.mandar(canal, &mut |_| {})?;
+                Ok(())
+            }
+            figuras::PON => {
+                let id = match figuras::id_valido(p.ruta.as_deref()) {
+                    Ok(id) => id,
+                    Err(m) => {
+                        // Los trozos ya vienen de camino: se leen y se tiran.
+                        recibir_trozos(canal, p.bytes, &mut io::sink(), &mut |_| {})?;
+                        return Err(fallo(m));
+                    }
+                };
+                // Lo que dice de ella: lo juntado, que llego justo antes.
+                let e = figuras::leer(&raiz)
+                    .entradas
+                    .into_iter()
+                    .find(|x| x.id == id)
+                    .unwrap_or_else(|| figuras::Entrada::nueva(&id));
+                let entera = recibir_figura(canal, &raiz, &e, p.bytes, &mut |_| {})?;
+                if entera {
+                    self.disco.avisar(disco::Cambio::Figuras);
                 }
                 enviar(
                     canal,
@@ -1880,6 +2032,7 @@ fn solo_del_grupo(t: &str) -> bool {
     t == crate::al_lienzo::SUELTO
         || t == crate::camara::PETICION
         || galeria::es_de_galeria(t)
+        || crate::figuras::es_de_figuras(t)
         || t == "compartidos"
         || t == "borrarchat"
 }
@@ -2013,6 +2166,10 @@ pub struct Hecho {
     pub capturas: usize,
     /// Las quitadas aqui por quitarse a mano en el otro.
     pub capturas_tiradas: usize,
+    /// Figuras propias que pasaron de un aparato a otro, y las quitadas
+    /// aqui por borrarse alli (`crate::figuras`).
+    pub figuras: usize,
+    pub figuras_quitadas: usize,
     /// Chats que no hizo falta ni mirar: seguian como quedaron en los dos
     /// (diario, 27-oct-2026).
     pub quietos: usize,
@@ -2316,18 +2473,20 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                     .find(|x| x.id == id.yo.id)
                     .cloned()
                     .ok_or_else(|| fallo("El otro aparato no me dio letra"))?;
-                disco.guardar_identidad(&Identidad {
+                disco.guardar_identidad(&grupo::con_letra_propia(Identidad {
                     yo,
                     codigo: Some(el_codigo.clone()),
                     miembros: hola.miembros.clone(),
-                })?;
+                }))?;
                 disco.sellar()?;
             } else {
+                // Mi letra, si ya la tenia otro que entro antes, cambia sola;
+                // el otro lo sabra en el proximo saludo.
                 let juntos = grupo::juntar(&miembros_o_yo(&id), &hola.miembros, Some(&hola.yo));
-                disco.guardar_identidad(&Identidad {
+                disco.guardar_identidad(&grupo::con_letra_propia(Identidad {
                     miembros: juntos,
                     ..id.clone()
-                })?;
+                }))?;
             }
             disco.avisar(disco::Cambio::Identidad);
             antes_de_la_vuelta(disco);
@@ -4291,6 +4450,94 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             }
         }
         c.avisar();
+        Ok(true)
+    }
+
+    /// **Las figuras propias de «Mias»** (`Sesion.figuras`, Android
+    /// 5-dic-2026, ver `figuras`): se junta el registro de los dos, cada uno
+    /// quita lo borrado en el otro y se queda con las que le faltan.
+    /// Devuelve `false` si el otro no sabe de figuras (un PinDesk de antes)
+    /// o quien pregunta es una persona: entonces no se hace nada y la
+    /// conversacion sigue sana.
+    pub fn figuras(
+        &mut self,
+        hecho: &mut Hecho,
+        ahora: i64,
+        avance: &mut dyn FnMut(u64),
+    ) -> Resultado<bool> {
+        use crate::figuras;
+        if self.acceso.is_some() {
+            return Ok(false);
+        }
+        let raiz = self.disco.raiz();
+        enviar(&mut self.canal, &Peticion::de(figuras::PETICION))?;
+        let suya = leer_respuesta_sin_lanzar(&mut self.canal)?;
+        // «No sé qué es»: un aparato de antes.
+        let (None, Some(sus_entradas)) = (suya.error, suya.figuras) else {
+            return Ok(false);
+        };
+        let mia = figuras::poner_al_dia(&raiz, ahora)?;
+        let juntas = figuras::juntar(&mia.entradas, &figuras::entradas_de_texto(&sus_entradas));
+        // Primero lo acordado, alli y aqui: lo borrado se va antes de pasar
+        // nada.
+        enviar(
+            &mut self.canal,
+            &Peticion {
+                t: figuras::JUNTAS.into(),
+                parche: Some(figuras::entradas_a_texto(&juntas)),
+                ..Default::default()
+            },
+        )?;
+        leer_respuesta(&mut self.canal)?;
+        hecho.figuras_quitadas += figuras::aplicar_juntas(&raiz, &juntas)?;
+        let mias: BTreeSet<String> = figuras::locales(&raiz).into_keys().collect();
+        let suyas: BTreeSet<String> = suya
+            .tengo
+            .into_iter()
+            .filter(|id| juntas.iter().any(|e| &e.id == id && e.viva()))
+            .collect();
+        for e in figuras::que_traer(&juntas, &mias) {
+            enviar(
+                &mut self.canal,
+                &Peticion {
+                    t: figuras::DAME.into(),
+                    ruta: Some(e.id.clone()),
+                    ..Default::default()
+                },
+            )?;
+            let cabecera = leer_respuesta_sin_lanzar(&mut self.canal)?;
+            if cabecera.error.is_some() {
+                // El otro tampoco la tiene: llegara de un tercero.
+                continue;
+            }
+            if recibir_figura(&mut self.canal, &raiz, &e, cabecera.bytes, avance)? {
+                hecho.figuras += 1;
+            } else {
+                hecho.saltados.push(e.id.clone());
+            }
+        }
+        for e in figuras::que_mandar(&juntas, &mias, &suyas) {
+            let Some(sale) = figuras::abrir(&raiz, &e.id).and_then(|r| Salida::de_fichero(&r).ok())
+            else {
+                continue;
+            };
+            enviar(
+                &mut self.canal,
+                &Peticion {
+                    t: figuras::PON.into(),
+                    ruta: Some(e.id.clone()),
+                    bytes: sale.largo,
+                    ..Default::default()
+                },
+            )?;
+            let resumen = sale.mandar(&mut self.canal, avance)?;
+            if leer_respuesta(&mut self.canal)?.saltado || resumen.is_none() {
+                hecho.saltados.push(e.id.clone());
+            } else {
+                hecho.figuras += 1;
+            }
+        }
+        self.disco.avisar(disco::Cambio::Figuras);
         Ok(true)
     }
 

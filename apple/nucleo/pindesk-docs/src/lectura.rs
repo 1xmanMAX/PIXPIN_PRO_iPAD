@@ -199,13 +199,10 @@ fn ordenar(lista: &mut [Marcador]) {
 }
 
 /// El fichero hermano donde vive todo esto.
+/// Junto al documento, o en su carpeta temporal si se lee de paso
+/// ([`crate::junto`]).
 pub fn ruta_de_ajustes(documento: &Path) -> PathBuf {
-    let mut nombre = documento
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "documento".into());
-    nombre.push_str(".pixpin-lectura");
-    documento.with_file_name(nombre)
+    crate::junto::al_lado(documento, ".pixpin-lectura")
 }
 
 /// Lee los ajustes de un documento. Si no hay fichero, o esta roto, salen

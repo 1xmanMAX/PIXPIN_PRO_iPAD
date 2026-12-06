@@ -323,6 +323,89 @@ fn unirse_da_la_siguiente_letra_y_los_dos_se_conocen() {
     assert_eq!(ids(&tab), ids(&tel));
 }
 
+/// Los dos en el mismo grupo y con la «a» (`LetraRepetidaTest` de Android):
+/// la tableta entro antes.
+fn con_letra_repetida(p: &Par) {
+    use crate::disco::Identidad;
+    use crate::mensajes::Aparato;
+    let tab = Aparato {
+        id: "id-tab".into(),
+        nombre: "Tableta".into(),
+        letra: Some("a".into()),
+        desde: 100,
+    };
+    let tel = Aparato {
+        id: "id-tel".into(),
+        nombre: "Teléfono".into(),
+        letra: Some("a".into()),
+        desde: 200,
+    };
+    for (d, yo) in [(&p.tab, &tab), (&p.tel, &tel)] {
+        d.guardar_identidad(&Identidad {
+            yo: yo.clone(),
+            codigo: Some("ABCDE23456".into()),
+            miembros: vec![tab.clone(), tel.clone()],
+        })
+        .unwrap();
+    }
+}
+
+fn letra_de(i: &crate::disco::Identidad, id: &str) -> Option<String> {
+    i.miembros
+        .iter()
+        .find(|m| m.id == id)
+        .and_then(|m| m.letra.clone())
+}
+
+#[test]
+fn al_saludar_el_que_entro_despues_cambia_de_letra_y_el_otro_se_entera() {
+    let p = montar("letra-repetida-llama");
+    con_letra_repetida(&p);
+    conectado(&p.tel, &p.tab, false, None, &p.reloj, |_| {}).unwrap();
+    assert_eq!(p.tel.identidad().unwrap().yo.letra.as_deref(), Some("b"));
+    assert_eq!(p.tab.identidad().unwrap().yo.letra.as_deref(), Some("a"));
+    // La tableta la sabe en el siguiente saludo: el telefono habla por si.
+    conectado(&p.tel, &p.tab, false, None, &p.reloj, |_| {}).unwrap();
+    let de_la_tab = p.tab.identidad().unwrap();
+    assert_eq!(letra_de(&de_la_tab, "id-tel").as_deref(), Some("b"));
+    assert!(crate::grupo::choques(&de_la_tab.miembros).is_empty());
+    assert!(crate::grupo::choques(&p.tel.identidad().unwrap().miembros).is_empty());
+}
+
+#[test]
+fn si_llama_el_de_antes_el_otro_cambia_al_contestar_y_se_lo_dice_en_el_mismo_saludo() {
+    let p = montar("letra-repetida-contesta");
+    con_letra_repetida(&p);
+    conectado(&p.tab, &p.tel, false, None, &p.reloj, |_| {}).unwrap();
+    assert_eq!(p.tel.identidad().unwrap().yo.letra.as_deref(), Some("b"));
+    assert_eq!(p.tab.identidad().unwrap().yo.letra.as_deref(), Some("a"));
+    assert_eq!(
+        letra_de(&p.tab.identidad().unwrap(), "id-tel").as_deref(),
+        Some("b")
+    );
+}
+
+#[test]
+fn quien_vuelve_recupera_su_letra_solo_si_sigue_libre() {
+    // La tableta creo el grupo (a). El telefono traia su grupo de antes,
+    // tambien con la «a», y la tableta lo conocia con ella.
+    let p = montar("letra-repetida-vuelve");
+    crear_grupo(&p.tab, "ABCDE23456", 100);
+    let mut tab = p.tab.identidad().unwrap();
+    tab.miembros.push(crate::mensajes::Aparato {
+        id: "id-tel".into(),
+        nombre: "Teléfono".into(),
+        letra: Some("a".into()),
+        desde: 50,
+    });
+    p.tab.guardar_identidad(&tab).unwrap();
+    crear_grupo(&p.tel, "ZZZZZ22222", 50);
+    conectado(&p.tel, &p.tab, true, Some("ABCDE23456"), &p.reloj, |_| {}).unwrap();
+    assert_eq!(p.tab.identidad().unwrap().yo.letra.as_deref(), Some("a"));
+    assert_eq!(p.tel.identidad().unwrap().yo.letra.as_deref(), Some("b"));
+    assert!(crate::grupo::choques(&p.tab.identidad().unwrap().miembros).is_empty());
+}
+
 #[test]
 fn con_otro_codigo_no_se_entienden() {
     let p = montar("otro-codigo");

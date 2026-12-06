@@ -523,9 +523,13 @@ fn conjunto(b: Option<&[Json]>, m: &[Json], s: &[Json]) -> Vec<Json> {
     });
     let cm = textos(m);
     let cs = textos(s);
+    // Para preguntar si esta, un conjunto: en la lista era recorrerla entera
+    // por cada clave (Android 0.261, f9422711).
+    let en_m: HashSet<&str> = cm.iter().map(String::as_str).collect();
+    let en_s: HashSet<&str> = cs.iter().map(String::as_str).collect();
     orden_junto(&cm, &cs, base_lista.as_deref(), |k| {
-        let em = cm.iter().any(|x| x == k);
-        let es = cs.iter().any(|x| x == k);
+        let em = en_m.contains(k);
+        let es = en_s.contains(k);
         match &base {
             _ if em && es => true,
             None => true,
@@ -565,8 +569,10 @@ pub fn orden_junto(
         }
     }
     let mut anterior: Option<&String> = None;
+    // `puestos` lleva siempre lo mismo que `salida` (que no repite): «esta en
+    // la salida» sin recorrerla (Android 0.261, f9422711).
     for k in suyo {
-        if !en_mio.contains(k.as_str()) && !salida.contains(k) && sigue(k) {
+        if !en_mio.contains(k.as_str()) && !puestos.contains(k.as_str()) && sigue(k) {
             let mut donde = anterior
                 .and_then(|a| salida.iter().position(|x| x == a))
                 .map_or(0, |i| i + 1);
@@ -577,8 +583,9 @@ pub fn orden_junto(
                 donde += 1;
             }
             salida.insert(donde.min(salida.len()), k.clone());
+            puestos.insert(k);
         }
-        if salida.contains(k) {
+        if puestos.contains(k.as_str()) {
             anterior = Some(k);
         }
     }
@@ -671,11 +678,22 @@ fn tramo<'a>(
 fn parejas_lcs(o: &[&str], x: &[&str]) -> Vec<isize> {
     let n = o.len();
     let m = x.len();
+    // Cada linea distinta, un numero: en el bucle de n·m se comparan dos
+    // numeros y no dos textos (Android 0.261, f9422711).
+    let mut numeros: HashMap<&str, u32> = HashMap::with_capacity(n + m);
+    let mut on: Vec<u32> = Vec::with_capacity(n);
+    let mut xn: Vec<u32> = Vec::with_capacity(m);
+    for (lineas, salida) in [(o, &mut on), (x, &mut xn)] {
+        for l in lineas {
+            let siguiente = numeros.len() as u32;
+            salida.push(*numeros.entry(*l).or_insert(siguiente));
+        }
+    }
     let ancho = m + 1;
     let mut t = vec![0u32; (n + 1) * ancho];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            t[i * ancho + j] = if o[i] == x[j] {
+            t[i * ancho + j] = if on[i] == xn[j] {
                 t[(i + 1) * ancho + j + 1] + 1
             } else {
                 t[(i + 1) * ancho + j].max(t[i * ancho + j + 1])
@@ -685,7 +703,7 @@ fn parejas_lcs(o: &[&str], x: &[&str]) -> Vec<isize> {
     let mut r = vec![-1isize; n];
     let (mut i, mut j) = (0usize, 0usize);
     while i < n && j < m {
-        if o[i] == x[j] {
+        if on[i] == xn[j] {
             r[i] = j as isize;
             i += 1;
             j += 1;
@@ -1573,5 +1591,173 @@ mod pruebas {
         let suyo = j(r#"{"id":"a","version":null,"x":0,"y":1}"#);
         let r = junto(Some(&base), &mio, &suyo);
         assert_eq!(r.a_texto(), r#"{"id":"a","version":1,"x":1,"y":1}"#);
+    }
+
+    // ---------------------------------------------- lo de antes de optimizar
+
+    /// [`orden_junto`] como era antes de Android 0.261 (buscando en la
+    /// salida): la prueba de equivalencia la compara con la de ahora.
+    fn orden_junto_de_antes(
+        mio: &[String],
+        suyo: &[String],
+        base: Option<&[String]>,
+        mut sigue: impl FnMut(&str) -> bool,
+    ) -> Vec<String> {
+        let en_mio: HashSet<&str> = mio.iter().map(String::as_str).collect();
+        let en_suyo: HashSet<&str> = suyo.iter().map(String::as_str).collect();
+        let en_base: HashSet<&str> = base
+            .map(|b| b.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        let mut salida: Vec<String> = Vec::new();
+        let mut puestos: HashSet<&str> = HashSet::new();
+        for k in mio {
+            if !puestos.contains(k.as_str()) && sigue(k) {
+                puestos.insert(k);
+                salida.push(k.clone());
+            }
+        }
+        let mut anterior: Option<&String> = None;
+        for k in suyo {
+            if !en_mio.contains(k.as_str()) && !salida.contains(k) && sigue(k) {
+                let mut donde = anterior
+                    .and_then(|a| salida.iter().position(|x| x == a))
+                    .map_or(0, |i| i + 1);
+                while donde < salida.len()
+                    && !en_suyo.contains(salida[donde].as_str())
+                    && !en_base.contains(salida[donde].as_str())
+                {
+                    donde += 1;
+                }
+                salida.insert(donde.min(salida.len()), k.clone());
+            }
+            if salida.contains(k) {
+                anterior = Some(k);
+            }
+        }
+        salida
+    }
+
+    /// [`parejas_lcs`] comparando los textos, como antes.
+    fn parejas_lcs_de_antes(o: &[&str], x: &[&str]) -> Vec<isize> {
+        let n = o.len();
+        let m = x.len();
+        let ancho = m + 1;
+        let mut t = vec![0u32; (n + 1) * ancho];
+        for i in (0..n).rev() {
+            for j in (0..m).rev() {
+                t[i * ancho + j] = if o[i] == x[j] {
+                    t[(i + 1) * ancho + j + 1] + 1
+                } else {
+                    t[(i + 1) * ancho + j].max(t[i * ancho + j + 1])
+                };
+            }
+        }
+        let mut r = vec![-1isize; n];
+        let (mut i, mut j) = (0usize, 0usize);
+        while i < n && j < m {
+            if o[i] == x[j] {
+                r[i] = j as isize;
+                i += 1;
+                j += 1;
+            } else if t[(i + 1) * ancho + j] >= t[i * ancho + j + 1] {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        r
+    }
+
+    /// Un generador lineal: listas al azar sin dependencias.
+    struct Azar(u64);
+    impl Azar {
+        fn hasta(&mut self, n: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) % n.max(1)
+        }
+        fn lista(&mut self, largo: u64, letras: u64) -> Vec<String> {
+            (0..self.hasta(largo + 1))
+                .map(|_| format!("k{}", self.hasta(letras)))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn el_orden_junto_optimizado_da_lo_mismo_que_el_de_antes() {
+        let mut az = Azar(7);
+        for vuelta in 0..4000 {
+            let mio = az.lista(12, 16);
+            let suyo = az.lista(12, 16);
+            let base = (vuelta % 3 != 0).then(|| az.lista(12, 16));
+            let fuera: HashSet<String> = az.lista(4, 16).into_iter().collect();
+            // Con que `sigue` pregunte las mismas claves y en el mismo orden.
+            let mut preguntas_a = Vec::new();
+            let mut preguntas_b = Vec::new();
+            let a = orden_junto(&mio, &suyo, base.as_deref(), |k| {
+                preguntas_a.push(k.to_string());
+                !fuera.contains(k)
+            });
+            let b = orden_junto_de_antes(&mio, &suyo, base.as_deref(), |k| {
+                preguntas_b.push(k.to_string());
+                !fuera.contains(k)
+            });
+            assert_eq!(a, b, "mio {mio:?} suyo {suyo:?} base {base:?}");
+            assert_eq!(preguntas_a, preguntas_b);
+        }
+    }
+
+    #[test]
+    fn las_parejas_lcs_optimizadas_dan_lo_mismo_que_las_de_antes() {
+        let mut az = Azar(11);
+        for _ in 0..3000 {
+            let o = az.lista(20, 6);
+            let x = az.lista(20, 6);
+            let o: Vec<&str> = o.iter().map(String::as_str).collect();
+            let x: Vec<&str> = x.iter().map(String::as_str).collect();
+            assert_eq!(parejas_lcs(&o, &x), parejas_lcs_de_antes(&o, &x));
+        }
+    }
+
+    /// `cargo test -p pindesk-sincro fusion::pruebas::medida -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn medida() {
+        let mut az = Azar(3);
+        let mio: Vec<String> = (0..2000).map(|i| format!("id-{i}")).collect();
+        let mut suyo = mio.clone();
+        for i in 0..400 {
+            let donde = az.hasta(suyo.len() as u64) as usize;
+            suyo.insert(donde, format!("nuevo-{i}"));
+        }
+        let t = std::time::Instant::now();
+        let a = orden_junto_de_antes(&mio, &suyo, Some(&mio), |_| true);
+        let antes = t.elapsed();
+        let t = std::time::Instant::now();
+        let b = orden_junto(&mio, &suyo, Some(&mio), |_| true);
+        let ahora = t.elapsed();
+        assert_eq!(a, b);
+        println!("orden_junto 2000+400: antes {antes:?}, ahora {ahora:?}");
+        let nota: Vec<String> = (0..1500)
+            .map(|i| {
+                format!(
+                    "Un parrafo bastante largo de la nota, el numero {}",
+                    i % 700
+                )
+            })
+            .collect();
+        let otra: Vec<String> = nota.iter().rev().cloned().collect();
+        let o: Vec<&str> = nota.iter().map(String::as_str).collect();
+        let x: Vec<&str> = otra.iter().map(String::as_str).collect();
+        let t = std::time::Instant::now();
+        let a = parejas_lcs_de_antes(&o, &x);
+        let antes = t.elapsed();
+        let t = std::time::Instant::now();
+        let b = parejas_lcs(&o, &x);
+        let ahora = t.elapsed();
+        assert_eq!(a, b);
+        println!("parejas_lcs 1500x1500: antes {antes:?}, ahora {ahora:?}");
     }
 }

@@ -132,7 +132,17 @@ pub fn interpretar(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden>
     // Lo mal oido del principio (Android 22-nov-2026: «habre las tareas»,
     // «a punta…»).
     let texto = crate::intenciones_de_mas::corregir_el_principio(texto);
-    let o = entender(&texto, app, agente)?;
+    // «… y llámame», «… y avísame antes» (Android `86b6da0d`): el nivel de
+    // aviso de una tarea, aparte; sin el, la tarea se entiende como siempre.
+    // Detras de otra cosa que no es una tarea, al modelo.
+    let (texto, nivel) = pindesk_frase::avisos::separar_nivel(&texto);
+    let mut o = entender(&texto, app, agente)?;
+    if let Some(n) = nivel {
+        if o.accion != "anadir_tarea" {
+            return None;
+        }
+        o.args["nivel"] = json!(n.nombre());
+    }
     // «Apunta eso», «busca eso»: no dice que; el modelo pregunta.
     (!crate::intenciones_de_mas::ajena(&o)).then_some(o)
 }

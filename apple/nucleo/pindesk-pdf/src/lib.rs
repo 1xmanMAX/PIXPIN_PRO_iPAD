@@ -27,6 +27,17 @@
 //! el texto y los enlaces (`texto`, `enlaces`), el plano vectorial (`plano`,
 //! `plano_web`), inspeccionar lo que se podria aligerar
 //! (`aligerar::inspeccionar`) y medir letras incrustadas (`letra::Letra`).
+//!
+//! **Quien pinta** (Android `44f5afd6`, `PdfDoc` con `PdfDibujo`): las hojas
+//! las dibuja primero **el motor propio** (`pindesk_pdf_rapido::dibujo`,
+//! sobre `librerias/lector-pdf`): las letras y las lineas se trazan a la
+//! resolucion pedida, asi que un trozo a mucho aumento sale nitido.
+//! `Windows.Data.Pdf` queda para el «PDF: dibujo ligero» (Ajustes →
+//! Rendimiento) y como **red**: si el motor no puede con una hoja (falla,
+//! tiene imagenes o fuentes que no cubre, pasa sus topes o su presupuesto),
+//! esa hoja la pinta Windows, como antes. [`Documento::renderizar`] y
+//! [`Documento::renderizar_trozo`] conservan su forma: quien llama no
+//! cambia.
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 pub mod aligerar;
@@ -38,6 +49,7 @@ pub mod letra;
 pub mod plano;
 pub mod plano_web;
 mod png;
+pub mod rapido;
 pub mod texto;
 pub mod union;
 pub mod vistazo;
@@ -283,6 +295,24 @@ impl Documento {
                 paginas: self.paginas,
             });
         }
+        if let Some(img) = self.con_el_propio(indice, |d| d.dibujar_hoja(indice as usize, ancho)) {
+            return Ok(img);
+        }
+        self.renderizar_con_windows(indice, ancho)
+    }
+
+    /// [`Documento::renderizar`] siempre con `Windows.Data.Pdf` (lo de antes
+    /// del motor propio, y su red).
+    pub fn renderizar_con_windows(&self, indice: u32, ancho: u32) -> Result<ImagenRgba, ErrorPdf> {
+        if ancho == 0 || ancho > ANCHO_MAXIMO {
+            return Err(ErrorPdf::AnchoInvalido { ancho });
+        }
+        if indice >= self.paginas {
+            return Err(ErrorPdf::PaginaFueraDeRango {
+                indice,
+                paginas: self.paginas,
+            });
+        }
 
         let pagina = self.documento.GetPage(indice)?;
 
@@ -404,6 +434,13 @@ impl Documento {
         if !(fw > 0.0 && fh > 0.0) {
             return Err(ErrorPdf::RenderVacio { indice });
         }
+        // El motor propio, por franjas en los nucleos del equipo (hasta 4).
+        let hilos = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        if let Some(img) = self.con_el_propio(indice, |d| {
+            d.dibujar_trozo(indice as usize, [fx, fy, fw, fh], ancho, alto, hilos)
+        }) {
+            return Ok(img);
+        }
         let pagina = self.documento.GetPage(indice)?;
         let medida = pagina.Size()?;
         let opciones = PdfPageRenderOptions::new()?;
@@ -465,6 +502,78 @@ impl Documento {
             alto: h,
             pixeles,
         })
+    }
+
+    /// **La hoja con el motor propio**, si se puede (ver el modulo): `None`
+    /// y se sigue con Windows si esta el modo ligero, si el lector propio no
+    /// entiende el archivo o no cuenta las mismas hojas que Windows, si pide
+    /// una contrasena que no se tiene, o si esa hoja no sale (y lo apunta).
+    ///
+    /// El documento propio se pide cada vez a `rapido::abierto` (que lo
+    /// guarda) y no se retiene aqui: un PDF proyectado en memoria no se deja
+    /// sustituir en Windows, y `rapido::soltar` tiene que poder soltarlo.
+    fn con_el_propio(
+        &self,
+        indice: u32,
+        pintar: impl FnOnce(
+            &rapido::Documento,
+        )
+            -> Result<std::sync::Arc<rapido::dibujo::Imagen>, rapido::dibujo::NoDibuja>,
+    ) -> Option<ImagenRgba> {
+        if rapido::dibujo::ligero() {
+            return None;
+        }
+        let d = rapido::abierto(&self.ruta)?;
+        if d.necesita_clave() || d.paginas() != self.paginas as usize {
+            return None;
+        }
+        // Una hoja que el lector propio mide distinto que Windows (un
+        // `/UserUnit`, una caja rara): Windows, que es lo que coloca el
+        // lector.
+        if !self.misma_proporcion(&d, indice) {
+            return None;
+        }
+        match pintar(&d) {
+            Ok(img) => Some(ImagenRgba {
+                ancho: img.ancho,
+                alto: img.alto,
+                pixeles: img.rgba.clone(),
+            }),
+            Err(rapido::dibujo::NoDibuja::Ligero) => None,
+            // Lo ya sabido de esa hoja (se recordo la primera vez), sin ruido.
+            Err(motivo @ rapido::dibujo::NoDibuja::NoCubre(0)) => {
+                tracing::debug!(?motivo, hoja = indice, "pdf: la hoja la pinta Windows");
+                None
+            }
+            Err(motivo) => {
+                tracing::info!(?motivo, hoja = indice, "pdf: la hoja la pinta Windows");
+                None
+            }
+        }
+    }
+
+    /// Si la hoja `indice` tiene la misma proporcion para el lector propio y
+    /// para Windows (un 1 %).
+    fn misma_proporcion(&self, d: &rapido::Documento, indice: u32) -> bool {
+        let Some((w, h)) = d.tamano_pt(indice as usize) else {
+            return false;
+        };
+        // Solo esta hoja (`GetPage` + `Size`, sin rasterizar): pedir las de
+        // todas seria pagar miles de llamadas en un PDF largo.
+        let Ok(pagina) = self.documento.GetPage(indice) else {
+            return false;
+        };
+        let medida = pagina.Size();
+        let _ = pagina.Close();
+        let Ok(m) = medida else {
+            return false;
+        };
+        let (ww, wh) = (m.Width, m.Height);
+        if !(w > 0.0 && h > 0.0 && ww > 0.0 && wh > 0.0) {
+            return false;
+        }
+        let (a, b) = (h / w, wh as f64 / ww as f64);
+        (a - b).abs() <= 0.01 * b
     }
 }
 

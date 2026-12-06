@@ -458,10 +458,28 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
             }
         })
         .collect();
+    // **Ni «Enviados» ni el asistente en la lista** (Android 82782bd3): el
+    // asistente sigue viajando como antes, sin salir en ella
+    // (`lista_de_elegir`).
+    let reparto = crate::lista_de_elegir::repartir(
+        &ids,
+        |id| {
+            let aqui = mios.get(id);
+            (
+                aqui.or(suyos.get(id)).map(|c| c.nombre.clone()),
+                aqui.is_some(),
+            )
+        },
+        &disco.chats_del_asistente(),
+    );
     let (elegidos, lo_mio_manda, preguntado) = match elegir {
         Some(e) => {
             let pregunta = Pregunta {
-                filas: filas.clone(),
+                filas: filas
+                    .iter()
+                    .filter(|f| reparto.en_la_lista.contains(&f.id))
+                    .cloned()
+                    .collect(),
                 se_borran_alli: plan
                     .alla
                     .iter()
@@ -479,13 +497,19 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
                     });
                 }
                 Some(puesto) => {
+                    // Lo marcado mas lo que viaja sin salir en la lista.
+                    let elegidos = crate::lista_de_elegir::elegidos(
+                        &puesto.elegidos,
+                        &reparto,
+                        antes.as_ref(),
+                    );
                     // Lo mio manda es cosa de una vez: lo marcado entonces
                     // no se recuerda como lo de siempre.
                     if !puesto.lo_mio_manda {
                         let ofrecidos: BTreeSet<String> = ids.iter().cloned().collect();
-                        disco.guardar_elegidos_de(&otro.id, &puesto.elegidos, &ofrecidos)?;
+                        disco.guardar_elegidos_de(&otro.id, &elegidos, &ofrecidos)?;
                     }
-                    (puesto.elegidos, puesto.lo_mio_manda, true)
+                    (elegidos, puesto.lo_mio_manda, true)
                 }
             }
         }
@@ -677,6 +701,17 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
             }
         })?;
     }
+    // **Las figuras propias de «Mias»** (Android 5-dic-2026), con altas y
+    // bajas. Un aparato de antes contesta «No sé» y no pasa nada. Ver
+    // `figuras`.
+    if solo.is_none() {
+        s.ceder_si_toca()?;
+        progreso(Trabajo::solo(format!(
+            "{rotulo}Juntando tus figuras con {}…",
+            otro.nombre
+        )));
+        s.figuras(hecho, ahora(), &mut |_| {})?;
+    }
     // **Las listas de los chats compartidos** (Android 13-oct-2026): mi otro
     // aparato entra en los que comparto con otras personas. Un aparato de
     // antes contesta «No sé» y no pasa nada.
@@ -788,6 +823,16 @@ pub fn contar_lo_hecho(h: &Hecho, bytes: u64, segundos: f64) -> String {
     }
     if h.capturas_tiradas > 0 {
         partes.push(format!("{} quitadas de la galería", h.capturas_tiradas));
+    }
+    if h.figuras > 0 {
+        partes.push(format!(
+            "{} {}",
+            h.figuras,
+            if h.figuras == 1 { "figura" } else { "figuras" }
+        ));
+    }
+    if h.figuras_quitadas > 0 {
+        partes.push(format!("{} figuras quitadas", h.figuras_quitadas));
     }
     let primera = if partes.is_empty() {
         "Ya estaban iguales.".to_string()

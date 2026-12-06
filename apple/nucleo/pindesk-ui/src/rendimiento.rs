@@ -52,7 +52,7 @@ pub struct Optimizacion {
 }
 
 /// **Las optimizaciones, de la que menos se nota a la que mas**.
-pub const OPTIMIZACIONES: [Optimizacion; 7] = [
+pub const OPTIMIZACIONES: [Optimizacion; 8] = [
     Optimizacion {
         id: "animaciones",
         bandera: Ahorro::ANIMACIONES,
@@ -86,6 +86,14 @@ pub const OPTIMIZACIONES: [Optimizacion; 7] = [
     Optimizacion {
         id: "detalle",
         bandera: Ahorro::DETALLE,
+        coste: 2,
+        visores: &[Visor::Documentos],
+    },
+    // «PDF: dibujo ligero» (Android `44f5afd6`, `PDF_LIGERO`): la imagen de
+    // Windows en vez del motor propio; al ampliar se ve menos nitido.
+    Optimizacion {
+        id: "pdf-ligero",
+        bandera: Ahorro::PDF_LIGERO,
         coste: 2,
         visores: &[Visor::Documentos],
     },
@@ -283,6 +291,9 @@ mod pruebas {
         let b = recomendadas(Gama::Baja, Ahorro::NADA, &[]);
         assert!(b.contiene(Ahorro::ANIMACIONES | Ahorro::PRECARGA | Ahorro::DETALLE));
         assert!(!b.contiene(Ahorro::IMAGENES));
+        // Y el dibujo ligero de los PDF (Android: ligero en la gama baja).
+        assert!(b.contiene(Ahorro::PDF_LIGERO));
+        assert!(!recomendadas(Gama::Media, Ahorro::NADA, &[]).contiene(Ahorro::PDF_LIGERO));
         // Un chat un poco lento en uno de hoy: lo barato del chat.
         let c = recomendadas(Gama::Alta, Ahorro::NADA, &[(Visor::Chat, 1.3)]);
         assert!(c.contiene(Ahorro::ANIMACIONES) && !c.contiene(Ahorro::RUEDA_SUAVE));

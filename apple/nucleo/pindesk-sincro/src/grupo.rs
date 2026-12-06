@@ -12,6 +12,7 @@
 use std::collections::HashSet;
 
 use crate::codigo::{LARGO, SIGNOS};
+use crate::disco::Identidad;
 use crate::mensajes::Aparato;
 
 /// Un codigo de grupo nuevo: diez signos al azar. `azar(n)` tiene que
@@ -83,13 +84,22 @@ pub fn juntar(mios: &[Aparato], suyos: &[Aparato], quien_habla: Option<&Aparato>
     salida
 }
 
-/// Letras repetidas entre aparatos distintos: no deberia pasar, pero si
-/// pasa hay que decirlo. Cada letra con los aparatos que la llevan, en el
-/// orden en que aparecen.
+/// Letras repetidas entre aparatos distintos, cada letra con los aparatos
+/// que la llevan (uno por id), en el orden en que aparecen.
+///
+/// **No rompe nada** (Android 29-nov-2026): la letra es solo un rotulo; lo
+/// que identifica a un aparato es su id oculto, y lo que nace en el lleva su
+/// [codigo_de_aparato] (`47·K7Q2`), no su letra. Sirve para resolverlo solo
+/// ([sin_letra_repetida]) y para enseñar rotulos que se distingan
+/// ([rotulos]); ya no se le pide al usuario que haga nada.
 pub fn choques(miembros: &[Aparato]) -> Vec<(String, Vec<Aparato>)> {
     let mut grupos: Vec<(String, Vec<Aparato>)> = Vec::new();
+    let mut ids = HashSet::new();
     for a in miembros {
         let Some(letra) = &a.letra else { continue };
+        if !ids.insert(a.id.as_str()) {
+            continue;
+        }
         match grupos.iter_mut().find(|(l, _)| l == letra) {
             Some((_, lista)) => lista.push(a.clone()),
             None => grupos.push((letra.clone(), vec![a.clone()])),
@@ -97,6 +107,117 @@ pub fn choques(miembros: &[Aparato]) -> Vec<(String, Vec<Aparato>)> {
     }
     grupos.retain(|(_, lista)| lista.len() > 1);
     grupos
+}
+
+/// **Quien se queda la letra si dos la tienen** (`Grupo.vaAntes`): el que
+/// entro antes (`desde`) y, a la par, el de id menor. Lo mismo en todos los
+/// aparatos sin hablarse: cada uno lo calcula con lo que viaja en los
+/// saludos.
+pub fn va_antes(a: &Aparato, b: &Aparato) -> bool {
+    (a.desde, a.id.as_str()) < (b.desde, b.id.as_str())
+}
+
+/// **Una letra repetida se arregla sola** (`Grupo.sinLetraRepetida`, Android
+/// 29-nov-2026). Si otro aparato del grupo tiene mi letra y [va_antes] que
+/// yo, me pongo la primera libre: en mi ficha y en la mia dentro de los
+/// miembros, que viaja en cada saludo y los demas aceptan porque hablo por
+/// mi mismo ([juntar] con quien habla). Nada guardado cambia: los mensajes
+/// de antes que llevan una letra la conservan, y los de ahora llevan el
+/// codigo del aparato. `None` si no hay nada que hacer (o no queda ninguna
+/// letra libre: entonces los [rotulos] siguen distinguiendolos).
+pub fn sin_letra_repetida(i: &Identidad) -> Option<Identidad> {
+    let mia = i.yo.letra.as_deref()?;
+    i.codigo.as_ref()?;
+    let otros: Vec<&Aparato> = i.miembros.iter().filter(|a| a.id != i.yo.id).collect();
+    if !otros
+        .iter()
+        .any(|a| a.letra.as_deref() == Some(mia) && va_antes(a, &i.yo))
+    {
+        return None;
+    }
+    let ocupadas: Vec<char> = otros
+        .iter()
+        .filter_map(|a| a.letra.as_ref()?.chars().next())
+        .collect();
+    let libre = sena::libre(&ocupadas)?;
+    let yo = Aparato {
+        letra: Some(libre.to_string()),
+        ..i.yo.clone()
+    };
+    let mut miembros = i.miembros.clone();
+    match miembros.iter_mut().find(|a| a.id == yo.id) {
+        Some(a) => *a = yo.clone(),
+        None => miembros.push(yo.clone()),
+    }
+    Some(Identidad {
+        yo,
+        miembros,
+        ..i.clone()
+    })
+}
+
+/// [sin_letra_repetida], o la misma identidad si no hay nada que cambiar.
+pub fn con_letra_propia(i: Identidad) -> Identidad {
+    sin_letra_repetida(&i).unwrap_or(i)
+}
+
+/// El punto entre la letra y los signos del codigo en un rotulo («A·K»).
+const PUNTO_DE_ROTULO: char = '·';
+
+/// **El rotulo que se enseña de cada aparato**, por su id (`Grupo.rotulos`):
+/// su letra en mayuscula y, si otro de la lista tiene la misma (uno que no
+/// la ha cambiado aun, o una ficha que no se ha puesto al dia), la letra con
+/// los primeros signos de su [codigo_de_aparato] que basten para
+/// distinguirlos («A·K» y «A·7»). Sin letra, no tiene rotulo.
+pub fn rotulos(aparatos: &[Aparato]) -> Vec<(String, String)> {
+    let mut ids = HashSet::new();
+    let unicos: Vec<&Aparato> = aparatos
+        .iter()
+        .filter(|a| a.letra.is_some() && ids.insert(a.id.as_str()))
+        .collect();
+    let mut por_letra: Vec<(String, Vec<&Aparato>)> = Vec::new();
+    for a in unicos {
+        let letra = a.letra.as_deref().unwrap_or_default().to_uppercase();
+        match por_letra.iter_mut().find(|(l, _)| *l == letra) {
+            Some((_, v)) => v.push(a),
+            None => por_letra.push((letra, vec![a])),
+        }
+    }
+    let mut salida = Vec::new();
+    for (letra, juntos) in por_letra {
+        if juntos.len() == 1 {
+            salida.push((juntos[0].id.clone(), letra));
+            continue;
+        }
+        let codigos: Vec<String> = juntos.iter().map(|a| codigo_de_aparato(&a.id)).collect();
+        let largo = (1..=4).find(|&n| {
+            let vistos: HashSet<String> = codigos
+                .iter()
+                .map(|c| c.chars().take(n).collect())
+                .collect();
+            vistos.len() == juntos.len()
+        });
+        for (a, c) in juntos.iter().zip(&codigos) {
+            let sufijo = match largo {
+                Some(n) => c.chars().take(n).collect::<String>(),
+                None => {
+                    let cola: Vec<char> = a.id.chars().collect();
+                    let cola: String = cola[cola.len().saturating_sub(2)..].iter().collect();
+                    format!("{c}{cola}")
+                }
+            };
+            salida.push((a.id.clone(), format!("{letra}{PUNTO_DE_ROTULO}{sufijo}")));
+        }
+    }
+    salida
+}
+
+/// El rotulo de `id` en [rotulos], si tiene.
+pub fn rotulo_de(rotulos: &[(String, String)], id: &str) -> Option<String> {
+    rotulos
+        .iter()
+        .find(|(i, _)| i == id)
+        .map(|(_, r)| r.clone())
 }
 
 /// La sena de un mensaje: su numero y la letra del aparato donde nacio.
@@ -281,6 +402,123 @@ mod pruebas {
         assert_eq!(ids, vec!["1", "3"]);
         assert!(choques(&miembros[..2]).is_empty());
         assert_eq!(letras_ocupadas(&miembros), vec!['a', 'b']);
+    }
+
+    fn con_desde(id: &str, nombre: &str, letra: &str, desde: i64) -> Aparato {
+        Aparato {
+            desde,
+            ..aparato(id, nombre, Some(letra))
+        }
+    }
+
+    fn identidad(yo: &Aparato, codigo: Option<&str>, miembros: &[Aparato]) -> Identidad {
+        Identidad {
+            yo: yo.clone(),
+            codigo: codigo.map(str::to_string),
+            miembros: miembros.to_vec(),
+        }
+    }
+
+    const CODIGO: &str = "ABCDE23456";
+
+    #[test]
+    fn el_que_entro_despues_se_pone_otra_letra_y_el_de_antes_se_queda_la_suya() {
+        // `LetraRepetidaTest` de Android, sin red.
+        let pad = con_desde("id-pad", "MaxPad", "a", 100);
+        let phone = con_desde("id-phone", "MaxPhone", "a", 200);
+        let del_phone = sin_letra_repetida(&identidad(
+            &phone,
+            Some(CODIGO),
+            &[pad.clone(), phone.clone()],
+        ))
+        .expect("el telefono cambia");
+        assert_eq!(del_phone.yo.letra.as_deref(), Some("b"));
+        let suya = |id: &str| {
+            del_phone
+                .miembros
+                .iter()
+                .find(|a| a.id == id)
+                .and_then(|a| a.letra.clone())
+        };
+        assert_eq!(suya("id-phone").as_deref(), Some("b"));
+        assert_eq!(suya("id-pad").as_deref(), Some("a"));
+        assert!(choques(&del_phone.miembros).is_empty());
+        // El id oculto y la fecha de entrada no cambian: solo el rotulo.
+        assert_eq!(del_phone.yo.id, phone.id);
+        assert_eq!(del_phone.yo.desde, phone.desde);
+        let del_pad = identidad(&pad, Some(CODIGO), &[pad.clone(), phone.clone()]);
+        assert!(sin_letra_repetida(&del_pad).is_none());
+        assert_eq!(con_letra_propia(del_pad.clone()), del_pad);
+    }
+
+    #[test]
+    fn a_la_par_de_fecha_decide_el_id_y_sin_grupo_no_se_toca_nada() {
+        let uno = aparato("id-1", "Uno", Some("c"));
+        let dos = aparato("id-2", "Dos", Some("c"));
+        let miembros = [uno.clone(), dos.clone()];
+        assert!(sin_letra_repetida(&identidad(&uno, Some(CODIGO), &miembros)).is_none());
+        let cambiado = sin_letra_repetida(&identidad(&dos, Some(CODIGO), &miembros)).unwrap();
+        assert_eq!(cambiado.yo.letra.as_deref(), Some("a"));
+        assert!(sin_letra_repetida(&identidad(&dos, None, &miembros)).is_none());
+    }
+
+    #[test]
+    fn la_letra_nueva_salta_las_ocupadas() {
+        let pad = con_desde("id-pad", "MaxPad", "a", 100);
+        let b = con_desde("id-b", "MaxBook", "b", 50);
+        let c = con_desde("id-c", "MaxBook", "c", 60);
+        let yo = con_desde("id-yo", "MaxPhone 24", "c", 300);
+        let i = identidad(&yo, Some(CODIGO), &[pad, b, c, yo.clone()]);
+        assert_eq!(
+            sin_letra_repetida(&i).unwrap().yo.letra.as_deref(),
+            Some("d")
+        );
+    }
+
+    #[test]
+    fn los_rotulos_distinguen_a_los_que_comparten_letra_y_dejan_igual_a_los_demas() {
+        let pad = con_desde("id-pad", "MaxPad", "a", 100);
+        let phone = con_desde("id-phone", "MaxPhone", "a", 200);
+        let otro = aparato("id-book", "MaxBook", Some("c"));
+        let r = rotulos(&[
+            pad.clone(),
+            phone.clone(),
+            otro.clone(),
+            aparato("id-sin", "Sin grupo", None),
+        ]);
+        assert_eq!(rotulo_de(&r, "id-book").as_deref(), Some("C"));
+        let rp = rotulo_de(&r, "id-pad").unwrap();
+        let rf = rotulo_de(&r, "id-phone").unwrap();
+        assert!(rp.starts_with("A·"), "{rp}");
+        assert!(rf.starts_with("A·"), "{rf}");
+        assert_ne!(rp, rf);
+        assert!(rotulo_de(&r, "id-sin").is_none());
+        // Sacados del codigo oculto: los mismos cada vez, en cualquier orden.
+        let otra_vez = rotulos(&[phone, otro, pad]);
+        for (id, rot) in &r {
+            assert_eq!(rotulo_de(&otra_vez, id).as_ref(), Some(rot));
+        }
+        // El sufijo es el principio de su codigo de aparato.
+        assert!(codigo_de_aparato("id-pad").starts_with(&rp["A·".len()..]));
+    }
+
+    #[test]
+    fn la_ficha_del_pc_se_lee_y_se_resuelve_igual() {
+        // Como la escribe el PC: sin `desde` si es cero, y un miembro sin letra.
+        let pc = aparato("id-pc", "PC de Max", Some("a"));
+        let phone = con_desde("id-phone", "MaxPhone", "a", 200);
+        let nuevo = aparato("id-nuevo", "Nuevo", None);
+        let i = identidad(&phone, Some(CODIGO), &[pc, phone.clone(), nuevo]);
+        let r = sin_letra_repetida(&i).unwrap();
+        // El PC (desde 0) va antes: el telefono cambia, el PC no hace nada.
+        assert_eq!(r.yo.letra.as_deref(), Some("b"));
+        assert!(choques(&r.miembros).is_empty());
+    }
+
+    #[test]
+    fn un_mismo_aparato_repetido_no_es_un_choque() {
+        let a = aparato("1", "Uno", Some("a"));
+        assert!(choques(&[a.clone(), a]).is_empty());
     }
 
     #[test]

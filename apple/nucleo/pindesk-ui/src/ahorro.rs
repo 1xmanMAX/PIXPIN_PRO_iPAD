@@ -38,6 +38,10 @@
 //! - [`Ahorro::IMAGENES`]: las imagenes del lienzo a menor resolucion (2048
 //!   de lado en vez de 4096). En automatico, en modo cuidadoso
 //!   ([`fijar_cuidadoso`]).
+//! - [`Ahorro::PDF_LIGERO`] (Android `44f5afd6`, «PDF: dibujo ligero»): las
+//!   hojas de un PDF las pinta `Windows.Data.Pdf` (una imagen por hoja) en
+//!   vez del motor propio (nitido a cualquier aumento). En automatico, en la
+//!   gama baja ([`crate::rendimiento::gama`]); desactivada, siempre nitido.
 //!
 //! Lo decidido se publica en un atomico con un numero de cambios
 //! ([`version`]): un bucle que guarde el numero sabe sin mas cuentas si
@@ -73,8 +77,10 @@ impl Ahorro {
     pub const DETALLE: Ahorro = Ahorro(32);
     /// Las imagenes a menor resolucion.
     pub const IMAGENES: Ahorro = Ahorro(64);
+    /// Las hojas de los PDF con el dibujo de Windows, no con el propio.
+    pub const PDF_LIGERO: Ahorro = Ahorro(128);
     /// Todas las banderas.
-    pub const TODAS: Ahorro = Ahorro(127);
+    pub const TODAS: Ahorro = Ahorro(255);
     /// Lo que se quita en nivel Ligero (en automatico): lo que solo
     /// adorna. La rueda suave y la precarga se quedan: son lo que hace que
     /// un equipo modesto se sienta rapido.
@@ -165,14 +171,18 @@ pub fn con_elecciones(auto: Ahorro, si: Ahorro, no: Ahorro) -> Ahorro {
     auto.sin(no).con(si)
 }
 
-/// Lo automatico de las dos que no son de bateria: las imagenes, en modo
-/// cuidadoso (el detalle, segun lo medido: nunca forzado).
-pub fn automatico_extra(cuidadoso: bool) -> Ahorro {
+/// Lo automatico de las que no son de bateria: las imagenes, en modo
+/// cuidadoso; el dibujo ligero de los PDF, en la gama baja (`baja`, como
+/// Android); el detalle, segun lo medido: nunca forzado.
+pub fn automatico_extra(cuidadoso: bool, baja: bool) -> Ahorro {
+    let mut a = Ahorro::NADA;
     if cuidadoso {
-        Ahorro::IMAGENES
-    } else {
-        Ahorro::NADA
+        a = a.con(Ahorro::IMAGENES);
     }
+    if baja {
+        a = a.con(Ahorro::PDF_LIGERO);
+    }
+    a
 }
 
 static MODO: AtomicU8 = AtomicU8::new(0);
@@ -217,7 +227,10 @@ pub fn automatico() -> Ahorro {
         pindesk_sistema::presencia::ahorro_de_energia(),
         LIGERO.load(Ordering::SeqCst),
     )
-    .con(automatico_extra(CUIDADOSO.load(Ordering::SeqCst)))
+    .con(automatico_extra(
+        CUIDADOSO.load(Ordering::SeqCst),
+        crate::rendimiento::gama() == crate::rendimiento::Gama::Baja,
+    ))
 }
 /// Lo ultimo publicado y cuantas veces cambio.
 static PUBLICADO: AtomicU8 = AtomicU8::new(0);
@@ -302,7 +315,7 @@ mod pruebas {
 
     #[test]
     fn lo_elegido_a_mano_manda_sobre_lo_automatico() {
-        let auto = combinar(Modo::Automatico, false, true).con(automatico_extra(true));
+        let auto = combinar(Modo::Automatico, false, true).con(automatico_extra(true, false));
         assert!(auto.contiene(Ahorro::IMAGENES | Ahorro::FONDO_VIVO));
         // Desactivar una automatica la quita; activar otra la pone.
         let a = con_elecciones(auto, Ahorro::RUEDA_SUAVE, Ahorro::IMAGENES);
@@ -311,9 +324,19 @@ mod pruebas {
         // Caso negativo: sin elegir nada, lo automatico tal cual; y fuera de
         // modo cuidadoso las imagenes no se reducen.
         assert_eq!(con_elecciones(auto, Ahorro::NADA, Ahorro::NADA), auto);
-        assert!(automatico_extra(false).nada());
+        assert!(automatico_extra(false, false).nada());
         // El detalle nunca se fuerza en automatico: lo deciden los planos.
         assert!(!auto.contiene(Ahorro::DETALLE));
+        // El dibujo ligero de los PDF, solo en la gama baja (Android
+        // `PDF_LIGERO`); en las demas, nitido salvo que se elija.
+        assert!(!auto.contiene(Ahorro::PDF_LIGERO));
+        assert_eq!(automatico_extra(false, true), Ahorro::PDF_LIGERO);
+        let nitido = con_elecciones(
+            automatico_extra(false, true),
+            Ahorro::NADA,
+            Ahorro::PDF_LIGERO,
+        );
+        assert!(!nitido.contiene(Ahorro::PDF_LIGERO), "desactivada manda");
     }
 
     #[test]
@@ -353,6 +376,7 @@ mod pruebas {
         assert!(Ahorro::TODO.contiene(a));
         assert_eq!(Ahorro::de_bits(0xff), Ahorro::TODAS);
         assert!(Ahorro::TODAS.contiene(Ahorro::TODO | Ahorro::DETALLE | Ahorro::IMAGENES));
+        assert!(Ahorro::TODAS.contiene(Ahorro::PDF_LIGERO));
         assert_eq!(a.sin(Ahorro::EFECTOS), Ahorro::ANIMACIONES);
         assert_eq!(Ahorro::de_bits(a.bits()), a);
     }

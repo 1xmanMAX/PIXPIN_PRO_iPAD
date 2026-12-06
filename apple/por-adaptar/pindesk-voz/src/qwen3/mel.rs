@@ -21,15 +21,16 @@
 //!
 //! Aritmetica pura: se prueba entera sin modelo, contra valores de numpy.
 
-use std::f64::consts::PI;
 use std::sync::OnceLock;
 
+use crate::whisper::fft::{self, Fft400};
+
 pub const HERCIOS: usize = 16_000;
-pub const N_FFT: usize = 400;
+pub const N_FFT: usize = fft::N_FFT;
 pub const SALTO: usize = 160;
 pub const BANDAS: usize = 128;
 /// Cubos de frecuencia de una FFT real de 400: 0..=200.
-pub const CUBOS: usize = N_FFT / 2 + 1;
+pub const CUBOS: usize = fft::CUBOS;
 
 /// Hercios a mel de Slaney: lineal hasta 1 kHz y logaritmica despues.
 fn hz_a_mel(f: f64) -> f64 {
@@ -77,23 +78,10 @@ pub fn filtros() -> &'static [f32] {
     })
 }
 
-/// Coseno y seno de cada cubo por cada muestra de la ventana, con la Hann
-/// ya aplicada: la DFT a mano (400 no es potencia de dos).
-fn tablas() -> &'static (Vec<f32>, Vec<f32>) {
-    static TABLAS: OnceLock<(Vec<f32>, Vec<f32>)> = OnceLock::new();
-    TABLAS.get_or_init(|| {
-        let mut cos = vec![0f32; CUBOS * N_FFT];
-        let mut sin = vec![0f32; CUBOS * N_FFT];
-        for n in 0..N_FFT {
-            let hann = 0.5 - 0.5 * (2.0 * PI * n as f64 / N_FFT as f64).cos();
-            for k in 0..CUBOS {
-                let a = 2.0 * PI * ((k * n) % N_FFT) as f64 / N_FFT as f64;
-                cos[k * N_FFT + n] = (hann * a.cos()) as f32;
-                sin[k * N_FFT + n] = (hann * a.sin()) as f32;
-            }
-        }
-        (cos, sin)
-    })
+/// Los tramos no nulos de [`filtros`] (ver `whisper::fft::tramos`).
+fn tramos() -> &'static [(usize, usize)] {
+    static TRAMOS: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
+    TRAMOS.get_or_init(|| fft::tramos(filtros(), BANDAS))
 }
 
 /// Cuantos marcos salen de `muestras` (lo que espera el frente).
@@ -122,7 +110,19 @@ pub fn log_mel(audio: &[f32]) -> Vec<f32> {
         senal[mitad + n + i] = audio[der];
     }
 
-    let (cos, sin) = tablas();
+    let mut fft = Fft400::new();
+    pinta(&senal, n_marcos, tramos(), |t, p| fft.potencia(t, p))
+}
+
+/// La STFT, los filtros y el recorte sobre la senal ya reflejada, con la
+/// potencia de cada marco de `potencia_de` (la FFT de 400; en las pruebas,
+/// la DFT de antes) y los filtros sumados solo en `tramos`.
+fn pinta(
+    senal: &[f32],
+    n_marcos: usize,
+    tramos: &[(usize, usize)],
+    mut potencia_de: impl FnMut(&[f32], &mut [f32; CUBOS]),
+) -> Vec<f32> {
     let w = filtros();
     let mut mel = vec![0f32; n_marcos * BANDAS];
     let mut potencia = [0f32; CUBOS];
@@ -131,29 +131,16 @@ pub fn log_mel(audio: &[f32]) -> Vec<f32> {
         if trozo.iter().all(|&x| x == 0.0) {
             potencia.fill(0.0);
         } else {
-            for (k, p) in potencia.iter_mut().enumerate() {
-                let c = &cos[k * N_FFT..(k + 1) * N_FFT];
-                let s = &sin[k * N_FFT..(k + 1) * N_FFT];
-                // Ocho sumas independientes: se vectorizan (ver whisper::mel).
-                let (mut re, mut im) = ([0f32; 8], [0f32; 8]);
-                for ((t, c), s) in trozo
-                    .chunks_exact(8)
-                    .zip(c.chunks_exact(8))
-                    .zip(s.chunks_exact(8))
-                {
-                    for j in 0..8 {
-                        re[j] += t[j] * c[j];
-                        im[j] += t[j] * s[j];
-                    }
-                }
-                let (re, im): (f32, f32) = (re.iter().sum(), im.iter().sum());
-                *p = re * re + im * im;
-            }
+            potencia_de(trozo, &mut potencia);
         }
         let fila = &mut mel[m * BANDAS..(m + 1) * BANDAS];
-        for (b, salida) in fila.iter_mut().enumerate() {
-            let f = &w[b * CUBOS..(b + 1) * CUBOS];
-            let e: f32 = f.iter().zip(&potencia).map(|(a, p)| a * p).sum();
+        for (b, (salida, &(desde, hasta))) in fila.iter_mut().zip(tramos).enumerate() {
+            let f = &w[b * CUBOS + desde..b * CUBOS + hasta];
+            let e: f32 = f
+                .iter()
+                .zip(&potencia[desde..hasta])
+                .map(|(a, p)| a * p)
+                .sum();
             *salida = e.max(1e-10).log10();
         }
     }
@@ -167,6 +154,7 @@ pub fn log_mel(audio: &[f32]) -> Vec<f32> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use std::f64::consts::PI;
 
     /// Dos tonos y un barrido, 0,5 s: la misma senal que se paso por
     /// numpy para sacar [`REFERENCIA`].
@@ -236,6 +224,40 @@ mod pruebas {
         (20, 5, -0.590_586),
     ];
     const MEDIA_REFERENCIA: f32 = -0.337_133_7;
+
+    #[test]
+    fn la_fft_da_lo_mismo_que_la_dft_de_antes() {
+        // Optimizacion (Android f2fea999): la FFT de 400 en `f64` y los
+        // filtros por tramos frente a la DFT a mano en `f32` con la fila
+        // entera, sobre 10 s (la senal de prueba repetida).
+        let audio: Vec<f32> = senal().iter().cycle().take(10 * HERCIOS).copied().collect();
+        let t0 = std::time::Instant::now();
+        let ahora = log_mel(&audio);
+        let t_ahora = t0.elapsed();
+        // La misma senal reflejada que arma `log_mel`.
+        let (mitad, n) = (N_FFT / 2, audio.len());
+        let mut s = vec![0f32; n + 2 * mitad];
+        s[mitad..mitad + n].copy_from_slice(&audio);
+        for i in 0..mitad {
+            s[mitad - 1 - i] = audio[(i + 1).min(n - 1)];
+            s[mitad + n + i] = audio[n.saturating_sub(2 + i)];
+        }
+        let t0 = std::time::Instant::now();
+        let antes = pinta(
+            &s,
+            marcos(n),
+            &[(0, CUBOS); BANDAS],
+            fft::potencia_dft_anterior,
+        );
+        let t_antes = t0.elapsed();
+        eprintln!("qwen3 log-mel de 10 s: antes {t_antes:?}, ahora {t_ahora:?}");
+        let peor = antes
+            .iter()
+            .zip(&ahora)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0f32, f32::max);
+        assert!(peor < 1e-4, "la mayor diferencia es {peor}");
+    }
 
     #[test]
     fn el_silencio_entero_da_menos_uno_y_medio() {

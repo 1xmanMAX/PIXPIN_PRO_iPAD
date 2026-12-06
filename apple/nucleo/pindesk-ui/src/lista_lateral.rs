@@ -1,27 +1,21 @@
-//! **La barra de soltar** (22-nov-2026, el dueno: «que la ventana flotante
-//! salga deslizandose por el lado de la pantalla, una barra lateral delgada
-//! como la nueva de Telegram en el movil, con TODOS los cuadernos y TODAS las
-//! clases grabadas, para soltar directamente en el que quiera»).
+//! **La lista del panel lateral del chat**, sin ventana: donde cae cada cosa
+//! del cajon de dentro de la ventana (`pindesk_ui::cajon_lateral`): la
+//! cabecera con su boton de cerrar, el buscador, las acciones del chat (lo
+//! que era el menu de los tres puntos) y, por secciones, Cuadernos, Clases
+//! grabadas y Reuniones, con las secciones vacias y su fila que lo dice
+//! ([`Opciones`]); que hay bajo el raton, la rueda y la entrada
+//! deslizandose (y la salida, reversible a medias).
 //!
-//! Lo puro de la barra que sale del borde de la pantalla mientras se
-//! arrastra algo del chat (una burbuja, ficheros del Explorador): de que
-//! lado sale, su marco (todo el alto del area de trabajo), donde cae cada
-//! fila (arriba lo fijo, «＋ Cuaderno nuevo»; debajo, por secciones,
-//! Cuadernos, Clases grabadas y Reuniones), que fila hay bajo el cursor, el
-//! desplazamiento solo al acercarse arriba o abajo, la entrada deslizandose
-//! (y la salida, reversible a medias) y el «pop» de la fila de debajo.
+//! Nacio como la barra de soltar que salia del borde de la pantalla al
+//! arrastrar algo del chat (22-nov-2026). **Esa barra ya no existe**
+//! (29-nov-2026, el dueno: «cuando arrastro un archivo no debe aparecer;
+//! arrastro para mandarlo a otra aplicacion, no para ordenarlo dentro de
+//! PinDesk»): arrastrar una burbuja fuera de la ventana es el arrastre de
+//! siempre a otro programa, y el unico panel lateral es el cajon.
 //!
-//! **Tambien es el panel lateral del chat** (25-nov-2026, como Android
-//! 0.256, `pindesk_ui::panel_del_chat`): abierta a mano desde su boton de la
-//! cabecera del chat lleva arriba el buscador y los botones de cerrar y de
-//! fijar ([`Opciones`]), y las secciones vacias salen con una fila que lo
-//! dice. Arrastrando, lo de siempre: lo fijo y, por secciones, Chats,
-//! Cuadernos, Clases grabadas y Reuniones.
-//!
-//! Quien pinta y quien suelta es la app (`ventana_chat::barra_de_soltar`);
-//! aqui solo cuentas, para probarlas sin ventana. Todo en pixeles de la
-//! ventana de la barra salvo [`elegir_lado`], [`marco_de_la_ventana`] y
-//! [`hacia_la_barra`], que van en los del escritorio.
+//! Quien pinta es la app (`ventana_chat::lista_lateral`); aqui solo
+//! cuentas, para probarlas sin ventana. Todo en pixeles de la ventana del
+//! panel.
 
 use pindesk_geom::{Punto, Rect};
 
@@ -31,16 +25,17 @@ pub const ANCHO_LOGICO: u32 = 300;
 pub const SOMBRA_LOGICA: u32 = 22;
 /// El margen de dentro del panel.
 const MARGEN: u32 = 10;
-/// La cabecera: el titulo («Suelta en un cuaderno · Esc cancela»).
+/// La cabecera: el titulo y el boton de cerrar.
 const CABEZA: u32 = 44;
-/// Una fila fija de arriba («＋ Cuaderno nuevo»).
-const FILA_FIJA: u32 = 44;
 /// El titulo de una seccion.
 const SECCION: u32 = 30;
 /// Una fila de cuaderno o clase: el sello, el nombre y lo que lleva.
 const FILA: u32 = 60;
 /// Lo que separa dos filas.
 const HUECO: u32 = 4;
+/// Una accion del chat en el panel (lo del menu de los tres puntos de
+/// antes): una fila como las de un menu.
+const FILA_ACCION: u32 = 40;
 /// La caja de buscar del panel abierto a mano.
 const BUSCADOR: u32 = 40;
 /// La fila que dice que una seccion esta vacia.
@@ -51,20 +46,9 @@ const BOTON: u32 = 34;
 const PASO_RUEDA: i32 = 72;
 /// Lo que separa lo fijo de la lista.
 const SEPARACION: u32 = 10;
-/// Lo alto de la franja de arriba y de abajo de la lista que la desplaza
-/// sola al pasar con lo arrastrado.
-const ZONA_AUTO: u32 = 56;
-/// La velocidad del desplazamiento solo, en pixeles logicos por segundo:
-/// al entrar en la franja y en su borde (o fuera de la lista).
-const AUTO_MIN: f32 = 90.0;
-const AUTO_MAX: f32 = 1400.0;
 /// Lo que tarda en entrar y en irse, entera.
 pub const ENTRAR_MS: u64 = 220;
 pub const SALIR_MS: u64 = 170;
-/// Lo que dura el «pop» de la fila que pasa a estar debajo.
-pub const POP_MS: u64 = 220;
-/// Cuanto crece la fila en lo mas alto del pop.
-const POP_AMPLITUD: f32 = 0.045;
 
 fn e(v: u32, escala_por_cien: u32) -> u32 {
     v * escala_por_cien / 100
@@ -77,70 +61,27 @@ pub enum Lado {
     Derecha,
 }
 
-/// **El lado con mas sitio** al lado de la ventana del chat, dentro del
-/// area de trabajo de su monitor; a igualdad (o maximizada), la derecha.
-pub fn elegir_lado(trabajo: Rect, chat: Rect) -> Lado {
-    let a_la_derecha = trabajo.derecha() - chat.derecha();
-    let a_la_izquierda = chat.x - trabajo.x;
-    if a_la_izquierda > a_la_derecha {
-        Lado::Izquierda
-    } else {
-        Lado::Derecha
-    }
-}
-
-/// **El marco de la ventana de la barra**, pegada al borde `lado` del area
-/// de trabajo y con todo su alto: el panel y, al lado de dentro, el sitio de
-/// su sombra.
-pub fn marco_de_la_ventana(trabajo: Rect, lado: Lado, escala_por_cien: u32) -> Rect {
-    let ancho = e(ANCHO_LOGICO + SOMBRA_LOGICA, escala_por_cien).min(trabajo.ancho);
-    let x = match lado {
-        Lado::Derecha => trabajo.derecha() - ancho as i32,
-        Lado::Izquierda => trabajo.x,
-    };
-    Rect {
-        x,
-        y: trabajo.y,
-        ancho,
-        alto: trabajo.alto,
-    }
-}
-
-/// **Si `p` va de camino a la barra** (en el escritorio): dentro de ella o
-/// en la franja entre el borde del chat y la barra. Mientras se ve, sacar
-/// una burbuja del chat hacia ese lado no la exporta a otro programa
-/// (`DoDragDrop`): va a la barra. Por los otros lados, como siempre.
-pub fn hacia_la_barra(p: Punto, chat: Rect, barra: Rect) -> bool {
-    if barra.contiene(p) {
-        return true;
-    }
-    if p.y < barra.y || p.y >= barra.abajo() {
-        return false;
-    }
-    if barra.x >= chat.derecha() {
-        p.x >= chat.derecha() && p.x < barra.x
-    } else if barra.derecha() <= chat.x {
-        p.x >= barra.derecha() && p.x < chat.x
-    } else {
-        false
-    }
-}
-
 /// Lo que es cada caja de la lista.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Puesto {
     /// El titulo de la seccion `n` (de las que se pasaron, vacias incluidas).
     Seccion(usize),
-    /// El destino `k`, numerado como los paso quien llama: primero los
-    /// fijos y luego los de cada seccion, en orden.
+    /// El destino `k`, numerado como los paso quien llama: los de cada
+    /// seccion, en orden.
     Destino(usize),
     /// La fila que dice que la seccion `n` no tiene nada (solo con
     /// [`Opciones::vacias`]).
     Vacia(usize),
+    /// El titulo de las acciones del chat (solo con [`Opciones::acciones`]).
+    Acciones,
+    /// La accion `n` del chat, numerada aparte de los destinos.
+    Accion(usize),
+    /// La fila que dice que no hay nada que ensenar (solo con
+    /// [`Opciones::nada`] y sin ningun destino en las secciones).
+    Nada,
 }
 
-/// **Como se arma**: la barra de soltar (lo de siempre, `default`) o el
-/// panel abierto a mano.
+/// **Como se arma** el panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Opciones {
     /// La caja de buscar, bajo la cabecera.
@@ -150,9 +91,16 @@ pub struct Opciones {
     pub botones: usize,
     /// Las secciones vacias salen: su titulo y una fila que lo dice.
     pub vacias: bool,
+    /// Cuantas acciones del chat van arriba de la lista, con su titulo
+    /// (ninguna: ni el titulo).
+    pub acciones: usize,
+    /// Sin ningun destino en las secciones, una fila lo dice
+    /// ([`Puesto::Nada`]): el panel dentro de un chat que aun no tiene
+    /// cuadernos, clases ni reuniones (Android afb3ef4d).
+    pub nada: bool,
 }
 
-/// **Donde cae cada cosa** en la ventana de la barra.
+/// **Donde cae cada cosa** en el panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disposicion {
     pub lado: Lado,
@@ -164,8 +112,6 @@ pub struct Disposicion {
     pub botones: Vec<Rect>,
     /// La caja de buscar, si la lleva.
     pub buscador: Option<Rect>,
-    /// Las filas fijas de arriba (los destinos `0..fijos.len()`).
-    pub fijos: Vec<Rect>,
     /// La parte que se desplaza.
     pub lista: Rect,
     /// Lo de la lista, con `y` desde lo alto del contenido (sin desplazar).
@@ -175,37 +121,14 @@ pub struct Disposicion {
 }
 
 impl Disposicion {
-    /// Para una ventana de `ancho`×`alto` (la de [`marco_de_la_ventana`]),
-    /// `fijos` filas fijas arriba y `secciones[n]` destinos en la seccion
-    /// `n`. Una seccion vacia no sale (ni su titulo).
-    pub fn nueva(
-        ancho: u32,
-        alto: u32,
-        lado: Lado,
-        escala_por_cien: u32,
-        fijos: usize,
-        secciones: &[usize],
-    ) -> Disposicion {
-        Self::con(
-            ancho,
-            alto,
-            lado,
-            escala_por_cien,
-            Opciones::default(),
-            fijos,
-            secciones,
-        )
-    }
-
-    /// [`Self::nueva`] con sus [`Opciones`]: el buscador y los botones de
-    /// la cabecera del panel, y las secciones vacias a la vista.
+    /// Para un panel de `ancho`×`alto` (con el sitio de su sombra) con sus
+    /// [`Opciones`] y `secciones[n]` destinos en la seccion `n`.
     pub fn con(
         ancho: u32,
         alto: u32,
         lado: Lado,
         escala_por_cien: u32,
         opciones: Opciones,
-        fijos: usize,
         secciones: &[usize],
     ) -> Disposicion {
         let s = |v: u32| e(v, escala_por_cien);
@@ -228,7 +151,7 @@ impl Disposicion {
             ancho: w,
             alto: s(CABEZA),
         };
-        // Los botones, del borde de la pantalla hacia dentro: el de cerrar,
+        // Los botones, del borde de fuera hacia dentro: el de cerrar,
         // lo mas a mano del borde de fuera.
         let lado_boton = s(BOTON).min(cabeza.alto);
         let botones: Vec<Rect> = (0..opciones.botones)
@@ -262,18 +185,6 @@ impl Disposicion {
             y += (s(BUSCADOR) + s(SEPARACION)) as i32;
             r
         });
-        let fijos: Vec<Rect> = (0..fijos)
-            .map(|_| {
-                let r = Rect {
-                    x,
-                    y,
-                    ancho: w,
-                    alto: s(FILA_FIJA),
-                };
-                y += (s(FILA_FIJA) + s(HUECO)) as i32;
-                r
-            })
-            .collect();
         y += s(SEPARACION) as i32;
         let lista = Rect {
             x,
@@ -282,8 +193,45 @@ impl Disposicion {
             alto: (alto as i32 - margen - y).max(0) as u32,
         };
         let mut contenido = Vec::new();
-        let mut k = fijos.len();
+        let mut k = 0;
         let mut cy = 0i32;
+        if opciones.acciones > 0 {
+            contenido.push((
+                Rect {
+                    x,
+                    y: cy,
+                    ancho: w,
+                    alto: s(SECCION),
+                },
+                Puesto::Acciones,
+            ));
+            cy += s(SECCION) as i32;
+            for n in 0..opciones.acciones {
+                contenido.push((
+                    Rect {
+                        x,
+                        y: cy,
+                        ancho: w,
+                        alto: s(FILA_ACCION),
+                    },
+                    Puesto::Accion(n),
+                ));
+                cy += (s(FILA_ACCION) + s(HUECO)) as i32;
+            }
+            cy += s(HUECO) as i32;
+        }
+        if opciones.nada && secciones.iter().all(|&n| n == 0) {
+            contenido.push((
+                Rect {
+                    x,
+                    y: cy,
+                    ancho: w,
+                    alto: s(FILA_VACIA),
+                },
+                Puesto::Nada,
+            ));
+            cy += (s(FILA_VACIA) + s(HUECO)) as i32;
+        }
         for (n, &cuantos) in secciones.iter().enumerate() {
             if cuantos == 0 && !opciones.vacias {
                 continue;
@@ -331,7 +279,6 @@ impl Disposicion {
             cabeza,
             botones,
             buscador,
-            fijos,
             lista,
             contenido,
             alto_contenido: cy,
@@ -369,18 +316,27 @@ impl Disposicion {
         }
     }
 
-    /// **El destino bajo `p`** (en la ventana): una fila fija o una de la
-    /// lista que se ve (lo tapado por el borde de la lista no cuenta). Un
-    /// titulo de seccion o el hueco entre dos no es ninguno.
+    /// **El destino bajo `p`** (en la ventana): una fila de la lista que se
+    /// ve (lo tapado por el borde de la lista no cuenta). Un titulo de
+    /// seccion o el hueco entre dos no es ninguno.
     pub fn destino_en(&self, p: Punto, scroll: i32) -> Option<usize> {
-        if let Some(k) = self.fijos.iter().position(|r| r.contiene(p)) {
-            return Some(k);
-        }
         if !self.lista.contiene(p) {
             return None;
         }
         self.contenido.iter().find_map(|(r, que)| match que {
             Puesto::Destino(k) if self.a_la_ventana(*r, scroll).contiene(p) => Some(*k),
+            _ => None,
+        })
+    }
+
+    /// **La accion del chat bajo `p`** (en la ventana), si se ve: lo tapado
+    /// por el borde de la lista no cuenta.
+    pub fn accion_en(&self, p: Punto, scroll: i32) -> Option<usize> {
+        if !self.lista.contiene(p) {
+            return None;
+        }
+        self.contenido.iter().find_map(|(r, que)| match que {
+            Puesto::Accion(n) if self.a_la_ventana(*r, scroll).contiene(p) => Some(*n),
             _ => None,
         })
     }
@@ -392,51 +348,6 @@ impl Disposicion {
             (v.abajo() > self.lista.y && v.y < self.lista.abajo()).then_some((v, *que))
         })
     }
-
-    /// **La velocidad del desplazamiento solo** con lo arrastrado en `p`
-    /// (en la ventana), en pixeles por segundo: negativa hacia arriba. Solo
-    /// con el cursor a lo ancho del panel y en la franja de arriba o de
-    /// abajo de la lista (o pasada); mas rapido cuanto mas al borde. Cero si
-    /// la lista ya no puede ir hacia alli.
-    pub fn velocidad(&self, p: Punto, scroll: i32) -> f32 {
-        if p.x < self.lista.x || p.x >= self.lista.derecha() || self.scroll_maximo() == 0 {
-            return 0.0;
-        }
-        let zona = (e(ZONA_AUTO, self.escala) as i32).min(self.lista.alto as i32 / 3);
-        if zona <= 0 {
-            return 0.0;
-        }
-        let escala = self.escala as f32 / 100.0;
-        let rapidez = |hondo: i32| {
-            let d = (hondo as f32 / zona as f32).clamp(0.0, 1.0);
-            (AUTO_MIN + (AUTO_MAX - AUTO_MIN) * d * d) * escala
-        };
-        let arriba = self.lista.y + zona;
-        let abajo = self.lista.abajo() - zona;
-        // Arriba, solo la franja de dentro: pasar por lo fijo de encima
-        // («＋ Cuaderno nuevo») no la mueve. Abajo, tambien lo de debajo de
-        // la lista (el margen, el borde de la pantalla).
-        if p.y < arriba && p.y >= self.lista.y && scroll > 0 {
-            -rapidez(arriba - p.y)
-        } else if p.y >= abajo && scroll < self.scroll_maximo() {
-            rapidez(p.y - abajo)
-        } else {
-            0.0
-        }
-    }
-}
-
-/// **El desplazamiento tras `ms`** a `velocidad` (pixeles por segundo), sin
-/// salirse de `0..=maximo`.
-pub fn avanzar(scroll: i32, velocidad: f32, ms: u64, maximo: i32) -> i32 {
-    let paso = (velocidad * ms as f32 / 1000.0).round() as i32;
-    // Un paso lento en un fotograma corto no puede quedarse en cero.
-    let paso = if paso == 0 && velocidad != 0.0 {
-        velocidad.signum() as i32
-    } else {
-        paso
-    };
-    (scroll + paso).clamp(0, maximo.max(0))
 }
 
 /// **La entrada y la salida deslizandose** desde el borde: reversible a
@@ -509,112 +420,28 @@ impl Deslizamiento {
     }
 }
 
-/// **Cuanto se corre el panel hacia fuera** con `progreso`, en pixeles: a
-/// la derecha positivo, a la izquierda negativo. `ancho`, el de la ventana.
-pub fn corrimiento(lado: Lado, ancho: u32, progreso: f32) -> f32 {
-    let fuera = (1.0 - progreso.clamp(0.0, 1.0)) * ancho as f32;
-    match lado {
-        Lado::Derecha => fuera,
-        Lado::Izquierda => -fuera,
-    }
-}
-
-/// **El «pop» de la fila que acaba de quedar debajo**: su escala `ms`
-/// despues (1 antes y despues; un poco mas grande a medio camino).
-pub fn pop(ms: u64) -> f32 {
-    if ms >= POP_MS {
-        return 1.0;
-    }
-    let t = ms as f32 / POP_MS as f32;
-    1.0 + POP_AMPLITUD * (std::f32::consts::PI * t).sin()
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
 
-    fn r(x: i32, y: i32, ancho: u32, alto: u32) -> Rect {
-        Rect { x, y, ancho, alto }
-    }
-
-    const TRABAJO: Rect = Rect {
-        x: 0,
-        y: 0,
-        ancho: 1920,
-        alto: 1040,
-    };
-
-    #[test]
-    fn sale_del_lado_con_mas_sitio_y_a_igualdad_por_la_derecha() {
-        assert_eq!(
-            elegir_lado(TRABAJO, r(1200, 100, 600, 800)),
-            Lado::Izquierda
-        );
-        assert_eq!(elegir_lado(TRABAJO, r(100, 100, 600, 800)), Lado::Derecha);
-        // Maximizada: ningun sitio a ningun lado.
-        assert_eq!(elegir_lado(TRABAJO, TRABAJO), Lado::Derecha);
-        // En un segundo monitor a la izquierda (x negativas).
-        let otro = r(-1920, 0, 1920, 1040);
-        assert_eq!(elegir_lado(otro, r(-700, 0, 600, 800)), Lado::Izquierda);
-    }
-
-    #[test]
-    fn el_marco_va_pegado_al_borde_con_todo_el_alto() {
-        let m = marco_de_la_ventana(TRABAJO, Lado::Derecha, 100);
-        assert_eq!(m.derecha(), 1920);
-        assert_eq!((m.y, m.alto), (0, 1040));
-        assert_eq!(m.ancho, ANCHO_LOGICO + SOMBRA_LOGICA);
-        let m = marco_de_la_ventana(TRABAJO, Lado::Izquierda, 150);
-        assert_eq!(m.x, 0);
-        assert_eq!(m.ancho, (ANCHO_LOGICO + SOMBRA_LOGICA) * 3 / 2);
-        // En una pantalla ridicula no se sale de ella.
-        let chica = r(0, 0, 200, 300);
-        assert_eq!(marco_de_la_ventana(chica, Lado::Derecha, 100).ancho, 200);
-    }
-
-    #[test]
-    fn de_camino_a_la_barra_solo_por_su_lado() {
-        let chat = r(300, 100, 800, 700);
-        let barra = marco_de_la_ventana(TRABAJO, Lado::Derecha, 100);
-        // En la barra y en la franja de en medio.
-        assert!(hacia_la_barra(Punto { x: 1800, y: 500 }, chat, barra));
-        assert!(hacia_la_barra(Punto { x: 1300, y: 50 }, chat, barra));
-        // Por arriba, por abajo del area o por la izquierda: exportar.
-        assert!(!hacia_la_barra(Punto { x: 600, y: 50 }, chat, barra));
-        assert!(!hacia_la_barra(Punto { x: 200, y: 500 }, chat, barra));
-        assert!(!hacia_la_barra(Punto { x: 1300, y: 1100 }, chat, barra));
-        // A la izquierda, al reves.
-        let chat = r(1100, 100, 800, 700);
-        let barra = marco_de_la_ventana(TRABAJO, Lado::Izquierda, 100);
-        assert!(hacia_la_barra(Punto { x: 600, y: 500 }, chat, barra));
-        assert!(!hacia_la_barra(Punto { x: 1910, y: 500 }, chat, barra));
-        // Encima del chat (maximizado): solo la barra misma.
-        let barra = marco_de_la_ventana(TRABAJO, Lado::Derecha, 100);
-        assert!(!hacia_la_barra(Punto { x: 1000, y: 500 }, TRABAJO, barra));
-        assert!(hacia_la_barra(Punto { x: 1900, y: 500 }, TRABAJO, barra));
-    }
-
+    /// 20 cuadernos, ninguna clase y 3 reuniones, sin nada mas.
     fn disposicion() -> Disposicion {
-        // Un fijo («＋ Cuaderno nuevo»), 20 cuadernos, ninguna clase, 3
-        // reuniones.
-        Disposicion::nueva(
+        Disposicion::con(
             ANCHO_LOGICO + SOMBRA_LOGICA,
             800,
             Lado::Derecha,
             100,
-            1,
+            Opciones::default(),
             &[20, 0, 3],
         )
     }
 
     #[test]
-    fn lo_fijo_arriba_y_las_secciones_vacias_no_salen() {
+    fn las_secciones_vacias_no_salen_sin_pedirlo() {
         let d = disposicion();
         // La sombra queda al lado de dentro (a la izquierda).
         assert_eq!(d.panel.x, SOMBRA_LOGICA as i32);
-        assert_eq!(d.fijos.len(), 1);
-        assert!(d.fijos[0].y >= d.cabeza.abajo());
-        assert!(d.lista.y > d.fijos[0].abajo());
+        assert!(d.lista.y > d.cabeza.abajo());
         let secciones: Vec<_> = d
             .contenido
             .iter()
@@ -632,11 +459,11 @@ mod pruebas {
                 _ => None,
             })
             .collect();
-        // Numerados detras de los fijos, en su orden.
-        assert_eq!(destinos, (1..24).collect::<Vec<_>>());
+        // Numerados en su orden.
+        assert_eq!(destinos, (0..23).collect::<Vec<_>>());
         assert!(d.scroll_maximo() > 0);
         // A la izquierda, la sombra va a la derecha.
-        let i = Disposicion::nueva(322, 800, Lado::Izquierda, 100, 1, &[1]);
+        let i = Disposicion::con(322, 800, Lado::Izquierda, 100, Opciones::default(), &[1]);
         assert_eq!(i.panel.x, 0);
         assert_eq!(i.panel.ancho, 300);
     }
@@ -648,18 +475,16 @@ mod pruebas {
             x: r.x + r.ancho as i32 / 2,
             y: r.y + r.alto as i32 / 2,
         };
-        assert_eq!(d.destino_en(centro(d.fijos[0]), 0), Some(0));
         // El titulo de la seccion no es un destino; la primera fila, si.
         let (titulo, _) = d.contenido[0];
         assert_eq!(d.destino_en(centro(d.a_la_ventana(titulo, 0)), 0), None);
         let (fila, que) = d.contenido[1];
-        assert_eq!(que, Puesto::Destino(1));
-        assert_eq!(d.destino_en(centro(d.a_la_ventana(fila, 0)), 0), Some(1));
+        assert_eq!(que, Puesto::Destino(0));
+        assert_eq!(d.destino_en(centro(d.a_la_ventana(fila, 0)), 0), Some(0));
         // Desplazada una fila entera, en el mismo sitio esta la siguiente.
         let paso = (FILA + HUECO) as i32;
-        assert_eq!(d.destino_en(centro(d.a_la_ventana(fila, 0)), paso), Some(2));
-        // Una fila tapada por lo fijo (desplazada hacia arriba) no cuenta:
-        // lo de encima de la lista es el fijo o nada.
+        assert_eq!(d.destino_en(centro(d.a_la_ventana(fila, 0)), paso), Some(1));
+        // Una fila tapada por la cabecera (desplazada hacia arriba) no cuenta.
         let tapado = Punto {
             x: d.lista.x + 5,
             y: d.lista.y - 2,
@@ -674,47 +499,8 @@ mod pruebas {
         );
     }
 
-    #[test]
-    fn se_desplaza_sola_cerca_de_arriba_y_de_abajo() {
-        let d = disposicion();
-        let x = d.lista.x + 20;
-        let max = d.scroll_maximo();
-        // En medio, quieta.
-        let medio = Punto {
-            x,
-            y: d.lista.y + d.lista.alto as i32 / 2,
-        };
-        assert_eq!(d.velocidad(medio, 100), 0.0);
-        // Abajo, hacia abajo; mas rapido cuanto mas al borde.
-        let cerca = Punto {
-            x,
-            y: d.lista.abajo() - ZONA_AUTO as i32 + 5,
-        };
-        let borde = Punto {
-            x,
-            y: d.lista.abajo() - 1,
-        };
-        let v1 = d.velocidad(cerca, 0);
-        let v2 = d.velocidad(borde, 0);
-        assert!(v1 > 0.0 && v2 > v1);
-        // Ya abajo del todo, no.
-        assert_eq!(d.velocidad(borde, max), 0.0);
-        // Arriba, hacia arriba, y solo si se puede.
-        let arriba = Punto {
-            x,
-            y: d.lista.y + 3,
-        };
-        assert!(d.velocidad(arriba, 50) < 0.0);
-        assert_eq!(d.velocidad(arriba, 0), 0.0);
-        // Fuera del panel a lo ancho, nada.
-        assert_eq!(d.velocidad(Punto { x: 2, y: borde.y }, 0), 0.0);
-        // Sin nada que desplazar, nada.
-        let corta = Disposicion::nueva(322, 800, Lado::Derecha, 100, 1, &[2]);
-        assert_eq!(corta.velocidad(borde, 0), 0.0);
-    }
-
-    /// El panel abierto a mano: Chats (3), Cuadernos (vacia), Clases (2) y
-    /// Reuniones (vacia), sin nada fijo, con el buscador y dos botones.
+    /// El panel: cuatro secciones (3, vacia, 2 y vacia), con el buscador y
+    /// dos botones.
     fn panel(lado: Lado) -> Disposicion {
         Disposicion::con(
             ANCHO_LOGICO + SOMBRA_LOGICA,
@@ -725,8 +511,9 @@ mod pruebas {
                 buscador: true,
                 botones: 2,
                 vacias: true,
+                acciones: 0,
+                nada: false,
             },
-            0,
             &[3, 0, 2, 0],
         )
     }
@@ -764,7 +551,7 @@ mod pruebas {
         let i = panel(Lado::Izquierda);
         assert!(i.botones[0].x < i.botones[1].x);
         assert!(i.cabeza.x >= i.botones[1].derecha());
-        // La barra de soltar de siempre, sin nada de eso.
+        // Sin pedirlos, sin nada de eso.
         let s = disposicion();
         assert!(s.buscador.is_none() && s.botones.is_empty());
     }
@@ -813,6 +600,62 @@ mod pruebas {
     }
 
     #[test]
+    fn las_acciones_del_chat_van_arriba_y_no_son_destinos() {
+        let d = Disposicion::con(
+            ANCHO_LOGICO + SOMBRA_LOGICA,
+            800,
+            Lado::Derecha,
+            100,
+            Opciones {
+                buscador: true,
+                botones: 1,
+                vacias: true,
+                acciones: 2,
+                nada: false,
+            },
+            &[1, 0],
+        );
+        let puestos: Vec<Puesto> = d.contenido.iter().map(|(_, p)| *p).collect();
+        assert_eq!(
+            puestos,
+            vec![
+                Puesto::Acciones,
+                Puesto::Accion(0),
+                Puesto::Accion(1),
+                Puesto::Seccion(0),
+                Puesto::Destino(0),
+                Puesto::Seccion(1),
+                Puesto::Vacia(1),
+            ]
+        );
+        let dentro = |r: Rect| Punto {
+            x: r.x + 10,
+            y: r.y + r.alto as i32 / 2,
+        };
+        let segunda = d.a_la_ventana(d.contenido[2].0, 0);
+        assert_eq!(segunda.alto, FILA_ACCION);
+        assert_eq!(d.accion_en(dentro(segunda), 0), Some(1));
+        // Una accion no es un destino, ni un destino una accion.
+        assert_eq!(d.destino_en(dentro(segunda), 0), None);
+        let destino = d.a_la_ventana(d.contenido[4].0, 0);
+        assert_eq!(d.destino_en(dentro(destino), 0), Some(0));
+        assert_eq!(d.accion_en(dentro(destino), 0), None);
+        // El titulo de las acciones tampoco es nada.
+        let titulo = d.a_la_ventana(d.contenido[0].0, 0);
+        assert_eq!(d.accion_en(dentro(titulo), 0), None);
+        // Desplazada hasta taparla, ya no se pulsa.
+        let tapada = d.a_la_ventana(d.contenido[1].0, 0);
+        assert_eq!(d.accion_en(dentro(tapada), 500), None);
+        // Sin acciones, ni su titulo.
+        assert!(
+            !disposicion()
+                .contenido
+                .iter()
+                .any(|(_, p)| matches!(p, Puesto::Acciones | Puesto::Accion(_)))
+        );
+    }
+
+    #[test]
     fn la_rueda_mueve_la_lista_sin_salirse() {
         let d = disposicion();
         let max = d.scroll_maximo();
@@ -821,18 +664,8 @@ mod pruebas {
         assert_eq!(d.con_rueda(0, 120), 0);
         assert_eq!(d.con_rueda(max, -1200), max);
         // Sin nada que desplazar, quieta.
-        let corta = Disposicion::nueva(322, 800, Lado::Derecha, 100, 1, &[2]);
+        let corta = Disposicion::con(322, 800, Lado::Derecha, 100, Opciones::default(), &[2]);
         assert_eq!(corta.con_rueda(0, -120), 0);
-    }
-
-    #[test]
-    fn avanzar_no_se_sale_y_no_se_queda_en_cero() {
-        assert_eq!(avanzar(0, 1000.0, 16, 500), 16);
-        assert_eq!(avanzar(490, 1000.0, 16, 500), 500);
-        assert_eq!(avanzar(10, -1000.0, 16, 500), 0);
-        // Muy lento en un fotograma corto: un pixel, no cero.
-        assert_eq!(avanzar(10, 20.0, 16, 500), 11);
-        assert_eq!(avanzar(10, 0.0, 16, 500), 10);
     }
 
     #[test]
@@ -867,22 +700,5 @@ mod pruebas {
         assert_eq!(d.progreso(0), 1.0);
         d.salir(5, false);
         assert!(!d.se_ve(5));
-    }
-
-    #[test]
-    fn el_corrimiento_va_hacia_su_borde() {
-        assert_eq!(corrimiento(Lado::Derecha, 320, 0.0), 320.0);
-        assert_eq!(corrimiento(Lado::Derecha, 320, 1.0), 0.0);
-        assert_eq!(corrimiento(Lado::Izquierda, 320, 0.0), -320.0);
-        assert_eq!(corrimiento(Lado::Izquierda, 320, 0.5), -160.0);
-    }
-
-    #[test]
-    fn el_pop_crece_y_vuelve() {
-        assert_eq!(pop(0), 1.0);
-        let medio = pop(POP_MS / 2);
-        assert!(medio > 1.03 && medio <= 1.0 + POP_AMPLITUD);
-        assert_eq!(pop(POP_MS), 1.0);
-        assert_eq!(pop(10_000), 1.0);
     }
 }

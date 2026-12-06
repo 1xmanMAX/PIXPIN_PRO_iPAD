@@ -193,6 +193,19 @@ impl<V: Clone> MapasDeVista<V> {
         self.vistas.clear();
     }
 
+    /// Falta memoria ([`crate::presion`]): fuera los mapas que no se ven
+    /// (los de `ahora` y el anterior se quedan) y las llaves apuntadas.
+    pub fn aligerar(&mut self, ahora: u64) -> usize {
+        self.vistas.retain(|_, v| *v == NUNCA);
+        self.mapas.aligerar(ahora)
+    }
+
+    /// Falta memoria con PinDesk delante ([`crate::presion::Recorte::Mitad`]):
+    /// los mapas, a la mitad (se van los que hace mas que no se ven).
+    pub fn a_la_mitad(&mut self, ahora: u64) -> usize {
+        self.mapas.a_la_mitad(ahora)
+    }
+
     /// Lo que pesan los mapas guardados.
     pub fn peso(&self) -> usize {
         self.mapas.peso()

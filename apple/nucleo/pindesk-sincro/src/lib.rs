@@ -37,6 +37,7 @@
 //! - `camara`: el movil como camara de la reunion que graba el PC
 //!   (`camara_remota` y las fotos y clips con `destino: "grabacion"`).
 //! - `galeria`: la galeria de capturas que viaja, con sus fechas de irse.
+//! - `figuras`: las figuras propias de «Mias», con altas y bajas.
 //! - `compartidos`, `valla` e `invitacion`: los chats compartidos con otras
 //!   personas (Android v0.122.0): llaves P-256, listas firmadas, la valla de
 //!   archivos, la invitacion `PXI1` y la vuelta entre personas `PXC1`.
@@ -68,15 +69,19 @@ pub mod disco;
 pub mod disco_android;
 pub mod emparejar;
 pub mod envio;
+pub mod figuras;
 pub mod formato_lienzo;
 pub mod fusion;
 pub mod galeria;
 pub mod grupo;
+pub mod hex;
 pub mod invitacion;
 pub mod kotlin;
+pub mod lista_de_elegir;
 pub mod mensajes;
 pub mod mezcla;
 pub mod nube;
+pub mod paradero;
 pub mod prioridad;
 pub mod protocolo;
 pub mod reintentos;

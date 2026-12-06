@@ -14,3 +14,7 @@ sintéticos generados en ellas (`tests/comun`) y los vectores de la especificaci
 repositorio.
 
 Propietaria, todos los derechos reservados.
+
+## Igual que la del PC (29-nov-2026)
+
+Copiada de vuelta del PC (`PIXPIN_PRO_WINDOWS`, `main` en `44d8f449`), como pide su `librerias/SINCRONIA.md`: `cargo fmt` y los seis arreglos de clippy 1.97 del PC (`question_mark` en `cabecera.rs`, `unnecessary_lazy_evaluations` en `jni.rs`, `too_many_arguments` permitido en `ondicula::sintetizar` y `Ecw::leer_por_teselas`, y en las pruebas `sort_by_key`, `repeat_n`, el alias `Forma` y `needless_range_loop`). **El código hace lo mismo**: `cargo test --release --workspace` pasa aquí y las `.so` no se recompilan por esto (no cambia lo que hacen).

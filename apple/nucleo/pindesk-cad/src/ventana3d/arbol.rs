@@ -32,6 +32,38 @@ pub(super) struct Grupo {
     pub nombre: String,
     pub cuenta: usize,
     pub volumen: f64,
+    /// **El color con que se ve** (RGBA, rojo en el byte bajo, opaco): el que
+    /// mas tienen sus elementos; la leyenda de los colores del 3D junto a
+    /// cada categoria (29-nov-2026, Android `fd27b67e`: vigas naranjas,
+    /// columnas azules…). `None` en los niveles y si no tiene triangulos.
+    pub color: Option<u32>,
+}
+
+/// **El color de cada elemento** (RGBA opaco; `None` si no tiene
+/// triangulos): el de su primer vertice.
+pub(super) fn colores_de(m: &Modelo3d) -> Vec<Option<u32>> {
+    let mut c = vec![None; m.elementos.len()];
+    for v in &m.vertices {
+        if let Some(x) = c.get_mut(v.elemento as usize)
+            && x.is_none()
+        {
+            *x = Some(v.color | 0xff00_0000);
+        }
+    }
+    c
+}
+
+/// El color que mas tienen los elementos `de` (los de una categoria).
+pub(super) fn el_que_mas(de: &[usize], colores: &[Option<u32>]) -> Option<u32> {
+    let mut cuenta: std::collections::HashMap<u32, usize> = Default::default();
+    for c in de.iter().filter_map(|k| colores.get(*k).copied().flatten()) {
+        *cuenta.entry(c).or_default() += 1;
+    }
+    // A igual cuenta, el menor (asi sale siempre el mismo).
+    cuenta
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
+        .map(|(c, _)| c)
 }
 
 /// Una fila del panel, ya puesta: donde esta y que es.
@@ -122,6 +154,7 @@ impl Arbol {
                 nombre: n.nombre.clone(),
                 cuenta: 0,
                 volumen: 0.0,
+                color: None,
             })
             .collect();
         let mut sin = Grupo {
@@ -129,9 +162,12 @@ impl Arbol {
             nombre: ui.sin_nivel.clone(),
             cuenta: 0,
             volumen: 0.0,
+            color: None,
         };
         let mut tipos: Vec<Grupo> = Vec::new();
-        for el in &m.elementos {
+        // Los elementos de cada categoria (por su orden en `tipos`).
+        let mut de_tipo: Vec<Vec<usize>> = Vec::new();
+        for (i, el) in m.elementos.iter().enumerate() {
             let v = el.medidas.volumen as f64;
             let g = match el.nivel.and_then(|k| niveles.get_mut(k as usize)) {
                 Some(g) => g,
@@ -140,18 +176,27 @@ impl Arbol {
             g.cuenta += 1;
             g.volumen += v;
             let nombre = tipo_legible(&el.tipo);
-            match tipos.iter_mut().find(|g| g.nombre == nombre) {
-                Some(g) => {
-                    g.cuenta += 1;
-                    g.volumen += v;
+            match tipos.iter().position(|g| g.nombre == nombre) {
+                Some(k) => {
+                    tipos[k].cuenta += 1;
+                    tipos[k].volumen += v;
+                    de_tipo[k].push(i);
                 }
-                None => tipos.push(Grupo {
-                    clave: Clave::Tipo(nombre.clone()),
-                    nombre,
-                    cuenta: 1,
-                    volumen: v,
-                }),
+                None => {
+                    tipos.push(Grupo {
+                        clave: Clave::Tipo(nombre.clone()),
+                        nombre,
+                        cuenta: 1,
+                        volumen: v,
+                        color: None,
+                    });
+                    de_tipo.push(vec![i]);
+                }
             }
+        }
+        let colores = colores_de(m);
+        for (g, de) in tipos.iter_mut().zip(&de_tipo) {
+            g.color = el_que_mas(de, &colores);
         }
         // Los niveles vacios no dicen nada; «sin nivel», solo si hay niveles.
         niveles.retain(|g| g.cuenta > 0);
@@ -374,11 +419,31 @@ impl Arbol {
                         tenue,
                         x1,
                     );
+                    // La leyenda: el color con que se ve la categoria en el
+                    // 3D (mas tenue si esta oculta).
+                    let mut x_nombre = cx1 + 8.0 * e;
+                    if let Some(col) = g.color {
+                        let col = if ve {
+                            col
+                        } else {
+                            (col & 0x00ff_ffff) | 0x6600_0000
+                        };
+                        rect_en(
+                            c,
+                            x_nombre,
+                            cy0,
+                            x_nombre + 12.0 * e,
+                            cy1,
+                            col,
+                            CAPA_CASILLA,
+                        );
+                        x_nombre += 20.0 * e;
+                    }
                     let col = if ve { letra } else { tenue };
                     textos.en_pantalla(
                         c,
                         &g.nombre,
-                        cx1 + 8.0 * e,
+                        x_nombre,
                         base,
                         tam,
                         col,
@@ -571,6 +636,34 @@ mod pruebas {
         assert!(b.elemento_de_clave("~IfcSlab|Losa|0").is_some());
         // Caso negativo: una clave que no esta.
         assert_eq!(b.elemento_de_clave("NO-ESTA"), None);
+    }
+
+    /// La leyenda (Android `ArbolDelModelo.coloresDe`/`elQueMas`): cada
+    /// categoria, con el color que mas tienen sus elementos; sin triangulos,
+    /// sin color.
+    #[test]
+    fn cada_categoria_lleva_su_color() {
+        let mut c = Constructor3d::nuevo();
+        let p = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let naranja = [1.0, 0.5, 0.0, 1.0];
+        for (tipo, color) in [
+            ("IfcBeam", naranja),
+            ("IfcBeam", naranja),
+            ("IfcBeam", [0.0, 0.0, 1.0, 1.0]),
+            ("IfcColumn", [0.0, 0.0, 1.0, 0.5]),
+        ] {
+            let e = c.elemento(tipo, "x");
+            c.malla(e, &p, None, &[0, 1, 2], color);
+        }
+        c.elemento("IfcSlab", "sin triangulos");
+        let m = c.terminar();
+        let ar = Arbol::de(&m, &TextosUi3d::default());
+        let color = |n: &str| ar.tipos.iter().find(|g| g.nombre == n).unwrap().color;
+        assert_eq!(color("Viga"), Some(rgba(255, 128, 0)));
+        // Opaco aunque el elemento sea transparente.
+        assert_eq!(color("Columna"), Some(rgba(0, 0, 255)));
+        assert_eq!(color("Losa"), None);
+        assert!(ar.niveles.iter().all(|g| g.color.is_none()));
     }
 
     #[test]

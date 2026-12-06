@@ -8,12 +8,14 @@
 //! |---|---|---|
 //! | SAP2000 | `.s2k`, `.$2k` (tablas `TABLE:`) | todo lo de arriba |
 //! | ETABS | `.e2k`, `.$et` | todo, con sus pisos (Story) |
-//! | SAFE | `.f2k` (tablas) | losas, vigas, columnas, apoyos, cargas |
+//! | SAFE | `.f2k`, `.$sf` (tablas) | losas, vigas, columnas, apoyos, cargas |
 //! | CSiBridge | `.b2k`, `.$br` (tablas, como SAP2000) | lo mismo que SAP2000 |
 //! | STAAD.Pro | `.std` | nudos, barras, placas, secciones, apoyos, cargas (sin `REPEAT`) |
 //! | OpenSees | `.tcl` | lo que arma el guion (un trozo seguro de Tcl) |
 //! | Robot | `.str` (ROBOT97) | nudos, barras, paneles, apoyos, casos |
-//! | SAP2000/ETABS/SAFE/CSiBridge | `.sdb`, `.edb`, `.fdb`, `.bdb` | **solo** programa, versión y miniatura ([`binario`]) |
+//! | SAP2000/ETABS/SAFE/CSiBridge | `.sdb`, `.edb`, `.fdb`, `.bdb` (y `.sbk`, `.ebk`, `.fbk`, `.bbk`) | **vista rápida**: nudos, barras, áreas, pisos, apoyos, unidades y los nombres de lo definido ([`csi_binario`]); de ETABS, además, la sección, el giro y el tipo de cada barra, los espesores, las cargas y los ejes ([`etabs_binario`]); de los antiguos, la ficha |
+//! | Robot | `.rtd` | la ficha: versión, título, cuántos nudos y elementos ([`binario`], [`cfb`]) |
+//! | CYPECAD, Tekla | `.c3e`, `.cyp`, `.db1` | se reconocen y se dice cómo exportarlos ([`binario`]) |
 //!
 //! ```no_run
 //! let m = lector_estructural::leer_archivo(std::path::Path::new("edificio.e2k")).unwrap();
@@ -25,12 +27,15 @@
 //! }
 //! ```
 //!
+//! Y de cada modelo, sus plantas y sus alzados dibujados ([`planos`]).
+//!
 //! Sin dependencias y sin `unsafe`; un archivo roto da un modelo vacío o un [`Error`], nunca un pánico.
 
 #![forbid(unsafe_code)]
 // Windows (20-nov-2026, ver librerias/SINCRONIA.md): lo que pide clippy 1.97 y el codigo de Android
 // no hace, permitido sin tocar el codigo (el tabulador del ejemplo de Robot es a proposito).
 #![allow(
+    clippy::too_many_arguments,
     clippy::result_large_err,
     clippy::type_complexity,
     clippy::needless_range_loop,
@@ -39,12 +44,17 @@
 )]
 
 pub mod binario;
+pub mod cfb;
+pub mod csi_binario;
 pub mod csi_tablas;
 pub mod e2k;
+pub mod etabs_binario;
 pub mod ficha;
 pub mod geometria;
+pub mod inflar;
 pub mod modelo;
 pub mod opensees;
+pub mod planos;
 pub mod robot;
 pub mod secciones;
 pub mod staad;
@@ -82,7 +92,7 @@ impl std::fmt::Display for Error {
                     .unwrap_or_else(|| format!(".{extension}"));
                 write!(
                     f,
-                    "es un modelo binario de {que}, que no se puede leer sin el programa. {}",
+                    "es un modelo binario de {que}, que no se puede ver sin el programa. {}",
                     binario::como_exportar(extension)
                 )
             }
@@ -129,7 +139,15 @@ pub fn es_extension_propia(ext: &str) -> bool {
             | "edb"
             | "fdb"
             | "bdb"
+            | "$sf"
+            | "sbk"
+            | "ebk"
+            | "fbk"
+            | "bbk"
             | "rtd"
+            | "c3e"
+            | "cyp"
+            | "db1"
     )
 }
 
@@ -147,14 +165,55 @@ pub fn parece_estructural(cabeza: &[u8], nombre: &str) -> bool {
     if binario::identificar(cabeza).is_some() {
         return true;
     }
+    // Un almacenamiento compuesto con las tablas de Robot dentro.
+    if cfb::es(cabeza) {
+        return binario::examinar(cabeza, &ext).is_some_and(|i| i.programa.starts_with("Robot"));
+    }
     let t = texto::a_texto(&cabeza[..cabeza.len().min(256 * 1024)]);
     match ext.as_str() {
         "std" => staad::parece(&t),
         "tcl" => opensees::parece(&t),
         "str" => robot::parece(&t),
-        "txt" => csi_tablas::parece(&t) || e2k::parece(&t),
-        _ => false,
+        // Sin extensión que lo diga (un .txt, un `content://` sin nombre…): solo lo que es inconfundible.
+        _ => es_inconfundible(&t),
     }
+}
+
+/// **Un texto que solo puede ser un modelo** (para reconocerlo por dentro con cualquier nombre): las tablas de CSI
+/// con su «PROGRAM CONTROL» o sus nudos, el `.e2k` con su «$ PROGRAM INFORMATION» o `PROGRAM "ETABS"`, el STAAD que
+/// empieza por `STAAD`, el Robot que dice `ROBOT97`.
+pub fn es_inconfundible(t: &str) -> bool {
+    let mut tablas = 0;
+    for l in t.lines().take(600) {
+        let u = l.trim().to_ascii_uppercase();
+        if u.starts_with("TABLE:")
+            && (u.contains("PROGRAM CONTROL")
+                || u.contains("JOINT COORDINATES")
+                || u.contains("POINT COORDINATES")
+                || u.contains("CONNECTIVITY"))
+        {
+            tablas += 1;
+        }
+        if u.starts_with("$ PROGRAM INFORMATION")
+            || (u.starts_with("PROGRAM") && u.contains("\"ETABS"))
+        {
+            return true;
+        }
+        if u == "ROBOT97" {
+            return true;
+        }
+    }
+    tablas > 0
+        || t.lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty() && !l.starts_with('*'))
+            .is_some_and(|l| {
+                let u = l.to_ascii_uppercase();
+                u == "STAAD"
+                    || ["STAAD SPACE", "STAAD PLANE", "STAAD TRUSS", "STAAD FLOOR"]
+                        .iter()
+                        .any(|p| u.starts_with(p))
+            })
 }
 
 /// El formato de un texto, por su extensión y lo que tiene dentro.
@@ -184,9 +243,30 @@ pub fn formato_de(t: &str, ext: &str) -> Option<Formato> {
 /// **Lee un modelo de sus bytes.** `nombre` da la extensión (decide entre formatos parecidos).
 pub fn leer_bytes(b: &[u8], nombre: &str) -> Result<ModeloEstructural, Error> {
     let ext = extension(nombre);
-    if binario::es_extension_binaria(&ext) || binario::identificar(b).is_some() {
+    let info = binario::examinar(b, &ext);
+    if binario::es_extension_binaria(&ext) || info.is_some() {
+        // Un binario de CSI comprimido: su vista rápida. Lo demás, su ficha.
+        let mut info = info;
+        if let Some(i) = info.as_mut().filter(|i| i.comprimido)
+            && let Ok(Ok(mut m)) = std::panic::catch_unwind(|| csi_binario::leer(b, i))
+        {
+            completar(&mut m);
+            if !m.vacio() {
+                return Ok(m);
+            }
+            // Sin nada que dibujar: lo que sí se leyó (pisos, materiales…), a su ficha.
+            i.datos.extend(csi_binario::ficha(&m));
+        }
+        let ext = if binario::es_extension_binaria(&ext) {
+            ext
+        } else {
+            info.as_ref()
+                .map(|i| extension_de_programa(&i.programa))
+                .unwrap_or("sdb")
+                .to_string()
+        };
         return Err(Error::Binario {
-            info: binario::identificar(b),
+            info,
             extension: ext,
         });
     }
@@ -207,8 +287,83 @@ pub fn leer_bytes(b: &[u8], nombre: &str) -> Result<ModeloEstructural, Error> {
     Ok(m)
 }
 
-/// **Lee un modelo de un archivo.**
+/// La extensión del binario de un programa (para decir cómo exportarlo si el archivo no la trae).
+fn extension_de_programa(p: &str) -> &'static str {
+    let u = p.to_ascii_uppercase();
+    if u.starts_with("ETABS") {
+        "edb"
+    } else if u.starts_with("SAFE") {
+        "fdb"
+    } else if u.starts_with("CSIBRIDGE") {
+        "bdb"
+    } else if u.starts_with("ROBOT") {
+        "rtd"
+    } else {
+        "sdb"
+    }
+}
+
+/// **La copia de texto de un binario de CSI** que el programa guarda sola al lado (`Torre.EDB` → `Torre.$et`, sin
+/// mirar mayúsculas), o la exportada (`Torre.e2k`), si está en la misma carpeta. Con su fecha: si es más antigua que
+/// el binario (más de dos minutos), puede no tener lo último.
+pub fn copia_de_texto(ruta: &Path) -> Option<(std::path::PathBuf, bool)> {
+    let ext = extension(&ruta.to_string_lossy());
+    let copias = binario::copias_de_texto(&ext);
+    if copias.is_empty() {
+        return None;
+    }
+    let tallo = ruta.file_stem()?.to_string_lossy().to_lowercase();
+    let carpeta = ruta
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let fecha = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let del_binario = fecha(ruta);
+    for c in copias {
+        let buscada = format!("{tallo}.{c}");
+        let Ok(d) = std::fs::read_dir(carpeta) else {
+            return None;
+        };
+        for e in d.flatten().take(20_000) {
+            if e.file_name().to_string_lossy().to_lowercase() == buscada && e.path().is_file() {
+                let p = e.path();
+                let vieja = match (fecha(&p), del_binario) {
+                    (Some(t), Some(b)) => b.duration_since(t).is_ok_and(|d| d.as_secs() > 120),
+                    _ => false,
+                };
+                return Some((p, vieja));
+            }
+        }
+    }
+    None
+}
+
+/// **Lee un modelo de un archivo.** De un binario de CSI con su copia de texto al lado (la que el programa guarda
+/// en cada guardado), se lee la copia, que está completa (secciones, cargas…), y se avisa; si la copia es más antigua
+/// que el binario, se lee el binario y se avisa de que la copia está ahí.
 pub fn leer_archivo(ruta: &Path) -> Result<ModeloEstructural, Error> {
+    if let Some((copia, vieja)) = copia_de_texto(ruta) {
+        let nombre = copia
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !vieja && let Ok(mut m) = leer_archivo_solo(&copia) {
+            m.avisos.insert(0, format!("Leído de «{nombre}», la copia de texto que el programa guarda al lado del binario: está completa"));
+            return Ok(m);
+        }
+        let mut r = leer_archivo_solo(ruta);
+        if let Ok(m) = r.as_mut() {
+            m.avisos.push(format!(
+                "Al lado está «{nombre}», más antigua que el binario: puede no tener lo último"
+            ));
+        }
+        return r;
+    }
+    leer_archivo_solo(ruta)
+}
+
+/// Lee un archivo, sin buscar copias.
+fn leer_archivo_solo(ruta: &Path) -> Result<ModeloEstructural, Error> {
     let largo = std::fs::metadata(ruta)
         .map_err(|e| Error::Io(e.to_string()))?
         .len();
