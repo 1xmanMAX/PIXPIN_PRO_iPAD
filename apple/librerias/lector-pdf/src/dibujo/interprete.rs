@@ -172,6 +172,8 @@ pub struct Interprete<'a> {
     /// (`aviso::LIMITE`) en vez de colgar el teléfono o quedarse sin memoria.
     inicio: std::time::Instant,
     excedido: std::cell::Cell<bool>,
+    /// El último estilo de trazo usado (se comparte mientras no cambie).
+    ultimo_trazo: Option<Arc<Trazo>>,
 }
 
 fn nums(ops: &[Obj], k: usize) -> Option<[f64; 6]> {
@@ -238,7 +240,7 @@ fn caja_trayecto(p: &Path, ctm: &M) -> [f64; 4] {
 
 impl<'a> Interprete<'a> {
     pub fn nuevo(doc: &'a Documento, cache: &'a Cache, capas: &'a Capas) -> Self {
-        Interprete { doc, cache, lista: Lista::default(), en_curso: HashSet::new(), prof: 0, capas, inicio: std::time::Instant::now(), excedido: std::cell::Cell::new(false) }
+        Interprete { doc, cache, lista: Lista::default(), en_curso: HashSet::new(), prof: 0, capas, inicio: std::time::Instant::now(), excedido: std::cell::Cell::new(false), ultimo_trazo: None }
     }
 
     fn parar(&self) -> bool {
@@ -271,6 +273,11 @@ impl<'a> Interprete<'a> {
         if self.lista.operaciones > MAX_OPERACIONES || self.lista.ordenes.len() > MAX_ORDENES || self.excedido.get() {
             self.lista.avisos |= aviso::LIMITE;
         }
+        // **Sin holgura** (dic-2026): los vectores crecen al doble, así que hasta la mitad de lo reservado quedaba vacío
+        // mientras la lista estaba en la caché (14 MB en un plano de 190 000 órdenes).
+        self.lista.ordenes.shrink_to_fit();
+        self.lista.recortes.shrink_to_fit();
+        self.lista.glifos.shrink_to_fit();
         Ok(())
     }
 
@@ -384,7 +391,7 @@ impl<'a> Interprete<'a> {
                 };
                 Some(Pintura::Mosaico(m.clone(), col, alfa))
             }
-            Some(PatronUsado::Sombreado(s, mm)) => Some(Pintura::Sombreado(s.clone(), *mm, alfa)),
+            Some(PatronUsado::Sombreado(s, mm)) => Some(Pintura::Sombreado(s.clone(), Box::new(*mm), alfa)),
             None => {
                 if matches!(&*c.espacio, Espacio::Patron(_)) {
                     return None;
@@ -417,7 +424,17 @@ impl<'a> Interprete<'a> {
             return;
         }
         let Some(pintura) = self.pintura(&st.trazo, st.alfa_t) else { return };
-        let trazo = Arc::new(Trazo { ancho: ancho as f32, cap: st.cap, join: st.join, inglete: st.inglete.max(1.0) as f32, guiones: st.guiones.clone() });
+        let nuevo = Trazo { ancho: ancho as f32, cap: st.cap, join: st.join, inglete: st.inglete.max(1.0) as f32, guiones: st.guiones.clone() };
+        // **El mismo trazo, compartido** (dic-2026): en un plano casi todos los trazos tienen el mismo grosor y estilo,
+        // y cada uno guardaba el suyo (80 bytes más una asignación por línea).
+        let trazo = match &self.ultimo_trazo {
+            Some(t) if **t == nuevo => t.clone(),
+            _ => {
+                let t = Arc::new(nuevo);
+                self.ultimo_trazo = Some(t.clone());
+                t
+            }
+        };
         let c = self.comun(st);
         self.lista.memoria += forma.len() * 9;
         self.empujar(Orden::Trazar { forma, ctm, trazo, pintura, c, caja });
@@ -889,7 +906,9 @@ impl<'a> Interprete<'a> {
         let rellena = matches!(modo, 0 | 2 | 4 | 6);
         let traza = matches!(modo, 1 | 2 | 5 | 6);
         let recorta = modo >= 4;
+        let nombre_fuente: Arc<str> = Arc::from(fuente.metricas.nombre.as_str());
         for mut g in glifos {
+            let desde = self.lista.ordenes.len();
             if self.parar() {
                 return;
             }
@@ -948,6 +967,22 @@ impl<'a> Interprete<'a> {
                         }
                     }
                 }
+            }
+            if self.lista.ordenes.len() > desde {
+                // De qué letra son las órdenes que se acaban de poner (para «Tomar del PDF»).
+                let o = aplicar(&trm_ctm, 0.0, 0.0);
+                let f = if vertical { aplicar(&trm_ctm, 0.0, -g.avance) } else { aplicar(&trm_ctm, g.avance, 0.0) };
+                self.lista.memoria += 64;
+                self.lista.glifos.push(InfoGlifo {
+                    desde: desde as u32,
+                    hasta: self.lista.ordenes.len() as u32,
+                    fuente: nombre_fuente.clone(),
+                    codigo: g.codigo,
+                    texto: g.texto.as_deref().map(Box::from),
+                    tam: (escala_de(&trm_ctm) / st.th.abs().max(1e-6).sqrt()) as f32,
+                    origen: [o.0 as f32, o.1 as f32],
+                    fin: [f.0 as f32, f.1 as f32],
+                });
             }
             if vertical {
                 // El avance vertical (w1y, negativo hacia abajo) de /W2 o /DW2.

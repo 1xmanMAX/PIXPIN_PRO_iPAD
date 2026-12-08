@@ -747,6 +747,10 @@ pub struct Ajustes {
     /// Como avisan las tareas con hora (`[avisos]`, Android `e1d5905a`).
     /// Tabla: al final.
     pub avisos: Avisos,
+    /// Que funciones se ven y con que pantalla se abre PinDesk
+    /// (`[funciones_que_uso]`, Android 0.278). Solo interfaz y solo de este
+    /// equipo. Tabla: al final.
+    pub funciones_que_uso: crate::funciones_que_uso::FuncionesQueUso,
 }
 
 /// Seccion `[avisos]`: los niveles de aviso de las tareas con hora (Android
@@ -1086,6 +1090,11 @@ pub struct Pdf {
     /// Chico o Max, al entrar se usa Medio y esos dos quedan para «Aligerar el
     /// PDF» pedido a mano (ver `apps/pindesk/src/aligerar.rs`).
     pub nivel: NivelPdf,
+    /// **El dibujo del boton «Tomar» de los visores** (Android 18c99979,
+    /// `Settings.iconoDeTomar`, 5-dic-2026, el usuario: «que el boton de
+    /// Tomar tenga opciones»): uno para todos los visores. Se elige con el
+    /// clic derecho sobre el boton del riel o en Ajustes › PDF.
+    pub icono_de_tomar: IconoDeTomar,
 }
 
 impl Default for Pdf {
@@ -1093,7 +1102,76 @@ impl Default for Pdf {
         Self {
             aligerar_al_entrar: true,
             nivel: NivelPdf::default(),
+            icono_de_tomar: IconoDeTomar::DE_FABRICA,
         }
+    }
+}
+
+/// **El dibujo de «Tomar»** (Android `IconoDeTomar`, 18c99979 y 1771c1aa):
+/// el ladron con cizalla, el cirujano con bisturi o el estudiante con libro
+/// y tijeras. En el TOML va con el mismo nombre que en el movil (`ladron`,
+/// `cirujano`, `estudiante`); uno desconocido (de una version mas nueva, o
+/// roto) es el de fabrica y no estropea el resto de los ajustes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum IconoDeTomar {
+    #[default]
+    Ladron,
+    Cirujano,
+    Estudiante,
+}
+
+impl IconoDeTomar {
+    pub const DE_FABRICA: IconoDeTomar = IconoDeTomar::Ladron;
+    /// En el orden del menu y de la tarjeta de los ajustes.
+    pub const TODOS: [IconoDeTomar; 3] = [
+        IconoDeTomar::Ladron,
+        IconoDeTomar::Cirujano,
+        IconoDeTomar::Estudiante,
+    ];
+
+    /// Su nombre en el fichero (el `id` del movil, y el de su dibujo,
+    /// `tomar_<id>.xml`).
+    pub fn id(self) -> &'static str {
+        match self {
+            IconoDeTomar::Ladron => "ladron",
+            IconoDeTomar::Cirujano => "cirujano",
+            IconoDeTomar::Estudiante => "estudiante",
+        }
+    }
+
+    /// El de `id`; uno desconocido, el de fabrica.
+    pub fn de(id: &str) -> IconoDeTomar {
+        Self::TODOS
+            .into_iter()
+            .find(|i| i.id() == id.trim())
+            .unwrap_or(Self::DE_FABRICA)
+    }
+
+    /// La clave de su nombre en los catalogos de textos.
+    pub fn clave_del_nombre(self) -> &'static str {
+        match self {
+            IconoDeTomar::Ladron => "tomar-icono-ladron",
+            IconoDeTomar::Cirujano => "tomar-icono-cirujano",
+            IconoDeTomar::Estudiante => "tomar-icono-estudiante",
+        }
+    }
+
+    /// Su sitio en [`Self::TODOS`].
+    pub fn indice(self) -> usize {
+        Self::TODOS.iter().position(|i| *i == self).unwrap_or(0)
+    }
+}
+
+impl From<String> for IconoDeTomar {
+    fn from(id: String) -> Self {
+        IconoDeTomar::de(&id)
+    }
+}
+
+impl From<IconoDeTomar> for String {
+    fn from(i: IconoDeTomar) -> Self {
+        i.id().to_string()
     }
 }
 
@@ -1436,6 +1514,7 @@ impl Default for Ajustes {
             agente: Agente::default(),
             navegar: Navegar::default(),
             avisos: Avisos::default(),
+            funciones_que_uso: crate::funciones_que_uso::FuncionesQueUso::default(),
         }
     }
 }
@@ -1736,6 +1815,7 @@ leer_respuestas = true
             pdf: Pdf {
                 aligerar_al_entrar: false,
                 nivel: NivelPdf::Extremo,
+                icono_de_tomar: IconoDeTomar::Estudiante,
             },
             herramientas: crate::herramientas::Herramientas {
                 apagadas: vec!["lazo".into(), "mosaico".into()],
@@ -2625,6 +2705,7 @@ alto = 200
             pdf: Pdf {
                 aligerar_al_entrar: false,
                 nivel: NivelPdf::SinPerdida,
+                icono_de_tomar: IconoDeTomar::Cirujano,
             },
             ..Ajustes::default()
         };
@@ -2632,6 +2713,31 @@ alto = 200
         let texto = fs::read_to_string(donde.fichero_ajustes()).unwrap();
         assert!(texto.contains("sin-perdida"), "{texto}");
         assert_eq!(cargar(&donde).unwrap().pdf, a.pdf);
+    }
+
+    #[test]
+    fn el_dibujo_de_tomar_es_el_ladron_de_fabrica_y_va_y_vuelve_con_el_nombre_del_movil() {
+        // De fabrica, el ladron (Android `IconoDeTomar.DE_FABRICA`).
+        let a: Ajustes = toml::from_str("").unwrap();
+        assert_eq!(a.pdf.icono_de_tomar, IconoDeTomar::Ladron);
+        let b: Ajustes = toml::from_str("[pdf]\nicono_de_tomar = \"cirujano\"\n").unwrap();
+        assert_eq!(b.pdf.icono_de_tomar, IconoDeTomar::Cirujano);
+        let texto = toml::to_string(&b).unwrap();
+        assert!(texto.contains("icono_de_tomar = \"cirujano\""), "{texto}");
+        // Los tres, con su nombre y su texto, distintos.
+        let ids: Vec<&str> = IconoDeTomar::TODOS.iter().map(|i| i.id()).collect();
+        assert_eq!(ids, ["ladron", "cirujano", "estudiante"]);
+        for i in IconoDeTomar::TODOS {
+            assert_eq!(IconoDeTomar::de(i.id()), i);
+            assert_eq!(IconoDeTomar::TODOS[i.indice()], i);
+            assert!(i.clave_del_nombre().starts_with("tomar-icono-"));
+        }
+        // Caso negativo: uno desconocido (de una version mas nueva) es el de
+        // fabrica, sin estropear el resto de los ajustes.
+        let c: Ajustes =
+            toml::from_str("[pdf]\nicono_de_tomar = \"pirata\"\nnivel = \"pequeno\"\n").unwrap();
+        assert_eq!(c.pdf.icono_de_tomar, IconoDeTomar::DE_FABRICA);
+        assert_eq!(c.pdf.nivel, NivelPdf::Pequeno);
     }
 
     #[test]

@@ -218,6 +218,7 @@ fn juntar_da_lo_mismo_en_los_dos_sentidos() {
         bytes: 10,
         cuando,
         borrada,
+        ..Default::default()
     };
     let a = vec![
         e("x", "r1", 100, None),
@@ -258,6 +259,7 @@ fn el_cable_es_el_de_android() {
             bytes: 10,
             cuando: 100,
             borrada: None,
+            ..Default::default()
         },
         Entrada {
             borrada: Some(5),
@@ -302,4 +304,99 @@ fn el_cable_es_el_de_android() {
         serde_json::from_str(r#"{"entradas":[{"id":"a","resumen":"r"}],"tenia":["a"]}"#).unwrap();
     assert_eq!(e.tenia.len(), 1);
     assert_eq!(e.entradas[0].resumen, "r");
+}
+
+/// Una figura vectorial inventada (lo que da «Tomar del PDF»): un SVG propio
+/// pequeno.
+fn hacer_svg(d: &DiscoAndroid, id: &str, cuando: i64) -> PathBuf {
+    let dir = carpeta(&d.raiz());
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join(format!("{id}.svg"));
+    std::fs::write(
+        &f,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" data-pindesk=\"tomar-1\" viewBox=\"0 0 20 10\" width=\"20pt\" height=\"10pt\"><path d=\"M2 2L18 2L18 8L2 8Z\" fill=\"#000000\"/></svg>",
+    )
+    .unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&f)
+        .unwrap()
+        .set_modified(UNIX_EPOCH + Duration::from_millis(cuando as u64))
+        .unwrap();
+    f
+}
+
+fn extension(f: &Path) -> &str {
+    f.extension().and_then(|x| x.to_str()).unwrap_or("")
+}
+
+#[test]
+fn una_figura_vectorial_viaja_como_svg_y_se_borra_en_los_dos() {
+    let t = montar("svg");
+    hacer_svg(&t.tel, "m1a-vec", T0 - 60_000);
+    hacer(&t.tab, "m1b-foto", T0 - 30_000, 2000, 6);
+    let h = sincronizar(&t.tel, &t.tab, &t.reloj);
+    assert_eq!(h.figuras, 2);
+    let a = abrir(&t.tel.raiz(), "m1a-vec").unwrap();
+    let b = abrir(&t.tab.raiz(), "m1a-vec").unwrap();
+    assert_eq!(extension(&b), "svg", "llega con su extension");
+    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+    assert_eq!(leer(&t.tab.raiz()).por_id()["m1a-vec"].ext, SVG);
+    // La foto sigue siendo PNG.
+    assert_eq!(extension(&abrir(&t.tel.raiz(), "m1b-foto").unwrap()), "png");
+    // Borrada en la tableta, se borra en el telefono.
+    std::fs::remove_file(&b).unwrap();
+    t.reloj.saltar(1000);
+    // Dirige el telefono: es el quien la quita de su carpeta.
+    let otra = sincronizar(&t.tel, &t.tab, &t.reloj);
+    assert_eq!(otra.figuras_quitadas, 1);
+    assert_eq!(figuras(&t.tel), ["m1b-foto"]);
+}
+
+#[test]
+fn al_juntar_con_un_aparato_de_antes_la_vectorial_no_pierde_su_extension() {
+    let nueva = Entrada {
+        id: "x".into(),
+        resumen: "r1".into(),
+        bytes: 10,
+        cuando: 100,
+        borrada: None,
+        ext: SVG.into(),
+    };
+    let de_antes = Entrada {
+        ext: PNG.into(),
+        ..nueva.clone()
+    };
+    assert_eq!(
+        juntar(
+            std::slice::from_ref(&nueva),
+            std::slice::from_ref(&de_antes)
+        )[0]
+        .ext,
+        SVG
+    );
+    assert_eq!(
+        juntar(
+            std::slice::from_ref(&de_antes),
+            std::slice::from_ref(&nueva)
+        )[0]
+        .ext,
+        SVG
+    );
+    // Un registro de antes (sin «ext») se lee como PNG, y una PNG no
+    // escribe «ext»; una SVG si.
+    assert_eq!(
+        entradas_de_texto(r#"[{"id":"y","resumen":"r"}]"#)[0].ext,
+        PNG
+    );
+    assert!(!entradas_a_texto(std::slice::from_ref(&de_antes)).contains("ext"));
+    assert!(entradas_a_texto(&[nueva]).contains(r#""ext":"svg""#));
+}
+
+#[test]
+fn la_extension_se_mira_por_el_contenido() {
+    assert_eq!(extension_de_bytes(b"\xEF\xBB\xBF  <svg/>"), SVG);
+    assert_eq!(extension_de_bytes(b"\n<?xml version=\"1.0\"?><svg/>"), SVG);
+    assert_eq!(extension_de_bytes(b"\x89PNG\r\n\x1a\n"), PNG);
+    assert_eq!(extension_de_bytes(b""), PNG);
 }

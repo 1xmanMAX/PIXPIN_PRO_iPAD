@@ -124,11 +124,19 @@ pub(crate) fn escribir(
         (4, false) => 6,
         _ => return None,
     };
-    let mut filas = Vec::with_capacity(pixeles.len() + alto as usize);
-    for f in pixeles.chunks_exact(bytes_fila) {
-        filas.push(0u8);
-        filas.extend_from_slice(f);
-    }
+    // Con filtros de fila (dic-2026, como `FotoPng` de Android) en 8 bits
+    // sin paleta; con paleta, «ninguno», que es lo que recomienda la
+    // especificacion (W3C PNG §12.8).
+    let filas = if paleta.is_none() {
+        filtrar(pixeles, bytes_fila, canales as usize)
+    } else {
+        let mut filas = Vec::with_capacity(pixeles.len() + alto as usize);
+        for f in pixeles.chunks_exact(bytes_fila) {
+            filas.push(0u8);
+            filas.extend_from_slice(f);
+        }
+        filas
+    };
     let mut z = flate2::write::ZlibEncoder::new(
         Vec::with_capacity(filas.len() / 2),
         flate2::Compression::default(),
@@ -150,6 +158,81 @@ pub(crate) fn escribir(
     trozo(&mut s, b"IDAT", &comprimido);
     trozo(&mut s, b"IEND", &[]);
     Some(s)
+}
+
+/// **Los filtros de fila de PNG** (W3C PNG §9.2; `FotoPng.filtrar` de
+/// Android, dic-2026): filas de `bytes_fila` bytes con `bpp` bytes por pixel;
+/// sale cada fila con su tipo delante. Por fila, el que deja **menos valores
+/// de byte distintos** y, a igualdad, la menor suma de los bytes con signo
+/// (la heuristica de §12.8). «Ninguno» tambien es candidato, asi que nunca
+/// queda peor que sin filtro por mucho. Medido en Android: -20 a -55 % en
+/// fotos, capturas y escaneados. Sin perdida: [desfiltrar] lo deshace.
+pub(crate) fn filtrar(pixeles: &[u8], bytes_fila: usize, bpp: usize) -> Vec<u8> {
+    if bytes_fila == 0 {
+        return Vec::new();
+    }
+    let alto = pixeles.len() / bytes_fila;
+    let mut salida = Vec::with_capacity((bytes_fila + 1) * alto);
+    let mut cand = [
+        vec![0u8; bytes_fila],
+        vec![0u8; bytes_fila],
+        vec![0u8; bytes_fila],
+        vec![0u8; bytes_fila],
+        vec![0u8; bytes_fila],
+    ];
+    for f in 0..alto {
+        let fila = &pixeles[f * bytes_fila..(f + 1) * bytes_fila];
+        let arriba = (f > 0).then(|| &pixeles[(f - 1) * bytes_fila..f * bytes_fila]);
+        for i in 0..bytes_fila {
+            let x = fila[i];
+            let a = if i >= bpp { fila[i - bpp] } else { 0 };
+            let b = arriba.map_or(0, |r| r[i]);
+            let c = if i >= bpp {
+                arriba.map_or(0, |r| r[i - bpp])
+            } else {
+                0
+            };
+            let p = a as i16 + b as i16 - c as i16;
+            let (pa, pb, pc) = (
+                (p - a as i16).abs(),
+                (p - b as i16).abs(),
+                (p - c as i16).abs(),
+            );
+            let paeth = if pa <= pb && pa <= pc {
+                a
+            } else if pb <= pc {
+                b
+            } else {
+                c
+            };
+            cand[0][i] = x;
+            cand[1][i] = x.wrapping_sub(a);
+            cand[2][i] = x.wrapping_sub(b);
+            cand[3][i] = x.wrapping_sub(((a as u16 + b as u16) / 2) as u8);
+            cand[4][i] = x.wrapping_sub(paeth);
+        }
+        let mut mejor = 0;
+        let mut mejor_clave = (usize::MAX, u64::MAX);
+        for (k, c) in cand.iter().enumerate() {
+            let mut visto = [false; 256];
+            let mut distintos = 0;
+            let mut suma = 0u64;
+            for &v in c {
+                if !visto[v as usize] {
+                    visto[v as usize] = true;
+                    distintos += 1;
+                }
+                suma += (v as i8).unsigned_abs() as u64;
+            }
+            if (distintos, suma) < mejor_clave {
+                mejor = k;
+                mejor_clave = (distintos, suma);
+            }
+        }
+        salida.push(mejor as u8);
+        salida.extend_from_slice(&cand[mejor]);
+    }
+    salida
 }
 
 /// Junta los pixeles de color con su alfa (uno por pixel): de 1 a 2 canales
@@ -241,6 +324,90 @@ mod pruebas {
         let paleta = [0u8, 0, 0, 255, 255, 255];
         assert!(escribir(2, 1, 1, &[0, 1], Some(&paleta)).is_some());
         assert_eq!(sin_paleta(&[1, 7], &paleta), vec![255, 255, 255, 0, 0, 0]);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_de_los_filtros {
+    //! `FiltrosPngTest` de Android: lo filtrado se deshace en lo mismo (con
+    //! [desfiltrar], el que ya lee los predictores del PDF), un PNG con ellos
+    //! lo lee igual otro lector (el crate `png`, como oraculo) y comprime
+    //! menos que sin filtro en una imagen pintada.
+    use super::*;
+
+    /// Una imagen inventada: degradado con grano y unos rectangulos planos.
+    fn imagen(ancho: usize, alto: usize, bpp: usize) -> Vec<u8> {
+        let mut azar = 9u64;
+        let mut b = vec![0u8; ancho * alto * bpp];
+        for y in 0..alto {
+            for x in 0..ancho {
+                for k in 0..bpp {
+                    azar = azar
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    let plano = (x / 40 + y / 30) % 3 == 0;
+                    b[(y * ancho + x) * bpp + k] = if plano {
+                        (200 - k * 50) as u8
+                    } else {
+                        (x * 2 + y + k * 30 + (azar >> 62) as usize) as u8
+                    };
+                }
+            }
+        }
+        b
+    }
+
+    fn zlib(b: &[u8]) -> usize {
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        z.write_all(b).unwrap();
+        z.finish().unwrap().len()
+    }
+
+    #[test]
+    fn van_y_vuelven_y_encogen_en_gris_y_en_color() {
+        let (ancho, alto) = (173, 91);
+        for bpp in [1, 2, 3, 4] {
+            let crudo = imagen(ancho, alto, bpp);
+            let f = filtrar(&crudo, ancho * bpp, bpp);
+            assert_eq!(f.len(), (ancho * bpp + 1) * alto);
+            assert!(f.iter().step_by(ancho * bpp + 1).all(|&t| t <= 4));
+            assert_eq!(
+                desfiltrar(&f, ancho * bpp, bpp).unwrap(),
+                crudo,
+                "bpp {bpp}"
+            );
+            let mut sin = Vec::new();
+            for fila in crudo.chunks_exact(ancho * bpp) {
+                sin.push(0);
+                sin.extend_from_slice(fila);
+            }
+            let (con, sin_f) = (zlib(&f), zlib(&sin));
+            assert!(con < sin_f, "bpp {bpp}: con filtros {con}, sin {sin_f}");
+        }
+        // Caso limite: una fila sola y un pixel solo.
+        assert_eq!(
+            desfiltrar(&filtrar(&[7, 8, 9], 3, 3), 3, 3).unwrap(),
+            [7, 8, 9]
+        );
+    }
+
+    #[test]
+    fn un_png_con_los_filtros_lo_lee_igual_otro_lector() {
+        for (canales, tipo) in [
+            (1u8, png::ColorType::Grayscale),
+            (3, png::ColorType::Rgb),
+            (4, png::ColorType::Rgba),
+        ] {
+            let (ancho, alto) = (64usize, 48usize);
+            let crudo = imagen(ancho, alto, canales as usize);
+            let bytes = escribir(ancho as u32, alto as u32, canales, &crudo, None).unwrap();
+            let lector = png::Decoder::new(std::io::Cursor::new(&bytes));
+            let mut l = lector.read_info().unwrap();
+            let mut buf = vec![0u8; l.output_buffer_size().unwrap()];
+            let info = l.next_frame(&mut buf).unwrap();
+            assert_eq!(info.color_type, tipo);
+            assert_eq!(&buf[..info.buffer_size()], &crudo[..], "{canales} canales");
+        }
     }
 }
 

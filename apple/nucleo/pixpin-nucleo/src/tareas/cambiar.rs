@@ -8,10 +8,17 @@
 //! reescribe el documento de la mini-app `tareas` con `mini`, que es lo que
 //! viaja al movil al sincronizar.
 
+use std::sync::Mutex;
+
+use pindesk_proyecto::mini::subtareas;
 use pindesk_proyecto::{cuaderno, mini};
 
 use super::{es_lista, frase};
 use crate::{ErrorNucleo, Nucleo};
+
+/// **El ultimo bloque borrado** (la tarea con sus subtareas, Windows
+/// a0d35a83): «Deshacer» lo devuelve entero si es el de esa tarea.
+static BORRADO: Mutex<Option<(String, String, u32, String, Vec<mini::Tarea>)>> = Mutex::new(None);
 
 /// Que paso al intentar un cambio en una lista.
 enum Hecho {
@@ -138,7 +145,12 @@ impl Nucleo {
     ) -> Result<bool, ErrorNucleo> {
         let r = self.con_tareas(&chat, &lista, |doc| {
             la_que_se_ve(doc, indice, &crudo)?;
-            doc.remove(indice as usize);
+            // Con sus subtareas (`subtareas::borrar`), y se apunta el bloque.
+            let i = indice as usize;
+            let bloque = subtareas::bloque(doc, i).to_vec();
+            *doc = subtareas::borrar(doc, i);
+            *BORRADO.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((chat.clone(), lista.clone(), indice, crudo.clone(), bloque));
             Some(true)
         })?;
         Ok(matches!(r, Hecho::Si))
@@ -154,9 +166,17 @@ impl Nucleo {
         crudo: String,
         hecha: bool,
     ) -> Result<(), ErrorNucleo> {
+        // El bloque entero si es el de lo ultimo borrado; si no, la tarea.
+        let bloque = BORRADO
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .filter(|(c, l, i, cr, _)| *c == chat && *l == lista && *i == indice && *cr == crudo)
+            .map(|(.., b)| b)
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(|| vec![mini::Tarea::nueva(crudo.clone(), hecha)]);
         self.con_tareas(&chat, &lista, |doc| {
-            let i = (indice as usize).min(doc.len());
-            doc.insert(i, mini::Tarea { texto: crudo.clone(), hecha });
+            *doc = subtareas::reponer(doc, indice as usize, &bloque);
             Some(true)
         })?;
         Ok(())
@@ -178,15 +198,17 @@ impl Nucleo {
             return Ok(true);
         }
         // Primero se mira que la de origen sigue igual, sin tocarla.
-        let mut hecha = None;
+        let mut bloque = None;
         self.con_tareas(&chat, &lista, |doc| {
-            hecha = Some(la_que_se_ve(doc, indice, &crudo)?.hecha);
+            la_que_se_ve(doc, indice, &crudo)?;
+            bloque = Some(subtareas::anivelar(subtareas::bloque(doc, indice as usize), 0));
             Some(false)
         })?;
-        let Some(hecha) = hecha else { return Ok(false) };
-        // Despues, al destino; si no es una lista, se para aqui.
+        let Some(bloque) = bloque else { return Ok(false) };
+        let cuantas = bloque.len();
+        // Despues, al destino (con sus subtareas); si no es una lista, se para aqui.
         self.con_tareas(&a_chat, &a_lista, |doc| {
-            doc.push(mini::Tarea { texto: crudo.clone(), hecha });
+            doc.extend(bloque.iter().cloned());
             Some(true)
         })?;
         // Y se quita del origen. Si entretanto cambio, se quita la copia
@@ -195,11 +217,54 @@ impl Nucleo {
             return Ok(true);
         }
         let _ = self.con_tareas(&a_chat, &a_lista, |doc| {
-            let i = doc.iter().rposition(|t| t.texto == crudo)?;
-            doc.remove(i);
+            let i = doc.iter().rposition(|t| t.texto == crudo && t.nivel == 0)?;
+            let hasta = (i + cuantas).min(doc.len());
+            doc.drain(i..hasta);
             Some(true)
         });
         Ok(false)
+    }
+
+    /// **Anade una subtarea** dentro de la tarea `madre` (que decia
+    /// `crudo`), al final de las suyas y un nivel mas adentro (hasta 3,
+    /// `subtareas::anadir`). `false`: la lista cambio o el texto esta vacio.
+    pub fn anadir_subtarea(
+        &self,
+        chat: String,
+        lista: String,
+        madre: u32,
+        crudo: String,
+        texto: String,
+    ) -> Result<bool, ErrorNucleo> {
+        if mini::saneado(&texto).is_empty() {
+            return Ok(false);
+        }
+        let r = self.con_tareas(&chat, &lista, |doc| {
+            la_que_se_ve(doc, madre, &crudo)?;
+            *doc = subtareas::anadir(doc, madre as usize, &texto);
+            Some(true)
+        })?;
+        Ok(matches!(r, Hecho::Si))
+    }
+
+    /// **Sube o baja** la tarea `indice` (con sus subtareas) entre sus
+    /// hermanas. En el borde no hace nada. `false`: la lista cambio.
+    pub fn mover_subtarea(
+        &self,
+        chat: String,
+        lista: String,
+        indice: u32,
+        crudo: String,
+        arriba: bool,
+    ) -> Result<bool, ErrorNucleo> {
+        let r = self.con_tareas(&chat, &lista, |doc| {
+            la_que_se_ve(doc, indice, &crudo)?;
+            let nuevo = subtareas::mover(doc, indice as usize, arriba);
+            let cambia = nuevo != *doc;
+            *doc = nuevo;
+            Some(cambia)
+        })?;
+        Ok(matches!(r, Hecho::Si))
     }
 }
 

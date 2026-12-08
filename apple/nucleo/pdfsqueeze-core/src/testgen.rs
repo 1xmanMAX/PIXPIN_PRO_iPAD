@@ -50,6 +50,29 @@ impl Synth {
         page_id
     }
 
+    /// Page with an arbitrary content stream, Flate-compressed at `level`
+    /// (0 = stored plain), as a CAD or drawing exporter writes it.
+    pub fn content_page(&mut self, content: Vec<u8>, level: u32) -> lopdf::ObjectId {
+        let id = self.add_page(Vec::new(), Dictionary::new());
+        let cid = self
+            .doc
+            .get_object(id)
+            .and_then(Object::as_dict)
+            .and_then(|d| d.get(b"Contents"))
+            .and_then(Object::as_reference)
+            .unwrap();
+        let s = if level == 0 {
+            Stream::new(dictionary! {}, content)
+        } else {
+            Stream::new(
+                dictionary! { "Filter" => "FlateDecode" },
+                deflate::zlib_level(&content, level),
+            )
+        };
+        self.doc.objects.insert(cid, Object::Stream(s));
+        id
+    }
+
     /// Page of Latin text lines.
     pub fn text_page(&mut self, lines: usize) -> lopdf::ObjectId {
         let page_no = self.page_ids.len() + 1;

@@ -8,6 +8,7 @@
 pub mod analyze;
 pub mod deflate;
 pub mod error;
+pub mod fases;
 pub mod images;
 pub mod jbig2;
 pub mod lossless;

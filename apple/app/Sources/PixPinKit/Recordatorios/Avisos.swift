@@ -5,6 +5,7 @@
 
 import Foundation
 import PixPinCore
+import SwiftUI
 
 enum AvisosRecordatorio {
     /// Lo que viaja en los datos del aviso (el `userInfo`).
@@ -13,6 +14,19 @@ enum AvisosRecordatorio {
     static let claveCuando = "cuando"
     static let claveLista = "lista"
     static let claveIndice = "indice"
+    /// La fuerza con que pide atencion la tarjeta (1 a 4; sin ella, quieta).
+    static let claveIntensidad = "intensidad"
+
+    /// **Lo que falta** de un aviso previo (`tarea-aviso:<min>:<paso>:<total>:<id>`):
+    /// «15 min», «2 h», «1 d». `nil` si no es un previo.
+    static func falta(deId id: String) -> String? {
+        guard id.hasPrefix("tarea-aviso:") else { return nil }
+        let partes = id.dropFirst("tarea-aviso:".count).split(separator: ":", maxSplits: 3)
+        guard let m = partes.first.flatMap({ Int($0) }) else { return nil }
+        if m >= 1440, m % 1440 == 0 { return "\(m / 1440) \(Lengua.t("aviso-unidad-d"))" }
+        if m >= 60, m % 60 == 0 { return "\(m / 60) \(Lengua.t("aviso-unidad-h"))" }
+        return "\(m) \(Lengua.t("aviso-unidad-min"))"
+    }
 
     /// El id de la notificacion de un recordatorio: unico entre chats. Es
     /// el mismo que usa el menu del mensaje al ponerlo, asi que el vigia
@@ -26,6 +40,19 @@ enum AvisosRecordatorio {
             datos[claveLista] = t.lista
             datos[claveIndice] = String(t.indice)
         }
+        // Las tarjetas de las tareas piden atencion (Windows ad70080e): los
+        // previos con su fuerza, la de la hora con la del medio.
+        if r.tarea != nil {
+            datos[claveIntensidad] = String(r.intensidad > 0 ? r.intensidad : 2)
+        }
+        let titulo: String
+        if let falta = falta(deId: r.id) {
+            titulo = Lengua.t("aviso-en", ["cuanto": falta])
+        } else if r.tarea != nil {
+            titulo = Lengua.t("aviso-ahora")
+        } else {
+            titulo = "Recordatorio"
+        }
         let texto = r.texto.trimmingCharacters(in: .whitespacesAndNewlines)
         if r.llamada {
             // Una llamada: con su timbre, y tocarla la abre contestada.
@@ -36,7 +63,7 @@ enum AvisosRecordatorio {
             return a
         }
         return Aviso(id: r.clave, categoria: r.tarea == nil ? .recordatorio : .recordatorioTarea,
-                     titulo: "Recordatorio", texto: texto.isEmpty ? "Recordatorio" : texto,
+                     titulo: titulo, texto: texto.isEmpty ? "Recordatorio" : texto,
                      cuando: r.cuando, datos: datos)
     }
 
@@ -86,5 +113,49 @@ enum AtajosDeHora {
         f.locale = Locale(identifier: "es_ES")
         f.dateFormat = calendario.isDate(cuando, inSameDayAs: ahora) ? "HH:mm" : "dd/MM HH:mm"
         return f.string(from: cuando)
+    }
+}
+
+/// **La campana de Tareas** (Windows a0d35a83, Android 46c5bec7): todo lo
+/// que va a sonar junto (llamadas, mensajes y tareas con hora), del mas
+/// proximo al mas lejano, con «Quitar el recordatorio». Lo lee de la agenda
+/// del vigia al abrirse.
+struct CampanaRecordatorios: View {
+    @State private var proximos: [RecordatorioPuesto] = Recordatorios.compartido.proximos()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Lengua.t("rec-proximos")).font(.headline)
+            if proximos.isEmpty {
+                Text(Lengua.t("rec-ninguno")).foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(proximos, id: \.clave) { r in
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: r.tarea != nil ? "checklist" : "phone.fill")
+                                    .foregroundStyle(.orange)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.texto).lineLimit(2)
+                                    Text(AtajosDeHora.legible(r.cuando, ahora: Date()))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Button {
+                                    Recordatorios.compartido.quitar(r)
+                                    proximos.removeAll { $0.clave == r.clave }
+                                } label: { Image(systemName: "bell.slash") }
+                                    .buttonStyle(.borderless)
+                                    .help(Lengua.t("rec-quitar"))
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 360)
+            }
+        }
+        .padding(14)
+        .frame(width: 340)
     }
 }

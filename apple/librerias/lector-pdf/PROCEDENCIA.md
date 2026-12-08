@@ -80,4 +80,102 @@ Con la misma regla de sala limpia:
   componen a mano para no pasar por la tubería de tiny-skia; tiny-skia sigue para todo lo demás (ver el informe de la
   fase 2: medido, el resto del tiempo no está en su rasterizador).
 
+## Teselas, índice espacial y glifos supermuestreados (dic-2026)
+
+Con la misma regla de sala limpia y **sin dependencias nuevas** (tiny-skia y rayon, las de antes):
+
+- `dibujo/teselas.rs` (pirámide de niveles 2^(n/2), rejilla exacta, lotes en rayon) y la parte de Android
+  (`TeselasDelPdf.kt`: plan por prioridad, caché LRU, cargador que cancela): diseño propio a partir de la idea general,
+  de dominio público, de los visores por teselas (mapas, imágenes grandes); no se miró el código de ningún visor.
+- El índice espacial de la lista (`Lista::indice`, rejilla uniforme en formato CSR) y la caché de glifos generacional:
+  estructuras de manual, escritas aquí.
+- Los glifos supermuestreados (`pintor::glifo_supermuestreado`: máscara a k× con el rasterizador de tiny-skia y
+  promedio de cajas k×k; sustituidos en dic-2026 por la cobertura exacta, ver abajo) y la posición subpíxel con
+  acarreo: propios, medidos con las pruebas de `tests/teselas.rs`.
+- `capi.rs` + `include/pixpinpdf.h` (opción `c`): interfaz C propia.
+
+Los PDF de las pruebas y del banco (`examples/teselas.rs`) se generan en el propio código: ningún archivo de nadie.
+
+## Rendimiento de abrir, cargar y mover (dic-2026; ver docs/rendimiento.md)
+
+**Sin dependencias nuevas.** Todo escrito aquí:
+
+- `dibujo/cobertura.rs` (cobertura exacta de los glifos por acumulación de áreas con signo): implementación propia de una
+  técnica conocida y descrita en prosa en artículos técnicos (el de Raph Levien sobre font-rs, «Inside the fastest font
+  renderer in the world», y la explicación de la cobertura trapezoidal en el de Pathfinder). Se leyeron solo esas
+  descripciones; no se miró ni copió el código de font-rs, stb_truetype, FreeType ni ningún otro rasterizador.
+- La caché de glifos por cobertura, la lista compacta, el camino directo de las imágenes (`pintor::imagen_directa`, que
+  imita el resultado de `draw_pixmap` de tiny-skia, comprobado con sus píxeles) y el anillo orientado del plan de
+  teselas (`TeselasDelPdf.anillo`): propios.
+- El banco (`examples/rendimiento.rs`) y sus PDFs (`herramientas/generar-banco-rendimiento.py`, con Pillow y las fuentes
+  del sistema **solo al generar**, fuera del repositorio): inventados, ningún archivo de nadie.
+
+## Dibujo por GPU, prototipo opcional (`src/gpu`, dic-2026; ver docs/gpu.md)
+
+Solo entran en la compilación con las opciones `gpu` o `vello-cpu`; sin ellas la librería no cambia.
+
+Dependencias nuevas:
+
+| Crate | Licencia | Para qué |
+|---|---|---|
+| vello_hybrid 0.2 | Apache-2.0 o MIT | rasterizado híbrido (franjas en CPU, composición en GPU) |
+| wgpu 29 | Apache-2.0 o MIT | Vulkan, GLES, DX12 y Metal |
+| vello_cpu 0.4 | Apache-2.0 o MIT | solo con `vello-cpu`; pruebas y banco |
+| peniko 0.6 | Apache-2.0 o MIT | tipos de color y pintura |
+| kurbo 0.13 | Apache-2.0 o MIT | ya venía |
+
+Dependencias transitivas que acaban en la .so con `gpu`:
+
+- casi todas son MIT o Apache-2.0;
+- tres tienen otra licencia permisiva y quedan anotadas:
+  - **foldhash** (Zlib), vía hashbrown;
+  - **hexf-parse** (CC0-1.0), vía naga;
+  - **libloading** (ISC), vía ash, wgpu-hal y khronos-egl;
+- yoke y zerofrom (Unicode-3.0) solo entran con `vello-cpu` o al compilar, no en la .so de la app.
+
+Ninguna es GPL/AGPL ni viene de pdfium, MuPDF, poppler o pdf.js.
+
+Código propio:
+
+- La traducción de la lista de dibujo a la escena de Vello (`gpu/escena.rs`) y su motor (`gpu/motor.rs`, `gpu/mod.rs`,
+  `gpu/jni.rs`) son propios. Aplican las mismas reglas de líneas finas que el pintor y usan solo la API pública de los
+  crates.
+- La página de las pruebas (`tests/gpu.rs`) y la del banco (`examples/gpu.rs`) son inventadas y se generan en el
+  propio código.
+
+## Tomar del PDF (dic-2026)
+
+Con la misma regla de sala limpia y **sin dependencias nuevas** (tiny-skia y miniz_oxide, las de antes):
+
+- `dibujo/tomar.rs`: las consultas por punto, rectángulo y lazo sobre la lista de dibujo, el agrupado al tocar (una
+  heurística propia, documentada en [docs/tomar.md](docs/tomar.md)), el texto en orden de lectura y la exportación.
+  Todo está escrito aquí. Los escritores de SVG, PDF y PNG están hechos desde las especificaciones públicas (SVG 1.1 de
+  W3C, ISO 32000-1 y PNG de W3C, con su CRC y zlib a mano sobre miniz_oxide); no se miró el código de ningún otro
+  programa.
+- `jni_tomar.rs` y las funciones `pxpdf_tomar_*` de `capi.rs` también son propios.
+- Los PDF de `tests/tomar.rs` se generan en el propio código: ningún archivo de nadie.
+
+## Compresión de lo exportado (dic-2026, `docs/compresion.md` de la app)
+
+Con la misma regla de sala limpia y **sin dependencias nuevas** (miniz_oxide, la de antes):
+
+- `tomar::filtrar_filas_png` (filtros de fila de PNG y predictores `/Predictor 15` de Flate en PDF) está escrito desde
+  la especificación W3C PNG (2.ª ed., §9.2 y §12.8) e ISO 32000-1 7.4.4.4. La elección de filtro por fila (el que deja
+  menos valores de byte distintos y, a igualdad, la menor suma con signo) es propia y está medida en el banco
+  `examples/compresion.rs`, con páginas inventadas en el propio código.
+- `pdftoppm` se usó **solo como oráculo binario** (sus píxeles) para comprobar que lo exportado se pinta igual que
+  antes.
+
+## Según el procesador (`src/dibujo/rapido.rs`, `src/procesador.rs`, `src/banco.rs`; dic-2026)
+
+Código propio, sin dependencias nuevas:
+- los bucles vectorizables del pintor;
+- la detección de instrucciones con la biblioteca estándar de Rust (`is_aarch64_feature_detected!`,
+  `is_x86_feature_detected!`) y, en arm32, con `getauxval` de la libc de Android;
+- `sched_setaffinity`/`sched_getcpu`, también de la libc de Android;
+- los PDF inventados del banco, hechos con `miniz_oxide`, que ya estaba.
+
+Las topologías de `docs/procesadores.md` son datos públicos de los fabricantes. No se miró código de ningún lector de PDF
+ni de ningún planificador.
+
 Propietaria, todos los derechos reservados.

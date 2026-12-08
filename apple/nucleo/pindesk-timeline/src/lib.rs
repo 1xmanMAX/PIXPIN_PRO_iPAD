@@ -22,6 +22,8 @@
 //! - [`dias`]: las ultimas 24 horas, los dias con algo y la rejilla del mes.
 //! - [`html`]: la pagina que se exporta (y que se imprime a PDF).
 //! - [`buscar`]: el buscador de la barra de arriba, en todo el timeline.
+//! - [`entrada`]: los modos de la barra de abajo (teclado, microfono,
+//!   camara y estado de animo, Android `8ca28c4c`) y los estados de animo.
 //! - [`emoticonos`]: sacar un emoticono entero (con ZWJ, variantes y
 //!   banderas) para el circulo de cada dia de «Estado».
 //! - [`resumen`]: lo que mas se repitio en un mes («Sobre todo «X»»).
@@ -36,6 +38,7 @@ pub mod archivo;
 pub mod buscar;
 pub mod dias;
 pub mod emoticonos;
+pub mod entrada;
 pub mod estilo;
 pub mod frases;
 pub mod html;

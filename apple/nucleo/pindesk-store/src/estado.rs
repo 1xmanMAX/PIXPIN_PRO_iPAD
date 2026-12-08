@@ -87,6 +87,11 @@ pub struct Estado {
     /// clase de visor («lienzo», «pdf», «hoja»…). Solo se guardan los
     /// quitados; los demas lo llevan a la vista, como de fabrica.
     pub paneles_quitados: Vec<String>,
+    /// **Las listas de los visores escondidas con su ojito** (la de los
+    /// marcos, la de los marcadores: `pindesk_ui::listas_del_visor`, el
+    /// `ListasDelVisor` del movil). Una vez para toda la aplicacion, cada
+    /// lista la suya. Solo se guardan las escondidas; de fabrica, a la vista.
+    pub listas_ocultas: Vec<String>,
 }
 
 impl Estado {
@@ -104,6 +109,24 @@ impl Estado {
             self.paneles_quitados.push(tipo.to_string());
         } else {
             self.paneles_quitados.retain(|t| t != tipo);
+        }
+        true
+    }
+
+    /// Si la lista `cual` de los visores se ve (de fabrica, si).
+    pub fn lista_a_la_vista(&self, cual: &str) -> bool {
+        !self.listas_ocultas.iter().any(|t| t == cual)
+    }
+
+    /// Ensena (`si`) o esconde la lista `cual`. Devuelve si cambio.
+    pub fn poner_lista_a_la_vista(&mut self, cual: &str, si: bool) -> bool {
+        if self.lista_a_la_vista(cual) == si {
+            return false;
+        }
+        if si {
+            self.listas_ocultas.retain(|t| t != cual);
+        } else {
+            self.listas_ocultas.push(cual.to_string());
         }
         true
     }
@@ -165,6 +188,7 @@ mod pruebas {
             figuras_parametros: [("metas".to_string(), "hasta=30".to_string())].into(),
             hojas_sin_paneles: vec!["C:\\Obra\\cronograma.xlsx".into()],
             paneles_quitados: vec!["pdf".into()],
+            listas_ocultas: vec!["marcos".into()],
         };
         guardar(&u, &e).unwrap();
         assert_eq!(cargar(&u), e);
@@ -190,6 +214,18 @@ mod pruebas {
         assert!(!e.panel_quitado("lienzo"), "el de otro visor no cambia");
         assert!(e.poner_panel_quitado("pdf", false));
         assert!(e.paneles_quitados.is_empty());
+    }
+
+    #[test]
+    fn cada_lista_de_los_visores_recuerda_su_ojito() {
+        let mut e = Estado::default();
+        assert!(e.lista_a_la_vista("marcos"), "de fabrica, a la vista");
+        assert!(e.poner_lista_a_la_vista("marcos", false));
+        assert!(!e.poner_lista_a_la_vista("marcos", false), "dos veces, una");
+        assert!(!e.lista_a_la_vista("marcos"));
+        assert!(e.lista_a_la_vista("marcadores"), "la otra no cambia");
+        assert!(e.poner_lista_a_la_vista("marcos", true));
+        assert!(e.listas_ocultas.is_empty());
     }
 
     #[test]

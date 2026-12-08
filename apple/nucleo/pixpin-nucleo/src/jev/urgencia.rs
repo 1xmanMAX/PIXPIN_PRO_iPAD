@@ -477,6 +477,8 @@ mod pruebas {
                     imagenes: Vec::new(),
                     prioridad: None,
                     motivo_jev: None,
+                    nivel: 0,
+                    progreso: None,
                 })
                 .collect(),
             pendientes: textos.len() as u32,

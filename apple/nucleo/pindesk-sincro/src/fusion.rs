@@ -689,10 +689,26 @@ fn parejas_lcs(o: &[&str], x: &[&str]) -> Vec<isize> {
             salida.push(*numeros.entry(*l).or_insert(siguiente));
         }
     }
-    let ancho = m + 1;
-    let mut t = vec![0u32; (n + 1) * ancho];
-    for i in (0..n).rev() {
-        for j in (0..m).rev() {
+    let mut r = vec![-1isize; n];
+    // **Lo que empieza igual no se compara** (Android 2fe381f8, matematica
+    // de los algoritmos). El recorrido de abajo empareja siempre dos lineas
+    // iguales cuando las tiene delante, asi que el principio comun sale
+    // emparejado uno a uno sin mirar la tabla; y la tabla de lo que queda no
+    // depende de lo de delante (cada casilla mira solo hacia abajo y a la
+    // derecha). Se empareja ese principio y la tabla se hace solo del resto:
+    // con lo tocado al final de una nota larga, una tabla mucho mas pequena
+    // y el mismo emparejamiento.
+    let mut p = 0usize;
+    while p < n && p < m && on[p] == xn[p] {
+        r[p] = p as isize;
+        p += 1;
+    }
+    let (filas, columnas) = (n - p, m - p);
+    let (on, xn) = (&on[p..], &xn[p..]);
+    let ancho = columnas + 1;
+    let mut t = vec![0u32; (filas + 1) * ancho];
+    for i in (0..filas).rev() {
+        for j in (0..columnas).rev() {
             t[i * ancho + j] = if on[i] == xn[j] {
                 t[(i + 1) * ancho + j + 1] + 1
             } else {
@@ -700,11 +716,10 @@ fn parejas_lcs(o: &[&str], x: &[&str]) -> Vec<isize> {
             };
         }
     }
-    let mut r = vec![-1isize; n];
     let (mut i, mut j) = (0usize, 0usize);
-    while i < n && j < m {
+    while i < filas && j < columnas {
         if on[i] == xn[j] {
-            r[i] = j as isize;
+            r[p + i] = (p + j) as isize;
             i += 1;
             j += 1;
         } else if t[(i + 1) * ancho + j] >= t[i * ancho + j + 1] {
@@ -1718,6 +1733,26 @@ mod pruebas {
             let o: Vec<&str> = o.iter().map(String::as_str).collect();
             let x: Vec<&str> = x.iter().map(String::as_str).collect();
             assert_eq!(parejas_lcs(&o, &x), parejas_lcs_de_antes(&o, &x));
+        }
+    }
+
+    /// Android 2fe381f8: la tabla sin el principio comun da el mismo
+    /// emparejamiento. Listas que empiezan igual (lo normal al sincronizar
+    /// una nota tocada al final), con el principio de cualquier largo.
+    #[test]
+    fn las_parejas_lcs_sin_el_principio_comun_dan_lo_mismo_que_las_de_antes() {
+        let mut az = Azar(2026);
+        for _ in 0..3000 {
+            let comun = az.lista(15, 6);
+            let mut o = comun.clone();
+            o.extend(az.lista(12, 6));
+            let mut x = comun;
+            x.extend(az.lista(12, 6));
+            let o: Vec<&str> = o.iter().map(String::as_str).collect();
+            let x: Vec<&str> = x.iter().map(String::as_str).collect();
+            assert_eq!(parejas_lcs(&o, &x), parejas_lcs_de_antes(&o, &x));
+            assert_eq!(parejas_lcs(&o, &o), parejas_lcs_de_antes(&o, &o));
+            assert_eq!(parejas_lcs(&o, &[]), parejas_lcs_de_antes(&o, &[]));
         }
     }
 

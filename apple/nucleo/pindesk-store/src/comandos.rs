@@ -106,6 +106,12 @@ pub enum Comando {
     /// nota de voz de fondo, una tarea al Inbox, una orden a la IA sin
     /// preguntas, la reunion y la captura). Nace con `Ctrl+Alt+Q`.
     MenuRapido,
+    /// **Buscar en las capturas** (6-dic-2026): la galeria de capturas con
+    /// el cursor ya en su buscador (que tambien busca el texto leido con el
+    /// OCR). El usuario: «que haya una funcion que me permita buscar mas
+    /// rapido, entrar a esa galeria de forma sencilla y rapida». Nace con
+    /// `Ctrl+Alt+G` (de Galeria).
+    BuscarCapturas,
 }
 
 /// La ficha de un comando en el catalogo.
@@ -376,6 +382,19 @@ pub const CATALOGO: &[Descriptor] = &[
         atajo_por_defecto: Some("Ctrl+Alt+Q"),
         en_bandeja: false,
     },
+    // Al final tambien. No sale en el menu de la bandeja, que ya lleva
+    // «Galeria de capturas»; si en el buscador del panel.
+    //
+    // `Ctrl+Alt+G` y no `Ctrl+Alt+F` (de buscar): la F fue el atajo de
+    // «pinear» en la tabla vieja `[atajos]`, y hay ficheros que aun lo
+    // llevan; con la G no choca nada del programa ni el AltGr espanol.
+    Descriptor {
+        comando: Comando::BuscarCapturas,
+        nombre: "buscar-capturas",
+        clave_titulo: "comando-buscar-capturas",
+        atajo_por_defecto: Some("Ctrl+Alt+G"),
+        en_bandeja: false,
+    },
 ];
 
 impl Comando {
@@ -411,8 +430,22 @@ impl Comando {
             .iter()
             .find(|d| d.nombre == nombre)
             .map(|d| d.comando)
+            .or_else(|| {
+                NOMBRES_DE_ANTES
+                    .iter()
+                    .find(|(n, _)| *n == nombre)
+                    .map(|(_, c)| *c)
+            })
     }
 }
+
+/// Nombres que ya no estan en el catalogo y lo que hacen ahora, para que un
+/// fichero de ajustes o un favorito que los lleve siga valiendo.
+///
+/// `pin-de-texto` fue «Pin de texto…» unas horas del 6-dic-2026: el dueno
+/// pidio que no fuera solo para texto sino para todo lo copiado, y se fundio
+/// en «Pinear lo copiado» (que abre la misma cajita si no hay nada copiado).
+const NOMBRES_DE_ANTES: &[(&str, Comando)] = &[("pin-de-texto", Comando::PinearPortapapeles)];
 
 /// Que atajo tiene cada comando ahora mismo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -568,6 +601,7 @@ mod pruebas {
         Comando::EnviarAPixAgent,
         Comando::AgenteGlobal,
         Comando::MenuRapido,
+        Comando::BuscarCapturas,
     ];
 
     #[test]
@@ -629,6 +663,16 @@ mod pruebas {
     #[test]
     fn ningun_comando_nace_pisando_el_atajo_de_otro() {
         assert_eq!(Enlaces::default().choque(), None);
+    }
+
+    #[test]
+    fn el_pin_de_texto_de_antes_es_pinear_lo_copiado() {
+        assert_eq!(
+            Comando::desde_nombre("pin-de-texto"),
+            Some(Comando::PinearPortapapeles)
+        );
+        // Caso negativo: el nombre viejo no vuelve al catalogo.
+        assert!(CATALOGO.iter().all(|d| d.nombre != "pin-de-texto"));
     }
 
     #[test]
@@ -707,7 +751,10 @@ mod pruebas {
         assert!(ids.contains(&Comando::AlternarPines.id()));
         // Y el menu rapido (Android `a5de7b91`), que sin atajo no es nada.
         assert!(ids.contains(&Comando::MenuRapido.id()));
-        assert_eq!(ids.len(), 3, "solo esos tres atajos de fabrica");
+        // Y buscar en las capturas (6-dic-2026), que el usuario pidio que
+        // fuera «sencillo y rapido».
+        assert!(ids.contains(&Comando::BuscarCapturas.id()));
+        assert_eq!(ids.len(), 4, "solo esos cuatro atajos de fabrica");
         assert!(
             !ids.contains(&Comando::Cuentagotas.id()),
             "el cuentagotas nace sin atajo (D81)"

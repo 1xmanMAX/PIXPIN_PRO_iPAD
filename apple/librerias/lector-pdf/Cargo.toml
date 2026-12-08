@@ -33,6 +33,13 @@ jpeg-decoder = { version = "0.3", default-features = false }
 hayro-jpeg2000 = { version = "0.5", default-features = false, features = ["std"], optional = true }
 hayro-ccitt = { version = "0.5", default-features = false, optional = true }
 hayro-jbig2 = { version = "0.4", default-features = false, features = ["std"], optional = true }
+# **Dibujo por GPU** (fase 1, dic-2026, opción `gpu`; ver src/gpu y docs/gpu.md): vello_hybrid (la tesela se parte en tiras
+# en la CPU y la GPU compone los píxeles con sombreadores de fragmentos: Vulkan, GLES 3, DX12 o Metal por wgpu) y, para
+# probar la traducción sin GPU y medir, vello_cpu (opción `vello-cpu`). Todas MIT o Apache-2.0 (ver PROCEDENCIA.md).
+vello_hybrid = { version = "0.2", default-features = false, features = ["wgpu"], optional = true }
+wgpu = { version = "29", default-features = false, features = ["vulkan", "gles", "dx12", "metal", "wgsl", "std"], optional = true }
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"], optional = true }
+peniko = { version = "0.6.1", default-features = false, optional = true }
 
 [features]
 default = ["paralelo", "jni"]
@@ -42,6 +49,14 @@ hayro = ["dep:hayro-ccitt", "dep:hayro-jbig2", "dep:hayro-jpeg2000"]
 paralelo = ["dep:rayon"]
 # El puente JNI de la app de Android (`com.forge.pixpin.pdf.nativo.PdfNativo`).
 jni = ["dep:jni"]
+# La interfaz C (`src/capi.rs`, cabecera `include/pixpinpdf.h`): para cargar la librería como DLL desde el programa de
+# Windows (o cualquier otro que no sea Rust). Ver docs/teselas.md.
+c = []
+# El dibujo de teselas por GPU (prototipo de la fase 1, apagado de fábrica en la app): `gpu::pintar_tesela` usa la GPU si
+# está lista y la tesela solo tiene lo que sabe traducir, y si no, el pintor de siempre. Ver docs/gpu.md.
+gpu = ["dep:vello_hybrid", "dep:wgpu", "dep:peniko"]
+# La misma traducción de la lista a vello, rasterizada en la CPU con vello_cpu (pruebas sin GPU y banco).
+vello-cpu = ["dep:vello_cpu", "dep:peniko"]
 
 [[example]]
 name = "banco"
@@ -60,8 +75,29 @@ name = "pc"
 path = "examples/pc.rs"
 
 [[example]]
+name = "rendimiento"
+path = "examples/rendimiento.rs"
+
+[[example]]
 name = "dibujar"
 path = "examples/dibujar.rs"
+
+[[example]]
+name = "teselas"
+path = "examples/teselas.rs"
+
+[[example]]
+name = "niveles"
+path = "examples/niveles.rs"
+
+[[example]]
+name = "procesador"
+path = "examples/procesador.rs"
+
+[[example]]
+name = "gpu"
+path = "examples/gpu.rs"
+required-features = ["vello-cpu"]
 
 [profile.release]
 opt-level = 3

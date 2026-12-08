@@ -30,7 +30,7 @@
 //! este cimiento al modulo que mas va a cambiar de los tres.
 
 use crate::elemento::{Elemento, Figura};
-use crate::vector::{Punto2, distancia_a_segmento};
+use crate::vector::{Punto2, cerca_del_segmento};
 
 /// Un trozo de perimetro ya muestreado. `cerrado` une el ultimo con el
 /// primero.
@@ -340,7 +340,7 @@ struct TramoIndexado {
 
 impl TramoIndexado {
     fn cerca(&self, p: Punto2, radio: f32) -> bool {
-        distancia_a_segmento(p, self.a, self.b) <= radio
+        cerca_del_segmento(p, self.a, self.b, radio)
     }
 
     fn seguido_de(&self, otro: &TramoIndexado) -> bool {

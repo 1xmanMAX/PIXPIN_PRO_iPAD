@@ -447,30 +447,19 @@ pub fn minify_content_streams(doc: &mut Document, _effort: Effort) -> (usize, i6
     let results: Vec<(ObjectId, Vec<u8>, i64)> = work
         .into_par_iter()
         .filter_map(|(id, plain, before)| {
+            if !sample_may_shrink(&plain) {
+                return None;
+            }
             let ops = Content::decode(&plain).ok()?.operations;
             if ops.iter().any(|o| o.operator == "BI") {
                 return None;
             }
-            let mut out = Vec::with_capacity(plain.len());
-            let mut i = 0;
-            while i < ops.len() {
-                // Drop empty save/restore pairs.
-                if ops[i].operator == "q" && i + 1 < ops.len() && ops[i + 1].operator == "Q" {
-                    i += 2;
-                    continue;
-                }
-                for (k, operand) in ops[i].operands.iter().enumerate() {
-                    if k > 0 {
-                        out.push(b' ');
-                    }
-                    crate::writer::write_object(&mut out, operand);
-                }
-                if !ops[i].operands.is_empty() {
-                    out.push(b' ');
-                }
-                out.extend_from_slice(ops[i].operator.as_bytes());
-                out.push(b'\n');
-                i += 1;
+            let out = write_ops(&ops, plain.len());
+            // Not shorter as text: it is rejected below anyway, so skip the
+            // re-parse and the two probe deflates (seconds on a CAD drawing
+            // whose exporter already writes compactly). Cambio propio.
+            if out.len() >= plain.len() {
+                return None;
             }
             // Round-trip check: same operators and operands after re-parsing.
             let back = Content::decode(&out).ok()?.operations;
@@ -525,6 +514,59 @@ pub fn minify_content_streams(doc: &mut Document, _effort: Effort) -> (usize, i6
         }
     }
     (n, saved)
+}
+
+/// The operations re-serialized compactly, empty `q Q` pairs dropped.
+fn write_ops(ops: &[lopdf::content::Operation], capacity: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(capacity);
+    let mut i = 0;
+    while i < ops.len() {
+        // Drop empty save/restore pairs.
+        if ops[i].operator == "q" && i + 1 < ops.len() && ops[i + 1].operator == "Q" {
+            i += 2;
+            continue;
+        }
+        for (k, operand) in ops[i].operands.iter().enumerate() {
+            if k > 0 {
+                out.push(b' ');
+            }
+            crate::writer::write_object(&mut out, operand);
+        }
+        if !ops[i].operands.is_empty() {
+            out.push(b' ');
+        }
+        out.extend_from_slice(ops[i].operator.as_bytes());
+        out.push(b'\n');
+        i += 1;
+    }
+    out
+}
+
+/// Streams above this size are first tried on a sample.
+const MINIFY_SAMPLE_FROM: usize = 256 * 1024;
+const MINIFY_SAMPLE: usize = 64 * 1024;
+
+/// Whether minifying `plain` can make it shorter, judged on its first ~64 KB
+/// (cut at a line end) for large streams: parsing a multi-megabyte content
+/// stream (a CAD drawing) costs ~30 MB/s, and when the exporter already
+/// writes compactly the result is longer and gets thrown away. A sample that
+/// does not parse on its own (cut inside a string or array) says "maybe".
+/// Cambio propio, ver PROCEDENCIA.md.
+fn sample_may_shrink(plain: &[u8]) -> bool {
+    use lopdf::content::Content;
+    if plain.len() <= MINIFY_SAMPLE_FROM {
+        return true;
+    }
+    let Some(cut) = plain[..MINIFY_SAMPLE].iter().rposition(|&b| b == b'\n') else {
+        return true;
+    };
+    let sample = &plain[..cut + 1];
+    match Content::decode(sample) {
+        Ok(c) if !c.operations.is_empty() => {
+            write_ops(&c.operations, sample.len()).len() < sample.len()
+        }
+        _ => true,
+    }
 }
 
 fn same_operand(a: &Object, b: &Object) -> bool {

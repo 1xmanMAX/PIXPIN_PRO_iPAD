@@ -77,6 +77,23 @@ pub struct RecordatorioMac {
     pub texto: String,
     /// Si es de una tarea, cual.
     pub tarea: Option<TareaRecordada>,
+    /// **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
+    /// 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
+    /// a la hora). 0 lo que no es una tarea.
+    #[uniffi(default = 0)]
+    pub nivel: u8,
+    /// Un aviso previo del nivel 3 (`tarea-aviso:…`): su fuerza, de 1 a 4.
+    /// Al sonar no le quita la hora a la tarea. 0 en los demas.
+    #[uniffi(default = 0)]
+    pub intensidad: u8,
+}
+
+/// Lo que hace falta para el nivel de cada tarea al leer los cuadernos.
+pub(crate) struct ContextoDeAvisos {
+    pub niveles: pindesk_frase::avisos::Niveles,
+    pub de_serie: pindesk_frase::avisos::Nivel,
+    pub antes: Vec<u32>,
+    pub ahora_utc: i64,
 }
 
 /// La hora que tiene puesta un mensaje, si tiene alguna.
@@ -110,7 +127,7 @@ fn de_un_mensaje(m: &Mensaje) -> Option<(String, i64, String)> {
 
 /// Los recordatorios de las tareas pendientes de una lista
 /// (`tareas::avisos_del_cuaderno`): id, hora UTC, texto y numero.
-fn de_una_lista(m: &Mensaje, desfase_local_ms: i64) -> Vec<(String, i64, String, u32)> {
+fn de_una_lista(m: &Mensaje, desfase_local_ms: i64) -> Vec<(String, i64, String, u32, String)> {
     mini::leer_tareas(&m.texto)
         .into_iter()
         .enumerate()
@@ -124,6 +141,7 @@ fn de_una_lista(m: &Mensaje, desfase_local_ms: i64) -> Vec<(String, i64, String,
                 local - desfase_local_ms,
                 format!("☑ {}", sin_marca(&texto).trim()),
                 i as u32,
+                crate::tareas::sin_hora(&t.texto),
             ))
         })
         .collect()
@@ -140,6 +158,7 @@ fn del_cuaderno(
     fichero: &Path,
     ficha: &almacen::Ficha,
     desfase_local_ms: i64,
+    cx: &ContextoDeAvisos,
 ) -> std::io::Result<Vec<RecordatorioMac>> {
     let texto = match std::fs::read_to_string(fichero) {
         Ok(t) => t,
@@ -163,20 +182,46 @@ fn del_cuaderno(
                 cuando_utc_ms: cuando,
                 texto,
                 tarea: None,
+                nivel: 0,
+                intensidad: 0,
             });
         }
         if es_lista(&m) {
-            for (id, cuando, texto, indice) in de_una_lista(&m, desfase_local_ms) {
+            use pindesk_frase::avisos::{self, Nivel};
+            for (id, cuando, texto, indice, sin) in de_una_lista(&m, desfase_local_ms) {
+                let nivel = avisos::nivel(&cx.niveles, &m.id, &sin, cx.de_serie);
+                let tarea = TareaRecordada {
+                    lista: m.id.clone(),
+                    indice,
+                };
+                // Los previos del nivel 3: tarjetas antes de la hora, cada
+                // una con mas fuerza (`avisos::plan`).
+                if nivel == Nivel::Escalonado {
+                    for a in avisos::plan(&id, cuando, nivel, &cx.antes, cx.ahora_utc) {
+                        if a.llamada {
+                            continue;
+                        }
+                        v.push(RecordatorioMac {
+                            chat: ficha.id.clone(),
+                            nombre_chat: ficha.nombre.clone(),
+                            id: a.id,
+                            cuando_utc_ms: a.cuando,
+                            texto: texto.clone(),
+                            tarea: Some(tarea.clone()),
+                            nivel: nivel.numero(),
+                            intensidad: a.intensidad,
+                        });
+                    }
+                }
                 v.push(RecordatorioMac {
                     chat: ficha.id.clone(),
                     nombre_chat: ficha.nombre.clone(),
                     id,
                     cuando_utc_ms: cuando,
                     texto,
-                    tarea: Some(TareaRecordada {
-                        lista: m.id.clone(),
-                        indice,
-                    }),
+                    tarea: Some(tarea),
+                    nivel: nivel.numero(),
+                    intensidad: 0,
                 });
             }
         }
@@ -246,13 +291,20 @@ impl Nucleo {
     /// son locales). Un cuaderno que no se puede leer no deja sin los demas.
     pub fn recordatorios(&self, desfase_local_ms: i64) -> Result<Vec<RecordatorioMac>, ErrorNucleo> {
         let indice = Indice::leer_si_esta(self.ruta())?;
+        let a = self.ajustes_de_avisos_del_toml();
+        let cx = ContextoDeAvisos {
+            niveles: crate::avisos_de_tareas::niveles(self.ruta()),
+            de_serie: a.nivel(),
+            antes: a.antes(),
+            ahora_utc: crate::ahora_ms(),
+        };
         let mut v = Vec::new();
         for ficha in &indice.proyectos {
             if validar_chat(&ficha.id).is_err() {
                 continue;
             }
             let fichero = almacen::carpeta(self.ruta(), &ficha.id).join("guardados.jsonl");
-            if let Ok(suyos) = del_cuaderno(&fichero, ficha, desfase_local_ms) {
+            if let Ok(suyos) = del_cuaderno(&fichero, ficha, desfase_local_ms, &cx) {
                 v.extend(suyos);
             }
         }
@@ -498,6 +550,8 @@ mod pruebas {
             cuando_utc_ms: t,
             texto: String::new(),
             tarea: None,
+            nivel: 0,
+            intensidad: 0,
         };
         let mut v = vec![r("a", "tarde", 9_000), r("b", "pronto", 1_000), r("a", "otro", 9_000)];
         ordenar(&mut v);

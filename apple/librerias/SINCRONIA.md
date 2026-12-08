@@ -540,3 +540,152 @@ vistas en `vistas.jsonl` como Android (`vistas_jsonl`, con `solo_anotado` y los 
 ### Lo que tiene que copiar Android
 
 Nada de la libreria: es la suya, sin tocar.
+
+## lector-pdf de Android `6adb748e` (5-dic-2026, rama `and-teselas`)
+
+Windows estaba en la de Android `c7cdccc8` (seccion «lector-pdf de Android 0.262»; comparada con `diff -r`: igual
+byte a byte, salvo el `rustfmt.toml` de Windows). Android la amplio en cuatro commits hasta `6adb748e`
+(`5f7ec774` y `6adb748e` solo recompilan sus `.so`). Copiada otra vez con
+`git archive 6adb748e librerias/lector-pdf`: **igual byte a byte** que la de Android (`diff -r` sin mas diferencia
+que el `rustfmt.toml` de Windows, que se conserva). Lo que trae:
+
+- `bbbecf36` **teselas** (`src/dibujo/teselas.rs`, `docs/teselas.md`): la piramide de aumentos 2^(n/2) con una
+  rejilla exacta de 256 px, `nivel_para`, `cubren` del centro hacia fuera y `pintar_lote` en rayon; el texto quieto
+  entre la hoja y las teselas (glifos supermuestreados con acarreo, letras finas en la hoja entera: ≤ 0,43 px a 8×);
+  el indice espacial por pagina y la cache de glifos generacional; el JNI de teselas y la **interfaz C** (opcion `c`,
+  `src/capi.rs`, `include/pixpinpdf.h`) para cargarla como DLL.
+- `94caf066` **«Tomar»** (`src/dibujo/tomar.rs`, `docs/tomar.md`): elegir formulas, graficas, texto e imagenes de la
+  lista de dibujo (por punto, rectangulo o lazo, agrupado por niveles) y sacarlos a SVG, PDF de una hoja, PNG, la
+  imagen original o texto; JNI (`jni_tomar.rs`) y C (`pxpdf_tomar_*`). Sin dependencias nuevas.
+- `78510fc5` (con su fusion `7c882943`) el **prototipo de dibujo por GPU** (`src/gpu`, `docs/gpu.md`,
+  `tests/gpu.rs`, `examples/gpu.rs`): solo con las opciones `gpu` (vello_hybrid + wgpu) y `vello-cpu`, que **no**
+  estan entre las de fabrica (`paralelo` y `jni`); y mejoras de CPU del pintor para la gama baja.
+
+**Windows no trae nada de la GPU**: `crates/pindesk-pdf-rapido` sigue con `default-features = false, features =
+["paralelo"]`, asi que vello, wgpu y peniko no se compilan ni entran en el `Cargo.lock` del espacio de Windows
+(`cargo metadata --locked` pasa sin tocarlo: el candado no cambia). El `Cargo.lock` propio de la libreria es el de
+Android tal cual (las trae para su espacio). Ni la interfaz C (Windows la usa como crate de Rust, sin DLL) ni Tomar se
+usan aun en la app de este lado; Tomar lo porta otra rama.
+
+Comprobado: `cargo test --release` (`-j 1`, un hilo de pruebas) de la libreria pasa en Linux (99 pruebas: 34 de la
+libreria, 15 de tomar, 5 de teselas; las de la GPU no corren sin su opcion); `cargo check --locked --lib
+--no-default-features --features paralelo --target x86_64-pc-windows-msvc` pasa. El banco (`cargo run --release
+--example teselas -- 3`, un equipo de 4 nucleos compartido): el plano A1 a 8× en caliente, 38,5 ms con un hilo y
+11,1 con cuatro (docs/teselas.md: 34); el A4 de texto a 4×, 10,7 y 3,4 ms.
+
+Lo que no es de la libreria pero va con ella, en Windows: `pindesk_pdf_rapido::teselas` (la logica de
+`pdf/TeselasDelPdf.kt` de Android, portable y probada en Linux: niveles con histeresis, plan con anillo y niveles
+vecinos, lo que se dibuja sin lo tapado, la cache LRU con tope segun la memoria, la cola que cancela y los hilos que
+pintan) y, en el lector, la hoja base mas las teselas en coma flotante (`apps/pindesk/src/lector_pdf/teselas.rs`).
+
+### Lo que tiene que copiar Android
+
+Nada de la libreria: es la suya, sin tocar.
+
+## lector-pdf de Android `31e19138` (6-dic-2026, rama `and-pdf275`)
+
+Windows estaba en la de Android `6adb748e` (seccion de arriba; comparada con `diff -r`: igual byte a byte, salvo el
+`rustfmt.toml` de Windows). Android la cambio en siete commits hasta `31e19138` (`0d292171` y `88638f13` solo
+recompilan sus `.so`; `d8ac3393` es la fusion de los dos trabajos, que solo junta `PROCEDENCIA.md`). Copiada otra vez
+con `git archive 31e19138 librerias/lector-pdf`: **igual byte a byte** que la de Android (`diff -r` sin mas diferencia
+que el `rustfmt.toml` de Windows, que se conserva). Lo que trae:
+
+- **Rendimiento de abrir, cargar y mover** (`f1ab52eb`..`03c793cb`, `4f032e31`; `docs/rendimiento.md`): el banco
+  `examples/rendimiento.rs` con sus PDFs inventados (`herramientas/generar-banco-rendimiento.py`); los glifos con
+  **cobertura exacta por areas** (`src/dibujo/cobertura.rs`, sin supermuestreo: el texto aun mas quieto entre la hoja
+  y las teselas, 0,18 px a 8×) tras pasar por las mascaras maestras; la cache de glifos guarda **solo la cobertura**
+  (1 byte por pixel, el color al componer); la **lista de dibujo compacta** (el trazo compartido, la matriz del
+  sombreado en una caja: `Pintura::Sombreado(_, Box<M>, _)`, sin holgura); **mapear desde 256 KB** (antes, leer entero
+  hasta 8 MB) **salvo en Windows**, donde `documento::LEER_ENTERO` sigue en 8 MB con `#[cfg(windows)]`; y las imagenes
+  sin girar pintadas en enteros (`pintor::imagen_directa`).
+- **Compresion de lo que sale de «Tomar»** (`a9818a03`): filtros de fila de PNG y `/Predictor 15` en el PDF
+  (`tomar::filtrar_filas_png`), con su banco `examples/compresion.rs`.
+
+Sin dependencias nuevas; ni la GPU ni nada fuera de `paralelo`: `crates/pindesk-pdf-rapido` sigue con
+`default-features = false, features = ["paralelo"]` y el `Cargo.lock` del espacio de Windows no cambia. Lo publico que
+usa Windows no cambio (`Pintura::Sombreado` no se usa fuera de la libreria): `pindesk-pdf-rapido` (con `teselas.rs` y
+`tomar.rs`), `pindesk-pdf` y la app compilan sin tocar nada por la libreria.
+
+Comprobado: `cargo test --release` (`-j 1`, un hilo de pruebas) de la libreria pasa en Linux (105 pruebas).
+El banco de siempre (`cargo run --release --example teselas -- 3`, la de `6adb748e` y la de ahora compiladas aparte y
+alternadas, dos rondas, un equipo de 4 nucleos compartido; ±10 % de ruido): el plano A1, hoja base de 174–208 a
+113 ms, teselas a 4× en frio con un hilo de 155–191 a 81–99 ms y a 8× de 80 a 54; el A4 de texto, hoja base de
+101–120 a 18 ms y teselas a 4× en frio de 34–42 a 15–19 ms; la foto, teselas a 4× en caliente de 14,8 a 5–6 ms. Lo
+unico que empeora es la tesela de texto **en caliente** (a 4×, de 7–9 a 10 ms), como dice `docs/rendimiento.md` (el
+glifo guardado ya no lleva el color). Con el umbral de 8 MB de Windows, lo de mapear desde 256 KB no cuenta aqui.
+
+Lo que no es de la libreria pero va con ella, en Windows (Android `57584116`): **nunca se escribe encima de un PDF
+que el lector pueda tener proyectado**. En Windows un fichero proyectado no se deja recortar, sobrescribir, borrar ni
+sustituir con un `rename` encima, pero si cambiarle el nombre; y `soltar` solo lo quita de los `ABIERTOS`, no de
+otro hilo que aun tenga su `Arc`. `pindesk_pdf_rapido::sustituir` / `escribir_encima` (y sus envoltorios en
+`pindesk_pdf::rapido`, que sueltan tambien la copia en claro) prueban el `rename` y, si no sale, **apartan** el de
+antes (`<nombre>.apartado-<n>`), ponen el nuevo y borran el apartado en cuanto se deja. Lo usan aligerar
+(pdfsqueeze), unir paginas al documento del proyecto (`pdf_en_chat`), rehacer un documento roto
+(`pdf_del_proyecto::reparar`), exportar lo anotado del lector, un archivo que llega del movil encima del de un mensaje
+(`recibir::poner_al_dia`) y exportar una carpeta a PDF; en la sincronizacion, `pindesk_sincro::disco::reemplazar`
+aparta igual los `.pdf` y ya no los escribe encima. Que Android 0.275 tocase `TeselasDelPdf`/`MedidasDelLector`: no
+(el anillo orientado de `docs/rendimiento.md` se descarto); nada que portar al lector de Windows.
+
+### Lo que tiene que copiar Android
+
+Nada de la libreria: es la suya, sin tocar.
+
+## lector-pdf de Android `66fdb0b4` (6-dic-2026, rama `and-matematica`)
+
+Windows estaba en la de Android `31e19138` (seccion de arriba; comparada con `diff -r`: igual byte a byte, salvo el
+`rustfmt.toml` de Windows). Android la cambio en un commit hasta `66fdb0b4` (`1d61f5e1`; `efafb7b9` solo recompila sus
+`.so` y `89a36405` es de la app). Copiada otra vez con `git archive 66fdb0b4 librerias/lector-pdf`: **igual byte a
+byte** que la de Android (`diff -rq` sin mas diferencia que el `rustfmt.toml` de Windows, que se conserva). Lo que trae:
+
+- **Bucles del pintor vectorizables** (`src/dibujo/rapido.rs`): el papel debajo, el glifo, el relleno a medias, el
+  paso a BGRA y «¿en blanco?» escritos para que LLVM los vectorice, con atajos para los bloques opacos, vacios o sin
+  cobertura; iguales bit a bit a los de antes (sus pruebas lo comprueban). `dibujo::poner_fondo` y el `bgra` de la
+  API C pasan por ellos.
+- **Deteccion del procesador** (`src/procesador.rs`): las instrucciones detectadas al ejecutar (en x86, SSE4.1 y
+  AVX2), fijar un hilo a unos nucleos y en que nucleo corre (solo Linux/Android: en Windows `fijar_hilo` dice
+  `false` y `cpu_actual` −1), y el banco de los bucles (`src/banco.rs`, `examples/procesador.rs`). En la API C,
+  `pxpdf_funciones_cpu`.
+- En JNI (no se compila en Windows): `jni_procesador.rs`, y la tesela dice si es solo papel (`BIT_MIRADA`,
+  `BIT_VACIA`) para que la app de Android no la recorra otra vez.
+- `compilar.sh` con armeabi-v7a NEON, `docs/procesadores.md` y `PROCEDENCIA.md`.
+
+Sin dependencias nuevas; `crates/pindesk-pdf-rapido` sigue con `default-features = false, features = ["paralelo"]`
+y el `Cargo.lock` del espacio de Windows no cambia. Lo publico que usa Windows no cambio: `pindesk-pdf-rapido`,
+`pindesk-pdf` y la app compilan sin tocar nada por la libreria.
+
+Lo que no es de la libreria pero va con ella, en Windows (Android `89a36405`, `PerfilDelProcesador`, «hilos = nucleos
+grandes»): **los hilos de teselas no pasan de los nucleos grandes** en un procesador hibrido (Intel de 12.ª en
+adelante, Snapdragon X). `pindesk_shell::hechos::clases_de_los_nucleos` lee la `EfficiencyClass` de cada nucleo
+fisico (`GetLogicalProcessorInformationEx`, la misma llamada que ya contaba los nucleos) y
+`pindesk_pdf_rapido::teselas::hilos_del_perfil` recorta `cuantos_hilos` a los de la clase mas alta; con todos
+iguales, lo de siempre. Lo demas del perfil de Android no se porta: fijar los hilos a los grandes (en Windows lo
+decide el planificador con la clase de eficiencia), la prioridad (los hilos ya van por debajo de lo normal), el calor
+(`getThermalHeadroom` no tiene equivalente sencillo en el escritorio) y «Medir este telefono» (de Android). El bit
+de «solo papel» es de la tesela por JNI: el lector de Windows no recorria sus teselas para eso, asi que no hay nada
+que ahorrar.
+
+Comprobado: `cargo test --release` (`-j 1`, un hilo de pruebas) de la libreria pasa en Linux (113 pruebas).
+
+### Lo que tiene que copiar Android
+
+Nada de la libreria: es la suya, sin tocar.
+
+## lector-pdf de Android `6baced82` (7-dic-2026, rama `and-pdf277`)
+
+Windows estaba en la de Android `66fdb0b4` (seccion de arriba). De `66fdb0b4` a `6baced82` la libreria cambio en un
+solo commit, `2becaa6d` (los niveles de optimizacion del lector): el banco `examples/niveles.rs` (un plano A3
+inventado muy vectorial y un paseo de 2 s con lo de cada nivel) y su `[[example]]` en `Cargo.toml`. Nada de `src/`.
+Copiada con `git archive 6baced82 librerias/lector-pdf`: **igual byte a byte** que la de Android (`diff -rq` sin mas
+diferencia que el `rustfmt.toml` de Windows, que se conserva). Sin dependencias nuevas; el ejemplo no se compila en el
+espacio de Windows (`librerias` esta fuera de el) y lo publico que usa Windows no cambio.
+
+Lo que no es de la libreria pero va con ella, en Windows: **los once niveles** (`pindesk_pdf_rapido::niveles`: la
+tabla, el regulador de los planos con el hueco de 2 s y a saltos, la huella de cada PDF y lo aprendido) y
+`teselas::plan_con` / `plan_de_hojas_con`, el plan con el anillo y la precarga de arriba que diga el nivel (con los
+de siempre, igual que `plan`). En el lector, `apps/pindesk/src/lector_pdf/niveles.rs`. El 0 sigue siendo el lector
+de siempre (en el PC planea en cada fotograma, en Android cada 50 ms) y el modo imagen (el 10) es el «trozo» de lo que
+se ve que ya pintaba el motor propio para las hojas sin teselas. Ver `docs/niveles-del-pdf.md` de Android.
+
+### Lo que tiene que copiar Android
+
+Nada de la libreria: es la suya, sin tocar.

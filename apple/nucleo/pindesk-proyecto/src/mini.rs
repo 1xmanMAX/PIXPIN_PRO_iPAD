@@ -18,6 +18,7 @@
 pub mod contador;
 pub mod gastos;
 pub mod ruleta;
+pub mod subtareas;
 pub mod tiempos;
 
 /// La palabra que va en `Mensaje.miniapp` para una lista de tareas.
@@ -157,11 +158,34 @@ pub fn con_titulo(
 }
 
 /// Una linea de la lista: lo que hay que hacer, y si ya esta.
+///
+/// `nivel` (6-dic-2026, subtareas de Android `46c5bec7`): 0 es una tarea de
+/// la lista (la «cabecera», la que sale como tarjeta en el Kanban y como
+/// chapita en el Horario); de 1 a [`MAXIMO_NIVEL`], una subtarea dentro de
+/// la de encima con menos nivel. En el documento es **la sangria de Markdown
+/// de siempre**, dos espacios por nivel (`  - [ ] Problema`), la que
+/// entienden Obsidian, GitHub y el movil. Ver [`subtareas`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tarea {
     pub texto: String,
     pub hecha: bool,
+    pub nivel: u8,
 }
+
+impl Tarea {
+    /// Una tarea de la lista (nivel 0).
+    pub fn nueva(texto: impl Into<String>, hecha: bool) -> Tarea {
+        Tarea {
+            texto: texto.into(),
+            hecha,
+            nivel: 0,
+        }
+    }
+}
+
+/// Hasta que nivel se anidan las subtareas: la cabecera y tres niveles
+/// dentro (`Tareas.MAXIMO_NIVEL` del movil).
+pub const MAXIMO_NIVEL: u8 = 3;
 
 /// El titulo del documento, o vacio si no empieza por uno.
 ///
@@ -214,8 +238,43 @@ pub fn cuerpo(documento: &str) -> &str {
 /// Ignorar es mejor que fallar —una linea rara no puede hacer desaparecer la
 /// lista entera— y mejor que convertirla en tarea, porque entonces el titulo
 /// saldria como la primera cosa que hacer.
+///
+/// Cada casilla lleva su nivel por su sangria (`Tareas.nivelDe` del movil):
+/// dos blancos por nivel (un tabulador cuenta como cuatro, como en
+/// Markdown), **nunca mas de uno por encima del de la casilla anterior** (una
+/// sangria de mas no deja una subtarea huerfana) ni mas de [`MAXIMO_NIVEL`].
+/// La primera casilla siempre es una cabecera. Una lista de antes de las
+/// subtareas no tenia sangria y se lee entera a nivel 0, igual que siempre.
 pub fn leer_tareas(documento: &str) -> Vec<Tarea> {
-    documento.lines().filter_map(tarea_de_linea).collect()
+    let mut anterior: Option<u8> = None;
+    documento
+        .lines()
+        .filter_map(|linea| {
+            let mut t = tarea_de_linea(linea)?;
+            t.nivel = nivel_de(linea, anterior);
+            anterior = Some(t.nivel);
+            Some(t)
+        })
+        .collect()
+}
+
+/// El nivel de la casilla de `linea` por su sangria, sabiendo el de la
+/// anterior (`None` si es la primera).
+fn nivel_de(linea: &str, anterior: Option<u8>) -> u8 {
+    let sangria = &linea[..linea.len() - linea.trim_start().len()];
+    let ancho: usize = sangria
+        .chars()
+        .map(|c| match c {
+            '\t' => 4,
+            '\r' => 0,
+            _ => 1,
+        })
+        .sum();
+    let pedido = (ancho / 2).min(usize::from(MAXIMO_NIVEL)) as u8;
+    match anterior {
+        None => 0,
+        Some(a) => pedido.min(a + 1),
+    }
 }
 
 /// Una linea suelta, si es una casilla.
@@ -243,6 +302,7 @@ fn tarea_de_linea(linea: &str) -> Option<Tarea> {
     Some(Tarea {
         texto: resto.trim().to_string(),
         hecha,
+        nivel: 0,
     })
 }
 
@@ -256,7 +316,8 @@ pub fn escribir_tareas(titulo: &str, tareas: &[Tarea]) -> String {
         .iter()
         .map(|t| {
             let marca = if t.hecha { "x" } else { " " };
-            format!("- [{marca}] {}", en_una_linea(&t.texto))
+            let sangria = "  ".repeat(usize::from(t.nivel.min(MAXIMO_NIVEL)));
+            format!("{sangria}- [{marca}] {}", en_una_linea(&t.texto))
                 .trim_end()
                 .to_string()
         })
@@ -588,10 +649,7 @@ pub fn anadir_el(documento: &str, texto: &str, hoy: Fecha) -> String {
         return documento.to_string();
     }
     let mut tareas = leer_tareas(documento);
-    tareas.push(Tarea {
-        texto: con_fecha(visible, ya.unwrap_or(hoy)),
-        hecha: false,
-    });
+    tareas.push(Tarea::nueva(con_fecha(visible, ya.unwrap_or(hoy)), false));
     escribir_tareas(&titulo(documento), &tareas)
 }
 
@@ -621,10 +679,7 @@ pub fn anadir(documento: &str, texto: &str) -> String {
         return documento.to_string();
     }
     let mut tareas = leer_tareas(documento);
-    tareas.push(Tarea {
-        texto: limpio,
-        hecha: false,
-    });
+    tareas.push(Tarea::nueva(limpio, false));
     escribir_tareas(&titulo(documento), &tareas)
 }
 
@@ -662,13 +717,15 @@ pub fn renombrar(documento: &str, cual: usize, texto: &str) -> String {
 /// Una que no existe deja el documento **igual**: el indice puede venir de
 /// una ventana que se pinto antes de que el movil sincronizara, y borrar «la
 /// de al lado» seria peor que no hacer nada.
+///
+/// Se va **con sus subtareas** (su bloque, [`subtareas::borrar`]): quitar
+/// solo la cabecera dejaria sus subtareas colgando de la tarea de encima.
 pub fn quitar(documento: &str, cual: usize) -> String {
-    let mut tareas = leer_tareas(documento);
+    let tareas = leer_tareas(documento);
     if cual >= tareas.len() {
         return documento.to_string();
     }
-    tareas.remove(cual);
-    escribir_tareas(&titulo(documento), &tareas)
+    escribir_tareas(&titulo(documento), &subtareas::borrar(&tareas, cual))
 }
 
 /// Mueve una tarea de sitio (`Tareas.mover`, `Tareas.kt:140-145`).
@@ -886,14 +943,8 @@ mod pruebas {
         let d = escribir_tareas(
             "Obra",
             &[
-                Tarea {
-                    texto: "medir".into(),
-                    hecha: false,
-                },
-                Tarea {
-                    texto: "pedir cemento".into(),
-                    hecha: true,
-                },
+                Tarea::nueva("medir", false),
+                Tarea::nueva("pedir cemento", true),
             ],
         );
         assert!(d.starts_with("# Obra\n\n"));
@@ -905,19 +956,7 @@ mod pruebas {
 
     #[test]
     fn alternar_solo_cambia_la_suya() {
-        let d = escribir_tareas(
-            "L",
-            &[
-                Tarea {
-                    texto: "a".into(),
-                    hecha: false,
-                },
-                Tarea {
-                    texto: "b".into(),
-                    hecha: false,
-                },
-            ],
-        );
+        let d = escribir_tareas("L", &[Tarea::nueva("a", false), Tarea::nueva("b", false)]);
         let d = alternar(&d, 1);
         let t = leer_tareas(&d);
         assert!(!t[0].hecha && t[1].hecha);

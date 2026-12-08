@@ -61,10 +61,7 @@ fn nota(datos: &Path, chat: &str, id: &str, texto: &str, recuerda: Option<i64>) 
 fn lista(datos: &Path, chat: &str, id: i64, tareas: &[(&str, bool)]) -> String {
     let tareas: Vec<mini::Tarea> = tareas
         .iter()
-        .map(|(t, h)| mini::Tarea {
-            texto: (*t).into(),
-            hecha: *h,
-        })
+        .map(|(t, h)| mini::Tarea::nueva(*t, *h))
         .collect();
     let m = Mensaje::miniapp(
         mini::TAREAS,

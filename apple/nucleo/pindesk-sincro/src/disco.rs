@@ -1951,16 +1951,88 @@ pub fn con_sufijo(p: &Path, sufijo: &str) -> PathBuf {
 /// y si el segundo intento tambien fallaba —o el programa se caia ahi— no
 /// quedaba nada. Este es el camino por el que se escriben `guardados.jsonl`
 /// y los indices de `base/`: perderlo es perder la conversacion.
+///
+/// **Un PDF no se escribe encima nunca** (Android `57584116`): el lector
+/// propio proyecta en memoria los grandes, y en Windows un fichero proyectado
+/// no se deja sustituir, ni recortar, ni borrar, pero si cambiarle el
+/// nombre. Asi que, si el `rename` no sale, el PDF de antes se **aparta**
+/// (`<nombre>.apartado-<n>`, quien lo lee sigue viendolo), el nuevo ocupa su
+/// sitio y el apartado se borra en cuanto se deja ([`barrer_apartados`]). Si
+/// el nuevo no entrara, el de antes vuelve a su nombre. Solo con PDF: el resto
+/// no se proyecta y asi el destino no deja de existir ni un instante.
 pub fn reemplazar(tmp: &Path, destino: &Path) -> io::Result<()> {
-    if std::fs::rename(tmp, destino).is_ok() {
+    reemplazar_con(tmp, destino, &|a, b| std::fs::rename(a, b))
+}
+
+fn reemplazar_con(
+    tmp: &Path,
+    destino: &Path,
+    renombrar: &dyn Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    barrer_apartados();
+    if renombrar(tmp, destino).is_ok() {
         return Ok(());
     }
     // Se lee ANTES de tocar el destino: si el temporal no esta (o no se
     // puede leer), el destino se queda como estaba y el error se cuenta.
     let datos = std::fs::read(tmp)?;
+    let es_pdf = destino
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("pdf"));
+    if es_pdf {
+        if destino.exists() {
+            let apartado = con_sufijo(destino, &format!(".apartado-{}", marca_unica()));
+            if renombrar(destino, &apartado).is_ok() {
+                if renombrar(tmp, destino).is_ok() {
+                    if std::fs::remove_file(&apartado).is_err() {
+                        apartados().push(apartado);
+                    }
+                    return Ok(());
+                }
+                // El de antes, a su nombre.
+                let _ = renombrar(&apartado, destino);
+            }
+        }
+        // Ni sustituir ni apartar: encima no (seria escribir en lo que se
+        // esta leyendo). Se queda el de antes y se cuenta.
+        return Err(io::Error::other(format!(
+            "no se pudo sustituir {}",
+            destino.display()
+        )));
+    }
     std::fs::write(destino, &datos)?;
     let _ = std::fs::remove_file(tmp);
     Ok(())
+}
+
+/// Los PDF apartados por [`reemplazar`] que aun no se dejaban borrar.
+static APARTADOS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+fn apartados() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
+    APARTADOS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// **Borra los PDF apartados** que ya se dejan (el lector los solto).
+/// Barato si no hay ninguno; se llama en cada [`reemplazar`].
+pub fn barrer_apartados() {
+    let mut v = apartados();
+    if !v.is_empty() {
+        v.retain(|a| a.exists() && std::fs::remove_file(a).is_err());
+    }
+}
+
+fn marca_unica() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static CUENTA: AtomicU64 = AtomicU64::new(0);
+    let ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "{}-{ns:x}-{}",
+        std::process::id(),
+        CUENTA.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// Escribe entero o nada: temporal y cambio de nombre.
@@ -2484,6 +2556,50 @@ mod pruebas {
             b"la conversacion\n",
             "lo que habia no se toca si no hay con que sustituirlo"
         );
+    }
+
+    /// El `rename` de Windows con `bloqueado` proyectado: no se deja
+    /// sustituir (que es borrarlo), pero si cambiarle el nombre.
+    fn como_windows(bloqueado: &Path) -> impl Fn(&Path, &Path) -> io::Result<()> + '_ {
+        move |a: &Path, b: &Path| {
+            if b == bloqueado && b.exists() {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
+            std::fs::rename(a, b)
+        }
+    }
+
+    #[test]
+    fn un_pdf_proyectado_se_aparta_y_no_se_escribe_encima() {
+        let d = carpeta_de_prueba("reemplazar-pdf");
+        let (tmp, destino) = (d.join("plano.pdf.sincro"), d.join("plano.pdf"));
+        std::fs::write(&destino, b"viejo").unwrap();
+        std::fs::write(&tmp, b"nuevo").unwrap();
+        reemplazar_con(&tmp, &destino, &como_windows(&destino)).unwrap();
+        assert_eq!(std::fs::read(&destino).unwrap(), b"nuevo");
+        assert!(!tmp.exists());
+        // En Linux el apartado se deja borrar al momento: no queda nada.
+        let quedan: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().collect();
+        assert_eq!(quedan.len(), 1);
+    }
+
+    #[test]
+    fn un_pdf_que_no_se_deja_ni_apartar_sigue_entero() {
+        // Caso negativo: sin poder apartarlo, el de antes no se pisa (el
+        // `copyTo(overwrite)` del movil daba SIGBUS al lector).
+        let d = carpeta_de_prueba("reemplazar-pdf-quieto");
+        let (tmp, destino) = (d.join("a.pdf.sincro"), d.join("a.pdf"));
+        std::fs::write(&destino, b"viejo").unwrap();
+        std::fs::write(&tmp, b"nuevo").unwrap();
+        let nada = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        assert!(reemplazar_con(&tmp, &destino, &nada).is_err());
+        assert_eq!(std::fs::read(&destino).unwrap(), b"viejo");
+        // Lo que no es PDF sigue como siempre: encima.
+        let (tmp, destino) = (d.join("g.tmp"), d.join("guardados.jsonl"));
+        std::fs::write(&destino, b"viejo").unwrap();
+        std::fs::write(&tmp, b"nuevo").unwrap();
+        reemplazar_con(&tmp, &destino, &nada).unwrap();
+        assert_eq!(std::fs::read(&destino).unwrap(), b"nuevo");
     }
 
     #[test]

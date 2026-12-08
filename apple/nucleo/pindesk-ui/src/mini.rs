@@ -309,6 +309,53 @@ impl Disposicion {
         (0..cuantas).find(|&n| self.fila(n, scroll, escala_por_cien).contiene(p))
     }
 
+    /// **El tablero que crece con la ventana** (6-dic-2026): lo de
+    /// [`Disposicion::calcular`], pero el sitio que sobra va al numero
+    /// grande en vez de a una lista vacia. Es la del temporizador, el
+    /// cronometro y el contador pineados, que se agrandan para verlos desde
+    /// lejos: agrandar el pin tiene que agrandar el numero.
+    ///
+    /// La lista (las vueltas del cronometro) se queda con lo que necesitan
+    /// sus `filas`, y como mucho con dos quintos de lo que sobra; nunca con
+    /// menos de lo que tenia el tablero de siempre. La caja de anadir sigue
+    /// abajo del todo.
+    pub fn calcular_con_tablero_grande(
+        hueco: Rect,
+        escala_por_cien: u32,
+        reparto: Reparto,
+        filas: usize,
+    ) -> Disposicion {
+        let mut d = Disposicion::calcular(hueco, escala_por_cien, reparto);
+        if !reparto.con_tablero || d.tablero.alto == 0 {
+            return d;
+        }
+        // Lo que sobra: la lista entera mas lo que no se uso (sin lista, el
+        // reparto de siempre deja ese hueco vacio entre los botones y la
+        // caja).
+        let usado = d.cabecera.alto
+            + d.tablero.alto
+            + d.botones.alto
+            + d.avance.alto
+            + d.lista.alto
+            + d.anadir.alto;
+        let libre = hueco.alto.saturating_sub(usado) + d.lista.alto;
+        let quiere_lista = if reparto.con_lista {
+            let alto_filas = (filas as u64 * (FILA_ALTO * escala_por_cien / 100) as u64)
+                .min(u32::MAX as u64) as u32;
+            alto_filas.min(libre * 2 / 5)
+        } else {
+            0
+        };
+        let crece = libre - quiere_lista;
+        d.tablero.alto += crece;
+        let baja = crece as i32;
+        d.botones.y += baja;
+        d.avance.y += baja;
+        d.lista.y += baja;
+        d.lista.alto = quiere_lista;
+        d
+    }
+
     /// Hasta donde se puede bajar por la lista.
     ///
     /// Cero cuando todo cabe: sin esto se podria empujar la ultima linea por
@@ -318,6 +365,27 @@ impl Disposicion {
         let total = cuantas as i64 * alto;
         (total - self.lista.alto as i64).max(0) as i32
     }
+}
+
+/// **El tamano de letra con el que un texto llena su caja** sin salirse:
+/// `medida_a_100` es lo que mide el texto escrito a tamano 100, y la caja
+/// se llena hasta el `ancho_util` y el `alto_util` (fracciones) de lo suyo.
+/// Nunca baja de `minimo`. Es el numero del temporizador y del cronometro,
+/// que crece con el pin.
+pub fn tam_que_cabe(
+    caja: (f32, f32),
+    medida_a_100: (f32, f32),
+    ancho_util: f32,
+    alto_util: f32,
+    minimo: f32,
+) -> f32 {
+    let (w, h) = medida_a_100;
+    if w <= 0.0 || h <= 0.0 || caja.0 <= 0.0 || caja.1 <= 0.0 {
+        return minimo;
+    }
+    let por_ancho = caja.0 * ancho_util / w;
+    let por_alto = caja.1 * alto_util / h;
+    (100.0 * por_ancho.min(por_alto)).max(minimo)
 }
 
 #[cfg(test)]
@@ -526,5 +594,102 @@ mod pruebas {
         let d = Disposicion::calcular(hueco(), 200, Reparto::lista_con_botones());
         assert_eq!(d.cabecera.alto, CABECERA_ALTO * 2);
         assert_eq!(d.fila(1, 0, 200).y - d.lista.y, FILA_ALTO as i32 * 2);
+    }
+    fn tiempo() -> Reparto {
+        Reparto {
+            con_tablero: true,
+            filas_de_botones: 2,
+            con_lista: false,
+            con_anadir: true,
+            con_avance: false,
+        }
+    }
+
+    #[test]
+    fn agrandar_el_pin_agranda_el_numero_y_la_caja_sigue_abajo() {
+        let pequeno = Rect {
+            x: 0,
+            y: 0,
+            ancho: 320,
+            alto: 270,
+        };
+        let grande = Rect {
+            ancho: 640,
+            alto: 600,
+            ..pequeno
+        };
+        let a = Disposicion::calcular_con_tablero_grande(pequeno, 100, tiempo(), 0);
+        let b = Disposicion::calcular_con_tablero_grande(grande, 100, tiempo(), 0);
+        assert!(b.tablero.alto > a.tablero.alto + 300, "{a:?} {b:?}");
+        assert!(
+            a.tablero.alto >= TABLERO_ALTO,
+            "nunca menos que el de siempre"
+        );
+        // Todo encadenado y dentro: tablero, botones y la caja al fondo.
+        for d in [a, b] {
+            assert_eq!(d.botones.y, d.tablero.abajo());
+            assert_eq!(d.anadir.abajo(), d.panel.abajo());
+            assert!(d.botones.abajo() <= d.anadir.y);
+            assert_eq!(d.lista.alto, 0, "sin lista no se reserva nada");
+        }
+    }
+
+    #[test]
+    fn las_vueltas_se_quedan_con_lo_suyo_y_no_mas_de_dos_quintos() {
+        let crono = Reparto {
+            con_tablero: true,
+            filas_de_botones: 1,
+            con_lista: true,
+            con_anadir: false,
+            con_avance: false,
+        };
+        let h = Rect {
+            x: 0,
+            y: 0,
+            ancho: 320,
+            alto: 500,
+        };
+        let sin = Disposicion::calcular_con_tablero_grande(h, 100, crono, 0);
+        assert_eq!(sin.lista.alto, 0, "sin vueltas, todo para el numero");
+        let dos = Disposicion::calcular_con_tablero_grande(h, 100, crono, 2);
+        assert_eq!(dos.lista.alto, 2 * FILA_ALTO);
+        assert_eq!(dos.lista.y, dos.botones.abajo());
+        assert_eq!(dos.lista.abajo(), h.abajo());
+        let muchas = Disposicion::calcular_con_tablero_grande(h, 100, crono, 100);
+        let libre = h.alto - CABECERA_ALTO - TABLERO_ALTO - BOTONES_ALTO;
+        assert_eq!(muchas.lista.alto, libre * 2 / 5);
+        assert!(muchas.tablero.alto > TABLERO_ALTO);
+    }
+
+    #[test]
+    fn un_hueco_minimo_no_desborda() {
+        let h = Rect {
+            x: 0,
+            y: 0,
+            ancho: 50,
+            alto: 40,
+        };
+        let d = Disposicion::calcular_con_tablero_grande(h, 150, tiempo(), 9);
+        assert!(d.tablero.abajo() <= h.abajo());
+        assert!(d.botones.abajo() <= h.abajo());
+    }
+
+    #[test]
+    fn el_tamano_que_cabe_lo_marca_el_lado_mas_justo() {
+        // Un texto de 200x100 a tamano 100 en una caja de 400x400: por
+        // ancho cabria a 180 (90 %), por alto a 280 (70 %).
+        let t = tam_que_cabe((400.0, 400.0), (200.0, 100.0), 0.9, 0.7, 10.0);
+        assert!((t - 180.0).abs() < 1e-3, "{t}");
+        let bajo = tam_que_cabe((400.0, 50.0), (200.0, 100.0), 0.9, 0.7, 10.0);
+        assert!((bajo - 35.0).abs() < 1e-3, "{bajo}");
+        // Caja diminuta o medida rota: el minimo, nunca cero ni infinito.
+        assert_eq!(
+            tam_que_cabe((1.0, 1.0), (200.0, 100.0), 0.9, 0.7, 10.0),
+            10.0
+        );
+        assert_eq!(
+            tam_que_cabe((400.0, 400.0), (0.0, 0.0), 0.9, 0.7, 10.0),
+            10.0
+        );
     }
 }

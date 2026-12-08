@@ -15,6 +15,8 @@
 //! Capa 0: no depende de ningun crate de PinDesk.
 
 pub mod archivos;
+/// `Ctrl` + arrastrar el fichero original fuera de un visor: la parte pura.
+pub mod arrastre_saliente;
 pub mod atajo;
 pub mod campana;
 /// El vigia de cuelgues: cuando la interfaz deja de responder.

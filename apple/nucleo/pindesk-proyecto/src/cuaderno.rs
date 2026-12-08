@@ -112,6 +112,14 @@ pub fn es_video(m: &Mensaje) -> bool {
 /// para la seccion «Enlaces»; sacar cada enlace con su sitio es cosa de quien
 /// los pinta.
 pub fn tiene_enlace(texto: &str) -> bool {
+    // **Primero lo barato** (Android 2fe381f8, matematica de los
+    // algoritmos): toda direccion que sirve lleva `//` (`http://`,
+    // `https://`) o `www.`, y pasar a minusculas no crea ni barras ni puntos
+    // ni uves. Sin ninguno de los dos no hay enlace y no hace falta partir
+    // el texto en palabras: es lo que pasa con casi todos los mensajes.
+    if !texto.contains("//") && !contiene_www(texto) {
+        return false;
+    }
     texto.split_whitespace().any(|palabra| {
         let p = palabra
             .trim_start_matches(['(', '[', '<', '«', '"', '\''])
@@ -125,6 +133,14 @@ pub fn tiene_enlace(texto: &str) -> bool {
             servidor.contains('.') && !servidor.starts_with('.')
         })
     })
+}
+
+/// Si `texto` lleva `www.` con cualquier mezcla de mayusculas.
+fn contiene_www(texto: &str) -> bool {
+    texto
+        .as_bytes()
+        .windows(4)
+        .any(|w| w[..3].eq_ignore_ascii_case(b"www") && w[3] == b'.')
 }
 
 impl Seccion {
@@ -986,44 +1002,50 @@ pub fn indices_de_seccion(mensajes: &[Mensaje], seccion: Seccion) -> Vec<usize> 
     mensajes
         .iter()
         .enumerate()
-        .filter(|(_, m)| {
-            if es_de_sistema(m) {
-                return false;
-            }
-            if m.en_buzon {
-                return seccion == Seccion::Buzon;
-            }
-            match seccion {
-                // La galeria son las HOJAS del proyecto, como la pantalla de
-                // proyectos de Android. Quien tiene el `proyecto.json` a mano
-                // filtra ademas por el codigo unico de cada hoja, que es
-                // exacto; aqui se hace lo que se puede sin el: las clases que
-                // una hoja produce. Un archivo suelto o una nota de voz no
-                // son hojas y no salen.
-                Seccion::Galeria => matches!(m.clase, Some(Clase::Dibujo | Clase::Pagina)),
-                Seccion::Todo => true,
-                Seccion::Buzon => false,
-                Seccion::Fijados => m.fijado,
-                Seccion::Fotos => m.clase == Some(Clase::Imagen) && !es_video(m),
-                Seccion::Videos => es_video(m),
-                Seccion::Enlaces => tiene_enlace(&m.texto),
-                // Las cuatro que pone Android en esta seccion
-                // (`Seccion.ARCHIVOS` en `Mensajes.kt`): lo que se abre
-                // aparte. Una pagina de plano, un acceso a otro proyecto y
-                // una mini-aplicacion se buscan aqui, y quien las busca no
-                // piensa en de que clase son por dentro.
-                Seccion::Archivos => {
-                    matches!(
-                        m.clase,
-                        Some(Clase::Archivo | Clase::Pagina | Clase::Proyecto | Clase::MiniApp)
-                    ) && !es_video(m)
-                }
-                Seccion::Voz => m.clase == Some(Clase::Voz),
-                Seccion::Dibujos => m.clase == Some(Clase::Dibujo),
-            }
-        })
+        .filter(|(_, m)| esta_en_seccion(m, seccion))
         .map(|(n, _)| n)
         .collect()
+}
+
+/// **Si `m` sale en `seccion`**: la regla de [`indices_de_seccion`] para un
+/// mensaje suelto, sin montar listas (Android 2fe381f8, matematica de los
+/// algoritmos). La busqueda en todos los chats lo pregunta por cada mensaje
+/// y por cada pestana.
+pub fn esta_en_seccion(m: &Mensaje, seccion: Seccion) -> bool {
+    if es_de_sistema(m) {
+        return false;
+    }
+    if m.en_buzon {
+        return seccion == Seccion::Buzon;
+    }
+    match seccion {
+        // La galeria son las HOJAS del proyecto, como la pantalla de
+        // proyectos de Android. Quien tiene el `proyecto.json` a mano
+        // filtra ademas por el codigo unico de cada hoja, que es
+        // exacto; aqui se hace lo que se puede sin el: las clases que
+        // una hoja produce. Un archivo suelto o una nota de voz no
+        // son hojas y no salen.
+        Seccion::Galeria => matches!(m.clase, Some(Clase::Dibujo | Clase::Pagina)),
+        Seccion::Todo => true,
+        Seccion::Buzon => false,
+        Seccion::Fijados => m.fijado,
+        Seccion::Fotos => m.clase == Some(Clase::Imagen) && !es_video(m),
+        Seccion::Videos => es_video(m),
+        Seccion::Enlaces => tiene_enlace(&m.texto),
+        // Las cuatro que pone Android en esta seccion
+        // (`Seccion.ARCHIVOS` en `Mensajes.kt`): lo que se abre
+        // aparte. Una pagina de plano, un acceso a otro proyecto y
+        // una mini-aplicacion se buscan aqui, y quien las busca no
+        // piensa en de que clase son por dentro.
+        Seccion::Archivos => {
+            matches!(
+                m.clase,
+                Some(Clase::Archivo | Clase::Pagina | Clase::Proyecto | Clase::MiniApp)
+            ) && !es_video(m)
+        }
+        Seccion::Voz => m.clase == Some(Clase::Voz),
+        Seccion::Dibujos => m.clase == Some(Clase::Dibujo),
+    }
 }
 
 #[cfg(test)]
@@ -1031,6 +1053,55 @@ mod pruebas {
     use super::*;
 
     const DIA: i64 = 86_400_000;
+
+    /// [`tiene_enlace`] como era antes de Android 2fe381f8: sin el descarte
+    /// barato.
+    fn tiene_enlace_de_antes(texto: &str) -> bool {
+        texto.split_whitespace().any(|palabra| {
+            let p = palabra
+                .trim_start_matches(['(', '[', '<', '«', '"', '\''])
+                .to_ascii_lowercase();
+            let sin = ["https://", "http://", "www."]
+                .iter()
+                .find_map(|i| p.strip_prefix(i));
+            sin.is_some_and(|resto| {
+                let servidor = resto.split(['/', '?', '#']).next().unwrap_or("");
+                let servidor =
+                    servidor.trim_end_matches(['.', ',', ';', ':', ')', ']', '>', '»', '"']);
+                servidor.contains('.') && !servidor.starts_with('.')
+            })
+        })
+    }
+
+    /// Android 2fe381f8: con el descarte barato, `tiene_enlace` responde lo
+    /// mismo. Textos al azar (semilla fija) hechos de trozos que rozan la
+    /// regla: barras, `www` en mayusculas, signos delante, puntos al final.
+    #[test]
+    fn tiene_enlace_con_descarte_barato_da_lo_mismo_que_antes() {
+        const TROZOS: [&str; 22] = [
+            "http://", "HTTPS://", "https:/", "//", "www.", "WwW.", "www", "w.", "ejemplo", ".com",
+            ".", "/ruta", "?q=1", "#a", " ", "\n", "(", "«", "»", ")", "ñandú", "x",
+        ];
+        let mut semilla = 2026u64;
+        let mut azar = |n: usize| {
+            semilla = semilla
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (semilla >> 33) as usize % n.max(1)
+        };
+        let mut con_enlace = 0;
+        for _ in 0..20_000 {
+            let piezas = azar(9);
+            let texto: String = (0..piezas).map(|_| TROZOS[azar(TROZOS.len())]).collect();
+            let antes = tiene_enlace_de_antes(&texto);
+            assert_eq!(tiene_enlace(&texto), antes, "{texto:?}");
+            con_enlace += usize::from(antes);
+        }
+        assert!(
+            con_enlace > 100,
+            "la prueba tiene que ver enlaces: {con_enlace}"
+        );
+    }
 
     /// 21-nov-2026: los lienzos nuevos se llaman «Lienzo», como en el movil,
     /// y los nombres de antes (`<id>.excalidraw`) se siguen reconociendo.

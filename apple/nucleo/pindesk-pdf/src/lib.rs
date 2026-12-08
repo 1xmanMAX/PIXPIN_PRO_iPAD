@@ -434,8 +434,10 @@ impl Documento {
         if !(fw > 0.0 && fh > 0.0) {
             return Err(ErrorPdf::RenderVacio { indice });
         }
-        // El motor propio, por franjas en los nucleos del equipo (hasta 4).
-        let hilos = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        // El motor propio, por franjas en los nucleos del equipo (hasta 4 y
+        // dejando dos para la ventana, como las teselas).
+        let nucleos = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let hilos = rapido::teselas::cuantos_hilos(4, nucleos);
         if let Some(img) = self.con_el_propio(indice, |d| {
             d.dibujar_trozo(indice as usize, [fx, fy, fw, fh], ancho, alto, hilos)
         }) {
@@ -502,6 +504,25 @@ impl Documento {
             alto: h,
             pixeles,
         })
+    }
+
+    /// **Si la hoja `indice` la pinta el motor propio** (lo mismo que mira
+    /// [`Documento::renderizar`]): entonces el lector la ve de cerca con
+    /// teselas (`rapido::teselas`), pintadas por el mismo motor encima de su
+    /// hoja base sin que el texto se mueva. Si no (el modo ligero, una hoja
+    /// que el motor no cubre, otra proporcion que Windows), con el trozo de
+    /// siempre ([`Documento::renderizar_trozo`]).
+    pub fn pinta_el_propio(&self, indice: u32) -> bool {
+        if rapido::dibujo::ligero() || indice >= self.paginas {
+            return false;
+        }
+        let Some(d) = rapido::abierto(&self.ruta) else {
+            return false;
+        };
+        !d.necesita_clave()
+            && d.paginas() == self.paginas as usize
+            && self.misma_proporcion(&d, indice)
+            && d.usar_propio(indice as usize).is_ok()
     }
 
     /// **La hoja con el motor propio**, si se puede (ver el modulo): `None`

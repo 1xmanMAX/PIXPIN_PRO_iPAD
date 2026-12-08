@@ -146,6 +146,8 @@ struct EntradaDeFunciones {
     static func visibles(_ textos: TextosDeFunciones) -> [EntradaDeFunciones] {
         var v = textos.mosaicos
             .filter { Disponible.ve(delCatalogo($0.funcion)) }
+            // Lo apagado en «Funciones que uso» (Windows 0.25.9) no se ve.
+            .filter { FuncionesQueUso.mosaico($0.nombre) }
             .map { EntradaDeFunciones(titulo: $0.titulo, detalle: $0.detalle, icono: $0.icono,
                                       color: $0.color, accion: .nucleo($0.funcion)) }
         if !Disponible.completa {
@@ -182,11 +184,14 @@ struct FuncionesDeLaLista: View {
     @ObservedObject private var disponible = Disponible.compartido
     /// «Abrir un archivo»: el selector de Archivos.
     @State private var abriendo = false
+    /// Sube al cambiar «Funciones que uso»: la rejilla se rehace.
+    @State private var eleccionCambiada = 0
 
     private var entradas: [EntradaDeFunciones] { EntradaDeFunciones.visibles(textos) }
 
     var body: some View {
         GeometryReader { geo in
+            let _ = eleccionCambiada
             let entradas = self.entradas
             let g = rejillaDeFuncionesCon(ancho: UInt32(max(0, geo.size.width)),
                                           alto: UInt32(max(0, geo.size.height)),
@@ -251,6 +256,7 @@ struct FuncionesDeLaLista: View {
         }
         // Al elegir la pestana el teclado (si hay uno) es suyo.
         .onAppear { foco = true }
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinFuncionesQueUso)) { _ in eleccionCambiada += 1 }
         .fileImporter(isPresented: $abriendo, allowedContentTypes: [.item]) { r in
             if case let .success(url) = r { abrirArchivo(url) }
         }

@@ -1024,6 +1024,11 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         pegar(.datos(datos), en: centroMundo)
     }
 
+    /// Una imagen de un fichero (una figura de «Mías»), en el centro.
+    func meterImagen(desde url: URL) {
+        pegar(.fichero(url), en: centroMundo)
+    }
+
     /// Convierte a PNG fuera del hilo principal y lo pega centrado en
     /// `centro` (mundo); despues lee su miniatura y repinta.
     private func pegar(_ fuente: ImagenPegadaLienzo.Origen, en centro: CGPoint) {

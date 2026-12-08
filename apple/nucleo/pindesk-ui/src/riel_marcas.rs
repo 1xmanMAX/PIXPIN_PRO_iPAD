@@ -24,6 +24,15 @@
 //!   v0.200, `ElegirEmojiDeMarca`): una fila por marcador, que lleva a el, y
 //!   su papelera, que lo quita de un clic. Antes solo se quitaban con el
 //!   derecho sobre su punto, y eso no lo encontraba nadie.
+//! - **Sin la X al final de la tira** (Android e91d9387, el usuario: «para
+//!   cerrar se toca el mismo boton del marcador»): en su sitio, fijo, **el
+//!   ojito** que ensena y esconde la lista, el mismo que el de los marcos y
+//!   recordado en toda la aplicacion (`crate::listas_del_visor`). Con la
+//!   lista escondida, [`Riel::con_lista`] la quita.
+//! - **«Tomar», la cuarta opcion de la isla** (Android 18c99979, el usuario:
+//!   «que este en la barra lateral como una cuarta opcion»): solo donde se
+//!   puede tomar, el lector de PDF y el de Word o PowerPoint maquetado
+//!   ([`Riel::colocar_con_tomar`]); los demas visores se quedan con sus tres.
 //!
 //! Todo va en pixeles de la VENTANA (0,0 en su esquina), no del escritorio:
 //! quien llama resta el origen de la ventana al punto del raton.
@@ -60,12 +69,16 @@ pub enum DestinoRiel {
     Hojita,
     /// El marco para imprimir (`marco_imprimir` de la app).
     Imprimir,
+    /// «Tomar» del documento, debajo del marco (solo en los riels que lo
+    /// llevan, [`Riel::colocar_con_tomar`]).
+    Tomar,
     /// El punto de la marca `i` (en el orden del riel).
     Marca(usize),
     /// El emoticono `i` de la tira.
     Emoji(usize),
-    /// La cruz de la tira: dejar de poner la marca.
-    CerrarTira,
+    /// El ojito del final de la tira: ensenar o esconder la lista de los
+    /// marcadores.
+    OjoDeLaLista,
     /// La fila `i` de la lista de marcadores: ir a esa marca.
     IrAMarca(usize),
     /// La papelera de la fila `i`: quitar esa marca.
@@ -87,12 +100,14 @@ pub struct Riel {
     pub hojita: Rect,
     /// El marco para imprimir, debajo del lapiz.
     pub imprimir: Rect,
+    /// «Tomar», debajo del marco, en los visores donde se puede tomar.
+    pub tomar: Option<Rect>,
     /// La columna de los puntos (vacia sin marcas).
     pub columna: Rect,
     /// El centro de cada punto, en el orden del riel.
     pub puntos: Vec<Punto>,
-    /// La tira de emoticonos, si esta abierta: su marco, cada celda y la
-    /// cruz del final.
+    /// La tira de emoticonos, si esta abierta: su marco, cada celda y el
+    /// ojito del final.
     pub tira: Option<Tira>,
     pub escala_por_cien: u32,
 }
@@ -101,7 +116,8 @@ pub struct Riel {
 pub struct Tira {
     pub marco: Rect,
     pub celdas: Vec<Rect>,
-    pub cerrar: Rect,
+    /// El ojito de la lista, fijo al final de la tira.
+    pub ojo: Rect,
     /// La lista de los marcadores que hay (vacia sin marcas): su marco y,
     /// de cada fila (en el orden del riel), la fila y su papelera. Si no
     /// caben todas, las primeras.
@@ -138,15 +154,59 @@ impl Riel {
         emojis: usize,
         bajo_la_barra: i32,
     ) -> Riel {
+        Self::colocar_con(
+            ancho,
+            alto,
+            escala_por_cien,
+            (cuantas, emojis),
+            tira_abierta,
+            bajo_la_barra,
+            false,
+        )
+    }
+
+    /// Como [`Riel::colocar`], con **«Tomar» como cuarto boton** de la isla,
+    /// debajo del marco (Android `RielDelVisor` con `onTomar`): los puntos
+    /// de las marcas bajan con ella.
+    pub fn colocar_con_tomar(
+        ancho: u32,
+        alto: u32,
+        escala_por_cien: u32,
+        cuantas: usize,
+        tira_abierta: bool,
+        emojis: usize,
+        bajo_la_barra: i32,
+    ) -> Riel {
+        Self::colocar_con(
+            ancho,
+            alto,
+            escala_por_cien,
+            (cuantas, emojis),
+            tira_abierta,
+            bajo_la_barra,
+            true,
+        )
+    }
+
+    fn colocar_con(
+        ancho: u32,
+        alto: u32,
+        escala_por_cien: u32,
+        (cuantas, emojis): (usize, usize),
+        tira_abierta: bool,
+        bajo_la_barra: i32,
+        con_tomar: bool,
+    ) -> Riel {
         let px = |v: u32| e(v, escala_por_cien);
         let lado = px(LADO_BOTON);
         let relleno = px(RELLENO);
         let ancho_isla = lado + 2 * relleno;
+        let botones = if con_tomar { 4 } else { 3 };
         let isla = Rect {
             x: ancho as i32 - (px(BORDE) + ancho_isla) as i32,
             y: px(BORDE) as i32,
             ancho: ancho_isla,
-            alto: 3 * lado + 2 * relleno,
+            alto: botones * lado + 2 * relleno,
         };
         let poner_marca = Rect {
             x: isla.x + relleno as i32,
@@ -162,6 +222,10 @@ impl Riel {
             y: hojita.abajo(),
             ..poner_marca
         };
+        let tomar = con_tomar.then_some(Rect {
+            y: imprimir.abajo(),
+            ..poner_marca
+        });
         // Los puntos, debajo de la isla. Si no caben al paso de siempre se
         // aprietan: las 24 tienen que verse enteras, porque una marca que no
         // se ve en el riel es una marca que no existe.
@@ -249,7 +313,7 @@ impl Riel {
             Tira {
                 marco,
                 celdas: (0..emojis as u32).map(celda_en).collect(),
-                cerrar: celda_en(emojis as u32),
+                ojo: celda_en(emojis as u32),
                 lista,
                 filas,
             }
@@ -259,11 +323,22 @@ impl Riel {
             poner_marca,
             hojita,
             imprimir,
+            tomar,
             columna,
             puntos,
             tira,
             escala_por_cien,
         }
+    }
+
+    /// **Con la lista de los marcadores a la vista o escondida** (su ojito,
+    /// `crate::listas_del_visor`): escondida, la tira se queda sin lista.
+    pub fn con_lista(mut self, a_la_vista: bool) -> Riel {
+        if !a_la_vista && let Some(t) = &mut self.tira {
+            t.lista = None;
+            t.filas.clear();
+        }
+        self
     }
 
     /// Que hay bajo `p` (pixeles de ventana).
@@ -272,8 +347,8 @@ impl Riel {
             if let Some(i) = t.celdas.iter().position(|c| c.contiene(p)) {
                 return DestinoRiel::Emoji(i);
             }
-            if t.cerrar.contiene(p) {
-                return DestinoRiel::CerrarTira;
+            if t.ojo.contiene(p) {
+                return DestinoRiel::OjoDeLaLista;
             }
             for (i, (fila, quitar)) in t.filas.iter().enumerate() {
                 if quitar.contiene(p) {
@@ -298,6 +373,9 @@ impl Riel {
         }
         if self.imprimir.contiene(p) {
             return DestinoRiel::Imprimir;
+        }
+        if self.tomar.is_some_and(|t| t.contiene(p)) {
+            return DestinoRiel::Tomar;
         }
         if self.isla.contiene(p) {
             return DestinoRiel::Hueco;
@@ -465,11 +543,14 @@ mod pruebas {
         );
         assert_eq!(
             r.destino(Punto {
-                x: t.cerrar.x + 5,
-                y: t.cerrar.y + 5
+                x: t.ojo.x + 5,
+                y: t.ojo.y + 5
             }),
-            DestinoRiel::CerrarTira
+            DestinoRiel::OjoDeLaLista
         );
+        // El ojito, al final de la tira y dentro de ella.
+        assert!(t.celdas.iter().all(|c| c.derecha() <= t.ojo.x));
+        assert!(t.ojo.derecha() <= t.marco.derecha());
         // Cerrada, ahi vuelve a estar el lienzo.
         let cerrada = riel(0, false);
         assert_eq!(
@@ -479,6 +560,79 @@ mod pruebas {
             }),
             DestinoRiel::Fuera
         );
+    }
+
+    /// `losEmoticonosDeLosMarcadoresNoTienenX` y
+    /// `elOjitoDeLosMarcadoresEsElMismoYQuedaFijoAlFinal`: con la lista
+    /// escondida no hay filas, y el ojito sigue en su sitio.
+    #[test]
+    fn el_ojito_esconde_la_lista_de_los_marcadores_sin_moverse() {
+        let con = riel(5, true);
+        let sin = riel(5, true).con_lista(false);
+        let (t, u) = (con.tira.as_ref().unwrap(), sin.tira.as_ref().unwrap());
+        assert_eq!(t.filas.len(), 5);
+        assert!(u.lista.is_none() && u.filas.is_empty());
+        assert_eq!(t.ojo, u.ojo, "el ojito no se mueve");
+        assert_eq!(t.celdas, u.celdas);
+        // Donde estaba la primera fila ya es del documento.
+        let f = t.filas[0].0;
+        assert_eq!(
+            sin.destino(Punto {
+                x: f.x + 10,
+                y: f.y + 5
+            }),
+            DestinoRiel::Fuera
+        );
+        // A la vista, igual que sin pedir nada.
+        assert_eq!(riel(5, true).con_lista(true), con);
+    }
+
+    /// Android `InterfazUnificadaDeLosVisoresTest`, «Tomar» en el riel: la
+    /// cuarta opcion, debajo del marco, solo donde se puede tomar.
+    #[test]
+    fn tomar_es_la_cuarta_opcion_del_riel_solo_donde_se_puede_tomar() {
+        let tres = riel(3, false);
+        let cuatro = Riel::colocar_con_tomar(1600, 900, 100, 3, false, 12, 60);
+        let t = cuatro.tomar.expect("el boton de Tomar");
+        let centro = |c: Rect| Punto {
+            x: c.x + c.ancho as i32 / 2,
+            y: c.y + c.alto as i32 / 2,
+        };
+        // Debajo del marco, del mismo tamano, dentro de la isla.
+        assert_eq!(t.y, cuatro.imprimir.abajo());
+        assert_eq!(
+            (t.x, t.ancho, t.alto),
+            (
+                cuatro.imprimir.x,
+                cuatro.imprimir.ancho,
+                cuatro.imprimir.alto
+            )
+        );
+        assert!(t.abajo() <= cuatro.isla.abajo());
+        assert_eq!(cuatro.destino(centro(t)), DestinoRiel::Tomar);
+        // Los otros tres, donde estaban.
+        assert_eq!(
+            (cuatro.poner_marca, cuatro.hojita, cuatro.imprimir),
+            (tres.poner_marca, tres.hojita, tres.imprimir)
+        );
+        assert_eq!(
+            cuatro.destino(centro(cuatro.imprimir)),
+            DestinoRiel::Imprimir
+        );
+        // Los puntos de las marcas bajan con la isla y siguen siendo suyos.
+        assert!(cuatro.columna.y >= cuatro.isla.abajo());
+        for (i, p) in cuatro.puntos.iter().enumerate() {
+            assert!(p.y > t.abajo());
+            assert_eq!(cuatro.destino(*p), DestinoRiel::Marca(i));
+        }
+        // Caso negativo: en los demas visores no hay cuarto boton, y ahi es
+        // ya lo de debajo de la isla.
+        assert!(tres.tomar.is_none());
+        assert_ne!(tres.destino(centro(t)), DestinoRiel::Tomar);
+        // Las veinticuatro siguen cabiendo en una ventana baja.
+        let bajo = Riel::colocar_con_tomar(1366, 500, 100, 24, false, 12, 60);
+        assert_eq!(bajo.puntos.len(), 24);
+        assert!(bajo.puntos.last().unwrap().y < 500);
     }
 
     #[test]

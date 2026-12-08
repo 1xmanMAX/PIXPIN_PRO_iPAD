@@ -44,6 +44,15 @@ impl Edicion {
     }
 }
 
+/// **Todo abierto** (sin catalogo ni Pro), como `Disponible.abiertoPorEdicion`
+/// de Android (7-dic-2026): la completa siempre; la restringida, mientras
+/// `todo_gratis` (el interruptor `TODO_GRATIS` de la compilacion) este
+/// encendido. Con el apagado, la restringida vuelve a hacer caso al catalogo
+/// firmado, a la licencia Pro y a la prueba de 30 dias, sin reescribir nada.
+pub fn abierto_por_edicion(edicion: Edicion, todo_gratis: bool) -> bool {
+    todo_gratis || edicion != Edicion::Restringida
+}
+
 /// **Lo de ahora**: la edicion, el ultimo catalogo bueno y la licencia.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Disponible {
@@ -159,6 +168,15 @@ mod pruebas {
     use super::*;
     use crate::documentos::{Ficha, Plan};
     use crate::funciones::*;
+
+    #[test]
+    fn todo_abierto_por_edicion_y_por_el_interruptor() {
+        assert!(abierto_por_edicion(Edicion::Completa, false));
+        assert!(abierto_por_edicion(Edicion::Completa, true));
+        assert!(abierto_por_edicion(Edicion::Restringida, true));
+        // Solo la restringida con los pagos encendidos mira el catalogo.
+        assert!(!abierto_por_edicion(Edicion::Restringida, false));
+    }
 
     fn catalogo(de: &[(&str, Estado)]) -> Catalogo {
         Catalogo {

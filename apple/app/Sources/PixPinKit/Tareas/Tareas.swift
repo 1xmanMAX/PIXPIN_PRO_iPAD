@@ -147,7 +147,8 @@ public final class ModeloTareas: ObservableObject {
     /// Si una tarea encaja con lo buscado: todas las palabras, sin tildes
     /// ni mayusculas, en su texto o en su lista.
     public func encaja(_ t: Tarea) -> Bool {
-        ModeloTareas.encaja(t.crudo, busqueda)
+        // Las subtareas van dentro de su tarea (Windows a0d35a83).
+        t.nivel == 0 && ModeloTareas.encaja(t.crudo, busqueda)
     }
 
     nonisolated static func encaja(_ texto: String, _ busqueda: String) -> Bool {
@@ -184,7 +185,25 @@ public final class ModeloTareas: ObservableObject {
 
     /// Las tareas de un grupo por sus numeros (los `indice` del documento).
     public func tareas(_ indices: [UInt32], de l: ListaTareas) -> [Tarea] {
-        indices.compactMap { i in l.tareas.first { $0.indice == i } }
+        indices.compactMap { i in l.tareas.first { $0.indice == i && $0.nivel == 0 } }
+    }
+
+    /// **Anade una subtarea** dentro de `t` (Windows a0d35a83).
+    public func anadirSubtarea(_ t: TareaConLista, _ texto: String) async {
+        let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { return }
+        let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
+        _ = await cambiar(chat: chat) {
+            try $0.anadirSubtarea(chat: chat, lista: lista, madre: i, crudo: crudo, texto: limpio)
+        }
+    }
+
+    /// Sube o baja una subtarea entre sus hermanas.
+    public func moverSubtarea(_ t: TareaConLista, arriba: Bool) async {
+        let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
+        _ = await cambiar(chat: chat) {
+            try $0.moverSubtarea(chat: chat, lista: lista, indice: i, crudo: crudo, arriba: arriba)
+        }
     }
 
     /// La lista de una clave (`chat/mensaje`, `Lista::clave` de Windows).
@@ -371,6 +390,19 @@ public final class ModeloTareas: ObservableObject {
         }
         await cargar()
         if let aviso { error = aviso }
+    }
+
+    /// **Como avisa** una tarea con hora (Windows ad70080e): 1 tarjeta,
+    /// 2 llamada, 3 escalonado. Solo en este equipo; el vigia lo relee.
+    public func ponerNivel(_ t: TareaConLista, _ nivel: UInt8) async {
+        let nucleo = self.nucleo
+        let (chat, lista, indice) = (t.lista.chat, t.lista.mensaje, t.tarea.indice)
+        let hecho = await Task.detached(priority: .userInitiated) {
+            (try? nucleo.ponerNivelDeTarea(chat: chat, lista: lista, indice: indice, nivel: nivel)) == true
+        }.value
+        if hecho {
+            NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: chat)
+        }
     }
 
     /// Apunta una tarea en el Inbox de «Mensajes guardados», con sus

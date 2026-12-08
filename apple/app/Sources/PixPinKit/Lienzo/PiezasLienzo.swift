@@ -15,10 +15,30 @@ struct PanelDePiezas: View {
     private let colores = coloresDePiezas()
     @State private var favoritos: [FavoritoDePieza] = []
     @State private var aviso: String?
+    /// «Mías» (Windows cb9ffa39): las figuras propias y la foto.
+    @State private var mias = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(Lengua.t("herramientas-piezas")).font(.headline)
+            Picker("", selection: $mias) {
+                Text(Lengua.t("herramientas-piezas")).tag(false)
+                Text(Lengua.t("piezas-hoja-mias")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .disabled(modelo.nucleo == nil)
+            if mias {
+                ScrollView { SeccionMias(modelo: modelo) }.frame(maxHeight: 460)
+            } else {
+                piezas
+            }
+        }
+        .padding(12)
+        .frame(width: 290)
+        .onAppear { leerFavoritos() }
+    }
+
+    private var piezas: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(colores, id: \.palabra) { c in
                     Button { modelo.colorDePieza = c.palabra } label: {
@@ -84,9 +104,6 @@ struct PanelDePiezas: View {
             }
             .frame(maxHeight: 420)
         }
-        .padding(12)
-        .frame(width: 290)
-        .onAppear { leerFavoritos() }
     }
 
     private func leerFavoritos() {

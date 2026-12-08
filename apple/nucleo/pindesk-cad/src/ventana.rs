@@ -5,8 +5,10 @@
 //! medir.
 //!
 //! - Rueda: acercar y alejar hacia el cursor, suave.
-//! - Arrastrar (izquierdo o central): mover el plano. Ctrl + arrastrar, o el
-//!   asa de la barra: mover la ventana.
+//! - Arrastrar (izquierdo o central): mover el plano. El asa de la barra:
+//!   mover la ventana. Ctrl + arrastrar saca el fichero original a otra
+//!   aplicacion cuando quien abre el visor lo pide ([`al_crear_ventana`]);
+//!   si no, tambien mueve la ventana.
 //! - Doble clic: el plano entero (o, acotando, terminar la medida).
 //! - Clic derecho: un menu (todo, tema, acotar, encima, cerrar); el mismo
 //!   cuelga del ⋮ de la barra (21-nov-2026), asi que nada queda solo ahi.
@@ -55,6 +57,7 @@ use crate::gpu::{Gpu, PlanoGpu, Vista};
 use crate::modelo::{Constructor, Modelo};
 use crate::texto::Textos;
 use pindesk_ui::lista_de_marcos as lm;
+use pindesk_ui::listas_del_visor::{self, Lista};
 
 /// De que ventana es un evento.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +95,19 @@ pub(crate) struct Estado {
 
 thread_local! {
     pub(crate) static ESTADO: RefCell<Estado> = RefCell::new(Estado::default());
+    /// Lo que quiere hacer quien abre el visor con cada ventana nueva de
+    /// este hilo (la del plano o la del modelo), ver [`al_crear_ventana`].
+    static AL_CREAR: RefCell<Option<AlCrear>> = const { RefCell::new(None) };
+}
+
+/// Lo que se hace con cada ventana nueva, ver [`al_crear_ventana`].
+pub type AlCrear = std::rc::Rc<dyn Fn(HWND)>;
+
+/// **Avisar de cada ventana de visor que nazca en este hilo** (la del plano
+/// y la del modelo 3D, no su barra): la app la engancha para que `Ctrl` +
+/// arrastrar saque el fichero original (6-dic-2026). `None` deja de avisar.
+pub fn al_crear_ventana(f: Option<AlCrear>) {
+    AL_CREAR.with(|a| *a.borrow_mut() = f);
 }
 
 /// **Que es un giro de rueda** (19-oct-2026, el usuario: «con dos dedos en
@@ -474,6 +490,9 @@ pub(crate) fn crear_ventana(
         // Nace TOPMOST (asi sale delante aunque Windows no deje darle el
         // foco) y se baja en seguida a una ventana mas: al frente, sin fijar.
         poner_encima(hwnd, FIJADA_AL_NACER);
+        if let Some(f) = AL_CREAR.with(|a| a.borrow().clone()) {
+            f(hwnd);
+        }
         Ok((hwnd, w as u32, h as u32))
     }
 }
@@ -734,6 +753,21 @@ pub(crate) const ALTO_BARRA: f64 = 48.0;
 /// la barra de los lectores (`lector_pin`).
 pub(crate) fn con_guardar(botones: &[&'static str], si: bool) -> Vec<&'static str> {
     con_boton(botones.to_vec(), "guardar", si)
+}
+
+/// **Con «Abrir con otra aplicación»** delante de «Guardar» (6-dic-2026, el
+/// dueño: «que siempre nos aparezca arriba el boton de "Abrir con" y
+/// "Guardar en PinDesk"»), como la pastilla de los lectores
+/// (`barra_de_paso`).
+pub(crate) fn con_abrir_y_guardar(
+    botones: &[&'static str],
+    abrir_con: bool,
+    guardar: bool,
+) -> Vec<&'static str> {
+    con_guardar(
+        &con_boton(botones.to_vec(), "abrir-con", abrir_con),
+        guardar,
+    )
 }
 
 /// **Un boton propio mas, si `si`**: al final de los propios, justo antes
@@ -1359,6 +1393,8 @@ pub struct NombresDeBotones {
     pub cerrar: String,
     /// «Guardar» lo abierto de paso en un chat.
     pub guardar: String,
+    /// «Abrir con otra aplicación» lo abierto de paso (6-dic-2026).
+    pub abrir_con: String,
     /// «En línea / Sin conexión» en un chat de la nube.
     pub nube: String,
     /// El ⋮: «Más opciones» (21-nov-2026).
@@ -1391,6 +1427,7 @@ impl Default for NombresDeBotones {
             fijar: "Siempre encima".into(),
             cerrar: "Cerrar".into(),
             guardar: "Guardar en un chat".into(),
+            abrir_con: "Abrir con otra aplicación".into(),
             nube: "En línea / Sin conexión".into(),
             mas: "Más opciones".into(),
             exportar: "Exportar".into(),
@@ -1419,6 +1456,7 @@ impl NombresDeBotones {
             fijar: "Always on top".into(),
             cerrar: "Close".into(),
             guardar: "Save to a chat".into(),
+            abrir_con: "Open with another app".into(),
             nube: "Online / Offline".into(),
             mas: "More options".into(),
             exportar: "Export".into(),
@@ -1447,6 +1485,7 @@ impl NombresDeBotones {
             "fijar" => &self.fijar,
             "cerrar" => &self.cerrar,
             "guardar" => &self.guardar,
+            "abrir-con" => &self.abrir_con,
             "nube" => &self.nube,
             "mas" => &self.mas,
             "exportar" => &self.exportar,
@@ -1589,8 +1628,8 @@ pub(crate) fn ficha_en(n: usize, h: u32, e: f64, x: i32, y: i32) -> Option<usize
 }
 
 /// Pinta las fichas (azul `#0078D4`, esquinas de 6 y el numero blanco de
-/// 13 px) y, a su derecha, la pista en su pastilla oscura, como los
-/// documentos.
+/// 13 px) y, **sin marcos aun, solo la pista** del primero en su pastilla
+/// oscura, como los documentos (Android e91d9387: con alguno, nada de texto).
 pub(crate) fn pintar_fichas_y_pista(
     c: &mut Constructor,
     textos: &mut Textos,
@@ -1601,8 +1640,9 @@ pub(crate) fn pintar_fichas_y_pista(
 ) {
     let fichas = fichas_de_marcos(n, h, e);
     pintar_fichas(c, textos, &fichas, e);
-    let x0 = fichas.last().map_or(12.0 * e, |k| k[2] + 10.0 * e);
-    pintar_pista(c, textos, x0, h, e, pista);
+    if n == 0 {
+        pintar_pista(c, textos, 12.0 * e, h, e, pista);
+    }
 }
 
 /// Las fichas (cuadritos azules con su numero).
@@ -1661,7 +1701,8 @@ fn pintar_pista(c: &mut Constructor, textos: &mut Textos, x0: f64, h: u32, e: f6
 // ------------------------------------------- la ventanita de los marcos
 
 /// **Los textos de la ventanita de los marcos** (Android 95fa49ba): los
-/// pone la app, del catalogo; `fila` lleva `{n}` donde va el numero.
+/// pone la app, del catalogo; `fila` lleva `{n}` donde va el numero. `ver`
+/// y `ocultar` son los rotulos de su ojito (Android e91d9387): lo que hara.
 #[derive(Debug, Clone)]
 pub struct TextosListaMarcos {
     pub fila: String,
@@ -1677,27 +1718,37 @@ impl Default for TextosListaMarcos {
             fila: "Marco {n}".into(),
             quitado: "Marco quitado".into(),
             deshacer: "Deshacer".into(),
-            ver: "Lista".into(),
-            ocultar: "Ocultar lista".into(),
+            ver: "Mostrar la lista de marcos".into(),
+            ocultar: "Ocultar la lista de marcos".into(),
         }
     }
+}
+
+/// Si la ventanita de los marcos se ve: su ojito, el mismo en todos los
+/// visores y recordado en toda la app (`pindesk_ui::listas_del_visor`).
+pub(crate) fn lista_a_la_vista() -> bool {
+    listas_del_visor::se_ve(Lista::Marcos)
 }
 
 /// La ventanita de los marcos del plano: la de todos los visores
 /// (`pindesk_ui::lista_de_marcos`), con los marcos `[x0, y0, x1, y1]`.
 pub(crate) type VentanitaDeMarcos = lm::Ventanita<[f64; 4]>;
 
-/// Lo que miden los textos de la ventanita (los de las acciones a 12 px y
-/// los del aviso a 13, como en los documentos).
+/// Lo que miden los textos de la ventanita (la pista del primer marco a
+/// 12 px, solo sin marcos, y los del aviso a 13, como en los documentos).
 pub(crate) fn medidas_de_la_lista(
     textos: &mut Textos,
     t: &TextosListaMarcos,
-    visible: bool,
+    pista: &str,
+    n: usize,
     e: f64,
 ) -> lm::Medidas {
-    let alternar = if visible { &t.ocultar } else { &t.ver };
     lm::Medidas {
-        alternar: textos.medir_pantalla(alternar, 12.0 * e) as f32,
+        pista: if n == 0 {
+            textos.medir_pantalla(pista, 12.0 * e) as f32
+        } else {
+            0.0
+        },
         aviso: textos.medir_pantalla(&t.quitado, 13.0 * e) as f32,
         deshacer: textos.medir_pantalla(&t.deshacer, 13.0 * e) as f32,
     }
@@ -1716,15 +1767,16 @@ pub(crate) fn geometria_de_la_lista(
         h as f32,
         e as f32,
         medidas,
-        v.visible,
+        lista_a_la_vista(),
         v.primera,
         v.con_aviso(),
     )
 }
 
-/// **Pinta las fichas, el boton de la lista, la ventanita y su aviso** y, a
-/// la derecha de todo, la pista: lo de [`pintar_fichas_y_pista`] con la
-/// ventanita de los marcos encima, como en los documentos.
+/// **Pinta las fichas, la ventanita, su aviso y el ojito** (sin marcos, la
+/// pista del primero): lo de [`pintar_fichas_y_pista`] con la ventanita de
+/// los marcos encima, como en los documentos. Con `raton` sobre el ojito, lo
+/// que hara.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pintar_lista_y_pista(
     c: &mut Constructor,
@@ -1735,8 +1787,9 @@ pub(crate) fn pintar_lista_y_pista(
     h: u32,
     e: f64,
     pista: &str,
+    raton: (i32, i32),
 ) {
-    let medidas = medidas_de_la_lista(textos, t, v.visible, e);
+    let medidas = medidas_de_la_lista(textos, t, pista, n, e);
     let g = geometria_de_la_lista(v, medidas, n, h, e);
     let k = |r: lm::Caja| {
         [
@@ -1754,28 +1807,68 @@ pub(crate) fn pintar_lista_y_pista(
     let cristal = con_alfa(rgba(0x14, 0x18, 0x2b), 0xE6);
     let (fondo, encima) = (CAPA_ARRIBA * 0.7, CAPA_ARRIBA * 0.5);
     let medio = |r: [f64; 4], tam: f64| (r[1] + r[3]) / 2.0 + 0.36 * tam;
-    if let Some(a) = g.alternar.map(k) {
-        let alternar = if v.visible { &t.ocultar } else { &t.ver };
-        redondeado_en(
+    if g.pista.is_some() {
+        pintar_pista(c, textos, 12.0 * e, h, e, pista);
+    }
+    if let Some(o) = g.ojo.map(k) {
+        // El ojito: abierto con la lista a la vista, tachado sin ella.
+        let se_ve = lista_a_la_vista();
+        let lado = o[2] - o[0];
+        redondeado_en(c, o[0], o[1], o[2], o[3], lado / 2.0, cristal, fondo);
+        if se_ve {
+            redondeado_en(
+                c,
+                o[0],
+                o[1],
+                o[2],
+                o[3],
+                lado / 2.0,
+                con_alfa(blanco, 0x29),
+                CAPA_ARRIBA * 0.6,
+            );
+        }
+        let icono = 18.0 * e;
+        crate::iconos::pintar(
             c,
-            a[0],
-            a[1],
-            a[2],
-            a[3],
-            (a[3] - a[1]) / 2.0,
-            cristal,
-            fondo,
+            if se_ve {
+                crate::iconos::VISIBILITY
+            } else {
+                crate::iconos::VISIBILITY_OFF
+            },
+            (o[0] + o[2] - icono) / 2.0,
+            (o[1] + o[3] - icono) / 2.0,
+            icono,
+            con_alfa(blanco, if se_ve { 0xFF } else { 0xB3 }),
+            encima,
         );
-        let tam = 12.0 * e;
-        textos.en_pantalla(
-            c,
-            alternar,
-            a[0] + 12.0 * e,
-            medio(a, tam),
-            tam,
-            rgba(0x8a, 0xb4, 0xf8),
-            a[2] + 20.0 * e,
-        );
+        let (rx, ry) = (raton.0 as f64, raton.1 as f64);
+        if rx >= o[0] && rx <= o[2] && ry >= o[1] && ry <= o[3] {
+            let rotulo = if se_ve { &t.ocultar } else { &t.ver };
+            let tam = 12.0 * e;
+            let ancho = textos.medir_pantalla(rotulo, tam);
+            let alto = ALTO_LINEA_GLOBO * e + 10.0 * e;
+            let x0 = ((o[0] + o[2]) / 2.0 - (ancho + 20.0 * e) / 2.0).max(4.0 * e);
+            let y0 = o[1] - alto - 8.0 * e;
+            redondeado_en(
+                c,
+                x0,
+                y0,
+                x0 + ancho + 20.0 * e,
+                y0 + alto,
+                alto / 2.0,
+                cristal,
+                fondo,
+            );
+            textos.en_pantalla(
+                c,
+                rotulo,
+                x0 + 10.0 * e,
+                y0 + alto / 2.0 + 0.36 * tam,
+                tam,
+                blanco,
+                x0 + ancho + 40.0 * e,
+            );
+        }
     }
     if let (Some(a), Some(d)) = (g.aviso.map(k), g.deshacer.map(k)) {
         redondeado_en(
@@ -1874,7 +1967,6 @@ pub(crate) fn pintar_lista_y_pista(
             );
         }
     }
-    pintar_pista(c, textos, g.x_pista as f64, h, e, pista);
 }
 
 /// **La camara que llena la ventana con el marco** `m` (`[x0, y0, x1, y1]`
@@ -1947,6 +2039,8 @@ struct Marcos<'a> {
     /// La ventanita de los marcos, encima de sus fichas, y sus textos.
     lista: &'a VentanitaDeMarcos,
     textos_lista: &'a TextosListaMarcos,
+    /// Donde esta el raton (el rotulo del ojito).
+    raton: (i32, i32),
 }
 
 /// Las cotas y lo demas que va encima del plano, en pixeles.
@@ -2161,6 +2255,7 @@ fn encima_del_plano(
                 h,
                 e,
                 pista,
+                marcos.raton,
             );
         } else {
             // La pista, abajo a la izquierda.
@@ -2717,6 +2812,9 @@ pub struct Acciones {
     /// **«Guardar» en un chat** lo abierto de paso (la ventana del visor):
     /// con el, la barra lleva su boton.
     pub guardar: Option<Box<dyn Fn(isize)>>,
+    /// **«Abrir con otra aplicación»** lo abierto de paso (la ventana del
+    /// visor): con el, la barra lleva su boton, delante de «Guardar».
+    pub abrir_con: Option<Box<dyn Fn(isize)>>,
     /// «En línea / Sin conexión» (un documento de un chat de la nube): con
     /// el, la barra lleva su boton.
     pub en_linea: Option<EnLinea>,
@@ -2951,7 +3049,11 @@ pub fn ver(
         acciones.exportar.is_some(),
     );
     let botones = con_nube(
-        con_guardar(&botones, acciones.guardar.is_some()),
+        con_abrir_y_guardar(
+            &botones,
+            acciones.abrir_con.is_some(),
+            acciones.guardar.is_some(),
+        ),
         acciones.en_linea.is_some(),
     );
     let (bw, bh) = (
@@ -3257,6 +3359,7 @@ pub fn ver(
         let mut exportar = false;
         let mut preguntar = false;
         let mut guardar = false;
+        let mut abrir_con = false;
         let mut cambiar_nube = false;
         let mut ver_letras = false;
         // El menu (el del clic derecho): junto al raton o colgando del ⋮.
@@ -3315,7 +3418,8 @@ pub fn ver(
                 let medidas = medidas_de_la_lista(
                     &mut textos,
                     &textos_ui.lista_marcos,
-                    lista_marcos.visible,
+                    &textos_ui.pista_marcos,
+                    marcos.len(),
                     e,
                 );
                 let g = geometria_de_la_lista(&lista_marcos, medidas, marcos.len(), h, e);
@@ -3353,6 +3457,9 @@ pub fn ver(
                                 if let Some((i, m)) = lista_marcos.deshacer() {
                                     lm::devolver(&mut marcos, i, m);
                                 }
+                            }
+                            lm::Pedido::Ojo => {
+                                listas_del_visor::alternar(Lista::Marcos);
                             }
                             lm::Pedido::Nada => {}
                         }
@@ -3640,6 +3747,7 @@ pub fn ver(
                             boton_en(x).map(|i| Some(bajo_el_boton(hbarra, &b_barra, i, e)))
                     }
                     Some("guardar") => guardar = true,
+                    Some("abrir-con") => abrir_con = true,
                     Some("nube") => cambiar_nube = true,
                     Some("pantalla") => cambiar_pantalla = true,
                     Some("fijar") => cambiar_encima = true,
@@ -4288,6 +4396,9 @@ pub fn ver(
         if guardar && let Some(f) = &acciones.guardar {
             f(hwnd.0 as isize);
         }
+        if abrir_con && let Some(f) = &acciones.abrir_con {
+            f(hwnd.0 as isize);
+        }
         if cambiar_nube && let Some(n) = &acciones.en_linea {
             (n.cambiar)();
             barra_sucia = true;
@@ -4707,6 +4818,7 @@ pub fn ver(
                         marcando,
                         lista: &lista_marcos,
                         textos_lista: &textos_ui.lista_marcos,
+                        raton,
                     };
                     let m = encima_del_plano(
                         &mut textos,

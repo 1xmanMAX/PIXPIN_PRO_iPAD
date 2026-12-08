@@ -223,3 +223,83 @@ fn progress_reports_and_cancellation_works() {
     );
     assert!(matches!(r, Err(pdfsqueeze_core::Error::Cancelled)));
 }
+
+#[test]
+fn cancelar_no_espera_a_que_acabe_la_imagen() {
+    // Una hoja escaneada a pagina entera: en «small» pasa por el MRC y la
+    // busqueda JPEG, segundos en un movil. Se cancela en la primera pregunta
+    // que llega desde dentro de la imagen (la tercera de la etapa: la de su
+    // comienzo y la de antes de empezarla van primero).
+    use pdfsqueeze_core::pipeline::{compress_with, Progress};
+    use std::sync::Mutex;
+    let mut s = Synth::new();
+    let img = testgen::scanned_text_seeded(1240, 1754, 5);
+    s.image_page(&img, ImgEnc::Jpeg(90), 0.0, 0.0, 612.0, 792.0);
+    let input = s.finish();
+    let vistas: Mutex<Vec<u32>> = Mutex::new(vec![]);
+    let r = compress_with(
+        &input,
+        &Options::from_profile(Profile::Small),
+        &|p: Progress| {
+            if p.stage != "images" {
+                return true;
+            }
+            let mut v = vistas.lock().unwrap();
+            v.push(p.images_done);
+            v.len() < 3
+        },
+    );
+    assert!(matches!(r, Err(pdfsqueeze_core::Error::Cancelled)));
+    let vistas = vistas.into_inner().unwrap();
+    assert_eq!(vistas.len(), 3, "tras cancelar no se vuelve a preguntar");
+    assert!(
+        vistas.iter().all(|&d| d == 0),
+        "se paro dentro de la imagen, no al acabarla: {vistas:?}"
+    );
+}
+
+/// Un plano de `n` segmentos; `largo`: numeros con seis decimales y una
+/// operacion por linea (lo que escriben algunos programas de CAD).
+fn plano(n: usize, largo: bool) -> Vec<u8> {
+    let mut c = String::new();
+    for i in 0..n {
+        let (x, y) = ((i * 37 % 500) as f64 + 0.5, (i * 53 % 700) as f64 + 0.25);
+        if largo {
+            c.push_str(&format!(
+                "{x:.6} {y:.6} m\n{:.6} {:.6} l\nS\n",
+                x + 10.0,
+                y + 3.0
+            ));
+        } else {
+            // Enteros y una linea por segmento: no hay nada que recortar.
+            let (x, y) = (x as i64, y as i64);
+            c.push_str(&format!("{x} {y} m {} {} l S\n", x + 10, y + 3));
+        }
+    }
+    c.into_bytes()
+}
+
+fn minificados(input: &[u8]) -> String {
+    let (out, rep) = compress(input, &Options::from_profile(Profile::Balanced)).unwrap();
+    assert!(rep.verified, "{:?}", rep.warnings);
+    assert_eq!(text_of(input), text_of(&out));
+    rep.stages
+        .iter()
+        .find(|s| s.name == "content")
+        .map(|s| s.detail.clone())
+        .unwrap()
+}
+
+#[test]
+fn la_muestra_decide_si_minificar_un_flujo_grande() {
+    // Mas de 256 KB de contenido: se mira primero una muestra.
+    assert!(plano(12_000, true).len() > 256 * 1024);
+    let mut s = Synth::new();
+    s.content_page(plano(12_000, true), 6);
+    assert_eq!(minificados(&s.finish()), "1 content streams minified");
+    // Escrito ya compacto: la muestra dice que no encoge y no se analiza entero.
+    assert!(plano(20_000, false).len() > 256 * 1024);
+    let mut s = Synth::new();
+    s.content_page(plano(20_000, false), 6);
+    assert_eq!(minificados(&s.finish()), "0 content streams minified");
+}

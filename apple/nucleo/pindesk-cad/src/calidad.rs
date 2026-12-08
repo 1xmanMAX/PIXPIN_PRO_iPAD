@@ -162,26 +162,53 @@ pub fn apuntar(
     let mut a = aprendido(visor, maximo);
     a.apuntar(complejidad, nivel);
     if let Some((archivo, huella)) = equipo() {
-        let k = clave(visor);
-        let texto = std::fs::read_to_string(&archivo).unwrap_or_default();
-        let mut lineas: Vec<String> = texto
-            .lines()
-            .filter(|l| !l.starts_with(&format!("{k}=")) && !l.trim().is_empty())
-            .map(str::to_string)
-            .collect();
-        lineas.push(format!("{k}={}", a.a_texto(&huella)));
-        let t = archivo.with_extension("tmp");
-        let hecho = archivo
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&t, lineas.join("\n") + "\n"))
-            .and_then(|()| std::fs::rename(&t, &archivo));
-        if let Err(e) = hecho {
-            tracing::debug!(?e, "no se pudo guardar lo aprendido de los niveles");
-        }
+        guardar_linea(&archivo, &clave(visor), &a.a_texto(&huella));
     }
     tracing::info!(visor, complejidad, nivel, aprendido = %a.texto(), "niveles: aprendido");
     a
+}
+
+/// Escribe `k=texto` en `archivo`, en lugar de la linea de `k` que hubiera.
+fn guardar_linea(archivo: &std::path::Path, k: &str, texto: &str) {
+    let antes = std::fs::read_to_string(archivo).unwrap_or_default();
+    let mut lineas: Vec<String> = antes
+        .lines()
+        .filter(|l| !l.starts_with(&format!("{k}=")) && !l.trim().is_empty())
+        .map(str::to_string)
+        .collect();
+    lineas.push(format!("{k}={texto}"));
+    let t = archivo.with_extension("tmp");
+    let hecho = archivo
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&t, lineas.join("\n") + "\n"))
+        .and_then(|()| std::fs::rename(&t, archivo));
+    if let Err(e) = hecho {
+        tracing::debug!(?e, "no se pudo guardar lo aprendido de los niveles");
+    }
+}
+
+/// **Lo guardado en otro archivo de lo aprendido** (`nombre`, junto a
+/// `niveles-aprendidos.txt`) para `visor` en esta pantalla, y la huella del
+/// equipo con que se guarda: lo de cada PDF del lector (Android `2becaa6d`,
+/// `LoAprendidoDelPdf`). `None` si la app no dijo donde.
+pub fn leer_de(nombre: &str, visor: &str) -> Option<(Option<String>, String)> {
+    let (_, huella) = equipo()?;
+    let archivo = archivo(nombre)?;
+    let k = clave(visor);
+    let texto = std::fs::read_to_string(archivo).unwrap_or_default();
+    let suyo = texto
+        .lines()
+        .find_map(|l| l.strip_prefix(&k).and_then(|r| r.strip_prefix('=')))
+        .map(str::to_string);
+    Some((suyo, huella))
+}
+
+/// Guarda `texto` para `visor` en el archivo `nombre` (ver [`leer_de`]).
+pub fn guardar_en(nombre: &str, visor: &str, texto: &str) {
+    if let Some(archivo) = archivo(nombre) {
+        guardar_linea(&archivo, &clave(visor), texto);
+    }
 }
 
 /// Lo que se aprende de este equipo y este plano mientras se mueve: **el

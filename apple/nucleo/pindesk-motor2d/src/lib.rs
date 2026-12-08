@@ -106,6 +106,7 @@ pub mod tinta;
 pub mod tiradores;
 pub mod transformar;
 pub mod vector;
+pub mod vector_android;
 pub mod zona;
 
 pub use aligerar::aligerar;
@@ -133,4 +134,4 @@ pub use pintado::{
 };
 pub use relleno::{EstiloRelleno, lineas_de_rayado};
 pub use seleccion::Seleccion;
-pub use vector::{Punto2, distancia_a_segmento};
+pub use vector::{Punto2, cerca_del_segmento, distancia_a_segmento};

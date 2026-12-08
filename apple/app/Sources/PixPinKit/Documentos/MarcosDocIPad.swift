@@ -99,6 +99,28 @@ final class MarcosDoc: ObservableObject {
         guardar()
     }
 
+    /// **Quita el marco `i`** (la papelera de la ventanita, Windows
+    /// c59b3831, Mac 426659a); lo devuelto vale para «Deshacer».
+    func quitar(en i: Int) -> MarcoDoc? {
+        guard lista.indices.contains(i) else { return nil }
+        let m = lista.remove(at: i)
+        guardar()
+        return m
+    }
+
+    /// «Deshacer»: el marco vuelve a su sitio (o al final si ya no cabe).
+    func devolver(_ m: MarcoDoc, en i: Int) {
+        lista.insert(m, at: min(max(i, 0), lista.count))
+        guardar()
+    }
+
+    /// **Cambia de sitio** (arrastrar una fila): el orden es el de imprimir
+    /// y exportar, y se guarda en el mismo fichero de marcos.
+    func mover(desde origen: IndexSet, a destino: Int) {
+        lista.move(fromOffsets: origen, toOffset: destino)
+        guardar()
+    }
+
     private func guardar() {
         guard let f = fichero else { return }
         if lista.isEmpty, !viaja {
@@ -260,9 +282,17 @@ struct FichasDeMarcos: View {
     let ir: (Int) -> Void
     let imprimir: () -> Void
 
+    @AppStorage("marcos.listaOculta") private var listaOculta = false
+
     var body: some View {
         let visibles = marcos.lista.enumerated().filter { parte == nil || Int($0.element.parte) == parte }
         if !visibles.isEmpty || marcos.activo {
+          VStack(alignment: .leading, spacing: 8) {
+            // La ventanita de los marcos (Windows c59b3831, Android
+            // 95fa49ba, Mac 426659a): con el modo de los marcos puesto.
+            if marcos.activo, !listaOculta, !marcos.lista.isEmpty {
+                ListaDeMarcos(marcos: marcos, ir: ir)
+            }
             HStack(spacing: 6) {
                 ForEach(visibles, id: \.offset) { i, _ in
                     Button { ir(i) } label: {
@@ -285,6 +315,11 @@ struct FichasDeMarcos: View {
                             Button(action: imprimir) { Image(systemName: "printer") }
                                 .help("Imprimir los marcos (⌘P)")
                         }
+                        if !marcos.lista.isEmpty {
+                            Button { listaOculta.toggle() } label: { Image(systemName: listaOculta ? "list.bullet" : "list.bullet.indent") }
+                                .help(Lengua.t(listaOculta ? "marcos-lista-ver" : "marcos-lista-ocultar"))
+                                .accessibilityLabel(Lengua.t(listaOculta ? "marcos-lista-ver" : "marcos-lista-ocultar"))
+                        }
                         Button { marcos.activo = false } label: { Image(systemName: "xmark") }
                             .help("Dejar de poner marcos (I)")
                     }
@@ -294,7 +329,70 @@ struct FichasDeMarcos: View {
                     .cristal()
                 }
             }
-            .fixedSize()
+          }
+          .fixedSize()
+        }
+    }
+}
+
+/// **La ventanita de los marcos**: cada marco con su numero; tocarlo va a
+/// el, la papelera lo quita (con «Marco quitado · Deshacer» cinco segundos)
+/// y arrastrar una fila (manteniendola pulsada) la cambia de sitio.
+struct ListaDeMarcos: View {
+    @ObservedObject var marcos: MarcosDoc
+    let ir: (Int) -> Void
+    @State private var quitado: (marco: MarcoDoc, sitio: Int, turno: Int)?
+    @State private var turno = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            List {
+                ForEach(Array(marcos.lista.enumerated()), id: \.offset) { i, _ in
+                    HStack(spacing: 8) {
+                        Text("\(i + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Color(uiColor: PintarMarcos.azul)))
+                        Text(Lengua.t("marcos-lista-fila", ["n": i + 1])).font(.callout)
+                        Spacer(minLength: 8)
+                        Button { quitar(i) } label: { Image(systemName: "trash").frame(width: 32, height: 32) }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(Lengua.t("marcos-lista-quitar"))
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { ir(i) }
+                    .listRowBackground(Color.clear)
+                }
+                .onMove { marcos.mover(desde: $0, a: $1) }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .frame(width: 240, height: min(CGFloat(marcos.lista.count) * 44 + 8, 280))
+            if let q = quitado {
+                HStack {
+                    Text(Lengua.t("marcos-lista-quitado")).font(.caption)
+                    Spacer()
+                    Button(Lengua.t("marcos-lista-deshacer")) {
+                        marcos.devolver(q.marco, en: q.sitio)
+                        quitado = nil
+                    }
+                    .buttonStyle(.borderless).font(.caption.bold())
+                }
+                .padding(.horizontal, 8)
+            }
+        }
+        .padding(6)
+        .frame(width: 252)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func quitar(_ i: Int) {
+        guard let m = marcos.quitar(en: i) else { return }
+        turno += 1
+        let t = turno
+        quitado = (m, i, t)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if quitado?.turno == t { quitado = nil }
         }
     }
 }

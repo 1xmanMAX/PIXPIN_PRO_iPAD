@@ -300,6 +300,24 @@ pub struct Receta {
 }
 
 impl Receta {
+    /// **Su huella**: igual para dos recetas iguales, distinta (casi
+    /// siempre) si cambia algo. Es la llave de las miniaturas ya pintadas de
+    /// la galeria (Android `5fa2739a` y `df496feb`: «sin vectores en el hilo
+    /// principal»): mientras no cambie, no se vuelve a construir ni a pintar.
+    pub fn huella(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.tipo.hash(&mut h);
+        self.color.hash(&mut h);
+        self.escala.to_bits().hash(&mut h);
+        self.textos.hash(&mut h);
+        for (k, v) in &self.numeros {
+            k.hash(&mut h);
+            v.to_bits().hash(&mut h);
+        }
+        h.finish()
+    }
+
     pub fn nueva(tipo: TipoDePieza, color: ColorDePieza) -> Receta {
         Receta {
             tipo,

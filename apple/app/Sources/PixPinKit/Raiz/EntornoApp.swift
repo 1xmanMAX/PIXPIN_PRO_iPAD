@@ -35,6 +35,14 @@ public final class EntornoApp: ObservableObject {
         Disponible.compartido.arrancar(datos: carpetaDeDatos())
         // El informe de fallos de la vez anterior (Windows a135322f, Mac 242219d).
         InformeDeFallo.alArrancar()
+        // Lo elegido en «Funciones que uso» (Windows 0.25.9, Mac 130eea2).
+        FuncionesQueUso.cargar(almacen?.nucleo)
+        // «Al abrir» de «Funciones que uso»: la pantalla con la que arranca
+        // (si el arranque no pide otra con `-PixPinSeccion`).
+        if almacen != nil, UserDefaults.standard.string(forKey: "PixPinSeccion") == nil,
+           let pedido = Seccion.deArranque(FuncionesQueUso.pantallaDeInicio) {
+            Navegacion.compartida.atender(pedido)
+        }
         sincro = almacen.map { Sincronizador(nucleo: $0.nucleo) }
         if let almacen, let sincro {
             sincro.alTraerCambios = { [weak almacen] in
@@ -51,6 +59,9 @@ public final class EntornoApp: ObservableObject {
         // Las clases que se quedaron sin texto, de fondo (Windows 5f4616f,
         // Mac 94dd3e5).
         if let almacen { GrabarClase.retomarLosTextos(almacen: almacen) }
+        // El chat «Ejemplos» recien instalado (Windows 2b6d7949, Mac 130eea2):
+        // se crea una vez y se abre delante.
+        if let almacen { ChatDeEjemplos.crearSiToca(almacen: almacen) }
         Arranque.alAbrir(self)
     }
 

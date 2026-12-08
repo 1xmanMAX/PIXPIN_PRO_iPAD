@@ -203,6 +203,7 @@ fn decode_array(doc: &Document, dict: &Dictionary) -> Option<Vec<f32>> {
 /// Returns `None` for anything we cannot decode exactly enough to re-encode
 /// (JPX, JBIG2, DeviceN, ...). Those streams are simply left untouched.
 pub fn decode_image(doc: &Document, stream: &Stream) -> Option<RawImage> {
+    let _fase = crate::fases::medir(crate::fases::Fase::Decodificar);
     let d = &stream.dict;
     let width = d
         .get(b"Width")

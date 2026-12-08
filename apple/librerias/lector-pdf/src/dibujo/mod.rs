@@ -13,6 +13,7 @@
 
 pub mod apariencias;
 pub mod cff;
+pub mod cobertura;
 pub mod color;
 pub mod fuentes;
 pub mod funcion;
@@ -21,7 +22,10 @@ pub mod imagen;
 pub mod interprete;
 pub mod lista;
 pub mod pintor;
+pub mod rapido;
 pub mod sombreado;
+pub mod teselas;
+pub mod tomar;
 pub mod type1;
 
 use crate::documento::Documento;
@@ -43,7 +47,7 @@ pub struct Cache {
     tope_ms: std::sync::atomic::AtomicU64,
     tope_lista: AtomicUsize,
     /// Glifos ya rasterizados (por forma, escala, posición fraccionaria y color), con tope de memoria.
-    pub(crate) glifos: Mutex<(HashMap<pintor::ClaveGlifo, (Arc<tiny_skia::Pixmap>, f32, f32)>, usize)>,
+    pub(crate) glifos: Mutex<pintor::CacheGlifos>,
 }
 
 struct Listas {
@@ -62,7 +66,7 @@ impl Default for Cache {
             tope: AtomicUsize::new(48 << 20),
             tope_ms: std::sync::atomic::AtomicU64::new(30_000),
             tope_lista: AtomicUsize::new(256 << 20),
-            glifos: Mutex::new((HashMap::new(), 0)),
+            glifos: Mutex::new(pintor::CacheGlifos::nueva(24 << 20)),
         }
     }
 }
@@ -94,10 +98,12 @@ impl Cache {
         self.tope.store(bytes.max(4 << 20), Ordering::Relaxed);
         // Una sola página no puede pedir más del doble de lo que se guarda de todas.
         self.tope_lista.store((bytes.max(4 << 20) * 2).max(32 << 20), Ordering::Relaxed);
+        // Los glifos ya rasterizados: un cuarto del tope, entre 8 y 64 MB.
+        self.glifos.lock().unwrap().tope = (bytes / 4).clamp(8 << 20, 64 << 20);
     }
 
     pub fn memoria(&self) -> usize {
-        self.listas.lock().unwrap().mapa.values().map(|l| memoria_de(l)).sum::<usize>() + self.glifos.lock().unwrap().1
+        self.listas.lock().unwrap().mapa.values().map(|l| memoria_de(l)).sum::<usize>() + self.glifos.lock().unwrap().memoria()
     }
 
     pub fn vaciar(&self) {
@@ -105,7 +111,7 @@ impl Cache {
         l.orden.clear();
         l.mapa.clear();
         self.patrones.lock().unwrap().clear();
-        *self.glifos.lock().unwrap() = (HashMap::new(), 0);
+        self.glifos.lock().unwrap().vaciar();
         self.fuentes.lock().unwrap().clear();
     }
 
@@ -188,6 +194,14 @@ pub struct Informe {
 /// `disp`: de la vista (puntos desde arriba a la izquierda de lo que se ve, ya girado) a los píxeles.
 /// `fondo`: con qué se llena antes (blanco, como el papel), o `None` para dejar lo que haya.
 pub fn dibujar(doc: &Documento, i: usize, disp: M, ancho: u32, alto: u32, destino: &mut [u8], fondo: Option<[u8; 4]>, cancelar: Option<&AtomicBool>) -> Resultado<Informe> {
+    dibujar_con(doc, i, disp, ancho, alto, destino, fondo, cancelar, true)
+}
+
+/// [dibujar] eligiendo las **letras finas** (`fino`: posición a 1/16 de píxel, para una hoja entera que luego se verá
+/// ampliada) o las normales (las teselas: 1/8 de píxel, menos posiciones). La cobertura de los glifos es exacta en las dos
+/// (ver [cobertura]).
+#[allow(clippy::too_many_arguments)]
+pub fn dibujar_con(doc: &Documento, i: usize, disp: M, ancho: u32, alto: u32, destino: &mut [u8], fondo: Option<[u8; 4]>, cancelar: Option<&AtomicBool>, fino: bool) -> Resultado<Informe> {
     if ancho == 0 || alto == 0 || destino.len() < ancho as usize * alto as usize * 4 {
         return Err(Error::Formato("tamaño de dibujo no válido".into()));
     }
@@ -202,31 +216,37 @@ pub fn dibujar(doc: &Documento, i: usize, disp: M, ancho: u32, alto: u32, destin
     let pintadas = {
         let mut pm = tiny_skia::PixmapMut::from_bytes(dest, ancho, alto).ok_or(Error::Formato("tamaño de dibujo no válido".into()))?;
         let mut l = pintor::Lienzo::nuevo(doc, disp, ancho, alto, cancelar);
+        l.fino = fino;
         l.pintar(&lista, &mut pm);
         l.pintadas
     };
     if let Some(f) = fondo {
-        let fa = f[3] as u32;
-        let bg = [f[0] as u32 * fa / 255, f[1] as u32 * fa / 255, f[2] as u32 * fa / 255, fa];
-        for px in dest.chunks_exact_mut(4) {
-            let a = px[3] as u32;
-            if a == 255 {
-                continue;
-            }
-            let k = 255 - a;
-            for c in 0..4 {
-                px[c] = (px[c] as u32 + (bg[c] * k + 127) / 255).min(255) as u8;
-            }
-        }
+        poner_fondo(dest, f);
     }
     let mut avisos = lista.avisos;
-    for o in &lista.ordenes {
-        if let lista::Orden::Imagen { img, .. } = o {
+    for &k in lista.imagenes() {
+        if let Some(lista::Orden::Imagen { img, .. }) = lista.ordenes.get(k as usize) {
             avisos |= *img.avisos.lock().unwrap();
         }
     }
     let cancelado = cancelar.map(|c| c.load(Ordering::Relaxed)).unwrap_or(false) || doc.cancelado();
     Ok(Informe { avisos, ordenes: lista.ordenes.len(), pintadas, cancelado })
+}
+
+/// `x·k/255` redondeado (exacto para `x`, `k` ≤ 255) sin dividir.
+#[inline(always)]
+fn div255(v: u32) -> u32 {
+    let v = v + 128;
+    (v + (v >> 8)) >> 8
+}
+
+/// Pone el papel `f` (RGBA sin premultiplicar) **debajo** de lo pintado (premultiplicado): donde no hay tinta se copia
+/// tal cual; donde la hay a medias, «destino sobre fondo». Era la quinta parte del tiempo de una tesela de un plano; desde
+/// dic-2026 va sin saltos y vectorizado ([rapido::papel_debajo]), con el mismo resultado bit a bit.
+fn poner_fondo(dest: &mut [u8], f: [u8; 4]) {
+    let fa = f[3] as u32;
+    let bg = [div255(f[0] as u32 * fa), div255(f[1] as u32 * fa), div255(f[2] as u32 * fa), fa];
+    rapido::papel_debajo(dest, bg.map(|v| v as u8));
 }
 
 /// Una página entera a `escala` píxeles por punto (para pruebas, miniaturas y el banco).

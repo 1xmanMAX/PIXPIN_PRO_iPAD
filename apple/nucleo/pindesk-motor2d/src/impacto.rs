@@ -10,7 +10,7 @@
 //! del tamaño de la punta de un dedo en raton.
 
 use crate::elemento::{Elemento, Figura};
-use crate::vector::{Punto2, distancia_a_segmento};
+use crate::vector::{Punto2, cerca_de, cerca_del_segmento};
 
 /// Margen extra de tolerancia, en pixeles del documento. Un trazo de 1 px se
 /// sigue pudiendo tocar sin apuntar al pixel exacto.
@@ -276,17 +276,17 @@ fn cerca_del_borde_del_rectangulo(p: Punto2, e: &Elemento, margen: f32) -> bool 
         Punto2::nuevo(x1, y1),
         Punto2::nuevo(x0, y1),
     ];
-    (0..4).any(|i| distancia_a_segmento(p, esquinas[i], esquinas[(i + 1) % 4]) <= margen)
+    (0..4).any(|i| cerca_del_segmento(p, esquinas[i], esquinas[(i + 1) % 4], margen))
 }
 
 fn cerca_de_la_polilinea(puntos: &[Punto2], p: Punto2, margen: f32) -> bool {
     match puntos.len() {
         0 => false,
         // Un trazo de un punto es un circulo: se toca por su radio.
-        1 => p.distancia(puntos[0]) <= margen,
+        1 => cerca_de(p.restar(puntos[0]), margen),
         _ => puntos
             .windows(2)
-            .any(|w| distancia_a_segmento(p, w[0], w[1]) <= margen),
+            .any(|w| cerca_del_segmento(p, w[0], w[1], margen)),
     }
 }
 

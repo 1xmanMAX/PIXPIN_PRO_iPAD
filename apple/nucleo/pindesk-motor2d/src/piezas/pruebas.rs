@@ -489,3 +489,28 @@ fn el_catalogo_no_deja_piezas_sin_sitio() {
     let r = catalogo::con_reciente(&["😀".into(), "📌".into()], "📌");
     assert_eq!(r, ["📌", "😀"]);
 }
+
+/// La galeria (Android `8d047e0a`): todas las piezas con receta, una vez y
+/// en el orden de las categorias; y la huella de su miniatura.
+#[test]
+fn la_galeria_trae_cada_pieza_una_vez_y_la_huella_cambia_con_la_receta() {
+    let g = catalogo::para_la_galeria();
+    assert_eq!(g.first(), Some(&catalogo::Entrada::Nota));
+    assert!(!g.contains(&catalogo::Entrada::Nube));
+    assert!(g.contains(&catalogo::Entrada::Kit));
+    let sin_repetir: std::collections::HashSet<_> = g.iter().collect();
+    assert_eq!(sin_repetir.len(), g.len());
+    assert_eq!(
+        g.len(),
+        catalogo::Entrada::TODAS
+            .iter()
+            .filter(|e| e.tipo().is_some())
+            .count()
+    );
+
+    let a = receta(TipoDePieza::Nota).con("titulo", "Ojo");
+    assert_eq!(a.huella(), a.clone().huella());
+    assert_ne!(a.huella(), a.clone().con("titulo", "Ojo!").huella());
+    assert_ne!(a.huella(), a.clone().con_color(ColorDePieza::Lila).huella());
+    assert_ne!(a.huella(), a.clone().con_n("numero", 2.0).huella());
+}

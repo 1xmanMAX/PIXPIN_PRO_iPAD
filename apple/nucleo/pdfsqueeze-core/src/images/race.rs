@@ -44,6 +44,18 @@ pub struct RaceContext<'a> {
     /// There are more worker threads than images in flight: the two ends of
     /// the JPEG search are encoded in parallel instead of one after another.
     pub spare_threads: bool,
+    /// `classify::stats(img)` when the caller already has it.
+    pub stats: Option<&'a Stats>,
+    /// The SSIM reference of `img` when the caller already built it (the
+    /// MRC uses the very same plane). Cambio propio, ver PROCEDENCIA.md.
+    pub reference: Option<&'a Reference>,
+    /// Asked between costly steps (each JPEG probe): `false` = cancelled,
+    /// stop now. Cambio propio (cancelar sin esperar a que acabe la imagen).
+    pub keep_going: Option<&'a (dyn Fn() -> bool + Sync)>,
+}
+
+fn keep_going(ctx: &RaceContext) -> bool {
+    ctx.keep_going.is_none_or(|f| f())
 }
 
 #[derive(Debug)]
@@ -62,7 +74,10 @@ fn device_cs(kind: super::ColorKind) -> Object {
 
 pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
     let t0 = std::time::Instant::now();
-    let stats = classify::stats(img);
+    let stats = match ctx.stats {
+        Some(s) => s.clone(),
+        None => classify::stats(img),
+    };
     let opts = ctx.opts;
     // Phase 1 races at a quick level; phase 2 re-encodes only the winner.
     let full_effort = ctx.effort;
@@ -72,8 +87,9 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
     };
     let mut cands: Vec<(Encoded, Option<f64>)> = Vec::new();
     let orig_cs = ctx.orig_cs.clone().unwrap_or_else(|| device_cs(img.cs));
-    let orig_luma = img.luma();
-    let reference = Reference::new(&orig_luma, img.width, img.height);
+    // The luma and the SSIM reference are built only where they are used:
+    // the lossy branch (never in the lossless profile) and the bilevel one,
+    // which exclude each other (cambio propio, ver PROCEDENCIA.md).
     let exact_ok = !img.lossy_decode;
 
     // ---- exact candidates -------------------------------------------------
@@ -81,10 +97,12 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
         if img.is_mask
             || (stats.kind == Kind::Bilevel && (img.channels == 1 || stats.is_gray_exact))
         {
+            let luma;
             let g = if img.channels == 1 {
                 &img.data
             } else {
-                &orig_luma
+                luma = img.luma();
+                &luma
             };
             let ((flate, g4), jb) = rayon::join(
                 || {
@@ -133,7 +151,15 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
         && stats.kind != Kind::Bilevel
         && img.cs != super::ColorKind::Other3;
     let mut best_ssim: Option<f64> = None;
-    if lossy_allowed {
+    if lossy_allowed && keep_going(ctx) {
+        let own;
+        let reference = match ctx.reference {
+            Some(r) => r,
+            None => {
+                own = Reference::new(&img.luma(), img.width, img.height);
+                &own
+            }
+        };
         // Downsample plan from the effective DPI.
         let mut work: Cow<RawImage> = Cow::Borrowed(img);
         let mut scaled = false;
@@ -235,7 +261,7 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
                 if sub && work.channels == 1 {
                     continue;
                 }
-                match jpeg_search(work, &reference, opts, sub, work_cs.clone(), ctx, ceiling) {
+                match jpeg_search(work, reference, opts, sub, work_cs.clone(), ctx, ceiling) {
                     Search::Found(c, s) => {
                         best_ssim = Some(best_ssim.map_or(s, |b: f64| b.max(s)));
                         cands.push((c, Some(s)));
@@ -270,12 +296,15 @@ pub fn race(img: &RawImage, ctx: &RaceContext) -> Option<RaceResult> {
                     .then_some(ctx.source_quality)
                     .flatten();
                 if let Search::Found(c, s) =
-                    jpeg_search(&full, &reference, opts, true, cs, ctx, ceiling)
+                    jpeg_search(&full, reference, opts, true, cs, ctx, ceiling)
                 {
                     cands.push((c, Some(s)));
                 }
             }
         }
+    }
+    if !keep_going(ctx) {
+        return None;
     }
     // Exact Flate of continuous tone, last and only if it can win: a photo
     // deflates to ~half its raw size, a JPEG of it to a tenth.
@@ -363,14 +392,14 @@ fn lossy_of(mut c: Encoded, decoded: RawImage) -> Encoded {
 /// once to at most ~1.5 MP. Every candidate is brought to the same size, so
 /// downsampling is still penalised while the per-candidate cost stays bounded
 /// (no 3.6 MP upscale + SSIM per search step on a 300-dpi scan).
-struct Reference {
-    luma: Vec<u8>,
-    w: u32,
-    h: u32,
+pub struct Reference {
+    pub(crate) luma: Vec<u8>,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
 }
 
 impl Reference {
-    fn new(orig_luma: &[u8], w: u32, h: u32) -> Self {
+    pub fn new(orig_luma: &[u8], w: u32, h: u32) -> Self {
         const CAP: u64 = 1_500_000;
         let n = w as u64 * h as u64;
         if n <= CAP {
@@ -398,6 +427,7 @@ impl Reference {
     }
 
     fn gate(&self, cand: &RawImage) -> f64 {
+        let _fase = crate::fases::medir(crate::fases::Fase::Ssim);
         let l = cand.luma();
         let l = if cand.width != self.w || cand.height != self.h {
             resample::resize(
@@ -534,6 +564,9 @@ fn jpeg_search(
     let mut same_end = 0u8;
     let mut last_moved_hi: Option<bool> = None;
     while hi - lo > step {
+        if !keep_going(ctx) {
+            return Search::Failed;
+        }
         let mid = next_quality(lo, s_lo, hi, s_hi, target, same_end >= 2);
         let Some((c, s)) = probe(work, reference, mid, sub420, &cs) else {
             break;

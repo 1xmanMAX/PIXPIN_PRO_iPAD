@@ -34,6 +34,7 @@ pub enum ColorKind {
 
 impl RawImage {
     pub fn luma(&self) -> Vec<u8> {
+        let _fase = crate::fases::medir(crate::fases::Fase::Luma);
         let n = (self.width * self.height) as usize;
         let mut out = Vec::with_capacity(n);
         match self.channels {

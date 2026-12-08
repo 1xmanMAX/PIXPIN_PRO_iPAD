@@ -331,10 +331,7 @@ pub fn poner_lista(resto: &mut Map<String, Value>, proyecto: &str, id: &str) {
 pub fn a_documento(titulo: &str, temas: &[Tema]) -> String {
     let tareas: Vec<mini::Tarea> = temas
         .iter()
-        .map(|t| mini::Tarea {
-            texto: t.texto.clone(),
-            hecha: t.hecho,
-        })
+        .map(|t| mini::Tarea::nueva(t.texto.clone(), t.hecho))
         .collect();
     mini::escribir_tareas(titulo, &tareas)
 }

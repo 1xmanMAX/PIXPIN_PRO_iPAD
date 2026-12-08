@@ -268,6 +268,7 @@ pub fn bilevel_flate(gray: &[u8], w: u32, h: u32, effort: Effort, is_mask: bool)
 
 /// CCITT Group 4 (ITU-T T.6), the classic fax/scan codec: exact for bilevel input.
 pub fn ccitt_g4(gray: &[u8], w: u32, h: u32, is_mask: bool) -> Option<Encoded> {
+    let _fase = crate::fases::medir(crate::fases::Fase::Ccitt);
     if w > u16::MAX as u32 || h > u16::MAX as u32 {
         return None;
     }
@@ -311,6 +312,7 @@ pub fn ccitt_g4(gray: &[u8], w: u32, h: u32, is_mask: bool) -> Option<Encoded> {
 /// JBIG2 generic region (arithmetic, TPGDON): exact for bilevel input and
 /// usually well under half the size of CCITT G4 on text.
 pub fn jbig2(gray: &[u8], w: u32, h: u32, is_mask: bool) -> Option<Encoded> {
+    let _fase = crate::fases::medir(crate::fases::Fase::Jbig2);
     if w == 0 || h == 0 || (w as u64) * (h as u64) > 50_000_000 {
         return None;
     }
@@ -367,8 +369,11 @@ pub fn jpeg(img: &RawImage, quality: u8, subsample_420: bool, cs: Object) -> Opt
         let mut enc = jpeg_encoder::Encoder::new(&mut buf, quality);
         enc.set_optimized_huffman_tables(optimized);
         enc.set_sampling_factor(sampling);
-        enc.encode(&img.data, img.width as u16, img.height as u16, ct)
-            .ok()?;
+        {
+            let _fase = crate::fases::medir(crate::fases::Fase::JpegCodificar);
+            enc.encode(&img.data, img.width as u16, img.height as u16, ct)
+                .ok()?;
+        }
         if let Some(d) = decode_jpeg(&buf, img) {
             decoded = Some(d);
             break;
@@ -396,6 +401,7 @@ pub fn jpeg(img: &RawImage, quality: u8, subsample_420: bool, cs: Object) -> Opt
 }
 
 fn decode_jpeg(buf: &[u8], like: &RawImage) -> Option<RawImage> {
+    let _fase = crate::fases::medir(crate::fases::Fase::JpegDecodificar);
     if like.channels == 4 {
         // We don't round-trip CMYK through the decoder; treat as unverifiable.
         return None;

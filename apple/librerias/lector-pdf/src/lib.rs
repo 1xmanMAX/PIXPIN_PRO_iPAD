@@ -16,6 +16,7 @@
 //! Contra archivos malos: profundidad acotada, tope de bytes descomprimidos, bucles de `/Prev`, del árbol de páginas,
 //! de formularios y del índice cortados, y **ningún pánico llega a la JVM** (ver `jni`).
 
+pub mod banco;
 pub mod buscar;
 pub mod cache;
 pub mod cifrado;
@@ -30,13 +31,22 @@ pub mod navegacion;
 pub mod objeto;
 pub mod ocr;
 pub mod paginas;
+pub mod procesador;
 pub mod texto;
 pub mod xref;
 
+#[cfg(feature = "c")]
+pub mod capi;
+#[cfg(any(feature = "gpu", feature = "vello-cpu"))]
+pub mod gpu;
 #[cfg(feature = "jni")]
 pub mod jni;
 #[cfg(feature = "jni")]
 pub mod jni_dibujo;
+#[cfg(feature = "jni")]
+pub mod jni_procesador;
+#[cfg(feature = "jni")]
+pub mod jni_tomar;
 
 pub use buscar::{Acierto, Indice};
 pub use documento::{Documento, Fuente, Opciones};

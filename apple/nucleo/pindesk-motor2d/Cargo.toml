@@ -10,3 +10,6 @@ pindesk-geom = { workspace = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
+# La reserva en pixeles de las figuras vectoriales de «Mias»
+# (`figuras_propias::vectorial`): la misma que ya usa librerias/lector-pdf.
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }

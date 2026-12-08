@@ -480,6 +480,14 @@ public final class GestorPinesIPad: ObservableObject {
         }
         if let url = tablero.url, url.isFileURL, pinear(url: url) { return true }
         if let texto = tablero.string, !texto.isEmpty {
+            // «timer 5m», «pomodoro»: el temporizador ya puesto (Windows
+            // 0.25.9, Mac 130eea2).
+            let guardadas = (try? nucleo?.ajustesOrganizar()).flatMap { $0.palabrasPropias ? $0.palabrasMagicas : nil }
+            let ahora = Int64(Date().timeIntervalSince1970 * 1000)
+            if let reloj = temporizadorDeLaOrden(texto: texto, guardadas: guardadas, ahoraMs: ahora) {
+                pinearMiniapp("temporizador", documento: reloj)
+                return true
+            }
             // La palabra magica sola saca su herramienta (`PalabraMagicaPin`).
             switch PalabraMagicaPin.detectar(texto) {
             case let .miniapp(m)?:
@@ -507,9 +515,11 @@ public final class GestorPinesIPad: ObservableObject {
     /// Una mini-app nueva (`tareas`, `contador`, `ruleta`, `gastos`,
     /// `cronometro`, `temporizador`, `alarma`): se crea en «Mensajes
     /// guardados» (asi se guarda y viaja al movil) y se pinea.
-    public func pinearMiniapp(_ miniapp: String, titulo: String = "") {
+    /// `documento`: el ya hecho (el temporizador de «timer 5m», en marcha);
+    /// sin el, el de fabrica.
+    public func pinearMiniapp(_ miniapp: String, titulo: String = "", documento hecho: String? = nil) {
         let moneda = monedaDelAparato()
-        guard let documento = miniDocumentoNuevo(miniapp: miniapp, titulo: titulo, moneda: moneda) else {
+        guard let documento = hecho ?? miniDocumentoNuevo(miniapp: miniapp, titulo: titulo, moneda: moneda) else {
             return avisarFalloPin()
         }
         guard let nucleo else {
@@ -519,8 +529,12 @@ public final class GestorPinesIPad: ObservableObject {
         Task { [weak self] in
             let creado = await Task.detached(priority: .userInitiated) { () -> (String, MensajeChat)? in
                 guard let chat = try? nucleo.chatGuardados(),
-                      let m = try? nucleo.crearMiniapp(chat: chat.id, miniapp: miniapp, titulo: titulo, moneda: moneda)
+                      var m = try? nucleo.crearMiniapp(chat: chat.id, miniapp: miniapp, titulo: titulo, moneda: moneda)
                 else { return nil }
+                if let hecho, (try? nucleo.guardarMiniapp(chat: chat.id, mensaje: m.id, anterior: m.texto,
+                                                          documento: hecho)) == true {
+                    m.texto = hecho
+                }
                 return (chat.id, m)
             }.value
             guard let self else { return }

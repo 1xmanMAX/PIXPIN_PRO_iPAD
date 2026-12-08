@@ -145,13 +145,18 @@ pub mod motor_video;
 pub mod zona_al_chat;
 // El horario de clases que llama (Windows, 17-oct).
 // Google Calendar, solo para ver (Windows, 18-oct).
+pub mod avisos_de_tareas;
 pub mod calendario_google;
 pub mod carpetas;
 pub mod con_clave;
 pub mod cuenta;
+pub mod deshacer_borrado;
 pub mod edicion;
 pub mod editar_fuera;
+pub mod ejemplos;
 pub mod figuras_del_servidor;
+pub mod figuras_propias;
+pub mod funciones_que_uso;
 pub mod horario;
 pub mod informe_de_fallo;
 pub mod llamada_ia;

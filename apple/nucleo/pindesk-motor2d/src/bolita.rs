@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use crate::elemento::{ColorRgba, Elemento, EstiloTrazo};
 use crate::pintado::Orden;
 use crate::seleccion::Seleccion;
-use crate::vector::{Punto2, distancia_a_segmento};
+use crate::vector::{Punto2, cerca_del_segmento};
 
 /// El radio de la bolita en pixeles de pantalla (el del movil).
 pub const RADIO_DE_LA_BOLITA: f32 = 30.0;
@@ -41,11 +41,11 @@ fn toca(e: &Elemento, p: Punto2, radio: f32) -> bool {
     if !tramos.is_empty() {
         return tramos
             .iter()
-            .any(|(a, b)| distancia_a_segmento(p, *a, *b) <= radio);
+            .any(|(a, b)| cerca_del_segmento(p, *a, *b, radio));
     }
     // Lo que no da contorno (texto, punto): su caja girada.
     let c = crate::impacto::esquinas_giradas(e);
-    (0..4).any(|i| distancia_a_segmento(p, c[i], c[(i + 1) % 4]) <= radio)
+    (0..4).any(|i| cerca_del_segmento(p, c[i], c[(i + 1) % 4], radio))
 }
 
 impl Bolita {

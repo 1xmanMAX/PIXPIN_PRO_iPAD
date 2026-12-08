@@ -166,29 +166,57 @@ pub fn compress_with(
     let done_count = std::sync::atomic::AtomicU32::new(0);
     let cancelled = std::sync::atomic::AtomicBool::new(false);
     let images_total = image_ids.len() as u32;
+    // Asked inside each image too (between JPEG probes and MRC layers), so a
+    // cancel does not wait for a 300-dpi page to finish: the caller hears the
+    // last percent again. Calls go one at a time under this lock, which holds
+    // that percent, so what the caller sees never goes back. Cambio propio.
+    let last_percent = std::sync::Mutex::new(15u8);
+    let informar = |percent: Option<u8>| -> bool {
+        if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        let mut last = last_percent.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(p) = percent {
+            *last = (*last).max(p);
+        }
+        let ok = progress(Progress {
+            percent: *last,
+            stage: "images",
+            images_done: done_count.load(std::sync::atomic::Ordering::Relaxed),
+            images_total,
+        });
+        if !ok {
+            cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        ok
+    };
+    let keep_going = || informar(None);
     let threads = rayon::current_num_threads();
     let results: Vec<(ObjectId, Decision, ImageDecision)> = image_ids
         .par_iter()
         .with_max_len(1)
         .map(|&(id, bytes)| {
-            if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+            if !keep_going() {
                 return (id, Decision::Keep, ImageDecision::default());
             }
             // Fewer images left than threads: each image may use the rest.
             let in_flight = images_total - done_count.load(std::sync::atomic::Ordering::Relaxed);
             let spare = (in_flight as usize) < threads;
-            let r = process_one(doc_ref, id, opts, effort, &placements, &smask_ids, spare);
+            let r = process_one(
+                doc_ref,
+                id,
+                opts,
+                effort,
+                &placements,
+                &smask_ids,
+                spare,
+                &keep_going,
+            );
             let db = done_bytes.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed) + bytes;
-            let dc = done_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            let percent = 15 + (70.0 * db as f64 / total_img_bytes as f64) as u8;
-            if !progress(Progress {
-                percent: percent.min(85),
-                stage: "images",
-                images_done: dc,
-                images_total,
-            }) {
-                cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
+            done_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            informar(Some(
+                (15 + (70.0 * db as f64 / total_img_bytes as f64) as u8).min(85),
+            ));
             r
         })
         .collect();
@@ -312,6 +340,7 @@ pub fn compress_with(
 
 /// One image with the panic guard: a decoder panic on one exotic image must
 /// never take the document (or the host app) down.
+#[allow(clippy::too_many_arguments)]
 fn process_one(
     doc_ref: &Document,
     id: ObjectId,
@@ -320,6 +349,7 @@ fn process_one(
     placements: &std::collections::HashMap<ObjectId, placement::Placement>,
     smask_ids: &HashSet<ObjectId>,
     spare_threads: bool,
+    keep_going: &(dyn Fn() -> bool + Sync),
 ) -> (ObjectId, Decision, ImageDecision) {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         process_image(
@@ -330,6 +360,7 @@ fn process_one(
             placements,
             smask_ids,
             spare_threads,
+            keep_going,
         )
     })) {
         Ok(r) => r,
@@ -422,6 +453,7 @@ fn rfind(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).rposition(|w| w == n)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn process_image(
     doc_ref: &Document,
     id: ObjectId,
@@ -430,6 +462,7 @@ fn process_image(
     placements: &std::collections::HashMap<ObjectId, placement::Placement>,
     smask_ids: &HashSet<ObjectId>,
     spare_threads: bool,
+    keep_going: &(dyn Fn() -> bool + Sync),
 ) -> (ObjectId, Decision, ImageDecision) {
     let s = match doc_ref.get_object(id) {
         Ok(Object::Stream(s)) => s,
@@ -499,17 +532,25 @@ fn process_image(
         .as_ref()
         .map(|p| p.max_page_coverage >= 0.80 && p.only_direct)
         .unwrap_or(false);
-    let mrc_layers = if opts.mrc
+    let try_mrc = opts.mrc
         && opts.allow_lossy
         && full_page
         && stats.text_like
         && stats.kind != crate::images::classify::Kind::Bilevel
         && !is_smask
         && !color_key_mask
-    {
-        mrc::build(&img, opts, effort).filter(|l| l.total_len() < before_bytes as usize)
-    } else {
-        None
+        && mrc::eligible(&img);
+    // The SSIM reference the MRC gates against is the one the JPEG race
+    // uses: built once here for both (cambio propio, ver PROCEDENCIA.md).
+    let reference = try_mrc.then(|| {
+        let luma = img.luma();
+        let r = race::Reference::new(&luma, img.width, img.height);
+        (luma, r)
+    });
+    let mrc_layers = match &reference {
+        Some((luma, r)) => mrc::build_with(&img, opts, effort, luma, r, keep_going)
+            .filter(|l| l.total_len() < before_bytes as usize),
+        None => None,
     };
     let size_budget = mrc_layers
         .as_ref()
@@ -529,6 +570,9 @@ fn process_image(
             None
         },
         spare_threads,
+        stats: Some(&stats),
+        reference: reference.as_ref().map(|(_, r)| r),
+        keep_going: Some(keep_going),
     };
     let raced = race::race(&img, &ctx);
     let mut decision = Decision::Keep;

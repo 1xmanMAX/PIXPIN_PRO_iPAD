@@ -157,6 +157,10 @@ final class ChatAbierto: ObservableObject {
     /// b590ce9): una clase o un cuaderno se van con todo lo suyo.
     @Published var planBorrar: PlanDeBorrar?
     private var turnoAviso = 0
+    /// «Borrado «…» con N elementos · Deshacer» (Windows deed61e8): el
+    /// texto mientras se puede devolver lo ultimo borrado.
+    @Published private(set) var deshacer: String?
+    private var turnoDeshacer = 0
 
     /// Saltar a un mensaje cargado (lo pone `VistaChat`).
     var irA: (String) -> Void = { _ in }
@@ -499,6 +503,43 @@ final class ChatAbierto: ObservableObject {
             return
         }
         aBorrar = ids
+    }
+
+    /// Ofrece «Deshacer» seis segundos (`DESHACER_MS` de Windows, Mac
+    /// 426659a); si se va sin pulsar, el nucleo lo olvida.
+    func ofrecerDeshacer(_ texto: String) {
+        deshacer = texto
+        turnoDeshacer += 1
+        let turno = turnoDeshacer, nucleo = almacen.nucleo
+        Task {
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            if turno == turnoDeshacer {
+                deshacer = nil
+                nucleo.olvidarDeshacer()
+            }
+        }
+    }
+
+    /// Pulsado «Deshacer»: todo vuelve de la papelera de una vez.
+    func pulsarDeshacer() {
+        deshacer = nil
+        turnoDeshacer += 1
+        let almacen = self.almacen
+        Task {
+            let nucleo = almacen.nucleo
+            let chat = await Task.detached(priority: .userInitiated) { try? nucleo.deshacerBorrado() }.value
+            if let c = chat { await almacen.abrir(chat: c) }
+        }
+    }
+
+    /// Al abrir el chat: los restos de clases ya borradas van a la papelera
+    /// con su clase, y se dice con su «Deshacer».
+    func recogerRestos() async {
+        let nucleo = almacen.nucleo, chat = self.chat
+        let n = await Task.detached(priority: .utility) { (try? nucleo.recogerRestosDeClases(chat: chat)) ?? 0 }.value
+        guard n > 0 else { return }
+        await almacen.abrir(chat: chat)
+        ofrecerDeshacer(Lengua.t("borr-cont-recogidos", ["n": Int(n)]))
     }
 }
 
@@ -942,6 +983,26 @@ struct BarraDeFijado: View {
 }
 
 /// El aviso de un momento abajo del chat.
+/// El aviso con su boton «Deshacer» (el de Windows, `deshacer_borrado::pintar`).
+struct AvisoDeDeshacer: View {
+    let texto: String
+    let deshacer: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(texto).font(.callout).lineLimit(2)
+            Button(Lengua.t("borr-cont-deshacer"), action: deshacer)
+                .buttonStyle(.borderless).font(.callout.bold())
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(radius: 2)
+        .padding(.bottom, 8)
+        .transition(.opacity)
+    }
+}
+
 struct AvisoDelChat: View {
     let texto: String
 

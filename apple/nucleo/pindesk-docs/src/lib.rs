@@ -29,6 +29,8 @@ pub mod docx;
 pub mod epub;
 /// Una nota Markdown exportada a Word (H12, 1-oct).
 pub mod exportar_docx;
+/// Los formatos que PinDesk abre desde Windows (6-dic-2026).
+pub mod formatos;
 /// Las formulas `$…$` de las notas entendidas (`Formulas.kt` de Android):
 /// las usan el editor de notas y el asistente (`pindesk-ia::ecuacion`).
 pub mod formulas;

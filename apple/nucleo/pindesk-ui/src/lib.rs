@@ -10,8 +10,12 @@
 /// El ahorro de energia de la interfaz: que adornos se quitan y cuando.
 pub mod ahorro;
 pub mod ajustes;
+/// Atenuar un pin: los escalones del menu, Mayus + rueda y el titulo con cuanto (6-dic-2026).
+pub mod atenuar_pin;
 /// El estilo de color «Aurora» (Android 0.220): sus colores de dia y de noche, y si esta puesto.
 pub mod aurora;
+/// Guardar lo anotado con espera y el aviso corto de donde quedo, con su «Ver» (Android 246201d8).
+pub mod aviso_de_guardado;
 pub mod barra;
 pub mod barra_marcar;
 /// Las barras se apartan mientras se mueve la vista, mirando (Android `aLaVista`).
@@ -21,6 +25,8 @@ pub mod barras_al_mover;
 pub mod burbujas_del_chat;
 /// El buscador de los ajustes: sin tildes, en plural, con erratas y sinonimos (Android 0.215).
 pub mod buscador_ajustes;
+/// Buscar en las capturas de la galeria: OCR con sus fallos, erratas, filtros y el trozo resaltado.
+pub mod buscar_capturas;
 /// Buscar dentro de todos los chats desde el buscador de la lista.
 pub mod buscar_en_chats;
 /// Lo ya analizado del Markdown del chat, por mensaje y texto (LRU por peso).
@@ -48,6 +54,8 @@ pub mod deslizar;
 pub mod dia_noche;
 /// El lenguaje de los dialogos pintados: medidas, colores y estados de los botones.
 pub mod dialogo;
+/// Los dibujos del boton «Tomar» de los visores: el ladron, el cirujano o el estudiante.
+pub mod dibujos_de_tomar;
 /// Donde se dejo cada chat y lo que queda sin ver debajo (el «↓»).
 pub mod donde_se_dejo;
 /// Acercar y mover una imagen en su caja, como en un lienzo.
@@ -78,7 +86,12 @@ pub mod giro;
 pub mod historial;
 pub mod hoja_compartir;
 pub mod hojita;
+/// Un `.ico` de Windows con varias medidas (los iconos de los formatos).
+pub mod icono_ico;
 pub mod info;
+/// La interfaz unificada de los visores: las barras de abajo encima y la
+/// rueda en el modo marcos (Android e91d9387).
+pub mod interfaz_de_los_visores;
 /// El interruptor Chat · Funciones de la barra del chat.
 pub mod interruptor;
 /// La ventanita de los marcos: ir, quitar con «Deshacer» y ordenar arrastrando (Android 95fa49ba).
@@ -86,6 +99,8 @@ pub mod lista_de_marcos;
 /// La lista del panel lateral del chat (el cajon): sus filas, que hay bajo
 /// el raton, la rueda y su entrada.
 pub mod lista_lateral;
+/// El ojito de las listas de los visores, recordado en toda la app (Android e91d9387).
+pub mod listas_del_visor;
 /// La pildora del agente se aparta de lo que se toca debajo (Android 0.249).
 pub mod lo_que_hay_debajo;
 /// El logo del tipo de un archivo: la «R» de Revit, la «A» de AutoCAD... (15-nov-2026).
@@ -148,6 +163,8 @@ pub mod tareas_quietas;
 pub mod tarjeta_de_tareas;
 /// Un tema entero de un color: el «¿Qué color de tema quieres?» (Android 0.242).
 pub mod tema_de_semilla;
+/// La tinta del lector ya pintada en una imagen, para moverla sin re-trazar.
+pub mod tinta_en_imagen;
 /// Que la captura nunca deje la app parada: el presupuesto para congelar y el
 /// vigia del overlay.
 pub mod vigia_captura;
@@ -158,6 +175,8 @@ pub mod vista_figura;
 pub mod vista_tareas;
 /// Lo que se lee de cada burbuja del chat, cuando se va a ver.
 pub mod vistas_perezosas;
+/// Las ventanitas de voz hechas para escritorio: sitio, teclas, posponer.
+pub mod voz_de_escritorio;
 /// Los widgets del movil en el PC: «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 pub mod widgets;
 
