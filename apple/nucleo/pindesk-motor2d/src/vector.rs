@@ -94,9 +94,99 @@ pub fn distancia_a_segmento(p: Punto2, a: Punto2, b: Punto2) -> f32 {
     p.distancia(a.sumar(ab.escalar(t)))
 }
 
+/// `distancia_a_segmento(p, a, b) <= umbral` **sin raiz** (Android
+/// 2fe381f8, matematica de los algoritmos).
+///
+/// Para saber si una distancia no pasa de un umbral basta comparar sus
+/// cuadrados. El picado, la goma y la bolita lo preguntan en cada tramo de
+/// cada trazo bajo el raton. Las cuentas son las de
+/// [`distancia_a_segmento`] hasta el vector que va al punto mas cercano, asi
+/// que su cuadrado es el mismo numero; solo cambia como se compara, y en el
+/// borde se hace la cuenta de siempre (ver [`cerca_de`]). Responde
+/// exactamente lo mismo.
+pub fn cerca_del_segmento(p: Punto2, a: Punto2, b: Punto2, umbral: f32) -> bool {
+    let ab = b.restar(a);
+    let largo2 = ab.producto(ab);
+    if largo2 <= f32::EPSILON {
+        return cerca_de(p.restar(a), umbral);
+    }
+    let t = (p.restar(a).producto(ab) / largo2).clamp(0.0, 1.0);
+    cerca_de(p.restar(a.sumar(ab.escalar(t))), umbral)
+}
+
+/// `d.longitud() <= u` comparando cuadrados. Con coma flotante los dos lados
+/// pueden diferir en el ultimo bit, asi que **solo se decide por los
+/// cuadrados lejos del borde**: si `d²` cae cerca de `u²`, o algo no es un
+/// numero normal (umbral negativo o diminuto, infinitos, NaN), se hace la
+/// cuenta de siempre, con raiz.
+pub fn cerca_de(d: Punto2, u: f32) -> bool {
+    let d2 = d.producto(d);
+    let u2 = u * u;
+    // u > 1e-18: u² es un numero normal (los subnormales pierden precision);
+    // y nada de infinitos ni NaN.
+    if u > 1e-18 && u2 < f32::MAX && d2 < f32::MAX {
+        if d2 < u2 * (1.0 - MARGEN_DEL_BORDE) {
+            return true;
+        }
+        if d2 > u2 * (1.0 + MARGEN_DEL_BORDE) {
+            return false;
+        }
+    }
+    d2.sqrt() <= u
+}
+
+/// Lo que se aparta del borde para fiarse de los cuadrados: muy por encima
+/// del error de redondeo de `f32` (unos 6e-8).
+const MARGEN_DEL_BORDE: f32 = 1e-4;
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Android 2fe381f8: `cerca_del_segmento` responde lo mismo que
+    /// `distancia_a_segmento(..) <= umbral`. Puntos y umbrales al azar
+    /// (semilla fija), muchos justo en el borde, y los raros: segmentos de
+    /// un punto, umbrales negativos, cero, diminutos, infinitos y NaN.
+    #[test]
+    fn cerca_del_segmento_da_lo_mismo_que_la_distancia_con_raiz() {
+        let mut semilla = 42u64;
+        let mut azar = || {
+            semilla = semilla
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((semilla >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+        };
+        let raros = [
+            0.0,
+            -1.0,
+            1e-20,
+            1e-30,
+            f32::INFINITY,
+            f32::NAN,
+            f32::MAX,
+            1e19,
+        ];
+        for vuelta in 0..200_000 {
+            let escala = [1.0, 1000.0, 1e-3, 1e6][vuelta % 4];
+            let mut q = || Punto2::nuevo(azar() * escala, azar() * escala);
+            let (p, a) = (q(), q());
+            let b = if vuelta % 7 == 0 { a } else { q() };
+            let d = distancia_a_segmento(p, a, b);
+            let umbral = match vuelta % 5 {
+                // Justo en el borde, y un bit a cada lado.
+                0 => d,
+                1 => f32::from_bits(d.to_bits().wrapping_add(1)),
+                2 => f32::from_bits(d.to_bits().saturating_sub(1)),
+                3 => raros[(vuelta / 5) % raros.len()],
+                _ => azar().abs() * escala * 2.0,
+            };
+            assert_eq!(
+                cerca_del_segmento(p, a, b, umbral),
+                d <= umbral,
+                "{p:?} {a:?} {b:?} {umbral}"
+            );
+        }
+    }
 
     #[test]
     fn el_perpendicular_forma_angulo_recto() {

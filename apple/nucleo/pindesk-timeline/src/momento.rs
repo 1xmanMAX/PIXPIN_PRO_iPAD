@@ -49,6 +49,16 @@ pub struct Momento {
     /// «Hoy» lo ensena todo; «Momentos», solo lo que lleva esto.
     #[serde(default, rename = "enMomentos", skip_serializing_if = "no")]
     pub en_momentos: bool,
+    /// El estado de animo apuntado con su modo de la barra (Android
+    /// `8ca28c4c`): su clave (`entrada::ANIMOS`). El titulo lleva ya su
+    /// emoticono y su nombre, asi que un lector que no lo conozca lo ensena
+    /// igual.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animo: Option<String>,
+    /// El nombre del video de la camara (Android `8ca28c4c`, «video
+    /// ligero»), en la carpeta de medios.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<String>,
 }
 
 fn no(v: &bool) -> bool {
@@ -74,6 +84,8 @@ impl Momento {
             leccion: None,
             leccion_previa: None,
             en_momentos: false,
+            animo: None,
+            video: None,
         }
     }
 
@@ -99,6 +111,7 @@ impl Momento {
             && self.descripcion.trim().is_empty()
             && self.fotos.is_empty()
             && self.audio.is_none()
+            && self.video.is_none()
     }
 }
 
@@ -121,6 +134,8 @@ mod pruebas {
         m.dicho = Some("con esto paso titulo".into());
         m.leccion = Some("lec-1".into());
         m.leccion_previa = Some("lec-0".into());
+        m.animo = Some("feliz".into());
+        m.video = Some("tl-1-0.mp4".into());
         assert_eq!(Momento::de_linea(&m.a_linea()), Some(m));
     }
 
@@ -134,6 +149,7 @@ mod pruebas {
         assert!(!l.contains("duracionMs"));
         assert!(!l.contains("leccion"));
         assert!(!l.contains("leccionPrevia"));
+        assert!(!l.contains("animo") && !l.contains("video"));
     }
 
     #[test]

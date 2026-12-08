@@ -558,7 +558,7 @@ pub fn normal(s: &str) -> String {
 
 /// Lo que separa palabras: espacios y signos (no las marcas de las vocales
 /// del hindi, que van pegadas a su letra).
-fn separa(c: char) -> bool {
+pub(crate) fn separa(c: char) -> bool {
     c.is_whitespace()
         || c.is_ascii_punctuation()
         || matches!(

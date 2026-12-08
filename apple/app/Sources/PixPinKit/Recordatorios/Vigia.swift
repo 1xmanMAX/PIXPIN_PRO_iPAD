@@ -62,13 +62,25 @@ struct RecordatorioPuesto: Equatable, Sendable {
     /// Si suena como una llamada (una nota de voz con hora, una clase del
     /// horario): su notificacion lleva el timbre.
     var llamada = false
+    /// **Como avisa** una tarea (Windows ad70080e, Mac 426659a): 1 tarjeta,
+    /// 2 llamada, 3 escalonado (tarjetas antes y llamada a la hora); 0, no
+    /// es tarea.
+    let nivel: UInt8
+    /// La fuerza de un aviso previo del nivel 3 (1 a 4); 0, el de la hora.
+    let intensidad: UInt8
+
+    /// Si es un aviso previo del nivel 3 (`tarea-aviso:…`): no le quita la
+    /// hora a la tarea al sonar.
+    var esPrevio: Bool { id.hasPrefix("tarea-aviso:") }
 
     /// Unico entre todos los chats: el id de un mensaje solo es unico en el
     /// suyo. Es tambien el id de su notificacion.
     var clave: String { AvisosRecordatorio.identificador(chat: chat, id: id) }
 
     init(chat: String, nombreChat: String = "", id: String, cuando: Date, texto: String,
-         tarea: TareaRecordada? = nil) {
+         tarea: TareaRecordada? = nil, nivel: UInt8 = 0, intensidad: UInt8 = 0) {
+        self.nivel = nivel
+        self.intensidad = intensidad
         self.chat = chat
         self.nombreChat = nombreChat
         self.id = id
@@ -84,7 +96,7 @@ struct RecordatorioPuesto: Equatable, Sendable {
             ? fechaDe(ms: r.cuandoUtcMs)
             : fechaDeLocales(r.cuandoUtcMs + desfaseHoy)
         self.init(chat: r.chat, nombreChat: r.nombreChat, id: r.id, cuando: cuando,
-                  texto: r.texto, tarea: r.tarea)
+                  texto: r.texto, tarea: r.tarea, nivel: r.nivel, intensidad: r.intensidad)
     }
 }
 
@@ -378,8 +390,19 @@ public final class Recordatorios {
             sonarHorario(r)
             return
         }
-        olvidar(r.chat, r.id, tarea: r.tarea != nil)
+        if !r.esPrevio {
+            olvidar(r.chat, r.id, tarea: r.tarea != nil)
+        }
         guard hechos.insert(Self.marca(r.clave, milisegundos(r.cuando))).inserted else { return }
+        // **Nivel 2 o 3** (Windows ad70080e): a la hora, la llamada de
+        // siempre con la tarea; «Volver a llamar en…» le pone otra hora.
+        if let tarea = r.tarea, r.nivel >= 2, !r.esPrevio, let nucleo, Llamada.aunSuena(r.cuando, ahora: Date()) {
+            let l = LlamadaSecreta(audio: "", nombre: r.texto, chat: r.chat, mensaje: r.id)
+            let detalle = Lengua.t("aviso-detalle-llamada", ["lista": r.nombreChat])
+            Llamada.sonar(l, nucleo: nucleo, detalle: detalle,
+                          texto: Lengua.t("aviso-recuerda", ["tarea": r.texto]), tarea: tarea)
+            return
+        }
         // **Una nota de voz con hora es una llamada secreta**: suena como
         // una llamada. Lo que vencio hace rato con la app cerrada sale como
         // el aviso de siempre.
@@ -464,6 +487,9 @@ public final class Recordatorios {
                     }
                 }
             }
+        case .posponer where id.hasPrefix("tarea-aviso:"):
+            // Un aviso previo no mueve la hora de la tarea: ya avisara a su hora.
+            return
         case .posponer:
             let cuando = Date().addingTimeInterval(TimeInterval(CentroAvisos.posponerMinutos * 60))
             if horario {
@@ -514,6 +540,23 @@ public final class Recordatorios {
         }
     }
 
+    /// **Lo que va a sonar** (la campana de Tareas, Windows a0d35a83): lo
+    /// pendiente de la agenda sin los avisos previos ni el horario, del mas
+    /// proximo al mas lejano.
+    func proximos(ahora: Date = Date()) -> [RecordatorioPuesto] {
+        agenda.pendientes.filter { $0.cuando > ahora && !$0.esPrevio && $0.chat != Self.chatHorario }
+    }
+
+    /// «Quitar el recordatorio» desde la campana: fuera la hora del
+    /// cuaderno, de la agenda y del centro de notificaciones.
+    func quitar(_ r: RecordatorioPuesto) {
+        agenda.cancelar(r.clave)
+        CentroAvisos.compartido.quitar([r.clave])
+        enElSistema.remove(r.clave)
+        olvidar(r.chat, r.id, tarea: r.tarea != nil)
+        armar()
+    }
+
     /// Lo que se cambio en un cuaderno, a quien escucha (la sincronizacion,
     /// el chat, la ventana de Tareas).
     static func avisarCambio(chat: String, tarea: Bool) {
@@ -545,6 +588,9 @@ public final class Recordatorios {
             return
         }
         switch accion {
+        case .posponer where id.hasPrefix("tarea-aviso:"):
+            // Un aviso previo no mueve la hora de la tarea: ya avisara a su hora.
+            return
         case .posponer:
             let cuando = Date().addingTimeInterval(TimeInterval(CentroAvisos.posponerMinutos * 60))
             Task.detached(priority: .userInitiated) {

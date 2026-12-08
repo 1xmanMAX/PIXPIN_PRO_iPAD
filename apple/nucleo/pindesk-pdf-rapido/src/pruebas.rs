@@ -830,3 +830,114 @@ fn uno_con_solo_contrasena_de_propietario_se_lee_como_uno_plano() {
     assert_eq!(u.dibujar_hoja(0, 300).err(), Some(dibujo::NoDibuja::Clave));
     cerrar_todos();
 }
+
+// ---------------------------------------------------------------------------
+// Las teselas (Android `bbbecf36`, `TeselasEnPantallaTest`)
+
+#[test]
+fn las_teselas_caen_justo_donde_la_hoja_y_las_pintan_los_hilos() {
+    use teselas::{Clave, LADO, Pintores};
+    let _f = en_fila();
+    cerrar_todos();
+    dibujo::fijar_politica(dibujo::Politica::default);
+    let d = carpeta("teselas");
+    // Una hoja de 200x100 puntos: medio rojo a la izquierda y un punto azul
+    // de 1 punto arriba a la derecha.
+    let f = dibujo_en(
+        &d,
+        "teselas.pdf",
+        "1 0 0 rg 0 0 100 100 re f 0 0 1 rg 199 99 1 1 re f",
+    );
+    let doc = abierto(&f).unwrap();
+    assert_eq!(doc.proporcion(0), Some(0.5));
+    // Referencia de 400 px y nivel 2 (x2): la hoja mide 800x400 px, 4x2
+    // teselas de 256.
+    assert_eq!(teselas::rejilla(400.0, 200.0, 2), (4, 2));
+    let clave = |x, y| Clave {
+        hoja: 0,
+        nivel: 2,
+        x,
+        y,
+        ancho: 400,
+    };
+    // El punto azul: pixeles 796..800 x 0..4 de la hoja, en la tesela (3, 0)
+    // de 768 a 1024: sus pixeles 28..32, exactos.
+    let t = doc.pintar_tesela(&clave(3, 0), None).unwrap();
+    assert_eq!((t.ancho, t.alto), (LADO, LADO));
+    assert!(cerca(px(&t, 30, 2), 0, 0, 255), "{:?}", px(&t, 30, 2));
+    assert!(cerca(px(&t, 26, 2), 255, 255, 255), "{:?}", px(&t, 26, 2));
+    assert!(cerca(px(&t, 30, 6), 255, 255, 255), "{:?}", px(&t, 30, 6));
+    // Fuera de la hoja, papel.
+    assert!(cerca(px(&t, 100, 100), 255, 255, 255));
+    // Lo mismo que el trozo de la hoja de antes, pixel a pixel en lo rojo y
+    // en su borde (400 px de la hoja, en la tesela (1, 0)).
+    let t = doc.pintar_tesela(&clave(1, 0), None).unwrap();
+    assert!(cerca(px(&t, 400 - 256 - 2, 50), 255, 0, 0));
+    assert!(cerca(px(&t, 400 - 256 + 1, 50), 255, 255, 255));
+    // Cancelada antes de empezar: nada.
+    let ya = std::sync::atomic::AtomicBool::new(true);
+    assert_eq!(
+        doc.pintar_tesela(&clave(0, 0), Some(&ya)).err(),
+        Some(dibujo::NoDibuja::Cancelado)
+    );
+    // Casos negativos: un nivel que no hay y una hoja que no hay.
+    assert!(
+        doc.pintar_tesela(
+            &Clave {
+                nivel: 99,
+                ..clave(0, 0)
+            },
+            None
+        )
+        .is_err()
+    );
+    assert!(
+        doc.pintar_tesela(
+            &Clave {
+                hoja: 4,
+                ..clave(0, 0)
+            },
+            None
+        )
+        .is_err()
+    );
+
+    // **Los hilos**: el plan entero llega, cada una una vez.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ruta = f.clone();
+    let p = Pintores::nuevo(
+        2,
+        || {},
+        move |k, c| abierto(&ruta).map(|d| d.pintar_tesela(k, Some(c))),
+        move |k, r| {
+            let _ = tx.send((k, r));
+        },
+    );
+    assert_eq!(p.hilos(), 2);
+    let plan: Vec<Clave> = (0..2)
+        .flat_map(|y| (0..4).map(move |x| clave(x, y)))
+        .collect();
+    p.pedir(&plan, |_| false);
+    let mut llegadas = Vec::new();
+    while llegadas.len() < plan.len() {
+        let (k, r) = rx
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("llegan todas");
+        assert!(r.is_ok(), "{k:?}: {:?}", r.err());
+        llegadas.push(k);
+    }
+    llegadas.sort();
+    let mut esperadas = plan.clone();
+    esperadas.sort();
+    assert_eq!(llegadas, esperadas);
+    // Lo ya guardado no se vuelve a pedir.
+    p.pedir(&plan, |_| true);
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_millis(300))
+            .is_err()
+    );
+    let (pedidas, _, planes, quedan) = p.medidas();
+    assert_eq!((pedidas, planes, quedan), (8, 2, 0));
+    drop(p);
+    cerrar_todos();
+}

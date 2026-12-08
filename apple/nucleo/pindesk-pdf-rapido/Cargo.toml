@@ -16,3 +16,11 @@ license.workspace = true
 # librerias/SINCRONIA.md), sin el puente JNI. Sus dependencias ya estan en el
 # arbol (miniz_oxide, aes, md-5, sha2, memchr, rayon) menos memmap2.
 lector-pdf = { path = "../../librerias/lector-pdf", default-features = false, features = ["paralelo"] }
+# El regulador y lo aprendido de los niveles de optimizacion (`niveles`,
+# Android `2becaa6d`): los mismos de los planos. Portable, sin dependencias.
+pindesk-geom = { path = "../pindesk-geom" }
+
+[dev-dependencies]
+# Las pruebas de «Tomar del PDF»: el SVG que sale, leido y pintado como la
+# figura vectorial de «Mias», y guardado en su libreria.
+pindesk-motor2d = { path = "../pindesk-motor2d" }

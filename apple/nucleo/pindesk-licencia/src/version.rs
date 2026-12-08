@@ -261,6 +261,15 @@ pub fn de_github(lista: &Value, actual: &str, publicas: bool) -> Option<Nueva> {
         })
 }
 
+/// **Lo que queda tras preguntar** (Android `073fbc68`, 7-dic-2026): `None`
+/// si nadie contesto (sin red, el servidor caido y GitHub sin contestar), y
+/// entonces se queda la version nueva **ya vista** (`antes`): abrir PinDesk
+/// sin conexion no esconde una actualizacion que ya se conocia. Si alguien
+/// contesto, manda lo que dijo (tambien «no hay ninguna»).
+pub fn tras_mirar(antes: Option<Nueva>, contestado: Option<Option<Nueva>>) -> Option<Nueva> {
+    contestado.unwrap_or(antes)
+}
+
 /// Un texto entre comillas simples de PowerShell (`'` se escribe `''`).
 fn ps(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
@@ -603,5 +612,29 @@ mod pruebas {
         d.as_object_mut().unwrap().remove("windows");
         assert!(desde(&d, "0.0.1").is_none());
         assert!(desde(&json!({"sin": true}), "0.0.1").is_none());
+    }
+
+    #[test]
+    fn sin_red_se_queda_la_version_nueva_ya_vista() {
+        let nueva = |v: &str| Nueva {
+            version: v.into(),
+            url: format!("https://example.com/PinDesk-{v}.zip"),
+            sha256: "0".repeat(64),
+            tamano: None,
+            notas: String::new(),
+            obligatoria: false,
+        };
+        let vista = nueva("0.30.0");
+        // Nadie contesto: la de antes sigue.
+        assert_eq!(tras_mirar(Some(vista.clone()), None), Some(vista.clone()));
+        assert_eq!(tras_mirar(None, None), None);
+        // Contesto y no hay ninguna: se quita.
+        assert_eq!(tras_mirar(Some(vista.clone()), Some(None)), None);
+        // Contesto con otra: la nueva.
+        let otra = nueva("0.31.0");
+        assert_eq!(
+            tras_mirar(Some(vista), Some(Some(otra.clone()))),
+            Some(otra)
+        );
     }
 }

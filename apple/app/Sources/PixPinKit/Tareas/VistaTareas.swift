@@ -59,6 +59,8 @@ public struct VistaTareas: View {
     @State private var resaltada: String?
     /// El horario como texto (`horario.md`).
     @State private var horarioComoTexto = false
+    /// La campana de lo que va a sonar.
+    @State private var campana = false
     /// La lista abierta desde el chat: lo apuntado va a ella (Windows
     /// `apuntar_en`, Mac b897291), hasta que se elija otro destino.
     @State private var apuntarEn: ListaTareas?
@@ -328,6 +330,9 @@ public struct VistaTareas: View {
                 BotonCabecera(icono: "pencil", rotulo: compacta ? "" : "Como texto",
                               ayuda: "Editar el horario como texto") { horarioComoTexto = true }
             } else {
+                // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
+                BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
+                    .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
                 BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer (⌘R)") { Task { await modelo.cargar() } }
                     .keyboardShortcut("r")
             }
@@ -363,6 +368,9 @@ public struct VistaTareas: View {
                 }
                 .accessibilityLabel(Lengua.t("v2menus-mas"))
             } else {
+                // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
+                BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
+                    .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
                 BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer (⌘R)") { Task { await modelo.cargar() } }
                     .keyboardShortcut("r")
             }
@@ -476,6 +484,19 @@ public struct VistaTareas: View {
         AccionesTarea(
             marcar: { h in Task { await modelo.marcar(t, hecha: h) } },
             recordar: { c in Task { await modelo.recordar(t, en: c) } },
+            nivel: { n in Task { await modelo.ponerNivel(t, n) } },
+            subtarea: { s, a in
+                let y = TareaConLista(lista: t.lista, tarea: s)
+                Task {
+                    switch a {
+                    case let .marcar(h): await modelo.marcar(y, hecha: h)
+                    case let .anadir(texto): await modelo.anadirSubtarea(y, texto)
+                    case .subir: await modelo.moverSubtarea(y, arriba: true)
+                    case .bajar: await modelo.moverSubtarea(y, arriba: false)
+                    case .quitar: await modelo.borrar(y)
+                    }
+                }
+            },
             elegirHora: { fechando = t },
             corregir: { corrigiendo = t },
             urgencia: { u in Task { await modelo.editar(t, a: ModeloTareas.conUrgencia(t.tarea.texto, u)) } },
@@ -614,11 +635,36 @@ struct CabeceraLista: View {
     }
 }
 
+/// Lo que se hace con una subtarea desde la fila de su tarea
+/// (Windows a0d35a83, Mac 130eea2).
+enum AccionSubtarea {
+    case marcar(Bool)
+    case anadir(String)
+    case subir, bajar, quitar
+}
+
+extension ListaTareas {
+    /// **Las subtareas de `t`**: las que la siguen con mas nivel.
+    func subtareas(de t: Tarea) -> [Tarea] {
+        guard let i = tareas.firstIndex(where: { $0.indice == t.indice }) else { return [] }
+        var v: [Tarea] = []
+        for s in tareas[(i + 1)...] {
+            if s.nivel <= t.nivel { break }
+            v.append(s)
+        }
+        return v
+    }
+}
+
 /// Lo que se puede hacer con una tarea desde su fila o su tarjeta.
 struct AccionesTarea {
     var marcar: (Bool) -> Void = { _ in }
     /// Poner la hora de recordarla (`nil` la quita).
     var recordar: (Date?) -> Void = { _ in }
+    /// Como avisa a su hora (1 tarjeta, 2 llamada, 3 escalonado).
+    var nivel: (UInt8) -> Void = { _ in }
+    /// Lo de sus subtareas (marcar, anadir dentro, subir, bajar, quitar).
+    var subtarea: (Tarea, AccionSubtarea) -> Void = { _, _ in }
     /// Elegir la fecha y la hora a mano.
     var elegirHora: () -> Void = {}
     var corregir: () -> Void = {}
@@ -640,8 +686,69 @@ struct FilaTarea: View {
     let conLista: Bool
     var listas: [ListaTareas] = []
     var acciones = AccionesTarea()
+    /// La subtarea que se esta escribiendo: dentro de cual (su indice).
+    @State private var anadiendoEn: UInt32?
+    @State private var nuevaSub = ""
+    @FocusState private var focoSub: Bool
 
     private var marcas: MarcasTarea { marcasDeTarea(texto: t.tarea.texto, desfaseMs: desfaseLocalMs()) }
+
+    private var subtareas: [Tarea] { t.lista.subtareas(de: t.tarea) }
+
+    /// **Sus subtareas** con su sangria, casilla y menu; y la caja para
+    /// anadir una cuando se pide (Windows a0d35a83, Mac 130eea2).
+    @ViewBuilder private var vistaSubtareas: some View {
+        ForEach(subtareas, id: \.indice) { s in
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Button { acciones.subtarea(s, .marcar(!s.hecha)) } label: {
+                        Image(systemName: s.hecha ? "checkmark.square.fill" : "square")
+                            .foregroundStyle(s.hecha ? Paleta.v2.verde : Paleta.v2.gris)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Text(marcasDeTarea(texto: s.texto, desfaseMs: desfaseLocalMs()).vista)
+                        .font(.system(size: 14))
+                        .strikethrough(s.hecha)
+                        .foregroundStyle(s.hecha ? Paleta.v2.gris : Paleta.v2.texto)
+                    if let p = s.progreso {
+                        Text(p).font(.system(size: 11).monospacedDigit()).foregroundStyle(Paleta.v2.gris)
+                    }
+                }
+                .padding(.leading, CGFloat(max(0, Int(s.nivel) - 1)) * 16)
+                .contextMenu {
+                    Button(Lengua.t("tareas-sub-anadir-dentro")) { pedirSubtarea(en: s.indice) }
+                    Button(Lengua.t("tareas-sub-subir")) { acciones.subtarea(s, .subir) }
+                    Button(Lengua.t("tareas-sub-bajar")) { acciones.subtarea(s, .bajar) }
+                    Divider()
+                    Button(Lengua.t("tareas-sub-quitar"), role: .destructive) { acciones.subtarea(s, .quitar) }
+                }
+                if anadiendoEn == s.indice { cajaSubtarea(madre: s) }
+            }
+        }
+        if anadiendoEn == t.tarea.indice { cajaSubtarea(madre: t.tarea) }
+    }
+
+    private func cajaSubtarea(madre: Tarea) -> some View {
+        TextField(Lengua.t("tareas-sub-pista", ["tarea": marcasDeTarea(texto: madre.texto, desfaseMs: desfaseLocalMs()).vista]),
+                  text: $nuevaSub)
+            .textFieldStyle(.roundedBorder)
+            .focused($focoSub)
+            .submitLabel(.done)
+            .onSubmit {
+                let texto = nuevaSub
+                nuevaSub = ""
+                anadiendoEn = nil
+                acciones.subtarea(madre, .anadir(texto))
+            }
+    }
+
+    private func pedirSubtarea(en indice: UInt32) {
+        nuevaSub = ""
+        anadiendoEn = indice
+        DispatchQueue.main.async { focoSub = true }
+    }
 
     var body: some View {
         let m = marcas
@@ -691,6 +798,10 @@ struct FilaTarea: View {
                     Text("\(t.lista.titulo.isEmpty ? "Tareas" : t.lista.titulo) · \(t.lista.guardados ? "Mensajes guardados" : t.lista.nombreChat)")
                         .font(.caption).foregroundStyle(Paleta.v2.gris)
                 }
+                if let p = t.tarea.progreso {
+                    Text(p).font(.caption.monospacedDigit()).foregroundStyle(Paleta.v2.gris)
+                }
+                vistaSubtareas
             }
             Spacer(minLength: 4)
             if !t.tarea.imagenes.isEmpty {
@@ -720,6 +831,9 @@ struct FilaTarea: View {
     @ViewBuilder
     private func menu(_ m: MarcasTarea) -> some View {
         Button { acciones.corregir() } label: { Label("Corregir", systemImage: "pencil") }
+        if !t.tarea.hecha {
+            Button { pedirSubtarea(en: t.tarea.indice) } label: { Label(Lengua.t("tareas-sub-anadir"), systemImage: "text.badge.plus") }
+        }
         Button { acciones.marcar(!t.tarea.hecha) } label: {
             Label(t.tarea.hecha ? "Marcar pendiente" : "Marcar hecha", systemImage: "checkmark.circle")
         }
@@ -749,6 +863,12 @@ struct FilaTarea: View {
         }
         if t.tarea.recuerda != nil {
             Button { acciones.recordar(nil) } label: { Label(Lengua.t("chat-recordatorio-quitar"), systemImage: "alarm.waves.left.and.right") }
+            // Como avisa a su hora (Windows ad70080e, Mac 426659a).
+            Menu {
+                ForEach([UInt8(1), 2, 3], id: \.self) { n in
+                    Button(Lengua.t("mr-tarea-nivel-\(n)")) { acciones.nivel(n) }
+                }
+            } label: { Label(Lengua.t("mr-tarea-como-avisa"), systemImage: "bell.badge") }
         }
         let otras = listas.filter { $0.mensaje != t.lista.mensaje || $0.chat != t.lista.chat }
         if !otras.isEmpty {

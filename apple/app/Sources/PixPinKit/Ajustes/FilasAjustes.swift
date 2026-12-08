@@ -178,9 +178,19 @@ public enum FilasAjustes {
         let cuenta = FilaAjuste(id: "cuenta", seccion: .general, grupo: Lengua.t("ajustes2-g-cuenta"),
                                 titulo: Lengua.t("ajustes2-g-cuenta"), ayuda: Lengua.t("ajustes2-ayuda-cuenta-salir"),
                                 control: .vista { _ in AnyView(SeccionCuenta()) })
+        // Los avisos de las tareas (Windows ad70080e, `[avisos]`).
+        let avisos = FilaAjuste(id: "avisos-tareas", seccion: .general, grupo: Lengua.t("aviso-ajustes-grupo"),
+                                titulo: "", ayuda: Lengua.t("aviso-ajustes-nivel-ayuda"),
+                                control: .vista { m in AnyView(SeccionAvisosDeTareas(nucleo: m.nucleo)) })
+        // Las funciones que uso (Windows 0.25.9, `[funciones_que_uso]`).
+        let funciones = FilaAjuste(id: "funciones-que-uso", seccion: .general, grupo: Lengua.t("fqu-titulo"),
+                                   titulo: "", ayuda: Lengua.t("fqu-desc"),
+                                   control: .vista { m in AnyView(SeccionFuncionesQueUso(nucleo: m.nucleo)) })
         return [
             cuenta,
             filaIdioma(Lengua.t("ajustes-idioma")),
+            funciones,
+            avisos,
             filaPdfAligerar(), filaPdfNivel(), filaEscala(),
             numero(.general, "Galería", "caducidad", "Días hasta borrar",
                    "Pasado el plazo, las capturas de la galería se van a la Papelera, salvo las conservadas.",

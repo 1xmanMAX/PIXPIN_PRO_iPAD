@@ -573,3 +573,177 @@ fn rgba_y_vuelta() {
     assert_eq!(Mapa::de_rgba(2, 1, &b).unwrap(), m);
     assert!(Mapa::de_rgba(3, 1, &b).is_none());
 }
+
+// ------------------------------------------------ La figura vectorial (TomarDelPdfTest)
+
+use super::vectorial;
+
+/// El SVG a mano de `laFiguraVectorialSePintaNitidaA8AumentosSinLaSo`.
+const SVG_A_MANO: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" data-pindesk=\"tomar-1\" viewBox=\"0 0 10 10\" width=\"10pt\" height=\"10pt\"><path d=\"M2 2L8 2L8 8L2 8Z\" fill=\"#000000\"/><path d=\"M1 9.5L9 9.5\" stroke=\"#000000\" stroke-width=\"0.25\" fill=\"none\"/></svg>";
+
+fn sin_imagenes(_: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    None
+}
+
+fn alfa_en(px: &[u8], ancho: u32, x: u32, y: u32) -> u8 {
+    px[((y * ancho + x) * 4 + 3) as usize]
+}
+
+#[test]
+fn la_figura_vectorial_se_pinta_nitida_a_8_aumentos() {
+    let d = vectorial::leer(SVG_A_MANO).expect("se lee");
+    assert!(d.propio);
+    assert_eq!((d.ancho, d.alto), (10.0, 10.0));
+    assert_eq!(d.piezas.len(), 2);
+    let (w, h, px) = vectorial::rasterizar(&d, 80, &sin_imagenes).unwrap();
+    assert_eq!((w, h), (80, 80));
+    // El borde del cuadro cae justo en su pixel: nada a medias.
+    assert_eq!(alfa_en(&px, w, 15, 40), 0);
+    assert_eq!(alfa_en(&px, w, 16, 40), 255);
+    assert_eq!(alfa_en(&px, w, 63, 40), 255);
+    assert_eq!(alfa_en(&px, w, 64, 40), 0);
+    let a_medias = (0..70)
+        .filter(|y| (25..=230).contains(&alfa_en(&px, w, 40, *y)))
+        .count();
+    assert_eq!(a_medias, 0);
+    // La linea de un cuarto de punto, a 8x: dos pixeles enteros, no una
+    // mancha.
+    let linea: Vec<u32> = (70..80).filter(|y| alfa_en(&px, w, 40, *y) > 230).collect();
+    assert_eq!(linea, [75, 76]);
+    assert_eq!(d.medida_de_diseno(), (40, 40));
+}
+
+#[test]
+fn el_lector_de_svg_entiende_lo_que_escribe_la_libreria_y_nada_mas() {
+    let svg = r##"<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" data-pindesk="tomar-1" width="20pt" height="10pt" viewBox="5 5 20 10">
+<!-- un comentario con <path d="M0 0L1 1"/> dentro -->
+<defs>
+<clipPath id="c0" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" transform="matrix(1 0 0 1 0 0)" d="M5 5L25 5L25 15L5 15Z"/></clipPath>
+<clipPath id="c1" clipPathUnits="userSpaceOnUse" clip-path="url(#c0)"><path d="M5 5h10v10h-10z"/></clipPath>
+</defs>
+<path clip-path="url(#c1)" fill="#ff0000" fill-opacity="0.5" fill-rule="evenodd" transform="matrix(2 0 0 -2 1 30)" d="M1 1L3 1Q4 2 3 3C2 4 1 4 1 3Z"/>
+<path fill="none" stroke="#0000ff" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="bevel" stroke-miterlimit="10" stroke-dasharray="1 2 3" stroke-dashoffset="0.5" d="m5 5 l2 0 h3 v2"/>
+<image preserveAspectRatio="none" width="1" height="1" transform="matrix(4 0 0 -3 6 9)" xlink:href="data:image/png;base64,iVBORw0K" href="data:image/png;base64,iVBORw0K"/>
+<g fill-opacity="0" font-family="sans-serif"><text x="1" y="2" font-size="3">a</text></g>
+</svg>
+"##;
+    assert!(vectorial::es_svg(svg.as_bytes()));
+    assert!(!vectorial::es_svg(b"\x89PNG\r\n"));
+    let d = vectorial::leer(svg).unwrap();
+    assert_eq!((d.x0, d.y0, d.ancho, d.alto), (5.0, 5.0, 20.0, 10.0));
+    assert_eq!(d.piezas.len(), 3, "el texto invisible no pinta");
+    let vectorial::Pieza::Camino(c) = &d.piezas[0] else {
+        panic!("un camino")
+    };
+    assert_eq!(c.matriz, [2.0, 0.0, 0.0, -2.0, 1.0, 30.0]);
+    assert_eq!(c.relleno, Some([1.0, 0.0, 0.0, 0.5]));
+    assert!(c.par_impar && c.trazo.is_none());
+    assert_eq!(
+        c.trayecto.ops,
+        [
+            vectorial::Paso::M,
+            vectorial::Paso::L,
+            vectorial::Paso::Q,
+            vectorial::Paso::C,
+            vectorial::Paso::Z
+        ]
+    );
+    // Los recortes, de fuera a dentro.
+    let cadena: Vec<&str> = d
+        .cadena_de_recortes(&d.piezas[0])
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(cadena, ["c0", "c1"]);
+    let vectorial::Pieza::Camino(t) = &d.piezas[1] else {
+        panic!("el trazo")
+    };
+    assert!(t.relleno.is_none());
+    assert_eq!(t.trazo, Some([0.0, 0.0, 1.0, 1.0]));
+    assert_eq!(t.extremo, vectorial::Extremo::Redondo);
+    assert_eq!(t.union, vectorial::Union::Bisel);
+    assert_eq!(
+        t.guiones.as_deref(),
+        Some(&[1.0, 2.0, 3.0, 1.0, 2.0, 3.0][..])
+    );
+    // Relativas: m5 5 l2 0 h3 v2 → (5,5) (7,5) (10,5) (10,7).
+    assert_eq!(t.trayecto.nums, [5.0, 5.0, 7.0, 5.0, 10.0, 5.0, 10.0, 7.0]);
+    let vectorial::Pieza::Imagen(i) = &d.piezas[2] else {
+        panic!("la imagen")
+    };
+    assert_eq!(i.datos, [0x89, b'P', b'N', b'G', 0x0D, 0x0A]);
+    assert_eq!((i.ancho, i.alto), (1.0, 1.0));
+    // Lo que no se lee: con DTD, sin medida, roto.
+    assert!(vectorial::leer("<!DOCTYPE svg><svg viewBox=\"0 0 1 1\"/>").is_none());
+    assert!(vectorial::leer("<svg><path d=\"M0 0L1 1\"/></svg>").is_none());
+    assert!(vectorial::leer("<svg viewBox=\"0 0 1 1\"><path d=\"M0 0L1 1").is_none());
+    // Sin viewBox, de su ancho y alto.
+    let s = vectorial::leer("<svg width=\"30pt\" height=\"15px\"/>").unwrap();
+    assert_eq!((s.ancho, s.alto), (30.0, 15.0));
+    assert!(!s.propio);
+}
+
+#[test]
+fn la_imagen_de_dentro_cae_en_su_caja() {
+    // Una imagen de 1x1 roja en el cuadrado unidad, llevada a (2,2)-(6,6)
+    // con la y hacia arriba como la escribe la libreria.
+    let svg = "<svg viewBox=\"0 0 8 8\"><image width=\"1\" height=\"1\" transform=\"matrix(4 0 0 -4 2 6)\" href=\"data:image/png;base64,AAAA\"/></svg>";
+    let d = vectorial::leer(svg).unwrap();
+    let roja = |_: &[u8]| Some((1, 1, vec![255, 0, 0, 255]));
+    let (w, _, px) = vectorial::rasterizar(&d, 80, &roja).unwrap();
+    assert_eq!(alfa_en(&px, w, 40, 40), 255);
+    assert_eq!(px[((40 * w + 40) * 4) as usize], 255);
+    assert_eq!(alfa_en(&px, w, 10, 10), 0);
+    assert_eq!(alfa_en(&px, w, 70, 70), 0);
+}
+
+#[test]
+fn guardar_un_svg_en_mias_no_lo_duplica_y_convive_con_los_png() {
+    let d = carpeta_de_prueba("svg");
+    let (a, nueva) = libreria::guardar_svg(&d, SVG_A_MANO.as_bytes(), 1_790_000_000_000).unwrap();
+    assert!(nueva && a.vectorial());
+    assert_eq!(a.ruta.extension().unwrap(), "svg");
+    let (b, nueva) = libreria::guardar_svg(&d, SVG_A_MANO.as_bytes(), 1_790_000_000_001).unwrap();
+    assert!(!nueva, "el mismo dos veces no se repite");
+    assert_eq!(a.id, b.id);
+    assert!(
+        libreria::guardar_svg(&d, b"<svg/>", 0).is_err(),
+        "sin medida no se pinta"
+    );
+    let png = png_falso(3, 200);
+    let (p, _) = libreria::guardar_png(&d, &png, 1_790_000_000_002).unwrap();
+    assert!(!p.vectorial());
+    assert_eq!(libreria::todas(&d).len(), 2);
+    assert!(libreria::borrar(&d, &a.id));
+    assert_eq!(libreria::todas(&d).len(), 1);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// ------------------------------------------------ CompartirDesdeMiasTest
+
+#[test]
+fn compartir_desde_mias_ofrece_png_primero_y_svg_solo_si_es_vectorial() {
+    use libreria::FormatoAlCompartir as F;
+    assert_eq!(
+        libreria::formatos_para_compartir(true),
+        vec![F::Png, F::Svg, F::Pdf]
+    );
+    assert_eq!(
+        libreria::formatos_para_compartir(false),
+        vec![F::Png, F::Pdf]
+    );
+    assert_eq!(
+        libreria::nombre_para_compartir("k9x2", F::Svg),
+        "PinDesk-k9x2.svg"
+    );
+    assert_eq!(F::Pdf.rotulo(), "PDF");
+}
+
+#[test]
+fn el_png_de_una_vectorial_al_compartir_tiene_2048_de_lado_mayor() {
+    assert_eq!(libreria::ancho_al_compartir(300.0, 100.0), 2048);
+    assert_eq!(libreria::ancho_al_compartir(100.0, 100.0), 2048);
+    assert_eq!(libreria::ancho_al_compartir(100.0, 400.0), 512);
+    assert_eq!(libreria::ancho_al_compartir(0.0, 400.0), 1);
+}

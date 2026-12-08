@@ -278,7 +278,7 @@ impl Default for Estado {
     }
 }
 
-fn candado<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn candado<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -381,13 +381,13 @@ impl Documento {
     }
 
     /// Un fallo del motor en la hoja `i` se recuerda (cancelar, no).
-    fn si_falla(&self, i: usize, e: NoDibuja) {
+    pub(crate) fn si_falla(&self, i: usize, e: NoDibuja) {
         if e == NoDibuja::Fallo {
             self.no_puede(i);
         }
     }
 
-    fn no_puede(&self, i: usize) {
+    pub(crate) fn no_puede(&self, i: usize) {
         let mut s = candado(&self.dibujo.no_puede);
         if s.len() > 4096 {
             s.clear();

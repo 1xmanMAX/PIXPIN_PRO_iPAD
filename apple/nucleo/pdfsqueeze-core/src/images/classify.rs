@@ -32,6 +32,7 @@ pub struct Stats {
 }
 
 pub fn stats(img: &RawImage) -> Stats {
+    let _fase = crate::fases::medir(crate::fases::Fase::Clasificar);
     let npix = (img.width * img.height) as usize;
     let ch = img.channels as usize;
     let stride = (npix / 200_000).max(1); // sample at most ~200k pixels

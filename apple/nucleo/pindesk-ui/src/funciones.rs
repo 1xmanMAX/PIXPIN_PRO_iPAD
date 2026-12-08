@@ -278,6 +278,31 @@ pub fn mover(desde: Option<usize>, paso: Paso, columnas: usize, cuantos: usize) 
 mod pruebas {
     use super::*;
 
+    #[test]
+    fn los_mosaicos_siguen_a_las_funciones_que_uso() {
+        use pindesk_store::funciones_que_uso::{Eleccion, Funcion as F, Preset, mosaico_visible};
+        let visibles = |e: &Eleccion| -> Vec<Funcion> {
+            Funcion::TODAS
+                .into_iter()
+                .filter(|f| mosaico_visible(f.nombre(), e))
+                .collect()
+        };
+        assert_eq!(visibles(&Eleccion::default()).len(), Funcion::TODAS.len());
+        assert_eq!(
+            visibles(&Preset::Tareas.eleccion()),
+            vec![
+                Funcion::Tareas,
+                Funcion::Horario,
+                Funcion::Abrir,
+                Funcion::Color
+            ]
+        );
+        // Sin lienzo se van sus cuatro mosaicos; el color siempre esta.
+        let sin = visibles(&Eleccion::default().con(F::Lienzo, false));
+        assert_eq!(sin.len(), Funcion::TODAS.len() - 4);
+        assert!(sin.contains(&Funcion::Color));
+    }
+
     fn r(x: i32, y: i32, ancho: u32, alto: u32) -> Rect {
         Rect { x, y, ancho, alto }
     }

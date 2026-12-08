@@ -10568,6 +10568,28 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func automatizacionesHistorial()  -> [VueltaAutomatizacion]
     
     /**
+     * Lo de `[avisos]` (los de fabrica si no hay fichero).
+     */
+    func ajustesDeAvisos()  -> AjustesDeAvisos
+    
+    /**
+     * Guarda `[avisos]` sin tocar lo demas del TOML.
+     */
+    func guardarAjustesDeAvisos(nuevos: AjustesDeAvisos) throws 
+    
+    /**
+     * **Como avisa** la tarea `indice` de la lista `lista` (1, 2 o 3): la
+     * elegida o la de serie.
+     */
+    func nivelDeTarea(chat: String, lista: String, indice: UInt32) throws  -> UInt8
+    
+    /**
+     * **Que la tarea avise con `nivel`** (1, 2 o 3). `false` si la tarea ya
+     * no esta o el nivel no vale.
+     */
+    func ponerNivelDeTarea(chat: String, lista: String, indice: UInt32, nivel: UInt8) throws  -> Bool
+    
+    /**
      * **Deja la foto `id` con su lienzo, como el movil**
      * (`lienzo_de_la_foto::asegurar`): lo crea con la foto dentro si no lo
      * tiene, pasa a el lo dibujado aqui antes (`.pixpin2d`) y apunta la
@@ -11116,6 +11138,33 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func volverACopia(chat: String, id: String) throws  -> String
     
     /**
+     * **«Deshacer»**: devuelve lo ultimo borrado. Devuelve el chat en que
+     * volvio algo (para releerlo) o `None`.
+     */
+    func deshacerBorrado() throws  -> String?
+    
+    /**
+     * El aviso se fue sin pulsar «Deshacer».
+     */
+    func olvidarDeshacer() 
+    
+    /**
+     * **Antes de borrar** `ids` del chat (y de soltar las fotos `sueltas`
+     * que se conservan): se apunta como son ahora para poder devolverlos.
+     * `false` si este chat no tiene papelera («Enviados») o no hay nada: no
+     * se ensena «Deshacer».
+     */
+    func prepararDeshacer(chat: String, ids: [String], sueltas: [String]) throws  -> Bool
+    
+    /**
+     * **Al abrir un chat** (`vista::recoger_restos_de_clases`): lo que
+     * dejaron sueltas las clases ya borradas va a la papelera con su clase.
+     * Devuelve cuantos se recogieron; con alguno, queda listo su
+     * «Deshacer».
+     */
+    func recogerRestosDeClases(chat: String) throws  -> UInt32
+    
+    /**
      * **Abre la tinta de la hoja `pagina`** (desde 0) de `documento` para
      * verla y anotarla, en las unidades de la hoja (ver la doc del modulo).
      * `alto`: el de la hoja en esas unidades (`1400 * alto / ancho` de la
@@ -11332,6 +11381,17 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func recordarLienzoPantallaCompleta(si: Bool) throws 
     
     /**
+     * **Crea el chat «Ejemplos» si toca** y devuelve su id para abrirlo
+     * delante: la primera vez en este Mac y recien instalado (sin mas
+     * chats que «Mensajes guardados»; quien ya usaba PinDesk y se
+     * actualiza no se encuentra un chat nuevo). La cuenta es opcional
+     * (Windows 4af61b9c), asi que no hace falta haber entrado. `locale`:
+     * el idioma de la app (`es-ES`, `en_US`…). Trabajo de disco: fuera del
+     * hilo principal.
+     */
+    func crearEjemplos(locale: String)  -> String?
+    
+    /**
      * La caducidad de «Enviados» en días (`None`: nunca).
      */
     func caducidadDeEnviados()  -> UInt32?
@@ -11515,6 +11575,23 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func quitarPaqueteDeFiguras(id: String) throws  -> UInt32
     
     /**
+     * Borra una figura de «Mías» (y, al sincronizar, de los demas).
+     */
+    func borrarFiguraPropia(id: String)  -> Bool
+    
+    /**
+     * **Las figuras de «Mías»**, la ultima primero.
+     */
+    func figurasPropias()  -> [FiguraPropia]
+    
+    /**
+     * **Guarda una figura** desde los bytes de un PNG con transparencia que
+     * ya cabe (tal cual, byte a byte) o desde lo que salio del taller. Si
+     * ya habia una igual, devuelve esa.
+     */
+    func guardarFiguraPropia(png: Data?, imagen: ImagenDelTaller?) throws  -> FiguraPropia
+    
+    /**
      * El lugar en [`fondos_de_la_foto`] del fondo que se propone a un chat
      * (uno fijo por su codigo): un emoji sin fondo elegido se lo lleva.
      */
@@ -11548,6 +11625,17 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * un PNG temporal. Sus medidas son las del recorte.
      */
     func prepararFotoDelChat(origen: String) throws  -> FotoPreparada
+    
+    /**
+     * Lo guardado en `[funciones_que_uso]` (la de fabrica si no hay
+     * fichero o no se lee).
+     */
+    func funcionesQueUso()  -> EleccionFunciones
+    
+    /**
+     * Guarda lo elegido sin tocar lo demas del fichero.
+     */
+    func guardarFuncionesQueUso(eleccion: EleccionFunciones) throws 
     
     /**
      * **Junta las paginas ya pintadas en un lienzo nuevo** del chat: sus
@@ -12647,6 +12735,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func tareas(desfaseMs: Int64) throws  -> [ListaTareas]
     
     /**
+     * **Anade una subtarea** dentro de la tarea `madre` (que decia
+     * `crudo`), al final de las suyas y un nivel mas adentro (hasta 3,
+     * `subtareas::anadir`). `false`: la lista cambio o el texto esta vacio.
+     */
+    func anadirSubtarea(chat: String, lista: String, madre: UInt32, crudo: String, texto: String) throws  -> Bool
+    
+    /**
      * **Borra una tarea** de su lista. `false`: la lista cambio. Para
      * deshacerlo, [`Nucleo::devolver_tarea`] con lo mismo.
      */
@@ -12664,6 +12759,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * borrar).
      */
     func editarTarea(chat: String, lista: String, indice: UInt32, crudo: String, nuevo: String, desfaseMs: Int64) throws  -> Bool
+    
+    /**
+     * **Sube o baja** la tarea `indice` (con sus subtareas) entre sus
+     * hermanas. En el borde no hace nada. `false`: la lista cambio.
+     */
+    func moverSubtarea(chat: String, lista: String, indice: UInt32, crudo: String, arriba: Bool) throws  -> Bool
     
     /**
      * **Pasa una tarea a otra lista** (el Kanban y «Mover a…» de Windows,
@@ -13760,6 +13861,63 @@ open func automatizacionesHistorial() -> [VueltaAutomatizacion]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_nucleo_automatizaciones_historial(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lo de `[avisos]` (los de fabrica si no hay fichero).
+     */
+open func ajustesDeAvisos() -> AjustesDeAvisos  {
+    return try!  FfiConverterTypeAjustesDeAvisos_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_ajustes_de_avisos(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Guarda `[avisos]` sin tocar lo demas del TOML.
+     */
+open func guardarAjustesDeAvisos(nuevos: AjustesDeAvisos)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_guardar_ajustes_de_avisos(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAjustesDeAvisos_lower(nuevos),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **Como avisa** la tarea `indice` de la lista `lista` (1, 2 o 3): la
+     * elegida o la de serie.
+     */
+open func nivelDeTarea(chat: String, lista: String, indice: UInt32)throws  -> UInt8  {
+    return try  FfiConverterUInt8.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_nivel_de_tarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(lista),
+        FfiConverterUInt32.lower(indice),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Que la tarea avise con `nivel`** (1, 2 o 3). `false` si la tarea ya
+     * no esta o el nivel no vale.
+     */
+open func ponerNivelDeTarea(chat: String, lista: String, indice: UInt32, nivel: UInt8)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_poner_nivel_de_tarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(lista),
+        FfiConverterUInt32.lower(indice),
+        FfiConverterUInt8.lower(nivel),uniffiCallStatus
     )
 })
 }
@@ -14986,6 +15144,64 @@ open func volverACopia(chat: String, id: String)throws  -> String  {
 }
     
     /**
+     * **«Deshacer»**: devuelve lo ultimo borrado. Devuelve el chat en que
+     * volvio algo (para releerlo) o `None`.
+     */
+open func deshacerBorrado()throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_deshacer_borrado(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El aviso se fue sin pulsar «Deshacer».
+     */
+open func olvidarDeshacer()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_olvidar_deshacer(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **Antes de borrar** `ids` del chat (y de soltar las fotos `sueltas`
+     * que se conservan): se apunta como son ahora para poder devolverlos.
+     * `false` si este chat no tiene papelera («Enviados») o no hay nada: no
+     * se ensena «Deshacer».
+     */
+open func prepararDeshacer(chat: String, ids: [String], sueltas: [String])throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_preparar_deshacer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterSequenceString.lower(ids),
+        FfiConverterSequenceString.lower(sueltas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Al abrir un chat** (`vista::recoger_restos_de_clases`): lo que
+     * dejaron sueltas las clases ya borradas va a la papelera con su clase.
+     * Devuelve cuantos se recogieron; con alguno, queda listo su
+     * «Deshacer».
+     */
+open func recogerRestosDeClases(chat: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_recoger_restos_de_clases(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Abre la tinta de la hoja `pagina`** (desde 0) de `documento` para
      * verla y anotarla, en las unidades de la hoja (ver la doc del modulo).
      * `alto`: el de la hoja en esas unidades (`1400 * alto / ancho` de la
@@ -15467,6 +15683,25 @@ open func recordarLienzoPantallaCompleta(si: Bool)throws   {try rustCallWithErro
 }
     
     /**
+     * **Crea el chat «Ejemplos» si toca** y devuelve su id para abrirlo
+     * delante: la primera vez en este Mac y recien instalado (sin mas
+     * chats que «Mensajes guardados»; quien ya usaba PinDesk y se
+     * actualiza no se encuentra un chat nuevo). La cuenta es opcional
+     * (Windows 4af61b9c), asi que no hace falta haber entrado. `locale`:
+     * el idioma de la app (`es-ES`, `en_US`…). Trabajo de disco: fuera del
+     * hilo principal.
+     */
+open func crearEjemplos(locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_crear_ejemplos(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * La caducidad de «Enviados» en días (`None`: nunca).
      */
 open func caducidadDeEnviados() -> UInt32?  {
@@ -15885,6 +16120,47 @@ open func quitarPaqueteDeFiguras(id: String)throws  -> UInt32  {
 }
     
     /**
+     * Borra una figura de «Mías» (y, al sincronizar, de los demas).
+     */
+open func borrarFiguraPropia(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_borrar_figura_propia(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Las figuras de «Mías»**, la ultima primero.
+     */
+open func figurasPropias() -> [FiguraPropia]  {
+    return try!  FfiConverterSequenceTypeFiguraPropia.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_figuras_propias(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Guarda una figura** desde los bytes de un PNG con transparencia que
+     * ya cabe (tal cual, byte a byte) o desde lo que salio del taller. Si
+     * ya habia una igual, devuelve esa.
+     */
+open func guardarFiguraPropia(png: Data?, imagen: ImagenDelTaller?)throws  -> FiguraPropia  {
+    return try  FfiConverterTypeFiguraPropia_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_guardar_figura_propia(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionData.lower(png),
+        FfiConverterOptionTypeImagenDelTaller.lower(imagen),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * El lugar en [`fondos_de_la_foto`] del fondo que se propone a un chat
      * (uno fijo por su codigo): un emoji sin fondo elegido se lo lleva.
      */
@@ -15967,6 +16243,31 @@ open func prepararFotoDelChat(origen: String)throws  -> FotoPreparada  {
         FfiConverterString.lower(origen),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Lo guardado en `[funciones_que_uso]` (la de fabrica si no hay
+     * fichero o no se lee).
+     */
+open func funcionesQueUso() -> EleccionFunciones  {
+    return try!  FfiConverterTypeEleccionFunciones_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_funciones_que_uso(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Guarda lo elegido sin tocar lo demas del fichero.
+     */
+open func guardarFuncionesQueUso(eleccion: EleccionFunciones)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_guardar_funciones_que_uso(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeEleccionFunciones_lower(eleccion),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -18426,6 +18727,25 @@ open func tareas(desfaseMs: Int64)throws  -> [ListaTareas]  {
 }
     
     /**
+     * **Anade una subtarea** dentro de la tarea `madre` (que decia
+     * `crudo`), al final de las suyas y un nivel mas adentro (hasta 3,
+     * `subtareas::anadir`). `false`: la lista cambio o el texto esta vacio.
+     */
+open func anadirSubtarea(chat: String, lista: String, madre: UInt32, crudo: String, texto: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_anadir_subtarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(lista),
+        FfiConverterUInt32.lower(madre),
+        FfiConverterString.lower(crudo),
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Borra una tarea** de su lista. `false`: la lista cambio. Para
      * deshacerlo, [`Nucleo::devolver_tarea`] con lo mismo.
      */
@@ -18475,6 +18795,24 @@ open func editarTarea(chat: String, lista: String, indice: UInt32, crudo: String
         FfiConverterString.lower(crudo),
         FfiConverterString.lower(nuevo),
         FfiConverterInt64.lower(desfaseMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Sube o baja** la tarea `indice` (con sus subtareas) entre sus
+     * hermanas. En el borde no hace nada. `false`: la lista cambio.
+     */
+open func moverSubtarea(chat: String, lista: String, indice: UInt32, crudo: String, arriba: Bool)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_mover_subtarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(lista),
+        FfiConverterUInt32.lower(indice),
+        FfiConverterString.lower(crudo),
+        FfiConverterBool.lower(arriba),uniffiCallStatus
     )
 })
 }
@@ -22158,9 +22496,10 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
     func codigosRecientes()  -> [String]
     
     /**
-     * Las categorias a un toque: las de hace poco y las de las reglas.
+     * **Las categorias a un clic** (`Formulario::codigos_sugeridos`): las
+     * usadas hace poco y las de las reglas, por lo ya escrito.
      */
-    func codigosSugeridos(formulario: FormularioReplanteo)  -> [String]
+    func codigosSugeridos(codigo: String)  -> [String]
     
     /**
      * **Las cuentas desde la estacion hasta `nombre`**; `None` sin
@@ -22211,11 +22550,6 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
      * Todos los puntos en PNEZD (lo que importa Civil 3D).
      */
     func exportarPnezd()  -> String
-    
-    /**
-     * Lo que falta para guardar (`None`: se puede); ver [`falta_de`].
-     */
-    func faltaEnFormulario(formulario: FormularioReplanteo)  -> String?
     
     func ficha(nombre: String)  -> FichaReplanteo?
     
@@ -22324,6 +22658,14 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
      * junta. `true` si cambio algo.
      */
     func recargar()  -> Bool
+    
+    /**
+     * **Lo que falta para guardar un punto** (Windows 82a82ba0,
+     * `formulario::Formulario::revisar`, el `MeterPunto` de Android): el
+     * primer campo mal, en el orden nombre, este, norte y cota (en blanco
+     * vale). `None`: se puede guardar.
+     */
+    func revisarPunto(nombre: String, este: String, norte: String, cota: String, id: String?)  -> FaltaDelPunto?
     
     /**
      * El siguiente que falta (el mas cercano al ultimo hecho), o `None`.
@@ -22616,14 +22958,15 @@ open func codigosRecientes() -> [String]  {
 }
     
     /**
-     * Las categorias a un toque: las de hace poco y las de las reglas.
+     * **Las categorias a un clic** (`Formulario::codigos_sugeridos`): las
+     * usadas hace poco y las de las reglas, por lo ya escrito.
      */
-open func codigosSugeridos(formulario: FormularioReplanteo) -> [String]  {
+open func codigosSugeridos(codigo: String) -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_replanteomac_codigos_sugeridos(
             self.uniffiCloneHandle(),
-        FfiConverterTypeFormularioReplanteo_lower(formulario),uniffiCallStatus
+        FfiConverterString.lower(codigo),uniffiCallStatus
     )
 })
 }
@@ -22765,19 +23108,6 @@ open func exportarPnezd() -> String  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_replanteomac_exportar_pnezd(
             self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Lo que falta para guardar (`None`: se puede); ver [`falta_de`].
-     */
-open func faltaEnFormulario(formulario: FormularioReplanteo) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_pixpin_nucleo_fn_method_replanteomac_falta_en_formulario(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFormularioReplanteo_lower(formulario),uniffiCallStatus
     )
 })
 }
@@ -23114,6 +23444,26 @@ open func recargar() -> Bool  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_replanteomac_recargar(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo que falta para guardar un punto** (Windows 82a82ba0,
+     * `formulario::Formulario::revisar`, el `MeterPunto` de Android): el
+     * primer campo mal, en el orden nombre, este, norte y cota (en blanco
+     * vale). `None`: se puede guardar.
+     */
+open func revisarPunto(nombre: String, este: String, norte: String, cota: String, id: String?) -> FaltaDelPunto?  {
+    return try!  FfiConverterOptionTypeFaltaDelPunto.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_replanteomac_revisar_punto(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),
+        FfiConverterString.lower(este),
+        FfiConverterString.lower(norte),
+        FfiConverterString.lower(cota),
+        FfiConverterOptionString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -25738,6 +26088,174 @@ public func FfiConverterTypeAgendaDeReunion_lift(_ buf: RustBuffer) throws -> Ag
 #endif
 public func FfiConverterTypeAgendaDeReunion_lower(_ value: AgendaDeReunion) -> RustBuffer {
     return FfiConverterTypeAgendaDeReunion.lower(value)
+}
+
+
+/**
+ * Lo de `[avisos]` en Ajustes › Tareas.
+ */
+public struct AjustesDeAvisos: Equatable, Hashable {
+    /**
+     * El nivel de las tareas a las que no se les eligio otro (1, 2 o 3).
+     */
+    public var predeterminado: UInt8
+    /**
+     * Los minutos antes de la hora de las tarjetas previas del nivel 3.
+     */
+    public var antelaciones: [UInt32]
+    /**
+     * Que la llamada final del nivel 3 suene aunque haya «No molestar».
+     */
+    public var sonarConNoMolestar: Bool
+    /**
+     * Que la tarjeta suene bajito mientras pide atencion.
+     */
+    public var sonido: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El nivel de las tareas a las que no se les eligio otro (1, 2 o 3).
+         */predeterminado: UInt8, 
+        /**
+         * Los minutos antes de la hora de las tarjetas previas del nivel 3.
+         */antelaciones: [UInt32], 
+        /**
+         * Que la llamada final del nivel 3 suene aunque haya «No molestar».
+         */sonarConNoMolestar: Bool, 
+        /**
+         * Que la tarjeta suene bajito mientras pide atencion.
+         */sonido: Bool) {
+        self.predeterminado = predeterminado
+        self.antelaciones = antelaciones
+        self.sonarConNoMolestar = sonarConNoMolestar
+        self.sonido = sonido
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AjustesDeAvisos: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAjustesDeAvisos: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AjustesDeAvisos {
+        return
+            try AjustesDeAvisos(
+                predeterminado: FfiConverterUInt8.read(from: &buf), 
+                antelaciones: FfiConverterSequenceUInt32.read(from: &buf), 
+                sonarConNoMolestar: FfiConverterBool.read(from: &buf), 
+                sonido: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AjustesDeAvisos, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.predeterminado, into: &buf)
+        FfiConverterSequenceUInt32.write(value.antelaciones, into: &buf)
+        FfiConverterBool.write(value.sonarConNoMolestar, into: &buf)
+        FfiConverterBool.write(value.sonido, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAjustesDeAvisos_lift(_ buf: RustBuffer) throws -> AjustesDeAvisos {
+    return try FfiConverterTypeAjustesDeAvisos.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAjustesDeAvisos_lower(_ value: AjustesDeAvisos) -> RustBuffer {
+    return FfiConverterTypeAjustesDeAvisos.lower(value)
+}
+
+
+/**
+ * **Todo lo elegido en el taller**, combinable (`AjustesDeFigura`).
+ */
+public struct AjustesDelTaller: Equatable, Hashable {
+    public var lazo: [PuntoDelTaller]?
+    /**
+     * El recuadro: x1, y1, x2, y2 en fracciones.
+     */
+    public var recorte: [Double]
+    public var efecto: EfectoDelTaller
+    public var tolerancia: UInt32
+    public var fuerza: UInt32
+    public var trazos: [TrazoDelTaller]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(lazo: [PuntoDelTaller]?, 
+        /**
+         * El recuadro: x1, y1, x2, y2 en fracciones.
+         */recorte: [Double], efecto: EfectoDelTaller, tolerancia: UInt32, fuerza: UInt32, trazos: [TrazoDelTaller]) {
+        self.lazo = lazo
+        self.recorte = recorte
+        self.efecto = efecto
+        self.tolerancia = tolerancia
+        self.fuerza = fuerza
+        self.trazos = trazos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AjustesDelTaller: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAjustesDelTaller: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AjustesDelTaller {
+        return
+            try AjustesDelTaller(
+                lazo: FfiConverterOptionSequenceTypePuntoDelTaller.read(from: &buf), 
+                recorte: FfiConverterSequenceDouble.read(from: &buf), 
+                efecto: FfiConverterTypeEfectoDelTaller.read(from: &buf), 
+                tolerancia: FfiConverterUInt32.read(from: &buf), 
+                fuerza: FfiConverterUInt32.read(from: &buf), 
+                trazos: FfiConverterSequenceTypeTrazoDelTaller.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AjustesDelTaller, into buf: inout [UInt8]) {
+        FfiConverterOptionSequenceTypePuntoDelTaller.write(value.lazo, into: &buf)
+        FfiConverterSequenceDouble.write(value.recorte, into: &buf)
+        FfiConverterTypeEfectoDelTaller.write(value.efecto, into: &buf)
+        FfiConverterUInt32.write(value.tolerancia, into: &buf)
+        FfiConverterUInt32.write(value.fuerza, into: &buf)
+        FfiConverterSequenceTypeTrazoDelTaller.write(value.trazos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAjustesDelTaller_lift(_ buf: RustBuffer) throws -> AjustesDelTaller {
+    return try FfiConverterTypeAjustesDelTaller.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAjustesDelTaller_lower(_ value: AjustesDelTaller) -> RustBuffer {
+    return FfiConverterTypeAjustesDelTaller.lower(value)
 }
 
 
@@ -34936,6 +35454,63 @@ public func FfiConverterTypeEleccion3d_lower(_ value: Eleccion3d) -> RustBuffer 
 
 
 /**
+ * Lo elegido: las funciones apagadas (por id) y la pantalla de inicio.
+ */
+public struct EleccionFunciones: Equatable, Hashable {
+    public var apagadas: [String]
+    public var inicio: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(apagadas: [String], inicio: String) {
+        self.apagadas = apagadas
+        self.inicio = inicio
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EleccionFunciones: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEleccionFunciones: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EleccionFunciones {
+        return
+            try EleccionFunciones(
+                apagadas: FfiConverterSequenceString.read(from: &buf), 
+                inicio: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EleccionFunciones, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.apagadas, into: &buf)
+        FfiConverterString.write(value.inicio, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEleccionFunciones_lift(_ buf: RustBuffer) throws -> EleccionFunciones {
+    return try FfiConverterTypeEleccionFunciones.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEleccionFunciones_lower(_ value: EleccionFunciones) -> RustBuffer {
+    return FfiConverterTypeEleccionFunciones.lower(value)
+}
+
+
+/**
  * **Una duda con opciones** en la burbuja (Windows, 22-oct): la primera
  * opcion es la recomendada.
  */
@@ -38325,6 +38900,67 @@ public func FfiConverterTypeFiguraDeBiblioteca_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeFiguraDeBiblioteca_lower(_ value: FiguraDeBiblioteca) -> RustBuffer {
     return FfiConverterTypeFiguraDeBiblioteca.lower(value)
+}
+
+
+/**
+ * Una figura de «Mías», la ultima primero.
+ */
+public struct FiguraPropia: Equatable, Hashable {
+    public var id: String
+    public var ruta: String
+    public var cuando: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, ruta: String, cuando: Int64) {
+        self.id = id
+        self.ruta = ruta
+        self.cuando = cuando
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FiguraPropia: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFiguraPropia: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FiguraPropia {
+        return
+            try FiguraPropia(
+                id: FfiConverterString.read(from: &buf), 
+                ruta: FfiConverterString.read(from: &buf), 
+                cuando: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FiguraPropia, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.ruta, into: &buf)
+        FfiConverterInt64.write(value.cuando, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFiguraPropia_lift(_ buf: RustBuffer) throws -> FiguraPropia {
+    return try FfiConverterTypeFiguraPropia.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFiguraPropia_lower(_ value: FiguraPropia) -> RustBuffer {
+    return FfiConverterTypeFiguraPropia.lower(value)
 }
 
 
@@ -42224,6 +42860,77 @@ public func FfiConverterTypeImagenDelLienzo_lift(_ buf: RustBuffer) throws -> Im
 #endif
 public func FfiConverterTypeImagenDelLienzo_lower(_ value: ImagenDelLienzo) -> RustBuffer {
     return FfiConverterTypeImagenDelLienzo.lower(value)
+}
+
+
+/**
+ * Una imagen en RGBA (sin premultiplicar) para el taller.
+ */
+public struct ImagenDelTaller: Equatable, Hashable {
+    public var ancho: UInt32
+    public var alto: UInt32
+    public var rgba: Data
+    /**
+     * Si algun pixel no es opaco: ya es una figura (se guarda tal cual).
+     */
+    public var conTransparencia: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ancho: UInt32, alto: UInt32, rgba: Data, 
+        /**
+         * Si algun pixel no es opaco: ya es una figura (se guarda tal cual).
+         */conTransparencia: Bool) {
+        self.ancho = ancho
+        self.alto = alto
+        self.rgba = rgba
+        self.conTransparencia = conTransparencia
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImagenDelTaller: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImagenDelTaller: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImagenDelTaller {
+        return
+            try ImagenDelTaller(
+                ancho: FfiConverterUInt32.read(from: &buf), 
+                alto: FfiConverterUInt32.read(from: &buf), 
+                rgba: FfiConverterData.read(from: &buf), 
+                conTransparencia: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImagenDelTaller, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.ancho, into: &buf)
+        FfiConverterUInt32.write(value.alto, into: &buf)
+        FfiConverterData.write(value.rgba, into: &buf)
+        FfiConverterBool.write(value.conTransparencia, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImagenDelTaller_lift(_ buf: RustBuffer) throws -> ImagenDelTaller {
+    return try FfiConverterTypeImagenDelTaller.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImagenDelTaller_lower(_ value: ImagenDelTaller) -> RustBuffer {
+    return FfiConverterTypeImagenDelTaller.lower(value)
 }
 
 
@@ -47161,6 +47868,64 @@ public func FfiConverterTypeNivel3d_lower(_ value: Nivel3d) -> RustBuffer {
 
 
 /**
+ * **El nivel que dice una frase** («… y llámame», «… y avísame antes»):
+ * el texto sin esa coletilla y el nivel (0 si no dice ninguno).
+ */
+public struct NivelDeLaFrase: Equatable, Hashable {
+    public var texto: String
+    public var nivel: UInt8
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(texto: String, nivel: UInt8) {
+        self.texto = texto
+        self.nivel = nivel
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NivelDeLaFrase: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNivelDeLaFrase: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NivelDeLaFrase {
+        return
+            try NivelDeLaFrase(
+                texto: FfiConverterString.read(from: &buf), 
+                nivel: FfiConverterUInt8.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NivelDeLaFrase, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterUInt8.write(value.nivel, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNivelDeLaFrase_lift(_ buf: RustBuffer) throws -> NivelDeLaFrase {
+    return try FfiConverterTypeNivelDeLaFrase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNivelDeLaFrase_lower(_ value: NivelDeLaFrase) -> RustBuffer {
+    return FfiConverterTypeNivelDeLaFrase.lower(value)
+}
+
+
+/**
  * Lo que no se pudo dibujar, por tipo (para decirlo, no para fallar).
  */
 public struct NoDibujado: Equatable, Hashable {
@@ -51513,6 +52278,63 @@ public func FfiConverterTypePuntoDeReplanteo_lower(_ value: PuntoDeReplanteo) ->
 
 
 /**
+ * Un punto en fracciones de la imagen (0..1).
+ */
+public struct PuntoDelTaller: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PuntoDelTaller: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePuntoDelTaller: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PuntoDelTaller {
+        return
+            try PuntoDelTaller(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PuntoDelTaller, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoDelTaller_lift(_ buf: RustBuffer) throws -> PuntoDelTaller {
+    return try FfiConverterTypePuntoDelTaller.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoDelTaller_lower(_ value: PuntoDelTaller) -> RustBuffer {
+    return FfiConverterTypePuntoDelTaller.lower(value)
+}
+
+
+/**
  * Un punto en la pantalla de la vista 3D, con su palo hasta el suelo.
  */
 public struct PuntoEn3D: Equatable, Hashable {
@@ -52332,6 +53154,17 @@ public struct RecordatorioMac: Equatable, Hashable {
      * Si es de una tarea, cual.
      */
     public var tarea: TareaRecordada?
+    /**
+     * **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
+     * 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
+     * a la hora). 0 lo que no es una tarea.
+     */
+    public var nivel: UInt8
+    /**
+     * Un aviso previo del nivel 3 (`tarea-aviso:…`): su fuerza, de 1 a 4.
+     * Al sonar no le quita la hora a la tarea. 0 en los demas.
+     */
+    public var intensidad: UInt8
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -52350,13 +53183,24 @@ public struct RecordatorioMac: Equatable, Hashable {
          */texto: String, 
         /**
          * Si es de una tarea, cual.
-         */tarea: TareaRecordada?) {
+         */tarea: TareaRecordada?, 
+        /**
+         * **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
+         * 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
+         * a la hora). 0 lo que no es una tarea.
+         */nivel: UInt8 = UInt8(0), 
+        /**
+         * Un aviso previo del nivel 3 (`tarea-aviso:…`): su fuerza, de 1 a 4.
+         * Al sonar no le quita la hora a la tarea. 0 en los demas.
+         */intensidad: UInt8 = UInt8(0)) {
         self.chat = chat
         self.nombreChat = nombreChat
         self.id = id
         self.cuandoUtcMs = cuandoUtcMs
         self.texto = texto
         self.tarea = tarea
+        self.nivel = nivel
+        self.intensidad = intensidad
     }
 
     
@@ -52380,7 +53224,9 @@ public struct FfiConverterTypeRecordatorioMac: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 cuandoUtcMs: FfiConverterInt64.read(from: &buf), 
                 texto: FfiConverterString.read(from: &buf), 
-                tarea: FfiConverterOptionTypeTareaRecordada.read(from: &buf)
+                tarea: FfiConverterOptionTypeTareaRecordada.read(from: &buf), 
+                nivel: FfiConverterUInt8.read(from: &buf), 
+                intensidad: FfiConverterUInt8.read(from: &buf)
         )
     }
 
@@ -52391,6 +53237,8 @@ public struct FfiConverterTypeRecordatorioMac: FfiConverterRustBuffer {
         FfiConverterInt64.write(value.cuandoUtcMs, into: &buf)
         FfiConverterString.write(value.texto, into: &buf)
         FfiConverterOptionTypeTareaRecordada.write(value.tarea, into: &buf)
+        FfiConverterUInt8.write(value.nivel, into: &buf)
+        FfiConverterUInt8.write(value.intensidad, into: &buf)
     }
 }
 
@@ -55486,6 +56334,15 @@ public struct Tarea: Equatable, Hashable {
      * el usuario o aun no se sabe. Solo en memoria.
      */
     public var motivoJev: MotivoJev?
+    /**
+     * **Su nivel** (Windows a0d35a83, el formato del movil): 0 la tarea,
+     * 1 a 3 sus subtareas (dos espacios de sangria por nivel).
+     */
+    public var nivel: UInt8
+    /**
+     * «2/5» de sus subtareas hechas, si tiene (`subtareas::progreso`).
+     */
+    public var progreso: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -55523,7 +56380,14 @@ public struct Tarea: Equatable, Hashable {
          * El porque de esa prioridad (Windows e775e9f), para la pista de su
          * chapita ([`crate::jev::urgencia::pista_de_jev`]). `None` si la marco
          * el usuario o aun no se sabe. Solo en memoria.
-         */motivoJev: MotivoJev? = nil) {
+         */motivoJev: MotivoJev? = nil, 
+        /**
+         * **Su nivel** (Windows a0d35a83, el formato del movil): 0 la tarea,
+         * 1 a 3 sus subtareas (dos espacios de sangria por nivel).
+         */nivel: UInt8 = UInt8(0), 
+        /**
+         * «2/5» de sus subtareas hechas, si tiene (`subtareas::progreso`).
+         */progreso: String? = nil) {
         self.indice = indice
         self.crudo = crudo
         self.texto = texto
@@ -55534,6 +56398,8 @@ public struct Tarea: Equatable, Hashable {
         self.imagenes = imagenes
         self.prioridad = prioridad
         self.motivoJev = motivoJev
+        self.nivel = nivel
+        self.progreso = progreso
     }
 
     
@@ -55561,7 +56427,9 @@ public struct FfiConverterTypeTarea: FfiConverterRustBuffer {
                 dias: FfiConverterOptionUInt32.read(from: &buf), 
                 imagenes: FfiConverterSequenceString.read(from: &buf), 
                 prioridad: FfiConverterOptionString.read(from: &buf), 
-                motivoJev: FfiConverterOptionTypeMotivoJev.read(from: &buf)
+                motivoJev: FfiConverterOptionTypeMotivoJev.read(from: &buf), 
+                nivel: FfiConverterUInt8.read(from: &buf), 
+                progreso: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -55576,6 +56444,8 @@ public struct FfiConverterTypeTarea: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.imagenes, into: &buf)
         FfiConverterOptionString.write(value.prioridad, into: &buf)
         FfiConverterOptionTypeMotivoJev.write(value.motivoJev, into: &buf)
+        FfiConverterUInt8.write(value.nivel, into: &buf)
+        FfiConverterOptionString.write(value.progreso, into: &buf)
     }
 }
 
@@ -57613,6 +58483,73 @@ public func FfiConverterTypeTransicionDiapositiva_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeTransicionDiapositiva_lower(_ value: TransicionDiapositiva) -> RustBuffer {
     return FfiConverterTypeTransicionDiapositiva.lower(value)
+}
+
+
+/**
+ * Un trazo del pincel: borra o devuelve lo que habia.
+ */
+public struct TrazoDelTaller: Equatable, Hashable {
+    public var puntos: [PuntoDelTaller]
+    /**
+     * En fraccion del lado mayor.
+     */
+    public var radio: Double
+    public var restaurar: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(puntos: [PuntoDelTaller], 
+        /**
+         * En fraccion del lado mayor.
+         */radio: Double, restaurar: Bool) {
+        self.puntos = puntos
+        self.radio = radio
+        self.restaurar = restaurar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TrazoDelTaller: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrazoDelTaller: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TrazoDelTaller {
+        return
+            try TrazoDelTaller(
+                puntos: FfiConverterSequenceTypePuntoDelTaller.read(from: &buf), 
+                radio: FfiConverterDouble.read(from: &buf), 
+                restaurar: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TrazoDelTaller, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePuntoDelTaller.write(value.puntos, into: &buf)
+        FfiConverterDouble.write(value.radio, into: &buf)
+        FfiConverterBool.write(value.restaurar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrazoDelTaller_lift(_ buf: RustBuffer) throws -> TrazoDelTaller {
+    return try FfiConverterTypeTrazoDelTaller.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrazoDelTaller_lower(_ value: TrazoDelTaller) -> RustBuffer {
+    return FfiConverterTypeTrazoDelTaller.lower(value)
 }
 
 
@@ -62605,6 +63542,82 @@ public func FfiConverterTypeDondeLlego_lower(_ value: DondeLlego) -> RustBuffer 
 
 
 /**
+ * Lo que se hace a toda la imagen en el taller.
+ */
+
+public enum EfectoDelTaller: Equatable, Hashable {
+    
+    case ninguno
+    case quitarFondo
+    case soloLineas
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension EfectoDelTaller: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEfectoDelTaller: FfiConverterRustBuffer {
+    typealias SwiftType = EfectoDelTaller
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EfectoDelTaller {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ninguno
+        
+        case 2: return .quitarFondo
+        
+        case 3: return .soloLineas
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EfectoDelTaller, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ninguno:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .quitarFondo:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .soloLineas:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEfectoDelTaller_lift(_ buf: RustBuffer) throws -> EfectoDelTaller {
+    return try FfiConverterTypeEfectoDelTaller.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEfectoDelTaller_lower(_ value: EfectoDelTaller) -> RustBuffer {
+    return FfiConverterTypeEfectoDelTaller.lower(value)
+}
+
+
+
+/**
  * Como entra una diapositiva (`pindesk_office::pptx::pase::Efecto`). `dx` y
  * `dy` valen -1, 0 o 1: hacia donde se mueve.
  */
@@ -63648,6 +64661,96 @@ public func FfiConverterTypeExportarTimeline_lift(_ buf: RustBuffer) throws -> E
 #endif
 public func FfiConverterTypeExportarTimeline_lower(_ value: ExportarTimeline) -> RustBuffer {
     return FfiConverterTypeExportarTimeline.lower(value)
+}
+
+
+
+/**
+ * Por que no se puede guardar un punto: el campo que hay que corregir.
+ */
+
+public enum FaltaDelPunto: Equatable, Hashable {
+    
+    case nombre
+    case nombreUsado
+    case este
+    case norte
+    case cota
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FaltaDelPunto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFaltaDelPunto: FfiConverterRustBuffer {
+    typealias SwiftType = FaltaDelPunto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FaltaDelPunto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .nombre
+        
+        case 2: return .nombreUsado
+        
+        case 3: return .este
+        
+        case 4: return .norte
+        
+        case 5: return .cota
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FaltaDelPunto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .nombre:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .nombreUsado:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .este:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .norte:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .cota:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFaltaDelPunto_lift(_ buf: RustBuffer) throws -> FaltaDelPunto {
+    return try FfiConverterTypeFaltaDelPunto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFaltaDelPunto_lower(_ value: FaltaDelPunto) -> RustBuffer {
+    return FfiConverterTypeFaltaDelPunto.lower(value)
 }
 
 
@@ -69872,6 +70975,30 @@ fileprivate struct FfiConverterOptionTypeIconoDiaNoche: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeImagenDelTaller: FfiConverterRustBuffer {
+    typealias SwiftType = ImagenDelTaller?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeImagenDelTaller.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeImagenDelTaller.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeInfoElemento3d: FfiConverterRustBuffer {
     typealias SwiftType = InfoElemento3d?
 
@@ -70904,6 +72031,30 @@ fileprivate struct FfiConverterOptionTypeDondeLlego: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFaltaDelPunto: FfiConverterRustBuffer {
+    typealias SwiftType = FaltaDelPunto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFaltaDelPunto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFaltaDelPunto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFuncionDeLaLista: FfiConverterRustBuffer {
     typealias SwiftType = FuncionDeLaLista?
 
@@ -71112,6 +72263,30 @@ fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypePuntoDelTaller: FfiConverterRustBuffer {
+    typealias SwiftType = [PuntoDelTaller]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypePuntoDelTaller.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypePuntoDelTaller.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -73518,6 +74693,31 @@ fileprivate struct FfiConverterSequenceTypeFiguraDeBiblioteca: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFiguraPropia: FfiConverterRustBuffer {
+    typealias SwiftType = [FiguraPropia]
+
+    public static func write(_ value: [FiguraPropia], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFiguraPropia.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FiguraPropia] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FiguraPropia]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFiguraPropia.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFilaDeClase: FfiConverterRustBuffer {
     typealias SwiftType = [FilaDeClase]
 
@@ -75468,6 +76668,31 @@ fileprivate struct FfiConverterSequenceTypePuntoDeReplanteo: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePuntoDelTaller: FfiConverterRustBuffer {
+    typealias SwiftType = [PuntoDelTaller]
+
+    public static func write(_ value: [PuntoDelTaller], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePuntoDelTaller.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PuntoDelTaller] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PuntoDelTaller]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePuntoDelTaller.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePuntoEn3D: FfiConverterRustBuffer {
     typealias SwiftType = [PuntoEn3D]
 
@@ -76443,6 +77668,31 @@ fileprivate struct FfiConverterSequenceTypeTramoReflujo: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTrazoDelTaller: FfiConverterRustBuffer {
+    typealias SwiftType = [TrazoDelTaller]
+
+    public static func write(_ value: [TrazoDelTaller], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTrazoDelTaller.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TrazoDelTaller] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TrazoDelTaller]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTrazoDelTaller.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTurnoVoz: FfiConverterRustBuffer {
     typealias SwiftType = [TurnoVoz]
 
@@ -77320,6 +78570,14 @@ public func automatizacionHerramientas() -> [HerramientaAutomatizacion]  {
     return try!  FfiConverterSequenceTypeHerramientaAutomatizacion.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_automatizacion_herramientas(uniffiCallStatus
+    )
+})
+}
+public func separarNivelDeAviso(texto: String) -> NivelDeLaFrase  {
+    return try!  FfiConverterTypeNivelDeLaFrase_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_separar_nivel_de_aviso(
+        FfiConverterString.lower(texto),uniffiCallStatus
     )
 })
 }
@@ -79284,6 +80542,42 @@ public func vecinaEnLaFicha(meses: [Int64], cuadricula: Bool, ancho: UInt32, act
 })
 }
 /**
+ * **Una foto para poner sobre la pagina** («Foto», Windows cb9ffa39): un
+ * PNG derecho por su EXIF y con su lado mayor a 2048 px como mucho.
+ */
+public func fotoParaPoner(ruta: String)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_foto_para_poner(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Una imagen para el taller** desde sus bytes (un fichero, el
+ * portapapeles): derecha por su EXIF y reducida a `LADO_MAXIMO`.
+ */
+public func imagenParaElTaller(bytes: Data)throws  -> ImagenDelTaller  {
+    return try  FfiConverterTypeImagenDelTaller_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_imagen_para_el_taller(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Lo que sale del taller** con `ajustes` (sin el margen transparente).
+ */
+public func procesarEnElTaller(original: ImagenDelTaller, ajustes: AjustesDelTaller)throws  -> ImagenDelTaller  {
+    return try  FfiConverterTypeImagenDelTaller_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_procesar_en_el_taller(
+        FfiConverterTypeImagenDelTaller_lower(original),
+        FfiConverterTypeAjustesDelTaller_lower(ajustes),uniffiCallStatus
+    )
+})
+}
+/**
  * Donde pintar la foto entera para que su cuadrado caiga en un circulo de
  * `lado` con su esquina en el cero.
  */
@@ -79519,6 +80813,133 @@ public func rejillaDeFuncionesCon(ancho: UInt32, alto: UInt32, cuantos: UInt32) 
         FfiConverterUInt32.lower(ancho),
         FfiConverterUInt32.lower(alto),
         FfiConverterUInt32.lower(cuantos),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si el mosaico de Funciones `nombre` se ve con lo elegido.
+ */
+public func funcionMosaicoVisible(eleccion: EleccionFunciones, nombre: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_mosaico_visible(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si la funcion `id` se puede apagar (nunca se apagan todas).
+ */
+public func funcionSePuedeApagar(eleccion: EleccionFunciones, id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_se_puede_apagar(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si la funcion `id` se ve (una que no se conoce, si).
+ */
+public func funcionUsada(eleccion: EleccionFunciones, id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funcion_usada(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lo elegido con la funcion `id` encendida o apagada.
+ */
+public func funcionesCon(eleccion: EleccionFunciones, id: String, encendida: Bool) -> EleccionFunciones  {
+    return try!  FfiConverterTypeEleccionFunciones_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_con(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(encendida),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lo elegido entrando por `inicio`.
+ */
+public func funcionesConInicio(eleccion: EleccionFunciones, inicio: String) -> EleccionFunciones  {
+    return try!  FfiConverterTypeEleccionFunciones_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_con_inicio(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),
+        FfiConverterString.lower(inicio),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lo que deja el atajo `preset`; la de fabrica si no se conoce.
+ */
+public func funcionesDePreset(preset: String) -> EleccionFunciones  {
+    return try!  FfiConverterTypeEleccionFunciones_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_de_preset(
+        FfiConverterString.lower(preset),uniffiCallStatus
+    )
+})
+}
+/**
+ * La pantalla por la que se entra de verdad (si la elegida esta apagada,
+ * los chats o Funciones).
+ */
+public func funcionesInicioEfectivo(eleccion: EleccionFunciones) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_inicio_efectivo(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),uniffiCallStatus
+    )
+})
+}
+/**
+ * Las pantallas por las que se puede entrar (`fqu-inicio-<id>`).
+ */
+public func funcionesIniciosPosibles(eleccion: EleccionFunciones) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_inicios_posibles(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),uniffiCallStatus
+    )
+})
+}
+/**
+ * El atajo que coincide con lo elegido, si alguno.
+ */
+public func funcionesPresetActual(eleccion: EleccionFunciones) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_preset_actual(
+        FfiConverterTypeEleccionFunciones_lower(eleccion),uniffiCallStatus
+    )
+})
+}
+/**
+ * Los atajos de un toque (`fqu-preset-<id>`).
+ */
+public func funcionesPresets() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_presets(uniffiCallStatus
+    )
+})
+}
+/**
+ * Los ids de las funciones, en el orden de la pantalla (su titulo es
+ * `fqu-f-<id>` y su detalle `fqu-f-<id>-desc`).
+ */
+public func funcionesTodas() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_funciones_todas(uniffiCallStatus
     )
 })
 }
@@ -80136,6 +81557,23 @@ public func palabrasMagicasDe(guardadas: String?, app: String) -> [String]  {
     uniffi_pixpin_nucleo_fn_func_palabras_magicas_de(
         FfiConverterOptionString.lower(guardadas),
         FfiConverterString.lower(app),uniffiCallStatus
+    )
+})
+}
+/**
+ * **El temporizador de una orden** (Windows 0.25.9): «timer 5m»,
+ * «temporizador 10 min», «pomodoro 25:00» dan su documento ya en marcha
+ * desde `ahora_ms`, y «pomodoro» solo, uno de 25 minutos parado. `None` si
+ * no es eso (la palabra sola, una nota). `guardadas` como en
+ * [`palabra_magica`].
+ */
+public func temporizadorDeLaOrden(texto: String, guardadas: String?, ahoraMs: Int64) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_temporizador_de_la_orden(
+        FfiConverterString.lower(texto),
+        FfiConverterOptionString.lower(guardadas),
+        FfiConverterInt64.lower(ahoraMs),uniffiCallStatus
     )
 })
 }
@@ -82144,6 +83582,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_automatizacion_herramientas() != 54389) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_separar_nivel_de_aviso() != 9731) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_chat_pasa_el_filtro() != 9300) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -82603,6 +84044,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_vecina_en_la_ficha() != 36936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_foto_para_poner() != 6837) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_imagen_para_el_taller() != 50973) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_procesar_en_el_taller() != 50047) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_destino_del_recorte() != 821) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -82655,6 +84105,39 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_rejilla_de_funciones_con() != 3520) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_mosaico_visible() != 6394) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_se_puede_apagar() != 13161) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funcion_usada() != 51044) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_con() != 11066) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_con_inicio() != 7128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_de_preset() != 23283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_inicio_efectivo() != 27593) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_inicios_posibles() != 11574) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_preset_actual() != 45356) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_presets() != 13937) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_funciones_todas() != 50558) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_anchos_para_fusionar() != 21213) {
@@ -82811,6 +84294,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_palabras_magicas_de() != 23745) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_temporizador_de_la_orden() != 58501) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_cajas_de_celdas_marcadas() != 59700) {
@@ -83416,6 +84902,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_automatizaciones_historial() != 57468) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes_de_avisos() != 23173) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_ajustes_de_avisos() != 55332) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_nivel_de_tarea() != 44486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_nivel_de_tarea() != 18853) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_asegurar_lienzo_de_foto() != 21969) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -83650,6 +85148,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_volver_a_copia() != 12484) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_deshacer_borrado() != 40625) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_olvidar_deshacer() != 63206) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_preparar_deshacer() != 32409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_recoger_restos_de_clases() != 22236) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_anotar_hoja() != 37939) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -83746,6 +85256,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_recordar_lienzo_pantalla_completa() != 41973) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_ejemplos() != 42163) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_caducidad_de_enviados() != 28473) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -83827,6 +85340,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_quitar_paquete_de_figuras() != 21759) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_borrar_figura_propia() != 1745) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_figuras_propias() != 22462) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_figura_propia() != 36601) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_fondo_propuesto_del_chat() != 55155) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -83843,6 +85365,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_preparar_foto_del_chat() != 40043) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_funciones_que_uso() != 28133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_funciones_que_uso() != 32823) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_fusionar_paginas() != 41663) {
@@ -84307,6 +85835,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_tareas() != 57407) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_anadir_subtarea() != 64448) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_borrar_tarea() != 50134) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -84314,6 +85845,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_editar_tarea() != 65485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_mover_subtarea() != 12998) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_mover_tarea() != 49904) {
@@ -85489,7 +87023,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_codigos_recientes() != 41117) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_codigos_sugeridos() != 32126) {
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_codigos_sugeridos() != 46298) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_cuentas() != 11120) {
@@ -85529,9 +87063,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_exportar_pnezd() != 23546) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_falta_en_formulario() != 1062) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_ficha() != 24082) {
@@ -85622,6 +87153,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_recargar() != 30640) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_revisar_punto() != 63168) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_siguiente() != 32281) {

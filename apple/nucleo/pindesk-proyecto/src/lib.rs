@@ -45,6 +45,8 @@ pub mod comentarios_de_notas;
 pub mod contenedores;
 pub mod cuaderno;
 pub mod editado_fuera;
+/// El chat «Ejemplos» del primer arranque (Android 0.278).
+pub mod ejemplos;
 pub mod enviados;
 pub mod filtro;
 pub mod fondo;
@@ -60,6 +62,8 @@ pub mod pieza_de_cuaderno;
 pub mod por_su_hora;
 pub mod portapapeles_tabla;
 pub mod presencial;
+pub mod proximos_recordatorios;
+pub mod recordatorio_de_llamada;
 pub mod referencia_de_cuaderno;
 pub mod repetidos;
 pub mod tabla;

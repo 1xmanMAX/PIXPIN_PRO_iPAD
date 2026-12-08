@@ -59,6 +59,11 @@ public struct RaizIPad: View {
                         .keyboardShortcut("1", modifiers: [.command, .shift])
                         .opacity(0)
                         .accessibilityHidden(true)
+                    // ⌃⌥G: buscar en las capturas (Windows 0.25.9, Mac 130eea2).
+                    Button("") { VistaGaleria.buscarCapturas() }
+                        .keyboardShortcut("g", modifiers: [.control, .option])
+                        .opacity(0)
+                        .accessibilityHidden(true)
                 }
         } detail: {
             ColumnaDerecha(almacen: almacen, sincro: entorno.sincro)

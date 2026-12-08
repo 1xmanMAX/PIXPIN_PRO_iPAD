@@ -107,6 +107,15 @@ pub struct Documento {
 }
 
 /// Hasta aquí (bytes) el archivo se lee entero al abrirlo; más grande, se mapea.
+///
+/// **256 KB** (dic-2026, docs/rendimiento.md; antes 8 MB): leer entero un PDF de 5 MB para ver su primera página traía
+/// del disco los 5 MB antes de nada y los dejaba en el montón. Mapeado, abrir lee el índice y el árbol de páginas
+/// (452 KB en el plano del banco) y la primera página solo lo suyo (1,9 MB). Lo leído es caché del sistema, que se
+/// suelta sola con poca memoria. **En Windows sigue en 8 MB**: allí un archivo mapeado no se puede sobrescribir ni
+/// borrar mientras está abierto, y el programa del PC no debe bloquear los PDFs que se están viendo.
+#[cfg(not(windows))]
+pub const LEER_ENTERO: u64 = 256 << 10;
+#[cfg(windows)]
 pub const LEER_ENTERO: u64 = 8 << 20;
 
 impl Documento {

@@ -21,9 +21,15 @@
 //!   y lo ya guardado vale tal cual.
 //!
 //! En el movil se arrastra tras mantener pulsado (el dedo tambien desplaza
-//! la lista); con el raton basta con pulsar y mover unos pixeles. Un boton
-//! «Ocultar lista» / «Lista» junto a las fichas la aparta si estorba para
-//! dibujar marcos debajo.
+//! la lista); con el raton basta con pulsar y mover unos pixeles.
+//!
+//! **Abajo, nada de mas** (Android e91d9387, 5-dic-2026, el usuario:
+//! «quitalos todos: ya se hace desde la lista»): ni «Arrastra para otro» ni
+//! «Ocultar lista», «Quitar el ultimo» o «Borrar». Sin marcos aun, solo la
+//! pista de como poner el primero. **Al final de la fila, el ojito**
+//! ([`Zona::Ojo`]) que ensena y esconde la lista, recordado en toda la
+//! aplicacion ([`crate::listas_del_visor`]): si estorba para dibujar marcos
+//! debajo, se aparta con el.
 //!
 //! Todo va en pixeles de la VENTANA (0,0 en su esquina, `y` hacia abajo),
 //! con `e` los pixeles por pixel logico. Lo usan los visores de documentos
@@ -129,8 +135,8 @@ pub fn orden_al_arrastrar(cuantos: usize, arrastre: Option<(usize, usize)>) -> V
 /// quien pinta, con su letra).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Medidas {
-    /// El boton «Ocultar lista» o «Lista», el que toque.
-    pub alternar: f32,
+    /// La pista del primer marco (solo sin marcos; 0, sin pista).
+    pub pista: f32,
     /// «Marco quitado».
     pub aviso: f32,
     /// «Deshacer».
@@ -144,8 +150,8 @@ pub enum Zona {
     Fila(usize),
     /// La papelera del marco `i`.
     Papelera(usize),
-    /// El boton «Ocultar lista» / «Lista».
-    Alternar,
+    /// El ojito del final de la fila: ensena o esconde la lista.
+    Ojo,
     /// El «Deshacer» del aviso.
     Deshacer,
     /// La ventanita fuera de las filas (el relleno, el aviso): es suya, pero
@@ -173,10 +179,11 @@ pub struct Geometria {
     /// Las fichas de abajo (las de siempre: 28 px, 6 de aire, a 12 del borde
     /// izquierdo y centradas a ~30 del de abajo).
     pub fichas: Vec<Caja>,
-    /// El boton de ocultar o ver la lista, a la derecha de las fichas.
-    pub alternar: Option<Caja>,
-    /// Donde empieza la pista, a la derecha de todo lo anterior.
-    pub x_pista: f32,
+    /// La pista del primer marco (sin marcos aun), donde irian las fichas.
+    pub pista: Option<Caja>,
+    /// El ojito de la lista, fijo al final de la fila: tras las fichas (o
+    /// tras la pista).
+    pub ojo: Option<Caja>,
     /// La ventanita (sin marcos u oculta, no hay).
     pub lista: Option<Caja>,
     /// Las filas que caben, en el sitio en que se ven (sin el arrastre).
@@ -203,9 +210,10 @@ pub fn fichas(n: usize, alto: f32, e: f32) -> Vec<Caja> {
 }
 
 impl Geometria {
-    /// Coloca la ventanita de `n` marcos sobre las fichas: `visible` si no
-    /// se oculto, `primera` la primera fila que se ve (desplazada) y
-    /// `con_aviso` si hay algo que deshacer.
+    /// Coloca la ventanita de `n` marcos sobre las fichas: `visible` si su
+    /// ojito no la escondio ([`crate::listas_del_visor`]), `primera` la
+    /// primera fila que se ve (desplazada) y `con_aviso` si hay algo que
+    /// deshacer.
     pub fn colocar(
         n: usize,
         alto: f32,
@@ -217,19 +225,27 @@ impl Geometria {
     ) -> Geometria {
         let fichas = fichas(n, alto, e);
         let alto_de_fila = ALTO_DE_FILA * e;
-        let tras_fichas = fichas.last().map_or(12.0 * e, |r| r.derecha() + 10.0 * e);
-        let (alternar, x_pista) = if n > 0 {
-            let lado = 28.0 * e;
-            let c = Caja {
-                x: tras_fichas,
-                y: alto - 34.0 * e - lado / 2.0 + 4.0 * e,
-                ancho: medidas.alternar + 24.0 * e,
-                alto: lado,
-            };
-            (Some(c), c.derecha() + 8.0 * e)
-        } else {
-            (None, tras_fichas)
-        };
+        let lado = 28.0 * e;
+        let y_fila = alto - 34.0 * e - lado / 2.0 + 4.0 * e;
+        // Sin marcos, solo la pista del primero (si la hay); con alguno,
+        // nada de texto: las fichas.
+        let pista = (n == 0 && medidas.pista > 0.0).then_some(Caja {
+            x: 12.0 * e,
+            y: y_fila,
+            ancho: medidas.pista + 24.0 * e,
+            alto: lado,
+        });
+        let tras = fichas
+            .last()
+            .copied()
+            .or(pista)
+            .map_or(12.0 * e, |r| r.derecha() + 6.0 * e);
+        let ojo = Some(Caja {
+            x: tras,
+            y: y_fila,
+            ancho: lado,
+            alto: lado,
+        });
         // Arriba de las fichas, con 8 px de aire.
         let suelo = fichas
             .first()
@@ -238,8 +254,8 @@ impl Geometria {
             - 8.0 * e;
         let mut g = Geometria {
             fichas,
-            alternar,
-            x_pista,
+            pista,
+            ojo,
             alto_de_fila,
             ..Geometria::default()
         };
@@ -303,8 +319,8 @@ impl Geometria {
     /// Lo que hay bajo `q`, o `None` si no es de la ventanita (ni de su
     /// boton ni de su aviso).
     pub fn zona(&self, q: (f32, f32)) -> Option<Zona> {
-        if self.alternar.is_some_and(|c| c.contiene(q)) {
-            return Some(Zona::Alternar);
+        if self.ojo.is_some_and(|c| c.contiene(q)) {
+            return Some(Zona::Ojo);
         }
         if self.deshacer.is_some_and(|c| c.contiene(q)) {
             return Some(Zona::Deshacer);
@@ -348,6 +364,9 @@ pub enum Pedido {
     Quitar(usize),
     /// Devolver lo ultimo quitado ([`Ventanita::deshacer`]).
     Deshacer,
+    /// El ojito: ensenar o esconder la lista en toda la aplicacion
+    /// ([`crate::listas_del_visor::alternar`]).
+    Ojo,
 }
 
 /// El boton pulsado sobre la ventanita.
@@ -368,13 +387,12 @@ struct Quitado<T> {
     desde_ms: u64,
 }
 
-/// **La ventanita de un visor**: si se ve, cuanto esta desplazada, el gesto
-/// a medias y lo quitado que aun puede volver. `T` es el marco de cada
+/// **La ventanita de un visor**: cuanto esta desplazada, el gesto a medias
+/// y lo quitado que aun puede volver. Si se ve lo dice su ojito, el mismo en
+/// todos los visores ([`crate::listas_del_visor`]). `T` es el marco de cada
 /// visor.
 #[derive(Debug, Clone)]
 pub struct Ventanita<T> {
-    /// Si se ve (al entrar al modo, si; «Ocultar lista» la aparta).
-    pub visible: bool,
     /// La primera fila que se ve.
     pub primera: usize,
     pulsado: Option<Pulsado>,
@@ -384,7 +402,6 @@ pub struct Ventanita<T> {
 impl<T> Default for Ventanita<T> {
     fn default() -> Self {
         Ventanita {
-            visible: true,
             primera: 0,
             pulsado: None,
             quitado: None,
@@ -464,10 +481,7 @@ impl<T> Ventanita<T> {
         match p.zona {
             Zona::Fila(i) => Pedido::Ir(i),
             Zona::Papelera(i) => Pedido::Quitar(i),
-            Zona::Alternar => {
-                self.visible = !self.visible;
-                Pedido::Nada
-            }
+            Zona::Ojo => Pedido::Ojo,
             Zona::Deshacer if self.quitado.is_some() => Pedido::Deshacer,
             Zona::Deshacer | Zona::Fondo => Pedido::Nada,
         }
@@ -596,13 +610,17 @@ mod pruebas {
     use super::*;
 
     const MEDIDAS: Medidas = Medidas {
-        alternar: 60.0,
+        pista: 160.0,
         aviso: 90.0,
         deshacer: 50.0,
     };
 
     fn geo(n: usize, v: &Ventanita<char>) -> Geometria {
-        Geometria::colocar(n, 800.0, 1.0, MEDIDAS, v.visible, v.primera, v.con_aviso())
+        geo_vista(n, v, true)
+    }
+
+    fn geo_vista(n: usize, v: &Ventanita<char>, visible: bool) -> Geometria {
+        Geometria::colocar(n, 800.0, 1.0, MEDIDAS, visible, v.primera, v.con_aviso())
     }
 
     // ---- Lo puro (ListaDeMarcosTest) ----
@@ -676,18 +694,54 @@ mod pruebas {
         );
         let p = g.filas[2].2;
         assert_eq!(g.zona((p.x + 5.0, p.y + 5.0)), Some(Zona::Papelera(2)));
-        let a = g.alternar.unwrap();
-        assert!(a.x > g.fichas[2].derecha(), "el boton, tras las fichas");
-        assert!(g.x_pista > a.derecha(), "y la pista, tras el boton");
-        assert_eq!(g.zona((a.x + 3.0, a.y + 3.0)), Some(Zona::Alternar));
+        let a = g.ojo.unwrap();
+        assert!(a.x >= g.fichas[2].derecha(), "el ojito, tras las fichas");
+        assert!(g.pista.is_none(), "con marcos, sin pista");
+        assert_eq!(g.zona((a.x + 3.0, a.y + 3.0)), Some(Zona::Ojo));
         assert_eq!(
             g.ficha_en((g.fichas[1].x + 2.0, g.fichas[1].y + 2.0)),
             Some(1)
         );
-        // Casos negativos: fuera de todo no es suya; sin marcos no hay nada.
+        // Casos negativos: fuera de todo no es suya; sin marcos no hay
+        // lista ni fichas.
         assert_eq!(g.zona((600.0, 100.0)), None);
         let vacia = geo(0, &v);
-        assert!(vacia.lista.is_none() && vacia.alternar.is_none() && vacia.fichas.is_empty());
+        assert!(vacia.lista.is_none() && vacia.fichas.is_empty());
+    }
+
+    /// `losMarcosYaNoTienenLaPistaNiQuitarNiBorrar`: sin marcos, solo la
+    /// pista del primero (y el ojito tras ella); con alguno, solo las
+    /// fichas y el ojito.
+    #[test]
+    fn sin_marcos_solo_la_pista_del_primero() {
+        let v = Ventanita::<char>::default();
+        let g = geo(0, &v);
+        let p = g.pista.expect("la pista del primero");
+        assert_eq!(p.ancho, MEDIDAS.pista + 24.0);
+        let o = g.ojo.unwrap();
+        assert!(o.x >= p.derecha(), "el ojito, tras la pista");
+        // La pista es del visor: un clic ahi pone un marco.
+        assert_eq!(g.zona((p.x + 5.0, p.y + 5.0)), None);
+        // Sin texto de pista, nada mas que el ojito.
+        let sin = Geometria::colocar(0, 800.0, 1.0, Medidas::default(), true, 0, false);
+        assert!(sin.pista.is_none() && sin.ojo.is_some());
+        // Con marcos, ni pista ni botones de texto.
+        for n in 1..4 {
+            assert!(geo(n, &v).pista.is_none());
+        }
+    }
+
+    /// `conMuchosNumerosElOjitoSeQuedaFijoAlFinal`: las fichas nunca pisan el
+    /// ojito, que va justo detras de la ultima.
+    #[test]
+    fn el_ojito_va_al_final_de_la_fila_sin_pisar_las_fichas() {
+        let v = Ventanita::<char>::default();
+        for n in [1, 5, 20] {
+            let g = geo(n, &v);
+            let o = g.ojo.unwrap();
+            assert!(g.fichas.iter().all(|f| f.derecha() <= o.x), "{n}");
+            assert!((o.y - g.fichas[0].y).abs() < 0.5, "en la misma fila");
+        }
     }
 
     #[test]
@@ -711,20 +765,22 @@ mod pruebas {
         assert_eq!(v.primera, 40 - se_ven);
     }
 
+    /// `elOjitoDeLosMarcosEnseñaYEscondeLaListaYSeRecuerda`: el ojito pide
+    /// cambiarla; escondida no hay lista, pero el ojito sigue para volver a
+    /// verla.
     #[test]
-    fn ocultar_la_lista_y_volver_a_verla() {
+    fn el_ojito_esconde_la_lista_y_sigue_para_volver_a_verla() {
         let mut v = Ventanita::<char>::default();
         let g = geo(1, &v);
-        let a = g.alternar.unwrap();
+        let a = g.ojo.unwrap();
         let q = (a.x + 4.0, a.y + 4.0);
         assert!(v.pulsar(&g, q));
-        assert_eq!(v.soltar(&g, q), Pedido::Nada);
-        assert!(!v.visible);
-        let g = geo(1, &v);
-        assert!(g.lista.is_none() && g.filas.is_empty(), "oculta");
-        assert!(g.alternar.is_some(), "el boton sigue para volver a verla");
+        assert_eq!(v.soltar(&g, q), Pedido::Ojo);
+        let g = geo_vista(1, &v, false);
+        assert!(g.lista.is_none() && g.filas.is_empty(), "escondida");
+        assert_eq!(g.ojo, Some(a), "el ojito no se mueve");
         assert!(v.pulsar(&g, q));
-        v.soltar(&g, q);
+        assert_eq!(v.soltar(&g, q), Pedido::Ojo);
         assert!(geo(1, &v).lista.is_some());
     }
 
@@ -842,7 +898,7 @@ mod pruebas {
         let v = Ventanita::<char>::default();
         let g1 = Geometria::colocar(2, 1600.0, 1.0, MEDIDAS, true, 0, false);
         let g2 = Geometria::colocar(2, 1600.0, 2.0, MEDIDAS, true, 0, false);
-        assert!(v.visible);
+        assert_eq!(v.primera, 0);
         assert_eq!(g2.lista.unwrap().ancho, 2.0 * g1.lista.unwrap().ancho);
         assert_eq!(g2.alto_de_fila, 2.0 * g1.alto_de_fila);
     }

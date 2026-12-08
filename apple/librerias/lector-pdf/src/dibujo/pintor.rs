@@ -14,10 +14,12 @@ use tiny_skia::{Color, FillRule, FilterQuality, Mask, MaskType, Paint, Path, Pix
 
 /// Las posiciones de un glifo guardado, por píxel (a 1/8 de píxel la diferencia con pintarlo exacto ya no se ve).
 const SUB: f64 = 8.0;
+/// Y las de las letras pequeñas (ver [Lienzo::glifo]).
+const SUB_FINO: f64 = 16.0;
 
 /// Hasta qué grosor (en píxeles) una línea se pinta como línea fina de un píxel (mucho más barata que trazar su
 /// contorno; entre 1 y 1,5 px la diferencia no se ve, y en un plano son casi todas).
-const UMBRAL_FINA: f64 = 1.5;
+pub(crate) const UMBRAL_FINA: f64 = 1.5;
 
 pub struct Lienzo<'a> {
     pub doc: &'a Documento,
@@ -35,6 +37,12 @@ pub struct Lienzo<'a> {
     forzado: Option<[f32; 3]>,
     pub pintadas: usize,
     prof: usize,
+    /// Lo que devuelve el índice espacial (se reutiliza entre consultas).
+    candidatos: Vec<u32>,
+    /// **Letras finas** (lo de una hoja entera, que luego se ve ampliada mientras llegan las teselas): posición a 1/16 de
+    /// píxel. Las teselas, a 1/8 (ya se ven casi 1:1): menos posiciones que rasterizar. La cobertura es exacta en las dos
+    /// ([super::cobertura]).
+    pub fino: bool,
 }
 
 fn color(c: [f32; 4]) -> Color {
@@ -53,7 +61,7 @@ impl<'a> Lienzo<'a> {
             Some(inv) => caja_de([0.0, 0.0, w as f64, h as f64], &inv),
             None => [0.0; 4],
         };
-        Lienzo { doc, disp, w, h, caja, recortes: Vec::new(), suaves: HashMap::new(), combinadas: HashMap::new(), cancelar, forzado: None, pintadas: 0, prof: 0 }
+        Lienzo { doc, disp, w, h, caja, recortes: Vec::new(), suaves: HashMap::new(), combinadas: HashMap::new(), cancelar, forzado: None, pintadas: 0, prof: 0, candidatos: Vec::new(), fino: false }
     }
 
     fn cancelado(&self) -> bool {
@@ -120,6 +128,7 @@ impl<'a> Lienzo<'a> {
                 p.fill(color([m.fondo[0], m.fondo[1], m.fondo[2], 1.0]));
             }
             let mut l = Lienzo::nuevo(self.doc, self.disp, self.w, self.h, self.cancelar);
+            l.fino = self.fino;
             l.prof = self.prof + 1;
             l.pintar(&m.lista, &mut p.as_mut());
             let mut mask = Mask::from_pixmap(p.as_ref(), if m.luminosidad { MaskType::Luminance } else { MaskType::Alpha });
@@ -177,44 +186,70 @@ impl<'a> Lienzo<'a> {
     }
 
     fn pintar_de(&mut self, lista: &Lista, ini: usize, fin: usize, pm: &mut PixmapMut) {
+        let fin = fin.min(lista.ordenes.len());
+        // **Con índice espacial** (dic-2026): en un tramo largo, solo las órdenes cuya celda toca la tesela, en orden.
+        if let Some(ix) = lista.indice(ini, fin) {
+            if let Some(ix) = ix.get().and_then(|x| x.as_ref()) {
+                let mut cands = std::mem::take(&mut self.candidatos);
+                if ix.consultar(&self.caja, &mut cands) {
+                    for (n, &k) in cands.iter().enumerate() {
+                        if n % 128 == 127 && self.cancelado() {
+                            break;
+                        }
+                        self.orden(lista, k as usize, pm);
+                    }
+                    cands.clear();
+                    self.candidatos = cands;
+                    return;
+                }
+                self.candidatos = cands;
+            }
+        }
         let mut i = ini;
-        while i < fin.min(lista.ordenes.len()) {
-            let o = &lista.ordenes[i];
-            i += 1;
-            if i % 256 == 0 && self.cancelado() {
+        while i < fin {
+            if i % 256 == 255 && self.cancelado() {
                 return;
             }
+            i = self.orden(lista, i, pm);
+        }
+    }
+
+    /// Pinta la orden `i` (y, si abre un grupo, todo lo suyo) y devuelve la siguiente que toca mirar.
+    fn orden(&mut self, lista: &Lista, i: usize, pm: &mut PixmapMut) -> usize {
+        let o = &lista.ordenes[i];
+        let mut i = i + 1;
+        {
             if let Some(c) = o.caja() {
                 if !self.toca(c) {
                     // (Lo de dentro de un grupo cae dentro de su caja: se salta entero, sea del modo que sea.)
                     if let Orden::Abrir { fin: f, .. } = o {
                         i = f + 1;
                     }
-                    continue;
+                    return i;
                 }
             }
             match o {
                 Orden::Rellenar { forma, ctm, par_impar, pintura, c, caja, glifo } => {
-                    let Some(m) = self.mascara(lista, c) else { continue };
+                    let Some(m) = self.mascara(lista, c) else { return i };
                     let regla = if *par_impar { FillRule::EvenOdd } else { FillRule::Winding };
                     let t = mul(ctm, &self.disp);
                     if *glifo && self.glifo(pm, forma, &t, pintura, c, m.as_deref()) {
-                        continue;
+                        return i;
                     }
                     self.pintar_forma(pm, forma, None, regla, &t, pintura, c, m.as_deref(), caja);
                 }
                 Orden::Trazar { forma, ctm, trazo, pintura, c, caja } => {
-                    let Some(m) = self.mascara(lista, c) else { continue };
+                    let Some(m) = self.mascara(lista, c) else { return i };
                     let t = mul(ctm, &self.disp);
                     self.pintar_forma(pm, forma, Some(trazo), FillRule::Winding, &t, pintura, c, m.as_deref(), caja);
                 }
                 Orden::Imagen { img, ctm, alfa, color: col, c, .. } => {
-                    let Some(m) = self.mascara(lista, c) else { continue };
+                    let Some(m) = self.mascara(lista, c) else { return i };
                     let t = mul(ctm, &self.disp);
                     self.imagen(pm, img, &t, *alfa, col.as_ref(), c, m.as_deref());
                 }
                 Orden::Sombra { sh, matriz, alfa, c, caja } => {
-                    let Some(m) = self.mascara(lista, c) else { continue };
+                    let Some(m) = self.mascara(lista, c) else { return i };
                     let region = self.en_pixeles(caja);
                     let t = mul(matriz, &self.disp);
                     if let Some((p, x, y)) = sh.pintar(&t, region, false) {
@@ -229,8 +264,7 @@ impl<'a> Lienzo<'a> {
                 Orden::Abrir { alfa, c, fin: f, modo: super::lista::modo_grupo::NO_AISLADO, .. } => {
                     let f = *f;
                     let Some(m) = self.mascara(lista, c) else {
-                        i = f + 1;
-                        continue;
+                        return f + 1;
                     };
                     // No aislado (11.4.8): lo de dentro se mezcla con una copia del fondo y luego el fondo se lleva
                     // hacia ese resultado según el alfa (y la máscara) del grupo.
@@ -257,8 +291,7 @@ impl<'a> Lienzo<'a> {
                 Orden::Abrir { alfa, c, fin: f, .. } => {
                     let f = *f;
                     let Some(m) = self.mascara(lista, c) else {
-                        i = f + 1;
-                        continue;
+                        return f + 1;
                     };
                     if let Some(mut capa) = Pixmap::new(self.w, self.h) {
                         self.prof += 1;
@@ -272,6 +305,7 @@ impl<'a> Lienzo<'a> {
                 Orden::Cerrar => {}
             }
         }
+        i
     }
 
     /// Un glifo de la caché de glifos rasterizados (si se puede: sin giro, de color liso y no muy grande).
@@ -293,17 +327,26 @@ impl<'a> Lienzo<'a> {
         if qx == 0.0 || qy == 0.0 {
             return false;
         }
-        let (ix, iy) = (t[4].floor(), t[5].floor());
-        let fx = ((t[4] - ix) * SUB).round().min(SUB - 1.0) as u8;
-        let fy = ((t[5] - iy) * SUB).round().min(SUB - 1.0) as u8;
-        let rgba = [super::color::a8(col[0]), super::color::a8(col[1]), super::color::a8(col[2]), super::color::a8(col[3])];
-        let clave = ClaveGlifo { forma: Arc::as_ptr(forma) as usize, sx: qx.to_bits(), sy: qy.to_bits(), fx, fy, rgba };
+        // Se redondea la posición entera a 1/SUB y luego se parte en píxel + fracción (antes la fracción se redondeaba
+        // sola y se quedaba en 7/8 cuando tocaba pasar al píxel siguiente: hasta 1/8 de píxel de error, que ampliado
+        // se notaba como letras que «se mueven» entre la hoja y la tesela).
+        // Las letras pequeñas (las de la hoja entera, que luego se ve ampliada mientras llegan las teselas) van a 1/16
+        // de píxel: ahí un error de 1/16 se multiplica por el aumento. Las grandes, a 1/8 (más no se ve).
+        let sub = if self.fino && (forma.bounds().height() as f64 * qy.abs()) <= 24.0 { SUB_FINO } else { SUB };
+        let (qx_sub, qy_sub) = ((t[4] * sub).round(), (t[5] * sub).round());
+        let (ix, iy) = ((qx_sub / sub).floor(), (qy_sub / sub).floor());
+        let fx = (qx_sub - ix * sub).clamp(0.0, sub - 1.0) as u8;
+        let fy = (qy_sub - iy * sub).clamp(0.0, sub - 1.0) as u8;
+        // **Sin el color en la clave** (dic-2026): se guarda la cobertura (1 byte por píxel) y se colorea al componer. El
+        // mismo glifo en otro color (enlaces, títulos, un plano con capas de colores) ya no se rasteriza otra vez, y la
+        // caché ocupa la cuarta parte.
+        let clave = ClaveGlifo { forma: Arc::as_ptr(forma) as usize, sx: qx.to_bits(), sy: qy.to_bits(), fx, fy, fino: self.fino };
         let cache = &self.doc.dibujo.glifos;
-        let hecho = cache.lock().unwrap().0.get(&clave).cloned();
+        let hecho = cache.lock().unwrap().buscar(&clave);
         let (px, ox, oy) = match hecho {
             Some((p, ox, oy)) => (p, ox as f64, oy as f64),
             None => {
-                let tq = [qx, 0.0, 0.0, qy, fx as f64 / SUB, fy as f64 / SUB];
+                let tq = [qx, 0.0, 0.0, qy, fx as f64 / sub, fy as f64 / sub];
                 let b = forma.bounds();
                 let bb = caja_de([b.left() as f64, b.top() as f64, b.right() as f64, b.bottom() as f64], &tq);
                 let (ox, oy) = (bb[0].floor() - 1.0, bb[1].floor() - 1.0);
@@ -312,25 +355,26 @@ impl<'a> Lienzo<'a> {
                 if w <= 0 || h <= 0 || w > 160 || h > 160 {
                     return false;
                 }
-                let Some(mut p) = Pixmap::new(w as u32, h as u32) else { return false };
-                let mut paint = Paint::default();
-                paint.set_color(color(col));
-                paint.anti_alias = true;
-                p.fill_path(forma, &paint, FillRule::Winding, ts(&[tq[0], 0.0, 0.0, tq[3], tq[4] - ox, tq[5] - oy]), None);
+                let (w, h) = (w as u32, h as u32);
+                // **La cobertura exacta** (dic-2026, ver [super::cobertura]): el área de cada píxel que tapa la forma, a
+                // 1×. Es el límite del supersampling de caja que se hacía antes (máscara a 8× y promedio), sin su coste.
+                let Some(datos) = super::cobertura::cobertura(forma, qx, qy, tq[4] - ox, tq[5] - oy, w, h) else { return false };
+                let p = Cobertura { w, h, datos };
                 let p = Arc::new(p);
-                let mut g = cache.lock().unwrap();
-                let tam = p.data().len() + 64;
-                if g.1 + tam > 12 << 20 {
-                    g.0.clear();
-                    g.1 = 0;
-                }
-                g.1 += tam;
-                g.0.insert(clave, (p.clone(), ox as f32, oy as f32));
+                cache.lock().unwrap().poner(clave, (p.clone(), ox as f32, oy as f32));
                 (p, ox, oy)
             }
         };
-        let pp = PixmapPaint { opacity: 1.0, blend_mode: c.mezcla, quality: FilterQuality::Nearest };
-        pm.draw_pixmap((ix + ox) as i32, (iy + oy) as i32, (*px).as_ref(), &pp, Transform::identity(), m);
+        let (gx, gy) = ((ix + ox) as i32, (iy + oy) as i32);
+        let pre = premultiplicado(col);
+        if m.is_none() && c.mezcla == tiny_skia::BlendMode::SourceOver {
+            // Lo corriente (texto liso, sin recorte con máscara): se compone aquí mismo, sin montar la tubería.
+            componer_directo(pm, &px, pre, gx, gy);
+        } else {
+            let Some(p) = px.coloreada(pre) else { return false };
+            let pp = PixmapPaint { opacity: 1.0, blend_mode: c.mezcla, quality: FilterQuality::Nearest };
+            pm.draw_pixmap(gx, gy, p.as_ref(), &pp, Transform::identity(), m);
+        }
         self.pintadas += 1;
         true
     }
@@ -538,23 +582,230 @@ impl<'a> Lienzo<'a> {
         // Ampliada y sin /Interpolate: cada muestra es un cuadro nítido (como los visores); reducida, suavizada.
         let ampliada = (t[0] * t[0] + t[1] * t[1]).sqrt() / w > 1.5 && (t[2] * t[2] + t[3] * t[3]).sqrt() / h > 1.5;
         let calidad = if ampliada && !img.interpolar { FilterQuality::Nearest } else { FilterQuality::Bilinear };
-        let pp = PixmapPaint { opacity: if col.is_some() { 1.0 } else { alfa }, blend_mode: c.mezcla, quality: calidad };
-        pm.draw_pixmap(0, 0, (*p).as_ref(), &pp, ts(&mt), m);
+        let opacidad = if col.is_some() { 1.0 } else { alfa };
+        // Lo corriente (una foto o un escaneado sin girar, suavizada, sin máscara ni mezcla): directo, sin la tubería de
+        // coma flotante de tiny-skia, que era el 37 % del tiempo de una hoja escaneada.
+        let directa = opacidad >= 1.0 && m.is_none() && c.mezcla == tiny_skia::BlendMode::SourceOver;
+        if !(directa && imagen_directa(pm, &p, &mt, calidad == FilterQuality::Nearest)) {
+            let pp = PixmapPaint { opacity: opacidad, blend_mode: c.mezcla, quality: calidad };
+            pm.draw_pixmap(0, 0, (*p).as_ref(), &pp, ts(&mt), m);
+        }
         self.pintadas += 1;
     }
 }
 
 /// Hasta dónde (en píxeles, desde la tesela) se le da a tiny-skia un trayecto: más allá es un PDF roto o malicioso.
-const LIMITE: f64 = 4.0e6;
+pub(crate) const LIMITE: f64 = 4.0e6;
 
 /// Si el trayecto transformado tiene coordenadas razonables (finitas y a menos de [LIMITE]).
-fn en_rango(p: &Path, t: &M, margen: f64) -> bool {
+pub(crate) fn en_rango(p: &Path, t: &M, margen: f64) -> bool {
     if !t.iter().all(|v| v.is_finite()) {
         return false;
     }
     let b = p.bounds();
     let c = caja_de([b.left() as f64, b.top() as f64, b.right() as f64, b.bottom() as f64], t);
     c.iter().all(|v| v.is_finite() && v.abs() + margen < LIMITE)
+}
+
+/// **Un glifo ya rasterizado**: su cobertura (0–255, redondeada) por píxel, sin color.
+pub(crate) struct Cobertura {
+    w: u32,
+    h: u32,
+    datos: Vec<u8>,
+}
+
+impl Cobertura {
+    /// En RGBA premultiplicado del color `pre` (lo raro: con mezcla o con máscara, para la tubería de tiny-skia).
+    fn coloreada(&self, pre: [u32; 4]) -> Option<Pixmap> {
+        let mut p = Pixmap::new(self.w, self.h)?;
+        for (d, &cob) in p.data_mut().chunks_exact_mut(4).zip(&self.datos) {
+            if cob != 0 {
+                d.copy_from_slice(&tinta(pre, cob as u32));
+            }
+        }
+        Some(p)
+    }
+}
+
+/// El color premultiplicado, en 0–255 (para multiplicar una sola vez por la cobertura).
+fn premultiplicado(col: [f32; 4]) -> [u32; 4] {
+    let a = col[3].clamp(0.0, 1.0);
+    [col[0].clamp(0.0, 1.0) * a, col[1].clamp(0.0, 1.0) * a, col[2].clamp(0.0, 1.0) * a, a].map(|v| (v * 255.0 + 0.5) as u32)
+}
+
+/// El píxel premultiplicado de `pre` con cobertura `cob` (0–255): `pre·cob/255` redondeado, sin dividir.
+#[inline(always)]
+fn tinta(pre: [u32; 4], cob: u32) -> [u8; 4] {
+    pre.map(|c| {
+        let v = c * cob + 128;
+        ((v + (v >> 8)) >> 8).min(255) as u8
+    })
+}
+
+/// **Una imagen sin girar, «fuente sobre destino»** (dic-2026, docs/rendimiento.md): lo mismo que `draw_pixmap` de
+/// tiny-skia con `FilterQuality::Bilinear` (o `Nearest` con `cercano`: el píxel que contiene el centro) —muestra en el
+/// centro de cada píxel de destino, bordes de la imagen repetidos, el rectángulo con antialias—, pero en enteros y sin
+/// la tubería de coma flotante. `mt` lleva los píxeles de `src` al destino; false si no es una escala sin giro
+/// (entonces, la tubería).
+pub(crate) fn imagen_directa(pm: &mut PixmapMut, src: &Pixmap, mt: &M, cercano: bool) -> bool {
+    let [sx, b, c, sy, tx, ty] = *mt;
+    if b != 0.0 || c != 0.0 || !(sx.is_finite() && sy.is_finite() && tx.is_finite() && ty.is_finite()) || sx.abs() < 1e-9 || sy.abs() < 1e-9 {
+        return false;
+    }
+    let (sw, sh) = (src.width() as usize, src.height() as usize);
+    let (dw, dh) = (pm.width() as i64, pm.height() as i64);
+    // El rectángulo de la imagen en el destino.
+    let (x0, x1) = (tx.min(tx + sx * sw as f64), tx.max(tx + sx * sw as f64));
+    let (y0, y1) = (ty.min(ty + sy * sh as f64), ty.max(ty + sy * sh as f64));
+    let (cx0, cx1) = ((x0.floor() as i64).max(0), (x1.ceil() as i64).min(dw));
+    let (cy0, cy1) = ((y0.floor() as i64).max(0), (y1.ceil() as i64).min(dh));
+    if cx0 >= cx1 || cy0 >= cy1 {
+        return true;
+    }
+    // Por columna: las dos muestras, el peso de la segunda (0–256) y cuánto del píxel tapa la imagen (0–256).
+    let cubre = |p: i64, a: f64, z: f64| -> u32 { (((p as f64 + 1.0).min(z) - (p as f64).max(a)).clamp(0.0, 1.0) * 256.0).round() as u32 };
+    let muestra = |p: i64, t: f64, s: f64, n: usize| -> (usize, usize, u32) {
+        if cercano {
+            let i = (((p as f64 + 0.5 - t) / s).floor()).clamp(0.0, n as f64 - 1.0) as usize;
+            return (i, i, 0);
+        }
+        let u = (p as f64 + 0.5 - t) / s - 0.5;
+        let i = u.floor();
+        let f = ((u - i) * 256.0).round() as u32;
+        let (i0, i1) = (i.clamp(0.0, n as f64 - 1.0) as usize, (i + 1.0).clamp(0.0, n as f64 - 1.0) as usize);
+        if f >= 256 {
+            (i1, i1, 0)
+        } else {
+            (i0, i1, f)
+        }
+    };
+    let cols: Vec<(usize, usize, u32, u32)> = (cx0..cx1)
+        .map(|x| {
+            let (i0, i1, f) = muestra(x, tx, sx, sw);
+            (i0 * 4, i1 * 4, f, cubre(x, x0, x1))
+        })
+        .collect();
+    let s = src.data();
+    let dd = pm.data_mut();
+    for y in cy0..cy1 {
+        let (j0, j1, fy) = muestra(y, ty, sy, sh);
+        let cy = cubre(y, y0, y1);
+        let (f0, f1) = (&s[j0 * sw * 4..(j0 + 1) * sw * 4], &s[j1 * sw * 4..(j1 + 1) * sw * 4]);
+        let fila = &mut dd[(y * dw + cx0) as usize * 4..(y * dw + cx1) as usize * 4];
+        for (&(i0, i1, fx, cx), d) in cols.iter().zip(fila.chunks_exact_mut(4)) {
+            let cob = cx * cy; // 0–65536
+            if cob == 0 {
+                continue;
+            }
+            let mut px = [0u32; 4];
+            if fx == 0 && fy == 0 {
+                // El vecino más cercano (o una muestra justo en el centro): tal cual.
+                for k in 0..4 {
+                    px[k] = f0[i0 + k] as u32;
+                }
+            } else {
+                let (wx1, wy1) = (fx, fy);
+                let (wx0, wy0) = (256 - fx, 256 - fy);
+                for k in 0..4 {
+                    let arriba = f0[i0 + k] as u32 * wx0 + f0[i1 + k] as u32 * wx1;
+                    let abajo = f1[i0 + k] as u32 * wx0 + f1[i1 + k] as u32 * wx1;
+                    px[k] = (arriba * wy0 + abajo * wy1 + 32768) >> 16;
+                }
+            }
+            if cob >= 65536 && px[3] == 255 {
+                d[0] = px[0] as u8;
+                d[1] = px[1] as u8;
+                d[2] = px[2] as u8;
+                d[3] = 255;
+                continue;
+            }
+            // Premultiplicado: d = s·cob + d·(1 − a·cob).
+            let a = (px[3] * cob + 32768) >> 16; // 0–255
+            for k in 0..4 {
+                let sk = (px[k] * cob + 32768) >> 16;
+                let v = d[k] as u32 * (255 - a) + 128;
+                d[k] = (sk + ((v + (v >> 8)) >> 8)).min(255) as u8;
+            }
+        }
+    }
+    true
+}
+
+/// «Fuente sobre destino» (premultiplicados) de un glifo del color `pre` en (`x`, `y`), recortado a la tesela. Da lo
+/// mismo que colorearlo antes ([Cobertura::coloreada]) y componerlo.
+fn componer_directo(pm: &mut PixmapMut, src: &Cobertura, pre: [u32; 4], x: i32, y: i32) {
+    let (dw, dh) = (pm.width() as i32, pm.height() as i32);
+    let (sw, sh) = (src.w as i32, src.h as i32);
+    let (x0, y0) = (x.max(0), y.max(0));
+    let (x1, y1) = ((x + sw).min(dw), (y + sh).min(dh));
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let sd = &src.datos;
+    let dd = pm.data_mut();
+    for yy in y0..y1 {
+        let so = ((yy - y) * sw + (x0 - x)) as usize;
+        let d0 = ((yy * dw + x0) * 4) as usize;
+        let n = (x1 - x0) as usize;
+        // Sin saltos por píxel y vectorizado (dic-2026, [super::rapido]); el mismo resultado que colorear y componer.
+        super::rapido::componer_cobertura(&sd[so..so + n], &mut dd[d0..d0 + n * 4], pre.map(|v| v.min(255) as u8));
+    }
+}
+
+/// **La caché de glifos rasterizados** (dic-2026): dos generaciones en vez de vaciarla entera al llenarse. Lo que se usa
+/// pasa a la nueva; cuando la nueva llega a la mitad del tope, la vieja se tira y la nueva pasa a vieja. Es un LRU
+/// aproximado sin listas: al ampliar una zona con mucho texto ya no se rasteriza todo otra vez a cada tope.
+pub(crate) struct CacheGlifos {
+    nueva: HashMap<ClaveGlifo, (Arc<Cobertura>, f32, f32)>,
+    vieja: HashMap<ClaveGlifo, (Arc<Cobertura>, f32, f32)>,
+    bytes_nueva: usize,
+    bytes_vieja: usize,
+    pub(crate) tope: usize,
+}
+
+impl CacheGlifos {
+    pub(crate) fn nueva(tope: usize) -> Self {
+        CacheGlifos { nueva: HashMap::new(), vieja: HashMap::new(), bytes_nueva: 0, bytes_vieja: 0, tope }
+    }
+
+    fn peso(p: &Cobertura) -> usize {
+        p.datos.len() + 64
+    }
+
+    pub(crate) fn buscar(&mut self, k: &ClaveGlifo) -> Option<(Arc<Cobertura>, f32, f32)> {
+        if let Some(v) = self.nueva.get(k) {
+            return Some(v.clone());
+        }
+        let v = self.vieja.remove(k)?;
+        let tam = Self::peso(&v.0);
+        self.bytes_vieja -= tam;
+        self.poner(*k, v.clone());
+        Some(v)
+    }
+
+    pub(crate) fn poner(&mut self, k: ClaveGlifo, v: (Arc<Cobertura>, f32, f32)) {
+        let tam = Self::peso(&v.0);
+        if let Some(antes) = self.nueva.insert(k, v) {
+            self.bytes_nueva -= Self::peso(&antes.0);
+        }
+        self.bytes_nueva += tam;
+        if self.bytes_nueva > self.tope / 2 {
+            self.vieja = std::mem::take(&mut self.nueva);
+            self.bytes_vieja = self.bytes_nueva;
+            self.bytes_nueva = 0;
+        }
+    }
+
+    pub(crate) fn memoria(&self) -> usize {
+        self.bytes_nueva + self.bytes_vieja
+    }
+
+    pub(crate) fn vaciar(&mut self) {
+        self.nueva.clear();
+        self.vieja.clear();
+        self.bytes_nueva = 0;
+        self.bytes_vieja = 0;
+    }
 }
 
 /// La clave de un glifo rasterizado.
@@ -565,12 +816,12 @@ pub struct ClaveGlifo {
     sy: u64,
     fx: u8,
     fy: u8,
-    rgba: [u8; 4],
+    fino: bool,
 }
 
 /// Si todos los tramos de un trayecto son rectas horizontales o verticales una vez transformados (el salto entre dos
 /// subtrayectos también cuenta: es conservador).
-fn rectilinea(p: &Path, t: &M) -> bool {
+pub(crate) fn rectilinea(p: &Path, t: &M) -> bool {
     let giro = t[1].abs() < 1e-9 && t[2].abs() < 1e-9 || t[0].abs() < 1e-9 && t[3].abs() < 1e-9;
     if !giro || p.segments().any(|s| matches!(s, tiny_skia::PathSegment::QuadTo(..) | tiny_skia::PathSegment::CubicTo(..))) {
         return false;
@@ -579,7 +830,7 @@ fn rectilinea(p: &Path, t: &M) -> bool {
 }
 
 /// Los tramos (horizontales o verticales) de una línea fina como rectángulos de un píxel en la rejilla.
-fn rects_de_linea(p: &Path, t: &M) -> Option<Vec<[f64; 4]>> {
+pub(crate) fn rects_de_linea(p: &Path, t: &M) -> Option<Vec<[f64; 4]>> {
     let mut v: Vec<[f64; 4]> = Vec::new();
     let mut previo: Option<(f64, f64)> = None;
     let mut inicio: Option<(f64, f64)> = None;
@@ -755,18 +1006,15 @@ fn rellenar_directo(pm: &mut PixmapMut, rects: &[[f64; 4]], col: [f32; 4]) {
                     px.copy_from_slice(&v);
                 }
             } else {
-                for px in fila.chunks_exact_mut(4) {
-                    for k in 0..4 {
-                        px[k] = (pre[k] + (px[k] as u32 * inv + 127) / 255).min(255) as u8;
-                    }
-                }
+                // `(x·inv + 127)/255` es el mismo redondeo que el `div255` de [super::rapido] (exacto en 0..=255·255).
+                super::rapido::rellenar_fila(fila, pre.map(|v| v.min(255) as u8));
             }
         }
     }
 }
 
 /// Si un trayecto es un rectángulo alineado que cubre toda la tesela (entonces no recorta nada en ella).
-fn cubre_todo(p: &Path, t: &M, w: u32, h: u32) -> bool {
+pub(crate) fn cubre_todo(p: &Path, t: &M, w: u32, h: u32) -> bool {
     if t[1].abs() > 1e-9 || t[2].abs() > 1e-9 {
         return false;
     }

@@ -118,18 +118,30 @@ pub const REANUDAR: &str = "reanudar1";
 /// - [BORRADOS] (`borrados2`, Android 0.245): las marcas de borrado llevan
 ///   su testigo y quien borro, lo que sobrevive a un borrado se avisa y las
 ///   lapidas de proyecto se cumplen solas si no se toco (`borrados`).
-pub const CAPACIDADES: [&str; 4] = [DIARIO, REANUDAR, formato_lienzo::CAPACIDAD, BORRADOS];
+/// - [COMPRIMIDO] (`comprimido1`, Android dic-2026): los JSON del protocolo
+///   y los archivos de texto viajan con Deflate 1 (`canal::COMPRIMIDO_BIT`).
+///   Recibir comprimido se sabe siempre; mandarlo, solo a quien lo dijo.
+pub const CAPACIDADES: [&str; 5] = [
+    DIARIO,
+    REANUDAR,
+    formato_lienzo::CAPACIDAD,
+    BORRADOS,
+    COMPRIMIDO,
+];
+/// Ver [CAPACIDADES] y `canal::Canal::mandar_comprimible`.
+pub const COMPRIMIDO: &str = "comprimido1";
 /// Ver `borrados::CAPACIDAD`.
 pub const BORRADOS: &str = borrados::CAPACIDAD;
 /// [CAPACIDADES] mas [camara::CAPACIDAD] (`camara1`): lo que dice el PC que
 /// recibe las fotos y clips del movil en sus grabaciones. Va aparte porque
 /// solo lo puede decir quien de verdad las atiende
 /// ([`al_lienzo::Recibe::camara`]).
-pub const CAPACIDADES_CON_CAMARA: [&str; 5] = [
+pub const CAPACIDADES_CON_CAMARA: [&str; 6] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
     BORRADOS,
+    COMPRIMIDO,
     camara::CAPACIDAD,
 ];
 /// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): que sabe

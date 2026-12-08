@@ -14,7 +14,7 @@ use std::sync::{Arc, Once};
 
 pub use pindesk_pdf_rapido::{
     ABIERTOS, Acierto, Documento, Geometria, Hoja, MAX_ACIERTOS, Renglon, SUELTA, cerrar_todos,
-    desactivar, dibujo, disponible, hilos_del_equipo, hilos_para, manda_la_rapida, ocr,
+    desactivar, dibujo, disponible, hilos_del_equipo, hilos_para, manda_la_rapida, ocr, teselas,
 };
 
 use crate::con_anotaciones::Marcador;
@@ -42,6 +42,22 @@ pub fn abierto(ruta: &Path) -> Option<Arc<Documento>> {
 pub fn soltar(ruta: &Path) {
     pindesk_pdf_rapido::soltar(ruta);
     pindesk_pdf_rapido::soltar(&legible(ruta));
+}
+
+/// **Pone `temporal` en el sitio de `destino` sin escribir encima** de lo
+/// que el lector pueda tener proyectado (Android `57584116`): suelta
+/// `destino` (y su copia en claro) y, si Windows no deja sustituirlo, lo
+/// aparta antes. Ver `pindesk_pdf_rapido::sustituir`.
+pub fn sustituir(temporal: &Path, destino: &Path) -> std::io::Result<()> {
+    pindesk_pdf_rapido::soltar(&legible(destino));
+    pindesk_pdf_rapido::sustituir(temporal, destino)
+}
+
+/// **Escribe `bytes` en `destino`** por un temporal a su lado y
+/// [`sustituir`]: nunca encima de un PDF que se este leyendo.
+pub fn escribir_encima(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    pindesk_pdf_rapido::soltar(&legible(destino));
+    pindesk_pdf_rapido::escribir_encima(destino, bytes)
 }
 
 /// **Cuantas hojas** tiene, sin abrir ninguna (`None`: que las cuente

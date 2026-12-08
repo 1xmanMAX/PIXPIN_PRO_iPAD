@@ -85,6 +85,13 @@ pub struct Tarea {
     /// el usuario o aun no se sabe. Solo en memoria.
     #[uniffi(default = None)]
     pub motivo_jev: Option<crate::jev::urgencia::MotivoJev>,
+    /// **Su nivel** (Windows a0d35a83, el formato del movil): 0 la tarea,
+    /// 1 a 3 sus subtareas (dos espacios de sangria por nivel).
+    #[uniffi(default = 0)]
+    pub nivel: u8,
+    /// «2/5» de sus subtareas hechas, si tiene (`subtareas::progreso`).
+    #[uniffi(default = None)]
+    pub progreso: Option<String>,
 }
 
 /// Una lista de tareas de un chat.
@@ -158,7 +165,13 @@ impl Nucleo {
         m: &Mensaje,
         hoy: mini::Fecha,
     ) -> ListaTareas {
-        let tareas: Vec<Tarea> = mini::leer_tareas(&m.texto)
+        let doc = mini::leer_tareas(&m.texto);
+        let progresos: Vec<Option<String>> = (0..doc.len())
+            .map(|i| {
+                mini::subtareas::texto_de_progreso(mini::subtareas::progreso(&doc, i))
+            })
+            .collect();
+        let tareas: Vec<Tarea> = doc
             .into_iter()
             .enumerate()
             .map(|(i, t)| {
@@ -179,6 +192,8 @@ impl Nucleo {
                     crudo: t.texto,
                     prioridad: None,
                     motivo_jev: None,
+                    nivel: t.nivel,
+                    progreso: progresos[i].clone(),
                 }
             })
             .collect();

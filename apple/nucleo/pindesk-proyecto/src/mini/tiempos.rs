@@ -54,6 +54,11 @@ pub struct Temporizador {
     pub duracion: i64,
     /// El instante en que suena. `None` si esta parado.
     pub fin_en: Option<i64>,
+    /// **En pausa**: lo que le quedaba al pararlo (6-dic-2026). Parado sin
+    /// pausa es «a la duracion entera». Se guarda como `pausa`; el movil no
+    /// la conoce, la lleva entre sus claves ajenas y la devuelve igual, y
+    /// alli un temporizador en pausa se ve parado con su duracion.
+    pub pausa: Option<i64>,
     /// Las claves que este PC no entiende, para devolverlas al guardar.
     pub otros: Vec<(String, String)>,
 }
@@ -70,6 +75,7 @@ impl Default for Temporizador {
         Self {
             duracion: DURACION_POR_DEFECTO,
             fin_en: None,
+            pausa: None,
             otros: Vec::new(),
         }
     }
@@ -85,10 +91,25 @@ impl Temporizador {
     /// No se deja bajar de cero a proposito: un temporizador vencido tiene que
     /// decir «se acabo», no llevar la cuenta de lo tarde que vas.
     pub fn restante(&self, ahora: i64) -> i64 {
-        match self.fin_en {
-            Some(f) => (f - ahora).max(0),
-            None => self.duracion,
+        match (self.fin_en, self.pausa) {
+            (Some(f), _) => (f - ahora).max(0),
+            (None, Some(p)) => p.clamp(0, self.duracion.max(p)),
+            (None, None) => self.duracion,
         }
+    }
+
+    /// Parado a medias: se puede seguir donde se dejo.
+    pub fn en_pausa(&self) -> bool {
+        self.fin_en.is_none() && self.pausa.is_some_and(|p| p > 0)
+    }
+
+    /// Lo que falta, de 0 (acabado) a 1 (entero): la barra de debajo del
+    /// numero. Con duracion cero, acabado.
+    pub fn progreso(&self, ahora: i64) -> f32 {
+        if self.duracion <= 0 {
+            return 0.0;
+        }
+        (self.restante(ahora) as f64 / self.duracion as f64).clamp(0.0, 1.0) as f32
     }
 
     pub fn vencido(&self, ahora: i64) -> bool {
@@ -228,7 +249,7 @@ pub fn resumen_cronometro(documento: &str) -> Resumen {
 /// `finen` tambien lo leeria el movil, pero entonces los dos documentos no
 /// serian el mismo texto y el resumen de sincronizacion cambiaria sin que
 /// nadie tocara nada.
-const CLAVES_TEMPORIZADOR: [&str; 2] = ["duracion", "finen"];
+const CLAVES_TEMPORIZADOR: [&str; 3] = ["duracion", "finen", "pausa"];
 
 pub fn leer_temporizador(documento: &str) -> Temporizador {
     let v = valores(documento);
@@ -238,6 +259,9 @@ pub fn leer_temporizador(documento: &str) -> Temporizador {
             .map(|d| d.max(0))
             .unwrap_or(DURACION_POR_DEFECTO),
         fin_en: valor(&v, "finen").and_then(|s| s.parse::<i64>().ok()),
+        pausa: valor(&v, "pausa")
+            .and_then(|s| s.parse::<i64>().ok())
+            .filter(|p| *p > 0),
         otros: otras_claves(&v, &CLAVES_TEMPORIZADOR),
     }
 }
@@ -248,32 +272,66 @@ pub fn escribir_temporizador(titulo: &str, t: &Temporizador) -> String {
         // Con F mayuscula al escribir, como el movil.
         pares.push(("finEn".to_string(), f.to_string()));
     }
+    // Solo en pausa: corriendo manda `finEn`, y parado a secas no hay nada
+    // que recordar (asi el documento de siempre sigue siendo el mismo texto).
+    if let (None, Some(p)) = (t.fin_en, t.pausa) {
+        pares.push(("pausa".to_string(), p.to_string()));
+    }
     pares.extend(t.otros.iter().cloned());
     documento_de_claves(titulo, &pares)
 }
 
-/// Lo lanza desde `ahora`. Con duracion cero no se lanza: sonaria en el acto.
+/// Lo lanza desde `ahora`: con lo que le quedaba si estaba en pausa, y si
+/// no con la duracion entera. Con duracion cero no se lanza: sonaria en el
+/// acto.
 pub fn lanzar(t: &Temporizador, ahora: i64) -> Temporizador {
-    if t.duracion <= 0 {
+    if t.corriendo() {
+        return t.clone();
+    }
+    let cuanto = match t.pausa {
+        Some(p) if p > 0 => p,
+        _ => t.duracion,
+    };
+    if cuanto <= 0 {
         return t.clone();
     }
     Temporizador {
-        fin_en: Some(ahora + t.duracion),
+        fin_en: Some(ahora + cuanto),
+        pausa: None,
         ..t.clone()
     }
 }
 
+/// **Pausa**: lo para guardando lo que le queda, para seguir con
+/// [`lanzar`]. Uno ya vencido no se pausa (no le queda nada): se detiene.
+pub fn pausar(t: &Temporizador, ahora: i64) -> Temporizador {
+    match t.fin_en {
+        Some(_) if !t.vencido(ahora) => Temporizador {
+            fin_en: None,
+            pausa: Some(t.restante(ahora)),
+            ..t.clone()
+        },
+        Some(_) => detener(t),
+        None => t.clone(),
+    }
+}
+
+/// A la duracion entera, parado: lo que hace «Reiniciar».
 pub fn detener(t: &Temporizador) -> Temporizador {
     Temporizador {
         fin_en: None,
+        pausa: None,
         ..t.clone()
     }
 }
 
 /// Cambia lo que dura. Estando en marcha, ademas lo relanza con la nueva.
 pub fn con_duracion(t: &Temporizador, duracion: i64, ahora: i64) -> Temporizador {
+    // Una duracion nueva empieza de cero: la pausa era de la vieja.
     let cambiado = Temporizador {
         duracion: duracion.clamp(0, TOPE_DE_DURACION),
+        fin_en: None,
+        pausa: None,
         ..t.clone()
     };
     if t.corriendo() {
@@ -290,6 +348,181 @@ pub fn resumen_temporizador(documento: &str) -> Resumen {
         vacia: !t.corriendo(),
         ..Resumen::default()
     }
+}
+
+// ---- Lo que dura, escrito como se dice -----------------------------------
+
+/// **Lo que dura un temporizador, escrito como se dice** (6-dic-2026), en
+/// milisegundos. Es lo que se teclea en su caja y lo que va detras de la
+/// palabra magica («timer 5m», «temporizador 10 min»).
+///
+/// - Un numero solo son **minutos** («7», «2,5»): es como se pide un
+///   temporizador de cocina.
+/// - Con dos puntos, `m:ss` («1:30», «25:00») o `h:mm:ss` («1:02:03»).
+/// - Con unidades, en espanol o en ingles y con o sin espacios: «5m»,
+///   «10 min», «90 s», «1h», «1h30» (el numero sin unidad detras de una es
+///   de la siguiente: 1 h 30 min), «1 hora y 15 minutos», «2,5 h».
+///
+/// `None` si no es un tiempo (letras sueltas, «1:75», cero, unidades
+/// repetidas o al reves): mejor no poner nada que poner algo que no se pidio.
+/// Mas de un dia se queda en un dia ([`TOPE_DE_DURACION`]).
+pub fn leer_duracion(texto: &str) -> Option<i64> {
+    let limpio = texto.trim().to_lowercase();
+    if limpio.is_empty() || !limpio.is_ascii() {
+        return None;
+    }
+    let ms = if limpio.contains(':') {
+        con_dos_puntos(&limpio)?
+    } else if limpio.bytes().any(|b| b.is_ascii_alphabetic()) {
+        con_unidades(&limpio)?
+    } else {
+        minutos_sueltos(&limpio)?
+    };
+    (ms > 0).then_some(ms.min(TOPE_DE_DURACION))
+}
+
+/// `m:ss` o `h:mm:ss`. Lo de detras del primero son minutos o segundos: mas
+/// de 59 es un error de tecleo, no una forma rara de escribir.
+fn con_dos_puntos(t: &str) -> Option<i64> {
+    let partes: Vec<&str> = t.split(':').map(str::trim).collect();
+    if partes.len() > 3
+        || partes
+            .iter()
+            .any(|p| p.is_empty() || p.len() > 6 || !p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let n: Vec<i64> = partes
+        .iter()
+        .map(|p| p.parse::<i64>().ok())
+        .collect::<Option<_>>()?;
+    if n.iter().skip(1).any(|v| *v > 59) {
+        return None;
+    }
+    Some(
+        n.iter()
+            .fold(0i64, |acc, v| acc.saturating_mul(60).saturating_add(*v))
+            .saturating_mul(1000),
+    )
+}
+
+/// Un numero solo: minutos, con decimales si se quiere («2,5» = dos y
+/// medio), hasta la decima de minuto (seis segundos): mas finura con una
+/// coma no la pide nadie, y para eso esta `m:ss`.
+fn minutos_sueltos(t: &str) -> Option<i64> {
+    let (enteros, fraccion) = t.split_once([',', '.']).unwrap_or((t, ""));
+    if enteros.is_empty() && fraccion.is_empty() {
+        return None;
+    }
+    let cifras = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if !cifras(enteros) || !cifras(fraccion) || enteros.len() > 6 {
+        return None;
+    }
+    let e: i64 = if enteros.is_empty() {
+        0
+    } else {
+        enteros.parse().ok()?
+    };
+    let decima: i64 = fraccion.bytes().next().map_or(0, |b| (b - b'0') as i64);
+    Some(e * 60_000 + decima * 6_000)
+}
+
+/// Cuantos milisegundos es una unidad escrita, o `None` si no es una.
+fn unidad(palabra: &str) -> Option<i64> {
+    Some(match palabra {
+        "h" | "hr" | "hrs" | "hora" | "horas" | "hour" | "hours" => 3_600_000,
+        "m" | "min" | "mins" | "minuto" | "minutos" | "minute" | "minutes" => 60_000,
+        "s" | "seg" | "segs" | "segundo" | "segundos" | "sec" | "secs" | "second" | "seconds" => {
+            1_000
+        }
+        _ => return None,
+    })
+}
+
+/// «1h 30m», «10 min», «1 hora y 15 minutos»: numeros con su unidad, de la
+/// mas grande a la mas pequena y sin repetir ninguna.
+fn con_unidades(t: &str) -> Option<i64> {
+    let b = t.as_bytes();
+    let mut i = 0;
+    let mut total: i64 = 0;
+    // La unidad de la pieza anterior: la siguiente tiene que ser menor.
+    let mut anterior: Option<i64> = None;
+    let mut piezas = 0;
+    loop {
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= b.len() {
+            break;
+        }
+        // Un numero, con coma o punto decimal.
+        let inicio = i;
+        while i < b.len() && (b[i].is_ascii_digit() || b[i] == b',' || b[i] == b'.') {
+            i += 1;
+        }
+        let numero = &t[inicio..i];
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let ini_palabra = i;
+        while i < b.len() && b[i].is_ascii_alphabetic() {
+            i += 1;
+        }
+        let palabra = &t[ini_palabra..i];
+        if numero.is_empty() {
+            // «1 hora y 15»: el «y» une, no cuenta.
+            if matches!(palabra, "y" | "and") && piezas > 0 {
+                continue;
+            }
+            return None;
+        }
+        let ms_unidad = if palabra.is_empty() {
+            // Sin unidad, la que sigue a la anterior: «1h30» son minutos.
+            match anterior? {
+                3_600_000 => 60_000,
+                60_000 => 1_000,
+                _ => return None,
+            }
+        } else {
+            unidad(palabra)?
+        };
+        if anterior.is_some_and(|a| ms_unidad >= a) {
+            return None;
+        }
+        total = total.saturating_add(valor_con_decimales(numero, ms_unidad)?);
+        anterior = Some(ms_unidad);
+        piezas += 1;
+        // Lo que no es numero, letra ni blanco («5m!») no es un tiempo.
+        if i < b.len() && !b[i].is_ascii_whitespace() && !b[i].is_ascii_digit() {
+            return None;
+        }
+    }
+    (piezas > 0).then_some(total)
+}
+
+/// `numero` (con coma o punto) por `ms_unidad`, hasta el milisegundo.
+fn valor_con_decimales(numero: &str, ms_unidad: i64) -> Option<i64> {
+    let (enteros, fraccion) = numero.split_once([',', '.']).unwrap_or((numero, ""));
+    let cifras = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if (enteros.is_empty() && fraccion.is_empty())
+        || !cifras(enteros)
+        || !cifras(fraccion)
+        || enteros.len() > 6
+    {
+        return None;
+    }
+    let e: i64 = if enteros.is_empty() {
+        0
+    } else {
+        enteros.parse().ok()?
+    };
+    let mut parte = 0i64;
+    let mut base = 1i64;
+    for c in fraccion.bytes().take(3) {
+        parte = parte * 10 + (c - b'0') as i64;
+        base *= 10;
+    }
+    Some(e.saturating_mul(ms_unidad) + parte * ms_unidad / base)
 }
 
 // ---- Alarma --------------------------------------------------------------
@@ -493,6 +726,120 @@ mod pruebas {
         assert_eq!(t.duracion, DURACION_POR_DEFECTO);
         assert!(!t.corriendo());
         assert_eq!(t.restante(0), DURACION_POR_DEFECTO);
+    }
+
+    #[test]
+    fn la_pausa_guarda_lo_que_quedaba_y_sigue_desde_ahi() {
+        let t = lanzar(
+            &Temporizador {
+                duracion: 60_000,
+                ..Temporizador::default()
+            },
+            0,
+        );
+        let p = pausar(&t, 20_000);
+        assert!(!p.corriendo() && p.en_pausa());
+        assert_eq!(p.restante(999_999), 40_000, "en pausa no corre");
+        assert!((p.progreso(0) - 2.0 / 3.0).abs() < 1e-6);
+        // Se guarda y se lee igual, con su clave propia.
+        let d = escribir_temporizador("Pasta", &p);
+        assert_eq!(d, "# Pasta\n\n- duracion: 60000\n- pausa: 40000");
+        assert_eq!(leer_temporizador(&d), p);
+        // Seguir lanza con lo que quedaba, no con la duracion entera.
+        let sigue = lanzar(&p, 100_000);
+        assert_eq!(sigue.fin_en, Some(140_000));
+        assert_eq!(sigue.pausa, None);
+        // Reiniciar vuelve a la duracion entera.
+        let r = detener(&p);
+        assert!(!r.en_pausa());
+        assert_eq!(r.restante(0), 60_000);
+        assert_eq!(escribir_temporizador("", &r), "- duracion: 60000");
+    }
+
+    #[test]
+    fn uno_vencido_no_se_pausa_se_detiene_y_cambiar_la_duracion_quita_la_pausa() {
+        let t = lanzar(
+            &Temporizador {
+                duracion: 1_000,
+                ..Temporizador::default()
+            },
+            0,
+        );
+        let p = pausar(&t, 5_000);
+        assert!(!p.corriendo() && !p.en_pausa(), "no le queda nada");
+        assert_eq!(p.restante(5_000), 1_000, "vuelve a estar entero");
+        let en_pausa = pausar(&t, 400);
+        let otra = con_duracion(&en_pausa, 120_000, 0);
+        assert!(!otra.en_pausa());
+        assert_eq!(otra.restante(0), 120_000);
+        // Volver a lanzar uno en marcha no lo reinicia.
+        assert_eq!(lanzar(&t, 500), t);
+    }
+
+    #[test]
+    fn una_pausa_que_llega_del_movil_rota_no_rompe_nada() {
+        let t = leer_temporizador("- duracion: 60000\n- pausa: -5");
+        assert_eq!(t.pausa, None);
+        let t = leer_temporizador("- duracion: 60000\n- pausa: hola");
+        assert!(!t.en_pausa());
+        assert_eq!(t.restante(0), 60_000);
+    }
+
+    #[test]
+    fn la_duracion_se_lee_como_se_dice() {
+        let min = 60_000;
+        // Como siempre: minutos sueltos y m:ss.
+        assert_eq!(leer_duracion("7"), Some(7 * min));
+        assert_eq!(leer_duracion("2,5"), Some(150_000));
+        assert_eq!(leer_duracion("1:30"), Some(90_000));
+        assert_eq!(leer_duracion("25:00"), Some(25 * min));
+        assert_eq!(leer_duracion("1:02:03"), Some(3_723_000));
+        // Con unidades, pegadas o no, en espanol o en ingles.
+        assert_eq!(leer_duracion("5m"), Some(5 * min));
+        assert_eq!(leer_duracion("10 min"), Some(10 * min));
+        assert_eq!(leer_duracion("10 MINUTOS"), Some(10 * min));
+        assert_eq!(leer_duracion("90s"), Some(90_000));
+        assert_eq!(leer_duracion("45 seg"), Some(45_000));
+        assert_eq!(leer_duracion("1h"), Some(60 * min));
+        assert_eq!(leer_duracion("1h30"), Some(90 * min));
+        assert_eq!(leer_duracion("1h 30m"), Some(90 * min));
+        assert_eq!(leer_duracion("1 hora y 15 minutos"), Some(75 * min));
+        assert_eq!(leer_duracion("2 hours"), Some(120 * min));
+        assert_eq!(leer_duracion("5 min 30"), Some(330_000));
+        assert_eq!(leer_duracion("2,5h"), Some(150 * min));
+        assert_eq!(leer_duracion("1.5 min"), Some(90_000));
+        assert_eq!(
+            leer_duracion("100000"),
+            Some(TOPE_DE_DURACION),
+            "un dia de tope"
+        );
+        assert_eq!(leer_duracion("48h"), Some(TOPE_DE_DURACION));
+    }
+
+    #[test]
+    fn lo_que_no_es_un_tiempo_no_se_lee_como_tal() {
+        for malo in [
+            "",
+            "0",
+            "0m",
+            "abc",
+            "m",
+            "1:75",
+            "1::2",
+            "-3",
+            "1:2:3:4",
+            "2x",
+            "5 minutillos",
+            "30m 1h",
+            "5m 5m",
+            "y 5m",
+            "5m!",
+            "cinco",
+            "5 мин",
+            "1h30 20 10",
+        ] {
+            assert_eq!(leer_duracion(malo), None, "{malo:?}");
+        }
     }
 
     #[test]

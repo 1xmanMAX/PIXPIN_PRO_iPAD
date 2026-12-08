@@ -775,23 +775,27 @@ impl Nucleo {
         dias: i64,
         desfase_ms: i64,
     ) -> Result<PaginaGaleria, ErrorNucleo> {
-        let q = plegar(consulta.trim());
+        // La busqueda de Windows 0.25.9 (`pindesk_ui::buscar_capturas`): sin
+        // tildes ni mayusculas, todas las palabras, por el principio, con
+        // las confusiones del OCR (0/o, 1/l, rn/m…) y una errata; lo que mas
+        // casa, arriba.
+        use pindesk_ui::buscar_capturas as bc;
+        let c = bc::Consulta::nueva(consulta.trim());
         let lista = self.lista_de_capturas();
         let ahora = crate::ahora_ms();
-        let encajan: Vec<&Entrada> = lista
-            .iter()
-            .filter(|e| {
-                q.is_empty() || {
-                    let nombre = plegar(&e.nombre);
+        let encajan: Vec<&Entrada> = if c.vacia() {
+            lista.iter().collect()
+        } else {
+            let fichas: Vec<bc::Ficha> = lista
+                .iter()
+                .map(|e| {
                     let fecha = fecha_para_buscar(e.cuando, ahora, desfase_ms);
-                    // El texto solo se mira si el nombre y la fecha no bastan.
-                    encaja(&q, &[&nombre, &fecha]) || {
-                        let dentro = self.texto_de_captura(e);
-                        encaja(&q, &[&nombre, &fecha, &dentro])
-                    }
-                }
-            })
-            .collect();
+                    let dentro = self.texto_de_captura(e);
+                    bc::Ficha::nueva(&e.nombre, &fecha, Some(&dentro))
+                })
+                .collect();
+            bc::resultados(&c, &fichas).into_iter().map(|i| &lista[i]).collect()
+        };
         let registro = leer_registro(self.ruta(), ahora);
         let total = encajan.len();
         let desde = (desde.min(total as u64)) as usize;

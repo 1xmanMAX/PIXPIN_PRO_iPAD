@@ -25,6 +25,16 @@ use pindesk_replanteo::{avance, cuentas, perfil};
 
 use crate::{ErrorNucleo, Nucleo};
 
+/// Por que no se puede guardar un punto: el campo que hay que corregir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FaltaDelPunto {
+    Nombre,
+    NombreUsado,
+    Este,
+    Norte,
+    Cota,
+}
+
 fn ahora_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -237,6 +247,46 @@ impl ReplanteoMac {
     /// Los codigos usados hace poco (para elegir rapido).
     pub fn codigos_recientes(&self) -> Vec<String> {
         self.con(|e| e.codigos_recientes(8))
+    }
+
+    /// **Lo que falta para guardar un punto** (Windows 82a82ba0,
+    /// `formulario::Formulario::revisar`, el `MeterPunto` de Android): el
+    /// primer campo mal, en el orden nombre, este, norte y cota (en blanco
+    /// vale). `None`: se puede guardar.
+    pub fn revisar_punto(
+        &self,
+        nombre: String,
+        este: String,
+        norte: String,
+        cota: String,
+        id: Option<String>,
+    ) -> Option<FaltaDelPunto> {
+        use pindesk_replanteo::formulario::{Falta, Formulario};
+        let f = Formulario {
+            id,
+            nombre,
+            este,
+            norte,
+            cota,
+            ..Default::default()
+        };
+        self.con(|e| f.revisar(e)).map(|x| match x {
+            Falta::Nombre => FaltaDelPunto::Nombre,
+            Falta::NombreUsado => FaltaDelPunto::NombreUsado,
+            Falta::Este => FaltaDelPunto::Este,
+            Falta::Norte => FaltaDelPunto::Norte,
+            Falta::Cota => FaltaDelPunto::Cota,
+        })
+    }
+
+    /// **Las categorias a un clic** (`Formulario::codigos_sugeridos`): las
+    /// usadas hace poco y las de las reglas, por lo ya escrito.
+    pub fn codigos_sugeridos(&self, codigo: String) -> Vec<String> {
+        let f = pindesk_replanteo::formulario::Formulario {
+            codigo,
+            ..Default::default()
+        };
+        self.con(|e| f.codigos_sugeridos(e))
     }
 
     /// **Las cuentas desde la estacion hasta `nombre`**; `None` sin
@@ -759,19 +809,6 @@ impl FormularioReplanteo {
     }
 }
 
-/// El campo que esta mal: `nombre`, `nombre-usado`, `este`, `norte` o `cota`.
-fn falta_de(f: pindesk_replanteo::formulario::Falta) -> String {
-    use pindesk_replanteo::formulario::Falta;
-    match f {
-        Falta::Nombre => "nombre",
-        Falta::NombreUsado => "nombre-usado",
-        Falta::Este => "este",
-        Falta::Norte => "norte",
-        Falta::Cota => "cota",
-    }
-    .to_string()
-}
-
 fn filtro_de(t: &str) -> Filtro {
     match t {
         "faltan" => Filtro::Faltan,
@@ -998,16 +1035,6 @@ impl ReplanteoMac {
             e.editando = None;
             f.map(FormularioReplanteo::de)
         })
-    }
-
-    /// Lo que falta para guardar (`None`: se puede); ver [`falta_de`].
-    pub fn falta_en_formulario(&self, formulario: FormularioReplanteo) -> Option<String> {
-        self.con(|e| formulario.al_nucleo().revisar(e).map(falta_de))
-    }
-
-    /// Las categorias a un toque: las de hace poco y las de las reglas.
-    pub fn codigos_sugeridos(&self, formulario: FormularioReplanteo) -> Vec<String> {
-        self.con(|e| formulario.al_nucleo().codigos_sugeridos(e))
     }
 
     pub fn guardar_formulario(&self, formulario: FormularioReplanteo) -> bool {
@@ -1242,10 +1269,10 @@ mod pruebas {
         );
         // Un punto a mano: cinco campos.
         let mut fo = rp.abrir_formulario(None).unwrap();
-        assert_eq!(rp.falta_en_formulario(fo.clone()).as_deref(), Some("este"));
+        assert_eq!(rp.revisar_punto(fo.nombre.clone(), fo.este.clone(), fo.norte.clone(), fo.cota.clone(), None), Some(FaltaDelPunto::Este));
         fo.este = "1000".into();
         fo.norte = "1010".into();
-        assert!(rp.falta_en_formulario(fo.clone()).is_none());
+        assert!(rp.revisar_punto(fo.nombre.clone(), fo.este.clone(), fo.norte.clone(), fo.cota.clone(), None).is_none());
         assert!(rp.guardar_formulario(fo.clone()));
         let otro = rp.formulario_para_otro(fo.clone());
         assert!(otro.este.is_empty() && otro.nombre != fo.nombre);
@@ -1259,6 +1286,28 @@ mod pruebas {
         assert_eq!(p.tramos.len(), 1);
         // Caso negativo: un punto que no esta no tiene ficha.
         assert!(rp.ficha("no-esta".into()).is_none());
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn el_punto_nuevo_dice_el_primer_campo_que_falta() {
+        let (r, n) = nucleo("falta");
+        let f = r.join("suelto.csv");
+        std::fs::write(&f, PNEZD).unwrap();
+        let rp = n
+            .abrir_replanteo(f.display().to_string(), "suelto.csv".into())
+            .unwrap();
+        let rev = |nombre: &str, e: &str, no: &str, z: &str| {
+            rp.revisar_punto(nombre.into(), e.into(), no.into(), z.into(), None)
+        };
+        assert_eq!(rev("", "1", "2", ""), Some(FaltaDelPunto::Nombre));
+        assert_eq!(rev("1", "1", "2", ""), Some(FaltaDelPunto::NombreUsado));
+        assert_eq!(rev("N1", "x", "2", ""), Some(FaltaDelPunto::Este));
+        assert_eq!(rev("N1", "1", "", ""), Some(FaltaDelPunto::Norte));
+        assert_eq!(rev("N1", "1", "2", "z"), Some(FaltaDelPunto::Cota));
+        // La cota en blanco vale, y la coma decimal tambien.
+        assert_eq!(rev("N1", "1,5", "2", ""), None);
+        assert!(!rp.codigos_sugeridos(String::new()).is_empty());
         let _ = std::fs::remove_dir_all(&r);
     }
 }

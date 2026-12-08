@@ -35,7 +35,7 @@ el PC y al revés.
 ```rust
 use pixpinpdf::{Documento, dibujo, ocr};
 
-// Abrir (perezoso: lee el índice del archivo y nada más; los > 8 MB se mapean). `None`: contraseña vacía.
+// Abrir (perezoso: lee el índice del archivo y nada más; los > 256 KB se mapean, en Windows los > 8 MB). `None`: contraseña vacía.
 let doc = Documento::abrir("plano.pdf", None)?;
 let n = doc.num_paginas();
 let (ancho_pt, alto_pt) = doc.pagina(0).unwrap().tamano();   // lo que se ve (CropBox, ya girada)
@@ -68,6 +68,40 @@ for i in doc.paginas_sin_texto() {
 Hilos: `Documento` es `Sync`; se pueden pintar teselas de la misma página en varios hilos a la vez (es lo que hace el
 teléfono). La cancelación va por un `AtomicBool` por tarea (el último argumento de `dibujar`) o por
 `Documento::cancelar()` para todo.
+
+### Teselas y la interfaz C (dic-2026)
+
+Para ver de cerca, `dibujo::teselas` da una **pirámide de niveles** (`nivel_para`, `factor`), la rejilla exacta
+(`cubren`, `caja`) y el pintado de una o de un **lote en paralelo** (`pintar_tesela`, `pintar_lote`), con índice
+espacial y caché de glifos; ver [teselas.md](teselas.md). Con la opción **`c`** la librería exporta además una API en C
+(`include/pixpinpdf.h`) para quien no use Rust:
+
+```sh
+cargo build --release --no-default-features --features "paralelo c"   # Windows: target/release/pixpinpdf.dll
+```
+
+El PC en Rust **no la necesita** (sigue con `default-features = false, features = ["paralelo"]` y llama a
+`pixpinpdf::dibujo::teselas` directamente); comprobado `cargo check --lib --no-default-features --features
+"paralelo c"` en `x86_64-pc-windows-msvc` y `x86_64-pc-windows-gnu`.
+
+Ojo al copiar al PC: `dibujar` pinta ahora las letras **finas** (supermuestreadas, para una hoja entera que luego se
+ve ampliada); para teselas o trozos que se ven casi 1:1, `dibujar_con(..., false)` es más rápido y da la misma
+geometría.
+
+### Tomar del PDF (dic-2026)
+
+`dibujo::tomar` permite elegir fórmulas, gráficas e imágenes tocándolas, con un rectángulo o con un lazo, y exportarlas
+a SVG propio, a un PDF de una página, a PNG transparente, a su imagen original o a texto. La heurística y los formatos
+están en [tomar.md](tomar.md).
+
+- **Desde Rust**, el PC lo llama directamente: no necesita ninguna opción nueva.
+- **Desde C**, están las funciones `pxpdf_tomar_*` de `include/pixpinpdf.h`, con la memoria soltada por
+  `pxpdf_liberar`.
+
+En el teléfono, lo que se guarda en «Mías» es el **SVG propio** (`<id>.svg` en `files/figuras-propias`), y viaja al
+sincronizar como las figuras PNG, con `"ext":"svg"` en su entrada. El PC todavía no sincroniza las figuras («No sé qué
+es figuras»). Cuando lo haga, tendrá que guardar y mostrar también los `.svg`: es el SVG estándar que escribe
+`tomar::svg`, y cualquier visor de SVG lo abre.
 
 ### Decodificadores de imagen sueltos
 

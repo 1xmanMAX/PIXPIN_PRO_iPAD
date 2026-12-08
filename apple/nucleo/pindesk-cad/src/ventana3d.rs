@@ -70,8 +70,8 @@ use crate::texto::Textos;
 use crate::ventana::{
     ALTO_BARRA, Aspecto, CAPA_ENCIMA, Cabecera, De, ESTADO, Ev, TipoDeArchivo,
     alternar_pantalla_completa, ancho_barra, aviso, bajo_el_boton, barra, botones_barra,
-    colocar_barra, con_boton, con_guardar, con_nube, crear_barra, crear_ventana, poner_encima,
-    raya, rect, riel, riel_a_la_vista, riel_cajas, riel_en, seguir_barra,
+    colocar_barra, con_abrir_y_guardar, con_boton, con_nube, crear_barra, crear_ventana,
+    poner_encima, raya, rect, riel, riel_a_la_vista, riel_cajas, riel_en, seguir_barra,
     tecla_de_pantalla_completa, vista_pantalla,
 };
 use crate::ventana::{
@@ -1220,6 +1220,9 @@ pub struct Barra3d {
     /// con el, la barra lleva su boton, como la del plano.
     #[allow(clippy::type_complexity)]
     pub guardar: Option<Box<dyn Fn(isize)>>,
+    /// **«Abrir con otra aplicación»** lo abierto de paso, como la del plano.
+    #[allow(clippy::type_complexity)]
+    pub abrir_con: Option<Box<dyn Fn(isize)>>,
     /// «En línea / Sin conexión» (un modelo de un chat de la nube), como en
     /// la barra del plano.
     pub en_linea: Option<crate::ventana::EnLinea>,
@@ -1489,11 +1492,12 @@ pub fn ver_con_barra(
         textos: tm,
         globo: globo_barra,
         guardar: al_guardar,
+        abrir_con: al_abrir_con,
         en_linea,
     } = barra_app;
     let botones = con_boton(BOTONES.to_vec(), "exportar", extras.exportar.is_some());
     let botones = con_nube(
-        con_guardar(&botones, al_guardar.is_some()),
+        con_abrir_y_guardar(&botones, al_abrir_con.is_some(), al_guardar.is_some()),
         en_linea.is_some(),
     );
     // El boton de la barra cuyo globo se ensena ahora.
@@ -1811,6 +1815,7 @@ pub fn ver_con_barra(
         let mut refiltrar = false;
         let mut cambiar_panel = false;
         let mut guardar = false;
+        let mut abrir_con = false;
         let mut cambiar_nube = false;
         // El menu (el del clic derecho): junto al raton o colgando del ⋮.
         let mut abrir_menu: Option<Option<windows::Win32::Foundation::POINT>> = None;
@@ -2209,6 +2214,7 @@ pub fn ver_con_barra(
                             boton_en(x).map(|i| Some(bajo_el_boton(hbarra, &b_barra, i, e)))
                     }
                     Some("guardar") => guardar = true,
+                    Some("abrir-con") => abrir_con = true,
                     Some("nube") => cambiar_nube = true,
                     Some("pantalla") => cambiar_pantalla = true,
                     Some("fijar") => cambiar_encima = true,
@@ -2978,6 +2984,9 @@ pub fn ver_con_barra(
             sucio = true;
         }
         if guardar && let Some(f) = &al_guardar {
+            f(hwnd.0 as isize);
+        }
+        if abrir_con && let Some(f) = &al_abrir_con {
             f(hwnd.0 as isize);
         }
         if cambiar_nube && let Some(n) = &en_linea {

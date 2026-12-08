@@ -15,7 +15,9 @@
 //! como red si el motor no puede. **Los escaneados** (Android `17fd5876`,
 //! [`ocr`]): lo que lee el OCR se guarda en el lector y la hoja tiene texto.
 //! **Uno con solo contrasena de propietario** (Android `4bb94442`) abre con
-//! la vacia y se lee como uno plano ([`Documento::se_lee`]).
+//! la vacia y se lee como uno plano ([`Documento::se_lee`]). **Tomar del
+//! PDF** (Android `94caf066`, [`tomar`]): elegir una formula, una grafica o
+//! una imagen y llevarsela en SVG, PDF, PNG, la original o el texto.
 //!
 //! **Los abiertos se guardan** (los ultimos [`ABIERTOS`], por ruta, tamano y
 //! fecha): abrir es leer el final del archivo y su indice, pero el indice de
@@ -23,7 +25,9 @@
 //! proyecta en memoria, y en Windows un archivo proyectado no se puede
 //! recortar ni sustituir: por eso los proyectados se sueltan solos tras
 //! [`SUELTA`] sin usarse, y [`soltar`] los suelta ya (antes de escribir
-//! encima). Donde no conviene proyectar (una unidad de red), la regla de
+//! encima). Y nunca se escribe encima de un PDF que se pueda estar leyendo:
+//! [`sustituir`] y [`escribir_encima`] apartan el de antes (Android
+//! `57584116`). Donde no conviene proyectar (una unidad de red), la regla de
 //! [`proyectar_si`] dice que se lea entero.
 //!
 //! **Buscar** arma el indice de todas las hojas una vez (en paralelo, con
@@ -42,7 +46,13 @@ use std::time::{Duration, Instant, SystemTime};
 use pixpinpdf::Documento as Lector;
 
 pub mod dibujo;
+pub mod niveles;
 pub mod ocr;
+pub mod sustituir;
+pub mod teselas;
+pub mod tomar;
+
+pub use sustituir::{barrer_apartados, escribir_encima, sustituir};
 
 /// Cuantos documentos se tienen abiertos a la vez (como Android).
 pub const ABIERTOS: usize = 3;
@@ -128,6 +138,8 @@ pub struct Documento {
     proyectado: bool,
     /// Lo pintado y lo que no se pudo pintar ([`dibujo`]).
     dibujo: dibujo::Estado,
+    /// La ultima hoja preparada para tomar de ella ([`tomar`]).
+    tomar: tomar::Ultima,
 }
 
 impl Documento {
@@ -155,6 +167,7 @@ impl Documento {
                 d,
                 proyectado,
                 dibujo: dibujo::Estado::default(),
+                tomar: tomar::Ultima::default(),
             })
         })
     }
@@ -509,10 +522,13 @@ fn vigilar() {
                 v.retain(|a| {
                     !(a.doc.as_ref().is_some_and(|d| d.proyectado()) && a.uso.elapsed() >= SUELTA)
                 });
-                if !v
+                let queda = v
                     .iter()
-                    .any(|a| a.doc.as_ref().is_some_and(|d| d.proyectado()))
-                {
+                    .any(|a| a.doc.as_ref().is_some_and(|d| d.proyectado()));
+                drop(v);
+                // Lo apartado por `sustituir` que ya no esta proyectado.
+                barrer_apartados();
+                if !queda {
                     VIGIA.store(false, Ordering::Release);
                     return;
                 }
@@ -528,11 +544,13 @@ fn vigilar() {
 pub fn soltar(ruta: &Path) {
     let ruta = std::path::absolute(ruta).unwrap_or_else(|_| ruta.to_path_buf());
     abiertos().retain(|a| a.ruta != ruta);
+    barrer_apartados();
 }
 
 /// Cierra todos los abiertos (al bajar la memoria, en las pruebas).
 pub fn cerrar_todos() {
     abiertos().clear();
+    barrer_apartados();
 }
 
 // ---------------------------------------------------------------------------

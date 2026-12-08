@@ -69,11 +69,16 @@ pub fn scan(doc: &Document) -> HashMap<ObjectId, Placement> {
         let page_area = ((media[2] - media[0]) * (media[3] - media[1]))
             .abs()
             .max(1.0);
+        let resources = resolve_resources(doc, page.get(b"Resources").ok());
+        // Without XObjects nothing on the page can draw an image: its content
+        // (megabytes of paths in a CAD drawing) is not even decompressed.
+        if xobjects_of(doc, resources.as_ref()).is_none() {
+            continue;
+        }
         let content = match doc.get_page_content(page_id) {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let resources = resolve_resources(doc, page.get(b"Resources").ok());
         let mut visited = HashSet::new();
         walk(
             doc,
@@ -124,6 +129,15 @@ fn page_box(doc: &Document, page: &Dictionary) -> Option<[f32; 4]> {
     None
 }
 
+/// The resources' non-empty `/XObject` dictionary, if any.
+fn xobjects_of<'a>(doc: &'a Document, resources: Option<&'a Dictionary>) -> Option<&'a Dictionary> {
+    resources
+        .and_then(|r| r.get(b"XObject").ok())
+        .and_then(|x| doc.dereference(x).ok())
+        .and_then(|(_, o)| o.as_dict().ok())
+        .filter(|d| !d.is_empty())
+}
+
 fn resolve_resources(doc: &Document, res: Option<&Object>) -> Option<Dictionary> {
     let (_, o) = doc.dereference(res?).ok()?;
     o.as_dict().ok().cloned()
@@ -145,16 +159,17 @@ fn walk(
     if depth > 12 {
         return;
     }
+    // A `Do` needs an entry here: without one, parsing the content is moot.
+    let Some(xobjects) = xobjects_of(doc, resources) else {
+        return;
+    };
+    let xobjects = Some(xobjects);
     let ops = match Content::decode(content) {
         Ok(c) => c.operations,
         Err(_) => return,
     };
     let mut stack: Vec<Ctm> = Vec::new();
     let mut ctm = base;
-    let xobjects = resources
-        .and_then(|r| r.get(b"XObject").ok())
-        .and_then(|x| doc.dereference(x).ok())
-        .and_then(|(_, o)| o.as_dict().ok());
     for op in ops {
         match op.operator.as_str() {
             "q" => stack.push(ctm),

@@ -58,6 +58,15 @@ el tiempo se iba en zopfli (40-60 s en un RFC de 311 paginas para ganar un
   decodificar las imagenes que se escribieron, el PDF de salida se analiza una
   vez, y las imagenes van de mayor a menor, una a una, a los hilos.
 
+### Cambios propios de Android (2026-12-06): más rápido aún
+
+Hechos en PinDesk para Android (`herramientas/pdfsqueeze-android/pc/`, commit 42d29096) y **traídos aquí
+tal cual el mismo día** (`src/`, `tests/` y `examples/banco.rs`); **todavía no en Thesis**: remuestreo propio idéntico byte a byte al de `image`, referencia SSIM y luma compartidas entre la
+carrera y el MRC, `segment`/`masked_box` sin trabajo repetido, placements sin analizar páginas sin
+XObjects, minificar con muestra, Flate final eligiendo entre los niveles 8 y 9 de zlib-rs, cancelar dentro
+de cada imagen y contadores por fase. Lista por archivo, medidas y lo descartado: `PORTAR-AL-PC.md` (copiado de Android con
+su nombre de allí). Sin dependencias nuevas.
+
 En PixPin solo lo enlaza su propio ejecutable, `pindesk-aligerar.exe`
 (`apps/pindesk-aligerar`), que `pixpinmax.exe` lanza como proceso desde
 `apps/pindesk/src/aligerar.rs`. Asi el programa principal no carga ~1,8 MB en

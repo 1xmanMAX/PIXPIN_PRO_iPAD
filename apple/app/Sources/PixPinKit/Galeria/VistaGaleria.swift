@@ -28,6 +28,24 @@ public struct VistaGaleria: View {
     /// En el iPhone (o una ventana estrecha): dos columnas y menos margen.
     private var compacta: Bool { clase == .compact }
 
+    /// ⌃⌥G («buscar-capturas», Windows 0.25.9, Mac 130eea2): la galeria
+    /// se abre con el cursor en el buscador (o, ya abierta, se lo pone ahi).
+    nonisolated(unsafe) static var enfocarAlAbrir = false
+
+    @MainActor
+    public static func buscarCapturas() {
+        enfocarAlAbrir = true
+        Navegacion.compartida.abrirFuncion(.galeria)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            NotificationCenter.default.post(name: .pixpinBuscarCapturas, object: nil)
+        }
+    }
+
+    private static func tomarEnfocar() -> Bool {
+        defer { enfocarAlAbrir = false }
+        return enfocarAlAbrir
+    }
+
     public init(almacen: Almacen) {
         _modelo = StateObject(wrappedValue: ModeloGaleria(almacen: almacen))
         proyectos = almacen
@@ -36,7 +54,8 @@ public struct VistaGaleria: View {
     public var body: some View {
         VStack(spacing: 0) {
             Cabecera("Capturas", subtitulo: subtitulo,
-                     buscador: BuscadorCabecera($modelo.consulta, pista: "Buscar, también el texto de las capturas")) {
+                     buscador: BuscadorCabecera($modelo.consulta, pista: "Buscar, también el texto de las capturas",
+                                               enfocar: Self.tomarEnfocar(), aviso: .pixpinBuscarCapturas)) {
                 BotonCabecera(icono: "checkmark.circle", rotulo: eligiendo ? "Listo" : "Seleccionar",
                               activo: eligiendo) {
                     eligiendo.toggle()
@@ -538,4 +557,9 @@ struct MiniaturaCaptura: View {
             }
         }
     }
+}
+
+extension Notification.Name {
+    /// ⌃⌥G: el foco al buscador de la galeria.
+    static let pixpinBuscarCapturas = Notification.Name("pixpin.buscar-capturas")
 }

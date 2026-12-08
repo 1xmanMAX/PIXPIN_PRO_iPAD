@@ -288,10 +288,7 @@ fn lista(n: &Nucleo, datos: &Path, chat: &str, titulo: &str, tareas: &[mini::Tar
 }
 
 fn t(texto: &str, hecha: bool) -> mini::Tarea {
-    mini::Tarea {
-        texto: texto.into(),
-        hecha,
-    }
+    mini::Tarea::nueva(texto, hecha)
 }
 
 #[test]

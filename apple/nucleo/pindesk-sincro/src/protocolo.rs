@@ -143,8 +143,10 @@ pub fn ocupar_con_turno<D: Disco + ?Sized>(
 
 // ------------------------------------------------------------ el cable
 
+/// Los JSON del protocolo salen comprimibles: con quien dijo `comprimido1`,
+/// con Deflate ([Canal::mandar_comprimible]); con los demas, tal cual.
 fn enviar<F: Read + Write, T: serde::Serialize>(c: &mut Canal<F>, cosa: &T) -> Resultado<()> {
-    c.mandar(Tipo::Json, &serde_json::to_vec(cosa)?)?;
+    c.mandar_comprimible(Tipo::Json, &serde_json::to_vec(cosa)?)?;
     Ok(())
 }
 
@@ -267,8 +269,10 @@ impl Salida {
         use sha2::Digest;
         match self.fuente {
             Fuente::Texto(b) => {
+                // Lo de texto (lienzos, croquis, tablas) comprime bien; los
+                // archivos de abajo (fotos, PDF, audio) ya van comprimidos.
                 for trozo in b.chunks(TOPE_DE_TRAMO) {
-                    c.mandar(Tipo::Trozo, trozo)?;
+                    c.mandar_comprimible(Tipo::Trozo, trozo)?;
                     avance(trozo.len() as u64);
                 }
                 let r = canonico::sha256_hex(&b);
@@ -850,6 +854,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         atendida: Option<(turno::Atendida, &turno::Atendiendo)>,
         desfase: i64,
     ) -> Resultado<()> {
+        // Con quien sabe comprimir (`comprimido1`), lo de texto sale con
+        // Deflate; con los demas, tal cual.
+        canal.poner_comprimir(sus_capacidades.contains(crate::COMPRIMIDO));
         let mut con = Conexion {
             con_diario: sus_capacidades.contains(crate::DIARIO) && diario::activo(),
             reanudable: sus_capacidades.contains(crate::REANUDAR),
@@ -2490,11 +2497,13 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             }
             disco.avisar(disco::Cambio::Identidad);
             antes_de_la_vuelta(disco);
+            let capacidades = en_comun(&hola.capacidades, capacidades);
+            canal.poner_comprimir(capacidades.contains(crate::COMPRIMIDO));
             Ok(Sesion {
                 canal,
                 disco,
                 ahora: Box::new(|| 0),
-                capacidades: en_comun(&hola.capacidades, capacidades),
+                capacidades,
                 otro: hola.yo,
                 desfase,
                 puerto_del_otro: hola.puerto,
@@ -2606,11 +2615,13 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 return Err(fallo("No es quien dice ser"));
             }
             antes_de_la_vuelta(disco);
+            let capacidades = en_comun(&hola.capacidades, capacidades);
+            canal.poner_comprimir(capacidades.contains(crate::COMPRIMIDO));
             Ok(Sesion {
                 canal,
                 disco,
                 ahora: Box::new(|| 0),
-                capacidades: en_comun(&hola.capacidades, capacidades),
+                capacidades,
                 diario: ConDiario::default(),
                 cede: false,
                 empezo: ahora_de_verdad(),
@@ -2752,6 +2763,12 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
 
     pub fn recibidos(&self) -> u64 {
         self.canal.recibidos()
+    }
+
+    /// Lo que de verdad paso por el cable: con `comprimido1`, menos que
+    /// [Sesion::enviados] + [Sesion::recibidos].
+    pub fn por_el_cable(&self) -> u64 {
+        self.canal.enviados_por_el_cable() + self.canal.recibidos_por_el_cable()
     }
 
     fn pedir(&mut self, p: &Peticion) -> Resultado<Respuesta> {

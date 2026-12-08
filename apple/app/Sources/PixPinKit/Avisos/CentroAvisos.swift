@@ -372,6 +372,60 @@ struct AvisoEnLaApp: Identifiable {
 @MainActor
 final class ModeloVentanaAvisos: ObservableObject {
     @Published var avisos: [AvisoEnLaApp] = []
+    /// Desde cual se ensenan (pasar con «+N», Windows e9a2a654).
+    @Published var desde = 0
+
+    /// Cuantas tarjetas caben a la vez; las demas, en «+N».
+    static let caben = 4
+
+    /// Las que se ven: las mas nuevas arriba, a partir de `desde`.
+    var visibles: [AvisoEnLaApp] {
+        let nuevas = Array(avisos.reversed())
+        guard desde < nuevas.count else { return Array(nuevas.prefix(Self.caben)) }
+        return Array(nuevas[desde...].prefix(Self.caben))
+    }
+
+    /// Las que no se ven.
+    var escondidas: Int { max(0, avisos.count - visibles.count) }
+
+    /// «+N»: pasa a las que no se ven; tras las ultimas, vuelve a las nuevas.
+    func verMas() {
+        desde += Self.caben
+        if desde >= avisos.count { desde = 0 }
+    }
+}
+
+/// **Como late el borde** de una tarjeta que pide atencion
+/// (`pindesk_frase::avisos::atencion`): `pulsos` latidos por vuelta, mas
+/// largos y con menos pausa cuanto mas fuerza, hasta un tope.
+struct AtencionDeTarjeta: Equatable {
+    let pulsos: Int
+    let pulsoMs: Int
+    let huecoMs: Int
+    let pausaMs: Int
+    let topeMs: Int
+
+    init(intensidad: Int) {
+        let k = min(max(intensidad, 1), 4)
+        pulsos = k
+        pulsoMs = 160 + 90 * k
+        huecoMs = 140
+        pausaMs = 1600 - 200 * k
+        topeMs = 15_000 * k
+    }
+
+    /// Lo encendido del borde (0 a 1) a los `t` ms de salir.
+    func brillo(_ t: Int) -> Double {
+        guard t >= 0, t < topeMs else { return 0 }
+        let vuelta = max(1, pulsos * (pulsoMs + huecoMs) + pausaMs)
+        let en = t % vuelta
+        let paso = pulsoMs + huecoMs
+        let i = en / max(1, paso)
+        guard i < pulsos else { return 0 }
+        let dentro = en - i * paso
+        guard dentro < pulsoMs else { return 0 }
+        return sin(Double.pi * Double(dentro) / Double(pulsoMs))
+    }
 }
 
 /// La capa de los avisos: una `UIWindow` encima de la escena activa, que
@@ -384,6 +438,7 @@ final class VentanaAvisos {
 
     func mostrar(_ a: Aviso, sonar: Bool, responder: @escaping (AccionAviso) -> Void) {
         modelo.avisos.removeAll { $0.id == a.id }
+        modelo.desde = 0
         modelo.avisos.append(AvisoEnLaApp(aviso: a, responder: { [weak self] accion in
             self?.quitar(a.id)
             responder(accion)
@@ -431,9 +486,21 @@ struct VistaAvisos: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            ForEach(modelo.avisos) { a in
+            ForEach(modelo.visibles) { a in
                 TarjetaAviso(a: a)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if modelo.escondidas > 0 {
+                Button { modelo.verMas() } label: {
+                    HStack {
+                        Text("+\(modelo.escondidas)").font(.headline)
+                        Text(Lengua.t("aviso-ver-mas")).font(.subheadline)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .cristal(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
             }
             Spacer(minLength: 0)
         }
@@ -449,6 +516,13 @@ struct VistaAvisos: View {
 
 struct TarjetaAviso: View {
     let a: AvisoEnLaApp
+    /// Cuando salio (el latido del borde cuenta desde ahi).
+    @State private var salio = Date()
+
+    /// La fuerza con que pide atencion; `nil`, quieta.
+    private var atencion: AtencionDeTarjeta? {
+        a.aviso.datos[AvisosRecordatorio.claveIntensidad].flatMap(Int.init).map { AtencionDeTarjeta(intensidad: $0) }
+    }
 
     private var icono: String {
         switch a.aviso.categoria {
@@ -495,5 +569,15 @@ struct TarjetaAviso: View {
         }
         .padding(12)
         .cristal(RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            if let atencion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { ctx in
+                    let t = Int(ctx.date.timeIntervalSince(salio) * 1000)
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(Color.orange.opacity(atencion.brillo(t)), lineWidth: 3)
+                }
+                .allowsHitTesting(false)
+            }
+        }
     }
 }

@@ -163,6 +163,60 @@ pub fn detectar(texto: &str, palabras: &BTreeMap<String, &'static str>) -> Optio
     palabras.get(&t.to_lowercase()).copied()
 }
 
+/// Lo mas largo que puede ser lo que va detras de la palabra («timer 1 hora
+/// y 15 minutos»): mas es una frase, no una orden.
+pub const MAXIMO_DETRAS: usize = 32;
+
+/// **La palabra con algo detras** (Windows 0.25.9): «timer 5m»,
+/// «temporizador 10 min». La herramienta y lo de detras, sin blancos. Sin
+/// nada detras, con un salto de linea o con mas de [`MAXIMO_DETRAS`] letras,
+/// `None`: eso ya es una nota.
+pub fn detectar_con_resto<'a>(
+    texto: &'a str,
+    palabras: &BTreeMap<String, &'static str>,
+) -> Option<(&'static str, &'a str)> {
+    let t = texto.trim();
+    if t.contains(['\n', '\r']) {
+        return None;
+    }
+    let (palabra, resto) = t.split_once(char::is_whitespace)?;
+    let resto = resto.trim();
+    if resto.is_empty() || resto.chars().count() > MAXIMO_DETRAS {
+        return None;
+    }
+    Some((detectar(palabra, palabras)?, resto))
+}
+
+/// Lo que dura un pomodoro: la palabra «pomodoro» sola ya lo trae puesto.
+pub const POMODORO_MS: i64 = 25 * 60_000;
+
+/// **El temporizador de una orden** (Windows 0.25.9): «timer 5m»,
+/// «temporizador 10 min», «pomodoro 25:00» dan su documento ya en marcha
+/// desde `ahora_ms`, y «pomodoro» solo, uno de 25 minutos parado. `None` si
+/// no es eso (la palabra sola, una nota). `guardadas` como en
+/// [`palabra_magica`].
+#[uniffi::export]
+pub fn temporizador_de_la_orden(texto: String, guardadas: Option<String>, ahora_ms: i64) -> Option<String> {
+    use pindesk_proyecto::mini::tiempos;
+    let palabras = leer(guardadas.as_deref());
+    let t = texto.trim();
+    let (duracion, en_marcha) = match detectar_con_resto(t, &palabras) {
+        Some(("TIMER", resto)) => (tiempos::leer_duracion(resto)?, true),
+        Some(_) => return None,
+        None if t.eq_ignore_ascii_case("pomodoro") && detectar(t, &palabras) == Some("TIMER") => {
+            (POMODORO_MS, false)
+        }
+        None => return None,
+    };
+    let parado = tiempos::con_duracion(&tiempos::Temporizador::default(), duracion, ahora_ms);
+    let temporizador = if en_marcha {
+        tiempos::lanzar(&parado, ahora_ms)
+    } else {
+        parado
+    };
+    Some(tiempos::escribir_temporizador("", &temporizador))
+}
+
 // ---------------------------------------------------------------------------
 // Para Swift
 
@@ -204,6 +258,23 @@ pub fn palabra_magica(texto: String, guardadas: Option<String>) -> Option<String
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_orden_del_temporizador_lo_trae_en_marcha() {
+        use pindesk_proyecto::mini::tiempos;
+        let d = temporizador_de_la_orden("timer 5m".into(), None, 1_000).expect("es una orden");
+        let t = tiempos::leer_temporizador(&d);
+        assert!(t.corriendo());
+        assert_eq!(t.duracion, 5 * 60_000);
+        let p = temporizador_de_la_orden("Pomodoro".into(), None, 1_000).expect("pomodoro");
+        let t = tiempos::leer_temporizador(&p);
+        assert!(!t.corriendo());
+        assert_eq!(t.duracion, POMODORO_MS);
+        assert_eq!(temporizador_de_la_orden("timer".into(), None, 0), None);
+        assert_eq!(temporizador_de_la_orden("timer hola".into(), None, 0), None);
+        assert_eq!(temporizador_de_la_orden("el timer 5m".into(), None, 0), None);
+        assert_eq!(temporizador_de_la_orden("timer\n5m".into(), None, 0), None);
+    }
 
     #[test]
     fn sola_y_sin_blancos_abre_la_herramienta() {

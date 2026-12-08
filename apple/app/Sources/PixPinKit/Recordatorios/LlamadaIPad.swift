@@ -176,6 +176,9 @@ final class ModeloLlamada: ObservableObject {
     /// **La IA tras el recado** (Windows 6d42463c, Mac 242219d): contestar
     /// es querer algo; acabada la nota habla la IA y se le puede hablar.
     @Published private(set) var ia: ConversacionIa?
+    /// La tarea de una llamada de nivel 2 o 3 (Windows ad70080e): «Volver a
+    /// llamar en…» le vuelve a poner la hora.
+    var tarea: TareaRecordada?
     private var timbre: AVAudioPlayer?
     private var voz: AVAudioPlayer?
     private var acaboEn: Date?
@@ -299,12 +302,17 @@ final class ModeloLlamada: ObservableObject {
             }
             return
         }
+        let tarea = self.tarea
         Task {
-            let hecho = await Task.detached(priority: .userInitiated) {
-                (try? nucleo.volverARecordar(chat: chat, mensaje: mensaje, cuandoUtcMs: milisegundos(cuando))) == true
+            let hecho = await Task.detached(priority: .userInitiated) { () -> Bool in
+                if let tarea {
+                    return (try? nucleo.ponerHoraTarea(chat: chat, lista: tarea.lista, indice: tarea.indice,
+                                                       crudo: nil, cuandoLocalMs: milisegundosLocales(cuando))) == true
+                }
+                return (try? nucleo.volverARecordar(chat: chat, mensaje: mensaje, cuandoUtcMs: milisegundos(cuando))) == true
             }.value
             if hecho {
-                Recordatorios.avisarCambio(chat: chat, tarea: false)
+                Recordatorios.avisarCambio(chat: chat, tarea: tarea != nil)
                 Recordatorios.compartido.releer()
                 dicho = "Te vuelve a llamar a las \(AtajosDeHora.legible(cuando, ahora: Date()))"
             } else {
@@ -497,7 +505,7 @@ extension Llamada {
     /// notificacion: el usuario ya dijo que si).
     @MainActor
     static func sonar(_ l: LlamadaSecreta, nucleo: Nucleo, detalle: String = "", texto: String? = nil,
-                      contestada: Bool = false, intentos: Int = 0) {
+                      tarea: TareaRecordada? = nil, contestada: Bool = false, intentos: Int = 0) {
         let clave = l.chat + "\u{0}" + l.mensaje
         guard sonando[clave] == nil else { return }
         guard let escena = ArribaUIKit.escena() else {
@@ -506,11 +514,13 @@ extension Llamada {
             guard intentos < 30 else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(300))
-                Llamada.sonar(l, nucleo: nucleo, detalle: detalle, texto: texto, contestada: contestada, intentos: intentos + 1)
+                Llamada.sonar(l, nucleo: nucleo, detalle: detalle, texto: texto, tarea: tarea, contestada: contestada,
+                              intentos: intentos + 1)
             }
             return
         }
         let m = ModeloLlamada(l, nucleo: nucleo, detalle: detalle, texto: texto)
+        m.tarea = tarea
         let v = UIWindow(windowScene: escena)
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 2)
         v.backgroundColor = .clear

@@ -6,6 +6,10 @@
 //! Aqui va lo que no necesita pintar ni decodificar: listar, nombrar con
 //! azar (dos aparatos que anaden una figura en el mismo instante no la
 //! llaman igual), no duplicar la misma imagen y borrar.
+//!
+//! **Las figuras vectoriales** (Android `94caf066`, «Tomar del PDF») son el
+//! SVG propio de la libreria de PDF, `<id>.svg` en la misma carpeta
+//! ([`guardar_svg`], [`super::vectorial`]): viajan igual al sincronizar.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -17,7 +21,8 @@ use std::time::UNIX_EPOCH;
 /// La carpeta, dentro de la raiz de los datos.
 pub const CARPETA: &str = "figuras-propias";
 
-/// Una figura de la libreria: su PNG y su hora (el orden en «Mias»).
+/// Una figura de la libreria: su PNG (o su SVG) y su hora (el orden en
+/// «Mias»).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Figura {
     pub id: String,
@@ -26,6 +31,19 @@ pub struct Figura {
     pub cuando: i64,
     pub bytes: u64,
 }
+
+impl Figura {
+    /// Si es una figura vectorial (un SVG propio, lo tomado de un PDF).
+    pub fn vectorial(&self) -> bool {
+        self.ruta
+            .extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(|x| x.eq_ignore_ascii_case(super::vectorial::EXTENSION))
+    }
+}
+
+/// Las extensiones de la libreria.
+const EXTENSIONES: [&str; 2] = ["png", super::vectorial::EXTENSION];
 
 /// La carpeta de las figuras en la raiz de los datos.
 pub fn carpeta(raiz: &Path) -> PathBuf {
@@ -58,11 +76,11 @@ pub fn todas(carpeta: &Path) -> Vec<Figura> {
         .flatten()
         .filter_map(|e| {
             let ruta = e.path();
-            let id = ruta
-                .file_name()?
-                .to_str()?
-                .strip_suffix(".png")?
-                .to_string();
+            let (id, ext) = ruta.file_name()?.to_str()?.rsplit_once('.')?;
+            if !EXTENSIONES.contains(&ext) {
+                return None;
+            }
+            let id = id.to_string();
             let m = e.metadata().ok().filter(|m| m.is_file())?;
             es_id_valido(&id).then(|| Figura {
                 id,
@@ -110,7 +128,10 @@ pub fn id_nuevo(carpeta: &Path, ahora_ms: i64, mut azar: impl FnMut() -> u64) ->
             cola.push(LETRAS[(azar() % LETRAS.len() as u64) as usize] as char);
         }
         let id = format!("{}-{cola}", base36(ahora_ms.max(0) as u64));
-        if !carpeta.join(format!("{id}.png")).exists() {
+        if EXTENSIONES
+            .iter()
+            .all(|x| !carpeta.join(format!("{id}.{x}")).exists())
+        {
             return id;
         }
     }
@@ -124,9 +145,11 @@ pub fn es_png(bytes: &[u8]) -> bool {
 /// **La que ya es igual byte a byte**, si la hay: pegar dos veces el mismo
 /// recorte no la duplica.
 pub fn igual(carpeta: &Path, png: &[u8]) -> Option<Figura> {
-    todas(carpeta)
-        .into_iter()
-        .find(|f| f.bytes == png.len() as u64 && std::fs::read(&f.ruta).is_ok_and(|b| b == png))
+    todas(carpeta).into_iter().find(|f| {
+        !f.vectorial()
+            && f.bytes == png.len() as u64
+            && std::fs::read(&f.ruta).is_ok_and(|b| b == png)
+    })
 }
 
 /// **Guarda los bytes de un PNG** en la libreria (o devuelve la que ya era
@@ -158,7 +181,49 @@ pub fn guardar_png(carpeta: &Path, png: &[u8], ahora_ms: i64) -> io::Result<(Fig
 
 /// Borra una figura (de aqui y, al sincronizar, de todos). `true` si estaba.
 pub fn borrar(carpeta: &Path, id: &str) -> bool {
-    es_id_valido(id) && std::fs::remove_file(carpeta.join(format!("{id}.png"))).is_ok()
+    es_id_valido(id)
+        && EXTENSIONES
+            .iter()
+            .any(|x| std::fs::remove_file(carpeta.join(format!("{id}.{x}"))).is_ok())
+}
+
+/// **Guarda un SVG propio como figura vectorial** (lo que da «Tomar del
+/// PDF»): tal cual, como `<id>.svg`; el mismo dos veces no se duplica. Un
+/// SVG que no se sabe pintar no entra. El segundo valor dice si es nueva.
+pub fn guardar_svg(carpeta: &Path, svg: &[u8], ahora_ms: i64) -> io::Result<(Figura, bool)> {
+    let legible = std::str::from_utf8(svg)
+        .ok()
+        .and_then(super::vectorial::leer)
+        .is_some();
+    if !legible {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "no es un SVG que se sepa pintar",
+        ));
+    }
+    if let Some(f) = todas(carpeta).into_iter().find(|f| {
+        f.vectorial()
+            && f.bytes == svg.len() as u64
+            && std::fs::read(&f.ruta).is_ok_and(|b| b == svg)
+    }) {
+        return Ok((f, false));
+    }
+    std::fs::create_dir_all(carpeta)?;
+    let id = id_nuevo(carpeta, ahora_ms, azar);
+    let ruta = carpeta.join(format!("{id}.{}", super::vectorial::EXTENSION));
+    let tmp = carpeta.join(format!(".{id}.nueva"));
+    std::fs::write(&tmp, svg)?;
+    std::fs::rename(&tmp, &ruta)?;
+    let m = std::fs::metadata(&ruta)?;
+    Ok((
+        Figura {
+            id,
+            cuando: hora_de(&m),
+            bytes: m.len(),
+            ruta,
+        },
+        true,
+    ))
 }
 
 /// **Un PNG con transparencia que ya cabe** se guarda tal cual, byte a byte
@@ -204,5 +269,67 @@ impl OfertaDelPortapapeles {
     /// Lo de `marca` ya se pego o se descarto.
     pub fn hecho(&mut self, marca: u64) {
         self.ultimo = Some(marca);
+    }
+}
+
+/// **En que se comparte una figura de «Mias»** (Android `246201d8`,
+/// `FigurasPropias.FormatoAlCompartir`): PNG (lo que mejor va en los
+/// mensajes), SVG o PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatoAlCompartir {
+    Png,
+    Svg,
+    Pdf,
+}
+
+impl FormatoAlCompartir {
+    pub fn extension(self) -> &'static str {
+        match self {
+            FormatoAlCompartir::Png => "png",
+            FormatoAlCompartir::Svg => "svg",
+            FormatoAlCompartir::Pdf => "pdf",
+        }
+    }
+
+    /// El nombre del formato tal cual (no se traduce).
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            FormatoAlCompartir::Png => "PNG",
+            FormatoAlCompartir::Svg => "SVG",
+            FormatoAlCompartir::Pdf => "PDF",
+        }
+    }
+}
+
+/// **Los formatos en que se puede compartir una figura**, en el orden del
+/// menu: PNG primero (el «Compartir» de un clic), luego SVG si es vectorial
+/// y PDF siempre.
+pub fn formatos_para_compartir(vectorial: bool) -> Vec<FormatoAlCompartir> {
+    if vectorial {
+        vec![
+            FormatoAlCompartir::Png,
+            FormatoAlCompartir::Svg,
+            FormatoAlCompartir::Pdf,
+        ]
+    } else {
+        vec![FormatoAlCompartir::Png, FormatoAlCompartir::Pdf]
+    }
+}
+
+/// El nombre del fichero que se comparte: `PinDesk-<id>.<ext>`.
+pub fn nombre_para_compartir(id: &str, formato: FormatoAlCompartir) -> String {
+    format!("PinDesk-{id}.{}", formato.extension())
+}
+
+/// **El lado mayor del PNG de una figura vectorial al compartirla**
+/// (Android: 2048 px), y su ancho para una figura de `ancho` × `alto`.
+pub const LADO_AL_COMPARTIR: u32 = 2048;
+
+pub fn ancho_al_compartir(ancho: f64, alto: f64) -> u32 {
+    let lado = f64::from(LADO_AL_COMPARTIR);
+    if ancho >= alto {
+        LADO_AL_COMPARTIR
+    } else {
+        ((lado * ancho / alto.max(1e-9)) as u32).max(1)
     }
 }

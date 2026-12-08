@@ -20,11 +20,15 @@ public struct BuscadorCabecera {
     /// Con el foco nada mas aparecer («Buscar en PixPin»: se abre para
     /// escribir).
     let enfocar: Bool
+    /// Al oir este aviso, el foco vuelve a la caja (⌃⌥G con la galeria ya
+    /// abierta; Mac 130eea2).
+    let aviso: Notification.Name?
 
-    public init(_ texto: Binding<String>, pista: String, enfocar: Bool = false) {
+    public init(_ texto: Binding<String>, pista: String, enfocar: Bool = false, aviso: Notification.Name? = nil) {
         self.texto = texto
         self.pista = pista
         self.enfocar = enfocar
+        self.aviso = aviso
     }
 }
 
@@ -188,6 +192,9 @@ struct CajaBuscador: View {
                 .strokeBorder(foco ? Paleta.v2.acento : Color.primary.opacity(0.1), lineWidth: 1)
         }
         .onAppear { if buscador.enfocar { foco = true } }
+        .onReceive(NotificationCenter.default.publisher(for: buscador.aviso ?? Notification.Name("pixpin.sin-aviso"))) { _ in
+            foco = true
+        }
         .background {
             // ⌘F con el teclado del iPad: al buscador.
             Button("") { foco = true }

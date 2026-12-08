@@ -7,6 +7,7 @@
 use crate::deflate::Effort;
 use crate::images::encode::{self, Encoded};
 use crate::images::quality;
+use crate::images::race::Reference;
 use crate::images::resample;
 use crate::images::{ColorKind, RawImage};
 use crate::options::Options;
@@ -88,20 +89,29 @@ impl Integral {
 /// Ink mask: 1 = ink. Adaptive: darker than both the global Otsu threshold
 /// and the local mean minus a margin (kills paper texture and shading).
 pub fn segment(luma: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let _fase = crate::fases::medir(crate::fases::Fase::Segmentar);
     let mut hist = [0u64; 256];
     luma.iter().for_each(|&v| hist[v as usize] += 1);
     let t = otsu(&hist) as i32;
     let integ = Integral::new(|x, y| luma[y * w + x] as u32, w, h);
     const R: usize = 12;
     let mut mask = vec![0u8; w * h];
+    // `v < mean - 18` with `mean = sum / n` (integer division) is
+    // `(v + 19) * n <= sum`: no division per pixel, and the window sum is
+    // only read for pixels dark enough to pass the global threshold (paper,
+    // most of a page, never does). Same mask as before. Cambio propio.
     for y in 0..h {
         let (y0, y1) = (y.saturating_sub(R), (y + R + 1).min(h));
-        for x in 0..w {
+        let row = &luma[y * w..(y + 1) * w];
+        for (x, &v) in row.iter().enumerate() {
+            let v = v as i32;
+            if v >= t + 8 {
+                continue;
+            }
             let (x0, x1) = (x.saturating_sub(R), (x + R + 1).min(w));
-            let n = ((x1 - x0) * (y1 - y0)) as i32;
-            let mean = integ.sum(x0, y0, x1, y1) as i32 / n.max(1);
-            let v = luma[y * w + x] as i32;
-            if v < t + 8 && v < mean - 18 {
+            let n = ((x1 - x0) * (y1 - y0)) as i64;
+            let sum = integ.sum(x0, y0, x1, y1) as i64;
+            if (v as i64 + 19) * n <= sum {
                 mask[y * w + x] = 1;
             }
         }
@@ -130,6 +140,83 @@ fn block_of(n: usize, m: usize) -> Vec<u32> {
     (0..n).map(|x| ((x * m) / n).min(m - 1) as u32).collect()
 }
 
+/// `m + 1` edges: block `j` of [`block_of`] is `[edge[j], edge[j + 1])`.
+fn block_edges(n: usize, m: usize) -> Vec<usize> {
+    let mut e = vec![n; m + 1];
+    for (x, b) in block_of(n, m).into_iter().enumerate().rev() {
+        e[b as usize] = x;
+    }
+    // Blocks with no pixel (m > n) start where the next one does.
+    for j in (0..m).rev() {
+        e[j] = e[j].min(e[j + 1]);
+    }
+    e
+}
+
+/// Per block of the `nw×nh` grid: the per-channel sum and the count of the
+/// pixels whose mask value is `ink`. Per row and block span, the sums are kept
+/// in registers and taken without a branch (`k` is 0 or 1): integer sums, so
+/// exactly what the old per-pixel loop gave. Cambio propio.
+fn block_sums(img: &RawImage, mask: &[u8], ink: u8, nw: usize, nh: usize) -> (Vec<u32>, Vec<u32>) {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let ch = img.channels as usize;
+    let by = block_of(h, nh);
+    // `block_of` is monotone: block column j covers x in [xs[j], xs[j+1]).
+    let xs = block_edges(w, nw);
+    let mut acc = vec![0u32; nw * nh * ch];
+    let mut cnt = vec![0u32; nw * nh];
+    for y in 0..h {
+        let row = by[y] as usize * nw;
+        let px = &img.data[y * w * ch..(y + 1) * w * ch];
+        let m = &mask[y * w..(y + 1) * w];
+        for j in 0..nw {
+            let (x0, x1) = (xs[j], xs[j + 1]);
+            if x0 == x1 {
+                continue;
+            }
+            let b = row + j;
+            let mm = &m[x0..x1];
+            let pp = &px[x0 * ch..x1 * ch];
+            let mut n = 0u32;
+            match ch {
+                1 => {
+                    let mut s = 0u32;
+                    for (&mv, &p) in mm.iter().zip(pp) {
+                        let k = (mv == ink) as u32;
+                        n += k;
+                        s += p as u32 * k;
+                    }
+                    acc[b] += s;
+                }
+                3 => {
+                    let (mut s0, mut s1, mut s2) = (0u32, 0u32, 0u32);
+                    for (&mv, p) in mm.iter().zip(pp.chunks_exact(3)) {
+                        let k = (mv == ink) as u32;
+                        n += k;
+                        s0 += p[0] as u32 * k;
+                        s1 += p[1] as u32 * k;
+                        s2 += p[2] as u32 * k;
+                    }
+                    acc[b * 3] += s0;
+                    acc[b * 3 + 1] += s1;
+                    acc[b * 3 + 2] += s2;
+                }
+                _ => {
+                    for (&mv, p) in mm.iter().zip(pp.chunks_exact(ch)) {
+                        let k = (mv == ink) as u32;
+                        n += k;
+                        for c in 0..ch {
+                            acc[b * ch + c] += p[c] as u32 * k;
+                        }
+                    }
+                }
+            }
+            cnt[b] += n;
+        }
+    }
+    (acc, cnt)
+}
+
 /// Average, per block of an `nw×nh` grid, of the pixels whose mask value is
 /// `ink` (ink colour for the foreground, paper for the background). Blocks
 /// with no such pixel are filled from their neighbours (left/up, then
@@ -151,27 +238,12 @@ fn masked_box(
     empty: u8,
     reach: usize,
 ) -> RawImage {
+    let _fase = crate::fases::medir(crate::fases::Fase::Capas);
     let (w, h) = (img.width as usize, img.height as usize);
     let (nw, nh) = (nw as usize, nh as usize);
     let ch = img.channels as usize;
-    let bx = block_of(w, nw);
-    let by = block_of(h, nh);
-    let mut acc = vec![0u32; nw * nh * ch];
-    let mut cnt = vec![0u32; nw * nh];
-    for y in 0..h {
-        let row = by[y] as usize * nw;
-        let px = &img.data[y * w * ch..(y + 1) * w * ch];
-        let m = &mask[y * w..(y + 1) * w];
-        for x in 0..w {
-            if m[x] == ink {
-                let b = row + bx[x] as usize;
-                cnt[b] += 1;
-                for c in 0..ch {
-                    acc[b * ch + c] += px[x * ch + c] as u32;
-                }
-            }
-        }
-    }
+    let xs = block_edges(w, nw);
+    let (acc, cnt) = block_sums(img, mask, ink, nw, nh);
     let mut data = vec![0u8; nw * nh * ch];
     let mut filled = vec![false; nw * nh];
     if reach == 0 {
@@ -191,11 +263,12 @@ fn masked_box(
         // full-resolution fill did. Averaging only the block's own paper
         // pixels instead leaves per-block noise that JPEG pays for and the
         // gate rejects on photo pages.
+        // Pixels per block: its width times its height, no pass needed.
+        let ys = block_edges(h, nh);
         let mut tot = vec![0u32; nw * nh];
-        for y in 0..h {
-            let row = by[y] as usize * nw;
-            for x in 0..w {
-                tot[row + bx[x] as usize] += 1;
+        for y in 0..nh {
+            for x in 0..nw {
+                tot[y * nw + x] = ((xs[x + 1] - xs[x]) * (ys[y + 1] - ys[y])) as u32;
             }
         }
         // Block-level integral images of the counts and the sums.
@@ -307,13 +380,36 @@ fn encode_mask(mask_gray: &[u8], w: u32, h: u32, effort: Effort) -> Encoded {
 }
 
 pub fn build(img: &RawImage, opts: &Options, effort: Effort) -> Option<MrcLayers> {
+    if !eligible(img) {
+        return None;
+    }
+    let luma = img.luma();
+    let reference = Reference::new(&luma, img.width, img.height);
+    build_with(img, opts, effort, &luma, &reference, &|| true)
+}
+
+/// Whether [`build`] can do anything with `img` at all.
+pub fn eligible(img: &RawImage) -> bool {
+    !(img.channels == 4 || img.is_mask || img.width < 400 || img.height < 400)
+}
+
+/// [`build`] with the luma of `img` and its SSIM reference (the plane the
+/// JPEG race gates against: the same one, built once). Cambio propio.
+pub fn build_with(
+    img: &RawImage,
+    opts: &Options,
+    effort: Effort,
+    luma: &[u8],
+    reference: &Reference,
+    keep_going: &(dyn Fn() -> bool + Sync),
+) -> Option<MrcLayers> {
+    let _fase = crate::fases::medir(crate::fases::Fase::Mrc);
     let t0 = std::time::Instant::now();
-    if img.channels == 4 || img.is_mask || img.width < 400 || img.height < 400 {
+    if !eligible(img) {
         return None;
     }
     let (w, h) = (img.width as usize, img.height as usize);
-    let luma = img.luma();
-    let mask = segment(&luma, w, h);
+    let mask = segment(luma, w, h);
     let t_seg = t0.elapsed().as_millis();
     let ink: usize = mask.iter().map(|&m| m as usize).sum();
     let ink_frac = ink as f32 / (w * h) as f32;
@@ -326,7 +422,7 @@ pub fn build(img: &RawImage, opts: &Options, effort: Effort) -> Option<MrcLayers
     // while the layers are searched.
     let (mask_enc, layers) = rayon::join(
         || encode_mask(&mask_gray, img.width, img.height, effort),
-        || search_layers(img, opts, &luma, &mask, &mask_gray),
+        || search_layers(img, opts, reference, &mask, &mask_gray, keep_going),
     );
     let (bg_scale, bg_enc, fg_scale, fg_enc, ssim, recomposed_ref, rw, rh) = layers?;
     log::debug!(
@@ -358,37 +454,30 @@ type Layers = (u32, Encoded, u32, Encoded, f64, Vec<u8>, u32, u32);
 fn search_layers(
     img: &RawImage,
     opts: &Options,
-    luma: &[u8],
+    reference: &Reference,
     mask: &[u8],
     mask_gray: &[u8],
+    keep_going: &(dyn Fn() -> bool + Sync),
 ) -> Option<Layers> {
     let cs = encode::cs_object(img.cs);
     let target = (opts.min_ssim - opts.mrc_ssim_slack).max(0.5);
-    // Reference plane for the gate (see images::race::Reference).
-    let cap = 1_500_000u64;
-    let n = img.width as u64 * img.height as u64;
-    let f = if n <= cap {
-        1
+    // Reference plane for the gate: images::race::Reference, shared with the
+    // JPEG race; the mask is brought to the same size the same way.
+    let (rw, rh) = (reference.w, reference.h);
+    let ref_luma = &reference.luma;
+    let mask_ref = if (rw, rh) == (img.width, img.height) {
+        mask_gray.to_vec()
     } else {
-        ((n as f64 / cap as f64).sqrt()).ceil() as u32
+        resample::resize(
+            mask_gray,
+            img.width,
+            img.height,
+            1,
+            rw,
+            rh,
+            image::imageops::FilterType::Triangle,
+        )
     };
-    let (rw, rh) = ((img.width / f).max(8), (img.height / f).max(8));
-    let to_ref = |plane: &[u8]| -> Vec<u8> {
-        if f == 1 {
-            plane.to_vec()
-        } else {
-            resample::resize(
-                plane,
-                img.width,
-                img.height,
-                1,
-                rw,
-                rh,
-                image::imageops::FilterType::Triangle,
-            )
-        }
-    };
-    let (ref_luma, mask_ref) = rayon::join(|| to_ref(luma), || to_ref(mask_gray));
 
     let encode_layer = |small: &RawImage, q: u8| -> Option<(Encoded, Vec<u8>)> {
         let mut e = encode::jpeg(small, q, true, cs.clone())?;
@@ -445,7 +534,7 @@ fn search_layers(
     };
     let gate = |bg_l: &[u8], fg_l: &[u8]| -> f64 {
         let rec = recompose(bg_l, fg_l);
-        let (mean, p10) = quality::ssim_mean_and_p10(&ref_luma, &rec, rw as usize, rh as usize, 96);
+        let (mean, p10) = quality::ssim_mean_and_p10(ref_luma, &rec, rw as usize, rh as usize, 96);
         if p10 < target - 0.08 {
             // Report the local failure as the score so callers reject it.
             p10.min(mean)
@@ -466,6 +555,9 @@ fn search_layers(
         .into_iter()
         .filter(|&s| s <= opts.mrc_max_bg_scale.max(2))
     {
+        if !keep_going() {
+            return None;
+        }
         let small = bg_small(scale);
         for (k, q) in [30u8, 45, 60].into_iter().enumerate() {
             let Some((e, l)) = encode_layer(&small, q) else {
@@ -494,6 +586,9 @@ fn search_layers(
         .into_iter()
         .filter(|&(s, _)| s <= opts.mrc_max_fg_scale.max(4))
     {
+        if !keep_going() {
+            return None;
+        }
         let cand = if (scale, q) == (fg_base_scale, 45) {
             fg0.clone()
         } else {
@@ -582,4 +677,146 @@ pub fn apply(doc: &mut Document, id: ObjectId, layers: &MrcLayers, kind: ColorKi
     d.set("Resources", Object::Dictionary(res));
     let form = Stream::new(d, b"/Bg Do /Fg Do".to_vec());
     doc.objects.insert(id, Object::Stream(form));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `segment` as it was before the division-free version.
+    fn segment_antes(luma: &[u8], w: usize, h: usize) -> Vec<u8> {
+        let mut hist = [0u64; 256];
+        luma.iter().for_each(|&v| hist[v as usize] += 1);
+        let t = otsu(&hist) as i32;
+        let integ = Integral::new(|x, y| luma[y * w + x] as u32, w, h);
+        const R: usize = 12;
+        let mut mask = vec![0u8; w * h];
+        for y in 0..h {
+            let (y0, y1) = (y.saturating_sub(R), (y + R + 1).min(h));
+            for x in 0..w {
+                let (x0, x1) = (x.saturating_sub(R), (x + R + 1).min(w));
+                let n = ((x1 - x0) * (y1 - y0)) as i32;
+                let mean = integ.sum(x0, y0, x1, y1) as i32 / n.max(1);
+                let v = luma[y * w + x] as i32;
+                if v < t + 8 && v < mean - 18 {
+                    mask[y * w + x] = 1;
+                }
+            }
+        }
+        let mut clean = mask.clone();
+        for y in 1..h.saturating_sub(1) {
+            for x in 1..w.saturating_sub(1) {
+                if mask[y * w + x] == 1 {
+                    let n = mask[(y - 1) * w + x]
+                        + mask[(y + 1) * w + x]
+                        + mask[y * w + x - 1]
+                        + mask[y * w + x + 1];
+                    if n == 0 {
+                        clean[y * w + x] = 0;
+                    }
+                }
+            }
+        }
+        clean
+    }
+
+    /// The per-pixel accumulation `masked_box` had: (acc, cnt, tot).
+    fn sumas_antes(
+        img: &RawImage,
+        mask: &[u8],
+        ink: u8,
+        nw: usize,
+        nh: usize,
+    ) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+        let (w, h, ch) = (
+            img.width as usize,
+            img.height as usize,
+            img.channels as usize,
+        );
+        let (bx, by) = (block_of(w, nw), block_of(h, nh));
+        let mut acc = vec![0u32; nw * nh * ch];
+        let mut cnt = vec![0u32; nw * nh];
+        let mut tot = vec![0u32; nw * nh];
+        for y in 0..h {
+            for x in 0..w {
+                let b = by[y] as usize * nw + bx[x] as usize;
+                tot[b] += 1;
+                if mask[y * w + x] == ink {
+                    cnt[b] += 1;
+                    for c in 0..ch {
+                        acc[b * ch + c] += img.data[(y * w + x) * ch + c] as u32;
+                    }
+                }
+            }
+        }
+        (acc, cnt, tot)
+    }
+
+    #[test]
+    fn la_mascara_es_la_de_antes() {
+        for (w, h, s) in [(620u32, 410u32, 3u64), (900, 1210, 8), (401, 403, 21)] {
+            let img = crate::testgen::scanned_text_seeded(w, h, s);
+            let luma = img.luma();
+            let (w, h) = (w as usize, h as usize);
+            assert_eq!(segment(&luma, w, h), segment_antes(&luma, w, h), "{w}x{h}");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::needless_range_loop)]
+    fn los_bordes_de_bloque_son_los_de_block_of() {
+        for (n, m) in [(10, 3), (2480, 310), (7, 7), (5, 9), (1000, 1), (3508, 877)] {
+            let e = block_edges(n, m);
+            let b = block_of(n, m);
+            assert_eq!(e.len(), m + 1);
+            assert_eq!((e[0], e[m]), (0, n));
+            for j in 0..m {
+                for x in e[j]..e[j + 1] {
+                    assert_eq!(b[x] as usize, j, "n={n} m={m} x={x}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn las_sumas_por_bloque_son_las_de_antes() {
+        let color = crate::testgen::scanned_text_with_photo(700, 900);
+        let gris = crate::images::encode::to_gray(&color);
+        let cmyk = RawImage {
+            channels: 4,
+            data: color
+                .data
+                .chunks_exact(3)
+                .flat_map(|p| [p[0], p[1], p[2], p[0] / 2])
+                .collect(),
+            ..color.clone()
+        };
+        let mask = segment(&color.luma(), 700, 900);
+        for img in [&color, &gris, &cmyk] {
+            for (nw, nh, ink) in [
+                (175, 225, 1u8),
+                (87, 112, 0),
+                (233, 300, 0),
+                (700, 900, 1),
+                (1000, 1000, 0),
+            ] {
+                let (acc, cnt, tot) = sumas_antes(img, &mask, ink, nw, nh);
+                assert_eq!(
+                    block_sums(img, &mask, ink, nw, nh),
+                    (acc, cnt),
+                    "{} canales {nw}x{nh}",
+                    img.channels
+                );
+                let (xs, ys) = (block_edges(700, nw), block_edges(900, nh));
+                for y in 0..nh {
+                    for x in 0..nw {
+                        assert_eq!(
+                            tot[y * nw + x] as usize,
+                            (xs[x + 1] - xs[x]) * (ys[y + 1] - ys[y])
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

@@ -372,13 +372,13 @@ final class ModeloReplanteo: ObservableObject {
 
     /// Lo que falta para guardar, dicho (`nil`: se puede).
     func falta(_ f: FormularioReplanteo) -> String? {
-        switch r.faltaEnFormulario(formulario: f) {
+        switch r.revisarPunto(nombre: f.nombre, este: f.este, norte: f.norte, cota: f.cota, id: f.id) {
         case nil: nil
-        case "nombre": Lengua.t("levantamiento-falta-nombre")
-        case "nombre-usado": Lengua.t("levantamiento-nombre-repetido")
-        case "este": Lengua.t("levantamiento-falta-numero", ["campo": "E"])
-        case "norte": Lengua.t("levantamiento-falta-numero", ["campo": "N"])
-        default: Lengua.t("levantamiento-falta-numero", ["campo": "Z"])
+        case .nombre: Lengua.t("levantamiento-falta-nombre")
+        case .nombreUsado: Lengua.t("levantamiento-nombre-repetido")
+        case .este: Lengua.t("levantamiento-falta-numero", ["campo": "E"])
+        case .norte: Lengua.t("levantamiento-falta-numero", ["campo": "N"])
+        case .cota: Lengua.t("levantamiento-falta-numero", ["campo": "Z"])
         }
     }
 
@@ -1230,7 +1230,7 @@ struct FormularioPuntoIPad: View {
                 Section {
                     TextField(Lengua.t("levantamiento-codigo"), text: $f.codigo)
                         .textInputAutocapitalization(.characters)
-                    let recientes = m.r.codigosSugeridos(formulario: f)
+                    let recientes = m.r.codigosSugeridos(codigo: f.codigo)
                     if !recientes.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {

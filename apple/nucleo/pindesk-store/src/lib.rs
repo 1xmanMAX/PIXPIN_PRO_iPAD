@@ -11,8 +11,12 @@ pub mod bandeja;
 pub mod cache_previas;
 pub mod comandos;
 pub mod estado;
+pub mod funciones_que_uso;
+pub mod grupos_de_trabajo;
 pub mod herramientas;
 pub mod idioma;
+pub mod lo_copiado;
+pub mod menu_del_icono;
 pub mod regiones;
 pub mod rutas;
 

@@ -19,6 +19,8 @@
 
 #![forbid(unsafe_code)]
 
+/// Los avisos del servidor (Android 0.278).
+pub mod avisos;
 pub mod borrar_cuenta;
 pub mod correo;
 pub mod disponible;
@@ -34,7 +36,7 @@ pub mod version;
 #[cfg(test)]
 mod pruebas_del_servidor;
 
-pub use disponible::{Disponible, Edicion};
+pub use disponible::{Disponible, Edicion, abierto_por_edicion};
 pub use documentos::{Catalogo, Cuenta, Cupo, Licencia, Plan, Respuesta};
 pub use firma::{Huella, Publica};
 pub use funciones::Estado;

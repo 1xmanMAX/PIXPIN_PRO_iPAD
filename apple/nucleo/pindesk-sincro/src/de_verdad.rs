@@ -2420,3 +2420,99 @@ fn lo_borrado_aqui_y_cambiado_alli_se_queda_con_su_aviso_en_los_dos() {
         "y alli"
     );
 }
+
+/// **`comprimido1`** (dic-2026, `CompresionDeLaSincroTest` de Android):
+/// sincronizaciones enteras entre aparatos nuevos, con uno de antes (sin la
+/// capacidad) en cada lado y con un PinDesk sin ninguna capacidad. Todos
+/// acaban con lo mismo; solo entre nuevos va comprimido por el cable.
+#[test]
+fn comprimido_entre_nuevos_y_tal_cual_con_los_de_antes() {
+    let nuevo: &[&str] = &crate::CAPACIDADES;
+    let de_antes: Vec<&str> = crate::CAPACIDADES
+        .iter()
+        .copied()
+        .filter(|c| *c != crate::COMPRIMIDO)
+        .collect();
+    let casos: [(&str, &[&str], &[&str], bool); 4] = [
+        ("nuevos", nuevo, nuevo, true),
+        ("dirige-de-antes", &de_antes, nuevo, false),
+        ("responde-de-antes", nuevo, &de_antes, false),
+        ("sin-capacidades", nuevo, &[], false),
+    ];
+    for (etiqueta, caps_tel, caps_tab, comprime) in casos {
+        let p = montar(&format!("comprimido-{etiqueta}"));
+        p.emparejar();
+        for i in 0..120 {
+            mensaje(
+                &p.tel,
+                &p.reloj,
+                nota(
+                    &format!("m{i}"),
+                    &format!(
+                        "Nota {i} sobre la viga del forjado de la planta {} y su revisión",
+                        i % 7
+                    ),
+                ),
+            );
+        }
+        let trazos: Vec<String> = (0..200)
+            .map(|i| fig(&format!("e{i}"), i * 37 % 900, "#1e1e1e", 1, i))
+            .collect();
+        lienzo(&p.tel, "plano1", &trazos);
+        mensaje(
+            &p.tel,
+            &p.reloj,
+            Nuevo {
+                clase: "DIBUJO",
+                referencia: Some("plano1"),
+                ..nota("dib1", "")
+            },
+        );
+        mensaje(&p.tab, &p.reloj, nota("t1", "De la tableta"));
+
+        let (total, cable) = crate::disco_android::prueba::conectado_con(
+            &p.tel,
+            &p.tab,
+            false,
+            None,
+            &p.reloj,
+            caps_tel,
+            caps_tab,
+            |s| {
+                let mut hecho = Hecho::default();
+                let prep = s.preparar(GENERAL).unwrap();
+                s.aplicar(&prep, &mut hecho).unwrap();
+                let arch = s.preparar_archivos(&prep).unwrap();
+                s.aplicar_archivos(&arch, &mut hecho, &mut |_| {}).unwrap();
+                s.cerrar(&prep, p.reloj.ahora()).unwrap();
+                (s.enviados() + s.recibidos(), s.por_el_cable())
+            },
+        )
+        .unwrap();
+
+        for d in [&p.tel, &p.tab] {
+            let ids: BTreeSet<String> = d
+                .leer_mensajes()
+                .iter()
+                .filter_map(|m| kotlin::cadena(m, "id").map(str::to_string))
+                .collect();
+            for i in 0..120 {
+                assert!(ids.contains(&format!("m{i}")), "{etiqueta}: falta m{i}");
+            }
+            assert!(ids.contains("t1") && ids.contains("dib1"), "{etiqueta}");
+        }
+        assert_eq!(
+            figuras(&texto_del_dibujo(&p.tab, "plano1")),
+            figuras(&texto_del_dibujo(&p.tel, "plano1")),
+            "{etiqueta}: el lienzo"
+        );
+        if comprime {
+            assert!(
+                cable * 2 < total,
+                "{etiqueta}: por el cable {cable} de {total}"
+            );
+        } else {
+            assert_eq!(cable, total, "{etiqueta}: tal cual");
+        }
+    }
+}

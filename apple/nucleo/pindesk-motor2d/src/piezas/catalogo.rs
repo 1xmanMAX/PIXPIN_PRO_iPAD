@@ -236,6 +236,22 @@ impl Categoria {
     }
 }
 
+/// **Las piezas del constructor que salen en la galeria** (Android
+/// `8d047e0a`, `BibliotecaDeFiguras.cargar`: «una sola biblioteca»): las de
+/// cada categoria, en su orden y sin repetir, salvo la nube (sin receta: no
+/// tiene miniatura que ensenar). Un clic en una abre el constructor con ella.
+pub fn para_la_galeria() -> Vec<Entrada> {
+    let mut v: Vec<Entrada> = Vec::new();
+    for c in Categoria::TODAS {
+        for e in c.entradas() {
+            if e.tipo().is_some() && !v.contains(e) {
+                v.push(*e);
+            }
+        }
+    }
+    v
+}
+
 /// Un campo de texto de una pieza: su clave en la receta, la de su rotulo y
 /// si es de varios renglones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

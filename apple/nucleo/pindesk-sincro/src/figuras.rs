@@ -6,6 +6,12 @@
 //! detras de la galeria. Un aparato que no lo conoce (un PinDesk de antes)
 //! contesta «No sé qué es «figuras»» y se sigue sin ellas.
 //!
+//! **Las figuras vectoriales** (Android `94caf066`, «Tomar del PDF»): un
+//! SVG propio `<id>.svg` viaja igual. Su extension va en la entrada
+//! ([`Entrada::ext`], que no se escribe si es `png`: un registro de antes
+//! vale igual y un aparato de antes la ignora) y, al guardar una que llega,
+//! se mira ademas su contenido ([`extension_de`]).
+//!
 //! Cada aparato lleva su registro en `sincro/figuras-propias.json`:
 //!
 //! - **las entradas**: cada figura que se conoce, con el resumen de sus
@@ -51,6 +57,13 @@ pub const CARPETA: &str = "figuras-propias";
 /// El registro, dentro de la raiz de los datos.
 pub const REGISTRO: &str = "sincro/figuras-propias.json";
 
+/// La extension de las de siempre (un PNG).
+pub const PNG: &str = "png";
+/// La de una figura vectorial (el SVG propio de «Tomar del PDF»).
+pub const SVG: &str = "svg";
+/// Las extensiones que viajan.
+pub const EXTENSIONES: [&str; 2] = [PNG, SVG];
+
 /// Si una peticion es de las figuras.
 pub fn es_de_figuras(t: &str) -> bool {
     matches!(t, PETICION | JUNTAS | DAME | PON)
@@ -64,8 +77,16 @@ fn es_cero(n: &i64) -> bool {
     *n == 0
 }
 
+fn es_png(s: &str) -> bool {
+    s == PNG
+}
+
+fn png() -> String {
+    PNG.into()
+}
+
 /// Una figura que se conoce (`FigurasQueViajan.Entrada`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Entrada {
     pub id: String,
@@ -80,6 +101,24 @@ pub struct Entrada {
     /// Cuando se borro; `None` si sigue viva.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub borrada: Option<i64>,
+    /// Su extension: `png` (las de siempre; no se escribe, asi un registro
+    /// de antes vale igual) o `svg` (una figura vectorial). Un aparato de
+    /// antes la ignora; al guardar se mira ademas el contenido.
+    #[serde(skip_serializing_if = "es_png", default = "png")]
+    pub ext: String,
+}
+
+impl Default for Entrada {
+    fn default() -> Entrada {
+        Entrada {
+            id: String::new(),
+            resumen: String::new(),
+            bytes: 0,
+            cuando: 0,
+            borrada: None,
+            ext: png(),
+        }
+    }
 }
 
 impl Entrada {
@@ -155,8 +194,8 @@ pub fn locales(raiz: &Path) -> BTreeMap<String, PathBuf> {
         .filter(|e| e.path().is_file())
         .filter_map(|e| {
             let n = e.file_name().to_str()?.to_string();
-            let id = n.strip_suffix(".png")?;
-            es_id_valido(id).then(|| (id.to_string(), e.path()))
+            let (id, ext) = n.rsplit_once('.')?;
+            (EXTENSIONES.contains(&ext) && es_id_valido(id)).then(|| (id.to_string(), e.path()))
         })
         .collect()
 }
@@ -229,6 +268,7 @@ pub fn poner_al_dia(raiz: &Path, ahora: i64) -> io::Result<Estado> {
                                 bytes: largo,
                                 cuando: hora,
                                 borrada: None,
+                                ext: extension_del_nombre(f),
                             },
                         );
                     }
@@ -286,7 +326,15 @@ pub fn juntar(a: &[Entrada], b: &[Entrada]) -> Vec<Entrada> {
                 (Some(_), None) => ya.clone(),
                 (None, Some(_)) => e.clone(),
                 // Las dos vivas y distintas (no deberia pasar: el nombre
-                // lleva azar): la del resumen menor.
+                // lleva azar): la del resumen menor. Con el mismo resumen,
+                // la que sabe que es vectorial (uno de antes no lo apunta).
+                (None, None) if e.resumen == ya.resumen => {
+                    if e.ext != PNG {
+                        e.clone()
+                    } else {
+                        ya.clone()
+                    }
+                }
                 (None, None) => {
                     if e.resumen < ya.resumen {
                         e.clone()
@@ -371,8 +419,40 @@ pub fn abrir(raiz: &Path, id: &str) -> Option<PathBuf> {
     if !es_id_valido(id) {
         return None;
     }
-    let f = carpeta(raiz).join(format!("{id}.png"));
-    f.is_file().then_some(f)
+    EXTENSIONES
+        .iter()
+        .map(|x| carpeta(raiz).join(format!("{id}.{x}")))
+        .find(|f| f.is_file())
+}
+
+/// La extension del nombre de `f` (`svg` o, si no, `png`).
+fn extension_del_nombre(f: &Path) -> String {
+    match f.extension().and_then(|x| x.to_str()) {
+        Some(x) if x.eq_ignore_ascii_case(SVG) => SVG.into(),
+        _ => png(),
+    }
+}
+
+/// **La extension por el contenido** (`extensionDe`): `svg` si empieza
+/// (tras blancos y la marca de UTF-8) por `<`, si no `png`.
+pub fn extension_de_bytes(b: &[u8]) -> &'static str {
+    match b
+        .iter()
+        .find(|c| !matches!(c, b' ' | b'\n' | b'\r' | b'\t' | 0xEF | 0xBB | 0xBF))
+    {
+        Some(b'<') => SVG,
+        _ => PNG,
+    }
+}
+
+/// [`extension_de_bytes`] de los primeros bytes del fichero `f`.
+pub fn extension_de(f: &Path) -> &'static str {
+    use std::io::Read;
+    let mut ini = [0u8; 64];
+    let n = std::fs::File::open(f)
+        .and_then(|mut a| a.read(&mut ini))
+        .unwrap_or(0);
+    extension_de_bytes(&ini[..n])
 }
 
 /// **Guarda una que llega** (`guardar`): primero aparte y, si sus bytes son
@@ -406,7 +486,13 @@ pub fn guardar<E>(
         let _ = std::fs::remove_file(&tmp);
         return Ok(Ok(false));
     }
-    let destino = dir.join(format!("{}.png", e.id));
+    let ext = extension_de(&tmp);
+    let destino = dir.join(format!("{}.{ext}", e.id));
+    // La misma con la otra extension (no deberia haberla): fuera, que solo
+    // quede una.
+    for otra in EXTENSIONES.iter().filter(|x| **x != ext) {
+        let _ = std::fs::remove_file(dir.join(format!("{}.{otra}", e.id)));
+    }
     std::fs::rename(&tmp, &destino)?;
     if e.cuando > 0
         && let Ok(f) = std::fs::OpenOptions::new().write(true).open(&destino)
@@ -425,6 +511,7 @@ pub fn guardar<E>(
         bytes: largo,
         cuando: hora,
         resumen,
+        ext: ext.into(),
         ..e.clone()
     };
     cambiar(raiz, |mut s| {

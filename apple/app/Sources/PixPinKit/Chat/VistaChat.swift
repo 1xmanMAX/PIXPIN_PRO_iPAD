@@ -217,6 +217,7 @@ public struct VistaChat: View {
             // Si se vino por un salto, la carga es la suya.
             if atenderSalto() || enSalto { return }
             await almacen.abrir(chat: chat)
+            await menu.recogerRestos()
         }
         .onReceive(nav.$saltoAMensaje) { _ in _ = atenderSalto() }
         // Compartido, de quien es cada burbuja: al cambiar lo que se ve o
@@ -264,21 +265,23 @@ public struct VistaChat: View {
                             isPresented: Binding(get: { menu.planBorrar != nil },
                                                  set: { if !$0 { menu.planBorrar = nil } }),
                             titleVisibility: .visible, presenting: menu.planBorrar) { plan in
-            Button(Lengua.t("borr-cont-borrar-todo"), role: .destructive) { borrar(plan.todo) }
+            Button(Lengua.t("borr-cont-borrar-todo"), role: .destructive) { borrarContenedor(plan, conservar: false) }
             if plan.hayFotos {
-                Button(Lengua.t("borr-cont-conservar-fotos")) {
-                    try? almacen.nucleo.soltarFotosDeLaClase(chat: chat, ids: plan.fotos)
-                    borrar(plan.sinFotos)
-                }
+                Button(Lengua.t("borr-cont-conservar-fotos")) { borrarContenedor(plan, conservar: true) }
             }
             Button(Lengua.t("chat-cancelar-caja"), role: .cancel) {}
         } message: { plan in
             Text(Lengua.t("borr-cont-texto", ["n": plan.cuantos, "dias": 30]))
         }
         .overlay(alignment: .bottom) {
-            if let aviso = menu.aviso { AvisoDelChat(texto: aviso).padding(.bottom, 70 * f) }
+            if let t = menu.deshacer {
+                AvisoDeDeshacer(texto: t) { menu.pulsarDeshacer() }.padding(.bottom, 70 * f)
+            } else if let aviso = menu.aviso {
+                AvisoDelChat(texto: aviso).padding(.bottom, 70 * f)
+            }
         }
         .animation(.easeOut(duration: 0.15), value: menu.aviso)
+        .animation(.easeOut(duration: 0.15), value: menu.deshacer)
         // Soltar ficheros o fotos en el chat los adjunta (se copian).
         .onDrop(of: EntradaDeFicheros.tipos, isTargeted: $soltando) { proveedores in
             // Una burbuja de PixPin soltada aqui mismo no se adjunta otra vez.
@@ -826,15 +829,29 @@ public struct VistaChat: View {
         }
     }
 
-    /// Pregunta hecha: borra (`Almacen.borrar`).
-    private func borrar(_ ids: [String]) {
+    /// Una clase o un cuaderno con todo lo suyo (Windows e1059c25), con su
+    /// «Deshacer» (Windows deed61e8): antes de soltar las fotos, que vuelvan
+    /// a su clase tal como eran.
+    private func borrarContenedor(_ plan: PlanDeBorrar, conservar: Bool) {
+        let ids = conservar ? plan.sinFotos : plan.todo
+        let nombre = plan.nombre.trimmingCharacters(in: .whitespaces).isEmpty ? "…" : plan.nombre
+        let texto = Lengua.t("borr-cont-borrado-con", ["nombre": nombre, "n": Int(plan.cuantos)])
+        _ = try? almacen.nucleo.prepararDeshacer(chat: chat, ids: ids, sueltas: conservar ? plan.fotos : [])
+        if conservar { try? almacen.nucleo.soltarFotosDeLaClase(chat: chat, ids: plan.fotos) }
+        borrar(ids, texto: texto, preparado: true)
+    }
+
+    /// Pregunta hecha: borra (`Almacen.borrar`), con su «Deshacer».
+    private func borrar(_ ids: [String], texto: String = Lengua.t("borr-cont-borrado"), preparado: Bool = false) {
         guard !ids.isEmpty else { return }
+        if !preparado { _ = try? almacen.nucleo.prepararDeshacer(chat: chat, ids: ids, sueltas: []) }
         if let d = destacado, ids.contains(d) { destacado = nil }
         if let r = menu.respondiendo, ids.contains(r) { menu.respondiendo = nil }
         let (almacen, chat, menu) = (self.almacen, self.chat, self.menu)
         Task {
-            await almacen.borrar(mensajes: ids, en: chat)
+            let n = await almacen.borrar(mensajes: ids, en: chat)
             menu.eleccion.quedarse(con: Set((almacen.mensajes[chat] ?? []).map(\.id)))
+            if n > 0 { menu.ofrecerDeshacer(texto) } else { almacen.nucleo.olvidarDeshacer() }
         }
     }
 
