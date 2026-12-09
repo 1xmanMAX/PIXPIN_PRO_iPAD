@@ -1480,7 +1480,7 @@ pub fn ver_con_barra(
     };
     // SAFETY: ventana propia.
     let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
-    let e = dpi as f64 / 96.0;
+    let mut e = dpi as f64 / 96.0;
     let mut textos = Textos::nuevo();
     let Barra3d {
         tipo,
@@ -1502,7 +1502,7 @@ pub fn ver_con_barra(
     );
     // El boton de la barra cuyo globo se ensena ahora.
     let mut globo_puesto: Option<usize> = None;
-    let cabecera = Cabecera::nueva(&mut textos, titulo, tipo, e);
+    let mut cabecera = Cabecera::nueva(&mut textos, titulo, tipo.clone(), e);
     // El riel de la derecha, como el de los demas visores: el marcador
     // (siempre), el lapiz (lo anotado sobre un marcador) y el marco para
     // imprimir, si la app sabe imprimir.
@@ -1541,7 +1541,7 @@ pub fn ver_con_barra(
     let mut marcando = false;
     let mut nuevo_marco: Option<([f64; 2], [f64; 2])> = None;
     let mut imprimiendo: Option<Impresion> = None;
-    let (bw, bh) = (
+    let (mut bw, mut bh) = (
         ancho_barra(e, &botones, &cabecera).ceil() as i32,
         (ALTO_BARRA * e).ceil() as i32,
     );
@@ -1610,6 +1610,9 @@ pub fn ver_con_barra(
     // Si la rueda es una muesca del raton o el pellizco del panel tactil.
     let mut rueda3d = pindesk_geom::zoom3d::Rueda3d::default();
     let mut aviso_ui: Option<(Modelo, PlanoGpu)> = None;
+    // La escala, para el corte: en una celda porque cambia con el monitor
+    // (`Ev::Dpi`) y la cierre vive todo el bucle.
+    let escala_del_corte = std::cell::Cell::new(e);
     let vista = |cam: &Orbita,
                  w: u32,
                  h: u32,
@@ -1628,7 +1631,7 @@ pub fn ver_con_barra(
             corte: [
                 if seccion.is_some() { 1.0 } else { 0.0 },
                 0.0,
-                (4.5 * e) as f32,
+                (4.5 * escala_del_corte.get()) as f32,
                 0.0,
             ],
             sec_min: seccion.map_or([0.0; 4], |c| [c[0], c[1], c[2], 0.0]),
@@ -1852,7 +1855,7 @@ pub fn ver_con_barra(
             // Imprimiendo, la ventana no atiende (va de vista en vista sola).
             if imprimiendo.is_some()
                 && de == De::Plano
-                && !matches!(ev, Ev::Tamano(..) | Ev::Cerrar)
+                && !matches!(ev, Ev::Tamano(..) | Ev::Dpi(_) | Ev::Cerrar)
             {
                 continue;
             }
@@ -2222,6 +2225,26 @@ pub fn ver_con_barra(
                     _ => {}
                 },
                 (De::Barra, _) => {}
+                (De::Plano, Ev::Dpi(dpi)) => {
+                    // Otro monitor, otra escala (8-dic-2026): la barra y las
+                    // letras, a la del monitor donde esta ahora.
+                    let nueva = dpi.max(96) as f64 / 96.0;
+                    if (nueva - e).abs() > f64::EPSILON {
+                        e = nueva;
+                        escala_del_corte.set(e);
+                        cabecera = Cabecera::nueva(&mut textos, titulo, tipo.clone(), e);
+                        (bw, bh) = crate::ventana::rehacer_barra(
+                            hbarra,
+                            &mut gpu_barra,
+                            e,
+                            &botones,
+                            &cabecera,
+                        );
+                        aviso_ui = None;
+                        barra_sucia = true;
+                        sucio = true;
+                    }
+                }
                 (De::Plano, Ev::Tamano(nw, nh)) => {
                     if (nw, nh) != (w, h) {
                         w = nw;

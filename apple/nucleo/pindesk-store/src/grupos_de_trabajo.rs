@@ -291,6 +291,58 @@ impl<C: Clone + PartialEq, P: Clone> Grupos<C, P> {
         Some(nuevo)
     }
 
+    /// **El grupo que nombra otro programa** (pedido `grupo`, 7-dic-2026):
+    /// por su `id` exacto o, si no, por su nombre sin mirar mayusculas ni
+    /// los espacios de los lados.
+    pub fn buscar(&self, id_o_nombre: &str) -> Option<&Grupo<C, P>> {
+        let n = id_o_nombre.trim();
+        if n.is_empty() {
+            return None;
+        }
+        self.grupo(n)
+            .or_else(|| self.grupos.iter().find(|g| mismo_nombre(&g.nombre, n)))
+    }
+
+    /// **A que grupo va lo que añade otro programa** (pedido `grupo` con
+    /// `anadir`), como Ctrl+G: con `nombre`, ese grupo (por id o nombre, ver
+    /// [`Self::buscar`]) o uno nuevo que se llame asi; sin el, el de Ctrl+G
+    /// y, si no hay, uno nuevo «Grupo N». Pasa a ser el de Ctrl+G. Devuelve
+    /// su id.
+    pub fn para_anadir(&mut self, nombre: Option<&str>, ahora: i64, sin_nombre: &str) -> String {
+        let nombre = nombre.map(str::trim).filter(|n| !n.is_empty());
+        let ya = match nombre {
+            Some(n) => self.buscar(n),
+            None => self.actual(),
+        }
+        .map(|g| g.id.clone());
+        match ya {
+            Some(id) => {
+                self.actual = Some(id.clone());
+                id
+            }
+            None => self.nuevo_grupo(nombre.unwrap_or(""), ahora, sin_nombre),
+        }
+    }
+
+    /// Como [`Self::con_miembro`], pero lo que **ya estaba se queda donde
+    /// estaba** (otro programa no sabe donde esta su ventana): solo vuelve a
+    /// verse. `Some(true)` si es nuevo.
+    pub fn con_miembro_sin_mover(
+        &mut self,
+        id: &str,
+        m: Miembro<C, P>,
+        ahora: i64,
+    ) -> Option<bool> {
+        let g = self.grupo_mut(id)?;
+        if let Some(x) = g.miembros.iter_mut().find(|x| x.clase == m.clase) {
+            x.visible = true;
+            g.guardado = ahora;
+            self.actual = Some(id.to_string());
+            return Some(false);
+        }
+        self.con_miembro(id, m, ahora)
+    }
+
     /// Quita el miembro `i` del grupo (no cierra nada).
     pub fn sin_miembro(&mut self, id: &str, i: usize) -> Option<Miembro<C, P>> {
         let g = self.grupo_mut(id)?;
@@ -776,5 +828,63 @@ mod pruebas {
     fn sin_monitores_no_se_toca() {
         let c = caja(10, 10, 100, 100);
         assert_eq!(encajar(c, 100, &[]), c);
+    }
+
+    /// El pedido `grupo` (7-dic-2026): a que grupo va lo que añade otro
+    /// programa, y que lo que ya estaba no se mueve.
+    #[test]
+    fn otro_programa_anade_al_grupo_nombrado_al_de_ctrl_g_o_a_uno_nuevo() {
+        let mut g = G::default();
+        // Sin grupos ni nombre: uno nuevo «Grupo 1», como Ctrl+G.
+        let a = g.para_anadir(None, 10, "Grupo");
+        assert_eq!(g.grupo(&a).unwrap().nombre, "Grupo 1");
+        assert_eq!(g.actual.as_deref(), Some(a.as_str()));
+        // Con un nombre que no esta: se crea con ese nombre.
+        let obra = g.para_anadir(Some("  Obra Norte "), 11, "Grupo");
+        assert_eq!(g.grupo(&obra).unwrap().nombre, "Obra Norte");
+        assert_eq!(g.grupos.len(), 2);
+        // Sin nombre: el de Ctrl+G (el ultimo usado), sin crear otro.
+        assert_eq!(g.para_anadir(None, 12, "Grupo"), obra);
+        // Por nombre sin mirar mayusculas, o por su id: el mismo.
+        assert_eq!(g.para_anadir(Some("obra norte"), 13, "Grupo"), obra);
+        assert_eq!(g.para_anadir(Some(&a), 14, "Grupo"), a);
+        assert_eq!(
+            g.actual.as_deref(),
+            Some(a.as_str()),
+            "pasa a ser el de Ctrl+G"
+        );
+        assert_eq!(g.grupos.len(), 2);
+        assert_eq!(
+            g.buscar("OBRA NORTE").map(|x| x.id.clone()),
+            Some(obra.clone())
+        );
+        // Casos negativos: un nombre en blanco no busca nada; uno que no
+        // esta no se confunde con otro.
+        assert!(g.buscar("  ").is_none());
+        assert!(g.buscar("Obra").is_none());
+        // Lo que ya estaba se queda donde estaba y vuelve a verse.
+        g.con_miembro(&obra, lector("a.pdf", 300), 15);
+        g.poner_visible(&obra, 0, false);
+        let sin_sitio = Miembro::nuevo(
+            Clase::Lector {
+                ruta: "a.pdf".into(),
+            },
+            Col::default(),
+            0,
+        );
+        assert_eq!(
+            g.con_miembro_sin_mover(&obra, sin_sitio.clone(), 16),
+            Some(false)
+        );
+        let m = &g.grupo(&obra).unwrap().miembros[0];
+        assert!(m.visible);
+        assert_eq!(m.colocacion.izquierda, 300, "no se pisa donde estaba");
+        // Uno nuevo entra; en un grupo que no existe, nada.
+        assert_eq!(
+            g.con_miembro_sin_mover(&obra, lector("b.pdf", 0), 17),
+            Some(true)
+        );
+        assert_eq!(g.grupo(&obra).unwrap().miembros.len(), 2);
+        assert_eq!(g.con_miembro_sin_mover("g-no", sin_sitio, 18), None);
     }
 }

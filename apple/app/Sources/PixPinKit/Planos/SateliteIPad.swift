@@ -200,7 +200,7 @@ struct HojaDeSistema: View {
             }
         }
         .padding(16)
-        .frame(width: 380)
+        .frame(maxWidth: 380)
         .onAppear {
             datum = propuesto.datum
             zona = Int(propuesto.zona)

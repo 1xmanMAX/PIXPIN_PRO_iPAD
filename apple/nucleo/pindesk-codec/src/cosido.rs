@@ -25,8 +25,9 @@ use crate::ImagenRgba;
 pub const SIN_ENCAJE: i32 = -1;
 /// Filas de referencia que se buscan en el fotograma siguiente.
 pub const FILAS_COLA: usize = 48;
-/// Hasta donde se agranda la referencia si la banda no tiene textura.
-pub const MAX_FILAS_COLA: usize = 384;
+/// Cada cuantas filas se sube buscando una banda con textura para la
+/// referencia cuando el final de lo acumulado es liso.
+const PASO_BUSCAR_COLA: usize = 8;
 /// Se muestrea uno de cada N pixeles por fila: sobra para distinguirlas.
 pub const PASO_MUESTREO: usize = 5;
 pub const TOLERANCIA: i64 = 40;
@@ -175,11 +176,17 @@ pub enum Resultado {
 
 /// La orden: que franja del fotograma hay que quedarse. `filas` a cero
 /// significa que no hay nada que copiar.
+///
+/// Antes de copiarla, lo acumulado se corrige por el final: `quitar` filas
+/// fuera (resulto que eran un pie fijo, no contenido) o `devolver` filas
+/// del principio del pie guardado (resulto que eran contenido).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Orden {
     pub resultado: Resultado,
     pub desde: usize,
     pub filas: usize,
+    pub quitar: usize,
+    pub devolver: usize,
 }
 
 impl Orden {
@@ -188,25 +195,41 @@ impl Orden {
             resultado,
             desde: 0,
             filas: 0,
+            quitar: 0,
+            devolver: 0,
         }
     }
 }
 
 /// Que hacer con cada fotograma, sin tocar un solo pixel. Ante la duda, no
 /// cose: descartar un fotograma cuesta milisegundos; coserlo mal, la imagen.
+///
+/// Reescrito el 7-dic-2026, cuando la captura larga se quedaba en el primer
+/// fotograma. Lo que fallaba:
+///
+/// - La referencia se tomaba siempre del final y, si era lisa, se agrandaba
+///   hasta 384 filas: con una zona de menos de 384 filas mas lo desplazado,
+///   un margen en blanco al final bastaba para no encajar nunca mas.
+/// - Las franjas fijas se fijaban para siempre con el primer par distinto,
+///   encajara o no. Con pasos cortos (la rueda a mano) dos fotogramas con el
+///   final en blanco daban un «pie» del 40 % que no existia, y desde ahi
+///   solo cabian pasos minimos.
+///
+/// Ahora cada fotograma prueba varios pies (el de la vez anterior, el que
+/// proponen las filas iguales de abajo, y ninguno), la referencia es la
+/// banda con textura mas baja, y un encaje solo vale si TODO el solape
+/// coincide, no solo la referencia. Un pie mal tomado se corrige despues
+/// (`Orden::quitar` y `Orden::devolver`): si eran filas de contenido, el
+/// fotograma siguiente las vuelve a traer.
 #[derive(Debug)]
 pub struct Plan {
     alto_maximo: usize,
+    /// Filas de contenido cosidas (sin el pie del ultimo fotograma).
     alto: usize,
-    /// La banda de referencia, tomada del final del contenido (sin pie).
-    cola: Vec<i64>,
-    /// Las firmas enteras del ultimo fotograma cosido, para detectar las
-    /// franjas fijas contra el siguiente.
+    /// Las firmas enteras del ultimo fotograma cosido.
     anterior: Vec<i64>,
-    /// Cabecera y pie fijos, una vez detectados. Se detectan con el primer
-    /// par de fotogramas que se mueve y no cambian: una barra fija lo es
-    /// durante toda la captura.
-    franjas: Option<(usize, usize)>,
+    /// El pie que se tomo con el ultimo fotograma cosido.
+    pie: usize,
 }
 
 impl Plan {
@@ -214,9 +237,8 @@ impl Plan {
         Plan {
             alto_maximo,
             alto: 0,
-            cola: Vec::new(),
             anterior: Vec::new(),
-            franjas: None,
+            pie: 0,
         }
     }
 
@@ -226,19 +248,18 @@ impl Plan {
     }
 
     pub fn esta_vacio(&self) -> bool {
-        self.alto == 0
+        self.anterior.is_empty()
     }
 
-    /// Filas de pie fijo detectadas, si se detectaron.
+    /// Filas de pie fijo con las que se cosio el ultimo fotograma.
     pub fn pie(&self) -> usize {
-        self.franjas.map_or(0, |(_, p)| p)
+        self.pie
     }
 
     pub fn reiniciar(&mut self) {
         self.alto = 0;
-        self.cola.clear();
         self.anterior.clear();
-        self.franjas = None;
+        self.pie = 0;
     }
 
     /// Decide que hacer con un fotograma. Solo cambia el estado con
@@ -248,91 +269,224 @@ impl Plan {
         if filas <= FILAS_COLA || firmas.len() < filas {
             return Orden::solo(Resultado::Incierto);
         }
+        let firmas = &firmas[..filas];
 
         if self.esta_vacio() {
             if filas > self.alto_maximo {
                 return Orden::solo(Resultado::Lleno);
             }
             self.alto = filas;
-            self.anterior = firmas[..filas].to_vec();
-            self.cola = elegir_cola(&self.anterior);
+            self.anterior = firmas.to_vec();
+            self.pie = 0;
             return Orden {
                 resultado: Resultado::Primero,
                 desde: 0,
                 filas,
+                quitar: 0,
+                devolver: 0,
             };
         }
 
-        // Las franjas fijas se buscan con el primer par que se mueve. Hasta
-        // saberlo, la cola incluye el posible pie y el encaje falla contra
-        // un fotograma con el pie excluido: por eso se recalcula la cola
-        // desde el contenido del fotograma anterior en cuanto se detectan.
-        let (cabecera, pie) = match self.franjas {
-            Some(f) => f,
-            None => {
-                let f = franjas_fijas(&self.anterior, &firmas[..filas], TOLERANCIA);
-                if f != (0, 0) {
-                    self.franjas = Some(f);
-                    let fin = self.anterior.len().saturating_sub(f.1);
-                    self.cola = elegir_cola(&self.anterior[f.0.min(fin)..fin]);
-                }
-                f
-            }
-        };
-
-        let contenido = &firmas[cabecera.min(filas)..filas.saturating_sub(pie).max(cabecera)];
-        let desplazamiento = encontrar_desplazamiento(&self.cola, contenido, TOLERANCIA);
-        if desplazamiento == SIN_ENCAJE {
-            return Orden::solo(Resultado::Incierto);
-        }
-
-        let nuevo_desde = desplazamiento as usize + self.cola.len();
-        if nuevo_desde >= contenido.len() {
+        // Igual que el ultimo cosido: la pagina no se ha movido.
+        if self.anterior.len() == filas
+            && self
+                .anterior
+                .iter()
+                .zip(firmas)
+                .all(|(a, b)| (a - b).abs() <= TOLERANCIA)
+        {
             return Orden::solo(Resultado::SinMovimiento);
         }
-        let filas_nuevas = contenido.len() - nuevo_desde;
-        if self.alto + filas_nuevas > self.alto_maximo {
-            return Orden::solo(Resultado::Lleno);
-        }
 
-        self.alto += filas_nuevas;
-        self.anterior = firmas[..filas].to_vec();
-        self.cola = elegir_cola(contenido);
-        Orden {
-            resultado: Resultado::Anadido,
-            desde: cabecera + nuevo_desde,
-            filas: filas_nuevas,
+        let (cabecera, pie_propuesto) = franjas_fijas(&self.anterior, firmas, TOLERANCIA);
+        // Se prueban los tres pies y gana el que deja menos filas distintas
+        // en el solape (a igualdad, el primero: el de la vez anterior). No
+        // vale quedarse con el primero que encaja: un pie fijo de una o dos
+        // filas cabe dentro de lo que se tolera y se colaria como contenido.
+        let mut mejor: Option<Encaje> = None;
+        let mut lleno = false;
+        let mut visto = Vec::with_capacity(3);
+        for pie in [self.pie, pie_propuesto, 0] {
+            if visto.contains(&pie) {
+                continue;
+            }
+            visto.push(pie);
+            let Some(e) = self.encajar(firmas, cabecera, pie) else {
+                continue;
+            };
+            if e.orden.resultado == Resultado::Lleno {
+                lleno = true;
+                continue;
+            }
+            if mejor.as_ref().is_none_or(|m| e.distintas < m.distintas) {
+                mejor = Some(e);
+            }
         }
+        match mejor {
+            Some(e) if e.orden.resultado == Resultado::Anadido => {
+                self.alto = e.alto;
+                self.anterior = firmas.to_vec();
+                self.pie = e.pie;
+                e.orden
+            }
+            Some(e) => e.orden,
+            None if lleno => Orden::solo(Resultado::Lleno),
+            None => Orden::solo(Resultado::Incierto),
+        }
+    }
+
+    /// Como encaja `firmas` suponiendo un pie fijo de `pie` filas, sin
+    /// cambiar nada. `None` si no encaja con confianza.
+    fn encajar(&self, firmas: &[i64], cabecera: usize, pie: usize) -> Option<Encaje> {
+        let anterior = &self.anterior;
+        let fin_a = anterior.len().checked_sub(pie)?;
+        let fin_f = firmas.len().checked_sub(pie)?;
+        let cabecera = cabecera.min(fin_a);
+        // La referencia, del contenido del fotograma anterior.
+        let (cola, hueco) = elegir_cola(&anterior[cabecera..fin_a]);
+        if es_lisa(&cola, VARIACION_MINIMA) {
+            return None;
+        }
+        let pos_a = fin_a - hueco - cola.len();
+        let d = encontrar_desplazamiento(&cola, &firmas[..fin_f], TOLERANCIA);
+        if d == SIN_ENCAJE {
+            return None;
+        }
+        // Cuanto ha subido el contenido (negativo: se volvio hacia arriba).
+        let subida = pos_a as isize - d as isize;
+
+        // Todo el solape tiene que coincidir, no solo la referencia: una
+        // referencia que encaja por casualidad (o un pie que no era tal)
+        // se delata en el resto.
+        let mut solape = 0usize;
+        let mut distintas = 0usize;
+        for (r, f) in firmas.iter().enumerate().take(fin_f).skip(cabecera) {
+            let ra = r as isize + subida;
+            if ra < cabecera as isize {
+                continue;
+            }
+            if ra >= fin_a as isize {
+                break;
+            }
+            solape += 1;
+            if (f - anterior[ra as usize]).abs() > TOLERANCIA {
+                distintas += 1;
+            }
+        }
+        if distintas > (solape / 25).max(2) {
+            return None;
+        }
+        let quieto = Encaje {
+            orden: Orden::solo(Resultado::SinMovimiento),
+            distintas,
+            alto: self.alto,
+            pie,
+        };
+        // Quieto o hacia arriba: lo que se ve ya esta cosido.
+        if subida <= 0 {
+            return Some(quieto);
+        }
+        let subida = subida as usize;
+
+        // Lo nuevo empieza donde acaba, en este fotograma, lo que ya habia.
+        let desde = fin_a - subida;
+        if desde >= fin_f {
+            return Some(quieto);
+        }
+        let filas = fin_f - desde;
+        let quitar = pie.saturating_sub(self.pie);
+        let devolver = self.pie.saturating_sub(pie);
+        let alto = (self.alto + devolver).saturating_sub(quitar) + filas;
+        if alto + pie > self.alto_maximo {
+            return Some(Encaje {
+                orden: Orden::solo(Resultado::Lleno),
+                ..quieto
+            });
+        }
+        Some(Encaje {
+            orden: Orden {
+                resultado: Resultado::Anadido,
+                desde,
+                filas,
+                quitar,
+                devolver,
+            },
+            distintas,
+            alto,
+            pie,
+        })
     }
 }
 
-/// Banda de referencia del final de lo acumulado. Si no tiene textura (un
-/// fondo liso, el final de una pagina en blanco) se agranda hasta encontrar
-/// algo distinguible: si no, encajaria en cualquier sitio.
-fn elegir_cola(firmas: &[i64]) -> Vec<i64> {
-    let mut filas = FILAS_COLA;
-    while filas < MAX_FILAS_COLA && filas < firmas.len() {
-        let candidata = &firmas[firmas.len() - filas..];
-        if !es_lisa(candidata, VARIACION_MINIMA) {
-            return candidata.to_vec();
-        }
-        filas *= 2;
-    }
-    let tomar = filas.min(firmas.len());
-    firmas[firmas.len() - tomar..].to_vec()
+/// Un encaje posible de un fotograma, con un pie supuesto.
+struct Encaje {
+    orden: Orden,
+    /// Filas del solape que no coinciden: cuantas menos, mejor encaje.
+    distintas: usize,
+    /// El alto de contenido si se cose.
+    alto: usize,
+    pie: usize,
 }
 
-/// Va cosiendo los fotogramas en una sola imagen larga. Guarda solo las
-/// **tiras nuevas** de cada uno; al terminar las pinta seguidas, recortando
-/// el pie de la primera y anadiendolo una sola vez al final (D74).
+/// Banda de referencia del final de lo acumulado: la banda de `FILAS_COLA`
+/// filas CON TEXTURA mas baja, y cuantas filas quedan por debajo de ella.
+/// Si todo es liso, la del final (y `encajar` la rechaza).
+fn elegir_cola(firmas: &[i64]) -> (Vec<i64>, usize) {
+    let n = firmas.len();
+    if n <= FILAS_COLA {
+        return (firmas.to_vec(), 0);
+    }
+    // Primero una banda con textura de sobra; si no la hay, cualquiera que
+    // no sea lisa (el encaje y la comprobacion del solape deciden despues).
+    for vale in [con_textura as fn(&[i64]) -> bool, |b: &[i64]| {
+        !es_lisa(b, VARIACION_MINIMA)
+    }] {
+        let mut fin = n;
+        loop {
+            let banda = &firmas[fin - FILAS_COLA..fin];
+            if vale(banda) {
+                return (banda.to_vec(), n - fin);
+            }
+            if fin < FILAS_COLA + PASO_BUSCAR_COLA {
+                break;
+            }
+            fin -= PASO_BUSCAR_COLA;
+        }
+    }
+    (firmas[n - FILAS_COLA..].to_vec(), 0)
+}
+
+/// Una banda que sirve de referencia sin dudas: no lisa y con bastantes
+/// filas distintas del fondo. Una banda de fondo con el borde de un solo
+/// renglon arriba no es lisa, pero esas pocas filas de letras encajan casi
+/// igual contra otras filas del mismo renglon y el encaje sale ambiguo.
+fn con_textura(banda: &[i64]) -> bool {
+    if es_lisa(banda, VARIACION_MINIMA) {
+        return false;
+    }
+    let mut orden = banda.to_vec();
+    orden.sort_unstable();
+    let fondo = orden[orden.len() / 2];
+    let distintas = banda
+        .iter()
+        .filter(|f| (**f - fondo).abs() > 2 * TOLERANCIA)
+        .count();
+    distintas >= FILAS_COLA / 6
+}
+
+/// Va cosiendo los fotogramas en una sola imagen larga: el contenido
+/// acumulado y, aparte, el pie fijo del ultimo fotograma, que va una sola
+/// vez al final (D74).
 #[derive(Debug)]
 pub struct Cosedor {
     ancho: u32,
     plan: Plan,
-    /// Cada tira: sus filas ya copiadas (ancho * 4 bytes por fila).
-    tiras: Vec<Vec<u8>>,
-    /// El pie del ultimo fotograma, por si hay que anadirlo al final.
+    /// Las filas de contenido ya cosidas (ancho * 4 bytes por fila).
+    contenido: Vec<u8>,
+    /// El pie del ultimo fotograma cosido.
     ultimo_pie: Vec<u8>,
+    /// Fotogramas que han aportado algo (el primero incluido).
+    cosidos: usize,
 }
 
 impl Cosedor {
@@ -340,17 +494,37 @@ impl Cosedor {
         Cosedor {
             ancho,
             plan: Plan::nuevo(alto_maximo),
-            tiras: Vec::new(),
+            contenido: Vec::new(),
             ultimo_pie: Vec::new(),
+            cosidos: 0,
         }
     }
 
+    pub fn ancho(&self) -> u32 {
+        self.ancho
+    }
+
+    /// Filas de contenido cosidas, sin el pie.
     pub fn alto(&self) -> usize {
         self.plan.alto()
     }
 
+    /// El alto que tendra la imagen al terminar, pie incluido.
+    pub fn alto_final(&self) -> usize {
+        let fila_bytes = self.ancho as usize * 4;
+        if fila_bytes == 0 {
+            return 0;
+        }
+        (self.contenido.len() + self.ultimo_pie.len()) / fila_bytes
+    }
+
+    /// Cuantos fotogramas han aportado filas, el primero incluido.
+    pub fn cosidos(&self) -> usize {
+        self.cosidos
+    }
+
     pub fn esta_vacio(&self) -> bool {
-        self.tiras.is_empty()
+        self.cosidos == 0
     }
 
     /// `marco` es el recorte de la region elegida en el fotograma actual.
@@ -360,55 +534,75 @@ impl Cosedor {
         }
         let firmas = firmas(marco, PASO_MUESTREO);
         let orden = self.plan.plan(&firmas, marco.alto as usize);
-        if orden.filas > 0 {
-            let fila_bytes = self.ancho as usize * 4;
-            let desde = orden.desde * fila_bytes;
-            let hasta = (orden.desde + orden.filas) * fila_bytes;
-            self.tiras.push(marco.pixeles[desde..hasta].to_vec());
+        if !matches!(orden.resultado, Resultado::Primero | Resultado::Anadido) {
+            return orden.resultado;
         }
-        if matches!(orden.resultado, Resultado::Primero | Resultado::Anadido) {
-            let pie = self.plan.pie();
-            let fila_bytes = self.ancho as usize * 4;
-            let alto = marco.alto as usize;
-            self.ultimo_pie = if pie > 0 && pie < alto {
-                marco.pixeles[(alto - pie) * fila_bytes..].to_vec()
-            } else {
-                Vec::new()
-            };
-        }
+        let fila_bytes = self.ancho as usize * 4;
+        // Primero se corrige el final de lo acumulado con el pie nuevo.
+        let quitar = (orden.quitar * fila_bytes).min(self.contenido.len());
+        self.contenido.truncate(self.contenido.len() - quitar);
+        let devolver = (orden.devolver * fila_bytes).min(self.ultimo_pie.len());
+        self.contenido
+            .extend_from_slice(&self.ultimo_pie[..devolver]);
+        let desde = orden.desde * fila_bytes;
+        let hasta = (orden.desde + orden.filas) * fila_bytes;
+        self.contenido
+            .extend_from_slice(&marco.pixeles[desde..hasta]);
+        self.ultimo_pie = marco.pixeles[hasta..].to_vec();
+        self.cosidos += 1;
         orden.resultado
     }
 
-    /// Junta todas las tiras en la imagen final. `None` si no hay nada.
-    pub fn terminar(mut self) -> Option<ImagenRgba> {
-        if self.tiras.is_empty() {
+    /// Una vista previa de lo cosido hasta ahora que quepa en
+    /// `ancho_max` x `alto_max` sin deformarse (nunca mas grande que el
+    /// original). Es la que se ensena al lado de la zona mientras se
+    /// desplaza: tiene que costar poco, asi que muestrea sin suavizar.
+    pub fn vista_previa(&self, ancho_max: u32, alto_max: u32) -> Option<ImagenRgba> {
+        let fila_bytes = self.ancho as usize * 4;
+        let (ancho, alto) = (self.ancho as usize, self.alto_final());
+        if ancho == 0 || alto == 0 || ancho_max == 0 || alto_max == 0 {
             return None;
         }
-        let fila_bytes = self.ancho as usize * 4;
-        // La primera tira entro con el pie (todavia no se conocia): fuera.
-        let pie = self.plan.pie();
-        if pie > 0 && self.tiras.len() > 1 {
-            let primera = &mut self.tiras[0];
-            let recorte = pie * fila_bytes;
-            if primera.len() > recorte {
-                primera.truncate(primera.len() - recorte);
+        let filas_contenido = self.contenido.len() / fila_bytes;
+        let fila = |y: usize| -> &[u8] {
+            if y < filas_contenido {
+                &self.contenido[y * fila_bytes..(y + 1) * fila_bytes]
+            } else {
+                let y = y - filas_contenido;
+                &self.ultimo_pie[y * fila_bytes..(y + 1) * fila_bytes]
+            }
+        };
+        let escala = (ancho_max as f64 / ancho as f64)
+            .min(alto_max as f64 / alto as f64)
+            .min(1.0);
+        let w = ((ancho as f64 * escala).round() as usize).max(1);
+        let h = ((alto as f64 * escala).round() as usize).max(1);
+        let mut pixeles = Vec::with_capacity(w * h * 4);
+        for y in 0..h {
+            let f = fila((y * alto / h).min(alto - 1));
+            for x in 0..w {
+                let sx = (x * ancho / w).min(ancho - 1) * 4;
+                pixeles.extend_from_slice(&f[sx..sx + 4]);
             }
         }
-        let mut pixeles: Vec<u8> = Vec::with_capacity(self.tiras.iter().map(Vec::len).sum());
-        for t in &self.tiras {
-            pixeles.extend_from_slice(t);
-        }
-        if self.tiras.len() > 1 {
-            pixeles.extend_from_slice(&self.ultimo_pie);
-        }
-        let alto = (pixeles.len() / fila_bytes) as u32;
+        Some(ImagenRgba {
+            ancho: w as u32,
+            alto: h as u32,
+            pixeles,
+        })
+    }
+
+    /// Junta lo cosido y el pie en la imagen final. `None` si no hay nada.
+    pub fn terminar(mut self) -> Option<ImagenRgba> {
+        let alto = self.alto_final() as u32;
         if alto == 0 {
             return None;
         }
+        self.contenido.extend_from_slice(&self.ultimo_pie);
         Some(ImagenRgba {
             ancho: self.ancho,
             alto,
-            pixeles,
+            pixeles: self.contenido,
         })
     }
 }
@@ -646,5 +840,263 @@ mod pruebas {
         let raro = pagina_imagen(30, 100, 1);
         assert_eq!(c.anadir(&raro), Resultado::Incierto);
         assert!(c.esta_vacio());
+    }
+
+    // ---- la captura larga a mano (7-dic-2026) ----
+
+    /// Una pagina como las de verdad: fondo blanco, renglones de texto de
+    /// 14 filas con 10 de interlineado, y de vez en cuando un hueco en
+    /// blanco grande (el margen entre secciones). Es lo que hacia fallar
+    /// la referencia que se agrandaba hasta 384 filas.
+    fn pagina_texto(ancho: u32, filas: usize, semilla: u32) -> ImagenRgba {
+        let mut a = Azar::nuevo(semilla);
+        let mut pixeles = Vec::with_capacity(ancho as usize * filas * 4);
+        let mut y = 0;
+        while y < filas {
+            // Un renglon: cada fila con su propio dibujo de letras.
+            let renglon = 14;
+            let blanco = if a.siguiente(6) == 0 {
+                60 + a.siguiente(60) as usize
+            } else {
+                10
+            };
+            for _ in 0..renglon {
+                if y >= filas {
+                    break;
+                }
+                // Letras: uno de cada tres pixeles con tinta, mas o menos
+                // oscura; el resto, papel.
+                for _ in 0..ancho {
+                    let v = if a.siguiente(3) == 0 {
+                        a.siguiente(160) as u8
+                    } else {
+                        255
+                    };
+                    pixeles.extend_from_slice(&[v, v, v, 255]);
+                }
+                y += 1;
+            }
+            for _ in 0..blanco {
+                if y >= filas {
+                    break;
+                }
+                for _ in 0..ancho {
+                    pixeles.extend_from_slice(&[255, 255, 255, 255]);
+                }
+                y += 1;
+            }
+        }
+        ImagenRgba {
+            ancho,
+            alto: filas as u32,
+            pixeles,
+        }
+    }
+
+    /// Recorre la pagina como lo haria una persona con la rueda: pasos
+    /// cortos y desiguales, con fotogramas repetidos de por medio (se
+    /// sondea mas deprisa de lo que se mueve la pagina).
+    fn recorrer(pagina: &ImagenRgba, ventana: usize, pasos: &[usize]) -> Cosedor {
+        let mut c = Cosedor::nuevo(pagina.ancho, 20_000);
+        let mut desde = 0;
+        let tope = pagina.alto as usize - ventana;
+        assert_eq!(c.anadir(&recorte(pagina, 0, ventana)), Resultado::Primero);
+        let mut i = 0;
+        while desde < tope {
+            desde = (desde + pasos[i % pasos.len()]).min(tope);
+            i += 1;
+            let marco = recorte(pagina, desde, ventana);
+            let r = c.anadir(&marco);
+            assert!(
+                matches!(r, Resultado::Anadido | Resultado::SinMovimiento),
+                "paso {i} desde={desde}: {r:?}"
+            );
+            // El mismo fotograma otra vez: no tiene que duplicar nada.
+            assert_eq!(c.anadir(&marco), Resultado::SinMovimiento);
+        }
+        c
+    }
+
+    #[test]
+    fn a_mano_con_pasos_pequenos_y_desiguales_sale_la_pagina_entera() {
+        let pagina = pagina_texto(60, 1500, 21);
+        let c = recorrer(&pagina, 180, &[3, 17, 1, 40, 9, 64, 5]);
+        let cosida = c.terminar().expect("hay imagen");
+        assert_eq!(cosida.alto, pagina.alto);
+        assert_eq!(cosida.pixeles, pagina.pixeles);
+    }
+
+    #[test]
+    fn una_zona_baja_con_margenes_en_blanco_no_se_queda_en_el_primer_fotograma() {
+        // 200 filas de zona: con la referencia de antes (agrandada hasta
+        // 384 filas en cuanto el final era blanco) esto no pasaba del
+        // primer fotograma. Es la queja del dueno.
+        let pagina = pagina_texto(60, 1200, 5);
+        let c = recorrer(&pagina, 200, &[8, 25, 12, 5]);
+        assert!(c.cosidos() > 10, "solo {} fotogramas cosidos", c.cosidos());
+        let cosida = c.terminar().unwrap();
+        assert_eq!(cosida.alto, pagina.alto);
+        assert_eq!(cosida.pixeles, pagina.pixeles);
+    }
+
+    #[test]
+    fn cabecera_y_pie_pegajosos_con_pasos_pequenos() {
+        let cabecera = pagina_imagen(60, 24, 11);
+        let pie = pagina_imagen(60, 18, 13);
+        let cuerpo = pagina_texto(60, 1000, 8);
+        let alto_cuerpo = 200;
+        let marco_en =
+            |desde: usize| apilar(&[&cabecera, &recorte(&cuerpo, desde, alto_cuerpo), &pie]);
+        let mut c = Cosedor::nuevo(60, 20_000);
+        assert_eq!(c.anadir(&marco_en(0)), Resultado::Primero);
+        let mut desde = 0;
+        let pasos = [7, 2, 30, 11, 45];
+        let mut i = 0;
+        while desde < 1000 - alto_cuerpo {
+            desde = (desde + pasos[i % pasos.len()]).min(1000 - alto_cuerpo);
+            i += 1;
+            let r = c.anadir(&marco_en(desde));
+            assert!(
+                matches!(r, Resultado::Anadido | Resultado::SinMovimiento),
+                "desde={desde}: {r:?}"
+            );
+            assert_eq!(c.anadir(&marco_en(desde)), Resultado::SinMovimiento);
+        }
+        let cosida = c.terminar().unwrap();
+        let esperada = apilar(&[&cabecera, &cuerpo, &pie]);
+        assert_eq!(cosida.alto, esperada.alto, "cabecera y pie una sola vez");
+        assert_eq!(cosida.pixeles, esperada.pixeles);
+    }
+
+    #[test]
+    fn un_salto_mas_largo_que_la_zona_se_descarta_y_se_recupera_al_volver() {
+        let pagina = pagina_imagen(40, 1000, 3);
+        let mut c = Cosedor::nuevo(40, 20_000);
+        assert_eq!(c.anadir(&recorte(&pagina, 0, 200)), Resultado::Primero);
+        assert_eq!(c.anadir(&recorte(&pagina, 100, 200)), Resultado::Anadido);
+        // Un salto de 300 filas: no queda solape. Esto es lo que pasaba con
+        // las tres muescas de rueda por paso del modo automatico.
+        assert_eq!(c.anadir(&recorte(&pagina, 400, 200)), Resultado::Incierto);
+        assert_eq!(c.alto(), 300, "lo dudoso no se cose");
+        // La persona vuelve un poco atras: vuelve a encajar.
+        assert_eq!(c.anadir(&recorte(&pagina, 250, 200)), Resultado::Anadido);
+        assert_eq!(c.anadir(&recorte(&pagina, 400, 200)), Resultado::Anadido);
+        let cosida = c.terminar().unwrap();
+        assert_eq!(cosida.pixeles, recorte(&pagina, 0, 600).pixeles);
+    }
+
+    #[test]
+    fn volver_hacia_arriba_no_duplica() {
+        let pagina = pagina_imagen(40, 800, 4);
+        let mut c = Cosedor::nuevo(40, 20_000);
+        assert_eq!(c.anadir(&recorte(&pagina, 0, 200)), Resultado::Primero);
+        assert_eq!(c.anadir(&recorte(&pagina, 120, 200)), Resultado::Anadido);
+        // Sube un poco: lo que se ve ya estaba cosido, no se anade nada.
+        assert!(matches!(
+            c.anadir(&recorte(&pagina, 60, 200)),
+            Resultado::SinMovimiento | Resultado::Incierto
+        ));
+        assert!(matches!(
+            c.anadir(&recorte(&pagina, 90, 200)),
+            Resultado::SinMovimiento | Resultado::Incierto
+        ));
+        assert_eq!(c.anadir(&recorte(&pagina, 200, 200)), Resultado::Anadido);
+        let cosida = c.terminar().unwrap();
+        assert_eq!(cosida.pixeles, recorte(&pagina, 0, 400).pixeles);
+    }
+
+    #[test]
+    fn un_parpadeo_antes_de_mover_no_fija_franjas_falsas() {
+        // Antes: el primer fotograma distinto fijaba cabecera y pie aunque
+        // no encajara. Un cursor que parpadea en el centro dejaba un 40 %
+        // arriba y otro abajo como "fijos" y ya no se cosia nada mas.
+        let pagina = pagina_imagen(40, 900, 6);
+        let mut c = Cosedor::nuevo(40, 20_000);
+        let primero = recorte(&pagina, 0, 200);
+        assert_eq!(c.anadir(&primero), Resultado::Primero);
+        let mut parpadeo = primero.clone();
+        let fb = 40 * 4;
+        for b in &mut parpadeo.pixeles[150 * fb..151 * fb] {
+            *b = b.wrapping_add(120);
+        }
+        let r = c.anadir(&parpadeo);
+        assert!(
+            matches!(r, Resultado::SinMovimiento | Resultado::Incierto),
+            "{r:?}"
+        );
+        for desde in [50, 130, 260, 400, 520, 650, 700] {
+            assert_eq!(c.anadir(&recorte(&pagina, desde, 200)), Resultado::Anadido);
+        }
+        let cosida = c.terminar().unwrap();
+        assert_eq!(cosida.pixeles, pagina.pixeles);
+    }
+
+    #[test]
+    fn la_vista_previa_cabe_y_no_se_deforma() {
+        let pagina = pagina_imagen(40, 1000, 3);
+        let mut c = Cosedor::nuevo(40, 20_000);
+        assert!(c.vista_previa(100, 100).is_none());
+        c.anadir(&recorte(&pagina, 0, 200));
+        c.anadir(&recorte(&pagina, 150, 200));
+        assert_eq!(c.alto_final(), 350);
+        let v = c.vista_previa(100, 175).unwrap();
+        assert_eq!((v.ancho, v.alto), (20, 175));
+        assert_eq!(v.pixeles.len(), v.bytes_esperados());
+        // Nunca mas grande que el original.
+        let v = c.vista_previa(400, 4000).unwrap();
+        assert_eq!((v.ancho, v.alto), (40, 350));
+    }
+
+    #[test]
+    fn muchas_paginas_al_azar_salen_identicas() {
+        // Anchos, zonas, pasos, cabeceras y pies al azar (repetible). Lo
+        // que se cosa tiene que ser EXACTAMENTE la pagina hasta el ultimo
+        // fotograma cosido: ni una fila de mas, ni una de menos.
+        for semilla in 1..40u32 {
+            let mut a = Azar::nuevo(semilla * 7919);
+            let ancho = 30 + a.siguiente(200) as u32;
+            let alto_cuerpo = 900 + a.siguiente(900) as usize;
+            let cuerpo = pagina_texto(ancho, alto_cuerpo, semilla);
+            let cab = a.siguiente(2) as usize * a.siguiente(40) as usize;
+            let pie = a.siguiente(2) as usize * a.siguiente(40) as usize;
+            let cabecera = pagina_imagen(ancho, cab.max(1), semilla + 100);
+            let pie_img = pagina_imagen(ancho, pie.max(1), semilla + 200);
+            let vista = 150 + a.siguiente(250) as usize;
+            let marco = |d: usize| {
+                let cuerpo = recorte(&cuerpo, d, vista);
+                let mut partes = Vec::new();
+                if cab > 0 {
+                    partes.push(&cabecera);
+                }
+                partes.push(&cuerpo);
+                if pie > 0 {
+                    partes.push(&pie_img);
+                }
+                apilar(&partes)
+            };
+            let mut c = Cosedor::nuevo(ancho, 1_000_000);
+            assert_eq!(c.anadir(&marco(0)), Resultado::Primero);
+            let (mut d, mut ultimo) = (0, 0);
+            while d < alto_cuerpo - vista {
+                d = (d + 1 + a.siguiente(vista as i64 / 5) as usize).min(alto_cuerpo - vista);
+                if c.anadir(&marco(d)) == Resultado::Anadido {
+                    ultimo = d;
+                }
+            }
+            assert!(c.cosidos() > 5, "semilla {semilla}: casi nada cosido");
+            let cosida = c.terminar().unwrap();
+            let hasta = recorte(&cuerpo, 0, ultimo + vista);
+            let mut partes = Vec::new();
+            if cab > 0 {
+                partes.push(&cabecera);
+            }
+            partes.push(&hasta);
+            if pie > 0 {
+                partes.push(&pie_img);
+            }
+            let esperada = apilar(&partes);
+            assert_eq!(cosida.alto, esperada.alto, "semilla {semilla}");
+            assert!(cosida.pixeles == esperada.pixeles, "semilla {semilla}");
+        }
     }
 }

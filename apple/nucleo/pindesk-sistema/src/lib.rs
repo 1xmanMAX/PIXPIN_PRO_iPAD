@@ -34,6 +34,9 @@ pub mod informe_de_fallo;
 pub mod lugar;
 pub mod mp4;
 pub mod nombre;
+/// «¿Abrir todos tus archivos con PinDesk?»: la pagina de Configuracion y
+/// cuando preguntar.
+pub mod predeterminada;
 /// Si hay alguien delante: la sesion bloqueada estira lo de fondo.
 pub mod presencia;
 /// El reloj comun de las animaciones decorativas: todas al mismo paso.

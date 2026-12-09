@@ -903,6 +903,11 @@ pub struct Integraciones {
     /// Lectura Veloz: «⚡ Lectura veloz» del menu del mensaje, de la nota y
     /// de lo elegido en los lectores.
     pub lectura_veloz: bool,
+    /// rustyfiles (7-dic-2026): «Mostrar en carpeta», «Abrir ubicacion» y
+    /// abrir una carpeta van a rustyfiles en vez del Explorador. `None` (sin
+    /// tocar) vale «si esta instalado» (`pindesk_explorador::con_rustyfiles`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rustyfiles: Option<bool>,
 }
 
 impl Default for Integraciones {
@@ -911,6 +916,7 @@ impl Default for Integraciones {
             pixagent: true,
             pixagent_fijar: false,
             lectura_veloz: true,
+            rustyfiles: None,
         }
     }
 }
@@ -1734,6 +1740,26 @@ mod pruebas {
         assert!(a.integraciones.lectura_veloz, "lo que no dice, de fabrica");
         let vuelta: Ajustes = toml::from_str(&toml::to_string(&a).unwrap()).unwrap();
         assert_eq!(vuelta.integraciones, a.integraciones);
+    }
+
+    /// `[integraciones] rustyfiles` (7-dic-2026): sin tocar no se escribe
+    /// (vale «si esta instalado»); apagado o encendido a mano, se guarda.
+    #[test]
+    fn rustyfiles_sin_tocar_no_se_escribe_y_lo_elegido_se_guarda() {
+        let viejo: Ajustes = toml::from_str("idioma = \"es\"\n").unwrap();
+        assert_eq!(viejo.integraciones.rustyfiles, None);
+        assert!(!toml::to_string(&viejo).unwrap().contains("rustyfiles"));
+        for elegido in [false, true] {
+            let mut a = viejo.clone();
+            a.integraciones.rustyfiles = Some(elegido);
+            let texto = toml::to_string(&a).unwrap();
+            assert!(
+                texto.contains(&format!("rustyfiles = {elegido}")),
+                "{texto}"
+            );
+            let vuelta: Ajustes = toml::from_str(&texto).unwrap();
+            assert_eq!(vuelta.integraciones.rustyfiles, Some(elegido));
+        }
     }
 
     /// «Leer siempre las respuestas» se quito (17-oct-2026): un TOML que

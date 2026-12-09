@@ -99,21 +99,17 @@ pub fn x_de(ms: i64, desde: f32, ancho: f32, duracion_ms: i64) -> f32 {
 }
 
 /// **Lo que un giro de rueda lleva de lado**, positivo hacia adelante, o
-/// `None` si no es de la raya. La de lado (`horizontal`) va tal cual
-/// (positivo hacia la derecha); la de siempre solo con Mayusculas, y hacia
+/// `None` si no es de la raya. La de lado (`horizontal`) va al reves de lo
+/// que dice Windows: dos dedos hacia la derecha en el panel tactil llegan
+/// como giro NEGATIVO (el contenido sigue a los dedos), y la raya tiene que
+/// ir hacia donde van los dedos; la de siempre solo con Mayusculas, y hacia
 /// abajo es adelante (como Mayusculas con la rueda en cualquier lista
 /// ancha de Windows). Sin Mayusculas la de siempre no es de la raya.
 pub fn giro_de_lado(delta: i32, horizontal: bool, mayusculas: bool) -> Option<i32> {
     if delta == 0 {
         return None;
     }
-    if horizontal {
-        Some(delta)
-    } else if mayusculas {
-        Some(delta.saturating_neg())
-    } else {
-        None
-    }
+    (horizontal || mayusculas).then(|| delta.saturating_neg())
 }
 
 /// **Lo que salta una tecla** con la raya elegida: ← atrasa y → adelanta
@@ -279,8 +275,9 @@ mod pruebas {
 
     #[test]
     fn la_rueda_de_lado_es_de_la_raya_y_la_de_siempre_solo_con_mayusculas() {
-        assert_eq!(giro_de_lado(120, true, false), Some(120));
-        assert_eq!(giro_de_lado(-30, true, true), Some(-30));
+        // Dos dedos a la derecha (giro negativo) es adelante.
+        assert_eq!(giro_de_lado(-120, true, false), Some(120));
+        assert_eq!(giro_de_lado(30, true, true), Some(-30));
         // Mayusculas con la rueda hacia abajo (negativa) es adelante.
         assert_eq!(giro_de_lado(-120, false, true), Some(120));
         assert_eq!(giro_de_lado(120, false, true), Some(-120));

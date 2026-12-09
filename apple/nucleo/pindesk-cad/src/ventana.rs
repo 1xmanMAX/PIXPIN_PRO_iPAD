@@ -79,6 +79,9 @@ pub(crate) enum Ev {
     TeclaSoltada(u32),
     Caracter(u32),
     Tamano(u32, u32),
+    /// Otra escala de Windows (el DPI nuevo): la ventana paso a otro
+    /// monitor, o se cambio la escala con ella abierta.
+    Dpi(u32),
     Salir,
     Cerrar,
     Menu(u32),
@@ -153,6 +156,98 @@ pub(crate) fn que_rueda(delta: i32, horizontal: bool, ctrl: bool, reciente: bool
 /// ignora: ya no hay bucle que lo lea.
 fn apuntar(de: De, e: Ev) {
     let _ = ESTADO.try_with(|s| s.borrow_mut().eventos.push_back((de, e)));
+}
+
+/// **Al pasar a un monitor con otra escala** (`WM_DPICHANGED`, 8-dic-2026:
+/// el dueno, portatil al 200 % y un 27" al 100 %; el plano se quedaba del
+/// mismo tamano fisico, el doble de grande en el de 100 %): el plano toma
+/// el rectangulo que sugiere Windows (el mismo tamano logico), salvo a
+/// pantalla completa o maximizado, y avisa al bucle con [`Ev::Dpi`] para
+/// que rehaga la barra y las letras a la escala nueva.
+///
+/// # Safety
+/// `lp` es el de un `WM_DPICHANGED` que se esta atendiendo (un `RECT`).
+unsafe fn al_cambiar_dpi(de: De, hwnd: HWND, wp: WPARAM, lp: LPARAM) {
+    if de != De::Plano {
+        // La barra la mide y la coloca el plano.
+        return;
+    }
+    let pantalla_completa = ESTADO
+        .try_with(|s| s.borrow().pantalla_completa)
+        .unwrap_or(false);
+    // SAFETY: ventana propia; `lp` apunta al RECT sugerido mientras dura el
+    // mensaje (ver la precondicion) y se copia.
+    unsafe {
+        let mut actual = RECT::default();
+        let _ = GetWindowRect(hwnd, &mut actual);
+        let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let _ = GetMonitorInfoW(mon, &mut info);
+        let r = |r: RECT| pindesk_geom::Rect {
+            x: r.left,
+            y: r.top,
+            ancho: (r.right - r.left).max(0) as u32,
+            alto: (r.bottom - r.top).max(0) as u32,
+        };
+        if lp.0 != 0
+            && !pantalla_completa
+            && pindesk_geom::dpi::tomar_rect_sugerido(
+                r(actual),
+                r(info.rcMonitor),
+                IsZoomed(hwnd).as_bool(),
+            )
+        {
+            let s = *(lp.0 as *const RECT);
+            if s.right > s.left && s.bottom > s.top {
+                // Con el centro en el monitor de la escala nueva (si no,
+                // iria y vendria entre las dos medidas).
+                let p = pindesk_geom::dpi::centro_en_su_monitor(r(s), r(info.rcMonitor));
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    p.x,
+                    p.y,
+                    p.ancho as i32,
+                    p.alto as i32,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+    apuntar(de, Ev::Dpi((wp.0 & 0xFFFF) as u32));
+}
+
+/// **La barra a otra escala**: su cabecera, su tamano (ventana y cadena de
+/// intercambio) y su separacion del plano. Devuelve el ancho y el alto.
+pub(crate) fn rehacer_barra(
+    hbarra: HWND,
+    gpu_barra: &mut Gpu,
+    e: f64,
+    botones: &[&str],
+    cabecera: &Cabecera,
+) -> (i32, i32) {
+    let (bw, bh) = (
+        ancho_barra(e, botones, cabecera).ceil() as i32,
+        (ALTO_BARRA * e).ceil() as i32,
+    );
+    // SAFETY: ventana propia; solo el tamano.
+    unsafe {
+        let _ = SetWindowPos(
+            hbarra,
+            None,
+            0,
+            0,
+            bw,
+            bh,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+    let _ = gpu_barra.redimensionar(bw as u32, bh as u32);
+    ESTADO.with(|s| s.borrow_mut().barra = Some((hbarra, (8.0 * e) as i32)));
+    (bw, bh)
 }
 
 /// Pone la barra junto al plano. Se llama tambien mientras Windows arrastra
@@ -262,6 +357,11 @@ unsafe fn procedimiento(de: De, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             return LRESULT(ht as isize);
         }
         WM_MOUSEACTIVATE if de == De::Barra => return LRESULT(MA_NOACTIVATE as isize),
+        WM_DPICHANGED => {
+            // SAFETY: es el `WM_DPICHANGED` que se esta atendiendo.
+            unsafe { al_cambiar_dpi(de, hwnd, wp, lp) };
+            return LRESULT(0);
+        }
         // Sigue a DefWindowProc: de ahi salen WM_SIZE y WM_MOVE.
         WM_WINDOWPOSCHANGED if de == De::Plano => seguir_barra(hwnd),
         WM_SIZE => {
@@ -3034,9 +3134,10 @@ pub fn ver(
     };
     // SAFETY: ventana propia.
     let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
-    let e = dpi as f64 / 96.0;
+    let mut e = dpi as f64 / 96.0;
     let mut textos = Textos::nuevo();
-    let cabecera = Cabecera::nueva(&mut textos, titulo, acciones.tipo.take(), e);
+    let tipo_de_archivo = acciones.tipo.take();
+    let mut cabecera = Cabecera::nueva(&mut textos, titulo, tipo_de_archivo.clone(), e);
     // Preguntar y exportar a la vista, si la app los da (21-nov-2026), y
     // el satelite (como en la barra de Android).
     let botones = con_boton(
@@ -3056,7 +3157,7 @@ pub fn ver(
         ),
         acciones.en_linea.is_some(),
     );
-    let (bw, bh) = (
+    let (mut bw, mut bh) = (
         ancho_barra(e, &botones, &cabecera).ceil() as i32,
         (ALTO_BARRA * e).ceil() as i32,
     );
@@ -3755,6 +3856,18 @@ pub fn ver(
                     _ => {}
                 },
                 (De::Barra, _) => {}
+                (De::Plano, Ev::Dpi(dpi)) => {
+                    // Otro monitor, otra escala: la barra y las letras.
+                    let nueva = dpi.max(96) as f64 / 96.0;
+                    if (nueva - e).abs() > f64::EPSILON {
+                        e = nueva;
+                        cabecera = Cabecera::nueva(&mut textos, titulo, tipo_de_archivo.clone(), e);
+                        (bw, bh) = rehacer_barra(hbarra, &mut gpu_barra, e, &botones, &cabecera);
+                        aviso_ui = None;
+                        barra_sucia = true;
+                        sucio = true;
+                    }
+                }
                 (De::Plano, Ev::Tamano(nw, nh)) => {
                     if (nw, nh) != (w, h) {
                         w = nw;

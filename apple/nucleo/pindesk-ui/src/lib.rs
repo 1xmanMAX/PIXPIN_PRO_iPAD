@@ -42,6 +42,8 @@ pub mod confirmar;
 pub mod conversacion;
 /// El velo translucido de la barra de lo que suena y del menu, leible con lo peor detras.
 pub mod cristal;
+/// «Iniciar sesión» o la cuenta en la barra de titulo del chat: cuando se ve y donde va.
+pub mod cuenta_en_la_barra;
 /// Un cupo de memoria por bytes que suelta lo menos usado (LRU).
 pub mod cupo;
 /// La cruz de mover pintada en la capa de lo que se arrastra.
