@@ -3147,6 +3147,206 @@ public func FfiConverterTypeCorteIa_lower(_ value: CorteIa) -> UInt64 {
 
 
 /**
+ * Un cosido en marcha (uno por captura larga).
+ */
+public protocol CosedorScrollProtocol: AnyObject, Sendable {
+    
+    /**
+     * El alto que tendra la imagen, pie incluido.
+     */
+    func alto()  -> UInt32
+    
+    /**
+     * Cose un fotograma de la zona (BGRA, `bytes_por_fila` por fila).
+     */
+    func anadir(bgra: Data, ancho: UInt32, alto: UInt32, bytesPorFila: UInt32)  -> ResultadoCosido
+    
+    /**
+     * La imagen entera; despues el cosido queda vacio.
+     */
+    func terminar()  -> ImagenCosida?
+    
+    /**
+     * Lo cosido hasta ahora en pequeño, para el panel de al lado.
+     */
+    func vistaPrevia(anchoMax: UInt32, altoMax: UInt32)  -> ImagenCosida?
+    
+}
+/**
+ * Un cosido en marcha (uno por captura larga).
+ */
+open class CosedorScroll: CosedorScrollProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_cosedorscroll(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_cosedorscroll(handle, $0) }
+    }
+
+    
+    /**
+     * Para fotogramas de `ancho` pixeles y como mucho `alto_maximo` de alto
+     * cosido (el `limite_scroll_px` de los ajustes).
+     */
+public static func nuevo(ancho: UInt32, altoMaximo: UInt32) -> CosedorScroll  {
+    return try!  FfiConverterTypeCosedorScroll_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_constructor_cosedorscroll_nuevo(
+        FfiConverterUInt32.lower(ancho),
+        FfiConverterUInt32.lower(altoMaximo),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * El alto que tendra la imagen, pie incluido.
+     */
+open func alto() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cosedorscroll_alto(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Cose un fotograma de la zona (BGRA, `bytes_por_fila` por fila).
+     */
+open func anadir(bgra: Data, ancho: UInt32, alto: UInt32, bytesPorFila: UInt32) -> ResultadoCosido  {
+    return try!  FfiConverterTypeResultadoCosido_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cosedorscroll_anadir(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bgra),
+        FfiConverterUInt32.lower(ancho),
+        FfiConverterUInt32.lower(alto),
+        FfiConverterUInt32.lower(bytesPorFila),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La imagen entera; despues el cosido queda vacio.
+     */
+open func terminar() -> ImagenCosida?  {
+    return try!  FfiConverterOptionTypeImagenCosida.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cosedorscroll_terminar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lo cosido hasta ahora en pequeño, para el panel de al lado.
+     */
+open func vistaPrevia(anchoMax: UInt32, altoMax: UInt32) -> ImagenCosida?  {
+    return try!  FfiConverterOptionTypeImagenCosida.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cosedorscroll_vista_previa(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(anchoMax),
+        FfiConverterUInt32.lower(altoMax),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCosedorScroll: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CosedorScroll
+
+    public static func lift(_ handle: UInt64) throws -> CosedorScroll {
+        return CosedorScroll(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CosedorScroll) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CosedorScroll {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CosedorScroll, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCosedorScroll_lift(_ handle: UInt64) throws -> CosedorScroll {
+    return try FfiConverterTypeCosedorScroll.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCosedorScroll_lower(_ value: CosedorScroll) -> UInt64 {
+    return FfiConverterTypeCosedorScroll.lower(value)
+}
+
+
+
+
+
+
+/**
  * **Un Word o un PowerPoint abierto** para leerlo por paginas. Abrir solo
  * lee el ZIP y los estilos; cada pagina se maqueta cuando se pide (Word, en
  * orden). Bloqueante: Swift lo usa fuera del hilo principal.
@@ -42805,6 +43005,67 @@ public func FfiConverterTypeIconoDiaNoche_lower(_ value: IconoDiaNoche) -> RustB
 
 
 /**
+ * Una imagen cosida, en RGBA sin premultiplicar (4 bytes por pixel).
+ */
+public struct ImagenCosida: Equatable, Hashable {
+    public var ancho: UInt32
+    public var alto: UInt32
+    public var rgba: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ancho: UInt32, alto: UInt32, rgba: Data) {
+        self.ancho = ancho
+        self.alto = alto
+        self.rgba = rgba
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImagenCosida: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImagenCosida: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImagenCosida {
+        return
+            try ImagenCosida(
+                ancho: FfiConverterUInt32.read(from: &buf), 
+                alto: FfiConverterUInt32.read(from: &buf), 
+                rgba: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImagenCosida, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.ancho, into: &buf)
+        FfiConverterUInt32.write(value.alto, into: &buf)
+        FfiConverterData.write(value.rgba, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImagenCosida_lift(_ buf: RustBuffer) throws -> ImagenCosida {
+    return try FfiConverterTypeImagenCosida.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImagenCosida_lower(_ value: ImagenCosida) -> RustBuffer {
+    return FfiConverterTypeImagenCosida.lower(value)
+}
+
+
+/**
  * Una imagen del lienzo: su `id_objeto` (el de las ordenes) y su fichero,
  * relativo a la carpeta del chat (`imagenes/<id>`). Swift la lee con
  * ImageIO y la guarda en su cache por `id_objeto`.
@@ -67366,6 +67627,111 @@ public func FfiConverterTypeRellenoEstilo_lower(_ value: RellenoEstilo) -> RustB
 
 
 /**
+ * Lo que paso con un fotograma.
+ */
+
+public enum ResultadoCosido: Equatable, Hashable {
+    
+    /**
+     * El primero: la base.
+     */
+    case primero
+    /**
+     * Trajo filas nuevas.
+     */
+    case anadido
+    /**
+     * La pagina no se movio.
+     */
+    case sinMovimiento
+    /**
+     * No encaja con confianza (se desplazo demasiado rapido): se espera.
+     */
+    case incierto
+    /**
+     * Llego al alto maximo.
+     */
+    case lleno
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ResultadoCosido: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResultadoCosido: FfiConverterRustBuffer {
+    typealias SwiftType = ResultadoCosido
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResultadoCosido {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .primero
+        
+        case 2: return .anadido
+        
+        case 3: return .sinMovimiento
+        
+        case 4: return .incierto
+        
+        case 5: return .lleno
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ResultadoCosido, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .primero:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .anadido:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .sinMovimiento:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .incierto:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .lleno:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoCosido_lift(_ buf: RustBuffer) throws -> ResultadoCosido {
+    return try FfiConverterTypeResultadoCosido.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoCosido_lower(_ value: ResultadoCosido) -> RustBuffer {
+    return FfiConverterTypeResultadoCosido.lower(value)
+}
+
+
+
+/**
  * Una pestana de la ficha (`cuaderno::Seccion`).
  */
 
@@ -70967,6 +71333,30 @@ fileprivate struct FfiConverterOptionTypeIconoDiaNoche: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeIconoDiaNoche.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeImagenCosida: FfiConverterRustBuffer {
+    typealias SwiftType = ImagenCosida?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeImagenCosida.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeImagenCosida.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -79287,6 +79677,21 @@ public func cuentaCancelarEntrar()  {try! rustCall() {
 }
 }
 /**
+ * **Lo que ensena la pastilla de la barra del chat** (Windows 882481cc,
+ * `pindesk_ui::cuenta_en_la_barra::boton`): `iniciar`, `entrando` o
+ * `cuenta`; `None` sin servidor en la compilacion (no se ve nada).
+ */
+public func cuentaEnLaBarra(configurada: Bool, conCuenta: Bool, entrando: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_cuenta_en_la_barra(
+        FfiConverterBool.lower(configurada),
+        FfiConverterBool.lower(conCuenta),
+        FfiConverterBool.lower(entrando),uniffiCallStatus
+    )
+})
+}
+/**
  * **Entra con el codigo del correo** (bloqueante). `None`: dentro; si no,
  * por que no (en el idioma de la app).
  */
@@ -79316,6 +79721,18 @@ public func cuentaFicha() -> FichaCuenta  {
     return try!  FfiConverterTypeFichaCuenta_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_cuenta_ficha(uniffiCallStatus
+    )
+})
+}
+/**
+ * La letra del circulo de la cuenta (la primera letra o cifra, en
+ * mayuscula); `None` si no hay ninguna.
+ */
+public func cuentaInicial(nombre: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_cuenta_inicial(
+        FfiConverterString.lower(nombre),uniffiCallStatus
     )
 })
 }
@@ -83753,6 +84170,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_cancelar_entrar() != 442) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_cuenta_en_la_barra() != 52196) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_entrar_con_codigo() != 50258) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -83760,6 +84180,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_ficha() != 62061) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_cuenta_inicial() != 8821) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_cuenta_novedades() != 12835) {
@@ -86081,6 +86504,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_invitacion_texto_del_qr() != 18028) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_cosedorscroll_alto() != 3739) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_cosedorscroll_anadir() != 10687) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_cosedorscroll_terminar() != 42305) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_cosedorscroll_vista_previa() != 49651) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_bovedamac_cifrar() != 49606) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -87366,6 +87801,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_relojdecamara_nuevo() != 54449) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_constructor_cosedorscroll_nuevo() != 3011) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_documentoreflujo_abrir() != 27311) {

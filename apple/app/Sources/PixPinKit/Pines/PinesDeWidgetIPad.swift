@@ -175,21 +175,7 @@ struct MenuDeWidgets: View {
 
     var body: some View {
         Menu {
-            Button { PinesDeWidget.abrir(.hoy, nucleo: nucleo) } label: {
-                Label(Lengua.t("widget-hoy-nombre"), systemImage: "sun.max")
-            }
-            Button { PinesDeWidget.abrir(.clase, nucleo: nucleo) } label: {
-                Label(Lengua.t("widget-clase-nombre"), systemImage: "graduationcap")
-            }
-            Menu {
-                if listas.isEmpty { Text(Lengua.t("widget-lista-sin-listas")) }
-                ForEach(Array(listas.enumerated()), id: \.offset) { _, l in
-                    Button("\(l.titulo) · \(l.donde) (\(l.pendientes))") {
-                        GestorPinesIPad.compartido.pinearMiniapp(chat: l.chat, mensaje: l.mensaje, miniapp: "tareas",
-                                                                 documento: l.documento)
-                    }
-                }
-            } label: { Label(Lengua.t("widget-lista-nombre"), systemImage: "checklist") }
+            EntradasDeWidgets(nucleo: nucleo, listas: listas)
         } label: {
             Image(systemName: "rectangle.stack")
                 .font(.system(size: 40 * 0.42, weight: .semibold))
@@ -202,5 +188,33 @@ struct MenuDeWidgets: View {
         .onAppear {
             listas = nucleo.listasParaWidget(desfaseMs: PinesDeWidget.desfase(), textos: Lengua.catalogo)
         }
+    }
+}
+
+/// Lo de dentro del menu de los widgets (Hoy, la clase y una lista): en su
+/// boton o, en el movil estrecho, dentro del «⋯» de la cabecera. Sin
+/// `listas`, se leen al pintar el menu.
+struct EntradasDeWidgets: View {
+    let nucleo: Nucleo
+    var listas: [ListaParaWidget]?
+
+    var body: some View {
+        let listas = self.listas
+            ?? nucleo.listasParaWidget(desfaseMs: PinesDeWidget.desfase(), textos: Lengua.catalogo)
+        Button { PinesDeWidget.abrir(.hoy, nucleo: nucleo) } label: {
+            Label(Lengua.t("widget-hoy-nombre"), systemImage: "sun.max")
+        }
+        Button { PinesDeWidget.abrir(.clase, nucleo: nucleo) } label: {
+            Label(Lengua.t("widget-clase-nombre"), systemImage: "graduationcap")
+        }
+        Menu {
+            if listas.isEmpty { Text(Lengua.t("widget-lista-sin-listas")) }
+            ForEach(Array(listas.enumerated()), id: \.offset) { _, l in
+                Button("\(l.titulo) · \(l.donde) (\(l.pendientes))") {
+                    GestorPinesIPad.compartido.pinearMiniapp(chat: l.chat, mensaje: l.mensaje, miniapp: "tareas",
+                                                             documento: l.documento)
+                }
+            }
+        } label: { Label(Lengua.t("widget-lista-nombre"), systemImage: "checklist") }
     }
 }

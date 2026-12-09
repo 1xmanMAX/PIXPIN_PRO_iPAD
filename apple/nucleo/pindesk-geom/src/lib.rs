@@ -14,6 +14,8 @@ pub mod choques;
 pub mod civil;
 /// Las tijeras del visor 3D: la caja de seccion a la vista o escondida.
 pub mod corte3d;
+/// La escala de Windows de cada monitor: elegir, convertir y reescalar.
+pub mod dpi;
 /// La zona densa de un plano para encuadrarlo, sin lo suelto lejos.
 pub mod encuadre;
 /// Mover la vista libre, sin iman al centro (todos los visores).

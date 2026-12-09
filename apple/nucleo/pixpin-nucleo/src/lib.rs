@@ -149,6 +149,7 @@ pub mod avisos_de_tareas;
 pub mod calendario_google;
 pub mod carpetas;
 pub mod con_clave;
+pub mod cosido_scroll;
 pub mod cuenta;
 pub mod deshacer_borrado;
 pub mod edicion;

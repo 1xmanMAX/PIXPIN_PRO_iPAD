@@ -213,6 +213,69 @@ public struct VistaProyectos: View {
 
     // MARK: La cabecera
 
+    /// Los botones de la derecha de la cabecera. `plegados`: el Asistente,
+    /// los widgets y Ajustes van al «⋯» (`menuMas`).
+    @ViewBuilder
+    private func botonesDeLaCabecera(plegados: Bool) -> some View {
+        if !nav.enFunciones, conChats {
+            BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
+                           ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
+                nav.buscando.toggle()
+            }
+        }
+        if !plegados {
+            // El agente en todas las pantallas (Windows a5204aeb, Mac ed3ec1d).
+            if Disponible.ve(Disponible.asistente) {
+                BotonDeCristal("sparkles", ayuda: Lengua.t("agente-invitacion")) {
+                    AgenteGlobal.compartido.abrir()
+                }
+            }
+            // Los widgets del movil como tarjetas (Windows c2e6f5b3, Mac a7c7e79).
+            if Disponible.ve(Disponible.tareas) { MenuDeWidgets(nucleo: almacen.nucleo) }
+        }
+        // «Iniciar sesión» a la vista (Windows 882481cc, Mac cd70d92):
+        // entrar es opcional.
+        PastillaCuenta(compacta: plegados || clase == .compact) { nav.seccion = .ajustes }
+        if plegados {
+            menuMas(conBuscar: false)
+        } else {
+            BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }
+        }
+        if Disponible.ve(Disponible.sincronizar) {
+            BotonSincronizar { nav.seccion = .aparatos }
+        }
+    }
+
+    /// El «⋯» de la cabecera estrecha: lo que no cabe a la vista.
+    private func menuMas(conBuscar: Bool) -> some View {
+        Menu {
+            if conBuscar, !nav.enFunciones, conChats {
+                Button { nav.buscando.toggle() } label: {
+                    Label(nav.buscando ? "Cerrar la búsqueda" : "Buscar",
+                          systemImage: nav.buscando ? "xmark" : "magnifyingglass")
+                }
+            }
+            if Disponible.ve(Disponible.asistente) {
+                Button { AgenteGlobal.compartido.abrir() } label: { Label("Asistente", systemImage: "sparkles") }
+            }
+            if Disponible.ve(Disponible.tareas) {
+                Menu { EntradasDeWidgets(nucleo: almacen.nucleo) } label: { Label("Widgets", systemImage: "rectangle.stack") }
+            }
+            Button { nav.seccion = .ajustes } label: { Label("Ajustes", systemImage: "gearshape") }
+            if conBuscar, Disponible.ve(Disponible.sincronizar) {
+                Button { nav.seccion = .aparatos } label: { Label(Lengua.t("sinc-titulo"), systemImage: "arrow.triangle.2.circlepath") }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 40 * 0.42, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+        }
+        .cristal(Circle(), interactivo: true)
+        .accessibilityLabel(Lengua.t("v2menus-mas"))
+    }
+
     /// La fila de arriba (interruptor a la izquierda, botones a la derecha)
     /// y, con la lupa, el buscador y sus pestanas.
     private var cabecera: some View {
@@ -223,23 +286,13 @@ public struct VistaProyectos: View {
                         InterruptorChatFunciones(funciones: Binding(get: { nav.enFunciones }, set: { nav.enFunciones = $0 }))
                     }
                     Spacer(minLength: 4)
-                    if !nav.enFunciones, conChats {
-                        BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
-                                       ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
-                            nav.buscando.toggle()
-                        }
-                    }
-                    // El agente en todas las pantallas (Windows a5204aeb, Mac ed3ec1d).
-                    if Disponible.ve(Disponible.asistente) {
-                        BotonDeCristal("sparkles", ayuda: Lengua.t("agente-invitacion")) {
-                            AgenteGlobal.compartido.abrir()
-                        }
-                    }
-                    // Los widgets del movil como tarjetas (Windows c2e6f5b3, Mac a7c7e79).
-                    if Disponible.ve(Disponible.tareas) { MenuDeWidgets(nucleo: almacen.nucleo) }
-                    BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }
-                    if Disponible.ve(Disponible.sincronizar) {
-                        BotonSincronizar { nav.seccion = .aparatos }
+                    // Los botones de la derecha: todos si caben; si no (el
+                    // movil estrecho), los menos usados van al «⋯» y nada se
+                    // sale de la pantalla.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { botonesDeLaCabecera(plegados: false) }
+                        HStack(spacing: 8) { botonesDeLaCabecera(plegados: true) }
+                        HStack(spacing: 6) { PastillaCuenta(compacta: true) { nav.seccion = .ajustes }; menuMas(conBuscar: true) }
                     }
                 }
             }

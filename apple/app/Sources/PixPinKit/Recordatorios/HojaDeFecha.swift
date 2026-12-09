@@ -196,7 +196,8 @@ struct VistaHojaDeFecha: View {
             }
         }
         .padding(18)
-        .frame(width: 420)
+        // A lo sumo 420 (en el movil, la hoja es mas estrecha).
+        .frame(maxWidth: 420)
         .onAppear {
             momento = fechaInicio(inicial: inicial, ahora: HojaDeFecha.ahoraLocal())
             rehacer()

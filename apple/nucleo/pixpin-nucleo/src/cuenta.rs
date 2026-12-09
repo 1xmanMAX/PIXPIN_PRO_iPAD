@@ -214,6 +214,35 @@ pub struct FichaCuenta {
     pub con_pagina_pro: bool,
 }
 
+/// **Entrar es opcional** (Windows `pindesk_cuenta::CUENTA_OBLIGATORIA`,
+/// 8-dic-2026): PinDesk abre directo y la cuenta se pide con el boton
+/// «Iniciar sesión» de la barra del chat o en Ajustes › Cuenta. Con `true`
+/// vuelve la ventana de entrar antes de nada.
+pub const CUENTA_OBLIGATORIA: bool = false;
+
+/// **Lo que ensena la pastilla de la barra del chat** (Windows 882481cc,
+/// `pindesk_ui::cuenta_en_la_barra::boton`): `iniciar`, `entrando` o
+/// `cuenta`; `None` sin servidor en la compilacion (no se ve nada).
+#[uniffi::export]
+pub fn cuenta_en_la_barra(configurada: bool, con_cuenta: bool, entrando: bool) -> Option<String> {
+    use pindesk_ui::cuenta_en_la_barra::{Boton, boton};
+    boton(configurada, con_cuenta, entrando).map(|b| {
+        match b {
+            Boton::IniciarSesion => "iniciar",
+            Boton::Entrando => "entrando",
+            Boton::Cuenta => "cuenta",
+        }
+        .to_string()
+    })
+}
+
+/// La letra del circulo de la cuenta (la primera letra o cifra, en
+/// mayuscula); `None` si no hay ninguna.
+#[uniffi::export]
+pub fn cuenta_inicial(nombre: String) -> Option<String> {
+    pindesk_ui::cuenta_en_la_barra::inicial(&nombre)
+}
+
 #[uniffi::export]
 pub fn cuenta_ficha() -> FichaCuenta {
     let t = ahora_ms();
@@ -224,7 +253,7 @@ pub fn cuenta_ficha() -> FichaCuenta {
         FichaCuenta {
             configurada: configurado(),
             con_google: configurado() && cliente_google().is_some(),
-            falta_entrar: configurado() && !dentro,
+            falta_entrar: CUENTA_OBLIGATORIA && configurado() && !dentro,
             completa,
             correo: x
                 .g

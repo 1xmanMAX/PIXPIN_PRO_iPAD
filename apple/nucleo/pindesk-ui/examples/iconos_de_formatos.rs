@@ -1,14 +1,13 @@
 //! **Genera los iconos de los formatos que abre PinDesk** (6-dic-2026, el
 //! dueño: «los iconos de estos formatos, que aparezcan como aparecen dentro
-//! de PinDesk, el mismo formato DWG o PDF, pero en la esquinita una bolita
-//! moradita»).
+//! de PinDesk, el mismo formato DWG o PDF»; la bolita morada de la
+//! esquina se quito el 8-dic-2026: «que ya no tengan el punto morado»).
 //!
 //! Por cada extension de `pindesk_docs::formatos` pinta el logo que lleva en
 //! el chat (`pindesk_ui::logo_de_tipo`: la hoja de su color con la esquina
 //! doblada, su marca y su extension; la forma de
-//! `pindesk_render::icono::archivo`, medida a medida) con **la bolita morada
-//! de PinDesk** (`color_de_extension::PINDESK`) abajo a la derecha, en las
-//! medidas de [`pindesk_ui::icono_ico::MEDIDAS`], y escribe:
+//! `pindesk_render::icono::archivo`, medida a medida), sin nada encima, en
+//! las medidas de [`pindesk_ui::icono_ico::MEDIDAS`], y escribe:
 //!
 //! - `apps/pindesk/recursos/formatos/<ext>.ico` (van dentro de `pindesk.exe`);
 //! - `apps/pindesk/formatos.rc` (`pindesk_docs::formatos::recursos_rc`);
@@ -29,9 +28,7 @@ use std::path::{Path, PathBuf};
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
 use pindesk_docs::formatos;
 use pindesk_ui::{color_de_extension as ce, icono_ico, logo_de_tipo};
-use tiny_skia::{
-    BlendMode, Color, FillRule, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Transform,
-};
+use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Transform};
 
 /// La forma de la hoja (`pindesk_render::icono::archivo`).
 const RADIO: f32 = 0.14;
@@ -210,19 +207,6 @@ fn encima(d: PremultipliedColorU8, c: Color, a: f32) -> PremultipliedColorU8 {
         .unwrap_or(PremultipliedColorU8::TRANSPARENT)
 }
 
-/// La bolita: su diametro para un icono de `lado`.
-fn diametro_de_la_bolita(lado: f32) -> f32 {
-    if lado <= 20.0 {
-        (lado * 0.4).round().max(6.0)
-    } else if lado <= 32.0 {
-        (lado * 0.36).round()
-    } else if lado <= 48.0 {
-        (lado * 0.32).round()
-    } else {
-        lado * 0.26
-    }
-}
-
 /// Hasta que lado se pinta en «pequeno»: la marca o la extension solas y
 /// grandes (la extension de debajo de la marca no se lee).
 const PEQUENO: u32 = 32;
@@ -237,12 +221,12 @@ fn pintar(letras: &Letras, ext: &str, lado: u32) -> Pixmap {
     } else {
         0xFFFFFF
     };
-    // La hoja arriba a la izquierda, con un poco de aire (que el borde
-    // suavizado no se corte), y la esquina de abajo a la derecha para la
-    // bolita, que asi no tapa la extension.
+    // La hoja centrada, con un poco de aire (que el borde suavizado no se
+    // corte). Sin la bolita morada (el dueno, 8-dic-2026: «que ya no tengan
+    // el punto morado»): el icono es solo el logo de su extension.
     let aire = (s * 0.03).max(0.5);
-    let w = (s * 0.86).round();
-    let (x, y) = (aire, aire);
+    let w = (s - 2.0 * aire).round();
+    let (x, y) = ((s - w) / 2.0, aire);
     let mut p = Paint {
         anti_alias: true,
         ..Paint::default()
@@ -279,7 +263,7 @@ fn pintar(letras: &Letras, ext: &str, lado: u32) -> Pixmap {
                     f,
                     marca,
                     tam,
-                    x + w * 0.44,
+                    cx,
                     y + w * 0.54,
                     w * 0.8,
                     tinta,
@@ -316,15 +300,15 @@ fn pintar(letras: &Letras, ext: &str, lado: u32) -> Pixmap {
         None => {
             let f = letra_para(&letras.rotulo, &letras.simbolos, &rotulo);
             if pequeno {
-                // Lo mas grande que quepa, arriba de la bolita.
+                // Lo mas grande que quepa.
                 let tam = w * if largo <= 3 { 0.46 } else { 0.38 };
                 texto(
                     &mut pm,
                     f,
                     &rotulo,
                     tam,
-                    x + w * 0.47,
-                    y + w * 0.47,
+                    cx,
+                    y + w * 0.5,
                     w * 0.92,
                     tinta,
                     1.0,
@@ -346,33 +330,6 @@ fn pintar(letras: &Letras, ext: &str, lado: u32) -> Pixmap {
         }
     }
 
-    // La bolita morada de PinDesk, abajo a la derecha, con un hueco
-    // transparente alrededor: se distingue sobre cualquier fondo y sobre el
-    // color de la hoja.
-    let d = diametro_de_la_bolita(s);
-    let hueco = (s / 24.0).max(1.0);
-    let (bx, by) = (s - d / 2.0, s - d / 2.0);
-    let mut limpiar = Paint {
-        anti_alias: true,
-        blend_mode: BlendMode::Clear,
-        ..Paint::default()
-    };
-    limpiar.set_color(Color::BLACK);
-    if let Some(c) = PathBuilder::from_circle(bx, by, d / 2.0 + hueco) {
-        pm.fill_path(&c, &limpiar, FillRule::Winding, Transform::identity(), None);
-    }
-    p.set_color(color(ce::PINDESK.color, 1.0));
-    if let Some(c) = PathBuilder::from_circle(bx, by, d / 2.0) {
-        pm.fill_path(&c, &p, FillRule::Winding, Transform::identity(), None);
-    }
-    // Un brillo suave arriba a la izquierda de la bolita (de 32 px en
-    // adelante), como el logo de PinDesk.
-    if lado >= 32 {
-        p.set_color(Color::from_rgba(1.0, 1.0, 1.0, 0.28).unwrap_or(Color::WHITE));
-        if let Some(c) = PathBuilder::from_circle(bx - d * 0.14, by - d * 0.14, d * 0.22) {
-            pm.fill_path(&c, &p, FillRule::Winding, Transform::identity(), None);
-        }
-    }
     pm
 }
 

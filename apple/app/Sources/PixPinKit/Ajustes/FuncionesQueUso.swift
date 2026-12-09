@@ -56,11 +56,12 @@ struct SeccionFuncionesQueUso: View {
         VStack(alignment: .leading, spacing: 12) {
             if let e {
                 Text(Lengua.t("fqu-desc")).font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    ForEach(funcionesPresets(), id: \.self) { p in
-                        Button(Lengua.t("fqu-preset-\(p)")) { cambiar(funcionesDePreset(preset: p)) }
-                            .buttonStyle(.bordered)
-                            .tint(funcionesPresetActual(eleccion: e) == p ? Color.accentColor : nil)
+                // En una fila si cabe; si no (el movil), en dos columnas.
+                ViewThatFits(in: .horizontal) {
+                    HStack { presets(e) }
+                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
+                                        GridItem(.flexible(), alignment: .leading)], alignment: .leading) {
+                        presets(e)
                     }
                 }
                 Picker(Lengua.t("fqu-al-abrir"),
@@ -90,6 +91,15 @@ struct SeccionFuncionesQueUso: View {
         .task {
             let nucleo = self.nucleo
             e = await Task.detached(priority: .userInitiated) { nucleo.funcionesQueUso() }.value
+        }
+    }
+
+    @ViewBuilder private func presets(_ e: EleccionFunciones) -> some View {
+        ForEach(funcionesPresets(), id: \.self) { p in
+            Button(Lengua.t("fqu-preset-\(p)")) { cambiar(funcionesDePreset(preset: p)) }
+                .buttonStyle(.bordered)
+                .lineLimit(2)
+                .tint(funcionesPresetActual(eleccion: e) == p ? Color.accentColor : nil)
         }
     }
 

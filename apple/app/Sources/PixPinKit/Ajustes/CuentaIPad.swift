@@ -323,17 +323,25 @@ enum EntrarAlAbrir {
     private static var vigia: Timer?
 
     static func siHaceFalta() {
-        guard !Disponible.abiertoEnPruebas, cuentaFicha().faltaEntrar, ventana == nil else { return }
+        guard !Disponible.abiertoEnPruebas, cuentaFicha().faltaEntrar else { return }
+        abrir(obligatoria: true)
+    }
+
+    /// La pantalla de entrar (el correo). Sin `obligatoria`, con «Ahora no»:
+    /// la abre la pastilla «Iniciar sesión» de la lista de chats (Windows
+    /// 882481cc, Mac cd70d92); entrar ya es opcional.
+    static func abrir(obligatoria: Bool = false) {
+        guard ventana == nil else { return }
         guard let escena = ArribaUIKit.escena() else {
             // Aun sin escena (al arrancar): otra vez en un momento.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                MainActor.assumeIsolated { siHaceFalta() }
+                MainActor.assumeIsolated { abrir(obligatoria: obligatoria) }
             }
             return
         }
         let v = UIWindow(windowScene: escena)
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 2)
-        let raiz = UIHostingController(rootView: VistaEntrarAlAbrir())
+        let raiz = UIHostingController(rootView: VistaEntrarAlAbrir(obligatoria: obligatoria))
         v.rootViewController = raiz
         ventana = v
         v.makeKeyAndVisible()
@@ -341,7 +349,8 @@ enum EntrarAlAbrir {
         let t = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated {
                 CuentaDePinDesk.compartida.refrescar()
-                if !CuentaDePinDesk.compartida.ficha.faltaEntrar { cerrar() }
+                let f = CuentaDePinDesk.compartida.ficha
+                if obligatoria ? !f.faltaEntrar : f.correo != nil { cerrar() }
             }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -357,6 +366,8 @@ enum EntrarAlAbrir {
 }
 
 struct VistaEntrarAlAbrir: View {
+    var obligatoria = true
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -364,11 +375,67 @@ struct VistaEntrarAlAbrir: View {
                 Text(Lengua.t("cuenta-correo-entrar")).font(.title2.bold())
                 Text(Lengua.t("cuenta-bienvenida-texto")).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 SeccionCuenta()
+                if !obligatoria {
+                    Text(Lengua.t("cta-opcional-texto")).font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button(Lengua.t("ent-ahora-no")) { EntrarAlAbrir.cerrar() }
+                        .buttonStyle(.bordered)
+                }
             }
             .padding(24)
             .frame(maxWidth: 480)
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+    }
+}
+
+// MARK: - La pastilla de la lista de chats
+
+/// **«Iniciar sesión» a la vista** (Windows 882481cc, Android 0.278, Mac
+/// cd70d92): en la cabecera de la lista de chats. Sin sesion, la pastilla
+/// azul «Iniciar sesión» abre la pantalla de entrar (con «Ahora no»); con
+/// sesion, el circulo con la inicial lleva a Ajustes. Sin servidor en la
+/// compilacion no se ve nada.
+struct PastillaCuenta: View {
+    @ObservedObject private var c = CuentaDePinDesk.compartida
+    /// Estrecha (el iPhone): sin el texto de «Iniciar sesión».
+    var compacta = false
+    let abrirAjustes: () -> Void
+
+    var body: some View {
+        let f = c.ficha
+        if let que = cuentaEnLaBarra(configurada: f.configurada, conCuenta: f.correo != nil, entrando: f.entrando) {
+            Button { que == "cuenta" ? abrirAjustes() : EntrarAlAbrir.abrir() } label: { etiqueta(que, f) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(que == "cuenta" ? (f.correo ?? Lengua.t("ajustes2-sec-cuenta")) : Lengua.t("cta-iniciar-sesion"))
+                .onAppear { c.refrescar() }
+        }
+    }
+
+    @ViewBuilder private func etiqueta(_ que: String, _ f: FichaCuenta) -> some View {
+        let nombre = f.nombre ?? f.correo ?? ""
+        if que == "cuenta" {
+            // El circulo con la inicial, del tamano de los botones de cristal.
+            Text(cuentaInicial(nombre: nombre) ?? "·")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Color.accentColor, in: Circle())
+                .contentShape(Circle())
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "person.crop.circle").font(.system(size: 15, weight: .semibold))
+                if !compacta || que == "entrando" {
+                    Text(Lengua.t(que == "entrando" ? "entrar-esperando" : "cta-iniciar-sesion"))
+                        .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, compacta ? 11 : 12)
+            .frame(minWidth: 40, minHeight: 40)
+            .background(Color.accentColor, in: Capsule())
+            .contentShape(Capsule())
+        }
     }
 }

@@ -1007,8 +1007,9 @@ struct TarjetaTarea: View {
         // Sobre la foto oscurecida el texto va claro, aunque sea de dia.
         .environment(\.colorScheme, fotos.isEmpty ? esquema : .dark)
         .padding(10)
+        // Con subtareas crece lo que haga falta: si no, se cortaban.
         .frame(maxWidth: .infinity, minHeight: fotos.isEmpty ? Self.lado / 2 : Self.lado,
-               maxHeight: Self.lado, alignment: .topLeading)
+               maxHeight: t.lista.subtareas(de: t.tarea).isEmpty ? Self.lado : nil, alignment: .topLeading)
         .background {
             if let primera = fotos.first {
                 FotoDeTarjeta(ruta: primera)

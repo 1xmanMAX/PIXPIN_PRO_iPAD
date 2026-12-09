@@ -92,6 +92,12 @@ pub struct Estado {
     /// `ListasDelVisor` del movil). Una vez para toda la aplicacion, cada
     /// lista la suya. Solo se guardan las escondidas; de fabrica, a la vista.
     pub listas_ocultas: Vec<String>,
+    /// **La ultima vez que se pregunto «¿Abrir todos tus archivos con
+    /// PinDesk?»** al arrancar, en segundos desde 1970
+    /// (`pindesk_sistema::predeterminada::toca_preguntar`). `None`: nunca.
+    pub predeterminada_preguntada: Option<u64>,
+    /// Se pulso «No volver a preguntar» en ese aviso.
+    pub predeterminada_nunca: bool,
 }
 
 impl Estado {
@@ -189,6 +195,8 @@ mod pruebas {
             hojas_sin_paneles: vec!["C:\\Obra\\cronograma.xlsx".into()],
             paneles_quitados: vec!["pdf".into()],
             listas_ocultas: vec!["marcos".into()],
+            predeterminada_preguntada: Some(1_765_000_000),
+            predeterminada_nunca: true,
         };
         guardar(&u, &e).unwrap();
         assert_eq!(cargar(&u), e);

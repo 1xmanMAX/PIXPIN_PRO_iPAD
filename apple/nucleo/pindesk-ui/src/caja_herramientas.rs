@@ -577,6 +577,19 @@ impl CajaHerramientas {
         }
     }
 
+    /// **La misma barra con su esquina en `esquina`**, sin salirse del area.
+    /// Es la de [`Self::barra_superior`] (los mismos botones, grupos, filas
+    /// y desplegable), puesta donde la quiere un anfitrion que no la lleva
+    /// arriba del todo: la captura de Ctrl+Alt+X la pega encima de la zona
+    /// elegida. El desplegable sigue sin salirse del `area` de siempre.
+    pub fn movida_a(mut self, esquina: Punto) -> CajaHerramientas {
+        let x_max = (self.area.derecha() - self.marco.ancho as i32).max(self.area.izquierda());
+        let y_max = (self.area.abajo() - self.marco.alto as i32).max(self.area.arriba());
+        self.marco.x = esquina.x.clamp(self.area.izquierda(), x_max);
+        self.marco.y = esquina.y.clamp(self.area.arriba(), y_max);
+        self
+    }
+
     /// Cuantas filas tiene la barra.
     pub fn filas(&self) -> u32 {
         if self.horizontal && self.corte < self.cuantos {
@@ -883,6 +896,34 @@ mod pruebas {
             ancho: 400,
             alto: 300,
         }
+    }
+
+    #[test]
+    fn la_barra_movida_lleva_sus_botones_y_su_desplegable_y_no_se_sale() {
+        let arriba = CajaHerramientas::barra_superior(area(), 100, &BOTONES_EDITOR);
+        let movida = arriba.movida_a(Punto { x: 300, y: 500 });
+        assert_eq!((movida.marco.x, movida.marco.y), (300, 500));
+        assert_eq!(movida.botones(), arriba.botones(), "la misma barra");
+        let dx = movida.marco.x - arriba.marco.x;
+        let dy = movida.marco.y - arriba.marco.y;
+        for i in 0..movida.botones().len() {
+            let (a, m) = (arriba.rect_de(i), movida.rect_de(i));
+            assert_eq!((m.x - a.x, m.y - a.y), (dx, dy), "boton {i}");
+            assert_eq!(
+                movida.boton_en(Punto {
+                    x: m.x + 2,
+                    y: m.y + 2
+                }),
+                Some(movida.botones()[i])
+            );
+        }
+        // El desplegable cuelga de la barra movida.
+        let abierta = movida.con_desplegado(Some(GrupoBarra::Formas));
+        assert!(abierta.menu().unwrap().marco.y > movida.marco.abajo());
+        // Caso negativo: pedida fuera del area, se queda dentro entera.
+        let fuera = arriba.movida_a(Punto { x: 5000, y: -300 });
+        assert!(fuera.marco.derecha() <= area().derecha());
+        assert!(fuera.marco.arriba() >= area().arriba());
     }
 
     #[test]
