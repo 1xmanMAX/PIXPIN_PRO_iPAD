@@ -30,6 +30,13 @@
 //!   **Ajustes**;
 //! - **Salir**, aparte.
 //!
+//! **Mientras se graba una clase o reunion** (Android `fc573ad9`, la
+//! notificacion en vivo con «Pausa / Marcar / Terminar»), arriba del todo y
+//! apartado por una raya: «● Grabando: ver la barra» (la trae delante),
+//! «★ Marcar el momento» y «Terminar y guardar». En el PC no hay
+//! notificacion que siga ahi con botones: el icono dice «Grabando…» y este
+//! menu es su mando.
+//!
 //! Un solo nivel de submenu. Lo que sale y en que orden es PURO y esta
 //! probado aqui; montarlo con Win32 es cosa de `pindesk_shell::bandeja`, y
 //! los numeros de cada entrada los pone la aplicacion, salvo los de los
@@ -52,6 +59,12 @@ pub enum Destino {
     GruposVentanas,
     /// «Guardar lo abierto como grupo nuevo…».
     GuardarGrupoNuevo,
+    /// **Mientras se graba**: traer la barra de la grabacion delante.
+    GrabacionDelante,
+    /// ★ en el minuto de ahora de la grabacion.
+    MarcarMomento,
+    /// Terminar la grabacion y guardarla.
+    TerminarGrabacion,
 }
 
 /// El primer numero de los grupos de trabajo en el menu: el grupo `i` es
@@ -117,6 +130,8 @@ pub struct Estado {
     pub con_grupos_ocultos: bool,
     /// Hay algun grupo de trabajo guardado.
     pub con_grupos: bool,
+    /// Se esta grabando una clase o reunion: sus mandos, arriba.
+    pub grabando: bool,
 }
 
 /// Lo que ya NO sale en el menu del clic derecho, y donde esta: para la
@@ -179,13 +194,22 @@ pub fn entradas(estado: Estado, ve: impl Fn(Destino) -> bool) -> Vec<Entrada> {
     .filter(|e| visible(e, &ve))
     .collect();
 
-    let mut v = vec![
+    let mut v = Vec::new();
+    if estado.grabando {
+        v.extend([
+            accion(D::GrabacionDelante),
+            accion(D::MarcarMomento),
+            accion(D::TerminarGrabacion),
+            Entrada::Raya,
+        ]);
+    }
+    v.extend([
         accion(D::Comando(Comando::CapturarRegion)),
         accion(D::Comando(Comando::PinearPortapapeles)),
         Entrada::Raya,
         accion(D::Comando(Comando::AbrirChat)),
         accion(D::Galeria),
-    ];
+    ]);
     if ve(D::GruposVentanas) {
         let hijas = if estado.con_grupos {
             vec![
@@ -265,6 +289,9 @@ pub fn clave_titulo(destino: Destino) -> &'static str {
         Destino::Galeria => "bandeja2-galeria",
         Destino::GruposVentanas => "bandeja-grupos-administrar",
         Destino::GuardarGrupoNuevo => "bandeja-grupos-guardar-nuevo",
+        Destino::GrabacionDelante => "bandeja-menu-clase-ver",
+        Destino::MarcarMomento => "bandeja-menu-clase-marcar",
+        Destino::TerminarGrabacion => "bandeja-menu-clase-terminar",
     }
 }
 
@@ -478,8 +505,44 @@ mod pruebas {
     }
 
     #[test]
+    fn grabando_sus_mandos_van_arriba_y_sin_grabar_no_salen() {
+        let v = entradas(
+            Estado {
+                grabando: true,
+                ..Default::default()
+            },
+            todo,
+        );
+        assert_eq!(
+            &v[..4],
+            &[
+                accion(Destino::GrabacionDelante),
+                accion(Destino::MarcarMomento),
+                accion(Destino::TerminarGrabacion),
+                Entrada::Raya,
+            ]
+        );
+        // Lo de siempre sigue debajo, y Salir el ultimo.
+        assert_eq!(v[4], accion(Destino::Comando(Comando::CapturarRegion)));
+        assert_eq!(v.last(), Some(&accion(Destino::Comando(Comando::Salir))));
+        // Caso negativo: sin grabar, ninguno.
+        let d = destinos(&entradas(Estado::default(), todo));
+        for x in [
+            Destino::GrabacionDelante,
+            Destino::MarcarMomento,
+            Destino::TerminarGrabacion,
+        ] {
+            assert!(!d.contains(&x), "{x:?}");
+        }
+    }
+
+    #[test]
     fn cada_entrada_tiene_titulo() {
-        for d in destinos(&entradas(Estado::default(), todo)) {
+        let grabando = Estado {
+            grabando: true,
+            ..Default::default()
+        };
+        for d in destinos(&entradas(grabando, todo)) {
             assert!(!clave_titulo(d).is_empty(), "{d:?}");
         }
     }

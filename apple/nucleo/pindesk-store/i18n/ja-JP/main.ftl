@@ -2616,6 +2616,10 @@ captura2-comentario = コメントを追加（任意）
 captura2-enviar = 送信
 captura2-sin-proyectos = 一致するプロジェクトはありません
 captura2-enviada = キャプチャを「{ $proyecto }」に送信しました。
+captura2-clase-si = 授業へ · { $minuto }
+captura2-clase-no = 授業に追加しない
+captura2-a-la-clase = スクリーンショットを授業に追加しました（{ $minuto }）
+captura2-a-la-clase-movil = スクリーンショットを { $movil } の録画に送信しました（{ $minuto }）
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4843,6 +4847,37 @@ fecha-mes-9 = 9月
 fecha-mes-10 = 10月
 fecha-mes-11 = 11月
 fecha-mes-12 = 12月
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = リマインダーを設定
+sel-titulo-llamada = 通話を予約
+sel-titulo-hora = 時刻を選択
+sel-titulo-dia = 日付を選択
+sel-rueda-dia = 日付
+sel-rueda-am-pm = 午前 / 午後
+sel-repetir = 繰り返し: { $repeticion }
+sel-rep-nunca = しない
+sel-rep-diario = 毎日
+sel-rep-laborables = 平日
+sel-rep-semanal = 毎週
+sel-rep-mensual = 毎月
+sel-rep-anual = 毎年
+sel-cuando-dia-hora = { $dia } { $hora }
+sel-cuando-hoy-hora = 今日 { $hora }
+sel-cuando-manana-hora = 明日 { $hora }
+sel-cuando-dia = { $dia }
+sel-cuando-hoy = 今日
+sel-cuando-manana = 明日
+sel-cuando-hora = { $hora }
+sel-boton-recordar = { $cuando }にリマインド
+sel-boton-llamar = { $cuando }に電話
+sel-boton-poner = { $cuando }に設定
+sel-fecha-corta = { $mes }{ $numero }日
+sel-am = 午前
+sel-pm = 午後
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ 回す · Tab 切り替え · Enter 決定 · Esc キャンセル
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = グループのリスト
 widget-lista-nada = このリストに未完了はありません
@@ -5333,6 +5368,15 @@ galeria-copiar-texto = テキストをコピー
 galeria-texto-copiado = テキストをコピーしました
 galeria-sin-texto = このスクリーンショットのテキストはまだ読み取られていません
 galeria-abrir-visor = Windows のビューアーで開く
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = 全画面で表示
+galeria-visor-posicion = { $n } / { $total }
+galeria-pantalla-completa = 全画面 (F11)
+galeria-visor-no-se-pudo = このキャプチャを開けませんでした
+galeria-visor-video = 動画を再生
+galeria-visor-anterior = 前へ
+galeria-visor-siguiente = 次へ
+galeria-visor-volver = ギャラリーに戻る (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = サンプル
@@ -5385,6 +5429,22 @@ rec-manana-a-las = 明日 { $hora }
 rec-listo = 電話します: { $cuando }
 rec-descartada = 録音を破棄しました
 rec-no-se-guardo = リマインダーを保存できませんでした
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = 予定済み（{ $n }）
+prog-pista = 予定済み：これから鳴るものすべて
+prog-vencidas = 期限切れ
+prog-vencida-cuando = { $mes }{ $numero }日 · { $hora }
+prog-ninguna = 予定はありません。タスクのメニュー（右クリック）か、送信ボタンの右クリックで時刻を設定できます。
+prog-otros = リマインダー付きのボイスメモとメッセージ
+prog-abrir = カードでタスクを開く
+prog-cambiar-hora = 時刻を変更…
+prog-quitar-aviso = リマインダーを削除
+tareas-enviar-pista = 送信（Enter）。右クリックまたは Shift+Enter：リマインダーか電話で
+tareas-enviar-como-recordatorio = リマインダーとして送信
+tareas-enviar-recordatorio = リマインダー（通知）
+tareas-enviar-llamada = 電話
+tareas-enviar-vacio = 先にタスクを入力してください
+tareas-padre-quitar = サブタスクの追加をやめる（Esc）
 timeline-modo-microfono-pista = 押し続けて話す(またはスペースキー)
 timeline-modo-camara-pista = クリック: 写真 · 長押し: 動画(またはスペースキー)
 timeline-modo-suelta = 離すと記録 · ボタンの外で離すか Esc でキャンセル
@@ -5468,3 +5528,70 @@ ent-ahora-no = 今はしない
 ajustes-cerrar = 閉じる
 info-abrir = 開く
 chat-leccion-nueva = 新しい教訓
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ マーク
+clase-marcado = ★ { $minuto } にマークしました
+clase-silenciar = 消音
+clase-silenciado = 消音中
+clase-silenciado-aviso = 終了まで PinDesk の通知は音なし（Windows の「応答不可」は 設定 › システム › 通知）
+clase-silencio-quitado = PinDesk の通知の音を戻しました
+clase-fase-lista = 録音の準備完了
+clase-fase-grabando = 録音中
+clase-fase-pausa = 一時停止中
+clase-fase-guardando = 保存中…
+clase-fase-guardada = 保存しました
+bandeja-menu-clase-ver = ● 録音中：バーを表示
+bandeja-menu-clase-marcar = ★ この瞬間をマーク
+bandeja-menu-clase-terminar = 録音を終了して保存
+asistente-barra-lateral = アシスタントのサイドバー
+ajchat-buscar-en-todo = すべての設定で「{ $texto }」を検索
+ajchat-sin-sesion = ログインすると、スマートフォンと同期してプランを使えます。
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = PinDesk が終了した理由
+cierre-intro = 前回、PinDesk が突然終了しました。原因は次のとおりです:
+cierre-causa-grafica = グラフィックス ドライバーでエラーが発生しました ({ $modulo })。AMD、NVIDIA、Intel のサイトからドライバーを更新してください。
+cierre-causa-motor-web = Web エンジンでエラーが発生しました (WebView2、{ $modulo })。Microsoft Edge WebView2 を更新すると通常は直ります。
+cierre-causa-sonido = Windows のサウンドでエラーが発生しました ({ $modulo })。オーディオ ドライバーか、切断されたデバイスが原因かもしれません。
+cierre-causa-teclado = Windows のキーボードまたは入力方式でエラーが発生しました ({ $modulo })。
+cierre-causa-explorador = ファイルを開く・保存するときにエクスプローラーの拡張機能でエラーが発生しました ({ $modulo })。
+cierre-causa-memoria-danada = メモリ破損: 何かが不正な場所に書き込み、Windows が保護のため PinDesk を終了しました。
+cierre-causa-seguridad = 安全のための停止: 重大な内部エラーのため PinDesk が自ら停止しました。
+cierre-causa-acceso-memoria = 無効なメモリ アクセス ({ $modulo })。
+cierre-causa-pila = スタック オーバーフロー: 処理の入れ子が深くなりすぎました。
+cierre-causa-sin-memoria = メモリ不足: PC の空きメモリがなくなりました。
+cierre-causa-excepcion = ライブラリで処理されないエラーが発生しました ({ $modulo })。
+cierre-causa-no-respondia = 応答しなかったため Windows が終了させました。
+cierre-causa-colgado = PinDesk がフリーズし (応答しなくなり)、回復しないまま終了しました。
+cierre-causa-captura-colgada = キャプチャが最前面で固まり PC を使えなくなったため、PinDesk が自ら終了しました。
+cierre-causa-panico = PinDesk の内部エラーで停止しました。
+cierre-causa-pindesk = PinDesk 内部の障害で終了しました。
+cierre-causa-otra = コンポーネントでエラーが発生しました: { $modulo }。
+cierre-haciendo = 直前の操作: { $paso }
+cierre-tecnico = 技術情報
+cierre-dato-modulo = モジュール
+cierre-dato-codigo = コード
+cierre-dato-desplazamiento = オフセット
+cierre-dato-motivo = 理由
+cierre-dato-version = PinDesk のバージョン
+cierre-dato-cuando = 日時
+cierre-dato-volcado = ダンプ
+cierre-copiar = コピー
+cierre-abrir-carpeta = フォルダーを開く
+cierre-cerrar = 閉じる
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = ここにタスクをドロップするとこのリストに移動します
+tareas6-recordar = リマインド…
+tareas6-otra-hora = 別の時刻…
+tareas6-llamarme = 電話して…
+tareas6-nivel = 通知レベル…
+tareas6-no-recordar = リマインドしない
+tareas6-chapa-1 = 🔔 カード · { $cuando }
+tareas6-chapa-2 = 📞 { $cuando }に電話します
+tareas6-chapa-3 = 🪜 段階的 · { $cuando }
+tareas6-buscar = 検索…(「今日」「昨日」)
+tareas6-hora-hoy = 今日 { $hora }
+tareas6-hora-ayer = 昨日 { $hora }
+tareas6-hora-dia = { $mes }{ $numero }日 { $hora }
+tareas6-hora-dia-anio = { $anio }年{ $mes }{ $numero }日 { $hora }

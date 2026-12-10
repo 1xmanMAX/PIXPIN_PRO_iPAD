@@ -56,6 +56,22 @@ pub fn al_lado(doc: &Path, terminacion: &str) -> PathBuf {
     }
 }
 
+/// **Que exista la carpeta donde va `destino`** (lo de `doc`, de
+/// [`al_lado`]) cuando es la temporal: nace la primera vez que se guarda
+/// algo. Sin esto, guardar por donde iba un documento abierto con el
+/// espacio fallaba con «no se encuentra la ruta» (os error 3, registro del
+/// dueno del 8-dic-2026). Junto al documento no se crea nada: esa carpeta
+/// es del usuario.
+pub fn preparar_carpeta(doc: &Path, destino: &Path) -> std::io::Result<()> {
+    if let Some(c) = desvio(doc)
+        && destino.starts_with(&c)
+        && !c.is_dir()
+    {
+        std::fs::create_dir_all(&c)?;
+    }
+    Ok(())
+}
+
 /// **El nombre de la carpeta temporal** de un documento, puro y estable entre
 /// versiones (FNV-1a de su ruta en minusculas, como la ve Windows, que no
 /// distingue mayusculas): el mismo documento cae siempre en la misma.
@@ -82,6 +98,39 @@ mod pruebas {
         assert_eq!(a, c);
         assert_eq!(a.len(), 16);
         assert_ne!(a, nombre_temporal(Path::new(r"C:\Users\Max\Otro.pdf")));
+    }
+
+    /// La regla de la prueba: solo desvia un documento con este nombre, asi
+    /// que las demas pruebas siguen viendo «sin desvio».
+    fn desvio_de_prueba(doc: &Path) -> Option<PathBuf> {
+        (doc.file_name()? == "de-paso-prueba.pdf").then(|| {
+            std::env::temp_dir()
+                .join(format!("pindesk-junto-{}", std::process::id()))
+                .join("abc")
+        })
+    }
+
+    #[test]
+    fn la_carpeta_temporal_nace_al_guardar_y_la_del_usuario_no_se_toca() {
+        registrar_desvio(desvio_de_prueba);
+        let base = std::env::temp_dir().join(format!("pindesk-junto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let doc = Path::new("Descargas").join("de-paso-prueba.pdf");
+        let destino = al_lado(&doc, ".pixpin-lectura");
+        assert_eq!(
+            destino,
+            base.join("abc").join("de-paso-prueba.pdf.pixpin-lectura")
+        );
+        // Antes: escribir aqui fallaba con «no se encuentra la ruta».
+        assert!(std::fs::write(&destino, "x").is_err());
+        preparar_carpeta(&doc, &destino).expect("se crea");
+        std::fs::write(&destino, "x").expect("ya se puede guardar");
+        // Un documento que no se lee de paso: su carpeta no se crea.
+        let otro = Path::new("no-existe-esta-carpeta-pindesk").join("libro.pdf");
+        let junto = al_lado(&otro, ".pixpin-lectura");
+        preparar_carpeta(&otro, &junto).expect("nada que hacer");
+        assert!(!Path::new("no-existe-esta-carpeta-pindesk").exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

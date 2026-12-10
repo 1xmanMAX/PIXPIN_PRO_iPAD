@@ -2676,6 +2676,10 @@ captura2-comentario = Добавьте комментарий (необязат�
 captura2-enviar = Отправить
 captura2-sin-proyectos = Подходящих проектов нет
 captura2-enviada = Снимок отправлен в «{ $proyecto }».
+captura2-clase-si = В занятие · { $minuto }
+captura2-clase-no = Не в занятие
+captura2-a-la-clase = Снимок добавлен в занятие (мин { $minuto })
+captura2-a-la-clase-movil = Снимок отправлен в запись { $movil } (мин { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4971,6 +4975,37 @@ fecha-mes-9 = сент
 fecha-mes-10 = окт
 fecha-mes-11 = нояб
 fecha-mes-12 = дек
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = Поставить напоминание
+sel-titulo-llamada = Запланировать звонок
+sel-titulo-hora = Выбрать время
+sel-titulo-dia = Выбрать день
+sel-rueda-dia = День
+sel-rueda-am-pm = AM или PM
+sel-repetir = Повтор: { $repeticion }
+sel-rep-nunca = Никогда
+sel-rep-diario = Ежедневно
+sel-rep-laborables = По будням
+sel-rep-semanal = Еженедельно
+sel-rep-mensual = Ежемесячно
+sel-rep-anual = Ежегодно
+sel-cuando-dia-hora = { $dia } в { $hora }
+sel-cuando-hoy-hora = сегодня в { $hora }
+sel-cuando-manana-hora = завтра в { $hora }
+sel-cuando-dia = { $dia }
+sel-cuando-hoy = сегодня
+sel-cuando-manana = завтра
+sel-cuando-hora = в { $hora }
+sel-boton-recordar = Напомнить { $cuando }
+sel-boton-llamar = Позвонить { $cuando }
+sel-boton-poner = Установить { $cuando }
+sel-fecha-corta = { $numero } { $mes }
+sel-am = AM
+sel-pm = PM
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ крутят · Tab — другое колесо · Enter — принять · Esc — отмена
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = Список группы
 widget-lista-nada = В этом списке ничего не осталось
@@ -5461,6 +5496,15 @@ galeria-copiar-texto = Копировать текст
 galeria-texto-copiado = Текст скопирован
 galeria-sin-texto = Текст на этом снимке ещё не распознан
 galeria-abrir-visor = Открыть в средстве просмотра Windows
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = Открыть на весь экран
+galeria-visor-posicion = { $n } из { $total }
+galeria-pantalla-completa = Во весь экран (F11)
+galeria-visor-no-se-pudo = Не удалось открыть этот снимок
+galeria-visor-video = Воспроизвести видео
+galeria-visor-anterior = Предыдущий
+galeria-visor-siguiente = Следующий
+galeria-visor-volver = Назад в галерею (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = Примеры
@@ -5513,6 +5557,22 @@ rec-manana-a-las = завтра { $hora }
 rec-listo = Позвоню: { $cuando }
 rec-descartada = Запись удалена
 rec-no-se-guardo = Не удалось сохранить напоминание
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = Запланированные ({ $n })
+prog-pista = Запланированные: всё, что прозвонит
+prog-vencidas = Просроченные
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = Ничего не запланировано. Назначьте задаче время в её меню (правый клик) или правым кликом по «Отправить».
+prog-otros = Голосовые заметки и сообщения с напоминанием
+prog-abrir = Открыть задачу в её карточке
+prog-cambiar-hora = Изменить время…
+prog-quitar-aviso = Убрать напоминание
+tareas-enviar-pista = Отправить (Enter). Правый клик или Shift+Enter: с напоминанием или звонком
+tareas-enviar-como-recordatorio = Отправить как напоминание
+tareas-enviar-recordatorio = Напоминание (уведомление)
+tareas-enviar-llamada = Звонок
+tareas-enviar-vacio = Сначала напишите задачу
+tareas-padre-quitar = Больше не добавлять подзадачи (Esc)
 timeline-modo-microfono-pista = Удерживайте, чтобы говорить (или пробел)
 timeline-modo-camara-pista = Щелчок — фото · удержание — видео (или пробел)
 timeline-modo-suelta = Отпустите, чтобы сохранить · вне кнопки или Esc — отмена
@@ -5596,3 +5656,70 @@ ent-ahora-no = Не сейчас
 ajustes-cerrar = Закрыть
 info-abrir = Открыть
 chat-leccion-nueva = Новый урок
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ Отметить
+clase-marcado = ★ Момент отмечен на { $minuto }
+clase-silenciar = Без звука
+clase-silenciado = Без звука вкл.
+clase-silenciado-aviso = Уведомления PinDesk без звука до конца записи («Не беспокоить» Windows — в Параметры › Система › Уведомления)
+clase-silencio-quitado = Уведомления PinDesk снова со звуком
+clase-fase-lista = Готово к записи
+clase-fase-grabando = Идёт запись
+clase-fase-pausa = Пауза
+clase-fase-guardando = Сохранение…
+clase-fase-guardada = Сохранено
+bandeja-menu-clase-ver = ● Идёт запись: показать панель
+bandeja-menu-clase-marcar = ★ Отметить момент
+bandeja-menu-clase-terminar = Завершить и сохранить запись
+asistente-barra-lateral = Боковая панель ассистента
+ajchat-buscar-en-todo = Искать «{ $texto }» во всех настройках
+ajchat-sin-sesion = Войдите, чтобы синхронизировать с телефоном и пользоваться своим тарифом.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = Почему PinDesk закрылся
+cierre-intro = В прошлый раз PinDesk внезапно закрылся. Причина:
+cierre-causa-grafica = Сбой драйвера видеокарты ({ $modulo }). Обновите драйвер с сайта AMD, NVIDIA или Intel.
+cierre-causa-motor-web = Сбой веб-движка (WebView2, { $modulo }). Обычно помогает обновление Microsoft Edge WebView2.
+cierre-causa-sonido = Сбой звука Windows ({ $modulo }). Возможно, виноват аудиодрайвер или отключённое устройство.
+cierre-causa-teclado = Сбой клавиатуры или способа ввода Windows ({ $modulo }).
+cierre-causa-explorador = Сбой расширения Проводника при открытии или сохранении файлов ({ $modulo }).
+cierre-causa-memoria-danada = Повреждённая память: что-то записало данные не туда, и Windows закрыла PinDesk для защиты.
+cierre-causa-seguridad = Аварийная остановка: PinDesk остановил себя после серьёзной внутренней ошибки.
+cierre-causa-acceso-memoria = Недопустимый доступ к памяти ({ $modulo }).
+cierre-causa-pila = Переполнение стека: операция оказалась слишком глубоко вложенной.
+cierre-causa-sin-memoria = Нехватка памяти: на компьютере закончилась свободная память.
+cierre-causa-excepcion = Библиотека выдала ошибку, которую никто не обработал ({ $modulo }).
+cierre-causa-no-respondia = Windows закрыла его, потому что он не отвечал.
+cierre-causa-colgado = PinDesk завис (перестал отвечать) и закрылся, не восстановившись.
+cierre-causa-captura-colgada = PinDesk закрылся сам, потому что захват экрана завис поверх всего и компьютером нельзя было пользоваться.
+cierre-causa-panico = Внутренняя ошибка PinDesk остановила его.
+cierre-causa-pindesk = Сбой внутри PinDesk закрыл его.
+cierre-causa-otra = Сбой компонента: { $modulo }.
+cierre-haciendo = Последнее действие: { $paso }
+cierre-tecnico = Технические данные
+cierre-dato-modulo = Модуль
+cierre-dato-codigo = Код
+cierre-dato-desplazamiento = Смещение
+cierre-dato-motivo = Причина
+cierre-dato-version = Версия PinDesk
+cierre-dato-cuando = Когда
+cierre-dato-volcado = Дамп
+cierre-copiar = Копировать
+cierre-abrir-carpeta = Открыть папку
+cierre-cerrar = Закрыть
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = Перетащите задачу сюда, чтобы переместить её в этот список
+tareas6-recordar = Напомнить…
+tareas6-otra-hora = Другое время…
+tareas6-llamarme = Позвонить мне…
+tareas6-nivel = Уровень напоминания…
+tareas6-no-recordar = Не напоминать
+tareas6-chapa-1 = 🔔 Карточка · { $cuando }
+tareas6-chapa-2 = 📞 Позвонит { $cuando }
+tareas6-chapa-3 = 🪜 Поэтапно · { $cuando }
+tareas6-buscar = Поиск… («сегодня», «вчера»)
+tareas6-hora-hoy = сегодня { $hora }
+tareas6-hora-ayer = вчера { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

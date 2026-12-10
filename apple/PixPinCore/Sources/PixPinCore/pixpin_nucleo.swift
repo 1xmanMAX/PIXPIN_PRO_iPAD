@@ -39431,6 +39431,64 @@ public func FfiConverterTypeFilaElegir_lower(_ value: FilaElegir) -> RustBuffer 
 
 
 /**
+ * Una fila que poner en su seccion: su hora en milisegundos **locales** y
+ * su texto (para ordenar las de la misma hora).
+ */
+public struct FilaProgramada: Equatable, Hashable {
+    public var horaLocal: Int64
+    public var texto: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(horaLocal: Int64, texto: String) {
+        self.horaLocal = horaLocal
+        self.texto = texto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilaProgramada: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilaProgramada: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilaProgramada {
+        return
+            try FilaProgramada(
+                horaLocal: FfiConverterInt64.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilaProgramada, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.horaLocal, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaProgramada_lift(_ buf: RustBuffer) throws -> FilaProgramada {
+    return try FfiConverterTypeFilaProgramada.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaProgramada_lower(_ value: FilaProgramada) -> RustBuffer {
+    return FfiConverterTypeFilaProgramada.lower(value)
+}
+
+
+/**
  * Lo que no se ve.
  */
 public struct Filtro3d: Equatable, Hashable {
@@ -55747,6 +55805,81 @@ public func FfiConverterTypeSeccionEnPlanta_lift(_ buf: RustBuffer) throws -> Se
 #endif
 public func FfiConverterTypeSeccionEnPlanta_lower(_ value: SeccionEnPlanta) -> RustBuffer {
     return FfiConverterTypeSeccionEnPlanta.lower(value)
+}
+
+
+/**
+ * Una seccion: `grupo` es "vencidas", "hoy", "manana" o "dia" (con `dias`
+ * desde el 1-ene-1970 y `semana`, 0 lunes … 6 domingo); `filas`, los
+ * sitios de las filas dadas, en orden.
+ */
+public struct SeccionProgramada: Equatable, Hashable {
+    public var grupo: String
+    public var dias: Int64
+    public var semana: UInt8
+    public var diaDelMes: UInt8
+    public var mes: UInt8
+    public var filas: [UInt32]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(grupo: String, dias: Int64, semana: UInt8, diaDelMes: UInt8, mes: UInt8, filas: [UInt32]) {
+        self.grupo = grupo
+        self.dias = dias
+        self.semana = semana
+        self.diaDelMes = diaDelMes
+        self.mes = mes
+        self.filas = filas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SeccionProgramada: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSeccionProgramada: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SeccionProgramada {
+        return
+            try SeccionProgramada(
+                grupo: FfiConverterString.read(from: &buf), 
+                dias: FfiConverterInt64.read(from: &buf), 
+                semana: FfiConverterUInt8.read(from: &buf), 
+                diaDelMes: FfiConverterUInt8.read(from: &buf), 
+                mes: FfiConverterUInt8.read(from: &buf), 
+                filas: FfiConverterSequenceUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SeccionProgramada, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.grupo, into: &buf)
+        FfiConverterInt64.write(value.dias, into: &buf)
+        FfiConverterUInt8.write(value.semana, into: &buf)
+        FfiConverterUInt8.write(value.diaDelMes, into: &buf)
+        FfiConverterUInt8.write(value.mes, into: &buf)
+        FfiConverterSequenceUInt32.write(value.filas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeccionProgramada_lift(_ buf: RustBuffer) throws -> SeccionProgramada {
+    return try FfiConverterTypeSeccionProgramada.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeccionProgramada_lower(_ value: SeccionProgramada) -> RustBuffer {
+    return FfiConverterTypeSeccionProgramada.lower(value)
 }
 
 
@@ -75183,6 +75316,31 @@ fileprivate struct FfiConverterSequenceTypeFilaElegir: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFilaProgramada: FfiConverterRustBuffer {
+    typealias SwiftType = [FilaProgramada]
+
+    public static func write(_ value: [FilaProgramada], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilaProgramada.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilaProgramada] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilaProgramada]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilaProgramada.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFondoDeLaFoto: FfiConverterRustBuffer {
     typealias SwiftType = [FondoDeLaFoto]
 
@@ -77525,6 +77683,31 @@ fileprivate struct FfiConverterSequenceTypeSeccionDelPanel: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSeccionDelPanel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSeccionProgramada: FfiConverterRustBuffer {
+    typealias SwiftType = [SeccionProgramada]
+
+    public static func write(_ value: [SeccionProgramada], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSeccionProgramada.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SeccionProgramada] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SeccionProgramada]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSeccionProgramada.read(from: &buf))
         }
         return seq
     }
@@ -83169,6 +83352,18 @@ public func geograficasDelPlano(sistema: String, datum: String?, unidades: Int32
 })
 }
 /**
+ * **Las secciones de Programadas** de `filas` a `ahora_local`.
+ */
+public func programadasEnSecciones(filas: [FilaProgramada], ahoraLocal: Int64) -> [SeccionProgramada]  {
+    return try!  FfiConverterSequenceTypeSeccionProgramada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_programadas_en_secciones(
+        FfiConverterSequenceTypeFilaProgramada.lower(filas),
+        FfiConverterInt64.lower(ahoraLocal),uniffiCallStatus
+    )
+})
+}
+/**
  * **Si `ruta` es un fichero de puntos** (por lo que lleva dentro, como en
  * Windows y el movil: una tabla normal no lo es). `nombre`: el del mensaje.
  */
@@ -84996,6 +85191,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_geograficas_del_plano() != 915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_programadas_en_secciones() != 44023) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_fichero_de_puntos() != 43771) {

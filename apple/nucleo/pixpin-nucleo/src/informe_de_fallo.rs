@@ -42,7 +42,7 @@ pub fn informe_al_arrancar(datos: String, version: String) -> Option<String> {
     if let Some(ultimo) = f::sesion_anterior_sin_cerrar(&c) {
         eprintln!("PinDesk: la sesion anterior no se cerro bien (ultimo paso: {ultimo})");
     }
-    f::abrir_sesion(&c);
+    f::abrir_sesion(&c, &version);
     f::paso("PinDesk arranca");
     None
 }

@@ -2616,6 +2616,10 @@ captura2-comentario = 添加评论（可选）
 captura2-enviar = 发送
 captura2-sin-proyectos = 没有匹配的项目
 captura2-enviada = 截图已发送到“{ $proyecto }”。
+captura2-clase-si = 加入课堂 · { $minuto }
+captura2-clase-no = 不加入课堂
+captura2-a-la-clase = 截图已加入课堂（{ $minuto }）
+captura2-a-la-clase-movil = 截图已发送到 { $movil } 的录制（{ $minuto }）
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4843,6 +4847,37 @@ fecha-mes-9 = 9月
 fecha-mes-10 = 10月
 fecha-mes-11 = 11月
 fecha-mes-12 = 12月
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = 设置提醒
+sel-titulo-llamada = 安排通话
+sel-titulo-hora = 选择时间
+sel-titulo-dia = 选择日期
+sel-rueda-dia = 日期
+sel-rueda-am-pm = 上午/下午
+sel-repetir = 重复：{ $repeticion }
+sel-rep-nunca = 从不
+sel-rep-diario = 每天
+sel-rep-laborables = 工作日
+sel-rep-semanal = 每周
+sel-rep-mensual = 每月
+sel-rep-anual = 每年
+sel-cuando-dia-hora = { $dia } { $hora }
+sel-cuando-hoy-hora = 今天 { $hora }
+sel-cuando-manana-hora = 明天 { $hora }
+sel-cuando-dia = { $dia }
+sel-cuando-hoy = 今天
+sel-cuando-manana = 明天
+sel-cuando-hora = { $hora }
+sel-boton-recordar = { $cuando }提醒我
+sel-boton-llamar = { $cuando }给我打电话
+sel-boton-poner = 设为{ $cuando }
+sel-fecha-corta = { $mes }{ $numero }日
+sel-am = 上午
+sel-pm = 下午
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ 滚动 · Tab 切换 · Enter 确认 · Esc 取消
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = 一个分组的清单
 widget-lista-nada = 此清单没有待办
@@ -5333,6 +5368,15 @@ galeria-copiar-texto = 复制文字
 galeria-texto-copiado = 文字已复制
 galeria-sin-texto = 尚未识别此截图中的文字
 galeria-abrir-visor = 用 Windows 查看器打开
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = 全屏查看
+galeria-visor-posicion = 第 { $n } 张，共 { $total } 张
+galeria-pantalla-completa = 全屏 (F11)
+galeria-visor-no-se-pudo = 无法打开此截图
+galeria-visor-video = 播放视频
+galeria-visor-anterior = 上一张
+galeria-visor-siguiente = 下一张
+galeria-visor-volver = 返回图库 (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = 示例
@@ -5385,6 +5429,22 @@ rec-manana-a-las = 明天 { $hora }
 rec-listo = 将在此时给你打电话：{ $cuando }
 rec-descartada = 录音已丢弃
 rec-no-se-guardo = 无法保存提醒
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = 已安排（{ $n }）
+prog-pista = 已安排：所有将要响起的提醒
+prog-vencidas = 已逾期
+prog-vencida-cuando = { $mes }{ $numero }日 · { $hora }
+prog-ninguna = 没有已安排的内容。可在任务菜单（右键）中设定时间，或右键点击“发送”。
+prog-otros = 带提醒的语音笔记和消息
+prog-abrir = 在卡片中打开任务
+prog-cambiar-hora = 更改时间…
+prog-quitar-aviso = 移除提醒
+tareas-enviar-pista = 发送（Enter）。右键或 Shift+Enter：带提醒或来电
+tareas-enviar-como-recordatorio = 作为提醒发送
+tareas-enviar-recordatorio = 提醒（通知）
+tareas-enviar-llamada = 来电
+tareas-enviar-vacio = 请先输入任务
+tareas-padre-quitar = 停止添加子任务（Esc）
 timeline-modo-microfono-pista = 按住说话（或按住空格键）
 timeline-modo-camara-pista = 点击：拍照 · 按住：录像（或按住空格键）
 timeline-modo-suelta = 松开即记录 · 在按钮外松开或按 Esc 取消
@@ -5468,3 +5528,70 @@ ent-ahora-no = 暂不登录
 ajustes-cerrar = 关闭
 info-abrir = 打开
 chat-leccion-nueva = 新建心得
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ 标记
+clase-marcado = ★ 已在 { $minuto } 标记
+clase-silenciar = 静音
+clase-silenciado = 已静音
+clase-silenciado-aviso = 录制结束前 PinDesk 提醒不发声（Windows 的「免打扰」在 设置 › 系统 › 通知）
+clase-silencio-quitado = PinDesk 提醒已恢复声音
+clase-fase-lista = 准备录制
+clase-fase-grabando = 录制中
+clase-fase-pausa = 已暂停
+clase-fase-guardando = 正在保存…
+clase-fase-guardada = 已保存
+bandeja-menu-clase-ver = ● 录制中：显示录制栏
+bandeja-menu-clase-marcar = ★ 标记此刻
+bandeja-menu-clase-terminar = 结束并保存录制
+asistente-barra-lateral = 助手侧边栏
+ajchat-buscar-en-todo = 在所有设置中搜索“{ $texto }”
+ajchat-sin-sesion = 登录后即可与手机同步并使用你的套餐。
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = PinDesk 关闭的原因
+cierre-intro = 上次 PinDesk 突然关闭。原因如下：
+cierre-causa-grafica = 显卡驱动程序出错（{ $modulo }）。请从 AMD、NVIDIA 或 Intel 官网更新驱动程序。
+cierre-causa-motor-web = 网页引擎出错（WebView2，{ $modulo }）。更新 Microsoft Edge WebView2 通常可以解决。
+cierre-causa-sonido = Windows 声音出错（{ $modulo }）。可能是音频驱动或某个已断开的设备。
+cierre-causa-teclado = Windows 键盘或输入法出错（{ $modulo }）。
+cierre-causa-explorador = 打开或保存文件时资源管理器扩展出错（{ $modulo }）。
+cierre-causa-memoria-danada = 内存损坏：有程序写到了不该写的地方，Windows 为保护而关闭了 PinDesk。
+cierre-causa-seguridad = 安全停止：PinDesk 遇到严重内部错误后自行停止。
+cierre-causa-acceso-memoria = 无效的内存访问（{ $modulo }）。
+cierre-causa-pila = 栈溢出：某个操作嵌套过深。
+cierre-causa-sin-memoria = 内存不足：电脑的可用内存耗尽。
+cierre-causa-excepcion = 某个库抛出了无人处理的错误（{ $modulo }）。
+cierre-causa-no-respondia = 由于没有响应，Windows 将其关闭。
+cierre-causa-colgado = PinDesk 卡住了（停止响应），未能恢复就关闭了。
+cierre-causa-captura-colgada = 截图卡在所有窗口之上导致电脑无法使用，PinDesk 自行关闭。
+cierre-causa-panico = PinDesk 的内部错误使其停止。
+cierre-causa-pindesk = PinDesk 内部故障导致其关闭。
+cierre-causa-otra = 某个组件出错：{ $modulo }。
+cierre-haciendo = 当时正在：{ $paso }
+cierre-tecnico = 技术信息
+cierre-dato-modulo = 模块
+cierre-dato-codigo = 代码
+cierre-dato-desplazamiento = 偏移
+cierre-dato-motivo = 原因
+cierre-dato-version = PinDesk 版本
+cierre-dato-cuando = 时间
+cierre-dato-volcado = 转储
+cierre-copiar = 复制
+cierre-abrir-carpeta = 打开文件夹
+cierre-cerrar = 关闭
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = 把任务拖到这里以移到此列表
+tareas6-recordar = 提醒…
+tareas6-otra-hora = 其他时间…
+tareas6-llamarme = 提醒我…
+tareas6-nivel = 提醒级别…
+tareas6-no-recordar = 不提醒
+tareas6-chapa-1 = 🔔 卡片 · { $cuando }
+tareas6-chapa-2 = 📞 将在{ $cuando }打给你
+tareas6-chapa-3 = 🪜 逐步 · { $cuando }
+tareas6-buscar = 搜索…（“今天”“昨天”）
+tareas6-hora-hoy = 今天 { $hora }
+tareas6-hora-ayer = 昨天 { $hora }
+tareas6-hora-dia = { $mes }{ $numero }日 { $hora }
+tareas6-hora-dia-anio = { $anio }年{ $mes }{ $numero }日 { $hora }

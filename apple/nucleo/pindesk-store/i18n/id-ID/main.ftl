@@ -2623,6 +2623,10 @@ captura2-comentario = Tambahkan komentar (opsional)
 captura2-enviar = Kirim
 captura2-sin-proyectos = Tidak ada proyek yang cocok
 captura2-enviada = Tangkapan dikirim ke “{ $proyecto }”.
+captura2-clase-si = Ke kelas · { $minuto }
+captura2-clase-no = Tidak ke kelas
+captura2-a-la-clase = Tangkapan layar ditambahkan ke kelas (mnt { $minuto })
+captura2-a-la-clase-movil = Tangkapan layar dikirim ke rekaman { $movil } (mnt { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4836,6 +4840,37 @@ fecha-mes-9 = Sep
 fecha-mes-10 = Okt
 fecha-mes-11 = Nov
 fecha-mes-12 = Des
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = Pasang pengingat
+sel-titulo-llamada = Jadwalkan panggilan
+sel-titulo-hora = Pilih jam
+sel-titulo-dia = Pilih hari
+sel-rueda-dia = Hari
+sel-rueda-am-pm = AM atau PM
+sel-repetir = Ulangi: { $repeticion }
+sel-rep-nunca = Tidak pernah
+sel-rep-diario = Setiap hari
+sel-rep-laborables = Hari kerja
+sel-rep-semanal = Setiap minggu
+sel-rep-mensual = Setiap bulan
+sel-rep-anual = Setiap tahun
+sel-cuando-dia-hora = pada { $dia } pukul { $hora }
+sel-cuando-hoy-hora = hari ini pukul { $hora }
+sel-cuando-manana-hora = besok pukul { $hora }
+sel-cuando-dia = pada { $dia }
+sel-cuando-hoy = hari ini
+sel-cuando-manana = besok
+sel-cuando-hora = pukul { $hora }
+sel-boton-recordar = Ingatkan { $cuando }
+sel-boton-llamar = Telepon saya { $cuando }
+sel-boton-poner = Atur { $cuando }
+sel-fecha-corta = { $numero } { $mes }
+sel-am = AM
+sel-pm = PM
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ memutar · Tab ganti roda · Enter terima · Esc batal
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = Daftar satu grup
 widget-lista-nada = Tidak ada yang tertunda di daftar ini
@@ -5326,6 +5361,15 @@ galeria-copiar-texto = Salin teks
 galeria-texto-copiado = Teks disalin
 galeria-sin-texto = Teks di tangkapan layar ini belum dibaca
 galeria-abrir-visor = Buka dengan penampil Windows
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = Lihat layar penuh
+galeria-visor-posicion = { $n } dari { $total }
+galeria-pantalla-completa = Layar penuh (F11)
+galeria-visor-no-se-pudo = Tangkapan ini tidak dapat dibuka
+galeria-visor-video = Putar video
+galeria-visor-anterior = Sebelumnya
+galeria-visor-siguiente = Berikutnya
+galeria-visor-volver = Kembali ke galeri (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = Contoh
@@ -5378,6 +5422,22 @@ rec-manana-a-las = besok { $hora }
 rec-listo = Saya akan menelepon Anda: { $cuando }
 rec-descartada = Rekaman dibuang
 rec-no-se-guardo = Pengingat tidak dapat disimpan
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = Terjadwal ({ $n })
+prog-pista = Terjadwal: semua yang akan berbunyi
+prog-vencidas = Terlambat
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = Tidak ada yang terjadwal. Beri waktu pada tugas dari menunya (klik kanan) atau dengan klik kanan pada Kirim.
+prog-otros = Catatan suara dan pesan dengan pengingat
+prog-abrir = Buka tugas di kartunya
+prog-cambiar-hora = Ubah waktu…
+prog-quitar-aviso = Hapus pengingat
+tareas-enviar-pista = Kirim (Enter). Klik kanan atau Shift+Enter: dengan pengingat atau panggilan
+tareas-enviar-como-recordatorio = Kirim sebagai pengingat
+tareas-enviar-recordatorio = Pengingat (notifikasi)
+tareas-enviar-llamada = Panggilan
+tareas-enviar-vacio = Tulis tugasnya dulu
+tareas-padre-quitar = Berhenti menambah subtugas (Esc)
 timeline-modo-microfono-pista = Tahan untuk bicara (atau tahan spasi)
 timeline-modo-camara-pista = Klik: foto · Tahan: video (atau spasi)
 timeline-modo-suelta = Lepas untuk menyimpan · lepas di luar atau Esc untuk batal
@@ -5461,3 +5521,70 @@ ent-ahora-no = Nanti saja
 ajustes-cerrar = Tutup
 info-abrir = Buka
 chat-leccion-nueva = Pelajaran baru
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ Tandai
+clase-marcado = ★ Momen ditandai di { $minuto }
+clase-silenciar = Senyapkan
+clase-silenciado = Disenyapkan
+clase-silenciado-aviso = Peringatan PinDesk tanpa suara sampai selesai («Jangan ganggu» Windows ada di Pengaturan › Sistem › Notifikasi)
+clase-silencio-quitado = Peringatan PinDesk bersuara lagi
+clase-fase-lista = Siap merekam
+clase-fase-grabando = Merekam
+clase-fase-pausa = Dijeda
+clase-fase-guardando = Menyimpan…
+clase-fase-guardada = Tersimpan
+bandeja-menu-clase-ver = ● Merekam: tampilkan bilah
+bandeja-menu-clase-marcar = ★ Tandai momen ini
+bandeja-menu-clase-terminar = Selesai dan simpan rekaman
+asistente-barra-lateral = Bilah samping asisten
+ajchat-buscar-en-todo = Cari “{ $texto }” di semua pengaturan
+ajchat-sin-sesion = Masuk untuk menyinkronkan dengan ponselmu dan memakai paketmu.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = Mengapa PinDesk tertutup
+cierre-intro = Terakhir kali PinDesk tiba-tiba tertutup. Ini penyebabnya:
+cierre-causa-grafica = Driver kartu grafis gagal ({ $modulo }). Perbarui driver dari situs AMD, NVIDIA, atau Intel.
+cierre-causa-motor-web = Mesin web gagal (WebView2, { $modulo }). Memperbarui Microsoft Edge WebView2 biasanya memperbaikinya.
+cierre-causa-sonido = Suara Windows gagal ({ $modulo }). Bisa karena driver audio atau perangkat yang terputus.
+cierre-causa-teclado = Keyboard atau metode input Windows gagal ({ $modulo }).
+cierre-causa-explorador = Ekstensi File Explorer gagal saat membuka atau menyimpan file ({ $modulo }).
+cierre-causa-memoria-danada = Memori rusak: sesuatu menulis di tempat yang salah dan Windows menutup PinDesk untuk melindunginya.
+cierre-causa-seguridad = Penghentian keamanan: PinDesk menghentikan dirinya sendiri setelah kesalahan internal yang serius.
+cierre-causa-acceso-memoria = Akses memori tidak valid ({ $modulo }).
+cierre-causa-pila = Stack overflow: sebuah operasi bersarang terlalu dalam.
+cierre-causa-sin-memoria = Kehabisan memori: komputer kehabisan memori kosong.
+cierre-causa-excepcion = Sebuah pustaka memunculkan kesalahan yang tidak ditangani ({ $modulo }).
+cierre-causa-no-respondia = Windows menutupnya karena tidak merespons.
+cierre-causa-colgado = PinDesk macet (berhenti merespons) dan tertutup tanpa pulih.
+cierre-causa-captura-colgada = PinDesk menutup sendiri karena tangkapan layar macet di atas semuanya dan PC tidak bisa dipakai.
+cierre-causa-panico = Kesalahan internal PinDesk menghentikannya.
+cierre-causa-pindesk = Kegagalan di dalam PinDesk menutupnya.
+cierre-causa-otra = Sebuah komponen gagal: { $modulo }.
+cierre-haciendo = Sedang melakukan: { $paso }
+cierre-tecnico = Data teknis
+cierre-dato-modulo = Modul
+cierre-dato-codigo = Kode
+cierre-dato-desplazamiento = Offset
+cierre-dato-motivo = Alasan
+cierre-dato-version = Versi PinDesk
+cierre-dato-cuando = Kapan
+cierre-dato-volcado = Dump
+cierre-copiar = Salin
+cierre-abrir-carpeta = Buka folder
+cierre-cerrar = Tutup
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = Lepas tugas di sini untuk memindahkannya ke daftar ini
+tareas6-recordar = Ingatkan…
+tareas6-otra-hora = Waktu lain…
+tareas6-llamarme = Telepon aku…
+tareas6-nivel = Tingkat pengingat…
+tareas6-no-recordar = Jangan ingatkan
+tareas6-chapa-1 = 🔔 Kartu · { $cuando }
+tareas6-chapa-2 = 📞 Akan menelepon { $cuando }
+tareas6-chapa-3 = 🪜 Bertahap · { $cuando }
+tareas6-buscar = Cari… (“hari ini”, “kemarin”)
+tareas6-hora-hoy = hari ini { $hora }
+tareas6-hora-ayer = kemarin { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

@@ -6,10 +6,11 @@
 //! ventana de entrar de siempre (Google o el codigo por correo); con sesion,
 //! el circulo con la inicial y el nombre lleva a Ajustes › Cuenta.
 //!
-//! Va a la derecha de la barra de titulo, pegada al boton de minimizar, y
-//! el interruptor Chat · Funciones se queda en el sitio que deja. Aqui, sin
-//! pintar nada: cuando se ve ([`boton`]), donde va ([`sitio`]) y la letra
-//! del circulo ([`inicial`]).
+//! Desde el 9-dic-2026 va en la fila del buscador de la lista, redonda y
+//! a la izquierda de Sincronizar, como en Android
+//! (`chat::Disposicion::boton_cuenta`). Aqui, sin pintar nada: cuando se ve
+//! ([`boton`]), la letra del circulo ([`inicial`]) y la pastilla de la barra
+//! de titulo de antes ([`sitio`]).
 
 use pindesk_geom::Rect;
 

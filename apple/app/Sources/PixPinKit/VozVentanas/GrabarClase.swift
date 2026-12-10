@@ -169,6 +169,29 @@ final class ModeloClase: ObservableObject {
         destino = chat
     }
 
+    // MARK: Capturas de siempre, a la clase (Windows f33696fb, Mac 178522c0)
+
+    /// La clase que se esta grabando ahora (una a la vez).
+    private(set) static weak var enMarcha: ModeloClase?
+
+    /// **El minuto de la clase en marcha**: grabando y sin pausa; si no,
+    /// `nil` (la captura no va a ninguna clase).
+    static var minutoSiGraba: Int64? {
+        guard let m = enMarcha, m.fase == .grabando, !m.pausado else { return nil }
+        return m.mic.llevadoMs
+    }
+
+    /// Una captura de siempre (copiada, guardada, compartida o al chat)
+    /// tomada mientras se graba: va tambien a la clase, en el minuto en que
+    /// se abrio la captura.
+    static func adjuntarCaptura(_ imagen: CGImage, ms: Int64) {
+        guard let m = enMarcha, m.fase == .grabando,
+              let datos = UIImage(cgImage: imagen).pngData() else { return }
+        m.fotos.append(Foto(ms: ms, datos: datos, ext: "png"))
+        m.fotos.sort { $0.ms < $1.ms }
+        m.aviso.decir(Lengua.t("captura2-a-la-clase", ["minuto": FormatoVoz.marca(ms: ms)]), segundos: 2.6)
+    }
+
     var llevadoMs: Int64 { mic.llevadoMs }
     var desde: Date? { mic.desde }
 
@@ -190,6 +213,7 @@ final class ModeloClase: ObservableObject {
                 fotos = []
                 pausado = false
                 fase = .grabando
+                ModeloClase.enMarcha = self
                 // Jev escucha la reunion, si puede (sin esperarlo).
                 let nucleo = almacen.nucleo, titulo = nombreDestino
                 let laAgenda = agenda.flatMap { agendas.indices.contains($0) ? agendas[$0] : nil }
@@ -260,6 +284,7 @@ final class ModeloClase: ObservableObject {
     func terminar() {
         guard fase == .grabando else { return }
         fase = .guardando
+        if ModeloClase.enMarcha === self { ModeloClase.enMarcha = nil }
         let (almacen, chat, fotos) = (self.almacen, destino, self.fotos)
         let nombreProyecto = nombreDestino
         let jevDeEsta = jev

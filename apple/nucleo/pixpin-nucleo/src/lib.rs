@@ -166,6 +166,7 @@ pub mod navegar;
 pub mod obra;
 pub mod paseo3d;
 pub mod pegatinas;
+pub mod programadas;
 pub mod revit;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 pub mod agente_mac;

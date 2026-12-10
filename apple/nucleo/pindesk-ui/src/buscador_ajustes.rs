@@ -525,7 +525,10 @@ fn es_cjk(c: char) -> bool {
 }
 
 /// **Sin tildes ni mayusculas**: la `ı` y la `İ` del turco, la `ß`, las
-/// vocales cortas y las variantes del alif del arabe.
+/// vocales cortas y las variantes del alif del arabe. Tambien las tildes
+/// **descompuestas** (letra y marca aparte, U+0300 a U+036F), como las
+/// escriben algunos lectores de texto (OCR) y el texto pegado de un Mac
+/// (8-dic-2026, como `GaleriaLogica.plegar` de Android del 7-dic).
 pub fn normal(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars().flat_map(char::to_lowercase) {
@@ -546,7 +549,7 @@ pub fn normal(s: &str) -> String {
             'ё' => out.push('е'),
             'й' => out.push('и'),
             // El punto de la `İ` turca en minuscula y las vocales del arabe.
-            '\u{0307}' | '\u{064B}'..='\u{0652}' | '\u{0640}' => {}
+            '\u{0300}'..='\u{036F}' | '\u{064B}'..='\u{0652}' | '\u{0640}' => {}
             'أ' | 'إ' | 'آ' => out.push('ا'),
             'ة' => out.push('ه'),
             'ى' => out.push('ي'),
@@ -795,6 +798,16 @@ pub fn quedarse_con_lo_bueno<T>(v: Vec<(u32, T)>, cuantas: usize) -> Vec<(u32, T
 mod pruebas {
     use super::*;
     use pindesk_store::{Catalogo, Idioma};
+
+    #[test]
+    fn las_tildes_descompuestas_se_pliegan_como_las_compuestas() {
+        // «Señor árbol» con cada tilde aparte de su letra (NFD).
+        let descompuesto = "Sen\u{0303}or a\u{0301}rbol";
+        assert_eq!(normal(descompuesto), "senor arbol");
+        assert_eq!(normal(descompuesto), normal("Señor árbol"));
+        // Caso negativo: una letra sin marca se queda como esta.
+        assert_eq!(normal("Arbol"), "arbol");
+    }
 
     #[test]
     fn sin_tildes_en_plural_y_con_erratas() {

@@ -59,6 +59,7 @@ pub mod borrados;
 pub mod camara;
 pub mod canal;
 pub mod canonico;
+pub mod captura_a_la_clase;
 pub mod codigo;
 pub mod compartidos;
 pub mod copias;
