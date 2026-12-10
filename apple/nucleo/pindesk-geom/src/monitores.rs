@@ -71,6 +71,16 @@ impl DisposicionMonitores {
         iter.fold(primero.area, |acumulado, m| acumulado.union(m.area))
     }
 
+    /// **Los monitores de izquierda a derecha** (y, en la misma columna, de
+    /// arriba abajo): el orden en que se fotografian todas las pantallas a la
+    /// vez (las capturas de una grabacion, una por pantalla), que es el orden
+    /// en que el usuario las ve en su mesa, no el de Windows.
+    pub fn de_izquierda_a_derecha(&self) -> Vec<&Monitor> {
+        let mut v: Vec<&Monitor> = self.monitores.iter().collect();
+        v.sort_by_key(|m| (m.area.x, m.area.y, m.id));
+        v
+    }
+
     /// El monitor que contiene el punto, si alguno lo contiene.
     ///
     /// Devuelve `None` en los huecos del escritorio virtual.
@@ -165,6 +175,31 @@ mod pruebas {
                 alto: 3240
             }
         );
+    }
+
+    #[test]
+    fn todas_las_pantallas_de_izquierda_a_derecha() {
+        let d = disposicion_mixta();
+        let ids: Vec<u32> = d.de_izquierda_a_derecha().iter().map(|m| m.id).collect();
+        // La de la izquierda (x negativa) primero; la de encima del portatil
+        // comparte su x y va antes por estar arriba.
+        assert_eq!(ids, vec![2, 3, 1]);
+        assert!(
+            DisposicionMonitores::nueva(vec![])
+                .de_izquierda_a_derecha()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn el_escritorio_virtual_contiene_cada_pantalla_entera() {
+        // Lo que abarca la zona de captura de todas las pantallas: ninguna
+        // se queda fuera, con DPI distinto y coordenadas negativas.
+        let d = disposicion_mixta();
+        let todo = d.escritorio_virtual();
+        for m in d.monitores() {
+            assert_eq!(todo.interseccion(m.area), Some(m.area));
+        }
     }
 
     #[test]

@@ -34,6 +34,8 @@ pub mod informe_de_fallo;
 pub mod lugar;
 pub mod mp4;
 pub mod nombre;
+/// Por que se cerro PinDesk de golpe: el informe propio y los eventos de Windows.
+pub mod por_que_se_cerro;
 /// «¿Abrir todos tus archivos con PinDesk?»: la pagina de Configuracion y
 /// cuando preguntar.
 pub mod predeterminada;

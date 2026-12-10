@@ -2558,6 +2558,10 @@ captura2-comentario = Adicione um comentário (opcional)
 captura2-enviar = Enviar
 captura2-sin-proyectos = Nenhum projeto tem esse nome
 captura2-enviada = Captura enviada para “{ $proyecto }”.
+captura2-clase-si = Para a aula · { $minuto }
+captura2-clase-no = Não vai para a aula
+captura2-a-la-clase = Captura adicionada à aula (min { $minuto })
+captura2-a-la-clase-movil = Captura enviada para a gravação de { $movil } (min { $minuto })
 ## v2-bandeja
 # El panel de la bandeja (clic izquierdo en el icono). El menu del clic
 # derecho sigue con sus claves de siempre.
@@ -4768,6 +4772,37 @@ fecha-mes-9 = set
 fecha-mes-10 = out
 fecha-mes-11 = nov
 fecha-mes-12 = dez
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = Criar um lembrete
+sel-titulo-llamada = Agendar uma ligação
+sel-titulo-hora = Escolher a hora
+sel-titulo-dia = Escolher o dia
+sel-rueda-dia = Dia
+sel-rueda-am-pm = AM ou PM
+sel-repetir = Repetir: { $repeticion }
+sel-rep-nunca = Nunca
+sel-rep-diario = Diariamente
+sel-rep-laborables = Dias úteis
+sel-rep-semanal = Semanalmente
+sel-rep-mensual = Mensalmente
+sel-rep-anual = Anualmente
+sel-cuando-dia-hora = em { $dia } às { $hora }
+sel-cuando-hoy-hora = hoje às { $hora }
+sel-cuando-manana-hora = amanhã às { $hora }
+sel-cuando-dia = em { $dia }
+sel-cuando-hoy = hoje
+sel-cuando-manana = amanhã
+sel-cuando-hora = às { $hora }
+sel-boton-recordar = Lembrar { $cuando }
+sel-boton-llamar = Me ligar { $cuando }
+sel-boton-poner = Definir { $cuando }
+sel-fecha-corta = { $numero } { $mes }
+sel-am = AM
+sel-pm = PM
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ giram · Tab muda de roda · Enter aceita · Esc cancela
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = Lista de um grupo
 widget-lista-nada = Nada pendente nesta lista
@@ -5258,6 +5293,15 @@ galeria-copiar-texto = Copiar texto
 galeria-texto-copiado = Texto copiado
 galeria-sin-texto = Ainda não foi lido texto nesta captura
 galeria-abrir-visor = Abrir com o visualizador do Windows
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = Ver em tela cheia
+galeria-visor-posicion = { $n } de { $total }
+galeria-pantalla-completa = Tela cheia (F11)
+galeria-visor-no-se-pudo = Não foi possível abrir esta captura
+galeria-visor-video = Reproduzir o vídeo
+galeria-visor-anterior = Anterior
+galeria-visor-siguiente = Próxima
+galeria-visor-volver = Voltar à galeria (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = Exemplos
@@ -5310,6 +5354,22 @@ rec-manana-a-las = amanhã { $hora }
 rec-listo = Vou te ligar: { $cuando }
 rec-descartada = Gravação descartada
 rec-no-se-guardo = Não foi possível salvar o lembrete
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = Programadas ({ $n })
+prog-pista = Programadas: tudo o que vai tocar
+prog-vencidas = Atrasadas
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = Nada programado. Defina um horário para uma tarefa no menu dela (clique direito) ou com o clique direito em Enviar.
+prog-otros = Notas de voz e mensagens com lembrete
+prog-abrir = Abrir a tarefa no cartão dela
+prog-cambiar-hora = Mudar o horário…
+prog-quitar-aviso = Tirar o lembrete
+tareas-enviar-pista = Enviar (Enter). Clique direito ou Shift+Enter: com lembrete ou chamada
+tareas-enviar-como-recordatorio = Enviar como lembrete
+tareas-enviar-recordatorio = Lembrete (notificação)
+tareas-enviar-llamada = Chamada
+tareas-enviar-vacio = Escreva a tarefa primeiro
+tareas-padre-quitar = Parar de adicionar subtarefas (Esc)
 timeline-modo-microfono-pista = Segure para falar (ou a barra de espaço)
 timeline-modo-camara-pista = Clique: foto · Segure: vídeo (ou a barra de espaço)
 timeline-modo-suelta = Solte para salvar · fora do botão ou Esc cancela
@@ -5393,3 +5453,70 @@ ent-ahora-no = Agora não
 ajustes-cerrar = Fechar
 info-abrir = Abrir
 chat-leccion-nueva = Nova lição
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ Marcar
+clase-marcado = ★ Momento marcado em { $minuto }
+clase-silenciar = Silenciar
+clase-silenciado = Silenciado
+clase-silenciado-aviso = Avisos do PinDesk sem som até terminar (o «Não incomodar» do Windows fica em Configurações › Sistema › Notificações)
+clase-silencio-quitado = Avisos do PinDesk com som de novo
+clase-fase-lista = Pronto para gravar
+clase-fase-grabando = Gravando
+clase-fase-pausa = Em pausa
+clase-fase-guardando = Salvando…
+clase-fase-guardada = Salva
+bandeja-menu-clase-ver = ● Gravando: ver a barra
+bandeja-menu-clase-marcar = ★ Marcar o momento
+bandeja-menu-clase-terminar = Terminar e salvar a gravação
+asistente-barra-lateral = Barra lateral do assistente
+ajchat-buscar-en-todo = Buscar “{ $texto }” em todas as configurações
+ajchat-sin-sesion = Entre na sua conta para sincronizar com o celular e usar seu plano.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = Por que o PinDesk fechou
+cierre-intro = Da última vez, o PinDesk fechou de repente. Esta foi a causa:
+cierre-causa-grafica = O driver da placa de vídeo falhou ({ $modulo }). Atualize o driver no site da AMD, NVIDIA ou Intel.
+cierre-causa-motor-web = O mecanismo web falhou (WebView2, { $modulo }). Atualizar o Microsoft Edge WebView2 costuma resolver.
+cierre-causa-sonido = O som do Windows falhou ({ $modulo }). Pode ser o driver de áudio ou um dispositivo desconectado.
+cierre-causa-teclado = O teclado ou o método de entrada do Windows falhou ({ $modulo }).
+cierre-causa-explorador = Uma extensão do Explorador falhou ao abrir ou salvar arquivos ({ $modulo }).
+cierre-causa-memoria-danada = Memória corrompida: algo escreveu onde não devia e o Windows fechou o PinDesk para protegê-lo.
+cierre-causa-seguridad = Parada de segurança: o PinDesk se interrompeu após um erro interno grave (aborto).
+cierre-causa-acceso-memoria = Acesso inválido à memória ({ $modulo }).
+cierre-causa-pila = Estouro de pilha: uma operação se aninhou demais.
+cierre-causa-sin-memoria = Sem memória: o computador ficou sem memória livre.
+cierre-causa-excepcion = Uma biblioteca gerou um erro que ninguém tratou ({ $modulo }).
+cierre-causa-no-respondia = O Windows o fechou porque não estava respondendo.
+cierre-causa-colgado = O PinDesk travou (parou de responder) e fechou sem se recuperar.
+cierre-causa-captura-colgada = O PinDesk se fechou sozinho porque a captura travou por cima de tudo e você não conseguia usar o PC.
+cierre-causa-panico = Um erro interno do PinDesk o interrompeu.
+cierre-causa-pindesk = Uma falha dentro do PinDesk o fechou.
+cierre-causa-otra = Um componente falhou: { $modulo }.
+cierre-haciendo = Estava fazendo: { $paso }
+cierre-tecnico = Dados técnicos
+cierre-dato-modulo = Módulo
+cierre-dato-codigo = Código
+cierre-dato-desplazamiento = Deslocamento
+cierre-dato-motivo = Motivo
+cierre-dato-version = Versão do PinDesk
+cierre-dato-cuando = Quando
+cierre-dato-volcado = Despejo
+cierre-copiar = Copiar
+cierre-abrir-carpeta = Abrir pasta
+cierre-cerrar = Fechar
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = Solte uma tarefa aqui para movê-la para esta lista
+tareas6-recordar = Lembrar…
+tareas6-otra-hora = Outro horário…
+tareas6-llamarme = Me ligar…
+tareas6-nivel = Nível de alerta…
+tareas6-no-recordar = Não lembrar
+tareas6-chapa-1 = 🔔 Cartão · { $cuando }
+tareas6-chapa-2 = 📞 Vai te ligar { $cuando }
+tareas6-chapa-3 = 🪜 Escalonado · { $cuando }
+tareas6-buscar = Pesquisar… («hoje», «ontem»)
+tareas6-hora-hoy = hoje { $hora }
+tareas6-hora-ayer = ontem { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

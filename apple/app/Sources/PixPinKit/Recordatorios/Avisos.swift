@@ -121,34 +121,68 @@ enum AtajosDeHora {
 /// proximo al mas lejano, con «Quitar el recordatorio». Lo lee de la agenda
 /// del vigia al abrirse.
 struct CampanaRecordatorios: View {
-    @State private var proximos: [RecordatorioPuesto] = Recordatorios.compartido.proximos()
+    @State private var todas: [RecordatorioPuesto] = Recordatorios.compartido.programadas()
+
+    /// Las tareas con hora, en secciones (Windows 0.25.13, Programadas):
+    /// Vencidas, Hoy, Mañana y cada dia.
+    private var secciones: [(titulo: String, vencidas: Bool, filas: [RecordatorioPuesto])] {
+        let tareas = todas.filter { $0.tarea != nil }
+        let filas = tareas.map {
+            FilaProgramada(horaLocal: CampanaRecordatorios.local($0.cuando), texto: $0.texto)
+        }
+        let ahora = CampanaRecordatorios.local(Date())
+        return programadasEnSecciones(filas: filas, ahoraLocal: ahora).map { s in
+            (CampanaRecordatorios.rotulo(s), s.grupo == "vencidas", s.filas.map { tareas[Int($0)] })
+        }
+    }
+
+    /// Las notas de voz y los mensajes con aviso: lo que no es tarea.
+    private var otros: [RecordatorioPuesto] {
+        todas.filter { $0.tarea == nil && $0.cuando > Date() }.sorted { $0.cuando < $1.cuando }
+    }
+
+    /// Milisegundos locales, como los cuenta el nucleo.
+    static func local(_ d: Date) -> Int64 {
+        Int64((d.timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT(for: d))) * 1000)
+    }
+
+    /// «Vencidas», «Hoy», «Mañana» o «Martes 15 dic».
+    static func rotulo(_ s: SeccionProgramada) -> String {
+        switch s.grupo {
+        case "vencidas": return Lengua.t("prog-vencidas")
+        case "hoy": return Lengua.t("fecha-hoy")
+        case "manana": return Lengua.t("fecha-manana")
+        default:
+            let t = Lengua.t("fecha-dia-mes", [
+                "semana": Lengua.t("galeria-dia-\(s.semana)"),
+                "numero": "\(s.diaDelMes)",
+                "mes": Lengua.t("fecha-mes-\(s.mes)"),
+            ])
+            return t.prefix(1).uppercased() + t.dropFirst()
+        }
+    }
 
     var body: some View {
+        let secciones = self.secciones
+        let cuantas = secciones.reduce(0) { $0 + $1.filas.count }
         VStack(alignment: .leading, spacing: 8) {
-            Text(Lengua.t("rec-proximos")).font(.headline)
-            if proximos.isEmpty {
-                Text(Lengua.t("rec-ninguno")).foregroundStyle(.secondary)
+            Text(Lengua.t("prog-titulo", ["n": cuantas])).font(.headline)
+            if secciones.isEmpty && otros.isEmpty {
+                Text(Lengua.t("prog-ninguna")).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(proximos, id: \.clave) { r in
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: r.tarea != nil ? "checklist" : "phone.fill")
-                                    .foregroundStyle(.orange)
-                                    .frame(width: 18)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(r.texto).lineLimit(2)
-                                    Text(AtajosDeHora.legible(r.cuando, ahora: Date()))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                                Button {
-                                    Recordatorios.compartido.quitar(r)
-                                    proximos.removeAll { $0.clave == r.clave }
-                                } label: { Image(systemName: "bell.slash") }
-                                    .buttonStyle(.borderless)
-                                    .help(Lengua.t("rec-quitar"))
-                            }
+                        ForEach(Array(secciones.enumerated()), id: \.offset) { _, s in
+                            Text(s.titulo).font(.subheadline.bold())
+                                .foregroundStyle(s.vencidas ? Color.red : Color.secondary)
+                                .padding(.top, 4)
+                            ForEach(s.filas, id: \.clave) { r in fila(r, vencida: s.vencidas) }
+                        }
+                        if !otros.isEmpty {
+                            Text(Lengua.t("prog-otros")).font(.subheadline.bold())
+                                .foregroundStyle(.secondary).padding(.top, 4)
+                            ForEach(otros, id: \.clave) { r in fila(r, vencida: false) }
                         }
                     }
                 }
@@ -157,5 +191,25 @@ struct CampanaRecordatorios: View {
         }
         .padding(14)
         .frame(width: 340)
+    }
+
+    private func fila(_ r: RecordatorioPuesto, vencida: Bool) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: r.tarea == nil || r.nivel >= 2 ? "phone.fill" : "bell.fill")
+                .foregroundStyle(vencida ? Color.red : Color.orange)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.texto).lineLimit(2)
+                Text(AtajosDeHora.legible(r.cuando, ahora: Date()))
+                    .font(.caption).foregroundStyle(vencida ? Color.red : Color.secondary)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Recordatorios.compartido.quitar(r)
+                todas.removeAll { $0.clave == r.clave }
+            } label: { Image(systemName: "bell.slash") }
+                .buttonStyle(.borderless)
+                .help(Lengua.t("prog-quitar-aviso"))
+        }
     }
 }

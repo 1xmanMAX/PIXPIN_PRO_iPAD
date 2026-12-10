@@ -875,6 +875,13 @@ pub struct Agente {
     /// Ajustes › Agente, cifrada aparte, nunca aqui). De fabrica si: sin
     /// clave o sin red se oye como siempre.
     pub voz_en_vivo: bool,
+    /// **La barra lateral del asistente** (Android `900e7d60`, 7-dic-2026;
+    /// el usuario: «que deje de aparecer siempre; solo desde el chat del
+    /// asistente»): la pildora a la vista desde que arranca PinDesk. **Oculta
+    /// de serie** y solo se enciende o apaga en los tres puntos del chat
+    /// «Asistente». Clave nueva: nada de lo de antes la enciende. Abrir la
+    /// pildora con su atajo o desde la bandeja sigue igual (`encendido`).
+    pub barra_lateral: bool,
 }
 
 impl Default for Agente {
@@ -884,7 +891,29 @@ impl Default for Agente {
             voz: true,
             manejar: true,
             voz_en_vivo: true,
+            barra_lateral: false,
         }
+    }
+}
+
+/// **Que hacer con la pildora al leer lo guardado** (Android `70c9ac4c`:
+/// «lo guardado de la barra lateral solo manda al cambiar»). `antes`: lo
+/// guardado que ya se aplico (`None`, la primera vez, al arrancar);
+/// `ahora`: lo guardado de ahora. Solo cuando cambia (o al arrancar,
+/// encendida) se abre o se cierra: si no, lo que el usuario hizo a mano
+/// (cerrarla con Esc, abrirla con su atajo) se respeta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarraLateral {
+    Abrir,
+    Cerrar,
+    Dejar,
+}
+
+pub fn barra_lateral_tras_lo_guardado(antes: Option<bool>, ahora: bool) -> BarraLateral {
+    match (antes, ahora) {
+        (None, true) | (Some(false), true) => BarraLateral::Abrir,
+        (Some(true), false) => BarraLateral::Cerrar,
+        _ => BarraLateral::Dejar,
     }
 }
 
@@ -1625,6 +1654,23 @@ fn como_tabla(item: &toml_edit::Item) -> Option<toml_edit::Table> {
 
 #[cfg(test)]
 mod pruebas {
+
+    #[test]
+    fn la_barra_lateral_esta_oculta_de_serie_y_solo_manda_al_cambiar() {
+        assert!(!Agente::default().barra_lateral);
+        // Un fichero de antes, sin la clave, la deja oculta.
+        let a: Agente = toml::from_str("encendido = true\nvoz = true").unwrap();
+        assert!(!a.barra_lateral);
+        use BarraLateral::*;
+        assert_eq!(barra_lateral_tras_lo_guardado(None, true), Abrir);
+        assert_eq!(barra_lateral_tras_lo_guardado(Some(false), true), Abrir);
+        assert_eq!(barra_lateral_tras_lo_guardado(Some(true), false), Cerrar);
+        // Caso negativo: lo guardado sin cambiar no reabre lo cerrado a mano
+        // ni cierra lo abierto con el atajo; apagada al arrancar, nada.
+        assert_eq!(barra_lateral_tras_lo_guardado(Some(true), true), Dejar);
+        assert_eq!(barra_lateral_tras_lo_guardado(Some(false), false), Dejar);
+        assert_eq!(barra_lateral_tras_lo_guardado(None, false), Dejar);
+    }
     use super::*;
     use std::fs;
 

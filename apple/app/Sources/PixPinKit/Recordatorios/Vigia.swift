@@ -547,6 +547,12 @@ public final class Recordatorios {
         agenda.pendientes.filter { $0.cuando > ahora && !$0.esPrevio && $0.chat != Self.chatHorario }
     }
 
+    /// **Lo programado** (Windows 0.25.13): todo lo que esta por sonar o ya
+    /// sono sin quitarse (las vencidas), sin los avisos previos.
+    func programadas() -> [RecordatorioPuesto] {
+        agenda.pendientes.filter { !$0.esPrevio && $0.chat != Self.chatHorario }
+    }
+
     /// «Quitar el recordatorio» desde la campana: fuera la hora del
     /// cuaderno, de la agenda y del centro de notificaciones.
     func quitar(_ r: RecordatorioPuesto) {

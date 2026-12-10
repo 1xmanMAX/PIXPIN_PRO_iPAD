@@ -2641,6 +2641,10 @@ captura2-comentario = Ajouter un commentaire (facultatif)
 captura2-enviar = Envoyer
 captura2-sin-proyectos = Aucun projet ne correspond
 captura2-enviada = Capture envoyée à « { $proyecto } ».
+captura2-clase-si = Au cours · { $minuto }
+captura2-clase-no = Pas au cours
+captura2-a-la-clase = Capture ajoutée au cours (min { $minuto })
+captura2-a-la-clase-movil = Capture envoyée à l'enregistrement de { $movil } (min { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4880,6 +4884,37 @@ fecha-mes-9 = sept
 fecha-mes-10 = oct
 fecha-mes-11 = nov
 fecha-mes-12 = déc
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = Créer un rappel
+sel-titulo-llamada = Programmer un appel
+sel-titulo-hora = Choisir l’heure
+sel-titulo-dia = Choisir le jour
+sel-rueda-dia = Jour
+sel-rueda-am-pm = AM ou PM
+sel-repetir = Répéter : { $repeticion }
+sel-rep-nunca = Jamais
+sel-rep-diario = Tous les jours
+sel-rep-laborables = Jours ouvrés
+sel-rep-semanal = Chaque semaine
+sel-rep-mensual = Chaque mois
+sel-rep-anual = Chaque année
+sel-cuando-dia-hora = le { $dia } à { $hora }
+sel-cuando-hoy-hora = aujourd’hui à { $hora }
+sel-cuando-manana-hora = demain à { $hora }
+sel-cuando-dia = le { $dia }
+sel-cuando-hoy = aujourd’hui
+sel-cuando-manana = demain
+sel-cuando-hora = à { $hora }
+sel-boton-recordar = Me le rappeler { $cuando }
+sel-boton-llamar = M’appeler { $cuando }
+sel-boton-poner = Régler { $cuando }
+sel-fecha-corta = { $numero } { $mes }
+sel-am = AM
+sel-pm = PM
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ tournent · Tab change de roue · Entrée valide · Échap annule
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = Liste d'un groupe
 widget-lista-nada = Rien en attente dans cette liste
@@ -5370,6 +5405,15 @@ galeria-copiar-texto = Copier le texte
 galeria-texto-copiado = Texte copié
 galeria-sin-texto = Aucun texte n’a encore été lu dans cette capture
 galeria-abrir-visor = Ouvrir avec la visionneuse Windows
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = Afficher en plein écran
+galeria-visor-posicion = { $n } sur { $total }
+galeria-pantalla-completa = Plein écran (F11)
+galeria-visor-no-se-pudo = Impossible d’ouvrir cette capture
+galeria-visor-video = Lire la vidéo
+galeria-visor-anterior = Précédente
+galeria-visor-siguiente = Suivante
+galeria-visor-volver = Retour à la galerie (Échap)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = Exemples
@@ -5422,6 +5466,22 @@ rec-manana-a-las = demain { $hora }
 rec-listo = Je t’appellerai : { $cuando }
 rec-descartada = Enregistrement abandonné
 rec-no-se-guardo = Le rappel n’a pas pu être enregistré
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = Programmées ({ $n })
+prog-pista = Programmées : tout ce qui va sonner
+prog-vencidas = En retard
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = Rien de programmé. Donnez une heure à une tâche depuis son menu (clic droit) ou d’un clic droit sur Envoyer.
+prog-otros = Notes vocales et messages avec rappel
+prog-abrir = Ouvrir la tâche dans sa carte
+prog-cambiar-hora = Changer l’heure…
+prog-quitar-aviso = Supprimer le rappel
+tareas-enviar-pista = Envoyer (Entrée). Clic droit ou Maj+Entrée : avec rappel ou appel
+tareas-enviar-como-recordatorio = Envoyer comme rappel
+tareas-enviar-recordatorio = Rappel (notification)
+tareas-enviar-llamada = Appel
+tareas-enviar-vacio = Écrivez d’abord la tâche
+tareas-padre-quitar = Arrêter d’ajouter des sous-tâches (Échap)
 timeline-modo-microfono-pista = Maintiens pour parler (ou la barre d’espace)
 timeline-modo-camara-pista = Clic : photo · Maintien : vidéo (ou la barre d’espace)
 timeline-modo-suelta = Relâche pour l’enregistrer · en dehors ou Échap pour annuler
@@ -5505,3 +5565,70 @@ ent-ahora-no = Pas maintenant
 ajustes-cerrar = Fermer
 info-abrir = Ouvrir
 chat-leccion-nueva = Nouvelle leçon
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ Marquer
+clase-marcado = ★ Moment marqué à { $minuto }
+clase-silenciar = Silence
+clase-silenciado = En silence
+clase-silenciado-aviso = Alertes de PinDesk sans son jusqu’à la fin (le « Ne pas déranger » de Windows est dans Paramètres › Système › Notifications)
+clase-silencio-quitado = Alertes de PinDesk de nouveau avec son
+clase-fase-lista = Prêt à enregistrer
+clase-fase-grabando = Enregistrement
+clase-fase-pausa = En pause
+clase-fase-guardando = Enregistrement du fichier…
+clase-fase-guardada = Enregistrée
+bandeja-menu-clase-ver = ● Enregistrement : afficher la barre
+bandeja-menu-clase-marcar = ★ Marquer ce moment
+bandeja-menu-clase-terminar = Terminer et enregistrer
+asistente-barra-lateral = Barre latérale de l’assistant
+ajchat-buscar-en-todo = Rechercher « { $texto } » dans tous les réglages
+ajchat-sin-sesion = Connecte-toi pour synchroniser avec ton téléphone et utiliser ton forfait.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = Pourquoi PinDesk s’est fermé
+cierre-intro = La dernière fois, PinDesk s’est fermé brusquement. Voici la cause :
+cierre-causa-grafica = Le pilote de la carte graphique a planté ({ $modulo }). Mets à jour le pilote depuis le site d’AMD, NVIDIA ou Intel.
+cierre-causa-motor-web = Le moteur web a planté (WebView2, { $modulo }). Mettre à jour Microsoft Edge WebView2 règle généralement le problème.
+cierre-causa-sonido = Le son de Windows a planté ({ $modulo }). Cela peut venir du pilote audio ou d’un appareil déconnecté.
+cierre-causa-teclado = Le clavier ou la méthode de saisie de Windows a planté ({ $modulo }).
+cierre-causa-explorador = Une extension de l’Explorateur a planté en ouvrant ou en enregistrant des fichiers ({ $modulo }).
+cierre-causa-memoria-danada = Mémoire corrompue : quelque chose a écrit au mauvais endroit et Windows a fermé PinDesk pour le protéger.
+cierre-causa-seguridad = Arrêt de sécurité : PinDesk s’est arrêté lui-même après une grave erreur interne (abandon).
+cierre-causa-acceso-memoria = Accès mémoire non valide ({ $modulo }).
+cierre-causa-pila = Dépassement de pile : une opération s’est trop imbriquée.
+cierre-causa-sin-memoria = Mémoire insuffisante : l’ordinateur n’avait plus de mémoire libre.
+cierre-causa-excepcion = Une bibliothèque a levé une erreur que personne n’a traitée ({ $modulo }).
+cierre-causa-no-respondia = Windows l’a fermé car il ne répondait pas.
+cierre-causa-colgado = PinDesk s’est figé (ne répondait plus) et s’est fermé sans se rétablir.
+cierre-causa-captura-colgada = PinDesk s’est fermé tout seul car la capture était bloquée au-dessus de tout et tu ne pouvais plus utiliser le PC.
+cierre-causa-panico = Une erreur interne de PinDesk l’a arrêté.
+cierre-causa-pindesk = Une défaillance à l’intérieur de PinDesk l’a fermé.
+cierre-causa-otra = Un composant a planté : { $modulo }.
+cierre-haciendo = Il était en train de : { $paso }
+cierre-tecnico = Données techniques
+cierre-dato-modulo = Module
+cierre-dato-codigo = Code
+cierre-dato-desplazamiento = Décalage
+cierre-dato-motivo = Motif
+cierre-dato-version = Version de PinDesk
+cierre-dato-cuando = Quand
+cierre-dato-volcado = Vidage mémoire
+cierre-copiar = Copier
+cierre-abrir-carpeta = Ouvrir le dossier
+cierre-cerrar = Fermer
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = Déposez une tâche ici pour la déplacer dans cette liste
+tareas6-recordar = Rappeler…
+tareas6-otra-hora = Une autre heure…
+tareas6-llamarme = M'appeler…
+tareas6-nivel = Niveau d'alerte…
+tareas6-no-recordar = Ne pas rappeler
+tareas6-chapa-1 = 🔔 Carte · { $cuando }
+tareas6-chapa-2 = 📞 Vous appellera { $cuando }
+tareas6-chapa-3 = 🪜 Progressif · { $cuando }
+tareas6-buscar = Rechercher… (« aujourd'hui », « hier »)
+tareas6-hora-hoy = aujourd’hui { $hora }
+tareas6-hora-ayer = hier { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

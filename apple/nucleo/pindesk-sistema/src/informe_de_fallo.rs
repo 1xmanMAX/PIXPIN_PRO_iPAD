@@ -23,6 +23,10 @@
 //!   apunta en el registro ([`sesion_anterior_sin_cerrar`]). Un cuelgue
 //!   tampoco cuenta (el «no responde» de Android): deja su volcado y su
 //!   linea en el registro ([`al_colgarse`]), no un informe.
+//! - **Por que se cerro** (9-dic-2026): la marca de sesion lleva el PID, la
+//!   hora y la version; al abrir tras un cierre de golpe,
+//!   [`crate::por_que_se_cerro`] junta lo de aqui ([`sesion_anterior`]) con
+//!   los eventos de Windows y, **solo si hay causa**, lo dice.
 //!
 //! Portable y sin dependencias: lo prueba la CI en Linux.
 
@@ -165,7 +169,7 @@ pub struct Datos {
 /// **El texto del informe**: cabecera, donde, el rastro y la traza.
 pub fn redactar(d: &Datos) -> String {
     let mut s = String::new();
-    s.push_str(&format!("PinDesk crash — {}\n", sello(d.cuando_ms)));
+    s.push_str(&format!("{CABECERA}{}\n", sello(d.cuando_ms)));
     s.push_str(&format!(
         "PinDesk {} · {} {}\n",
         d.version,
@@ -233,10 +237,46 @@ pub fn lo_ultimo(informe: &str) -> &str {
     }
 }
 
-/// **Al arrancar**: apunta que la sesion esta abierta.
-pub fn abrir_sesion(carpeta: &Path) {
+/// **Al arrancar**: apunta que la sesion esta abierta, con el PID, la hora
+/// y la version (9-dic-2026): con ellos se casan los eventos de Windows de
+/// un cierre de golpe con esta sesion ([`crate::por_que_se_cerro`]).
+pub fn abrir_sesion(carpeta: &Path, version: &str) {
     let _ = fs::create_dir_all(carpeta);
-    let _ = fs::write(carpeta.join(SESION), b"1");
+    let marca = texto_de_marca(std::process::id(), ahora_ms(), version);
+    let _ = fs::write(carpeta.join(SESION), marca);
+}
+
+/// El contenido de la marca de sesion: `clave=valor` por linea.
+pub fn texto_de_marca(pid: u32, inicio_ms: u128, version: &str) -> String {
+    format!("pid={pid}\ninicio={inicio_ms}\nversion={version}\n")
+}
+
+/// Lo que dice una marca de sesion.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Marca {
+    pub pid: Option<u32>,
+    pub inicio_ms: Option<u128>,
+    pub version: Option<String>,
+}
+
+/// Lee una marca de sesion. La de antes del 9-dic-2026 era solo «1»: se lee
+/// sin PID, sin hora y sin version (la hora sale entonces de la fecha del
+/// fichero, ver [`sesion_anterior`]).
+pub fn leer_marca(texto: &str) -> Marca {
+    let mut m = Marca::default();
+    for linea in texto.lines() {
+        let Some((clave, valor)) = linea.split_once('=') else {
+            continue;
+        };
+        let valor = valor.trim();
+        match clave.trim() {
+            "pid" => m.pid = valor.parse().ok().filter(|p| *p != 0),
+            "inicio" => m.inicio_ms = valor.parse().ok(),
+            "version" if !valor.is_empty() => m.version = Some(valor.to_string()),
+            _ => {}
+        }
+    }
+    m
 }
 
 /// **Al salir bien**: quita la marca.
@@ -265,6 +305,149 @@ pub fn sesion_anterior_sin_cerrar(carpeta: &Path) -> Option<String> {
             .unwrap_or_default()
             .to_string(),
     )
+}
+
+/// **Lo que quedo de la sesion anterior que no se cerro bien** (9-dic-2026):
+/// su marca, su ultimo paso y lo que escribio ella misma (un informe de
+/// panico o de fallo nativo, un volcado). Con esto y los eventos de Windows,
+/// [`crate::por_que_se_cerro::diagnosticar`] dice por que se cerro, o nada si
+/// fue apagar Windows, el Administrador de tareas o el instalador.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SesionAnterior {
+    pub pid: Option<u32>,
+    /// Cuando empezo (de la marca o, con la marca vieja, de su fecha).
+    pub inicio_ms: Option<u128>,
+    pub version: Option<String>,
+    /// La ultima linea del rastro, con su sello.
+    pub ultimo_paso: String,
+    /// Lo nuevo de `fallo.txt`, si es un informe de esa sesion.
+    pub informe: Option<String>,
+    /// El ultimo volcado escrito durante esa sesion.
+    pub volcado: Option<String>,
+}
+
+/// Margen para comparar horas de la sesion con las de sus ficheros (el
+/// sello va en segundos).
+const MARGEN_MS: u128 = 2_000;
+
+/// **La sesion anterior**, si no se cerro bien; `None` si salio bien. Como
+/// [`sesion_anterior_sin_cerrar`], hay que llamarla ANTES de
+/// [`abrir_sesion`]. Quita tambien la marca de «pendiente» de antes.
+pub fn sesion_anterior(carpeta: &Path) -> Option<SesionAnterior> {
+    let _ = fs::remove_file(carpeta.join(PENDIENTE));
+    let ruta = carpeta.join(SESION);
+    let texto = fs::read_to_string(&ruta).ok()?;
+    let marca = leer_marca(&texto);
+    let inicio_ms = marca.inicio_ms.or_else(|| {
+        fs::metadata(&ruta)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis())
+    });
+    let rastro = fs::read_to_string(carpeta.join(RASTRO)).unwrap_or_default();
+    let ultimo_paso = rastro
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or_default()
+        .to_string();
+    let informe = leer(carpeta)
+        .map(|t| lo_ultimo(&t).to_string())
+        .filter(|t| inicio_ms.is_some_and(|i| es_de_la_sesion(t, i)));
+    let nombres: Vec<String> = fs::read_dir(carpeta)
+        .map(|l| {
+            l.filter_map(|e| e.ok())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    let volcado = inicio_ms.and_then(|i| volcado_de_la_sesion(&nombres, i));
+    Some(SesionAnterior {
+        pid: marca.pid,
+        inicio_ms,
+        version: marca.version,
+        ultimo_paso,
+        informe,
+        volcado,
+    })
+}
+
+/// Cabecera de los informes de fallo de verdad ([`redactar`]).
+const CABECERA: &str = "PinDesk crash — ";
+
+/// Si `informe` (lo nuevo de `fallo.txt`) es un panico o un fallo nativo
+/// escrito despues de `inicio_ms`. Lo demas que se anexa ahi (el «por que se
+/// cerro» de [`crate::por_que_se_cerro`]) no cuenta: si no, un cierre normal
+/// de la sesion siguiente lo tomaria por suyo.
+pub fn es_de_la_sesion(informe: &str, inicio_ms: u128) -> bool {
+    informe
+        .lines()
+        .next()
+        .and_then(|l| l.strip_prefix(CABECERA))
+        .and_then(leer_sello)
+        .is_some_and(|ms| ms + MARGEN_MS >= inicio_ms)
+}
+
+/// El ultimo volcado (`volcado-AAAAMMDD-hhmmss-que.dmp`) escrito despues de
+/// `inicio_ms`.
+pub fn volcado_de_la_sesion(nombres: &[String], inicio_ms: u128) -> Option<String> {
+    let mut v: Vec<&String> = nombres
+        .iter()
+        .filter(|n| n.starts_with(PREFIJO_VOLCADO) && n.ends_with(".dmp"))
+        .filter(|n| hora_del_volcado(n).is_some_and(|ms| ms + MARGEN_MS >= inicio_ms))
+        .collect();
+    v.sort();
+    v.pop().cloned()
+}
+
+/// La hora que lleva el nombre de un volcado ([`nombre_de_volcado`]).
+pub fn hora_del_volcado(nombre: &str) -> Option<u128> {
+    let resto = nombre.strip_prefix(PREFIJO_VOLCADO)?;
+    let mut partes = resto.splitn(3, '-');
+    let (f, h) = (partes.next()?, partes.next()?);
+    if f.len() != 8 || h.len() != 6 {
+        return None;
+    }
+    leer_sello(&format!(
+        "{}-{}-{} {}:{}:{} UTC",
+        &f[..4],
+        &f[4..6],
+        &f[6..],
+        &h[..2],
+        &h[2..4],
+        &h[4..]
+    ))
+}
+
+/// Dias desde 1970 de una fecha civil (Howard Hinnant).
+pub fn dias_desde_1970(a: i64, m: i64, d: i64) -> i64 {
+    let a = if m <= 2 { a - 1 } else { a };
+    let era = a.div_euclid(400);
+    let yoe = a - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Lo contrario de [`sello`]: `AAAA-MM-DD hh:mm:ss UTC` a ms.
+pub fn leer_sello(texto: &str) -> Option<u128> {
+    let t = texto.trim().trim_end_matches("UTC").trim();
+    let (fecha, hora) = t.split_once(' ')?;
+    let f: Vec<i64> = fecha
+        .split('-')
+        .map(|x| x.parse().ok())
+        .collect::<Option<_>>()?;
+    let h: Vec<i64> = hora
+        .split(':')
+        .map(|x| x.parse().ok())
+        .collect::<Option<_>>()?;
+    if f.len() != 3 || h.len() != 3 || !(1..=12).contains(&f[1]) || !(1..=31).contains(&f[2]) {
+        return None;
+    }
+    let s = dias_desde_1970(f[0], f[1], f[2]) * 86_400 + h[0] * 3600 + h[1] * 60 + h[2];
+    u128::try_from(s).ok().map(|s| s * 1000)
 }
 
 /// **El gancho del panico**: redacta el informe con la traza y lo guarda en
@@ -498,12 +681,12 @@ mod pruebas {
     fn una_sesion_sin_cerrar_no_es_un_fallo_y_no_deja_informe() {
         let c = carpeta("sin-traza");
         // Salir bien: nada que decir.
-        abrir_sesion(&c);
+        abrir_sesion(&c, "0.1.0");
         cerrar_sesion(&c);
         assert_eq!(sesion_anterior_sin_cerrar(&c), None);
         // Cerrada de golpe (apagar Windows, el Administrador de tareas,
         // reinstalar): se sabe el ultimo paso, pero no hay informe.
-        abrir_sesion(&c);
+        abrir_sesion(&c, "0.1.0");
         fs::write(c.join(RASTRO), "x abre Ajustes\ny Ajustes › Voz\n").unwrap();
         assert_eq!(
             sesion_anterior_sin_cerrar(&c).as_deref(),
@@ -515,6 +698,72 @@ mod pruebas {
         cerrar_sesion(&c);
         assert_eq!(sesion_anterior_sin_cerrar(&c), None);
         assert!(!c.join(PENDIENTE).exists());
+        let _ = fs::remove_dir_all(&c);
+    }
+
+    #[test]
+    fn la_marca_lleva_pid_hora_y_version_y_se_lee_la_vieja() {
+        let m = leer_marca(&texto_de_marca(6700, 1_794_565_230_000, "0.25.14"));
+        assert_eq!(m.pid, Some(6700));
+        assert_eq!(m.inicio_ms, Some(1_794_565_230_000));
+        assert_eq!(m.version.as_deref(), Some("0.25.14"));
+        // La de antes: «1», sin nada.
+        assert_eq!(leer_marca("1"), Marca::default());
+        assert_eq!(leer_marca(""), Marca::default());
+        // Con la marca vieja la hora sale de la fecha del fichero.
+        let c = carpeta("marca-vieja");
+        fs::create_dir_all(&c).unwrap();
+        fs::write(c.join(SESION), b"1").unwrap();
+        let s = sesion_anterior(&c).expect("no se cerro");
+        assert_eq!(s.pid, None);
+        assert!(s.inicio_ms.is_some_and(|i| i + 60_000 > ahora_ms()));
+        // Y la nueva lleva el PID de este proceso.
+        abrir_sesion(&c, "0.25.14");
+        let s = sesion_anterior(&c).unwrap();
+        assert_eq!(s.pid, Some(std::process::id()));
+        assert_eq!(s.version.as_deref(), Some("0.25.14"));
+        cerrar_sesion(&c);
+        assert_eq!(sesion_anterior(&c), None);
+        let _ = fs::remove_dir_all(&c);
+    }
+
+    #[test]
+    fn solo_cuenta_el_informe_y_el_volcado_de_esa_sesion() {
+        let c = carpeta("de-la-sesion");
+        fs::create_dir_all(&c).unwrap();
+        let inicio = 1_794_565_230_000; // 13-nov-2026 10:20:30
+        fs::write(c.join(SESION), texto_de_marca(42, inicio, "0.25.14")).unwrap();
+        // Un panico de antes de empezar no es suyo.
+        let viejo = redactar(&Datos {
+            cuando_ms: inicio - 3_600_000,
+            mensaje: "viejo".into(),
+            ..Datos::default()
+        });
+        guardar(&c, &viejo).unwrap();
+        fs::write(c.join("volcado-20261113-090000-cuelgue.dmp"), b"").unwrap();
+        let s = sesion_anterior(&c).unwrap();
+        assert_eq!(s.informe, None);
+        assert_eq!(s.volcado, None);
+        // Uno escrito durante la sesion, si.
+        let nuevo = redactar(&Datos {
+            cuando_ms: inicio + 60_000,
+            mensaje: "nuevo".into(),
+            ..Datos::default()
+        });
+        guardar(&c, &nuevo).unwrap();
+        fs::write(c.join("volcado-20261113-102200-nativo.dmp"), b"").unwrap();
+        let s = sesion_anterior(&c).unwrap();
+        assert!(s.informe.unwrap().contains("Motivo: nuevo"));
+        assert_eq!(
+            s.volcado.as_deref(),
+            Some("volcado-20261113-102200-nativo.dmp")
+        );
+        assert_eq!(
+            hora_del_volcado("volcado-20261113-102030-x.dmp"),
+            Some(inicio)
+        );
+        assert_eq!(hora_del_volcado("volcado-mal.dmp"), None);
+        assert_eq!(leer_sello(&sello(inicio)), Some(inicio));
         let _ = fs::remove_dir_all(&c);
     }
 

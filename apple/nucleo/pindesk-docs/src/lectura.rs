@@ -218,7 +218,9 @@ pub fn leer(documento: &Path) -> Ajustes {
 /// documento en un sitio de solo lectura), se dice y no pasa nada mas: la
 /// lectura no depende de esto.
 pub fn escribir(documento: &Path, a: &Ajustes) -> std::io::Result<()> {
-    std::fs::write(ruta_de_ajustes(documento), a_texto(a))
+    let ruta = ruta_de_ajustes(documento);
+    crate::junto::preparar_carpeta(documento, &ruta)?;
+    std::fs::write(ruta, a_texto(a))
 }
 
 pub fn a_texto(a: &Ajustes) -> String {

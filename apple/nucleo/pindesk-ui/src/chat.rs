@@ -88,6 +88,8 @@ pub const BUSCADOR_TAM: f32 = 13.0;
 /// izquierda del boton de sincronizar: la zona que ocupan (y que se pulsa),
 /// el lado de cada puntito y el hueco entre ellos.
 pub const LUCES_ANCHO: u32 = 11;
+/// El aire entre los botones redondos de la cabecera de la lista.
+pub const FILA_HUECO: u32 = 2;
 pub const LUCES_LADO: u32 = 5;
 pub const LUCES_HUECO: u32 = 3;
 /// **El logo de PinDesk** a la izquierda del buscador (7-nov-2026, como la
@@ -283,6 +285,10 @@ pub struct Disposicion {
     /// la barra de «a quien se contesta». Cero si no hay nada. Lo pone quien
     /// pinta; el historial se aparta lo que mida.
     pub encima_de_la_isla: u32,
+    /// Si en la cabecera de la lista va el boton de la cuenta (hay servidor
+    /// en la compilacion). Lo pone quien dispone, como el de encima de la
+    /// isla.
+    pub con_cuenta: bool,
 }
 
 fn vacio() -> Rect {
@@ -404,6 +410,7 @@ impl Disposicion {
                 plegada,
                 una_columna,
                 encima_de_la_isla: 0,
+                con_cuenta: false,
             };
         }
 
@@ -431,6 +438,7 @@ impl Disposicion {
             plegada,
             una_columna,
             encima_de_la_isla: 0,
+            con_cuenta: false,
         }
     }
 
@@ -559,11 +567,21 @@ impl Disposicion {
         // (`funciones`), y la cabecera es solo de los chats.
         // Y los puntitos del estado de las IA, pegados al boton: van y vienen
         // con el.
+        // Y, a la izquierda de los puntitos, la cuenta y el engranaje de
+        // los ajustes (9-dic-2026, la fila de Android).
         let ocupado: u32 = [self.boton_sincro(escala_por_cien)]
             .iter()
             .filter(|b| b.ancho > 0)
             .map(|b| b.ancho + e(BUSCADOR_MARGEN) + e(LUCES_ANCHO))
-            .sum();
+            .sum::<u32>()
+            + [
+                self.boton_cuenta(escala_por_cien),
+                self.boton_ajustes(escala_por_cien),
+            ]
+            .iter()
+            .filter(|b| b.ancho > 0)
+            .map(|b| b.ancho + e(FILA_HUECO))
+            .sum::<u32>();
         // El logo, a la izquierda, si esta.
         let logo = self.logo(escala_por_cien);
         let antes = if logo.ancho > 0 {
@@ -622,15 +640,62 @@ impl Disposicion {
         }
     }
 
+    /// Si caben, ademas del de sincronizar, los botones de la cuenta y de
+    /// los ajustes sin dejar al buscador sin sitio para escribir.
+    fn caben_los_de_la_fila(&self, escala_por_cien: u32) -> bool {
+        let e = |v: u32| v * escala_por_cien / 100;
+        self.boton_sincro(escala_por_cien).ancho > 0
+            && self.cabecera_lista.ancho >= 7 * e(BUSCADOR_ALTO) + 4 * e(BUSCADOR_MARGEN)
+    }
+
+    /// **El boton de la cuenta** en la cabecera de la lista (9-dic-2026, la
+    /// fila de Android: buscar, ajustes, los puntitos de las IA, la cuenta y
+    /// sincronizar): redondo, justo a la izquierda del de sincronizar. Solo
+    /// con servidor ([`Disposicion::con_cuenta`]) y si cabe.
+    pub fn boton_cuenta(&self, escala_por_cien: u32) -> Rect {
+        let e = |v: u32| v * escala_por_cien / 100;
+        if !self.con_cuenta || !self.caben_los_de_la_fila(escala_por_cien) {
+            return vacio();
+        }
+        let b = self.boton_sincro(escala_por_cien);
+        Rect {
+            x: b.x - (b.ancho + e(FILA_HUECO)) as i32,
+            ..b
+        }
+    }
+
+    /// **El engranaje de los ajustes** en la cabecera de la lista
+    /// (9-dic-2026, el dueno: «el engranaje debe ir en la fila del
+    /// buscador, al lado del buscador, como en Android»): entre el buscador
+    /// y los puntitos de las IA. Si no cabe, nada (la bandeja sigue
+    /// abriendo los ajustes).
+    pub fn boton_ajustes(&self, escala_por_cien: u32) -> Rect {
+        let e = |v: u32| v * escala_por_cien / 100;
+        if !self.caben_los_de_la_fila(escala_por_cien) {
+            return vacio();
+        }
+        let l = self.luces_ia(escala_por_cien);
+        let lado = self.boton_sincro(escala_por_cien).ancho;
+        Rect {
+            x: l.x - (lado + e(FILA_HUECO)) as i32,
+            y: l.y,
+            ancho: lado,
+            alto: lado,
+        }
+    }
+
     /// **Los puntitos del estado de las IA** (1-nov-2026): una columna
-    /// estrecha justo a la izquierda del boton de sincronizar, del alto del
-    /// boton. Sin boton (lista plegada o estrecha), tampoco.
+    /// estrecha a la izquierda del boton de la cuenta (o del de
+    /// sincronizar, si no esta), del alto del boton. Sin boton de
+    /// sincronizar (lista plegada o estrecha), tampoco.
     pub fn luces_ia(&self, escala_por_cien: u32) -> Rect {
         let e = |v: u32| v * escala_por_cien / 100;
         let b = self.boton_sincro(escala_por_cien);
         if b.ancho == 0 {
             return vacio();
         }
+        let c = self.boton_cuenta(escala_por_cien);
+        let b = if c.ancho > 0 { c } else { b };
         let ancho = e(LUCES_ANCHO);
         Rect {
             x: b.x - ancho as i32,
@@ -1302,6 +1367,45 @@ mod pruebas_ventana {
         // Al 200 % todo crece igual.
         let d2 = Disposicion::calcular(2000, 1400, 200, 640, Vista::Ambas);
         assert_eq!(d2.puntitos_ia(3, 200)[0].ancho, 2 * LUCES_LADO);
+    }
+
+    #[test]
+    fn la_fila_del_buscador_es_la_de_android_en_una_recta() {
+        // Buscador · ajustes · puntitos · cuenta · sincronizar.
+        let mut d = Disposicion::calcular(1000, 700, 100, 320, Vista::Ambas);
+        d.con_cuenta = true;
+        let (b, a, l, c, s) = (
+            d.buscador(100),
+            d.boton_ajustes(100),
+            d.luces_ia(100),
+            d.boton_cuenta(100),
+            d.boton_sincro(100),
+        );
+        for r in [a, c] {
+            assert_eq!((r.ancho, r.alto), (s.ancho, s.alto));
+            assert_eq!(r.y, s.y, "en una recta");
+        }
+        assert!(b.derecha() < a.x, "el buscador no pisa el engranaje");
+        assert!(a.derecha() <= l.x);
+        assert_eq!(l.derecha(), c.x, "los puntitos pegados a la cuenta");
+        assert!(c.derecha() <= s.x);
+        assert!(s.derecha() <= d.cabecera_lista.derecha());
+        // Sin servidor no hay cuenta: los puntitos vuelven junto a
+        // sincronizar y el engranaje sigue.
+        d.con_cuenta = false;
+        assert_eq!(d.boton_cuenta(100).ancho, 0);
+        assert_eq!(d.luces_ia(100).derecha(), s.x);
+        assert!(d.buscador(100).derecha() < d.boton_ajustes(100).x);
+        // Caso negativo: en una lista estrecha no caben; el buscador se
+        // queda con su sitio y solo queda sincronizar.
+        let mut e = Disposicion::calcular(1000, 700, 100, 200, Vista::Ambas);
+        e.con_cuenta = true;
+        assert!(e.boton_sincro(100).ancho > 0);
+        assert_eq!(e.boton_ajustes(100).ancho, 0);
+        assert_eq!(e.boton_cuenta(100).ancho, 0);
+        // Plegada, nada.
+        let p = Disposicion::calcular(1200, 800, 100, LISTA_PLEGADA, Vista::Ambas);
+        assert_eq!(p.boton_ajustes(100).ancho, 0);
     }
 
     #[test]
@@ -2171,6 +2275,46 @@ pub fn corrimiento_de_comentar(dx: i32, escala_por_cien: u32) -> i32 {
     dx.clamp(0, tope)
 }
 
+/// **Un doble clic sobre una burbuja la abre UNA vez** (9-dic-2026, el
+/// registro del dueno: Word, la hoja, PowerPoint, la nota, el 3D, el
+/// HTML y el video, cada uno abierto dos veces con 150 a 210 ms de
+/// diferencia).
+///
+/// En el chat un toque (pulsar y soltar sin arrastrar) abre la burbuja, y
+/// quien viene del Explorador abre con doble clic: eran dos toques, dos
+/// visores. Aqui se recuerda el ultimo toque que abrio; el siguiente sobre
+/// la MISMA burbuja dentro del tiempo de doble clic de Windows
+/// (`GetDoubleClickTime`) es la segunda mitad de ese doble clic y no abre
+/// nada. No se mira la holgura en pixeles de Windows: ya es la misma
+/// burbuja, y quien hace doble clic moviendo un poco el raton se sale de
+/// los 4 pixeles.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ToquesDeBurbuja {
+    /// La burbuja (su clave) y la hora (ms, un reloj que da la vuelta
+    /// como `GetTickCount`) del ultimo toque que la abrio.
+    ultimo: Option<(String, u32)>,
+}
+
+impl ToquesDeBurbuja {
+    /// Un toque sobre la burbuja `clave` a la hora `ms`. `true`: hay que
+    /// abrirla. `false`: es el segundo clic de un doble clic sobre ella, que
+    /// ya se abrio con el primero. Un tercero vuelve a abrir (como Windows,
+    /// que empieza otro doble clic).
+    pub fn abrir(&mut self, clave: &str, ms: u32, tiempo_doble_ms: u32) -> bool {
+        if let Some((ultima, t)) = &self.ultimo
+            && ultima == clave
+            // Con signo y con la vuelta del reloj: una hora un pelo por
+            // delante es «ahora».
+            && (ms.wrapping_sub(*t) as i32) <= tiempo_doble_ms as i32
+        {
+            self.ultimo = None;
+            return false;
+        }
+        self.ultimo = Some((clave.to_string(), ms));
+        true
+    }
+}
+
 /// Si soltar aqui comenta el mensaje.
 pub fn comenta_al_soltar(corrimiento: i32, escala_por_cien: u32) -> bool {
     corrimiento >= (COMENTAR_GATILLO * escala_por_cien / 100) as i32
@@ -2296,6 +2440,46 @@ mod pruebas_buscar {
         // El arranque escala con el DPI.
         assert_eq!(decidir_gesto_de_la_burbuja(12, 0, 200), AunNo);
         assert_eq!(decidir_gesto_de_la_burbuja(16, 0, 200), Comentar);
+    }
+
+    /// El registro del dueno del 9-dic-2026: cada burbuja abierta dos
+    /// veces, la segunda 150 a 210 ms despues de la primera.
+    #[test]
+    fn un_doble_clic_en_una_burbuja_la_abre_una_sola_vez() {
+        let mut t = ToquesDeBurbuja::default();
+        for (clave, hora, segundo) in [
+            ("ejemplos/word", 6_631, 6_821),
+            ("ejemplos/hoja", 8_211, 8_422),
+            ("ejemplos/ppt", 9_560, 9_764),
+            ("ejemplos/nota", 10_729, 10_949),
+            ("ejemplos/3d", 18_943, 19_154),
+            ("ejemplos/xer", 20_398, 20_547),
+            ("ejemplos/video", 23_726, 23_894),
+        ] {
+            assert!(t.abrir(clave, hora, 500), "{clave}: el primer clic abre");
+            assert!(!t.abrir(clave, segundo, 500), "{clave}: el segundo no");
+        }
+    }
+
+    #[test]
+    fn dos_toques_separados_o_en_burbujas_distintas_abren_las_dos_veces() {
+        let mut t = ToquesDeBurbuja::default();
+        // Lentos: dos clics sueltos (abrir, cerrar y volver a abrir).
+        assert!(t.abrir("a", 1_000, 500));
+        assert!(t.abrir("a", 1_501, 500));
+        // Uno en cada burbuja, aunque sean rapidos.
+        let mut t = ToquesDeBurbuja::default();
+        assert!(t.abrir("a", 1_000, 500));
+        assert!(t.abrir("b", 1_100, 500));
+        // El tercer clic de un triple clic empieza otro: abre.
+        let mut t = ToquesDeBurbuja::default();
+        assert!(t.abrir("a", 0, 500));
+        assert!(!t.abrir("a", 150, 500));
+        assert!(t.abrir("a", 300, 500));
+        // A traves de la vuelta del reloj de milisegundos.
+        let mut t = ToquesDeBurbuja::default();
+        assert!(t.abrir("a", u32::MAX - 50, 500));
+        assert!(!t.abrir("a", 100, 500), "151 ms, a traves de la vuelta");
     }
 
     #[test]

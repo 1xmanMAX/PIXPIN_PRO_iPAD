@@ -2640,6 +2640,10 @@ captura2-comentario = Yorum ekleyin (isteğe bağlı)
 captura2-enviar = Gönder
 captura2-sin-proyectos = Eşleşen proje yok
 captura2-enviada = Yakalama “{ $proyecto }” projesine gönderildi.
+captura2-clase-si = Derse · { $minuto }
+captura2-clase-no = Derse eklenmez
+captura2-a-la-clase = Ekran görüntüsü derse eklendi (dk { $minuto })
+captura2-a-la-clase-movil = Ekran görüntüsü { $movil } kaydına gönderildi (dk { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4900,6 +4904,37 @@ fecha-mes-9 = Eyl
 fecha-mes-10 = Eki
 fecha-mes-11 = Kas
 fecha-mes-12 = Ara
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = Hatırlatıcı kur
+sel-titulo-llamada = Arama planla
+sel-titulo-hora = Saati seç
+sel-titulo-dia = Günü seç
+sel-rueda-dia = Gün
+sel-rueda-am-pm = ÖÖ veya ÖS
+sel-repetir = Tekrarla: { $repeticion }
+sel-rep-nunca = Asla
+sel-rep-diario = Her gün
+sel-rep-laborables = Hafta içi
+sel-rep-semanal = Her hafta
+sel-rep-mensual = Her ay
+sel-rep-anual = Her yıl
+sel-cuando-dia-hora = { $dia } saat { $hora }
+sel-cuando-hoy-hora = bugün saat { $hora }
+sel-cuando-manana-hora = yarın saat { $hora }
+sel-cuando-dia = { $dia }
+sel-cuando-hoy = bugün
+sel-cuando-manana = yarın
+sel-cuando-hora = saat { $hora }
+sel-boton-recordar = { $cuando } hatırlat
+sel-boton-llamar = { $cuando } beni ara
+sel-boton-poner = { $cuando } ayarla
+sel-fecha-corta = { $numero } { $mes }
+sel-am = ÖÖ
+sel-pm = ÖS
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ çevirir · Tab tekerlek değiştirir · Enter onaylar · Esc iptal eder
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = Bir grubun listesi
 widget-lista-nada = Bu listede bekleyen bir şey yok
@@ -5390,6 +5425,15 @@ galeria-copiar-texto = Metni kopyala
 galeria-texto-copiado = Metin kopyalandı
 galeria-sin-texto = Bu ekran görüntüsündeki metin henüz okunmadı
 galeria-abrir-visor = Windows görüntüleyicisiyle aç
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = Tam ekran görüntüle
+galeria-visor-posicion = { $n } / { $total }
+galeria-pantalla-completa = Tam ekran (F11)
+galeria-visor-no-se-pudo = Bu yakalama açılamadı
+galeria-visor-video = Videoyu oynat
+galeria-visor-anterior = Önceki
+galeria-visor-siguiente = Sonraki
+galeria-visor-volver = Galeriye dön (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = Örnekler
@@ -5442,6 +5486,22 @@ rec-manana-a-las = yarın { $hora }
 rec-listo = Seni arayacağım: { $cuando }
 rec-descartada = Kayıt atıldı
 rec-no-se-guardo = Hatırlatıcı kaydedilemedi
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = Planlananlar ({ $n })
+prog-pista = Planlananlar: çalacak her şey
+prog-vencidas = Gecikenler
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = Planlanmış bir şey yok. Bir göreve menüsünden (sağ tık) ya da Gönder'e sağ tıklayarak saat verin.
+prog-otros = Hatırlatıcılı sesli notlar ve mesajlar
+prog-abrir = Görevi kartında aç
+prog-cambiar-hora = Saati değiştir…
+prog-quitar-aviso = Hatırlatıcıyı kaldır
+tareas-enviar-pista = Gönder (Enter). Sağ tık veya Shift+Enter: hatırlatıcı ya da aramayla
+tareas-enviar-como-recordatorio = Hatırlatıcı olarak gönder
+tareas-enviar-recordatorio = Hatırlatıcı (bildirim)
+tareas-enviar-llamada = Arama
+tareas-enviar-vacio = Önce görevi yazın
+tareas-padre-quitar = Alt görev eklemeyi bırak (Esc)
 timeline-modo-microfono-pista = Konuşmak için basılı tut (veya boşluk tuşu)
 timeline-modo-camara-pista = Tıkla: fotoğraf · Basılı tut: video (veya boşluk tuşu)
 timeline-modo-suelta = Kaydetmek için bırak · dışarıda bırak veya Esc ile iptal
@@ -5525,3 +5585,70 @@ ent-ahora-no = Şimdi değil
 ajustes-cerrar = Kapat
 info-abrir = Aç
 chat-leccion-nueva = Yeni ders
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ İşaretle
+clase-marcado = ★ { $minuto } anı işaretlendi
+clase-silenciar = Sessiz
+clase-silenciado = Sessizde
+clase-silenciado-aviso = Bitene kadar PinDesk uyarıları sessiz (Windows «Rahatsız etmeyin»: Ayarlar › Sistem › Bildirimler)
+clase-silencio-quitado = PinDesk uyarıları yeniden sesli
+clase-fase-lista = Kayda hazır
+clase-fase-grabando = Kaydediliyor
+clase-fase-pausa = Duraklatıldı
+clase-fase-guardando = Saklanıyor…
+clase-fase-guardada = Saklandı
+bandeja-menu-clase-ver = ● Kaydediliyor: çubuğu göster
+bandeja-menu-clase-marcar = ★ Bu anı işaretle
+bandeja-menu-clase-terminar = Kaydı bitir ve sakla
+asistente-barra-lateral = Asistan kenar çubuğu
+ajchat-buscar-en-todo = Tüm ayarlarda “{ $texto }” ara
+ajchat-sin-sesion = Telefonunla eşitlemek ve planını kullanmak için oturum aç.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = PinDesk neden kapandı
+cierre-intro = Geçen sefer PinDesk aniden kapandı. Nedeni şuydu:
+cierre-causa-grafica = Ekran kartı sürücüsü çöktü ({ $modulo }). Sürücüyü AMD, NVIDIA veya Intel sitesinden güncelleyin.
+cierre-causa-motor-web = Web motoru çöktü (WebView2, { $modulo }). Microsoft Edge WebView2’yi güncellemek genellikle düzeltir.
+cierre-causa-sonido = Windows sesi çöktü ({ $modulo }). Ses sürücüsü veya bağlantısı kesilen bir cihaz olabilir.
+cierre-causa-teclado = Windows klavyesi veya giriş yöntemi çöktü ({ $modulo }).
+cierre-causa-explorador = Dosya açarken veya kaydederken bir Gezgin uzantısı çöktü ({ $modulo }).
+cierre-causa-memoria-danada = Bozuk bellek: bir şey yanlış yere yazdı ve Windows PinDesk’i korumak için kapattı.
+cierre-causa-seguridad = Güvenlik durdurması: PinDesk ciddi bir iç hatadan sonra kendini durdurdu.
+cierre-causa-acceso-memoria = Geçersiz bellek erişimi ({ $modulo }).
+cierre-causa-pila = Yığın taşması: bir işlem çok derin iç içe geçti.
+cierre-causa-sin-memoria = Bellek yetersiz: bilgisayarın boş belleği kalmadı.
+cierre-causa-excepcion = Bir kitaplık, kimsenin ele almadığı bir hata verdi ({ $modulo }).
+cierre-causa-no-respondia = Windows yanıt vermediği için kapattı.
+cierre-causa-colgado = PinDesk dondu (yanıt vermeyi bıraktı) ve toparlanamadan kapandı.
+cierre-causa-captura-colgada = Ekran yakalama her şeyin üstünde takılıp bilgisayarı kullanmanızı engellediği için PinDesk kendini kapattı.
+cierre-causa-panico = PinDesk’in bir iç hatası onu durdurdu.
+cierre-causa-pindesk = PinDesk içindeki bir arıza onu kapattı.
+cierre-causa-otra = Bir bileşen çöktü: { $modulo }.
+cierre-haciendo = Yapılan işlem: { $paso }
+cierre-tecnico = Teknik bilgiler
+cierre-dato-modulo = Modül
+cierre-dato-codigo = Kod
+cierre-dato-desplazamiento = Uzaklık
+cierre-dato-motivo = Neden
+cierre-dato-version = PinDesk sürümü
+cierre-dato-cuando = Ne zaman
+cierre-dato-volcado = Döküm
+cierre-copiar = Kopyala
+cierre-abrir-carpeta = Klasörü aç
+cierre-cerrar = Kapat
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = Bu listeye taşımak için bir görevi buraya bırakın
+tareas6-recordar = Hatırlat…
+tareas6-otra-hora = Başka bir saat…
+tareas6-llamarme = Beni ara…
+tareas6-nivel = Uyarı seviyesi…
+tareas6-no-recordar = Hatırlatma
+tareas6-chapa-1 = 🔔 Kart · { $cuando }
+tareas6-chapa-2 = 📞 Sizi arayacak: { $cuando }
+tareas6-chapa-3 = 🪜 Kademeli · { $cuando }
+tareas6-buscar = Ara… (“bugün”, “dün”)
+tareas6-hora-hoy = bugün { $hora }
+tareas6-hora-ayer = dün { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

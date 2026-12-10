@@ -10,6 +10,8 @@
 /// El ahorro de energia de la interfaz: que adornos se quitan y cuando.
 pub mod ahorro;
 pub mod ajustes;
+/// Los ajustes dentro de la ventana del chat, como Telegram: sus entradas, el buscador y donde cae todo (8-dic-2026).
+pub mod ajustes_en_el_chat;
 /// Atenuar un pin: los escalones del menu, Mayus + rueda y el titulo con cuanto (6-dic-2026).
 pub mod atenuar_pin;
 /// El estilo de color «Aurora» (Android 0.220): sus colores de dia y de noche, y si esta puesto.
@@ -153,16 +155,23 @@ pub mod rueda_del_visor;
 pub mod rueda_giratoria;
 /// Las cuentas del selector de color: HSV, codigos, contraste y recientes.
 pub mod selector_color;
+/// El selector de fecha y hora de ruedas: el dia, la hora y los minutos,
+/// la repeticion y el boton que nunca acepta el pasado.
+pub mod selector_de_fecha;
 /// Donde cae lo que se arrastra a un cuaderno del chat (el hueco o un
 /// subcuaderno) y su raya de insercion.
 pub mod soltar_en_cuaderno;
 pub mod tabla;
 /// La tarea del menu rapido: su nivel y, si llama, el dia y la hora con ruedas.
 pub mod tarea_rapida;
+/// La tarea elegida como padre en Tareas y las guias de la sangria de las subtareas.
+pub mod tareas_padre;
 /// Lo que no se mueve bajo el raton en Tareas: lo recien tachado y el orden.
 pub mod tareas_quietas;
 /// Una lista de tareas en la burbuja del chat, como en el movil: sus tareas con casilla.
 pub mod tarjeta_de_tareas;
+/// La tarjeta de una tarea en el tablero de Tareas, como la de Android: piezas, menu y columnas.
+pub mod tarjeta_kanban;
 /// Un tema entero de un color: el «¿Qué color de tema quieres?» (Android 0.242).
 pub mod tema_de_semilla;
 /// La tinta del lector ya pintada en una imagen, para moverla sin re-trazar.
@@ -170,6 +179,8 @@ pub mod tinta_en_imagen;
 /// Que la captura nunca deje la app parada: el presupuesto para congelar y el
 /// vigia del overlay.
 pub mod vigia_captura;
+/// Las cuentas del visor de fotos a pantalla completa: rueda, doble clic, arrastre y flechas.
+pub mod visor_de_fotos;
 pub mod vista_del_lienzo;
 /// La figura en grande en la ventana de las figuras: el reparto, la rueda y el aumento.
 pub mod vista_figura;

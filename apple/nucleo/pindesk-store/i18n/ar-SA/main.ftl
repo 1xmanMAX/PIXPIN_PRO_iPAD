@@ -2715,6 +2715,10 @@ captura2-comentario = أضف تعليقًا (اختياري)
 captura2-enviar = إرسال
 captura2-sin-proyectos = لا يوجد مشروع مطابق
 captura2-enviada = أُرسلت اللقطة إلى «{ $proyecto }».
+captura2-clase-si = إلى الحصة · { $minuto }
+captura2-clase-no = ليس إلى الحصة
+captura2-a-la-clase = أُضيفت لقطة الشاشة إلى الحصة (الدقيقة { $minuto })
+captura2-a-la-clase-movil = أُرسلت لقطة الشاشة إلى تسجيل { $movil } (الدقيقة { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -5115,6 +5119,37 @@ fecha-mes-9 = سبتمبر
 fecha-mes-10 = أكتوبر
 fecha-mes-11 = نوفمبر
 fecha-mes-12 = ديسمبر
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = ضبط تذكير
+sel-titulo-llamada = جدولة مكالمة
+sel-titulo-hora = اختيار الوقت
+sel-titulo-dia = اختيار اليوم
+sel-rueda-dia = اليوم
+sel-rueda-am-pm = ص أو م
+sel-repetir = التكرار: { $repeticion }
+sel-rep-nunca = أبدًا
+sel-rep-diario = يوميًا
+sel-rep-laborables = أيام العمل
+sel-rep-semanal = أسبوعيًا
+sel-rep-mensual = شهريًا
+sel-rep-anual = سنويًا
+sel-cuando-dia-hora = يوم { $dia } الساعة { $hora }
+sel-cuando-hoy-hora = اليوم الساعة { $hora }
+sel-cuando-manana-hora = غدًا الساعة { $hora }
+sel-cuando-dia = يوم { $dia }
+sel-cuando-hoy = اليوم
+sel-cuando-manana = غدًا
+sel-cuando-hora = الساعة { $hora }
+sel-boton-recordar = ذكّرني { $cuando }
+sel-boton-llamar = اتصل بي { $cuando }
+sel-boton-poner = اضبط { $cuando }
+sel-fecha-corta = { $numero } { $mes }
+sel-am = ص
+sel-pm = م
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 12
+sel-pista-teclado = ↑ ↓ للتدوير · Tab للتبديل · Enter للقبول · Esc للإلغاء
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = قائمة مجموعة
 widget-lista-nada = لا شيء معلّق في هذه القائمة
@@ -5605,6 +5640,15 @@ galeria-copiar-texto = نسخ النص
 galeria-texto-copiado = تم نسخ النص
 galeria-sin-texto = لم تتم قراءة نص هذه اللقطة بعد
 galeria-abrir-visor = فتح بعارض Windows
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = عرض بملء الشاشة
+galeria-visor-posicion = { $n } من { $total }
+galeria-pantalla-completa = ملء الشاشة (F11)
+galeria-visor-no-se-pudo = تعذر فتح هذه اللقطة
+galeria-visor-video = تشغيل الفيديو
+galeria-visor-anterior = السابق
+galeria-visor-siguiente = التالي
+galeria-visor-volver = العودة إلى المعرض (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = أمثلة
@@ -5657,6 +5701,22 @@ rec-manana-a-las = غدًا { $hora }
 rec-listo = سأتصل بك: { $cuando }
 rec-descartada = تم تجاهل التسجيل
 rec-no-se-guardo = تعذّر حفظ التذكير
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = المجدولة ({ $n })
+prog-pista = المجدولة: كل ما سيرنّ
+prog-vencidas = متأخرة
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = لا شيء مجدول. حدّد وقتًا لمهمة من قائمتها (النقر بزر الماوس الأيمن) أو بالنقر بزر الماوس الأيمن على «إرسال».
+prog-otros = ملاحظات صوتية ورسائل بتذكير
+prog-abrir = فتح المهمة في بطاقتها
+prog-cambiar-hora = تغيير الوقت…
+prog-quitar-aviso = إزالة التذكير
+tareas-enviar-pista = إرسال (Enter). النقر بالزر الأيمن أو Shift+Enter: مع تذكير أو مكالمة
+tareas-enviar-como-recordatorio = إرسال كتذكير
+tareas-enviar-recordatorio = تذكير (إشعار)
+tareas-enviar-llamada = مكالمة
+tareas-enviar-vacio = اكتب المهمة أولًا
+tareas-padre-quitar = إيقاف إضافة المهام الفرعية (Esc)
 timeline-modo-microfono-pista = اضغط مطولًا للتحدث (أو مفتاح المسافة)
 timeline-modo-camara-pista = نقرة: صورة · ضغط مطوّل: فيديو (أو مفتاح المسافة)
 timeline-modo-suelta = أفلت للحفظ · الإفلات خارج الزر أو Esc يلغي
@@ -5740,3 +5800,70 @@ ent-ahora-no = ليس الآن
 ajustes-cerrar = إغلاق
 info-abrir = فتح
 chat-leccion-nueva = درس جديد
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ تعليم
+clase-marcado = ★ تم تعليم اللحظة عند { $minuto }
+clase-silenciar = كتم
+clase-silenciado = مكتوم
+clase-silenciado-aviso = تنبيهات PinDesk بلا صوت حتى الانتهاء («عدم الإزعاج» في Windows موجود في الإعدادات › النظام › الإشعارات)
+clase-silencio-quitado = عادت تنبيهات PinDesk بالصوت
+clase-fase-lista = جاهز للتسجيل
+clase-fase-grabando = جارٍ التسجيل
+clase-fase-pausa = متوقف مؤقتًا
+clase-fase-guardando = جارٍ الحفظ…
+clase-fase-guardada = تم الحفظ
+bandeja-menu-clase-ver = ● جارٍ التسجيل: إظهار الشريط
+bandeja-menu-clase-marcar = ★ تعليم هذه اللحظة
+bandeja-menu-clase-terminar = إنهاء التسجيل وحفظه
+asistente-barra-lateral = الشريط الجانبي للمساعد
+ajchat-buscar-en-todo = ابحث عن «{ $texto }» في كل الإعدادات
+ajchat-sin-sesion = سجّل الدخول للمزامنة مع هاتفك واستخدام خطتك.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = لماذا أُغلق PinDesk
+cierre-intro = في المرة الأخيرة أُغلق PinDesk فجأة. وكان السبب:
+cierre-causa-grafica = تعطّل برنامج تشغيل بطاقة الرسومات ({ $modulo }). حدّث برنامج التشغيل من موقع AMD أو NVIDIA أو Intel.
+cierre-causa-motor-web = تعطّل محرك الويب (WebView2، { $modulo }). عادةً ما يحل تحديث Microsoft Edge WebView2 المشكلة.
+cierre-causa-sonido = تعطّل صوت Windows ‏({ $modulo }). قد يكون السبب برنامج تشغيل الصوت أو جهازًا مفصولًا.
+cierre-causa-teclado = تعطّلت لوحة مفاتيح Windows أو طريقة الإدخال ({ $modulo }).
+cierre-causa-explorador = تعطّل امتداد لمستكشف الملفات أثناء فتح الملفات أو حفظها ({ $modulo }).
+cierre-causa-memoria-danada = ذاكرة تالفة: كتب شيء ما في مكان خاطئ فأغلق Windows برنامج PinDesk لحمايته.
+cierre-causa-seguridad = إيقاف أمني: أوقف PinDesk نفسه بعد خطأ داخلي خطير.
+cierre-causa-acceso-memoria = وصول غير صالح إلى الذاكرة ({ $modulo }).
+cierre-causa-pila = تجاوز سعة المكدس: تداخلت عملية بعمق كبير.
+cierre-causa-sin-memoria = نفاد الذاكرة: نفدت الذاكرة المتاحة في الحاسوب.
+cierre-causa-excepcion = أطلقت مكتبة خطأً لم يعالجه أحد ({ $modulo }).
+cierre-causa-no-respondia = أغلقه Windows لأنه لم يكن يستجيب.
+cierre-causa-colgado = تجمّد PinDesk (توقف عن الاستجابة) وأُغلق دون أن يتعافى.
+cierre-causa-captura-colgada = أغلق PinDesk نفسه لأن الالتقاط علِق فوق كل شيء ولم تتمكن من استخدام الحاسوب.
+cierre-causa-panico = أوقفه خطأ داخلي في PinDesk.
+cierre-causa-pindesk = أغلقه عطل داخل PinDesk.
+cierre-causa-otra = تعطّل مكوّن: { $modulo }.
+cierre-haciendo = كان يفعل: { $paso }
+cierre-tecnico = البيانات التقنية
+cierre-dato-modulo = الوحدة
+cierre-dato-codigo = الرمز
+cierre-dato-desplazamiento = الإزاحة
+cierre-dato-motivo = السبب
+cierre-dato-version = إصدار PinDesk
+cierre-dato-cuando = متى
+cierre-dato-volcado = ملف التفريغ
+cierre-copiar = نسخ
+cierre-abrir-carpeta = فتح المجلد
+cierre-cerrar = إغلاق
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = أفلت مهمة هنا لنقلها إلى هذه القائمة
+tareas6-recordar = تذكير…
+tareas6-otra-hora = وقت آخر…
+tareas6-llamarme = اتصل بي…
+tareas6-nivel = مستوى التنبيه…
+tareas6-no-recordar = بلا تذكير
+tareas6-chapa-1 = 🔔 بطاقة · { $cuando }
+tareas6-chapa-2 = 📞 سيتصل بك { $cuando }
+tareas6-chapa-3 = 🪜 متدرّج · { $cuando }
+tareas6-buscar = بحث… («اليوم»، «أمس»)
+tareas6-hora-hoy = اليوم { $hora }
+tareas6-hora-ayer = أمس { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

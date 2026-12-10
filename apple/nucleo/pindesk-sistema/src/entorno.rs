@@ -96,6 +96,39 @@ pub fn appdata() -> std::io::Result<PathBuf> {
     Ok(PathBuf::from(texto))
 }
 
+/// **La carpeta de capturas de Windows** (`FOLDERID_Screenshots`, de
+/// ordinario `Imagenes\Capturas de pantalla`): donde dejan su PNG Win+Impr
+/// Pant y, en Windows 11, Recortes y Win+Mayus+S. La grabacion de una clase
+/// la vigila para adjuntar las capturas que se hagan mientras tanto.
+#[cfg(windows)]
+pub fn carpeta_de_capturas() -> std::io::Result<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Screenshots, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    use windows::core::PWSTR;
+
+    // SAFETY: como en `appdata`: la cadena UTF-16 que devuelve
+    // SHGetKnownFolderPath se convierte primero y se libera con
+    // CoTaskMemFree una sola vez, en todos los caminos; despues no queda
+    // ninguna referencia al puntero.
+    let convertida = unsafe {
+        let ruta: PWSTR = SHGetKnownFolderPath(&FOLDERID_Screenshots, KF_FLAG_DEFAULT, None)
+            .map_err(|e| std::io::Error::other(format!("SHGetKnownFolderPath fallo: {e}")))?;
+        let convertida = ruta.to_string();
+        CoTaskMemFree(Some(ruta.0 as *const _));
+        convertida
+    };
+    let texto = convertida.map_err(std::io::Error::other)?;
+    Ok(PathBuf::from(texto))
+}
+
+/// Fuera de Windows no hay carpeta de capturas que vigilar.
+#[cfg(not(windows))]
+pub fn carpeta_de_capturas() -> std::io::Result<PathBuf> {
+    Err(std::io::Error::other(
+        "sin carpeta de capturas fuera de Windows",
+    ))
+}
+
 /// La carpeta de datos del usuario: `~/Library/Application Support` en Mac
 /// (dentro del contenedor de la app en iPhone/iPad, que es su `HOME`) y
 /// `$XDG_DATA_HOME` o `~/.local/share` en Linux.

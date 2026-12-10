@@ -60,6 +60,12 @@ struct EditorCapturaIPad: View {
     /// Compartir (la hoja del sistema), en el iPhone como en Android.
     @State private var compartiendo: ImagenSuelta?
 
+    /// El minuto de la clase que se graba, el de cuando se abre la captura
+    /// (Windows f33696fb, Mac 178522c0); `nil` si no se graba ninguna.
+    @State private var minutoDeLaClase = ModeloClase.minutoSiGraba
+    /// La foto (anotada) ya se mando a la clase: una vez basta.
+    @State private var yaEnLaClase = false
+
     /// La foto ya recortada (nil: la entera).
     @State private var recortada: CGImage?
     /// Lo que se quito por arriba y por la izquierda (para volver a la entera).
@@ -538,7 +544,7 @@ struct EditorCapturaIPad: View {
                 }
             }
             icono("doc.on.doc", "Copiar") { hacer(copiar) }
-            icono("textformat", "Sacar el texto") { hacer { textoDe = ImagenSuelta($0) } }
+            icono("textformat", "Sacar el texto") { hacer(aLaClase: false) { textoDe = ImagenSuelta($0) } }
             icono("square.and.arrow.up", "Compartir") { hacer { compartiendo = ImagenSuelta($0) } }
             icono("bubble.left", "Al chat") { hacer { alChat = ImagenSuelta($0) } }
                 .disabled(capturador.almacen == nil)
@@ -600,7 +606,7 @@ struct EditorCapturaIPad: View {
             accion("Al chat", "bubble.left") { hacer { alChat = ImagenSuelta($0) } }
                 .keyboardShortcut("m", modifiers: .command)
                 .disabled(capturador.almacen == nil)
-            accion("Texto", "textformat") { hacer { textoDe = ImagenSuelta($0) } }
+            accion("Texto", "textformat") { hacer(aLaClase: false) { textoDe = ImagenSuelta($0) } }
                 .keyboardShortcut("t", modifiers: .command)
             if !modo.esPin {
                 Menu {
@@ -749,16 +755,28 @@ struct EditorCapturaIPad: View {
     }
 
     /// Quema lo anotado (fuera del hilo principal) y hace `luego` con ello.
-    private func hacer(_ luego: @escaping (CGImage) -> Void) {
+    /// `aLaClase`: la imagen va tambien a la clase que se graba (todo menos
+    /// sacar el texto, `se_adjunta`).
+    private func hacer(aLaClase: Bool = true, _ luego: @escaping (CGImage) -> Void) {
         guard !trabajando else { return }
         let base = foto, todas = marcas, pix = pixelada
-        if todas.isEmpty { return luego(base) }
+        let seguir: (CGImage) -> Void = { hecha in
+            if aLaClase { mandarALaClase(hecha) }
+            luego(hecha)
+        }
+        if todas.isEmpty { return seguir(base) }
         trabajando = true
         Task {
             let quemada = await ImagenIPad.fuera { PintorMarcas.quemar(base, marcas: todas, pixelada: pix) }
             trabajando = false
-            luego(quemada)
+            seguir(quemada)
         }
+    }
+
+    private func mandarALaClase(_ imagen: CGImage) {
+        guard !modo.esPin, !yaEnLaClase, let ms = minutoDeLaClase else { return }
+        yaEnLaClase = true
+        ModeloClase.adjuntarCaptura(imagen, ms: ms)
     }
 
     /// Copiar apila (la pila de capturas de Windows); al anotar un pin, solo

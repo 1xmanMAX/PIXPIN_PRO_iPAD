@@ -18,6 +18,47 @@ pub fn pasa_el_umbral(desde: (i32, i32), ahora: (i32, i32), umbral: (i32, i32)) 
     (ahora.0 - desde.0).abs() > ux || (ahora.1 - desde.1).abs() > uy
 }
 
+/// **Si un arrastre hacia fuera puede empezar AHORA** (9-dic-2026, el
+/// cuelgue del registro del dueno: una pulsacion larga con un temblor en
+/// el chat y la interfaz entera colgada).
+///
+/// `DoDragDrop` es modal y solo sale cuando OLE ve soltar el boton (o
+/// Escape). Si se entra con el boton YA suelto (la soltada se perdio, se
+/// atiende un movimiento viejo de la cola, la captura se fue a otra
+/// ventana), OLE suelta el fichero donde este el cursor o espera un
+/// mensaje del raton que no llega. Por eso las dos cosas, a la vez:
+///
+/// - el boton principal **sigue abajo** de verdad (`GetAsyncKeyState`, no
+///   lo que dijo un mensaje de hace un rato);
+/// - el raton **paso el umbral de Windows** (`SM_CXDRAG`, `SM_CYDRAG`)
+///   desde donde se pulso: el temblor de un doble clic no es un arrastre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arranque {
+    /// Boton abajo y aun dentro del umbral: ni clic ni arrastre todavia.
+    Esperar,
+    /// Boton abajo y fuera del umbral: que empiece.
+    Arrastrar,
+    /// El boton ya no esta abajo: la soltada se perdio. Se abandona el
+    /// gesto (y se suelta la captura), nunca se arrastra.
+    Abandonar,
+}
+
+/// Ver [`Arranque`].
+pub fn decidir_arranque(
+    boton_abajo: bool,
+    desde: (i32, i32),
+    ahora: (i32, i32),
+    umbral: (i32, i32),
+) -> Arranque {
+    if !boton_abajo {
+        Arranque::Abandonar
+    } else if pasa_el_umbral(desde, ahora, umbral) {
+        Arranque::Arrastrar
+    } else {
+        Arranque::Esperar
+    }
+}
+
 /// Lo que toca hacer con un clic que empezo con `Ctrl` pulsado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Paso {
@@ -100,6 +141,50 @@ mod pruebas {
         assert!(pasa_el_umbral((10, 10), (10, 5), u));
         // Un umbral de cero (un sistema raro) no hace arrastre de un temblor.
         assert!(!pasa_el_umbral((0, 0), (1, 1), (0, 0)));
+    }
+
+    #[test]
+    fn sin_el_boton_abajo_nunca_empieza_un_arrastre() {
+        let u = (4, 4);
+        // El caso del cuelgue: un movimiento que llega con el boton ya
+        // suelto, aunque este lejos de la pulsacion.
+        assert_eq!(
+            decidir_arranque(false, (100, 100), (300, 100), u),
+            Arranque::Abandonar
+        );
+        assert_eq!(
+            decidir_arranque(false, (100, 100), (100, 100), u),
+            Arranque::Abandonar
+        );
+        // Con el boton abajo, el umbral manda.
+        assert_eq!(
+            decidir_arranque(true, (100, 100), (300, 100), u),
+            Arranque::Arrastrar
+        );
+    }
+
+    #[test]
+    fn el_temblor_de_un_doble_clic_no_arranca_un_arrastre() {
+        // Doble clic «moviendo un poco el raton»: 1 a 4 pixeles en cada
+        // eje entre pulsar y soltar, con el boton abajo.
+        let u = (4, 4);
+        for (dx, dy) in [(1, 0), (2, -1), (-3, 2), (4, 4), (-4, -4)] {
+            assert_eq!(
+                decidir_arranque(true, (500, 400), (500 + dx, 400 + dy), u),
+                Arranque::Esperar,
+                "temblor ({dx}, {dy})"
+            );
+        }
+        // Un pixel mas alla del umbral si es arrastrar.
+        assert_eq!(
+            decidir_arranque(true, (500, 400), (505, 400), u),
+            Arranque::Arrastrar
+        );
+        // Con un umbral mayor (pantallas de alta densidad lo suben), igual.
+        assert_eq!(
+            decidir_arranque(true, (500, 400), (507, 400), (8, 8)),
+            Arranque::Esperar
+        );
     }
 
     #[test]

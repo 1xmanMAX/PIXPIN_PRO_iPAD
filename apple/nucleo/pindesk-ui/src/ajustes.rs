@@ -161,6 +161,14 @@ pub struct Fila {
     /// desbordarse sobre las de al lado con los clics donde no se ve nada.
     /// Cero: sin medir, la fila mide [`FILA_ALTO`].
     pub alto_de_textos: u32,
+    /// **Lo que miden de verdad los rotulos del control**, en logicos y
+    /// redondeado hacia arriba, en su orden: uno por opcion de una
+    /// [`Control::Opcion`], el del boton de un [`Control::Boton`] o de una
+    /// [`Control::Entrada`], el valor de un [`Control::Numero`]. Lo pone
+    /// quien mide (junto con `alto_de_textos`) para que el control se
+    /// reparta con lo que ocupa en japones o en aleman, no con una cuenta a
+    /// ojo. Vacio: se calcula a ojo ([`ancho_estimado`]).
+    pub anchos_de_control: Vec<u32>,
 }
 
 impl Fila {
@@ -172,6 +180,7 @@ impl Fila {
             cambiado: false,
             quitar: false,
             alto_de_textos: 0,
+            anchos_de_control: Vec::new(),
         }
     }
 
@@ -179,16 +188,44 @@ impl Fila {
         self.control == Control::Grupo
     }
 
+    /// Lo que mide la fila con todo el ancho del mundo (el control al lado
+    /// de los textos). La de verdad es [`Fila::alto_en`].
     pub fn alto(&self) -> f32 {
+        self.alto_en(f32::INFINITY)
+    }
+
+    /// **Lo que mide la fila a `ancho` logicos**: si su control no cabe al
+    /// lado de los textos ([`control_debajo`]), va debajo y la fila crece
+    /// lo que el.
+    pub fn alto_en(&self, ancho: f32) -> f32 {
         if self.es_grupo() {
             GRUPO_ALTO
         } else if matches!(self.control, Control::Tarjetas { .. }) {
             TARJETAS_ALTO + 2.0 * FILA_AIRE
         } else if matches!(self.control, Control::Muestras { .. }) {
             MUESTRAS_ALTO + 2.0 * FILA_AIRE
+        } else if control_debajo(self, ancho) {
+            self.alto_de_los_textos() + DEBAJO_HUECO + alto_de_debajo(self, ancho) + 2.0 * FILA_AIRE
         } else {
             FILA_ALTO.max(self.alto_de_textos as f32 + 2.0 * FILA_AIRE)
         }
+    }
+
+    /// Lo que miden la etiqueta y la explicacion (un renglon si no se han
+    /// medido).
+    fn alto_de_los_textos(&self) -> f32 {
+        if self.alto_de_textos == 0 {
+            FILA_ALTO - 2.0 * FILA_AIRE
+        } else {
+            self.alto_de_textos as f32
+        }
+    }
+
+    /// El ancho del rotulo `k` del control: el medido o, sin medir, a ojo.
+    fn ancho_de_rotulo(&self, k: usize, texto: &str, tam: f32) -> f32 {
+        self.anchos_de_control
+            .get(k)
+            .map_or_else(|| ancho_estimado(texto, tam), |w| *w as f32)
     }
 }
 
@@ -382,15 +419,15 @@ pub fn zonas_de_arrastre(
     (zonas, restablecer_seccion.into_iter().collect())
 }
 
-/// Lo que mide la lista entera.
-pub fn alto_total(filas: &[Fila]) -> f32 {
-    filas.iter().map(Fila::alto).sum()
+/// Lo que mide la lista entera a `ancho` logicos.
+pub fn alto_total(filas: &[Fila], ancho: f32) -> f32 {
+    filas.iter().map(|f| f.alto_en(ancho)).sum()
 }
 
 /// Lo maximo que se puede bajar la lista sin dejar hueco al final. Cero
 /// cuando todo cabe.
 pub fn desplazamiento_maximo(filas: &[Fila], zona: Recta) -> i32 {
-    (alto_total(filas) - zona.alto).max(0.0) as i32
+    (alto_total(filas, zona.ancho) - zona.alto).max(0.0) as i32
 }
 
 pub fn limitar_desplazamiento(valor: i32, filas: &[Fila], zona: Recta) -> i32 {
@@ -401,12 +438,12 @@ pub fn limitar_desplazamiento(valor: i32, filas: &[Fila], zona: Recta) -> i32 {
 /// fuera de la zona: quien dibuja decide si la pinta. El acierto del raton
 /// y el pintado usan la misma cuenta.
 pub fn rect_de_fila(filas: &[Fila], i: usize, desplazamiento: i32, zona: Recta) -> Recta {
-    let arriba: f32 = filas[..i].iter().map(Fila::alto).sum();
+    let arriba: f32 = filas[..i].iter().map(|f| f.alto_en(zona.ancho)).sum();
     Recta {
         x: zona.x,
         y: zona.y + arriba - desplazamiento as f32,
         ancho: zona.ancho,
-        alto: filas[i].alto(),
+        alto: filas[i].alto_en(zona.ancho),
     }
 }
 
@@ -420,7 +457,7 @@ pub fn fila_en(x: f32, y: f32, filas: &[Fila], desplazamiento: i32, zona: Recta)
     }
     let mut arriba = zona.y - desplazamiento as f32;
     for (i, fila) in filas.iter().enumerate() {
-        let alto = fila.alto();
+        let alto = fila.alto_en(zona.ancho);
         if y >= arriba && y < arriba + alto {
             return Some(i);
         }
@@ -442,9 +479,26 @@ pub fn punto_logico(fisico: Punto, origen: Punto, escala: f32) -> Punto {
     }
 }
 
-/// El ancho de un boton de una eleccion.
-fn ancho_de_opcion(texto: &str) -> f32 {
-    (ancho_estimado(texto, 13.0) + 26.0).clamp(48.0, 150.0)
+/// El ancho del boton `k` de una eleccion: su rotulo (la elegida va en
+/// seminegrita, un poco mas ancha) y su aire.
+fn ancho_de_opcion(fila: &Fila, k: usize, texto: &str) -> f32 {
+    (fila.ancho_de_rotulo(k, texto, 13.0) * 1.08 + 26.0).clamp(48.0, 260.0)
+}
+
+/// El ancho del boton de un [`Control::Boton`].
+fn ancho_de_boton(fila: &Fila, rotulo: &str) -> f32 {
+    (fila.ancho_de_rotulo(0, rotulo, 13.0) + 48.0).clamp(80.0, 340.0)
+}
+
+/// El ancho del boton de una [`Control::Entrada`].
+fn ancho_del_boton_de_entrada(fila: &Fila, boton: &str) -> f32 {
+    (fila.ancho_de_rotulo(0, boton, 13.0) + 32.0).clamp(80.0, 200.0)
+}
+
+/// El ancho del valor de un [`Control::Numero`]: se ensancha si el texto no
+/// cabe (el idioma se elige asi y «Bahasa Indonesia» no cabe en 84).
+fn ancho_del_numero(fila: &Fila, texto: &str) -> f32 {
+    NUMERO_VALOR.max(fila.ancho_de_rotulo(0, texto, 14.0) * 1.08 + 16.0)
 }
 
 /// Un rectangulo de `ancho` x `alto` centrado en la fila, acabando en `derecha`.
@@ -454,6 +508,156 @@ fn caja(fila: Recta, derecha: f32, ancho: f32, alto: f32) -> Recta {
         y: fila.y + (fila.alto - alto) / 2.0,
         ancho,
         alto,
+    }
+}
+
+/// **Lo menos que se deja a la etiqueta y su explicacion al lado del
+/// control.** Con menos, el control baja debajo de los textos, como en los
+/// ajustes de Android o de Telegram: si no, las palabras se parten letra a
+/// letra («Animacio / nes») y el control acaba encima de la explicacion.
+pub const TEXTOS_MINIMO: f32 = 240.0;
+/// Aire entre los textos y el control que va debajo de ellos.
+pub const DEBAJO_HUECO: f32 = 10.0;
+/// Alto de un boton de una eleccion; entre dos renglones de botones, 2.
+const OPCION_ALTO: f32 = 32.0;
+/// El fondo de una eleccion sobresale 3 de sus botones por cada lado.
+const OPCION_FONDO: f32 = 3.0;
+
+/// Lo que ocupa el control de una fila puesto a su derecha, con el boton
+/// de quitar y el de volver a fabrica (cero si no tiene).
+fn ancho_de_controles(fila: &Fila) -> f32 {
+    let control = match &fila.control {
+        Control::Grupo | Control::Nada | Control::Tarjetas { .. } | Control::Muestras { .. } => 0.0,
+        Control::Interruptor(_) => INTERRUPTOR_ANCHO,
+        Control::Opcion { opciones, .. } => {
+            let botones: f32 = opciones
+                .iter()
+                .enumerate()
+                .map(|(k, o)| ancho_de_opcion(fila, k, o))
+                .sum();
+            botones + 2.0 * opciones.len().saturating_sub(1) as f32 + 2.0 * OPCION_FONDO
+        }
+        Control::Numero { texto, .. } => 2.0 * NUMERO_BOTON + ancho_del_numero(fila, texto),
+        Control::Atajo { .. } => ATAJO_ANCHO,
+        Control::Boton(rotulo) => ancho_de_boton(fila, rotulo),
+        Control::Entrada { boton, .. } => {
+            ENTRADA_ANCHO + HUECO + ancho_del_boton_de_entrada(fila, boton)
+        }
+    };
+    let mut total = control;
+    if fila.quitar {
+        total += CONTROL_ALTO + HUECO;
+    }
+    if fila.cambiado {
+        total += CONTROL_ALTO + HUECO;
+    }
+    total
+}
+
+/// **Si el control de la fila va debajo de sus textos** a `ancho` logicos
+/// de fila: cuando al lado le dejaria a la etiqueta y su explicacion menos
+/// de [`TEXTOS_MINIMO`] o menos de la mitad de la fila. Solo depende del
+/// ancho (no de lo que midan los textos), asi que medir y repartir no se
+/// persiguen. El interruptor, que es pequeno, va siempre al lado.
+pub fn control_debajo(fila: &Fila, ancho: f32) -> bool {
+    if !matches!(
+        fila.control,
+        Control::Opcion { .. }
+            | Control::Numero { .. }
+            | Control::Atajo { .. }
+            | Control::Boton(_)
+            | Control::Entrada { .. }
+    ) || !ancho.is_finite()
+    {
+        return false;
+    }
+    let dentro = ancho - 2.0 * TARJETA_RELLENO;
+    let al_lado = dentro - 12.0 - ancho_de_controles(fila);
+    al_lado < TEXTOS_MINIMO.max(dentro / 2.0)
+}
+
+/// Los renglones de una eleccion puesta debajo, en `ancho` logicos: tantos
+/// botones por renglon como quepan (a lo menos uno), cada renglon a todo lo
+/// ancho. Devuelve cuantos botones lleva cada renglon.
+fn renglones_de_opciones(fila: &Fila, ancho: f32) -> Vec<usize> {
+    let Control::Opcion { opciones, .. } = &fila.control else {
+        return Vec::new();
+    };
+    let cabe = ancho - 2.0 * OPCION_FONDO;
+    let mut renglones = Vec::new();
+    let (mut n, mut usado) = (0usize, 0.0f32);
+    for (k, o) in opciones.iter().enumerate() {
+        let w = ancho_de_opcion(fila, k, o);
+        let con = if n == 0 { w } else { usado + 2.0 + w };
+        if n > 0 && con > cabe {
+            renglones.push(n);
+            n = 1;
+            usado = w;
+        } else {
+            n += 1;
+            usado = con;
+        }
+    }
+    if n > 0 {
+        renglones.push(n);
+    }
+    renglones
+}
+
+/// Donde empieza y acaba (en x) lo que va debajo de los textos, quitando
+/// los botones pequenos de la derecha (quitar y volver a fabrica).
+fn izquierda_y_derecha_de_debajo(fila: &Fila, r: Recta) -> (f32, f32) {
+    let mut derecha = r.x + r.ancho - TARJETA_RELLENO;
+    if fila.quitar {
+        derecha -= CONTROL_ALTO + HUECO;
+    }
+    if fila.cambiado {
+        derecha -= CONTROL_ALTO + HUECO;
+    }
+    (r.x + TARJETA_RELLENO, derecha)
+}
+
+/// Lo que mide el control puesto debajo de los textos en una fila de
+/// `ancho` logicos (una eleccion puede ir en varios renglones).
+fn alto_de_debajo(fila: &Fila, ancho: f32) -> f32 {
+    match &fila.control {
+        Control::Opcion { .. } => {
+            let r = Recta {
+                x: 0.0,
+                y: 0.0,
+                ancho,
+                alto: 0.0,
+            };
+            let (izquierda, derecha) = izquierda_y_derecha_de_debajo(fila, r);
+            let n = renglones_de_opciones(fila, derecha - izquierda)
+                .len()
+                .max(1) as f32;
+            n * (OPCION_ALTO + 2.0) - 2.0 + 2.0 * OPCION_FONDO
+        }
+        _ => CONTROL_ALTO,
+    }
+}
+
+/// **Donde van la etiqueta y su explicacion** en la fila `r`: a la
+/// izquierda del control y centradas en el alto de la fila o, si el control
+/// va debajo, a todo lo ancho y arriba. Quien pinta las centra en vertical
+/// dentro de esta caja.
+pub fn zona_de_textos(fila: &Fila, r: Recta) -> Recta {
+    let x = r.x + TARJETA_RELLENO;
+    if control_debajo(fila, r.ancho) {
+        Recta {
+            x,
+            y: r.y + FILA_AIRE,
+            ancho: ancho_de_textos(fila, r),
+            alto: fila.alto_de_los_textos(),
+        }
+    } else {
+        Recta {
+            x,
+            y: r.y,
+            ancho: ancho_de_textos(fila, r),
+            alto: r.alto,
+        }
     }
 }
 
@@ -495,8 +699,11 @@ pub fn sitios_de_la_maqueta(fila: &Fila, r: Recta) -> Option<[Recta; 2]> {
     Some([dia, noche])
 }
 
-/// **Las partes que se pueden tocar de una fila**, de derecha a izquierda:
-/// quitar (si hay), el control, y volver al de fabrica (si cambio).
+/// **Las partes que se pueden tocar de una fila**: quitar (si hay), el
+/// control, y volver al de fabrica (si cambio). A su derecha y centradas en
+/// el alto de la fila o, si no caben al lado de los textos
+/// ([`control_debajo`]), en una franja debajo de ellos: la eleccion a todo
+/// lo ancho (en varios renglones si hace falta) y lo demas a la derecha.
 ///
 /// Es lo que usan a la vez el pintado y el acierto del raton, para que no
 /// puedan discrepar.
@@ -504,6 +711,9 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
     let mut v = Vec::new();
     if fila.es_grupo() {
         return v;
+    }
+    if control_debajo(fila, r.ancho) {
+        return partes_debajo(fila, r);
     }
     let mut derecha = r.x + r.ancho - TARJETA_RELLENO;
     if fila.quitar {
@@ -572,26 +782,28 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
         }
         Control::Opcion { opciones, .. } => {
             // Fondo de 3 px alrededor, como el segmentado de la maqueta.
-            let anchos: Vec<f32> = opciones.iter().map(|o| ancho_de_opcion(o)).collect();
+            let anchos: Vec<f32> = opciones
+                .iter()
+                .enumerate()
+                .map(|(k, o)| ancho_de_opcion(fila, k, o))
+                .collect();
             let total: f32 =
                 anchos.iter().sum::<f32>() + 2.0 * opciones.len().saturating_sub(1) as f32;
-            let mut x = derecha - 3.0 - total;
+            let mut x = derecha - OPCION_FONDO - total;
             for (i, w) in anchos.iter().enumerate() {
                 let c = Recta {
                     x,
-                    y: r.y + (r.alto - 32.0) / 2.0,
+                    y: r.y + (r.alto - OPCION_ALTO) / 2.0,
                     ancho: *w,
-                    alto: 32.0,
+                    alto: OPCION_ALTO,
                 };
                 v.push((Parte::Elegir(i), c));
                 x += w + 2.0;
             }
-            derecha -= total + 6.0 + HUECO;
+            derecha -= total + 2.0 * OPCION_FONDO + HUECO;
         }
         Control::Numero { texto, .. } => {
-            // Lo de en medio se ensancha si el texto no cabe: el idioma se
-            // elige asi y «Bahasa Indonesia» no cabe en los 84 de un numero.
-            let valor = NUMERO_VALOR.max(ancho_estimado(texto, 14.0) + 16.0);
+            let valor = ancho_del_numero(fila, texto);
             let mas = caja(r, derecha, NUMERO_BOTON, CONTROL_ALTO);
             let menos = caja(r, mas.x - valor, NUMERO_BOTON, CONTROL_ALTO);
             derecha = menos.x - HUECO;
@@ -604,13 +816,12 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
             v.push((Parte::Capturar, c));
         }
         Control::Boton(rotulo) => {
-            let w = (ancho_estimado(rotulo, 13.0) + 48.0).clamp(80.0, 340.0);
-            let c = caja(r, derecha, w, CONTROL_ALTO);
+            let c = caja(r, derecha, ancho_de_boton(fila, rotulo), CONTROL_ALTO);
             derecha = c.x - HUECO;
             v.push((Parte::Pulsar, c));
         }
         Control::Entrada { boton, .. } => {
-            let w = (ancho_estimado(boton, 13.0) + 32.0).clamp(80.0, 200.0);
+            let w = ancho_del_boton_de_entrada(fila, boton);
             let b = caja(r, derecha, w, CONTROL_ALTO);
             let e = caja(r, b.x - HUECO, ENTRADA_ANCHO, CONTROL_ALTO);
             derecha = e.x - HUECO;
@@ -627,10 +838,120 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
     v
 }
 
-/// Lo que queda a la izquierda de los controles para la etiqueta y la
-/// explicacion.
+/// [`partes_de_fila`] con el control debajo de los textos: una franja a
+/// todo lo ancho de la fila, con quitar y volver a fabrica a su derecha y
+/// el control en lo que queda, sin pasarse nunca por la izquierda.
+fn partes_debajo(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
+    let mut v = Vec::new();
+    let franja = Recta {
+        x: r.x,
+        y: r.y + FILA_AIRE + fila.alto_de_los_textos() + DEBAJO_HUECO,
+        ancho: r.ancho,
+        alto: alto_de_debajo(fila, r.ancho),
+    };
+    let (izquierda, hasta) = izquierda_y_derecha_de_debajo(fila, r);
+    // Los botones pequenos, arriba a la derecha de la franja.
+    let pequeno = |derecha: f32| Recta {
+        x: derecha - CONTROL_ALTO,
+        y: franja.y + (franja.alto.min(CONTROL_ALTO + 2.0) - CONTROL_ALTO) / 2.0,
+        ancho: CONTROL_ALTO,
+        alto: CONTROL_ALTO,
+    };
+    let mut derecha = r.x + r.ancho - TARJETA_RELLENO;
+    if fila.quitar {
+        let q = pequeno(derecha);
+        derecha = q.x - HUECO;
+        v.push((Parte::Quitar, q));
+    }
+    let restablecer = fila.cambiado.then(|| pequeno(derecha));
+    let derecha = hasta;
+    let cabe = (derecha - izquierda).max(0.0);
+    let centrada = |x: f32, ancho: f32, alto: f32| Recta {
+        x,
+        y: franja.y + (CONTROL_ALTO - alto) / 2.0,
+        ancho,
+        alto,
+    };
+    match &fila.control {
+        Control::Opcion { opciones, .. } => {
+            // A todo lo ancho, como el segmentado de Android, en tantos
+            // renglones como haga falta; cada renglon se reparte su ancho.
+            let ancho_util = cabe - 2.0 * OPCION_FONDO;
+            let mut k = 0;
+            for (fila_n, n) in renglones_de_opciones(fila, cabe).into_iter().enumerate() {
+                let propios: Vec<f32> = (k..k + n)
+                    .map(|i| ancho_de_opcion(fila, i, &opciones[i]))
+                    .collect();
+                let suma: f32 = propios.iter().sum::<f32>() + 2.0 * (n - 1) as f32;
+                let sobra = ((ancho_util - suma) / n as f32).max(0.0);
+                let escala = if suma > ancho_util {
+                    ancho_util / suma
+                } else {
+                    1.0
+                };
+                let mut x = izquierda + OPCION_FONDO;
+                let y = franja.y + OPCION_FONDO + fila_n as f32 * (OPCION_ALTO + 2.0);
+                for (j, w) in propios.iter().enumerate() {
+                    let ancho = if j + 1 == n {
+                        // El ultimo acaba justo en el borde (sin restos de
+                        // redondeo).
+                        izquierda + cabe - OPCION_FONDO - x
+                    } else {
+                        w * escala + sobra
+                    };
+                    v.push((
+                        Parte::Elegir(k + j),
+                        Recta {
+                            x,
+                            y,
+                            ancho,
+                            alto: OPCION_ALTO,
+                        },
+                    ));
+                    x += ancho + 2.0;
+                }
+                k += n;
+            }
+        }
+        Control::Numero { texto, .. } => {
+            let valor = ancho_del_numero(fila, texto).min((cabe - 2.0 * NUMERO_BOTON).max(0.0));
+            let mas = centrada(derecha - NUMERO_BOTON, NUMERO_BOTON, CONTROL_ALTO);
+            let menos = centrada(mas.x - valor - NUMERO_BOTON, NUMERO_BOTON, CONTROL_ALTO);
+            v.push((Parte::Menos, menos));
+            v.push((Parte::Mas, mas));
+        }
+        Control::Atajo { .. } => {
+            let w = ATAJO_ANCHO.min(cabe);
+            v.push((Parte::Capturar, centrada(derecha - w, w, CONTROL_ALTO)));
+        }
+        Control::Boton(rotulo) => {
+            let w = ancho_de_boton(fila, rotulo).min(cabe);
+            v.push((Parte::Pulsar, centrada(derecha - w, w, CONTROL_ALTO)));
+        }
+        Control::Entrada { boton, .. } => {
+            // La caja se estira hasta la izquierda; el boton, a su derecha.
+            let w = ancho_del_boton_de_entrada(fila, boton).min(cabe / 2.0);
+            let b = centrada(derecha - w, w, CONTROL_ALTO);
+            let e = centrada(izquierda, (b.x - HUECO - izquierda).max(0.0), CONTROL_ALTO);
+            v.push((Parte::Escribir, e));
+            v.push((Parte::Pulsar, b));
+        }
+        _ => {}
+    }
+    if let Some(c) = restablecer {
+        v.push((Parte::Restablecer, c));
+    }
+    v
+}
+
+/// Lo que queda para la etiqueta y la explicacion: a la izquierda de los
+/// controles o, si van debajo, todo el ancho (menos el sitio del punto azul
+/// de «cambiado», detras de la etiqueta).
 pub fn ancho_de_textos(fila: &Fila, r: Recta) -> f32 {
     let izquierda = r.x + TARJETA_RELLENO;
+    if control_debajo(fila, r.ancho) {
+        return (r.ancho - 2.0 * TARJETA_RELLENO - 16.0).max(60.0);
+    }
     let tope = partes_de_fila(fila, r)
         .iter()
         .map(|(_, c)| c.x)
@@ -638,7 +959,6 @@ pub fn ancho_de_textos(fila: &Fila, r: Recta) -> f32 {
     // La opcion entera tiene 3 px de fondo por fuera.
     (tope - 12.0 - izquierda).max(60.0)
 }
-
 /// Que se ha tocado al pulsar en `punto`, en coordenadas logicas.
 ///
 /// Primero la columna y la cabecera, que estan SIEMPRE encima; la lista
@@ -682,7 +1002,17 @@ pub fn golpe_en(
     {
         return Some(Golpe::RestablecerSeccion);
     }
-    let zona = contenido(ancho, alto);
+    golpe_en_la_lista(x, y, filas, estado, contenido(ancho, alto))
+}
+
+/// Lo que se toca en la lista de opciones, que corre en `zona`.
+fn golpe_en_la_lista(
+    x: f32,
+    y: f32,
+    filas: &[Fila],
+    estado: &Estado,
+    zona: Recta,
+) -> Option<Golpe> {
     if !zona.contiene(x, y) {
         return None;
     }
@@ -701,6 +1031,205 @@ pub fn golpe_en(
         return Some(Golpe::Fila(i, Parte::Alternar));
     }
     None
+}
+
+// --- Dentro de la ventana del chat -----------------------------------------
+//
+// **Los ajustes dentro del chat** (9-dic-2026, el dueno: «quiero que TODAS
+// las configuraciones se abran dentro de la misma ventana de PinDesk [...]
+// como en Telegram»). La seccion se pinta con las mismas cuentas de siempre
+// (la «ventana» de `ancho` x `alto` logicos), pero sin la columna de la
+// izquierda: quien la hospeda la corre `NAV_ANCHO` a la izquierda y recorta.
+// Lo que hacia la columna lo hacen dos botones de la cabecera: «←» (volver
+// a la lista, lo que era «Listo») y «Deshacer».
+
+/// Lo que se corre a la derecha el titulo de la seccion: el sitio de «←».
+pub const CORRIMIENTO_DENTRO: f32 = 52.0;
+
+/// **«←»**, delante del titulo de la seccion: de vuelta a la lista de los
+/// ajustes. Es el [`Golpe::Listo`] de la ventana (todo se guarda al salir).
+pub fn atras_dentro() -> Recta {
+    Recta {
+        x: NAV_ANCHO + 14.0,
+        y: 18.0,
+        ancho: 40.0,
+        alto: 40.0,
+    }
+}
+
+/// **La cabecera de una seccion dentro del chat**, ya repartida: donde
+/// van el titulo, la explicacion, «Restablecer <seccion>» y «Deshacer», y
+/// lo que mide entera. La lista empieza debajo ([`contenido_dentro`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cabecera {
+    pub alto: f32,
+    /// El titulo, partido a su ancho si no cabe en un renglon (nunca se
+    /// corta).
+    pub titulo: Recta,
+    /// La explicacion, partida a su ancho y con su alto reservado.
+    pub subtitulo: Recta,
+    /// «Restablecer <seccion>» (no esta buscando).
+    pub restablecer: Option<Recta>,
+    /// Si lleva su rotulo o es solo el icono (con su globo al pasar), cuando
+    /// el titulo no cabe al lado de la pastilla entera.
+    pub restablecer_con_rotulo: bool,
+    /// «Deshacer», redondo, a la izquierda de «Restablecer» (o en la esquina
+    /// si no esta). Su sitio se guarda siempre, haya o no que deshacer: asi
+    /// la cabecera no se mueve al cambiar el primer ajuste.
+    pub deshacer: Recta,
+}
+
+/// Arriba de los botones de la cabecera y su alto.
+const CABECERA_BOTONES_Y: f32 = 26.0;
+const CABECERA_BOTON: f32 = 40.0;
+/// Donde empieza el titulo (su primer renglon, a la altura de «←»).
+const CABECERA_TITULO_Y: f32 = 22.0;
+
+/// **Reparte la cabecera** de una seccion dentro del chat en una «ventana»
+/// de `ancho` logicos. `titulo` y `subtitulo` miden su texto partido a un
+/// ancho maximo (logicos, `(ancho, alto)`); `delante_del_titulo` es lo que
+/// ocupa lo que va delante del titulo (el logo de Cuenta y su aire), y
+/// `rotulo_restablecer` lo que mide el rotulo de «Restablecer <seccion>»
+/// (`None` buscando: no hay).
+///
+/// Por orden: la pastilla entera si el titulo cabe a su lado; si no, solo
+/// el icono; y si ni asi, el titulo se parte en renglones. La explicacion
+/// va al lado de los botones si cabe en un renglon y, si no, debajo de
+/// ellos a todo lo ancho. Nada se pinta encima de nada a ningun ancho: la
+/// cabecera mide lo que lo de dentro.
+pub fn cabecera_dentro(
+    ancho: f32,
+    delante_del_titulo: f32,
+    titulo: impl Fn(f32) -> (f32, f32),
+    subtitulo: impl Fn(f32) -> (f32, f32),
+    rotulo_restablecer: Option<f32>,
+) -> Cabecera {
+    let x0 = NAV_ANCHO + CORRIMIENTO_DENTRO + 8.0;
+    let derecha = (ancho - CONTENIDO_MARGEN).max(x0 + 2.0 * (CABECERA_BOTON + HUECO) + 40.0);
+    let x_titulo = x0 + delante_del_titulo;
+    let (natural, _) = titulo(f32::INFINITY);
+    // Lo que deja al titulo una fila de botones de `ancho_botones`.
+    let deja = |ancho_botones: f32| derecha - ancho_botones - HUECO - x_titulo;
+    let pastilla = rotulo_restablecer.map(|w| (w + 58.0).max(120.0));
+    let redondos = match pastilla {
+        Some(_) => 2.0 * CABECERA_BOTON + HUECO,
+        None => CABECERA_BOTON,
+    };
+    // Por orden: la pastilla entera al lado del titulo; solo el icono; y si
+    // el titulo no cabe ni asi, los botones bajan a su propio renglon y el
+    // titulo se queda todo el ancho.
+    let (con_rotulo, botones_abajo) = match pastilla {
+        Some(p) if natural <= deja(p + HUECO + CABECERA_BOTON) => (true, false),
+        _ => (false, natural > deja(redondos)),
+    };
+    let ancho_titulo = if botones_abajo {
+        derecha - x_titulo
+    } else if con_rotulo {
+        deja(pastilla.unwrap_or(0.0) + HUECO + CABECERA_BOTON)
+    } else {
+        deja(redondos)
+    }
+    .max(40.0);
+    let (_, alto_titulo) = titulo(ancho_titulo);
+    let titulo = Recta {
+        x: x_titulo,
+        y: CABECERA_TITULO_Y,
+        ancho: ancho_titulo,
+        alto: alto_titulo,
+    };
+    let abajo_del_titulo = titulo.y + titulo.alto + 4.0;
+    let botones_y = if botones_abajo {
+        abajo_del_titulo + 2.0
+    } else {
+        CABECERA_BOTONES_Y
+    };
+    let boton = |x: f32, ancho: f32| Recta {
+        x,
+        y: botones_y,
+        ancho,
+        alto: CABECERA_BOTON,
+    };
+    let restablecer = pastilla.map(|p| {
+        let w = if con_rotulo { p } else { CABECERA_BOTON };
+        boton(derecha - w, w)
+    });
+    let deshacer = boton(
+        restablecer.map_or(derecha, |r| r.x - HUECO) - CABECERA_BOTON,
+        CABECERA_BOTON,
+    );
+    let abajo_de_los_botones = botones_y + CABECERA_BOTON;
+    // La explicacion: al lado de los botones si cabe en un renglon; si no,
+    // debajo de todo, a lo ancho.
+    let al_lado = deshacer.x - HUECO - x0;
+    let (largo, renglon) = subtitulo(f32::INFINITY);
+    let subtitulo = if largo <= al_lado {
+        Recta {
+            x: x0,
+            y: abajo_del_titulo,
+            ancho: al_lado,
+            alto: renglon,
+        }
+    } else {
+        let ancho_sub = derecha - x0;
+        Recta {
+            x: x0,
+            y: abajo_del_titulo.max(abajo_de_los_botones + 6.0),
+            ancho: ancho_sub,
+            alto: subtitulo(ancho_sub).1,
+        }
+    };
+    let alto = CABECERA_ALTO
+        .max(subtitulo.y + subtitulo.alto + 16.0)
+        .max(abajo_de_los_botones + 16.0)
+        .ceil();
+    Cabecera {
+        alto,
+        titulo,
+        subtitulo,
+        restablecer,
+        restablecer_con_rotulo: con_rotulo,
+        deshacer,
+    }
+}
+
+/// La zona donde corre la lista de opciones dentro del chat: debajo de la
+/// cabecera, mida lo que mida.
+pub fn contenido_dentro(ancho: f32, alto: f32, cabecera: &Cabecera) -> Recta {
+    Recta {
+        y: cabecera.alto,
+        alto: (alto - cabecera.alto - 12.0).max(0.0),
+        ..contenido(ancho, alto)
+    }
+}
+
+/// **Que se ha tocado dentro del chat**: «←», «Deshacer» (si hay que
+/// deshacer), «Restablecer» y la lista, debajo de la cabecera. Lo de la
+/// columna de la ventana no existe: no se ve.
+pub fn golpe_dentro(
+    punto: Punto,
+    ancho: f32,
+    alto: f32,
+    filas: &[Fila],
+    estado: &Estado,
+    hay_deshacer: bool,
+    cabecera: &Cabecera,
+) -> Option<Golpe> {
+    let (x, y) = (punto.x as f32, punto.y as f32);
+    if atras_dentro().contiene(x, y) {
+        return Some(Golpe::Listo);
+    }
+    if hay_deshacer && cabecera.deshacer.contiene(x, y) {
+        return Some(Golpe::Deshacer);
+    }
+    if x < NAV_ANCHO {
+        return None;
+    }
+    if let Some(r) = cabecera.restablecer
+        && r.contiene(x, y)
+    {
+        return Some(Golpe::RestablecerSeccion);
+    }
+    golpe_en_la_lista(x, y, filas, estado, contenido_dentro(ancho, alto, cabecera))
 }
 
 /// El numero que resulta de pulsar «−» o «+», sin salirse de sus topes. Se
@@ -790,6 +1319,309 @@ mod pruebas {
     const ANCHO: f32 = 1000.0;
     const ALTO: f32 = 680.0;
 
+    /// Lo que mide un texto a ojo, partido a `ancho`: 0.55 del tamano por
+    /// letra y renglones de 1.33 del tamano, como DirectWrite mas o menos.
+    fn medir_a_ojo(texto: &str, tam: f32, ancho: f32) -> (f32, f32) {
+        let natural = ancho_estimado(texto, tam);
+        if natural <= ancho {
+            return (natural, (tam * 1.33).ceil());
+        }
+        // Por palabras, como quien parte renglones.
+        let mut renglones = 1;
+        let mut usado = 0.0;
+        for palabra in texto.split(' ') {
+            let w = ancho_estimado(palabra, tam);
+            let con = if usado == 0.0 {
+                w
+            } else {
+                usado + ancho_estimado(" ", tam) + w
+            };
+            if usado > 0.0 && con > ancho {
+                renglones += 1;
+                usado = w;
+            } else {
+                usado = con;
+            }
+        }
+        (ancho, (renglones as f32 * tam * 1.33).ceil())
+    }
+
+    fn cabecera_de(ancho: f32, titulo: &str, sub: &str, restablecer: Option<&str>) -> Cabecera {
+        cabecera_dentro(
+            ancho,
+            0.0,
+            |a| medir_a_ojo(titulo, 24.0, a),
+            |a| medir_a_ojo(sub, 13.0, a),
+            restablecer.map(|r| ancho_estimado(r, 13.0)),
+        )
+    }
+
+    fn se_cruzan(a: Recta, b: Recta) -> bool {
+        a.x < b.x + b.ancho && b.x < a.x + a.ancho && a.y < b.y + b.alto && b.y < a.y + a.alto
+    }
+
+    #[test]
+    fn dentro_del_chat_atras_cierra_deshacer_deshace_y_la_columna_no_existe() {
+        let filas = filas();
+        let estado = Estado::default();
+        let cab = cabecera_de(
+            ANCHO,
+            "Captura",
+            "Lo que hace al capturar.",
+            Some("Restablecer Captura"),
+        );
+        let restablecer = cab.restablecer.unwrap();
+        let golpe = |r: Recta, hay: bool| {
+            golpe_dentro(punto_en(r), ANCHO, ALTO, &filas, &estado, hay, &cab)
+        };
+        assert_eq!(golpe(atras_dentro(), false), Some(Golpe::Listo));
+        let deshacer = cab.deshacer;
+        assert_eq!(golpe(deshacer, true), Some(Golpe::Deshacer));
+        // Caso negativo: sin nada que deshacer, no es nada.
+        assert_eq!(golpe(deshacer, false), None);
+        // Ni se pisan entre si ni con «Restablecer» ni con el titulo.
+        assert!(deshacer.x + deshacer.ancho <= restablecer.x);
+        assert!(atras_dentro().x + atras_dentro().ancho <= NAV_ANCHO + CORRIMIENTO_DENTRO + 6.0);
+        assert_eq!(golpe(restablecer, true), Some(Golpe::RestablecerSeccion));
+        // Lo que en la ventana era la columna (secciones, «Listo») no se ve
+        // y no se pulsa.
+        assert_eq!(golpe(rect_de_seccion(1), true), None);
+        let (_, listo) = botones_del_pie(ALTO);
+        assert_eq!(golpe(listo, true), None);
+        assert_eq!(golpe(buscador(), true), None);
+        // Las filas, como en la ventana, debajo de la cabecera.
+        let zona = contenido_dentro(ANCHO, ALTO, &cab);
+        let r = rect_de_fila(&filas, 1, 0, zona);
+        let (parte, c) = partes_de_fila(&filas[1], r)[0];
+        assert_eq!(golpe(c, true), Some(Golpe::Fila(1, parte)));
+        // Buscando no hay «Restablecer»: «Deshacer» va a la esquina.
+        let buscando = cabecera_de(ANCHO, "Resultados", "3 ajustes", None);
+        let d = buscando.deshacer;
+        assert_eq!(d.x + d.ancho, ANCHO - CONTENIDO_MARGEN);
+    }
+
+    /// **La cabecera, a cualquier ancho** (9-dic-2026, el dueno con el panel
+    /// estrecho: «Genera» cortado, la explicacion en una columna derramada
+    /// sobre las opciones y «Restablecer General» quitandole el sitio): el
+    /// titulo entero, la explicacion con su alto dentro de la cabecera, y
+    /// nada encima de nada.
+    #[test]
+    fn la_cabecera_no_corta_el_titulo_ni_pisa_nada_a_ningun_ancho() {
+        let sub = "Cómo arranca PinDesk y qué hace con los PDF del chat.";
+        for visible in [300.0, 360.0, 420.0, 500.0, 650.0, 700.0, 860.0] {
+            let ancho = NAV_ANCHO + visible;
+            for (titulo, rotulo) in [
+                ("General", Some("Restablecer General")),
+                ("Integraciones", Some("Restablecer Integraciones")),
+                ("Resultados para «gif»", None),
+            ] {
+                let c = cabecera_de(ancho, titulo, sub, rotulo);
+                let (natural, renglon) = medir_a_ojo(titulo, 24.0, f32::INFINITY);
+                // Entero: o cabe en su renglon, o se parte (y mide mas).
+                assert!(
+                    c.titulo.ancho >= natural || c.titulo.alto > renglon,
+                    "{visible}: «{titulo}» cortado"
+                );
+                let derecha = ancho - CONTENIDO_MARGEN;
+                let mut cosas = vec![
+                    ("titulo", c.titulo),
+                    ("sub", c.subtitulo),
+                    ("deshacer", c.deshacer),
+                ];
+                if let Some(r) = c.restablecer {
+                    cosas.push(("restablecer", r));
+                }
+                for (n, r) in &cosas {
+                    assert!(r.x + r.ancho <= derecha + 0.5, "{visible}: {n} se sale");
+                    assert!(r.y + r.alto <= c.alto, "{visible}: {n} baja de la cabecera");
+                    assert!(!se_cruzan(*r, atras_dentro()), "{visible}: {n} pisa «←»");
+                }
+                for (i, (na, a)) in cosas.iter().enumerate() {
+                    for (nb, b) in &cosas[i + 1..] {
+                        assert!(!se_cruzan(*a, *b), "{visible} «{titulo}»: {na} pisa {nb}");
+                    }
+                }
+                // La lista empieza debajo.
+                assert!(contenido_dentro(ancho, 700.0, &c).y >= c.alto);
+            }
+        }
+        // Ancho: la pastilla entera y la explicacion en su renglon, como
+        // siempre (96 de alto).
+        let ancha = cabecera_de(
+            NAV_ANCHO + 860.0,
+            "General",
+            sub,
+            Some("Restablecer General"),
+        );
+        assert!(ancha.restablecer_con_rotulo);
+        assert_eq!(ancha.alto, CABECERA_ALTO);
+        // Estrecho: solo el icono, y la explicacion debajo, a lo ancho.
+        let estrecha = cabecera_de(
+            NAV_ANCHO + 360.0,
+            "General",
+            sub,
+            Some("Restablecer General"),
+        );
+        assert!(!estrecha.restablecer_con_rotulo);
+        assert_eq!(estrecha.restablecer.unwrap().ancho, 40.0);
+        assert!(estrecha.subtitulo.y >= estrecha.deshacer.y + estrecha.deshacer.alto);
+    }
+
+    /// **Una fila a cualquier ancho** (9-dic-2026, «Animaciones reducidas»
+    /// con la eleccion encima de su explicacion): el control va al lado si
+    /// deja sitio a los textos y, si no, debajo, a todo lo ancho; nunca
+    /// encima de los textos, nunca fuera de la fila ni encima de otro.
+    #[test]
+    fn el_control_baja_debajo_de_los_textos_cuando_no_cabe_y_nada_se_pisa() {
+        let ayuda = "Lo que se mueve solo (la rayita, el globo, los fundidos) va a paso lento o quieto. En automático, aquí: desactivada";
+        let mut todas = filas();
+        todas.push(Fila {
+            cambiado: true,
+            ..fila(
+                "Animaciones reducidas",
+                Control::Opcion {
+                    opciones: vec!["Automática".into(), "Activada".into(), "Desactivada".into()],
+                    elegida: 0,
+                },
+            )
+        });
+        todas.push(fila(
+            "Esquina",
+            Control::Opcion {
+                opciones: (1..=9).map(|i| format!("Opción {i}")).collect(),
+                elegida: 2,
+            },
+        ));
+        todas.push(fila(
+            "Atajo",
+            Control::Atajo {
+                texto: "Ctrl+Mayús+A".into(),
+                choca: false,
+            },
+        ));
+        todas.push(Fila {
+            cambiado: true,
+            ..fila(
+                "Carpeta",
+                Control::Boton("Abrir la carpeta de capturas".into()),
+            )
+        });
+        todas.push(Fila {
+            quitar: true,
+            cambiado: true,
+            ..fila(
+                "Clave",
+                Control::Entrada {
+                    marcador: "sk-…".into(),
+                    boton: "Probar".into(),
+                },
+            )
+        });
+        for f in &mut todas {
+            if !f.es_grupo() {
+                f.ayuda = ayuda.into();
+            }
+        }
+        for visible in [300.0, 360.0, 500.0, 650.0, 700.0, 1000.0] {
+            let ancho = NAV_ANCHO + visible;
+            let zona = contenido(ancho, 4000.0);
+            // Medidas como las de la ventana: los textos, a su ancho.
+            let mut medidas = todas.clone();
+            for f in medidas.iter_mut().filter(|f| !f.es_grupo()) {
+                let r = Recta {
+                    alto: FILA_ALTO,
+                    ..zona
+                };
+                let w = ancho_de_textos(f, r);
+                let alto =
+                    medir_a_ojo(&f.etiqueta, 14.0, w).1 + 2.0 + medir_a_ojo(&f.ayuda, 12.0, w).1;
+                f.alto_de_textos = alto.ceil() as u32;
+            }
+            for i in 0..medidas.len() {
+                let f = &medidas[i];
+                if f.es_grupo() {
+                    continue;
+                }
+                let r = rect_de_fila(&medidas, i, 0, zona);
+                let textos = zona_de_textos(f, r);
+                let partes = partes_de_fila(f, r);
+                // Sin partir palabras: lo menos para los textos (el
+                // interruptor, que es pequeno, se queda al lado y deja
+                // menos, pero de sobra para una palabra larga).
+                let minimo = if matches!(f.control, Control::Interruptor(_) | Control::Nada) {
+                    140.0
+                } else {
+                    TEXTOS_MINIMO
+                };
+                assert!(
+                    textos.ancho >= minimo.min(r.ancho - 2.0 * TARJETA_RELLENO - 16.0),
+                    "{visible}: «{}» deja {} a los textos",
+                    f.etiqueta,
+                    textos.ancho
+                );
+                // Los textos caben en su caja y su caja en la fila.
+                assert!(textos.alto >= f.alto_de_textos as f32 || !control_debajo(f, r.ancho));
+                assert!(textos.y >= r.y && textos.y + textos.alto <= r.y + r.alto + 0.5);
+                for (k, (pa, c)) in partes.iter().enumerate() {
+                    let etiqueta = &f.etiqueta;
+                    // Dentro de la fila (con su relleno)...
+                    assert!(
+                        c.x >= r.x + TARJETA_RELLENO - 0.5,
+                        "{visible}: {etiqueta} {pa:?} se sale por la izquierda"
+                    );
+                    assert!(
+                        c.x + c.ancho <= r.x + r.ancho - TARJETA_RELLENO + 0.5,
+                        "{visible}: {etiqueta} {pa:?} se sale por la derecha"
+                    );
+                    assert!(
+                        c.y >= r.y && c.y + c.alto <= r.y + r.alto + 0.5,
+                        "{visible}: {etiqueta} {pa:?} se sale de la fila {c:?} {r:?} {}",
+                        f.alto_de_textos
+                    );
+                    // ...sin pisar los textos...
+                    let textos_de_verdad = Recta {
+                        alto: f.alto_de_textos as f32,
+                        y: textos.y + (textos.alto - f.alto_de_textos as f32) / 2.0,
+                        ..textos
+                    };
+                    assert!(
+                        !se_cruzan(*c, textos_de_verdad),
+                        "{visible}: {etiqueta} {pa:?} pisa los textos"
+                    );
+                    // ...ni otra parte.
+                    for (pb, d) in &partes[k + 1..] {
+                        assert!(
+                            !se_cruzan(*c, *d),
+                            "{visible}: {etiqueta} {pa:?} pisa {pb:?}"
+                        );
+                    }
+                }
+                // Cada parte se acierta.
+                let e = Estado::default();
+                for (pa, c) in &partes {
+                    let p = punto_en(*c);
+                    let golpe = golpe_en_la_lista(p.x as f32, p.y as f32, &medidas, &e, zona);
+                    assert_eq!(
+                        golpe,
+                        Some(Golpe::Fila(i, *pa)),
+                        "{visible}: {}",
+                        f.etiqueta
+                    );
+                }
+            }
+            let animaciones = medidas
+                .iter()
+                .position(|f| f.etiqueta == "Animaciones reducidas")
+                .unwrap();
+            let debajo = control_debajo(&medidas[animaciones], zona.ancho);
+            assert_eq!(
+                debajo,
+                visible < 900.0,
+                "{visible}: la eleccion de tres va debajo en estrecho"
+            );
+        }
+    }
+
     fn punto_en(r: Recta) -> Punto {
         Punto {
             x: (r.x + r.ancho / 2.0) as i32,
@@ -805,6 +1637,7 @@ mod pruebas {
             cambiado: false,
             quitar: false,
             alto_de_textos: 0,
+            anchos_de_control: Vec::new(),
         }
     }
 
@@ -965,6 +1798,7 @@ mod pruebas {
             cambiado: false,
             quitar: false,
             alto_de_textos: 0,
+            anchos_de_control: Vec::new(),
         };
         assert_eq!(muestras.alto(), MUESTRAS_ALTO + 2.0 * FILA_AIRE);
         let r = Recta {
@@ -1203,7 +2037,7 @@ mod pruebas {
             muchas.extend(filas());
         }
         let tope = desplazamiento_maximo(&muchas, zona);
-        assert_eq!(tope, (alto_total(&muchas) - zona.alto) as i32);
+        assert_eq!(tope, (alto_total(&muchas, zona.ancho) - zona.alto) as i32);
         assert_eq!(limitar_desplazamiento(99_999, &muchas, zona), tope);
         assert_eq!(limitar_desplazamiento(-5, &muchas, zona), 0);
         // Bajada, una fila pasa por debajo del boton de restablecer: el
@@ -1326,7 +2160,7 @@ mod pruebas {
         assert_eq!(fila_en(zona.x + 10.0, zona.y - 1.0, &f, 0, zona), None);
         assert_eq!(fila_en(zona.x - 1.0, zona.y + 10.0, &f, 0, zona), None);
         // Debajo de la ultima fila, dentro de la zona, tampoco.
-        let total = alto_total(&f);
+        let total = alto_total(&f, zona.ancho);
         assert!(total < zona.alto);
         assert_eq!(
             fila_en(zona.x + 10.0, zona.y + total + 1.0, &f, 0, zona),

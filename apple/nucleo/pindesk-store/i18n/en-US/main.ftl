@@ -2335,6 +2335,8 @@ clase-clip = Clip
 clase-pantalla-encendida = Recording the screen; the audio goes on
 clase-pantalla-apagada = Screen off; the audio is still recording
 clase-pista-unica = Click the clock: pause · hold it: end · hold “Capture”: an area
+# The bar hint now that “Capture” is an area on any screen (8 Dec 2026).
+clase-pista-captura = Click the clock: pause · hold it: end · “Capture”: an area on any screen · hold it: every screen
 clase-imagenes = { $n } images and clips
 clase-completa-temas = What I'm going to say
 clase-completa-sin-temas = No topics: add them in “Meeting topics” before starting
@@ -2396,6 +2398,9 @@ estudiar-cargando = Loading…
 estudiar-ver-video = Show the video
 estudiar-ver-captura = Show the screenshot
 estudiar-anotar = Annotate
+# Browsing a screenshot without moving the audio: jump to its moment, or back to what plays.
+estudiar-ir-a-este-momento = Go to this moment · { $minuto }
+estudiar-volver-a-lo-que-suena = Back to what’s playing
 estudiar-ver-texto = Text
 estudiar-fotograma-guardado = Frame saved as a screenshot: annotate it on the canvas
 estudiar-nada-que-anotar = There is nothing to annotate here yet
@@ -2641,6 +2646,10 @@ captura2-comentario = Add a comment (optional)
 captura2-enviar = Send
 captura2-sin-proyectos = No project matches
 captura2-enviada = Capture sent to “{ $proyecto }”.
+captura2-clase-si = To the class · { $minuto }
+captura2-clase-no = Not to the class
+captura2-a-la-clase = Screenshot added to the class (min { $minuto })
+captura2-a-la-clase-movil = Screenshot sent to { $movil }'s recording (min { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4917,6 +4926,37 @@ fecha-mes-9 = Sep
 fecha-mes-10 = Oct
 fecha-mes-11 = Nov
 fecha-mes-12 = Dec
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = Set a reminder
+sel-titulo-llamada = Schedule a call
+sel-titulo-hora = Pick a time
+sel-titulo-dia = Pick a day
+sel-rueda-dia = Day
+sel-rueda-am-pm = AM or PM
+sel-repetir = Repeat: { $repeticion }
+sel-rep-nunca = Never
+sel-rep-diario = Daily
+sel-rep-laborables = Weekdays
+sel-rep-semanal = Weekly
+sel-rep-mensual = Monthly
+sel-rep-anual = Yearly
+sel-cuando-dia-hora = on { $dia } at { $hora }
+sel-cuando-hoy-hora = today at { $hora }
+sel-cuando-manana-hora = tomorrow at { $hora }
+sel-cuando-dia = on { $dia }
+sel-cuando-hoy = today
+sel-cuando-manana = tomorrow
+sel-cuando-hora = at { $hora }
+sel-boton-recordar = Remind me { $cuando }
+sel-boton-llamar = Call me { $cuando }
+sel-boton-poner = Set { $cuando }
+sel-fecha-corta = { $mes } { $numero }
+sel-am = AM
+sel-pm = PM
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 12
+sel-pista-teclado = ↑ ↓ spin · Tab switches wheel · Enter accepts · Esc cancels
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = List of a group
 widget-lista-nada = Nothing pending in this list
@@ -5407,6 +5447,15 @@ galeria-copiar-texto = Copy text
 galeria-texto-copiado = Text copied
 galeria-sin-texto = No text has been read from this screenshot yet
 galeria-abrir-visor = Open with the Windows viewer
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = View full screen
+galeria-visor-posicion = { $n } of { $total }
+galeria-pantalla-completa = Full screen (F11)
+galeria-visor-no-se-pudo = This capture couldn't be opened
+galeria-visor-video = Play the video
+galeria-visor-anterior = Previous
+galeria-visor-siguiente = Next
+galeria-visor-volver = Back to the gallery (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = Examples
@@ -5459,6 +5508,22 @@ rec-manana-a-las = tomorrow { $hora }
 rec-listo = I’ll call you: { $cuando }
 rec-descartada = Recording discarded
 rec-no-se-guardo = The reminder couldn’t be saved
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = Scheduled ({ $n })
+prog-pista = Scheduled: everything that will ring
+prog-vencidas = Overdue
+prog-vencida-cuando = { $mes } { $numero } · { $hora }
+prog-ninguna = Nothing scheduled. Set a time on a task from its menu (right-click) or by right-clicking Send.
+prog-otros = Voice notes and messages with a reminder
+prog-abrir = Open the task in its card
+prog-cambiar-hora = Change the time…
+prog-quitar-aviso = Remove the reminder
+tareas-enviar-pista = Send (Enter). Right-click or Shift+Enter: with a reminder or a call
+tareas-enviar-como-recordatorio = Send as a reminder
+tareas-enviar-recordatorio = Reminder (notification)
+tareas-enviar-llamada = Call
+tareas-enviar-vacio = Type the task first
+tareas-padre-quitar = Stop adding subtasks (Esc)
 timeline-modo-microfono-pista = Hold to talk (or hold the space bar)
 timeline-modo-camara-pista = Click: photo · Hold: video (or the space bar)
 timeline-modo-suelta = Release to save it · release outside or press Esc to cancel
@@ -5542,3 +5607,70 @@ ent-ahora-no = Not now
 ajustes-cerrar = Close
 info-abrir = Open
 chat-leccion-nueva = New lesson
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ Mark
+clase-marcado = ★ Moment marked at { $minuto }
+clase-silenciar = Silence
+clase-silenciado = Silenced
+clase-silenciado-aviso = PinDesk alerts without sound until you finish (Windows «Do not disturb» is in Settings › System › Notifications)
+clase-silencio-quitado = PinDesk alerts with sound again
+clase-fase-lista = Ready to record
+clase-fase-grabando = Recording
+clase-fase-pausa = Paused
+clase-fase-guardando = Saving…
+clase-fase-guardada = Saved
+bandeja-menu-clase-ver = ● Recording: show the bar
+bandeja-menu-clase-marcar = ★ Mark this moment
+bandeja-menu-clase-terminar = Finish and save the recording
+asistente-barra-lateral = Assistant side bar
+ajchat-buscar-en-todo = Search “{ $texto }” in all settings
+ajchat-sin-sesion = Sign in to sync with your phone and use your plan.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = Why PinDesk closed
+cierre-intro = Last time PinDesk closed suddenly. This was the cause:
+cierre-causa-grafica = The graphics card driver failed ({ $modulo }). Update the driver from the AMD, NVIDIA or Intel website.
+cierre-causa-motor-web = The web engine failed (WebView2, { $modulo }). Updating Microsoft Edge WebView2 usually fixes it.
+cierre-causa-sonido = Windows sound failed ({ $modulo }). It may be the audio driver or a device that was disconnected.
+cierre-causa-teclado = The Windows keyboard or input method failed ({ $modulo }).
+cierre-causa-explorador = A File Explorer extension failed while opening or saving files ({ $modulo }).
+cierre-causa-memoria-danada = Corrupted memory: something wrote where it shouldn’t and Windows closed PinDesk to protect it.
+cierre-causa-seguridad = Security stop: PinDesk stopped itself after a serious internal error (abort).
+cierre-causa-acceso-memoria = Invalid memory access ({ $modulo }).
+cierre-causa-pila = Stack overflow: an operation nested too deeply.
+cierre-causa-sin-memoria = Out of memory: the computer ran out of free memory.
+cierre-causa-excepcion = A library raised an error that nobody handled ({ $modulo }).
+cierre-causa-no-respondia = Windows closed it because it was not responding.
+cierre-causa-colgado = PinDesk froze (stopped responding) and closed without recovering.
+cierre-causa-captura-colgada = PinDesk closed itself because the capture froze on top of everything and you couldn’t use the PC.
+cierre-causa-panico = An internal PinDesk error stopped it.
+cierre-causa-pindesk = A failure inside PinDesk closed it.
+cierre-causa-otra = A component failed: { $modulo }.
+cierre-haciendo = It was doing: { $paso }
+cierre-tecnico = Technical details
+cierre-dato-modulo = Module
+cierre-dato-codigo = Code
+cierre-dato-desplazamiento = Offset
+cierre-dato-motivo = Reason
+cierre-dato-version = PinDesk version
+cierre-dato-cuando = When
+cierre-dato-volcado = Dump
+cierre-copiar = Copy
+cierre-abrir-carpeta = Open folder
+cierre-cerrar = Close
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = Drop a task here to move it to this list
+tareas6-recordar = Remind…
+tareas6-otra-hora = Another time…
+tareas6-llamarme = Call me…
+tareas6-nivel = Alert level…
+tareas6-no-recordar = Don't remind
+tareas6-chapa-1 = 🔔 Card · { $cuando }
+tareas6-chapa-2 = 📞 Will call you { $cuando }
+tareas6-chapa-3 = 🪜 Step by step · { $cuando }
+tareas6-buscar = Search… (“today”, “yesterday”)
+tareas6-hora-hoy = today { $hora }
+tareas6-hora-ayer = yesterday { $hora }
+tareas6-hora-dia = { $mes } { $numero } { $hora }
+tareas6-hora-dia-anio = { $mes } { $numero }, { $anio } { $hora }

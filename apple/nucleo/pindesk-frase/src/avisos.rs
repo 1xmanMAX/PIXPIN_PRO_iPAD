@@ -452,6 +452,19 @@ pub enum ModoDeAtencion {
     Quieta,
 }
 
+/// **«Silenciar» mientras se graba una reunion** (Android `e500a8d1`: alli
+/// pone el timbre en vibracion). En el PC no hay una forma publica de
+/// encender el «No molestar» de Windows, asi que se silencian **los avisos
+/// de PinDesk**: con todo permitido, pasan a «solo prioritarias» (se ven,
+/// sin sonido); si Windows ya pedia menos, manda Windows. Al terminar o
+/// descartar la grabacion vuelve solo.
+pub fn con_la_grabacion_silenciada(filtro: Filtro, silenciada: bool) -> Filtro {
+    match filtro {
+        Filtro::Todo if silenciada => Filtro::Prioridad,
+        otro => otro,
+    }
+}
+
 /// **La tarjeta y «No molestar»**: con todo permitido, repetida (con sonido
 /// si Ajustes lo deja); con «solo prioritarias», sin sonido; presentando o a
 /// pantalla completa, quieta.
@@ -819,5 +832,29 @@ mod pruebas {
         assert_eq!(nivel_de(Some("Escalonado"), None).numero(), 3);
         assert_eq!(de_nombre("2"), Some(Nivel::Llamada));
         assert_eq!(de_nombre("otra"), None);
+    }
+    #[test]
+    fn silenciar_la_grabacion_quita_el_sonido_y_no_pide_mas() {
+        assert_eq!(
+            con_la_grabacion_silenciada(Filtro::Todo, true),
+            Filtro::Prioridad
+        );
+        assert_eq!(
+            modo_de_atencion(con_la_grabacion_silenciada(Filtro::Todo, true), true),
+            ModoDeAtencion::SinSonido
+        );
+        // Sin silenciar, nada cambia; y Windows, si pide menos, manda.
+        assert_eq!(
+            con_la_grabacion_silenciada(Filtro::Todo, false),
+            Filtro::Todo
+        );
+        assert_eq!(
+            con_la_grabacion_silenciada(Filtro::Nada, true),
+            Filtro::Nada
+        );
+        assert_eq!(
+            con_la_grabacion_silenciada(Filtro::Prioridad, true),
+            Filtro::Prioridad
+        );
     }
 }

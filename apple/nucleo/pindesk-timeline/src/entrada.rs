@@ -56,6 +56,20 @@ impl Modo {
     }
 }
 
+/// Lo mas que se come la caja de escribir del alto de la ventana.
+pub const PARTE_DE_LA_CAJA: f32 = 0.3;
+
+/// **Lo mas alto que se hace la caja de escribir** (8-dic-2026, como
+/// `PARTE_DEL_TECLADO` del `TimelineActivity.kt` de Android del 7-dic: «al
+/// escribir la barra sube hasta arriba»): crece con lo escrito hasta
+/// `maximo`, pero nunca mas de [`PARTE_DE_LA_CAJA`] de la ventana, para que
+/// la lista siga a la vista con el ultimo momento debajo. En una ventana
+/// muy baja (Win+flecha la parte en cuatro) se queda en `minimo`, que es un
+/// renglon: escribir tiene que caber siempre.
+pub fn tope_de_la_caja(alto_ventana: f32, minimo: f32, maximo: f32) -> f32 {
+    (alto_ventana * PARTE_DE_LA_CAJA).clamp(minimo, maximo.max(minimo))
+}
+
 fn fichero_de_modo(raiz: &Path) -> std::path::PathBuf {
     raiz.join("timeline").join("modo.txt")
 }
@@ -201,6 +215,17 @@ pub const BITS_DE_SONIDO: u32 = 64_000;
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_caja_de_escribir_no_se_come_la_lista() {
+        // Una ventana alta: el tope de siempre.
+        assert_eq!(tope_de_la_caja(900.0, 52.0, 150.0), 150.0);
+        // Baja (400): como mucho el 30 %, 120.
+        assert!((tope_de_la_caja(400.0, 52.0, 150.0) - 120.0).abs() < 0.01);
+        // Caso negativo: muy baja, nunca menos de un renglon.
+        assert_eq!(tope_de_la_caja(100.0, 52.0, 150.0), 52.0);
+        assert_eq!(tope_de_la_caja(0.0, 52.0, 40.0), 52.0, "sin medidas");
+    }
 
     #[test]
     fn el_modo_va_y_vuelve_por_su_palabra_y_se_recuerda() {

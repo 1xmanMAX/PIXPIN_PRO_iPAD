@@ -59,6 +59,9 @@ use crate::texto::Textos;
 use pindesk_ui::lista_de_marcos as lm;
 use pindesk_ui::listas_del_visor::{self, Lista};
 
+/// El visor pintado sin ventana, para las capturas de la Store.
+pub mod muestra;
+
 /// De que ventana es un evento.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum De {

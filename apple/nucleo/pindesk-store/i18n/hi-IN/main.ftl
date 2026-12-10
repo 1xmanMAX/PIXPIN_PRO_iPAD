@@ -2641,6 +2641,10 @@ captura2-comentario = टिप्पणी जोड़ें (वैकल्�
 captura2-enviar = भेजें
 captura2-sin-proyectos = कोई प्रोजेक्ट मेल नहीं खाता
 captura2-enviada = कैप्चर “{ $proyecto }” में भेजा गया।
+captura2-clase-si = कक्षा में · { $minuto }
+captura2-clase-no = कक्षा में नहीं
+captura2-a-la-clase = स्क्रीनशॉट कक्षा में जोड़ा गया (मिनट { $minuto })
+captura2-a-la-clase-movil = स्क्रीनशॉट { $movil } की रिकॉर्डिंग को भेजा गया (मिनट { $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4902,6 +4906,37 @@ fecha-mes-9 = सित॰
 fecha-mes-10 = अक्टू॰
 fecha-mes-11 = नव॰
 fecha-mes-12 = दिस॰
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = रिमाइंडर लगाएँ
+sel-titulo-llamada = कॉल शेड्यूल करें
+sel-titulo-hora = समय चुनें
+sel-titulo-dia = दिन चुनें
+sel-rueda-dia = दिन
+sel-rueda-am-pm = AM या PM
+sel-repetir = दोहराएँ: { $repeticion }
+sel-rep-nunca = कभी नहीं
+sel-rep-diario = रोज़
+sel-rep-laborables = कार्यदिवस
+sel-rep-semanal = हर हफ़्ते
+sel-rep-mensual = हर महीने
+sel-rep-anual = हर साल
+sel-cuando-dia-hora = { $dia } को { $hora } बजे
+sel-cuando-hoy-hora = आज { $hora } बजे
+sel-cuando-manana-hora = कल { $hora } बजे
+sel-cuando-dia = { $dia } को
+sel-cuando-hoy = आज
+sel-cuando-manana = कल
+sel-cuando-hora = { $hora } बजे
+sel-boton-recordar = { $cuando } याद दिलाएँ
+sel-boton-llamar = { $cuando } कॉल करें
+sel-boton-poner = { $cuando } सेट करें
+sel-fecha-corta = { $numero } { $mes }
+sel-am = am
+sel-pm = pm
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 12
+sel-pista-teclado = ↑ ↓ घुमाएँ · Tab पहिया बदलें · Enter स्वीकार करें · Esc रद्द करें
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = एक समूह की सूची
 widget-lista-nada = इस सूची में कुछ बाकी नहीं
@@ -5392,6 +5427,15 @@ galeria-copiar-texto = टेक्स्ट कॉपी करें
 galeria-texto-copiado = टेक्स्ट कॉपी हो गया
 galeria-sin-texto = इस स्क्रीनशॉट का टेक्स्ट अभी पढ़ा नहीं गया है
 galeria-abrir-visor = Windows व्यूअर में खोलें
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = पूर्ण स्क्रीन में देखें
+galeria-visor-posicion = { $total } में से { $n }
+galeria-pantalla-completa = पूर्ण स्क्रीन (F11)
+galeria-visor-no-se-pudo = यह कैप्चर नहीं खुल सका
+galeria-visor-video = वीडियो चलाएँ
+galeria-visor-anterior = पिछला
+galeria-visor-siguiente = अगला
+galeria-visor-volver = गैलरी पर लौटें (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = उदाहरण
@@ -5444,6 +5488,22 @@ rec-manana-a-las = कल { $hora }
 rec-listo = मैं आपको कॉल करूँगा: { $cuando }
 rec-descartada = रिकॉर्डिंग हटा दी गई
 rec-no-se-guardo = रिमाइंडर सहेजा नहीं जा सका
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = निर्धारित ({ $n })
+prog-pista = निर्धारित: जो कुछ भी बजेगा
+prog-vencidas = समय निकल गया
+prog-vencida-cuando = { $numero } { $mes } · { $hora }
+prog-ninguna = कुछ भी निर्धारित नहीं। किसी कार्य को उसके मेनू (राइट-क्लिक) से या भेजें पर राइट-क्लिक करके समय दें।
+prog-otros = रिमाइंडर वाले वॉइस नोट और संदेश
+prog-abrir = कार्य को उसके कार्ड में खोलें
+prog-cambiar-hora = समय बदलें…
+prog-quitar-aviso = रिमाइंडर हटाएँ
+tareas-enviar-pista = भेजें (Enter)। राइट-क्लिक या Shift+Enter: रिमाइंडर या कॉल के साथ
+tareas-enviar-como-recordatorio = रिमाइंडर के रूप में भेजें
+tareas-enviar-recordatorio = रिमाइंडर (सूचना)
+tareas-enviar-llamada = कॉल
+tareas-enviar-vacio = पहले कार्य लिखें
+tareas-padre-quitar = उप-कार्य जोड़ना बंद करें (Esc)
 timeline-modo-microfono-pista = बोलने के लिए दबाए रखें (या स्पेस बार)
 timeline-modo-camara-pista = क्लिक: फ़ोटो · दबाए रखें: वीडियो (या स्पेस बार)
 timeline-modo-suelta = सहेजने के लिए छोड़ें · बाहर छोड़ें या Esc से रद्द
@@ -5527,3 +5587,70 @@ ent-ahora-no = अभी नहीं
 ajustes-cerrar = बंद करें
 info-abrir = खोलें
 chat-leccion-nueva = नया सबक
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ चिह्नित करें
+clase-marcado = ★ { $minuto } पर पल चिह्नित
+clase-silenciar = मौन
+clase-silenciado = मौन है
+clase-silenciado-aviso = समाप्त होने तक PinDesk की सूचनाएँ बिना आवाज़ (Windows का «परेशान न करें» सेटिंग्स › सिस्टम › सूचनाएँ में है)
+clase-silencio-quitado = PinDesk की सूचनाएँ फिर से आवाज़ के साथ
+clase-fase-lista = रिकॉर्ड करने को तैयार
+clase-fase-grabando = रिकॉर्ड हो रहा है
+clase-fase-pausa = रुका हुआ
+clase-fase-guardando = सहेजा जा रहा है…
+clase-fase-guardada = सहेजा गया
+bandeja-menu-clase-ver = ● रिकॉर्ड हो रहा है: पट्टी दिखाएँ
+bandeja-menu-clase-marcar = ★ यह पल चिह्नित करें
+bandeja-menu-clase-terminar = रिकॉर्डिंग समाप्त करें और सहेजें
+asistente-barra-lateral = सहायक की साइड पट्टी
+ajchat-buscar-en-todo = सभी सेटिंग्स में “{ $texto }” खोजें
+ajchat-sin-sesion = अपने फ़ोन से सिंक करने और अपना प्लान इस्तेमाल करने के लिए साइन इन करें।
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = PinDesk क्यों बंद हुआ
+cierre-intro = पिछली बार PinDesk अचानक बंद हो गया। इसका कारण यह था:
+cierre-causa-grafica = ग्राफ़िक्स कार्ड ड्राइवर विफल हुआ ({ $modulo })। AMD, NVIDIA या Intel की वेबसाइट से ड्राइवर अपडेट करें।
+cierre-causa-motor-web = वेब इंजन विफल हुआ (WebView2, { $modulo })। Microsoft Edge WebView2 अपडेट करने से आम तौर पर ठीक हो जाता है।
+cierre-causa-sonido = Windows की ध्वनि विफल हुई ({ $modulo })। यह ऑडियो ड्राइवर या डिस्कनेक्ट हुआ कोई डिवाइस हो सकता है।
+cierre-causa-teclado = Windows का कीबोर्ड या इनपुट तरीका विफल हुआ ({ $modulo })।
+cierre-causa-explorador = फ़ाइलें खोलते या सहेजते समय File Explorer का एक एक्सटेंशन विफल हुआ ({ $modulo })।
+cierre-causa-memoria-danada = मेमोरी खराब हुई: किसी चीज़ ने गलत जगह लिखा और सुरक्षा के लिए Windows ने PinDesk बंद कर दिया।
+cierre-causa-seguridad = सुरक्षा रोक: गंभीर आंतरिक त्रुटि के बाद PinDesk ने खुद को रोक दिया।
+cierre-causa-acceso-memoria = अमान्य मेमोरी एक्सेस ({ $modulo })।
+cierre-causa-pila = स्टैक ओवरफ़्लो: कोई काम बहुत गहराई तक नेस्ट हो गया।
+cierre-causa-sin-memoria = मेमोरी खत्म: कंप्यूटर की खाली मेमोरी खत्म हो गई।
+cierre-causa-excepcion = एक लाइब्रेरी ने ऐसी त्रुटि दी जिसे किसी ने नहीं संभाला ({ $modulo })।
+cierre-causa-no-respondia = जवाब न देने के कारण Windows ने इसे बंद कर दिया।
+cierre-causa-colgado = PinDesk अटक गया (जवाब देना बंद कर दिया) और ठीक हुए बिना बंद हो गया।
+cierre-causa-captura-colgada = कैप्चर सबसे ऊपर अटक गया और PC इस्तेमाल नहीं हो पा रहा था, इसलिए PinDesk ने खुद को बंद कर दिया।
+cierre-causa-panico = PinDesk की एक आंतरिक त्रुटि ने इसे रोक दिया।
+cierre-causa-pindesk = PinDesk के भीतर की एक खराबी ने इसे बंद कर दिया।
+cierre-causa-otra = एक घटक विफल हुआ: { $modulo }।
+cierre-haciendo = यह कर रहा था: { $paso }
+cierre-tecnico = तकनीकी जानकारी
+cierre-dato-modulo = मॉड्यूल
+cierre-dato-codigo = कोड
+cierre-dato-desplazamiento = ऑफ़सेट
+cierre-dato-motivo = कारण
+cierre-dato-version = PinDesk संस्करण
+cierre-dato-cuando = कब
+cierre-dato-volcado = डंप
+cierre-copiar = कॉपी करें
+cierre-abrir-carpeta = फ़ोल्डर खोलें
+cierre-cerrar = बंद करें
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = इस सूची में ले जाने के लिए कार्य यहाँ छोड़ें
+tareas6-recordar = याद दिलाएँ…
+tareas6-otra-hora = दूसरा समय…
+tareas6-llamarme = मुझे कॉल करें…
+tareas6-nivel = सूचना का स्तर…
+tareas6-no-recordar = याद न दिलाएँ
+tareas6-chapa-1 = 🔔 कार्ड · { $cuando }
+tareas6-chapa-2 = 📞 { $cuando } कॉल करेगा
+tareas6-chapa-3 = 🪜 चरणबद्ध · { $cuando }
+tareas6-buscar = खोजें… (“आज”, “कल”)
+tareas6-hora-hoy = आज { $hora }
+tareas6-hora-ayer = बीता कल { $hora }
+tareas6-hora-dia = { $numero } { $mes } { $hora }
+tareas6-hora-dia-anio = { $numero } { $mes } { $anio } { $hora }

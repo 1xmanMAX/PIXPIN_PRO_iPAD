@@ -13,7 +13,9 @@
 //!   completa o maximizada la ventana ya ocupa su monitor
 //!   ([`tomar_rect_sugerido`]);
 //! - y, al tomarlo, que no vuelva al monitor de antes
-//!   ([`centro_en_su_monitor`]).
+//!   ([`centro_en_su_monitor`]);
+//! - y encoger las barras de los visores en una pantalla baja
+//!   ([`compacidad`]).
 
 use crate::monitores::{DisposicionMonitores, Monitor};
 use crate::punto::Punto;
@@ -140,9 +142,89 @@ pub fn centro_en_su_monitor(r: Rect, monitor: Rect) -> Rect {
     }
 }
 
+/// Por encima de este alto de pantalla (pixeles logicos) las barras de los
+/// visores van a su tamano de siempre ([`compacidad`]).
+pub const ALTO_HOLGADO: f32 = 880.0;
+/// Por debajo de este alto, lo mas compactas que se dejan ([`COMPACIDAD_MIN`]).
+pub const ALTO_JUSTO: f32 = 720.0;
+/// Lo mas que se encogen: los botones de 40 se quedan en 28 logicos, aun
+/// comodos de pulsar (mas de 24).
+pub const COMPACIDAD_MIN: f32 = 0.7;
+
+/// **Cuanto se encogen las barras de los visores en una pantalla baja**
+/// (8-dic-2026, el dueno: en un 14" Full HD al 125-150 % «los controles de
+/// la barra superior del visualizador rapido son muy grandes» y «la barra
+/// lateral tambien se ve un poco grande»; en su 3K al 200 % se ven bien).
+///
+/// Las barras miden lo mismo en pixeles logicos en las dos pantallas, pero
+/// la Full HD al 150 % solo tiene 720 de alto logico (1080 / 1,5) y el 3K
+/// 900 (1800 / 2): alli se comen mucha mas parte. Se mira el **alto del
+/// monitor en pixeles logicos** (`alto_px` fisicos entre la escala): desde
+/// [`ALTO_HOLGADO`] para arriba, 1 (el 3K no cambia); de ahi baja en linea
+/// recta hasta [`COMPACIDAD_MIN`] en [`ALTO_JUSTO`] o menos. Es un factor
+/// sobre la escala de Windows: solo para las barras (la de arriba y el
+/// riel), no para lo que se lee.
+pub fn compacidad(alto_px: u32, escala_por_cien: u32) -> f32 {
+    if alto_px == 0 {
+        return 1.0;
+    }
+    let alto = alto_px as f32 / factor(escala_por_cien);
+    let t = ((alto - ALTO_JUSTO) / (ALTO_HOLGADO - ALTO_JUSTO)).clamp(0.0, 1.0);
+    COMPACIDAD_MIN + (1.0 - COMPACIDAD_MIN) * t
+}
+
+/// La escala (por cien) de las barras: la de Windows por la [`compacidad`]
+/// (150 % y 0,7 -> 105). Al menos 1.
+pub fn por_cien_compacto(escala_por_cien: u32, compacidad: f32) -> u32 {
+    ((escala_por_cien as f32 * compacidad.clamp(COMPACIDAD_MIN, 1.0)).round() as u32).max(1)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_3k_al_200_no_cambia_y_el_full_hd_encoge() {
+        // 3K de 14" (2880x1800) al 200 %: 900 logicos de alto.
+        assert_eq!(compacidad(1800, 200), 1.0);
+        // 27" 2560x1440 al 100 %, y un 4K al 150 %: holgados.
+        assert_eq!(compacidad(1440, 100), 1.0);
+        assert_eq!(compacidad(2160, 150), 1.0);
+        // Full HD al 150 %: 720 logicos, lo mas compacto.
+        assert!((compacidad(1080, 150) - 0.7).abs() < 1e-4);
+        // Full HD al 125 %: 864 logicos, apenas.
+        let c = compacidad(1080, 125);
+        assert!((c - 0.97).abs() < 1e-3, "{c}");
+        // Full HD al 175 %: por debajo del minimo, se queda en el minimo.
+        assert!((compacidad(1080, 175) - COMPACIDAD_MIN).abs() < 1e-4);
+        // A medio camino (800 logicos), a medio camino.
+        assert!((compacidad(800, 100) - 0.85).abs() < 1e-4);
+        // Sin monitor, como siempre.
+        assert_eq!(compacidad(0, 150), 1.0);
+    }
+
+    #[test]
+    fn la_compacidad_nunca_sube_al_crecer_la_escala() {
+        let mut antes = 2.0;
+        for por_cien in (100..=300).step_by(25) {
+            let c = compacidad(1080, por_cien);
+            assert!((COMPACIDAD_MIN..=1.0).contains(&c));
+            assert!(c <= antes);
+            antes = c;
+        }
+    }
+
+    #[test]
+    fn la_escala_de_las_barras_multiplica_la_de_windows() {
+        assert_eq!(por_cien_compacto(150, 0.7), 105);
+        assert_eq!(por_cien_compacto(200, 1.0), 200);
+        assert_eq!(por_cien_compacto(125, 0.97), 121);
+        // Fuera de rango, se acota.
+        assert_eq!(por_cien_compacto(100, 0.1), 70);
+        assert_eq!(por_cien_compacto(100, 3.0), 100);
+        // Los botones de 40 siguen por encima de 24 logicos.
+        const { assert!(40.0 * COMPACIDAD_MIN >= 24.0) };
+    }
 
     #[test]
     fn el_rectangulo_sugerido_no_vuelve_al_monitor_de_antes() {

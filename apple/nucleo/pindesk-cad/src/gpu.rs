@@ -626,6 +626,71 @@ impl Gpu {
         (self.ancho, self.alto)
     }
 
+    /// **Lo ultimo pintado, en RGBA** (ancho, alto, pixeles), leido del
+    /// destino antes de la ventana: para las muestras de las capturas, con
+    /// la ventana de [`Gpu::para_medir`] sin ensenar nunca.
+    pub fn leer_destino(&self) -> windows::core::Result<(u32, u32, Vec<u8>)> {
+        let fallo = || windows::core::Error::from(windows::Win32::Foundation::E_FAIL);
+        let (tex, _) = self.destino.clone().ok_or_else(fallo)?;
+        let (w, h) = (self.ancho, self.alto);
+        let desc = |uso, cpu| D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: uso,
+            CPUAccessFlags: cpu,
+            ..Default::default()
+        };
+        // SAFETY: recursos de este dispositivo y de este hilo; el mapeo se
+        // lee dentro de su alto x paso y se suelta antes de salir.
+        unsafe {
+            let fuente = if self.muestras > 1 {
+                let mut r = None;
+                self.dispositivo.CreateTexture2D(
+                    &desc(D3D11_USAGE_DEFAULT, 0),
+                    None,
+                    Some(&mut r),
+                )?;
+                let r = r.ok_or_else(fallo)?;
+                self.contexto
+                    .ResolveSubresource(&r, 0, &tex, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
+                r
+            } else {
+                tex
+            };
+            let mut s = None;
+            self.dispositivo.CreateTexture2D(
+                &desc(D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ.0 as u32),
+                None,
+                Some(&mut s),
+            )?;
+            let s = s.ok_or_else(fallo)?;
+            self.contexto.CopyResource(&s, &fuente);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            self.contexto.Map(&s, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let mut px = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h as usize {
+                let fila = std::slice::from_raw_parts(
+                    (m.pData as *const u8).add(y * m.RowPitch as usize),
+                    w as usize * 4,
+                );
+                px.extend_from_slice(fila);
+            }
+            self.contexto.Unmap(&s, 0);
+            for c in px.chunks_exact_mut(4) {
+                c.swap(0, 2);
+                c[3] = 255;
+            }
+            Ok((w, h, px))
+        }
+    }
+
     /// **Para medir fotogramas sin abrir nada** (pruebas de rendimiento de
     /// quien pinta encima, como lo anotado): la misma tarjeta sobre una
     /// ventana propia que nunca se muestra (no sale en el escritorio ni

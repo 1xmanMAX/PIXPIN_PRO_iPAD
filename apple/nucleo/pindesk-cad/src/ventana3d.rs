@@ -41,6 +41,8 @@
 //!   panel tactil, en el acto y con menos ganancia (`pindesk_geom::zoom3d`).
 
 mod arbol;
+/// El visor pintado sin ventana, para las capturas de la Store.
+pub mod muestra;
 mod paseo;
 
 pub use paseo::TextosPaseo;
@@ -872,6 +874,48 @@ fn disco(c: &mut Constructor, centro: [f64; 2], r: f64, color: u32) {
     c.triangulos(&t, color, Some(CAPA_ENCIMA));
 }
 
+/// **Lo que el sombreador sabe de la vista** del modelo: la camara, la luz
+/// (de arriba y algo de lado, la sigue), la caja de seccion, lo elegido y lo
+/// aislado. `e`: la escala de la pantalla (el radio de los puntos).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn vista_3d(
+    cam: &Orbita,
+    (w, h): (u32, u32),
+    radio: f64,
+    elegido: Option<u32>,
+    seccion: Option<[f32; 6]>,
+    aislado: Option<u32>,
+    claro: bool,
+    e: f64,
+) -> Vista3d {
+    let (r, u, f) = cam.ejes();
+    let luz = unit(suma(suma(por(f, -0.5), por(u, 0.75)), por(r, 0.35)));
+    let ojo = cam.ojo();
+    Vista3d {
+        mvp: cam.matriz(w, h, radio),
+        luz: [luz[0] as f32, luz[1] as f32, luz[2] as f32, 0.0],
+        ojo: [ojo[0] as f32, ojo[1] as f32, ojo[2] as f32, 1.0],
+        corte: [
+            if seccion.is_some() { 1.0 } else { 0.0 },
+            0.0,
+            (4.5 * e) as f32,
+            0.0,
+        ],
+        sec_min: seccion.map_or([0.0; 4], |c| [c[0], c[1], c[2], 0.0]),
+        sec_max: seccion.map_or([0.0; 4], |c| [c[3], c[4], c[5], 0.0]),
+        elegido: elegido.map_or(0, |e| e + 1),
+        claro: if claro { 1.0 } else { 0.0 },
+        pantalla: [w as f32, h as f32],
+        aislado: aislado.map_or(0, |e| e + 1),
+        // Las aristas apretadas se atenuan (o se quitan en gama baja).
+        arista: [
+            crate::gpu3d::pixeles_a_distancia_uno(FOV, h),
+            crate::gpu3d::piso_de_aristas(crate::calidad::gama()),
+            1.0,
+        ],
+    }
+}
+
 struct Encima<'a> {
     /// Lo elegido, ya dicho: «Muro · nombre · 1ER PISO · 3.82 m³ · 21.80 m²».
     elegido: Option<String>,
@@ -1621,32 +1665,16 @@ pub fn ver_con_barra(
                  seccion: Option<[f32; 6]>,
                  aislado: Option<u32>,
                  claro: bool| {
-        let (r, u, f) = cam.ejes();
-        let luz = unit(suma(suma(por(f, -0.5), por(u, 0.75)), por(r, 0.35)));
-        let ojo = cam.ojo();
-        Vista3d {
-            mvp: cam.matriz(w, h, radio),
-            luz: [luz[0] as f32, luz[1] as f32, luz[2] as f32, 0.0],
-            ojo: [ojo[0] as f32, ojo[1] as f32, ojo[2] as f32, 1.0],
-            corte: [
-                if seccion.is_some() { 1.0 } else { 0.0 },
-                0.0,
-                (4.5 * escala_del_corte.get()) as f32,
-                0.0,
-            ],
-            sec_min: seccion.map_or([0.0; 4], |c| [c[0], c[1], c[2], 0.0]),
-            sec_max: seccion.map_or([0.0; 4], |c| [c[3], c[4], c[5], 0.0]),
-            elegido: elegido.map_or(0, |e| e + 1),
-            claro: if claro { 1.0 } else { 0.0 },
-            pantalla: [w as f32, h as f32],
-            aislado: aislado.map_or(0, |e| e + 1),
-            // Las aristas apretadas se atenuan (o se quitan en gama baja).
-            arista: [
-                crate::gpu3d::pixeles_a_distancia_uno(FOV, h),
-                crate::gpu3d::piso_de_aristas(crate::calidad::gama()),
-                1.0,
-            ],
-        }
+        vista_3d(
+            cam,
+            (w, h),
+            radio,
+            elegido,
+            seccion,
+            aislado,
+            claro,
+            escala_del_corte.get(),
+        )
     };
     // Lo que pasa al pintar (fps, dibujos, trozos quitados), al registro.
     // Con el intervalo del gesto (sin las pausas del raton) y su hueco de

@@ -2616,6 +2616,10 @@ captura2-comentario = 댓글 추가(선택 사항)
 captura2-enviar = 보내기
 captura2-sin-proyectos = 일치하는 프로젝트가 없습니다
 captura2-enviada = 캡처를 “{ $proyecto }”(으)로 보냈습니다.
+captura2-clase-si = 수업에 추가 · { $minuto }
+captura2-clase-no = 수업에 추가 안 함
+captura2-a-la-clase = 스크린샷을 수업에 추가했습니다 ({ $minuto })
+captura2-a-la-clase-movil = 스크린샷을 { $movil }의 녹화로 보냈습니다 ({ $minuto })
 ## v2-bandeja
 # The tray panel (left click on the icon). The right-click menu keeps its
 # usual keys.
@@ -4843,6 +4847,37 @@ fecha-mes-9 = 9월
 fecha-mes-10 = 10월
 fecha-mes-11 = 11월
 fecha-mes-12 = 12월
+
+## El selector de fecha y hora de ruedas (Android 0.279, ui/fecha/SelectorDeFechaHora, 8-dic-2026).
+sel-titulo-recordatorio = 알림 설정
+sel-titulo-llamada = 통화 예약
+sel-titulo-hora = 시간 선택
+sel-titulo-dia = 날짜 선택
+sel-rueda-dia = 날짜
+sel-rueda-am-pm = 오전/오후
+sel-repetir = 반복: { $repeticion }
+sel-rep-nunca = 안 함
+sel-rep-diario = 매일
+sel-rep-laborables = 평일
+sel-rep-semanal = 매주
+sel-rep-mensual = 매월
+sel-rep-anual = 매년
+sel-cuando-dia-hora = { $dia } { $hora }
+sel-cuando-hoy-hora = 오늘 { $hora }
+sel-cuando-manana-hora = 내일 { $hora }
+sel-cuando-dia = { $dia }
+sel-cuando-hoy = 오늘
+sel-cuando-manana = 내일
+sel-cuando-hora = { $hora }
+sel-boton-recordar = { $cuando }에 알림
+sel-boton-llamar = { $cuando }에 전화
+sel-boton-poner = { $cuando }(으)로 설정
+sel-fecha-corta = { $mes } { $numero }일
+sel-am = 오전
+sel-pm = 오후
+# 24 o 12: el reloj de las ruedas en este idioma.
+sel-reloj = 24
+sel-pista-teclado = ↑ ↓ 돌리기 · Tab 바퀴 전환 · Enter 확인 · Esc 취소
 ## Los widgets de Android en el PC: pines «Lista de un grupo», «Hoy» y «Próxima clase» (Android 0.242).
 widget-lista-nombre = 그룹 목록
 widget-lista-nada = 이 목록에 남은 일이 없습니다
@@ -5333,6 +5368,15 @@ galeria-copiar-texto = 텍스트 복사
 galeria-texto-copiado = 텍스트를 복사했습니다
 galeria-sin-texto = 이 스크린샷의 텍스트를 아직 읽지 않았습니다
 galeria-abrir-visor = Windows 뷰어로 열기
+# El visor de la galeria a pantalla completa (8-dic-2026)
+galeria-ver = 전체 화면으로 보기
+galeria-visor-posicion = { $n } / { $total }
+galeria-pantalla-completa = 전체 화면 (F11)
+galeria-visor-no-se-pudo = 이 캡처를 열 수 없습니다
+galeria-visor-video = 동영상 재생
+galeria-visor-anterior = 이전
+galeria-visor-siguiente = 다음
+galeria-visor-volver = 갤러리로 돌아가기 (Esc)
 
 # El chat «Ejemplos» del primer arranque y la galeria de piezas (Android 0.278).
 ejemplos-chat = 예시
@@ -5385,6 +5429,22 @@ rec-manana-a-las = 내일 { $hora }
 rec-listo = 전화드릴게요: { $cuando }
 rec-descartada = 녹음을 버렸습니다
 rec-no-se-guardo = 알림을 저장하지 못했습니다
+## Tareas: Programadas, enviar con aviso y la tarea elegida como padre (Android 8-dic-2026).
+prog-titulo = 예정됨 ({ $n })
+prog-pista = 예정됨: 울릴 모든 것
+prog-vencidas = 기한 지남
+prog-vencida-cuando = { $mes } { $numero }일 · { $hora }
+prog-ninguna = 예정된 것이 없습니다. 작업 메뉴(오른쪽 클릭)나 보내기 버튼 오른쪽 클릭으로 시간을 정하세요.
+prog-otros = 알림이 있는 음성 메모와 메시지
+prog-abrir = 카드에서 작업 열기
+prog-cambiar-hora = 시간 바꾸기…
+prog-quitar-aviso = 알림 없애기
+tareas-enviar-pista = 보내기(Enter). 오른쪽 클릭 또는 Shift+Enter: 알림이나 전화로
+tareas-enviar-como-recordatorio = 알림으로 보내기
+tareas-enviar-recordatorio = 알림(통지)
+tareas-enviar-llamada = 전화
+tareas-enviar-vacio = 먼저 작업을 입력하세요
+tareas-padre-quitar = 하위 작업 추가 그만두기(Esc)
 timeline-modo-microfono-pista = 길게 눌러 말하기 (또는 스페이스 바)
 timeline-modo-camara-pista = 클릭: 사진 · 길게 누르기: 동영상 (또는 스페이스 바)
 timeline-modo-suelta = 놓으면 기록 · 버튼 밖에서 놓거나 Esc로 취소
@@ -5468,3 +5528,70 @@ ent-ahora-no = 나중에
 ajustes-cerrar = 닫기
 info-abrir = 열기
 chat-leccion-nueva = 새 교훈
+# Grabar reunión de un vistazo y la barra lateral del asistente (Android 0.279)
+clase-marcar = ★ 표시
+clase-marcado = ★ { $minuto }에 표시함
+clase-silenciar = 무음
+clase-silenciado = 무음 설정됨
+clase-silenciado-aviso = 끝날 때까지 PinDesk 알림 소리 끔 (Windows의 「방해 금지」는 설정 › 시스템 › 알림)
+clase-silencio-quitado = PinDesk 알림 소리 다시 켬
+clase-fase-lista = 녹음 준비됨
+clase-fase-grabando = 녹음 중
+clase-fase-pausa = 일시 정지
+clase-fase-guardando = 저장 중…
+clase-fase-guardada = 저장됨
+bandeja-menu-clase-ver = ● 녹음 중: 막대 보기
+bandeja-menu-clase-marcar = ★ 이 순간 표시
+bandeja-menu-clase-terminar = 녹음 끝내고 저장
+asistente-barra-lateral = 어시스턴트 사이드바
+ajchat-buscar-en-todo = 모든 설정에서 “{ $texto }” 검색
+ajchat-sin-sesion = 로그인하면 휴대폰과 동기화하고 요금제를 사용할 수 있습니다.
+
+## Por que se cerro PinDesk (9-dic-2026)
+cierre-titulo = PinDesk가 종료된 이유
+cierre-intro = 지난번에 PinDesk가 갑자기 종료되었습니다. 원인은 다음과 같습니다:
+cierre-causa-grafica = 그래픽 카드 드라이버에 오류가 발생했습니다({ $modulo }). AMD, NVIDIA 또는 Intel 웹사이트에서 드라이버를 업데이트하세요.
+cierre-causa-motor-web = 웹 엔진에 오류가 발생했습니다(WebView2, { $modulo }). Microsoft Edge WebView2를 업데이트하면 대개 해결됩니다.
+cierre-causa-sonido = Windows 사운드에 오류가 발생했습니다({ $modulo }). 오디오 드라이버나 연결이 끊긴 장치 때문일 수 있습니다.
+cierre-causa-teclado = Windows 키보드 또는 입력 방법에 오류가 발생했습니다({ $modulo }).
+cierre-causa-explorador = 파일을 열거나 저장하는 중 탐색기 확장 프로그램에 오류가 발생했습니다({ $modulo }).
+cierre-causa-memoria-danada = 메모리 손상: 무언가가 잘못된 곳에 기록되어 Windows가 보호를 위해 PinDesk를 종료했습니다.
+cierre-causa-seguridad = 보안 중지: 심각한 내부 오류로 PinDesk가 스스로 중지되었습니다.
+cierre-causa-acceso-memoria = 잘못된 메모리 접근({ $modulo }).
+cierre-causa-pila = 스택 오버플로: 작업이 너무 깊게 중첩되었습니다.
+cierre-causa-sin-memoria = 메모리 부족: 컴퓨터의 여유 메모리가 바닥났습니다.
+cierre-causa-excepcion = 라이브러리에서 처리되지 않은 오류가 발생했습니다({ $modulo }).
+cierre-causa-no-respondia = 응답하지 않아 Windows가 종료했습니다.
+cierre-causa-colgado = PinDesk가 멈춘 뒤(응답 없음) 회복하지 못하고 종료되었습니다.
+cierre-causa-captura-colgada = 캡처가 모든 창 위에서 멈춰 PC를 쓸 수 없게 되어 PinDesk가 스스로 종료했습니다.
+cierre-causa-panico = PinDesk 내부 오류로 중지되었습니다.
+cierre-causa-pindesk = PinDesk 내부의 결함으로 종료되었습니다.
+cierre-causa-otra = 구성 요소에 오류가 발생했습니다: { $modulo }.
+cierre-haciendo = 하던 작업: { $paso }
+cierre-tecnico = 기술 정보
+cierre-dato-modulo = 모듈
+cierre-dato-codigo = 코드
+cierre-dato-desplazamiento = 오프셋
+cierre-dato-motivo = 이유
+cierre-dato-version = PinDesk 버전
+cierre-dato-cuando = 시각
+cierre-dato-volcado = 덤프
+cierre-copiar = 복사
+cierre-abrir-carpeta = 폴더 열기
+cierre-cerrar = 닫기
+
+# Tareas como en Android 0.279 (9-dic-2026): la tarjeta, su menu y la lupa.
+tareas6-suelta-aqui = 작업을 여기에 놓으면 이 목록으로 옮겨집니다
+tareas6-recordar = 알림…
+tareas6-otra-hora = 다른 시간…
+tareas6-llamarme = 전화해 줘…
+tareas6-nivel = 알림 단계…
+tareas6-no-recordar = 알리지 않음
+tareas6-chapa-1 = 🔔 카드 · { $cuando }
+tareas6-chapa-2 = 📞 { $cuando }에 전화합니다
+tareas6-chapa-3 = 🪜 단계별 · { $cuando }
+tareas6-buscar = 검색…('오늘', '어제')
+tareas6-hora-hoy = 오늘 { $hora }
+tareas6-hora-ayer = 어제 { $hora }
+tareas6-hora-dia = { $mes } { $numero }일 { $hora }
+tareas6-hora-dia-anio = { $anio }년 { $mes } { $numero }일 { $hora }
