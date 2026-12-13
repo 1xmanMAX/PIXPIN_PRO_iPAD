@@ -1,0 +1,33 @@
+[package]
+name = "pindesk-office-antiguos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **Los formatos de oficina antiguos y alternativos** (Android cc31babd..c19b0eb7,
+# 13-dic-2026): Word 97-2003 y 6/95, RTF, OpenDocument texto, presentacion y
+# hoja, PowerPoint 97-2003 y Excel binario, leidos con lectores propios y
+# escritos como copia .docx/.pptx/.xlsx para los visores de siempre. Portable,
+# sin Windows: ver PROCEDENCIA.md.
+
+[dependencies]
+# El contenedor compuesto (CFB/OLE2) de los .doc/.ppt/.xls y el lector de XML
+# de tiron de las hojas: los de `pindesk-hojas`, que ya los tiene probados.
+pindesk-hojas = { path = "../pindesk-hojas" }
+# El lector de XML en arbol (sin entidades externas) para el OpenDocument de
+# texto y presentacion.
+pindesk-docs = { path = "../pindesk-docs" }
+# Leer los ZIP (.odt, .xlsb) y escribir las copias: la misma version y los
+# mismos metodos que el resto del arbol.
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+# Los metarchivos comprimidos de Office Art (EMF/WMF con zlib).
+flate2 = { version = "1.1", features = ["zlib-rs"] }
+# Las imagenes en base64 de los OpenDocument planos (.fodt, .fodp).
+base64 = "0.22"
+# Las paginas de codigos de un RTF (\ansicpg): ya en el arbol.
+encoding_rs = "0.8"
+
+[dev-dependencies]
+# Las copias se comprueban con los visores de verdad: Word, PowerPoint y hojas.
+pindesk-office = { path = "../pindesk-office" }

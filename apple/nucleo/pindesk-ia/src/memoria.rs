@@ -149,9 +149,7 @@ impl Almacen for EnCarpeta {
             std::fs::create_dir_all(dir)?;
         }
         // Escritura atomica: la sincronizacion no se lleva medio fichero.
-        let tmp = ruta.with_extension("md.tmp");
-        std::fs::write(&tmp, texto)?;
-        std::fs::rename(&tmp, &ruta)
+        pindesk_sistema::duradero::escribir(&ruta, texto.as_bytes())
     }
 
     fn borrar(&self, rel: &str) -> std::io::Result<()> {

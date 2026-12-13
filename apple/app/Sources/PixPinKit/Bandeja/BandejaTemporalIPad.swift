@@ -29,6 +29,9 @@ final class BandejaTemporal: ObservableObject {
     @Published var aviso: String?
     /// La hoja a la vista (la pone ⌃⌥B o el menu «⋯»).
     @Published var abierta = false
+    /// Seleccionando (Windows 0.25.22): tocar marca en vez de abrir.
+    @Published var seleccionando = false
+    @Published var elegidos: Set<UInt64> = []
 
     private var nucleo: Nucleo? { CapturadorIPad.compartido.almacen?.nucleo }
 
@@ -91,9 +94,58 @@ final class BandejaTemporal: ObservableObject {
             guardar(datos: png, nombre: BandejaTemporal.nombre("btemp-nombre-imagen", ext: "png"))
         } else if let url = pb.url, url.isFileURL {
             guardar(ficheros: [url])
-        } else if let s = pb.string ?? pb.url?.absoluteString, let d = s.data(using: .utf8) {
-            guardar(datos: d, nombre: BandejaTemporal.nombre("btemp-nombre-texto", ext: "txt"))
+        } else if let s = pb.string ?? pb.url?.absoluteString,
+                  !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let nucleo {
+            // Un texto entra como en Windows: con sus primeras palabras.
+            Task {
+                _ = await Task.detached(priority: .utility) {
+                    try? nucleo.bandejaGuardarTexto(texto: s, origen: "copiado")
+                }.value
+                decir(Lengua.t("btemp-guardado"))
+                releer()
+            }
         }
+    }
+
+    /// «Limpiar» (Windows 0.25.22): lo pasado de los limites y las copias
+    /// que ya no estan.
+    func limpiar() {
+        let n = (try? nucleo?.bandejaLimpiar()) ?? 0
+        decir(Lengua.t("btemp-quitadas-n", ["n": Int(n)]))
+        releer()
+    }
+
+    func elegir(_ e: ElementoBandeja) {
+        if elegidos.contains(e.id) { elegidos.remove(e.id) } else { elegidos.insert(e.id) }
+    }
+
+    func terminarSeleccion() {
+        seleccionando = false
+        elegidos = []
+    }
+
+    private var losElegidos: [ElementoBandeja] { elementos.filter { elegidos.contains($0.id) } }
+
+    /// Copia los elegidos: una imagen sola, como imagen; varios, sus ficheros.
+    func copiarElegidos() {
+        let v = losElegidos
+        guard !v.isEmpty else { return }
+        if v.count == 1, v[0].rutas.count <= 1 {
+            copiar(v[0])
+        } else {
+            UIPasteboard.general.urls = v.flatMap(\.rutas).map { URL(fileURLWithPath: $0) }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            decir(Lengua.t("btemp-copiadas-n", ["n": v.count]))
+        }
+        terminarSeleccion()
+    }
+
+    func quitarElegidos() {
+        let v = losElegidos
+        for e in v { _ = try? nucleo?.bandejaQuitar(id: e.id) }
+        decir(Lengua.t("btemp-quitadas-n", ["n": v.count]))
+        terminarSeleccion()
+        releer()
     }
 
     func quitar(_ e: ElementoBandeja) {
@@ -118,7 +170,10 @@ final class BandejaTemporal: ObservableObject {
     func copiar(_ e: ElementoBandeja) {
         let url = URL(fileURLWithPath: e.ruta)
         let pb = UIPasteboard.general
-        if e.tipo == "imagen", let img = UIImage(contentsOfFile: e.ruta) {
+        if e.tipo == "grupo" {
+            // Una tanda de capturas: todas sus imagenes.
+            pb.images = e.rutas.compactMap { UIImage(contentsOfFile: $0) }
+        } else if e.tipo == "imagen", let img = UIImage(contentsOfFile: e.ruta) {
             pb.image = img
         } else if e.tipo == "texto", let s = try? String(contentsOf: url, encoding: .utf8) {
             pb.string = s
@@ -157,6 +212,8 @@ struct VistaBandejaTemporal: View {
     @State private var preguntandoVaciar = false
     @State private var eligiendo = false
     @State private var viendo: URL?
+    /// Lo que se hojea en Vista Rapida (un grupo, todas sus capturas).
+    @State private var hojeando: [URL] = []
 
     var body: some View {
         NavigationStack {
@@ -172,7 +229,10 @@ struct VistaBandejaTemporal: View {
                     List {
                         Section {
                             ForEach(bandeja.elementos, id: \.id) { e in
-                                FilaBandeja(e: e, bandeja: bandeja) { viendo = URL(fileURLWithPath: e.ruta) }
+                                FilaBandeja(e: e, bandeja: bandeja) {
+                                    hojeando = (e.rutas.isEmpty ? [e.ruta] : e.rutas).map { URL(fileURLWithPath: $0) }
+                                    viendo = hojeando.first
+                                }
                             }
                         } header: {
                             Text(Lengua.t("btemp-historial", ["n": bandeja.elementos.count]))
@@ -181,6 +241,19 @@ struct VistaBandejaTemporal: View {
                     .listStyle(.plain)
                 }
                 Divider()
+                if bandeja.seleccionando {
+                    // Lo de los elegidos, abajo (Windows 0.25.22).
+                    HStack {
+                        Button(Lengua.t("btemp-copiar-n", ["n": bandeja.elegidos.count])) { bandeja.copiarElegidos() }
+                            .disabled(bandeja.elegidos.isEmpty)
+                        Spacer()
+                        Button(Lengua.t("btemp-quitar-n", ["n": bandeja.elegidos.count]), role: .destructive) {
+                            bandeja.quitarElegidos()
+                        }
+                        .disabled(bandeja.elegidos.isEmpty)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                }
                 Text(bandeja.aviso ?? Lengua.t("btemp-pista"))
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -194,22 +267,11 @@ struct VistaBandejaTemporal: View {
                     Button(Lengua.t("pin-cerrar")) { cerrar() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button { bandeja.pegar() } label: {
-                            Label(Lengua.t("nota-md-pegar"), systemImage: "doc.on.clipboard")
-                        }
-                        Button { eligiendo = true } label: {
-                            Label(Lengua.t("btemp-guardar-aqui"), systemImage: "folder")
-                        }
-                        Divider()
-                        Button(role: .destructive) { preguntandoVaciar = true } label: {
-                            Label(Lengua.t("btemp-vaciar"), systemImage: "trash")
-                        }
-                        .disabled(bandeja.elementos.allSatisfy(\.fijado))
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+                    if bandeja.seleccionando {
+                        Button(Lengua.t("btemp-listo")) { bandeja.terminarSeleccion() }.bold()
+                    } else {
+                        menu
                     }
-                    .accessibilityLabel(Lengua.t("v2menus-mas"))
                 }
             }
         }
@@ -235,9 +297,37 @@ struct VistaBandejaTemporal: View {
                 dentro.forEach { $0.stopAccessingSecurityScopedResource() }
             }
         }
-        .quickLookPreview($viendo)
+        .quickLookPreview($viendo, in: hojeando)
         .presentationDetents([.medium, .large])
         .onAppear { bandeja.releer() }
+    }
+
+    /// «⋯»: pegar, de Archivos, seleccionar, limpiar y vaciar.
+    private var menu: some View {
+        Menu {
+            Button { bandeja.pegar() } label: {
+                Label(Lengua.t("nota-md-pegar"), systemImage: "doc.on.clipboard")
+            }
+            Button { eligiendo = true } label: {
+                Label(Lengua.t("btemp-guardar-aqui"), systemImage: "folder")
+            }
+            Divider()
+            Button { bandeja.seleccionando = true } label: {
+                Label(Lengua.t("btemp-seleccionar"), systemImage: "checkmark.circle")
+            }
+            .disabled(bandeja.elementos.isEmpty)
+            Button { bandeja.limpiar() } label: {
+                Label(Lengua.t("btemp-limpiar"), systemImage: "sparkles")
+            }
+            .disabled(bandeja.elementos.isEmpty)
+            Button(role: .destructive) { preguntandoVaciar = true } label: {
+                Label(Lengua.t("btemp-vaciar"), systemImage: "trash")
+            }
+            .disabled(bandeja.elementos.allSatisfy(\.fijado))
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel(Lengua.t("v2menus-mas"))
     }
 
     /// Imagenes (a PNG), textos (a .txt) y cualquier fichero (copiado antes
@@ -286,10 +376,16 @@ private struct FilaBandeja: View {
     let abrir: () -> Void
     @State private var miniatura: UIImage?
 
-    private var url: URL { URL(fileURLWithPath: e.ruta) }
+    /// La primera (de un grupo, su primera captura).
+    private var url: URL { URL(fileURLWithPath: e.rutas.first ?? e.ruta) }
 
     var body: some View {
         HStack(spacing: 10) {
+            if bandeja.seleccionando {
+                Image(systemName: elegido ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(elegido ? Color.accentColor : .secondary)
+            }
             Group {
                 if let miniatura {
                     Image(uiImage: miniatura).resizable().scaledToFill()
@@ -300,17 +396,27 @@ private struct FilaBandeja: View {
             .frame(width: 44, height: 44)
             .background(Color.primary.opacity(0.05))
             .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(alignment: .bottomTrailing) {
+                // Una tanda de capturas: cuantas (Windows 0.25.22).
+                if e.tipo == "grupo" {
+                    Text("\(e.rutas.count)")
+                        .font(.caption2.bold()).foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .background(Color.accentColor, in: Capsule())
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     if e.fijado { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange) }
-                    Text(e.nombre).lineLimit(1).truncationMode(.middle)
+                    Text(titulo).lineLimit(1).truncationMode(.middle)
                 }
                 Text(subtitulo).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: abrir)
+        .listRowBackground(elegido ? Color.accentColor.opacity(0.15) : nil)
+        .onTapGesture { if bandeja.seleccionando { bandeja.elegir(e) } else { abrir() } }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { bandeja.quitar(e) } label: {
@@ -340,9 +446,19 @@ private struct FilaBandeja: View {
         .task(id: e.id) { await cargarMiniatura() }
     }
 
+    private var elegido: Bool { bandeja.elegidos.contains(e.id) }
+
+    /// Un texto copiado ensena sus primeras palabras; un grupo, cuantas.
+    private var titulo: String {
+        if e.tipo == "grupo" { return Lengua.t("btemp-tanda-n", ["n": e.rutas.count]) }
+        if let x = e.extracto, !x.isEmpty { return x }
+        return e.nombre
+    }
+
     private var icono: String {
         switch e.tipo {
         case "imagen": "photo"
+        case "grupo": "photo.stack"
         case "texto": "doc.text"
         case "carpeta": "folder"
         case "video": "film"

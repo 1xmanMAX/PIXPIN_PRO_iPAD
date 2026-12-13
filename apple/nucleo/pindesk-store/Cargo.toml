@@ -9,6 +9,8 @@ license.workspace = true
 # Las palabras de fabrica de cada urgencia de las tareas (`[tareas]`).
 pindesk-frase = { path = "../pindesk-frase" }
 fluent-bundle = "0.16.0"
+# Los mensajes de las formulas de las colecciones (`textos_formulas`).
+pindesk-bases = { path = "../pindesk-bases" }
 pindesk-motor2d = { path = "../pindesk-motor2d" }
 # Atajos y entorno, portables: sin arrastrar Win32 (ver pindesk-sistema).
 pindesk-sistema = { path = "../pindesk-sistema" }

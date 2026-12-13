@@ -438,7 +438,9 @@ impl Paquete {
     /// estructuras; todo lo demas sale tal cual entro.
     pub fn guardar(&self, ruta: &Path) -> Result<(), ErrorProyecto> {
         let bytes = self.a_bytes()?;
-        std::fs::write(ruta, bytes).map_err(|e| ErrorProyecto::Io(e, ruta.display().to_string()))
+        // Entero o nada y bajado al disco: un corte no deja un paquete roto.
+        pindesk_sistema::duradero::escribir(ruta, &bytes)
+            .map_err(|e| ErrorProyecto::Io(e, ruta.display().to_string()))
     }
 
     /// Lo mismo, a memoria. Aparte para poder probarlo sin disco.

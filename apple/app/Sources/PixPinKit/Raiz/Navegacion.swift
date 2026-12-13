@@ -284,6 +284,26 @@ public final class Navegacion: ObservableObject {
         if url.isFileURL, esZip(nombre: url.lastPathComponent), let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {
             return CarpetaZip.abrir(url, nucleo: nucleo)
         }
+        // Un Office antiguo o alternativo (.doc, .rtf, .odt, .ppt, .odp, .ods,
+        // .xlsb...), sin Office (Windows 0.25.25, el Mac e8ab7295): su copia
+        // .docx/.pptx/.xlsx en los visores de siempre, con el nombre del
+        // original y lo anotado en su nombre. Si el lector propio no puede,
+        // se dice por que; si solo esta danado, Vista Rapida lo intenta.
+        if url.isFileURL, let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo,
+           !nucleo.officeAntiguoDestino(ruta: url.path).isEmpty {
+            let ruta = url.path
+            Task {
+                let r = await Task.detached(priority: .userInitiated) { nucleo.convertirOfficeAntiguo(ruta: ruta) }.value
+                if !r.copia.isEmpty {
+                    self.abrirFichero(URL(fileURLWithPath: r.copia), titulo: nombre, chat: chat, mensaje: mensaje)
+                } else if r.aviso != "antiguo-danado" {
+                    CuadrosIPad.avisar(Lengua.t(r.aviso))
+                } else {
+                    self.abrir(.vistaRapida(url: url))
+                }
+            }
+            return
+        }
         switch TipoDeFichero(url) {
         case .plano: abrir(.plano(url: url, titulo: nombre))
         case .modelo3d: abrir(.modelo3d(url: url, titulo: nombre))

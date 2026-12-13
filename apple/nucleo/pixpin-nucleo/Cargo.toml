@@ -110,6 +110,9 @@ pindesk-docs = { version = "0.1.0", path = "../pindesk-docs" }
 # juntan con las del disco al escribir los comentarios de una nota.
 pindesk-comentarios = { path = "../pindesk-comentarios" }
 pindesk-office = { version = "0.1.0", path = "../pindesk-office" }
+# Office antiguos y alternativos (.doc, .rtf, .odt, .ppt, .odp, .ods, .xlsb)
+# como copia .docx/.pptx/.xlsx, sin Office (Windows 7d6be6e2).
+pindesk-office-antiguos = { path = "../pindesk-office-antiguos" }
 # La capa de texto de un PDF (buscar y anotar desde el asistente, E1): el
 # mismo lector que el de Windows, Rust puro.
 pindesk-pdf = { path = "../pindesk-pdf" }

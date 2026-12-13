@@ -10,7 +10,6 @@
 //! entero sin copiar nada de vuelta.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -62,12 +61,9 @@ impl Almacen {
     /// Apunta un momento al final.
     pub fn anadir(&self, m: &Momento) -> std::io::Result<()> {
         fs::create_dir_all(&self.carpeta)?;
-        let mut f = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.fichero())?;
-        writeln!(f, "{}", m.a_linea())?;
-        f.flush()
+        // Bajado al disco agrupando (`pindesk_sistema::duradero::anadir`).
+        let linea = format!("{}\n", m.a_linea());
+        pindesk_sistema::duradero::anadir(&self.fichero(), linea.as_bytes())
     }
 
     /// Reescribe el fichero con `todos` (tras borrar o corregir).
@@ -78,9 +74,8 @@ impl Almacen {
             texto.push_str(&m.a_linea());
             texto.push('\n');
         }
-        let tmp = self.carpeta.join("momentos.jsonl.tmp");
-        fs::write(&tmp, texto)?;
-        fs::rename(&tmp, self.fichero())
+        // Temporal bajado y renombrado (`pindesk_sistema::duradero`).
+        pindesk_sistema::duradero::escribir(&self.fichero(), texto.as_bytes())
     }
 
     /// Copia `origen` a los medios con el nombre `<base>.<su extension>` y
@@ -126,6 +121,7 @@ impl Almacen {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use std::io::Write;
 
     fn carpeta(nombre: &str) -> PathBuf {
         let d =

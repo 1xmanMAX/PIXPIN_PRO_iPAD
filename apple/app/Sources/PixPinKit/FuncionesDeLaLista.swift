@@ -385,8 +385,13 @@ struct FuncionesDeLaLista: View {
         }
         let creado: MensajeChat?
         if cuaderno {
+            // Primero se elige el papel (Windows de727cc9); cancelado, nada.
+            guard let papel = await ElegirPapel.preguntar() else { return }
             let nucleo = almacen.nucleo
-            creado = try? await Task.detached { try nucleo.crearCuadernoDeHojas(chat: chat) }.value
+            creado = try? await Task.detached {
+                try nucleo.crearCuadernoConPapel(chat: chat, pauta: papel.pauta, tamano: papel.tamano,
+                                                 horizontal: papel.horizontal, color: papel.color)
+            }.value
             if let creado { almacen.anadir([creado], en: chat) }
         } else {
             creado = await almacen.crearLienzo(en: chat)

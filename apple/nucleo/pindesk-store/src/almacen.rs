@@ -430,10 +430,10 @@ impl Almacen {
     /// anterior intacto, nunca uno a medias que no abre.
     fn persistir(&self) -> Result<(), ErrorAlmacen> {
         let definitivo = self.dir.join("indice.json");
-        let temporal = self.dir.join("indice.json.tmp");
         let texto = serde_json::to_string_pretty(&self.indice)?;
-        fs::write(&temporal, texto).map_err(|e| ErrorAlmacen::Io(e, temporal.clone()))?;
-        fs::rename(&temporal, &definitivo).map_err(|e| ErrorAlmacen::Io(e, definitivo))?;
+        // Temporal bajado y renombrado (`pindesk_sistema::duradero`).
+        pindesk_sistema::duradero::escribir(&definitivo, texto.as_bytes())
+            .map_err(|e| ErrorAlmacen::Io(e, definitivo))?;
         Ok(())
     }
 }

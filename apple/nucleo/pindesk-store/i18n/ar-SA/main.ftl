@@ -685,6 +685,10 @@ office-abriendo = جارٍ الفتح بمعاينة Office…
 office-tarda = يستغرق Office بعض الوقت (يجب أن يبدأ). يمكنك الانتظار، أو اختيار تطبيق عبر «فتح باستخدام…» (زر ↗ في الشريط).
 office-fallo = تعذّر على Office معاينة هذا الملف. افتحه في تطبيق آخر عبر «فتح باستخدام…» (زر ↗ في الشريط).
 office-internet = هذا الملف من الإنترنت، ولأسباب أمنية لا يسمح Windows بمعاينته. افتحه في تطبيق آخر عبر «فتح باستخدام…» (زر ↗ في الشريط)، أو ألغِ حظره من خصائصه.
+antiguo-con-clave = هذا المستند محمي بكلمة مرور ولا يمكن فتحه هنا
+antiguo-danado = الملف تالف أو ليس مستندًا صالحًا
+antiguo-version = هذا الإصدار من التنسيق قديم جدًا ولا يمكن قراءته
+antiguo-grande = المستند كبير جدًا بحيث لا يمكن فتحه هنا
 visor-titulo = عارض PinDesk
 visor-tamano = حجم النص
 visor-quitar-marcadores = إزالة العلامات
@@ -769,6 +773,7 @@ chat-editar-en = تعديل في { $app }
 chat-editar-fuera = تعديل في تطبيق آخر
 chat-editado = معدَّل · { $cuando }
 chat-editado-actualizado = تم التحديث من { $app }
+visor-actualizado-fuera = تم التحديث بالتغييرات المحفوظة خارجًا
 chat-editar-fuera-no-se-puede = لا يمكن تعديل هذا الملف خارجيًا: لم يعد موجودًا على هذا الكمبيوتر أو لا يمكن حفظ تنسيقه مرة أخرى.
 chat-editar-fuera-sin-app = لا يوجد في Windows تطبيق لتعديل «{ $nombre }». يمكنك اختيار تطبيق من «فتح باستخدام…».
 lector-pasando-a-texto = جارٍ تحويل ملف PDF إلى نص…
@@ -2154,11 +2159,20 @@ ajustes2-abrir = فتح
 ajustes2-caducidad = الأيام حتى الحذف
 ajustes2-ayuda-caducidad = ثم تذهب إلى سلة المحذوفات، عدا المحفوظة.
 ajustes2-apilar = التكديس في الزاوية
+ajustes2-agrupar-bandeja = تجميع اللقطات
 ajustes2-ayuda-apilar = كل لقطة تترك مربعًا؛ و Ctrl+V واحد يلصقها كلها.
+ajustes2-ayuda-agrupar-bandeja = عدة لقطات متتالية، أو مع تفعيل «تجميع»، تُجمع في عنصر واحد من الدرج؛ Ctrl+V واحد يلصقها كلها.
 ajustes2-esquina = زاوية المربع
 ajustes2-ayuda-esquina = على الشاشة التي التُقطت فيها الصورة.
 ajustes2-icono = مدة الظهور على الشاشة
+ajustes2-destello = معاينة اللقطة
 ajustes2-ayuda-icono = كم يبقى المربع غير المفعّل بعد آخر لقطة.
+ajustes2-ayuda-destello = مدة عرض اللسان لآخر لقطة؛ أي لقطة أخرى خلال هذه المدة تنضم إلى الدفعة.
+ajustes2-ayuda-guardar-copiado = كل ما تنسخه (ملفات وصور ونصوص) يدخل الدرج. ما تطلب مديرات كلمات المرور عدم حفظه لا يدخل أبدًا.
+ajustes2-guardar-copiado = حفظ ما أنسخه
+ajustes2-ayuda-pestana-bandeja = لسان شبه شفاف على الحافة اليمنى في كل Windows: انقر لرؤية الدرج، وأفلت الأشياء عليه لحفظها. يختفي عند ملء الشاشة.
+ajustes2-pestana-bandeja = لسان على حافة الشاشة
+ajustes2-g-bandeja = الدرج المؤقت واللقطات المجمّعة
 ajustes2-ayuda-ignorado = ما دام هذا البرنامج في المقدمة، لا تفعل اختصارات PinDesk شيئًا.
 ajustes2-anadir-programa = إضافة برنامج
 ajustes2-ayuda-anadir-programa = اكتب اسم الملف التنفيذي واضغط Enter.
@@ -5650,6 +5664,8 @@ tomar-tipo-dibujo = رسم
 tomar-tipo-mezcla = تحديد
 tomar-icono-titulo = أيقونة «أخذ»
 tomar-icono-desc = يمكن تغييره أيضًا بالنقر الأيمن على زر «أخذ».
+tomar-boton-mostrar = إظهار زر «أخذ»
+tomar-boton-mostrar-desc = في شريط عارض PDF وOffice. عند إيقافه يُزال ليبدو المستند أقل ازدحامًا.
 tomar-icono-ladron = لص مع قاطعة مسامير
 tomar-icono-cirujano = جرّاح مع مشرط
 tomar-icono-estudiante = طالب مع كتاب ومقص
@@ -6064,8 +6080,10 @@ btemp-titulo-n = الدرج · { $n }
 btemp-historial = السجل · { $n }
 btemp-este-archivo = هذا الملف · اسحبه
 btemp-pista = أفلت هنا للحفظ · اسحب للإخراج
+btemp-pista-clic = نقرة: نسخ · نقرتان: دبوس · أفلت هنا للحفظ
 btemp-pista-archivo = اسحب الملف الأصلي إلى تطبيق آخر
 btemp-pista-fila = اسحب إلى تطبيق آخر · انقر للفتح
+btemp-pista-fila-clic = نقرة: نسخ · نقرتان: دبوس · اسحب إلى تطبيق آخر
 btemp-vacia = أفلت هنا ملفات أو صورًا أو نصوصًا: تُحفظ تلقائيًا
 btemp-vacia-ficheros = أفلت الملفات هنا لحفظها
 btemp-abrir-aparte = فتح الدرج في نافذة مستقلة
@@ -6104,3 +6122,505 @@ btemp-nombre-texto = نص { $cuando }
 
 # Devuelta: el iPad aun la usa (Mac 7a8fe903 la quito).
 replanteo-como-tabla = عرض كجدول
+btemp-suelta-aqui = أفلته هنا
+btemp-sin-agrupar-menu = إيقاف تجميع اللقطات
+btemp-agrupar-menu = تجميع اللقطات
+btemp-agrupar-apagado = تجميع اللقطات متوقف في الإعدادات
+btemp-sin-agrupar = لم تعد اللقطات تُجمَّع
+btemp-agrupando = جارٍ التجميع: كل لقطة تنضم إلى الدفعة
+btemp-limpiar = مسح
+btemp-agrupar = تجميع
+btemp-seleccionar = تحديد
+btemp-listo = تم
+btemp-quitar-corto = إزالة
+btemp-quitadas-n = تمت إزالة: { $n }
+btemp-copiadas-n = تم نسخ: { $n }
+btemp-quitar-n = إزالة { $n } من الدرج
+btemp-copiar-n = نسخ ({ $n })
+btemp-plegar-grupo = طيّ المجموعة
+btemp-desplegar-grupo = عرض اللقطات منفردة
+btemp-tanda-n = لقطات مجمّعة · { $n }
+btemp-grupo-n = { $n } لقطات
+btemp-origen-copiado = تم النسخ
+btemp-abierto-pin = فُتح كدبوس
+btemp-sin-vista = لا معاينة · نقرتان تفتحان المستند
+btemp-abrir-documento = فتح المستند
+btemp-marcos-vacia = تظهر هنا الإطارات التي تضعها في العارضات، مرتّبة حسب المستند
+btemp-abrir-pin = فتح كدبوس
+
+## Colecciones: mensajes de las formulas (PT4, §7.4; Android de139b00, `strings_col_formulas.xml`).
+## Los datos van en $d1, $d2… (en Android, %1$s…). Los nombres de las funciones, en espanol en todos los idiomas.
+col-formula-falta-parentesis = القوس المفتوح في الموضع { $d1 } غير مغلق.
+col-formula-falta-corchete = القوس المربع المفتوح في الموضع { $d1 } غير مغلق.
+col-formula-falta-comillas = ينقص علامة الاقتباس الختامية للنص الذي يبدأ في الموضع { $d1 }.
+col-formula-no-se-esperaba = لم يكن "{ $d1 }" متوقعًا هنا.
+col-formula-falta-dato = تنقص قيمة بعد "{ $d1 }".
+col-formula-coma = لم يكن "," متوقعًا هنا. في هذه اللغة تُفصل القيم بـ ";".
+col-formula-identificador = "{ $d1 }" ليست دالة ولا قيمة. لاستخدام خاصية، اكتب [{ $d1 }].
+col-formula-prop = لا توجد خاصية باسم "{ $d1 }".
+col-formula-prop-sugerencia = لا توجد خاصية باسم "{ $d1 }". هل تقصد "{ $d2 }"؟
+col-formula-prop-comillas = يُكتب اسم الخاصية بين علامتي اقتباس، مثل prop("الأوراق").
+col-formula-prop-con-error = في صيغة "{ $d1 }" خطأ.
+col-formula-func = دالة غير معروفة: "{ $d1 }".
+col-formula-func-sugerencia = دالة غير معروفة: "{ $d1 }". هل تقصد "{ $d2 }"؟
+col-formula-args = تحتاج "{ $d1 }" إلى قيم ({ $d2 }): { $d3 }.
+col-formula-args-uno = تحتاج "{ $d1 }" إلى قيمة واحدة: { $d2 }.
+col-formula-args-ninguno = لا تأخذ "{ $d1 }" أي قيم: اكتب { $d1 }().
+col-formula-args-entre = تحتاج "{ $d1 }" إلى ما بين { $d2 } و{ $d3 } قيم: { $d4 }.
+col-formula-args-al-menos = تحتاج "{ $d1 }" إلى { $d2 } قيم على الأقل: { $d3 }.
+col-formula-args-al-menos-uno = تحتاج "{ $d1 }" إلى قيمة واحدة على الأقل: { $d2 }.
+col-formula-tipo-operar = لا يمكن { $d1 } { $d2 } و{ $d3 }.
+col-formula-tipo-operar-numero = لا يمكن { $d1 } { $d2 } و{ $d3 }. استخدم numero({ $d4 }).
+col-formula-tipo-dato = تحتاج "{ $d1 }" إلى { $d2 } في القيمة { $d3 }، لا { $d4 }.
+col-formula-tipo-logico = تحتاج "{ $d1 }" إلى قيمة نعم/لا، لا { $d2 }.
+col-formula-tipo-signo = لا يمكن تغيير إشارة { $d1 }.
+col-formula-op-sumar = جمع
+col-formula-op-restar = طرح
+col-formula-op-multiplicar = ضرب
+col-formula-op-dividir = قسمة
+col-formula-op-operar = معالجة
+col-formula-op-unir = دمج
+col-formula-op-comparar = مقارنة
+col-formula-t-numero = رقم
+col-formula-t-texto = نص
+col-formula-t-logico = قيمة نعم/لا
+col-formula-t-fecha = تاريخ
+col-formula-t-lista = قائمة
+col-formula-t-filas = علاقة
+col-formula-t-vacio = قيمة فارغة
+col-formula-con-fragmento = { $d1 } ({ $d2 })
+col-formula-div0 = قسمة على صفر.
+col-formula-ciclo = تعتمد هذه الصيغة على نفسها عبر { $d1 }.
+col-formula-ciclo-otra = تعتمد "{ $d1 }" على نفسها عبر { $d2 }.
+col-formula-profunda = الصيغة طويلة جدًا أو متداخلة جدًا (12 مستوى كحد أقصى).
+col-formula-rel = "{ $d1 }" ليست علاقة؛ تحتاج { $d2 }() إلى علاقة.
+col-formula-resumen-cadena = لا يمكن لصيغة أن تستخدم ملخصًا يستخدم بدوره صيغة من مجموعة أخرى.
+col-formula-tiempo = تستغرق الصيغة وقتًا طويلًا جدًا.
+col-formula-valor = لا تستطيع "{ $d1 }" الحساب باستخدام { $d2 }.
+col-formula-no-es-numero = "{ $d1 }" ليس رقمًا.
+col-formula-grande = الرقم كبير جدًا.
+col-formula-interno = تعذّر حساب الصيغة.
+col-formula-d-numero = رقم
+col-formula-d-texto = نص
+col-formula-d-fecha = تاريخ
+col-formula-d-condicion = شرط
+col-formula-d-si-se-cumple = إذا تحقق
+col-formula-d-si-no = إذا لم يتحقق
+col-formula-d-valor = قيمة
+col-formula-d-alternativa = إذا كانت فارغة
+col-formula-d-lista = قائمة
+col-formula-d-relacion = علاقة
+col-formula-d-propiedad = "الخاصية"
+col-formula-d-separador = فاصل
+col-formula-d-decimales = منازل عشرية
+col-formula-d-exponente = أُس
+col-formula-d-divisor = المقسوم عليه
+col-formula-d-buscado = ما تبحث عنه
+col-formula-d-reemplazo = البديل
+col-formula-d-cantidad = العدد
+col-formula-d-posicion = من
+col-formula-d-formato = تنسيق
+col-formula-d-anio = سنة
+col-formula-d-mes = شهر
+col-formula-d-dia = يوم
+col-formula-d-dias = أيام
+col-formula-d-meses = أشهر
+col-formula-d-indice = رقم الخيار
+col-formula-d-opcion = خيار
+col-formula-d-caso = حالة
+col-formula-d-resultado = نتيجة
+col-formula-d-otro = إذا لم يطابق
+col-formula-d-relleno = حرف الحشو
+col-formula-d-largo = الطول
+col-formula-d-id = المعرّف
+
+## Colecciones PT5: armazon de interfaz (de strings_colecciones.xml de Android).
+col-accion-abrir = فتح
+col-accion-deseleccionar = إزالة من التحديد
+col-accion-seleccionar = تحديد
+col-agrupar-con-sub = { $d1 } › مجموعات فرعية حسب { $d2 }
+col-ajustar-texto = التفاف النص
+col-ajustar-texto-valor = التفاف النص: { $d1 }
+col-ajuste-vista-principal = العرض الرئيسي
+col-ajuste-vista-principal-desc = بماذا يبدأ PinDesk: المحادثة المعتادة (الدردشة) أو المكتب بصفحاتك ومجموعاتك. لا تتغير أي بيانات.
+col-alguna = أيٌّ منها
+col-anadir-opcion = إضافة خيار
+col-anadir-opcion-a = إضافة إلى { $d1 }
+col-anadir-orden = ترتيب حسب
+col-aplicar = تطبيق
+col-asc = أ → ي
+col-ayuda-operadores = للنوع { $d1 } يمكنك أن تختار
+col-bajar = تحريك لأسفل
+col-bajar-nombre = تحريك { $d1 } لأسفل
+col-borrar-nombre = حذف { $d1 }
+col-buscar = البحث في المجموعة
+col-buscar-en = البحث في { $d1 }
+col-calc-contar = العدد
+col-calc-contar-vacias = الفارغة
+col-calc-contar-valores = الممتلئة
+col-calc-distintos = المختلفة
+col-calc-marcadas = المحددة
+col-calc-mas-tardia = الأحدث
+col-calc-mas-temprana = الأقدم
+col-calc-max = الحد الأقصى
+col-calc-media = المتوسط
+col-calc-mediana = الوسيط
+col-calc-min = الحد الأدنى
+col-calc-ninguno = لا شيء
+col-calc-pct-hecho = المنجزة (%)
+col-calc-pct-marcadas = المحددة (%)
+col-calc-pct-no-vacias = الممتلئة (%)
+col-calc-pct-vacias = الفارغة (%)
+col-calc-rango = المدى
+col-calc-suma = المجموع
+col-calc-tamano-total = الحجم الإجمالي
+col-campo-cuantos = كم
+col-campo-desde = من
+col-campo-hasta = إلى
+col-campo-operador = المعامل: { $d1 }
+col-campo-propiedad = الخاصية: { $d1 }
+col-campo-valor = القيمة: { $d1 }
+col-cancelar-seleccion = إلغاء التحديد
+col-cerrar-busqueda = إغلاق البحث
+col-coleccion = مجموعة
+col-coleccion-nueva = مجموعة جديدة
+col-coleccion-nueva-nombre = مجموعة بلا عنوان
+col-colecciones = المجموعات
+col-color = اللون
+col-color-ambar = كهرماني
+col-color-azul = أزرق
+col-color-cian = سماوي
+col-color-gris = رمادي
+col-color-rojo = أحمر
+col-color-rosa = وردي
+col-color-verde = أخضر
+col-color-violeta = بنفسجي
+col-columnas-segun = أعمدة اللوحة حسب
+col-columnas-segun-valor = الأعمدة حسب { $d1 }
+col-como-mostrarla = طريقة العرض
+col-condicion = شرط
+col-conversion-a-calculado = إذا غيّرت النوع إلى { $d1 } فلن تُحذف القيم المحفوظة: ستبقى في «{ $d2 }». يمكنك التراجع.
+col-conversion-cancelada = توجد أكثر من 500 قيمة مختلفة: لا يمكن تحويلها إلى خيارات.
+col-conversion-parcial = إذا غيّرت النوع إلى { $d1 } فسيُحوَّل عدد من القيم: { $d2 }؛ وتعذّر تحويل: { $d3 } وستبقى في «{ $d4 }». يمكنك التراجع.
+col-convertir-en-grupo = تحويل إلى مجموعة شروط
+col-crear-vista = إنشاء العرض
+col-de-estas = من هذه
+col-desc = ي → أ
+col-desplegado = موسَّع
+col-despues = { $d1 }، ثم { $d2 }
+col-editar-en-lote = تعديل جماعي
+col-editar-propiedad = تعديل الخاصية
+col-eje-segun = محور الرسم حسب
+col-eje-valor = المحور: { $d1 }
+col-elegir = اختيار
+col-elegir-todas = تحديد الكل
+col-empezar-con = البدء من
+col-en-blanco = فارغ
+col-enlace = رابط
+col-enlace-copiado = تم نسخ الرابط
+col-error-demasiadas-opciones = قيم مختلفة كثيرة جدًا لتحويلها إلى خيارات (أكثر من 500).
+col-error-formato-futuro = هذه المجموعة من إصدار أحدث من PinDesk: حدّث التطبيق لتعديلها.
+col-error-generico = تعذّر إجراء التغيير.
+col-error-sin-permiso = يمكنك عرض هذه المجموعة فقط: لم يمنحك من شاركها إذن التعديل.
+col-error-ultima-vista = للمجموعة عرض واحد على الأقل دائمًا: لا يمكن حذف العرض الأخير.
+col-error-valor = هذه القيمة لا تصلح لهذه الخاصية.
+col-esta-pagina = هذه الصفحة
+col-falta-fecha = أضف خاصية تاريخ
+col-falta-seleccion = أضف خاصية اختيار أو حالة
+col-fecha-con-hora = مع الوقت
+col-fecha-rango = مع تاريخ الانتهاء (نطاق)
+col-fecha-segun = حسب تاريخ
+col-filtro-avanzado = عامل تصفية متقدم أُنشئ على جهاز آخر: يمكن عرضه هنا فقط.
+col-filtro-de = تصفية «{ $d1 }»
+col-filtro-sin-propiedad = تصفية بلا خاصية
+col-filtro-y-grupo = { $d1 } · ومجموعة «{ $d2 }»
+col-filtro-y-mas = { $d1 } · و{ $d2 } أخرى
+col-filtros-de = عوامل تصفية «{ $d1 }»
+col-fmt-antes = (سابقًا) { $d1 }
+col-fmt-fila-no-disponible = الصف غير متاح
+col-fmt-no = لا
+col-fmt-opcion-borrada = (خيار محذوف)
+col-fmt-otros = أخرى ({ $d1 })
+col-fmt-semana-del = أسبوع { $d1 }
+col-fmt-si = نعم
+col-fmt-sin-titulo = بلا عنوان
+col-fmt-vacio = فارغ
+col-formato = التنسيق
+col-grupo = مجموعة شروط
+col-grupo-a11y = مجموعة شروط، { $d1 } من هذه، { $d2 }
+col-grupo-con-n = { $d1 } · { $d2 }
+col-grupo-en-curso = قيد التنفيذ
+col-grupo-hecho = منجز
+col-grupo-por-hacer = للتنفيذ
+col-hecho-convertida = تم تغيير النوع
+col-hecho-vista-borrada = تم حذف العرض
+col-marcar-todas = تحديد في الكل
+col-mesa = المكتب
+col-mesa-arbol = الصفحات والمجموعات
+col-mesa-buscar = البحث في المكتب
+col-mesa-inicio = الرئيسية
+col-mesa-nada = لا توجد مجموعة بهذا الاسم.
+col-mesa-paginas = الصفحات
+col-mesa-seguir = تابع من حيث توقفت
+col-mesa-vacia = لا توجد مجموعات بعد. أنشئ واحدة لتنظيم المخططات أو المهام أو التسليمات في صفوف وأعمدة.
+col-mostrar = إظهار
+col-mostrar-en-vista = إظهار { $d1 } في هذا العرض
+col-mostrar-las-filas = إظهار الصفوف التي تحقق
+col-mover-a-grupo = نقل إلى { $d1 }
+col-multilinea = عدة أسطر
+col-nada-buscado = لا شيء يطابق «{ $d1 }» في هذا العرض.
+col-ninguna-cumple = لا يوجد صف يطابق تصفية هذا العرض.
+col-no-disponible = المجموعة غير متاحة (لا وصول أو محذوفة).
+col-nombre = الاسم
+col-nueva = جديد
+col-nueva-fila = صف جديد
+col-num-decimal = عشري
+col-num-entero = عدد صحيح
+col-num-moneda = عملة
+col-num-porcentaje = نسبة مئوية
+col-num-unidad = مع وحدة
+col-o = أو
+col-ocultar = إخفاء
+col-ocultar-en-vista = إخفاء { $d1 } في هذا العرض
+col-ocultar-vacios = إخفاء المجموعات الفارغة
+col-op-alguna-de = أيٌّ من
+col-op-antes = قبل
+col-op-contiene = يحتوي
+col-op-despues = بعد
+col-op-distinto = لا يساوي
+col-op-empieza = يبدأ بـ
+col-op-en-o-antes = في أو قبل
+col-op-en-o-despues = في أو بعد
+col-op-entre = بين
+col-op-es = هو
+col-op-grupo-es = المجموعة هي
+col-op-igual = يساوي
+col-op-marcada = محدد
+col-op-mayor = أكبر من
+col-op-mayor-igual = أكبر من أو يساوي
+col-op-menor = أصغر من
+col-op-menor-igual = أصغر من أو يساوي
+col-op-ninguna-de = ليس أيًّا من
+col-op-no-contiene = لا يحتوي
+col-op-no-es = ليس
+col-op-no-marcada = غير محدد
+col-op-no-vacio = غير فارغ
+col-op-relativa = ضمن الفترة
+col-op-soy-yo = أنا
+col-op-termina = ينتهي بـ
+col-op-todas-de = يحتوي الكل
+col-op-vacio = فارغ
+col-opcion-nueva = خيار جديد
+col-opciones = الخيارات
+col-opciones-condicion = خيارات الشرط
+col-opciones-de = خيارات { $d1 }
+col-opciones-grupo = خيارات المجموعة
+col-opciones-por-grupo = الخيارات حسب المجموعة
+col-opciones-tras-convertir = الخيارات التي سينشئها التحويل
+col-orden-asc = { $d1 } أ→ي
+col-orden-desc = { $d1 } ي→أ
+col-plegado = مطوي
+col-plegar-desplegar = طي أو توسيع { $d1 }
+col-por-fecha-valor = حسب { $d1 }
+col-prefijo = البادئة
+col-prop-nombre = الاسم
+col-propiedad = الخاصية
+col-propiedad-nueva = خاصية جديدة
+col-quitar = إزالة
+col-quitar-filtros = إزالة عوامل التصفية
+col-quitar-nombre = إزالة { $d1 }
+col-quitar-subgrupos = إزالة المجموعات الفرعية
+col-recuento = { $d1 } من { $d2 }
+col-rel-ayer = أمس
+col-rel-esta-semana = هذا الأسبوع
+col-rel-este-anio = هذه السنة
+col-rel-este-mes = هذا الشهر
+col-rel-hoy = اليوم
+col-rel-manana = غدًا
+col-rel-mes-pasado = الشهر الماضي
+col-rel-mes-que-viene = الشهر القادم
+col-rel-proximas-semanas = الأسابيع القادمة: { $d1 }
+col-rel-proximos-dias = الأيام القادمة: { $d1 }
+col-rel-semana-pasada = الأسبوع الماضي
+col-rel-semana-que-viene = الأسبوع القادم
+col-rel-ultimas-semanas = الأسابيع الأخيرة: { $d1 }
+col-rel-ultimos-dias = الأيام الأخيرة: { $d1 }
+col-renombrar = إعادة التسمية
+col-reordenar = إعادة الترتيب
+col-seleccionar = تحديد صفوف
+col-sin-agrupar = بلا تجميع
+col-sin-filtro = بلا تصفية
+col-sin-nombre = مجموعة بلا اسم
+col-sin-orden = بلا ترتيب
+col-solo-en-vista = في العرض «{ $d1 }» فقط · مباشر
+col-solo-lectura = للقراءة فقط: لم يمنحك من شارك هذه المجموعة إذن التعديل.
+col-subagrupar = مجموعات فرعية حسب
+col-subir = تحريك لأعلى
+col-subir-nombre = تحريك { $d1 } لأعلى
+col-tipo = النوع
+col-tipo-archivos = ملفات
+col-tipo-casilla = خانة اختيار
+col-tipo-correo = بريد إلكتروني
+col-tipo-creado = تاريخ الإنشاء
+col-tipo-creado-por = أنشأه
+col-tipo-editado = تاريخ التعديل
+col-tipo-editado-por = عدّله
+col-tipo-estado = الحالة
+col-tipo-fecha = تاريخ
+col-tipo-formula = معادلة
+col-tipo-id = المعرّف
+col-tipo-multi = متعدد
+col-tipo-numero = رقم
+col-tipo-persona = شخص
+col-tipo-relacion = علاقة
+col-tipo-resumen = ملخص
+col-tipo-seleccion = اختيار
+col-tipo-telefono = هاتف
+col-tipo-texto = نص
+col-tipo-titulo = العنوان
+col-tipo-url = رابط URL
+col-tipos-mas = أنواع أخرى ({ $d1 }): رابط، بريد، هاتف، معرّف…
+col-titulo-no-cambia = عنوان المجموعة نصي دائمًا.
+col-todas = الكل
+col-vacia = لا توجد صفوف بعد.
+col-vaciar = إفراغ
+col-varias-filas = عدة صفوف
+col-varias-personas = عدة أشخاص
+col-ver = عرض
+col-ver-agrupar = التجميع
+col-ver-calculos = الحسابات في الأسفل
+col-ver-diseno = التخطيط
+col-ver-filtro = التصفية
+col-ver-ordenar = الترتيب
+col-ver-propiedades = الخصائص
+col-ver-renombrar = إعادة تسمية العرض
+col-ver-reordenar = إعادة ترتيب العروض
+col-visibles = الظاهرة
+col-vista-calendario = تقويم
+col-vista-calendario-desc = حسب التاريخ
+col-vista-copia = { $d1 } (نسخة)
+col-vista-cronograma = خط زمني
+col-vista-cronograma-desc = البداية والنهاية
+col-vista-galeria = معرض
+col-vista-galeria-desc = بطاقات بغلاف
+col-vista-grafico = رسم بياني
+col-vista-grafico-desc = أعمدة أو حلقة
+col-vista-lista = قائمة
+col-vista-lista-desc = الأساسيات
+col-vista-nueva = عرض جديد
+col-vista-nueva-nombre = عرض جديد
+col-vista-tabla = جدول
+col-vista-tabla-desc = صفوف وأعمدة
+col-vista-tablero = لوحة
+col-vista-tablero-desc = أعمدة حسب المجموعة
+col-vista-todos = الكل
+col-y = و
+col-conversion-conserva = { $d2 ->
+    [zero] إذا غيّرت النوع إلى { $d1 } فستُحفظ كل القيم ({ $d2 }). يمكنك التراجع.
+    [one] إذا غيّرت النوع إلى { $d1 } فستُحفظ كل القيم ({ $d2 }). يمكنك التراجع.
+    [two] إذا غيّرت النوع إلى { $d1 } فستُحفظ كل القيم ({ $d2 }). يمكنك التراجع.
+    [few] إذا غيّرت النوع إلى { $d1 } فستُحفظ كل القيم ({ $d2 }). يمكنك التراجع.
+    [many] إذا غيّرت النوع إلى { $d1 } فستُحفظ كل القيم ({ $d2 }). يمكنك التراجع.
+   *[other] إذا غيّرت النوع إلى { $d1 } فستُحفظ كل القيم ({ $d2 }). يمكنك التراجع.
+}
+col-fmt-archivos = { $d1 ->
+    [zero] الملفات: { $d1 }
+    [one] الملفات: { $d1 }
+    [two] الملفات: { $d1 }
+    [few] الملفات: { $d1 }
+    [many] الملفات: { $d1 }
+   *[other] الملفات: { $d1 }
+}
+col-fmt-dentro-de-dias = { $d1 ->
+    [zero] بعد أيام: { $d1 }
+    [one] بعد أيام: { $d1 }
+    [two] بعد أيام: { $d1 }
+    [few] بعد أيام: { $d1 }
+    [many] بعد أيام: { $d1 }
+   *[other] بعد أيام: { $d1 }
+}
+col-fmt-hace-dias = { $d1 ->
+    [zero] منذ أيام: { $d1 }
+    [one] منذ أيام: { $d1 }
+    [two] منذ أيام: { $d1 }
+    [few] منذ أيام: { $d1 }
+    [many] منذ أيام: { $d1 }
+   *[other] منذ أيام: { $d1 }
+}
+col-hecho-borradas = { $d1 ->
+    [zero] صفوف محذوفة: { $d1 }
+    [one] صفوف محذوفة: { $d1 }
+    [two] صفوف محذوفة: { $d1 }
+    [few] صفوف محذوفة: { $d1 }
+    [many] صفوف محذوفة: { $d1 }
+   *[other] صفوف محذوفة: { $d1 }
+}
+col-hecho-duplicadas = { $d1 ->
+    [zero] صفوف مكررة: { $d1 }
+    [one] صفوف مكررة: { $d1 }
+    [two] صفوف مكررة: { $d1 }
+    [few] صفوف مكررة: { $d1 }
+    [many] صفوف مكررة: { $d1 }
+   *[other] صفوف مكررة: { $d1 }
+}
+col-hecho-editadas = { $d1 ->
+    [zero] صفوف معدلة: { $d1 }
+    [one] صفوف معدلة: { $d1 }
+    [two] صفوف معدلة: { $d1 }
+    [few] صفوف معدلة: { $d1 }
+    [many] صفوف معدلة: { $d1 }
+   *[other] صفوف معدلة: { $d1 }
+}
+col-n-condiciones = { $d1 ->
+    [zero] الشروط: { $d1 }
+    [one] الشروط: { $d1 }
+    [two] الشروط: { $d1 }
+    [few] الشروط: { $d1 }
+    [many] الشروط: { $d1 }
+   *[other] الشروط: { $d1 }
+}
+col-n-filas = { $d1 ->
+    [zero] الصفوف: { $d1 }
+    [one] الصفوف: { $d1 }
+    [two] الصفوف: { $d1 }
+    [few] الصفوف: { $d1 }
+    [many] الصفوف: { $d1 }
+   *[other] الصفوف: { $d1 }
+}
+col-n-ocultas = { $d1 ->
+    [zero] المخفية: { $d1 }
+    [one] المخفية: { $d1 }
+    [two] المخفية: { $d1 }
+    [few] المخفية: { $d1 }
+    [many] المخفية: { $d1 }
+   *[other] المخفية: { $d1 }
+}
+col-n-seleccionadas = { $d1 ->
+    [zero] المحددة: { $d1 }
+    [one] المحددة: { $d1 }
+    [two] المحددة: { $d1 }
+    [few] المحددة: { $d1 }
+    [many] المحددة: { $d1 }
+   *[other] المحددة: { $d1 }
+}
+col-n-vistas = { $d1 ->
+    [zero] العروض: { $d1 }
+    [one] العروض: { $d1 }
+    [two] العروض: { $d1 }
+    [few] العروض: { $d1 }
+    [many] العروض: { $d1 }
+   *[other] العروض: { $d1 }
+}
+
+## Colecciones PT5 en Windows (textos propios del escritorio).
+col-win-aviso-prueba = معاينة: ما تفعله في المكتب لا يُحفظ بعد ويضيع عند إغلاق PinDesk.
+col-win-deshacer = تراجع (Ctrl+Z)
+col-win-rehacer = إعادة (Ctrl+Y)
+col-win-listo = تم
+col-win-cancelar = إلغاء
+col-win-guardar = حفظ
+col-win-duplicar = تكرار
+col-win-borrar = حذف
+col-win-volver = رجوع
+col-win-abrir-pronto = فتح صف كصفحة سيتوفر قريبًا.
+col-win-ver-n = عرض ({ $d1 })

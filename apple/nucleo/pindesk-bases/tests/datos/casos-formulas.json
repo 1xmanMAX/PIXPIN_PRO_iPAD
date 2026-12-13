@@ -1,0 +1,3422 @@
+{
+ "descripcion": "Casos compartidos de fórmulas y resúmenes de las colecciones (PT4, especificación §7 y §13.2). Los mismos casos para Android y el PC. Datos inventados.",
+ "version": 1,
+ "ahora": "2026-12-13T10:30:00+01:00[Europe/Madrid]",
+ "idioma": "es-ES",
+ "como_se_lee": {
+  "colecciones": "Cada colección trae su documento «basedatos» como registros (§4.3, una línea JSON cada uno) y sus filas; «x» son los valores como en los registros x (§4.3), «creado»/«editado» en ms y «creadoPor» la persona.",
+  "caso": "«f» la fórmula; «coleccion» (por defecto la primera) y «fila» (por defecto f1) donde se evalúa; «idioma» si no es el general. «da» es el resultado: {num: decimal en texto}, {txt}, {log}, {fecha: {i, f?, z?}}, {lista: [...]}, {vacio: true} o {error: {codigo, mensaje, desde, hasta}} si falla al evaluar. «compila» es el error al compilar. «texto», el texto mostrado; «tipo», el tipo del resultado. Posiciones: 0 = primer carácter, «hasta» excluido."
+ },
+ "colecciones": [
+  {
+   "id": "plnbase001",
+   "registros": [
+    {
+     "k": "cab",
+     "doc": "basedatos",
+     "formato": 1,
+     "nombre": "Planos"
+    },
+    {
+     "k": "p",
+     "id": "tit",
+     "nombre": "Nombre",
+     "tipo": "titulo",
+     "o": "1"
+    },
+    {
+     "k": "p",
+     "id": "hoj",
+     "nombre": "Hojas",
+     "tipo": "numero",
+     "o": "2"
+    },
+    {
+     "k": "p",
+     "id": "pre",
+     "nombre": "Precio",
+     "tipo": "numero",
+     "o": "3",
+     "cfg": {
+      "formato": "moneda",
+      "decimales": 2,
+      "moneda": "EUR"
+     }
+    },
+    {
+     "k": "p",
+     "id": "est",
+     "nombre": "Estado",
+     "tipo": "estado",
+     "o": "4"
+    },
+    {
+     "k": "op",
+     "p": "est",
+     "id": "pen",
+     "nombre": "Pendiente",
+     "color": "gris",
+     "o": "1",
+     "grupo": "por_hacer"
+    },
+    {
+     "k": "op",
+     "p": "est",
+     "id": "rev",
+     "nombre": "En revisión",
+     "color": "azul",
+     "o": "2",
+     "grupo": "en_curso"
+    },
+    {
+     "k": "op",
+     "p": "est",
+     "id": "hec",
+     "nombre": "Hecho",
+     "color": "verde",
+     "o": "3",
+     "grupo": "hecho"
+    },
+    {
+     "k": "p",
+     "id": "eti",
+     "nombre": "Etiquetas",
+     "tipo": "multi",
+     "o": "5"
+    },
+    {
+     "k": "op",
+     "p": "eti",
+     "id": "e1",
+     "nombre": "Estructura",
+     "color": "ambar",
+     "o": "1"
+    },
+    {
+     "k": "op",
+     "p": "eti",
+     "id": "e2",
+     "nombre": "Fachada",
+     "color": "cian",
+     "o": "2"
+    },
+    {
+     "k": "op",
+     "p": "eti",
+     "id": "e3",
+     "nombre": "Urgente",
+     "color": "rojo",
+     "o": "3"
+    },
+    {
+     "k": "p",
+     "id": "ini",
+     "nombre": "Inicio",
+     "tipo": "fecha",
+     "o": "6",
+     "cfg": {
+      "hora": true
+     }
+    },
+    {
+     "k": "p",
+     "id": "ent",
+     "nombre": "Entrega",
+     "tipo": "fecha",
+     "o": "7",
+     "cfg": {
+      "rango": true
+     }
+    },
+    {
+     "k": "p",
+     "id": "res",
+     "nombre": "Responsable",
+     "tipo": "persona",
+     "o": "8",
+     "cfg": {
+      "varias": true
+     }
+    },
+    {
+     "k": "p",
+     "id": "ok",
+     "nombre": "Aprobado",
+     "tipo": "casilla",
+     "o": "9"
+    },
+    {
+     "k": "p",
+     "id": "cod",
+     "nombre": "Código",
+     "tipo": "texto",
+     "o": "A"
+    },
+    {
+     "k": "p",
+     "id": "url",
+     "nombre": "Enlace",
+     "tipo": "url",
+     "o": "B"
+    },
+    {
+     "k": "p",
+     "id": "arc",
+     "nombre": "Adjuntos",
+     "tipo": "archivos",
+     "o": "C"
+    },
+    {
+     "k": "p",
+     "id": "obr",
+     "nombre": "Obra",
+     "tipo": "relacion",
+     "o": "D",
+     "cfg": {
+      "destino": "obrbase001",
+      "duenia": true,
+      "inversa": "pla"
+     }
+    },
+    {
+     "k": "p",
+     "id": "num",
+     "nombre": "Número",
+     "tipo": "id",
+     "o": "E",
+     "cfg": {
+      "prefijo": "P-"
+     }
+    },
+    {
+     "k": "p",
+     "id": "tot",
+     "nombre": "Total",
+     "tipo": "formula",
+     "o": "F",
+     "cfg": {
+      "fuente": "[Hojas] * [Precio]"
+     }
+    },
+    {
+     "k": "p",
+     "id": "cos",
+     "nombre": "Coste",
+     "tipo": "formula",
+     "o": "G",
+     "cfg": {
+      "fuente": "[Total] + 10"
+     }
+    },
+    {
+     "k": "p",
+     "id": "cya",
+     "nombre": "Ciclo A",
+     "tipo": "formula",
+     "o": "H",
+     "cfg": {
+      "fuente": "[Ciclo B] + 1"
+     }
+    },
+    {
+     "k": "p",
+     "id": "cyb",
+     "nombre": "Ciclo B",
+     "tipo": "formula",
+     "o": "I",
+     "cfg": {
+      "fuente": "[Ciclo A] * 2"
+     }
+    },
+    {
+     "k": "p",
+     "id": "yo",
+     "nombre": "Yo",
+     "tipo": "formula",
+     "o": "J",
+     "cfg": {
+      "fuente": "[Yo] + 1"
+     }
+    },
+    {
+     "k": "p",
+     "id": "mal",
+     "nombre": "Rota",
+     "tipo": "formula",
+     "o": "K",
+     "cfg": {
+      "fuente": "1 +"
+     }
+    },
+    {
+     "k": "p",
+     "id": "pad",
+     "nombre": "Padre",
+     "tipo": "relacion",
+     "o": "L",
+     "cfg": {
+      "destino": "plnbase001",
+      "duenia": true,
+      "inversa": "sub",
+      "limiteMismaBase": true
+     }
+    },
+    {
+     "k": "p",
+     "id": "sub",
+     "nombre": "Subelementos",
+     "tipo": "relacion",
+     "o": "M",
+     "cfg": {
+      "destino": "plnbase001",
+      "varias": true,
+      "inversa": "pad"
+     }
+    },
+    {
+     "k": "p",
+     "id": "rsh",
+     "nombre": "% hechas",
+     "tipo": "resumen",
+     "o": "N",
+     "cfg": {
+      "relacion": "sub",
+      "propiedad": "est",
+      "funcion": "pct_grupo_hecho"
+     }
+    },
+    {
+     "k": "p",
+     "id": "cre",
+     "nombre": "Creado",
+     "tipo": "creado",
+     "o": "O"
+    },
+    {
+     "k": "p",
+     "id": "hob",
+     "nombre": "Hojas de la obra",
+     "tipo": "formula",
+     "o": "P",
+     "cfg": {
+      "fuente": "suma_de([Obra]; \"Hojas totales\")"
+     }
+    }
+   ],
+   "filas": [
+    {
+     "id": "f1",
+     "creado": 1795161600000,
+     "editado": 1796115600000,
+     "creadoPor": "ap:K7Q2",
+     "x": {
+      "tit": "Planta baja",
+      "hoj": 12,
+      "pre": 2.5,
+      "est": "hec",
+      "eti": [
+       "e1",
+       "e3"
+      ],
+      "ini": {
+       "i": "2026-12-01"
+      },
+      "ent": {
+       "i": "2026-12-08",
+       "f": "2026-12-22"
+      },
+      "res": [
+       {
+        "id": "ap:K7Q2",
+        "n": "Lucía R."
+       },
+       {
+        "id": "nom:Pablo",
+        "n": "Pablo M."
+       }
+      ],
+      "ok": true,
+      "cod": "A-102",
+      "url": "https://ejemplo.org/planos/a102",
+      "arc": [
+       {
+        "m": "u000000001"
+       },
+       {
+        "m": "u000000002"
+       }
+      ],
+      "obr": [
+       "o1"
+      ],
+      "num": {
+       "n": 14
+      }
+     }
+    },
+    {
+     "id": "f2",
+     "creado": 1795248000000,
+     "editado": 1796461200000,
+     "x": {
+      "tit": "Planta primera",
+      "hoj": 8,
+      "pre": 3,
+      "est": "rev",
+      "eti": [
+       "e2"
+      ],
+      "ini": {
+       "i": "2026-12-10T09:30",
+       "z": "Europe/Madrid"
+      },
+      "cod": "3",
+      "obr": [
+       "o1"
+      ],
+      "pad": [
+       "f1"
+      ],
+      "num": {
+       "n": 15
+      }
+     }
+    },
+    {
+     "id": "f3",
+     "creado": 1795334400000,
+     "editado": 1796202000000,
+     "x": {
+      "tit": "Cubierta",
+      "est": "hec",
+      "obr": [
+       "o2"
+      ],
+      "pad": [
+       "f1"
+      ],
+      "num": {
+       "n": 16
+      }
+     }
+    },
+    {
+     "id": "f4",
+     "creado": 1795420800000,
+     "editado": 1795420800000,
+     "x": {}
+    }
+   ]
+  },
+  {
+   "id": "obrbase001",
+   "registros": [
+    {
+     "k": "cab",
+     "doc": "basedatos",
+     "formato": 1,
+     "nombre": "Obras"
+    },
+    {
+     "k": "p",
+     "id": "tit",
+     "nombre": "Nombre",
+     "tipo": "titulo",
+     "o": "1"
+    },
+    {
+     "k": "p",
+     "id": "pre",
+     "nombre": "Presupuesto",
+     "tipo": "numero",
+     "o": "2"
+    },
+    {
+     "k": "p",
+     "id": "fin",
+     "nombre": "Fin",
+     "tipo": "fecha",
+     "o": "3"
+    },
+    {
+     "k": "p",
+     "id": "act",
+     "nombre": "Activa",
+     "tipo": "casilla",
+     "o": "4"
+    },
+    {
+     "k": "p",
+     "id": "fas",
+     "nombre": "Fase",
+     "tipo": "seleccion",
+     "o": "5"
+    },
+    {
+     "k": "op",
+     "p": "fas",
+     "id": "f1",
+     "nombre": "Proyecto",
+     "color": "gris",
+     "o": "1"
+    },
+    {
+     "k": "op",
+     "p": "fas",
+     "id": "f2",
+     "nombre": "Obra",
+     "color": "verde",
+     "o": "2"
+    },
+    {
+     "k": "p",
+     "id": "pla",
+     "nombre": "Planos",
+     "tipo": "relacion",
+     "o": "6",
+     "cfg": {
+      "destino": "plnbase001",
+      "varias": true,
+      "inversa": "obr"
+     }
+    },
+    {
+     "k": "p",
+     "id": "dob",
+     "nombre": "Doble",
+     "tipo": "formula",
+     "o": "7",
+     "cfg": {
+      "fuente": "[Presupuesto] * 2"
+     }
+    },
+    {
+     "k": "p",
+     "id": "rpl",
+     "nombre": "Hojas totales",
+     "tipo": "resumen",
+     "o": "8",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "suma",
+      "propiedad": "hoj"
+     }
+    },
+    {
+     "k": "p",
+     "id": "rch",
+     "nombre": "Cadena",
+     "tipo": "resumen",
+     "o": "9",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "suma",
+      "propiedad": "hob"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r01",
+     "nombre": "Planos (n)",
+     "tipo": "resumen",
+     "o": "A1",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "contar"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r02",
+     "nombre": "Con hojas",
+     "tipo": "resumen",
+     "o": "A2",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "contar_valores",
+      "propiedad": "hoj"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r03",
+     "nombre": "Sin hojas",
+     "tipo": "resumen",
+     "o": "A3",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "contar_vacias",
+      "propiedad": "hoj"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r04",
+     "nombre": "Etiquetas distintas",
+     "tipo": "resumen",
+     "o": "A4",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "distintos",
+      "propiedad": "eti"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r05",
+     "nombre": "Media de hojas",
+     "tipo": "resumen",
+     "o": "A5",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "media",
+      "propiedad": "hoj"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r06",
+     "nombre": "Mediana de precio",
+     "tipo": "resumen",
+     "o": "A6",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "mediana",
+      "propiedad": "pre"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r07",
+     "nombre": "Primer inicio",
+     "tipo": "resumen",
+     "o": "A7",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "min",
+      "propiedad": "ini"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r08",
+     "nombre": "Máximo de hojas",
+     "tipo": "resumen",
+     "o": "A8",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "max",
+      "propiedad": "hoj"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r09",
+     "nombre": "Fechas de entrega",
+     "tipo": "resumen",
+     "o": "A9",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "rango_fechas",
+      "propiedad": "ent"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r10",
+     "nombre": "Aprobados",
+     "tipo": "resumen",
+     "o": "AA",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "marcadas",
+      "propiedad": "ok"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r11",
+     "nombre": "% aprobados",
+     "tipo": "resumen",
+     "o": "AB",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "pct_marcadas",
+      "propiedad": "ok"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r12",
+     "nombre": "% hechos",
+     "tipo": "resumen",
+     "o": "AC",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "pct_grupo_hecho",
+      "propiedad": "est"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r13",
+     "nombre": "Nombres",
+     "tipo": "resumen",
+     "o": "AD",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "mostrar",
+      "propiedad": "tit"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r14",
+     "nombre": "Último código",
+     "tipo": "resumen",
+     "o": "AE",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "mas_reciente",
+      "propiedad": "cod"
+     }
+    },
+    {
+     "k": "p",
+     "id": "r15",
+     "nombre": "Sin hacer",
+     "tipo": "resumen",
+     "o": "AF",
+     "cfg": {
+      "relacion": "pla",
+      "funcion": "contar",
+      "filtro": {
+       "g": "y",
+       "c": [
+        {
+         "p": "est",
+         "op": "no_es",
+         "v": {
+          "lit": {
+           "op": "hec"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "filas": [
+    {
+     "id": "o1",
+     "creado": 1790838000000,
+     "editado": 1790838000000,
+     "x": {
+      "tit": "Edificio Norte",
+      "pre": 150000,
+      "fin": {
+       "i": "2027-03-31"
+      },
+      "act": true,
+      "fas": "f2"
+     }
+    },
+    {
+     "id": "o2",
+     "creado": 1790924400000,
+     "editado": 1790924400000,
+     "x": {
+      "tit": "Nave Sur",
+      "pre": 80000.5,
+      "fin": {
+       "i": "2026-12-20"
+      }
+     }
+    },
+    {
+     "id": "o3",
+     "creado": 1791010800000,
+     "editado": 1791010800000,
+     "x": {
+      "tit": "Sin planos"
+     }
+    }
+   ]
+  }
+ ],
+ "casos": [
+  {
+   "f": "suma(1; 2; 3)",
+   "da": {
+    "num": "6"
+   },
+   "tipo": "numero"
+  },
+  {
+   "f": "suma([Hojas]; 0,5)",
+   "da": {
+    "num": "12.5"
+   }
+  },
+  {
+   "f": "suma(vacio; [Hojas])",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "suma([Hojas])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "suma(verdadero; 2)",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "media(2; 4; 9)",
+   "da": {
+    "num": "5"
+   }
+  },
+  {
+   "f": "media([Hojas]; [Precio])",
+   "da": {
+    "num": "7.25"
+   }
+  },
+  {
+   "f": "media(vacio; 4)",
+   "da": {
+    "num": "4"
+   }
+  },
+  {
+   "f": "media([Hojas])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "min(3; 1; 2)",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "min([Hojas]; 20)",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "min(vacio; 5)",
+   "da": {
+    "num": "5"
+   }
+  },
+  {
+   "f": "min([Inicio]; fecha(2026; 1; 1))",
+   "da": {
+    "fecha": {
+     "i": "2026-01-01"
+    }
+   }
+  },
+  {
+   "f": "max(3; 1; 2)",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "max([Hojas]; 20)",
+   "da": {
+    "num": "20"
+   }
+  },
+  {
+   "f": "max(vacio; -5)",
+   "da": {
+    "num": "-5"
+   }
+  },
+  {
+   "f": "max([Inicio]; fecha(2026; 1; 1))",
+   "da": {
+    "fecha": {
+     "i": "2026-12-01"
+    }
+   }
+  },
+  {
+   "f": "redondear(2,345; 2)",
+   "da": {
+    "num": "2.35"
+   }
+  },
+  {
+   "f": "redondear(2,5)",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "redondear(-2,5)",
+   "da": {
+    "num": "-3"
+   }
+  },
+  {
+   "f": "redondear(1234; -2)",
+   "da": {
+    "num": "1200"
+   }
+  },
+  {
+   "f": "redondear([Hojas]; 1)",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "redondear_arriba(2,301; 1)",
+   "da": {
+    "num": "2.4"
+   }
+  },
+  {
+   "f": "redondear_arriba(-2,5)",
+   "da": {
+    "num": "-2"
+   }
+  },
+  {
+   "f": "redondear_arriba(vacio; 1)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "redondear_abajo(2,399; 1)",
+   "da": {
+    "num": "2.3"
+   }
+  },
+  {
+   "f": "redondear_abajo(-2,5)",
+   "da": {
+    "num": "-3"
+   }
+  },
+  {
+   "f": "redondear_abajo([Precio])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "abs(-4)",
+   "da": {
+    "num": "4"
+   }
+  },
+  {
+   "f": "abs(3,5)",
+   "da": {
+    "num": "3.5"
+   }
+  },
+  {
+   "f": "abs([Hojas])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "raiz(16)",
+   "da": {
+    "num": "4"
+   }
+  },
+  {
+   "f": "raiz(2)",
+   "da": {
+    "num": "1.41421356237309505"
+   }
+  },
+  {
+   "f": "raiz(-4)",
+   "da": {
+    "error": {
+     "codigo": "E-VALOR",
+     "mensaje": "\"raiz\" no puede calcular con -4.",
+     "desde": 0,
+     "hasta": 8
+    }
+   }
+  },
+  {
+   "f": "raiz(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "potencia(2; 10)",
+   "da": {
+    "num": "1024"
+   }
+  },
+  {
+   "f": "potencia(4; 0,5)",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "potencia(2; -1)",
+   "da": {
+    "num": "0.5"
+   }
+  },
+  {
+   "f": "potencia(vacio; 2)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "2 ^ 3 ^ 2",
+   "da": {
+    "num": "512"
+   }
+  },
+  {
+   "f": "-2 ^ 2",
+   "da": {
+    "num": "-4"
+   }
+  },
+  {
+   "f": "resto(10; 3)",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "resto(-7; 3)",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "resto(7; -3)",
+   "da": {
+    "num": "-2"
+   }
+  },
+  {
+   "f": "resto(5; 0)",
+   "da": {
+    "error": {
+     "codigo": "E-DIV0",
+     "mensaje": "División entre cero.",
+     "desde": 0,
+     "hasta": 11
+    }
+   }
+  },
+  {
+   "f": "resto(vacio; 3)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "entero(3,7)",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "entero(-3,2)",
+   "da": {
+    "num": "-4"
+   }
+  },
+  {
+   "f": "entero(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "signo(-8)",
+   "da": {
+    "num": "-1"
+   }
+  },
+  {
+   "f": "signo(0)",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "signo(5)",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "signo([Hojas])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "pi()",
+   "da": {
+    "num": "3.14159265358979324"
+   }
+  },
+  {
+   "f": "redondear(pi(); 2)",
+   "da": {
+    "num": "3.14"
+   }
+  },
+  {
+   "f": "pi() * vacio",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "pi(1)",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"pi\" no lleva datos: se escribe pi().",
+    "desde": 0,
+    "hasta": 5
+   }
+  },
+  {
+   "f": "concatenar(\"P-\"; [Número])",
+   "da": {
+    "txt": "P-14"
+   },
+   "tipo": "texto"
+  },
+  {
+   "f": "concatenar(\"a\"; vacio; \"b\")",
+   "da": {
+    "txt": "ab"
+   }
+  },
+  {
+   "f": "concatenar([Código]; \"-\"; 2,5)",
+   "da": {
+    "txt": "A-102-2,5"
+   }
+  },
+  {
+   "f": "concatenar([Código]; [Nombre])",
+   "fila": "f4",
+   "da": {
+    "txt": ""
+   }
+  },
+  {
+   "f": "largo(\"Hola\")",
+   "da": {
+    "num": "4"
+   }
+  },
+  {
+   "f": "largo([Nombre])",
+   "da": {
+    "num": "11"
+   }
+  },
+  {
+   "f": "largo([Código])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "largo(\"\")",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "mayusculas(\"ñandú\")",
+   "da": {
+    "txt": "ÑANDÚ"
+   }
+  },
+  {
+   "f": "mayusculas([Código])",
+   "da": {
+    "txt": "A-102"
+   }
+  },
+  {
+   "f": "mayusculas([Código])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "minusculas(\"ÁRBOL\")",
+   "da": {
+    "txt": "árbol"
+   }
+  },
+  {
+   "f": "minusculas([Nombre])",
+   "da": {
+    "txt": "planta baja"
+   }
+  },
+  {
+   "f": "minusculas([Nombre])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "recortar(\"  hola  \")",
+   "da": {
+    "txt": "hola"
+   }
+  },
+  {
+   "f": "recortar(\"a  b \")",
+   "da": {
+    "txt": "a  b"
+   }
+  },
+  {
+   "f": "recortar(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "contiene([Nombre]; \"BAJA\")",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "contiene(\"Fachada\"; \"facha\")",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "contiene(\"camión\"; \"camion\")",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "contiene(\"abc\"; \"x\")",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "contiene([Nombre]; \"a\")",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "empieza([Código]; \"a-\")",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "empieza(\"Plano\"; \"lano\")",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "empieza(vacio; \"a\")",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "reemplazar(\"a-b-c\"; \"-\"; \"/\")",
+   "da": {
+    "txt": "a/b/c"
+   }
+  },
+  {
+   "f": "reemplazar([Código]; \"A\"; \"B\")",
+   "da": {
+    "txt": "B-102"
+   }
+  },
+  {
+   "f": "reemplazar(\"x1x\"; \"x\"; vacio)",
+   "da": {
+    "txt": "1"
+   }
+  },
+  {
+   "f": "reemplazar(vacio; \"a\"; \"b\")",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "izquierda(\"Planta\"; 3)",
+   "da": {
+    "txt": "Pla"
+   }
+  },
+  {
+   "f": "izquierda(\"ab\"; 5)",
+   "da": {
+    "txt": "ab"
+   }
+  },
+  {
+   "f": "izquierda([Código]; 1)",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "izquierda(\"ab\"; -1)",
+   "da": {
+    "error": {
+     "codigo": "E-VALOR",
+     "mensaje": "\"izquierda\" no puede calcular con -1.",
+     "desde": 0,
+     "hasta": 19
+    }
+   }
+  },
+  {
+   "f": "derecha(\"Planta\"; 2)",
+   "da": {
+    "txt": "ta"
+   }
+  },
+  {
+   "f": "derecha([Código]; 3)",
+   "da": {
+    "txt": "102"
+   }
+  },
+  {
+   "f": "derecha(vacio; 2)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "extraer(\"Planta baja\"; 8; 4)",
+   "da": {
+    "txt": "baja"
+   }
+  },
+  {
+   "f": "extraer(\"abc\"; 2; 10)",
+   "da": {
+    "txt": "bc"
+   }
+  },
+  {
+   "f": "extraer(vacio; 1; 1)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "texto(12,5)",
+   "da": {
+    "txt": "12,5"
+   }
+  },
+  {
+   "f": "texto(0,256; \"0,0%\")",
+   "da": {
+    "txt": "25,6 %"
+   }
+  },
+  {
+   "f": "texto(1234,5; \"#.##0,00\")",
+   "da": {
+    "txt": "1.234,50"
+   }
+  },
+  {
+   "f": "texto([Inicio]; \"dd/mm/aaaa\")",
+   "da": {
+    "txt": "01/12/2026"
+   }
+  },
+  {
+   "f": "texto(verdadero)",
+   "da": {
+    "txt": "Sí"
+   }
+  },
+  {
+   "f": "texto(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "numero(\"12,5\")",
+   "da": {
+    "num": "12.5"
+   }
+  },
+  {
+   "f": "numero(\"25 %\")",
+   "da": {
+    "num": "0.25"
+   }
+  },
+  {
+   "f": "numero([Código])",
+   "fila": "f2",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "numero(\"abc\")",
+   "da": {
+    "error": {
+     "codigo": "E-VALOR",
+     "mensaje": "\"abc\" no es un número.",
+     "desde": 0,
+     "hasta": 13
+    }
+   }
+  },
+  {
+   "f": "numero(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "rellenar(\"7\"; 3; \"0\")",
+   "da": {
+    "txt": "007"
+   }
+  },
+  {
+   "f": "rellenar([Número]; 5; \"0\")",
+   "da": {
+    "txt": "00014"
+   }
+  },
+  {
+   "f": "rellenar(\"abcd\"; 2; \"0\")",
+   "da": {
+    "txt": "abcd"
+   }
+  },
+  {
+   "f": "rellenar(vacio; 3; \"0\")",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "unir([Etiquetas]; \" / \")",
+   "da": {
+    "txt": "Estructura / Urgente"
+   }
+  },
+  {
+   "f": "unir([Responsable])",
+   "da": {
+    "txt": "Lucía R., Pablo M."
+   }
+  },
+  {
+   "f": "unir([Etiquetas]; \", \")",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "hoy()",
+   "da": {
+    "fecha": {
+     "i": "2026-12-13"
+    }
+   },
+   "tipo": "fecha"
+  },
+  {
+   "f": "dias_entre([Inicio]; hoy())",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "hoy() = vacio",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "hoy(1)",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"hoy\" no lleva datos: se escribe hoy().",
+    "desde": 0,
+    "hasta": 6
+   }
+  },
+  {
+   "f": "ahora()",
+   "da": {
+    "fecha": {
+     "i": "2026-12-13T10:30",
+     "z": "Europe/Madrid"
+    }
+   }
+  },
+  {
+   "f": "formato_fecha(ahora(); \"hh:nn\")",
+   "da": {
+    "txt": "10:30"
+   }
+  },
+  {
+   "f": "vacio(ahora())",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "fecha(2026; 2; 28)",
+   "da": {
+    "fecha": {
+     "i": "2026-02-28"
+    }
+   }
+  },
+  {
+   "f": "fecha(2024; 2; 29)",
+   "da": {
+    "fecha": {
+     "i": "2024-02-29"
+    }
+   }
+  },
+  {
+   "f": "fecha(2026; 2; 30)",
+   "da": {
+    "error": {
+     "codigo": "E-VALOR",
+     "mensaje": "\"fecha\" no puede calcular con 2026-2-30.",
+     "desde": 0,
+     "hasta": 18
+    }
+   }
+  },
+  {
+   "f": "fecha(vacio; 1; 1)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "dias_entre(fecha(2026; 12; 1); fecha(2026; 12; 8))",
+   "da": {
+    "num": "7"
+   }
+  },
+  {
+   "f": "dias_entre([Inicio]; [Entrega])",
+   "da": {
+    "num": "7"
+   }
+  },
+  {
+   "f": "dias_entre(hoy(); [Inicio])",
+   "da": {
+    "num": "-12"
+   }
+  },
+  {
+   "f": "dias_entre([Inicio]; hoy())",
+   "fila": "f2",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "dias_entre([Inicio]; hoy())",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "semanas_entre(fecha(2026; 1; 1); fecha(2026; 1; 15))",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "semanas_entre(fecha(2026; 1; 1); fecha(2026; 1; 14))",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "semanas_entre([Inicio]; hoy())",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "meses_entre(fecha(2026; 1; 31); fecha(2026; 3; 1))",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "meses_entre(fecha(2026; 1; 15); fecha(2027; 1; 15))",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "meses_entre(vacio; hoy())",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "sumar_dias(fecha(2026; 12; 30); 3)",
+   "da": {
+    "fecha": {
+     "i": "2027-01-02"
+    }
+   }
+  },
+  {
+   "f": "sumar_dias([Entrega]; 1)",
+   "da": {
+    "fecha": {
+     "i": "2026-12-09",
+     "f": "2026-12-23"
+    }
+   }
+  },
+  {
+   "f": "sumar_dias(hoy(); -13)",
+   "da": {
+    "fecha": {
+     "i": "2026-11-30"
+    }
+   }
+  },
+  {
+   "f": "sumar_dias([Inicio]; 2)",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "sumar_meses(fecha(2024; 2; 29); 12)",
+   "da": {
+    "fecha": {
+     "i": "2025-02-28"
+    }
+   }
+  },
+  {
+   "f": "sumar_meses(fecha(2026; 1; 31); 1)",
+   "da": {
+    "fecha": {
+     "i": "2026-02-28"
+    }
+   }
+  },
+  {
+   "f": "sumar_meses(vacio; 1)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "dia(fecha(2026; 12; 8))",
+   "da": {
+    "num": "8"
+   }
+  },
+  {
+   "f": "dia([Inicio])",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "dia([Inicio])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "mes(hoy())",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "mes(fecha(2026; 3; 1))",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "mes(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "anio(hoy())",
+   "da": {
+    "num": "2026"
+   }
+  },
+  {
+   "f": "año(fecha(1999; 1; 1))",
+   "da": {
+    "num": "1999"
+   }
+  },
+  {
+   "f": "anio(fecha(2000; 2; 29))",
+   "da": {
+    "num": "2000"
+   }
+  },
+  {
+   "f": "anio([Inicio])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "dia_semana(hoy())",
+   "da": {
+    "num": "7"
+   }
+  },
+  {
+   "f": "dia_semana(fecha(2026; 12; 7))",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "dia_semana(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "semana(fecha(2027; 1; 1))",
+   "da": {
+    "num": "53"
+   }
+  },
+  {
+   "f": "semana(fecha(2026; 1; 1))",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "semana(hoy())",
+   "da": {
+    "num": "50"
+   }
+  },
+  {
+   "f": "semana(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "inicio([Entrega])",
+   "da": {
+    "fecha": {
+     "i": "2026-12-08"
+    }
+   }
+  },
+  {
+   "f": "inicio(hoy())",
+   "da": {
+    "fecha": {
+     "i": "2026-12-13"
+    }
+   }
+  },
+  {
+   "f": "inicio([Entrega])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "fin([Entrega])",
+   "da": {
+    "fecha": {
+     "i": "2026-12-22"
+    }
+   }
+  },
+  {
+   "f": "fin(hoy())",
+   "da": {
+    "fecha": {
+     "i": "2026-12-13"
+    }
+   }
+  },
+  {
+   "f": "fin(vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "formato_fecha(fecha(2026; 12; 8); \"dd/mm/aaaa\")",
+   "da": {
+    "txt": "08/12/2026"
+   }
+  },
+  {
+   "f": "formato_fecha(fecha(2026; 12; 8); \"d mmm aa\")",
+   "da": {
+    "txt": "8 dic 26"
+   }
+  },
+  {
+   "f": "formato_fecha(fecha(2026; 12; 8); \"mmmm\")",
+   "da": {
+    "txt": "diciembre"
+   }
+  },
+  {
+   "f": "formato_fecha([Inicio])",
+   "fila": "f2",
+   "da": {
+    "txt": "10/12/2026"
+   }
+  },
+  {
+   "f": "formato_fecha(vacio; \"dd\")",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "laborables_entre(fecha(2026; 12; 7); fecha(2026; 12; 13))",
+   "da": {
+    "num": "5"
+   }
+  },
+  {
+   "f": "laborables_entre(fecha(2026; 12; 1); fecha(2026; 12; 31))",
+   "da": {
+    "num": "23"
+   }
+  },
+  {
+   "f": "laborables_entre(fecha(2026; 12; 13); fecha(2026; 12; 7))",
+   "da": {
+    "num": "-5"
+   }
+  },
+  {
+   "f": "laborables_entre(vacio; hoy())",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "si([Aprobado]; \"Sí\"; \"No\")",
+   "da": {
+    "txt": "Sí"
+   }
+  },
+  {
+   "f": "si([Aprobado]; \"Sí\"; \"No\")",
+   "fila": "f2",
+   "da": {
+    "txt": "No"
+   }
+  },
+  {
+   "f": "si(1 < 2; 1; 1 / 0)",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "si(vacio; 1; 2)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "si(1; 2; 3)",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "\"si\" necesita un valor sí/no en el dato 1, no un número (1).",
+    "desde": 3,
+    "hasta": 4
+   }
+  },
+  {
+   "f": "si(verdadero; 1)",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"si\" necesita 3 datos: condición; si se cumple; si no.",
+    "desde": 0,
+    "hasta": 16
+   }
+  },
+  {
+   "f": "si_vacio([Hojas]; 0)",
+   "fila": "f4",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "si_vacio([Hojas]; 0)",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "si_vacio(vacio; vacio)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "si_vacio(\"  \"; \"x\")",
+   "da": {
+    "txt": "x"
+   }
+  },
+  {
+   "f": "y(verdadero; falso)",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "y([Aprobado]; [Hojas] > 10)",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "y(vacio; verdadero)",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "o(falso; verdadero)",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "o([Aprobado]; falso)",
+   "fila": "f2",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "o(vacio; falso)",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "no(verdadero)",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "no([Aprobado])",
+   "fila": "f2",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "no(vacio)",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "vacio([Hojas])",
+   "fila": "f4",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "vacio([Hojas])",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "vacio(\"\")",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "vacio([Etiquetas])",
+   "fila": "f4",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "elegir(2; \"a\"; \"b\"; \"c\")",
+   "da": {
+    "txt": "b"
+   }
+  },
+  {
+   "f": "elegir(5; \"a\"; \"b\")",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "elegir(vacio; 1; 2)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "elegir([Hojas]; 1; 2)",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "segun([Estado]; \"Hecho\"; 1; \"En revisión\"; 2; 0)",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "segun([Estado]; \"Hecho\"; 1; \"En revisión\"; 2; 0)",
+   "fila": "f2",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "segun([Estado]; \"Hecho\"; 1; \"En revisión\"; 2; 0)",
+   "fila": "f4",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "segun(3; 1; \"uno\"; 2; \"dos\")",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "contar([Obra])",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "contar([Subelementos])",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "contar([Subelementos])",
+   "fila": "f4",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "contar([Hojas])",
+   "compila": {
+    "codigo": "E-REL",
+    "mensaje": "\"Hojas\" no es una relación; contar() necesita una relación.",
+    "desde": 7,
+    "hasta": 14
+   }
+  },
+  {
+   "f": "relacion([Obra]; \"Nombre\")",
+   "da": {
+    "lista": [
+     {
+      "txt": "Edificio Norte"
+     }
+    ]
+   }
+  },
+  {
+   "f": "relacion([Subelementos]; \"Nombre\")",
+   "da": {
+    "lista": [
+     {
+      "txt": "Planta primera"
+     },
+     {
+      "txt": "Cubierta"
+     }
+    ]
+   }
+  },
+  {
+   "f": "relacion([Obra]; \"Nombre\")",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "relacion([Obra]; \"Nombree\")",
+   "compila": {
+    "codigo": "E-PROP",
+    "mensaje": "No hay ninguna propiedad llamada \"Nombree\". ¿Querías decir \"Nombre\"?",
+    "desde": 17,
+    "hasta": 26
+   }
+  },
+  {
+   "f": "suma_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "20"
+   }
+  },
+  {
+   "f": "suma_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "suma_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "suma_de([Subelementos]; \"Hojas\")",
+   "da": {
+    "num": "8"
+   }
+  },
+  {
+   "f": "media_de([Planos]; \"Precio\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "2.75"
+   },
+   "texto": "2,75 €"
+  },
+  {
+   "f": "media_de([Planos]; \"Precio\")",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "media_de([Planos]; \"Precio\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "min_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "8"
+   }
+  },
+  {
+   "f": "min_de([Planos]; \"Inicio\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "fecha": {
+     "i": "2026-12-01"
+    }
+   }
+  },
+  {
+   "f": "min_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "max_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "max_de([Planos]; \"Inicio\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "fecha": {
+     "i": "2026-12-10T09:30",
+     "z": "Europe/Madrid"
+    }
+   }
+  },
+  {
+   "f": "max_de([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "contar_si([Planos]; \"Estado\"; \"Hecho\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "contar_si([Planos]; \"Etiquetas\"; \"Urgente\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "contar_si([Planos]; \"Estado\"; \"Hecho\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "pct_marcadas([Planos]; \"Aprobado\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "50"
+   },
+   "texto": "50,0 %"
+  },
+  {
+   "f": "pct_marcadas([Planos]; \"Aprobado\")",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "pct_marcadas([Planos]; \"Aprobado\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "pct_marcadas([Planos]; \"Hojas\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "\"pct_marcadas\" necesita un valor sí/no en el dato 2, no un número (\"Hojas\").",
+    "desde": 23,
+    "hasta": 30
+   }
+  },
+  {
+   "f": "unir_de([Planos]; \"Nombre\"; \" + \")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "txt": "Planta baja + Planta primera"
+   }
+  },
+  {
+   "f": "unir_de([Planos]; \"Código\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "txt": "A-102, 3"
+   }
+  },
+  {
+   "f": "unir_de([Planos]; \"Nombre\")",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "contar_lista([Etiquetas])",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "contar_lista([Etiquetas])",
+   "fila": "f4",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "contar_lista([Responsable])",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "primero([Etiquetas])",
+   "da": {
+    "txt": "Estructura"
+   }
+  },
+  {
+   "f": "primero(relacion([Subelementos]; \"Hojas\"))",
+   "da": {
+    "num": "8"
+   }
+  },
+  {
+   "f": "primero([Etiquetas])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "ultimo([Etiquetas])",
+   "da": {
+    "txt": "Urgente"
+   }
+  },
+  {
+   "f": "ultimo([Responsable])",
+   "da": {
+    "txt": "Pablo M."
+   }
+  },
+  {
+   "f": "ultimo([Etiquetas])",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "incluye([Etiquetas]; \"urgente\")",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "incluye([Etiquetas]; \"Fachada\")",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "incluye([Etiquetas]; \"Fachada\")",
+   "fila": "f4",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "[Hojas] * 2",
+   "da": {
+    "num": "24"
+   }
+  },
+  {
+   "f": "prop(\"Hojas\") * 2",
+   "da": {
+    "num": "24"
+   }
+  },
+  {
+   "f": "[hojas] * 2",
+   "da": {
+    "num": "24"
+   }
+  },
+  {
+   "f": "[Total]",
+   "da": {
+    "num": "30"
+   },
+   "texto": "30"
+  },
+  {
+   "f": "[Precio]",
+   "da": {
+    "num": "2.5"
+   },
+   "texto": "2,50 €"
+  },
+  {
+   "f": "[Coste]",
+   "da": {
+    "num": "40"
+   }
+  },
+  {
+   "f": "[Estado]",
+   "da": {
+    "txt": "Hecho"
+   }
+  },
+  {
+   "f": "[Estado] = \"hecho\"",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "[Aprobado]",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "[Aprobado]",
+   "fila": "f4",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "[Adjuntos]",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "[Adjuntos]",
+   "fila": "f4",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "[Número]",
+   "da": {
+    "num": "14"
+   }
+  },
+  {
+   "f": "[Etiquetas]",
+   "da": {
+    "lista": [
+     {
+      "txt": "Estructura"
+     },
+     {
+      "txt": "Urgente"
+     }
+    ]
+   },
+   "texto": "Estructura, Urgente"
+  },
+  {
+   "f": "[Creado]",
+   "da": {
+    "fecha": {
+     "i": "2026-11-20T09:00",
+     "z": "Europe/Madrid"
+    }
+   }
+  },
+  {
+   "f": "[% hechas]",
+   "da": {
+    "num": "50"
+   },
+   "texto": "50,0 %"
+  },
+  {
+   "f": "[% hechas]",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "[Hojas de la obra]",
+   "da": {
+    "num": "20"
+   }
+  },
+  {
+   "f": "\"Hojas: \" & [Hojas]",
+   "da": {
+    "txt": "Hojas: 12"
+   }
+  },
+  {
+   "f": "\"a\" & vacio",
+   "da": {
+    "txt": "a"
+   }
+  },
+  {
+   "f": "[Precio] & \"\"",
+   "da": {
+    "txt": "2,5"
+   }
+  },
+  {
+   "f": "vacio + 2",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "vacio * 2",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "verdadero + 1",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "[Aprobado] * 10",
+   "da": {
+    "num": "10"
+   }
+  },
+  {
+   "f": "10 / 4",
+   "da": {
+    "num": "2.5"
+   }
+  },
+  {
+   "f": "1 / 3",
+   "da": {
+    "num": "0.333333333333333333"
+   },
+   "texto": "0,3333333333"
+  },
+  {
+   "f": "7 % 3",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "2 + 3 * 4",
+   "da": {
+    "num": "14"
+   }
+  },
+  {
+   "f": "(2 + 3) * 4",
+   "da": {
+    "num": "20"
+   }
+  },
+  {
+   "f": "2 × 3 ÷ 4",
+   "da": {
+    "num": "1.5"
+   }
+  },
+  {
+   "f": "3 ≠ 4",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "3 != 3",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "\"abc\" < \"abd\"",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "\"A-9\" < \"A-10\"",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "[Inicio] < hoy()",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "[Hojas] >= 12",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "[Hojas] > 1",
+   "fila": "f4",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "verdadero y falso",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "verdadero || falso",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "no falso",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "!verdadero",
+   "da": {
+    "log": false
+   }
+  },
+  {
+   "f": "1 < 2 y 2 < 3",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "no 1 = 2",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "VERDADERO",
+   "da": {
+    "log": true
+   }
+  },
+  {
+   "f": "Días_Entre(hoy(); hoy())",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "((((((((((((1))))))))))))",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "",
+   "da": {
+    "vacio": true
+   },
+   "tipo": "vacio"
+  },
+  {
+   "f": "1,5 + 1",
+   "da": {
+    "num": "2.5"
+   }
+  },
+  {
+   "f": "1.5 + 1",
+   "da": {
+    "num": "2.5"
+   }
+  },
+  {
+   "f": "1.5 + 1",
+   "idioma": "en-US",
+   "da": {
+    "num": "2.5"
+   }
+  },
+  {
+   "f": "suma(1,5)",
+   "da": {
+    "num": "1.5"
+   }
+  },
+  {
+   "f": "suma(1;5)",
+   "da": {
+    "num": "6"
+   }
+  },
+  {
+   "f": "suma(1,5)",
+   "idioma": "en-US",
+   "da": {
+    "num": "6"
+   }
+  },
+  {
+   "f": "suma(1;5)",
+   "idioma": "en-US",
+   "da": {
+    "num": "6"
+   }
+  },
+  {
+   "f": "texto(2,5)",
+   "da": {
+    "txt": "2,5"
+   }
+  },
+  {
+   "f": "texto(2.5)",
+   "idioma": "en-US",
+   "da": {
+    "txt": "2.5"
+   }
+  },
+  {
+   "f": "suma(1, 5)",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "No se esperaba \",\" aquí. En este idioma los datos se separan con \";\".",
+    "desde": 6,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "[Hojas totales]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "20"
+   }
+  },
+  {
+   "f": "[Hojas totales]",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "[Hojas totales]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "[Planos (n)]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "[Planos (n)]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "[Con hojas]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "[Sin hojas]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "[Sin hojas]",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "[Etiquetas distintas]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "3"
+   }
+  },
+  {
+   "f": "[Media de hojas]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "10"
+   }
+  },
+  {
+   "f": "[Media de hojas]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "[Mediana de precio]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "2.75"
+   },
+   "texto": "2,75 €"
+  },
+  {
+   "f": "[Primer inicio]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "fecha": {
+     "i": "2026-12-01"
+    }
+   }
+  },
+  {
+   "f": "[Máximo de hojas]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "12"
+   }
+  },
+  {
+   "f": "[Fechas de entrega]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "fecha": {
+     "i": "2026-12-08",
+     "f": "2026-12-22"
+    }
+   }
+  },
+  {
+   "f": "[Fechas de entrega]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "[Aprobados]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "[% aprobados]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "50"
+   },
+   "texto": "50,0 %"
+  },
+  {
+   "f": "[% aprobados]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "[% hechos]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "50"
+   }
+  },
+  {
+   "f": "[% hechos]",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "num": "100"
+   }
+  },
+  {
+   "f": "[Nombres]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "lista": [
+     {
+      "txt": "Planta baja"
+     },
+     {
+      "txt": "Planta primera"
+     }
+    ]
+   },
+   "texto": "Planta baja, Planta primera"
+  },
+  {
+   "f": "[Nombres]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "[Último código]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "txt": "3"
+   }
+  },
+  {
+   "f": "[Último código]",
+   "coleccion": "obrbase001",
+   "fila": "o3",
+   "da": {
+    "vacio": true
+   }
+  },
+  {
+   "f": "[Sin hacer]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "1"
+   }
+  },
+  {
+   "f": "[Sin hacer]",
+   "coleccion": "obrbase001",
+   "fila": "o2",
+   "da": {
+    "num": "0"
+   }
+  },
+  {
+   "f": "id_prop(\"r01\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "2"
+   }
+  },
+  {
+   "f": "[Doble]",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "da": {
+    "num": "300000"
+   }
+  },
+  {
+   "f": "suma([Hojas];(1 + 2",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "Falta cerrar el paréntesis abierto en la posición 14.",
+    "desde": 13,
+    "hasta": 14
+   }
+  },
+  {
+   "f": "(1 + 2",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "Falta cerrar el paréntesis abierto en la posición 1.",
+    "desde": 0,
+    "hasta": 1
+   }
+  },
+  {
+   "f": "suma(1; 2",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "Falta cerrar el paréntesis abierto en la posición 5.",
+    "desde": 4,
+    "hasta": 5
+   }
+  },
+  {
+   "f": "1 + 2]",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "No se esperaba \"]\" aquí.",
+    "desde": 5,
+    "hasta": 6
+   }
+  },
+  {
+   "f": "1 +",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "Falta un dato después de \"+\".",
+    "desde": 2,
+    "hasta": 3
+   }
+  },
+  {
+   "f": "\"hola",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "Faltan las comillas de cierre del texto que empieza en la posición 1.",
+    "desde": 0,
+    "hasta": 1
+   }
+  },
+  {
+   "f": "[Hojas",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "Falta cerrar el corchete abierto en la posición 1.",
+    "desde": 0,
+    "hasta": 1
+   }
+  },
+  {
+   "f": "1 2",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "No se esperaba \"2\" aquí.",
+    "desde": 2,
+    "hasta": 3
+   }
+  },
+  {
+   "f": "Hojas * 2",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "\"Hojas\" no es una función ni un valor. Para usar una propiedad, escribe [Hojas].",
+    "desde": 0,
+    "hasta": 5
+   }
+  },
+  {
+   "f": "1 = 2 = 3",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "No se esperaba \"=\" aquí.",
+    "desde": 6,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "1 # 2",
+   "compila": {
+    "codigo": "E-SINTAXIS",
+    "mensaje": "No se esperaba \"#\" aquí.",
+    "desde": 2,
+    "hasta": 3
+   }
+  },
+  {
+   "f": "[Hojass] + 1",
+   "compila": {
+    "codigo": "E-PROP",
+    "mensaje": "No hay ninguna propiedad llamada \"Hojass\". ¿Querías decir \"Hojas\"?",
+    "desde": 0,
+    "hasta": 8
+   }
+  },
+  {
+   "f": "[Inexistente]",
+   "compila": {
+    "codigo": "E-PROP",
+    "mensaje": "No hay ninguna propiedad llamada \"Inexistente\".",
+    "desde": 0,
+    "hasta": 13
+   }
+  },
+  {
+   "f": "prop(1)",
+   "compila": {
+    "codigo": "E-PROP",
+    "mensaje": "El nombre de la propiedad va entre comillas, por ejemplo prop(\"Hojas\").",
+    "desde": 0,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "[Rota] + 1",
+   "compila": {
+    "codigo": "E-PROP",
+    "mensaje": "La fórmula de \"Rota\" tiene un error.",
+    "desde": 0,
+    "hasta": 6
+   }
+  },
+  {
+   "f": "redondea(2,5)",
+   "compila": {
+    "codigo": "E-FUNC",
+    "mensaje": "No conozco la función \"redondea\". ¿Querías decir \"redondear\"?",
+    "desde": 0,
+    "hasta": 8
+   }
+  },
+  {
+   "f": "xyzzy(1)",
+   "compila": {
+    "codigo": "E-FUNC",
+    "mensaje": "No conozco la función \"xyzzy\".",
+    "desde": 0,
+    "hasta": 5
+   }
+  },
+  {
+   "f": "redondear()",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"redondear\" necesita entre 1 y 2 datos: número; decimales.",
+    "desde": 0,
+    "hasta": 11
+   }
+  },
+  {
+   "f": "suma()",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"suma\" necesita al menos 1 dato: número; ….",
+    "desde": 0,
+    "hasta": 6
+   }
+  },
+  {
+   "f": "elegir(1)",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"elegir\" necesita al menos 2 datos: número de opción; opción; ….",
+    "desde": 0,
+    "hasta": 9
+   }
+  },
+  {
+   "f": "abs(1; 2)",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"abs\" necesita 1 dato: número.",
+    "desde": 0,
+    "hasta": 9
+   }
+  },
+  {
+   "f": "segun(1; 2)",
+   "compila": {
+    "codigo": "E-ARGS",
+    "mensaje": "\"segun\" necesita al menos 3 datos: valor; caso; resultado; …; si no coincide.",
+    "desde": 0,
+    "hasta": 11
+   }
+  },
+  {
+   "f": "\"3\" + 1",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "No se puede sumar un texto (\"3\") y un número. Usa numero(\"3\").",
+    "desde": 0,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "[Código] * 2",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "No se puede multiplicar un texto ([Código]) y un número. Usa numero([Código]).",
+    "desde": 0,
+    "hasta": 12
+   }
+  },
+  {
+   "f": "largo(5)",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "\"largo\" necesita un texto en el dato 1, no un número (5).",
+    "desde": 6,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "hoy() & \"x\"",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "No se puede unir una fecha (hoy()) y un texto.",
+    "desde": 0,
+    "hasta": 11
+   }
+  },
+  {
+   "f": "\"a\" < 1",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "No se puede comparar un texto (\"a\") y un número.",
+    "desde": 0,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "si([Hojas]; 1; 2)",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "\"si\" necesita un valor sí/no en el dato 1, no un número ([Hojas]).",
+    "desde": 3,
+    "hasta": 10
+   }
+  },
+  {
+   "f": "[Hojas] y verdadero",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "\"y\" necesita un valor sí/no, no un número ([Hojas]).",
+    "desde": 0,
+    "hasta": 7
+   }
+  },
+  {
+   "f": "-\"a\"",
+   "compila": {
+    "codigo": "E-TIPO",
+    "mensaje": "No se puede cambiar de signo un texto (\"a\").",
+    "desde": 0,
+    "hasta": 4
+   }
+  },
+  {
+   "f": "elegir(1; \"a\"; 2) + 1",
+   "da": {
+    "error": {
+     "codigo": "E-TIPO",
+     "mensaje": "No se puede sumar un texto (elegir(1; \"a\"; 2)) y un número. Usa numero(elegir(1; \"a\"; 2)).",
+     "desde": 0,
+     "hasta": 21
+    }
+   }
+  },
+  {
+   "f": "1 / 0",
+   "da": {
+    "error": {
+     "codigo": "E-DIV0",
+     "mensaje": "División entre cero.",
+     "desde": 0,
+     "hasta": 5
+    }
+   }
+  },
+  {
+   "f": "10 / ([Hojas] - 12)",
+   "da": {
+    "error": {
+     "codigo": "E-DIV0",
+     "mensaje": "División entre cero.",
+     "desde": 0,
+     "hasta": 19
+    }
+   }
+  },
+  {
+   "f": "[Ciclo A]",
+   "compila": {
+    "codigo": "E-CICLO",
+    "mensaje": "\"Ciclo A\" depende de sí misma a través de \"Ciclo B\" → \"Ciclo A\".",
+    "desde": 0,
+    "hasta": 9
+   }
+  },
+  {
+   "f": "[Ciclo B] + 1",
+   "compila": {
+    "codigo": "E-CICLO",
+    "mensaje": "Esta fórmula depende de sí misma a través de \"Ciclo B\" → \"Ciclo A\".",
+    "desde": 0,
+    "hasta": 9
+   }
+  },
+  {
+   "f": "[Yo] + 1",
+   "compila": {
+    "codigo": "E-CICLO",
+    "mensaje": "Esta fórmula depende de sí misma a través de \"Yo\".",
+    "desde": 0,
+    "hasta": 4
+   }
+  },
+  {
+   "f": "(((((((((((((1)))))))))))))",
+   "compila": {
+    "codigo": "E-PROFUNDA",
+    "mensaje": "La fórmula es demasiado larga o anidada (máximo 12 niveles).",
+    "desde": 12,
+    "hasta": 13
+   }
+  },
+  {
+   "f": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+   "compila": {
+    "codigo": "E-PROFUNDA",
+    "mensaje": "La fórmula es demasiado larga o anidada (máximo 12 niveles).",
+    "desde": 0,
+    "hasta": 201
+   }
+  },
+  {
+   "f": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+   "compila": {
+    "codigo": "E-PROFUNDA",
+    "mensaje": "La fórmula es demasiado larga o anidada (máximo 12 niveles).",
+    "desde": 2000,
+    "hasta": 2001
+   }
+  },
+  {
+   "f": "suma_de([Obra]; \"Cadena\")",
+   "compila": {
+    "codigo": "E-RESUMEN-CADENA",
+    "mensaje": "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra colección.",
+    "desde": 16,
+    "hasta": 24
+   }
+  },
+  {
+   "f": "id_prop(\"rch\")",
+   "coleccion": "obrbase001",
+   "fila": "o1",
+   "compila": {
+    "codigo": "E-RESUMEN-CADENA",
+    "mensaje": "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra colección.",
+    "desde": 0,
+    "hasta": 14
+   }
+  }
+ ]
+}

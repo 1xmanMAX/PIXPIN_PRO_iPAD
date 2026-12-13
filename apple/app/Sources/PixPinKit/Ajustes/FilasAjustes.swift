@@ -103,6 +103,17 @@ public struct FilaAjuste: Identifiable {
     public var restablecerOrganizar: ((inout AjustesOrganizar, AjustesOrganizar) -> Void)?
 
     public var restablecible: Bool { restablecer != nil || restablecerOtro != nil || restablecerOrganizar != nil }
+
+    /// Lo poco usado, que va plegado en «Opciones avanzadas» al final de su
+    /// sección (como `Clave::es_avanzada` de Windows). En Avanzado no se pliega.
+    public static let avanzadas: Set<String> = [
+        "gif-ritmo", "gif-retardo", "scroll", "pdf-nivel", "ignorados",
+        "llamada-interrumpir", "llamada-sensibilidad", "llamada-muletillas",
+        "asistente-pensar", "asistente-docs", "asistente-revisar", "asistente-borrar-locales",
+        "lo-mio", "funciones-que-uso", "avisos-tareas",
+    ]
+
+    public var esAvanzada: Bool { seccion != .avanzado && Self.avanzadas.contains(id) }
 }
 
 @MainActor

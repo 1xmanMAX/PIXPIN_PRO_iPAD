@@ -436,3 +436,50 @@ mod pruebas {
         assert_eq!((c.r, c.g, c.b, c.a), (1.0, 0.0, 0.0, 0.5));
     }
 }
+
+/// **Claro u oscuro** (Windows 36e192f9, Android 0.286): el boton de la
+/// barra de arriba del lienzo, siempre a la vista.
+#[uniffi::export]
+impl EditorLienzo {
+    /// Si el papel es de noche (la regla unica del motor,
+    /// `escena::es_papel_de_noche`): el boton ensena el sol o la luna.
+    pub fn papel_de_noche(&self) -> bool {
+        pindesk_motor2d::escena::es_papel_de_noche(self.tomar().escena.fondo)
+    }
+
+    /// Del papel de noche al blanco y de cualquier otro al de noche, en un
+    /// paso de deshacer. `false` a mitad de un gesto o si no cambio nada.
+    pub fn alternar_dia_noche(&self) -> bool {
+        let mut st = self.tomar();
+        if !st.gesto.en_reposo() {
+            return false;
+        }
+        st.escena.abrir_paso();
+        let si = st.escena.alternar_dia_noche();
+        st.escena.cerrar_paso();
+        drop(st);
+        if si {
+            self.subir_cambios();
+            self.subir_version();
+        }
+        si
+    }
+}
+
+#[cfg(test)]
+mod pruebas_dia_noche {
+    use crate::editor::EditorLienzo;
+
+    #[test]
+    fn claro_u_oscuro_con_su_deshacer() {
+        let dir = std::env::temp_dir().join(format!("pixpin-dia-noche-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ed = EditorLienzo::de_fichero(dir.join("l.excalidraw").display().to_string(), true).unwrap();
+        let antes = ed.papel_de_noche();
+        assert!(ed.alternar_dia_noche());
+        assert_ne!(ed.papel_de_noche(), antes);
+        assert!(ed.deshacer());
+        assert_eq!(ed.papel_de_noche(), antes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

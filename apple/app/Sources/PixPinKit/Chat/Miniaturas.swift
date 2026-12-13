@@ -9,11 +9,16 @@
 //   asi pintarla no cuesta nada en el hilo de la interfaz;
 // - van a una `NSCache` con tope en BYTES (`totalCostLimit`), que el sistema
 //   tambien vacia por su cuenta, y se vacia entera con el aviso de memoria;
-// - dos burbujas que piden la misma foto a la vez esperan la misma lectura.
+// - dos burbujas que piden la misma foto a la vez esperan la misma lectura;
+// - **la escalera de tamanos** (Windows c781e4f6, `cache_previas::PELDANOS`):
+//   cada vista pide el peldano mas pequeno que le llega (164, 320, 520 o
+//   1280 px), asi el chat, la galeria y las tareas comparten pocas previas
+//   por foto en vez de una por cada tamano. Por encima de 1280, a la medida.
 
 import CoreGraphics
 import Foundation
 import ImageIO
+import PixPinCore
 import SwiftUI
 
 public final class Miniaturas: @unchecked Sendable {
@@ -50,6 +55,15 @@ public final class Miniaturas: @unchecked Sendable {
 
     deinit { vigiaMemoria?.cancel() }
 
+    /// Los peldanos de la escalera (los de `pindesk_store::cache_previas`).
+    public static let peldanos = [164, 320, 520, 1280]
+
+    /// El peldano para una vista de `lado` pixeles: el mas pequeno que
+    /// llega, o el mismo lado si ninguno llega.
+    public static func peldano(_ lado: Int) -> Int {
+        peldanos.first { $0 >= max(lado, 1) } ?? lado
+    }
+
     private static func clave(_ url: URL, _ lado: Int) -> String {
         "\(lado)|\(url.path)"
     }
@@ -62,7 +76,8 @@ public final class Miniaturas: @unchecked Sendable {
 
     /// La miniatura si ya esta hecha (para pintar sin esperar). No lee nada.
     public func enCache(_ url: URL, lado: Int) -> CGImage? {
-        cache.object(forKey: Miniaturas.clave(url, lado) as NSString)?.imagen
+        let lado = Miniaturas.peldano(lado)
+        return cache.object(forKey: Miniaturas.clave(url, lado) as NSString)?.imagen
     }
 
     /// La miniatura de `url` con su lado mayor de como mucho `lado` pixeles
@@ -70,6 +85,7 @@ public final class Miniaturas: @unchecked Sendable {
     /// fuera del hilo principal si no esta en la cache. `nil` si el fichero
     /// no esta o no es una imagen.
     public func cargar(_ url: URL, lado: Int) async -> CGImage? {
+        let lado = Miniaturas.peldano(lado)
         let clave = Miniaturas.clave(url, lado)
         if let hecha = cache.object(forKey: clave as NSString) { return hecha.imagen }
         let tarea: Task<CGImage?, Never> = conCerrojo {
@@ -156,6 +172,42 @@ public final class Miniaturas: @unchecked Sendable {
 
 /// Una foto del chat por su miniatura: un hueco mientras llega, la foto
 /// cuando esta. Pide `2 x` el tamano en pantalla (pantallas Retina).
+// La espera de una foto que llega por trozos: se pide delante y se mira cada
+// 1,5 s (como `Esperas::CADA` de Windows) mientras la burbuja esta a la vista,
+// con tope de diez minutos; al llegar, se lee la de verdad.
+extension MiniaturaVista {
+    func esperarLaLlegada() async {
+        guard let nucleo = CapturadorIPad.compartido.almacen?.nucleo, !FileManager.default.fileExists(atPath: url.path) else { return }
+        let ruta = url.path
+        var pedir = true
+        let hasta = Date().addingTimeInterval(600)
+        while !Task.isCancelled, Date() < hasta {
+            let pedirAhora = pedir
+            let l = await Task.detached(priority: .utility) { nucleo.archivoLlegando(ruta: ruta, pedir: pedirAhora) }.value
+            pedir = false
+            if FileManager.default.fileExists(atPath: ruta) {
+                if let leida = await miniaturas.cargar(url, lado: pixeles) {
+                    imagen = leida
+                    falta = false
+                    previa = nil
+                    llegada = nil
+                }
+                return
+            }
+            if let l {
+                llegada = l.fraccion
+                if previa == nil, !l.previa.isEmpty, let fuente = CGImageSourceCreateWithData(l.previa as CFData, nil) {
+                    previa = CGImageSourceCreateImageAtIndex(fuente, 0, nil)
+                }
+            } else if previa == nil {
+                // Nada de la sincro por trozos: falta de verdad.
+                return
+            }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+    }
+}
+
 struct MiniaturaVista: View {
     let url: URL
     /// El lado mayor en pantalla, en puntos.
@@ -163,8 +215,17 @@ struct MiniaturaVista: View {
     var miniaturas: Miniaturas = .compartidas
     @State private var imagen: CGImage?
     @State private var falta = false
+    /// La foto que aun llega por la sincro por trozos (Windows f10f2759):
+    /// su previa y cuanto ha llegado (negativo: aun no empezo).
+    @State private var previa: CGImage?
+    @State private var llegada: Float?
 
     private var pixeles: Int { Int(lado * 2) }
+
+    private var rotuloLlegando: String {
+        guard let f = llegada, f >= 0 else { return Lengua.t("chat-llegando") }
+        return Lengua.t("chat-llegando-pct", ["pct": Int((f * 100).rounded())])
+    }
 
     var body: some View {
         Group {
@@ -177,7 +238,25 @@ struct MiniaturaVista: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: ancho * k, height: alto * k)
+                    .modifier(ConGifAnimado(url: url))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else if let previa {
+                // Llegando: la previa del manifiesto, con cuanto falta.
+                let ancho = CGFloat(previa.width), alto = CGFloat(previa.height)
+                let caja = miniaturas.medida(url).map { Miniaturas.caja(medida: $0, pixeles: pixeles, lado: lado) }
+                    ?? CGSize(width: lado, height: lado * alto / max(ancho, 1))
+                Image(decorative: previa, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: caja.width, height: caja.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(alignment: .bottomLeading) {
+                        Text(rotuloLlegando)
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(.black.opacity(0.55), in: Capsule())
+                            .padding(6)
+                    }
             } else {
                 // Mientras se lee, su caja exacta en tono apagado (de la
                 // cabecera): al llegar la foto nada se mueve (Windows
@@ -204,6 +283,7 @@ struct MiniaturaVista: View {
             let leida = await miniaturas.cargar(url, lado: pixeles)
             imagen = leida
             falta = leida == nil
+            if leida == nil { await esperarLaLlegada() }
         }
     }
 }

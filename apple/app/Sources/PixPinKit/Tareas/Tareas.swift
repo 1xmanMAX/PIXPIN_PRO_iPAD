@@ -105,6 +105,21 @@ public final class ModeloTareas: ObservableObject {
     /// Windows, en el nucleo): cada lista con algo que sale, su pendiente
     /// ordenado, sus hechas y su color.
     @Published public private(set) var grupos: [GrupoTareas] = []
+    /// **Los grupos archivados** (Windows b8d50fb9, Android 0.280–0.284):
+    /// los de un solo uso terminados o vacios, fuera del tablero.
+    @Published public private(set) var archivadas: [ListaTareas] = []
+    /// El aviso de lo que se acaba de archivar (o de lo que volvio), con
+    /// las listas que devuelve su «Deshacer».
+    @Published public private(set) var avisoGrupo: (texto: String, deshacer: [ListaTareas])?
+    /// La clave (`chat/mensaje`) del grupo que se mira en el tablero: vacio,
+    /// no se archiva mientras se mira; al elegir otro, se repasa otra vez.
+    public var elegida: String? {
+        didSet { if elegida != oldValue, cargado { Task { await cargar() } } }
+    }
+    /// El ultimo clic que cambio las listas: lo que se iria tras el espera
+    /// el respiro (`respiro_de_grupos_ms`), por si fue sin querer.
+    private var ultimoToque: Date?
+    private var turnoAvisoGrupo = UUID()
 
     private let nucleo: Nucleo
     /// Lo que no se mueve bajo el raton mientras se mira (Windows 8ce1927):
@@ -190,6 +205,7 @@ public final class ModeloTareas: ObservableObject {
 
     /// **Anade una subtarea** dentro de `t` (Windows a0d35a83).
     public func anadirSubtarea(_ t: TareaConLista, _ texto: String) async {
+        ultimoToque = Date()
         let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty else { return }
         let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
@@ -200,6 +216,7 @@ public final class ModeloTareas: ObservableObject {
 
     /// Sube o baja una subtarea entre sus hermanas.
     public func moverSubtarea(_ t: TareaConLista, arriba: Bool) async {
+        ultimoToque = Date()
         let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
         _ = await cambiar(chat: chat) {
             try $0.moverSubtarea(chat: chat, lista: lista, indice: i, crudo: crudo, arriba: arriba)
@@ -235,6 +252,7 @@ public final class ModeloTareas: ObservableObject {
 
     /// **Corrige el texto** de una tarea (F2), entendido como al apuntarla.
     public func editar(_ t: TareaConLista, a nuevo: String) async {
+        ultimoToque = Date()
         let limpio = nuevo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty, limpio != t.tarea.texto else { return }
         let (chat, lista, i, crudo, d) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo, desfaseLocalMs())
@@ -245,6 +263,7 @@ public final class ModeloTareas: ObservableObject {
 
     /// **Borra** una tarea; se puede deshacer hasta el siguiente borrado.
     public func borrar(_ t: TareaConLista) async {
+        ultimoToque = Date()
         let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
         quietas.quitar(clave: "\(chat)/\(lista)", crudo: crudo)
         if await cambiar(chat: chat, { try $0.borrarTarea(chat: chat, lista: lista, indice: i, crudo: crudo) }) {
@@ -254,6 +273,7 @@ public final class ModeloTareas: ObservableObject {
 
     /// Vuelve a poner lo ultimo borrado en su sitio.
     public func deshacer() async {
+        ultimoToque = Date()
         guard let t = borrada else { return }
         borrada = nil
         let (chat, lista, i, crudo, hecha) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo, t.tarea.hecha)
@@ -266,6 +286,7 @@ public final class ModeloTareas: ObservableObject {
     /// **Pasa una tarea a otra lista** («Mover a…», o soltarla en otra
     /// columna del Kanban).
     public func mover(_ t: TareaConLista, a destino: ListaTareas) async {
+        ultimoToque = Date()
         guard destino.mensaje != t.lista.mensaje || destino.chat != t.lista.chat else { return }
         let (chat, lista, i, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
         let (aChat, aLista) = (destino.chat, destino.mensaje)
@@ -313,9 +334,10 @@ public final class ModeloTareas: ObservableObject {
         let desfase = desfaseLocalMs()
         do {
             // Con la prioridad de Jev (sin clave, como siempre).
-            listas = try await Task.detached(priority: .userInitiated) {
+            let todas = try await Task.detached(priority: .userInitiated) {
                 try nucleo.tareasConJev(desfaseMs: desfase)
             }.value
+            repasarGrupos(todas)
             reagrupar()
             error = nil
         } catch {
@@ -323,6 +345,93 @@ public final class ModeloTareas: ObservableObject {
         }
         cargado = true
         releerTrasJev()
+    }
+
+    /// **Repasa los grupos** (`Nucleo.repasar_grupos`): separa lo archivado
+    /// y archiva los de un solo uso terminados o vacios. Tras un clic espera
+    /// el respiro y vuelve a mirar; al irse uno, el aviso con «Deshacer».
+    private func repasarGrupos(_ todas: [ListaTareas]) {
+        let respiro = Double(respiroDeGruposMs()) / 1000
+        let reciente = ultimoToque.map { Date().timeIntervalSince($0) < respiro } ?? false
+        guard let r = try? nucleo.repasarGrupos(listas: todas, elegida: elegida, esperar: reciente) else {
+            listas = todas
+            return
+        }
+        listas = r.visibles
+        archivadas = r.archivadas
+        if r.espera {
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(respiro * 1_000_000_000) + 50_000_000)
+                await self?.cargar()
+            }
+        } else if let n = r.nombreArchivada {
+            let clave = r.archivadaVacia ? "kanban-vacio-archivado" : "kanban-terminado-archivado"
+            let vuelven = r.archivadas.filter { r.recienArchivadas.contains("\($0.chat)/\($0.mensaje)") }
+            avisarGrupo(Lengua.t(clave, ["nombre": n]), deshacer: vuelven)
+        } else if let n = r.nombreVuelta {
+            avisarGrupo(Lengua.t("kanban-vuelto", ["nombre": n]), deshacer: [])
+        }
+    }
+
+    private func avisarGrupo(_ texto: String, deshacer: [ListaTareas]) {
+        avisoGrupo = (texto, deshacer)
+        let turno = UUID()
+        turnoAvisoGrupo = turno
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            if self?.turnoAvisoGrupo == turno { self?.avisoGrupo = nil }
+        }
+    }
+
+    /// El «Deshacer» del aviso: lo archivado vuelve al tablero.
+    public func deshacerArchivo() async {
+        let vuelven = avisoGrupo?.deshacer ?? []
+        avisoGrupo = nil
+        try? nucleo.gruposRecuperar(listas: vuelven)
+        await cargar()
+    }
+
+    /// «Recuperar» un grupo archivado.
+    public func recuperar(_ l: ListaTareas) async {
+        try? nucleo.gruposRecuperar(listas: [l])
+        avisarGrupo(Lengua.t("kanban-recuperado", ["nombre": l.titulo]), deshacer: [])
+        await cargar()
+    }
+
+    /// Si el grupo es de un solo uso.
+    public func deUnUso(_ l: ListaTareas) -> Bool {
+        nucleo.grupoDeUnUso(chat: l.chat, mensaje: l.mensaje, guardados: l.guardados)
+    }
+
+    /// Lo pone de un solo uso o de varios usos.
+    public func ponerUso(_ l: ListaTareas, uno: Bool) async {
+        try? nucleo.grupoPonerUso(chat: l.chat, mensaje: l.mensaje, guardados: l.guardados, uno: uno)
+        await cargar()
+    }
+
+    /// **Crea un grupo** en «Mensajes guardados»: su clave, o nada (y el
+    /// aviso de por que) si el nombre no vale.
+    public func nuevoGrupo(_ escrito: String, uno: Bool) -> String? {
+        do {
+            let r = try nucleo.nuevoGrupo(escrito: escrito, uno: uno)
+            if let f = r.fallo {
+                avisarGrupo(Lengua.t(f), deshacer: [])
+                return nil
+            }
+            avisarGrupo(Lengua.t("kanban-grupo-creado", ["nombre": r.nombre]), deshacer: [])
+            NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+            return r.clave
+        } catch {
+            self.error = "\(error)"
+            return nil
+        }
+    }
+
+    /// «Archivar ahora».
+    public func archivar(_ l: ListaTareas) async {
+        try? nucleo.grupoArchivar(lista: l)
+        avisarGrupo(Lengua.t("kanban-archivado", ["nombre": l.titulo]), deshacer: [l])
+        await cargar()
     }
 
     /// Mientras Jev mira la prioridad de las tareas (en el nucleo, en su
@@ -341,6 +450,7 @@ public final class ModeloTareas: ObservableObject {
     /// Pone una tarea como hecha o pendiente en su mensaje. Si la lista
     /// cambio fuera (el numero ya es otra tarea), no se toca y se relee.
     public func marcar(_ t: TareaConLista, hecha: Bool) async {
+        ultimoToque = Date()
         let nucleo = self.nucleo
         let (chat, mensaje, indice, crudo) = (t.lista.chat, t.lista.mensaje, t.tarea.indice, t.tarea.crudo)
         // El aviso se pone DESPUES de releer: `cargar` limpia el error al
@@ -395,6 +505,7 @@ public final class ModeloTareas: ObservableObject {
     /// **Como avisa** una tarea con hora (Windows ad70080e): 1 tarjeta,
     /// 2 llamada, 3 escalonado. Solo en este equipo; el vigia lo relee.
     public func ponerNivel(_ t: TareaConLista, _ nivel: UInt8) async {
+        ultimoToque = Date()
         let nucleo = self.nucleo
         let (chat, lista, indice) = (t.lista.chat, t.lista.mensaje, t.tarea.indice)
         let hecho = await Task.detached(priority: .userInitiated) {
@@ -409,6 +520,7 @@ public final class ModeloTareas: ObservableObject {
     /// imagenes (pegadas o soltadas en la caja) si las hay.
     public func apuntar(_ texto: String, imagenes: [URL] = [], asignatura: String = "",
                         en destino: ListaTareas? = nil) async {
+        ultimoToque = Date()
         let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty || !imagenes.isEmpty else { return }
         let rutas = imagenes.map(\.path)

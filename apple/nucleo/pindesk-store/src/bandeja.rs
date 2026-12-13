@@ -83,7 +83,7 @@ pub fn guardar(ubicacion: &Ubicacion, favoritos: &[String]) -> Result<(), ErrorA
         })?;
     }
     let existente = fs::read_to_string(&ruta).unwrap_or_default();
-    fs::write(&ruta, en_texto(&existente, favoritos))
+    pindesk_sistema::duradero::escribir(&ruta, en_texto(&existente, favoritos).as_bytes())
         .map_err(|fuente| ErrorAjustes::Escritura { ruta, fuente })
 }
 

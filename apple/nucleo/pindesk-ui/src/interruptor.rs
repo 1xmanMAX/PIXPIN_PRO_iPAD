@@ -1,5 +1,9 @@
-//! El **interruptor Chat · Funciones** de la barra de titulo del chat: las
-//! cuentas, sin pintar nada.
+//! El **interruptor Chat · Mesa · Funciones** de la barra de titulo del
+//! chat: las cuentas, sin pintar nada.
+//!
+//! Desde el 13-dic-2026 vuelve a tener tres partes: Mesa (Android PT5, las
+//! paginas y las colecciones) va entre el chat y las funciones, como en el
+//! movil.
 //!
 //! Hasta el 25-oct-2026 tenia tres partes (Chat · Proyectos · Figuras). La
 //! pantalla de Proyectos se quito (el usuario: «los proyectos no sirven»), y
@@ -8,11 +12,13 @@
 
 use pindesk_geom::Rect;
 
-/// El interruptor de la barra de titulo, con sus dos partes.
+/// El interruptor de la barra de titulo, con sus tres partes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Interruptor {
     pub caja: Rect,
     pub chat: Rect,
+    /// Mesa: las paginas y las colecciones (Android PT5).
+    pub mesa: Rect,
     /// Las funciones (`funciones`); hasta el 25-oct-2026, las figuras.
     pub funciones: Rect,
 }
@@ -21,7 +27,9 @@ pub struct Interruptor {
 pub const INTERRUPTOR_MITAD: u32 = 76;
 /// Lo que se le quita al alto de la barra, repartido arriba y abajo.
 pub const INTERRUPTOR_AIRE_Y: u32 = 3;
-/// La letra de sus dos palabras.
+/// Cuantas partes tiene.
+pub const PARTES: u32 = 3;
+/// La letra de sus palabras.
 pub const INTERRUPTOR_TAM: f32 = 11.0;
 
 fn e(v: u32, escala: u32) -> u32 {
@@ -34,11 +42,11 @@ fn e(v: u32, escala: u32) -> u32 {
 /// el nombre del programa.
 pub fn interruptor(barra: Rect, desde: i32, hasta: i32, escala: u32) -> Interruptor {
     let aire = e(INTERRUPTOR_AIRE_Y, escala);
-    // En una ventana estrecha las dos partes se encogen para caber entre el
+    // En una ventana estrecha las partes se encogen para caber entre el
     // nombre del programa y los botones de la ventana.
-    let sitio = (hasta - desde - aire as i32).max(0) as u32 / 2;
+    let sitio = (hasta - desde - aire as i32).max(0) as u32 / PARTES;
     let mitad = e(INTERRUPTOR_MITAD, escala).min(sitio.max(1));
-    let ancho = 2 * mitad;
+    let ancho = PARTES * mitad;
     let alto = barra.alto.saturating_sub(2 * aire).max(1);
     let centrado = barra.x + (barra.ancho as i32 - ancho as i32) / 2;
     let x = centrado.min(hasta - ancho as i32 - aire as i32).max(desde);
@@ -54,8 +62,13 @@ pub fn interruptor(barra: Rect, desde: i32, hasta: i32, escala: u32) -> Interrup
             ancho: mitad,
             ..caja
         },
-        funciones: Rect {
+        mesa: Rect {
             x: caja.x + mitad as i32,
+            ancho: mitad,
+            ..caja
+        },
+        funciones: Rect {
+            x: caja.x + 2 * mitad as i32,
             ancho: mitad,
             ..caja
         },
@@ -74,8 +87,9 @@ mod pruebas {
     fn el_interruptor_va_centrado_y_no_pisa_los_botones_de_la_ventana() {
         let barra = r(0, 0, 1024, 24);
         let i = interruptor(barra, 80, 1024 - 108, 100);
-        assert_eq!(i.caja.x, (1024 - 2 * 76) / 2);
-        assert_eq!(i.chat.derecha(), i.funciones.x);
+        assert_eq!(i.caja.x, (1024 - 3 * 76) / 2);
+        assert_eq!(i.chat.derecha(), i.mesa.x);
+        assert_eq!(i.mesa.derecha(), i.funciones.x);
         assert_eq!(i.funciones.derecha(), i.caja.derecha());
         assert!(i.caja.alto < 24);
         // Estrecha: se corre a la izquierda de los botones, pero nunca encima

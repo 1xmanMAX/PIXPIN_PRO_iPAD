@@ -448,9 +448,32 @@ impl App for AppDelMac {
             .collect()
     }
 
-    /// Las ventanas no se listan en el Mac (el agente no las cierra aun).
+    /// Las ventanas de PinDesk abiertas, de delante a atras, como las
+    /// cuenta Swift (`crate::ventanas_del_mac`): el modo Estudio va de serie
+    /// con un lector, una nota o un lienzo delante (Windows 5d7ac779).
     fn ventanas(&self) -> Vec<Ventana> {
-        Vec::new()
+        crate::ventanas_del_mac::para_el_agente()
+    }
+
+    /// **El texto de cada pagina** del documento (para «búscame el
+    /// ejercicio 3 del tema 4»): un PDF, pagina a pagina; lo demas, lo que
+    /// lee la app, como una sola pagina.
+    fn paginas(&mut self, ruta: &str) -> Result<Vec<String>, String> {
+        if let Some(v) = crate::ventanas_del_mac::paginas_de_pdf(ruta) {
+            return Ok(v);
+        }
+        self.app.leer_texto(ruta.to_string(), Vec::new()).map(|t| vec![t]).map_err(|e| e.to_string())
+    }
+
+    /// Una imagen a un archivo temporal («guárdalo con la imagen»).
+    fn guardar_imagen(&mut self, bytes: &[u8], mime: &str) -> Result<String, String> {
+        let ext = if mime.contains("png") { "png" } else { "jpg" };
+        // Solo de aqui adjunta `nota_en_chat` (`asistente::nota_en_chat`).
+        let dir = crate::asistente::nota_en_chat::carpeta_de_imagenes(self.raiz());
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let ruta = dir.join(format!("imagen-{}.{ext}", crate::ahora_ms()));
+        std::fs::write(&ruta, bytes).map_err(|e| e.to_string())?;
+        Ok(ruta.to_string_lossy().into_owned())
     }
 
     fn secciones(&self) -> Vec<Seccion> {
@@ -476,11 +499,12 @@ impl App for AppDelMac {
 
     fn hacer(&mut self, p: Peticion) -> Result<String, String> {
         match p {
-            Peticion::AbrirDocumento { archivo, .. } => {
+            Peticion::AbrirDocumento { archivo, pagina, .. } => {
                 if !Path::new(&archivo.ruta).is_file() {
                     return Err(format!("«{}» ya no está en este Mac", archivo.nombre));
                 }
-                self.pedido(json!({"pindesk": 1, "accion": "abrir", "que": {"tipo": "fichero", "ruta": archivo.ruta}}))
+                // Con su pagina (el modo Estudio, Windows 5d7ac779).
+                self.pedido(json!({"pindesk": 1, "accion": "abrir", "que": {"tipo": "fichero", "ruta": archivo.ruta, "pagina": pagina}}))
             }
             Peticion::AbrirWeb { url, .. } => {
                 self.pedido(json!({"pindesk": 1, "accion": "abrir", "que": {"tipo": "web", "url": url}}))

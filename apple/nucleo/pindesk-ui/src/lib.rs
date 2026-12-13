@@ -149,6 +149,7 @@ pub mod paso_de_rueda;
 pub mod pedir_clave;
 /// Las pegatinas de comentario en la pantalla (3-nov-2026).
 pub mod pegatinas;
+pub mod pestana_de_la_bandeja;
 /// Las tarjetas de los recordatorios, apiladas en el borde de la pantalla.
 pub mod pila_de_avisos;
 /// Hasta cuando puede dormir un bucle: el primero de sus plazos.

@@ -181,7 +181,7 @@ pub fn guardar(ubicacion: &Ubicacion, estado: &Estado) -> std::io::Result<()> {
     }
     let texto = toml::to_string_pretty(estado)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    fs::write(ruta, texto)
+    pindesk_sistema::duradero::escribir(&ruta, texto.as_bytes())
 }
 
 #[cfg(test)]

@@ -1,0 +1,12 @@
+[package]
+name = "pindesk-bases"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **Colecciones (bases de datos propias), el nucleo** (13-dic-2026): el
+# porte de `bases/modelo` y `bases/formato` de Android (PT1). Puro y sin
+# dependencias: el JSON canonico va hecho a mano para que el formato en
+# disco sea byte a byte el del movil (ver `src/lib.rs`).
+[dependencies]

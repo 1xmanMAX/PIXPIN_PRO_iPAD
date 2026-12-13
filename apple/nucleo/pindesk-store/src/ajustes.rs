@@ -329,6 +329,17 @@ pub enum EstiloColor {
     Aurora,
 }
 
+/// **Con que empieza la ventana del chat** (Android PT5, `VistaPrincipal`):
+/// la conversacion de siempre o Mesa, con las paginas y las colecciones. Sin
+/// la clave en el TOML, el chat. No cambia ningun dato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum VistaPrincipal {
+    #[default]
+    Chat,
+    Mesa,
+}
+
 /// **El color del tema** (Android 0.242, `ColorDeTema`): «¿Qué color de
 /// tema quieres?». Con uno de la paleta ([`ColorTema::semilla`]) toda la
 /// interfaz se tiñe de ese color, de dia y de noche (lo calcula
@@ -640,6 +651,9 @@ pub struct Ajustes {
     /// se lleva con Cosmos (Cosmos es su propio juego, siempre de noche):
     /// Ajustes apaga uno al poner el otro.
     pub estilo_color: EstiloColor,
+    /// Con que empieza la ventana del chat (Ajustes › Aspecto › «Vista
+    /// principal»): el chat o Mesa.
+    pub vista_principal: VistaPrincipal,
     /// El color del tema (Android 0.242, ver [`ColorTema`]): manda sobre
     /// `estilo_color` si no es el de siempre; con Cosmos, Cosmos (Ajustes
     /// apaga uno al poner el otro).
@@ -1130,6 +1144,12 @@ pub struct Pdf {
     /// Tomar tenga opciones»): uno para todos los visores. Se elige con el
     /// clic derecho sobre el boton del riel o en Ajustes › PDF.
     pub icono_de_tomar: IconoDeTomar,
+    /// **El boton «Tomar» en el riel de los visores** (Android
+    /// `Settings.botonTomarEnVisores`, 13-dic-2026, el usuario: «los botones
+    /// del ladron [...] saturan la pantalla; que se puedan activar y
+    /// desactivar en Ajustes»). De fabrica, puesto: no se le esconde a quien
+    /// ya lo usa, y un fichero viejo sin la clave lo deja puesto.
+    pub boton_de_tomar: bool,
 }
 
 impl Default for Pdf {
@@ -1138,6 +1158,7 @@ impl Default for Pdf {
             aligerar_al_entrar: true,
             nivel: NivelPdf::default(),
             icono_de_tomar: IconoDeTomar::DE_FABRICA,
+            boton_de_tomar: true,
         }
     }
 }
@@ -1210,29 +1231,19 @@ impl From<IconoDeTomar> for String {
     }
 }
 
-/// En que esquina del monitor aparece el icono de la pila de capturas.
-///
-/// Los nombres van en kebab-case en el TOML (`esquina = "abajo-derecha"`) y
-/// un nombre desconocido da error en vez de caer al de por defecto: si
-/// alguien escribe `"abajo derecha"` sin el guion, es mejor que PinDesk lo
-/// diga a que el icono aparezca en otro sitio sin explicacion.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "kebab-case")]
-pub enum EsquinaPila {
-    ArribaIzquierda,
-    ArribaDerecha,
-    AbajoIzquierda,
-    #[default]
-    AbajoDerecha,
-}
-
-/// Seccion `[capturas]`: la pila de capturas.
+/// Seccion `[capturas]`: las capturas agrupadas y la bandeja temporal.
 ///
 /// El usuario la pidio asi: varias capturas seguidas se juntan en un
-/// montoncito y un solo Ctrl+V las pega todas. Se apaga entera poniendo
-/// `apilar_segundos = 0`, y entonces todo se comporta como antes de que esto
-/// existiera: una captura, una imagen en el portapapeles y ninguna ventana en
-/// la esquina.
+/// montoncito y un solo Ctrl+V las pega todas. Desde el 13-dic-2026 el
+/// montoncito ya no es un recuadro aparte en una esquina: es **un elemento
+/// de grupo de la bandeja temporal**, y lo que hacia el recuadro (ensenar la
+/// captura un momento, armar la agrupacion) lo hace la pestana del borde de
+/// la pantalla. Se apaga entera poniendo `apilar_segundos = 0`: una captura,
+/// una imagen en el portapapeles y un elemento suelto en la bandeja.
+///
+/// La clave vieja `esquina` (donde salia el recuadro) ya no se usa: un TOML
+/// que la traiga se sigue leyendo (sin `deny_unknown_fields`) y al guardar
+/// desaparece.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Capturas {
@@ -1240,19 +1251,28 @@ pub struct Capturas {
     ///
     /// Nacio como un plazo (segundos desde la ultima captura para que la
     /// siguiente se apilara) y el 2-oct el usuario lo cambio por un
-    /// interruptor: un clic en el recuadro de la esquina lo arma y agrupa
-    /// sin plazo hasta otro clic. El numero ya no mide nada; se conserva el
-    /// nombre para no romper los TOML que ya lo llevan.
+    /// interruptor: «Agrupar» (en la ventana de la bandeja o en el menu de su
+    /// pestana) arma la tanda y agrupa sin plazo hasta soltarla. El numero ya
+    /// no mide nada; se conserva el nombre para no romper los TOML que ya lo
+    /// llevan.
     pub apilar_segundos: u32,
-    /// Donde se planta el icono, dentro del monitor donde se hizo la captura.
-    pub esquina: EsquinaPila,
-    /// Segundos que el recuadro SIN ARMAR sigue ahi despues de la ultima
-    /// captura. Cero lo deja hasta que el usuario lo quite. Armado no se va
-    /// solo nunca.
+    /// Segundos que la pestana de la bandeja ensena la ultima captura; una
+    /// captura dentro de ese plazo se suma a la misma tanda (lo que hacia el
+    /// recuadro de la esquina mientras se veia). Cero: sin destello, y solo
+    /// se agrupa con la tanda armada.
     ///
-    /// Ocho porque son los justos para ver que la captura se hizo y decidir
-    /// si se abre el montoncito, sin quedarse tapando la esquina.
+    /// Ocho porque son los justos para ver que la captura se hizo y tomar la
+    /// siguiente si van juntas.
     pub icono_segundos: u32,
+    /// **La pestana de la bandeja en el borde de la pantalla** (13-dic-2026),
+    /// en todo Windows. Encendida de fabrica.
+    #[serde(default = "encendido")]
+    pub pestana_bandeja: bool,
+    /// **Guardar lo que copio** en la bandeja (13-dic-2026): todo lo que se
+    /// copia al portapapeles en cualquier aplicacion (salvo lo que pide no
+    /// guardarse, como las contrasenas). Encendido de fabrica.
+    #[serde(default = "encendido")]
+    pub guardar_copiado: bool,
     /// **Dias que aguanta una captura antes de irse sola** a la papelera de
     /// Windows (`apps/pindesk/src/caducidad_capturas.rs`), salvo las
     /// conservadas. Cero = no se va ninguna. Siete de fabrica: lo que pidio
@@ -1266,12 +1286,17 @@ fn dias_caducidad_de_fabrica() -> u32 {
     7
 }
 
+fn encendido() -> bool {
+    true
+}
+
 impl Default for Capturas {
     fn default() -> Self {
         Self {
             apilar_segundos: 10,
-            esquina: EsquinaPila::default(),
             icono_segundos: 8,
+            pestana_bandeja: true,
+            guardar_copiado: true,
             dias_caducidad: dias_caducidad_de_fabrica(),
         }
     }
@@ -1520,6 +1545,7 @@ impl Default for Ajustes {
             arranque_con_windows: true,
             tema_cosmos: false,
             estilo_color: EstiloColor::Clasico,
+            vista_principal: VistaPrincipal::Chat,
             color_tema: ColorTema::DeSiempre,
             color_tema_ultimo: None,
             modo_noche: ModoNoche::Sistema,
@@ -1575,7 +1601,10 @@ pub fn guardar(ubicacion: &Ubicacion, ajustes: &Ajustes) -> Result<(), ErrorAjus
         })?;
     }
     let texto = toml::to_string_pretty(ajustes)?;
-    fs::write(&ruta, texto).map_err(|fuente| ErrorAjustes::Escritura { ruta, fuente })
+    // Entero o nada y bajado al disco (`duradero`): antes se escribia
+    // encima y un corte dejaba los ajustes a medias.
+    pindesk_sistema::duradero::escribir(&ruta, texto.as_bytes())
+        .map_err(|fuente| ErrorAjustes::Escritura { ruta, fuente })
 }
 
 /// Guarda los ajustes SIN perder los comentarios ni el orden del
@@ -1611,7 +1640,7 @@ pub fn guardar_conservando(ubicacion: &Ubicacion, ajustes: &Ajustes) -> Result<(
         .unwrap_or_default();
     let nuevo = toml_edit::ser::to_document(ajustes)?;
     fusionar(documento.as_table_mut(), nuevo.as_table());
-    fs::write(&ruta, documento.to_string())
+    pindesk_sistema::duradero::escribir(&ruta, documento.to_string().as_bytes())
         .map_err(|fuente| ErrorAjustes::Escritura { ruta, fuente })
 }
 
@@ -1880,14 +1909,16 @@ leer_respuestas = true
             },
             capturas: Capturas {
                 apilar_segundos: 25,
-                esquina: EsquinaPila::ArribaIzquierda,
                 icono_segundos: 3,
+                pestana_bandeja: false,
+                guardar_copiado: false,
                 dias_caducidad: 30,
             },
             pdf: Pdf {
                 aligerar_al_entrar: false,
                 nivel: NivelPdf::Extremo,
                 icono_de_tomar: IconoDeTomar::Estudiante,
+                boton_de_tomar: false,
             },
             herramientas: crate::herramientas::Herramientas {
                 apagadas: vec!["lazo".into(), "mosaico".into()],
@@ -2084,11 +2115,19 @@ arranque_con_windows = true
     }
 
     #[test]
-    fn la_pila_de_capturas_nace_encendida_con_diez_segundos_abajo_a_la_derecha() {
+    fn la_pila_de_capturas_y_la_bandeja_nacen_encendidas() {
         let a = Ajustes::default();
         assert_eq!(a.capturas.apilar_segundos, 10);
-        assert_eq!(a.capturas.esquina, EsquinaPila::AbajoDerecha);
         assert_eq!(a.capturas.icono_segundos, 8);
+        assert!(a.capturas.pestana_bandeja);
+        assert!(a.capturas.guardar_copiado);
+        // Un fichero de antes, sin las claves nuevas: encendidas.
+        let viejo: Ajustes = toml::from_str("[capturas]\napilar_segundos = 25").unwrap();
+        assert!(viejo.capturas.pestana_bandeja && viejo.capturas.guardar_copiado);
+        // Caso negativo: apagadas a mano se quedan apagadas.
+        let no: Ajustes =
+            toml::from_str("[capturas]\npestana_bandeja = false\nguardar_copiado = false").unwrap();
+        assert!(!no.capturas.pestana_bandeja && !no.capturas.guardar_copiado);
     }
 
     #[test]
@@ -2096,8 +2135,8 @@ arranque_con_windows = true
         let a: Ajustes =
             toml::from_str("[capturas]\napilar_segundos = 25\nesquina = \"arriba-izquierda\"")
                 .unwrap();
+        // La `esquina` del recuadro de antes ya no se usa, pero se lee igual.
         assert_eq!(a.capturas.apilar_segundos, 25);
-        assert_eq!(a.capturas.esquina, EsquinaPila::ArribaIzquierda);
         // Lo que no se nombra conserva su valor de fabrica, como el resto.
         assert_eq!(a.capturas.icono_segundos, 8);
 
@@ -2126,11 +2165,13 @@ arranque_con_windows = true
     }
 
     #[test]
-    fn una_esquina_desconocida_da_error_en_vez_de_adivinar() {
-        // Caso negativo: sin el guion no es ninguna de las cuatro, y caer a
-        // la de por defecto dejaria el icono en otro sitio sin decir nada.
-        assert!(toml::from_str::<Ajustes>("[capturas]\nesquina = \"abajo derecha\"").is_err());
-        assert!(toml::from_str::<Ajustes>("[capturas]\nesquina = \"centro\"").is_err());
+    fn la_esquina_del_recuadro_de_antes_ya_no_cuenta_ni_rompe() {
+        // El recuadro de la esquina se fundio con la bandeja (13-dic-2026):
+        // un TOML con cualquier `esquina` se sigue leyendo.
+        let a: Ajustes = toml::from_str("[capturas]\nesquina = \"centro\"").unwrap();
+        assert_eq!(a.capturas, Capturas::default());
+        // Caso negativo: al guardar ya no se escribe.
+        assert!(!toml::to_string(&a).unwrap().contains("esquina ="));
     }
 
     #[test]
@@ -2234,6 +2275,23 @@ arranque_con_windows = true
             assert_eq!(ColorTema::from(String::from(c)), c);
             assert!(c.clave().starts_with("color-tema-"));
         }
+    }
+
+    #[test]
+    fn la_vista_principal_viene_en_el_chat_y_mesa_se_guarda() {
+        assert_eq!(Ajustes::default().vista_principal, VistaPrincipal::Chat);
+        let a = Ajustes {
+            vista_principal: VistaPrincipal::Mesa,
+            ..Default::default()
+        };
+        let texto = toml::to_string_pretty(&a).unwrap();
+        assert!(texto.contains("vista_principal = \"mesa\""), "{texto}");
+        assert_eq!(
+            toml::from_str::<Ajustes>(&texto).unwrap().vista_principal,
+            VistaPrincipal::Mesa
+        );
+        let viejo: Ajustes = toml::from_str("tema_cosmos = true\n").unwrap();
+        assert_eq!(viejo.vista_principal, VistaPrincipal::Chat);
     }
 
     #[test]
@@ -2778,6 +2836,7 @@ alto = 200
                 aligerar_al_entrar: false,
                 nivel: NivelPdf::SinPerdida,
                 icono_de_tomar: IconoDeTomar::Cirujano,
+                boton_de_tomar: false,
             },
             ..Ajustes::default()
         };
@@ -2810,6 +2869,25 @@ alto = 200
             toml::from_str("[pdf]\nicono_de_tomar = \"pirata\"\nnivel = \"pequeno\"\n").unwrap();
         assert_eq!(c.pdf.icono_de_tomar, IconoDeTomar::DE_FABRICA);
         assert_eq!(c.pdf.nivel, NivelPdf::Pequeno);
+    }
+
+    #[test]
+    fn el_boton_de_tomar_esta_puesto_de_fabrica_y_en_ficheros_viejos() {
+        // De fabrica, puesto (Android `botonTomarEnVisores = true`).
+        assert!(Ajustes::default().pdf.boton_de_tomar);
+        // Un fichero de antes, sin la clave: sigue puesto, y lo demas de
+        // `[pdf]` se respeta.
+        let viejo: Ajustes =
+            toml::from_str("[pdf]\nicono_de_tomar = \"cirujano\"\nnivel = \"pequeno\"\n").unwrap();
+        assert!(viejo.pdf.boton_de_tomar);
+        assert_eq!(viejo.pdf.icono_de_tomar, IconoDeTomar::Cirujano);
+        // Quitado, va y vuelve por el fichero.
+        let quitado: Ajustes = toml::from_str("[pdf]\nboton_de_tomar = false\n").unwrap();
+        assert!(!quitado.pdf.boton_de_tomar);
+        let texto = toml::to_string(&quitado).unwrap();
+        assert!(texto.contains("boton_de_tomar = false"), "{texto}");
+        // Caso negativo: un valor que no es si/no no se toma por bueno.
+        assert!(toml::from_str::<Ajustes>("[pdf]\nboton_de_tomar = \"quiza\"\n").is_err());
     }
 
     #[test]

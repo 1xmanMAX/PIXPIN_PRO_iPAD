@@ -219,13 +219,8 @@ impl Identidad {
     /// Temporal y renombrado, como Android: un corte a mitad no deja un
     /// fichero a medias que haria cambiar de identidad al arrancar.
     pub fn guardar(&self, raiz: &Path) -> std::io::Result<()> {
-        let fichero = ruta(raiz);
-        let carpeta = fichero.parent().unwrap_or(raiz);
-        std::fs::create_dir_all(carpeta)?;
-        let tmp = carpeta.join("identidad.json.tmp");
         let texto = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(&tmp, texto)?;
-        std::fs::rename(&tmp, &fichero)?;
+        pindesk_sistema::duradero::escribir(&ruta(raiz), texto.as_bytes())?;
         CAMPANA.tocar();
         Ok(())
     }

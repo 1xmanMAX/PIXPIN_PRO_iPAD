@@ -15,12 +15,15 @@
 //! - [`almacen`]: la carpeta en disco (`bandeja.json` y una carpeta por
 //!   elemento, para que al sacarlo conserve su nombre) con solo `std`.
 //! - [`miniatura`]: reducir una imagen para su miniatura.
+//! - [`marcos`]: los marcos de los visores en la bandeja (que documentos los
+//!   tienen y la cache de sus recortes), sin guardarlos otra vez.
 //!
 //! Nada de ventanas ni de reloj: la hora la da quien llama, en milisegundos
 //! desde 1970.
 
 pub mod almacen;
 pub mod limites;
+pub mod marcos;
 pub mod miniatura;
 pub mod modelo;
 

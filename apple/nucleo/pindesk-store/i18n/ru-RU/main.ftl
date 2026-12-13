@@ -666,6 +666,10 @@ office-abriendo = Открытие в средстве просмотра Office
 office-tarda = Office открывается долго (ему нужно запуститься). Можно подождать или выбрать приложение через «Открыть с помощью…» (кнопка ↗ на панели).
 office-fallo = Office не смог показать этот файл. Откройте его в другом приложении через «Открыть с помощью…» (кнопка ↗ на панели).
 office-internet = Этот файл получен из интернета, и Windows в целях безопасности не разрешает его просмотр. Откройте его в другом приложении через «Открыть с помощью…» (кнопка ↗ на панели) или разблокируйте в его свойствах.
+antiguo-con-clave = Этот документ защищён паролем и не может быть открыт здесь
+antiguo-danado = Файл повреждён или не является допустимым документом
+antiguo-version = Эта версия формата слишком старая, её нельзя прочитать
+antiguo-grande = Документ слишком большой, чтобы открыть его здесь
 visor-titulo = Средство просмотра PinDesk
 visor-tamano = Размер текста
 visor-quitar-marcadores = Удалить закладки
@@ -750,6 +754,7 @@ chat-editar-en = Изменить в { $app }
 chat-editar-fuera = Изменить в другом приложении
 chat-editado = Изменено · { $cuando }
 chat-editado-actualizado = Обновлено из { $app }
+visor-actualizado-fuera = Обновлено: изменения, сохранённые в другом приложении
 chat-editar-fuera-no-se-puede = Этот файл нельзя изменить в другом приложении: его больше нет на этом компьютере или его формат нельзя сохранить обратно.
 chat-editar-fuera-sin-app = В Windows нет приложения для изменения «{ $nombre }». Выберите его через «Открыть с помощью…».
 lector-pasando-a-texto = Преобразование PDF в текст…
@@ -2127,11 +2132,20 @@ ajustes2-abrir = Открыть
 ajustes2-caducidad = Дней до удаления
 ajustes2-ayuda-caducidad = Затем в корзину, кроме сохранённых.
 ajustes2-apilar = Складывать в угол
+ajustes2-agrupar-bandeja = Группировать снимки
 ajustes2-ayuda-apilar = Каждый снимок оставляет рамку; один Ctrl+V вставит все.
+ajustes2-ayuda-agrupar-bandeja = Несколько снимков подряд или при включённой «Группировке» попадают в один элемент лотка; одно Ctrl+V вставляет все.
 ajustes2-esquina = Угол плашки
 ajustes2-ayuda-esquina = На мониторе, где был сделан снимок.
 ajustes2-icono = Время на экране
+ajustes2-destello = Показ снимка
 ajustes2-ayuda-icono = Сколько неактивная плашка остаётся после последнего снимка.
+ajustes2-ayuda-destello = Сколько вкладка показывает последний снимок; следующий снимок за это время добавляется в пачку.
+ajustes2-ayuda-guardar-copiado = Всё, что вы копируете (файлы, изображения и текст), попадает в лоток. То, что менеджеры паролей просят не сохранять, не попадает никогда.
+ajustes2-guardar-copiado = Сохранять то, что я копирую
+ajustes2-ayuda-pestana-bandeja = Полупрозрачная вкладка у правого края во всём Windows: щёлкните, чтобы открыть лоток, перетащите что-нибудь на неё, чтобы сохранить. Прячется в полноэкранном режиме.
+ajustes2-pestana-bandeja = Вкладка у края экрана
+ajustes2-g-bandeja = Временный лоток и сгруппированные снимки
 ajustes2-ayuda-ignorado = Пока эта программа на переднем плане, сочетания PinDesk не работают.
 ajustes2-anadir-programa = Добавить программу
 ajustes2-ayuda-anadir-programa = Введите имя исполняемого файла и нажмите Enter.
@@ -5506,6 +5520,8 @@ tomar-tipo-dibujo = Рисунок
 tomar-tipo-mezcla = Выделение
 tomar-icono-titulo = Значок «Взять»
 tomar-icono-desc = Можно сменить и правым щелчком по кнопке «Взять».
+tomar-boton-mostrar = Показывать кнопку «Взять»
+tomar-boton-mostrar-desc = На панели просмотрщика PDF и Office. Если выключено, кнопка убирается, чтобы документ был свободнее.
 tomar-icono-ladron = Вор с болторезом
 tomar-icono-cirujano = Хирург со скальпелем
 tomar-icono-estudiante = Школьник с книгой и ножницами
@@ -5918,8 +5934,10 @@ btemp-titulo-n = Лоток · { $n }
 btemp-historial = История · { $n }
 btemp-este-archivo = Этот файл · перетащите
 btemp-pista = Перетащите сюда, чтобы сохранить · тяните, чтобы вынуть
+btemp-pista-clic = Клик: копировать · двойной клик: пин · отпустите здесь, чтобы сохранить
 btemp-pista-archivo = Перетащите исходный файл в другое приложение
 btemp-pista-fila = Перетащите в другое приложение · щелчок — открыть
+btemp-pista-fila-clic = Клик: копировать · двойной клик: пин · перетащите в другое приложение
 btemp-vacia = Перетащите сюда файлы, изображения или текст: они сохранятся сами
 btemp-vacia-ficheros = Перетащите сюда файлы, чтобы сохранить
 btemp-abrir-aparte = Открыть лоток в отдельном окне
@@ -5958,3 +5976,481 @@ btemp-nombre-texto = Текст { $cuando }
 
 # Devuelta: el iPad aun la usa (Mac 7a8fe903 la quito).
 replanteo-como-tabla = Открыть как таблицу
+btemp-suelta-aqui = Отпустите здесь
+btemp-sin-agrupar-menu = Перестать группировать
+btemp-agrupar-menu = Группировать снимки
+btemp-agrupar-apagado = Группировка снимков выключена в настройках
+btemp-sin-agrupar = Снимки больше не группируются
+btemp-agrupando = Группировка: каждый снимок добавляется в пачку
+btemp-limpiar = Очистить
+btemp-agrupar = Группировать
+btemp-seleccionar = Выбрать
+btemp-listo = Готово
+btemp-quitar-corto = Убрать
+btemp-quitadas-n = Убрано: { $n }
+btemp-copiadas-n = Скопировано: { $n }
+btemp-quitar-n = Убрать из лотка: { $n }
+btemp-copiar-n = Копировать ({ $n })
+btemp-plegar-grupo = Свернуть группу
+btemp-desplegar-grupo = Показать снимки по отдельности
+btemp-tanda-n = Сгруппированные снимки · { $n }
+btemp-grupo-n = Снимков: { $n }
+btemp-origen-copiado = Скопировано
+btemp-abierto-pin = Открыто как пин
+btemp-sin-vista = Нет превью · двойной клик открывает документ
+btemp-abrir-documento = Открыть документ
+btemp-marcos-vacia = Рамки, которые вы ставите в просмотрщиках, появляются здесь, по документам
+btemp-abrir-pin = Открыть как пин
+
+## Colecciones: mensajes de las formulas (PT4, §7.4; Android de139b00, `strings_col_formulas.xml`).
+## Los datos van en $d1, $d2… (en Android, %1$s…). Los nombres de las funciones, en espanol en todos los idiomas.
+col-formula-falta-parentesis = Скобка, открытая в позиции { $d1 }, не закрыта.
+col-formula-falta-corchete = Квадратная скобка, открытая в позиции { $d1 }, не закрыта.
+col-formula-falta-comillas = У текста, начинающегося в позиции { $d1 }, нет закрывающих кавычек.
+col-formula-no-se-esperaba = Здесь не ожидалось "{ $d1 }".
+col-formula-falta-dato = После "{ $d1 }" не хватает значения.
+col-formula-coma = Здесь не ожидалось ",". В этом языке значения разделяются знаком ";".
+col-formula-identificador = "{ $d1 }" — не функция и не значение. Чтобы использовать свойство, напишите [{ $d1 }].
+col-formula-prop = Нет свойства с именем "{ $d1 }".
+col-formula-prop-sugerencia = Нет свойства с именем "{ $d1 }". Может быть, "{ $d2 }"?
+col-formula-prop-comillas = Имя свойства пишется в кавычках, например prop("Листы").
+col-formula-prop-con-error = В формуле "{ $d1 }" есть ошибка.
+col-formula-func = Неизвестная функция "{ $d1 }".
+col-formula-func-sugerencia = Неизвестная функция "{ $d1 }". Может быть, "{ $d2 }"?
+col-formula-args = "{ $d1 }" требует значений ({ $d2 }): { $d3 }.
+col-formula-args-uno = "{ $d1 }" требует одно значение: { $d2 }.
+col-formula-args-ninguno = "{ $d1 }" не принимает значений: пишется { $d1 }().
+col-formula-args-entre = "{ $d1 }" требует от { $d2 } до { $d3 } значений: { $d4 }.
+col-formula-args-al-menos = "{ $d1 }" требует не менее { $d2 } значений: { $d3 }.
+col-formula-args-al-menos-uno = "{ $d1 }" требует хотя бы одно значение: { $d2 }.
+col-formula-tipo-operar = Нельзя { $d1 }: { $d2 } и { $d3 }.
+col-formula-tipo-operar-numero = Нельзя { $d1 }: { $d2 } и { $d3 }. Используйте numero({ $d4 }).
+col-formula-tipo-dato = "{ $d1 }" ожидает в значении { $d3 }: { $d2 }, а не { $d4 }.
+col-formula-tipo-logico = "{ $d1 }" ожидает значение да/нет, а не { $d2 }.
+col-formula-tipo-signo = Нельзя сменить знак: { $d1 }.
+col-formula-op-sumar = сложить
+col-formula-op-restar = вычесть
+col-formula-op-multiplicar = умножить
+col-formula-op-dividir = разделить
+col-formula-op-operar = выполнить операцию
+col-formula-op-unir = объединить
+col-formula-op-comparar = сравнить
+col-formula-t-numero = число
+col-formula-t-texto = текст
+col-formula-t-logico = значение да/нет
+col-formula-t-fecha = дата
+col-formula-t-lista = список
+col-formula-t-filas = связь
+col-formula-t-vacio = пустое значение
+col-formula-con-fragmento = { $d1 } ({ $d2 })
+col-formula-div0 = Деление на ноль.
+col-formula-ciclo = Эта формула зависит от самой себя через { $d1 }.
+col-formula-ciclo-otra = "{ $d1 }" зависит от самой себя через { $d2 }.
+col-formula-profunda = Формула слишком длинная или слишком вложенная (не более 12 уровней).
+col-formula-rel = "{ $d1 }" — не связь; { $d2 }() требует связь.
+col-formula-resumen-cadena = Формула не может использовать сводку, которая сама использует формулу из другой коллекции.
+col-formula-tiempo = Формула вычисляется слишком долго.
+col-formula-valor = "{ $d1 }" не может вычислить с { $d2 }.
+col-formula-no-es-numero = "{ $d1 }" — не число.
+col-formula-grande = Число слишком большое.
+col-formula-interno = Не удалось вычислить формулу.
+col-formula-d-numero = число
+col-formula-d-texto = текст
+col-formula-d-fecha = дата
+col-formula-d-condicion = условие
+col-formula-d-si-se-cumple = если да
+col-formula-d-si-no = если нет
+col-formula-d-valor = значение
+col-formula-d-alternativa = если пусто
+col-formula-d-lista = список
+col-formula-d-relacion = связь
+col-formula-d-propiedad = "Свойство"
+col-formula-d-separador = разделитель
+col-formula-d-decimales = знаков после запятой
+col-formula-d-exponente = степень
+col-formula-d-divisor = делитель
+col-formula-d-buscado = что ищете
+col-formula-d-reemplazo = замена
+col-formula-d-cantidad = количество
+col-formula-d-posicion = с позиции
+col-formula-d-formato = формат
+col-formula-d-anio = год
+col-formula-d-mes = месяц
+col-formula-d-dia = день
+col-formula-d-dias = дни
+col-formula-d-meses = месяцы
+col-formula-d-indice = номер варианта
+col-formula-d-opcion = вариант
+col-formula-d-caso = случай
+col-formula-d-resultado = результат
+col-formula-d-otro = иначе
+col-formula-d-relleno = символ заполнения
+col-formula-d-largo = длина
+col-formula-d-id = id
+
+## Colecciones PT5: armazon de interfaz (de strings_colecciones.xml de Android).
+col-accion-abrir = Открыть
+col-accion-deseleccionar = Убрать из выбора
+col-accion-seleccionar = Выбрать
+col-agrupar-con-sub = { $d1 } › подгруппы по { $d2 }
+col-ajustar-texto = Переносить текст
+col-ajustar-texto-valor = перенос текста: { $d1 }
+col-ajuste-vista-principal = Главный вид
+col-ajuste-vista-principal-desc = С чего начинается PinDesk: с обычной переписки (Чат) или со Стола, где ваши страницы и коллекции. Данные не меняются.
+col-alguna = Любое
+col-anadir-opcion = Добавить вариант
+col-anadir-opcion-a = Добавить в «{ $d1 }»
+col-anadir-orden = Сортировать по
+col-aplicar = Применить
+col-asc = А → Я
+col-ayuda-operadores = Для типа «{ $d1 }» можно выбрать
+col-bajar = Ниже
+col-bajar-nombre = Опустить «{ $d1 }»
+col-borrar-nombre = Удалить «{ $d1 }»
+col-buscar = Искать в коллекции
+col-buscar-en = Искать в «{ $d1 }»
+col-calc-contar = Количество
+col-calc-contar-vacias = Пустые
+col-calc-contar-valores = Заполненные
+col-calc-distintos = Уникальные
+col-calc-marcadas = Отмеченные
+col-calc-mas-tardia = Самая поздняя
+col-calc-mas-temprana = Самая ранняя
+col-calc-max = Максимум
+col-calc-media = Среднее
+col-calc-mediana = Медиана
+col-calc-min = Минимум
+col-calc-ninguno = Нет
+col-calc-pct-hecho = Готово (%)
+col-calc-pct-marcadas = Отмечено (%)
+col-calc-pct-no-vacias = Заполнено (%)
+col-calc-pct-vacias = Пусто (%)
+col-calc-rango = Диапазон
+col-calc-suma = Сумма
+col-calc-tamano-total = Общий размер
+col-campo-cuantos = Сколько
+col-campo-desde = От
+col-campo-hasta = До
+col-campo-operador = Условие: { $d1 }
+col-campo-propiedad = Свойство: { $d1 }
+col-campo-valor = Значение: { $d1 }
+col-cancelar-seleccion = Отменить выбор
+col-cerrar-busqueda = Закрыть поиск
+col-coleccion = Коллекция
+col-coleccion-nueva = Новая коллекция
+col-coleccion-nueva-nombre = Коллекция без названия
+col-colecciones = Коллекции
+col-color = Цвет
+col-color-ambar = Янтарный
+col-color-azul = Синий
+col-color-cian = Бирюзовый
+col-color-gris = Серый
+col-color-rojo = Красный
+col-color-rosa = Розовый
+col-color-verde = Зелёный
+col-color-violeta = Фиолетовый
+col-columnas-segun = Колонки доски по
+col-columnas-segun-valor = колонки по «{ $d1 }»
+col-como-mostrarla = Как показывать
+col-condicion = Условие
+col-conversion-a-calculado = Если сменить тип на «{ $d1 }», сохранённые значения не удалятся: они останутся в «{ $d2 }». Это можно отменить.
+col-conversion-cancelada = Различных значений больше 500: их нельзя превратить в варианты.
+col-conversion-parcial = Если сменить тип на «{ $d1 }», будет преобразовано значений: { $d2 }; не удастся: { $d3 } — они останутся в «{ $d4 }». Это можно отменить.
+col-convertir-en-grupo = Сделать группой
+col-crear-vista = Создать вид
+col-de-estas = из этих
+col-desc = Я → А
+col-desplegado = Развёрнуто
+col-despues = { $d1 }, затем { $d2 }
+col-editar-en-lote = Изменить сразу у всех
+col-editar-propiedad = Изменить свойство
+col-eje-segun = Ось диаграммы по
+col-eje-valor = ось: { $d1 }
+col-elegir = Выбрать
+col-elegir-todas = Выбрать все
+col-empezar-con = Начать с
+col-en-blanco = Пустого
+col-enlace = Ссылка
+col-enlace-copiado = Ссылка скопирована
+col-error-demasiadas-opciones = Слишком много различных значений для вариантов (больше 500).
+col-error-formato-futuro = Эта коллекция из более новой версии PinDesk: обновите приложение, чтобы её изменить.
+col-error-generico = Не удалось внести изменение.
+col-error-sin-permiso = Эту коллекцию можно только смотреть: тот, кто ею поделился, не дал права на изменение.
+col-error-ultima-vista = У коллекции всегда есть хотя бы один вид: последний удалить нельзя.
+col-error-valor = Это значение не подходит для этого свойства.
+col-esta-pagina = эта страница
+col-falta-fecha = Добавьте свойство с датой
+col-falta-seleccion = Добавьте свойство выбора или статуса
+col-fecha-con-hora = Со временем
+col-fecha-rango = С датой окончания (период)
+col-fecha-segun = По дате из
+col-filtro-avanzado = Расширенный фильтр с другого устройства: здесь его можно только смотреть.
+col-filtro-de = Фильтр вида «{ $d1 }»
+col-filtro-sin-propiedad = Фильтр без свойства
+col-filtro-y-grupo = { $d1 } · и группа «{ $d2 }»
+col-filtro-y-mas = { $d1 } · и ещё { $d2 }
+col-filtros-de = Фильтры вида «{ $d1 }»
+col-fmt-antes = (раньше) { $d1 }
+col-fmt-fila-no-disponible = Строка недоступна
+col-fmt-no = Нет
+col-fmt-opcion-borrada = (удалённый вариант)
+col-fmt-otros = Другие ({ $d1 })
+col-fmt-semana-del = Неделя с { $d1 }
+col-fmt-si = Да
+col-fmt-sin-titulo = Без названия
+col-fmt-vacio = Пусто
+col-formato = Формат
+col-grupo = Группа
+col-grupo-a11y = Группа, { $d1 } из этих, { $d2 }
+col-grupo-con-n = { $d1 } · { $d2 }
+col-grupo-en-curso = В работе
+col-grupo-hecho = Готово
+col-grupo-por-hacer = К выполнению
+col-hecho-convertida = Тип изменён
+col-hecho-vista-borrada = Вид удалён
+col-marcar-todas = Отметить у всех
+col-mesa = Стол
+col-mesa-arbol = Страницы и коллекции
+col-mesa-buscar = Искать на Столе
+col-mesa-inicio = Главная
+col-mesa-nada = Нет коллекции с таким названием.
+col-mesa-paginas = Страницы
+col-mesa-seguir = Продолжить с того места
+col-mesa-vacia = Коллекций пока нет. Создайте коллекцию, чтобы разложить чертежи, задачи или сдачи по строкам и столбцам.
+col-mostrar = Показать
+col-mostrar-en-vista = Показать «{ $d1 }» в этом виде
+col-mostrar-las-filas = Показывать строки, где выполнены
+col-mover-a-grupo = Перенести в «{ $d1 }»
+col-multilinea = Несколько строк
+col-nada-buscado = Ничего по запросу «{ $d1 }» в этом виде.
+col-ninguna-cumple = Ни одна строка не подходит под фильтр этого вида.
+col-no-disponible = Коллекция недоступна (нет доступа или удалена).
+col-nombre = Название
+col-nueva = Создать
+col-nueva-fila = Новая строка
+col-num-decimal = Десятичное
+col-num-entero = Целое
+col-num-moneda = Валюта
+col-num-porcentaje = Процент
+col-num-unidad = С единицей
+col-o = Или
+col-ocultar = Скрыть
+col-ocultar-en-vista = Скрыть «{ $d1 }» в этом виде
+col-ocultar-vacios = Скрывать пустые группы
+col-op-alguna-de = любой из
+col-op-antes = до
+col-op-contiene = содержит
+col-op-despues = после
+col-op-distinto = не равно
+col-op-empieza = начинается с
+col-op-en-o-antes = в или до
+col-op-en-o-despues = в или после
+col-op-entre = между
+col-op-es = равно
+col-op-grupo-es = группа
+col-op-igual = равно
+col-op-marcada = отмечено
+col-op-mayor = больше
+col-op-mayor-igual = больше или равно
+col-op-menor = меньше
+col-op-menor-igual = меньше или равно
+col-op-ninguna-de = ни один из
+col-op-no-contiene = не содержит
+col-op-no-es = не равно
+col-op-no-marcada = не отмечено
+col-op-no-vacio = не пусто
+col-op-relativa = за период
+col-op-soy-yo = это я
+col-op-termina = заканчивается на
+col-op-todas-de = содержит все
+col-op-vacio = пусто
+col-opcion-nueva = Новый вариант
+col-opciones = Варианты
+col-opciones-condicion = Действия с условием
+col-opciones-de = Действия с «{ $d1 }»
+col-opciones-grupo = Действия с группой
+col-opciones-por-grupo = Варианты по группам
+col-opciones-tras-convertir = Варианты, которые создаст преобразование
+col-orden-asc = { $d1 } А→Я
+col-orden-desc = { $d1 } Я→А
+col-plegado = Свёрнуто
+col-plegar-desplegar = Свернуть или развернуть «{ $d1 }»
+col-por-fecha-valor = по «{ $d1 }»
+col-prefijo = Префикс
+col-prop-nombre = Название
+col-propiedad = Свойство
+col-propiedad-nueva = Новое свойство
+col-quitar = Убрать
+col-quitar-filtros = Убрать фильтры
+col-quitar-nombre = Убрать «{ $d1 }»
+col-quitar-subgrupos = Убрать подгруппы
+col-recuento = { $d1 } из { $d2 }
+col-rel-ayer = вчера
+col-rel-esta-semana = эта неделя
+col-rel-este-anio = этот год
+col-rel-este-mes = этот месяц
+col-rel-hoy = сегодня
+col-rel-manana = завтра
+col-rel-mes-pasado = прошлый месяц
+col-rel-mes-que-viene = следующий месяц
+col-rel-proximas-semanas = следующие недели: { $d1 }
+col-rel-proximos-dias = следующие дни: { $d1 }
+col-rel-semana-pasada = прошлая неделя
+col-rel-semana-que-viene = следующая неделя
+col-rel-ultimas-semanas = последние недели: { $d1 }
+col-rel-ultimos-dias = последние дни: { $d1 }
+col-renombrar = Переименовать
+col-reordenar = Изменить порядок
+col-seleccionar = Выбрать строки
+col-sin-agrupar = Без группировки
+col-sin-filtro = Без фильтра
+col-sin-nombre = Коллекция без названия
+col-sin-orden = Без сортировки
+col-solo-en-vista = Только в виде «{ $d1 }» · сразу
+col-solo-lectura = Только чтение: тот, кто поделился коллекцией, не дал права на изменение.
+col-subagrupar = Подгруппы по
+col-subir = Выше
+col-subir-nombre = Поднять «{ $d1 }»
+col-tipo = Тип
+col-tipo-archivos = Файлы
+col-tipo-casilla = Флажок
+col-tipo-correo = Эл. почта
+col-tipo-creado = Создано
+col-tipo-creado-por = Кем создано
+col-tipo-editado = Изменено
+col-tipo-editado-por = Кем изменено
+col-tipo-estado = Статус
+col-tipo-fecha = Дата
+col-tipo-formula = Формула
+col-tipo-id = ID
+col-tipo-multi = Несколько
+col-tipo-numero = Число
+col-tipo-persona = Человек
+col-tipo-relacion = Связь
+col-tipo-resumen = Сводка
+col-tipo-seleccion = Выбор
+col-tipo-telefono = Телефон
+col-tipo-texto = Текст
+col-tipo-titulo = Заголовок
+col-tipo-url = URL
+col-tipos-mas = Ещё типы ({ $d1 }): URL, почта, телефон, ID…
+col-titulo-no-cambia = Заголовок коллекции всегда текстовый.
+col-todas = Все
+col-vacia = Строк пока нет.
+col-vaciar = Очистить
+col-varias-filas = Несколько строк
+col-varias-personas = Несколько человек
+col-ver = Вид
+col-ver-agrupar = Группировка
+col-ver-calculos = Итоги внизу
+col-ver-diseno = Макет
+col-ver-filtro = Фильтр
+col-ver-ordenar = Сортировка
+col-ver-propiedades = Свойства
+col-ver-renombrar = Переименовать вид
+col-ver-reordenar = Порядок видов
+col-visibles = Видимые
+col-vista-calendario = Календарь
+col-vista-calendario-desc = По дате
+col-vista-copia = { $d1 } (копия)
+col-vista-cronograma = Хронология
+col-vista-cronograma-desc = Начало и конец
+col-vista-galeria = Галерея
+col-vista-galeria-desc = Карточки с обложкой
+col-vista-grafico = Диаграмма
+col-vista-grafico-desc = Столбцы или кольцо
+col-vista-lista = Список
+col-vista-lista-desc = Самое главное
+col-vista-nueva = Новый вид
+col-vista-nueva-nombre = Новый вид
+col-vista-tabla = Таблица
+col-vista-tabla-desc = Строки и столбцы
+col-vista-tablero = Доска
+col-vista-tablero-desc = Колонки по группам
+col-vista-todos = Все
+col-y = И
+col-conversion-conserva = { $d2 ->
+    [one] Если сменить тип на «{ $d1 }», все значения сохранятся ({ $d2 }). Это можно отменить.
+    [few] Если сменить тип на «{ $d1 }», все значения сохранятся ({ $d2 }). Это можно отменить.
+    [many] Если сменить тип на «{ $d1 }», все значения сохранятся ({ $d2 }). Это можно отменить.
+   *[other] Если сменить тип на «{ $d1 }», все значения сохранятся ({ $d2 }). Это можно отменить.
+}
+col-fmt-archivos = { $d1 ->
+    [one] Файлов: { $d1 }
+    [few] Файлов: { $d1 }
+    [many] Файлов: { $d1 }
+   *[other] Файлов: { $d1 }
+}
+col-fmt-dentro-de-dias = { $d1 ->
+    [one] через дней: { $d1 }
+    [few] через дней: { $d1 }
+    [many] через дней: { $d1 }
+   *[other] через дней: { $d1 }
+}
+col-fmt-hace-dias = { $d1 ->
+    [one] дней назад: { $d1 }
+    [few] дней назад: { $d1 }
+    [many] дней назад: { $d1 }
+   *[other] дней назад: { $d1 }
+}
+col-hecho-borradas = { $d1 ->
+    [one] Удалено строк: { $d1 }
+    [few] Удалено строк: { $d1 }
+    [many] Удалено строк: { $d1 }
+   *[other] Удалено строк: { $d1 }
+}
+col-hecho-duplicadas = { $d1 ->
+    [one] Скопировано строк: { $d1 }
+    [few] Скопировано строк: { $d1 }
+    [many] Скопировано строк: { $d1 }
+   *[other] Скопировано строк: { $d1 }
+}
+col-hecho-editadas = { $d1 ->
+    [one] Изменено строк: { $d1 }
+    [few] Изменено строк: { $d1 }
+    [many] Изменено строк: { $d1 }
+   *[other] Изменено строк: { $d1 }
+}
+col-n-condiciones = { $d1 ->
+    [one] Условий: { $d1 }
+    [few] Условий: { $d1 }
+    [many] Условий: { $d1 }
+   *[other] Условий: { $d1 }
+}
+col-n-filas = { $d1 ->
+    [one] Строк: { $d1 }
+    [few] Строк: { $d1 }
+    [many] Строк: { $d1 }
+   *[other] Строк: { $d1 }
+}
+col-n-ocultas = { $d1 ->
+    [one] Скрыто: { $d1 }
+    [few] Скрыто: { $d1 }
+    [many] Скрыто: { $d1 }
+   *[other] Скрыто: { $d1 }
+}
+col-n-seleccionadas = { $d1 ->
+    [one] Выбрано: { $d1 }
+    [few] Выбрано: { $d1 }
+    [many] Выбрано: { $d1 }
+   *[other] Выбрано: { $d1 }
+}
+col-n-vistas = { $d1 ->
+    [one] Видов: { $d1 }
+    [few] Видов: { $d1 }
+    [many] Видов: { $d1 }
+   *[other] Видов: { $d1 }
+}
+
+## Colecciones PT5 en Windows (textos propios del escritorio).
+col-win-aviso-prueba = Предпросмотр: всё, что вы делаете на Столе, пока не сохраняется и пропадёт после закрытия PinDesk.
+col-win-deshacer = Отменить (Ctrl+Z)
+col-win-rehacer = Повторить (Ctrl+Y)
+col-win-listo = Готово
+col-win-cancelar = Отмена
+col-win-guardar = Сохранить
+col-win-duplicar = Дублировать
+col-win-borrar = Удалить
+col-win-volver = Назад
+col-win-abrir-pronto = Открытие строки как страницы появится скоро.
+col-win-ver-n = Вид ({ $d1 })

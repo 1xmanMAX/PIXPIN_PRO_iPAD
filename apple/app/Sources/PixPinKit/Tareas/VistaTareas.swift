@@ -61,6 +61,8 @@ public struct VistaTareas: View {
     @State private var horarioComoTexto = false
     /// La campana de lo que va a sonar.
     @State private var campana = false
+    /// «＋ Nuevo grupo» abierto (Windows e766ffbd, Android 0.280, el Mac e4c43bd0).
+    @State private var creandoGrupo = false
     /// La lista abierta desde el chat: lo apuntado va a ella (Windows
     /// `apuntar_en`, Mac b897291), hasta que se elija otro destino.
     @State private var apuntarEn: ListaTareas?
@@ -237,8 +239,22 @@ public struct VistaTareas: View {
                 AvisoAbajo(texto: "Borrada: \(t.tarea.texto)") { Task { await modelo.deshacer() } }
             } else if let e = modelo.error {
                 AvisoAbajo(texto: e, esError: true)
+            } else if let a = modelo.avisoGrupo {
+                // Lo que se acaba de archivar (o de volver), con su «Deshacer».
+                AvisoAbajo(texto: a.texto, deshacer: a.deshacer.isEmpty ? nil : { Task { await modelo.deshacerArchivo() } })
             }
         }
+        .sheet(isPresented: $creandoGrupo) {
+            NuevoGrupoIPad(modelo: modelo) { clave in
+                creandoGrupo = false
+                Task {
+                    await modelo.cargar()
+                    irALista(clave)
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .onChange(of: claveElegida, initial: true) { _, k in modelo.elegida = k }
         .task {
             ArranqueOrganizar.apuntar()
             await modelo.cargar()
@@ -330,6 +346,17 @@ public struct VistaTareas: View {
                 BotonCabecera(icono: "pencil", rotulo: compacta ? "" : "Como texto",
                               ayuda: "Editar el horario como texto") { horarioComoTexto = true }
             } else {
+                // «Archivados: N» (Windows b8d50fb9): cada uno vuelve al tablero.
+                if !modelo.archivadas.isEmpty {
+                    Menu { menuArchivados } label: {
+                        Text(Lengua.t("kanban-archivados", ["n": "\(modelo.archivadas.count)"]))
+                            .font(.callout)
+                            .foregroundStyle(Paleta.v2.cuerpo)
+                    }
+                    .fixedSize()
+                }
+                // «＋ Nuevo grupo» (Android 0.280): su nombre y su uso.
+                BotonCabecera(icono: "plus.rectangle.on.rectangle", ayuda: Lengua.t("kanban-nuevo-grupo")) { creandoGrupo = true }
                 // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
                 BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
                     .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
@@ -337,6 +364,28 @@ public struct VistaTareas: View {
                     .keyboardShortcut("r")
             }
         }
+    }
+
+    /// Los grupos archivados, para traerlos de vuelta.
+    @ViewBuilder private var menuArchivados: some View {
+        Text(Lengua.t("kanban-archivados-titulo"))
+        ForEach(modelo.archivadas, id: \.mensaje) { l in
+            let hechas = l.tareas.filter { $0.nivel == 0 && $0.hecha }.count
+            let total = l.tareas.filter { $0.nivel == 0 }.count
+            Button("↩ " + Lengua.t("kanban-recuperar-desc", ["nombre": l.titulo]) + " · " + l.nombreChat + " · "
+                   + Lengua.t("kanban-hechas-de", ["hechas": "\(hechas)", "total": "\(total)"])) {
+                Task { await modelo.recuperar(l) }
+            }
+        }
+    }
+
+    /// **El grupo elegido en el tablero** (`clave_elegida` de Windows
+    /// b8d50fb9): la lista de la asignatura o la elegida; en el horario,
+    /// ninguno. Mientras se mira, no se archiva.
+    private var claveElegida: String? {
+        guard vista != .horario else { return nil }
+        if !destino.isEmpty { return modelo.listaDeAsignatura(destino).map { "\($0.chat)/\($0.mensaje)" } }
+        return apuntarEn.map { "\($0.chat)/\($0.mensaje)" }
     }
 
     /// **En el movil** (iPhone, o el iPad muy estrecho): la barra solo con
@@ -371,8 +420,27 @@ public struct VistaTareas: View {
                 // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
                 BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
                     .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
-                BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer (⌘R)") { Task { await modelo.cargar() } }
-                    .keyboardShortcut("r")
+                // En el movil, «⋯»: nuevo grupo, los archivados y releer.
+                Menu {
+                    Button { creandoGrupo = true } label: {
+                        Label(Lengua.t("kanban-nuevo-grupo"), systemImage: "plus.rectangle.on.rectangle")
+                    }
+                    if !modelo.archivadas.isEmpty {
+                        Menu { menuArchivados } label: {
+                            Label(Lengua.t("kanban-archivados", ["n": "\(modelo.archivadas.count)"]), systemImage: "archivebox")
+                        }
+                    }
+                    Button { Task { await modelo.cargar() } } label: {
+                        Label("Releer", systemImage: "arrow.clockwise")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Paleta.v2.texto)
+                        .frame(width: 40, height: 40)
+                        .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .accessibilityLabel(Lengua.t("v2menus-mas"))
             }
         }
     }
@@ -608,6 +676,8 @@ struct CabeceraLista: View {
     /// El «+» (Windows 71bf70f): lo que se apunte en la caja va a esta lista
     /// (el usuario no encontraba como añadir tareas a sus asignaturas).
     var alApuntar: (() -> Void)?
+    /// Para el menu del grupo (mantener el dedo en su encabezado).
+    var modelo: ModeloTareas?
 
     var body: some View {
         HStack {
@@ -632,6 +702,83 @@ struct CabeceraLista: View {
                 .foregroundStyle(Paleta.v2.gris)
         }
         .textCase(nil)
+        .contentShape(Rectangle())
+        .contextMenu { if let modelo, !l.esInbox { MenuDeGrupo(l: l, modelo: modelo) } }
+    }
+}
+
+/// **El menu de un grupo** (mantener el dedo en su encabezado; Windows
+/// `menu_de_grupo`, el Mac b0ac636c): el uso, marcado el de ahora, y
+/// «Archivar ahora».
+struct MenuDeGrupo: View {
+    let l: ListaTareas
+    @ObservedObject var modelo: ModeloTareas
+
+    var body: some View {
+        let uno = modelo.deUnUso(l)
+        Section(Lengua.t("kanban-menu-grupo", ["nombre": l.titulo])) {
+            Button { Task { await modelo.ponerUso(l, uno: false) } } label: {
+                Label(Lengua.t("kanban-uso-varios"), systemImage: uno ? "circle" : "checkmark.circle.fill")
+            }
+            Button { Task { await modelo.ponerUso(l, uno: true) } } label: {
+                Label(Lengua.t("kanban-uso-uno"), systemImage: uno ? "checkmark.circle.fill" : "circle")
+            }
+        }
+        Button { Task { await modelo.archivar(l) } } label: {
+            Label(Lengua.t("kanban-archivar"), systemImage: "archivebox")
+        }
+    }
+}
+
+/// **«＋ Nuevo grupo»** (Android 0.280, el Mac e4c43bd0): el nombre y el uso
+/// (varios usos o un solo uso, con lo que significa cada uno).
+struct NuevoGrupoIPad: View {
+    @ObservedObject var modelo: ModeloTareas
+    var hecho: (String) -> Void
+    @State private var nombre = ""
+    @State private var uno = false
+    @FocusState private var foco: Bool
+    @Environment(\.dismiss) private var cerrar
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(Lengua.t("kanban-nombre-del-grupo"), text: $nombre)
+                    .focused($foco)
+                    .submitLabel(.done)
+                    .onSubmit(crear)
+                Section(Lengua.t("kanban-uso-titulo")) {
+                    Picker("", selection: $uno) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Lengua.t("kanban-uso-varios"))
+                            Text(Lengua.t("kanban-uso-varios-explica")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .tag(false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Lengua.t("kanban-uso-uno"))
+                            Text(Lengua.t("kanban-uso-uno-explica")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .tag(true)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+            }
+            .navigationTitle(Lengua.t("kanban-nuevo-grupo"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Lengua.t("kanban-crear"), action: crear)
+                        .disabled(nombre.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .onAppear { foco = true }
+    }
+
+    private func crear() {
+        if let clave = modelo.nuevoGrupo(nombre, uno: uno) { hecho(clave) }
     }
 }
 
@@ -959,7 +1106,7 @@ struct RejillaTarjetas: View {
         let hechas = modelo.tareas(g.hechas, de: l)
         let clave = g.clave
         return VStack(alignment: .leading, spacing: 10) {
-            CabeceraLista(l: l, color: Color(hex: g.desde), alApuntar: { alApuntarEn(l) }).font(.callout)
+            CabeceraLista(l: l, color: Color(hex: g.desde), alApuntar: { alApuntarEn(l) }, modelo: modelo).font(.callout)
             LazyVGrid(columns: Self.columnas(compacta: clase == .compact),
                       alignment: .leading, spacing: 12) {
                 ForEach(pendientes, id: \.indice) { t in
@@ -1146,7 +1293,7 @@ struct ColumnaKanban: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CabeceraLista(l: l, color: Color(hex: g.desde), alApuntar: { alApuntarEn(l) }).font(.callout)
+            CabeceraLista(l: l, color: Color(hex: g.desde), alApuntar: { alApuntarEn(l) }, modelo: modelo).font(.callout)
             // Las mismas tarjetas que la vista Tarjetas (con su foto).
             ForEach(modelo.tareas(g.arriba, de: l), id: \.indice) { t in
                 let x = TareaConLista(lista: l, tarea: t)

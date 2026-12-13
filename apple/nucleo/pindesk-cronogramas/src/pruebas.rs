@@ -3,6 +3,7 @@
 //! de los catalogos. Las de la norma FIEBDC-3/2024 (`Bc3NormaTest.kt`), en
 //! [`norma`].
 
+mod fijo;
 mod gantt;
 mod norma;
 

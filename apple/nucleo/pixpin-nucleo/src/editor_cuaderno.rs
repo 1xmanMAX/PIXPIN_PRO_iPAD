@@ -127,6 +127,102 @@ impl EditorLienzo {
     }
 }
 
+/// **El modo de solo hojas** (Windows 7e14a5c6, `ventana_editor/cuaderno.rs`):
+/// cuantas hojas hay y el color de la mesa (0xRRGGBB) alrededor del papel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ModoCuaderno {
+    pub hojas: u32,
+    pub mesa: u32,
+}
+
+/// La hoja que se esta mirando: su indice (desde 0), su id y cuantas hay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct HojaALaVista {
+    pub indice: u32,
+    pub id: u64,
+    pub total: u32,
+}
+
+/// Una camara del mundo: el punto de la esquina de arriba a la izquierda y
+/// los puntos de pantalla por unidad.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CamaraDelCuaderno {
+    pub x: f32,
+    pub y: f32,
+    pub zoom: f32,
+}
+
+fn a_rgb(c: pindesk_motor2d::elemento::ColorRgba) -> u32 {
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (b(c.r) << 16) | (b(c.g) << 8) | b(c.b)
+}
+
+#[uniffi::export]
+impl EditorLienzo {
+    /// Si el lienzo es un cuaderno (tiene hojas con papel): cuantas y la
+    /// mesa. `None`: un lienzo de siempre.
+    pub fn modo_cuaderno(&self) -> Option<ModoCuaderno> {
+        let st = self.tomar();
+        let n = cuaderno::paginas(&st.escena.elementos).len();
+        (n > 0).then(|| ModoCuaderno {
+            hojas: n as u32,
+            mesa: a_rgb(cuaderno::color_de_la_mesa(st.escena.fondo)),
+        })
+    }
+
+    /// **Al abrir un cuaderno**: sus hojas clavadas y en fila con lo suyo
+    /// (`cuaderno::normalizar`). No entra en el historial. `true` si cambio.
+    pub fn normalizar_cuaderno(&self) -> bool {
+        let hecho = cuaderno::normalizar(&mut self.tomar().escena);
+        if hecho {
+            self.cambio_del_cuaderno();
+        }
+        hecho
+    }
+
+    /// La hoja con mas alto a la vista entre `arriba` y `abajo` (el mundo).
+    pub fn hoja_a_la_vista(&self, arriba: f32, abajo: f32) -> Option<HojaALaVista> {
+        let st = self.tomar();
+        let hojas = cuaderno::paginas(&st.escena.elementos);
+        let i = cuaderno::hoja_a_la_vista(&hojas, arriba, abajo)?;
+        Some(HojaALaVista { indice: i as u32, id: hojas[i].id, total: hojas.len() as u32 })
+    }
+
+    /// **La camara que va a la hoja `indice`** (se queda en la ultima si se
+    /// pasa): `ancho` (la hoja de ancho, como al abrir), `entera` (la hoja
+    /// entera) o `aqui` (sin cambiar el aumento: Re Pag / Av Pag).
+    pub fn camara_de_hoja(
+        &self,
+        indice: u32,
+        como: String,
+        ancho_vista: f32,
+        alto_vista: f32,
+        actual: CamaraDelCuaderno,
+    ) -> Option<CamaraDelCuaderno> {
+        let st = self.tomar();
+        let hojas = cuaderno::paginas(&st.escena.elementos);
+        let h = hojas.get((indice as usize).min(hojas.len().checked_sub(1)?))?;
+        let c = match como.as_str() {
+            "entera" => cuaderno::camara_hoja_entera(h, ancho_vista, alto_vista),
+            "aqui" => cuaderno::camara_en_la_hoja(
+                h,
+                &pindesk_motor2d::camara::Camara { x: actual.x, y: actual.y, zoom: actual.zoom },
+                ancho_vista,
+            ),
+            _ => cuaderno::camara_al_ancho(h, ancho_vista),
+        };
+        Some(CamaraDelCuaderno { x: c.x, y: c.y, zoom: c.zoom })
+    }
+
+    /// **Insertar hoja debajo** de `id`, con su papel; las de debajo bajan
+    /// con lo suyo. Su id.
+    pub fn insertar_hoja_debajo(&self, id: u64) -> Option<u64> {
+        let nueva = cuaderno::insertar_hoja_debajo(&mut self.tomar().escena, id)?;
+        self.cambio_del_cuaderno();
+        Some(nueva)
+    }
+}
+
 impl EditorLienzo {
     fn cambio_del_cuaderno(&self) {
         self.subir_cambios();
@@ -166,6 +262,36 @@ mod pruebas {
         assert!(!ed.poner_pauta(Some(b), "no-existe".into()));
         assert!(ed.hoja_en(-50_000.0, -50_000.0).is_none());
         assert_eq!(pautas_de_hoja().len(), 28);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn el_modo_de_solo_hojas_lleva_la_camara_de_hoja_en_hoja() {
+        let dir = std::env::temp_dir().join(format!("pindesk-mac-solo-hojas-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ed = EditorLienzo::de_fichero(dir.join("c.excalidraw").to_string_lossy().into(), true).unwrap();
+        // Sin hojas, un lienzo de siempre.
+        assert!(ed.modo_cuaderno().is_none());
+        assert!(ed.hoja_a_la_vista(0.0, 100.0).is_none());
+        let a = ed.anadir_hoja(0.0, 0.0);
+        let _b = ed.anadir_hoja(0.0, 0.0);
+        let m = ed.modo_cuaderno().expect("es un cuaderno");
+        assert_eq!(m.hojas, 2);
+        let actual = CamaraDelCuaderno { x: 0.0, y: 0.0, zoom: 1.0 };
+        let c0 = ed.camara_de_hoja(0, "ancho".into(), 800.0, 600.0, actual).unwrap();
+        let c1 = ed.camara_de_hoja(1, "aqui".into(), 800.0, 600.0, c0).unwrap();
+        assert!(c1.y > c0.y);
+        assert_eq!(c1.zoom, c0.zoom);
+        // Pasarse se queda en la ultima.
+        assert_eq!(ed.camara_de_hoja(9, "aqui".into(), 800.0, 600.0, c0), Some(c1));
+        let ver = |c: CamaraDelCuaderno| ed.hoja_a_la_vista(c.y, c.y + 600.0 / c.zoom).unwrap();
+        assert_eq!(ver(c0).indice, 0);
+        assert_eq!(ver(c1).indice, 1);
+        // Insertar debajo de la primera: ahora son tres.
+        assert!(ed.insertar_hoja_debajo(a).is_some());
+        assert_eq!(ed.modo_cuaderno().unwrap().hojas, 3);
+        assert!(ed.insertar_hoja_debajo(u64::MAX).is_none());
+        let _ = ed.normalizar_cuaderno();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

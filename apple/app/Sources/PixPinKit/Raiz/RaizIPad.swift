@@ -55,6 +55,8 @@ public struct RaizIPad: View {
         .environmentObject(entorno)
         .environmentObject(nav)
         .onOpenURL { url in AbrirDesdeFuera.abrir(url, entorno: entorno) }
+        // Lo de delante, para el modo Estudio del asistente (Mac 29ff05f0).
+        .onChange(of: nav.visor?.id, initial: true) { _, _ in VigiaDeVentanas.contar(nav.visor) }
     }
 
     /// El iPad: la pantalla principal a la izquierda y lo abierto a la derecha.

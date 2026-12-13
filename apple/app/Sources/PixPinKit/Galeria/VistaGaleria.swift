@@ -529,6 +529,8 @@ struct MiniaturaCaptura: View {
                         .resizable()
                         .interpolation(.medium)
                         .scaledToFill()
+                        // Los GIF se mueven (Windows 2c79041f, Mac 88c3631f).
+                        .modifier(ConGifAnimado(url: url, llenar: true))
                 }
             }
             .overlay { marca }
