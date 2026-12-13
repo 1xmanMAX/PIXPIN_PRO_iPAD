@@ -229,6 +229,15 @@ impl App for AppFalsa {
     fn jpeg(&self, _rgba: &[u8], _w: u32, _h: u32) -> Result<(Vec<u8>, String), String> {
         Ok((vec![0xFF, 0xD8], "image/jpeg".into()))
     }
+    /// Un apunte: indice, tema 3, tema 4 con sus ejercicios.
+    fn paginas(&mut self, _ruta: &str) -> Result<Vec<String>, String> {
+        Ok(vec![
+            "Indice\nTema 3 ........ 2\nTema 4 ........ 3".into(),
+            "Tema 3. Cimentaciones\nEjercicios\n1. Calcula la zapata.\n2. Calcula la viga.\n3. Calcula el muro.".into(),
+            "Tema 4. Estructuras\nEjercicios\n1. Una losa.\n2. Una columna.".into(),
+            "3. Calcula la carga de la losa de 5 m.\n4. Otra cosa.".into(),
+        ])
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1259,4 +1268,22 @@ fn caso_44_el_paper_de_dipsik() {
             .iter()
             .any(|m| m.de_llamada.is_some() && m.texto.contains("lo oído fue «dipsik»"))
     );
+}
+
+/// Caso de estudio: «búscame el ejercicio 3 del tema 4» abre la página, al
+/// instante, y no el ejercicio 3 del tema 3 ni el índice.
+#[test]
+fn caso_estudio_busca_el_ejercicio_del_tema() {
+    let mut b = Banco::nuevo();
+    let f = b.rapido("búscame el ejercicio 3 del tema 4");
+    match b.app.unica() {
+        Peticion::AbrirDocumento {
+            archivo, pagina, ..
+        } => {
+            assert_eq!(archivo.nombre, "Planos de la casa.pdf");
+            assert_eq!(*pagina, Some(4));
+        }
+        otra => panic!("se esperaba abrir: {otra:?}"),
+    }
+    assert_eq!(clave(&f), "agente-texto", "{:?}", f.avisos);
 }

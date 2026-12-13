@@ -145,7 +145,9 @@ pub mod motor_video;
 pub mod zona_al_chat;
 // El horario de clases que llama (Windows, 17-oct).
 // Google Calendar, solo para ver (Windows, 18-oct).
+pub mod archivar_chats;
 pub mod avisos_de_tareas;
+pub mod bandeja;
 pub mod calendario_google;
 pub mod carpetas;
 pub mod con_clave;
@@ -167,6 +169,7 @@ pub mod obra;
 pub mod paseo3d;
 pub mod pegatinas;
 pub mod programadas;
+pub mod quitar_aparatos;
 pub mod revit;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 pub mod agente_mac;

@@ -25,6 +25,8 @@ pub mod conectores;
 /// La correccion final de lo oido con el modelo (Android `24ca7223`).
 pub mod correccion_de_lo_oido;
 pub mod ejecutar;
+/// El modo Estudio (Android 0.280-0.282, `agente/estudio/`).
+pub mod estudio;
 pub mod fonetico;
 pub mod intenciones;
 pub mod intenciones_de_mas;
@@ -106,6 +108,7 @@ pub const CLAVES: &[&str] = &[
     "agente-abriendo-sincronizar",
     "agente-abriendo-ajustes",
     "agente-abriendo-grabadora",
+    "agente-abriendo-web",
     "agente-varios",
     "agente-no-encuentro-archivo",
     "agente-no-encuentro-chat",
@@ -138,4 +141,6 @@ pub const CLAVES: &[&str] = &[
     "agente-preg-conector-borra",
     "agente-preg-conector-no-dice",
     "agente-mirando",
+    "agente-estudio-encendido",
+    "agente-estudio-apagado",
 ];

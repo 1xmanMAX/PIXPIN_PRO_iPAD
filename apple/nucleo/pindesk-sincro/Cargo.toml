@@ -45,6 +45,10 @@ pindesk-sistema = { path = "../pindesk-sistema" }
 # El CRC32 de lo recien escrito en el barrido del diario. Ya estaba en el
 # arbol por `flate2`.
 crc32fast = "1.5.1"
+# El contenedor de los chats archivados (`archivados`, Android 0.286): un ZIP
+# como el del movil. Ya estaba en el arbol por `pindesk-proyecto`; solo
+# `deflate`, como alli.
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
 [features]
 # Un `Disco` con la carpeta `files` de Android, puerto directo de `Disco.kt`:

@@ -811,6 +811,44 @@ fn fecha_numerica(p: &str, ahora: Momento) -> Result<Option<((i64, bool), i64, i
     })
 }
 
+/// Lo que lleva un numero que no es una hora ni un dia («el tema 3», «la
+/// pagina 12», «chapter 4»), sin tildes ni mayusculas.
+const NUMERADOS: &[&str] = &[
+    "tema",
+    "temas",
+    "capitulo",
+    "ejercicio",
+    "ejercicios",
+    "pagina",
+    "paginas",
+    "unidad",
+    "leccion",
+    "pregunta",
+    "preguntas",
+    "seccion",
+    "apartado",
+    "problema",
+    "problemas",
+    "practica",
+    "parcial",
+    "modulo",
+    "bloque",
+    "clase",
+    "aula",
+    "numero",
+    "n",
+    "chapter",
+    "exercise",
+    "page",
+    "unit",
+    "lesson",
+    "question",
+    "section",
+    "problem",
+    "module",
+    "room",
+];
+
 /// **Separa la fecha del final de una frase**: «llamar al banco mañana a las
 /// 10» → («llamar al banco», mañana 10:00). Busca la cola MAS LARGA que sea
 /// una fecha entera (con «para», «el»… delante). `Err` si la cola parece una
@@ -843,6 +881,16 @@ pub fn separar(frase: &str, ahora: Momento) -> Result<(String, Option<Momento>),
         ) || dia_semana(&empieza).is_some()
             || empieza.chars().next().is_some_and(|c| c.is_ascii_digit());
         if !parece {
+            continue;
+        }
+        // **«el tema 3» no es «a las 3»** (Android 08bd1006): un numero solo
+        // al final, tras «tema», «capitulo», «ejercicio», «pagina»…, es de
+        // lo que se habla, no la hora («recuerdame repasar el tema 3» avisaba
+        // a las 3:00).
+        if i == palabras.len() - 1
+            && palabras[i].chars().all(|c| c.is_ascii_digit())
+            && NUMERADOS.contains(&normalizar(palabras[i - 1]).as_str())
+        {
             continue;
         }
         match interpretar(&cola, ahora) {
@@ -1114,6 +1162,15 @@ mod pruebas {
             ("pedir el cemento".into(), None)
         );
         assert_eq!(separar("comprar 3 sacos", ahora()).unwrap().1, None);
+        // «el tema 3» no es «a las 3» (Android 08bd1006).
+        let (t, m) = separar("repasar el tema 3", ahora()).unwrap();
+        assert_eq!((t.as_str(), m), ("repasar el tema 3", None));
+        let (t, m) = separar("leer la página 12", ahora()).unwrap();
+        assert_eq!((t.as_str(), m), ("leer la página 12", None));
+        // Caso negativo: con la hora dicha, si es la hora.
+        let (t, m) = separar("repasar el tema 3 mañana a las 8", ahora()).unwrap();
+        assert_eq!(t, "repasar el tema 3");
+        assert_eq!(m.map(|m| m.minuto), Some(8 * 60));
         assert!(separar("pagar el alquiler el 31 de febrero", ahora()).is_err());
     }
 

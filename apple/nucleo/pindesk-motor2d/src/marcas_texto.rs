@@ -1,6 +1,6 @@
 //! **Las marcas sobre el texto** (8-oct-2026 en los pines, 1-nov-2026 en
-//! todos los visores): resaltar, raya ondulada, subrayar, tachar y tapar lo
-//! que se eligio con el raton.
+//! todos los visores): resaltar, raya ondulada, subrayar, tachar, tapar y
+//! rodear lo que se eligio con el raton.
 //!
 //! Es **el componente comun**: los pines (sobre el texto reconocido de una
 //! foto), el lector de PDF y el de Word y PowerPoint (sobre el texto de sus
@@ -36,6 +36,11 @@ pub enum Marca {
     Tachar,
     /// Un bloque macizo que no deja leer lo de debajo.
     Tapar,
+    /// **Un ovalo a mano alrededor de todo lo elegido** (12-dic-2026, el
+    /// «rodear» de Android, `MarcasDeTextoEnTinta.RODEAR`): un solo trazo
+    /// por bloque (por hoja), no uno por renglon. Es la pieza «circulo»
+    /// (`piezas`) con la tinta del color elegido: ver [`rodear`].
+    Rodear,
 }
 
 impl Marca {
@@ -47,6 +52,7 @@ impl Marca {
             Marca::Subrayar => "subrayar",
             Marca::Tachar => "tachar",
             Marca::Tapar => "tapar",
+            Marca::Rodear => "rodear",
         }
     }
 
@@ -58,12 +64,13 @@ impl Marca {
 }
 
 /// Las marcas, en el orden de la barra.
-pub const MARCAS: [Marca; 5] = [
+pub const MARCAS: [Marca; 6] = [
     Marca::Resaltar,
     Marca::Ondulada,
     Marca::Subrayar,
     Marca::Tachar,
     Marca::Tapar,
+    Marca::Rodear,
 ];
 
 /// Rosa, lila, azul, verde y amarillo: los de la captura del usuario.
@@ -131,6 +138,9 @@ pub fn elementos_en(
     cajas: &[[f32; 4]],
     grupo: &str,
 ) -> Vec<Elemento> {
+    if marca == Marca::Rodear {
+        return rodear((r, g, b), cajas, grupo);
+    }
     let color = ColorRgba::opaco(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
     let base = Elemento {
         trazo: color,
@@ -167,6 +177,8 @@ pub fn elementos_en(
                         ..base.clone()
                     }
                 }
+                // Se hizo arriba, de una vez para todo el bloque.
+                Marca::Rodear => unreachable!("rodear va entero, no por renglon"),
                 Marca::Subrayar | Marca::Tachar | Marca::Ondulada => {
                     let altura = match marca {
                         Marca::Tachar => y + h * 0.55,
@@ -201,6 +213,65 @@ pub fn elementos_en(
             }
         })
         .collect()
+}
+
+/// La hora de un grupo `marca-texto-<ms>` (la de [`grupo_nuevo`]): la que
+/// lleva lo que se pone con el. Uno sin hora, la de ahora.
+fn hora_del_grupo(grupo: &str) -> i64 {
+    grupo
+        .rsplit('-')
+        .next()
+        .and_then(|n| n.parse::<i64>().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64)
+        })
+}
+
+/// **Rodear** (Android 22-nov-2026, `MarcasDeTextoEnTinta.aMano` +
+/// `PiezasSobreTexto.circulo`): un ovalo a mano, abierto y algo mas ancho
+/// que alto, alrededor de la caja que abarca TODOS los renglones (uno por
+/// bloque, como en el movil). Es la pieza `circulo` del lapiz, con su
+/// `customData` (`{"pindesk":"circulo","rol":"trazo",…}`) y la tinta del
+/// color elegido (`#RRGGBB`), en el grupo de la marca: asi la quita el
+/// circulo tachado y viaja al movil tal cual, que la pinta igual. La escala
+/// sale del alto medio de los renglones (18 pixeles de diseno cada uno),
+/// asi que el grosor y el aire son los mismos en cualquier capa.
+fn rodear((r, g, b): (u8, u8, u8), cajas: &[[f32; 4]], grupo: &str) -> Vec<Elemento> {
+    use crate::piezas::{ColorDePieza, Receta, TipoDePieza, construir};
+    let buenas: Vec<&[f32; 4]> = cajas
+        .iter()
+        .filter(|c| c[2] > c[0] && c[3] > c[1] && c.iter().all(|v| v.is_finite()))
+        .collect();
+    if buenas.is_empty() {
+        return Vec::new();
+    }
+    let alto_medio = buenas.iter().map(|c| (c[3] - c[1]) as f64).sum::<f64>() / buenas.len() as f64;
+    let k = (alto_medio / 18.0).max(1e-6);
+    let todo = buenas.iter().skip(1).fold(*buenas[0], |a, c| {
+        [
+            a[0].min(c[0]),
+            a[1].min(c[1]),
+            a[2].max(c[2]),
+            a[3].max(c[3]),
+        ]
+    });
+    let receta = Receta::nueva(TipoDePieza::Circulo, ColorDePieza::Coral)
+        .con_escala(k)
+        .con_n("w", (todo[2] - todo[0]) as f64)
+        .con_n("h", (todo[3] - todo[1]) as f64)
+        .con("tinta", format!("#{r:02X}{g:02X}{b:02X}"));
+    // El circulo no lleva letras: no hace falta medir nada.
+    let sin_letras = |_: &str, _: u8, _: f64| (0.0, 0.0);
+    construir::construir_en(
+        &receta,
+        grupo,
+        todo[0] as f64,
+        todo[1] as f64,
+        &sin_letras,
+        hora_del_grupo(grupo),
+    )
 }
 
 /// El grupo de una marca nueva: uno por marca (asi se mueve entera en el
@@ -394,7 +465,9 @@ mod pruebas {
         let cajas = [renglon(10), renglon(40)];
         for m in MARCAS {
             let v = elementos(m, (255, 200, 0), &cajas, "marca-texto-1");
-            assert_eq!(v.len(), 2, "{m:?}");
+            // Rodear es un solo trazo para todo el bloque.
+            let cuantos = if m == Marca::Rodear { 1 } else { 2 };
+            assert_eq!(v.len(), cuantos, "{m:?}");
             assert!(v.iter().all(es_marca));
         }
         // Una caja vacia no deja marca.
@@ -407,6 +480,87 @@ mod pruebas {
         assert!(
             elementos_en(Marca::Tachar, (0, 0, 0), &[[0.0, 0.0, f32::NAN, 1.0]], "g").is_empty()
         );
+    }
+
+    #[test]
+    fn rodear_es_un_ovalo_a_mano_alrededor_de_todo_el_bloque() {
+        let cajas = [[10.0, 10.0, 210.0, 30.0], [10.0, 34.0, 120.0, 54.0]];
+        let v = elementos_en(
+            Marca::Rodear,
+            (0x5B, 0xA4, 0xF5),
+            &cajas,
+            "marca-texto-1765500000000",
+        );
+        assert_eq!(v.len(), 1, "uno por bloque, como en Android");
+        let e = &v[0];
+        assert!(es_marca(e));
+        assert_eq!(e.grupos, vec!["marca-texto-1765500000000".to_string()]);
+        let Figura::Lapiz { puntos, .. } = &e.figura else {
+            panic!("un trazo a mano: {:?}", e.figura);
+        };
+        assert_eq!(puntos.len(), 61);
+        // Rodea los dos renglones con aire por los cuatro lados, mas a lo
+        // ancho que a lo alto (un ovalo, no un circulo).
+        let (x0, y0, x1, y1) = e.caja();
+        assert!(
+            x0 < 10.0 && x1 > 210.0 && y0 < 10.0 && y1 > 54.0,
+            "{:?}",
+            e.caja()
+        );
+        assert!(x1 - x0 > 2.0 * (y1 - y0));
+        // No cierra donde empieza: sale a mano.
+        let (a, z) = (puntos[0], puntos[60]);
+        assert!((a.x - z.x).hypot(a.y - z.y) > 1.0);
+        // Del color elegido, y con el `customData` de la pieza del movil.
+        let (r, g, b) = (e.trazo.r, e.trazo.g, e.trazo.b);
+        assert!(
+            (r - 0x5B as f32 / 255.0).abs() < 0.01
+                && (b - 0xF5 as f32 / 255.0).abs() < 0.01
+                && g > 0.6
+        );
+        let d = e.extras.datos.as_ref().expect("customData");
+        assert_eq!(d["pindesk"], "circulo");
+        assert_eq!(d["rol"], "trazo");
+        assert_eq!(d["pieza"]["tinta"], "#5BA4F5");
+        // Lo quita el circulo tachado con lo elegido dentro del texto.
+        assert!(toca_en(e, &[[50.0, 15.0, 60.0, 20.0]]));
+        // Casos negativos: sin cajas buenas, nada.
+        assert!(elementos_en(Marca::Rodear, (0, 0, 0), &[], "g").is_empty());
+        assert!(
+            elementos_en(
+                Marca::Rodear,
+                (0, 0, 0),
+                &[[5.0, 5.0, 5.0, 9.0], [0.0, 0.0, f32::NAN, 1.0]],
+                "g"
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn rodear_viaja_en_el_json_con_su_grupo_y_su_pieza() {
+        let v = elementos_en(
+            Marca::Rodear,
+            (0xF4, 0x72, 0x86),
+            &[[0.0, 0.0, 90.0, 18.0]],
+            "marca-texto-42",
+        );
+        let json = crate::excalidraw::elementos_a_json(&v);
+        assert_eq!(json.len(), 1);
+        assert_eq!(json[0]["type"], "freedraw");
+        assert_eq!(json[0]["groupIds"][0], "marca-texto-42");
+        assert_eq!(json[0]["customData"]["pindesk"], "circulo");
+        assert_eq!(
+            json[0]["strokeColor"]
+                .as_str()
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
+            Some("#f47286")
+        );
+        // Y vuelve igual (lo que llega del movil).
+        let de_vuelta = crate::excalidraw::elementos_de_json(&json);
+        assert!(es_marca(&de_vuelta[0]));
+        assert!(matches!(de_vuelta[0].figura, Figura::Lapiz { .. }));
     }
 
     #[test]

@@ -43,12 +43,12 @@ use crate::propiedades::{self, Propiedad};
 /// Lo que ocupa a lo ancho una columna del panel.
 pub const ANCHO_LOGICO: u32 = 168;
 const RELLENO_LOGICO: u32 = 8;
-const X_LOGICA: u32 = 16;
+pub(crate) const X_LOGICA: u32 = 16;
 /// Debajo del boton de mostrar y quitar el panel ([`boton_plegar`]):
 /// 16 + 36 + 8.
 pub const Y_LOGICA: u32 = 60;
 /// El boton de mostrar y quitar, donde Excalidraw pone su menu.
-const PLEGAR_LOGICO: u32 = 36;
+pub const PLEGAR_LOGICO: u32 = 36;
 const TITULO_LOGICO: u32 = 14;
 const TRAS_TITULO_LOGICO: u32 = 4;
 const ENTRE_SECCIONES_LOGICO: u32 = 8;
@@ -2177,15 +2177,26 @@ impl PanelLateral {
 
     /// El mismo panel con su boton de quitarlo ([`boton_plegar`]).
     pub fn con_plegar(self, area: Rect, escala_por_cien: u32) -> PanelLateral {
+        self.con_plegar_en(boton_plegar(area, escala_por_cien))
+    }
+
+    /// El mismo panel con su boton de quitarlo en `boton`, que no tiene
+    /// por que ir encima del panel: junto a un pin va pegado a su borde
+    /// (`panel_del_pin`).
+    pub fn con_plegar_en(self, boton: Rect) -> PanelLateral {
         PanelLateral {
-            plegar: Some(boton_plegar(area, escala_por_cien)),
+            plegar: Some(boton),
             ..self
         }
     }
 
     /// **El panel quitado**: solo su boton, para volver a sacarlo.
     pub fn plegado(area: Rect, escala_por_cien: u32) -> PanelLateral {
-        let boton = boton_plegar(area, escala_por_cien);
+        Self::plegado_en(boton_plegar(area, escala_por_cien))
+    }
+
+    /// El panel quitado con su boton en `boton` ([`Self::con_plegar_en`]).
+    pub fn plegado_en(boton: Rect) -> PanelLateral {
         PanelLateral {
             marco: boton,
             controles: Vec::new(),

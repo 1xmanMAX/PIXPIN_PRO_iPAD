@@ -482,6 +482,9 @@ impl App for AppDelMac {
                 }
                 self.pedido(json!({"pindesk": 1, "accion": "abrir", "que": {"tipo": "fichero", "ruta": archivo.ruta}}))
             }
+            Peticion::AbrirWeb { url, .. } => {
+                self.pedido(json!({"pindesk": 1, "accion": "abrir", "que": {"tipo": "web", "url": url}}))
+            }
             Peticion::AbrirChat(c) => {
                 self.pedido(json!({"pindesk": 1, "accion": "ventana_principal", "proyecto": c.id}))
             }

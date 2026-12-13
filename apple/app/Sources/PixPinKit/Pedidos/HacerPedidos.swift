@@ -381,6 +381,14 @@ public final class HacerPedidos {
         case "fichero":
             guard let r = que["ruta"]?.texto else { return }
             abrir(fichero: URL(fileURLWithPath: r), en: IrEnElLector.peticion(de: que))
+        case "web":
+            // «abre ChatGPT» del asistente (Windows 0.25.16, Mac 7a8fe903):
+            // su web, en Safari. Solo http y https.
+            guard let t = que["url"]?.texto, let url = URL(string: t),
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+                return avisar("«abrir» web sin una dirección http.")
+            }
+            UIApplication.shared.open(url)
         default:
             avisar("«abrir» no conoce «\(tipo)».")
         }

@@ -190,7 +190,7 @@ pub fn ordenes_del_papel_con(
         // que la hoja promete es que lo de debajo no se ve.
         color: ColorRgba { a: 1.0, ..papel },
     }];
-    let noche = (0.2126 * papel.r + 0.7152 * papel.g + 0.0722 * papel.b) < 0.5;
+    let noche = crate::escena::es_papel_de_noche(papel);
     let px = if zoom.is_finite() && zoom > 0.0 {
         1.0 / zoom
     } else {

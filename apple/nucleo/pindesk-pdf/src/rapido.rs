@@ -60,6 +60,52 @@ pub fn escribir_encima(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
     pindesk_pdf_rapido::escribir_encima(destino, bytes)
 }
 
+/// **La hoja `indice` con el motor propio, sin esperar a Windows** (12-dic-2026,
+/// el dueno: «los PDF se demoran en abrir… primero aparece la barra y luego
+/// recien carga»): lo mismo que pinta [`crate::Documento::renderizar`] con el
+/// motor propio, pero comparando con `medidas` (las del vistazo,
+/// `vistazo::medidas_de_fichero`, que son las de Windows cuando cuentan las
+/// mismas hojas) en vez de con `Windows.Data.Pdf`, que en frio (la primera
+/// vez en el proceso) tarda en cargar. `None` si esa hoja la pintaria Windows
+/// (modo ligero, otra cuenta de hojas, otra proporcion, con contrasena, una
+/// hoja que el motor no cubre): entonces espera a Windows, como siempre.
+pub fn hoja_sin_windows(
+    ruta: &Path,
+    indice: usize,
+    ancho: u32,
+    medidas: &[(f32, f32)],
+) -> Option<pindesk_codec::imagen::ImagenRgba> {
+    if dibujo::ligero() || ancho == 0 || ancho > crate::ANCHO_MAXIMO {
+        return None;
+    }
+    let d = abierto(ruta)?;
+    if d.necesita_clave() || d.paginas() != medidas.len() {
+        return None;
+    }
+    let (w, h) = d.tamano_pt(indice)?;
+    let &(ww, wh) = medidas.get(indice)?;
+    if !misma_proporcion((w, h), (f64::from(ww), f64::from(wh))) {
+        return None;
+    }
+    d.usar_propio(indice).ok()?;
+    let img = d.dibujar_hoja(indice, ancho).ok()?;
+    Some(pindesk_codec::imagen::ImagenRgba {
+        ancho: img.ancho,
+        alto: img.alto,
+        pixeles: img.rgba.clone(),
+    })
+}
+
+/// Si dos medidas (ancho, alto) tienen la misma proporcion (un 1 %), como
+/// mira el lector entre el motor propio y Windows.
+pub(crate) fn misma_proporcion((w, h): (f64, f64), (ww, wh): (f64, f64)) -> bool {
+    if !(w > 0.0 && h > 0.0 && ww > 0.0 && wh > 0.0) {
+        return false;
+    }
+    let (a, b) = (h / w, wh / ww);
+    (a - b).abs() <= 0.01 * b
+}
+
 /// **Cuantas hojas** tiene, sin abrir ninguna (`None`: que las cuente
 /// Windows).
 pub fn paginas(ruta: &Path) -> Option<usize> {
@@ -114,4 +160,35 @@ pub fn pagina_de_texto(d: &Documento, i: usize) -> Option<PaginaDeTexto> {
 pub fn carpeta_de_indices(raiz: &Path, ruta: &Path) -> Option<PathBuf> {
     (!pindesk_conclave::archivos::tiene_clave(ruta) && !pindesk_conclave::archivos::esta(ruta))
         .then(|| raiz.join("cache").join("pdf-indices"))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn la_misma_proporcion_admite_un_uno_por_ciento() {
+        // A4 en puntos contra A4 en DIP (otra escala, la misma forma).
+        assert!(misma_proporcion((595.0, 842.0), (793.3, 1122.6)));
+        // Un 0,5 % de diferencia pasa; un 3 %, no.
+        assert!(misma_proporcion((100.0, 100.0), (100.0, 100.5)));
+        assert!(!misma_proporcion((100.0, 100.0), (100.0, 103.0)));
+        // Girada (ancho por alto): otra proporcion.
+        assert!(!misma_proporcion((595.0, 842.0), (842.0, 595.0)));
+    }
+
+    #[test]
+    fn caso_negativo_medidas_vacias_o_raras_no_son_la_misma() {
+        assert!(!misma_proporcion((0.0, 842.0), (595.0, 842.0)));
+        assert!(!misma_proporcion((595.0, 842.0), (595.0, 0.0)));
+        assert!(!misma_proporcion((f64::NAN, 842.0), (595.0, 842.0)));
+    }
+
+    #[test]
+    fn sin_fichero_la_hoja_sin_windows_no_sale() {
+        let ruta = std::env::temp_dir().join("pindesk-no-existe-hoja-sin-windows.pdf");
+        assert!(hoja_sin_windows(&ruta, 0, 800, &[(595.0, 842.0)]).is_none());
+        // Un ancho imposible, ni se intenta.
+        assert!(hoja_sin_windows(&ruta, 0, 0, &[(595.0, 842.0)]).is_none());
+    }
 }

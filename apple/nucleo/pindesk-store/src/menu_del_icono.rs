@@ -160,6 +160,10 @@ pub const FUERA_DEL_MENU: &[(Comando, &str)] = &[
         Comando::BuscarCapturas,
         "Ctrl+Alt+G y panel de la bandeja (buscador)",
     ),
+    (
+        Comando::BandejaTemporal,
+        "Ctrl+Alt+B, la barra de los visores y panel de la bandeja (buscador)",
+    ),
 ];
 
 fn accion(destino: Destino) -> Entrada {

@@ -1140,12 +1140,16 @@ fn nombre_del_equipo() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PinDesk".into())
 }
 
+/// La ficha guardada, al cable: con su tipo y lo que no se conoce (el
+/// `resto`), que viaja tal cual.
 fn al_cable(a: &crate::identidad::Aparato) -> Aparato {
     Aparato {
         id: a.id.clone(),
         nombre: a.nombre.clone(),
         letra: a.letra.clone(),
         desde: a.desde,
+        tipo: a.tipo.clone(),
+        resto: a.resto.clone(),
     }
 }
 
@@ -1160,6 +1164,7 @@ impl Disco for DiscoPc {
             yo: al_cable(&i.yo),
             codigo: i.codigo.clone(),
             miembros: i.miembros.iter().map(al_cable).collect(),
+            bajas: i.bajas.clone(),
         })
     }
 
@@ -1167,12 +1172,16 @@ impl Disco for DiscoPc {
     /// aparato) se conserva.
     fn guardar_identidad(&self, i: &Identidad) -> io::Result<()> {
         let actual = crate::identidad::Identidad::leer_o_crear(&self.raiz, &nombre_del_equipo())?;
-        let del_cable = |a: &Aparato, resto: serde_json::Map<String, serde_json::Value>| {
+        // Lo guardado que no se conoce, mas lo que trae la ficha del cable
+        // (que manda: es lo de ahora).
+        let del_cable = |a: &Aparato, mut resto: serde_json::Map<String, serde_json::Value>| {
+            resto.extend(a.resto.clone());
             crate::identidad::Aparato {
                 id: a.id.clone(),
                 nombre: a.nombre.clone(),
                 letra: a.letra.clone(),
                 desde: a.desde,
+                tipo: a.tipo.clone(),
                 resto,
             }
         };
@@ -1192,6 +1201,7 @@ impl Disco for DiscoPc {
                     del_cable(m, resto)
                 })
                 .collect(),
+            bajas: i.bajas.clone(),
             resto: actual.resto,
         }
         .guardar(&self.raiz)

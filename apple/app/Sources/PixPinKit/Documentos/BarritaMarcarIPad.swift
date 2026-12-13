@@ -317,6 +317,11 @@ struct IconoDeMarcar: View {
         case "tachar":
             letra(&ctx)
             raya(&ctx, CGPoint(x: x0, y: cy + 1), CGPoint(x: x1, y: cy + 1), 2)
+        case "rodear":
+            // Un ovalo a mano alrededor (Windows 0.25.21, como Android y el Mac).
+            letra(&ctx)
+            ctx.stroke(Path(ellipseIn: CGRect(x: x0 - 2, y: cy - 10, width: x1 - x0 + 4, height: 20)),
+                       with: .color(c), lineWidth: 1.6)
         case "tapar":
             letra(&ctx)
             ctx.fill(Path(roundedRect: CGRect(x: x0, y: cy, width: x1 - x0, height: 9), cornerRadius: 2), with: .color(c))

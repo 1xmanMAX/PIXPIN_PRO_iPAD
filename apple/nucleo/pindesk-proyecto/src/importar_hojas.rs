@@ -1000,6 +1000,9 @@ fn hoja_xlsx(
     let mut formula = String::new();
     let mut valor = String::new();
     let mut en_linea = String::new();
+    // Si la celda trae su resultado guardado (`<v>`): sin el no hay con que
+    // comparar lo calculado (Android 54fe4348).
+    let mut con_valor = false;
     // 1 formula, 2 valor, 3 texto en linea
     let mut dentro = 0u8;
 
@@ -1023,13 +1026,17 @@ fn hoja_xlsx(
                 formula.clear();
                 valor.clear();
                 en_linea.clear();
+                con_valor = false;
             }
             "f" => {
                 dentro = 1;
                 f_tipo = attr(a, "t").map(str::to_string);
                 f_si = attr(a, "si").map(str::to_string);
             }
-            "v" => dentro = 2,
+            "v" => {
+                dentro = 2;
+                con_valor = true;
+            }
             "t" if tipo.as_deref() == Some("inlineStr") => dentro = 3,
             "col" => {
                 let Some(desde) = attr(a, "min").and_then(|v| v.parse::<u32>().ok()) else {
@@ -1118,7 +1125,16 @@ fn hoja_xlsx(
                 {
                     celdas.insert(dir.clone(), fin);
                 }
-                if escrita.is_some() {
+                // **Una formula sin resultado guardado se calcula** (Android
+                // 54fe4348): sin `<v>`, o con `<v></v>` como la escriben
+                // openpyxl y otros generadores (Excel la calcula al abrir), lo
+                // «guardado» era vacio, nunca cuadraba y la celda se quedaba
+                // en blanco. Un `<v></v>` si es un resultado si es de texto
+                // (`t="str"`: la cadena vacia).
+                if escrita.is_some()
+                    && con_valor
+                    && (!valor.trim().is_empty() || tipo.as_deref() == Some("str"))
+                {
                     guardados.insert(dir.clone(), literal.unwrap_or_default());
                 }
                 if let Some(e) = e {

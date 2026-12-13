@@ -110,15 +110,98 @@ pub struct Opciones {
     pub permitir_pasado: bool,
     pub repeticion: Option<Repeticion>,
     pub con_atajos: bool,
+    /// La fila «Cómo avisar» (notificacion, llamada, llamada con mi voz);
+    /// `None`, sin ella (Android 0.280, `OpcionesDelSelector.aviso`).
+    pub aviso: Option<AvisoDelSelector>,
+}
+
+/// **Como avisa lo elegido** (Android 0.280, `TipoDeAviso`, 9-dic-2026, el
+/// usuario: «en la hoja del selector de hora, elegir el tipo de aviso»): solo
+/// una notificacion, una llamada que lee el texto, o una llamada en la que
+/// suena **la grabacion de la propia voz**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TipoDeAviso {
+    #[default]
+    Notificacion,
+    Llamada,
+    Voz,
+}
+
+impl TipoDeAviso {
+    pub const TODOS: [TipoDeAviso; 3] = [
+        TipoDeAviso::Notificacion,
+        TipoDeAviso::Llamada,
+        TipoDeAviso::Voz,
+    ];
+
+    /// La clave de su nombre en el chip.
+    pub fn clave(self) -> &'static str {
+        match self {
+            TipoDeAviso::Notificacion => "aviso-tipo-notificacion",
+            TipoDeAviso::Llamada => "aviso-tipo-llamada",
+            TipoDeAviso::Voz => "aviso-tipo-voz",
+        }
+    }
+
+    /// La clave de lo que hace, debajo de los chips.
+    pub fn clave_de_lo_que_hace(self) -> &'static str {
+        match self {
+            TipoDeAviso::Notificacion => "aviso-tipo-notificacion-desc",
+            TipoDeAviso::Llamada => "aviso-tipo-llamada-desc",
+            TipoDeAviso::Voz => "aviso-tipo-voz-desc",
+        }
+    }
+}
+
+/// **La fila «Cómo avisar» del selector** (`AvisoDelSelector`), para lo que
+/// puede avisar de varias formas (las tareas). `inicial`: la que sale
+/// elegida. `hay_grabacion`: si hay una grabacion de la voz con la que
+/// llamar; sin ella, «Con mi voz» sale apagada y la hoja dice como tenerla.
+/// (El permiso de pantalla completa del movil no existe en el PC.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AvisoDelSelector {
+    pub inicial: TipoDeAviso,
+    pub hay_grabacion: bool,
+}
+
+impl AvisoDelSelector {
+    /// **El tipo con que se abre la hoja**: el pedido, salvo «Con mi voz» sin
+    /// grabacion, que no se puede elegir (pasa a la llamada que lee el texto,
+    /// lo mas parecido).
+    pub fn tipo_inicial(self) -> TipoDeAviso {
+        if self.inicial == TipoDeAviso::Voz && !self.hay_grabacion {
+            TipoDeAviso::Llamada
+        } else {
+            self.inicial
+        }
+    }
+
+    /// Si `tipo` se puede elegir: todos, menos «Con mi voz» sin grabacion.
+    pub fn se_puede(self, tipo: TipoDeAviso) -> bool {
+        tipo != TipoDeAviso::Voz || self.hay_grabacion
+    }
+}
+
+/// **Lo que dice el boton segun el tipo elegido**: «Recordar …» con la
+/// notificacion y «Llamar …» con las dos llamadas. Sin fila de tipo, la
+/// accion de quien abrio la hoja (`LogicaDelSelector.accionCon`).
+pub fn accion_con(accion: Accion, tipo: Option<TipoDeAviso>) -> Accion {
+    match tipo {
+        None => accion,
+        Some(TipoDeAviso::Notificacion) => Accion::Recordar,
+        Some(TipoDeAviso::Llamada | TipoDeAviso::Voz) => Accion::Llamar,
+    }
 }
 
 /// **Lo que devuelve el selector**: el momento (ms locales; con
-/// [`Modo::SoloFecha`] vale su dia, con [`Modo::SoloHora`] su hora) y la
-/// repeticion, `None` si quien lo abrio no la admite.
+/// [`Modo::SoloFecha`] vale su dia, con [`Modo::SoloHora`] su hora), la
+/// repeticion, `None` si quien lo abrio no la admite, y el tipo de aviso
+/// elegido, `None` sin la fila «Cómo avisar».
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Eleccion {
     pub momento: i64,
     pub repeticion: Option<Repeticion>,
+    pub tipo: Option<TipoDeAviso>,
 }
 
 // ------------------------------------------------------------- las cuentas
@@ -490,6 +573,8 @@ pub struct Selector {
     pub foco: Foco,
     /// Los chips de la repeticion, desplegados.
     pub repetir_abierta: bool,
+    /// El tipo de aviso elegido en la fila «Cómo avisar», si la hay.
+    pub tipo: Option<TipoDeAviso>,
 }
 
 impl Selector {
@@ -507,6 +592,25 @@ impl Selector {
             dias: dias(hoy, fy::dia_del(elegido), opciones.permitir_pasado),
             foco: Foco::Columna(cols[0]),
             repetir_abierta: false,
+            tipo: opciones.aviso.map(AvisoDelSelector::tipo_inicial),
+        }
+    }
+
+    /// **La accion que manda ahora** (la del boton y el titulo): la de quien
+    /// abrio, o la del tipo de aviso elegido.
+    pub fn accion(&self) -> Accion {
+        accion_con(self.opciones.accion, self.tipo)
+    }
+
+    /// **Elige un tipo de aviso** (un chip de «Cómo avisar»). Devuelve si
+    /// cambio: «Con mi voz» sin grabacion no se puede elegir.
+    pub fn elegir_tipo(&mut self, t: TipoDeAviso) -> bool {
+        match self.opciones.aviso {
+            Some(a) if a.se_puede(t) && self.tipo != Some(t) => {
+                self.tipo = Some(t);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -623,13 +727,14 @@ impl Selector {
         self.vale(ahora).then(|| Eleccion {
             momento: self.efectivo(ahora),
             repeticion: self.repeticion,
+            tipo: self.tipo,
         })
     }
 
     pub fn texto_del_boton(&self, ahora: i64, t: &Textos) -> String {
         let ya = fy::minuto(ahora);
         texto_del_boton(
-            self.opciones.accion,
+            self.accion(),
             self.efectivo(ahora),
             fy::dia_del(ya),
             self.opciones.modo,
@@ -933,7 +1038,8 @@ mod pruebas {
             s.tecla(vk::INTRO, false, ahora()),
             Respuesta::Elegido(Eleccion {
                 momento: a(2026, 12, 15, 8, 40),
-                repeticion: None
+                repeticion: None,
+                tipo: None
             })
         );
         // Lo que no avisa (una alarma) si deja.
@@ -946,6 +1052,48 @@ mod pruebas {
             p.aceptar(ahora()).map(|e| e.momento),
             Some(a(2026, 12, 14, 7, 0))
         );
+    }
+
+    #[test]
+    fn como_avisar_cambia_el_boton_y_la_voz_sin_grabacion_no_se_elige() {
+        // Sin la fila, la accion de quien abre y ningun tipo.
+        let s = Selector::nuevo(None, ahora(), Opciones::default(), true);
+        assert_eq!(s.tipo, None);
+        assert_eq!(s.accion(), Accion::Recordar);
+        // Con la fila y la voz pedida sin grabacion: sale la llamada.
+        let o = Opciones {
+            aviso: Some(AvisoDelSelector {
+                inicial: TipoDeAviso::Voz,
+                hay_grabacion: false,
+            }),
+            ..Opciones::default()
+        };
+        let mut s = Selector::nuevo(Some(a(2026, 12, 16, 9, 0)), ahora(), o, true);
+        assert_eq!(s.tipo, Some(TipoDeAviso::Llamada));
+        assert_eq!(s.accion(), Accion::Llamar);
+        assert!(!s.elegir_tipo(TipoDeAviso::Voz));
+        assert!(s.texto_del_boton(ahora(), &ingles()).starts_with("Call me"));
+        // La notificacion vuelve a «Recordar» y vuelve en lo elegido.
+        assert!(s.elegir_tipo(TipoDeAviso::Notificacion));
+        assert!(
+            s.texto_del_boton(ahora(), &ingles())
+                .starts_with("Remind me")
+        );
+        assert_eq!(
+            s.aceptar(ahora()).map(|e| e.tipo),
+            Some(Some(TipoDeAviso::Notificacion))
+        );
+        // Con grabacion, la voz si.
+        let o = Opciones {
+            aviso: Some(AvisoDelSelector {
+                inicial: TipoDeAviso::Notificacion,
+                hay_grabacion: true,
+            }),
+            ..Opciones::default()
+        };
+        let mut s = Selector::nuevo(None, ahora(), o, true);
+        assert!(s.elegir_tipo(TipoDeAviso::Voz));
+        assert_eq!(s.accion(), Accion::Llamar);
     }
 
     #[test]

@@ -31,6 +31,7 @@
 //! Por eso se guardan las entradas crudas del ZIP y no solo lo interpretado.
 
 pub mod acta_viva;
+pub mod adjuntos_de_tarea;
 pub mod almacen;
 pub mod anotado;
 pub mod asignatura;
@@ -39,6 +40,7 @@ pub mod camara_del_movil;
 pub mod capas_del_pdf;
 pub mod capturas_de_la_grabacion;
 pub mod carpeta_de_paginas;
+pub mod chats_archivados;
 pub mod clase;
 pub mod clase_exportar;
 pub mod codigos;
@@ -53,6 +55,7 @@ pub mod filtro;
 pub mod fondo;
 pub mod formula;
 pub mod grabacion_a_medias;
+pub mod grupos_de_tareas;
 pub mod identidad;
 pub mod importar_hojas;
 pub mod lienzo_de_la_foto;

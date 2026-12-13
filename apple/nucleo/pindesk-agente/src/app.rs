@@ -253,6 +253,13 @@ pub enum Peticion {
     AbrirAjuste(Seccion),
     CerrarVentana(Ventana),
     TraerVentana(Ventana),
+    /// **Abrir una web** en el navegador de PinDesk (o, sin el, en el de
+    /// Windows): «abre ChatGPT» (Android `ee125307`). `nombre`: como se
+    /// dice (el del asistente o el dominio).
+    AbrirWeb {
+        url: String,
+        nombre: String,
+    },
     /// **Una herramienta del asistente de siempre** por su nombre y sus
     /// argumentos (las tareas, las notas, los mensajes, las capturas…).
     /// `confirmado`: el agente ya pregunto y le dijeron que si.
@@ -334,6 +341,18 @@ pub trait App {
     /// la foto entera de la pantalla.
     fn de_cerca(&mut self, _z: &DeCerca) -> Result<Imagen, String> {
         Err("esta app no puede acercar".into())
+    }
+    /// **El texto de cada pagina** del documento `ruta` (para «búscame el
+    /// ejercicio 3 del tema 4», Android `NavegacionDeEstudio`). Una app que
+    /// no lee documentos, ninguno.
+    fn paginas(&mut self, _ruta: &str) -> Result<Vec<String>, String> {
+        Err("esta app no lee el texto de los documentos".into())
+    }
+    /// **Deja una imagen en un archivo temporal** para mandarla a un chat
+    /// con lo guardado («guárdalo con la imagen», Android
+    /// `AccionesDeEstudiar.escribir`): su ruta. Una app sin disco, ninguna.
+    fn guardar_imagen(&mut self, _bytes: &[u8], _mime: &str) -> Result<String, String> {
+        Err("esta app no guarda imagenes".into())
     }
     /// Una imagen RGBA en JPEG (sus bytes y su tipo).
     fn jpeg(&self, _rgba: &[u8], _ancho: u32, _alto: u32) -> Result<(Vec<u8>, String), String> {

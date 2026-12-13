@@ -116,6 +116,8 @@ pindesk-pdf = { path = "../pindesk-pdf" }
 # Los graficos de un Excel (su ancla y sus valores en cache): el lector del
 # visor de hojas de Windows. Ya estaba en el arbol (`pindesk-ia`).
 pindesk-hojas = { path = "../pindesk-hojas" }
+# La bandeja temporal (Windows 0.25.21): lo puro.
+pindesk-bandeja = { path = "../pindesk-bandeja" }
 pdfsqueeze-core = { workspace = true }
 rayon = "1"
 sha2 = "0.10"

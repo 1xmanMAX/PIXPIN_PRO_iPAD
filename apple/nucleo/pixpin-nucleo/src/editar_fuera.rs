@@ -78,8 +78,11 @@ mod pruebas {
     fn se_ofrece_lo_que_se_guarda_de_vuelta() {
         assert!(se_edita_fuera("/tmp/informe.docx".into()));
         assert!(se_edita_fuera("/tmp/notas.md".into()));
-        // Caso negativo: un PDF o una foto no se editan fuera.
-        assert!(!se_edita_fuera("/tmp/plano.pdf".into()));
-        assert!(!se_edita_fuera("/tmp/foto.png".into()));
+        // Desde Windows 0.25.16 (Android 0.280), fotos y PDF tambien.
+        assert!(se_edita_fuera("/tmp/plano.pdf".into()));
+        assert!(se_edita_fuera("/tmp/foto.png".into()));
+        // Caso negativo: lo que no tiene aplicacion que lo edite.
+        assert!(!se_edita_fuera("/tmp/copia.zip".into()));
+        assert!(!se_edita_fuera("/tmp/sin-extension".into()));
     }
 }

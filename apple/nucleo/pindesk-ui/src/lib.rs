@@ -19,6 +19,8 @@ pub mod aurora;
 /// Guardar lo anotado con espera y el aviso corto de donde quedo, con su «Ver» (Android 246201d8).
 pub mod aviso_de_guardado;
 pub mod barra;
+/// Donde cae la barra inferior de la lista de chats (Android 0.284).
+pub mod barra_inferior;
 pub mod barra_marcar;
 /// Las barras se apartan mientras se mueve la vista, mirando (Android `aLaVista`).
 pub mod barras_al_mover;
@@ -62,6 +64,8 @@ pub mod dialogo;
 pub mod dibujos_de_tomar;
 /// Donde se dejo cada chat y lo que queda sin ver debajo (el «↓»).
 pub mod donde_se_dejo;
+/// El selector del papel del cuaderno: las 28 pautas, el tamano, la orientacion y el color.
+pub mod elegir_papel;
 /// Acercar y mover una imagen en su caja, como en un lienzo.
 pub mod encuadre;
 /// La ventana de entrar y la hoja «Función Pro»: medidas, colores, botones,
@@ -85,6 +89,8 @@ pub mod fundido_del_tema;
 pub mod gestos_de_la_pagina;
 /// El video como TikTok: clic, salto relativo, brillo y volumen (Android 0.211).
 pub mod gestos_del_video;
+/// Leer un GIF animado fotograma a fotograma, compuesto y con topes (Android 0.282).
+pub mod gif_animado;
 /// El giro del boton de sincronizar mientras hay una vuelta en marcha.
 pub mod giro;
 pub mod historial;
@@ -98,7 +104,10 @@ pub mod info;
 pub mod interfaz_de_los_visores;
 /// El interruptor Chat · Funciones de la barra del chat.
 pub mod interruptor;
+/// «Canciones» de la barra inferior: filas con portada y «Cantar» (Android e809a2d6).
+pub mod lista_de_canciones;
 /// La ventanita de los marcos: ir, quitar con «Deshacer» y ordenar arrastrando (Android 95fa49ba).
+pub mod lista_de_la_bandeja;
 pub mod lista_de_marcos;
 /// La lista del panel lateral del chat (el cajon): sus filas, que hay bajo
 /// el raton, la rueda y su entrada.
@@ -122,9 +131,17 @@ pub mod modo_de_paso;
 /// La nota del chat como un Markdown pequeno: bloques y album de fotos.
 pub mod nota_rica;
 pub mod overlay;
+/// La paleta de las ventanas de las funciones: dia o noche y el color del tema, como el chat.
+pub mod paleta_ventanas;
 pub mod panel;
+/// La barra lateral de los marcos: sus miniaturas, ir, ordenar arrastrando
+/// y sacarlas a otra aplicacion (12-dic-2026).
+pub mod panel_de_marcos;
 /// El panel lateral del chat: sus cuadernos, clases y reuniones, y el buscador.
 pub mod panel_del_chat;
+/// Donde van el punto del estilo, su panel y la barra junto a un pin que
+/// se anota (12-dic-2026).
+pub mod panel_del_pin;
 pub mod panel_lateral;
 /// Lo que mueve cada giro de la rueda: muescas animadas, panel tactil al pixel y Ctrl rapido.
 pub mod paso_de_rueda;

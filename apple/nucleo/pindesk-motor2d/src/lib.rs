@@ -67,6 +67,7 @@ pub mod impacto;
 pub mod indice;
 pub mod instrumento;
 pub mod lazo;
+pub mod leidos;
 pub mod lupa_elemento;
 pub mod marcas;
 pub mod marcas_texto;

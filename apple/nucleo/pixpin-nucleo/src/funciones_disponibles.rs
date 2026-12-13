@@ -90,6 +90,6 @@ mod pruebas {
         assert_eq!(ids_de_funciones().len(), funciones::DE_ANDROID.len());
         let r = rejilla_de_funciones_con(600, 800, 3);
         assert_eq!(r.mosaicos.len(), 3);
-        assert_eq!(rejilla_de_funciones_con(600, 900, 11), crate::funciones::rejilla_de_funciones(600, 900));
+        assert_eq!(rejilla_de_funciones_con(600, 900, 10), crate::funciones::rejilla_de_funciones(600, 900));
     }
 }

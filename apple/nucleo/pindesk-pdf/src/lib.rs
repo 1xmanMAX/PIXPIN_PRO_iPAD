@@ -589,12 +589,7 @@ impl Documento {
         let Ok(m) = medida else {
             return false;
         };
-        let (ww, wh) = (m.Width, m.Height);
-        if !(w > 0.0 && h > 0.0 && ww > 0.0 && wh > 0.0) {
-            return false;
-        }
-        let (a, b) = (h / w, wh as f64 / ww as f64);
-        (a - b).abs() <= 0.01 * b
+        rapido::misma_proporcion((w, h), (f64::from(m.Width), f64::from(m.Height)))
     }
 }
 

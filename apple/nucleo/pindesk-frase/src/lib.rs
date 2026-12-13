@@ -22,6 +22,8 @@
 /// Lo que se entiende del agente de la pantalla y de lo que contesta.
 pub mod agente;
 pub mod arbol;
+/// Los asistentes web (ChatGPT, DeepSeek…) y «abre ChatGPT» (Android `ee125307`).
+pub mod asistentes_web;
 /// Los niveles de aviso de las tareas con hora (Android `e1d5905a`).
 pub mod avisos;
 pub mod calendario;

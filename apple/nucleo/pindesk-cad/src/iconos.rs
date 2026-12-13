@@ -179,9 +179,7 @@ pub const IOS_SHARE: Icono = Icono {
     par_impar: false,
 };
 
-/// `forum` de Material, el de `pindesk_render::icono::material::FORUM`:
-/// preguntar al asistente por una zona del plano (el `QuestionAnswer` de
-/// Android).
+/// `forum` de Material, el de `pindesk_render::icono::material::FORUM`.
 pub const FORUM: Icono = Icono {
     d: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
     par_impar: false,
@@ -270,7 +268,6 @@ pub fn de_boton(boton: &str, claro: bool, pantalla_completa: bool) -> Option<Ico
         "marcador" => BOOKMARK_ADD,
         "anotar" => EDIT,
         "tres" => VIEW_IN_AR,
-        "letras" => FONT_DOWNLOAD,
         "corte" => CONTENT_CUT,
         "capas" => LAYERS,
         "tema" if claro => DARK_MODE,
@@ -292,7 +289,6 @@ pub fn de_boton(boton: &str, claro: bool, pantalla_completa: bool) -> Option<Ico
         // (21-nov-2026).
         "mas" => MORE_VERT,
         "exportar" => IOS_SHARE,
-        "preguntar" => FORUM,
         "aristas" => GRID_ON,
         "planta" => MAP,
         // El fondo de satelite (Android 0.256+).

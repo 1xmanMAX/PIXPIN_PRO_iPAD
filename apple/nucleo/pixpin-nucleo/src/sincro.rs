@@ -445,6 +445,7 @@ impl Nucleo {
             yo: yo.clone(),
             codigo: Some(codigo.clone()),
             miembros: vec![yo],
+            bajas: Vec::new(),
         })?;
         disco.sellar()?;
         Ok(codigo)

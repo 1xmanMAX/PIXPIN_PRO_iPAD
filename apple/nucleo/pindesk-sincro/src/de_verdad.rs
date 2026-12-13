@@ -333,18 +333,21 @@ fn con_letra_repetida(p: &Par) {
         nombre: "Tableta".into(),
         letra: Some("a".into()),
         desde: 100,
+        ..Default::default()
     };
     let tel = Aparato {
         id: "id-tel".into(),
         nombre: "Teléfono".into(),
         letra: Some("a".into()),
         desde: 200,
+        ..Default::default()
     };
     for (d, yo) in [(&p.tab, &tab), (&p.tel, &tel)] {
         d.guardar_identidad(&Identidad {
             yo: yo.clone(),
             codigo: Some("ABCDE23456".into()),
             miembros: vec![tab.clone(), tel.clone()],
+            ..Default::default()
         })
         .unwrap();
     }
@@ -397,6 +400,7 @@ fn quien_vuelve_recupera_su_letra_solo_si_sigue_libre() {
         nombre: "Teléfono".into(),
         letra: Some("a".into()),
         desde: 50,
+        ..Default::default()
     });
     p.tab.guardar_identidad(&tab).unwrap();
     crear_grupo(&p.tel, "ZZZZZ22222", 50);

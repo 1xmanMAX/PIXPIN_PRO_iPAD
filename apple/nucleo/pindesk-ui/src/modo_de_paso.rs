@@ -74,6 +74,9 @@ pub enum AlCompartir {
     OtraApp,
     /// «Sacarlo como pin».
     Pin,
+    /// «Como tarea» (Android 0.280, 9-dic-2026): una tarea del Inbox con lo
+    /// compartido como adjuntos.
+    Tarea,
 }
 
 /// Lo que hay que saber de lo compartido para [`opciones_al_compartir`].
@@ -91,6 +94,8 @@ pub struct Compartido {
     pub hay_chats: bool,
     pub con_sincro: bool,
     pub con_pines: bool,
+    /// Con Tareas en el catalogo: «Como tarea».
+    pub con_tareas: bool,
 }
 
 /// **Las opciones de la hoja de compartir a PinDesk**, en su orden. Cada
@@ -122,6 +127,10 @@ pub fn opciones_al_compartir(c: Compartido) -> Vec<AlCompartir> {
     if c.archivos > 0 && c.con_pines {
         v.push(AlCompartir::Pin);
     }
+    // Al final, para no mover las de siempre (como en Android).
+    if c.con_tareas {
+        v.push(AlCompartir::Tarea);
+    }
     v
 }
 
@@ -140,6 +149,7 @@ mod pruebas {
             hay_chats: true,
             con_sincro: true,
             con_pines: true,
+            con_tareas: false,
         }
     }
 
@@ -216,5 +226,34 @@ mod pruebas {
             ..todo()
         };
         assert!(!opciones_al_compartir(c).contains(&GuardarEnChat));
+    }
+
+    #[test]
+    fn como_tarea_va_al_final_con_texto_o_archivos_y_solo_con_tareas() {
+        use AlCompartir::*;
+        let c = Compartido {
+            con_tareas: true,
+            ..todo()
+        };
+        assert_eq!(
+            opciones_al_compartir(c),
+            vec![
+                Abrir,
+                GuardarGeneral,
+                GuardarEnChat,
+                Wifi,
+                OtraApp,
+                Pin,
+                Tarea
+            ]
+        );
+        // Un texto solo tambien es una tarea.
+        let texto = opciones_al_compartir(Compartido {
+            archivos: 0,
+            con_tareas: true,
+            ..todo()
+        });
+        assert_eq!(texto.last(), Some(&Tarea));
+        assert!(!opciones_al_compartir(todo()).contains(&Tarea));
     }
 }

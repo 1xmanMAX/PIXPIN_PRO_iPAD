@@ -33,10 +33,26 @@ pub enum Nivel {
     Llamada,
     /// 3: tarjetas previas y la llamada con sonido.
     Escalonado,
+    /// 4: **la llamada con mi voz** (Android 0.280, `NivelDeAviso.VOZ`,
+    /// 9-dic-2026): a la hora llama y, al contestar, suena **la grabacion de
+    /// la tarea** (la que dejo el microfono de Tareas) en vez de leer el
+    /// texto. Si la grabacion ya no esta, lee el texto, como [`Nivel::Llamada`].
+    /// Solo para tareas con grabacion: no sale en Ajustes ([`Nivel::TODOS`]).
+    Voz,
 }
 
 impl Nivel {
+    /// Los que se pueden elegir sin grabacion (Ajustes, menus): todos menos
+    /// [`Nivel::Voz`] (`NivelDeAviso.SIN_GRABACION` del movil).
     pub const TODOS: [Nivel; 3] = [Nivel::Tarjeta, Nivel::Llamada, Nivel::Escalonado];
+
+    /// Los cuatro, tambien la voz (lo que se puede leer de lo guardado).
+    pub const CON_VOZ: [Nivel; 4] = [
+        Nivel::Tarjeta,
+        Nivel::Llamada,
+        Nivel::Escalonado,
+        Nivel::Voz,
+    ];
 
     /// El de fabrica (`NivelDeAviso.PREDETERMINADO`).
     pub const PREDETERMINADO: Nivel = Nivel::Tarjeta;
@@ -47,14 +63,15 @@ impl Nivel {
             Nivel::Tarjeta => 1,
             Nivel::Llamada => 2,
             Nivel::Escalonado => 3,
+            Nivel::Voz => 4,
         }
     }
 
     pub fn de_numero(n: u8) -> Option<Nivel> {
-        Nivel::TODOS.into_iter().find(|x| x.numero() == n)
+        Nivel::CON_VOZ.into_iter().find(|x| x.numero() == n)
     }
 
-    /// Si al llegar la hora llama (los niveles 2 y 3).
+    /// Si al llegar la hora llama (los niveles 2, 3 y la voz).
     pub fn llama(self) -> bool {
         self != Nivel::Tarjeta
     }
@@ -66,6 +83,7 @@ impl Nivel {
             Nivel::Tarjeta => NIVEL_TARJETA,
             Nivel::Llamada => NIVEL_LLAMADA,
             Nivel::Escalonado => NIVEL_ESCALONADO,
+            Nivel::Voz => NIVEL_VOZ,
         }
     }
 
@@ -75,13 +93,62 @@ impl Nivel {
             Nivel::Tarjeta => "🔔",
             Nivel::Llamada => "📞",
             Nivel::Escalonado => "🪜",
+            Nivel::Voz => "🎙",
         }
+    }
+}
+
+/// **Como avisar**, la fila de la hoja de la hora (Android 0.280,
+/// `TipoDeAviso`): una notificacion, una llamada que lee el texto o una
+/// llamada en la que suena la grabacion de la propia voz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Tipo {
+    #[default]
+    Notificacion,
+    Llamada,
+    Voz,
+}
+
+impl Tipo {
+    pub const TODOS: [Tipo; 3] = [Tipo::Notificacion, Tipo::Llamada, Tipo::Voz];
+
+    /// **El tipo con que sale la hoja** para una tarea de nivel `n`
+    /// (`TiposDeAviso.tipoDe`): el escalonado se ve como «llamada».
+    pub fn de_nivel(n: Nivel) -> Tipo {
+        match n {
+            Nivel::Tarjeta => Tipo::Notificacion,
+            Nivel::Llamada | Nivel::Escalonado => Tipo::Llamada,
+            Nivel::Voz => Tipo::Voz,
+        }
+    }
+
+    /// **El nivel que queda al elegir este tipo**, si antes era `antes`: el
+    /// escalonado sigue si se elige llamada (`TiposDeAviso.nivel`).
+    pub fn nivel(self, antes: Option<Nivel>) -> Nivel {
+        match self {
+            Tipo::Notificacion => Nivel::Tarjeta,
+            Tipo::Llamada if antes == Some(Nivel::Escalonado) => Nivel::Escalonado,
+            Tipo::Llamada => Nivel::Llamada,
+            Tipo::Voz => Nivel::Voz,
+        }
+    }
+}
+
+/// **Lo que suena al contestar la llamada de una tarea**
+/// (`TiposDeAviso.recado`): con [`Nivel::Voz`] y la grabacion en este equipo
+/// (`grabacion`, ya comprobado que existe), solo la grabacion; si no (otro
+/// nivel, o la grabacion se borro o aun no llego), el texto leido.
+pub fn recado<T>(n: Nivel, grabacion: Option<T>, texto: String) -> (Option<T>, Option<String>) {
+    match grabacion {
+        Some(g) if n == Nivel::Voz => (Some(g), None),
+        _ => (None, Some(texto)),
     }
 }
 
 pub const NIVEL_TARJETA: &str = "tarjeta";
 pub const NIVEL_LLAMADA: &str = "llamada";
 pub const NIVEL_ESCALONADO: &str = "escalonado";
+pub const NIVEL_VOZ: &str = "voz";
 
 /// Los nombres que acepta el parametro `nivel` de `anadir_tarea`.
 pub const NOMBRES: [&str; 3] = [NIVEL_TARJETA, NIVEL_LLAMADA, NIVEL_ESCALONADO];
@@ -95,6 +162,7 @@ pub fn nivel_de(nombre: Option<&str>, llamar: Option<bool>) -> Nivel {
         _ if llamar == Some(false) => Nivel::Tarjeta,
         Some(NIVEL_TARJETA) | Some("1") => Nivel::Tarjeta,
         Some(NIVEL_ESCALONADO) | Some("3") => Nivel::Escalonado,
+        Some(NIVEL_VOZ) | Some("4") => Nivel::Voz,
         _ => Nivel::Llamada,
     }
 }
@@ -106,6 +174,7 @@ pub fn de_nombre(s: &str) -> Option<Nivel> {
         NIVEL_TARJETA | "1" => Some(Nivel::Tarjeta),
         NIVEL_LLAMADA | "2" => Some(Nivel::Llamada),
         NIVEL_ESCALONADO | "3" => Some(Nivel::Escalonado),
+        NIVEL_VOZ | "4" => Some(Nivel::Voz),
         _ => None,
     }
 }
@@ -270,7 +339,7 @@ pub fn plan(
             intensidad: 2,
             con_sonido: false,
         },
-        Nivel::Llamada => Aviso {
+        Nivel::Llamada | Nivel::Voz => Aviso {
             id: id_final.to_string(),
             cuando: hora,
             llamada: true,
@@ -482,7 +551,7 @@ pub fn modo_de_atencion(filtro: Filtro, sonido: bool) -> ModoDeAtencion {
 pub fn sonido_de_la_llamada(nivel: Nivel, filtro: Filtro, sonar_con_no_molestar: bool) -> bool {
     match nivel {
         Nivel::Tarjeta => false,
-        Nivel::Llamada => filtro == Filtro::Todo,
+        Nivel::Llamada | Nivel::Voz => filtro == Filtro::Todo,
         Nivel::Escalonado => filtro == Filtro::Todo || sonar_con_no_molestar,
     }
 }
@@ -856,5 +925,51 @@ mod pruebas {
             con_la_grabacion_silenciada(Filtro::Prioridad, true),
             Filtro::Prioridad
         );
+    }
+
+    #[test]
+    fn la_llamada_con_mi_voz_es_el_nivel_4_y_va_y_vuelve_por_el_tipo() {
+        assert_eq!(Nivel::de_numero(4), Some(Nivel::Voz));
+        assert!(Nivel::Voz.llama());
+        // No sale en Ajustes (sin grabacion no se puede elegir).
+        assert!(!Nivel::TODOS.contains(&Nivel::Voz));
+        // Se guarda y se lee como los demas.
+        let n = con_nivel(&Niveles::new(), "m1", "hola", Nivel::Voz);
+        assert_eq!(
+            nivel(
+                &leer_niveles(&escribir_niveles(&n)),
+                "m1",
+                "hola",
+                Nivel::Tarjeta
+            ),
+            Nivel::Voz
+        );
+        // Del nivel al tipo de la hoja y vuelta; el escalonado se conserva.
+        assert_eq!(Tipo::de_nivel(Nivel::Escalonado), Tipo::Llamada);
+        assert_eq!(
+            Tipo::Llamada.nivel(Some(Nivel::Escalonado)),
+            Nivel::Escalonado
+        );
+        assert_eq!(Tipo::Llamada.nivel(Some(Nivel::Tarjeta)), Nivel::Llamada);
+        assert_eq!(Tipo::Voz.nivel(None), Nivel::Voz);
+        assert_eq!(Tipo::Notificacion.nivel(Some(Nivel::Voz)), Nivel::Tarjeta);
+        // El recado: la grabacion solo con la voz y si esta.
+        assert_eq!(
+            recado(Nivel::Voz, Some("a.m4a"), "t".into()),
+            (Some("a.m4a"), None)
+        );
+        assert_eq!(
+            recado(Nivel::Voz, None::<&str>, "t".into()),
+            (None, Some("t".to_string()))
+        );
+        assert_eq!(
+            recado(Nivel::Llamada, Some("a.m4a"), "t".into()),
+            (None, Some("t".to_string()))
+        );
+        // Suena como la llamada de siempre.
+        let p = plan("tarea:x:1", 10_000, Nivel::Voz, &ANTELACIONES, 0);
+        assert_eq!(p.len(), 1);
+        assert!(p[0].llamada);
+        assert_eq!(de_nombre("voz"), Some(Nivel::Voz));
     }
 }

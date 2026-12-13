@@ -17,6 +17,8 @@
 
 use pindesk_geom::Punto;
 
+use crate::paso_de_rueda::PasoDeRueda;
+
 /// Ancho de la columna de la izquierda (buscador y secciones).
 pub const NAV_ANCHO: f32 = 248.0;
 /// Margen interior de esa columna.
@@ -62,6 +64,126 @@ pub const HUECO: f32 = 8.0;
 pub const TARJETAS_ALTO: f32 = 112.0;
 /// El aire entre dos tarjetas.
 pub const TARJETAS_HUECO: f32 = 12.0;
+/// El logo de una tarjeta (Claude, DeepSeek) y el dibujo (el de «Tomar»).
+pub const TARJETA_LOGO: f32 = 36.0;
+pub const TARJETA_DIBUJO: f32 = 56.0;
+/// La marca de la elegida, arriba a la derecha, y su margen.
+pub const TARJETA_MARCA: f32 = 24.0;
+pub const TARJETA_MARCA_MARGEN: f32 = 12.0;
+/// El tamano del nombre con logo (negrita), del nombre bajo un dibujo y de
+/// lo de debajo.
+pub const TARJETA_TAM_TITULO: f32 = 17.0;
+pub const TARJETA_TAM_NOMBRE: f32 = 14.0;
+pub const TARJETA_TAM_DETALLE: f32 = 12.5;
+
+/// Lo que lleva arriba una tarjeta grande.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImagenDeTarjeta {
+    /// Un logo pequeno a la izquierda, con el nombre a su lado si cabe.
+    Logo,
+    /// Un dibujo grande centrado, con el nombre debajo.
+    Dibujo,
+}
+
+/// **Donde cae cada cosa dentro de una tarjeta grande**, en logicos.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PiezasDeTarjeta {
+    pub imagen: Recta,
+    /// El nombre, partido a su ancho.
+    pub titulo: Recta,
+    /// Lo de debajo (alto 0 si no hay).
+    pub detalle: Recta,
+    /// Lo que pide la tarjeta entera, de arriba abajo.
+    pub alto: f32,
+}
+
+/// **Reparte una tarjeta grande** de `caja` (11-dic-2026, el dueno: los
+/// nombres del dibujo de «Tomar» salian en columnas de una letra encima de
+/// todo, porque iban a la DERECHA del dibujo con lo que sobraba, casi
+/// nada, en un panel estrecho). Ahora:
+///
+/// - con [`ImagenDeTarjeta::Dibujo`], el dibujo centrado arriba y el nombre
+///   debajo, partido en renglones a todo el ancho de la tarjeta;
+/// - con [`ImagenDeTarjeta::Logo`], el nombre al lado del logo si cabe en
+///   un renglon (sin pisar la marca de la elegida) y si no, debajo a todo
+///   lo ancho.
+///
+/// Lo de debajo, siempre a todo lo ancho. `titulo` y `detalle` miden su
+/// texto partido a un ancho (`ancho -> (ancho, alto)`, logicos). La tarjeta
+/// pide el alto que necesite ([`PiezasDeTarjeta::alto`]); la fila crece.
+pub fn piezas_de_tarjeta(
+    caja: Recta,
+    imagen: ImagenDeTarjeta,
+    titulo: impl Fn(f32) -> (f32, f32),
+    detalle: impl Fn(f32) -> (f32, f32),
+) -> PiezasDeTarjeta {
+    let r = TARJETA_RELLENO;
+    let ancho = (caja.ancho - 2.0 * r).max(0.0);
+    let (x, y) = (caja.x + r, caja.y + r);
+    let (img, tit) = match imagen {
+        ImagenDeTarjeta::Dibujo => {
+            let lado = TARJETA_DIBUJO.min(ancho);
+            let img = Recta {
+                x: caja.x + (caja.ancho - lado) / 2.0,
+                y,
+                ancho: lado,
+                alto: lado,
+            };
+            let (_, h) = titulo(ancho);
+            let tit = Recta {
+                x,
+                y: y + lado + HUECO,
+                ancho,
+                alto: h,
+            };
+            (img, tit)
+        }
+        ImagenDeTarjeta::Logo => {
+            let img = Recta {
+                x,
+                y,
+                ancho: TARJETA_LOGO,
+                alto: TARJETA_LOGO,
+            };
+            let al_lado_x = x + TARJETA_LOGO + 12.0;
+            let al_lado =
+                caja.x + caja.ancho - TARJETA_MARCA - TARJETA_MARCA_MARGEN - HUECO - al_lado_x;
+            let (w, h) = titulo(f32::INFINITY);
+            let tit = if w <= al_lado {
+                Recta {
+                    x: al_lado_x,
+                    y: y + (TARJETA_LOGO - h) / 2.0,
+                    ancho: al_lado,
+                    alto: h,
+                }
+            } else {
+                let (_, h) = titulo(ancho);
+                Recta {
+                    x,
+                    y: y + TARJETA_LOGO + HUECO,
+                    ancho,
+                    alto: h,
+                }
+            };
+            (img, tit)
+        }
+    };
+    let arriba = (img.y + img.alto).max(tit.y + tit.alto);
+    let (_, hd) = detalle(ancho);
+    let detalle = Recta {
+        x,
+        y: arriba + if hd > 0.0 { 10.0 } else { 0.0 },
+        ancho,
+        alto: hd,
+    };
+    let abajo = detalle.y + detalle.alto;
+    PiezasDeTarjeta {
+        imagen: img,
+        titulo: tit,
+        detalle,
+        alto: (abajo - caja.y + r).ceil(),
+    }
+}
 
 /// **Las muestras de color** de [`Control::Muestras`] (Android 0.242, «¿Qué
 /// color de tema quieres?»): su lado, el aire entre ellas y entre sus dos
@@ -159,7 +281,9 @@ pub struct Fila {
     /// cinco lineas (el motor de OCR, el de voz con su descarga) hace la
     /// fila mas alta en el pintado Y en el acierto del raton, en vez de
     /// desbordarse sobre las de al lado con los clics donde no se ve nada.
-    /// Cero: sin medir, la fila mide [`FILA_ALTO`].
+    /// Cero: sin medir, la fila mide [`FILA_ALTO`]. En una
+    /// [`Control::Tarjetas`] (que no pinta etiqueta ni explicacion) es lo
+    /// que mide la tarjeta mas alta ([`Fila::alto_de_tarjeta`]).
     pub alto_de_textos: u32,
     /// **Lo que miden de verdad los rotulos del control**, en logicos y
     /// redondeado hacia arriba, en su orden: uno por opcion de una
@@ -201,7 +325,7 @@ impl Fila {
         if self.es_grupo() {
             GRUPO_ALTO
         } else if matches!(self.control, Control::Tarjetas { .. }) {
-            TARJETAS_ALTO + 2.0 * FILA_AIRE
+            self.alto_de_tarjeta() + 2.0 * FILA_AIRE
         } else if matches!(self.control, Control::Muestras { .. }) {
             MUESTRAS_ALTO + 2.0 * FILA_AIRE
         } else if control_debajo(self, ancho) {
@@ -209,6 +333,14 @@ impl Fila {
         } else {
             FILA_ALTO.max(self.alto_de_textos as f32 + 2.0 * FILA_AIRE)
         }
+    }
+
+    /// **Lo que mide cada tarjeta** de una [`Control::Tarjetas`]: lo que
+    /// pida la mas alta con sus textos partidos a su ancho (lo mide quien
+    /// sabe medir con [`piezas_de_tarjeta`] y lo deja en `alto_de_textos`),
+    /// y nunca menos de [`TARJETAS_ALTO`].
+    pub fn alto_de_tarjeta(&self) -> f32 {
+        TARJETAS_ALTO.max(self.alto_de_textos as f32)
     }
 
     /// Lo que miden la etiqueta y la explicacion (un renglon si no se han
@@ -291,11 +423,20 @@ pub struct Estado {
     pub busqueda: String,
     /// Lo escrito en la caja de anadir.
     pub entrada: String,
+    /// **La seccion con «Opciones avanzadas» desplegadas** (su indice), si
+    /// hay una: al ir a otra se ven plegadas sin tener que acordarse de
+    /// cerrarlas ([`repartir_avanzadas`]).
+    pub avanzado: Option<usize>,
 }
 
 impl Estado {
     pub fn buscando(&self) -> bool {
         !self.busqueda.trim().is_empty()
+    }
+
+    /// Si la seccion de ahora tiene sus opciones avanzadas a la vista.
+    pub fn avanzado_abierto(&self) -> bool {
+        self.avanzado == Some(self.seccion)
     }
 }
 
@@ -432,6 +573,33 @@ pub fn desplazamiento_maximo(filas: &[Fila], zona: Recta) -> i32 {
 
 pub fn limitar_desplazamiento(valor: i32, filas: &[Fila], zona: Recta) -> i32 {
     valor.clamp(0, desplazamiento_maximo(filas, zona))
+}
+
+/// Lo que corre la lista por cada muesca de una rueda, en logicos.
+pub const PASO_RUEDA: i32 = 60;
+
+/// **La lista tras un giro de rueda** (`delta`, el de Windows: 120 por
+/// muesca, positivo hacia arriba), ya sujeta.
+///
+/// Es el mismo paso que el chat ([`PasoDeRueda`]): una rueda con muescas
+/// corre [`PASO_RUEDA`] por muesca y un panel tactil de precision, que
+/// manda trocitos de 5 a 30 sin parar mientras el dedo se mueve, corre en
+/// proporcion a cada trocito, sin perder los decimales entre uno y otro.
+/// Antes se hacia `delta / 120` en enteros: cada trocito daba 0 y la lista
+/// solo se movia con un empujon de 120 de golpe (el dueno, 11-dic-2026: «no
+/// sigue al dedo, avanza a golpes»). `rapido` es Ctrl mantenido.
+pub fn desplazamiento_tras_rueda(
+    desplazamiento: i32,
+    rueda: &mut PasoDeRueda,
+    delta: i32,
+    rapido: bool,
+    filas: &[Fila],
+    zona: Recta,
+) -> i32 {
+    let px = rueda
+        .girar(delta, PASO_RUEDA, zona.alto as i32, rapido)
+        .px();
+    limitar_desplazamiento(desplazamiento - px, filas, zona)
 }
 
 /// Donde cae la fila `i`, ya descontado el desplazamiento. Puede quedar
@@ -661,6 +829,198 @@ pub fn zona_de_textos(fila: &Fila, r: Recta) -> Recta {
     }
 }
 
+/// **Lo que mide la tarjeta mas alta** de una [`Control::Tarjetas`] en la
+/// fila `r` (solo cuentan su x y su ancho), con sus textos partidos a su
+/// ancho: lo que va en `alto_de_textos` ([`Fila::alto_de_tarjeta`]). Cero
+/// si la fila no es de tarjetas.
+pub fn alto_de_tarjetas(
+    fila: &Fila,
+    r: Recta,
+    imagen: ImagenDeTarjeta,
+    medir: &impl Fn(&str, f32, f32) -> (f32, f32),
+) -> u32 {
+    let Control::Tarjetas { opciones, .. } = &fila.control else {
+        return 0;
+    };
+    let tam = match imagen {
+        ImagenDeTarjeta::Logo => TARJETA_TAM_TITULO,
+        ImagenDeTarjeta::Dibujo => TARJETA_TAM_NOMBRE,
+    };
+    partes_de_fila(fila, r)
+        .iter()
+        .filter_map(|(parte, caja)| match parte {
+            Parte::Elegir(k) => opciones.get(*k).map(|t| {
+                piezas_de_tarjeta(
+                    *caja,
+                    imagen,
+                    |w| medir(&t.titulo, tam, w),
+                    |w| medir(&t.detalle, TARJETA_TAM_DETALLE, w),
+                )
+                .alto
+            }),
+            _ => None,
+        })
+        .fold(0.0, f32::max)
+        .ceil() as u32
+}
+
+/// Lo menos que se deja a un texto partido en renglones: con menos, una
+/// palabra cae letra a letra en columna. Un texto mas corto que esto, en
+/// un renglon, basta con que quepa.
+pub const TEXTO_ANCHO_MINIMO: f32 = 40.0;
+
+/// Un hueco donde se pinta un texto ([`huecos_de_texto`]), en logicos.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HuecoDeTexto {
+    pub texto: String,
+    pub tam: f32,
+    pub caja: Recta,
+    /// Se parte en renglones a su ancho; si no, va en uno (un rotulo) y
+    /// tiene que caber entero.
+    pub partido: bool,
+}
+
+impl HuecoDeTexto {
+    fn partido(texto: &str, tam: f32, caja: Recta) -> Self {
+        HuecoDeTexto {
+            texto: texto.to_string(),
+            tam,
+            caja,
+            partido: true,
+        }
+    }
+
+    fn renglon(texto: &str, tam: f32, caja: Recta) -> Self {
+        HuecoDeTexto {
+            partido: false,
+            ..Self::partido(texto, tam, caja)
+        }
+    }
+
+    /// **Si el texto no tiene sitio** (`natural`, lo que mide en un
+    /// renglon): partido, con un hueco de menos de [`TEXTO_ANCHO_MINIMO`]
+    /// que no le basta (cae letra a letra en columna); en un renglon, si no
+    /// cabe entero.
+    pub fn sin_sitio(&self, natural: f32) -> bool {
+        let cabe = self.caja.ancho + 0.5 >= natural;
+        if self.partido {
+            self.caja.ancho < TEXTO_ANCHO_MINIMO && !cabe
+        } else {
+            !cabe
+        }
+    }
+}
+
+/// **Cada hueco donde se pinta un texto de una fila**, con su texto y su
+/// tamano: la etiqueta y su explicacion, los rotulos del control (cada
+/// opcion, el boton, el atajo, el numero, la caja de escribir) y lo de
+/// dentro de cada tarjeta grande ([`piezas_de_tarjeta`], con `imagen`).
+/// Es la misma cuenta con la que se pinta, para que una prueba pueda mirar
+/// que ningun texto se queda con un ancho de nada ([`TEXTO_ANCHO_MINIMO`]).
+pub fn huecos_de_texto(
+    fila: &Fila,
+    r: Recta,
+    imagen: ImagenDeTarjeta,
+    medir: &impl Fn(&str, f32, f32) -> (f32, f32),
+) -> Vec<HuecoDeTexto> {
+    let mut v = Vec::new();
+    if fila.es_grupo() {
+        return v;
+    }
+    let partes = partes_de_fila(fila, r);
+    match &fila.control {
+        Control::Tarjetas { opciones, .. } => {
+            let tam = match imagen {
+                ImagenDeTarjeta::Logo => TARJETA_TAM_TITULO,
+                ImagenDeTarjeta::Dibujo => TARJETA_TAM_NOMBRE,
+            };
+            for (parte, caja) in &partes {
+                let Parte::Elegir(k) = parte else { continue };
+                let Some(t) = opciones.get(*k) else { continue };
+                let p = piezas_de_tarjeta(
+                    *caja,
+                    imagen,
+                    |w| medir(&t.titulo, tam, w),
+                    |w| medir(&t.detalle, TARJETA_TAM_DETALLE, w),
+                );
+                v.push(HuecoDeTexto::partido(&t.titulo, tam, p.titulo));
+                if !t.detalle.is_empty() {
+                    v.push(HuecoDeTexto::partido(
+                        &t.detalle,
+                        TARJETA_TAM_DETALLE,
+                        p.detalle,
+                    ));
+                }
+            }
+            return v;
+        }
+        Control::Muestras { muestras, elegida } => {
+            if let Some(m) = muestras.get(*elegida) {
+                v.push(HuecoDeTexto::renglon(
+                    &m.nombre,
+                    13.0,
+                    Recta {
+                        x: r.x + TARJETA_RELLENO,
+                        ancho: r.ancho - 2.0 * TARJETA_RELLENO,
+                        ..r
+                    },
+                ));
+            }
+            return v;
+        }
+        _ => {}
+    }
+    let zona = zona_de_textos(fila, r);
+    if !fila.etiqueta.is_empty() {
+        v.push(HuecoDeTexto::partido(&fila.etiqueta, 14.0, zona));
+    }
+    if !fila.ayuda.is_empty() {
+        v.push(HuecoDeTexto::partido(&fila.ayuda, 12.0, zona));
+    }
+    let menos = partes.iter().find(|(p, _)| *p == Parte::Menos);
+    let mas = partes.iter().find(|(p, _)| *p == Parte::Mas);
+    for (parte, c) in &partes {
+        match (parte, &fila.control) {
+            (Parte::Elegir(k), Control::Opcion { opciones, .. }) => {
+                if let Some(o) = opciones.get(*k) {
+                    v.push(HuecoDeTexto::renglon(o, 13.0, *c));
+                }
+            }
+            (Parte::Pulsar, Control::Boton(b)) => v.push(HuecoDeTexto::renglon(b, 13.0, *c)),
+            (Parte::Pulsar, Control::Entrada { boton, .. }) => {
+                v.push(HuecoDeTexto::renglon(boton, 13.0, *c))
+            }
+            // Lo escrito corre dentro de su caja: basta con que no sea nada.
+            (Parte::Escribir, Control::Entrada { marcador, .. }) => v.push(HuecoDeTexto::partido(
+                marcador,
+                13.0,
+                Recta {
+                    x: c.x + 10.0,
+                    ancho: c.ancho - 20.0,
+                    ..*c
+                },
+            )),
+            (Parte::Capturar, Control::Atajo { texto, .. }) => {
+                v.push(HuecoDeTexto::renglon(texto, 13.0, *c))
+            }
+            _ => {}
+        }
+    }
+    if let (Some((_, a)), Some((_, b)), Control::Numero { texto, .. }) = (menos, mas, &fila.control)
+    {
+        v.push(HuecoDeTexto::renglon(
+            texto,
+            14.0,
+            Recta {
+                x: a.x + a.ancho,
+                ancho: b.x - a.x - a.ancho,
+                ..*a
+            },
+        ));
+    }
+    v
+}
+
 /// El ancho mas grande de una miniatura de [`sitios_de_la_maqueta`].
 pub const MAQUETA_ANCHO: f32 = 132.0;
 /// Lo menos que mide: con menos no se distingue nada y no se pinta.
@@ -739,9 +1099,9 @@ pub fn partes_de_fila(fila: &Fila, r: Recta) -> Vec<(Parte, Recta)> {
                     Parte::Elegir(i),
                     Recta {
                         x: izquierda + i as f32 * (ancho + TARJETAS_HUECO),
-                        y: r.y + (r.alto - TARJETAS_ALTO) / 2.0,
+                        y: r.y + (r.alto - fila.alto_de_tarjeta()) / 2.0,
                         ancho,
-                        alto: TARJETAS_ALTO,
+                        alto: fila.alto_de_tarjeta(),
                     },
                 ));
             }
@@ -1312,12 +1672,134 @@ pub fn escribir(texto: &mut String, c: char) -> bool {
     true
 }
 
+/// Unas filas con lo que hay detras de cada una (la clave de quien las hace).
+pub type FilasCon<C> = Vec<(C, Fila)>;
+
+/// **Las filas de una seccion, separadas en las de siempre y las avanzadas**
+/// (19-dic-2026, el dueño: «lo avanzado o poco usado, plegado al final de
+/// cada seccion», como Android). `avanzada` dice que opcion es de las poco
+/// usadas; `neutra`, que fila no es una opcion sino informacion del grupo
+/// (va con el, sin pesar en el reparto).
+///
+/// - Un grupo con todas sus opciones avanzadas se va entero, con su titulo
+///   y su informacion.
+/// - Si solo algunas lo son, se van esas, debajo del titulo del grupo
+///   repetido (para que se sepa de donde son); el grupo se queda con el
+///   resto.
+/// - Las filas de antes del primer grupo se reparten igual, sin titulo.
+///
+/// Devuelve `(de_siempre, avanzadas)`, cada una en el orden de entrada.
+pub fn repartir_avanzadas<C: Clone>(
+    filas: Vec<(C, Fila)>,
+    avanzada: impl Fn(&C) -> bool,
+    neutra: impl Fn(&C) -> bool,
+) -> (FilasCon<C>, FilasCon<C>) {
+    // Por tandas: cada una empieza en un titulo de grupo (o al principio).
+    let mut tandas: Vec<Vec<(C, Fila)>> = vec![Vec::new()];
+    for (c, f) in filas {
+        if f.es_grupo() && !tandas.last().is_some_and(|t| t.is_empty()) {
+            tandas.push(Vec::new());
+        }
+        tandas.last_mut().expect("siempre hay una").push((c, f));
+    }
+    let mut siempre = Vec::new();
+    let mut avanzadas = Vec::new();
+    for tanda in tandas {
+        let opciones = tanda
+            .iter()
+            .filter(|(c, f)| !f.es_grupo() && !neutra(c))
+            .count();
+        let de_mas = tanda
+            .iter()
+            .filter(|(c, f)| !f.es_grupo() && !neutra(c) && avanzada(c))
+            .count();
+        if de_mas == 0 {
+            siempre.extend(tanda);
+        } else if de_mas == opciones {
+            avanzadas.extend(tanda);
+        } else {
+            for (c, f) in tanda {
+                if f.es_grupo() {
+                    avanzadas.push((c.clone(), f.clone()));
+                    siempre.push((c, f));
+                } else if !neutra(&c) && avanzada(&c) {
+                    avanzadas.push((c, f));
+                } else {
+                    siempre.push((c, f));
+                }
+            }
+        }
+    }
+    (siempre, avanzadas)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
 
     const ANCHO: f32 = 1000.0;
     const ALTO: f32 = 680.0;
+
+    /// Una fila de opcion cualquiera, para las pruebas del reparto.
+    fn opcion(nombre: &str) -> Fila {
+        Fila {
+            etiqueta: nombre.into(),
+            ayuda: String::new(),
+            control: Control::Interruptor(false),
+            cambiado: false,
+            quitar: false,
+            alto_de_textos: 0,
+            anchos_de_control: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn lo_avanzado_se_pliega_sin_perder_ninguna_opcion() {
+        // 0 = titulo, 1 = informacion, el resto opciones; avanzadas las >= 100.
+        let filas = vec![
+            (2, opcion("suelta")),
+            (101, opcion("suelta avanzada")),
+            (0, Fila::grupo("A")),
+            (3, opcion("a1")),
+            (102, opcion("a2 avanzada")),
+            (0, Fila::grupo("B")),
+            (1, opcion("info de B")),
+            (103, opcion("b1 avanzada")),
+            (104, opcion("b2 avanzada")),
+            (0, Fila::grupo("C")),
+            (4, opcion("c1")),
+        ];
+        let (siempre, avanzadas) = repartir_avanzadas(filas.clone(), |c| *c >= 100, |c| *c == 1);
+        let nombres = |v: &[(i32, Fila)]| -> Vec<String> {
+            v.iter().map(|(_, f)| f.etiqueta.clone()).collect()
+        };
+        assert_eq!(nombres(&siempre), ["suelta", "A", "a1", "C", "c1"]);
+        assert_eq!(
+            nombres(&avanzadas),
+            [
+                "suelta avanzada",
+                "A",
+                "a2 avanzada",
+                "B",
+                "info de B",
+                "b1 avanzada",
+                "b2 avanzada"
+            ]
+        );
+        // Ninguna opcion se pierde ni se repite: solo se esconde.
+        let mut todas: Vec<i32> = siempre
+            .iter()
+            .chain(&avanzadas)
+            .map(|(c, _)| *c)
+            .filter(|c| *c > 1)
+            .collect();
+        todas.sort();
+        assert_eq!(todas, [2, 3, 4, 101, 102, 103, 104]);
+        // Sin avanzadas, todo se queda.
+        let (siempre, avanzadas) = repartir_avanzadas(filas.clone(), |_| false, |c| *c == 1);
+        assert_eq!(siempre, filas);
+        assert!(avanzadas.is_empty());
+    }
 
     /// Lo que mide un texto a ojo, partido a `ancho`: 0.55 del tamano por
     /// letra y renglones de 1.33 del tamano, como DirectWrite mas o menos.
@@ -2207,5 +2689,176 @@ mod pruebas {
         assert!(!escribir(&mut t, '\r'));
         assert!(!escribir(&mut t, '\u{8}'));
         assert_eq!(t, "ké");
+    }
+
+    /// **El panel tactil mueve la lista pegada al dedo** (el dueno,
+    /// 11-dic-2026): una rafaga de trocitos de 10 a 30, sin soltar, corre en
+    /// proporcion a lo girado desde el primer trocito, hacia abajo y hacia
+    /// arriba; y una rueda con muescas sigue corriendo su paso por muesca.
+    #[test]
+    fn la_rueda_de_un_panel_tactil_mueve_la_lista_al_pixel() {
+        // Muchas filas, para que haya por donde bajar.
+        let filas: Vec<Fila> = (0..60)
+            .map(|i| fila(&format!("Opcion {i}"), Control::Interruptor(false)))
+            .collect();
+        let zona = contenido(ANCHO, ALTO);
+        let mut rueda = PasoDeRueda::default();
+        let trocitos = [12, 17, 23, 30, 10, 26, 19, 14, 28, 21, 11, 25];
+        let mut d = 0;
+        let mut girado = 0;
+        for t in trocitos {
+            let antes = d;
+            // Hacia abajo: delta negativo.
+            d = desplazamiento_tras_rueda(d, &mut rueda, -t, false, &filas, zona);
+            girado += t;
+            // Cada trocito ya mueve (antes, 0 hasta juntar 120 de golpe).
+            assert!(
+                d > antes,
+                "el trocito {t} no movio la lista ({antes} -> {d})"
+            );
+            // Y lo movido va con lo girado, sin perder ni sumar pixeles.
+            let esperado = girado * PASO_RUEDA / 120;
+            assert!((d - esperado).abs() <= 1, "{d} frente a {esperado}");
+        }
+        let abajo = d;
+        // Hacia arriba, igual de pegado, hasta volver al principio.
+        for t in trocitos {
+            let antes = d;
+            d = desplazamiento_tras_rueda(d, &mut rueda, t, false, &filas, zona);
+            assert!(d < antes, "el trocito {t} no subio la lista");
+        }
+        assert!(d.abs() <= 1, "volvio a {d} desde {abajo}");
+        // Una muesca de una rueda de verdad: su paso entero.
+        let mut rueda = PasoDeRueda::default();
+        assert_eq!(
+            desplazamiento_tras_rueda(0, &mut rueda, -120, false, &filas, zona),
+            PASO_RUEDA
+        );
+        // Y nunca por encima del principio ni mas alla del final.
+        assert_eq!(
+            desplazamiento_tras_rueda(0, &mut rueda, 30, false, &filas, zona),
+            0
+        );
+        let tope = desplazamiento_maximo(&filas, zona);
+        assert_eq!(
+            desplazamiento_tras_rueda(tope, &mut rueda, -30, false, &filas, zona),
+            tope
+        );
+    }
+
+    /// **Los nombres de las tarjetas con dibujo van debajo, partidos a su
+    /// ancho** (11-dic-2026, el icono de «Tomar»: salian en columnas de una
+    /// letra), la fila crece lo que pidan, y en ninguna fila de ejemplo
+    /// queda un texto sin sitio, del panel mas estrecho al mas ancho.
+    #[test]
+    fn ningun_texto_se_queda_sin_ancho_y_las_tarjetas_crecen() {
+        let nombres = [
+            "Ladrón con cizalla",
+            "Cirujano con bisturí",
+            "Estudiante con libro y tijeras",
+        ];
+        let tomar = Fila {
+            etiqueta: "Icono de «Tomar»".into(),
+            ..fila(
+                "Icono de «Tomar»",
+                Control::Tarjetas {
+                    opciones: nombres
+                        .iter()
+                        .map(|n| Tarjeta {
+                            titulo: (*n).into(),
+                            detalle: String::new(),
+                        })
+                        .collect(),
+                    elegida: 0,
+                },
+            )
+        };
+        let motor = fila(
+            "Quien contesta",
+            Control::Tarjetas {
+                opciones: vec![
+                    Tarjeta {
+                        titulo: "Claude".into(),
+                        detalle: "De Anthropic. Escribe y razona con cuidado.".into(),
+                    },
+                    Tarjeta {
+                        titulo: "DeepSeek".into(),
+                        detalle: "Barato y rapido para lo de todos los dias.".into(),
+                    },
+                ],
+                elegida: 1,
+            },
+        );
+        for ancho in [300.0f32, 360.0, 480.0, 650.0, 860.0] {
+            let r = Recta {
+                x: 0.0,
+                y: 0.0,
+                ancho,
+                alto: FILA_ALTO,
+            };
+            let mut todas = filas();
+            todas.push(tomar.clone());
+            todas.push(motor.clone());
+            for (i, f) in todas.iter_mut().enumerate() {
+                let imagen = if i == todas_len_tomar() {
+                    ImagenDeTarjeta::Dibujo
+                } else {
+                    ImagenDeTarjeta::Logo
+                };
+                if matches!(f.control, Control::Tarjetas { .. }) {
+                    f.alto_de_textos = alto_de_tarjetas(f, r, imagen, &medir_a_ojo);
+                }
+            }
+            for (i, f) in todas.iter().enumerate() {
+                let imagen = if i == todas_len_tomar() {
+                    ImagenDeTarjeta::Dibujo
+                } else {
+                    ImagenDeTarjeta::Logo
+                };
+                let fr = Recta {
+                    alto: f.alto_en(ancho),
+                    ..r
+                };
+                for h in huecos_de_texto(f, fr, imagen, &medir_a_ojo) {
+                    let natural = medir_a_ojo(&h.texto, h.tam, f32::INFINITY).0;
+                    assert!(
+                        !h.sin_sitio(natural),
+                        "a {ancho}: «{}» en {:?} (mide {natural})",
+                        h.texto,
+                        h.caja
+                    );
+                    // Y todo lo de dentro, dentro de su fila.
+                    assert!(
+                        h.caja.y + h.caja.alto <= fr.y + fr.alto + 0.5 || !h.partido,
+                        "a {ancho}: «{}» se sale de su fila",
+                        h.texto
+                    );
+                }
+            }
+            // Las del dibujo: el nombre debajo del dibujo, a todo lo ancho
+            // de la tarjeta, y la tarjeta crece lo que el.
+            let t = &todas[todas_len_tomar()];
+            let fr = Recta {
+                alto: t.alto_en(ancho),
+                ..r
+            };
+            for (parte, caja) in partes_de_fila(t, fr) {
+                let Parte::Elegir(k) = parte else { continue };
+                let p = piezas_de_tarjeta(
+                    caja,
+                    ImagenDeTarjeta::Dibujo,
+                    |w| medir_a_ojo(nombres[k], TARJETA_TAM_NOMBRE, w),
+                    |_| (0.0, 0.0),
+                );
+                assert!(p.titulo.y >= p.imagen.y + p.imagen.alto, "debajo");
+                assert_eq!(p.titulo.ancho, caja.ancho - 2.0 * TARJETA_RELLENO);
+                assert!(p.alto <= caja.alto + 0.5, "{} > {}", p.alto, caja.alto);
+            }
+        }
+    }
+
+    /// El indice de la fila del dibujo de «Tomar» en la prueba de arriba.
+    fn todas_len_tomar() -> usize {
+        filas().len()
     }
 }

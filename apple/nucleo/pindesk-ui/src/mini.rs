@@ -388,6 +388,61 @@ pub fn tam_que_cabe(
     (100.0 * por_ancho.min(por_alto)).max(minimo)
 }
 
+/// **Lo que se hace con una tarea de la hoja del chat**, en el menu del
+/// boton derecho (Android 0.286, `AccionesDeLaTarea`: el usuario, el
+/// 11-dic-2026, «al elegir la tarea aparecen botones nuevos —abajo, arriba,
+/// X, editar, reloj—: quitalos, porque las letras se comprimen»). La fila
+/// es solo la casilla y el texto; esto sale con el clic derecho.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccionDeTarea {
+    Corregir,
+    /// La hora y como avisar (la hoja unificada de Tareas).
+    Recordar,
+    /// Quitarle la hora.
+    NoRecordar,
+    Subir,
+    Bajar,
+    Quitar,
+}
+
+impl AccionDeTarea {
+    /// Su rotulo, del catalogo: los mismos que el menu de una tarjeta de
+    /// Tareas, para no tener dos nombres para lo mismo.
+    pub fn clave(self) -> &'static str {
+        match self {
+            AccionDeTarea::Corregir => "tareas5-editar",
+            AccionDeTarea::Recordar => "tareas6-recordar",
+            AccionDeTarea::NoRecordar => "tareas6-no-recordar",
+            AccionDeTarea::Subir => "tareas-sub-subir",
+            AccionDeTarea::Bajar => "tareas-sub-bajar",
+            AccionDeTarea::Quitar => "tareas5-quitar",
+        }
+    }
+}
+
+/// Las acciones del menu de una tarea, en el orden del movil. Recordar solo
+/// en una pendiente (una hecha ya no avisa), «No recordar» solo si tiene
+/// hora, y subir o bajar solo si hay hacia donde.
+pub fn acciones_de_tarea(
+    hecha: bool,
+    con_hora: bool,
+    puede_subir: bool,
+    puede_bajar: bool,
+) -> Vec<AccionDeTarea> {
+    use AccionDeTarea::*;
+    [
+        (Corregir, true),
+        (Recordar, !hecha),
+        (NoRecordar, con_hora),
+        (Subir, puede_subir),
+        (Bajar, puede_bajar),
+        (Quitar, true),
+    ]
+    .into_iter()
+    .filter_map(|(a, si)| si.then_some(a))
+    .collect()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -691,5 +746,35 @@ mod pruebas {
             tam_que_cabe((400.0, 400.0), (0.0, 0.0), 0.9, 0.7, 10.0),
             10.0
         );
+    }
+
+    #[test]
+    fn el_menu_de_una_tarea_ofrece_solo_lo_que_se_puede_hacer() {
+        use AccionDeTarea::*;
+        // Pendiente, sin hora, en medio: todo menos «No recordar».
+        assert_eq!(
+            acciones_de_tarea(false, false, true, true),
+            vec![Corregir, Recordar, Subir, Bajar, Quitar]
+        );
+        // Hecha y con hora, la primera de una sola: ni recordar ni moverla.
+        assert_eq!(
+            acciones_de_tarea(true, true, false, false),
+            vec![Corregir, NoRecordar, Quitar]
+        );
+        // La ultima, con hora: sube pero no baja.
+        assert_eq!(
+            acciones_de_tarea(false, true, true, false),
+            vec![Corregir, Recordar, NoRecordar, Subir, Quitar]
+        );
+    }
+
+    #[test]
+    fn cada_accion_tiene_su_rotulo_y_no_se_repiten() {
+        let todas = acciones_de_tarea(false, true, true, true);
+        assert_eq!(todas.len(), 6);
+        let mut claves: Vec<_> = todas.iter().map(|a| a.clave()).collect();
+        claves.sort();
+        claves.dedup();
+        assert_eq!(claves.len(), 6);
     }
 }

@@ -524,7 +524,7 @@ fn empieza_bajo_el_centro_de_la_vista_en_su_suelo_y_mirando_como_la_orbita() {
 }
 
 #[test]
-fn mirar_no_pasa_de_85_grados_arriba_ni_abajo() {
+fn mirar_no_pasa_de_89_grados_arriba_ni_abajo() {
     let c = mirar(&quieto(), 0.3, 10.0);
     assert!(cerca(c.cabeceo, CABECEO_MAX, 1e-12) && cerca(c.rumbo, 0.3, 1e-12));
     assert!(cerca(mirar(&c, 0.0, -20.0).cabeceo, -CABECEO_MAX, 1e-12));

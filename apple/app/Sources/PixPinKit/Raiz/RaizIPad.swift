@@ -16,6 +16,7 @@ import SwiftUI
 public struct RaizIPad: View {
     @ObservedObject var entorno: EntornoApp
     @ObservedObject private var nav = Navegacion.compartida
+    @ObservedObject private var bandeja = BandejaTemporal.compartida
     /// Las dos columnas siempre a la vista (como Telegram en el iPad).
     @State private var columnas: NavigationSplitViewVisibility = .all
     @Environment(\.horizontalSizeClass) private var clase
@@ -34,6 +35,16 @@ public struct RaizIPad: View {
                 }
             }
             .overlay { CapaPines(almacen: almacen) }
+            .background {
+                // ⌃⌥B: la bandeja temporal (Windows 0.25.21, Mac 7a8fe903).
+                Button("") { BandejaTemporal.alternar() }
+                    .keyboardShortcut("b", modifiers: [.control, .option])
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+            .sheet(isPresented: $bandeja.abierta) {
+                VistaBandejaTemporal(bandeja: bandeja)
+            }
             .fullScreenCover(item: $nav.visor) { visor in
                 VistaDelVisor(visor: visor, almacen: almacen)
                     .overlay { CapaPines(almacen: almacen) }

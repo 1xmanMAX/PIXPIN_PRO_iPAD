@@ -24,6 +24,7 @@ fn leer(e: &EleccionFunciones) -> Eleccion {
     FuncionesQueUso {
         apagadas: e.apagadas.clone(),
         inicio: e.inicio.clone(),
+        inicio_a_chats_hecho: false,
     }
     .eleccion()
 }
@@ -126,7 +127,13 @@ impl Nucleo {
     /// Lo guardado en `[funciones_que_uso]` (la de fabrica si no hay
     /// fichero o no se lee).
     pub fn funciones_que_uso(&self) -> EleccionFunciones {
-        let a = ajustes::cargar(&self.ubicacion()).unwrap_or_default();
+        // Al abrir, el chat (Android 0.285): quien dejo otra pantalla de
+        // inicio al probar vuelve una vez a los chats.
+        let u = self.ubicacion();
+        let mut a = ajustes::cargar(&u).unwrap_or_default();
+        if a.funciones_que_uso.volver_una_vez_a_los_chats() {
+            let _ = ajustes::guardar_conservando(&u, &a);
+        }
         escribir(&a.funciones_que_uso.eleccion())
     }
 
@@ -134,7 +141,7 @@ impl Nucleo {
     pub fn guardar_funciones_que_uso(&self, eleccion: EleccionFunciones) -> Result<(), ErrorNucleo> {
         let u = self.ubicacion();
         let mut a = ajustes::cargar(&u)?;
-        a.funciones_que_uso = FuncionesQueUso::de(&leer(&eleccion));
+        a.funciones_que_uso.elegir(&leer(&eleccion));
         ajustes::guardar_conservando(&u, &a)?;
         Ok(())
     }

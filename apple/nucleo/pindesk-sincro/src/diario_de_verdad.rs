@@ -577,6 +577,12 @@ fn con_un_pindesk_sin_diario_tambien_se_salta_lo_quieto_por_su_inventario() {
 fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_mandar() {
     let p = montar("reanudar-mandar");
     p.emparejar();
+    // Lo de siempre (`reanudar1`): con trozos, eso lo prueba `trozos`.
+    let sin_trozos: Vec<&str> = crate::CAPACIDADES
+        .iter()
+        .copied()
+        .filter(|c| *c != crate::TROZOS)
+        .collect();
     let datos = binario(&p.tel, "guardados/obra.mp4", 4 << 20, 1);
     mensaje(
         &p.tel,
@@ -592,6 +598,8 @@ fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_manda
         &p.tab,
         Como {
             cortar_dirige_tras: Some((5 << 20) / 2),
+            caps_dirige: &sin_trozos,
+            caps_responde: &sin_trozos,
             ..Como::default()
         },
     );
@@ -600,7 +608,17 @@ fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_manda
     let llegado =
         std::fs::metadata(p.tab.raiz().join("guardados/obra.mp4.parcial")).map_or(0, |m| m.len());
     assert!(llegado >= 1 << 20, "algo llego: {llegado}");
-    let v = p.vuelta();
+    let v = p
+        .vuelta_de(
+            &p.tel,
+            &p.tab,
+            Como {
+                caps_dirige: &sin_trozos,
+                caps_responde: &sin_trozos,
+                ..Como::default()
+            },
+        )
+        .unwrap();
     assert_eq!(
         std::fs::read(p.tab.raiz().join("guardados/obra.mp4")).unwrap(),
         datos
@@ -617,6 +635,12 @@ fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_manda
 fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_traer() {
     let p = montar("reanudar-traer");
     p.emparejar();
+    // Lo de siempre (`reanudar1`): con trozos, eso lo prueba `trozos`.
+    let sin_trozos: Vec<&str> = crate::CAPACIDADES
+        .iter()
+        .copied()
+        .filter(|c| *c != crate::TROZOS)
+        .collect();
     let datos = binario(&p.tab, "guardados/clase.m4a", 4 << 20, 2);
     mensaje(
         &p.tab,
@@ -632,6 +656,8 @@ fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_traer
         &p.tab,
         Como {
             cortar_responde_tras: Some((5 << 20) / 2),
+            caps_dirige: &sin_trozos,
+            caps_responde: &sin_trozos,
             ..Como::default()
         },
     );
@@ -639,7 +665,17 @@ fn una_vuelta_cortada_a_mitad_de_un_archivo_grande_sigue_donde_se_quedo_al_traer
     let llegado =
         std::fs::metadata(p.tel.raiz().join("guardados/clase.m4a.parcial")).map_or(0, |m| m.len());
     assert!(llegado >= 1 << 20, "algo llego: {llegado}");
-    let v = p.vuelta();
+    let v = p
+        .vuelta_de(
+            &p.tel,
+            &p.tab,
+            Como {
+                caps_dirige: &sin_trozos,
+                caps_responde: &sin_trozos,
+                ..Como::default()
+            },
+        )
+        .unwrap();
     assert_eq!(
         std::fs::read(p.tel.raiz().join("guardados/clase.m4a")).unwrap(),
         datos
@@ -1393,3 +1429,6 @@ fn vector_7_5_reanudar_al_mandar_dice_desde_donde_y_comprueba_el_entero() {
     .unwrap();
     assert!(!otro.exists());
 }
+
+#[cfg(test)]
+mod trozos;

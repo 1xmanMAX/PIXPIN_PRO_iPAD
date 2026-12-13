@@ -167,7 +167,8 @@ fn hacer_con<D: Disco + ?Sized>(
 ) -> io::Result<bool> {
     // «Enviados» no lleva copias de seguridad (`Copias` de Android): no es
     // de ninguna vuelta y caduca solo.
-    if crate::turno::es_local(Some(chat)) {
+    // Ni lo archivado (Android 0.286): ya esta entero en su contenedor.
+    if crate::turno::es_local(Some(chat)) || d.archivado(chat) {
         return Ok(false);
     }
     let p = d.proyecto_portatil(chat)?;
@@ -276,6 +277,11 @@ pub fn restaurar<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io::Result<
 /// que se recupera es un proyecto borrado entero (tiene lapida), vuelve todo
 /// con `devuelto`, y la lapida queda apuntada como no cumplida.
 pub fn restaurar_contando<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io::Result<usize> {
+    // Un chat archivado no vuelve desde una copia: se desarchiva (Android
+    // 0.286, `Copias.restaurar`).
+    if d.archivado(&c.chat) {
+        return Err(io::Error::other(crate::archivados::NO_VIAJA));
+    }
     let extra: Vec<String> = c.archivos.keys().cloned().collect();
     hacer_con(d, &c.chat, &motivo_de_vuelta(&c.motivo), ahora, &extra)?;
     let lapida = d.lapidas().into_iter().find(|l| l.chat == c.chat);

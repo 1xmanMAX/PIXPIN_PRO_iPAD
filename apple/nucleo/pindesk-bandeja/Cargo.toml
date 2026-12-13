@@ -1,0 +1,16 @@
+[package]
+name = "pindesk-bandeja"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **La bandeja temporal** (12-dic-2026): el estante de PinDesk donde se
+# sueltan capturas, lo exportado, marcos, textos y ficheros para volver a
+# jalarlos a otro sitio. Aqui solo lo puro y portable: el historial, sus
+# limites y su limpieza, el orden y la carpeta con su `bandeja.json`
+# (solo `std` y serde). Las ventanas y el arrastre de Windows viven en la
+# app (`apps/pindesk/src/bandeja_temporal`).
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"

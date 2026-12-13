@@ -459,13 +459,7 @@ const M_PLANTA: u32 = 5;
 const M_ENCIMA: u32 = 6;
 const M_CERRAR: u32 = 7;
 const M_AISLAR: u32 = 8;
-const M_PANEL: u32 = 9;
-const M_EXPORTAR: u32 = 10;
 const M_MARCADOR: u32 = 11;
-const M_MARCOS: u32 = 12;
-const M_IMPRIMIR: u32 = 13;
-const M_BORRAR_MARCOS: u32 = 14;
-const M_ANOTAR: u32 = 15;
 const M_QUITAR_CORTE: u32 = 16;
 const M_PASEO: u32 = 17;
 const M_PASEO_CREATIVO: u32 = 18;
@@ -482,16 +476,18 @@ fn menu(
     paseando: bool,
     midiendo: bool,
     aislado: Option<bool>,
-    panel: bool,
     aristas: bool,
     fijada: bool,
     vistas: &[String],
-    exportar: Option<&str>,
     marcos: &[(u32, &str, bool)],
     del_modelo: &[EntradaDeMenu],
     ajustes_paseo: &[EntradaDeMenu],
     donde: Option<windows::Win32::Foundation::POINT>,
 ) {
+    // **Desde el ⋮** (`donde`), sin lo que ya tiene su boton en la barra o
+    // en el riel (12-dic-2026, el dueño: nada repetido en el «⋮»); el clic
+    // derecho, sobre el modelo, lo tiene todo a mano.
+    let desde_barra = donde.is_some();
     // SAFETY: menu propio que se destruye antes de salir; cadenas vivas.
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return };
@@ -509,28 +505,37 @@ fn menu(
             );
         };
         poner(M_TODO, &t.todo, false);
-        poner(M_PLANTA, &t.planta, false);
-        poner(M_TEMA, &t.tema, false);
-        // Las tijeras: con la caja a la vista, esconderla; si no, ponerla o
-        // volver a ensenarla. Y, con corte, quitarlo.
-        if corte.caja_a_la_vista() {
-            poner(M_CORTE, &t.esconder_caja, true);
-        } else {
-            poner(M_CORTE, &t.corte, corte.corta());
+        if !desde_barra {
+            poner(M_PLANTA, &t.planta, false);
+            poner(M_TEMA, &t.tema, false);
+            // Las tijeras: con la caja a la vista, esconderla; si no, ponerla
+            // o volver a ensenarla.
+            if corte.caja_a_la_vista() {
+                poner(M_CORTE, &t.esconder_caja, true);
+            } else {
+                poner(M_CORTE, &t.corte, corte.corta());
+            }
         }
+        // Con corte, quitarlo (Mayus+C): las tijeras de la barra no lo quitan.
         if corte.corta() {
             poner(M_QUITAR_CORTE, &t.quitar_corte, false);
         }
-        poner(M_PASEO, &t.paseo.menu, paseando);
-        poner(M_MEDIR, &t.riel.medir_menu, midiendo);
+        if !desde_barra {
+            poner(M_PASEO, &t.paseo.menu, paseando);
+            poner(M_MEDIR, &t.riel.medir_menu, midiendo);
+        }
         // Paseando, sus ajustes (sensibilidad, campo, balanceo, ojo de pez).
         poner_entradas(m, ajustes_paseo, paseo::M_AJUSTES);
         // Solo si hay algo elegido o aislado.
         if let Some(a) = aislado {
             poner(M_AISLAR, &t.aislar, a);
         }
-        poner(M_PANEL, &t.panel, panel);
-        poner(M_ARISTAS, &t.aristas, aristas);
+        // Sin las capas, anotar, los marcos ni exportar (12-dic-2026, el
+        // dueño: «quitar del ⋮ lo que ya tiene su boton»): las capas y
+        // exportar van en la barra; anotar y los marcos, en el riel.
+        if !desde_barra {
+            poner(M_ARISTAS, &t.aristas, aristas);
+        }
         // Las vistas guardadas del croquis, con su tecla (1 a 9).
         if !vistas.is_empty() {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
@@ -543,8 +548,8 @@ fn menu(
                 poner(M_VISTA + i as u32, &texto, false);
             }
         }
-        // Los marcadores y los marcos para imprimir.
-        if !marcos.is_empty() {
+        // El marcador (el del riel): solo en el clic derecho.
+        if !marcos.is_empty() && !desde_barra {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
             for (id, texto, marca) in marcos {
                 poner(*id, texto, *marca);
@@ -555,12 +560,11 @@ fn menu(
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
             poner_entradas(m, del_modelo, M_DEL_MODELO);
         }
-        let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
-        if let Some(e) = exportar {
-            poner(M_EXPORTAR, e, false);
+        if !desde_barra {
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+            poner(M_ENCIMA, &t.encima, fijada);
+            poner(M_CERRAR, &t.cerrar, false);
         }
-        poner(M_ENCIMA, &t.encima, fijada);
-        poner(M_CERRAR, &t.cerrar, false);
         crate::ventana::sacar_menu(m, hwnd, donde);
         let _ = DestroyMenu(m);
     }
@@ -1276,13 +1280,8 @@ pub struct Barra3d {
 #[derive(Debug, Clone)]
 pub struct TextosMarcos3d {
     pub marcador: String,
-    pub marcos: String,
-    pub imprimir: String,
-    pub borrar_marcos: String,
     pub pista_marcos: String,
     pub pista_anotar: String,
-    /// Anotar sobre la vista de ahora (el menu, con su tecla).
-    pub anotar: String,
     /// Los nombres de los botones de la barra y del riel, para su globo.
     pub botones: NombresDeBotones,
     /// El clic derecho en el boton del marco del riel.
@@ -1292,12 +1291,8 @@ pub struct TextosMarcos3d {
 impl Default for TextosMarcos3d {
     fn default() -> Self {
         TextosMarcos3d {
-            anotar: "Anotar sobre esta vista\tA".into(),
             botones: NombresDeBotones::default(),
             marcador: "Marcador aquí (con el corte y lo oculto)\tCtrl+M".into(),
-            marcos: "Marcos para imprimir\tI".into(),
-            imprimir: "Imprimir los marcos…\tCtrl+P".into(),
-            borrar_marcos: "Borrar los marcos".into(),
             pista_marcos: "Arrastra para marcar lo que se imprime · Ctrl+P: imprimir · Supr: quitar el último · Los números: ir a su vista · Esc: salir".into(),
             pista_anotar: "Lo anotado solo se ve en la vista de este marcador".into(),
             imprimir_menu: TextosImprimir::modelo(),
@@ -1703,6 +1698,8 @@ pub fn ver_con_barra(
     } else {
         "entero"
     };
+    // Al acabar el bucle (o con un panico), el raton de juego, suelto.
+    let _raton = crate::raton_de_juego::Guardia;
     'bucle: loop {
         let animando = cam != destino;
         // SAFETY: bucle de mensajes de este hilo.
@@ -1721,6 +1718,7 @@ pub fn ver_con_barra(
                         .falta_para_parar(ms_de(Instant::now()), arrastre.is_some() || pellizcando);
                     falta.clamp(1, MarchaDelGesto::SONDEO_MS) as u32
                 } else if modelo.is_none()
+                    || recorrido.con_aviso()
                     || barra_visible
                     || fuera_desde.is_some()
                     || pista_hasta.is_some()
@@ -2033,6 +2031,8 @@ pub fn ver_con_barra(
             // salvo si el motor del lienzo lo quiere para lo que escribe).
             if let (De::Plano, Ev::Tecla(vk)) = (de, ev)
                 && tecla_de_pantalla_completa(vk, antes_de_pantalla_completa.is_some())
+                // Paseando con el raton capturado, Esc lo suelta primero.
+                && !(vk == 0x1B && crate::raton_de_juego::capturado(hwnd))
                 && !(vk == 0x1B
                     && anotando
                         .as_ref()
@@ -2056,7 +2056,7 @@ pub fn ver_con_barra(
                 if matches!(ev, Ev::Mover(..)) {
                     dentro_plano = true;
                 }
-                match recorrido.evento(&ev, w, h) {
+                match recorrido.evento(&ev) {
                     paseo::Respuesta::Comido => {
                         sucio = true;
                         continue;
@@ -2604,30 +2604,17 @@ pub fn ver_con_barra(
                     M_PASEO_FANTASMA => paseo_en = Some(pindesk_geom::paseo::Modo::Fantasma),
                     M_MEDIR => cambiar_medir = true,
                     M_AISLAR => aislar = Some(if aislado.is_some() { None } else { elegido }),
-                    M_PANEL => cambiar_panel = true,
                     M_ARISTAS => {
                         aristas = !aristas;
                         barra_sucia = true;
                         sucio = true;
                     }
                     M_PLANTA => planta = true,
-                    M_EXPORTAR => {
-                        if let Some(x) = &extras.exportar {
-                            (x.hacer)(foto_de_la_ventana(hwnd));
-                        }
-                    }
                     M_ENCIMA => cambiar_encima = true,
                     M_CERRAR => break 'bucle,
                     M_MARCADOR => poner_marcador = true,
-                    M_ANOTAR => cambiar_anotar = true,
-                    M_MARCOS => cambiar_marcos = true,
-                    M_IMPRIMIR | M_IMPRIMIR_LOS_MARCOS => imprimir_marcos = true,
+                    M_IMPRIMIR_LOS_MARCOS => imprimir_marcos = true,
                     M_IMPRIMIR_ENTERO => imprimir_vista = true,
-                    M_BORRAR_MARCOS => {
-                        guardados.c.marcos.clear();
-                        guardados.guardar();
-                        sucio = true;
-                    }
                     n if (M_VISTA..M_VISTA + extras.vistas.len() as u32).contains(&n) => {
                         vista_pedida = Some((n - M_VISTA) as usize)
                     }
@@ -2699,18 +2686,9 @@ pub fn ver_con_barra(
             } else {
                 elegido.map(|_| false)
             };
-            let mut de_marcos: Vec<(u32, &str, bool)> =
-                vec![(M_MARCADOR, tm.marcador.as_str(), false)];
-            if hacer_anotador.is_some() {
-                de_marcos.push((M_ANOTAR, tm.anotar.as_str(), anotando.is_some()));
-            }
-            if botones_riel.contains(&"marcos") {
-                de_marcos.push((M_MARCOS, tm.marcos.as_str(), marcando));
-                de_marcos.push((M_IMPRIMIR, tm.imprimir.as_str(), false));
-                if !guardados.c.marcos.is_empty() {
-                    de_marcos.push((M_BORRAR_MARCOS, tm.borrar_marcos.as_str(), false));
-                }
-            }
+            // Sin «Imprimir…» (Ctrl+P, el de todos los visores) ni «Borrar
+            // los marcos» (cada uno tiene su papelera en su lista), 12-dic-2026.
+            let de_marcos: Vec<(u32, &str, bool)> = vec![(M_MARCADOR, tm.marcador.as_str(), false)];
             menu(
                 hwnd,
                 &ui,
@@ -2718,11 +2696,9 @@ pub fn ver_con_barra(
                 recorrido.andando() || recorrido.preparando(),
                 midiendo,
                 a,
-                panel,
                 aristas,
                 fijada,
                 &nombres_de_vistas,
-                extras.exportar.as_ref().map(|x| x.texto.as_str()),
                 &de_marcos,
                 &extras
                     .del_modelo
@@ -3194,6 +3170,9 @@ pub fn ver_con_barra(
             if recorrido.vuelta(hwnd, m, inicio) {
                 sucio = true;
             }
+        } else if crate::raton_de_juego::capturado(hwnd) {
+            // Sin pasear, el raton nunca se queda capturado.
+            crate::raton_de_juego::soltar();
         }
         // **El riel se va con la barra** (y vuelve con ella): si cambia, se
         // repinta; escondido, nada suyo tiene el raton encima.

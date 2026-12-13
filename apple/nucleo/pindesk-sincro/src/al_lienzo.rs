@@ -697,6 +697,7 @@ mod pruebas {
             nombre: nombre.into(),
             letra: Some("B".into()),
             desde: 0,
+            ..Default::default()
         }
     }
 

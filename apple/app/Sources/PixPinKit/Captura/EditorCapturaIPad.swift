@@ -65,6 +65,8 @@ struct EditorCapturaIPad: View {
     @State private var minutoDeLaClase = ModeloClase.minutoSiGraba
     /// La foto (anotada) ya se mando a la clase: una vez basta.
     @State private var yaEnLaClase = false
+    /// Ya entro en la bandeja temporal (no se repite al copiar y guardar).
+    @State private var yaEnLaBandeja = false
 
     /// La foto ya recortada (nil: la entera).
     @State private var recortada: CGImage?
@@ -761,7 +763,10 @@ struct EditorCapturaIPad: View {
         guard !trabajando else { return }
         let base = foto, todas = marcas, pix = pixelada
         let seguir: (CGImage) -> Void = { hecha in
-            if aLaClase { mandarALaClase(hecha) }
+            if aLaClase {
+                mandarALaClase(hecha)
+                mandarALaBandeja(hecha)
+            }
             luego(hecha)
         }
         if todas.isEmpty { return seguir(base) }
@@ -771,6 +776,14 @@ struct EditorCapturaIPad: View {
             trabajando = false
             seguir(quemada)
         }
+    }
+
+    /// Cada captura entra sola en la bandeja temporal (Windows 0.25.21, Mac
+    /// 7a8fe903), una vez y salvo sacar el texto o anotar un pin.
+    private func mandarALaBandeja(_ imagen: CGImage) {
+        guard !modo.esPin, !yaEnLaBandeja else { return }
+        yaEnLaBandeja = true
+        BandejaTemporal.guardarCaptura(imagen)
     }
 
     private func mandarALaClase(_ imagen: CGImage) {

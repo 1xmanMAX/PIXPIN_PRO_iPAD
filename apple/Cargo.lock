@@ -1212,6 +1212,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pindesk-bandeja"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pindesk-bim"
 version = "0.1.0"
 dependencies = [
@@ -1415,6 +1423,7 @@ dependencies = [
 name = "pindesk-navegar"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "pindesk-frase",
  "pindesk-typesafe",
  "serde_json",
@@ -1543,6 +1552,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror",
+ "zip",
 ]
 
 [[package]]
@@ -1637,6 +1647,7 @@ dependencies = [
  "pindesk-agente",
  "pindesk-anki",
  "pindesk-artefactos",
+ "pindesk-bandeja",
  "pindesk-bim",
  "pindesk-cad",
  "pindesk-calculadora",

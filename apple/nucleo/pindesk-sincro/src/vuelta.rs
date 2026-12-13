@@ -416,7 +416,17 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     let suyos: HashMap<String, Chat> = catalogo.iter().map(|c| (c.id.clone(), c.clone())).collect();
     // Las lapidas de «Enviados» no viajan en ningun sentido: borrar el
     // suyo no es borrar el mio.
-    let viaja = |l: &crate::mensajes::LapidaDeChat| !crate::turno::es_local(Some(&l.chat));
+    // **Ni lo archivado aqui ni lo que el otro dice tener archivado**
+    // (Android 0.286, [`crate::archivados`]): no se pide, no se ofrece y sus
+    // lapidas no cuentan (archivar no es borrar).
+    let archivados: BTreeSet<String> = disco
+        .archivados()
+        .union(s.archivados_del_otro())
+        .cloned()
+        .collect();
+    let viaja = |l: &crate::mensajes::LapidaDeChat| {
+        !crate::turno::es_local(Some(&l.chat)) && !archivados.contains(&l.chat)
+    };
     let sus_lapidas: Vec<_> = s.lapidas()?.into_iter().filter(viaja).collect();
     let mis_lapidas: Vec<_> = disco.lapidas().into_iter().filter(viaja).collect();
     let plan = plan_de_borrados(&mis_lapidas, &sus_lapidas, &mios, &suyos, s.desfase);
@@ -424,7 +434,7 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     for id in orden_mio.iter().chain(catalogo.iter().map(|c| &c.id)) {
         // «Enviados» nunca entra, lo ofrezca quien lo ofrezca
         // (`crate::turno::ENVIADOS`).
-        if crate::turno::es_local(Some(id)) {
+        if crate::turno::es_local(Some(id)) || archivados.contains(id) {
             continue;
         }
         if !ids.contains(id) && plan.es_candidato(id) {
@@ -606,11 +616,20 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
             "{rotulo}Comparando «{nombre}» con {}…",
             otro.nombre
         )));
-        let prep = s.preparar(chat)?;
+        // Un chat que el otro tiene archivado y no lo dijo (lo archivo
+        // durante la vuelta) contesta `NO_VIAJA`: se salta ese chat y se
+        // sigue con los demas (Android 0.286, `docs/archivar-chats.md` §4).
+        let prep = match s.preparar(chat) {
+            Err(e) if e.archivado_alli() => continue,
+            otro => otro?,
+        };
         if !prep.quieto {
             progreso(Trabajo::solo(format!("{rotulo}Juntando «{nombre}»…")));
         }
-        s.aplicar(&prep, hecho)?;
+        match s.aplicar(&prep, hecho) {
+            Err(e) if e.archivado_alli() => continue,
+            otro => otro?,
+        }
         preps.push((prep, nombre));
     }
     // Cada chat sin archivos que mover se cierra ya; los demas tambien, con
@@ -619,9 +638,15 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     // que adivinar lo borrado.
     let mut pendientes: Vec<(Preparado, PreparadoArchivos, String)> = Vec::new();
     for (prep, nombre) in preps.into_iter().filter(|(p, _)| !p.quieto) {
-        let archivos = s.preparar_archivos(&prep)?;
+        let archivos = match s.preparar_archivos(&prep) {
+            Err(e) if e.archivado_alli() => continue,
+            otro => otro?,
+        };
         progreso(Trabajo::solo(format!("{rotulo}Terminando «{nombre}»…")));
-        s.cerrar(&prep, ahora())?;
+        match s.cerrar(&prep, ahora()) {
+            Err(e) if e.archivado_alli() => continue,
+            otro => otro?,
+        }
         if !archivos.pasos.is_empty() {
             pendientes.push((prep, archivos, nombre));
         }
@@ -647,25 +672,31 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
         let mut hechos = 0u64;
         let t0 = std::time::Instant::now();
         let mut ultimo = std::time::Instant::now() - std::time::Duration::from_secs(1);
-        for (i, paso) in orden {
-            // Y entre archivo y archivo. Lo acordado de los mensajes ya se
-            // cerro arriba; lo que falte sale en la vuelta siguiente.
-            s.ceder_si_toca()?;
-            let (_, archivos, nombre) = &pendientes[i];
-            s.aplicar_pasos(archivos, &[paso], hecho, &mut |n| {
-                hechos += n;
-                if ultimo.elapsed().as_millis() > 150 {
-                    ultimo = std::time::Instant::now();
-                    let seg = t0.elapsed().as_secs_f64().max(0.001);
-                    progreso(Trabajo {
-                        texto: format!("{rotulo}Pasando archivos de «{nombre}»"),
-                        hechos,
-                        total,
-                        velocidad: format!("{}/s", tamano_legible((hechos as f64 / seg) as i64)),
-                    });
-                }
-            })?;
-        }
+        // Entre archivo y archivo (y, por trozos, entre ventana y ventana)
+        // hay un punto seguro: lo acordado de los mensajes ya se cerro
+        // arriba; lo que falte sale en la vuelta siguiente.
+        let lote: Vec<(&PreparadoArchivos, &Paso)> = orden
+            .into_iter()
+            .map(|(i, paso)| (&pendientes[i].1, paso))
+            .collect();
+        s.aplicar_lote(&lote, hecho, true, &mut |chat, n| {
+            hechos += n;
+            if ultimo.elapsed().as_millis() > 150 {
+                ultimo = std::time::Instant::now();
+                let seg = t0.elapsed().as_secs_f64().max(0.001);
+                let nombre = pendientes
+                    .iter()
+                    .find(|(_, a, _)| a.chat == chat)
+                    .map(|(_, _, n)| n.as_str())
+                    .unwrap_or_default();
+                progreso(Trabajo {
+                    texto: format!("{rotulo}Pasando archivos de «{nombre}»"),
+                    hechos,
+                    total,
+                    velocidad: format!("{}/s", tamano_legible((hechos as f64 / seg) as i64)),
+                });
+            }
+        })?;
         // 3. Y otra vez cada chat, ya con sus archivos.
         for (prep, _, nombre) in &pendientes {
             progreso(Trabajo::solo(format!("{rotulo}Terminando «{nombre}»…")));

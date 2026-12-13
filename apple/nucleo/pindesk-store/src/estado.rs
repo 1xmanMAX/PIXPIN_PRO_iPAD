@@ -98,9 +98,29 @@ pub struct Estado {
     pub predeterminada_preguntada: Option<u64>,
     /// Se pulso «No volver a preguntar» en ese aviso.
     pub predeterminada_nunca: bool,
+    /// **Los dos huecos de la barra inferior** de la lista de chats
+    /// (Android 0.284, `crate::barra_inferior`): el id de lo puesto en cada
+    /// uno; `None`, el de fabrica; `""`, vacio a proposito.
+    pub barra_hueco1: Option<String>,
+    pub barra_hueco2: Option<String>,
 }
 
 impl Estado {
+    /// Los huecos de la barra inferior guardados.
+    pub fn huecos_de_la_barra(&self) -> crate::barra_inferior::Huecos {
+        crate::barra_inferior::Huecos::de_texto(
+            self.barra_hueco1.as_deref(),
+            self.barra_hueco2.as_deref(),
+        )
+    }
+
+    /// Guarda (en el estado, sin escribirlo) los huecos de la barra.
+    pub fn poner_huecos_de_la_barra(&mut self, h: &crate::barra_inferior::Huecos) {
+        let (a, b) = h.a_texto();
+        self.barra_hueco1 = Some(a);
+        self.barra_hueco2 = Some(b);
+    }
+
     /// Si el panel de propiedades del visor `tipo` esta quitado.
     pub fn panel_quitado(&self, tipo: &str) -> bool {
         self.paneles_quitados.iter().any(|t| t == tipo)
@@ -197,6 +217,8 @@ mod pruebas {
             listas_ocultas: vec!["marcos".into()],
             predeterminada_preguntada: Some(1_765_000_000),
             predeterminada_nunca: true,
+            barra_hueco1: Some("canciones".into()),
+            barra_hueco2: Some(String::new()),
         };
         guardar(&u, &e).unwrap();
         assert_eq!(cargar(&u), e);
@@ -234,6 +256,20 @@ mod pruebas {
         assert!(e.lista_a_la_vista("marcadores"), "la otra no cambia");
         assert!(e.poner_lista_a_la_vista("marcos", true));
         assert!(e.listas_ocultas.is_empty());
+    }
+
+    #[test]
+    fn los_huecos_de_la_barra_se_recuerdan_vacios_incluidos() {
+        use crate::barra_inferior::{Acceso, Huecos};
+        let u = temporal("barra");
+        assert_eq!(cargar(&u).huecos_de_la_barra(), Huecos::default());
+        let h = Huecos::default()
+            .con(0, Some(Acceso::Canciones))
+            .con(1, None);
+        let mut e = Estado::default();
+        e.poner_huecos_de_la_barra(&h);
+        guardar(&u, &e).unwrap();
+        assert_eq!(cargar(&u).huecos_de_la_barra(), h);
     }
 
     #[test]

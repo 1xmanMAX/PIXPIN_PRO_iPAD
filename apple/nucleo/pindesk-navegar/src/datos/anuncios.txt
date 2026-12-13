@@ -1,0 +1,53 @@
+# Dominios de anuncios y de rastreo que el navegador de PinDesk no carga (Android agente/web/BloqueoDeAnuncios.kt; en el PC pindesk-navegar/src/anuncios.rs).
+#
+# Lista PROPIA de PinDesk (9-dic-2026), escrita a mano con redes de anuncios y medidores conocidos; no es copia de
+# ninguna lista pública (EasyList y similares tienen licencias GPL / CC-BY-SA y no se usan). Licencia: la del proyecto.
+#
+# Un dominio por línea; vale también para sus subdominios. Lo de «#» en adelante es comentario.
+# Antes de añadir uno: que no sirva contenido de verdad (imágenes, vídeos, inicios de sesión) de ningún sitio.
+
+# Google: anuncios y medición
+doubleclick.net
+googlesyndication.com
+googleadservices.com
+googletagservices.com
+googletagmanager.com
+google-analytics.com
+adservice.google.com
+2mdn.net
+
+# Redes de anuncios y subastas
+adnxs.com
+adsrvr.org
+amazon-adsystem.com
+criteo.com
+criteo.net
+pubmatic.com
+rubiconproject.com
+openx.net
+casalemedia.com
+smartadserver.com
+adform.net
+yieldmo.com
+teads.tv
+media.net
+advertising.com
+adcolony.com
+popads.net
+propellerads.com
+exoclick.com
+zedo.com
+taboola.com
+outbrain.com
+revcontent.com
+mgid.com
+
+# Verificación y medición de anuncios
+moatads.com
+adsafeprotected.com
+doubleverify.com
+scorecardresearch.com
+quantserve.com
+chartbeat.com
+hotjar.com
+bat.bing.com

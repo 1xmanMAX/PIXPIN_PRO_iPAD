@@ -100,6 +100,7 @@ fn al_cable(a: &Aparato) -> m::Aparato {
         nombre: a.nombre.clone(),
         letra: a.letra.clone(),
         desde: 0,
+        ..Default::default()
     }
 }
 

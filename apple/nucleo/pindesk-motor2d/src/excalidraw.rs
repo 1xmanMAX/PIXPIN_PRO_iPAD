@@ -1072,6 +1072,13 @@ fn extras_desde(v: &Value) -> Extras {
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
             .map(str::to_string),
+        // La hoja tumbada (`"horizontal"`), tal cual: un valor que no se
+        // conoce tambien se conserva.
+        orientacion: v
+            .get("orientacion")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string),
         // **Con que id entro.** Nuestro `id` es un `u64` derivado de este
         // texto, y esa cuenta no se puede deshacer: sin guardarlo, un
         // enganche nacido aqui apuntaria a un id que al reabrir ya no
@@ -1445,6 +1452,15 @@ fn extras_hacia(mapa: &mut Map<String, Value>, x: &Extras) {
         }
         None => {
             mapa.remove("tipoDePauta");
+        }
+    }
+    // La orientacion de la hoja, igual: solo tumbada (`"horizontal"`).
+    match &x.orientacion {
+        Some(o) => {
+            mapa.insert("orientacion".into(), Value::String(o.clone()));
+        }
+        None => {
+            mapa.remove("orientacion");
         }
     }
     // El recorte va por su cuenta y solo si el JSON no lo trae ya: aqui no se

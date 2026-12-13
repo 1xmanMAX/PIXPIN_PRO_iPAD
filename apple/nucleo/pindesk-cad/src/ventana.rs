@@ -16,12 +16,13 @@
 //!   marcos, anotar; sin nada de eso, cierra), F o Inicio todo, B tema,
 //!   D acotar, T encima, flechas, + y −; F11 pantalla completa (y Esc, la
 //!   primera vez, sale de ella). Las de todos los visores ([`Unificada`]):
-//!   I los marcos, Supr el ultimo marco, Ctrl+P imprimir, M o Ctrl+M un
-//!   marcador, A anotar.
+//!   I los marcos, Supr el ultimo marco, Ctrl+P imprimir los marcos (sin
+//!   marcos, un aviso: un plano no se imprime entero), M o Ctrl+M un
+//!   marcador, A anotar, L las letras del plano.
 //! - La barra, como la de los demas visores: el tipo y el nombre del
-//!   archivo a la izquierda; lo principal a la vista (acotar, 3D, letras,
-//!   preguntar, exportar) y el ⋮; pantalla completa, el pin y cerrar al
-//!   final.
+//!   archivo a la izquierda; lo principal a la vista (acotar, 3D si lo
+//!   tiene, satelite, exportar) y el ⋮ con lo que no tiene boton;
+//!   «Abrir con…», luna/sol, pantalla completa, el pin y cerrar al final.
 //!
 //! No se dibuja nada si nada cambia: en reposo no gasta.
 
@@ -320,6 +321,14 @@ unsafe extern "system" fn procedimiento_barra(
 }
 
 unsafe fn procedimiento(de: De, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // El raton de juego del paseo: lo movido, el cursor escondido y
+    // soltarlo siempre que la ventana deje de ser la de delante.
+    if de == De::Plano
+        // SAFETY: el mensaje que se esta atendiendo, de esta ventana.
+        && let Some(r) = unsafe { crate::raton_de_juego::mensaje(hwnd, msg, wp, lp) }
+    {
+        return r;
+    }
     match msg {
         WM_NCCALCSIZE if wp.0 != 0 && de == De::Plano => return LRESULT(0),
         WM_NCHITTEST
@@ -843,11 +852,13 @@ pub fn medida(d: f64, unidades: u32) -> String {
 /// «en los visores, que se parezcan mas a Android: los botones de las
 /// funciones principales deben aparecer claramente; las funciones menos
 /// usadas se ocultan como en Android, pero siguen ahi»): el ⋮ («mas») es el
-/// ultimo de los propios y abre el mismo menu del clic derecho, asi que nada
-/// queda solo en el clic derecho. Preguntar y exportar, a la vista como en
-/// la pastilla del plano de Android, van si la app los da ([`con_boton`]).
-const BOTONES: [&str; 10] = [
-    "asa", "nombre", "acotar", "tres", "letras", "mas", "tema", "pantalla", "fijar", "cerrar",
+/// ultimo de los propios y abre el menu del clic derecho sin lo que ya
+/// esta en la barra o en el riel (12-dic-2026). Exportar, a la vista como
+/// en la pastilla del plano de Android, va si la app lo da ([`con_boton`]).
+/// Sin «Preguntar al asistente» ni las letras (12-dic-2026, el dueño: no
+/// son de la barra de un plano); las letras siguen en el ⋮ y con la L.
+const BOTONES: [&str; 9] = [
+    "asa", "nombre", "acotar", "tres", "mas", "tema", "pantalla", "fijar", "cerrar",
 ];
 pub(crate) const ALTO_BARRA: f64 = 48.0;
 
@@ -1504,8 +1515,6 @@ pub struct NombresDeBotones {
     pub mas: String,
     /// Exportar, a la vista (antes solo en el clic derecho y con Ctrl+E).
     pub exportar: String,
-    /// Preguntar al asistente por una zona del plano.
-    pub preguntar: String,
     /// Las aristas y la vista en planta del modelo 3D.
     pub aristas: String,
     pub planta: String,
@@ -1530,11 +1539,10 @@ impl Default for NombresDeBotones {
             fijar: "Siempre encima".into(),
             cerrar: "Cerrar".into(),
             guardar: "Guardar en un chat".into(),
-            abrir_con: "Abrir con otra aplicación".into(),
+            abrir_con: "Abrir con…".into(),
             nube: "En línea / Sin conexión".into(),
             mas: "Más opciones".into(),
             exportar: "Exportar".into(),
-            preguntar: "Preguntar al asistente".into(),
             aristas: "Aristas".into(),
             planta: "Vista en planta".into(),
             satelite: "Vista de satélite".into(),
@@ -1559,11 +1567,10 @@ impl NombresDeBotones {
             fijar: "Always on top".into(),
             cerrar: "Close".into(),
             guardar: "Save to a chat".into(),
-            abrir_con: "Open with another app".into(),
+            abrir_con: "Open with…".into(),
             nube: "Online / Offline".into(),
             mas: "More options".into(),
             exportar: "Export".into(),
-            preguntar: "Ask the assistant".into(),
             aristas: "Edges".into(),
             planta: "Plan view".into(),
             satelite: "Satellite view".into(),
@@ -1592,7 +1599,6 @@ impl NombresDeBotones {
             "nube" => &self.nube,
             "mas" => &self.mas,
             "exportar" => &self.exportar,
-            "preguntar" => &self.preguntar,
             "aristas" => &self.aristas,
             "planta" => &self.planta,
             "satelite" => &self.satelite,
@@ -2525,14 +2531,10 @@ const M_ENCIMA: u32 = 5;
 const M_CERRAR: u32 = 6;
 const M_TRES: u32 = 7;
 const M_MARCOS: u32 = 8;
-const M_IMPRIMIR: u32 = 9;
-const M_BORRAR_MARCOS: u32 = 10;
 const M_ANOTAR: u32 = 11;
 const M_LETRAS: u32 = 12;
 const M_EXPORTAR: u32 = 13;
 const M_MARCADOR: u32 = 14;
-/// «Preguntar al asistente sobre esta zona» ([`Acciones::preguntar`]).
-const M_PREGUNTAR: u32 = 15;
 /// El fondo de satelite y su velo (Android 0.256+).
 const M_SATELITE: u32 = 16;
 const M_VELO: u32 = 17;
@@ -2703,8 +2705,7 @@ fn menu(
     hay_cotas: bool,
     fijada: bool,
     marcando: bool,
-    hay_marcos: bool,
-    preguntar: Option<&str>,
+    con_3d: bool,
     civil: Option<(
         &crate::ventana_civil::EstadoCivil,
         &crate::ventana_civil::TextosCivil,
@@ -2717,6 +2718,10 @@ fn menu(
     otras: Option<&crate::otras_vistas::OtrasVistas>,
     donde: Option<POINT>,
 ) {
+    // **Desde el ⋮** (`donde`), sin lo que ya tiene su boton en la barra o
+    // en el riel (12-dic-2026, el dueño: nada repetido en el «⋮»); el clic
+    // derecho, sobre el plano, lo tiene todo a mano.
+    let desde_barra = donde.is_some();
     // SAFETY: menu propio que se destruye antes de salir; cadenas vivas.
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return };
@@ -2814,34 +2819,46 @@ fn menu(
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         }
         poner(M_TODO, &t.todo, false, false);
-        poner(M_TEMA, &t.tema, false, false);
-        poner(M_ACOTAR, &t.acotar, acotando, false);
+        if !desde_barra {
+            poner(M_TEMA, &t.tema, false, false);
+            poner(M_ACOTAR, &t.acotar, acotando, false);
+        }
         poner(M_BORRAR, &t.borrar_cotas, false, !hay_cotas);
-        poner(M_TRES, &t.tres, false, false);
+        // «Ver en 3D» solo si el plano tiene 3D de verdad (12-dic-2026, el
+        // dueño: «muchos dibujos son 2D»).
+        if con_3d && !desde_barra {
+            poner(M_TRES, &t.tres, false, false);
+        }
+        // Las letras del plano: sin boton en la barra (12-dic-2026), aqui y
+        // con la L; es donde se dicen las que faltan y se añaden las propias.
         poner(M_LETRAS, &t.letras, false, false);
-        let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
-        poner(M_MARCADOR, &t.marcador, false, false);
-        poner(M_ANOTAR, &t.anotar, false, false);
-        poner(M_MARCOS, &t.marcos, marcando, false);
-        poner(M_IMPRIMIR, &t.imprimir, false, false);
-        poner(M_EXPORTAR, &t.exportar, false, false);
-        poner(M_BORRAR_MARCOS, &t.borrar_marcos, false, !hay_marcos);
-        if let Some(r) = preguntar {
+        // Sin «Imprimir…» (Ctrl+P, el de todos los visores) ni «Borrar los
+        // marcos» (cada uno tiene su papelera en la lista de los marcos), 12-
+        // dic-2026. El marcador, anotar y los marcos van en el riel; exportar,
+        // en la barra.
+        if !desde_barra {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
-            poner(M_PREGUNTAR, r, false, false);
+            poner(M_MARCADOR, &t.marcador, false, false);
+            poner(M_ANOTAR, &t.anotar, false, false);
+            poner(M_MARCOS, &t.marcos, marcando, false);
+            poner(M_EXPORTAR, &t.exportar, false, false);
         }
         if let Some((e, tc)) = civil {
             crate::ventana_civil::poner_en_menu(m, e, tc);
         }
         if let Some((st, ts)) = satelite {
-            poner(M_SATELITE, &ts.boton, st.encendido, false);
+            if !desde_barra {
+                poner(M_SATELITE, &ts.boton, st.encendido, false);
+            }
             if st.encendido {
                 poner(M_VELO, &ts.velo, st.velo, false);
             }
         }
-        let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
-        poner(M_ENCIMA, &t.encima, fijada, false);
-        poner(M_CERRAR, &t.cerrar, false, false);
+        if !desde_barra {
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+            poner(M_ENCIMA, &t.encima, fijada, false);
+            poner(M_CERRAR, &t.cerrar, false, false);
+        }
         sacar_menu(m, hwnd, donde);
         let _ = DestroyMenu(m);
     }
@@ -2921,12 +2938,6 @@ pub struct Acciones {
     /// «En línea / Sin conexión» (un documento de un chat de la nube): con
     /// el, la barra lleva su boton.
     pub en_linea: Option<EnLinea>,
-    /// **«Preguntar al asistente sobre esta zona»** (12-nov-2026, Android
-    /// v0.206): su rotulo en el menu y lo que hace con el plano y la zona
-    /// `[x0, y0, x1, y1]` en coordenadas del dibujo (absolutas): el ultimo
-    /// marco puesto o, sin marcos, lo que se ve.
-    #[allow(clippy::type_complexity)]
-    pub preguntar: Option<(String, Box<dyn Fn(&Modelo, [f64; 4])>)>,
     /// **Las coordenadas de Civil 3D** (Android 0.236): con esto, el menu
     /// lleva «Coordenadas» y lo civil del plano (ver [`crate::ventana_civil`]).
     pub civil: Option<crate::ventana_civil::CivilDelVisor>,
@@ -3141,18 +3152,14 @@ pub fn ver(
     let mut textos = Textos::nuevo();
     let tipo_de_archivo = acciones.tipo.take();
     let mut cabecera = Cabecera::nueva(&mut textos, titulo, tipo_de_archivo.clone(), e);
-    // Preguntar y exportar a la vista, si la app los da (21-nov-2026), y
-    // el satelite (como en la barra de Android).
+    // Exportar a la vista, si la app lo da (21-nov-2026), y el satelite
+    // (como en la barra de Android).
     let botones = con_boton(
-        con_boton(
-            con_boton(BOTONES.to_vec(), "satelite", satelite_visor.is_some()),
-            "preguntar",
-            acciones.preguntar.is_some(),
-        ),
+        con_boton(BOTONES.to_vec(), "satelite", satelite_visor.is_some()),
         "exportar",
         acciones.exportar.is_some(),
     );
-    let botones = con_nube(
+    let mut botones = con_nube(
         con_abrir_y_guardar(
             &botones,
             acciones.abrir_con.is_some(),
@@ -3160,6 +3167,10 @@ pub fn ver(
         ),
         acciones.en_linea.is_some(),
     );
+    // «Ver en 3D» no sale hasta saber que el plano tiene 3D de verdad (los
+    // mas son 2D): al llegar el plano se pone, si lo tiene.
+    let i_tres = botones.iter().position(|b| *b == "tres");
+    botones.retain(|b| *b != "tres");
     let (mut bw, mut bh) = (
         ancho_barra(e, &botones, &cabecera).ceil() as i32,
         (ALTO_BARRA * e).ceil() as i32,
@@ -3223,6 +3234,8 @@ pub fn ver(
     // objetos, y hasta cuando se dice abajo con el boton «3D» encendido.
     let mut con_3d = 0u32;
     let mut aviso_3d_hasta: Option<Instant> = None;
+    // Ctrl+P sin marcos: el aviso de como hacerlos (hasta que se ponen).
+    let mut aviso_imprimir_hasta: Option<Instant> = None;
     // **El encuadre del dibujo** (Android 0.254): la zona densa del plano y
     // si deja algo lejos fuera, calculados una vez al llegar el plano; el
     // aviso de abajo (true: se ve la caja entera, con lo lejano) y si ya se
@@ -3309,6 +3322,16 @@ pub fn ver(
             match llegado {
                 Ok(Ok(m)) => {
                     con_3d = crate::convertir3d::cuantos_3d(&m.sin_dibujar);
+                    // Con 3D de verdad, su boton en la barra, donde iba.
+                    if con_3d > 0
+                        && abrir_3d.is_some()
+                        && let Some(i) = i_tres
+                        && !botones.contains(&"tres")
+                    {
+                        botones.insert(i.min(botones.len()), "tres");
+                        (bw, bh) = rehacer_barra(hbarra, &mut gpu_barra, e, &botones, &cabecera);
+                        barra_sucia = true;
+                    }
                     if m.vacio() {
                         // Solo 3D (solidos sin su dibujo en planta): al visor 3D.
                         mensaje = match abrir_3d {
@@ -3457,11 +3480,10 @@ pub fn ver(
         let mut ver_en_3d = false;
         let mut cambiar_marcos = false;
         let mut cambiar_anotar = false;
+        // Ctrl+P (o el clic derecho en el boton del marco): los marcos; sin
+        // marcos, un aviso (un plano no se imprime entero, 12-dic-2026).
         let mut imprimir = false;
-        // El clic derecho en el boton del marco: el plano entero.
-        let mut imprimir_entero = false;
         let mut exportar = false;
-        let mut preguntar = false;
         let mut guardar = false;
         let mut abrir_con = false;
         let mut cambiar_nube = false;
@@ -3674,11 +3696,12 @@ pub fn ver(
                             }
                             // SAFETY: suelta la captura que puso el boton.
                             let _ = unsafe { ReleaseCapture() };
-                            // El derecho en el marco: que imprimir.
+                            // El derecho en el marco: imprimir los marcos,
+                            // como Ctrl+P (sin el plano entero).
                             if matches!(ev, Ev::Bajar(_, _, 2))
                                 && b.map(|i| botones_riel[i]) == Some("marcos")
                             {
-                                menu_de_imprimir(hwnd, &textos_ui.imprimir_menu, marcos.len());
+                                imprimir = true;
                             }
                             continue;
                         }
@@ -3839,8 +3862,6 @@ pub fn ver(
                     Some("tema") => cambiar_tema = true,
                     Some("acotar") => cambiar_acotar = true,
                     Some("tres") => ver_en_3d = true,
-                    Some("letras") => ver_letras = true,
-                    Some("preguntar") => preguntar = true,
                     Some("exportar") => exportar = true,
                     Some("satelite") => {
                         cambiar_satelite =
@@ -4075,16 +4096,9 @@ pub fn ver(
                     M_ANOTAR => cambiar_anotar = true,
                     M_MARCADOR => poner_marcador = true,
                     M_LETRAS => ver_letras = true,
-                    M_IMPRIMIR | M_IMPRIMIR_LOS_MARCOS => imprimir = true,
-                    M_IMPRIMIR_ENTERO => imprimir_entero = true,
                     M_EXPORTAR => exportar = true,
-                    M_PREGUNTAR => preguntar = true,
                     M_SATELITE => cambiar_satelite = Some(None),
                     M_VELO => cambiar_velo = true,
-                    M_BORRAR_MARCOS => {
-                        marcos.clear();
-                        sucio = true;
-                    }
                     M_CERRAR => break 'bucle,
                     otro if (M_PRESENTACION
                         ..=M_PRESENTACION + PRESENTACIONES_EN_EL_MENU as u32)
@@ -4448,8 +4462,7 @@ pub fn ver(
                 hay_cotas,
                 fijada,
                 marcando,
-                !marcos.is_empty(),
-                acciones.preguntar.as_ref().map(|(r, _)| r.as_str()),
+                con_3d > 0 && abrir_3d.is_some(),
                 civil_visor.as_ref().map(|cv| (&civil, &cv.textos)),
                 satelite_visor.as_ref().map(|sv| (&satelite, &sv.textos)),
                 presentaciones.as_ref().map(|p| {
@@ -4519,30 +4532,6 @@ pub fn ver(
             (n.cambiar)();
             barra_sucia = true;
         }
-        if preguntar && let (Some((_, f)), Some((m, _))) = (&acciones.preguntar, &plano) {
-            // El ultimo marco o, sin marcos, lo que se ve; en absolutas.
-            let z = marcos.last().copied().unwrap_or_else(|| {
-                let (mw, mh) = (
-                    w.max(1) as f64 * camara.px / 2.0,
-                    h.max(1) as f64 * camara.px / 2.0,
-                );
-                [
-                    camara.centro[0] - mw,
-                    camara.centro[1] - mh,
-                    camara.centro[0] + mw,
-                    camara.centro[1] + mh,
-                ]
-            });
-            f(
-                m,
-                [
-                    z[0].min(z[2]) + m.origen[0],
-                    z[1].min(z[3]) + m.origen[1],
-                    z[0].max(z[2]) + m.origen[0],
-                    z[1].max(z[3]) + m.origen[1],
-                ],
-            );
-        }
         if exportar && let (Some(f), Some((m, _))) = (&acciones.exportar, &plano) {
             let mut cotas = acotar.hechas.clone();
             if acotar.puntos.len() >= 2 {
@@ -4550,16 +4539,16 @@ pub fn ver(
             }
             f(hwnd.0 as isize, m, &marcos, &cotas);
         }
-        if (imprimir || imprimir_entero)
-            && let (Some(f), Some((m, _))) = (&acciones.imprimir, &plano)
-        {
+        if imprimir && marcos.is_empty() && plano.is_some() {
+            // Sin marcos no se imprime nada: se dice como hacerlos.
+            aviso_imprimir_hasta = Some(Instant::now() + Duration::from_secs(5));
+            sucio = true;
+        } else if imprimir && let (Some(f), Some((m, _))) = (&acciones.imprimir, &plano) {
             let mut cotas = acotar.hechas.clone();
             if acotar.puntos.len() >= 2 {
                 cotas.push(acotar.puntos.clone());
             }
-            // Sin marcos, quien imprime pone el plano entero en una hoja.
-            let que: &[[f64; 4]] = if imprimir_entero { &[] } else { &marcos };
-            f(hwnd.0 as isize, m, que, &cotas);
+            f(hwnd.0 as isize, m, &marcos, &cotas);
         }
         if cambiar_acotar {
             acotar.activo = !acotar.activo;
@@ -4605,7 +4594,7 @@ pub fn ver(
             barra_sucia = true;
         }
         if ver_en_3d
-            && (plano.is_some() || con_3d > 0)
+            && con_3d > 0
             && let Some(f) = abrir_3d
         {
             aviso_3d_hasta = None;
@@ -4671,6 +4660,9 @@ pub fn ver(
             aviso_3d_hasta = None;
             barra_sucia = true;
             sucio = true;
+        }
+        if aviso_imprimir_hasta.is_some_and(|t| Instant::now() > t) || marcando {
+            sucio |= aviso_imprimir_hasta.take().is_some();
         }
         if acotar.activo || civil.activo {
             // SAFETY: cursor del sistema, sobre la ventana propia.
@@ -4811,7 +4803,6 @@ pub fn ver(
             let avisos: Vec<bool> = botones
                 .iter()
                 .map(|b| match *b {
-                    "letras" => !faltan_letras.is_empty(),
                     "nube" => acciones
                         .en_linea
                         .as_ref()
@@ -5026,8 +5017,10 @@ pub fn ver(
             if let Some((m, p)) = &pie_m {
                 capas.push((p, vista_pantalla(m, w, h)));
             }
-            let aviso_abajo = if let Some((viendo_todo, _)) = aviso_lejos.filter(|_| !acotar.activo)
-            {
+            let aviso_abajo = if aviso_imprimir_hasta.is_some() {
+                let m = pastilla_abajo(&mut textos, &textos_ui.imprimir_sin_marcos, h, e, claro);
+                gpu.subir(&m).ok().map(|p| (m, p))
+            } else if let Some((viendo_todo, _)) = aviso_lejos.filter(|_| !acotar.activo) {
                 let t = if viendo_todo {
                     &textos_ui.viendo_lo_lejano
                 } else {
@@ -5241,9 +5234,9 @@ pub struct TextosUi {
     pub tres: String,
     pub marcos: String,
     pub anotar: String,
-    pub imprimir: String,
+    /// El aviso de Ctrl+P sin marcos: un plano solo imprime sus marcos.
+    pub imprimir_sin_marcos: String,
     pub exportar: String,
-    pub borrar_marcos: String,
     pub pista_marcos: String,
     /// Poner un marcador en la vista de ahora (el menu, con su tecla).
     pub marcador: String,
@@ -5274,8 +5267,6 @@ pub struct TextosUi {
     pub hay_algo_lejos: String,
     /// ...y que se esta viendo todo, tambien lo lejano.
     pub viendo_lo_lejano: String,
-    /// El clic derecho en el boton del marco del riel.
-    pub imprimir_menu: TextosImprimir,
     /// La ventanita de los marcos (ir, quitar y ordenar).
     pub lista_marcos: TextosListaMarcos,
 }
@@ -5296,9 +5287,8 @@ impl Default for TextosUi {
             tres: "Ver en 3D\t3".into(),
             marcos: "Marcos para imprimir\tI".into(),
             anotar: "Anotar\tA".into(),
-            imprimir: "Imprimir…\tCtrl+P".into(),
+            imprimir_sin_marcos: "No hay marcos que imprimir: crea primero un marco (I)".into(),
             exportar: "Exportar (HTML, PDF, PNG, DXF…)…\tCtrl+E".into(),
-            borrar_marcos: "Borrar los marcos".into(),
             pista_marcos: "Arrastra para marcar lo que se imprime · Ctrl+P: imprimir · Supr: quitar el último · Esc: salir".into(),
             marcador: "Marcador aquí\tCtrl+M".into(),
             botones: NombresDeBotones::default(),
@@ -5314,13 +5304,12 @@ impl Default for TextosUi {
             .into(),
             letras_anadir: "Añadir letras (SHX, TTF, OTF, TTC)…".into(),
             letras_quitar: "Quitar las mías ({n})".into(),
-            faltan_letras: "Faltan {n} letras del plano: pulsa Aa arriba para añadirlas".into(),
+            faltan_letras: "Faltan {n} letras del plano: pulsa L para añadirlas".into(),
             releyendo: "Leyendo el plano con tus letras…".into(),
             tiene_3d: "Este plano tiene sólidos, superficies o mallas en 3D: pulsa 3 para verlos".into(),
             solo_3d: "Este plano solo tiene objetos en 3D: se abre en el visor 3D".into(),
             hay_algo_lejos: "Hay objetos sueltos lejos del dibujo. Doble clic para verlo todo.".into(),
             viendo_lo_lejano: "Todo el plano, también lo que queda lejos. Doble clic para volver al dibujo.".into(),
-            imprimir_menu: TextosImprimir::plano(),
             lista_marcos: TextosListaMarcos::default(),
         }
     }
@@ -5472,22 +5461,25 @@ mod pruebas_letras {
         Cabecera::nueva(&mut Textos::nuevo(), "Planta baja", Some(tipo), e)
     }
 
-    /// El boton «Aa» es el ultimo de los propios antes del ⋮ (y este, justo
-    /// antes del grupo de la derecha) y el menu tiene su entrada; sin letras
-    /// que falten, el «Aa» no va en ambar.
+    /// Las letras del plano ya no van en la barra (12-dic-2026), ni
+    /// «Preguntar al asistente»: el ⋮ es el ultimo de los propios, justo
+    /// antes del grupo de la derecha, y las letras siguen en el menu con la
+    /// L. Un boton con aviso (la nube sin conexion) cambia de color; sin
+    /// aviso, no.
     #[test]
-    fn el_boton_aa_esta_en_la_barra_y_en_el_menu() {
-        let i = BOTONES.iter().position(|b| *b == "letras").unwrap();
-        assert_eq!(&BOTONES[i + 1..i + 3], &["mas", "tema"]);
+    fn sin_letras_ni_preguntar_en_la_barra_y_el_aviso_en_ambar() {
+        assert!(!BOTONES.contains(&"letras") && !BOTONES.contains(&"preguntar"));
+        let i = BOTONES.iter().position(|b| *b == "mas").unwrap();
+        assert_eq!(&BOTONES[i - 1..i + 2], &["tres", "mas", "tema"]);
         let t = TextosUi::default();
         assert!(
             t.letras.contains("\tL")
                 && t.faltan_letras.contains("{n}")
+                && t.faltan_letras.contains(" L ")
                 && t.letras_quitar.contains("{n}")
         );
-        // Con aviso, el «Aa» cambia de color; sin aviso, no.
         let cab = cabecera_de_prueba(1.0);
-        let avisos = BOTONES.map(|b| b == "letras");
+        let avisos = BOTONES.map(|b| b == "acotar");
         let con = barra(
             &mut Textos::nuevo(),
             1.0,
@@ -5577,25 +5569,25 @@ mod pruebas_letras {
     }
 
     /// **Lo principal a la vista y el ⋮ al final de los propios**
-    /// (21-nov-2026): preguntar y exportar entran antes del ⋮ solo si la app
-    /// los da; todos tienen icono y globo, y el ⋮ es el ultimo de ellos en
+    /// (21-nov-2026): el satelite y exportar entran antes del ⋮ solo si la
+    /// app los da; todos tienen icono y globo, y el ⋮ es el ultimo de ellos en
     /// el plano y en el modelo.
     #[test]
     fn lo_principal_a_la_vista_y_el_mas_al_final() {
         let v = con_boton(
-            con_boton(BOTONES.to_vec(), "preguntar", true),
+            con_boton(BOTONES.to_vec(), "satelite", true),
             "exportar",
             true,
         );
         let i = v.iter().position(|b| *b == "mas").unwrap();
-        assert_eq!(&v[i - 2..i + 2], &["preguntar", "exportar", "mas", "tema"]);
+        assert_eq!(&v[i - 2..i + 2], &["satelite", "exportar", "mas", "tema"]);
         // Caso negativo: sin lo que hace, no hay boton.
         assert_eq!(
             con_boton(BOTONES.to_vec(), "exportar", false),
             BOTONES.to_vec()
         );
         let n = NombresDeBotones::default();
-        for b in ["mas", "exportar", "preguntar", "aristas", "planta"] {
+        for b in ["mas", "exportar", "satelite", "aristas", "planta"] {
             assert!(crate::iconos::de_boton(b, false, false).is_some(), "{b}");
             assert!(n.globo(b).is_some(), "{b}");
         }
@@ -5858,7 +5850,7 @@ mod pruebas_letras {
         let ruta = std::env::var("PINDESK_CAD_PNG").unwrap_or_else(|_| "barra-planos.png".into());
         let e = 2.0;
         let cab = cabecera_de_prueba(e);
-        let avisos = BOTONES.map(|b| b == "letras");
+        let avisos = BOTONES.map(|b| b == "acotar");
         let activos = BOTONES.map(|b| b == "fijar");
         let mut textos = Textos::nuevo();
         let m = barra(
