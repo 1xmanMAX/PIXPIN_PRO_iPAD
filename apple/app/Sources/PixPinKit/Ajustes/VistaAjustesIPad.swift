@@ -38,6 +38,8 @@ struct CuerpoAjustes: View {
     /// La seccion que se va a restablecer (lo pregunta antes).
     @State private var aRestablecer: SeccionAjustes?
     @State private var busqueda = ""
+    /// Las secciones con «Opciones avanzadas» abiertas (Windows, el Mac f14bf3f5).
+    @State private var conAvanzadas: Set<SeccionAjustes> = []
 
     private var buscando: Bool { !busqueda.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -113,7 +115,12 @@ struct CuerpoAjustes: View {
 
     /// Una seccion: sus grupos en orden, con el titulo y «Restablecer» arriba.
     @ViewBuilder private func seccion(_ s: SeccionAjustes) -> some View {
-        let filas = FilasAjustes.de(s)
+        let todas = FilasAjustes.de(s)
+        // Lo poco usado, plegado al final tras «Opciones avanzadas» (el
+        // buscador lo encuentra igual).
+        let raras = todas.filter(\.esAvanzada)
+        let filas = raras.count < todas.count ? todas.filter { !$0.esAvanzada } : todas
+        let plegadas = raras.count < todas.count ? raras : []
         let grupos = gruposEnOrden(filas)
         ForEach(Array(grupos.enumerated()), id: \.offset) { i, g in
             Section {
@@ -131,6 +138,20 @@ struct CuerpoAjustes: View {
                     Text("Se guarda en pindesk.toml, el mismo archivo de ajustes que PinDesk para Windows.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+        }
+        if !plegadas.isEmpty {
+            Section {
+                DisclosureGroup(isExpanded: Binding(get: { conAvanzadas.contains(s) },
+                                                    set: { if $0 { conAvanzadas.insert(s) } else { conAvanzadas.remove(s) } })) {
+                    ForEach(plegadas) { f in FilaAjusteIPad(fila: f, modelo: modelo) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(Lengua.t("ajustes2-ver-avanzado"))
+                        Text("· \(plegadas.count)").foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityHint(Lengua.t("ajustes2-ver-avanzado-ayuda", ["n": "\(plegadas.count)"]))
             }
         }
     }

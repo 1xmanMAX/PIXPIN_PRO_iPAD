@@ -79,7 +79,8 @@ pub fn copiar_imagen(imagen: &ImagenRgba) -> Result<(), ErrorCodec> {
 /// Para **una sola** captura no se usa esto sino `copiar_imagen`: publicar
 /// ademas su ruta cambiaria el pegado de siempre (WhatsApp y Word prefieren
 /// el fichero cuando lo hay, y donde antes salia la imagen incrustada
-/// apareceria un adjunto). Quien lo decide es `pindesk_pila::Pila::que_copiar`.
+/// apareceria un adjunto). Quien lo decide es la bandeja temporal (una tanda de
+/// capturas, `apps/pindesk/src/bandeja_temporal.rs`).
 #[cfg(windows)]
 pub fn copiar_imagen_y_ficheros(
     imagen: &ImagenRgba,
@@ -160,6 +161,17 @@ fn publicar(cargas: &[(u32, &[u8])]) -> Result<(), ErrorCodec> {
     if cargas.is_empty() {
         return Err(ErrorCodec::Portapapeles);
     }
+    // Lo que publica la bandeja (o la captura, que ya entro en ella) lleva
+    // su marca: el vigia del portapapeles no lo vuelve a guardar.
+    let marca = MARCADO.with(std::cell::Cell::get).then(formato_de_la_marca);
+    let con_marca: Vec<(u32, &[u8])>;
+    let cargas = match marca {
+        Some(f) if f != 0 => {
+            con_marca = cargas.iter().copied().chain([(f, &[1u8][..])]).collect();
+            &con_marca[..]
+        }
+        _ => cargas,
+    };
     // Primero se reserva TODO. Si la segunda reserva fallara con la primera
     // ya cedida, el portapapeles quedaria a medias: con la imagen pero sin
     // los ficheros, y el usuario pegaria una sola captura creyendo que pego
@@ -242,6 +254,142 @@ fn liberar(bloques: &[(u32, HGLOBAL)]) {
         unsafe {
             let _ = GlobalFree(Some(*b));
         }
+    }
+}
+
+#[cfg(windows)]
+thread_local! {
+    /// Si lo que se publica en este hilo lleva la marca de PinDesk.
+    static MARCADO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// **El nombre de la marca** que lleva lo que la bandeja temporal pone en el
+/// portapapeles (13-dic-2026): el vigia del portapapeles
+/// ([`leer_para_la_bandeja`]) no guarda otra vez lo que ella misma copio.
+pub const MARCA_PINDESK: &str = "PinDesk.DeLaBandeja";
+
+#[cfg(windows)]
+fn formato_de_la_marca() -> u32 {
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    // SAFETY: registra (o encuentra) un formato con un nombre constante.
+    unsafe { RegisterClipboardFormatW(windows::core::w!("PinDesk.DeLaBandeja")) }
+}
+
+#[cfg(windows)]
+/// **Publica con la marca de PinDesk** todo lo que se copie dentro de `f`
+/// en este hilo (cualquier `copiar_*` de este modulo).
+pub fn marcado<T>(f: impl FnOnce() -> T) -> T {
+    let antes = MARCADO.with(|m| m.replace(true));
+    let r = f();
+    MARCADO.with(|m| m.set(antes));
+    r
+}
+
+/// **Lo copiado que entra en la bandeja temporal** ([`leer_para_la_bandeja`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopiadoParaLaBandeja {
+    Rutas(Vec<std::path::PathBuf>),
+    /// Un PNG tal cual (el formato registrado `PNG`).
+    Png(Vec<u8>),
+    Imagen(ImagenRgba),
+    Texto(String),
+}
+
+/// Por que no se guarda lo copiado ([`leer_para_la_bandeja`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoSeGuarda {
+    /// Lo puso la propia bandeja (o una captura): ya esta.
+    DePinDesk,
+    /// Lo pidio quien lo copio (un gestor de contrasenas: los formatos
+    /// `ExcludeClipboardContentFromMonitorProcessing`,
+    /// `CanIncludeInClipboardHistory` = 0 o `CanUploadToCloudClipboard` = 0).
+    Privado,
+    /// Vacio, ocupado por otro o en un formato que no se guarda.
+    Nada,
+}
+
+#[cfg(windows)]
+/// **Lee el portapapeles para la bandeja temporal**: ficheros, un PNG, un
+/// mapa de bits (`CF_DIB`, que Windows sintetiza tambien desde `CF_DIBV5`)
+/// o texto (`CF_UNICODETEXT`), en ese orden. Antes que nada, la privacidad:
+/// lo que pide no ser vigilado ni ir al historial no se lee siquiera.
+pub fn leer_para_la_bandeja() -> Result<CopiadoParaLaBandeja, NoSeGuarda> {
+    use windows::Win32::System::DataExchange::{
+        IsClipboardFormatAvailable, RegisterClipboardFormatW,
+    };
+    // Otro programa puede tenerlo abierto justo al avisar: unos reintentos.
+    let mut abierto = false;
+    for _ in 0..5 {
+        // SAFETY: si abre, el guardia de mas abajo garantiza el cierre.
+        if unsafe { OpenClipboard(None) }.is_ok() {
+            abierto = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    if !abierto {
+        return Err(NoSeGuarda::Nada);
+    }
+    let _guardia = GuardiaPortapapeles;
+    // SAFETY: el portapapeles esta abierto; los formatos se registran con
+    // nombres constantes y su bloque se lee solo bloqueado y dentro de su
+    // tamano.
+    unsafe {
+        let hay = |f: u32| f != 0 && IsClipboardFormatAvailable(f).is_ok();
+        if hay(formato_de_la_marca()) {
+            return Err(NoSeGuarda::DePinDesk);
+        }
+        if hay(RegisterClipboardFormatW(windows::core::w!(
+            "ExcludeClipboardContentFromMonitorProcessing"
+        ))) {
+            return Err(NoSeGuarda::Privado);
+        }
+        let dword_cero = |nombre: windows::core::PCWSTR| {
+            let f = RegisterClipboardFormatW(nombre);
+            if !hay(f) {
+                return false;
+            }
+            let Ok(h) = GetClipboardData(f) else {
+                return false;
+            };
+            let bloque = HGLOBAL(h.0);
+            let base = GlobalLock(bloque) as *const u8;
+            if base.is_null() {
+                return false;
+            }
+            let cero = GlobalSize(bloque) >= 4 && std::ptr::read_unaligned(base as *const u32) == 0;
+            let _ = GlobalUnlock(bloque);
+            cero
+        };
+        if dword_cero(windows::core::w!("CanIncludeInClipboardHistory"))
+            || dword_cero(windows::core::w!("CanUploadToCloudClipboard"))
+        {
+            return Err(NoSeGuarda::Privado);
+        }
+        if let Some(rutas) = leer_rutas() {
+            return Ok(CopiadoParaLaBandeja::Rutas(rutas));
+        }
+        let png = RegisterClipboardFormatW(windows::core::w!("PNG"));
+        if hay(png)
+            && let Ok(h) = GetClipboardData(png)
+        {
+            let bloque = HGLOBAL(h.0);
+            let base = GlobalLock(bloque) as *const u8;
+            if !base.is_null() {
+                let bytes = std::slice::from_raw_parts(base, GlobalSize(bloque)).to_vec();
+                let _ = GlobalUnlock(bloque);
+                if bytes.starts_with(b"\x89PNG") {
+                    return Ok(CopiadoParaLaBandeja::Png(bytes));
+                }
+            }
+        }
+    }
+    if let Some(imagen) = leer_dib() {
+        return Ok(CopiadoParaLaBandeja::Imagen(imagen));
+    }
+    match leer_texto() {
+        Some(t) if !t.trim().is_empty() => Ok(CopiadoParaLaBandeja::Texto(t)),
+        _ => Err(NoSeGuarda::Nada),
     }
 }
 
@@ -557,12 +705,32 @@ unsafe fn leer_dib_desde(base: *const u8, disponible: usize) -> Option<ImagenRgb
     // Un alto negativo significa filas ya en orden natural (arriba abajo).
     let de_arriba_abajo = alto_declarado < 0;
     let alto = alto_declarado.unsigned_abs();
-    if ancho <= 0 || alto == 0 || cabecera.biCompression != BI_RGB.0 {
+    let bits = cabecera.biBitCount;
+    // `BI_BITFIELDS` (3) de 32 bits con las mascaras de siempre (BGRA) es lo
+    // que sintetiza Windows desde un `CF_DIBV5` (Recortes, los navegadores):
+    // los mismos bytes que un BI_RGB, con las mascaras detras de la cabecera
+    // clasica o dentro de una V4/V5.
+    let campos = cabecera.biCompression == 3 && bits == 32;
+    if ancho <= 0 || alto == 0 || (cabecera.biCompression != BI_RGB.0 && !campos) {
         return None;
     }
-    let bits = cabecera.biBitCount;
     if bits != 24 && bits != 32 {
         return None;
+    }
+    let mut tras_mascaras = 0usize;
+    if campos {
+        if disponible < 40 + 12 {
+            return None;
+        }
+        // SAFETY: se acaba de comprobar que hay 52 bytes.
+        let mascara =
+            |k: usize| unsafe { std::ptr::read_unaligned(base.add(40 + 4 * k) as *const u32) };
+        if (mascara(0), mascara(1), mascara(2)) != (0x00FF_0000, 0x0000_FF00, 0x0000_00FF) {
+            return None;
+        }
+        if cabecera.biSize as usize == cab_tam {
+            tras_mascaras = 12;
+        }
     }
 
     let ancho = ancho as usize;
@@ -572,7 +740,7 @@ unsafe fn leer_dib_desde(base: *const u8, disponible: usize) -> Option<ImagenRgb
     let paso = (ancho * bytes_pixel).div_ceil(4) * 4;
     // Tras la cabecera puede haber mascaras o paleta; con BI_RGB de 24/32
     // bits no las hay, asi que los pixeles empiezan justo despues.
-    let inicio = cabecera.biSize.max(cab_tam as u32) as usize;
+    let inicio = cabecera.biSize.max(cab_tam as u32) as usize + tras_mascaras;
     if disponible < inicio + paso * alto {
         return None;
     }

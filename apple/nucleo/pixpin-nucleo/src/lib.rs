@@ -197,7 +197,17 @@ pub mod zip_del_chat;
 pub mod conectores;
 pub mod enviados;
 pub mod fecha_y_hora;
+/// Las fotos de la sincro por trozos mientras llegan (Windows f10f2759).
+pub mod llegando;
+/// Los anuncios del navegador: reglas de WebKit y sitios permitidos (Windows 0b005076).
+pub mod navegador_anuncios;
+pub mod navegador_pagina;
+pub mod navegador_permisos;
+/// Office antiguos sin Office: la copia moderna en la cache (Windows 0.25.25).
+pub mod office_antiguo;
 pub mod panel_del_chat;
+/// El PDF como un libro: solo el texto, en párrafos (Windows 4cfbc29a).
+pub mod pdf_solo_texto;
 pub mod piezas;
 pub mod proyectos;
 pub mod recepcion;
@@ -216,6 +226,7 @@ pub mod textos;
 pub mod timeline;
 pub mod turnos;
 pub mod unidades;
+pub mod ventanas_del_mac;
 pub mod version;
 /// Las vistas de Tareas (Tarjetas, Kanban, Horario) y las chapitas de la
 /// semana (Windows 5dab99a, 25-oct).
@@ -449,6 +460,14 @@ impl Nucleo {
 }
 
 /// La hora de ahora en milisegundos desde 1970, como la de todo el formato.
+/// **Baja al disco lo que aun esperaba** (Windows 0.25.23,
+/// `pindesk_sistema::duradero`): las lineas anadidas que esperaban su
+/// ventana de 300 ms. Al salir de la app.
+#[uniffi::export]
+pub fn bajar_lo_pendiente() {
+    pindesk_sistema::duradero::bajar_lo_pendiente();
+}
+
 pub(crate) fn ahora_ms() -> i64 {
     pindesk_sistema::entorno::ahora_utc_ms()
 }

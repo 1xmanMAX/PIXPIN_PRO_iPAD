@@ -13,6 +13,12 @@
 //! - [`Recorte`]: que cuadrado de una foto entra en el circulo. Al abrirla,
 //!   el del centro; la rueda acerca hacia el raton y arrastrar la lleva, sin
 //!   que el cuadrado se salga nunca de la foto.
+//!
+//! Y lo del **avatar del chat sin foto** (13-dic-2026, como `AvatarDelChat`
+//! de Android, commits 1087293a y 0135d007): [`iniciales_del_chat`] y
+//! [`color_del_chat`]. Es el mismo en la lista, la cabecera, la ficha, el
+//! buscador y el chat vacio; el marcador solo lo lleva «Mensajes guardados»
+//! (su logo de fabrica).
 
 /// Un fondo del circulo: un degradado de arriba (`arriba`) abajo (`abajo`),
 /// en `0xRRGGBB`.
@@ -86,6 +92,36 @@ pub fn fondo_propuesto(codigo: &str) -> usize {
         h = h.wrapping_mul(0x0100_0193);
     }
     h as usize % FONDOS.len()
+}
+
+/// Los siete colores del circulo de un chat sin foto (los de Telegram), en
+/// `0xRRGGBB`.
+pub const COLORES_DEL_CHAT: [u32; 7] = [
+    0xe17076, 0xfaa774, 0xa695e7, 0x7bc862, 0x6ec9cb, 0x65aadd, 0xee7aae,
+];
+
+/// Las letras de un chat sin foto: la inicial de sus dos primeras palabras,
+/// en mayusculas. Un nombre en blanco da «·» (como `inicialDelChat` de
+/// Android), para que el circulo no quede vacio.
+pub fn iniciales_del_chat(nombre: &str) -> String {
+    let letras: String = nombre
+        .split_whitespace()
+        .take(2)
+        .filter_map(|p| p.chars().next())
+        .flat_map(char::to_uppercase)
+        .collect();
+    if letras.is_empty() {
+        "·".into()
+    } else {
+        letras
+    }
+}
+
+/// El color (de [`COLORES_DEL_CHAT`]) de un chat sin foto: la suma de los
+/// bytes de su codigo. El universo pinta cada galaxia con este mismo color.
+pub fn color_del_chat(codigo: &str) -> u32 {
+    let suma: u32 = codigo.bytes().map(u32::from).sum();
+    COLORES_DEL_CHAT[suma as usize % COLORES_DEL_CHAT.len()]
 }
 
 /// En que lugar de la paleta esta un degradado, si es uno de ella.
@@ -350,6 +386,20 @@ impl Recorte {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_avatar_sin_foto_lleva_las_iniciales_y_un_color_fijo_por_chat() {
+        assert_eq!(iniciales_del_chat("obra nave tres"), "ON");
+        assert_eq!(iniciales_del_chat("  ápice  "), "Á");
+        assert_eq!(iniciales_del_chat("Mensajes guardados"), "MG");
+        // En blanco no queda vacio (como `inicialDelChat` de Android).
+        assert_eq!(iniciales_del_chat(""), "·");
+        assert_eq!(iniciales_del_chat("   "), "·");
+        // El color sale del codigo: el mismo siempre, y de la paleta.
+        assert_eq!(color_del_chat("a"), COLORES_DEL_CHAT[97 % 7]);
+        assert_eq!(color_del_chat("P-1"), color_del_chat("P-1"));
+        assert_eq!(color_del_chat(""), COLORES_DEL_CHAT[0]);
+    }
 
     #[test]
     fn la_paleta_tiene_doce_fondos_distintos_y_cada_chat_su_propuesto() {

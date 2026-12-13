@@ -519,18 +519,18 @@ pub fn cerrojo() -> std::sync::MutexGuard<'static, ()> {
 /// Anade un mensaje al cuaderno de una carpeta: **una linea al final**, sin
 /// releer ni reescribir nada. Guardar cuesta lo mismo con diez mensajes que
 /// con diez mil, y un corte a mitad se lleva ese mensaje y no el cuaderno.
+///
+/// **Bajado al disco** (paso 0 del almacen de Android, 13-dic-2026): con
+/// `pindesk_sistema::duradero::anadir`, que agrupa las rafagas (un mensaje
+/// suelto va al disco enseguida; muchos seguidos, un `fsync` cada 300 ms).
 pub fn anadir(carpeta: &std::path::Path, m: &Mensaje) -> std::io::Result<()> {
-    use std::io::Write;
     let _cerrojo = cerrojo();
     std::fs::create_dir_all(carpeta)?;
-    let linea = serde_json::to_string(m).map_err(std::io::Error::other)?;
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(carpeta.join("guardados.jsonl"))?;
+    let mut linea = serde_json::to_string(m).map_err(std::io::Error::other)?;
     // El salto va DESPUES de la linea: si el fichero se corta, lo roto es lo
     // ultimo y lo anterior sigue entero.
-    writeln!(f, "{linea}")?;
+    linea.push('\n');
+    pindesk_sistema::duradero::anadir(&carpeta.join("guardados.jsonl"), linea.as_bytes())?;
     apuntar_en_el_diario(carpeta);
     Ok(())
 }
@@ -566,7 +566,6 @@ pub fn linea_de(m: &Mensaje) -> std::io::Result<String> {
 
 /// Anade varias lineas ya hechas con [`linea_de`], de una sola escritura.
 pub fn anadir_lineas(carpeta: &std::path::Path, lineas: &[String]) -> std::io::Result<()> {
-    use std::io::Write;
     let _cerrojo = cerrojo();
     std::fs::create_dir_all(carpeta)?;
     let mut todo = String::with_capacity(lineas.iter().map(|l| l.len() + 1).sum());
@@ -574,11 +573,7 @@ pub fn anadir_lineas(carpeta: &std::path::Path, lineas: &[String]) -> std::io::R
         todo.push_str(l);
         todo.push('\n');
     }
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(carpeta.join("guardados.jsonl"))?;
-    f.write_all(todo.as_bytes())?;
+    pindesk_sistema::duradero::anadir(&carpeta.join("guardados.jsonl"), todo.as_bytes())?;
     apuntar_en_el_diario(carpeta);
     Ok(())
 }
@@ -662,9 +657,8 @@ pub fn quitar(
         }
     }
     if !quitados.is_empty() {
-        let temporal = fichero.with_extension("jsonl.tmp");
-        std::fs::write(&temporal, salida)?;
-        std::fs::rename(&temporal, &fichero)?;
+        // Entero o nada y bajado al disco (`duradero`).
+        pindesk_sistema::duradero::escribir(&fichero, salida.as_bytes())?;
         apuntar_en_el_diario(carpeta);
     }
     Ok(quitados)
@@ -673,7 +667,6 @@ pub fn quitar(
 /// El cuaderno `texto` con la linea de `m` cambiada por la nueva, escrito en
 /// `fichero`. Quien llama tiene el cerrojo.
 fn reescribir_con_el(fichero: &std::path::Path, texto: &str, m: &Mensaje) -> std::io::Result<bool> {
-    use std::io::Write;
     let nueva = serde_json::to_string(m).map_err(std::io::Error::other)?;
     let suya = |linea: &str| {
         puede_ser_suya(linea, &m.id)
@@ -686,15 +679,14 @@ fn reescribir_con_el(fichero: &std::path::Path, texto: &str, m: &Mensaje) -> std
     // el chat entero en otra cadena —tantos megas como el fichero— para
     // escribirla despues, y el asistente lo reescribe cada dos segundos
     // mientras contesta. Mismos bytes en el fichero.
-    let temporal = fichero.with_extension("jsonl.tmp");
-    let mut w = std::io::BufWriter::with_capacity(1 << 16, std::fs::File::create(&temporal)?);
-    for linea in texto.lines() {
-        w.write_all(if suya(linea) { &nueva } else { linea }.as_bytes())?;
-        w.write_all(b"\n")?;
-    }
-    w.into_inner()
-        .map_err(std::io::IntoInnerError::into_error)?;
-    std::fs::rename(&temporal, fichero)?;
+    // Entero o nada y bajado al disco (`duradero`, paso 0 del almacen).
+    pindesk_sistema::duradero::escribir_con(fichero, |w| {
+        for linea in texto.lines() {
+            w.write_all(if suya(linea) { &nueva } else { linea }.as_bytes())?;
+            w.write_all(b"\n")?;
+        }
+        Ok(())
+    })?;
     if let Some(carpeta) = fichero.parent() {
         apuntar_en_el_diario(carpeta);
     }

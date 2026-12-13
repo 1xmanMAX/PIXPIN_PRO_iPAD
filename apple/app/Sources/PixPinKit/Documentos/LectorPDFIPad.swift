@@ -67,6 +67,8 @@ public struct ColorTinta: Identifiable, Equatable, Sendable {
 final class ModeloLectorIPad: ObservableObject {
     /// `leer`, `lapiz`, `resaltador` o `borrador`.
     @Published var herramienta = "leer"
+    /// Solo el texto, como un libro (Windows 4cfbc29a): en vez de las hojas.
+    @Published var soloTexto = false
     /// La pastilla y el riel a la vista (en el iPhone se van al mover la hoja
     /// y vuelven con un toque, como Android).
     @Published var aLaVista = true
@@ -258,6 +260,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     let modelo = ModeloLectorIPad()
     let voz = VozDocumentoIPad()
     let vistaPDF = PDFViewLectorIPad()
+    /// El modo «solo el texto» (se hace la primera vez que se entra).
+    private(set) lazy var vistaSoloTexto = SoloTextoLectorIPad()
     let miniaturas = PDFThumbnailView()
     private let gesto = GestoTintaIPad(target: nil, action: nil)
     /// Un toque ensena la pastilla (Android).
@@ -313,6 +317,9 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private var vigias: [NSObjectProtocol] = []
     private var suscripciones: Set<AnyCancellable> = []
     private var mirarDisco: Timer?
+    /// La firma del PDF al abrirlo o recargarlo, y la del cambio que se vio.
+    private var selloPdf: AlDiaLector.Sello?
+    private var cambioPdf: AlDiaLector.Sello?
     private var abierto = false
     private var cerrado = false
     /// Adonde va lo anotado (lo dice el nucleo al abrir).
@@ -487,6 +494,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         let i = modelo.pagina
         let auto = vistaPDF.autoScales, escala = vistaPDF.scaleFactor
         hojas = [:]
+        selloPdf = AlDiaLector.sello(url.path)
+        cambioPdf = nil
         vistaPDF.document = nuevo
         pegatinas.montar(en: vistaPDF)
         vistaPDF.autoScales = auto
@@ -497,6 +506,43 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         actualizarGestos()
         avance.palabras = nil
         if let r = ColaAligerar.compartida.resultado[url.path] { avisar(r) }
+    }
+
+    // MARK: Solo el texto (Windows 4cfbc29a)
+
+    /// **El libro**: entrar o salir. Al entrar se piden los parrafos (la
+    /// primera vez) y se empieza por la hoja que se miraba; al salir, el PDF
+    /// va a la hoja de lo que se leia.
+    func alternarSoloTexto() {
+        let v = vistaSoloTexto
+        if modelo.soloTexto {
+            modelo.soloTexto = false
+            if v.cargado, let p = vistaPDF.document?.page(at: v.paginaArriba()) { vistaPDF.go(to: p) }
+            return
+        }
+        guard TiposDeDocumento.clase(de: url) == .pdf, vistaPDF.document != nil else { return }
+        // En el libro no se anota: el lapiz vuelve a leer.
+        if modelo.anotando { elegir("leer") }
+        let desde = modelo.pagina
+        modelo.soloTexto = true
+        if v.cargado {
+            v.pintar(oscuro: ModoNoche.compartido.activo)
+            v.ir(aPagina: desde)
+            return
+        }
+        let ruta = url.path
+        Task {
+            let r = await Task.detached(priority: .userInitiated) { pdfSoloTexto(ruta: ruta) }.value
+            guard self.modelo.soloTexto else { return }
+            if !r.aviso.isEmpty {
+                self.modelo.soloTexto = false
+                self.avisar(Lengua.t(r.aviso))
+                return
+            }
+            v.poner(r.parrafos, oscuro: ModoNoche.compartido.activo)
+            v.layoutIfNeeded()
+            v.ir(aPagina: desde)
+        }
     }
 
     /// **Lo que pide un pedido `abrir`** (`Pedidos/IrEnElLector.swift`): ir
@@ -545,6 +591,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         TonosDeDocumentos.compartidos.poner(tono, a: doc)
         vistaPDF.document = doc
         pegatinas.montar(en: vistaPDF)
+        selloPdf = AlDiaLector.sello(url.path)
+        empezarAMirarElDisco()
         modelo.paginas = doc.pageCount
         ponerMargenes()
         actualizarGestos()
@@ -1264,6 +1312,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// Mira (en la cola de guardar) si la tinta de alguna hoja abierta
     /// cambio en el disco; las que no tienen nada a medias se releen.
     private func mirarElDisco() {
+        mirarElPdf()
         // Las pegatinas que llegan de otro aparato.
         pegatinas.recargar(sinPrisa: true)
         pegatinas.setNeedsDisplay()
@@ -1274,6 +1323,25 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             let cambiadas = alDia.cambiadas(abiertas)
             guard !cambiadas.isEmpty else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.releer(cambiadas) } }
+        }
+    }
+
+    /// **Lo guardado fuera** (Windows 0.25.23, el Mac ef2c9dc2): la firma
+    /// del PDF abierto; si cambia y sigue igual en la mirada siguiente, se
+    /// vuelve a abrir en la misma hoja y al mismo aumento.
+    private func mirarElPdf() {
+        guard TiposDeDocumento.clase(de: url) == .pdf else { return }
+        let ahora = AlDiaLector.sello(url.path)
+        guard let ahora else { return }
+        guard let antes = selloPdf else { selloPdf = ahora; return }
+        guard ahora != antes else { cambioPdf = nil; return }
+        if cambioPdf == ahora {
+            cambioPdf = nil
+            selloPdf = ahora
+            recargar()
+            avisar(Lengua.t("visor-actualizado-fuera"))
+        } else {
+            cambioPdf = ahora
         }
     }
 
@@ -1754,6 +1822,15 @@ private struct CuerpoLectorIPad: View {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             VistaPDFIPad(controlador: c)
                 .ignoresSafeArea(edges: .bottom)
+                // Solo el texto, como un libro: encima de las hojas.
+                .overlay {
+                    if modelo.soloTexto {
+                        VistaSoloTextoIPad(vista: c.vistaSoloTexto)
+                            .ignoresSafeArea(edges: .bottom)
+                            .onAppear { c.vistaSoloTexto.pintar(oscuro: noche.activo) }
+                            .onChange(of: noche.activo) { _, o in c.vistaSoloTexto.pintar(oscuro: o) }
+                    }
+                }
                 // La barrita de marcar, encima de lo elegido (en el iPad).
                 .overlay(alignment: .topLeading) {
                     BarritaMarcarIPad(modelo: marcar)
@@ -2013,6 +2090,9 @@ private struct CuerpoLectorIPad: View {
         }
         Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre… (⇧⌘R)", systemImage: "pencil") }
         if TiposDeDocumento.clase(de: c.url) == .pdf {
+            Button { c.alternarSoloTexto() } label: {
+                Label(Lengua.t("lector-solo-texto"), systemImage: modelo.soloTexto ? "book.fill" : "book")
+            }
             Button { c.aligerar() } label: { Label("Aligerar el PDF", systemImage: "arrow.down.right.and.arrow.up.left.circle") }
         }
     }

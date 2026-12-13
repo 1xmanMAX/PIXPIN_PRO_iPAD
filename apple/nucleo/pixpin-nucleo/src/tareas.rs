@@ -42,6 +42,9 @@ pub(crate) mod frase;
 // Lo que se ve en Tarjetas y Kanban: buscar, agrupar y el color de cada
 // lista, como Windows.
 pub mod tablero;
+// Los grupos de un solo uso y los archivados (Windows b8d50fb9, Android
+// 0.280-0.284).
+pub mod grupos;
 
 use pindesk_proyecto::almacen::{self, Indice};
 use pindesk_proyecto::cuaderno::{self, Clase, Mensaje, Sello};

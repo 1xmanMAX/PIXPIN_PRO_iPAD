@@ -263,6 +263,10 @@ public final class HacerPedidos {
         case "conservar_captura": await conservar(p)
         case "borrar_captura": await borrarCaptura(p)
         case "copiar_imagen": copiarImagen(p)
+        case "copiar_texto":
+            // «copia el último mensaje» del agente (Windows `la_app/chats.rs`).
+            guard let t = p.texto("texto"), !t.isEmpty else { return }
+            UIPasteboard.general.string = t
         case "reproducir":
             // El reproductor flotante (un pin de audio con su fila), como
             // Windows: no abre el visor. Un video, a su visor.

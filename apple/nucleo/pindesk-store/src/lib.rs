@@ -20,11 +20,13 @@ pub mod lo_copiado;
 pub mod menu_del_icono;
 pub mod regiones;
 pub mod rutas;
+pub mod textos_formato;
+pub mod textos_formulas;
 
 pub use ajustes::{
-    Ajustes, Asistente, Atajos, Capturas, ColorTema, ErrorAjustes, EsquinaPila, EstiloColor,
-    FormatoColor, ModoDeIdiomas, ModoNoche, MotorDeVoz, PreferenciaIdioma, Rendimiento, Sincro,
-    Suavizado, Tinta, Voz, cargar, guardar,
+    Ajustes, Asistente, Atajos, Capturas, ColorTema, ErrorAjustes, EstiloColor, FormatoColor,
+    ModoDeIdiomas, ModoNoche, MotorDeVoz, PreferenciaIdioma, Rendimiento, Sincro, Suavizado, Tinta,
+    VistaPrincipal, Voz, cargar, guardar,
 };
 pub use comandos::{CATALOGO, Comando, Descriptor, Enlaces};
 pub use idioma::{Catalogo, Idioma, resolver_idioma};

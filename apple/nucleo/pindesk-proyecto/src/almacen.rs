@@ -282,16 +282,11 @@ impl Indice {
         Indice::leer_si_esta(raiz).unwrap_or_default()
     }
 
-    /// Temporal y renombrado, como el resto del almacen: un corte a mitad no
-    /// deja la lista a medias.
+    /// Temporal bajado y renombrado (`pindesk_sistema::duradero`): ni un
+    /// corte ni un apagon a mitad dejan la lista a medias.
     pub fn guardar(&self, raiz: &Path) -> std::io::Result<()> {
-        let fichero = ruta(raiz);
-        let carpeta = fichero.parent().unwrap_or(raiz);
-        std::fs::create_dir_all(carpeta)?;
-        let tmp = carpeta.join("indice.json.tmp");
         let texto = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(&tmp, texto)?;
-        std::fs::rename(&tmp, &fichero)
+        pindesk_sistema::duradero::escribir(&ruta(raiz), texto.as_bytes())
     }
 
     /// Las fichas en el orden de la lista: lo ultimo tocado arriba, y a

@@ -1743,6 +1743,37 @@ impl Nucleo {
         Ok(crate::MensajeChat::from(m))
     }
 
+    /// **Un cuaderno con el papel elegido** (Windows de727cc9, Android
+    /// `ElegirLienzoOCuaderno`): la pauta (`pautas_de_hoja`), el tamano
+    /// («a4», «a5», «carta»), de pie o tumbada y el color `0xRRGGBB` del
+    /// papel (`None`, el de fabrica).
+    pub fn crear_cuaderno_con_papel(
+        &self,
+        chat: String,
+        pauta: String,
+        tamano: String,
+        horizontal: bool,
+        color: Option<u32>,
+    ) -> Result<crate::MensajeChat, ErrorNucleo> {
+        use pindesk_motor2d::cuaderno as c;
+        use pindesk_motor2d::elemento::TamanoPapel;
+        let papel = c::PapelDelCuaderno {
+            tipo: pindesk_motor2d::pautas_de_hoja::TipoPauta::de_clave(&pauta).unwrap_or(c::PapelDelCuaderno::default().tipo),
+            tamano: match tamano.as_str() {
+                "a5" => TamanoPapel::A5,
+                "carta" => TamanoPapel::Carta,
+                _ => TamanoPapel::A4,
+            },
+            horizontal,
+            color: color.map(c::color_rgb),
+        };
+        let m = self.crear_lienzo_con(chat.clone(), None, |_| {})?;
+        let dibujo = m.referencia.clone().unwrap_or_default();
+        let ruta = pindesk_proyecto::almacen::lienzo(self.ruta(), &chat, &dibujo);
+        escribir_seguro(&ruta, &excalidraw::escribir(&c::cuaderno_nuevo_con(&papel)))?;
+        Ok(crate::MensajeChat::from(m))
+    }
+
     /// **Un lienzo nuevo en un chat con `json` dentro** (un `.excalidraw`
     /// entero, el que dibuja el asistente): un mensaje `DIBUJO` con su
     /// `lienzos/<codigo>.excalidraw`, lo mismo que [`Nucleo::crear_lienzo`],
@@ -1867,4 +1898,27 @@ fn medidas_de(e: &pindesk_motor2d::Elemento) -> (f32, Option<f32>) {
         _ => None,
     };
     (e.grosor, letra)
+}
+
+#[cfg(test)]
+mod pruebas_papel_del_cuaderno {
+    use crate::Nucleo;
+
+    #[test]
+    fn el_cuaderno_nace_con_el_papel_elegido() {
+        let raiz = std::env::temp_dir().join(format!("pixpin-papel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        std::fs::create_dir_all(&raiz).unwrap();
+        let n = Nucleo::abrir(raiz.to_string_lossy().into_owned(), "Mac de prueba".into()).unwrap();
+        let chat = n.crear_chat("Apuntes".into()).unwrap().id;
+        let m = n
+            .crear_cuaderno_con_papel(chat.clone(), "rayas".into(), "a5".into(), true, Some(0xFDF6E3))
+            .unwrap();
+        let ruta = pindesk_proyecto::almacen::lienzo(&raiz, &chat, m.referencia.as_deref().unwrap());
+        let texto = std::fs::read_to_string(ruta).unwrap();
+        assert!(texto.contains("cuaderno"), "{texto}");
+        assert!(texto.to_lowercase().contains("fdf6e3"), "el color del papel: {texto}");
+        assert!(texto.contains("horizontal"), "tumbada: {texto}");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
 }

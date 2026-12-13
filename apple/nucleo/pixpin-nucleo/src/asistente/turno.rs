@@ -1503,6 +1503,44 @@ impl EjecutorDelMac {
             }
         };
         let ahora = Momento::de_ms_locales(crate::ahora_ms() + self.desfase_ms);
+        // «nota_en_chat» (Windows `la_app/chats.rs`, a6992fea): lo que
+        // guarda el agente, como una nota en un chat.
+        if a.herramienta == pindesk_ia::la_app::NOTA_EN_CHAT
+            && let Some(n) = &self.nucleo
+        {
+            let fuente = FuenteDelMac { nucleo: n.clone(), desfase_ms: self.desfase_ms, ahora };
+            let raiz = n.ruta().to_path_buf();
+            let textos = crate::textos::textos_de_la_app(raiz.to_string_lossy().into_owned(), String::new());
+            let pregunta = |chat: &str| {
+                textos.con_argumentos(
+                    "agente-preg-mandar-compartido".into(),
+                    std::iter::once(("chat".to_string(), chat.to_string())).collect(),
+                )
+            };
+            let abierto = self.chat.as_ref().map(|c| c.chat.clone());
+            return super::nota_en_chat::hacer(&a.pedido, &raiz, &fuente, abierto.as_deref(), &pregunta, &confirmar, &mut mandar);
+        }
+        // Las demas de los chats (crear, renombrar, borrar, reenviar, mover,
+        // fijar, copiar y borrar mensajes), como Windows `la_app/chats.rs`.
+        if super::chats_del_agente::es_suya(a.herramienta)
+            && let Some(n) = &self.nucleo
+        {
+            let fuente = FuenteDelMac { nucleo: n.clone(), desfase_ms: self.desfase_ms, ahora };
+            let textos = crate::textos::textos_de_la_app(n.ruta().to_string_lossy().into_owned(), String::new());
+            let texto = |k: &str, args: &[(&str, String)]| {
+                textos.con_argumentos(k.into(), args.iter().map(|(a, b)| (a.to_string(), b.clone())).collect())
+            };
+            let abierto = self.chat.as_ref().map(|c| c.chat.clone());
+            let mut cx = super::chats_del_agente::Contexto {
+                nucleo: n,
+                fuente: &fuente,
+                abierto: abierto.as_deref(),
+                texto: &texto,
+                confirmar: &confirmar,
+                mandar: &mut mandar,
+            };
+            return super::chats_del_agente::hacer(a.herramienta, &a.pedido, &mut cx);
+        }
         match &self.nucleo {
             Some(n) => {
                 let fuente = FuenteDelMac {

@@ -377,8 +377,10 @@ pub enum Pedido {
     SacarArchivo,
     /// Arrastrando la fila `k` de la bandeja: sacarla.
     SacarFila(usize),
-    /// Un clic en la fila `k`: abrirla.
-    AbrirFila(usize),
+    /// Un clic en la fila `k`: el visor decide (13-dic-2026: copiarla, o
+    /// elegirla con Ctrl o Mayus, y con el segundo clic abrirla como pin;
+    /// `crate::lista_de_la_bandeja::Seleccion`).
+    ClicFila(usize),
     /// Abrir la bandeja aparte.
     Aparte,
     /// El marco `i` arrastrado y soltado en la seccion de la bandeja:
@@ -589,7 +591,7 @@ impl Panel {
                 self.plegada = false;
                 Pedido::Desplegar
             }
-            Zona::Fila(k) if encima == Some(Zona::Fila(k)) => Pedido::AbrirFila(k),
+            Zona::Fila(k) if encima == Some(Zona::Fila(k)) => Pedido::ClicFila(k),
             Zona::Aparte if encima == Some(Zona::Aparte) => Pedido::Aparte,
             _ => Pedido::Nada,
         }
@@ -1065,7 +1067,7 @@ mod pruebas {
         let f = g.filas[2];
         let q = (f.x + 10.0, f.y + 10.0);
         assert!(p.pulsar(V, 1.0, &pr, q));
-        assert_eq!(p.soltar(V, 1.0, &pr, q), Pedido::AbrirFila(2));
+        assert_eq!(p.soltar(V, 1.0, &pr, q), Pedido::ClicFila(2));
         // Arrastrada, sale en cuanto pasa el umbral (sin salir de la
         // ventana).
         assert!(p.pulsar(V, 1.0, &pr, q));

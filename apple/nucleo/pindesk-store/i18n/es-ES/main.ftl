@@ -654,6 +654,10 @@ office-abriendo = Abriendo con la vista previa de Office…
 office-tarda = Office está tardando en abrirlo (tiene que arrancar). Puedes esperar, o elegir con qué abrirlo con «Abrir con…» (el botón ↗ de la barra).
 office-fallo = Office no pudo mostrar la vista previa de este archivo. Ábrelo con otra app con «Abrir con…» (el botón ↗ de la barra).
 office-internet = Este archivo viene de internet y, por seguridad, Windows no deja verlo en vista previa. Ábrelo con otra app con «Abrir con…» (el botón ↗ de la barra), o desbloquéalo en sus Propiedades.
+antiguo-con-clave = Este documento está protegido con contraseña y no se puede abrir aquí
+antiguo-danado = El archivo está dañado o no es un documento válido
+antiguo-version = Esta versión del formato es demasiado antigua y no se puede leer
+antiguo-grande = El documento es demasiado grande para abrirlo aquí
 visor-titulo =Visor de PinDesk
 visor-tamano = Tamaño de la letra
 visor-quitar-marcadores = Quitar los marcadores
@@ -738,6 +742,7 @@ chat-editar-en = Editar en { $app }
 chat-editar-fuera = Editar en otra aplicación
 chat-editado = Editado · { $cuando }
 chat-editado-actualizado = Actualizado desde { $app }
+visor-actualizado-fuera = Actualizado con lo guardado fuera
 chat-editar-fuera-no-se-puede = Este archivo no se puede editar fuera: ya no está en este equipo o su formato no se puede guardar de vuelta.
 chat-editar-fuera-sin-app = Windows no tiene ninguna aplicación para editar «{ $nombre }». Puedes elegir una con «Abrir con…».
 lector-pasando-a-texto = Pasando el PDF a texto…
@@ -2101,11 +2106,20 @@ ajustes2-abrir = Abrir
 ajustes2-caducidad = Días hasta borrar
 ajustes2-ayuda-caducidad = Luego van a la papelera de Windows, salvo las conservadas.
 ajustes2-apilar = Apilar en la esquina
+ajustes2-agrupar-bandeja = Agrupar capturas
 ajustes2-ayuda-apilar = Cada captura deja un recuadro; un Ctrl+V las pega todas.
+ajustes2-ayuda-agrupar-bandeja = Varias capturas seguidas, o con «Agrupar» armado, van juntas en un solo elemento de la bandeja; un Ctrl+V las pega todas.
 ajustes2-esquina = Esquina del recuadro
 ajustes2-ayuda-esquina = En el monitor donde se hizo la captura.
 ajustes2-icono = Tiempo a la vista
+ajustes2-destello = Destello de la captura
 ajustes2-ayuda-icono = Lo que se queda el recuadro sin armar después de la última captura.
+ajustes2-ayuda-destello = Lo que la pestaña enseña la última captura; otra captura en ese tiempo se suma a la tanda.
+ajustes2-ayuda-guardar-copiado = Todo lo que copias (archivos, imágenes y textos) entra en la bandeja. Lo que los gestores de contraseñas piden no guardar nunca entra.
+ajustes2-guardar-copiado = Guardar lo que copio
+ajustes2-ayuda-pestana-bandeja = Una pestaña semitransparente en el borde derecho, en todo Windows: clic para ver la bandeja, suelta cosas encima para guardarlas. Se esconde con algo a pantalla completa.
+ajustes2-pestana-bandeja = Pestaña en el borde de la pantalla
+ajustes2-g-bandeja = Bandeja temporal y capturas agrupadas
 ajustes2-ayuda-ignorado = Con este en primer plano, los atajos de PinDesk no hacen nada.
 ajustes2-anadir-programa = Añadir un programa
 ajustes2-ayuda-anadir-programa = Escribe el nombre del ejecutable y pulsa Intro.
@@ -5459,6 +5473,8 @@ tomar-tipo-dibujo = Dibujo
 tomar-tipo-mezcla = Selección
 tomar-icono-titulo = Icono de «Tomar»
 tomar-icono-desc = También se cambia con clic derecho en el botón Tomar.
+tomar-boton-mostrar = Mostrar el botón «Tomar»
+tomar-boton-mostrar-desc = En el riel del lector de PDF y de Office. Apagado, se quita para ver el documento más despejado.
 tomar-icono-ladron = Ladrón con cizalla
 tomar-icono-cirujano = Cirujano con bisturí
 tomar-icono-estudiante = Estudiante con libro y tijeras
@@ -5870,8 +5886,10 @@ btemp-titulo-n = Bandeja · { $n }
 btemp-historial = Historial · { $n }
 btemp-este-archivo = Este archivo · arrástralo
 btemp-pista = Suelta aquí para guardar · arrastra para sacar
+btemp-pista-clic = Clic: copiar · doble clic: pin · suelta aquí para guardar
 btemp-pista-archivo = Arrastra el archivo original a otra app
 btemp-pista-fila = Arrastra a otra app · clic para abrir
+btemp-pista-fila-clic = Clic: copiar · doble clic: pin · arrastra a otra app
 btemp-vacia = Suelta aquí archivos, imágenes o textos: se guardan solos
 btemp-vacia-ficheros = Suelta aquí archivos para guardarlos
 btemp-abrir-aparte = Abrir la bandeja aparte
@@ -5913,3 +5931,469 @@ btemp-nombre-texto = Texto { $cuando }
 
 # Devuelta: el iPad aun la usa (Mac 7a8fe903 la quito).
 replanteo-como-tabla = Ver como tabla
+btemp-suelta-aqui = Suéltalo aquí
+btemp-sin-agrupar-menu = Dejar de agrupar capturas
+btemp-agrupar-menu = Agrupar capturas
+btemp-agrupar-apagado = Agrupar capturas está apagado en Ajustes
+btemp-sin-agrupar = Ya no se agrupan las capturas
+btemp-agrupando = Agrupando: cada captura se suma a la tanda
+btemp-limpiar = Limpiar
+btemp-agrupar = Agrupar
+btemp-seleccionar = Seleccionar
+btemp-listo = Listo
+btemp-quitar-corto = Quitar
+btemp-quitadas-n = Quitados: { $n }
+btemp-copiadas-n = Copiados: { $n }
+btemp-quitar-n = Quitar { $n } de la bandeja
+btemp-copiar-n = Copiar ({ $n })
+btemp-plegar-grupo = Plegar el grupo
+btemp-desplegar-grupo = Ver las capturas sueltas
+btemp-tanda-n = Capturas agrupadas · { $n }
+btemp-grupo-n = { $n } capturas
+btemp-origen-copiado = Copiado
+btemp-abierto-pin = Abierto como pin
+btemp-sin-vista = Sin vista previa · doble clic abre el documento
+btemp-abrir-documento = Abrir el documento
+btemp-marcos-vacia = Los marcos que pongas en los visores salen aquí, por documento
+btemp-abrir-pin = Abrir como pin
+
+## Colecciones: mensajes de las formulas (PT4, §7.4; Android de139b00, `strings_col_formulas.xml`).
+## Los datos van en $d1, $d2… (en Android, %1$s…). Los nombres de las funciones, en espanol en todos los idiomas.
+col-formula-falta-parentesis = Falta cerrar el paréntesis abierto en la posición { $d1 }.
+col-formula-falta-corchete = Falta cerrar el corchete abierto en la posición { $d1 }.
+col-formula-falta-comillas = Faltan las comillas de cierre del texto que empieza en la posición { $d1 }.
+col-formula-no-se-esperaba = No se esperaba "{ $d1 }" aquí.
+col-formula-falta-dato = Falta un dato después de "{ $d1 }".
+col-formula-coma = No se esperaba "," aquí. En este idioma los datos se separan con ";".
+col-formula-identificador = "{ $d1 }" no es una función ni un valor. Para usar una propiedad, escribe [{ $d1 }].
+col-formula-prop = No hay ninguna propiedad llamada "{ $d1 }".
+col-formula-prop-sugerencia = No hay ninguna propiedad llamada "{ $d1 }". ¿Querías decir "{ $d2 }"?
+col-formula-prop-comillas = El nombre de la propiedad va entre comillas, por ejemplo prop("Hojas").
+col-formula-prop-con-error = La fórmula de "{ $d1 }" tiene un error.
+col-formula-func = No conozco la función "{ $d1 }".
+col-formula-func-sugerencia = No conozco la función "{ $d1 }". ¿Querías decir "{ $d2 }"?
+col-formula-args = "{ $d1 }" necesita { $d2 } datos: { $d3 }.
+col-formula-args-uno = "{ $d1 }" necesita 1 dato: { $d2 }.
+col-formula-args-ninguno = "{ $d1 }" no lleva datos: se escribe { $d1 }().
+col-formula-args-entre = "{ $d1 }" necesita entre { $d2 } y { $d3 } datos: { $d4 }.
+col-formula-args-al-menos = "{ $d1 }" necesita al menos { $d2 } datos: { $d3 }.
+col-formula-args-al-menos-uno = "{ $d1 }" necesita al menos 1 dato: { $d2 }.
+col-formula-tipo-operar = No se puede { $d1 } { $d2 } y { $d3 }.
+col-formula-tipo-operar-numero = No se puede { $d1 } { $d2 } y { $d3 }. Usa numero({ $d4 }).
+col-formula-tipo-dato = "{ $d1 }" necesita { $d2 } en el dato { $d3 }, no { $d4 }.
+col-formula-tipo-logico = "{ $d1 }" necesita un valor sí/no, no { $d2 }.
+col-formula-tipo-signo = No se puede cambiar de signo { $d1 }.
+col-formula-op-sumar = sumar
+col-formula-op-restar = restar
+col-formula-op-multiplicar = multiplicar
+col-formula-op-dividir = dividir
+col-formula-op-operar = operar con
+col-formula-op-unir = unir
+col-formula-op-comparar = comparar
+col-formula-t-numero = un número
+col-formula-t-texto = un texto
+col-formula-t-logico = un valor sí/no
+col-formula-t-fecha = una fecha
+col-formula-t-lista = una lista
+col-formula-t-filas = una relación
+col-formula-t-vacio = un valor vacío
+col-formula-con-fragmento = { $d1 } ({ $d2 })
+col-formula-div0 = División entre cero.
+col-formula-ciclo = Esta fórmula depende de sí misma a través de { $d1 }.
+col-formula-ciclo-otra = "{ $d1 }" depende de sí misma a través de { $d2 }.
+col-formula-profunda = La fórmula es demasiado larga o anidada (máximo 12 niveles).
+col-formula-rel = "{ $d1 }" no es una relación; { $d2 }() necesita una relación.
+col-formula-resumen-cadena = Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra colección.
+col-formula-tiempo = La fórmula tarda demasiado.
+col-formula-valor = "{ $d1 }" no puede calcular con { $d2 }.
+col-formula-no-es-numero = "{ $d1 }" no es un número.
+col-formula-grande = El número es demasiado grande.
+col-formula-interno = No se ha podido calcular la fórmula.
+col-formula-d-numero = número
+col-formula-d-texto = texto
+col-formula-d-fecha = fecha
+col-formula-d-condicion = condición
+col-formula-d-si-se-cumple = si se cumple
+col-formula-d-si-no = si no
+col-formula-d-valor = valor
+col-formula-d-alternativa = si está vacío
+col-formula-d-lista = lista
+col-formula-d-relacion = relación
+col-formula-d-propiedad = "Propiedad"
+col-formula-d-separador = separador
+col-formula-d-decimales = decimales
+col-formula-d-exponente = exponente
+col-formula-d-divisor = divisor
+col-formula-d-buscado = lo que buscas
+col-formula-d-reemplazo = por qué cambiarlo
+col-formula-d-cantidad = cantidad
+col-formula-d-posicion = desde
+col-formula-d-formato = formato
+col-formula-d-anio = año
+col-formula-d-mes = mes
+col-formula-d-dia = día
+col-formula-d-dias = días
+col-formula-d-meses = meses
+col-formula-d-indice = número de opción
+col-formula-d-opcion = opción
+col-formula-d-caso = caso
+col-formula-d-resultado = resultado
+col-formula-d-otro = si no coincide
+col-formula-d-relleno = carácter de relleno
+col-formula-d-largo = largo
+col-formula-d-id = id
+
+## Colecciones PT5: armazon de interfaz (de strings_colecciones.xml de Android).
+col-accion-abrir = Abrir
+col-accion-deseleccionar = Quitar de la selección
+col-accion-seleccionar = Seleccionar
+col-agrupar-con-sub = { $d1 } › subgrupos por { $d2 }
+col-ajustar-texto = Ajustar texto
+col-ajustar-texto-valor = ajustar texto: { $d1 }
+col-ajuste-vista-principal = Vista principal
+col-ajuste-vista-principal-desc = Con qué empieza PinDesk: la conversación de siempre (Chat) o Mesa, con tus páginas y colecciones. No cambia ningún dato.
+col-alguna = Alguna
+col-anadir-opcion = Añadir opción
+col-anadir-opcion-a = Añadir a { $d1 }
+col-anadir-orden = Ordenar por
+col-aplicar = Aplicar
+col-asc = A → Z
+col-ayuda-operadores = Para el tipo { $d1 } puedes elegir
+col-bajar = Bajar
+col-bajar-nombre = Bajar { $d1 }
+col-borrar-nombre = Borrar { $d1 }
+col-buscar = Buscar en la colección
+col-buscar-en = Buscar en { $d1 }
+col-calc-contar = Contar
+col-calc-contar-vacias = Vacías
+col-calc-contar-valores = Con valor
+col-calc-distintos = Distintos
+col-calc-marcadas = Marcadas
+col-calc-mas-tardia = Más tardía
+col-calc-mas-temprana = Más temprana
+col-calc-max = Máximo
+col-calc-media = Media
+col-calc-mediana = Mediana
+col-calc-min = Mínimo
+col-calc-ninguno = Ninguno
+col-calc-pct-hecho = Hechas (%)
+col-calc-pct-marcadas = Marcadas (%)
+col-calc-pct-no-vacias = Con valor (%)
+col-calc-pct-vacias = Vacías (%)
+col-calc-rango = Rango
+col-calc-suma = Suma
+col-calc-tamano-total = Tamaño total
+col-campo-cuantos = Cuántos
+col-campo-desde = Desde
+col-campo-hasta = Hasta
+col-campo-operador = Operador: { $d1 }
+col-campo-propiedad = Propiedad: { $d1 }
+col-campo-valor = Valor: { $d1 }
+col-cancelar-seleccion = Cancelar la selección
+col-cerrar-busqueda = Cerrar la búsqueda
+col-coleccion = Colección
+col-coleccion-nueva = Colección nueva
+col-coleccion-nueva-nombre = Colección sin título
+col-colecciones = Colecciones
+col-color = Color
+col-color-ambar = Ámbar
+col-color-azul = Azul
+col-color-cian = Cian
+col-color-gris = Gris
+col-color-rojo = Rojo
+col-color-rosa = Rosa
+col-color-verde = Verde
+col-color-violeta = Violeta
+col-columnas-segun = Columnas del tablero según
+col-columnas-segun-valor = columnas según { $d1 }
+col-como-mostrarla = Cómo mostrarla
+col-condicion = Condición
+col-conversion-a-calculado = Si cambias a { $d1 }, los valores guardados no se borran: se conservan en «{ $d2 }». Puedes deshacerlo.
+col-conversion-cancelada = Hay más de 500 valores distintos: no se pueden convertir en opciones.
+col-conversion-parcial = Si cambias a { $d1 } se convierten { $d2 } valores; { $d3 } no se pueden convertir y se guardan en «{ $d4 }». Puedes deshacerlo.
+col-convertir-en-grupo = Convertir en grupo
+col-crear-vista = Crear vista
+col-de-estas = de estas
+col-desc = Z → A
+col-desplegado = Desplegado
+col-despues = { $d1 }, después { $d2 }
+col-editar-en-lote = Editar en lote
+col-editar-propiedad = Editar propiedad
+col-eje-segun = Eje del gráfico según
+col-eje-valor = eje: { $d1 }
+col-elegir = Elegir
+col-elegir-todas = Elegir todas
+col-empezar-con = Empezar con
+col-en-blanco = En blanco
+col-enlace = Enlace
+col-enlace-copiado = Enlace copiado
+col-error-demasiadas-opciones = Demasiados valores distintos para convertirlos en opciones (más de 500).
+col-error-formato-futuro = Esta colección es de una versión más nueva de PinDesk: actualiza la app para editarla.
+col-error-generico = No se pudo hacer el cambio.
+col-error-sin-permiso = Solo puedes ver esta colección: quien la compartió no te dio permiso para editarla.
+col-error-ultima-vista = Una colección siempre tiene al menos una vista: la última no se puede borrar.
+col-error-valor = Ese valor no vale para esta propiedad.
+col-esta-pagina = esta página
+col-falta-fecha = Añade una propiedad de fecha
+col-falta-seleccion = Añade una propiedad de selección o estado
+col-fecha-con-hora = Con hora
+col-fecha-rango = Con fecha de fin (rango)
+col-fecha-segun = Según la fecha de
+col-filtro-avanzado = Filtro avanzado creado en otro aparato: aquí solo se puede ver.
+col-filtro-de = Filtro de «{ $d1 }»
+col-filtro-sin-propiedad = Filtro sin propiedad
+col-filtro-y-grupo = { $d1 } · y un grupo «{ $d2 }»
+col-filtro-y-mas = { $d1 } · y { $d2 } más
+col-filtros-de = Filtros de «{ $d1 }»
+col-fmt-antes = (antes) { $d1 }
+col-fmt-fila-no-disponible = Fila no disponible
+col-fmt-no = No
+col-fmt-opcion-borrada = (opción borrada)
+col-fmt-otros = Otros ({ $d1 })
+col-fmt-semana-del = Semana del { $d1 }
+col-fmt-si = Sí
+col-fmt-sin-titulo = Sin título
+col-fmt-vacio = Vacío
+col-formato = Formato
+col-grupo = Grupo
+col-grupo-a11y = Grupo, { $d1 } de estas, { $d2 }
+col-grupo-con-n = { $d1 } · { $d2 }
+col-grupo-en-curso = En curso
+col-grupo-hecho = Hecho
+col-grupo-por-hacer = Por hacer
+col-hecho-convertida = Tipo cambiado
+col-hecho-vista-borrada = Vista borrada
+col-marcar-todas = Marcar en todas
+col-mesa = Mesa
+col-mesa-arbol = Páginas y colecciones
+col-mesa-buscar = Buscar en Mesa
+col-mesa-inicio = Inicio
+col-mesa-nada = Ninguna colección con ese nombre.
+col-mesa-paginas = Páginas
+col-mesa-seguir = Seguir donde lo dejaste
+col-mesa-vacia = Todavía no hay colecciones. Crea una para ordenar planos, pendientes o entregas en filas con columnas.
+col-mostrar = Mostrar
+col-mostrar-en-vista = Mostrar { $d1 } en esta vista
+col-mostrar-las-filas = Mostrar las filas que cumplen
+col-mover-a-grupo = Mover a { $d1 }
+col-multilinea = Varias líneas
+col-nada-buscado = Nada con «{ $d1 }» en esta vista.
+col-ninguna-cumple = Ninguna fila cumple el filtro de esta vista.
+col-no-disponible = Colección no disponible (sin acceso o borrada).
+col-nombre = Nombre
+col-nueva = Nueva
+col-nueva-fila = Nueva fila
+col-num-decimal = Decimal
+col-num-entero = Entero
+col-num-moneda = Moneda
+col-num-porcentaje = Porcentaje
+col-num-unidad = Con unidad
+col-o = O
+col-ocultar = Ocultar
+col-ocultar-en-vista = Ocultar { $d1 } en esta vista
+col-ocultar-vacios = Ocultar grupos vacíos
+col-op-alguna-de = es alguna de
+col-op-antes = antes de
+col-op-contiene = contiene
+col-op-despues = después de
+col-op-distinto = distinto de
+col-op-empieza = empieza por
+col-op-en-o-antes = en o antes de
+col-op-en-o-despues = en o después de
+col-op-entre = entre
+col-op-es = es
+col-op-grupo-es = grupo es
+col-op-igual = igual a
+col-op-marcada = está marcada
+col-op-mayor = mayor que
+col-op-mayor-igual = mayor o igual que
+col-op-menor = menor que
+col-op-menor-igual = menor o igual que
+col-op-ninguna-de = no es ninguna de
+col-op-no-contiene = no contiene
+col-op-no-es = no es
+col-op-no-marcada = no está marcada
+col-op-no-vacio = no está vacía
+col-op-relativa = en el periodo
+col-op-soy-yo = soy yo
+col-op-termina = termina en
+col-op-todas-de = tiene todas
+col-op-vacio = está vacía
+col-opcion-nueva = Opción nueva
+col-opciones = Opciones
+col-opciones-condicion = Opciones de la condición
+col-opciones-de = Opciones de { $d1 }
+col-opciones-grupo = Opciones del grupo
+col-opciones-por-grupo = Opciones por grupo
+col-opciones-tras-convertir = Opciones que creará la conversión
+col-orden-asc = { $d1 } A→Z
+col-orden-desc = { $d1 } Z→A
+col-plegado = Plegado
+col-plegar-desplegar = Plegar o desplegar { $d1 }
+col-por-fecha-valor = por { $d1 }
+col-prefijo = Prefijo
+col-prop-nombre = Nombre
+col-propiedad = Propiedad
+col-propiedad-nueva = Propiedad nueva
+col-quitar = Quitar
+col-quitar-filtros = Quitar filtros
+col-quitar-nombre = Quitar { $d1 }
+col-quitar-subgrupos = Quitar los subgrupos
+col-recuento = { $d1 } de { $d2 } filas
+col-rel-ayer = ayer
+col-rel-esta-semana = esta semana
+col-rel-este-anio = este año
+col-rel-este-mes = este mes
+col-rel-hoy = hoy
+col-rel-manana = mañana
+col-rel-mes-pasado = el mes pasado
+col-rel-mes-que-viene = el mes que viene
+col-rel-proximas-semanas = las próximas { $d1 } semanas
+col-rel-proximos-dias = los próximos { $d1 } días
+col-rel-semana-pasada = la semana pasada
+col-rel-semana-que-viene = la semana que viene
+col-rel-ultimas-semanas = las últimas { $d1 } semanas
+col-rel-ultimos-dias = los últimos { $d1 } días
+col-renombrar = Renombrar
+col-reordenar = Reordenar
+col-seleccionar = Seleccionar filas
+col-sin-agrupar = Sin agrupar
+col-sin-filtro = Sin filtro
+col-sin-nombre = Colección sin nombre
+col-sin-orden = Sin orden
+col-solo-en-vista = Solo en la vista «{ $d1 }» · en directo
+col-solo-lectura = Solo lectura: quien compartió esta colección no te dio permiso para editarla.
+col-subagrupar = Subgrupos por
+col-subir = Subir
+col-subir-nombre = Subir { $d1 }
+col-tipo = Tipo
+col-tipo-archivos = Archivos
+col-tipo-casilla = Casilla
+col-tipo-correo = Correo
+col-tipo-creado = Creado
+col-tipo-creado-por = Creado por
+col-tipo-editado = Editado
+col-tipo-editado-por = Editado por
+col-tipo-estado = Estado
+col-tipo-fecha = Fecha
+col-tipo-formula = Fórmula
+col-tipo-id = ID
+col-tipo-multi = Varias
+col-tipo-numero = Número
+col-tipo-persona = Persona
+col-tipo-relacion = Relación
+col-tipo-resumen = Resumen
+col-tipo-seleccion = Selección
+col-tipo-telefono = Teléfono
+col-tipo-texto = Texto
+col-tipo-titulo = Título
+col-tipo-url = URL
+col-tipos-mas = { $d1 } tipos más: URL, correo, teléfono, ID…
+col-titulo-no-cambia = El título de una colección siempre es de tipo texto.
+col-todas = Todas
+col-vacia = Todavía no hay filas.
+col-vaciar = Vaciar
+col-varias-filas = Varias filas
+col-varias-personas = Varias personas
+col-ver = Ver
+col-ver-agrupar = Agrupar
+col-ver-calculos = Cálculos al pie
+col-ver-diseno = Diseño
+col-ver-filtro = Filtro
+col-ver-ordenar = Ordenar
+col-ver-propiedades = Propiedades
+col-ver-renombrar = Renombrar la vista
+col-ver-reordenar = Reordenar las vistas
+col-visibles = Visibles
+col-vista-calendario = Calendario
+col-vista-calendario-desc = Por fecha
+col-vista-copia = { $d1 } (copia)
+col-vista-cronograma = Línea de tiempo
+col-vista-cronograma-desc = Inicio y fin
+col-vista-galeria = Galería
+col-vista-galeria-desc = Tarjetas con portada
+col-vista-grafico = Gráfico
+col-vista-grafico-desc = Barras o anillo
+col-vista-lista = Lista
+col-vista-lista-desc = Lo esencial
+col-vista-nueva = Vista nueva
+col-vista-nueva-nombre = Vista nueva
+col-vista-tabla = Tabla
+col-vista-tabla-desc = Filas y columnas
+col-vista-tablero = Tablero
+col-vista-tablero-desc = Columnas por grupo
+col-vista-todos = Todos
+col-y = Y
+col-conversion-conserva = { $d2 ->
+    [one] Si cambias a { $d1 } se conserva el valor ({ $d2 }). Puedes deshacerlo.
+    [many] Si cambias a { $d1 } se conservan los { $d2 } valores. Puedes deshacerlo.
+   *[other] Si cambias a { $d1 } se conservan los { $d2 } valores. Puedes deshacerlo.
+}
+col-fmt-archivos = { $d1 ->
+    [one] { $d1 } archivo
+    [many] { $d1 } archivos
+   *[other] { $d1 } archivos
+}
+col-fmt-dentro-de-dias = { $d1 ->
+    [one] dentro de { $d1 } día
+    [many] dentro de { $d1 } días
+   *[other] dentro de { $d1 } días
+}
+col-fmt-hace-dias = { $d1 ->
+    [one] hace { $d1 } día
+    [many] hace { $d1 } días
+   *[other] hace { $d1 } días
+}
+col-hecho-borradas = { $d1 ->
+    [one] { $d1 } fila borrada
+    [many] { $d1 } filas borradas
+   *[other] { $d1 } filas borradas
+}
+col-hecho-duplicadas = { $d1 ->
+    [one] { $d1 } fila duplicada
+    [many] { $d1 } filas duplicadas
+   *[other] { $d1 } filas duplicadas
+}
+col-hecho-editadas = { $d1 ->
+    [one] { $d1 } fila cambiada
+    [many] { $d1 } filas cambiadas
+   *[other] { $d1 } filas cambiadas
+}
+col-n-condiciones = { $d1 ->
+    [one] { $d1 } condición
+    [many] { $d1 } condiciones
+   *[other] { $d1 } condiciones
+}
+col-n-filas = { $d1 ->
+    [one] { $d1 } fila
+    [many] { $d1 } filas
+   *[other] { $d1 } filas
+}
+col-n-ocultas = { $d1 ->
+    [one] { $d1 } oculta
+    [many] { $d1 } ocultas
+   *[other] { $d1 } ocultas
+}
+col-n-seleccionadas = { $d1 ->
+    [one] { $d1 } seleccionada
+    [many] { $d1 } seleccionadas
+   *[other] { $d1 } seleccionadas
+}
+col-n-vistas = { $d1 ->
+    [one] { $d1 } vista
+    [many] { $d1 } vistas
+   *[other] { $d1 } vistas
+}
+
+## Colecciones PT5 en Windows (textos propios del escritorio).
+col-win-aviso-prueba = Vista previa: lo que hagas en Mesa aún no se guarda y se pierde al cerrar PinDesk.
+col-win-deshacer = Deshacer (Ctrl+Z)
+col-win-rehacer = Rehacer (Ctrl+Y)
+col-win-listo = Listo
+col-win-cancelar = Cancelar
+col-win-guardar = Guardar
+col-win-duplicar = Duplicar
+col-win-borrar = Borrar
+col-win-volver = Volver
+col-win-abrir-pronto = Abrir una fila como página llegará pronto.
+col-win-ver-n = Ver ({ $d1 })

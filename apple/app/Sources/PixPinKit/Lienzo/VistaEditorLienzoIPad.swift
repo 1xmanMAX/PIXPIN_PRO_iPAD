@@ -42,8 +42,11 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     let modelo: ModeloEditorLienzo
     private var editor: EditorLienzo { modelo.editor }
 
-    public private(set) var origen = CGPoint.zero { didSet { capaPegatinas?.setNeedsDisplay() } }
-    public private(set) var zoom: CGFloat = 1 { didSet { capaPegatinas?.setNeedsDisplay() } }
+    public private(set) var origen = CGPoint.zero { didSet { capaPegatinas?.setNeedsDisplay(); mirarHoja() } }
+    public private(set) var zoom: CGFloat = 1 { didSet { capaPegatinas?.setNeedsDisplay(); mirarHoja() } }
+    /// **Cuaderno** (Windows 7e14a5c6): la mesa (0xRRGGBB) alrededor del
+    /// papel; `nil` en un lienzo de siempre.
+    private(set) var mesaDelCuaderno: UInt32?
     /// **Las pegatinas de comentario del lienzo** (Windows
     /// `comentarios/lienzo.rs`, Mac 8a26e9d): en la escena, con 💬 en la barra.
     private(set) var capaPegatinas: CapaPegatinasIPad?
@@ -222,7 +225,15 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         super.layoutSubviews()
         if !encajada, bounds.width > 10, bounds.height > 10 {
             encajada = true
-            encajar()
+            // Un cuaderno abre en su modo: las hojas en fila y la primera al
+            // ancho (Windows `ventana_editor/cuaderno.rs`, el Mac 321c3009).
+            if modelo.fondo == nil, let m = editor.modoCuaderno() {
+                mesaDelCuaderno = m.mesa
+                _ = editor.normalizarCuaderno()
+                irAHoja(0, como: "ancho")
+            } else {
+                encajar()
+            }
         }
         // Otro tamano (girar el iPad, Split View): se vuelve a pedir lo que
         // se ve (la clave lleva el tamano).
@@ -269,6 +280,41 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     /// Lo que tapan arriba la barra del visor y la de herramientas.
     static let margenArriba: CGFloat = 110
+
+    // MARK: Cuaderno (Windows 7e14a5c6, el Mac 321c3009)
+
+    /// La hoja que se mira, a la pastilla «Hoja n de m».
+    private func mirarHoja() {
+        guard mesaDelCuaderno != nil, bounds.height > 0 else { return }
+        let h = editor.hojaALaVista(arriba: Float(origen.y), abajo: Float(origen.y + bounds.height / zoom))
+        if h != modelo.hojaDelCuaderno { modelo.hojaDelCuaderno = h }
+    }
+
+    /// **A la hoja `i`**: `ancho` (de ancho), `entera` o `aqui` (sin cambiar
+    /// el aumento). Lo de arriba que tapan las barras no cuenta.
+    func irAHoja(_ i: Int, como: String = "aqui") {
+        let arriba = Self.margenArriba
+        guard i >= 0, let c = editor.camaraDeHoja(indice: UInt32(i), como: como, anchoVista: Float(bounds.width),
+                                                   altoVista: Float(max(1, bounds.height - arriba)),
+                                                   actual: CamaraDelCuaderno(x: Float(origen.x), y: Float(origen.y + arriba / zoom),
+                                                                             zoom: Float(zoom)))
+        else { return }
+        zoom = min(Self.zoomMaximo, max(Self.zoomMinimo, CGFloat(c.zoom)))
+        origen = CGPoint(x: CGFloat(c.x), y: CGFloat(c.y) - arriba / zoom)
+        setNeedsDisplay()
+    }
+
+    /// Tras anadir, quitar o mover hojas: la mesa y la pastilla al dia.
+    func cuadernoCambio() {
+        if modelo.fondo == nil, let m = editor.modoCuaderno() {
+            mesaDelCuaderno = m.mesa
+        } else {
+            mesaDelCuaderno = nil
+            if modelo.hojaDelCuaderno != nil { modelo.hojaDelCuaderno = nil }
+        }
+        mirarHoja()
+        setNeedsDisplay()
+    }
 
     // MARK: Viajar a un marcador
 
@@ -363,7 +409,13 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         versionVista = version
         // De noche (el modo noche comun), el papel claro se ve oscuro.
         let deNoche = modelo.papelDeVista
-        ctx.setFillColor(deNoche?.cg ?? leido?.fondo.cg ?? CGColor(gray: 1, alpha: 1))
+        // En un cuaderno, la mesa gris alrededor de las hojas (cada hoja
+        // pinta su papel).
+        let mesa = mesaDelCuaderno.map {
+            CGColor(srgbRed: CGFloat(($0 >> 16) & 0xFF) / 255, green: CGFloat(($0 >> 8) & 0xFF) / 255,
+                    blue: CGFloat($0 & 0xFF) / 255, alpha: 1)
+        }
+        ctx.setFillColor(mesa ?? deNoche?.cg ?? leido?.fondo.cg ?? CGColor(gray: 1, alpha: 1))
         ctx.fill(rect)
         guard var leido else { return }
         if let deNoche { leido.fondo = deNoche }
@@ -984,6 +1036,21 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
                 switch k.keyCode {
                 case .keyboardUpArrow: usadas = true; cambiarLetraDeAngulo(1)
                 case .keyboardDownArrow: usadas = true; cambiarLetraDeAngulo(-1)
+                default: break
+                }
+            }
+        }
+        // Cuaderno: Re Pag / Av Pag, Inicio / Fin y ⌘↑ / ⌘↓, de hoja en hoja.
+        if !usadas, !editor.escribiendo(), mesaDelCuaderno != nil, let h = modelo.hojaDelCuaderno {
+            let i = Int(h.indice), ultima = Int(h.total) - 1
+            for p in presses {
+                guard let k = p.key else { continue }
+                let m = k.modifierFlags.intersection([.command, .alternate, .control, .shift])
+                switch (k.keyCode, m) {
+                case (.keyboardPageUp, []): usadas = true; irAHoja(max(0, i - 1))
+                case (.keyboardPageDown, []): usadas = true; irAHoja(min(ultima, i + 1))
+                case (.keyboardHome, []), (.keyboardUpArrow, [.command]): usadas = true; irAHoja(0)
+                case (.keyboardEnd, []), (.keyboardDownArrow, [.command]): usadas = true; irAHoja(ultima)
                 default: break
                 }
             }

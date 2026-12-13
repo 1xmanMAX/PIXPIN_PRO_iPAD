@@ -72,8 +72,11 @@ public struct EditorLienzoIPad: View {
                         }
                     }
             }
+            // ☀/☾ cambia el papel de verdad (Windows 36e192f9, el Mac
+            // 80d5f8f5): sustituye al modo noche de «⋯»; en el iPhone va ahi.
             BarraVisorIPad(tipo: "Lienzo", icono: "scribble.variable", titulo: carga.titulo ?? tituloDePartida,
-                           alFijar: fijarComoPin) {
+                           alFijar: fijarComoPin, nocheEnMas: modeloSinFondo == nil,
+                           masOpciones: clase == .compact ? modeloSinFondo.map { AnyView(BotonPapelLienzo(modelo: $0, enMenu: true)) } : nil) {
                 if case let .listo(modelo) = carga.estado {
                     if let salto = SaltosDeLienzo.vuelta(a: modelo.referencia) {
                         // Del sublienzo de una zona, al lienzo de donde salio.
@@ -90,6 +93,7 @@ public struct EditorLienzoIPad: View {
                     MenuCuadernoLienzo(modelo: modelo)
                     // Las pegatinas de comentario (Mac 8a26e9d).
                     if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa) }
+                    if clase != .compact, modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: false) }
                     Button { modelo.vista?.encajar() } label: {
                         Image(systemName: clase == .compact ? "viewfinder" : "arrow.up.left.and.arrow.down.right")
                     }
@@ -129,6 +133,12 @@ public struct EditorLienzoIPad: View {
             return
         }
         GestorPinesIPad.compartido.pinear(imagen: img)
+    }
+
+    /// El modelo ya abierto, si no lleva fondo fijo (el ☀/☾ cambia su papel).
+    private var modeloSinFondo: ModeloEditorLienzo? {
+        if case let .listo(m) = carga.estado, m.fondo == nil { return m }
+        return nil
     }
 
     private var tituloDePartida: String {
@@ -342,6 +352,14 @@ struct EditorLienzoVistaIPad: View {
                         .allowsHitTesting(false)
                 }
                 AtajosLienzo(modelo: modelo)
+                // El cuaderno: «Hoja n de m» abajo en el centro (en el
+                // iPhone, encima de la barra de herramientas).
+                if let h = modelo.hojaDelCuaderno {
+                    PastillaDelCuaderno(modelo: modelo, hoja: h)
+                        .padding(.bottom, clase == .compact
+                                 ? 16 + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) : 18)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
                 // El riel de los marcadores, a la derecha bajo la barra (en
                 // el iPhone, en medio del canto derecho, como Android).
                 if clase == .compact {
@@ -464,6 +482,63 @@ struct MenuCuadernoLienzo: View {
 
     private func hecho() {
         modelo.vista?.trasCambio()
+        modelo.vista?.cuadernoCambio()
         modelo.refrescarBarra()
+    }
+}
+
+/// **La pastilla «Hoja n de m»** del cuaderno (Windows 7e14a5c6, el Mac
+/// 321c3009): abajo en el centro, con su menu para ir de hoja en hoja e
+/// insertar una debajo. Anadir, subir, bajar, el papel y quitar siguen en
+/// el menu de las hojas de la barra (sin repetirse aqui).
+struct PastillaDelCuaderno: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+    let hoja: HojaALaVista
+
+    private var vista: VistaEditorLienzoIPad? { modelo.vista }
+
+    var body: some View {
+        Menu {
+            Button(Lengua.t("cuaderno-primera-hoja")) { vista?.irAHoja(0) }
+                .disabled(hoja.indice == 0)
+            Button(Lengua.t("cuaderno-ultima-hoja")) { vista?.irAHoja(Int(hoja.total) - 1) }
+                .disabled(hoja.indice + 1 >= hoja.total)
+            Button(Lengua.t("cuaderno-encajar-hoja")) { vista?.irAHoja(Int(hoja.indice), como: "entera") }
+            Divider()
+            Button(Lengua.t("cuaderno-insertar-hoja")) {
+                if modelo.editor.insertarHojaDebajo(id: hoja.id) != nil {
+                    vista?.trasCambio()
+                    vista?.cuadernoCambio()
+                    vista?.irAHoja(Int(hoja.indice) + 1)
+                }
+            }
+        } label: {
+            Text(Lengua.t("cuaderno-hoja-de", ["hoja": Int(hoja.indice) + 1, "total": Int(hoja.total)]))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.primary.opacity(0.12)))
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Re Pág / Av Pág, Inicio / Fin")
+    }
+}
+
+/// **Claro u oscuro** (Windows 36e192f9, Android 0.286): el papel blanco o
+/// el de noche, con su deshacer. El sol si el papel es de noche; la luna si no.
+struct BotonPapelLienzo: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+    let enMenu: Bool
+
+    var body: some View {
+        let texto = modelo.papelOscuro ? "Papel claro" : "Papel oscuro"
+        let icono = modelo.papelOscuro ? "sun.max" : "moon"
+        Button { modelo.alternarDiaNoche() } label: {
+            if enMenu { Label(texto, systemImage: icono) } else { Image(systemName: icono) }
+        }
+        .help(texto)
+        .accessibilityLabel(texto)
     }
 }

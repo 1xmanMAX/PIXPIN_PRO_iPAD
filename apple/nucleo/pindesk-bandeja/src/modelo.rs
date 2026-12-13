@@ -19,6 +19,10 @@ pub enum Origen {
     Marco,
     /// El documento abierto en un visor («este archivo»).
     Archivo,
+    /// Copiado al portapapeles de Windows en cualquier aplicacion (13-dic-2026:
+    /// «toda captura de pantalla y cosas que copie al clipboard se muestre
+    /// ahi»).
+    Copiado,
 }
 
 impl Origen {
@@ -30,6 +34,7 @@ impl Origen {
             Origen::Exportado => "exportado",
             Origen::Marco => "marco",
             Origen::Archivo => "archivo",
+            Origen::Copiado => "copiado",
         }
     }
 }
@@ -42,6 +47,8 @@ pub enum Tipo {
     Pdf,
     Texto,
     Carpeta,
+    /// Una tanda de capturas agrupadas (ver [`Elemento::piezas`]).
+    Grupo,
     Otro,
 }
 
@@ -88,6 +95,18 @@ pub struct Elemento {
     pub fijado: bool,
     /// Si tiene su miniatura guardada (`miniaturas/n.png`).
     pub miniatura: bool,
+    /// **Lo que se lee de un texto** (sus primeras palabras): la fila de un
+    /// texto copiado ensena esto en vez de «Texto 2026-12-13 ...».
+    pub extracto: Option<String>,
+    /// La huella de lo que trae (texto o imagen copiados, sin ruta de la
+    /// que fiarse): copiar lo mismo otra vez solo lo sube arriba.
+    pub huella: Option<u64>,
+    /// **Una tanda de capturas** (13-dic-2026, la pila de capturas fundida
+    /// con la bandeja): los nombres de sus ficheros, todos en la carpeta del
+    /// elemento (`elementos/<id>/`). Vacia, un elemento corriente. Con dos o
+    /// mas, el elemento es un grupo: se copia, se arrastra y se abre entero,
+    /// y se puede desplegar para sacar una sola.
+    pub piezas: Vec<String>,
 }
 
 impl Default for Elemento {
@@ -103,12 +122,23 @@ impl Default for Elemento {
             bytes: 0,
             fijado: false,
             miniatura: false,
+            extracto: None,
+            huella: None,
+            piezas: Vec::new(),
         }
     }
 }
 
 impl Elemento {
+    /// Si es una tanda de capturas (dos o mas piezas).
+    pub fn es_grupo(&self) -> bool {
+        self.piezas.len() > 1
+    }
+
     pub fn tipo(&self) -> Tipo {
+        if self.es_grupo() {
+            return Tipo::Grupo;
+        }
         if self.enlace && !self.nombre.contains('.') {
             return Tipo::Carpeta;
         }
@@ -219,6 +249,30 @@ impl Historial {
             .map(|e| e.id)
     }
 
+    /// **El duplicado de un fichero** (13-dic-2026, el dueno: «si dos
+    /// archivos son duplicados, mismo peso y mismo nombre, no se pongan los
+    /// dos, solo se omita»): el elemento corriente (no un grupo) con el mismo
+    /// nombre, sin mirar mayusculas, y el mismo peso. Un enlace no cuenta
+    /// (no pesa en la bandeja: se mira por su ruta, [`Historial::de_la_ruta`]).
+    pub fn mismo_nombre_y_peso(&self, nombre: &str, bytes: u64) -> Option<u64> {
+        let nombre = nombre_valido(nombre).to_lowercase();
+        self.elementos
+            .iter()
+            .filter(|e| !e.enlace && !e.es_grupo() && e.bytes == bytes)
+            .filter(|e| e.nombre.to_lowercase() == nombre)
+            .max_by_key(|e| e.usado_ms)
+            .map(|e| e.id)
+    }
+
+    /// El elemento con esa huella (lo mismo copiado otra vez), si lo hay.
+    pub fn de_la_huella(&self, huella: u64) -> Option<u64> {
+        self.elementos
+            .iter()
+            .filter(|e| e.huella == Some(huella))
+            .max_by_key(|e| e.usado_ms)
+            .map(|e| e.id)
+    }
+
     /// Lo que pesa todo lo copiado.
     pub fn bytes(&self) -> u64 {
         self.elementos.iter().map(|e| e.bytes).sum()
@@ -245,6 +299,43 @@ impl Historial {
             .filter_map(|id| self.get(id).cloned())
             .collect()
     }
+}
+
+/// **La huella de unos bytes** (FNV-1a de 64 bits): no es para nada
+/// secreto, solo para reconocer lo mismo copiado otra vez.
+pub fn huella(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// **Lo que se lee de un texto** en su fila: las primeras palabras, con los
+/// saltos y los espacios repetidos hechos uno, de `tope` caracteres como
+/// mucho (y «…» detras si se corto). Vacio si no hay nada que leer.
+pub fn extracto(texto: &str, tope: usize) -> String {
+    let mut s = String::new();
+    let mut cortado = false;
+    for palabra in texto.split_whitespace() {
+        let n = s.chars().count() + usize::from(!s.is_empty()) + palabra.chars().count();
+        if n > tope {
+            if s.is_empty() {
+                s = palabra.chars().take(tope.saturating_sub(1)).collect();
+            }
+            cortado = true;
+            break;
+        }
+        if !s.is_empty() {
+            s.push(' ');
+        }
+        s.push_str(palabra);
+    }
+    if cortado {
+        s.push('…');
+    }
+    s
 }
 
 /// Dos rutas de Windows iguales sin mirar mayusculas ni el separador.
@@ -436,6 +527,67 @@ mod pruebas {
         assert!(n.ends_with(".png") && n.chars().count() == 120, "{n}");
         // Caso negativo: un nombre normal no se toca.
         assert_eq!(nombre_valido("Captura 12-dic.png"), "Captura 12-dic.png");
+    }
+
+    #[test]
+    fn el_mismo_nombre_y_el_mismo_peso_es_un_duplicado() {
+        let mut h = Historial::default();
+        h.meter(Elemento {
+            id: 1,
+            nombre: "Plano A-01.pdf".into(),
+            bytes: 500,
+            usado_ms: 10,
+            ..Elemento::default()
+        });
+        assert_eq!(h.mismo_nombre_y_peso("plano a-01.PDF", 500), Some(1));
+        // Caso negativo: otro peso u otro nombre no es el mismo.
+        assert_eq!(h.mismo_nombre_y_peso("Plano A-01.pdf", 501), None);
+        assert_eq!(h.mismo_nombre_y_peso("Plano A-02.pdf", 500), None);
+        // Un enlace (no pesa) tampoco cuenta por nombre y peso.
+        h.meter(Elemento {
+            id: 2,
+            nombre: "video.mp4".into(),
+            enlace: true,
+            ..Elemento::default()
+        });
+        assert_eq!(h.mismo_nombre_y_peso("video.mp4", 0), None);
+    }
+
+    #[test]
+    fn la_huella_y_el_extracto() {
+        assert_eq!(huella(b"hola"), huella(b"hola"));
+        assert_ne!(huella(b"hola"), huella(b"hola "));
+        let mut h = Historial::default();
+        h.meter(Elemento {
+            id: 3,
+            huella: Some(huella(b"hola")),
+            ..Elemento::default()
+        });
+        assert_eq!(h.de_la_huella(huella(b"hola")), Some(3));
+        assert_eq!(h.de_la_huella(huella(b"adios")), None);
+        assert_eq!(
+            extracto("  Losa   aligerada\n\nde 20 cm ", 80),
+            "Losa aligerada de 20 cm"
+        );
+        assert_eq!(extracto("uno dos tres cuatro", 12), "uno dos tres…");
+        assert_eq!(extracto("uno dos tres cuatro", 11), "uno dos…");
+        assert_eq!(extracto(&"x".repeat(50), 10), format!("{}…", "x".repeat(9)));
+        // Caso negativo: solo espacios no dan nada que leer.
+        assert_eq!(extracto(" \n\t ", 80), "");
+    }
+
+    #[test]
+    fn un_grupo_es_de_dos_o_mas_piezas() {
+        let mut e = Elemento {
+            nombre: "a.png".into(),
+            piezas: vec!["a.png".into()],
+            ..Elemento::default()
+        };
+        assert!(!e.es_grupo());
+        assert_eq!(e.tipo(), Tipo::Imagen);
+        e.piezas.push("b.png".into());
+        assert!(e.es_grupo());
+        assert_eq!(e.tipo(), Tipo::Grupo);
     }
 
     #[test]

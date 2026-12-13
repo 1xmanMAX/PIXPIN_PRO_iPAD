@@ -1215,9 +1215,14 @@ dependencies = [
 name = "pindesk-bandeja"
 version = "0.1.0"
 dependencies = [
+ "pindesk-sistema",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "pindesk-bases"
+version = "0.1.0"
 
 [[package]]
 name = "pindesk-bim"
@@ -1444,6 +1449,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pindesk-office-antiguos"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "encoding_rs",
+ "flate2",
+ "pindesk-docs",
+ "pindesk-hojas",
+ "pindesk-office",
+ "zip",
+]
+
+[[package]]
 name = "pindesk-paginas"
 version = "0.1.0"
 dependencies = [
@@ -1572,6 +1590,7 @@ version = "0.1.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
+ "pindesk-bases",
  "pindesk-frase",
  "pindesk-motor2d",
  "pindesk-sistema",
@@ -1588,6 +1607,7 @@ dependencies = [
 name = "pindesk-timeline"
 version = "0.1.0"
 dependencies = [
+ "pindesk-sistema",
  "serde",
  "serde_json",
 ]
@@ -1666,6 +1686,7 @@ dependencies = [
  "pindesk-motor2d",
  "pindesk-navegar",
  "pindesk-office",
+ "pindesk-office-antiguos",
  "pindesk-paginas",
  "pindesk-pdf",
  "pindesk-proyecto",

@@ -2039,11 +2039,8 @@ fn anadir_lineas<T: Serialize>(f: &Path, lineas: &[T]) -> io::Result<()> {
         texto.push_str(&serde_json::to_string(l).map_err(io::Error::other)?);
         texto.push('\n');
     }
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(f)?
-        .write_all(texto.as_bytes())
+    // Bajado al disco agrupando (paso 0 del almacen de Android).
+    pindesk_sistema::duradero::anadir(f, texto.as_bytes())
 }
 
 fn escribir_lineas<T: Serialize>(f: &Path, lineas: &[T]) -> io::Result<()> {
@@ -2085,8 +2082,15 @@ pub fn con_sufijo(p: &Path, sufijo: &str) -> PathBuf {
 /// sitio y el apartado se borra en cuanto se deja ([`barrer_apartados`]). Si
 /// el nuevo no entrara, el de antes vuelve a su nombre. Solo con PDF: el resto
 /// no se proyecta y asi el destino no deja de existir ni un instante.
+///
+/// **Bajado al disco** (paso 0 del almacen de Android, 13-dic-2026): el
+/// temporal se baja antes de ponerlo en su sitio y el cambio de nombre es el
+/// de `pindesk_sistema::duradero::renombrar` (en Windows `MoveFileExW` con
+/// escritura directa); asi un apagon deja el de antes o el nuevo, no uno a
+/// medias. Escribir encima, si hace falta, tambien se baja.
 pub fn reemplazar(tmp: &Path, destino: &Path) -> io::Result<()> {
-    reemplazar_con(tmp, destino, &|a, b| std::fs::rename(a, b))
+    pindesk_sistema::duradero::bajar(tmp)?;
+    reemplazar_con(tmp, destino, &pindesk_sistema::duradero::renombrar)
 }
 
 fn reemplazar_con(
@@ -2125,7 +2129,7 @@ fn reemplazar_con(
             destino.display()
         )));
     }
-    std::fs::write(destino, &datos)?;
+    escribir_y_bajar(destino, &datos)?;
     let _ = std::fs::remove_file(tmp);
     Ok(())
 }
@@ -2160,12 +2164,14 @@ fn marca_unica() -> String {
     )
 }
 
-/// Escribe entero o nada: temporal y cambio de nombre.
+/// Escribe entero o nada, y bajado al disco: temporal bajado y cambio de
+/// nombre ([`reemplazar`], que sabe apartar un PDF abierto).
 pub fn escribir_atomico(destino: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(p) = destino.parent() {
         std::fs::create_dir_all(p)?;
     }
     let tmp = con_sufijo(destino, ".tmp");
+    // `reemplazar` lo baja antes de ponerlo en su sitio.
     std::fs::write(&tmp, bytes)?;
     reemplazar(&tmp, destino)
 }

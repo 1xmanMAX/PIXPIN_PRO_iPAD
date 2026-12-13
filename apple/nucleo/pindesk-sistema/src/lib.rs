@@ -14,6 +14,8 @@
 //!
 //! Capa 0: no depende de ningun crate de PinDesk.
 
+/// Lo abierto y lo pintado de un archivo, al dia con el archivo (fecha y peso).
+pub mod al_dia;
 pub mod archivos;
 /// `Ctrl` + arrastrar el fichero original fuera de un visor: la parte pura.
 pub mod arrastre_saliente;
@@ -23,6 +25,9 @@ pub mod campana;
 pub mod cuelgue;
 /// Los dedos en el panel tactil: si siguen puestos o se levantaron.
 pub mod dedos;
+/// Guardar sin perder nada en un apagon: temporal bajado, renombrar escrito
+/// de verdad y lineas anadidas bajadas agrupando.
+pub mod duradero;
 pub mod entorno;
 /// El grupo de hilos de fondo: leer del disco fuera del hilo de la ventana.
 pub mod fondo;

@@ -187,8 +187,11 @@ public enum Paleta {
     }
 
     /// La inicial de las dos primeras palabras (`iniciales` de Windows).
+    /// En blanco da «·» (Windows 0.25.22, `iniciales_del_chat`): el circulo
+    /// nunca queda vacio.
     public static func iniciales(_ nombre: String) -> String {
-        nombre.split(whereSeparator: \.isWhitespace).prefix(2)
+        let letras = nombre.split(whereSeparator: \.isWhitespace).prefix(2)
             .compactMap(\.first).map { String($0).uppercased() }.joined()
+        return letras.isEmpty ? "·" : letras
     }
 }

@@ -76,7 +76,11 @@ public final class ModeloEditorLienzo: ObservableObject {
     nonisolated static var dedoRecordado: Bool { UserDefaults.standard.bool(forKey: claveDedo) }
     /// El papel es oscuro: la barra va con el tema oscuro de Excalidraw,
     /// como en Windows (`tema_barra`).
-    public let papelOscuro: Bool
+    /// Cambia con el ☀/☾ de la barra de arriba (Windows 36e192f9).
+    @Published public private(set) var papelOscuro: Bool
+    /// **El modo de solo hojas** (Windows 7e14a5c6): la hoja que se mira
+    /// en un cuaderno (`nil` en un lienzo de siempre).
+    @Published public internal(set) var hojaDelCuaderno: HojaALaVista?
     /// **Se ve de noche**: el papel es oscuro o el modo noche comun de los
     /// visores esta puesto (la barra va con el tema oscuro).
     @Published public private(set) var verOscuro: Bool
@@ -144,7 +148,9 @@ public final class ModeloEditorLienzo: ObservableObject {
         }
         estilo = editor.estilo()
         let papel = (try? leerLienzo(editor.planoDeVista(x: 0, y: 0, zoom: 1, anchoPx: 1, altoPx: 1)))?.fondo
-        let oscuro = papel.map { 0.299 * $0.r + 0.587 * $0.g + 0.114 * $0.b < 0.5 } ?? false
+        // Sin fondo fijo, la regla unica del motor (`es_papel_de_noche`).
+        let oscuro = fondo == nil ? editor.papelDeNoche()
+            : papel.map { 0.299 * $0.r + 0.587 * $0.g + 0.114 * $0.b < 0.5 } ?? false
         papelOscuro = oscuro
         verOscuro = oscuro || ModoNoche.compartido.activo
         noche = ModoNoche.compartido.$activo.dropFirst().sink { [weak self] activo in
@@ -315,6 +321,26 @@ public final class ModeloEditorLienzo: ObservableObject {
         if h != herramienta { herramienta = h }
         let t = editor.escribiendo()
         if t != escribiendo { escribiendo = t }
+        mirarPapel()
+    }
+
+    /// El papel pudo cambiar (☀/☾, deshacer): la barra y la noche lo siguen.
+    private func mirarPapel() {
+        guard fondo == nil else { return }
+        let n = editor.papelDeNoche()
+        guard n != papelOscuro else { return }
+        papelOscuro = n
+        let ver = n || ModoNoche.compartido.activo
+        if ver != verOscuro { verOscuro = ver }
+    }
+
+    /// **Claro u oscuro** (Windows 36e192f9, Android 0.286, el Mac 80d5f8f5):
+    /// el papel blanco o el de noche, con su deshacer. No sobre un fondo
+    /// fijo (una pagina de PDF o una foto, que llevan su papel).
+    public func alternarDiaNoche() {
+        guard fondo == nil, editor.alternarDiaNoche() else { return }
+        mirarPapel()
+        vista?.trasCambio()
     }
 
     /// Apunta la foto de una imagen recien pegada.

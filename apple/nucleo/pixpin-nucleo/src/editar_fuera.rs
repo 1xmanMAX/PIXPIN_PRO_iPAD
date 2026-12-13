@@ -28,8 +28,24 @@ pub fn se_edita_fuera(ruta: String) -> bool {
     ef::se_edita(Path::new(&ruta))
 }
 
+/// El chat y el mensaje del archivo abierto en un visor (para «Editar»
+/// desde la barra del visor, Windows 918d926d).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MensajeDelArchivo {
+    pub chat: String,
+    pub mensaje: String,
+}
+
 #[uniffi::export]
 impl Nucleo {
+    /// **De que mensaje es el archivo** abierto en un visor
+    /// (`editado_fuera::mensaje_del_archivo`): si es de un chat, al editarlo
+    /// fuera vuelve con la marca «editado»; si no, `None` y se abre tal cual.
+    pub fn mensaje_del_archivo(&self, ruta: String) -> Option<MensajeDelArchivo> {
+        ef::mensaje_del_archivo(self.ruta(), Path::new(&ruta))
+            .map(|(chat, m)| MensajeDelArchivo { chat, mensaje: m.id })
+    }
+
     /// **Apunta** que el archivo `ruta` del mensaje `mensaje` del chat `chat`
     /// se abrio en `app`, para traer lo que se guarde.
     pub fn editar_fuera_apuntar(

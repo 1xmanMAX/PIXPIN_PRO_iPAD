@@ -926,6 +926,13 @@ pub fn pares(a: &Aurora) -> Vec<(&'static str, u32, u32, f64)> {
 mod pruebas {
     use super::*;
 
+    /// Las pruebas que cambian el aspecto global (`fijar`, `fijar_color`)
+    /// van de una en una: corren en paralelo y si no se pisan.
+    fn candado() -> std::sync::MutexGuard<'static, ()> {
+        static CANDADO: Mutex<()> = Mutex::new(());
+        CANDADO.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn los_colores_son_los_del_movil() {
         // Una muestra de cada familia, copiada a mano de `Aurora.kt` de
@@ -1000,6 +1007,7 @@ mod pruebas {
 
     #[test]
     fn sin_aurora_no_hay_juego_y_el_cristal_es_el_de_siempre() {
+        let _candado = candado();
         fijar(false);
         assert!(actual().is_none() && con_noche(true).is_none());
         assert_eq!(cristal_del_visor(0x14182B), 0x14182B);
@@ -1013,6 +1021,7 @@ mod pruebas {
 
     #[test]
     fn con_un_color_del_tema_aurora_va_puesto_con_sus_colores() {
+        let _candado = candado();
         fijar(false);
         fijar_color(Some(0x1A73E8), false);
         assert!(activo());
@@ -1038,6 +1047,7 @@ mod pruebas {
 
     #[test]
     fn cambiar_el_aspecto_sube_la_version_y_no_cambiar_no() {
+        let _candado = candado();
         let v = version();
         fijar_color(Some(0x3F51B5), false);
         let v1 = version();
@@ -1055,6 +1065,7 @@ mod pruebas {
 
     #[test]
     fn la_maqueta_se_lee_de_dia_y_de_noche() {
+        let _candado = candado();
         // El boton principal y la ficha elegida, con lo de encima legible;
         // la tinta sobre la tarjeta y sobre el papel; con Aurora, con cada
         // color del tema y con el de siempre.
@@ -1099,6 +1110,7 @@ mod pruebas {
 
     #[test]
     fn la_hoja_de_la_nota_lleva_las_variables_de_dia_y_de_noche() {
+        let _candado = candado();
         for noche in [false, true] {
             let v = variables_nota(noche);
             assert_eq!(v.iter().map(|x| x.0).collect::<Vec<_>>(), VARIABLES_NOTA);

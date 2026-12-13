@@ -305,15 +305,10 @@ impl Desfases {
     }
 
     pub fn guardar(&self, fichero: &Path) -> std::io::Result<()> {
-        if let Some(d) = fichero.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        let tmp = fichero.with_extension("json.tmp");
-        std::fs::write(
-            &tmp,
-            serde_json::to_vec(self).map_err(std::io::Error::other)?,
-        )?;
-        std::fs::rename(&tmp, fichero)
+        pindesk_sistema::duradero::escribir(
+            fichero,
+            &serde_json::to_vec(self).map_err(std::io::Error::other)?,
+        )
     }
 }
 

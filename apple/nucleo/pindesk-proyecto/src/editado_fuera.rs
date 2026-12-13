@@ -347,6 +347,11 @@ pub fn revisar(raiz: &Path, ahora: i64) -> Vec<Vuelta> {
             }
             continue;
         };
+        // Lo que PinDesk tenia abierto o pintado de este archivo (la
+        // miniatura del chat, un visor) ya es lo de antes: fuera (Android
+        // `40b700b0`; sin esto salia la chapa pero se veia lo viejo). Vale
+        // aunque fecha y peso coincidieran: aqui se comparo la huella.
+        pindesk_sistema::al_dia::olvidar(&a.ruta);
         let carpeta = crate::almacen::carpeta(raiz, &a.ficha);
         let hecho = crate::cuaderno::cambiar(&carpeta, &a.mensaje, |m| {
             con_cambio(m, ahora, peso as i64, &a.app);

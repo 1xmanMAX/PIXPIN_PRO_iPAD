@@ -12,9 +12,10 @@
 //!   arbol de capitulos, partidas y recursos, metrados, mediciones, precios y
 //!   textos; las certificaciones como valorizacion.
 //! - [`pagina`]: la pagina HTML de cada uno (la Gantt con la EDT; el arbol
-//!   de capitulos con sus totales), sin JavaScript, para el visor de paginas.
-//! - [`vista`]: las cuentas del zoom del cronograma en el visor (lo mas
-//!   lejos, centrar, la rueda suave y el pellizco).
+//!   de capitulos con sus totales), para el visor de paginas; el unico guion
+//!   acerca el plan del cronograma y la pasa a anotada.
+//! - [`vista`]: las cuentas de Ctrl+rueda y del pellizco del panel tactil
+//!   con que se acerca el plan del cronograma dentro de su pagina.
 //!
 //! Crate puro: no sabe de Windows. La app lo abre en el visor de paginas
 //! (`apps/pindesk/src/visor_obra.rs`).

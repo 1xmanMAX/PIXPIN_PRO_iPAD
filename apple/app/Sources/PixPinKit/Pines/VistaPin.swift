@@ -307,6 +307,12 @@ struct BarraPinIPad: View {
                     }
                 }
             }
+            // ↗ «Abrir con…» (Windows 0.25.20, Mac 77c068e3): en iOS, la
+            // hoja del sistema con las apps que lo abren. Solo con el
+            // fichero en disco.
+            if let f = pin.fichero, FileManager.default.fileExists(atPath: f.path) {
+                ShareLink(item: f) { Label(Lengua.t("abrir-con"), systemImage: "arrow.up.forward.app") }
+            }
             if pin.esImagen {
                 Button { gestor.guardarEnFotos(pin) } label: { Label("Guardar en Fotos", systemImage: "square.and.arrow.down") }
                 Section("Girar") {

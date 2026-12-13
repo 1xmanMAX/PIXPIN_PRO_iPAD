@@ -907,7 +907,7 @@ mod pruebas {
         "ajustes2-escala",
         "ajustes2-caducidad",
         "ajustes2-ahorro",
-        "ajustes2-apilar",
+        "ajustes2-agrupar-bandeja",
     ];
 
     /// **En los catorce idiomas**: cada titulo se encuentra entero, por cada

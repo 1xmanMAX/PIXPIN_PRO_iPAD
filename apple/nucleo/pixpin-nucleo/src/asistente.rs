@@ -34,6 +34,8 @@ pub mod chat;
 pub mod conexiones;
 pub mod de_fondo;
 pub mod documentos;
+pub(crate) mod nota_en_chat;
+pub(crate) mod chats_del_agente;
 pub mod documentos_acciones;
 pub mod hoja_a_lienzo;
 pub mod letras;

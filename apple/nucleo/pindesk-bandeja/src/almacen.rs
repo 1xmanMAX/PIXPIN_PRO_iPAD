@@ -64,10 +64,11 @@ impl Almacen {
 
     /// Escribe el historial (en un `.tmp` y cambiando el nombre).
     pub fn guardar(&self) -> io::Result<()> {
-        fs::create_dir_all(&self.carpeta)?;
-        let tmp = self.carpeta.join(format!("{JSON}.tmp"));
-        fs::write(&tmp, self.historial.a_json())?;
-        fs::rename(&tmp, self.carpeta.join(JSON))
+        // Temporal bajado y renombrado (`pindesk_sistema::duradero`).
+        pindesk_sistema::duradero::escribir(
+            &self.carpeta.join(JSON),
+            self.historial.a_json().as_bytes(),
+        )
     }
 
     fn carpeta_de(&self, id: u64) -> PathBuf {
@@ -75,16 +76,39 @@ impl Almacen {
     }
 
     /// **Donde esta lo de un elemento**: su copia o, si es un enlace, el
-    /// original.
+    /// original; de un grupo, su carpeta (con todas sus piezas dentro).
     pub fn ruta(&self, e: &Elemento) -> PathBuf {
+        if e.es_grupo() {
+            return self.carpeta_de(e.id);
+        }
         match (&e.desde, e.enlace) {
             (Some(d), true) => PathBuf::from(d),
             _ => self.carpeta_de(e.id).join(&e.nombre),
         }
     }
 
+    /// **Lo que se suelta o se copia de un elemento**: sus piezas, si es un
+    /// grupo; si no, lo suyo.
+    pub fn rutas(&self, e: &Elemento) -> Vec<PathBuf> {
+        if e.es_grupo() {
+            let dir = self.carpeta_de(e.id);
+            e.piezas.iter().map(|p| dir.join(p)).collect()
+        } else {
+            vec![self.ruta(e)]
+        }
+    }
+
     pub fn ruta_miniatura(&self, id: u64) -> PathBuf {
         self.carpeta.join(MINIATURAS).join(format!("{id}.png"))
+    }
+
+    /// La miniatura de la pieza `k` de un grupo (`miniaturas/<id>-<k>.png`;
+    /// la de la primera es la del elemento).
+    pub fn ruta_miniatura_pieza(&self, id: u64, k: usize) -> PathBuf {
+        if k == 0 {
+            return self.ruta_miniatura(id);
+        }
+        self.carpeta.join(MINIATURAS).join(format!("{id}-{k}.png"))
     }
 
     /// Si existe lo suyo (una copia borrada a mano, un enlace cuyo original
@@ -109,12 +133,28 @@ impl Almacen {
 
     /// **Si `ruta` ya esta guardada**: una copia de la bandeja, o la misma
     /// ruta con el mismo peso. Guardarla otra vez solo la sube arriba.
+    ///
+    /// Y **el duplicado** (13-dic-2026): un fichero con el mismo nombre y el
+    /// mismo peso que uno que ya esta (venga de donde venga) no entra otra
+    /// vez; se omite y el que ya estaba sube arriba.
     pub fn ya_esta(&self, ruta: &Path) -> Option<u64> {
-        self.de_la_bandeja(ruta).or_else(|| {
-            self.historial
-                .de_la_ruta(&ruta.to_string_lossy(), peso(ruta))
-                .filter(|id| self.historial.get(*id).is_some_and(|e| self.existe(e)))
-        })
+        let vivo = |id: &u64| self.historial.get(*id).is_some_and(|e| self.existe(e));
+        let bytes = peso(ruta);
+        self.de_la_bandeja(ruta)
+            .or_else(|| {
+                self.historial
+                    .de_la_ruta(&ruta.to_string_lossy(), bytes)
+                    .filter(vivo)
+            })
+            .or_else(|| {
+                if ruta.is_dir() {
+                    return None;
+                }
+                let nombre = ruta.file_name()?.to_string_lossy().into_owned();
+                self.historial
+                    .mismo_nombre_y_peso(&nombre, bytes)
+                    .filter(vivo)
+            })
     }
 
     /// **Da id y destino** a algo que va a entrar. Con `enlace`, el destino
@@ -227,6 +267,139 @@ impl Almacen {
         Ok(id)
     }
 
+    /// **Guarda unos bytes sin repetirlos** (un texto o una imagen copiados,
+    /// que no traen ruta): si ya hay uno con la misma `huella` (y su copia
+    /// sigue ahi), solo se sube arriba. Devuelve su id y si es nuevo.
+    pub fn anadir_unico(
+        &mut self,
+        nombre: &str,
+        bytes: &[u8],
+        huella: u64,
+        origen: Origen,
+        ahora_ms: u64,
+    ) -> io::Result<(u64, bool)> {
+        let ya = self
+            .historial
+            .de_la_huella(huella)
+            .filter(|id| self.historial.get(*id).is_some_and(|e| self.existe(e)));
+        if let Some(id) = ya {
+            self.historial.tocar(id, ahora_ms);
+            return Ok((id, false));
+        }
+        let id = self.anadir_bytes(nombre, bytes, origen, ahora_ms)?;
+        if let Some(e) = self.historial.get_mut(id) {
+            e.huella = Some(huella);
+        }
+        Ok((id, true))
+    }
+
+    /// **Guarda un texto** como `nombre` (un `.txt`), con su extracto para la
+    /// fila y sin repetirlo. Devuelve su id y si es nuevo.
+    pub fn anadir_texto(
+        &mut self,
+        nombre: &str,
+        texto: &str,
+        origen: Origen,
+        ahora_ms: u64,
+    ) -> io::Result<(u64, bool)> {
+        let bytes = texto.as_bytes();
+        let r = self.anadir_unico(
+            nombre,
+            bytes,
+            crate::modelo::huella(bytes),
+            origen,
+            ahora_ms,
+        )?;
+        if let Some(e) = self.historial.get_mut(r.0) {
+            e.extracto = Some(crate::modelo::extracto(texto, 120));
+        }
+        Ok(r)
+    }
+
+    /// **Suma una pieza a una tanda** (la pila de capturas fundida con la
+    /// bandeja): escribe `bytes` como `nombre` en la carpeta del elemento
+    /// `id` (que no puede ser un enlace) y lo sube arriba. El primero se
+    /// vuelve grupo con la segunda pieza. Devuelve el numero de la pieza.
+    pub fn anadir_a_grupo(
+        &mut self,
+        id: u64,
+        nombre: &str,
+        bytes: &[u8],
+        ahora_ms: u64,
+    ) -> io::Result<usize> {
+        let dir = self.carpeta_de(id);
+        let Some(e) = self.historial.get(id) else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no esta"));
+        };
+        if e.enlace {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "es un enlace"));
+        }
+        let mut piezas = if e.piezas.is_empty() {
+            vec![e.nombre.clone()]
+        } else {
+            e.piezas.clone()
+        };
+        // Un nombre que no pise a otra pieza.
+        let base = nombre_valido(nombre);
+        let mut nombre = base.clone();
+        let mut n = 2;
+        while piezas.iter().any(|p| p.eq_ignore_ascii_case(&nombre)) {
+            nombre = match base.rsplit_once('.') {
+                Some((b, x)) => format!("{b} ({n}).{x}"),
+                None => format!("{base} ({n})"),
+            };
+            n += 1;
+        }
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join(&nombre), bytes)?;
+        piezas.push(nombre);
+        let k = piezas.len() - 1;
+        if let Some(e) = self.historial.get_mut(id) {
+            e.piezas = piezas;
+            e.bytes += bytes.len() as u64;
+            e.usado_ms = e.usado_ms.max(ahora_ms);
+            e.huella = None;
+        }
+        Ok(k)
+    }
+
+    /// **Saca la pieza `k` de un grupo** (borra su fichero y su miniatura).
+    /// Con una sola que quede, vuelve a ser un elemento corriente.
+    pub fn quitar_pieza(&mut self, id: u64, k: usize) -> bool {
+        let dir = self.carpeta_de(id);
+        let Some(e) = self.historial.get(id) else {
+            return false;
+        };
+        if !e.es_grupo() || k >= e.piezas.len() {
+            return false;
+        }
+        let mut piezas = e.piezas.clone();
+        let fuera = piezas.remove(k);
+        let peso_fuera = fs::metadata(dir.join(&fuera)).map(|m| m.len()).unwrap_or(0);
+        let _ = fs::remove_file(dir.join(&fuera));
+        // Las miniaturas van por numero: se rehacen los nombres de las que
+        // siguen (la de la 0 es la del elemento).
+        let viejas: Vec<PathBuf> = (0..=piezas.len())
+            .map(|j| self.ruta_miniatura_pieza(id, j))
+            .collect();
+        let _ = fs::remove_file(&viejas[k]);
+        for j in k + 1..viejas.len() {
+            let _ = fs::rename(&viejas[j], &viejas[j - 1]);
+        }
+        if let Some(e) = self.historial.get_mut(id) {
+            e.bytes = e.bytes.saturating_sub(peso_fuera);
+            if piezas.len() == 1 {
+                e.nombre = piezas.remove(0);
+            } else {
+                e.nombre = piezas[0].clone();
+                e.piezas = piezas;
+                return true;
+            }
+            e.piezas.clear();
+        }
+        true
+    }
+
     /// Apunta que el elemento tiene miniatura.
     pub fn con_miniatura(&mut self, id: u64) {
         if let Some(e) = self.historial.get_mut(id) {
@@ -246,7 +419,9 @@ impl Almacen {
 
     fn borrar_lo_de(&self, e: &Elemento) {
         let _ = fs::remove_dir_all(self.carpeta_de(e.id));
-        let _ = fs::remove_file(self.ruta_miniatura(e.id));
+        for k in 0..e.piezas.len().max(1) {
+            let _ = fs::remove_file(self.ruta_miniatura_pieza(e.id, k));
+        }
     }
 
     pub fn fijar(&mut self, id: u64, si: bool) -> bool {
@@ -294,8 +469,11 @@ impl Almacen {
     pub fn barrer(&self) -> usize {
         let mut n = 0;
         let vivo = |nombre: &str| {
-            nombre
-                .trim_end_matches(".png")
+            let n = nombre.trim_end_matches(".png");
+            // `<id>.png` o, de una pieza de un grupo, `<id>-<k>.png`.
+            n.split('-')
+                .next()
+                .unwrap_or(n)
                 .parse::<u64>()
                 .is_ok_and(|id| self.historial.get(id).is_some())
         };
@@ -464,6 +642,90 @@ mod pruebas {
         assert!(a.historial.get(cuatro).is_none());
         // Caso negativo: lo fijado sigue ahi tras limpiar y vaciar.
         assert!(a.historial.get(dos).is_some());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn un_duplicado_por_nombre_y_peso_no_entra_dos_veces() {
+        let d = carpeta("duplicado");
+        let a1 = d.join("uno").join("Informe.pdf");
+        let a2 = d.join("dos").join("informe.PDF");
+        let a3 = d.join("tres").join("Informe.pdf");
+        for (r, b) in [(&a1, &b"12345"[..]), (&a2, b"54321"), (&a3, b"123456")] {
+            fs::create_dir_all(r.parent().unwrap()).unwrap();
+            fs::write(r, b).unwrap();
+        }
+        let l = Limites::default();
+        let mut a = Almacen::abrir(d.join("bandeja"));
+        let id = a.anadir_fichero(&a1, Origen::Soltado, 1, &l).unwrap();
+        // Otro sitio, mismo nombre y mismo peso: se omite y sube el que esta.
+        assert_eq!(a.anadir_fichero(&a2, Origen::Copiado, 5, &l).unwrap(), id);
+        assert_eq!(a.historial.elementos.len(), 1);
+        assert_eq!(a.historial.get(id).unwrap().usado_ms, 5);
+        // Caso negativo: el mismo nombre con otro peso si entra.
+        let otro = a.anadir_fichero(&a3, Origen::Soltado, 6, &l).unwrap();
+        assert_ne!(otro, id);
+        assert_eq!(a.historial.elementos.len(), 2);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn un_texto_o_una_imagen_copiados_otra_vez_solo_suben() {
+        let d = carpeta("unico");
+        let mut a = Almacen::abrir(d.join("bandeja"));
+        let (id, nuevo) = a
+            .anadir_texto("Texto.txt", "Losa de 20 cm\n", Origen::Copiado, 1)
+            .unwrap();
+        assert!(nuevo);
+        let e = a.historial.get(id).unwrap().clone();
+        assert_eq!(e.extracto.as_deref(), Some("Losa de 20 cm"));
+        assert_eq!(fs::read_to_string(a.ruta(&e)).unwrap(), "Losa de 20 cm\n");
+        let (otra_vez, nuevo) = a
+            .anadir_texto("Texto 2.txt", "Losa de 20 cm\n", Origen::Copiado, 9)
+            .unwrap();
+        assert_eq!((otra_vez, nuevo), (id, false));
+        assert_eq!(a.historial.get(id).unwrap().usado_ms, 9);
+        // Caso negativo: un texto distinto entra aparte.
+        let (otro, nuevo) = a
+            .anadir_texto("T.txt", "otro", Origen::Copiado, 10)
+            .unwrap();
+        assert!(nuevo && otro != id);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn una_tanda_junta_sus_capturas_en_un_elemento_y_se_deshace() {
+        let d = carpeta("grupo");
+        let mut a = Almacen::abrir(d.join("bandeja"));
+        let id = a
+            .anadir_bytes("Captura.png", b"uno", Origen::Captura, 1)
+            .unwrap();
+        assert_eq!(a.anadir_a_grupo(id, "Captura.png", b"dos!", 2).unwrap(), 1);
+        assert_eq!(a.anadir_a_grupo(id, "Otra.png", b"tres", 3).unwrap(), 2);
+        let e = a.historial.get(id).unwrap().clone();
+        assert!(e.es_grupo());
+        assert_eq!(e.piezas, vec!["Captura.png", "Captura (2).png", "Otra.png"]);
+        assert_eq!(e.bytes, 11);
+        assert_eq!(e.usado_ms, 3);
+        let rutas = a.rutas(&e);
+        assert_eq!(rutas.len(), 3);
+        assert!(rutas.iter().all(|r| r.exists()));
+        assert!(a.existe(&e), "la carpeta del grupo existe");
+        a.guardar().unwrap();
+        assert_eq!(
+            Almacen::abrir(d.join("bandeja")).historial.get(id),
+            Some(&e)
+        );
+        // Sacar piezas: con una sola vuelve a ser un elemento corriente.
+        assert!(a.quitar_pieza(id, 1));
+        assert!(!rutas[1].exists());
+        assert!(a.quitar_pieza(id, 0));
+        let e = a.historial.get(id).unwrap().clone();
+        assert!(!e.es_grupo() && e.piezas.is_empty());
+        assert_eq!(e.nombre, "Otra.png");
+        assert_eq!(a.rutas(&e), vec![rutas[2].clone()]);
+        // Caso negativo: un elemento corriente no tiene piezas que quitar.
+        assert!(!a.quitar_pieza(id, 0));
         let _ = fs::remove_dir_all(d);
     }
 

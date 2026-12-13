@@ -217,6 +217,12 @@ struct BarraReproductor: View {
                         ForEach(ReproductorVoz.velocidades.sorted(), id: \.self) { v in
                             Button((abs(v - r.velocidad) < 0.01 ? "✓ " : "") + VozAlta.rotulo(v)) { r.poner(velocidad: v) }
                         }
+                        // ↗ «Abrir con…» (Windows 0.25.20, Mac 77c068e3): con el
+                        // audio en disco, la hoja del sistema.
+                        if let url = r.url, url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
+                            Divider()
+                            ShareLink(item: url) { Label(Lengua.t("abrir-con"), systemImage: "arrow.up.forward.app") }
+                        }
                         Divider()
                         Toggle(Lengua.t("reproductor-repetir"), isOn: $r.repetir)
                         if !r.cola.isEmpty {
