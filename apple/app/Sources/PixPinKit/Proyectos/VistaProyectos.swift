@@ -198,11 +198,27 @@ public struct VistaProyectos: View {
             } label: {
                 Label("Cambiar el nombre…", systemImage: "pencil")
             }
-            Button { archivar(chat, !chat.archivado) } label: {
-                if chat.archivado {
+            // Un solo «Archivar» (sin duplicar): apartarlo en «Archivados»
+            // o, si se puede, guardarlo comprimido y fuera de la
+            // sincronizacion (Windows 0.25.21, Mac 7a8fe903).
+            if chat.archivado {
+                Button { archivar(chat, false) } label: {
                     Label("Desarchivar", systemImage: "tray.and.arrow.up")
-                } else {
-                    Label("Archivar", systemImage: "archivebox")
+                }
+            } else if almacen.nucleo.sePuedeArchivar(ficha: chat.id) {
+                Menu {
+                    Button { archivar(chat, true) } label: {
+                        Label("Apartar en «Archivados»", systemImage: "archivebox")
+                    }
+                    Button { comprimir(chat.id) } label: {
+                        Label("Comprimir y dejar de sincronizar", systemImage: "archivebox.fill")
+                    }
+                } label: {
+                    Label(Lengua.t("arc-archivar"), systemImage: "archivebox")
+                }
+            } else {
+                Button { archivar(chat, true) } label: {
+                    Label(Lengua.t("arc-archivar"), systemImage: "archivebox")
                 }
             }
             Button(role: .destructive) { aBorrar = chat } label: {
@@ -458,6 +474,15 @@ public struct VistaProyectos: View {
     }
 
     /// Archiva o desarchiva y relee la lista (pasa a «Archivados» o vuelve).
+    /// Archiva de verdad (comprimido, fuera de la lista, del buscador y de
+    /// la sincronizacion), con el aviso al empezar y al acabar.
+    private func comprimir(_ id: String) {
+        // El abierto se cierra: ya no esta en la lista (como el Mac).
+        if nav.chatAbierto == id { nav.chatAbierto = nil }
+        CuadrosIPad.avisar(Lengua.t("arc-archivando"))
+        Task { CuadrosIPad.avisar(await almacen.archivar([id])) }
+    }
+
     private func archivar(_ chat: FichaChat, _ si: Bool) {
         if si, nav.chatAbierto == chat.id, clase == .compact { nav.chatAbierto = nil }
         let (nucleo, almacen, id) = (self.almacen.nucleo, self.almacen, chat.id)
@@ -630,9 +655,11 @@ struct ListaProyectos<MenuFila: View>: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(visibles, id: \.id) { chat in fila(chat) }
-                if !archivados.isEmpty { filaArchivados }
+                if !archivados.isEmpty || hayComprimidos { filaArchivados }
                 if archivadosAbiertos {
                     ForEach(archivados, id: \.id) { chat in fila(chat) }
+                    // Dentro de «Archivados», los comprimidos (una fila, su hoja).
+                    if hayComprimidos { filaComprimidos }
                 }
                 // Debajo de los chats, los mensajes de todos que llevan
                 // lo escrito.
@@ -644,11 +671,6 @@ struct ListaProyectos<MenuFila: View>: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Paleta.proyectos.apagado)
                         .padding(.top, 24)
-                }
-                // «Archivados · N»: discreta, al pie y sin buscar.
-                if comprimidos > 0, filtro.trimmingCharacters(in: .whitespaces).isEmpty, !marcando {
-                    FilaArchivados(n: comprimidos) { verComprimidos = true }
-                        .padding(.top, 8)
                 }
                 if filtro.isEmpty, !marcando {
                     Button("Chats borrados…") { verBorrados = true }
@@ -704,6 +726,37 @@ struct ListaProyectos<MenuFila: View>: View {
         }
     }
 
+    /// Los comprimidos solo se ofrecen sin buscar (no entran en la busqueda).
+    private var hayComprimidos: Bool {
+        comprimidos > 0 && filtro.trimmingCharacters(in: .whitespaces).isEmpty && !marcando
+    }
+
+    /// «Chats archivados · N» dentro de «Archivados»: abre su hoja.
+    private var filaComprimidos: some View {
+        Button { verComprimidos = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "archivebox.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Paleta.proyectos.apagado)
+                    .frame(width: 46, height: 46)
+                Text(Lengua.t("arc-titulo"))
+                    .font(.system(size: 15))
+                    .foregroundStyle(Paleta.proyectos.texto)
+                Spacer()
+                Text("\(comprimidos)")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Paleta.proyectos.apagado)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Paleta.proyectos.apagado)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     /// «Archivados · N», que pliega o despliega los archivados.
     private var filaArchivados: some View {
         Button {
@@ -719,7 +772,7 @@ struct ListaProyectos<MenuFila: View>: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Paleta.proyectos.texto)
                 Spacer()
-                Text("\(archivados.count)")
+                Text("\(archivados.count + (hayComprimidos ? comprimidos : 0))")
                     .font(.system(size: 13))
                     .foregroundStyle(Paleta.proyectos.apagado)
                 Image(systemName: archivadosAbiertos ? "chevron.up" : "chevron.down")
@@ -767,21 +820,7 @@ struct ListaProyectos<MenuFila: View>: View {
             if sePuedeMarcar(chat) {
                 Button { empezarAMarcar(chat.id) } label: { Label("Elegir varios", systemImage: "checkmark.circle") }
             }
-            // Archivar de verdad (Windows 0.25.21, Android 0.286, Mac 7a8fe903).
-            if almacen.nucleo.sePuedeArchivar(ficha: chat.id) {
-                Divider()
-                Button { archivar(chat.id) } label: { Label(Lengua.t("arc-archivar"), systemImage: "archivebox") }
-            }
-            if comprimidos > 0 {
-                Button { verComprimidos = true } label: { Label(Lengua.t("arc-titulo"), systemImage: "archivebox.fill") }
-            }
         }
-    }
-
-    /// Archiva un chat, con el aviso al empezar y al acabar.
-    private func archivar(_ id: String) {
-        CuadrosIPad.avisar(Lengua.t("arc-archivando"))
-        Task { CuadrosIPad.avisar(await almacen.archivar([id])) }
     }
 
     /// «Mensajes guardados» y el asistente no se borran ni se marcan.

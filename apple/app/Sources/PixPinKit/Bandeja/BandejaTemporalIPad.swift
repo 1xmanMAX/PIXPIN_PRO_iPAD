@@ -58,13 +58,16 @@ final class BandejaTemporal: ObservableObject {
         }
     }
 
-    func guardar(ficheros: [URL], origen: String = "soltado") {
-        guard let nucleo, !ficheros.isEmpty else { return }
+    /// `alAcabar`, cuando ya estan copiados (para soltar el permiso de los
+    /// que vienen de Archivos).
+    func guardar(ficheros: [URL], origen: String = "soltado", alAcabar: (() -> Void)? = nil) {
+        guard let nucleo, !ficheros.isEmpty else { alAcabar?(); return }
         let rutas = ficheros.map(\.path)
         Task {
             _ = await Task.detached(priority: .utility) {
                 for r in rutas { _ = try? nucleo.bandejaGuardarFichero(ruta: r, origen: origen) }
             }.value
+            alAcabar?()
             decir(Lengua.t("btemp-guardado"))
             releer()
         }
@@ -226,10 +229,9 @@ struct VistaBandejaTemporal: View {
         .fileImporter(isPresented: $eligiendo, allowedContentTypes: [.item],
                       allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r else { return }
-            // Los de Archivos van con permiso: se copian mientras dura.
+            // Los de Archivos van con permiso: se suelta al acabar de copiarlos.
             let dentro = urls.filter { $0.startAccessingSecurityScopedResource() }
-            bandeja.guardar(ficheros: urls, origen: "archivo")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            bandeja.guardar(ficheros: urls, origen: "archivo") {
                 dentro.forEach { $0.stopAccessingSecurityScopedResource() }
             }
         }
