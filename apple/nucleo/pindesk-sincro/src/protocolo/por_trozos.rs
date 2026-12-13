@@ -1,0 +1,929 @@
+//! **La sincronizacion por trozos por el cable** (`trozos1`): el lado que
+//! dirige (Android `LoteDeTrozos`) y el que responde
+//! (`RespondedorDeTrozos`). Lo puro y lo de disco estan en [crate::trozos];
+//! la especificacion, en `docs/sincro-por-trozos.md` del movil (§5–§7).
+//!
+//! El lado que dirige mueve un lote de archivos binarios en dos fases:
+//!
+//! 1. **Manifiestos y previas de todos**, en el orden de la vuelta:
+//!    `trozos_dame` para lo que se trae, `trozos_pon` para lo que se manda.
+//! 2. **Los originales, por ventanas** que reparte la cola
+//!    ([crate::trozos::cola]): la pequena adelanta a la grande y lo que una
+//!    pantalla pide ([crate::trozos::urgencias]) pasa delante. Entre ventana
+//!    y ventana esta el punto seguro: parar ahi no pierde nada, porque cada
+//!    trozo confirmado ya esta en disco.
+//!
+//! Lo que el otro no quiso por trozos ([Final::Clasico]) va por `dame`/`pon`
+//! de siempre, asi que un fallo de lo nuevo nunca deja un archivo sin
+//! sincronizar.
+
+use std::collections::{HashMap, VecDeque};
+
+use super::*;
+use crate::trozos::cola::{ColaDeTrozos, Tarea as TareaDeCola};
+use crate::trozos::velocidad::{self, Velocidad};
+use crate::trozos::{
+    self as tz, Ajustes, Manifiesto, Parcial, PeticionDeTrozos, RespuestaDeTrozos, previas,
+    urgencias,
+};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sentido {
+    Traer,
+    Mandar,
+}
+
+/// Un archivo del lote.
+#[derive(Debug, Clone)]
+pub(super) struct Tarea {
+    pub chat: String,
+    pub rel: String,
+    pub sentido: Sentido,
+    pub orden: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Final {
+    /// Quedo igual en los dos, con este resumen.
+    Puesto(String),
+    /// Cambio por el camino, sin sitio o demasiados trozos malos.
+    Saltado,
+    /// El otro no lo quiso por trozos: por el camino de siempre.
+    Clasico,
+}
+
+struct Estado {
+    m: Manifiesto,
+    /// Traer: lo que se va guardando aqui.
+    parcial: Option<Parcial>,
+    /// Mandar: lo que le falta al otro.
+    faltan_alli: VecDeque<u32>,
+    fallos: HashMap<u32, u32>,
+    comprobaciones: u32,
+}
+
+enum Preparo {
+    Hecho(Final),
+    Sigue(Box<Estado>),
+}
+
+/// La respuesta de quien responde; su `error` es un error aqui.
+fn leer_respuesta_de_trozos<F: Read + Write>(c: &mut Canal<F>) -> Resultado<RespuestaDeTrozos> {
+    let (tipo, datos) = c.recibir()?;
+    if tipo != Tipo::Json {
+        return Err(fallo("Se esperaba una respuesta"));
+    }
+    let r: RespuestaDeTrozos = serde_json::from_slice(&datos)?;
+    if let Some(e) = r.error {
+        return Err(ErrorSincro::Remoto(e));
+    }
+    Ok(r)
+}
+
+/// Un corte de la conversacion: lo que llego no se puede seguir.
+fn corte(t: &str) -> ErrorSincro {
+    ErrorSincro::Canal(ErrorCanal::Io(io::Error::new(
+        io::ErrorKind::InvalidData,
+        t.to_string(),
+    )))
+}
+
+/// Un trozo del canal (un tramo `Trozo`); otra cosa corta.
+fn recibir_trozo<F: Read + Write>(c: &mut Canal<F>) -> Resultado<Vec<u8>> {
+    let (tipo, datos) = c.recibir()?;
+    if tipo != Tipo::Trozo {
+        return Err(corte("Se esperaba un trozo de archivo"));
+    }
+    Ok(datos)
+}
+
+/// **Se leen y se tiran los trozos de un `trozos_van` que no se atiende**:
+/// si no, la conversacion se descuadra. Si no se entiende cuantos son, se
+/// corta.
+pub(super) fn tragar<F: Read + Write>(c: &mut Canal<F>, cruda: &[u8]) -> Resultado<()> {
+    let p: PeticionDeTrozos =
+        serde_json::from_slice(cruda).map_err(|_| corte("«trozos_van» ilegible"))?;
+    if p.indices.len() > tz::INDICES_MAXIMOS {
+        return Err(corte("Demasiados trozos en una ida"));
+    }
+    for _ in 0..p.indices.len() {
+        recibir_trozo(c)?;
+    }
+    Ok(())
+}
+
+fn al_salir(rel: &str, i: u32, d: &mut [u8]) {
+    gancho::aplicar(rel, i, d);
+}
+
+fn indices(v: &[u32]) -> Vec<i64> {
+    v.iter().map(|i| i64::from(*i)).collect()
+}
+
+// ------------------------------------------------------------ quien dirige
+
+impl<D: Disco + ?Sized, F: Read + Write> Sesion<'_, D, F> {
+    /// Con el otro se habla por trozos: lo dijeron los dos, y solo dentro
+    /// del grupo (con una persona, `dame`/`pon` de siempre).
+    fn por_trozos(&self) -> bool {
+        self.capacidades.contains(tz::CAPACIDAD) && self.acceso.is_none()
+    }
+
+    /// Lo que paso por trozos en la ultima vuelta: `"<rel> <que>"`.
+    pub fn bitacora_de_trozos(&self) -> &[String] {
+        &self.bitacora_de_trozos
+    }
+
+    /// **Si este paso va por trozos** y en que sentido: un archivo binario
+    /// entero que pasa de un lado a otro (lo que el camino de siempre haria
+    /// con `dame` o `pon`). Lo de texto, las listas que se juntan, los
+    /// `.json` y lo que se junta al llegar (comentarios, urgencias, una
+    /// leccion) siguen por el camino de siempre.
+    pub(super) fn tarea_por_trozos(
+        &self,
+        prep: &PreparadoArchivos,
+        p: &Paso,
+        orden: usize,
+    ) -> Option<Tarea> {
+        if !self.por_trozos() {
+            return None;
+        }
+        let rel = p.sena();
+        if es_texto(rel)
+            || disco::es_lista_que_se_junta(rel)
+            || disco::se_junta_al_llegar(rel)
+            || rel.ends_with(".json")
+            || !permitida(rel)
+            || self.vedado(&prep.chat, rel)
+        {
+            return None;
+        }
+        let mio = prep.mios.get(rel);
+        let suyo = prep.suyos.get(rel);
+        let mandar = match p {
+            _ if self.mando == Mando::LoMioManda && mio.is_some() => true,
+            Paso::Fusionar(_) => {
+                mio.map_or(0, |a| a.tocado) >= suyo.map_or(0, |a| a.tocado) - self.desfase
+            }
+            Paso::Mandar(_) => true,
+            Paso::Traer(_) => false,
+        };
+        if mandar {
+            let m = mio?;
+            let f = self.disco.ruta(&prep.chat, rel);
+            let largo = std::fs::metadata(&f).ok().filter(|x| x.is_file())?.len() as i64;
+            (largo == m.bytes).then(|| Tarea {
+                chat: prep.chat.clone(),
+                rel: rel.into(),
+                sentido: Sentido::Mandar,
+                orden,
+            })
+        } else {
+            suyo.filter(|s| !s.resumen.is_empty())?;
+            Some(Tarea {
+                chat: prep.chat.clone(),
+                rel: rel.into(),
+                sentido: Sentido::Traer,
+                orden,
+            })
+        }
+    }
+
+    fn pedir_trozos(&mut self, p: &PeticionDeTrozos) -> Resultado<RespuestaDeTrozos> {
+        enviar(&mut self.canal, p)?;
+        leer_respuesta_de_trozos(&mut self.canal)
+    }
+
+    fn apuntar(&mut self, rel: &str, que: impl std::fmt::Display) {
+        self.bitacora_de_trozos.push(format!("{rel} {que}"));
+    }
+
+    /// **El lote** (§5.3): devuelve lo que quedo de cada tarea, en su orden.
+    pub(super) fn lote_de_trozos(
+        &mut self,
+        tareas: &[Tarea],
+        hecho: &mut Hecho,
+        ceder: bool,
+        avance: &mut dyn FnMut(usize, u64),
+    ) -> Resultado<Vec<Final>> {
+        let aj = tz::ajustes();
+        let raiz = self.disco.raiz();
+        self.bitacora_de_trozos.clear();
+        tz::limpiar_viejos(&raiz, ahora_de_verdad());
+        let mut salida: Vec<Option<Final>> = vec![None; tareas.len()];
+        let mut estados: HashMap<usize, Estado> = HashMap::new();
+        let mut cola = ColaDeTrozos::nueva(aj);
+        let mut por_orden: Vec<usize> = (0..tareas.len()).collect();
+        por_orden.sort_by_key(|i| tareas[*i].orden);
+        // 1. Manifiestos y previas, todos antes que ningun original.
+        for i in por_orden {
+            if ceder {
+                self.ceder_si_toca()?;
+            }
+            let t = &tareas[i];
+            match self.preparar_trozos(t, &aj, hecho)? {
+                Preparo::Hecho(f) => salida[i] = Some(f),
+                Preparo::Sigue(mut e) => {
+                    let listo = match t.sentido {
+                        Sentido::Traer => e.parcial.as_ref().is_none_or(|p| p.faltan().is_empty()),
+                        Sentido::Mandar => e.faltan_alli.is_empty(),
+                    };
+                    if listo && let Some(f) = self.acabar_trozos(t, &mut e, &aj)? {
+                        salida[i] = Some(f);
+                        continue;
+                    }
+                    cola.meter(TareaDeCola {
+                        clave: i,
+                        bytes: e.m.bytes,
+                        orden: t.orden,
+                    });
+                    estados.insert(i, *e);
+                }
+            }
+        }
+        // 2. Los originales, ventana a ventana.
+        let mut en_cola: HashMap<String, usize> = estados
+            .keys()
+            .map(|i| (tareas[*i].rel.clone(), *i))
+            .collect();
+        let mut vel = Velocidad::default();
+        let t0 = std::time::Instant::now();
+        loop {
+            for rel in urgencias::pedidos_de(en_cola.keys()) {
+                if let Some(i) = en_cola.get(&rel) {
+                    cola.urgente(i);
+                }
+                urgencias::olvidar(&rel);
+                self.apuntar(&rel, "urgente");
+            }
+            let Some(i) = cola.siguiente() else { break };
+            if ceder {
+                self.ceder_si_toca()?;
+            }
+            let t = &tareas[i];
+            let Some(e) = estados.get_mut(&i) else {
+                cola.acabada(&i);
+                continue;
+            };
+            let mut movido = |n: u64| {
+                avance(i, n);
+                vel.apuntar(t0.elapsed().as_millis() as i64, n as i64);
+                velocidad::publicar(vel.bytes_por_segundo);
+            };
+            let r = match t.sentido {
+                Sentido::Traer => self.ventana_de_traer(t, e, &aj, &mut movido)?,
+                Sentido::Mandar => self.ventana_de_mandar(t, e, &aj, &mut movido)?,
+            };
+            if let Some(f) = r {
+                salida[i] = Some(f);
+                cola.acabada(&i);
+                en_cola.remove(&t.rel);
+                estados.remove(&i);
+                self.apuntar(&t.rel, "acabado");
+            }
+        }
+        Ok(salida
+            .into_iter()
+            .map(|f| f.unwrap_or(Final::Saltado))
+            .collect())
+    }
+
+    fn preparar_trozos(
+        &mut self,
+        t: &Tarea,
+        aj: &Ajustes,
+        hecho: &mut Hecho,
+    ) -> Resultado<Preparo> {
+        let raiz = self.disco.raiz();
+        let respuesta = |s: &mut Self, p: PeticionDeTrozos| match s.pedir_trozos(&p) {
+            Ok(r) => Ok(Some(r)),
+            // «Ocupado» (un «Detener» alli, una manual que pide paso) para
+            // la vuelta entera, como siempre.
+            Err(ErrorSincro::Remoto(e)) if e != OCUPADO => Ok(None),
+            Err(e) => Err(e),
+        };
+        match t.sentido {
+            Sentido::Traer => {
+                let p = PeticionDeTrozos {
+                    t: tz::DAME.into(),
+                    chat: Some(t.chat.clone()),
+                    ruta: Some(t.rel.clone()),
+                    trozo: aj.trozo,
+                    con_previa: true,
+                    ..Default::default()
+                };
+                let Some(r) = respuesta(self, p)? else {
+                    self.apuntar(&t.rel, "clasico");
+                    return Ok(Preparo::Hecho(Final::Clasico));
+                };
+                let Some(m) = r.manifiesto.filter(Manifiesto::valido) else {
+                    self.apuntar(&t.rel, "clasico");
+                    return Ok(Preparo::Hecho(Final::Clasico));
+                };
+                self.apuntar(&t.rel, "manifiesto");
+                previas::guardar(
+                    &raiz,
+                    &t.rel,
+                    tz::previa_de_texto(r.previa.as_deref()).as_deref(),
+                );
+                let p = Parcial::abrir(&raiz, &t.rel, &m)?;
+                // Sin sitio aqui para lo que falta, ni se pide: lo confirmado
+                // se queda y la vuelta lo dice.
+                let carpeta = p
+                    .parte()
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or(raiz.clone());
+                if !disco::cabe(&raiz, &carpeta, (m.bytes - p.ya_tiene()).max(0) as u64) {
+                    disco::marcar_sin_espacio(&raiz);
+                    self.apuntar(&t.rel, "sin sitio");
+                    return Ok(Preparo::Hecho(Final::Saltado));
+                }
+                hecho.ahorrados += p.ya_tiene();
+                Ok(Preparo::Sigue(Box::new(Estado {
+                    m,
+                    parcial: Some(p),
+                    faltan_alli: VecDeque::new(),
+                    fallos: HashMap::new(),
+                    comprobaciones: 0,
+                })))
+            }
+            Sentido::Mandar => {
+                let f = self.disco.ruta(&t.chat, &t.rel);
+                let Ok(m) = tz::manifiesto_recordado(&f, aj.trozo) else {
+                    return Ok(Preparo::Hecho(Final::Saltado));
+                };
+                let previa = tz::previa_a_texto(previas::sacar(&f, &t.rel).as_deref());
+                let p = PeticionDeTrozos {
+                    t: tz::PON.into(),
+                    chat: Some(t.chat.clone()),
+                    ruta: Some(t.rel.clone()),
+                    manifiesto: Some(m.clone()),
+                    previa,
+                    ..Default::default()
+                };
+                let Some(r) = respuesta(self, p)? else {
+                    self.apuntar(&t.rel, "clasico");
+                    return Ok(Preparo::Hecho(Final::Clasico));
+                };
+                if r.saltado {
+                    self.apuntar(&t.rel, "sin sitio alli");
+                    return Ok(Preparo::Hecho(Final::Saltado));
+                }
+                let Some(faltan) = r.faltan else {
+                    return Ok(Preparo::Hecho(Final::Clasico));
+                };
+                self.apuntar(&t.rel, "manifiesto");
+                let mut faltan: Vec<u32> = faltan
+                    .into_iter()
+                    .filter(|i| (0..i64::from(m.cuantos())).contains(i))
+                    .map(|i| i as u32)
+                    .collect();
+                faltan.sort_unstable();
+                faltan.dedup();
+                let ya: i64 = (0..m.cuantos())
+                    .filter(|i| faltan.binary_search(i).is_err())
+                    .map(|i| m.largo_de(i) as i64)
+                    .sum();
+                hecho.ahorrados += ya;
+                Ok(Preparo::Sigue(Box::new(Estado {
+                    m,
+                    parcial: None,
+                    faltan_alli: faltan.into(),
+                    fallos: HashMap::new(),
+                    comprobaciones: 0,
+                })))
+            }
+        }
+    }
+
+    /// Apunta un fallo del trozo `i`; `true` si ya son demasiados.
+    fn fallo_de_trozo(e: &mut Estado, i: u32, aj: &Ajustes) -> bool {
+        let n = e.fallos.entry(i).or_insert(0);
+        *n += 1;
+        *n > aj.reintentos
+    }
+
+    /// Una ventana de lo que se trae. `Some` si el archivo acabo.
+    fn ventana_de_traer(
+        &mut self,
+        t: &Tarea,
+        e: &mut Estado,
+        aj: &Ajustes,
+        movido: &mut dyn FnMut(u64),
+    ) -> Resultado<Option<Final>> {
+        let pedidos: Vec<u32> = match e.parcial.as_ref() {
+            Some(p) => p.faltan().into_iter().take(aj.ventana()).collect(),
+            None => return Ok(Some(Final::Saltado)),
+        };
+        if pedidos.is_empty() {
+            return self.acabar_trozos(t, e, aj);
+        }
+        let r = self.pedir_trozos(&PeticionDeTrozos {
+            t: tz::PIDE.into(),
+            chat: Some(t.chat.clone()),
+            ruta: Some(t.rel.clone()),
+            trozo: e.m.trozo,
+            resumen: Some(e.m.resumen.clone()),
+            indices: indices(&pedidos),
+            ..Default::default()
+        })?;
+        if r.cambiado {
+            // Alli ya es otra version: lo de esta no sirve.
+            if let Some(p) = e.parcial.take() {
+                p.borrar();
+            }
+            self.apuntar(&t.rel, "cambiado");
+            return Ok(Some(Final::Saltado));
+        }
+        // Se leen todos los prometidos antes de nada: dejar alguno en el
+        // cable descuadraria la conversacion.
+        let mut llegados = Vec::with_capacity(pedidos.len());
+        for _ in &pedidos {
+            llegados.push(recibir_trozo(&mut self.canal)?);
+        }
+        let mut demasiados = false;
+        for (i, datos) in pedidos.into_iter().zip(llegados) {
+            let Some(p) = e.parcial.as_mut() else { break };
+            let puesto = match p.poner(i, &datos) {
+                Ok(x) => x,
+                Err(_) => {
+                    // El disco se lleno a medias: lo confirmado se queda.
+                    disco::marcar_sin_espacio(&self.disco.raiz());
+                    self.apuntar(&t.rel, "sin sitio");
+                    return Ok(Some(Final::Saltado));
+                }
+            };
+            if puesto {
+                movido(datos.len() as u64);
+                self.apuntar(&t.rel, format!("trozo {i}"));
+            } else {
+                self.apuntar(&t.rel, format!("malo {i}"));
+                demasiados |= Self::fallo_de_trozo(e, i, aj);
+            }
+        }
+        if demasiados {
+            return Ok(Some(Final::Saltado));
+        }
+        if e.parcial.as_ref().is_some_and(|p| p.faltan().is_empty()) {
+            return self.acabar_trozos(t, e, aj);
+        }
+        Ok(None)
+    }
+
+    /// Una ventana de lo que se manda. `Some` si el archivo acabo.
+    fn ventana_de_mandar(
+        &mut self,
+        t: &Tarea,
+        e: &mut Estado,
+        aj: &Ajustes,
+        movido: &mut dyn FnMut(u64),
+    ) -> Resultado<Option<Final>> {
+        if e.faltan_alli.is_empty() {
+            return self.acabar_trozos(t, e, aj);
+        }
+        let f = self.disco.ruta(&t.chat, &t.rel);
+        let mut van = Vec::new();
+        while van.len() < aj.ventana()
+            && let Some(i) = e.faltan_alli.pop_front()
+        {
+            van.push(i);
+        }
+        // Se leen antes de prometerlos: si alguno ya no es el del
+        // manifiesto, el archivo cambio aqui y no sale nada.
+        let mut datos = Vec::with_capacity(van.len());
+        for &i in &van {
+            match tz::leer(&f, &e.m, i) {
+                Ok(d) if tz::sha(&d) == e.m.hashes[i as usize] => {
+                    let mut d = d;
+                    al_salir(&t.rel, i, &mut d);
+                    datos.push(d);
+                }
+                _ => {
+                    self.apuntar(&t.rel, "cambiado");
+                    return Ok(Some(Final::Saltado));
+                }
+            }
+        }
+        enviar(
+            &mut self.canal,
+            &PeticionDeTrozos {
+                t: tz::VAN.into(),
+                chat: Some(t.chat.clone()),
+                ruta: Some(t.rel.clone()),
+                resumen: Some(e.m.resumen.clone()),
+                indices: indices(&van),
+                ..Default::default()
+            },
+        )?;
+        for d in &datos {
+            self.canal.mandar(Tipo::Trozo, d)?;
+            movido(d.len() as u64);
+        }
+        let r = leer_respuesta_de_trozos(&mut self.canal)?;
+        if r.saltado {
+            return Ok(Some(Final::Saltado));
+        }
+        let malos: Vec<u32> = van
+            .iter()
+            .copied()
+            .filter(|i| r.malos.contains(&i64::from(*i)))
+            .collect();
+        for &i in &van {
+            let que = if malos.contains(&i) { "malo" } else { "trozo" };
+            self.apuntar(&t.rel, format!("{que} {i}"));
+        }
+        for &i in malos.iter().rev() {
+            if Self::fallo_de_trozo(e, i, aj) {
+                return Ok(Some(Final::Saltado));
+            }
+            e.faltan_alli.push_front(i);
+        }
+        if e.faltan_alli.is_empty() {
+            return self.acabar_trozos(t, e, aj);
+        }
+        Ok(None)
+    }
+
+    /// **Todo confirmado**: se comprueba el archivo entero y se pone en su
+    /// sitio (aqui o alli). `None` si hay trozos que repetir.
+    fn acabar_trozos(
+        &mut self,
+        t: &Tarea,
+        e: &mut Estado,
+        aj: &Ajustes,
+    ) -> Resultado<Option<Final>> {
+        let raiz = self.disco.raiz();
+        if t.sentido == Sentido::Traer {
+            let Some(p) = e.parcial.as_mut() else {
+                return Ok(Some(Final::Saltado));
+            };
+            let malos = p.comprobar()?;
+            if !malos.is_empty() {
+                let lista: Vec<String> = malos.iter().map(u32::to_string).collect();
+                self.apuntar(&t.rel, format!("repetir {}", lista.join(",")));
+                e.comprobaciones += 1;
+                return Ok((e.comprobaciones > aj.reintentos).then_some(Final::Saltado));
+            }
+            if !p.instalar(self.disco, &t.chat).unwrap_or(false) {
+                return Ok(Some(Final::Saltado));
+            }
+            previas::quitar(&raiz, &t.rel);
+            return Ok(Some(Final::Puesto(e.m.resumen.clone())));
+        }
+        let r = self.pedir_trozos(&PeticionDeTrozos {
+            t: tz::FIN.into(),
+            chat: Some(t.chat.clone()),
+            ruta: Some(t.rel.clone()),
+            resumen: Some(e.m.resumen.clone()),
+            ..Default::default()
+        })?;
+        if r.saltado {
+            return Ok(Some(Final::Saltado));
+        }
+        let mut malos: Vec<u32> = r
+            .malos
+            .iter()
+            .filter(|i| (0..i64::from(e.m.cuantos())).contains(*i))
+            .map(|i| *i as u32)
+            .collect();
+        malos.sort_unstable();
+        malos.dedup();
+        if !malos.is_empty() {
+            let lista: Vec<String> = malos.iter().map(u32::to_string).collect();
+            self.apuntar(&t.rel, format!("repetir {}", lista.join(",")));
+            e.comprobaciones += 1;
+            if e.comprobaciones > aj.reintentos {
+                return Ok(Some(Final::Saltado));
+            }
+            e.faltan_alli.extend(malos);
+            return Ok(None);
+        }
+        Ok(Some(Final::Puesto(
+            r.resumen.unwrap_or_else(|| e.m.resumen.clone()),
+        )))
+    }
+}
+
+// ------------------------------------------------------------ quien responde
+
+impl<D: Disco + ?Sized> Respondedor<'_, D> {
+    /// **Las cinco peticiones de los trozos** (§5). Solo con quien lo
+    /// negocio; si no, «No sé qué es», tragando lo que traiga detras.
+    pub(super) fn atender_trozos<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        p: &Peticion,
+        cruda: &[u8],
+        con: &mut Conexion,
+    ) -> Resultado<()> {
+        if p.t == tz::VAN {
+            return self.recibir_ventana(canal, cruda, con);
+        }
+        if !con.trozos {
+            return Err(fallo(format!("No sé qué es «{}»", p.t)));
+        }
+        let q: PeticionDeTrozos = serde_json::from_slice(cruda)?;
+        match p.t.as_str() {
+            tz::DAME => self.trozos_dame(canal, &q, con),
+            tz::PIDE => self.trozos_pide(canal, &q, con),
+            tz::PON => self.trozos_pon(canal, &q, con),
+            tz::FIN => self.trozos_fin(canal, &q, con),
+            otra => Err(fallo(format!("No sé qué es «{otra}»"))),
+        }
+    }
+
+    /// Lo que `dame` comprueba: ruta permitida, no de texto, del chat y que
+    /// existe.
+    fn legible(&self, q: &PeticionDeTrozos, con: &mut Conexion) -> Resultado<(String, PathBuf)> {
+        let d = self.disco;
+        let c = q.chat.clone().ok_or_else(|| fallo("Falta el chat"))?;
+        let rel = q.ruta.clone().ok_or_else(|| fallo("Falta la ruta"))?;
+        if !(permitida(&rel) && !es_texto(&rel) && suyo(d, &mut con.alcances, &c, &rel)?) {
+            return Err(fallo(format!("No es de este chat: {rel}")));
+        }
+        let f = d.ruta(&c, &rel);
+        if !f.is_file() {
+            return Err(fallo(format!("No está: {rel}")));
+        }
+        Ok((rel, f))
+    }
+
+    /// Lo que `pon` comprueba: ruta permitida, binaria, que no se junte al
+    /// llegar (eso va por `pon`, que junta) y con chat.
+    fn escribible(&self, q: &PeticionDeTrozos) -> Resultado<(String, String)> {
+        let c = q
+            .chat
+            .clone()
+            .filter(|c| !c.trim().is_empty() && !turno::es_local(Some(c)))
+            .ok_or_else(|| fallo("Falta el chat"))?;
+        let rel = q.ruta.clone().ok_or_else(|| fallo("Falta la ruta"))?;
+        if !permitida(&rel) || es_texto(&rel) || disco::se_junta_al_llegar(&rel) {
+            return Err(fallo(format!("No es de este chat: {rel}")));
+        }
+        Ok((c, rel))
+    }
+
+    fn nombre(rel: &str) -> &str {
+        rel.rsplit('/').next().unwrap_or(rel)
+    }
+
+    fn trozos_dame<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        q: &PeticionDeTrozos,
+        con: &mut Conexion,
+    ) -> Resultado<()> {
+        let (rel, f) = self.legible(q, con)?;
+        let trozo = if tz::trozo_valido(q.trozo) {
+            q.trozo
+        } else {
+            tz::ajustes().trozo
+        };
+        let m = tz::manifiesto_recordado(&f, trozo)?;
+        let previa = if q.con_previa {
+            tz::previa_a_texto(previas::sacar(&f, &rel).as_deref())
+        } else {
+            None
+        };
+        enviar(
+            canal,
+            &RespuestaDeTrozos {
+                manifiesto: Some(m),
+                previa,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn trozos_pide<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        q: &PeticionDeTrozos,
+        con: &mut Conexion,
+    ) -> Resultado<()> {
+        let (rel, f) = self.legible(q, con)?;
+        if q.indices.is_empty() || q.indices.len() > tz::INDICES_MAXIMOS {
+            return Err(fallo(format!(
+                "Pide entre 1 y {} trozos",
+                tz::INDICES_MAXIMOS
+            )));
+        }
+        // La version: la del manifiesto que se dio. Si ya no es esa, se dice
+        // y no va nada.
+        let trozo = if tz::trozo_valido(q.trozo) {
+            q.trozo
+        } else {
+            tz::ajustes().trozo
+        };
+        let m = tz::manifiesto_recordado(&f, trozo).ok();
+        let Some(m) = m.filter(|m| Some(&m.resumen) == q.resumen.as_ref()) else {
+            return enviar(
+                canal,
+                &RespuestaDeTrozos {
+                    cambiado: true,
+                    ..Default::default()
+                },
+            );
+        };
+        if !q
+            .indices
+            .iter()
+            .all(|i| (0..i64::from(m.cuantos())).contains(i))
+        {
+            return Err(fallo("Trozo fuera del archivo"));
+        }
+        (self.estado)(&format!("Mandando {}", Self::nombre(&rel)));
+        // Se leen todos antes de contestar: si algo falla, un error y no
+        // trozos a medias.
+        let mut datos = Vec::with_capacity(q.indices.len());
+        for &i in &q.indices {
+            let mut d = tz::leer(&f, &m, i as u32)?;
+            al_salir(&rel, i as u32, &mut d);
+            datos.push(d);
+        }
+        enviar(canal, &RespuestaDeTrozos::default())?;
+        for d in &datos {
+            canal.mandar(Tipo::Trozo, d)?;
+        }
+        Ok(())
+    }
+
+    fn trozos_pon<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        q: &PeticionDeTrozos,
+        con: &mut Conexion,
+    ) -> Resultado<()> {
+        let (c, rel) = self.escribible(q)?;
+        let m = q
+            .manifiesto
+            .clone()
+            .filter(Manifiesto::valido)
+            .ok_or_else(|| fallo("Manifiesto no válido"))?;
+        let raiz = self.disco.raiz();
+        let parcial = Parcial::abrir(&raiz, &rel, &m)?;
+        // Lo que falta del `.parte` (al acabar se renombra, sin copia).
+        let carpeta = parcial
+            .parte()
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or(raiz.clone());
+        if !disco::cabe(
+            &raiz,
+            &carpeta,
+            (m.bytes - parcial.ya_tiene()).max(0) as u64,
+        ) {
+            disco::marcar_sin_espacio(&raiz);
+            return enviar(
+                canal,
+                &RespuestaDeTrozos {
+                    saltado: true,
+                    ..Default::default()
+                },
+            );
+        }
+        previas::guardar(
+            &raiz,
+            &rel,
+            tz::previa_de_texto(q.previa.as_deref()).as_deref(),
+        );
+        let faltan = indices(&parcial.faltan());
+        con.alcances.remove(&c);
+        con.conocidos.remove(&rel);
+        con.llegando.insert(rel, parcial);
+        enviar(
+            canal,
+            &RespuestaDeTrozos {
+                faltan: Some(faltan),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// `trozos_van`: **primero se leen todos los tramos** y luego, si hay
+    /// a quien, se confirman los buenos.
+    fn recibir_ventana<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        cruda: &[u8],
+        con: &mut Conexion,
+    ) -> Resultado<()> {
+        let q: PeticionDeTrozos =
+            serde_json::from_slice(cruda).map_err(|_| corte("«trozos_van» ilegible"))?;
+        if q.indices.len() > tz::INDICES_MAXIMOS {
+            return Err(corte("Demasiados trozos en una ida"));
+        }
+        let mut datos = Vec::with_capacity(q.indices.len());
+        for _ in &q.indices {
+            datos.push(recibir_trozo(canal)?);
+        }
+        if !con.trozos {
+            return Err(fallo(format!("No sé qué es «{}»", tz::VAN)));
+        }
+        let ruta = q.ruta.clone().unwrap_or_default();
+        let Some(parcial) = con
+            .llegando
+            .get_mut(&ruta)
+            .filter(|p| Some(&p.manifiesto.resumen) == q.resumen.as_ref())
+        else {
+            return Err(fallo(format!("Sin «{}» de {ruta}", tz::PON)));
+        };
+        (self.estado)(&format!("Recibiendo {}", Self::nombre(&ruta)));
+        let mut malos = Vec::new();
+        for (&i, d) in q.indices.iter().zip(&datos) {
+            let bueno = u32::try_from(i).is_ok_and(|i| parcial.poner(i, d).unwrap_or(false));
+            if !bueno {
+                malos.push(i);
+            }
+        }
+        enviar(
+            canal,
+            &RespuestaDeTrozos {
+                malos,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn trozos_fin<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        q: &PeticionDeTrozos,
+        con: &mut Conexion,
+    ) -> Resultado<()> {
+        let (c, rel) = self.escribible(q)?;
+        let Some(parcial) = con
+            .llegando
+            .get_mut(&rel)
+            .filter(|p| Some(&p.manifiesto.resumen) == q.resumen.as_ref())
+        else {
+            return Err(fallo(format!("Sin «{}» de {rel}", tz::PON)));
+        };
+        let malos = parcial.comprobar()?;
+        if !malos.is_empty() {
+            return enviar(
+                canal,
+                &RespuestaDeTrozos {
+                    malos: indices(&malos),
+                    ..Default::default()
+                },
+            );
+        }
+        let puesto = parcial.instalar(self.disco, &c).unwrap_or(false);
+        let resumen = parcial.manifiesto.resumen.clone();
+        con.llegando.remove(&rel);
+        con.conocidos.remove(&rel);
+        con.alcances.remove(&c);
+        if !puesto {
+            return enviar(
+                canal,
+                &RespuestaDeTrozos {
+                    saltado: true,
+                    ..Default::default()
+                },
+            );
+        }
+        previas::quitar(&self.disco.raiz(), &rel);
+        enviar(
+            canal,
+            &RespuestaDeTrozos {
+                resumen: Some(resumen),
+                ..Default::default()
+            },
+        )
+    }
+}
+
+/// **Solo para las pruebas**: ve (y puede estropear) cada trozo justo antes
+/// de salir, en los dos lados, por ruta. Simula un disco o una memoria que
+/// fallan sin que nadie lo note, que es lo que caza el resumen por trozo.
+#[cfg(test)]
+pub(crate) mod gancho {
+    use std::sync::Mutex;
+
+    type Gancho = Box<dyn Fn(u32, &mut [u8]) + Send>;
+    static GANCHOS: Mutex<Vec<(String, Gancho)>> = Mutex::new(Vec::new());
+
+    pub fn poner(rel: &str, f: Gancho) {
+        GANCHOS.lock().unwrap().push((rel.to_string(), f));
+    }
+
+    pub fn quitar(rel: &str) {
+        GANCHOS.lock().unwrap().retain(|(r, _)| r != rel);
+    }
+
+    pub(super) fn aplicar(rel: &str, i: u32, d: &mut [u8]) {
+        for (r, f) in GANCHOS.lock().unwrap().iter() {
+            if r == rel {
+                f(i, d);
+            }
+        }
+    }
+}
+
+#[cfg(not(test))]
+mod gancho {
+    pub(super) fn aplicar(_rel: &str, _i: u32, _d: &mut [u8]) {}
+}

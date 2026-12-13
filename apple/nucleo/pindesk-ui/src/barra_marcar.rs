@@ -7,8 +7,8 @@
 //! arriba (la que aparece y desaparece); un lector no tiene esa barra, asi
 //! que aqui flotan **encima de lo elegido** (debajo si arriba no cabe), con
 //! los mismos botones que en el pin, en dos filas (4-dic-2026, como en
-//! Android): arriba los cinco colores y copiar, abajo las cinco marcas y el
-//! circulo tachado de quitar.
+//! Android): arriba los cinco colores y copiar, abajo las seis marcas (con
+//! rodear, 12-dic-2026) y el circulo tachado de quitar.
 //!
 //! Todo en pixeles de la ventana. Las marcas y los colores son los de
 //! `pindesk_motor2d::marcas_texto`.
@@ -134,7 +134,7 @@ fn fila(
 /// **En dos filas** (Android 360e562d, 4-dic-2026, el usuario: «como esta
 /// en una sola fila algunas opciones se esconden; quiero dos filas: arriba
 /// el color, abajo la funcion»): arriba los cinco colores y, tras una raya,
-/// copiar; abajo las cinco marcas y el circulo tachado. Cada fila va
+/// copiar; abajo las seis marcas y el circulo tachado. Cada fila va
 /// centrada en la barrita, que asi mide poco mas de la mitad de ancho que
 /// la de una fila y cabe entera en una ventana estrecha.
 pub fn disponer_con(
@@ -247,13 +247,14 @@ mod pruebas {
     fn en_dos_filas_arriba_los_colores_y_abajo_las_marcas() {
         let b = disponer([400.0, 300.0, 600.0, 320.0], (1200.0, 800.0), 1.0);
         let v = de(&b);
-        assert_eq!(v.len(), 5 + 1 + 5 + 1);
+        assert_eq!(v.len(), 5 + 1 + 6 + 1);
         assert_eq!(v[0], BotonMarcar::Color(0));
         assert_eq!(v[4], BotonMarcar::Color(4));
         assert_eq!(v[5], BotonMarcar::Copiar);
         assert_eq!(v[6], BotonMarcar::Marcar(Marca::Resaltar));
         assert_eq!(v[10], BotonMarcar::Marcar(Marca::Tapar));
-        assert_eq!(v[11], BotonMarcar::Quitar);
+        assert_eq!(v[11], BotonMarcar::Marcar(Marca::Rodear));
+        assert_eq!(v[12], BotonMarcar::Quitar);
         let y_colores = b.botones[0].0.y;
         let y_marcas = b.botones[6].0.y;
         assert!(y_marcas > y_colores + b.botones[0].0.alto, "abajo");
@@ -274,17 +275,17 @@ mod pruebas {
     fn cada_fila_va_centrada_y_la_barrita_es_estrecha() {
         let b = disponer([400.0, 300.0, 600.0, 320.0], (1200.0, 800.0), 1.0);
         let centro = b.caja.x + b.caja.ancho / 2.0;
-        for (de, a) in [(0, 5), (6, 11)] {
+        for (de, a) in [(0, 5), (6, 12)] {
             let x0 = b.botones[de].0.x;
             let x1 = b.botones[a].0.x + b.botones[a].0.ancho;
             assert!(((x0 + x1) / 2.0 - centro).abs() < 0.5, "fila {de}..={a}");
         }
-        // Las seis marcas a lo ancho (lo que manda): menos de 240 px, donde la
-        // de una fila pasaba de 380.
-        assert!(b.caja.ancho < 240.0, "{}", b.caja.ancho);
+        // Las seis marcas y quitar a lo ancho (lo que manda): menos de 270
+        // px, donde la de una fila pasaba de 380.
+        assert!(b.caja.ancho < 270.0, "{}", b.caja.ancho);
         // Cabe entera en una ventana estrecha, sin salirse por los lados.
-        let b = disponer([10.0, 300.0, 250.0, 320.0], (260.0, 600.0), 1.0);
-        assert!(b.caja.x >= 8.0 && b.caja.x + b.caja.ancho <= 252.0 + 0.01);
+        let b = disponer([10.0, 300.0, 250.0, 320.0], (280.0, 600.0), 1.0);
+        assert!(b.caja.x >= 8.0 && b.caja.x + b.caja.ancho <= 272.0 + 0.01);
     }
 
     #[test]

@@ -106,6 +106,7 @@ struct SeccionTusAparatos: View {
     @ObservedObject var sincro: Sincronizador
     @ObservedObject var vecinos: Vecinos
     @State private var saliendo = false
+    @State private var gestionando = false
     @State private var conDireccion = false
     @State private var direccion = ""
 
@@ -149,6 +150,16 @@ struct SeccionTusAparatos: View {
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
+            // Aparatos del grupo (Windows 0.25.18/0.25.20, Android 0.284).
+            Button {
+                gestionando = true
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Lengua.t("qa-gestionar"))
+                    Text(Lengua.t("qa-gestionar-detalle")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(sincro.ocupado)
             Button("Salir del grupo", role: .destructive) { saliendo = true }
                 .disabled(sincro.ocupado)
         } header: {
@@ -156,6 +167,9 @@ struct SeccionTusAparatos: View {
         } footer: {
             Text("Si no aparece: que tenga PinDesk abierto y esté en esta Wi-Fi.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+        .sheet(isPresented: $gestionando, onDismiss: { Task { await sincro.refrescar() } }) {
+            HojaAparatosDelGrupo(nucleo: sincro.nucleo)
         }
         .confirmationDialog("¿Salir del grupo?", isPresented: $saliendo) {
             Button("Salir", role: .destructive) { Task { await sincro.salirDelGrupo() } }

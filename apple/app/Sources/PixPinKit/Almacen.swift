@@ -116,6 +116,8 @@ public final class Almacen: ObservableObject {
     public init(raiz: URL = carpetaDeDatos(), nombreDelAparato: String? = nil) throws {
         try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
         nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: nombreDelAparato ?? nombreDeEsteAparato())
+        // Un archivar que se corto se termina o se deshace (Windows 0.25.21).
+        try? nucleo.repasarChatsArchivados()
         vigilarMemoria()
     }
 
@@ -258,6 +260,45 @@ public final class Almacen: ObservableObject {
         } catch {
             self.error = "\(error)"
         }
+    }
+
+    /// **Archiva** los chats `ids` (Windows 0.25.21, Android 0.286): salen
+    /// de la lista, del buscador, del asistente y de la sincronizacion, y
+    /// quedan comprimidos en un solo archivo de este Mac. Devuelve el aviso.
+    public func archivar(_ ids: [String]) async -> String {
+        let nucleo = self.nucleo
+        let aviso: String
+        do {
+            let r = try await Task.detached(priority: .userInitiated) { try nucleo.archivarChats(ids: ids) }.value
+            for id in r.hechos {
+                mensajes[id] = nil
+                totales[id] = nil
+            }
+            var partes: [String] = []
+            if !r.hechos.isEmpty { partes.append(Lengua.t("arc-hecho", ["n": r.hechos.count])) }
+            if r.saltados > 0 { partes.append(Lengua.t("arc-saltados", ["n": Int(r.saltados)])) }
+            aviso = partes.joined(separator: " · ")
+            NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+        } catch {
+            aviso = Lengua.t("arc-no-se-pudo", ["error": "\(error)"])
+        }
+        await cargarChats()
+        return aviso
+    }
+
+    /// **Desarchiva** `ids`: vuelven tal cual a la lista. Devuelve el aviso.
+    public func desarchivar(_ ids: [String]) async -> String {
+        let nucleo = self.nucleo
+        let aviso: String
+        do {
+            let r = try await Task.detached(priority: .userInitiated) { try nucleo.desarchivarChats(ids: ids) }.value
+            aviso = Lengua.t("arc-desarchivado", ["n": r.hechos.count])
+            NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+        } catch {
+            aviso = Lengua.t("arc-no-se-pudo-desarchivar", ["error": "\(error)"])
+        }
+        await cargarChats()
+        return aviso
     }
 
     /// Un lienzo nuevo en el chat (su `.excalidraw` vacio y su mensaje

@@ -225,11 +225,43 @@ pub fn ancho_en_mm(papel: Option<TamanoPapel>) -> f64 {
     }
 }
 
-/// Lo que mide un milimetro en esta hoja, en unidades de escena.
+/// **Los milimetros de un papel, de pie**: ancho por alto (`milimetrosDelPapel`
+/// de Android). `None` si no es un papel con medida (cuadrada, de pantalla).
+pub fn milimetros_del_papel(papel: Option<TamanoPapel>) -> Option<(f64, f64)> {
+    match papel {
+        Some(TamanoPapel::A4) => Some((210.0, 297.0)),
+        Some(TamanoPapel::A5) => Some((148.0, 210.0)),
+        Some(TamanoPapel::Carta) => Some((215.9, 279.4)),
+        _ => None,
+    }
+}
+
+/// El ancho de verdad en milimetros de un papel, de pie o tumbado
+/// (`horizontal`). Sin medida, el de [`ancho_en_mm`].
+pub fn ancho_en_mm_de(papel: Option<TamanoPapel>, horizontal: bool) -> f64 {
+    match milimetros_del_papel(papel) {
+        Some((w, h)) => {
+            if horizontal {
+                h
+            } else {
+                w
+            }
+        }
+        None => ancho_en_mm(papel),
+    }
+}
+
+/// Si la hoja esta tumbada (`orientacion: "horizontal"`).
+pub fn es_horizontal(hoja: &Elemento) -> bool {
+    hoja.extras.orientacion.as_deref() == Some(crate::cuaderno::ORIENTACION_HORIZONTAL)
+}
+
+/// Lo que mide un milimetro en esta hoja, en unidades de escena: su ancho
+/// entre el ancho de su papel, de pie o tumbado.
 pub fn milimetro_de(hoja: &Elemento) -> f64 {
     let ancho = hoja.ancho.abs() as f64;
     if ancho > 0.0 {
-        ancho / ancho_en_mm(hoja.extras.papel)
+        ancho / ancho_en_mm_de(hoja.extras.papel, es_horizontal(hoja))
     } else {
         MILIMETRO_DEL_CUADERNO
     }

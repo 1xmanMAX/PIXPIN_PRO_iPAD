@@ -594,6 +594,7 @@ impl App for AppDelBanco {
                 Ok(String::new())
             }
             Peticion::TraerVentana(_) => Ok(String::new()),
+            Peticion::AbrirWeb { .. } => Ok(String::new()),
             Peticion::Herramienta { nombre, args, .. } => {
                 let a = |k: &str| s(&args, k).unwrap_or_default().trim().to_string();
                 match nombre.as_str() {

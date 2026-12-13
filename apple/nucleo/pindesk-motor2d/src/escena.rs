@@ -196,6 +196,22 @@ fn verdadero() -> bool {
 /// (`DrawTheme.FONDO_DIA`).
 pub const FONDO_DE_FABRICA: ColorRgba = ColorRgba::opaco(1.0, 1.0, 1.0);
 
+/// El papel de noche del lienzo (`DrawTheme.FONDO_NOCHE` del movil, el
+/// «oscuro» del selector del papel: `#121212`).
+pub const FONDO_DE_NOCHE: ColorRgba = ColorRgba::opaco(
+    0x12 as f32 / 255.0,
+    0x12 as f32 / 255.0,
+    0x12 as f32 / 255.0,
+);
+
+/// **Si un papel es de noche**: la media ponderada de sus canales (sin
+/// linealizar, como `DrawTheme.esDeNoche` del movil) por debajo del gris
+/// medio. De el sale el modo noche del lienzo: la tinta, la mesa del
+/// cuaderno y las rayas de las hojas.
+pub fn es_papel_de_noche(papel: ColorRgba) -> bool {
+    0.2126 * papel.r + 0.7152 * papel.g + 0.0722 * papel.b < 0.5
+}
+
 fn fondo_de_fabrica() -> ColorRgba {
     FONDO_DE_FABRICA
 }
@@ -514,6 +530,18 @@ impl Escena {
         }
         self.fondo = color;
         true
+    }
+
+    /// **Claro u oscuro** (Android 0.286, el boton de la barra de arriba
+    /// del lienzo, siempre a la vista): de un papel de noche al blanco y de
+    /// cualquier otro al de noche. Un paso de deshacer.
+    pub fn alternar_dia_noche(&mut self) -> bool {
+        let otro = if es_papel_de_noche(self.fondo) {
+            FONDO_DE_FABRICA
+        } else {
+            FONDO_DE_NOCHE
+        };
+        self.poner_fondo(otro)
     }
 
     /// Guarda la escala actual para poder volver a ella.
@@ -884,6 +912,28 @@ impl Escena {
 mod pruebas {
     use super::*;
     use crate::elemento::{ColorRgba, EstiloTrazo, Figura};
+
+    #[test]
+    fn claro_u_oscuro_alterna_el_papel_y_se_deshace() {
+        let mut e = Escena::default();
+        assert!(!es_papel_de_noche(e.fondo));
+        assert!(e.alternar_dia_noche());
+        assert_eq!(e.fondo, FONDO_DE_NOCHE);
+        assert!(es_papel_de_noche(e.fondo));
+        assert!(e.alternar_dia_noche());
+        assert_eq!(e.fondo, FONDO_DE_FABRICA);
+        // Un papel de color claro (crema) pasa al de noche; uno oscuro
+        // cualquiera (azul noche), al blanco.
+        e.poner_fondo(ColorRgba::opaco(0.99, 0.96, 0.89));
+        e.alternar_dia_noche();
+        assert_eq!(e.fondo, FONDO_DE_NOCHE);
+        e.poner_fondo(ColorRgba::opaco(0.08, 0.13, 0.24));
+        e.alternar_dia_noche();
+        assert_eq!(e.fondo, FONDO_DE_FABRICA);
+        // Cada vuelta, un Ctrl+Z.
+        e.deshacer();
+        assert_eq!(e.fondo, ColorRgba::opaco(0.08, 0.13, 0.24));
+    }
 
     fn base() -> Elemento {
         Elemento {

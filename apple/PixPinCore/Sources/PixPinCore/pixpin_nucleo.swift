@@ -10600,6 +10600,44 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func sondearDireccion(host: String, puerto: UInt16)  -> Bool
     
     /**
+     * **Archiva** las fichas `ids` (puede tardar con videos: llamalo fuera
+     * del hilo principal).
+     */
+    func archivarChats(ids: [String]) throws  -> ResultadoArchivo
+    
+    /**
+     * Lo archivado, lo ultimo primero.
+     */
+    func chatsArchivados()  -> [ChatArchivadoMac]
+    
+    /**
+     * Cuantos hay (la fila «Archivados · N»).
+     */
+    func cuantosChatsArchivados()  -> UInt32
+    
+    /**
+     * **Desarchiva** `ids` (los de [`ChatArchivadoMac::id`]).
+     */
+    func desarchivarChats(ids: [String]) throws  -> ResultadoArchivo
+    
+    /**
+     * Los mensajes de un chat archivado, para verlos en solo lectura.
+     */
+    func mensajesArchivados(chat: String)  -> [LineaArchivada]
+    
+    /**
+     * Termina o deshace una operacion que se corto (al abrir la app).
+     */
+    func repasarChatsArchivados() throws 
+    
+    /**
+     * Si el chat `ficha` se puede archivar (para ofrecer «Archivar»): no
+     * se archivan «Mensajes guardados», el asistente, «Enviados», los
+     * compartidos con personas ni los guardados en una carpeta propia.
+     */
+    func sePuedeArchivar(ficha: String)  -> Bool
+    
+    /**
      * **Lo que quedo a medias la ultima vez** que se cerro PixPin con el
      * asistente trabajando: cada burbuja cortada dice que paso y, lo que se
      * puede, nace otra vez debajo para que Swift lo lance. Se llama una vez
@@ -10788,6 +10826,44 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * no esta o el nivel no vale.
      */
     func ponerNivelDeTarea(chat: String, lista: String, indice: UInt32, nivel: UInt8) throws  -> Bool
+    
+    /**
+     * **Lo que hay en la bandeja**, en el orden en que se ve (lo fijado y
+     * lo ultimo guardado arriba). Lo que ya no esta en el disco no sale.
+     */
+    func bandeja()  -> [ElementoBandeja]
+    
+    /**
+     * La carpeta de la bandeja (para «Abrir la carpeta de la bandeja»).
+     */
+    func bandejaCarpeta()  -> String
+    
+    /**
+     * Fija (no se va al limpiar ni al vaciar) o suelta un elemento.
+     */
+    func bandejaFijar(id: UInt64, si: Bool) throws  -> Bool
+    
+    /**
+     * **Guarda unos bytes** como el fichero `nombre` (una captura, un
+     * texto soltado). Devuelve su id.
+     */
+    func bandejaGuardarBytes(nombre: String, datos: Data, origen: String) throws  -> UInt64
+    
+    /**
+     * **Guarda un fichero o una carpeta** (lo muy grande y las carpetas,
+     * como enlace). Si ya estaba, lo sube arriba. Devuelve su id.
+     */
+    func bandejaGuardarFichero(ruta: String, origen: String) throws  -> UInt64
+    
+    /**
+     * Quita un elemento (de un enlace, el original no se toca).
+     */
+    func bandejaQuitar(id: UInt64) throws  -> Bool
+    
+    /**
+     * Vacia el historial: se va lo que no esta fijado. Devuelve cuantos.
+     */
+    func bandejaVaciar() throws  -> UInt32
     
     /**
      * **Deja la foto `id` con su lienzo, como el movil**
@@ -12689,6 +12765,22 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func renombrarProyecto(ficha: String, nombre: String) throws  -> FichaChat
     
     /**
+     * **Los aparatos del grupo**, los nunca vistos y los mas viejos primero.
+     */
+    func aparatosDelGrupo() throws  -> [AparatoDelGrupo]
+    
+    /**
+     * Los dias sin verse a partir de los que un aparato «no se usa».
+     */
+    func diasSinUso()  -> Int32
+    
+    /**
+     * **Quita del grupo** `ids` (nunca este Mac). Devuelve cuantos se
+     * quitaron.
+     */
+    func quitarDelGrupo(ids: [String]) throws  -> UInt32
+    
+    /**
      * **Le quita la hora** al recordatorio `id` del chat `chat` (al sonar,
      * o «Quitar el recordatorio»): `recuerdaEn` fuera del mensaje, o la
      * marca `⏰` fuera del texto de la tarea. `false` si ya no estaba.
@@ -13695,6 +13787,96 @@ open func sondearDireccion(host: String, puerto: UInt16) -> Bool  {
 }
     
     /**
+     * **Archiva** las fichas `ids` (puede tardar con videos: llamalo fuera
+     * del hilo principal).
+     */
+open func archivarChats(ids: [String])throws  -> ResultadoArchivo  {
+    return try  FfiConverterTypeResultadoArchivo_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_archivar_chats(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lo archivado, lo ultimo primero.
+     */
+open func chatsArchivados() -> [ChatArchivadoMac]  {
+    return try!  FfiConverterSequenceTypeChatArchivadoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_chats_archivados(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Cuantos hay (la fila «Archivados · N»).
+     */
+open func cuantosChatsArchivados() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_cuantos_chats_archivados(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Desarchiva** `ids` (los de [`ChatArchivadoMac::id`]).
+     */
+open func desarchivarChats(ids: [String])throws  -> ResultadoArchivo  {
+    return try  FfiConverterTypeResultadoArchivo_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_desarchivar_chats(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los mensajes de un chat archivado, para verlos en solo lectura.
+     */
+open func mensajesArchivados(chat: String) -> [LineaArchivada]  {
+    return try!  FfiConverterSequenceTypeLineaArchivada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_mensajes_archivados(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Termina o deshace una operacion que se corto (al abrir la app).
+     */
+open func repasarChatsArchivados()throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_repasar_chats_archivados(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Si el chat `ficha` se puede archivar (para ofrecer «Archivar»): no
+     * se archivan «Mensajes guardados», el asistente, «Enviados», los
+     * compartidos con personas ni los guardados en una carpeta propia.
+     */
+open func sePuedeArchivar(ficha: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_se_puede_archivar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ficha),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Lo que quedo a medias la ultima vez** que se cerro PixPin con el
      * asistente trabajando: cada burbuja cortada dice que paso y, lo que se
      * puede, nace otra vez debajo para que Swift lo lance. Se llama una vez
@@ -14118,6 +14300,101 @@ open func ponerNivelDeTarea(chat: String, lista: String, indice: UInt32, nivel: 
         FfiConverterString.lower(lista),
         FfiConverterUInt32.lower(indice),
         FfiConverterUInt8.lower(nivel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo que hay en la bandeja**, en el orden en que se ve (lo fijado y
+     * lo ultimo guardado arriba). Lo que ya no esta en el disco no sale.
+     */
+open func bandeja() -> [ElementoBandeja]  {
+    return try!  FfiConverterSequenceTypeElementoBandeja.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La carpeta de la bandeja (para «Abrir la carpeta de la bandeja»).
+     */
+open func bandejaCarpeta() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_carpeta(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Fija (no se va al limpiar ni al vaciar) o suelta un elemento.
+     */
+open func bandejaFijar(id: UInt64, si: Bool)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_fijar(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),
+        FfiConverterBool.lower(si),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Guarda unos bytes** como el fichero `nombre` (una captura, un
+     * texto soltado). Devuelve su id.
+     */
+open func bandejaGuardarBytes(nombre: String, datos: Data, origen: String)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_guardar_bytes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),
+        FfiConverterData.lower(datos),
+        FfiConverterString.lower(origen),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Guarda un fichero o una carpeta** (lo muy grande y las carpetas,
+     * como enlace). Si ya estaba, lo sube arriba. Devuelve su id.
+     */
+open func bandejaGuardarFichero(ruta: String, origen: String)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_guardar_fichero(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterString.lower(origen),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Quita un elemento (de un enlace, el original no se toca).
+     */
+open func bandejaQuitar(id: UInt64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_quitar(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Vacia el historial: se va lo que no esta fijado. Devuelve cuantos.
+     */
+open func bandejaVaciar()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_vaciar(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -18409,6 +18686,44 @@ open func renombrarProyecto(ficha: String, nombre: String)throws  -> FichaChat  
             self.uniffiCloneHandle(),
         FfiConverterString.lower(ficha),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Los aparatos del grupo**, los nunca vistos y los mas viejos primero.
+     */
+open func aparatosDelGrupo()throws  -> [AparatoDelGrupo]  {
+    return try  FfiConverterSequenceTypeAparatoDelGrupo.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_aparatos_del_grupo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los dias sin verse a partir de los que un aparato «no se usa».
+     */
+open func diasSinUso() -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_dias_sin_uso(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Quita del grupo** `ids` (nunca este Mac). Devuelve cuantos se
+     * quitaron.
+     */
+open func quitarDelGrupo(ids: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_quitar_del_grupo(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
     )
 })
 }
@@ -27959,6 +28274,113 @@ public func FfiConverterTypeAnuncioDeCamara_lower(_ value: AnuncioDeCamara) -> R
 
 
 /**
+ * Un aparato del grupo (no este) en «Aparatos del grupo».
+ */
+public struct AparatoDelGrupo: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    /**
+     * "movil", "tableta", "pc" o vacio si no se sabe.
+     */
+    public var tipo: String
+    /**
+     * Cuando se vio por ultima vez desde aqui (ms UTC); 0 si nunca.
+     */
+    public var vistoMs: Int64
+    /**
+     * Dias enteros desde que se vio; -1 si nunca.
+     */
+    public var dias: Int32
+    /**
+     * Una conexion vieja de un aparato que se volvio a emparejar.
+     */
+    public var duplicado: Bool
+    /**
+     * Lleva [`qa::DIAS_SIN_USO`] dias o mas sin verse.
+     */
+    public var sinUso: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, 
+        /**
+         * "movil", "tableta", "pc" o vacio si no se sabe.
+         */tipo: String, 
+        /**
+         * Cuando se vio por ultima vez desde aqui (ms UTC); 0 si nunca.
+         */vistoMs: Int64, 
+        /**
+         * Dias enteros desde que se vio; -1 si nunca.
+         */dias: Int32, 
+        /**
+         * Una conexion vieja de un aparato que se volvio a emparejar.
+         */duplicado: Bool, 
+        /**
+         * Lleva [`qa::DIAS_SIN_USO`] dias o mas sin verse.
+         */sinUso: Bool) {
+        self.id = id
+        self.nombre = nombre
+        self.tipo = tipo
+        self.vistoMs = vistoMs
+        self.dias = dias
+        self.duplicado = duplicado
+        self.sinUso = sinUso
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AparatoDelGrupo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAparatoDelGrupo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AparatoDelGrupo {
+        return
+            try AparatoDelGrupo(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf), 
+                vistoMs: FfiConverterInt64.read(from: &buf), 
+                dias: FfiConverterInt32.read(from: &buf), 
+                duplicado: FfiConverterBool.read(from: &buf), 
+                sinUso: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AparatoDelGrupo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+        FfiConverterInt64.write(value.vistoMs, into: &buf)
+        FfiConverterInt32.write(value.dias, into: &buf)
+        FfiConverterBool.write(value.duplicado, into: &buf)
+        FfiConverterBool.write(value.sinUso, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAparatoDelGrupo_lift(_ buf: RustBuffer) throws -> AparatoDelGrupo {
+    return try FfiConverterTypeAparatoDelGrupo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAparatoDelGrupo_lower(_ value: AparatoDelGrupo) -> RustBuffer {
+    return FfiConverterTypeAparatoDelGrupo.lower(value)
+}
+
+
+/**
  * Un archivo suelto que llego a este Mac.
  */
 public struct ArchivoLlegado: Equatable, Hashable {
@@ -31596,6 +32018,103 @@ public func FfiConverterTypeChapaDeCompartido_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeChapaDeCompartido_lower(_ value: ChapaDeCompartido) -> RustBuffer {
     return FfiConverterTypeChapaDeCompartido.lower(value)
+}
+
+
+/**
+ * Un chat archivado, tal como se ensena en la hoja.
+ */
+public struct ChatArchivadoMac: Equatable, Hashable {
+    /**
+     * El id con que se desarchiva.
+     */
+    public var id: String
+    /**
+     * El id de chat (para ver sus mensajes).
+     */
+    public var chat: String
+    public var nombre: String
+    /**
+     * Cuando se archivo (ms UTC).
+     */
+    public var archivadoMs: Int64
+    public var mensajes: Int64
+    /**
+     * Lo que ocupan sus archivos.
+     */
+    public var bytes: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El id con que se desarchiva.
+         */id: String, 
+        /**
+         * El id de chat (para ver sus mensajes).
+         */chat: String, nombre: String, 
+        /**
+         * Cuando se archivo (ms UTC).
+         */archivadoMs: Int64, mensajes: Int64, 
+        /**
+         * Lo que ocupan sus archivos.
+         */bytes: Int64) {
+        self.id = id
+        self.chat = chat
+        self.nombre = nombre
+        self.archivadoMs = archivadoMs
+        self.mensajes = mensajes
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatArchivadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatArchivadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatArchivadoMac {
+        return
+            try ChatArchivadoMac(
+                id: FfiConverterString.read(from: &buf), 
+                chat: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                archivadoMs: FfiConverterInt64.read(from: &buf), 
+                mensajes: FfiConverterInt64.read(from: &buf), 
+                bytes: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatArchivadoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterInt64.write(value.archivadoMs, into: &buf)
+        FfiConverterInt64.write(value.mensajes, into: &buf)
+        FfiConverterInt64.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatArchivadoMac_lift(_ buf: RustBuffer) throws -> ChatArchivadoMac {
+    return try FfiConverterTypeChatArchivadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatArchivadoMac_lower(_ value: ChatArchivadoMac) -> RustBuffer {
+    return FfiConverterTypeChatArchivadoMac.lower(value)
 }
 
 
@@ -35838,6 +36357,115 @@ public func FfiConverterTypeEleccionSincro_lift(_ buf: RustBuffer) throws -> Ele
 #endif
 public func FfiConverterTypeEleccionSincro_lower(_ value: EleccionSincro) -> RustBuffer {
     return FfiConverterTypeEleccionSincro.lower(value)
+}
+
+
+/**
+ * Un elemento de la bandeja, tal como se ensena.
+ */
+public struct ElementoBandeja: Equatable, Hashable {
+    public var id: UInt64
+    public var nombre: String
+    /**
+     * "soltado", "captura", "exportado", "marco" o "archivo" (el texto,
+     * `btemp-origen-<origen>`).
+     */
+    public var origen: String
+    /**
+     * Donde esta: su copia o, si es un enlace, el original.
+     */
+    public var ruta: String
+    public var enlace: Bool
+    public var creadoMs: UInt64
+    public var usadoMs: UInt64
+    public var bytes: UInt64
+    public var fijado: Bool
+    /**
+     * "imagen", "pdf", "texto", "carpeta" u "otro".
+     */
+    public var tipo: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt64, nombre: String, 
+        /**
+         * "soltado", "captura", "exportado", "marco" o "archivo" (el texto,
+         * `btemp-origen-<origen>`).
+         */origen: String, 
+        /**
+         * Donde esta: su copia o, si es un enlace, el original.
+         */ruta: String, enlace: Bool, creadoMs: UInt64, usadoMs: UInt64, bytes: UInt64, fijado: Bool, 
+        /**
+         * "imagen", "pdf", "texto", "carpeta" u "otro".
+         */tipo: String) {
+        self.id = id
+        self.nombre = nombre
+        self.origen = origen
+        self.ruta = ruta
+        self.enlace = enlace
+        self.creadoMs = creadoMs
+        self.usadoMs = usadoMs
+        self.bytes = bytes
+        self.fijado = fijado
+        self.tipo = tipo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ElementoBandeja: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeElementoBandeja: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ElementoBandeja {
+        return
+            try ElementoBandeja(
+                id: FfiConverterUInt64.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                origen: FfiConverterString.read(from: &buf), 
+                ruta: FfiConverterString.read(from: &buf), 
+                enlace: FfiConverterBool.read(from: &buf), 
+                creadoMs: FfiConverterUInt64.read(from: &buf), 
+                usadoMs: FfiConverterUInt64.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf), 
+                fijado: FfiConverterBool.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ElementoBandeja, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.origen, into: &buf)
+        FfiConverterString.write(value.ruta, into: &buf)
+        FfiConverterBool.write(value.enlace, into: &buf)
+        FfiConverterUInt64.write(value.creadoMs, into: &buf)
+        FfiConverterUInt64.write(value.usadoMs, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+        FfiConverterBool.write(value.fijado, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElementoBandeja_lift(_ buf: RustBuffer) throws -> ElementoBandeja {
+    return try FfiConverterTypeElementoBandeja.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElementoBandeja_lower(_ value: ElementoBandeja) -> RustBuffer {
+    return FfiConverterTypeElementoBandeja.lower(value)
 }
 
 
@@ -44714,6 +45342,67 @@ public func FfiConverterTypeLienzoPlano_lift(_ buf: RustBuffer) throws -> Lienzo
 #endif
 public func FfiConverterTypeLienzoPlano_lower(_ value: LienzoPlano) -> RustBuffer {
     return FfiConverterTypeLienzoPlano.lower(value)
+}
+
+
+/**
+ * Un mensaje archivado, en solo lectura.
+ */
+public struct LineaArchivada: Equatable, Hashable {
+    public var cuandoMs: Int64
+    public var texto: String
+    public var adjunto: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cuandoMs: Int64, texto: String, adjunto: String?) {
+        self.cuandoMs = cuandoMs
+        self.texto = texto
+        self.adjunto = adjunto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LineaArchivada: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLineaArchivada: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LineaArchivada {
+        return
+            try LineaArchivada(
+                cuandoMs: FfiConverterInt64.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                adjunto: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LineaArchivada, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.cuandoMs, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterOptionString.write(value.adjunto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLineaArchivada_lift(_ buf: RustBuffer) throws -> LineaArchivada {
+    return try FfiConverterTypeLineaArchivada.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLineaArchivada_lower(_ value: LineaArchivada) -> RustBuffer {
+    return FfiConverterTypeLineaArchivada.lower(value)
 }
 
 
@@ -54435,6 +55124,63 @@ public func FfiConverterTypeRespuestaPaso_lift(_ buf: RustBuffer) throws -> Resp
 #endif
 public func FfiConverterTypeRespuestaPaso_lower(_ value: RespuestaPaso) -> RustBuffer {
     return FfiConverterTypeRespuestaPaso.lower(value)
+}
+
+
+/**
+ * Lo hecho: cuantos y cuantos no (con por que, en `saltados`).
+ */
+public struct ResultadoArchivo: Equatable, Hashable {
+    public var hechos: [String]
+    public var saltados: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hechos: [String], saltados: UInt32) {
+        self.hechos = hechos
+        self.saltados = saltados
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ResultadoArchivo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResultadoArchivo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResultadoArchivo {
+        return
+            try ResultadoArchivo(
+                hechos: FfiConverterSequenceString.read(from: &buf), 
+                saltados: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResultadoArchivo, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.hechos, into: &buf)
+        FfiConverterUInt32.write(value.saltados, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoArchivo_lift(_ buf: RustBuffer) throws -> ResultadoArchivo {
+    return try FfiConverterTypeResultadoArchivo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoArchivo_lower(_ value: ResultadoArchivo) -> RustBuffer {
+    return FfiConverterTypeResultadoArchivo.lower(value)
 }
 
 
@@ -73191,6 +73937,31 @@ fileprivate struct FfiConverterSequenceTypeAnchoColumna: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAparatoDelGrupo: FfiConverterRustBuffer {
+    typealias SwiftType = [AparatoDelGrupo]
+
+    public static func write(_ value: [AparatoDelGrupo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAparatoDelGrupo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AparatoDelGrupo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AparatoDelGrupo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAparatoDelGrupo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeArchivoLlegado: FfiConverterRustBuffer {
     typealias SwiftType = [ArchivoLlegado]
 
@@ -74041,6 +74812,31 @@ fileprivate struct FfiConverterSequenceTypeChapaDeCompartido: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeChatArchivadoMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ChatArchivadoMac]
+
+    public static func write(_ value: [ChatArchivadoMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChatArchivadoMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ChatArchivadoMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ChatArchivadoMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChatArchivadoMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeChatCompartidoMac: FfiConverterRustBuffer {
     typealias SwiftType = [ChatCompartidoMac]
 
@@ -74733,6 +75529,31 @@ fileprivate struct FfiConverterSequenceTypeDocumentoSinTexto: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDocumentoSinTexto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeElementoBandeja: FfiConverterRustBuffer {
+    typealias SwiftType = [ElementoBandeja]
+
+    public static func write(_ value: [ElementoBandeja], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeElementoBandeja.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ElementoBandeja] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ElementoBandeja]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeElementoBandeja.read(from: &buf))
         }
         return seq
     }
@@ -76008,6 +76829,31 @@ fileprivate struct FfiConverterSequenceTypeLetraOffice: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLetraOffice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLineaArchivada: FfiConverterRustBuffer {
+    typealias SwiftType = [LineaArchivada]
+
+    public static func write(_ value: [LineaArchivada], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLineaArchivada.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LineaArchivada] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LineaArchivada]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLineaArchivada.read(from: &buf))
         }
         return seq
     }
@@ -85451,6 +86297,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_sondear_direccion() != 15525) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_archivar_chats() != 32099) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_chats_archivados() != 58019) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_cuantos_chats_archivados() != 48909) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_desarchivar_chats() != 62585) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_mensajes_archivados() != 19430) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_repasar_chats_archivados() != 37706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_se_puede_archivar() != 18573) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_retomar_al_arrancar() != 12851) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -85533,6 +86400,27 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_nivel_de_tarea() != 18853) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja() != 52964) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_carpeta() != 36677) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_fijar() != 56380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_guardar_bytes() != 2283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_guardar_fichero() != 7468) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_quitar() != 48720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_vaciar() != 6545) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_asegurar_lienzo_de_foto() != 21969) {
@@ -86364,6 +87252,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_renombrar_proyecto() != 59710) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_aparatos_del_grupo() != 33888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_dias_sin_uso() != 25720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_quitar_del_grupo() != 46249) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_olvidar_recordatorio() != 60871) {

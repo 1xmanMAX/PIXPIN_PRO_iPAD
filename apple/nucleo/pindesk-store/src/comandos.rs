@@ -112,6 +112,11 @@ pub enum Comando {
     /// rapido, entrar a esa galeria de forma sencilla y rapida». Nace con
     /// `Ctrl+Alt+G` (de Galeria).
     BuscarCapturas,
+    /// **La bandeja temporal** (12-dic-2026): la ventana con el historial
+    /// de lo capturado, exportado y soltado, para jalarlo a otro sitio. El
+    /// dueno: «llego a un lugar, jalo, arrastro, suelto y se guarda». Nace
+    /// con `Ctrl+Alt+B` (de Bandeja).
+    BandejaTemporal,
 }
 
 /// La ficha de un comando en el catalogo.
@@ -395,6 +400,15 @@ pub const CATALOGO: &[Descriptor] = &[
         atajo_por_defecto: Some("Ctrl+Alt+G"),
         en_bandeja: false,
     },
+    // Al final tambien. No sale en el menu del icono (que ya es corto); si
+    // en el buscador del panel. La B no choca con nada del programa.
+    Descriptor {
+        comando: Comando::BandejaTemporal,
+        nombre: "bandeja-temporal",
+        clave_titulo: "comando-bandeja-temporal",
+        atajo_por_defecto: Some("Ctrl+Alt+B"),
+        en_bandeja: false,
+    },
 ];
 
 impl Comando {
@@ -602,6 +616,7 @@ mod pruebas {
         Comando::AgenteGlobal,
         Comando::MenuRapido,
         Comando::BuscarCapturas,
+        Comando::BandejaTemporal,
     ];
 
     #[test]
@@ -754,7 +769,10 @@ mod pruebas {
         // Y buscar en las capturas (6-dic-2026), que el usuario pidio que
         // fuera «sencillo y rapido».
         assert!(ids.contains(&Comando::BuscarCapturas.id()));
-        assert_eq!(ids.len(), 4, "solo esos cuatro atajos de fabrica");
+        // Y la bandeja temporal (12-dic-2026): «llego a un lugar, jalo,
+        // arrastro, suelto», sin buscarla en menus.
+        assert!(ids.contains(&Comando::BandejaTemporal.id()));
+        assert_eq!(ids.len(), 5, "solo esos cinco atajos de fabrica");
         assert!(
             !ids.contains(&Comando::Cuentagotas.id()),
             "el cuentagotas nace sin atajo (D81)"

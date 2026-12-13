@@ -1050,6 +1050,13 @@ impl Diario {
         });
     }
 
+    /// Fuera lo acordado con `otro` solo (se quito del grupo, ver
+    /// `quitar_aparatos`).
+    pub fn olvidar_cursores_de(&self, otro: &str) {
+        let _e = self.bloquear();
+        let _ = std::fs::remove_file(self.archivo_de_cursores(otro));
+    }
+
     /// Fuera todo lo acordado con los demas (salir del grupo).
     pub fn olvidar_cursores(&self) {
         let _e = self.bloquear();

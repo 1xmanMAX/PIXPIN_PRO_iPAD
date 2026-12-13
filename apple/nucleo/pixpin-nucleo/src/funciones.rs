@@ -48,7 +48,6 @@ impl From<Funcion> for FuncionDeLaLista {
             Funcion::Figuras => FuncionDeLaLista::Figuras,
             Funcion::Cuadernos => FuncionDeLaLista::Cuadernos,
             Funcion::CuadernoDelLienzo => FuncionDeLaLista::CuadernoDelLienzo,
-            Funcion::Abrir => FuncionDeLaLista::Abrir,
             Funcion::Color => FuncionDeLaLista::Color,
         }
     }
@@ -68,7 +67,6 @@ fn icono_y_color(f: Funcion) -> (&'static str, u32) {
         Funcion::Figuras => ("layers", 0x3E63DD),
         Funcion::Cuadernos => ("menu_book", 0x7A5900),
         Funcion::CuadernoDelLienzo => ("edit_note", 0xAB4ABA),
-        Funcion::Abrir => ("folder", 0x0A84FF),
         Funcion::Color => ("palette", 0xD6409F),
     }
 }
@@ -320,7 +318,7 @@ mod pruebas {
             nombres,
             [
                 "grabar", "lienzo", "cuaderno-lienzo", "tareas", "timeline", "horario", "galeria",
-                "figuras", "cuadernos", "abrir", "color"
+                "figuras", "cuadernos", "color"
             ]
         );
         assert_eq!(es.mosaicos[0].titulo, "Grabar reunión");
@@ -345,11 +343,11 @@ mod pruebas {
 
     #[test]
     fn la_rejilla_de_la_lista_de_siempre_es_la_de_windows() {
-        // Con once mosaicos (Windows 0d291f7b) caben a su alto con 900.
+        // Con diez mosaicos (Windows 7736949e) caben a su alto con 900.
         let g = rejilla_de_funciones(320, 900);
         assert_eq!(g.columnas, 2);
         assert!(g.con_detalle && !g.solo_iconos);
-        assert_eq!(g.mosaicos.len(), 11);
+        assert_eq!(g.mosaicos.len(), 10);
         assert_eq!(g.titulo.alto, ui::TITULO_ALTO);
         assert_eq!(g.mosaicos[0].x, ui::MARGEN as i32);
         assert_eq!(g.mosaicos[0].alto, ui::MOSAICO_ALTO);
@@ -380,7 +378,6 @@ mod pruebas {
             ("galeria", "Capturas", F::Galeria),
             ("figuras", "Figuras", F::Figuras),
             ("cuadernos", "Cuadernos", F::Cuadernos),
-            ("abrir", "Abrir un archivo", F::Abrir),
             ("color", "Color del tema", F::Color),
         ];
         let es = textos_de_funciones("es-ES".into());
@@ -444,8 +441,8 @@ mod pruebas {
             "Tareas"
         );
         // Tab da la vuelta; las flechas no.
-        assert_eq!(tecla_en_funciones(Some(10), T::Tab, 2).elegida, Some(0));
-        assert_eq!(tecla_en_funciones(Some(10), T::Derecha, 2).elegida, Some(10));
+        assert_eq!(tecla_en_funciones(Some(9), T::Tab, 2).elegida, Some(0));
+        assert_eq!(tecla_en_funciones(Some(9), T::Derecha, 2).elegida, Some(9));
         // Intro sin elegido elige el primero sin hacer nada.
         let r = tecla_en_funciones(None, T::Hacer, 2);
         assert_eq!((r.elegida, r.hacer), (Some(0), None));

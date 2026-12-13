@@ -867,6 +867,33 @@ mod pruebas {
         );
     }
 
+    /// Quien viene del movil busca «Modo ligero» (Android 0.282): es el
+    /// «Ahorro de energia» de aqui, que lo dice en su explicacion.
+    #[test]
+    fn el_modo_ligero_del_movil_lleva_al_ahorro() {
+        for (idioma, buscado) in [
+            (Idioma::Espanol, "modo ligero"),
+            (Idioma::Ingles, "lite mode"),
+        ] {
+            let t = Catalogo::nuevo(idioma);
+            assert!(
+                puntuar(
+                    buscado,
+                    &t.t("ajustes2-ahorro"),
+                    "",
+                    &t.t("ajustes2-ayuda-ahorro")
+                )
+                .is_some(),
+                "{idioma:?}"
+            );
+            // Caso negativo: no saca otra fila cualquiera.
+            assert!(
+                puntuar(buscado, &t.t("ajustes2-escala"), "", "").is_none(),
+                "{idioma:?}"
+            );
+        }
+    }
+
     #[test]
     fn la_distancia_cuenta_las_bailadas_como_una() {
         assert_eq!(distancia("voz", "vzo", 2), 1);

@@ -11,9 +11,10 @@
 //! - W A S D (Z Q S D en AZERTY) o las flechas: andar (o volar) hacia
 //!   delante, atras y a los lados, arrancando y frenando con su curva
 //!   (`juego::Empuje`, Android 878b8546).
-//! - Arrastrar con el izquierdo: mirar (con la sensibilidad de los ajustes).
-//!   Un clic sin arrastrar elige lo que hay en la mira (sus datos, en el
-//!   menu del derecho).
+//! - El raton: mirar, como en un juego (12-dic-2026, sin clic ni arrastrar):
+//!   al entrar se captura y se esconde el cursor (`crate::raton_de_juego`),
+//!   con la sensibilidad de los ajustes. Un clic elige lo que hay en la mira
+//!   (sus datos, en el menu del derecho).
 //! - Espacio: saltar (dos veces seguidas, volar o volver a andar); volando,
 //!   subir.
 //! - Mayus o C: agacharse (mas bajo, despacio y sin caerse de un borde);
@@ -23,7 +24,9 @@
 //! - Tab: fantasma o creativo. Las teclas + y -: la altura de los ojos. O:
 //!   el ojo de pez curvo. F1: esconder la mira, el letrero y las teclas
 //!   (para una captura).
-//! - Esc (o V): salir del paseo, a la orbita de antes.
+//! - Esc: soltar el raton (y un clic en la vista lo vuelve a capturar);
+//!   suelto, otro Esc (o V siempre) sale del paseo, a la orbita de antes.
+//!   Al perder el foco, abrir un menu o salir, el raton se suelta siempre.
 //!
 //! En pantalla: la mira en el centro y el letrero de arriba, con hacia donde
 //! se mira (la brujula), la planta en que se esta y lo que hay en la mira.
@@ -38,6 +41,7 @@ use pindesk_geom::choques::{RejillaDeChoques, SopaEnArrays};
 use pindesk_geom::paseo::juego::{
     self, Balanceo, CampoDeVision, Carrera, Curva, Empuje, OjoSuave, Patada,
 };
+use pindesk_geom::paseo::raton::{self, Accion};
 use pindesk_geom::paseo::{self, CamaraDePaseo, Cuerpo, DobleToque, Mandos, Modo, Reglas};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
@@ -73,6 +77,10 @@ pub struct TextosPaseo {
     pub campo: String,
     pub balanceo: String,
     pub curvo: String,
+    /// El aviso al capturar el raton: «Esc para soltar el raton».
+    pub soltar_raton: String,
+    /// Con el raton suelto: «Clic en la vista para mirar con el raton».
+    pub capturar_raton: String,
 }
 
 impl Default for TextosPaseo {
@@ -83,8 +91,8 @@ impl Default for TextosPaseo {
             sin_choques: "No se pudo preparar el suelo: paseo sin choques".into(),
             fantasma: "Fantasma: atraviesas todo · Ojos a {ojos} cm".into(),
             creativo: "Creativo: no atraviesas nada · Ojos a {ojos} cm".into(),
-            teclas_fantasma: "WASD o flechas: moverte · Arrastrar: mirar · Clic: lo de la mira · Espacio/Mayús: subir/bajar · Ctrl o W dos veces: correr · Tab: creativo · +/−: ojos · O: ojo de pez · F1: esconder · Esc: salir".into(),
-            teclas_creativo: "WASD o flechas: andar · Arrastrar: mirar · Clic: lo de la mira · Espacio: saltar (dos veces: volar) · Mayús o C: agacharse · Ctrl o W dos veces: correr · Tab: fantasma · +/−: ojos · O: ojo de pez · F1: esconder · Esc: salir".into(),
+            teclas_fantasma: "WASD o flechas: moverte · Ratón: mirar · Clic: lo de la mira · Espacio/Mayús: subir/bajar · Ctrl o W dos veces: correr · Tab: creativo · +/−: ojos · O: ojo de pez · F1: esconder · Esc: soltar el ratón (dos veces: salir)".into(),
+            teclas_creativo: "WASD o flechas: andar · Ratón: mirar · Clic: lo de la mira · Espacio: saltar (dos veces: volar) · Mayús o C: agacharse · Ctrl o W dos veces: correr · Tab: fantasma · +/−: ojos · O: ojo de pez · F1: esconder · Esc: soltar el ratón (dos veces: salir)".into(),
             rumbos: "N,NE,E,SE,S,SO,O,NO".into(),
             brujula: "Mirando al {rumbo}".into(),
             corriendo: "Corriendo".into(),
@@ -94,6 +102,8 @@ impl Default for TextosPaseo {
             campo: "Campo de visión".into(),
             balanceo: "Balanceo al andar".into(),
             curvo: "Ojo de pez real (curvo)\tO".into(),
+            soltar_raton: "Esc para soltar el ratón".into(),
+            capturar_raton: "Clic en la vista para mirar con el ratón".into(),
         }
     }
 }
@@ -116,10 +126,9 @@ struct Andando {
     cuerpo: Cuerpo,
     ultimo: Instant,
     doble: DobleToque,
-    /// Arrastrando para mirar: el ultimo punto.
-    mirando: Option<(i32, i32)>,
-    /// Lo arrastrado desde que se pulso (pixeles): poco es un clic.
-    arrastrado: i32,
+    /// El izquierdo abajo en la vista: que hara al soltarlo (elegir lo de
+    /// la mira, con el raton capturado; o nada, si el clic lo capturo).
+    pulsado: Option<Accion>,
     /// Correr con Ctrl o dos toques de W, y arrancar y frenar con su curva.
     carrera: Carrera,
     empuje: Empuje,
@@ -232,6 +241,13 @@ pub(super) struct Recorrido {
     niveles: Vec<(String, f64)>,
     /// F1: la mira, el letrero y las teclas, escondidos (para una captura).
     sin_rotulos: bool,
+    /// La ventana (la de la ultima vuelta): la del raton de juego.
+    hwnd: Option<HWND>,
+    /// Cuando se capturo el raton (ms): el aviso de Esc se ve un rato.
+    aviso_desde: Option<u64>,
+    /// Lo que se ensenaba en la ultima vuelta (raton capturado, aviso a la
+    /// vista): si cambia, se repinta.
+    ensenado: (bool, bool),
 }
 
 /// Lo que hace falta para empezar: la orbita y lo cortado.
@@ -251,9 +267,33 @@ impl Recorrido {
         self.entrar && self.andando.is_none()
     }
 
-    /// Si se esta arrastrando para mirar (su soltar es del paseo).
+    /// Si se pulso el izquierdo en la vista paseando (su soltar es del
+    /// paseo).
     pub(super) fn mirando(&self) -> bool {
-        self.andando.as_ref().is_some_and(|a| a.mirando.is_some())
+        self.andando.as_ref().is_some_and(|a| a.pulsado.is_some())
+    }
+
+    /// Si el raton de juego esta capturado.
+    fn capturado(&self) -> bool {
+        self.hwnd.is_some_and(crate::raton_de_juego::capturado)
+    }
+
+    /// **Capturar el raton para mirar** (si la ventana esta delante), con su
+    /// aviso de Esc.
+    fn capturar(&mut self) -> bool {
+        let Some(h) = self.hwnd else { return false };
+        let ya = crate::raton_de_juego::capturado(h);
+        let si = crate::raton_de_juego::capturar(h);
+        if si && !ya {
+            self.aviso_desde = Some(ahora_ms());
+        }
+        si
+    }
+
+    /// Si se ve el aviso de Esc (el bucle no duerme del todo: se quita a
+    /// su hora).
+    pub(super) fn con_aviso(&self) -> bool {
+        self.andando.is_some() && raton::aviso_a_la_vista(self.aviso_desde, ahora_ms())
     }
 
     /// El modo en que se pasea (o se va a pasear).
@@ -341,6 +381,8 @@ impl Recorrido {
     pub(super) fn salir(&mut self) {
         self.entrar = false;
         self.andando = None;
+        self.aviso_desde = None;
+        crate::raton_de_juego::soltar();
     }
 
     fn reglas(&self, m: &Modelo3d) -> Reglas {
@@ -419,6 +461,7 @@ impl Recorrido {
 
     pub(super) fn vuelta(&mut self, hwnd: HWND, m: &Modelo3d, inicio: Inicio) -> bool {
         let mut cambio = false;
+        self.hwnd = Some(hwnd);
         if self.entrar && self.andando.is_none() && self.haciendo.is_none() {
             let reglas = self.reglas(m);
             let niveles: Vec<f64> = m
@@ -444,8 +487,7 @@ impl Recorrido {
                 cuerpo,
                 ultimo: Instant::now(),
                 doble: DobleToque::default(),
-                mirando: None,
-                arrastrado: 0,
+                pulsado: None,
                 carrera: Carrera::default(),
                 empuje: Empuje::default(),
                 espacio_abajo: false,
@@ -458,6 +500,27 @@ impl Recorrido {
             });
             self.mirado = None;
             self.sin_rotulos = false;
+            // Al entrar, el raton ya mira (como en un juego).
+            self.capturar();
+            cambio = true;
+        }
+        // **El raton de juego**: si la ventana ya no esta delante, suelto
+        // (por si se escapo algun mensaje); si no, lo movido gira la vista.
+        // SAFETY: sin precondiciones; solo lee que ventana esta delante.
+        if self.capturado() && unsafe { GetForegroundWindow() } != hwnd {
+            crate::raton_de_juego::soltar();
+        }
+        let (dx, dy) = crate::raton_de_juego::tomar();
+        if let Some(a) = &mut self.andando
+            && (dx, dy) != (0, 0)
+        {
+            let (dr, dc) = raton::giro(dx, dy, self.ajustes.map_or(1.0, |a| a.sensibilidad));
+            a.cuerpo = paseo::mirar(&a.cuerpo, dr, dc);
+            cambio = true;
+        }
+        let ensenado = (self.capturado(), self.con_aviso());
+        if ensenado != self.ensenado {
+            self.ensenado = ensenado;
             cambio = true;
         }
         let reglas = self.reglas(m);
@@ -640,6 +703,13 @@ impl Recorrido {
         if self.sin_choques && self.modo == Modo::Creativo {
             arriba = format!("{arriba} · {}", t.sin_choques);
         }
+        // El raton: recien capturado, como soltarlo; suelto, como volver a
+        // mirar con el.
+        if !self.capturado() {
+            arriba = format!("{} · {arriba}", t.capturar_raton);
+        } else if self.con_aviso() {
+            arriba = format!("{} · {arriba}", t.soltar_raton);
+        }
         Some((arriba, teclas.clone()))
     }
 
@@ -674,8 +744,8 @@ impl Recorrido {
     }
 
     /// **Un evento mientras se pasea** (o se prepara): las teclas del paseo
-    /// y el raton para mirar. `w` y `h`: la ventana.
-    pub(super) fn evento(&mut self, ev: &Ev, w: u32, h: u32) -> Respuesta {
+    /// y el raton de juego.
+    pub(super) fn evento(&mut self, ev: &Ev) -> Respuesta {
         if self.preparando() {
             return match ev {
                 Ev::Tecla(0x1B | 0x56) => Respuesta::Salir,
@@ -683,12 +753,43 @@ impl Recorrido {
             };
         }
         let modo = self.modo;
+        let capturado = self.capturado();
+        if self.andando.is_none() {
+            return Respuesta::Sigue;
+        }
+        // Lo del raton de juego, que necesita `self` entero.
+        match *ev {
+            // Esc: capturado, suelta el raton; suelto, sale.
+            Ev::Tecla(0x1B) => {
+                return match raton::al_esc(capturado) {
+                    Accion::Soltar => {
+                        crate::raton_de_juego::soltar();
+                        self.aviso_desde = None;
+                        Respuesta::Comido
+                    }
+                    _ => Respuesta::Salir,
+                };
+            }
+            // El izquierdo en la vista: capturado, elige lo de la mira al
+            // soltar; suelto, vuelve a capturar el raton.
+            Ev::Bajar(_, _, 0) | Ev::Doble(..) => {
+                let accion = match raton::al_clic(capturado) {
+                    Accion::Capturar if !self.capturar() => Accion::Soltar,
+                    a => a,
+                };
+                if let Some(a) = &mut self.andando {
+                    a.pulsado = Some(accion);
+                }
+                return Respuesta::Comido;
+            }
+            _ => {}
+        }
         let Some(a) = &mut self.andando else {
             return Respuesta::Sigue;
         };
         match *ev {
-            // Esc o V: salir.
-            Ev::Tecla(0x1B | 0x56) => Respuesta::Salir,
+            // V: salir.
+            Ev::Tecla(0x56) => Respuesta::Salir,
             Ev::Tecla(0x20) => {
                 // La repeticion de la tecla no es un segundo toque.
                 if !std::mem::replace(&mut a.espacio_abajo, true)
@@ -741,38 +842,18 @@ impl Recorrido {
                 }
             }
             Ev::Caracter(_) => Respuesta::Comido,
-            Ev::Bajar(x, y, 0) => {
-                a.mirando = Some((x, y));
-                a.arrastrado = 0;
-                Respuesta::Comido
-            }
-            Ev::Mover(x, y) => {
-                if let Some((x0, y0)) = a.mirando {
-                    // Media vuelta por el lado corto de la ventana, como al
-                    // girar la orbita, por la sensibilidad de los ajustes; a
-                    // la derecha, se mira a la derecha.
-                    let s = juego::sensibilidad(self.ajustes.map_or(1.0, |a| a.sensibilidad));
-                    let k = std::f64::consts::PI / w.min(h).max(1) as f64 * s;
-                    a.cuerpo =
-                        paseo::mirar(&a.cuerpo, -((x - x0) as f64) * k, -((y - y0) as f64) * k);
-                    a.mirando = Some((x, y));
-                    a.arrastrado = a.arrastrado.saturating_add((x - x0).abs() + (y - y0).abs());
-                }
-                Respuesta::Comido
-            }
-            // Soltar lo que se arrastraba para mirar; si no se miraba (se
-            // pulso en el panel), es de la ventana.
-            // Un clic sin arrastrar (como el toque en la mira de Android):
-            // elegir lo que hay en la mira.
-            Ev::Subir(_, _, 0) => {
-                if a.mirando.take().is_none() {
-                    Respuesta::Sigue
-                } else if a.arrastrado <= 4 {
-                    Respuesta::Elegir
-                } else {
-                    Respuesta::Comido
-                }
-            }
+            // Se mira con lo movido de la entrada cruda (ver `vuelta`), no
+            // con el cursor (clavado en el centro).
+            Ev::Mover(..) => Respuesta::Comido,
+            // Soltar el izquierdo pulsado en la vista: con el raton capturado
+            // (como el toque en la mira de Android), elegir lo que hay en la
+            // mira; si lo capturo, nada. Si no se pulso aqui (se pulso en el
+            // panel), es de la ventana.
+            Ev::Subir(_, _, 0) => match a.pulsado.take() {
+                None => Respuesta::Sigue,
+                Some(Accion::Elegir) => Respuesta::Elegir,
+                Some(_) => Respuesta::Comido,
+            },
             // El derecho saca el menu (al soltarlo); el resto del raton no
             // mueve la orbita mientras se pasea.
             Ev::Subir(_, _, 2) => Respuesta::Sigue,

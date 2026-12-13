@@ -150,6 +150,33 @@ pub struct Agente {
     pub presupuesto: crate::vista_precisa::Presupuesto,
     /// **Lo hecho en la sesion** («¿ya lo hiciste?»).
     pub bitacora: crate::bitacora::Bitacora,
+    /// **El modo Estudio** (Android 0.280): lo elegido y el tema de cada
+    /// documento.
+    pub estudio: crate::estudio::Estudio,
+    /// **Lo ultimo que contesto** (Android `LoUltimoDelAgente`), para
+    /// «guárdalo» o «mándale esto a…».
+    pub ultima_respuesta: Option<String>,
+    /// **La ultima imagen que miro** (la zona marcada o la captura de
+    /// delante, Android `LoUltimoDelAgente.imagenReciente`): va con lo
+    /// guardado si se pide o, sin decirlo, si era una zona marcada.
+    pub ultima_imagen: Option<ImagenVista>,
+}
+
+/// Una imagen que el agente miro: sus bytes, su tipo y si era una zona que
+/// marco el usuario («Marcar zona»).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImagenVista {
+    pub bytes: Vec<u8>,
+    pub mime: String,
+    pub de_zona: bool,
+}
+
+impl ImagenVista {
+    /// **Si va con lo guardado**: la pedida (`con_imagen`) o, sin decirlo,
+    /// la de una zona marcada.
+    pub fn va_con(&self, pedida: Option<bool>) -> bool {
+        pedida.unwrap_or(self.de_zona)
+    }
 }
 
 impl Agente {
@@ -224,6 +251,7 @@ impl Agente {
             registro::VENTANAS => ventanas_abiertas(app),
             registro::IR_A_PAGINA => self.ir_a_pagina(app, args),
             registro::TEMPORIZADOR => temporizador(app, args),
+            registro::ABRIR_WEB => abrir_web(app, texto(args, "sitio").unwrap_or("")),
             registro::LO_HECHO => {
                 let que = if texto(args, "que") == Some("todo") {
                     crate::bitacora::Que::Todo
@@ -235,6 +263,9 @@ impl Agente {
                         .contestar(que, texto(args, "idioma") == Some("en"), app.ahora());
                 Hecho::bien(t.clone(), Dicho::con("agente-texto", &[("texto", &t)]))
             }
+            crate::estudio::navegacion::IR => self.ir_a_lo_de_estudio(app, args),
+            crate::estudio::intenciones::GUARDAR => self.guardar_en_chat(app, args),
+            crate::estudio::intenciones::APUNTAR => self.apuntar_en_notas(app, args),
             registro::VER_PANTALLA => self.ver_pantalla(app, args),
             registro::ACERCAR => self.acercar(app, args),
             registro::CUADRANTES => self.acercar_cuadrantes(app, args),
@@ -697,19 +728,269 @@ impl Agente {
             a["nombre"] = json!(d);
             return self.abrir_documento(app, &a);
         }
-        let Some(ruta) = app
-            .ventanas()
-            .into_iter()
-            .find(|v| v.clase == Clase::Lector)
-            .and_then(|v| v.documento)
-        else {
+        let Some(a) = documento_de_delante(app) else {
             return Hecho::mal(
                 "no hay ningún documento abierto en el lector: pregúntale cuál",
                 Dicho::solo("agente-sin-lector"),
             );
         };
-        let a = app
-            .archivos()
+        Agente::abrir(app, a, pagina, buscar)
+    }
+
+    /// **«Búscame el ejercicio 3 del tema 4»** (Android
+    /// `NavegacionDeEstudio`): en el documento de delante, por su texto
+    /// pagina a pagina, y lleva el lector alli.
+    fn ir_a_lo_de_estudio(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        use crate::estudio::navegacion::{Referencia, buscar, entender};
+        let Some(que) = texto(args, "que") else {
+            return Hecho::mal(
+                "falta qué buscar",
+                Dicho::con("agente-falta-dato", &[("dato", "que")]),
+            );
+        };
+        let Some(a) = documento_de_delante(app) else {
+            return Hecho::mal(
+                "no hay ningún documento abierto en el lector: pregúntale cuál",
+                Dicho::solo("agente-sin-lector"),
+            );
+        };
+        let r = entender(que)
+            .or_else(|| entender(&format!("busca {que}")))
+            .unwrap_or(Referencia {
+                concepto: Some(que.to_string()),
+                ..Default::default()
+            });
+        let paginas = match app.paginas(&a.ruta) {
+            Ok(p) => p,
+            Err(e) => return Hecho::fallo(&e),
+        };
+        let Some(h) = buscar(&paginas, &r) else {
+            let t = format!(
+                "No encontré «{}» en este documento. Si quieres, lo busco en sus otros documentos con buscar_en_mis_cosas.",
+                r.dicha()
+            );
+            return Hecho::mal(t.clone(), Dicho::con("agente-texto", &[("texto", &t)]));
+        };
+        let mut abierto = Agente::abrir(app, a, Some(h.pagina as u32 + 1), None);
+        if abierto.ok {
+            let mut dicha = r.dicha();
+            if let Some(p) = dicha.get(..1) {
+                dicha = p.to_uppercase() + &dicha[1..];
+            }
+            let mut t = format!("{dicha}: página {}.", h.pagina + 1);
+            if !h.renglon.is_empty() {
+                let r: String = h.renglon.chars().take(90).collect();
+                t.push_str(&format!(" Dice: «{r}»."));
+            }
+            if !h.en_su_contenedor
+                && let (Some(c), Some(n)) = (r.contenedor, &r.numero_contenedor)
+            {
+                t.push_str(&format!(
+                    " (No lo vi dentro del {c} {n}: es lo más parecido.)"
+                ));
+            }
+            abierto.para_el_modelo = t.clone();
+            abierto.dicho = Some(Dicho::con("agente-texto", &[("texto", &t)]));
+        }
+        abierto
+    }
+
+    /// **La imagen que va con lo guardado** (si la hay y toca, ver
+    /// [`ImagenVista::va_con`]), ya en un archivo de la app: su ruta.
+    fn imagen_para_guardar(&self, app: &mut dyn App, args: &Value) -> Option<String> {
+        let i = self.ultima_imagen.as_ref()?;
+        if !i.va_con(si_no(args, "con_imagen")) {
+            return None;
+        }
+        // Si no se pudo dejar, se guarda sin ella.
+        app.guardar_imagen(&i.bytes, &i.mime).ok()
+    }
+
+    /// Lo que se guarda: el texto dado o lo ultimo que contesto.
+    fn que_guardar(&self, args: &Value) -> Option<String> {
+        texto(args, "texto")
+            .map(str::to_string)
+            .or_else(|| self.ultima_respuesta.clone())
+            .filter(|t| !t.trim().is_empty())
+    }
+
+    /// **`guardar_en_chat`** (Android `AccionesDeEstudiar.GUARDAR`): lo
+    /// explicado a «Mensajes guardados», al chat abierto o al que diga, con
+    /// `nota_en_chat` de siempre.
+    fn guardar_en_chat(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        use crate::estudio::intenciones::{chat_dicho, es_este, es_guardados};
+        let Some(mut t) = self.que_guardar(args) else {
+            return Hecho::falta(
+                "falta qué guardo: aún no contestaste nada que guardar; pregúntale qué",
+                Dicho::con("agente-falta-dato", &[("dato", "texto")]),
+            );
+        };
+        if let Some(titulo) = texto(args, "titulo") {
+            t = format!("**{titulo}**\n\n{t}");
+        }
+        let dicho = texto(args, "chat").unwrap_or("");
+        let n = llano(dicho);
+        let n = chat_dicho(&n);
+        let chat = if es_guardados(n) {
+            Some(GUARDADOS.to_string())
+        } else if es_este(n) {
+            None
+        } else {
+            let chats = app.chats();
+            match elegir_chat(dicho, &chats) {
+                Eleccion::Uno(i) => Some(chats[i].nombre.clone()),
+                Eleccion::Varios(v) => {
+                    let nombres: Vec<String> =
+                        v.iter().take(4).map(|&i| chats[i].nombre.clone()).collect();
+                    return Hecho::falta(
+                        format!(
+                            "hay varios chats así: {}; pregúntale cuál",
+                            nombres.join(", ")
+                        ),
+                        Dicho::con("agente-no-encuentro-chat", &[("nombre", dicho)]),
+                    );
+                }
+                Eleccion::Ninguno => {
+                    return Hecho::mal(
+                        format!("no hay ningún chat «{dicho}»"),
+                        Dicho::con("agente-no-encuentro-chat", &[("nombre", dicho)]),
+                    );
+                }
+            }
+        };
+        // A un chat compartido se pregunta antes (lo veran sus personas,
+        // Android `agente_preg_mandar_compartido`): lo hace la app, que
+        // sabe cuales lo son.
+        let mut a = json!({ "texto": t, "preguntar_si_compartido": true });
+        if let Some(c) = chat {
+            a["chat"] = json!(c);
+        }
+        if let Some(ruta) = self.imagen_para_guardar(app, args) {
+            a["imagenes"] = json!([ruta]);
+        }
+        nota_en_chat(app, a)
+    }
+
+    /// **`apuntar_en_notas`** (Android `AccionesDeEstudiar.APUNTAR`): al chat
+    /// de esa asignatura si lo hay; si no, al chat «Asignaturas» con su
+    /// nombre delante.
+    fn apuntar_en_notas(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
+        let Some(asignatura) = texto(args, "asignatura") else {
+            return Hecho::falta(
+                "falta la asignatura: pregúntasela",
+                Dicho::con("agente-falta-dato", &[("dato", "asignatura")]),
+            );
+        };
+        let Some(t) = self.que_guardar(args) else {
+            return Hecho::falta(
+                "falta qué apunto: aún no contestaste nada; pregúntale qué",
+                Dicho::con("agente-falta-dato", &[("dato", "texto")]),
+            );
+        };
+        let chats = app.chats();
+        let (chat, t) = match elegir_chat(asignatura, &chats) {
+            Eleccion::Uno(i) if llano(&chats[i].nombre) != llano(ASIGNATURAS) => {
+                (chats[i].nombre.clone(), t)
+            }
+            _ => match chats
+                .iter()
+                .find(|c| llano(&c.nombre) == llano(ASIGNATURAS))
+            {
+                Some(c) => (c.nombre.clone(), format!("**{asignatura}** · {t}")),
+                None => {
+                    return Hecho::mal(
+                        format!(
+                            "no hay ningún chat «{asignatura}» ni el de «{ASIGNATURAS}»: pregúntale dónde lo apunto"
+                        ),
+                        Dicho::con("agente-no-encuentro-chat", &[("nombre", asignatura)]),
+                    );
+                }
+            },
+        };
+        let mut a = json!({ "texto": t, "chat": chat, "preguntar_si_compartido": true });
+        if let Some(ruta) = self.imagen_para_guardar(app, args) {
+            a["imagenes"] = json!([ruta]);
+        }
+        nota_en_chat(app, a)
+    }
+}
+
+/// Un si/no de los argumentos (`true`, «sí», `"false"`…).
+fn si_no(args: &Value, k: &str) -> Option<bool> {
+    match args.get(k)? {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match llano(s).as_str() {
+            "true" | "si" | "yes" => Some(true),
+            "false" | "no" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// **«Abre ChatGPT»** (Android `ee125307`): el asistente web por su nombre
+/// o la direccion dicha, en el navegador de la app.
+fn abrir_web(app: &mut dyn App, sitio: &str) -> Hecho {
+    use pindesk_frase::asistentes_web as w;
+    let (url, nombre) = match w::nombrado(sitio) {
+        Some(a) => (a.url.to_string(), a.nombre.to_string()),
+        None => match w::direccion(sitio) {
+            Some(u) => {
+                let nombre = w::de_la_direccion(&u).map(|a| a.nombre.to_string());
+                let nombre = nombre.unwrap_or_else(|| {
+                    u.split_once("://")
+                        .map(|(_, r)| r.split('/').next().unwrap_or(r).to_string())
+                        .unwrap_or_else(|| u.clone())
+                });
+                (u, nombre)
+            }
+            None => {
+                return Hecho::falta(
+                    format!("no sé qué web es «{sitio}»: pregúntale la dirección"),
+                    Dicho::con("agente-falta-dato", &[("dato", "sitio")]),
+                );
+            }
+        },
+    };
+    match app.hacer(Peticion::AbrirWeb {
+        url: url.clone(),
+        nombre: nombre.clone(),
+    }) {
+        Ok(_) => Hecho::bien(
+            format!("Abierta {url} en el navegador."),
+            Dicho::con("agente-abriendo-web", &[("nombre", &nombre)]),
+        ),
+        Err(e) => Hecho::fallo(&e),
+    }
+}
+
+/// Como se llama «Mensajes guardados» para `nota_en_chat`.
+const GUARDADOS: &str = "Mensajes guardados";
+/// El chat de las asignaturas (`pindesk_proyecto::asignatura::NOMBRE_CHAT`).
+const ASIGNATURAS: &str = "Asignaturas";
+
+/// `nota_en_chat` del asistente de siempre.
+fn nota_en_chat(app: &mut dyn App, args: Value) -> Hecho {
+    match app.hacer(Peticion::Herramienta {
+        nombre: "nota_en_chat".into(),
+        args,
+        confirmado: false,
+    }) {
+        Ok(t) => Hecho::bien(t.clone(), Dicho::con("agente-texto", &[("texto", &t)])),
+        Err(e) => Hecho::fallo(&e),
+    }
+}
+
+/// **El documento del lector de delante**, como archivo de un chat si lo
+/// es.
+fn documento_de_delante(app: &dyn App) -> Option<Archivo> {
+    let ruta = app
+        .ventanas()
+        .into_iter()
+        .find(|v| v.clase == Clase::Lector)
+        .and_then(|v| v.documento)?;
+    Some(
+        app.archivos()
             .into_iter()
             .find(|a| a.ruta == ruta)
             .unwrap_or_else(|| Archivo {
@@ -719,9 +1000,8 @@ impl Agente {
                 chat: String::new(),
                 mensaje: String::new(),
                 cuando: 0,
-            });
-        Agente::abrir(app, a, pagina, buscar)
-    }
+            }),
+    )
 }
 
 /// La funcion del catalogo de una seccion de Ajustes que es de una (la

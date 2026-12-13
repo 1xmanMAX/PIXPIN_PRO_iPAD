@@ -35,6 +35,37 @@ pub struct Aparato {
     pub letra: Option<String>,
     #[serde(skip_serializing_if = "es_cero_i64")]
     pub desde: i64,
+    /// **Que es** (dic-2026, Android `Aparato.tipo`, opcional): `"movil"`,
+    /// `"tableta"` o `"pc"` ([`crate::quitar_aparatos::TIPO_PC`]). Lo pone
+    /// cada aparato en su ficha y viaja con ella; nulo no se escribe. Solo se
+    /// ensena en la lista de «Aparatos del grupo».
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo: Option<String>,
+    /// Lo que traiga la ficha y aqui no se conozca (un campo que anada otro
+    /// aparato mas nuevo): se guarda y se reenvia tal cual, para no perderlo
+    /// al juntar los miembros.
+    #[serde(flatten)]
+    pub resto: serde_json::Map<String, serde_json::Value>,
+}
+
+/// **Un aparato que se quito del grupo** (dic-2026, Android `Baja`,
+/// `sincro/QuitarAparatos.kt`). Viaja en el saludo ([`Hola::bajas`]) y se
+/// guarda en la identidad para que **todos** los del grupo lo olviden y
+/// nadie lo traiga de vuelta en su lista de miembros. Vale para el aparato
+/// tal como estaba al quitarlo: si se empareja de nuevo, entra con un
+/// `desde` mas nuevo que `cuando` y la baja ya no le toca
+/// ([`crate::quitar_aparatos::le_toca`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Baja {
+    /// El [`Aparato::id`] del quitado.
+    pub id: String,
+    /// Cuando se quito, en la hora del aparato que lo quito. Sin `skip`: en
+    /// Kotlin no tiene valor por omision y se escribe siempre.
+    pub cuando: i64,
+    /// Quien lo quito (su id), para saberlo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub por: Option<String>,
 }
 
 /// El saludo: quien soy, quien mas hay, que hora tengo y que version hablo.
@@ -66,6 +97,12 @@ pub struct Hola {
     /// ([`crate::turno`]). Quien no lo conoce lo ignora.
     #[serde(skip_serializing_if = "es_falso")]
     pub manual: bool,
+    /// (dic-2026, Android `Hola.bajas`, opcional) **Los aparatos quitados del
+    /// grupo** ([`crate::quitar_aparatos`]): quien lo recibe los olvida
+    /// tambien y corta sus saludos con [`QUITADO`]. Vacio no se escribe; un
+    /// aparato de antes lo ignora.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bajas: Vec<Baja>,
 }
 
 impl Default for Hola {
@@ -81,6 +118,7 @@ impl Default for Hola {
             puerto: 0,
             capacidades: Vec::new(),
             manual: false,
+            bajas: Vec::new(),
         }
     }
 }
@@ -395,10 +433,25 @@ pub struct Respuesta {
     /// `conservado` o `pendiente` (ver `borrados`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub t: Option<String>,
+    /// `catalogo` (Android 0.286, opcional): los chats **archivados** en
+    /// quien contesta. No salen en `chats` y no se sincronizan: quien dirige
+    /// no los pide. Ver [`crate::archivados`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub archivados: Vec<String>,
 }
 
 /// El texto que manda Android cuando ya esta sincronizando con otro.
 pub const OCUPADO: &str = "Está sincronizando con otro aparato. Prueba otra vez en un momento.";
+
+/// **El que saluda se quito del grupo** (Android `Protocolo.QUITADO`): se le
+/// contesta esto y se corta. Va por el cable como cualquier error, asi que
+/// tiene que ser exactamente el texto de Android.
+pub const QUITADO: &str = "Este aparato se quitó del grupo. Para volver a sincronizar, emparéjalo otra vez con el código del grupo.";
+
+/// Lo mismo visto desde quien llama (Android `Protocolo.QUITADO_ALLI`): el
+/// que contesta esta quitado en este aparato.
+pub const QUITADO_ALLI: &str =
+    "Ese aparato se quitó del grupo. Para volver a sincronizar con él, emparéjalo otra vez.";
 
 #[cfg(test)]
 mod pruebas {

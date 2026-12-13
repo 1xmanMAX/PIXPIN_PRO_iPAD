@@ -744,6 +744,32 @@ pub enum Lectura {
     Igual,
 }
 
+/// Desde cuantos bytes se reparte la lectura de un cuaderno en hilos: unos
+/// 8000 mensajes (`medir_lectura`: 1 MB son ~2 ms en un hilo; por debajo,
+/// lanzar hilos cuesta mas de lo que ahorra).
+pub const PARALELO_DESDE: usize = 4 * 1024 * 1024;
+/// Con cuantos nucleos como minimo se reparte (Android aff52793: con 4
+/// ocupados, repartir salio a veces mas lento que uno).
+pub const NUCLEOS_PARA_REPARTIR: usize = 6;
+
+/// `texto` en `n` trozos de largo parecido, cada uno acabado en un salto de
+/// linea (el ultimo, donde acabe). Ninguna linea queda partida.
+fn partir_por_lineas(texto: &str, n: usize) -> Vec<&str> {
+    let mut trozos = Vec::with_capacity(n);
+    let paso = texto.len() / n.max(1) + 1;
+    let mut desde = 0;
+    while desde < texto.len() {
+        let tope = (desde + paso).min(texto.len());
+        let hasta = match texto.as_bytes()[tope..].iter().position(|&b| b == b'\n') {
+            Some(k) => tope + k + 1,
+            None => texto.len(),
+        };
+        trozos.push(&texto[desde..hasta]);
+        desde = hasta;
+    }
+    trozos
+}
+
 /// Un cuaderno leido.
 #[derive(Debug, Clone, Default)]
 pub struct Cuaderno {
@@ -783,7 +809,51 @@ impl Cuaderno {
     ///
     /// Nunca falla: un cuaderno es una lista de lineas independientes, y la
     /// unica respuesta razonable a una linea rota es saltarsela.
+    ///
+    /// **Un cuaderno grande, en varios hilos** (Android ee3f274b y
+    /// aff52793, 10-dic-2026): pasado [`PARALELO_DESDE`] y con
+    /// [`NUCLEOS_PARA_REPARTIR`] o mas, se parte por lineas en trozos que se
+    /// entienden a la vez y se juntan en su orden: la misma lista y las mismas
+    /// lineas rotas que de una vez (`medir_lectura` lo mide; con pocos
+    /// nucleos repartir sale a veces mas lento, como en el movil).
     pub fn leer(texto: &str) -> Cuaderno {
+        let nucleos = std::thread::available_parallelism().map_or(1, |n| n.get());
+        if texto.len() >= PARALELO_DESDE && nucleos >= NUCLEOS_PARA_REPARTIR {
+            return Cuaderno::leer_en(texto, nucleos.min(8));
+        }
+        Cuaderno::leer_seguido(texto)
+    }
+
+    /// [`Cuaderno::leer`] repartido en `hilos` trozos (cortados en un salto
+    /// de linea), juntado en su orden.
+    pub fn leer_en(texto: &str, hilos: usize) -> Cuaderno {
+        let trozos = partir_por_lineas(texto, hilos.max(1));
+        if trozos.len() < 2 {
+            return Cuaderno::leer_seguido(texto);
+        }
+        let leidos: Vec<Cuaderno> = std::thread::scope(|s| {
+            let hechos: Vec<_> = trozos
+                .iter()
+                .map(|t| s.spawn(move || Cuaderno::leer_seguido(t)))
+                .collect();
+            hechos
+                .into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
+        });
+        let mut c = Cuaderno {
+            mensajes: Vec::with_capacity(leidos.iter().map(|c| c.mensajes.len()).sum()),
+            lineas_rotas: 0,
+        };
+        for l in leidos {
+            c.mensajes.extend(l.mensajes);
+            c.lineas_rotas += l.lineas_rotas;
+        }
+        c
+    }
+
+    /// De una vez, en este hilo.
+    fn leer_seguido(texto: &str) -> Cuaderno {
         let mut mensajes = Vec::new();
         let mut lineas_rotas = 0;
         for linea in texto.lines() {
@@ -2215,5 +2285,129 @@ mod pruebas_leer_desde {
             otra => panic!("lo de antes cambio: {otra:?}"),
         }
         let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// **Lo que tarda en leerse un chat largo** (10-dic-2026, antes de tocar
+/// nada; Android ee3f274b midio lo suyo igual): `cargo test -p
+/// pindesk-proyecto --release medir_lectura -- --ignored --nocapture`.
+#[cfg(test)]
+mod medir_lectura {
+    use super::*;
+    use std::time::Instant;
+
+    /// Un chat inventado de `n` mensajes como los de verdad: notas de largo
+    /// variado, fotos del movil con sus campos y alguna tabla.
+    pub(super) fn chat_inventado(n: usize) -> String {
+        let mut s = String::new();
+        for i in 0..n {
+            let sello = Sello {
+                cuando: 1_760_000_000_000 + i as i64 * 60_000,
+                numero: i as i64 + 1,
+                aparato: "K7Q2".into(),
+                proyecto: "obra".into(),
+            };
+            let m = match i % 10 {
+                0..=5 => Mensaje::nota(
+                    &"Revisar el encofrado del forjado de la planta 2 antes del hormigonado. "
+                        .repeat(1 + i % 4),
+                    &sello,
+                ),
+                6..=8 => Mensaje::adjunto(
+                    Clase::Imagen,
+                    &format!("IMG_{i}.jpg"),
+                    &format!("pixpin:files/guardados/{}_IMG_{i}.jpg", sello.cuando),
+                    2_345_678,
+                    &sello,
+                ),
+                _ => Mensaje::miniapp("tabla", "Pedido", &"a;b;c\n1;2;3\n".repeat(20), &sello),
+            };
+            s.push_str(&linea_de(&m).unwrap());
+            s.push('\n');
+        }
+        s
+    }
+
+    #[test]
+    #[ignore = "medicion: con --ignored --nocapture, mejor en --release"]
+    fn medir_lectura() {
+        let mejor_de = |f: &dyn Fn() -> Cuaderno, n: usize| {
+            let mut mejor = f64::MAX;
+            for _ in 0..3 {
+                let t = Instant::now();
+                assert_eq!(f().mensajes.len(), n);
+                mejor = mejor.min(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            mejor
+        };
+        for n in [2_000usize, 20_000, 60_000] {
+            let texto = chat_inventado(n);
+            let uno = mejor_de(&|| Cuaderno::leer_seguido(&texto), n);
+            let cuatro = mejor_de(&|| Cuaderno::leer_en(&texto, 4), n);
+            let t = Instant::now();
+            let mut c = Cuaderno::leer_seguido(&texto).mensajes;
+            c.sort_by_key(|m| m.cuando);
+            let repetidos = crate::repetidos::sin_repetidos(&mut c);
+            let derivado = t.elapsed().as_secs_f64() * 1000.0 - uno;
+            println!(
+                "{n} mensajes, {:.1} MB: un hilo {uno:.1} ms, cuatro {cuatro:.1} ms; \
+                 ordenar y quitar repetidos ({repetidos}) {derivado:.1} ms (nucleos: {})",
+                texto.len() as f64 / 1e6,
+                std::thread::available_parallelism().map_or(1, |n| n.get())
+            );
+        }
+    }
+
+    /// Repartido da lo mismo que de una vez: la misma lista en el mismo
+    /// orden y las mismas lineas rotas (Android `DatosIgualesTest`).
+    #[test]
+    fn repartido_da_lo_mismo_que_de_una_vez() {
+        let mut texto = chat_inventado(3_001);
+        // Lineas rotas, vacias y una ultima sin su salto.
+        // Siempre tras un salto, para no romper la linea de al lado.
+        let tras_un_salto = |t: &str, k: usize| k + t[k..].find('\n').unwrap() + 1;
+        let k = tras_un_salto(&texto, texto.len() / 3);
+        texto.insert_str(k, "{roto\n\n");
+        let k = tras_un_salto(&texto, texto.len() / 2);
+        texto.insert_str(k, "no es json\n");
+        texto.push_str(
+            &linea_de(&Mensaje::nota(
+                "sin salto",
+                &Sello {
+                    cuando: 1,
+                    numero: 1,
+                    aparato: "A".into(),
+                    proyecto: "p".into(),
+                },
+            ))
+            .unwrap(),
+        );
+        // Mensaje no compara: se compara como se guarda.
+        let lineas = |c: &Cuaderno| -> Vec<String> {
+            c.mensajes.iter().map(|m| linea_de(m).unwrap()).collect()
+        };
+        let uno = Cuaderno::leer_seguido(&texto);
+        assert_eq!(uno.lineas_rotas, 2);
+        assert_eq!(uno.mensajes.len(), 3_002);
+        for hilos in [1, 2, 3, 7, 64] {
+            let varios = Cuaderno::leer_en(&texto, hilos);
+            assert_eq!(varios.lineas_rotas, uno.lineas_rotas, "{hilos}");
+            assert_eq!(lineas(&varios), lineas(&uno), "{hilos}");
+        }
+        // Y lo que se usa de verdad, decida lo que decida este equipo.
+        assert_eq!(lineas(&Cuaderno::leer(&texto)), lineas(&uno));
+    }
+
+    #[test]
+    fn partir_no_corta_ninguna_linea() {
+        let texto = "a\nbb\nccc\ndddd\n";
+        for n in 1..8 {
+            let t = partir_por_lineas(texto, n);
+            assert_eq!(t.concat(), texto);
+            assert!(t.iter().all(|x| x.ends_with('\n')), "{n}: {t:?}");
+        }
+        // Caso negativo: vacio, ningun trozo; sin salto final, entero.
+        assert!(partir_por_lineas("", 4).is_empty());
+        assert_eq!(partir_por_lineas("sin salto", 4), vec!["sin salto"]);
     }
 }

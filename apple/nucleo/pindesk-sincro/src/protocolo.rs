@@ -28,10 +28,16 @@ use crate::galeria::{self, CapturasDelAparato};
 use crate::grupo;
 use crate::kotlin;
 use crate::mensajes::{
-    Aparato, ArchivoInfo, Chat, Hola, LapidaDeChat, OCUPADO, Peticion, Respuesta,
+    Aparato, ArchivoInfo, Chat, Hola, LapidaDeChat, OCUPADO, Peticion, QUITADO, QUITADO_ALLI,
+    Respuesta,
 };
 use crate::mezcla::Mando;
+use crate::quitar_aparatos;
 use crate::turno;
+
+mod por_trozos;
+#[cfg(test)]
+pub(crate) use por_trozos::gancho as gancho_de_trozos;
 
 /// Lo que puede salir mal hablando con el otro.
 #[derive(Debug, thiserror::Error)]
@@ -57,6 +63,13 @@ impl ErrorSincro {
     /// manual ([`turno::CEDIDO`]): no es un fallo, se repite enseguida.
     pub fn cedio(&self) -> bool {
         matches!(self, ErrorSincro::Protocolo(t) if t == turno::CEDIDO)
+    }
+
+    /// Si el otro contesto que ese chat esta archivado alli
+    /// ([`crate::archivados::NO_VIAJA`], Android 0.286): se salta ese chat y
+    /// la vuelta sigue con los demas.
+    pub fn archivado_alli(&self) -> bool {
+        matches!(self, ErrorSincro::Remoto(t) | ErrorSincro::Protocolo(t) if crate::archivados::es_no_viaja(t))
     }
 
     /// Si el usuario la detuvo ([`turno::DETENIDA`]): tampoco es un fallo.
@@ -722,8 +735,31 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         let actual = d.identidad()?;
         let base = miembros_o_yo(&actual);
         let otro;
+        // Las bajas de los dos (`quitar_aparatos`, Android dic-2026).
+        let bajas = quitar_aparatos::juntar_bajas(&actual.bajas, &hola.bajas);
         if hola.unirme {
-            let miembros = grupo::juntar(&base, &hola.miembros, None);
+            // Un quitado no vuelve en la lista del que se une; el que se une
+            // va aparte (su ficha guardada, si la hay), y entra como nuevo.
+            let actual = Identidad {
+                bajas: bajas.clone(),
+                ..actual.clone()
+            };
+            let suyos: Vec<Aparato> = hola
+                .miembros
+                .iter()
+                .filter(|x| x.id != hola.yo.id)
+                .cloned()
+                .collect();
+            let mut miembros =
+                quitar_aparatos::juntar_miembros(&base, &suyos, None, &bajas, Some(&actual.yo.id));
+            if let Some(f) = actual
+                .miembros
+                .iter()
+                .chain(&hola.miembros)
+                .find(|x| x.id == hola.yo.id)
+            {
+                miembros.push(f.clone());
+            }
             // Si vuelve alguien que ya estuvo, recupera su letra **si sigue
             // libre** (Android 29-nov-2026): antes la recuperaba aunque otro
             // la tuviera ya, y asi salian dos aparatos con la misma. Lo que
@@ -743,9 +779,11 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             let libre = suya
                 .or_else(|| grupo::sena::libre(&ocupadas))
                 .ok_or_else(|| fallo("El grupo ya tiene 26 aparatos"))?;
+            // **Si se quito y vuelve**, entra como nuevo: con un `desde`
+            // despues de su baja, y la baja vieja ya no le toca.
             let nuevo = Aparato {
                 letra: Some(libre.to_string()),
-                desde: ahora,
+                desde: quitar_aparatos::desde_al_volver(&hola.yo.id, &bajas, ahora),
                 ..hola.yo.clone()
             };
             let mut juntos = grupo::juntar(
@@ -778,11 +816,36 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             ));
             otro = nuevo;
         } else {
+            // **Un aparato quitado del grupo ya no sincroniza**
+            // (`quitar_aparatos`): se le dice y se corta. Las bajas que trajo
+            // no se apuntan: no se le hace caso a quien ya no es del grupo.
+            if quitar_aparatos::saluda_un_quitado(&hola.yo, &actual.miembros, &bajas) {
+                let _ = enviar(
+                    &mut canal,
+                    &Respuesta {
+                        error: Some(QUITADO.into()),
+                        ..Default::default()
+                    },
+                );
+                let _ = canal.vaciar();
+                (self.estado)(&format!(
+                    "{} intentó sincronizar, pero se quitó del grupo",
+                    hola.yo.nombre
+                ));
+                return Err(fallo(QUITADO));
+            }
             // Si el otro trae a alguien que entro antes con mi letra, me pongo
             // otra ya, y se la digo en este mismo saludo
             // ([`grupo::sin_letra_repetida`]).
             let actual = grupo::con_letra_propia(Identidad {
-                miembros: grupo::juntar(&base, &hola.miembros, Some(&hola.yo)),
+                miembros: quitar_aparatos::juntar_miembros(
+                    &base,
+                    &hola.miembros,
+                    Some(&hola.yo),
+                    &bajas,
+                    Some(&actual.yo.id),
+                ),
+                bajas: bajas.clone(),
                 ..actual.clone()
             });
             d.guardar_identidad(&actual)?;
@@ -801,6 +864,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             )?;
         }
         (self.al_saludar)(&otro, hola.puerto);
+        // **Visto por ultima vez** (`Disco::visto_por_ultima_vez`): para
+        // proponer quitar los que no se usan.
+        let _ = d.apuntar_visto(&otro.id, ahora);
         // **Lo pulsado a mano va antes** (Android 0.236, [`turno`]): con una
         // manual de aqui en marcha o esperando, la automatica del otro oye
         // «ocupado» y vuelve luego; la manual del otro no, espera su turno
@@ -862,8 +928,13 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             reanudable: sus_capacidades.contains(crate::REANUDAR),
             con_borrados: sus_capacidades.contains(crate::borrados::CAPACIDAD),
             desfase,
+            trozos: sus_capacidades.contains(crate::trozos::CAPACIDAD) && acceso.is_none(),
             ..Default::default()
         };
+        if con.trozos {
+            // Lo de aqui que nadie retomo en una semana.
+            crate::trozos::limpiar_viejos(&self.disco.raiz(), ahora_de_verdad());
+        }
         loop {
             if let Some((_, g)) = atendida {
                 g.antes_de_pedir(ahora_de_verdad());
@@ -902,6 +973,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 if p.t == "pon" && !(p.reanudar && con.reanudable) {
                     recibir_trozos(canal, p.bytes, &mut io::sink(), &mut |_| {})?;
                 }
+                if p.t == crate::trozos::VAN {
+                    por_trozos::tragar(canal, &cruda)?;
+                }
                 enviar(
                     canal,
                     &Respuesta {
@@ -911,11 +985,26 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 )?;
                 continue;
             }
+            // **Lo archivado aqui no viaja** (Android 0.286,
+            // [`crate::archivados`]): a quien pregunta por el (un PinDesk que
+            // aun no lo sabe) se le contesta lo mismo que justo antes de
+            // archivarlo —sus apuntes, su proyecto y sus archivos
+            // congelados—, asi no ve nada que borrar ni que mandar; lo que lo
+            // cambiaria se rechaza sin tocar nada.
+            if let Some(chat) = p.chat.as_deref()
+                && self.disco.archivado(chat)
+            {
+                self.contestar_archivado(canal, otro, &p, &cruda, &con, acceso.is_some(), chat)?;
+                continue;
+            }
             // **A una persona de un chat compartido, lo del aparato entero no
             // se le contesta**: como un PixPin de antes (`SOLO_DEL_GRUPO`).
             // (Un `suelto` espera el «vale» antes de mandar los trozos: con
             // el «no», no llega ninguno y la conversacion sigue sana.)
             if acceso.is_some() && solo_del_grupo(&p.t) {
+                if p.t == crate::trozos::VAN {
+                    por_trozos::tragar(canal, &cruda)?;
+                }
                 enviar(
                     canal,
                     &Respuesta {
@@ -942,7 +1031,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             // como uno de antes: «No sé qué es».
             // **Las figuras propias** de «Mias» (Android 5-dic-2026): en la
             // carpeta de datos, como en el movil. Ver `figuras`.
-            let hecho = if crate::figuras::es_de_figuras(&p.t) {
+            let hecho = if crate::trozos::es_de_trozos(&p.t) {
+                self.atender_trozos(canal, &p, &cruda, &mut con)
+            } else if crate::figuras::es_de_figuras(&p.t) {
                 self.responder_figuras(canal, &p)
             } else if galeria::es_de_galeria(&p.t) {
                 match galeria {
@@ -1135,6 +1226,73 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         }
     }
 
+    /// Lo que se contesta sobre un chat archivado aqui (`Respondedor` de
+    /// Android 0.286): lo congelado a lo que solo mira, «bueno» a `base` y
+    /// [`crate::archivados::NO_VIAJA`] a lo que lo cambiaria (con los datos
+    /// que vengan detras leidos y tirados, como con «Enviados»).
+    #[allow(clippy::too_many_arguments)]
+    fn contestar_archivado<F: Read + Write>(
+        &self,
+        canal: &mut Canal<F>,
+        otro: &Aparato,
+        p: &Peticion,
+        cruda: &[u8],
+        con: &Conexion,
+        de_persona: bool,
+        chat: &str,
+    ) -> Resultado<()> {
+        let d = self.disco;
+        let congelado = crate::archivados::de(&d.raiz(), chat);
+        let error = |t: &str| Respuesta {
+            error: Some(t.into()),
+            ..Default::default()
+        };
+        let r = match (congelado, p.t.as_str()) {
+            (None, _) => error(crate::archivados::NO_VIAJA),
+            (Some(_), _) if de_persona => error("No es un chat compartido contigo"),
+            (Some(c), "inventario") => Respuesta {
+                apuntes: if con.con_borrados {
+                    c.apuntes
+                } else {
+                    c.apuntes.iter().map(Apunte::de_antes).collect()
+                },
+                proyecto: c.proyecto_portatil,
+                sello_de_base: d.base(&otro.id, chat).map(|b| b.sello()),
+                ..Default::default()
+            },
+            (Some(c), "archivos") => Respuesta {
+                archivos: c.inventario,
+                ..Default::default()
+            },
+            (Some(_), "mensajes") => {
+                let suyos = crate::archivados::mensajes_por_clave(&d.raiz(), chat);
+                Respuesta {
+                    mensajes: p
+                        .senas
+                        .iter()
+                        .filter_map(|s| {
+                            suyos.iter().find(|(k, _)| k == s).map(|(_, m)| m.a_texto())
+                        })
+                        .collect(),
+                    ..Default::default()
+                }
+            }
+            // Lo acordado se da por bueno sin guardar nada: lo de aqui sigue
+            // como estaba.
+            (Some(_), "base") => Respuesta::default(),
+            (Some(_), t) => {
+                if t == "pon" && !(p.reanudar && con.reanudable) {
+                    recibir_trozos(canal, p.bytes, &mut io::sink(), &mut |_| {})?;
+                }
+                if t == crate::trozos::VAN {
+                    por_trozos::tragar(canal, cruda)?;
+                }
+                error(crate::archivados::NO_VIAJA)
+            }
+        };
+        enviar(canal, &r)
+    }
+
     fn una<F: Read + Write>(
         &self,
         canal: &mut Canal<F>,
@@ -1184,8 +1342,16 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                         .chats()?
                         .into_iter()
                         .filter(|c| !turno::es_local(Some(&c.id)))
+                        .filter(|c| !d.archivado(&c.id))
                         .filter(|c| acceso.is_none_or(|a| a.puede(&c.id)))
                         .collect(),
+                    // Los archivados aqui (Android 0.286): quien dirige no
+                    // los pide. A una persona, nada.
+                    archivados: if acceso.is_none() {
+                        d.archivados().into_iter().collect()
+                    } else {
+                        Vec::new()
+                    },
                     ..Default::default()
                 },
             ),
@@ -1792,6 +1958,10 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 }
                 continue;
             }
+            // Lo que trae trozos detras se lee entero, o se descuadra.
+            if p.t == crate::trozos::VAN && por_trozos::tragar(canal, &cruda).is_err() {
+                break;
+            }
             let adios = p.t == "adios";
             let r = if adios {
                 Respuesta::default()
@@ -2042,6 +2212,7 @@ fn solo_del_grupo(t: &str) -> bool {
         || crate::figuras::es_de_figuras(t)
         || t == "compartidos"
         || t == "borrarchat"
+        || crate::trozos::es_de_trozos(t)
 }
 
 /// Si `rel` es de `chat`, con lo que es de cada chat calculado una vez por
@@ -2084,6 +2255,11 @@ struct Conexion {
     /// Cuanto va adelantado el reloj del otro (a ojo, del saludo): para poner
     /// sus marcas en la hora de aqui.
     desfase: i64,
+    /// Con el otro se habla por trozos (`trozos1`, y no es una persona).
+    trozos: bool,
+    /// Lo que se esta recibiendo por trozos en esta conexion
+    /// (`trozos_pon` → `trozos_van` → `trozos_fin`).
+    llegando: HashMap<String, crate::trozos::Parcial>,
 }
 
 /// Lo que saben hacer los dos: lo que dijo el otro y digo yo.
@@ -2140,6 +2316,7 @@ fn respuesta_hola(
             reloj: ahora,
             puerto,
             capacidades: capacidades.iter().map(|c| c.to_string()).collect(),
+            bajas: yo.bajas.clone(),
             ..Default::default()
         }),
         ..Default::default()
@@ -2309,6 +2486,15 @@ pub struct Sesion<'a, D: Disco + ?Sized, F: Read + Write> {
     cede: bool,
     /// Cuando empezo (reloj de verdad): un «Detener» de despues la para.
     empezo: i64,
+    /// Lo que paso por trozos en la ultima vuelta (`trozos1`), para las
+    /// pruebas y el registro: `"<rel> <que>"`.
+    bitacora_de_trozos: Vec<String>,
+    /// Los chats que el otro tiene archivados (de su `catalogo`, Android
+    /// 0.286): no se le piden. Ver [`crate::archivados`].
+    archivados_del_otro: BTreeSet<String>,
+    /// Solo las pruebas: hace como un PinDesk de antes, que no lee
+    /// `archivados` del catalogo y pide esos chats igual.
+    pub ignorar_archivados_del_otro: bool,
 }
 
 /// Lo que la sesion sabe del diario en esta vuelta.
@@ -2459,6 +2645,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                         puerto: mi_puerto,
                         capacidades: capacidades.iter().map(|c| c.to_string()).collect(),
                         manual,
+                        bajas: id.bajas.clone(),
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -2480,20 +2667,46 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                     .find(|x| x.id == id.yo.id)
                     .cloned()
                     .ok_or_else(|| fallo("El otro aparato no me dio letra"))?;
+                // Mi tipo, si el otro no lo guardaba; y las bajas del grupo
+                // al que se entra, para no traer de vuelta a nadie.
+                let yo = Aparato {
+                    tipo: yo.tipo.clone().or(id.yo.tipo.clone()),
+                    ..yo
+                };
+                let miembros: Vec<Aparato> =
+                    quitar_aparatos::sin_los_quitados(&hola.miembros, &hola.bajas, Some(&yo.id))
+                        .into_iter()
+                        .map(|x| if x.id == yo.id { yo.clone() } else { x })
+                        .collect();
                 disco.guardar_identidad(&grupo::con_letra_propia(Identidad {
                     yo,
                     codigo: Some(el_codigo.clone()),
-                    miembros: hola.miembros.clone(),
+                    miembros,
+                    bajas: hola.bajas.clone(),
                 }))?;
                 disco.sellar()?;
             } else {
+                let bajas = quitar_aparatos::juntar_bajas(&id.bajas, &hola.bajas);
+                // El que contesta se quito del grupo (aqui o en otro
+                // aparato): no se sincroniza con el.
+                if quitar_aparatos::saluda_un_quitado(&hola.yo, &id.miembros, &bajas) {
+                    return Err(fallo(QUITADO_ALLI));
+                }
                 // Mi letra, si ya la tenia otro que entro antes, cambia sola;
                 // el otro lo sabra en el proximo saludo.
-                let juntos = grupo::juntar(&miembros_o_yo(&id), &hola.miembros, Some(&hola.yo));
+                let juntos = quitar_aparatos::juntar_miembros(
+                    &miembros_o_yo(&id),
+                    &hola.miembros,
+                    Some(&hola.yo),
+                    &bajas,
+                    Some(&id.yo.id),
+                );
                 disco.guardar_identidad(&grupo::con_letra_propia(Identidad {
                     miembros: juntos,
+                    bajas,
                     ..id.clone()
                 }))?;
+                let _ = disco.apuntar_visto(&hola.yo.id, despues);
             }
             disco.avisar(disco::Cambio::Identidad);
             antes_de_la_vuelta(disco);
@@ -2517,6 +2730,9 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 diario: ConDiario::default(),
                 cede: false,
                 empezo: ahora_de_verdad(),
+                bitacora_de_trozos: Vec::new(),
+                archivados_del_otro: BTreeSet::new(),
+                ignorar_archivados_del_otro: false,
             })
         })();
         match abierta {
@@ -2625,6 +2841,9 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 diario: ConDiario::default(),
                 cede: false,
                 empezo: ahora_de_verdad(),
+                bitacora_de_trozos: Vec::new(),
+                archivados_del_otro: BTreeSet::new(),
+                ignorar_archivados_del_otro: false,
                 otro: Aparato {
                     id: persona.id.clone(),
                     nombre: persona.nombre.clone(),
@@ -2958,6 +3177,12 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             if mis_lapidas.contains_key(chat) {
                 continue;
             }
+            // Lo archivado aqui no se borra ni se apunta: al desarchivarlo,
+            // se resuelve como siempre (Android 0.286).
+            if d.archivado(chat) {
+                fuera.insert(chat.clone());
+                continue;
+            }
             let aqui = mios.contains(chat) || !d.mensajes_por_clave(chat)?.is_empty();
             if !aqui {
                 // Aqui no hay nada de ese chat: la lapida se guarda para pasarla.
@@ -3030,7 +3255,19 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     }
 
     pub fn catalogo(&mut self) -> Resultado<Vec<Chat>> {
-        Ok(self.pedir(&Peticion::de("catalogo"))?.chats)
+        let r = self.pedir(&Peticion::de("catalogo"))?;
+        self.archivados_del_otro = if self.ignorar_archivados_del_otro {
+            BTreeSet::new()
+        } else {
+            r.archivados.into_iter().collect()
+        };
+        Ok(r.chats)
+    }
+
+    /// Los chats que el otro dice tener archivados (su ultimo `catalogo`):
+    /// no se le piden (Android 0.286, `Sesion.archivadosDelOtro`).
+    pub fn archivados_del_otro(&self) -> &BTreeSet<String> {
+        &self.archivados_del_otro
     }
 
     /// Con el otro se habla de diarios (`diario1`).
@@ -3147,6 +3384,10 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 "No es un chat compartido con {}",
                 self.otro.nombre
             )));
+        }
+        // Lo archivado aqui no viaja (Android 0.286, [`crate::archivados`]).
+        if d.archivado(chat) {
+            return Err(fallo(crate::archivados::NO_VIAJA));
         }
         self.conocidos.clear();
         self.chat_de_la_vuelta = chat.to_string();
@@ -3681,85 +3922,165 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         hecho: &mut Hecho,
         avance: &mut dyn FnMut(u64),
     ) -> Resultado<()> {
-        self.chat_de_la_vuelta = prep.chat.clone();
+        let lote: Vec<(&PreparadoArchivos, &Paso)> = pasos.iter().map(|p| (prep, *p)).collect();
+        self.aplicar_lote(&lote, hecho, false, &mut |_, n| avance(n))
+    }
+
+    /// **Los pasos de archivos de varios chats de una vez** (10-dic-2026),
+    /// en ese orden. Con quien sabe de trozos (`trozos1`), los binarios
+    /// enteros se apartan y van despues de lo demas, por trozos: primero
+    /// todos sus manifiestos (con su previa) y luego los originales por la
+    /// cola (`trozos::cola`), que adelanta lo pequeno a lo grande. Lo que el
+    /// otro no quiso por trozos va por el camino de siempre. Con `ceder`, hay
+    /// un punto seguro ([Sesion::ceder_si_toca]) antes de cada paso y entre
+    /// ventana y ventana. `avance` recibe el chat y los bytes movidos.
+    pub fn aplicar_lote(
+        &mut self,
+        pasos: &[(&PreparadoArchivos, &Paso)],
+        hecho: &mut Hecho,
+        ceder: bool,
+        avance: &mut dyn FnMut(&str, u64),
+    ) -> Resultado<()> {
         let mut cuenta = Cuenta::default();
-        for &p in pasos {
-            let rel = p.sena();
-            let texto = es_texto(rel);
-            let mio = prep.mios.get(rel);
-            let suyo = prep.suyos.get(rel);
-            let acordado = prep.acordado.get(rel).map(String::as_str);
-            let intento: Resultado<Option<String>> = match p {
-                // Lo mio manda: lo que tengo yo, va; solo se trae lo que aqui
-                // no existe (`Protocolo.kt:680`).
-                _ if self.mando == Mando::LoMioManda && mio.is_some() => {
-                    self.mandar_archivo(rel, suyo, acordado, avance, hecho, mio)
-                }
-                Paso::Fusionar(_) if texto && mio.is_some() && suyo.is_some() => self
-                    .fusionar_archivo(
-                        rel,
-                        mio.unwrap_or(&ArchivoInfo::default()),
-                        suyo.unwrap_or(&ArchivoInfo::default()),
-                        acordado,
-                        &mut cuenta,
-                        hecho,
-                    ),
-                // Una leccion aprendida cambiada en los dos se junta (mejora
-                // del PC): se trae la suya, se une con la de aqui y la union
-                // va de vuelta, para que los dos queden iguales.
-                Paso::Fusionar(_)
-                    if rel.ends_with(pindesk_lecciones::leccion::EXTENSION)
-                        && mio.is_some()
-                        && suyo.is_some() =>
-                {
-                    self.fusionar_leccion(rel, suyo, acordado, avance, hecho)
-                }
-                // La biblioteca de figuras cambiada en los dos se junta
-                // figura a figura (25-oct-2026): guardar una en el movil y
-                // otra en el PC antes de sincronizar ya no pierde ninguna. Y
-                // las piezas favoritas (Android 0.250), favorito a favorito.
-                Paso::Fusionar(_)
-                    if disco::es_lista_que_se_junta(rel) && mio.is_some() && suyo.is_some() =>
-                {
-                    let tm = mio.map_or(0, |a| a.tocado);
-                    let ts = suyo.map_or(0, |a| a.tocado);
-                    let mio_mas_nuevo = tm >= ts - self.desfase;
-                    self.fusionar_biblioteca(rel, suyo, acordado, mio_mas_nuevo, avance, hecho)
-                }
-                // Un PDF o una foto no se juntan: se queda la version tocada
-                // mas tarde (la otra sigue en la copia).
-                Paso::Fusionar(_) => {
-                    let tm = mio.map_or(0, |a| a.tocado);
-                    let ts = suyo.map_or(0, |a| a.tocado);
-                    if tm >= ts - self.desfase {
-                        self.mandar_archivo(rel, suyo, acordado, avance, hecho, mio)
-                    } else {
-                        self.traer_archivo(rel, mio, acordado, avance, hecho, suyo)
+        let mut apartados = Vec::new();
+        for (orden, &(prep, p)) in pasos.iter().enumerate() {
+            if ceder {
+                self.ceder_si_toca()?;
+            }
+            if let Some(t) = self.tarea_por_trozos(prep, p, orden) {
+                apartados.push((prep, p, t));
+                continue;
+            }
+            self.un_paso(prep, p, &mut cuenta, hecho, &mut |n| avance(&prep.chat, n))?;
+        }
+        if !apartados.is_empty() {
+            let tareas: Vec<por_trozos::Tarea> =
+                apartados.iter().map(|(_, _, t)| t.clone()).collect();
+            let finales = self.lote_de_trozos(&tareas, hecho, ceder, &mut |i, n| {
+                avance(&tareas[i].chat, n)
+            })?;
+            for ((prep, p, _), f) in apartados.into_iter().zip(finales) {
+                match f {
+                    por_trozos::Final::Puesto(r) => {
+                        self.apuntar_paso(prep, p.sena(), Some(r), hecho)
+                    }
+                    por_trozos::Final::Saltado => self.apuntar_paso(prep, p.sena(), None, hecho),
+                    // **El camino de siempre, por si acaso**: el otro no lo
+                    // quiso por trozos. Si tampoco asi (lo de este chat
+                    // cambio en la vuelta y el archivo ya no es suyo), se
+                    // deja para la siguiente en vez de parar la vuelta.
+                    por_trozos::Final::Clasico => {
+                        match self
+                            .un_paso(prep, p, &mut cuenta, hecho, &mut |n| avance(&prep.chat, n))
+                        {
+                            Err(ErrorSincro::Remoto(e)) if e != OCUPADO => {
+                                self.apuntar_paso(prep, p.sena(), None, hecho)
+                            }
+                            otro => otro?,
+                        }
                     }
                 }
-                Paso::Mandar(_) => self.mandar_archivo(rel, suyo, acordado, avance, hecho, mio),
-                Paso::Traer(_) => self.traer_archivo(rel, mio, acordado, avance, hecho, suyo),
-            };
-            let puesto = match intento {
-                Ok(x) => x,
-                // **Una persona dijo que no** a ese archivo: en su aparato
-                // tambien es de otro chat suyo (un adjunto reenviado). Se
-                // deja y se sigue; con el grupo, como siempre.
-                Err(ErrorSincro::Remoto(_)) if self.acceso.is_some() => None,
-                Err(e) => return Err(e),
-            };
-            let Some(r) = puesto else {
-                hecho.saltados.push(prep.nombre_de(rel));
-                continue;
-            };
-            self.conocidos.remove(rel);
-            self.pasados.insert(format!("f:{}:{rel}", prep.chat), r);
-            hecho.archivos += 1;
+            }
         }
         hecho.rescatados += cuenta.rescatados as usize;
         if disco::tomar_sin_espacio(&self.disco.raiz()) {
             hecho.sin_espacio = true;
         }
+        Ok(())
+    }
+
+    /// Lo que quedo de un paso: el resumen puesto, o saltado.
+    fn apuntar_paso(
+        &mut self,
+        prep: &PreparadoArchivos,
+        rel: &str,
+        puesto: Option<String>,
+        hecho: &mut Hecho,
+    ) {
+        let Some(r) = puesto else {
+            hecho.saltados.push(prep.nombre_de(rel));
+            return;
+        };
+        self.conocidos.remove(rel);
+        self.pasados.insert(format!("f:{}:{rel}", prep.chat), r);
+        hecho.archivos += 1;
+    }
+
+    /// **Un paso por el camino de siempre** (`dame`, `pon`, parches,
+    /// fusiones).
+    fn un_paso(
+        &mut self,
+        prep: &PreparadoArchivos,
+        p: &Paso,
+        cuenta: &mut Cuenta,
+        hecho: &mut Hecho,
+        avance: &mut dyn FnMut(u64),
+    ) -> Resultado<()> {
+        self.chat_de_la_vuelta = prep.chat.clone();
+        let rel = p.sena();
+        let texto = es_texto(rel);
+        let mio = prep.mios.get(rel);
+        let suyo = prep.suyos.get(rel);
+        let acordado = prep.acordado.get(rel).map(String::as_str);
+        let intento: Resultado<Option<String>> = match p {
+            // Lo mio manda: lo que tengo yo, va; solo se trae lo que aqui
+            // no existe (`Protocolo.kt:680`).
+            _ if self.mando == Mando::LoMioManda && mio.is_some() => {
+                self.mandar_archivo(rel, suyo, acordado, avance, hecho, mio)
+            }
+            Paso::Fusionar(_) if texto && mio.is_some() && suyo.is_some() => self.fusionar_archivo(
+                rel,
+                mio.unwrap_or(&ArchivoInfo::default()),
+                suyo.unwrap_or(&ArchivoInfo::default()),
+                acordado,
+                cuenta,
+                hecho,
+            ),
+            // Una leccion aprendida cambiada en los dos se junta (mejora
+            // del PC): se trae la suya, se une con la de aqui y la union
+            // va de vuelta, para que los dos queden iguales.
+            Paso::Fusionar(_)
+                if rel.ends_with(pindesk_lecciones::leccion::EXTENSION)
+                    && mio.is_some()
+                    && suyo.is_some() =>
+            {
+                self.fusionar_leccion(rel, suyo, acordado, avance, hecho)
+            }
+            // La biblioteca de figuras cambiada en los dos se junta
+            // figura a figura (25-oct-2026): guardar una en el movil y
+            // otra en el PC antes de sincronizar ya no pierde ninguna. Y
+            // las piezas favoritas (Android 0.250), favorito a favorito.
+            Paso::Fusionar(_)
+                if disco::es_lista_que_se_junta(rel) && mio.is_some() && suyo.is_some() =>
+            {
+                let tm = mio.map_or(0, |a| a.tocado);
+                let ts = suyo.map_or(0, |a| a.tocado);
+                let mio_mas_nuevo = tm >= ts - self.desfase;
+                self.fusionar_biblioteca(rel, suyo, acordado, mio_mas_nuevo, avance, hecho)
+            }
+            // Un PDF o una foto no se juntan: se queda la version tocada
+            // mas tarde (la otra sigue en la copia).
+            Paso::Fusionar(_) => {
+                let tm = mio.map_or(0, |a| a.tocado);
+                let ts = suyo.map_or(0, |a| a.tocado);
+                if tm >= ts - self.desfase {
+                    self.mandar_archivo(rel, suyo, acordado, avance, hecho, mio)
+                } else {
+                    self.traer_archivo(rel, mio, acordado, avance, hecho, suyo)
+                }
+            }
+            Paso::Mandar(_) => self.mandar_archivo(rel, suyo, acordado, avance, hecho, mio),
+            Paso::Traer(_) => self.traer_archivo(rel, mio, acordado, avance, hecho, suyo),
+        };
+        let puesto = match intento {
+            Ok(x) => x,
+            // **Una persona dijo que no** a ese archivo: en su aparato
+            // tambien es de otro chat suyo (un adjunto reenviado). Se
+            // deja y se sigue; con el grupo, como siempre.
+            Err(ErrorSincro::Remoto(_)) if self.acceso.is_some() => None,
+            Err(e) => return Err(e),
+        };
+        self.apuntar_paso(prep, rel, puesto, hecho);
         Ok(())
     }
 

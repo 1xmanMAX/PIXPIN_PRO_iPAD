@@ -436,6 +436,12 @@ pub struct Extras {
     /// de siempre.
     #[serde(default)]
     pub tipo_de_pauta: Option<String>,
+    /// **La hoja tumbada** (`orientacion`, Android 0.214): `"horizontal"`;
+    /// `None`, de pie. Texto y no enum por lo mismo que `tipo_de_pauta`: un
+    /// valor que no se conoce se conserva tal cual. Ver
+    /// `cuaderno::ORIENTACION_HORIZONTAL`.
+    #[serde(default)]
+    pub orientacion: Option<String>,
     /// **El id de TEXTO con el que este elemento entro o salio del fichero**
     /// (`id` de Excalidraw).
     ///
@@ -710,6 +716,8 @@ impl Extras {
             nube: None,
             // Ni la pauta fina: viaja en su clave (`tipoDePauta`).
             tipo_de_pauta: None,
+            // Ni la orientacion de la hoja: viaja en su clave (`orientacion`).
+            orientacion: None,
             // Ni el `customData` de una pieza: viaja en el suyo.
             datos: None,
             ..self.clone()

@@ -37,14 +37,33 @@ use crate::cuaderno::{Clase, Mensaje};
 pub const CLAVE: &str = "editado";
 
 /// **Lo que se ofrece editar fuera**: lo que la aplicacion de siempre del
-/// PC (Word, Excel, PowerPoint, LibreOffice, el Bloc de notas) guarda de
-/// vuelta en su mismo formato. Las del movil (Word, Excel, PowerPoint,
-/// Markdown, texto, CSV/TSV y HTML) mas las de Office y OpenDocument
-/// antiguas y el RTF, que en el PC si se guardan igual. No PDF (no es para
-/// editarlo) ni fotos, videos o planos, que tienen su visor aqui.
+/// PC guarda de vuelta en su mismo formato. Las del movil (Word, Excel,
+/// PowerPoint, Markdown, texto, CSV/TSV y HTML) mas las de Office y
+/// OpenDocument antiguas y el RTF, que en el PC si se guardan igual.
+///
+/// **Desde Android 0.280 (item 326, `3d27a8eb`, `c4637392`, `456a847e`,
+/// `bbb519fb`)**, como alli: fotos, PDF, planos, el IFC, MS Project,
+/// Primavera, BC3 y los modelos de ETABS, SAP2000, SAFE, CSiBridge y STAAD
+/// en texto. En el movil algunos vuelven «como copia» (un `.dwg` como
+/// `.dxf`, un `.mpp` como XML) porque Universal Editor no los escribe; en el
+/// PC los abre su programa (Paint o Fotos, Acrobat, AutoCAD, MS Project,
+/// Primavera, ETABS…), que guarda encima en el mismo formato, asi que todos
+/// vuelven al mismo archivo.
 pub const EXTENSIONES: &[&str] = &[
-    "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "md", "markdown",
-    "txt", "csv", "tsv", "html", "htm",
+    // Documentos, hojas y presentaciones.
+    "docx", "xlsx", "xlsm", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "rtf", "md",
+    "markdown", "txt", "csv", "tsv", "html", "htm", // Fotos.
+    "jpg", "jpeg", "jpe", "jfif", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif",
+    // PDF y planos.
+    "pdf", "dxf", "dwg", "ifc", "ifczip", // Cronogramas y presupuestos.
+    "mpp", "mpt", "mpx", "xml", "xer", "bc3", // Modelos estructurales en texto.
+    "e2k", "$et", "s2k", "$2k", "f2k", "$sf", "b2k", "$br", "std",
+];
+
+/// **Las fotos** de [`EXTENSIONES`]: un mensaje de foto ([`Clase::Imagen`])
+/// solo se ofrece con una de estas.
+pub const FOTOS: &[&str] = &[
+    "jpg", "jpeg", "jpe", "jfif", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif",
 ];
 
 /// Lo que no se toca en un dia ya no se esta editando.
@@ -71,11 +90,16 @@ pub fn se_edita(ruta: &Path) -> bool {
 /// de un formato de [`EXTENSIONES`] (por su ruta o, si llego del movil sin
 /// extension, por su nombre). Si el archivo ya no esta, se dice al pulsarlo.
 pub fn se_puede(m: &Mensaje) -> bool {
-    m.clase == Some(Clase::Archivo)
-        && m.ruta.as_deref().is_some_and(|r| !r.trim().is_empty())
+    let lista = match m.clase {
+        Some(Clase::Archivo) => EXTENSIONES,
+        // Una foto del chat (Android `3d27a8eb`): solo las de [`FOTOS`].
+        Some(Clase::Imagen) => FOTOS,
+        _ => return false,
+    };
+    m.ruta.as_deref().is_some_and(|r| !r.trim().is_empty())
         && [m.ruta.as_deref().unwrap_or(""), m.nombre.as_str()]
             .iter()
-            .any(|r| EXTENSIONES.contains(&extension(r).as_str()))
+            .any(|r| lista.contains(&extension(r).as_str()))
 }
 
 /// **La marca de un archivo editado fuera**: con que aplicacion (su nombre,
@@ -350,6 +374,51 @@ pub fn revisar(raiz: &Path, ahora: i64) -> Vec<Vuelta> {
     vueltas
 }
 
+/// **El mensaje de un archivo abierto en un visor** («Editar» desde el
+/// propio visor, Android 326): el chat y el mensaje cuyo archivo de verdad
+/// es `ruta` y se edita fuera ([`se_puede`]); `None` si no es de ningun
+/// chat (entonces se edita sin traer la marca). Solo se desmenuzan las
+/// lineas que nombran el archivo.
+pub fn mensaje_del_archivo(raiz: &Path, ruta: &Path) -> Option<(String, Mensaje)> {
+    let tallo = ruta.file_stem()?.to_string_lossy().to_string();
+    if tallo.is_empty() {
+        return None;
+    }
+    let igual = |otra: &Path| match (std::fs::canonicalize(ruta), std::fs::canonicalize(otra)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => ruta
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&otra.to_string_lossy()),
+    };
+    let proyectos = std::fs::read_dir(raiz.join("proyectos")).ok()?;
+    for p in proyectos.flatten() {
+        let ficha = p.file_name().to_string_lossy().to_string();
+        let Ok(texto) = std::fs::read_to_string(p.path().join("guardados.jsonl")) else {
+            continue;
+        };
+        for linea in texto.lines().filter(|l| l.contains(&tallo)) {
+            let Ok(m) = serde_json::from_str::<Mensaje>(linea) else {
+                continue;
+            };
+            if !se_puede(&m) {
+                continue;
+            }
+            let Some(real) = m
+                .ruta
+                .as_deref()
+                .and_then(|r| crate::vista::ruta_real(raiz, &ficha, r))
+            else {
+                continue;
+            };
+            let real = crate::vista::con_la_extension_del_nombre(raiz, real, &m.nombre);
+            if igual(&real) {
+                return Some((ficha, m));
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -365,6 +434,34 @@ mod pruebas {
     }
 
     #[test]
+    fn el_mensaje_del_archivo_de_un_visor() {
+        let raiz =
+            std::env::temp_dir().join(format!("pindesk-editado-visor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        let chat = raiz.join("proyectos").join("p1");
+        std::fs::create_dir_all(chat.join("adjuntos")).unwrap();
+        std::fs::write(chat.join("adjuntos").join("a.docx"), b"x").unwrap();
+        std::fs::write(chat.join("adjuntos").join("n.txt"), b"x").unwrap();
+        let m = archivo_de("Informe.docx", Some("adjuntos/a.docx"));
+        let mut nota = archivo_de("n.txt", Some("adjuntos/n.txt"));
+        nota.id = "m2".into();
+        nota.clase = Some(Clase::Nota);
+        let lineas = [
+            serde_json::to_string(&m).unwrap(),
+            serde_json::to_string(&nota).unwrap(),
+        ]
+        .join("\n");
+        std::fs::write(chat.join("guardados.jsonl"), lineas).unwrap();
+        let (ficha, hallado) =
+            mensaje_del_archivo(&raiz, &chat.join("adjuntos").join("a.docx")).unwrap();
+        assert_eq!((ficha.as_str(), hallado.id.as_str()), ("p1", "m1"));
+        // Caso negativo: una nota (no se edita fuera) y un archivo de fuera.
+        assert!(mensaje_del_archivo(&raiz, &chat.join("adjuntos").join("n.txt")).is_none());
+        assert!(mensaje_del_archivo(&raiz, &raiz.join("otro.docx")).is_none());
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
     fn se_ofrece_para_lo_que_se_guarda_de_vuelta_igual() {
         assert!(se_puede(&archivo_de(
             "Informe.docx",
@@ -377,9 +474,38 @@ mod pruebas {
         assert!(se_puede(&archivo_de("notas.md", Some("adjuntos/n.md"))));
         // Del movil sin extension: vale por su nombre.
         assert!(se_puede(&archivo_de("datos.csv", Some("adjuntos/x.bin"))));
-        // Caso negativo: un PDF, una foto, sin ruta, una nota.
-        assert!(!se_puede(&archivo_de("Tesis.pdf", Some("adjuntos/t.pdf"))));
-        assert!(!se_puede(&archivo_de("foto.png", Some("adjuntos/f.png"))));
+        // Desde 0.280 (item 326): PDF, fotos, planos, IFC, Project,
+        // Primavera, BC3 y los modelos estructurales en texto.
+        for n in [
+            "Tesis.pdf",
+            "foto.png",
+            "Planta.dwg",
+            "Planta.dxf",
+            "Edificio.ifc",
+            "Plan.mpp",
+            "Obra.xer",
+            "Presupuesto.bc3",
+            "Modelo.e2k",
+            "Modelo.$et",
+            "Puente.std",
+        ] {
+            assert!(
+                se_puede(&archivo_de(n, Some(&format!("adjuntos/{n}")))),
+                "{n}"
+            );
+        }
+        let mut foto = archivo_de("IMG_0042.HEIC", Some("adjuntos/i.heic"));
+        foto.clase = Some(Clase::Imagen);
+        assert!(se_puede(&foto));
+        // Caso negativo: una foto que no es foto, lo binario de los modelos,
+        // sin ruta, una nota.
+        foto.nombre = "x.pdf".into();
+        foto.ruta = Some("adjuntos/x.pdf".into());
+        assert!(
+            !se_puede(&foto),
+            "un mensaje de foto solo con extension de foto"
+        );
+        assert!(!se_puede(&archivo_de("Modelo.edb", Some("adjuntos/m.edb"))));
         assert!(!se_puede(&archivo_de("Informe.docx", None)));
         let mut nota = archivo_de("Informe.docx", Some("a.docx"));
         nota.clase = Some(Clase::Nota);

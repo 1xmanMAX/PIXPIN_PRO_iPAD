@@ -190,6 +190,17 @@ pub struct Opciones {
     /// del menu rapido, [`crate::sin_preguntas`]): lo que dice se guarda en
     /// el chat y nadie lo ve hacerse, asi que «Listo.» no basta.
     pub entera: bool,
+    /// **Se lo dijeron hablando** y se dira en voz alta (la persona
+    /// «Estudio» habla con frases cortas, Android `ModoEstudio`).
+    pub de_voz: bool,
+    /// **`adjunto` es una zona que marco el usuario** («Marcar zona»,
+    /// Android `ZonaDeEstudio`): solo ese recorte, y va con lo que se guarde
+    /// sin decirlo.
+    pub zona: bool,
+    /// **La zona marcada que el modelo no ve** (no ve imagenes: le va su
+    /// texto en la nota): se recuerda igual para guardarla con lo que se
+    /// guarde.
+    pub imagen_sin_ver: Option<(Vec<u8>, String)>,
 }
 
 impl Default for Opciones {
@@ -204,6 +215,9 @@ impl Default for Opciones {
             presupuesto: crate::vista_precisa::CLAUDE,
             captura: None,
             entera: false,
+            de_voz: false,
+            zona: false,
+            imagen_sin_ver: None,
         }
     }
 }
@@ -231,6 +245,9 @@ Reglas:\n\
 - Para abrir un archivo usa abrir_documento con el nombre como lo dijo; nunca inventes rutas. Para un chat, abrir_chat; una pantalla, abrir_pantalla; Ajustes en una sección, abrir_ajuste.\n\
 - Si una acción dice que hay varios, pregunta cuál y no abras nada.\n\
 - Lo dicho por voz trae a veces los nombres propios mal escritos, como suenan en español («dipsik», «deep sick» por DeepSeek; «yemini» por Gemini; «chat yipiti» por ChatGPT): piensa qué quiso decir y búscalo así. buscar y abrir_documento ya buscan por parecido y por cómo suena: si no hay nada exacto te dan lo más parecido; no digas solo «no lo encuentro»: ofrécelo («¿Quisiste decir…?») y deja que elija («el primero»).\n\
+- El pedido puede venir en español, en inglés o mezclado, y dictado con errores (sin puntuación, homófonos, palabras partidas o pegadas): entiende lo que quiso decir. Una pregunta que sabes contestar, contéstala directamente.\n\
+- «Guárdalo», «guárdalo en el chat X», «mándale esto a X»: guardar_en_chat (sin texto guarda tu última respuesta; si pide hacer algo nuevo y guardarlo —una explicación, preguntas de repaso—, ponlo en «texto»). «Apunta esto en mis notas de Cálculo»: apuntar_en_notas con la asignatura.\n\
+- Un recordatorio con «que me llame», «llámame» o «avísame antes»: anadir_tarea con su nivel de aviso (llamada o escalonado).\n\
 - Si una acción falla o el usuario dice que no, no lo intentes otra vez: di qué pasó en una frase.\n\
 - Si falta algo que cambia el resultado (el destino, la fecha, a quién), pregúntalo antes de hacer nada.\n\
 - Lo largo o pesado (un informe, comparar o resumir varios documentos, dibujar en un lienzo, investigar) va con delegar_al_chat.\n",
@@ -293,10 +310,52 @@ pub fn turno(
     o: &Opciones,
 ) -> Final {
     let pedido = pedido.trim();
-    // 1. Al instante.
-    if o.rapido
-        && let Some(orden) = crate::intenciones::interpretar(pedido, app, agente)
+    // **Lo que mira este pedido** (la zona marcada o la captura de delante),
+    // para «guárdalo con la imagen» (Android `LoUltimoDelAgente`).
+    if let Some((bytes, mime)) = o
+        .adjunto
+        .as_ref()
+        .filter(|(_, m)| m.starts_with("image/"))
+        .or(o.imagen_sin_ver.as_ref())
     {
+        agente.ultima_imagen = Some(crate::ejecutar::ImagenVista {
+            bytes: bytes.clone(),
+            mime: mime.clone(),
+            de_zona: o.zona,
+        });
+    }
+    // **El modo Estudio** (Android 0.280, `ModoEstudio`): con que ventana
+    // delante y de que documento.
+    let primera = app.ventanas().into_iter().next();
+    let clase_delante = primera.as_ref().map(|v| v.clase);
+    let clave = primera.as_ref().map(crate::estudio::clave_de);
+    // «Modo estudio» / «quita el modo estudio»: al instante.
+    if o.rapido
+        && let Some(encender) = crate::estudio::alternar_dicho(pedido)
+    {
+        agente.estudio.elegido = Some(encender);
+        return Final {
+            texto: String::new(),
+            avisos: vec![Dicho::solo(if encender {
+                "agente-estudio-encendido"
+            } else {
+                "agente-estudio-apagado"
+            })],
+            motivo: Motivo::Rapido,
+            hechas: Vec::new(),
+            vueltas: 0,
+            detalle: Vec::new(),
+        };
+    }
+    // 1. Al instante: lo de estudiar primero (guardar, mandar, apuntar, ir
+    // al ejercicio 3 del tema 4); si es de ahi pero falta algo, al modelo.
+    let rapida = if o.rapido {
+        rapida_de_estudio(pedido, app, agente, clase_delante)
+            .unwrap_or_else(|| crate::intenciones::interpretar(pedido, app, agente))
+    } else {
+        None
+    };
+    if let Some(orden) = rapida {
         pildora.paso(&Paso::Haciendo(orden.accion.to_string()));
         let donde = delante(app);
         let h = agente.hacer(app, pildora, orden.accion, &orden.args);
@@ -356,6 +415,15 @@ pub fn turno(
         Some(n) if !n.trim().is_empty() => format!("{pedido}\n\n{n}"),
         _ => pedido.to_string(),
     };
+    // **Estudio**: el tema que dijo de este documento, recordado.
+    let estudio = !o.entera && agente.estudio.activo_en(clase_delante);
+    let mas = estudio && crate::estudio::pide_mas(pedido);
+    if estudio {
+        agente.estudio.oir(clave.as_deref(), pedido);
+        if let Some(t) = agente.estudio.nota_del_tema(clave.as_deref()) {
+            texto.push_str(&format!("\n\n({t})"));
+        }
+    }
     // **Lo hecho en la sesion**, resumido (Android `BitacoraDelAgente`):
     // para contestar la verdad a «¿ya lo hiciste?».
     if let Some(b) = agente.bitacora.para_el_modelo(app.ahora()) {
@@ -395,6 +463,18 @@ pub fn turno(
     if o.ve_imagenes {
         base.push_str(crate::vista_precisa::REGLAS);
     }
+    if estudio {
+        base.push_str(&crate::estudio::instrucciones(
+            mas,
+            o.de_voz,
+            crate::estudio::pide_repaso(pedido),
+        ));
+    }
+    let tope_normal = if estudio {
+        crate::estudio::max_tokens(mas)
+    } else {
+        MAX_TOKENS
+    };
     for vuelta in 1..=o.max_pasos.max(1) {
         fin.vueltas = vuelta;
         if pildora.parado() {
@@ -417,7 +497,7 @@ pub fn turno(
         modelo.poner_tope(if solo_hablar || (vuelta > 1 && actuo && !leyo) {
             MAX_TOKENS_TRAS_ACTUAR
         } else {
-            MAX_TOKENS
+            tope_normal
         });
         pildora.paso(&Paso::Pensando);
         let r = {
@@ -457,6 +537,14 @@ pub fn turno(
             );
             historial.push(Mensaje::asistente(fin.texto.clone()));
             fin.motivo = Motivo::Listo;
+            // Lo contestado, para «guárdalo» o «mándale esto a…» (Android
+            // `LoUltimoDelAgente`); no lo de un fallo ni un «Listo.».
+            if !solo_hablar && fin.hechas.is_empty() && !fin.texto.trim().is_empty() {
+                agente.ultima_respuesta = Some(fin.texto.clone());
+            }
+            if estudio {
+                agente.estudio.contesto(clave.as_deref(), &fin.texto);
+            }
             break;
         }
         pildora.paso(&Paso::Herramientas);
@@ -553,6 +641,36 @@ pub fn turno(
     }
     recortar(historial, o.memoria);
     fin
+}
+
+/// **Lo de estudiar, al instante** (Android `IntencionesDeEstudio` y
+/// `NavegacionDeEstudio.ordenRapida`): `Some(Some(orden))` se hace ya;
+/// `Some(None)` es de aqui pero contesta el modelo; `None`, no es de aqui.
+fn rapida_de_estudio(
+    pedido: &str,
+    app: &dyn App,
+    agente: &Agente,
+    delante: Option<crate::app::Clase>,
+) -> Option<Option<crate::intenciones::Orden>> {
+    use crate::estudio::intenciones::{DeEstudio, interpretar};
+    let q = crate::texto::llano(pedido);
+    match interpretar(&q, delante, agente.ultima_respuesta.is_some(), &app.chats()) {
+        Some(DeEstudio::Orden(accion, args)) => {
+            return Some(Some(crate::intenciones::Orden { accion, args }));
+        }
+        Some(DeEstudio::AlModelo) => return Some(None),
+        None => {}
+    }
+    // «Búscame el ejercicio 3 del tema 4» con un lector delante.
+    if delante == Some(crate::app::Clase::Lector)
+        && let Some(r) = crate::estudio::navegacion::entender(pedido)
+    {
+        return Some(Some(crate::intenciones::Orden {
+            accion: crate::estudio::navegacion::IR,
+            args: serde_json::json!({ "que": r.dicha() }),
+        }));
+    }
+    None
 }
 
 /// La ventana de delante (para la bitacora: donde se pidio).

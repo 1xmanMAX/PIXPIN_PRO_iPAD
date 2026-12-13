@@ -390,6 +390,11 @@ pub struct FuncionesQueUso {
     pub apagadas: Vec<String>,
     /// El id de la pantalla al abrir.
     pub inicio: String,
+    /// **Al abrir, el chat** (Android 0.285, `inicio_a_chats_0284`): ya se
+    /// volvio una vez a los chats, o la pantalla se eligio despues a
+    /// proposito en Ajustes. Ver [`FuncionesQueUso::volver_una_vez_a_los_chats`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inicio_a_chats_hecho: bool,
 }
 
 impl Default for FuncionesQueUso {
@@ -397,6 +402,7 @@ impl Default for FuncionesQueUso {
         FuncionesQueUso {
             apagadas: Vec::new(),
             inicio: Inicio::Chats.id().to_string(),
+            inicio_a_chats_hecho: false,
         }
     }
 }
@@ -421,7 +427,36 @@ impl FuncionesQueUso {
         FuncionesQueUso {
             apagadas: e.apagadas().iter().map(|f| f.id().to_string()).collect(),
             inicio: e.inicio.id().to_string(),
+            inicio_a_chats_hecho: false,
         }
+    }
+
+    /// Lo elegido a proposito en Ajustes: se respeta, tambien la pantalla al
+    /// abrir (ya no se vuelve a los chats por su cuenta).
+    pub fn elegir(&mut self, e: &Eleccion) {
+        *self = FuncionesQueUso {
+            inicio_a_chats_hecho: true,
+            ..FuncionesQueUso::de(e)
+        };
+    }
+
+    /// **Al abrir, el chat** (Android 0.285, `FuncionesElegidas.asegurar`):
+    /// quien dejo Tareas u otra pantalla como inicio al probar «Funciones que
+    /// uso» se encontraba esa pantalla al abrir y no los chats. Una sola vez
+    /// se vuelve a los chats (si estan encendidos); lo que se elija despues
+    /// en Ajustes ([`FuncionesQueUso::elegir`]) se respeta. Devuelve si
+    /// cambio algo, para guardarlo.
+    pub fn volver_una_vez_a_los_chats(&mut self) -> bool {
+        if self.inicio_a_chats_hecho {
+            return false;
+        }
+        let e = self.eleccion();
+        if !e.usa(Funcion::Chats) || e.inicio == Inicio::Chats {
+            return false;
+        }
+        self.inicio = Inicio::Chats.id().to_string();
+        self.inicio_a_chats_hecho = true;
+        true
     }
 }
 
@@ -454,6 +489,7 @@ mod pruebas {
         let todo = FuncionesQueUso {
             apagadas: Funcion::TODAS.iter().map(|f| f.id().into()).collect(),
             inicio: "tareas".into(),
+            ..Default::default()
         };
         assert_eq!(todo.eleccion(), Eleccion::default());
     }
@@ -501,6 +537,7 @@ mod pruebas {
         let raro = FuncionesQueUso {
             apagadas: vec!["chats".into(), "de-otra-version".into(), " tareas ".into()],
             inicio: "universo".into(),
+            ..Default::default()
         };
         let r = raro.eleccion();
         assert_eq!(r.apagadas(), &[Funcion::Chats, Funcion::Tareas]);
@@ -528,5 +565,44 @@ mod pruebas {
         for i in Inicio::TODOS {
             assert_eq!(Inicio::de_id(i.id()), Some(i));
         }
+    }
+
+    // Las de `AlAbrirElChatTest` de Android.
+
+    #[test]
+    fn tareas_elegido_al_probar_vuelve_una_vez_a_los_chats() {
+        let mut g = FuncionesQueUso::de(&Eleccion::default().con_inicio(Inicio::Tareas));
+        assert!(g.volver_una_vez_a_los_chats());
+        assert_eq!(g.eleccion().inicio, Inicio::Chats);
+        // Una sola vez: lo que se elija despues se respeta.
+        g.elegir(&g.eleccion().con_inicio(Inicio::Horario));
+        assert!(!g.volver_una_vez_a_los_chats());
+        assert_eq!(g.eleccion().inicio, Inicio::Horario);
+        // Y sobrevive al TOML.
+        let leido: FuncionesQueUso = toml::from_str(&toml::to_string(&g).unwrap()).unwrap();
+        assert_eq!(leido, g);
+    }
+
+    #[test]
+    fn por_los_chats_o_sin_chats_no_se_toca_nada() {
+        let mut g = FuncionesQueUso::default();
+        assert!(!g.volver_una_vez_a_los_chats());
+        assert_eq!(
+            g,
+            FuncionesQueUso::default(),
+            "ni se apunta: nada que guardar"
+        );
+        // Sin chats encendidos, el inicio elegido (Tareas) se queda.
+        let mut t = FuncionesQueUso::de(&Preset::Tareas.eleccion());
+        assert!(!t.volver_una_vez_a_los_chats());
+        assert_eq!(t.eleccion().inicio_efectivo(), Inicio::Tareas);
+        // Un fichero de antes, sin la marca, se lee sin ella.
+        let viejo: FuncionesQueUso = toml::from_str("inicio = \"tareas\"\n").unwrap();
+        assert!(!viejo.inicio_a_chats_hecho);
+        // Elegido en Ajustes: aunque sea Tareas con los chats encendidos.
+        let mut a = FuncionesQueUso::default();
+        a.elegir(&Eleccion::default().con_inicio(Inicio::Tareas));
+        assert!(!a.volver_una_vez_a_los_chats());
+        assert_eq!(a.eleccion().inicio, Inicio::Tareas);
     }
 }

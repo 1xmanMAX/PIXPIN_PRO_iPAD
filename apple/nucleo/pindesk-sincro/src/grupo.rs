@@ -310,6 +310,7 @@ mod pruebas {
             nombre: nombre.into(),
             letra: letra.map(str::to_string),
             desde: 0,
+            ..Default::default()
         }
     }
 
@@ -416,6 +417,7 @@ mod pruebas {
             yo: yo.clone(),
             codigo: codigo.map(str::to_string),
             miembros: miembros.to_vec(),
+            ..Default::default()
         }
     }
 

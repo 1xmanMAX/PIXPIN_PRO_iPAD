@@ -109,6 +109,33 @@ fn un_xlsx_con_dos_hojas_visibles_estilos_fechas_y_formulas() {
 }
 
 #[test]
+fn una_formula_sin_resultado_guardado_se_calcula() {
+    // Android 54fe4348: openpyxl escribe `<f>` sin `<v>` o con `<v></v>`
+    // (Excel la calcula al abrir); antes la columna de medias salia vacia.
+    let hoja = r#"<worksheet><sheetData>
+        <row r="1"><c r="A1"><v>4</v></c><c r="B1"><v>6</v></c><c r="C1"><f>AVERAGE(A1:B1)</f></c></row>
+        <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>2</v></c><c r="C2"><f>A2+B2</f><v></v></c></row>
+        <row r="3"><c r="A3"><v>1</v></c><c r="C3" t="str"><f>""</f><v></v></c><c r="D3"><f>CUBEVALUE("x")</f><v>99</v></c></row>
+        </sheetData></worksheet>"#;
+    let libro = r#"<workbook xmlns:r="r"><sheets><sheet name="Notas" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+    let rels = r#"<Relationships><Relationship Id="rId1" Type="w" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let bytes = zip(&[
+        ("xl/workbook.xml", libro),
+        ("xl/_rels/workbook.xml.rels", rels),
+        ("xl/worksheets/sheet1.xml", hoja),
+    ]);
+    let hojas = leer_bytes(&bytes, "medias.xlsx", "", 0).unwrap();
+    let t = &hojas[0].tabla;
+    assert_eq!(crudo(t, "C1"), "=AVERAGE(A1:B1)");
+    assert_eq!(ver(t, "C1"), "5", "sin <v>: se calcula");
+    assert_eq!(ver(t, "C2"), "3", "con <v></v>: se calcula");
+    assert_eq!(crudo(t, "C3"), "=\"\"", "la cadena vacia de texto cuadra");
+    // Caso negativo: con su resultado guardado y sin saber calcularla, el valor.
+    assert_eq!(crudo(t, "D3"), "99");
+    assert_eq!(hojas[0].formulas_como_valor, 1);
+}
+
+#[test]
 fn un_csv_de_la_excel_espanola() {
     let texto = "\u{feff}Producto;Precio\n\"Pan; grande\";1.234,50\nLeche;3,20\n";
     let hojas = leer_bytes(texto.as_bytes(), "precios.csv", "", 0).unwrap();

@@ -261,6 +261,10 @@ public struct VistaProyectos: View {
             if Disponible.ve(Disponible.tareas) {
                 Menu { EntradasDeWidgets(nucleo: almacen.nucleo) } label: { Label("Widgets", systemImage: "rectangle.stack") }
             }
+            // La bandeja temporal (Windows 0.25.21, Mac 7a8fe903; ⌃⌥B).
+            Button { BandejaTemporal.compartida.abierta = true } label: {
+                Label(Lengua.t("btemp-titulo"), systemImage: "tray.full")
+            }
             Button { nav.seccion = .ajustes } label: { Label("Ajustes", systemImage: "gearshape") }
             if conBuscar, Disponible.ve(Disponible.sincronizar) {
                 Button { nav.seccion = .aparatos } label: { Label(Lengua.t("sinc-titulo"), systemImage: "arrow.triangle.2.circlepath") }
@@ -603,6 +607,11 @@ struct ListaProyectos<MenuFila: View>: View {
     /// chats (`Chat/BuscarEnTodosLosChats.swift`, Windows d106969).
     @StateObject private var enChats = MensajesDeLaLista()
     @ObservedObject private var logos = LogosProyecto.compartidos
+    /// Cuantos chats hay **archivados de verdad** (comprimidos, fuera de la
+    /// sincronizacion; Windows 0.25.21, Mac 7a8fe903). No son los
+    /// «Archivados» plegables de arriba, que solo se apartan de la lista.
+    @State private var comprimidos = 0
+    @State private var verComprimidos = false
 
     /// Sin mirar mayusculas ni tildes, en el nombre o la ultima linea
     /// (`filtrar` de Windows, 02b3124).
@@ -635,6 +644,11 @@ struct ListaProyectos<MenuFila: View>: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Paleta.proyectos.apagado)
                         .padding(.top, 24)
+                }
+                // «Archivados · N»: discreta, al pie y sin buscar.
+                if comprimidos > 0, filtro.trimmingCharacters(in: .whitespaces).isEmpty, !marcando {
+                    FilaArchivados(n: comprimidos) { verComprimidos = true }
+                        .padding(.top, 8)
                 }
                 if filtro.isEmpty, !marcando {
                     Button("Chats borrados…") { verBorrados = true }
@@ -673,9 +687,13 @@ struct ListaProyectos<MenuFila: View>: View {
                     }
             }
         }
+        .sheet(isPresented: $verComprimidos) {
+            HojaArchivados(almacen: almacen) { texto in CuadrosIPad.avisar(texto) }
+        }
         // La chapa de compartido: al cambiar la lista (un chat nuevo, uno
         // que llego al entrar en un compartido) se vuelve a mirar.
         .onReceive(almacen.$chats) { _ in
+            comprimidos = Int(almacen.nucleo.cuantosChatsArchivados())
             chapas.releer(almacen.nucleo)
             // Llego algo (o cambio un chat): la busqueda puesta se repite.
             enChats.releer()
@@ -749,7 +767,21 @@ struct ListaProyectos<MenuFila: View>: View {
             if sePuedeMarcar(chat) {
                 Button { empezarAMarcar(chat.id) } label: { Label("Elegir varios", systemImage: "checkmark.circle") }
             }
+            // Archivar de verdad (Windows 0.25.21, Android 0.286, Mac 7a8fe903).
+            if almacen.nucleo.sePuedeArchivar(ficha: chat.id) {
+                Divider()
+                Button { archivar(chat.id) } label: { Label(Lengua.t("arc-archivar"), systemImage: "archivebox") }
+            }
+            if comprimidos > 0 {
+                Button { verComprimidos = true } label: { Label(Lengua.t("arc-titulo"), systemImage: "archivebox.fill") }
+            }
         }
+    }
+
+    /// Archiva un chat, con el aviso al empezar y al acabar.
+    private func archivar(_ id: String) {
+        CuadrosIPad.avisar(Lengua.t("arc-archivando"))
+        Task { CuadrosIPad.avisar(await almacen.archivar([id])) }
     }
 
     /// «Mensajes guardados» y el asistente no se borran ni se marcan.

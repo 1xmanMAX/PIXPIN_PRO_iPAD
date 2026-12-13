@@ -19,11 +19,13 @@
 
 use crate::mini;
 
-/// Como avisa: con la tarjeta (notificacion) o llamando.
+/// Como avisa: con la tarjeta (notificacion), llamando o llamando con la
+/// grabacion de la tarea (Android 0.280, «llamada con tu voz»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tipo {
     Recordatorio,
     Llamada,
+    Voz,
 }
 
 /// Una tarea (o subtarea) pendiente con hora.

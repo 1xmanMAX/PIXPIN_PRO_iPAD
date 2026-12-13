@@ -78,6 +78,10 @@ pub struct Identidad {
     pub yo: Aparato,
     pub codigo: Option<String>,
     pub miembros: Vec<Aparato>,
+    /// **Los aparatos que se quitaron del grupo** (dic-2026, Android
+    /// `Identidad.bajas`): viajan en cada saludo para que todos los olviden.
+    /// Ver [`crate::quitar_aparatos`].
+    pub bajas: Vec<crate::mensajes::Baja>,
 }
 
 /// La marca que deja un mensaje borrado (`Marca`).
@@ -756,6 +760,34 @@ pub trait Disco {
         Ok(true)
     }
 
+    /// **Un binario que llego entero por trozos** (`trozos1`, Android
+    /// `Disco.ponerLlegado`), ya comprobado y bajado a disco: se **renombra**
+    /// encima de `rel` de un paso (sin copiarlo, [reemplazar]) y se apunta
+    /// como cualquier archivo que llega. Solo binarios: lo de texto y lo que
+    /// se junta al llegar van por [Disco::escribir_archivo_de]. Devuelve si
+    /// quedo en su sitio.
+    fn poner_llegado(&self, chat: &str, rel: &str, llegado: &Path) -> io::Result<bool> {
+        if !permitida(rel) || es_texto(rel) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("Ruta no permitida: {rel}"),
+            ));
+        }
+        let destino = self.ruta(chat, rel);
+        if let Some(c) = destino.parent() {
+            std::fs::create_dir_all(c)?;
+        }
+        reemplazar(llegado, &destino)?;
+        if !destino.is_file() {
+            return Ok(false);
+        }
+        self.avisar(Cambio::Archivos);
+        if let Some(l) = self.local_de(chat, rel) {
+            self.diario().archivo(&l);
+        }
+        Ok(true)
+    }
+
     fn escribir_texto(&self, chat: &str, rel: &str, portatil: &str) -> io::Result<bool> {
         self.escribir_archivo(chat, rel, &mut |s| {
             s.write_all(portatil.as_bytes())?;
@@ -999,6 +1031,18 @@ pub trait Disco {
 
     // ------------------------------------------------ elegidos y fechas
 
+    /// **Los chats archivados en este aparato** ([`crate::archivados`],
+    /// Android 0.286): estan en su contenedor y, como «Enviados», no viajan
+    /// por ningun camino. Es lo que se dice en `archivados` del `catalogo`.
+    fn archivados(&self) -> BTreeSet<String> {
+        crate::archivados::ids(&self.raiz())
+    }
+
+    /// Si `chat` esta archivado aqui.
+    fn archivado(&self, chat: &str) -> bool {
+        self.archivados().contains(chat)
+    }
+
     /// **Los chats del asistente** de este aparato (los marcados como suyos):
     /// viajan, pero no salen en la lista de elegir que sincronizar
     /// (`lista_de_elegir`, Android 82782bd3).
@@ -1111,6 +1155,82 @@ pub trait Disco {
                 .join(format!("{}.cuando", limpio(otro))),
             cuando.to_string().as_bytes(),
         )
+    }
+
+    /// **Cuando se vio por ultima vez a `otro`** (dic-2026, Android
+    /// `Disco.vistoPorUltimaVez`): la ultima vuelta con el ([`Disco::ultima_vez`])
+    /// o el ultimo saludo o sonda que contesto ([`Disco::apuntar_visto`]), lo
+    /// mas nuevo. 0 si nunca se vio desde aqui.
+    fn visto_por_ultima_vez(&self, otro: &str) -> i64 {
+        let visto = std::fs::read_to_string(
+            self.sincro()
+                .join("elegidos")
+                .join(format!("{}.visto", limpio(otro))),
+        )
+        .ok()
+        .and_then(|t| t.trim().parse().ok())
+        .unwrap_or(0);
+        self.ultima_vez(otro).max(visto)
+    }
+
+    /// Apunta que `otro` se vio ahora (`elegidos/<id>.visto`, como Android):
+    /// un saludo con el o una sonda que contesto.
+    fn apuntar_visto(&self, otro: &str, cuando: i64) -> io::Result<()> {
+        if otro.is_empty() {
+            return Ok(());
+        }
+        escribir_atomico(
+            &self
+                .sincro()
+                .join("elegidos")
+                .join(format!("{}.visto", limpio(otro))),
+            cuando.to_string().as_bytes(),
+        )
+    }
+
+    /// **Quita del grupo los aparatos `ids`** (dic-2026, Android
+    /// `Disco.quitarDelGrupo`, ver [`crate::quitar_aparatos`]). Nunca a este
+    /// mismo: se ignora (para eso esta «Salir del grupo»). Fuera de la lista
+    /// de miembros, con su baja para que el resto lo sepa en el proximo
+    /// saludo, y fuera lo que este aparato guardaba de cada uno
+    /// ([`Disco::olvidar_aparato`]). Devuelve los que se quitaron.
+    fn quitar_del_grupo(&self, ids: &[String], ahora: i64) -> io::Result<Vec<Aparato>> {
+        let actual = self.identidad()?;
+        let (nueva, quitados) = crate::quitar_aparatos::quitar(&actual, ids, ahora);
+        if quitados.is_empty() {
+            return Ok(quitados);
+        }
+        self.guardar_identidad(&nueva)?;
+        for a in &quitados {
+            self.olvidar_aparato(&a.id);
+        }
+        self.avisar(Cambio::Identidad);
+        Ok(quitados)
+    }
+
+    /// Lo que este aparato guarda de `otro`, fuera (Android
+    /// `Disco.olvidarAparato`): lo elegido, cuando se vio, lo acordado (las
+    /// bases y los cursores del diario) y su direccion. Ningun mensaje,
+    /// proyecto ni archivo.
+    fn olvidar_aparato(&self, otro: &str) {
+        let l = limpio(otro);
+        let elegidos = self.sincro().join("elegidos");
+        for ext in ["txt", "ofrecidos", "cuando", "visto"] {
+            let _ = std::fs::remove_file(elegidos.join(format!("{l}.{ext}")));
+        }
+        let _ = std::fs::remove_dir_all(self.sincro().join("base").join(&l));
+        self.diario().olvidar_cursores_de(otro);
+        let archivo = self.sincro().join("direcciones.txt");
+        if let Ok(t) = std::fs::read_to_string(&archivo) {
+            let quedan: String = t
+                .lines()
+                .filter(|linea| !linea.is_empty() && linea.split('\t').next() != Some(otro))
+                .map(|linea| format!("{linea}\n"))
+                .collect();
+            if quedan.len() != t.len() {
+                let _ = escribir_atomico(&archivo, quedan.as_bytes());
+            }
+        }
     }
 
     // ------------------------------------------------------------ copias
@@ -1691,7 +1811,12 @@ pub fn anotar_lapida_en(sincro: &Path, chat: &str, cuando: i64, aparato: &str) -
 /// Apunta la lapida entera, con su testigo y de quien es (Android 0.245,
 /// `Disco.anotarLapida(l)`).
 pub fn anotar_lapida_entera_en(sincro: &Path, l: &LapidaDeChat) -> io::Result<()> {
-    if crate::turno::es_local(Some(&l.chat)) {
+    // Tampoco de lo archivado aqui (Android 0.286): al desarchivarlo, la
+    // lapida del otro se resuelve como siempre.
+    let archivado = sincro
+        .parent()
+        .is_some_and(|raiz| crate::archivados::ids(raiz).contains(&l.chat));
+    if crate::turno::es_local(Some(&l.chat)) || archivado {
         return Ok(());
     }
     anadir_lineas(&sincro.join("chatsborrados.jsonl"), std::slice::from_ref(l))?;
@@ -1877,7 +2002,7 @@ pub fn cabe(raiz: &Path, carpeta: &Path, bytes: u64) -> bool {
     }
 }
 
-fn marcar_sin_espacio(raiz: &Path) {
+pub(crate) fn marcar_sin_espacio(raiz: &Path) {
     if let Ok(mut s) = SIN_ESPACIO.lock() {
         s.insert(raiz.to_path_buf());
     }
@@ -2382,6 +2507,7 @@ mod pruebas {
             nombre: "MaxPhone".into(),
             letra: Some("a".into()),
             desde: 200,
+            ..Default::default()
         };
         let mk = &marcas_de_quien(GENERAL, std::slice::from_ref(&m), 9, Some(&yo))[0];
         assert_eq!(

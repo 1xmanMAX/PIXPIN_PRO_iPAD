@@ -35,6 +35,8 @@ struct IdentidadEnDisco {
     yo: Aparato,
     codigo: Option<String>,
     miembros: Vec<Aparato>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    bajas: Vec<crate::mensajes::Baja>,
 }
 
 impl DiscoAndroid {
@@ -152,6 +154,7 @@ impl Disco for DiscoAndroid {
             yo: i.yo,
             codigo: i.codigo,
             miembros: i.miembros,
+            bajas: i.bajas,
         })
     }
 
@@ -160,6 +163,7 @@ impl Disco for DiscoAndroid {
             yo: i.yo.clone(),
             codigo: i.codigo.clone(),
             miembros: i.miembros.clone(),
+            bajas: i.bajas.clone(),
         };
         escribir_atomico(
             &self.sincro().join("identidad.json"),
@@ -429,6 +433,7 @@ pub mod prueba {
             yo: yo.clone(),
             codigo: Some(codigo.into()),
             miembros: vec![yo],
+            ..Default::default()
         })
         .unwrap();
         d.sellar().unwrap();

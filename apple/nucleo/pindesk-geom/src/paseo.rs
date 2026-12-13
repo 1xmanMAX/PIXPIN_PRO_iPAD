@@ -24,6 +24,9 @@ use crate::choques::{RejillaDeChoques, SopaDeTriangulos};
 /// el balanceo, la brujula y el rotulo de la mira.
 pub mod juego;
 
+/// Mirar con el raton capturado, como en un juego (sin clic ni arrastrar).
+pub mod raton;
+
 /// Lo que se pisa y lo que se choca: una [`RejillaDeChoques`], o lo que
 /// digan las pruebas.
 pub trait Mundo {
@@ -191,8 +194,9 @@ pub const CABEZA: f64 = 0.1;
 pub const PIE: f64 = 0.12;
 /// Lo mas que se cae (m/s): de un tejado no se atraviesa el suelo.
 pub const CAIDA_MAX: f64 = 40.0;
-/// El cabeceo, entre +-85 grados.
-pub const CABECEO_MAX: f64 = 85.0 * std::f64::consts::PI / 180.0;
+/// El cabeceo, entre +-89 grados (12-dic-2026, el raton de juego: casi
+/// a los pies y casi al cielo, sin darse la vuelta).
+pub const CABECEO_MAX: f64 = 89.0 * std::f64::consts::PI / 180.0;
 
 const PUNTOS_DEL_PIE: [(f64, f64); 5] =
     [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
@@ -600,7 +604,7 @@ pub fn paso(
 }
 
 /// Mirar con el raton: `d_rumbo` y `d_cabeceo` en radianes, el cabeceo
-/// entre +-85 grados.
+/// entre +-89 grados ([`CABECEO_MAX`]).
 pub fn mirar(c: &Cuerpo, d_rumbo: f64, d_cabeceo: f64) -> Cuerpo {
     Cuerpo {
         rumbo: c.rumbo + d_rumbo,

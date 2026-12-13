@@ -337,6 +337,7 @@ impl Nucleo {
             yo,
             codigo: None,
             miembros: Vec::new(),
+            bajas: Vec::new(),
             resto: actual.resto,
         }
         .guardar(self.ruta())?;

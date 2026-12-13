@@ -24,6 +24,15 @@
 //!   abrirla (para colocar lo dibujado encima al abrir un chat) y
 //!   [`CachePrevias::borroso`] lo que se ensena mientras llega la previa.
 //!
+//! - **La escalera de tamanos** (10-dic-2026, Android 0.282
+//!   `EscaleraDeTamanos`, la de Telegram): cada vista pide el lado que
+//!   ocupa y se le da el peldano mas pequeno que llega ([`PELDANOS`],
+//!   [`peldano_para`]). Asi el panel, la galeria, las tareas y las burbujas
+//!   comparten pocas previas por foto en vez de una por cada tamano.
+//! - **La limpieza diaria** ([`CachePrevias::limpieza_diaria`], Android
+//!   `CacheEnDisco.limpiezaDiaria`): una vez al dia como mucho, fuera lo que
+//!   no se ha leido en un mes, y luego la poda por tamano.
+//!
 //! `.cache` no viaja: sincronizar solo mueve sus carpetas
 //! (`pindesk_sincro::disco::CARPETAS`: `guardados/`, `proyectos/`...), y
 //! `guardados.jsonl` no cambia (lo comparte el movil).
@@ -53,6 +62,27 @@ const INDICE: &str = "medidas.idx";
 const MAX_EN_EL_INDICE: usize = 8192;
 /// Cada cuantas previas escritas se poda.
 const PODAR_CADA: u32 = 64;
+
+/// **Los peldanos de la escalera**: los lados mayores que se guardan, de
+/// menor a mayor. Los de Android (160, 480, 1280) a la medida del PC: 164
+/// es la celda del panel al 200 %, 320 la de las tareas, la galeria y las
+/// carpetas, 520 la burbuja del chat (260 al 200 %) y 1280 lo grande.
+pub const PELDANOS: [u32; 4] = [164, 320, 520, 1280];
+
+/// **El peldano para una vista de `lado` pixeles** de lado mayor: el mas
+/// pequeno que llega. `None` si ninguno llega (se lee a la medida pedida;
+/// la vista a pantalla completa se lee del original).
+pub fn peldano_para(lado: u32) -> Option<u32> {
+    PELDANOS.iter().copied().find(|p| *p >= lado.max(1))
+}
+
+/// Lo que no se ha leido en este tiempo se tira en la limpieza diaria (se
+/// vuelve a hacer si se mira).
+pub const EDAD_MAXIMA: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 3600);
+/// Cada cuanto se hace la limpieza diaria, como mucho.
+pub const UN_DIA: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+/// La marca de la ultima limpieza diaria (su fecha es la de la limpieza).
+const MARCA_LIMPIEZA: &str = ".ultima-limpieza";
 
 /// La carpeta de las previas en la raiz de datos `raiz`.
 pub fn carpeta(raiz: &Path) -> PathBuf {
@@ -737,8 +767,51 @@ impl CachePrevias {
         Ok(tiradas)
     }
 
+    /// **La limpieza diaria**: como mucho una vez cada `cada` (lo apunta un
+    /// fichero de marca en la carpeta), tira las previas que no se han leido
+    /// en `edad` (la fecha de cada fichero es su ultima lectura, ver
+    /// [`Self::leer`]) y despues poda por tamano ([`Self::podar`]). `ahora`
+    /// es el reloj (las pruebas ponen el suyo). Devuelve cuantas tiro, o
+    /// `None` si aun no tocaba.
+    pub fn limpieza_diaria(
+        &self,
+        ahora: SystemTime,
+        edad: std::time::Duration,
+        cada: std::time::Duration,
+    ) -> io::Result<Option<usize>> {
+        let marca = self.carpeta.join(MARCA_LIMPIEZA);
+        if let Ok(ultima) = fs::metadata(&marca).and_then(|m| m.modified())
+            && ahora.duration_since(ultima).is_ok_and(|d| d < cada)
+        {
+            return Ok(None);
+        }
+        if !self.carpeta.is_dir() {
+            return Ok(None);
+        }
+        let mut tiradas = 0;
+        for e in fs::read_dir(&self.carpeta)?.flatten() {
+            let nombre = e.file_name().to_string_lossy().into_owned();
+            if !nombre.ends_with(".bin") {
+                continue;
+            }
+            let usada = e.metadata().and_then(|m| m.modified()).unwrap_or(ahora);
+            if ahora.duration_since(usada).is_ok_and(|d| d > edad)
+                && fs::remove_file(e.path()).is_ok()
+            {
+                tiradas += 1;
+            }
+        }
+        tiradas += self.podar()?;
+        fs::write(&marca, b"")?;
+        if let Ok(f) = fs::File::options().write(true).open(&marca) {
+            let _ = f.set_modified(ahora);
+        }
+        Ok(Some(tiradas))
+    }
+
     /// [`Self::podar`] en un hilo propio, a prioridad baja de hecho (solo
-    /// lista y borra), y uno solo a la vez en el proceso.
+    /// lista y borra), y uno solo a la vez en el proceso. Si toca, antes la
+    /// limpieza diaria ([`Self::limpieza_diaria`]), que ya poda.
     pub fn podar_en_segundo_plano(&self) {
         if PODANDO.swap(true, Ordering::AcqRel) {
             return;
@@ -747,7 +820,15 @@ impl CachePrevias {
         let lanzado = std::thread::Builder::new()
             .name("podar-previas".into())
             .spawn(move || {
-                if let Err(e) = yo.podar() {
+                let hecho = match yo.limpieza_diaria(SystemTime::now(), EDAD_MAXIMA, UN_DIA) {
+                    Ok(Some(n)) => {
+                        tracing::debug!(n, "limpieza diaria de las previas");
+                        Ok(n)
+                    }
+                    Ok(None) => yo.podar(),
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = hecho {
                     tracing::debug!(?e, "no se pudieron podar las previas");
                 }
                 PODANDO.store(false, Ordering::Release);
@@ -787,6 +868,95 @@ mod pruebas {
             pixeles,
             borroso,
         }
+    }
+
+    #[test]
+    fn la_escalera_da_el_peldano_mas_pequeno_que_llega() {
+        assert_eq!(peldano_para(1), Some(164));
+        assert_eq!(peldano_para(164), Some(164));
+        assert_eq!(peldano_para(165), Some(320));
+        // La celda de las carpetas (316) y la de las tareas (320) comparten.
+        assert_eq!(peldano_para(316), Some(320));
+        assert_eq!(peldano_para(320), Some(320));
+        assert_eq!(peldano_para(520), Some(520));
+        assert_eq!(peldano_para(1280), Some(1280));
+        // Caso negativo: mas que el peldano mas alto no se redondea hacia
+        // abajo (se veria pastoso): se lee a su medida.
+        assert_eq!(peldano_para(1281), None);
+        assert_eq!(peldano_para(0), Some(164));
+        assert!(PELDANOS.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn la_limpieza_diaria_tira_lo_viejo_una_vez_al_dia() {
+        let dir = temporal("diaria");
+        let cache = CachePrevias::en_carpeta(dir.clone(), u64::MAX);
+        let ahora = SystemTime::now();
+        let poner = |nombre: &str, hace_dias: u64| {
+            let f = dir.join(nombre);
+            fs::write(&f, b"x").unwrap();
+            let t = ahora - std::time::Duration::from_secs(hace_dias * 86_400);
+            fs::File::options()
+                .write(true)
+                .open(&f)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        };
+        poner("vieja.bin", 40);
+        poner("reciente.bin", 3);
+        poner("otra-cosa.idx", 90);
+        assert_eq!(
+            cache.limpieza_diaria(ahora, EDAD_MAXIMA, UN_DIA).unwrap(),
+            Some(1)
+        );
+        assert!(!dir.join("vieja.bin").exists());
+        assert!(dir.join("reciente.bin").exists());
+        // Caso negativo: lo que no es una previa (el indice) no se toca.
+        assert!(dir.join("otra-cosa.idx").exists());
+        // El mismo dia no vuelve a pasar, aunque haya otra vieja.
+        poner("vieja2.bin", 40);
+        let en_una_hora = ahora + std::time::Duration::from_secs(3600);
+        assert_eq!(
+            cache
+                .limpieza_diaria(en_una_hora, EDAD_MAXIMA, UN_DIA)
+                .unwrap(),
+            None
+        );
+        assert!(dir.join("vieja2.bin").exists());
+        // Al dia siguiente, si.
+        let manana = ahora + UN_DIA + std::time::Duration::from_secs(60);
+        assert_eq!(
+            cache.limpieza_diaria(manana, EDAD_MAXIMA, UN_DIA).unwrap(),
+            Some(1)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_limpieza_diaria_tambien_poda_por_tamano() {
+        let dir = temporal("diaria-tope");
+        // Tope de 10 bytes: cuatro de 4 bytes son 16; se queda en 9.
+        let cache = CachePrevias::en_carpeta(dir.clone(), 10);
+        let ahora = SystemTime::now();
+        for (k, n) in ["a.bin", "b.bin", "c.bin", "d.bin"].iter().enumerate() {
+            let f = dir.join(n);
+            fs::write(&f, b"1234").unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&f)
+                .unwrap()
+                .set_modified(ahora - std::time::Duration::from_secs(100 - k as u64))
+                .unwrap();
+        }
+        assert_eq!(
+            cache.limpieza_diaria(ahora, EDAD_MAXIMA, UN_DIA).unwrap(),
+            Some(2)
+        );
+        // Fuera las dos que hace mas que no se leen.
+        assert!(!dir.join("a.bin").exists() && !dir.join("b.bin").exists());
+        assert!(dir.join("c.bin").exists() && dir.join("d.bin").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

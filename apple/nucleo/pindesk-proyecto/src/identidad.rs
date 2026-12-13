@@ -17,6 +17,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::codigos;
 
+/// El tipo que pone este equipo en su ficha (`quitar_aparatos::TIPO_PC`).
+const TIPO_PC: &str = pindesk_sincro::quitar_aparatos::TIPO_PC;
+
 /// Un aparato (`Aparato` de Android).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -29,6 +32,11 @@ pub struct Aparato {
     pub letra: Option<String>,
     /// Cuando entro al grupo (milisegundos desde 1970).
     pub desde: i64,
+    /// Que es (dic-2026, Android `Aparato.tipo`): `"movil"`, `"tableta"` o
+    /// `"pc"`. Este equipo pone `"pc"` en su ficha ([`Identidad::leer_o_crear`]).
+    /// Solo se ensena en la lista de «Aparatos del grupo».
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo: Option<String>,
     #[serde(flatten)]
     pub resto: serde_json::Map<String, serde_json::Value>,
 }
@@ -48,6 +56,11 @@ pub struct Identidad {
     /// El codigo del grupo tal como se teclea, o nada.
     pub codigo: Option<String>,
     pub miembros: Vec<Aparato>,
+    /// **Los aparatos que se quitaron del grupo** (dic-2026, Android
+    /// `Identidad.bajas`, el mismo formato): viajan en cada saludo para que
+    /// todos los olviden. Ver `pindesk_sincro::quitar_aparatos`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bajas: Vec<pindesk_sincro::mensajes::Baja>,
     #[serde(flatten)]
     pub resto: serde_json::Map<String, serde_json::Value>,
 }
@@ -171,18 +184,36 @@ impl Identidad {
             .and_then(|t| serde_json::from_str::<Identidad>(&t).ok())
             .filter(|i| !i.yo.id.is_empty())
         {
-            return Ok(i);
+            return Ok(i.con_tipo_pc(raiz));
         }
         let nueva = Identidad {
             yo: Aparato {
                 id: uuid_v4(),
                 nombre: nombre_por_omision.to_string(),
+                tipo: Some(TIPO_PC.into()),
                 ..Default::default()
             },
             ..Default::default()
         };
         nueva.guardar(raiz)?;
         Ok(nueva)
+    }
+
+    /// **El tipo de este equipo en su ficha** (dic-2026, Android
+    /// `Disco.ponerTipo`): `"pc"`, en `yo` y en su ficha de miembro; viaja
+    /// con ella en el proximo saludo. Se guarda una vez (si no se puede, se
+    /// sigue: solo se ensena en la lista de los otros aparatos).
+    fn con_tipo_pc(mut self, raiz: &Path) -> Identidad {
+        if self.yo.tipo.is_some() {
+            return self;
+        }
+        self.yo.tipo = Some(TIPO_PC.into());
+        let yo = self.yo.id.clone();
+        for m in self.miembros.iter_mut().filter(|m| m.id == yo) {
+            m.tipo = Some(TIPO_PC.into());
+        }
+        let _ = self.guardar(raiz);
+        self
     }
 
     /// Temporal y renombrado, como Android: un corte a mitad no deja un

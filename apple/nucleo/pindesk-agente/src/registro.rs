@@ -108,6 +108,8 @@ pub const CERRAR: &str = "cerrar_ventana";
 pub const VENTANAS: &str = "ventanas_abiertas";
 pub const IR_A_PAGINA: &str = "ir_a_pagina";
 pub const TEMPORIZADOR: &str = "poner_temporizador";
+/// «Abre ChatGPT»: un asistente web (o una direccion) en el navegador.
+pub const ABRIR_WEB: &str = "abrir_web";
 /// La que trae todas las demas a la vuelta siguiente.
 pub const MAS_ACCIONES: &str = "mas_acciones";
 /// «¿Ya lo hiciste?», «¿qué hiciste?» (Android `BitacoraDelAgente.LO_HECHO`).
@@ -290,6 +292,55 @@ pub const ACCIONES: &[Accion] = &[
         "Pone un aviso dentro de un rato («un temporizador de 10 minutos»): una tarea con su hora, que avisa.",
         r#"{"type":"object","properties":{"minutos":{"type":"integer"},"motivo":{"type":"string","description":"de qué es, si lo dice"}},"required":["minutos"]}"#,
         Some(f::TAREAS),
+    ),
+    // --- Los asistentes web (Android `ee125307`): «abre ChatGPT».
+    Accion {
+        siempre: false,
+        claves: &[
+            "web",
+            "navegador",
+            "pagina",
+            "chatgpt",
+            "chat gpt",
+            "deepseek",
+            "qwen",
+            "claude",
+            "gemini",
+            "perplexity",
+            "copilot",
+            "grok",
+            "mistral",
+            "le chat",
+            "http",
+            "www",
+            ".com",
+        ],
+        ..propia(
+            ABRIR_WEB,
+            "Abre una web en el navegador de PinDesk: un asistente web por su nombre (ChatGPT, DeepSeek, Qwen, Claude, Gemini, Perplexity, Copilot, Grok, Le Chat) o una dirección. Para «abre ChatGPT», «entra en DeepSeek», «abre la web de Qwen».",
+            r#"{"type":"object","properties":{"sitio":{"type":"string","description":"el nombre del asistente (ChatGPT…) o la dirección (ejemplo.com)"}},"required":["sitio"]}"#,
+            None,
+        )
+    },
+    // --- Para estudiar (Android `AccionesDeEstudiar`, `NavegacionDeEstudio`,
+    // 0.280-0.282): siempre a mano.
+    propia(
+        crate::estudio::navegacion::IR,
+        "Lleva a un sitio del documento abierto delante dicho como lo dice un estudiante: «el ejercicio 3 del tema 4», «el problema 2.5», «el capítulo 3» o «donde habla de momentos flectores». Busca en el documento y salta a esa página.",
+        r#"{"type":"object","properties":{"que":{"type":"string","description":"lo que busca, tal como lo dijo (p. ej. «ejercicio 3 del tema 4» o «momentos flectores»)"}},"required":["que"]}"#,
+        Some(f::VISORES),
+    ),
+    propia(
+        crate::estudio::intenciones::GUARDAR,
+        "Guarda algo en «Mensajes guardados» o en un chat, o se lo manda a un chat («guárdalo», «guárdalo en el chat de Física», «mándale esto a Ana»). Sin texto guarda tu última respuesta tal cual. Si es algo nuevo que te pide hacer y guardar a la vez (la explicación, unas preguntas de repaso), escríbelo entero en texto. con_imagen guarda también la página o la zona que se miró (a un chat compartido se pregunta antes).",
+        r#"{"type":"object","properties":{"texto":{"type":"string","description":"lo que se guarda, entero y bien escrito (vacío: tu última respuesta)"},"chat":{"type":"string","description":"dónde: vacío o «guardados» = Mensajes guardados; «este» = el chat abierto; si no, el nombre del chat como lo dijo"},"titulo":{"type":"string","description":"un título corto (el tema), si ayuda"},"con_imagen":{"type":"boolean","description":"guardar también la imagen o la zona que se miró (de serie, sí si era una zona marcada)"}}}"#,
+        Some(f::CHATS),
+    ),
+    propia(
+        crate::estudio::intenciones::APUNTAR,
+        "Apunta algo en las notas de una asignatura o curso («apunta esto en mis notas de Cálculo»): va a su chat, o al chat «Asignaturas» con su nombre delante. Sin texto, tu última respuesta.",
+        r#"{"type":"object","properties":{"asignatura":{"type":"string","description":"la asignatura o el curso, como lo dijo"},"texto":{"type":"string","description":"lo que se apunta (vacío: tu última respuesta)"},"con_imagen":{"type":"boolean","description":"también la imagen o la zona que se miró"}},"required":["asignatura"]}"#,
+        Some(f::CHATS),
     ),
     // --- Tareas, notas y lienzos (las del asistente del chat).
     siempre(del_asistente("anadir_tarea", Some(f::TAREAS), &[])),

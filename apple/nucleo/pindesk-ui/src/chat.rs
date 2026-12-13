@@ -285,10 +285,11 @@ pub struct Disposicion {
     /// la barra de «a quien se contesta». Cero si no hay nada. Lo pone quien
     /// pinta; el historial se aparta lo que mida.
     pub encima_de_la_isla: u32,
-    /// Si en la cabecera de la lista va el boton de la cuenta (hay servidor
-    /// en la compilacion). Lo pone quien dispone, como el de encima de la
-    /// isla.
-    pub con_cuenta: bool,
+    /// **La franja de la barra inferior** (Android 0.284): lo que la lista
+    /// le deja abajo, en px fisicos (0: sin barra). La pone
+    /// [`Disposicion::poner_barra_inferior`]; con ella, sincronizar y los
+    /// ajustes bajan de la fila del buscador a la barra.
+    pub pie_lista: u32,
 }
 
 fn vacio() -> Rect {
@@ -410,7 +411,7 @@ impl Disposicion {
                 plegada,
                 una_columna,
                 encima_de_la_isla: 0,
-                con_cuenta: false,
+                pie_lista: 0,
             };
         }
 
@@ -438,7 +439,7 @@ impl Disposicion {
             plegada,
             una_columna,
             encima_de_la_isla: 0,
-            con_cuenta: false,
+            pie_lista: 0,
         }
     }
 
@@ -567,21 +568,27 @@ impl Disposicion {
         // (`funciones`), y la cabecera es solo de los chats.
         // Y los puntitos del estado de las IA, pegados al boton: van y vienen
         // con el.
-        // Y, a la izquierda de los puntitos, la cuenta y el engranaje de
-        // los ajustes (9-dic-2026, la fila de Android).
+        // Y, a la izquierda de los puntitos, el engranaje de los ajustes
+        // (9-dic-2026, la fila de Android; la cuenta, desde Android 0.286,
+        // va arriba de los ajustes).
         let ocupado: u32 = [self.boton_sincro(escala_por_cien)]
             .iter()
             .filter(|b| b.ancho > 0)
             .map(|b| b.ancho + e(BUSCADOR_MARGEN) + e(LUCES_ANCHO))
             .sum::<u32>()
-            + [
-                self.boton_cuenta(escala_por_cien),
-                self.boton_ajustes(escala_por_cien),
-            ]
-            .iter()
-            .filter(|b| b.ancho > 0)
-            .map(|b| b.ancho + e(FILA_HUECO))
-            .sum::<u32>();
+            + [self.boton_ajustes(escala_por_cien)]
+                .iter()
+                .filter(|b| b.ancho > 0)
+                .map(|b| b.ancho + e(FILA_HUECO))
+                .sum::<u32>()
+            // Con la barra inferior, a su derecha solo queda el «⋮» de los
+            // puntitos de las IA.
+            + if self.pie_lista > 0 {
+                let l = self.luces_ia(escala_por_cien);
+                if l.ancho > 0 { l.ancho + e(BUSCADOR_MARGEN) } else { 0 }
+            } else {
+                0
+            };
         // El logo, a la izquierda, si esta.
         let logo = self.logo(escala_por_cien);
         let antes = if logo.ancho > 0 {
@@ -607,7 +614,7 @@ impl Disposicion {
         let e = |v: u32| v * escala_por_cien / 100;
         let c = self.cabecera_lista;
         let lado = e(LOGO_LADO).min(c.alto);
-        if self.boton_sincro(escala_por_cien).ancho == 0 || c.ancho < 8 * e(BUSCADOR_ALTO) {
+        if self.sitio_sincro(escala_por_cien).ancho == 0 || c.ancho < 8 * e(BUSCADOR_ALTO) {
             return vacio();
         }
         Rect {
@@ -624,6 +631,16 @@ impl Disposicion {
     /// que se hace cada vez que se cambia de sitio de trabajo, y metido en el
     /// menu de adjuntar de un proyecto no lo encontraba nadie.
     pub fn boton_sincro(&self, escala_por_cien: u32) -> Rect {
+        // Con la barra inferior, Sincronizar va en ella (Android 0.284).
+        if self.pie_lista > 0 {
+            return vacio();
+        }
+        self.sitio_sincro(escala_por_cien)
+    }
+
+    /// Donde iria el boton de sincronizar en la fila del buscador (este o
+    /// no): con la barra inferior, ahi va el «⋮» de las IA.
+    fn sitio_sincro(&self, escala_por_cien: u32) -> Rect {
         let e = |v: u32| v * escala_por_cien / 100;
         let c = self.cabecera_lista;
         let lado = e(BUSCADOR_ALTO).min(c.alto);
@@ -640,28 +657,12 @@ impl Disposicion {
         }
     }
 
-    /// Si caben, ademas del de sincronizar, los botones de la cuenta y de
-    /// los ajustes sin dejar al buscador sin sitio para escribir.
+    /// Si cabe, ademas del de sincronizar, el engranaje de los ajustes sin
+    /// dejar al buscador sin sitio para escribir.
     fn caben_los_de_la_fila(&self, escala_por_cien: u32) -> bool {
         let e = |v: u32| v * escala_por_cien / 100;
         self.boton_sincro(escala_por_cien).ancho > 0
             && self.cabecera_lista.ancho >= 7 * e(BUSCADOR_ALTO) + 4 * e(BUSCADOR_MARGEN)
-    }
-
-    /// **El boton de la cuenta** en la cabecera de la lista (9-dic-2026, la
-    /// fila de Android: buscar, ajustes, los puntitos de las IA, la cuenta y
-    /// sincronizar): redondo, justo a la izquierda del de sincronizar. Solo
-    /// con servidor ([`Disposicion::con_cuenta`]) y si cabe.
-    pub fn boton_cuenta(&self, escala_por_cien: u32) -> Rect {
-        let e = |v: u32| v * escala_por_cien / 100;
-        if !self.con_cuenta || !self.caben_los_de_la_fila(escala_por_cien) {
-            return vacio();
-        }
-        let b = self.boton_sincro(escala_por_cien);
-        Rect {
-            x: b.x - (b.ancho + e(FILA_HUECO)) as i32,
-            ..b
-        }
     }
 
     /// **El engranaje de los ajustes** en la cabecera de la lista
@@ -685,17 +686,22 @@ impl Disposicion {
     }
 
     /// **Los puntitos del estado de las IA** (1-nov-2026): una columna
-    /// estrecha a la izquierda del boton de la cuenta (o del de
-    /// sincronizar, si no esta), del alto del boton. Sin boton de
+    /// estrecha a la izquierda del boton de sincronizar, del alto del
+    /// boton. Sin boton de
     /// sincronizar (lista plegada o estrecha), tampoco.
     pub fn luces_ia(&self, escala_por_cien: u32) -> Rect {
         let e = |v: u32| v * escala_por_cien / 100;
+        // **Con la barra inferior son el «⋮»** de la pantalla (Android
+        // 0.284, `PuntitosDeLasIa(masOpciones)`): un boton del tamano del de
+        // sincronizar, en su sitio, que ademas lleva «Personalizar la
+        // barra».
+        if self.pie_lista > 0 {
+            return self.sitio_sincro(escala_por_cien);
+        }
         let b = self.boton_sincro(escala_por_cien);
         if b.ancho == 0 {
             return vacio();
         }
-        let c = self.boton_cuenta(escala_por_cien);
-        let b = if c.ancho > 0 { c } else { b };
         let ancho = e(LUCES_ANCHO);
         Rect {
             x: b.x - ancho as i32,
@@ -749,7 +755,7 @@ impl Disposicion {
         }
         Rect {
             x: self.filas.derecha() - (lado + e(NUEVO_MARGEN)) as i32,
-            y: self.filas.abajo() - (lado + e(NUEVO_MARGEN)) as i32,
+            y: self.filas.abajo() - self.pie_lista as i32 - (lado + e(NUEVO_MARGEN)) as i32,
             ancho: lado,
             alto: lado,
         }
@@ -927,12 +933,45 @@ impl Disposicion {
     /// mueve y no puede quedar en blanco por encima.
     pub fn scroll_maximo(&self, cuantas: usize, escala_por_cien: u32) -> i32 {
         let alto = (FILA * escala_por_cien / 100) as i32;
-        (cuantas as i32 * alto - self.filas.alto as i32).max(0)
+        // Con la barra inferior flotando encima, la ultima fila puede subir
+        // hasta quedar por encima de ella.
+        (cuantas as i32 * alto + self.pie_lista as i32 - self.filas.alto as i32).max(0)
     }
 
     /// Deja el desplazamiento dentro de lo que existe.
     pub fn scroll_ajustado(&self, scroll: i32, cuantas: usize, escala_por_cien: u32) -> i32 {
         scroll.clamp(0, self.scroll_maximo(cuantas, escala_por_cien))
+    }
+
+    /// **Aparta abajo de la lista la franja de la barra inferior** (Android
+    /// 0.284). La barra **flota**: las filas siguen hasta abajo y pasan por
+    /// detras de ella (sin fondo que las tape); el desplazamiento deja subir
+    /// la ultima por encima ([`Self::scroll_maximo`]) y el «+» queda justo
+    /// encima de la barra a la derecha. Sin lista a la vista, plegada o sin alto para
+    /// una fila ademas de la barra, nada.
+    pub fn poner_barra_inferior(&mut self, escala_por_cien: u32) {
+        let reserva = crate::barra_inferior::reserva(escala_por_cien);
+        if self.lista.ancho == 0
+            || self.plegada
+            || self.pie_lista > 0
+            || self.filas.alto < reserva + FILA * escala_por_cien / 100
+        {
+            return;
+        }
+        self.pie_lista = reserva;
+    }
+
+    /// La franja de la barra inferior, abajo de la lista (vacia sin barra).
+    pub fn franja_barra_inferior(&self) -> Rect {
+        if self.pie_lista == 0 {
+            return vacio();
+        }
+        Rect {
+            x: self.lista.x,
+            y: self.lista.abajo() - self.pie_lista as i32,
+            ancho: self.lista.ancho,
+            alto: self.pie_lista,
+        }
     }
 }
 
@@ -1371,41 +1410,78 @@ mod pruebas_ventana {
 
     #[test]
     fn la_fila_del_buscador_es_la_de_android_en_una_recta() {
-        // Buscador · ajustes · puntitos · cuenta · sincronizar.
-        let mut d = Disposicion::calcular(1000, 700, 100, 320, Vista::Ambas);
-        d.con_cuenta = true;
-        let (b, a, l, c, s) = (
+        // Buscador · ajustes · puntitos · sincronizar (la cuenta, desde
+        // Android 0.286, solo arriba de los ajustes).
+        let d = Disposicion::calcular(1000, 700, 100, 320, Vista::Ambas);
+        let (b, a, l, s) = (
             d.buscador(100),
             d.boton_ajustes(100),
             d.luces_ia(100),
-            d.boton_cuenta(100),
             d.boton_sincro(100),
         );
-        for r in [a, c] {
-            assert_eq!((r.ancho, r.alto), (s.ancho, s.alto));
-            assert_eq!(r.y, s.y, "en una recta");
-        }
+        assert_eq!((a.ancho, a.alto), (s.ancho, s.alto));
+        assert_eq!(a.y, s.y, "en una recta");
         assert!(b.derecha() < a.x, "el buscador no pisa el engranaje");
         assert!(a.derecha() <= l.x);
-        assert_eq!(l.derecha(), c.x, "los puntitos pegados a la cuenta");
-        assert!(c.derecha() <= s.x);
+        assert_eq!(l.derecha(), s.x, "los puntitos pegados a sincronizar");
         assert!(s.derecha() <= d.cabecera_lista.derecha());
-        // Sin servidor no hay cuenta: los puntitos vuelven junto a
-        // sincronizar y el engranaje sigue.
-        d.con_cuenta = false;
-        assert_eq!(d.boton_cuenta(100).ancho, 0);
-        assert_eq!(d.luces_ia(100).derecha(), s.x);
-        assert!(d.buscador(100).derecha() < d.boton_ajustes(100).x);
-        // Caso negativo: en una lista estrecha no caben; el buscador se
+        // Caso negativo: en una lista estrecha no cabe; el buscador se
         // queda con su sitio y solo queda sincronizar.
-        let mut e = Disposicion::calcular(1000, 700, 100, 200, Vista::Ambas);
-        e.con_cuenta = true;
+        let e = Disposicion::calcular(1000, 700, 100, 200, Vista::Ambas);
         assert!(e.boton_sincro(100).ancho > 0);
         assert_eq!(e.boton_ajustes(100).ancho, 0);
-        assert_eq!(e.boton_cuenta(100).ancho, 0);
         // Plegada, nada.
         let p = Disposicion::calcular(1200, 800, 100, LISTA_PLEGADA, Vista::Ambas);
         assert_eq!(p.boton_ajustes(100).ancho, 0);
+    }
+
+    #[test]
+    fn con_la_barra_inferior_arriba_solo_quedan_el_buscador_y_el_menu() {
+        // Android 0.284: sincronizar y ajustes bajan a la barra; arriba, el
+        // buscador y el «⋮» (los puntitos de las IA).
+        let mut d = Disposicion::calcular(1000, 700, 100, 320, Vista::Ambas);
+        let sitio = d.boton_sincro(100);
+        let filas = d.filas;
+        d.poner_barra_inferior(100);
+        assert_eq!(d.pie_lista, crate::barra_inferior::reserva(100));
+        assert_eq!(d.boton_sincro(100).ancho, 0);
+        assert_eq!(d.boton_ajustes(100).ancho, 0);
+        assert_eq!(d.luces_ia(100), sitio, "el menu, donde estaba sincronizar");
+        assert!(d.buscador(100).derecha() < d.luces_ia(100).x, "sin pisarlo");
+        assert_eq!(d.puntitos_ia(3, 100).len(), 3);
+        // La barra flota: las filas siguen hasta abajo, por detras de la
+        // franja, y la ultima puede subir por encima de ella.
+        let f = d.franja_barra_inferior();
+        assert_eq!(d.filas, filas);
+        assert_eq!(f.abajo(), d.lista.abajo());
+        assert_eq!(f.abajo(), d.filas.abajo());
+        let cuantas = (filas.alto / FILA) as usize + 3;
+        let sin_barra = Disposicion::calcular(1000, 700, 100, 320, Vista::Ambas);
+        assert_eq!(
+            d.scroll_maximo(cuantas, 100),
+            sin_barra.scroll_maximo(cuantas, 100) + f.alto as i32
+        );
+        // El «+», encima de la barra a la derecha.
+        let n = d.boton_nuevo(100);
+        assert!(n.abajo() <= f.y && n.derecha() <= d.lista.derecha());
+        // Dos veces no quita dos franjas.
+        d.poner_barra_inferior(100);
+        assert_eq!(d.pie_lista, f.alto);
+    }
+
+    #[test]
+    fn sin_lista_a_la_vista_o_plegada_no_hay_barra() {
+        let mut solo_chat = Disposicion::calcular(500, 700, 100, 320, Vista::SoloChat);
+        solo_chat.poner_barra_inferior(100);
+        assert_eq!(solo_chat.pie_lista, 0);
+        assert_eq!(solo_chat.franja_barra_inferior().alto, 0);
+        let mut plegada = Disposicion::calcular(1200, 800, 100, LISTA_PLEGADA, Vista::Ambas);
+        plegada.poner_barra_inferior(100);
+        assert_eq!(plegada.pie_lista, 0);
+        // En una ventana estrecha con la lista, si (como el movil).
+        let mut estrecha = Disposicion::calcular(500, 700, 100, 320, Vista::SoloLista);
+        estrecha.poner_barra_inferior(100);
+        assert!(estrecha.pie_lista > 0);
     }
 
     #[test]

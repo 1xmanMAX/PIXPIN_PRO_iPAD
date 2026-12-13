@@ -43,6 +43,8 @@
 //!   archivos, la invitacion `PXI1` y la vuelta entre personas `PXC1`.
 //! - `urgencias`: la revision de urgencia de una lista de tareas, que viaja
 //!   con su mensaje y se junta tarea a tarea (Android v0.161.0).
+//! - `quitar_aparatos`: quitar del grupo los aparatos que ya no se usan
+//!   (Android dic-2026): las bajas que viajan en el saludo y su regla.
 //! - `protocolo`: el `Respondedor` y la `Sesion`, peticion a peticion;
 //!   `vuelta`, una vuelta entera como la lleva la pantalla del movil.
 //!
@@ -53,6 +55,7 @@
 
 pub mod al_lienzo;
 pub mod anotado;
+pub mod archivados;
 pub mod baliza;
 pub mod base;
 pub mod borrados;
@@ -85,7 +88,9 @@ pub mod nube;
 pub mod paradero;
 pub mod prioridad;
 pub mod protocolo;
+pub mod quitar_aparatos;
 pub mod reintentos;
+pub mod trozos;
 pub mod turno;
 pub mod urgencias;
 pub mod valla;
@@ -122,13 +127,20 @@ pub const REANUDAR: &str = "reanudar1";
 /// - [COMPRIMIDO] (`comprimido1`, Android dic-2026): los JSON del protocolo
 ///   y los archivos de texto viajan con Deflate 1 (`canal::COMPRIMIDO_BIT`).
 ///   Recibir comprimido se sabe siempre; mandarlo, solo a quien lo dijo.
-pub const CAPACIDADES: [&str; 5] = [
+/// - [TROZOS] (`trozos1`, Android 0.282): los archivos binarios viajan por
+///   trozos con un SHA-256 por trozo, se reanudan desde el ultimo trozo
+///   confirmado, la cola pequena adelanta a la grande y la previa va antes
+///   que el original (`trozos`, `protocolo::por_trozos`).
+pub const CAPACIDADES: [&str; 6] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
     BORRADOS,
     COMPRIMIDO,
+    TROZOS,
 ];
+/// Ver [CAPACIDADES] y `trozos`.
+pub const TROZOS: &str = trozos::CAPACIDAD;
 /// Ver [CAPACIDADES] y `canal::Canal::mandar_comprimible`.
 pub const COMPRIMIDO: &str = "comprimido1";
 /// Ver `borrados::CAPACIDAD`.
@@ -137,12 +149,13 @@ pub const BORRADOS: &str = borrados::CAPACIDAD;
 /// recibe las fotos y clips del movil en sus grabaciones. Va aparte porque
 /// solo lo puede decir quien de verdad las atiende
 /// ([`al_lienzo::Recibe::camara`]).
-pub const CAPACIDADES_CON_CAMARA: [&str; 6] = [
+pub const CAPACIDADES_CON_CAMARA: [&str; 7] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
     BORRADOS,
     COMPRIMIDO,
+    TROZOS,
     camara::CAPACIDAD,
 ];
 /// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): que sabe

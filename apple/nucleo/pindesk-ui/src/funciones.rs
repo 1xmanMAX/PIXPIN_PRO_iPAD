@@ -40,8 +40,9 @@ pub enum Funcion {
     /// Los cuadernos de todos los chats (21-nov-2026, como Android): su
     /// lista, y cada uno se abre en su ventana.
     Cuadernos,
-    /// Abrir un archivo del equipo en su visor (Android 7-nov-2026, `abrir`).
-    Abrir,
+    // 11-dic-2026: «Abrir un archivo» (`abrir`) ya no esta: el usuario, «eso
+    // ya es obvio». Un archivo se sigue abriendo soltandolo en el chat, con
+    // «Abrir con» del Explorador o adjuntandolo con el «+» del chat.
     /// **El color del tema** (21-nov-2026, el usuario: «no veo la funcion de
     /// cambiar colores»): «¿Que color de tema quieres?» de Ajustes (Android
     /// 0.242).
@@ -50,7 +51,7 @@ pub enum Funcion {
 
 impl Funcion {
     /// Todas, en su orden.
-    pub const TODAS: [Funcion; 11] = [
+    pub const TODAS: [Funcion; 10] = [
         Funcion::Grabar,
         Funcion::Lienzo,
         Funcion::CuadernoDelLienzo,
@@ -60,7 +61,6 @@ impl Funcion {
         Funcion::Galeria,
         Funcion::Figuras,
         Funcion::Cuadernos,
-        Funcion::Abrir,
         Funcion::Color,
     ];
 
@@ -76,7 +76,6 @@ impl Funcion {
             Funcion::Figuras => "figuras",
             Funcion::Cuadernos => "cuadernos",
             Funcion::CuadernoDelLienzo => "cuaderno-lienzo",
-            Funcion::Abrir => "abrir",
             Funcion::Color => "color",
         }
     }
@@ -93,7 +92,6 @@ impl Funcion {
             Funcion::Figuras => "funciones-figuras",
             Funcion::Cuadernos => "funciones-cuadernos",
             Funcion::CuadernoDelLienzo => "funciones-cuaderno-lienzo",
-            Funcion::Abrir => "funciones-abrir",
             Funcion::Color => "funciones-color",
         }
     }
@@ -110,7 +108,6 @@ impl Funcion {
             Funcion::Figuras => "funciones-figuras-detalle",
             Funcion::Cuadernos => "funciones-cuadernos-detalle",
             Funcion::CuadernoDelLienzo => "funciones-cuaderno-lienzo-detalle",
-            Funcion::Abrir => "funciones-abrir-detalle",
             Funcion::Color => "funciones-color-detalle",
         }
     }
@@ -290,12 +287,7 @@ mod pruebas {
         assert_eq!(visibles(&Eleccion::default()).len(), Funcion::TODAS.len());
         assert_eq!(
             visibles(&Preset::Tareas.eleccion()),
-            vec![
-                Funcion::Tareas,
-                Funcion::Horario,
-                Funcion::Abrir,
-                Funcion::Color
-            ]
+            vec![Funcion::Tareas, Funcion::Horario, Funcion::Color]
         );
         // Sin lienzo se van sus cuatro mosaicos; el color siempre esta.
         let sin = visibles(&Eleccion::default().con(F::Lienzo, false));
@@ -323,7 +315,9 @@ mod pruebas {
         assert_eq!(Funcion::TODAS[2], Funcion::CuadernoDelLienzo);
         assert_eq!(Funcion::TODAS.last(), Some(&Funcion::Color));
         assert!(Funcion::TODAS.contains(&Funcion::Cuadernos));
-        assert!(Funcion::TODAS.contains(&Funcion::Abrir));
+        // 11-dic-2026: «Abrir un archivo» se fue; el color sigue, el ultimo.
+        assert!(!Funcion::TODAS.iter().any(|f| f.nombre() == "abrir"));
+        assert_eq!(Funcion::TODAS[Funcion::TODAS.len() - 2], Funcion::Cuadernos);
         let mut nombres: Vec<_> = Funcion::TODAS.iter().map(|f| f.nombre()).collect();
         nombres.sort();
         nombres.dedup();

@@ -91,6 +91,7 @@ fn clave_de(b: BotonMarcar) -> &'static str {
         BotonMarcar::Marcar(Marca::Subrayar) => "pin-v2-marca-subrayar",
         BotonMarcar::Marcar(Marca::Tachar) => "pin-v2-marca-tachar",
         BotonMarcar::Marcar(Marca::Tapar) => "pin-v2-marca-tapar",
+        BotonMarcar::Marcar(Marca::Rodear) => "pin-v2-marca-rodear",
         BotonMarcar::Quitar => "pin-v2-marca-quitar",
         // Solo sale con su integracion encendida (`disponer_con`); el Mac
         // usa `disponer`, sin ella.
@@ -467,12 +468,13 @@ mod pruebas {
             que,
             [
                 "color", "color", "color", "color", "color", "copiar", "resaltar", "ondulada",
-                "subrayar", "tachar", "tapar", "quitar"
+                "subrayar", "tachar", "tapar", "rodear", "quitar"
             ]
         );
         assert_eq!(b.botones[4].color, 4);
         assert_eq!(b.botones[5].clave, "pin-v2-marca-copiar");
-        assert_eq!(b.botones[11].clave, "pin-v2-marca-quitar");
+        assert_eq!(b.botones[11].clave, "pin-v2-marca-rodear");
+        assert_eq!(b.botones[12].clave, "pin-v2-marca-quitar");
         assert!(b.botones[1].clave.is_empty());
         // Encima de lo elegido.
         assert!(b.y + b.alto <= 300.0);
@@ -539,7 +541,8 @@ mod pruebas {
     #[test]
     fn el_texto_de_una_marca_se_vuelve_a_encontrar() {
         let renglon = [100.0, 100.0, 300.0, 120.0];
-        for m in mt::MARCAS {
+        // «Rodear» es un trazo a mano para todo el bloque, sin franja.
+        for m in mt::MARCAS.into_iter().filter(|m| *m != Marca::Rodear) {
             let els = mt::elementos_en(m, mt::rgb(0), &[renglon], "marca-texto-1");
             let el = &els[0];
             let t = texto_bajo(el).unwrap();
@@ -558,7 +561,7 @@ mod pruebas {
                         assert!((t[k] - renglon[k]).abs() < 0.05, "{m:?}: {t:?}");
                     }
                 }
-                Marca::Tachar => {}
+                Marca::Tachar | Marca::Rodear => {}
             }
         }
         // Caso negativo: un texto escrito no es una raya ni un fondo.

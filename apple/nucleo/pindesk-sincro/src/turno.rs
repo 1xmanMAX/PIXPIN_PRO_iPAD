@@ -81,7 +81,13 @@ pub const ESPERA_DE_QUIEN_ATIENDE: i64 = 5 * 60_000;
 
 /// Peticiones que traen un archivo detras: se atienden enteras y se corta en
 /// la siguiente (`SincroManual.CON_DATOS_DETRAS`).
-pub const CON_DATOS_DETRAS: [&str; 4] = ["pon", "poncaptura", "suelto", crate::camara::PETICION];
+pub const CON_DATOS_DETRAS: [&str; 5] = [
+    "pon",
+    "poncaptura",
+    "suelto",
+    crate::camara::PETICION,
+    crate::trozos::VAN,
+];
 
 /// Si `chat` es «Enviados» (`Enviados.esLocal`).
 pub fn es_local(chat: Option<&str>) -> bool {

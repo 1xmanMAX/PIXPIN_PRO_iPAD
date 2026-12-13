@@ -315,7 +315,7 @@ impl LlamadaConIa {
         s.push_str(&format!(
             "Cómo hablar: es una llamada y la fluidez es lo primero. {como}, natural y MUY corto (una o dos frases, como mucho unas 35 palabras), empezando por lo importante. Sin listas, sin emojis, sin markdown, sin enlaces: todo se lee en voz alta.\n"
         ));
-        s.push_str("Lo que oyes viene de un reconocedor de voz y puede traer errores: interprétalo con sentido común y, si no se entiende, pregunta.\n");
+        s.push_str("Lo que oyes viene de un reconocedor de voz y puede traer errores (sin puntuación, palabras partidas o pegadas, homófonos, nombres escritos como suenan, palabras de otro idioma): entiende lo que quiso decir con sentido común y sigue; pregunta solo si de verdad no se deduce.\n");
         s.push_str("Puede interrumpirte hablándote encima: si tu última respuesta acaba en «…», solo llegó a oír hasta ahí. No repitas lo que ya oyó: atiende a lo que dice él y, si hace falta, termina lo que te faltaba en pocas palabras.\n\n");
         s.push_str("Empieza SIEMPRE tu respuesta con una de estas marcas, sin nada antes:\n");
         s.push_str("● si lo último que dijo está completo y le contestas (lo normal). Después de ● va tu respuesta.\n");

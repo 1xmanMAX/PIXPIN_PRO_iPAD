@@ -168,6 +168,17 @@ fn entender(texto: &str, app: &dyn App, agente: &Agente) -> Option<Orden> {
         return orden(r::ABRIR_ENCONTRADO, json!({"cual": q}));
     }
 
+    // --- «Abre ChatGPT» (Android `ee125307`): su web en el navegador; no si
+    // hay un chat que se llama asi (ese es de la app).
+    if let Some(a) = pindesk_frase::asistentes_web::abrir_dicho(original)
+        && !app
+            .chats()
+            .iter()
+            .any(|c| llano(&c.nombre) == llano(a.nombre))
+    {
+        return orden(r::ABRIR_WEB, json!({"sitio": a.nombre}));
+    }
+
     // --- Tachar, una nota, crear o renombrar un chat, filtrar y buscar en
     // el documento de delante (Android `IntencionesRapidas`, 22-nov-2026).
     if let Some(o) = crate::intenciones_de_mas::interpretar(original, &q, app) {

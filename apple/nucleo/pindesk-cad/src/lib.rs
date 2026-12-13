@@ -66,6 +66,9 @@ pub mod proxy;
 /// para el asistente (`mirar_zona`: la zona de un plano en una imagen).
 /// Guardarlo a PNG, solo con el rasgo `pintar-png` (las pruebas de la app).
 pub mod pruebas_png;
+/// El raton de juego del paseo (capturado, se mira sin clic ni arrastrar).
+#[cfg(windows)]
+mod raton_de_juego;
 /// El recorte de una ventana grafica (para las presentaciones).
 pub mod recorte;
 pub mod regla;

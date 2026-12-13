@@ -1090,6 +1090,11 @@ pub fn vuelta_de_chat<D: Disco + ?Sized>(
     chat: &str,
     op: &Opciones<'_>,
 ) -> Result<Informe, FalloNube> {
+    // Lo archivado aqui no va a la nube (Android 0.286, `VueltaNube.deChat`):
+    // lo de la nube se queda como estaba.
+    if d.archivado(chat) {
+        return Ok(Informe::default());
+    }
     let sincro = d.sincro();
     let mut est = EstadoDeChat::leer(&sincro, chat);
     if est.espacio.is_empty()

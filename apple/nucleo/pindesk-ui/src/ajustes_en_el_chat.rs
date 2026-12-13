@@ -16,11 +16,12 @@
 //! Aqui, sin pintar nada: que entradas hay y en que orden ([`Entrada`],
 //! [`visibles`], [`agrupar`]), que encuentra el buscador ([`buscar`]), donde
 //! cae cada cosa ([`disponer`], con la rueda), las flechas ([`mover`]) y
-//! donde va lo de dentro ([`hueco`]).
+//! donde va lo de dentro ([`hueco`]) y por donde se vuelve ([`Camino`]).
 
 use pindesk_geom::{Punto, Rect};
 
 use crate::buscador_ajustes;
+use crate::paso_de_rueda::PasoDeRueda;
 
 /// **Una entrada de la lista**: casi todas son una seccion de la ventana de
 /// Ajustes; «Idioma» lleva a General, donde va el idioma (Telegram lo tiene
@@ -429,10 +430,13 @@ impl Panel {
     }
 
     /// Lo corrido tras una vuelta de rueda de `delta` (120 por muesca; hacia
-    /// arriba, positivo), ya sujeto.
-    pub fn con_rueda(&self, delta: i32, escala: u32) -> i32 {
+    /// arriba, positivo), ya sujeto. Con el paso del chat
+    /// ([`PasoDeRueda`]): los trocitos de un panel tactil corren en
+    /// proporcion y sin perder decimales entre uno y otro.
+    pub fn con_rueda(&self, rueda: &mut PasoDeRueda, delta: i32, escala: u32) -> i32 {
         let paso = PASO_RUEDA * escala as i32 / 100;
-        (self.scroll - delta * paso / 120).clamp(0, self.scroll_maximo)
+        let px = rueda.girar(delta, paso, self.lista.alto as i32, false).px();
+        (self.scroll - px).clamp(0, self.scroll_maximo)
     }
 
     /// Lo corrido para que se vea entera la fila `i` (las flechas).
@@ -521,6 +525,73 @@ impl Hueco {
             y: p.y - self.origen.y,
         }
     }
+}
+
+// --- Atras por el mismo camino -----------------------------------------
+
+/// **Una pantalla del panel** a la que se puede volver.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lugar {
+    /// La lista de las secciones (la portada de Ajustes).
+    Lista,
+    /// Una seccion abierta (su indice en la ventana de Ajustes), con lo que
+    /// hubiera escrito en su buscador.
+    Seccion { seccion: usize, busqueda: String },
+    /// La pantalla de Sincronizar.
+    Sincro,
+}
+
+/// **Por donde se llego a lo de ahora** (11-dic-2026, el dueno: «si entro
+/// en Sincronizar con su boton desde el chat, al volver tiene que salir al
+/// chat, no a la portada de Ajustes; si entre por Ajustes, a Ajustes»).
+///
+/// Una pila de verdad: cada vez que se pasa de una pantalla a otra se
+/// apunta la de antes; «atras» (la flecha, Esc, el boton de atras del raton,
+/// Alt+←) saca la ultima. Con la pila vacia, atras sale al chat: lo abierto
+/// directamente desde el chat (su boton de Sincronizar, el de la cuenta, un
+/// «Ajustes de...» de otro sitio) vuelve al chat de un paso.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Camino {
+    pila: Vec<Lugar>,
+}
+
+impl Camino {
+    /// Se pasa a otra pantalla desde `desde`.
+    pub fn ir(&mut self, desde: Lugar) {
+        // Volver a la lista sola, sin nada entre medias: no se apunta dos
+        // veces la misma pantalla seguida.
+        if self.pila.last() != Some(&desde) {
+            self.pila.push(desde);
+        }
+    }
+
+    /// **Atras**: a donde volver; `None`, al chat.
+    pub fn atras(&mut self) -> Option<Lugar> {
+        self.pila.pop()
+    }
+
+    /// Se entra desde el chat (o se vuelve a la portada, o se cierra): no
+    /// hay nada detras.
+    pub fn vaciar(&mut self) {
+        self.pila.clear();
+    }
+
+    /// Cuantas pantallas hay detras.
+    pub fn hondo(&self) -> usize {
+        self.pila.len()
+    }
+}
+
+/// `VK_BROWSER_BACK`: la tecla de atras de un teclado multimedia, y lo que
+/// manda el boton de atras del raton (el lateral, `XBUTTON1`).
+pub const VK_ATRAS: u32 = 0xA6;
+const VK_IZQUIERDA: u32 = 0x25;
+
+/// **Si una tecla es «atras»** (como en un navegador): la de atras (o el
+/// boton de atras del raton, que llega como ella) o Alt+←. Esc es aparte:
+/// antes suelta lo de encima (un buscador, una caja).
+pub fn es_atras(vk: u32, alt: bool) -> bool {
+    vk == VK_ATRAS || (alt && vk == VK_IZQUIERDA)
 }
 
 #[cfg(test)]
@@ -735,8 +806,17 @@ mod pruebas {
         let p = disponer(zona(600, 500), 100, c, 0);
         assert!(p.scroll_maximo > 0, "15 filas no caben en 500");
         // Hacia arriba del todo no se pasa; hacia abajo, hasta el final.
-        assert_eq!(p.con_rueda(120, 100), 0);
-        let abajo = p.con_rueda(-120 * 100, 100);
+        let mut r = PasoDeRueda::default();
+        assert_eq!(p.con_rueda(&mut r, 120, 100), 0);
+        let abajo = p.con_rueda(&mut r, -120 * 100, 100);
+        // Los trocitos de un panel tactil tambien corren, cada uno.
+        let mut d = 0;
+        for t in [12, 20, 30, 15] {
+            let p = disponer(zona(600, 500), 100, c, d);
+            let nuevo = p.con_rueda(&mut r, -t, 100);
+            assert!(nuevo > d, "el trocito {t} no movio la lista");
+            d = nuevo;
+        }
         assert_eq!(abajo, p.scroll_maximo);
         let p2 = disponer(zona(600, 500), 100, c, 10_000);
         assert_eq!(p2.scroll, p.scroll_maximo, "se sujeta al disponer");
@@ -817,5 +897,56 @@ mod pruebas {
         assert_eq!(p2.columna.ancho, 2 * COLUMNA_MAXIMA);
         assert_eq!(p2.atras.ancho, 2 * ATRAS_LADO);
         assert!(p1.cuenta.is_none() && p1.pie.is_none());
+    }
+
+    /// **Atras por el mismo camino** (11-dic-2026): entrar directo desde el
+    /// chat y volver sale al chat; entrar por la lista vuelve a la lista;
+    /// y lo de en medio se deshace en orden.
+    #[test]
+    fn atras_vuelve_por_donde_se_vino() {
+        let cuenta = Lugar::Seccion {
+            seccion: 3,
+            busqueda: String::new(),
+        };
+        // Sincronizar con su boton, desde el chat: atras es el chat.
+        let mut c = Camino::default();
+        assert_eq!(c.atras(), None);
+        // Por Ajustes: la lista, y luego el chat.
+        c.ir(Lugar::Lista);
+        assert_eq!(c.atras(), Some(Lugar::Lista));
+        assert_eq!(c.atras(), None);
+        // Lista -> Cuenta -> Sincronizar: atras, Cuenta; atras, la lista.
+        c.ir(Lugar::Lista);
+        c.ir(cuenta.clone());
+        assert_eq!(c.hondo(), 2);
+        assert_eq!(c.atras(), Some(cuenta.clone()));
+        assert_eq!(c.atras(), Some(Lugar::Lista));
+        assert_eq!(c.atras(), None);
+        // La cuenta directa (el boton de la cuenta del chat) -> Sincronizar:
+        // atras, la cuenta; atras, el chat (nunca la portada).
+        c.ir(cuenta.clone());
+        assert_eq!(c.atras(), Some(cuenta));
+        assert_eq!(c.atras(), None);
+        // Lo buscado se recuerda: volver de un ajuste encontrado deja los
+        // resultados como estaban.
+        let buscando = Lugar::Seccion {
+            seccion: 0,
+            busqueda: "voz".into(),
+        };
+        c.ir(Lugar::Lista);
+        c.ir(buscando.clone());
+        assert_eq!(c.atras(), Some(buscando));
+        // Vaciar (cerrar, o el engranaje): nada detras.
+        c.vaciar();
+        assert_eq!(c.atras(), None);
+    }
+
+    #[test]
+    fn atras_es_la_tecla_de_atras_el_boton_del_raton_y_alt_izquierda() {
+        assert!(es_atras(VK_ATRAS, false));
+        assert!(es_atras(0x25, true));
+        // La flecha sola mueve la rayita de una caja; Esc va aparte.
+        assert!(!es_atras(0x25, false));
+        assert!(!es_atras(0x1B, false));
     }
 }
