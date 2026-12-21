@@ -89,7 +89,7 @@ capturas)
         for aspecto in $aspectos; do
             xcrun simctl ui "$udid" appearance "$aspecto" || true
             sufijo=""; [[ "$aspecto" == dark ]] && sufijo="-oscuro"
-            for seccion in proyectos chat buscar-abierto funciones tareas galeria timeline lecciones buscar asistente aparatos ajustes; do
+            for seccion in proyectos chat buscar-abierto funciones tareas galeria timeline lecciones buscar asistente aparatos ajustes bandeja; do
                 xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
                 xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion "$seccion" \
                     -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true

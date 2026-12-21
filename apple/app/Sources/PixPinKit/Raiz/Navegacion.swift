@@ -67,7 +67,8 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
     /// - «tareas», «galeria», «timeline», «lecciones»: empujadas desde
     ///   Funciones (con Funciones debajo);
     /// - «asistente»: su chat (el Asistente es un chat de la lista);
-    /// - «aparatos», «ajustes».
+    /// - «aparatos», «ajustes»;
+    /// - «bandeja»: la lista con la bandeja temporal abierta encima.
     static func deArranque(_ nombre: String?) -> PedidoDeArranque? {
         guard let bruto = nombre?.trimmingCharacters(in: .whitespacesAndNewlines), !bruto.isEmpty else { return nil }
         let n = bruto.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "es"))
@@ -77,6 +78,7 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
         case "buscar", "buscar-abierto", "buscarabierto", "lupa": return PedidoDeArranque(buscando: true)
         case "funciones": return PedidoDeArranque(funciones: true)
         case "asistente": return PedidoDeArranque(chat: .asistente)
+        case "bandeja": return PedidoDeArranque()
         default:
             guard let s = Seccion(rawValue: n) else { return nil }
             return PedidoDeArranque(seccion: s, funciones: s.seEmpuja)
@@ -206,6 +208,13 @@ public final class Navegacion: ObservableObject {
         // `-PixPinSeccion <nombre>`: abre al arrancar esa pantalla.
         if let pedido = Seccion.deArranque(UserDefaults.standard.string(forKey: "PixPinSeccion")) {
             n.atender(pedido)
+            // La bandeja temporal, encima de la lista (para su captura).
+            if UserDefaults.standard.string(forKey: "PixPinSeccion")?.lowercased() == "bandeja" {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    BandejaTemporal.compartida.abierta = true
+                }
+            }
         }
         // `-PixPinAbrir <fichero>`: lo abre con su visor (`AbrirAlArrancar.swift`).
         AbrirAlArrancar.preparar()
