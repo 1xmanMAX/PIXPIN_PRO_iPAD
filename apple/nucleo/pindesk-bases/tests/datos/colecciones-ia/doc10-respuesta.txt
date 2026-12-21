@@ -1,0 +1,5 @@
+He encontrado tres tareas en la conversación. Aquí van en JSON:
+[{"tit101":"Pedir el certificado de la grúa","res101":"Marcos Tejada","lim101":"2026-12-14","est101":"Hecho","obr101":"Nave 3"},
+{"tit101":"Cerrar con el instalador la fecha\nde las pruebas de estanqueidad","res101":"Irene Paredes","lim101":"2026-12-19","est101":"Pendiente","obr101":"Nave 3"},
+{"tit101":"Mandar las fotos del hormigonado a la propiedad","res101":"Lucía Romero","lim101":"2026-12-12","est101":"Pendiente","obr101":"Nave 4"}]
+Nota: la Nave 4 se menciona pero no parece de esta obra.

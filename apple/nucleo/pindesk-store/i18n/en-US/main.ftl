@@ -6383,3 +6383,321 @@ col-win-borrar = Delete
 col-win-volver = Back
 col-win-abrir-pronto = Opening a row as a page is coming soon.
 col-win-ver-n = View ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = Wide
+col-tabla-calculo-de = { $d1 } of { $d2 }
+col-tabla-desfijar = Unpin columns
+col-tabla-err-correo = That doesn't look like an email
+col-tabla-err-generico = That value isn't valid here
+col-tabla-err-numero = Not a number
+col-tabla-err-telefono = That doesn't look like a phone number
+col-tabla-err-url = That doesn't look like a link
+col-tabla-estrecha = Narrow
+col-tabla-fijar = Pin up to this column
+col-tabla-id-no-editable = The ID is set automatically when the row is created
+col-tabla-mover-der = Move right
+col-tabla-mover-izq = Move left
+col-tabla-normal = Normal
+col-tabla-se-calcula = Calculated automatically: it can't be edited here
+col-tb-al-final = To the end
+col-tb-al-principio = To the top
+col-tb-mostrar-columna = Show { $d1 }
+col-tb-mover-carril = Move to lane { $d1 }
+col-tb-mover-derecha = Move column right
+col-tb-mover-izquierda = Move column left
+col-tb-ocultar-columna = Hide column
+col-tb-ocultas = Hidden · { $d1 }
+col-tb-plegar-columna = Collapse column
+col-tb-sin-agrupar = This board has no columns. Choose which property splits them.
+col-tb-sin-valor = No value
+col-win-editar-opciones = Edit options…
+col-win-relacion-otra = This relation points to another collection: open it from the row.
+col-win-archivos-no = Files are added from the row.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = Text
+col-bloque-titulo1 = Heading 1
+col-bloque-titulo2 = Heading 2
+col-bloque-titulo3 = Heading 3
+col-bloque-lista = Bulleted list
+col-bloque-numerada = Numbered list
+col-bloque-casilla = To-do
+col-bloque-cita = Quote
+col-bloque-destacado = Callout
+col-bloque-codigo = Code
+col-bloque-desplegable = Toggle
+col-bloque-separador = Divider
+col-bloque-imagen = Image
+col-bloque-archivo = File
+col-bloque-subpagina = subpage
+col-bloque-vista = view
+col-bloque-no-compatible = Unsupported block: open it in a newer version of PinDesk
+col-bloque-borrar = Delete block
+col-bloque-convertir = Turn into
+col-bloque-sangrar = Indent
+col-bloque-quitar-sangria = Outdent
+col-bloque-marcar = Mark as done
+col-bloque-desmarcar = Mark as not done
+col-fila-copiar-texto = Copy as text
+col-fila-insertar = Insert block
+col-fila-insertar-debajo = Insert below
+col-fila-vacio-toca = Tap to type
+col-win-fila-escribe = Type… (Enter: new block · Tab: indent)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = One day earlier
+col-cal-dia-despues = One day later
+col-cal-hoy = Today
+col-cal-nueva-el = New row on { $d1 }
+col-cal-quitar-fecha = Remove date
+col-cal-sin-propiedad = Choose the calendar’s date in “View”
+col-cal-n-sin-fecha = { $d1 ->
+    [one] { $d1 } with no date
+   *[other] { $d1 } with no date
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = Day
+col-crono-semana = Week
+col-crono-mes = Month
+col-crono-trimestre = Quarter
+col-crono-antes = One day earlier
+col-crono-despues = One day later
+col-crono-alargar = Extend by one day
+col-crono-acortar = Shorten by one day
+col-crono-incumplidas = Broken dependencies: { $d1 }
+col-crono-al-mover = When moving: { $d1 }
+col-crono-al-mover-preguntar = ask
+col-crono-al-mover-siempre = always move dependents
+col-crono-al-mover-nunca = never move
+col-crono-mover-tambien = { $d1 ->
+    [one] Also move the { $d1 } dependent
+   *[other] Also move the { $d1 } dependents
+}
+col-crono-dejar = Leave as is
+col-crono-ciclo = Circular dependency between { $d1 } and { $d2 }: pushing stops there
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = Chats
+col-sis-mensajes = Messages
+col-sis-tareas = Tasks
+col-sis-archivos = Files
+col-sis-fotos = Photos
+col-sis-lienzos = Canvases
+col-sis-grabaciones = Recordings
+col-sis-p-nombre = Name
+col-sis-p-tipo = Type
+col-sis-p-chat = Chat
+col-sis-p-creado = Created
+col-sis-p-editado = Edited
+col-sis-p-aparato = Device
+col-sis-p-etiqueta = Label
+col-sis-p-fijado = Pinned
+col-sis-p-tamano = Size
+col-sis-p-extension = Extension
+col-sis-p-duracion = Duration
+col-sis-p-transcrito = Transcribed
+col-sis-p-pagina = Page
+col-sis-p-ultimo = Last message
+col-sis-p-mensajes = Messages
+col-sis-p-archivado = Archived
+col-sis-p-compartido = Shared
+col-sis-p-hecha = Done
+col-sis-p-lista = List
+col-sis-p-creada = Created
+col-sis-p-hora = Time
+col-sis-p-prioridad = Priority
+col-sis-p-etiquetas = Tags
+col-sis-c-nota = Note
+col-sis-c-imagen = Photo
+col-sis-c-archivo = File
+col-sis-c-voz = Voice
+col-sis-c-dibujo = Canvas
+col-sis-c-pagina = PDF page
+col-sis-c-proyecto = Project
+col-sis-c-miniapp = Mini app
+col-sis-c-tabla = Table
+col-sis-c-croquis = Sketch
+col-sis-prio-alta = High
+col-sis-prio-media = Medium
+col-sis-prio-baja = Low
+col-sis-aviso = System collection: it shows what is already in PinDesk. You can add your own properties and views.
+col-menu-importar = Import…
+col-menu-exportar = Export…
+col-menu-pegar = Paste rows
+col-mesa-importar = Import file
+col-imp-titulo = Import into a collection
+col-imp-formatos = CSV, Excel (XLSX), Markdown or JSON
+col-imp-elegir = Choose file
+col-imp-leyendo = Reading the file…
+col-imp-no-se-lee = This file cannot be read
+col-imp-vacia = The file has no table
+col-imp-columnas = Columns
+col-imp-vista-previa = Preview
+col-imp-cabecera = The first row is the header
+col-imp-separador = Separator
+col-imp-sep-coma = Comma
+col-imp-sep-punto-coma = Semicolon
+col-imp-sep-tab = Tab
+col-imp-sep-barra = Vertical bar
+col-imp-codificacion = Encoding
+col-imp-hoja = Sheet
+col-imp-detectado = Detected: { $d1 }
+col-imp-destino = Destination of “{ $d1 }”
+col-imp-nueva = New: { $d1 }
+col-imp-existente = Into “{ $d1 }”
+col-imp-ignorar = Don't import
+col-imp-ejemplos = Examples: { $d1 }
+col-imp-clave = Key column
+col-imp-clave-ninguna = None: add new rows
+col-imp-clave-ayuda = Rows with the same value are updated instead of duplicated
+col-imp-nombre = Collection name
+col-imp-importar = Import · { $d1 }
+col-imp-importando = Importing… { $d1 }%
+col-imp-hecho = Done: { $d1 }
+col-imp-actualizadas = { $d1 } updated
+col-imp-sin-convertir = { $d1 } cells could not be converted: their text is in “(before) …”
+col-imp-antes = (before) { $d1 }
+col-imp-abrir = Open the collection
+col-imp-err-filas = More than 50,000 rows: split the file
+col-imp-err-columnas = More than 200 columns
+col-imp-err-escribir = The collection could not be written
+col-imp-err-permiso = You can only read this collection
+col-imp-restaurar = It is a full copy of a collection: it is restored as is, with its views
+col-imp-restaurar-boton = Restore
+col-exp-titulo = Export
+col-exp-vista = The current view · { $d1 }
+col-exp-entera = The whole collection · { $d1 }
+col-exp-csv-det = For Excel or Sheets
+col-exp-xlsx-det = Frozen header, real numbers and dates
+col-exp-md-det = A table to paste into notes
+col-exp-json = Full copy (JSON)
+col-exp-json-det = Re-imports without losing anything
+col-exp-tabla = To a chat table
+col-exp-tabla-det = It is copied; the collection stays as it is
+col-exp-tabla-hecha = Table created in the chat
+col-exp-error = Could not export
+col-pegar-vacio = There is no table on the clipboard
+col-pegar-hecho = Pasted: { $d1 } new, { $d2 } changed
+col-pegar-confirmar = You are about to paste { $d1 } cells. Continue?
+col-pegar-seguir = Paste
+col-anadir-titulo = Add to a collection
+col-anadir-ninguna = You have no collections yet. Create one in Desk.
+col-anadir-plantilla = Template: { $d1 }
+col-anadir-sin-plantilla = No template
+col-anadir-hecho = Added to “{ $d1 }”
+col-anadir-error = Could not add
+col-convertir = Convert to collection
+col-convertir-copia = It is copied to a new collection; the original stays as it is
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = Create rows with AI
+col-ia-rellenar = Fill in with AI
+col-ia-titulo-rellenar = Fill in properties with AI
+col-ia-con = { $d1 } · with { $d2 }
+col-ia-servidor = PinDesk server
+col-ia-comprobando = Checking the connection…
+col-ia-sin-conexion = No connection
+col-ia-sin-conexion-expl = AI needs the internet (DeepSeek, Claude or the PinDesk server). Connect and try again; meanwhile you can add rows by hand.
+col-ia-sin-clave = AI key missing
+col-ia-sin-clave-expl = Paste your { $d1 } key in Settings › Assistant, or sign in to PinDesk, to use AI.
+col-ia-solo-lectura-expl = This collection is read-only: AI can’t write to it.
+col-ia-origen-pregunta = Where should the data come from?
+col-ia-foto = Photo
+col-ia-foto-sub = Take a photo or pick an image
+col-ia-hacer-foto = Take photo
+col-ia-elegir-imagen = Pick image
+col-ia-pdf = PDF
+col-ia-pdf-sub = Minutes, a bill of quantities or a list
+col-ia-texto = Text or chat
+col-ia-texto-sub = Paste text or use a chat’s messages
+col-ia-pegar = Paste the text here: minutes, a drawing list, quantities…
+col-ia-elegir-chat = Use a chat’s messages
+col-ia-mensajes-de = Messages from “{ $d1 }”
+col-ia-quitar-origen = Remove
+col-ia-nada-sin-confirmar = Nothing is saved until you review and confirm.
+col-ia-rellenar-info = Only empty properties are filled in. You can add a document to give the AI more to go on.
+col-ia-proponer = Suggest rows
+col-ia-proponer-valores = Suggest values
+col-ia-leyendo = Reading “{ $d1 }” with { $d2 }…
+col-ia-cancelar = Cancel
+col-ia-revisar = Review before creating
+col-ia-revisar-rellenar = Review before filling in
+col-ia-se-enlazara = Will be linked to each row as its source
+col-ia-descartar = Discard
+col-ia-recuperar = Restore
+col-ia-descartada = Discarded
+col-ia-fila-n = Row { $d1 } of { $d2 }
+col-ia-arreglado = Fixed from “{ $d1 }”
+col-ia-no-vale = “{ $d1 }” isn’t valid: { $d2 }
+col-ia-motivo-opcion = not one of the options
+col-ia-motivo-numero = not a number
+col-ia-motivo-largo = too long
+col-ia-motivo-formato = wrong format for this type
+col-ia-vacio-tocar = Empty · tap to type
+col-ia-aceptar = OK
+col-ia-quitar-valor = Clear value
+col-ia-aviso-reparada = The answer had formatting errors and was repaired: check the values.
+col-ia-aviso-cortada = The answer was cut off: some rows at the end may be missing.
+col-ia-fallo-servicio = The AI service didn’t respond properly. Try again in a moment.
+col-ia-fallo-ilegible = The AI’s answer couldn’t be read. Try again.
+col-ia-fallo-sin-filas = The AI found nothing that fits this collection.
+col-ia-fallo-origen = This service can’t read that file. Try another one or paste the text.
+col-ia-fallo-nada = There are no empty properties to fill in.
+col-ia-pie = Created with AI from { $d1 }
+col-ia-pie-rellenada = Filled in with AI from { $d1 }
+col-ia-incluida = included
+col-ia-editar = Edit
+col-ia-cerrar = Close
+col-ia-n-propuestas = { $n ->
+    [one] { $n } suggested row · nothing is saved until you confirm
+   *[other] { $n } suggested rows · nothing is saved until you confirm
+}
+col-ia-n-valores-propuestos = { $n ->
+    [one] { $n } suggested value · nothing is saved until you confirm
+   *[other] { $n } suggested values · nothing is saved until you confirm
+}
+col-ia-crear-n = { $n ->
+    [one] Create { $n } row
+   *[other] Create { $n } rows
+}
+col-ia-rellenar-n = { $n ->
+    [one] Fill in { $n } value
+   *[other] Fill in { $n } values
+}
+col-ia-n-arreglados = { $n ->
+    [one] { $n } fixed
+   *[other] { $n } fixed
+}
+col-ia-n-no-valen = { $n ->
+    [one] { $n } invalid
+   *[other] { $n } invalid
+}
+col-ia-aviso-ignoradas = { $n ->
+    [one] { $n } item that isn’t part of this collection was ignored.
+   *[other] { $n } items that aren’t part of this collection were ignored.
+}
+col-ia-aviso-no-validas = { $n ->
+    [one] { $n } item that wasn’t a row was dropped.
+   *[other] { $n } items that weren’t rows were dropped.
+}
+col-ia-aviso-recortadas = { $n ->
+    [one] { $n } row was cut (200 max).
+   *[other] { $n } rows were cut (200 max).
+}
+col-ia-aviso-fuera = { $n ->
+    [one] { $n } unrequested value was ignored: existing values are never overwritten.
+   *[other] { $n } unrequested values were ignored: existing values are never overwritten.
+}
+col-ia-hecho-creadas = { $n ->
+    [one] { $n } row created with AI
+   *[other] { $n } rows created with AI
+}
+col-ia-hecho-rellenadas = { $n ->
+    [one] { $n } row filled in with AI
+   *[other] { $n } rows filled in with AI
+}
+col-ia-rellenar-filas = { $n ->
+    [one] For { $n } chosen row
+   *[other] For { $n } chosen rows
+}

@@ -2042,11 +2042,8 @@ private struct CuerpoReflujoIPad: View {
                         .allowsHitTesting(false)
                 }
             }
-            HStack(alignment: .top) {
-                Spacer()
-                riel.padding(.trailing, 10)
-            }
-            .padding(.top, AltoPastillaLector.bajo(clase) + 12 + (modelo.buscando ? 52 : 0))
+            riel
+                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8 + (modelo.buscando ? 52 : 0))
             .opacity(aLaVista ? 1 : 0)
             .allowsHitTesting(aLaVista)
             .animation(.easeInOut(duration: 0.2), value: aLaVista)
@@ -2240,35 +2237,28 @@ private struct CuerpoReflujoIPad: View {
 
     private var riel: some View {
         VStack(spacing: 10) {
-            VStack(spacing: 2) {
-                BotonRielIPad(simbolo: "bookmark", ayuda: "Poner un marcador", encendido: modelo.poniendoMarca) {
-                    modelo.poniendoMarca.toggle()
-                }
+            IslaDelRiel(tres: TresDelRiel(
+                marcando: modelo.poniendoMarca, anotando: modelo.anotando, enmarcando: marcos.activo,
+                marcar: { modelo.poniendoMarca.toggle() },
+                anotar: {
+                    if marcos.activo { c.alternarMarcos() }
+                    c.alternarAnotar()
+                },
+                enmarcar: { c.alternarMarcos() },
                 // Mantener: quitar los marcadores (Android).
-                .contextMenu {
+                menuMarcador: {
                     if !modelo.marcas.isEmpty {
                         Button(role: .destructive) { c.quitarMarcas() } label: {
                             Label("Quitar los marcadores", systemImage: "bookmark.slash")
                         }
                     }
-                }
-                BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
-                              encendido: modelo.anotando) {
-                    if marcos.activo { c.alternarMarcos() }
-                    c.alternarAnotar()
-                }
-                BotonRielIPad(simbolo: "rectangle.dashed",
-                              ayuda: marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir",
-                              encendido: marcos.activo) { c.alternarMarcos() }
+                },
                 // Mantener: imprimir (los marcos, si hay; si no, todo), como Android.
-                .contextMenu {
+                menuMarco: {
                     Button { c.imprimir() } label: {
                         Label(marcos.lista.isEmpty ? "Imprimir todo" : "Imprimir los marcos", systemImage: "printer")
                     }
-                }
-            }
-            .padding(3)
-            .cristal(Capsule())
+                }))
             // En el iPhone las herramientas van abajo (`BarraTintaAbajo`).
             if modelo.anotando, !compacto {
                 VStack(spacing: 2) {
@@ -2333,6 +2323,5 @@ private struct CuerpoReflujoIPad: View {
             }
         }
         .fixedSize()
-        .modifier(RielDeslizable())
     }
 }

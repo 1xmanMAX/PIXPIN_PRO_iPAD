@@ -6357,3 +6357,321 @@ col-win-borrar = Sil
 col-win-volver = Geri
 col-win-abrir-pronto = Bir satırı sayfa olarak açma yakında geliyor.
 col-win-ver-n = Görünüm ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = Geniş
+col-tabla-calculo-de = { $d2 } için { $d1 }
+col-tabla-desfijar = Sütunları sabitleme
+col-tabla-err-correo = E-posta gibi görünmüyor
+col-tabla-err-generico = Bu değer burada geçerli değil
+col-tabla-err-numero = Sayı değil
+col-tabla-err-telefono = Telefon numarası gibi görünmüyor
+col-tabla-err-url = Bağlantı gibi görünmüyor
+col-tabla-estrecha = Dar
+col-tabla-fijar = Bu sütuna kadar sabitle
+col-tabla-id-no-editable = Kimlik, satır oluşturulunca kendiliğinden verilir
+col-tabla-mover-der = Sağa taşı
+col-tabla-mover-izq = Sola taşı
+col-tabla-normal = Normal
+col-tabla-se-calcula = Kendiliğinden hesaplanır: burada düzenlenmez
+col-tb-al-final = Sona
+col-tb-al-principio = Başa
+col-tb-mostrar-columna = { $d1 } göster
+col-tb-mover-carril = { $d1 } kulvarına geç
+col-tb-mover-derecha = Sütunu sağa taşı
+col-tb-mover-izquierda = Sütunu sola taşı
+col-tb-ocultar-columna = Sütunu gizle
+col-tb-ocultas = Gizli · { $d1 }
+col-tb-plegar-columna = Sütunu daralt
+col-tb-sin-agrupar = Bu panoda sütun yok. Onları ayıracak özelliği seçin.
+col-tb-sin-valor = Değer yok
+col-win-editar-opciones = Seçenekleri düzenle…
+col-win-relacion-otra = Bu ilişki başka bir koleksiyona işaret ediyor: satırdan açın.
+col-win-archivos-no = Dosyalar satırdan eklenir.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = Metin
+col-bloque-titulo1 = Başlık 1
+col-bloque-titulo2 = Başlık 2
+col-bloque-titulo3 = Başlık 3
+col-bloque-lista = Madde listesi
+col-bloque-numerada = Numaralı liste
+col-bloque-casilla = Görev
+col-bloque-cita = Alıntı
+col-bloque-destacado = Vurgu kutusu
+col-bloque-codigo = Kod
+col-bloque-desplegable = Açılır blok
+col-bloque-separador = Ayırıcı
+col-bloque-imagen = Görsel
+col-bloque-archivo = Dosya
+col-bloque-subpagina = alt sayfa
+col-bloque-vista = görünüm
+col-bloque-no-compatible = Desteklenmeyen blok: PinDesk'in daha yeni bir sürümünde açın
+col-bloque-borrar = Bloğu sil
+col-bloque-convertir = Şuna dönüştür
+col-bloque-sangrar = Girinti ekle
+col-bloque-quitar-sangria = Girintiyi azalt
+col-bloque-marcar = Yapıldı olarak işaretle
+col-bloque-desmarcar = Bekliyor olarak işaretle
+col-fila-copiar-texto = Metin olarak kopyala
+col-fila-insertar = Blok ekle
+col-fila-insertar-debajo = Altına ekle
+col-fila-vacio-toca = Yazmak için dokunun
+col-win-fila-escribe = Yazın… (Enter: yeni blok · Tab: girinti)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = Bir gün önce
+col-cal-dia-despues = Bir gün sonra
+col-cal-hoy = Bugün
+col-cal-nueva-el = { $d1 } için yeni satır
+col-cal-quitar-fecha = Tarihi kaldır
+col-cal-sin-propiedad = Takvim tarihini “Görünüm”den seçin
+col-cal-n-sin-fecha = { $d1 ->
+    [one] Tarihsiz: { $d1 }
+   *[other] Tarihsiz: { $d1 }
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = Gün
+col-crono-semana = Hafta
+col-crono-mes = Ay
+col-crono-trimestre = Çeyrek
+col-crono-antes = Bir gün önce
+col-crono-despues = Bir gün sonra
+col-crono-alargar = Bir gün uzat
+col-crono-acortar = Bir gün kısalt
+col-crono-incumplidas = İhlal edilen bağımlılıklar: { $d1 }
+col-crono-al-mover = Taşırken: { $d1 }
+col-crono-al-mover-preguntar = sor
+col-crono-al-mover-siempre = bağımlıları her zaman taşı
+col-crono-al-mover-nunca = asla taşıma
+col-crono-mover-tambien = { $d1 ->
+    [one] Bağımlı { $d1 } görevi de taşı
+   *[other] Bağımlı { $d1 } görevi de taşı
+}
+col-crono-dejar = Olduğu gibi bırak
+col-crono-ciclo = { $d1 } ile { $d2 } arasında döngüsel bağımlılık: kaydırma orada durur
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = Sohbetler
+col-sis-mensajes = Mesajlar
+col-sis-tareas = Görevler
+col-sis-archivos = Dosyalar
+col-sis-fotos = Fotoğraflar
+col-sis-lienzos = Tuvaller
+col-sis-grabaciones = Kayıtlar
+col-sis-p-nombre = Ad
+col-sis-p-tipo = Tür
+col-sis-p-chat = Sohbet
+col-sis-p-creado = Oluşturuldu
+col-sis-p-editado = Düzenlendi
+col-sis-p-aparato = Cihaz
+col-sis-p-etiqueta = Etiket
+col-sis-p-fijado = Sabitlendi
+col-sis-p-tamano = Boyut
+col-sis-p-extension = Uzantı
+col-sis-p-duracion = Süre
+col-sis-p-transcrito = Yazıya döküldü
+col-sis-p-pagina = Sayfa
+col-sis-p-ultimo = Son mesaj
+col-sis-p-mensajes = Mesajlar
+col-sis-p-archivado = Arşivlendi
+col-sis-p-compartido = Paylaşılan
+col-sis-p-hecha = Yapıldı
+col-sis-p-lista = Liste
+col-sis-p-creada = Oluşturuldu
+col-sis-p-hora = Saat
+col-sis-p-prioridad = Öncelik
+col-sis-p-etiquetas = Etiketler
+col-sis-c-nota = Not
+col-sis-c-imagen = Fotoğraf
+col-sis-c-archivo = Dosya
+col-sis-c-voz = Ses
+col-sis-c-dibujo = Tuval
+col-sis-c-pagina = PDF sayfası
+col-sis-c-proyecto = Proje
+col-sis-c-miniapp = Mini uygulama
+col-sis-c-tabla = Tablo
+col-sis-c-croquis = Kroki
+col-sis-prio-alta = Yüksek
+col-sis-prio-media = Orta
+col-sis-prio-baja = Düşük
+col-sis-aviso = Sistem koleksiyonu: PinDesk'te zaten olanı gösterir. Kendi özelliklerini ve görünümlerini ekleyebilirsin.
+col-menu-importar = İçe aktar…
+col-menu-exportar = Dışa aktar…
+col-menu-pegar = Satırları yapıştır
+col-mesa-importar = Dosya içe aktar
+col-imp-titulo = Bir koleksiyona içe aktar
+col-imp-formatos = CSV, Excel (XLSX), Markdown veya JSON
+col-imp-elegir = Dosya seç
+col-imp-leyendo = Dosya okunuyor…
+col-imp-no-se-lee = Bu dosya okunamıyor
+col-imp-vacia = Dosyada tablo yok
+col-imp-columnas = Sütunlar
+col-imp-vista-previa = Önizleme
+col-imp-cabecera = İlk satır başlıktır
+col-imp-separador = Ayırıcı
+col-imp-sep-coma = Virgül
+col-imp-sep-punto-coma = Noktalı virgül
+col-imp-sep-tab = Sekme
+col-imp-sep-barra = Dikey çizgi
+col-imp-codificacion = Kodlama
+col-imp-hoja = Sayfa
+col-imp-detectado = Algılanan: { $d1 }
+col-imp-destino = “{ $d1 }” hedefi
+col-imp-nueva = Yeni: { $d1 }
+col-imp-existente = “{ $d1 }” içine
+col-imp-ignorar = İçe aktarma
+col-imp-ejemplos = Örnekler: { $d1 }
+col-imp-clave = Anahtar sütun
+col-imp-clave-ninguna = Yok: yeni satır ekle
+col-imp-clave-ayuda = Aynı değere sahip satırlar çoğaltılmak yerine güncellenir
+col-imp-nombre = Koleksiyon adı
+col-imp-importar = İçe aktar · { $d1 }
+col-imp-importando = İçe aktarılıyor… %{ $d1 }
+col-imp-hecho = Tamam: { $d1 }
+col-imp-actualizadas = { $d1 } güncellendi
+col-imp-sin-convertir = { $d1 } hücre dönüştürülemedi: metinleri “(önce) …” içinde
+col-imp-antes = (önce) { $d1 }
+col-imp-abrir = Koleksiyonu aç
+col-imp-err-filas = 50.000'den fazla satır: dosyayı böl
+col-imp-err-columnas = 200'den fazla sütun
+col-imp-err-escribir = Koleksiyon yazılamadı
+col-imp-err-permiso = Bu koleksiyonu yalnızca okuyabilirsin
+col-imp-restaurar = Bir koleksiyonun tam kopyası: görünümleriyle olduğu gibi geri yüklenir
+col-imp-restaurar-boton = Geri yükle
+col-exp-titulo = Dışa aktar
+col-exp-vista = Geçerli görünüm · { $d1 }
+col-exp-entera = Koleksiyonun tamamı · { $d1 }
+col-exp-csv-det = Excel veya E-Tablolar için
+col-exp-xlsx-det = Sabit başlık, gerçek sayılar ve tarihler
+col-exp-md-det = Notlara yapıştırmak için tablo
+col-exp-json = Tam kopya (JSON)
+col-exp-json-det = Hiçbir şey kaybetmeden yeniden içe aktarılır
+col-exp-tabla = Sohbet tablosuna
+col-exp-tabla-det = Kopyalanır; koleksiyon olduğu gibi kalır
+col-exp-tabla-hecha = Tablo sohbette oluşturuldu
+col-exp-error = Dışa aktarılamadı
+col-pegar-vacio = Panoda tablo yok
+col-pegar-hecho = Yapıştırıldı: { $d1 } yeni, { $d2 } değişti
+col-pegar-confirmar = { $d1 } hücre yapıştırılacak. Devam edilsin mi?
+col-pegar-seguir = Yapıştır
+col-anadir-titulo = Bir koleksiyona ekle
+col-anadir-ninguna = Henüz koleksiyonun yok. Masa'da bir tane oluştur.
+col-anadir-plantilla = Şablon: { $d1 }
+col-anadir-sin-plantilla = Şablon yok
+col-anadir-hecho = “{ $d1 }” koleksiyonuna eklendi
+col-anadir-error = Eklenemedi
+col-convertir = Koleksiyona dönüştür
+col-convertir-copia = Yeni bir koleksiyona kopyalanır; orijinal olduğu gibi kalır
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = Yapay zekâ ile satır oluştur
+col-ia-rellenar = Yapay zekâ ile doldur
+col-ia-titulo-rellenar = Özellikleri yapay zekâ ile doldur
+col-ia-con = { $d1 } · { $d2 } ile
+col-ia-servidor = PinDesk sunucusu
+col-ia-comprobando = Bağlantı kontrol ediliyor…
+col-ia-sin-conexion = Bağlantı yok
+col-ia-sin-conexion-expl = Yapay zekâ internet ister (DeepSeek, Claude veya PinDesk sunucusu). Bağlanıp yeniden deneyin; bu arada satırları elle ekleyebilirsiniz.
+col-ia-sin-clave = Yapay zekâ anahtarı eksik
+col-ia-sin-clave-expl = Yapay zekâyı kullanmak için { $d1 } anahtarınızı Ayarlar › Asistan’a yapıştırın veya PinDesk’e giriş yapın.
+col-ia-solo-lectura-expl = Bu koleksiyon salt okunur: yapay zekâ buraya yazamaz.
+col-ia-origen-pregunta = Veriler nereden alınsın?
+col-ia-foto = Fotoğraf
+col-ia-foto-sub = Fotoğraf çekin veya görsel seçin
+col-ia-hacer-foto = Fotoğraf çek
+col-ia-elegir-imagen = Görsel seç
+col-ia-pdf = PDF
+col-ia-pdf-sub = Tutanak, metraj veya liste
+col-ia-texto = Metin veya sohbet
+col-ia-texto-sub = Metin yapıştırın veya bir sohbetin mesajlarını kullanın
+col-ia-pegar = Metni buraya yapıştırın: tutanak, pafta listesi, metraj…
+col-ia-elegir-chat = Bir sohbetin mesajlarını kullan
+col-ia-mensajes-de = “{ $d1 }” mesajları
+col-ia-quitar-origen = Kaldır
+col-ia-nada-sin-confirmar = Siz gözden geçirip onaylayana kadar hiçbir şey kaydedilmez.
+col-ia-rellenar-info = Yalnızca boş özellikler doldurulur. Yapay zekâya daha fazla veri vermek için belge ekleyebilirsiniz.
+col-ia-proponer = Satır öner
+col-ia-proponer-valores = Değer öner
+col-ia-leyendo = “{ $d1 }”, { $d2 } ile okunuyor…
+col-ia-cancelar = İptal
+col-ia-revisar = Oluşturmadan önce gözden geçirin
+col-ia-revisar-rellenar = Doldurmadan önce gözden geçirin
+col-ia-se-enlazara = Her satıra kaynak olarak bağlanacak
+col-ia-descartar = At
+col-ia-recuperar = Geri al
+col-ia-descartada = Atıldı
+col-ia-fila-n = Satır { $d1 } / { $d2 }
+col-ia-arreglado = “{ $d1 }” değerinden düzeltildi
+col-ia-no-vale = “{ $d1 }” geçersiz: { $d2 }
+col-ia-motivo-opcion = seçeneklerden biri değil
+col-ia-motivo-numero = sayı değil
+col-ia-motivo-largo = çok uzun
+col-ia-motivo-formato = bu türün biçimine uymuyor
+col-ia-vacio-tocar = Boş · yazmak için dokunun
+col-ia-aceptar = Tamam
+col-ia-quitar-valor = Değeri temizle
+col-ia-aviso-reparada = Yanıtta biçim hataları vardı ve düzeltildi: değerleri kontrol edin.
+col-ia-aviso-cortada = Yanıt kesik geldi: sondaki bazı satırlar eksik olabilir.
+col-ia-fallo-servicio = Yapay zekâ hizmeti düzgün yanıt vermedi. Biraz sonra yeniden deneyin.
+col-ia-fallo-ilegible = Yapay zekânın yanıtı okunamadı. Yeniden deneyin.
+col-ia-fallo-sin-filas = Yapay zekâ bu koleksiyona uyan bir şey bulamadı.
+col-ia-fallo-origen = Bu hizmet o dosyayı okuyamıyor. Başka birini deneyin veya metni yapıştırın.
+col-ia-fallo-nada = Doldurulacak boş özellik yok.
+col-ia-pie = { $d1 } kaynağından yapay zekâ ile oluşturuldu
+col-ia-pie-rellenada = { $d1 } kaynağından yapay zekâ ile dolduruldu
+col-ia-incluida = dahil
+col-ia-editar = Düzenle
+col-ia-cerrar = Kapat
+col-ia-n-propuestas = { $n ->
+    [one] { $n } önerilen satır · onaylamadan hiçbir şey kaydedilmez
+   *[other] { $n } önerilen satır · onaylamadan hiçbir şey kaydedilmez
+}
+col-ia-n-valores-propuestos = { $n ->
+    [one] { $n } önerilen değer · onaylamadan hiçbir şey kaydedilmez
+   *[other] { $n } önerilen değer · onaylamadan hiçbir şey kaydedilmez
+}
+col-ia-crear-n = { $n ->
+    [one] { $n } satır oluştur
+   *[other] { $n } satır oluştur
+}
+col-ia-rellenar-n = { $n ->
+    [one] { $n } değer doldur
+   *[other] { $n } değer doldur
+}
+col-ia-n-arreglados = { $n ->
+    [one] { $n } düzeltildi
+   *[other] { $n } düzeltildi
+}
+col-ia-n-no-valen = { $n ->
+    [one] { $n } geçersiz
+   *[other] { $n } geçersiz
+}
+col-ia-aviso-ignoradas = { $n ->
+    [one] Bu koleksiyona ait olmayan { $n } veri yok sayıldı.
+   *[other] Bu koleksiyona ait olmayan { $n } veri yok sayıldı.
+}
+col-ia-aviso-no-validas = { $n ->
+    [one] Satır olmayan { $n } öğe atıldı.
+   *[other] Satır olmayan { $n } öğe atıldı.
+}
+col-ia-aviso-recortadas = { $n ->
+    [one] { $n } satır kırpıldı (en fazla 200).
+   *[other] { $n } satır kırpıldı (en fazla 200).
+}
+col-ia-aviso-fuera = { $n ->
+    [one] İstenmeyen { $n } değer yok sayıldı: mevcut değerlerin üzerine yazılmaz.
+   *[other] İstenmeyen { $n } değer yok sayıldı: mevcut değerlerin üzerine yazılmaz.
+}
+col-ia-hecho-creadas = { $n ->
+    [one] Yapay zekâ ile { $n } satır oluşturuldu
+   *[other] Yapay zekâ ile { $n } satır oluşturuldu
+}
+col-ia-hecho-rellenadas = { $n ->
+    [one] Yapay zekâ ile { $n } satır dolduruldu
+   *[other] Yapay zekâ ile { $n } satır dolduruldu
+}
+col-ia-rellenar-filas = { $n ->
+    [one] Seçilen { $n } satır için
+   *[other] Seçilen { $n } satır için
+}

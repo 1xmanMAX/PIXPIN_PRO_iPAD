@@ -6287,3 +6287,306 @@ col-win-borrar = 削除
 col-win-volver = 戻る
 col-win-abrir-pronto = 行をページとして開く機能は近日対応予定です。
 col-win-ver-n = 表示 ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = 広い
+col-tabla-calculo-de = { $d2 }の{ $d1 }
+col-tabla-desfijar = 列を固定しない
+col-tabla-err-correo = メールアドレスではないようです
+col-tabla-err-generico = この値はここでは使えません
+col-tabla-err-numero = 数値ではありません
+col-tabla-err-telefono = 電話番号ではないようです
+col-tabla-err-url = リンクではないようです
+col-tabla-estrecha = 狭い
+col-tabla-fijar = この列まで固定
+col-tabla-id-no-editable = IDは行を作ると自動で付きます
+col-tabla-mover-der = 右へ移動
+col-tabla-mover-izq = 左へ移動
+col-tabla-normal = 標準
+col-tabla-se-calcula = 自動で計算されます：ここでは編集できません
+col-tb-al-final = 最後へ
+col-tb-al-principio = 先頭へ
+col-tb-mostrar-columna = { $d1 } を表示
+col-tb-mover-carril = レーン { $d1 } へ移動
+col-tb-mover-derecha = 列を右へ移動
+col-tb-mover-izquierda = 列を左へ移動
+col-tb-ocultar-columna = 列を非表示
+col-tb-ocultas = 非表示 · { $d1 }
+col-tb-plegar-columna = 列を折りたたむ
+col-tb-sin-agrupar = このボードには列がありません。列を分けるプロパティを選んでください。
+col-tb-sin-valor = 値なし
+col-win-editar-opciones = 選択肢を編集…
+col-win-relacion-otra = このリレーションは別のコレクションを指しています。行から開いてください。
+col-win-archivos-no = ファイルは行から追加します。
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = テキスト
+col-bloque-titulo1 = 見出し 1
+col-bloque-titulo2 = 見出し 2
+col-bloque-titulo3 = 見出し 3
+col-bloque-lista = 箇条書き
+col-bloque-numerada = 番号付きリスト
+col-bloque-casilla = タスク
+col-bloque-cita = 引用
+col-bloque-destacado = コールアウト
+col-bloque-codigo = コード
+col-bloque-desplegable = トグル
+col-bloque-separador = 区切り線
+col-bloque-imagen = 画像
+col-bloque-archivo = ファイル
+col-bloque-subpagina = サブページ
+col-bloque-vista = ビュー
+col-bloque-no-compatible = 未対応のブロック：新しいバージョンの PinDesk で開いてください
+col-bloque-borrar = ブロックを削除
+col-bloque-convertir = 変換
+col-bloque-sangrar = インデント
+col-bloque-quitar-sangria = インデント解除
+col-bloque-marcar = 完了にする
+col-bloque-desmarcar = 未完了にする
+col-fila-copiar-texto = テキストとしてコピー
+col-fila-insertar = ブロックを挿入
+col-fila-insertar-debajo = 下に挿入
+col-fila-vacio-toca = タップして入力
+col-win-fila-escribe = 入力…（Enter: 新しいブロック · Tab: インデント）
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = 1日前へ
+col-cal-dia-despues = 1日後へ
+col-cal-hoy = 今日
+col-cal-nueva-el = { $d1 }に新しい行
+col-cal-quitar-fecha = 日付を削除
+col-cal-sin-propiedad = 「表示」でカレンダーの日付を選んでください
+col-cal-n-sin-fecha = { $d1 ->
+   *[other] 日付なし { $d1 } 件
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = 日
+col-crono-semana = 週
+col-crono-mes = 月
+col-crono-trimestre = 四半期
+col-crono-antes = 1日前へ
+col-crono-despues = 1日後へ
+col-crono-alargar = 1日延長
+col-crono-acortar = 1日短縮
+col-crono-incumplidas = 違反している依存関係：{ $d1 }
+col-crono-al-mover = 移動時: { $d1 }
+col-crono-al-mover-preguntar = 確認する
+col-crono-al-mover-siempre = 依存タスクを常に移動
+col-crono-al-mover-nunca = 移動しない
+col-crono-mover-tambien = { $d1 ->
+   *[other] 依存する { $d1 } 件も移動
+}
+col-crono-dejar = このままにする
+col-crono-ciclo = { $d1 } と { $d2 } の間に循環依存があります。そこで移動を止めます
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = チャット
+col-sis-mensajes = メッセージ
+col-sis-tareas = タスク
+col-sis-archivos = ファイル
+col-sis-fotos = 写真
+col-sis-lienzos = キャンバス
+col-sis-grabaciones = 録音
+col-sis-p-nombre = 名前
+col-sis-p-tipo = 種類
+col-sis-p-chat = チャット
+col-sis-p-creado = 作成日
+col-sis-p-editado = 編集日
+col-sis-p-aparato = 端末
+col-sis-p-etiqueta = ラベル
+col-sis-p-fijado = 固定
+col-sis-p-tamano = サイズ
+col-sis-p-extension = 拡張子
+col-sis-p-duracion = 長さ
+col-sis-p-transcrito = 文字起こし済み
+col-sis-p-pagina = ページ
+col-sis-p-ultimo = 最後のメッセージ
+col-sis-p-mensajes = メッセージ
+col-sis-p-archivado = アーカイブ済み
+col-sis-p-compartido = 共有
+col-sis-p-hecha = 完了
+col-sis-p-lista = リスト
+col-sis-p-creada = 作成日
+col-sis-p-hora = 時刻
+col-sis-p-prioridad = 優先度
+col-sis-p-etiquetas = タグ
+col-sis-c-nota = メモ
+col-sis-c-imagen = 写真
+col-sis-c-archivo = ファイル
+col-sis-c-voz = 音声
+col-sis-c-dibujo = キャンバス
+col-sis-c-pagina = PDFのページ
+col-sis-c-proyecto = プロジェクト
+col-sis-c-miniapp = ミニアプリ
+col-sis-c-tabla = 表
+col-sis-c-croquis = スケッチ
+col-sis-prio-alta = 高
+col-sis-prio-media = 中
+col-sis-prio-baja = 低
+col-sis-aviso = システムコレクション：PinDesk にすでにあるものを表示します。独自のプロパティやビューを追加できます。
+col-menu-importar = インポート…
+col-menu-exportar = エクスポート…
+col-menu-pegar = 行を貼り付け
+col-mesa-importar = ファイルをインポート
+col-imp-titulo = コレクションにインポート
+col-imp-formatos = CSV、Excel（XLSX）、Markdown、JSON
+col-imp-elegir = ファイルを選択
+col-imp-leyendo = ファイルを読み込み中…
+col-imp-no-se-lee = このファイルは読み込めません
+col-imp-vacia = ファイルに表がありません
+col-imp-columnas = 列
+col-imp-vista-previa = プレビュー
+col-imp-cabecera = 1 行目は見出し
+col-imp-separador = 区切り文字
+col-imp-sep-coma = カンマ
+col-imp-sep-punto-coma = セミコロン
+col-imp-sep-tab = タブ
+col-imp-sep-barra = 縦線
+col-imp-codificacion = 文字コード
+col-imp-hoja = シート
+col-imp-detectado = 検出: { $d1 }
+col-imp-destino = 「{ $d1 }」の行き先
+col-imp-nueva = 新規: { $d1 }
+col-imp-existente = 「{ $d1 }」へ
+col-imp-ignorar = インポートしない
+col-imp-ejemplos = 例: { $d1 }
+col-imp-clave = キー列
+col-imp-clave-ninguna = なし：新しい行を追加
+col-imp-clave-ayuda = 同じ値の行は重複させずに更新します
+col-imp-nombre = コレクション名
+col-imp-importar = インポート · { $d1 }
+col-imp-importando = インポート中… { $d1 }%
+col-imp-hecho = 完了: { $d1 }
+col-imp-actualizadas = { $d1 } 件更新
+col-imp-sin-convertir = { $d1 } 個のセルを変換できませんでした。テキストは「(変換前) …」にあります
+col-imp-antes = (変換前) { $d1 }
+col-imp-abrir = コレクションを開く
+col-imp-err-filas = 50,000 行を超えています。ファイルを分割してください
+col-imp-err-columnas = 200 列を超えています
+col-imp-err-escribir = コレクションを書き込めませんでした
+col-imp-err-permiso = このコレクションは閲覧のみです
+col-imp-restaurar = コレクションの完全なコピーです。ビューも含めてそのまま復元します
+col-imp-restaurar-boton = 復元
+col-exp-titulo = エクスポート
+col-exp-vista = 現在のビュー · { $d1 }
+col-exp-entera = コレクション全体 · { $d1 }
+col-exp-csv-det = Excel やスプレッドシート用
+col-exp-xlsx-det = 見出し固定、本物の数値と日付
+col-exp-md-det = メモに貼り付ける表
+col-exp-json = 完全なコピー（JSON）
+col-exp-json-det = 何も失わずに再インポートできます
+col-exp-tabla = チャットの表へ
+col-exp-tabla-det = コピーされ、コレクションはそのまま残ります
+col-exp-tabla-hecha = チャットに表を作成しました
+col-exp-error = エクスポートできませんでした
+col-pegar-vacio = クリップボードに表がありません
+col-pegar-hecho = 貼り付け: 新規 { $d1 }、変更 { $d2 }
+col-pegar-confirmar = { $d1 } 個のセルを貼り付けます。続けますか？
+col-pegar-seguir = 貼り付け
+col-anadir-titulo = コレクションに追加
+col-anadir-ninguna = まだコレクションがありません。デスクで作成してください。
+col-anadir-plantilla = テンプレート: { $d1 }
+col-anadir-sin-plantilla = テンプレートなし
+col-anadir-hecho = 「{ $d1 }」に追加しました
+col-anadir-error = 追加できませんでした
+col-convertir = コレクションに変換
+col-convertir-copia = 新しいコレクションにコピーされ、元はそのまま残ります
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = AIで行を作成
+col-ia-rellenar = AIで入力
+col-ia-titulo-rellenar = AIでプロパティを入力
+col-ia-con = { $d1 } · { $d2 } を使用
+col-ia-servidor = PinDesk サーバー
+col-ia-comprobando = 接続を確認しています…
+col-ia-sin-conexion = 接続なし
+col-ia-sin-conexion-expl = AIにはインターネットが必要です（DeepSeek、Claude、または PinDesk サーバー）。接続してからもう一度お試しください。その間は手動で行を作成できます。
+col-ia-sin-clave = AIのキーがありません
+col-ia-sin-clave-expl = AIを使うには、設定 › アシスタントに { $d1 } のキーを貼り付けるか、PinDesk にログインしてください。
+col-ia-solo-lectura-expl = このコレクションは読み取り専用のため、AIは書き込めません。
+col-ia-origen-pregunta = データの取得元は？
+col-ia-foto = 写真
+col-ia-foto-sub = 写真を撮るか画像を選択
+col-ia-hacer-foto = 写真を撮る
+col-ia-elegir-imagen = 画像を選択
+col-ia-pdf = PDF
+col-ia-pdf-sub = 議事録、数量表、一覧表など
+col-ia-texto = テキストまたはチャット
+col-ia-texto-sub = テキストを貼り付けるか、チャットのメッセージを使用
+col-ia-pegar = ここにテキストを貼り付け：議事録、図面リスト、数量など…
+col-ia-elegir-chat = チャットのメッセージを使用
+col-ia-mensajes-de = 「{ $d1 }」のメッセージ
+col-ia-quitar-origen = 削除
+col-ia-nada-sin-confirmar = 確認して確定するまで何も保存されません。
+col-ia-rellenar-info = 空のプロパティだけが入力されます。ドキュメントを追加するとAIの手がかりが増えます。
+col-ia-proponer = 行を提案
+col-ia-proponer-valores = 値を提案
+col-ia-leyendo = { $d2 } で「{ $d1 }」を読み取り中…
+col-ia-cancelar = キャンセル
+col-ia-revisar = 作成前に確認
+col-ia-revisar-rellenar = 入力前に確認
+col-ia-se-enlazara = 各行に出典としてリンクされます
+col-ia-descartar = 破棄
+col-ia-recuperar = 戻す
+col-ia-descartada = 破棄済み
+col-ia-fila-n = { $d2 } 行中 { $d1 } 行目
+col-ia-arreglado = 「{ $d1 }」から修正
+col-ia-no-vale = 「{ $d1 }」は無効: { $d2 }
+col-ia-motivo-opcion = 選択肢にありません
+col-ia-motivo-numero = 数値ではありません
+col-ia-motivo-largo = 長すぎます
+col-ia-motivo-formato = この型の形式ではありません
+col-ia-vacio-tocar = 空 · タップして入力
+col-ia-aceptar = OK
+col-ia-quitar-valor = 値を消去
+col-ia-aviso-reparada = 回答に形式の誤りがあったため修正しました。値を確認してください。
+col-ia-aviso-cortada = 回答が途中で切れました。最後の行が欠けている可能性があります。
+col-ia-fallo-servicio = AIサービスが正しく応答しませんでした。少し待ってからもう一度お試しください。
+col-ia-fallo-ilegible = AIの回答を読み取れませんでした。もう一度お試しください。
+col-ia-fallo-sin-filas = このコレクションに合うものは見つかりませんでした。
+col-ia-fallo-origen = このサービスではそのファイルを読み取れません。別のファイルを試すか、テキストを貼り付けてください。
+col-ia-fallo-nada = 入力する空のプロパティはありません。
+col-ia-pie = { $d1 } からAIで作成
+col-ia-pie-rellenada = { $d1 } からAIで入力
+col-ia-incluida = 含める
+col-ia-editar = 編集
+col-ia-cerrar = 閉じる
+col-ia-n-propuestas = { $n ->
+   *[other] 提案された行: { $n } · 確定するまで保存されません
+}
+col-ia-n-valores-propuestos = { $n ->
+   *[other] 提案された値: { $n } · 確定するまで保存されません
+}
+col-ia-crear-n = { $n ->
+   *[other] { $n } 行を作成
+}
+col-ia-rellenar-n = { $n ->
+   *[other] { $n } 件の値を入力
+}
+col-ia-n-arreglados = { $n ->
+   *[other] 修正 { $n } 件
+}
+col-ia-n-no-valen = { $n ->
+   *[other] 無効 { $n } 件
+}
+col-ia-aviso-ignoradas = { $n ->
+   *[other] このコレクション以外のデータ { $n } 件を無視しました。
+}
+col-ia-aviso-no-validas = { $n ->
+   *[other] 行ではない項目 { $n } 件を除外しました。
+}
+col-ia-aviso-recortadas = { $n ->
+   *[other] { $n } 行を切り捨てました（最大 200）。
+}
+col-ia-aviso-fuera = { $n ->
+   *[other] 依頼していない値 { $n } 件を無視しました（既存の値は上書きしません）。
+}
+col-ia-hecho-creadas = { $n ->
+   *[other] AIで { $n } 行を作成しました
+}
+col-ia-hecho-rellenadas = { $n ->
+   *[other] AIで { $n } 行に入力しました
+}
+col-ia-rellenar-filas = { $n ->
+   *[other] 選択した { $n } 行
+}

@@ -34,7 +34,7 @@ mod nucleo;
 mod numeros;
 mod resumenes;
 mod textos;
-mod zonas;
+pub mod zonas;
 
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -168,7 +168,8 @@ where
 }
 
 /// Filtra las filas relacionadas de un resumen con filtro (§7.6). PT3 podra
-/// dar el suyo; el de serie es el de `MotorDeConsultasSencillo`.
+/// dar el suyo; el de serie es el del motor de PT3
+/// ([`crate::consultas::MotorDeConsultasColumnar`]).
 pub trait FiltradorDeFilas: Send + Sync {
     fn filtrar<'f>(
         &self,

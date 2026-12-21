@@ -12,6 +12,7 @@
 // **Exportar**: la pagina en PDF con lo anotado (`createPDF`), para
 // compartir o imprimir.
 
+import PDFKit
 import PixPinCore
 import SwiftUI
 import UIKit
@@ -25,6 +26,10 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     private(set) var url: URL?
     var nucleo: Nucleo?
     @Published var aviso: String?
+    /// **Los marcos numerados** (Windows, 19-oct, Mac `VisorHtml.swift`): en
+    /// pixeles CSS del documento, como la tinta.
+    @Published private(set) var marcos = MarcosDoc(documento: nil)
+    private var marcoEnCurso: (CGPoint, CGPoint)?
 
     private var editor: EditorLienzo?
     private var leido: (version: UInt64, lienzo: LienzoLeido)?
@@ -79,6 +84,8 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
                 MainActor.assumeIsolated { self?.mirarMarcasTexto() }
             }
         }
+        marcos = MarcosDoc(documento: url, nucleo: nucleo)
+        leerMarcadores()
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         abrirTinta(crear: false)
         actualizarGestos()
@@ -94,7 +101,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         let js = si
             ? """
               (function(){var s=document.getElementById('pixpin-noche');if(!s){s=document.createElement('style');s.id='pixpin-noche';document.documentElement.appendChild(s);}
-              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';})();
+              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcos,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';})();
               """
             : "(function(){var s=document.getElementById('pixpin-noche');if(s){s.remove();}})();"
         web.evaluateJavaScript(js, completionHandler: nil)
@@ -104,6 +111,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     func alCargar() {
         enviado = nil
         enviarALaPagina()
+        enviarMarcos()
         mirarCronograma()
     }
 
@@ -176,6 +184,15 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     /// La capa de encima, mientras se arrastra: lo mismo que la pagina.
     func pintar(en ctx: CGContext, vista: UIView, sucio: CGRect) {
+        if let (a, b) = marcoEnCurso {
+            let o = web.scrollView.convert(CGPoint.zero, to: vista), k = zoom
+            ctx.setStrokeColor(PintarMarcos.azul.cgColor)
+            ctx.setLineWidth(1.2)
+            ctx.setLineDash(phase: 0, lengths: [5, 3])
+            ctx.stroke(RecorteCaptura.rectEntre(CGPoint(x: o.x + a.x * k, y: o.y + a.y * k),
+                                                CGPoint(x: o.x + b.x * k, y: o.y + b.y * k)))
+            return
+        }
         guard pulsando, let l = lienzo(), !l.figuras.isEmpty else { return }
         let o = web.scrollView.convert(CGPoint.zero, to: vista)
         let k = zoom
@@ -200,12 +217,16 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
             tipos.append(.indirectPointer)
             if modelo.conDedo { tipos.append(.direct) }
         }
+        // Poniendo marcos, tambien el dedo: se arrastra uno, y dos desplazan.
+        if marcos.activo { tipos = [.pencil, .indirectPointer, .direct] }
         gesto.allowedTouchTypes = tipos.map { NSNumber(value: $0.rawValue) }
-        gesto.isEnabled = conLapiz
-        web.scrollView.panGestureRecognizer.minimumNumberOfTouches = modelo.anotando && modelo.conDedo ? 2 : 1
+        gesto.isEnabled = conLapiz || marcos.activo
+        web.scrollView.panGestureRecognizer.minimumNumberOfTouches =
+            marcos.activo || (modelo.anotando && modelo.conDedo) ? 2 : 1
     }
 
     func aceptar(_ t: UITouch) -> Bool {
+        if marcos.activo { return true }
         guard conLapiz else { return false }
         switch t.type {
         case .pencil:
@@ -217,6 +238,13 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     }
 
     func trazo(_ fase: FasePuntero, _ toques: [UITouch]) {
+        if marcos.activo || marcoEnCurso != nil {
+            if let t = toques.last {
+                let p = t.preciseLocation(in: web.scrollView)
+                arrastrarMarco(fase, CGPoint(x: p.x / zoom, y: p.y / zoom))
+            }
+            return
+        }
         if editor == nil { abrirTinta(crear: true) }
         guard let ed = editor else { return }
         if fase == .pulsar { pulsando = true }
@@ -300,33 +328,116 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     /// compartirla con el original o imprimirla.
     func exportar(imprimir: Bool) {
         guard let url else { return }
-        enviarALaPagina()
         let titulo = url.deletingPathExtension().lastPathComponent
-        web.createPDF(configuration: WKPDFConfiguration()) { [weak self] r in
+        paginaEnPdf { [weak self] datos in
+            guard let self else { return }
+            if imprimir {
+                SalidaDocumentoIPad.imprimir(datos, titulo: titulo, desde: self.web)
+                return
+            }
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("web-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let pdf = dir.appendingPathComponent(titulo + (self.editor == nil ? "" : " (anotado)") + ".pdf")
+            guard (try? datos.write(to: pdf, options: .atomic)) != nil else { return }
+            SalidaDocumentoIPad.compartir([url, pdf], desde: self.web) {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+    }
+
+    /// La pagina entera en PDF, con lo anotado y sin los recuadros de los
+    /// marcos (que son solo para la pantalla).
+    private func paginaEnPdf(_ listo: @escaping @MainActor @Sendable (Data) -> Void) {
+        enviarALaPagina()
+        web.evaluateJavaScript("(function(){var d=document.getElementById('pixpin-marcos');if(d)d.innerHTML='';})()") {
+            [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                guard case let .success(datos) = r else {
-                    self.aviso = "No se pudo hacer el PDF de la página."
-                    return
-                }
-                if imprimir {
-                    SalidaDocumentoIPad.imprimir(datos, titulo: titulo, desde: self.web)
-                    return
-                }
-                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("web-\(UUID().uuidString)")
-                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                let pdf = dir.appendingPathComponent(titulo + (self.editor == nil ? "" : " (anotado)") + ".pdf")
-                guard (try? datos.write(to: pdf, options: .atomic)) != nil else { return }
-                SalidaDocumentoIPad.compartir([url, pdf], desde: self.web) {
-                    try? FileManager.default.removeItem(at: dir)
+                self.web.createPDF(configuration: WKPDFConfiguration()) { [weak self] r in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.enviarMarcos()
+                        guard case let .success(datos) = r else {
+                            self.aviso = "No se pudo hacer el PDF de la página."
+                            return
+                        }
+                        listo(datos)
+                    }
                 }
             }
         }
     }
+
+    // MARK: Marcos
+
+    /// Los recuadros, DENTRO de la pagina: se mueven y se acercan con ella.
+    private func enviarMarcos() {
+        let svg = SvgDeTintaIPad.marcos(marcos.lista)
+        let js = "(function(s){var d=document.getElementById('pixpin-marcos');if(!d){d=document.createElement('div');d.id='pixpin-marcos';"
+            + "d.style.cssText='position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:2147483647';"
+            + "document.documentElement.appendChild(d);}d.innerHTML=s;})(" + SvgDeTintaIPad.cadenaJS(svg) + ")"
+        web.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private func arrastrarMarco(_ fase: FasePuntero, _ p: CGPoint) {
+        switch fase {
+        case .pulsar: marcoEnCurso = (p, p)
+        case .mover: marcoEnCurso?.1 = p
+        case .soltar:
+            if let (a, _) = marcoEnCurso {
+                let r = RecorteCaptura.rectEntre(a, p)
+                if r.width * zoom > 8, r.height * zoom > 8 { marcos.poner(r, parte: 0) }
+            }
+            marcoEnCurso = nil
+        default: marcoEnCurso = nil
+        }
+        capa.setNeedsDisplay()
+    }
+
+    /// **Los marcos en grupo**: la pagina en PDF, recortada a cada uno.
+    func imprimirMarcos() {
+        guard let url, !marcos.lista.isEmpty else { return }
+        let cajas = marcos.lista.map(\.rect)
+        let ancho = web.scrollView.contentSize.width / zoom
+        let titulo = url.deletingPathExtension().lastPathComponent
+        paginaEnPdf { [weak self] datos in
+            guard let self, let doc = PDFDocument(data: datos),
+                  let pdf = RecortarPaginaWeb.pdf(cajas, de: doc, anchoCss: ancho) else {
+                self?.aviso = "No se pudo hacer el PDF de la página."
+                return
+            }
+            SalidaDocumentoIPad.imprimir(pdf, titulo: titulo, desde: self.web)
+        }
+    }
+
+    // MARK: Marcadores
+
+    /// Van por la fraccion de la pagina, en la lectura del reflujo (Mac).
+    private func leerMarcadores() {
+        guard let url, let nucleo else { return }
+        modelo.marcas = nucleo.lecturaDeReflujo(documento: url.path).marcadores.map {
+            MarcaDocumento(id: Int64(bitPattern: $0.id), x: 0.5, y: Double($0.fraccion), emoji: $0.emoji)
+        }.sorted { $0.y < $1.y }
+    }
+
+    private func guardarMarcadores() {
+        guard let url, let nucleo else { return }
+        var l = nucleo.lecturaDeReflujo(documento: url.path)
+        l.marcadores = modelo.marcas.map {
+            MarcadorReflujo(id: UInt64(bitPattern: $0.id), fraccion: Float($0.y), emoji: $0.emoji)
+        }
+        try? nucleo.guardarLecturaDeReflujo(documento: url.path, lectura: l)
+    }
+
+    /// Lo que se puede bajar en la pagina.
+    private var recorrido: CGFloat {
+        let s = web.scrollView
+        return max(s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height, 1)
+    }
 }
 
 extension ControladorHtmlIPad: RielDeTinta {
-    var conMarcadores: Bool { false }
+    var conMarcadores: Bool { url != nil && nucleo != nil }
 
     func alternarAnotar() {
         elegir(modelo.anotando ? "leer" : ultimaHerramienta)
@@ -334,6 +445,10 @@ extension ControladorHtmlIPad: RielDeTinta {
 
     func elegir(_ h: String) {
         guard conLapiz else { return }
+        if h != "leer" {
+            modelo.poniendoMarca = false
+            marcos.activo = false
+        }
         if h == "lapiz" || h == "resaltador" { ultimaHerramienta = h }
         modelo.herramienta = h
         if h == "resaltador", modelo.color == ColorTinta.todos[0] {
@@ -376,10 +491,53 @@ extension ControladorHtmlIPad: RielDeTinta {
         actualizarGestos()
     }
 
-    func ir(a m: MarcaDocumento) {}
-    func quitarMarca(_ m: MarcaDocumento) {}
-    func quitarMarcas() {}
-    func rotulo(de m: MarcaDocumento) -> String { "" }
+    func ponerMarca(_ emoji: String) {
+        modelo.poniendoMarca = false
+        let f = min(max(web.scrollView.contentOffset.y / recorrido, 0), 1)
+        let ahora = Int64(Date().timeIntervalSince1970 * 1000)
+        modelo.marcas = (modelo.marcas + [MarcaDocumento(id: ahora, x: 0.5, y: Double(f), emoji: emoji)])
+            .sorted { $0.y < $1.y }
+        guardarMarcadores()
+    }
+
+    func ir(a m: MarcaDocumento) {
+        let s = web.scrollView
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: CGFloat(m.y) * recorrido), animated: true)
+    }
+
+    func quitarMarca(_ m: MarcaDocumento) {
+        modelo.marcas.removeAll { $0.id == m.id }
+        guardarMarcadores()
+    }
+
+    func quitarMarcas() {
+        modelo.marcas = []
+        guardarMarcadores()
+    }
+
+    func rotulo(de m: MarcaDocumento) -> String { "\(Int((m.y * 100).rounded())) %" }
+
+    func alternarMarcos() {
+        if modelo.anotando { elegir("leer") }
+        modelo.poniendoMarca = false
+        marcos.activo.toggle()
+        cambioDeMarcos()
+    }
+
+    func cambioDeMarcos() {
+        marcoEnCurso = nil
+        actualizarGestos()
+        capa.setNeedsDisplay()
+        enviarMarcos()
+    }
+
+    func irAMarco(_ i: Int) {
+        guard marcos.lista.indices.contains(i) else { return }
+        let r = marcos.lista[i].rect, s = web.scrollView
+        let maxX = max(s.contentSize.width - s.bounds.width, 0)
+        s.setContentOffset(CGPoint(x: min(max((r.minX - 20) * zoom, 0), maxX),
+                                   y: min(max((r.minY - 20) * zoom, 0), recorrido)), animated: true)
+    }
 }
 
 /// La capa del trazo que se arrastra, encima de la pagina (no recibe toques).
@@ -453,6 +611,18 @@ final class GestoTintaWebIPad: UIGestureRecognizer {
 /// **La tinta como SVG** en px CSS del documento (`SvgDeTinta` del Mac, sin
 /// las fotos), para ponerla dentro de la pagina. Pura: se prueba sola.
 enum SvgDeTintaIPad {
+    /// Los marcos numerados (las cajas en px CSS del documento).
+    static func marcos(_ l: [MarcoDoc]) -> String {
+        var o = "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1' style='position:absolute;left:0;top:0;overflow:visible'>"
+        for (i, m) in l.enumerated() where m.caja.count == 4 {
+            let r = m.rect, n = "\(i + 1)", ancho = 8 + 7 * n.count
+            o += "<rect x='\(r.minX)' y='\(r.minY)' width='\(r.width)' height='\(r.height)' fill='none' stroke='#0078D4' stroke-width='1.4'/>"
+                + "<rect x='\(r.minX)' y='\(r.minY)' width='\(ancho)' height='16' fill='#0078D4'/>"
+                + "<text x='\(r.minX + 4)' y='\(r.minY + 12)' font-size='11' font-family='sans-serif' font-weight='600' fill='#FFFFFF'>\(n)</text>"
+        }
+        return o + "</svg>"
+    }
+
     static func svg(_ l: LienzoLeido?) -> String {
         var o = "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1' style='position:absolute;left:0;top:0;overflow:visible'>"
         for f in l?.figuras ?? [] {
@@ -518,6 +688,43 @@ enum SvgDeTintaIPad {
     }
 }
 
+/// **La pagina web recortada a sus marcos**: `createPDF` la da entera, en
+/// una hoja muy larga (o en varias de 14 400 puntos, el tope de un PDF).
+enum RecortarPaginaWeb {
+    static func pdf(_ cajas: [CGRect], de doc: PDFDocument, anchoCss: CGFloat) -> Data? {
+        guard let primera = doc.page(at: 0), anchoCss > 0 else { return nil }
+        let k = primera.bounds(for: .mediaBox).width / anchoCss
+        let datos = NSMutableData()
+        guard let consumidor = CGDataConsumer(data: datos as CFMutableData),
+              let ctx = CGContext(consumer: consumidor, mediaBox: nil, nil) else { return nil }
+        var hechas = 0
+        for c in cajas where c.width > 1 && c.height > 1 {
+            let r = CGRect(x: c.minX * k, y: c.minY * k, width: c.width * k, height: c.height * k)
+            var papel = CGRect(origin: .zero, size: r.size)
+            ctx.beginPage(mediaBox: &papel)
+            var arriba: CGFloat = 0
+            for i in 0..<doc.pageCount {
+                guard let p = doc.page(at: i) else { continue }
+                let b = p.bounds(for: .mediaBox)
+                if r.maxY > arriba, r.minY < arriba + b.height {
+                    ctx.saveGState()
+                    ctx.clip(to: papel)
+                    // Del papel (Y arriba) a la hoja: su borde de abajo cae
+                    // en `r.maxY - arriba` contado desde lo alto de la hoja.
+                    ctx.translateBy(x: -r.minX, y: r.maxY - arriba - b.height)
+                    p.draw(with: .mediaBox, to: ctx)
+                    ctx.restoreGState()
+                }
+                arriba += b.height
+            }
+            ctx.endPage()
+            hechas += 1
+        }
+        ctx.closePDF()
+        return hechas > 0 ? datos as Data : nil
+    }
+}
+
 private struct WebHtmlIPad: UIViewRepresentable {
     let controlador: ControladorHtmlIPad
     let noche: Bool
@@ -578,13 +785,6 @@ struct VisorHtmlIPad: View {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             WebHtmlIPad(controlador: c, noche: noche.activo)
                 .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
-                .overlay(alignment: .topTrailing) {
-                    if c.conLapiz {
-                        RielHojaIPad(c: c, modelo: c.modelo)
-                            .padding(.top, 12)
-                            .padding(.trailing, 12)
-                    }
-                }
                 .ignoresSafeArea(edges: .bottom)
                 .padding(.top, AltoPastillaLector.bajo(clase))
             // **Como Android, en una pagina web solo el nombre**: sus botones son
@@ -613,8 +813,13 @@ struct VisorHtmlIPad: View {
             }
             VStack {
                 Spacer()
-                BarraTintaAbajoHoja(c: c, modelo: c.modelo).padding(.bottom, 12)
+                FichasDeMarcosHoja(c: c, marcos: c.marcos)
+                TiraDeMarcaDeHoja(tinta: c, modelo: c.modelo)
+                BarraTintaAbajoHoja(c: c, modelo: c.modelo)
             }
+            .padding(.bottom, 12)
+            RielHojaIPad(c: c, modelo: c.modelo, marcos: c.marcos)
+                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
             if let aviso = c.aviso {
                 Text(aviso)
                     .font(.callout)

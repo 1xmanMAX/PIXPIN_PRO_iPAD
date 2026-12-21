@@ -1,0 +1,8 @@
+{"coleccion":"planos","filas":[
+{"Código y título":"A-301 Planta de cubiertas","Disciplina":"Arquitectura","Estado":"Emitido","Hojas":"1","Entrega":"2026-12-03","Responsable":"Marcos Tejada"},
+{"Código y título":"A-302 Secciones generales","Disciplina":"Arquitectura","Estado":"En revisión","Hojas":"2","Entrega":"2026-12-10","Responsable":"Marcos Tejada"},
+{"Código y título":"E-201 Cimentación y saneamiento","Disciplina":"Estructura","Estado":"Emitido","Hojas":"3","Entrega":"2026-12-01","Responsable":"Lucía Romero"},
+{"Código y título":"E-202 Estructura de cubierta","Disciplina":"Estructura","Estado":"Borrador","Hojas":"2","Entrega":"2026-12-18","Responsable":"Lucía Romero"},
+{"Código y título":"I-401 Esquema unifilar","Disciplina":"Instalaciones","Estado":"En revisión","Hojas":"1","Entrega":"2026-12-12","Responsable":"Irene Paredes"},
+{"Código y título":"I-402 Fontanería y ACS","Disciplina":"Instalaciones","Estado":"Borrador","Hojas":"2","Responsable":"Irene Paredes"}
+]}

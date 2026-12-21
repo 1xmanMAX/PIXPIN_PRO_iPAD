@@ -153,6 +153,16 @@ fn juntar(
     // tabla en el `texto` del mensaje. Por parrafos, un cambio en cada
     // aparato era un choque entero (el movil lo escribe en una linea) o, con
     // el JSON del PC (una celda por linea), podia salir un JSON roto.
+    // **Un documento de Colecciones se junta registro a registro** (dic-2026,
+    // Android `Fusion.registrosJunta`, especificacion §5.1, `bases1`): la
+    // base, sus filas y sus paginas son «un registro por linea»; antes que la
+    // tabla, que nunca empieza por `cab`.
+    if clave == Some("texto")
+        && let (Json::Cadena(tm), Json::Cadena(ts)) = (m, s)
+        && let Some(junta) = registros_junta(b, tm, ts, gana_mio, cuenta)
+    {
+        return Some(Json::Cadena(junta));
+    }
     if clave == Some("texto")
         && let (Json::Cadena(tm), Json::Cadena(ts)) = (m, s)
         && let Some(junta) = tabla_junta(b, tm, ts, gana_mio, c, cuenta)
@@ -179,6 +189,20 @@ fn juntar(
     }
     cuenta.choques += 1;
     Some(if gana_mio { m.clone() } else { s.clone() })
+}
+
+/// **`registrosJunta`** (§5.1): si la primera linea de `mio` o de `suyo` es
+/// una cabecera `{"k":"cab","doc":…}` de Colecciones, los junta registro a
+/// registro ([`crate::registros`]); si no, `None`.
+pub fn registros_junta(
+    b: Option<&Json>,
+    mio: &str,
+    suyo: &str,
+    gana_mio: bool,
+    cuenta: &mut Cuenta,
+) -> Option<String> {
+    let base = b.and_then(Json::como_cadena);
+    crate::registros::juntar(base, mio, suyo, gana_mio, cuenta)
 }
 
 /// El JSON de una tabla (`pindesk_proyecto::tabla::Tabla`) en un texto, o

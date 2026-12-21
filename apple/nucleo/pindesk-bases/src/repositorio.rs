@@ -23,81 +23,12 @@ use crate::orden;
 use crate::servicios::*;
 
 /// **Las filas de una base en un momento dado**, inmutables (§2, §11.4):
-/// en orden de antiguedad, con una `version` que sube con cada cambio.
-#[derive(Clone, Debug, PartialEq)]
-pub struct InstantaneaFilas {
-    pub base: IdBase,
-    pub version: i64,
-    lista: Vec<Fila>,
-    por_id: HashMap<IdFila, usize>,
-}
-
-impl InstantaneaFilas {
-    pub fn vacia(base: IdBase) -> InstantaneaFilas {
-        InstantaneaFilas::de(base, Vec::new(), 0)
-    }
-
-    pub fn de(base: IdBase, mut filas: Vec<Fila>, version: i64) -> InstantaneaFilas {
-        filas.sort_by(Fila::por_antiguedad);
-        let por_id = filas
-            .iter()
-            .enumerate()
-            .map(|(i, f)| (f.id.clone(), i))
-            .collect();
-        InstantaneaFilas {
-            base,
-            version,
-            lista: filas,
-            por_id,
-        }
-    }
-
-    pub fn tamano(&self) -> usize {
-        self.lista.len()
-    }
-
-    pub fn ids(&self) -> Vec<IdFila> {
-        self.lista.iter().map(|f| f.id.clone()).collect()
-    }
-
-    pub fn filas(&self) -> &[Fila] {
-        &self.lista
-    }
-
-    pub fn fila(&self, id: &IdFila) -> Option<&Fila> {
-        self.por_id.get(id).map(|&i| &self.lista[i])
-    }
-
-    pub fn fila_en(&self, i: usize) -> &Fila {
-        &self.lista[i]
-    }
-
-    /// -1 si no esta.
-    pub fn indice(&self, id: &IdFila) -> i64 {
-        self.por_id.get(id).map_or(-1, |&i| i as i64)
-    }
-
-    /// Las que llegan sustituyen a las del mismo id (o se aniaden); las
-    /// `quitadas` desaparecen. Esta no cambia.
-    pub fn con(&self, cambiadas: &[Fila], quitadas: &BTreeSet<IdFila>) -> InstantaneaFilas {
-        let mut nuevas: Vec<Fila> = self
-            .lista
-            .iter()
-            .filter(|f| !quitadas.contains(&f.id))
-            .cloned()
-            .collect();
-        for f in cambiadas {
-            if quitadas.contains(&f.id) {
-                continue;
-            }
-            match nuevas.iter_mut().find(|x| x.id == f.id) {
-                Some(x) => *x = f.clone(),
-                None => nuevas.push(f.clone()),
-            }
-        }
-        InstantaneaFilas::de(self.base.clone(), nuevas, self.version + 1)
-    }
-}
+/// en orden de antiguedad, con una `version` que sube con cada cambio. Es
+/// la instantanea columnar e incremental de PT3
+/// ([`crate::consultas::InstantaneaColumnar`]): en Android `InstantaneaFilas`
+/// es una interfaz con dos implementaciones (la de referencia, una lista, y
+/// la columnar); aqui hay una sola.
+pub type InstantaneaFilas = crate::consultas::InstantaneaColumnar;
 
 /// Generador sencillo con semilla (xorshift64*), para ids deterministas.
 #[derive(Clone, Debug)]

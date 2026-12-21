@@ -145,6 +145,12 @@ func caminoLlevado(_ p: CGPath, _ f: (CGPoint) -> CGPoint) -> CGPath {
     return m
 }
 
+/// La caja de un marco (en unidades de la tinta) en la rejilla de aqui.
+@MainActor
+func cajaDeMarcoEnLaRejilla(_ m: MarcoDoc, _ r: RejillaDeTintaHoja) -> CGRect {
+    RecorteCaptura.rectEntre(r.aVista(m.rect.origin), r.aVista(CGPoint(x: m.rect.maxX, y: m.rect.maxY)))
+}
+
 /// El lienzo de la tinta (en unidades de Excel) llevado a la rejilla de aqui.
 func lienzoEnLaRejilla(_ l: LienzoLeido, _ r: RejillaDeTintaHoja) -> LienzoLeido {
     let f: (CGPoint) -> CGPoint = { r.aVista($0) }
@@ -211,6 +217,11 @@ final class ControladorTintaHoja: ObservableObject {
     /// anotar y se pintan la tinta y los graficos).
     @Published private(set) var rejilla: RejillaDeTintaHoja?
 
+    /// **Los marcos numerados** de la hoja (Mac `RielHoja.swift`): en las
+    /// unidades de la tinta (pixeles de Excel) y `parte` = la hoja.
+    let marcos: MarcosDoc
+    private var marcoEnCurso: (CGPoint, CGPoint)?
+
     private var editor: EditorLienzo?
     private var leido: (version: UInt64, lienzo: LienzoLeido)?
     private var nombresDelLibro: [String] = []
@@ -236,6 +247,7 @@ final class ControladorTintaHoja: ObservableObject {
     init(url: URL?, nucleo: Nucleo) {
         self.url = url
         self.nucleo = nucleo
+        marcos = MarcosDoc(documento: url, nucleo: nucleo)
         capa.controlador = self
         if let url {
             modelo.marcas = nucleo.lecturaDeDocumento(documento: url.path).marcas
@@ -390,19 +402,131 @@ final class ControladorTintaHoja: ObservableObject {
     // MARK: Pintar
 
     func pintar(en ctx: CGContext, vista: UIView, sucio: CGRect) {
-        guard let ed = editor, let r = rejilla, let marca = marcador else { return }
-        let v = ed.version()
-        if leido?.version != v, let l = try? leerLienzo(ed.plano()) {
-            leido = (v, lienzoEnLaRejilla(l, r))
-        }
-        guard let l = leido?.lienzo, !l.figuras.isEmpty else { return }
+        guard let r = rejilla, let marca = marcador else { return }
+        let l = lienzoAlDia(r)
+        let losMarcos = marcosALaVista(r)
+        guard l != nil || !losMarcos.isEmpty || marcoEnCurso != nil else { return }
         let o = marca.convert(CGPoint.zero, to: vista)
         ctx.saveGState()
         // Sin pisar las letras de las columnas (fijas arriba).
         ctx.clip(to: CGRect(x: 0, y: 26, width: vista.bounds.width, height: max(vista.bounds.height - 26, 0)))
         ctx.translateBy(x: o.x, y: o.y)
-        PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: sucio.offsetBy(dx: -o.x, dy: -o.y))
+        if let l { PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: sucio.offsetBy(dx: -o.x, dy: -o.y)) }
+        for (n, caja) in losMarcos { PintarMarcos.pintar(caja, numero: n, en: ctx) }
+        if let (a, b) = marcoEnCurso {
+            let caja = RecorteCaptura.rectEntre(r.aVista(a), r.aVista(b))
+            ctx.setStrokeColor(PintarMarcos.azul.cgColor)
+            ctx.setLineWidth(1.2)
+            ctx.setLineDash(phase: 0, lengths: [5, 3])
+            ctx.stroke(caja)
+        }
         ctx.restoreGState()
+    }
+
+    /// Lo anotado en la rejilla de aqui, leido otra vez si cambio.
+    private func lienzoAlDia(_ r: RejillaDeTintaHoja) -> LienzoLeido? {
+        guard let ed = editor else { return nil }
+        let v = ed.version()
+        if leido?.version != v, let l = try? leerLienzo(ed.plano()) {
+            leido = (v, lienzoEnLaRejilla(l, r))
+        }
+        guard let l = leido?.lienzo, !l.figuras.isEmpty else { return nil }
+        return l
+    }
+
+    // MARK: Marcos
+
+    /// Los de la hoja que se ve, con su numero y su caja en la rejilla.
+    private func marcosALaVista(_ r: RejillaDeTintaHoja) -> [(Int, CGRect)] {
+        marcos.lista.enumerated().compactMap { i, m in
+            Int(m.parte) == indiceHoja ? (i + 1, cajaDeMarcoEnLaRejilla(m, r)) : nil
+        }
+    }
+
+    /// El boton del marco del riel: entra y sale de poner marcos.
+    func alternarMarcos() {
+        if modelo.anotando { elegir("leer") }
+        modelo.poniendoMarca = false
+        marcos.activo.toggle()
+        marcoEnCurso = nil
+        actualizarGestos()
+        capa.setNeedsDisplay()
+    }
+
+    /// Se quito, se movio o se cerro desde las fichas: otra vez a pintar.
+    func cambioDeMarcos() {
+        actualizarGestos()
+        capa.setNeedsDisplay()
+    }
+
+    private func arrastrarMarco(_ fase: FasePuntero, _ p: CGPoint, _ r: RejillaDeTintaHoja) {
+        switch fase {
+        case .pulsar: marcoEnCurso = (p, p)
+        case .mover: marcoEnCurso?.1 = p
+        case .soltar:
+            if let (a, _) = marcoEnCurso {
+                let vista = RecorteCaptura.rectEntre(r.aVista(a), r.aVista(p))
+                if vista.width > 8, vista.height > 8 {
+                    marcos.poner(RecorteCaptura.rectEntre(a, p), parte: indiceHoja)
+                }
+            }
+            marcoEnCurso = nil
+        default: marcoEnCurso = nil
+        }
+        capa.setNeedsDisplay()
+    }
+
+    /// La ficha de un marco: a su hoja y a el.
+    func irAMarco(_ i: Int) {
+        guard marcos.lista.indices.contains(i), let h = hoja else { return }
+        let m = marcos.lista[i]
+        guard Int(m.parte) != h.activa else { return verMarco(m) }
+        guard Int(m.parte) < h.nombres.count else { return }
+        h.irAHoja(Int(m.parte))
+        // La rejilla de la otra hoja llega un poco despues.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            MainActor.assumeIsolated { self?.verMarco(m) }
+        }
+    }
+
+    private func verMarco(_ m: MarcoDoc) {
+        guard let s = desplazador, let r = rejilla, Int(m.parte) == indiceHoja else { return }
+        let o = cajaDeMarcoEnLaRejilla(m, r).origin
+        let maxX = max(s.contentSize.width - s.bounds.width, 0)
+        let maxY = max(s.contentSize.height - s.bounds.height, 0)
+        s.setContentOffset(CGPoint(x: min(max(o.x - 20, 0), maxX), y: min(max(o.y - 46, 0), maxY)), animated: true)
+    }
+
+    /// **Los marcos de la hoja que se ve, en grupo**: cada uno en su hoja de
+    /// papel, con sus celdas, sus graficos y lo anotado.
+    func imprimirMarcos() {
+        guard let h = hoja, let r = rejilla else { return }
+        let cajas = marcosALaVista(r).map(\.1)
+        guard !cajas.isEmpty else { return }
+        let datos = NSMutableData()
+        guard let consumidor = CGDataConsumer(data: datos as CFMutableData),
+              let ctx = CGContext(consumer: consumidor, mediaBox: nil, nil) else { return }
+        let l = lienzoAlDia(r)
+        for caja in cajas {
+            var papel = CGRect(origin: .zero, size: caja.size)
+            ctx.beginPage(mediaBox: &papel)
+            let pinta = ImageRenderer(content: TrozoDeHoja(modelo: h, tinta: self, caja: caja))
+            pinta.proposedSize = ProposedViewSize(caja.size)
+            pinta.render { _, dibujar in dibujar(ctx) }
+            if let l {
+                ctx.saveGState()
+                ctx.translateBy(x: 0, y: caja.height)
+                ctx.scaleBy(x: 1, y: -1)
+                ctx.translateBy(x: -caja.minX, y: -caja.minY)
+                ctx.clip(to: caja)
+                PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: caja)
+                ctx.restoreGState()
+            }
+            ctx.endPage()
+        }
+        ctx.closePDF()
+        SalidaDocumentoIPad.imprimir(datos as Data, titulo: url?.deletingPathExtension().lastPathComponent ?? "Tabla",
+                                     desde: capa)
     }
 
     // MARK: El lapiz
@@ -430,6 +554,7 @@ final class ControladorTintaHoja: ObservableObject {
             guardarYa()
         } else {
             modelo.poniendoMarca = false
+            marcos.activo = false
             if let ed = editor { aplicarHerramienta(ed) } else { abrirTinta(crear: true) }
         }
         actualizarGestos()
@@ -454,12 +579,16 @@ final class ControladorTintaHoja: ObservableObject {
             tipos.append(.indirectPointer)
             if modelo.conDedo { tipos.append(.direct) }
         }
+        // Poniendo marcos, tambien el dedo: se arrastra uno, y dos desplazan.
+        if marcos.activo { tipos = [.pencil, .indirectPointer, .direct] }
         gesto.allowedTouchTypes = tipos.map { NSNumber(value: $0.rawValue) }
-        gesto.isEnabled = conLapiz
-        desplazador?.panGestureRecognizer.minimumNumberOfTouches = modelo.anotando && modelo.conDedo ? 2 : 1
+        gesto.isEnabled = conLapiz || marcos.activo
+        desplazador?.panGestureRecognizer.minimumNumberOfTouches =
+            marcos.activo || (modelo.anotando && modelo.conDedo) ? 2 : 1
     }
 
     func aceptar(_ t: UITouch) -> Bool {
+        if marcos.activo { return rejilla != nil }
         guard conLapiz, rejilla != nil else { return false }
         switch t.type {
         case .pencil:
@@ -472,6 +601,10 @@ final class ControladorTintaHoja: ObservableObject {
 
     func trazo(_ fase: FasePuntero, _ toques: [UITouch]) {
         guard let marca = marcador, let r = rejilla else { return }
+        if marcos.activo || marcoEnCurso != nil {
+            if let t = toques.last { arrastrarMarco(fase, r.aTinta(t.preciseLocation(in: marca)), r) }
+            return
+        }
         if editor == nil { abrirTinta(crear: true) }
         guard let ed = editor else { return }
         for t in toques {
@@ -712,6 +845,14 @@ protocol RielDeTinta: AnyObject {
     func ir(a m: MarcaDocumento)
     func quitarMarca(_ m: MarcaDocumento)
     func quitarMarcas()
+    func ponerMarca(_ emoji: String)
+    /// Los marcos numerados para imprimir.
+    var marcos: MarcosDoc { get }
+    func alternarMarcos()
+    func irAMarco(_ i: Int)
+    func imprimirMarcos()
+    /// La lista o el modo cambiaron desde las fichas.
+    func cambioDeMarcos()
     /// Lo que se escribe bajo el emoticono de un marcador.
     func rotulo(de m: MarcaDocumento) -> String
 }
@@ -726,44 +867,52 @@ extension ControladorTintaHoja: RielDeTinta {
 }
 
 /// **El riel de la tinta** (el de los PDF, `RielLectorIPad`, para la hoja de
-/// calculo y la pagina web): el marcador y el lapiz (con sus herramientas
-/// al anotar) y los marcadores puestos.
+/// calculo y la pagina web): el marcador, el lapiz (con sus herramientas al
+/// anotar), el marco y los marcadores puestos.
 struct RielHojaIPad: View {
     let c: any RielDeTinta
     @ObservedObject var modelo: ModeloLectorIPad
+    @ObservedObject var marcos: MarcosDoc
     /// En el iPhone las herramientas van abajo (`BarraTintaAbajoHoja`).
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
-            VStack(spacing: 2) {
-                if c.conMarcadores {
-                    BotonRielIPad(simbolo: "bookmark", ayuda: "Poner un marcador (⌘M)", encendido: modelo.poniendoMarca) {
-                        modelo.poniendoMarca.toggle()
-                    }
-                    .keyboardShortcut("m", modifiers: .command)
-                    // Mantener: quitar los marcadores (Android).
-                    .contextMenu {
-                        if !modelo.marcas.isEmpty {
-                            Button(role: .destructive) { c.quitarMarcas() } label: {
-                                Label("Quitar los marcadores", systemImage: "bookmark.slash")
-                            }
+            IslaDelRiel(tres: TresDelRiel(
+                hayMarcador: c.conMarcadores, hayLapiz: c.conLapiz,
+                marcando: modelo.poniendoMarca, anotando: modelo.anotando, enmarcando: marcos.activo,
+                marcar: { modelo.poniendoMarca.toggle() },
+                anotar: { c.alternarAnotar() },
+                enmarcar: { c.alternarMarcos() },
+                // Mantener: quitar los marcadores (Android).
+                menuMarcador: {
+                    if !modelo.marcas.isEmpty {
+                        Button(role: .destructive) { c.quitarMarcas() } label: {
+                            Label("Quitar los marcadores", systemImage: "bookmark.slash")
                         }
                     }
-                }
-                if c.conLapiz {
-                    BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
-                                  encendido: modelo.anotando) {
-                        c.alternarAnotar()
+                },
+                menuMarco: {
+                    if !marcos.lista.isEmpty {
+                        Button { c.imprimirMarcos() } label: { Label("Imprimir los marcos", systemImage: "printer") }
+                        Button(role: .destructive) {
+                            marcos.borrar()
+                            c.cambioDeMarcos()
+                        } label: { Label("Quitar todos los marcos", systemImage: "trash") }
                     }
-                }
-            }
-            .modifier(FondoRielHoja(forma: Capsule()))
+                }))
             if modelo.anotando, clase != .compact { herramientas }
             if c.conMarcadores, !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
-        .modifier(RielDeslizable())
+        .background {
+            Button("") { modelo.poniendoMarca.toggle() }
+                .keyboardShortcut("m", modifiers: .command)
+                .disabled(!c.conMarcadores)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     private var herramientas: some View {
@@ -865,12 +1014,27 @@ struct BarraTintaAbajoHoja: View {
 /// La tira de emoticonos de un marcador nuevo (con el marcador del riel
 /// pulsado).
 struct TiraDeMarcaDeHoja: View {
-    let tinta: ControladorTintaHoja
+    let tinta: any RielDeTinta
     @ObservedObject var modelo: ModeloLectorIPad
 
     var body: some View {
         if modelo.poniendoMarca {
             TiraEmojisMarca { e in tinta.ponerMarca(e) } cerrar: { modelo.poniendoMarca = false }
         }
+    }
+}
+
+/// Las fichas de los marcos de la hoja y de la pagina web, abajo a la
+/// izquierda; lo que cambie en ellas se vuelve a pintar.
+struct FichasDeMarcosHoja: View {
+    let c: any RielDeTinta
+    @ObservedObject var marcos: MarcosDoc
+
+    var body: some View {
+        FichasDeMarcos(marcos: marcos, ir: { c.irAMarco($0) }, imprimir: { c.imprimirMarcos() })
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 14)
+            .onChange(of: marcos.lista) { _, _ in c.cambioDeMarcos() }
+            .onChange(of: marcos.activo) { _, _ in c.cambioDeMarcos() }
     }
 }

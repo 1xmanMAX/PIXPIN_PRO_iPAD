@@ -1,0 +1,5 @@
+{"filas":[
+{"Acuerdo":"Confirmar el color de la fachada (gris perla)","Responsable":"Ana Castro","Estado":"Completado","Obra":"Colegio Sur"},
+{"Acuerdo":"Cambiar la ubicación de los radiadores del aula 2","Responsable":["Irene Paredes","Marcos Tejada"],"Fecha límite":"12 de diciembre de 2026","Estado":"En Curso","Obra":"Colegio Sur"},
+{"Acuerdo":"Preparar la valoración de la segunda fase","Responsable":"Lucía Romero","Fecha límite":"2027-01-08","Estado":"Pendiente","Obra":"Colegio Sur","Prioridad":"Alta"}
+]}

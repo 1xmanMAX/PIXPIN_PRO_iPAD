@@ -29,6 +29,7 @@
 //! una linea que no nombra la mini-app `tareas` se salta sin leerla como
 //! JSON. Lo devuelto es pequeno (solo las listas).
 
+use pindesk_proyecto::adjuntos_de_tarea;
 use std::path::Path;
 
 // Lo que se entiende al escribir una tarea (prioridad, #etiquetas, «recordar
@@ -95,6 +96,21 @@ pub struct Tarea {
     /// «2/5» de sus subtareas hechas, si tiene (`subtareas::progreso`).
     #[uniffi(default = None)]
     pub progreso: Option<String>,
+    /// **Sus grabaciones y archivos** (Windows e766ffbd, Android
+    /// `AdjuntosDeTarea`): lo pegado que no es foto, con su ruta aqui.
+    #[uniffi(default = [])]
+    pub adjuntos: Vec<AdjuntoDeTarea>,
+}
+
+/// Una grabacion o un archivo pegado a una tarea.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AdjuntoDeTarea {
+    /// Su ruta absoluta en este aparato.
+    pub ruta: String,
+    /// El nombre que se ensena (`presupuesto.pdf`).
+    pub nombre: String,
+    /// Una grabacion (suena) o un archivo (se abre con su programa).
+    pub audio: bool,
 }
 
 /// Una lista de tareas de un chat.
@@ -189,8 +205,20 @@ impl Nucleo {
                     dias: creada.map(|f| mini::dias_desde(f, hoy)),
                     imagenes: enlaces
                         .iter()
+                        .filter(|e| adjuntos_de_tarea::es_imagen(e))
                         .filter_map(|e| self.resolver(&ficha.id, e))
                         .map(|r| r.display().to_string())
+                        .collect(),
+                    adjuntos: enlaces
+                        .iter()
+                        .filter(|e| !adjuntos_de_tarea::es_imagen(e))
+                        .filter_map(|e| {
+                            Some(AdjuntoDeTarea {
+                                ruta: self.resolver(&ficha.id, e)?.display().to_string(),
+                                nombre: adjuntos_de_tarea::nombre(e),
+                                audio: adjuntos_de_tarea::tipo(e) == adjuntos_de_tarea::Tipo::Audio,
+                            })
+                        })
                         .collect(),
                     crudo: t.texto,
                     prioridad: None,
@@ -820,21 +848,29 @@ fn guardar_imagen_de_tarea(
         .and_then(|e| e.to_str())
         .unwrap_or("png")
         .to_ascii_lowercase();
-    if !origen.is_file()
-        || !matches!(
-            ext.as_str(),
-            "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "bmp" | "tif" | "tiff"
-        )
-    {
+    if !origen.is_file() {
         return Err(ErrorNucleo::Argumento {
-            detalle: format!("no es una imagen: {}", origen.display()),
+            detalle: format!("no es un archivo: {}", origen.display()),
         });
     }
+    // Una foto, como siempre; una grabacion o un archivo (Windows
+    // e766ffbd), con su nombre en el de la copia para ensenarlo.
+    let foto = matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "heif" | "bmp" | "tif" | "tiff"
+    );
+    let original = origen.file_name().and_then(|n| n.to_str()).map(str::to_string);
     let carpeta = almacen::carpeta(raiz, proyecto).join("archivos");
     std::fs::create_dir_all(&carpeta)?;
     let ahora = crate::ahora_ms();
     let nombre = (1..10_000)
-        .map(|n| format!("tarea-{ahora}-{n:02}.{ext}"))
+        .map(|n| {
+            if foto {
+                format!("tarea-{ahora}-{n:02}.{ext}")
+            } else {
+                adjuntos_de_tarea::nombre_de_copia(ahora, n, original.as_deref())
+            }
+        })
         .find(|n| !carpeta.join(n).exists())
         .ok_or_else(|| ErrorNucleo::Argumento {
             detalle: "demasiadas imagenes a la vez".into(),
@@ -909,5 +945,32 @@ mod pruebas_del_chat {
         assert_eq!(t[2].legible, "\u{1f5bc}");
         // Caso negativo: una nota sin casillas no tiene tareas.
         assert!(tareas_del_chat("hola\n- pan".into()).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod pruebas_adjuntos {
+    use super::*;
+
+    #[test]
+    fn una_tarea_lleva_foto_grabacion_y_archivo() {
+        let dir = std::env::temp_dir().join(format!("pixpin-adjuntos-tarea-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let n = Nucleo::abrir(dir.join("datos").to_string_lossy().into(), "Mac de prueba".into()).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut rutas = Vec::new();
+        for f in ["foto.png", "voz.m4a", "Presupuesto final.pdf"] {
+            let r = dir.join(f);
+            std::fs::write(&r, b"x").unwrap();
+            rutas.push(r.display().to_string());
+        }
+        let l = n.apuntar_tarea_con_imagenes("Pagar la luz".into(), rutas, 0).unwrap();
+        let t = l.tareas.iter().find(|t| t.texto.contains("Pagar la luz")).unwrap();
+        assert_eq!(t.imagenes.len(), 1, "{t:?}");
+        assert_eq!(t.adjuntos.len(), 2, "{t:?}");
+        assert!(t.adjuntos.iter().any(|a| a.audio && a.nombre.ends_with(".m4a")));
+        assert!(t.adjuntos.iter().any(|a| !a.audio && a.nombre == "Presupuesto-final.pdf"), "{t:?}");
+        assert!(t.adjuntos.iter().all(|a| std::path::Path::new(&a.ruta).is_file()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

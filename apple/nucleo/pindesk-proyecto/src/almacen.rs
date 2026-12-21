@@ -309,6 +309,16 @@ impl Indice {
         v
     }
 
+    /// **Los chats que el usuario ve como chats** (`ChatsDeColeccion
+    /// .sinLosDeColeccion` de Android): [`Self::ordenadas`] sin los chats de
+    /// las colecciones, que se ven y se usan en Mesa. La sincronizacion no
+    /// lo usa: para ella siguen siendo chats.
+    pub fn visibles(&self) -> Vec<&Ficha> {
+        let mut v = self.ordenadas();
+        v.retain(|f| !es_chat_de_coleccion(&f.id));
+        v
+    }
+
     pub fn buscar(&self, id: &str) -> Option<&Ficha> {
         self.proyectos.iter().find(|f| f.id == id)
     }
@@ -1561,6 +1571,13 @@ pub fn recuperar(raiz: &Path, en: &EnPapelera, ahora: i64) -> std::io::Result<Fi
     }
     let _ = std::fs::remove_file(papelera(raiz).join(format!("{nombre}.json")));
     Ok(ficha)
+}
+
+/// Si `chat` es el chat propio de una coleccion: `col` y los 10 signos de su
+/// codigo (`ChatsDeColeccion.esChatDeColeccion` de Android, el unico
+/// predicado).
+pub fn es_chat_de_coleccion(chat: &str) -> bool {
+    chat.len() == 13 && chat.starts_with("col") && chat.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]

@@ -48,6 +48,12 @@ public struct VistaTareas: View {
     @State private var nueva = ""
     @State private var imagenes: [URL] = []
     @State private var elegidas: [PhotosPickerItem] = []
+    /// El clip: las fotos o los archivos que se estan eligiendo.
+    @State private var eligiendoFotos = false
+    @State private var eligiendoArchivos = false
+    /// El microfono (Windows e766ffbd, Android 0.280): dicta y guarda la
+    /// grabacion como adjunto de la tarea, para «Con mi voz».
+    @StateObject private var dictado = DictadoAsistente()
     /// Donde se apunta: vacio el Inbox, o una asignatura (Windows, 18-oct).
     @State private var destino = ""
     @State private var asignaturas: [String] = []
@@ -289,6 +295,11 @@ public struct VistaTareas: View {
             elegidas = []
             Task { await traer(items) }
         }
+        .photosPicker(isPresented: $eligiendoFotos, selection: $elegidas, matching: .images)
+        .fileImporter(isPresented: $eligiendoArchivos, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+            if case let .success(urls) = r { traerArchivos(urls) }
+        }
+        .onDisappear { dictado.parar() }
         .sheet(item: $corrigiendo) { t in
             HojaTexto(titulo: "Corregir la tarea", pista: "Tarea", inicial: t.tarea.texto,
                       boton: "Guardar") { nuevo in Task { await modelo.editar(t, a: nuevo) } }
@@ -471,7 +482,9 @@ public struct VistaTareas: View {
     /// entiende el nucleo como en Windows).
     private var caja: some View {
         HStack(spacing: 10) {
-            Image(systemName: "plus.circle.fill").foregroundStyle(Paleta.v2.acento).font(.system(size: 20))
+            if clase != .compact {
+                Image(systemName: "plus.circle.fill").foregroundStyle(Paleta.v2.acento).font(.system(size: 20))
+            }
             TextField("", text: $nueva,
                       prompt: Text(pistaDeLaCaja).foregroundStyle(Paleta.v2.gris))
                 .textFieldStyle(.plain)
@@ -481,20 +494,35 @@ public struct VistaTareas: View {
                 .onSubmit(apuntar)
             if !imagenes.isEmpty {
                 Button { imagenes = [] } label: {
-                    Label("\(imagenes.count)", systemImage: "photo")
+                    Label("\(imagenes.count)", systemImage: "xmark.circle")
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Paleta.v2.cuerpo)
-                .accessibilityLabel("\(imagenes.count) imágenes; tocar para quitarlas")
+                .accessibilityLabel("\(imagenes.count) adjuntos; tocar para quitarlos")
             }
             // El libro (Windows 71bf70f, `destino::opciones`): el Inbox, las
             // asignaturas del horario y todas las demas listas.
             libro
-            PhotosPicker(selection: $elegidas, matching: .images) {
-                Image(systemName: "photo.badge.plus").font(.system(size: 17))
+            // El clip: fotos y cualquier archivo, en un solo boton.
+            Menu {
+                Button { eligiendoFotos = true } label: {
+                    Label(Lengua.t("tareas-adjuntar-galeria"), systemImage: "photo")
+                }
+                Button { eligiendoArchivos = true } label: {
+                    Label(Lengua.t("tareas-adjuntar-archivo"), systemImage: "folder")
+                }
+            } label: {
+                Image(systemName: "paperclip").font(.system(size: 17)).frame(minWidth: 28, minHeight: 28)
             }
             .foregroundStyle(Paleta.v2.gris)
-            .accessibilityLabel("Añadir imágenes a la tarea")
+            .accessibilityLabel(Lengua.t("tareas-adjuntar"))
+            Button(action: microfono) {
+                Image(systemName: dictado.escuchando ? "mic.fill" : "mic")
+                    .font(.system(size: 17)).frame(minWidth: 28, minHeight: 28)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(dictado.escuchando ? Color.red : Paleta.v2.gris)
+            .accessibilityLabel(dictado.escuchando ? "Dejar de dictar" : "Dictar la tarea")
             BotonCabecera(icono: clase == .compact ? "arrow.up" : nil, rotulo: clase == .compact ? "" : "Apuntar",
                           ayuda: "Apuntar", activo: true, accion: apuntar)
                 .disabled(nueva.trimmingCharacters(in: .whitespaces).isEmpty && imagenes.isEmpty)
@@ -588,6 +616,38 @@ public struct VistaTareas: View {
         Task {
             await modelo.apuntar(texto, imagenes: fotos, asignatura: donde, en: lista)
             enLaCaja = true
+        }
+    }
+
+    /// **El microfono de Tareas**: lo dicho va a la caja y la grabacion se
+    /// adjunta. Pulsarlo otra vez lo suelta.
+    private func microfono() {
+        if dictado.escuchando { return dictado.parar() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grabacion-\(UUID().uuidString).m4a")
+        Task {
+            await dictado.empezar(caja: nueva, grabarEn: url, alTexto: { nueva = $0 }, alAcabar: { t in
+                nueva = t
+                if let g = dictado.grabacion { imagenes.append(g) }
+            })
+            if let a = dictado.aviso { CuadrosIPad.avisar(a) }
+        }
+    }
+
+    /// Los archivos elegidos, copiados con su nombre: el permiso de Archivos
+    /// se acaba al soltarlos.
+    private func traerArchivos(_ urls: [URL]) {
+        for url in urls {
+            let accedido = url.startAccessingSecurityScopedResource()
+            defer { if accedido { url.stopAccessingSecurityScopedResource() } }
+            let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("tarea-\(UUID().uuidString)")
+            let copia = carpeta.appendingPathComponent(url.lastPathComponent)
+            do {
+                try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: url, to: copia)
+                imagenes.append(copia)
+            } catch {
+                CuadrosIPad.avisar(Lengua.t("tareas-adjunto-no-se-pudo"))
+            }
         }
     }
 
@@ -948,6 +1008,7 @@ struct FilaTarea: View {
                 if let p = t.tarea.progreso {
                     Text(p).font(.caption.monospacedDigit()).foregroundStyle(Paleta.v2.gris)
                 }
+                if !t.tarea.adjuntos.isEmpty { ChapasDeAdjuntos(adjuntos: t.tarea.adjuntos) }
                 vistaSubtareas
             }
             Spacer(minLength: 4)
@@ -1015,6 +1076,11 @@ struct FilaTarea: View {
                 ForEach([UInt8(1), 2, 3], id: \.self) { n in
                     Button(Lengua.t("mr-tarea-nivel-\(n)")) { acciones.nivel(n) }
                 }
+                // 4, con mi voz (Windows e766ffbd): suena su grabacion; solo
+                // si la tarea la lleva.
+                if t.tarea.adjuntos.contains(where: \.audio) {
+                    Button(Lengua.t("aviso-nivel-4")) { acciones.nivel(4) }
+                }
             } label: { Label(Lengua.t("mr-tarea-como-avisa"), systemImage: "bell.badge") }
         }
         let otras = listas.filter { $0.mensaje != t.lista.mensaje || $0.chat != t.lista.chat }
@@ -1034,6 +1100,35 @@ struct FilaTarea: View {
         Button { UIPasteboard.general.string = m.titulo } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
         Divider()
         Button(role: .destructive) { acciones.borrar() } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
+    }
+}
+
+/// **Las grabaciones y archivos de una tarea** (Windows e766ffbd, Android
+/// `AdjuntosDeTarea`): una chapa por cada uno; al tocarla se abre en su
+/// visor (la grabacion suena).
+struct ChapasDeAdjuntos: View {
+    let adjuntos: [AdjuntoDeTarea]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(adjuntos, id: \.ruta) { a in
+                    Button {
+                        Navegacion.compartida.abrirFichero(URL(fileURLWithPath: a.ruta), titulo: a.nombre)
+                    } label: {
+                        Label(a.audio ? Lengua.t("tareas-grabacion") : a.nombre, systemImage: a.audio ? "waveform" : "doc")
+                            .font(.system(size: 12.5))
+                            .lineLimit(1)
+                            .foregroundStyle(Paleta.v2.cuerpo)
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(Paleta.v2.caja, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: 180)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
     }
 }
 

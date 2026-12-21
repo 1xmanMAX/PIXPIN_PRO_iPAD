@@ -356,6 +356,7 @@ mod pruebas {
             creada: creada.map(str::to_string),
             dias: None,
             imagenes: Vec::new(),
+            adjuntos: Vec::new(),
             prioridad: None,
             motivo_jev: None,
             nivel: 0,

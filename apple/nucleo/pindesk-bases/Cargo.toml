@@ -10,3 +10,8 @@ license.workspace = true
 # dependencias: el JSON canonico va hecho a mano para que el formato en
 # disco sea byte a byte el del movil (ver `src/lib.rs`).
 [dependencies]
+
+# Solo en las pruebas: el `.xlsx` que exporta la coleccion (PT9) se abre
+# con el lector de hojas de la app, como en Android con LibreOffice.
+[dev-dependencies]
+pindesk-hojas = { path = "../pindesk-hojas" }

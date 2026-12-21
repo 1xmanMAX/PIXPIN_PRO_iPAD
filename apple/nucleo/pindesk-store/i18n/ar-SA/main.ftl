@@ -6624,3 +6624,381 @@ col-win-borrar = حذف
 col-win-volver = رجوع
 col-win-abrir-pronto = فتح صف كصفحة سيتوفر قريبًا.
 col-win-ver-n = عرض ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = عريض
+col-tabla-calculo-de = { $d1 } لـ { $d2 }
+col-tabla-desfijar = عدم تثبيت الأعمدة
+col-tabla-err-correo = لا يبدو بريدًا إلكترونيًا
+col-tabla-err-generico = هذه القيمة غير صالحة هنا
+col-tabla-err-numero = ليس رقمًا
+col-tabla-err-telefono = لا يبدو رقم هاتف
+col-tabla-err-url = لا يبدو رابطًا
+col-tabla-estrecha = ضيق
+col-tabla-fijar = التثبيت حتى هذا العمود
+col-tabla-id-no-editable = يُعيَّن المعرّف تلقائيًا عند إنشاء الصف
+col-tabla-mover-der = نقل إلى اليمين
+col-tabla-mover-izq = نقل إلى اليسار
+col-tabla-normal = عادي
+col-tabla-se-calcula = يُحسب تلقائيًا: لا يُعدَّل هنا
+col-tb-al-final = إلى النهاية
+col-tb-al-principio = إلى البداية
+col-tb-mostrar-columna = إظهار { $d1 }
+col-tb-mover-carril = الانتقال إلى المسار { $d1 }
+col-tb-mover-derecha = نقل العمود يمينًا
+col-tb-mover-izquierda = نقل العمود يسارًا
+col-tb-ocultar-columna = إخفاء العمود
+col-tb-ocultas = مخفية · { $d1 }
+col-tb-plegar-columna = طي العمود
+col-tb-sin-agrupar = لا أعمدة في هذه اللوحة. اختر الخاصية التي تفصل بينها.
+col-tb-sin-valor = بلا قيمة
+col-win-editar-opciones = تعديل الخيارات…
+col-win-relacion-otra = تشير هذه العلاقة إلى مجموعة أخرى: افتحها من الصف.
+col-win-archivos-no = تُضاف الملفات من الصف.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = نص
+col-bloque-titulo1 = عنوان 1
+col-bloque-titulo2 = عنوان 2
+col-bloque-titulo3 = عنوان 3
+col-bloque-lista = قائمة
+col-bloque-numerada = قائمة مرقمة
+col-bloque-casilla = مهمة
+col-bloque-cita = اقتباس
+col-bloque-destacado = تنبيه
+col-bloque-codigo = رمز
+col-bloque-desplegable = قابل للطي
+col-bloque-separador = فاصل
+col-bloque-imagen = صورة
+col-bloque-archivo = ملف
+col-bloque-subpagina = صفحة فرعية
+col-bloque-vista = عرض
+col-bloque-no-compatible = كتلة غير مدعومة: افتحها في إصدار أحدث من PinDesk
+col-bloque-borrar = حذف الكتلة
+col-bloque-convertir = تحويل إلى
+col-bloque-sangrar = زيادة المسافة البادئة
+col-bloque-quitar-sangria = تقليل المسافة البادئة
+col-bloque-marcar = تعليم كمنجزة
+col-bloque-desmarcar = تعليم كمعلّقة
+col-fila-copiar-texto = نسخ كنص
+col-fila-insertar = إدراج كتلة
+col-fila-insertar-debajo = إدراج أدناه
+col-fila-vacio-toca = انقر للكتابة
+col-win-fila-escribe = اكتب… (Enter: كتلة جديدة · Tab: إزاحة)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = قبل يوم واحد
+col-cal-dia-despues = بعد يوم واحد
+col-cal-hoy = اليوم
+col-cal-nueva-el = صف جديد في { $d1 }
+col-cal-quitar-fecha = إزالة التاريخ
+col-cal-sin-propiedad = اختر تاريخ التقويم من «عرض»
+col-cal-n-sin-fecha = { $d1 ->
+    [zero] بلا تاريخ: { $d1 }
+    [one] بلا تاريخ: { $d1 }
+    [two] بلا تاريخ: { $d1 }
+    [few] بلا تاريخ: { $d1 }
+    [many] بلا تاريخ: { $d1 }
+   *[other] بلا تاريخ: { $d1 }
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = يوم
+col-crono-semana = أسبوع
+col-crono-mes = شهر
+col-crono-trimestre = ربع سنة
+col-crono-antes = قبل يوم
+col-crono-despues = بعد يوم
+col-crono-alargar = إطالة يومًا
+col-crono-acortar = تقصير يومًا
+col-crono-incumplidas = التبعيات غير المحققة: { $d1 }
+col-crono-al-mover = عند النقل: { $d1 }
+col-crono-al-mover-preguntar = السؤال
+col-crono-al-mover-siempre = نقل التابعة دائمًا
+col-crono-al-mover-nunca = عدم النقل أبدًا
+col-crono-mover-tambien = { $d1 ->
+    [zero] نقل المهام التابعة أيضًا ({ $d1 })
+    [one] نقل المهام التابعة أيضًا ({ $d1 })
+    [two] نقل المهام التابعة أيضًا ({ $d1 })
+    [few] نقل المهام التابعة أيضًا ({ $d1 })
+    [many] نقل المهام التابعة أيضًا ({ $d1 })
+   *[other] نقل المهام التابعة أيضًا ({ $d1 })
+}
+col-crono-dejar = تركها كما هي
+col-crono-ciclo = تبعية دائرية بين { $d1 } و{ $d2 }: يتوقف الدفع هناك
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = المحادثات
+col-sis-mensajes = الرسائل
+col-sis-tareas = المهام
+col-sis-archivos = الملفات
+col-sis-fotos = الصور
+col-sis-lienzos = اللوحات
+col-sis-grabaciones = التسجيلات
+col-sis-p-nombre = الاسم
+col-sis-p-tipo = النوع
+col-sis-p-chat = المحادثة
+col-sis-p-creado = تاريخ الإنشاء
+col-sis-p-editado = تاريخ التعديل
+col-sis-p-aparato = الجهاز
+col-sis-p-etiqueta = الوسم
+col-sis-p-fijado = مثبّت
+col-sis-p-tamano = الحجم
+col-sis-p-extension = الامتداد
+col-sis-p-duracion = المدة
+col-sis-p-transcrito = مُفرّغ
+col-sis-p-pagina = الصفحة
+col-sis-p-ultimo = آخر رسالة
+col-sis-p-mensajes = الرسائل
+col-sis-p-archivado = مؤرشف
+col-sis-p-compartido = مشترك
+col-sis-p-hecha = منجزة
+col-sis-p-lista = القائمة
+col-sis-p-creada = تاريخ الإنشاء
+col-sis-p-hora = الوقت
+col-sis-p-prioridad = الأولوية
+col-sis-p-etiquetas = الوسوم
+col-sis-c-nota = ملاحظة
+col-sis-c-imagen = صورة
+col-sis-c-archivo = ملف
+col-sis-c-voz = صوت
+col-sis-c-dibujo = لوحة
+col-sis-c-pagina = صفحة PDF
+col-sis-c-proyecto = مشروع
+col-sis-c-miniapp = تطبيق مصغّر
+col-sis-c-tabla = جدول
+col-sis-c-croquis = رسم تخطيطي
+col-sis-prio-alta = عالية
+col-sis-prio-media = متوسطة
+col-sis-prio-baja = منخفضة
+col-sis-aviso = مجموعة النظام: تعرض ما هو موجود في PinDesk. يمكنك إضافة خصائص وطرق عرض خاصة بك.
+col-menu-importar = استيراد…
+col-menu-exportar = تصدير…
+col-menu-pegar = لصق صفوف
+col-mesa-importar = استيراد ملف
+col-imp-titulo = استيراد إلى مجموعة
+col-imp-formatos = CSV أو Excel (XLSX) أو Markdown أو JSON
+col-imp-elegir = اختيار ملف
+col-imp-leyendo = جارٍ قراءة الملف…
+col-imp-no-se-lee = تعذّرت قراءة هذا الملف
+col-imp-vacia = لا يحتوي الملف على أي جدول
+col-imp-columnas = الأعمدة
+col-imp-vista-previa = معاينة
+col-imp-cabecera = الصف الأول هو العنوان
+col-imp-separador = الفاصل
+col-imp-sep-coma = فاصلة
+col-imp-sep-punto-coma = فاصلة منقوطة
+col-imp-sep-tab = مسافة جدولة
+col-imp-sep-barra = شريط عمودي
+col-imp-codificacion = الترميز
+col-imp-hoja = الورقة
+col-imp-detectado = المكتشف: { $d1 }
+col-imp-destino = وجهة «{ $d1 }»
+col-imp-nueva = جديدة: { $d1 }
+col-imp-existente = إلى «{ $d1 }»
+col-imp-ignorar = عدم الاستيراد
+col-imp-ejemplos = أمثلة: { $d1 }
+col-imp-clave = عمود المفتاح
+col-imp-clave-ninguna = لا شيء: إضافة صفوف جديدة
+col-imp-clave-ayuda = يتم تحديث الصفوف ذات القيمة نفسها بدلًا من تكرارها
+col-imp-nombre = اسم المجموعة
+col-imp-importar = استيراد · { $d1 }
+col-imp-importando = جارٍ الاستيراد… { $d1 }٪
+col-imp-hecho = تم: { $d1 }
+col-imp-actualizadas = تم تحديث { $d1 }
+col-imp-sin-convertir = تعذّر تحويل { $d1 } خلية: نصها في «(سابقًا) …»
+col-imp-antes = (سابقًا) { $d1 }
+col-imp-abrir = فتح المجموعة
+col-imp-err-filas = أكثر من 50000 صف: قسّم الملف
+col-imp-err-columnas = أكثر من 200 عمود
+col-imp-err-escribir = تعذّرت كتابة المجموعة
+col-imp-err-permiso = يمكنك قراءة هذه المجموعة فقط
+col-imp-restaurar = نسخة كاملة من مجموعة: تُستعاد كما هي مع طرق العرض
+col-imp-restaurar-boton = استعادة
+col-exp-titulo = تصدير
+col-exp-vista = العرض الحالي · { $d1 }
+col-exp-entera = المجموعة كاملة · { $d1 }
+col-exp-csv-det = لـ Excel أو Sheets
+col-exp-xlsx-det = عنوان ثابت وأرقام وتواريخ حقيقية
+col-exp-md-det = جدول للصقه في الملاحظات
+col-exp-json = نسخة كاملة (JSON)
+col-exp-json-det = يُعاد استيراده دون فقدان أي شيء
+col-exp-tabla = إلى جدول في المحادثة
+col-exp-tabla-det = يُنسخ؛ وتبقى المجموعة كما هي
+col-exp-tabla-hecha = تم إنشاء الجدول في المحادثة
+col-exp-error = تعذّر التصدير
+col-pegar-vacio = لا يوجد جدول في الحافظة
+col-pegar-hecho = تم اللصق: { $d1 } جديدة و{ $d2 } معدّلة
+col-pegar-confirmar = ستلصق { $d1 } خلية. هل تتابع؟
+col-pegar-seguir = لصق
+col-anadir-titulo = إضافة إلى مجموعة
+col-anadir-ninguna = ليست لديك مجموعات بعد. أنشئ واحدة في المكتب.
+col-anadir-plantilla = القالب: { $d1 }
+col-anadir-sin-plantilla = بدون قالب
+col-anadir-hecho = تمت الإضافة إلى «{ $d1 }»
+col-anadir-error = تعذّرت الإضافة
+col-convertir = تحويل إلى مجموعة
+col-convertir-copia = يُنسخ إلى مجموعة جديدة؛ ويبقى الأصل كما هو
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = إنشاء صفوف بالذكاء الاصطناعي
+col-ia-rellenar = التعبئة بالذكاء الاصطناعي
+col-ia-titulo-rellenar = تعبئة الخصائص بالذكاء الاصطناعي
+col-ia-con = { $d1 } · عبر { $d2 }
+col-ia-servidor = خادم PinDesk
+col-ia-comprobando = جارٍ التحقق من الاتصال…
+col-ia-sin-conexion = لا يوجد اتصال
+col-ia-sin-conexion-expl = يحتاج الذكاء الاصطناعي إلى الإنترنت (DeepSeek أو Claude أو خادم PinDesk). اتصل وحاول مرة أخرى؛ وفي الأثناء يمكنك إنشاء الصفوف يدويًا.
+col-ia-sin-clave = مفتاح الذكاء الاصطناعي مفقود
+col-ia-sin-clave-expl = الصق مفتاح { $d1 } في الإعدادات › المساعد، أو سجّل الدخول إلى PinDesk، لاستخدام الذكاء الاصطناعي.
+col-ia-solo-lectura-expl = هذه المجموعة للقراءة فقط: لا يمكن للذكاء الاصطناعي الكتابة فيها.
+col-ia-origen-pregunta = من أين آخذ البيانات؟
+col-ia-foto = صورة
+col-ia-foto-sub = التقط صورة أو اختر صورة
+col-ia-hacer-foto = التقاط صورة
+col-ia-elegir-imagen = اختيار صورة
+col-ia-pdf = PDF
+col-ia-pdf-sub = محضر أو جدول كميات أو قائمة
+col-ia-texto = نص أو محادثة
+col-ia-texto-sub = الصق نصًا أو استخدم رسائل محادثة
+col-ia-pegar = الصق النص هنا: محضر، قائمة مخططات، جدول كميات…
+col-ia-elegir-chat = استخدام رسائل محادثة
+col-ia-mensajes-de = رسائل «{ $d1 }»
+col-ia-quitar-origen = إزالة
+col-ia-nada-sin-confirmar = لا يُحفظ شيء حتى تراجع وتؤكد.
+col-ia-rellenar-info = تُعبّأ الخصائص الفارغة فقط. يمكنك إضافة مستند لمنح الذكاء الاصطناعي بيانات أكثر.
+col-ia-proponer = اقتراح صفوف
+col-ia-proponer-valores = اقتراح قيم
+col-ia-leyendo = جارٍ قراءة «{ $d1 }» عبر { $d2 }…
+col-ia-cancelar = إلغاء
+col-ia-revisar = راجع قبل الإنشاء
+col-ia-revisar-rellenar = راجع قبل التعبئة
+col-ia-se-enlazara = سيُربط بكل صف كمصدر
+col-ia-descartar = تجاهل
+col-ia-recuperar = استعادة
+col-ia-descartada = تم تجاهله
+col-ia-fila-n = الصف { $d1 } من { $d2 }
+col-ia-arreglado = صُحّح من «{ $d1 }»
+col-ia-no-vale = «{ $d1 }» غير صالح: { $d2 }
+col-ia-motivo-opcion = ليس من الخيارات
+col-ia-motivo-numero = ليس رقمًا
+col-ia-motivo-largo = طويل جدًا
+col-ia-motivo-formato = تنسيق غير مناسب لهذا النوع
+col-ia-vacio-tocar = فارغ · المس للكتابة
+col-ia-aceptar = موافق
+col-ia-quitar-valor = مسح القيمة
+col-ia-aviso-reparada = احتوت الإجابة على أخطاء تنسيق وتم إصلاحها: راجع القيم.
+col-ia-aviso-cortada = وصلت الإجابة مقطوعة: قد تنقص بعض الصفوف في النهاية.
+col-ia-fallo-servicio = لم تستجب خدمة الذكاء الاصطناعي كما يجب. حاول مرة أخرى بعد قليل.
+col-ia-fallo-ilegible = تعذّرت قراءة إجابة الذكاء الاصطناعي. حاول مرة أخرى.
+col-ia-fallo-sin-filas = لم يجد الذكاء الاصطناعي ما يناسب هذه المجموعة.
+col-ia-fallo-origen = لا تستطيع هذه الخدمة قراءة هذا الملف. جرّب ملفًا آخر أو الصق النص.
+col-ia-fallo-nada = لا توجد خصائص فارغة لتعبئتها.
+col-ia-pie = أُنشئ بالذكاء الاصطناعي من { $d1 }
+col-ia-pie-rellenada = عُبّئ بالذكاء الاصطناعي من { $d1 }
+col-ia-incluida = مضمّن
+col-ia-editar = تعديل
+col-ia-cerrar = إغلاق
+col-ia-n-propuestas = { $n ->
+    [zero] الصفوف المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [one] الصفوف المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [two] الصفوف المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [few] الصفوف المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [many] الصفوف المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+   *[other] الصفوف المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+}
+col-ia-n-valores-propuestos = { $n ->
+    [zero] القيم المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [one] القيم المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [two] القيم المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [few] القيم المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+    [many] القيم المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+   *[other] القيم المقترحة: { $n } · لا يُحفظ شيء دون تأكيد
+}
+col-ia-crear-n = { $n ->
+    [zero] إنشاء الصفوف: { $n }
+    [one] إنشاء الصفوف: { $n }
+    [two] إنشاء الصفوف: { $n }
+    [few] إنشاء الصفوف: { $n }
+    [many] إنشاء الصفوف: { $n }
+   *[other] إنشاء الصفوف: { $n }
+}
+col-ia-rellenar-n = { $n ->
+    [zero] تعبئة القيم: { $n }
+    [one] تعبئة القيم: { $n }
+    [two] تعبئة القيم: { $n }
+    [few] تعبئة القيم: { $n }
+    [many] تعبئة القيم: { $n }
+   *[other] تعبئة القيم: { $n }
+}
+col-ia-n-arreglados = { $n ->
+    [zero] المصحّح: { $n }
+    [one] المصحّح: { $n }
+    [two] المصحّح: { $n }
+    [few] المصحّح: { $n }
+    [many] المصحّح: { $n }
+   *[other] المصحّح: { $n }
+}
+col-ia-n-no-valen = { $n ->
+    [zero] غير الصالح: { $n }
+    [one] غير الصالح: { $n }
+    [two] غير الصالح: { $n }
+    [few] غير الصالح: { $n }
+    [many] غير الصالح: { $n }
+   *[other] غير الصالح: { $n }
+}
+col-ia-aviso-ignoradas = { $n ->
+    [zero] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+    [one] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+    [two] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+    [few] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+    [many] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+   *[other] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+}
+col-ia-aviso-no-validas = { $n ->
+    [zero] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
+    [one] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
+    [two] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
+    [few] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
+    [many] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
+   *[other] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
+}
+col-ia-aviso-recortadas = { $n ->
+    [zero] الصفوف المقتطعة (الحد 200): { $n }.
+    [one] الصفوف المقتطعة (الحد 200): { $n }.
+    [two] الصفوف المقتطعة (الحد 200): { $n }.
+    [few] الصفوف المقتطعة (الحد 200): { $n }.
+    [many] الصفوف المقتطعة (الحد 200): { $n }.
+   *[other] الصفوف المقتطعة (الحد 200): { $n }.
+}
+col-ia-aviso-fuera = { $n ->
+    [zero] القيم غير المطلوبة المتجاهلة: { $n } (لا يُستبدل ما له قيمة).
+    [one] القيم غير المطلوبة المتجاهلة: { $n } (لا يُستبدل ما له قيمة).
+    [two] القيم غير المطلوبة المتجاهلة: { $n } (لا يُستبدل ما له قيمة).
+    [few] القيم غير المطلوبة المتجاهلة: { $n } (لا يُستبدل ما له قيمة).
+    [many] القيم غير المطلوبة المتجاهلة: { $n } (لا يُستبدل ما له قيمة).
+   *[other] القيم غير المطلوبة المتجاهلة: { $n } (لا يُستبدل ما له قيمة).
+}
+col-ia-hecho-creadas = { $n ->
+    [zero] الصفوف المنشأة بالذكاء الاصطناعي: { $n }
+    [one] الصفوف المنشأة بالذكاء الاصطناعي: { $n }
+    [two] الصفوف المنشأة بالذكاء الاصطناعي: { $n }
+    [few] الصفوف المنشأة بالذكاء الاصطناعي: { $n }
+    [many] الصفوف المنشأة بالذكاء الاصطناعي: { $n }
+   *[other] الصفوف المنشأة بالذكاء الاصطناعي: { $n }
+}
+col-ia-hecho-rellenadas = { $n ->
+    [zero] الصفوف المعبأة بالذكاء الاصطناعي: { $n }
+    [one] الصفوف المعبأة بالذكاء الاصطناعي: { $n }
+    [two] الصفوف المعبأة بالذكاء الاصطناعي: { $n }
+    [few] الصفوف المعبأة بالذكاء الاصطناعي: { $n }
+    [many] الصفوف المعبأة بالذكاء الاصطناعي: { $n }
+   *[other] الصفوف المعبأة بالذكاء الاصطناعي: { $n }
+}
+col-ia-rellenar-filas = { $n ->
+    [zero] الصفوف المختارة: { $n }
+    [one] الصفوف المختارة: { $n }
+    [two] الصفوف المختارة: { $n }
+    [few] الصفوف المختارة: { $n }
+    [many] الصفوف المختارة: { $n }
+   *[other] الصفوف المختارة: { $n }
+}

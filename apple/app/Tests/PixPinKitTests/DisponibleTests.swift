@@ -24,8 +24,10 @@ final class DisponibleTests: XCTestCase {
         }
         let textos = textosDeFunciones(locale: "es-ES")
         let v = EntradaDeFunciones.visibles(textos)
-        XCTAssertEqual(v.count, textos.mosaicos.count)
-        XCTAssertEqual(rejillaDeFuncionesCon(ancho: 390, alto: 700, cuantos: UInt32(v.count)),
+        // Las del nucleo y, al final, Mesa.
+        XCTAssertEqual(v.count, textos.mosaicos.count + 1)
+        XCTAssertEqual(v.last?.accion, .mesa)
+        XCTAssertEqual(rejillaDeFuncionesCon(ancho: 390, alto: 700, cuantos: UInt32(textos.mosaicos.count)),
                        rejillaDeFunciones(ancho: 390, alto: 700))
     }
 

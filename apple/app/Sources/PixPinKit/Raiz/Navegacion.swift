@@ -24,7 +24,7 @@ import SwiftUI
 /// Aparatos (sincronizar) y Ajustes. Buscar y Asistente ya no tienen
 /// pantalla propia (`reconducida`): la lupa y un chat de la lista.
 public enum Seccion: String, CaseIterable, Identifiable, Sendable {
-    case proyectos, galeria, timeline, tareas, lecciones, buscar, asistente, aparatos, ajustes
+    case proyectos, galeria, timeline, tareas, lecciones, mesa, buscar, asistente, aparatos, ajustes
 
     public var id: String { rawValue }
 
@@ -35,6 +35,7 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
         case .timeline: "Timeline"
         case .tareas: "Tareas"
         case .lecciones: "Lecciones"
+        case .mesa: "Mesa"
         case .buscar: "Buscar"
         case .asistente: "Asistente"
         case .aparatos: "Aparatos"
@@ -49,6 +50,7 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
         case .timeline: "clock.arrow.circlepath"
         case .tareas: "checklist"
         case .lecciones: "graduationcap"
+        case .mesa: "tablecells"
         case .buscar: "magnifyingglass"
         case .asistente: "sparkles"
         case .aparatos: "laptopcomputer.and.ipad"
@@ -64,7 +66,7 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
     /// - «chat»: el primer chat de la lista abierto;
     /// - «buscar-abierto» (o «buscar»): la lista con la lupa abierta;
     /// - «funciones»: la rejilla de Funciones;
-    /// - «tareas», «galeria», «timeline», «lecciones»: empujadas desde
+    /// - «tareas», «galeria», «timeline», «lecciones», «mesa»: empujadas desde
     ///   Funciones (con Funciones debajo);
     /// - «asistente»: su chat (el Asistente es un chat de la lista);
     /// - «aparatos», «ajustes»;
@@ -88,7 +90,7 @@ public enum Seccion: String, CaseIterable, Identifiable, Sendable {
     /// Las que se abren **empujadas** encima de la pantalla principal (en el
     /// iPhone con su «‹» para volver; en el iPad, en la columna de la
     /// derecha): las de la rejilla de Funciones.
-    var seEmpuja: Bool { self == .galeria || self == .timeline || self == .tareas || self == .lecciones }
+    var seEmpuja: Bool { self == .galeria || self == .timeline || self == .tareas || self == .lecciones || self == .mesa }
 
     /// Las que traen su propia `NavigationStack` (Ajustes y Aparatos): no se
     /// meten dentro de otra. En el iPhone salen en una hoja; en el iPad, en

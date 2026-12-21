@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::consultas::{Consulta, MotorDeConsultas, MotorDeConsultasSencillo, ResultadoConsulta};
+use crate::consultas::{Consulta, MotorDeConsultas, MotorDeConsultasColumnar, ResultadoConsulta};
 use crate::conversion::{self, ContextoDeConversion, ConversionDeColumna};
 use crate::formateador::Formateador;
 use crate::formulas::{Ahora, Contexto};
@@ -83,6 +83,7 @@ impl EstadoDeBase {
     pub const ETIQUETA_LOTE: &'static str = "lote";
     pub const ETIQUETA_CONVERTIR: &'static str = "convertir";
     pub const ETIQUETA_PROPIEDAD: &'static str = "propiedad";
+    pub const ETIQUETA_MOVER: &'static str = "mover";
     pub const DEMASIADAS_OPCIONES: &'static str = "opciones";
 
     /// Un estado sin cargar (llama a [`EstadoDeBase::recargar`]).
@@ -91,7 +92,7 @@ impl EstadoDeBase {
             filas: InstantaneaFilas::vacia(id.clone()),
             id,
             repo,
-            motor: Box::new(MotorDeConsultasSencillo::default()),
+            motor: Box::new(MotorDeConsultasColumnar::default()),
             ahora,
             yo: BTreeSet::new(),
             formateador: Formateador::default(),
@@ -667,6 +668,87 @@ impl EstadoDeBase {
         self.aplicar(op).is_some()
     }
 
+    /// **Mover una fila** (PT6b/PT6d): varios valores de una fila y sus
+    /// registros `vm` como **un solo paso** de deshacer
+    /// (`AccionesDeVista.moverFila`). Nada que escribir = no hace nada.
+    pub fn mover_fila(
+        &mut self,
+        fila: &IdFila,
+        valores: &BTreeMap<IdProp, Option<Valor>>,
+        ordenes: &[(IdFila, Option<Orden>)],
+    ) -> bool {
+        let Some(v) = self.vista().map(|v| v.id.clone()) else {
+            return false;
+        };
+        let mut ops: Vec<Operacion> = valores
+            .iter()
+            .map(|(p, x)| Operacion::PonerValor {
+                base: self.id.clone(),
+                fila: fila.clone(),
+                prop: p.clone(),
+                v: x.clone(),
+            })
+            .collect();
+        ops.extend(ordenes.iter().map(|(f, o)| Operacion::EditarEsquema {
+            base: self.id.clone(),
+            cambio: CambioEsquema::OrdenManual(v.clone(), f.clone(), o.clone()),
+        }));
+        if ops.is_empty() {
+            return false;
+        }
+        let op = if ops.len() == 1 {
+            ops.pop().expect("una")
+        } else {
+            Operacion::Lote {
+                base: self.id.clone(),
+                ops,
+                etiqueta: Self::ETIQUETA_MOVER.into(),
+            }
+        };
+        self.aplicar(op).is_some()
+    }
+
+    /// Varios valores de otras filas (y de esta) como un solo paso: mover
+    /// una barra del cronograma y empujar las que dependen de ella (PT6d).
+    pub fn poner_valores(&mut self, cambios: &[(IdFila, IdProp, Option<Valor>)]) -> bool {
+        let mut ops: Vec<Operacion> = cambios
+            .iter()
+            .map(|(f, p, v)| Operacion::PonerValor {
+                base: self.id.clone(),
+                fila: f.clone(),
+                prop: p.clone(),
+                v: v.clone(),
+            })
+            .collect();
+        if ops.is_empty() {
+            return false;
+        }
+        let op = if ops.len() == 1 {
+            ops.pop().expect("una")
+        } else {
+            Operacion::Lote {
+                base: self.id.clone(),
+                ops,
+                etiqueta: Self::ETIQUETA_MOVER.into(),
+            }
+        };
+        self.aplicar(op).is_some()
+    }
+
+    /// **Cambiar bloques del cuerpo de una fila** (PT7): un paso de
+    /// deshacer. Nada que cambiar = nada.
+    pub fn editar_bloques(&mut self, fila: &IdFila, cambios: Vec<CambioBloque>) -> bool {
+        if cambios.is_empty() {
+            return false;
+        }
+        let op = Operacion::EditarBloques {
+            base: self.id.clone(),
+            fila: fila.clone(),
+            cambios,
+        };
+        self.aplicar(op).is_some()
+    }
+
     // ─────────────────────────────── Propiedades (maqueta 04) ───────────────────────────────
 
     fn contexto_de_conversion(&self) -> ContextoDeConversion<'static> {
@@ -674,6 +756,46 @@ impl EstadoDeBase {
         let mut c = ContextoDeConversion::nuevo(self.id.clone(), a.fecha, &a.zona);
         c.formateador = self.formateador.clone();
         c
+    }
+
+    /// **El texto que se edita** de un valor de `prop` (el editor de celda
+    /// de una linea, PT6a): el de [`conversion::texto`].
+    pub fn texto_para_editar(&self, prop: &Propiedad, v: Option<&Valor>) -> String {
+        match v {
+            Some(v) => conversion::texto(prop, v, &self.contexto_de_conversion()),
+            None => String::new(),
+        }
+    }
+
+    /// **Lo escrito, convertido al tipo de `prop`** (el editor de una linea y
+    /// pegar con Ctrl+V, D8 de PT6a): `Some(None)` = vaciar; `None` = no vale.
+    pub fn valor_de_texto(&self, prop: &Propiedad, texto: &str) -> Option<Option<Valor>> {
+        let t = texto.trim();
+        if t.is_empty() {
+            return Some(None);
+        }
+        if prop.tipo.es_de_solo_lectura() {
+            return None;
+        }
+        let de = Propiedad::nueva(
+            prop.id.clone(),
+            &prop.nombre,
+            TipoProp::Texto,
+            ConfigProp::texto(),
+            prop.orden.clone(),
+        );
+        let r = conversion::convertir(
+            Some(&Valor::texto(t)),
+            &de,
+            prop.tipo,
+            &prop.config,
+            &self.contexto_de_conversion(),
+        );
+        match r.estado {
+            conversion::EstadoConversion::Convertido => Some(r.valor),
+            conversion::EstadoConversion::Vacio => Some(None),
+            conversion::EstadoConversion::SinConvertir => None,
+        }
     }
 
     /// **El aviso de conversion, antes de cambiar** (§3.1): cuantos valores
@@ -692,7 +814,6 @@ impl EstadoDeBase {
         let valores: Vec<(IdFila, Option<Valor>)> = self
             .filas
             .filas()
-            .iter()
             .map(|f| (f.id.clone(), f.valores.get(prop).cloned()))
             .collect();
         let ctx = self.contexto_de_conversion();
@@ -757,7 +878,7 @@ impl EstadoDeBase {
                 let mut actual = original.clone();
                 if original.tipo != editada.tipo {
                     let ctx = self.contexto_de_conversion();
-                    let filas = self.filas.filas().to_vec();
+                    let filas: Vec<Fila> = self.filas.filas().cloned().collect();
                     let Some((col, lote)) = conversion::plan_cambio_de_tipo(
                         &b,
                         &filas,

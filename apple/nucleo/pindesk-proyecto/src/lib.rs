@@ -44,6 +44,7 @@ pub mod chats_archivados;
 pub mod clase;
 pub mod clase_exportar;
 pub mod codigos;
+pub mod colecciones;
 pub mod comentarios_de_notas;
 pub mod contenedores;
 pub mod cuaderno;

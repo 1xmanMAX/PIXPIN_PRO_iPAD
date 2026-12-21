@@ -42,6 +42,10 @@ pindesk-artefactos = { path = "../pindesk-artefactos" }
 # Las cuentas exactas (`calcular`, 8-nov-2026): el motor de algebra de
 # Calculator PROMAX, para que el modelo no calcule de cabeza. Sin dependencias.
 pindesk-calculadora = { path = "../pindesk-calculadora" }
+# La IA de Colecciones (PT10, `filas_de_coleccion`): el trait del servicio
+# y la vista previa son de pindesk-bases (sin dependencias); aqui solo se
+# enchufa a los motores del asistente.
+pindesk-bases = { path = "../pindesk-bases" }
 
 # Las piezas que el lienzo ya sabe hacer (grafica de funciones, ecuacion
 # compuesta, instrumento, tabla dibujada, biblioteca de figuras) se piden a

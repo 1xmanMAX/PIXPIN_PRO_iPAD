@@ -138,6 +138,7 @@ struct ContenidoSeccion: View {
         case .timeline: VistaTimeline(almacen: almacen)
         case .tareas: VistaTareas(almacen: almacen)
         case .lecciones: VistaLeccionesIPad(almacen: almacen)
+        case .mesa: VistaMesaIPad(almacen: almacen)
         case .buscar: VistaBuscar(almacen: almacen)
         case .asistente: VistaAsistenteIPad(almacen: almacen)
         case .aparatos: VistaSincroIPad(almacen: almacen, sincro: sincro)

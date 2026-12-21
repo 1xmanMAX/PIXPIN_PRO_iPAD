@@ -56,7 +56,7 @@ impl Nucleo {
         let prefijo = t.t("panel-lateral-reunion-prefijo");
         let mut chats = Vec::new();
         let mut carpetas = Vec::new();
-        for f in indice.ordenadas() {
+        for f in indice.visibles() {
             if crate::chats::validar_chat(&f.id).is_err() {
                 continue;
             }

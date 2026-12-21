@@ -10,8 +10,8 @@
 // - `BarrasALaVista`: cuando se ven las barras (la cuenta de Android,
 //   `RielALaVista`): se esconden al mover el contenido y un toque las trae.
 //
-// Solo en compacto (el iPhone, o el iPad estrecho): en el iPad los visores
-// siguen con su barra de arriba de siempre.
+// El riel va tambien en el iPad (los tres de siempre, `TresDelRiel`); la
+// pastilla de abajo, solo en compacto (el iPhone, o el iPad estrecho).
 
 import SwiftUI
 
@@ -33,13 +33,12 @@ struct RielCompacto<Contenido: View>: View {
     var body: some View {
         VStack(spacing: 2) { contenido() }
             .padding(3)
-            .cristal(RoundedRectangle(cornerRadius: 14))
+            .cristal(RoundedRectangle(cornerRadius: 23))
             .fixedSize()
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .animation(.easeInOut(duration: 0.2), value: visible)
-            .padding(.trailing, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .rielCentrado(margen: 60, derecha: 8)
     }
 }
 

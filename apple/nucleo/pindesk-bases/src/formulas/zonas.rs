@@ -166,6 +166,7 @@ const TABLA: &[(&str, i64, Regla)] = &[
     ("Australia/Sydney", 600, Regla::Ninguna),
     ("Australia/Melbourne", 600, Regla::Ninguna),
     ("Pacific/Auckland", 720, Regla::Ninguna),
+    ("Pacific/Kiritimati", 840, Regla::Ninguna),
 ];
 
 /// `+h`, `+hh`, `+hh:mm`, `+hhmm`, `+hh:mm:ss`: segundos (con signo).

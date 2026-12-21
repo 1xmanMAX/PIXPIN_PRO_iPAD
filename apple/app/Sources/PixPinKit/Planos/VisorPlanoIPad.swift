@@ -1708,9 +1708,9 @@ struct LienzoMetalPlano: UIViewRepresentable {
 }
 
 /// **El visor de un plano** (DWG, DXF...) a pantalla completa: la barra
-/// comun arriba (mover, medir, marcos, anotar, ver entero, buscar, capas y
-/// el menu: imprimir, exportar, marcador, letras, 3D), el plano en Metal y
-/// las capas en un panel flotante.
+/// comun arriba (mover, medir, ver entero, buscar, capas y el menu:
+/// imprimir, exportar, letras, 3D), el riel a la derecha (marcador, anotar
+/// y marcos), el plano en Metal y las capas en un panel flotante.
 public struct VisorPlanoIPad: View {
     let url: URL
     let titulo: String
@@ -1760,7 +1760,10 @@ public struct VisorPlanoIPad: View {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
-            if clase == .compact && visor.datos != nil { mandosCompactos }
+            if visor.datos != nil {
+                riel
+                if clase == .compact { mandosCompactos }
+            }
             if visor.verCapas && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: min(420, 60 + CGFloat(visor.capas.count) * 44)) { panelCapas }
             }
@@ -1883,27 +1886,28 @@ public struct VisorPlanoIPad: View {
         Binding(get: { clase == .compact && visor.verCapas }, set: { visor.verCapas = $0 })
     }
 
-    /// **El riel de la derecha y la pastilla de abajo** del iPhone (Android:
-    /// `RielDelVisor` y la de acotar). Anotando, las barras del lienzo van
-    /// abajo y el riel se queda con el lapiz puesto para salir.
-    @ViewBuilder private var mandosCompactos: some View {
+    /// **El riel de la derecha** (Android: `RielDelVisor`): los tres de
+    /// siempre. Anotando, se queda con el lapiz puesto para salir.
+    private var riel: some View {
         RielCompacto(visible: barrasVisibles) {
-            BotonRielIPad(simbolo: "bookmark", ayuda: "Marcador aquí") { visor.ponerMarcador() }
-            BotonRielIPad(simbolo: "pencil.tip", ayuda: visor.anotando ? "Dejar de anotar" : "Anotar",
-                          encendido: visor.anotando) { visor.alternarAnotar() }
-            BotonRielIPad(simbolo: "rectangle.dashed", ayuda: "Marcos para imprimir (mantener: imprimir)",
-                          encendido: visor.modo == .marco) {
-                visor.modo = visor.modo == .marco ? .mover : .marco
-            }
-            .contextMenu {
-                if !visor.anotado.marcos.isEmpty {
-                    Button { visor.imprimir(conMembrete: true) } label: {
-                        Label("Imprimir los marcos", systemImage: "rectangle.dashed")
+            TresDelRiel(
+                ayudaMarcador: "Marcador aquí",
+                anotando: visor.anotando, enmarcando: visor.modo == .marco,
+                marcar: { visor.ponerMarcador() },
+                anotar: { visor.alternarAnotar() },
+                enmarcar: { visor.modo = visor.modo == .marco ? .mover : .marco },
+                menuMarcador: {},
+                // Mantener: imprimir.
+                menuMarco: {
+                    if !visor.anotado.marcos.isEmpty {
+                        Button { visor.imprimir(conMembrete: true) } label: {
+                            Label("Imprimir los marcos", systemImage: "rectangle.dashed")
+                        }
                     }
-                }
-                Button { visor.imprimir(conMembrete: false) } label: { Label("Imprimir todo", systemImage: "printer") }
-            }
-            if !visor.anotando {
+                    Button { visor.imprimir(conMembrete: false) } label: { Label("Imprimir todo", systemImage: "printer") }
+                })
+            // En el iPad los marcadores van abajo (`abajo`).
+            if !visor.anotando, clase == .compact {
                 MarcasDeVistaRiel(marcadores: visor.marcadores,
                                   ir: { i in if i < visor.marcadores.lista.count { visor.ir(a: visor.marcadores.lista[i]) } },
                                   quitar: { i in
@@ -1911,6 +1915,24 @@ public struct VisorPlanoIPad: View {
                                   })
             }
         }
+        .background { atajosDelRiel }
+    }
+
+    /// Las teclas de los tres: ⌘M, A e I.
+    private var atajosDelRiel: some View {
+        Group {
+            Button("") { visor.ponerMarcador() }.keyboardShortcut("m", modifiers: .command)
+            Button("") { visor.alternarAnotar() }.keyboardShortcut(tecla("a"))
+            Button("") { visor.modo = visor.modo == .marco ? .mover : .marco }.keyboardShortcut(tecla("i"))
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// **La pastilla de abajo** del iPhone (Android: la de acotar). Anotando,
+    /// las barras del lienzo van abajo.
+    @ViewBuilder private var mandosCompactos: some View {
         if visor.modo == .medir {
             pastillaAcotar
         } else if visor.modo == .marco {
@@ -1986,14 +2008,6 @@ public struct VisorPlanoIPad: View {
                 .foregroundStyle(visor.modo == .medir ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut(tecla("m"))
                 .help("Medir (M)")
-            Button { visor.modo = visor.modo == .marco ? .mover : .marco } label: { Image(systemName: "rectangle.dashed") }
-                .foregroundStyle(visor.modo == .marco ? Paleta.v2.acento : Color.primary)
-                .keyboardShortcut(tecla("i"))
-                .help("Marcos para imprimir (I)")
-            Button { visor.alternarAnotar() } label: { Image(systemName: "pencil.tip.crop.circle") }
-                .foregroundStyle(visor.anotando ? Paleta.v2.acento : Color.primary)
-                .keyboardShortcut(tecla("a"))
-                .help(visor.anotando ? "Terminar de anotar" : "Anotar (A)")
     }
 
     /// Ver entero, buscar, letras y capas.
@@ -2020,7 +2034,7 @@ public struct VisorPlanoIPad: View {
                 .help("Capas")
     }
 
-    /// El menu: imprimir, exportar, marcador, 3D y borrar.
+    /// El menu: imprimir, exportar, 3D y borrar.
     private var menuMas: some View {
             Menu {
                 opcionesMas
@@ -2046,8 +2060,6 @@ public struct VisorPlanoIPad: View {
                 Button { visor.exportar(.pdf) } label: { Label("Exportar en PDF", systemImage: "doc.richtext") }
                     .keyboardShortcut("e", modifiers: .command)
                 Divider()
-                Button { visor.ponerMarcador() } label: { Label("Marcador aquí", systemImage: "bookmark") }
-                    .keyboardShortcut("m", modifiers: .command)
                 Button { nav.abrir(.modelo3d(url: url, titulo: titulo)) } label: {
                     Label("Ver en 3D", systemImage: "cube")
                 }
@@ -2330,7 +2342,8 @@ struct PanelFlotantePlano<Contenido: View>: View {
             .frame(height: alto)
             .cristal(RoundedRectangle(cornerRadius: 12))
             .padding(.top, 64 + AltoBarraVisor.extra(clase))
-            .padding(.trailing, 14)
+            // A la izquierda del riel.
+            .padding(.trailing, 64)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
 }

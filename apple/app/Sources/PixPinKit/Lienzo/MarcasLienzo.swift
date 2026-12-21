@@ -80,6 +80,11 @@ extension ModeloEditorLienzo {
         elegir("marco")
     }
 
+    /// **El lapiz del riel**: lo coge y, pulsado otra vez, lo suelta.
+    func alternarLapiz() {
+        elegir(herramienta == "lapiz" ? "seleccion" : "lapiz")
+    }
+
     /// Va al marcador `i` del riel (desde 0), si lo hay.
     func irAMarca(_ i: Int) {
         guard marcas.indices.contains(i) else { return }
@@ -87,48 +92,25 @@ extension ModeloEditorLienzo {
     }
 }
 
-/// **El riel de los marcadores**, a la derecha: arriba el boton de poner
-/// uno (con su tira de emoticonos) y debajo un punto por marcador.
+/// **El riel del lienzo**, a la derecha: los tres de siempre (el marcador,
+/// con su tira de emoticonos, el lapiz y el marco) y debajo un punto por
+/// marcador.
 struct RielMarcasLienzo: View {
     @ObservedObject var modelo: ModeloEditorLienzo
     @State private var eligiendo = false
 
     var body: some View {
         let tema = TemaBarraLienzo.de(modelo)
-        VStack(spacing: 6) {
-            Button {
-                if modelo.poniendoMarca != nil { modelo.poniendoMarca = nil } else { eligiendo = true }
-            } label: {
-                Image(systemName: modelo.poniendoMarca != nil ? "bookmark.slash" : "bookmark")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(tema.icono)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(modelo.poniendoMarca != nil ? "Dejar de poner el marcador" : "Marcador (⌘M)")
-            .keyboardShortcut("m", modifiers: .command)
-            .popover(isPresented: $eligiendo) {
-                TiraEmojisLienzo(emojis: modelo.marcasDelLienzo?.emojis() ?? emojisDeMarcas()) { emoji in
-                    eligiendo = false
-                    modelo.poniendoMarca = emoji
-                }
-                // En el iPhone, tambien de globo (una tira corta: una hoja sobra).
-                .presentationCompactAdaptation(.popover)
-            }
-            // El marco (Windows 22-oct y el Mac: salio de la barra al riel,
-            // `DestinoRiel::Imprimir`): lo coge y, otra vez, vuelve a la de antes.
-            Button { modelo.alternarMarco() } label: {
-                Image(systemName: "rectangle.dashed")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(modelo.herramienta == "marco" ? tema.activoIcono : tema.icono)
-                    .frame(width: 36, height: 36)
-                    .background(modelo.herramienta == "marco" ? tema.activoFondo : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 8))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Marcos para imprimir (C)")
+        VStack(spacing: 2) {
+            TresDelRiel(
+                segunCatalogo: false,
+                ayudaMarcador: modelo.poniendoMarca != nil ? "Dejar de poner el marcador" : "Marcador (⌘M)",
+                marcando: modelo.poniendoMarca != nil,
+                anotando: modelo.herramienta == "lapiz", enmarcando: modelo.herramienta == "marco",
+                marcar: { alternarMarcador() },
+                anotar: { modelo.alternarLapiz() },
+                enmarcar: { modelo.alternarMarco() },
+                menuMarcador: {}, menuMarco: {})
             if let e = modelo.poniendoMarca {
                 Text(e).font(.system(size: 16))
                     .help("Pulsa en el lienzo donde va la marca")
@@ -152,14 +134,29 @@ struct RielMarcasLienzo: View {
                 }
             }
         }
-        .padding(4)
-        .modifier(IslaLienzo(tema: tema))
+        .padding(3)
+        .cristal(RoundedRectangle(cornerRadius: 23))
+        .environment(\.colorScheme, tema.esOscuro ? .dark : .light)
+        .fixedSize()
         .background(atajos)
+        .popover(isPresented: $eligiendo, attachmentAnchor: .rect(.bounds), arrowEdge: .trailing) {
+            TiraEmojisLienzo(emojis: modelo.marcasDelLienzo?.emojis() ?? emojisDeMarcas()) { emoji in
+                eligiendo = false
+                modelo.poniendoMarca = emoji
+            }
+            // En el iPhone, tambien de globo (una tira corta: una hoja sobra).
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private func alternarMarcador() {
+        if modelo.poniendoMarca != nil { modelo.poniendoMarca = nil } else { eligiendo = true }
     }
 
     /// ⌘1…⌘9: los nueve primeros; ⌘⇧1…9 les guarda la vista de ahora.
     private var atajos: some View {
         ZStack {
+            Button("") { alternarMarcador() }.keyboardShortcut("m", modifiers: .command)
             ForEach(1 ... 9, id: \.self) { n in
                 Button("") { modelo.irAMarca(n - 1) }
                     .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command)

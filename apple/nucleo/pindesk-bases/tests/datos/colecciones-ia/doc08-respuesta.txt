@@ -1,0 +1,8 @@
+{"filas":[
+{"tit001":"A-301 Planta de cubiertas","dis001":"Arquitectura","est001":"Emitido","hoj001":1,"ent001":"2026-12-03","res001":"Marcos Tejada"},
+{"tit001":"A-302 Secciones generales","dis001":"Arquitectura","est001":"En revisión","hoj001":2,"ent001":"2026-12-10","res001":"Marcos Tejada"},
+{"tit001":"E-201 Cimentación y saneamiento","dis001":"Estructura","est001":"Emitido","hoj001":3,"ent001":"2026-12-01","res001":"Lucía Romero"},
+{"tit001":"E-202 Estructura de cubierta","dis001":"Estructura","est001":"Borrador","hoj001":2,"ent001":"2026-12-18","res001":"Lucía Romero"},
+{"tit001":"I-401 Esquema unifilar","dis001":"Instalaciones","est001":"En revisión","hoj001":1,"ent001":"2026-12-12","res001":"Irene Paredes"},
+{"tit001":"I-402 Fontanería y ACS","dis001":"Instalaciones","est001":"Borrador","hoj001":2,"res001":"Irene Paredes"}
+]}

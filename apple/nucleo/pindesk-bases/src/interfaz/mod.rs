@@ -5,7 +5,15 @@
 //! propiedad ([`vistas`]). El pintado vive en la aplicacion.
 
 pub mod arbol_de_filtro;
+pub mod calendario;
+pub mod colocar;
+pub mod cronograma;
+pub mod cuerpo;
 pub mod estado;
+pub mod grupos;
+pub mod nucleo;
+pub mod tabla;
+pub mod valores;
 pub mod vistas;
 
 pub use estado::{Accion, EstadoDeBase, Hecho, RepoCompartido};

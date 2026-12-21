@@ -1,0 +1,533 @@
+// **Mesa** en el iPad y el iPhone (Windows e2cdd250 y 657a2164, Android PT5,
+// Mac 1caa7852): las colecciones. En ancho, la lista a la izquierda y la
+// coleccion elegida a la derecha; en estrecho (iPhone, Split View), primero
+// la lista y, al tocar una, su pantalla con el «‹» de siempre.
+//
+// La logica es la del nucleo (`mesa_mac.rs`): se guarda en el almacen de la
+// raiz de datos, un chat de coleccion por coleccion (`Nucleo.mesa()`). Lo
+// poco frecuente (ordenar, agrupar, propiedades, filtro, rehacer) va en el
+// unico menu «Ver», para no llenar la barra.
+
+import PixPinCore
+import SwiftUI
+import UIKit
+
+@MainActor
+final class ModeloMesa: ObservableObject {
+    let mesa: MesaMac
+    @Published var buscarColeccion = ""
+    @Published var buscarFila = "" { didSet { cargarTabla() } }
+    @Published private(set) var colecciones: [ColeccionMac] = []
+    @Published private(set) var elegida: String?
+    @Published private(set) var tabla: TablaMac?
+
+    init(mesa: MesaMac) {
+        self.mesa = mesa
+        colecciones = mesa.colecciones()
+    }
+
+    /// Las que dicen el buscador de la lista (sin tildes ni mayusculas).
+    var vistas: [ColeccionMac] {
+        let q = buscarColeccion.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return colecciones }
+        return colecciones.filter { $0.nombre.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    func elegir(_ id: String?) {
+        elegida = id
+        buscarFila = ""
+    }
+
+    /// «Colección nueva» (Windows `crear_coleccion`): nombrada y abierta.
+    func crearColeccion() {
+        let id = mesa.crearColeccion(nombre: Lengua.t("col-coleccion-nueva-nombre"),
+                                     titulo: Lengua.t("col-prop-nombre"),
+                                     vista: Lengua.t("col-vista-todos"))
+        buscarColeccion = ""
+        colecciones = mesa.colecciones()
+        elegir(id)
+    }
+
+    /// Lo llegado al sincronizar.
+    func releer() {
+        colecciones = mesa.colecciones()
+        cargarTabla()
+    }
+
+    private func cargarTabla() {
+        tabla = elegida.flatMap { mesa.tabla(id: $0, busqueda: buscarFila) }
+    }
+
+    /// Un cambio en la coleccion abierta: la tabla y el recuento de la lista.
+    private func cambiar(_ hacer: (String) -> Bool) {
+        guard let id = elegida else { return }
+        if !hacer(id) { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+        releer()
+    }
+
+    func nuevaFila(_ titulo: String) { cambiar { mesa.nuevaFila(id: $0, titulo: titulo) } }
+    func borrar(_ fila: String) { cambiar { mesa.borrarFilas(id: $0, filas: [fila]) } }
+    func ponerTitulo(_ fila: String, _ titulo: String) { cambiar { mesa.ponerTitulo(id: $0, fila: fila, titulo: titulo) } }
+    func ordenar(_ prop: String?, asc: Bool) { cambiar { mesa.ordenar(id: $0, prop: prop, asc: asc) } }
+    func agrupar(_ prop: String?) { cambiar { mesa.agrupar(id: $0, prop: prop) } }
+    func alternarVisible(_ prop: String) { cambiar { mesa.alternarVisible(id: $0, prop: prop) } }
+    func elegirVista(_ v: String) { cambiar { mesa.elegirVista(id: $0, vista: v) } }
+    func vistaNueva(_ nombre: String, tipo: String) { cambiar { mesa.vistaNueva(id: $0, nombre: nombre, tipo: tipo) } }
+    func renombrarVista(_ v: String, _ nombre: String) { cambiar { mesa.renombrarVista(id: $0, vista: v, nombre: nombre) } }
+    func ponerCalculo(_ prop: String, _ funcion: String) { cambiar { mesa.ponerCalculo(id: $0, prop: prop, funcion: funcion) } }
+    func deshacer() { cambiar { mesa.deshacer(id: $0) } }
+    func rehacer() { cambiar { mesa.rehacer(id: $0) } }
+    func ponerFiltro(todas: Bool, _ condiciones: [CondicionMac]) {
+        cambiar { mesa.ponerFiltro(id: $0, todas: todas, condiciones: condiciones) }
+    }
+}
+
+/// La seccion Mesa.
+struct VistaMesaIPad: View {
+    @StateObject private var m: ModeloMesa
+
+    init(almacen: Almacen) {
+        let nucleo = almacen.nucleo
+        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa()))
+    }
+
+    /// Desde este ancho, la lista y la coleccion a la vez.
+    static let anchoDeDos: CGFloat = 760
+
+    var body: some View {
+        GeometryReader { geo in
+            if geo.size.width >= Self.anchoDeDos {
+                HStack(spacing: 0) {
+                    ListaDeMesa(m: m)
+                        .environment(\.horizontalSizeClass, .compact)
+                        .frame(width: 290)
+                    Paleta.v2.linea.frame(width: 1)
+                    if let t = m.tabla {
+                        VistaColeccionIPad(t: t, m: m)
+                            .environment(\.volverDeLaPila, nil)
+                            .id(m.elegida)
+                    } else {
+                        Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-colecciones"))
+                            .foregroundStyle(Paleta.v2.gris)
+                            .multilineTextAlignment(.center)
+                            .padding(32)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .onAppear { if m.elegida == nil { m.elegir(m.colecciones.first?.id) } }
+            } else if let t = m.tabla {
+                VistaColeccionIPad(t: t, m: m)
+                    .environment(\.volverDeLaPila, { m.elegir(nil) })
+                    .id(m.elegida)
+            } else {
+                ListaDeMesa(m: m)
+            }
+        }
+        .ventanaConCabecera()
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in m.releer() }
+    }
+}
+
+/// Las colecciones, con su buscador y «Colección nueva».
+private struct ListaDeMesa: View {
+    @ObservedObject var m: ModeloMesa
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Cabecera(Lengua.t("col-mesa"),
+                     buscador: BuscadorCabecera($m.buscarColeccion, pista: Lengua.t("col-mesa-buscar"))) {
+                BotonCabecera(icono: "plus", ayuda: Lengua.t("col-coleccion-nueva")) { m.crearColeccion() }
+            }
+            if !m.mesa.guarda() {
+                Label(Lengua.t("col-win-aviso-prueba"), systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(Paleta.v2.gris)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            if m.vistas.isEmpty {
+                Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-mesa-nada"))
+                    .foregroundStyle(Paleta.v2.gris)
+                    .multilineTextAlignment(.center)
+                    .padding(32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(m.vistas, id: \.id) { c in
+                    Button { m.elegir(c.id) } label: {
+                        HStack(spacing: 10) {
+                            Text(c.icono ?? "🗂")
+                            Text(c.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text("\(c.filas)").foregroundStyle(Paleta.v2.gris).monospacedDigit()
+                        }
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(c.id == m.elegida ? Paleta.v2.acento.opacity(0.18) : Paleta.v2.tarjeta)
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .background(Paleta.v2.fondo)
+    }
+}
+
+/// **La pantalla de una coleccion**: la cabecera con el buscador, las
+/// pestanas de sus vistas, las filas, la caja de «Nueva fila» y los calculos.
+private struct VistaColeccionIPad: View {
+    let t: TablaMac
+    @ObservedObject var m: ModeloMesa
+    @State private var nueva = ""
+    @State private var editando: FilaMac?
+    @State private var titulo = ""
+    @State private var filtrando = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Cabecera(t.nombre, subtitulo: Int(t.total) == t.filas.count ? "\(t.total)" : "\(t.filas.count) / \(t.total)",
+                     buscador: BuscadorCabecera($m.buscarFila, pista: Lengua.t("col-buscar"))) {
+                BotonCabecera(icono: "arrow.uturn.backward", ayuda: Lengua.t("bandeja2-deshacer")) { m.deshacer() }
+                    .disabled(!t.puedeDeshacer)
+                    .keyboardShortcut("z", modifiers: .command)
+                menuVer
+            }
+            pestanas
+            filas
+            if !t.soloLectura { cajaNueva }
+            calculos
+        }
+        .background(Paleta.v2.fondo)
+        .sheet(isPresented: $filtrando) {
+            FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
+        }
+        .alert(Lengua.t("col-prop-nombre"), isPresented: Binding(get: { editando != nil }, set: { if !$0 { editando = nil } })) {
+            TextField(Lengua.t("col-fmt-sin-titulo"), text: $titulo)
+            Button(Lengua.t("col-win-cancelar"), role: .cancel) { editando = nil }
+            Button(Lengua.t("col-win-guardar")) {
+                if let f = editando { m.ponerTitulo(f.id, titulo) }
+                editando = nil
+            }
+        }
+    }
+
+    /// «Rehacer», sin el atajo de Windows que lleva detras el texto.
+    private var rehacer: String {
+        Lengua.t("col-win-rehacer").components(separatedBy: " (").first ?? ""
+    }
+
+    /// **«Ver»**: ordenar, agrupar, las propiedades, el filtro y rehacer.
+    private var menuVer: some View {
+        Menu {
+            Menu {
+                marcado(Lengua.t("col-sin-orden"), t.ordenPor == nil) { m.ordenar(nil, asc: true) }
+                ForEach(t.propiedades, id: \.id) { p in
+                    marcado(Lengua.t("col-orden-asc", ["d1": p.nombre]), t.ordenPor == p.id && t.ordenAsc) {
+                        m.ordenar(p.id, asc: true)
+                    }
+                    marcado(Lengua.t("col-orden-desc", ["d1": p.nombre]), t.ordenPor == p.id && !t.ordenAsc) {
+                        m.ordenar(p.id, asc: false)
+                    }
+                }
+            } label: { Label(Lengua.t("col-ver-ordenar"), systemImage: "arrow.up.arrow.down") }
+            Menu {
+                marcado(Lengua.t("col-sin-agrupar"), t.agruparPor == nil) { m.agrupar(nil) }
+                ForEach(t.propiedades.filter(\.agrupable), id: \.id) { p in
+                    marcado(p.nombre, t.agruparPor == p.id) { m.agrupar(p.id) }
+                }
+            } label: { Label(Lengua.t("col-ver-agrupar"), systemImage: "rectangle.3.group") }
+            Menu {
+                ForEach(t.propiedades, id: \.id) { p in
+                    marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
+                }
+            } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
+            Button { filtrando = true } label: {
+                Label(t.filtro.condiciones.isEmpty ? Lengua.t("col-ver-filtro")
+                    : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
+                    systemImage: "line.3.horizontal.decrease.circle")
+            }
+            Divider()
+            Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
+                .disabled(!t.puedeRehacer)
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 15))
+                .foregroundStyle(t.filtro.condiciones.isEmpty ? Paleta.v2.texto : Paleta.v2.acento)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+        }
+        .cristal(Circle(), interactivo: true)
+        .disabled(t.soloLectura)
+        .accessibilityLabel(Lengua.t("col-ver"))
+    }
+
+    @ViewBuilder
+    private func marcado(_ rotulo: String, _ puesto: Bool, _ hacer: @escaping () -> Void) -> some View {
+        Button(action: hacer) {
+            if puesto { Label(rotulo, systemImage: "checkmark") } else { Text(rotulo) }
+        }
+    }
+
+    /// Las vistas de la coleccion y «Vista nueva»; manteniendo una, su nombre.
+    private var pestanas: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(t.vistas, id: \.id) { v in
+                    let puesta = v.id == t.vistaPuesta
+                    Button { m.elegirVista(v.id) } label: {
+                        Text(v.nombre)
+                            .font(.system(size: 14, weight: puesta ? .semibold : .regular))
+                            .foregroundStyle(puesta ? Color.white : Paleta.v2.texto)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .background(puesta ? Paleta.v2.azulLleno : Paleta.v2.caja, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            CuadrosIPad.pedirTexto(Lengua.t("col-ver-renombrar"), pista: v.nombre) { nombre in
+                                if let nombre, !nombre.isEmpty { m.renombrarVista(v.id, nombre) }
+                            }
+                        } label: { Label(Lengua.t("col-ver-renombrar"), systemImage: "pencil") }
+                    }
+                }
+                if !t.soloLectura {
+                    Menu {
+                        ForEach(t.tiposNuevos, id: \.self) { tipo in
+                            Button(Lengua.t("col-vista-\(tipo)") + " — " + Lengua.t("col-vista-\(tipo)-desc")) {
+                                m.vistaNueva(Lengua.t("col-vista-\(tipo)"), tipo: tipo)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .foregroundStyle(Paleta.v2.gris)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(Lengua.t("col-vista-nueva"))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    /// Las filas seguidas del mismo grupo, juntas.
+    private var secciones: [(grupo: String, filas: [FilaMac])] {
+        var r: [(grupo: String, filas: [FilaMac])] = []
+        for f in t.filas {
+            if let u = r.indices.last, r[u].grupo == f.grupo { r[u].filas.append(f) } else { r.append((f.grupo, [f])) }
+        }
+        return r
+    }
+
+    private var filas: some View {
+        List {
+            ForEach(Array(secciones.enumerated()), id: \.offset) { _, s in
+                Section {
+                    ForEach(s.filas, id: \.id) { f in fila(f) }
+                } header: {
+                    if !s.grupo.isEmpty { Text("\(s.grupo) · \(s.filas.count)") }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func fila(_ f: FilaMac) -> some View {
+        Button { corregir(f) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(f.titulo.isEmpty ? Lengua.t("col-fmt-sin-titulo") : f.titulo)
+                    .font(.system(size: 16))
+                    .foregroundStyle(f.titulo.isEmpty ? Paleta.v2.gris : Paleta.v2.texto)
+                let valores = Array(zip(t.columnas, f.valores)).filter { !$0.1.isEmpty }
+                if !valores.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(valores.enumerated()), id: \.offset) { _, par in
+                                Text(par.1)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(Paleta.v2.cuerpo)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(Paleta.v2.caja, in: Capsule())
+                                    .accessibilityLabel("\(par.0): \(par.1)")
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(t.soloLectura)
+        .listRowBackground(Color.clear)
+        .swipeActions(edge: .trailing) {
+            if !t.soloLectura {
+                Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
+            }
+        }
+    }
+
+    private func corregir(_ f: FilaMac) {
+        titulo = f.titulo
+        editando = f
+    }
+
+    /// «Nueva fila»: su titulo e Intro.
+    private var cajaNueva: some View {
+        HStack(spacing: 10) {
+            TextField("", text: $nueva, prompt: Text(Lengua.t("col-nueva-fila")).foregroundStyle(Paleta.v2.gris))
+                .textFieldStyle(.plain)
+                .foregroundStyle(Paleta.v2.texto)
+                .submitLabel(.done)
+                .onSubmit(anadir)
+            BotonCabecera(icono: "plus", ayuda: Lengua.t("col-nueva-fila"), activo: true, accion: anadir)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Paleta.v2.linea.frame(height: 1) }
+    }
+
+    private func anadir() {
+        m.nuevaFila(nueva.trimmingCharacters(in: .whitespaces))
+        nueva = ""
+    }
+
+    /// **Los calculos al pie**: uno por columna visible, con su menu.
+    @ViewBuilder private var calculos: some View {
+        let visibles = t.propiedades.filter(\.visible)
+        if !visibles.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 14) {
+                    ForEach(visibles, id: \.id) { p in
+                        Menu {
+                            ForEach(p.calculos, id: \.self) { f in
+                                marcado(Lengua.t(claveDeCalculo(funcion: f)), f == p.calculo) { m.ponerCalculo(p.id, f) }
+                            }
+                        } label: {
+                            Text(p.calculo == "ninguno" ? p.nombre
+                                 : "\(p.nombre): \(Lengua.t(claveDeCalculo(funcion: p.calculo))) \(p.resultado)")
+                                .font(.caption)
+                                .foregroundStyle(p.calculo == "ninguno" ? Paleta.v2.gris : Paleta.v2.texto)
+                                .frame(minHeight: 32)
+                        }
+                        .disabled(t.soloLectura)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .accessibilityLabel(Lengua.t("col-ver-calculos"))
+        }
+    }
+}
+
+/// **El filtro de la vista**: todas (Y) o alguna (O) de las condiciones. Uno
+/// con grupos dentro, de otro aparato, solo se ve.
+private struct FiltroDeMesa: View {
+    let t: TablaMac
+    let m: ModeloMesa
+    @State private var todas: Bool
+    @State private var condiciones: [CondicionMac]
+    @Environment(\.dismiss) private var cerrar
+
+    init(t: TablaMac, m: ModeloMesa) {
+        self.t = t
+        self.m = m
+        _todas = State(initialValue: t.filtro.todas)
+        _condiciones = State(initialValue: t.filtro.condiciones)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !t.filtro.editable {
+                    Text(Lengua.t("col-filtro-avanzado")).foregroundStyle(.secondary)
+                } else {
+                    Picker("", selection: $todas) {
+                        Text(Lengua.t("col-todas")).tag(true)
+                        Text(Lengua.t("col-alguna")).tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    ForEach(condiciones.indices, id: \.self) { i in
+                        Section { condicion(i) }
+                    }
+                    Section {
+                        Button { anadir() } label: { Label(Lengua.t("col-condicion"), systemImage: "plus") }
+                        if !t.filtro.condiciones.isEmpty {
+                            Button(Lengua.t("col-quitar-filtros"), role: .destructive) {
+                                m.ponerFiltro(todas: true, [])
+                                cerrar()
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(Lengua.t("col-ver-filtro"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Lengua.t("col-win-cancelar")) { cerrar() }
+                }
+                if t.filtro.editable {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Lengua.t("col-aplicar")) {
+                            m.ponerFiltro(todas: todas, condiciones)
+                            cerrar()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func anadir() {
+        guard let p = t.propiedades.first(where: { !$0.operadores.isEmpty }) else { return }
+        condiciones.append(primera(de: p))
+    }
+
+    /// La condicion con la que empieza una propiedad.
+    private func primera(de p: PropiedadMac) -> CondicionMac {
+        CondicionMac(prop: p.id, op: p.operadores.first?.nombre ?? "", valor: p.opciones.first?.id ?? "")
+    }
+
+    /// Un campo de la condicion `i` (que puede haberse quitado ya).
+    private func campo(_ i: Int, _ ruta: WritableKeyPath<CondicionMac, String>) -> Binding<String> {
+        Binding(get: { condiciones.indices.contains(i) ? condiciones[i][keyPath: ruta] : "" },
+                set: { if condiciones.indices.contains(i) { condiciones[i][keyPath: ruta] = $0 } })
+    }
+
+    @ViewBuilder
+    private func condicion(_ i: Int) -> some View {
+        if condiciones.indices.contains(i) {
+            let p = t.propiedades.first { $0.id == condiciones[i].prop }
+            let clase = p?.operadores.first { $0.nombre == condiciones[i].op }?.clase ?? "otro"
+            Picker(Lengua.t("col-ver-propiedades"), selection: Binding(get: { condiciones[i].prop }, set: { nueva in
+                if let q = t.propiedades.first(where: { $0.id == nueva }) { condiciones[i] = primera(de: q) }
+            })) {
+                ForEach(t.propiedades, id: \.id) { q in Text(q.nombre).tag(q.id) }
+            }
+            Picker(Lengua.t("col-condicion"), selection: campo(i, \.op)) {
+                ForEach(p?.operadores ?? [], id: \.nombre) { o in
+                    Text(Lengua.t("col-op-" + o.nombre.replacingOccurrences(of: "_", with: "-"))).tag(o.nombre)
+                }
+            }
+            if clase == "texto" || clase == "numero" {
+                TextField("…", text: campo(i, \.valor))
+                    .keyboardType(clase == "numero" ? .numbersAndPunctuation : .default)
+            } else if clase == "opcion" {
+                Picker("", selection: campo(i, \.valor)) {
+                    ForEach(p?.opciones ?? [], id: \.id) { o in Text(o.nombre).tag(o.id) }
+                }
+            }
+            Button(Lengua.t("col-quitar"), role: .destructive) { condiciones.remove(at: i) }
+        }
+    }
+}

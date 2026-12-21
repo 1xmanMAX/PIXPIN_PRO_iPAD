@@ -6454,3 +6454,351 @@ col-win-borrar = Удалить
 col-win-volver = Назад
 col-win-abrir-pronto = Открытие строки как страницы появится скоро.
 col-win-ver-n = Вид ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = Широкая
+col-tabla-calculo-de = { $d1 }: { $d2 }
+col-tabla-desfijar = Не закреплять столбцы
+col-tabla-err-correo = Не похоже на адрес почты
+col-tabla-err-generico = Это значение здесь не подходит
+col-tabla-err-numero = Это не число
+col-tabla-err-telefono = Не похоже на номер телефона
+col-tabla-err-url = Не похоже на ссылку
+col-tabla-estrecha = Узкая
+col-tabla-fijar = Закрепить до этого столбца
+col-tabla-id-no-editable = ID присваивается сам при создании строки
+col-tabla-mover-der = Сдвинуть вправо
+col-tabla-mover-izq = Сдвинуть влево
+col-tabla-normal = Обычная
+col-tabla-se-calcula = Вычисляется само: здесь не редактируется
+col-tb-al-final = В конец
+col-tb-al-principio = В начало
+col-tb-mostrar-columna = Показать { $d1 }
+col-tb-mover-carril = В дорожку { $d1 }
+col-tb-mover-derecha = Колонку вправо
+col-tb-mover-izquierda = Колонку влево
+col-tb-ocultar-columna = Скрыть колонку
+col-tb-ocultas = Скрытые · { $d1 }
+col-tb-plegar-columna = Свернуть колонку
+col-tb-sin-agrupar = У этой доски нет колонок. Выберите свойство, по которому их разделить.
+col-tb-sin-valor = Без значения
+col-win-editar-opciones = Изменить варианты…
+col-win-relacion-otra = Эта связь ведёт в другую коллекцию: откройте её из строки.
+col-win-archivos-no = Файлы добавляются из строки.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = Текст
+col-bloque-titulo1 = Заголовок 1
+col-bloque-titulo2 = Заголовок 2
+col-bloque-titulo3 = Заголовок 3
+col-bloque-lista = Список
+col-bloque-numerada = Нумерованный список
+col-bloque-casilla = Задача
+col-bloque-cita = Цитата
+col-bloque-destacado = Выноска
+col-bloque-codigo = Код
+col-bloque-desplegable = Раскрывающийся блок
+col-bloque-separador = Разделитель
+col-bloque-imagen = Изображение
+col-bloque-archivo = Файл
+col-bloque-subpagina = подстраница
+col-bloque-vista = вид
+col-bloque-no-compatible = Неподдерживаемый блок: откройте его в более новой версии PinDesk
+col-bloque-borrar = Удалить блок
+col-bloque-convertir = Превратить в
+col-bloque-sangrar = Увеличить отступ
+col-bloque-quitar-sangria = Уменьшить отступ
+col-bloque-marcar = Отметить как выполненную
+col-bloque-desmarcar = Отметить как невыполненную
+col-fila-copiar-texto = Копировать как текст
+col-fila-insertar = Вставить блок
+col-fila-insertar-debajo = Вставить ниже
+col-fila-vacio-toca = Нажмите, чтобы писать
+col-win-fila-escribe = Пишите… (Enter: новый блок · Tab: отступ)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = На день раньше
+col-cal-dia-despues = На день позже
+col-cal-hoy = Сегодня
+col-cal-nueva-el = Новая строка на { $d1 }
+col-cal-quitar-fecha = Убрать дату
+col-cal-sin-propiedad = Выберите дату календаря в «Вид»
+col-cal-n-sin-fecha = { $d1 ->
+    [one] Без даты: { $d1 }
+    [few] Без даты: { $d1 }
+    [many] Без даты: { $d1 }
+   *[other] Без даты: { $d1 }
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = День
+col-crono-semana = Неделя
+col-crono-mes = Месяц
+col-crono-trimestre = Квартал
+col-crono-antes = На день раньше
+col-crono-despues = На день позже
+col-crono-alargar = Продлить на день
+col-crono-acortar = Сократить на день
+col-crono-incumplidas = Нарушенных зависимостей: { $d1 }
+col-crono-al-mover = При перемещении: { $d1 }
+col-crono-al-mover-preguntar = спрашивать
+col-crono-al-mover-siempre = всегда сдвигать зависимые
+col-crono-al-mover-nunca = никогда не сдвигать
+col-crono-mover-tambien = { $d1 ->
+    [one] Сдвинуть и { $d1 } зависимую
+    [few] Сдвинуть и { $d1 } зависимые
+    [many] Сдвинуть и { $d1 } зависимых
+   *[other] Сдвинуть и { $d1 } зависимой
+}
+col-crono-dejar = Оставить как есть
+col-crono-ciclo = Циклическая зависимость между { $d1 } и { $d2 }: сдвиг здесь останавливается
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = Чаты
+col-sis-mensajes = Сообщения
+col-sis-tareas = Задачи
+col-sis-archivos = Файлы
+col-sis-fotos = Фото
+col-sis-lienzos = Холсты
+col-sis-grabaciones = Записи
+col-sis-p-nombre = Название
+col-sis-p-tipo = Тип
+col-sis-p-chat = Чат
+col-sis-p-creado = Создано
+col-sis-p-editado = Изменено
+col-sis-p-aparato = Устройство
+col-sis-p-etiqueta = Метка
+col-sis-p-fijado = Закреплено
+col-sis-p-tamano = Размер
+col-sis-p-extension = Расширение
+col-sis-p-duracion = Длительность
+col-sis-p-transcrito = Расшифровано
+col-sis-p-pagina = Страница
+col-sis-p-ultimo = Последнее сообщение
+col-sis-p-mensajes = Сообщения
+col-sis-p-archivado = В архиве
+col-sis-p-compartido = Общий
+col-sis-p-hecha = Выполнена
+col-sis-p-lista = Список
+col-sis-p-creada = Создана
+col-sis-p-hora = Время
+col-sis-p-prioridad = Приоритет
+col-sis-p-etiquetas = Теги
+col-sis-c-nota = Заметка
+col-sis-c-imagen = Фото
+col-sis-c-archivo = Файл
+col-sis-c-voz = Голос
+col-sis-c-dibujo = Холст
+col-sis-c-pagina = Страница PDF
+col-sis-c-proyecto = Проект
+col-sis-c-miniapp = Мини-приложение
+col-sis-c-tabla = Таблица
+col-sis-c-croquis = Эскиз
+col-sis-prio-alta = Высокий
+col-sis-prio-media = Средний
+col-sis-prio-baja = Низкий
+col-sis-aviso = Системная коллекция: показывает то, что уже есть в PinDesk. Можно добавить свои свойства и представления.
+col-menu-importar = Импорт…
+col-menu-exportar = Экспорт…
+col-menu-pegar = Вставить строки
+col-mesa-importar = Импортировать файл
+col-imp-titulo = Импорт в коллекцию
+col-imp-formatos = CSV, Excel (XLSX), Markdown или JSON
+col-imp-elegir = Выбрать файл
+col-imp-leyendo = Чтение файла…
+col-imp-no-se-lee = Не удаётся прочитать файл
+col-imp-vacia = В файле нет таблицы
+col-imp-columnas = Столбцы
+col-imp-vista-previa = Предпросмотр
+col-imp-cabecera = Первая строка — заголовок
+col-imp-separador = Разделитель
+col-imp-sep-coma = Запятая
+col-imp-sep-punto-coma = Точка с запятой
+col-imp-sep-tab = Табуляция
+col-imp-sep-barra = Вертикальная черта
+col-imp-codificacion = Кодировка
+col-imp-hoja = Лист
+col-imp-detectado = Определено: { $d1 }
+col-imp-destino = Куда: «{ $d1 }»
+col-imp-nueva = Новое: { $d1 }
+col-imp-existente = В «{ $d1 }»
+col-imp-ignorar = Не импортировать
+col-imp-ejemplos = Примеры: { $d1 }
+col-imp-clave = Ключевой столбец
+col-imp-clave-ninguna = Нет: добавить новые строки
+col-imp-clave-ayuda = Строки с тем же значением обновляются, а не дублируются
+col-imp-nombre = Название коллекции
+col-imp-importar = Импорт · { $d1 }
+col-imp-importando = Импорт… { $d1 }%
+col-imp-hecho = Готово: { $d1 }
+col-imp-actualizadas = Обновлено: { $d1 }
+col-imp-sin-convertir = Не удалось преобразовать ячеек: { $d1 }. Их текст — в «(до) …»
+col-imp-antes = (до) { $d1 }
+col-imp-abrir = Открыть коллекцию
+col-imp-err-filas = Более 50 000 строк: разделите файл
+col-imp-err-columnas = Более 200 столбцов
+col-imp-err-escribir = Не удалось записать коллекцию
+col-imp-err-permiso = Эту коллекцию можно только читать
+col-imp-restaurar = Полная копия коллекции: восстанавливается как есть, вместе с представлениями
+col-imp-restaurar-boton = Восстановить
+col-exp-titulo = Экспорт
+col-exp-vista = Текущее представление · { $d1 }
+col-exp-entera = Вся коллекция · { $d1 }
+col-exp-csv-det = Для Excel или Таблиц
+col-exp-xlsx-det = Закреплённый заголовок, настоящие числа и даты
+col-exp-md-det = Таблица для вставки в заметки
+col-exp-json = Полная копия (JSON)
+col-exp-json-det = Импортируется обратно без потерь
+col-exp-tabla = В таблицу чата
+col-exp-tabla-det = Копируется; коллекция не меняется
+col-exp-tabla-hecha = Таблица создана в чате
+col-exp-error = Не удалось экспортировать
+col-pegar-vacio = В буфере обмена нет таблицы
+col-pegar-hecho = Вставлено: новых { $d1 }, изменено { $d2 }
+col-pegar-confirmar = Будет вставлено ячеек: { $d1 }. Продолжить?
+col-pegar-seguir = Вставить
+col-anadir-titulo = Добавить в коллекцию
+col-anadir-ninguna = Коллекций пока нет. Создайте её в разделе «Стол».
+col-anadir-plantilla = Шаблон: { $d1 }
+col-anadir-sin-plantilla = Без шаблона
+col-anadir-hecho = Добавлено в «{ $d1 }»
+col-anadir-error = Не удалось добавить
+col-convertir = Преобразовать в коллекцию
+col-convertir-copia = Копируется в новую коллекцию; оригинал не меняется
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = Создать строки с ИИ
+col-ia-rellenar = Заполнить с ИИ
+col-ia-titulo-rellenar = Заполнить свойства с ИИ
+col-ia-con = { $d1 } · через { $d2 }
+col-ia-servidor = сервер PinDesk
+col-ia-comprobando = Проверка подключения…
+col-ia-sin-conexion = Нет подключения
+col-ia-sin-conexion-expl = ИИ нужен интернет (DeepSeek, Claude или сервер PinDesk). Подключитесь и попробуйте снова; а пока можно добавить строки вручную.
+col-ia-sin-clave = Нет ключа ИИ
+col-ia-sin-clave-expl = Вставьте ключ { $d1 } в Настройках › Ассистент или войдите в PinDesk, чтобы пользоваться ИИ.
+col-ia-solo-lectura-expl = Эта коллекция только для чтения: ИИ не может в неё писать.
+col-ia-origen-pregunta = Откуда взять данные?
+col-ia-foto = Фото
+col-ia-foto-sub = Сделайте фото или выберите изображение
+col-ia-hacer-foto = Сделать фото
+col-ia-elegir-imagen = Выбрать изображение
+col-ia-pdf = PDF
+col-ia-pdf-sub = Протокол, смета или перечень
+col-ia-texto = Текст или чат
+col-ia-texto-sub = Вставьте текст или возьмите сообщения чата
+col-ia-pegar = Вставьте текст сюда: протокол, перечень чертежей, смету…
+col-ia-elegir-chat = Взять сообщения чата
+col-ia-mensajes-de = Сообщения из «{ $d1 }»
+col-ia-quitar-origen = Убрать
+col-ia-nada-sin-confirmar = Ничего не сохраняется, пока вы не проверите и не подтвердите.
+col-ia-rellenar-info = Заполняются только пустые свойства. Можно добавить документ, чтобы у ИИ было больше данных.
+col-ia-proponer = Предложить строки
+col-ia-proponer-valores = Предложить значения
+col-ia-leyendo = Читаю «{ $d1 }» через { $d2 }…
+col-ia-cancelar = Отмена
+col-ia-revisar = Проверьте перед созданием
+col-ia-revisar-rellenar = Проверьте перед заполнением
+col-ia-se-enlazara = Будет привязан к каждой строке как источник
+col-ia-descartar = Отбросить
+col-ia-recuperar = Вернуть
+col-ia-descartada = Отброшена
+col-ia-fila-n = Строка { $d1 } из { $d2 }
+col-ia-arreglado = Исправлено из «{ $d1 }»
+col-ia-no-vale = «{ $d1 }» не подходит: { $d2 }
+col-ia-motivo-opcion = нет среди вариантов
+col-ia-motivo-numero = не число
+col-ia-motivo-largo = слишком длинно
+col-ia-motivo-formato = неверный формат для этого типа
+col-ia-vacio-tocar = Пусто · нажмите, чтобы ввести
+col-ia-aceptar = ОК
+col-ia-quitar-valor = Очистить значение
+col-ia-aviso-reparada = В ответе были ошибки формата, их исправили: проверьте значения.
+col-ia-aviso-cortada = Ответ оборвался: в конце могут не хватать строк.
+col-ia-fallo-servicio = Сервис ИИ ответил с ошибкой. Попробуйте ещё раз чуть позже.
+col-ia-fallo-ilegible = Не удалось прочитать ответ ИИ. Попробуйте ещё раз.
+col-ia-fallo-sin-filas = ИИ не нашёл ничего подходящего для этой коллекции.
+col-ia-fallo-origen = Этот сервис не может прочитать файл. Попробуйте другой или вставьте текст.
+col-ia-fallo-nada = Нет пустых свойств для заполнения.
+col-ia-pie = Создано ИИ из { $d1 }
+col-ia-pie-rellenada = Заполнено ИИ из { $d1 }
+col-ia-incluida = включена
+col-ia-editar = Изменить
+col-ia-cerrar = Закрыть
+col-ia-n-propuestas = { $n ->
+    [one] Предложено строк: { $n } · без подтверждения ничего не сохранится
+    [few] Предложено строк: { $n } · без подтверждения ничего не сохранится
+    [many] Предложено строк: { $n } · без подтверждения ничего не сохранится
+   *[other] Предложено строк: { $n } · без подтверждения ничего не сохранится
+}
+col-ia-n-valores-propuestos = { $n ->
+    [one] Предложено значений: { $n } · без подтверждения ничего не сохранится
+    [few] Предложено значений: { $n } · без подтверждения ничего не сохранится
+    [many] Предложено значений: { $n } · без подтверждения ничего не сохранится
+   *[other] Предложено значений: { $n } · без подтверждения ничего не сохранится
+}
+col-ia-crear-n = { $n ->
+    [one] Создать строк: { $n }
+    [few] Создать строк: { $n }
+    [many] Создать строк: { $n }
+   *[other] Создать строк: { $n }
+}
+col-ia-rellenar-n = { $n ->
+    [one] Заполнить значений: { $n }
+    [few] Заполнить значений: { $n }
+    [many] Заполнить значений: { $n }
+   *[other] Заполнить значений: { $n }
+}
+col-ia-n-arreglados = { $n ->
+    [one] Исправлено: { $n }
+    [few] Исправлено: { $n }
+    [many] Исправлено: { $n }
+   *[other] Исправлено: { $n }
+}
+col-ia-n-no-valen = { $n ->
+    [one] Не подходит: { $n }
+    [few] Не подходит: { $n }
+    [many] Не подходит: { $n }
+   *[other] Не подходит: { $n }
+}
+col-ia-aviso-ignoradas = { $n ->
+    [one] Пропущено данных не из этой коллекции: { $n }.
+    [few] Пропущено данных не из этой коллекции: { $n }.
+    [many] Пропущено данных не из этой коллекции: { $n }.
+   *[other] Пропущено данных не из этой коллекции: { $n }.
+}
+col-ia-aviso-no-validas = { $n ->
+    [one] Отброшено элементов, не являющихся строками: { $n }.
+    [few] Отброшено элементов, не являющихся строками: { $n }.
+    [many] Отброшено элементов, не являющихся строками: { $n }.
+   *[other] Отброшено элементов, не являющихся строками: { $n }.
+}
+col-ia-aviso-recortadas = { $n ->
+    [one] Обрезано строк (максимум 200): { $n }.
+    [few] Обрезано строк (максимум 200): { $n }.
+    [many] Обрезано строк (максимум 200): { $n }.
+   *[other] Обрезано строк (максимум 200): { $n }.
+}
+col-ia-aviso-fuera = { $n ->
+    [one] Пропущено незапрошенных значений: { $n } (существующие не перезаписываются).
+    [few] Пропущено незапрошенных значений: { $n } (существующие не перезаписываются).
+    [many] Пропущено незапрошенных значений: { $n } (существующие не перезаписываются).
+   *[other] Пропущено незапрошенных значений: { $n } (существующие не перезаписываются).
+}
+col-ia-hecho-creadas = { $n ->
+    [one] Создано строк с ИИ: { $n }
+    [few] Создано строк с ИИ: { $n }
+    [many] Создано строк с ИИ: { $n }
+   *[other] Создано строк с ИИ: { $n }
+}
+col-ia-hecho-rellenadas = { $n ->
+    [one] Заполнено строк с ИИ: { $n }
+    [few] Заполнено строк с ИИ: { $n }
+    [many] Заполнено строк с ИИ: { $n }
+   *[other] Заполнено строк с ИИ: { $n }
+}
+col-ia-rellenar-filas = { $n ->
+    [one] Выбрано строк: { $n }
+    [few] Выбрано строк: { $n }
+    [many] Выбрано строк: { $n }
+   *[other] Выбрано строк: { $n }
+}

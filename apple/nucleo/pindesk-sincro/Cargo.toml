@@ -45,6 +45,10 @@ pindesk-sistema = { path = "../pindesk-sistema" }
 # El CRC32 de lo recien escrito en el barrido del diario. Ya estaba en el
 # arbol por `flate2`.
 crc32fast = "1.5.1"
+# Colecciones (PT2): leer y escribir los documentos de registros para
+# juntarlos registro a registro (`registros`, `bases1`). Puro, sin
+# dependencias.
+pindesk-bases = { path = "../pindesk-bases" }
 # El contenedor de los chats archivados (`archivados`, Android 0.286): un ZIP
 # como el del movil. Ya estaba en el arbol por `pindesk-proyecto`; solo
 # `deflate`, como alli.

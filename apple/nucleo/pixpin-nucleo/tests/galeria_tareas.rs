@@ -691,11 +691,19 @@ fn una_tarea_con_imagen_la_copia_al_chat_y_la_lleva_en_su_texto() {
     assert!(t.crudo.contains("![img 01](pixpin:files/"), "{}", t.crudo);
     assert!(t.crudo.contains("/archivos/tarea-"), "{}", t.crudo);
     assert_eq!(t.imagenes.len(), 1, "se ve como imagen de la tarea");
-    // Casos negativos: algo que no es imagen, y nada de nada.
+    // Lo que no es imagen va de adjunto (Windows e766ffbd).
     let txt = tmp.0.join("nota.txt");
     std::fs::write(&txt, b"x").unwrap();
+    let l = n
+        .apuntar_tarea_con_imagenes("x".into(), vec![txt.display().to_string()], 0)
+        .unwrap();
+    let t = l.tareas.iter().find(|t| !t.adjuntos.is_empty()).unwrap();
+    assert!(t.imagenes.is_empty());
+    assert_eq!(t.adjuntos[0].nombre, "nota.txt");
+    // Casos negativos: un fichero que no esta, y nada de nada.
+    let falta = tmp.0.join("no-esta.txt");
     assert!(
-        n.apuntar_tarea_con_imagenes("x".into(), vec![txt.display().to_string()], 0)
+        n.apuntar_tarea_con_imagenes("x".into(), vec![falta.display().to_string()], 0)
             .is_err()
     );
     assert!(

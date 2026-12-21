@@ -6,6 +6,8 @@
 //! - **3, escalonado**: tarjetas antes de la hora (`tarea-aviso:…`, ver
 //!   `recordatorios::del_cuaderno`), cada una con mas fuerza, y a la hora la
 //!   llamada.
+//! - **4, con mi voz** (Windows e766ffbd): la llamada en la que suena la
+//!   grabacion de la tarea ([`Nucleo::grabacion_de_tarea`]); sin ella, lee.
 //!
 //! El nivel de cada tarea es **solo de este equipo** (como en Windows y el
 //! movil): `<datos>/niveles-de-aviso.txt`, fuera de los chats, que no viaja.
@@ -113,7 +115,32 @@ impl Nucleo {
         Ok(avisos::nivel(&niveles(self.ruta()), &lista, &sin, de_serie).numero())
     }
 
-    /// **Que la tarea avise con `nivel`** (1, 2 o 3). `false` si la tarea ya
+    /// **La grabacion de la tarea** (Windows e766ffbd, nivel 4 «con mi
+    /// voz»): la ruta de su primer adjunto de audio si esta en este equipo;
+    /// sin ella, la llamada lee el texto (`avisos::recado`).
+    pub fn grabacion_de_tarea(&self, chat: String, lista: String, indice: u32) -> Result<Option<String>, ErrorNucleo> {
+        let carpeta = self.carpeta_de_chat(&chat)?;
+        let c = match cuaderno::Cuaderno::leer_de(&carpeta) {
+            Ok(c) => c,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let Some(crudo) = c
+            .mensajes
+            .iter()
+            .find(|m| m.id == lista)
+            .and_then(|m| mini::leer_tareas(&m.texto).into_iter().nth(indice as usize))
+            .map(|t| t.texto)
+        else {
+            return Ok(None);
+        };
+        let ruta = pindesk_proyecto::adjuntos_de_tarea::grabacion(&crudo)
+            .and_then(|e| self.resolver(&chat, &e))
+            .filter(|r| r.is_file());
+        Ok(avisos::recado(Nivel::Voz, ruta, String::new()).0.map(|r| r.display().to_string()))
+    }
+
+    /// **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). `false` si la tarea ya
     /// no esta o el nivel no vale.
     pub fn poner_nivel_de_tarea(&self, chat: String, lista: String, indice: u32, nivel: u8) -> Result<bool, ErrorNucleo> {
         let Some(n) = Nivel::de_numero(nivel) else {
@@ -173,6 +200,16 @@ mod pruebas {
         // Caso negativo: un nivel que no existe no se guarda.
         assert!(!n.poner_nivel_de_tarea(chat.id.clone(), lista.id.clone(), 0, 7).unwrap());
         assert_eq!(separar_nivel_de_aviso("pagar y llámame".into()).nivel, 2);
+        // Nivel 4, con mi voz: sin grabacion no hay que sonar; con ella, su ruta.
+        assert!(n.poner_nivel_de_tarea(chat.id.clone(), lista.id.clone(), 0, 4).unwrap());
+        assert_eq!(n.nivel_de_tarea(chat.id.clone(), lista.id.clone(), 0).unwrap(), 4);
+        assert_eq!(n.grabacion_de_tarea(chat.id.clone(), lista.id.clone(), 0).unwrap(), None);
+        let voz = r.join("voz.m4a");
+        std::fs::write(&voz, b"x").unwrap();
+        let l = n.apuntar_tarea_con_imagenes("llamar al banco".into(), vec![voz.display().to_string()], 0).unwrap();
+        let i = l.tareas.iter().find(|t| t.texto.contains("banco")).unwrap().indice;
+        let g = n.grabacion_de_tarea(l.chat.clone(), l.mensaje.clone(), i).unwrap().unwrap();
+        assert!(g.ends_with(".m4a") && std::path::Path::new(&g).is_file(), "{g}");
         let _ = std::fs::remove_dir_all(&r);
     }
 }

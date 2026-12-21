@@ -72,6 +72,7 @@ pub mod compartir;
 /// Compartir una grabacion: su pagina web, sus hojas A4, Word, Markdown,
 /// texto y Anki (Windows 2921a1d).
 pub mod compartir_grabacion;
+pub mod mesa_mac;
 // Una lista de tareas: su pagina propia, hojas cuidadas, Word y Markdown
 // (Windows bc4533b).
 /// Compartir igual en toda la app: el orden y el nombre de los formatos y

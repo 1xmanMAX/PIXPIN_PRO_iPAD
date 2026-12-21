@@ -1,0 +1,20 @@
+[package]
+name = "pindesk-almacen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# **El almacen de mensajes** (porte de `almacen/**` de PinDesk Android, S1–S3,
+# y de `bases/almacen/**`, PT2). Portable: tambien lo usaria la version de
+# Apple. Ver `src/lib.rs` y docs/almacen-sqlite-windows.md.
+[dependencies]
+pindesk-proyecto = { path = "../pindesk-proyecto" }
+pindesk-sincro = { path = "../pindesk-sincro" }
+pindesk-sistema = { path = "../pindesk-sistema" }
+pindesk-bases = { path = "../pindesk-bases" }
+rusqlite = { workspace = true }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+unicode-normalization = "0.1.25"

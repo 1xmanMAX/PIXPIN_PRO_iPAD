@@ -49,7 +49,7 @@ final class IPhoneRaizChatTests: XCTestCase {
     }
 
     func testSeEmpujanLasDeFuncionesYAjustesYAparatosTraenSuPila() {
-        XCTAssertEqual(Seccion.allCases.filter(\.seEmpuja), [.galeria, .timeline, .tareas, .lecciones])
+        XCTAssertEqual(Seccion.allCases.filter(\.seEmpuja), [.galeria, .timeline, .tareas, .lecciones, .mesa])
         XCTAssertEqual(Seccion.allCases.filter(\.tienePilaPropia), [.aparatos, .ajustes])
         // Nada es las dos cosas.
         XCTAssertTrue(Seccion.allCases.allSatisfy { !($0.seEmpuja && $0.tienePilaPropia) })

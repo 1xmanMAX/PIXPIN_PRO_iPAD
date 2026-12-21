@@ -1,0 +1,8 @@
+[
+ {"tit001":"A-101 Estado actual","dis001":"Arquitectura","est001":"Emitida","hoj001":"2","ent001":"8 dic 2026","rev001":"sí","cod001":7},
+ {"tit001":"A-102 Distribución propuesta","dis001":"Arquitectura","est001":"En revision","hoj001":"dos","ent001":"15/12/2026","Escala":"1:50"},
+ "E-110 Refuerzo de forjado",
+ {"tit001":"E-110 Refuerzo de forjado","dis001":"Estructuras","est001":"borrador","hoj001":1,"res001":{"nombre":"Lucía Romero"}},
+ {"tit001":"I-120 Climatización","dis001":"Instalaciones","est001":"anulado","hoj001":1,"rev001":"pendiente"},
+ {"tit001":"A-103 Carpintería","dis001":"Arquitectura","est001":"Emitido","hoj001":3,"url001":"planos.ejemplo.invalid/a103"}
+]

@@ -1,0 +1,9 @@
+LISTADO DE PLANOS — Proyecto de ejecución Nave 3 — Revisión de diciembre de 2026
+
+Código  Título                              Disciplina      Estado        Hojas  Entrega     Responsable
+A-301   Planta de cubiertas                 Arquitectura    Emitido       1      03/12/2026  Marcos Tejada
+A-302   Secciones generales                 Arquitectura    En revisión   2      10/12/2026  Marcos Tejada
+E-201   Cimentación y saneamiento           Estructura      Emitido       3      01/12/2026  Lucía Romero
+E-202   Estructura de cubierta              Estructura      Borrador      2      18/12/2026  Lucía Romero
+I-401   Esquema unifilar                    Instalaciones   En revisión   1      12/12/2026  Irene Paredes
+I-402   Fontanería y ACS                    Instalaciones   Borrador      2      —           Irene Paredes

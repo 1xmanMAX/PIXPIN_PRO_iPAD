@@ -89,7 +89,7 @@ capturas)
         for aspecto in $aspectos; do
             xcrun simctl ui "$udid" appearance "$aspecto" || true
             sufijo=""; [[ "$aspecto" == dark ]] && sufijo="-oscuro"
-            for seccion in proyectos chat buscar-abierto funciones tareas galeria timeline lecciones buscar asistente aparatos ajustes bandeja; do
+            for seccion in proyectos chat buscar-abierto funciones tareas galeria timeline lecciones mesa buscar asistente aparatos ajustes bandeja; do
                 xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
                 xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion "$seccion" \
                     -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
@@ -104,32 +104,36 @@ capturas)
     # (`-PixPinAbrir <ruta>`, `Raiz/AbrirAlArrancar.swift`). Las muestras son
     # las de las pruebas (`app/Tests/PixPinKitTests/Muestras`); el script de
     # las muestras anade lo que solo sabe hacer un Mac (el HEIC con `sips`).
-    if udid="$(simulador iPhone)"; then
+    # En el iPad, los de cada visor (`formato-iPad-<ext>.png`).
+    muestras="$(mktemp -d)"
+    cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$muestras/"
+    python3 "$APPLE/herramientas/muestras-formatos.py" "$muestras" >/dev/null || true
+    for tipo in iPhone iPad; do
+        udid="$(simulador "$tipo")" || { echo "No hay simulador de $tipo para los formatos"; continue; }
         xcrun simctl boot "$udid" 2>/dev/null || true
         xcrun simctl bootstatus "$udid" -b >/dev/null
         xcrun simctl install "$udid" "$app"
         xcrun simctl ui "$udid" appearance light || true
-        muestras="$(mktemp -d)"
-        cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$muestras/"
-        python3 "$APPLE/herramientas/muestras-formatos.py" "$muestras" >/dev/null || true
         datos="$(xcrun simctl get_app_container "$udid" io.github.1xmanmax.pixpin data)"
         mkdir -p "$datos/Documents"
         cp "$muestras/"* "$datos/Documents/"
+        de=""; [[ "$tipo" == iPad ]] && de="iPad-"
         for fichero in "$muestras/"*; do
             nombre="$(basename "$fichero")"
             ext="${nombre##*.}"
+            if [[ "$tipo" == iPad ]]; then
+                case "$ext" in pdf|html|xlsx|docx|epub|dxf|dwg|ifc|png) ;; *) continue ;; esac
+            fi
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
             xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             # Abrir tarda: crear el chat, copiar y maquetar (un Word, un plano).
             sleep 9
-            xcrun simctl io "$udid" screenshot "$DIST/capturas/formato-$ext.png" >/dev/null 2>&1 || true
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/formato-$de$ext.png" >/dev/null 2>&1 || true
         done
-        rm -rf "$muestras"
         xcrun simctl shutdown "$udid" || true
-    else
-        echo "No hay simulador de iPhone para las capturas de los formatos"
-    fi
+    done
+    rm -rf "$muestras"
     ls "$DIST/capturas"
     ;;
 ipa)

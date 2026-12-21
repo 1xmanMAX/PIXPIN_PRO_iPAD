@@ -1,0 +1,13 @@
+Claro, aquí tienes los acuerdos extraídos del acta:
+
+```json
+{
+  "filas": [
+    {"tit101": "Revisar las barandillas de la planta 4", "res101": "Javier Molina", "lim101": "2026-12-09", "est101": "Pendiente", "obr101": "Calle Olmo"},
+    {"tit101": "Señalizar el acceso de camiones por la calle trasera", "res101": "Javier Molina", "est101": "En curso", "obr101": "Calle Olmo"},
+    {"tit101": "Entregar la formación de andamios al personal nuevo", "res101": "Sara Ibáñez", "lim101": "2026-12-20", "est101": "Pendiente", "obr101": "Calle Olmo"}
+  ]
+}
+```
+
+Si necesitas algo más, dímelo.

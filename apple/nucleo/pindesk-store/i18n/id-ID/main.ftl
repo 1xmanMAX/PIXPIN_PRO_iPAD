@@ -6280,3 +6280,306 @@ col-win-borrar = Hapus
 col-win-volver = Kembali
 col-win-abrir-pronto = Membuka baris sebagai halaman akan segera hadir.
 col-win-ver-n = Tampilan ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = Lebar
+col-tabla-calculo-de = { $d1 } dari { $d2 }
+col-tabla-desfijar = Jangan sematkan kolom
+col-tabla-err-correo = Sepertinya bukan email
+col-tabla-err-generico = Nilai itu tidak berlaku di sini
+col-tabla-err-numero = Bukan angka
+col-tabla-err-telefono = Sepertinya bukan nomor telepon
+col-tabla-err-url = Sepertinya bukan tautan
+col-tabla-estrecha = Sempit
+col-tabla-fijar = Sematkan sampai kolom ini
+col-tabla-id-no-editable = ID diberikan otomatis saat baris dibuat
+col-tabla-mover-der = Pindah ke kanan
+col-tabla-mover-izq = Pindah ke kiri
+col-tabla-normal = Normal
+col-tabla-se-calcula = Dihitung otomatis: tidak bisa diedit di sini
+col-tb-al-final = Ke akhir
+col-tb-al-principio = Ke awal
+col-tb-mostrar-columna = Tampilkan { $d1 }
+col-tb-mover-carril = Pindah ke lajur { $d1 }
+col-tb-mover-derecha = Pindahkan kolom ke kanan
+col-tb-mover-izquierda = Pindahkan kolom ke kiri
+col-tb-ocultar-columna = Sembunyikan kolom
+col-tb-ocultas = Tersembunyi · { $d1 }
+col-tb-plegar-columna = Ciutkan kolom
+col-tb-sin-agrupar = Papan ini tidak punya kolom. Pilih properti yang memisahkannya.
+col-tb-sin-valor = Tanpa nilai
+col-win-editar-opciones = Edit opsi…
+col-win-relacion-otra = Relasi ini mengarah ke koleksi lain: buka dari baris.
+col-win-archivos-no = File ditambahkan dari baris.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = Teks
+col-bloque-titulo1 = Judul 1
+col-bloque-titulo2 = Judul 2
+col-bloque-titulo3 = Judul 3
+col-bloque-lista = Daftar
+col-bloque-numerada = Daftar bernomor
+col-bloque-casilla = Tugas
+col-bloque-cita = Kutipan
+col-bloque-destacado = Sorotan
+col-bloque-codigo = Kode
+col-bloque-desplegable = Lipat
+col-bloque-separador = Pemisah
+col-bloque-imagen = Gambar
+col-bloque-archivo = Berkas
+col-bloque-subpagina = subhalaman
+col-bloque-vista = tampilan
+col-bloque-no-compatible = Blok tidak didukung: buka di versi PinDesk yang lebih baru
+col-bloque-borrar = Hapus blok
+col-bloque-convertir = Ubah menjadi
+col-bloque-sangrar = Tambah inden
+col-bloque-quitar-sangria = Kurangi inden
+col-bloque-marcar = Tandai selesai
+col-bloque-desmarcar = Tandai belum selesai
+col-fila-copiar-texto = Salin sebagai teks
+col-fila-insertar = Sisipkan blok
+col-fila-insertar-debajo = Sisipkan di bawah
+col-fila-vacio-toca = Ketuk untuk mengetik
+col-win-fila-escribe = Ketik… (Enter: blok baru · Tab: indentasi)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = Satu hari lebih awal
+col-cal-dia-despues = Satu hari lebih lambat
+col-cal-hoy = Hari ini
+col-cal-nueva-el = Baris baru pada { $d1 }
+col-cal-quitar-fecha = Hapus tanggal
+col-cal-sin-propiedad = Pilih tanggal kalender di “Tampilan”
+col-cal-n-sin-fecha = { $d1 ->
+   *[other] { $d1 } tanpa tanggal
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = Hari
+col-crono-semana = Minggu
+col-crono-mes = Bulan
+col-crono-trimestre = Kuartal
+col-crono-antes = Satu hari lebih awal
+col-crono-despues = Satu hari lebih lambat
+col-crono-alargar = Perpanjang satu hari
+col-crono-acortar = Perpendek satu hari
+col-crono-incumplidas = Ketergantungan dilanggar: { $d1 }
+col-crono-al-mover = Saat memindahkan: { $d1 }
+col-crono-al-mover-preguntar = tanya
+col-crono-al-mover-siempre = selalu pindahkan yang bergantung
+col-crono-al-mover-nunca = jangan pernah pindahkan
+col-crono-mover-tambien = { $d1 ->
+   *[other] Pindahkan juga { $d1 } yang bergantung
+}
+col-crono-dejar = Biarkan saja
+col-crono-ciclo = Ketergantungan melingkar antara { $d1 } dan { $d2 }: pergeseran berhenti di situ
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = Obrolan
+col-sis-mensajes = Pesan
+col-sis-tareas = Tugas
+col-sis-archivos = File
+col-sis-fotos = Foto
+col-sis-lienzos = Kanvas
+col-sis-grabaciones = Rekaman
+col-sis-p-nombre = Nama
+col-sis-p-tipo = Jenis
+col-sis-p-chat = Obrolan
+col-sis-p-creado = Dibuat
+col-sis-p-editado = Diedit
+col-sis-p-aparato = Perangkat
+col-sis-p-etiqueta = Label
+col-sis-p-fijado = Disematkan
+col-sis-p-tamano = Ukuran
+col-sis-p-extension = Ekstensi
+col-sis-p-duracion = Durasi
+col-sis-p-transcrito = Ditranskripsi
+col-sis-p-pagina = Halaman
+col-sis-p-ultimo = Pesan terakhir
+col-sis-p-mensajes = Pesan
+col-sis-p-archivado = Diarsipkan
+col-sis-p-compartido = Dibagikan
+col-sis-p-hecha = Selesai
+col-sis-p-lista = Daftar
+col-sis-p-creada = Dibuat
+col-sis-p-hora = Waktu
+col-sis-p-prioridad = Prioritas
+col-sis-p-etiquetas = Tag
+col-sis-c-nota = Catatan
+col-sis-c-imagen = Foto
+col-sis-c-archivo = File
+col-sis-c-voz = Suara
+col-sis-c-dibujo = Kanvas
+col-sis-c-pagina = Halaman PDF
+col-sis-c-proyecto = Proyek
+col-sis-c-miniapp = Aplikasi mini
+col-sis-c-tabla = Tabel
+col-sis-c-croquis = Sketsa
+col-sis-prio-alta = Tinggi
+col-sis-prio-media = Sedang
+col-sis-prio-baja = Rendah
+col-sis-aviso = Koleksi sistem: menampilkan yang sudah ada di PinDesk. Anda bisa menambahkan properti dan tampilan sendiri.
+col-menu-importar = Impor…
+col-menu-exportar = Ekspor…
+col-menu-pegar = Tempel baris
+col-mesa-importar = Impor file
+col-imp-titulo = Impor ke koleksi
+col-imp-formatos = CSV, Excel (XLSX), Markdown, atau JSON
+col-imp-elegir = Pilih file
+col-imp-leyendo = Membaca file…
+col-imp-no-se-lee = File ini tidak dapat dibaca
+col-imp-vacia = File tidak berisi tabel
+col-imp-columnas = Kolom
+col-imp-vista-previa = Pratinjau
+col-imp-cabecera = Baris pertama adalah judul
+col-imp-separador = Pemisah
+col-imp-sep-coma = Koma
+col-imp-sep-punto-coma = Titik koma
+col-imp-sep-tab = Tab
+col-imp-sep-barra = Garis vertikal
+col-imp-codificacion = Pengodean
+col-imp-hoja = Lembar
+col-imp-detectado = Terdeteksi: { $d1 }
+col-imp-destino = Tujuan “{ $d1 }”
+col-imp-nueva = Baru: { $d1 }
+col-imp-existente = Ke “{ $d1 }”
+col-imp-ignorar = Jangan impor
+col-imp-ejemplos = Contoh: { $d1 }
+col-imp-clave = Kolom kunci
+col-imp-clave-ninguna = Tidak ada: tambah baris baru
+col-imp-clave-ayuda = Baris dengan nilai yang sama diperbarui alih-alih digandakan
+col-imp-nombre = Nama koleksi
+col-imp-importar = Impor · { $d1 }
+col-imp-importando = Mengimpor… { $d1 }%
+col-imp-hecho = Selesai: { $d1 }
+col-imp-actualizadas = { $d1 } diperbarui
+col-imp-sin-convertir = { $d1 } sel tidak dapat dikonversi: teksnya ada di “(sebelum) …”
+col-imp-antes = (sebelum) { $d1 }
+col-imp-abrir = Buka koleksi
+col-imp-err-filas = Lebih dari 50.000 baris: pecah file
+col-imp-err-columnas = Lebih dari 200 kolom
+col-imp-err-escribir = Koleksi tidak dapat ditulis
+col-imp-err-permiso = Anda hanya bisa membaca koleksi ini
+col-imp-restaurar = Salinan lengkap koleksi: dipulihkan apa adanya, beserta tampilannya
+col-imp-restaurar-boton = Pulihkan
+col-exp-titulo = Ekspor
+col-exp-vista = Tampilan saat ini · { $d1 }
+col-exp-entera = Seluruh koleksi · { $d1 }
+col-exp-csv-det = Untuk Excel atau Spreadsheet
+col-exp-xlsx-det = Judul tetap, angka dan tanggal asli
+col-exp-md-det = Tabel untuk ditempel di catatan
+col-exp-json = Salinan lengkap (JSON)
+col-exp-json-det = Diimpor ulang tanpa kehilangan apa pun
+col-exp-tabla = Ke tabel obrolan
+col-exp-tabla-det = Disalin; koleksi tetap seperti semula
+col-exp-tabla-hecha = Tabel dibuat di obrolan
+col-exp-error = Tidak dapat mengekspor
+col-pegar-vacio = Tidak ada tabel di papan klip
+col-pegar-hecho = Ditempel: { $d1 } baru, { $d2 } diubah
+col-pegar-confirmar = Anda akan menempel { $d1 } sel. Lanjutkan?
+col-pegar-seguir = Tempel
+col-anadir-titulo = Tambahkan ke koleksi
+col-anadir-ninguna = Belum ada koleksi. Buat satu di Meja.
+col-anadir-plantilla = Templat: { $d1 }
+col-anadir-sin-plantilla = Tanpa templat
+col-anadir-hecho = Ditambahkan ke “{ $d1 }”
+col-anadir-error = Tidak dapat menambahkan
+col-convertir = Ubah menjadi koleksi
+col-convertir-copia = Disalin ke koleksi baru; aslinya tetap seperti semula
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = Buat baris dengan AI
+col-ia-rellenar = Isi dengan AI
+col-ia-titulo-rellenar = Isi properti dengan AI
+col-ia-con = { $d1 } · dengan { $d2 }
+col-ia-servidor = server PinDesk
+col-ia-comprobando = Memeriksa koneksi…
+col-ia-sin-conexion = Tidak ada koneksi
+col-ia-sin-conexion-expl = AI memerlukan internet (DeepSeek, Claude, atau server PinDesk). Sambungkan lalu coba lagi; sementara itu Anda bisa membuat baris secara manual.
+col-ia-sin-clave = Kunci AI belum ada
+col-ia-sin-clave-expl = Tempel kunci { $d1 } Anda di Setelan › Asisten, atau masuk ke PinDesk, untuk memakai AI.
+col-ia-solo-lectura-expl = Koleksi ini hanya-baca: AI tidak dapat menulis di dalamnya.
+col-ia-origen-pregunta = Dari mana datanya?
+col-ia-foto = Foto
+col-ia-foto-sub = Ambil foto atau pilih gambar
+col-ia-hacer-foto = Ambil foto
+col-ia-elegir-imagen = Pilih gambar
+col-ia-pdf = PDF
+col-ia-pdf-sub = Notulen, daftar kuantitas, atau daftar
+col-ia-texto = Teks atau chat
+col-ia-texto-sub = Tempel teks atau pakai pesan dari chat
+col-ia-pegar = Tempel teks di sini: notulen, daftar gambar, kuantitas…
+col-ia-elegir-chat = Pakai pesan dari chat
+col-ia-mensajes-de = Pesan dari “{ $d1 }”
+col-ia-quitar-origen = Hapus
+col-ia-nada-sin-confirmar = Tidak ada yang disimpan sampai Anda meninjau dan mengonfirmasi.
+col-ia-rellenar-info = Hanya properti kosong yang diisi. Anda bisa menambahkan dokumen agar AI punya lebih banyak data.
+col-ia-proponer = Sarankan baris
+col-ia-proponer-valores = Sarankan nilai
+col-ia-leyendo = Membaca “{ $d1 }” dengan { $d2 }…
+col-ia-cancelar = Batal
+col-ia-revisar = Tinjau sebelum membuat
+col-ia-revisar-rellenar = Tinjau sebelum mengisi
+col-ia-se-enlazara = Akan ditautkan ke setiap baris sebagai sumber
+col-ia-descartar = Buang
+col-ia-recuperar = Pulihkan
+col-ia-descartada = Dibuang
+col-ia-fila-n = Baris { $d1 } dari { $d2 }
+col-ia-arreglado = Diperbaiki dari “{ $d1 }”
+col-ia-no-vale = “{ $d1 }” tidak valid: { $d2 }
+col-ia-motivo-opcion = bukan salah satu opsi
+col-ia-motivo-numero = bukan angka
+col-ia-motivo-largo = terlalu panjang
+col-ia-motivo-formato = format salah untuk tipe ini
+col-ia-vacio-tocar = Kosong · ketuk untuk menulis
+col-ia-aceptar = OK
+col-ia-quitar-valor = Hapus nilai
+col-ia-aviso-reparada = Jawaban berisi kesalahan format dan sudah diperbaiki: periksa nilainya.
+col-ia-aviso-cortada = Jawaban terpotong: mungkin ada baris yang hilang di akhir.
+col-ia-fallo-servicio = Layanan AI tidak merespons dengan benar. Coba lagi sebentar lagi.
+col-ia-fallo-ilegible = Jawaban AI tidak dapat dibaca. Coba lagi.
+col-ia-fallo-sin-filas = AI tidak menemukan apa pun yang cocok dengan koleksi ini.
+col-ia-fallo-origen = Layanan ini tidak dapat membaca file itu. Coba yang lain atau tempel teksnya.
+col-ia-fallo-nada = Tidak ada properti kosong untuk diisi.
+col-ia-pie = Dibuat dengan AI dari { $d1 }
+col-ia-pie-rellenada = Diisi dengan AI dari { $d1 }
+col-ia-incluida = disertakan
+col-ia-editar = Edit
+col-ia-cerrar = Tutup
+col-ia-n-propuestas = { $n ->
+   *[other] { $n } baris disarankan · tidak ada yang disimpan tanpa konfirmasi
+}
+col-ia-n-valores-propuestos = { $n ->
+   *[other] { $n } nilai disarankan · tidak ada yang disimpan tanpa konfirmasi
+}
+col-ia-crear-n = { $n ->
+   *[other] Buat { $n } baris
+}
+col-ia-rellenar-n = { $n ->
+   *[other] Isi { $n } nilai
+}
+col-ia-n-arreglados = { $n ->
+   *[other] { $n } diperbaiki
+}
+col-ia-n-no-valen = { $n ->
+   *[other] { $n } tidak valid
+}
+col-ia-aviso-ignoradas = { $n ->
+   *[other] { $n } data di luar koleksi ini diabaikan.
+}
+col-ia-aviso-no-validas = { $n ->
+   *[other] { $n } item yang bukan baris dibuang.
+}
+col-ia-aviso-recortadas = { $n ->
+   *[other] { $n } baris dipotong (maks. 200).
+}
+col-ia-aviso-fuera = { $n ->
+   *[other] { $n } nilai yang tidak diminta diabaikan: nilai yang ada tidak pernah ditimpa.
+}
+col-ia-hecho-creadas = { $n ->
+   *[other] { $n } baris dibuat dengan AI
+}
+col-ia-hecho-rellenadas = { $n ->
+   *[other] { $n } baris diisi dengan AI
+}
+col-ia-rellenar-filas = { $n ->
+   *[other] Untuk { $n } baris terpilih
+}

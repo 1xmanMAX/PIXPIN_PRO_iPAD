@@ -1,8 +1,8 @@
-//! **Colecciones (bases de datos propias): el nucleo** (PT1 y PT4). Porte
-//! puro, sin dependencias, de `bases/modelo`, `bases/formato` y
-//! `bases/formulas` de la app de Android (`pixpin_pro_android`; PT1 del
-//! **commit 8c8e9fea**, PT4 del **commit de139b00**). Nombres en espanol,
-//! como alli.
+//! **Colecciones (bases de datos propias): el nucleo** (PT1, PT3 y PT4).
+//! Porte puro, sin dependencias, de `bases/modelo`, `bases/formato`,
+//! `bases/consultas` y `bases/formulas` de la app de Android
+//! (`pixpin_pro_android`; PT1 del **commit 8c8e9fea**, PT3 del **commit
+//! b3de3505**, PT4 del **commit de139b00**). Nombres en espanol, como alli.
 //!
 //! ## Que esta portado
 //!
@@ -19,9 +19,12 @@
 //! | [`conversion`] | `Conversion.kt` | `convertir()` entre tipos §3.1, columna entera, cambio de tipo como lote, `LectorDeTexto` |
 //! | [`formateador`] | `Formateador.kt` | formato al mostrar (es-ES y en-US de serie) |
 //! | [`aplicador`] | `AplicadorDeOperaciones.kt` | aplicar una operacion en memoria con su inversa |
-//! | [`repositorio`] | `RepositorioDeBasesFalso.kt`, `InstantaneaFilas.kt` | doble en memoria (sincrono) y `Muestras` |
+//! | [`repositorio`] | `RepositorioDeBasesFalso.kt`, `InstantaneaFilas.kt` | doble en memoria (sincrono) y `Muestras`; [`repositorio::InstantaneaFilas`] es la instantanea columnar de PT3 |
 //! | [`formulas`] | `formulas/*.kt` (de139b00) | PT4: formulas y resumenes §7 (lexico, analizador, tipos, funciones, ciclos, cache, E-TIEMPO) y el filtro de los resumenes |
-//! | [`consultas`] | `Consultas.kt` (a926cb43) | `MotorDeConsultasSencillo`: filtrar, buscar, ordenar, agrupar y calcular (el de referencia; PT3 completo pendiente) |
+//! | [`consultas`] | `consultas/*.kt` (b3de3505) | PT3: [`consultas::MotorDeConsultasColumnar`] (filtros §6.1–6.3 con ruta rapida por columnas, busqueda sin tildes con una errata, orden, grupos, calculos, cancelable y en segundo plano), la [`consultas::InstantaneaColumnar`] incremental, ventanas, y el `MotorDeConsultasSencillo` de referencia (PT1) |
+//! | [`conectores`] | `conectores/*.kt`, `excel/LibroDeColeccion.kt` (231537ab3b, PT9) | importar/exportar CSV, XLSX, Markdown y JSON, pegar, mensaje → fila, tareas y tablas ↔ coleccion; `tests/conectores_casos.rs` pasa los 42 casos de `docs/casos-importacion.json` |
+//! | [`sistema`] | `sistema/*.kt` (231537ab3b, PT9) | colecciones del sistema (chats, mensajes, tareas, archivos, fotos, lienzos, grabaciones) con propiedades calculadas y propias; repositorio combinado |
+//! | [`ia`] | `ia/*.kt` (231537ab3b, PT10) | crear o rellenar filas con IA desde foto, PDF o mensajes, con vista previa y un solo lote al confirmar; el servicio es un trait |
 //! | [`interfaz`] | `ui/base/EstadoDeBase.kt`, `ArbolDeFiltro.kt`, `HojaVer.kt` (PT5) | estado de la pantalla de coleccion con deshacer, arbol del constructor de filtros, lo puro de la hoja «Ver» |
 //!
 //! **El formato en disco es byte a byte el de Android**: `tests/oro_android.rs`
@@ -31,6 +34,17 @@
 //! Las pruebas de `CodecTest`, `OrdenFraccionarioTest`, `IdsAutomaticosTest`,
 //! `ValidacionTest`, `ConversionTest`, `FormateadorTest` y
 //! `RepositorioDeBasesFalsoTest` estan portadas con los mismos casos.
+//!
+//! **Consultas (PT3):** `tests/consultas_casos.rs` ejecuta los 1.336 casos
+//! de `docs/casos-consultas.json` de Android (copia sin tocar en
+//! `tests/datos/`) por la ruta rapida y por la generica, y todos dan lo
+//! mismo. Tambien estan portadas las pruebas dirigidas del motor y de la
+//! instantanea, la integracion con las formulas de PT4, la de equivalencia
+//! con el motor sencillo (400 consultas aleatorias, semilla fija) y la de
+//! rendimiento (`#[ignore]`; 10.000 filas × 30 propiedades, 3 condiciones y
+//! 2 ordenes en ~0,6 ms en release con las columnas hechas; cambiar una
+//! fila, ~0,7 ms). La interfaz de la Mesa ([`interfaz::estado`]) y el filtro
+//! de los resumenes de PT4 usan este motor.
 //!
 //! **Formulas (PT4):** `tests/formulas_casos.rs` ejecuta los 377 casos de
 //! `docs/casos-formulas.json` de Android (copia sin tocar en
@@ -67,15 +81,19 @@
 //!   puede recoger como E-PROFUNDA (Android lo hace); el analizador ya corta
 //!   a 12 niveles y 200 nodos.
 //!
+//! - Consultas: en el PC solo hay una instantanea (la columnar hace de
+//!   `InstantaneaFilas`; `filas()` da un iterador en orden de antiguedad).
+//!   `consultas::normal::coincidencias` da rangos de bytes del texto (en
+//!   Android, indices UTF-16 inclusivos). Las bases sinteticas de las
+//!   pruebas usan un azar propio: misma forma, otros datos.
+//!
 //! ## Que falta (siguientes rondas)
 //!
-//! - PT2: el almacen de verdad (documentos en el chat, `propiedades` y
-//!   `registrosJunta` en `pindesk-proyecto`/`pindesk-sincro`). No se aniade
-//!   nada a esos crates hasta que Android lo cierre.
-//! - PT3 completo: el motor de consultas de verdad (instantanea columnar,
-//!   indices, `docs/casos-consultas.json`). Hoy esta el sencillo de
-//!   referencia ([`consultas::MotorDeConsultasSencillo`], con las pruebas de
-//!   Android); el filtro de los resumenes usa el mismo codigo.
+//! - PT2 esta portado fuera de este crate: el repositorio persistente es
+//!   `pindesk_almacen::colecciones::RepositorioDeBasesAlmacen`, y
+//!   `registrosJunta` y las reglas de `bases1`, `pindesk_sincro::registros`
+//!   y `pindesk_sincro::bases1`. Falta anunciar `bases1` y el historial de
+//!   filas.
 //! - PT6–PT10: los pintores de cada vista (tabla, tablero…), la ficha,
 //!   importar… PT5 (armazon: [`interfaz`]) esta portado; la pantalla vive en
 //!   `apps/pindesk`. PT11: lo propio de Windows.
@@ -85,6 +103,7 @@
 #![allow(clippy::large_enum_variant)]
 
 pub mod aplicador;
+pub mod conectores;
 pub mod consultas;
 pub mod conversion;
 pub mod decimal;
@@ -92,6 +111,7 @@ pub mod fecha;
 pub mod formateador;
 pub mod formato;
 pub mod formulas;
+pub mod ia;
 pub mod ids;
 pub mod interfaz;
 pub mod json;
@@ -99,4 +119,5 @@ pub mod modelo;
 pub mod orden;
 pub mod repositorio;
 pub mod servicios;
+pub mod sistema;
 pub mod validacion;

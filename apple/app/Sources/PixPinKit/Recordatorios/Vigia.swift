@@ -397,10 +397,23 @@ public final class Recordatorios {
         // **Nivel 2 o 3** (Windows ad70080e): a la hora, la llamada de
         // siempre con la tarea; «Volver a llamar en…» le pone otra hora.
         if let tarea = r.tarea, r.nivel >= 2, !r.esPrevio, let nucleo, Llamada.aunSuena(r.cuando, ahora: Date()) {
-            let l = LlamadaSecreta(audio: "", nombre: r.texto, chat: r.chat, mensaje: r.id)
             let detalle = Lengua.t("aviso-detalle-llamada", ["lista": r.nombreChat])
-            Llamada.sonar(l, nucleo: nucleo, detalle: detalle,
-                          texto: Lengua.t("aviso-recuerda", ["tarea": r.texto]), tarea: tarea)
+            let leido = Lengua.t("aviso-recuerda", ["tarea": r.texto])
+            // **Nivel 4, con mi voz** (Windows e766ffbd): suena la grabacion
+            // de la tarea; si ya no esta, lee el texto como el 2.
+            guard r.nivel == 4 else {
+                let l = LlamadaSecreta(audio: "", nombre: r.texto, chat: r.chat, mensaje: r.id)
+                Llamada.sonar(l, nucleo: nucleo, detalle: detalle, texto: leido, tarea: tarea)
+                return
+            }
+            let (chat, lista, indice) = (r.chat, tarea.lista, tarea.indice)
+            Task {
+                let voz = await Task.detached(priority: .userInitiated) {
+                    (try? nucleo.grabacionDeTarea(chat: chat, lista: lista, indice: indice)) ?? nil
+                }.value
+                let l = LlamadaSecreta(audio: voz ?? "", nombre: r.texto, chat: r.chat, mensaje: r.id)
+                Llamada.sonar(l, nucleo: nucleo, detalle: detalle, texto: voz == nil ? leido : nil, tarea: tarea)
+            }
             return
         }
         // **Una nota de voz con hora es una llamada secreta**: suena como

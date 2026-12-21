@@ -314,6 +314,7 @@ public final class HacerPedidos {
         case "lecciones": ir(.lecciones)
         case "sincronizar": ir(.aparatos)
         case "timeline": ir(.timeline)
+        case "mesa": ir(.mesa)
         case "buscar": ir(.buscar)
         case "asistente": ir(.asistente)
         case "ajustes": ir(.ajustes)

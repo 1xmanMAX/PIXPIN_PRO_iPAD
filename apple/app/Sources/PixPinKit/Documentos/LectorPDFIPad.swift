@@ -338,8 +338,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// Las pegatinas de comentario (solo leyendo; `PegatinasDelLectorIPad`).
     let pegatinas = CapaPegatinasIPad()
 
-    /// «💬» del riel: el siguiente toque leyendo pega una de `tipo`.
+    /// «Comentario» del «⋯»: el siguiente toque leyendo pega una de `tipo`.
     func ponerPegatina(_ tipo: String?) {
+        if tipo != nil, modelo.anotando { elegir("leer") }
+        if tipo != nil, marcos.activo { alternarMarcos() }
         pegatinas.porPoner = tipo
         modelo.pegatinaPorPoner = tipo
     }
@@ -1859,12 +1861,8 @@ private struct CuerpoLectorIPad: View {
             } else {
                 Group {
                     barra
-                    HStack(alignment: .top) {
-                        Spacer()
-                        RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
-                            .padding(.trailing, 10)
-                    }
-                    .padding(.top, arriba + 12)
+                    RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
+                        .rielCentrado(margen: arriba + 8)
                 }
                 .opacity(aLaVista ? 1 : 0)
                 .allowsHitTesting(aLaVista)
@@ -2086,6 +2084,23 @@ private struct CuerpoLectorIPad: View {
         if !marcos.lista.isEmpty {
             Button(role: .destructive) { marcos.borrar() } label: {
                 Label("Quitar todos los marcos", systemImage: "trash")
+            }
+        }
+        // El comentario avanzado (pegatinas, Mac c134e44): el tipo y, con el
+        // siguiente toque en la hoja, se pega.
+        if Disponible.ve(Disponible.comentarios) {
+            Menu {
+                ForEach(CapaPegatinasIPad.tipos, id: \.0) { t in
+                    Button("\(t.1)  \(Lengua.t(t.2))") {
+                        Disponible.siSePuede(Disponible.comentarios) { c.ponerPegatina(t.0) }
+                    }
+                }
+                if modelo.pegatinaPorPoner != nil {
+                    Button(Lengua.t("clave-cancelar"), role: .cancel) { c.ponerPegatina(nil) }
+                }
+            } label: {
+                Label(Lengua.t("comentario-lista-titulo"),
+                      systemImage: modelo.pegatinaPorPoner == nil ? "text.bubble" : "text.bubble.fill")
             }
         }
         Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre… (⇧⌘R)", systemImage: "pencil") }

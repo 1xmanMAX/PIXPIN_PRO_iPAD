@@ -379,18 +379,10 @@ struct EditorLienzoVistaIPad: View {
                                  ? 16 + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) : 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                // El riel de los marcadores, a la derecha bajo la barra (en
-                // el iPhone, en medio del canto derecho, como Android).
-                if clase == .compact {
-                    RielMarcasLienzo(modelo: modelo)
-                        .padding(.trailing, 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                } else {
-                    RielMarcasLienzo(modelo: modelo)
-                        .padding(.trailing, MedidasBarraLienzo.distanciaBorde)
-                        .padding(.top, arriba + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) + 16)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                }
+                // El riel (marcador, lapiz y marco), a media altura del canto
+                // derecho, como en todos los visores.
+                RielMarcasLienzo(modelo: modelo)
+                    .rielCentrado(margen: 60, derecha: clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde)
             }
         }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
