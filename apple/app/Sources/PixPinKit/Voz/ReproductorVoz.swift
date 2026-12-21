@@ -157,12 +157,6 @@ public final class ReproductorVoz: NSObject, ObservableObject {
         cola.removeAll { $0.id == id }
     }
 
-    /// Pasa ya a lo siguiente de la cola (lo de ahora se deja).
-    public func siguiente() {
-        guard !cola.isEmpty else { return }
-        cargar(cola.removeFirst(), arrancar: true)
-    }
-
     /// Carga un audio y, si se pide, arranca. Suelta lo de antes. `false` si
     /// el fichero no se puede abrir (no queda una barra apuntando a nada).
     @discardableResult

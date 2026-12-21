@@ -1,0 +1,7 @@
+Capítulo 03 · ESTRUCTURA — Nave 3
+03.01 Hormigón HA-25 en zapatas — 42,75 m3 — 98,50 €
+03.02 Acero B500S en armaduras — 3.850 kg — 1,12 €
+03.03 Forjado de placa alveolar canto 25 — 612,00 m2 — 54,30 €
+03.04 Pilar metálico HEB-200 — 18 ud — 1.250,00 €
+03.05 Encofrado de muros a dos caras — 210,5 m2 — 23,80 €
+(pendiente de revisar)

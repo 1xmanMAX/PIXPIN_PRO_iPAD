@@ -74,10 +74,10 @@ public enum AjustesOrganizarIPad {
     /// lienzo del iPad (`flecha_libre` → `flecha-libre`). La flecha no se
     /// apaga (sin ella no se elige nada), ni el marco, que salio de la barra
     /// al riel y de los `NOMBRES` de Windows (como el Mac); la zona al chat
-    /// va con la zona.
+    /// va con la zona. Compartir e imprimir son acciones, no herramientas.
     public static func nombreEnToml(_ id: String) -> String? {
         switch id {
-        case "seleccion", "marco": return nil
+        case "seleccion", "marco", "compartir", "imprimir": return nil
         case "zona_chat": return "zona"
         default: return id.replacingOccurrences(of: "_", with: "-")
         }

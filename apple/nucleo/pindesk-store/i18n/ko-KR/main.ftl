@@ -6287,3 +6287,306 @@ col-win-borrar = 삭제
 col-win-volver = 뒤로
 col-win-abrir-pronto = 행을 페이지로 여는 기능이 곧 제공됩니다.
 col-win-ver-n = 보기 ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = 넓게
+col-tabla-calculo-de = { $d2 }의 { $d1 }
+col-tabla-desfijar = 열 고정 안 함
+col-tabla-err-correo = 이메일이 아닌 것 같습니다
+col-tabla-err-generico = 이 값은 여기에 쓸 수 없습니다
+col-tabla-err-numero = 숫자가 아닙니다
+col-tabla-err-telefono = 전화번호가 아닌 것 같습니다
+col-tabla-err-url = 링크가 아닌 것 같습니다
+col-tabla-estrecha = 좁게
+col-tabla-fijar = 이 열까지 고정
+col-tabla-id-no-editable = ID는 행을 만들 때 자동으로 정해집니다
+col-tabla-mover-der = 오른쪽으로 이동
+col-tabla-mover-izq = 왼쪽으로 이동
+col-tabla-normal = 보통
+col-tabla-se-calcula = 자동으로 계산됩니다: 여기서는 편집할 수 없습니다
+col-tb-al-final = 맨 끝으로
+col-tb-al-principio = 맨 앞으로
+col-tb-mostrar-columna = { $d1 } 표시
+col-tb-mover-carril = { $d1 } 레인으로 이동
+col-tb-mover-derecha = 열을 오른쪽으로
+col-tb-mover-izquierda = 열을 왼쪽으로
+col-tb-ocultar-columna = 열 숨기기
+col-tb-ocultas = 숨김 · { $d1 }
+col-tb-plegar-columna = 열 접기
+col-tb-sin-agrupar = 이 보드에는 열이 없습니다. 열을 나눌 속성을 고르세요.
+col-tb-sin-valor = 값 없음
+col-win-editar-opciones = 옵션 편집…
+col-win-relacion-otra = 이 관계는 다른 컬렉션을 가리킵니다. 행에서 여세요.
+col-win-archivos-no = 파일은 행에서 추가합니다.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = 텍스트
+col-bloque-titulo1 = 제목 1
+col-bloque-titulo2 = 제목 2
+col-bloque-titulo3 = 제목 3
+col-bloque-lista = 글머리 목록
+col-bloque-numerada = 번호 목록
+col-bloque-casilla = 할 일
+col-bloque-cita = 인용
+col-bloque-destacado = 콜아웃
+col-bloque-codigo = 코드
+col-bloque-desplegable = 토글
+col-bloque-separador = 구분선
+col-bloque-imagen = 이미지
+col-bloque-archivo = 파일
+col-bloque-subpagina = 하위 페이지
+col-bloque-vista = 보기
+col-bloque-no-compatible = 지원되지 않는 블록: 최신 버전의 PinDesk에서 여세요
+col-bloque-borrar = 블록 삭제
+col-bloque-convertir = 다음으로 변환
+col-bloque-sangrar = 들여쓰기
+col-bloque-quitar-sangria = 내어쓰기
+col-bloque-marcar = 완료로 표시
+col-bloque-desmarcar = 미완료로 표시
+col-fila-copiar-texto = 텍스트로 복사
+col-fila-insertar = 블록 삽입
+col-fila-insertar-debajo = 아래에 삽입
+col-fila-vacio-toca = 탭하여 입력
+col-win-fila-escribe = 입력… (Enter: 새 블록 · Tab: 들여쓰기)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = 하루 앞으로
+col-cal-dia-despues = 하루 뒤로
+col-cal-hoy = 오늘
+col-cal-nueva-el = { $d1 }에 새 행
+col-cal-quitar-fecha = 날짜 제거
+col-cal-sin-propiedad = ‘보기’에서 캘린더 날짜를 선택하세요
+col-cal-n-sin-fecha = { $d1 ->
+   *[other] 날짜 없음 { $d1 }개
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = 일
+col-crono-semana = 주
+col-crono-mes = 월
+col-crono-trimestre = 분기
+col-crono-antes = 하루 앞당기기
+col-crono-despues = 하루 미루기
+col-crono-alargar = 하루 늘리기
+col-crono-acortar = 하루 줄이기
+col-crono-incumplidas = 위반된 의존 관계: { $d1 }
+col-crono-al-mover = 이동할 때: { $d1 }
+col-crono-al-mover-preguntar = 묻기
+col-crono-al-mover-siempre = 종속 작업 항상 이동
+col-crono-al-mover-nunca = 이동 안 함
+col-crono-mover-tambien = { $d1 ->
+   *[other] 종속 작업 { $d1 }개도 이동
+}
+col-crono-dejar = 그대로 두기
+col-crono-ciclo = { $d1 }와(과) { $d2 } 사이에 순환 종속성이 있어 거기서 이동을 멈춥니다
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = 채팅
+col-sis-mensajes = 메시지
+col-sis-tareas = 할 일
+col-sis-archivos = 파일
+col-sis-fotos = 사진
+col-sis-lienzos = 캔버스
+col-sis-grabaciones = 녹음
+col-sis-p-nombre = 이름
+col-sis-p-tipo = 유형
+col-sis-p-chat = 채팅
+col-sis-p-creado = 만든 날짜
+col-sis-p-editado = 수정한 날짜
+col-sis-p-aparato = 기기
+col-sis-p-etiqueta = 라벨
+col-sis-p-fijado = 고정됨
+col-sis-p-tamano = 크기
+col-sis-p-extension = 확장자
+col-sis-p-duracion = 길이
+col-sis-p-transcrito = 받아쓰기됨
+col-sis-p-pagina = 페이지
+col-sis-p-ultimo = 마지막 메시지
+col-sis-p-mensajes = 메시지
+col-sis-p-archivado = 보관됨
+col-sis-p-compartido = 공유됨
+col-sis-p-hecha = 완료
+col-sis-p-lista = 목록
+col-sis-p-creada = 만든 날짜
+col-sis-p-hora = 시간
+col-sis-p-prioridad = 우선순위
+col-sis-p-etiquetas = 태그
+col-sis-c-nota = 메모
+col-sis-c-imagen = 사진
+col-sis-c-archivo = 파일
+col-sis-c-voz = 음성
+col-sis-c-dibujo = 캔버스
+col-sis-c-pagina = PDF 페이지
+col-sis-c-proyecto = 프로젝트
+col-sis-c-miniapp = 미니 앱
+col-sis-c-tabla = 표
+col-sis-c-croquis = 스케치
+col-sis-prio-alta = 높음
+col-sis-prio-media = 보통
+col-sis-prio-baja = 낮음
+col-sis-aviso = 시스템 컬렉션: PinDesk에 이미 있는 것을 보여 줍니다. 나만의 속성과 보기를 추가할 수 있습니다.
+col-menu-importar = 가져오기…
+col-menu-exportar = 내보내기…
+col-menu-pegar = 행 붙여넣기
+col-mesa-importar = 파일 가져오기
+col-imp-titulo = 컬렉션으로 가져오기
+col-imp-formatos = CSV, Excel(XLSX), Markdown 또는 JSON
+col-imp-elegir = 파일 선택
+col-imp-leyendo = 파일을 읽는 중…
+col-imp-no-se-lee = 이 파일을 읽을 수 없습니다
+col-imp-vacia = 파일에 표가 없습니다
+col-imp-columnas = 열
+col-imp-vista-previa = 미리 보기
+col-imp-cabecera = 첫 행은 머리글
+col-imp-separador = 구분 기호
+col-imp-sep-coma = 쉼표
+col-imp-sep-punto-coma = 세미콜론
+col-imp-sep-tab = 탭
+col-imp-sep-barra = 세로 막대
+col-imp-codificacion = 인코딩
+col-imp-hoja = 시트
+col-imp-detectado = 감지됨: { $d1 }
+col-imp-destino = “{ $d1 }”의 대상
+col-imp-nueva = 새 속성: { $d1 }
+col-imp-existente = “{ $d1 }”에
+col-imp-ignorar = 가져오지 않음
+col-imp-ejemplos = 예: { $d1 }
+col-imp-clave = 키 열
+col-imp-clave-ninguna = 없음: 새 행 추가
+col-imp-clave-ayuda = 같은 값의 행은 중복되지 않고 업데이트됩니다
+col-imp-nombre = 컬렉션 이름
+col-imp-importar = 가져오기 · { $d1 }
+col-imp-importando = 가져오는 중… { $d1 }%
+col-imp-hecho = 완료: { $d1 }
+col-imp-actualizadas = { $d1 }개 업데이트
+col-imp-sin-convertir = { $d1 }개 셀을 변환하지 못했습니다. 텍스트는 “(이전) …”에 있습니다
+col-imp-antes = (이전) { $d1 }
+col-imp-abrir = 컬렉션 열기
+col-imp-err-filas = 50,000행이 넘습니다. 파일을 나누세요
+col-imp-err-columnas = 200열이 넘습니다
+col-imp-err-escribir = 컬렉션을 저장할 수 없습니다
+col-imp-err-permiso = 이 컬렉션은 읽기만 할 수 있습니다
+col-imp-restaurar = 컬렉션의 전체 사본입니다. 보기와 함께 그대로 복원됩니다
+col-imp-restaurar-boton = 복원
+col-exp-titulo = 내보내기
+col-exp-vista = 현재 보기 · { $d1 }
+col-exp-entera = 전체 컬렉션 · { $d1 }
+col-exp-csv-det = Excel 또는 스프레드시트용
+col-exp-xlsx-det = 머리글 고정, 실제 숫자와 날짜
+col-exp-md-det = 메모에 붙여 넣을 표
+col-exp-json = 전체 사본(JSON)
+col-exp-json-det = 아무것도 잃지 않고 다시 가져올 수 있습니다
+col-exp-tabla = 채팅 표로
+col-exp-tabla-det = 복사되며 컬렉션은 그대로 남습니다
+col-exp-tabla-hecha = 채팅에 표를 만들었습니다
+col-exp-error = 내보낼 수 없습니다
+col-pegar-vacio = 클립보드에 표가 없습니다
+col-pegar-hecho = 붙여넣음: 새 행 { $d1 }, 변경 { $d2 }
+col-pegar-confirmar = { $d1 }개 셀을 붙여 넣습니다. 계속할까요?
+col-pegar-seguir = 붙여넣기
+col-anadir-titulo = 컬렉션에 추가
+col-anadir-ninguna = 아직 컬렉션이 없습니다. 데스크에서 만드세요.
+col-anadir-plantilla = 템플릿: { $d1 }
+col-anadir-sin-plantilla = 템플릿 없음
+col-anadir-hecho = “{ $d1 }”에 추가했습니다
+col-anadir-error = 추가할 수 없습니다
+col-convertir = 컬렉션으로 변환
+col-convertir-copia = 새 컬렉션으로 복사되며 원본은 그대로 남습니다
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = AI로 행 만들기
+col-ia-rellenar = AI로 채우기
+col-ia-titulo-rellenar = AI로 속성 채우기
+col-ia-con = { $d1 } · { $d2 } 사용
+col-ia-servidor = PinDesk 서버
+col-ia-comprobando = 연결을 확인하는 중…
+col-ia-sin-conexion = 연결 없음
+col-ia-sin-conexion-expl = AI는 인터넷이 필요합니다(DeepSeek, Claude 또는 PinDesk 서버). 연결한 뒤 다시 시도하세요. 그동안 행을 직접 만들 수 있습니다.
+col-ia-sin-clave = AI 키가 없습니다
+col-ia-sin-clave-expl = AI를 사용하려면 설정 › 어시스턴트에 { $d1 } 키를 붙여넣거나 PinDesk에 로그인하세요.
+col-ia-solo-lectura-expl = 이 컬렉션은 읽기 전용이라 AI가 쓸 수 없습니다.
+col-ia-origen-pregunta = 데이터를 어디서 가져올까요?
+col-ia-foto = 사진
+col-ia-foto-sub = 사진을 찍거나 이미지를 선택하세요
+col-ia-hacer-foto = 사진 찍기
+col-ia-elegir-imagen = 이미지 선택
+col-ia-pdf = PDF
+col-ia-pdf-sub = 회의록, 물량표 또는 목록
+col-ia-texto = 텍스트 또는 채팅
+col-ia-texto-sub = 텍스트를 붙여넣거나 채팅 메시지를 사용하세요
+col-ia-pegar = 여기에 텍스트를 붙여넣으세요: 회의록, 도면 목록, 물량…
+col-ia-elegir-chat = 채팅 메시지 사용
+col-ia-mensajes-de = “{ $d1 }”의 메시지
+col-ia-quitar-origen = 제거
+col-ia-nada-sin-confirmar = 검토하고 확인하기 전에는 아무것도 저장되지 않습니다.
+col-ia-rellenar-info = 빈 속성만 채웁니다. 문서를 추가하면 AI가 더 많은 정보를 얻습니다.
+col-ia-proponer = 행 제안
+col-ia-proponer-valores = 값 제안
+col-ia-leyendo = { $d2 }(으)로 “{ $d1 }” 읽는 중…
+col-ia-cancelar = 취소
+col-ia-revisar = 만들기 전에 검토
+col-ia-revisar-rellenar = 채우기 전에 검토
+col-ia-se-enlazara = 각 행에 출처로 연결됩니다
+col-ia-descartar = 제외
+col-ia-recuperar = 되돌리기
+col-ia-descartada = 제외됨
+col-ia-fila-n = { $d2 }개 중 { $d1 }번째 행
+col-ia-arreglado = “{ $d1 }”에서 고침
+col-ia-no-vale = “{ $d1 }”은(는) 유효하지 않음: { $d2 }
+col-ia-motivo-opcion = 선택지에 없음
+col-ia-motivo-numero = 숫자가 아님
+col-ia-motivo-largo = 너무 김
+col-ia-motivo-formato = 이 유형에 맞지 않는 형식
+col-ia-vacio-tocar = 비어 있음 · 눌러서 입력
+col-ia-aceptar = 확인
+col-ia-quitar-valor = 값 지우기
+col-ia-aviso-reparada = 응답에 형식 오류가 있어 고쳤습니다. 값을 확인하세요.
+col-ia-aviso-cortada = 응답이 잘렸습니다. 끝부분 행이 빠졌을 수 있습니다.
+col-ia-fallo-servicio = AI 서비스가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.
+col-ia-fallo-ilegible = AI의 응답을 읽을 수 없습니다. 다시 시도하세요.
+col-ia-fallo-sin-filas = AI가 이 컬렉션에 맞는 내용을 찾지 못했습니다.
+col-ia-fallo-origen = 이 서비스는 그 파일을 읽을 수 없습니다. 다른 파일을 쓰거나 텍스트를 붙여넣으세요.
+col-ia-fallo-nada = 채울 빈 속성이 없습니다.
+col-ia-pie = { $d1 }에서 AI로 만듦
+col-ia-pie-rellenada = { $d1 }에서 AI로 채움
+col-ia-incluida = 포함됨
+col-ia-editar = 편집
+col-ia-cerrar = 닫기
+col-ia-n-propuestas = { $n ->
+   *[other] 제안된 행 { $n }개 · 확인 전에는 저장되지 않음
+}
+col-ia-n-valores-propuestos = { $n ->
+   *[other] 제안된 값 { $n }개 · 확인 전에는 저장되지 않음
+}
+col-ia-crear-n = { $n ->
+   *[other] { $n }개 행 만들기
+}
+col-ia-rellenar-n = { $n ->
+   *[other] 값 { $n }개 채우기
+}
+col-ia-n-arreglados = { $n ->
+   *[other] { $n }개 고침
+}
+col-ia-n-no-valen = { $n ->
+   *[other] { $n }개 유효하지 않음
+}
+col-ia-aviso-ignoradas = { $n ->
+   *[other] 이 컬렉션에 없는 데이터 { $n }개를 무시했습니다.
+}
+col-ia-aviso-no-validas = { $n ->
+   *[other] 행이 아닌 항목 { $n }개를 버렸습니다.
+}
+col-ia-aviso-recortadas = { $n ->
+   *[other] { $n }개 행을 잘랐습니다(최대 200).
+}
+col-ia-aviso-fuera = { $n ->
+   *[other] 요청하지 않은 값 { $n }개를 무시했습니다(기존 값은 덮어쓰지 않음).
+}
+col-ia-hecho-creadas = { $n ->
+   *[other] AI로 행 { $n }개를 만들었습니다
+}
+col-ia-hecho-rellenadas = { $n ->
+   *[other] AI로 행 { $n }개를 채웠습니다
+}
+col-ia-rellenar-filas = { $n ->
+   *[other] 선택한 행 { $n }개
+}

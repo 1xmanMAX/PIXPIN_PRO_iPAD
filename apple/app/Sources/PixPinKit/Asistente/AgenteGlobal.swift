@@ -26,6 +26,9 @@ final class AgenteGlobal: ObservableObject {
     @Published private(set) var estado: String = ""
     @Published private(set) var respuesta = ""
     @Published private(set) var trabajando = false
+    /// **La zona marcada** («Marcar zona», Windows a6992fea): va con el
+    /// pedido siguiente y ya no queda marcada.
+    @Published private(set) var zona: ZonaMarcada?
     let dictado = DictadoAsistente()
     private let voz = AVSpeechSynthesizer()
     private var ventana: UIWindow?
@@ -119,6 +122,11 @@ final class AgenteGlobal: ObservableObject {
     func enviar() {
         let pedido = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !pedido.isEmpty, !trabajando else { return }
+        // «Marca una zona», como el boton.
+        if agentePideMarcarZona(pedido: pedido) {
+            texto = ""
+            return marcarZona()
+        }
         guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else {
             estado = Lengua.t("agente-sin-asistente")
             return
@@ -142,9 +150,15 @@ final class AgenteGlobal: ObservableObject {
                                 documentosALaNube: a?.asistenteDocumentosALaNube ?? "")
         let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
         let barra = BarraDelAgente(agente: self)
+        let laZona = zona
+        zona = nil
         Task {
             let f = await Task.detached(priority: .userInitiated) {
-                agente.pedir(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
+                if let laZona {
+                    return agente.pedirConZona(pedido: pedido, ajustes: ajustes, desfaseMs: desfase,
+                                               pildora: barra, zona: laZona)
+                }
+                return agente.pedir(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
             }.value
             trabajando = false
             let parado = pararPedido
@@ -156,6 +170,44 @@ final class AgenteGlobal: ObservableObject {
                 let u = AVSpeechUtterance(string: VozAlta.paraDecir(f.texto))
                 u.voice = VozAlta.voz(para: Lengua.locale.identifier, preferida: nil)
                 voz.speak(u)
+            }
+        }
+    }
+
+    /// **El boton «Marcar zona»**: sin zona, la pide; con ella, la quita.
+    func tocarZona() {
+        if zona != nil {
+            zona = nil
+            estado = Lengua.t("agente-invitacion")
+        } else {
+            marcarZona()
+        }
+    }
+
+    /// **Pide la zona**: la app tal como se ve, quieta, y se marca encima
+    /// (iOS no deja mirar fuera de ella); elegida, vuelve la barra con «Zona
+    /// marcada: pregunta por ella».
+    func marcarZona() {
+        ventana?.isHidden = true
+        abierta = false
+        ArribaUIKit.escena()?.windows.first { !($0 is VentanaQueDejaPasar) && !$0.isHidden }?.makeKey()
+        guard let foto = CapturadorIPad.compartido.fotoDeLaApp() else {
+            abrir()
+            estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")
+            return
+        }
+        MarcarZonaIPad.pedir(sobre: foto) { [weak self] recorte in
+            guard let self else { return }
+            self.abrir()
+            guard let recorte else { return }
+            Task {
+                let leido = await Task.detached(priority: .userInitiated) { ManosDelAsistente.ocr(recorte) }.value
+                guard let jpeg = MarcarZonaIPad.jpeg(recorte) else {
+                    self.estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")
+                    return
+                }
+                self.zona = ZonaMarcada(jpeg: jpeg.datos, ancho: jpeg.ancho, alto: jpeg.alto, leido: leido)
+                self.estado = Lengua.t("agente-zona-marcada")
             }
         }
     }
@@ -244,6 +296,14 @@ struct VistaAgenteGlobal: View {
                     .submitLabel(.send)
                     .onSubmit { a.enviar() }
                     .disabled(a.trabajando)
+                // «Marcar zona»: marcada, en el color de la app (tocarla la quita).
+                Button { a.tocarZona() } label: {
+                    Image(systemName: "viewfinder")
+                        .font(.title2).foregroundStyle(a.zona == nil ? Color.secondary : Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .disabled(a.trabajando)
+                .accessibilityLabel(a.zona == nil ? "Marcar zona" : Lengua.t("agente-zona-marcada"))
                 Button { a.microfono() } label: {
                     Image(systemName: dictado.escuchando ? "mic.fill" : "mic")
                         .font(.title2).foregroundStyle(dictado.escuchando ? Color.red : Color.accentColor)

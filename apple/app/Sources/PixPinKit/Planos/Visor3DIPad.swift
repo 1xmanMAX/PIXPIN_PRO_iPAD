@@ -1200,7 +1200,7 @@ public struct Visor3DIPad: View {
             contenido.ignoresSafeArea()
                 .overlay { MandosDelPaseoSiActivo(paseo: visor.paseo) }
             if visor.datos != nil {
-                // En el iPhone los marcadores van en el riel (`mandosCompactos`).
+                // En el iPhone los marcadores van en el riel (`riel`).
                 CapaMarcos3DIPad(visor: visor, marcos: visor.marcos3d, marcadores: visor.marcadores,
                                  conMarcadores: clase != .compact)
                     .ignoresSafeArea()
@@ -1214,7 +1214,10 @@ public struct Visor3DIPad: View {
                 .opacity(barrasVisibles ? 1 : 0)
                 .allowsHitTesting(barrasVisibles)
                 .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
-            if clase == .compact && visor.datos != nil { mandosCompactos }
+            if visor.datos != nil {
+                riel
+                if clase == .compact, visor.modeloAnotar == nil { abajoCompacto }
+            }
             if visor.verPanel && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: 520) { panel }
             }
@@ -1246,7 +1249,6 @@ public struct Visor3DIPad: View {
                 botonesCompactos
             } else {
                 botonesDeVista
-                botonesDeMarcar
                 menuMas
             }
         }
@@ -1353,16 +1355,19 @@ public struct Visor3DIPad: View {
         .presentationDetents([.medium, .large])
     }
 
-    /// **El riel de la derecha y lo de abajo** del iPhone (Android:
-    /// `RielDelVisor` con piezas y medir, la medida, lo elegido y lo oculto).
-    @ViewBuilder private var mandosCompactos: some View {
+    /// **El riel de la derecha** (Android: `RielDelVisor`): los tres de
+    /// siempre y, en el iPhone, piezas y medir.
+    private var riel: some View {
         RielCompacto(visible: barrasVisibles) {
-            BotonRielIPad(simbolo: "bookmark", ayuda: "Marcador aquí") { visor.ponerMarcador() }
-            BotonRielIPad(simbolo: "pencil.tip", ayuda: visor.modeloAnotar != nil ? "Dejar de anotar" : "Anotar",
-                          encendido: visor.modeloAnotar != nil) { visor.alternarAnotar() }
-            BotonRielIPad(simbolo: "rectangle.dashed", ayuda: "Marcos para imprimir (mantener: imprimir)",
-                          encendido: visor.marcos3d.activo) { visor.alternarMarcos3D() }
-                .contextMenu {
+            TresDelRiel(
+                ayudaMarcador: "Marcador aquí",
+                anotando: visor.modeloAnotar != nil, enmarcando: visor.marcos3d.activo,
+                marcar: { visor.ponerMarcador() },
+                anotar: { visor.alternarAnotar() },
+                enmarcar: { visor.alternarMarcos3D() },
+                menuMarcador: {},
+                // Mantener: imprimir.
+                menuMarco: {
                     Button { visor.imprimirMarcos3D() } label: {
                         Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve" : "Imprimir los marcos",
                               systemImage: "printer")
@@ -1375,8 +1380,9 @@ public struct Visor3DIPad: View {
                             Label("Borrar los marcos", systemImage: "trash")
                         }
                     }
-                }
-            if visor.modeloAnotar == nil {
+                })
+            // Lo propio del 3D, en el iPhone (en el iPad va en la barra).
+            if visor.modeloAnotar == nil, clase == .compact {
                 RayaRielCompacto()
                 if !visor.niveles.isEmpty || !visor.categorias.isEmpty {
                     BotonRielIPad(simbolo: "square.3.layers.3d", ayuda: "Niveles y categorías",
@@ -1391,7 +1397,16 @@ public struct Visor3DIPad: View {
                                   })
             }
         }
-        if visor.modeloAnotar == nil { abajoCompacto }
+        .background { atajosDelRiel }
+    }
+
+    /// La tecla del marcador (⌘M).
+    private var atajosDelRiel: some View {
+        Button("") { visor.ponerMarcador() }
+            .keyboardShortcut("m", modifiers: .command)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// Abajo: la medida, lo elegido (con aislar y su ficha) y lo oculto.
@@ -1416,19 +1431,6 @@ public struct Visor3DIPad: View {
                     .padding(.horizontal, 10)
             }
         }
-    }
-
-    /// Marcador, anotar encima y los marcos numerados.
-    @ViewBuilder private var botonesDeMarcar: some View {
-        Button { visor.ponerMarcador() } label: { Image(systemName: "bookmark") }
-            .keyboardShortcut("m", modifiers: .command)
-            .help("Marcador aquí (⌘M)")
-        Button { visor.alternarAnotar() } label: { Image(systemName: "pencil.tip.crop.circle") }
-            .foregroundStyle(visor.modeloAnotar != nil ? Paleta.v2.acento : Color.primary)
-            .help(visor.modeloAnotar != nil ? "Terminar de anotar" : "Anotar sobre esta vista")
-        Button { visor.alternarMarcos3D() } label: { Image(systemName: "rectangle.dashed") }
-            .foregroundStyle(visor.marcos3d.activo ? Paleta.v2.acento : Color.primary)
-            .help("Marcos para imprimir")
     }
 
     /// Exportar e imprimir.
@@ -1763,7 +1765,10 @@ struct MenuRevit: View {
                     if let p = hoja.page(at: i) { todo.insert(p, at: todo.pageCount) }
                 }
             }
-            guard todo.pageCount > 0 else { return CuadrosIPad.avisar(Lengua.t("revit-laminas-pdf-fallo")) }
+            guard todo.pageCount > 0 else {
+                CuadrosIPad.avisar(Lengua.t("revit-laminas-pdf-fallo"))
+                return
+            }
             let destino = FileManager.default.temporaryDirectory.appendingPathComponent(nombre)
             if todo.write(to: destino) { _ = HacerPedidos.compartidos.abrir(fichero: destino) }
         }

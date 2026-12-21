@@ -523,13 +523,9 @@ struct VistaHojaIPad: View {
                 if modelo.editando { escribiendo = true }
             }
             .overlay { CapaTintaHojaVista(controlador: tinta).allowsHitTesting(false) }
-            .overlay(alignment: .topTrailing) {
-                RielHojaIPad(c: tinta, modelo: tinta.modelo)
-                    .padding(.top, 34)
-                    .padding(.trailing, 12)
-            }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
+                    FichasDeMarcosHoja(c: tinta, marcos: tinta.marcos)
                     BarritaMarcarAbajo(modelo: marcar)
                     TiraDeMarcaDeHoja(tinta: tinta, modelo: tinta.modelo)
                     BarraTintaAbajoHoja(c: tinta, modelo: tinta.modelo)
@@ -539,6 +535,11 @@ struct VistaHojaIPad: View {
             if modelo.nombres.count > 1 { pestanas }
         }
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        // El riel, sobre el visor entero: asi queda a media altura.
+        .overlay {
+            RielHojaIPad(c: tinta, modelo: tinta.modelo, marcos: tinta.marcos)
+                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
+        }
         .modifier(NocheDelVisor(activo: noche.activo))
         .onAppear {
             tinta.hoja = modelo
@@ -811,6 +812,54 @@ struct RejillaHojaIPad: View {
                     .overlay(alignment: .trailing) { Rectangle().fill(Color(uiColor: .separator)).frame(width: 0.5) }
             }
         }
+    }
+}
+
+/// **Un trozo de la hoja para el papel** (un marco): sus celdas y sus
+/// graficos, en claro y sin nada elegido. Lo anotado se pinta encima.
+struct TrozoDeHoja: View {
+    let modelo: ModeloHojaIPad
+    let tinta: ControladorTintaHoja
+    /// En la rejilla (la fila 0 empieza en 26, bajo las letras).
+    let caja: CGRect
+
+    var body: some View {
+        let filas = Self.tramo(desde: caja.minY - 26, hasta: caja.maxY - 26, alto: ModeloHojaIPad.altoFila,
+                               cuantas: modelo.filas)
+        let columnas = (0..<modelo.columnas).filter { c in
+            let x = modelo.izquierda(c)
+            return x < caja.maxX && x + modelo.ancho(c) > caja.minX
+        }
+        ZStack(alignment: .topLeading) {
+            Color.white
+            if let c0 = columnas.first, !filas.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(filas, id: \.self) { f in
+                        HStack(spacing: 0) {
+                            ForEach(columnas, id: \.self) { c in
+                                CeldaHojaIPad(celda: modelo.celda(f, c), ancho: modelo.ancho(c), activa: false,
+                                              elegida: false)
+                            }
+                        }
+                    }
+                }
+                .fixedSize()
+                .offset(x: modelo.izquierda(c0) - caja.minX,
+                        y: 26 + CGFloat(filas.lowerBound) * ModeloHojaIPad.altoFila - caja.minY)
+            }
+            GraficosDeLaHoja(tinta: tinta)
+                .offset(x: -caja.minX, y: -caja.minY)
+        }
+        .frame(width: caja.width, height: caja.height, alignment: .topLeading)
+        .clipped()
+        .environment(\.colorScheme, .light)
+    }
+
+    /// Las filas que toca un tramo de alto (pura).
+    static func tramo(desde: CGFloat, hasta: CGFloat, alto: CGFloat, cuantas: Int) -> Range<Int> {
+        let a = min(max(Int((desde / alto).rounded(.down)), 0), cuantas)
+        let b = min(max(Int((hasta / alto).rounded(.up)), a), cuantas)
+        return a..<b
     }
 }
 

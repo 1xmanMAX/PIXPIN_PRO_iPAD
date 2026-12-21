@@ -9,24 +9,6 @@ import PixPinCore
 import SwiftUI
 import UIKit
 
-/// **En el iPhone el riel no cabe de alto** (anotando son mas de quince
-/// botones): se desliza arriba y abajo. En el iPad, tal cual.
-struct RielDeslizable: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var clase
-
-    func body(content: Content) -> some View {
-        if clase == .compact {
-            ScrollView(.vertical, showsIndicators: false) {
-                content.padding(.vertical, 4).padding(.bottom, 60)
-            }
-            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-            .fixedSize(horizontal: true, vertical: false)
-        } else {
-            content
-        }
-    }
-}
-
 struct RielLectorIPad: View {
     let c: ControladorLectorIPad
     @ObservedObject var modelo: ModeloLectorIPad
@@ -37,65 +19,29 @@ struct RielLectorIPad: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // Sin ningun boton que ensenar, ni la pastilla (Android).
-            if [Disponible.rielMarcador, Disponible.rielLapiz, Disponible.rielMarco, Disponible.comentarios].contains(where: Disponible.ve) {
-                isla
-            }
+            isla
             if modelo.anotando, clase != .compact { herramientas }
             if !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
-        .modifier(RielDeslizable())
     }
 
     private var isla: some View {
-        // **Cada boton, segun el catalogo** (la edicion restringida, como
-        // Android): oculto, no esta; de Pro sin Pro, esta y ofrece Pro.
-        VStack(spacing: 2) {
-            if Disponible.ve(Disponible.rielMarcador) {
-            BotonRielIPad(simbolo: "bookmark", ayuda: "Poner un marcador", encendido: modelo.poniendoMarca) {
-                Disponible.siSePuede(Disponible.rielMarcador) { modelo.poniendoMarca.toggle() }
-            }
+        IslaDelRiel(tres: TresDelRiel(
+            marcando: modelo.poniendoMarca, anotando: modelo.anotando, enmarcando: marcos.activo,
+            marcar: { modelo.poniendoMarca.toggle() },
+            anotar: { c.alternarAnotar() },
+            enmarcar: { c.alternarMarcos() },
             // Mantener: quitar los marcadores (Android).
-            .contextMenu {
+            menuMarcador: {
                 if !modelo.marcas.isEmpty {
                     Button(role: .destructive) { c.quitarMarcas() } label: {
                         Label("Quitar los marcadores", systemImage: "bookmark.slash")
                     }
                 }
-            }
-            }
-            if Disponible.ve(Disponible.rielLapiz) {
-                BotonRielIPad(simbolo: "pencil.tip", ayuda: modelo.anotando ? "Dejar de anotar" : "Anotar",
-                              encendido: modelo.anotando) {
-                    Disponible.siSePuede(Disponible.rielLapiz) { c.alternarAnotar() }
-                }
-            }
-            // El comentario avanzado (pegatinas, Mac c134e44): el tipo y,
-            // con el siguiente toque leyendo, se pega.
-            if Disponible.ve(Disponible.comentarios), !modelo.anotando {
-                Menu {
-                    ForEach(CapaPegatinasIPad.tipos, id: \.0) { t in
-                        Button("\(t.1)  \(Lengua.t(t.2))") {
-                            Disponible.siSePuede(Disponible.comentarios) { c.ponerPegatina(t.0) }
-                        }
-                    }
-                    if modelo.pegatinaPorPoner != nil {
-                        Button(Lengua.t("clave-cancelar"), role: .cancel) { c.ponerPegatina(nil) }
-                    }
-                } label: {
-                    BotonRielIPad(simbolo: "text.bubble", ayuda: Lengua.t("comentario-lista-titulo"),
-                                  encendido: modelo.pegatinaPorPoner != nil) {}
-                        .allowsHitTesting(false)
-                }
-            }
-            if Disponible.ve(Disponible.rielMarco) {
-            BotonRielIPad(simbolo: "rectangle.dashed", ayuda: marcos.activo ? "Dejar de poner marcos" : "Marcos para imprimir",
-                          encendido: marcos.activo) {
-                Disponible.siSePuede(Disponible.rielMarco) { c.alternarMarcos() }
-            }
+            },
             // Mantener: imprimir (los marcos, si hay; si no, todo), como Android.
-            .contextMenu {
+            menuMarco: {
                 Button { c.imprimir() } label: {
                     Label(marcos.lista.isEmpty ? "Imprimir todo" : "Imprimir los marcos", systemImage: "printer")
                 }
@@ -104,11 +50,7 @@ struct RielLectorIPad: View {
                         Label("Quitar todos los marcos", systemImage: "trash")
                     }
                 }
-            }
-            }
-        }
-        .padding(3)
-        .cristal(Capsule())
+            }))
     }
 
     private var herramientas: some View {

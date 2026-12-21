@@ -1,0 +1,7 @@
+{"coleccion":"mediciones","filas":[
+{"Partida":"Hormigón HA-25 en zapatas","Capítulo":"Estructura","Unidad":"m³","Cantidad":"42.75","Precio unitario":"98.5"},
+{"Partida":"Acero B500S en armaduras","Capítulo":"Estructura","Unidad":"kg","Cantidad":"3850","Precio unitario":"1.12"},
+{"Partida":"Forjado de placa alveolar canto 25","Capítulo":"Estructura","Unidad":"m²","Cantidad":"612","Precio unitario":"54.3"},
+{"Partida":"Pilar metálico HEB-200","Capítulo":"Estructura","Unidad":"ud","Cantidad":"18","Precio unitario":"1250"},
+{"Partida":"Encofrado de muros a dos caras","Capítulo":"Estructura","Unidad":"m²","Cantidad":"210.5","Precio unitario":"23.8"}
+]}

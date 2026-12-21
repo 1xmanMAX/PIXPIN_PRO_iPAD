@@ -342,7 +342,9 @@ final class FormatosYFuncionesTests: XCTestCase {
             let carpeta = try carpetaTemporalFormatos("foto-\(ext)")
             defer { try? FileManager.default.removeItem(at: carpeta) }
             let ed = try EditorLienzo.deFichero(ruta: carpeta.appendingPathComponent("f.excalidraw").path, crear: true)
-            try CargaLienzoIPad.ponerFoto(url, en: ed)
+            let puesta = try XCTUnwrap(CargaLienzoIPad.ponerFoto(url, en: ed), ext)
+            XCTAssertNotNil(Miniaturas.leer(URL(fileURLWithPath: puesta.ruta), lado: 64),
+                            "\(ext): la recien puesta se tiene que ver")
             XCTAssertEqual(ed.cuantosElementos(), 1, "\(ext): la foto no entro en su lienzo")
             let caja = try XCTUnwrap(ed.caja())
             XCTAssertGreaterThan(caja.x1 - caja.x0, 10, ext)

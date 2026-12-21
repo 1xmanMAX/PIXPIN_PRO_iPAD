@@ -1,0 +1,1090 @@
+{
+ "descripcion": "Casos de importación de Colecciones (PT9, especificación §8.4). Datos inventados. «contenido» se codifica según «codificacion» antes de leerlo; «celdas» son [fila, columna, texto exportado] (números con punto y sin miles, fechas ISO, casillas true/false) después de importar a una colección nueva.",
+ "casos": [
+  {
+   "nombre": "utf8-bom-coma",
+   "descripcion": "UTF-8 con BOM y comas",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8-bom",
+   "contenido": "Nombre,Cantidad\nTornillos M6,120\nArandelas,45\n",
+   "esperado": {
+    "codificacion": "UTF8",
+    "separador": ",",
+    "cabeceras": [
+     "Nombre",
+     "Cantidad"
+    ],
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "filas": 2,
+    "celdas": [
+     [
+      0,
+      "Cantidad",
+      "120"
+     ],
+     [
+      1,
+      "Nombre",
+      "Arandelas"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "utf16le-bom-tab",
+   "descripcion": "UTF-16 LE con BOM y tabuladores (lo que guarda Excel como «Texto Unicode»)",
+   "formato": "csv",
+   "archivo": "datos.txt",
+   "codificacion": "utf-16le-bom",
+   "contenido": "Ciudad\tHabitantes\nVillaeco\t1200\nMontealto\t860\n",
+   "esperado": {
+    "codificacion": "UTF16LE",
+    "separador": "\t",
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "filas": 2,
+    "celdas": [
+     [
+      1,
+      "Habitantes",
+      "860"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "utf16be-bom-puntoycoma",
+   "descripcion": "UTF-16 BE con BOM y punto y coma",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-16be-bom",
+   "contenido": "Título;Páginas\nCuaderno ñandú;12\nÁlbum;30\n",
+   "esperado": {
+    "codificacion": "UTF16BE",
+    "separador": ";",
+    "filas": 2,
+    "celdas": [
+     [
+      0,
+      "Título",
+      "Cuaderno ñandú"
+     ],
+     [
+      1,
+      "Páginas",
+      "30"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "utf16le-sin-bom",
+   "descripcion": "UTF-16 LE sin BOM (se reconoce por los bytes nulos)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-16le",
+   "contenido": "Clave,Valor\nalfa,1\nbeta,2\ngamma,3\n",
+   "esperado": {
+    "codificacion": "UTF16LE",
+    "separador": ",",
+    "filas": 3,
+    "celdas": [
+     [
+      2,
+      "Valor",
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "windows1252-euro",
+   "descripcion": "Windows-1252: «€» es 0x80, «ñ» 0xF1; coma decimal y miles con punto",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "windows-1252",
+   "contenido": "Producto;Precio\nPañuelo;1.234,50 €\nCaña;0,99 €\nTermo;12,00 €\n",
+   "esperado": {
+    "codificacion": "WINDOWS1252",
+    "separador": ";",
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "celdas": [
+     [
+      0,
+      "Producto",
+      "Pañuelo"
+     ],
+     [
+      0,
+      "Precio",
+      "1234.5"
+     ],
+     [
+      1,
+      "Precio",
+      "0.99"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "latin1-tildes",
+   "descripcion": "Latin-1 con tildes (sin caracteres de 0x80–0x9F)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "latin-1",
+   "contenido": "Nombre;Lugar\nIñaki;Logroño\nÓscar;Cádiz\n",
+   "esperado": {
+    "codificacion": "WINDOWS1252",
+    "celdas": [
+     [
+      0,
+      "Lugar",
+      "Logroño"
+     ],
+     [
+      1,
+      "Nombre",
+      "Óscar"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "comillas-separador-dentro",
+   "descripcion": "Comillas con el separador y comillas dobladas dentro",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Frase,Autor\n\"Hola, mundo\",Ana\n\"Dijo \"\"vale\"\" y se fue\",Luis\n",
+   "esperado": {
+    "filas": 2,
+    "celdas": [
+     [
+      0,
+      "Frase",
+      "Hola, mundo"
+     ],
+     [
+      1,
+      "Frase",
+      "Dijo \"vale\" y se fue"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "celda-multilinea",
+   "descripcion": "Una celda entre comillas con saltos de línea",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Tarea,Notas\nRevisar,\"Primera línea\nSegunda línea\"\nCerrar,ok\n",
+   "esperado": {
+    "filas": 2,
+    "celdas": [
+     [
+      0,
+      "Notas",
+      "Primera línea\nSegunda línea"
+     ],
+     [
+      1,
+      "Tarea",
+      "Cerrar"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "crlf-lineas-vacias-final",
+   "descripcion": "Finales \\r\\n y líneas vacías al final",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "A,B\r\nuno,1\r\ndos,2\r\n\r\n\r\n",
+   "esperado": {
+    "filas": 2,
+    "celdas": [
+     [
+      1,
+      "B",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "solo-cr",
+   "descripcion": "Finales \\r (Mac antiguo)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "A;B\rx;1\ry;2\r",
+   "esperado": {
+    "separador": ";",
+    "filas": 2,
+    "celdas": [
+     [
+      1,
+      "A",
+      "y"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "filas-desiguales",
+   "descripcion": "Filas con celdas de menos y de más (se rellena hasta la más larga)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "N,X\nuno\ndos,2,extra\n",
+   "esperado": {
+    "cabeceras": [
+     "N",
+     "X",
+     "Columna 3"
+    ],
+    "filas": 2,
+    "celdas": [
+     [
+      0,
+      "X",
+      ""
+     ],
+     [
+      1,
+      "Columna 3",
+      "extra"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fechas-dia-mes",
+   "descripcion": "dd/mm/aaaa: un día > 12 decide el orden",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Visita,Fecha\nA,03/04/2026\nB,25/12/2026\nC,01/02/2027\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Fecha",
+      "2026-04-03"
+     ],
+     [
+      1,
+      "Fecha",
+      "2026-12-25"
+     ],
+     [
+      2,
+      "Fecha",
+      "2027-02-01"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fechas-mes-dia",
+   "descripcion": "mm/dd/aaaa (Excel en inglés de EE. UU.): un segundo número > 12 decide",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Event,Date\nA,03/04/2026\nB,12/25/2026\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Date",
+      "2026-03-04"
+     ],
+     [
+      1,
+      "Date",
+      "2026-12-25"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fechas-iso-hora-z",
+   "descripcion": "ISO con hora, segundos, milisegundos y Z",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Lectura,Cuando\nA,2026-12-08T10:30:00Z\nB,2026-12-09 08:05:12.250Z\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Cuando",
+      "2026-12-08T10:30Z"
+     ],
+     [
+      1,
+      "Cuando",
+      "2026-12-09T08:05:12Z"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fechas-texto-es",
+   "descripcion": "Fechas en palabras en español, con día de la semana",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Hito;Día\nA;8 de diciembre de 2026\nB;3 ene 2027\nC;martes, 15 de diciembre de 2026\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Día",
+      "2026-12-08"
+     ],
+     [
+      1,
+      "Día",
+      "2027-01-03"
+     ],
+     [
+      2,
+      "Día",
+      "2026-12-15"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fechas-texto-en",
+   "descripcion": "Fechas en inglés",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Milestone,Due\nA,\"Dec 8, 2026\"\nB,8 December 2026\nC,8-Dec-2026\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Due",
+      "2026-12-08"
+     ],
+     [
+      1,
+      "Due",
+      "2026-12-08"
+     ],
+     [
+      2,
+      "Due",
+      "2026-12-08"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fechas-ambiguas",
+   "descripcion": "Todas ≤ 12: manda el idioma (día primero en español)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "X,F\na,01/02/2026\nb,03/04/2026\n",
+   "esperado": {
+    "celdas": [
+     [
+      0,
+      "F",
+      "2026-02-01"
+     ],
+     [
+      1,
+      "F",
+      "2026-04-03"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "anio-dos-cifras",
+   "descripcion": "Año de dos cifras (< 70 → 20xx)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "X;F\na;05/03/26\nb;31.12.99\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "F",
+      "2026-03-05"
+     ],
+     [
+      1,
+      "F",
+      "1999-12-31"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "fecha-hora-ampm",
+   "descripcion": "Fecha con hora en 12 horas",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "X,Cuando\na,03/15/2026 2:30 PM\nb,12/01/2026 12:05 AM\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Cuando",
+      "2026-03-15T14:30"
+     ],
+     [
+      1,
+      "Cuando",
+      "2026-12-01T00:05"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "numeros-ingles",
+   "descripcion": "1,234.56: una celda con los dos separadores decide el punto decimal",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Item,Amount\na,\"1,234.56\"\nb,2.5\nc,\"10,000\"\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "celdas": [
+     [
+      0,
+      "Amount",
+      "1234.56"
+     ],
+     [
+      1,
+      "Amount",
+      "2.5"
+     ],
+     [
+      2,
+      "Amount",
+      "10000"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "numeros-espanol",
+   "descripcion": "1.234,56 y negativos con signo y entre paréntesis",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Partida;Importe\na;1.234,56\nb;-7,5\nc;(3,25)\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "celdas": [
+     [
+      0,
+      "Importe",
+      "1234.56"
+     ],
+     [
+      1,
+      "Importe",
+      "-7.5"
+     ],
+     [
+      2,
+      "Importe",
+      "-3.25"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "porcentajes",
+   "descripcion": "«25 %» se guarda como 0,25",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Fase;Avance\na;25 %\nb;100%\nc;7,5 %\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "celdas": [
+     [
+      0,
+      "Avance",
+      "0.25"
+     ],
+     [
+      1,
+      "Avance",
+      "1"
+     ],
+     [
+      2,
+      "Avance",
+      "0.075"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "ceros-a-la-izquierda",
+   "descripcion": "Códigos postales con cero delante: texto, no número",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Oficina,CP\nCentro,08001\nNorte,28080\nSur,01005\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "TEXTO"
+    ],
+    "celdas": [
+     [
+      0,
+      "CP",
+      "08001"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "telefonos",
+   "descripcion": "Teléfonos con espacios y prefijo: texto, no número",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Contacto,Teléfono\nA,+34 600 123 456\nB,+34 911 22 33 44\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "TEXTO"
+    ],
+    "celdas": [
+     [
+      0,
+      "Teléfono",
+      "+34 600 123 456"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "casillas",
+   "descripcion": "Sí/no, ✓ y x",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Tarea;Hecha\na;sí\nb;no\nc;✓\nd;x\ne;No\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "CASILLA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Hecha",
+      "true"
+     ],
+     [
+      1,
+      "Hecha",
+      "false"
+     ],
+     [
+      2,
+      "Hecha",
+      "true"
+     ],
+     [
+      3,
+      "Hecha",
+      "true"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "seleccion",
+   "descripcion": "Pocos valores que se repiten: selección (sin tildes ni mayúsculas, mismo valor)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Plano,Estado\nA,Borrador\nB,En revisión\nC,borrador\nD,Emitido\nE,En revisión\nF,Emitido\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "SELECCION"
+    ],
+    "celdas": [
+     [
+      2,
+      "Estado",
+      "Borrador"
+     ],
+     [
+      4,
+      "Estado",
+      "En revisión"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "multiple",
+   "descripcion": "Listas separadas por comas que se repiten: múltiple",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Nota;Etiquetas\na;rojo, azul\nb;azul\nc;\"rojo; verde\"\nd;verde, azul\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "MULTI"
+    ],
+    "celdas": [
+     [
+      0,
+      "Etiquetas",
+      "rojo, azul"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "cabeceras-vacias-repetidas",
+   "descripcion": "Cabeceras vacías y repetidas",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Nombre,,Nombre\na,1,uno\nb,2,otro\n",
+   "esperado": {
+    "cabeceras": [
+     "Nombre",
+     "Columna 2",
+     "Nombre (2)"
+    ],
+    "celdas": [
+     [
+      1,
+      "Nombre (2)",
+      "otro"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "solo-cabecera",
+   "descripcion": "Solo la cabecera, sin filas",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "A,B,C\n",
+   "esperado": {
+    "cabeceras": [
+     "A",
+     "B",
+     "C"
+    ],
+    "filas": 0
+   }
+  },
+  {
+   "nombre": "barras",
+   "descripcion": "Separador «|»",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "A|B\nuno|1\ndos|2\n",
+   "esperado": {
+    "separador": "|",
+    "celdas": [
+     [
+      1,
+      "B",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "emoji-cjk",
+   "descripcion": "Emoji y caracteres chinos en UTF-8",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Nombre,Icono\n会议室,📌\nSala 2,🗂️\n",
+   "esperado": {
+    "celdas": [
+     [
+      0,
+      "Nombre",
+      "会议室"
+     ],
+     [
+      0,
+      "Icono",
+      "📌"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "formula-como-texto",
+   "descripcion": "Algo que parece una fórmula se guarda tal cual",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Nota,Texto\na,=SUMA(A1:A3)\nb,'empieza con comilla\n",
+   "esperado": {
+    "celdas": [
+     [
+      0,
+      "Texto",
+      "=SUMA(A1:A3)"
+     ],
+     [
+      1,
+      "Texto",
+      "'empieza con comilla"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "numero-enorme",
+   "descripcion": "Un número con más de 18 cifras no entra: va al informe y a «(antes)»",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "X,N\na,1\nb,2\nc,3\nd,4\ne,5\nf,6\ng,7\nh,8\ni,9\nj,10\nk,11\nl,12\nm,13\nn,14\no,15\np,16\nq,17\nr,18\ns,19\nt,1234567890123456789012\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "sinConvertir": 1,
+    "celdas": [
+     [
+      0,
+      "N",
+      "1"
+     ],
+     [
+      19,
+      "N",
+      ""
+     ],
+     [
+      19,
+      "(antes) N",
+      "1234567890123456789012"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "espacios-alrededor",
+   "descripcion": "Espacios en los extremos de las celdas",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "A,B\n  hola  ,  7  \n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "celdas": [
+     [
+      0,
+      "A",
+      "hola"
+     ],
+     [
+      0,
+      "B",
+      "7"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "miles-nbsp",
+   "descripcion": "Miles con espacio de no separar (francés)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Article;Prix\na;1 234,5\nb;12\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "celdas": [
+     [
+      0,
+      "Prix",
+      "1234.5"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "urls-correos",
+   "descripcion": "URL y correo",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Sitio,Web,Correo\na,https://ejemplo.org/a,ana@ejemplo.org\nb,www.ejemplo.net,luis@ejemplo.net\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "URL",
+     "CORREO"
+    ],
+    "celdas": [
+     [
+      1,
+      "Web",
+      "https://www.ejemplo.net"
+     ],
+     [
+      0,
+      "Correo",
+      "ana@ejemplo.org"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "rango-fechas",
+   "descripcion": "Un rango ISO «inicio/fin» (lo que exporta PinDesk)",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "Obra;Plazo\na;2026-12-01/2026-12-20\nb;2027-01-10\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "FECHA"
+    ],
+    "celdas": [
+     [
+      0,
+      "Plazo",
+      "2026-12-01/2026-12-20"
+     ],
+     [
+      1,
+      "Plazo",
+      "2027-01-10"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "md-tabla",
+   "descripcion": "Tabla Markdown con | escapada, <br> y texto alrededor",
+   "formato": "md",
+   "archivo": "inventario.md",
+   "codificacion": "utf-8",
+   "contenido": "# Inventario\n\nAntes de la tabla.\n\n| Pieza | Nota | Uds |\n|:---|---|---:|\n| Tubo \\| 20 | uno<br>dos | 4 |\n| Codo | | 6 |\n\nDespués.\n",
+   "esperado": {
+    "cabeceras": [
+     "Pieza",
+     "Nota",
+     "Uds"
+    ],
+    "tipos": [
+     "TITULO",
+     "TEXTO",
+     "NUMERO"
+    ],
+    "filas": 2,
+    "celdas": [
+     [
+      0,
+      "Pieza",
+      "Tubo | 20"
+     ],
+     [
+      0,
+      "Nota",
+      "uno\ndos"
+     ],
+     [
+      1,
+      "Uds",
+      "6"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "json-array",
+   "descripcion": "JSON: array de objetos con nulos, anidados y claves que faltan",
+   "formato": "json",
+   "archivo": "datos.json",
+   "codificacion": "utf-8",
+   "contenido": "[{\"nombre\":\"Lámpara\",\"precio\":19.9,\"stock\":true},{\"nombre\":\"Mesa\",\"precio\":120,\"medidas\":{\"ancho\":80}},{\"nombre\":\"Silla\",\"precio\":null,\"stock\":false}]",
+   "esperado": {
+    "cabeceras": [
+     "nombre",
+     "precio",
+     "stock",
+     "medidas"
+    ],
+    "tipos": [
+     "TITULO",
+     "NUMERO",
+     "CASILLA",
+     "TEXTO"
+    ],
+    "celdas": [
+     [
+      0,
+      "precio",
+      "19.9"
+     ],
+     [
+      1,
+      "medidas",
+      "{\"ancho\":80}"
+     ],
+     [
+      2,
+      "stock",
+      "false"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "json-objeto-con-lista",
+   "descripcion": "JSON: un objeto con una sola lista de objetos dentro",
+   "formato": "json",
+   "archivo": "datos.json",
+   "codificacion": "utf-8",
+   "contenido": "{\"exportado\":\"2026-12-01\",\"datos\":[{\"a\":\"x\",\"n\":\"1.5\"},{\"a\":\"y\",\"n\":\"2.25\"}]}",
+   "esperado": {
+    "cabeceras": [
+     "a",
+     "n"
+    ],
+    "celdas": [
+     [
+      0,
+      "n",
+      "1.5"
+     ],
+     [
+      1,
+      "n",
+      "2.25"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "json-decimal-ambiguo",
+   "descripcion": "JSON: 1.234 es uno coma dos (el punto es el decimal de JSON)",
+   "formato": "json",
+   "archivo": "d.json",
+   "codificacion": "utf-8",
+   "contenido": "[{\"x\":\"a\",\"v\":1.234},{\"x\":\"b\",\"v\":2}]",
+   "esperado": {
+    "celdas": [
+     [
+      0,
+      "v",
+      "1.234"
+     ]
+    ]
+   }
+  },
+  {
+   "nombre": "columna-mixta-95",
+   "descripcion": "Una celda mala entre 20 números: sigue siendo número y la mala va al informe",
+   "formato": "csv",
+   "archivo": "datos.csv",
+   "codificacion": "utf-8",
+   "contenido": "X;N\nf1;1\nf2;2\nf3;3\nf4;4\nf5;5\nf6;6\nf7;7\nf8;8\nf9;9\nf10;10\nf11;11\nf12;12\nf13;13\nf14;14\nf15;15\nf16;16\nf17;17\nf18;18\nf19;19\nf20;20\nf21;n/d\n",
+   "esperado": {
+    "tipos": [
+     "TITULO",
+     "NUMERO"
+    ],
+    "sinConvertir": 1,
+    "celdas": [
+     [
+      20,
+      "N",
+      ""
+     ],
+     [
+      20,
+      "(antes) N",
+      "n/d"
+     ]
+    ]
+   }
+  }
+ ]
+}

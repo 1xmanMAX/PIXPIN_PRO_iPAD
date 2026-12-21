@@ -13,7 +13,8 @@ final class FuncionesTests: XCTestCase {
     func testLosMosaicosVanEnElOrdenDeWindowsConSusTextos() {
         let es = textosDeFunciones(locale: "es-ES")
         XCTAssertEqual(es.mosaicos.map(\.funcion),
-                       [.grabar, .lienzo, .tareas, .timeline, .horario, .galeria, .figuras])
+                       [.grabar, .lienzo, .cuadernoDelLienzo, .tareas, .timeline, .horario, .galeria, .figuras,
+                        .cuadernos, .color])
         XCTAssertEqual(es.interruptorFunciones, "Funciones")
         XCTAssertEqual(es.mosaicos[1].titulo, "Nuevo lienzo")
         // Cada icono es uno de los trazados de Windows.
@@ -39,7 +40,6 @@ final class FuncionesTests: XCTestCase {
             ("Capturas", .ventana(IdVentana.galeria)),
             ("Figuras", .figuras),
             ("Cuadernos", .cuadernos),
-            ("Abrir un archivo", .abrirArchivo),
             ("Color del tema", .colorDelTema),
         ]
         let es = textosDeFunciones(locale: "es-ES")
@@ -61,11 +61,11 @@ final class FuncionesTests: XCTestCase {
     }
 
     func testLaRejillaYElTeclado() {
-        // Con once mosaicos (Windows 0d291f7b) caben con su detalle a 900.
+        // Con diez mosaicos (Windows quito «Abrir un archivo», 11-dic) caben con su detalle a 900.
         let g = rejillaDeFunciones(ancho: 320, alto: 900)
         XCTAssertEqual(g.columnas, 2)
         XCTAssertTrue(g.conDetalle)
-        XCTAssertEqual(g.mosaicos.count, 11)
+        XCTAssertEqual(g.mosaicos.count, 10)
         let r = teclaEnFunciones(elegida: nil, tecla: .abajo, columnas: g.columnas)
         XCTAssertEqual(r.elegida, 0)
         XCTAssertEqual(teclaEnFunciones(elegida: 5, tecla: .hacer, columnas: 2).hacer, .horario)

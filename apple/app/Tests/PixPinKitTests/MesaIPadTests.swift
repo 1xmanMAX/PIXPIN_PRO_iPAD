@@ -1,0 +1,50 @@
+import PixPinCore
+import UIKit
+import XCTest
+@testable import PixPinKit
+
+@MainActor
+final class MesaIPadTests: XCTestCase {
+    func testUnaColeccionNuevaSeAbreYSeGuardanSusFilas() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("mesa-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let m = ModeloMesa(mesa: nucleo.mesa())
+        XCTAssertNil(m.tabla)
+        m.crearColeccion()
+        XCTAssertNotNil(m.elegida)
+        m.nuevaFila("Plano E-01")
+        m.nuevaFila("Acta de obra")
+        XCTAssertEqual(m.tabla?.filas.count, 2)
+        m.buscarFila = "plano"
+        XCTAssertEqual(m.tabla?.filas.map(\.titulo), ["Plano E-01"])
+        m.buscarFila = ""
+        let acta = try XCTUnwrap(m.tabla?.filas.first { $0.titulo == "Acta de obra" })
+        m.borrar(acta.id)
+        XCTAssertEqual(m.tabla?.filas.count, 1)
+        m.deshacer()
+        XCTAssertEqual(m.tabla?.filas.count, 2)
+        // Caso negativo: sin coleccion elegida no hay nada que cambiar.
+        m.elegir(nil)
+        m.nuevaFila("Suelta")
+        XCTAssertNil(m.tabla)
+        XCTAssertEqual(m.colecciones.first?.filas, 2)
+    }
+
+    func testLaZonaMarcadaSeRecortaEnPixeles() throws {
+        let formato = UIGraphicsImageRendererFormat()
+        formato.scale = 2
+        let foto = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 80), format: formato).image { c in
+            UIColor.red.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 100, height: 80))
+        }
+        let cg = try XCTUnwrap(foto.cgImage)
+        let r = try XCTUnwrap(MarcarZonaIPad.recortar(cg, CGRect(x: 10, y: 10, width: 40, height: 20), escala: 2))
+        XCTAssertEqual([r.width, r.height], [80, 40])
+        let j = try XCTUnwrap(MarcarZonaIPad.jpeg(r))
+        XCTAssertEqual([j.ancho, j.alto], [80, 40])
+        // Casos negativos: un toque suelto y fuera de la foto.
+        XCTAssertNil(MarcarZonaIPad.recortar(cg, CGRect(x: 10, y: 10, width: 3, height: 3), escala: 2))
+        XCTAssertNil(MarcarZonaIPad.recortar(cg, CGRect(x: 400, y: 400, width: 40, height: 40), escala: 2))
+    }
+}

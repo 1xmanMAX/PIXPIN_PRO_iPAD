@@ -283,6 +283,7 @@ struct FichasDeMarcos: View {
     let imprimir: () -> Void
 
     @AppStorage("marcos.listaOculta") private var listaOculta = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         let visibles = marcos.lista.enumerated().filter { parte == nil || Int($0.element.parte) == parte }
@@ -293,7 +294,12 @@ struct FichasDeMarcos: View {
             if marcos.activo, !listaOculta, !marcos.lista.isEmpty {
                 ListaDeMarcos(marcos: marcos, ir: ir)
             }
-            HStack(spacing: 6) {
+            // En el iPhone, en dos filas: juntas no caben.
+            let filas = clase == .compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 6))
+            filas {
+              ScrollView(.horizontal, showsIndicators: false) {
+               HStack(spacing: 6) {
                 ForEach(visibles, id: \.offset) { i, _ in
                     Button { ir(i) } label: {
                         Text("\(i + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
@@ -303,6 +309,9 @@ struct FichasDeMarcos: View {
                     .buttonStyle(.plain)
                     .help("Ir al marco \(i + 1)")
                 }
+               }
+              }
+              .frame(width: min(CGFloat(visibles.count) * 38, 300), height: visibles.isEmpty ? 0 : 32)
                 if marcos.activo {
                     HStack(spacing: 10) {
                         Text(visibles.isEmpty ? "Arrastra para poner un marco"

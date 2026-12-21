@@ -118,6 +118,8 @@ pub mod ecuacion;
 pub mod edicion;
 pub mod figura_svg;
 pub mod figuras;
+/// La IA de Colecciones (PT10) con los motores del asistente.
+pub mod filas_de_coleccion;
 pub mod fisica;
 pub mod funciones;
 pub mod guardas;

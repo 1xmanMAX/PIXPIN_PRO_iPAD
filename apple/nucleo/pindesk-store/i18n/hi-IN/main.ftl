@@ -6359,3 +6359,321 @@ col-win-borrar = हटाएँ
 col-win-volver = वापस
 col-win-abrir-pronto = किसी पंक्ति को पेज के रूप में खोलना जल्द आ रहा है।
 col-win-ver-n = दृश्य ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = चौड़ा
+col-tabla-calculo-de = { $d2 } का { $d1 }
+col-tabla-desfijar = कॉलम पिन न करें
+col-tabla-err-correo = यह ईमेल जैसा नहीं लगता
+col-tabla-err-generico = यह मान यहाँ मान्य नहीं है
+col-tabla-err-numero = यह संख्या नहीं है
+col-tabla-err-telefono = यह फ़ोन नंबर जैसा नहीं लगता
+col-tabla-err-url = यह लिंक जैसा नहीं लगता
+col-tabla-estrecha = संकरा
+col-tabla-fijar = इस कॉलम तक पिन करें
+col-tabla-id-no-editable = पंक्ति बनाते समय ID अपने-आप लग जाता है
+col-tabla-mover-der = दाईं ओर ले जाएँ
+col-tabla-mover-izq = बाईं ओर ले जाएँ
+col-tabla-normal = सामान्य
+col-tabla-se-calcula = अपने-आप गणना होती है: यहाँ संपादित नहीं होता
+col-tb-al-final = अंत में
+col-tb-al-principio = शुरू में
+col-tb-mostrar-columna = { $d1 } दिखाएँ
+col-tb-mover-carril = लेन { $d1 } में ले जाएँ
+col-tb-mover-derecha = कॉलम दाएँ ले जाएँ
+col-tb-mover-izquierda = कॉलम बाएँ ले जाएँ
+col-tb-ocultar-columna = कॉलम छिपाएँ
+col-tb-ocultas = छिपे · { $d1 }
+col-tb-plegar-columna = कॉलम समेटें
+col-tb-sin-agrupar = इस बोर्ड में कोई कॉलम नहीं है। चुनें कि किस प्रॉपर्टी से उन्हें बाँटना है।
+col-tb-sin-valor = कोई मान नहीं
+col-win-editar-opciones = विकल्प संपादित करें…
+col-win-relacion-otra = यह संबंध किसी दूसरे संग्रह की ओर है: इसे पंक्ति से खोलें।
+col-win-archivos-no = फ़ाइलें पंक्ति से जोड़ी जाती हैं।
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = टेक्स्ट
+col-bloque-titulo1 = शीर्षक 1
+col-bloque-titulo2 = शीर्षक 2
+col-bloque-titulo3 = शीर्षक 3
+col-bloque-lista = सूची
+col-bloque-numerada = क्रमांकित सूची
+col-bloque-casilla = कार्य
+col-bloque-cita = उद्धरण
+col-bloque-destacado = हाइलाइट
+col-bloque-codigo = कोड
+col-bloque-desplegable = टॉगल
+col-bloque-separador = विभाजक
+col-bloque-imagen = छवि
+col-bloque-archivo = फ़ाइल
+col-bloque-subpagina = उप-पृष्ठ
+col-bloque-vista = दृश्य
+col-bloque-no-compatible = असमर्थित ब्लॉक: इसे PinDesk के नए संस्करण में खोलें
+col-bloque-borrar = ब्लॉक हटाएँ
+col-bloque-convertir = इसमें बदलें
+col-bloque-sangrar = इंडेंट करें
+col-bloque-quitar-sangria = इंडेंट हटाएँ
+col-bloque-marcar = पूरा हुआ चिह्नित करें
+col-bloque-desmarcar = बाकी चिह्नित करें
+col-fila-copiar-texto = टेक्स्ट के रूप में कॉपी करें
+col-fila-insertar = ब्लॉक जोड़ें
+col-fila-insertar-debajo = नीचे जोड़ें
+col-fila-vacio-toca = लिखने के लिए टैप करें
+col-win-fila-escribe = लिखें… (Enter: नया ब्लॉक · Tab: इंडेंट)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = एक दिन पहले
+col-cal-dia-despues = एक दिन बाद
+col-cal-hoy = आज
+col-cal-nueva-el = { $d1 } को नई पंक्ति
+col-cal-quitar-fecha = तारीख़ हटाएँ
+col-cal-sin-propiedad = “देखें” में कैलेंडर की तारीख़ चुनें
+col-cal-n-sin-fecha = { $d1 ->
+    [one] बिना तारीख़: { $d1 }
+   *[other] बिना तारीख़: { $d1 }
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = दिन
+col-crono-semana = सप्ताह
+col-crono-mes = महीना
+col-crono-trimestre = तिमाही
+col-crono-antes = एक दिन पहले
+col-crono-despues = एक दिन बाद
+col-crono-alargar = एक दिन बढ़ाएँ
+col-crono-acortar = एक दिन घटाएँ
+col-crono-incumplidas = टूटी निर्भरताएँ: { $d1 }
+col-crono-al-mover = खिसकाते समय: { $d1 }
+col-crono-al-mover-preguntar = पूछें
+col-crono-al-mover-siempre = आश्रित कार्य हमेशा खिसकाएँ
+col-crono-al-mover-nunca = कभी न खिसकाएँ
+col-crono-mover-tambien = { $d1 ->
+    [one] निर्भर { $d1 } कार्य भी खिसकाएँ
+   *[other] निर्भर { $d1 } कार्य भी खिसकाएँ
+}
+col-crono-dejar = जैसा है रहने दें
+col-crono-ciclo = { $d1 } और { $d2 } के बीच चक्रीय निर्भरता: खिसकाना वहीं रुकता है
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = चैट
+col-sis-mensajes = संदेश
+col-sis-tareas = कार्य
+col-sis-archivos = फ़ाइलें
+col-sis-fotos = फ़ोटो
+col-sis-lienzos = कैनवास
+col-sis-grabaciones = रिकॉर्डिंग
+col-sis-p-nombre = नाम
+col-sis-p-tipo = प्रकार
+col-sis-p-chat = चैट
+col-sis-p-creado = बनाया गया
+col-sis-p-editado = संपादित
+col-sis-p-aparato = डिवाइस
+col-sis-p-etiqueta = लेबल
+col-sis-p-fijado = पिन किया गया
+col-sis-p-tamano = आकार
+col-sis-p-extension = एक्सटेंशन
+col-sis-p-duracion = अवधि
+col-sis-p-transcrito = लिप्यंतरित
+col-sis-p-pagina = पृष्ठ
+col-sis-p-ultimo = अंतिम संदेश
+col-sis-p-mensajes = संदेश
+col-sis-p-archivado = संग्रहीत
+col-sis-p-compartido = साझा
+col-sis-p-hecha = पूरा
+col-sis-p-lista = सूची
+col-sis-p-creada = बनाया गया
+col-sis-p-hora = समय
+col-sis-p-prioridad = प्राथमिकता
+col-sis-p-etiquetas = टैग
+col-sis-c-nota = नोट
+col-sis-c-imagen = फ़ोटो
+col-sis-c-archivo = फ़ाइल
+col-sis-c-voz = आवाज़
+col-sis-c-dibujo = कैनवास
+col-sis-c-pagina = PDF पृष्ठ
+col-sis-c-proyecto = प्रोजेक्ट
+col-sis-c-miniapp = मिनी ऐप
+col-sis-c-tabla = तालिका
+col-sis-c-croquis = स्केच
+col-sis-prio-alta = उच्च
+col-sis-prio-media = मध्यम
+col-sis-prio-baja = कम
+col-sis-aviso = सिस्टम संग्रह: PinDesk में पहले से मौजूद चीज़ें दिखाता है। आप अपनी प्रॉपर्टी और व्यू जोड़ सकते हैं।
+col-menu-importar = आयात करें…
+col-menu-exportar = निर्यात करें…
+col-menu-pegar = पंक्तियाँ चिपकाएँ
+col-mesa-importar = फ़ाइल आयात करें
+col-imp-titulo = संग्रह में आयात करें
+col-imp-formatos = CSV, Excel (XLSX), Markdown या JSON
+col-imp-elegir = फ़ाइल चुनें
+col-imp-leyendo = फ़ाइल पढ़ी जा रही है…
+col-imp-no-se-lee = यह फ़ाइल पढ़ी नहीं जा सकती
+col-imp-vacia = फ़ाइल में कोई तालिका नहीं है
+col-imp-columnas = कॉलम
+col-imp-vista-previa = पूर्वावलोकन
+col-imp-cabecera = पहली पंक्ति शीर्षक है
+col-imp-separador = विभाजक
+col-imp-sep-coma = अल्पविराम
+col-imp-sep-punto-coma = अर्धविराम
+col-imp-sep-tab = टैब
+col-imp-sep-barra = ऊर्ध्वाधर बार
+col-imp-codificacion = एन्कोडिंग
+col-imp-hoja = शीट
+col-imp-detectado = पहचाना गया: { $d1 }
+col-imp-destino = “{ $d1 }” का गंतव्य
+col-imp-nueva = नई: { $d1 }
+col-imp-existente = “{ $d1 }” में
+col-imp-ignorar = आयात न करें
+col-imp-ejemplos = उदाहरण: { $d1 }
+col-imp-clave = कुंजी कॉलम
+col-imp-clave-ninguna = कोई नहीं: नई पंक्तियाँ जोड़ें
+col-imp-clave-ayuda = समान मान वाली पंक्तियाँ दोहराने के बजाय अपडेट होती हैं
+col-imp-nombre = संग्रह का नाम
+col-imp-importar = आयात करें · { $d1 }
+col-imp-importando = आयात हो रहा है… { $d1 }%
+col-imp-hecho = हो गया: { $d1 }
+col-imp-actualizadas = { $d1 } अपडेट
+col-imp-sin-convertir = { $d1 } सेल बदले नहीं जा सके: उनका टेक्स्ट “(पहले) …” में है
+col-imp-antes = (पहले) { $d1 }
+col-imp-abrir = संग्रह खोलें
+col-imp-err-filas = 50,000 से अधिक पंक्तियाँ: फ़ाइल विभाजित करें
+col-imp-err-columnas = 200 से अधिक कॉलम
+col-imp-err-escribir = संग्रह लिखा नहीं जा सका
+col-imp-err-permiso = आप इस संग्रह को केवल पढ़ सकते हैं
+col-imp-restaurar = संग्रह की पूरी प्रति: व्यू सहित जैसी है वैसी बहाल होती है
+col-imp-restaurar-boton = बहाल करें
+col-exp-titulo = निर्यात
+col-exp-vista = वर्तमान व्यू · { $d1 }
+col-exp-entera = पूरा संग्रह · { $d1 }
+col-exp-csv-det = Excel या Sheets के लिए
+col-exp-xlsx-det = स्थिर शीर्षक, असली संख्याएँ और तारीखें
+col-exp-md-det = नोट्स में चिपकाने के लिए तालिका
+col-exp-json = पूरी प्रति (JSON)
+col-exp-json-det = बिना कुछ खोए फिर से आयात होता है
+col-exp-tabla = चैट तालिका में
+col-exp-tabla-det = कॉपी होती है; संग्रह वैसा ही रहता है
+col-exp-tabla-hecha = चैट में तालिका बनाई गई
+col-exp-error = निर्यात नहीं हो सका
+col-pegar-vacio = क्लिपबोर्ड पर कोई तालिका नहीं है
+col-pegar-hecho = चिपकाया गया: { $d1 } नई, { $d2 } बदली
+col-pegar-confirmar = आप { $d1 } सेल चिपकाने वाले हैं। जारी रखें?
+col-pegar-seguir = चिपकाएँ
+col-anadir-titulo = संग्रह में जोड़ें
+col-anadir-ninguna = अभी कोई संग्रह नहीं है। डेस्क में एक बनाएँ।
+col-anadir-plantilla = टेम्पलेट: { $d1 }
+col-anadir-sin-plantilla = कोई टेम्पलेट नहीं
+col-anadir-hecho = “{ $d1 }” में जोड़ा गया
+col-anadir-error = जोड़ा नहीं जा सका
+col-convertir = संग्रह में बदलें
+col-convertir-copia = नए संग्रह में कॉपी होता है; मूल वैसा ही रहता है
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = AI से पंक्तियाँ बनाएँ
+col-ia-rellenar = AI से भरें
+col-ia-titulo-rellenar = AI से गुण भरें
+col-ia-con = { $d1 } · { $d2 } के साथ
+col-ia-servidor = PinDesk सर्वर
+col-ia-comprobando = कनेक्शन जाँचा जा रहा है…
+col-ia-sin-conexion = कनेक्शन नहीं है
+col-ia-sin-conexion-expl = AI को इंटरनेट चाहिए (DeepSeek, Claude या PinDesk सर्वर)। कनेक्ट करके फिर से कोशिश करें; तब तक आप पंक्तियाँ हाथ से जोड़ सकते हैं।
+col-ia-sin-clave = AI कुंजी नहीं है
+col-ia-sin-clave-expl = AI इस्तेमाल करने के लिए सेटिंग › सहायक में अपनी { $d1 } कुंजी डालें, या PinDesk में साइन इन करें।
+col-ia-solo-lectura-expl = यह संग्रह केवल पढ़ने के लिए है: AI इसमें नहीं लिख सकता।
+col-ia-origen-pregunta = डेटा कहाँ से लूँ?
+col-ia-foto = फ़ोटो
+col-ia-foto-sub = फ़ोटो लें या छवि चुनें
+col-ia-hacer-foto = फ़ोटो लें
+col-ia-elegir-imagen = छवि चुनें
+col-ia-pdf = PDF
+col-ia-pdf-sub = कार्यवृत्त, माप-सूची या सूची
+col-ia-texto = टेक्स्ट या चैट
+col-ia-texto-sub = टेक्स्ट चिपकाएँ या किसी चैट के संदेश लें
+col-ia-pegar = यहाँ टेक्स्ट चिपकाएँ: कार्यवृत्त, ड्रॉइंग सूची, माप…
+col-ia-elegir-chat = किसी चैट के संदेश लें
+col-ia-mensajes-de = “{ $d1 }” के संदेश
+col-ia-quitar-origen = हटाएँ
+col-ia-nada-sin-confirmar = जब तक आप जाँचकर पुष्टि न करें, कुछ सहेजा नहीं जाता।
+col-ia-rellenar-info = केवल खाली गुण भरे जाते हैं। AI को ज़्यादा जानकारी देने के लिए दस्तावेज़ जोड़ सकते हैं।
+col-ia-proponer = पंक्तियाँ सुझाएँ
+col-ia-proponer-valores = मान सुझाएँ
+col-ia-leyendo = { $d2 } से “{ $d1 }” पढ़ा जा रहा है…
+col-ia-cancelar = रद्द करें
+col-ia-revisar = बनाने से पहले जाँचें
+col-ia-revisar-rellenar = भरने से पहले जाँचें
+col-ia-se-enlazara = हर पंक्ति से स्रोत के रूप में जोड़ा जाएगा
+col-ia-descartar = छोड़ें
+col-ia-recuperar = वापस लें
+col-ia-descartada = छोड़ी गई
+col-ia-fila-n = पंक्ति { $d1 } / { $d2 }
+col-ia-arreglado = “{ $d1 }” से सुधारा गया
+col-ia-no-vale = “{ $d1 }” मान्य नहीं: { $d2 }
+col-ia-motivo-opcion = विकल्पों में नहीं है
+col-ia-motivo-numero = संख्या नहीं है
+col-ia-motivo-largo = बहुत लंबा है
+col-ia-motivo-formato = इस प्रकार का प्रारूप नहीं
+col-ia-vacio-tocar = खाली · लिखने के लिए छुएँ
+col-ia-aceptar = ठीक है
+col-ia-quitar-valor = मान हटाएँ
+col-ia-aviso-reparada = उत्तर में प्रारूप की गलतियाँ थीं, उन्हें ठीक किया गया: मान जाँचें।
+col-ia-aviso-cortada = उत्तर अधूरा आया: अंत की कुछ पंक्तियाँ छूट सकती हैं।
+col-ia-fallo-servicio = AI सेवा ने ठीक से जवाब नहीं दिया। थोड़ी देर में फिर कोशिश करें।
+col-ia-fallo-ilegible = AI का उत्तर पढ़ा नहीं जा सका। फिर कोशिश करें।
+col-ia-fallo-sin-filas = AI को इस संग्रह से मेल खाता कुछ नहीं मिला।
+col-ia-fallo-origen = यह सेवा वह फ़ाइल नहीं पढ़ सकती। दूसरी आज़माएँ या टेक्स्ट चिपकाएँ।
+col-ia-fallo-nada = भरने के लिए कोई खाली गुण नहीं है।
+col-ia-pie = { $d1 } से AI द्वारा बनाया गया
+col-ia-pie-rellenada = { $d1 } से AI द्वारा भरा गया
+col-ia-incluida = शामिल
+col-ia-editar = संपादित करें
+col-ia-cerrar = बंद करें
+col-ia-n-propuestas = { $n ->
+    [one] { $n } सुझाई गई पंक्ति · पुष्टि के बिना कुछ नहीं सहेजा जाता
+   *[other] { $n } सुझाई गई पंक्तियाँ · पुष्टि के बिना कुछ नहीं सहेजा जाता
+}
+col-ia-n-valores-propuestos = { $n ->
+    [one] { $n } सुझाया गया मान · पुष्टि के बिना कुछ नहीं सहेजा जाता
+   *[other] { $n } सुझाए गए मान · पुष्टि के बिना कुछ नहीं सहेजा जाता
+}
+col-ia-crear-n = { $n ->
+    [one] { $n } पंक्ति बनाएँ
+   *[other] { $n } पंक्तियाँ बनाएँ
+}
+col-ia-rellenar-n = { $n ->
+    [one] { $n } मान भरें
+   *[other] { $n } मान भरें
+}
+col-ia-n-arreglados = { $n ->
+    [one] { $n } सुधारा गया
+   *[other] { $n } सुधारे गए
+}
+col-ia-n-no-valen = { $n ->
+    [one] { $n } अमान्य
+   *[other] { $n } अमान्य
+}
+col-ia-aviso-ignoradas = { $n ->
+    [one] इस संग्रह से बाहर का { $n } डेटा छोड़ा गया।
+   *[other] इस संग्रह से बाहर के { $n } डेटा छोड़े गए।
+}
+col-ia-aviso-no-validas = { $n ->
+    [one] { $n } आइटम पंक्ति नहीं था, उसे छोड़ा गया।
+   *[other] { $n } आइटम पंक्तियाँ नहीं थे, उन्हें छोड़ा गया।
+}
+col-ia-aviso-recortadas = { $n ->
+    [one] { $n } पंक्ति काटी गई (अधिकतम 200)।
+   *[other] { $n } पंक्तियाँ काटी गईं (अधिकतम 200)।
+}
+col-ia-aviso-fuera = { $n ->
+    [one] { $n } बिना माँगा मान छोड़ा गया: मौजूदा मान कभी नहीं बदले जाते।
+   *[other] { $n } बिना माँगे मान छोड़े गए: मौजूदा मान कभी नहीं बदले जाते।
+}
+col-ia-hecho-creadas = { $n ->
+    [one] AI से { $n } पंक्ति बनी
+   *[other] AI से { $n } पंक्तियाँ बनीं
+}
+col-ia-hecho-rellenadas = { $n ->
+    [one] AI से { $n } पंक्ति भरी गई
+   *[other] AI से { $n } पंक्तियाँ भरी गईं
+}
+col-ia-rellenar-filas = { $n ->
+    [one] { $n } चुनी गई पंक्ति के लिए
+   *[other] { $n } चुनी गई पंक्तियों के लिए
+}

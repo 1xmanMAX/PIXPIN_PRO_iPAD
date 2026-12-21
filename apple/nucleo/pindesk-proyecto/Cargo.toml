@@ -11,6 +11,9 @@ pindesk-motor2d = { path = "../pindesk-motor2d" }
 # recordatorio), para sacar las listas bien (`tareas_exportar`). Sin
 # dependencias.
 pindesk-frase = { path = "../pindesk-frase" }
+# Las colecciones (PT9): leer archivos para el importador y las colecciones
+# del sistema sobre el almacen (`colecciones`). Sin dependencias.
+pindesk-bases = { path = "../pindesk-bases" }
 # El cable de sincronizar (capa 1): `vista` es su `Disco` sobre el almacen.
 pindesk-sincro = { path = "../pindesk-sincro" }
 # Las uniones de directorio (enlaces simbolicos fuera de Windows): un

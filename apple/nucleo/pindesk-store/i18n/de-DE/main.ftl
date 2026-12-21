@@ -6340,3 +6340,321 @@ col-win-borrar = Löschen
 col-win-volver = Zurück
 col-win-abrir-pronto = Eine Zeile als Seite öffnen kommt bald.
 col-win-ver-n = Ansicht ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = Breit
+col-tabla-calculo-de = { $d1 } von { $d2 }
+col-tabla-desfijar = Spalten nicht fixieren
+col-tabla-err-correo = Das sieht nicht wie eine E-Mail aus
+col-tabla-err-generico = Dieser Wert ist hier nicht gültig
+col-tabla-err-numero = Keine Zahl
+col-tabla-err-telefono = Das sieht nicht wie eine Telefonnummer aus
+col-tabla-err-url = Das sieht nicht wie ein Link aus
+col-tabla-estrecha = Schmal
+col-tabla-fijar = Bis zu dieser Spalte fixieren
+col-tabla-id-no-editable = Die ID wird beim Erstellen der Zeile automatisch vergeben
+col-tabla-mover-der = Nach rechts
+col-tabla-mover-izq = Nach links
+col-tabla-normal = Normal
+col-tabla-se-calcula = Wird automatisch berechnet: hier nicht bearbeitbar
+col-tb-al-final = Ans Ende
+col-tb-al-principio = An den Anfang
+col-tb-mostrar-columna = { $d1 } anzeigen
+col-tb-mover-carril = In Bahn { $d1 } verschieben
+col-tb-mover-derecha = Spalte nach rechts
+col-tb-mover-izquierda = Spalte nach links
+col-tb-ocultar-columna = Spalte ausblenden
+col-tb-ocultas = Ausgeblendet · { $d1 }
+col-tb-plegar-columna = Spalte einklappen
+col-tb-sin-agrupar = Dieses Board hat keine Spalten. Wähle die Eigenschaft, nach der sie getrennt werden.
+col-tb-sin-valor = Ohne Wert
+col-win-editar-opciones = Optionen bearbeiten…
+col-win-relacion-otra = Diese Relation zeigt auf eine andere Sammlung: öffne sie über die Zeile.
+col-win-archivos-no = Dateien werden über die Zeile hinzugefügt.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = Text
+col-bloque-titulo1 = Überschrift 1
+col-bloque-titulo2 = Überschrift 2
+col-bloque-titulo3 = Überschrift 3
+col-bloque-lista = Aufzählung
+col-bloque-numerada = Nummerierte Liste
+col-bloque-casilla = Aufgabe
+col-bloque-cita = Zitat
+col-bloque-destacado = Hinweis
+col-bloque-codigo = Code
+col-bloque-desplegable = Aufklappbar
+col-bloque-separador = Trennlinie
+col-bloque-imagen = Bild
+col-bloque-archivo = Datei
+col-bloque-subpagina = Unterseite
+col-bloque-vista = Ansicht
+col-bloque-no-compatible = Nicht unterstützter Block: in einer neueren PinDesk-Version öffnen
+col-bloque-borrar = Block löschen
+col-bloque-convertir = Umwandeln in
+col-bloque-sangrar = Einrücken
+col-bloque-quitar-sangria = Ausrücken
+col-bloque-marcar = Als erledigt markieren
+col-bloque-desmarcar = Als offen markieren
+col-fila-copiar-texto = Als Text kopieren
+col-fila-insertar = Block einfügen
+col-fila-insertar-debajo = Darunter einfügen
+col-fila-vacio-toca = Zum Schreiben tippen
+col-win-fila-escribe = Schreiben… (Eingabe: neuer Block · Tab: einrücken)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = Einen Tag früher
+col-cal-dia-despues = Einen Tag später
+col-cal-hoy = Heute
+col-cal-nueva-el = Neue Zeile am { $d1 }
+col-cal-quitar-fecha = Datum entfernen
+col-cal-sin-propiedad = Wähle unter „Ansicht“ das Datum des Kalenders
+col-cal-n-sin-fecha = { $d1 ->
+    [one] { $d1 } ohne Datum
+   *[other] { $d1 } ohne Datum
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = Tag
+col-crono-semana = Woche
+col-crono-mes = Monat
+col-crono-trimestre = Quartal
+col-crono-antes = Einen Tag früher
+col-crono-despues = Einen Tag später
+col-crono-alargar = Um einen Tag verlängern
+col-crono-acortar = Um einen Tag kürzen
+col-crono-incumplidas = Verletzte Abhängigkeiten: { $d1 }
+col-crono-al-mover = Beim Verschieben: { $d1 }
+col-crono-al-mover-preguntar = fragen
+col-crono-al-mover-siempre = abhängige immer verschieben
+col-crono-al-mover-nunca = nie verschieben
+col-crono-mover-tambien = { $d1 ->
+    [one] Auch die { $d1 } abhängige verschieben
+   *[other] Auch die { $d1 } abhängigen verschieben
+}
+col-crono-dejar = So lassen
+col-crono-ciclo = Zirkuläre Abhängigkeit zwischen { $d1 } und { $d2 }: dort wird nicht weiter verschoben
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = Chats
+col-sis-mensajes = Nachrichten
+col-sis-tareas = Aufgaben
+col-sis-archivos = Dateien
+col-sis-fotos = Fotos
+col-sis-lienzos = Zeichenflächen
+col-sis-grabaciones = Aufnahmen
+col-sis-p-nombre = Name
+col-sis-p-tipo = Typ
+col-sis-p-chat = Chat
+col-sis-p-creado = Erstellt
+col-sis-p-editado = Bearbeitet
+col-sis-p-aparato = Gerät
+col-sis-p-etiqueta = Label
+col-sis-p-fijado = Angeheftet
+col-sis-p-tamano = Größe
+col-sis-p-extension = Endung
+col-sis-p-duracion = Dauer
+col-sis-p-transcrito = Transkribiert
+col-sis-p-pagina = Seite
+col-sis-p-ultimo = Letzte Nachricht
+col-sis-p-mensajes = Nachrichten
+col-sis-p-archivado = Archiviert
+col-sis-p-compartido = Geteilt
+col-sis-p-hecha = Erledigt
+col-sis-p-lista = Liste
+col-sis-p-creada = Erstellt
+col-sis-p-hora = Uhrzeit
+col-sis-p-prioridad = Priorität
+col-sis-p-etiquetas = Schlagwörter
+col-sis-c-nota = Notiz
+col-sis-c-imagen = Foto
+col-sis-c-archivo = Datei
+col-sis-c-voz = Sprache
+col-sis-c-dibujo = Zeichenfläche
+col-sis-c-pagina = PDF-Seite
+col-sis-c-proyecto = Projekt
+col-sis-c-miniapp = Mini-App
+col-sis-c-tabla = Tabelle
+col-sis-c-croquis = Skizze
+col-sis-prio-alta = Hoch
+col-sis-prio-media = Mittel
+col-sis-prio-baja = Niedrig
+col-sis-aviso = Systemsammlung: zeigt, was schon in PinDesk ist. Du kannst eigene Eigenschaften und Ansichten hinzufügen.
+col-menu-importar = Importieren…
+col-menu-exportar = Exportieren…
+col-menu-pegar = Zeilen einfügen
+col-mesa-importar = Datei importieren
+col-imp-titulo = In eine Sammlung importieren
+col-imp-formatos = CSV, Excel (XLSX), Markdown oder JSON
+col-imp-elegir = Datei wählen
+col-imp-leyendo = Datei wird gelesen…
+col-imp-no-se-lee = Diese Datei kann nicht gelesen werden
+col-imp-vacia = Die Datei enthält keine Tabelle
+col-imp-columnas = Spalten
+col-imp-vista-previa = Vorschau
+col-imp-cabecera = Die erste Zeile ist die Kopfzeile
+col-imp-separador = Trennzeichen
+col-imp-sep-coma = Komma
+col-imp-sep-punto-coma = Semikolon
+col-imp-sep-tab = Tabulator
+col-imp-sep-barra = Senkrechter Strich
+col-imp-codificacion = Kodierung
+col-imp-hoja = Blatt
+col-imp-detectado = Erkannt: { $d1 }
+col-imp-destino = Ziel von „{ $d1 }“
+col-imp-nueva = Neu: { $d1 }
+col-imp-existente = In „{ $d1 }“
+col-imp-ignorar = Nicht importieren
+col-imp-ejemplos = Beispiele: { $d1 }
+col-imp-clave = Schlüsselspalte
+col-imp-clave-ninguna = Keine: neue Zeilen hinzufügen
+col-imp-clave-ayuda = Zeilen mit demselben Wert werden aktualisiert statt verdoppelt
+col-imp-nombre = Name der Sammlung
+col-imp-importar = Importieren · { $d1 }
+col-imp-importando = Importieren… { $d1 } %
+col-imp-hecho = Fertig: { $d1 }
+col-imp-actualizadas = { $d1 } aktualisiert
+col-imp-sin-convertir = { $d1 } Zellen konnten nicht umgewandelt werden: ihr Text steht in „(vorher) …“
+col-imp-antes = (vorher) { $d1 }
+col-imp-abrir = Sammlung öffnen
+col-imp-err-filas = Mehr als 50.000 Zeilen: teile die Datei
+col-imp-err-columnas = Mehr als 200 Spalten
+col-imp-err-escribir = Die Sammlung konnte nicht geschrieben werden
+col-imp-err-permiso = Du kannst diese Sammlung nur lesen
+col-imp-restaurar = Vollständige Kopie einer Sammlung: wird unverändert mit ihren Ansichten wiederhergestellt
+col-imp-restaurar-boton = Wiederherstellen
+col-exp-titulo = Exportieren
+col-exp-vista = Aktuelle Ansicht · { $d1 }
+col-exp-entera = Ganze Sammlung · { $d1 }
+col-exp-csv-det = Für Excel oder Sheets
+col-exp-xlsx-det = Fixierte Kopfzeile, echte Zahlen und Daten
+col-exp-md-det = Eine Tabelle zum Einfügen in Notizen
+col-exp-json = Vollständige Kopie (JSON)
+col-exp-json-det = Lässt sich ohne Verlust wieder importieren
+col-exp-tabla = In eine Chat-Tabelle
+col-exp-tabla-det = Wird kopiert; die Sammlung bleibt unverändert
+col-exp-tabla-hecha = Tabelle im Chat erstellt
+col-exp-error = Export fehlgeschlagen
+col-pegar-vacio = Keine Tabelle in der Zwischenablage
+col-pegar-hecho = Eingefügt: { $d1 } neu, { $d2 } geändert
+col-pegar-confirmar = Du fügst { $d1 } Zellen ein. Fortfahren?
+col-pegar-seguir = Einfügen
+col-anadir-titulo = Zu einer Sammlung hinzufügen
+col-anadir-ninguna = Du hast noch keine Sammlungen. Erstelle eine im Tisch.
+col-anadir-plantilla = Vorlage: { $d1 }
+col-anadir-sin-plantilla = Keine Vorlage
+col-anadir-hecho = Zu „{ $d1 }“ hinzugefügt
+col-anadir-error = Hinzufügen fehlgeschlagen
+col-convertir = In Sammlung umwandeln
+col-convertir-copia = Wird in eine neue Sammlung kopiert; das Original bleibt unverändert
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = Zeilen mit KI erstellen
+col-ia-rellenar = Mit KI ausfüllen
+col-ia-titulo-rellenar = Eigenschaften mit KI ausfüllen
+col-ia-con = { $d1 } · mit { $d2 }
+col-ia-servidor = PinDesk-Server
+col-ia-comprobando = Verbindung wird geprüft…
+col-ia-sin-conexion = Keine Verbindung
+col-ia-sin-conexion-expl = Die KI braucht Internet (DeepSeek, Claude oder den PinDesk-Server). Verbinde dich und versuche es erneut; bis dahin kannst du Zeilen von Hand anlegen.
+col-ia-sin-clave = KI-Schlüssel fehlt
+col-ia-sin-clave-expl = Füge deinen { $d1 }-Schlüssel unter Einstellungen › Assistent ein oder melde dich bei PinDesk an, um die KI zu nutzen.
+col-ia-solo-lectura-expl = Diese Sammlung ist schreibgeschützt: Die KI kann nichts hineinschreiben.
+col-ia-origen-pregunta = Woher sollen die Daten kommen?
+col-ia-foto = Foto
+col-ia-foto-sub = Foto aufnehmen oder Bild wählen
+col-ia-hacer-foto = Foto aufnehmen
+col-ia-elegir-imagen = Bild wählen
+col-ia-pdf = PDF
+col-ia-pdf-sub = Ein Protokoll, ein Aufmaß oder eine Liste
+col-ia-texto = Text oder Chat
+col-ia-texto-sub = Text einfügen oder Nachrichten eines Chats nutzen
+col-ia-pegar = Text hier einfügen: ein Protokoll, eine Planliste, ein Aufmaß…
+col-ia-elegir-chat = Nachrichten eines Chats nutzen
+col-ia-mensajes-de = Nachrichten aus „{ $d1 }“
+col-ia-quitar-origen = Entfernen
+col-ia-nada-sin-confirmar = Nichts wird gespeichert, bis du es prüfst und bestätigst.
+col-ia-rellenar-info = Nur leere Eigenschaften werden ausgefüllt. Du kannst ein Dokument hinzufügen, damit die KI mehr Daten hat.
+col-ia-proponer = Zeilen vorschlagen
+col-ia-proponer-valores = Werte vorschlagen
+col-ia-leyendo = „{ $d1 }“ wird mit { $d2 } gelesen…
+col-ia-cancelar = Abbrechen
+col-ia-revisar = Vor dem Erstellen prüfen
+col-ia-revisar-rellenar = Vor dem Ausfüllen prüfen
+col-ia-se-enlazara = Wird mit jeder Zeile als Quelle verknüpft
+col-ia-descartar = Verwerfen
+col-ia-recuperar = Wiederherstellen
+col-ia-descartada = Verworfen
+col-ia-fila-n = Zeile { $d1 } von { $d2 }
+col-ia-arreglado = Korrigiert aus „{ $d1 }“
+col-ia-no-vale = „{ $d1 }“ ist ungültig: { $d2 }
+col-ia-motivo-opcion = keine der Optionen
+col-ia-motivo-numero = keine Zahl
+col-ia-motivo-largo = zu lang
+col-ia-motivo-formato = falsches Format für diesen Typ
+col-ia-vacio-tocar = Leer · tippen zum Schreiben
+col-ia-aceptar = OK
+col-ia-quitar-valor = Wert entfernen
+col-ia-aviso-reparada = Die Antwort hatte Formatfehler und wurde repariert: Prüfe die Werte.
+col-ia-aviso-cortada = Die Antwort war abgeschnitten: Am Ende können Zeilen fehlen.
+col-ia-fallo-servicio = Der KI-Dienst hat nicht richtig geantwortet. Versuche es gleich noch einmal.
+col-ia-fallo-ilegible = Die Antwort der KI war nicht lesbar. Versuche es erneut.
+col-ia-fallo-sin-filas = Die KI hat nichts gefunden, das zu dieser Sammlung passt.
+col-ia-fallo-origen = Dieser Dienst kann die Datei nicht lesen. Versuche eine andere oder füge den Text ein.
+col-ia-fallo-nada = Es gibt keine leeren Eigenschaften zum Ausfüllen.
+col-ia-pie = Mit KI erstellt aus { $d1 }
+col-ia-pie-rellenada = Mit KI ausgefüllt aus { $d1 }
+col-ia-incluida = übernommen
+col-ia-editar = Bearbeiten
+col-ia-cerrar = Schließen
+col-ia-n-propuestas = { $n ->
+    [one] { $n } vorgeschlagene Zeile · nichts wird ohne Bestätigung gespeichert
+   *[other] { $n } vorgeschlagene Zeilen · nichts wird ohne Bestätigung gespeichert
+}
+col-ia-n-valores-propuestos = { $n ->
+    [one] { $n } vorgeschlagener Wert · nichts wird ohne Bestätigung gespeichert
+   *[other] { $n } vorgeschlagene Werte · nichts wird ohne Bestätigung gespeichert
+}
+col-ia-crear-n = { $n ->
+    [one] { $n } Zeile erstellen
+   *[other] { $n } Zeilen erstellen
+}
+col-ia-rellenar-n = { $n ->
+    [one] { $n } Wert ausfüllen
+   *[other] { $n } Werte ausfüllen
+}
+col-ia-n-arreglados = { $n ->
+    [one] { $n } korrigiert
+   *[other] { $n } korrigiert
+}
+col-ia-n-no-valen = { $n ->
+    [one] { $n } ungültig
+   *[other] { $n } ungültig
+}
+col-ia-aviso-ignoradas = { $n ->
+    [one] { $n } Angabe, die nicht zu dieser Sammlung gehört, wurde ignoriert.
+   *[other] { $n } Angaben, die nicht zu dieser Sammlung gehören, wurden ignoriert.
+}
+col-ia-aviso-no-validas = { $n ->
+    [one] { $n } Element, das keine Zeile war, wurde verworfen.
+   *[other] { $n } Elemente, die keine Zeilen waren, wurden verworfen.
+}
+col-ia-aviso-recortadas = { $n ->
+    [one] { $n } Zeile wurde gekürzt (max. 200).
+   *[other] { $n } Zeilen wurden gekürzt (max. 200).
+}
+col-ia-aviso-fuera = { $n ->
+    [one] { $n } nicht angefragter Wert wurde ignoriert: Vorhandenes wird nie überschrieben.
+   *[other] { $n } nicht angefragte Werte wurden ignoriert: Vorhandenes wird nie überschrieben.
+}
+col-ia-hecho-creadas = { $n ->
+    [one] { $n } Zeile mit KI erstellt
+   *[other] { $n } Zeilen mit KI erstellt
+}
+col-ia-hecho-rellenadas = { $n ->
+    [one] { $n } Zeile mit KI ausgefüllt
+   *[other] { $n } Zeilen mit KI ausgefüllt
+}
+col-ia-rellenar-filas = { $n ->
+    [one] Für { $n } gewählte Zeile
+   *[other] Für { $n } gewählte Zeilen
+}

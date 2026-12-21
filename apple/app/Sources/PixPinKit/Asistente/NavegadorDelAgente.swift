@@ -376,7 +376,7 @@ extension LoDelNavegador {
                 do {
                     let (datos, _) = try await s.data(from: url)
                     guard pareceUnPdf(cabeza: datos.prefix(1024)) else { throw CocoaError(.fileReadCorruptFile) }
-                    let dir = URL(fileURLWithPath: nucleo.ruta()).appendingPathComponent("cache/web-pdf", isDirectory: true)
+                    let dir = URL(fileURLWithPath: nucleo.raiz()).appendingPathComponent("cache/web-pdf", isDirectory: true)
                         .appendingPathComponent(UUID().uuidString, isDirectory: true)
                     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                     let destino = dir.appendingPathComponent(nombre)

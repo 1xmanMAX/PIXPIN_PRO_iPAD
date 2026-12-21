@@ -474,7 +474,7 @@ impl Nucleo {
     pub fn chats(&self) -> Result<Vec<FichaChat>, ErrorNucleo> {
         let indice = Indice::leer_si_esta(self.ruta())?;
         Ok(indice
-            .ordenadas()
+            .visibles()
             .into_iter()
             .map(|f| FichaChat::con_foto(self.ruta(), f))
             .collect())

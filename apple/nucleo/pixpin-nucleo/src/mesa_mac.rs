@@ -1,0 +1,737 @@
+//! **Mesa** del Mac (Windows e2cdd250 y 657a2164, Android PT5 «Colecciones:
+//! armazon de interfaz»): las colecciones de `pindesk_bases` en una
+//! pantalla propia. Como en Windows (PT2, 9fad91bf), **los datos se guardan
+//! de verdad**: [`Nucleo::mesa`] usa el repositorio de colecciones del
+//! almacen (`pindesk_almacen::colecciones`), cada coleccion en su chat de
+//! coleccion. [`MesaMac::nueva`] sigue en memoria con la coleccion de muestra
+//! «Registro de planos» (pruebas, o sin identidad de este equipo), y entonces
+//! la Mesa avisa de que lo hecho se pierde al cerrar.
+//!
+//! Aqui va la logica (la lista de colecciones y sus filas ya en texto, la
+//! busqueda sin tildes); SwiftUI solo pinta (K/Mesa/Mesa.swift).
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use pindesk_bases::consultas::GrupoResultado;
+use pindesk_bases::conversion::{self, ContextoDeConversion};
+use pindesk_bases::fecha::{Dia, Hora};
+use pindesk_bases::formulas::Ahora;
+use pindesk_bases::decimal::Decimal;
+use pindesk_bases::interfaz::arbol_de_filtro::{self, ClaseDeOperando};
+use pindesk_bases::interfaz::{EstadoDeBase, RepoCompartido, vistas};
+use pindesk_bases::modelo::{
+    Agrupacion, ColumnaVisible, CriterioOrden, Filtro, FuncionCalculo, IdBase, IdFila, IdOpcion, IdProp, IdVista, Operador, Operando, RutaProp, TipoProp, TipoVista, Valor,
+    Vista,
+};
+use pindesk_bases::repositorio::RepositorioDeBasesFalso;
+use pindesk_bases::servicios::{CambioEsquema, Operacion};
+
+use crate::Nucleo;
+
+/// Una coleccion en la lista del inicio.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ColeccionMac {
+    pub id: String,
+    pub nombre: String,
+    pub icono: Option<String>,
+    pub filas: u32,
+}
+
+/// Una fila de la coleccion: su titulo y sus valores, en el orden de las
+/// columnas ([`TablaMac::columnas`]).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilaMac {
+    pub id: String,
+    pub titulo: String,
+    pub valores: Vec<String>,
+    /// La etiqueta de su grupo si la vista agrupa («» si no).
+    pub grupo: String,
+}
+
+/// Una vista de la coleccion (sus pestanas).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VistaMac {
+    pub id: String,
+    pub nombre: String,
+    /// `tabla`, `tablero`, `lista`… (el nombre en disco).
+    pub tipo: String,
+}
+
+/// Una propiedad para «Ver»: si se ve en la vista, si se puede agrupar y,
+/// para el filtro, sus operadores y sus opciones.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PropiedadMac {
+    pub id: String,
+    pub nombre: String,
+    pub visible: bool,
+    pub agrupable: bool,
+    pub operadores: Vec<OperadorMac>,
+    pub opciones: Vec<OpcionMac>,
+    /// Los calculos al pie que admite (su nombre en disco; el primero,
+    /// `ninguno`) y el puesto en la vista.
+    pub calculos: Vec<String>,
+    pub calculo: String,
+    /// Lo que da ese calculo con las filas que se ven («» sin calculo).
+    pub resultado: String,
+}
+
+/// La clave del texto de un calculo (`col-calc-suma`).
+#[uniffi::export]
+pub fn clave_de_calculo(funcion: String) -> String {
+    match funcion.as_str() {
+        "pct_grupo_hecho" => "col-calc-pct-hecho".into(),
+        f => format!("col-calc-{}", f.replace('_', "-")),
+    }
+}
+
+/// Un operador del filtro y el valor que pide: `ninguno`, `texto`,
+/// `numero`, `opcion` u `otro` (ese, con su valor de por defecto).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct OperadorMac {
+    pub nombre: String,
+    pub clase: String,
+}
+
+/// Una opcion de una propiedad de seleccion o estado.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct OpcionMac {
+    pub id: String,
+    pub nombre: String,
+}
+
+/// **Una condicion del filtro**: la propiedad, el operador (su nombre en
+/// disco, `contiene`) y el valor en texto (el id de la opcion en las de
+/// seleccion).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CondicionMac {
+    pub prop: String,
+    pub op: String,
+    pub valor: String,
+}
+
+/// **El filtro de la vista** (§6): todas o alguna de sus condiciones. Uno
+/// con grupos dentro (de otro aparato) no se edita aqui (`editable`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FiltroMac {
+    pub todas: bool,
+    pub condiciones: Vec<CondicionMac>,
+    pub editable: bool,
+}
+
+fn nombre_de_clase(c: ClaseDeOperando) -> &'static str {
+    match c {
+        ClaseDeOperando::Ninguno => "ninguno",
+        ClaseDeOperando::Texto => "texto",
+        ClaseDeOperando::Numero => "numero",
+        ClaseDeOperando::Opcion => "opcion",
+        _ => "otro",
+    }
+}
+
+/// El filtro de la vista para la pantalla.
+fn filtro_mac(f: Option<&Filtro>) -> FiltroMac {
+    let (todas, hijos) = match f {
+        Some(Filtro::Grupo { todas, hijos }) => (*todas, hijos.as_slice()),
+        _ => (true, &[][..]),
+    };
+    let mut editable = Filtro::profundidad(f) <= 1;
+    let condiciones = hijos
+        .iter()
+        .filter_map(|h| match h {
+            Filtro::Condicion { ruta, op, valor } => Some(CondicionMac {
+                prop: ruta.prop.0.clone(),
+                op: op.nombre().to_string(),
+                valor: match valor {
+                    Some(Operando::Texto(t)) => t.clone(),
+                    Some(Operando::Lit(Valor::Texto(t))) => t.clone(),
+                    Some(Operando::Lit(Valor::Numero(n))) => n.canonico().texto_plano(),
+                    Some(Operando::Lit(Valor::Opcion(o))) => o.0.clone(),
+                    _ => String::new(),
+                },
+            }),
+            Filtro::Grupo { .. } => {
+                editable = false;
+                None
+            }
+        })
+        .collect();
+    FiltroMac { todas, condiciones, editable }
+}
+
+/// **La coleccion para pintar**: las propiedades visibles (sin el titulo) y
+/// las filas que pasan la busqueda.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TablaMac {
+    pub nombre: String,
+    pub columnas: Vec<String>,
+    pub filas: Vec<FilaMac>,
+    pub total: u32,
+    pub puede_deshacer: bool,
+    pub puede_rehacer: bool,
+    pub solo_lectura: bool,
+    /// «Ver»: las propiedades (sin el titulo), el orden y el agrupar de la
+    /// vista puesta.
+    pub propiedades: Vec<PropiedadMac>,
+    pub orden_por: Option<String>,
+    pub orden_asc: bool,
+    pub agrupar_por: Option<String>,
+    /// Las pestanas: las vistas vivas, la puesta y los tipos que admite
+    /// «Vista nueva» (los que la coleccion puede pintar, §12.2).
+    pub vistas: Vec<VistaMac>,
+    pub vista_puesta: Option<String>,
+    pub tipos_nuevos: Vec<String>,
+    pub filtro: FiltroMac,
+}
+
+/// Lo de dentro del cerrojo: el repositorio compartido (`Rc<RefCell>`) y el
+/// estado de la coleccion abierta, que lo comparte.
+struct Dentro {
+    repo: RepoCompartido,
+    estado: Option<EstadoDeBase>,
+    /// Quien soy en las filas (`ap:<aparato>`: «creada por mi»).
+    yo: BTreeSet<String>,
+    /// Si lo hecho se guarda (el almacen) o vive en memoria.
+    guarda: bool,
+}
+// SAFETY: el `Rc` del repositorio y sus clones (el del `EstadoDeBase`) viven
+// todos aqui dentro y se mueven juntos; nada sale de `Dentro`, y todo acceso
+// pasa por el `Mutex` de `MesaMac`. El reloj es una `fn` sin estado.
+unsafe impl Send for Dentro {}
+
+/// La Mesa: el repositorio en memoria (se pierde al cerrar).
+#[derive(uniffi::Object)]
+pub struct MesaMac {
+    dentro: Mutex<Dentro>,
+}
+
+fn hoy() -> Dia {
+    Dia::de_ordinal(crate::ahora_ms().div_euclid(86_400_000))
+}
+
+/// El «ahora» de las formulas (en UTC, como el reloj del repositorio).
+fn ahora() -> Ahora {
+    let ms = crate::ahora_ms().rem_euclid(86_400_000);
+    Ahora {
+        fecha: hoy(),
+        hora: Hora::nueva((ms / 3_600_000) as u32, (ms / 60_000 % 60) as u32, (ms / 1000 % 60) as u32)
+            .unwrap_or(Hora::hm(0, 0)),
+        zona: "+00:00".into(),
+    }
+}
+
+/// Las filas de la vista en su orden (los grupos, aplanados), con la
+/// etiqueta de su grupo.
+fn en_orden(grupos: &[GrupoResultado], v: &mut Vec<(IdFila, String)>) {
+    for g in grupos {
+        if g.subgrupos.is_empty() {
+            let etiqueta = if g.clave == GrupoResultado::SIN_GRUPO { String::new() } else { g.etiqueta.clone() };
+            v.extend(g.filas.iter().map(|f| (f.clone(), etiqueta.clone())));
+        } else {
+            en_orden(&g.subgrupos, v);
+        }
+    }
+}
+
+impl MesaMac {
+    /// Cambia la vista puesta de la coleccion `id` (entra en deshacer).
+    fn con_vista(&self, id: &str, cambio: impl FnOnce(&mut Vista)) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(id) else { return false };
+        let Some(mut v) = e.vista().cloned() else { return false };
+        cambio(&mut v);
+        e.cambiar_vista(v)
+    }
+}
+
+impl Dentro {
+    /// El estado de la coleccion `id` (la abre si era otra).
+    fn abrir(&mut self, id: &str) -> Option<&mut EstadoDeBase> {
+        if self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != id)) {
+            let mut e = EstadoDeBase::new(IdBase::new(id), self.repo.clone(), Box::new(ahora))
+                .con_yo(self.yo.clone());
+            e.recargar();
+            e.base()?;
+            self.estado = Some(e);
+        }
+        self.estado.as_mut()
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **Una Mesa nueva** con la coleccion de muestra.
+    #[uniffi::constructor]
+    pub fn nueva() -> Arc<MesaMac> {
+        let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
+        let repo: RepoCompartido = Rc::new(RefCell::new(repo));
+        Arc::new(MesaMac {
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false }),
+        })
+    }
+
+    /// Si lo hecho se guarda (sin el aviso `col-win-aviso-prueba`).
+    pub fn guarda(&self) -> bool {
+        self.dentro.lock().unwrap_or_else(|e| e.into_inner()).guarda
+    }
+
+    /// **Una coleccion nueva** (Windows `crear_coleccion`): con el nombre de
+    /// serie, su titulo y su primera vista nombrados (los textos los pone
+    /// Swift: `col-coleccion-nueva-nombre`, `col-prop-nombre`,
+    /// `col-vista-todos`). Devuelve su id para abrirla.
+    pub fn crear_coleccion(&self, nombre: String, titulo: String, vista: String) -> String {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let id = d.repo.borrow_mut().crear_base(&nombre, None, None);
+        {
+            let mut r = d.repo.borrow_mut();
+            if let Some(b) = r.base(&id) {
+                if let Some(mut p) = b.titulo().cloned().filter(|p| p.nombre.trim().is_empty()) {
+                    p.nombre = titulo;
+                    let _ = r.aplicar(&Operacion::EditarEsquema {
+                        base: id.clone(),
+                        cambio: CambioEsquema::PonerPropiedad(Box::new(p)),
+                    });
+                }
+                if let Some(mut v) =
+                    b.vistas_vivas().first().map(|v| (*v).clone()).filter(|v| v.nombre.trim().is_empty())
+                {
+                    v.nombre = vista;
+                    let _ = r.aplicar(&Operacion::EditarVista {
+                        base: id.clone(),
+                        id: v.id.clone(),
+                        vista: Some(Box::new(v)),
+                    });
+                }
+            }
+            let _ = r.tomar_cambios();
+        }
+        d.estado = None;
+        id.0
+    }
+
+    /// Las colecciones, por nombre.
+    pub fn colecciones(&self) -> Vec<ColeccionMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v: Vec<ColeccionMac> = d
+            .repo
+            .borrow()
+            .bases()
+            .into_iter()
+            .map(|b| ColeccionMac {
+                id: b.id.0,
+                nombre: b.nombre,
+                icono: b.icono,
+                filas: b.filas as u32,
+            })
+            .collect();
+        v.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
+        v
+    }
+
+    /// **La coleccion `id`** con las filas que dicen `busqueda`, en el orden
+    /// de su vista (`EstadoDeBase`, como la pantalla de Windows).
+    pub fn tabla(&self, id: String, busqueda: String) -> Option<TablaMac> {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let q = busqueda.trim();
+        e.buscar((!q.is_empty()).then_some(q));
+        let base = e.base()?.clone();
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let vista = e.vista().cloned();
+        let todas: Vec<_> = base.vivas().into_iter().filter(|p| p.tipo != TipoProp::Titulo).cloned().collect();
+        // Las columnas: las visibles de la vista, en su orden (sin elegir
+        // ninguna, todas).
+        let columnas: Vec<_> = match vista.as_ref().filter(|v| !v.visibles.is_empty()) {
+            Some(v) => v.visibles.iter().filter_map(|c| todas.iter().find(|p| p.id == c.prop)).cloned().collect(),
+            None => todas.clone(),
+        };
+        let agrupables: Vec<IdProp> = vistas::agrupables(&base).into_iter().map(|p| p.id.clone()).collect();
+        let propiedades = todas
+            .iter()
+            .map(|p| PropiedadMac {
+                id: p.id.0.clone(),
+                nombre: p.nombre.clone(),
+                visible: columnas.iter().any(|c| c.id == p.id),
+                agrupable: agrupables.contains(&p.id),
+                operadores: arbol_de_filtro::operadores_de(p.tipo)
+                    .into_iter()
+                    .map(|o| OperadorMac {
+                        nombre: o.nombre().to_string(),
+                        clase: nombre_de_clase(arbol_de_filtro::clase(p.tipo, o)).to_string(),
+                    })
+                    .collect(),
+                calculos: vistas::calculos_de(p.tipo).into_iter().map(|f| f.nombre().to_string()).collect(),
+                calculo: vista
+                    .as_ref()
+                    .and_then(|v| v.calculos.get(&p.id))
+                    .map_or("ninguno", |f| f.nombre())
+                    .to_string(),
+                resultado: e.resultado().calculos.get(&p.id).map(|c| c.texto.clone()).unwrap_or_default(),
+                opciones: p
+                    .opciones()
+                    .map(|o| o.vivas().into_iter().map(|x| OpcionMac { id: x.id.0.clone(), nombre: x.nombre.clone() }).collect())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        let mut orden = Vec::new();
+        en_orden(&e.resultado().grupos, &mut orden);
+        let filas = orden
+            .iter()
+            .filter_map(|(id, g)| Some((e.filas().fila(id)?, g)))
+            .map(|(f, grupo)| FilaMac {
+                grupo: grupo.clone(),
+                id: f.id.0.clone(),
+                titulo: match titulo.as_ref().and_then(|t| f.valores.get(t)) {
+                    Some(Valor::Texto(t)) => t.trim().to_string(),
+                    _ => String::new(),
+                },
+                valores: columnas
+                    .iter()
+                    .map(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
+                    .collect(),
+            })
+            .collect();
+        Some(TablaMac {
+            nombre: base.nombre.clone(),
+            columnas: columnas.iter().map(|p| p.nombre.clone()).collect(),
+            total: e.filas().tamano() as u32,
+            filas,
+            puede_deshacer: e.puede_deshacer(),
+            puede_rehacer: e.puede_rehacer(),
+            solo_lectura: e.solo_lectura(),
+            propiedades,
+            orden_por: vista.as_ref().and_then(|v| v.ordenes.first()).map(|o| o.ruta.prop.0.clone()),
+            orden_asc: vista.as_ref().and_then(|v| v.ordenes.first()).is_none_or(|o| o.asc),
+            agrupar_por: vista.as_ref().and_then(|v| v.agrupar.as_ref()).map(|a| a.ruta.prop.0.clone()),
+            vistas: base
+                .vistas_vivas()
+                .into_iter()
+                .map(|v| VistaMac { id: v.id.0.clone(), nombre: v.nombre.clone(), tipo: v.tipo.nombre().to_string() })
+                .collect(),
+            vista_puesta: vista.as_ref().map(|v| v.id.0.clone()),
+            filtro: filtro_mac(vista.as_ref().and_then(|v| v.filtro.as_ref())),
+            tipos_nuevos: TipoVista::TODOS
+                .iter()
+                .filter(|t| vistas::opciones_por_defecto(**t, &base, None, None).is_some())
+                .map(|t| t.nombre().to_string())
+                .collect(),
+        })
+    }
+
+    /// **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
+    pub fn nueva_fila(&self, id: String, titulo: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(t) = e.base().and_then(|b| b.titulo()).map(|p| p.id.clone()) else { return false };
+        let mut valores = BTreeMap::new();
+        if !titulo.trim().is_empty() {
+            valores.insert(t, Valor::texto(titulo.trim()));
+        }
+        e.crear_fila(valores).is_some()
+    }
+
+    /// **Borra** las filas `filas` de la coleccion `id` (se deshace).
+    pub fn borrar_filas(&self, id: String, filas: Vec<String>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        e.cancelar_seleccion();
+        for f in &filas {
+            e.alternar(&IdFila::new(f.clone()));
+        }
+        e.borrar_seleccion()
+    }
+
+    /// **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
+    pub fn ordenar(&self, id: String, prop: Option<String>, asc: bool) -> bool {
+        self.con_vista(&id, |v| {
+            v.ordenes = prop.map(|p| CriterioOrden { ruta: RutaProp::de(IdProp::new(p)), asc }).into_iter().collect();
+        })
+    }
+
+    /// **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
+    pub fn agrupar(&self, id: String, prop: Option<String>) -> bool {
+        self.con_vista(&id, |v| {
+            v.agrupar = prop.map(|p| Agrupacion::de(RutaProp::de(IdProp::new(p))));
+            if v.agrupar.is_none() {
+                v.subagrupar = None;
+            }
+        })
+    }
+
+    /// **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
+    /// sin filtro. Una condicion con una propiedad u operador que no esta
+    /// se salta; el valor se lee segun lo que pide el operador.
+    pub fn poner_filtro(&self, id: String, todas: bool, condiciones: Vec<CondicionMac>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(base) = e.base().cloned() else { return false };
+        let hijos: Vec<Filtro> = condiciones
+            .iter()
+            .take(Filtro::CONDICIONES_MAXIMAS)
+            .filter_map(|c| {
+                let p = base.propiedad(&IdProp::new(c.prop.clone()))?;
+                let op = Operador::de_nombre(&c.op).filter(|o| arbol_de_filtro::operadores_de(p.tipo).contains(o))?;
+                let t = c.valor.trim();
+                let valor = match arbol_de_filtro::clase(p.tipo, op) {
+                    ClaseDeOperando::Ninguno => None,
+                    ClaseDeOperando::Texto => Some(Operando::Texto(t.to_string())),
+                    ClaseDeOperando::Numero => match Decimal::leer(&t.replace(',', ".")) {
+                        Some(n) => Some(Operando::Lit(Valor::Numero(n))),
+                        None => arbol_de_filtro::operando_por_defecto(p, op, None),
+                    },
+                    ClaseDeOperando::Opcion if !t.is_empty() => Some(Operando::Lit(Valor::Opcion(IdOpcion::new(t)))),
+                    _ => arbol_de_filtro::operando_por_defecto(p, op, None),
+                };
+                Some(Filtro::Condicion { ruta: RutaProp::de(p.id.clone()), op, valor })
+            })
+            .collect();
+        let Some(mut v) = e.vista().cloned() else { return false };
+        v.filtro = arbol_de_filtro::para_guardar(&Filtro::Grupo { todas, hijos });
+        e.cambiar_vista(v)
+    }
+
+    /// **«Ver» › Calculos al pie**: `funcion` (su nombre en disco;
+    /// `ninguno` lo quita) para la columna `prop`.
+    pub fn poner_calculo(&self, id: String, prop: String, funcion: String) -> bool {
+        let Some(f) = FuncionCalculo::de_nombre(&funcion) else { return false };
+        self.con_vista(&id, |v| {
+            let p = IdProp::new(prop);
+            if f == FuncionCalculo::Ninguno {
+                v.calculos.remove(&p);
+            } else {
+                v.calculos.insert(p, f);
+            }
+        })
+    }
+
+    /// **«Ver» › Propiedades**: ensenar u ocultar `prop` en la vista.
+    pub fn alternar_visible(&self, id: String, prop: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        // La primera vez que se oculta una, la vista pasa a decir cuales.
+        if let Some(mut v) = e.vista().cloned()
+            && v.visibles.is_empty()
+            && let Some(b) = e.base()
+        {
+            v.visibles = b
+                .vivas()
+                .into_iter()
+                .filter(|p| p.tipo != TipoProp::Titulo)
+                .map(|p| ColumnaVisible::de(p.id.clone()))
+                .collect();
+            if !e.cambiar_vista(v) {
+                return false;
+            }
+        }
+        e.alternar_visible(&IdProp::new(prop))
+    }
+
+    /// **Una pestana**: pone la vista `vista`.
+    pub fn elegir_vista(&self, id: String, vista: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let v = IdVista::new(vista);
+        if !e.base().is_some_and(|b| b.vistas_vivas().iter().any(|x| x.id == v)) {
+            return false;
+        }
+        e.elegir_vista(&v);
+        true
+    }
+
+    /// **«Vista nueva»** de tipo `tipo` (`tabla`, `tablero`…) con `nombre`,
+    /// con lo que elige la coleccion por defecto; queda puesta.
+    pub fn vista_nueva(&self, id: String, nombre: String, tipo: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(t) = TipoVista::de_nombre(&tipo) else { return false };
+        let Some(o) = e.base().and_then(|b| vistas::opciones_por_defecto(t, b, None, None)) else { return false };
+        let nombre = if nombre.trim().is_empty() { "Vista".to_string() } else { nombre };
+        e.crear_vista(&nombre, t, o, None).is_some()
+    }
+
+    /// Renombra la vista `vista`.
+    pub fn renombrar_vista(&self, id: String, vista: String, nombre: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        if nombre.trim().is_empty() {
+            return false;
+        }
+        d.abrir(&id).is_some_and(|e| e.renombrar_vista(&IdVista::new(vista), nombre.trim()))
+    }
+
+    /// **Cambia el titulo** de la fila `fila` (vacio: sin titulo).
+    pub fn poner_titulo(&self, id: String, fila: String, titulo: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(t) = e.base().and_then(|b| b.titulo()).map(|p| p.id.clone()) else { return false };
+        let v = (!titulo.trim().is_empty()).then(|| Valor::texto(titulo.trim()));
+        e.poner_valor(&IdFila::new(fila), &t, v)
+    }
+
+    /// Deshace lo ultimo hecho en la coleccion `id`.
+    pub fn deshacer(&self, id: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        d.abrir(&id).is_some_and(|e| e.deshacer())
+    }
+
+    /// Rehace lo deshecho en la coleccion `id`.
+    pub fn rehacer(&self, id: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        d.abrir(&id).is_some_and(|e| e.rehacer())
+    }
+}
+
+#[uniffi::export]
+impl Nucleo {
+    /// **La Mesa sobre el almacen de verdad** de la raiz de datos (Windows
+    /// `Mesa::en`): lo hecho se guarda en los chats de coleccion. Sin
+    /// identidad de este equipo, la Mesa en memoria de [`MesaMac::nueva`].
+    pub fn mesa(&self) -> Arc<MesaMac> {
+        mesa_en(self.ruta())
+    }
+}
+
+fn mesa_en(raiz: &std::path::Path) -> Arc<MesaMac> {
+    let aparato = pindesk_proyecto::identidad::Identidad::leer_o_crear(raiz, "Mac")
+        .map(|i| i.yo.codigo())
+        .unwrap_or_default();
+    if aparato.is_empty() {
+        return MesaMac::nueva();
+    }
+    let almacen: Arc<dyn pindesk_almacen::AlmacenDeMensajes> = pindesk_almacen::del_proceso(raiz);
+    let repo = pindesk_almacen::colecciones::RepositorioDeBasesAlmacen::new(
+        raiz,
+        almacen,
+        &aparato,
+        Box::new(crate::ahora_ms),
+        crate::ahora_ms() as u64,
+    );
+    let yo = repo.yo.clone();
+    let repo: RepoCompartido = Rc::new(RefCell::new(repo));
+    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true }) })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn la_mesa_del_almacen_guarda_lo_hecho() {
+        let dir = std::env::temp_dir().join(format!("mesa-almacen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let m = mesa_en(&dir);
+        assert!(m.guarda());
+        assert!(m.colecciones().is_empty());
+        let id = m.crear_coleccion("Pedidos".into(), "Nombre".into(), "Todos".into());
+        assert!(m.nueva_fila(id.clone(), "Cemento".into()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(t.nombre, "Pedidos");
+        assert_eq!(t.vistas.first().map(|v| v.nombre.as_str()), Some("Todos"));
+        drop(m);
+        // Otra Mesa sobre la misma raiz la encuentra con su fila.
+        let otra = mesa_en(&dir);
+        let c = otra.colecciones();
+        assert_eq!(c.len(), 1, "{c:?}");
+        let t = otra.tabla(c[0].id.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
+        assert!(!MesaMac::nueva().guarda());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_mesa_trae_la_muestra_y_busca_sin_tildes() {
+        let m = MesaMac::nueva();
+        let c = m.colecciones();
+        assert_eq!(c.len(), 1, "{c:?}");
+        assert!(c[0].filas > 0);
+        let t = m.tabla(c[0].id.clone(), String::new()).unwrap();
+        assert_eq!(t.filas.len() as u32, t.total);
+        assert!(!t.columnas.is_empty());
+        assert!(t.filas.iter().all(|f| f.valores.len() == t.columnas.len()));
+        let uno = t.filas.iter().find(|f| !f.titulo.is_empty()).unwrap().titulo.clone();
+        let buscado = m.tabla(c[0].id.clone(), uno.to_uppercase()).unwrap();
+        assert!(!buscado.filas.is_empty() && buscado.filas.len() <= t.filas.len());
+        assert!(m.tabla(c[0].id.clone(), "zzzz-no-esta".into()).unwrap().filas.is_empty());
+        assert!(m.tabla("no-existe".into(), String::new()).is_none());
+        // «+ Nueva», borrar, deshacer y rehacer.
+        let id = c[0].id.clone();
+        assert!(m.nueva_fila(id.clone(), "Plano nuevo".into()));
+        let t2 = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(t2.total, t.total + 1);
+        assert!(t2.puede_deshacer && !t2.puede_rehacer);
+        let nuevo = t2.filas.iter().find(|f| f.titulo == "Plano nuevo").unwrap().id.clone();
+        assert!(m.borrar_filas(id.clone(), vec![nuevo]));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, t.total);
+        assert!(m.deshacer(id.clone()));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, t.total + 1);
+        assert!(m.rehacer(id.clone()));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, t.total);
+        // «Ver»: ordenar al reves por el titulo... por una propiedad, agrupar y ocultar.
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let p0 = t.propiedades[0].id.clone();
+        assert!(m.ordenar(id.clone(), Some(p0.clone()), false));
+        let o = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(o.orden_por.as_deref(), Some(p0.as_str()));
+        assert!(!o.orden_asc);
+        let g = t.propiedades.iter().find(|p| p.agrupable).unwrap().id.clone();
+        assert!(m.agrupar(id.clone(), Some(g.clone())));
+        let a = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(a.agrupar_por.as_deref(), Some(g.as_str()));
+        assert!(a.filas.iter().any(|f| !f.grupo.is_empty()));
+        assert_eq!(a.filas.len() as u32, a.total);
+        let antes = a.columnas.len();
+        assert!(m.alternar_visible(id.clone(), p0.clone()));
+        let v = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(v.columnas.len() + 1, antes, "{:?}", v.columnas);
+        assert!(!v.propiedades.iter().find(|p| p.id == p0).unwrap().visible);
+        assert!(m.agrupar(id.clone(), None));
+        // Vistas: una nueva queda puesta, se renombra y se vuelve a la primera.
+        let antes = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(antes.tipos_nuevos.contains(&"tabla".to_string()));
+        assert!(m.vista_nueva(id.clone(), "Mía".into(), "tabla".into()));
+        let nv = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(nv.vistas.len(), antes.vistas.len() + 1);
+        let mia = nv.vistas.iter().find(|v| v.nombre == "Mía").unwrap().id.clone();
+        assert_eq!(nv.vista_puesta.as_deref(), Some(mia.as_str()));
+        assert!(m.renombrar_vista(id.clone(), mia.clone(), "Otra".into()));
+        assert!(m.tabla(id.clone(), String::new()).unwrap().vistas.iter().any(|v| v.nombre == "Otra"));
+        assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        assert!(!m.elegir_vista(id.clone(), "no-esta".into()));
+        // Filtro: «contiene» en el titulo... en una de texto, y una de opcion.
+        let tt = m.tabla(id.clone(), String::new()).unwrap();
+        let total = tt.filas.len();
+        let sel = tt.propiedades.iter().find(|p| p.operadores.iter().any(|o| o.clase == "opcion") && !p.opciones.is_empty()).unwrap();
+        let op = sel.operadores.iter().find(|o| o.clase == "opcion").unwrap().nombre.clone();
+        let c = CondicionMac { prop: sel.id.clone(), op, valor: sel.opciones[0].id.clone() };
+        assert!(m.poner_filtro(id.clone(), true, vec![c.clone()]));
+        let fl = m.tabla(id.clone(), String::new()).unwrap();
+        assert_eq!(fl.filtro.condiciones, vec![c.clone()]);
+        assert!(fl.filtro.editable && fl.filtro.todas);
+        assert!(fl.filas.len() < total, "{} de {}", fl.filas.len(), total);
+        // Una que no existe se salta; sin condiciones, sin filtro.
+        let mala = CondicionMac { prop: "no-esta".into(), op: "es".into(), valor: String::new() };
+        assert!(m.poner_filtro(id.clone(), false, vec![c, mala]));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filtro.condiciones.len(), 1);
+        assert!(m.poner_filtro(id.clone(), true, Vec::new()));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filas.len(), total);
+        // Calculos al pie: contar en una columna.
+        let p = tt.propiedades[0].id.clone();
+        assert!(m.poner_calculo(id.clone(), p.clone(), "contar".into()));
+        let cc = m.tabla(id.clone(), String::new()).unwrap();
+        let pc = cc.propiedades.iter().find(|x| x.id == p).unwrap();
+        assert_eq!(pc.calculo, "contar");
+        assert_eq!(pc.resultado, cc.filas.len().to_string(), "{pc:?}");
+        assert!(m.poner_calculo(id.clone(), p.clone(), "ninguno".into()));
+        assert!(m.tabla(id.clone(), String::new()).unwrap().propiedades.iter().find(|x| x.id == p).unwrap().resultado.is_empty());
+        assert!(!m.poner_calculo(id.clone(), p, "no-es".into()));
+        assert_eq!(clave_de_calculo("pct_no_vacias".into()), "col-calc-pct-no-vacias");
+        // El titulo de una fila.
+        let f = nv.filas[0].id.clone();
+        assert!(m.poner_titulo(id.clone(), f.clone(), "Cambiado".into()));
+        assert!(m.tabla(id.clone(), String::new()).unwrap().filas.iter().any(|x| x.id == f && x.titulo == "Cambiado"));
+        assert!(m.tabla(id.clone(), String::new()).unwrap().filas.iter().all(|f| f.grupo.is_empty()));
+    }
+}

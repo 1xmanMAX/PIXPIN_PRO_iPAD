@@ -794,7 +794,7 @@ fn mas_de_quinientas_opciones_cancela() {
 fn el_cambio_de_tipo_es_un_lote_con_antes_que_se_deshace() {
     let (mut repo, id) = RepositorioDeBasesFalso::con_ejemplos(Box::new(|| 1_765_000_000_000), 7);
     let b = repo.base(&id).unwrap().clone();
-    let filas = repo.filas(&id).filas().to_vec();
+    let filas: Vec<Fila> = repo.filas(&id).filas().cloned().collect();
     // Titulo → numero: casi nada convierte, va a «(antes) …».
     let (col, lote) = conv::plan_cambio_de_tipo(
         &b,
@@ -820,14 +820,16 @@ fn el_cambio_de_tipo_es_un_lote_con_antes_que_se_deshace() {
     assert!(
         repo.filas(&id)
             .filas()
-            .iter()
             .all(|f| !f.valores.contains_key(&Muestras::titulo())
                 && matches!(f.valores.get(&antes[0].id), Some(Valor::Texto(_))))
     );
     repo.aplicar(&ap.inversa).unwrap();
     assert_eq!(b.propiedades, repo.base(&id).unwrap().propiedades);
     let valores = |l: &[Fila]| l.iter().map(|f| f.valores.clone()).collect::<Vec<_>>();
-    assert_eq!(valores(&filas), valores(repo.filas(&id).filas()));
+    assert_eq!(
+        valores(&filas),
+        valores(&repo.filas(&id).filas().cloned().collect::<Vec<_>>())
+    );
 }
 
 #[test]

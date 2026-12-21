@@ -711,10 +711,10 @@ struct ReplanteoIPad: View {
                 Button("\(Int(v)) m") { m.hacer { $0.ponerMalla(paso: v) } }
             }
         case .union:
-            Button(Lengua.t("replanteo-unir-no")) { m.hacer { $0.ponerUnion(union: "no") } }
-            Button(Lengua.t("replanteo-unir-archivo")) { m.hacer { $0.ponerUnion(union: "archivo") } }
+            Button(Lengua.t("replanteo-unir-no")) { m.hacer { $0.ponerUnion(modo: "no") } }
+            Button(Lengua.t("replanteo-unir-archivo")) { m.hacer { $0.ponerUnion(modo: "archivo") } }
             Button(Lengua.t("replanteo-unir-toques")) {
-                m.hacer { $0.ponerUnion(union: "toques") }
+                m.hacer { $0.ponerUnion(modo: "toques") }
                 m.avisar(Lengua.t("replanteo-toca-para-unir"))
             }
             if m.vista.union == "toques" && !m.vista.unidosEste.isEmpty {
@@ -991,8 +991,13 @@ struct PlanoReplanteoIPad: View {
             let r: CGFloat = 5.5
             let caja = CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)
             let seVe = m.seVe(p.nombre)
-            let color: Color = (p.nombre == v.estacion ? .primary : (p.nombre == v.atras ? .gray
-                : (p.tomado ? .blue : (p.hecho ? .green : .orange)))).opacity(seVe ? 1 : 0.22)
+            let base: Color
+            if p.nombre == v.estacion { base = Color.primary }
+            else if p.nombre == v.atras { base = Color.gray }
+            else if p.tomado { base = Color.blue }
+            else if p.hecho { base = Color.green }
+            else { base = Color.orange }
+            let color = base.opacity(seVe ? 1 : 0.22)
             if p.nombre == v.estacion {
                 var tri = Path()
                 tri.move(to: CGPoint(x: q.x, y: q.y - 8))

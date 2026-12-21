@@ -6287,3 +6287,306 @@ col-win-borrar = 删除
 col-win-volver = 返回
 col-win-abrir-pronto = 将行作为页面打开的功能即将推出。
 col-win-ver-n = 视图 ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = 宽
+col-tabla-calculo-de = { $d2 }的{ $d1 }
+col-tabla-desfijar = 不固定列
+col-tabla-err-correo = 看起来不像邮箱
+col-tabla-err-generico = 此值在这里无效
+col-tabla-err-numero = 不是数字
+col-tabla-err-telefono = 看起来不像电话号码
+col-tabla-err-url = 看起来不像链接
+col-tabla-estrecha = 窄
+col-tabla-fijar = 固定到此列
+col-tabla-id-no-editable = ID 在创建行时自动设定
+col-tabla-mover-der = 右移
+col-tabla-mover-izq = 左移
+col-tabla-normal = 正常
+col-tabla-se-calcula = 自动计算：此处不可编辑
+col-tb-al-final = 移到末尾
+col-tb-al-principio = 移到开头
+col-tb-mostrar-columna = 显示 { $d1 }
+col-tb-mover-carril = 移到泳道 { $d1 }
+col-tb-mover-derecha = 列右移
+col-tb-mover-izquierda = 列左移
+col-tb-ocultar-columna = 隐藏列
+col-tb-ocultas = 已隐藏 · { $d1 }
+col-tb-plegar-columna = 折叠列
+col-tb-sin-agrupar = 此看板没有列。请选择用来分列的属性。
+col-tb-sin-valor = 无值
+col-win-editar-opciones = 编辑选项…
+col-win-relacion-otra = 此关联指向另一个集合：请从行中打开。
+col-win-archivos-no = 文件从行中添加。
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = 文本
+col-bloque-titulo1 = 标题 1
+col-bloque-titulo2 = 标题 2
+col-bloque-titulo3 = 标题 3
+col-bloque-lista = 项目列表
+col-bloque-numerada = 编号列表
+col-bloque-casilla = 待办
+col-bloque-cita = 引用
+col-bloque-destacado = 标注
+col-bloque-codigo = 代码
+col-bloque-desplegable = 折叠块
+col-bloque-separador = 分隔线
+col-bloque-imagen = 图片
+col-bloque-archivo = 文件
+col-bloque-subpagina = 子页面
+col-bloque-vista = 视图
+col-bloque-no-compatible = 不支持的块：请在较新版本的 PinDesk 中打开
+col-bloque-borrar = 删除块
+col-bloque-convertir = 转换为
+col-bloque-sangrar = 缩进
+col-bloque-quitar-sangria = 取消缩进
+col-bloque-marcar = 标记为已完成
+col-bloque-desmarcar = 标记为未完成
+col-fila-copiar-texto = 复制为文本
+col-fila-insertar = 插入块
+col-fila-insertar-debajo = 在下方插入
+col-fila-vacio-toca = 点按输入
+col-win-fila-escribe = 输入…（Enter：新块 · Tab：缩进）
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = 提前一天
+col-cal-dia-despues = 推后一天
+col-cal-hoy = 今天
+col-cal-nueva-el = 在{ $d1 }新建行
+col-cal-quitar-fecha = 移除日期
+col-cal-sin-propiedad = 请在“查看”中选择日历使用的日期
+col-cal-n-sin-fecha = { $d1 ->
+   *[other] { $d1 } 项无日期
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = 日
+col-crono-semana = 周
+col-crono-mes = 月
+col-crono-trimestre = 季度
+col-crono-antes = 提前一天
+col-crono-despues = 推迟一天
+col-crono-alargar = 延长一天
+col-crono-acortar = 缩短一天
+col-crono-incumplidas = 未满足的依赖：{ $d1 }
+col-crono-al-mover = 移动时：{ $d1 }
+col-crono-al-mover-preguntar = 询问
+col-crono-al-mover-siempre = 始终移动依赖任务
+col-crono-al-mover-nunca = 从不移动
+col-crono-mover-tambien = { $d1 ->
+   *[other] 同时移动 { $d1 } 个依赖任务
+}
+col-crono-dejar = 保持不变
+col-crono-ciclo = { $d1 } 与 { $d2 } 之间存在循环依赖：在此停止推移
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = 聊天
+col-sis-mensajes = 消息
+col-sis-tareas = 任务
+col-sis-archivos = 文件
+col-sis-fotos = 照片
+col-sis-lienzos = 画布
+col-sis-grabaciones = 录音
+col-sis-p-nombre = 名称
+col-sis-p-tipo = 类型
+col-sis-p-chat = 聊天
+col-sis-p-creado = 创建时间
+col-sis-p-editado = 编辑时间
+col-sis-p-aparato = 设备
+col-sis-p-etiqueta = 标签
+col-sis-p-fijado = 已置顶
+col-sis-p-tamano = 大小
+col-sis-p-extension = 扩展名
+col-sis-p-duracion = 时长
+col-sis-p-transcrito = 已转写
+col-sis-p-pagina = 页码
+col-sis-p-ultimo = 最后一条消息
+col-sis-p-mensajes = 消息数
+col-sis-p-archivado = 已归档
+col-sis-p-compartido = 已共享
+col-sis-p-hecha = 已完成
+col-sis-p-lista = 列表
+col-sis-p-creada = 创建日期
+col-sis-p-hora = 时间
+col-sis-p-prioridad = 优先级
+col-sis-p-etiquetas = 标签
+col-sis-c-nota = 笔记
+col-sis-c-imagen = 照片
+col-sis-c-archivo = 文件
+col-sis-c-voz = 语音
+col-sis-c-dibujo = 画布
+col-sis-c-pagina = PDF 页面
+col-sis-c-proyecto = 项目
+col-sis-c-miniapp = 小程序
+col-sis-c-tabla = 表格
+col-sis-c-croquis = 草图
+col-sis-prio-alta = 高
+col-sis-prio-media = 中
+col-sis-prio-baja = 低
+col-sis-aviso = 系统集合：显示 PinDesk 中已有的内容。你可以添加自己的属性和视图。
+col-menu-importar = 导入…
+col-menu-exportar = 导出…
+col-menu-pegar = 粘贴行
+col-mesa-importar = 导入文件
+col-imp-titulo = 导入到集合
+col-imp-formatos = CSV、Excel（XLSX）、Markdown 或 JSON
+col-imp-elegir = 选择文件
+col-imp-leyendo = 正在读取文件…
+col-imp-no-se-lee = 无法读取此文件
+col-imp-vacia = 文件中没有表格
+col-imp-columnas = 列
+col-imp-vista-previa = 预览
+col-imp-cabecera = 第一行是标题
+col-imp-separador = 分隔符
+col-imp-sep-coma = 逗号
+col-imp-sep-punto-coma = 分号
+col-imp-sep-tab = 制表符
+col-imp-sep-barra = 竖线
+col-imp-codificacion = 编码
+col-imp-hoja = 工作表
+col-imp-detectado = 检测到：{ $d1 }
+col-imp-destino = “{ $d1 }”的目标
+col-imp-nueva = 新建：{ $d1 }
+col-imp-existente = 到“{ $d1 }”
+col-imp-ignorar = 不导入
+col-imp-ejemplos = 示例：{ $d1 }
+col-imp-clave = 键列
+col-imp-clave-ninguna = 无：添加新行
+col-imp-clave-ayuda = 值相同的行会被更新而不是重复
+col-imp-nombre = 集合名称
+col-imp-importar = 导入 · { $d1 }
+col-imp-importando = 正在导入… { $d1 }%
+col-imp-hecho = 完成：{ $d1 }
+col-imp-actualizadas = 已更新 { $d1 } 行
+col-imp-sin-convertir = { $d1 } 个单元格无法转换：原文在“(之前) …”中
+col-imp-antes = (之前) { $d1 }
+col-imp-abrir = 打开集合
+col-imp-err-filas = 超过 50,000 行：请拆分文件
+col-imp-err-columnas = 超过 200 列
+col-imp-err-escribir = 无法写入集合
+col-imp-err-permiso = 你只能查看此集合
+col-imp-restaurar = 这是集合的完整副本：将连同视图原样恢复
+col-imp-restaurar-boton = 恢复
+col-exp-titulo = 导出
+col-exp-vista = 当前视图 · { $d1 }
+col-exp-entera = 整个集合 · { $d1 }
+col-exp-csv-det = 用于 Excel 或表格
+col-exp-xlsx-det = 冻结标题，真实数字和日期
+col-exp-md-det = 可粘贴到笔记的表格
+col-exp-json = 完整副本（JSON）
+col-exp-json-det = 可无损重新导入
+col-exp-tabla = 到聊天表格
+col-exp-tabla-det = 会复制；集合保持不变
+col-exp-tabla-hecha = 已在聊天中创建表格
+col-exp-error = 无法导出
+col-pegar-vacio = 剪贴板中没有表格
+col-pegar-hecho = 已粘贴：新增 { $d1 }，修改 { $d2 }
+col-pegar-confirmar = 将粘贴 { $d1 } 个单元格。继续吗？
+col-pegar-seguir = 粘贴
+col-anadir-titulo = 添加到集合
+col-anadir-ninguna = 还没有集合。请在桌面中创建一个。
+col-anadir-plantilla = 模板：{ $d1 }
+col-anadir-sin-plantilla = 无模板
+col-anadir-hecho = 已添加到“{ $d1 }”
+col-anadir-error = 无法添加
+col-convertir = 转换为集合
+col-convertir-copia = 会复制到新集合；原件保持不变
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = 用 AI 创建行
+col-ia-rellenar = 用 AI 填写
+col-ia-titulo-rellenar = 用 AI 填写属性
+col-ia-con = { $d1 } · 使用 { $d2 }
+col-ia-servidor = PinDesk 服务器
+col-ia-comprobando = 正在检查连接…
+col-ia-sin-conexion = 无网络连接
+col-ia-sin-conexion-expl = AI 需要联网（DeepSeek、Claude 或 PinDesk 服务器）。请联网后重试；在此期间你可以手动添加行。
+col-ia-sin-clave = 缺少 AI 密钥
+col-ia-sin-clave-expl = 要使用 AI，请在 设置 › 助手 中粘贴你的 { $d1 } 密钥，或登录 PinDesk。
+col-ia-solo-lectura-expl = 此收藏为只读：AI 无法写入。
+col-ia-origen-pregunta = 从哪里获取数据？
+col-ia-foto = 照片
+col-ia-foto-sub = 拍照或选择图片
+col-ia-hacer-foto = 拍照
+col-ia-elegir-imagen = 选择图片
+col-ia-pdf = PDF
+col-ia-pdf-sub = 会议纪要、工程量清单或列表
+col-ia-texto = 文本或聊天
+col-ia-texto-sub = 粘贴文本或使用聊天中的消息
+col-ia-pegar = 在此粘贴文本：会议纪要、图纸清单、工程量…
+col-ia-elegir-chat = 使用聊天中的消息
+col-ia-mensajes-de = “{ $d1 }”中的消息
+col-ia-quitar-origen = 移除
+col-ia-nada-sin-confirmar = 在你检查并确认之前，不会保存任何内容。
+col-ia-rellenar-info = 只会填写空的属性。你可以添加文档，让 AI 获得更多信息。
+col-ia-proponer = 建议行
+col-ia-proponer-valores = 建议值
+col-ia-leyendo = 正在用 { $d2 } 读取“{ $d1 }”…
+col-ia-cancelar = 取消
+col-ia-revisar = 创建前请检查
+col-ia-revisar-rellenar = 填写前请检查
+col-ia-se-enlazara = 将作为来源链接到每一行
+col-ia-descartar = 舍弃
+col-ia-recuperar = 恢复
+col-ia-descartada = 已舍弃
+col-ia-fila-n = 第 { $d1 } 行，共 { $d2 } 行
+col-ia-arreglado = 已从“{ $d1 }”修正
+col-ia-no-vale = “{ $d1 }”无效：{ $d2 }
+col-ia-motivo-opcion = 不是可选项之一
+col-ia-motivo-numero = 不是数字
+col-ia-motivo-largo = 太长
+col-ia-motivo-formato = 格式与此类型不符
+col-ia-vacio-tocar = 空 · 点按输入
+col-ia-aceptar = 确定
+col-ia-quitar-valor = 清除值
+col-ia-aviso-reparada = 回复存在格式错误，已修复：请检查各个值。
+col-ia-aviso-cortada = 回复被截断：末尾可能缺少部分行。
+col-ia-fallo-servicio = AI 服务没有正常回应。请稍后重试。
+col-ia-fallo-ilegible = 无法读取 AI 的回复。请重试。
+col-ia-fallo-sin-filas = AI 没有找到适合此收藏的内容。
+col-ia-fallo-origen = 此服务无法读取该文件。请换一个文件或粘贴文本。
+col-ia-fallo-nada = 没有需要填写的空属性。
+col-ia-pie = 由 AI 根据 { $d1 } 创建
+col-ia-pie-rellenada = 由 AI 根据 { $d1 } 填写
+col-ia-incluida = 已包含
+col-ia-editar = 编辑
+col-ia-cerrar = 关闭
+col-ia-n-propuestas = { $n ->
+   *[other] 建议 { $n } 行 · 确认前不会保存任何内容
+}
+col-ia-n-valores-propuestos = { $n ->
+   *[other] 建议 { $n } 个值 · 确认前不会保存任何内容
+}
+col-ia-crear-n = { $n ->
+   *[other] 创建 { $n } 行
+}
+col-ia-rellenar-n = { $n ->
+   *[other] 填写 { $n } 个值
+}
+col-ia-n-arreglados = { $n ->
+   *[other] 已修正 { $n } 个
+}
+col-ia-n-no-valen = { $n ->
+   *[other] { $n } 个无效
+}
+col-ia-aviso-ignoradas = { $n ->
+   *[other] 已忽略 { $n } 项不属于此收藏的数据。
+}
+col-ia-aviso-no-validas = { $n ->
+   *[other] 已丢弃 { $n } 个不是行的项目。
+}
+col-ia-aviso-recortadas = { $n ->
+   *[other] 已截去 { $n } 行（最多 200 行）。
+}
+col-ia-aviso-fuera = { $n ->
+   *[other] 已忽略 { $n } 个未请求的值：不会覆盖已有的值。
+}
+col-ia-hecho-creadas = { $n ->
+   *[other] 已用 AI 创建 { $n } 行
+}
+col-ia-hecho-rellenadas = { $n ->
+   *[other] 已用 AI 填写 { $n } 行
+}
+col-ia-rellenar-filas = { $n ->
+   *[other] 针对所选的 { $n } 行
+}

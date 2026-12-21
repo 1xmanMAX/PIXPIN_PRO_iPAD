@@ -105,6 +105,8 @@ enum AccionDeMosaico: Equatable {
     case abrir
     /// El chat del asistente.
     case asistente
+    /// Mesa, las colecciones (Windows e2cdd250; en el Mac, en su bandeja).
+    case mesa
 }
 
 /// Un mosaico tal como se pinta.
@@ -137,6 +139,7 @@ struct EntradaDeFunciones {
         case let .nucleo(f): delCatalogo(f)
         case .abrir: Disponible.visores
         case .asistente: Disponible.asistente
+        case .mesa: Disponible.chats
         }
     }
 
@@ -150,6 +153,11 @@ struct EntradaDeFunciones {
             .filter { FuncionesQueUso.mosaico($0.nombre) }
             .map { EntradaDeFunciones(titulo: $0.titulo, detalle: $0.detalle, icono: $0.icono,
                                       color: $0.color, accion: .nucleo($0.funcion)) }
+        // Mesa guarda cada coleccion en su chat: donde no hay chats, no sale.
+        if Disponible.ve(Disponible.chats) {
+            v.append(EntradaDeFunciones(titulo: Lengua.t("col-mesa"), detalle: Lengua.t("col-colecciones"),
+                                        icono: "table_chart", color: 0x12A594, accion: .mesa))
+        }
         if !Disponible.completa {
             if Disponible.ve(Disponible.visores) {
                 v.append(EntradaDeFunciones(titulo: "Abrir un archivo", detalle: "PDF, Word, Excel, PowerPoint, planos y 3D",
@@ -336,6 +344,7 @@ struct FuncionesDeLaLista: View {
         case let .nucleo(f): hacer(f)
         case .abrir: abriendo = true
         case .asistente: Navegacion.compartida.abrirFuncion(.asistente)
+        case .mesa: Navegacion.compartida.abrirFuncion(.mesa)
         }
     }
 

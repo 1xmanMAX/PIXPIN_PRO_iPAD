@@ -214,7 +214,7 @@ final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMen
         }
     }
 
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard leyendo?() ?? false else { return false }
         let p = g.location(in: self)
         if g is UITapGestureRecognizer { return porPoner != nil || pegatina(en: p) != nil }

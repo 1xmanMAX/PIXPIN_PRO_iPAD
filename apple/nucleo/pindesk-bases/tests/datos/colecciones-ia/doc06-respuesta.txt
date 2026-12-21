@@ -1,0 +1,8 @@
+Estas son las partidas del capítulo de estructura:
+{"filas": [
+ {"tit201": "Hormigón HA-25 en zapatas", "cap201": "Estructura", "uni201": "m3", "can201": "42,75 m3", "pre201": "98,50 €", "rev201": "no"},
+ {"tit201": "Acero B500S en armaduras", "cap201": "Estructura", "uni201": "kg", "can201": "3.850", "pre201": "1,12 €"},
+ {"tit201": "Forjado de placa alveolar canto 25", "cap201": "ESTRUCTURA", "uni201": "m2", "can201": "612,00", "pre201": "54,30"},
+ {"tit201": "Pilar metálico HEB-200", "cap201": "Estructura", "uni201": "unidades", "can201": 18, "pre201": "1.250,00 €"},
+ {"tit201": "Encofrado de muros a dos caras", "cap201": "Estructura", "uni201": "m2", "can201": "210,5", "pre201": "23,80 €/m2"}
+]}

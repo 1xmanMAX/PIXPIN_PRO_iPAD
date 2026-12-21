@@ -16,7 +16,7 @@ final class MarcarTextoTests: XCTestCase {
         let b = disponerBarritaDeMarcar(eleccion: CajaDeMarca(x0: 300, y0: 300, x1: 500, y1: 320),
                                         ancho: 1024, alto: 768, escala: 1)
         XCTAssertEqual(b.botones.map(\.que),
-                       ["copiar"] + Array(repeating: "color", count: 5) + CuentasMarcar.marcas + ["quitar"])
+                       Array(repeating: "color", count: 5) + ["copiar"] + CuentasMarcar.marcas + ["quitar"])
         // Encima de lo elegido, sin salirse.
         XCTAssertLessThan(b.y + b.alto, 300)
         XCTAssertGreaterThanOrEqual(b.x, 0)
@@ -28,11 +28,10 @@ final class MarcarTextoTests: XCTestCase {
     func testEnElIPhoneVaEnDosFilasQueCaben() {
         let b = disponerBarritaDeMarcar(eleccion: CajaDeMarca(x0: 40, y0: 300, x1: 200, y1: 320),
                                         ancho: 375, alto: 667, escala: 1)
-        // Entera no cabe en un iPhone SE: por eso va abajo en dos filas.
-        XCTAssertGreaterThan(b.ancho, 340)
+        XCTAssertLessThanOrEqual(b.ancho, 340)
         let filas = CuentasMarcar.filasCompactas(b.botones)
         XCTAssertEqual(filas.count, 2)
-        XCTAssertEqual(filas[0].map(\.que), ["copiar"] + Array(repeating: "color", count: 5))
+        XCTAssertEqual(filas[0].map(\.que), Array(repeating: "color", count: 5) + ["copiar"])
         XCTAssertEqual(filas[1].map(\.que), CuentasMarcar.marcas + ["quitar"])
         // Cada fila, con los anchos de `BarritaMarcarAbajo`, cabe en 340.
         for f in filas {

@@ -187,8 +187,11 @@ final class CargaLienzoIPad: ObservableObject {
             }
         } else if let m = mensaje ?? fotoDelChat(foto, almacen: almacen, chat: chat), m.clase == "IMAGEN" {
             let id = m.id
+            var fichero = foto
+            if fichero == nil, let r = m.ruta { fichero = await almacen.url(deRuta: r, en: chat) }
+            let medir = fichero
             referencia = await Task.detached(priority: .userInitiated) {
-                try? nucleo.asegurarLienzoDeFoto(chat: chat, id: id)
+                Self.asegurarLienzo(nucleo: nucleo, chat: chat, id: id, foto: medir)
             }.value
             if nombre.isEmpty { nombre = m.nombre }
             if referencia == nil { fotoSuelta = foto }
@@ -208,8 +211,12 @@ final class CargaLienzoIPad: ObservableObject {
         let hecho = await Task.detached(priority: .userInitiated) { () -> Result<(EditorLienzo, [UInt64: URL]), Error> in
             do {
                 let editor = try nucleo.editarLienzo(chat: chat, dibujo: referencia)
-                if let fotoSuelta { try CargaLienzoIPad.ponerFoto(fotoSuelta, en: editor) }
                 var fotos: [UInt64: URL] = [:]
+                // `imagenes()` es lo que habia al abrir: la recien puesta se
+                // apunta aqui (si no, sale como un cuadro gris).
+                if let fotoSuelta, let f = try CargaLienzoIPad.ponerFoto(fotoSuelta, en: editor) {
+                    fotos[f.idObjeto] = URL(fileURLWithPath: f.ruta)
+                }
                 for f in editor.imagenes() { fotos[f.idObjeto] = URL(fileURLWithPath: f.ruta) }
                 return .success((editor, fotos))
             } catch {
@@ -244,6 +251,17 @@ final class CargaLienzoIPad: ObservableObject {
         return fichero == referencia || (fichero as NSString).deletingPathExtension == referencia
     }
 
+    /// El lienzo de la foto `id`, con su medida leida por ImageIO: un GIF,
+    /// un TIFF o un HEIC no los mide el nucleo, y sin su lienzo cada
+    /// apertura dejaba otro dibujo en el chat. `nil` si no se pudo.
+    nonisolated static func asegurarLienzo(nucleo: Nucleo, chat: String, id: String, foto: URL?) -> String? {
+        guard let foto, let m = Miniaturas.medidaDeCabecera(foto) else {
+            return try? nucleo.asegurarLienzoDeFoto(chat: chat, id: id)
+        }
+        return try? nucleo.asegurarLienzoDeFotoMedida(chat: chat, id: id,
+                                                      ancho: UInt32(m.width), alto: UInt32(m.height))
+    }
+
     /// El mensaje `IMAGEN` del chat (de lo cargado) cuyo fichero es `foto`.
     private func fotoDelChat(_ foto: URL?, almacen: Almacen, chat: String) -> MensajeChat? {
         guard let foto else { return nil }
@@ -257,13 +275,14 @@ final class CargaLienzoIPad: ObservableObject {
 
     /// **La foto como imagen del lienzo**, a su tamano (un pixel, una
     /// unidad del mundo) desde (0, 0), como al abrir una foto en Windows.
-    nonisolated static func ponerFoto(_ url: URL, en editor: EditorLienzo) throws {
+    @discardableResult
+    nonisolated static func ponerFoto(_ url: URL, en editor: EditorLienzo) throws -> ImagenDelLienzo? {
         guard let png = ImagenPegadaLienzo.png(de: .fichero(url)),
-              let tam = ImagenPegadaLienzo.tamano(de: png) else { return }
+              let tam = ImagenPegadaLienzo.tamano(de: png) else { return nil }
         // `pegarImagen` reduce lo que no cabe en el 80 % de lo visible: se le
         // da una vista donde cabe entera.
-        _ = try editor.pegarImagen(png: png, centroX: Float(tam.width / 2), centroY: Float(tam.height / 2),
-                                   anchoVista: Float(tam.width / 0.8) + 1, altoVista: Float(tam.height / 0.8) + 1)
+        return try editor.pegarImagen(png: png, centroX: Float(tam.width / 2), centroY: Float(tam.height / 2),
+                                      anchoVista: Float(tam.width / 0.8) + 1, altoVista: Float(tam.height / 0.8) + 1)
     }
 
     func cerrar() {
@@ -360,18 +379,10 @@ struct EditorLienzoVistaIPad: View {
                                  ? 16 + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) : 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                // El riel de los marcadores, a la derecha bajo la barra (en
-                // el iPhone, en medio del canto derecho, como Android).
-                if clase == .compact {
-                    RielMarcasLienzo(modelo: modelo)
-                        .padding(.trailing, 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                } else {
-                    RielMarcasLienzo(modelo: modelo)
-                        .padding(.trailing, MedidasBarraLienzo.distanciaBorde)
-                        .padding(.top, arriba + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) + 16)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                }
+                // El riel (marcador, lapiz y marco), a media altura del canto
+                // derecho, como en todos los visores.
+                RielMarcasLienzo(modelo: modelo)
+                    .rielCentrado(margen: 60, derecha: clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde)
             }
         }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in

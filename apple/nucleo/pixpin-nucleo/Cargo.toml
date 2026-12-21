@@ -72,6 +72,10 @@ pindesk-codec = { path = "../pindesk-codec" }
 # Las tarjetas de Anki de una nota, una foto o una clase grabada y
 # AnkiConnect (127.0.0.1:8765): el mismo crate que Windows (2561be0).
 pindesk-anki = { version = "0.1.0", path = "../pindesk-anki" }
+pindesk-bases = { path = "../pindesk-bases" }
+# El almacen de mensajes y el repositorio de colecciones persistente (PT2)
+# que usa la Mesa (`mesa_mac`).
+pindesk-almacen = { path = "../pindesk-almacen" }
 # Jev de TypeSafe (Windows e6ccca9, docs/jev.md de Windows): sus preguntas y
 # tablas de decision, el mismo crate. La red la pone Swift (URLSession) y la
 # clave va al Llavero del Mac (`jev.rs`).

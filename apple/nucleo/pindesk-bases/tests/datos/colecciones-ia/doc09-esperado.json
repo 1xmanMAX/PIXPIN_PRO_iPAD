@@ -1,0 +1,7 @@
+{"coleccion":"planos","filas":[
+{"Código y título":"A-101 Estado actual","Disciplina":"Arquitectura","Estado":"Emitido","Hojas":"2","Entrega":"2026-12-08","Revisada":"true"},
+{"Código y título":"A-102 Distribución propuesta","Disciplina":"Arquitectura","Estado":"En revisión","Hojas":"2","Entrega":"2026-12-15"},
+{"Código y título":"E-110 Refuerzo de forjado","Disciplina":"Estructura","Estado":"Borrador","Hojas":"1","Responsable":"Lucía Romero"},
+{"Código y título":"I-120 Climatización","Disciplina":"Instalaciones","Estado":"Anulado","Hojas":"1"},
+{"Código y título":"A-103 Carpintería","Disciplina":"Arquitectura","Estado":"Emitido","Hojas":"3","Enlace":"https://planos.ejemplo.invalid/a103"}
+]}

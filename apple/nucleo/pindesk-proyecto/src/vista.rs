@@ -293,17 +293,7 @@ impl DiscoPc {
 
     /// Un mensaje guardado aqui, a como viaja.
     fn portatil_de(&self, chat: &str, m: &Json) -> Option<Json> {
-        let mut o = m.clone();
-        kotlin::poner(&mut o, "proyecto", proyecto_de(chat));
-        // El `Mensaje` del PC puede no llevar clase: una nota, para el movil.
-        if kotlin::cadena(&o, "clase").is_none() {
-            kotlin::poner(&mut o, "clase", Json::cadena("NOTA"));
-        }
-        if let Some(r) = kotlin::cadena(&o, "ruta").filter(|r| es_relativa(r)) {
-            let v = format!("{PORTATIL}{}", virtual_de(chat, r));
-            kotlin::poner(&mut o, "ruta", Json::cadena(v));
-        }
-        kotlin::normalizar_mensaje(&o)
+        portatil_de_json(chat, m)
     }
 
     /// El proyecto de una ficha tal como lo tiene aqui, antes de hacerlo
@@ -458,6 +448,23 @@ fn huella_de_ficha(f: &Ficha) -> String {
     pindesk_sincro::canonico::sha256_hex(texto.as_bytes())[..16].to_string()
 }
 
+/// **Un mensaje guardado aqui, a como viaja** (el `portatil` de la
+/// sincronizacion), sin la vista: lo usa tambien el almacen
+/// (`pindesk-almacen`) para la columna `sha` de cada mensaje.
+pub fn portatil_de_json(chat: &str, m: &Json) -> Option<Json> {
+    let mut o = m.clone();
+    kotlin::poner(&mut o, "proyecto", proyecto_de(chat));
+    // El `Mensaje` del PC puede no llevar clase: una nota, para el movil.
+    if kotlin::cadena(&o, "clase").is_none() {
+        kotlin::poner(&mut o, "clase", Json::cadena("NOTA"));
+    }
+    if let Some(r) = kotlin::cadena(&o, "ruta").filter(|r| es_relativa(r)) {
+        let v = format!("{PORTATIL}{}", virtual_de(chat, r));
+        kotlin::poner(&mut o, "ruta", Json::cadena(v));
+    }
+    kotlin::normalizar_mensaje(&o)
+}
+
 /// El `proyecto` de un mensaje de ese chat: nulo en la general.
 fn proyecto_de(chat: &str) -> Json {
     if chat == GENERAL {
@@ -531,6 +538,26 @@ fn mapa_de(raiz: &Path, indice: &Indice) -> Vec<(String, Ficha)> {
         }
     }
     salida
+}
+
+/// **El resumen SHA con que viaja una linea de `guardados.jsonl`** del chat
+/// `chat` (el de la sincronizacion, no la ficha): el mismo que calcula
+/// `Disco::apuntes` aqui y `Disco.resumenDe` en Android. `None` si la
+/// linea no es un objeto JSON.
+pub fn resumen_de_linea(chat: &str, linea: &str) -> Option<String> {
+    let mut j = Json::analizar(linea).ok()?;
+    j.como_objeto()?;
+    kotlin::poner(&mut j, "proyecto", proyecto_de(chat));
+    portatil_de_json(chat, &j).map(|p| kotlin::resumen_de(&p))
+}
+
+/// **El chat de la sincronizacion de cada ficha** (`ficha → chat`), como lo
+/// reparte la vista: «Mensajes guardados» es [`GENERAL`].
+pub fn chats_por_ficha(raiz: &Path) -> HashMap<String, String> {
+    mapa_de(raiz, &Indice::leer(raiz))
+        .into_iter()
+        .map(|(chat, f)| (f.id, chat))
+        .collect()
 }
 
 /// Los chats que hay ahora en la lista. La papelera lo mira para no

@@ -6241,3 +6241,335 @@ col-win-borrar = Elimina
 col-win-volver = Indietro
 col-win-abrir-pronto = L'apertura di una riga come pagina arriverà presto.
 col-win-ver-n = Vista ({ $d1 })
+
+## Colecciones (Android: strings_col_tabla.xml, strings_col_tablero.xml)
+col-tabla-ancha = Larga
+col-tabla-calculo-de = { $d1 } di { $d2 }
+col-tabla-desfijar = Non bloccare colonne
+col-tabla-err-correo = Non sembra un'email
+col-tabla-err-generico = Questo valore non è valido qui
+col-tabla-err-numero = Non è un numero
+col-tabla-err-telefono = Non sembra un numero di telefono
+col-tabla-err-url = Non sembra un link
+col-tabla-estrecha = Stretta
+col-tabla-fijar = Blocca fino a questa colonna
+col-tabla-id-no-editable = L'ID viene assegnato da solo alla creazione della riga
+col-tabla-mover-der = Sposta a destra
+col-tabla-mover-izq = Sposta a sinistra
+col-tabla-normal = Normale
+col-tabla-se-calcula = Calcolato da solo: qui non si modifica
+col-tb-al-final = Alla fine
+col-tb-al-principio = All'inizio
+col-tb-mostrar-columna = Mostra { $d1 }
+col-tb-mover-carril = Passa alla corsia { $d1 }
+col-tb-mover-derecha = Sposta colonna a destra
+col-tb-mover-izquierda = Sposta colonna a sinistra
+col-tb-ocultar-columna = Nascondi colonna
+col-tb-ocultas = Nascoste · { $d1 }
+col-tb-plegar-columna = Comprimi colonna
+col-tb-sin-agrupar = Questa bacheca non ha colonne. Scegli la proprietà che le separa.
+col-tb-sin-valor = Senza valore
+col-win-editar-opciones = Modifica le opzioni…
+col-win-relacion-otra = Questa relazione punta a un'altra raccolta: aprila dalla riga.
+col-win-archivos-no = I file si aggiungono dalla riga.
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-parrafo = Testo
+col-bloque-titulo1 = Titolo 1
+col-bloque-titulo2 = Titolo 2
+col-bloque-titulo3 = Titolo 3
+col-bloque-lista = Elenco puntato
+col-bloque-numerada = Elenco numerato
+col-bloque-casilla = Attività
+col-bloque-cita = Citazione
+col-bloque-destacado = Riquadro
+col-bloque-codigo = Codice
+col-bloque-desplegable = Elenco a scomparsa
+col-bloque-separador = Separatore
+col-bloque-imagen = Immagine
+col-bloque-archivo = File
+col-bloque-subpagina = sottopagina
+col-bloque-vista = vista
+col-bloque-no-compatible = Blocco non supportato: aprilo in una versione più recente di PinDesk
+col-bloque-borrar = Elimina blocco
+col-bloque-convertir = Trasforma in
+col-bloque-sangrar = Aumenta rientro
+col-bloque-quitar-sangria = Riduci rientro
+col-bloque-marcar = Segna come fatta
+col-bloque-desmarcar = Segna come da fare
+col-fila-copiar-texto = Copia come testo
+col-fila-insertar = Inserisci blocco
+col-fila-insertar-debajo = Inserisci sotto
+col-fila-vacio-toca = Tocca per scrivere
+col-win-fila-escribe = Scrivi… (Invio: nuovo blocco · Tab: rientro)
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-dia-antes = Un giorno prima
+col-cal-dia-despues = Un giorno dopo
+col-cal-hoy = Oggi
+col-cal-nueva-el = Nuova riga il { $d1 }
+col-cal-quitar-fecha = Rimuovi data
+col-cal-sin-propiedad = Scegli in «Vista» la data del calendario
+col-cal-n-sin-fecha = { $d1 ->
+    [one] { $d1 } senza data
+    [many] { $d1 } senza data
+   *[other] { $d1 } senza data
+}
+
+## Colecciones (Android: strings_col_pt6d.xml, strings_col_crono_dependientes.xml)
+col-crono-dia = Giorno
+col-crono-semana = Settimana
+col-crono-mes = Mese
+col-crono-trimestre = Trimestre
+col-crono-antes = Un giorno prima
+col-crono-despues = Un giorno dopo
+col-crono-alargar = Allunga di un giorno
+col-crono-acortar = Accorcia di un giorno
+col-crono-incumplidas = Dipendenze non rispettate: { $d1 }
+col-crono-al-mover = Allo spostamento: { $d1 }
+col-crono-al-mover-preguntar = chiedi
+col-crono-al-mover-siempre = sposta sempre le dipendenti
+col-crono-al-mover-nunca = non spostare mai
+col-crono-mover-tambien = { $d1 ->
+    [one] Sposta anche la { $d1 } dipendente
+   *[other] Sposta anche le { $d1 } dipendenti
+}
+col-crono-dejar = Lascia così
+col-crono-ciclo = Dipendenza circolare tra { $d1 } e { $d2 }: lo spostamento si ferma lì
+## Colecciones PT9: conectores y colecciones del sistema (de strings_col_conectores.xml de Android).
+col-sis-chats = Chat
+col-sis-mensajes = Messaggi
+col-sis-tareas = Attività
+col-sis-archivos = File
+col-sis-fotos = Foto
+col-sis-lienzos = Tele
+col-sis-grabaciones = Registrazioni
+col-sis-p-nombre = Nome
+col-sis-p-tipo = Tipo
+col-sis-p-chat = Chat
+col-sis-p-creado = Creato
+col-sis-p-editado = Modificato
+col-sis-p-aparato = Dispositivo
+col-sis-p-etiqueta = Etichetta
+col-sis-p-fijado = Fissato
+col-sis-p-tamano = Dimensione
+col-sis-p-extension = Estensione
+col-sis-p-duracion = Durata
+col-sis-p-transcrito = Trascritto
+col-sis-p-pagina = Pagina
+col-sis-p-ultimo = Ultimo messaggio
+col-sis-p-mensajes = Messaggi
+col-sis-p-archivado = Archiviato
+col-sis-p-compartido = Condiviso
+col-sis-p-hecha = Fatta
+col-sis-p-lista = Elenco
+col-sis-p-creada = Creata
+col-sis-p-hora = Ora
+col-sis-p-prioridad = Priorità
+col-sis-p-etiquetas = Tag
+col-sis-c-nota = Nota
+col-sis-c-imagen = Foto
+col-sis-c-archivo = File
+col-sis-c-voz = Voce
+col-sis-c-dibujo = Tela
+col-sis-c-pagina = Pagina PDF
+col-sis-c-proyecto = Progetto
+col-sis-c-miniapp = Mini-app
+col-sis-c-tabla = Tabella
+col-sis-c-croquis = Schizzo
+col-sis-prio-alta = Alta
+col-sis-prio-media = Media
+col-sis-prio-baja = Bassa
+col-sis-aviso = Raccolta di sistema: mostra ciò che è già in PinDesk. Puoi aggiungere proprietà e viste tue.
+col-menu-importar = Importa…
+col-menu-exportar = Esporta…
+col-menu-pegar = Incolla righe
+col-mesa-importar = Importa file
+col-imp-titulo = Importa in una raccolta
+col-imp-formatos = CSV, Excel (XLSX), Markdown o JSON
+col-imp-elegir = Scegli file
+col-imp-leyendo = Lettura del file…
+col-imp-no-se-lee = Impossibile leggere questo file
+col-imp-vacia = Il file non contiene tabelle
+col-imp-columnas = Colonne
+col-imp-vista-previa = Anteprima
+col-imp-cabecera = La prima riga è l'intestazione
+col-imp-separador = Separatore
+col-imp-sep-coma = Virgola
+col-imp-sep-punto-coma = Punto e virgola
+col-imp-sep-tab = Tabulazione
+col-imp-sep-barra = Barra verticale
+col-imp-codificacion = Codifica
+col-imp-hoja = Foglio
+col-imp-detectado = Rilevato: { $d1 }
+col-imp-destino = Destinazione di «{ $d1 }»
+col-imp-nueva = Nuova: { $d1 }
+col-imp-existente = In «{ $d1 }»
+col-imp-ignorar = Non importare
+col-imp-ejemplos = Esempi: { $d1 }
+col-imp-clave = Colonna chiave
+col-imp-clave-ninguna = Nessuna: aggiungi righe nuove
+col-imp-clave-ayuda = Le righe con lo stesso valore vengono aggiornate invece che duplicate
+col-imp-nombre = Nome della raccolta
+col-imp-importar = Importa · { $d1 }
+col-imp-importando = Importazione… { $d1 }%
+col-imp-hecho = Fatto: { $d1 }
+col-imp-actualizadas = { $d1 } aggiornate
+col-imp-sin-convertir = { $d1 } celle non convertite: il loro testo è in «(prima) …»
+col-imp-antes = (prima) { $d1 }
+col-imp-abrir = Apri la raccolta
+col-imp-err-filas = Più di 50.000 righe: dividi il file
+col-imp-err-columnas = Più di 200 colonne
+col-imp-err-escribir = Impossibile scrivere la raccolta
+col-imp-err-permiso = Puoi solo leggere questa raccolta
+col-imp-restaurar = Copia completa di una raccolta: viene ripristinata così com'è, con le sue viste
+col-imp-restaurar-boton = Ripristina
+col-exp-titulo = Esporta
+col-exp-vista = La vista attuale · { $d1 }
+col-exp-entera = Tutta la raccolta · { $d1 }
+col-exp-csv-det = Per Excel o Fogli
+col-exp-xlsx-det = Intestazione bloccata, numeri e date veri
+col-exp-md-det = Una tabella da incollare nelle note
+col-exp-json = Copia completa (JSON)
+col-exp-json-det = Si reimporta senza perdere nulla
+col-exp-tabla = In una tabella della chat
+col-exp-tabla-det = Viene copiata; la raccolta resta com'è
+col-exp-tabla-hecha = Tabella creata nella chat
+col-exp-error = Impossibile esportare
+col-pegar-vacio = Nessuna tabella negli appunti
+col-pegar-hecho = Incollato: { $d1 } nuove, { $d2 } modificate
+col-pegar-confirmar = Stai per incollare { $d1 } celle. Continuare?
+col-pegar-seguir = Incolla
+col-anadir-titulo = Aggiungi a una raccolta
+col-anadir-ninguna = Non hai ancora raccolte. Creane una in Scrivania.
+col-anadir-plantilla = Modello: { $d1 }
+col-anadir-sin-plantilla = Nessun modello
+col-anadir-hecho = Aggiunto a «{ $d1 }»
+col-anadir-error = Impossibile aggiungere
+col-convertir = Converti in raccolta
+col-convertir-copia = Viene copiato in una nuova raccolta; l'originale resta com'è
+
+## Colecciones PT10: IA (de strings_col_ia.xml de Android).
+col-ia-crear = Crea righe con l’IA
+col-ia-rellenar = Compila con l’IA
+col-ia-titulo-rellenar = Compila le proprietà con l’IA
+col-ia-con = { $d1 } · con { $d2 }
+col-ia-servidor = server di PinDesk
+col-ia-comprobando = Verifica della connessione…
+col-ia-sin-conexion = Nessuna connessione
+col-ia-sin-conexion-expl = L’IA ha bisogno di internet (DeepSeek, Claude o il server di PinDesk). Connettiti e riprova; nel frattempo puoi creare righe a mano.
+col-ia-sin-clave = Manca la chiave dell’IA
+col-ia-sin-clave-expl = Incolla la tua chiave di { $d1 } in Impostazioni › Assistente, oppure accedi a PinDesk, per usare l’IA.
+col-ia-solo-lectura-expl = Questa raccolta è di sola lettura: l’IA non può scriverci.
+col-ia-origen-pregunta = Da dove prendo i dati?
+col-ia-foto = Foto
+col-ia-foto-sub = Scatta una foto o scegli un’immagine
+col-ia-hacer-foto = Scatta foto
+col-ia-elegir-imagen = Scegli immagine
+col-ia-pdf = PDF
+col-ia-pdf-sub = Un verbale, un computo o un elenco
+col-ia-texto = Testo o chat
+col-ia-texto-sub = Incolla del testo o usa i messaggi di una chat
+col-ia-pegar = Incolla qui il testo: un verbale, un elenco tavole, un computo…
+col-ia-elegir-chat = Usa i messaggi di una chat
+col-ia-mensajes-de = Messaggi di «{ $d1 }»
+col-ia-quitar-origen = Rimuovi
+col-ia-nada-sin-confirmar = Non si salva nulla finché non controlli e confermi.
+col-ia-rellenar-info = Si compilano solo le proprietà vuote. Puoi aggiungere un documento per dare più dati all’IA.
+col-ia-proponer = Proponi righe
+col-ia-proponer-valores = Proponi valori
+col-ia-leyendo = Lettura di «{ $d1 }» con { $d2 }…
+col-ia-cancelar = Annulla
+col-ia-revisar = Controlla prima di creare
+col-ia-revisar-rellenar = Controlla prima di compilare
+col-ia-se-enlazara = Sarà collegato a ogni riga come origine
+col-ia-descartar = Scarta
+col-ia-recuperar = Ripristina
+col-ia-descartada = Scartata
+col-ia-fila-n = Riga { $d1 } di { $d2 }
+col-ia-arreglado = Corretto da «{ $d1 }»
+col-ia-no-vale = «{ $d1 }» non è valido: { $d2 }
+col-ia-motivo-opcion = non è una delle opzioni
+col-ia-motivo-numero = non è un numero
+col-ia-motivo-largo = troppo lungo
+col-ia-motivo-formato = formato non adatto a questo tipo
+col-ia-vacio-tocar = Vuoto · tocca per scrivere
+col-ia-aceptar = OK
+col-ia-quitar-valor = Cancella valore
+col-ia-aviso-reparada = La risposta aveva errori di formato ed è stata corretta: controlla i valori.
+col-ia-aviso-cortada = La risposta è arrivata troncata: potrebbero mancare righe alla fine.
+col-ia-fallo-servicio = Il servizio di IA non ha risposto bene. Riprova tra poco.
+col-ia-fallo-ilegible = Non è stato possibile leggere la risposta dell’IA. Riprova.
+col-ia-fallo-sin-filas = L’IA non ha trovato nulla adatto a questa raccolta.
+col-ia-fallo-origen = Questo servizio non può leggere quel file. Provane un altro o incolla il testo.
+col-ia-fallo-nada = Non ci sono proprietà vuote da compilare.
+col-ia-pie = Creata con l’IA da { $d1 }
+col-ia-pie-rellenada = Compilata con l’IA da { $d1 }
+col-ia-incluida = inclusa
+col-ia-editar = Modifica
+col-ia-cerrar = Chiudi
+col-ia-n-propuestas = { $n ->
+    [one] { $n } riga proposta · nulla si salva senza conferma
+    [many] { $n } righe proposte · nulla si salva senza conferma
+   *[other] { $n } righe proposte · nulla si salva senza conferma
+}
+col-ia-n-valores-propuestos = { $n ->
+    [one] { $n } valore proposto · nulla si salva senza conferma
+    [many] { $n } valori proposti · nulla si salva senza conferma
+   *[other] { $n } valori proposti · nulla si salva senza conferma
+}
+col-ia-crear-n = { $n ->
+    [one] Crea { $n } riga
+    [many] Crea { $n } righe
+   *[other] Crea { $n } righe
+}
+col-ia-rellenar-n = { $n ->
+    [one] Compila { $n } valore
+    [many] Compila { $n } valori
+   *[other] Compila { $n } valori
+}
+col-ia-n-arreglados = { $n ->
+    [one] { $n } corretto
+    [many] { $n } corretti
+   *[other] { $n } corretti
+}
+col-ia-n-no-valen = { $n ->
+    [one] { $n } non valido
+    [many] { $n } non validi
+   *[other] { $n } non validi
+}
+col-ia-aviso-ignoradas = { $n ->
+    [one] È stato ignorato { $n } dato che non è di questa raccolta.
+    [many] Sono stati ignorati { $n } dati che non sono di questa raccolta.
+   *[other] Sono stati ignorati { $n } dati che non sono di questa raccolta.
+}
+col-ia-aviso-no-validas = { $n ->
+    [one] È stato scartato { $n } elemento che non era una riga.
+    [many] Sono stati scartati { $n } elementi che non erano righe.
+   *[other] Sono stati scartati { $n } elementi che non erano righe.
+}
+col-ia-aviso-recortadas = { $n ->
+    [one] È stata tagliata { $n } riga (massimo 200).
+    [many] Sono state tagliate { $n } righe (massimo 200).
+   *[other] Sono state tagliate { $n } righe (massimo 200).
+}
+col-ia-aviso-fuera = { $n ->
+    [one] È stato ignorato { $n } valore non richiesto: non si sovrascrive ciò che ha già un valore.
+    [many] Sono stati ignorati { $n } valori non richiesti: non si sovrascrive ciò che ha già un valore.
+   *[other] Sono stati ignorati { $n } valori non richiesti: non si sovrascrive ciò che ha già un valore.
+}
+col-ia-hecho-creadas = { $n ->
+    [one] { $n } riga creata con l’IA
+    [many] { $n } righe create con l’IA
+   *[other] { $n } righe create con l’IA
+}
+col-ia-hecho-rellenadas = { $n ->
+    [one] { $n } riga compilata con l’IA
+    [many] { $n } righe compilate con l’IA
+   *[other] { $n } righe compilate con l’IA
+}
+col-ia-rellenar-filas = { $n ->
+    [one] Per { $n } riga scelta
+    [many] Per { $n } righe scelte
+   *[other] Per { $n } righe scelte
+}

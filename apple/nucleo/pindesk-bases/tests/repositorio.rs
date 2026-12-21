@@ -84,7 +84,7 @@ fn crear_una_base_le_da_titulo_una_vista_y_permisos_de_su_propietario() {
 #[test]
 fn crear_filas_asigna_marca_de_creacion_e_id_automatico_max_mas_uno() {
     let (r, b) = sembrado("ap:PRUEBA");
-    let filas = r.filas(&b.id).filas().to_vec();
+    let filas = r.filas(&b.id).filas().cloned().collect::<Vec<_>>();
     assert_eq!(6, filas.len());
     let n: Vec<i64> = filas
         .iter()
@@ -107,7 +107,7 @@ fn crear_filas_asigna_marca_de_creacion_e_id_automatico_max_mas_uno() {
 #[test]
 fn poner_un_valor_lo_normaliza_y_su_inversa_lo_devuelve() {
     let (mut r, b) = sembrado("ap:PRUEBA");
-    let f = r.filas(&b.id).filas()[0].clone();
+    let f = r.filas(&b.id).fila_en(0).clone();
     let ap = r
         .aplicar(&poner(
             &b,
@@ -202,7 +202,7 @@ fn deshacer_crear_fila_la_borra_y_rehacer_la_restaura_con_el_mismo_id() {
 #[test]
 fn un_lote_es_atomico_y_su_inversa_deshace_todo() {
     let (mut r, b) = sembrado("ap:PRUEBA");
-    let antes = r.filas(&b.id).filas().to_vec();
+    let antes = r.filas(&b.id).filas().cloned().collect::<Vec<_>>();
     let f: Vec<IdFila> = antes.iter().map(|x| x.id.clone()).collect();
     let lote = |ops| Operacion::Lote {
         base: b.id.clone(),
@@ -223,7 +223,10 @@ fn un_lote_es_atomico_y_su_inversa_deshace_todo() {
             .get(&Muestras::hojas())
     );
     r.aplicar(&ap.inversa).unwrap();
-    assert_eq!(valores(&antes), valores(r.filas(&b.id).filas()));
+    assert_eq!(
+        valores(&antes),
+        valores(&r.filas(&b.id).filas().cloned().collect::<Vec<_>>())
+    );
 
     let mala = lote(vec![
         poner(&b, &f[0], Muestras::hojas(), num("99")),
@@ -235,7 +238,10 @@ fn un_lote_es_atomico_y_su_inversa_deshace_todo() {
         ),
     ]);
     assert!(r.aplicar(&mala).is_err());
-    assert_eq!(valores(&antes), valores(r.filas(&b.id).filas()));
+    assert_eq!(
+        valores(&antes),
+        valores(&r.filas(&b.id).filas().cloned().collect::<Vec<_>>())
+    );
 }
 
 fn texto(id: &str, orden: &str, estilo: EstiloTexto, md: &str, hecha: Option<bool>) -> Bloque {
@@ -524,14 +530,14 @@ fn renumerar_duplicados_como_una_sola_operacion() {
         Valor::Ident(2),
     ))
     .unwrap();
-    let filas = r.filas(&b.id).filas().to_vec();
+    let filas = r.filas(&b.id).filas().cloned().collect::<Vec<_>>();
     let op = ids::operacion_renumerar(&b.id, &filas, &Muestras::codigo(), "renumerar").unwrap();
     r.aplicar(&op).unwrap();
     let n = |f: &Fila| match f.valores.get(&Muestras::codigo()) {
         Some(Valor::Ident(n)) => *n,
         _ => 0,
     };
-    let todos: Vec<i64> = r.filas(&b.id).filas().iter().map(n).collect();
+    let todos: Vec<i64> = r.filas(&b.id).filas().map(n).collect();
     assert_eq!(todos.len(), todos.iter().collect::<BTreeSet<_>>().len());
     assert_eq!(2, n(r.filas(&b.id).fila(&ids_filas[1]).unwrap()));
     assert_eq!(7, n(r.filas(&b.id).fila(&ids_filas[4]).unwrap()));

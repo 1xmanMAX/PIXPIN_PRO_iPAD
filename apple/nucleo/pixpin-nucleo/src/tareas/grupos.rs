@@ -212,6 +212,7 @@ mod pruebas {
             creada: None,
             dias: None,
             imagenes: Vec::new(),
+            adjuntos: Vec::new(),
             prioridad: None,
             motivo_jev: None,
             nivel: 0,

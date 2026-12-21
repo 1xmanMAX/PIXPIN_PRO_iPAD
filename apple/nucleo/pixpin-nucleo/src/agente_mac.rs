@@ -103,12 +103,86 @@ impl AgenteMac {
         desfase_ms: i64,
         pildora: Arc<dyn PildoraMac>,
     ) -> FinalDelAgente {
+        self.pedir_con(pedido, ajustes, desfase_ms, pildora, None)
+    }
+
+    /// **Un pedido sobre la zona marcada** («Marcar zona», Windows a6992fea,
+    /// Android `ZonaDeEstudio`): solo ese recorte; al modelo que ve, la
+    /// imagen; al que no, lo leido en ella (`zona.leido`). Va tambien con lo
+    /// que se guarde sin decirlo.
+    pub fn pedir_con_zona(
+        &self,
+        pedido: String,
+        ajustes: AjustesIa,
+        desfase_ms: i64,
+        pildora: Arc<dyn PildoraMac>,
+        zona: ZonaMarcada,
+    ) -> FinalDelAgente {
+        self.pedir_con(pedido, ajustes, desfase_ms, pildora, Some(zona))
+    }
+
+    /// Olvida lo hablado (la barra se cerro).
+    pub fn olvidar(&self) {
+        *self.memoria.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+    }
+}
+
+/// **La zona que marco el usuario** con el recorte de la captura: el JPEG,
+/// su tamano y lo que se lee en ella (Vision).
+#[derive(uniffi::Record, Clone)]
+pub struct ZonaMarcada {
+    pub jpeg: Vec<u8>,
+    pub ancho: u32,
+    pub alto: u32,
+    pub leido: String,
+}
+
+/// **«Marca una zona»** dicho o escrito: la pildora abre el recorte en vez
+/// de mandarlo al agente.
+#[uniffi::export]
+pub fn agente_pide_marcar_zona(pedido: String) -> bool {
+    pindesk_agente::estudio::pide_marcar_zona(&pedido)
+}
+
+/// Las opciones del turno con la zona marcada (o las de siempre).
+fn opciones_con_zona(zona: Option<ZonaMarcada>, ve: bool) -> Opciones {
+    let Some(z) = zona else { return Opciones::default() };
+    let imagen = (z.jpeg, "image/jpeg".to_string());
+    if ve {
+        Opciones {
+            adjunto: Some(imagen),
+            nota: Some(pindesk_agente::estudio::nota_de_la_zona(z.ancho, z.alto)),
+            ve_imagenes: true,
+            zona: true,
+            ..Opciones::default()
+        }
+    } else {
+        Opciones {
+            nota: Some(pindesk_agente::estudio::nota_de_la_zona_leida(&z.leido)),
+            imagen_sin_ver: Some(imagen),
+            zona: true,
+            ..Opciones::default()
+        }
+    }
+}
+
+impl AgenteMac {
+    fn pedir_con(
+        &self,
+        pedido: String,
+        ajustes: AjustesIa,
+        desfase_ms: i64,
+        pildora: Arc<dyn PildoraMac>,
+        zona: Option<ZonaMarcada>,
+    ) -> FinalDelAgente {
         let parar = Arc::new(AtomicBool::new(false));
         let (motor, sin_modelo) = match crate::asistente::turno::motor_del_turno(&ajustes, &pedido)
         {
             Ok((m, _)) => (Some(m), None),
             Err(e) => (None, Some(e.to_string())),
         };
+        let ve = motor.as_ref().is_some_and(|m| m.ve_imagenes());
+        let opciones = opciones_con_zona(zona, ve);
         let modelo = motor.map(|motor| ModeloDeAjustes {
             motor,
             parar: parar.clone(),
@@ -136,7 +210,7 @@ impl AgenteMac {
             &mut p,
             &mut historial,
             &pedido,
-            &Opciones::default(),
+            &opciones,
         );
         *self.memoria.lock().unwrap_or_else(|e| e.into_inner()) = (agente, historial);
         let avisos: Vec<String> = f
@@ -159,10 +233,6 @@ impl AgenteMac {
         }
     }
 
-    /// Olvida lo hablado (la barra se cerro).
-    pub fn olvidar(&self) {
-        *self.memoria.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
-    }
 }
 
 // ---------------------------------------------------------------- el modelo
@@ -628,6 +698,20 @@ impl AppIa for ManosConPermiso {
 
 #[cfg(test)]
 mod pruebas {
+
+    #[test]
+    fn la_zona_va_como_imagen_o_como_lo_leido() {
+        let z = ZonaMarcada { jpeg: vec![1, 2], ancho: 320, alto: 200, leido: "E = mc²".into() };
+        let o = opciones_con_zona(Some(z.clone()), true);
+        assert!(o.zona && o.ve_imagenes && o.adjunto.is_some() && o.imagen_sin_ver.is_none());
+        assert!(o.nota.unwrap().contains("320×200"));
+        let o = opciones_con_zona(Some(z), false);
+        assert!(o.zona && o.adjunto.is_none() && o.imagen_sin_ver.is_some());
+        assert!(o.nota.unwrap().contains("E = mc²"));
+        assert!(!opciones_con_zona(None, true).zona);
+        assert!(agente_pide_marcar_zona("Marcar zona".into()));
+    }
+
     use super::*;
 
     #[derive(Default)]

@@ -394,7 +394,7 @@ mod muestra {
             BTreeMap::new(),
         );
         let a = ejecutar(consulta(&b, v.clone(), None, None), &d).filas();
-        let mut filas = d.filas().to_vec();
+        let mut filas = d.filas().cloned().collect::<Vec<_>>();
         filas.reverse();
         filas.rotate_left(2);
         let barajada = InstantaneaFilas::de(b.id.clone(), filas, 0);

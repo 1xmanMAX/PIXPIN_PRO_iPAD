@@ -1,0 +1,8 @@
+{“filas”: [
+  {“tit101”: “Corregir el desplome del muro medianero del patio”, “res101”: “Javier Molina”, “lim101”: “15/01/2027”, “est101”: “Pendiente”, “obr101”: “Calle Olmo”,},
+  {“tit101”: “Enviar a la propiedad muestras de solado para elegir”, “res101”: “Lucía Romero”, “lim101”: “23/12/2026”, “est101”: “en curso”, “obr101”: “calle olmo”,},
+  {“tit101”: “Retirar escombro del sótano”, “res101”: “Javier Molina”, “est101”: “Hecho”, “obr101”: “Calle Olmo”},
+  {“tit101”: “Pedir presupuesto de la impermeabilización de la cubierta”, “res101”: “Ana Castro”, “est101”: “Pendiente”, “obr101”: “Calle Olmo”},
+  {“tit101”: “Fotografiar el estado del forjado antes de cerrar falso techo”, “res101”: “Lucía Romero”, “lim101”: “18/12/2026”, “est101”: “Pendiente”, “obr101”: “Calle Olmo”, // revisar
+  },
+]}

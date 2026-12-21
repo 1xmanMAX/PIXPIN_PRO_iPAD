@@ -139,9 +139,9 @@ final class SincroCompletaTests: XCTestCase {
 
         let enviado = try mac.enviarAAparato(host: "127.0.0.1", puerto: puertoPC, rutas: [foto.path])
         XCTAssertEqual(enviado.first?.donde, .chatAbierto)
-        XCTAssertEqual(enviado.first?.chat, "Obra")
-        let m = try pc.ultimosMensajes(chat: obra.id, cuantos: 10)
-        XCTAssertEqual(m.mensajes.last?.clase, "IMAGEN")
+        // A «Enviados», aunque haya un chat delante (Windows 6fd05b0f).
+        XCTAssertEqual(enviado.first?.chat, "Enviados")
+        XCTAssertTrue(try pc.ultimosMensajes(chat: obra.id, cuantos: 10).mensajes.isEmpty)
     }
 
     func testElEnvioConCodigoLlegaAMensajesGuardados() throws {

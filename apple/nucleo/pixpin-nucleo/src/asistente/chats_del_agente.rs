@@ -3,8 +3,8 @@
 //! chats; fijar, copiar, borrar, reenviar y mover mensajes. Hace lo mismo
 //! que los botones del chat (con las funciones del `Nucleo`) y lo que
 //! borra, mueve o comparte pregunta antes, en el idioma de la app.
-//! `nota_en_chat` va en [`super::nota_en_chat`]; Anki (`tarjetas_anki`)
-//! aqui; compartir, aun no.
+//! `nota_en_chat` va en [`super::nota_en_chat`]; Anki (`tarjetas_anki`) y
+//! compartir (`compartir_chat`), aqui.
 
 use std::path::Path;
 
@@ -18,7 +18,7 @@ use crate::Nucleo;
 
 /// Las herramientas de esta tabla.
 pub(crate) fn es_suya(herramienta: &str) -> bool {
-    [h::CREAR_CHAT, h::RENOMBRAR_CHAT, h::BORRAR_CHAT, h::REENVIAR, h::MOVER, h::FIJAR, h::COPIAR, h::BORRAR_MENSAJE, h::ANKI]
+    [h::CREAR_CHAT, h::RENOMBRAR_CHAT, h::BORRAR_CHAT, h::REENVIAR, h::MOVER, h::FIJAR, h::COPIAR, h::BORRAR_MENSAJE, h::ANKI, h::COMPARTIR_CHAT]
         .contains(&herramienta)
 }
 
@@ -146,6 +146,7 @@ pub(crate) fn hacer(herramienta: &str, args: &Value, cx: &mut Contexto) -> Resul
         h::COPIAR => copiar(args, cx),
         h::BORRAR_MENSAJE => borrar_mensaje(args, cx),
         h::ANKI => anki(args, cx),
+        h::COMPARTIR_CHAT => compartir(args, cx),
         otra => Err(format!("la herramienta «{otra}» no es de los chats")),
     };
     // Lo que falta se le dice al modelo como respuesta (que pregunte).
@@ -335,6 +336,22 @@ fn anki(args: &Value, cx: &mut Contexto) -> Result<String, String> {
     }
 }
 
+/// **Comparte el chat** con personas, como `compartir` de Windows: pregunta,
+/// lo comparte (`compartir_chat`) y abre Sincronizar para invitar.
+fn compartir(args: &Value, cx: &mut Contexto) -> Result<String, String> {
+    let c = el_chat(cx, texto_de(args, "chat"), false)?;
+    if !(cx.confirmar)(&(cx.texto)("agente-preg-compartir-chat", &[("nombre", c.nombre.clone())])) {
+        return Ok("El usuario dijo que no; no compartí nada.".into());
+    }
+    let ya = es_compartido(cx.nucleo.ruta(), &c.id);
+    cx.nucleo.compartir_chat(c.id.clone()).map_err(|e| format!("no se pudo compartir: {e}"))?;
+    (cx.mandar)(&json!({"pindesk": 1, "accion": "ventana", "cual": "sincronizar"}))?;
+    Ok(format!(
+        "{}: abiertas sus personas en Sincronizar para invitar (código y QR).",
+        if ya { format!("«{}» ya era compartido", c.nombre) } else { format!("Compartiendo «{}»", c.nombre) }
+    ))
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -377,6 +394,10 @@ mod pruebas {
         assert_eq!(r, "Reenviado «La energía cinética» a «Mensajes guardados».");
         let r = hacer(h::BORRAR_MENSAJE, &json!({"chat": "Física 2", "mensaje": "energía"}), &mut cx).unwrap();
         assert!(r.starts_with("Borrado «La energía cinética»"), "{r}");
+        let r = hacer(h::COMPARTIR_CHAT, &json!({"chat": "Física 2"}), &mut cx).unwrap();
+        assert!(r.starts_with("Compartiendo «Física 2»"), "{r}");
+        assert!(hacer(h::COMPARTIR_CHAT, &json!({"chat": "Física 2"}), &mut cx).unwrap().contains("ya era compartido"));
+        assert!(pedidos.borrow().iter().any(|p| p["accion"] == "ventana" && p["cual"] == "sincronizar"));
         let r = hacer(h::BORRAR_CHAT, &json!({"chat": "Física 2"}), &mut cx).unwrap();
         assert!(r.starts_with("Borrado el chat"), "{r}");
         assert!(preguntas.borrow().iter().any(|q| q == "agente-preg-borrar-chat"));

@@ -511,6 +511,30 @@ fn asegurar_el_lienzo_de_una_foto_lo_crea_y_apunta_su_referencia() {
     let _ = std::fs::remove_dir_all(&raiz);
 }
 
+#[test]
+fn un_gif_se_queda_con_su_lienzo_con_la_medida_del_sistema() {
+    let raiz = proyecto_de_prueba(
+        "foto-gif",
+        json!([]),
+        &[
+            json!({"id": "m1", "cuando": 1, "clase": "IMAGEN", "ruta": "archivos/f.gif", "nombre": "f.gif"}),
+        ],
+    );
+    let gif = raiz.join("proyectos/P/archivos/f.gif");
+    std::fs::create_dir_all(gif.parent().unwrap()).unwrap();
+    std::fs::write(&gif, b"GIF87a").unwrap();
+    let nucleo = Nucleo::abrir(raiz.display().to_string(), "iPad".into()).unwrap();
+    let pedir = |w, h| nucleo.asegurar_lienzo_de_foto_medida("P".into(), "m1".into(), w, h);
+    // Caso negativo: sin una medida buena no se crea nada.
+    #[cfg(not(windows))]
+    assert!(pedir(0, 120).is_err());
+    assert_eq!(pedir(160, 120).unwrap(), "foto-m1");
+    let editor = nucleo.editar_lienzo("P".into(), "foto-m1".into()).unwrap();
+    assert_eq!(editor.imagenes().len(), 1);
+    assert_eq!(pedir(160, 120).unwrap(), "foto-m1", "no crea otro");
+    let _ = std::fs::remove_dir_all(&raiz);
+}
+
 // ------------------------------------------------------------- croquis
 
 #[test]

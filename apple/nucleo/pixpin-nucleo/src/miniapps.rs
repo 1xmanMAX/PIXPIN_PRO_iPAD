@@ -167,6 +167,7 @@ pub fn mini_tareas_leer(documento: String, desfase_ms: i64) -> Vec<Tarea> {
                 creada: creada.map(|f| f.to_string()),
                 dias: creada.map(|f| mini::dias_desde(f, hoy)),
                 imagenes: Vec::new(),
+                adjuntos: Vec::new(),
                 nivel: t.nivel,
                 progreso: None,
                 crudo: t.texto,

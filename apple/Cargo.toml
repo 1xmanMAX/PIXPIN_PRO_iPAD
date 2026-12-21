@@ -20,6 +20,9 @@ repository = "https://github.com/1xmanMAX/pixpin-max"
 [workspace.dependencies]
 pindesk-geom = { path = "nucleo/pindesk-geom" }
 pdfsqueeze-core = { path = "nucleo/pdfsqueeze-core" }
+# SQLite empaquetado (MIT; el codigo de SQLite es de dominio publico), para
+# `pindesk-almacen`: igual que en Windows, sin depender del de cada sistema.
+rusqlite = { version = "0.32.1", features = ["bundled"] }
 
 [profile.release]
 lto = "fat"

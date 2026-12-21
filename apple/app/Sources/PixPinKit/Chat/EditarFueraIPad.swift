@@ -31,7 +31,8 @@ enum EditarFuera {
             guard let url = await almacen.url(deRuta: ruta, en: chat),
                   FileManager.default.fileExists(atPath: url.path),
                   let vista = ArribaUIKit.controladorDeArriba()?.view else {
-                return CuadrosIPad.avisar(Lengua.t("chat-editar-fuera-no-se-puede"))
+                CuadrosIPad.avisar(Lengua.t("chat-editar-fuera-no-se-puede"))
+                return
             }
             let d = UIDocumentInteractionController(url: url)
             d.delegate = delegado
