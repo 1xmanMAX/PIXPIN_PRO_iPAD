@@ -285,8 +285,33 @@ impl MesaMac {
     /// Swift: `col-coleccion-nueva-nombre`, `col-prop-nombre`,
     /// `col-vista-todos`). Devuelve su id para abrirla.
     pub fn crear_coleccion(&self, nombre: String, titulo: String, vista: String) -> String {
+        self.crear_desde(nombre, None, titulo, vista)
+    }
+
+    /// **Una coleccion desde una plantilla de serie** (Windows 6f5c549b,
+    /// `ColeccionDeSerie`): obra o estudios, con sus filas de ejemplo y sus
+    /// plantillas de fila, en el idioma de `locale`. `None` si no hay tal id.
+    pub fn crear_de_serie(&self, id: String, locale: String, titulo: String, vista: String) -> Option<String> {
+        let s = pindesk_bases::plantillas::serie::de(&id)?;
+        let t = textos_de_serie(&locale);
+        let p = s.construir(&t, hoy());
+        Some(self.crear_desde(p.nombre.clone(), Some(&p), titulo, vista))
+    }
+}
+
+impl MesaMac {
+    /// Windows `crear_coleccion_desde`: la crea (en blanco o desde `desde`),
+    /// nombra el titulo y la primera vista si vienen sin nombre, y la deja
+    /// para abrirla.
+    fn crear_desde(
+        &self,
+        nombre: String,
+        desde: Option<&pindesk_bases::servicios::PlantillaDeBase>,
+        titulo: String,
+        vista: String,
+    ) -> String {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
-        let id = d.repo.borrow_mut().crear_base(&nombre, None, None);
+        let id = d.repo.borrow_mut().crear_base(&nombre, None, desde);
         {
             let mut r = d.repo.borrow_mut();
             if let Some(b) = r.base(&id) {
@@ -313,6 +338,10 @@ impl MesaMac {
         d.estado = None;
         id.0
     }
+}
+
+#[uniffi::export]
+impl MesaMac {
 
     /// Las colecciones, por nombre.
     pub fn colecciones(&self) -> Vec<ColeccionMac> {
@@ -600,6 +629,46 @@ impl Nucleo {
     }
 }
 
+/// Una plantilla de coleccion de serie, para «Nueva colección».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PlantillaDeSerieMac {
+    pub id: String,
+    /// El nombre de su grupo («Obra», «Estudios»), ya traducido.
+    pub grupo: String,
+    pub icono: String,
+    pub nombre: String,
+    pub descripcion: String,
+}
+
+/// Los textos de las plantillas (`col-plt-<clave>`, con `_` como `-`), como
+/// `textos_de_serie` de Windows.
+fn textos_de_serie(locale: &str) -> impl Fn(&str) -> String {
+    let idioma = pindesk_store::resolver_idioma(locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+    let c = pindesk_store::Catalogo::nuevo(idioma);
+    move |k: &str| c.t(&format!("col-plt-{}", k.replace('_', "-")))
+}
+
+/// **Las plantillas de serie** de «Nueva colección» (Windows 6f5c549b), por
+/// grupos: primero las de obra, luego las de estudios.
+#[uniffi::export]
+pub fn plantillas_de_serie(locale: String) -> Vec<PlantillaDeSerieMac> {
+    use pindesk_bases::plantillas::serie::{GrupoDePlantillas, TODAS};
+    let t = textos_de_serie(&locale);
+    let mut v = Vec::new();
+    for g in [GrupoDePlantillas::Obra, GrupoDePlantillas::Estudios] {
+        for s in TODAS.iter().filter(|s| s.grupo == g) {
+            v.push(PlantillaDeSerieMac {
+                id: s.id.into(),
+                grupo: t(g.clave()),
+                icono: s.icono.into(),
+                nombre: s.nombre(&t),
+                descripcion: s.descripcion(&t),
+            });
+        }
+    }
+    v
+}
+
 thread_local! {
     /// El catalogo de los nombres de las colecciones del sistema (Windows
     /// `CATALOGO_DEL_SISTEMA`): uno por hilo, la primera vez que se pide.
@@ -674,6 +743,15 @@ mod pruebas {
         let t = otra.tabla(c[0].id.clone(), String::new()).unwrap();
         assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
         assert!(!MesaMac::nueva().guarda());
+        // Desde una plantilla de serie: con su nombre y sus filas de ejemplo.
+        let ps = plantillas_de_serie("es".into());
+        assert_eq!(ps.len(), 7, "{ps:?}");
+        assert!(ps.iter().all(|p| !p.nombre.starts_with("col-plt") && !p.grupo.is_empty()), "{ps:?}");
+        let id = otra.crear_de_serie(ps[0].id.clone(), "es".into(), "Nombre".into(), "Todos".into()).unwrap();
+        let t = otra.tabla(id, String::new()).unwrap();
+        assert_eq!(t.nombre, ps[0].nombre);
+        assert!(!t.filas.is_empty(), "filas de ejemplo");
+        assert!(otra.crear_de_serie("no-existe".into(), "es".into(), String::new(), String::new()).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -9385,6 +9385,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func crearColeccion(nombre: String, titulo: String, vista: String)  -> String
     
     /**
+     * **Una coleccion desde una plantilla de serie** (Windows 6f5c549b,
+     * `ColeccionDeSerie`): obra o estudios, con sus filas de ejemplo y sus
+     * plantillas de fila, en el idioma de `locale`. `None` si no hay tal id.
+     */
+    func crearDeSerie(id: String, locale: String, titulo: String, vista: String)  -> String?
+    
+    /**
      * Deshace lo ultimo hecho en la coleccion `id`.
      */
     func deshacer(id: String)  -> Bool
@@ -9583,6 +9590,24 @@ open func crearColeccion(nombre: String, titulo: String, vista: String) -> Strin
     uniffi_pixpin_nucleo_fn_method_mesamac_crear_coleccion(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(nombre),
+        FfiConverterString.lower(titulo),
+        FfiConverterString.lower(vista),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Una coleccion desde una plantilla de serie** (Windows 6f5c549b,
+     * `ColeccionDeSerie`): obra o estudios, con sus filas de ejemplo y sus
+     * plantillas de fila, en el idioma de `locale`. `None` si no hay tal id.
+     */
+open func crearDeSerie(id: String, locale: String, titulo: String, vista: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_crear_de_serie(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),
         FfiConverterString.lower(titulo),
         FfiConverterString.lower(vista),uniffiCallStatus
     )
@@ -55373,6 +55398,81 @@ public func FfiConverterTypePlanDeBorrar_lower(_ value: PlanDeBorrar) -> RustBuf
 
 
 /**
+ * Una plantilla de coleccion de serie, para «Nueva colección».
+ */
+public struct PlantillaDeSerieMac: Equatable, Hashable {
+    public var id: String
+    /**
+     * El nombre de su grupo («Obra», «Estudios»), ya traducido.
+     */
+    public var grupo: String
+    public var icono: String
+    public var nombre: String
+    public var descripcion: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * El nombre de su grupo («Obra», «Estudios»), ya traducido.
+         */grupo: String, icono: String, nombre: String, descripcion: String) {
+        self.id = id
+        self.grupo = grupo
+        self.icono = icono
+        self.nombre = nombre
+        self.descripcion = descripcion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlantillaDeSerieMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlantillaDeSerieMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlantillaDeSerieMac {
+        return
+            try PlantillaDeSerieMac(
+                id: FfiConverterString.read(from: &buf), 
+                grupo: FfiConverterString.read(from: &buf), 
+                icono: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                descripcion: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlantillaDeSerieMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.grupo, into: &buf)
+        FfiConverterString.write(value.icono, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.descripcion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlantillaDeSerieMac_lift(_ buf: RustBuffer) throws -> PlantillaDeSerieMac {
+    return try FfiConverterTypePlantillaDeSerieMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlantillaDeSerieMac_lower(_ value: PlantillaDeSerieMac) -> RustBuffer {
+    return FfiConverterTypePlantillaDeSerieMac.lower(value)
+}
+
+
+/**
  * Lo que se le pregunta al usuario antes de una vuelta (`vuelta::Pregunta`).
  */
 public struct PreguntaSincro: Equatable, Hashable {
@@ -81632,6 +81732,31 @@ fileprivate struct FfiConverterSequenceTypePiezaDelPanel: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePlantillaDeSerieMac: FfiConverterRustBuffer {
+    typealias SwiftType = [PlantillaDeSerieMac]
+
+    public static func write(_ value: [PlantillaDeSerieMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlantillaDeSerieMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlantillaDeSerieMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlantillaDeSerieMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlantillaDeSerieMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePropiedadMac: FfiConverterRustBuffer {
     typealias SwiftType = [PropiedadMac]
 
@@ -86903,6 +87028,18 @@ public func claveDeCalculo(funcion: String) -> String  {
 })
 }
 /**
+ * **Las plantillas de serie** de «Nueva colección» (Windows 6f5c549b), por
+ * grupos: primero las de obra, luego las de estudios.
+ */
+public func plantillasDeSerie(locale: String) -> [PlantillaDeSerieMac]  {
+    return try!  FfiConverterSequenceTypePlantillaDeSerieMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_plantillas_de_serie(
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+/**
  * Cada cuanto se pide [`MezclaDeAudio::mezclar`], en milisegundos.
  */
 public func periodoDeLaMezclaMs() -> UInt32  {
@@ -89741,6 +89878,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_clave_de_calculo() != 28875) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_plantillas_de_serie() != 637) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_periodo_de_la_mezcla_ms() != 50738) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -92343,6 +92483,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_crear_coleccion() != 60023) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_crear_de_serie() != 39287) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_deshacer() != 27807) {

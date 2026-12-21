@@ -35,6 +35,19 @@ final class MesaIPadTests: XCTestCase {
         XCTAssertEqual(m.colecciones.first?.filas, 2)
     }
 
+    func testUnaPlantillaDeSerieTraeSusFilas() throws {
+        let m = ModeloMesa(mesa: MesaMac.nueva())
+        XCTAssertEqual(m.plantillas.count, 7)
+        XCTAssertEqual(m.gruposDePlantillas.count, 2)
+        m.crearDeSerie(try XCTUnwrap(m.plantillas.first).id)
+        XCTAssertEqual(m.tabla?.nombre, m.plantillas.first?.nombre)
+        XCTAssertFalse(try XCTUnwrap(m.tabla).filas.isEmpty)
+        // Caso negativo: una plantilla que no existe no crea nada.
+        let antes = m.colecciones.count
+        m.crearDeSerie("no-existe")
+        XCTAssertEqual(m.colecciones.count, antes)
+    }
+
     func testLaZonaMarcadaSeRecortaEnPixeles() throws {
         let formato = UIGraphicsImageRendererFormat()
         formato.scale = 2
