@@ -16,9 +16,14 @@
 pub mod codec;
 pub mod colecciones;
 pub mod contrato;
+pub mod historial;
 pub mod jsonl;
+pub mod lo_propio_que_viaja;
+/// El marcador de tarea vive en `pindesk-frase` (lo usan la app y el lanzador).
+pub use pindesk_frase::marcador;
 pub mod migracion;
 pub mod resumen;
+pub mod sistema;
 pub mod sqlite;
 
 pub use contrato::{AlmacenDeMensajes, ErrorDeAlmacen, Espera, Transaccion};
@@ -52,4 +57,12 @@ pub fn del_proceso(raiz: &std::path::Path) -> std::sync::Arc<migracion::AlmacenD
             doble
         })
         .clone()
+}
+
+/// **S4: los resumenes guardados para el `Disco` del PC**
+/// (`DiscoPc::con_resumenes`): los de la sombra SQLite de la raiz, solo de
+/// los chats que sirve.
+pub fn resumenes_para_disco(raiz: &std::path::Path) -> pindesk_proyecto::vista::ResumenesGuardados {
+    let doble = del_proceso(raiz);
+    std::sync::Arc::new(move |ficha: &str| doble.resumenes_guardados(ficha))
 }

@@ -6675,3 +6675,348 @@ col-ia-rellenar-filas = { $n ->
     [one] Seçilen { $n } satır için
    *[other] Seçilen { $n } satır için
 }
+col-win-imp-soltar = Dosyayı Masa'ya da bırakabilirsiniz.
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-graf-forma = Biçim
+col-graf-barras = Çubuklar
+col-graf-columnas = Sütunlar
+col-graf-anillo = Halka
+col-graf-valor-de = Değer: { $d1 }
+col-graf-de-prop = Alan: { $d1 }
+col-graf-de = { $d1 }: { $d2 }
+col-graf-titulo = { $d2 } göre { $d1 }
+col-graf-como-tabla = Tablo olarak gör
+col-graf-como-grafico = Grafik olarak gör
+col-graf-categoria = Kategori
+col-graf-barra = { $d1 }: { $d2 }
+col-graf-barra-pct = { $d1 }: { $d2 } ({ $d3 })
+col-graf-ver-filas = Satırları gör
+col-graf-sin-eje = Grafiği gruplayan özelliği «Görünüm» içinden seçin
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-del-al = { $d1 } - { $d2 } arası
+col-cal-mes = Ay
+col-cal-semana = Hafta
+col-cal-todo-el-dia = Tüm gün
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-gal-ajuste = Sığdırma
+col-gal-encajar = Sığdır
+col-gal-portada = Kapak
+col-gal-portada-imagen = İlk görsel
+col-gal-portada-ninguna = Kapak yok
+col-gal-recortar = Kırp
+col-gal-tamano = Boyut
+col-gal-tamano-g = Büyük
+col-gal-tamano-m = Orta
+col-gal-tamano-p = Küçük
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-pla-titulo = Yeni satır
+col-pla-subtitulo = { $d1 } · bir şablon seçin
+col-pla-por-defecto = Varsayılan
+col-pla-resumen = { $d1 } ve { $d2 }
+col-pla-en-blanco = Boş
+col-pla-en-blanco-desc = Doldurulmuş özellik yok
+col-pla-plantillas = Şablonlar
+col-pla-crear = Satır oluştur
+col-pla-elegir = Şablon seç
+col-pla-gestionar = { $d1 } şablonları
+col-pla-nueva = Yeni şablon
+col-pla-nueva-nombre = Yeni şablon
+col-pla-editar = Şablonu düzenle
+col-pla-duplicar = Çoğalt
+col-pla-copia-de = { $d1 } (kopya)
+col-pla-borrar = Şablonu sil
+col-pla-marcar-defecto = “{ $d1 }” içinde varsayılan yap
+col-pla-quitar-defecto = Varsayılan olmaktan çıkar
+col-pla-nombre = Şablon adı
+col-pla-editando = “{ $d1 }” şablonunu düzenliyorsunuz
+col-pla-editando-desc = Buraya yazdıklarınız bu şablonla oluşturulan her yeni satırda görünür
+col-pla-relativos = Göreli değerler
+col-pla-rel-hoy = Bugün
+col-pla-rel-ahora = Şimdi
+col-pla-rel-yo = Ben
+col-pla-rel-esta-pagina = Bu sayfa
+col-pla-rel-ninguno = Yok
+col-pla-rel-de = { $d1 }: { $d2 }
+col-pla-terminar = Bitti
+col-pla-ninguna = Bu koleksiyonun henüz şablonu yok. Yeni satırları tek dokunuşla doldurmak için bir tane oluşturun.
+col-pla-vista-enlazada = bağlı görünüm
+col-pla-opciones = Şablon seçenekleri
+col-pla-elegida = Seçili
+col-plc-titulo = Yeni koleksiyon
+col-plc-subtitulo = Boş başlayın veya bir şablondan
+col-plc-en-blanco = Boş koleksiyon
+col-plc-en-blanco-desc = Yalnızca başlık özelliği
+col-plc-mias = Şablonlarım
+col-plc-con-ejemplos = Örnek satırlarla
+col-plc-crear = Koleksiyon oluştur
+col-plc-guardar-como = Şablon olarak kaydet
+col-plc-guardar-titulo = Koleksiyonu şablon olarak kaydet
+col-plc-incluir-filas = Satırları örnek olarak ekle
+col-plc-guardada = Şablon kaydedildi: { $d1 }
+col-plc-borrar = Şablonu sil
+col-plc-resumen = { $d1 } · { $d2 } · { $d3 }
+col-pla-n-propiedades = { $d1 ->
+    [one] { $d1 } özellik
+   *[other] { $d1 } özellik
+}
+col-pla-n-secciones = { $d1 ->
+    [one] { $d1 } bölüm
+   *[other] { $d1 } bölüm
+}
+col-plc-n-vistas = { $d1 ->
+    [one] { $d1 } görünüm
+   *[other] { $d1 } görünüm
+}
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-fin-de = Bitiş: { $d1 }
+col-crono-fin-rango = { $d1 } aralığı
+col-crono-depende-de = Bağlı olduğu: { $d1 }
+col-crono-ninguna = yok
+
+## Colecciones (Android: strings_col_fila.xml)
+col-fila-historial = Geçmiş
+col-com-del-bloque = Blok yorumları
+col-com-enviar = Gönder
+col-com-escribir = Yorum yazın
+col-com-reabrir = Yeniden aç
+col-com-resolver = Çözüldü
+col-com-responder = Yanıtla
+col-com-vacio = Bu blokta yorum yok.
+col-hist-ayer = Dün
+col-hist-hoy = Bugün
+col-hist-bloque-borrado = Blok silindi
+col-hist-bloque-cambiado = Blok değişti
+col-hist-bloque-nuevo = Blok eklendi
+col-hist-borrada = Satır silindi
+col-hist-creada = Satır oluşturuldu
+col-hist-restaurada = Satır geri yüklendi
+col-hist-choque = eşitleme çakışması
+col-hist-este-aparato = bu cihaz
+col-hist-recuperar = Bu değeri geri getir
+col-hist-vacio = Bu cihazda henüz kayıtlı değişiklik yok.
+col-hist-valor = { $d1 }: { $d2 } → { $d3 }
+col-com-n = { $d1 ->
+    [one] { $d1 } yorum
+   *[other] { $d1 } yorum
+}
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-comentar = Yorum yap
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-cambiar-fechas = Başlangıç ve bitişi değiştir
+col-crono-inicio = Başlangıç
+col-crono-fin = Bitiş
+col-crono-sin-fin = Kilometre taşı (bitişsiz)
+col-crono-campo-antes = { $d1 }: bir gün önce
+col-crono-campo-despues = { $d1 }: bir gün sonra
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-enl-insertar = Başka bir koleksiyonun görünümü
+col-enl-insertar-desc = Kendi filtresiyle başka bir koleksiyonun canlı görünümü
+col-enl-elegir-coleccion = Koleksiyonu seçin
+col-enl-elegir-vista = “{ $d1 }” görünümünü seçin
+col-enl-sin-colecciones = Henüz koleksiyon yok. Masa’da bir tane oluşturun.
+col-enl-limite = Sayfa başına en fazla 10 bağlı görünüm
+col-enl-no-disponible = Koleksiyon kullanılamıyor (erişim yok veya silindi)
+col-enl-cargando = Yükleniyor…
+col-enl-vacia = Filtreye uyan satır yok
+col-enl-ver-todas = Tümünü gör · { $d1 }
+col-enl-nueva-fila = { $d1 } içinde yeni satır
+col-enl-opciones = Bağlı görünüm seçenekleri
+col-enl-cambiar-vista = Görünümü değiştir
+col-enl-editar-filtro = Filtreyi düzenle
+col-enl-altura = Yükseklik
+col-enl-quitar = Bu sayfadan kaldır
+col-enl-quitar-desc = Koleksiyon değişmez
+col-enl-descripcion = { $d1 } bağlı görünümü, { $d2 }, { $d3 }
+col-enl-proximos = Önümüzdeki 30 gün
+col-enl-todas = Tümü
+col-enl-aviso-prestada = Bu sayfanın görünümü: değiştirmek koleksiyonu değiştirmez
+col-enl-hoy = Bugün
+col-enl-manana = Yarın
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-plt-grupo-obra = Şantiye (mimarlık ve mühendislik)
+col-plt-grupo-estudios = Eğitim
+col-plt-p-id = ID
+col-plt-p-estado = Durum
+col-plt-p-responsable = Sorumlu
+col-plt-p-obra = Proje
+col-plt-v-todos = Tümü
+col-plt-v-por-estado = Duruma göre
+col-plt-v-calendario = Takvim
+col-plt-o-pendiente = Bekliyor
+col-plt-o-en-curso = Devam ediyor
+col-plt-planos-nombre = Çizim listesi
+col-plt-planos-desc = Disipline, revizyona ve yayın durumuna göre çizimler
+col-plt-planos-p-titulo = Kod ve başlık
+col-plt-planos-p-disciplina = Disiplin
+col-plt-planos-p-revision = Revizyon
+col-plt-planos-p-entrega = Teslim
+col-plt-planos-p-archivo = Dosya
+col-plt-planos-o-borrador = Taslak
+col-plt-planos-o-revision = İncelemede
+col-plt-planos-o-emitido = Yayınlandı
+col-plt-planos-o-anulado = İptal
+col-plt-planos-o-arquitectura = Mimari
+col-plt-planos-o-estructura = Statik
+col-plt-planos-o-instalaciones = Tesisat
+col-plt-planos-t-nuevo = Yeni çizim
+col-plt-planos-s-cambios = Bu revizyondaki değişiklikler
+col-plt-planos-s-observaciones = Notlar
+col-plt-planos-e1 = A-101 Zemin kat planı
+col-plt-planos-e2 = A-201 Görünüşler
+col-plt-planos-e3 = E-102 Birinci kat döşemesi
+col-plt-planos-e4 = I-301 Atık su
+col-plt-rfi-nombre = Bilgi talepleri (RFI)
+col-plt-rfi-desc = Tasarımcıya veya şantiye şefine sorular, süre ve yanıtla
+col-plt-rfi-p-pregunta = Soru
+col-plt-rfi-p-dirigida = Muhatap
+col-plt-rfi-p-plazo = Son tarih
+col-plt-rfi-p-respuesta = Yanıt
+col-plt-rfi-o-abierta = Açık
+col-plt-rfi-o-respondida = Yanıtlandı
+col-plt-rfi-o-cerrada = Kapandı
+col-plt-rfi-v-abiertas = Açık olanlar
+col-plt-rfi-t-nueva = Bilgi talebi
+col-plt-rfi-s-pregunta = Soru
+col-plt-rfi-s-respuesta = Yanıt
+col-plt-rfi-s-documentos = Belgeler
+col-plt-rfi-e1 = 4 numaralı aksta temel kotu?
+col-plt-rfi-e2 = Çatı su yalıtımı türü
+col-plt-rfi-e3 = V-12 kirişinden tesisat geçişi
+col-plt-rfi-e4 = Kuzey cephe kaplaması
+col-plt-rfi-r2 = Çakıl korumalı bitümlü membran
+col-plt-rfi-r4 = Onaylı numuneye göre açık gri kompozit panel
+col-plt-inc-nombre = Şantiye sorunları
+col-plt-inc-desc = Öncelik, alan, sorumlu ve fotoğraflı eksikler
+col-plt-inc-p-descripcion = Açıklama
+col-plt-inc-p-prioridad = Öncelik
+col-plt-inc-p-zona = Alan
+col-plt-inc-p-limite = Son tarih
+col-plt-inc-p-fotos = Fotoğraflar
+col-plt-inc-o-resuelta = Çözüldü
+col-plt-inc-o-alta = Yüksek
+col-plt-inc-o-media = Orta
+col-plt-inc-o-baja = Düşük
+col-plt-inc-v-urgentes = Acil
+col-plt-inc-t-nueva = Sorun
+col-plt-inc-s-que = Sorun ne
+col-plt-inc-s-fotos = Fotoğraflar
+col-plt-inc-s-solucion = Çözüm
+col-plt-inc-e1 = Briket duvarda çatlak
+col-plt-inc-e2 = Boru geçişlerinin yalıtımı
+col-plt-inc-e3 = Parapet harpuşta bitişi
+col-plt-inc-e4 = Kolon boyası
+col-plt-inc-z1 = Zemin kat, B aksı
+col-plt-inc-z2 = Teknik oda
+col-plt-inc-z3 = Çatı
+col-plt-inc-z4 = Otopark
+col-plt-actas-nombre = Şantiye toplantı tutanakları
+col-plt-actas-desc = Tarih, katılımcı ve kararlarla ziyaretler ve toplantılar
+col-plt-actas-p-titulo = Başlık
+col-plt-actas-p-fecha = Tarih
+col-plt-actas-p-tipo = Tür
+col-plt-actas-p-asistentes = Katılımcılar
+col-plt-actas-p-acuerdos = Kararlar
+col-plt-actas-p-firmada = İmzalandı
+col-plt-actas-o-semanal = Haftalık
+col-plt-actas-o-extraordinaria = Olağanüstü
+col-plt-actas-o-recepcion = Teslim alma
+col-plt-actas-v-recientes = Son eklenenler
+col-plt-actas-t-semanal = Haftalık ziyaret
+col-plt-actas-t-recepcion = İş teslim kontrolü
+col-plt-actas-s-asistentes = Katılımcılar ve hava durumu
+col-plt-actas-s-trabajos = İşlerin durumu
+col-plt-actas-s-acuerdos = Kararlar
+col-plt-actas-s-estancias = Oda oda kontrol
+col-plt-actas-s-cocina = Mutfak
+col-plt-actas-s-banos = Banyolar
+col-plt-actas-s-dormitorios = Yatak odaları
+col-plt-actas-e1 = 12 numaralı haftalık ziyaret
+col-plt-actas-e2 = 13 numaralı haftalık ziyaret
+col-plt-actas-e3 = Mal sahibiyle toplantı
+col-plt-actas-e4 = Zemin katın kısmi teslimi
+col-plt-actas-a1 = Birinci kat bölme duvar aplikasyonu onaylandı
+col-plt-actas-a3 = Doğrama teslimi bir hafta öne alındı
+col-plt-asig-nombre = Dersler
+col-plt-asig-desc = Dönem, öğretim üyeleri, krediler ve notlar
+col-plt-asig-p-nombre = Ders
+col-plt-asig-p-cuatrimestre = Dönem
+col-plt-asig-p-profesor = Öğretim üyesi
+col-plt-asig-p-creditos = Kredi
+col-plt-asig-p-nota = Not
+col-plt-asig-p-aula-virtual = Ders sayfası
+col-plt-asig-o-primero = Birinci
+col-plt-asig-o-segundo = İkinci
+col-plt-asig-o-cursando = Alınıyor
+col-plt-asig-o-aprobada = Geçildi
+col-plt-asig-t-nueva = Ders
+col-plt-asig-s-temario = Ders içeriği
+col-plt-asig-s-evaluacion = Değerlendirme
+col-plt-asig-s-apuntes = Ders notları
+col-plt-asig-e1 = Kalkülüs I
+col-plt-asig-e2 = Fizik II
+col-plt-asig-e3 = Teknik resim
+col-plt-asig-e4 = Sanat tarihi
+col-plt-trab-nombre = Ödevler ve teslimler
+col-plt-trab-desc = Ne teslim edilecek, ne zaman ve ne durumda
+col-plt-trab-p-titulo = Ödev
+col-plt-trab-p-entrega = Teslim
+col-plt-trab-p-en-grupo = Grup çalışması
+col-plt-trab-p-enlace = Bağlantı
+col-plt-trab-o-por-empezar = Başlanmadı
+col-plt-trab-o-entregado = Teslim edildi
+col-plt-trab-t-nuevo = Teslim
+col-plt-trab-s-enunciado = Ödev metni
+col-plt-trab-s-borrador = Taslak
+col-plt-trab-s-entregado = Teslim edildi
+col-plt-trab-e1 = Laboratuvar raporu
+col-plt-trab-e2 = Bitirme projesi maketi
+col-plt-trab-e3 = 3. ünite alıştırmaları
+col-plt-trab-e4 = Rönesans üzerine deneme
+col-plt-exa-nombre = Sınavlar
+col-plt-exa-desc = Tarihler, salonlar, konular ve hazırlık durumu
+col-plt-exa-p-examen = Sınav
+col-plt-exa-p-fecha = Tarih
+col-plt-exa-p-aula = Salon
+col-plt-exa-p-tipo = Tür
+col-plt-exa-p-temas = Konular
+col-plt-exa-p-preparacion = Hazırlık
+col-plt-exa-o-parcial = Ara sınav
+col-plt-exa-o-final = Final
+col-plt-exa-o-recuperacion = Bütünleme
+col-plt-exa-o-sin-empezar = Başlanmadı
+col-plt-exa-o-repasando = Tekrar ediliyor
+col-plt-exa-o-listo = Hazır
+col-plt-exa-v-proximos = Yaklaşanlar
+col-plt-exa-t-nuevo = Sınav
+col-plt-exa-s-temas = Sınav konuları
+col-plt-exa-s-dudas = Sorular
+col-plt-exa-s-resumen = Özet
+col-plt-exa-e1 = Kalkülüs I ara sınavı
+col-plt-exa-e2 = Fizik II finali
+col-plt-exa-e3 = Teknik resim: paftalar
+col-plt-exa-e4 = Sanat tarihi bütünlemesi
+col-plt-exa-t1 = Limitler, türevler ve integraller
+## Base de datos rapida (Android 0.287.0, Ajustes › Rendimiento)
+almacen-rapida-titulo = Hızlı veritabanı
+almacen-rapida-desc = Mesajlarınız daha hızlı bir veritabanına da kaydedilir. Bir sorun olursa önceki depoya dönebilirsiniz: hiçbir şey kaybolmaz.
+almacen-rapida-activa = Hızlı veritabanı: etkin
+almacen-rapida-migrando = Hızlı veritabanı: taşınıyor %{ $porcentaje }
+almacen-rapida-espera = Hızlı veritabanı: bekliyor ({ $motivo })
+almacen-motivo-apagada = kapalı
+almacen-motivo-sin-espacio = yeterli alan yok
+almacen-motivo-comprobando = denetleniyor
+almacen-motivo-reintento = daha sonra yeniden denenecek
+almacen-rapida-volver = Önceki depoya dön
+almacen-rapida-activar = Hızlı veritabanını aç
+almacen-rapida-ocupa = { $mb } MB kullanıyor
+almacen-rapida-confirmar-titulo = Önceki depoya dönülsün mü?
+almacen-rapida-confirmar-texto = Hızlı veritabanı silinecek ve alanı boşaltılacak. Mesajlarınız önceki depoda kalır: hiçbir şey kaybolmaz.

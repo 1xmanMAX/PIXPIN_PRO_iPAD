@@ -721,6 +721,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         galeria: Option<&dyn CapturasDelAparato>,
         capacidades: &[&str],
     ) -> Resultado<()> {
+        // `variante1` solo si este aparato sabe hacerlas.
+        let con_variantes = crate::variantes::con_la_capacidad(capacidades);
+        let capacidades = &con_variantes[..];
         let d = self.disco;
         let id = d.identidad()?;
         let codigo = id
@@ -867,6 +870,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         // **Visto por ultima vez** (`Disco::visto_por_ultima_vez`): para
         // proponer quitar los que no se usan.
         let _ = d.apuntar_visto(&otro.id, ahora);
+        // Lo que dice saber, para lo que depende de todos los aparatos
+        // (`marcador::CAPACIDAD`, `capacidades_vistas`).
+        let _ = d.apuntar_capacidades(&otro.id, &hola.capacidades);
         // **Lo pulsado a mano va antes** (Android 0.236, [`turno`]): con una
         // manual de aqui en marcha o esperando, la automatica del otro oye
         // «ocupado» y vuelve luego; la manual del otro no, espera su turno
@@ -929,6 +935,10 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             con_borrados: sus_capacidades.contains(crate::borrados::CAPACIDAD),
             desfase,
             trozos: sus_capacidades.contains(crate::trozos::CAPACIDAD) && acceso.is_none(),
+            ademanda: sus_capacidades.contains(crate::ademanda::CAPACIDAD) && acceso.is_none(),
+            variantes: sus_capacidades.contains(crate::variantes::CAPACIDAD)
+                && crate::variantes::sabe_hacer()
+                && acceso.is_none(),
             ..Default::default()
         };
         if con.trozos {
@@ -1621,6 +1631,95 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 }
                 enviar(canal, &Respuesta::default())
             }
+            // **La version de pantalla de una foto** (`variante1`, Android
+            // 0.287.0): unos cientos de KB en vez del original, que sigue a
+            // demanda en el otro. Nunca el original: `{}` si no se puede
+            // hacer. Solo dentro del grupo y si los dos la dijeron.
+            crate::variantes::DAME if con.variantes => {
+                let rel = ruta()?;
+                let c = chat()?;
+                if !(permitida(&rel) && suyo(d, alcances, &c, &rel)?) {
+                    return Err(fallo(format!("No es de este chat: {rel}")));
+                }
+                let raiz = d.raiz();
+                let original = d.ruta(&c, &rel);
+                // Pasado el tiempo de la vuelta, la que haya que hacer, en la
+                // siguiente; la ya hecha se sigue dando.
+                if con.tiempo_de_variantes >= crate::variantes::TIEMPO_POR_VUELTA
+                    && !crate::variantes::sabida(&raiz, &c, &rel, &original)
+                {
+                    return enviar(
+                        canal,
+                        &Respuesta {
+                            error: Some(crate::variantes::LUEGO.into()),
+                            ..Default::default()
+                        },
+                    );
+                }
+                let desde = std::time::Instant::now();
+                let v = crate::variantes::servir(&raiz, &c, &rel, &original);
+                con.tiempo_de_variantes += desde.elapsed();
+                let Some((b, resumen)) = v else {
+                    return enviar(canal, &Respuesta::default());
+                };
+                enviar(
+                    canal,
+                    &Respuesta {
+                        bytes: b.len() as i64,
+                        resumen: Some(resumen),
+                        ..Default::default()
+                    },
+                )?;
+                for t in b.chunks(crate::variantes::TROZO) {
+                    canal.mandar(Tipo::Trozo, t)?;
+                }
+                Ok(())
+            }
+            // **¿Cuantos mas lo tienen confirmado?** (`ademanda_copias`): lo
+            // acordado con los demas aparatos, sin contar a quien pregunta,
+            // con el resumen del inventario (no se relee ningun archivo).
+            crate::ademanda::COPIAS if con.ademanda && acceso.is_none() => {
+                let c = chat()?;
+                let infos = d.archivos(&c, conocidos)?;
+                for a in &infos {
+                    conocidos.insert(a.ruta.clone(), a.clone());
+                }
+                let tengo = p
+                    .rutas
+                    .iter()
+                    .take(crate::ademanda::OFRECIDOS_POR_AVISO)
+                    .map(|rel| {
+                        infos
+                            .iter()
+                            .find(|a| &a.ruta == rel)
+                            .map_or(0, |a| {
+                                crate::ademanda::copias_de(
+                                    d,
+                                    &c,
+                                    rel,
+                                    &a.resumen,
+                                    Some(&otro.id),
+                                    ahora,
+                                )
+                            })
+                            .to_string()
+                    })
+                    .collect();
+                enviar(
+                    canal,
+                    &Respuesta {
+                        tengo,
+                        ..Default::default()
+                    },
+                )
+            }
+            // **Lo que el otro tiene y no manda** (`ademanda_ofrezco`): con la
+            // politica «Todos» no deberia llegar nada; se contesta `{}` y lo
+            // trae la vuelta que dirija el PC.
+            crate::ademanda::OFREZCO if con.ademanda && acceso.is_none() => {
+                chat()?;
+                enviar(canal, &Respuesta::default())
+            }
             "archivos" => {
                 let c = chat()?;
                 let mut lista = d.archivos(&c, conocidos)?;
@@ -2043,6 +2142,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         }
         antes_de_la_vuelta(d);
         let acceso = AccesoDePersona::nuevo(d, &yo.id, &persona.id);
+        let _ = d.apuntar_capacidades(&persona.id, &hola.capacidades);
         let sus = en_comun(&hola.capacidades, capacidades);
         let atendida = turno::Atendida {
             manual: hola.manual,
@@ -2260,6 +2360,20 @@ struct Conexion {
     /// Lo que se esta recibiendo por trozos en esta conexion
     /// (`trozos_pon` → `trozos_van` → `trozos_fin`).
     llegando: HashMap<String, crate::trozos::Parcial>,
+    /// Con el otro se habla de adjuntos a demanda (`ademanda1`).
+    ademanda: bool,
+    /// Y se le sirven versiones de pantalla (`variante1`).
+    variantes: bool,
+    /// Lo gastado en hacer variantes en esta conexion.
+    tiempo_de_variantes: std::time::Duration,
+}
+
+/// Lo que baja solo este aparato, para el saludo, si dice `ademanda1`
+/// (el PC: todo, [`crate::ademanda::Politica::del_pc`]).
+fn descarga_de(capacidades: &[&str]) -> Option<crate::ademanda::Politica> {
+    capacidades
+        .contains(&crate::ademanda::CAPACIDAD)
+        .then(crate::ademanda::Politica::del_pc)
 }
 
 /// Lo que saben hacer los dos: lo que dijo el otro y digo yo.
@@ -2317,6 +2431,7 @@ fn respuesta_hola(
             puerto,
             capacidades: capacidades.iter().map(|c| c.to_string()).collect(),
             bajas: yo.bajas.clone(),
+            descarga: descarga_de(capacidades),
             ..Default::default()
         }),
         ..Default::default()
@@ -2646,6 +2761,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                         capacidades: capacidades.iter().map(|c| c.to_string()).collect(),
                         manual,
                         bajas: id.bajas.clone(),
+                        descarga: descarga_de(capacidades),
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -2710,6 +2826,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             }
             disco.avisar(disco::Cambio::Identidad);
             antes_de_la_vuelta(disco);
+            let _ = disco.apuntar_capacidades(&hola.yo.id, &hola.capacidades);
             let capacidades = en_comun(&hola.capacidades, capacidades);
             canal.poner_comprimir(capacidades.contains(crate::COMPRIMIDO));
             Ok(Sesion {
@@ -2831,6 +2948,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 return Err(fallo("No es quien dice ser"));
             }
             antes_de_la_vuelta(disco);
+            let _ = disco.apuntar_capacidades(&hola.yo.id, &hola.capacidades);
             let capacidades = en_comun(&hola.capacidades, capacidades);
             canal.poner_comprimir(capacidades.contains(crate::COMPRIMIDO));
             Ok(Sesion {
@@ -4890,6 +5008,21 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     pub fn pedir_sin_lanzar(&mut self, p: &Peticion) -> Resultado<Respuesta> {
         enviar(&mut self.canal, p)?;
         leer_respuesta_sin_lanzar(&mut self.canal)
+    }
+
+    /// `n` bytes que llegan en trozos sueltos, sin respuesta detras (la
+    /// variante de pantalla). Para las pruebas.
+    #[cfg(test)]
+    pub(crate) fn recibir_bytes(&mut self, n: usize) -> Resultado<Vec<u8>> {
+        let mut b = Vec::with_capacity(n);
+        while b.len() < n {
+            let (tipo, datos) = self.canal.recibir()?;
+            if tipo != Tipo::Trozo {
+                return Err(fallo("Se esperaba un trozo"));
+            }
+            b.extend_from_slice(&datos);
+        }
+        Ok(b)
     }
 }
 

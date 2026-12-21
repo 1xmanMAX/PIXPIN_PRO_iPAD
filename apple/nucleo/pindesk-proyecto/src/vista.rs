@@ -64,6 +64,26 @@ pub struct DiscoPc {
     /// de archivo lo necesita, y rehacerlo es leer el indice y el
     /// `proyecto.json` de cada ficha.
     mapa: std::sync::Mutex<Option<(Firma, Mapa)>>,
+    /// Los resumenes que ya tiene el almacen (S4), si se le dieron.
+    resumenes: Option<ResumenesGuardados>,
+}
+
+/// **Los resumenes SHA que ya tiene el almacen de una ficha** (S4, la
+/// columna `sha` de la sombra SQLite): codigo unico → (huella de la linea
+/// cruda, resumen). `None` si el almacen no sirve esa ficha ahora. Lo pone
+/// la app (`pindesk_almacen`), que este crate no conoce.
+pub type ResumenesGuardados =
+    std::sync::Arc<dyn Fn(&str) -> Option<HashMap<String, (u64, String)>> + Send + Sync>;
+
+/// La huella de una linea cruda de `guardados.jsonl` (FNV-1a de 64 bits):
+/// un resumen guardado solo vale para la linea exacta de la que salio.
+pub fn huella_de_linea(linea: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in linea.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
 }
 
 type Firma = (u64, Option<std::time::SystemTime>);
@@ -76,7 +96,15 @@ impl DiscoPc {
             raiz: raiz.to_path_buf(),
             avisos: None,
             mapa: std::sync::Mutex::new(None),
+            resumenes: None,
         }
+    }
+
+    /// Con los resumenes que ya guarda el almacen (S4): `apuntes` no
+    /// recalcula el SHA de una linea que no cambio desde que se guardo.
+    pub fn con_resumenes(mut self, f: ResumenesGuardados) -> DiscoPc {
+        self.resumenes = Some(f);
+        self
     }
 
     /// Con quien avisar de lo que se escribe (para recargar la pantalla).
@@ -1286,6 +1314,58 @@ impl Disco for DiscoPc {
         }
         let (l, _) = self.lineas(chat)?;
         Ok(l.iter().filter_map(|m| self.portatil_de(chat, m)).collect())
+    }
+
+    /// S4: el resumen de la columna `sha` para cada linea que sigue siendo
+    /// exactamente la que se guardo (misma huella). Se comprueba uno
+    /// calculandolo: si el chat de la ficha hubiera cambiado (otro
+    /// `proyecto` en el portatil), no se usa ninguno.
+    fn mensajes_con_resumen(&self, chat: &str) -> io::Result<Vec<(Json, Option<String>)>> {
+        let Some(f) = self.ficha_de(chat) else {
+            return Ok(Vec::new());
+        };
+        let Some(guardados) = self.resumenes.as_ref().and_then(|r| r(&f.id)) else {
+            return Ok(self
+                .mensajes(chat)?
+                .into_iter()
+                .map(|m| (m, None))
+                .collect());
+        };
+        LECTURAS_DE_CUADERNOS.fetch_add(1, Ordering::SeqCst);
+        let texto = match std::fs::read_to_string(self.carpeta_de(chat).join("guardados.jsonl")) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e),
+        };
+        let mut salida = Vec::new();
+        let mut comprobado = false;
+        for l in texto.lines().filter(|l| !l.trim().is_empty()) {
+            let Ok(mut j @ Json::Objeto(_)) = Json::analizar(l) else {
+                continue;
+            };
+            kotlin::poner(&mut j, "proyecto", proyecto_de(chat));
+            let Some(p) = self.portatil_de(chat, &j) else {
+                continue;
+            };
+            let resumen = guardados
+                .get(&kotlin::unico(&p))
+                .filter(|(h, _)| *h == huella_de_linea(l))
+                .map(|(_, r)| r.clone());
+            if let Some(r) = &resumen
+                && !comprobado
+            {
+                comprobado = true;
+                if *r != kotlin::resumen_de(&p) {
+                    return Ok(self
+                        .mensajes(chat)?
+                        .into_iter()
+                        .map(|m| (m, None))
+                        .collect());
+                }
+            }
+            salida.push((p, resumen));
+        }
+        Ok(salida)
     }
 
     /// `Disco.alcance` y, ademas, la `ruta` EXACTA de cada mensaje y el

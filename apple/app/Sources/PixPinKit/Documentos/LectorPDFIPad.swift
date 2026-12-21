@@ -1821,7 +1821,9 @@ private struct CuerpoLectorIPad: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            // De noche, el mismo gris que alrededor de las hojas (`ponerFondo`).
+            Color(uiColor: noche.activo ? UIColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 1) : .systemBackground)
+                .ignoresSafeArea()
             VistaPDFIPad(controlador: c)
                 .ignoresSafeArea(edges: .bottom)
                 // Solo el texto, como un libro: encima de las hojas.

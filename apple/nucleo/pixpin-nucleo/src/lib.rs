@@ -149,6 +149,7 @@ pub mod zona_al_chat;
 pub mod archivar_chats;
 pub mod avisos_de_tareas;
 pub mod bandeja;
+pub mod base_rapida;
 pub mod calendario_google;
 pub mod carpetas;
 pub mod con_clave;
@@ -172,6 +173,7 @@ pub mod pegatinas;
 pub mod programadas;
 pub mod quitar_aparatos;
 pub mod revit;
+pub mod variantes;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
 pub mod agente_mac;
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
@@ -386,6 +388,10 @@ impl Nucleo {
         let raiz = PathBuf::from(raiz);
         std::fs::create_dir_all(&raiz)?;
         pindesk_proyecto::identidad::Identidad::leer_o_crear(&raiz, &nombre_del_aparato)?;
+        // La base de datos rapida, de fondo, y la version de pantalla de las
+        // fotos para `variante1` (Windows `main.rs`, 0.25.28).
+        base_rapida::arrancar(raiz.clone());
+        variantes::poner();
         Ok(Arc::new(Nucleo {
             raiz,
             nombre: nombre_del_aparato,

@@ -1742,7 +1742,8 @@ public struct VisorPlanoIPad: View {
             }
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo,
-                               alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() }) { botones }
+                               alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
+                               nocheEnMas: clase != .compact, masOpciones: masDeLaBarra) { botones }
                     .opacity(barrasVisibles ? 1 : 0)
                     .allowsHitTesting(barrasVisibles)
                 if visor.anotando && clase != .compact {
@@ -1802,7 +1803,6 @@ public struct VisorPlanoIPad: View {
             } else {
                 botonesDeModo
                 botonesDeVer
-                menuMas
             }
             // Civil 3D y las presentaciones (Mac 7451efc).
             MenusCivilDelPlano(visor: visor, compacto: clase == .compact)
@@ -1843,7 +1843,11 @@ public struct VisorPlanoIPad: View {
         } label: { Image(systemName: "square.and.arrow.up") }
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Exportar")
-        Menu {
+    }
+
+    /// Lo de vez en cuando en el iPhone, en el unico «⋯» de la barra.
+    @ViewBuilder private var masCompacto: some View {
+        Group {
             Section {
                 Button {
                     if visor.buscando { visor.cerrarBusqueda() } else { visor.buscando = true; enBuscador = true }
@@ -1868,9 +1872,8 @@ public struct VisorPlanoIPad: View {
                 }
                 .disabled(visor.anotado.marcos.isEmpty)
             }
-        } label: { Image(systemName: "ellipsis.circle") }
-            .foregroundStyle(Color.primary)
-            .accessibilityLabel("Más")
+        }
+        .disabled(visor.datos == nil)
     }
 
     /// Si se ven las barras: en el iPad siempre; en el iPhone, salvo tras
@@ -2034,14 +2037,12 @@ public struct VisorPlanoIPad: View {
                 .help("Capas")
     }
 
-    /// El menu: imprimir, exportar, 3D y borrar.
-    private var menuMas: some View {
-            Menu {
-                opcionesMas
-            } label: { Image(systemName: "ellipsis.circle") }
+    /// Lo del plano en el «⋯» de la barra (uno solo).
+    private var masDeLaBarra: AnyView {
+        clase == .compact ? AnyView(masCompacto) : AnyView(Group { opcionesMas }.disabled(visor.datos == nil))
     }
 
-    /// Lo de dentro del menu (tambien en el «⋯» del iPhone).
+    /// En el iPad: imprimir, exportar, 3D y borrar.
     @ViewBuilder private var opcionesMas: some View {
                 Section {
                     Button { visor.imprimir(conMembrete: true) } label: {

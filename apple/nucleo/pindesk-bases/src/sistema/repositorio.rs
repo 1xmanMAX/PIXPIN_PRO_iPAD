@@ -624,4 +624,22 @@ impl<R: RepositorioDeBases> RepositorioDeBases for RepositorioConSistema<R> {
     ) -> IdBase {
         self.propio.crear_base(nombre, dentro_de, desde)
     }
+    fn aplicar_como(&mut self, op: &Operacion, origen: &'static str) -> Resultado<Aplicado> {
+        if op.base().es_del_sistema() {
+            self.sistema.aplicar(op)
+        } else {
+            self.propio.aplicar_como(op, origen)
+        }
+    }
+    fn historial_de_fila(
+        &self,
+        base: &IdBase,
+        fila: &IdFila,
+    ) -> Vec<crate::historial::EntradaDeHistorial> {
+        if base.es_del_sistema() {
+            Vec::new()
+        } else {
+            self.propio.historial_de_fila(base, fila)
+        }
+    }
 }

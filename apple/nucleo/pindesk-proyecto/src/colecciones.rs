@@ -279,7 +279,7 @@ impl FuenteDelSistema for FuenteDelAlmacen {
     fn foto(&self) -> FotoDelSistema {
         let mut foto = FotoDelSistema::default();
         for f in Indice::leer(&self.raiz).proyectos {
-            if es_chat_de_coleccion(&f.id) {
+            if almacen::es_chat_reservado(&f.id) {
                 continue;
             }
             let chat = id_de_chat(&f);
@@ -405,7 +405,8 @@ pub fn de_tareas(m: &Mensaje, chat: &str) -> Vec<TareaDelSistema> {
                 chat: chat.into(),
                 nombre_lista: lista.titulo.clone(),
                 indice: i,
-                marca: marca_de(&cruda.texto),
+                // `leer_tareas` ya saca el marcador del texto (`Tarea::marca`).
+                marca: cruda.marca.clone().or_else(|| marca_de(&cruda.texto)),
                 texto: if t.titulo.trim().is_empty() {
                     cruda.texto.clone()
                 } else {

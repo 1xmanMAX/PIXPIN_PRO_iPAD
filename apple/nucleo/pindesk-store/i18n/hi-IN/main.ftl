@@ -6677,3 +6677,348 @@ col-ia-rellenar-filas = { $n ->
     [one] { $n } चुनी गई पंक्ति के लिए
    *[other] { $n } चुनी गई पंक्तियों के लिए
 }
+col-win-imp-soltar = आप फ़ाइल को मेज़ पर छोड़ भी सकते हैं।
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-graf-forma = आकार
+col-graf-barras = पट्टियाँ
+col-graf-columnas = स्तंभ
+col-graf-anillo = छल्ला
+col-graf-valor-de = मान: { $d1 }
+col-graf-de-prop = किसका: { $d1 }
+col-graf-de = { $d2 } का { $d1 }
+col-graf-titulo = { $d2 } के अनुसार { $d1 }
+col-graf-como-tabla = तालिका के रूप में देखें
+col-graf-como-grafico = चार्ट के रूप में देखें
+col-graf-categoria = श्रेणी
+col-graf-barra = { $d1 }: { $d2 }
+col-graf-barra-pct = { $d1 }: { $d2 } ({ $d3 })
+col-graf-ver-filas = पंक्तियाँ देखें
+col-graf-sin-eje = «देखें» में वह गुण चुनें जिससे चार्ट समूहित हो
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-del-al = { $d1 } से { $d2 } तक
+col-cal-mes = महीना
+col-cal-semana = सप्ताह
+col-cal-todo-el-dia = पूरा दिन
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-gal-ajuste = फ़िट
+col-gal-encajar = फ़िट करें
+col-gal-portada = कवर
+col-gal-portada-imagen = पहली छवि
+col-gal-portada-ninguna = कोई कवर नहीं
+col-gal-recortar = क्रॉप करें
+col-gal-tamano = आकार
+col-gal-tamano-g = बड़े
+col-gal-tamano-m = मध्यम
+col-gal-tamano-p = छोटे
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-pla-titulo = नई पंक्ति
+col-pla-subtitulo = { $d1 } · टेम्पलेट चुनें
+col-pla-por-defecto = डिफ़ॉल्ट
+col-pla-resumen = { $d1 } और { $d2 }
+col-pla-en-blanco = खाली
+col-pla-en-blanco-desc = कोई गुण भरा नहीं
+col-pla-plantillas = टेम्पलेट
+col-pla-crear = पंक्ति बनाएँ
+col-pla-elegir = टेम्पलेट चुनें
+col-pla-gestionar = { $d1 } के टेम्पलेट
+col-pla-nueva = नया टेम्पलेट
+col-pla-nueva-nombre = नया टेम्पलेट
+col-pla-editar = टेम्पलेट संपादित करें
+col-pla-duplicar = डुप्लिकेट करें
+col-pla-copia-de = { $d1 } (प्रति)
+col-pla-borrar = टेम्पलेट हटाएँ
+col-pla-marcar-defecto = “{ $d1 }” में डिफ़ॉल्ट बनाएँ
+col-pla-quitar-defecto = डिफ़ॉल्ट से हटाएँ
+col-pla-nombre = टेम्पलेट का नाम
+col-pla-editando = आप टेम्पलेट “{ $d1 }” संपादित कर रहे हैं
+col-pla-editando-desc = यहाँ जो डालेंगे वह इससे बनी हर नई पंक्ति में दिखेगा
+col-pla-relativos = सापेक्ष मान
+col-pla-rel-hoy = आज
+col-pla-rel-ahora = अभी
+col-pla-rel-yo = मैं
+col-pla-rel-esta-pagina = यह पृष्ठ
+col-pla-rel-ninguno = कोई नहीं
+col-pla-rel-de = { $d1 }: { $d2 }
+col-pla-terminar = हो गया
+col-pla-ninguna = इस संग्रह में अभी कोई टेम्पलेट नहीं है। नई पंक्तियाँ एक टैप में भरने के लिए एक बनाएँ।
+col-pla-vista-enlazada = लिंक किया गया दृश्य
+col-pla-opciones = टेम्पलेट विकल्प
+col-pla-elegida = चयनित
+col-plc-titulo = नया संग्रह
+col-plc-subtitulo = खाली शुरू करें या टेम्पलेट से
+col-plc-en-blanco = खाली संग्रह
+col-plc-en-blanco-desc = केवल शीर्षक गुण
+col-plc-mias = मेरे टेम्पलेट
+col-plc-con-ejemplos = उदाहरण पंक्तियों के साथ
+col-plc-crear = संग्रह बनाएँ
+col-plc-guardar-como = टेम्पलेट के रूप में सहेजें
+col-plc-guardar-titulo = संग्रह को टेम्पलेट के रूप में सहेजें
+col-plc-incluir-filas = पंक्तियों को उदाहरण के रूप में शामिल करें
+col-plc-guardada = टेम्पलेट सहेजा गया: { $d1 }
+col-plc-borrar = टेम्पलेट हटाएँ
+col-plc-resumen = { $d1 } · { $d2 } · { $d3 }
+col-pla-n-propiedades = { $d1 ->
+    [one] { $d1 } गुण
+   *[other] { $d1 } गुण
+}
+col-pla-n-secciones = { $d1 ->
+    [one] { $d1 } खंड
+   *[other] { $d1 } खंड
+}
+col-plc-n-vistas = { $d1 ->
+    [one] { $d1 } दृश्य
+   *[other] { $d1 } दृश्य
+}
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-fin-de = अंत: { $d1 }
+col-crono-fin-rango = { $d1 } की अवधि
+col-crono-depende-de = इस पर निर्भर: { $d1 }
+col-crono-ninguna = कोई नहीं
+
+## Colecciones (Android: strings_col_fila.xml)
+col-fila-historial = इतिहास
+col-com-del-bloque = ब्लॉक की टिप्पणियाँ
+col-com-enviar = भेजें
+col-com-escribir = टिप्पणी लिखें
+col-com-reabrir = फिर खोलें
+col-com-resolver = हल करें
+col-com-responder = जवाब दें
+col-com-vacio = इस ब्लॉक पर कोई टिप्पणी नहीं है।
+col-hist-ayer = कल
+col-hist-hoy = आज
+col-hist-bloque-borrado = ब्लॉक हटाया गया
+col-hist-bloque-cambiado = ब्लॉक बदला गया
+col-hist-bloque-nuevo = ब्लॉक जोड़ा गया
+col-hist-borrada = पंक्ति हटाई गई
+col-hist-creada = पंक्ति बनाई गई
+col-hist-restaurada = पंक्ति बहाल की गई
+col-hist-choque = सिंक टकराव
+col-hist-este-aparato = यह डिवाइस
+col-hist-recuperar = यह मान वापस लाएँ
+col-hist-vacio = इस डिवाइस पर अभी कोई बदलाव दर्ज नहीं है।
+col-hist-valor = { $d1 }: { $d2 } → { $d3 }
+col-com-n = { $d1 ->
+    [one] { $d1 } टिप्पणी
+   *[other] { $d1 } टिप्पणियाँ
+}
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-comentar = टिप्पणी करें
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-cambiar-fechas = शुरुआत और अंत बदलें
+col-crono-inicio = शुरुआत
+col-crono-fin = अंत
+col-crono-sin-fin = पड़ाव (बिना अंत)
+col-crono-campo-antes = { $d1 }: एक दिन पहले
+col-crono-campo-despues = { $d1 }: एक दिन बाद
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-enl-insertar = किसी अन्य संग्रह का दृश्य
+col-enl-insertar-desc = अपने फ़िल्टर के साथ किसी अन्य संग्रह का लाइव दृश्य
+col-enl-elegir-coleccion = संग्रह चुनें
+col-enl-elegir-vista = “{ $d1 }” का दृश्य चुनें
+col-enl-sin-colecciones = अभी कोई संग्रह नहीं है। मेज़ में एक बनाएँ।
+col-enl-limite = प्रति पृष्ठ अधिकतम 10 लिंक किए गए दृश्य
+col-enl-no-disponible = संग्रह उपलब्ध नहीं (पहुँच नहीं या हटाया गया)
+col-enl-cargando = लोड हो रहा है…
+col-enl-vacia = कोई पंक्ति फ़िल्टर से मेल नहीं खाती
+col-enl-ver-todas = सभी देखें · { $d1 }
+col-enl-nueva-fila = { $d1 } में नई पंक्ति
+col-enl-opciones = लिंक किए गए दृश्य के विकल्प
+col-enl-cambiar-vista = दृश्य बदलें
+col-enl-editar-filtro = फ़िल्टर संपादित करें
+col-enl-altura = ऊँचाई
+col-enl-quitar = इस पृष्ठ से हटाएँ
+col-enl-quitar-desc = संग्रह नहीं बदलेगा
+col-enl-descripcion = { $d1 } का लिंक किया गया दृश्य, { $d2 }, { $d3 }
+col-enl-proximos = अगले 30 दिन
+col-enl-todas = सभी
+col-enl-aviso-prestada = इस पृष्ठ का दृश्य: इसे बदलने से संग्रह नहीं बदलता
+col-enl-hoy = आज
+col-enl-manana = कल
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-plt-grupo-obra = निर्माण (वास्तुकला और इंजीनियरिंग)
+col-plt-grupo-estudios = पढ़ाई
+col-plt-p-id = ID
+col-plt-p-estado = स्थिति
+col-plt-p-responsable = ज़िम्मेदार
+col-plt-p-obra = परियोजना
+col-plt-v-todos = सभी
+col-plt-v-por-estado = स्थिति के अनुसार
+col-plt-v-calendario = कैलेंडर
+col-plt-o-pendiente = लंबित
+col-plt-o-en-curso = प्रगति में
+col-plt-planos-nombre = ड्रॉइंग रजिस्टर
+col-plt-planos-desc = अनुशासन, संशोधन और जारी स्थिति के अनुसार ड्रॉइंग
+col-plt-planos-p-titulo = कोड और शीर्षक
+col-plt-planos-p-disciplina = अनुशासन
+col-plt-planos-p-revision = संशोधन
+col-plt-planos-p-entrega = डिलीवरी
+col-plt-planos-p-archivo = फ़ाइल
+col-plt-planos-o-borrador = ड्राफ़्ट
+col-plt-planos-o-revision = समीक्षा में
+col-plt-planos-o-emitido = जारी
+col-plt-planos-o-anulado = रद्द
+col-plt-planos-o-arquitectura = वास्तुकला
+col-plt-planos-o-estructura = संरचना
+col-plt-planos-o-instalaciones = सेवाएँ (MEP)
+col-plt-planos-t-nuevo = नई ड्रॉइंग
+col-plt-planos-s-cambios = इस संशोधन में बदलाव
+col-plt-planos-s-observaciones = टिप्पणियाँ
+col-plt-planos-e1 = A-101 भूतल योजना
+col-plt-planos-e2 = A-201 उन्नयन
+col-plt-planos-e3 = E-102 पहली मंज़िल का स्लैब
+col-plt-planos-e4 = I-301 जल निकासी
+col-plt-rfi-nombre = सूचना अनुरोध (RFI)
+col-plt-rfi-desc = डिज़ाइनर या साइट प्रबंधक से प्रश्न, समय-सीमा और उत्तर के साथ
+col-plt-rfi-p-pregunta = प्रश्न
+col-plt-rfi-p-dirigida = किसे
+col-plt-rfi-p-plazo = समय-सीमा
+col-plt-rfi-p-respuesta = उत्तर
+col-plt-rfi-o-abierta = खुला
+col-plt-rfi-o-respondida = उत्तर मिला
+col-plt-rfi-o-cerrada = बंद
+col-plt-rfi-v-abiertas = खुले
+col-plt-rfi-t-nueva = सूचना अनुरोध
+col-plt-rfi-s-pregunta = प्रश्न
+col-plt-rfi-s-respuesta = उत्तर
+col-plt-rfi-s-documentos = दस्तावेज़
+col-plt-rfi-e1 = ग्रिड 4 पर नींव का स्तर?
+col-plt-rfi-e2 = छत वॉटरप्रूफ़िंग का प्रकार
+col-plt-rfi-e3 = बीम V-12 से सेवाओं का मार्ग
+col-plt-rfi-e4 = उत्तरी अग्रभाग की फ़िनिश
+col-plt-rfi-r2 = बजरी सुरक्षा के साथ बिटुमिन झिल्ली
+col-plt-rfi-r4 = स्वीकृत नमूने के अनुसार हल्का धूसर कंपोज़िट पैनल
+col-plt-inc-nombre = साइट समस्याएँ
+col-plt-inc-desc = प्राथमिकता, क्षेत्र, ज़िम्मेदार और फ़ोटो सहित कमियाँ
+col-plt-inc-p-descripcion = विवरण
+col-plt-inc-p-prioridad = प्राथमिकता
+col-plt-inc-p-zona = क्षेत्र
+col-plt-inc-p-limite = अंतिम तिथि
+col-plt-inc-p-fotos = फ़ोटो
+col-plt-inc-o-resuelta = हल हुआ
+col-plt-inc-o-alta = उच्च
+col-plt-inc-o-media = मध्यम
+col-plt-inc-o-baja = निम्न
+col-plt-inc-v-urgentes = अत्यावश्यक
+col-plt-inc-t-nueva = समस्या
+col-plt-inc-s-que = क्या समस्या है
+col-plt-inc-s-fotos = फ़ोटो
+col-plt-inc-s-solucion = समाधान
+col-plt-inc-e1 = ब्लॉक दीवार में दरार
+col-plt-inc-e2 = पाइप के छेदों की सीलिंग
+col-plt-inc-e3 = पैरापेट कोपिंग की फ़िनिश
+col-plt-inc-e4 = स्तंभों की पेंटिंग
+col-plt-inc-z1 = भूतल, ग्रिड B
+col-plt-inc-z2 = प्लांट रूम
+col-plt-inc-z3 = छत
+col-plt-inc-z4 = पार्किंग
+col-plt-actas-nombre = साइट बैठक कार्यवृत्त
+col-plt-actas-desc = तारीख, उपस्थित लोगों और निर्णयों के साथ दौरे व बैठकें
+col-plt-actas-p-titulo = शीर्षक
+col-plt-actas-p-fecha = तारीख
+col-plt-actas-p-tipo = प्रकार
+col-plt-actas-p-asistentes = उपस्थित
+col-plt-actas-p-acuerdos = निर्णय
+col-plt-actas-p-firmada = हस्ताक्षरित
+col-plt-actas-o-semanal = साप्ताहिक
+col-plt-actas-o-extraordinaria = विशेष
+col-plt-actas-o-recepcion = हस्तांतरण
+col-plt-actas-v-recientes = हाल के
+col-plt-actas-t-semanal = साप्ताहिक दौरा
+col-plt-actas-t-recepcion = कार्य हस्तांतरण निरीक्षण
+col-plt-actas-s-asistentes = उपस्थित लोग और मौसम
+col-plt-actas-s-trabajos = कार्य की प्रगति
+col-plt-actas-s-acuerdos = निर्णय
+col-plt-actas-s-estancias = कमरे-दर-कमरे जाँच
+col-plt-actas-s-cocina = रसोई
+col-plt-actas-s-banos = बाथरूम
+col-plt-actas-s-dormitorios = शयनकक्ष
+col-plt-actas-e1 = साप्ताहिक दौरा सं. 12
+col-plt-actas-e2 = साप्ताहिक दौरा सं. 13
+col-plt-actas-e3 = ग्राहक के साथ बैठक
+col-plt-actas-e4 = भूतल का आंशिक हस्तांतरण
+col-plt-actas-a1 = पहली मंज़िल की विभाजन दीवारों का लेआउट स्वीकृत
+col-plt-actas-a3 = खिड़कियों की डिलीवरी एक सप्ताह पहले
+col-plt-asig-nombre = विषय
+col-plt-asig-desc = सेमेस्टर, शिक्षक, क्रेडिट और अंक
+col-plt-asig-p-nombre = विषय
+col-plt-asig-p-cuatrimestre = सेमेस्टर
+col-plt-asig-p-profesor = शिक्षक
+col-plt-asig-p-creditos = क्रेडिट
+col-plt-asig-p-nota = अंक
+col-plt-asig-p-aula-virtual = पाठ्यक्रम पेज
+col-plt-asig-o-primero = पहला
+col-plt-asig-o-segundo = दूसरा
+col-plt-asig-o-cursando = चल रहा
+col-plt-asig-o-aprobada = उत्तीर्ण
+col-plt-asig-t-nueva = विषय
+col-plt-asig-s-temario = पाठ्यक्रम
+col-plt-asig-s-evaluacion = मूल्यांकन
+col-plt-asig-s-apuntes = नोट्स
+col-plt-asig-e1 = कलन I
+col-plt-asig-e2 = भौतिकी II
+col-plt-asig-e3 = तकनीकी ड्रॉइंग
+col-plt-asig-e4 = कला इतिहास
+col-plt-trab-nombre = असाइनमेंट
+col-plt-trab-desc = क्या जमा करना है, कब तक और कहाँ तक हुआ
+col-plt-trab-p-titulo = असाइनमेंट
+col-plt-trab-p-entrega = जमा करने की तारीख
+col-plt-trab-p-en-grupo = समूह में
+col-plt-trab-p-enlace = लिंक
+col-plt-trab-o-por-empezar = शुरू नहीं
+col-plt-trab-o-entregado = जमा किया
+col-plt-trab-t-nuevo = असाइनमेंट
+col-plt-trab-s-enunciado = निर्देश
+col-plt-trab-s-borrador = ड्राफ़्ट
+col-plt-trab-s-entregado = जमा किया
+col-plt-trab-e1 = प्रयोगशाला रिपोर्ट
+col-plt-trab-e2 = अंतिम परियोजना का मॉडल
+col-plt-trab-e3 = अध्याय 3 के अभ्यास
+col-plt-trab-e4 = पुनर्जागरण पर निबंध
+col-plt-exa-nombre = परीक्षाएँ
+col-plt-exa-desc = तारीखें, कमरे, विषय और तैयारी की स्थिति
+col-plt-exa-p-examen = परीक्षा
+col-plt-exa-p-fecha = तारीख
+col-plt-exa-p-aula = कमरा
+col-plt-exa-p-tipo = प्रकार
+col-plt-exa-p-temas = विषय-वस्तु
+col-plt-exa-p-preparacion = तैयारी
+col-plt-exa-o-parcial = मध्यावधि
+col-plt-exa-o-final = अंतिम
+col-plt-exa-o-recuperacion = पुनः परीक्षा
+col-plt-exa-o-sin-empezar = शुरू नहीं
+col-plt-exa-o-repasando = दोहरा रहा
+col-plt-exa-o-listo = तैयार
+col-plt-exa-v-proximos = आगामी
+col-plt-exa-t-nuevo = परीक्षा
+col-plt-exa-s-temas = शामिल विषय
+col-plt-exa-s-dudas = शंकाएँ
+col-plt-exa-s-resumen = सारांश
+col-plt-exa-e1 = कलन I मध्यावधि
+col-plt-exa-e2 = भौतिकी II अंतिम
+col-plt-exa-e3 = तकनीकी ड्रॉइंग: शीट
+col-plt-exa-e4 = कला इतिहास पुनः परीक्षा
+col-plt-exa-t1 = सीमाएँ, अवकलज और समाकलन
+## Base de datos rapida (Android 0.287.0, Ajustes › Rendimiento)
+almacen-rapida-titulo = तेज़ डेटाबेस
+almacen-rapida-desc = आपके संदेश एक तेज़ डेटाबेस में भी सहेजे जाते हैं। अगर कुछ गड़बड़ हो, तो आप पिछले भंडार पर लौट सकते हैं: कुछ भी नहीं खोता।
+almacen-rapida-activa = तेज़ डेटाबेस: चालू
+almacen-rapida-migrando = तेज़ डेटाबेस: स्थानांतरण { $porcentaje } %
+almacen-rapida-espera = तेज़ डेटाबेस: प्रतीक्षा में ({ $motivo })
+almacen-motivo-apagada = बंद
+almacen-motivo-sin-espacio = पर्याप्त जगह नहीं
+almacen-motivo-comprobando = जाँच हो रही है
+almacen-motivo-reintento = बाद में फिर कोशिश होगी
+almacen-rapida-volver = पिछले भंडार पर लौटें
+almacen-rapida-activar = तेज़ डेटाबेस चालू करें
+almacen-rapida-ocupa = { $mb } MB जगह लेता है
+almacen-rapida-confirmar-titulo = पिछले भंडार पर लौटें?
+almacen-rapida-confirmar-texto = तेज़ डेटाबेस हटा दिया जाएगा और उसकी जगह खाली हो जाएगी। आपके संदेश पिछले भंडार में रहते हैं: कुछ भी नहीं खोता।

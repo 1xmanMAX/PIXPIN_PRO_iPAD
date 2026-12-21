@@ -6802,3 +6802,356 @@ col-ia-rellenar-filas = { $n ->
     [many] Выбрано строк: { $n }
    *[other] Выбрано строк: { $n }
 }
+col-win-imp-soltar = Можно также перетащить файл на Стол.
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-graf-forma = Вид
+col-graf-barras = Полосы
+col-graf-columnas = Столбцы
+col-graf-anillo = Кольцо
+col-graf-valor-de = Значение: { $d1 }
+col-graf-de-prop = Поле: { $d1 }
+col-graf-de = { $d1 }: { $d2 }
+col-graf-titulo = { $d1 } по { $d2 }
+col-graf-como-tabla = Показать таблицей
+col-graf-como-grafico = Показать диаграммой
+col-graf-categoria = Категория
+col-graf-barra = { $d1 }: { $d2 }
+col-graf-barra-pct = { $d1 }: { $d2 } ({ $d3 })
+col-graf-ver-filas = Показать строки
+col-graf-sin-eje = Выберите в «Вид» свойство для группировки диаграммы
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-del-al = С { $d1 } по { $d2 }
+col-cal-mes = Месяц
+col-cal-semana = Неделя
+col-cal-todo-el-dia = Весь день
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-gal-ajuste = Подгонка
+col-gal-encajar = Вписать
+col-gal-portada = Обложка
+col-gal-portada-imagen = Первое изображение
+col-gal-portada-ninguna = Без обложки
+col-gal-recortar = Обрезать
+col-gal-tamano = Размер
+col-gal-tamano-g = Большие
+col-gal-tamano-m = Средние
+col-gal-tamano-p = Маленькие
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-pla-titulo = Новая строка
+col-pla-subtitulo = { $d1 } · выберите шаблон
+col-pla-por-defecto = По умолчанию
+col-pla-resumen = { $d1 } и { $d2 }
+col-pla-en-blanco = Пустая
+col-pla-en-blanco-desc = Без заполненных свойств
+col-pla-plantillas = Шаблоны
+col-pla-crear = Создать строку
+col-pla-elegir = Выбрать шаблон
+col-pla-gestionar = Шаблоны «{ $d1 }»
+col-pla-nueva = Новый шаблон
+col-pla-nueva-nombre = Новый шаблон
+col-pla-editar = Изменить шаблон
+col-pla-duplicar = Дублировать
+col-pla-copia-de = { $d1 } (копия)
+col-pla-borrar = Удалить шаблон
+col-pla-marcar-defecto = По умолчанию в виде «{ $d1 }»
+col-pla-quitar-defecto = Больше не использовать по умолчанию
+col-pla-nombre = Название шаблона
+col-pla-editando = Вы редактируете шаблон «{ $d1 }»
+col-pla-editando-desc = Всё, что вы укажете здесь, появится в каждой новой строке по этому шаблону
+col-pla-relativos = Относительные значения
+col-pla-rel-hoy = Сегодня
+col-pla-rel-ahora = Сейчас
+col-pla-rel-yo = Я
+col-pla-rel-esta-pagina = Эта страница
+col-pla-rel-ninguno = Нет
+col-pla-rel-de = { $d1 }: { $d2 }
+col-pla-terminar = Готово
+col-pla-ninguna = У этой коллекции пока нет шаблонов. Создайте шаблон, чтобы заполнять новые строки одним касанием.
+col-pla-vista-enlazada = связанный вид
+col-pla-opciones = Параметры шаблона
+col-pla-elegida = Выбран
+col-plc-titulo = Новая коллекция
+col-plc-subtitulo = Начните с нуля или по шаблону
+col-plc-en-blanco = Пустая коллекция
+col-plc-en-blanco-desc = Только свойство «Название»
+col-plc-mias = Мои шаблоны
+col-plc-con-ejemplos = С примерами строк
+col-plc-crear = Создать коллекцию
+col-plc-guardar-como = Сохранить как шаблон
+col-plc-guardar-titulo = Сохранить коллекцию как шаблон
+col-plc-incluir-filas = Включить строки как примеры
+col-plc-guardada = Шаблон сохранён: { $d1 }
+col-plc-borrar = Удалить шаблон
+col-plc-resumen = { $d1 } · { $d2 } · { $d3 }
+col-pla-n-propiedades = { $d1 ->
+    [one] Свойств: { $d1 }
+    [few] Свойств: { $d1 }
+    [many] Свойств: { $d1 }
+   *[other] Свойств: { $d1 }
+}
+col-pla-n-secciones = { $d1 ->
+    [one] Разделов: { $d1 }
+    [few] Разделов: { $d1 }
+    [many] Разделов: { $d1 }
+   *[other] Разделов: { $d1 }
+}
+col-plc-n-vistas = { $d1 ->
+    [one] Видов: { $d1 }
+    [few] Видов: { $d1 }
+    [many] Видов: { $d1 }
+   *[other] Видов: { $d1 }
+}
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-fin-de = Конец: { $d1 }
+col-crono-fin-rango = диапазон { $d1 }
+col-crono-depende-de = Зависит от: { $d1 }
+col-crono-ninguna = нет
+
+## Colecciones (Android: strings_col_fila.xml)
+col-fila-historial = История
+col-com-del-bloque = Комментарии к блоку
+col-com-enviar = Отправить
+col-com-escribir = Напишите комментарий
+col-com-reabrir = Открыть снова
+col-com-resolver = Решено
+col-com-responder = Ответить
+col-com-vacio = У этого блока нет комментариев.
+col-hist-ayer = Вчера
+col-hist-hoy = Сегодня
+col-hist-bloque-borrado = Блок удалён
+col-hist-bloque-cambiado = Блок изменён
+col-hist-bloque-nuevo = Блок добавлен
+col-hist-borrada = Строка удалена
+col-hist-creada = Строка создана
+col-hist-restaurada = Строка восстановлена
+col-hist-choque = конфликт синхронизации
+col-hist-este-aparato = это устройство
+col-hist-recuperar = Вернуть это значение
+col-hist-vacio = На этом устройстве пока нет записанных изменений.
+col-hist-valor = { $d1 }: { $d2 } → { $d3 }
+col-com-n = { $d1 ->
+    [one] Комментариев: { $d1 }
+    [few] Комментариев: { $d1 }
+    [many] Комментариев: { $d1 }
+   *[other] Комментариев: { $d1 }
+}
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-comentar = Комментировать
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-cambiar-fechas = Изменить начало и конец
+col-crono-inicio = Начало
+col-crono-fin = Конец
+col-crono-sin-fin = Веха (без конца)
+col-crono-campo-antes = { $d1 }: на день раньше
+col-crono-campo-despues = { $d1 }: на день позже
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-enl-insertar = Вид другой коллекции
+col-enl-insertar-desc = Живой вид другой коллекции со своим фильтром
+col-enl-elegir-coleccion = Выберите коллекцию
+col-enl-elegir-vista = Выберите вид «{ $d1 }»
+col-enl-sin-colecciones = Коллекций пока нет. Создайте одну в разделе «Стол».
+col-enl-limite = Не более 10 связанных видов на странице
+col-enl-no-disponible = Коллекция недоступна (нет доступа или удалена)
+col-enl-cargando = Загрузка…
+col-enl-vacia = Нет строк по фильтру
+col-enl-ver-todas = Показать все · { $d1 }
+col-enl-nueva-fila = Новая строка в «{ $d1 }»
+col-enl-opciones = Параметры связанного вида
+col-enl-cambiar-vista = Сменить вид
+col-enl-editar-filtro = Изменить фильтр
+col-enl-altura = Высота
+col-enl-quitar = Убрать с этой страницы
+col-enl-quitar-desc = Коллекция не изменится
+col-enl-descripcion = Связанный вид «{ $d1 }», { $d2 }, { $d3 }
+col-enl-proximos = Ближайшие 30 дней
+col-enl-todas = Все
+col-enl-aviso-prestada = Вид этой страницы: его изменения не затрагивают коллекцию
+col-enl-hoy = Сегодня
+col-enl-manana = Завтра
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-plt-grupo-obra = Стройка (архитектура и инженерия)
+col-plt-grupo-estudios = Учёба
+col-plt-p-id = ID
+col-plt-p-estado = Статус
+col-plt-p-responsable = Ответственный
+col-plt-p-obra = Объект
+col-plt-v-todos = Все
+col-plt-v-por-estado = По статусу
+col-plt-v-calendario = Календарь
+col-plt-o-pendiente = Ожидает
+col-plt-o-en-curso = В работе
+col-plt-planos-nombre = Реестр чертежей
+col-plt-planos-desc = Чертежи по разделам, ревизиям и статусу выпуска
+col-plt-planos-p-titulo = Шифр и название
+col-plt-planos-p-disciplina = Раздел
+col-plt-planos-p-revision = Ревизия
+col-plt-planos-p-entrega = Сдача
+col-plt-planos-p-archivo = Файл
+col-plt-planos-o-borrador = Черновик
+col-plt-planos-o-revision = На проверке
+col-plt-planos-o-emitido = Выпущен
+col-plt-planos-o-anulado = Аннулирован
+col-plt-planos-o-arquitectura = Архитектура
+col-plt-planos-o-estructura = Конструкции
+col-plt-planos-o-instalaciones = Инженерные системы
+col-plt-planos-t-nuevo = Новый чертёж
+col-plt-planos-s-cambios = Изменения в этой ревизии
+col-plt-planos-s-observaciones = Замечания
+col-plt-planos-e1 = А-101 План первого этажа
+col-plt-planos-e2 = А-201 Фасады
+col-plt-planos-e3 = Е-102 Перекрытие второго этажа
+col-plt-planos-e4 = И-301 Канализация
+col-plt-rfi-nombre = Технические запросы (RFI)
+col-plt-rfi-desc = Вопросы проектировщику или технадзору, со сроком и ответом
+col-plt-rfi-p-pregunta = Вопрос
+col-plt-rfi-p-dirigida = Кому
+col-plt-rfi-p-plazo = Срок
+col-plt-rfi-p-respuesta = Ответ
+col-plt-rfi-o-abierta = Открыт
+col-plt-rfi-o-respondida = Отвечен
+col-plt-rfi-o-cerrada = Закрыт
+col-plt-rfi-v-abiertas = Открытые
+col-plt-rfi-t-nueva = Технический запрос
+col-plt-rfi-s-pregunta = Вопрос
+col-plt-rfi-s-respuesta = Ответ
+col-plt-rfi-s-documentos = Документы
+col-plt-rfi-e1 = Отметка фундамента по оси 4?
+col-plt-rfi-e2 = Тип гидроизоляции кровли
+col-plt-rfi-e3 = Проход коммуникаций через балку Б-12
+col-plt-rfi-e4 = Отделка северного фасада
+col-plt-rfi-r2 = Битумная мембрана с гравийной защитой
+col-plt-rfi-r4 = Светло-серая композитная панель по утверждённому образцу
+col-plt-inc-nombre = Замечания на объекте
+col-plt-inc-desc = Замечания с приоритетом, зоной, ответственным и фото
+col-plt-inc-p-descripcion = Описание
+col-plt-inc-p-prioridad = Приоритет
+col-plt-inc-p-zona = Зона
+col-plt-inc-p-limite = Срок
+col-plt-inc-p-fotos = Фото
+col-plt-inc-o-resuelta = Устранено
+col-plt-inc-o-alta = Высокий
+col-plt-inc-o-media = Средний
+col-plt-inc-o-baja = Низкий
+col-plt-inc-v-urgentes = Срочные
+col-plt-inc-t-nueva = Замечание
+col-plt-inc-s-que = Что случилось
+col-plt-inc-s-fotos = Фото
+col-plt-inc-s-solucion = Решение
+col-plt-inc-e1 = Трещина в стене из блоков
+col-plt-inc-e2 = Герметизация проходок труб
+col-plt-inc-e3 = Доделать парапетные отливы
+col-plt-inc-e4 = Покраска колонн
+col-plt-inc-z1 = 1 этаж, ось Б
+col-plt-inc-z2 = Техническое помещение
+col-plt-inc-z3 = Кровля
+col-plt-inc-z4 = Парковка
+col-plt-actas-nombre = Протоколы совещаний
+col-plt-actas-desc = Визиты и совещания с датой, участниками и решениями
+col-plt-actas-p-titulo = Название
+col-plt-actas-p-fecha = Дата
+col-plt-actas-p-tipo = Тип
+col-plt-actas-p-asistentes = Участники
+col-plt-actas-p-acuerdos = Решения
+col-plt-actas-p-firmada = Подписан
+col-plt-actas-o-semanal = Еженедельное
+col-plt-actas-o-extraordinaria = Внеочередное
+col-plt-actas-o-recepcion = Приёмка
+col-plt-actas-v-recientes = Недавние
+col-plt-actas-t-semanal = Еженедельный визит
+col-plt-actas-t-recepcion = Приёмка работ
+col-plt-actas-s-asistentes = Участники и погода
+col-plt-actas-s-trabajos = Ход работ
+col-plt-actas-s-acuerdos = Решения
+col-plt-actas-s-estancias = Проверка по помещениям
+col-plt-actas-s-cocina = Кухня
+col-plt-actas-s-banos = Санузлы
+col-plt-actas-s-dormitorios = Спальни
+col-plt-actas-e1 = Еженедельный визит № 12
+col-plt-actas-e2 = Еженедельный визит № 13
+col-plt-actas-e3 = Совещание с заказчиком
+col-plt-actas-e4 = Частичная приёмка первого этажа
+col-plt-actas-a1 = Разбивка перегородок второго этажа утверждена
+col-plt-actas-a3 = Поставка окон перенесена на неделю раньше
+col-plt-asig-nombre = Предметы
+col-plt-asig-desc = Семестр, преподаватели, кредиты и оценки
+col-plt-asig-p-nombre = Предмет
+col-plt-asig-p-cuatrimestre = Семестр
+col-plt-asig-p-profesor = Преподаватель
+col-plt-asig-p-creditos = Кредиты
+col-plt-asig-p-nota = Оценка
+col-plt-asig-p-aula-virtual = Страница курса
+col-plt-asig-o-primero = Первый
+col-plt-asig-o-segundo = Второй
+col-plt-asig-o-cursando = Изучаю
+col-plt-asig-o-aprobada = Сдан
+col-plt-asig-t-nueva = Предмет
+col-plt-asig-s-temario = Программа
+col-plt-asig-s-evaluacion = Оценивание
+col-plt-asig-s-apuntes = Конспекты
+col-plt-asig-e1 = Математический анализ I
+col-plt-asig-e2 = Физика II
+col-plt-asig-e3 = Инженерная графика
+col-plt-asig-e4 = История искусства
+col-plt-trab-nombre = Работы и сдачи
+col-plt-trab-desc = Что сдать, к какому сроку и как идёт
+col-plt-trab-p-titulo = Работа
+col-plt-trab-p-entrega = Срок сдачи
+col-plt-trab-p-en-grupo = Групповая
+col-plt-trab-p-enlace = Ссылка
+col-plt-trab-o-por-empezar = Не начато
+col-plt-trab-o-entregado = Сдано
+col-plt-trab-t-nuevo = Сдача работы
+col-plt-trab-s-enunciado = Задание
+col-plt-trab-s-borrador = Черновик
+col-plt-trab-s-entregado = Сдано
+col-plt-trab-e1 = Отчёт по практике
+col-plt-trab-e2 = Макет итогового проекта
+col-plt-trab-e3 = Упражнения к теме 3
+col-plt-trab-e4 = Эссе о Возрождении
+col-plt-exa-nombre = Экзамены
+col-plt-exa-desc = Даты, аудитории, темы и ход подготовки
+col-plt-exa-p-examen = Экзамен
+col-plt-exa-p-fecha = Дата
+col-plt-exa-p-aula = Аудитория
+col-plt-exa-p-tipo = Тип
+col-plt-exa-p-temas = Темы
+col-plt-exa-p-preparacion = Подготовка
+col-plt-exa-o-parcial = Промежуточный
+col-plt-exa-o-final = Итоговый
+col-plt-exa-o-recuperacion = Пересдача
+col-plt-exa-o-sin-empezar = Не начато
+col-plt-exa-o-repasando = Повторяю
+col-plt-exa-o-listo = Готов
+col-plt-exa-v-proximos = Ближайшие
+col-plt-exa-t-nuevo = Экзамен
+col-plt-exa-s-temas = Темы к экзамену
+col-plt-exa-s-dudas = Вопросы
+col-plt-exa-s-resumen = Конспект
+col-plt-exa-e1 = Промежуточный по матанализу I
+col-plt-exa-e2 = Итоговый по физике II
+col-plt-exa-e3 = Инженерная графика: листы
+col-plt-exa-e4 = Пересдача истории искусства
+col-plt-exa-t1 = Пределы, производные и интегралы
+## Base de datos rapida (Android 0.287.0, Ajustes › Rendimiento)
+almacen-rapida-titulo = Быстрая база данных
+almacen-rapida-desc = Ваши сообщения также сохраняются в более быстрой базе данных. Если что-то пойдёт не так, можно вернуться к прежнему хранилищу: ничего не потеряется.
+almacen-rapida-activa = Быстрая база данных: включена
+almacen-rapida-migrando = Быстрая база данных: перенос { $porcentaje } %
+almacen-rapida-espera = Быстрая база данных: ожидание ({ $motivo })
+almacen-motivo-apagada = выключена
+almacen-motivo-sin-espacio = недостаточно места
+almacen-motivo-comprobando = проверка
+almacen-motivo-reintento = повтор позже
+almacen-rapida-volver = Вернуться к прежнему хранилищу
+almacen-rapida-activar = Включить быструю базу данных
+almacen-rapida-ocupa = Занимает { $mb } МБ
+almacen-rapida-confirmar-titulo = Вернуться к прежнему хранилищу?
+almacen-rapida-confirmar-texto = Быстрая база данных будет удалена, а её место освобождено. Ваши сообщения остаются в прежнем хранилище: ничего не потеряется.

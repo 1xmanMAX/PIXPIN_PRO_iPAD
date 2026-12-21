@@ -33,7 +33,7 @@ impl EscalaCrono {
     }
 }
 
-fn opc(v: &Vista) -> Option<&Objeto> {
+pub(crate) fn opc(v: &Vista) -> Option<&Objeto> {
     v.resto.as_ref()?.get("opc")?.como_objeto()
 }
 
@@ -54,7 +54,11 @@ pub fn escala_de(v: &Vista) -> EscalaCrono {
 }
 
 /// El `resto` con una clave propia dentro de `opc` (o sin ella).
-fn resto_con_opcion(resto: Option<&Objeto>, clave: &str, valor: Option<Json>) -> Option<Objeto> {
+pub(crate) fn resto_con_opcion(
+    resto: Option<&Objeto>,
+    clave: &str,
+    valor: Option<Json>,
+) -> Option<Objeto> {
     let propias = |o: Option<&Objeto>| -> Objeto {
         o.map(|o| {
             o.iter()
@@ -115,6 +119,46 @@ pub fn con_escala(v: &Vista, e: EscalaCrono) -> Vista {
         ),
         ..v.clone()
     }
+}
+
+/// La vista con otro «Fin» (nada = el rango de la de inicio), como
+/// `ElegirFin` de Android.
+pub fn con_fin(v: &Vista, nuevo: Option<IdProp>) -> Vista {
+    let mut v2 = v.clone();
+    if let OpcionesVista::Cronograma { inicio, fin, .. } = &mut v2.opciones {
+        *fin = nuevo.filter(|p| p != inicio);
+    }
+    v2
+}
+
+/// La vista con otro «Depende de» (nada = ninguna; solo una relacion
+/// valida, [`es_dependencia_valida`]).
+pub fn con_dependencias(v: &Vista, base: &Base, nueva: Option<IdProp>) -> Vista {
+    let mut v2 = v.clone();
+    if let OpcionesVista::Cronograma { dependencias, .. } = &mut v2.opciones {
+        *dependencias = nueva.filter(|p| es_dependencia_valida(base, p));
+    }
+    v2
+}
+
+/// Las fechas que pueden ser el «Fin» y las relaciones que pueden ser el
+/// «Depende de».
+pub fn candidatas<'a>(base: &'a Base, v: &Vista) -> (Vec<&'a Propiedad>, Vec<&'a Propiedad>) {
+    let inicio = match &v.opciones {
+        OpcionesVista::Cronograma { inicio, .. } => Some(inicio),
+        _ => None,
+    };
+    let fechas = base
+        .vivas()
+        .into_iter()
+        .filter(|p| p.tipo == TipoProp::Fecha && Some(&p.id) != inicio)
+        .collect();
+    let relaciones = base
+        .vivas()
+        .into_iter()
+        .filter(|p| es_dependencia_valida(base, &p.id))
+        .collect();
+    (fechas, relaciones)
 }
 
 /// Un momento local: dia y segundos desde las 00:00.
@@ -225,6 +269,57 @@ pub fn fechas_de(f: &Fila, o: &OpcionesVista) -> Option<(Instante, Option<Instan
         None => fin_rango.clone(),
     };
     Some((inicio.clone(), fin))
+}
+
+/// **«Cambiar inicio y fin» sin arrastrar** (`valoresConFechas`): los
+/// valores que escriben esos dias (`nuevo_fin` nada = hito), con la hora
+/// que tuvieran; el fin nunca antes del inicio. Solo lo que cambia.
+pub fn valores_con_fechas(
+    f: &Fila,
+    o: &OpcionesVista,
+    nuevo_inicio: Dia,
+    nuevo_fin: Option<Dia>,
+) -> Vec<(IdProp, Option<Valor>)> {
+    let Some((ini_p, fin_p, _)) = opciones_de(o) else {
+        return Vec::new();
+    };
+    let (ini, fin) = fechas_de(f, o).unwrap_or((Instante::dia(nuevo_inicio), None));
+    let a = Instante {
+        fecha: nuevo_inicio,
+        ..ini.clone()
+    };
+    let mut b = nuevo_fin.map(|d| Instante {
+        fecha: d,
+        ..fin.unwrap_or(ini)
+    });
+    if b.as_ref().is_some_and(|b| b.fecha < a.fecha) {
+        b = Some(a.clone());
+    }
+    if b.as_ref() == Some(&a) {
+        b = None;
+    }
+    let r: Vec<(IdProp, Option<Valor>)> = match fin_separado(ini_p, fin_p) {
+        Some(fp) => vec![
+            (
+                ini_p.clone(),
+                Some(Valor::Fecha {
+                    inicio: a,
+                    fin: None,
+                }),
+            ),
+            (
+                fp.clone(),
+                b.map(|b| Valor::Fecha {
+                    inicio: b,
+                    fin: None,
+                }),
+            ),
+        ],
+        None => vec![(ini_p.clone(), Some(Valor::Fecha { inicio: a, fin: b }))],
+    };
+    r.into_iter()
+        .filter(|(k, v)| f.valores.get(k) != v.as_ref())
+        .collect()
 }
 
 pub fn tramo_de(f: &Fila, o: &OpcionesVista, zona: &Zona) -> Option<Tramo> {

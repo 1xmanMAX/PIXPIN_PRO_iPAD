@@ -51,6 +51,9 @@ fn ahora_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// Cada cuanto mira el vigia si alguien escribio.
+const VIGIA: Duration = Duration::from_secs(20);
+
 /// La clave de la generacion de un chat en la sombra.
 pub fn clave_gen(chat: &str) -> String {
     format!("migracion.gen.{chat}")
@@ -231,6 +234,123 @@ struct Reflejo {
     total: usize,
 }
 
+// ───────────────────────────── el estado ─────────────────────────────
+
+/// **En que punto esta la migracion** (`EstadoDeMigracion` de Android), para
+/// Ajustes › Rendimiento › «Base de datos rapida», las pruebas y el registro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EstadoDeMigracion {
+    /// Aun no ha empezado en este arranque.
+    Esperando,
+    /// La sombra apagada (`<raiz>/almacen/sombra` dice `apagada`).
+    Apagada,
+    /// No hay sitio: no se empieza y el JSONL sigue igual.
+    SinEspacio,
+    /// Poniendo los chats en la base: `hechos` de `total`, desde `desde` (ms).
+    Importando {
+        hechos: usize,
+        total: usize,
+        desde: i64,
+    },
+    /// Todos los chats cuadran: se sirven de SQLite.
+    Verde { chats: usize },
+    /// Algun chat no se pudo poner al dia en esta vuelta (se reintenta).
+    ConDiferencias { chats: usize },
+    /// Algo fallo (la base, el disco): todo del JSONL hasta la proxima vuelta.
+    Suspendida(String),
+}
+
+/// **Lo que ensena Ajustes** (`EstadoVisible` de `TarjetaDelAlmacen.kt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoVisible {
+    Activa,
+    Migrando(u32),
+    EnEspera(Motivo),
+}
+
+/// Por que esta en espera.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Motivo {
+    Apagada,
+    SinEspacio,
+    Comprobando,
+    Reintento,
+}
+
+impl EstadoVisible {
+    /// La regla de Android: «migrando» solo si pasa de 1 s y nunca 100 %.
+    pub fn de(e: &EstadoDeMigracion, encendida: bool, ahora: i64) -> EstadoVisible {
+        use EstadoDeMigracion as E;
+        if !encendida {
+            return EstadoVisible::EnEspera(Motivo::Apagada);
+        }
+        match e {
+            E::Verde { .. } => EstadoVisible::Activa,
+            E::Importando { desde, .. } if *desde > 0 && ahora - desde < 1_000 => {
+                EstadoVisible::EnEspera(Motivo::Comprobando)
+            }
+            E::Importando { hechos, total, .. } => EstadoVisible::Migrando(if *total == 0 {
+                0
+            } else {
+                ((*hechos as u64 * 100 / *total as u64) as u32).min(99)
+            }),
+            E::SinEspacio => EstadoVisible::EnEspera(Motivo::SinEspacio),
+            E::Apagada => EstadoVisible::EnEspera(Motivo::Apagada),
+            E::Suspendida(_) | E::ConDiferencias { .. } => {
+                EstadoVisible::EnEspera(Motivo::Reintento)
+            }
+            E::Esperando => EstadoVisible::EnEspera(Motivo::Comprobando),
+        }
+    }
+}
+
+/// Lo que la migracion deja en disco (la base, su WAL y la copia), en bytes.
+pub fn bytes_en_disco(raiz: &Path) -> u64 {
+    let base = raiz.join(crate::sqlite::esquema::ARCHIVO);
+    let mut n = 0;
+    for ext in ["", "-wal", "-shm", "-journal"] {
+        n += std::fs::metadata(format!("{}{ext}", base.display())).map_or(0, |m| m.len());
+    }
+    if let Ok(d) = std::fs::read_dir(raiz.join("almacen").join("copia")) {
+        for e in d.flatten() {
+            n += e
+                .metadata()
+                .map_or(0, |m| if m.is_file() { m.len() } else { 0 });
+        }
+    }
+    n
+}
+
+/// Borra la base (y su WAL) y la copia de seguridad. Solo con la sombra ya
+/// desconectada: el JSONL es la verdad y no se toca. Si algo no se deja
+/// borrar (abierto por otro hilo), lo apunta en `<raiz>/almacen/borrar` y se
+/// termina en el arranque siguiente ([`Migracion::arrancar`]).
+fn borrar_la_base(raiz: &Path) -> bool {
+    let base = raiz.join(crate::sqlite::esquema::ARCHIVO);
+    let mut todo = true;
+    for ext in ["", "-wal", "-shm", "-journal"] {
+        let f = PathBuf::from(format!("{}{ext}", base.display()));
+        if f.exists() && std::fs::remove_file(&f).is_err() {
+            todo = false;
+        }
+    }
+    let copia = raiz.join("almacen").join("copia");
+    if copia.exists() && std::fs::remove_dir_all(&copia).is_err() {
+        todo = false;
+    }
+    let marca = raiz.join("almacen").join(PENDIENTE_DE_BORRAR);
+    if todo {
+        let _ = std::fs::remove_file(&marca);
+    } else {
+        let _ = std::fs::create_dir_all(raiz.join("almacen"));
+        let _ = std::fs::write(&marca, b"1");
+    }
+    todo
+}
+
+/// La marca de «la base queda por borrar» (ver [`borrar_la_base`]).
+const PENDIENTE_DE_BORRAR: &str = "borrar";
+
 /// **El almacen que usa la app** (`AlmacenDoble.kt`).
 pub struct AlmacenDoble {
     jsonl: Arc<AlmacenJsonl>,
@@ -239,6 +359,10 @@ pub struct AlmacenDoble {
     reflejo: Arc<Mutex<Reflejo>>,
     /// Los fallos de la base vistos al conectar: si suben, no se sirve nada.
     fallos_al_conectar: AtomicU64,
+    /// En que punto esta la migracion.
+    estado: Mutex<EstadoDeMigracion>,
+    /// Se pidio una vuelta ya (encender desde Ajustes).
+    despierta: AtomicBool,
 }
 
 impl AlmacenDoble {
@@ -249,7 +373,47 @@ impl AlmacenDoble {
             interruptor: Arc::new(Interruptor::de(raiz)),
             reflejo: Arc::new(Mutex::new(Reflejo::default())),
             fallos_al_conectar: AtomicU64::new(0),
+            estado: Mutex::new(EstadoDeMigracion::Esperando),
+            despierta: AtomicBool::new(false),
         }
+    }
+
+    /// En que punto esta la migracion.
+    pub fn estado(&self) -> EstadoDeMigracion {
+        bloquear(&self.estado).clone()
+    }
+
+    fn fijar(&self, e: EstadoDeMigracion) {
+        *bloquear(&self.estado) = e;
+    }
+
+    /// Lo que ensena Ajustes ahora.
+    pub fn estado_visible(&self) -> EstadoVisible {
+        EstadoVisible::de(&self.estado(), self.interruptor.sombra(), ahora_ms())
+    }
+
+    /// **«Volver al almacen anterior»** (`Migracion.apagar`): apaga la sombra
+    /// en el acto (todo se lee y se escribe solo en el JSONL, como antes) y,
+    /// con `liberar`, borra la base y la copia para devolver el espacio. No
+    /// se pierde nada: el JSONL se ha escrito siempre.
+    pub fn apagar(&self, liberar: bool) -> std::io::Result<()> {
+        self.interruptor.permitir_sombra(false)?;
+        self.desconectar();
+        if liberar {
+            let _ = borrar_la_base(self.jsonl.raiz());
+            registrar(self.jsonl.raiz(), "espacio-liberado", None, 0);
+        }
+        self.fijar(EstadoDeMigracion::Apagada);
+        Ok(())
+    }
+
+    /// **Vuelve a encender la base rapida** (`ArranqueDeLaMigracion.encender`):
+    /// apunta el interruptor y pide a la migracion una vuelta ya.
+    pub fn encender(&self) -> std::io::Result<()> {
+        self.interruptor.permitir_sombra(true)?;
+        self.fijar(EstadoDeMigracion::Esperando);
+        self.despierta.store(true, Ordering::SeqCst);
+        Ok(())
     }
 
     pub fn jsonl(&self) -> &Arc<AlmacenJsonl> {
@@ -344,6 +508,12 @@ impl AlmacenDoble {
 
     /// **Si `chat` se sirve de SQLite**: interruptor, sombra sana, sin
     /// reflejo pendiente y las dos generaciones iguales.
+    /// S4: los resumenes de la columna `sha` de un chat (ficha), solo si la
+    /// sombra lo sirve ahora (generaciones iguales, nada pendiente).
+    pub fn resumenes_guardados(&self, chat: &str) -> Option<HashMap<String, (u64, String)>> {
+        self.sirve(chat)?.resumenes_con_huella(chat).ok()
+    }
+
     pub fn sirve(&self, chat: &str) -> Option<Arc<AlmacenSqlite>> {
         match self.interruptor.lecturas() {
             Lecturas::Apagado => return None,
@@ -535,6 +705,7 @@ impl Migracion {
                 self.doble.desconectar();
                 registrar(self.raiz(), "sombra-apagada", None, 0);
             }
+            self.doble.fijar(EstadoDeMigracion::Apagada);
             return false;
         }
         if self.doble.sombra().is_some() {
@@ -542,6 +713,7 @@ impl Migracion {
         }
         if !self.hay_espacio() {
             registrar(self.raiz(), "sin-espacio", None, 0);
+            self.doble.fijar(EstadoDeMigracion::SinEspacio);
             return false;
         }
         match AlmacenSqlite::abrir(self.raiz(), self.doble.jsonl.resumidor().clone()) {
@@ -554,6 +726,8 @@ impl Migracion {
             }
             Err(_) => {
                 registrar(self.raiz(), "abrir-fallo", None, 0);
+                self.doble
+                    .fijar(EstadoDeMigracion::Suspendida("abrir".into()));
                 false
             }
         }
@@ -657,20 +831,58 @@ impl Migracion {
         let completa = ahora - ultima >= SEMANA_MS;
         let mut reimportados = 0;
         let mut todo_bien = true;
-        for chat in self.doble.jsonl.fichas() {
+        let fichas = self.doble.jsonl.fichas();
+        let total = fichas.len();
+        // Ya activa, una vuelta de comprobacion no vuelve a decir «migrando».
+        let ensenar = !matches!(self.doble.estado(), EstadoDeMigracion::Verde { .. });
+        let desde = ahora_ms();
+        let mut aplazados = Vec::new();
+        let mut fallo = None;
+        for (hechos, chat) in fichas.iter().enumerate() {
             if self.parar.load(Ordering::SeqCst) {
                 return Ok(reimportados);
             }
+            if ensenar {
+                self.doble.fijar(EstadoDeMigracion::Importando {
+                    hechos,
+                    total,
+                    desde,
+                });
+            }
             let t0 = Instant::now();
-            match self.poner_al_dia(&chat, completa) {
+            match self.poner_al_dia(chat, completa) {
                 Ok(AlDia::Reimportado) => reimportados += 1,
                 Ok(AlDia::Cuadraba) => {}
-                Ok(AlDia::Aplazado) | Err(_) => todo_bien = false,
+                Ok(AlDia::Aplazado) => aplazados.push(chat.clone()),
+                Err(e) => fallo = Some(e.to_string()),
             }
             // Baja prioridad: descansa lo mismo que tardo (tope 100 ms).
             std::thread::sleep(t0.elapsed().min(Duration::from_millis(100)));
         }
+        // Lo aplazado (alguien escribia ese chat), otra vez tras un respiro.
+        if !aplazados.is_empty() {
+            std::thread::sleep(Duration::from_millis(500));
+            aplazados.retain(|chat| match self.poner_al_dia(chat, completa) {
+                Ok(AlDia::Reimportado) => {
+                    reimportados += 1;
+                    false
+                }
+                Ok(AlDia::Cuadraba) => false,
+                _ => true,
+            });
+        }
+        if fallo.is_some() || !aplazados.is_empty() {
+            todo_bien = false;
+        }
         self.quitar_los_que_no_estan(&s)?;
+        self.doble.fijar(match fallo {
+            _ if !self.doble.interruptor.sombra() => EstadoDeMigracion::Apagada,
+            Some(m) => EstadoDeMigracion::Suspendida(m),
+            None if !aplazados.is_empty() => EstadoDeMigracion::ConDiferencias {
+                chats: aplazados.len(),
+            },
+            None => EstadoDeMigracion::Verde { chats: total },
+        });
         if completa && todo_bien {
             s.poner_ajustes(vec![Ajuste {
                 clave: CLAVE_VERIFICADA.into(),
@@ -697,21 +909,81 @@ impl Migracion {
         Ok(reimportados)
     }
 
+    /// El ultimo numero del diario de la sincronizacion de la raiz.
+    fn diario(&self) -> i64 {
+        pindesk_sincro::diario::Diario::de(self.raiz()).ultimo()
+    }
+
+    /// **Una vuelta ligera**: pone al dia (sin la comparacion completa) los
+    /// chats cuya generacion ya no cuadra; los demas solo cuestan mirar la
+    /// firma de su cuaderno. Devuelve cuantos se reimportaron.
+    pub fn vuelta_ligera(&self) -> usize {
+        if self.doble.sombra().is_none() {
+            return 0;
+        }
+        let mut n = 0;
+        for chat in self.doble.jsonl.fichas() {
+            if self.parar.load(Ordering::SeqCst) {
+                break;
+            }
+            if let Ok(AlDia::Reimportado) = self.poner_al_dia(&chat, false) {
+                n += 1;
+            }
+        }
+        n
+    }
+
     /// Arranca la migracion en un hilo de fondo: espera `retraso` (lo caro
     /// no compite con el arranque) y da una vuelta cada `cada`.
     pub fn arrancar(self: Arc<Self>, retraso: Duration, cada: Duration) -> std::io::Result<()> {
         std::thread::Builder::new()
             .name("pindesk-migracion".into())
             .spawn(move || {
-                std::thread::sleep(retraso);
+                // Lo que «Volver al almacen anterior» no pudo borrar.
+                let i = &self.doble.interruptor;
+                i.releer();
+                if !i.sombra()
+                    && self
+                        .raiz()
+                        .join("almacen")
+                        .join(PENDIENTE_DE_BORRAR)
+                        .exists()
+                {
+                    borrar_la_base(self.raiz());
+                }
+                let mut esperado = Duration::ZERO;
+                while esperado < retraso
+                    && !self.parar.load(Ordering::SeqCst)
+                    && !self.doble.despierta.swap(false, Ordering::SeqCst)
+                {
+                    std::thread::sleep(Duration::from_millis(250));
+                    esperado += Duration::from_millis(250);
+                }
                 while !self.parar.load(Ordering::SeqCst) {
-                    if self.una_vuelta().is_err() {
+                    if let Err(e) = self.una_vuelta() {
                         registrar(self.raiz(), "vuelta-fallo", None, 0);
+                        self.doble
+                            .fijar(EstadoDeMigracion::Suspendida(e.to_string()));
                     }
                     let mut esperado = Duration::ZERO;
+                    let mut visto = self.diario();
                     while esperado < cada && !self.parar.load(Ordering::SeqCst) {
+                        // Encendida desde Ajustes: la vuelta, ya.
+                        if self.doble.despierta.swap(false, Ordering::SeqCst) {
+                            break;
+                        }
                         std::thread::sleep(Duration::from_millis(250));
                         esperado += Duration::from_millis(250);
+                        // El vigia: cada 20 s, si alguien escribio (cualquier
+                        // escritura de un cuaderno pasa por el diario de la
+                        // sincronizacion), pone al dia lo que cambio.
+                        if esperado.as_millis() % VIGIA.as_millis() == 0 {
+                            let ahora = self.diario();
+                            if ahora != visto {
+                                visto = ahora;
+                                self.vuelta_ligera();
+                            }
+                        }
                     }
                 }
                 if let Some(s) = self.doble.sombra() {

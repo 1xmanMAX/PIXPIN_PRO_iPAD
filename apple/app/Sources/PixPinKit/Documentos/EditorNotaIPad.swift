@@ -785,9 +785,11 @@ struct EditorTextoIPad: View {
 /// El modo noche de los visores: fuerza el oscuro; si no, manda el sistema.
 struct NocheDelVisor: ViewModifier {
     let activo: Bool
+    @Environment(\.colorScheme) private var sistema
 
+    // Sin `if`: con dos ramas, cambiar de tono rehacia el visor entero.
     func body(content: Content) -> some View {
-        if activo { content.environment(\.colorScheme, .dark) } else { content }
+        content.environment(\.colorScheme, activo ? .dark : sistema)
     }
 }
 

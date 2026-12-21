@@ -107,6 +107,7 @@ pub fn anadir(tareas: &[Tarea], madre: usize, texto: &str) -> Vec<Tarea> {
             texto: limpio,
             hecha: false,
             nivel,
+            marca: None,
         },
     );
     v

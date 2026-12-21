@@ -53,6 +53,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ademanda;
 pub mod al_lienzo;
 pub mod anotado;
 pub mod archivados;
@@ -89,6 +90,7 @@ pub mod nube;
 pub mod paradero;
 pub mod prioridad;
 pub mod protocolo;
+pub mod puerta_del_marcador;
 pub mod quitar_aparatos;
 pub mod registros;
 pub mod reintentos;
@@ -96,6 +98,7 @@ pub mod trozos;
 pub mod turno;
 pub mod urgencias;
 pub mod valla;
+pub mod variantes;
 pub mod vuelta;
 
 /// La version del protocolo que se habla. Viaja en el saludo `hola`.
@@ -133,13 +136,24 @@ pub const REANUDAR: &str = "reanudar1";
 ///   trozos con un SHA-256 por trozo, se reanudan desde el ultimo trozo
 ///   confirmado, la cola pequena adelanta a la grande y la previa va antes
 ///   que el original (`trozos`, `protocolo::por_trozos`).
-pub const CAPACIDADES: [&str; 6] = [
+/// - [ademanda::CAPACIDAD] (`ademanda1`, Android 13-dic-2026): el PC dice en
+///   el saludo que baja todo solo y contesta `ademanda_copias` y
+///   `ademanda_ofrezco` (`ademanda`).
+/// - [puerta_del_marcador::CAPACIDAD] (`marcas1`, Android 0.287.0): lee y
+///   escribe las tareas con su marcador `🔗xxxx` sin ensenarlo
+///   (`pindesk_frase::marcador`, `mini::Tarea::marca`). No cambia el
+///   protocolo: cada aparato apunta lo que dice el otro
+///   (`Disco::apuntar_capacidades`) y Android solo escribe un marcador si
+///   todos los que reciben la lista lo saben.
+pub const CAPACIDADES: [&str; 8] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
     BORRADOS,
     COMPRIMIDO,
     TROZOS,
+    ademanda::CAPACIDAD,
+    puerta_del_marcador::CAPACIDAD,
 ];
 /// Ver [CAPACIDADES] y `trozos`.
 pub const TROZOS: &str = trozos::CAPACIDAD;
@@ -151,13 +165,15 @@ pub const BORRADOS: &str = borrados::CAPACIDAD;
 /// recibe las fotos y clips del movil en sus grabaciones. Va aparte porque
 /// solo lo puede decir quien de verdad las atiende
 /// ([`al_lienzo::Recibe::camara`]).
-pub const CAPACIDADES_CON_CAMARA: [&str; 7] = [
+pub const CAPACIDADES_CON_CAMARA: [&str; 9] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
     BORRADOS,
     COMPRIMIDO,
     TROZOS,
+    ademanda::CAPACIDAD,
+    puerta_del_marcador::CAPACIDAD,
     camara::CAPACIDAD,
 ];
 /// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): que sabe

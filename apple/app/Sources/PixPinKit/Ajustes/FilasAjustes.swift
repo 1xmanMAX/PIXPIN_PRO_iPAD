@@ -485,6 +485,11 @@ public enum FilasAjustes {
                        control: .vista { m in AnyView(TextoAjuste(m.carpetaDatos.path)) }),
             FilaAjuste(id: "version", seccion: .avanzado, grupo: "PinDesk", titulo: "Versión",
                        ayuda: "", control: .vista { _ in AnyView(TextoAjuste(ModeloAjustes.version)) }),
+            // La base de datos rapida (Windows 0.25.28, Ajustes › Rendimiento):
+            // su estado y «Volver al almacén anterior» / «Activar».
+            FilaAjuste(id: "base-rapida", seccion: .avanzado, grupo: Lengua.t("almacen-rapida-titulo"), titulo: "",
+                       ayuda: Lengua.t("almacen-rapida-desc"),
+                       control: .vista { m in AnyView(FilaBaseRapida(nucleo: m.nucleo)) }),
         ]
     }
 
@@ -781,4 +786,60 @@ struct MuestrasDeColorDelTema: View {
 extension Notification.Name {
     /// Cambio el color del tema: las ventanas que siguen a Aurora se repintan.
     public static let pindeskColorDelTema = Notification.Name("PinDeskColorDelTema")
+}
+
+/// **La fila de la base de datos rápida** (Windows `fila_base_rapida`): la
+/// línea de su estado, lo que es y cuánto ocupa, y el botón de volver (con
+/// su pregunta) o de activar. El estado lo da `Nucleo.baseRapida()`.
+struct FilaBaseRapida: View {
+    let nucleo: Nucleo
+    @State private var b: BaseRapidaMac?
+    @State private var preguntar = false
+
+    private var linea: String {
+        guard let b else { return Lengua.t("almacen-rapida-titulo") }
+        switch b.estado {
+        case "activa": return Lengua.t("almacen-rapida-activa")
+        case "migrando": return Lengua.t("almacen-rapida-migrando", ["porcentaje": Int(b.porcentaje)])
+        default: return Lengua.t("almacen-rapida-espera", ["motivo": Lengua.t(b.motivo ?? "almacen-motivo-apagada")])
+        }
+    }
+
+    private var ayuda: String {
+        var a = Lengua.t("almacen-rapida-desc")
+        if let b, b.megas > 0 { a += " · " + Lengua.t("almacen-rapida-ocupa", ["mb": String(b.megas)]) }
+        return a
+    }
+
+    var body: some View {
+        // El boton debajo: en el iPhone no cabe al lado del texto.
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(linea).foregroundStyle(Paleta.v2.texto)
+                Text(ayuda).font(.caption).foregroundStyle(Paleta.v2.gris)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(Lengua.t(b?.encendida ?? true ? "almacen-rapida-volver" : "almacen-rapida-activar")) {
+                if b?.encendida ?? true { preguntar = true } else { cambiar() }
+            }
+            .buttonStyle(.bordered)
+        }
+        .task {
+            // Mientras migra, el porcentaje avanza: se relee cada poco.
+            while !Task.isCancelled {
+                b = nucleo.baseRapida()
+                try? await Task.sleep(for: .seconds(b?.estado == "migrando" ? 1 : 10))
+            }
+        }
+        .confirmationDialog(Lengua.t("almacen-rapida-confirmar-titulo"), isPresented: $preguntar, titleVisibility: .visible) {
+            Button(Lengua.t("almacen-rapida-volver"), role: .destructive) { cambiar() }
+        } message: {
+            Text(Lengua.t("almacen-rapida-confirmar-texto"))
+        }
+    }
+
+    private func cambiar() {
+        b = (try? nucleo.baseRapidaCambiar()) ?? nucleo.baseRapida()
+    }
 }

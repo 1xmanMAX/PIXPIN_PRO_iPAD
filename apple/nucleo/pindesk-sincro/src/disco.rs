@@ -141,6 +141,17 @@ pub trait Disco {
     /// estan. Lo que no se pueda leer no sale.
     fn mensajes(&self, chat: &str) -> io::Result<Vec<Json>>;
 
+    /// Los mensajes con el resumen SHA que ya tenga guardado el almacen
+    /// (S4: la columna `sha` de SQLite), o `None` para calcularlo. Lo de
+    /// serie no tiene ninguno.
+    fn mensajes_con_resumen(&self, chat: &str) -> io::Result<Vec<(Json, Option<String>)>> {
+        Ok(self
+            .mensajes(chat)?
+            .into_iter()
+            .map(|m| (m, None))
+            .collect())
+    }
+
     /// `Disco.aplicarMensajes`: `poner` en JSON portatil; lo que ya hubiera
     /// con ese codigo unico se sustituye conservando el recordatorio, que es
     /// de este aparato. `borrar` son codigos unicos y dejan marca.
@@ -375,7 +386,7 @@ pub trait Disco {
     fn apuntes(&self, chat: &str) -> io::Result<Vec<Apunte>> {
         let mut vistos = HashSet::new();
         let mut vivos = Vec::new();
-        for m in self.mensajes(chat)? {
+        for (m, guardado) in self.mensajes_con_resumen(chat)? {
             let clave = kotlin::unico(&m);
             if !vistos.insert(clave.clone()) {
                 continue;
@@ -385,7 +396,7 @@ pub trait Disco {
                 sena: clave,
                 creado: cuando,
                 tocado: cuando,
-                resumen: kotlin::resumen_de(&m),
+                resumen: guardado.unwrap_or_else(|| kotlin::resumen_de(&m)),
                 borrado: false,
                 alias: kotlin::de_chat(&m),
                 ..Default::default()
@@ -1185,6 +1196,54 @@ pub trait Disco {
                 .join("elegidos")
                 .join(format!("{}.visto", limpio(otro))),
             cuando.to_string().as_bytes(),
+        )
+    }
+
+    /// **Lo que `otro` dijo saber la ultima vez que saludo a este**
+    /// (`CapacidadesVistas` de Android, 14-dic-2026): las capacidades de su
+    /// `Hola`, en `sincro/capacidades/<id>.txt`, una por linea y ordenadas.
+    /// Solo escribe si cambio. No viaja.
+    fn apuntar_capacidades(&self, otro: &str, capacidades: &[String]) -> io::Result<()> {
+        if otro.trim().is_empty() {
+            return Ok(());
+        }
+        let mut v: Vec<&str> = capacidades
+            .iter()
+            .map(String::as_str)
+            .filter(|c| !c.trim().is_empty())
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        let texto = v.join("\n");
+        let f = self
+            .sincro()
+            .join("capacidades")
+            .join(format!("{}.txt", limpio(otro)));
+        if std::fs::read_to_string(&f).is_ok_and(|t| t == texto) {
+            return Ok(());
+        }
+        escribir_atomico(&f, texto.as_bytes())
+    }
+
+    /// Lo que `otro` dijo saber la ultima vez ([`Disco::apuntar_capacidades`]),
+    /// o `None` si nunca saludo a este desde que se apunta: cuenta como uno
+    /// que no sabe nada, que es lo seguro.
+    fn capacidades_vistas(&self, otro: &str) -> Option<std::collections::BTreeSet<String>> {
+        if otro.trim().is_empty() {
+            return None;
+        }
+        let t = std::fs::read_to_string(
+            self.sincro()
+                .join("capacidades")
+                .join(format!("{}.txt", limpio(otro))),
+        )
+        .ok()?;
+        Some(
+            t.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect(),
         )
     }
 

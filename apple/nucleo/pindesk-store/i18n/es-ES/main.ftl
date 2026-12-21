@@ -6729,3 +6729,352 @@ col-ia-rellenar-filas = { $n ->
     [many] Para { $n } filas elegidas
    *[other] Para { $n } filas elegidas
 }
+col-win-imp-soltar = También puedes soltar el archivo sobre la Mesa.
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-graf-forma = Forma
+col-graf-barras = Barras
+col-graf-columnas = Columnas
+col-graf-anillo = Anillo
+col-graf-valor-de = Valor: { $d1 }
+col-graf-de-prop = De: { $d1 }
+col-graf-de = { $d1 } de { $d2 }
+col-graf-titulo = { $d1 } por { $d2 }
+col-graf-como-tabla = Ver como tabla
+col-graf-como-grafico = Ver como gráfico
+col-graf-categoria = Categoría
+col-graf-barra = { $d1 }: { $d2 }
+col-graf-barra-pct = { $d1 }: { $d2 } ({ $d3 })
+col-graf-ver-filas = Ver las filas
+col-graf-sin-eje = Elige en «Ver» la propiedad que agrupa el gráfico
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-del-al = Del { $d1 } al { $d2 }
+col-cal-mes = Mes
+col-cal-semana = Semana
+col-cal-todo-el-dia = Todo el día
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-gal-ajuste = Ajuste
+col-gal-encajar = Encajar
+col-gal-portada = Portada
+col-gal-portada-imagen = Primera imagen
+col-gal-portada-ninguna = Sin portada
+col-gal-recortar = Recortar
+col-gal-tamano = Tamaño
+col-gal-tamano-g = Grandes
+col-gal-tamano-m = Medianas
+col-gal-tamano-p = Pequeñas
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-pla-titulo = Nueva fila
+col-pla-subtitulo = { $d1 } · elige una plantilla
+col-pla-por-defecto = Por defecto
+col-pla-resumen = { $d1 } y { $d2 }
+col-pla-en-blanco = En blanco
+col-pla-en-blanco-desc = Sin propiedades rellenas
+col-pla-plantillas = Plantillas
+col-pla-crear = Crear fila
+col-pla-elegir = Elegir plantilla
+col-pla-gestionar = Plantillas de { $d1 }
+col-pla-nueva = Nueva plantilla
+col-pla-nueva-nombre = Plantilla nueva
+col-pla-editar = Editar la plantilla
+col-pla-duplicar = Duplicar
+col-pla-copia-de = { $d1 } (copia)
+col-pla-borrar = Borrar la plantilla
+col-pla-marcar-defecto = Usar por defecto en «{ $d1 }»
+col-pla-quitar-defecto = Dejar de usarla por defecto
+col-pla-nombre = Nombre de la plantilla
+col-pla-editando = Estás editando la plantilla «{ $d1 }»
+col-pla-editando-desc = Lo que pongas aquí saldrá en cada fila nueva creada con ella
+col-pla-relativos = Valores relativos
+col-pla-rel-hoy = Hoy
+col-pla-rel-ahora = Ahora
+col-pla-rel-yo = Yo
+col-pla-rel-esta-pagina = La de esta página
+col-pla-rel-ninguno = Ninguno
+col-pla-rel-de = { $d1 }: { $d2 }
+col-pla-terminar = Terminar
+col-pla-ninguna = Esta colección aún no tiene plantillas. Crea una para rellenar filas nuevas de un toque.
+col-pla-vista-enlazada = vista enlazada
+col-pla-opciones = Opciones de la plantilla
+col-pla-elegida = Elegida
+col-plc-titulo = Nueva colección
+col-plc-subtitulo = Empieza en blanco o desde una plantilla
+col-plc-en-blanco = Colección en blanco
+col-plc-en-blanco-desc = Solo con la propiedad del título
+col-plc-mias = Mis plantillas
+col-plc-con-ejemplos = Con filas de ejemplo
+col-plc-crear = Crear colección
+col-plc-guardar-como = Guardar como plantilla
+col-plc-guardar-titulo = Guardar la colección como plantilla
+col-plc-incluir-filas = Incluir las filas como ejemplo
+col-plc-guardada = Plantilla guardada: { $d1 }
+col-plc-borrar = Borrar la plantilla
+col-plc-resumen = { $d1 } · { $d2 } · { $d3 }
+col-pla-n-propiedades = { $d1 ->
+    [one] { $d1 } propiedad
+    [many] { $d1 } propiedades
+   *[other] { $d1 } propiedades
+}
+col-pla-n-secciones = { $d1 ->
+    [one] { $d1 } sección
+    [many] { $d1 } secciones
+   *[other] { $d1 } secciones
+}
+col-plc-n-vistas = { $d1 ->
+    [one] { $d1 } vista
+    [many] { $d1 } vistas
+   *[other] { $d1 } vistas
+}
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-fin-de = Fin: { $d1 }
+col-crono-fin-rango = rango de { $d1 }
+col-crono-depende-de = Depende de: { $d1 }
+col-crono-ninguna = ninguna
+
+## Colecciones (Android: strings_col_fila.xml)
+col-fila-historial = Historial
+col-com-del-bloque = Comentarios del bloque
+col-com-enviar = Enviar
+col-com-escribir = Escribe un comentario
+col-com-reabrir = Reabrir
+col-com-resolver = Resolver
+col-com-responder = Responder
+col-com-vacio = Este bloque no tiene comentarios.
+col-hist-ayer = Ayer
+col-hist-hoy = Hoy
+col-hist-bloque-borrado = Bloque borrado
+col-hist-bloque-cambiado = Bloque cambiado
+col-hist-bloque-nuevo = Bloque añadido
+col-hist-borrada = Fila borrada
+col-hist-creada = Fila creada
+col-hist-restaurada = Fila restaurada
+col-hist-choque = choque al sincronizar
+col-hist-este-aparato = este aparato
+col-hist-recuperar = Recuperar este valor
+col-hist-vacio = Todavía no hay cambios apuntados en este aparato.
+col-hist-valor = { $d1 }: { $d2 } → { $d3 }
+col-com-n = { $d1 ->
+    [one] { $d1 } comentario
+    [many] { $d1 } comentarios
+   *[other] { $d1 } comentarios
+}
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-comentar = Comentar
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-cambiar-fechas = Cambiar inicio y fin
+col-crono-inicio = Inicio
+col-crono-fin = Fin
+col-crono-sin-fin = Hito (sin fin)
+col-crono-campo-antes = { $d1 }: un día antes
+col-crono-campo-despues = { $d1 }: un día después
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-enl-insertar = Vista de otra colección
+col-enl-insertar-desc = Una vista viva de otra colección, con su propio filtro
+col-enl-elegir-coleccion = Elige la colección
+col-enl-elegir-vista = Elige la vista de «{ $d1 }»
+col-enl-sin-colecciones = Aún no hay colecciones. Crea una en Mesa.
+col-enl-limite = Como mucho 10 vistas enlazadas por página
+col-enl-no-disponible = Colección no disponible (sin acceso o borrada)
+col-enl-cargando = Cargando…
+col-enl-vacia = Ninguna fila cumple el filtro
+col-enl-ver-todas = Ver todas · { $d1 }
+col-enl-nueva-fila = Nueva fila en { $d1 }
+col-enl-opciones = Opciones de la vista enlazada
+col-enl-cambiar-vista = Cambiar vista
+col-enl-editar-filtro = Editar el filtro
+col-enl-altura = Altura
+col-enl-quitar = Quitar de esta página
+col-enl-quitar-desc = La colección no se toca
+col-enl-descripcion = Vista enlazada de { $d1 }, { $d2 }, { $d3 }
+col-enl-proximos = Próximos 30 días
+col-enl-todas = Todas
+col-enl-aviso-prestada = Vista de esta página: cambiarla no toca la colección
+col-enl-hoy = Hoy
+col-enl-manana = Mañana
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-plt-grupo-obra = Obra (arquitectura e ingeniería)
+col-plt-grupo-estudios = Estudios
+col-plt-p-id = ID
+col-plt-p-estado = Estado
+col-plt-p-responsable = Responsable
+col-plt-p-obra = Obra
+col-plt-v-todos = Todos
+col-plt-v-por-estado = Por estado
+col-plt-v-calendario = Calendario
+col-plt-o-pendiente = Pendiente
+col-plt-o-en-curso = En curso
+col-plt-planos-nombre = Registro de planos
+col-plt-planos-desc = Planos por disciplina, revisión y estado de emisión
+col-plt-planos-p-titulo = Código y título
+col-plt-planos-p-disciplina = Disciplina
+col-plt-planos-p-revision = Revisión
+col-plt-planos-p-entrega = Entrega
+col-plt-planos-p-archivo = Archivo
+col-plt-planos-o-borrador = Borrador
+col-plt-planos-o-revision = En revisión
+col-plt-planos-o-emitido = Emitido
+col-plt-planos-o-anulado = Anulado
+col-plt-planos-o-arquitectura = Arquitectura
+col-plt-planos-o-estructura = Estructura
+col-plt-planos-o-instalaciones = Instalaciones
+col-plt-planos-t-nuevo = Plano nuevo
+col-plt-planos-s-cambios = Cambios en esta revisión
+col-plt-planos-s-observaciones = Observaciones
+col-plt-planos-e1 = A-101 Planta baja
+col-plt-planos-e2 = A-201 Alzados
+col-plt-planos-e3 = E-102 Forjado de planta primera
+col-plt-planos-e4 = I-301 Saneamiento
+col-plt-rfi-nombre = Consultas técnicas (RFI)
+col-plt-rfi-desc = Preguntas a la dirección o al proyectista, con plazo y respuesta
+col-plt-rfi-p-pregunta = Pregunta
+col-plt-rfi-p-dirigida = Dirigida a
+col-plt-rfi-p-plazo = Plazo
+col-plt-rfi-p-respuesta = Respuesta
+col-plt-rfi-o-abierta = Abierta
+col-plt-rfi-o-respondida = Respondida
+col-plt-rfi-o-cerrada = Cerrada
+col-plt-rfi-v-abiertas = Abiertas
+col-plt-rfi-t-nueva = Consulta técnica
+col-plt-rfi-s-pregunta = Pregunta
+col-plt-rfi-s-respuesta = Respuesta
+col-plt-rfi-s-documentos = Documentos
+col-plt-rfi-e1 = ¿Cota de cimentación en el eje 4?
+col-plt-rfi-e2 = Tipo de impermeabilización en cubierta
+col-plt-rfi-e3 = Paso de instalaciones por la viga V-12
+col-plt-rfi-e4 = Acabado de la fachada norte
+col-plt-rfi-r2 = Lámina bituminosa con protección de grava
+col-plt-rfi-r4 = Panel composite gris claro, según muestra aprobada
+col-plt-inc-nombre = Incidencias de obra
+col-plt-inc-desc = Pendientes y repasos con prioridad, zona, responsable y fotos
+col-plt-inc-p-descripcion = Descripción
+col-plt-inc-p-prioridad = Prioridad
+col-plt-inc-p-zona = Zona
+col-plt-inc-p-limite = Fecha límite
+col-plt-inc-p-fotos = Fotos
+col-plt-inc-o-resuelta = Resuelta
+col-plt-inc-o-alta = Alta
+col-plt-inc-o-media = Media
+col-plt-inc-o-baja = Baja
+col-plt-inc-v-urgentes = Urgentes
+col-plt-inc-t-nueva = Incidencia
+col-plt-inc-s-que = Qué pasa
+col-plt-inc-s-fotos = Fotos
+col-plt-inc-s-solucion = Solución
+col-plt-inc-e1 = Fisura en muro de bloque
+col-plt-inc-e2 = Sellado de pasatubos
+col-plt-inc-e3 = Remate de albardillas
+col-plt-inc-e4 = Pintura de pilares
+col-plt-inc-z1 = Planta baja, eje B
+col-plt-inc-z2 = Cuarto de instalaciones
+col-plt-inc-z3 = Cubierta
+col-plt-inc-z4 = Aparcamiento
+col-plt-actas-nombre = Actas de obra
+col-plt-actas-desc = Visitas y reuniones con fecha, asistentes y acuerdos
+col-plt-actas-p-titulo = Título
+col-plt-actas-p-fecha = Fecha
+col-plt-actas-p-tipo = Tipo
+col-plt-actas-p-asistentes = Asistentes
+col-plt-actas-p-acuerdos = Acuerdos
+col-plt-actas-p-firmada = Firmada
+col-plt-actas-o-semanal = Semanal
+col-plt-actas-o-extraordinaria = Extraordinaria
+col-plt-actas-o-recepcion = Recepción
+col-plt-actas-v-recientes = Recientes
+col-plt-actas-t-semanal = Visita semanal
+col-plt-actas-t-recepcion = Recepción de obra
+col-plt-actas-s-asistentes = Asistentes y tiempo
+col-plt-actas-s-trabajos = Estado de los trabajos
+col-plt-actas-s-acuerdos = Acuerdos
+col-plt-actas-s-estancias = Comprobación por estancias
+col-plt-actas-s-cocina = Cocina
+col-plt-actas-s-banos = Baños
+col-plt-actas-s-dormitorios = Dormitorios
+col-plt-actas-e1 = Visita semanal n.º 12
+col-plt-actas-e2 = Visita semanal n.º 13
+col-plt-actas-e3 = Reunión con la propiedad
+col-plt-actas-e4 = Recepción parcial de planta baja
+col-plt-actas-a1 = Se aprueba el replanteo de tabiques de la planta primera
+col-plt-actas-a3 = Se adelanta la entrega de carpinterías una semana
+col-plt-asig-nombre = Asignaturas
+col-plt-asig-desc = Cuatrimestre, profesorado, créditos y notas
+col-plt-asig-p-nombre = Asignatura
+col-plt-asig-p-cuatrimestre = Cuatrimestre
+col-plt-asig-p-profesor = Profesorado
+col-plt-asig-p-creditos = Créditos
+col-plt-asig-p-nota = Nota
+col-plt-asig-p-aula-virtual = Aula virtual
+col-plt-asig-o-primero = Primero
+col-plt-asig-o-segundo = Segundo
+col-plt-asig-o-cursando = Cursando
+col-plt-asig-o-aprobada = Aprobada
+col-plt-asig-t-nueva = Asignatura
+col-plt-asig-s-temario = Temario
+col-plt-asig-s-evaluacion = Evaluación
+col-plt-asig-s-apuntes = Apuntes
+col-plt-asig-e1 = Cálculo I
+col-plt-asig-e2 = Física II
+col-plt-asig-e3 = Expresión gráfica
+col-plt-asig-e4 = Historia del arte
+col-plt-trab-nombre = Trabajos y entregas
+col-plt-trab-desc = Qué hay que entregar, para cuándo y cómo va
+col-plt-trab-p-titulo = Trabajo
+col-plt-trab-p-entrega = Entrega
+col-plt-trab-p-en-grupo = En grupo
+col-plt-trab-p-enlace = Enlace
+col-plt-trab-o-por-empezar = Por empezar
+col-plt-trab-o-entregado = Entregado
+col-plt-trab-t-nuevo = Entrega
+col-plt-trab-s-enunciado = Enunciado
+col-plt-trab-s-borrador = Borrador
+col-plt-trab-s-entregado = Entregado
+col-plt-trab-e1 = Memoria de prácticas
+col-plt-trab-e2 = Maqueta del proyecto final
+col-plt-trab-e3 = Ejercicios del tema 3
+col-plt-trab-e4 = Ensayo sobre el Renacimiento
+col-plt-exa-nombre = Exámenes
+col-plt-exa-desc = Fechas, aulas, temas y cómo llevas la preparación
+col-plt-exa-p-examen = Examen
+col-plt-exa-p-fecha = Fecha
+col-plt-exa-p-aula = Aula
+col-plt-exa-p-tipo = Tipo
+col-plt-exa-p-temas = Temas
+col-plt-exa-p-preparacion = Preparación
+col-plt-exa-o-parcial = Parcial
+col-plt-exa-o-final = Final
+col-plt-exa-o-recuperacion = Recuperación
+col-plt-exa-o-sin-empezar = Sin empezar
+col-plt-exa-o-repasando = Repasando
+col-plt-exa-o-listo = Listo
+col-plt-exa-v-proximos = Próximos
+col-plt-exa-t-nuevo = Examen
+col-plt-exa-s-temas = Temas que entran
+col-plt-exa-s-dudas = Dudas
+col-plt-exa-s-resumen = Resumen
+col-plt-exa-e1 = Parcial de Cálculo I
+col-plt-exa-e2 = Final de Física II
+col-plt-exa-e3 = Expresión gráfica: láminas
+col-plt-exa-e4 = Recuperación de Historia del arte
+col-plt-exa-t1 = Límites, derivadas e integrales
+## Base de datos rapida (Android 0.287.0, Ajustes › Rendimiento)
+almacen-rapida-titulo = Base de datos rápida
+almacen-rapida-desc = Tus mensajes se guardan también en una base de datos más rápida. Si algo va mal, puedes volver al almacén anterior: no se pierde nada.
+almacen-rapida-activa = Base de datos rápida: activa
+almacen-rapida-migrando = Base de datos rápida: migrando { $porcentaje } %
+almacen-rapida-espera = Base de datos rápida: en espera ({ $motivo })
+almacen-motivo-apagada = desactivada
+almacen-motivo-sin-espacio = falta espacio
+almacen-motivo-comprobando = comprobando
+almacen-motivo-reintento = se reintentará más tarde
+almacen-rapida-volver = Volver al almacén anterior
+almacen-rapida-activar = Activar la base de datos rápida
+almacen-rapida-ocupa = Ocupa { $mb } MB
+almacen-rapida-confirmar-titulo = ¿Volver al almacén anterior?
+almacen-rapida-confirmar-texto = Se borrará la base de datos rápida y se liberará su espacio. Tus mensajes siguen en el almacén anterior: no se pierde nada.

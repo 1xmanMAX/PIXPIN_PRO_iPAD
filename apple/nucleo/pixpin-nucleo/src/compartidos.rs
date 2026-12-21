@@ -519,7 +519,9 @@ impl Invitacion {
                 detalle: "llamada sin saludo".into(),
             };
         }
-        let disco = DiscoPc::nuevo(self.nucleo.ruta());
+        let disco = DiscoPc::nuevo(self.nucleo.ruta())
+            // S4: los resumenes de la columna `sha` (pindesk_almacen), como Windows.
+            .con_resumenes(pindesk_almacen::resumenes_para_disco(self.nucleo.ruta()));
         let quien = std::cell::RefCell::new((String::new(), String::new()));
         let r = Respondedor {
             disco: &disco,

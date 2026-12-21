@@ -2520,3 +2520,125 @@ fn comprimido_entre_nuevos_y_tal_cual_con_los_de_antes() {
         }
     }
 }
+
+/// **`variante1`** (Android `VariantesDePantalla`, §14.2): a quien la dijo
+/// y dentro del grupo, el PC sirve la version de pantalla de una foto (con
+/// su SHA y en trozos) y la conversacion sigue sana; lo de fuera del chat,
+/// error; sin la capacidad, «No sé qué es».
+#[test]
+fn variante_de_pantalla_a_quien_la_dijo() {
+    fn mitad(p: &std::path::Path) -> Option<Vec<u8>> {
+        let b = std::fs::read(p).ok()?;
+        Some(b[..b.len() / 2].to_vec())
+    }
+    crate::variantes::poner_hacer(mitad);
+    let p = montar("variante");
+    p.emparejar();
+    adjunto(&p, "guardados/obra.jpg", 600_000, "f1", None);
+    p.general();
+    let mut con: Vec<&str> = crate::CAPACIDADES.to_vec();
+    con.push(crate::variantes::CAPACIDAD);
+    let pedir = |rel: &str| {
+        let mut q = crate::mensajes::Peticion::sobre(crate::variantes::DAME, GENERAL);
+        q.ruta = Some(rel.into());
+        q
+    };
+    crate::disco_android::prueba::conectado_con(
+        &p.tab,
+        &p.tel,
+        false,
+        None,
+        &p.reloj,
+        &con,
+        &crate::CAPACIDADES,
+        |s| {
+            let r = s.pedir_sin_lanzar(&pedir("guardados/obra.jpg")).unwrap();
+            assert_eq!(r.error, None);
+            assert_eq!(r.bytes, 300_000);
+            let b = s.recibir_bytes(r.bytes as usize).unwrap();
+            assert_eq!(r.resumen, Some(crate::canonico::sha256_hex(&b)));
+            let r = s.pedir_sin_lanzar(&pedir("guardados/no-esta.jpg")).unwrap();
+            assert!(r.error.is_some());
+            assert!(s.lapidas().is_ok());
+        },
+    )
+    .unwrap();
+    // Quien no la dijo: como antes.
+    conectado(&p.tab, &p.tel, false, None, &p.reloj, |s| {
+        let r = s.pedir_sin_lanzar(&pedir("guardados/obra.jpg")).unwrap();
+        assert!(r.error.unwrap().starts_with("No sé qué es"));
+    })
+    .unwrap();
+    // La variante no esta en lo que la sincronizacion recorre.
+    assert!(
+        !p.tab.raiz().join("guardados/obra.jpg").exists()
+            || std::fs::metadata(p.tab.raiz().join("guardados/obra.jpg"))
+                .unwrap()
+                .len()
+                == 600_000
+    );
+}
+
+/// **`ademanda1`** (Android `DescargaADemanda`, §6): dentro del grupo se
+/// contesta `ademanda_copias` (un numero por ruta, en su orden) y
+/// `ademanda_ofrezco` (`{}`), y la conversacion sigue sana; el PC dice en
+/// su saludo que baja todo solo.
+#[test]
+fn ademanda_copias_y_ofrezco_dentro_del_grupo() {
+    let p = montar("ademanda");
+    p.emparejar();
+    mensaje(&p.tel, &p.reloj, nota("g1", "hola"));
+    p.general();
+    conectado(&p.tel, &p.tab, false, None, &p.reloj, |s| {
+        let mut q = crate::mensajes::Peticion::sobre(crate::ademanda::COPIAS, GENERAL);
+        q.rutas = vec!["guardados/a.mp4".into(), "guardados/b.jpg".into()];
+        let r = s.pedir_sin_lanzar(&q).unwrap();
+        assert_eq!(r.error, None);
+        assert_eq!(r.tengo, ["0", "0"]);
+        let r = s
+            .pedir_sin_lanzar(&crate::mensajes::Peticion::sobre(
+                crate::ademanda::OFREZCO,
+                GENERAL,
+            ))
+            .unwrap();
+        assert_eq!(r.error, None);
+        assert!(s.lapidas().is_ok());
+    })
+    .unwrap();
+    // Cada uno apunto lo que el otro dijo saber (`marcas1` y lo demas).
+    let tel = p.tel.identidad().unwrap().yo.id;
+    let tab = p.tab.identidad().unwrap().yo.id;
+    let vistas = p
+        .tab
+        .capacidades_vistas(&tel)
+        .expect("el que responde apunta");
+    assert!(
+        vistas.contains(crate::puerta_del_marcador::CAPACIDAD),
+        "{vistas:?}"
+    );
+    let vistas = p
+        .tel
+        .capacidades_vistas(&tab)
+        .expect("el que dirige apunta");
+    assert!(
+        vistas.contains(crate::puerta_del_marcador::CAPACIDAD),
+        "{vistas:?}"
+    );
+    assert_eq!(p.tel.capacidades_vistas("nadie"), None);
+    // El saludo con la politica del PC, de ida y vuelta.
+    let hola = crate::mensajes::Hola {
+        capacidades: vec![crate::ademanda::CAPACIDAD.into()],
+        descarga: Some(crate::ademanda::Politica::del_pc()),
+        ..Default::default()
+    };
+    let t = serde_json::to_string(&hola).unwrap();
+    assert!(
+        t.contains(r#""descarga":{"tope":9223372036854775807"#),
+        "{t}"
+    );
+    let de_vuelta: crate::mensajes::Hola = serde_json::from_str(&t).unwrap();
+    assert_eq!(
+        de_vuelta.descarga,
+        Some(crate::ademanda::Politica::del_pc())
+    );
+}

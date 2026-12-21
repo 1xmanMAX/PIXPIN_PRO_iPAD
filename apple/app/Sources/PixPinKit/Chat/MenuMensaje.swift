@@ -246,7 +246,7 @@ final class ChatAbierto: ObservableObject {
     nonisolated static func textoParaCopiar(_ mensajes: [MensajeChat]) -> String {
         mensajes
             .filter { $0.clase != "MINIAPP" }
-            .map { $0.texto.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { textoVisible(texto: $0.texto).trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
     }

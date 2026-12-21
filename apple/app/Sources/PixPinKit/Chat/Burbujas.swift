@@ -177,7 +177,7 @@ struct BurbujaImagen: View {
             }
             // El pie de la foto (el `texto` de un IMAGEN, como en el movil).
             if !mensaje.texto.isEmpty {
-                Text(mensaje.texto)
+                Text(textoVisible(texto: mensaje.texto))
             }
         }
         .task(id: mensaje.id) { url = await resolverFichero(mensaje, chat, almacen) }
@@ -216,7 +216,7 @@ struct BurbujaArchivo: View {
             .frame(maxWidth: 320, alignment: .leading)
             // El pie, o lo que se dijo en una nota de voz.
             if !mensaje.texto.isEmpty {
-                Text(mensaje.texto)
+                Text(textoVisible(texto: mensaje.texto))
             } else if mensaje.resumen != mensaje.nombre && !mensaje.resumen.isEmpty {
                 Text(mensaje.resumen).opacity(0.7)
             }
@@ -317,7 +317,7 @@ struct BurbujaDibujo: View {
                     .font(.system(size: 13, weight: .medium))
             }
             if !mensaje.texto.isEmpty {
-                Text(mensaje.texto)
+                Text(textoVisible(texto: mensaje.texto))
             }
         }
     }
@@ -573,7 +573,7 @@ struct BurbujaPagina: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             Text(titulo).font(.caption).opacity(0.7)
             if !mensaje.texto.isEmpty, mensaje.texto != mensaje.nombre {
-                Text(mensaje.texto)
+                Text(textoVisible(texto: mensaje.texto))
             }
         }
         .task(id: mensaje.id) { await leer() }
@@ -639,7 +639,7 @@ struct BurbujaProyecto: View {
                 }
                 .font(.system(size: 12 * escala)).opacity(0.7)
                 if !mensaje.texto.isEmpty {
-                    Text(mensaje.texto).font(.system(size: 13 * escala))
+                    Text(textoVisible(texto: mensaje.texto)).font(.system(size: 13 * escala))
                 }
             }
         }

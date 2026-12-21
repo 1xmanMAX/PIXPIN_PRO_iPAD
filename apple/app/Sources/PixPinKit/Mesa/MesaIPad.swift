@@ -4,7 +4,7 @@
 // la lista y, al tocar una, su pantalla con el «‹» de siempre.
 //
 // La logica es la del nucleo (`mesa_mac.rs`): se guarda en el almacen de la
-// raiz de datos, un chat de coleccion por coleccion (`Nucleo.mesa()`). Lo
+// raiz de datos, un chat de coleccion por coleccion (`Nucleo.mesa(locale)`). Lo
 // poco frecuente (ordenar, agrupar, propiedades, filtro, rehacer) va en el
 // unico menu «Ver», para no llenar la barra.
 
@@ -23,7 +23,12 @@ final class ModeloMesa: ObservableObject {
 
     init(mesa: MesaMac) {
         self.mesa = mesa
-        colecciones = mesa.colecciones()
+        colecciones = Self.ordenadas(mesa.colecciones())
+    }
+
+    /// Las propias primero; detras, las del sistema (chats, tareas...).
+    private static func ordenadas(_ c: [ColeccionMac]) -> [ColeccionMac] {
+        c.filter { !$0.sistema } + c.filter(\.sistema)
     }
 
     /// Las que dicen el buscador de la lista (sin tildes ni mayusculas).
@@ -44,13 +49,13 @@ final class ModeloMesa: ObservableObject {
                                      titulo: Lengua.t("col-prop-nombre"),
                                      vista: Lengua.t("col-vista-todos"))
         buscarColeccion = ""
-        colecciones = mesa.colecciones()
+        colecciones = Self.ordenadas(mesa.colecciones())
         elegir(id)
     }
 
     /// Lo llegado al sincronizar.
     func releer() {
-        colecciones = mesa.colecciones()
+        colecciones = Self.ordenadas(mesa.colecciones())
         cargarTabla()
     }
 
@@ -88,7 +93,7 @@ struct VistaMesaIPad: View {
 
     init(almacen: Almacen) {
         let nucleo = almacen.nucleo
-        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa()))
+        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa(locale: Lengua.catalogo.etiqueta())))
     }
 
     /// Desde este ancho, la lista y la coleccion a la vez.

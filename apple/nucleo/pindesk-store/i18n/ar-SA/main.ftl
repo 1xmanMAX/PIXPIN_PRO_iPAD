@@ -7002,3 +7002,364 @@ col-ia-rellenar-filas = { $n ->
     [many] الصفوف المختارة: { $n }
    *[other] الصفوف المختارة: { $n }
 }
+col-win-imp-soltar = يمكنك أيضًا إفلات الملف على المكتب.
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-graf-forma = الشكل
+col-graf-barras = أشرطة
+col-graf-columnas = أعمدة
+col-graf-anillo = حلقة
+col-graf-valor-de = القيمة: { $d1 }
+col-graf-de-prop = من: { $d1 }
+col-graf-de = { $d1 } لـ { $d2 }
+col-graf-titulo = { $d1 } حسب { $d2 }
+col-graf-como-tabla = عرض كجدول
+col-graf-como-grafico = عرض كرسم بياني
+col-graf-categoria = الفئة
+col-graf-barra = { $d1 }: { $d2 }
+col-graf-barra-pct = { $d1 }: { $d2 } ({ $d3 })
+col-graf-ver-filas = عرض الصفوف
+col-graf-sin-eje = اختر في «عرض» الخاصية التي تجمّع الرسم البياني
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-del-al = من { $d1 } إلى { $d2 }
+col-cal-mes = شهر
+col-cal-semana = أسبوع
+col-cal-todo-el-dia = طوال اليوم
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-gal-ajuste = الملاءمة
+col-gal-encajar = احتواء
+col-gal-portada = الغلاف
+col-gal-portada-imagen = الصورة الأولى
+col-gal-portada-ninguna = بلا غلاف
+col-gal-recortar = قص
+col-gal-tamano = الحجم
+col-gal-tamano-g = كبيرة
+col-gal-tamano-m = متوسطة
+col-gal-tamano-p = صغيرة
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-pla-titulo = صف جديد
+col-pla-subtitulo = { $d1 } · اختر قالبًا
+col-pla-por-defecto = افتراضي
+col-pla-resumen = { $d1 } و{ $d2 }
+col-pla-en-blanco = فارغ
+col-pla-en-blanco-desc = بدون خصائص معبّأة
+col-pla-plantillas = القوالب
+col-pla-crear = إنشاء صف
+col-pla-elegir = اختيار قالب
+col-pla-gestionar = قوالب { $d1 }
+col-pla-nueva = قالب جديد
+col-pla-nueva-nombre = قالب جديد
+col-pla-editar = تعديل القالب
+col-pla-duplicar = تكرار
+col-pla-copia-de = { $d1 } (نسخة)
+col-pla-borrar = حذف القالب
+col-pla-marcar-defecto = استخدامه افتراضيًا في «{ $d1 }»
+col-pla-quitar-defecto = إيقاف استخدامه افتراضيًا
+col-pla-nombre = اسم القالب
+col-pla-editando = أنت تعدّل القالب «{ $d1 }»
+col-pla-editando-desc = ما تضعه هنا سيظهر في كل صف جديد يُنشأ به
+col-pla-relativos = القيم النسبية
+col-pla-rel-hoy = اليوم
+col-pla-rel-ahora = الآن
+col-pla-rel-yo = أنا
+col-pla-rel-esta-pagina = هذه الصفحة
+col-pla-rel-ninguno = لا شيء
+col-pla-rel-de = { $d1 }: { $d2 }
+col-pla-terminar = تم
+col-pla-ninguna = لا توجد قوالب لهذه المجموعة بعد. أنشئ قالبًا لتعبئة الصفوف الجديدة بلمسة.
+col-pla-vista-enlazada = عرض مرتبط
+col-pla-opciones = خيارات القالب
+col-pla-elegida = محدد
+col-plc-titulo = مجموعة جديدة
+col-plc-subtitulo = ابدأ فارغًا أو من قالب
+col-plc-en-blanco = مجموعة فارغة
+col-plc-en-blanco-desc = خاصية العنوان فقط
+col-plc-mias = قوالبي
+col-plc-con-ejemplos = مع صفوف أمثلة
+col-plc-crear = إنشاء مجموعة
+col-plc-guardar-como = حفظ كقالب
+col-plc-guardar-titulo = حفظ المجموعة كقالب
+col-plc-incluir-filas = تضمين الصفوف كأمثلة
+col-plc-guardada = تم حفظ القالب: { $d1 }
+col-plc-borrar = حذف القالب
+col-plc-resumen = { $d1 } · { $d2 } · { $d3 }
+col-pla-n-propiedades = { $d1 ->
+    [zero] الخصائص: { $d1 }
+    [one] الخصائص: { $d1 }
+    [two] الخصائص: { $d1 }
+    [few] الخصائص: { $d1 }
+    [many] الخصائص: { $d1 }
+   *[other] الخصائص: { $d1 }
+}
+col-pla-n-secciones = { $d1 ->
+    [zero] الأقسام: { $d1 }
+    [one] الأقسام: { $d1 }
+    [two] الأقسام: { $d1 }
+    [few] الأقسام: { $d1 }
+    [many] الأقسام: { $d1 }
+   *[other] الأقسام: { $d1 }
+}
+col-plc-n-vistas = { $d1 ->
+    [zero] العروض: { $d1 }
+    [one] العروض: { $d1 }
+    [two] العروض: { $d1 }
+    [few] العروض: { $d1 }
+    [many] العروض: { $d1 }
+   *[other] العروض: { $d1 }
+}
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-fin-de = النهاية: { $d1 }
+col-crono-fin-rango = نطاق { $d1 }
+col-crono-depende-de = تعتمد على: { $d1 }
+col-crono-ninguna = لا شيء
+
+## Colecciones (Android: strings_col_fila.xml)
+col-fila-historial = السجل
+col-com-del-bloque = تعليقات الكتلة
+col-com-enviar = إرسال
+col-com-escribir = اكتب تعليقًا
+col-com-reabrir = إعادة فتح
+col-com-resolver = حل
+col-com-responder = رد
+col-com-vacio = لا توجد تعليقات على هذه الكتلة.
+col-hist-ayer = أمس
+col-hist-hoy = اليوم
+col-hist-bloque-borrado = حُذفت كتلة
+col-hist-bloque-cambiado = تغيّرت كتلة
+col-hist-bloque-nuevo = أُضيفت كتلة
+col-hist-borrada = حُذف الصف
+col-hist-creada = أُنشئ الصف
+col-hist-restaurada = استُعيد الصف
+col-hist-choque = تعارض في المزامنة
+col-hist-este-aparato = هذا الجهاز
+col-hist-recuperar = استعادة هذه القيمة
+col-hist-vacio = لا توجد تغييرات مسجلة على هذا الجهاز بعد.
+col-hist-valor = { $d1 }: { $d2 } ← { $d3 }
+col-com-n = { $d1 ->
+    [zero] التعليقات: { $d1 }
+    [one] التعليقات: { $d1 }
+    [two] التعليقات: { $d1 }
+    [few] التعليقات: { $d1 }
+    [many] التعليقات: { $d1 }
+   *[other] التعليقات: { $d1 }
+}
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-comentar = تعليق
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-cambiar-fechas = تغيير البداية والنهاية
+col-crono-inicio = البداية
+col-crono-fin = النهاية
+col-crono-sin-fin = معلم (بلا نهاية)
+col-crono-campo-antes = { $d1 }: قبل يوم
+col-crono-campo-despues = { $d1 }: بعد يوم
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-enl-insertar = عرض من مجموعة أخرى
+col-enl-insertar-desc = عرض حي لمجموعة أخرى بمرشّح خاص به
+col-enl-elegir-coleccion = اختر المجموعة
+col-enl-elegir-vista = اختر عرض «{ $d1 }»
+col-enl-sin-colecciones = لا توجد مجموعات بعد. أنشئ واحدة في المكتب.
+col-enl-limite = 10 عروض مرتبطة كحد أقصى لكل صفحة
+col-enl-no-disponible = المجموعة غير متاحة (لا وصول أو محذوفة)
+col-enl-cargando = جارٍ التحميل…
+col-enl-vacia = لا توجد صفوف تطابق المرشّح
+col-enl-ver-todas = عرض الكل · { $d1 }
+col-enl-nueva-fila = صف جديد في { $d1 }
+col-enl-opciones = خيارات العرض المرتبط
+col-enl-cambiar-vista = تغيير العرض
+col-enl-editar-filtro = تعديل المرشّح
+col-enl-altura = الارتفاع
+col-enl-quitar = إزالة من هذه الصفحة
+col-enl-quitar-desc = لن تتغير المجموعة
+col-enl-descripcion = عرض مرتبط لـ { $d1 }، { $d2 }، { $d3 }
+col-enl-proximos = الأيام الثلاثون القادمة
+col-enl-todas = الكل
+col-enl-aviso-prestada = عرض هذه الصفحة: تغييره لا يغيّر المجموعة
+col-enl-hoy = اليوم
+col-enl-manana = غدًا
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-plt-grupo-obra = البناء (العمارة والهندسة)
+col-plt-grupo-estudios = الدراسة
+col-plt-p-id = المعرّف
+col-plt-p-estado = الحالة
+col-plt-p-responsable = المسؤول
+col-plt-p-obra = المشروع
+col-plt-v-todos = الكل
+col-plt-v-por-estado = حسب الحالة
+col-plt-v-calendario = التقويم
+col-plt-o-pendiente = معلّق
+col-plt-o-en-curso = قيد التنفيذ
+col-plt-planos-nombre = سجل المخططات
+col-plt-planos-desc = المخططات حسب التخصص والمراجعة وحالة الإصدار
+col-plt-planos-p-titulo = الرمز والعنوان
+col-plt-planos-p-disciplina = التخصص
+col-plt-planos-p-revision = المراجعة
+col-plt-planos-p-entrega = التسليم
+col-plt-planos-p-archivo = الملف
+col-plt-planos-o-borrador = مسودة
+col-plt-planos-o-revision = قيد المراجعة
+col-plt-planos-o-emitido = صادر
+col-plt-planos-o-anulado = ملغى
+col-plt-planos-o-arquitectura = العمارة
+col-plt-planos-o-estructura = الإنشاءات
+col-plt-planos-o-instalaciones = التمديدات
+col-plt-planos-t-nuevo = مخطط جديد
+col-plt-planos-s-cambios = التغييرات في هذه المراجعة
+col-plt-planos-s-observaciones = ملاحظات
+col-plt-planos-e1 = A-101 مسقط الطابق الأرضي
+col-plt-planos-e2 = A-201 الواجهات
+col-plt-planos-e3 = E-102 بلاطة الطابق الأول
+col-plt-planos-e4 = I-301 الصرف الصحي
+col-plt-rfi-nombre = طلبات المعلومات (RFI)
+col-plt-rfi-desc = أسئلة للمصمم أو المشرف مع المهلة والإجابة
+col-plt-rfi-p-pregunta = السؤال
+col-plt-rfi-p-dirigida = موجّه إلى
+col-plt-rfi-p-plazo = المهلة
+col-plt-rfi-p-respuesta = الإجابة
+col-plt-rfi-o-abierta = مفتوح
+col-plt-rfi-o-respondida = تمت الإجابة
+col-plt-rfi-o-cerrada = مغلق
+col-plt-rfi-v-abiertas = المفتوحة
+col-plt-rfi-t-nueva = طلب معلومات
+col-plt-rfi-s-pregunta = السؤال
+col-plt-rfi-s-respuesta = الإجابة
+col-plt-rfi-s-documentos = المستندات
+col-plt-rfi-e1 = منسوب الأساس على المحور 4؟
+col-plt-rfi-e2 = نوع العزل المائي للسطح
+col-plt-rfi-e3 = مرور التمديدات عبر الجسر V-12
+col-plt-rfi-e4 = تشطيب الواجهة الشمالية
+col-plt-rfi-r2 = غشاء بيتوميني مع حماية من الحصى
+col-plt-rfi-r4 = لوح مركّب رمادي فاتح حسب العينة المعتمدة
+col-plt-inc-nombre = ملاحظات الموقع
+col-plt-inc-desc = ملاحظات مع الأولوية والمنطقة والمسؤول والصور
+col-plt-inc-p-descripcion = الوصف
+col-plt-inc-p-prioridad = الأولوية
+col-plt-inc-p-zona = المنطقة
+col-plt-inc-p-limite = الموعد النهائي
+col-plt-inc-p-fotos = الصور
+col-plt-inc-o-resuelta = تم الحل
+col-plt-inc-o-alta = عالية
+col-plt-inc-o-media = متوسطة
+col-plt-inc-o-baja = منخفضة
+col-plt-inc-v-urgentes = العاجلة
+col-plt-inc-t-nueva = ملاحظة
+col-plt-inc-s-que = ما المشكلة
+col-plt-inc-s-fotos = الصور
+col-plt-inc-s-solucion = الحل
+col-plt-inc-e1 = شق في جدار البلوك
+col-plt-inc-e2 = إحكام فتحات الأنابيب
+col-plt-inc-e3 = تشطيب أغطية الدروة
+col-plt-inc-e4 = طلاء الأعمدة
+col-plt-inc-z1 = الطابق الأرضي، المحور B
+col-plt-inc-z2 = غرفة المعدات
+col-plt-inc-z3 = السطح
+col-plt-inc-z4 = موقف السيارات
+col-plt-actas-nombre = محاضر اجتماعات الموقع
+col-plt-actas-desc = زيارات واجتماعات بالتاريخ والحضور والقرارات
+col-plt-actas-p-titulo = العنوان
+col-plt-actas-p-fecha = التاريخ
+col-plt-actas-p-tipo = النوع
+col-plt-actas-p-asistentes = الحضور
+col-plt-actas-p-acuerdos = القرارات
+col-plt-actas-p-firmada = موقّع
+col-plt-actas-o-semanal = أسبوعي
+col-plt-actas-o-extraordinaria = استثنائي
+col-plt-actas-o-recepcion = الاستلام
+col-plt-actas-v-recientes = الأحدث
+col-plt-actas-t-semanal = زيارة أسبوعية
+col-plt-actas-t-recepcion = استلام الأعمال
+col-plt-actas-s-asistentes = الحضور والطقس
+col-plt-actas-s-trabajos = حالة الأعمال
+col-plt-actas-s-acuerdos = القرارات
+col-plt-actas-s-estancias = التحقق حسب الغرف
+col-plt-actas-s-cocina = المطبخ
+col-plt-actas-s-banos = الحمّامات
+col-plt-actas-s-dormitorios = غرف النوم
+col-plt-actas-e1 = الزيارة الأسبوعية رقم 12
+col-plt-actas-e2 = الزيارة الأسبوعية رقم 13
+col-plt-actas-e3 = اجتماع مع المالك
+col-plt-actas-e4 = استلام جزئي للطابق الأرضي
+col-plt-actas-a1 = تمت الموافقة على تخطيط قواطع الطابق الأول
+col-plt-actas-a3 = تقديم موعد توريد النوافذ أسبوعًا
+col-plt-asig-nombre = المواد
+col-plt-asig-desc = الفصل والأساتذة والساعات والدرجات
+col-plt-asig-p-nombre = المادة
+col-plt-asig-p-cuatrimestre = الفصل
+col-plt-asig-p-profesor = الأستاذ
+col-plt-asig-p-creditos = الساعات المعتمدة
+col-plt-asig-p-nota = الدرجة
+col-plt-asig-p-aula-virtual = الصفحة الإلكترونية
+col-plt-asig-o-primero = الأول
+col-plt-asig-o-segundo = الثاني
+col-plt-asig-o-cursando = قيد الدراسة
+col-plt-asig-o-aprobada = ناجح
+col-plt-asig-t-nueva = مادة
+col-plt-asig-s-temario = المنهج
+col-plt-asig-s-evaluacion = التقييم
+col-plt-asig-s-apuntes = الملاحظات
+col-plt-asig-e1 = التفاضل والتكامل 1
+col-plt-asig-e2 = الفيزياء 2
+col-plt-asig-e3 = الرسم الهندسي
+col-plt-asig-e4 = تاريخ الفن
+col-plt-trab-nombre = الواجبات والتسليمات
+col-plt-trab-desc = ما يجب تسليمه ومتى وإلى أين وصلت
+col-plt-trab-p-titulo = الواجب
+col-plt-trab-p-entrega = التسليم
+col-plt-trab-p-en-grupo = جماعي
+col-plt-trab-p-enlace = الرابط
+col-plt-trab-o-por-empezar = لم يبدأ
+col-plt-trab-o-entregado = تم التسليم
+col-plt-trab-t-nuevo = تسليم
+col-plt-trab-s-enunciado = نص المطلوب
+col-plt-trab-s-borrador = المسودة
+col-plt-trab-s-entregado = ما تم تسليمه
+col-plt-trab-e1 = تقرير المختبر
+col-plt-trab-e2 = مجسم المشروع النهائي
+col-plt-trab-e3 = تمارين الوحدة 3
+col-plt-trab-e4 = مقال عن عصر النهضة
+col-plt-exa-nombre = الامتحانات
+col-plt-exa-desc = المواعيد والقاعات والموضوعات ومدى الاستعداد
+col-plt-exa-p-examen = الامتحان
+col-plt-exa-p-fecha = التاريخ
+col-plt-exa-p-aula = القاعة
+col-plt-exa-p-tipo = النوع
+col-plt-exa-p-temas = الموضوعات
+col-plt-exa-p-preparacion = الاستعداد
+col-plt-exa-o-parcial = نصفي
+col-plt-exa-o-final = نهائي
+col-plt-exa-o-recuperacion = إعادة
+col-plt-exa-o-sin-empezar = لم أبدأ
+col-plt-exa-o-repasando = قيد المراجعة
+col-plt-exa-o-listo = جاهز
+col-plt-exa-v-proximos = القادمة
+col-plt-exa-t-nuevo = امتحان
+col-plt-exa-s-temas = الموضوعات المقررة
+col-plt-exa-s-dudas = أسئلة
+col-plt-exa-s-resumen = ملخّص
+col-plt-exa-e1 = نصفي التفاضل والتكامل 1
+col-plt-exa-e2 = نهائي الفيزياء 2
+col-plt-exa-e3 = الرسم الهندسي: اللوحات
+col-plt-exa-e4 = إعادة تاريخ الفن
+col-plt-exa-t1 = النهايات والمشتقات والتكاملات
+## Base de datos rapida (Android 0.287.0, Ajustes › Rendimiento)
+almacen-rapida-titulo = قاعدة بيانات سريعة
+almacen-rapida-desc = تُحفظ رسائلك أيضًا في قاعدة بيانات أسرع. إذا حدثت مشكلة، يمكنك الرجوع إلى المخزن السابق: لن يضيع شيء.
+almacen-rapida-activa = قاعدة البيانات السريعة: مفعّلة
+almacen-rapida-migrando = قاعدة البيانات السريعة: جارٍ النقل { $porcentaje } %
+almacen-rapida-espera = قاعدة البيانات السريعة: في الانتظار ({ $motivo })
+almacen-motivo-apagada = معطّلة
+almacen-motivo-sin-espacio = المساحة غير كافية
+almacen-motivo-comprobando = جارٍ الفحص
+almacen-motivo-reintento = ستُعاد المحاولة لاحقًا
+almacen-rapida-volver = الرجوع إلى المخزن السابق
+almacen-rapida-activar = تفعيل قاعدة البيانات السريعة
+almacen-rapida-ocupa = تشغل { $mb } ميغابايت
+almacen-rapida-confirmar-titulo = الرجوع إلى المخزن السابق؟
+almacen-rapida-confirmar-texto = ستُحذف قاعدة البيانات السريعة وتُحرَّر مساحتها. تبقى رسائلك في المخزن السابق: لن يضيع شيء.

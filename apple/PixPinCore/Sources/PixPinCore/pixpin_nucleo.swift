@@ -11543,6 +11543,18 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func bandejaVaciar() throws  -> UInt32
     
     /**
+     * El estado de la base de datos rapida.
+     */
+    func baseRapida()  -> BaseRapidaMac
+    
+    /**
+     * El boton de su fila: si esta encendida, la apaga y libera su disco
+     * («Volver al almacen anterior», que Swift confirma antes); si no, la
+     * enciende. Devuelve como queda.
+     */
+    func baseRapidaCambiar() throws  -> BaseRapidaMac
+    
+    /**
      * **Deja la foto `id` con su lienzo, como el movil**
      * (`lienzo_de_la_foto::asegurar`): lo crea con la foto dentro si no lo
      * tiene, pasa a el lo dibujado aqui antes (`.pixpin2d`) y apunta la
@@ -13117,8 +13129,9 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * **La Mesa sobre el almacen de verdad** de la raiz de datos (Windows
      * `Mesa::en`): lo hecho se guarda en los chats de coleccion. Sin
      * identidad de este equipo, la Mesa en memoria de [`MesaMac::nueva`].
+     * Con `locale` (el de Swift) se nombran las colecciones del sistema.
      */
-    func mesa()  -> MesaMac
+    func mesa(locale: String)  -> MesaMac
     
     /**
      * **Los avisos pendientes** de los temporizadores y alarmas de todos los
@@ -15293,6 +15306,32 @@ open func bandejaVaciar()throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_vaciar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El estado de la base de datos rapida.
+     */
+open func baseRapida() -> BaseRapidaMac  {
+    return try!  FfiConverterTypeBaseRapidaMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_base_rapida(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El boton de su fila: si esta encendida, la apaga y libera su disco
+     * («Volver al almacen anterior», que Swift confirma antes); si no, la
+     * enciende. Devuelve como queda.
+     */
+open func baseRapidaCambiar()throws  -> BaseRapidaMac  {
+    return try  FfiConverterTypeBaseRapidaMac_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_base_rapida_cambiar(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -18810,12 +18849,14 @@ open func memoriaDeLaClaseEnTexto(id: String) -> String  {
      * **La Mesa sobre el almacen de verdad** de la raiz de datos (Windows
      * `Mesa::en`): lo hecho se guarda en los chats de coleccion. Sin
      * identidad de este equipo, la Mesa en memoria de [`MesaMac::nueva`].
+     * Con `locale` (el de Swift) se nombran las colecciones del sistema.
      */
-open func mesa() -> MesaMac  {
+open func mesa(locale: String) -> MesaMac  {
     return try!  FfiConverterTypeMesaMac_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_nucleo_mesa(
-            self.uniffiCloneHandle(),uniffiCallStatus
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -30638,6 +30679,105 @@ public func FfiConverterTypeBarritaDeMarcar_lower(_ value: BarritaDeMarcar) -> R
 }
 
 
+/**
+ * Como esta, para su fila de Ajustes.
+ */
+public struct BaseRapidaMac: Equatable, Hashable {
+    /**
+     * «activa», «migrando» o «espera».
+     */
+    public var estado: String
+    /**
+     * Con «migrando», el porcentaje.
+     */
+    public var porcentaje: UInt32
+    /**
+     * Con «espera», la clave de su motivo (`almacen-motivo-*`).
+     */
+    public var motivo: String?
+    /**
+     * Si esta encendida (el boton dice «Volver» y no «Activar»).
+     */
+    public var encendida: Bool
+    /**
+     * Lo que ocupa en disco, en MB redondeados hacia arriba (0: nada).
+     */
+    public var megas: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «activa», «migrando» o «espera».
+         */estado: String, 
+        /**
+         * Con «migrando», el porcentaje.
+         */porcentaje: UInt32, 
+        /**
+         * Con «espera», la clave de su motivo (`almacen-motivo-*`).
+         */motivo: String?, 
+        /**
+         * Si esta encendida (el boton dice «Volver» y no «Activar»).
+         */encendida: Bool, 
+        /**
+         * Lo que ocupa en disco, en MB redondeados hacia arriba (0: nada).
+         */megas: UInt64) {
+        self.estado = estado
+        self.porcentaje = porcentaje
+        self.motivo = motivo
+        self.encendida = encendida
+        self.megas = megas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BaseRapidaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBaseRapidaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BaseRapidaMac {
+        return
+            try BaseRapidaMac(
+                estado: FfiConverterString.read(from: &buf), 
+                porcentaje: FfiConverterUInt32.read(from: &buf), 
+                motivo: FfiConverterOptionString.read(from: &buf), 
+                encendida: FfiConverterBool.read(from: &buf), 
+                megas: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BaseRapidaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.estado, into: &buf)
+        FfiConverterUInt32.write(value.porcentaje, into: &buf)
+        FfiConverterOptionString.write(value.motivo, into: &buf)
+        FfiConverterBool.write(value.encendida, into: &buf)
+        FfiConverterUInt64.write(value.megas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBaseRapidaMac_lift(_ buf: RustBuffer) throws -> BaseRapidaMac {
+    return try FfiConverterTypeBaseRapidaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBaseRapidaMac_lower(_ value: BaseRapidaMac) -> RustBuffer {
+    return FfiConverterTypeBaseRapidaMac.lower(value)
+}
+
+
 public struct BloqueHorario: Equatable, Hashable {
     /**
      * 0 lunes … 6 domingo.
@@ -34742,14 +34882,24 @@ public struct ColeccionMac: Equatable, Hashable {
     public var nombre: String
     public var icono: String?
     public var filas: UInt32
+    /**
+     * Una coleccion del sistema (chats, mensajes, tareas...; Windows PT9),
+     * no una propia.
+     */
+    public var sistema: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, nombre: String, icono: String?, filas: UInt32) {
+    public init(id: String, nombre: String, icono: String?, filas: UInt32, 
+        /**
+         * Una coleccion del sistema (chats, mensajes, tareas...; Windows PT9),
+         * no una propia.
+         */sistema: Bool) {
         self.id = id
         self.nombre = nombre
         self.icono = icono
         self.filas = filas
+        self.sistema = sistema
     }
 
     
@@ -34771,7 +34921,8 @@ public struct FfiConverterTypeColeccionMac: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 nombre: FfiConverterString.read(from: &buf), 
                 icono: FfiConverterOptionString.read(from: &buf), 
-                filas: FfiConverterUInt32.read(from: &buf)
+                filas: FfiConverterUInt32.read(from: &buf), 
+                sistema: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -34780,6 +34931,7 @@ public struct FfiConverterTypeColeccionMac: FfiConverterRustBuffer {
         FfiConverterString.write(value.nombre, into: &buf)
         FfiConverterOptionString.write(value.icono, into: &buf)
         FfiConverterUInt32.write(value.filas, into: &buf)
+        FfiConverterBool.write(value.sistema, into: &buf)
     }
 }
 
@@ -83790,6 +83942,19 @@ public func detalleDeCarpetaDeFlow(c: CarpetaDeFlow) -> String  {
 })
 }
 /**
+ * **El texto de un mensaje como se ve** (Windows e3d3dde8): sin el marcador
+ * de tarea (`🔗xxxx`, `pindesk_frase::marcador`), que nunca se ensena ni se
+ * copia. El texto guardado lo conserva.
+ */
+public func textoVisible(texto: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_texto_visible(
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+})
+}
+/**
  * **La captura del minuto que suena** entre las de una clase (`tiempos`,
  * en orden): su posicion, o `None` sin capturas.
  */
@@ -88874,6 +89039,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_detalle_de_carpeta_de_flow() != 22514) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_texto_visible() != 9160) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_captura_de_la_clase_en() != 25017) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -90275,6 +90443,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_vaciar() != 6545) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_base_rapida() != 2602) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_base_rapida_cambiar() != 4169) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_asegurar_lienzo_de_foto() != 21969) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -90950,7 +91124,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_memoria_de_la_clase_en_texto() != 18989) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_mesa() != 47346) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_mesa() != 17677) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_avisos_miniapps() != 21666) {

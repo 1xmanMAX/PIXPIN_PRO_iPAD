@@ -10,7 +10,7 @@
 use rusqlite::Connection;
 
 /// La version que escribe este codigo.
-pub const VERSION: i64 = 3;
+pub const VERSION: i64 = 4;
 
 pub const ARCHIVO: &str = "pindesk.db";
 
@@ -98,7 +98,19 @@ pub const MIGRACIONES: &[&[&str]] = &[
                 intentos INTEGER NOT NULL DEFAULT 0)",
         "CREATE UNIQUE INDEX p_tipo ON pendientes(tipo, clave)",
     ],
+    // 3 -> 4 (Android 878942df/eacd3324): `firmas` (la firma de trigramas
+    // de cada mensaje, para buscar por subcadena) e `indices` (su estado).
+    // La migracion no firma nada: deja el indice «sin construir».
+    &[
+        "CREATE TABLE firmas(id INTEGER PRIMARY KEY, cuando INTEGER NOT NULL, f BLOB NOT NULL)",
+        "CREATE TABLE indices(nombre TEXT PRIMARY KEY, version INTEGER NOT NULL, entorno TEXT NOT NULL DEFAULT '', hasta INTEGER NOT NULL, listo INTEGER NOT NULL) WITHOUT ROWID",
+        "INSERT INTO indices(nombre, version, hasta, listo) VALUES('firmas', 1, 0, 0)",
+    ],
 ];
+
+/// Da por construido el indice de busqueda: solo en una base recien creada
+/// (sin mensajes). Como `INDICE_LISTO` de Android.
+pub const INDICE_LISTO: &str = "UPDATE indices SET listo = 1 WHERE nombre = 'firmas'";
 
 /// Indices diferidos (parciales): en una base nueva se crean al crearla.
 pub const DIFERIDOS: &[(&str, &str)] = &[
@@ -140,6 +152,8 @@ pub fn crear(db: &Connection) -> rusqlite::Result<()> {
     for (_, s) in DIFERIDOS {
         tx.execute_batch(s)?;
     }
+    // Una base nueva nace vacia: su indice de busqueda esta entero.
+    tx.execute_batch(INDICE_LISTO)?;
     tx.pragma_update(None, "user_version", VERSION)?;
     tx.commit()
 }
@@ -167,5 +181,6 @@ pub fn todo_el_sql() -> Vec<&'static str> {
         v.extend_from_slice(p);
     }
     v.extend(DIFERIDOS.iter().map(|(_, s)| *s));
+    v.push(INDICE_LISTO);
     v
 }
