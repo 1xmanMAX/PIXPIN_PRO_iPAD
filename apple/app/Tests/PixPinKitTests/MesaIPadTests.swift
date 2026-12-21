@@ -9,8 +9,10 @@ final class MesaIPadTests: XCTestCase {
         let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("mesa-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: raiz) }
         let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
-        let m = ModeloMesa(mesa: nucleo.mesa())
+        let m = ModeloMesa(mesa: nucleo.mesa(locale: "es"))
         XCTAssertNil(m.tabla)
+        // De entrada, solo las del sistema (chats, tareas...).
+        XCTAssertTrue(m.colecciones.allSatisfy(\.sistema))
         m.crearColeccion()
         XCTAssertNotNil(m.elegida)
         m.nuevaFila("Plano E-01")
@@ -28,6 +30,8 @@ final class MesaIPadTests: XCTestCase {
         m.elegir(nil)
         m.nuevaFila("Suelta")
         XCTAssertNil(m.tabla)
+        // La propia va delante de las del sistema.
+        XCTAssertEqual(m.colecciones.first?.sistema, false)
         XCTAssertEqual(m.colecciones.first?.filas, 2)
     }
 

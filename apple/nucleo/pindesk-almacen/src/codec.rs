@@ -94,6 +94,48 @@ pub fn consulta_fts(texto: &str) -> Option<String> {
     )
 }
 
+// ---- La coincidencia por subcadena de `AlmacenJsonl.buscar` de Android
+// (`normalizar`, `palabrasDe`, `textoDeBusqueda`, `casa`): la que firma
+// `sqlite::firma` y la que tendria que dar quien sirva esa busqueda.
+
+/// Como `AlmacenJsonl.normalizar` de Android: en minusculas, NFD y sin las
+/// marcas sin espacio (categoria general `Mn`, la `\p{Mn}` de Java). Sin las
+/// ligaduras de [`normal`], que es la del indice FTS.
+pub fn normalizar_para_subcadena(s: &str) -> String {
+    use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
+    s.to_lowercase()
+        .nfd()
+        .filter(|c| c.general_category() != GeneralCategory::NonspacingMark)
+        .collect()
+}
+
+/// Las palabras de una consulta (`palabrasDe`): normalizada y partida solo
+/// por espacio, tabulador y salto de linea.
+pub fn palabras_de(consulta: &str) -> Vec<String> {
+    normalizar_para_subcadena(consulta)
+        .split([' ', '\t', '\n'])
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// El texto de un mensaje en el que se busca, ya normalizado
+/// (`textoDeBusqueda`): texto, nombre y transcripcion.
+pub fn texto_de_busqueda(m: &Mensaje) -> String {
+    normalizar_para_subcadena(&format!(
+        "{}\n{}\n{}",
+        m.texto,
+        m.nombre,
+        m.transcripcion.as_deref().unwrap_or("")
+    ))
+}
+
+/// Si `m` lleva todas las `palabras` como subcadena (`casa`).
+pub fn casa(m: &Mensaje, palabras: &[String]) -> bool {
+    let t = texto_de_busqueda(m);
+    palabras.iter().all(|p| t.contains(p.as_str()))
+}
+
 /// Lo mismo en memoria: cada palabra buscada empieza alguna del texto.
 pub fn coincide(del_texto: &[String], buscadas: &[String]) -> bool {
     buscadas
@@ -343,10 +385,12 @@ pub fn valores_de(filas: &[Mensaje], propiedad: &str) -> Vec<ValorDeFila> {
 
 /// Lo que ensena la lista de chats debajo del nombre.
 pub fn vista_previa(m: &Mensaje) -> String {
-    let t = if m.texto.trim().is_empty() {
+    // Sin el marcador de tarea (`🔗xxxx`), como `CodecSqlite.vistaPrevia`.
+    let visible = crate::marcador::visible(&m.texto);
+    let t: &str = if visible.trim().is_empty() {
         &m.nombre
     } else {
-        &m.texto
+        &visible
     };
     t.lines()
         .find(|l| !l.trim().is_empty())

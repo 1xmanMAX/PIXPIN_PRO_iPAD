@@ -251,6 +251,7 @@ pub fn crear(
             texto: t(clave),
             hecha,
             nivel: 0,
+            marca: None,
         };
         let titulo = t("ejemplos-tareas");
         let documento = mini::escribir_tareas(

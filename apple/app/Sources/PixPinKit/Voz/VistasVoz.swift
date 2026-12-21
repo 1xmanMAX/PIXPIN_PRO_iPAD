@@ -120,7 +120,7 @@ struct BurbujaVoz: View {
         } else if transcribiendo {
             Text("Pasando a texto…").font(.caption).opacity(0.7)
         } else if !mensaje.texto.isEmpty {
-            Text(mensaje.texto)
+            Text(textoVisible(texto: mensaje.texto))
         }
     }
 

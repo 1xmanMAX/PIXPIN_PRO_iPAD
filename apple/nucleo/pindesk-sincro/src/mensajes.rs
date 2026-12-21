@@ -103,6 +103,11 @@ pub struct Hola {
     /// aparato de antes lo ignora.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bajas: Vec<Baja>,
+    /// (13-dic-2026, Android `Hola.descarga`, opcional) **Lo que este
+    /// aparato baja solo** por esta conexion ([`crate::ademanda`]). Solo con
+    /// `ademanda1`; quien no lo conoce lo ignora.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub descarga: Option<crate::ademanda::Politica>,
 }
 
 impl Default for Hola {
@@ -119,6 +124,7 @@ impl Default for Hola {
             capacidades: Vec::new(),
             manual: false,
             bajas: Vec::new(),
+            descarga: None,
         }
     }
 }
@@ -291,6 +297,9 @@ pub struct Peticion {
     pub hola: Option<Hola>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chat: Option<String>,
+    /// Las rutas de `ademanda_copias` ([`crate::ademanda`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rutas: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub senas: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

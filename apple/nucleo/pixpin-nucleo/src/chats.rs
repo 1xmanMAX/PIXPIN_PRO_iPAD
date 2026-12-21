@@ -1069,3 +1069,22 @@ impl Nucleo {
             .collect())
     }
 }
+
+/// **El texto de un mensaje como se ve** (Windows e3d3dde8): sin el marcador
+/// de tarea (`🔗xxxx`, `pindesk_frase::marcador`), que nunca se ensena ni se
+/// copia. El texto guardado lo conserva.
+#[uniffi::export]
+pub fn texto_visible(texto: String) -> String {
+    pindesk_frase::marcador::visible(&texto).into_owned()
+}
+
+#[cfg(test)]
+mod pruebas_marcador {
+    #[test]
+    fn el_marcador_no_se_ve() {
+        let t = super::texto_visible("- [ ] Comprar 🔗ab12\n- [x] Pagar".into());
+        assert!(!t.contains('🔗'), "{t}");
+        assert!(t.contains("Comprar") && t.contains("Pagar"));
+        assert_eq!(super::texto_visible("hola".into()), "hola");
+    }
+}

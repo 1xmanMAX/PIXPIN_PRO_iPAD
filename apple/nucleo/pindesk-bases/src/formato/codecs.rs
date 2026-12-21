@@ -625,4 +625,18 @@ pub mod valores_en_disco {
     pub fn etiquetado(v: &Valor) -> Objeto {
         cj::etiquetado(v)
     }
+
+    /// Un bloque desde su registro `b` (el historial, §11.2).
+    pub fn bloque(o: &Objeto) -> Option<Bloque> {
+        super::bloque(&Registro {
+            k: "b".into(),
+            id: o
+                .get("id")
+                .and_then(Json::como_texto)
+                .unwrap_or_default()
+                .into(),
+            json: o.clone(),
+            linea: String::new(),
+        })
+    }
 }

@@ -365,8 +365,11 @@ mod pruebas {
     fn al_dia_y_olvidar_de_verdad_avisan_a_los_soltadores_y_a_los_olvidos() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static SOLTADAS: AtomicUsize = AtomicUsize::new(0);
-        fn contar(_: &Path) {
-            SOLTADAS.fetch_add(1, Ordering::SeqCst);
+        // Solo su archivo: la prueba de la vigia suelta otro a la vez.
+        fn contar(r: &Path) {
+            if r.ends_with("plano.pdf") {
+                SOLTADAS.fetch_add(1, Ordering::SeqCst);
+            }
         }
         al_soltar(contar);
         al_soltar(contar);

@@ -38,6 +38,9 @@ pub struct ColeccionMac {
     pub nombre: String,
     pub icono: Option<String>,
     pub filas: u32,
+    /// Una coleccion del sistema (chats, mensajes, tareas...; Windows PT9),
+    /// no una propia.
+    pub sistema: bool,
 }
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
@@ -319,12 +322,15 @@ impl MesaMac {
             .borrow()
             .bases()
             .into_iter()
-            .map(|b| ColeccionMac {
+            .map(|b| {
+                let sistema = b.id.es_del_sistema();
+                ColeccionMac {
                 id: b.id.0,
                 nombre: b.nombre,
                 icono: b.icono,
                 filas: b.filas as u32,
-            })
+                sistema,
+            }})
             .collect();
         v.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
         v
@@ -588,12 +594,19 @@ impl Nucleo {
     /// **La Mesa sobre el almacen de verdad** de la raiz de datos (Windows
     /// `Mesa::en`): lo hecho se guarda en los chats de coleccion. Sin
     /// identidad de este equipo, la Mesa en memoria de [`MesaMac::nueva`].
-    pub fn mesa(&self) -> Arc<MesaMac> {
-        mesa_en(self.ruta())
+    /// Con `locale` (el de Swift) se nombran las colecciones del sistema.
+    pub fn mesa(&self, locale: String) -> Arc<MesaMac> {
+        mesa_en(self.ruta(), &locale)
     }
 }
 
-fn mesa_en(raiz: &std::path::Path) -> Arc<MesaMac> {
+thread_local! {
+    /// El catalogo de los nombres de las colecciones del sistema (Windows
+    /// `CATALOGO_DEL_SISTEMA`): uno por hilo, la primera vez que se pide.
+    static CATALOGO_DEL_SISTEMA: RefCell<Option<pindesk_store::Catalogo>> = const { RefCell::new(None) };
+}
+
+fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
     let aparato = pindesk_proyecto::identidad::Identidad::leer_o_crear(raiz, "Mac")
         .map(|i| i.yo.codigo())
         .unwrap_or_default();
@@ -609,7 +622,29 @@ fn mesa_en(raiz: &std::path::Path) -> Arc<MesaMac> {
         crate::ahora_ms() as u64,
     );
     let yo = repo.yo.clone();
-    let repo: RepoCompartido = Rc::new(RefCell::new(repo));
+    // **Las colecciones del sistema** (PT9, Windows `Mesa::en`): los chats,
+    // mensajes y tareas de siempre, vistos como colecciones, junto a las
+    // propias. Lo propio de ellas viaja en el almacen (`LoPropioQueViaja`).
+    let idioma = pindesk_store::resolver_idioma(locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+    let textos = pindesk_bases::sistema::TextosDelSistemaPorClaves::new(Box::new(move |clave| {
+        CATALOGO_DEL_SISTEMA.with(|c| {
+            c.borrow_mut().get_or_insert_with(|| pindesk_store::Catalogo::nuevo(idioma)).t(clave)
+        })
+    }));
+    let sistema = pindesk_bases::sistema::RepositorioDelSistema::new(
+        Box::new(pindesk_proyecto::colecciones::FuenteDelAlmacen::new(raiz)),
+        Box::new(pindesk_almacen::lo_propio_que_viaja::LoPropioQueViaja::new(
+            pindesk_almacen::lo_propio_que_viaja::SitioEnElAlmacen::new(raiz),
+            Some(raiz.join("colecciones").join("sistema")),
+        )),
+        Some(Box::new(pindesk_proyecto::colecciones::EscritorDelAlmacen::new(raiz))),
+        Box::new(textos),
+        "+00:00",
+        Box::new(crate::ahora_ms),
+    )
+    .con_identidad(yo.clone(), &aparato);
+    let repo: RepoCompartido =
+        Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
     Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true }) })
 }
 
@@ -622,9 +657,10 @@ mod pruebas {
         let dir = std::env::temp_dir().join(format!("mesa-almacen-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let m = mesa_en(&dir);
+        let m = mesa_en(&dir, "es");
         assert!(m.guarda());
-        assert!(m.colecciones().is_empty());
+        assert!(m.colecciones().iter().all(|c| c.sistema), "{:?}", m.colecciones());
+        assert!(m.colecciones().iter().any(|c| c.sistema), "las del sistema");
         let id = m.crear_coleccion("Pedidos".into(), "Nombre".into(), "Todos".into());
         assert!(m.nueva_fila(id.clone(), "Cemento".into()));
         let t = m.tabla(id.clone(), String::new()).unwrap();
@@ -632,8 +668,8 @@ mod pruebas {
         assert_eq!(t.vistas.first().map(|v| v.nombre.as_str()), Some("Todos"));
         drop(m);
         // Otra Mesa sobre la misma raiz la encuentra con su fila.
-        let otra = mesa_en(&dir);
-        let c = otra.colecciones();
+        let otra = mesa_en(&dir, "es");
+        let c: Vec<_> = otra.colecciones().into_iter().filter(|c| !c.sistema).collect();
         assert_eq!(c.len(), 1, "{c:?}");
         let t = otra.tabla(c[0].id.clone(), String::new()).unwrap();
         assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);

@@ -367,6 +367,22 @@ pub trait RepositorioDeBases {
         dentro_de: Option<IdFila>,
         desde: Option<&PlantillaDeBase>,
     ) -> IdBase;
+    /// Como [`Self::aplicar`], apuntando en el historial con otro `origen`
+    /// ([`crate::historial::DESHACER`]…). Sin historial, igual que aplicar.
+    fn aplicar_como(&mut self, op: &Operacion, origen: &'static str) -> Resultado<Aplicado> {
+        let _ = origen;
+        self.aplicar(op)
+    }
+    /// El historial de una fila (§11.2), del mas viejo al mas nuevo; vacio
+    /// si el repositorio no lo lleva.
+    fn historial_de_fila(
+        &self,
+        base: &IdBase,
+        fila: &IdFila,
+    ) -> Vec<crate::historial::EntradaDeHistorial> {
+        let _ = (base, fila);
+        Vec::new()
+    }
 }
 
 impl RepositorioDeBases for RepositorioDeBasesFalso {

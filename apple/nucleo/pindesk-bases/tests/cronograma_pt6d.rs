@@ -579,3 +579,83 @@ fn incumplidas_marcas_escala_y_ajuste_al_mover() {
         al_mover_de(&con_al_mover(&s, AlMover::Preguntar))
     );
 }
+
+/// «Fin: …» y «Depende de: …» de la barra (`ElegirFin`,
+/// `ElegirDependencia`): solo fechas que no son el inicio y relaciones con
+/// la misma base.
+#[test]
+fn elegir_fin_y_dependencia() {
+    let b = base();
+    let v = Vista {
+        opciones: opciones(None),
+        ..b.vistas[0].clone()
+    };
+    let (fechas, relaciones) = candidatas(&b, &v);
+    assert!(fechas.iter().any(|p| p.id == fin()));
+    assert!(fechas.iter().all(|p| p.id != ini()));
+    assert_eq!(
+        vec![dep()],
+        relaciones.iter().map(|p| p.id.clone()).collect::<Vec<_>>()
+    );
+    let con_f = con_fin(&v, Some(fin()));
+    assert!(
+        matches!(&con_f.opciones, OpcionesVista::Cronograma { fin: Some(f), .. } if *f == fin())
+    );
+    let igual = con_fin(&v, Some(ini()));
+    assert!(matches!(
+        &igual.opciones,
+        OpcionesVista::Cronograma { fin: None, .. }
+    ));
+    let sin = con_dependencias(&v, &b, None);
+    assert!(matches!(
+        &sin.opciones,
+        OpcionesVista::Cronograma {
+            dependencias: None,
+            ..
+        }
+    ));
+    let mala = con_dependencias(&v, &b, Some(fin()));
+    assert!(matches!(
+        &mala.opciones,
+        OpcionesVista::Cronograma {
+            dependencias: None,
+            ..
+        }
+    ));
+    let buena = con_dependencias(&sin, &b, Some(dep()));
+    assert!(
+        matches!(&buena.opciones, OpcionesVista::Cronograma { dependencias: Some(d), .. } if *d == dep())
+    );
+}
+
+/// «Cambiar inicio y fin» (`valoresConFechas`): el fin nunca antes del
+/// inicio, igual al inicio es un hito, y solo lo que cambia.
+#[test]
+fn cambiar_inicio_y_fin_sin_arrastrar() {
+    let b = base();
+    let o = opciones(None);
+    let f = fila(
+        &b,
+        "a",
+        Some(dia("2026-03-02")),
+        Some(dia("2026-03-05")),
+        &[],
+    );
+    let d = |s: &str| Dia::leer(s).unwrap();
+    let v = valores_con_fechas(&f, &o, d("2026-03-03"), Some(d("2026-03-01")));
+    assert_eq!(1, v.len());
+    assert!(
+        matches!(&v[0].1, Some(Valor::Fecha { inicio, fin: None }) if inicio.fecha == d("2026-03-03")),
+        "{v:?}"
+    );
+    let v = valores_con_fechas(&f, &o, d("2026-03-02"), Some(d("2026-03-09")));
+    assert!(
+        matches!(&v[0].1, Some(Valor::Fecha { fin: Some(fi), .. }) if fi.fecha == d("2026-03-09"))
+    );
+    let fs = fechas_de(&f, &o).unwrap();
+    assert!(valores_con_fechas(&f, &o, fs.0.fecha, fs.1.map(|x| x.fecha)).is_empty());
+    // Con fin separado: dos propiedades.
+    let o2 = opciones(Some(fin()));
+    let v = valores_con_fechas(&f, &o2, d("2026-03-02"), None);
+    assert!(v.iter().any(|(k, x)| *k == fin() && x.is_none()), "{v:?}");
+}

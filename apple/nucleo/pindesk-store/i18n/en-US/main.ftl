@@ -6701,3 +6701,348 @@ col-ia-rellenar-filas = { $n ->
     [one] For { $n } chosen row
    *[other] For { $n } chosen rows
 }
+col-win-imp-soltar = You can also drop the file onto the Desk.
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-graf-forma = Shape
+col-graf-barras = Bars
+col-graf-columnas = Columns
+col-graf-anillo = Donut
+col-graf-valor-de = Value: { $d1 }
+col-graf-de-prop = Of: { $d1 }
+col-graf-de = { $d1 } of { $d2 }
+col-graf-titulo = { $d1 } by { $d2 }
+col-graf-como-tabla = View as table
+col-graf-como-grafico = View as chart
+col-graf-categoria = Category
+col-graf-barra = { $d1 }: { $d2 }
+col-graf-barra-pct = { $d1 }: { $d2 } ({ $d3 })
+col-graf-ver-filas = See the rows
+col-graf-sin-eje = Choose in “View” the property that groups the chart
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-cal-del-al = From { $d1 } to { $d2 }
+col-cal-mes = Month
+col-cal-semana = Week
+col-cal-todo-el-dia = All day
+
+## Colecciones (Android: strings_col_galeria_calendario.xml)
+col-gal-ajuste = Fit
+col-gal-encajar = Fit
+col-gal-portada = Cover
+col-gal-portada-imagen = First image
+col-gal-portada-ninguna = No cover
+col-gal-recortar = Crop
+col-gal-tamano = Size
+col-gal-tamano-g = Large
+col-gal-tamano-m = Medium
+col-gal-tamano-p = Small
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-pla-titulo = New row
+col-pla-subtitulo = { $d1 } · choose a template
+col-pla-por-defecto = Default
+col-pla-resumen = { $d1 } and { $d2 }
+col-pla-en-blanco = Blank
+col-pla-en-blanco-desc = No properties filled in
+col-pla-plantillas = Templates
+col-pla-crear = Create row
+col-pla-elegir = Choose template
+col-pla-gestionar = Templates of { $d1 }
+col-pla-nueva = New template
+col-pla-nueva-nombre = New template
+col-pla-editar = Edit template
+col-pla-duplicar = Duplicate
+col-pla-copia-de = { $d1 } (copy)
+col-pla-borrar = Delete template
+col-pla-marcar-defecto = Use as default in “{ $d1 }”
+col-pla-quitar-defecto = Stop using as default
+col-pla-nombre = Template name
+col-pla-editando = You are editing the template “{ $d1 }”
+col-pla-editando-desc = What you put here will appear in every new row created with it
+col-pla-relativos = Relative values
+col-pla-rel-hoy = Today
+col-pla-rel-ahora = Now
+col-pla-rel-yo = Me
+col-pla-rel-esta-pagina = This page
+col-pla-rel-ninguno = None
+col-pla-rel-de = { $d1 }: { $d2 }
+col-pla-terminar = Done
+col-pla-ninguna = This collection has no templates yet. Create one to fill in new rows with one tap.
+col-pla-vista-enlazada = linked view
+col-pla-opciones = Template options
+col-pla-elegida = Selected
+col-plc-titulo = New collection
+col-plc-subtitulo = Start blank or from a template
+col-plc-en-blanco = Blank collection
+col-plc-en-blanco-desc = Only the title property
+col-plc-mias = My templates
+col-plc-con-ejemplos = With example rows
+col-plc-crear = Create collection
+col-plc-guardar-como = Save as template
+col-plc-guardar-titulo = Save the collection as a template
+col-plc-incluir-filas = Include the rows as examples
+col-plc-guardada = Template saved: { $d1 }
+col-plc-borrar = Delete template
+col-plc-resumen = { $d1 } · { $d2 } · { $d3 }
+col-pla-n-propiedades = { $d1 ->
+    [one] { $d1 } property
+   *[other] { $d1 } properties
+}
+col-pla-n-secciones = { $d1 ->
+    [one] { $d1 } section
+   *[other] { $d1 } sections
+}
+col-plc-n-vistas = { $d1 ->
+    [one] { $d1 } view
+   *[other] { $d1 } views
+}
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-fin-de = End: { $d1 }
+col-crono-fin-rango = range of { $d1 }
+col-crono-depende-de = Depends on: { $d1 }
+col-crono-ninguna = none
+
+## Colecciones (Android: strings_col_fila.xml)
+col-fila-historial = History
+col-com-del-bloque = Block comments
+col-com-enviar = Send
+col-com-escribir = Write a comment
+col-com-reabrir = Reopen
+col-com-resolver = Resolve
+col-com-responder = Reply
+col-com-vacio = This block has no comments.
+col-hist-ayer = Yesterday
+col-hist-hoy = Today
+col-hist-bloque-borrado = Block deleted
+col-hist-bloque-cambiado = Block changed
+col-hist-bloque-nuevo = Block added
+col-hist-borrada = Row deleted
+col-hist-creada = Row created
+col-hist-restaurada = Row restored
+col-hist-choque = sync conflict
+col-hist-este-aparato = this device
+col-hist-recuperar = Restore this value
+col-hist-vacio = No changes recorded on this device yet.
+col-hist-valor = { $d1 }: { $d2 } → { $d3 }
+col-com-n = { $d1 ->
+    [one] { $d1 } comment
+   *[other] { $d1 } comments
+}
+
+## Colecciones (Android: strings_col_fila.xml)
+col-bloque-comentar = Comment
+
+## Colecciones (Android: strings_col_pt6d.xml)
+col-crono-cambiar-fechas = Change start and end
+col-crono-inicio = Start
+col-crono-fin = End
+col-crono-sin-fin = Milestone (no end)
+col-crono-campo-antes = { $d1 }: one day earlier
+col-crono-campo-despues = { $d1 }: one day later
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-enl-insertar = View of another collection
+col-enl-insertar-desc = A live view of another collection, with its own filter
+col-enl-elegir-coleccion = Choose the collection
+col-enl-elegir-vista = Choose the view of “{ $d1 }”
+col-enl-sin-colecciones = No collections yet. Create one in Desk.
+col-enl-limite = At most 10 linked views per page
+col-enl-no-disponible = Collection unavailable (no access or deleted)
+col-enl-cargando = Loading…
+col-enl-vacia = No rows match the filter
+col-enl-ver-todas = See all · { $d1 }
+col-enl-nueva-fila = New row in { $d1 }
+col-enl-opciones = Linked view options
+col-enl-cambiar-vista = Change view
+col-enl-editar-filtro = Edit filter
+col-enl-altura = Height
+col-enl-quitar = Remove from this page
+col-enl-quitar-desc = The collection is not changed
+col-enl-descripcion = Linked view of { $d1 }, { $d2 }, { $d3 }
+col-enl-proximos = Next 30 days
+col-enl-todas = All
+col-enl-aviso-prestada = This page’s view: changing it does not change the collection
+col-enl-hoy = Today
+col-enl-manana = Tomorrow
+
+## Colecciones (Android: strings_col_plantillas.xml)
+col-plt-grupo-obra = Construction (architecture & engineering)
+col-plt-grupo-estudios = Studies
+col-plt-p-id = ID
+col-plt-p-estado = Status
+col-plt-p-responsable = Owner
+col-plt-p-obra = Project
+col-plt-v-todos = All
+col-plt-v-por-estado = By status
+col-plt-v-calendario = Calendar
+col-plt-o-pendiente = Pending
+col-plt-o-en-curso = In progress
+col-plt-planos-nombre = Drawing register
+col-plt-planos-desc = Drawings by discipline, revision and issue status
+col-plt-planos-p-titulo = Number and title
+col-plt-planos-p-disciplina = Discipline
+col-plt-planos-p-revision = Revision
+col-plt-planos-p-entrega = Due
+col-plt-planos-p-archivo = File
+col-plt-planos-o-borrador = Draft
+col-plt-planos-o-revision = In review
+col-plt-planos-o-emitido = Issued
+col-plt-planos-o-anulado = Void
+col-plt-planos-o-arquitectura = Architecture
+col-plt-planos-o-estructura = Structure
+col-plt-planos-o-instalaciones = MEP
+col-plt-planos-t-nuevo = New drawing
+col-plt-planos-s-cambios = Changes in this revision
+col-plt-planos-s-observaciones = Notes
+col-plt-planos-e1 = A-101 Ground floor plan
+col-plt-planos-e2 = A-201 Elevations
+col-plt-planos-e3 = E-102 First floor slab
+col-plt-planos-e4 = I-301 Drainage
+col-plt-rfi-nombre = Requests for information (RFI)
+col-plt-rfi-desc = Questions to the designer or site manager, with deadline and answer
+col-plt-rfi-p-pregunta = Question
+col-plt-rfi-p-dirigida = Addressed to
+col-plt-rfi-p-plazo = Deadline
+col-plt-rfi-p-respuesta = Answer
+col-plt-rfi-o-abierta = Open
+col-plt-rfi-o-respondida = Answered
+col-plt-rfi-o-cerrada = Closed
+col-plt-rfi-v-abiertas = Open
+col-plt-rfi-t-nueva = Request for information
+col-plt-rfi-s-pregunta = Question
+col-plt-rfi-s-respuesta = Answer
+col-plt-rfi-s-documentos = Documents
+col-plt-rfi-e1 = Foundation level at grid line 4?
+col-plt-rfi-e2 = Roof waterproofing type
+col-plt-rfi-e3 = MEP penetration through beam V-12
+col-plt-rfi-e4 = North façade finish
+col-plt-rfi-r2 = Bitumen membrane with gravel ballast
+col-plt-rfi-r4 = Light grey composite panel, as approved sample
+col-plt-inc-nombre = Site issues
+col-plt-inc-desc = Snags with priority, area, owner and photos
+col-plt-inc-p-descripcion = Description
+col-plt-inc-p-prioridad = Priority
+col-plt-inc-p-zona = Area
+col-plt-inc-p-limite = Due date
+col-plt-inc-p-fotos = Photos
+col-plt-inc-o-resuelta = Resolved
+col-plt-inc-o-alta = High
+col-plt-inc-o-media = Medium
+col-plt-inc-o-baja = Low
+col-plt-inc-v-urgentes = Urgent
+col-plt-inc-t-nueva = Issue
+col-plt-inc-s-que = What is wrong
+col-plt-inc-s-fotos = Photos
+col-plt-inc-s-solucion = Fix
+col-plt-inc-e1 = Crack in block wall
+col-plt-inc-e2 = Seal pipe penetrations
+col-plt-inc-e3 = Finish parapet copings
+col-plt-inc-e4 = Paint columns
+col-plt-inc-z1 = Ground floor, grid B
+col-plt-inc-z2 = Plant room
+col-plt-inc-z3 = Roof
+col-plt-inc-z4 = Car park
+col-plt-actas-nombre = Site meeting minutes
+col-plt-actas-desc = Visits and meetings with date, attendees and decisions
+col-plt-actas-p-titulo = Title
+col-plt-actas-p-fecha = Date
+col-plt-actas-p-tipo = Type
+col-plt-actas-p-asistentes = Attendees
+col-plt-actas-p-acuerdos = Decisions
+col-plt-actas-p-firmada = Signed
+col-plt-actas-o-semanal = Weekly
+col-plt-actas-o-extraordinaria = Special
+col-plt-actas-o-recepcion = Handover
+col-plt-actas-v-recientes = Recent
+col-plt-actas-t-semanal = Weekly visit
+col-plt-actas-t-recepcion = Handover inspection
+col-plt-actas-s-asistentes = Attendees and weather
+col-plt-actas-s-trabajos = Progress of works
+col-plt-actas-s-acuerdos = Decisions
+col-plt-actas-s-estancias = Room-by-room check
+col-plt-actas-s-cocina = Kitchen
+col-plt-actas-s-banos = Bathrooms
+col-plt-actas-s-dormitorios = Bedrooms
+col-plt-actas-e1 = Weekly visit no. 12
+col-plt-actas-e2 = Weekly visit no. 13
+col-plt-actas-e3 = Meeting with the client
+col-plt-actas-e4 = Partial handover of ground floor
+col-plt-actas-a1 = First floor partition setting-out approved
+col-plt-actas-a3 = Window delivery brought forward one week
+col-plt-asig-nombre = Courses
+col-plt-asig-desc = Term, teachers, credits and grades
+col-plt-asig-p-nombre = Course
+col-plt-asig-p-cuatrimestre = Term
+col-plt-asig-p-profesor = Teacher
+col-plt-asig-p-creditos = Credits
+col-plt-asig-p-nota = Grade
+col-plt-asig-p-aula-virtual = Course page
+col-plt-asig-o-primero = First
+col-plt-asig-o-segundo = Second
+col-plt-asig-o-cursando = Taking
+col-plt-asig-o-aprobada = Passed
+col-plt-asig-t-nueva = Course
+col-plt-asig-s-temario = Syllabus
+col-plt-asig-s-evaluacion = Assessment
+col-plt-asig-s-apuntes = Notes
+col-plt-asig-e1 = Calculus I
+col-plt-asig-e2 = Physics II
+col-plt-asig-e3 = Technical drawing
+col-plt-asig-e4 = Art history
+col-plt-trab-nombre = Assignments
+col-plt-trab-desc = What is due, when and how it is going
+col-plt-trab-p-titulo = Assignment
+col-plt-trab-p-entrega = Due
+col-plt-trab-p-en-grupo = Group work
+col-plt-trab-p-enlace = Link
+col-plt-trab-o-por-empezar = Not started
+col-plt-trab-o-entregado = Submitted
+col-plt-trab-t-nuevo = Assignment
+col-plt-trab-s-enunciado = Brief
+col-plt-trab-s-borrador = Draft
+col-plt-trab-s-entregado = Submitted
+col-plt-trab-e1 = Lab report
+col-plt-trab-e2 = Final project model
+col-plt-trab-e3 = Unit 3 exercises
+col-plt-trab-e4 = Essay on the Renaissance
+col-plt-exa-nombre = Exams
+col-plt-exa-desc = Dates, rooms, topics and how your revision is going
+col-plt-exa-p-examen = Exam
+col-plt-exa-p-fecha = Date
+col-plt-exa-p-aula = Room
+col-plt-exa-p-tipo = Type
+col-plt-exa-p-temas = Topics
+col-plt-exa-p-preparacion = Revision
+col-plt-exa-o-parcial = Midterm
+col-plt-exa-o-final = Final
+col-plt-exa-o-recuperacion = Resit
+col-plt-exa-o-sin-empezar = Not started
+col-plt-exa-o-repasando = Revising
+col-plt-exa-o-listo = Ready
+col-plt-exa-v-proximos = Upcoming
+col-plt-exa-t-nuevo = Exam
+col-plt-exa-s-temas = Topics covered
+col-plt-exa-s-dudas = Questions
+col-plt-exa-s-resumen = Summary
+col-plt-exa-e1 = Calculus I midterm
+col-plt-exa-e2 = Physics II final
+col-plt-exa-e3 = Technical drawing: plates
+col-plt-exa-e4 = Art history resit
+col-plt-exa-t1 = Limits, derivatives and integrals
+## Base de datos rapida (Android 0.287.0, Ajustes › Rendimiento)
+almacen-rapida-titulo = Fast database
+almacen-rapida-desc = Your messages are also saved in a faster database. If something goes wrong, you can go back to the previous storage: nothing is lost.
+almacen-rapida-activa = Fast database: active
+almacen-rapida-migrando = Fast database: migrating { $porcentaje } %
+almacen-rapida-espera = Fast database: waiting ({ $motivo })
+almacen-motivo-apagada = turned off
+almacen-motivo-sin-espacio = not enough space
+almacen-motivo-comprobando = checking
+almacen-motivo-reintento = will retry later
+almacen-rapida-volver = Go back to the previous storage
+almacen-rapida-activar = Turn on the fast database
+almacen-rapida-ocupa = Uses { $mb } MB
+almacen-rapida-confirmar-titulo = Go back to the previous storage?
+almacen-rapida-confirmar-texto = The fast database will be deleted and its space freed. Your messages stay in the previous storage: nothing is lost.

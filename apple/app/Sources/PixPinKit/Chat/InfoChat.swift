@@ -1288,7 +1288,7 @@ private struct PreviaDeLaFicha: View {
         } else if m.clase == "NOTA" || m.clase.isEmpty {
             // Una nota (o un enlace): su texto, en una tarjeta.
             ScrollView {
-                Text(m.texto)
+                Text(textoVisible(texto: m.texto))
                     .font(.system(size: 17))
                     .foregroundStyle(Paleta.proyectos.texto)
                     .textSelection(.enabled)

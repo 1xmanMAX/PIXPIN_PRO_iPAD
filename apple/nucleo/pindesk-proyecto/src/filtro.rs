@@ -159,7 +159,9 @@ impl Filtro {
         }
         if let Some(q) = &self.consulta {
             let q = llano(q);
-            if !llano(&m.nombre).contains(&q) && !llano(&m.texto).contains(&q) {
+            // El marcador de una tarea (`🔗xxxx`) no se ve y no se busca.
+            let texto = pindesk_frase::marcador::visible(&m.texto);
+            if !llano(&m.nombre).contains(&q) && !llano(&texto).contains(&q) {
                 return false;
             }
         }

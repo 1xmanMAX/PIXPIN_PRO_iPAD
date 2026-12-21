@@ -21,6 +21,8 @@ pub mod ruleta;
 pub mod subtareas;
 pub mod tiempos;
 
+use pindesk_frase::marcador;
+
 /// La palabra que va en `Mensaje.miniapp` para una lista de tareas.
 pub const TAREAS: &str = "tareas";
 
@@ -170,6 +172,13 @@ pub struct Tarea {
     pub texto: String,
     pub hecha: bool,
     pub nivel: u8,
+    /// **Su marcador de Colecciones** (`Tarea.marca` de Android, 14-dic-2026,
+    /// `pindesk_frase::marcador`): el `🔗xxxx` que lleva su linea cuando en
+    /// el movil se le dio una propiedad propia. **No forma parte de
+    /// [`Tarea::texto`]**: [`leer_tareas`] lo saca y [`escribir_tareas`] lo
+    /// vuelve a poner, asi que ninguna pantalla lo pinta y editar, marcar,
+    /// mover o reordenar la tarea lo conserva; borrarla se lo lleva.
+    pub marca: Option<String>,
 }
 
 impl Tarea {
@@ -179,6 +188,7 @@ impl Tarea {
             texto: texto.into(),
             hecha,
             nivel: 0,
+            marca: None,
         }
     }
 }
@@ -299,10 +309,18 @@ fn tarea_de_linea(linea: &str) -> Option<Tarea> {
         ' ' => false,
         _ => return None,
     };
+    // El marcador de Colecciones no es texto de la tarea: va aparte.
+    let crudo = resto.trim();
+    let marca = marcador::de(crudo).map(str::to_string);
+    let texto = match marca {
+        None => crudo.to_string(),
+        Some(_) => marcador::visible(crudo).into_owned(),
+    };
     Some(Tarea {
-        texto: resto.trim().to_string(),
+        texto,
         hecha,
         nivel: 0,
+        marca,
     })
 }
 
@@ -317,7 +335,11 @@ pub fn escribir_tareas(titulo: &str, tareas: &[Tarea]) -> String {
         .map(|t| {
             let marca = if t.hecha { "x" } else { " " };
             let sangria = "  ".repeat(usize::from(t.nivel.min(MAXIMO_NIVEL)));
-            format!("{sangria}- [{marca}] {}", en_una_linea(&t.texto))
+            let texto = match &t.marca {
+                Some(m) => marcador::con_marca(&t.texto, m),
+                None => t.texto.clone(),
+            };
+            format!("{sangria}- [{marca}] {}", en_una_linea(&texto))
                 .trim_end()
                 .to_string()
         })
@@ -908,6 +930,45 @@ pub(crate) fn documento_de_claves(titulo: &str, pares: &[(String, String)]) -> S
 
 #[cfg(test)]
 mod pruebas {
+    /// Android 0.287.0 (`ElMarcadorDeTareaNoSeVeTest`): el marcador de
+    /// Colecciones sale del texto al leer, vuelve a su sitio al escribir y
+    /// sobrevive a marcar, renombrar y mover.
+    #[test]
+    fn el_marcador_de_tarea_no_se_ve_y_se_conserva() {
+        let doc = "# Compras\n\n- [ ] Cemento ⏫ #obra 🔗k7q2 💬 el gris ➕ 2026-12-01 ⏰ 2026-12-20 10:00\n  - [ ] Pedir precio 🔗sub1\n- [x] Arena 🔗ab12 ➕ 2026-12-02\n- [ ] Grava";
+        let t = leer_tareas(doc);
+        let marcas: Vec<Option<&str>> = t.iter().map(|t| t.marca.as_deref()).collect();
+        assert_eq!(marcas, [Some("k7q2"), Some("sub1"), Some("ab12"), None]);
+        assert_eq!(
+            t[0].texto,
+            "Cemento ⏫ #obra 💬 el gris ➕ 2026-12-01 ⏰ 2026-12-20 10:00"
+        );
+        assert_eq!(t[2].texto, "Arena ➕ 2026-12-02");
+        assert!(t.iter().all(|t| !t.texto.contains('🔗')));
+        assert_eq!(escribir_tareas(&titulo(doc), &t), doc);
+        // Un enlace con 🔗 no es un marcador.
+        let sin = "# Enlaces\n\n- [ ] Ver 🔗https://ejemplo.invalid/abcd";
+        assert_eq!(leer_tareas(sin)[0].marca, None);
+        assert_eq!(escribir_tareas("Enlaces", &leer_tareas(sin)), sin);
+        // Venga donde venga, se saca y se repone detras del texto.
+        assert_eq!(leer_tareas("- [ ] 🔗zz99 Yeso fino")[0].texto, "Yeso fino");
+        assert_eq!(
+            escribir_tareas("", &leer_tareas("- [ ] 🔗zz99 Yeso fino")),
+            "- [ ] Yeso fino 🔗zz99"
+        );
+        // Marcar, renombrar y mover lo conservan; anadir no pone ninguno.
+        assert!(alternar(doc, 3).contains("- [x] Arena 🔗ab12"));
+        assert!(alternar(doc, 0).contains("- [x] Cemento ⏫ #obra 🔗k7q2 💬"));
+        let r = renombrar(doc, 2, "Arena fina");
+        assert!(r.contains("- [x] Arena fina 🔗ab12 ➕ 2026-12-02"), "{r}");
+        let m = mover(doc, 2, 0);
+        assert_eq!(leer_tareas(&m)[0].marca.as_deref(), Some("ab12"));
+        assert_eq!(
+            leer_tareas(&anadir(doc, "Yeso")).last().unwrap().marca,
+            None
+        );
+    }
+
     use super::*;
 
     #[test]

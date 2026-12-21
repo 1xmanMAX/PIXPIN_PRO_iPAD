@@ -579,7 +579,9 @@ impl Nucleo {
     ) -> Result<ResumenSincro, ErrorNucleo> {
         let inicio = Instant::now();
         let flujo = conectar(host, puerto)?;
-        let disco = DiscoPc::nuevo(self.ruta());
+        let disco = DiscoPc::nuevo(self.ruta())
+            // S4: los resumenes de la columna `sha` (pindesk_almacen), como Windows.
+            .con_resumenes(pindesk_almacen::resumenes_para_disco(self.ruta()));
         // Las capturas de este aparato, para la galeria que viaja (antes que
         // la sesion: tienen que vivir mas que ella).
         let capturas = CapturasDelMac::nuevas(self.ruta());
@@ -894,7 +896,9 @@ fn atender_saludo(
         pindesk_sincro::turno::ESPERA_DE_QUIEN_ATIENDE as u64,
     )))?;
     let raiz = nucleo.ruta();
-    let disco = DiscoPc::nuevo(raiz);
+    let disco = DiscoPc::nuevo(raiz)
+        // S4: los resumenes de la columna `sha` (pindesk_almacen), como Windows.
+        .con_resumenes(pindesk_almacen::resumenes_para_disco(raiz));
     let quien: std::cell::RefCell<Option<Aparato>> = std::cell::RefCell::new(None);
     let llegadas: std::cell::RefCell<Vec<ArchivoLlegado>> = std::cell::RefCell::new(Vec::new());
     let yo = disco

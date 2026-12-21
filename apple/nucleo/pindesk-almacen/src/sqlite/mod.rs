@@ -26,6 +26,7 @@
 //! `guardados.jsonl`; aqui hay uno por chat.
 
 pub mod esquema;
+pub mod firma;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
@@ -142,6 +143,47 @@ fn abrir_esquema(ruta: &Path) -> rusqlite::Result<(Connection, bool)> {
     Ok((db, false))
 }
 
+/// **El indice de la busqueda por subcadena, apagado** (lo de fabrica en
+/// Android, `indiceDeBusqueda = false`, a27b52af): nada en `firmas` y el
+/// indice «sin construir», para que al encenderlo se haga entero desde cero.
+/// Primero se marca y luego se vacia, en una transaccion: un corte en medio
+/// nunca deja un indice «listo» sin sus firmas. Aqui no se porta aun el
+/// encendido (firmas al escribir, construccion de fondo y busqueda desde la
+/// base); la busqueda sale siempre del JSONL, como en Android de fabrica.
+fn apagar_indice_de_busqueda(db: &Connection) -> rusqlite::Result<()> {
+    let e: Option<(i64, i64)> = db
+        .query_row(
+            "SELECT hasta, listo FROM indices WHERE nombre = ?1",
+            [firma::NOMBRE],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let hay_firmas: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM firmas)", [], |r| r.get(0))?;
+    let hace_falta = match e {
+        None => true,
+        Some((hasta, listo)) => hay_firmas || listo != 0 || hasta != 0,
+    };
+    if !hace_falta {
+        return Ok(());
+    }
+    let tx = db.unchecked_transaction()?;
+    if e.is_none() {
+        tx.execute(
+            "INSERT INTO indices(nombre, version, entorno, hasta, listo) VALUES(?1, ?2, '', 0, 0)",
+            params![firma::NOMBRE, firma::VERSION],
+        )?;
+    } else {
+        tx.execute(
+            "UPDATE indices SET hasta=0, listo=0 WHERE nombre=?1",
+            [firma::NOMBRE],
+        )?;
+    }
+    if hay_firmas {
+        tx.execute_batch("DELETE FROM firmas")?;
+    }
+    tx.commit()
+}
+
 fn es_danada(e: &rusqlite::Error) -> bool {
     matches!(
         e.sqlite_error_code(),
@@ -178,6 +220,7 @@ impl AlmacenSqlite {
             }
             Err(e) => return Err(e.into()),
         };
+        apagar_indice_de_busqueda(&lector)?;
         let escritor = Connection::open(ruta)?;
         configurar(&escritor)?;
         let estado = Arc::new(Estado::default());
@@ -392,6 +435,31 @@ impl AlmacenSqlite {
         Ok(l)
     }
 
+    /// S4: codigo unico → (huella de la linea guardada, resumen SHA) de la
+    /// columna `sha`; de un codigo repetido, el primero (como `apuntes`).
+    pub fn resumenes_con_huella(&self, chat: &str) -> R<HashMap<String, (u64, String)>> {
+        self.vaciar()?;
+        let db = bloquear(&self.lector);
+        let mut st = db.prepare_cached(
+            "SELECT uid, json, sha FROM mensajes WHERE chat = ?1 AND borrado = 0 AND sha IS NOT NULL ORDER BY orden, id",
+        )?;
+        let mut salida = HashMap::new();
+        let filas = st.query_map([chat], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        for f in filas {
+            let (uid, json, sha) = f?;
+            salida
+                .entry(uid)
+                .or_insert_with(|| (pindesk_proyecto::vista::huella_de_linea(&json), sha));
+        }
+        Ok(salida)
+    }
+
     /// Codigo unico → resumen SHA, en el orden del almacen (con repetidos),
     /// de la columna `sha`.
     pub fn resumenes_en_orden(&self, chat: &str) -> R<Vec<(String, String)>> {
@@ -424,6 +492,11 @@ impl AlmacenSqlite {
         let _ = self.mandar(Trabajo::Parar);
         if let Some(h) = bloquear(&self.hilo).take() {
             let _ = h.join();
+        }
+        // Suelta tambien el archivo (en Windows no se puede borrar abierto):
+        // lo que aun lea de aqui ya no ve la base, y nadie la sirve.
+        if let Ok(vacia) = Connection::open_in_memory() {
+            *bloquear(&self.lector) = vacia;
         }
     }
 

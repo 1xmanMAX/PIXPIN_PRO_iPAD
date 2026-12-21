@@ -90,6 +90,8 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             }
         }
         .font(.body)
+        // En los lectores, la barra va del tono de sus hojas.
+        .modifier(NocheDelVisor(activo: noche.activo && archivo != nil))
     }
 
     private var hayBotones: Bool { Botones.self != EmptyView.self }

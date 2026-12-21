@@ -782,7 +782,7 @@ struct VisorHtmlIPad: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            Color(uiColor: noche.activo ? .black : .systemBackground).ignoresSafeArea()
             WebHtmlIPad(controlador: c, noche: noche.activo)
                 .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                 .ignoresSafeArea(edges: .bottom)

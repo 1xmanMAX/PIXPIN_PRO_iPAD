@@ -1210,7 +1210,9 @@ public struct Visor3DIPad: View {
                 ImagenAlAnotar(modelo: m) { visor.vista?.tinta.meterImagen($0) }
             }
             BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo,
-                           alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() }) { botones }
+                           alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
+                           nocheEnMas: clase != .compact,
+                           masOpciones: masDeLaBarra) { botones }
                 .opacity(barrasVisibles ? 1 : 0)
                 .allowsHitTesting(barrasVisibles)
                 .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
@@ -1249,7 +1251,6 @@ public struct Visor3DIPad: View {
                 botonesCompactos
             } else {
                 botonesDeVista
-                menuMas
             }
         }
         .disabled(visor.datos == nil)
@@ -1270,7 +1271,7 @@ public struct Visor3DIPad: View {
     /// **En el iPhone, la pastilla de Android** (`Visor3DActivity`): el tema,
     /// aristas, planta, caja de seccion y exportar; lo que el iPhone tiene
     /// de mas (ver entero, vistas guardadas, aislar, imprimir) en «⋯».
-    /// Marcador, anotar, marcos, piezas y medir van en el riel.
+    /// Marcador, anotar y marcos van en el riel.
     @ViewBuilder private var botonesCompactos: some View {
         BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
             .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
@@ -1282,6 +1283,14 @@ public struct Visor3DIPad: View {
         Button { visor.planta() } label: { Image(systemName: "map") }
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Vista en planta")
+        if !visor.niveles.isEmpty || !visor.categorias.isEmpty {
+            Button { visor.verPanel.toggle() } label: { Image(systemName: "square.3.layers.3d") }
+                .foregroundStyle(visor.verPanel ? Paleta.v2.acento : Color.primary)
+                .accessibilityLabel("Niveles y categorías")
+        }
+        Button { visor.midiendo.toggle() } label: { Image(systemName: "ruler") }
+            .foregroundStyle(visor.midiendo ? Color.orange : Color.primary)
+            .accessibilityLabel(visor.midiendo ? "Dejar de medir" : "Medir")
         // Las tijeras: sin corte → con caja → solo el corte; mantener quita
         // el corte.
         Button { visor.tijeras() } label: {
@@ -1301,7 +1310,11 @@ public struct Visor3DIPad: View {
         } label: { Image(systemName: "square.and.arrow.up") }
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Exportar")
-        Menu {
+    }
+
+    /// Lo de vez en cuando en el iPhone, en el unico «⋯» de la barra.
+    @ViewBuilder private var masCompacto: some View {
+        Group {
             Section {
                 Button { visor.encuadrar() } label: { Label("Ver el modelo entero", systemImage: "viewfinder") }
                 if visor.elegido != nil || visor.filtro.aislado != nil {
@@ -1322,9 +1335,8 @@ public struct Visor3DIPad: View {
                     Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve…" : "Imprimir los marcos…", systemImage: "printer")
                 }
             }
-        } label: { Image(systemName: "ellipsis.circle") }
-            .foregroundStyle(Color.primary)
-            .accessibilityLabel("Más")
+        }
+        .disabled(visor.datos == nil)
     }
 
     /// Si se ven las barras: en el iPad siempre; en el iPhone, salvo tras
@@ -1356,7 +1368,7 @@ public struct Visor3DIPad: View {
     }
 
     /// **El riel de la derecha** (Android: `RielDelVisor`): los tres de
-    /// siempre y, en el iPhone, piezas y medir.
+    /// siempre.
     private var riel: some View {
         RielCompacto(visible: barrasVisibles) {
             TresDelRiel(
@@ -1381,14 +1393,8 @@ public struct Visor3DIPad: View {
                         }
                     }
                 })
-            // Lo propio del 3D, en el iPhone (en el iPad va en la barra).
+            // Los marcadores puestos (en el iPad van abajo).
             if visor.modeloAnotar == nil, clase == .compact {
-                RayaRielCompacto()
-                if !visor.niveles.isEmpty || !visor.categorias.isEmpty {
-                    BotonRielIPad(simbolo: "square.3.layers.3d", ayuda: "Niveles y categorías",
-                                  encendido: visor.verPanel) { visor.verPanel.toggle() }
-                }
-                BotonRielIPad(simbolo: "ruler", ayuda: "Medir", encendido: visor.midiendo) { visor.midiendo.toggle() }
                 MarcasDeVistaRiel(marcadores: visor.marcadores, del3d: true,
                                   ir: { i in visor.irAMarcador(i) },
                                   quitar: { i in
@@ -1433,14 +1439,12 @@ public struct Visor3DIPad: View {
         }
     }
 
-    /// Exportar e imprimir.
-    private var menuMas: some View {
-        Menu {
-            opcionesMas
-        } label: { Image(systemName: "ellipsis.circle") }
+    /// Lo del visor en el «⋯» de la barra (uno solo).
+    private var masDeLaBarra: AnyView {
+        clase == .compact ? AnyView(masCompacto) : AnyView(Group { opcionesMas }.disabled(visor.datos == nil))
     }
 
-    /// Lo de dentro del menu (tambien en el «⋯» del iPhone).
+    /// Exportar e imprimir, en el iPad.
     @ViewBuilder private var opcionesMas: some View {
             Button { visor.imprimirMarcos3D() } label: {
                 Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve…" : "Imprimir los marcos…", systemImage: "printer")

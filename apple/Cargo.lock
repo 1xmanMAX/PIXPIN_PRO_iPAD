@@ -1283,6 +1283,7 @@ name = "pindesk-almacen"
 version = "0.1.0"
 dependencies = [
  "pindesk-bases",
+ "pindesk-frase",
  "pindesk-proyecto",
  "pindesk-sincro",
  "pindesk-sistema",
@@ -1291,6 +1292,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "unicode-normalization",
+ "unicode-properties",
 ]
 
 [[package]]

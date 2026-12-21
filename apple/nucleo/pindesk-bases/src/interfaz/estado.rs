@@ -342,7 +342,11 @@ impl EstadoDeBase {
             return false;
         };
         self.hecho = None;
-        let r = self.repo.borrow_mut().aplicar(&op);
+        // En el historial, como deshecho (no como un cambio a mano).
+        let r = self
+            .repo
+            .borrow_mut()
+            .aplicar_como(&op, crate::historial::DESHACER);
         match r {
             Err(e) => {
                 self.error = Some(e);
@@ -359,6 +363,11 @@ impl EstadoDeBase {
                 true
             }
         }
+    }
+
+    /// El historial de `fila` (§11.2), del mas viejo al mas nuevo.
+    pub fn historial_de(&self, fila: &IdFila) -> Vec<crate::historial::EntradaDeHistorial> {
+        self.repo.borrow().historial_de_fila(&self.id, fila)
     }
 
     pub fn nuevo_id(&mut self) -> String {

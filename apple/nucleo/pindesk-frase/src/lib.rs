@@ -35,6 +35,8 @@ pub mod horario_dicho;
 /// Encontrar en un documento lo que se nombra, sin verlo (el agente).
 pub mod localizar;
 pub mod mapa;
+/// El marcador `🔗xxxx` de una tarea, que nunca se ve (Android `MarcadorDeTarea`).
+pub mod marcador;
 pub mod otros_documentos;
 /// Los bloques, titulos y secciones de un documento (solo un trozo, el agente).
 pub mod secciones;

@@ -315,7 +315,7 @@ impl Indice {
     /// lo usa: para ella siguen siendo chats.
     pub fn visibles(&self) -> Vec<&Ficha> {
         let mut v = self.ordenadas();
-        v.retain(|f| !es_chat_de_coleccion(&f.id));
+        v.retain(|f| !es_chat_reservado(&f.id));
         v
     }
 
@@ -1571,6 +1571,19 @@ pub fn recuperar(raiz: &Path, en: &EnPapelera, ahora: i64) -> std::io::Result<Fi
     }
     let _ = std::fs::remove_file(papelera(raiz).join(format!("{nombre}.json")));
     Ok(ficha)
+}
+
+/// El chat reservado donde viajan las **plantillas propias de coleccion**
+/// (PT8, `PlantillasPropias.CHAT` de Android): un mensaje MINIAPP
+/// «plantilla» por cada una. Mismo id en todos los aparatos; no se ve.
+pub const CHAT_DE_PLANTILLAS: &str = "mesaplantillas";
+/// Su nombre en el indice (no se ensena: es solo para quien abra el JSON).
+pub const NOMBRE_DEL_CHAT_DE_PLANTILLAS: &str = "Mesa · plantillas";
+
+/// Si `chat` no se ensena como chat: el de una coleccion o el de las
+/// plantillas.
+pub fn es_chat_reservado(chat: &str) -> bool {
+    es_chat_de_coleccion(chat) || chat == CHAT_DE_PLANTILLAS
 }
 
 /// Si `chat` es el chat propio de una coleccion: `col` y los 10 signos de su

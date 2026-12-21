@@ -13,8 +13,10 @@ pindesk-proyecto = { path = "../pindesk-proyecto" }
 pindesk-sincro = { path = "../pindesk-sincro" }
 pindesk-sistema = { path = "../pindesk-sistema" }
 pindesk-bases = { path = "../pindesk-bases" }
+pindesk-frase = { path = "../pindesk-frase" }
 rusqlite = { workspace = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
 unicode-normalization = "0.1.25"
+unicode-properties = { version = "0.1.4", default-features = false, features = ["general-category"] }

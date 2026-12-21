@@ -1996,7 +1996,8 @@ private struct CuerpoReflujoIPad: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
+            Color(uiColor: noche.activo ? UIColor(cgColor: TonoHojas.papelOscuro.cg) : .systemBackground)
+                .ignoresSafeArea()
             VistaDesplazarReflujo(c: c).ignoresSafeArea(edges: .bottom)
                 // La barrita de marcar, encima de lo elegido (en el iPad).
                 .overlay(alignment: .topLeading) {

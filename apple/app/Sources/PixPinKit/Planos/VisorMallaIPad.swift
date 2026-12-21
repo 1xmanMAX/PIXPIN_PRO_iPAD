@@ -136,7 +136,7 @@ public struct VisorMallaIPad: View {
             }
             // Los botones de la pastilla del 3D de Android: tema, aristas,
             // planta y exportar (aqui no hay caja de seccion ni piezas).
-            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo) {
+            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo, nocheEnMas: false) {
                 Group {
                 BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
                     .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
