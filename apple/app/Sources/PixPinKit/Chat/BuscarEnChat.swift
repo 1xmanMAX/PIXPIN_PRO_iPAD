@@ -249,7 +249,7 @@ struct BarraBuscarEnChat: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Paleta.chat.cabecera)
+        .background(Paleta.chat.cabecera, ignoresSafeAreaEdges: [])
     }
 
     private func boton(_ simbolo: String, _ ayuda: String, _ hacer: @escaping () -> Void) -> some View {

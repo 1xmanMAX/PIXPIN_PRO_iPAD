@@ -194,7 +194,6 @@ public struct VistaChat: View {
             cabecera
             if ficha?.esAsistente == true {
                 CabeceraDelAsistente(almacen: almacen, chat: chat)
-                    .background(Paleta.chat.cabecera)
             }
             if buscador.abierto {
                 BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto)

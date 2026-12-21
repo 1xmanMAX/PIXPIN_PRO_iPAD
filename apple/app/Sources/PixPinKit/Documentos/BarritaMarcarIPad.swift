@@ -28,7 +28,7 @@ import UIKit
 
 enum CuentasMarcar {
     /// Las marcas, en el orden de la barrita (`Marca::nombre`).
-    static let marcas = ["resaltar", "ondulada", "subrayar", "tachar", "tapar"]
+    static let marcas = ["resaltar", "ondulada", "subrayar", "tachar", "tapar", "rodear"]
 
     /// La caja del nucleo de un rectangulo (Y hacia abajo).
     static func caja(_ r: CGRect) -> CajaDeMarca {
@@ -56,8 +56,8 @@ enum CuentasMarcar {
         return dentro
     }
 
-    /// **La barrita en el iPhone**: dos filas, copiar y los cinco colores
-    /// arriba; las cinco marcas y quitar abajo (el mismo orden del pin).
+    /// **La barrita en el iPhone**: dos filas, los cinco colores y copiar
+    /// arriba; las marcas y quitar abajo (el mismo orden del pin).
     static func filasCompactas(_ botones: [BotonDeMarcar]) -> [[BotonDeMarcar]] {
         let arriba = botones.filter { $0.que == "copiar" || $0.que == "color" }
         let abajo = botones.filter { $0.que != "copiar" && $0.que != "color" }

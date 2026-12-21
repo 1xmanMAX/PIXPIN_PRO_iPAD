@@ -31,7 +31,6 @@ struct CabeceraDelAsistente: View {
         // 23-oct: «el asistente no tiene un boton de nuevo chat»), y a su
         // izquierda la pastilla del modelo. Sin sitio, solo el «+».
         HStack(spacing: 8) {
-            Spacer(minLength: 0)
             Menu {
                 ForEach(Self.motores, id: \.id) { m in
                     Button {
@@ -68,7 +67,12 @@ struct CabeceraDelAsistente: View {
         } message: {
             Text("Se borran todos los mensajes del chat «Asistente» (los adjuntos con ellos). ¿Seguir?")
         }
-        .padding(.horizontal, 12).padding(.vertical, 5)
+        // Una isla a la derecha, como los botones de arriba: una franja entera
+        // cruzaba la pantalla y en el iPad asomaba por detras de la lista.
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Paleta.chat.cabecera, in: Capsule())
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, 12).padding(.vertical, 4)
         .task {
             // Vacio (o el `local` de antes): la nube que tenga clave, como al
             // contestar (`iaQueMotor`).

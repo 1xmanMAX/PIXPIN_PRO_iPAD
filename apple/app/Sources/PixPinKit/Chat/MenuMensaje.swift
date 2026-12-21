@@ -978,7 +978,7 @@ struct BarraDeFijado: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Paleta.chat.cabecera)
+        .background(Paleta.chat.cabecera, ignoresSafeAreaEdges: [])
     }
 }
 
