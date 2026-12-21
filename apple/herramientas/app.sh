@@ -5,6 +5,8 @@
 #     herramientas/app.sh pruebas     # las pruebas en el simulador de un iPad
 #     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad, y de cada
 #                                     # formato abierto en el iPhone -> dist/capturas
+#     herramientas/app.sh arranque    # la version final (Release) se abre en el simulador
+#                                     # sin nada de la carpeta de compilar, como en un iPhone
 #     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PinDesk-sin-firmar.ipa
 #
 # Antes: `herramientas/xcframework.sh` (el nucleo de Rust) y `xcodegen generate`
@@ -47,6 +49,33 @@ correr() {
         return 1
     fi
     grep -E "Executed|\*\* (BUILD|TEST)" "$registro" | tail -5 || true
+}
+
+# **La app lleva dentro todo lo que carga**: cada biblioteca `@rpath` de la
+# app, sus extensiones y sus frameworks tiene que estar en `Frameworks/`. Si
+# falta una, iOS cierra la app nada mas abrirla (paso con `PixPinCore`).
+# $1: la app; $2: los productos de donde salio (de ahi se copia si Xcode no
+# la metio).
+completa() {
+    local app="$1" productos="$2" falta=0 binario marco origen
+    if [[ ! -d "$app/Frameworks/PixPinCore.framework" ]]; then
+        origen="$(find "$productos" -maxdepth 2 -type d -name PixPinCore.framework -not -path "$app/*" | head -1)"
+        [[ -n "$origen" ]] || { echo "No encuentro PixPinCore.framework en $productos" >&2; return 1; }
+        echo "==> Xcode no metio PixPinCore.framework: se copia de $origen"
+        mkdir -p "$app/Frameworks"
+        cp -R "$origen" "$app/Frameworks/"
+    fi
+    while IFS= read -r binario; do
+        file -b "$binario" | grep -q "Mach-O" || continue
+        while IFS= read -r marco; do
+            if [[ ! -e "$app/Frameworks/${marco#@rpath/}" && ! -e "$app/${marco#@rpath/}" ]]; then
+                echo "FALTA DENTRO DE LA APP: $marco (lo carga ${binario#"$app/"})" >&2
+                falta=1
+            fi
+        done < <(otool -L "$binario" | awk '/^[[:space:]]*@rpath/ && !/weak/ {print $1}')
+    done < <(find "$app" -type f -perm -u+x)
+    [[ "$falta" == 0 ]] || return 1
+    echo "==> La app lleva dentro todo lo que carga:"; ls "$app/Frameworks"
 }
 
 # Que Xcode siga compilando los demas ficheros tras un error.
@@ -140,12 +169,58 @@ ipa)
     correr "$DIST/ipa.log" build "${comun[@]}" -configuration Release -sdk iphoneos \
         -destination "generic/platform=iOS"
     app="$DERIVADOS/Build/Products/Release-iphoneos/PixPin.app"
+    completa "$app" "$DERIVADOS/Build/Products/Release-iphoneos"
     tmp="$(mktemp -d)"
     mkdir -p "$tmp/Payload"
     cp -R "$app" "$tmp/Payload/"
     (cd "$tmp" && rm -f "$DIST/PinDesk-sin-firmar.ipa" && zip -qry "$DIST/PinDesk-sin-firmar.ipa" Payload)
     rm -rf "$tmp"
     echo "==> $DIST/PinDesk-sin-firmar.ipa"
+    ;;
+arranque)
+    # La misma version que se instala (Release, optimizada), abierta en un
+    # iPhone del simulador recien puesta. La carpeta de compilar se aparta
+    # antes: si a la app le falta algo dentro, se cierra aqui tambien.
+    correr "$DIST/arranque.log" build "${comun[@]}" -configuration Release -sdk iphonesimulator \
+        -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+    productos="$DERIVADOS/Build/Products/Release-iphonesimulator"
+    completa "$productos/PixPin.app" "$productos"
+    aparte="$(mktemp -d)"
+    cp -R "$productos/PixPin.app" "$aparte/"
+    mv "$productos" "$aparte/productos"
+    udid="$(simulador iPhone)"
+    xcrun simctl boot "$udid" 2>/dev/null || true
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+    xcrun simctl uninstall "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+    xcrun simctl install "$udid" "$aparte/PixPin.app"
+    mal=0
+    # Recien instalada (crea sus datos) y otra vez con ellos ya hechos.
+    for vez in primera segunda; do
+        pid="$(xcrun simctl launch "$udid" io.github.1xmanmax.pixpin | awk '{print $NF}')" || pid=""
+        sleep 25
+        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+            echo "==> La $vez vez sigue abierta (proceso $pid)"
+        else
+            echo "SE CERRO SOLA al abrirla la $vez vez" >&2
+            mal=1
+        fi
+        mkdir -p "$DIST/capturas"
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/arranque-$vez.png" >/dev/null 2>&1 || true
+        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+        sleep 2
+    done
+    if [[ "$mal" == 1 ]]; then
+        # El informe del fallo, para saber donde.
+        sleep 10
+        for i in $(find ~/Library/Logs/DiagnosticReports -name "PixPin*.ips" -mmin -10 | head -2); do
+            echo "==> $i"; head -c 12000 "$i"; echo
+        done
+    fi
+    xcrun simctl uninstall "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+    xcrun simctl shutdown "$udid" || true
+    mv "$aparte/productos" "$productos"
+    rm -rf "$aparte"
+    exit "$mal"
     ;;
 *)
     echo "uso: $0 simulador|pruebas|ipa" >&2

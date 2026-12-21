@@ -109,10 +109,26 @@ jobs:
         run: |
           brew install xcodegen
           cd xcode && xcodegen generate
+      # Lo primero, lo que se instala en el iPhone: sale antes que las pruebas.
+      - name: Compilar para el iPad (sin firmar) y montar el .ipa
+        run: herramientas/app.sh ipa
+      - name: Subir el .ipa sin firmar
+        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinDesk-sin-firmar${{ env.SUFIJO_EDICION }}
+          path: apple/dist/PinDesk-sin-firmar.ipa
+          if-no-files-found: error
+          retention-days: 30
+      - name: La version final se abre en un iPhone (simulador) y no se cierra
+        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
+        run: herramientas/app.sh arranque
       - name: Compilar para el simulador del iPad
         id: simulador
+        if: ${{ !cancelled() && hashFiles('apple/PixPinCore/PixPinCoreFFI.xcframework/Info.plist') != '' }}
         run: herramientas/app.sh simulador
       - name: Pruebas en el simulador del iPad
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
         run: herramientas/app.sh pruebas
       - name: Capturas de cada seccion en iPhone y iPad (simulador)
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
@@ -125,10 +141,6 @@ jobs:
           name: PinDesk-capturas${{ env.SUFIJO_EDICION }}
           path: apple/dist/capturas
           retention-days: 30
-      - name: Compilar para el iPad (sin firmar) y montar el .ipa
-        # Aunque falle alguna prueba: asi se ve si la app del iPad compila.
-        if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
-        run: herramientas/app.sh ipa
       - name: Subir la app del simulador
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
         uses: actions/upload-artifact@v4
@@ -175,13 +187,5 @@ jobs:
           name: PinDesk-proyecto-Xcode${{ env.SUFIJO_EDICION }}
           path: apple/dist/PinDesk-proyecto-Xcode.zip
           compression-level: 0
-          if-no-files-found: error
-          retention-days: 30
-      - name: Subir el .ipa sin firmar
-        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: PinDesk-sin-firmar${{ env.SUFIJO_EDICION }}
-          path: apple/dist/PinDesk-sin-firmar.ipa
           if-no-files-found: error
           retention-days: 30
