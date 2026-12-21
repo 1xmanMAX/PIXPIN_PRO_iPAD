@@ -118,7 +118,37 @@ public struct Cabecera<Botones: View>: View {
         }
     }
 
+    /// **En el iPad**, segun lo que quepa en la columna: todo en una fila; el
+    /// buscador en su fila debajo; o los botones en la suya, que corre de
+    /// lado. Nunca se aprietan los rotulos («K», «H», «…»).
     private var entera: some View {
+        ViewThatFits(in: .horizontal) {
+            enUnaFila
+            buscadorDebajo
+            botonesDebajo
+        }
+        .frame(maxWidth: .infinity)
+        .background(Paleta.v2.fondo)
+        .overlay(alignment: .bottom) {
+            Paleta.v2.linea.frame(height: 1)
+        }
+    }
+
+    private var titulosConVolver: some View {
+        HStack(spacing: 0) {
+            botonVolver(margen: 16)
+            titulos
+                .padding(.leading, volver == nil ? 20 : 12)
+        }
+    }
+
+    private var losBotones: some View {
+        HStack(spacing: 10) {
+            botones
+        }
+    }
+
+    private var enUnaFila: some View {
         HStack(spacing: 0) {
             botonVolver(margen: 16)
             titulos
@@ -126,21 +156,55 @@ public struct Cabecera<Botones: View>: View {
                 .padding(.leading, volver == nil ? 20 : 12)
             if let buscador {
                 CajaBuscador(buscador: buscador)
-                    .frame(minWidth: 120, maxWidth: 520)
+                    .frame(minWidth: 200, idealWidth: 200, maxWidth: 520)
                     .padding(.leading, 12)
                     .layoutPriority(-1)
             }
             Spacer(minLength: 12)
-            HStack(spacing: 10) {
-                botones
-            }
-            .padding(.trailing, 16)
+            losBotones
+                .padding(.trailing, 16)
         }
         .frame(height: Self.alto)
-        .frame(maxWidth: .infinity)
-        .background(Paleta.v2.fondo)
-        .overlay(alignment: .bottom) {
-            Paleta.v2.linea.frame(height: 1)
+    }
+
+    private var buscadorDebajo: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                titulosConVolver
+                Spacer(minLength: 12)
+                losBotones
+                    .padding(.trailing, 16)
+            }
+            .frame(height: Self.alto)
+            if let buscador {
+                CajaBuscador(buscador: buscador)
+                    .frame(minWidth: 200, idealWidth: 200, maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+        }
+    }
+
+    private var botonesDebajo: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                titulosConVolver
+                if let buscador {
+                    CajaBuscador(buscador: buscador)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.trailing, 16)
+            .frame(height: Self.alto)
+            ScrollView(.horizontal) {
+                losBotones
+                    .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: 40)
+            .padding(.bottom, 10)
         }
     }
 }

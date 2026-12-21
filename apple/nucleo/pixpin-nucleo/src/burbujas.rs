@@ -558,6 +558,30 @@ impl Nucleo {
     /// tiene, pasa a el lo dibujado aqui antes (`.pixpin2d`) y apunta la
     /// `referencia`. Devuelve el id del lienzo, para abrirlo. Bloqueante.
     pub fn asegurar_lienzo_de_foto(&self, chat: String, id: String) -> Result<String, ErrorNucleo> {
+        self.lienzo_de_foto(chat, id, None)
+    }
+
+    /// Lo mismo, con lo que mide la foto leido por el sistema (ImageIO): un
+    /// GIF, un TIFF o un HEIC no los mide Rust, y sin medida cada apertura
+    /// creaba otro lienzo. Las medidas solo se usan si Rust no puede.
+    pub fn asegurar_lienzo_de_foto_medida(
+        &self,
+        chat: String,
+        id: String,
+        ancho: u32,
+        alto: u32,
+    ) -> Result<String, ErrorNucleo> {
+        self.lienzo_de_foto(chat, id, (ancho > 0 && alto > 0).then_some((ancho, alto)))
+    }
+}
+
+impl Nucleo {
+    fn lienzo_de_foto(
+        &self,
+        chat: String,
+        id: String,
+        del_sistema: Option<(u32, u32)>,
+    ) -> Result<String, ErrorNucleo> {
         validar_chat(&chat)?;
         let raiz = self.ruta();
         let m = mensaje_del_chat(raiz, &chat, &id)?.ok_or(ErrorNucleo::NoExiste {
@@ -572,8 +596,10 @@ impl Nucleo {
             .ok_or(ErrorNucleo::NoExiste {
                 que: format!("la foto de {id}"),
             })?;
-        let medidas = pindesk_codec::imagen::medidas(&foto).map_err(|e| ErrorNucleo::Argumento {
-            detalle: e.to_string(),
+        let medidas = pindesk_codec::imagen::medidas(&foto).or_else(|e| {
+            del_sistema.ok_or(ErrorNucleo::Argumento {
+                detalle: e.to_string(),
+            })
         })?;
         let hecho = pindesk_proyecto::lienzo_de_la_foto::asegurar(
             raiz,

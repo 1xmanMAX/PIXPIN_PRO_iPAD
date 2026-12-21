@@ -11053,6 +11053,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func asegurarLienzoDeFoto(chat: String, id: String) throws  -> String
     
     /**
+     * Lo mismo, con lo que mide la foto leido por el sistema (ImageIO): un
+     * GIF, un TIFF o un HEIC no los mide Rust, y sin medida cada apertura
+     * creaba otro lienzo. Las medidas solo se usan si Rust no puede.
+     */
+    func asegurarLienzoDeFotoMedida(chat: String, id: String, ancho: UInt32, alto: UInt32) throws  -> String
+    
+    /**
      * **Abrir una hoja-pagina para dibujar**: su dibujo, estrenandolo si
      * no tiene (`asegurar_dibujo`), y apuntado en la `referencia` de su
      * mensaje (la proxima vez se abre ese). `None` si no se puede (sin
@@ -14782,6 +14789,24 @@ open func asegurarLienzoDeFoto(chat: String, id: String)throws  -> String  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chat),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lo mismo, con lo que mide la foto leido por el sistema (ImageIO): un
+     * GIF, un TIFF o un HEIC no los mide Rust, y sin medida cada apertura
+     * creaba otro lienzo. Las medidas solo se usan si Rust no puede.
+     */
+open func asegurarLienzoDeFotoMedida(chat: String, id: String, ancho: UInt32, alto: UInt32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_asegurar_lienzo_de_foto_medida(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(id),
+        FfiConverterUInt32.lower(ancho),
+        FfiConverterUInt32.lower(alto),uniffiCallStatus
     )
 })
 }
@@ -88632,6 +88657,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_asegurar_lienzo_de_foto() != 21969) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_asegurar_lienzo_de_foto_medida() != 34121) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_estrenar_dibujo_de_pagina() != 24354) {

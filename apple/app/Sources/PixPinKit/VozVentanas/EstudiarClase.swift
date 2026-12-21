@@ -512,7 +512,8 @@ final class ModeloEstudiar: ObservableObject {
         if sonando { alternar() }
         _ = Task<Void, Never> {
             let lienzo = await Task.detached(priority: .userInitiated) {
-                try? nucleo.asegurarLienzoDeFoto(chat: chat, id: id)
+                CargaLienzoIPad.asegurarLienzo(nucleo: nucleo, chat: chat, id: id,
+                                               foto: ruta.map { URL(fileURLWithPath: $0) })
             }.value
             guard let lienzo else { return avisar("No se pudo guardar") }
             // La foto del chat (cargada, o leida del cuaderno por su lienzo).
