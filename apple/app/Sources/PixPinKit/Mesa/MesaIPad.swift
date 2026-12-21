@@ -53,6 +53,22 @@ final class ModeloMesa: ObservableObject {
         elegir(id)
     }
 
+    /// «Nueva colección» desde una plantilla de serie (obra, estudios).
+    func crearDeSerie(_ id: String) {
+        guard let nueva = mesa.crearDeSerie(id: id, locale: Lengua.catalogo.etiqueta(),
+                                            titulo: Lengua.t("col-prop-nombre"),
+                                            vista: Lengua.t("col-vista-todos")) else { return }
+        buscarColeccion = ""
+        colecciones = Self.ordenadas(mesa.colecciones())
+        elegir(nueva)
+    }
+
+    /// Las plantillas de serie y los nombres de sus grupos, en su orden.
+    let plantillas = plantillasDeSerie(locale: Lengua.catalogo.etiqueta())
+    var gruposDePlantillas: [String] {
+        plantillas.map(\.grupo).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+
     /// Lo llegado al sincronizar.
     func releer() {
         colecciones = Self.ordenadas(mesa.colecciones())
@@ -141,7 +157,7 @@ private struct ListaDeMesa: View {
         VStack(spacing: 0) {
             Cabecera(Lengua.t("col-mesa"),
                      buscador: BuscadorCabecera($m.buscarColeccion, pista: Lengua.t("col-mesa-buscar"))) {
-                BotonCabecera(icono: "plus", ayuda: Lengua.t("col-coleccion-nueva")) { m.crearColeccion() }
+                menuNueva
             }
             if !m.mesa.guarda() {
                 Label(Lengua.t("col-win-aviso-prueba"), systemImage: "info.circle")
@@ -174,6 +190,29 @@ private struct ListaDeMesa: View {
             }
         }
         .background(Paleta.v2.fondo)
+    }
+
+    /// **«Nueva colección»** (Windows `NuevaColeccion`): en blanco o desde
+    /// una plantilla de serie, por grupos.
+    private var menuNueva: some View {
+        Menu {
+            Button { m.crearColeccion() } label: { Label(Lengua.t("col-plc-en-blanco"), systemImage: "plus") }
+            ForEach(m.gruposDePlantillas, id: \.self) { g in
+                Section(g) {
+                    ForEach(m.plantillas.filter { $0.grupo == g }, id: \.id) { p in
+                        Button("\(p.icono) \(p.nombre)") { m.crearDeSerie(p.id) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15))
+                .foregroundStyle(Paleta.v2.texto)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+        }
+        .cristal(Circle(), interactivo: true)
+        .accessibilityLabel(Lengua.t("col-plc-titulo"))
     }
 }
 
