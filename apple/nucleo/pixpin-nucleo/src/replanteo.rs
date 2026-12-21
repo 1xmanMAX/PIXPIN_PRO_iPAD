@@ -992,8 +992,10 @@ impl ReplanteoMac {
         self.con(|e| e.tocar(nombre.as_deref()));
     }
 
-    pub fn poner_union(&self, union: String) {
-        self.con(|e| e.poner_union(Union::de(Some(&union))));
+    // `modo`, no `union`: `union` es palabra reservada en C y rompe la
+    // cabecera que UniFFI genera para Swift.
+    pub fn poner_union(&self, modo: String) {
+        self.con(|e| e.poner_union(Union::de(Some(&modo))));
     }
 
     pub fn borrar_trazo(&self) {

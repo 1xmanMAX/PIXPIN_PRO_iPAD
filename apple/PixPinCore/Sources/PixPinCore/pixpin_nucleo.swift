@@ -23776,7 +23776,7 @@ public protocol ReplanteoMacProtocol: AnyObject, Sendable {
     
     func ponerUmbrales(suave: String, fuerte: String)  -> Bool
     
-    func ponerUnion(union: String) 
+    func ponerUnion(modo: String) 
     
     /**
      * Todos: los del diseño y los tomados, en orden.
@@ -24538,11 +24538,11 @@ open func ponerUmbrales(suave: String, fuerte: String) -> Bool  {
 })
 }
     
-open func ponerUnion(union: String)  {try! rustCall() {
+open func ponerUnion(modo: String)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_replanteomac_poner_union(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(union),uniffiCallStatus
+        FfiConverterString.lower(modo),uniffiCallStatus
     )
 }
 }
@@ -90953,7 +90953,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_umbrales() != 41040) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_union() != 40841) {
+    if (uniffi_pixpin_nucleo_checksum_method_replanteomac_poner_union() != 49106) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_replanteomac_puntos() != 4648) {

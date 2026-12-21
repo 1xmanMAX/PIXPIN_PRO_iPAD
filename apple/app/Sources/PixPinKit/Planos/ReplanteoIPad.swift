@@ -711,10 +711,10 @@ struct ReplanteoIPad: View {
                 Button("\(Int(v)) m") { m.hacer { $0.ponerMalla(paso: v) } }
             }
         case .union:
-            Button(Lengua.t("replanteo-unir-no")) { m.hacer { $0.ponerUnion(union: "no") } }
-            Button(Lengua.t("replanteo-unir-archivo")) { m.hacer { $0.ponerUnion(union: "archivo") } }
+            Button(Lengua.t("replanteo-unir-no")) { m.hacer { $0.ponerUnion(modo: "no") } }
+            Button(Lengua.t("replanteo-unir-archivo")) { m.hacer { $0.ponerUnion(modo: "archivo") } }
             Button(Lengua.t("replanteo-unir-toques")) {
-                m.hacer { $0.ponerUnion(union: "toques") }
+                m.hacer { $0.ponerUnion(modo: "toques") }
                 m.avisar(Lengua.t("replanteo-toca-para-unir"))
             }
             if m.vista.union == "toques" && !m.vista.unidosEste.isEmpty {
