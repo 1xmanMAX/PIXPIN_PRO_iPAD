@@ -380,7 +380,7 @@ final class ModeloFichaDelChat: ObservableObject {
     func pulsar(_ i: Int) {
         guard let c = cosas[safe: i] else { return }
         if c.foto == nil, c.mensaje.ruta == nil, let e = c.enlace, let url = URL(string: e.url) {
-            UIApplication.shared.open(url)
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
             return
         }
         if c.foto == nil, c.mensaje.clase == "VOZ" {
@@ -508,7 +508,7 @@ enum AbrirDeLaFicha {
             return true
         }
         if m.ruta == nil, let e = c.enlace, let url = URL(string: e.url) {
-            UIApplication.shared.open(url)
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
             return true
         }
         if m.clase == "VOZ" {

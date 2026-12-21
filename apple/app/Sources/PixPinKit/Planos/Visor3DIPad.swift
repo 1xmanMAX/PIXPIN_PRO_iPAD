@@ -1763,7 +1763,10 @@ struct MenuRevit: View {
                     if let p = hoja.page(at: i) { todo.insert(p, at: todo.pageCount) }
                 }
             }
-            guard todo.pageCount > 0 else { return CuadrosIPad.avisar(Lengua.t("revit-laminas-pdf-fallo")) }
+            guard todo.pageCount > 0 else {
+                CuadrosIPad.avisar(Lengua.t("revit-laminas-pdf-fallo"))
+                return
+            }
             let destino = FileManager.default.temporaryDirectory.appendingPathComponent(nombre)
             if todo.write(to: destino) { _ = HacerPedidos.compartidos.abrir(fichero: destino) }
         }

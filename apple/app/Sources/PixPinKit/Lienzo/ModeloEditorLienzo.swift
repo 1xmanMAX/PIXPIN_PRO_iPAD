@@ -149,8 +149,15 @@ public final class ModeloEditorLienzo: ObservableObject {
         estilo = editor.estilo()
         let papel = (try? leerLienzo(editor.planoDeVista(x: 0, y: 0, zoom: 1, anchoPx: 1, altoPx: 1)))?.fondo
         // Sin fondo fijo, la regla unica del motor (`es_papel_de_noche`).
-        let oscuro = fondo == nil ? editor.papelDeNoche()
-            : papel.map { 0.299 * $0.r + 0.587 * $0.g + 0.114 * $0.b < 0.5 } ?? false
+        let oscuro: Bool
+        if fondo == nil {
+            oscuro = editor.papelDeNoche()
+        } else if let p = papel {
+            let luz: CGFloat = 0.299 * p.r + 0.587 * p.g + 0.114 * p.b
+            oscuro = luz < 0.5
+        } else {
+            oscuro = false
+        }
         papelOscuro = oscuro
         verOscuro = oscuro || ModoNoche.compartido.activo
         noche = ModoNoche.compartido.$activo.dropFirst().sink { [weak self] activo in

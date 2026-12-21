@@ -555,7 +555,7 @@ private struct WebHtmlIPad: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
             if let u = navigationAction.request.url, !u.isFileURL, navigationAction.navigationType == .linkActivated {
-                UIApplication.shared.open(u)
+                UIApplication.shared.open(u, options: [:], completionHandler: nil)
                 decisionHandler(.cancel)
                 return
             }

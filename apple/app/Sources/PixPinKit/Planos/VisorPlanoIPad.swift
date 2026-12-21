@@ -261,7 +261,7 @@ final class VisorPlano: ObservableObject {
         let t = coordenadas.replacingOccurrences(of: Lengua.t("civil-separador-decimal"), with: ".")
         let partes = t.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         guard partes.count == 2, let u = URL(string: "https://maps.apple.com/?ll=\(partes[0]),\(partes[1])") else { return }
-        UIApplication.shared.open(u)
+        UIApplication.shared.open(u, options: [:], completionHandler: nil)
     }
 
     /// Los puntos COGO en CSV (numero, x, y, z) al portapapeles.

@@ -392,7 +392,7 @@ public final class HacerPedidos {
                   ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
                 return avisar("«abrir» web sin una dirección http.")
             }
-            UIApplication.shared.open(url)
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
         default:
             avisar("«abrir» no conoce «\(tipo)».")
         }

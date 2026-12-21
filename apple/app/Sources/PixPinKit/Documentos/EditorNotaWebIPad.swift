@@ -314,7 +314,7 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
     func webView(_ webView: WKWebView, createWebViewWith c: WKWebViewConfiguration,
                  for accion: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = accion.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-            UIApplication.shared.open(url)
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
         return nil
     }
