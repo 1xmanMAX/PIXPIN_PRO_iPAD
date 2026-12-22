@@ -236,7 +236,8 @@ struct VistaMesIPad: View {
                 .foregroundStyle(x.hoy ? Color.white : (delMes ? Paleta.v2.texto : Paleta.v2.gris))
                 .frame(width: 22, height: 22)
                 .background(x.hoy ? Paleta.v2.azulLleno : Color.clear, in: Circle())
-                .padding(.leading, 2).padding(.top, 2)
+                .padding(.top, 2)
+                .frame(maxWidth: .infinity)
             Spacer(minLength: 0)
             if ocultas > 0 {
                 Text("+\(ocultas)")
