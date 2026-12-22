@@ -225,6 +225,9 @@ struct Dentro {
     leer_inbox: Option<LeerInbox>,
     /// La vista prestada de «Ver todas» ([`MODO_PRESTADA`]).
     prestada: Option<pindesk_bases::modelo::Vista>,
+    /// «Editar el filtro» de una vista enlazada (Windows d1376211): el
+    /// bloque (coleccion, fila, bloque) al que vuelve el filtro puesto.
+    filtro_de: Option<(String, String, String)>,
 }
 
 type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindesk_bases::interfaz::inbox::Indice>;
@@ -335,7 +338,7 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None, filtro_de: None }),
         })
     }
 
@@ -2304,6 +2307,51 @@ impl MesaMac {
         Some(format!("{MODO_PRESTADA}{}", base.0))
     }
 
+    /// **«Editar el filtro»** de una vista enlazada (Windows d1376211): la
+    /// coleccion de origen sobre la vista prestada con solo el filtro extra
+    /// del bloque; `guardar_filtro_de_enlazada` lo devuelve al bloque.
+    pub fn editar_filtro_de_enlazada(&self, id: String, fila: String, bloque: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlazada as enl;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let b = {
+            let e = d.abrir(&id)?;
+            let f = e.filas().fila(&IdFila::new(fila.clone()))?;
+            f.cuerpo.iter().find(|b| b.id.0 == bloque)?.clone()
+        };
+        let ClaseBloque::VistaEnlazada { base, vista, propia, filtro_extra, .. } = &b.clase else { return None };
+        let destino = d.repo.borrow().base(base)?;
+        let v = enl::vista_de(&destino, vista.as_ref(), propia.as_deref())?;
+        d.prestada = Some(pindesk_bases::modelo::Vista { filtro: filtro_extra.clone(), ..v });
+        d.filtro_de = Some((id, fila, bloque));
+        d.estado = None;
+        d.clave.clear();
+        Some(format!("{MODO_PRESTADA}{}", base.0))
+    }
+
+    /// Al volver de «Editar el filtro»: lo puesto en la vista prestada pasa
+    /// a ser el filtro extra del bloque (un paso de deshacer del documento).
+    pub fn guardar_filtro_de_enlazada(&self) -> bool {
+        use pindesk_bases::servicios::CambioBloque;
+        let (id, fila, bloque, filtro) = {
+            let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+            let Some((id, fila, bloque)) = d.filtro_de.take() else { return false };
+            let filtro = if d.clave.starts_with(MODO_PRESTADA) {
+                d.estado.as_ref().and_then(|e| e.vista().map(|v| v.filtro.clone()))
+            } else {
+                None
+            };
+            let Some(filtro) = filtro else { return false };
+            (id, fila, bloque, filtro)
+        };
+        self.con_cuerpo(&id, &fila, |cuerpo_, _| {
+            let mut b = cuerpo_.iter().find(|b| b.id.0 == bloque)?.clone();
+            let ClaseBloque::VistaEnlazada { filtro_extra, .. } = &mut b.clase else { return None };
+            *filtro_extra = filtro;
+            Some((vec![CambioBloque::Poner(b)], ()))
+        })
+        .is_some()
+    }
+
     /// **Las opciones de una vista enlazada** (Windows 43ae2041): `vista:<id>`
     /// («Cambiar vista») o `alto:<3|5|10>`. Quitarla es `accion_de_bloque`
     /// con `borrar` (la base no se toca). Un paso de deshacer.
@@ -4023,6 +4071,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
             clave: String::new(),
             leer_inbox: Some(leer_inbox),
             prestada: None,
+            filtro_de: None,
         }),
     })
 }
@@ -4113,6 +4162,23 @@ mod pruebas {
             assert_eq!(t.nombre, "Pedidos");
             assert_eq!(t.vistas.len(), 1, "solo la prestada");
             assert!(o.tabla(pedidos.clone(), String::new()).unwrap().vistas.len() >= 1);
+            // «Editar el filtro» (Windows d1376211): lo puesto vuelve al bloque.
+            let token = o.editar_filtro_de_enlazada(copia.id.clone(), fila.clone(), b.clone()).unwrap();
+            // Pedidos solo tiene el titulo: el filtro va sobre el.
+            let titulo = o.dentro.lock().unwrap().repo.borrow().base(&IdBase::new(pedidos.clone())).unwrap().titulo().unwrap().clone();
+            let op = arbol_de_filtro::operadores_de(titulo.tipo)
+                .into_iter()
+                .find(|x| arbol_de_filtro::clase(titulo.tipo, *x) == ClaseDeOperando::Ninguno)
+                .unwrap();
+            let cond = CondicionMac { prop: titulo.id.0.clone(), op: op.nombre().to_string(), valor: String::new() };
+            assert!(o.poner_filtro(token.clone(), true, vec![cond.clone()]));
+            assert!(o.guardar_filtro_de_enlazada());
+            assert!(!o.guardar_filtro_de_enlazada(), "una sola vez");
+            let token = o.editar_filtro_de_enlazada(copia.id.clone(), fila.clone(), b.clone()).unwrap();
+            let f = o.tabla(token, String::new()).unwrap().filtro;
+            assert_eq!(f.condiciones.len(), 1, "{f:?}");
+            assert_eq!((f.condiciones[0].prop.as_str(), f.condiciones[0].op.as_str()), (cond.prop.as_str(), cond.op.as_str()));
+            assert!(o.guardar_filtro_de_enlazada());
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
         }

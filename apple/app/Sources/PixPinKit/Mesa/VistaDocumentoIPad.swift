@@ -305,6 +305,12 @@ struct VistaDocumentoIPad: View {
                                guardar()
                                avisarSiFalla(m.mesa.opcionDeEnlazada(id: id, fila: fila, bloque: b.id, opcion: o))
                                releer()
+                           },
+                           ponerFiltro: { f, todas, condiciones in
+                               guardar()
+                               let puesto = m.mesa.ponerFiltro(id: f.id, todas: todas, condiciones: condiciones)
+                               avisarSiFalla(puesto && m.mesa.guardarFiltroDeEnlazada())
+                               releer()
                            }) {
                 // La hoja se quita antes: es de la base de ahora. Al volver,
                 // se abre otra vez este documento (una plantilla, no).
@@ -619,6 +625,12 @@ private struct PreviaDeBloque: View {
     }
 }
 
+/// El filtro de una vista enlazada: la vista prestada y su tabla.
+private struct FiltroDeEnlazada: Identifiable {
+    let id: String
+    let tabla: TablaMac
+}
+
 /// **Una vista enlazada, viva** (Mac 8bd0a206): la base · la vista, sus
 /// primeras filas (por columnas en un tablero, por dias en la agenda) y
 /// «Ver todas», que abre esa base con la vista de aqui (Mac bf2dcf2c).
@@ -632,7 +644,10 @@ private struct BloqueEnlazado: View {
     /// `vista:<id>` o `alto:<n>` (quitarla, en el menu del bloque, como
     /// todos). Nada: solo se lee.
     let opcion: ((String) -> Void)?
+    let ponerFiltro: (FiltroDeEnlazada, Bool, [CondicionMac]) -> Void
     let verTodas: () -> Void
+    /// El filtro propio de este bloque, editandose.
+    @State private var filtrando: FiltroDeEnlazada?
     @State private var v: EnlazadaMac?
     /// Sube con cada opcion, para releerla.
     @State private var cambios = 0
@@ -663,6 +678,13 @@ private struct BloqueEnlazado: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
+        .sheet(item: $filtrando) { f in
+            FiltroDeMesa(t: f.tabla) { todas, condiciones in
+                ponerFiltro(f, todas, condiciones)
+                cambios += 1
+            }
+            .presentationDetents([.medium, .large])
+        }
         .task(id: "\(b.id)#\(version)#\(m.version)#\(cambios)") {
             let (mesa, base, fila, bloque) = (m.mesa, base, fila, b.id)
             let locale = Lengua.catalogo.etiqueta()
@@ -672,7 +694,18 @@ private struct BloqueEnlazado: View {
         }
     }
 
-    /// Cambiar la vista y cuantas filas se ven.
+    /// «Editar el filtro» (Windows d1376211, Mac 25717c41), sin salir del
+    /// documento: el de este bloque, que no toca la base.
+    private func editarFiltro() {
+        guard let destino = m.mesa.editarFiltroDeEnlazada(id: base, fila: fila, bloque: b.id),
+              let tabla = m.mesa.tabla(id: destino, busqueda: "") else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return
+        }
+        filtrando = FiltroDeEnlazada(id: destino, tabla: tabla)
+    }
+
+    /// Cambiar la vista, cuantas filas se ven y su filtro.
     private func opciones(_ v: EnlazadaMac, _ opcion: @escaping (String) -> Void) -> some View {
         Menu {
             Picker(Lengua.t("col-enl-cambiar-vista"), selection: Binding(
@@ -685,6 +718,12 @@ private struct BloqueEnlazado: View {
                 ForEach([3, 5, 10], id: \.self) { a in Text("\(a)").tag(a) }
             }
             .pickerStyle(.menu)
+            // Dentro de otra vista prestada, no: solo hay una a la vez.
+            if !base.hasPrefix("~prestada~") {
+                Button { editarFiltro() } label: {
+                    Label(Lengua.t("col-enl-editar-filtro"), systemImage: "line.3.horizontal.decrease.circle")
+                }
+            }
         } label: {
             Image(systemName: "ellipsis").frame(width: 32, height: 28).contentShape(Rectangle())
         }

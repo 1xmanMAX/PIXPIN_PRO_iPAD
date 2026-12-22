@@ -9510,6 +9510,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String)  -> Bool
     
     /**
+     * **«Editar el filtro»** de una vista enlazada (Windows d1376211): la
+     * coleccion de origen sobre la vista prestada con solo el filtro extra
+     * del bloque; `guardar_filtro_de_enlazada` lo devuelve al bloque.
+     */
+    func editarFiltroDeEnlazada(id: String, fila: String, bloque: String)  -> String?
+    
+    /**
      * **Una pestana**: pone la vista `vista`.
      */
     func elegirVista(id: String, vista: String)  -> Bool
@@ -9563,6 +9570,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * no se pudo (la Mesa en memoria, o el almacen fallo).
      */
     func guardarComoPlantilla(id: String, conFilas: Bool)  -> String?
+    
+    /**
+     * Al volver de «Editar el filtro»: lo puesto en la vista prestada pasa
+     * a ser el filtro extra del bloque (un paso de deshacer del documento).
+     */
+    func guardarFiltroDeEnlazada()  -> Bool
     
     /**
      * **El historial de la fila**, por dia, del mas nuevo al mas viejo.
@@ -10335,6 +10348,23 @@ open func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: 
 }
     
     /**
+     * **«Editar el filtro»** de una vista enlazada (Windows d1376211): la
+     * coleccion de origen sobre la vista prestada con solo el filtro extra
+     * del bloque; `guardar_filtro_de_enlazada` lo devuelve al bloque.
+     */
+open func editarFiltroDeEnlazada(id: String, fila: String, bloque: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_editar_filtro_de_enlazada(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Una pestana**: pone la vista `vista`.
      */
 open func elegirVista(id: String, vista: String) -> Bool  {
@@ -10469,6 +10499,19 @@ open func guardarComoPlantilla(id: String, conFilas: Bool) -> String?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterBool.lower(conFilas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Al volver de «Editar el filtro»: lo puesto en la vista prestada pasa
+     * a ser el filtro extra del bloque (un paso de deshacer del documento).
+     */
+open func guardarFiltroDeEnlazada() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_guardar_filtro_de_enlazada(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -99502,6 +99545,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_o_borrar_plantilla_de_fila() != 25841) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_editar_filtro_de_enlazada() != 7606) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -99527,6 +99573,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_como_plantilla() != 16699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_filtro_de_enlazada() != 60378) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_historial() != 62479) {

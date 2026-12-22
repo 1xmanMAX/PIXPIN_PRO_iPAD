@@ -712,7 +712,7 @@ private struct VistaColeccionIPad: View {
             AvisoDeMesa(m: m).padding(.bottom, 72)
         }
         .sheet(isPresented: $filtrando) {
-            FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
+            FiltroDeMesa(t: t) { m.ponerFiltro(todas: $0, $1) }.presentationDetents([.medium, .large])
         }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
         .sheet(item: $abierta) { f in
@@ -996,16 +996,17 @@ private struct VistaColeccionIPad: View {
 
 /// **El filtro de la vista**: todas (Y) o alguna (O) de las condiciones. Uno
 /// con grupos dentro, de otro aparato, solo se ve.
-private struct FiltroDeMesa: View {
+/// El de una vista o el de una vista enlazada de un documento.
+struct FiltroDeMesa: View {
     let t: TablaMac
-    let m: ModeloMesa
+    let poner: (_ todas: Bool, _ condiciones: [CondicionMac]) -> Void
     @State private var todas: Bool
     @State private var condiciones: [CondicionMac]
     @Environment(\.dismiss) private var cerrar
 
-    init(t: TablaMac, m: ModeloMesa) {
+    init(t: TablaMac, poner: @escaping (_ todas: Bool, _ condiciones: [CondicionMac]) -> Void) {
         self.t = t
-        self.m = m
+        self.poner = poner
         _todas = State(initialValue: t.filtro.todas)
         _condiciones = State(initialValue: t.filtro.condiciones)
     }
@@ -1029,7 +1030,7 @@ private struct FiltroDeMesa: View {
                         Button { anadir() } label: { Label(Lengua.t("col-condicion"), systemImage: "plus") }
                         if !t.filtro.condiciones.isEmpty {
                             Button(Lengua.t("col-quitar-filtros"), role: .destructive) {
-                                m.ponerFiltro(todas: true, [])
+                                poner(true, [])
                                 cerrar()
                             }
                         }
@@ -1045,7 +1046,7 @@ private struct FiltroDeMesa: View {
                 if t.filtro.editable {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(Lengua.t("col-aplicar")) {
-                            m.ponerFiltro(todas: todas, condiciones)
+                            poner(todas, condiciones)
                             cerrar()
                         }
                     }
