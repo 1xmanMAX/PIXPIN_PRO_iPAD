@@ -566,6 +566,11 @@ public enum AbrirDesdeFuera {
 
     public static func abrir(_ url: URL, entorno: EntornoApp) {
         guard let almacen = entorno.almacen else { return }
+        // La extension de Compartir, sin App Group: esta en el portapapeles.
+        if url.absoluteString == BuzonCompartido.enlaceDeRecoger.absoluteString {
+            Task { await RecogedorCompartido.compartido.recoger() }
+            return
+        }
         if Enlaces.esEnlace(url.absoluteString) {
             alEnlace?(url, almacen)
             return

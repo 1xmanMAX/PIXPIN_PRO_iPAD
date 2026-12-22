@@ -25,6 +25,7 @@ public final class RecogedorCompartido {
     private var suscripciones: Set<AnyCancellable> = []
     private var recogiendo = false
     private var otraVuelta = false
+    private var portapapelesMirado = -1
     private var escribirLista: Task<Void, Never>?
 
     /// Lo que se dice al recoger (las pruebas lo cambian).
@@ -83,7 +84,10 @@ public final class RecogedorCompartido {
 
     /// Mete en su proyecto todo lo que espera en el buzon.
     public func recoger() async {
-        guard let almacen, let raiz = BuzonCompartido.raiz() else { return }
+        guard let almacen else { return }
+        // Sin App Group, lo de Compartir llega por el portapapeles y espera
+        // en el buzon de la propia app.
+        let raiz = BuzonCompartido.raiz() ?? BuzonCompartido.raizDeLaApp()
         if recogiendo {
             otraVuelta = true
             return
@@ -92,6 +96,12 @@ public final class RecogedorCompartido {
         defer { recogiendo = false }
         repeat {
             otraVuelta = false
+            if UIPasteboard.general.changeCount != portapapelesMirado {
+                BuzonCompartido.delPortapapeles(.general, a: raiz)
+                // Despues: vaciarlo tambien cuenta. Si dijo que no, no se le
+                // vuelve a preguntar por lo mismo.
+                portapapelesMirado = UIPasteboard.general.changeCount
+            }
             let pendientes = await Task.detached(priority: .utility) {
                 BuzonCompartido.entregasPendientes(en: raiz)
             }.value

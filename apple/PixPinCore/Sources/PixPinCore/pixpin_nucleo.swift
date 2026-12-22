@@ -9372,6 +9372,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func borrarFilas(id: String, filas: [String])  -> Bool
     
     /**
+     * Borra la plantilla propia `id` (en todos los aparatos: es un mensaje
+     * del chat reservado).
+     */
+    func borrarPlantilla(id: String)  -> Bool
+    
+    /**
      * Las colecciones, por nombre.
      */
     func colecciones()  -> [ColeccionMac]
@@ -9383,6 +9389,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * `col-vista-todos`). Devuelve su id para abrirla.
      */
     func crearColeccion(nombre: String, titulo: String, vista: String)  -> String
+    
+    /**
+     * Una coleccion nueva desde la plantilla propia `id`.
+     */
+    func crearDePropia(id: String, titulo: String, vista: String)  -> String?
     
     /**
      * **Una coleccion desde una plantilla de serie** (Windows 6f5c549b,
@@ -9407,6 +9418,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func guarda()  -> Bool
     
     /**
+     * **«Guardar como plantilla»** la coleccion `id` (con sus filas como
+     * ejemplo si `con_filas`). Devuelve el nombre con que quedo, o `None` si
+     * no se pudo (la Mesa en memoria, o el almacen fallo).
+     */
+    func guardarComoPlantilla(id: String, conFilas: Bool)  -> String?
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
     func nuevaFila(id: String, titulo: String)  -> Bool
@@ -9415,6 +9433,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
      */
     func ordenar(id: String, prop: String?, asc: Bool)  -> Bool
+    
+    /**
+     * **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
+     * crearon. Vacio con la Mesa en memoria.
+     */
+    func plantillasPropias()  -> [PlantillaPropiaMac]
     
     /**
      * **«Ver» › Calculos al pie**: `funcion` (su nombre en disco;
@@ -9567,6 +9591,20 @@ open func borrarFilas(id: String, filas: [String]) -> Bool  {
 }
     
     /**
+     * Borra la plantilla propia `id` (en todos los aparatos: es un mensaje
+     * del chat reservado).
+     */
+open func borrarPlantilla(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_borrar_plantilla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Las colecciones, por nombre.
      */
 open func colecciones() -> [ColeccionMac]  {
@@ -9590,6 +9628,21 @@ open func crearColeccion(nombre: String, titulo: String, vista: String) -> Strin
     uniffi_pixpin_nucleo_fn_method_mesamac_crear_coleccion(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(nombre),
+        FfiConverterString.lower(titulo),
+        FfiConverterString.lower(vista),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Una coleccion nueva desde la plantilla propia `id`.
+     */
+open func crearDePropia(id: String, titulo: String, vista: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_crear_de_propia(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
         FfiConverterString.lower(titulo),
         FfiConverterString.lower(vista),uniffiCallStatus
     )
@@ -9654,6 +9707,22 @@ open func guarda() -> Bool  {
 }
     
     /**
+     * **«Guardar como plantilla»** la coleccion `id` (con sus filas como
+     * ejemplo si `con_filas`). Devuelve el nombre con que quedo, o `None` si
+     * no se pudo (la Mesa en memoria, o el almacen fallo).
+     */
+open func guardarComoPlantilla(id: String, conFilas: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_guardar_como_plantilla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(conFilas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
 open func nuevaFila(id: String, titulo: String) -> Bool  {
@@ -9678,6 +9747,19 @@ open func ordenar(id: String, prop: String?, asc: Bool) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterOptionString.lower(prop),
         FfiConverterBool.lower(asc),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
+     * crearon. Vacio con la Mesa en memoria.
+     */
+open func plantillasPropias() -> [PlantillaPropiaMac]  {
+    return try!  FfiConverterSequenceTypePlantillaPropiaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plantillas_propias(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -55473,6 +55555,77 @@ public func FfiConverterTypePlantillaDeSerieMac_lower(_ value: PlantillaDeSerieM
 
 
 /**
+ * Una plantilla propia («Mis plantillas»).
+ */
+public struct PlantillaPropiaMac: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    public var icono: String?
+    /**
+     * Las filas de ejemplo que lleva.
+     */
+    public var filas: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, icono: String?, 
+        /**
+         * Las filas de ejemplo que lleva.
+         */filas: UInt32) {
+        self.id = id
+        self.nombre = nombre
+        self.icono = icono
+        self.filas = filas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlantillaPropiaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlantillaPropiaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlantillaPropiaMac {
+        return
+            try PlantillaPropiaMac(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                icono: FfiConverterOptionString.read(from: &buf), 
+                filas: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlantillaPropiaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterOptionString.write(value.icono, into: &buf)
+        FfiConverterUInt32.write(value.filas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlantillaPropiaMac_lift(_ buf: RustBuffer) throws -> PlantillaPropiaMac {
+    return try FfiConverterTypePlantillaPropiaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlantillaPropiaMac_lower(_ value: PlantillaPropiaMac) -> RustBuffer {
+    return FfiConverterTypePlantillaPropiaMac.lower(value)
+}
+
+
+/**
  * Lo que se le pregunta al usuario antes de una vuelta (`vuelta::Pregunta`).
  */
 public struct PreguntaSincro: Equatable, Hashable {
@@ -81757,6 +81910,31 @@ fileprivate struct FfiConverterSequenceTypePlantillaDeSerieMac: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePlantillaPropiaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [PlantillaPropiaMac]
+
+    public static func write(_ value: [PlantillaPropiaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlantillaPropiaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlantillaPropiaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlantillaPropiaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlantillaPropiaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePropiedadMac: FfiConverterRustBuffer {
     typealias SwiftType = [PropiedadMac]
 
@@ -92479,10 +92657,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_filas() != 49905) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_plantilla() != 1636) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_colecciones() != 19684) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_crear_coleccion() != 60023) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_crear_de_propia() != 45889) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_crear_de_serie() != 39287) {
@@ -92497,10 +92681,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guarda() != 26280) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_como_plantilla() != 16699) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_propias() != 23507) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calculo() != 61326) {

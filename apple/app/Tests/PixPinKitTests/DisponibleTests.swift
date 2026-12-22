@@ -37,8 +37,9 @@ final class DisponibleTests: XCTestCase {
         XCTAssertTrue(Disponible.ve(Disponible.tareas))
         XCTAssertFalse(Disponible.ve(Disponible.chats))
         XCTAssertFalse(Disponible.ve(Disponible.rielLapiz))
-        // Tareas y, como Android, «Abrir un archivo» y «Asistente».
+        // Tareas, el color del tema y «Abrir un archivo»; el asistente esta
+        // oculto de fabrica desde la revision 3 del catalogo.
         let v = EntradaDeFunciones.visibles(textosDeFunciones(locale: "es-ES")).map(\.accion)
-        XCTAssertEqual(v, [.nucleo(.tareas), .abrir, .asistente])
+        XCTAssertEqual(v, [.nucleo(.tareas), .nucleo(.color), .abrir])
     }
 }

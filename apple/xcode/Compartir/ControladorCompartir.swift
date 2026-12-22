@@ -31,6 +31,7 @@ final class ControladorCompartir: UIViewController {
                 self.extensionContext?.cancelRequest(withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
             }
         }
+        modelo.abrirLaApp = { [weak self] in self?.abrirLaApp() }
         modelo.items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         let vista = UIHostingController(rootView: VistaCompartir(modelo: modelo))
         addChild(vista)
@@ -46,6 +47,20 @@ final class ControladorCompartir: UIViewController {
         preferredContentSize = CGSize(width: 540, height: 620)
         modelo.cargar()
     }
+
+    /// Abre PinDesk para que recoja lo del portapapeles. Una extension no
+    /// tiene `openURL` propio: se busca la aplicacion por la cadena. Si iOS
+    /// no la abre, se recoge igual al abrirla a mano.
+    private func abrirLaApp() {
+        var r: UIResponder? = self
+        while let actual = r {
+            if let app = actual as? UIApplication {
+                app.open(BuzonCompartido.enlaceDeRecoger, options: [:], completionHandler: nil)
+                return
+            }
+            r = actual.next
+        }
+    }
 }
 
 @MainActor
@@ -56,8 +71,12 @@ final class ModeloCompartir: ObservableObject {
     @Published var comentario = ""
     @Published var estado: String?
     @Published var enviando = false
-    /// Sin App Group (compilado sin firmar) o sin abrir PixPin nunca.
+    /// Sin abrir PixPin nunca (no hay lista de proyectos).
     @Published var sinBuzon = false
+    /// Al firmarla no le dieron el App Group: se manda por el portapapeles a
+    /// «Mensajes guardados» y se abre PinDesk para que lo recoja.
+    private var porPortapapeles = false
+    var abrirLaApp: (() -> Void)?
     /// Que se comparte, para la cabecera («2 fotos y un enlace»).
     @Published var resumen = ""
 
@@ -69,21 +88,24 @@ final class ModeloCompartir: ObservableObject {
     var visibles: [ProyectoCompartido] { BuzonCompartido.ordenados(proyectos, buscando: buscando) }
 
     func cargar() {
-        guard let raiz = BuzonCompartido.raiz() else {
-            sinBuzon = true
-            estado = "Esta copia de PinDesk no tiene el grupo de apps (se instaló sin firmar): fírmala con tu Apple ID para poder compartir."
-            return
-        }
         // Lo escrito en la hoja de compartir (Safari pone ahi el titulo).
         let escrito = items.compactMap { $0.attributedContentText?.string }
             .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         if !escrito.isEmpty { comentario = escrito }
+        guard let raiz = BuzonCompartido.raiz() else {
+            // Sin id: la app lo pone en «Mensajes guardados» al recogerlo.
+            porPortapapeles = true
+            proyectos = [ProyectoCompartido(id: "", nombre: "Mensajes guardados", tocado: 0, esGuardados: true)]
+            elegido = ""
+            estado = "Al enviar se abre PinDesk y lo guarda. Si pregunta, toca «Permitir pegar»."
+            return
+        }
         Task {
             let lista = await Task.detached(priority: .userInitiated) { BuzonCompartido.leerProyectos(en: raiz) }.value
             proyectos = lista
             if lista.isEmpty {
                 sinBuzon = true
-                estado = "Abre PinDesk una vez en este iPad antes de compartir."
+                estado = "Abre PinDesk una vez antes de compartir."
             } else {
                 elegido = BuzonCompartido.ordenados(lista).first?.id
                 // El ultimo proyecto elegido, si sigue.
@@ -98,7 +120,9 @@ final class ModeloCompartir: ObservableObject {
     func cancelar() { alAcabar?(false) }
 
     func enviar() {
-        guard let raiz = BuzonCompartido.raiz(), let chat = elegido,
+        let porPortapapeles = self.porPortapapeles
+        guard let raiz = porPortapapeles ? FileManager.default.temporaryDirectory : BuzonCompartido.raiz(),
+              let chat = elegido,
               let p = proyectos.first(where: { $0.id == chat }) else { return }
         enviando = true
         estado = "Preparando…"
@@ -125,6 +149,20 @@ final class ModeloCompartir: ObservableObject {
                     carpeta.tirar()
                     estado = "No hay nada que mandar."
                     enviando = false
+                    return
+                }
+                if porPortapapeles {
+                    let cabe = try BuzonCompartido.alPortapapeles(carpeta, e, en: .general)
+                    carpeta.tirar()
+                    guard cabe else {
+                        estado = "Pesa demasiado para mandarlo desde aquí: guárdalo en Archivos y añádelo en PinDesk con el clip."
+                        enviando = false
+                        return
+                    }
+                    abrirLaApp?()
+                    // Que a iOS le de tiempo a abrirla antes de cerrar esto.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    alAcabar?(true)
                     return
                 }
                 try carpeta.cerrar(e)

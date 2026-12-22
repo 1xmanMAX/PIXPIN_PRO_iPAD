@@ -40,7 +40,7 @@ settings:
     # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "6"
     GENERATE_INFOPLIST_FILE: NO
     # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
     # Signing & Capabilities para instalarla en un iPhone o iPad (ver
@@ -64,8 +64,12 @@ targets:
     dependencies:
       - package: PixPinIPad
         product: PixPinKit
+      # El nucleo es una biblioteca dinamica: tiene que ir DENTRO de la app
+      # (`Frameworks/`). Sin copiarla, en el simulador se encuentra en la
+      # carpeta de compilar, pero en un iPhone la app se cierra al abrirla.
       - package: PixPinCore
         product: PixPinCore
+        embed: true
       # Las extensiones van dentro de la app (`PlugIns/`).
       - target: CompartirPixPin
         embed: true
