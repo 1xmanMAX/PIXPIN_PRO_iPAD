@@ -9648,6 +9648,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func nuevaFilaEn(id: String, grupo: String, subgrupo: String, titulo: String)  -> Bool
     
     /**
+     * **Las opciones de una vista enlazada** (Windows 43ae2041): `vista:<id>`
+     * («Cambiar vista») o `alto:<3|5|10>`. Quitarla es `accion_de_bloque`
+     * con `borrar` (la base no se toca). Un paso de deshacer.
+     */
+    func opcionDeEnlazada(id: String, fila: String, bloque: String, opcion: String)  -> Bool
+    
+    /**
      * **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
      */
     func ordenar(id: String, prop: String?, asc: Bool)  -> Bool
@@ -10679,6 +10686,24 @@ open func nuevaFilaEn(id: String, grupo: String, subgrupo: String, titulo: Strin
         FfiConverterString.lower(grupo),
         FfiConverterString.lower(subgrupo),
         FfiConverterString.lower(titulo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Las opciones de una vista enlazada** (Windows 43ae2041): `vista:<id>`
+     * («Cambiar vista») o `alto:<3|5|10>`. Quitarla es `accion_de_bloque`
+     * con `borrar` (la base no se toca). Un paso de deshacer.
+     */
+open func opcionDeEnlazada(id: String, fila: String, bloque: String, opcion: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_opcion_de_enlazada(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),
+        FfiConverterString.lower(opcion),uniffiCallStatus
     )
 })
 }
@@ -42123,6 +42148,15 @@ public struct EnlazadaMac: Equatable, Hashable {
      * tablero o una por día de la agenda.
      */
     public var columnas: [ColumnaEnlazadaMac]
+    /**
+     * La vista elegida y las que se pueden elegir («Cambiar vista»).
+     */
+    public var vistaId: String
+    public var vistas: [FilaEnlazadaMac]
+    /**
+     * La altura (3, 5 o 10 filas).
+     */
+    public var alto: Int32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -42133,7 +42167,13 @@ public struct EnlazadaMac: Equatable, Hashable {
         /**
          * Una sola sin etiqueta (tabla, lista, galería…), una por columna del
          * tablero o una por día de la agenda.
-         */columnas: [ColumnaEnlazadaMac]) {
+         */columnas: [ColumnaEnlazadaMac], 
+        /**
+         * La vista elegida y las que se pueden elegir («Cambiar vista»).
+         */vistaId: String, vistas: [FilaEnlazadaMac], 
+        /**
+         * La altura (3, 5 o 10 filas).
+         */alto: Int32) {
         self.base = base
         self.nombre = nombre
         self.vista = vista
@@ -42141,6 +42181,9 @@ public struct EnlazadaMac: Equatable, Hashable {
         self.disponible = disponible
         self.total = total
         self.columnas = columnas
+        self.vistaId = vistaId
+        self.vistas = vistas
+        self.alto = alto
     }
 
     
@@ -42165,7 +42208,10 @@ public struct FfiConverterTypeEnlazadaMac: FfiConverterRustBuffer {
                 tipo: FfiConverterString.read(from: &buf), 
                 disponible: FfiConverterBool.read(from: &buf), 
                 total: FfiConverterUInt32.read(from: &buf), 
-                columnas: FfiConverterSequenceTypeColumnaEnlazadaMac.read(from: &buf)
+                columnas: FfiConverterSequenceTypeColumnaEnlazadaMac.read(from: &buf), 
+                vistaId: FfiConverterString.read(from: &buf), 
+                vistas: FfiConverterSequenceTypeFilaEnlazadaMac.read(from: &buf), 
+                alto: FfiConverterInt32.read(from: &buf)
         )
     }
 
@@ -42177,6 +42223,9 @@ public struct FfiConverterTypeEnlazadaMac: FfiConverterRustBuffer {
         FfiConverterBool.write(value.disponible, into: &buf)
         FfiConverterUInt32.write(value.total, into: &buf)
         FfiConverterSequenceTypeColumnaEnlazadaMac.write(value.columnas, into: &buf)
+        FfiConverterString.write(value.vistaId, into: &buf)
+        FfiConverterSequenceTypeFilaEnlazadaMac.write(value.vistas, into: &buf)
+        FfiConverterInt32.write(value.alto, into: &buf)
     }
 }
 
@@ -99495,6 +99544,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila_en() != 8248) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_opcion_de_enlazada() != 36864) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {

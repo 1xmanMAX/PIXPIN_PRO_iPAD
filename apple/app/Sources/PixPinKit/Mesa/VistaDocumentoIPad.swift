@@ -300,7 +300,12 @@ struct VistaDocumentoIPad: View {
             }
             .contextMenu { if !d.soloLectura { acciones(b) } }
         case "vista":
-            BloqueEnlazado(b: b, base: id, fila: fila, m: m, version: d.bloques.count) { destino in
+            BloqueEnlazado(b: b, base: id, fila: fila, m: m, version: d.bloques.count,
+                           opcion: d.soloLectura ? nil : { o in
+                               guardar()
+                               avisarSiFalla(m.mesa.opcionDeEnlazada(id: id, fila: fila, bloque: b.id, opcion: o))
+                               releer()
+                           }) { destino in
                 // La hoja se quita antes: es de la base de ahora.
                 let mesa = m
                 cerrar()
@@ -621,8 +626,13 @@ private struct BloqueEnlazado: View {
     @ObservedObject var m: ModeloMesa
     /// Para releerla cuando cambia el documento.
     let version: Int
+    /// `vista:<id>` o `alto:<n>` (quitarla, en el menu del bloque, como
+    /// todos). Nada: solo se lee.
+    let opcion: ((String) -> Void)?
     let verTodas: (String) -> Void
     @State private var v: EnlazadaMac?
+    /// Sube con cada opcion, para releerla.
+    @State private var cambios = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -631,10 +641,7 @@ private struct BloqueEnlazado: View {
                     Label(v.nombre + " · " + v.vista, systemImage: "tablecells")
                         .font(.subheadline.bold()).lineLimit(1)
                     Spacer(minLength: 0)
-                    Button(Lengua.t("col-enl-ver-todas", ["d1": "\(v.total)"])) { verTodas(v.base) }
-                        .font(.subheadline)
-                        .buttonStyle(.borderless)
-                        .fixedSize()
+                    if let opcion { opciones(v, opcion) }
                 }
                 if v.total == 0 {
                     gris("col-enl-vacia")
@@ -643,6 +650,9 @@ private struct BloqueEnlazado: View {
                 } else {
                     columnas(v.columnas)
                 }
+                Button(Lengua.t("col-enl-ver-todas", ["d1": "\(v.total)"])) { verTodas(v.base) }
+                    .font(.subheadline)
+                    .buttonStyle(.borderless)
             } else {
                 gris(v == nil ? "col-enl-cargando" : "col-enl-no-disponible")
             }
@@ -650,13 +660,32 @@ private struct BloqueEnlazado: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
-        .task(id: "\(b.id)#\(version)#\(m.version)") {
+        .task(id: "\(b.id)#\(version)#\(m.version)#\(cambios)") {
             let (mesa, base, fila, bloque) = (m.mesa, base, fila, b.id)
             let locale = Lengua.catalogo.etiqueta()
             v = await Task.detached(priority: .userInitiated) {
                 mesa.vistaEnlazada(id: base, fila: fila, bloque: bloque, locale: locale)
             }.value
         }
+    }
+
+    /// Cambiar la vista y cuantas filas se ven.
+    private func opciones(_ v: EnlazadaMac, _ opcion: @escaping (String) -> Void) -> some View {
+        Menu {
+            Picker(Lengua.t("col-enl-cambiar-vista"), selection: Binding(
+                get: { v.vistaId }, set: { opcion("vista:" + $0); cambios += 1 })) {
+                ForEach(v.vistas, id: \.id) { x in Text(x.titulo).tag(x.id) }
+            }
+            .pickerStyle(.menu)
+            Picker(Lengua.t("col-enl-altura"), selection: Binding(
+                get: { Int(v.alto) }, set: { opcion("alto:\($0)"); cambios += 1 })) {
+                ForEach([3, 5, 10], id: \.self) { a in Text("\(a)").tag(a) }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 32, height: 28).contentShape(Rectangle())
+        }
+        .accessibilityLabel(Lengua.t("col-enl-opciones"))
     }
 
     private func gris(_ clave: String) -> some View {
