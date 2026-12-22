@@ -1935,6 +1935,263 @@ pub struct PlantillaPropiaMac {
     pub filas: u32,
 }
 
+/// **Una coleccion a la que se puede anadir un mensaje** (Windows d1c7b433,
+/// `mesa/desde_chat.rs`): las propias que puedo editar, con sus plantillas.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DestinoDeMensajeMac {
+    pub id: String,
+    pub nombre: String,
+    pub icono: Option<String>,
+    pub plantillas: Vec<OpcionMac>,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// Si el mensaje del chat se **convierte en coleccion** (una lista de
+    /// tareas o una tabla) en vez de anadirse como fila.
+    pub fn se_convierte(&self, chat: String, mensaje: String) -> bool {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        desde_chat::mensaje(&d, &chat, &mensaje).is_some_and(|m| desde_chat::se_convierte(&m))
+    }
+
+    /// Las colecciones a las que se puede anadir un mensaje.
+    pub fn destinos_de_mensaje(&self) -> Vec<DestinoDeMensajeMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let repo = d.repo.borrow();
+        let mut v: Vec<DestinoDeMensajeMac> = repo
+            .bases()
+            .into_iter()
+            .filter(|b| !b.id.es_del_sistema() && b.permisos.puede_editar(&d.yo))
+            .filter_map(|b| repo.base(&b.id))
+            .map(|b| DestinoDeMensajeMac {
+                id: b.id.0.clone(),
+                nombre: b.nombre.clone(),
+                icono: b.icono.clone(),
+                plantillas: b
+                    .plantillas
+                    .iter()
+                    .filter(|p| p.borrada.is_none())
+                    .map(|p| OpcionMac { id: p.id.clone(), nombre: p.nombre.clone() })
+                    .collect(),
+            })
+            .collect();
+        drop(repo);
+        v.sort_by_key(|b| b.nombre.to_lowercase());
+        v
+    }
+
+    /// **«Convertir en coleccion»**: la lista o la tabla del mensaje, copiada
+    /// a una coleccion nueva en la pagina del chat (el mensaje queda como
+    /// esta). Devuelve el id de la coleccion.
+    pub fn convertir_mensaje(&self, chat: String, mensaje: String, locale: String) -> Option<String> {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let m = desde_chat::mensaje(&d, &chat, &mensaje)?;
+        let cat = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let r = desde_chat::convertir(&mut d, &chat, &m, &cat);
+        if let Some(e) = d.estado.as_mut() {
+            e.recargar();
+        }
+        r
+    }
+
+    /// **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
+    /// plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
+    /// se copia al chat de la coleccion y la fila cita la copia.
+    pub fn anadir_mensaje(&self, chat: String, mensaje: String, base: String, plantilla: Option<String>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(m) = desde_chat::mensaje(&d, &chat, &mensaje) else { return false };
+        let ok = desde_chat::anadir(&mut d, &chat, &m, &IdBase::new(base), plantilla.as_deref());
+        if let Some(e) = d.estado.as_mut() {
+            e.recargar();
+        }
+        ok
+    }
+}
+
+/// **Del chat a las colecciones** (Windows `mesa/desde_chat.rs`).
+mod desde_chat {
+    use super::*;
+    use pindesk_bases::conectores::filas_de_fuera::{
+        self, ConvertirEnColeccion, FilasDeFuera, MensajeParaFila, NombresDeTareas, TareaParaFila,
+    };
+    use pindesk_bases::conectores::importador::Importador;
+    use pindesk_bases::modelo::{Base, ModoMedio, RefPersona};
+    use pindesk_proyecto::cuaderno::{Clase, Mensaje};
+
+    /// El mensaje `id` (o de uid `id`) del chat.
+    pub(super) fn mensaje(d: &Dentro, chat: &str, id: &str) -> Option<Mensaje> {
+        let (almacen, _, _) = d.propias.as_ref()?;
+        almacen
+            .del_chat(chat)
+            .ok()?
+            .iter()
+            .find(|m| m.id == id || m.uid.as_deref() == Some(id))
+            .cloned()
+    }
+
+    pub(super) fn se_convierte(m: &Mensaje) -> bool {
+        m.clase == Some(Clase::MiniApp)
+            && matches!(
+                m.miniapp.as_deref(),
+                Some(pindesk_proyecto::mini::TAREAS) | Some(pindesk_proyecto::tabla::MINIAPP)
+            )
+    }
+
+    /// El modo del bloque con que se pinta el mensaje en el cuerpo de una
+    /// fila; nada si es solo texto (`ChatYColecciones.modoDe`).
+    fn modo_de(m: &Mensaje) -> Option<ModoMedio> {
+        match m.clase.as_ref()? {
+            Clase::Nota | Clase::Proyecto => None,
+            Clase::Imagen => Some(ModoMedio::Imagen),
+            Clase::Voz => Some(ModoMedio::Audio),
+            Clase::Dibujo => Some(ModoMedio::Lienzo),
+            Clase::Pagina => Some(ModoMedio::Plano),
+            Clase::MiniApp if m.miniapp.as_deref() == Some(pindesk_proyecto::tabla::MINIAPP) => Some(ModoMedio::Tabla),
+            _ if m.nombre.to_ascii_lowercase().ends_with(".pdf") => Some(ModoMedio::Plano),
+            _ => Some(ModoMedio::Archivo),
+        }
+    }
+
+    /// El fichero del mensaje en el disco (`fichero_del_mensaje` de Windows).
+    fn fichero(raiz: &std::path::Path, chat: &str, m: &Mensaje) -> Option<std::path::PathBuf> {
+        m.ruta
+            .as_deref()
+            .filter(|r| !r.is_empty())
+            .and_then(|rel| pindesk_proyecto::vista::ruta_real(raiz, chat, rel))
+            .map(|r| pindesk_proyecto::vista::con_la_extension_del_nombre(raiz, r, &m.nombre))
+            .filter(|r| r.is_file())
+            .or_else(|| {
+                let id = m.referencia.as_deref().filter(|r| !r.is_empty() && m.clase == Some(Clase::Dibujo))?;
+                Some(pindesk_proyecto::almacen::lienzo(raiz, chat, id)).filter(|r| r.is_file())
+            })
+    }
+
+    /// El archivo como mensaje nuevo del chat de `base` (`GuardaEnElChat`).
+    fn copiar_al_chat(d: &Dentro, base: &Base, nombre: &str, bytes: &[u8]) -> Option<String> {
+        use pindesk_proyecto::cuaderno::{self, Sello};
+        let (almacen, raiz, aparato) = d.propias.as_ref()?;
+        let chat = pindesk_almacen::colecciones::chat_de(base.id.as_str());
+        let ruta = pindesk_proyecto::almacen::guardar_adjunto(raiz, &chat, nombre, bytes).ok()?;
+        let numero = almacen.del_chat(&chat).map(|v| v.iter().map(|m| m.numero).max().unwrap_or(0) + 1).unwrap_or(1);
+        let m = Mensaje::adjunto(
+            cuaderno::clase_de_nombre(nombre),
+            nombre,
+            &ruta,
+            bytes.len() as i64,
+            &Sello { cuando: crate::ahora_ms(), numero, aparato: aparato.clone(), proyecto: chat.clone() },
+        );
+        let uid = m.uid.clone()?;
+        pindesk_almacen::contrato::transaccion(&**almacen, &chat, pindesk_almacen::Espera::Duradera, |t| {
+            t.anadir(vec![m]);
+            Ok(())
+        })
+        .ok()?;
+        Some(uid)
+    }
+
+    /// El mensaje listo para hacerse fila de `base` (`para_fila`).
+    fn para_fila(d: &Dentro, base: &Base, chat: &str, m: &Mensaje) -> MensajeParaFila {
+        let (titulo, _) = FilasDeFuera::partir_titulo(&m.texto);
+        let nombre = if m.nombre.trim().is_empty() { titulo } else { m.nombre.clone() };
+        let solo_texto = MensajeParaFila { uid: None, texto: m.texto.clone(), nombre, modo: None };
+        let Some(modo) = modo_de(m) else {
+            return solo_texto;
+        };
+        if chat == pindesk_almacen::colecciones::chat_de(base.id.as_str()) {
+            return MensajeParaFila { uid: m.uid.clone(), modo: Some(modo), ..solo_texto };
+        }
+        let Some((_, raiz, _)) = d.propias.as_ref() else {
+            return solo_texto;
+        };
+        let copia = fichero(raiz, chat, m)
+            .and_then(|r| {
+                let bytes = std::fs::read(&r).ok()?;
+                let nombre = if m.nombre.trim().is_empty() {
+                    r.file_name()?.to_string_lossy().into_owned()
+                } else {
+                    m.nombre.clone()
+                };
+                Some((nombre, bytes))
+            })
+            .and_then(|(nombre, bytes)| copiar_al_chat(d, base, &nombre, &bytes));
+        match copia {
+            Some(uid) => MensajeParaFila { uid: Some(uid), modo: Some(modo), ..solo_texto },
+            None => solo_texto,
+        }
+    }
+
+    pub(super) fn anadir(d: &mut Dentro, chat: &str, m: &Mensaje, id: &IdBase, plantilla: Option<&str>) -> bool {
+        let Some(base) = d.repo.borrow().base(id) else { return false };
+        let plantilla = plantilla.and_then(|p| base.plantillas.iter().find(|x| x.id == p && x.borrada.is_none()));
+        let a = ahora();
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let yo = d.yo.iter().next().map(|id| RefPersona { id: id.clone(), nombre: String::new() });
+        let mut cx = filas_de_fuera::Contexto { hoy: a.fecha, ahora: a.hora, yo, azar: &mut azar };
+        let mensaje = para_fila(d, &base, chat, m);
+        let op = FilasDeFuera::de_mensaje(&base, &mensaje, plantilla, &mut cx);
+        let ok = d.repo.borrow_mut().aplicar(&op).is_ok();
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        ok
+    }
+
+    pub(super) fn convertir(d: &mut Dentro, chat: &str, m: &Mensaje, cat: &pindesk_store::Catalogo) -> Option<String> {
+        let (leida, plan) = if m.miniapp.as_deref() == Some(pindesk_proyecto::mini::TAREAS) {
+            let tareas: Vec<TareaParaFila> = pindesk_proyecto::colecciones::de_tareas(m, chat)
+                .into_iter()
+                .map(|t| TareaParaFila {
+                    lista: t.nombre_lista,
+                    texto: t.texto,
+                    hecha: t.hecha,
+                    hora: t.hora,
+                    etiquetas: t.etiquetas,
+                })
+                .collect();
+            let nombre = tareas
+                .first()
+                .map(|t| t.lista.clone())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| cat.t("col-coleccion-nueva-nombre"));
+            ConvertirEnColeccion::de_tareas(
+                &tareas,
+                &NombresDeTareas {
+                    titulo: cat.t("col-sis-p-nombre"),
+                    hecha: cat.t("col-sis-p-hecha"),
+                    lista: cat.t("col-sis-p-lista"),
+                    hora: cat.t("col-sis-p-hora"),
+                    etiquetas: cat.t("col-sis-p-etiquetas"),
+                },
+                &nombre,
+            )
+        } else {
+            let valores = pindesk_proyecto::colecciones::tabla_de(m)?;
+            let nombre =
+                if m.nombre.trim().is_empty() { cat.t("col-coleccion-nueva-nombre") } else { m.nombre.clone() };
+            ConvertirEnColeccion::de_tabla(&valores, &nombre, '.')
+        };
+        let mut imp = Importador::new(crate::ahora_ms() as u64);
+        imp.zona = "+00:00".into();
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", "\u{1}");
+        let antes = cat.t_args("col-imp-antes", &a);
+        imp.nombre_antes = Box::new(move |n| antes.replace('\u{1}', n));
+        imp.nombre_vista = cat.t("col-vista-todos");
+        let inf = imp.importar(
+            &mut *d.repo.borrow_mut(),
+            &leida,
+            &plan,
+            None,
+            Some(IdFila::new(format!("chat:{chat}"))),
+            "convertir",
+            &mut |_| true,
+        );
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        if inf.ok() { inf.base.map(|b| b.0) } else { None }
+    }
+}
+
 /// **Las plantillas propias en el almacen** (Windows `mesa/plantillas.rs`,
 /// «El almacen»): un mensaje «plantilla» por plantilla en el chat reservado
 /// `CHAT_DE_PLANTILLAS`, con el mismo codigo en todos los aparatos, asi que
@@ -2183,6 +2440,51 @@ mod pruebas {
         assert!(otra.borrar_plantilla(mias[0].id.clone()));
         assert!(otra.plantillas_propias().is_empty());
         assert!(MesaMac::nueva().plantillas_propias().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn un_mensaje_del_chat_va_a_una_coleccion() {
+        // Windows d1c7b433 (`mesa/desde_chat.rs`).
+        use pindesk_almacen::AlmacenDeMensajes;
+        let dir = std::env::temp_dir().join(format!("mesa-desde-chat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let n = crate::Nucleo::abrir(dir.display().to_string(), "Mac".into()).unwrap();
+        let chat = n.crear_chat("Obra".into()).unwrap().id;
+        let nota = n.escribir_nota(chat.clone(), "Pedir cemento\nTres sacos".into(), None).unwrap();
+        let foto = dir.join("plano.pdf");
+        std::fs::write(&foto, b"%PDF-1.4 x").unwrap();
+        let adj = n.adjuntar(chat.clone(), foto.display().to_string(), None).unwrap();
+        let tabla = n
+            .crear_tabla_con_filas(Some(chat.clone()), "Gastos".into(), vec![vec!["Cosa".into(), "Euros".into()], vec!["Cal".into(), "12".into()]], true)
+            .unwrap();
+        let m = n.mesa("es".into());
+        assert!(m.destinos_de_mensaje().is_empty(), "solo las propias");
+        let id = m.crear_coleccion("Pedidos".into(), "Nombre".into(), "Todos".into());
+        let ds = m.destinos_de_mensaje();
+        assert_eq!(ds.iter().map(|d| d.id.clone()).collect::<Vec<_>>(), vec![id.clone()]);
+        assert!(!m.se_convierte(chat.clone(), nota.id.clone()));
+        assert!(m.se_convierte(chat.clone(), tabla.id.clone()));
+        // Una nota: su primera linea es el titulo.
+        assert!(m.anadir_mensaje(chat.clone(), nota.id.clone(), id.clone(), None));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().any(|f| f.titulo == "Pedir cemento"), "{:?}", t.filas);
+        // Un archivo de otro chat se copia al chat de la coleccion.
+        let chat_col = pindesk_almacen::colecciones::chat_de(&id);
+        let antes = pindesk_almacen::del_proceso(&dir).del_chat(&chat_col).map(|v| v.len()).unwrap_or(0);
+        assert!(m.anadir_mensaje(chat.clone(), adj.id.clone(), id.clone(), None));
+        let despues = pindesk_almacen::del_proceso(&dir).del_chat(&chat_col).unwrap();
+        assert!(despues.len() > antes);
+        let copia = despues.iter().find(|x| x.nombre == "plano.pdf").expect("la copia en el chat de la coleccion");
+        assert!(copia.ruta.as_deref().is_some_and(|r| r.starts_with("archivos/")), "{copia:?}");
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().any(|f| f.titulo == "plano.pdf"), "{:?}", t.filas);
+        // Una tabla se convierte en coleccion nueva, con sus filas.
+        let nueva = m.convertir_mensaje(chat.clone(), tabla.id.clone(), "es".into()).unwrap();
+        let t = m.tabla(nueva, String::new()).unwrap();
+        assert_eq!(t.nombre, "Gastos");
+        assert!(t.filas.iter().any(|f| f.titulo == "Cal"), "{:?}", t.filas);
+        assert!(!m.anadir_mensaje(chat, "no-existe".into(), id, None));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

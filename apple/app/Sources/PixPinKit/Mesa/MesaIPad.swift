@@ -22,6 +22,9 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var elegida: String?
     @Published private(set) var tabla: TablaMac?
 
+    /// La coleccion con la que abrir la Mesa (lo convertido desde el chat).
+    static var alAbrir: String?
+
     /// Para «A una tabla del chat».
     private let nucleo: Nucleo?
 
@@ -30,6 +33,10 @@ final class ModeloMesa: ObservableObject {
         self.nucleo = nucleo
         colecciones = Self.ordenadas(mesa.colecciones())
         propias = mesa.plantillasPropias()
+        if let id = Self.alAbrir {
+            Self.alAbrir = nil
+            elegir(id)
+        }
     }
 
     /// Las propias primero; detras, las del sistema (chats, tareas...).

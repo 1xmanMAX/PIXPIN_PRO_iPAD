@@ -9373,6 +9373,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func alternarVisible(id: String, prop: String)  -> Bool
     
     /**
+     * **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
+     * plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
+     * se copia al chat de la coleccion y la fila cita la copia.
+     */
+    func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: String?)  -> Bool
+    
+    /**
      * **Borra** las filas `filas` de la coleccion `id` (se deshace).
      */
     func borrarFilas(id: String, filas: [String])  -> Bool
@@ -9387,6 +9394,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Las colecciones, por nombre.
      */
     func colecciones()  -> [ColeccionMac]
+    
+    /**
+     * **«Convertir en coleccion»**: la lista o la tabla del mensaje, copiada
+     * a una coleccion nueva en la pagina del chat (el mensaje queda como
+     * esta). Devuelve el id de la coleccion.
+     */
+    func convertirMensaje(chat: String, mensaje: String, locale: String)  -> String?
     
     /**
      * **Una coleccion nueva** (Windows `crear_coleccion`): con el nombre de
@@ -9417,6 +9431,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Deshace lo ultimo hecho en la coleccion `id`.
      */
     func deshacer(id: String)  -> Bool
+    
+    /**
+     * Las colecciones a las que se puede anadir un mensaje.
+     */
+    func destinosDeMensaje()  -> [DestinoDeMensajeMac]
     
     /**
      * **Una pestana**: pone la vista `vista`.
@@ -9601,6 +9620,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func renombrarVista(id: String, vista: String, nombre: String)  -> Bool
     
     /**
+     * Si el mensaje del chat se **convierte en coleccion** (una lista de
+     * tareas o una tabla) en vez de anadirse como fila.
+     */
+    func seConvierte(chat: String, mensaje: String)  -> Bool
+    
+    /**
      * **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
      * vista de calendario puesta. `desfase_min`: la hora del Mac menos la
      * UTC; `locale` da el primer dia de la semana (lunes o domingo).
@@ -9738,6 +9763,24 @@ open func alternarVisible(id: String, prop: String) -> Bool  {
 }
     
     /**
+     * **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
+     * plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
+     * se copia al chat de la coleccion y la fila cita la copia.
+     */
+open func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_anadir_mensaje(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(mensaje),
+        FfiConverterString.lower(base),
+        FfiConverterOptionString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Borra** las filas `filas` de la coleccion `id` (se deshace).
      */
 open func borrarFilas(id: String, filas: [String]) -> Bool  {
@@ -9773,6 +9816,23 @@ open func colecciones() -> [ColeccionMac]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_colecciones(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Convertir en coleccion»**: la lista o la tabla del mensaje, copiada
+     * a una coleccion nueva en la pagina del chat (el mensaje queda como
+     * esta). Devuelve el id de la coleccion.
+     */
+open func convertirMensaje(chat: String, mensaje: String, locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_convertir_mensaje(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(mensaje),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -9852,6 +9912,18 @@ open func deshacer(id: String) -> Bool  {
     uniffi_pixpin_nucleo_fn_method_mesamac_deshacer(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Las colecciones a las que se puede anadir un mensaje.
+     */
+open func destinosDeMensaje() -> [DestinoDeMensajeMac]  {
+    return try!  FfiConverterSequenceTypeDestinoDeMensajeMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_destinos_de_mensaje(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -10335,6 +10407,21 @@ open func renombrarVista(id: String, vista: String, nombre: String) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterString.lower(vista),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Si el mensaje del chat se **convierte en coleccion** (una lista de
+     * tareas o una tabla) en vez de anadirse como fila.
+     */
+open func seConvierte(chat: String, mensaje: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_se_convierte(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(mensaje),uniffiCallStatus
     )
 })
 }
@@ -38399,6 +38486,72 @@ public func FfiConverterTypeDestinoDeLaFoto_lift(_ buf: RustBuffer) throws -> De
 #endif
 public func FfiConverterTypeDestinoDeLaFoto_lower(_ value: DestinoDeLaFoto) -> RustBuffer {
     return FfiConverterTypeDestinoDeLaFoto.lower(value)
+}
+
+
+/**
+ * **Una coleccion a la que se puede anadir un mensaje** (Windows d1c7b433,
+ * `mesa/desde_chat.rs`): las propias que puedo editar, con sus plantillas.
+ */
+public struct DestinoDeMensajeMac: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    public var icono: String?
+    public var plantillas: [OpcionMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, icono: String?, plantillas: [OpcionMac]) {
+        self.id = id
+        self.nombre = nombre
+        self.icono = icono
+        self.plantillas = plantillas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DestinoDeMensajeMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDestinoDeMensajeMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DestinoDeMensajeMac {
+        return
+            try DestinoDeMensajeMac(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                icono: FfiConverterOptionString.read(from: &buf), 
+                plantillas: FfiConverterSequenceTypeOpcionMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DestinoDeMensajeMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterOptionString.write(value.icono, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.plantillas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDestinoDeMensajeMac_lift(_ buf: RustBuffer) throws -> DestinoDeMensajeMac {
+    return try FfiConverterTypeDestinoDeMensajeMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDestinoDeMensajeMac_lower(_ value: DestinoDeMensajeMac) -> RustBuffer {
+    return FfiConverterTypeDestinoDeMensajeMac.lower(value)
 }
 
 
@@ -81992,6 +82145,31 @@ fileprivate struct FfiConverterSequenceTypeDatumDeSistema: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDestinoDeMensajeMac: FfiConverterRustBuffer {
+    typealias SwiftType = [DestinoDeMensajeMac]
+
+    public static func write(_ value: [DestinoDeMensajeMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDestinoDeMensajeMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DestinoDeMensajeMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DestinoDeMensajeMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDestinoDeMensajeMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDiaArchivo: FfiConverterRustBuffer {
     typealias SwiftType = [DiaArchivo]
 
@@ -95667,6 +95845,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_alternar_visible() != 10751) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_mensaje() != 55723) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_filas() != 49905) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -95674,6 +95855,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_colecciones() != 19684) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_convertir_mensaje() != 44518) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_crear_coleccion() != 60023) {
@@ -95689,6 +95873,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_deshacer() != 27807) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_destinos_de_mensaje() != 45271) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
@@ -95779,6 +95966,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_vista() != 13530) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_se_convierte() != 63246) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_semana() != 61559) {
