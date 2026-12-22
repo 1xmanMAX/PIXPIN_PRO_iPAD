@@ -6,7 +6,7 @@
 //   nueva, que tambien se apunta y se deshace).
 // - **Las plantillas de fila** (Windows 5d86cbbe, Mac f30b381a): el «+» crea
 //   con la de por defecto y, manteniendolo, con otra o en blanco; se
-//   gestionan en el menu «Ver» y solo salen si hay alguna.
+//   crean, editan y borran en el menu «Ver».
 
 import PixPinCore
 import SwiftUI
@@ -59,18 +59,15 @@ struct GestionarPlantillas: View {
 
     var body: some View {
         Menu {
+            Button { m.nuevaPlantilla() } label: { Label(Lengua.t("col-pla-nueva"), systemImage: "plus") }
             ForEach(pls.plantillas, id: \.id) { p in
                 Menu {
+                    Button(Lengua.t("col-pla-editar")) { m.editarPlantilla(p.id, p.nombre) }
                     if pls.defecto == p.id {
                         Button(Lengua.t("col-pla-quitar-defecto")) { m.plantillaPorDefecto(nil) }
                     } else {
                         let vista = t.vistas.first { $0.id == t.vistaPuesta }?.nombre ?? ""
                         Button(Lengua.t("col-pla-marcar-defecto", ["d1": vista])) { m.plantillaPorDefecto(p.id) }
-                    }
-                    Button(Lengua.t("col-ver-renombrar")) {
-                        CuadrosIPad.pedirTexto(Lengua.t("col-pla-nombre"), pista: p.nombre) { nombre in
-                            if let nombre, !nombre.isEmpty { m.renombrarPlantilla(p.id, nombre) }
-                        }
                     }
                     Button(Lengua.t("col-pla-duplicar")) { m.duplicarOBorrarPlantilla(p.id, borrar: false) }
                     Button(Lengua.t("col-pla-borrar"), role: .destructive) { m.duplicarOBorrarPlantilla(p.id, borrar: true) }
@@ -171,8 +168,21 @@ extension ModeloMesa {
         cambiar { mesa.plantillaDeFilaPorDefecto(id: $0, plantilla: plantilla) }
     }
 
-    func renombrarPlantilla(_ plantilla: String, _ nombre: String) {
-        cambiar { mesa.renombrarPlantillaDeFila(id: $0, plantilla: plantilla, nombre: nombre) }
+    /// La abre como un documento, donde tambien se le cambia el nombre.
+    func editarPlantilla(_ plantilla: String, _ nombre: String) {
+        guard let id = elegida, let modo = mesa.modoPlantilla(id: id, plantilla: plantilla) else { return }
+        plantillaAbierta = PlantillaAbierta(id: modo.id, fila: modo.fila, coleccion: id, plantilla: plantilla, nombre: nombre)
+    }
+
+    /// Vacia, y se abre para llenarla.
+    func nuevaPlantilla() {
+        let nombre = Lengua.t("col-pla-nueva-nombre")
+        var creada: String?
+        cambiar {
+            creada = mesa.plantillaVacia(id: $0, nombre: nombre)
+            return creada != nil
+        }
+        if let creada { editarPlantilla(creada, nombre) }
     }
 
     func duplicarOBorrarPlantilla(_ plantilla: String, borrar: Bool) {

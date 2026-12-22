@@ -23,6 +23,8 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var tabla: TablaMac?
     /// La fila cuyo historial se ve.
     @Published var historialDe: FilaElegida?
+    /// La plantilla de fila que se edita.
+    @Published var plantillaAbierta: PlantillaAbierta?
 
     /// La coleccion con la que abrir la Mesa (lo convertido desde el chat).
     static var alAbrir: String?
@@ -500,6 +502,9 @@ private struct VistaColeccionIPad: View {
         .sheet(item: $abierta) { f in
             if let id = m.elegida { VistaDocumentoIPad(id: id, fila: f.id, m: m) }
         }
+        .sheet(item: $m.plantillaAbierta) { p in
+            VistaDocumentoIPad(id: p.id, fila: p.fila, m: m, plantilla: p)
+        }
         #if DEBUG
         .onAppear {
             // Las capturas: la primera fila, abierta.
@@ -572,13 +577,9 @@ private struct VistaColeccionIPad: View {
                 Divider()
                 Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
                     .disabled(!t.puedeRehacer)
-                let pls = m.plantillasDeFila
-                if !pls.plantillas.isEmpty {
-                    Divider()
-                    GestionarPlantillas(pls: pls, t: t, m: m)
-                }
+                Divider()
+                GestionarPlantillas(pls: m.plantillasDeFila, t: t, m: m)
                 if m.mesa.guarda() {
-                    Divider()
                     Menu {
                         Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
                         Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }

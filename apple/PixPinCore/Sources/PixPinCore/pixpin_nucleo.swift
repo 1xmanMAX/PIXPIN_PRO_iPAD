@@ -9552,6 +9552,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func mes(id: String, anio: Int32?, mes: UInt32?, locale: String, desfaseMin: Int32, carriles: UInt32)  -> MesMac?
     
     /**
+     * El id del modo plantilla para `plantilla` de la coleccion `id`.
+     */
+    func modoPlantilla(id: String, plantilla: String)  -> ModoPlantillaMac?
+    
+    /**
      * **Mover una fila a otro dia** del calendario (soltarla en el Mes):
      * conserva la hora y lo que dura (`calendario::mover_a`).
      */
@@ -9610,6 +9615,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * con su titulo de nombre (o `nombre`). Devuelve el id.
      */
     func plantillaDesdeFila(id: String, fila: String, nombre: String)  -> String?
+    
+    /**
+     * **«Nueva plantilla»** vacia (para llenarla en el modo plantilla).
+     */
+    func plantillaVacia(id: String, nombre: String)  -> String?
     
     func plantillasDeFila(id: String)  -> PlantillasDeFilaMac
     
@@ -9673,6 +9683,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerGaleria(id: String, tamano: String?, ajuste: String?, portada: String?)  -> Bool
     
     /**
+     * Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
+     */
+    func ponerRelativo(id: String, plantilla: String, prop: String, relativo: String?)  -> Bool
+    
+    /**
      * **Cambia el titulo** de la fila `fila` (vacio: sin titulo).
      */
     func ponerTitulo(id: String, fila: String, titulo: String)  -> Bool
@@ -9687,6 +9702,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Rehace lo deshecho en la coleccion `id`.
      */
     func rehacer(id: String)  -> Bool
+    
+    /**
+     * Los valores relativos que puede llevar la plantilla.
+     */
+    func relativosDePlantilla(id: String, plantilla: String, locale: String)  -> [RelativoMac]
     
     func renombrarPlantillaDeFila(id: String, plantilla: String, nombre: String)  -> Bool
     
@@ -10316,6 +10336,20 @@ open func mes(id: String, anio: Int32?, mes: UInt32?, locale: String, desfaseMin
 }
     
     /**
+     * El id del modo plantilla para `plantilla` de la coleccion `id`.
+     */
+open func modoPlantilla(id: String, plantilla: String) -> ModoPlantillaMac?  {
+    return try!  FfiConverterOptionTypeModoPlantillaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_modo_plantilla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Mover una fila a otro dia** del calendario (soltarla en el Mes):
      * conserva la hora y lo que dura (`calendario::mover_a`).
      */
@@ -10474,6 +10508,20 @@ open func plantillaDesdeFila(id: String, fila: String, nombre: String) -> String
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(fila),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Nueva plantilla»** vacia (para llenarla en el modo plantilla).
+     */
+open func plantillaVacia(id: String, nombre: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plantilla_vacia(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
         FfiConverterString.lower(nombre),uniffiCallStatus
     )
 })
@@ -10651,6 +10699,22 @@ open func ponerGaleria(id: String, tamano: String?, ajuste: String?, portada: St
 }
     
     /**
+     * Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
+     */
+open func ponerRelativo(id: String, plantilla: String, prop: String, relativo: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_relativo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(plantilla),
+        FfiConverterString.lower(prop),
+        FfiConverterOptionString.lower(relativo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Cambia el titulo** de la fila `fila` (vacio: sin titulo).
      */
 open func ponerTitulo(id: String, fila: String, titulo: String) -> Bool  {
@@ -10690,6 +10754,21 @@ open func rehacer(id: String) -> Bool  {
     uniffi_pixpin_nucleo_fn_method_mesamac_rehacer(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los valores relativos que puede llevar la plantilla.
+     */
+open func relativosDePlantilla(id: String, plantilla: String, locale: String) -> [RelativoMac]  {
+    return try!  FfiConverterSequenceTypeRelativoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_relativos_de_plantilla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(plantilla),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -53570,6 +53649,69 @@ public func FfiConverterTypeModoCuaderno_lower(_ value: ModoCuaderno) -> RustBuf
 
 
 /**
+ * **Abrir una plantilla para editarla** (Windows 1f83ea5e): el id con
+ * que se abre (para `documento`, `escribir_bloque`, `deshacer`...) y su fila
+ * virtual.
+ */
+public struct ModoPlantillaMac: Equatable, Hashable {
+    public var id: String
+    public var fila: String
+    public var nombre: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, fila: String, nombre: String) {
+        self.id = id
+        self.fila = fila
+        self.nombre = nombre
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ModoPlantillaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeModoPlantillaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ModoPlantillaMac {
+        return
+            try ModoPlantillaMac(
+                id: FfiConverterString.read(from: &buf), 
+                fila: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ModoPlantillaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.fila, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeModoPlantillaMac_lift(_ buf: RustBuffer) throws -> ModoPlantillaMac {
+    return try FfiConverterTypeModoPlantillaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeModoPlantillaMac_lower(_ value: ModoPlantillaMac) -> RustBuffer {
+    return FfiConverterTypeModoPlantillaMac.lower(value)
+}
+
+
+/**
  * Un momento, listo para pintar su tarjeta.
  */
 public struct MomentoTimeline: Equatable, Hashable {
@@ -60623,6 +60765,72 @@ public func FfiConverterTypeRejillaTinta_lift(_ buf: RustBuffer) throws -> Rejil
 #endif
 public func FfiConverterTypeRejillaTinta_lower(_ value: RejillaTinta) -> RustBuffer {
     return FfiConverterTypeRejillaTinta.lower(value)
+}
+
+
+/**
+ * Un valor relativo de la plantilla: la propiedad, los que admite su tipo
+ * (`hoy`, `ahora`, `yo`, `esta-pagina`) y el puesto.
+ */
+public struct RelativoMac: Equatable, Hashable {
+    public var prop: String
+    public var nombre: String
+    public var opciones: [OpcionMac]
+    public var puesto: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(prop: String, nombre: String, opciones: [OpcionMac], puesto: String?) {
+        self.prop = prop
+        self.nombre = nombre
+        self.opciones = opciones
+        self.puesto = puesto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RelativoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRelativoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RelativoMac {
+        return
+            try RelativoMac(
+                prop: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                opciones: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                puesto: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RelativoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.prop, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.opciones, into: &buf)
+        FfiConverterOptionString.write(value.puesto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelativoMac_lift(_ buf: RustBuffer) throws -> RelativoMac {
+    return try FfiConverterTypeRelativoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelativoMac_lower(_ value: RelativoMac) -> RustBuffer {
+    return FfiConverterTypeRelativoMac.lower(value)
 }
 
 
@@ -79938,6 +80146,30 @@ fileprivate struct FfiConverterOptionTypeModoCuaderno: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeModoPlantillaMac: FfiConverterRustBuffer {
+    typealias SwiftType = ModoPlantillaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeModoPlantillaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeModoPlantillaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMotivoJev: FfiConverterRustBuffer {
     typealias SwiftType = MotivoJev?
 
@@ -86456,6 +86688,31 @@ fileprivate struct FfiConverterSequenceTypeRedLocal: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRedLocal.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRelativoMac: FfiConverterRustBuffer {
+    typealias SwiftType = [RelativoMac]
+
+    public static func write(_ value: [RelativoMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRelativoMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RelativoMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RelativoMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRelativoMac.read(from: &buf))
         }
         return seq
     }
@@ -97017,6 +97274,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mes() != 52912) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_modo_plantilla() != 49310) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_al_dia() != 61115) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -97045,6 +97305,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantilla_desde_fila() != 21456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantilla_vacia() != 25898) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_de_fila() != 59796) {
@@ -97080,6 +97343,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_galeria() != 59872) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_relativo() != 53875) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_titulo() != 812) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -97087,6 +97353,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_rehacer() != 3419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_relativos_de_plantilla() != 16400) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_plantilla_de_fila() != 43596) {

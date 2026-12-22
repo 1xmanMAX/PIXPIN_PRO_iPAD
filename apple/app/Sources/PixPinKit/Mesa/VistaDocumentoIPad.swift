@@ -6,14 +6,32 @@
 // clic derecho aqui va en una fila sobre el teclado: convertir, sangrar y las
 // acciones del bloque. Intro sigue en un bloque nuevo; cada gesto es un paso
 // de deshacer (`MesaMac.escribir_bloque`, `accion_de_bloque`).
+//
+// Una **plantilla de fila** se edita con la misma hoja (Windows 1f83ea5e, Mac
+// a74eccaf): el titulo es su nombre y arriba salen los valores que se
+// rellenan solos al crear la fila (Hoy, Yo…).
 
 import PixPinCore
 import SwiftUI
+
+/// La plantilla abierta: el id del modo plantilla y su fila virtual, y la
+/// coleccion y la plantilla de verdad.
+struct PlantillaAbierta: Identifiable {
+    let id: String
+    let fila: String
+    let coleccion: String
+    let plantilla: String
+    let nombre: String
+}
 
 struct VistaDocumentoIPad: View {
     let id: String
     @State var fila: String
     @ObservedObject var m: ModeloMesa
+    /// Nada: una fila.
+    var plantilla: PlantillaAbierta?
+    @State private var nombreDePlantilla: String?
+    @State private var relativos: [RelativoMac] = []
     @State private var doc: DocumentoMac?
     /// Lo escrito y aun sin guardar, por bloque (`Self.deTitulo`: el titulo).
     @State private var borradores: [String: String] = [:]
@@ -33,12 +51,15 @@ struct VistaDocumentoIPad: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Paleta.v2.fondo)
-            .navigationTitle(m.tabla?.nombre ?? "")
+            .navigationTitle(plantilla == nil ? m.tabla?.nombre ?? "" : Lengua.t("col-pla-editar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { barra }
         }
         .onAppear(perform: leer)
-        .onDisappear(perform: guardar)
+        .onDisappear {
+            guardar()
+            if plantilla != nil { m.releer() }
+        }
         .onChange(of: foco) { viejo, _ in if let viejo { guardar(viejo) } }
         .sheet(item: $historial, onDismiss: leer) { f in HojaDeHistorial(fila: f, m: m) }
         .sheet(item: $comentando, onDismiss: { doc = m.mesa.documento(id: id, fila: fila) }) { b in
@@ -51,6 +72,25 @@ struct VistaDocumentoIPad: View {
         ToolbarItem(placement: .cancellationAction) {
             Button(Lengua.t("col-win-listo")) { guardar(); cerrar() }
         }
+        if plantilla == nil { deLaFila }
+        ToolbarItemGroup(placement: .keyboard) {
+            if let b = doc?.bloques.first(where: { $0.id == foco }) {
+                Menu { convertir(b) } label: { Image(systemName: "textformat") }
+                    .accessibilityLabel(Lengua.t("col-bloque-convertir"))
+                Button { accion(b.id, "quitar-sangria") } label: { Image(systemName: "decrease.indent") }
+                    .disabled(b.sangria == 0)
+                    .accessibilityLabel(Lengua.t("col-bloque-quitar-sangria"))
+                Button { accion(b.id, "sangrar") } label: { Image(systemName: "increase.indent") }
+                    .accessibilityLabel(Lengua.t("col-bloque-sangrar"))
+                Spacer()
+                Menu { acciones(b) } label: { Image(systemName: "ellipsis") }
+            }
+        }
+    }
+
+    /// Las vecinas, copiar y el historial: una plantilla no los tiene.
+    @ToolbarContentBuilder
+    private var deLaFila: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Button { ir(doc?.anterior) } label: { Image(systemName: "chevron.up") }
                 .disabled(doc?.anterior == nil)
@@ -70,39 +110,30 @@ struct VistaDocumentoIPad: View {
             } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel(Lengua.t("col-ver"))
         }
-        ToolbarItemGroup(placement: .keyboard) {
-            if let b = doc?.bloques.first(where: { $0.id == foco }) {
-                Menu { convertir(b) } label: { Image(systemName: "textformat") }
-                    .accessibilityLabel(Lengua.t("col-bloque-convertir"))
-                Button { accion(b.id, "quitar-sangria") } label: { Image(systemName: "decrease.indent") }
-                    .disabled(b.sangria == 0)
-                    .accessibilityLabel(Lengua.t("col-bloque-quitar-sangria"))
-                Button { accion(b.id, "sangrar") } label: { Image(systemName: "increase.indent") }
-                    .accessibilityLabel(Lengua.t("col-bloque-sangrar"))
-                Spacer()
-                Menu { acciones(b) } label: { Image(systemName: "ellipsis") }
-            }
-        }
     }
 
     // ── La hoja ──
 
     private func hoja(_ d: DocumentoMac) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            campo(Self.deTitulo, d.titulo, pista: Lengua.t("col-fmt-sin-titulo"), multilinea: false)
+            campo(Self.deTitulo, nombreDePlantilla ?? d.titulo, pista: Lengua.t("col-fmt-sin-titulo"), multilinea: false)
                 .font(.title.bold())
                 .foregroundStyle(Paleta.v2.texto)
                 .disabled(d.soloLectura)
+            if plantilla != nil {
+                Text(Lengua.t("col-pla-editando-desc")).font(.footnote).foregroundStyle(Paleta.v2.gris)
+            }
+            ForEach(relativos, id: \.prop) { r in
+                propiedad(r.nombre) { relativo(r, d) }
+            }
             ForEach(Array(d.propiedades.enumerated()), id: \.offset) { _, p in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(p.nombre)
-                        .foregroundStyle(Paleta.v2.gris)
-                        .frame(width: 110, alignment: .leading)
-                    Text(p.texto.isEmpty ? Lengua.t("col-fmt-vacio") : p.texto)
-                        .foregroundStyle(p.texto.isEmpty ? Paleta.v2.gris : Paleta.v2.cuerpo)
-                        .textSelection(.enabled)
+                if !relativos.contains(where: { $0.nombre == p.nombre }) {
+                    propiedad(p.nombre) {
+                        Text(p.texto.isEmpty ? Lengua.t("col-fmt-vacio") : p.texto)
+                            .foregroundStyle(p.texto.isEmpty ? Paleta.v2.gris : Paleta.v2.cuerpo)
+                            .textSelection(.enabled)
+                    }
                 }
-                .font(.subheadline)
             }
             Divider().padding(.vertical, 8)
             ForEach(aLaVista(d.bloques), id: \.id) { b in bloque(b, d) }
@@ -121,6 +152,41 @@ struct VistaDocumentoIPad: View {
         .frame(maxWidth: 720, alignment: .leading)
         .padding(20)
         .frame(maxWidth: .infinity)
+    }
+
+    private func propiedad(_ nombre: String, @ViewBuilder _ valor: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(nombre)
+                .foregroundStyle(Paleta.v2.gris)
+                .frame(width: 110, alignment: .leading)
+            valor()
+        }
+        .font(.subheadline)
+    }
+
+    /// Lo que se rellena solo al crear la fila; si no, su valor fijo.
+    private func relativo(_ r: RelativoMac, _ d: DocumentoMac) -> some View {
+        let fijo = d.propiedades.first { $0.nombre == r.nombre }?.texto ?? ""
+        let puesto = r.opciones.first { $0.id == r.puesto }?.nombre
+        return Menu {
+            opcion(Lengua.t("col-pla-rel-ninguno"), r.puesto == nil && fijo.isEmpty) { ponerRelativo(r.prop, nil) }
+            ForEach(r.opciones, id: \.id) { o in
+                opcion(o.nombre, o.id == r.puesto) { ponerRelativo(r.prop, o.id) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(puesto ?? (fijo.isEmpty ? Lengua.t("col-pla-rel-ninguno") : fijo))
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            }
+            .foregroundStyle(Paleta.v2.acento)
+        }
+    }
+
+    @ViewBuilder
+    private func opcion(_ rotulo: String, _ puesta: Bool, _ hacer: @escaping () -> Void) -> some View {
+        Button(action: hacer) {
+            if puesta { Label(rotulo, systemImage: "checkmark") } else { Text(rotulo) }
+        }
     }
 
     /// Los hijos de un plegable cerrado no salen.
@@ -228,13 +294,7 @@ struct VistaDocumentoIPad: View {
     @ViewBuilder
     private func convertir(_ b: BloqueMac) -> some View {
         ForEach(estilosDeBloque(), id: \.self) { e in
-            Button { accion(b.id, "convertir:" + e) } label: {
-                if e == b.estilo {
-                    Label(Lengua.t(Self.clave(e)), systemImage: "checkmark")
-                } else {
-                    Text(Lengua.t(Self.clave(e)))
-                }
-            }
+            opcion(Lengua.t(Self.clave(e)), e == b.estilo) { accion(b.id, "convertir:" + e) }
         }
     }
 
@@ -298,12 +358,34 @@ struct VistaDocumentoIPad: View {
     // ── Hacer ──
 
     private func leer() {
+        if let p = plantilla {
+            nombreDePlantilla = nombreDePlantilla ?? p.nombre
+            leerRelativos()
+        }
         doc = m.mesa.documento(id: id, fila: fila)
         borradores = [:]
     }
 
+    private func leerRelativos() {
+        guard let p = plantilla else { return }
+        relativos = m.mesa.relativosDePlantilla(id: p.coleccion, plantilla: p.plantilla, locale: Lengua.catalogo.etiqueta())
+    }
+
+    private func ponerRelativo(_ prop: String, _ relativo: String?) {
+        guard let p = plantilla else { return }
+        guardar()
+        avisarSiFalla(m.mesa.ponerRelativo(id: p.coleccion, plantilla: p.plantilla, prop: prop, relativo: relativo))
+        leerRelativos()
+        releer()
+    }
+
+    private func avisarSiFalla(_ va: Bool) {
+        if !va { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+    }
+
+    /// La tabla de detras no cambia mientras se edita una plantilla.
     private func releer() {
-        m.releer()
+        if plantilla == nil { m.releer() }
         doc = m.mesa.documento(id: id, fila: fila)
     }
 
@@ -323,7 +405,16 @@ struct VistaDocumentoIPad: View {
     private func guardar(_ clave: String) {
         guard let texto = borradores.removeValue(forKey: clave) else { return }
         if clave == Self.deTitulo {
-            if texto != doc?.titulo { m.ponerTitulo(fila, texto) }
+            if let p = plantilla {
+                // Una plantilla sin nombre no se podria elegir: sigue el que tenia.
+                let nombre = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !nombre.isEmpty, nombre != nombreDePlantilla {
+                    avisarSiFalla(m.mesa.renombrarPlantillaDeFila(id: p.coleccion, plantilla: p.plantilla, nombre: nombre))
+                    nombreDePlantilla = nombre
+                }
+            } else if texto != doc?.titulo {
+                m.ponerTitulo(fila, texto)
+            }
         } else if texto != doc?.bloques.first(where: { $0.id == clave })?.texto {
             _ = m.mesa.escribirBloque(id: id, fila: fila, bloque: clave, texto: texto, seguir: false)
         }
@@ -376,8 +467,8 @@ struct VistaDocumentoIPad: View {
 
     private func accion(_ b: String, _ a: String) {
         guardar(b)
-        m.cambiar { m.mesa.accionDeBloque(id: $0, fila: fila, bloque: b, accion: a) }
-        doc = m.mesa.documento(id: id, fila: fila)
+        avisarSiFalla(m.mesa.accionDeBloque(id: id, fila: fila, bloque: b, accion: a))
+        releer()
     }
 
     private func comentar(_ b: BloqueMac) {

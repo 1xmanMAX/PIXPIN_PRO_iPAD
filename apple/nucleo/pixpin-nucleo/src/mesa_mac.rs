@@ -201,7 +201,16 @@ struct Dentro {
     /// Para las plantillas propias (Windows `almacen_y_raiz`): el almacen,
     /// la raiz y el codigo de este aparato. Sin ellos (en memoria), no hay.
     propias: Option<(Arc<dyn pindesk_almacen::AlmacenDeMensajes>, std::path::PathBuf, String)>,
+    /// El id con que se abrio `estado` (el de la coleccion o el del modo
+    /// plantilla, [`MODO_PLANTILLA`]).
+    clave: String,
 }
+
+/// **El modo plantilla** (Windows 1f83ea5e, `plantillas::modo`): el id
+/// `~plantilla~<coleccion>~<plantilla>` abre la coleccion sobre un
+/// `RepositorioDePlantilla`, con una sola fila virtual (`plantilla:<id>`)
+/// que es la plantilla: el documento de fila la edita como a una fila mas.
+pub const MODO_PLANTILLA: &str = "~plantilla~";
 // SAFETY: el `Rc` del repositorio y sus clones (el del `EstadoDeBase`) viven
 // todos aqui dentro y se mueven juntos; nada sale de `Dentro`, y todo acceso
 // pasa por el `Mutex` de `MesaMac`. El reloj es una `fn` sin estado.
@@ -255,12 +264,24 @@ impl MesaMac {
 impl Dentro {
     /// El estado de la coleccion `id` (la abre si era otra).
     fn abrir(&mut self, id: &str) -> Option<&mut EstadoDeBase> {
-        if self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != id)) {
-            let mut e = EstadoDeBase::new(IdBase::new(id), self.repo.clone(), Box::new(ahora))
-                .con_yo(self.yo.clone());
+        let (base, repo): (&str, RepoCompartido) = match id.strip_prefix(MODO_PLANTILLA).and_then(|r| r.split_once('~')) {
+            Some((b, p)) => (
+                b,
+                Rc::new(RefCell::new(pindesk_bases::plantillas::modo::RepositorioDePlantilla::new(
+                    self.repo.clone(),
+                    IdBase::new(b),
+                    p,
+                ))),
+            ),
+            None => (id, self.repo.clone()),
+        };
+        let otra = self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != base));
+        if otra || self.clave != id {
+            let mut e = EstadoDeBase::new(IdBase::new(base), repo, Box::new(ahora)).con_yo(self.yo.clone());
             e.recargar();
             e.base()?;
             self.estado = Some(e);
+            self.clave = id.to_string();
         }
         self.estado.as_mut()
     }
@@ -274,7 +295,7 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new() }),
         })
     }
 
@@ -2101,7 +2122,7 @@ impl MesaMac {
             if cuerpo::texto_de(&b) != texto {
                 cambios.push(CambioBloque::Poner(cuerpo::con_texto(&b, &texto)));
             }
-            let mut sigue = None;
+            let mut sigue = Some(bloque.clone());
             if seguir {
                 let con_cambio = cuerpo::aplicar(cuerpo_, &cambios);
                 let e = if sigue_lista { estilo.unwrap_or(EstiloTexto::Parrafo) } else { EstiloTexto::Parrafo };
@@ -2344,7 +2365,7 @@ mod comentarios {
 
     pub(super) fn fichero(d: &Dentro, base: &str, fila: &str) -> Option<PathBuf> {
         let (_, raiz, _) = d.propias.as_ref()?;
-        if IdBase::new(base).es_del_sistema() {
+        if IdBase::new(base).es_del_sistema() || base.starts_with(MODO_PLANTILLA) {
             return None;
         }
         let sitio = pindesk_proyecto::anotado::Base {
@@ -2398,6 +2419,119 @@ mod comentarios {
             let _ = std::fs::create_dir_all(p);
         }
         pindesk_proyecto::anotado::escribir(&ruta, &mc::escribir(&c)).is_ok()
+    }
+}
+
+/// **Abrir una plantilla para editarla** (Windows 1f83ea5e): el id con
+/// que se abre (para `documento`, `escribir_bloque`, `deshacer`...) y su fila
+/// virtual.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ModoPlantillaMac {
+    pub id: String,
+    pub fila: String,
+    pub nombre: String,
+}
+
+/// Un valor relativo de la plantilla: la propiedad, los que admite su tipo
+/// (`hoy`, `ahora`, `yo`, `esta-pagina`) y el puesto.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RelativoMac {
+    pub prop: String,
+    pub nombre: String,
+    pub opciones: Vec<OpcionMac>,
+    pub puesto: Option<String>,
+}
+
+fn clave_de_relativo(v: &pindesk_bases::modelo::ValorPlantilla) -> Option<&'static str> {
+    use pindesk_bases::modelo::ValorPlantilla as V;
+    match v {
+        V::Hoy => Some("hoy"),
+        V::Ahora => Some("ahora"),
+        V::Yo => Some("yo"),
+        V::EstaPagina => Some("esta-pagina"),
+        V::Fijo(_) => None,
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// El id del modo plantilla para `plantilla` de la coleccion `id`.
+    pub fn modo_plantilla(&self, id: String, plantilla: String) -> Option<ModoPlantillaMac> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let p = pf::de(e.base()?, Some(&plantilla))?;
+        Some(ModoPlantillaMac {
+            id: format!("{MODO_PLANTILLA}{id}~{plantilla}"),
+            fila: format!("{}{plantilla}", pindesk_bases::plantillas::modo::PREFIJO),
+            nombre: p.nombre.clone(),
+        })
+    }
+
+    /// **«Nueva plantilla»** vacia (para llenarla en el modo plantilla).
+    pub fn plantilla_vacia(&self, id: String, nombre: String) -> Option<String> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let (pid, op) = {
+            let base = e.base()?;
+            let p = pf::nueva(base, &nombre, &mut azar, None);
+            (p.id.clone(), pf::poner(base, p))
+        };
+        e.aplicar(op).map(|_| pid)
+    }
+
+    /// Los valores relativos que puede llevar la plantilla.
+    pub fn relativos_de_plantilla(&self, id: String, plantilla: String, locale: String) -> Vec<RelativoMac> {
+        use pindesk_bases::plantillas::fila as pf;
+        let cat = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return Vec::new() };
+        let Some(base) = e.base() else { return Vec::new() };
+        let Some(p) = pf::de(base, Some(&plantilla)) else { return Vec::new() };
+        base.propiedades
+            .iter()
+            .filter(|x| x.borrada.is_none())
+            .filter_map(|x| {
+                let opciones: Vec<OpcionMac> = pf::relativos_para(x)
+                    .iter()
+                    .filter_map(clave_de_relativo)
+                    .map(|k| OpcionMac { id: k.into(), nombre: cat.t(&format!("col-pla-rel-{k}")) })
+                    .collect();
+                (!opciones.is_empty()).then(|| RelativoMac {
+                    prop: x.id.0.clone(),
+                    nombre: x.nombre.clone(),
+                    opciones,
+                    puesto: p.valores.get(&x.id).and_then(clave_de_relativo).map(str::to_string),
+                })
+            })
+            .collect()
+    }
+
+    /// Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
+    pub fn poner_relativo(&self, id: String, plantilla: String, prop: String, relativo: Option<String>) -> bool {
+        use pindesk_bases::modelo::ValorPlantilla as V;
+        use pindesk_bases::plantillas::fila as pf;
+        let v = match relativo.as_deref() {
+            None => None,
+            Some("hoy") => Some(V::Hoy),
+            Some("ahora") => Some(V::Ahora),
+            Some("yo") => Some(V::Yo),
+            Some("esta-pagina") => Some(V::EstaPagina),
+            Some(_) => return false,
+        };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let op = {
+            let Some(base) = e.base() else { return false };
+            let Some(p) = pf::de(base, Some(&plantilla)) else { return false };
+            pf::poner(base, pf::con_valor(p, &IdProp::new(prop), v))
+        };
+        e.aplicar(op).is_some()
     }
 }
 
@@ -3099,7 +3233,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
     let repo: RepoCompartido =
         Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
     let propias = Some((almacen, raiz.to_path_buf(), aparato.clone()));
-    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true, propias }) })
+    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true, propias, clave: String::new() }) })
 }
 
 #[cfg(test)]
@@ -3288,6 +3422,29 @@ mod pruebas {
         let texto = m.fila_como_texto(id.clone(), f.clone()).unwrap();
         assert!(texto.starts_with(&format!("# {}", t.filas[1].titulo)) && texto.contains("> Cemento"), "{texto}");
         assert_eq!(estilos_de_bloque().len(), 12);
+        // El modo plantilla (Windows 1f83ea5e): una vacia, su cuerpo se
+        // escribe con el documento, se deshace, y los relativos.
+        let pl = m.plantilla_vacia(id.clone(), "Visita".into()).unwrap();
+        let modo = m.modo_plantilla(id.clone(), pl.clone()).unwrap();
+        assert_eq!(modo.nombre, "Visita");
+        let doc = m.documento(modo.id.clone(), modo.fila.clone()).unwrap();
+        assert!(doc.bloques.is_empty() && !doc.se_comenta, "{doc:?}");
+        let b = m.bloque_nuevo(modo.id.clone(), modo.fila.clone(), None, "titulo2".into()).unwrap();
+        assert!(m.escribir_bloque(modo.id.clone(), modo.fila.clone(), b.clone(), "Qué revisar".into(), false).is_some());
+        assert_eq!(m.documento(modo.id.clone(), modo.fila.clone()).unwrap().bloques[0].texto, "Qué revisar");
+        assert!(m.deshacer(modo.id.clone()));
+        assert!(m.documento(modo.id.clone(), modo.fila.clone()).unwrap().bloques[0].texto.is_empty());
+        assert!(m.rehacer(modo.id.clone()));
+        // Lo escrito es la plantilla: una fila nueva con ella lo trae.
+        let nf = m.nueva_fila_con(id.clone(), "Lunes".into(), Some(pl.clone())).unwrap();
+        assert_eq!(m.documento(id.clone(), nf.clone()).unwrap().bloques[0].texto, "Qué revisar");
+        let rel = m.relativos_de_plantilla(id.clone(), pl.clone(), "es".into());
+        if let Some(r) = rel.first() {
+            assert!(m.poner_relativo(id.clone(), pl.clone(), r.prop.clone(), Some(r.opciones[0].id.clone())));
+            let r2 = m.relativos_de_plantilla(id.clone(), pl.clone(), "es".into());
+            assert_eq!(r2[0].puesto.as_deref(), Some(r.opciones[0].id.as_str()));
+            assert!(!r2[0].opciones[0].nombre.starts_with("col-"), "{r2:?}");
+        }
     }
 
     #[test]
