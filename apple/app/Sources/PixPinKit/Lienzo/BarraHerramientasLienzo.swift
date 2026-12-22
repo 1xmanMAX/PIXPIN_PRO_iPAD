@@ -155,6 +155,9 @@ struct BarraHerramientasLienzo: View {
     var corte = BotonBarraLienzo.barra.count
     /// Lo que hay de ancho para la barra (solo lo mira la del iPhone).
     var ancho: CGFloat = 343
+    /// Lo propio de quien la hospeda (dibujar con el dedo, los espacios de
+    /// un documento...), en una isla pequena al lado.
+    var extras: AnyView?
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
@@ -164,7 +167,10 @@ struct BarraHerramientasLienzo: View {
         if clase == .compact {
             compacta(botones, tema: tema)
         } else {
-            entera(botones, corte: corte, tema: tema)
+            VStack(spacing: 8) {
+                entera(botones, corte: corte, tema: tema)
+                if let extras { islaDeExtras(extras, tema: tema) }
+            }
         }
     }
 
@@ -184,14 +190,19 @@ struct BarraHerramientasLienzo: View {
         let fila = botones.filter { $0 != .deshacer && $0 != .rehacer && $0 != .salir }
         let conDeshacer = botones.contains(.deshacer) || botones.contains(.rehacer)
         return VStack(alignment: .leading, spacing: 8) {
-            if conDeshacer {
-                HStack(spacing: MedidasBarraLienzo.hueco) {
-                    if botones.contains(.deshacer) { boton(.deshacer, tema: tema) }
-                    if botones.contains(.rehacer) { boton(.rehacer, tema: tema) }
+            if conDeshacer || extras != nil {
+                HStack(spacing: 8) {
+                    if conDeshacer {
+                        HStack(spacing: MedidasBarraLienzo.hueco) {
+                            if botones.contains(.deshacer) { boton(.deshacer, tema: tema) }
+                            if botones.contains(.rehacer) { boton(.rehacer, tema: tema) }
+                        }
+                        .padding(MedidasBarraLienzo.relleno)
+                        .modifier(IslaLienzo(tema: tema))
+                        .fixedSize()
+                    }
+                    if let extras { islaDeExtras(extras, tema: tema) }
                 }
-                .padding(MedidasBarraLienzo.relleno)
-                .modifier(IslaLienzo(tema: tema))
-                .fixedSize()
             }
             HStack(spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -222,6 +233,13 @@ struct BarraHerramientasLienzo: View {
             }
             }
         }
+    }
+
+    private func islaDeExtras(_ extras: AnyView, tema: TemaBarraLienzo) -> some View {
+        extras
+            .padding(MedidasBarraLienzo.relleno)
+            .modifier(IslaLienzo(tema: tema))
+            .fixedSize()
     }
 
     /// La barra de siempre, en una o dos filas.

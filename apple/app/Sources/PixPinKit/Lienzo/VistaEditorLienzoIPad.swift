@@ -871,6 +871,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     // MARK: Mover y acercar la vista
 
     private func desplazar(dx: CGFloat, dy: CGFloat) {
+        modelo.quietud.movido()
         modelo.marcasDelLienzo?.parar()
         origen.x -= dx / zoom
         origen.y -= dy / zoom
@@ -881,6 +882,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     private func acercar(_ factor: CGFloat, en foco: CGPoint) {
         let nuevo = max(VistaEditorLienzoIPad.zoomMinimo, min(VistaEditorLienzoIPad.zoomMaximo, zoom * factor))
         guard nuevo != zoom, nuevo.isFinite else { return }
+        modelo.quietud.movido()
         modelo.marcasDelLienzo?.parar()
         let mundo = alMundo(foco)
         zoom = nuevo

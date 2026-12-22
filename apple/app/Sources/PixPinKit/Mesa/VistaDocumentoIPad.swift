@@ -299,7 +299,25 @@ struct VistaDocumentoIPad: View {
                 }
             }
             .contextMenu { if !d.soloLectura { acciones(b) } }
-        case "enlace", "subpagina", "vista", "otro":
+        case "vista":
+            BloqueEnlazado(b: b, base: id, fila: fila, m: m, version: d.bloques.count,
+                           opcion: d.soloLectura ? nil : { o in
+                               guardar()
+                               avisarSiFalla(m.mesa.opcionDeEnlazada(id: id, fila: fila, bloque: b.id, opcion: o))
+                               releer()
+                           }) {
+                // La hoja se quita antes: es de la base de ahora. Al volver,
+                // se abre otra vez este documento (una plantilla, no).
+                let (mesa, base, deFila, bloque) = (m, id, fila, b.id)
+                let vuelve = plantilla == nil
+                guardar()
+                cerrar()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    MainActor.assumeIsolated { mesa.verTodas(base: base, fila: deFila, bloque: bloque, vuelve: vuelve) }
+                }
+            }
+            .contextMenu { if !d.soloLectura { acciones(b) } }
+        case "enlace", "subpagina", "otro":
             Label(b.texto.isEmpty ? Lengua.t(Self.clave(b.estilo)) : b.texto, systemImage: Self.icono(b.estilo))
                 .foregroundStyle(Paleta.v2.gris)
                 .contextMenu { if !d.soloLectura { acciones(b) } }
@@ -347,6 +365,14 @@ struct VistaDocumentoIPad: View {
             Button { comentar(b) } label: { Label(Lengua.t("col-bloque-comentar"), systemImage: "text.bubble") }
         }
         Button { nuevo(tras: b.id) } label: { Label(Lengua.t("col-fila-insertar-debajo"), systemImage: "plus") }
+        let otras = m.colecciones.filter { $0.id != id }
+        if !otras.isEmpty {
+            Menu {
+                ForEach(otras, id: \.id) { c in
+                    Button(c.nombre) { enlazar(tras: b.id, con: c.id) }
+                }
+            } label: { Label(Lengua.t("col-enl-insertar"), systemImage: "tablecells") }
+        }
         Button { accion(b.id, "subir") } label: { Label(Lengua.t("col-subir"), systemImage: "arrow.up") }
         Button { accion(b.id, "bajar") } label: { Label(Lengua.t("col-bajar"), systemImage: "arrow.down") }
         Button { accion(b.id, "duplicar") } label: {
@@ -521,6 +547,15 @@ struct VistaDocumentoIPad: View {
         enfocar(n)
     }
 
+    /// Debajo de `b`, una vista viva de otra base de datos.
+    private func enlazar(tras b: String, con destino: String) {
+        guardar()
+        if m.mesa.insertarVistaEnlazada(id: id, fila: fila, tras: b, destino: destino) == nil {
+            m.avisar(Lengua.t("col-enl-limite"))
+        }
+        releer()
+    }
+
     private func accion(_ b: String, _ a: String) {
         guardar(b)
         avisarSiFalla(m.mesa.accionDeBloque(id: id, fila: fila, bloque: b, accion: a))
@@ -580,6 +615,105 @@ private struct PreviaDeBloque: View {
             ruta = r
             let lado: CGFloat = esImagen ? 420 : 160
             imagen = await MiniaturasDelInbox.deRuta(r, clave: "\(r)@\(Int(lado))", lado: lado)
+        }
+    }
+}
+
+/// **Una vista enlazada, viva** (Mac 8bd0a206): la base · la vista, sus
+/// primeras filas (por columnas en un tablero, por dias en la agenda) y
+/// «Ver todas», que abre esa base con la vista de aqui (Mac bf2dcf2c).
+private struct BloqueEnlazado: View {
+    let b: BloqueMac
+    let base: String
+    let fila: String
+    @ObservedObject var m: ModeloMesa
+    /// Para releerla cuando cambia el documento.
+    let version: Int
+    /// `vista:<id>` o `alto:<n>` (quitarla, en el menu del bloque, como
+    /// todos). Nada: solo se lee.
+    let opcion: ((String) -> Void)?
+    let verTodas: () -> Void
+    @State private var v: EnlazadaMac?
+    /// Sube con cada opcion, para releerla.
+    @State private var cambios = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let v, v.disponible {
+                HStack(spacing: 8) {
+                    Label(v.nombre + " · " + v.vista, systemImage: "tablecells")
+                        .font(.subheadline.bold()).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let opcion { opciones(v, opcion) }
+                }
+                if v.total == 0 {
+                    gris("col-enl-vacia")
+                } else if v.columnas.count == 1, v.columnas[0].etiqueta.isEmpty {
+                    filas(v.columnas[0].filas)
+                } else {
+                    columnas(v.columnas)
+                }
+                Button(Lengua.t("col-enl-ver-todas", ["d1": "\(v.total)"])) { verTodas() }
+                    .font(.subheadline)
+                    .buttonStyle(.borderless)
+            } else {
+                gris(v == nil ? "col-enl-cargando" : "col-enl-no-disponible")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
+        .task(id: "\(b.id)#\(version)#\(m.version)#\(cambios)") {
+            let (mesa, base, fila, bloque) = (m.mesa, base, fila, b.id)
+            let locale = Lengua.catalogo.etiqueta()
+            v = await Task.detached(priority: .userInitiated) {
+                mesa.vistaEnlazada(id: base, fila: fila, bloque: bloque, locale: locale)
+            }.value
+        }
+    }
+
+    /// Cambiar la vista y cuantas filas se ven.
+    private func opciones(_ v: EnlazadaMac, _ opcion: @escaping (String) -> Void) -> some View {
+        Menu {
+            Picker(Lengua.t("col-enl-cambiar-vista"), selection: Binding(
+                get: { v.vistaId }, set: { opcion("vista:" + $0); cambios += 1 })) {
+                ForEach(v.vistas, id: \.id) { x in Text(x.titulo).tag(x.id) }
+            }
+            .pickerStyle(.menu)
+            Picker(Lengua.t("col-enl-altura"), selection: Binding(
+                get: { Int(v.alto) }, set: { opcion("alto:\($0)"); cambios += 1 })) {
+                ForEach([3, 5, 10], id: \.self) { a in Text("\(a)").tag(a) }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 32, height: 28).contentShape(Rectangle())
+        }
+        .accessibilityLabel(Lengua.t("col-enl-opciones"))
+    }
+
+    private func gris(_ clave: String) -> some View {
+        Text(Lengua.t(clave)).font(.caption).foregroundStyle(Paleta.v2.gris)
+    }
+
+    private func columnas(_ l: [ColumnaEnlazadaMac]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(l.enumerated()), id: \.offset) { _, c in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(c.etiqueta) · \(c.cuantas)").font(.caption.bold()).foregroundStyle(Paleta.v2.gris)
+                        filas(c.filas)
+                    }
+                    .frame(width: 170, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private func filas(_ l: [FilaEnlazadaMac]) -> some View {
+        ForEach(l, id: \.id) { f in
+            Label(f.titulo.isEmpty ? Lengua.t("col-sin-nombre") : f.titulo, systemImage: "doc.text")
+                .font(.subheadline)
+                .lineLimit(1)
         }
     }
 }

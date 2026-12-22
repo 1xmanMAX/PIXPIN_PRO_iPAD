@@ -20,16 +20,23 @@ private func metros(_ v: Double) -> String { String(format: "%.3f", v) }
 /// **La vista 3D**: arrastrar gira; con ⌥, mueve; los botones acercan.
 struct Vista3DDePuntos: View {
     @ObservedObject var m: ModeloReplanteo
+    @ObservedObject var quietud: QuietudDelVisor
     @State private var ultimo: CGSize = .zero
     @State private var pellizco: CGFloat = 1
     @Environment(\.colorScheme) private var esquema
 
     var body: some View {
         GeometryReader { g in
-            let v = m.r.vista3d(c: m.camara3D, ancho: Float(g.size.width), alto: Float(g.size.height),
+            // Centrado en lo que dejan a la vista las barras y la ficha.
+            let ancho = max(g.size.width - m.hueco.trailing, 1)
+            let alto = max(g.size.height - m.hueco.top - m.hueco.bottom, 1)
+            let arriba = m.hueco.top
+            let v = m.r.vista3d(c: m.camara3D, ancho: Float(ancho), alto: Float(alto),
                                 exageracion: m.exageracion, porCota: m.colorPorCota)
             let porNombre = Dictionary(m.puntos.map { ($0.nombre, $0) }, uniquingKeysWith: { a, _ in a })
-            Canvas { ctx, _ in
+            Canvas { lienzo, _ in
+                var ctx = lienzo
+                ctx.translateBy(x: 0, y: arriba)
                 let texto = esquema == .dark ? Color.white : Color.black
                 var suelo = Path()
                 for r in v.suelo {
@@ -66,7 +73,7 @@ struct Vista3DDePuntos: View {
                 }
                 if v.puntos.allSatisfy({ !$0.conCota }), !v.puntos.isEmpty {
                     ctx.draw(Text(Lengua.t("puntos-sin-cotas")).font(.caption).foregroundColor(.secondary),
-                             at: CGPoint(x: g.size.width / 2, y: 18))
+                             at: CGPoint(x: ancho / 2, y: 18))
                 }
             }
             .contentShape(Rectangle())
@@ -75,6 +82,7 @@ struct Vista3DDePuntos: View {
                     .onChanged { d in
                         let dx = Float(d.translation.width - ultimo.width), dy = Float(d.translation.height - ultimo.height)
                         ultimo = d.translation
+                        quietud.movido()
                         m.camara3D = m.mover3D
                             ? camaraDePuntosMovida(c: m.camara3D, dx: dx, dy: dy)
                             : camaraDePuntosGirada(c: m.camara3D, dx: dx, dy: dy)
@@ -83,11 +91,12 @@ struct Vista3DDePuntos: View {
             )
             .simultaneousGesture(
                 SpatialTapGesture().onEnded { t in
+                    let q = CGPoint(x: t.location.x, y: t.location.y - arriba)
                     let cerca = v.puntos.min { a, b in
-                        hypot(CGFloat(a.x) - t.location.x, CGFloat(a.y) - t.location.y)
-                            < hypot(CGFloat(b.x) - t.location.x, CGFloat(b.y) - t.location.y)
+                        hypot(CGFloat(a.x) - t.location.x, CGFloat(a.y) - q.y)
+                            < hypot(CGFloat(b.x) - t.location.x, CGFloat(b.y) - q.y)
                     }
-                    if let c = cerca, hypot(CGFloat(c.x) - t.location.x, CGFloat(c.y) - t.location.y) < 14 {
+                    if let c = cerca, hypot(CGFloat(c.x) - t.location.x, CGFloat(c.y) - q.y) < 14 {
                         m.tocarEnVista(c.nombre)
                     }
                 }
@@ -97,6 +106,7 @@ struct Vista3DDePuntos: View {
                     .onChanged { v in
                         let f = Double(v / pellizco)
                         pellizco = v
+                        quietud.movido()
                         m.camara3D = camaraDePuntosAcercada(c: m.camara3D, factor: f)
                     }
                     .onEnded { _ in pellizco = 1 }
@@ -118,11 +128,14 @@ struct Vista3DDePuntos: View {
                     }
                 }
                 .buttonStyle(.bordered).padding(8)
+                .padding(.bottom, m.hueco.bottom).padding(.trailing, m.hueco.trailing)
+                .seVaAlMoverse(quietud.moviendo)
             }
             .overlay(alignment: .bottomLeading) {
                 if v.zMax > v.zMin {
                     Text("\(metros(v.zMin)) – \(metros(v.zMax)) m").font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary).padding(6)
+                        .padding(.bottom, m.hueco.bottom)
                 }
             }
         }

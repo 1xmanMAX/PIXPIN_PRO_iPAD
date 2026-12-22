@@ -199,7 +199,6 @@ final class ModeloReflujoIPad: ObservableObject {
     @Published var nombre = ""
     /// `leer`, `lapiz`, `resaltador` o `borrador`.
     @Published var herramienta = "leer"
-    @Published var color = ColorTinta.todos[0]
     /// En el iPhone (sin Pencil) se anota con el dedo de entrada.
     @Published var conDedo = DedoSinLapiz.esTelefono
     @Published var tamano: UInt32 = 100
@@ -401,6 +400,23 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         DocumentosDelIPad.activar()
     }
 
+    /// La barra de herramientas del lienzo y su panel.
+    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    /// Si el texto se esta moviendo (entonces, a pantalla completa).
+    let quietud = QuietudDelVisor()
+
+    /// Lo que la barra de herramientas hace con la tinta del libro.
+    private func montarTinta() {
+        tinta.editores = { [weak self] in (self?.editor).map { [$0] } ?? [] }
+        tinta.anotando = { [weak self] in self?.modelo.anotando ?? false }
+        tinta.elegir = { [weak self] h in self?.elegir(h) }
+        tinta.deshacer = { [weak self] in self?.deshacer() }
+        tinta.rehacer = { [weak self] in self?.rehacer() }
+        tinta.repintar = { [weak self] in self?.pagina.setNeedsDisplay() }
+        tinta.alCambiar = { [weak self] in self?.programarGuardado() }
+        tinta.desplazador = { [weak self] in self?.desplazar }
+    }
+
     private func montar() {
         desplazar.delegate = self
         desplazar.minimumZoomScale = 0.3
@@ -417,8 +433,15 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         gesto.trazo = { [weak self] fase, toques in self?.trazo(fase, toques) }
         desplazar.addGestureRecognizer(gesto)
         toqueBarras.alTocar = { [weak self] in
+            self?.quietud.tocado()
             if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
         }
+        quietud.alCambiar = { [weak self] moviendo in self?.modelo.aLaVista = !moviendo }
+        quietud.vigilar(desplazar, sola: { [weak self] in
+            guard let a = self?.avance else { return false }
+            return a.activo && a.enMarcha
+        })
+        montarTinta()
         toqueBarras.poner(en: desplazar)
         montarMarcar()
         let lapiz = UIPencilInteraction()
@@ -551,14 +574,18 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         pagina.setNeedsDisplay()
     }
 
+    /// El texto va de borde a borde y empieza por debajo de la barra.
+    private var huecoDeArriba: CGFloat { 70 + MargenDelReloj.arriba(de: desplazar) }
+
     /// Con la pagina mas estrecha que la vista, en medio.
     private func centrar() {
         let ancho = desplazar.contentSize.width
         let lado = max((desplazar.bounds.width - ancho) / 2, 0)
-        let arriba: CGFloat = 70
-        let abajo: CGFloat = 90
-        let nuevo = UIEdgeInsets(top: arriba, left: lado, bottom: abajo, right: lado)
-        if desplazar.contentInset != nuevo { desplazar.contentInset = nuevo }
+        let nuevo = UIEdgeInsets(top: huecoDeArriba, left: lado, bottom: 90, right: lado)
+        guard desplazar.contentInset != nuevo else { return }
+        let alPrincipio = desplazar.contentOffset.y <= 1 - desplazar.contentInset.top
+        desplazar.contentInset = nuevo
+        if alPrincipio { desplazar.contentOffset.y = -nuevo.top }
     }
 
     /// La vista se movio o cambio de tamano: la capa de pintar en lo que se
@@ -570,6 +597,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         }
         pagina.setNeedsDisplay()
         ponerBarrita()
+        if abs(desplazar.contentInset.top - huecoDeArriba) > 0.5 { centrar() }
         if abs(visto.width - anchoVisto) > 1 {
             anchoVisto = visto.width
             centrar()
@@ -848,10 +876,22 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         return nil
     }
 
+    /// A que aumento se leyo la tinta con sus tiradores (`nil`, sin ellos).
+    private var leidoCon: CGFloat?
+
     private func pintarTinta(en ctx: CGContext, sucio: CGRect) {
         guard let ed = editor else { return }
         let v = ed.version()
-        if leido?.version != v, let l = try? leerLienzo(ed.plano()) { leido = (v, l) }
+        // Con los tiradores, tambien lo de encima, a la medida de la pantalla.
+        let z: CGFloat? = HerramientasDeTinta.conTiradores(modelo.herramienta) ? desplazar.zoomScale : nil
+        if leido?.version != v || leidoCon != z {
+            let caja = CGRect(x: izq - 200, y: -400, width: anchoPagina + 400, height: altoPagina + 800)
+            if let l = HerramientasDeTinta.leer(ed, tiradores: z != nil, zoom: z ?? 1, caja: caja) {
+                leido = (v, l)
+                leidoCon = z
+                adaptada = nil
+            }
+        }
         guard var l = leido?.lienzo, !l.figuras.isEmpty else { return }
         if colores.oscuro {
             if let a = adaptada, a.version == v {
@@ -936,9 +976,8 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     }
 
     private func aplicarHerramienta(_ ed: EditorLienzo) {
-        try? ed.herramienta(nombre: modelo.anotando ? modelo.herramienta : "lapiz")
-        let c = modelo.color
-        ed.tintaColor(r: c.r, g: c.g, b: c.b, a: 1)
+        let h = modelo.anotando ? modelo.herramienta : "lapiz"
+        tinta.aplicar(a: ed, herramienta: h, color: HerramientasDeTinta.color(de: h))
     }
 
     func alternarAnotar() {
@@ -953,13 +992,10 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             ponerLectura(l)
             guardarLecturaYa()
         }
-        if h == "lapiz" || h == "resaltador" { ultimaHerramienta = h }
+        if HerramientasDeTinta.dibuja(h) { ultimaHerramienta = h }
+        if h == "leer" { tinta.terminar() }
         modelo.herramienta = h
-        if h == "resaltador", modelo.color == ColorTinta.todos[0] {
-            modelo.color = ColorTinta.todos[4]
-        } else if h == "lapiz", modelo.color == ColorTinta.todos[4] {
-            modelo.color = ColorTinta.todos[0]
-        }
+        tinta.ensenar(h)
         if h != "leer" {
             modelo.poniendoMarca = false
             if let ed = editor {
@@ -977,15 +1013,6 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         ponerLimites()
         actualizarGestos()
         if h != "leer" { soltarElegido() } else { ponerBarrita() }
-    }
-
-    func ponerColor(_ c: ColorTinta) {
-        modelo.color = c
-        if !modelo.anotando || modelo.herramienta == "borrador" {
-            elegir(ultimaHerramienta)
-        } else if let ed = editor {
-            aplicarHerramienta(ed)
-        }
     }
 
     func alternarDedo() {
@@ -1029,6 +1056,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         }
         guard let ed = editor else { return }
         trazando = fase == .pulsar || fase == .mover
+        if fase == .pulsar { tinta.alApoyar(en: ed, herramienta: modelo.herramienta) }
         for t in toques {
             let p = t.preciseLocation(in: contenido)
             let presion: Float? = t.type == .pencil && t.maximumPossibleForce > 0
@@ -1039,6 +1067,9 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         pagina.setNeedsDisplay()
         if fase == .soltar || fase == .cancelar {
             trazando = false
+            // Una forma recien hecha vuelve a la flecha: la barra, con ella.
+            let h = tinta.alLevantar(de: ed, en: toques.last?.location(in: desplazar), vista: desplazar)
+            if modelo.anotando, !h.isEmpty, h != modelo.herramienta { modelo.herramienta = h }
             programarGuardado()
         }
     }
@@ -1046,6 +1077,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     func deshacer() {
         if editor?.deshacer() == true {
             pagina.setNeedsDisplay()
+            tinta.modelo?.refrescarBarra()
             programarGuardado()
         }
     }
@@ -1053,6 +1085,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     func rehacer() {
         if editor?.rehacer() == true {
             pagina.setNeedsDisplay()
+            tinta.modelo?.refrescarBarra()
             programarGuardado()
         }
     }
@@ -1585,7 +1618,6 @@ extension ControladorReflujoIPad: UIScrollViewDelegate {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         xAlArrastrar = scrollView.contentOffset.x
-        if modelo.aLaVista { modelo.aLaVista = false }
     }
 }
 
@@ -1991,22 +2023,22 @@ private struct CuerpoReflujoIPad: View {
 
     private var compacto: Bool { clase == .compact }
 
-    /// La pastilla, el riel y los mandos: en el iPhone se van al mover y
-    /// vuelven con un toque (Android).
-    private var aLaVista: Bool {
-        BarrasDelLector.visibles(compacto: compacto, aLaVista: modelo.aLaVista,
-                                 ocupado: modelo.anotando || modelo.poniendoMarca || marcos.activo || modelo.buscando)
-    }
+    /// La pastilla, el riel, las tintas y los mandos: se van al mover el
+    /// texto y vuelven al quedarse quieto.
+    private var aLaVista: Bool { modelo.aLaVista }
 
     var body: some View {
         ZStack(alignment: .top) {
             Color(uiColor: noche.activo ? UIColor(cgColor: TonoHojas.papelOscuro.cg) : .systemBackground)
                 .ignoresSafeArea()
-            VistaDesplazarReflujo(c: c).ignoresSafeArea(edges: .bottom)
+            // De borde a borde: la barra y el reloj van encima.
+            VistaDesplazarReflujo(c: c).ignoresSafeArea(edges: .vertical)
                 // La barrita de marcar, encima de lo elegido (en el iPad).
                 .overlay(alignment: .topLeading) {
                     BarritaMarcarIPad(modelo: marcar)
                         .animation(.easeOut(duration: 0.12), value: marcar.barrita)
+                        .ignoresSafeArea(edges: .vertical)
+                        .seVaAlMoverse(!aLaVista)
                 }
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: alEscribir != nil ? "Texto" : esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
@@ -2036,8 +2068,6 @@ private struct CuerpoReflujoIPad: View {
                     .opacity(0)
                     .accessibilityHidden(true)
                 }
-                .opacity(aLaVista ? 1 : 0)
-                .allowsHitTesting(aLaVista)
                 if modelo.buscando { cajaBuscar }
                 if let nota = modelo.nota {
                     Text(nota).font(.system(size: 14))
@@ -2047,14 +2077,18 @@ private struct CuerpoReflujoIPad: View {
                         .allowsHitTesting(false)
                 }
             }
+            .seVaAlMoverse(!aLaVista)
             riel
                 .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8 + (modelo.buscando ? 52 : 0))
-            .opacity(aLaVista ? 1 : 0)
-            .allowsHitTesting(aLaVista)
-            .animation(.easeInOut(duration: 0.2), value: aLaVista)
+                .seVaAlMoverse(!aLaVista)
+            if modelo.anotando {
+                BarrasDeTinta(tinta: c.tinta, arriba: AltoPastillaLector.bajo(clase) + (modelo.buscando ? 50 : 0),
+                              conDedo: modelo.conDedo, alternarDedo: { c.alternarDedo() })
+                    .seVaAlMoverse(!aLaVista)
+            }
             // **El riel de lectura** a la izquierda (Android): la flechita baja
             // a medida que se lee; escuchando, en ambar.
-            if !modelo.anotando { rielDeLectura }
+            if !modelo.anotando { rielDeLectura.seVaAlMoverse(!aLaVista) }
             VStack(spacing: 8) {
                 Spacer()
                 BarraAvanceIPad(avance: avance, cambiar: { c.cambiarVelocidad($0) }, cerrar: { c.alternarAvance() })
@@ -2089,9 +2123,11 @@ private struct CuerpoReflujoIPad: View {
                 if compacto { BarritaMarcarAbajo(modelo: marcar) }
                 if compacto, !marcar.visible { abajoCompacto }
             }
-            .padding(.bottom, 12)
+            .padding(.bottom, BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
             .animation(.easeOut(duration: 0.15), value: marcar.visible)
+            .seVaAlMoverse(!aLaVista)
         }
+        .pantallaCompleta(!aLaVista)
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
         .onChange(of: noche.activo) { _, _ in c.aplicarTono() }
@@ -2122,16 +2158,10 @@ private struct CuerpoReflujoIPad: View {
         if modelo.buscando { enBuscar = true } else { c.dejarDeBuscar() }
     }
 
-    /// **Abajo en el iPhone** (como Android): anotando, las herramientas de
-    /// la tinta; leyendo, los mandos de los lados (espacio a cada lado y el
+    /// **Abajo en el iPhone** (como Android), leyendo: los mandos de los lados (espacio a cada lado y el
     /// candado).
     @ViewBuilder private var abajoCompacto: some View {
-        if modelo.anotando {
-            BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
-                            elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
-                            deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
-                            alternarDedo: { c.alternarDedo() })
-        } else if aLaVista, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !(voz.leyendo && c.escuchando) {
+        if !modelo.anotando, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !(voz.leyendo && c.escuchando) {
             MandosDeLados(pasosIzq: 0, pasosDer: 0, tope: nil, sinLado: modelo.sinLado,
                           cambiar: { izquierda, mas in c.espacio(izquierda: izquierda, mas: mas) },
                           alCandado: {
@@ -2292,42 +2322,6 @@ private struct CuerpoReflujoIPad: View {
                         Label(marcos.lista.isEmpty ? "Imprimir todo" : "Imprimir los marcos", systemImage: "printer")
                     }
                 }))
-            // En el iPhone las herramientas van abajo (`BarraTintaAbajo`).
-            if modelo.anotando, !compacto {
-                VStack(spacing: 2) {
-                    BotonRielIPad(simbolo: "pencil", ayuda: "Lápiz", encendido: modelo.herramienta == "lapiz") {
-                        c.elegir("lapiz")
-                    }
-                    BotonRielIPad(simbolo: "highlighter", ayuda: "Resaltador",
-                                  encendido: modelo.herramienta == "resaltador") { c.elegir("resaltador") }
-                    BotonRielIPad(simbolo: "eraser", ayuda: "Goma", encendido: modelo.herramienta == "borrador") {
-                        c.elegir("borrador")
-                    }
-                    Divider().frame(width: 28)
-                    ForEach(ColorTinta.todos) { col in
-                        Button { c.ponerColor(col) } label: {
-                            Circle().fill(col.color)
-                                .frame(width: 22, height: 22)
-                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
-                                .overlay(Circle().strokeBorder(Paleta.v2.acento, lineWidth: modelo.color == col ? 3 : 0)
-                                    .padding(-3))
-                                .frame(width: 36, height: 32)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(col.id.capitalized)
-                    }
-                    Divider().frame(width: 28)
-                    BotonRielIPad(simbolo: "arrow.uturn.backward", ayuda: "Deshacer (⌘Z)") { c.deshacer() }
-                        .keyboardShortcut("z", modifiers: .command)
-                    BotonRielIPad(simbolo: "arrow.uturn.forward", ayuda: "Rehacer (⇧⌘Z)") { c.rehacer() }
-                        .keyboardShortcut("z", modifiers: [.command, .shift])
-                    BotonRielIPad(simbolo: "hand.point.up.left", ayuda: "Dibujar con el dedo",
-                                  encendido: modelo.conDedo) { c.alternarDedo() }
-                }
-                .padding(3)
-                .cristal(RoundedRectangle(cornerRadius: 21))
-            }
         }
         .fixedSize()
     }

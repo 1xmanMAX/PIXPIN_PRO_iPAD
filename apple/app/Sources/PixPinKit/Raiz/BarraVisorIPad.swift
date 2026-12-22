@@ -511,6 +511,9 @@ public struct VisorMedio: View {
     let url: URL
     let titulo: String
     @State private var reproductor: AVPlayer?
+    /// Andando el video, sin la barra.
+    @State private var soloElVideo = false
+    @State private var turno = 0
     @Environment(\.horizontalSizeClass) private var clase
 
     private var esAudio: Bool { FormatoDeArchivo.familia(de: url.lastPathComponent) == FormatoDeArchivo.audio }
@@ -524,11 +527,10 @@ public struct VisorMedio: View {
         ZStack(alignment: .top) {
             Color(uiColor: TonoDelVisor.oscuro).ignoresSafeArea()
             if let reproductor {
-                // En el iPhone, bajo la pastilla: si no, tapa los mandos de
-                // arriba del reproductor (cerrar, PiP, volumen).
-                ReproductorConPiP(reproductor: reproductor, audio: esAudio ? url.lastPathComponent : nil)
-                    .ignoresSafeArea(edges: clase == .compact ? .bottom : .all)
-                    .padding(.top, clase == .compact ? AltoPastillaLector.bajo(clase) : 0)
+                // A pantalla completa; sus mandos, por debajo de la pastilla.
+                ReproductorConPiP(reproductor: reproductor, audio: esAudio ? url.lastPathComponent : nil,
+                                  bajo: AltoPastillaLector.bajo(clase)) { sacarLaBarra() }
+                    .ignoresSafeArea()
             }
             // Como Android: el nombre y compartir.
             BarraVisorIPad(tipo: esAudio ? "Audio" : "Vídeo", icono: esAudio ? "waveform" : "play.rectangle", titulo: titulo,
@@ -538,7 +540,9 @@ public struct VisorMedio: View {
                     .help("Compartir")
                     .accessibilityLabel("Compartir")
             }
+            .seVaAlMoverse(soloElVideo)
         }
+        .pantallaCompleta(soloElVideo)
         // Siempre en oscuro: el reloj y la barra, en claro encima.
         .environment(\.colorScheme, .dark)
         .onAppear {
@@ -546,8 +550,27 @@ public struct VisorMedio: View {
             let r = AVPlayer(url: url)
             reproductor = r
             r.play()
+            sacarLaBarra()
         }
-        .onDisappear { reproductor?.pause() }
+        .onDisappear {
+            turno += 1
+            reproductor?.pause()
+        }
+    }
+
+    /// Un toque en el video: la barra, un momento; andando, se va sola (un
+    /// audio la deja siempre).
+    private func sacarLaBarra() {
+        soloElVideo = false
+        guard !esAudio else { return }
+        turno += 1
+        let este = turno
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            MainActor.assumeIsolated {
+                guard turno == este else { return }
+                if reproductor?.timeControlStatus == .paused { sacarLaBarra() } else { soloElVideo = true }
+            }
+        }
     }
 }
 
@@ -568,9 +591,17 @@ struct ReproductorConPiP: UIViewControllerRepresentable {
     let reproductor: AVPlayer
     /// El nombre del audio: su icono, en vez del logo de QuickTime.
     var audio: String?
+    /// Lo que ocupa arriba la barra.
+    var bajo: CGFloat = 0
+    var alTocar: () -> Void = {}
+
+    func makeCoordinator() -> ToqueQueEnsena { ToqueQueEnsena() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let c = AVPlayerViewController()
+        c.additionalSafeAreaInsets.top = bajo
+        context.coordinator.alTocar = alTocar
+        context.coordinator.poner(en: c.view)
         c.player = reproductor
         c.allowsPictureInPicturePlayback = true
         c.canStartPictureInPictureAutomaticallyFromInline = true
@@ -600,6 +631,7 @@ struct ReproductorConPiP: UIViewControllerRepresentable {
 public struct VistaRapida: View {
     let url: URL
     @ObservedObject private var noche = ModoNoche.compartido
+    @StateObject private var quietud = QuietudDelVisor()
     @Environment(\.horizontalSizeClass) private var clase
 
     public init(url: URL) { self.url = url }
@@ -607,26 +639,32 @@ public struct VistaRapida: View {
     public var body: some View {
         ZStack(alignment: .top) {
             TonoDelVisor.fondo(noche: noche.activo).ignoresSafeArea()
-            VistaRapidaUIKit(url: url).ignoresSafeArea(edges: .bottom)
-                .padding(.top, AltoPastillaLector.bajo(clase))
+            VistaRapidaUIKit(url: url, bajo: AltoPastillaLector.bajo(clase), quietud: quietud).ignoresSafeArea()
             BarraVisorIPad(tipo: "Vista rápida", icono: "eye", titulo: url.lastPathComponent,
                            archivo: url.lastPathComponent) {
                 ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
                     .help("Compartir")
                     .accessibilityLabel("Compartir")
             }
+            .seVaAlMoverse(quietud.moviendo)
         }
+        .pantallaCompleta(quietud.moviendo)
     }
 }
 
 struct VistaRapidaUIKit: UIViewControllerRepresentable {
     let url: URL
+    /// Lo que ocupa arriba la barra (el documento empieza debajo).
+    var bajo: CGFloat = 0
+    var quietud: QuietudDelVisor?
 
     func makeCoordinator() -> Fuente { Fuente(url: url) }
 
     func makeUIViewController(context: Context) -> QLPreviewController {
         let c = QLPreviewController()
         c.dataSource = context.coordinator
+        c.additionalSafeAreaInsets.top = bajo
+        if let quietud { context.coordinator.dedos.poner(en: c.view, quietud) }
         return c
     }
 
@@ -639,7 +677,10 @@ struct VistaRapidaUIKit: UIViewControllerRepresentable {
 
     final class Fuente: NSObject, QLPreviewControllerDataSource {
         var url: URL
+        /// Vista Rapida no dice cuando se desplaza: se miran los dedos.
+        @MainActor private(set) lazy var dedos = DedosQueMueven()
         init(url: URL) { self.url = url }
+
         func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
             url as NSURL

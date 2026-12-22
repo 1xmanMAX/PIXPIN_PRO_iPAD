@@ -74,13 +74,25 @@ struct TablaSueltaIPad: View {
     @State private var filas: [[String]]?
     @State private var fallo = false
     @State private var buscando = ""
+    @StateObject private var quietud = QuietudDelVisor()
     @ObservedObject private var noche = ModoNoche.compartido
 
     private static let altoFila: CGFloat = 30
     private static let anchoNumeros: CGFloat = 52
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
+            if let filas {
+                rejilla(filas)
+            } else if fallo {
+                Label("No se puede leer este archivo.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .modifier(BarrasDeFilas(quietud: quietud) {
             // Exportar el original, que abre tambien con otra app.
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
                            archivo: url.lastPathComponent, alFijar: {
@@ -98,18 +110,8 @@ struct TablaSueltaIPad: View {
                 }
                 .padding(.horizontal, 12).frame(height: 36)
                 .background(Color(uiColor: .secondarySystemBackground))
-                rejilla(filas)
-            } else if fallo {
-                Spacer()
-                Label("No se puede leer este archivo.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                Spacer()
-                ProgressView()
-                Spacer()
             }
-        }
+        })
         .task {
             let url = self.url
             let leidas = await Task.detached(priority: .userInitiated) { () -> [[String]]? in
@@ -181,6 +183,7 @@ struct TablaSueltaIPad: View {
                     }
                 }
             }
+            .background(alignment: .topLeading) { VigilaElDesplazador(quietud: quietud) }
         }
         .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
         .modifier(NocheDelVisor(activo: noche.activo))

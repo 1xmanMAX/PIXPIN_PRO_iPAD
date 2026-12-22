@@ -32,15 +32,7 @@ final class CarpetaZip: ObservableObject {
     static func abrir(_ url: URL, nucleo: Nucleo) {
         let m = CarpetaZip(url: url, nucleo: nucleo)
         _ = ArribaUIKit.presentar(estilo: .fullScreen) { cerrar in
-            VStack(spacing: 0) {
-                BarraVisorIPad(tipo: "ZIP", icono: "doc.zipper", titulo: url.lastPathComponent,
-                               archivo: url.lastPathComponent, alCerrar: cerrar, nocheEnMas: false) {
-                    BotonSacarDelZip(m: m)
-                    ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
-                        .accessibilityLabel("Compartir")
-                }
-                VistaCarpetaZip(m: m)
-            }
+            VistaCarpetaZip(m: m, cerrar: cerrar)
             .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
             .environmentObject(Navegacion.compartida)
             .onAppear { m.cerrar = cerrar }
@@ -144,8 +136,63 @@ private struct BotonSacarDelZip: View {
 
 struct VistaCarpetaZip: View {
     @ObservedObject var m: CarpetaZip
+    let cerrar: () -> Void
+    @StateObject private var quietud = QuietudDelVisor()
 
     var body: some View {
+        List(m.enLaCarpeta, id: \.ruta) { e in
+            Button { m.entrar(e) } label: {
+                HStack {
+                    if e.carpeta {
+                        Image(systemName: "folder.fill").font(.title2).foregroundStyle(.yellow).frame(width: 30)
+                    } else {
+                        IconoDeFormato(archivo: e.nombre, lado: 30)
+                    }
+                    Text(e.nombre).lineLimit(1).foregroundStyle(.primary)
+                    if e.cifrada { Text(Lengua.t("zip-con-contrasena")).font(.caption).foregroundStyle(.orange) }
+                    Spacer()
+                    if !e.carpeta {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(e.tamano), countStyle: .file))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if !e.carpeta {
+                    Button { m.abrir(e) } label: { Label("Abrir", systemImage: "eye") }
+                    Button { m.guardar(e) } label: { Label("Guardar en Archivos…", systemImage: "square.and.arrow.down") }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .onScrollPhaseChange { _, fase in
+            if fase != .idle { quietud.movido() }
+        }
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, _ in
+            if quietud.moviendo { quietud.movido() }
+        }
+        .overlay {
+            if m.enLaCarpeta.isEmpty, m.indice != nil {
+                Text(Lengua.t("zip-vacia")).foregroundStyle(.secondary)
+            }
+        }
+        .safeAreaInset(edge: .bottom) { pie.seVaAlMoverse(quietud.moviendo) }
+        .modifier(BarrasDeFilas(quietud: quietud) {
+            BarraVisorIPad(tipo: "ZIP", icono: "doc.zipper", titulo: m.url.lastPathComponent,
+                           archivo: m.url.lastPathComponent, alCerrar: cerrar, nocheEnMas: false) {
+                BotonSacarDelZip(m: m)
+                ShareLink(item: m.url) { IconoDeBarra("square.and.arrow.up") }
+                    .accessibilityLabel("Compartir")
+            }
+            cabecera
+        })
+    }
+
+    /// Donde se esta, cuantos hay y el plano principal.
+    private var cabecera: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 if !m.carpeta.isEmpty {
@@ -162,45 +209,24 @@ struct VistaCarpetaZip: View {
                 }
                 .buttonStyle(.borderless)
             }
-            List(m.enLaCarpeta, id: \.ruta) { e in
-                Button { m.entrar(e) } label: {
-                    HStack {
-                        if e.carpeta {
-                            Image(systemName: "folder.fill").font(.title2).foregroundStyle(.yellow).frame(width: 30)
-                        } else {
-                            IconoDeFormato(archivo: e.nombre, lado: 30)
-                        }
-                        Text(e.nombre).lineLimit(1).foregroundStyle(.primary)
-                        if e.cifrada { Text(Lengua.t("zip-con-contrasena")).font(.caption).foregroundStyle(.orange) }
-                        Spacer()
-                        if !e.carpeta {
-                            Text(ByteCountFormatter.string(fromByteCount: Int64(e.tamano), countStyle: .file))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    if !e.carpeta {
-                        Button { m.abrir(e) } label: { Label("Abrir", systemImage: "eye") }
-                        Button { m.guardar(e) } label: { Label("Guardar en Archivos…", systemImage: "square.and.arrow.down") }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            if m.enLaCarpeta.isEmpty, m.indice != nil {
-                Text(Lengua.t("zip-vacia")).foregroundStyle(.secondary)
-            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private var pie: some View {
+        VStack(alignment: .leading, spacing: 6) {
             if let o = m.indice?.omitidas, !o.isEmpty {
                 Text(Lengua.t("zip-omitidas", ["n": o.count])).font(.caption).foregroundStyle(.orange)
             }
-            HStack {
-                if m.trabajando { ProgressView().controlSize(.small) }
-                if let a = m.aviso { Text(a).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            if m.trabajando || m.aviso != nil {
+                HStack {
+                    if m.trabajando { ProgressView().controlSize(.small) }
+                    if let a = m.aviso { Text(a).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                }
             }
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

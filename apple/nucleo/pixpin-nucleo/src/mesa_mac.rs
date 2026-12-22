@@ -223,6 +223,8 @@ struct Dentro {
     /// El indice del Inbox (Mesa v3): de la foto del sistema, con el nombre
     /// de cada base por su chat. Solo con el almacen.
     leer_inbox: Option<LeerInbox>,
+    /// La vista prestada de «Ver todas» ([`MODO_PRESTADA`]).
+    prestada: Option<pindesk_bases::modelo::Vista>,
 }
 
 type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindesk_bases::interfaz::inbox::Indice>;
@@ -232,6 +234,12 @@ type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindes
 /// `RepositorioDePlantilla`, con una sola fila virtual (`plantilla:<id>`)
 /// que es la plantilla: el documento de fila la edita como a una fila mas.
 pub const MODO_PLANTILLA: &str = "~plantilla~";
+
+/// **«Ver todas» de una vista enlazada** (Windows 58b4a3ea): el id
+/// `~prestada~<coleccion>` abre la coleccion sobre un
+/// `RepositorioDeVistaPrestada` con la vista del bloque (su filtro y el
+/// extra unidos con Y); cambiarla no toca la coleccion, las filas si.
+pub const MODO_PRESTADA: &str = "~prestada~";
 // SAFETY: el `Rc` del repositorio y sus clones (el del `EstadoDeBase`) viven
 // todos aqui dentro y se mueven juntos; nada sale de `Dentro`, y todo acceso
 // pasa por el `Mutex` de `MesaMac`. El reloj es una `fn` sin estado.
@@ -294,7 +302,18 @@ impl Dentro {
                     p,
                 ))),
             ),
-            None => (id, self.repo.clone()),
+            None => match (id.strip_prefix(MODO_PRESTADA), self.prestada.as_ref()) {
+                (Some(b), Some(v)) => (
+                    b,
+                    Rc::new(RefCell::new(pindesk_bases::interfaz::enlazada::RepositorioDeVistaPrestada::new(
+                        self.repo.clone(),
+                        IdBase::new(b),
+                        v.clone(),
+                    ))),
+                ),
+                (Some(_), None) => return None,
+                _ => (id, self.repo.clone()),
+            },
         };
         let otra = self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != base));
         if otra || self.clave != id {
@@ -316,7 +335,7 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None }),
         })
     }
 
@@ -2242,6 +2261,75 @@ impl MesaMac {
         .flatten()
     }
 
+    /// **«Vista de otra base de datos»** (Windows 43ae2041): un bloque de
+    /// vista enlazada a `destino`, con su primera vista y el filtro
+    /// sugerido. Como mucho diez por página.
+    pub fn insertar_vista_enlazada(&self, id: String, fila: String, tras: Option<String>, destino: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlazada as enl;
+        use pindesk_bases::servicios::CambioBloque;
+        let destino = {
+            let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+            let b = d.repo.borrow().base(&IdBase::new(destino))?;
+            b
+        };
+        let contenedor = IdBase::new(id.clone());
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            if !enl::cabe_otra(cuerpo_) {
+                return None;
+            }
+            let n = enl::bloque_nuevo(cuerpo_, tras.map(IdBloque::new).as_ref(), &destino, Some(&contenedor), azar);
+            let nid = n.id.0.clone();
+            Some((vec![CambioBloque::Poner(n)], Some(nid)))
+        })
+        .flatten()
+    }
+
+    /// **«Ver todas»** de una vista enlazada (Windows 58b4a3ea): el id con
+    /// que se abre su coleccion sobre la vista prestada del bloque.
+    pub fn ver_todas(&self, id: String, fila: String, bloque: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlazada as enl;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let b = {
+            let e = d.abrir(&id)?;
+            let f = e.filas().fila(&IdFila::new(fila))?;
+            f.cuerpo.iter().find(|b| b.id.0 == bloque)?.clone()
+        };
+        let ClaseBloque::VistaEnlazada { base, vista, propia, filtro_extra, .. } = &b.clase else { return None };
+        let destino = d.repo.borrow().base(base)?;
+        let v = enl::vista_de(&destino, vista.as_ref(), propia.as_deref())?;
+        let filtro = enl::combinar(v.filtro.as_ref(), filtro_extra.as_ref());
+        d.prestada = Some(pindesk_bases::modelo::Vista { filtro, ..v });
+        d.estado = None;
+        d.clave.clear();
+        Some(format!("{MODO_PRESTADA}{}", base.0))
+    }
+
+    /// **Las opciones de una vista enlazada** (Windows 43ae2041): `vista:<id>`
+    /// («Cambiar vista») o `alto:<3|5|10>`. Quitarla es `accion_de_bloque`
+    /// con `borrar` (la base no se toca). Un paso de deshacer.
+    pub fn opcion_de_enlazada(&self, id: String, fila: String, bloque: String, opcion: String) -> bool {
+        use pindesk_bases::interfaz::enlazada as enl;
+        use pindesk_bases::servicios::CambioBloque;
+        self.con_cuerpo(&id, &fila, |cuerpo_, _| {
+            let mut b = cuerpo_.iter().find(|b| b.id.0 == bloque)?.clone();
+            let ClaseBloque::VistaEnlazada { vista, propia, alto, .. } = &mut b.clase else { return None };
+            if let Some(v) = opcion.strip_prefix("vista:") {
+                *vista = Some(IdVista::new(v.to_string()));
+                *propia = None;
+            } else if let Some(a) = opcion.strip_prefix("alto:") {
+                let a: i32 = a.parse().ok()?;
+                if !enl::ALTOS.contains(&a) {
+                    return None;
+                }
+                *alto = a;
+            } else {
+                return None;
+            }
+            Some((vec![CambioBloque::Poner(b)], ()))
+        })
+        .is_some()
+    }
+
     /// **Lo del menu de un bloque**: `convertir:<estilo>`, `sangrar`,
     /// `quitar-sangria`, `subir`, `bajar`, `duplicar`, `borrar`, `marcar`,
     /// `desmarcar`; o `antes:<bloque>`/`al-final` para moverlo (con sus
@@ -2459,6 +2547,7 @@ mod comentarios {
 
     pub(super) fn fichero(d: &Dentro, base: &str, fila: &str) -> Option<PathBuf> {
         let (_, raiz, _) = d.propias.as_ref()?;
+        let base = base.strip_prefix(MODO_PRESTADA).unwrap_or(base);
         if IdBase::new(base).es_del_sistema() || base.starts_with(MODO_PLANTILLA) {
             return None;
         }
@@ -2804,6 +2893,87 @@ impl MesaMac {
         Some(r.display().to_string())
     }
 
+    /// **Una vista enlazada del documento de la fila, viva** (Windows
+    /// 43ae2041, `mesa/enlazadas.rs`): la base y la vista que enseña, sus
+    /// primeras filas (por columnas si es un tablero) y cuántas cumplen el
+    /// filtro. `None` si el bloque no es una vista enlazada; `disponible`
+    /// falso si la base ya no está.
+    pub fn vista_enlazada(&self, id: String, fila: String, bloque: String, locale: String) -> Option<EnlazadaMac> {
+        use pindesk_bases::interfaz::enlazada::{self as enl, Compacto, EstadoEnlazado};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let yo = d.yo.clone();
+        let b = {
+            let e = d.abrir(&id)?;
+            let f = e.filas().fila(&IdFila::new(fila.clone()))?;
+            f.cuerpo.iter().find(|b| b.id.0 == bloque)?.clone()
+        };
+        let ClaseBloque::VistaEnlazada { base: destino, alto, .. } = &b.clase else { return None };
+        let alto = enl::alto(*alto) as i32;
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let motor = pindesk_bases::consultas::MotorDeConsultasColumnar::new(
+            pindesk_store::textos_formato::formateador_para(idioma),
+        );
+        let mut ctx = pindesk_bases::formulas::Contexto::new(
+            ahora(),
+            std::sync::Arc::new(|_| None),
+            std::sync::Arc::new(|_| None),
+        );
+        ctx.yo = yo;
+        ctx.esta_fila = Some(IdFila::new(fila));
+        let estado = enl::consultar(&*d.repo.borrow(), &b, &motor, &ctx);
+        let EstadoEnlazado::Listo(l) = estado else {
+            return Some(EnlazadaMac {
+                base: destino.0.clone(),
+                nombre: String::new(),
+                vista: String::new(),
+                tipo: String::new(),
+                disponible: false,
+                total: 0,
+                columnas: Vec::new(),
+                vista_id: String::new(),
+                vistas: Vec::new(),
+                alto: 0,
+            });
+        };
+        let titulo = |f: &IdFila| {
+            l.filas
+                .fila(f)
+                .map(|x| pindesk_bases::interfaz::enlaces::titulo_de_fila(&l.base, x))
+                .unwrap_or_default()
+        };
+        let filas_mac = |v: &[IdFila]| -> Vec<FilaEnlazadaMac> {
+            v.iter().map(|f| FilaEnlazadaMac { id: f.0.clone(), titulo: titulo(f) }).collect()
+        };
+        let columnas = match &l.compacto {
+            Compacto::Filas(v) => vec![ColumnaEnlazadaMac { etiqueta: String::new(), filas: filas_mac(v), cuantas: v.len() as u32 }],
+            Compacto::Columnas(c) => c
+                .iter()
+                .map(|(et, v, n)| ColumnaEnlazadaMac { etiqueta: et.clone(), filas: filas_mac(v), cuantas: *n as u32 })
+                .collect(),
+            Compacto::Agenda(dias) => dias
+                .iter()
+                .map(|(dia, v)| ColumnaEnlazadaMac { etiqueta: dia.to_string(), filas: filas_mac(v), cuantas: v.len() as u32 })
+                .collect(),
+        };
+        Some(EnlazadaMac {
+            base: l.base.id.0.clone(),
+            nombre: l.base.nombre.clone(),
+            vista: l.vista.nombre.clone(),
+            tipo: l.vista.tipo.clone().nombre().to_string(),
+            disponible: true,
+            total: l.resultado.coinciden as u32,
+            columnas,
+            vista_id: l.vista.id.0.clone(),
+            vistas: l
+                .base
+                .vistas_vivas()
+                .into_iter()
+                .map(|v| FilaEnlazadaMac { id: v.id.0.clone(), titulo: v.nombre.clone() })
+                .collect(),
+            alto,
+        })
+    }
+
     /// Las bases donde se puede escribir, para «Añadir a una base».
     pub fn bases_para_anadir(&self) -> Vec<ColeccionMac> {
         let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -2970,6 +3140,39 @@ impl MesaMac {
         }
         Some(CopiaDeBaseMac { id: c.base.0, aviso })
     }
+}
+
+/// Una vista enlazada, viva (`vista_enlazada`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EnlazadaMac {
+    pub base: String,
+    pub nombre: String,
+    pub vista: String,
+    pub tipo: String,
+    pub disponible: bool,
+    /// Cuántas filas cumplen el filtro.
+    pub total: u32,
+    /// Una sola sin etiqueta (tabla, lista, galería…), una por columna del
+    /// tablero o una por día de la agenda.
+    pub columnas: Vec<ColumnaEnlazadaMac>,
+    /// La vista elegida y las que se pueden elegir («Cambiar vista»).
+    pub vista_id: String,
+    pub vistas: Vec<FilaEnlazadaMac>,
+    /// La altura (3, 5 o 10 filas).
+    pub alto: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ColumnaEnlazadaMac {
+    pub etiqueta: String,
+    pub filas: Vec<FilaEnlazadaMac>,
+    pub cuantas: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilaEnlazadaMac {
+    pub id: String,
+    pub titulo: String,
 }
 
 /// La copia de una base y lo que se dice.
@@ -3819,6 +4022,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
             propias,
             clave: String::new(),
             leer_inbox: Some(leer_inbox),
+            prestada: None,
         }),
     })
 }
@@ -3880,6 +4084,35 @@ mod pruebas {
             let t = o.tabla(copia.id.clone(), String::new()).unwrap();
             assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
             assert_eq!(o.tabla(id, String::new()).unwrap().nombre, "Pedidos");
+            assert!(o.a_la_papelera(copia.id.clone(), true));
+            assert!(o.borrar_para_siempre(copia.id));
+        }
+        // Una vista enlazada viva en el documento de una fila (Windows 43ae2041).
+        {
+            let o = mesa_en(&dir, "es");
+            let pedidos = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(pedidos.clone(), "es".into()).unwrap();
+            let fila = o.tabla(copia.id.clone(), String::new()).unwrap().filas[0].id.clone();
+            let b = o.insertar_vista_enlazada(copia.id.clone(), fila.clone(), None, pedidos.clone()).unwrap();
+            let v = o.vista_enlazada(copia.id.clone(), fila.clone(), b.clone(), "es".into()).unwrap();
+            assert!(v.disponible, "{v:?}");
+            assert_eq!(v.base, pedidos);
+            assert!(v.columnas.iter().flat_map(|c| &c.filas).count() > 0 || v.total == 0, "{v:?}");
+            assert_eq!(v.alto, 5);
+            assert!(o.opcion_de_enlazada(copia.id.clone(), fila.clone(), b.clone(), "alto:10".into()));
+            assert!(!o.opcion_de_enlazada(copia.id.clone(), fila.clone(), b.clone(), "alto:7".into()));
+            let otra_vista = v.vistas.last().unwrap().id.clone();
+            assert!(o.opcion_de_enlazada(copia.id.clone(), fila.clone(), b.clone(), format!("vista:{otra_vista}")));
+            let v = o.vista_enlazada(copia.id.clone(), fila.clone(), b.clone(), "es".into()).unwrap();
+            assert_eq!((v.alto, v.vista_id.as_str()), (10, otra_vista.as_str()));
+            assert!(o.vista_enlazada(copia.id.clone(), fila.clone(), "no".into(), "es".into()).is_none());
+            // «Ver todas» (Windows 58b4a3ea): la vista prestada no toca la base.
+            let prestada = o.ver_todas(copia.id.clone(), fila.clone(), b.clone()).unwrap();
+            assert_eq!(prestada, format!("{MODO_PRESTADA}{pedidos}"));
+            let t = o.tabla(prestada.clone(), String::new()).unwrap();
+            assert_eq!(t.nombre, "Pedidos");
+            assert_eq!(t.vistas.len(), 1, "solo la prestada");
+            assert!(o.tabla(pedidos.clone(), String::new()).unwrap().vistas.len() >= 1);
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
         }

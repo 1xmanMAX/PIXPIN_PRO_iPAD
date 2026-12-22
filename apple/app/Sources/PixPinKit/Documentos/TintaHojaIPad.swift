@@ -224,6 +224,14 @@ final class ControladorTintaHoja: ObservableObject {
 
     private var editor: EditorLienzo?
     private var leido: (version: UInt64, lienzo: LienzoLeido)?
+    /// Si se leyo con sus tiradores.
+    private var leidoConTiradores = false
+    /// La barra de herramientas del lienzo y su panel.
+    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    /// Si la hoja se esta moviendo (entonces, a pantalla completa).
+    var quietud: QuietudDelVisor? {
+        didSet { if let s = desplazador { quietud?.vigilar(s, bajarAlParar: true) } }
+    }
     private var nombresDelLibro: [String] = []
     private var tintaDe: (hoja: Int, rejilla: RejillaTinta?)?
     private var indiceHoja = 0
@@ -263,7 +271,20 @@ final class ControladorTintaHoja: ObservableObject {
                 self.cambioDeHoja()
             }
         }
+        montarTinta()
         actualizarGestos()
+    }
+
+    /// Lo que la barra de herramientas hace con la tinta de la hoja.
+    private func montarTinta() {
+        tinta.editores = { [weak self] in (self?.editor).map { [$0] } ?? [] }
+        tinta.anotando = { [weak self] in self?.modelo.anotando ?? false }
+        tinta.elegir = { [weak self] h in self?.elegir(h) }
+        tinta.deshacer = { [weak self] in self?.deshacer() }
+        tinta.rehacer = { [weak self] in self?.rehacer() }
+        tinta.repintar = { [weak self] in self?.capa.setNeedsDisplay() }
+        tinta.alCambiar = { [weak self] in self?.programarGuardado() }
+        tinta.desplazador = { [weak self] in self?.desplazador }
     }
 
     private var todosLosGraficos: [GraficoHoja] = []
@@ -284,6 +305,7 @@ final class ControladorTintaHoja: ObservableObject {
         desplazador?.removeGestureRecognizer(gesto)
         desplazador = s
         s.addGestureRecognizer(gesto)
+        quietud?.vigilar(s, bajarAlParar: true)
         mirando = s.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.capa.setNeedsDisplay() } }
         }
@@ -296,9 +318,16 @@ final class ControladorTintaHoja: ObservableObject {
         guard let s = desplazador, let h = hoja else { return }
         let x = h.izquierda(columna) - ModeloHojaIPad.anchoNumeros
         let y = CGFloat(fila) * ModeloHojaIPad.altoFila
+        ver(CGPoint(x: x, y: y), en: s)
+    }
+
+    /// Deja `p` arriba a la izquierda, debajo de las barras.
+    private func ver(_ p: CGPoint, en s: UIScrollView) {
+        let hueco = s.adjustedContentInset
         let maxX = max(s.contentSize.width - s.bounds.width, 0)
-        let maxY = max(s.contentSize.height - s.bounds.height, 0)
-        s.setContentOffset(CGPoint(x: min(max(x, 0), maxX), y: min(max(y, 0), maxY)), animated: true)
+        let maxY = max(s.contentSize.height + hueco.bottom - s.bounds.height, -hueco.top)
+        s.setContentOffset(CGPoint(x: min(max(p.x, 0), maxX), y: min(max(p.y - hueco.top, -hueco.top), maxY)),
+                           animated: true)
     }
 
     // MARK: Hojas
@@ -408,8 +437,9 @@ final class ControladorTintaHoja: ObservableObject {
         guard l != nil || !losMarcos.isEmpty || marcoEnCurso != nil else { return }
         let o = marca.convert(CGPoint.zero, to: vista)
         ctx.saveGState()
-        // Sin pisar las letras de las columnas (fijas arriba).
-        ctx.clip(to: CGRect(x: 0, y: 26, width: vista.bounds.width, height: max(vista.bounds.height - 26, 0)))
+        // Sin pisar las letras de las columnas (fijas arriba, bajo las barras).
+        let letras = altoDeLasLetras(en: vista)
+        ctx.clip(to: CGRect(x: 0, y: letras, width: vista.bounds.width, height: max(vista.bounds.height - letras, 0)))
         ctx.translateBy(x: o.x, y: o.y)
         if let l { PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: sucio.offsetBy(dx: -o.x, dy: -o.y)) }
         for (n, caja) in losMarcos { PintarMarcos.pintar(caja, numero: n, en: ctx) }
@@ -423,12 +453,27 @@ final class ControladorTintaHoja: ObservableObject {
         ctx.restoreGState()
     }
 
+    /// Donde acaban las letras de las columnas, en `vista`.
+    private func altoDeLasLetras(en vista: UIView) -> CGFloat {
+        guard let s = desplazador else { return 26 }
+        let arriba = s.convert(s.bounds.origin, to: vista).y + s.adjustedContentInset.top
+        return max(arriba, 0) + 26
+    }
+
     /// Lo anotado en la rejilla de aqui, leido otra vez si cambio.
     private func lienzoAlDia(_ r: RejillaDeTintaHoja) -> LienzoLeido? {
         guard let ed = editor else { return nil }
         let v = ed.version()
-        if leido?.version != v, let l = try? leerLienzo(ed.plano()) {
-            leido = (v, lienzoEnLaRejilla(l, r))
+        let tiradores = HerramientasDeTinta.conTiradores(modelo.herramienta)
+        if leido?.version != v || leidoConTiradores != tiradores {
+            let a = r.aTinta(CGPoint(x: -200, y: -200))
+            let b = r.aTinta(CGPoint(x: 40_000, y: 60_000))
+            let caja = CGRect(x: a.x, y: a.y, width: max(b.x - a.x, 1), height: max(b.y - a.y, 1))
+            let k = CGFloat(r.escala(en: r.aTinta(CGPoint(x: 100, y: 100))))
+            if let l = HerramientasDeTinta.leer(ed, tiradores: tiradores, zoom: k, caja: caja) {
+                leido = (v, lienzoEnLaRejilla(l, r))
+                leidoConTiradores = tiradores
+            }
         }
         guard let l = leido?.lienzo, !l.figuras.isEmpty else { return nil }
         return l
@@ -492,9 +537,7 @@ final class ControladorTintaHoja: ObservableObject {
     private func verMarco(_ m: MarcoDoc) {
         guard let s = desplazador, let r = rejilla, Int(m.parte) == indiceHoja else { return }
         let o = cajaDeMarcoEnLaRejilla(m, r).origin
-        let maxX = max(s.contentSize.width - s.bounds.width, 0)
-        let maxY = max(s.contentSize.height - s.bounds.height, 0)
-        s.setContentOffset(CGPoint(x: min(max(o.x - 20, 0), maxX), y: min(max(o.y - 46, 0), maxY)), animated: true)
+        ver(CGPoint(x: o.x - 20, y: o.y - 46), en: s)
     }
 
     /// **Los marcos de la hoja que se ve, en grupo**: cada uno en su hoja de
@@ -532,9 +575,8 @@ final class ControladorTintaHoja: ObservableObject {
     // MARK: El lapiz
 
     private func aplicarHerramienta(_ ed: EditorLienzo) {
-        try? ed.herramienta(nombre: modelo.anotando ? modelo.herramienta : "lapiz")
-        let c = modelo.color
-        ed.tintaColor(r: c.r, g: c.g, b: c.b, a: 1)
+        let h = modelo.anotando ? modelo.herramienta : "lapiz"
+        tinta.aplicar(a: ed, herramienta: h, color: HerramientasDeTinta.color(de: h))
     }
 
     func alternarAnotar() {
@@ -543,13 +585,10 @@ final class ControladorTintaHoja: ObservableObject {
 
     func elegir(_ h: String) {
         guard conLapiz else { return }
-        if h == "lapiz" || h == "resaltador" { ultimaHerramienta = h }
+        if HerramientasDeTinta.dibuja(h) { ultimaHerramienta = h }
+        if h == "leer" { tinta.terminar() }
         modelo.herramienta = h
-        if h == "resaltador", modelo.color == ColorTinta.todos[0] {
-            modelo.color = ColorTinta.todos[4]
-        } else if h == "lapiz", modelo.color == ColorTinta.todos[4] {
-            modelo.color = ColorTinta.todos[0]
-        }
+        tinta.ensenar(h)
         if h == "leer" {
             guardarYa()
         } else {
@@ -558,12 +597,7 @@ final class ControladorTintaHoja: ObservableObject {
             if let ed = editor { aplicarHerramienta(ed) } else { abrirTinta(crear: true) }
         }
         actualizarGestos()
-    }
-
-    func ponerColor(_ c: ColorTinta) {
-        modelo.color = c
-        if !modelo.anotando || modelo.herramienta == "borrador" { elegir(ultimaHerramienta) }
-        if let ed = editor { aplicarHerramienta(ed) }
+        capa.setNeedsDisplay()
     }
 
     func alternarDedo() {
@@ -607,6 +641,7 @@ final class ControladorTintaHoja: ObservableObject {
         }
         if editor == nil { abrirTinta(crear: true) }
         guard let ed = editor else { return }
+        if fase == .pulsar { tinta.alApoyar(en: ed, herramienta: modelo.herramienta) }
         for t in toques {
             let q = r.aTinta(t.preciseLocation(in: marca))
             let presion: Float? = t.type == .pencil && t.maximumPossibleForce > 0
@@ -617,6 +652,9 @@ final class ControladorTintaHoja: ObservableObject {
         capa.setNeedsDisplay()
         if fase == .soltar || fase == .cancelar {
             modelo.puedeDeshacer = ed.puedeDeshacer()
+            // Una forma recien hecha vuelve a la flecha: la barra, con ella.
+            let h = tinta.alLevantar(de: ed, en: toques.last?.location(in: capa), vista: capa)
+            if modelo.anotando, !h.isEmpty, h != modelo.herramienta { modelo.herramienta = h }
             programarGuardado()
         }
     }
@@ -624,6 +662,7 @@ final class ControladorTintaHoja: ObservableObject {
     func deshacer() {
         guard let ed = editor, ed.deshacer() else { return }
         modelo.puedeDeshacer = ed.puedeDeshacer()
+        tinta.modelo?.refrescarBarra()
         capa.setNeedsDisplay()
         programarGuardado()
     }
@@ -631,6 +670,7 @@ final class ControladorTintaHoja: ObservableObject {
     func rehacer() {
         guard let ed = editor, ed.rehacer() else { return }
         modelo.puedeDeshacer = true
+        tinta.modelo?.refrescarBarra()
         capa.setNeedsDisplay()
         programarGuardado()
     }
@@ -838,7 +878,8 @@ protocol RielDeTinta: AnyObject {
     var conMarcadores: Bool { get }
     func alternarAnotar()
     func elegir(_ h: String)
-    func ponerColor(_ c: ColorTinta)
+    /// La barra de herramientas del lienzo.
+    var tinta: HerramientasDeTinta { get }
     func deshacer()
     func rehacer()
     func alternarDedo()
@@ -867,14 +908,11 @@ extension ControladorTintaHoja: RielDeTinta {
 }
 
 /// **El riel de la tinta** (el de los PDF, `RielLectorIPad`, para la hoja de
-/// calculo y la pagina web): el marcador, el lapiz (con sus herramientas al
-/// anotar), el marco y los marcadores puestos.
+/// calculo y la pagina web): el marcador, el lapiz, el marco y los marcadores puestos.
 struct RielHojaIPad: View {
     let c: any RielDeTinta
     @ObservedObject var modelo: ModeloLectorIPad
     @ObservedObject var marcos: MarcosDoc
-    /// En el iPhone las herramientas van abajo (`BarraTintaAbajoHoja`).
-    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
@@ -901,7 +939,6 @@ struct RielHojaIPad: View {
                         } label: { Label("Quitar todos los marcos", systemImage: "trash") }
                     }
                 }))
-            if modelo.anotando, clase != .compact { herramientas }
         }
         .fixedSize()
         .background {
@@ -914,71 +951,29 @@ struct RielHojaIPad: View {
         }
     }
 
-    private var herramientas: some View {
-        VStack(spacing: 2) {
-            BotonRielIPad(simbolo: "pencil", ayuda: "Lápiz", encendido: modelo.herramienta == "lapiz") {
-                c.elegir("lapiz")
-            }
-            BotonRielIPad(simbolo: "highlighter", ayuda: "Resaltador", encendido: modelo.herramienta == "resaltador") {
-                c.elegir("resaltador")
-            }
-            BotonRielIPad(simbolo: "eraser", ayuda: "Goma", encendido: modelo.herramienta == "borrador") {
-                c.elegir("borrador")
-            }
-            Divider().frame(width: 28)
-            ForEach(ColorTinta.todos) { col in
-                Button { c.ponerColor(col) } label: {
-                    Circle().fill(col.color)
-                        .frame(width: 22, height: 22)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
-                        .overlay(Circle().strokeBorder(Paleta.v2.acento, lineWidth: modelo.color == col ? 3 : 0)
-                            .padding(-3))
-                        .frame(width: 36, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(col.id.capitalized)
-            }
-            Divider().frame(width: 28)
-            BotonRielIPad(simbolo: "arrow.uturn.backward", ayuda: "Deshacer la tinta") { c.deshacer() }
-            BotonRielIPad(simbolo: "arrow.uturn.forward", ayuda: "Rehacer la tinta") { c.rehacer() }
-            Divider().frame(width: 28)
-            BotonRielIPad(simbolo: "hand.point.up.left", ayuda: "Dibujar con el dedo", encendido: modelo.conDedo) {
-                c.alternarDedo()
-            }
-        }
-        .modifier(FondoRielHoja())
-    }
 }
 
-private struct FondoRielHoja<Forma: Shape>: ViewModifier {
-    var forma: Forma
-
-    func body(content: Content) -> some View {
-        content
-            .padding(3)
-            .cristal(forma)
-    }
-}
-
-private extension FondoRielHoja where Forma == RoundedRectangle {
-    init() { forma = RoundedRectangle(cornerRadius: 21) }
-}
-
-/// **Las herramientas de la tinta abajo, en el iPhone** (como Android), para
-/// los visores con `RielHojaIPad` (la hoja de calculo y la pagina web).
-struct BarraTintaAbajoHoja: View {
+/// **La barra del lienzo sobre los visores con `RielHojaIPad`** (la hoja de
+/// calculo y la pagina web), al anotar.
+struct TintasDeHoja: View {
     let c: any RielDeTinta
+    @ObservedObject var modelo: ModeloLectorIPad
+    var arriba: CGFloat
+
+    var body: some View {
+        if modelo.anotando {
+            BarrasDeTinta(tinta: c.tinta, arriba: arriba, conDedo: modelo.conDedo, alternarDedo: { c.alternarDedo() })
+        }
+    }
+}
+
+/// Lo de abajo de esos visores, por encima de la barra del iPhone.
+struct SobreLasTintas: ViewModifier {
     @ObservedObject var modelo: ModeloLectorIPad
     @Environment(\.horizontalSizeClass) private var clase
 
-    var body: some View {
-        if clase == .compact, modelo.anotando {
-            BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
-                            elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
-                            deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
-                            alternarDedo: { c.alternarDedo() })
-        }
+    func body(content: Content) -> some View {
+        content.padding(.bottom, BarrasDeTinta.abajo(compacto: clase == .compact, anotando: modelo.anotando))
     }
 }
 

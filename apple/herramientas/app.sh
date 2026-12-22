@@ -172,9 +172,9 @@ capturas)
         mkdir -p "$datos/Documents"
         cp "$muestras/"* "$datos/Documents/"
         de=""; [[ "$tipo" == iPad ]] && de="iPad-"
-        # Una vuelta en vacio: tras encender el simulador, la primera vez
-        # tarda mas que la foto.
-        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        # Una vuelta en vacio (con seccion: sin pedir los avisos, que taparian
+        # todas las fotos): tras encender el simulador la primera tarda mas.
+        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 12
         for fichero in "$muestras/"*; do
             nombre="$(basename "$fichero")"
@@ -198,9 +198,9 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
-        # Un PDF a media lectura (sin barras) y un levantamiento con sus simbolos.
+        # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "levantamiento.csv puntos"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "levantamiento.csv puntos"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
             xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" -PixPinModo "$modo" \

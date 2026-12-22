@@ -1,9 +1,8 @@
 // **El riel del lector** a la derecha, como el pin del lector de Windows
 // (`lector_pin.rs`, la isla con el marcador y el lapiz): arriba la isla
 // (marcador, lapiz y marco); los marcadores puestos van en su lista, abajo
-// (`PanelDeMarcadores`), y al anotar salen las herramientas de la tinta: lapiz, resaltador,
-// goma, los cinco colores, deshacer y rehacer, «Dibujar con el dedo» y los
-// espacios para anotar a cada lado.
+// (`PanelDeMarcadores`), y al anotar sale la barra del lienzo entera
+// (`BarrasDeTinta`).
 
 import PixPinCore
 import SwiftUI
@@ -13,16 +12,9 @@ struct RielLectorIPad: View {
     let c: ControladorLectorIPad
     @ObservedObject var modelo: ModeloLectorIPad
     @ObservedObject var marcos: MarcosDoc
-    /// En el iPhone las herramientas de la tinta van abajo (`BarraTintaAbajo`),
-    /// como el editor de los visores de Android.
-    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
-        VStack(spacing: 10) {
-            isla
-            if modelo.anotando, clase != .compact { herramientas }
-        }
-        .fixedSize()
+        isla.fixedSize()
     }
 
     private var isla: some View {
@@ -52,52 +44,6 @@ struct RielLectorIPad: View {
             }))
     }
 
-    private var herramientas: some View {
-        VStack(spacing: 2) {
-            BotonRielIPad(simbolo: "pencil", ayuda: "Lápiz", encendido: modelo.herramienta == "lapiz") {
-                c.elegir("lapiz")
-            }
-            BotonRielIPad(simbolo: "highlighter", ayuda: "Resaltador", encendido: modelo.herramienta == "resaltador") {
-                c.elegir("resaltador")
-            }
-            BotonRielIPad(simbolo: "eraser", ayuda: "Goma", encendido: modelo.herramienta == "borrador") {
-                c.elegir("borrador")
-            }
-            Divider().frame(width: 28)
-            ForEach(ColorTinta.todos) { col in
-                Button { c.ponerColor(col) } label: {
-                    Circle().fill(col.color)
-                        .frame(width: 22, height: 22)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
-                        .overlay(Circle().strokeBorder(Paleta.v2.acento, lineWidth: modelo.color == col ? 3 : 0)
-                            .padding(-3))
-                        .frame(width: 36, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(col.id.capitalized)
-            }
-            Divider().frame(width: 28)
-            BotonRielIPad(simbolo: "arrow.uturn.backward", ayuda: "Deshacer (⌘Z)") { c.deshacer() }
-                .keyboardShortcut("z", modifiers: .command)
-            BotonRielIPad(simbolo: "arrow.uturn.forward", ayuda: "Rehacer (⇧⌘Z)") { c.rehacer() }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-            Divider().frame(width: 28)
-            BotonRielIPad(simbolo: "hand.point.up.left", ayuda: "Dibujar con el dedo", encendido: modelo.conDedo) {
-                c.alternarDedo()
-            }
-            BotonRielIPad(simbolo: "rectangle.lefthalf.inset.filled", ayuda: "Espacio para anotar a la izquierda",
-                          encendido: modelo.espacios & 1 != 0) {
-                c.alternarEspacio(1)
-            }
-            BotonRielIPad(simbolo: "rectangle.righthalf.inset.filled", ayuda: "Espacio para anotar a la derecha",
-                          encendido: modelo.espacios & 2 != 0) {
-                c.alternarEspacio(2)
-            }
-        }
-        .padding(3)
-        .cristal(RoundedRectangle(cornerRadius: 21))
-    }
 }
 
 /// Un boton del riel: redondo, 40 x 40 (los de 42 dp de Android), pulsado
@@ -124,74 +70,6 @@ struct BotonRielIPad: View {
 }
 
 // MARK: - Lo de abajo en el iPhone (como Android)
-
-/// **Las herramientas de la tinta, abajo** (en el iPhone): el editor de los
-/// visores de Android (`EditorAvanzadoDeVisor`): la barra de cristal abajo
-/// con las herramientas y los colores, y encima, a un lado, deshacer,
-/// rehacer y «Dibujar con el dedo». Se sale con el mismo lapiz del riel.
-struct BarraTintaAbajo: View {
-    let herramienta: String
-    let color: ColorTinta
-    let conDedo: Bool
-    let elegir: (String) -> Void
-    let ponerColor: (ColorTinta) -> Void
-    let deshacer: () -> Void
-    let rehacer: () -> Void
-    let alternarDedo: () -> Void
-    /// Los espacios para anotar a cada lado (el PDF: 1 izquierda, 2
-    /// derecha); nil, el visor no los tiene aqui.
-    var espacios: UInt8?
-    var alternarEspacio: ((UInt8) -> Void)?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 2) {
-                BotonRielIPad(simbolo: "arrow.uturn.backward", ayuda: "Deshacer", accion: deshacer)
-                BotonRielIPad(simbolo: "arrow.uturn.forward", ayuda: "Rehacer", accion: rehacer)
-                BotonRielIPad(simbolo: "hand.point.up.left", ayuda: "Dibujar con el dedo", encendido: conDedo,
-                              accion: alternarDedo)
-                if let espacios, let alternarEspacio {
-                    BotonRielIPad(simbolo: "rectangle.lefthalf.inset.filled", ayuda: "Espacio para anotar a la izquierda",
-                                  encendido: espacios & 1 != 0) { alternarEspacio(1) }
-                    BotonRielIPad(simbolo: "rectangle.righthalf.inset.filled", ayuda: "Espacio para anotar a la derecha",
-                                  encendido: espacios & 2 != 0) { alternarEspacio(2) }
-                }
-            }
-            .padding(3)
-            .cristal(Capsule())
-            ViewThatFits(in: .horizontal) {
-                fila
-                ScrollView(.horizontal, showsIndicators: false) { fila }
-            }
-            .cristal(RoundedRectangle(cornerRadius: 26))
-        }
-        .padding(.horizontal, 12)
-    }
-
-    private var fila: some View {
-        HStack(spacing: 2) {
-            BotonRielIPad(simbolo: "pencil", ayuda: "Lápiz", encendido: herramienta == "lapiz") { elegir("lapiz") }
-            BotonRielIPad(simbolo: "highlighter", ayuda: "Resaltador", encendido: herramienta == "resaltador") {
-                elegir("resaltador")
-            }
-            BotonRielIPad(simbolo: "eraser", ayuda: "Goma", encendido: herramienta == "borrador") { elegir("borrador") }
-            Divider().frame(height: 24).padding(.horizontal, 2)
-            ForEach(ColorTinta.todos) { col in
-                Button { ponerColor(col) } label: {
-                    Circle().fill(col.color)
-                        .frame(width: 22, height: 22)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
-                        .overlay(Circle().strokeBorder(Paleta.v2.acento, lineWidth: color == col ? 3 : 0).padding(-3))
-                        .frame(width: 32, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(col.id.capitalized)
-            }
-        }
-        .padding(4)
-    }
-}
 
 /// **Los mandos de los lados** (los de los lectores de Android,
 /// `MandosDeLosLadosDeLector`), abajo y pequeños: a la izquierda el espacio
@@ -328,14 +206,5 @@ final class ToqueQueEnsena: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith otro: UIGestureRecognizer) -> Bool {
         true
-    }
-}
-
-/// Si la pastilla y el riel se ven: en el iPad siempre; en el iPhone se van
-/// al mover el documento y vuelven con un toque (Android), salvo anotando,
-/// poniendo un marcador o con los marcos.
-enum BarrasDelLector {
-    static func visibles(compacto: Bool, aLaVista: Bool, ocupado: Bool) -> Bool {
-        !compacto || aLaVista || ocupado
     }
 }
