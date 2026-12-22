@@ -36,6 +36,7 @@ final class ModeloMesa: ObservableObject {
         self.mesa = mesa
         self.nucleo = nucleo
         colecciones = Self.ordenadas(mesa.colecciones())
+        papelera = mesa.papelera()
         propias = mesa.plantillasPropias()
         if let id = Self.alAbrir {
             Self.alAbrir = nil
@@ -234,11 +235,51 @@ final class ModeloMesa: ObservableObject {
     func releer() {
         propias = mesa.plantillasPropias()
         colecciones = Self.ordenadas(mesa.colecciones())
+        papelera = mesa.papelera()
         cargarTabla()
     }
 
     private func cargarTabla() {
         tabla = elegida.flatMap { mesa.tabla(id: $0, busqueda: buscarFila) }
+    }
+
+    // MARK: La papelera de bases (Windows 9e4bba38 y c3e600e5, Mac 4de7686c)
+
+    /// Las tiradas, la mas reciente primero.
+    @Published private(set) var papelera: [ColeccionMac] = []
+
+    /// La descripcion de la abierta.
+    var descripcion: String? { colecciones.first { $0.id == elegida }?.descripcion }
+
+    /// Pregunta y la manda a la papelera; se restaura desde la lista.
+    func tirar(_ c: ColeccionMac) {
+        CuadrosIPad.confirmar(Lengua.t("mesa-b-borrar-texto"), titulo: Lengua.t("mesa-b-borrar-titulo", ["d1": c.nombre]),
+                              si: Lengua.t("mesa-b-a-la-papelera"), peligro: true) { [weak self] si in
+            guard let self, si else { return }
+            self.papeleraHecha(self.mesa.aLaPapelera(id: c.id, tirar: true))
+            if self.elegida == c.id { self.elegir(nil) }
+        }
+    }
+
+    func restaurar(_ c: ColeccionMac) { papeleraHecha(mesa.aLaPapelera(id: c.id, tirar: false)) }
+
+    /// Se va de todos los aparatos: se pregunta.
+    func borrarParaSiempre(_ c: ColeccionMac) {
+        CuadrosIPad.confirmar(Lengua.t("mesa-b-para-siempre-texto"),
+                              titulo: Lengua.t("mesa-b-para-siempre-titulo", ["d1": c.nombre]),
+                              si: Lengua.t("borr-para-siempre"), peligro: true) { [weak self] si in
+            guard let self, si else { return }
+            let hecho = self.mesa.borrarParaSiempre(id: c.id)
+            self.papeleraHecha(hecho)
+            if !hecho { CuadrosIPad.avisar(Lengua.t("mesa-b-no-borrada", ["d1": c.nombre])) }
+        }
+    }
+
+    func ponerDescripcion(_ id: String, _ texto: String) { papeleraHecha(mesa.ponerDescripcion(id: id, texto: texto)) }
+
+    private func papeleraHecha(_ hecho: Bool) {
+        UINotificationFeedbackGenerator().notificationOccurred(hecho ? .success : .error)
+        releer()
     }
 
     /// Un cambio en la coleccion abierta: la tabla y el recuento de la lista.
@@ -320,6 +361,7 @@ struct VistaMesaIPad: View {
 /// Las colecciones, con su buscador y «Colección nueva».
 private struct ListaDeMesa: View {
     @ObservedObject var m: ModeloMesa
+    @State private var describiendo: DescripcionDeBase?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -333,31 +375,80 @@ private struct ListaDeMesa: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            if m.vistas.isEmpty {
+            if m.vistas.isEmpty, m.papelera.isEmpty || !m.buscarColeccion.isEmpty {
                 Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-mesa-nada"))
                     .foregroundStyle(Paleta.v2.gris)
                     .multilineTextAlignment(.center)
                     .padding(32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(m.vistas, id: \.id) { c in
-                    Button { m.elegir(c.id) } label: {
-                        HStack(spacing: 10) {
-                            IconoDeColeccion(icono: c.icono)
-                            Text(c.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text("\(c.filas)").foregroundStyle(Paleta.v2.gris).monospacedDigit()
-                        }
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(c.id == m.elegida ? Paleta.v2.acento.opacity(0.18) : Paleta.v2.tarjeta)
+                List {
+                    Section { ForEach(m.vistas, id: \.id) { c in fila(c) } }
+                    if !m.papelera.isEmpty, m.buscarColeccion.isEmpty { Section { papelera } }
                 }
                 .scrollContentBackground(.hidden)
             }
         }
         .background(Paleta.v2.fondo)
+        .sheet(item: $describiendo) { d in HojaDeDescripcion(d: d) { m.ponerDescripcion(d.id, $0) } }
+    }
+
+    private func fila(_ c: ColeccionMac) -> some View {
+        Button { m.elegir(c.id) } label: {
+            HStack(spacing: 10) {
+                IconoDeColeccion(icono: c.icono)
+                Text(c.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(c.filas)").foregroundStyle(Paleta.v2.gris).monospacedDigit()
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(c.id == m.elegida ? Paleta.v2.acento.opacity(0.18) : Paleta.v2.tarjeta)
+        .contextMenu {
+            if !c.sistema {
+                Button { describiendo = DescripcionDeBase(id: c.id, nombre: c.nombre, texto: c.descripcion ?? "") } label: {
+                    Label(Lengua.t(c.descripcion == nil ? "mesa-b-anadir-descripcion" : "mesa-b-editar-descripcion"),
+                          systemImage: "text.alignleft")
+                }
+                Button(role: .destructive) { m.tirar(c) } label: {
+                    Label(Lengua.t("mesa-b-a-la-papelera"), systemImage: "trash")
+                }
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            if !c.sistema {
+                // Sin `role`: la fila no se va hasta que se confirma.
+                Button { m.tirar(c) } label: { Label(Lengua.t("mesa-b-a-la-papelera"), systemImage: "trash") }
+                    .tint(.red)
+            }
+        }
+    }
+
+    /// Una sola linea al final, solo si hay algo tirado.
+    private var papelera: some View {
+        Menu {
+            ForEach(m.papelera, id: \.id) { c in
+                Menu {
+                    Button { m.restaurar(c) } label: { Label(Lengua.t("mesa-b-restaurar"), systemImage: "arrow.uturn.backward") }
+                    Button(role: .destructive) { m.borrarParaSiempre(c) } label: {
+                        Label(Lengua.t("borr-para-siempre"), systemImage: "trash.slash")
+                    }
+                } label: { Text(verbatim: c.nombre) }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "trash").frame(width: 28)
+                Text(Lengua.t("mesa-b-papelera-n", ["d1": m.papelera.count])).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12))
+            }
+            .foregroundStyle(Paleta.v2.gris)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .listRowBackground(Paleta.v2.tarjeta)
     }
 
     /// **«Nueva colección»** (Windows `NuevaColeccion`): en blanco o desde
@@ -402,6 +493,47 @@ private struct ListaDeMesa: View {
         }
         .cristal(Circle(), interactivo: true)
         .accessibilityLabel(Lengua.t("col-plc-titulo"))
+    }
+}
+
+private struct DescripcionDeBase: Identifiable {
+    let id: String
+    let nombre: String
+    let texto: String
+}
+
+/// La descripcion de una base; en blanco se quita.
+private struct HojaDeDescripcion: View {
+    let d: DescripcionDeBase
+    let guardar: (String) -> Void
+    @State private var texto: String
+    @FocusState private var escribiendo: Bool
+    @Environment(\.dismiss) private var cerrar
+
+    init(d: DescripcionDeBase, guardar: @escaping (String) -> Void) {
+        self.d = d
+        self.guardar = guardar
+        _texto = State(initialValue: d.texto)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(Lengua.t("mesa-b-descripcion-opcional"), text: $texto, axis: .vertical)
+                    .lineLimit(4...10)
+                    .focused($escribiendo)
+            }
+            .navigationTitle(d.nombre)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("col-win-cancelar")) { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Lengua.t("col-win-guardar")) { guardar(texto); cerrar() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .onAppear { escribiendo = true }
     }
 }
 
@@ -455,6 +587,12 @@ private struct VistaColeccionIPad: View {
                     .disabled(!t.puedeDeshacer)
                     .keyboardShortcut("z", modifiers: .command)
                 menuVer
+            }
+            if let d = m.descripcion {
+                Text(verbatim: d)
+                    .font(.system(size: 13)).foregroundStyle(Paleta.v2.gris).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 6)
             }
             pestanas
             let tipo = t.vistas.first { $0.id == t.vistaPuesta }?.tipo

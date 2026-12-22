@@ -41,6 +41,22 @@ pub struct ColeccionMac {
     /// Una coleccion del sistema (chats, mensajes, tareas...; Windows PT9),
     /// no una propia.
     pub sistema: bool,
+    /// La descripcion (Mesa v3, Windows 9e4bba38).
+    pub descripcion: Option<String>,
+    /// ms en que se tiro a la papelera de bases; nada si esta viva.
+    pub en_papelera: Option<i64>,
+}
+
+fn coleccion_mac(b: pindesk_bases::servicios::ResumenBase) -> ColeccionMac {
+    ColeccionMac {
+        sistema: b.id.es_del_sistema(),
+        id: b.id.0,
+        nombre: b.nombre,
+        icono: b.icono,
+        filas: b.filas as u32,
+        descripcion: b.descripcion.filter(|d| !d.trim().is_empty()),
+        en_papelera: b.en_papelera,
+    }
 }
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
@@ -424,15 +440,7 @@ impl MesaMac {
             .borrow()
             .bases()
             .into_iter()
-            .map(|b| {
-                let sistema = b.id.es_del_sistema();
-                ColeccionMac {
-                id: b.id.0,
-                nombre: b.nombre,
-                icono: b.icono,
-                filas: b.filas as u32,
-                sistema,
-            }})
+            .map(coleccion_mac)
             .collect();
         v.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
         v
@@ -2502,6 +2510,66 @@ mod comentarios {
     }
 }
 
+/// **La papelera de bases** (Mesa v3, Windows 9e4bba38 y c3e600e5).
+#[uniffi::export]
+impl MesaMac {
+    /// Las bases tiradas, la mas reciente primero.
+    pub fn papelera(&self) -> Vec<ColeccionMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let v = d.repo.borrow().bases_en_la_papelera();
+        v.into_iter().map(coleccion_mac).collect()
+    }
+
+    /// Manda la base a la papelera (`true`) o la saca de ella. Sale de la
+    /// lista y deja de estar abierta.
+    pub fn a_la_papelera(&self, id: String, tirar: bool) -> bool {
+        let base = IdBase::new(id);
+        if base.es_del_sistema() {
+            return false;
+        }
+        let cuando = tirar.then(crate::ahora_ms);
+        self.cambiar_cabecera(&base, CambioEsquema::papelera(cuando))
+    }
+
+    /// La descripcion de la base; en blanco la quita.
+    pub fn poner_descripcion(&self, id: String, texto: String) -> bool {
+        self.cambiar_cabecera(&IdBase::new(id), CambioEsquema::descripcion(texto.trim()))
+    }
+
+    /// **«Borrar para siempre»** una base de la papelera: su chat se va; lo
+    /// que enlazaba y sigue en un chat o en otra base se queda
+    /// (`colecciones::borrar_base_para_siempre`). Solo con el almacen.
+    pub fn borrar_para_siempre(&self, id: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((_, raiz, _)) = d.propias.as_ref() else { return false };
+        let raiz = raiz.clone();
+        if !d.repo.borrow().bases_en_la_papelera().iter().any(|b| b.id.0 == id) {
+            return false;
+        }
+        let hecho = pindesk_almacen::colecciones::borrar_base_para_siempre(&raiz, &id, crate::ahora_ms())
+            .unwrap_or(false);
+        if hecho {
+            d.estado = None;
+            d.clave.clear();
+            let _ = d.repo.borrow_mut().tomar_cambios();
+        }
+        hecho
+    }
+}
+
+impl MesaMac {
+    fn cambiar_cabecera(&self, base: &IdBase, cambio: CambioEsquema) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let op = Operacion::EditarEsquema { base: base.clone(), cambio };
+        let hecho = d.repo.borrow_mut().aplicar(&op).is_ok();
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        // Lo abierto se relee: puede que ya no este en la lista.
+        d.estado = None;
+        d.clave.clear();
+        hecho
+    }
+}
+
 /// **Abrir una plantilla para editarla** (Windows 1f83ea5e): el id con
 /// que se abre (para `documento`, `escribir_bloque`, `deshacer`...) y su fila
 /// virtual.
@@ -3365,6 +3433,23 @@ mod pruebas {
         assert!(otra.borrar_plantilla(mias[0].id.clone()));
         assert!(otra.plantillas_propias().is_empty());
         assert!(MesaMac::nueva().plantillas_propias().is_empty());
+        // La papelera de bases (Windows 9e4bba38, c3e600e5).
+        let id = c[0].id.clone();
+        let otra = mesa_en(&dir, "es");
+        assert!(otra.poner_descripcion(id.clone(), "Lo de la obra".into()));
+        assert!(otra.a_la_papelera(id.clone(), true));
+        assert!(otra.colecciones().iter().all(|x| x.id != id));
+        let tiradas = otra.papelera();
+        assert_eq!(tiradas.len(), 1);
+        assert_eq!(tiradas[0].descripcion.as_deref(), Some("Lo de la obra"));
+        assert!(tiradas[0].en_papelera.is_some());
+        assert!(otra.a_la_papelera(id.clone(), false));
+        assert!(otra.papelera().is_empty() && otra.colecciones().iter().any(|x| x.id == id));
+        assert!(!otra.borrar_para_siempre(id.clone()), "solo desde la papelera");
+        assert!(otra.a_la_papelera(id.clone(), true));
+        assert!(otra.borrar_para_siempre(id.clone()));
+        assert!(otra.papelera().is_empty());
+        assert!(mesa_en(&dir, "es").colecciones().iter().all(|x| x.id != id));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

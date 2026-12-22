@@ -9357,6 +9357,12 @@ public func FfiConverterTypeMarcasDelLienzo_lower(_ value: MarcasDelLienzo) -> U
 public protocol MesaMacProtocol: AnyObject, Sendable {
     
     /**
+     * Manda la base a la papelera (`true`) o la saca de ella. Sale de la
+     * lista y deja de estar abierta.
+     */
+    func aLaPapelera(id: String, tirar: Bool)  -> Bool
+    
+    /**
      * **Exportar › A una tabla del chat**: las celdas de la vista (o de la
      * coleccion entera) como texto, con la cabecera; la coleccion no cambia.
      */
@@ -9396,6 +9402,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * **Borra** las filas `filas` de la coleccion `id` (se deshace).
      */
     func borrarFilas(id: String, filas: [String])  -> Bool
+    
+    /**
+     * **«Borrar para siempre»** una base de la papelera: su chat se va; lo
+     * que enlazaba y sigue en un chat o en otra base se queda
+     * (`colecciones::borrar_base_para_siempre`). Solo con el almacen.
+     */
+    func borrarParaSiempre(id: String)  -> Bool
     
     /**
      * Borra la plantilla propia `id` (en todos los aparatos: es un mensaje
@@ -9598,6 +9611,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ordenar(id: String, prop: String?, asc: Bool)  -> Bool
     
     /**
+     * Las bases tiradas, la mas reciente primero.
+     */
+    func papelera()  -> [ColeccionMac]
+    
+    /**
      * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
      * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
      * hay) entra como filas nuevas, en una sola operacion que se deshace de
@@ -9659,6 +9677,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * que el motor de los grupos y sus calculos (`vista_con_motor`).
      */
     func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String?)  -> Bool
+    
+    /**
+     * La descripcion de la base; en blanco la quita.
+     */
+    func ponerDescripcion(id: String, texto: String)  -> Bool
     
     /**
      * **«Aplicar»** los detalles de la tarea: un solo paso de deshacer
@@ -9835,6 +9858,21 @@ public static func nueva() -> MesaMac  {
 
     
     /**
+     * Manda la base a la papelera (`true`) o la saca de ella. Sale de la
+     * lista y deja de estar abierta.
+     */
+open func aLaPapelera(id: String, tirar: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_a_la_papelera(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(tirar),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Exportar › A una tabla del chat**: las celdas de la vista (o de la
      * coleccion entera) como texto, con la cabecera; la coleccion no cambia.
      */
@@ -9940,6 +9978,21 @@ open func borrarFilas(id: String, filas: [String]) -> Bool  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterSequenceString.lower(filas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Borrar para siempre»** una base de la papelera: su chat se va; lo
+     * que enlazaba y sigue en un chat o en otra base se queda
+     * (`colecciones::borrar_base_para_siempre`). Solo con el almacen.
+     */
+open func borrarParaSiempre(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_borrar_para_siempre(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -10478,6 +10531,18 @@ open func ordenar(id: String, prop: String?, asc: Bool) -> Bool  {
 }
     
     /**
+     * Las bases tiradas, la mas reciente primero.
+     */
+open func papelera() -> [ColeccionMac]  {
+    return try!  FfiConverterSequenceTypeColeccionMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_papelera(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
      * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
      * hay) entra como filas nuevas, en una sola operacion que se deshace de
@@ -10656,6 +10721,20 @@ open func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String
         FfiConverterString.lower(eje),
         FfiConverterString.lower(funcion),
         FfiConverterOptionString.lower(de),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La descripcion de la base; en blanco la quita.
+     */
+open func ponerDescripcion(id: String, texto: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_descripcion(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(texto),uniffiCallStatus
     )
 })
 }
@@ -36566,6 +36645,14 @@ public struct ColeccionMac: Equatable, Hashable {
      * no una propia.
      */
     public var sistema: Bool
+    /**
+     * La descripcion (Mesa v3, Windows 9e4bba38).
+     */
+    public var descripcion: String?
+    /**
+     * ms en que se tiro a la papelera de bases; nada si esta viva.
+     */
+    public var enPapelera: Int64?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -36573,12 +36660,20 @@ public struct ColeccionMac: Equatable, Hashable {
         /**
          * Una coleccion del sistema (chats, mensajes, tareas...; Windows PT9),
          * no una propia.
-         */sistema: Bool) {
+         */sistema: Bool, 
+        /**
+         * La descripcion (Mesa v3, Windows 9e4bba38).
+         */descripcion: String?, 
+        /**
+         * ms en que se tiro a la papelera de bases; nada si esta viva.
+         */enPapelera: Int64?) {
         self.id = id
         self.nombre = nombre
         self.icono = icono
         self.filas = filas
         self.sistema = sistema
+        self.descripcion = descripcion
+        self.enPapelera = enPapelera
     }
 
     
@@ -36601,7 +36696,9 @@ public struct FfiConverterTypeColeccionMac: FfiConverterRustBuffer {
                 nombre: FfiConverterString.read(from: &buf), 
                 icono: FfiConverterOptionString.read(from: &buf), 
                 filas: FfiConverterUInt32.read(from: &buf), 
-                sistema: FfiConverterBool.read(from: &buf)
+                sistema: FfiConverterBool.read(from: &buf), 
+                descripcion: FfiConverterOptionString.read(from: &buf), 
+                enPapelera: FfiConverterOptionInt64.read(from: &buf)
         )
     }
 
@@ -36611,6 +36708,8 @@ public struct FfiConverterTypeColeccionMac: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.icono, into: &buf)
         FfiConverterUInt32.write(value.filas, into: &buf)
         FfiConverterBool.write(value.sistema, into: &buf)
+        FfiConverterOptionString.write(value.descripcion, into: &buf)
+        FfiConverterOptionInt64.write(value.enPapelera, into: &buf)
     }
 }
 
@@ -98040,6 +98139,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_avancedememoria_avance() != 12509) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_a_la_papelera() != 12408) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_a_tabla() != 43547) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -98059,6 +98161,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_filas() != 49905) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_para_siempre() != 35726) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_plantilla() != 1636) {
@@ -98163,6 +98268,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_papelera() != 10068) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_pegar_filas() != 9741) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -98197,6 +98305,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_datos_grafico() != 7674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_descripcion() != 51347) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_fechas_de_tarea() != 18723) {
