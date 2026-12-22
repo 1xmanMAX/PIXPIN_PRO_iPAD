@@ -100,10 +100,12 @@ struct VistaListaIPad: View {
         .buttonStyle(.plain)
         .disabled(t.soloLectura)
         .listRowBackground(Color.clear)
+        .contextMenu {
+            if !t.soloLectura { AccionesDeFila(fila: f.id, titulo: f.titulo, m: m) }
+        }
         .swipeActions(edge: .trailing) {
             if !t.soloLectura {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
-                BotonHistorial(fila: f.id, titulo: f.titulo, m: m)
             }
         }
     }

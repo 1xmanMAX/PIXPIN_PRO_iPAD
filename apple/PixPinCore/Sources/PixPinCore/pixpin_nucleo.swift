@@ -9438,6 +9438,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func destinosDeMensaje()  -> [DestinoDeMensajeMac]
     
     /**
+     * **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
+     */
+    func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String)  -> Bool
+    
+    /**
      * **Una pestana**: pone la vista `vista`.
      */
     func elegirVista(id: String, vista: String)  -> Bool
@@ -9526,6 +9531,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func nuevaFila(id: String, titulo: String)  -> Bool
     
     /**
+     * **Una fila con la plantilla** `plantilla` (nada: en blanco) y el
+     * titulo, si se escribio (manda sobre el de la plantilla). Un paso.
+     */
+    func nuevaFilaCon(id: String, titulo: String, plantilla: String?)  -> String?
+    
+    /**
      * **«Nueva fila el …»**: una fila con la fecha de ese dia (Windows
      * `valor_para_dia`; si la fecha es un rango, empieza y acaba ese dia).
      */
@@ -9549,6 +9560,19 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
      */
     func pegarFilas(id: String, texto: String?, html: String?, decimal: String, seguro: Bool)  -> PegadoMac
+    
+    /**
+     * La plantilla de por defecto de la vista puesta (nada: en blanco).
+     */
+    func plantillaDeFilaPorDefecto(id: String, plantilla: String?)  -> Bool
+    
+    /**
+     * **«Guardar como plantilla»** la fila `fila`: sus valores y su cuerpo,
+     * con su titulo de nombre (o `nombre`). Devuelve el id.
+     */
+    func plantillaDesdeFila(id: String, fila: String, nombre: String)  -> String?
+    
+    func plantillasDeFila(id: String)  -> PlantillasDeFilaMac
     
     /**
      * **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
@@ -9624,6 +9648,8 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Rehace lo deshecho en la coleccion `id`.
      */
     func rehacer(id: String)  -> Bool
+    
+    func renombrarPlantillaDeFila(id: String, plantilla: String, nombre: String)  -> Bool
     
     /**
      * Renombra la vista `vista`.
@@ -9940,6 +9966,22 @@ open func destinosDeMensaje() -> [DestinoDeMensajeMac]  {
 }
     
     /**
+     * **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
+     */
+open func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_duplicar_o_borrar_plantilla_de_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(plantilla),
+        FfiConverterBool.lower(borrar),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Una pestana**: pone la vista `vista`.
      */
 open func elegirVista(id: String, vista: String) -> Bool  {
@@ -10167,6 +10209,22 @@ open func nuevaFila(id: String, titulo: String) -> Bool  {
 }
     
     /**
+     * **Una fila con la plantilla** `plantilla` (nada: en blanco) y el
+     * titulo, si se escribio (manda sobre el de la plantilla). Un paso.
+     */
+open func nuevaFilaCon(id: String, titulo: String, plantilla: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_nueva_fila_con(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(titulo),
+        FfiConverterOptionString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Nueva fila el …»**: una fila con la fecha de ese dia (Windows
      * `valor_para_dia`; si la fecha es un rango, empieza y acaba ese dia).
      */
@@ -10230,6 +10288,46 @@ open func pegarFilas(id: String, texto: String?, html: String?, decimal: String,
         FfiConverterOptionString.lower(html),
         FfiConverterString.lower(decimal),
         FfiConverterBool.lower(seguro),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La plantilla de por defecto de la vista puesta (nada: en blanco).
+     */
+open func plantillaDeFilaPorDefecto(id: String, plantilla: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plantilla_de_fila_por_defecto(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Guardar como plantilla»** la fila `fila`: sus valores y su cuerpo,
+     * con su titulo de nombre (o `nombre`). Devuelve el id.
+     */
+open func plantillaDesdeFila(id: String, fila: String, nombre: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plantilla_desde_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+open func plantillasDeFila(id: String) -> PlantillasDeFilaMac  {
+    return try!  FfiConverterTypePlantillasDeFilaMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plantillas_de_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -10435,6 +10533,18 @@ open func rehacer(id: String) -> Bool  {
     uniffi_pixpin_nucleo_fn_method_mesamac_rehacer(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func renombrarPlantillaDeFila(id: String, plantilla: String, nombre: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_renombrar_plantilla_de_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(plantilla),
+        FfiConverterString.lower(nombre),uniffiCallStatus
     )
 })
 }
@@ -57871,6 +57981,65 @@ public func FfiConverterTypePlantillaPropiaMac_lower(_ value: PlantillaPropiaMac
 
 
 /**
+ * **Las plantillas de fila** de la coleccion (Windows 5d86cbbe,
+ * `mesa/plantillas.rs`): las vivas, por su orden, y la de por defecto de
+ * la vista puesta.
+ */
+public struct PlantillasDeFilaMac: Equatable, Hashable {
+    public var plantillas: [OpcionMac]
+    public var defecto: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(plantillas: [OpcionMac], defecto: String?) {
+        self.plantillas = plantillas
+        self.defecto = defecto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlantillasDeFilaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlantillasDeFilaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlantillasDeFilaMac {
+        return
+            try PlantillasDeFilaMac(
+                plantillas: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                defecto: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlantillasDeFilaMac, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeOpcionMac.write(value.plantillas, into: &buf)
+        FfiConverterOptionString.write(value.defecto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlantillasDeFilaMac_lift(_ buf: RustBuffer) throws -> PlantillasDeFilaMac {
+    return try FfiConverterTypePlantillasDeFilaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlantillasDeFilaMac_lower(_ value: PlantillasDeFilaMac) -> RustBuffer {
+    return FfiConverterTypePlantillasDeFilaMac.lower(value)
+}
+
+
+/**
  * Lo que se le pregunta al usuario antes de una vuelta (`vuelta::Pregunta`).
  */
 public struct PreguntaSincro: Equatable, Hashable {
@@ -96115,6 +96284,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_destinos_de_mensaje() != 45271) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_o_borrar_plantilla_de_fila() != 25841) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -96157,6 +96329,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila_con() != 16151) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila_el_dia() != 6523) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -96167,6 +96342,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_pegar_filas() != 9741) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantilla_de_fila_por_defecto() != 39376) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantilla_desde_fila() != 21456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_de_fila() != 59796) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_propias() != 23507) {
@@ -96206,6 +96390,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_rehacer() != 3419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_plantilla_de_fila() != 43596) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_vista() != 13530) {

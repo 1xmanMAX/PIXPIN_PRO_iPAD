@@ -96,8 +96,7 @@ struct VistaGaleriaIPad: View {
         .disabled(t.soloLectura)
         .contextMenu {
             if !t.soloLectura {
-                BotonHistorial(fila: c.id, titulo: c.titulo, m: m)
-                Button(role: .destructive) { m.borrar(c.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
+                AccionesDeFila(fila: c.id, titulo: c.titulo, m: m)
             }
         }
     }

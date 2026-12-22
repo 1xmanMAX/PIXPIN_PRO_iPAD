@@ -570,6 +570,11 @@ private struct VistaColeccionIPad: View {
                 Divider()
                 Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
                     .disabled(!t.puedeRehacer)
+                let pls = m.plantillasDeFila
+                if !pls.plantillas.isEmpty {
+                    Divider()
+                    GestionarPlantillas(pls: pls, t: t, m: m)
+                }
                 if m.mesa.guarda() {
                     Divider()
                     Menu {
@@ -696,10 +701,12 @@ private struct VistaColeccionIPad: View {
         .buttonStyle(.plain)
         .disabled(t.soloLectura)
         .listRowBackground(Color.clear)
+        .contextMenu {
+            if !t.soloLectura { AccionesDeFila(fila: f.id, titulo: f.titulo, m: m) }
+        }
         .swipeActions(edge: .trailing) {
             if !t.soloLectura {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
-                BotonHistorial(fila: f.id, titulo: f.titulo, m: m)
             }
         }
     }
@@ -715,21 +722,28 @@ private struct VistaColeccionIPad: View {
 
     /// «Nueva fila»: su titulo e Intro.
     private var cajaNueva: some View {
-        HStack(spacing: 10) {
+        let pls = m.plantillasDeFila
+        return HStack(spacing: 10) {
             TextField("", text: $nueva, prompt: Text(Lengua.t("col-nueva-fila")).foregroundStyle(Paleta.v2.gris))
                 .textFieldStyle(.plain)
                 .foregroundStyle(Paleta.v2.texto)
                 .submitLabel(.done)
                 .onSubmit(anadir)
             BotonCabecera(icono: "plus", ayuda: Lengua.t("col-nueva-fila"), activo: true, accion: anadir)
+                .contextMenu {
+                    if !pls.plantillas.isEmpty { ElegirPlantilla(pls: pls) { anadir(plantilla: $0) } }
+                }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .overlay(alignment: .top) { Paleta.v2.linea.frame(height: 1) }
     }
 
-    private func anadir() {
-        m.nuevaFila(nueva.trimmingCharacters(in: .whitespaces))
+    /// Con la plantilla de por defecto, si hay.
+    private func anadir() { anadir(plantilla: m.plantillasDeFila.defecto) }
+
+    private func anadir(plantilla: String?) {
+        m.nuevaFilaCon(nueva.trimmingCharacters(in: .whitespaces), plantilla: plantilla)
         nueva = ""
     }
 

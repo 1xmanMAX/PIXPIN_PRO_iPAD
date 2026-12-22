@@ -1935,6 +1935,117 @@ pub struct PlantillaPropiaMac {
     pub filas: u32,
 }
 
+/// **Las plantillas de fila** de la coleccion (Windows 5d86cbbe,
+/// `mesa/plantillas.rs`): las vivas, por su orden, y la de por defecto de
+/// la vista puesta.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PlantillasDeFilaMac {
+    pub plantillas: Vec<OpcionMac>,
+    pub defecto: Option<String>,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    pub fn plantillas_de_fila(&self, id: String) -> PlantillasDeFilaMac {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return PlantillasDeFilaMac { plantillas: Vec::new(), defecto: None } };
+        let Some(base) = e.base() else { return PlantillasDeFilaMac { plantillas: Vec::new(), defecto: None } };
+        PlantillasDeFilaMac {
+            plantillas: pf::vivas(base).into_iter().map(|p| OpcionMac { id: p.id.clone(), nombre: p.nombre.clone() }).collect(),
+            defecto: pf::por_defecto(base, e.vista()).map(|p| p.id.clone()),
+        }
+    }
+
+    /// **Una fila con la plantilla** `plantilla` (nada: en blanco) y el
+    /// titulo, si se escribio (manda sobre el de la plantilla). Un paso.
+    pub fn nueva_fila_con(&self, id: String, titulo: String, plantilla: Option<String>) -> Option<String> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let yo = d.yo.iter().next().map(|id| pindesk_bases::modelo::RefPersona { id: id.clone(), nombre: String::new() });
+        let e = d.abrir(&id)?;
+        let a = ahora();
+        let cx = pf::ContextoDePlantilla { hoy: a.fecha, hora: a.hora, yo, pagina: None };
+        let op = {
+            let base = e.base()?;
+            let mut extra = BTreeMap::new();
+            if let Some(t) = base.titulo().filter(|_| !titulo.trim().is_empty()) {
+                extra.insert(t.id.clone(), Valor::texto(titulo.trim()));
+            }
+            pf::crear(base, pf::de(base, plantilla.as_deref()), &extra, &cx)
+        };
+        e.aplicar(op)?.creadas.into_iter().next().map(|f| f.0)
+    }
+
+    /// **«Guardar como plantilla»** la fila `fila`: sus valores y su cuerpo,
+    /// con su titulo de nombre (o `nombre`). Devuelve el id.
+    pub fn plantilla_desde_fila(&self, id: String, fila: String, nombre: String) -> Option<String> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let (pid, op) = {
+            let base = e.base()?;
+            let f = e.filas().fila(&IdFila::new(fila))?.clone();
+            let titulo = match base.titulo().and_then(|p| f.valores.get(&p.id)) {
+                Some(Valor::Texto(s)) if !s.trim().is_empty() => s.clone(),
+                _ => nombre,
+            };
+            let p = pf::nueva(base, &titulo, &mut azar, Some(&f));
+            (p.id.clone(), pf::poner(base, p))
+        };
+        e.aplicar(op).map(|_| pid)
+    }
+
+    /// La plantilla de por defecto de la vista puesta (nada: en blanco).
+    pub fn plantilla_de_fila_por_defecto(&self, id: String, plantilla: Option<String>) -> bool {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let op = match (e.base(), e.vista()) {
+            (Some(b), Some(v)) => pf::marcar_por_defecto(b, v, plantilla.as_deref()),
+            _ => return false,
+        };
+        e.aplicar(op).is_some()
+    }
+
+    /// **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
+    pub fn duplicar_o_borrar_plantilla_de_fila(&self, id: String, plantilla: String, borrar: bool, locale: String) -> bool {
+        use pindesk_bases::plantillas::fila as pf;
+        let cat = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let op = {
+            let Some(b) = e.base() else { return false };
+            let Some(p) = pf::de(b, Some(&plantilla)) else { return false };
+            if borrar {
+                pf::borrar(b, p, crate::ahora_ms())
+            } else {
+                let mut a = fluent_bundle::FluentArgs::new();
+                a.set("d1", p.nombre.clone());
+                pf::duplicar(b, p, &cat.t_args("col-pla-copia-de", &a), &mut azar)
+            }
+        };
+        e.aplicar(op).is_some()
+    }
+
+    pub fn renombrar_plantilla_de_fila(&self, id: String, plantilla: String, nombre: String) -> bool {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let op = {
+            let Some(b) = e.base() else { return false };
+            let Some(p) = pf::de(b, Some(&plantilla)) else { return false };
+            pf::renombrar(b, p, nombre.trim())
+        };
+        e.aplicar(op).is_some()
+    }
+}
+
 /// Una entrada del **historial de la fila** (Windows 8a8834e0,
 /// `mesa/historial.rs`).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -2617,6 +2728,28 @@ mod pruebas {
         let t = m.tabla(nueva, String::new()).unwrap();
         assert_eq!(t.nombre, "Gastos");
         assert!(t.filas.iter().any(|f| f.titulo == "Cal"), "{:?}", t.filas);
+        // Plantillas de fila (Windows 5d86cbbe): desde una fila, por defecto,
+        // crear con ella, duplicar y borrar.
+        let f0 = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
+        let pl = m.plantilla_desde_fila(id.clone(), f0, "Plantilla nueva".into()).unwrap();
+        let ps = m.plantillas_de_fila(id.clone());
+        assert_eq!(ps.plantillas.len(), 1);
+        assert_eq!(ps.plantillas[0].nombre, "Pedir cemento");
+        assert!(ps.defecto.is_none());
+        assert!(m.plantilla_de_fila_por_defecto(id.clone(), Some(pl.clone())));
+        assert_eq!(m.plantillas_de_fila(id.clone()).defecto.as_deref(), Some(pl.as_str()));
+        let nf = m.nueva_fila_con(id.clone(), String::new(), Some(pl.clone())).unwrap();
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().any(|f| f.id == nf), "sin titulo: la plantilla no lo copia");
+        let nf2 = m.nueva_fila_con(id.clone(), "Otra".into(), Some(pl.clone())).unwrap();
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filas.iter().find(|f| f.id == nf2).unwrap().titulo, "Otra");
+        assert!(m.renombrar_plantilla_de_fila(id.clone(), pl.clone(), "Pedido".into()));
+        assert!(m.duplicar_o_borrar_plantilla_de_fila(id.clone(), pl.clone(), false, "es".into()));
+        let ps = m.plantillas_de_fila(id.clone());
+        assert!(ps.plantillas.iter().any(|p| p.nombre == "Pedido (copia)"), "{ps:?}");
+        assert!(m.duplicar_o_borrar_plantilla_de_fila(id.clone(), pl.clone(), true, "es".into()));
+        assert_eq!(m.plantillas_de_fila(id.clone()).plantillas.len(), 1);
+        assert!(m.borrar_filas(id.clone(), vec![nf, nf2]));
         // Historial de la fila (Windows 8a8834e0): el cambio y «Recuperar».
         let f = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
         assert!(m.poner_titulo(id.clone(), f.clone(), "Pedir cal".into()));
