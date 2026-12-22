@@ -199,6 +199,20 @@ final class ModeloMesa: ObservableObject {
         avisar(partes.joined(separator: " · "))
     }
 
+    #if targetEnvironment(simulator)
+    /// `-PixPinModo lista|calendario|grafico` al arrancar: las fotos de
+    /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
+    func ponerModoDeCapturas() {
+        guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
+              ["lista", "calendario", "grafico"].contains(modo), tabla == nil else { return }
+        crearDeSerie(modo == "calendario" ? "examenes" : "incidencias")
+        vistaNueva(Lengua.t("col-vista-\(modo)"), tipo: modo)
+        if modo == "lista", let p = tabla?.propiedades.first(where: { $0.agrupable && !$0.opciones.isEmpty }) {
+            agrupar(p.id)
+        }
+    }
+    #endif
+
     static let importables = ["csv", "tsv", "txt", "xlsx", "md", "json"].compactMap { UTType(filenameExtension: $0) }
 
     /// Lo llegado al sincronizar.
@@ -279,6 +293,9 @@ struct VistaMesaIPad: View {
         }
         .ventanaConCabecera()
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in m.releer() }
+        #if targetEnvironment(simulator)
+        .onAppear { m.ponerModoDeCapturas() }
+        #endif
         .fileImporter(isPresented: $m.importando, allowedContentTypes: ModeloMesa.importables) { r in
             if case let .success(url) = r { m.importar(url) }
         }

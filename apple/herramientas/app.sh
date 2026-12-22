@@ -194,6 +194,14 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # Las vistas de la Mesa, con una coleccion de ejemplo.
+        for modo in lista calendario grafico; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion mesa -PixPinModo "$modo" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/mesa-$de$modo.png" >/dev/null 2>&1 || true
+        done
         xcrun simctl shutdown "$udid" || true
     done
     rm -rf "$muestras"
