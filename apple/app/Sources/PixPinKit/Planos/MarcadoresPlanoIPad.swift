@@ -70,8 +70,8 @@ final class MarcadoresDeVista: ObservableObject {
         }
     }
 
-    func poner(x: Double, y: Double, ancho: Double, alto: Double) {
-        lista.append(MarcadorDeVista(id: idDeMarcador(), nombre: "", x: x, y: y, ancho: ancho, alto: alto))
+    func poner(x: Double, y: Double, ancho: Double, alto: Double, nombre: String = "") {
+        lista.append(MarcadorDeVista(id: idDeMarcador(), nombre: nombre, x: x, y: y, ancho: ancho, alto: alto))
         guardar()
     }
 
@@ -80,21 +80,33 @@ final class MarcadoresDeVista: ObservableObject {
         guardar()
     }
 
+    /// Quita el `i`; lo que da, lo devuelve a su sitio.
+    func quitar(en i: Int) -> (() -> Void)? {
+        guard lista.indices.contains(i) else { return nil }
+        let m = lista[i]
+        quitar(m)
+        return { [weak self] in
+            guard let self else { return }
+            self.lista.insert(m, at: min(i, self.lista.count))
+            self.guardar()
+        }
+    }
+
     // MARK: Modelos 3D (`Marcador3d` con su `Estado3d`)
 
-    /// Los de un modelo: id y su `Estado3d` tal cual.
-    var del3d: [(id: String, estado: [String: Any])] {
+    /// Los de un modelo: id, nombre (su emoticono) y su `Estado3d` tal cual.
+    var del3d: [(id: String, nombre: String, estado: [String: Any])] {
         (resto["modelo"] as? [[String: Any]] ?? []).compactMap { m in
             guard let id = m["id"] as? String, let e = m["estado"] as? [String: Any] else { return nil }
-            return (id, e)
+            return (id, m["nombre"] as? String ?? "", e)
         }
     }
 
     @discardableResult
-    func poner3d(estado: [String: Any]) -> String {
+    func poner3d(estado: [String: Any], nombre: String = "") -> String {
         let id = idDeMarcador()
         var l = resto["modelo"] as? [[String: Any]] ?? []
-        l.append(["id": id, "nombre": "", "estado": estado])
+        l.append(["id": id, "nombre": nombre, "estado": estado])
         resto["modelo"] = l
         objectWillChange.send()
         guardar()
@@ -103,6 +115,15 @@ final class MarcadoresDeVista: ObservableObject {
 
     func quitar3d(_ id: String) {
         resto["modelo"] = (resto["modelo"] as? [[String: Any]] ?? []).filter { ($0["id"] as? String) != id }
+        objectWillChange.send()
+        guardar()
+    }
+
+    /// Vuelve un marcador quitado (su tinta sigue en su fichero).
+    func devolver3d(id: String, nombre: String, estado: [String: Any], en i: Int) {
+        var l = resto["modelo"] as? [[String: Any]] ?? []
+        l.insert(["id": id, "nombre": nombre, "estado": estado], at: min(i, l.count))
+        resto["modelo"] = l
         objectWillChange.send()
         guardar()
     }
@@ -185,6 +206,18 @@ final class Marcos3D: ObservableObject {
         guard lista.popLast() != nil else { return false }
         guardar()
         return true
+    }
+
+    /// Quita el `i`; lo que da, lo devuelve a su sitio.
+    func quitar(en i: Int) -> (() -> Void)? {
+        guard lista.indices.contains(i) else { return nil }
+        let m = lista.remove(at: i)
+        guardar()
+        return { [weak self] in
+            guard let self else { return }
+            self.lista.insert(m, at: min(i, self.lista.count))
+            self.guardar()
+        }
     }
 
     func borrar() {

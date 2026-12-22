@@ -389,6 +389,9 @@ private struct FilaBandeja: View {
             Group {
                 if let miniatura {
                     Image(uiImage: miniatura).resizable().scaledToFill()
+                } else if ["pdf", "archivo", "otro"].contains(e.tipo) || icono == "doc",
+                          FormatoDeArchivo.extensionDe(url.lastPathComponent) != nil {
+                    IconoDeFormato(archivo: url.lastPathComponent, lado: 36)
                 } else {
                     Image(systemName: icono).font(.title3).foregroundStyle(.secondary)
                 }

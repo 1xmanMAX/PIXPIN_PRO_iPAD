@@ -22,7 +22,8 @@ enum SombreadoresCAD {
         float4 color7;     // el color 7 de AutoCAD sobre este fondo
         float  px;         // unidades del plano por pixel
         float  modo;       // 0 tal cual, 1 fondo oscuro, 2 fondo claro
-        float2 relleno_;
+        float  grosor;     // el grosor de las rayas, en pixeles
+        float  relleno_;
     };
 
     struct Vertice { packed_float2 p; uint color; };
@@ -79,6 +80,58 @@ enum SombreadoresCAD {
     fragment float4 ps_color(Sal i [[stage_in]], constant Vista& v [[buffer(0)]]) { return tinta(i.color, v); }
     fragment float4 ps_relleno(Sal i [[stage_in]], constant Vista& v [[buffer(0)]]) { return apagado(i.color, v); }
 
+    // ---- rayas con grosor: Metal las hace siempre de 1 pixel, que en la
+    // pantalla de un iPhone (3 por punto) casi no se ve. Cada tramo de la
+    // tira (indice y el siguiente) es un cuadrado de seis vertices, con el
+    // borde suavizado; 0xFFFFFFFF corta la tira.
+    struct SalR { float4 pos [[position]]; float4 color; float lado; float medio [[flat]]; };
+
+    constant float2 PUNTAS[6] = { float2(0, -1), float2(1, -1), float2(0, 1), float2(1, -1), float2(1, 1), float2(0, 1) };
+
+    SalR raya(float2 a, float2 b, float4 color, uint k, float grosor, constant Vista& v) {
+        float2 d = (b - a) / v.px;
+        float largo = length(d);
+        float2 dir = largo > 1e-4 ? d / largo : float2(1.0, 0.0);
+        float medio = grosor * 0.5;
+        float2 e = PUNTAS[k];
+        float fuera = medio + 0.5;
+        float2 px = dir * ((e.x * 2.0 - 1.0) * medio) + float2(-dir.y, dir.x) * (e.y * fuera);
+        SalR o;
+        o.pos = a_pantalla(e.x < 0.5 ? a : b, v);
+        o.pos.xy += px * v.px * v.escala;
+        o.color = color;
+        o.lado = e.y * fuera;
+        o.medio = medio;
+        return o;
+    }
+
+    SalR sin_raya() {
+        SalR o;
+        o.pos = float4(0.0, 0.0, -2.0, 1.0);
+        o.color = float4(0.0);
+        o.lado = 0.0;
+        o.medio = 0.0;
+        return o;
+    }
+
+    vertex SalR vs_raya(uint vid [[vertex_id]],
+                        const device Vertice* vs [[buffer(0)]],
+                        constant Vista& v [[buffer(1)]],
+                        const device uint* tira [[buffer(2)]]) {
+        uint i = vid / 6u;
+        uint a = tira[i], b = tira[i + 1u];
+        if (a == 0xffffffffu || b == 0xffffffffu) return sin_raya();
+        Vertice x = vs[a], y = vs[b];
+        return raya(float2(x.p), float2(y.p), color_de(x.color, v), vid % 6u, v.grosor, v);
+    }
+
+    fragment float4 ps_raya(SalR i [[stage_in]], constant Vista& v [[buffer(0)]]) {
+        float a = saturate(i.medio + 0.5 - abs(i.lado));
+        if (a <= 0.003) discard_fragment();
+        float4 t = tinta(i.color, v);
+        return float4(t.rgb, t.a * a);
+    }
+
     // ---- sombreados con patron: sus rayas, pixel a pixel
     struct SalT { float4 pos [[position]]; float4 color; float2 mundo; uint trama [[flat]]; };
 
@@ -112,10 +165,10 @@ enum SombreadoresCAD {
             float s = dot(w, n);
             float paso = abs(f.paso);
             // Rayas a menos de 3 pixeles: un tono, no un muare.
-            if (paso < pxl * 3.0) { cob = max(cob, 0.3); continue; }
+            if (paso < pxl * max(3.0, v.grosor * 2.0)) { cob = max(cob, 0.3); continue; }
             float kk = round(s / f.paso);
             float dist = abs(s - kk * f.paso) / pxl;
-            float a = saturate(1.25 - dist);
+            float a = saturate(0.75 + v.grosor * 0.5 - dist);
             if (a <= 0.0) continue;
             if (f.n > 0u && f.largo > pxl) {
                 float t = dot(w, dir) - kk * f.corr;
@@ -156,6 +209,26 @@ enum SombreadoresCAD {
         return o;
     }
 
+    // Las letras de una fuente SHX (son rayas), con su grosor.
+    vertex SalR vs_letra_raya(uint vid [[vertex_id]], uint iid [[instance_id]],
+                              const device Letra* letras [[buffer(0)]],
+                              constant Vista& v [[buffer(1)]],
+                              const device packed_float2* malla [[buffer(2)]],
+                              const device packed_uint2* glifos [[buffer(3)]],
+                              constant float& grosor [[buffer(4)]]) {
+        Letra l = letras[iid];
+        uint2 gl = uint2(glifos[l.glifo]);
+        uint n = gl.y & 0x7fffffffu;
+        uint i = vid / 6u * 2u;
+        if (i + 1u >= n) return sin_raya();
+        float2 e = float2(malla[gl.x + i]), f = float2(malla[gl.x + i + 1u]);
+        float4 m = float4(l.m);
+        float2 o = float2(l.pos);
+        float2 a = o + float2(m.x * e.x + m.y * e.y, m.z * e.x + m.w * e.y);
+        float2 b = o + float2(m.x * f.x + m.y * f.y, m.z * f.x + m.w * f.y);
+        return raya(a, b, color_de(l.color, v), vid % 6u, grosor, v);
+    }
+
     // ---- circulos y arcos, exactos a cualquier zoom: un cuadrado por arco
     struct SalA { float4 pos [[position]]; float4 color; float2 mundo; float4 arco [[flat]]; float barrido [[flat]]; };
 
@@ -166,7 +239,7 @@ enum SombreadoresCAD {
                         constant Vista& v [[buffer(1)]]) {
         Arco a = arcos[iid];
         float2 c = float2(a.centro);
-        float2 w = c + ESQUINAS[vid] * (a.radio + 2.0 * v.px);
+        float2 w = c + ESQUINAS[vid] * (a.radio + (v.grosor + 2.0) * v.px);
         SalA o;
         o.pos = a_pantalla(w, v);
         o.color = color_de(a.color, v);
@@ -179,7 +252,7 @@ enum SombreadoresCAD {
     fragment float4 ps_arco(SalA i [[stage_in]], constant Vista& v [[buffer(0)]]) {
         float2 d = i.mundo - i.arco.xy;
         float dist = abs(length(d) - i.arco.z) / v.px;
-        float a = saturate(1.1 - dist);
+        float a = saturate(0.6 + v.grosor * 0.5 - dist);
         if (a <= 0.003) discard_fragment();
         if (i.barrido < 6.2831) {
             float ang = atan2(d.y, d.x) - i.arco.w;
@@ -369,6 +442,7 @@ enum SombreadoresCAD {
     """
 
     /// Los puntos de entrada de cada fuente (lo que comprueban las pruebas).
-    static let funcionesPlano = ["vs_simple", "ps_color", "ps_relleno", "vs_trama", "ps_trama", "vs_letra", "vs_arco", "ps_arco"]
+    static let funcionesPlano = ["vs_simple", "ps_color", "ps_relleno", "vs_trama", "ps_trama", "vs_letra", "vs_arco", "ps_arco",
+                                 "vs_raya", "vs_letra_raya", "ps_raya"]
     static let funcionesModelo = ["vs_3d", "vs_punto", "ps_3d", "ps_vidrio", "ps_tapa", "ps_punto", "ps_linea", "ps_arista"]
 }

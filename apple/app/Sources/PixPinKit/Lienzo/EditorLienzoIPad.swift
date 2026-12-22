@@ -76,7 +76,7 @@ public struct EditorLienzoIPad: View {
             // 80d5f8f5): sustituye al modo noche de «⋯»; en el iPhone va ahi.
             BarraVisorIPad(tipo: "Lienzo", icono: "scribble.variable", titulo: carga.titulo ?? tituloDePartida,
                            alFijar: fijarComoPin, nocheEnMas: modeloSinFondo == nil,
-                           masOpciones: clase == .compact ? modeloSinFondo.map { AnyView(BotonPapelLienzo(modelo: $0, enMenu: true)) } : nil) {
+                           masOpciones: masCompacto) {
                 if case let .listo(modelo) = carga.estado {
                     if let salto = SaltosDeLienzo.vuelta(a: modelo.referencia) {
                         // Del sublienzo de una zona, al lienzo de donde salio.
@@ -85,32 +85,36 @@ public struct EditorLienzoIPad: View {
                             SaltosDeLienzo.quitar(salto)
                             nav.abrir(.lienzo(chat: salto.chat, mensaje: salto.origen, foto: nil))
                         } label: {
-                            Label("Volver a «\(salto.titulo)»", systemImage: "arrow.uturn.backward")
+                            if clase == .compact {
+                                IconoDeBarra("arrow.uturn.backward")
+                            } else {
+                                Label("Volver a «\(salto.titulo)»", systemImage: "arrow.uturn.backward")
+                            }
                         }
                         .help("Volver a «\(salto.titulo)»")
                     }
-                    // El cuaderno (Windows 1ba5eebe, Mac 6526b84).
-                    MenuCuadernoLienzo(modelo: modelo)
-                    // Las pegatinas de comentario (Mac 8a26e9d).
-                    if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa) }
-                    if clase != .compact, modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: false) }
-                    Button { modelo.vista?.encajar() } label: {
-                        Image(systemName: clase == .compact ? "viewfinder" : "arrow.up.left.and.arrow.down.right")
-                    }
-                    .help("Ver todo el dibujo")
                     if clase == .compact {
-                        // **En el iPhone, el carrusel de Android** (`CarruselDeFunciones`):
-                        // encuadrar, las figuras, la tabla y compartir; las
-                        // herramientas, en la barra de abajo.
-                        Menu { MenuFigurasLienzo.opciones(modelo) } label: { Image(systemName: "square.on.circle") }
+                        // En el iPhone, tres (caben con el nombre); lo demas, en «⋯».
+                        Menu { MenuFigurasLienzo.opciones(modelo) } label: { IconoDeBarra("square.on.circle") }
                             .accessibilityLabel("Figuras")
-                        Button { modelo.pedirTablaEnBlanco() } label: { Image(systemName: "tablecells") }
-                            .accessibilityLabel("Tabla")
+                        Button { modelo.vista?.encajar() } label: { IconoDeBarra("viewfinder") }
+                            .accessibilityLabel("Ver todo el dibujo")
+                        Button { modelo.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+                            .accessibilityLabel("Compartir")
+                    } else {
+                        // El cuaderno (Windows 1ba5eebe, Mac 6526b84).
+                        MenuCuadernoLienzo(modelo: modelo)
+                        // Las pegatinas de comentario (Mac 8a26e9d).
+                        if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa) }
+                        if modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: false) }
+                        Button { modelo.vista?.encajar() } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        }
+                        .help("Ver todo el dibujo")
+                        BotonDedoLienzo(modelo: modelo)
+                        Button { modelo.compartir() } label: { Image(systemName: "square.and.arrow.up") }
+                            .help("Compartir…")
                     }
-                    // En el iPhone no hay Pencil: el dedo pinta siempre.
-                    if !DedoSinLapiz.esTelefono { BotonDedoLienzo(modelo: modelo) }
-                    Button { modelo.compartir() } label: { Image(systemName: "square.and.arrow.up") }
-                        .help("Compartir…")
                 }
             }
         }
@@ -123,6 +127,20 @@ public struct EditorLienzoIPad: View {
         }
         .onDisappear { carga.cerrar() }
         .onAppear { if case let .listo(modelo) = carga.estado { modelo.editor.alFrente() } }
+    }
+
+    /// Lo de vez en cuando en el iPhone, en «⋯»: la tabla, el cuaderno, las
+    /// pegatinas y el papel.
+    private var masCompacto: AnyView? {
+        guard clase == .compact, case let .listo(modelo) = carga.estado else { return nil }
+        return AnyView(Group {
+            Button { modelo.pedirTablaEnBlanco() } label: { Label("Tabla", systemImage: "tablecells") }
+            MenuCuadernoLienzo(modelo: modelo, enMenu: true)
+            if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa, enMenu: true) }
+            // En el iPhone no hay Pencil: el dedo pinta siempre.
+            if !DedoSinLapiz.esTelefono { BotonDedoLienzo(modelo: modelo, enMenu: true) }
+            if modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: true) }
+        })
     }
 
     /// **Fijar como pin**: el dibujo (o lo elegido) pintado, flotando en la
@@ -403,11 +421,10 @@ struct EditorLienzoVistaIPad: View {
 }
 
 /// **Lo que ocupa arriba la barra comun de los visores** (`BarraVisorIPad`):
-/// 58 en el iPad; en el iPhone va en dos filas (el nombre y, debajo, la
-/// tira de botones del visor) y ocupa mas.
+/// una fila en los dos.
 enum AltoBarraVisor {
     static let entera: CGFloat = 58
-    static let compacta: CGFloat = 96
+    static let compacta: CGFloat = 52
 
     static func bajo(_ clase: UserInterfaceSizeClass?) -> CGFloat {
         clase == .compact ? compacta : entera
@@ -423,10 +440,12 @@ enum AltoBarraVisor {
 /// llena, el dedo pinta aunque se use el Apple Pencil.
 struct BotonDedoLienzo: View {
     @ObservedObject var modelo: ModeloEditorLienzo
+    var enMenu = false
 
     var body: some View {
         Button { modelo.dedoPintaSiempre.toggle() } label: {
-            Image(systemName: modelo.dedoPintaSiempre ? "hand.draw.fill" : "hand.draw")
+            RotuloDeMenu(texto: "Dibujar con el dedo", simbolo: modelo.dedoPintaSiempre ? "hand.draw.fill" : "hand.draw",
+                         entero: enMenu)
         }
         .help(modelo.dedoPintaSiempre ? "El dedo pinta (tócalo para que mueva la vista)"
               : "Dibujar con el dedo")
@@ -443,6 +462,7 @@ struct BotonDedoLienzo: View {
 /// derecho; aqui, en la barra (mantener el dedo pinta).
 struct MenuCuadernoLienzo: View {
     @ObservedObject var modelo: ModeloEditorLienzo
+    var enMenu = false
 
     var body: some View {
         Menu {
@@ -485,7 +505,7 @@ struct MenuCuadernoLienzo: View {
                     .disabled(h.total <= 1)
             }
         } label: {
-            Image(systemName: "book.pages")
+            RotuloDeMenu(texto: Lengua.t("lienzo-hoja-anadir"), simbolo: "book.pages", entero: enMenu)
         }
         .help(Lengua.t("lienzo-hoja-anadir"))
         .accessibilityLabel(Lengua.t("lienzo-hoja-anadir"))

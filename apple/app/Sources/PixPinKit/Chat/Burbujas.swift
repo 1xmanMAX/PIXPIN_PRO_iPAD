@@ -269,36 +269,8 @@ struct CuadroExtensionChat: View {
         return (c, c == 0xFAB005)
     }
 
-    /// **El logo de su tipo** (Windows 2c39fc20, Mac 11262e4,
-    /// `pindesk_ui::logo_de_tipo`): la marca de su programa («R» de Revit,
-    /// «A» de AutoCAD, «W» de Word...) con la extension debajo; sin marca,
-    /// solo la extension.
-    var body: some View {
-        let l = logoDeArchivo(nombre: "x." + ext)
-        let tinta = l.textoOscuro ? Color(hex: 0x3A2B00) : Color.white
-        RoundedRectangle(cornerRadius: lado * 0.26)
-            .fill(Color(hex: l.color))
-            .frame(width: lado, height: lado)
-            .overlay {
-                if let marca = l.marca, lado >= 26 {
-                    VStack(spacing: 0) {
-                        Text(marca).font(.system(size: lado * 0.46, weight: .bold))
-                        Text(l.rotulo).font(.system(size: lado * 0.22, weight: .semibold))
-                    }
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .padding(.horizontal, 2)
-                    .foregroundStyle(tinta)
-                } else {
-                    Text(l.marca ?? (l.rotulo.isEmpty ? String(ext.lowercased().prefix(4)) : l.rotulo))
-                        .font(.system(size: lado * 0.34, weight: .semibold))
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(1)
-                        .padding(.horizontal, 2)
-                        .foregroundStyle(tinta)
-                }
-            }
-    }
+    /// El icono del formato, el de toda la app.
+    var body: some View { IconoDeFormato(archivo: "x." + ext, lado: lado) }
 }
 
 // MARK: - Dibujo

@@ -274,7 +274,7 @@ final class GomaDeMarcoIPad: UIView {
 
 /// **Las fichas de los marcos** (Windows, 20-oct): abajo a la izquierda, una
 /// por marco (1, 2, 3…); tocar una va a ese marco. Poniendo marcos, a su
-/// derecha la pista y los botones de quitar el ultimo e imprimir.
+/// derecha la pista e imprimir. Se sale con el mismo boton del riel.
 struct FichasDeMarcos: View {
     @ObservedObject var marcos: MarcosDoc
     /// Solo las de esta parte (la hoja de un libro); `nil`, todas.
@@ -297,7 +297,10 @@ struct FichasDeMarcos: View {
             // En el iPhone, en dos filas: juntas no caben.
             let filas = clase == .compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                 : AnyLayout(HStackLayout(spacing: 6))
+            // Con la lista a la vista, las fichas sobran.
+            let conFichas = !marcos.activo || listaOculta
             filas {
+              if conFichas {
               ScrollView(.horizontal, showsIndicators: false) {
                HStack(spacing: 6) {
                 ForEach(visibles, id: \.offset) { i, _ in
@@ -312,15 +315,13 @@ struct FichasDeMarcos: View {
                }
               }
               .frame(width: min(CGFloat(visibles.count) * 38, 300), height: visibles.isEmpty ? 0 : 32)
+              }
                 if marcos.activo {
                     HStack(spacing: 10) {
                         Text(visibles.isEmpty ? "Arrastra para poner un marco"
                              : "Arrastra: otro marco")
                             .font(.system(size: 12))
                         if !visibles.isEmpty {
-                            Button { marcos.quitarUltimo() } label: { Image(systemName: "delete.left") }
-                                .keyboardShortcut(.delete, modifiers: [])
-                                .help("Quitar el último (Supr)")
                             Button(action: imprimir) { Image(systemName: "printer") }
                                 .help("Imprimir los marcos (⌘P)")
                         }
@@ -329,13 +330,17 @@ struct FichasDeMarcos: View {
                                 .help(Lengua.t(listaOculta ? "marcos-lista-ver" : "marcos-lista-ocultar"))
                                 .accessibilityLabel(Lengua.t(listaOculta ? "marcos-lista-ver" : "marcos-lista-ocultar"))
                         }
-                        Button { marcos.activo = false } label: { Image(systemName: "xmark") }
-                            .help("Dejar de poner marcos (I)")
                     }
                     .foregroundStyle(Color.primary)
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12).frame(height: 32)
                     .cristal()
+                    // Supr quita el ultimo (sin boton: la papelera va en la lista).
+                    .background {
+                        Button("") { marcos.quitarUltimo() }
+                            .keyboardShortcut(.delete, modifiers: [])
+                            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
             }
           }

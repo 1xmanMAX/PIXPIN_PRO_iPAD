@@ -56,7 +56,16 @@ final class VisorPlano: ObservableObject {
             guard modo != oldValue else { return }
             // Medir y marcar no van a la vez que anotar.
             if modo != .mover, anotador != nil { terminarDeAnotar() }
+            if modo != .mover { eligiendoMarcador = false }
             vista?.cambioDeModo()
+        }
+    }
+    /// La lista de los marcadores con la tira para poner otro.
+    @Published var eligiendoMarcador = false {
+        didSet {
+            guard eligiendoMarcador, !oldValue else { return }
+            if modo != .mover { modo = .mover }
+            if anotador != nil { terminarDeAnotar() }
         }
     }
     /// El panel de las capas.
@@ -196,7 +205,40 @@ final class VisorPlano: ObservableObject {
             buscando = true
             buscar(q)
         }
+        #if targetEnvironment(simulator)
+        ponerModoDeCapturas()
+        #endif
     }
+
+    #if targetEnvironment(simulator)
+    /// `-PixPinModo medir|marcos|marcadores|anotar` al arrancar: las fotos de
+    /// `herramientas/app.sh capturas`, con algo puesto que ver.
+    private func ponerModoDeCapturas() {
+        guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"), let c = datos?.resumen.cajaUtil else { return }
+        let ancho = c.x1 - c.x0, alto = c.y1 - c.y0
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let self else { return }
+            switch modo {
+            case "medir":
+                self.modo = .medir
+                self.vista?.medirDePrueba([PuntoPlano(x: c.x0, y: c.y0), PuntoPlano(x: c.x0 + ancho / 2, y: c.y0)],
+                                          mira: PuntoPlano(x: c.x0 + ancho / 2, y: c.y0 + alto / 2))
+            case "marcos":
+                self.modo = .marco
+                for i in 0 ..< 2 {
+                    let x = c.x0 + ancho * (Double(i) * 0.5 + 0.05)
+                    self.anadirMarco(CajaPlano(x0: x, y0: c.y0 + alto * 0.1, x1: x + ancho * 0.4, y1: c.y0 + alto * 0.7))
+                }
+            case "marcadores":
+                self.eligiendoMarcador = true
+                for e in ["⭐️", "🔴", "✅"] { self.ponerMarcador(e) }
+            case "anotar": self.alternarAnotar()
+            default: break
+            }
+        }
+    }
+    #endif
 
     // MARK: Abrir mirando a una zona (el asistente: `abrir` con `zona`)
 
@@ -376,11 +418,23 @@ final class VisorPlano: ObservableObject {
         }
     }
 
-    private func rehacerEtiquetas() {
-        guard let p = datos?.plano else { etiquetas = []; return }
-        etiquetas = anotado.cotas.map { c in
-            zip(c.puntos, c.puntos.dropFirst()).map { a, b in p.textoDeMedida(distancia: hypot(b.x - a.x, b.y - a.y)) }
+    func rehacerEtiquetas() {
+        let c = conversor
+        etiquetas = anotado.cotas.map { k in
+            zip(k.puntos, k.puntos.dropFirst()).map { a, b in c.texto(hypot(b.x - a.x, b.y - a.y)) }
         }
+    }
+
+    /// Las unidades que dice el plano (`$INSUNITS`).
+    var unidadesDelPlano: UInt32 { datos?.resumen.unidades ?? 0 }
+
+    /// De unidades del dibujo a la unidad elegida.
+    var conversor: ConversorDeMedida { MedidasDePlanos.compartidas.conversor(ruta: ruta, unidades: unidadesDelPlano) }
+
+    /// Se eligio otra unidad: las cotas y la regla en curso, en ella.
+    func cambioDeUnidad() {
+        rehacerEtiquetas()
+        vista?.cambioDeUnidad()
     }
 
     // MARK: Capas
@@ -402,8 +456,8 @@ final class VisorPlano: ObservableObject {
 
     // MARK: Regla, cotas y marcos
 
-    /// El texto de una medida (con la unidad del plano).
-    func texto(_ d: Double) -> String { datos?.plano.textoDeMedida(distancia: d) ?? String(format: "%.3f", d) }
+    /// El texto de una medida, en la unidad elegida.
+    func texto(_ d: Double) -> String { conversor.texto(d) }
 
     func ponerMedida(_ t: String, puntos: Int) {
         if medida != t { medida = t }
@@ -436,14 +490,21 @@ final class VisorPlano: ObservableObject {
         guardar(a)
     }
 
-    func quitarUltimoMarco() {
-        guard !anotado.marcos.isEmpty else { return }
+    /// Quita el marco `i`; lo que da, lo devuelve a su sitio.
+    func quitarMarco(en i: Int) -> (() -> Void)? {
+        guard anotado.marcos.indices.contains(i) else { return nil }
         var a = anotado
-        a.marcos.removeLast()
+        let m = a.marcos.remove(at: i)
         guardar(a)
+        return { [weak self] in
+            guard let self else { return }
+            var b = self.anotado
+            b.marcos.insert(m, at: min(i, b.marcos.count))
+            self.guardar(b)
+        }
     }
 
-    /// Una ficha de abajo: mira el marco `i` entero, con un margen.
+    /// Mira el marco `i` entero, con un margen.
     func irAMarco(_ i: Int) {
         guard i < anotado.marcos.count, let v = vista else { return }
         let m = anotado.marcos[i]
@@ -469,9 +530,8 @@ final class VisorPlano: ObservableObject {
 
     /// Las cotas y lo anotado, para el papel (imprimir y exportar).
     func encimaParaPapel() -> EncimaPapel {
-        let p = datos?.plano
-        return EncimaPapel(cotas: anotado.cotas,
-                           medida: { d in p?.textoDeMedida(distancia: d) ?? String(format: "%.3f", d) },
+        let c = conversor
+        return EncimaPapel(cotas: anotado.cotas, medida: { c.texto($0) },
                            tinta: tinta, encaje: encaje)
     }
 
@@ -675,11 +735,12 @@ final class VisorPlano: ObservableObject {
 
     // MARK: Marcadores con su vista
 
-    /// **Marcador aqui** (`Ctrl M` de Windows): el centro y lo que se ve.
-    func ponerMarcador() {
+    /// **Marcador aqui** (`Ctrl M` de Windows): el centro y lo que se ve,
+    /// con su emoticono (como Android: en el nombre).
+    func ponerMarcador(_ emoji: String = "") {
         guard let v = vista, datos != nil else { return }
         let c = v.camara
-        marcadores.poner(x: c.centroX, y: c.centroY, ancho: c.px * v.anchoPx, alto: c.px * v.altoPx)
+        marcadores.poner(x: c.centroX, y: c.centroY, ancho: c.px * v.anchoPx, alto: c.px * v.altoPx, nombre: emoji)
     }
 
     /// Volver a un marcador: cabe todo lo que se veia.
@@ -697,6 +758,7 @@ final class VisorPlano: ObservableObject {
     private func empezarAnotar() {
         guard let d = datos else { return }
         if modo != .mover { modo = .mover }
+        eligiendoMarcador = false
         do {
             let a = try AnotadorPlanoIPad(plano: d.plano, nucleo: nucleo, titulo: titulo)
             let m = a.modelo
@@ -761,7 +823,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     private(set) var camara = CamaraPlano(centroX: 0, centroY: 0, px: 1) {
         didSet {
             seguirAnotador()
-            pegatinas.setNeedsDisplay()
+            if !pegatinas.pegatinas.isEmpty { pegatinas.setNeedsDisplay() }
         }
     }
     private var encuadrado = false
@@ -774,18 +836,36 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     // La regla y el marco.
     private(set) var cadena: [PuntoPlano] = []
     private(set) var mira: Enganche?
+    /// El dedo mientras apunta (para la rayita que lo une con la mira).
+    private(set) var dedo: CGPoint?
+    /// Midiendo con el dedo: la mira va aparte y cada punto tiene su asa.
+    private(set) var conDedo = false
+    /// El punto de la cadena que se esta cambiando de sitio, y lo que
+    /// llevaba el dedo de mas al cogerlo.
+    private var asa: Int?
+    private var desvioDelAsa = CGSize.zero
+    private var cadenaTerminada: CFTimeInterval = 0
+    private let tacto = UISelectionFeedbackGenerator()
+    /// **La mira no va bajo el dedo**, que la taparia, sino arriba y a la
+    /// izquierda (lo mismo que en Android).
+    nonisolated static let apartado = CGSize(width: -34, height: -52)
+    /// Lo que se puede errar al coger el asa de un punto.
+    nonisolated static let radioDelAsa: CGFloat = 26
     private(set) var marcoEnCurso: (PuntoPlano, PuntoPlano)?
 
     // Los gestos.
     private let mover = UIPanGestureRecognizer()
     private let herramienta = UIPanGestureRecognizer()
     private let pellizco = UIPinchGestureRecognizer()
-    private let toque = UITapGestureRecognizer()
+    /// Medir: la mira sale al posar el dedo, lo sigue y deja el punto al soltar.
+    private let apuntar = UILongPressGestureRecognizer()
     private let dobleToque = UITapGestureRecognizer()
     /// Moviendo, un toque esconde o trae las barras (el iPhone, como Android).
     private let toqueBarras = UITapGestureRecognizer()
     private var ultimoMover: CGPoint?
     private var dedosMover = 0
+    /// El plano sigue un poco al soltar el dedo, y frena.
+    private var inercia: (reloj: CADisplayLink, v: CGPoint, antes: CFTimeInterval)?
     /// El trazo del lapiz en curso.
     private weak var trazando: UITouch?
     /// La forma rapida: quedarse quieto trazando a mano convierte el trazo
@@ -802,6 +882,8 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         sampleCount = motor.muestras
         isPaused = true
         enableSetNeedsDisplay = true
+        // El plano y lo de encima salen a la vez en la pantalla.
+        presentsWithTransaction = true
         autoResizeDrawable = true
         isMultipleTouchEnabled = true
         encima.vista = self
@@ -827,12 +909,14 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         herramienta.addTarget(self, action: #selector(alArrastrarHerramienta(_:)))
         herramienta.maximumNumberOfTouches = 1
         pellizco.addTarget(self, action: #selector(alPellizcar(_:)))
-        toque.addTarget(self, action: #selector(alTocar(_:)))
+        apuntar.addTarget(self, action: #selector(alApuntar(_:)))
+        apuntar.minimumPressDuration = 0
+        apuntar.allowableMovement = .greatestFiniteMagnitude
         dobleToque.addTarget(self, action: #selector(alDobleToque(_:)))
         dobleToque.numberOfTapsRequired = 2
         toqueBarras.addTarget(self, action: #selector(alTocarBarras(_:)))
         toqueBarras.require(toFail: dobleToque)
-        for g in [mover, herramienta, pellizco, toque, dobleToque, toqueBarras] as [UIGestureRecognizer] {
+        for g in [mover, herramienta, pellizco, apuntar, dobleToque, toqueBarras] as [UIGestureRecognizer] {
             g.delegate = self
             g.delaysTouchesEnded = false
             addGestureRecognizer(g)
@@ -860,13 +944,16 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     /// Pinta otra vez (y lo de encima).
     func repintar() {
         setNeedsDisplay()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
-    /// Al mover la camara con los dedos: el plano y lo de encima, ya.
+    /// Al mover la camara con los dedos. **Un solo cuadro por refresco**: el
+    /// pellizco y el arrastre llegan los dos en cada uno, y pintar con cada
+    /// uno ensenaba el plano a medio mover (vibraba). Lo de encima, si es
+    /// costoso de pintar, acompana estirado y se rehace al soltar.
     private func repintarYa() {
-        draw()
-        encima.setNeedsDisplay()
+        setNeedsDisplay()
+        encima.seguir()
     }
 
     /// Pixeles por punto de la pantalla.
@@ -899,6 +986,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     }
 
     func encuadrar() {
+        pararInercia()
         guard let d = visor.datos, bounds.width > 0, bounds.height > 0 else { return }
         camara = CamaraPlano.encuadrar(d.resumen.cajaUtil, ancho: anchoPx, alto: altoPx)
         encuadrado = true
@@ -908,17 +996,25 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     /// Mira a `(centroX, centroY)` con `ancho` del dibujo a lo ancho.
     func mirar(centroX: Double, centroY: Double, ancho: Double) {
         guard anchoPx > 0, ancho > 0 else { return }
+        pararInercia()
         camara = CamaraPlano(centroX: centroX, centroY: centroY, px: ancho / anchoPx)
         encuadrado = true
         repintar()
     }
 
     func cambioDeModo() {
+        // Salir de medir con una regla puesta la guarda.
+        if cadena.count >= 2 { terminarCadena() }
+        soltarMira()
         cadena = []
-        mira = nil
         marcoEnCurso = nil
         visor.ponerMedida(ayuda(), puntos: 0)
         actualizarGestos()
+        repintar()
+    }
+
+    func cambioDeUnidad() {
+        actualizarMedida()
         repintar()
     }
 
@@ -932,6 +1028,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        encima.colocar(en: bounds)
         if !encuadrado { encuadrar() }
         // Una zona pedida antes de que la vista tuviera tamano.
         visor.aplicarZonaPendiente()
@@ -1003,14 +1100,16 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
             if visor.verSatelite, let x = visor.extras { pintarSatelite(x, oscuro: oscuro, en: enc) }
             do {
                 try pintor.pintar(d, visibles: visor.visibles, camara: camara, ancho: anchoPx, alto: altoPx,
-                                  oscuro: oscuro, en: enc)
+                                  oscuro: oscuro, grosor: PintorPlano.grosor(escala: escala), en: enc)
             } catch {
                 NSLog("PixPin planos: \(error)")
             }
         }
         enc.endEncoding()
-        cb.present(dibujable)
+        // Con `presentsWithTransaction`, en este orden.
         cb.commit()
+        cb.waitUntilScheduled()
+        dibujable.present()
     }
 
     // MARK: Gestos
@@ -1024,7 +1123,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
                                  NSNumber(value: UITouch.TouchType.indirect.rawValue)]
         let todos = dedos + [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         let anotando = visor.anotando
-        for g in [mover, herramienta, pellizco, toque, dobleToque, toqueBarras] as [UIGestureRecognizer] {
+        for g in [mover, herramienta, pellizco, apuntar, dobleToque, toqueBarras] as [UIGestureRecognizer] {
             g.allowedTouchTypes = anotando ? dedos : todos
         }
         toqueBarras.isEnabled = visor.modo == .mover && !anotando
@@ -1032,15 +1131,52 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         let unDedoMueve = visor.modo == .mover && !(anotando && !visor.vistoLapiz)
         mover.minimumNumberOfTouches = unDedoMueve ? 1 : 2
         mover.maximumNumberOfTouches = 2
-        herramienta.isEnabled = visor.modo != .mover && !anotando
-        toque.isEnabled = visor.modo == .medir && !anotando
+        herramienta.isEnabled = visor.modo == .marco && !anotando
+        apuntar.isEnabled = visor.modo == .medir && !anotando
         dobleToque.isEnabled = !(anotando && !visor.vistoLapiz)
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otro: UIGestureRecognizer) -> Bool {
-        // Pellizcar y mover a la vez (el plano sigue a los dos dedos).
-        (g === pellizco && otro === mover) || (g === mover && otro === pellizco)
+        // Pellizcar y mover a la vez (el plano sigue a los dos dedos). La
+        // mira empieza al tocar: no puede quitarles el sitio a los demas.
+        (g === pellizco && otro === mover) || (g === mover && otro === pellizco) || g === apuntar || otro === apuntar
     }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool {
+        if g === apuntar { conDedo = t.type == .direct }
+        return true
+    }
+
+    // MARK: Inercia
+
+    private func seguirSolo(_ v: CGPoint) {
+        pararInercia()
+        guard hypot(v.x, v.y) > 120, !UIAccessibility.isReduceMotionEnabled else { return terminarGesto() }
+        let r = CADisplayLink(target: self, selector: #selector(pasoDeInercia(_:)))
+        inercia = (r, v, CACurrentMediaTime())
+        r.add(to: .main, forMode: .common)
+    }
+
+    @objc private func pasoDeInercia(_ r: CADisplayLink) {
+        guard var i = inercia else { return r.invalidate() }
+        let ahora = CACurrentMediaTime(), dt = min(ahora - i.antes, 0.05)
+        i.antes = ahora
+        // El freno de las listas de iOS, un poco mas fuerte.
+        let k = CGFloat(pow(0.995, dt * 1000))
+        i.v = CGPoint(x: i.v.x * k, y: i.v.y * k)
+        guard hypot(i.v.x, i.v.y) > 18, window != nil else { pararInercia(); return terminarGesto() }
+        inercia = i
+        camara = camara.mover(dx: Double(i.v.x) * dt * escala, dy: -Double(i.v.y) * dt * escala)
+        repintarYa()
+    }
+
+    private func pararInercia() {
+        inercia?.reloj.invalidate()
+        inercia = nil
+    }
+
+    /// Ya quieto: lo de encima, pintado a su tamano.
+    private func terminarGesto() { encima.pintarDeNuevo() }
 
     /// Acercar `factor` dejando quieto el punto `p` de la vista.
     private func zoom(_ factor: Double, en p: CGPoint) {
@@ -1061,6 +1197,8 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         let p = g.translation(in: self)
         switch g.state {
         case .began:
+            pararInercia()
+            cancelarMira()
             ultimoMover = p
             dedosMover = g.numberOfTouches
             // Al mover el plano se van las barras (el iPhone, como Android).
@@ -1080,13 +1218,26 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
             repintarYa()
         default:
             ultimoMover = nil
+            // La rueda del trackpad ya trae su propia inercia.
+            if g.state == .ended, dedosMover == 1 { seguirSolo(g.velocity(in: self)) } else { terminarGesto() }
         }
     }
 
     @objc private func alPellizcar(_ g: UIPinchGestureRecognizer) {
-        guard g.state == .began || g.state == .changed else { return }
-        zoom(Double(g.scale), en: g.location(in: self))
+        switch g.state {
+        case .began:
+            pararInercia()
+            cancelarMira()
+        case .changed:
+            break
+        default:
+            return terminarGesto()
+        }
+        // Al levantar un dedo, el centro salta al que queda: eso no es zoom.
+        let factor = Double(g.scale)
         g.scale = 1
+        guard g.numberOfTouches >= 2, factor.isFinite, factor > 0 else { return }
+        zoom(factor, en: g.location(in: self))
     }
 
     @objc private func alDobleToque(_ g: UITapGestureRecognizer) {
@@ -1104,90 +1255,162 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         visor.barrasALaVista.toggle()
     }
 
-    @objc private func alTocar(_ g: UITapGestureRecognizer) {
+    /// **Apuntar para medir.** Con el dedo, la mira sale a un lado de el; con
+    /// el lapiz o el puntero, debajo. Posarse en el asa de un punto lo coge
+    /// para moverlo; si no, al soltar se pone uno nuevo.
+    @objc private func alApuntar(_ g: UILongPressGestureRecognizer) {
         guard visor.modo == .medir, visor.datos != nil else { return }
-        let m = enganche(g.location(in: self))
-        let q = PuntoPlano(x: m.x, y: m.y)
-        if cadena.last != q { cadena.append(q) }
-        mira = m
-        actualizarMedida()
-        encima.setNeedsDisplay()
-    }
-
-    /// Un dedo midiendo (la mira sigue al dedo y el punto va donde se
-    /// suelta) o marcando (el marco de la esquina de inicio al dedo).
-    @objc private func alArrastrarHerramienta(_ g: UIPanGestureRecognizer) {
-        guard visor.datos != nil else { return }
         let p = g.location(in: self)
-        switch visor.modo {
-        case .mover:
-            return
-        case .medir:
-            switch g.state {
-            case .began, .changed:
-                mira = enganche(p)
-                actualizarMedida()
-            case .ended:
-                let m = enganche(p)
-                mira = m
-                let q = PuntoPlano(x: m.x, y: m.y)
-                if cadena.last != q { cadena.append(q) }
-                actualizarMedida()
-            default:
-                break
+        switch g.state {
+        case .began:
+            asa = conDedo ? Self.asaBajo(p, puntos: cadena.map { aVista($0) }) : nil
+            if let k = asa {
+                let q = aVista(cadena[k])
+                desvioDelAsa = CGSize(width: q.x - p.x, height: q.y - p.y)
+            } else {
+                desvioDelAsa = conDedo ? Self.apartado : .zero
             }
-        case .marco:
-            switch g.state {
-            case .began:
-                // Desde donde empezo el dedo, no desde donde se reconocio.
-                let t = g.translation(in: self)
-                let m = enganche(CGPoint(x: p.x - t.x, y: p.y - t.y))
+            tacto.prepare()
+            apunta(p)
+        case .changed:
+            apunta(p)
+        case .ended:
+            guard mira != nil else { return }
+            apunta(p)
+            if let m = mira {
                 let q = PuntoPlano(x: m.x, y: m.y)
-                marcoEnCurso = (q, q)
-            case .changed:
-                guard let a = marcoEnCurso?.0 else { return }
-                let m = enganche(p)
-                mira = m
-                marcoEnCurso = (a, PuntoPlano(x: m.x, y: m.y))
-            case .ended:
-                if case let (a, b)? = marcoEnCurso {
-                    let c = CajaPlano(x0: min(a.x, b.x), y0: min(a.y, b.y), x1: max(a.x, b.x), y1: max(a.y, b.y))
-                    // Un toque sin arrastrar no es un marco.
-                    if (c.x1 - c.x0) / camara.px > 8 && (c.y1 - c.y0) / camara.px > 8 { visor.anadirMarco(c) }
+                if let k = asa, cadena.indices.contains(k) {
+                    cadena[k] = q
+                } else if cadena.last != q, CACurrentMediaTime() - cadenaTerminada > 0.15 {
+                    // (El segundo toque del doble, que acaba de guardar, no.)
+                    cadena.append(q)
                 }
-                marcoEnCurso = nil
-                mira = nil
-            default:
-                marcoEnCurso = nil
-                mira = nil
             }
+            soltarMira()
+        default:
+            soltarMira()
         }
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
-    /// El enganche de la regla bajo el dedo (a 14 puntos de la pantalla: el
-    /// dedo es menos preciso que el raton).
+    private func apunta(_ p: CGPoint) {
+        let antes = mira?.tipo ?? .libre
+        dedo = conDedo ? p : nil
+        let m = enganche(CGPoint(x: p.x + desvioDelAsa.width, y: p.y + desvioDelAsa.height))
+        mira = m
+        if m.tipo != antes, m.tipo != .libre { tacto.selectionChanged() }
+        actualizarMedida()
+    }
+
+    #if targetEnvironment(simulator)
+    /// La regla a medias con el dedo puesto, para las capturas.
+    func medirDePrueba(_ puntos: [PuntoPlano], mira q: PuntoPlano) {
+        conDedo = true
+        cadena = puntos
+        mira = Enganche(x: q.x, y: q.y, tipo: .punto)
+        dedo = Self.asaDe(aVista(q))
+        actualizarMedida()
+        encima.pintarDeNuevo()
+    }
+    #endif
+
+    /// Fuera la mira (al soltar, o si entra otro dedo para mover el plano).
+    private func soltarMira() {
+        guard mira != nil || dedo != nil || asa != nil else { return }
+        mira = nil
+        dedo = nil
+        asa = nil
+        actualizarMedida()
+        encima.pintarDeNuevo()
+    }
+
+    /// Entra otro dedo: era para mover el plano, y ese toque ya no apunta.
+    private func cancelarMira() {
+        guard apuntar.isEnabled else { return }
+        apuntar.isEnabled = false
+        apuntar.isEnabled = true
+        soltarMira()
+    }
+
+    /// El asa de un punto: donde iria el dedo para tenerlo en la mira.
+    nonisolated static func asaDe(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: p.x - apartado.width, y: p.y - apartado.height)
+    }
+
+    /// El punto cuya asa esta bajo `p` (el mas cercano), si hay.
+    nonisolated static func asaBajo(_ p: CGPoint, puntos: [CGPoint]) -> Int? {
+        puntos.enumerated()
+            .map { ($0.offset, hypot(asaDe($0.element).x - p.x, asaDe($0.element).y - p.y)) }
+            .filter { $0.1 <= radioDelAsa }
+            .min { $0.1 < $1.1 }?.0
+    }
+
+    /// La cadena como se ve ahora: con el punto que se mueve o el que se pone.
+    var cadenaViva: [PuntoPlano] {
+        guard let m = mira, visor.modo == .medir else { return cadena }
+        let q = PuntoPlano(x: m.x, y: m.y)
+        var puntos = cadena
+        if let k = asa, puntos.indices.contains(k) {
+            puntos[k] = q
+        } else if puntos.last != q {
+            puntos.append(q)
+        }
+        return puntos
+    }
+
+    /// Un dedo marcando: el marco de la esquina de inicio al dedo.
+    @objc private func alArrastrarHerramienta(_ g: UIPanGestureRecognizer) {
+        guard visor.datos != nil, visor.modo == .marco else { return }
+        let p = g.location(in: self)
+        switch g.state {
+        case .began:
+            // Desde donde empezo el dedo, no desde donde se reconocio.
+            let t = g.translation(in: self)
+            let m = enganche(CGPoint(x: p.x - t.x, y: p.y - t.y))
+            let q = PuntoPlano(x: m.x, y: m.y)
+            marcoEnCurso = (q, q)
+        case .changed:
+            guard let a = marcoEnCurso?.0 else { return }
+            let m = enganche(p)
+            mira = m
+            marcoEnCurso = (a, PuntoPlano(x: m.x, y: m.y))
+        case .ended:
+            if case let (a, b)? = marcoEnCurso {
+                let c = CajaPlano(x0: min(a.x, b.x), y0: min(a.y, b.y), x1: max(a.x, b.x), y1: max(a.y, b.y))
+                // Un toque sin arrastrar no es un marco.
+                if (c.x1 - c.x0) / camara.px > 8 && (c.y1 - c.y0) / camara.px > 8 { visor.anadirMarco(c) }
+            }
+            marcoEnCurso = nil
+            mira = nil
+        default:
+            marcoEnCurso = nil
+            mira = nil
+        }
+        encima.pintarDeNuevo()
+    }
+
+    /// El enganche de la regla en `p` (a 20 puntos de la pantalla con el
+    /// dedo, que es menos preciso; a 14 con el lapiz o el puntero).
     private func enganche(_ p: CGPoint) -> Enganche {
         let d = aDibujo(p)
         guard let plano = visor.datos?.plano else { return Enganche(x: d.x, y: d.y, tipo: .libre) }
-        let radio = 14 * escala * camara.px
-        return plano.enganchar(x: d.x, y: d.y, radio: radio, desde: cadena.last)
+        let radio = (conDedo && visor.modo == .medir ? 20 : 14) * escala * camara.px
+        // La perpendicular, desde el punto de antes.
+        let desde: PuntoPlano?
+        if let k = asa { desde = k > 0 ? cadena[k - 1] : nil } else { desde = cadena.last }
+        return plano.enganchar(x: d.x, y: d.y, radio: radio, desde: desde)
     }
 
     private func ayuda() -> String {
         switch visor.modo {
-        case .medir: "Toca los puntos · doble toque: guardar la cota"
+        case .medir: "Posa el dedo, lleva la mira al punto y suelta"
         case .marco: "Arrastra para poner un marco"
         case .mover: ""
         }
     }
 
     private func actualizarMedida() {
-        var puntos = cadena
-        if let m = mira {
-            let q = PuntoPlano(x: m.x, y: m.y)
-            if puntos.last != q { puntos.append(q) }
-        }
+        let puntos = cadenaViva
         guard puntos.count >= 2 else {
             visor.ponerMedida(ayuda(), puntos: cadena.count)
             return
@@ -1206,13 +1429,14 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         // El segundo toque de un doble toque cae casi en el mismo sitio.
         while puntos.count >= 2 {
             let a = aVista(puntos[puntos.count - 1]), b = aVista(puntos[puntos.count - 2])
-            if hypot(a.x - b.x, a.y - b.y) < 12 { puntos.removeLast() } else { break }
+            if hypot(a.x - b.x, a.y - b.y) < (conDedo ? 20 : 12) { puntos.removeLast() } else { break }
         }
         cadena = []
-        mira = nil
+        cadenaTerminada = CACurrentMediaTime()
+        soltarMira()
         if puntos.count >= 2 { visor.anadirCota(puntos) }
         actualizarMedida()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
     func quitarUltimoPunto() {
@@ -1220,7 +1444,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         cadena.removeLast()
         mira = nil
         actualizarMedida()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
     func soltarLoDeAMedias() {
@@ -1228,7 +1452,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         mira = nil
         marcoEnCurso = nil
         actualizarMedida()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
     // MARK: El lapiz (anotando)
@@ -1273,7 +1497,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
                 ? Float(c.force / c.maximumPossibleForce) : nil
             a.puntero(fase, x: q.x, y: q.y, presion: presion, modificadores: mods, zoom: zoom)
         }
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
         // El gesto de pararse, solo trazando a mano.
         let donde = t.type == .pencil ? t.preciseLocation(in: self) : t.location(in: self)
         switch fase {
@@ -1297,7 +1521,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     private func alPararse() {
         guard let a = visor.anotador, a.editor.formaRapida() else { return }
         a.trasCambio()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
     /// **El boton de imagen** de la barra del lienzo: la foto en el centro
@@ -1323,10 +1547,10 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
             a.modelo.anadirFoto(foto.idObjeto, url)
             a.trasCambio()
             a.olvidarLeido()
-            self.encima.setNeedsDisplay()
+            self.encima.pintarDeNuevo()
             if await Miniaturas.compartidas.cargar(url, lado: 2048) != nil {
                 a.olvidarLeido()
-                self.encima.setNeedsDisplay()
+                self.encima.pintarDeNuevo()
             }
         }
     }
@@ -1362,11 +1586,11 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         a.modelo.anadirFoto(foto.idObjeto, url)
         a.trasCambio()
         a.olvidarLeido()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
         Task { [weak self, weak a] in
             if await Miniaturas.compartidas.cargar(url, lado: 2048) != nil {
                 a?.olvidarLeido()
-                self?.encima.setNeedsDisplay()
+                self?.encima.pintarDeNuevo()
             }
         }
     }
@@ -1383,14 +1607,14 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
             CajetinesLienzo.calibrar(unidades: editor.unidadesDeMedida(), desde: self) { [weak self, weak a] valor, unidad in
                 if editor.calibrar(largoPx: largoPx, valor: valor, unidad: unidad) {
                     a?.trasCambio()
-                    self?.encima.setNeedsDisplay()
+                    self?.encima.pintarDeNuevo()
                 }
             }
         case let .dictarCota(id, largo, grados, unidad):
             CajetinesLienzo.dictarCota(largo: largo, grados: grados, unidad: unidad, desde: self) { [weak self, weak a] l, g in
                 if editor.dictarCota(id: id, largo: l, grados: g) {
                     a?.trasCambio()
-                    self?.encima.setNeedsDisplay()
+                    self?.encima.pintarDeNuevo()
                 }
             }
         }
@@ -1406,11 +1630,13 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         trazando = nil
         reloj.soltar()
         visor.anotador?.puntero(.cancelar, x: 0, y: 0, presion: nil, zoom: 1)
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesBegan(touches, with: event)
+        // Un dedo encima para el plano que sigue solo.
+        if inercia != nil { pararInercia(); terminarGesto() }
         guard visor.anotando else { return }
         for t in touches {
             if t.type == .pencil, !visor.vistoLapiz {
@@ -1469,7 +1695,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         let hecho = text == "\n" ? a.editor.tecla(nombre: "entrar") : a.editor.teclear(texto: text)
         if hecho {
             a.trasCambio()
-            encima.setNeedsDisplay()
+            encima.pintarDeNuevo()
         }
         ajustarTeclado()
     }
@@ -1477,7 +1703,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     func deleteBackward() {
         guard let a = visor.anotador, a.editor.tecla(nombre: "retroceso") else { return }
         a.trasCambio()
-        encima.setNeedsDisplay()
+        encima.pintarDeNuevo()
     }
 
     var autocorrectionType: UITextAutocorrectionType = .no
@@ -1521,7 +1747,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
                     if a.editor.tecla(nombre: nombre) { a.trasCambio() }
                 }
             }
-            encima.setNeedsDisplay()
+            encima.pintarDeNuevo()
             ajustarTeclado()
         }
         if !usadas { super.pressesBegan(presses, with: event) }
@@ -1557,9 +1783,49 @@ final class CapaEncimaPlano: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
 
+    /// La camara con que se pinto y lo que costo.
+    private var pintada: CamaraPlano?
+    private var coste: CFTimeInterval = 0
+
+    /// A pintar en su sitio y a su tamano.
+    func pintarDeNuevo() {
+        if transform != .identity { transform = .identity }
+        setNeedsDisplay()
+    }
+
+    /// Al cambiar la vista de tamano (con una transformacion puesta, el
+    /// marco no se puede tocar).
+    func colocar(en r: CGRect) {
+        transform = .identity
+        if frame != r { frame = r }
+    }
+
+    /// **Seguir a la camara durante un gesto.** Lo ligero se pinta otra vez;
+    /// lo que cuesta (mucha tinta) se mueve y se estira con el plano, y se
+    /// rehace si ya se nota (muy estirado o falta un trozo del borde).
+    func seguir() {
+        guard coste > 0.004, let v = vista, let c = pintada, bounds.width > 0,
+              let t = Self.acompanar(de: c, a: v.camara, centro: v.aVista(PuntoPlano(x: c.centroX, y: c.centroY)),
+                                     en: bounds.size) else { return pintarDeNuevo() }
+        transform = t
+    }
+
+    /// Lo que mueve y estira lo pintado con `c0` para verse como con `c1`;
+    /// `centro`, donde queda ahora el centro de entonces. Nil: rehacerlo.
+    nonisolated static func acompanar(de c0: CamaraPlano, a c1: CamaraPlano, centro: CGPoint, en t: CGSize) -> CGAffineTransform? {
+        guard c0.px > 0, c1.px > 0 else { return nil }
+        let s = CGFloat(c0.px / c1.px)
+        let dx = centro.x - t.width / 2, dy = centro.y - t.height / 2
+        guard s > 0.75, s < 1.5, abs(dx) < t.width / 4, abs(dy) < t.height / 4 else { return nil }
+        return CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: dx, ty: dy)
+    }
+
     override func draw(_ rect: CGRect) {
         guard let v = vista, let ctx = UIGraphicsGetCurrentContext() else { return }
         let visor = v.visor
+        let desde = CACurrentMediaTime()
+        pintada = v.camara
+        defer { coste = CACurrentMediaTime() - desde }
         if let a = visor.anotador {
             // Anotando, la capa entera (tambien las cotas y los marcos) la
             // pinta el lienzo.
@@ -1610,16 +1876,16 @@ final class CapaEncimaPlano: UIView {
         for (k, c) in visor.anotado.cotas.enumerated() {
             cadena(v, c.puntos, textos: k < visor.etiquetas.count ? visor.etiquetas[k] : [], ctx: ctx)
         }
-        if !v.cadena.isEmpty {
-            var puntos = v.cadena
-            if let m = v.mira, visor.modo == .medir {
-                let q = PuntoPlano(x: m.x, y: m.y)
-                if puntos.last != q { puntos.append(q) }
-            }
+        let puntos = v.cadenaViva
+        if !puntos.isEmpty {
+            if v.conDedo { asas(v, ctx) }
             let textos = zip(puntos, puntos.dropFirst()).map { a, b in visor.texto(hypot(b.x - a.x, b.y - a.y)) }
             cadena(v, puntos, textos: textos, ctx: ctx)
         }
-        if let m = v.mira, visor.modo != .mover { pintarMira(v.aVista(PuntoPlano(x: m.x, y: m.y)), m.tipo, ctx) }
+        guard let m = v.mira, visor.modo != .mover else { return }
+        let p = v.aVista(PuntoPlano(x: m.x, y: m.y))
+        if visor.modo == .medir { reticula(p, dedo: v.dedo, enganchada: m.tipo != .libre, ctx) }
+        pintarMira(p, m.tipo, ctx)
     }
 
     /// La capa del lienzo en su sitio, con la camara del plano y el pintor
@@ -1663,6 +1929,50 @@ final class CapaEncimaPlano: UIView {
             let tam = s.size()
             s.draw(at: CGPoint(x: m.x - tam.width / 2, y: m.y - tam.height - 3))
         }
+    }
+
+    /// **La mira de medir**: una cruz fina en su redondel, verde si engancha
+    /// y naranja si va suelta, y la raya tenue que la une con el dedo.
+    private func reticula(_ p: CGPoint, dedo: CGPoint?, enganchada: Bool, _ ctx: CGContext) {
+        let color = enganchada ? UIColor.systemGreen : CapaEncimaPlano.naranja
+        ctx.saveGState()
+        if let d = dedo {
+            ctx.setStrokeColor(color.withAlphaComponent(0.35).cgColor)
+            ctx.setLineWidth(1)
+            ctx.addLines(between: [p, d])
+            ctx.strokePath()
+        }
+        let r: CGFloat = 13
+        for (ancho, c) in [(CGFloat(3.5), UIColor.white.withAlphaComponent(0.7)), (1.5, color)] {
+            ctx.setStrokeColor(c.cgColor)
+            ctx.setLineWidth(ancho)
+            ctx.strokeEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+            for (dx, dy) in [(CGFloat(1), CGFloat(0)), (-1, 0), (0, 1), (0, -1)] {
+                ctx.addLines(between: [CGPoint(x: p.x + dx * 4, y: p.y + dy * 4), CGPoint(x: p.x + dx * (r + 7), y: p.y + dy * (r + 7))])
+            }
+            ctx.strokePath()
+        }
+        ctx.setFillColor(color.cgColor)
+        ctx.fillEllipse(in: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3))
+        ctx.restoreGState()
+    }
+
+    /// Las asas de los puntos ya puestos: por ellas se cogen sin taparlos.
+    private func asas(_ v: VistaPlanoMetal, _ ctx: CGContext) {
+        ctx.saveGState()
+        for q in v.cadena {
+            let p = v.aVista(q), a = VistaPlanoMetal.asaDe(p)
+            ctx.setStrokeColor(CapaEncimaPlano.naranja.withAlphaComponent(0.4).cgColor)
+            ctx.setLineWidth(1)
+            ctx.addLines(between: [p, a])
+            ctx.strokePath()
+            let r = CGRect(x: a.x - 9, y: a.y - 9, width: 18, height: 18)
+            ctx.setFillColor(CapaEncimaPlano.naranja.withAlphaComponent(0.25).cgColor)
+            ctx.fillEllipse(in: r)
+            ctx.setStrokeColor(CapaEncimaPlano.naranja.cgColor)
+            ctx.strokeEllipse(in: r)
+        }
+        ctx.restoreGState()
     }
 
     private func marca(_ p: CGPoint, _ ctx: CGContext) {
@@ -1717,6 +2027,7 @@ public struct VisorPlanoIPad: View {
     let nucleo: Nucleo
     @StateObject private var visor: VisorPlano
     @ObservedObject private var noche = ModoNoche.compartido
+    @ObservedObject private var medidas = MedidasDePlanos.compartidas
     @State private var consulta = ""
     @FocusState private var enBuscador: Bool
     /// La de esta ventana (en otra ventana, la suya).
@@ -1741,9 +2052,9 @@ public struct VisorPlanoIPad: View {
                 ImagenAlAnotar(modelo: m) { visor.vista?.meterImagen($0) }
             }
             VStack(spacing: 8) {
-                BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo,
+                BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo, formato: url.lastPathComponent,
                                alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
-                               nocheEnMas: clase != .compact, masOpciones: masDeLaBarra) { botones }
+                               masOpciones: masDeLaBarra) { botones }
                     .opacity(barrasVisibles ? 1 : 0)
                     .allowsHitTesting(barrasVisibles)
                 if visor.anotando && clase != .compact {
@@ -1752,18 +2063,12 @@ public struct VisorPlanoIPad: View {
                     Color.clear.frame(height: 56)
                 }
                 if visor.buscando { buscador }
-                if visor.avisoCivil { avisoCivil }
-                if !visor.faltan.isEmpty && !visor.anotando && barrasVisibles { avisoLetras }
-                if !visor.medida.isEmpty && clase != .compact { etiquetaDeMedida }
                 Spacer(minLength: 0)
-                if visor.datos != nil && clase != .compact {
-                    abajo.frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                }
             }
             .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
             if visor.datos != nil {
                 riel
-                if clase == .compact { mandosCompactos }
+                mandos
             }
             if visor.verCapas && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: min(420, 60 + CGFloat(visor.capas.count) * 44)) { panelCapas }
@@ -1786,6 +2091,14 @@ public struct VisorPlanoIPad: View {
         }
         .onDisappear { if visor.anotando { visor.terminarDeAnotar() } }
         .onChange(of: noche.activo) { _, _ in visor.vista?.repintar() }
+        .onChange(of: medidas.unidad) { _, _ in visor.cambioDeUnidad() }
+        .onChange(of: medidas.dibujados) { _, _ in visor.cambioDeUnidad() }
+        // Un aviso que se va solo, no otra fila bajo la barra.
+        .onChange(of: visor.avisoCivil) { _, hay in
+            guard hay else { return }
+            CuadrosIPad.avisar(visor.textoAvisoCivil)
+            visor.avisoCivil = false
+        }
         .sheet(isPresented: $visor.verLetras) { LetrasDelPlanoIPad(visor: visor) }
         // En el iPhone las capas van en su hoja (el panel flotante no cabe).
         .sheet(isPresented: capasEnHoja) { hojaCapas }
@@ -1804,44 +2117,38 @@ public struct VisorPlanoIPad: View {
                 botonesDeModo
                 botonesDeVer
             }
-            // Civil 3D y las presentaciones (Mac 7451efc).
-            MenusCivilDelPlano(visor: visor, compacto: clase == .compact)
-            // Las otras vistas del modelo de Revit (Windows 143767fb).
-            if let v = visor.vistasDelModelo { MenuOtrasVistas(v: v) }
-            // Las pegatinas de comentario (Mac 8a26e9d).
-            if let capa = visor.vista?.pegatinas { BotonPegatinas(capa: capa) }
+            // En el iPhone, todo esto va en «⋯» (`masCompacto`).
+            if clase != .compact { menusPropios(enMenu: false) }
         }
         .disabled(visor.datos == nil)
     }
 
-    /// **En el iPhone, la pastilla de Android** (`PlanoActivity`): el tema
-    /// (claro u oscuro), las letras «Aa», el 3D, acotar y compartir; lo que
-    /// el iPhone tiene de mas (buscar, capas, ver entero, imprimir, abrir
-    /// otro) en «⋯». Marcador, anotar y marcos van en el riel de la derecha.
+    /// Lo que trae el plano y no tienen todos: Civil 3D y las presentaciones
+    /// (Mac 7451efc), las otras vistas del modelo de Revit (Windows
+    /// 143767fb) y las pegatinas de comentario (Mac 8a26e9d).
+    @ViewBuilder private func menusPropios(enMenu: Bool) -> some View {
+        MenusCivilDelPlano(visor: visor, compacto: enMenu)
+        if let v = visor.vistasDelModelo { MenuOtrasVistas(v: v, enMenu: enMenu) }
+        if let capa = visor.vista?.pegatinas { BotonPegatinas(capa: capa, enMenu: enMenu) }
+    }
+
+    /// **En el iPhone, tres** (caben en la fila con el nombre): el 3D, acotar
+    /// y exportar. Lo demas, en «⋯»; marcador, anotar y marcos, en el riel.
     @ViewBuilder private var botonesCompactos: some View {
-        BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
-            .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
-            .foregroundStyle(Color.primary)
-            .accessibilityLabel("Fondo claro u oscuro")
-        Button { visor.verLetras = true } label: {
-            Text("Aa").font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(visor.faltan.isEmpty ? Color.primary : Color.orange)
-        }
-        .accessibilityLabel(visor.faltan.isEmpty ? "Letras del plano" : "Faltan \(visor.faltan.count) letras")
         Button { nav.abrir(.modelo3d(url: url, titulo: titulo)) } label: {
-            Text("3D").font(.system(size: 15, weight: .bold))
+            Text("3D").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.primary)
+                .frame(width: 38, height: 38).contentShape(Rectangle())
         }
-        .foregroundStyle(Color.primary)
         .accessibilityLabel("Ver en 3D")
-        Button { visor.modo = visor.modo == .medir ? .mover : .medir } label: { Image(systemName: "ruler") }
-            .foregroundStyle(visor.modo == .medir ? Color.orange : Color.primary)
-            .accessibilityLabel(visor.modo == .medir ? "Dejar de acotar" : "Acotar plano")
+        Button { visor.modo = visor.modo == .medir ? .mover : .medir } label: {
+            IconoDeBarra("ruler", puesto: visor.modo == .medir)
+        }
+        .accessibilityLabel(visor.modo == .medir ? "Dejar de acotar" : "Acotar plano")
         Menu {
             ForEach(visor.formatosDeExportar) { f in
                 Button { visor.exportar(f) } label: { Label(f.nombre, systemImage: f.simbolo) }
             }
-        } label: { Image(systemName: "square.and.arrow.up") }
-            .foregroundStyle(Color.primary)
+        } label: { IconoDeBarra("square.and.arrow.up") }
             .accessibilityLabel("Exportar")
     }
 
@@ -1854,7 +2161,12 @@ public struct VisorPlanoIPad: View {
                 } label: { Label("Buscar en los textos", systemImage: "magnifyingglass") }
                 Button { visor.verCapas = true } label: { Label("Capas", systemImage: "square.3.layers.3d") }
                 Button { visor.encuadrar() } label: { Label("Ver el plano entero", systemImage: "viewfinder") }
+                Button { visor.verLetras = true } label: {
+                    Label(visor.faltan.isEmpty ? "Letras del plano" : "Letras del plano (faltan \(visor.faltan.count))",
+                          systemImage: "textformat")
+                }
             }
+            Section { menusPropios(enMenu: true) }
             Section {
                 Button { visor.imprimir(conMembrete: true) } label: {
                     Label("Imprimir con marco y membrete…", systemImage: "printer")
@@ -1894,9 +2206,8 @@ public struct VisorPlanoIPad: View {
     private var riel: some View {
         RielCompacto(visible: barrasVisibles) {
             TresDelRiel(
-                ayudaMarcador: "Marcador aquí",
-                anotando: visor.anotando, enmarcando: visor.modo == .marco,
-                marcar: { visor.ponerMarcador() },
+                marcando: visor.eligiendoMarcador, anotando: visor.anotando, enmarcando: visor.modo == .marco,
+                marcar: { visor.eligiendoMarcador.toggle() },
                 anotar: { visor.alternarAnotar() },
                 enmarcar: { visor.modo = visor.modo == .marco ? .mover : .marco },
                 menuMarcador: {},
@@ -1909,14 +2220,6 @@ public struct VisorPlanoIPad: View {
                     }
                     Button { visor.imprimir(conMembrete: false) } label: { Label("Imprimir todo", systemImage: "printer") }
                 })
-            // En el iPad los marcadores van abajo (`abajo`).
-            if !visor.anotando, clase == .compact {
-                MarcasDeVistaRiel(marcadores: visor.marcadores,
-                                  ir: { i in if i < visor.marcadores.lista.count { visor.ir(a: visor.marcadores.lista[i]) } },
-                                  quitar: { i in
-                                      if i < visor.marcadores.lista.count { visor.marcadores.quitar(visor.marcadores.lista[i]) }
-                                  })
-            }
         }
         .background { atajosDelRiel }
     }
@@ -1924,7 +2227,7 @@ public struct VisorPlanoIPad: View {
     /// Las teclas de los tres: ⌘M, A e I.
     private var atajosDelRiel: some View {
         Group {
-            Button("") { visor.ponerMarcador() }.keyboardShortcut("m", modifiers: .command)
+            Button("") { visor.eligiendoMarcador.toggle() }.keyboardShortcut("m", modifiers: .command)
             Button("") { visor.alternarAnotar() }.keyboardShortcut(tecla("a"))
             Button("") { visor.modo = visor.modo == .marco ? .mover : .marco }.keyboardShortcut(tecla("i"))
         }
@@ -1933,49 +2236,55 @@ public struct VisorPlanoIPad: View {
         .accessibilityHidden(true)
     }
 
-    /// **La pastilla de abajo** del iPhone (Android: la de acotar). Anotando,
-    /// las barras del lienzo van abajo.
-    @ViewBuilder private var mandosCompactos: some View {
-        if visor.modo == .medir {
+    /// **Lo de abajo**, segun el boton pulsado (con el mismo se quita): los
+    /// marcadores y su tira, la medida o los marcos con su lista.
+    @ViewBuilder private var mandos: some View {
+        if visor.eligiendoMarcador {
+            MarcadoresDelVisor(marcadores: visor.marcadores,
+                               ir: { i in
+                                   if visor.marcadores.lista.indices.contains(i) { visor.ir(a: visor.marcadores.lista[i]) }
+                               },
+                               quitar: { visor.marcadores.quitar(en: $0) },
+                               poner: { visor.ponerMarcador($0) })
+        } else if visor.modo == .medir {
             pastillaAcotar
         } else if visor.modo == .marco {
             pastillaMarcos
         }
     }
 
-    /// Acotando (Android: la pista y quitar el punto, terminar, borrar y salir).
+    /// Acotando: la medida (o la pista), su unidad, quitar el punto,
+    /// guardar y borrar.
     private var pastillaAcotar: some View {
-        // La medida en curso o, sin ella, la ayuda del modo (`ayuda()`).
-        PastillaAbajoCompacta(pista: visor.medida.isEmpty ? "Toca los puntos · dos dedos mueven el plano" : visor.medida) {
+        PastillaAbajoCompacta(pista: visor.medida.isEmpty ? "Posa el dedo, lleva la mira al punto y suelta" : visor.medida) {
+            MenuDeUnidad(plano: (visor.ruta, visor.unidadesDelPlano))
             BotonPastillaCompacta(simbolo: "arrow.uturn.backward", ayuda: "Quitar el último punto",
                                   activo: visor.puntosEnCurso > 0) { visor.vista?.quitarUltimoPunto() }
-            BotonPastillaCompacta(simbolo: "checkmark", ayuda: "Terminar la cota",
+            BotonPastillaCompacta(simbolo: "checkmark", ayuda: "Guardar la cota",
                                   activo: visor.puntosEnCurso >= 2) { visor.vista?.terminarCadena() }
             BotonPastillaCompacta(simbolo: "trash", ayuda: "Borrar las cotas",
                                   activo: !visor.anotado.cotas.isEmpty || visor.puntosEnCurso > 0) {
                 visor.vista?.soltarLoDeAMedias()
                 visor.borrarCotas()
             }
-            BotonPastillaCompacta(simbolo: "xmark", ayuda: "Dejar de acotar") {
-                visor.vista?.terminarCadena()
-                visor.modo = .mover
-            }
         }
     }
 
-    /// Marcando (Android: `BarraDeMarcos`): las fichas, quitar el ultimo,
-    /// borrar, imprimir y salir.
+    /// Marcando: la lista de los marcos (ir y quitar) y, debajo, la pista
+    /// con imprimirlos.
     private var pastillaMarcos: some View {
         let n = visor.anotado.marcos.count
-        return PastillaAbajoCompacta(pista: n == 0 ? "Arrastra para marcar una parte · dos dedos mueven el plano"
-                                     : (n == 1 ? "1 marco · arrastra para otro" : "\(n) marcos · arrastra para otro")) {
-            BotonPastillaCompacta(simbolo: "arrow.uturn.backward", ayuda: "Quitar el último marco",
-                                  activo: n > 0) { visor.quitarUltimoMarco() }
-            BotonPastillaCompacta(simbolo: "trash", ayuda: "Borrar los marcos", activo: n > 0) { visor.borrarMarcos() }
-            BotonPastillaCompacta(simbolo: "printer", ayuda: "Imprimir los marcos", activo: n > 0) {
-                visor.imprimir(conMembrete: true)
+        return PastillaAbajoCompacta(
+            pista: n == 0 ? "Arrastra para marcar una parte · dos dedos mueven el plano" : "Arrastra para otro marco",
+            encima: AnyView(ListaDelVisor(
+                filas: visor.anotado.marcos.enumerated().map { i, m in
+                    FilaDeVisor(id: "\(i)-\(m.x0)-\(m.y0)-\(m.x1)-\(m.y1)", insignia: "\(i + 1)", titulo: "Marco \(i + 1)")
+                },
+                numeros: true, quitado: "Marco quitado",
+                ir: { visor.irAMarco($0) }, quitar: { visor.quitarMarco(en: $0) }))) {
+            if n > 0 {
+                BotonPastillaCompacta(simbolo: "printer", ayuda: "Imprimir los marcos") { visor.imprimir(conMembrete: true) }
             }
-            BotonPastillaCompacta(simbolo: "xmark", ayuda: "Dejar de marcar") { visor.modo = .mover }
         }
     }
 
@@ -2135,91 +2444,6 @@ public struct VisorPlanoIPad: View {
         }
     }
 
-    /// Los objetos de Civil 3D sin su dibujo (`PROXYGRAPHICS = 0`).
-    private var avisoCivil: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(visor.textoAvisoCivil).font(.callout).lineLimit(3)
-            Button { visor.avisoCivil = false } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: 640)
-        .cristal(RoundedRectangle(cornerRadius: 12))
-    }
-
-    /// Faltan letras: «Faltan n letras del plano: pulsa Aa arriba para añadirlas».
-    private var avisoLetras: some View {
-        Button { visor.verLetras = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "textformat").foregroundStyle(.orange)
-                Text("Faltan \(visor.faltan.count) letras del plano: pulsa Aa arriba para añadirlas")
-                    .font(.callout).foregroundStyle(.primary).lineLimit(1)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .cristal(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// La medida de la regla (o la ayuda del modo), con deshacer y guardar.
-    private var etiquetaDeMedida: some View {
-        HStack(spacing: 12) {
-            Text(visor.medida).font(.callout.monospacedDigit()).lineLimit(1)
-            if visor.modo == .medir && visor.puntosEnCurso > 0 {
-                Button { visor.vista?.quitarUltimoPunto() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .help("Quitar el último punto")
-                Button { visor.vista?.soltarLoDeAMedias() } label: { Image(systemName: "xmark.circle") }
-                    .help("Soltar la regla")
-                if visor.puntosEnCurso >= 2 {
-                    Button { visor.vista?.terminarCadena() } label: { Image(systemName: "checkmark.circle.fill") }
-                        .help("Guardar la cota")
-                }
-            }
-        }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .cristal(Capsule())
-    }
-
-    /// Abajo a la izquierda: los marcos para imprimir (azules, con imprimir
-    /// al lado) y los marcadores con su vista (redondos).
-    private var abajo: some View {
-        HStack(spacing: 6) {
-            if !visor.anotado.marcos.isEmpty || visor.modo == .marco {
-                fichasDeMarcos
-                if !visor.anotado.marcos.isEmpty {
-                    Button { visor.imprimir(conMembrete: true) } label: {
-                        Image(systemName: "printer").frame(width: 34, height: 34)
-                            .cristal(RoundedRectangle(cornerRadius: 7))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Imprimir los marcos (⌘P)")
-                }
-            }
-            MarcadoresDelPlano(visor: visor, marcadores: visor.marcadores)
-        }
-    }
-
-    private var fichasDeMarcos: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(visor.anotado.marcos.indices), id: \.self) { i in
-                Button { visor.irAMarco(i) } label: {
-                    Text("\(i + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color(uiColor: CapaEncimaPlano.azul)))
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Quitar el último marco", role: .destructive) { visor.quitarUltimoMarco() }
-                }
-            }
-        }
-    }
-
     @ViewBuilder private var contenido: some View {
         if let error = visor.error {
             ContentUnavailableView("No se puede ver el plano", systemImage: "exclamationmark.triangle",
@@ -2259,25 +2483,21 @@ public struct VisorPlanoIPad: View {
     }
 }
 
-/// Los marcadores del plano: un redondel numerado por marcador, que lleva a
-/// su vista (mantener pulsado: quitarlo).
-struct MarcadoresDelPlano: View {
-    @ObservedObject var visor: VisorPlano
+/// Los marcadores de un plano o de un modelo, abajo: la lista y la tira.
+struct MarcadoresDelVisor: View {
     @ObservedObject var marcadores: MarcadoresDeVista
+    var del3d = false
+    let ir: (Int) -> Void
+    let quitar: (Int) -> (() -> Void)?
+    let poner: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(marcadores.lista.enumerated()), id: \.element.id) { i, m in
-                Button { visor.ir(a: m) } label: {
-                    Text("\(i + 1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color(white: 0.12, opacity: 0.7)))
-                }
-                .buttonStyle(.plain)
-                .help("Marcador \(i + 1)")
-                .contextMenu { Button("Quitar", role: .destructive) { marcadores.quitar(m) } }
-            }
-        }
+        let todos = del3d ? marcadores.del3d.map { ($0.id, $0.nombre) } : marcadores.lista.map { ($0.id, $0.nombre) }
+        PanelDeMarcadores(filas: todos.enumerated().map { i, m in
+            FilaDeVisor(id: m.0, insignia: FilaDeVisor.emoji(de: m.1), titulo: "Vista \(i + 1)")
+        }, ir: ir, quitar: quitar, poner: poner)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }
 
@@ -2395,7 +2615,7 @@ struct MenusCivilDelPlano: View {
                     if let a = visor.avisoOrtofoto { Text(a) }
                 }
             } label: {
-                Image(systemName: "globe.americas")
+                RotuloDeMenu(texto: Lengua.t("civil-sistema"), simbolo: "globe.americas", entero: compacto)
             }
             .accessibilityLabel(Lengua.t("civil-sistema"))
         }
@@ -2407,7 +2627,7 @@ struct MenusCivilDelPlano: View {
                     Button((visor.presentacion == UInt32(i) ? "✓ " : "") + n) { visor.verPresentacion(UInt32(i)) }
                 }
             } label: {
-                Image(systemName: "doc.richtext")
+                RotuloDeMenu(texto: Lengua.t("cad-presentaciones"), simbolo: "doc.richtext", entero: compacto)
             }
             .accessibilityLabel(Lengua.t("cad-presentaciones"))
         }
@@ -2479,6 +2699,8 @@ final class VistasDelModelo {
 /// El menu de las otras vistas del modelo, en la barra del plano.
 struct MenuOtrasVistas: View {
     let v: VistasDelModelo
+    /// Dentro de «⋯»: con su nombre.
+    var enMenu = false
 
     var body: some View {
         Menu {
@@ -2490,7 +2712,7 @@ struct MenuOtrasVistas: View {
                 }
             }
         } label: {
-            Image(systemName: "square.stack.3d.up")
+            RotuloDeMenu(texto: Lengua.t("revit-otras-vistas"), simbolo: "square.stack.3d.up", entero: enMenu)
         }
         .accessibilityLabel(Lengua.t("revit-otras-vistas"))
     }

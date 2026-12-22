@@ -18,6 +18,7 @@
 // suavizado y que herramientas salen y donde) van en `FilasOrganizar.swift`,
 // con su registro aparte del nucleo (`AjustesOrganizar`).
 
+import AppIntents
 import AVFoundation
 import PixPinCore
 import SwiftUI
@@ -202,7 +203,7 @@ public enum FilasAjustes {
             filaIdioma(Lengua.t("ajustes-idioma")),
             funciones,
             avisos,
-            filaPdfAligerar(), filaPdfNivel(), filaEscala(),
+            filaPdfAligerar(), filaPdfNivel(), filaEscala(), filaMedidas(), filaSiri(),
             numero(.general, "Galería", "caducidad", "Días hasta borrar",
                    "Pasado el plazo, las capturas de la galería se van a la Papelera, salvo las conservadas.",
                    \.diasCaducidad, 0 ... 90, paso: 1, texto: dias),
@@ -235,6 +236,35 @@ public enum FilasAjustes {
         }
         f.restablecerOtro = { _ in UserDefaults.standard.set(EscalaChat.porDefecto, forKey: EscalaChat.clave) }
         return f
+    }
+
+    /// **En que unidad se leen las medidas** de los planos y del 3D (la misma
+    /// que el menu de la pastilla de medir).
+    static func filaMedidas() -> FilaAjuste {
+        let unidades = UnidadDeMedida.allCases
+        var f = FilaAjuste(
+            id: "unidad-medidas", seccion: .general, grupo: "Planos", titulo: "Medidas en",
+            ayuda: "La unidad en que se leen las medidas de los planos y del 3D.",
+            control: .opcion(unidades.map(\.nombre),
+                             get: { _ in unidades.firstIndex(of: MedidasDePlanos.compartidas.unidad) ?? 0 },
+                             set: { m, i in
+                                 MedidasDePlanos.compartidas.unidad = unidades[i]
+                                 m.objectWillChange.send()
+                             }))
+        f.cambiada = { _ in MedidasDePlanos.compartidas.unidad != .metros }
+        f.restablecerOtro = { m in
+            MedidasDePlanos.compartidas.unidad = .metros
+            m.objectWillChange.send()
+        }
+        return f
+    }
+
+    /// **Siri**: que se le puede decir, con el boton de Apple que lleva a los
+    /// atajos de PinDesk.
+    static func filaSiri() -> FilaAjuste {
+        FilaAjuste(id: "siri", seccion: .general, grupo: "Siri y Atajos", titulo: "Pídeselo a Siri",
+                   ayuda: "«Nueva tarea en PinDesk», «Mis tareas de PinDesk», «Nuevo proyecto en PinDesk», «Nueva nota en PinDesk»… La tarea entiende la fecha: «llamar a Ana mañana a las 5».",
+                   control: .vista { _ in AnyView(ShortcutsLink().shortcutsLinkStyle(.automatic)) })
     }
 
     static func filaPdfAligerar() -> FilaAjuste {

@@ -1,7 +1,7 @@
 // **El riel del lector** a la derecha, como el pin del lector de Windows
 // (`lector_pin.rs`, la isla con el marcador y el lapiz): arriba la isla
-// (marcador y lapiz), debajo los marcadores puestos (un toque va, mantener
-// quita), el de los marcos numerados para imprimir y, al anotar, las herramientas de la tinta: lapiz, resaltador,
+// (marcador, lapiz y marco); los marcadores puestos van en su lista, abajo
+// (`PanelDeMarcadores`), y al anotar salen las herramientas de la tinta: lapiz, resaltador,
 // goma, los cinco colores, deshacer y rehacer, «Dibujar con el dedo» y los
 // espacios para anotar a cada lado.
 
@@ -21,7 +21,6 @@ struct RielLectorIPad: View {
         VStack(spacing: 10) {
             isla
             if modelo.anotando, clase != .compact { herramientas }
-            if !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
     }
@@ -99,34 +98,6 @@ struct RielLectorIPad: View {
         .padding(3)
         .cristal(RoundedRectangle(cornerRadius: 21))
     }
-
-    /// Los marcadores, en orden de lectura: un toque va; mantener, quitar.
-    private var marcadores: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 2) {
-                ForEach(modelo.marcas, id: \.id) { m in
-                    Button { c.ir(a: m) } label: {
-                        VStack(spacing: 0) {
-                            Text(m.emoji).font(.system(size: 18))
-                            Text("\(Int(m.y.rounded(.down)) + 1)").font(.system(size: 9).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(width: 36, height: 38)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Ir") { c.ir(a: m) }
-                        Button("Quitar este marcador", role: .destructive) { c.quitarMarca(m) }
-                        Button("Quitar todos", role: .destructive) { c.quitarMarcas() }
-                    }
-                }
-            }
-            .padding(3)
-        }
-        .frame(maxHeight: 260)
-        .cristal(RoundedRectangle(cornerRadius: 21))
-    }
 }
 
 /// Un boton del riel: redondo, 40 x 40 (los de 42 dp de Android), pulsado
@@ -157,7 +128,7 @@ struct BotonRielIPad: View {
 /// **Las herramientas de la tinta, abajo** (en el iPhone): el editor de los
 /// visores de Android (`EditorAvanzadoDeVisor`): la barra de cristal abajo
 /// con las herramientas y los colores, y encima, a un lado, deshacer,
-/// rehacer y «Dibujar con el dedo». «Listo» deja de anotar.
+/// rehacer y «Dibujar con el dedo». Se sale con el mismo lapiz del riel.
 struct BarraTintaAbajo: View {
     let herramienta: String
     let color: ColorTinta
@@ -167,7 +138,6 @@ struct BarraTintaAbajo: View {
     let deshacer: () -> Void
     let rehacer: () -> Void
     let alternarDedo: () -> Void
-    let listo: () -> Void
     /// Los espacios para anotar a cada lado (el PDF: 1 izquierda, 2
     /// derecha); nil, el visor no los tiene aqui.
     var espacios: UInt8?
@@ -218,16 +188,6 @@ struct BarraTintaAbajo: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(col.id.capitalized)
             }
-            Divider().frame(height: 24).padding(.horizontal, 2)
-            Button(action: listo) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Paleta.v2.azulLleno))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Listo")
         }
         .padding(4)
     }

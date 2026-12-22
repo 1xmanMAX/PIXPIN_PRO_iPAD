@@ -136,20 +136,13 @@ public struct VisorMallaIPad: View {
             }
             // Los botones de la pastilla del 3D de Android: tema, aristas,
             // planta y exportar (aqui no hay caja de seccion ni piezas).
-            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo, nocheEnMas: false) {
+            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo, formato: url.lastPathComponent) {
                 Group {
-                BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") { noche.activo.toggle() }
-                    .scaleEffect(30.0 / 36.0).frame(width: 30, height: 30)
-                    .foregroundStyle(Color.primary)
-                    .accessibilityLabel("Fondo claro u oscuro")
-                Button { aristas.toggle() } label: { Image(systemName: "cube.transparent") }
-                    .foregroundStyle(aristas ? Paleta.v2.acento : Color.primary)
+                Button { aristas.toggle() } label: { IconoDeBarra("cube.transparent", puesto: aristas) }
                     .accessibilityLabel("Aristas")
-                Button { planta += 1 } label: { Image(systemName: "map") }
-                    .foregroundStyle(Color.primary)
+                Button { planta += 1 } label: { IconoDeBarra("map") }
                     .accessibilityLabel("Vista en planta")
-                ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
-                    .foregroundStyle(Color.primary)
+                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
                     .accessibilityLabel("Exportar el original")
                 }
                 .disabled(escena == nil)

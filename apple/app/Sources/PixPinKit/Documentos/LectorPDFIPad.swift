@@ -1889,7 +1889,16 @@ private struct CuerpoLectorIPad: View {
                 BarraAvanceIPad(avance: c.avance, cambiar: { c.cambiarVelocidad($0) },
                                 cerrar: { c.alternarAvance() })
                 if modelo.poniendoMarca {
-                    TiraEmojisMarca { e in c.ponerMarca(emoji: e) } cerrar: { modelo.poniendoMarca = false }
+                    PanelDeMarcadores(
+                        filas: modelo.marcas.map { m in
+                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Página \(Int(m.y.rounded(.down)) + 1)")
+                        },
+                        ir: { i in if modelo.marcas.indices.contains(i) { c.ir(a: modelo.marcas[i]) } },
+                        quitar: { i in
+                            if modelo.marcas.indices.contains(i) { c.quitarMarca(modelo.marcas[i]) }
+                            return nil
+                        },
+                        poner: { c.ponerMarca(emoji: $0) })
                 }
                 if voz.vivo {
                     BarraVozIPad(voz: voz)
@@ -1966,7 +1975,7 @@ private struct CuerpoLectorIPad: View {
             BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
                             elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
                             deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
-                            alternarDedo: { c.alternarDedo() }, listo: { c.alternarAnotar() },
+                            alternarDedo: { c.alternarDedo() },
                             espacios: modelo.espacios, alternarEspacio: { c.alternarEspacio($0) })
         } else if aLaVista, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo, !modelo.miniaturas {
             MandosDeLados(pasosIzq: Int(modelo.espacios & 1), pasosDer: Int((modelo.espacios >> 1) & 1), tope: 1,
@@ -2148,26 +2157,28 @@ private struct BarraVozIPad: View {
 /// Elegir el emoticono de un marcador nuevo (los de Windows).
 struct TiraEmojisMarca: View {
     let elegir: (String) -> Void
-    let cerrar: () -> Void
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text("Elige un marcador").font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 2) {
-                ForEach(Array(emojisDeMarcas().enumerated()), id: \.offset) { _, e in
-                    Button { elegir(e) } label: {
-                        Text(e).font(.system(size: 24)).frame(width: 40, height: 40).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button(action: cerrar) {
-                    Image(systemName: "xmark").frame(width: 32, height: 40)
+        // Si no caben todos, se desliza (en el iPhone).
+        ViewThatFits(in: .horizontal) {
+            fila
+            ScrollView(.horizontal, showsIndicators: false) { fila }
+        }
+        .cristal(Capsule())
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var fila: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(emojisDeMarcas().enumerated()), id: \.offset) { _, e in
+                Button { elegir(e) } label: {
+                    Text(e).font(.system(size: 24)).frame(width: 42, height: 42).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .accessibilityLabel("Poner el marcador \(e)")
             }
         }
-        .padding(8)
-        .cristal(RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
     }
 }

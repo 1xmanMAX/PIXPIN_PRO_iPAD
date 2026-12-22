@@ -185,6 +185,15 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/formato-$de$ext.png" >/dev/null 2>&1 || true
         done
+        # El plano con cada modo puesto (`-PixPinModo`): la medida, los
+        # marcos, los marcadores y anotar, con sus listas y su barra.
+        for modo in medir marcos marcadores anotar; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.dxf -PixPinModo "$modo" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 9
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
+        done
         xcrun simctl shutdown "$udid" || true
     done
     rm -rf "$muestras"

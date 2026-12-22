@@ -28,14 +28,13 @@ public final class ModoNoche: ObservableObject {
 
 /// **La barra de los visores.** Dos aspectos:
 ///
-/// - **La pastilla de los lectores** (con `archivo`, como `PastillaDeLector`
-///   de Android): en el iPhone, una sola fila: cerrar y una pastilla de
-///   cristal con el icono del formato (el cuadradito de color con «PDF»,
-///   «DOCX»...), el nombre (tocarlo lo cambia, si el visor deja), los botones
-///   del visor y «⋯» con lo de vez en cuando. En el iPad, lo mismo repartido
-///   a lo ancho: cerrar, el nombre, los botones en su pastilla y «⋯».
-/// - **La de siempre** (sin `archivo`: lienzo, planos, 3D...): en el iPhone
-///   en dos filas, el nombre arriba y los botones debajo.
+/// - **En el iPhone, una sola fila en todos los visores**: cerrar y una
+///   pastilla de cristal con el icono del formato (o el de su clase, si no
+///   es un fichero), el nombre (tocarlo lo cambia, si el visor deja), los
+///   botones del visor (tres o cuatro `IconoDeBarra`, que quepa el nombre) y
+///   «⋯» con todo lo demas.
+/// - **En el iPad**, lo mismo repartido a lo ancho: cerrar, el nombre, los
+///   botones en su pastilla y «⋯».
 public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     let tipo: String
     let icono: String
@@ -43,6 +42,8 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     /// El nombre del fichero (con su extension): pone la pastilla de los
     /// lectores con el icono del formato. Nil, la barra de siempre.
     var archivo: String?
+    /// El fichero, solo para su icono (los planos y el 3D).
+    var formato: String?
     /// «Fijar como pin»: deja el contenido flotando en la capa de pines
     /// (nil si este visor no se puede fijar).
     var alFijar: (() -> Void)?
@@ -64,7 +65,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     /// Compacto (el iPhone): una fila (la pastilla) o dos (la de siempre).
     @Environment(\.horizontalSizeClass) private var clase
 
-    public init(tipo: String, icono: String, titulo: String, archivo: String? = nil,
+    public init(tipo: String, icono: String, titulo: String, archivo: String? = nil, formato: String? = nil,
                 alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
                 alRenombrar: (() -> Void)? = nil, nocheEnMas: Bool = true, masOpciones: AnyView? = nil,
                 @ViewBuilder botones: () -> Botones, @ViewBuilder mas: () -> Mas) {
@@ -72,6 +73,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         self.icono = icono
         self.titulo = titulo
         self.archivo = archivo
+        self.formato = formato
         self.alFijar = alFijar
         self.alCerrar = alCerrar
         self.alRenombrar = alRenombrar
@@ -84,7 +86,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     public var body: some View {
         GrupoDeCristal(espacio: 8) {
             if clase == .compact {
-                if archivo != nil { pastilla } else { compacta }
+                pastilla
             } else {
                 entera
             }
@@ -117,40 +119,17 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         .padding(.top, 6)
     }
 
-    /// **En el iPhone, la de siempre** (375 de ancho): arriba cerrar, el
-    /// nombre y «⋯»; debajo, los botones propios del visor en una pastilla que
-    /// se desplaza si no caben.
-    private var compacta: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                botonCerrar
-                nombre
-                Spacer(minLength: 4)
-                menuMas
-            }
-            if hayBotones {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) { botones }
-                        .buttonStyle(.borderless)
-                        .padding(.horizontal, 14)
-                        .frame(height: 40)
-                }
-                .cristal()
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 4)
-    }
-
-    /// **En el iPhone, la pastilla de los lectores** (la de Android): cerrar
+    /// **En el iPhone** (la pastilla de Android): cerrar
     /// y, en una pastilla, el formato, el nombre, los botones y «⋯».
     private var pastilla: some View {
         HStack(spacing: 8) {
             botonCerrar
             HStack(spacing: 0) {
-                if let archivo {
-                    IconoDeFormato(archivo: archivo, lado: 28).padding(.trailing, 8)
+                if let f = archivo ?? formato {
+                    IconoDeFormato(archivo: f, lado: 28).padding(.trailing, 8)
+                } else {
+                    Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
+                        .frame(width: 28).padding(.trailing, 6)
                 }
                 textoDelNombre
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,8 +169,8 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     /// formato y el nombre que se toca para cambiarlo).
     private var nombre: some View {
         HStack(spacing: 8) {
-            if let archivo {
-                IconoDeFormato(archivo: archivo, lado: 28)
+            if let f = archivo ?? formato {
+                IconoDeFormato(archivo: f, lado: 28)
             } else {
                 Image(systemName: icono).foregroundStyle(Paleta.v2.acento)
             }
@@ -201,8 +180,8 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             }
             .lineLimit(1)
         }
-        .padding(.horizontal, archivo == nil ? 14 : 8)
-        .padding(.trailing, archivo == nil ? 0 : 6)
+        .padding(.horizontal, archivo ?? formato == nil ? 14 : 8)
+        .padding(.trailing, archivo ?? formato == nil ? 0 : 6)
         .frame(height: 44)
         .cristal()
         .accessibilityElement(children: .combine)
@@ -247,11 +226,11 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
 }
 
 public extension BarraVisorIPad where Mas == EmptyView {
-    init(tipo: String, icono: String, titulo: String, archivo: String? = nil,
+    init(tipo: String, icono: String, titulo: String, archivo: String? = nil, formato: String? = nil,
          alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
          alRenombrar: (() -> Void)? = nil, nocheEnMas: Bool = true, masOpciones: AnyView? = nil,
          @ViewBuilder botones: () -> Botones) {
-        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, alFijar: alFijar,
+        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, formato: formato, alFijar: alFijar,
                   alCerrar: alCerrar, alRenombrar: alRenombrar, nocheEnMas: nocheEnMas,
                   masOpciones: masOpciones, botones: botones, mas: { EmptyView() })
     }
@@ -268,7 +247,7 @@ public extension BarraVisorIPad where Botones == EmptyView, Mas == EmptyView {
 }
 
 /// **Lo que ocupa arriba la pastilla de los lectores** (con `archivo`): una
-/// sola fila tambien en el iPhone (la barra de siempre es `AltoBarraVisor`).
+/// sola fila tambien en el iPhone (como `AltoBarraVisor`).
 enum AltoPastillaLector {
     static func bajo(_ clase: UserInterfaceSizeClass?) -> CGFloat {
         clase == .compact ? 52 : 58
@@ -310,6 +289,18 @@ public struct IconoDeBarra: View {
     }
 }
 
+/// El rotulo de un menu que va suelto en la barra (su icono) o dentro de
+/// «⋯» (con su nombre).
+struct RotuloDeMenu: View {
+    let texto: String
+    let simbolo: String
+    var entero = false
+
+    var body: some View {
+        if entero { Label(texto, systemImage: simbolo) } else { Image(systemName: simbolo).accessibilityLabel(texto) }
+    }
+}
+
 /// **Luna y sol** (el de Android en el PDF, el Office y el Excel): el modo
 /// noche de todos los visores, como boton de la pastilla.
 struct BotonNocheLector: View {
@@ -326,43 +317,81 @@ struct BotonNocheLector: View {
     }
 }
 
-/// **El icono del formato** (el `IconoDeFormato` de Android y el
-/// `cuadro_de_tipo` del PC): un cuadradito redondeado del color de su
-/// familia con la extension en mayusculas.
+/// **El icono del formato**, el mismo en toda la app (el `IconoDeArchivo` de
+/// Android y los `.ico` de Windows): una hoja del color de su familia con la
+/// esquina doblada y la extension escrita dentro (amarillo y «DWG», rojo y
+/// «PDF»...).
 struct IconoDeFormato: View {
+    /// El nombre del fichero (o su ruta), con la extension.
     let archivo: String
     var lado: CGFloat = 30
 
-    /// Con la marca de su programa (Windows 2c39fc20, Mac 11262e4,
-    /// `pindesk_ui::logo_de_tipo`) y la extension debajo, si cabe.
     var body: some View {
-        let familia = FormatoDeArchivo.familia(de: archivo)
         let l = logoDeArchivo(nombre: archivo)
-        let rotulo = (l.rotulo.isEmpty ? FormatoDeArchivo.rotulo(de: archivo) : l.rotulo).uppercased()
-        let tinta = l.textoOscuro ? Color(hex: 0x3A2B00) : Color.white
-        RoundedRectangle(cornerRadius: lado * 0.2, style: .continuous)
-            .fill(Color(hex: l.color))
-            .frame(width: lado, height: lado)
-            .overlay {
-                if let marca = l.marca, lado >= 26 {
-                    VStack(spacing: 0) {
-                        Text(marca).font(.system(size: lado * 0.46, weight: .bold))
-                        Text(rotulo).font(.system(size: lado * 0.22, weight: .semibold))
-                    }
-                    .minimumScaleFactor(0.5)
+        let rotulo = Self.rotulo(archivo, logo: l.rotulo)
+        ZStack {
+            HojaDoblada().fill(Color(hex: l.color))
+            DoblezDeLaHoja().fill(Color.white.opacity(0.38))
+            if rotulo.isEmpty {
+                Image(systemName: "doc").font(.system(size: lado * 0.36, weight: .semibold))
+                    .foregroundStyle(l.textoOscuro ? Color(hex: 0x3A2B00) : Color.white)
+                    .padding(.top, lado * 0.14)
+            } else {
+                Text(rotulo)
+                    .font(.system(size: lado * (rotulo.count <= 3 ? 0.33 : 0.27), weight: .bold))
+                    .foregroundStyle(l.textoOscuro ? Color(hex: 0x3A2B00) : Color.white)
                     .lineLimit(1)
-                    .padding(.horizontal, 2)
-                    .foregroundStyle(tinta)
-                } else if let marca = l.marca ?? (rotulo.isEmpty ? nil : rotulo) {
-                    Text(marca)
-                        .font(.system(size: lado * (marca.count <= 3 ? 0.36 : 0.29), weight: .bold))
-                        .kerning(-0.3)
-                        .foregroundStyle(tinta)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, lado * 0.06)
+                    .padding(.top, lado * 0.16)
             }
-            .accessibilityLabel("Formato \(rotulo.isEmpty ? familia.nombre : rotulo)")
+        }
+        .frame(width: lado, height: lado)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Formato \(rotulo.isEmpty ? FormatoDeArchivo.familia(de: archivo).nombre : rotulo)")
+    }
+
+    /// Lo escrito: la extension en mayusculas, cortada a cuatro letras.
+    static func rotulo(_ archivo: String, logo: String = "") -> String {
+        let r = FormatoDeArchivo.rotulo(de: archivo)
+        return (r.isEmpty ? String(logo.prefix(4)) : r).uppercased()
+    }
+}
+
+/// La hoja: redondeada, con la esquina de arriba a la derecha cortada.
+struct HojaDoblada: Shape {
+    static let radio: CGFloat = 0.14
+    static let pliegue: CGFloat = 0.3
+
+    func path(in r: CGRect) -> Path {
+        let q = r.width * Self.radio, d = r.width * Self.pliegue
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + q, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - d, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + d))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - q))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - q, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + q, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - q), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + q))
+        p.addQuadCurve(to: CGPoint(x: r.minX + q, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// El doblez de la esquina.
+struct DoblezDeLaHoja: Shape {
+    func path(in r: CGRect) -> Path {
+        let q = r.width * HojaDoblada.radio * 0.6, d = r.width * HojaDoblada.pliegue
+        let x = r.maxX - d, y = r.minY + d
+        var p = Path()
+        p.move(to: CGPoint(x: x, y: r.minY))
+        p.addLine(to: CGPoint(x: x, y: y - q))
+        p.addQuadCurve(to: CGPoint(x: x + q, y: y), control: CGPoint(x: x, y: y))
+        p.addLine(to: CGPoint(x: r.maxX, y: y))
+        p.closeSubpath()
+        return p
     }
 }
 

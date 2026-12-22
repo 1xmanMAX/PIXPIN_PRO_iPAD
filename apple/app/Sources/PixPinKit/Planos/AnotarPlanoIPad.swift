@@ -197,7 +197,8 @@ struct BarrasLienzoEncima: View {
         GeometryReader { geo in
             // En el iPhone la barra va mas pegada al borde (cabe mas).
             let borde = clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde
-            let botones = BotonBarraLienzo.barra
+            // Sin ✕: se sale con el lapiz del riel.
+            let botones = BotonBarraLienzo.barraIPad
             let corte = BotonBarraLienzo.cortePara(ancho: geo.size.width - 2 * MedidasBarraLienzo.distanciaBorde,
                                                    en: botones)
             let filas: CGFloat = corte < botones.count ? 2 : 1

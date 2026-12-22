@@ -314,6 +314,9 @@ private struct MiniaturaDeCosa: View {
             Paleta.proyectos.buscador
             if let imagen {
                 Image(uiImage: imagen).resizable().scaledToFill()
+            } else if icono == "doc", let n = cosa.mensaje.ruta ?? (cosa.mensaje.nombre.isEmpty ? nil : cosa.mensaje.nombre),
+                      FormatoDeArchivo.extensionDe(n) != nil {
+                IconoDeFormato(archivo: n, lado: 34)
             } else {
                 Image(systemName: icono)
                     .font(.system(size: 20))
