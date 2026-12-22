@@ -26,7 +26,13 @@ struct VistaGaleriaIPad: View {
         }
     }
 
+    /// Sin ninguna portada que ensenar, las tarjetas van sin su hueco.
+    private var conPortadas: Bool {
+        g.portada != "ninguna" && g.grupos.contains { $0.tarjetas.contains { $0.portada != nil || $0.enlace != nil } }
+    }
+
     var body: some View {
+        let conPortadas = conPortadas
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(g.grupos, id: \.clave) { grupo in
@@ -40,7 +46,7 @@ struct VistaGaleriaIPad: View {
                     if !grupo.plegado {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: ancho), spacing: 10, alignment: .top)],
                                   alignment: .leading, spacing: 10) {
-                            ForEach(grupo.tarjetas, id: \.id) { c in tarjeta(c) }
+                            ForEach(grupo.tarjetas, id: \.id) { c in tarjeta(c, conPortada: conPortadas) }
                         }
                     }
                 }
@@ -52,10 +58,10 @@ struct VistaGaleriaIPad: View {
         .frame(maxHeight: .infinity)
     }
 
-    private func tarjeta(_ c: TarjetaMac) -> some View {
+    private func tarjeta(_ c: TarjetaMac, conPortada: Bool) -> some View {
         Button { corregir(c.id) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                if g.portada != "ninguna" {
+                if conPortada {
                     PortadaDeTarjeta(ruta: c.portada, enlace: c.enlace, encajar: g.ajuste == "encajar")
                         .frame(maxWidth: .infinity)
                         .frame(height: ancho * 0.62)
