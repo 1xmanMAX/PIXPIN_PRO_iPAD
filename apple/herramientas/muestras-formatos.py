@@ -334,7 +334,12 @@ def stl():
 def usdz():
     """Un USDZ: un zip sin comprimir con el `.usda` alineado a 64 bytes."""
     usda = ('#usda 1.0\n(\n    defaultPrim = "Cubo"\n    metersPerUnit = 1\n    upAxis = "Y"\n)\n\n'
-            'def Cube "Cubo"\n{\n    double size = 0.2\n    color3f[] primvars:displayColor = [(0.2, 0.6, 0.9)]\n}\n')
+            'def Mesh "Cubo"\n{\n    uniform token subdivisionScheme = "none"\n'
+            '    int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]\n'
+            '    int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]\n'
+            '    point3f[] points = [(0, 0, 0), (0.2, 0, 0), (0.2, 0.2, 0), (0, 0.2, 0), '
+            '(0, 0, 0.2), (0.2, 0, 0.2), (0.2, 0.2, 0.2), (0, 0.2, 0.2)]\n'
+            '    color3f[] primvars:displayColor = [(0.2, 0.6, 0.9)]\n}\n')
     datos = usda.encode()
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_STORED) as z:

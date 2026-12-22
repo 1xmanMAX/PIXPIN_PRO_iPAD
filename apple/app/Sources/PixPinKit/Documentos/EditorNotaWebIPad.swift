@@ -92,6 +92,7 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
     /// Elegir fotos o ficheros para la nota.
     @Published var eligiendo: Bool?
     private var cerrando = false
+    var empezarEscribiendo = false
     /// «En línea / Sin conexión» (Windows 4fdfb7e1) si la nota es de un chat
     /// de la nube: lo suyo (`anot-<codigo>…`: comentarios, marcas de texto)
     /// se retiene.
@@ -111,7 +112,7 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
         config.userContentController.add(puente, name: "pixpin")
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
-        web.backgroundColor = .systemBackground
+        web.backgroundColor = TonoDelVisor.papel
         web.scrollView.keyboardDismissMode = .interactive
         super.init()
         puente.destino = self
@@ -170,6 +171,11 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
             case let .estadoBarra(leyendo, comentarios):
                 self.leyendo = leyendo
                 self.comentarios = comentarios
+                // Viene de «Escribir» en el lector: a escribir directamente.
+                if empezarEscribiendo {
+                    empezarEscribiendo = false
+                    if leyendo { orden("editar") }
+                }
             case let .abrirEnlace(url):
                 if let u = URL(string: url) { UIApplication.shared.open(u) }
             case let .abrirFichero(ruta):
@@ -342,17 +348,22 @@ struct EditorNotaWebIPad: View {
     /// El boton de la nube lo pone aqui la nota del chat; un `.md` suelto
     /// ya lo lleva por su visor de documentos.
     var conNube = true
+    /// Volver a leer (un `.md` suelto: al lector de todos los documentos).
+    var alLeer: (() -> Void)?
 
-    init(controlador: ControladorNotaWebIPad, conNube: Bool = true) {
+    init(controlador: ControladorNotaWebIPad, conNube: Bool = true, alLeer: (() -> Void)? = nil) {
         _c = StateObject(wrappedValue: controlador)
         self.conNube = conNube
+        self.alLeer = alLeer
     }
 
     var body: some View {
         VStack(spacing: 0) {
             BarraVisorIPad(tipo: "Nota", icono: "doc.richtext", titulo: c.titulo, archivo: "nota.md",
                            alRenombrar: { c.orden("titulo") }) {
-                Button { c.orden(c.leyendo ? "editar" : "leer") } label: {
+                Button {
+                    if let alLeer, !c.leyendo { alLeer() } else { c.orden(c.leyendo ? "editar" : "leer") }
+                } label: {
                     IconoDeBarra(c.leyendo ? "pencil" : "book")
                 }
                 .accessibilityLabel(c.leyendo ? "Escribir" : "Leer")
@@ -371,7 +382,7 @@ struct EditorNotaWebIPad: View {
             WebNotaIPad(web: c.web)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        .background(Color(.systemBackground))
+        .background(Color(uiColor: TonoDelVisor.papel))
         .overlay(alignment: .topLeading) { if conNube { BotonDeLaNube(modelo: c.enLinea) } }
         .onDisappear { c.alDesaparecer() }
         .onChange(of: c.cerrar) { _, si in if si { nav.cerrarVisor() } }
@@ -400,7 +411,7 @@ struct NotaDelChatIPad: View {
                 EditorNotaWebIPad(controlador: controlador)
                     .onReceive(controlador.$anterior) { if $0 { nativo = true } }
             } else {
-                Color(.systemBackground).onAppear(perform: abrir)
+                Color(uiColor: TonoDelVisor.papel).onAppear(perform: abrir)
             }
         }
     }
@@ -416,24 +427,44 @@ struct NotaDelChatIPad: View {
     }
 }
 
-/// **Un `.md` suelto** en el editor de Windows (`DestinoNota.fichero`); un
-/// `.txt`, o si no se puede abrir, el lector de texto de siempre.
+/// **Un `.md` o un `.txt` suelto**: se lee como un Word, en el lector de
+/// todos los documentos (con su riel: marcador, lapiz y marco), y «Escribir»
+/// lo abre en el editor de Windows (`DestinoNota.fichero`) o, si es un
+/// `.txt` o no se puede, en el de texto. Vacio o enorme, directo a escribir.
 struct MarkdownSueltoIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo
     @State private var controlador: ControladorNotaWebIPad?
     @State private var nativo = false
+    @State private var escribiendo: Bool?
+
+    /// Mas que esto se coloca despacio en el lector.
+    static let topeDeLectura = 600_000
+
+    private var seEscribe: Bool {
+        if let escribiendo { return escribiendo }
+        let largo = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        return largo == 0 || largo > Self.topeDeLectura
+    }
+
+    private func leer() {
+        controlador = nil
+        nativo = false
+        escribiendo = false
+    }
 
     var body: some View {
         Group {
-            if nativo {
-                TextoSueltoIPad(url: url, titulo: titulo, nucleo: nucleo)
+            if !seEscribe {
+                VisorReflujoIPad(url: url, titulo: titulo, nucleo: nucleo, alEscribir: { escribiendo = true })
+            } else if nativo {
+                TextoSueltoIPad(url: url, titulo: titulo, nucleo: nucleo, alLeer: leer)
             } else if let controlador {
-                EditorNotaWebIPad(controlador: controlador, conNube: false)
+                EditorNotaWebIPad(controlador: controlador, conNube: false, alLeer: leer)
                     .onReceive(controlador.$anterior) { if $0 { nativo = true } }
             } else {
-                Color(.systemBackground).onAppear(perform: abrir)
+                Color(uiColor: TonoDelVisor.papel).onAppear(perform: abrir)
             }
         }
     }
@@ -446,6 +477,8 @@ struct MarkdownSueltoIPad: View {
             nativo = true
             return
         }
-        controlador = ControladorNotaWebIPad(sesion: sesion, chat: nil, mensaje: nil, almacen: nil, nucleo: nucleo)
+        let c = ControladorNotaWebIPad(sesion: sesion, chat: nil, mensaje: nil, almacen: nil, nucleo: nucleo)
+        c.empezarEscribiendo = true
+        controlador = c
     }
 }

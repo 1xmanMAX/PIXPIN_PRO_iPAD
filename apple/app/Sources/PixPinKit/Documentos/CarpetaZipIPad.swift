@@ -5,8 +5,8 @@
 // «Sacar todo…» a Archivos. Las defensas (zip-slip, bombas, contrasena)
 // son del nucleo (`zip_del_chat.rs`).
 //
-// En el iPad sale en una hoja; abrir un archivo la cierra y lo abre en su
-// visor, y guardar va por el selector de Archivos.
+// Va a pantalla completa con la barra comun de los visores; abrir un archivo
+// la cierra y lo abre en su visor, y guardar va por el selector de Archivos.
 
 import PixPinCore
 import SwiftUI
@@ -31,17 +31,18 @@ final class CarpetaZip: ObservableObject {
     /// Abre la mini carpeta de `url` en una hoja.
     static func abrir(_ url: URL, nucleo: Nucleo) {
         let m = CarpetaZip(url: url, nucleo: nucleo)
-        _ = ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 540, height: 620)) { cerrar in
-            NavigationStack {
+        _ = ArribaUIKit.presentar(estilo: .fullScreen) { cerrar in
+            VStack(spacing: 0) {
+                BarraVisorIPad(tipo: "ZIP", icono: "doc.zipper", titulo: url.lastPathComponent,
+                               archivo: url.lastPathComponent, alCerrar: cerrar, nocheEnMas: false) {
+                    BotonSacarDelZip(m: m)
+                    ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
+                        .accessibilityLabel("Compartir")
+                }
                 VistaCarpetaZip(m: m)
-                    .navigationTitle(url.lastPathComponent)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(Lengua.t("pin-cerrar")) { cerrar() }
-                        }
-                    }
             }
+            .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
+            .environmentObject(Navegacion.compartida)
             .onAppear { m.cerrar = cerrar }
         }
         m.leer()
@@ -129,6 +130,18 @@ final class CarpetaZip: ObservableObject {
     }
 }
 
+/// «Sacar todo…» a Archivos, en la barra.
+private struct BotonSacarDelZip: View {
+    @ObservedObject var m: CarpetaZip
+
+    var body: some View {
+        Button { m.guardar(nil) } label: { IconoDeBarra("square.and.arrow.down") }
+            .disabled(m.indice == nil || m.trabajando)
+            .help(Lengua.t("zip-sacar-todo"))
+            .accessibilityLabel(Lengua.t("zip-sacar-todo"))
+    }
+}
+
 struct VistaCarpetaZip: View {
     @ObservedObject var m: CarpetaZip
 
@@ -138,10 +151,9 @@ struct VistaCarpetaZip: View {
                 if !m.carpeta.isEmpty {
                     Button { m.subir() } label: { Image(systemName: "chevron.left") }.buttonStyle(.borderless)
                 }
-                Text(m.carpeta.isEmpty ? m.url.lastPathComponent : m.carpeta).font(.headline).lineLimit(1)
+                if !m.carpeta.isEmpty { Text(m.carpeta).font(.headline).lineLimit(1) }
                 Spacer()
                 Text(Lengua.t("zip-carpeta", ["n": m.archivos])).font(.caption).foregroundStyle(.secondary)
-                Button(Lengua.t("zip-sacar-todo")) { m.guardar(nil) }.disabled(m.indice == nil || m.trabajando)
             }
             if m.carpeta.isEmpty, let p = m.indice?.principal,
                let e = m.indice?.entradas.first(where: { $0.ruta == p }) {
@@ -153,7 +165,11 @@ struct VistaCarpetaZip: View {
             List(m.enLaCarpeta, id: \.ruta) { e in
                 Button { m.entrar(e) } label: {
                     HStack {
-                        Image(systemName: e.carpeta ? "folder.fill" : "doc").foregroundStyle(e.carpeta ? .yellow : .secondary)
+                        if e.carpeta {
+                            Image(systemName: "folder.fill").font(.title2).foregroundStyle(.yellow).frame(width: 30)
+                        } else {
+                            IconoDeFormato(archivo: e.nombre, lado: 30)
+                        }
                         Text(e.nombre).lineLimit(1).foregroundStyle(.primary)
                         if e.cifrada { Text(Lengua.t("zip-con-contrasena")).font(.caption).foregroundStyle(.orange) }
                         Spacer()
@@ -173,6 +189,7 @@ struct VistaCarpetaZip: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             if m.enLaCarpeta.isEmpty, m.indice != nil {
                 Text(Lengua.t("zip-vacia")).foregroundStyle(.secondary)
             }

@@ -36,7 +36,6 @@ import ImageIO
 import PDFKit
 import PixPinCore
 @testable import PixPinKit
-import SceneKit
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -192,7 +191,7 @@ final class FormatosYFuncionesTests: XCTestCase {
 
     /// **«Abrir en PixPin» desde Archivos**: cada formato que la app sabe
     /// abrir esta en `CFBundleDocumentTypes` (o lo declara ella misma). Lo
-    /// que no tiene visor propio (zip, usdz) entra por el «+» del chat.
+    /// que no tiene visor propio (zip) entra por el «+» del chat.
     func testLaAppDeclaraLosFormatosQueSabeAbrir() throws {
         let info = try XCTUnwrap(Bundle.main.infoDictionary, "las pruebas corren dentro de PixPin.app")
         let documentos = try XCTUnwrap(info["CFBundleDocumentTypes"] as? [[String: Any]])
@@ -240,8 +239,8 @@ final class FormatosYFuncionesTests: XCTestCase {
         for e in ["pdf", "docx", "xlsx", "csv", "pptx", "epub", "html", "md", "txt"] { XCTAssertEqual(tipo(e), .documento, e) }
         for e in ["m4a", "mp3", "wav", "mp4", "mov"] { XCTAssertEqual(tipo(e), .medio, e) }
         for e in ["dxf", "dwg"] { XCTAssertEqual(tipo(e), .plano, e) }
-        for e in ["ifc", "rvt", "landxml", "obj", "stl"] { XCTAssertEqual(tipo(e), .modelo3d, e) }
-        for e in ["usdz", "zip", "pindesk", "pixpin", "pixpin2d", "excalidraw"] { XCTAssertEqual(tipo(e), .otro, e) }
+        for e in ["ifc", "rvt", "landxml", "obj", "stl", "usdz"] { XCTAssertEqual(tipo(e), .modelo3d, e) }
+        for e in ["zip", "pindesk", "pixpin", "pixpin2d", "excalidraw"] { XCTAssertEqual(tipo(e), .otro, e) }
 
         func lector(_ n: String) -> VisorDeDocumento {
             VisorDeDocumento.para(URL(fileURLWithPath: "/tmp/" + n), deUnChat: true)
@@ -451,13 +450,13 @@ final class FormatosYFuncionesTests: XCTestCase {
                 XCTAssertFalse(enTarjeta.modelo.resumen().vacio)
             }
 
-        case "obj", "stl":
-            // `Visor3DIPad` pasa los de mallas a Model I/O + SceneKit.
+        case "obj", "stl", "usdz":
+            // Los lee iOS y se ven en el mismo visor que un IFC.
             XCTAssertEqual(tipo, .modelo3d, ext)
             XCTAssertTrue(MallasIPad.esMalla(url), ext)
-            let escena = try MallasIPad.escena(url)
-            XCTAssertEqual(MallasIPad.triangulos(escena), 12, "\(ext): el cubo de muestra")
-            XCTAssertNotNil(escena.rootNode.childNode(withName: "camara", recursively: false))
+            let malla = try MallasIPad.modelo(url).resumen()
+            XCTAssertFalse(malla.vacio, ext)
+            XCTAssertGreaterThan(malla.vertices, 0, ext)
 
         case "excalidraw":
             // Entra como lienzo del chat, no como un archivo suelto.
@@ -473,7 +472,7 @@ final class FormatosYFuncionesTests: XCTestCase {
             XCTAssertEqual(m.clase, "ARCHIVO")
             XCTAssertEqual(AbrirFicheroDeFuera.destino(de: url), .proyecto)
 
-        case "pixpin2d", "usdz", "zip":
+        case "pixpin2d", "zip":
             // Sin visor propio: Vista Rapida (`QLPreviewController`).
             XCTAssertEqual(m.clase, "ARCHIVO", ext)
             XCTAssertEqual(tipo, .otro, ext)

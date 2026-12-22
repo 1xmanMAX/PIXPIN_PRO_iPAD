@@ -1073,7 +1073,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
         d.usage = .shaderRead
         guard let t = motor.dispositivo.makeTexture(descriptor: d) else { return nil }
-        var p: [UInt8] = oscuro ? [33, 38, 48, 255] : [252, 252, 249, 255]
+        var p: [UInt8] = oscuro ? [31, 31, 34, 255] : [255, 255, 255, 255]
         t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &p, bytesPerRow: 4)
         texturaDelVelo = (t, oscuro)
         return t
@@ -1081,8 +1081,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     override func draw(_ rect: CGRect) {
         let oscuro = visor.oscuro
-        clearColor = oscuro ? MTLClearColor(red: 0.13, green: 0.15, blue: 0.19, alpha: 1)
-            : MTLClearColor(red: 0.99, green: 0.988, blue: 0.976, alpha: 1)
+        clearColor = TonoDelVisor.metal(oscuro ? TonoDelVisor.oscuro : .white)
         guard let pasada = currentRenderPassDescriptor, let dibujable = currentDrawable,
               let cb = motor.cola.makeCommandBuffer(),
               let enc = cb.makeRenderCommandEncoder(descriptor: pasada) else { return }
@@ -2045,7 +2044,7 @@ public struct VisorPlanoIPad: View {
 
     public var body: some View {
         ZStack(alignment: .top) {
-            Color(white: noche.activo ? 0.15 : 0.98).ignoresSafeArea()
+            Color(uiColor: noche.activo ? TonoDelVisor.oscuro : .white).ignoresSafeArea()
             contenido.ignoresSafeArea()
             if let m = visor.modeloAnotar {
                 BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.repintar() }
@@ -2118,9 +2117,22 @@ public struct VisorPlanoIPad: View {
                 botonesDeVer
             }
             // En el iPhone, todo esto va en «⋯» (`masCompacto`).
-            if clase != .compact { menusPropios(enMenu: false) }
+            if clase != .compact {
+                menusPropios(enMenu: false)
+                botonExportar
+            }
         }
         .disabled(visor.datos == nil)
+    }
+
+    /// Exportar, siempre el ultimo (como en todos los visores).
+    private var botonExportar: some View {
+        Menu {
+            ForEach(visor.formatosDeExportar) { f in
+                Button { visor.exportar(f) } label: { Label(f.nombre, systemImage: f.simbolo) }
+            }
+        } label: { IconoDeBarra("square.and.arrow.up") }
+            .accessibilityLabel("Exportar")
     }
 
     /// Lo que trae el plano y no tienen todos: Civil 3D y las presentaciones
@@ -2144,12 +2156,7 @@ public struct VisorPlanoIPad: View {
             IconoDeBarra("ruler", puesto: visor.modo == .medir)
         }
         .accessibilityLabel(visor.modo == .medir ? "Dejar de acotar" : "Acotar plano")
-        Menu {
-            ForEach(visor.formatosDeExportar) { f in
-                Button { visor.exportar(f) } label: { Label(f.nombre, systemImage: f.simbolo) }
-            }
-        } label: { IconoDeBarra("square.and.arrow.up") }
-            .accessibilityLabel("Exportar")
+        botonExportar
     }
 
     /// Lo de vez en cuando en el iPhone, en el unico «⋯» de la barra.
@@ -2362,11 +2369,6 @@ public struct VisorPlanoIPad: View {
                         Label("Imprimir sin marco…", systemImage: "printer.dotmatrix")
                     }
                 }
-                Menu {
-                    ForEach(visor.formatosDeExportar) { f in
-                        Button { visor.exportar(f) } label: { Label(f.nombre, systemImage: f.simbolo) }
-                    }
-                } label: { Label("Exportar (HTML, PDF, PNG, DXF…)", systemImage: "square.and.arrow.up") }
                 Button { visor.exportar(.pdf) } label: { Label("Exportar en PDF", systemImage: "doc.richtext") }
                     .keyboardShortcut("e", modifiers: .command)
                 Divider()

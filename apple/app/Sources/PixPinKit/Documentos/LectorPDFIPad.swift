@@ -850,14 +850,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     }
 
     private func ponerFondo() {
+        // Alrededor de las hojas, la mesa: gris claro de dia y oscura de noche.
         vistaPDF.backgroundColor = ModoNoche.compartido.activo
-            ? UIColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 1)
-            : UIColor { rasgos in
-                // Alrededor de las hojas: gris oscuro de noche, gris claro de dia.
-                rasgos.userInterfaceStyle == .dark
-                    ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
-                    : UIColor(red: 0.88, green: 0.88, blue: 0.9, alpha: 1)
-            }
+            ? TonoDelVisor.mesaOscura
+            : UIColor { $0.userInterfaceStyle == .dark ? TonoDelVisor.mesaOscura : TonoDelVisor.mesaClara }
     }
 
     /// **El modo noche** (luna/sol de la barra): PDFKit guarda lo ya pintado
@@ -1837,7 +1833,7 @@ private struct CuerpoLectorIPad: View {
     var body: some View {
         ZStack(alignment: .top) {
             // De noche, el mismo gris que alrededor de las hojas (`ponerFondo`).
-            Color(uiColor: noche.activo ? UIColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 1) : .systemBackground)
+            Color(uiColor: noche.activo ? TonoDelVisor.mesaOscura : TonoDelVisor.papel)
                 .ignoresSafeArea()
             // En el iPhone, de borde a borde: la pastilla y el reloj van encima.
             VistaPDFIPad(controlador: c, pastilla: compacto ? (modelo.completa ? 0 : arriba) : nil)
@@ -2016,9 +2012,10 @@ private struct CuerpoLectorIPad: View {
                                _ = GestorPinesIPad.compartido.pinear(documentoPdf: doc, pagina: c.modelo.pagina)
                            }
                        },
-                       alRenombrar: { c.empezarRenombrar() }, nocheEnMas: false) {
+                       alRenombrar: { c.empezarRenombrar() }) {
             botonesDeAndroid
             if !compacto { botonesDelIPad }
+            botonCompartir
         } mas: {
             menuMas
         }
@@ -2042,7 +2039,7 @@ private struct CuerpoLectorIPad: View {
     }
 
     /// **Los de la pastilla de Android**, en su orden: presentar (un
-    /// PowerPoint) o escuchar, desplazar sola, compartir y luna/sol.
+    /// PowerPoint) o escuchar y desplazar sola.
     @ViewBuilder private var botonesDeAndroid: some View {
         if esPresentacion {
             Button { presentando = true } label: { IconoDeBarra("play.rectangle") }
@@ -2057,11 +2054,14 @@ private struct CuerpoLectorIPad: View {
         Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
             .help("Desplazar sola (D)")
             .accessibilityLabel("Desplazar sola")
+    }
+
+    /// Compartir, siempre el ultimo (como en todos los visores).
+    private var botonCompartir: some View {
         Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .help("Compartir con lo anotado (⇧⌘S)")
             .accessibilityLabel("Compartir")
-        BotonNocheLector()
     }
 
     /// **Lo que el iPad ademas tiene a la vista** (en el iPhone, en «⋯»).

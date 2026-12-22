@@ -354,6 +354,84 @@ pub fn se_abre_en_el_visor(nombre: String) -> bool {
     pindesk_docs::formato_de(&nombre).is_some()
 }
 
+/// Lee el documento. **Un Markdown, con su formato** (titulos, listas,
+/// tablas, citas y sus fotos de al lado): pasa por el mismo traductor que
+/// «Exportar a Word» y se lee como ese Word, para que se vea igual que un
+/// `.docx`. Si no se pudiera, tal cual esta escrito.
+fn leer_documento(ruta: &Path) -> Result<Documento, pindesk_docs::ErrorDocs> {
+    if pindesk_docs::formato_de(&pindesk_docs::nombre(ruta)) == Some(pindesk_docs::Formato::Markdown)
+        && let Ok(crudo) = std::fs::read(ruta)
+        && let Some(d) = markdown(&String::from_utf8_lossy(&crudo), ruta)
+    {
+        return Ok(d);
+    }
+    pindesk_docs::abrir(ruta)
+}
+
+fn markdown(texto: &str, ruta: &Path) -> Option<Documento> {
+    let carpeta = ruta.parent().unwrap_or(Path::new("")).to_path_buf();
+    let foto = move |r: &str| -> Option<Vec<u8>> {
+        // Solo lo de su carpeta: ni la red ni otro sitio del disco.
+        let r = r.split(['?', '#']).next().unwrap_or(r).replace("%20", " ");
+        let r = Path::new(&r);
+        let dentro = r
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+        if !dentro {
+            return None;
+        }
+        std::fs::read(carpeta.join(r)).ok()
+    };
+    let titulo = pindesk_docs::nombre(ruta);
+    let bytes = pindesk_docs::exportar_docx::exportar(&pindesk_docs::exportar_docx::Nota {
+        markdown: texto.trim_start_matches('\u{feff}'),
+        titulo: &titulo,
+        letra: pindesk_docs::exportar_docx::Letra::default(),
+        comentarios: None,
+        imagen: &foto,
+        autor: "",
+        ahora_ms: 0,
+    })
+    .ok()?;
+    let mut paquete = pindesk_docs::Paquete::de_bytes(&bytes).ok()?;
+    let mut d = pindesk_docs::docx::de_paquete(&mut paquete, &titulo).ok()?;
+    // Lo que un Word no dice y la nota si: las citas, el codigo y la
+    // casilla de una tarea (que alli va con su tabulador).
+    let llano = |t: &str| t.replace(['*', '_', '`', '~'], "").trim().to_string();
+    let citas: std::collections::HashSet<String> = texto
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix('>'))
+        .map(|l| llano(l.trim_start_matches(['>', ' '])))
+        .filter(|l| !l.is_empty())
+        .collect();
+    let mut dentro = false;
+    let codigo: std::collections::HashSet<&str> = texto
+        .lines()
+        .filter(|l| {
+            let valla = l.trim_start().starts_with("```") || l.trim_start().starts_with("~~~");
+            dentro ^= valla;
+            dentro && !valla
+        })
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    for b in &mut d.bloques {
+        if b.clase != Clase::Parrafo || b.vacio() {
+            continue;
+        }
+        if let Some(t) = b.trozos.first_mut()
+            && (t.texto.starts_with('\u{2610}') || t.texto.starts_with('\u{2611}') || t.texto.starts_with('\u{2612}'))
+        {
+            t.texto = t.texto.replace('\t', "  ");
+        } else if b.texto().lines().all(|l| l.trim().is_empty() || codigo.contains(l.trim())) {
+            b.clase = Clase::Codigo;
+        } else if citas.contains(&llano(&b.texto())) {
+            b.clase = Clase::Cita;
+        }
+    }
+    Some(d)
+}
+
 /// **Un documento abierto en el visor reflujado.**
 #[derive(uniffi::Object)]
 pub struct DocumentoReflujo {
@@ -368,7 +446,7 @@ impl DocumentoReflujo {
     /// Lee el documento (bloqueante: Swift lo llama fuera del hilo principal).
     #[uniffi::constructor]
     pub fn abrir(ruta: String) -> Result<Arc<DocumentoReflujo>, ErrorNucleo> {
-        let doc = pindesk_docs::abrir(Path::new(&ruta)).map_err(|e| ErrorNucleo::Argumento {
+        let doc = leer_documento(Path::new(&ruta)).map_err(|e| ErrorNucleo::Argumento {
             detalle: format!("no se abre en el visor: {e}"),
         })?;
         Ok(Arc::new(DocumentoReflujo {

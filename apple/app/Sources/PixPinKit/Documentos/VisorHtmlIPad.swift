@@ -57,6 +57,9 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link]
         // El guion de marcar, en cada pagina antes que los suyos.
+        config.userContentController.addUserScript(WKUserScript(source: Self.guionPaginaSinEstilo,
+                                                                injectionTime: .atDocumentEnd,
+                                                                forMainFrameOnly: true))
         config.userContentController.addUserScript(WKUserScript(source: guionDeMarcarPaginas(),
                                                                 injectionTime: .atDocumentStart,
                                                                 forMainFrameOnly: true))
@@ -66,8 +69,8 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         web.isFindInteractionEnabled = true
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
-        web.backgroundColor = .systemBackground
         super.init()
+        ponerTono(noche: ModoNoche.compartido.activo)
         mensajero.controlador = self
         capa.controlador = self
         web.scrollView.addGestureRecognizer(gesto)
@@ -97,11 +100,34 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     /// El modo noche: un filtro sobre la pagina entera (las imagenes vuelven
     /// a su color con el mismo filtro otra vez; la tinta tambien).
+    /// **Una pagina que no trae ningun estilo** se lee como un Word: su
+    /// letra, sus margenes y al ancho de la pantalla. La que trae el suyo
+    /// (o su `viewport`) no se toca.
+    static let guionPaginaSinEstilo = """
+      (function(){
+      if(document.querySelector('style:not([id^="pixpin"]),link[rel~="stylesheet"],meta[name="viewport"],frameset,[style],[bgcolor],table[width]'))return;
+      var d=document.head||document.documentElement;
+      var m=document.createElement('meta');m.name='viewport';m.content='width=device-width,initial-scale=1';d.appendChild(m);
+      var s=document.createElement('style');s.id='pixpin-lectura';
+      s.textContent='html{-webkit-text-size-adjust:100%}body{font:17px/1.55 "Noto Serif",ui-serif,Georgia,serif;color:#1e1e22;max-width:46em;margin:0 auto;padding:28px 24px 48px;overflow-wrap:break-word}img,video,svg{max-width:100%;height:auto}h1,h2,h3{line-height:1.25}pre{white-space:pre-wrap}';
+      d.appendChild(s);})();
+      """
+
+    /// Detras de la pagina (tambien al estirarla), el papel de todos.
+    private func ponerTono(noche: Bool) {
+        let c = noche ? TonoDelVisor.oscuro : UIColor.white
+        web.backgroundColor = c
+        web.scrollView.backgroundColor = c
+        web.underPageBackgroundColor = c
+    }
+
     func ponerNoche(_ si: Bool) {
+        ponerTono(noche: si)
         let js = si
             ? """
               (function(){var s=document.getElementById('pixpin-noche');if(!s){s=document.createElement('style');s.id='pixpin-noche';document.documentElement.appendChild(s);}
-              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcos,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';})();
+              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#dfdfdf}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcos,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';
+              if(document.body&&getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)')s.textContent+='body{background:transparent!important}';})();
               """
             : "(function(){var s=document.getElementById('pixpin-noche');if(s){s.remove();}})();"
         web.evaluateJavaScript(js, completionHandler: nil)
@@ -782,29 +808,21 @@ struct VisorHtmlIPad: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(uiColor: noche.activo ? .black : .systemBackground).ignoresSafeArea()
+            Color(uiColor: noche.activo ? TonoDelVisor.oscuro : .white).ignoresSafeArea()
             WebHtmlIPad(controlador: c, noche: noche.activo)
                 .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                 .ignoresSafeArea(edges: .bottom)
                 .padding(.top, AltoPastillaLector.bajo(clase))
-            // **Como Android, en una pagina web solo el nombre**: sus botones son
-            // los de la propia pagina. Lo del iPhone (buscar, volver a cargar,
-            // exportar), en «⋯»; en el iPad, buscar y exportar a la vista.
             BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
-                if clase != .compact {
-                    Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
-                        .help("Buscar (⌘F)")
-                    Menu { exportar } label: { IconoDeBarra("square.and.arrow.up") }
-                        .help("Exportar")
-                }
+                Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
+                    .help("Buscar (⌘F)")
+                    .accessibilityLabel("Buscar")
+                Menu { exportar } label: { IconoDeBarra("square.and.arrow.up") }
+                    .help("Exportar")
+                    .accessibilityLabel("Compartir")
             } mas: {
-                if clase == .compact {
-                    Button { c.buscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
-                    exportar
-                    Divider()
-                }
                 Button { c.web.reload() } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
             }
             .background {

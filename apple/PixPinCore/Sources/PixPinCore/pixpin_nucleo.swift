@@ -11500,6 +11500,20 @@ public static func abrir(ruta: String)throws  -> Modelo3dApple  {
 })
 }
     
+    /**
+     * **Un modelo de mallas ya leido** ([`PiezaDeMalla`]): se ve, se corta,
+     * se mide y se anota como un IFC.
+     */
+public static func deMalla(piezas: [PiezaDeMalla], yArriba: Bool) -> Modelo3dApple  {
+    return try!  FfiConverterTypeModelo3dApple_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_constructor_modelo3dapple_de_malla(
+        FfiConverterSequenceTypePiezaDeMalla.lower(piezas),
+        FfiConverterBool.lower(yArriba),uniffiCallStatus
+    )
+})
+}
+    
 
     
     /**
@@ -58518,6 +58532,104 @@ public func FfiConverterTypePideLaPagina_lower(_ value: PideLaPagina) -> RustBuf
 
 
 /**
+ * **Una pieza de un modelo de mallas** (OBJ, STL, PLY, USDZ) leida fuera
+ * del nucleo (Model I/O en el iPad): los numeros, en little-endian.
+ */
+public struct PiezaDeMalla: Equatable, Hashable {
+    public var nombre: String
+    /**
+     * Tres `f32` por vertice, en las coordenadas del fichero.
+     */
+    public var posiciones: Data
+    /**
+     * Tres `f32` por vertice; vacio si no trae (caras planas).
+     */
+    public var normales: Data
+    /**
+     * `u32`, de tres en tres.
+     */
+    public var indices: Data
+    public var color: Color3d
+    /**
+     * Un color RGBA por vertice (de su textura); vacio, el de la pieza.
+     */
+    public var colores: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, 
+        /**
+         * Tres `f32` por vertice, en las coordenadas del fichero.
+         */posiciones: Data, 
+        /**
+         * Tres `f32` por vertice; vacio si no trae (caras planas).
+         */normales: Data, 
+        /**
+         * `u32`, de tres en tres.
+         */indices: Data, color: Color3d, 
+        /**
+         * Un color RGBA por vertice (de su textura); vacio, el de la pieza.
+         */colores: Data) {
+        self.nombre = nombre
+        self.posiciones = posiciones
+        self.normales = normales
+        self.indices = indices
+        self.color = color
+        self.colores = colores
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PiezaDeMalla: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePiezaDeMalla: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PiezaDeMalla {
+        return
+            try PiezaDeMalla(
+                nombre: FfiConverterString.read(from: &buf), 
+                posiciones: FfiConverterData.read(from: &buf), 
+                normales: FfiConverterData.read(from: &buf), 
+                indices: FfiConverterData.read(from: &buf), 
+                color: FfiConverterTypeColor3d.read(from: &buf), 
+                colores: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PiezaDeMalla, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterData.write(value.posiciones, into: &buf)
+        FfiConverterData.write(value.normales, into: &buf)
+        FfiConverterData.write(value.indices, into: &buf)
+        FfiConverterTypeColor3d.write(value.color, into: &buf)
+        FfiConverterData.write(value.colores, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePiezaDeMalla_lift(_ buf: RustBuffer) throws -> PiezaDeMalla {
+    return try FfiConverterTypePiezaDeMalla.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePiezaDeMalla_lower(_ value: PiezaDeMalla) -> RustBuffer {
+    return FfiConverterTypePiezaDeMalla.lower(value)
+}
+
+
+/**
  * **Una tesela para pintar**: el archivo de su imagen (la suya o, mientras
  * llega, la de un nivel mas grueso) y sus afines.
  */
@@ -86829,6 +86941,31 @@ fileprivate struct FfiConverterSequenceTypePestanaFicha: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePiezaDeMalla: FfiConverterRustBuffer {
+    typealias SwiftType = [PiezaDeMalla]
+
+    public static func write(_ value: [PiezaDeMalla], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePiezaDeMalla.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PiezaDeMalla] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PiezaDeMalla]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePiezaDeMalla.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePiezaDeSatelite: FfiConverterRustBuffer {
     typealias SwiftType = [PiezaDeSatelite]
 
@@ -98825,6 +98962,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_modelo3dapple_abrir() != 7304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_constructor_modelo3dapple_de_malla() != 58808) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_ritmodelvideo_nuevo() != 40571) {

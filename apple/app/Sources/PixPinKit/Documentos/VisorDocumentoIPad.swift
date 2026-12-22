@@ -12,8 +12,9 @@
 //   Excel u OpenDocument suelto, la misma hoja (`LibroSueltoIPad`, con
 //   `Nucleo.abrirLibro`): se edita, pero el archivo no cambia (lo editado
 //   sale como una copia en Excel).
-// - HTML: `VisorHtmlIPad`. Markdown y texto: el editor de las notas, que
-//   escribe en su fichero (`VisorMarkdownIPad`).
+// - HTML: `VisorHtmlIPad`. Markdown y texto: la misma lectura seguida que
+//   un Word y, con «Escribir», el editor de las notas, que escribe en su
+//   fichero (`MarkdownSueltoIPad`).
 // - Lo demas (`.doc`, `.ppt`, `.xls`, RTF...): Vista Rapida (`VistaRapida`
 //   de `Raiz/`).
 //
@@ -150,13 +151,14 @@ struct TextoSueltoIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo
+    var alLeer: (() -> Void)?
     @State private var texto: String?
     @State private var fallo = false
 
     var body: some View {
         Group {
             if let texto {
-                VisorMarkdownIPad(url: url, titulo: titulo, texto: texto, nucleo: nucleo)
+                VisorMarkdownIPad(url: url, titulo: titulo, texto: texto, nucleo: nucleo, alLeer: alLeer)
             } else if fallo {
                 VistaRapida(url: url)
             } else {

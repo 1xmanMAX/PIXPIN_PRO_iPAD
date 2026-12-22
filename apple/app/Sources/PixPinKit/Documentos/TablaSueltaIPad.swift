@@ -81,13 +81,11 @@ struct TablaSueltaIPad: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // La pastilla del Excel de Android: luna/sol y exportar (el
-            // original, que abre tambien con otra app).
+            // Exportar el original, que abre tambien con otra app.
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
                            archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
-            }, nocheEnMas: false) {
-                BotonNocheLector()
+            }) {
                 ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
                     .help("Compartir")
                     .accessibilityLabel("Compartir")
@@ -184,6 +182,7 @@ struct TablaSueltaIPad: View {
                 }
             }
         }
+        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
         .modifier(NocheDelVisor(activo: noche.activo))
     }
 }
