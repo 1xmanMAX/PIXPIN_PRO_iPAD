@@ -60,6 +60,10 @@ struct CuerpoSincro: View {
     @State private var verQR = false
     @State private var creando = false
     @State private var copiado = false
+    /// «Última vuelta: 1,2 s» y lo danado en este aparato (Windows 9ad8fa7f y
+    /// f93a86fb, Mac b6cfc9eb), releidos al abrir y al acabar cada vuelta.
+    @State private var vuelta: UltimaVueltaMac?
+    @State private var danados: [String] = []
     /// Lo abierto dentro de Aparatos (Envío, Chats compartidos).
     @State private var camino: [DestinoSincro] = []
     /// Un chat recien nacido compartido: se abre «Chats compartidos», que
@@ -118,6 +122,16 @@ struct CuerpoSincro: View {
             if permiso.estado != .sinExplicar { permiso.mirar() }
         }
         .task { if !ajustes.cargado { await ajustes.cargar() } }
+        .task(id: sincro.ocupado) {
+            guard !sincro.ocupado else { return }
+            let nucleo = sincro.nucleo
+            let locale = Lengua.catalogo.etiqueta()
+            let (v, d) = await Task.detached(priority: .utility) {
+                (nucleo.ultimaVuelta(locale: locale), nucleo.danadosAlSincronizar(locale: locale))
+            }.value
+            vuelta = v
+            danados = d
+        }
         // «¿Qué sincronizar?» antes de una vuelta con un aparato.
         .sheet(item: $sincro.pregunta) { p in VistaElegirSincro(p) }
         .sheet(isPresented: $verCopias) { [sincro] in
@@ -255,6 +269,17 @@ struct CuerpoSincro: View {
             }
             if let e = sincro.error {
                 Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
+            if let v = vuelta {
+                DisclosureGroup {
+                    ForEach(v.detalle, id: \.self) { l in
+                        Text(verbatim: l).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                } label: { Text(verbatim: v.resumen).font(.callout).foregroundStyle(.secondary) }
+            }
+            ForEach(danados, id: \.self) { d in
+                Label(d, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Paleta.v2.naranja)
                     .textSelection(.enabled)
             }
         } header: {

@@ -9,6 +9,7 @@
 // Windows: `BarraVisorIPad(tipo:titulo:) { botones propios }`.
 
 import AVKit
+import Metal
 import PixPinCore
 import QuickLook
 import SwiftUI
@@ -26,7 +27,30 @@ public final class ModoNoche: ObservableObject {
     }
 }
 
-/// **La barra de los visores.** Dos aspectos:
+/// **El tono de detras de lo que se ve**, el mismo en todos los visores: el
+/// blanco del papel (o el gris claro de la mesa, alrededor de las hojas de
+/// un PDF y detras de un modelo 3D, que en blanco no se distinguiria) y, de
+/// noche, el papel oscuro de los lectores.
+enum TonoDelVisor {
+    static let oscuro = UIColor(cgColor: TonoHojas.papelOscuro.cg)
+    static let papel = UIColor { $0.userInterfaceStyle == .dark ? oscuro : .white }
+    static let mesaClara = UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1)
+    /// De noche, un punto mas oscura que las hojas, que si no se juntan.
+    static let mesaOscura = UIColor(red: 0.09, green: 0.09, blue: 0.1, alpha: 1)
+
+    static func fondo(noche: Bool) -> Color { Color(uiColor: noche ? oscuro : papel) }
+
+    /// Para borrar el lienzo de Metal (el plano y el 3D).
+    static func metal(_ c: UIColor) -> MTLClearColor {
+        var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return MTLClearColor(red: Double(r), green: Double(g), blue: Double(b), alpha: 1)
+    }
+}
+
+/// **La barra de los visores**, igual en todos: los botones propios (dos o
+/// tres en el iPhone), **compartir siempre el ultimo** y, en «⋯», lo demas
+/// con el modo noche. Dos aspectos:
 ///
 /// - **En el iPhone, una sola fila en todos los visores**: cerrar y una
 ///   pastilla de cristal con el icono del formato (o el de su clase, si no
@@ -50,8 +74,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     var alCerrar: (() -> Void)?
     /// Tocar el nombre lo cambia (como en Android); nil, no se toca.
     var alRenombrar: (() -> Void)?
-    /// El modo noche en «⋯» (los lectores que lo llevan como boton, luna y
-    /// sol, lo quitan de ahi).
+    /// El modo noche en «⋯» (el lienzo lleva ahi el tono de su papel).
     var nocheEnMas = true
     let botones: Botones
     /// Lo de vez en cuando del visor, arriba en «⋯».
@@ -92,8 +115,8 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             }
         }
         .font(.body)
-        // En los lectores, la barra va del tono de sus hojas.
-        .modifier(NocheDelVisor(activo: noche.activo && archivo != nil))
+        // La barra va del tono de lo que se ve.
+        .modifier(NocheDelVisor(activo: noche.activo && nocheEnMas && (archivo ?? formato) != nil))
     }
 
     private var hayBotones: Bool { Botones.self != EmptyView.self }
@@ -106,10 +129,11 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             nombre
             Spacer(minLength: 8)
             if hayBotones {
-                // Los de los lectores ya traen su marco (`IconoDeBarra`, 38).
-                HStack(spacing: archivo == nil ? 14 : 2) { botones }
-                    .buttonStyle(.borderless)
-                    .padding(.horizontal, archivo == nil ? 14 : 4)
+                HStack(spacing: 2) { botones }
+                    .menuStyle(.button)
+                    .buttonStyle(EstiloDeBarra())
+                    .foregroundStyle(Color.primary)
+                    .padding(.horizontal, 4)
                     .frame(height: 44)
                     .cristal()
             }
@@ -216,7 +240,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         Menu { contenidoMas } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
                 .cristal(Circle(), interactivo: true)
@@ -251,6 +275,28 @@ public extension BarraVisorIPad where Botones == EmptyView, Mas == EmptyView {
 enum AltoPastillaLector {
     static func bajo(_ clase: UserInterfaceSizeClass?) -> CGFloat {
         clase == .compact ? 52 : 58
+    }
+}
+
+/// Los botones de la barra del iPad: todos del mismo tamano y del mismo
+/// color, los traiga su `IconoDeBarra` o un icono suelto.
+struct EstiloDeBarra: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Pieza(etiqueta: configuration.label, pulsado: configuration.isPressed)
+    }
+
+    private struct Pieza<E: View>: View {
+        let etiqueta: E
+        let pulsado: Bool
+        @Environment(\.isEnabled) private var vale
+
+        var body: some View {
+            etiqueta
+                .font(.system(size: 17, weight: .medium))
+                .frame(minWidth: 38, minHeight: 38)
+                .contentShape(Rectangle())
+                .opacity(!vale ? 0.35 : pulsado ? 0.5 : 1)
+        }
     }
 }
 
@@ -298,22 +344,6 @@ struct RotuloDeMenu: View {
 
     var body: some View {
         if entero { Label(texto, systemImage: simbolo) } else { Image(systemName: simbolo).accessibilityLabel(texto) }
-    }
-}
-
-/// **Luna y sol** (el de Android en el PDF, el Office y el Excel): el modo
-/// noche de todos los visores, como boton de la pastilla.
-struct BotonNocheLector: View {
-    @ObservedObject private var noche = ModoNoche.compartido
-
-    var body: some View {
-        // El boton redondo que dice el modo puesto, con el giro del icono
-        // (Windows bbc1a9bd); el circulo es de 36 (el del movil), aqui a 30.
-        BotonDiaNoche(noche: noche.activo, ayuda: noche.activo ? "Claro" : "Oscuro") {
-            noche.activo.toggle()
-        }
-        .scaleEffect(30.0 / 36.0)
-        .frame(width: 30, height: 30)
     }
 }
 
@@ -483,6 +513,8 @@ public struct VisorMedio: View {
     @State private var reproductor: AVPlayer?
     @Environment(\.horizontalSizeClass) private var clase
 
+    private var esAudio: Bool { FormatoDeArchivo.familia(de: url.lastPathComponent) == FormatoDeArchivo.audio }
+
     public init(url: URL, titulo: String) {
         self.url = url
         self.titulo = titulo
@@ -490,23 +522,25 @@ public struct VisorMedio: View {
 
     public var body: some View {
         ZStack(alignment: .top) {
-            Color.black.ignoresSafeArea()
+            Color(uiColor: TonoDelVisor.oscuro).ignoresSafeArea()
             if let reproductor {
                 // En el iPhone, bajo la pastilla: si no, tapa los mandos de
                 // arriba del reproductor (cerrar, PiP, volumen).
-                ReproductorConPiP(reproductor: reproductor)
+                ReproductorConPiP(reproductor: reproductor, audio: esAudio ? url.lastPathComponent : nil)
                     .ignoresSafeArea(edges: clase == .compact ? .bottom : .all)
                     .padding(.top, clase == .compact ? AltoPastillaLector.bajo(clase) : 0)
             }
             // Como Android: el nombre y compartir.
-            BarraVisorIPad(tipo: "Vídeo", icono: "play.rectangle", titulo: titulo,
+            BarraVisorIPad(tipo: esAudio ? "Audio" : "Vídeo", icono: esAudio ? "waveform" : "play.rectangle", titulo: titulo,
                            archivo: url.lastPathComponent,
-                           alFijar: { _ = GestorPinesIPad.compartido.pinear(url: url) }) {
+                           alFijar: { _ = GestorPinesIPad.compartido.pinear(url: url) }, nocheEnMas: false) {
                 ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
                     .help("Compartir")
                     .accessibilityLabel("Compartir")
             }
         }
+        // Siempre en oscuro: el reloj y la barra, en claro encima.
+        .environment(\.colorScheme, .dark)
         .onAppear {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             let r = AVPlayer(url: url)
@@ -517,15 +551,41 @@ public struct VisorMedio: View {
     }
 }
 
+/// Lo que se ve mientras suena un audio: su icono de formato, en grande.
+private struct CaratulaDeAudio: View {
+    let archivo: String
+
+    var body: some View {
+        IconoDeFormato(archivo: archivo, lado: 120)
+            // Por encima del centro, que ahi van los mandos.
+            .offset(y: -130)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// `AVPlayerViewController` con Picture in Picture encendido.
 struct ReproductorConPiP: UIViewControllerRepresentable {
     let reproductor: AVPlayer
+    /// El nombre del audio: su icono, en vez del logo de QuickTime.
+    var audio: String?
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let c = AVPlayerViewController()
         c.player = reproductor
         c.allowsPictureInPicturePlayback = true
         c.canStartPictureInPictureAutomaticallyFromInline = true
+        c.view.backgroundColor = TonoDelVisor.oscuro
+        if let audio, let encima = c.contentOverlayView {
+            let caratula = UIHostingController(rootView: CaratulaDeAudio(archivo: audio))
+            c.addChild(caratula)
+            let v: UIView = caratula.view
+            v.backgroundColor = TonoDelVisor.oscuro
+            v.isUserInteractionEnabled = false
+            v.frame = encima.bounds
+            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            encima.addSubview(v)
+            caratula.didMove(toParent: c)
+        }
         return c
     }
 
@@ -539,16 +599,22 @@ struct ReproductorConPiP: UIViewControllerRepresentable {
 /// Lo que no tiene visor propio, con Vista Rapida (`QLPreviewController`).
 public struct VistaRapida: View {
     let url: URL
+    @ObservedObject private var noche = ModoNoche.compartido
     @Environment(\.horizontalSizeClass) private var clase
 
     public init(url: URL) { self.url = url }
 
     public var body: some View {
         ZStack(alignment: .top) {
+            TonoDelVisor.fondo(noche: noche.activo).ignoresSafeArea()
             VistaRapidaUIKit(url: url).ignoresSafeArea(edges: .bottom)
                 .padding(.top, AltoPastillaLector.bajo(clase))
-            BarraVisorIPad(tipo: "Vista rápida", icono: "eye", titulo: url.deletingPathExtension().lastPathComponent,
-                           archivo: url.lastPathComponent)
+            BarraVisorIPad(tipo: "Vista rápida", icono: "eye", titulo: url.lastPathComponent,
+                           archivo: url.lastPathComponent) {
+                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
+                    .help("Compartir")
+                    .accessibilityLabel("Compartir")
+            }
         }
     }
 }

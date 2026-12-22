@@ -211,6 +211,70 @@ pub fn guardar_adjunto(
     Ok(format!("archivos/{intento}"))
 }
 
+/// [guardar_adjunto] **copiando** el fichero `origen` por trozos, sin
+/// tenerlo entero en memoria: el video de un movil pasa de un giga. Se copia
+/// con un nombre solo suyo y el de verdad se elige y se reserva cuando esta
+/// entera: entre tanto pudo guardarse otro con ese nombre. A medias no queda
+/// nada (y si la app se cierra copiando, lo recoge `limpiar_restos`). Tarda lo que tarde el disco: no es para el hilo de una
+/// ventana. Devuelve la ruta y los bytes.
+pub fn copiar_adjunto(
+    raiz: &Path,
+    id: &str,
+    nombre: &str,
+    origen: &Path,
+) -> std::io::Result<(String, i64)> {
+    use std::io::{Read, Write};
+    let carpeta = carpeta(raiz, id).join("archivos");
+    std::fs::create_dir_all(&carpeta)?;
+    let mut de = std::fs::File::open(origen)?;
+    let largo = de.metadata()?.len();
+    let tmp = carpeta.join(format!(
+        "{}{}",
+        crate::codigos::nuevo(),
+        pindesk_sincro::disco::PARCIAL
+    ));
+    let copia = || -> std::io::Result<(String, u64)> {
+        let mut a = std::fs::File::create(&tmp)?;
+        let mut trozo = vec![0u8; 1 << 20];
+        let mut van = 0;
+        loop {
+            let n = de.read(&mut trozo)?;
+            if n == 0 {
+                break;
+            }
+            a.write_all(&trozo[..n])?;
+            van += n as u64;
+        }
+        a.sync_all()?;
+        drop(a);
+        if van != largo {
+            return Err(std::io::Error::other("el fichero cambio al copiarlo"));
+        }
+        let intento = loop {
+            let intento = nombre_libre_en(&carpeta, nombre)?;
+            match std::fs::File::create_new(carpeta.join(&intento)) {
+                Ok(_) => break intento,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        };
+        let destino = carpeta.join(&intento);
+        if let Err(e) = std::fs::rename(&tmp, &destino) {
+            // El hueco reservado, vacio.
+            let _ = std::fs::remove_file(&destino);
+            return Err(e);
+        }
+        Ok((intento, van))
+    };
+    match { copia }() {
+        Ok((intento, van)) => Ok((format!("archivos/{intento}"), van as i64)),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
 /// [guardar_adjunto] **moviendo** `origen` en vez de escribir bytes ya
 /// leidos: un clip de video de cien megas no tiene por que pasar por
 /// memoria. Si no se puede renombrar (otro disco), se copia y se borra el
@@ -282,6 +346,71 @@ impl Indice {
         Indice::leer_si_esta(raiz).unwrap_or_default()
     }
 
+    /// **Lee la lista, la cambia y la guarda, de uno en uno en todo el
+    /// proceso.** Es el unico camino para cambiarla: con leer por un lado y
+    /// guardar por otro, lo que otro hilo escribio entre medias (un chat
+    /// nuevo, un nombre, lo que llega del movil) se pierde.
+    ///
+    /// `f` recibe la lista **de ahora mismo** y tiene que ser corta: nada de
+    /// copiar archivos dentro. No puede llamar a otro `cambiar` (falla, no se
+    /// queda esperando) ni coger el cerrojo del cuaderno, que va siempre por
+    /// fuera de este. Si `f` falla o no cambia nada, no se escribe.
+    pub fn cambiar<R>(
+        raiz: &Path,
+        f: impl FnOnce(&mut Indice) -> std::io::Result<R>,
+    ) -> std::io::Result<R> {
+        static UNO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        thread_local! {
+            static DENTRO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        struct Fuera;
+        impl Drop for Fuera {
+            fn drop(&mut self) {
+                DENTRO.with(|d| d.set(false));
+            }
+        }
+        if DENTRO.with(|d| d.replace(true)) {
+            return Err(std::io::Error::other(
+                "la lista de chats ya se esta cambiando en este hilo",
+            ));
+        }
+        let _fuera = Fuera;
+        let _uno = UNO.lock().unwrap_or_else(|e| e.into_inner());
+        let mut indice = Indice::leer_si_esta(raiz)?;
+        let antes = indice.clone();
+        let r = f(&mut indice)?;
+        if indice != antes {
+            indice.guardar(raiz)?;
+        }
+        Ok(r)
+    }
+
+    /// [`Self::cambiar`] para poner una ficha nueva al final.
+    pub fn anadir(raiz: &Path, ficha: Ficha) -> std::io::Result<()> {
+        Indice::cambiar(raiz, |i| {
+            i.proyectos.push(ficha);
+            Ok(())
+        })
+    }
+
+    /// [`Self::cambiar`] una sola ficha. `None`: ya no esta en la lista.
+    pub fn cambiar_ficha(
+        raiz: &Path,
+        id: &str,
+        f: impl FnOnce(&mut Ficha),
+    ) -> std::io::Result<Option<Ficha>> {
+        Indice::cambiar(raiz, |i| {
+            Ok(i.proyectos.iter_mut().find(|x| x.id == id).map(|x| {
+                f(x);
+                x.clone()
+            }))
+        })
+    }
+
+    /// Escribe esta lista entera **encima de la que haya**. Para montar un
+    /// almacen de cero (pruebas, muestras); quien cambie una lista viva,
+    /// [`Self::cambiar`].
+    ///
     /// Temporal bajado y renombrado (`pindesk_sistema::duradero`): ni un
     /// corte ni un apagon a mitad dejan la lista a medias.
     pub fn guardar(&self, raiz: &Path) -> std::io::Result<()> {
@@ -478,12 +607,7 @@ pub fn importar_paquete(
         }
     }
 
-    // `leer_si_esta` y no `leer`: aqui se REESCRIBE la lista entera, y una
-    // lista vacia por no haberla podido leer se llevaria por delante todos
-    // los proyectos que ya habia.
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    indice.proyectos.push(ficha.clone());
-    indice.guardar(raiz)?;
+    Indice::anadir(raiz, ficha.clone())?;
     Ok(ficha)
 }
 
@@ -655,6 +779,24 @@ fn renovar_cuaderno(
     salida
 }
 
+/// **El `proyecto.json` de una carpeta**. `None` solo si no esta (un proyecto
+/// nacido aqui no lo tiene hasta que se une algo). Si esta y no se deja leer
+/// o no se entiende, **falla**: quien lo tomara por uno nuevo y guardara,
+/// borraria todas las hojas que tenia.
+pub fn leer_proyecto(carpeta: &Path) -> std::io::Result<Option<crate::Proyecto>> {
+    let bytes = match std::fs::read(carpeta.join("proyecto.json")) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    serde_json::from_slice(&bytes).map(Some).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("proyecto.json danado: {e}"),
+        )
+    })
+}
+
 /// **Actualizar el que tengo**: lo que llega, escrito sobre el proyecto `id`.
 ///
 /// Es la otra mitad de la pregunta del movil (`Recepcion.guardarProyecto`
@@ -677,6 +819,12 @@ pub fn actualizar_paquete(
 ) -> std::io::Result<Ficha> {
     let p = &paquete.proyecto;
     let destino = carpeta(raiz, id);
+    // Con su `proyecto.json` danado y sin saber que chat es, escribir otro
+    // encima lo partiria en dos.
+    let suyo = crate::vista::leer_chat_de_ficha(raiz, id)?;
+    // Y danado aunque se sepa: antes de escribir nada, que las hojas que
+    // tiene no estan en ningun otro sitio.
+    let antes = leer_proyecto(&destino)?;
     std::fs::create_dir_all(&destino)?;
     for nombre in paquete.nombres() {
         let Some(bytes) = paquete.entrada(nombre) else {
@@ -713,9 +861,10 @@ pub fn actualizar_paquete(
     // el que este proyecto se sincroniza (`vista::chat_de_ficha` lo saca de
     // aqui). Cambiarlo partiria en dos la conversacion.
     let mut puesto = p.clone();
-    if let Ok(texto) = std::fs::read_to_string(destino.join("proyecto.json"))
-        && let Ok(antes) = serde_json::from_str::<crate::Proyecto>(&texto)
-    {
+    if let Some(antes) = antes {
+        if let Some(c) = suyo {
+            puesto.id = c;
+        }
         if !antes.id.is_empty() {
             puesto.id = antes.id.clone();
         }
@@ -728,32 +877,24 @@ pub fn actualizar_paquete(
         }
         puesto.archivado = antes.archivado;
     }
-    std::fs::write(
-        destino.join("proyecto.json"),
-        serde_json::to_vec_pretty(&puesto).map_err(std::io::Error::other)?,
+    pindesk_sincro::disco::escribir_atomico(
+        &destino.join("proyecto.json"),
+        &serde_json::to_vec_pretty(&puesto).map_err(std::io::Error::other)?,
     )?;
 
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    let Some(sitio) = indice.proyectos.iter().position(|f| f.id == id) else {
-        return Err(std::io::Error::new(
+    Indice::cambiar_ficha(raiz, id, |f| {
+        if !p.nombre.is_empty() {
+            f.nombre = p.nombre.clone();
+        }
+        f.hojas = puesto.hojas.len() as u32;
+        f.tocado = f.tocado.max(p.tocado);
+    })?
+    .ok_or_else(|| {
+        std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "ese proyecto ya no está en la lista",
-        ));
-    };
-    let antes = indice.proyectos[sitio].clone();
-    let ficha = Ficha {
-        nombre: if p.nombre.is_empty() {
-            antes.nombre.clone()
-        } else {
-            p.nombre.clone()
-        },
-        hojas: puesto.hojas.len() as u32,
-        tocado: p.tocado.max(antes.tocado),
-        ..antes
-    };
-    indice.proyectos[sitio] = ficha.clone();
-    indice.guardar(raiz)?;
-    Ok(ficha)
+        )
+    })
 }
 
 /// El cuaderno de aqui con lo que llega escrito encima, por codigo unico.
@@ -824,14 +965,12 @@ pub fn empaquetar(raiz: &Path, id: &str, cuando: i64) -> std::io::Result<Vec<u8>
         .cloned()
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "ese proyecto no está"))?;
     let dir = carpeta(raiz, id);
-    let mut proyecto: crate::Proyecto = std::fs::read(dir.join("proyecto.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| crate::Proyecto {
-            id: ficha.id.clone(),
-            tocado: ficha.tocado,
-            ..Default::default()
-        });
+    // Danado, no se manda uno sin hojas como si fuera el bueno.
+    let mut proyecto = leer_proyecto(&dir)?.unwrap_or_else(|| crate::Proyecto {
+        id: ficha.id.clone(),
+        tocado: ficha.tocado,
+        ..Default::default()
+    });
     proyecto.nombre = ficha.nombre.clone();
     proyecto.uid = ficha.uid.clone().or(proyecto.uid);
     if ficha.creado > 0 {
@@ -1187,22 +1326,20 @@ impl Ficha {
 /// no estaba. El «Del movil» de las primeras versiones se convierte en el, con
 /// lo que ya tenia dentro.
 pub fn asegurar_guardados(raiz: &Path, cuando: i64, aparato: &str) -> std::io::Result<Ficha> {
-    let mut indice = Indice::leer_si_esta(raiz)?;
+    Indice::cambiar(raiz, |indice| Ok(poner_guardados(indice, cuando, aparato)))
+}
+
+fn poner_guardados(indice: &mut Indice, cuando: i64, aparato: &str) -> Ficha {
     if let Some(f) = indice.proyectos.iter_mut().find(|f| f.es_guardados()) {
         // Se llama SIEMPRE asi (el usuario: «siempre tiene que ser solo
         // Mensajes guardados, que no se pueda cambiar de nombre»). Uno que se
         // renombro antes de esta regla, o que llega renombrado de otro
         // aparato, recupera aqui su nombre.
-        if f.nombre == NOMBRE_GUARDADOS {
-            return Ok(f.clone());
-        }
         f.nombre = NOMBRE_GUARDADOS.to_string();
-        let f = f.clone();
-        indice.guardar(raiz)?;
-        return Ok(f);
+        return f.clone();
     }
     let marca = (MARCA_GUARDADOS.to_string(), serde_json::Value::Bool(true));
-    let ficha = match indice
+    match indice
         .proyectos
         .iter_mut()
         .find(|f| f.nombre == NOMBRE_VIEJO_DE_GUARDADOS)
@@ -1218,9 +1355,7 @@ pub fn asegurar_guardados(raiz: &Path, cuando: i64, aparato: &str) -> std::io::R
             indice.proyectos.push(nueva.clone());
             nueva
         }
-    };
-    indice.guardar(raiz)?;
-    Ok(ficha)
+    }
 }
 
 /// Como se llama el chat del asistente local (`crates/pindesk-ia`).
@@ -1259,17 +1394,15 @@ pub fn quitar_marca_asistente(f: &mut Ficha) {
 /// El chat «Asistente», creandolo si no esta. Nace sin nada dentro: la
 /// tarjeta de bajar el modelo la pinta el chat, no es un mensaje.
 pub fn asegurar_asistente(raiz: &Path, cuando: i64, aparato: &str) -> std::io::Result<Ficha> {
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    if let Some(f) = indice.proyectos.iter().find(|f| f.es_asistente()) {
-        return Ok(f.clone());
-    }
-    let mut nueva = Ficha::nueva(NOMBRE_ASISTENTE, cuando, aparato);
-    nueva
-        .resto
-        .insert(MARCA_ASISTENTE.to_string(), serde_json::Value::Bool(true));
-    indice.proyectos.push(nueva.clone());
-    indice.guardar(raiz)?;
-    Ok(nueva)
+    Indice::cambiar(raiz, |indice| {
+        if let Some(f) = indice.proyectos.iter().find(|f| f.es_asistente()) {
+            return Ok(f.clone());
+        }
+        let mut nueva = Ficha::nueva(NOMBRE_ASISTENTE, cuando, aparato);
+        poner_marca_asistente(&mut nueva);
+        indice.proyectos.push(nueva.clone());
+        Ok(nueva)
+    })
 }
 
 /// Donde van a parar los proyectos borrados.
@@ -1289,6 +1422,12 @@ pub fn papelera(raiz: &Path) -> PathBuf {
 /// Primero la lista y despues las carpetas: si mover una falla -la tiene
 /// abierta otro programa-, el proyecto ya no sale en la lista y su carpeta
 /// sigue entera donde estaba, que es el lado bueno del que caerse.
+///
+/// Lo que enlazan otros se copia antes, **sin ningun cerrojo** (puede tardar
+/// minutos): entre tanto se puede escribir en estos chats y en cualquier otro.
+/// Por eso la lista se vuelve a leer al quitarlos, y despues se repasa lo que
+/// se enlazo mientras se copiaba; si eso no se puede dejar a salvo, todo
+/// vuelve a su sitio.
 pub fn borrar_proyectos(
     raiz: &Path,
     ids: &[String],
@@ -1300,48 +1439,77 @@ pub fn borrar_proyectos(
         .iter()
         .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
         .collect();
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    let antes = indice.proyectos.len();
     // Los chats que se van, antes de que dejen de estar en el indice: cada
     // uno deja su lapida (`LapidaDeChat`). Sin ella, la siguiente vuelta de
     // sincronizar lo traeria entero otra vez del otro aparato.
     // Y la ficha entera de cada uno: con ella la papelera lo devuelve con su
     // nombre, sus codigos y su chat (`recuperar`), no como uno a medias.
-    let se_van: Vec<(Ficha, Option<String>)> = indice
+    let se_van: Vec<(Ficha, Option<String>)> = Indice::leer_si_esta(raiz)?
         .proyectos
         .iter()
         .filter(|f| !f.es_guardados() && validos.contains(&&f.id))
-        .map(|f| (f.clone(), crate::vista::chat_de_ficha(raiz, &f.id)))
-        .collect();
+        .map(|f| Ok((f.clone(), crate::vista::leer_chat_de_ficha(raiz, &f.id)?)))
+        .collect::<std::io::Result<_>>()?;
     let chats: Vec<String> = se_van.iter().filter_map(|(_, c)| c.clone()).collect();
+    let d = crate::vista::DiscoPc::nuevo(raiz);
+    // (Mesa v3) Lo que otro chat sigue usando no se va con la carpeta.
+    crate::vista::dejar_todo_lo_que_usan_otros(&d, &chats)?;
     // Cada lapida con su testigo y quien borro (Android 0.245): la huella de
     // como era el proyecto, calculada antes de tocar nada. Con ella el otro
     // aparato lo borra solo si alli sigue igual, sin mirar horas.
-    let lapidas: Vec<pindesk_sincro::mensajes::LapidaDeChat> = {
-        let d = crate::vista::DiscoPc::nuevo(raiz);
-        chats
-            .iter()
-            .map(|c| pindesk_sincro::borrados::lapida_al_borrar(&d, c, cuando, "", None))
-            .collect()
-    };
-    // «Mensajes guardados» no se borra: es donde cae lo que llega, y sin el
-    // lo siguiente que llegara no tendria adonde ir.
-    indice
-        .proyectos
-        .retain(|f| f.es_guardados() || !validos.contains(&&f.id));
-    for l in &lapidas {
-        pindesk_sincro::disco::anotar_lapida_entera_en(&raiz.join("sincro"), l)?;
-    }
-    let validos: Vec<&String> = validos
-        .into_iter()
-        .filter(|id| indice.buscar(id).is_none())
+    let lapidas: Vec<pindesk_sincro::mensajes::LapidaDeChat> = chats
+        .iter()
+        .map(|c| pindesk_sincro::borrados::lapida_al_borrar(&d, c, cuando, "", None))
         .collect();
-    let quitados = antes - indice.proyectos.len();
-    if quitados > 0 {
-        indice.guardar(raiz)?;
-    }
+    // (Mesa v3) Los enlaces que habia en las bases que se van, para despues.
+    let enlaces = {
+        let mut v = Vec::new();
+        for c in chats
+            .iter()
+            .filter(|c| pindesk_sincro::enlazados::es_chat_de_base(c))
+        {
+            v.extend(pindesk_sincro::disco::Disco::mensajes(&d, c)?);
+        }
+        pindesk_sincro::enlazados::cambiados(&[], &[], &v)
+    };
+    // La papelera antes que nada: sin ella no hay a donde llevarlos.
     let destino = papelera(raiz);
+    std::fs::create_dir_all(&destino)?;
+    for l in &lapidas {
+        if let Err(e) = pindesk_sincro::disco::anotar_lapida_entera_en(&raiz.join("sincro"), l) {
+            // Ni la que fallo (pudo quedar a medias) ni las de antes: todos
+            // siguen vivos.
+            levantar_lapidas(raiz, &chats);
+            return Err(e);
+        }
+    }
+    // La lista de ahora, no la de antes de copiar: lo creado, renombrado o
+    // recibido entre tanto sigue en ella. «Mensajes guardados» no se borra: es
+    // donde cae lo que llega, y sin el lo siguiente que llegara no tendria
+    // adonde ir.
+    let quitadas = Indice::cambiar(raiz, |indice| {
+        let (idas, quedan): (Vec<Ficha>, Vec<Ficha>) = std::mem::take(&mut indice.proyectos)
+            .into_iter()
+            .partition(|f| !f.es_guardados() && validos.contains(&&f.id));
+        indice.proyectos = quedan;
+        let validos: Vec<&String> = validos
+            .into_iter()
+            .filter(|id| indice.buscar(id).is_none())
+            .collect();
+        Ok((idas, validos))
+    });
+    let (idas, validos) = match quitadas {
+        Ok(q) => q,
+        Err(e) => {
+            // Siguen en la lista: sin lapida que diga lo contrario.
+            levantar_lapidas(raiz, &chats);
+            return Err(e);
+        }
+    };
+    let quitados = idas.len();
     let mut sin_mover = Vec::new();
+    // Donde acaba cada carpeta de un chat, y de donde salio si se movio.
+    let mut acaban: Vec<(String, PathBuf, Option<PathBuf>)> = Vec::new();
     for id in validos {
         let origen = carpeta(raiz, id);
         // Un proyecto guardado en otra carpeta es una union: a la papelera va
@@ -1351,9 +1519,21 @@ pub fn borrar_proyectos(
         if !origen.is_dir() && !pindesk_sistema::union::es_union(&origen) {
             continue;
         }
-        std::fs::create_dir_all(&destino)?;
         let nombre = format!("{id}-{cuando}");
-        if std::fs::rename(&origen, destino.join(&nombre)).is_err() {
+        let ficha = idas.iter().find(|f| &f.id == id);
+        let chat = se_van
+            .iter()
+            .find(|(f, _)| &f.id == id)
+            .and_then(|(_, c)| c.clone());
+        let alli = destino.join(&nombre);
+        let movida = std::fs::rename(&origen, &alli).is_ok();
+        if let Some(c) = &chat {
+            acaban.push(match movida {
+                true => (c.clone(), alli, Some(origen.clone())),
+                false => (c.clone(), origen.clone(), None),
+            });
+        }
+        if !movida {
             sin_mover.push(origen);
             continue;
         }
@@ -1361,10 +1541,10 @@ pub fn borrar_proyectos(
         // colaria en el proyecto al recuperarlo. Si no se puede escribir, la
         // papelera rehace la ficha con `proyecto.json`: se pierde el orden de
         // la lista, no el proyecto, y por eso no se corta el borrado.
-        if let Some((f, chat)) = se_van.iter().find(|(f, _)| &f.id == id) {
+        if let Some(f) = ficha {
             let etiqueta = Etiqueta {
                 ficha: f.clone(),
-                chat: chat.clone(),
+                chat,
                 borrado: cuando,
             };
             if let Ok(t) = serde_json::to_vec_pretty(&etiqueta) {
@@ -1372,7 +1552,71 @@ pub fn borrar_proyectos(
             }
         }
     }
+    // Lo que se enlazo entre la ultima copia y ahora, desde donde este.
+    let vienen: Vec<(String, PathBuf)> = acaban
+        .iter()
+        .map(|(c, p, _)| (c.clone(), p.clone()))
+        .collect();
+    let d = crate::vista::DiscoPc::nuevo(raiz);
+    if let Err(e) = crate::vista::dejar_lo_de(&d, &vienen) {
+        deshacer_el_borrado(raiz, &idas, &se_van, &acaban);
+        return Err(e);
+    }
+    if !enlaces.is_empty() {
+        pindesk_sincro::enlazados::tras_escribir(&d, &enlaces, true, cuando);
+    }
     Ok((quitados, sin_mover))
+}
+
+/// Un borrado que no pudo dejar a salvo lo que enlaza la Mesa: las carpetas
+/// vuelven a su sitio, las fichas a la lista y las lapidas se levantan, chat
+/// a chat: solo la conserva el que se queda en la papelera.
+fn deshacer_el_borrado(
+    raiz: &Path,
+    idas: &[Ficha],
+    se_van: &[(Ficha, Option<String>)],
+    acaban: &[(String, PathBuf, Option<PathBuf>)],
+) {
+    let mut sin_volver = Vec::new();
+    for (_, alli, de) in acaban {
+        let Some(de) = de else {
+            continue;
+        };
+        if std::fs::rename(alli, de).is_err() {
+            sin_volver.push(de.clone());
+        } else {
+            let mut etiqueta = alli.clone().into_os_string();
+            etiqueta.push(".json");
+            let _ = std::fs::remove_file(etiqueta);
+        }
+    }
+    // Si alguna carpeta no pudo volver, sigue en la papelera, de donde se
+    // recupera; su ficha no puede salir vacia en la lista.
+    let vuelven = Indice::cambiar(raiz, |i| {
+        for f in idas {
+            if i.buscar(&f.id).is_none() && !sin_volver.contains(&carpeta(raiz, &f.id)) {
+                i.proyectos.push(f.clone());
+            }
+        }
+        // Los que estan en la lista: el que se fue por otro lado, no.
+        Ok(se_van
+            .iter()
+            .filter(|(f, _)| i.buscar(&f.id).is_some())
+            .filter_map(|(_, c)| c.clone())
+            .collect::<Vec<String>>())
+    });
+    // Sin la lista, siguen borrados con su carpeta en su sitio: la lapida es
+    // lo que son.
+    if let Ok(vivos) = vuelven {
+        levantar_lapidas(raiz, &vivos);
+    }
+}
+
+/// Quita las lapidas de unos chats que siguen vivos.
+fn levantar_lapidas(raiz: &Path, chats: &[String]) {
+    for c in chats {
+        let _ = pindesk_sincro::disco::quitar_lapida_en(&raiz.join("sincro"), c);
+    }
 }
 
 /// Lo que se apunta al lado de cada carpeta de la papelera.
@@ -1523,32 +1767,38 @@ pub fn recuperar(raiz: &Path, en: &EnPapelera, ahora: i64) -> std::io::Result<Fi
     {
         return Err(Error::new(ErrorKind::NotFound, "no esta en la papelera"));
     }
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    if indice.buscar(&id).is_some() || carpeta_de_proyecto_ocupada(raiz, &id) {
-        return Err(Error::new(
-            ErrorKind::AlreadyExists,
-            "ya hay un proyecto en su sitio",
-        ));
-    }
-    if en
-        .chat
-        .as_ref()
-        .is_some_and(|c| crate::vista::chats_vivos(raiz).contains(c))
-    {
-        return Err(Error::new(
-            ErrorKind::AlreadyExists,
-            "ese proyecto ya esta en la lista",
-        ));
-    }
-    std::fs::create_dir_all(raiz.join("proyectos"))?;
-    std::fs::rename(&en.carpeta, carpeta(raiz, &id))?;
     let mut ficha = en.ficha.clone();
     ficha.tocado = ficha.tocado.max(ahora);
-    indice.proyectos.push(ficha.clone());
-    if let Err(e) = indice.guardar(raiz) {
+    let mut movida = false;
+    let puesta = Indice::cambiar(raiz, |indice| {
+        if indice.buscar(&id).is_some() || carpeta_de_proyecto_ocupada(raiz, &id) {
+            return Err(Error::new(
+                ErrorKind::AlreadyExists,
+                "ya hay un proyecto en su sitio",
+            ));
+        }
+        if en
+            .chat
+            .as_ref()
+            .is_some_and(|c| crate::vista::chats_vivos(raiz).contains(c))
+        {
+            return Err(Error::new(
+                ErrorKind::AlreadyExists,
+                "ese proyecto ya esta en la lista",
+            ));
+        }
+        std::fs::create_dir_all(raiz.join("proyectos"))?;
+        std::fs::rename(&en.carpeta, carpeta(raiz, &id))?;
+        movida = true;
+        indice.proyectos.push(ficha.clone());
+        Ok(())
+    });
+    if let Err(e) = puesta {
         // Sin la ficha en la lista, la carpeta vuelve a la papelera: mejor
         // seguir borrado que perdido en `proyectos/` sin que nada lo ensene.
-        let _ = std::fs::rename(carpeta(raiz, &id), &en.carpeta);
+        if movida {
+            let _ = std::fs::rename(carpeta(raiz, &id), &en.carpeta);
+        }
         return Err(e);
     }
     let sincro = raiz.join("sincro");
@@ -2259,6 +2509,112 @@ mod pruebas {
             guardar_adjunto(&raiz, "p", ".gitignore", b"3").unwrap(),
             "archivos/.gitignore"
         );
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// Un `proyecto.json` que esta y no se entiende no es uno nuevo.
+    #[test]
+    fn un_proyecto_json_danado_no_se_toma_por_uno_nuevo_ni_se_pisa() {
+        let raiz = carpeta_temporal("danado");
+        let mut i = Indice::default();
+        i.proyectos.push(ficha("a", "Casa", 10));
+        i.guardar(&raiz).unwrap();
+        let c = carpeta(&raiz, "a");
+        assert!(leer_proyecto(&c).unwrap().is_none());
+        std::fs::create_dir_all(&c).unwrap();
+        assert!(leer_proyecto(&c).unwrap().is_none());
+        let f = c.join("proyecto.json");
+        let danados: [&[u8]; 4] = [
+            b"",
+            b"{\"id\":\"a\",\"hojas\":[{\"id\":\"h1",
+            b"{\"id\":\"\xff\"}",
+            b"[]",
+        ];
+        let mut p = crate::Paquete::nuevo(
+            crate::Manifiesto::default(),
+            crate::Proyecto {
+                id: "a".into(),
+                nombre: "Otra".into(),
+                ..Default::default()
+            },
+        );
+        p.poner_entrada("archivos/x.txt", b"x".to_vec());
+        for d in danados {
+            std::fs::write(&f, d).unwrap();
+            assert!(leer_proyecto(&c).is_err(), "{d:?}");
+            assert!(actualizar_paquete(&raiz, "a", &p).is_err());
+            assert!(empaquetar(&raiz, "a", 5).is_err());
+            assert_eq!(std::fs::read(&f).unwrap(), d, "sigue como estaba");
+            assert!(!c.join("archivos").exists());
+        }
+        std::fs::write(&f, "{\"id\":\"a\",\"hojas\":[{\"id\":\"h1\"}]}").unwrap();
+        actualizar_paquete(&raiz, "a", &p).unwrap();
+        assert_eq!(leer_proyecto(&c).unwrap().unwrap().hojas.len(), 1);
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// Dos chats, el segundo sin poder anotar su lapida, o sin papelera: los
+    /// dos siguen en la lista y ninguno queda por borrado.
+    #[test]
+    fn si_no_se_puede_borrar_no_queda_lapida_de_un_chat_vivo() {
+        let raiz = carpeta_temporal("sin-papelera");
+        let mut i = Indice::default();
+        i.proyectos.push(ficha("a", "Casa", 10));
+        i.proyectos.push(ficha("b", "Obra", 30));
+        i.guardar(&raiz).unwrap();
+        for id in ["a", "b"] {
+            std::fs::create_dir_all(carpeta(&raiz, id)).unwrap();
+        }
+        std::fs::write(papelera(&raiz), "no es una carpeta").unwrap();
+        let ids = ["a".to_string(), "b".to_string()];
+        assert!(borrar_proyectos(&raiz, &ids, 99).is_err());
+        assert_eq!(Indice::leer(&raiz).proyectos.len(), 2);
+        assert_eq!(lapidas(&raiz), "");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// Al deshacer, `a` vuelve y `b` no puede (algo ocupa su sitio): solo `b`
+    /// conserva su lapida.
+    #[test]
+    fn al_deshacer_un_borrado_cada_lapida_va_con_su_chat() {
+        let raiz = carpeta_temporal("deshacer");
+        let mut i = Indice::default();
+        i.proyectos.push(ficha("a", "Casa", 10));
+        i.proyectos.push(ficha("b", "Obra", 30));
+        i.guardar(&raiz).unwrap();
+        for id in ["a", "b"] {
+            std::fs::create_dir_all(carpeta(&raiz, id)).unwrap();
+        }
+        let se_van: Vec<(Ficha, Option<String>)> = Indice::leer(&raiz)
+            .proyectos
+            .iter()
+            .map(|f| (f.clone(), crate::vista::chat_de_ficha(&raiz, &f.id)))
+            .collect();
+        let ids = ["a".to_string(), "b".to_string()];
+        borrar_proyectos(&raiz, &ids, 99).unwrap();
+        std::fs::write(carpeta(&raiz, "b"), "ocupado").unwrap();
+        let idas: Vec<Ficha> = se_van.iter().map(|(f, _)| f.clone()).collect();
+        let acaban: Vec<(String, PathBuf, Option<PathBuf>)> = se_van
+            .iter()
+            .map(|(f, c)| {
+                (
+                    c.clone().unwrap(),
+                    papelera(&raiz).join(format!("{}-99", f.id)),
+                    Some(carpeta(&raiz, &f.id)),
+                )
+            })
+            .collect();
+        deshacer_el_borrado(&raiz, &idas, &se_van, &acaban);
+        let vivos: Vec<String> = Indice::leer(&raiz)
+            .proyectos
+            .iter()
+            .map(|f| f.id.clone())
+            .collect();
+        assert_eq!(vivos, ["a"]);
+        let quedan = lapidas(&raiz);
+        assert_eq!(quedan.lines().count(), 1, "{quedan}");
+        assert!(quedan.contains(se_van[1].1.as_ref().unwrap().as_str()));
+        assert!(papelera(&raiz).join("b-99").is_dir());
         let _ = std::fs::remove_dir_all(&raiz);
     }
 

@@ -22,11 +22,13 @@ use crate::canonico::{self, Json};
 use crate::compartidos::{self, AccesoDePersona, ChatCompartido, CompartidosEnDisco};
 use crate::diario;
 use crate::diferencia::{self, Apunte, Paso};
+use crate::diferencias;
 use crate::disco::{self, Disco, Identidad, es_texto, permitida};
 use crate::fusion::{self, Criterio, Cuenta};
 use crate::galeria::{self, CapturasDelAparato};
 use crate::grupo;
 use crate::kotlin;
+use crate::medidas::{Fase, Medidas};
 use crate::mensajes::{
     Aparato, ArchivoInfo, Chat, Hola, LapidaDeChat, OCUPADO, Peticion, QUITADO, QUITADO_ALLI,
     Respuesta,
@@ -116,6 +118,8 @@ pub fn ocupar<D: Disco + ?Sized>(d: &D) -> bool {
 }
 
 pub fn soltar<D: Disco + ?Sized>(d: &D) {
+    // Los objetos que la vuelta dejo sin base, una vez y no en cada chat.
+    d.recoger_objetos_sueltos(ahora_de_verdad());
     if let Ok(mut s) = OCUPADOS.lock() {
         s.remove(&d.raiz());
     }
@@ -931,6 +935,13 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         canal.poner_comprimir(sus_capacidades.contains(crate::COMPRIMIDO));
         let mut con = Conexion {
             con_diario: sus_capacidades.contains(crate::DIARIO) && diario::activo(),
+            // Solo con quien los dice, dentro del grupo (`sus_capacidades`
+            // son las que dicen los dos).
+            por_diferencias: sus_capacidades.contains(crate::DIARIO)
+                && diario::activo()
+                && sus_capacidades.contains(diferencias::CAPACIDAD)
+                && diferencias::activo()
+                && acceso.is_none(),
             reanudable: sus_capacidades.contains(crate::REANUDAR),
             con_borrados: sus_capacidades.contains(crate::borrados::CAPACIDAD),
             desfase,
@@ -958,6 +969,10 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 Err(e) if e.es_corte() => return Ok(()),
                 Err(e) => return Err(e),
             };
+            // Si sigue hablando, es que guardo la base que mando.
+            if let Some(c) = con.orden_por_confirmar.take() {
+                self.disco.confirmar_otro_orden(&otro.id, &c)?;
+            }
             #[cfg(test)]
             oido::apuntar(&p);
             // **Punto seguro** ([`turno::Atendida`]): una manual de aqui, y
@@ -1035,6 +1050,11 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             if p.t == "adios" {
                 enviar(canal, &Respuesta::default())?;
                 canal.vaciar()?;
+                // La muestra de fondo de los resumenes recordados, ya con la
+                // conversacion cerrada.
+                if acceso.is_none() {
+                    muestra_de_fondo(self.disco);
+                }
                 return Ok(());
             }
             // **La galeria** (8-oct-2026). Sin capturas en este aparato,
@@ -1546,7 +1566,37 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 if con.con_diario {
                     con.visto_en.insert(c.clone(), d.diario().ultimo());
                 }
-                let apuntes = d.apuntes(&c)?;
+                let mut apuntes = d.apuntes(&c)?;
+                con.vistos
+                    .insert(c.clone(), crate::a_mitad::visto(&apuntes));
+                let base = d.base(&otro.id, &c);
+                // **«Tus cambios desde tu numero»** ([`diferencias`]): solo
+                // lo cambiado en los dos lados, si quedamos donde quien pide
+                // cree y al diario no se le escapo nada; si no, el entero.
+                let mut parcial = None;
+                if let Some(n) = p.cursor.filter(|_| con.por_diferencias) {
+                    let cs = d.diario().cursores(&otro.id);
+                    let suyo = cs.chats.get(&c);
+                    let vista = d.vista_del_diario(suyo.map_or(0, |x| x.n));
+                    let suyo = suyo.filter(|x| vista.vale_libro(&cs) && vista.vale(x));
+                    let pedido = diferencias::Pedido {
+                        cursor: n,
+                        sello: p.sello_de_base.as_deref(),
+                        cambiados: &p.senas,
+                    };
+                    let del_diario = suyo.and_then(|x| d.cambiados_en_el_diario(&c, x.n));
+                    if let Some((sub, p)) = diferencias::responder(
+                        &apuntes,
+                        base.as_ref(),
+                        suyo,
+                        &pedido,
+                        vista.por_chat.get(&c).copied().unwrap_or(0),
+                        del_diario.as_ref(),
+                    ) {
+                        apuntes = sub;
+                        parcial = Some(p);
+                    }
+                }
                 enviar(
                     canal,
                     &Respuesta {
@@ -1558,7 +1608,12 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                             apuntes.iter().map(Apunte::de_antes).collect()
                         },
                         proyecto: d.proyecto_portatil(&c)?.map(|p| p.a_texto()),
-                        sello_de_base: d.base(&otro.id, &c).map(|b| b.sello()),
+                        sello_de_base: base.as_ref().map(|b| b.sello()),
+                        sello_fijo: base
+                            .as_ref()
+                            .filter(|_| con.por_diferencias)
+                            .map(|b| b.sello_fijo()),
+                        parcial,
                         ..Default::default()
                     },
                 )
@@ -1581,12 +1636,19 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             "aplicar" => {
                 let c = chat()?;
                 alcances.remove(&c);
+                let acordado = d.base(&otro.id, &c).map(|b| b.mensajes);
+                let visto = con.vistos.entry(c.clone()).or_default();
+                let poner = crate::a_mitad::sin_pisar(d, &c, &p.poner, visto, acordado.as_ref())?;
+                // Lo que manda es lo que el da por puesto aqui.
+                for m in p.poner.iter().filter_map(|t| kotlin::mensaje_de_texto(t)) {
+                    visto.insert(kotlin::unico(&m), kotlin::resumen_de(&m));
+                }
                 if let Some(a) = acceso {
                     // **De una persona, solo lo de este chat**: ni mensajes
                     // que nombren archivos de otros chats, ni otro proyecto;
                     // y al borrar, nada de otros chats.
                     let vedado = |rel: &str| a.vedado(&c, rel);
-                    let poner = crate::valla::solo_de_este_chat(d, &c, &p.poner, &vedado);
+                    let poner = crate::valla::solo_de_este_chat(d, &c, &poner, &vedado);
                     let marcas = marcas_a_mi_hora(&p.marcas, &c, con);
                     crate::valla::aplicar_mensajes_guardando_sabiendo(
                         d,
@@ -1611,7 +1673,7 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 borrados::aplicar_sabiendo(
                     d,
                     &c,
-                    &p.poner,
+                    &poner,
                     &p.borrar,
                     ahora,
                     &borrados::Sabido {
@@ -1722,7 +1784,9 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             }
             "archivos" => {
                 let c = chat()?;
-                let mut lista = d.archivos(&c, conocidos)?;
+                // `entero`: la verificacion entera de quien pide; aqui
+                // tambien se vuelve a leer lo recordado.
+                let mut lista = d.archivos_con(&c, conocidos, p.entero)?;
                 if let Some(a) = acceso {
                     lista.retain(|x| !a.vedado(&c, &x.ruta));
                 }
@@ -1935,12 +1999,24 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             "base" => {
                 let c = chat()?;
                 let base = p.base.clone().unwrap_or_default();
-                d.guardar_base(&otro.id, &c, &base)?;
+                // **Lo mismo acordado, en otro orden**: se queda el de aqui
+                // hasta que el otro diga algo mas (entonces ya guardo el
+                // suyo); si se corta aqui, valen los dos.
+                if d.es_otro_orden(&otro.id, &c, &base) {
+                    d.guardar_otro_orden(&otro.id, &c, &base)?;
+                    con.orden_por_confirmar = Some(c.clone());
+                } else {
+                    d.guardar_base(&otro.id, &c, &base)?;
+                }
                 d.guardar_objetos_de_base(&c, &base);
                 d.apuntar_vez(&otro.id, ahora)?;
                 // **Hasta donde quedo igual** (diario): solo si quien dirige
                 // vio los dos lados identicos y lo dice; si no, lo de antes
                 // ya no vale.
+                // Con el sello de la base que acompana: un cursor de otra no
+                // vale. Y el numero del otro, para pedirle lo mismo cuando
+                // dirija yo.
+                let mut mio = None;
                 if con.con_diario {
                     let cursor =
                         con.visto_en
@@ -1948,11 +2024,20 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                             .filter(|_| p.entero)
                             .map(|n| diario::Cursor {
                                 n: *n,
+                                sello: base.sello(),
+                                suyo: p.cursor.filter(|_| con.por_diferencias).unwrap_or(-1),
                                 ..Default::default()
                             });
+                    mio = cursor.as_ref().map(|c| c.n).filter(|_| con.por_diferencias);
                     d.diario().poner_cursor(&otro.id, &c, cursor);
                 }
-                enviar(canal, &Respuesta::default())?;
+                enviar(
+                    canal,
+                    &Respuesta {
+                        cursor: mio,
+                        ..Default::default()
+                    },
+                )?;
                 (self.estado)(&format!(
                     "«{}» al día con {}",
                     nombre_de(d, &c),
@@ -2346,8 +2431,16 @@ struct Conexion {
     ultimo_chat: Option<String>,
     /// El numero del diario cuando se miro cada chat (`inventario`).
     visto_en: HashMap<String, i64>,
+    /// Lo que se le dijo de cada chat, para no pisar lo que se toque despues
+    /// ([`crate::a_mitad`]).
+    vistos: HashMap<String, crate::a_mitad::Visto>,
     /// Con el otro se habla de diarios (`diario1`).
     con_diario: bool,
+    /// Y se contesta el inventario por diferencias (`desde1`).
+    por_diferencias: bool,
+    /// El chat de una base con lo mismo que la de aqui en otro orden, a la
+    /// espera de saber que el otro tambien la guardo.
+    orden_por_confirmar: Option<String>,
     /// Y de reanudar (`reanudar1`).
     reanudable: bool,
     /// Y de borrados con testigo (`borrados2`, Android 0.245).
@@ -2400,12 +2493,18 @@ pub fn antes_de_la_vuelta<D: Disco + ?Sized>(d: &D) {
     d.barrer();
 }
 
+/// **La verificacion de fondo** de los resumenes recordados
+/// ([`crate::resumenes`]): una muestra pequena al acabar una vuelta. Lo que
+/// no cuadre se apunta en el diario y su chat se mira la proxima vez.
+pub(crate) fn muestra_de_fondo<D: Disco + ?Sized>(d: &D) {
+    let malas = d.resumenes().muestra_si_toca(ahora_de_verdad());
+    if !malas.is_empty() {
+        d.diario().archivos(&malas);
+    }
+}
+
 fn nombre_de<D: Disco + ?Sized>(d: &D, chat: &str) -> String {
-    d.chats()
-        .ok()
-        .and_then(|l| l.into_iter().find(|c| c.id == chat))
-        .map(|c| c.nombre)
-        .unwrap_or_else(|| chat.to_string())
+    d.nombre_de_chat(chat)
 }
 
 fn miembros_o_yo(id: &Identidad) -> Vec<Aparato> {
@@ -2489,6 +2588,9 @@ pub struct Preparado {
     suyo_proyecto: Option<String>,
     mios: HashMap<String, Apunte>,
     suyos: HashMap<String, Apunte>,
+    /// Fue por diferencias ([`diferencias`]): el cursor de aqui con el que se
+    /// pidio.
+    parcial: Option<diario::Cursor>,
 }
 
 /// El paso 2 preparado: que archivos hay que mover.
@@ -2601,6 +2703,8 @@ pub struct Sesion<'a, D: Disco + ?Sized, F: Read + Write> {
     cede: bool,
     /// Cuando empezo (reloj de verdad): un «Detener» de despues la para.
     empezo: i64,
+    /// Cuanto tarda cada fase de esta vuelta ([`crate::medidas`]).
+    pub medidas: Medidas,
     /// Lo que paso por trozos en la ultima vuelta (`trozos1`), para las
     /// pruebas y el registro: `"<rel> <que>"`.
     bitacora_de_trozos: Vec<String>,
@@ -2743,6 +2847,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         ) {
             return Err(ErrorSincro::Remoto(OCUPADO.into()));
         }
+        let t0 = std::time::Instant::now();
         let ahora: Box<dyn Fn() -> i64 + 'a> = Box::new(ahora);
         let abierta = (|| -> Resultado<Sesion<'a, D, F>> {
             let clave = crate::codigo::clave_de_grupo(&el_codigo);
@@ -2847,6 +2952,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 diario: ConDiario::default(),
                 cede: false,
                 empezo: ahora_de_verdad(),
+                medidas: Medidas::desde(t0),
                 bitacora_de_trozos: Vec::new(),
                 archivados_del_otro: BTreeSet::new(),
                 ignorar_archivados_del_otro: false,
@@ -2902,6 +3008,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         if !ocupar(disco) {
             return Err(ErrorSincro::Remoto(OCUPADO.into()));
         }
+        let t0 = std::time::Instant::now();
         let ahora: Box<dyn Fn() -> i64 + 'a> = Box::new(ahora);
         let abierta = (|| -> Resultado<Sesion<'a, D, F>> {
             let cd = CompartidosEnDisco::nuevo(&disco.raiz());
@@ -2959,6 +3066,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 diario: ConDiario::default(),
                 cede: false,
                 empezo: ahora_de_verdad(),
+                medidas: Medidas::desde(t0),
                 bitacora_de_trozos: Vec::new(),
                 archivados_del_otro: BTreeSet::new(),
                 ignorar_archivados_del_otro: false,
@@ -3189,7 +3297,13 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             return Ok(false);
         };
         let inv = self.pedir(&Peticion::sobre("inventario", chat))?;
-        if inv.sello_de_base.as_deref() != Some(mia.sello().as_str()) {
+        if !self.disco.misma_base(
+            &self.otro.id,
+            chat,
+            &mia,
+            inv.sello_de_base.as_deref(),
+            inv.sello_fijo.as_deref(),
+        ) {
             return Ok(false);
         }
         let suyos = self.pedir(&Peticion::sobre("archivos", chat))?.archivos;
@@ -3373,7 +3487,9 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     }
 
     pub fn catalogo(&mut self) -> Resultado<Vec<Chat>> {
+        let antes = self.medidas.pasar(Some(Fase::Catalogo));
         let r = self.pedir(&Peticion::de("catalogo"))?;
+        self.medidas.pasar(antes);
         self.archivados_del_otro = if self.ignorar_archivados_del_otro {
             BTreeSet::new()
         } else {
@@ -3391,6 +3507,14 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     /// Con el otro se habla de diarios (`diario1`).
     fn con_diario(&self) -> bool {
         self.capacidades.contains(crate::DIARIO) && diario::activo()
+    }
+
+    /// Con el otro se pide «tus cambios desde tu numero» ([`diferencias`]).
+    fn por_diferencias(&self) -> bool {
+        self.con_diario()
+            && diferencias::activo()
+            && self.capacidades.contains(diferencias::CAPACIDAD)
+            && self.acceso.is_none()
     }
 
     /// Con el otro se reanudan los archivos grandes (`reanudar1`).
@@ -3451,6 +3575,12 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         self.diario.completa != Some(false)
     }
 
+    /// Lo que va en `entero` de `archivos`: la verificacion entera, en la que
+    /// tambien el otro vuelve a leer lo recordado.
+    fn mirando_todo_de_verdad(&self) -> bool {
+        self.diario.completa == Some(true)
+    }
+
     /// **Se cuenta la vuelta** para la verificacion entera: si fue entera,
     /// desde ahora; si no, una mas. Lo llama la vuelta al acabar bien (las
     /// recortadas de tareas no cuentan).
@@ -3481,6 +3611,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             suyo_proyecto: None,
             mios: HashMap::new(),
             suyos: HashMap::new(),
+            parcial: None,
         }
     }
 
@@ -3509,15 +3640,32 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         }
         self.conocidos.clear();
         self.chat_de_la_vuelta = chat.to_string();
+        self.medidas.chats += 1;
         let cursor = self.cursor_quieto(chat);
         let alli = match cursor {
             Some(_) => self.quietos_del_otro()?,
             None => None,
         };
         if cursor.is_some() && alli.as_ref().is_some_and(|q| q.contains(chat)) {
+            self.medidas.quietos += 1;
             return Ok(self.quieto(chat));
         }
-        let r = self.pedir(&Peticion::sobre("inventario", chat))?;
+        // **«Tus cambios desde tu numero»** ([`diferencias`]); si no se
+        // puede, el entero.
+        let (hecho, previa) = self.preparar_por_diferencias(chat)?;
+        if let Some(p) = hecho {
+            self.medidas.parciales += 1;
+            return Ok(p);
+        }
+        let r = match previa {
+            Some(r) => r,
+            None => {
+                let antes = self.medidas.pasar(Some(Fase::Inventario));
+                let r = self.pedir(&Peticion::sobre("inventario", chat))?;
+                self.medidas.pasar(antes);
+                r
+            }
+        };
         if let Some(c) = &cursor
             && alli.is_none()
             && !c.sello.is_empty()
@@ -3526,17 +3674,12 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         {
             let suyos = self.pedir(&Peticion::sobre("archivos", chat))?.archivos;
             if diario::huella_de_inventario(&r.apuntes, r.proyecto.as_deref(), &suyos) == c.alli {
+                self.medidas.quietos += 1;
                 return Ok(self.quieto(chat));
             }
         }
-        // Sin copia no se sincroniza: ver `Disco::hacer_copia`. Con el
-        // diario, si el chat no se ha tocado desde la ultima, ni se mira.
-        let motivo = format!("Antes de sincronizar con {}", self.otro.nombre);
-        if self.diario.completa == Some(false) {
-            d.hacer_copia_si_cambio(chat, &motivo, (self.ahora)())?;
-        } else {
-            d.hacer_copia(chat, &motivo, (self.ahora)())?;
-        }
+        self.medidas.enteros += 1;
+        self.copiar_antes(chat)?;
         d.sellar()?;
         d.adoptar_documentos()?;
         let mia = d.base(&self.otro.id, chat);
@@ -3551,7 +3694,17 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             .map(|b| b.mensajes.a_btree())
             .unwrap_or_default();
         let base = match mia {
-            Some(b) if Some(b.sello()) == r.sello_de_base => b,
+            Some(b)
+                if d.misma_base(
+                    &self.otro.id,
+                    chat,
+                    &b,
+                    r.sello_de_base.as_deref(),
+                    r.sello_fijo.as_deref(),
+                ) =>
+            {
+                b
+            }
             _ => Base::default(),
         };
         let de_aqui = d.apuntes(chat)?;
@@ -3569,6 +3722,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             &recuerdo,
             true,
         );
+        let pasos = self.lo_devuelto_gana(chat, pasos, &suyos)?;
         Ok(Preparado {
             chat: chat.into(),
             pasos,
@@ -3577,7 +3731,168 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             suyo_proyecto: r.proyecto,
             mios,
             suyos,
+            parcial: None,
         })
+    }
+
+    /// Sin copia no se sincroniza: ver `Disco::hacer_copia`. Con el diario,
+    /// si el chat no se ha tocado desde la ultima, ni se mira.
+    fn copiar_antes(&mut self, chat: &str) -> Resultado<()> {
+        let motivo = format!("Antes de sincronizar con {}", self.otro.nombre);
+        let ahora = (self.ahora)();
+        if self.diario.completa == Some(false) {
+            self.disco.hacer_copia_si_cambio(chat, &motivo, ahora)?;
+        } else {
+            self.disco.hacer_copia(chat, &motivo, ahora)?;
+        }
+        Ok(())
+    }
+
+    /// Pide a su numero solo lo cambiado de `chat` en los dos lados.
+    /// Devuelve lo que contesto con su [`diferencias::Parcial`]; sin el, es
+    /// el inventario entero (un hueco alli) y sirve tal cual. Nada, si lo que
+    /// llego no vale como entrega.
+    fn pedir_parcial(
+        &mut self,
+        chat: &str,
+        c: &diario::Cursor,
+        mis_cambiados: &BTreeSet<String>,
+        sello: &str,
+    ) -> Resultado<Option<(Respuesta, Option<diferencias::Parcial>)>> {
+        let antes = self.medidas.pasar(Some(Fase::Inventario));
+        let mut r = self.pedir(&Peticion {
+            senas: mis_cambiados.iter().cloned().collect(),
+            cursor: Some(c.suyo),
+            sello_de_base: Some(sello.to_string()),
+            ..Peticion::sobre("inventario", chat)
+        })?;
+        self.medidas.pasar(antes);
+        let p = r.parcial.take();
+        let vale = p.as_ref().is_none_or(|p| {
+            diferencias::vale_la_entrega(
+                p,
+                c.suyo,
+                &r.apuntes,
+                mis_cambiados,
+                r.sello_de_base.as_deref(),
+                sello,
+            )
+        });
+        Ok(vale.then_some((r, p)))
+    }
+
+    /// **Preparar por diferencias** ([`diferencias`]): con el cursor de aqui,
+    /// el numero del otro y la misma base en los dos, se pide solo lo
+    /// cambiado. Devuelve lo preparado o, si no se pudo, el inventario entero
+    /// que contesto el otro (o nada, y entonces se pide).
+    fn preparar_por_diferencias(
+        &mut self,
+        chat: &str,
+    ) -> Resultado<(Option<Preparado>, Option<Respuesta>)> {
+        if !self.por_diferencias() || !self.usar_diario() {
+            return Ok((None, None));
+        }
+        let d = self.disco;
+        let c = match (&self.diario.cursores, &self.diario.vista) {
+            (Some(cs), Some(v)) => cs
+                .chats
+                .get(chat)
+                .filter(|c| v.vale_libro(cs) && v.vale(c) && c.suyo >= 0)
+                .cloned(),
+            _ => None,
+        };
+        let (Some(c), Some(mia)) = (c, d.base(&self.otro.id, chat)) else {
+            return Ok((None, None));
+        };
+        let sello = mia.sello();
+        // La base de una vuelta y el cursor de otra: no se fia.
+        if c.sello != sello {
+            return Ok((None, None));
+        }
+        // Como en el camino de siempre, pero antes de mirar lo de aqui.
+        self.copiar_antes(chat)?;
+        d.sellar()?;
+        d.adoptar_documentos()?;
+        let de_aqui = d.apuntes(chat)?;
+        let del_diario = d.cambiados_en_el_diario(chat, c.n);
+        let Some(mis_cambiados) = diferencias::cambiados(&de_aqui, &mia, del_diario.as_ref())
+        else {
+            self.medidas.huecos += 1;
+            return Ok((None, None));
+        };
+        let (r, p) = match self.pedir_parcial(chat, &c, &mis_cambiados, &sello)? {
+            Some((r, Some(p))) => (r, p),
+            otro => {
+                self.medidas.huecos += 1;
+                return Ok((None, otro.map(|(r, _)| r)));
+            }
+        };
+        let cambiados: HashSet<&str> = mis_cambiados
+            .iter()
+            .chain(&p.cambiados)
+            .map(String::as_str)
+            .collect();
+        let lista_mia: Vec<Apunte> = de_aqui
+            .into_iter()
+            .filter(|a| cambiados.contains(a.sena.as_str()))
+            .collect();
+        let acordado = mia.mensajes.a_btree();
+        let pasos = diferencia::plan_con(&lista_mia, &r.apuntes, &acordado, &acordado, true);
+        let por_sena = |l: Vec<Apunte>| -> HashMap<String, Apunte> {
+            l.into_iter().map(|a| (a.sena.clone(), a)).collect()
+        };
+        let suyos = por_sena(r.apuntes);
+        let pasos = self.lo_devuelto_gana(chat, pasos, &suyos)?;
+        Ok((
+            Some(Preparado {
+                chat: chat.into(),
+                pasos,
+                base: mia,
+                quieto: false,
+                suyo_proyecto: r.proyecto,
+                mios: por_sena(lista_mia),
+                suyos,
+                parcial: Some(c),
+            }),
+            None,
+        ))
+    }
+
+    /// **Lo devuelto de la papelera gana a la marca de ese mismo borrado**
+    /// ([`borrados::a_proposito`]): se devolvio despues, diga lo que diga lo
+    /// acordado. Pasa con un aparato restaurado de una copia de cuando aun
+    /// estaba borrado: su marca vieja lo volvia a borrar en todos.
+    fn lo_devuelto_gana(
+        &self,
+        chat: &str,
+        pasos: Vec<Paso>,
+        suyos: &HashMap<String, Apunte>,
+    ) -> Resultado<Vec<Paso>> {
+        let marca = |p: &Paso| match p {
+            Paso::Traer(k) => suyos.get(k).filter(|a| a.borrado && a.visto.is_some()),
+            _ => None,
+        };
+        if !pasos.iter().any(|p| marca(p).is_some()) {
+            return Ok(pasos);
+        }
+        let mios: HashMap<String, Json> =
+            self.disco.mensajes_por_clave(chat)?.into_iter().collect();
+        let gana = |p: &Paso| {
+            marca(p).is_some_and(|a| {
+                mios.get(p.sena())
+                    .is_some_and(|m| borrados::a_proposito(m, a.visto.as_deref()))
+            })
+        };
+        Ok(pasos
+            .into_iter()
+            .map(|p| {
+                if gana(&p) {
+                    Paso::Mandar(p.sena().to_string())
+                } else {
+                    p
+                }
+            })
+            .collect())
     }
 
     fn pedir_mensajes(&mut self, chat: &str, claves: &[String]) -> Resultado<Vec<String>> {
@@ -3593,7 +3908,9 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     }
 
     fn mis_archivos(&mut self, chat: &str) -> Resultado<BTreeMap<String, ArchivoInfo>> {
-        let lista = self.disco.archivos(chat, &self.conocidos)?;
+        // En la verificacion entera, sin lo recordado de otras vueltas.
+        let verificar = self.mirando_todo_de_verdad();
+        let lista = self.disco.archivos_con(chat, &self.conocidos, verificar)?;
         let mut salida = BTreeMap::new();
         for a in lista {
             self.conocidos.insert(a.ruta.clone(), a.clone());
@@ -3702,7 +4019,9 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             hecho.fusionados += juntos.len();
             hecho.rescatados += cuenta.rescatados as usize;
         }
-        let mut poner_aqui = llegan.clone();
+        let visto = crate::a_mitad::visto(prep.mios.values());
+        let mut poner_aqui =
+            crate::a_mitad::sin_pisar(d, chat, &llegan, &visto, Some(&prep.base.mensajes))?;
         poner_aqui.extend(juntos.iter().cloned());
         // **Sus marcas, con lo que dicen** (Android 0.245): quien borro,
         // cuando (en la hora de aqui) y su testigo. Las de algo que aqui
@@ -3915,13 +4234,26 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             .iter()
             .filter(|k| borrado(&prep.suyos, k) == Some(false))
             .count();
-        let ahora_aqui: HashMap<String, String> = d
+        // **Lo acordado es lo que paso de un lado al otro, no lo que haya aqui
+        // ahora**: si el usuario toco el mensaje mientras se mandaba, lo suyo
+        // no ha viajado. Darlo por acordado haria pasar lo viejo del otro por
+        // un cambio, y la vuelta siguiente lo pisaria. (Y una fila que llego
+        // sin los datos de sus enlaces se guarda aqui con ellos,
+        // `enlazados::sin_perder_datos`: la vuelta siguiente se los devuelve.)
+        let pasaron: HashMap<String, String> = llegan
+            .iter()
+            .chain(&poner)
+            .filter_map(|t| kotlin::mensaje_de_texto(t))
+            .map(|m| (kotlin::unico(&m), kotlin::resumen_de(&m)))
+            .collect();
+        let borrados_aqui: HashMap<String, String> = d
             .apuntes(chat)?
             .into_iter()
+            .filter(|a| a.borrado)
             .map(|a| (a.sena, a.resumen))
             .collect();
         for clave in traer.iter().chain(&mandar).chain(&fusionar) {
-            if let Some(r) = ahora_aqui.get(clave) {
+            if let Some(r) = pasaron.get(clave).or_else(|| borrados_aqui.get(clave)) {
                 self.pasados.insert(format!("m:{chat}:{clave}"), r.clone());
             }
         }
@@ -3943,7 +4275,10 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         }
         self.chat_de_la_vuelta = chat.clone();
         let suyos: HashMap<String, ArchivoInfo> = self
-            .pedir(&Peticion::sobre("archivos", &chat))?
+            .pedir(&Peticion {
+                entero: self.mirando_todo_de_verdad(),
+                ..Peticion::sobre("archivos", &chat)
+            })?
             .archivos
             .into_iter()
             .map(|a| (a.ruta.clone(), a))
@@ -4061,11 +4396,34 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     ) -> Resultado<()> {
         let mut cuenta = Cuenta::default();
         let mut apartados = Vec::new();
+        // **Un archivo que es de dos chats en la misma vuelta pasa una sola
+        // vez** (Mesa v3, decision 4): el que enlaza una fila esta en el
+        // alcance de su chat y en el de la base. Los repetidos, al final.
+        let mut vistos: HashMap<&Paso, usize> = HashMap::new();
+        let mut repetidos = Vec::new();
+        // Y dos a la vez por trozos del mismo archivo, tampoco aunque el paso
+        // no sea el mismo en los dos (en uno falta, en el otro es distinto):
+        // quien lo recibe lleva la cuenta por ruta, y al acabar el primero el
+        // segundo paraba la vuelta («Sin trozos_pon»).
+        let mut por_trozos: HashMap<&str, usize> = HashMap::new();
         for (orden, &(prep, p)) in pasos.iter().enumerate() {
+            if !matches!(p, Paso::Fusionar(_))
+                && disco::permitida(p.sena())
+                && let Some(primero) = vistos.get(p)
+            {
+                repetidos.push((*primero, prep, p));
+                continue;
+            }
+            vistos.insert(p, orden);
             if ceder {
                 self.ceder_si_toca()?;
             }
             if let Some(t) = self.tarea_por_trozos(prep, p, orden) {
+                if let Some(primero) = por_trozos.get(p.sena()) {
+                    repetidos.push((*primero, prep, p));
+                    continue;
+                }
+                por_trozos.insert(p.sena(), orden);
                 apartados.push((prep, p, t));
                 continue;
             }
@@ -4100,11 +4458,54 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 }
             }
         }
+        for (primero, prep, p) in repetidos {
+            if ceder {
+                self.ceder_si_toca()?;
+            }
+            let (antes, rel) = (pasos[primero].0, p.sena());
+            let puesto = self
+                .pasados
+                .get(&format!("f:{}:{rel}", antes.chat))
+                .cloned()
+                .filter(|_| self.ya_esta_en(p, antes, prep));
+            match puesto {
+                Some(r) => {
+                    self.conocidos.remove(rel);
+                    self.pasados.insert(format!("f:{}:{rel}", prep.chat), r);
+                }
+                None => {
+                    self.un_paso(prep, p, &mut cuenta, hecho, &mut |n| avance(&prep.chat, n))?
+                }
+            }
+        }
         hecho.rescatados += cuenta.rescatados as usize;
         if disco::tomar_sin_espacio(&self.disco.raiz()) {
             hecho.sin_espacio = true;
         }
         Ok(())
+    }
+
+    /// Si lo que ya paso por el chat de `antes` vale para el de `prep`: el
+    /// otro lo tenia o lo pedia igual en los dos, y aqui es el mismo fichero
+    /// (o se copia: en el PC dos chats corrientes tienen cada uno el suyo).
+    fn ya_esta_en(&self, p: &Paso, antes: &PreparadoArchivos, prep: &PreparadoArchivos) -> bool {
+        let rel = p.sena();
+        let resumen = |m: &HashMap<String, ArchivoInfo>| m.get(rel).map(|a| a.resumen.clone());
+        if resumen(&antes.mios) != resumen(&prep.mios)
+            || resumen(&antes.suyos) != resumen(&prep.suyos)
+            || self.vedado(&prep.chat, rel)
+        {
+            return false;
+        }
+        let (de, a) = (
+            self.disco.ruta(&antes.chat, rel),
+            self.disco.ruta(&prep.chat, rel),
+        );
+        de == a
+            || (matches!(p, Paso::Traer(_))
+                && !a.exists()
+                && !es_texto(rel)
+                && borrados::copiar_entero(&de, &a).is_ok())
     }
 
     /// Lo que quedo de un paso: el resumen puesto, o saltado.
@@ -4259,6 +4660,11 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             return Ok(Some(m.resumen.clone()));
         }
         let sale = Salida::de(d, &chat, rel)?;
+        // Lo acordado de un texto es lo que sale, aunque se toque mientras.
+        let de_texto = match &sale.fuente {
+            Fuente::Texto(b) => Some(canonico::resumen(&String::from_utf8_lossy(b))),
+            Fuente::Archivo(..) => None,
+        };
         let pon = Peticion {
             ruta: Some(rel.into()),
             bytes: sale.largo,
@@ -4269,11 +4675,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         if leer_respuesta(&mut self.canal)?.saltado || resumen.is_none() {
             return Ok(None);
         }
-        Ok(Some(if es_texto(rel) {
-            d.resumen_de_archivo(&chat, rel)?
-        } else {
-            resumen.unwrap_or_default()
-        }))
+        Ok(de_texto.or(resumen))
     }
 
     fn mandar_parche(
@@ -4563,66 +4965,127 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         if prep.quieto {
             return Ok(());
         }
+        let antes = self.medidas.pasar(Some(Fase::Cerrar));
+        self.cerrar_ya(prep, ahora)?;
+        self.medidas.pasar(antes);
+        Ok(())
+    }
+
+    fn cerrar_ya(&mut self, prep: &Preparado, ahora: i64) -> Resultado<()> {
         let d = self.disco;
         let chat = prep.chat.as_str();
+        let otro = self.otro.id.clone();
         let antes = &prep.base;
         // El numero del diario **antes** de mirar como quedo esto: lo que se
         // escriba despues (el usuario, mientras tanto) queda por encima del
         // cursor y se vera la vuelta siguiente.
         let n_antes = diario::activo().then(|| d.diario().ultimo());
-        let inv = self.pedir(&Peticion::sobre("inventario", chat))?;
-        let lista_suya = self.pedir(&Peticion::sobre("archivos", chat))?.archivos;
-        let suyos: Vec<(String, String)> = lista_suya
+        let mis_apuntes = d.apuntes(chat)?;
+        // **Por diferencias tambien al cerrar** ([`diferencias`]), con el
+        // mismo cursor y la misma base que al preparar. En el segundo cierre
+        // de un chat (el de despues de sus archivos) ya son otros.
+        let c = prep.parcial.as_ref().filter(|c| {
+            self.por_diferencias() && d.diario().cursores(&otro).chats.get(chat) == Some(c)
+        });
+        let mis_cambiados = c.and_then(|c| {
+            let del_diario = d.cambiados_en_el_diario(chat, c.n);
+            diferencias::cambiados(&mis_apuntes, antes, del_diario.as_ref())
+        });
+        let primera = match (c, &mis_cambiados) {
+            (Some(c), Some(m)) => self.pedir_parcial(chat, c, m, &antes.sello())?,
+            _ => None,
+        };
+        let (previa, parcial) = primera.map_or((None, None), |(r, p)| (Some(r), p));
+        if c.is_some() && parcial.is_none() {
+            self.medidas.huecos += 1;
+        }
+        let inv = match previa {
+            Some(r) => r,
+            None => self.pedir(&Peticion::sobre("inventario", chat))?,
+        };
+        let lista_suya = self
+            .pedir(&Peticion {
+                entero: self.mirando_todo_de_verdad(),
+                ..Peticion::sobre("archivos", chat)
+            })?
+            .archivos;
+        let suyos: BTreeMap<String, String> = lista_suya
             .iter()
             .map(|a| (a.ruta.clone(), a.resumen.clone()))
             .collect();
         self.conocidos.clear();
-        let mios: Vec<(String, String)> = self
+        let mios: BTreeMap<String, String> = self
             .mis_archivos(chat)?
             .into_iter()
             .map(|(k, a)| (k, a.resumen))
             .collect();
-        let mis_apuntes = d.apuntes(chat)?;
+        // Lo acordado antes de los codigos iba por sena: lo que ya va por
+        // codigo no se arrastra.
         let alias: HashSet<String> = mis_apuntes
             .iter()
             .chain(&inv.apuntes)
             .filter_map(|a| a.alias.clone())
+            .chain(parcial.iter().flat_map(|p| p.alias.iter().cloned()))
             .collect();
-        let asociar = |l: &[Apunte]| -> Vec<(String, String)> {
-            let mut m: Vec<(String, String)> = Vec::new();
-            for a in l {
-                match m.iter_mut().find(|(k, _)| *k == a.sena) {
-                    Some(x) => x.1 = a.resumen.clone(),
-                    None => m.push((a.sena.clone(), a.resumen.clone())),
-                }
-            }
-            m
+        // Por diferencias solo se mira lo cambiado; lo demas es igual en los
+        // dos lados y en la base.
+        let cambiados: Option<BTreeSet<String>> = parcial.as_ref().map(|p| {
+            mis_cambiados
+                .iter()
+                .flatten()
+                .chain(&p.cambiados)
+                .cloned()
+                .collect()
+        });
+        let asociar = |l: &[Apunte]| -> BTreeMap<String, String> {
+            l.iter()
+                .map(|a| (a.sena.clone(), a.resumen.clone()))
+                .collect()
         };
-        let mensajes = self.acordado(
-            "m",
-            chat,
+        let pasado = |tipo: &str, k: &str| self.pasados.get(&format!("{tipo}:{chat}:{k}")).cloned();
+        let mensajes = diferencias::acordado(
+            &antes.mensajes,
             &asociar(&mis_apuntes),
             &asociar(&inv.apuntes),
-            &antes.mensajes,
+            cambiados.as_ref(),
             &alias,
+            &|k| pasado("m", k),
         );
-        let archivos = self.acordado("f", chat, &mios, &suyos, &antes.archivos, &alias);
+        let archivos = diferencias::acordado(
+            &antes.archivos,
+            &mios,
+            &suyos,
+            None,
+            &HashSet::new(),
+            &|k| pasado("f", k),
+        );
         let mi_proyecto = d.proyecto_portatil(chat)?.map(|p| p.a_texto());
         let proyecto = match (&mi_proyecto, &inv.proyecto) {
             (Some(m), Some(s)) if canonico::de(m) == canonico::de(s) => Some(m.clone()),
             _ => antes.proyecto.clone(),
         };
-        let base = Base {
+        let calculada = Base {
             mensajes,
             archivos,
             proyecto,
         };
+        // **Si lo acordado no cambio, se manda tal cual estaba**, con su
+        // orden y por tanto con su sello: asi un corte entre los dos cierres
+        // (uno la guardo, el otro no) deja a los dos con lo mismo.
+        let base = d
+            .base(&otro, chat)
+            .filter(|b| b.sello_fijo() == calculada.sello_fijo())
+            .unwrap_or(calculada);
         // **¿Quedaron identicos?** Nada que traer ni que mandar, ni de
         // mensajes ni de archivos, y el mismo proyecto. Solo entonces vale
         // un cursor: desde aqui, mientras ninguno de los dos toque el chat,
         // la vuelta ni lo mira.
+        let a_mirar: Vec<Apunte> = mis_apuntes
+            .into_iter()
+            .filter(|a| cambiados.as_ref().is_none_or(|c| c.contains(&a.sena)))
+            .collect();
         let entero = self.identicos(
-            &mis_apuntes,
+            &a_mirar,
             &inv,
             &mios,
             &suyos,
@@ -4630,25 +5093,33 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             mi_proyecto.as_deref(),
             chat,
         );
-        self.pedir(&Peticion {
-            base: Some(base.clone()),
-            entero: entero && self.con_diario(),
-            ..Peticion::sobre("base", chat)
-        })?;
-        d.guardar_base(&self.otro.id, chat, &base)?;
+        let su_cursor = self
+            .pedir(&Peticion {
+                base: Some(base.clone()),
+                entero: entero && self.con_diario(),
+                // Mi numero, para que si llama el tambien pueda ir por
+                // diferencias.
+                cursor: n_antes.filter(|_| entero && self.por_diferencias()),
+                ..Peticion::sobre("base", chat)
+            })?
+            .cursor;
+        d.guardar_base(&otro, chat, &base)?;
         d.guardar_objetos_de_base(chat, &base);
-        d.apuntar_vez(&self.otro.id, ahora)?;
+        d.apuntar_vez(&otro, ahora)?;
         if let Some(n) = n_antes {
             let cursor = entero.then(|| diario::Cursor {
                 n,
-                alli: diario::huella_de_inventario(
-                    &inv.apuntes,
-                    inv.proyecto.as_deref(),
-                    &lista_suya,
-                ),
+                // Por diferencias no se tiene su inventario entero; su
+                // huella solo se usa con quien no lleva diario.
+                alli: if cambiados.is_some() {
+                    String::new()
+                } else {
+                    diario::huella_de_inventario(&inv.apuntes, inv.proyecto.as_deref(), &lista_suya)
+                },
                 sello: base.sello(),
+                suyo: su_cursor.filter(|_| self.por_diferencias()).unwrap_or(-1),
             });
-            d.diario().poner_cursor(&self.otro.id, chat, cursor);
+            d.diario().poner_cursor(&otro, chat, cursor);
         }
         Ok(())
     }
@@ -4661,8 +5132,8 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         &self,
         mis_apuntes: &[Apunte],
         inv: &Respuesta,
-        mios: &[(String, String)],
-        suyos: &[(String, String)],
+        mios: &BTreeMap<String, String>,
+        suyos: &BTreeMap<String, String>,
         base: &Base,
         mi_proyecto: Option<&str>,
         chat: &str,
@@ -4671,7 +5142,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         if !diferencia::plan_con(mis_apuntes, &inv.apuntes, &acordado, &acordado, true).is_empty() {
             return false;
         }
-        let como_apunte = |(r, h): &(String, String)| Apunte {
+        let como_apunte = |(r, h): (&String, &String)| Apunte {
             sena: r.clone(),
             creado: 0,
             tocado: 0,
@@ -4691,50 +5162,6 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             _ => false,
         };
         archivos_iguales && proyecto_igual
-    }
-
-    fn acordado(
-        &self,
-        tipo: &str,
-        chat: &str,
-        m: &[(String, String)],
-        s: &[(String, String)],
-        viejo: &Mapa,
-        alias: &HashSet<String>,
-    ) -> Mapa {
-        let busca = |l: &[(String, String)], k: &str| {
-            l.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone())
-        };
-        let mut claves: Vec<String> = Vec::new();
-        let mut vistas = HashSet::new();
-        for k in m
-            .iter()
-            .map(|x| x.0.clone())
-            .chain(s.iter().map(|x| x.0.clone()))
-            .chain(viejo.claves().map(str::to_string))
-        {
-            if vistas.insert(k.clone()) {
-                claves.push(k);
-            }
-        }
-        let mut salida = Mapa::nuevo();
-        for k in claves {
-            let a = busca(m, &k);
-            let b = busca(s, &k);
-            let pasado = self.pasados.get(&format!("{tipo}:{chat}:{k}"));
-            if a.is_some() && a == b {
-                salida.poner(k, a.unwrap_or_default());
-            } else if let Some(p) =
-                pasado.filter(|p| a.as_ref() == Some(p) || b.as_ref() == Some(p))
-            {
-                salida.poner(k, p.clone());
-            } else if let Some(v) = viejo.obtener(&k)
-                && !(tipo == "m" && alias.contains(&k))
-            {
-                salida.poner(k, v);
-            }
-        }
-        salida
     }
 
     /// Se despide y deja libre el aparato. Se puede llamar mas de una vez.
@@ -5028,7 +5455,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
 
 /// La hora de esta maquina en milisegundos (la de la verificacion entera,
 /// que es de este aparato y no del reloj de la prueba).
-fn ahora_de_verdad() -> i64 {
+pub(crate) fn ahora_de_verdad() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)

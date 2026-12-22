@@ -38,7 +38,7 @@ struct RielCompacto<Contenido: View>: View {
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .animation(.easeInOut(duration: 0.2), value: visible)
-            .rielCentrado(margen: 60, derecha: 8)
+            .rielCentrado(margen: 60)
     }
 }
 

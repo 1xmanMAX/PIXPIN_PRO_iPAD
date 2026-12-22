@@ -12,7 +12,11 @@
 //! - Las lineas ilegibles se conservan tras el mensaje que tenian delante, y
 //!   un mensaje que no cambio se reescribe con **su linea original**.
 //! - Cache por chat con la firma del fichero (largo y fecha): si otro lo
-//!   cambia, se vuelve a leer.
+//!   cambia, se vuelve a leer. Una transaccion no se fia de la firma: lee los
+//!   bytes siempre, y si son los de la ultima vez se ahorra entenderlos.
+//! - **En su sitio** (paso 8, fase A): si solo cambian mensajes que ya
+//!   estaban y se anaden nuevos, solo se rehacen esas lineas. El fichero
+//!   queda byte a byte igual que por el camino entero.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
@@ -31,10 +35,11 @@ use crate::resumen::Resumidor;
 pub struct Contenido {
     pub mensajes: Arc<Vec<Mensaje>>,
     /// La linea guardada de cada mensaje (mismo indice).
-    pub lineas: Arc<Vec<String>>,
+    pub lineas: Arc<Vec<Arc<str>>>,
     /// Las lineas ilegibles con la clave del mensaje que tenian delante
     /// (`None`: al principio).
     pub ilegibles: Arc<Vec<(Option<String>, String)>>,
+    pub indice: IndicePorUid,
 }
 
 impl Contenido {
@@ -52,21 +57,45 @@ impl Contenido {
                 Some(m) => {
                     ancla = Some(m.codigo_unico());
                     mensajes.push(m);
-                    lineas.push(l.to_string());
+                    lineas.push(l.into());
                 }
                 None => ilegibles.push((ancla.clone(), l.to_string())),
             }
         }
+        Contenido::nuevo(mensajes, lineas, ilegibles)
+    }
+
+    pub fn nuevo(
+        mensajes: Vec<Mensaje>,
+        lineas: Vec<Arc<str>>,
+        ilegibles: Vec<(Option<String>, String)>,
+    ) -> Contenido {
         Contenido {
+            indice: IndicePorUid::de(&mensajes),
             mensajes: Arc::new(mensajes),
             lineas: Arc::new(lineas),
             ilegibles: Arc::new(ilegibles),
         }
     }
 
+    /// El primero con ese codigo unico, con su linea.
+    pub fn por_uid(&self, uid: &str) -> Option<(&Mensaje, &Arc<str>)> {
+        let i = self.indice.donde(uid)?;
+        Some((&self.mensajes[i], &self.lineas[i]))
+    }
+
     /// El texto del cuaderno: cada mensaje con su linea (la guardada si no
     /// cambio) y las ilegibles tras su ancla (o al final si ya no esta).
     pub fn a_texto(&self) -> String {
+        if self.ilegibles.is_empty() {
+            let largo = self.lineas.iter().map(|l| l.len() + 1).sum();
+            let mut salida = String::with_capacity(largo);
+            for l in self.lineas.iter() {
+                salida.push_str(l);
+                salida.push('\n');
+            }
+            return salida;
+        }
         let mut por_ancla: HashMap<Option<String>, Vec<&str>> = HashMap::new();
         let claves: BTreeSet<String> = self.mensajes.iter().map(Mensaje::codigo_unico).collect();
         let mut huerfanas = Vec::new();
@@ -98,15 +127,40 @@ impl Contenido {
         salida
     }
 
-    /// Con los mensajes de una transaccion: la linea guardada de los que no
+    /// Con lo que dejo una transaccion: la linea guardada de los que no
     /// cambiaron, la nueva de los demas.
-    pub fn con(&self, nuevos: Vec<Mensaje>) -> Contenido {
-        let mut viejas: HashMap<String, Vec<(&str, String)>> = HashMap::new();
+    pub fn con(&self, mensajes: Arc<Vec<Mensaje>>, en_su_sitio: Option<EnSuSitio>) -> Contenido {
+        let Some(e) = en_su_sitio else {
+            return self.con_todo(mensajes);
+        };
+        let mut lineas = (*self.lineas).clone();
+        for i in &e.cambiadas {
+            let nueva = codec::linea_de(&mensajes[*i]);
+            if nueva != codec::linea_de(&self.mensajes[*i]) {
+                lineas[*i] = nueva.into();
+            }
+        }
+        lineas.extend(
+            mensajes[e.desde..]
+                .iter()
+                .map(|m| Arc::from(codec::linea_de(m))),
+        );
+        Contenido {
+            mensajes,
+            lineas: Arc::new(lineas),
+            ilegibles: self.ilegibles.clone(),
+            indice: e.indice,
+        }
+    }
+
+    /// El camino entero: por codigo unico, con repetidos y en otro orden.
+    fn con_todo(&self, nuevos: Arc<Vec<Mensaje>>) -> Contenido {
+        let mut viejas: HashMap<String, Vec<(&Arc<str>, String)>> = HashMap::new();
         for (m, l) in self.mensajes.iter().zip(self.lineas.iter()) {
             viejas
                 .entry(m.codigo_unico())
                 .or_default()
-                .push((l.as_str(), codec::linea_de(m)));
+                .push((l, codec::linea_de(m)));
         }
         let lineas = nuevos
             .iter()
@@ -115,11 +169,12 @@ impl Contenido {
                 viejas
                     .get(&m.codigo_unico())
                     .and_then(|v| v.iter().find(|(_, s)| *s == nueva))
-                    .map_or(nueva.clone(), |(l, _)| l.to_string())
+                    .map_or_else(|| Arc::from(nueva.as_str()), |(l, _)| Arc::clone(l))
             })
             .collect();
         Contenido {
-            mensajes: Arc::new(nuevos),
+            indice: IndicePorUid::de(&nuevos),
+            mensajes: nuevos,
             lineas: Arc::new(lineas),
             ilegibles: self.ilegibles.clone(),
         }
@@ -176,8 +231,12 @@ impl std::hash::Hasher for Fnv {
 
 /// Lee un cuaderno: `Ok(None)` si no existe, error si no se deja leer (N1).
 pub fn leer_cuaderno(ruta: &Path) -> R<Option<Contenido>> {
+    Ok(leer_crudo(ruta)?.map(|b| Contenido::de_texto(&String::from_utf8_lossy(&b))))
+}
+
+fn leer_crudo(ruta: &Path) -> R<Option<Vec<u8>>> {
     match std::fs::read(ruta) {
-        Ok(b) => Ok(Some(Contenido::de_texto(&String::from_utf8_lossy(&b)))),
+        Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(ErrorDeAlmacen(format!(
             "No se pudo leer {}: no se escribe encima ({e})",
@@ -188,8 +247,98 @@ pub fn leer_cuaderno(ruta: &Path) -> R<Option<Contenido>> {
 
 struct EnCache {
     firma: u64,
+    /// El resumen de los bytes que dan justo este contenido (`None`: lo que
+    /// hay en el fichero podria leerse de otra manera).
+    bytes: Option<Bytes>,
     contenido: Contenido,
     resumenes: Option<Arc<BTreeMap<String, String>>>,
+}
+
+/// Un resumen de los bytes de un cuaderno que se puede seguir con lo que se
+/// anade al final. Solo en memoria.
+#[derive(Clone)]
+struct Bytes {
+    largo: usize,
+    resumen: std::collections::hash_map::DefaultHasher,
+    con_salto: bool,
+}
+
+impl Bytes {
+    fn de(b: &[u8]) -> Bytes {
+        Bytes {
+            largo: 0,
+            resumen: Default::default(),
+            con_salto: true,
+        }
+        .mas(b)
+    }
+
+    fn mas(mut self, b: &[u8]) -> Bytes {
+        use std::hash::Hasher;
+        self.largo += b.len();
+        self.resumen.write(b);
+        if let Some(u) = b.last() {
+            self.con_salto = *u == b'\n';
+        }
+        self
+    }
+
+    fn son(&self, otros: &Bytes) -> bool {
+        use std::hash::Hasher;
+        self.largo == otros.largo && self.resumen.finish() == otros.resumen.finish()
+    }
+}
+
+/// Si lo que se acaba de escribir se volveria a leer tal cual (`comoSeLee`
+/// de Android): un mensaje con una clave repetida no siempre.
+fn se_lee_igual(m: &Mensaje) -> bool {
+    let l = codec::linea_de(m);
+    codec::mensaje_de(&l).is_some_and(|x| codec::linea_de(&x) == l)
+}
+
+/// Cuanto se lee de una vez del final de un cuaderno.
+const TROZO_DEL_FINAL: u64 = 64 * 1024;
+
+/// Los ultimos `cuantos` de un cuaderno sin leerlo entero.
+fn final_de(ruta: &Path, cuantos: usize) -> R<Vec<Mensaje>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let no = |e: std::io::Error| ErrorDeAlmacen(format!("No se pudo leer {}: {e}", ruta.display()));
+    let mut f = match std::fs::File::open(ruta) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(no(e)),
+    };
+    let mut desde = f.metadata().map_err(no)?.len();
+    let mut cola: Vec<u8> = Vec::new();
+    let mut trozo = TROZO_DEL_FINAL;
+    loop {
+        let n = trozo.min(desde);
+        desde -= n;
+        let mut b = vec![0; n as usize];
+        f.seek(SeekFrom::Start(desde)).map_err(no)?;
+        f.read_exact(&mut b).map_err(no)?;
+        b.extend_from_slice(&cola);
+        cola = b;
+        // La primera linea puede estar a medias: solo cuenta desde un salto.
+        let enteras = match desde {
+            0 => Some(0),
+            _ => cola.iter().position(|c| *c == b'\n').map(|i| i + 1),
+        };
+        if let Some(i) = enteras {
+            let mut l: Vec<Mensaje> = String::from_utf8_lossy(&cola[i..])
+                .lines()
+                .rev()
+                .filter(|l| !l.trim().is_empty())
+                .filter_map(codec::mensaje_de)
+                .take(cuantos)
+                .collect();
+            if l.len() == cuantos || desde == 0 {
+                l.reverse();
+                return Ok(l);
+            }
+        }
+        trozo *= 4;
+    }
 }
 
 /// El almacen JSONL de una raiz de PinDesk.
@@ -230,12 +379,30 @@ impl AlmacenJsonl {
         if let Some(c) = self.cache().get(chat).filter(|c| c.firma == firma) {
             return Ok(c.contenido.clone());
         }
-        let contenido = leer_cuaderno(&ruta)?.unwrap_or_default();
         // La firma de antes de leer: si cambio mientras, la proxima vez se relee.
+        self.releer(chat, &ruta, firma)
+    }
+
+    /// Lo que hay en el fichero ahora. Entenderlo solo cuesta si los bytes no
+    /// son los de la ultima vez.
+    fn releer(&self, chat: &str, ruta: &Path, firma: u64) -> R<Contenido> {
+        let crudo = leer_crudo(ruta)?.unwrap_or_default();
+        let bytes = Bytes::de(&crudo);
+        {
+            let mut cache = self.cache();
+            if let Some(c) = cache.get_mut(chat)
+                && c.bytes.as_ref().is_some_and(|b| b.son(&bytes))
+            {
+                c.firma = firma;
+                return Ok(c.contenido.clone());
+            }
+        }
+        let contenido = Contenido::de_texto(&String::from_utf8_lossy(&crudo));
         self.cache().insert(
             chat.to_string(),
             EnCache {
                 firma,
+                bytes: Some(bytes),
                 contenido: contenido.clone(),
                 resumenes: None,
             },
@@ -256,24 +423,22 @@ impl AlmacenJsonl {
             .collect()
     }
 
-    /// Lleva al disco el contenido nuevo de un chat. Quien llama tiene el
-    /// cerrojo del cuaderno.
+    /// Lleva al disco el contenido nuevo de un chat y da los bytes con que
+    /// quedo. Quien llama tiene el cerrojo del cuaderno.
     fn escribir(
         &self,
         chat: &str,
-        antes: &Contenido,
-        t: Transaccion,
+        antes: Option<Bytes>,
+        nuevo: &Contenido,
+        ops: &[Op],
         espera: Espera,
-    ) -> R<Contenido> {
+    ) -> R<Option<Bytes>> {
         let dir = carpeta(&self.raiz, chat);
         std::fs::create_dir_all(&dir)?;
         let ruta = dir.join("guardados.jsonl");
-        let solo_altas = t.solo_altas();
-        let (_, mensajes, ops) = t.en_partes();
-        let nuevo = antes.con(mensajes);
-        if solo_altas {
+        let bytes = if ops.iter().all(|o| matches!(o, Op::Anadir(_))) {
             let mut texto = String::new();
-            for o in &ops {
+            for o in ops {
                 if let Op::Anadir(l) = o {
                     for m in l {
                         texto.push_str(&codec::linea_de(m));
@@ -285,11 +450,22 @@ impl AlmacenJsonl {
             if espera == Espera::Duradera {
                 pindesk_sistema::duradero::bajar_lo_pendiente();
             }
+            antes.map(|b| {
+                // `duradero::anadir` cierra antes una linea a medias.
+                let b = if b.con_salto { b } else { b.mas(b"\n") };
+                b.mas(texto.as_bytes())
+            })
         } else {
-            pindesk_sistema::duradero::escribir(&ruta, nuevo.a_texto().as_bytes())?;
-        }
+            let texto = nuevo.a_texto();
+            pindesk_sistema::duradero::escribir(&ruta, texto.as_bytes())?;
+            // Las ilegibles que perdieron su ancla cambian de sitio al leer.
+            nuevo
+                .ilegibles
+                .is_empty()
+                .then(|| Bytes::de(texto.as_bytes()))
+        };
         cuaderno::apuntar_en_el_diario(&dir);
-        Ok(nuevo)
+        Ok(bytes)
     }
 
     /// [`AlmacenDeMensajes::transaccion_dyn`] que devuelve, si cambio algo,
@@ -302,30 +478,75 @@ impl AlmacenJsonl {
         espera: Espera,
         bloque: &mut dyn FnMut(&mut Transaccion) -> R<()>,
     ) -> R<Option<(u64, u64, Vec<Op>)>> {
+        let (hecho, cambios) = self.transaccion_con_cambios(chat, espera, bloque)?;
+        // (Mesa v3) Los archivos siguen a las filas que los enlazan. Con el
+        // cerrojo ya suelto.
+        if !cambios.is_empty() {
+            pindesk_proyecto::vista::tras_escribir(&self.raiz, chat, &cambios);
+        }
+        Ok(hecho)
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn transaccion_con_cambios(
+        &self,
+        chat: &str,
+        espera: Espera,
+        bloque: &mut dyn FnMut(&mut Transaccion) -> R<()>,
+    ) -> R<(Option<(u64, u64, Vec<Op>)>, Vec<Cambio>)> {
         let _cerrojo = cuaderno::cerrojo();
         let ruta = self.ruta(chat);
         // Lo ultimo, aunque lo escribiera otro: se relee con el cerrojo.
-        let antes = leer_cuaderno(&ruta)?.unwrap_or_default();
-        let mut t = Transaccion::nueva(chat, (*antes.mensajes).clone());
+        let firma_antes = firma_de(&ruta);
+        let antes = self.releer(chat, &ruta, firma_antes)?;
+        let mut t = Transaccion::con_indice(chat, antes.mensajes.clone(), antes.indice.clone());
         bloque(&mut t)?;
         if t.ops().is_empty() {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         }
         let uids = t.uids_tocados();
-        let firma_antes = firma_de(&ruta);
-        let ops = t.ops().to_vec();
-        match self.escribir(chat, &antes, t, espera) {
-            Ok(nuevo) => {
+        let (mensajes, ops, en_su_sitio) = t.en_partes();
+        // Lo tocado: por posiciones o, si no, por su codigo.
+        let (tocados, nuevos): (Vec<&Mensaje>, Vec<&Mensaje>) = match &en_su_sitio {
+            Some(e) => (
+                e.cambiadas.iter().map(|i| &antes.mensajes[*i]).collect(),
+                e.cambiadas
+                    .iter()
+                    .map(|i| &mensajes[*i])
+                    .chain(&mensajes[e.desde..])
+                    .collect(),
+            ),
+            None => {
+                let toca =
+                    |m: &&Mensaje| uids.as_ref().is_none_or(|t| t.contains(&m.codigo_unico()));
+                (
+                    antes.mensajes.iter().filter(toca).collect(),
+                    mensajes.iter().filter(toca).collect(),
+                )
+            }
+        };
+        let cambios = cambios_de(&tocados, &nuevos);
+        let se_lee_igual = nuevos.iter().all(|m| se_lee_igual(m));
+        let bytes_antes = self
+            .cache()
+            .get(chat)
+            .and_then(|c| c.bytes.clone())
+            .filter(|_| se_lee_igual);
+        let nuevo = antes.con(mensajes, en_su_sitio);
+        match self.escribir(chat, bytes_antes, &nuevo, &ops, espera) {
+            Ok(bytes) => {
+                let firma = firma_de(&ruta);
                 self.cache().insert(
                     chat.to_string(),
                     EnCache {
-                        firma: firma_de(&ruta),
+                        firma,
+                        bytes: bytes.filter(|_| se_lee_igual),
                         contenido: nuevo,
                         resumenes: None,
                     },
                 );
                 self.avisos.avisar([chat.to_string()].into(), uids);
-                Ok(Some((firma_antes, firma_de(&ruta), ops)))
+                Ok((Some((firma_antes, firma, ops)), cambios))
             }
             Err(e) => {
                 self.cache().remove(chat);
@@ -357,6 +578,21 @@ impl AlmacenDeMensajes for AlmacenJsonl {
 
     fn del_chat(&self, chat: &str) -> R<Arc<Vec<Mensaje>>> {
         Ok(self.contenido(chat)?.mensajes)
+    }
+
+    /// Sin cargar el chat: lo recordado, o solo el final del fichero.
+    fn final_del_chat(&self, chat: &str, cuantos: usize) -> R<Vec<Mensaje>> {
+        let ruta = self.ruta(chat);
+        let firma = firma_de(&ruta);
+        if let Some(c) = self.cache().get(chat).filter(|c| c.firma == firma) {
+            let l = &c.contenido.mensajes;
+            return Ok(l[l.len().saturating_sub(cuantos)..].to_vec());
+        }
+        final_de(&ruta, cuantos)
+    }
+
+    fn por_uid(&self, chat: &str, uid: &str) -> R<Option<Mensaje>> {
+        Ok(self.contenido(chat)?.por_uid(uid).map(|(m, _)| m.clone()))
     }
 
     fn buscar(
@@ -449,4 +685,39 @@ impl AlmacenDeMensajes for AlmacenJsonl {
     fn soltar_cache(&self) {
         self.cache().clear();
     }
+}
+/// Un mensaje antes y despues de una escritura.
+type Cambio = (Option<Mensaje>, Option<Mensaje>);
+
+/// De lo tocado, lo que importa a los archivos que enlaza la Mesa: filas con
+/// enlaces, bases que se van y mensajes que cambian de archivo. Casi siempre
+/// nada (una celda, un mensaje de texto).
+fn cambios_de(antes: &[&Mensaje], despues: &[&Mensaje]) -> Vec<Cambio> {
+    let importa = |m: &&&Mensaje| {
+        m.ruta.is_some() || m.texto.contains("\"m\"") || m.texto.contains("\"basedatos\"")
+    };
+    let por_uid = |l: &[&Mensaje]| -> BTreeMap<String, Mensaje> {
+        l.iter()
+            .filter(importa)
+            .map(|m| (m.codigo_unico(), (*m).clone()))
+            .collect()
+    };
+    let (mut a, mut d) = (por_uid(antes), por_uid(despues));
+    // Lo que queda sin enlaces ni archivo sigue estando: no es un borrado.
+    for m in despues {
+        let u = m.codigo_unico();
+        if a.contains_key(&u) && !d.contains_key(&u) {
+            d.insert(u, (*m).clone());
+        }
+    }
+    let claves: BTreeSet<String> = a.keys().chain(d.keys()).cloned().collect();
+    claves
+        .into_iter()
+        .map(|u| (a.remove(&u), d.remove(&u)))
+        .filter(|(a, d)| match (a, d) {
+            (Some(a), Some(d)) => a.texto != d.texto || a.ruta != d.ruta,
+            // Un archivo suelto que llega o se va no toca ninguna fila.
+            (x, y) => [x, y].into_iter().flatten().any(|m| m.texto.contains('"')),
+        })
+        .collect()
 }

@@ -117,6 +117,8 @@ fn base(id: IdBase, propiedades: Vec<Propiedad>) -> Base {
         resto: Vec::new(),
         resto_cabecera: None,
         formato: FORMATO_ACTUAL,
+        descripcion: None,
+        en_papelera: None,
     }
 }
 

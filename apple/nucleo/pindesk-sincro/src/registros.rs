@@ -26,7 +26,7 @@
 //! compartidos de `docs/casos-fusion-bases.json` (`tests/casos_fusion_bases.rs`).
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use pindesk_bases::formato::documento::{self, CABECERA, DocumentoDeRegistros};
 use pindesk_bases::json::{self, Json, Objeto, comparar_utf16};
@@ -35,7 +35,9 @@ use pindesk_bases::modelo::RegistroCrudo;
 use crate::fusion::{self, Cuenta};
 
 /// Los `doc` que esta fusion entiende.
-pub const DOCUMENTOS: [&str; 3] = ["basedatos", "fila", "pagina"];
+/// `plantilla`: una plantilla de coleccion propia (`plantillas::propias`), con
+/// los mismos registros que una `basedatos`.
+pub const DOCUMENTOS: [&str; 4] = ["basedatos", "fila", "pagina", "plantilla"];
 
 /// Si `texto` empieza por una cabecera de registros de Colecciones.
 pub fn es_documento(texto: Option<&str>) -> bool {
@@ -77,8 +79,178 @@ fn lista_de<'a>(o: Option<&'a Objeto>, k: &str) -> &'a [Json] {
 /// Junta `mio` y `suyo` desde `base` (`None` o que no sea un documento:
 /// nunca se acordo nada, se juntan sin quitar nada). `None` si `mio` o
 /// `suyo` no son documentos de registros (decide la fusion de siempre) o
-/// son de tipo distinto.
+/// son de tipo distinto. Ninguna referencia a un archivo sale sin los datos
+/// que alguna de las tres versiones supiera de ella ([`con_datos`]).
 pub fn juntar(
+    base: Option<&str>,
+    mio: &str,
+    suyo: &str,
+    gana_mio: bool,
+    cuenta: &mut Cuenta,
+) -> Option<String> {
+    juntar_sin_mirar(base, mio, suyo, gana_mio, cuenta).map(|t| {
+        let t = con_datos(&t, &[mio, suyo]);
+        match base {
+            Some(b) => con_datos(&t, &[b]),
+            None => t,
+        }
+    })
+}
+
+/// El codigo del mensaje que cita un elemento de un valor ARCHIVOS.
+fn citado(e: &Json) -> Option<&str> {
+    match e.como_objeto()?.get("m") {
+        Some(Json::Texto(m)) => Some(m),
+        _ => None,
+    }
+}
+
+/// ¿Hay en `texto` alguna referencia a secas (`{"m":"…"}`)? Por el texto,
+/// que es lo que hace barato [`con_datos`] en lo que no toca.
+fn hay_a_secas(texto: &str) -> bool {
+    let mut resto = texto;
+    while let Some(i) = resto.find('{') {
+        resto = &resto[i + 1..];
+        let Some(r) = resto.trim_start().strip_prefix("\"m\"") else {
+            continue;
+        };
+        let Some(r) = r
+            .trim_start()
+            .strip_prefix(':')
+            .and_then(|r| r.trim_start().strip_prefix('"'))
+        else {
+            continue;
+        };
+        if let Some(j) = r.find('"')
+            && r[j + 1..].trim_start().starts_with('}')
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// **Una referencia con datos nunca se cambia por la misma sin ellos**
+/// (Mesa v3; revision de M2, B3). La 0.287.0, al tocar cualquier celda,
+/// reescribe la fila entera y deja `{"m":uid}` a secas: a `texto` se le
+/// devuelven los datos que sepa de ese mismo archivo, en la misma
+/// propiedad, alguna de las `fuentes` (la que mas sabe; no depende de su
+/// orden).
+pub fn con_datos(texto: &str, fuentes: &[&str]) -> String {
+    if !hay_a_secas(texto) {
+        return texto.to_string();
+    }
+    let mut saben: HashMap<(String, String), Json> = HashMap::new();
+    for f in fuentes {
+        if *f == texto || !f.contains("\"m\"") || !es_documento(Some(f)) {
+            continue;
+        }
+        let Some(d) = DocumentoDeRegistros::leer(f) else {
+            continue;
+        };
+        for r in d.registros.iter().filter(|r| r.k == "x") {
+            for e in lista_de(Some(&r.json), "v") {
+                let Some(u) = citado(e) else { continue };
+                if tamano(e) <= 1 {
+                    continue;
+                }
+                let k = (r.id.clone(), u.to_string());
+                let v = match saben.get(&k) {
+                    Some(a) => el_mejor(None, a, e).clone(),
+                    None => e.clone(),
+                };
+                saben.insert(k, v);
+            }
+        }
+    }
+    if saben.is_empty() {
+        return texto.to_string();
+    }
+    con_referencias(texto, |prop, o| {
+        if o.len() > 1 {
+            return None;
+        }
+        let Some(Json::Texto(m)) = o.get("m") else {
+            return None;
+        };
+        saben
+            .get(&(prop.to_string(), m.clone()))
+            .and_then(Json::como_objeto)
+            .cloned()
+    })
+}
+
+/// `texto` con cada referencia a un archivo de sus valores pasada por
+/// `cambio` (propiedad, referencia); nada = se queda como esta. Si no cambia
+/// ninguna, el mismo texto byte a byte.
+pub fn con_referencias(texto: &str, cambio: impl Fn(&str, &Objeto) -> Option<Objeto>) -> String {
+    if !es_documento(Some(texto)) {
+        return texto.to_string();
+    }
+    let Some(d) = DocumentoDeRegistros::leer(texto) else {
+        return texto.to_string();
+    };
+    let mut tocado = false;
+    let registros: Vec<Objeto> = d
+        .registros
+        .iter()
+        .map(|r| {
+            let mut j = r.json.clone();
+            if r.k == "x"
+                && let Some(Json::Lista(l)) = j.get_mut("v")
+            {
+                for e in l.iter_mut() {
+                    if citado(e).is_none() {
+                        continue;
+                    }
+                    if let Some(n) = e.como_objeto().and_then(|o| cambio(&r.id, o)) {
+                        let n = Json::Objeto(n);
+                        if n != *e {
+                            *e = n;
+                            tocado = true;
+                        }
+                    }
+                }
+            }
+            j
+        })
+        .collect();
+    if tocado {
+        documento::escribir(&d.cabecera, &registros, &d.sueltas)
+    } else {
+        texto.to_string()
+    }
+}
+
+fn tamano(e: &Json) -> usize {
+    e.como_objeto().map_or(0, |o| o.len())
+}
+
+/// De dos versiones de la misma referencia: la que tiene datos; si las dos,
+/// la que cambio desde `b`; si no se sabe o cambiaron las dos, la que mas
+/// sabe y, a igualdad, la mayor por su JSON (simetrico).
+fn el_mejor<'a>(b: Option<&Json>, x: &'a Json, y: &'a Json) -> &'a Json {
+    if x == y {
+        return x;
+    }
+    let (nx, ny) = (tamano(x), tamano(y));
+    if nx > 1 && ny > 1 {
+        if b == Some(x) {
+            return y;
+        }
+        if b == Some(y) {
+            return x;
+        }
+    }
+    let mayor = || comparar_utf16(&json::escribir(x), &json::escribir(y)) == Ordering::Greater;
+    if nx > ny || (nx == ny && mayor()) {
+        x
+    } else {
+        y
+    }
+}
+
+fn juntar_sin_mirar(
     base: Option<&str>,
     mio: &str,
     suyo: &str,
@@ -333,14 +505,31 @@ fn id_de(e: &Json) -> Option<&str> {
 /// canonico). Orden de salida canonico (§4.3): cadenas ordenadas, objetos
 /// con `id` por su `id`; lo demas (ARCHIVOS) con [`fusion::orden_junto`].
 fn conjunto(b: Option<&[Json]>, m: &[Json], s: &[Json]) -> Vec<Json> {
-    let clave = |e: &Json| json::escribir(e);
+    // Una referencia a un archivo (`{"m":uid,…}`) es la misma aunque una
+    // lleve sus datos y otra no, o datos distintos (Mesa v3, decision 4):
+    // cuenta por el mensaje citado y se queda la que mas sabe. Lo demas, por
+    // su JSON canonico.
+    let clave = |e: &Json| match citado(e) {
+        Some(m) => format!("\u{0}m:{m}"),
+        None => json::escribir(e),
+    };
+    let mut de_base: HashMap<String, &Json> = HashMap::new();
+    for e in b.unwrap_or_default() {
+        de_base.entry(clave(e)).or_insert(e);
+    }
     let mut orden: Vec<String> = Vec::new();
     let mut por_clave: BTreeMap<String, &Json> = BTreeMap::new();
     for e in m.iter().chain(s) {
         let c = clave(e);
-        if let std::collections::btree_map::Entry::Vacant(v) = por_clave.entry(c) {
-            orden.push(v.key().clone());
-            v.insert(e);
+        match por_clave.get(&c) {
+            Some(x) => {
+                let x = el_mejor(de_base.get(&c).copied(), x, e);
+                por_clave.insert(c, x);
+            }
+            None => {
+                orden.push(c.clone());
+                por_clave.insert(c, e);
+            }
         }
     }
     let km: Vec<String> = m.iter().map(clave).collect();
@@ -449,4 +638,190 @@ pub fn citas(texto: Option<&str>) -> Vec<String> {
         }
     }
     salida
+}
+
+/// **Las rutas de los archivos enlazados** por un documento (Mesa v3,
+/// decision 4), como viajan: la `r` de cada referencia que la lleve. Con
+/// ella el archivo viaja y se encuentra aunque su mensaje ya no este.
+pub fn rutas_de(texto: Option<&str>) -> Vec<String> {
+    let mut salida: Vec<String> = Vec::new();
+    if !es_documento(texto) {
+        return salida;
+    }
+    let Some(d) = texto.and_then(DocumentoDeRegistros::leer) else {
+        return salida;
+    };
+    for r in d.registros.iter().filter(|r| r.k == "x") {
+        for o in lista_de(Some(&r.json), "v")
+            .iter()
+            .filter_map(Json::como_objeto)
+            .filter(|o| o.contains_key("m"))
+        {
+            if let Some(Json::Texto(rel)) = o.get("r")
+                && ruta_valida(rel)
+                && !salida.contains(rel)
+            {
+                salida.push(rel.clone());
+            }
+        }
+    }
+    salida
+}
+
+/// Solo rutas de adjuntos de la app, sin escaparse de la carpeta (llegan de
+/// otros aparatos).
+pub fn ruta_valida(rel: &str) -> bool {
+    rel.starts_with("guardados/") && !rel.contains("..") && !rel.contains('\\')
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    const CON: &str = r#"{"b":19,"m":"U1","n":"a.pdf","r":"guardados/1_a.pdf","t":"pdf"}"#;
+    const A_SECAS: &str = r#"{"m":"U1"}"#;
+
+    fn fila(v: &[&str]) -> String {
+        format!(
+            "{}\n{}",
+            r#"{"base":"BASE000000","doc":"fila","formato":1,"k":"cab"}"#,
+            format_args!(r#"{{"id":"arch","k":"x","v":[{}]}}"#, v.join(","))
+        )
+    }
+
+    fn junta(b: Option<&str>, m: &str, s: &str) -> String {
+        let a = juntar(b, m, s, true, &mut Cuenta::default()).unwrap();
+        let al_reves = juntar(b, s, m, false, &mut Cuenta::default()).unwrap();
+        assert_eq!(a, al_reves, "simetrica");
+        a
+    }
+
+    #[test]
+    fn se_junta_por_el_mensaje_citado_sin_duplicar_y_con_los_datos() {
+        let foto = r#"{"m":"U2","n":"f.jpg","r":"guardados/2_f.jpg"}"#;
+        let t = junta(
+            Some(&fila(&[A_SECAS])),
+            &fila(&[CON]),
+            &fila(&[A_SECAS, foto]),
+        );
+        assert_eq!(citas(Some(&t)), ["U1", "U2"]);
+        assert!(t.contains(CON), "{t}");
+        assert_eq!(
+            rutas_de(Some(&t)),
+            ["guardados/1_a.pdf", "guardados/2_f.jpg"]
+        );
+    }
+
+    #[test]
+    fn la_0287_que_reescribe_a_secas_no_pierde_los_datos_y_quitar_quita() {
+        let base = fila(&[CON]);
+        // Alli se toco la fila y se dejo a secas; aqui nada.
+        let t = junta(Some(&base), &base, &fila(&[A_SECAS]));
+        assert!(t.contains(CON), "{t}");
+        // Los dos a secas: lo sabe la base.
+        let t = junta(Some(&base), &fila(&[A_SECAS]), &fila(&[A_SECAS]));
+        assert!(t.contains(CON), "{t}");
+        let t = junta(
+            Some(&base),
+            &fila(&[r#"{"m":"U2"}"#]),
+            &fila(&[CON, r#"{"m":"U2"}"#]),
+        );
+        assert_eq!(citas(Some(&t)), ["U2"]);
+    }
+
+    #[test]
+    fn con_datos_no_toca_lo_que_no_hace_falta() {
+        let a = fila(&[A_SECAS]);
+        assert!(con_datos(&a, &[&fila(&[CON])]).contains(CON));
+        assert_eq!(con_datos(&a, &[&fila(&[r#"{"m":"U9","n":"z"}"#])]), a);
+        assert_eq!(con_datos("una nota", &[&fila(&[CON])]), "una nota");
+        let c = fila(&[CON]);
+        assert_eq!(con_datos(&c, &[&a]), c);
+    }
+
+    #[test]
+    fn una_ruta_que_se_escapa_no_cuenta() {
+        for r in [
+            "../sincro/identidad.json",
+            "guardados/../x",
+            "/data/x",
+            "pins/a",
+        ] {
+            assert!(!ruta_valida(r), "{r}");
+            let f = fila(&[&format!(r#"{{"m":"M","n":"x","r":"{r}"}}"#)]);
+            assert!(rutas_de(Some(&f)).is_empty());
+        }
+    }
+
+    /// Cada referencia de `t` con su propiedad, ordenadas: el orden de
+    /// ARCHIVOS puede depender de quien es «mio»; lo que lleva cada una, no.
+    fn referencias(t: &str) -> Vec<(String, Objeto)> {
+        let l = std::cell::RefCell::new(Vec::new());
+        con_referencias(t, |p, o| {
+            l.borrow_mut().push((p.to_string(), o.clone()));
+            None
+        });
+        let mut l = l.into_inner();
+        l.sort_by_key(|(p, o)| format!("{p}{o:?}"));
+        l
+    }
+
+    /// `la referencia con datos no se cambia por la pelada, al azar y en
+    /// cualquier orden` (NadaEnlazadoSeDestruyeTest).
+    #[test]
+    fn la_referencia_con_datos_no_se_cambia_por_la_pelada_al_azar() {
+        let mut azar = pindesk_bases::repositorio::Azar::new(20_261_222);
+        let mut doc = || {
+            let mut t = r#"{"base":"BASE000000","doc":"fila","formato":1,"k":"cab"}"#.to_string();
+            for p in ["p1", "p2"] {
+                let mut uids = vec!["AAAAAAAAAA", "BBBBBBBBBB", "CCCCCCCCCC", "DDDDDDDDDD"];
+                let mut l = Vec::new();
+                for _ in 0..azar.siguiente(5) {
+                    let u = uids.remove(azar.siguiente(uids.len()));
+                    let c = azar.siguiente(4);
+                    let (r, b) = (azar.siguiente(3), 1 + azar.siguiente(3));
+                    l.push(match c {
+                        0 | 1 => format!(r#"{{"m":"{u}"}}"#),
+                        2 => format!(r#"{{"m":"{u}","n":"{u}.pdf","r":"guardados/{r}_{u}.pdf"}}"#),
+                        _ => format!(
+                            r#"{{"b":{b},"m":"{u}","n":"{u}.pdf","r":"guardados/{r}_{u}.pdf"}}"#
+                        ),
+                    });
+                }
+                if !l.is_empty() {
+                    t += &format!("\n{{\"id\":\"{p}\",\"k\":\"x\",\"v\":[{}]}}", l.join(","));
+                }
+            }
+            (t, azar.siguiente(20))
+        };
+        for n in 0..4000 {
+            let (b, x) = doc();
+            let b = (x % 5 != 0).then_some(b);
+            let mut lado = || match (doc(), &b) {
+                ((_, x), Some(b)) if x % 4 == 0 => b.clone(),
+                ((t, _), _) => t,
+            };
+            let (m, s) = (lado(), lado());
+            let b = b.as_deref();
+            let j = |b: Option<&str>, m: &str, s: &str, mio| {
+                juntar(b, m, s, mio, &mut Cuenta::default()).unwrap()
+            };
+            let x = j(b, &m, &s, true);
+            let y = j(b, &s, &m, false);
+            assert_eq!(referencias(&x), referencias(&y), "conmutativa, caso {n}");
+            assert_eq!(x, j(b, &x, &x, true), "idempotente, caso {n}");
+            let otra = j(Some(&x), &x, &y, true);
+            assert_eq!(referencias(&x), referencias(&otra), "estable, caso {n}");
+            let saben: HashSet<(String, String)> = [b.unwrap_or_default(), &m, &s]
+                .into_iter()
+                .flat_map(referencias)
+                .filter(|(_, o)| o.len() > 1)
+                .map(|(p, o)| (p, format!("{:?}", o.get("m"))))
+                .collect();
+            for (p, o) in referencias(&x) {
+                let k = (p, format!("{:?}", o.get("m")));
+                assert_eq!(saben.contains(&k), o.len() > 1, "caso {n}: {k:?}\n{x}");
+            }
+        }
+    }
 }

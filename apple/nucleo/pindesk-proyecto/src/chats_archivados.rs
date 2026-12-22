@@ -72,6 +72,9 @@ pub enum Motivo {
     NoExiste,
     /// En el contenedor pero sin su ficha (no lo archivo este PC).
     Ajeno,
+    /// Se escribio en el mientras se archivaba: lo guardado ya no es lo que
+    /// hay, y se queda donde estaba.
+    Cambio,
 }
 
 /// Lo hecho y lo que no, con su motivo.
@@ -238,6 +241,18 @@ fn ficheros(raiz: &Path, dir: &Path, salida: &mut Vec<(String, PathBuf)>) -> io:
     Ok(())
 }
 
+/// Si el cuaderno de la ficha `f` ya no es el que se guardo en `c`: alguien
+/// escribio mientras se archivaba, y sacarlo de la lista seria perderlo.
+fn escrito_despues(raiz: &Path, c: &ChatArchivado, f: &Ficha) -> bool {
+    let guardados = almacen::carpeta(raiz, &f.id).join("guardados.jsonl");
+    let rel = format!("proyectos/{}/guardados.jsonl", f.id);
+    match c.archivos.iter().find(|a| a.ruta == rel) {
+        // Si ya no esta, se corto a medio borrar: se acaba.
+        Some(a) => guardados.is_file() && sha256(&guardados).map_or(true, |s| s != a.sha256),
+        None => guardados.is_file(),
+    }
+}
+
 fn sha256(f: &Path) -> io::Result<String> {
     pindesk_sincro::disco::sha256_de(&mut std::fs::File::open(f)?)
 }
@@ -285,7 +300,7 @@ impl Archivador {
                 r.saltados.push((id.clone(), Motivo::NoExiste));
                 continue;
             };
-            let chat = vista::chat_de_ficha(raiz, id).unwrap_or_else(|| id.clone());
+            let chat = vista::leer_chat_de_ficha(raiz, id)?.unwrap_or_else(|| id.clone());
             if let Some(m) = motivo_con(raiz, f, &chat, &comp) {
                 r.saltados.push((id.clone(), m));
                 continue;
@@ -296,6 +311,10 @@ impl Archivador {
             return Ok(r);
         }
         let chats: Vec<String> = nuevos.iter().map(|(n, _)| n.chat.id.clone()).collect();
+        // (Mesa v3) Lo que enlaza una fila no se va con el chat: antes de
+        // tocar nada, una copia en la carpeta de su base. Si no se puede, no
+        // se archiva.
+        vista::dejar_todo_lo_que_usan_otros(&d, &chats)?;
         arc::apuntar_operacion(
             raiz,
             &Operacion {
@@ -323,7 +342,10 @@ impl Archivador {
         self.falla(Paso::TrasSustituir)?;
         // 4: fuera de la lista y del disco.
         let dentro: Vec<ChatArchivado> = solo.into_iter().map(|n| n.chat).collect();
-        self.quitar_de_los_almacenes(&dentro)?;
+        for id in self.quitar_de_los_almacenes(&dentro)? {
+            r.hechos.retain(|h| *h != id);
+            r.saltados.push((id, Motivo::Cambio));
+        }
         arc::borrar_operacion(raiz);
         Ok(r)
     }
@@ -331,8 +353,9 @@ impl Archivador {
     /// Lo que entra en el contenedor de la ficha `f` (chat `chat`).
     fn preparar(&self, d: &DiscoPc, f: &Ficha, chat: &str, ahora: i64) -> io::Result<Nuevo> {
         let raiz = &self.raiz;
-        let mensajes = d.mensajes(chat).unwrap_or_default();
-        let proyecto = d.proyecto_portatil(chat).ok().flatten();
+        // Un chat que no se puede leer no se archiva vacio.
+        let mensajes = d.mensajes(chat)?;
+        let proyecto = d.proyecto_portatil(chat)?;
         let mut fs = Vec::new();
         ficheros(raiz, &almacen::carpeta(raiz, &f.id), &mut fs)?;
         fs.sort();
@@ -361,8 +384,8 @@ impl Archivador {
             ultimo,
             con_proyecto: proyecto.is_some(),
             archivos,
-            apuntes: d.apuntes(chat).unwrap_or_default(),
-            inventario: d.archivos(chat, &HashMap::new()).unwrap_or_default(),
+            apuntes: d.apuntes(chat)?,
+            inventario: d.archivos(chat, &HashMap::new())?,
             proyecto_portatil: proyecto.as_ref().map(Json::a_texto),
             clave: arc::clave_de(chat, ahora),
         };
@@ -379,19 +402,58 @@ impl Archivador {
     }
 
     /// Saca de la lista las fichas de `chats` y borra sus ficheros
-    /// identicos a lo guardado.
-    fn quitar_de_los_almacenes(&self, chats: &[ChatArchivado]) -> io::Result<()> {
+    /// identicos a lo guardado. Los que cambiaron desde que se guardaron se
+    /// quedan (y salen del contenedor): devuelve los ids de sus fichas.
+    fn quitar_de_los_almacenes(&self, chats: &[ChatArchivado]) -> io::Result<Vec<String>> {
         let raiz = &self.raiz;
-        let fichas: Vec<Ficha> = chats.iter().filter_map(|c| ficha_de(raiz, c)).collect();
-        let ids: BTreeSet<&str> = fichas.iter().map(|f| f.id.as_str()).collect();
-        let mut indice = Indice::leer_si_esta(raiz)?;
-        let antes = indice.proyectos.len();
-        indice.proyectos.retain(|f| !ids.contains(f.id.as_str()));
-        if indice.proyectos.len() != antes {
-            indice.guardar(raiz)?;
+        let con_ficha: Vec<(&ChatArchivado, Ficha)> = chats
+            .iter()
+            .filter_map(|c| Some((c, ficha_de(raiz, c)?)))
+            .collect();
+        // Otra vez, justo antes de borrar: al acabar un archivar que se corto
+        // puede haber filas nuevas. Los que aun estan en la lista; de los que
+        // ya no, la copia se dejo antes de sacarlos.
+        let d = DiscoPc::nuevo(raiz);
+        let hay: BTreeSet<String> = d.leer_mapa()?.into_iter().map(|(c, _)| c).collect();
+        let aun: Vec<String> = chats
+            .iter()
+            .map(|c| c.id.clone())
+            .filter(|c| hay.contains(c))
+            .collect();
+        vista::dejar_todo_lo_que_usan_otros(&d, &aun)?;
+        let cambiados: BTreeSet<String> = Indice::cambiar(raiz, |i| {
+            let cambiados: BTreeSet<String> = con_ficha
+                .iter()
+                .filter(|(c, f)| i.buscar(&f.id).is_some() && escrito_despues(raiz, c, f))
+                .map(|(_, f)| f.id.clone())
+                .collect();
+            i.proyectos.retain(|f| {
+                cambiados.contains(&f.id) || !con_ficha.iter().any(|(_, x)| x.id == f.id)
+            });
+            Ok(cambiados)
+        })?;
+        if !cambiados.is_empty() {
+            let fuera = con_ficha
+                .iter()
+                .filter(|(_, f)| cambiados.contains(&f.id))
+                .map(|(c, _)| c.id.clone())
+                .collect();
+            arc::quitar(raiz, &fuera)?;
         }
+        let con_ficha: Vec<(&ChatArchivado, Ficha)> = con_ficha
+            .into_iter()
+            .filter(|(_, f)| !cambiados.contains(&f.id))
+            .collect();
+        // Y lo que se enlazo mientras se copiaba: sus ficheros siguen aqui.
+        // Si no se puede, no se borra ninguno y `repasar` lo vuelve a
+        // intentar.
+        let vienen: Vec<(String, PathBuf)> = con_ficha
+            .iter()
+            .map(|(c, f)| (c.id.clone(), almacen::carpeta(raiz, &f.id)))
+            .collect();
+        vista::dejar_lo_de(&d, &vienen)?;
         let mut borrados = 0;
-        for c in chats {
+        for (c, _) in &con_ficha {
             for a in c.archivos.iter().filter(|a| a.propio) {
                 let Some(f) = destino_seguro(raiz, &a.ruta) else {
                     continue;
@@ -406,10 +468,10 @@ impl Archivador {
                 }
             }
         }
-        for f in &fichas {
+        for (_, f) in &con_ficha {
             quitar_carpetas_vacias(&almacen::carpeta(raiz, &f.id));
         }
-        Ok(())
+        Ok(cambiados.into_iter().collect())
     }
 
     /// **Devuelve las fichas (o chats) `ids` a su sitio**, tal como estaban.
@@ -468,11 +530,16 @@ impl Archivador {
                 })?;
                 arc::devolver_archivo(raiz, c, a, &destino)?;
             }
-            let mut indice = Indice::leer_si_esta(raiz)?;
-            if indice.buscar(&f.id).is_none() {
-                indice.proyectos.push(f);
-                indice.guardar(raiz)?;
-            }
+            Indice::cambiar(raiz, |i| {
+                if i.buscar(&f.id).is_none() {
+                    i.proyectos.push(f);
+                }
+                Ok(())
+            })?;
+            // Lo que se dejo con las bases mientras estaba archivado sobra:
+            // las filas lo ven otra vez aqui.
+            // Si no se puede, solo ocupa sitio.
+            let _ = vista::quitar_copias_repetidas(&DiscoPc::nuevo(raiz), id);
         }
         Ok(())
     }

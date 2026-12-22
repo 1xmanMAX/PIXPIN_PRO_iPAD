@@ -246,8 +246,6 @@ public struct VistaProyectos: View {
                     AgenteGlobal.compartido.abrir()
                 }
             }
-            // Los widgets del movil como tarjetas (Windows c2e6f5b3, Mac a7c7e79).
-            if Disponible.ve(Disponible.tareas) { MenuDeWidgets(nucleo: almacen.nucleo) }
         }
         // «Iniciar sesión» a la vista (Windows 882481cc, Mac cd70d92):
         // entrar es opcional.
@@ -273,9 +271,6 @@ public struct VistaProyectos: View {
             }
             if Disponible.ve(Disponible.asistente) {
                 Button { AgenteGlobal.compartido.abrir() } label: { Label("Asistente", systemImage: "sparkles") }
-            }
-            if Disponible.ve(Disponible.tareas) {
-                Menu { EntradasDeWidgets(nucleo: almacen.nucleo) } label: { Label("Widgets", systemImage: "rectangle.stack") }
             }
             // La bandeja temporal (Windows 0.25.21, Mac 7a8fe903; ⌃⌥B).
             Button { BandejaTemporal.compartida.abierta = true } label: {

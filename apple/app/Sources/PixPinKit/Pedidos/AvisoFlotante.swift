@@ -224,22 +224,11 @@ public final class AvisoFlotante: ObservableObject {
             return
         }
         ventana?.isHidden = true
-        let v = VentanaDelAviso(windowScene: escena)
+        let v = VentanaQueDejaPasar(windowScene: escena)
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 2)
-        v.backgroundColor = .clear
-        let raiz = UIHostingController(rootView: CapaAvisoFlotante(capa: self))
-        raiz.view.backgroundColor = .clear
-        v.rootViewController = raiz
+        v.poner(CapaAvisoFlotante(capa: self))
         v.isHidden = false
         ventana = v
-    }
-}
-
-/// Una ventana que solo se queda los toques de sus tarjetas.
-final class VentanaDelAviso: UIWindow {
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let tocado = super.hitTest(point, with: event)
-        return tocado === rootViewController?.view ? nil : tocado
     }
 }
 
@@ -254,6 +243,7 @@ struct CapaAvisoFlotante: View {
             // La nueva sube sobre la anterior: la mas nueva, arriba.
             ForEach(capa.tarjetas.reversed()) { t in
                 VistaTarjetaFlotante(t: t)
+                    .seQuedaLosToques()
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }

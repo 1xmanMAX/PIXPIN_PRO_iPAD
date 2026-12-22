@@ -249,7 +249,6 @@ pub fn al_proyecto(
     }
     let identidad = crate::identidad::Identidad::leer_o_crear(raiz, "PinDesk")?;
     let aparato = identidad.yo.codigo();
-    let mut indice = Indice::leer_si_esta(raiz)?;
     let ficha = almacen::Ficha::nueva(nombre, ahora, &aparato);
     let carpeta = almacen::carpeta(raiz, &ficha.id);
     std::fs::create_dir_all(carpeta.join("archivos"))?;
@@ -290,8 +289,7 @@ pub fn al_proyecto(
     guardar_proyecto(raiz, &ficha.id, &p)?;
     let mut f = ficha.clone();
     f.hojas = paginas;
-    indice.proyectos.push(f);
-    indice.guardar(raiz)?;
+    Indice::anadir(raiz, f)?;
     // «Todo pasa por el chat»: el PDF es su primer mensaje, ya unido.
     let archivo = if nombre.to_lowercase().ends_with(".pdf") {
         nombre.to_string()

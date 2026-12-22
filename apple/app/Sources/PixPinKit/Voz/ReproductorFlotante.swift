@@ -8,7 +8,7 @@
 // maneja con «Ahora suena» del Centro de control y la pantalla bloqueada
 // (`MandosDelSistema`), y sigue sonando de fondo (el modo `audio`).
 //
-// Es una `UIWindow` propia (la `VentanaDelAviso` de los avisos, que solo se
+// Es una `UIWindow` propia (la `VentanaQueDejaPasar` de los avisos, que solo se
 // queda los toques de lo suyo) que solo existe mientras hay algo cargado y
 // el chat (que tiene su barra) no esta delante.
 
@@ -62,13 +62,10 @@ final class ReproductorFlotante: ObservableObject {
             return
         }
         ventana?.isHidden = true
-        let v = VentanaDelAviso(windowScene: escena)
+        let v = VentanaQueDejaPasar(windowScene: escena)
         // Encima de la app y del visor, debajo de los avisos y la llamada.
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
-        v.backgroundColor = .clear
-        let raiz = UIHostingController(rootView: CapaReproductorFlotante(f: self))
-        raiz.view.backgroundColor = .clear
-        v.rootViewController = raiz
+        v.poner(CapaReproductorFlotante(f: self))
         v.isHidden = false
         ventana = v
     }
@@ -85,6 +82,7 @@ struct CapaReproductorFlotante: View {
             HStack {
                 BarraReproductor()
                     .frame(maxWidth: 460)
+                    .seQuedaLosToques()
                     .offset(x: f.desplazado.width + arrastre.width, y: f.desplazado.height + arrastre.height)
                     .gesture(DragGesture(minimumDistance: 8)
                         .updating($arrastre) { g, estado, _ in estado = g.translation }

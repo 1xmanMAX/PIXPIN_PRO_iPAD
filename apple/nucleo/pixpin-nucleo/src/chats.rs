@@ -487,9 +487,7 @@ impl Nucleo {
         let ficha = almacen::Ficha::nueva(&nombre, crate::ahora_ms(), &aparato);
         // `leer_si_esta`: se reescribe la lista entera, y una que no se pudo
         // leer no puede pasar por vacia.
-        let mut indice = Indice::leer_si_esta(self.ruta())?;
-        indice.proyectos.push(ficha.clone());
-        indice.guardar(self.ruta())?;
+        Indice::anadir(self.ruta(), ficha.clone())?;
         Ok(FichaChat::from(&ficha))
     }
 
@@ -571,7 +569,7 @@ impl Nucleo {
     ) -> Result<Mensaje, ErrorNucleo> {
         validar_chat(&chat)?;
         let raiz = self.ruta();
-        let mut indice = Indice::leer_si_esta(raiz)?;
+        let indice = Indice::leer_si_esta(raiz)?;
         if indice.buscar(&chat).is_none() {
             return Err(ErrorNucleo::NoExiste { que: chat });
         }
@@ -597,11 +595,8 @@ impl Nucleo {
         cuaderno::anadir(&carpeta, &m)?;
         cache.quitar(&fichero);
         drop(cache);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
-            f.tocado = cuando;
-            f.resumen = m.resumen();
-        }
-        indice.guardar(raiz)?;
+        let nuevo_resumen = m.resumen();
+        pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &chat, |f| { f.tocado = cuando; f.resumen = nuevo_resumen; })?;
         Ok(m)
     }
 }
@@ -646,16 +641,9 @@ impl Nucleo {
             }
         }
         // La ultima linea de la lista, la de lo que queda.
-        let mut indice = Indice::leer(raiz);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
-            let queda = cuaderno::Cuaderno::leer_de(&carpeta).unwrap_or_default();
-            f.resumen = queda
-                .mensajes
-                .last()
-                .map(Mensaje::resumen)
-                .unwrap_or_default();
-            indice.guardar(raiz)?;
-        }
+        let queda = cuaderno::Cuaderno::leer_de(&carpeta).unwrap_or_default();
+        let resumen = queda.mensajes.last().map(Mensaje::resumen).unwrap_or_default();
+        Indice::cambiar_ficha(raiz, &chat, |f| f.resumen = resumen)?;
         Ok(quitados.len() as u32)
     }
 }
@@ -924,7 +912,7 @@ impl Nucleo {
         validar_chat(&chat)?;
         validar_chat(&destino)?;
         let raiz = self.ruta();
-        let mut indice = Indice::leer_si_esta(raiz)?;
+        let indice = Indice::leer_si_esta(raiz)?;
         if indice.buscar(&destino).is_none() {
             return Err(ErrorNucleo::NoExiste { que: destino });
         }
@@ -995,11 +983,9 @@ impl Nucleo {
         }
         cache.quitar(&fichero);
         drop(cache);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == destino) {
-            f.tocado = ultimo.0;
-            f.resumen = ultimo.1;
-            indice.guardar(raiz)?;
-        }
+        let nuevo_tocado = ultimo.0;
+        let nuevo_resumen = ultimo.1;
+        pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &destino, |f| { f.tocado = nuevo_tocado; f.resumen = nuevo_resumen; })?;
         Ok(hechos)
     }
 

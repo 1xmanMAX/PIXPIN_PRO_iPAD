@@ -203,6 +203,15 @@ impl RepositorioDelSistema {
         self.interior.borrow().foto.clone()
     }
 
+    /// Hace `f` con la ultima foto, sin copiarla (el indice del Inbox).
+    pub fn con_foto<R>(&self, f: impl FnOnce(&FotoDelSistema) -> R) -> R {
+        self.cargado();
+        match self.interior.borrow().foto.as_ref() {
+            Some(x) => f(x),
+            None => f(&FotoDelSistema::default()),
+        }
+    }
+
     fn una(&mut self, b: BaseDelSistema, op: &Operacion) -> Resultado<Aplicado> {
         // Lo calculado escribible: por la escritura de siempre.
         if let Operacion::PonerValor {
@@ -381,7 +390,7 @@ fn permitida(e: &Estado, op: &Operacion) -> Option<ErrorDeBase> {
         | Operacion::EditarBloques { .. } => error(SinPermiso, None),
         Operacion::PonerValor { prop, .. } => calculada(prop),
         Operacion::EditarEsquema { cambio, .. } => match cambio {
-            CambioEsquema::Cabecera { .. } => error(SinPermiso, None),
+            CambioEsquema::Cabecera { .. } | CambioEsquema::Extra { .. } => error(SinPermiso, None),
             CambioEsquema::PonerPropiedad(p) => match e.fija.propiedad(&p.id) {
                 Some(f) if cosmetico(f, p) && p.borrada.is_none() => None,
                 Some(_) => error(PropiedadCalculada, Some(&p.id)),
@@ -489,6 +498,8 @@ impl RepositorioDeBases for RepositorioDelSistema {
                     fuente: Some(b.id().as_str().into()),
                     permisos: e.base.permisos.clone(),
                     editado: e.filas.filas().map(|f| f.meta.editado).max().unwrap_or(0),
+                    descripcion: None,
+                    en_papelera: None,
                 })
             })
             .collect()
@@ -589,6 +600,9 @@ impl<R: RepositorioDeBases> RepositorioDeBases for RepositorioConSistema<R> {
         let mut v = self.propio.bases();
         v.extend(self.sistema.bases());
         v
+    }
+    fn bases_en_la_papelera(&self) -> Vec<ResumenBase> {
+        self.propio.bases_en_la_papelera()
     }
     fn base(&self, id: &IdBase) -> Option<Base> {
         if id.es_del_sistema() {

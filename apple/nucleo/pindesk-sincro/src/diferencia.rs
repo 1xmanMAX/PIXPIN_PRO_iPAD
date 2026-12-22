@@ -19,7 +19,7 @@ pub use crate::mensajes::Apunte;
 pub const MARCA_VIEJA: &str = "sena:";
 
 /// Un paso del plan de sincronizacion.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Paso {
     /// Me lo traigo del otro (o su borrado, si alli se borro).
     Traer(String),

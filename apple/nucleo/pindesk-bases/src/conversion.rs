@@ -291,7 +291,7 @@ pub fn texto(de: &Propiedad, v: &Valor, ctx: &ContextoDeConversion) -> String {
         Valor::Archivos(l) => l
             .iter()
             .map(|a| match a {
-                RefArchivo::Mensaje(uid) => format!("msg:{uid}"),
+                RefArchivo::Mensaje(uid, _) => format!("msg:{uid}"),
                 RefArchivo::Enlace(url) => url.clone(),
             })
             .collect::<Vec<_>>()

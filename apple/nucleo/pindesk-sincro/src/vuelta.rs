@@ -12,10 +12,13 @@ use std::io::{Read, Write};
 use crate::compartidos::CompartidosEnDisco;
 use crate::diferencia::Paso;
 use crate::disco::Disco;
+use crate::medidas::Fase;
 use crate::mensajes::{Aparato, Chat, LapidaDeChat};
 use crate::mezcla::Mando;
 use crate::prioridad;
-use crate::protocolo::{Hecho, Preparado, PreparadoArchivos, Resultado, Sesion};
+use crate::protocolo::{
+    Hecho, Preparado, PreparadoArchivos, Resultado, Sesion, ahora_de_verdad, muestra_de_fondo,
+};
 
 /// Un chat en la lista de elegir: donde esta y cuando se toco en cada lado.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -395,9 +398,38 @@ pub fn solo_estos<D: Disco + ?Sized, F: Read + Write>(
     con_alcance(s, None, Some(chats), hecho, rotulo, ahora, progreso)
 }
 
-/// Lo de [una] y [solo_estos]: con `solo`, la vuelta se recorta a esos
-/// chats (y entonces nunca se pregunta).
+/// Lo de [una] y [solo_estos], midiendo cuanto tarda cada fase
+/// ([`crate::medidas`], sin nada del usuario). Las recortadas no se apuntan.
 fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
+    s: &mut Sesion<'_, D, F>,
+    elegir: Option<Elegir<'_>>,
+    solo: Option<&BTreeSet<String>>,
+    hecho: &mut Hecho,
+    rotulo: &str,
+    ahora: &dyn Fn() -> i64,
+    progreso: &mut dyn FnMut(Trabajo),
+) -> Resultado<Vuelta> {
+    let disco = s.disco();
+    let recordados = disco.resumenes();
+    recordados.reiniciar_cuentas();
+    let v = por_dentro(s, elegir, solo, hecho, rotulo, ahora, progreso);
+    let cancelada = v.as_ref().is_ok_and(|v| v.cancelada);
+    if solo.is_none() && !cancelada {
+        let r = s
+            .medidas
+            .registro(ahora_de_verdad(), v.is_err(), recordados.cuentas());
+        crate::medidas::guardar(&disco.raiz(), &r);
+        if v.is_ok() {
+            muestra_de_fondo(disco);
+        }
+    }
+    recordados.guardar(false);
+    v
+}
+
+/// La vuelta en si: con `solo` se recorta a esos chats (y entonces nunca se
+/// pregunta).
+fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
     s: &mut Sesion<'_, D, F>,
     elegir: Option<Elegir<'_>>,
     solo: Option<&BTreeSet<String>>,
@@ -497,7 +529,11 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
                     .collect(),
                 lo_mio_manda: s.mando() == Mando::LoMioManda,
             };
-            match e(&otro, pregunta) {
+            // Lo que tarde en contestar no es de la vuelta.
+            let desde = std::time::Instant::now();
+            let puesto = e(&otro, pregunta);
+            s.medidas.descontar(desde.elapsed());
+            match puesto {
                 None => {
                     s.adios();
                     return Ok(Vuelta {
@@ -619,10 +655,12 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
         // Un chat que el otro tiene archivado y no lo dijo (lo archivo
         // durante la vuelta) contesta `NO_VIAJA`: se salta ese chat y se
         // sigue con los demas (Android 0.286, `docs/archivar-chats.md` §4).
+        s.medidas.pasar(Some(Fase::Diferencias));
         let prep = match s.preparar(chat) {
             Err(e) if e.archivado_alli() => continue,
             otro => otro?,
         };
+        s.medidas.pasar(Some(Fase::Aplicar));
         if !prep.quieto {
             progreso(Trabajo::solo(format!("{rotulo}Juntando «{nombre}»…")));
         }
@@ -632,6 +670,7 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
         }
         preps.push((prep, nombre));
     }
+    s.medidas.pasar(Some(Fase::Archivos));
     // Cada chat sin archivos que mover se cierra ya; los demas tambien, con
     // lo que queda igual: si la vuelta se corta despues en un video, lo
     // acordado de los mensajes no se pierde y la vuelta siguiente no tiene
@@ -703,6 +742,7 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
             s.cerrar(prep, ahora())?;
         }
     }
+    s.medidas.pasar(None);
     // **Se cuenta la vuelta** para la verificacion entera del diario: las
     // recortadas de tareas no cuentan.
     if solo.is_none() {

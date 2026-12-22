@@ -213,6 +213,30 @@ pub enum CambioEsquema {
     QuitarRegla(String),
     /// Orden manual de una fila en una vista (registro `vm`); nulo = quitarlo.
     OrdenManual(IdVista, IdFila, Option<Orden>),
+    /// Un campo de cabecera de Mesa v3: [`Base::EXTRA_DESCRIPCION`] o
+    /// [`Base::EXTRA_PAPELERA`]. Nulo o en blanco = quitarlo. Su inversa es
+    /// el mismo cambio con el valor de antes.
+    Extra {
+        clave: String,
+        valor: Option<String>,
+    },
+}
+
+impl CambioEsquema {
+    /// Mandar la base a la papelera (`Some(ms)`) o sacarla de ella.
+    pub fn papelera(cuando: Option<i64>) -> CambioEsquema {
+        CambioEsquema::Extra {
+            clave: Base::EXTRA_PAPELERA.into(),
+            valor: cuando.map(|x| x.to_string()),
+        }
+    }
+
+    pub fn descripcion(texto: &str) -> CambioEsquema {
+        CambioEsquema::Extra {
+            clave: Base::EXTRA_DESCRIPCION.into(),
+            valor: Some(texto.into()),
+        }
+    }
 }
 
 /// Lo que devuelve aplicar: la inversa y los ids de las filas nuevas.
@@ -253,6 +277,21 @@ pub struct ResumenBase {
     pub fuente: Option<String>,
     pub permisos: Permisos,
     pub editado: i64,
+    pub descripcion: Option<String>,
+    /// ms en que se mando a la papelera de bases; nulo si esta viva.
+    pub en_papelera: Option<i64>,
+}
+
+impl ResumenBase {
+    /// De `todas`, las que estan en la papelera, la mas reciente primero.
+    pub fn en_la_papelera(todas: Vec<ResumenBase>) -> Vec<ResumenBase> {
+        let mut v: Vec<ResumenBase> = todas
+            .into_iter()
+            .filter(|b| b.en_papelera.is_some())
+            .collect();
+        v.sort_by_key(|b| std::cmp::Reverse(b.en_papelera));
+        v
+    }
 }
 
 /// Plantilla de base (§10.3): esquema y vistas, con filas de ejemplo o sin.

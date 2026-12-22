@@ -22,6 +22,9 @@ use crate::canonico::{Json, Objeto, sha256_hex};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Mapa {
     pares: Vec<(String, String)>,
+    /// Donde esta cada clave en `pares`: un chat grande tiene miles y se
+    /// busca una por una.
+    sitio: std::collections::HashMap<String, usize>,
 }
 
 impl Mapa {
@@ -30,17 +33,17 @@ impl Mapa {
     }
 
     pub fn obtener(&self, clave: &str) -> Option<&str> {
-        self.pares
-            .iter()
-            .find(|(k, _)| k == clave)
-            .map(|(_, v)| v.as_str())
+        self.sitio.get(clave).map(|i| self.pares[*i].1.as_str())
     }
 
     pub fn poner(&mut self, clave: impl Into<String>, valor: impl Into<String>) {
         let (clave, valor) = (clave.into(), valor.into());
-        match self.pares.iter_mut().find(|(k, _)| *k == clave) {
-            Some(p) => p.1 = valor,
-            None => self.pares.push((clave, valor)),
+        match self.sitio.get(&clave) {
+            Some(i) => self.pares[*i].1 = valor,
+            None => {
+                self.sitio.insert(clave.clone(), self.pares.len());
+                self.pares.push((clave, valor));
+            }
         }
     }
 
@@ -80,6 +83,13 @@ impl Mapa {
                 .map(|(k, v)| (k.clone(), Json::cadena(v.clone())))
                 .collect(),
         )
+    }
+
+    /// Lo mismo con las claves en el orden de Kotlin (`toSortedMap`).
+    fn ordenado(&self) -> Mapa {
+        let mut p = self.pares.clone();
+        p.sort_by(|a, b| crate::canonico::comparar_como_kotlin(&a.0, &b.0));
+        p.into_iter().collect()
     }
 }
 
@@ -165,6 +175,19 @@ impl Base {
     pub fn sello(&self) -> String {
         sha256_hex(self.texto_kotlin().as_bytes())
     }
+
+    /// **El sello sin que importe el orden** (`Base.selloFijo`, sincro
+    /// rapida, dic-2026): dice si dos bases son lo mismo aunque sus claves
+    /// llegaran en otro orden. No sustituye a [Base::sello], que es el que
+    /// entiende un aparato de antes.
+    pub fn sello_fijo(&self) -> String {
+        Base {
+            mensajes: self.mensajes.ordenado(),
+            archivos: self.archivos.ordenado(),
+            proyecto: self.proyecto.as_deref().map(crate::canonico::de),
+        }
+        .sello()
+    }
 }
 
 #[cfg(test)]
@@ -211,6 +234,7 @@ mod pruebas {
         let a: Base = serde_json::from_str(r#"{"mensajes":{"a":"1","b":"2"}}"#).unwrap();
         let b: Base = serde_json::from_str(r#"{"mensajes":{"b":"2","a":"1"}}"#).unwrap();
         assert_ne!(a.sello(), b.sello());
+        assert_eq!(a.sello_fijo(), b.sello_fijo(), "el fijo no mira el orden");
     }
 
     #[test]

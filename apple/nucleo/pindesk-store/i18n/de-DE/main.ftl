@@ -5958,7 +5958,7 @@ col-formula-ciclo = Diese Formel hängt über { $d1 } von sich selbst ab.
 col-formula-ciclo-otra = "{ $d1 }" hängt über { $d2 } von sich selbst ab.
 col-formula-profunda = Die Formel ist zu lang oder zu tief verschachtelt (höchstens 12 Ebenen).
 col-formula-rel = "{ $d1 }" ist keine Relation; { $d2 }() braucht eine Relation.
-col-formula-resumen-cadena = Eine Formel kann kein Rollup verwenden, das seinerseits eine Formel einer anderen Sammlung verwendet.
+col-formula-resumen-cadena = Eine Formel kann kein Rollup verwenden, das seinerseits eine Formel einer anderen Datenbank verwendet.
 col-formula-tiempo = Die Formel dauert zu lange.
 col-formula-valor = "{ $d1 }" kann mit { $d2 } nicht rechnen.
 col-formula-no-es-numero = "{ $d1 }" ist keine Zahl.
@@ -6006,7 +6006,7 @@ col-agrupar-con-sub = { $d1 } › Untergruppen nach { $d2 }
 col-ajustar-texto = Text umbrechen
 col-ajustar-texto-valor = Text umbrechen: { $d1 }
 col-ajuste-vista-principal = Hauptansicht
-col-ajuste-vista-principal-desc = Womit PinDesk startet: mit dem gewohnten Gespräch (Chat) oder mit Tisch, mit deinen Seiten und Sammlungen. Keine Daten ändern sich.
+col-ajuste-vista-principal-desc = Womit PinDesk startet: mit dem gewohnten Gespräch (Chat) oder mit Tisch, mit deinen Seiten und Datenbanken. Keine Daten ändern sich.
 col-alguna = Eine
 col-anadir-opcion = Option hinzufügen
 col-anadir-opcion-a = Zu { $d1 } hinzufügen
@@ -6017,7 +6017,7 @@ col-ayuda-operadores = Für den Typ { $d1 } kannst du wählen
 col-bajar = Nach unten
 col-bajar-nombre = { $d1 } nach unten
 col-borrar-nombre = { $d1 } löschen
-col-buscar = In der Sammlung suchen
+col-buscar = In der Datenbank suchen
 col-buscar-en = In { $d1 } suchen
 col-calc-contar = Zählen
 col-calc-contar-vacias = Leer
@@ -6046,10 +6046,10 @@ col-campo-propiedad = Eigenschaft: { $d1 }
 col-campo-valor = Wert: { $d1 }
 col-cancelar-seleccion = Auswahl abbrechen
 col-cerrar-busqueda = Suche schließen
-col-coleccion = Sammlung
-col-coleccion-nueva = Neue Sammlung
-col-coleccion-nueva-nombre = Sammlung ohne Titel
-col-colecciones = Sammlungen
+col-coleccion = Datenbank
+col-coleccion-nueva = Neue Datenbank
+col-coleccion-nueva-nombre = Datenbank ohne Titel
+col-colecciones = Datenbanken
 col-color = Farbe
 col-color-ambar = Bernstein
 col-color-azul = Blau
@@ -6083,10 +6083,10 @@ col-en-blanco = Leer
 col-enlace = Link
 col-enlace-copiado = Link kopiert
 col-error-demasiadas-opciones = Zu viele verschiedene Werte für Optionen (mehr als 500).
-col-error-formato-futuro = Diese Sammlung stammt aus einer neueren PinDesk-Version: Aktualisiere die App, um sie zu bearbeiten.
+col-error-formato-futuro = Diese Datenbank stammt aus einer neueren PinDesk-Version: Aktualisiere die App, um sie zu bearbeiten.
 col-error-generico = Die Änderung konnte nicht ausgeführt werden.
-col-error-sin-permiso = Du kannst diese Sammlung nur ansehen: Wer sie geteilt hat, hat dir keine Bearbeitungsrechte gegeben.
-col-error-ultima-vista = Eine Sammlung hat immer mindestens eine Ansicht: Die letzte kann nicht gelöscht werden.
+col-error-sin-permiso = Du kannst diese Datenbank nur ansehen: Wer sie geteilt hat, hat dir keine Bearbeitungsrechte gegeben.
+col-error-ultima-vista = Eine Datenbank hat immer mindestens eine Ansicht: Die letzte kann nicht gelöscht werden.
 col-error-valor = Dieser Wert passt nicht zu dieser Eigenschaft.
 col-esta-pagina = diese Seite
 col-falta-fecha = Füge eine Datumseigenschaft hinzu
@@ -6120,13 +6120,13 @@ col-hecho-convertida = Typ geändert
 col-hecho-vista-borrada = Ansicht gelöscht
 col-marcar-todas = Bei allen anhaken
 col-mesa = Tisch
-col-mesa-arbol = Seiten und Sammlungen
+col-mesa-arbol = Seiten und Datenbanken
 col-mesa-buscar = Im Tisch suchen
 col-mesa-inicio = Start
-col-mesa-nada = Keine Sammlung mit diesem Namen.
+col-mesa-nada = Keine Datenbank mit diesem Namen.
 col-mesa-paginas = Seiten
 col-mesa-seguir = Weitermachen, wo du warst
-col-mesa-vacia = Noch keine Sammlungen. Erstelle eine, um Pläne, Aufgaben oder Abgaben in Zeilen mit Spalten zu ordnen.
+col-mesa-vacia = Noch keine Datenbanken. Erstelle eine, um Pläne, Aufgaben oder Abgaben in Zeilen mit Spalten zu ordnen.
 col-mostrar = Anzeigen
 col-mostrar-en-vista = { $d1 } in dieser Ansicht anzeigen
 col-mostrar-las-filas = Zeilen anzeigen, die erfüllen
@@ -6134,7 +6134,7 @@ col-mover-a-grupo = Nach { $d1 } verschieben
 col-multilinea = Mehrere Zeilen
 col-nada-buscado = Nichts mit „{ $d1 }“ in dieser Ansicht.
 col-ninguna-cumple = Keine Zeile erfüllt den Filter dieser Ansicht.
-col-no-disponible = Sammlung nicht verfügbar (kein Zugriff oder gelöscht).
+col-no-disponible = Datenbank nicht verfügbar (kein Zugriff oder gelöscht).
 col-nombre = Name
 col-nueva = Neu
 col-nueva-fila = Neue Zeile
@@ -6210,14 +6210,14 @@ col-rel-semana-que-viene = nächste Woche
 col-rel-ultimas-semanas = die letzten { $d1 } Wochen
 col-rel-ultimos-dias = die letzten { $d1 } Tage
 col-renombrar = Umbenennen
-col-reordenar = Neu ordnen
+col-reordenar = Reihenfolge der Ansichten
 col-seleccionar = Zeilen auswählen
 col-sin-agrupar = Ohne Gruppierung
 col-sin-filtro = Ohne Filter
-col-sin-nombre = Sammlung ohne Namen
+col-sin-nombre = Datenbank ohne Namen
 col-sin-orden = Ohne Sortierung
 col-solo-en-vista = Nur in der Ansicht „{ $d1 }“ · live
-col-solo-lectura = Nur lesen: Wer diese Sammlung geteilt hat, hat dir keine Bearbeitungsrechte gegeben.
+col-solo-lectura = Nur lesen: Wer diese Datenbank geteilt hat, hat dir keine Bearbeitungsrechte gegeben.
 col-subagrupar = Untergruppen nach
 col-subir = Nach oben
 col-subir-nombre = { $d1 } nach oben
@@ -6244,7 +6244,7 @@ col-tipo-texto = Text
 col-tipo-titulo = Titel
 col-tipo-url = URL
 col-tipos-mas = { $d1 } weitere Typen: URL, E-Mail, Telefon, ID…
-col-titulo-no-cambia = Der Titel einer Sammlung ist immer Text.
+col-titulo-no-cambia = Der Titel einer Datenbank ist immer Text.
 col-todas = Alle
 col-vacia = Noch keine Zeilen.
 col-vaciar = Leeren
@@ -6369,7 +6369,7 @@ col-tb-plegar-columna = Spalte einklappen
 col-tb-sin-agrupar = Dieses Board hat keine Spalten. Wähle die Eigenschaft, nach der sie getrennt werden.
 col-tb-sin-valor = Ohne Wert
 col-win-editar-opciones = Optionen bearbeiten…
-col-win-relacion-otra = Diese Relation zeigt auf eine andere Sammlung: öffne sie über die Zeile.
+col-win-relacion-otra = Diese Relation zeigt auf eine andere Datenbank: öffne sie über die Zeile.
 col-win-archivos-no = Dateien werden über die Zeile hinzugefügt.
 
 ## Colecciones (Android: strings_col_fila.xml)
@@ -6478,12 +6478,12 @@ col-sis-c-croquis = Skizze
 col-sis-prio-alta = Hoch
 col-sis-prio-media = Mittel
 col-sis-prio-baja = Niedrig
-col-sis-aviso = Systemsammlung: zeigt, was schon in PinDesk ist. Du kannst eigene Eigenschaften und Ansichten hinzufügen.
+col-sis-aviso = Systemdatenbank: zeigt, was schon in PinDesk ist. Du kannst eigene Eigenschaften und Ansichten hinzufügen.
 col-menu-importar = Importieren…
 col-menu-exportar = Exportieren…
 col-menu-pegar = Zeilen einfügen
 col-mesa-importar = Datei importieren
-col-imp-titulo = In eine Sammlung importieren
+col-imp-titulo = In eine Datenbank importieren
 col-imp-formatos = CSV, Excel (XLSX), Markdown oder JSON
 col-imp-elegir = Datei wählen
 col-imp-leyendo = Datei wird gelesen…
@@ -6508,44 +6508,44 @@ col-imp-ejemplos = Beispiele: { $d1 }
 col-imp-clave = Schlüsselspalte
 col-imp-clave-ninguna = Keine: neue Zeilen hinzufügen
 col-imp-clave-ayuda = Zeilen mit demselben Wert werden aktualisiert statt verdoppelt
-col-imp-nombre = Name der Sammlung
+col-imp-nombre = Name der Datenbank
 col-imp-importar = Importieren · { $d1 }
 col-imp-importando = Importieren… { $d1 } %
 col-imp-hecho = Fertig: { $d1 }
 col-imp-actualizadas = { $d1 } aktualisiert
 col-imp-sin-convertir = { $d1 } Zellen konnten nicht umgewandelt werden: ihr Text steht in „(vorher) …“
 col-imp-antes = (vorher) { $d1 }
-col-imp-abrir = Sammlung öffnen
+col-imp-abrir = Datenbank öffnen
 col-imp-err-filas = Mehr als 50.000 Zeilen: teile die Datei
 col-imp-err-columnas = Mehr als 200 Spalten
-col-imp-err-escribir = Die Sammlung konnte nicht geschrieben werden
-col-imp-err-permiso = Du kannst diese Sammlung nur lesen
-col-imp-restaurar = Vollständige Kopie einer Sammlung: wird unverändert mit ihren Ansichten wiederhergestellt
+col-imp-err-escribir = Die Datenbank konnte nicht geschrieben werden
+col-imp-err-permiso = Du kannst diese Datenbank nur lesen
+col-imp-restaurar = Vollständige Kopie einer Datenbank: wird unverändert mit ihren Ansichten wiederhergestellt
 col-imp-restaurar-boton = Wiederherstellen
 col-exp-titulo = Exportieren
 col-exp-vista = Aktuelle Ansicht · { $d1 }
-col-exp-entera = Ganze Sammlung · { $d1 }
+col-exp-entera = Ganze Datenbank · { $d1 }
 col-exp-csv-det = Für Excel oder Sheets
 col-exp-xlsx-det = Fixierte Kopfzeile, echte Zahlen und Daten
 col-exp-md-det = Eine Tabelle zum Einfügen in Notizen
 col-exp-json = Vollständige Kopie (JSON)
 col-exp-json-det = Lässt sich ohne Verlust wieder importieren
 col-exp-tabla = In eine Chat-Tabelle
-col-exp-tabla-det = Wird kopiert; die Sammlung bleibt unverändert
+col-exp-tabla-det = Wird kopiert; die Datenbank bleibt unverändert
 col-exp-tabla-hecha = Tabelle im Chat erstellt
 col-exp-error = Export fehlgeschlagen
 col-pegar-vacio = Keine Tabelle in der Zwischenablage
 col-pegar-hecho = Eingefügt: { $d1 } neu, { $d2 } geändert
 col-pegar-confirmar = Du fügst { $d1 } Zellen ein. Fortfahren?
 col-pegar-seguir = Einfügen
-col-anadir-titulo = Zu einer Sammlung hinzufügen
-col-anadir-ninguna = Du hast noch keine Sammlungen. Erstelle eine im Tisch.
+col-anadir-titulo = Zu einer Datenbank hinzufügen
+col-anadir-ninguna = Du hast noch keine Datenbanken. Erstelle eine im Tisch.
 col-anadir-plantilla = Vorlage: { $d1 }
 col-anadir-sin-plantilla = Keine Vorlage
 col-anadir-hecho = Zu „{ $d1 }“ hinzugefügt
 col-anadir-error = Hinzufügen fehlgeschlagen
-col-convertir = In Sammlung umwandeln
-col-convertir-copia = Wird in eine neue Sammlung kopiert; das Original bleibt unverändert
+col-convertir = In Datenbank umwandeln
+col-convertir-copia = Wird in eine neue Datenbank kopiert; das Original bleibt unverändert
 
 ## Colecciones PT10: IA (de strings_col_ia.xml de Android).
 col-ia-crear = Zeilen mit KI erstellen
@@ -6558,7 +6558,7 @@ col-ia-sin-conexion = Keine Verbindung
 col-ia-sin-conexion-expl = Die KI braucht Internet (DeepSeek, Claude oder den PinDesk-Server). Verbinde dich und versuche es erneut; bis dahin kannst du Zeilen von Hand anlegen.
 col-ia-sin-clave = KI-Schlüssel fehlt
 col-ia-sin-clave-expl = Füge deinen { $d1 }-Schlüssel unter Einstellungen › Assistent ein oder melde dich bei PinDesk an, um die KI zu nutzen.
-col-ia-solo-lectura-expl = Diese Sammlung ist schreibgeschützt: Die KI kann nichts hineinschreiben.
+col-ia-solo-lectura-expl = Diese Datenbank ist schreibgeschützt: Die KI kann nichts hineinschreiben.
 col-ia-origen-pregunta = Woher sollen die Daten kommen?
 col-ia-foto = Foto
 col-ia-foto-sub = Foto aufnehmen oder Bild wählen
@@ -6598,7 +6598,7 @@ col-ia-aviso-reparada = Die Antwort hatte Formatfehler und wurde repariert: Prü
 col-ia-aviso-cortada = Die Antwort war abgeschnitten: Am Ende können Zeilen fehlen.
 col-ia-fallo-servicio = Der KI-Dienst hat nicht richtig geantwortet. Versuche es gleich noch einmal.
 col-ia-fallo-ilegible = Die Antwort der KI war nicht lesbar. Versuche es erneut.
-col-ia-fallo-sin-filas = Die KI hat nichts gefunden, das zu dieser Sammlung passt.
+col-ia-fallo-sin-filas = Die KI hat nichts gefunden, das zu dieser Datenbank passt.
 col-ia-fallo-origen = Dieser Dienst kann die Datei nicht lesen. Versuche eine andere oder füge den Text ein.
 col-ia-fallo-nada = Es gibt keine leeren Eigenschaften zum Ausfüllen.
 col-ia-pie = Mit KI erstellt aus { $d1 }
@@ -6631,8 +6631,8 @@ col-ia-n-no-valen = { $n ->
    *[other] { $n } ungültig
 }
 col-ia-aviso-ignoradas = { $n ->
-    [one] { $n } Angabe, die nicht zu dieser Sammlung gehört, wurde ignoriert.
-   *[other] { $n } Angaben, die nicht zu dieser Sammlung gehören, wurden ignoriert.
+    [one] { $n } Angabe, die nicht zu dieser Datenbank gehört, wurde ignoriert.
+   *[other] { $n } Angaben, die nicht zu dieser Datenbank gehören, wurden ignoriert.
 }
 col-ia-aviso-no-validas = { $n ->
     [one] { $n } Element, das keine Zeile war, wurde verworfen.
@@ -6725,19 +6725,19 @@ col-pla-rel-esta-pagina = Diese Seite
 col-pla-rel-ninguno = Keiner
 col-pla-rel-de = { $d1 }: { $d2 }
 col-pla-terminar = Fertig
-col-pla-ninguna = Diese Sammlung hat noch keine Vorlagen. Erstelle eine, um neue Zeilen mit einem Tippen auszufüllen.
+col-pla-ninguna = Diese Datenbank hat noch keine Vorlagen. Erstelle eine, um neue Zeilen mit einem Tippen auszufüllen.
 col-pla-vista-enlazada = verknüpfte Ansicht
 col-pla-opciones = Vorlagenoptionen
 col-pla-elegida = Ausgewählt
-col-plc-titulo = Neue Sammlung
+col-plc-titulo = Neue Datenbank
 col-plc-subtitulo = Leer beginnen oder mit einer Vorlage
-col-plc-en-blanco = Leere Sammlung
+col-plc-en-blanco = Leere Datenbank
 col-plc-en-blanco-desc = Nur mit der Titeleigenschaft
 col-plc-mias = Meine Vorlagen
 col-plc-con-ejemplos = Mit Beispielzeilen
-col-plc-crear = Sammlung erstellen
+col-plc-crear = Datenbank erstellen
 col-plc-guardar-como = Als Vorlage speichern
-col-plc-guardar-titulo = Sammlung als Vorlage speichern
+col-plc-guardar-titulo = Datenbank als Vorlage speichern
 col-plc-incluir-filas = Zeilen als Beispiele aufnehmen
 col-plc-guardada = Vorlage gespeichert: { $d1 }
 col-plc-borrar = Vorlage löschen
@@ -6800,13 +6800,13 @@ col-crono-campo-antes = { $d1 }: einen Tag früher
 col-crono-campo-despues = { $d1 }: einen Tag später
 
 ## Colecciones (Android: strings_col_plantillas.xml)
-col-enl-insertar = Ansicht einer anderen Sammlung
-col-enl-insertar-desc = Eine Live-Ansicht einer anderen Sammlung mit eigenem Filter
-col-enl-elegir-coleccion = Sammlung wählen
+col-enl-insertar = Ansicht einer anderen Datenbank
+col-enl-insertar-desc = Eine Live-Ansicht einer anderen Datenbank mit eigenem Filter
+col-enl-elegir-coleccion = Datenbank wählen
 col-enl-elegir-vista = Ansicht von „{ $d1 }“ wählen
-col-enl-sin-colecciones = Noch keine Sammlungen. Erstelle eine in Tisch.
+col-enl-sin-colecciones = Noch keine Datenbanken. Erstelle eine in Tisch.
 col-enl-limite = Höchstens 10 verknüpfte Ansichten pro Seite
-col-enl-no-disponible = Sammlung nicht verfügbar (kein Zugriff oder gelöscht)
+col-enl-no-disponible = Datenbank nicht verfügbar (kein Zugriff oder gelöscht)
 col-enl-cargando = Wird geladen…
 col-enl-vacia = Keine Zeile passt zum Filter
 col-enl-ver-todas = Alle anzeigen · { $d1 }
@@ -6816,11 +6816,11 @@ col-enl-cambiar-vista = Ansicht wechseln
 col-enl-editar-filtro = Filter bearbeiten
 col-enl-altura = Höhe
 col-enl-quitar = Von dieser Seite entfernen
-col-enl-quitar-desc = Die Sammlung bleibt unverändert
+col-enl-quitar-desc = Die Datenbank bleibt unverändert
 col-enl-descripcion = Verknüpfte Ansicht von { $d1 }, { $d2 }, { $d3 }
 col-enl-proximos = Nächste 30 Tage
 col-enl-todas = Alle
-col-enl-aviso-prestada = Ansicht dieser Seite: Änderungen wirken nicht auf die Sammlung
+col-enl-aviso-prestada = Ansicht dieser Seite: Änderungen wirken nicht auf die Datenbank
 col-enl-hoy = Heute
 col-enl-manana = Morgen
 
@@ -7003,3 +7003,246 @@ almacen-rapida-activar = Schnelle Datenbank einschalten
 almacen-rapida-ocupa = Belegt { $mb } MB
 almacen-rapida-confirmar-titulo = Zum vorherigen Speicher zurückkehren?
 almacen-rapida-confirmar-texto = Die schnelle Datenbank wird gelöscht und ihr Platz freigegeben. Deine Nachrichten bleiben im vorherigen Speicher: Es geht nichts verloren.
+## Mesa v3: portada, Inbox y «Anadir a una base» (Android 0.288.0, strings_mesa_inbox.xml)
+mesa-inbox = Inbox
+mesa-inbox-todo-lo-de = Alles aus deinen Chats · { $d1 }
+mesa-inbox-tarjeta-vacia = Hier erscheinen Fotos, Dokumente, Audios und Links aus deinen Chats.
+mesa-inbox-p-archivo = Datei
+mesa-inbox-p-enlace = Link
+mesa-inbox-tipo-foto = Foto
+mesa-inbox-tipo-video = Video
+mesa-inbox-tipo-documento = Dokument
+mesa-inbox-tipo-audio = Audio
+mesa-inbox-tipo-enlace = Link
+mesa-inbox-nota-de-voz = Sprachnotiz
+mesa-inbox-v-todo = Alles
+mesa-inbox-v-fotos = Fotos
+mesa-inbox-v-documentos = Dokumente
+mesa-inbox-v-audios = Audios
+mesa-inbox-v-enlaces = Links
+mesa-inbox-v-sin-clasificar = Nicht zugeordnet
+mesa-inbox-sin-clasificar-ayuda = Nicht zugeordnet: was noch in keiner Datenbank ist.
+mesa-inbox-chat-x = Chat: { $d1 }
+mesa-inbox-base-x = Datenbank: { $d1 }
+mesa-inbox-chat-todos = Chat: alle
+mesa-inbox-chat-sin-nombre = Chat ohne Namen
+mesa-inbox-buscar = Inbox durchsuchen
+mesa-inbox-recientes = Neueste
+mesa-inbox-antiguos = Älteste
+mesa-inbox-hoy = Heute
+mesa-inbox-ayer = Gestern
+mesa-inbox-dia-n = { $d1 } · { $d2 }
+mesa-inbox-vacio = Hier ist noch nichts. Fotos, Dokumente, Audios und Links aus deinen Chats erscheinen automatisch.
+mesa-inbox-nada = Nichts mit diesen Filtern.
+mesa-inbox-elegir-varios = Mehrere auswählen
+mesa-inbox-elegir-todo = Alle auswählen
+mesa-inbox-salir-eleccion = Auswahl aufheben
+mesa-inbox-ver-en-chat = Im Chat anzeigen
+mesa-inbox-anadir-a-base = Zu einer Datenbank …
+mesa-tus-bases = Deine Datenbanken
+mesa-sin-bases-titulo = Du hast noch keine Datenbanken
+mesa-sin-bases-texto = Erstelle eine, um Fotos, Dokumente und Audios aus deinen Chats in einer Tabelle mit deinen eigenen Spalten zu ordnen.
+mesa-nueva-base = Neue Datenbank
+mesa-nada-sale = Nichts verlässt deine Chats: Eine Datenbank verknüpft nur die Dateien, die in ihrer Unterhaltung bleiben.
+mesa-ninguna-base = Keine Datenbank mit diesem Namen.
+mesa-buscar-en-inbox = „{ $d1 }“ im Inbox suchen
+mesa-mas-vistas = Weitere Ansichten deiner Daten
+mesa-mas-vistas-texto = Sie entstehen automatisch aus dem, was schon in deinen Chats ist.
+mesa-mas-vistas-tambien = Auch im Inbox
+mesa-mas-vistas-ninguna = Keine weiteren Ansichten.
+mesa-hoja-sin-bases = Du hast noch keine Datenbanken. Erstelle gleich hier eine.
+mesa-como-anadirlos = Wie hinzufügen
+mesa-a-fila-existente = Zu einer vorhandenen Zeile
+mesa-explica-filas-nuevas = Jede Datei wird eine Zeile mit ihrem Namen als Titel. Sie bleiben in ihrem Chat.
+mesa-explica-fila-existente = Sie werden mit der gewählten Zeile verknüpft. Sie bleiben in ihrem Chat.
+mesa-buscar-fila = Zeile suchen
+mesa-base-sin-filas = Diese Datenbank hat noch keine Zeilen.
+mesa-fila-sin-titulo = Ohne Titel
+mesa-no-se-pudo-anadir = Hinzufügen fehlgeschlagen. Versuche es erneut.
+mesa-selector-titulo = Aus dem Inbox wählen
+mesa-n-elementos = { $d1 ->
+    [one] { $d1 } Element
+   *[other] { $d1 } Elemente
+}
+mesa-n-fotos = { $d1 ->
+    [one] { $d1 } Foto
+   *[other] { $d1 } Fotos
+}
+mesa-n-documentos = { $d1 ->
+    [one] { $d1 } Dokument
+   *[other] { $d1 } Dokumente
+}
+mesa-n-audios = { $d1 ->
+    [one] { $d1 } Audio
+   *[other] { $d1 } Audios
+}
+mesa-n-enlaces = { $d1 ->
+    [one] { $d1 } Link
+   *[other] { $d1 } Links
+}
+mesa-inbox-de-n-chats = { $d1 ->
+    [one] Alles aus deinen Chats · { $d1 } Chat
+   *[other] Alles aus deinen Chats · { $d1 } Chats
+}
+mesa-inbox-n-elegidos = { $d1 ->
+    [one] { $d1 } ausgewählt
+   *[other] { $d1 } ausgewählt
+}
+mesa-anadir-n-a = { $d1 ->
+    [one] { $d1 } Element hinzufügen zu …
+   *[other] { $d1 } Elemente hinzufügen zu …
+}
+mesa-anadir-n = { $d1 ->
+    [one] { $d1 } hinzufügen
+   *[other] { $d1 } hinzufügen
+}
+mesa-n-filas-nuevas = { $d1 ->
+    [one] { $d1 } neue Zeile
+   *[other] { $d1 } neue Zeilen
+}
+mesa-resumen-y-mas = { $d1 ->
+    [one] { $d1 } und { $d2 } weiteres
+   *[other] { $d1 } und { $d2 } weitere
+}
+mesa-anadidos-a = { $d1 ->
+    [one] { $d1 } Element zu „{ $d2 }“ hinzugefügt
+   *[other] { $d1 } Elemente zu „{ $d2 }“ hinzugefügt
+}
+## Mesa v3: la tabla (Android 0.288.0, strings_col_tabla_v3.xml)
+col-tabla-adjuntar = Anhängen
+col-tabla-mas-archivos = +{ $d1 } weitere
+col-tabla-ordenar = Sortieren
+col-tabla-filtrar = Filtern
+col-tabla-orden-manual = Manuelle Reihenfolge
+col-tabla-orden-manual-desc = Zeilen am Griff ziehen
+col-tabla-quitar-orden = Sortierung entfernen
+col-tabla-mas-orden = Weitere Sortieroptionen…
+col-tabla-pasar-a-manual = Zu manueller Reihenfolge wechseln
+col-tabla-fila-movida = Zeile verschoben: „{ $d1 }“
+col-tabla-columna-de-tipo = Spalte vom Typ { $d1 }
+col-tabla-orden-antiguas = Sortieren: älteste zuerst
+col-tabla-orden-recientes = Sortieren: neueste zuerst
+col-tabla-orden-menor = Sortieren: aufsteigend
+col-tabla-orden-mayor = Sortieren: absteigend
+col-tabla-orden-az = Sortieren: A → Z
+col-tabla-orden-za = Sortieren: Z → A
+col-tabla-ocultar-en-vista = In dieser Ansicht ausblenden
+col-tabla-eliminar-propiedad = Eigenschaft löschen
+col-tabla-eliminar-titulo = „{ $d1 }“ löschen?
+col-tabla-eliminar-texto = Sie wird samt Inhalt aus allen Zeilen und Ansichten entfernt. Du kannst es direkt danach rückgängig machen.
+col-tabla-eliminar = Löschen
+col-tabla-vacia-titulo = Fülle die Datenbank aus deinen Chats
+col-tabla-vacia-texto = Erstelle Zeilen von Hand oder hole Fotos und Dokumente aus der Inbox: Jedes kann eine neue Zeile werden.
+col-tabla-anadir-inbox = Aus der Inbox hinzufügen
+## Mesa v3: bases, archivos y visor (Android 0.288.0, strings_mesa_bases.xml)
+mesa-b-a-la-papelera = In den Papierkorb
+mesa-b-adjuntar = Anhängen
+mesa-b-anadir-descripcion = Beschreibung hinzufügen
+mesa-b-anadir-propiedad = Eigenschaft hinzufügen
+mesa-b-archivo-no-esta = Die Datei ist noch nicht auf diesem Gerät
+mesa-b-borrada = „{ $d1 }“ liegt im Papierkorb. Du kannst sie unter „Neue Datenbank“ wiederherstellen.
+mesa-b-borrar = Datenbank löschen
+mesa-b-borrar-texto = Sie kommt mit ihren Zeilen und Ansichten in den Papierkorb und lässt sich wiederherstellen. Verknüpfte Dateien bleiben in ihren Chats.
+mesa-b-borrar-titulo = „{ $d1 }“ löschen?
+mesa-b-cambiar-icono = Symbol ändern
+mesa-b-chat = Chat
+mesa-b-chat-x = Chat: { $d1 }
+mesa-b-como-empezar = So fängst du an
+mesa-b-con-plantilla = Oder mit einer Vorlage
+mesa-b-crear-base = Datenbank erstellen
+mesa-b-descripcion = Beschreibung
+mesa-b-descripcion-opcional = Beschreibung (optional)
+mesa-b-duplicada = Kopie erstellt: „{ $d1 }“
+mesa-b-duplicar = Datenbank duplizieren
+mesa-b-editar-descripcion = Beschreibung bearbeiten
+mesa-b-elegir-inbox = Aus dem Inbox wählen
+mesa-b-en-blanco = Leer
+mesa-b-en-blanco-desc = Eine Tabelle mit Name, Dateien, Abgabedatum und Status. Spalten kannst du jederzeit ändern oder ergänzen.
+mesa-b-escuchar = Anhören
+mesa-b-est-en-curso = In Arbeit
+mesa-b-est-entregado = Abgegeben
+mesa-b-est-nuevo = Neu
+mesa-b-est-pendiente = Ausstehend
+mesa-b-mas-plantillas = Weitere Vorlagen
+mesa-b-no-se-pudo = Anhängen nicht möglich
+mesa-b-origen-borrado = Das Original ist nicht mehr im Chat
+mesa-b-papelera = Papierkorb für Datenbanken
+mesa-b-pegar-enlace = Link einfügen
+mesa-b-pl-documentos = Dokumente
+mesa-b-pl-documentos-desc = Typ, Tags und Datum
+mesa-b-pl-entregas = Abgaben
+mesa-b-pl-entregas-desc = Datum und Board nach Status
+mesa-b-pl-fotos = Fotos
+mesa-b-pl-fotos-desc = Öffnet als Galerie
+mesa-b-pl-recibos = Belege
+mesa-b-pl-recibos-desc = Betrag und „Bezahlt“
+mesa-b-prop-archivos = Dateien
+mesa-b-prop-entrega = Abgabedatum
+mesa-b-prop-estado = Status
+mesa-b-prop-etiquetas = Tags
+mesa-b-prop-fecha = Datum
+mesa-b-prop-importe = Betrag
+mesa-b-prop-pagado = Bezahlt
+mesa-b-prop-tipo = Typ
+mesa-b-quitado = Aus { $d1 } entfernt. Die Datei wurde nicht gelöscht.
+mesa-b-quitar-de = Aus { $d1 } entfernen
+mesa-b-renombrar = Umbenennen
+mesa-b-restaurar = Wiederherstellen
+mesa-b-sin-archivos = Keine Dateien
+mesa-b-sin-filas-que-vincular = Es gibt keine anderen Zeilen zum Verknüpfen.
+mesa-b-tipo-contrato = Vertrag
+mesa-b-tipo-factura = Rechnung
+mesa-b-tipo-informe = Bericht
+mesa-b-tipo-presupuesto = Angebot
+mesa-b-ver-archivo = Datei ansehen
+mesa-b-ver-en-chat = Im Chat anzeigen
+mesa-b-vinculado-con = Verknüpft mit
+mesa-b-vinculado-con-base = Verknüpft mit { $d1 }
+mesa-b-vincular-con = Verknüpfen mit
+mesa-b-vincular-otra = Mit einer anderen Zeile verknüpfen
+mesa-b-vista-galeria = Galerie
+mesa-b-vista-tabla = Tabelle
+mesa-b-vista-tablero = Board
+mesa-b-ya-estaban = Sie waren schon angehängt
+mesa-b-papelera-n = { $d1 ->
+    [one] Papierkorb ({ $d1 } Datenbank)
+   *[other] Papierkorb ({ $d1 } Datenbanken)
+}
+## Papelera: lo que usa una base (Android 0.288.0, strings_borrados.xml)
+borr-en-uso-titulo = Nicht alles wurde gelöscht
+borr-en-uso = „{ $d1 }“ wurde nicht gelöscht: Es wird in der Datenbank „{ $d2 }“ verwendet. Entferne es dort, dann kannst du es endgültig löschen.
+borr-en-uso-mas = Und { $d1 } weitere in Verwendung.
+borr-no-se-vacio = Der Papierkorb konnte nicht vollständig geleert werden: Was deine Datenbanken verwenden, konnte nicht geprüft oder zurückgelegt werden. Es ging nichts verloren und es wird erneut versucht.
+mesa-win-del-equipo = Dateien von diesem PC…
+mesa-win-sin-enlace = Es ist kein Link kopiert
+mesa-win-quitar-icono = Symbol entfernen
+mesa-b-para-siempre-titulo = „{ $d1 }“ endgültig löschen?
+mesa-b-para-siempre-texto = Die Datenbank, ihre Zeilen und ihre Notizen verschwinden von allen deinen Geräten. Von hier aus lässt sie sich danach nicht mehr wiederherstellen. Dateien, die noch in einem Chat oder einer anderen Datenbank sind, bleiben unberührt.
+mesa-b-borrada-para-siempre = „{ $d1 }“ wurde endgültig gelöscht
+mesa-b-no-borrada = „{ $d1 }“ konnte nicht gelöscht werden. Es ist nichts verloren gegangen.
+
+svr-ultima-vuelta = Letzte Runde: { $rato }
+svr-cortada = (unterbrochen)
+svr-milisegundos = { $n } ms
+svr-segundos = { $n } s
+svr-fase-saludo = Begrüßung
+svr-fase-catalogo = Katalog
+svr-fase-inventario = Bestände
+svr-fase-diferencias = Unterschiede
+svr-fase-aplicar = Nachrichten anwenden
+svr-fase-archivos = Dateien
+svr-fase-cerrar = Abschluss
+svr-chats = { $chats } Chats · { $quietos } unverändert · { $parciales } über Unterschiede · { $huecos } vollständig wegen einer Lücke
+svr-archivos = { $leidos } Dateien gelesen ({ $megas } MB) · { $recordados } gemerkt
+
+mesa-b-duplicada-sin = { $d1 ->
+    [one] { $d1 } Element konnte nicht kopiert werden
+   *[other] { $d1 } Elemente konnten nicht kopiert werden
+}
+mesa-b-sin-archivo = Zu „{ $d1 }“ hinzugefügt, aber die Datei „{ $d2 }“ fehlt: Sie konnte nicht kopiert werden
+mesa-b-no-copiados = Konnte nicht kopiert werden: { $d1 }
+sinc-danado = „{ $archivo }“ aus dem Chat „{ $chat }“ ist auf diesem Computer beschädigt und wird nicht gesendet. Die Datei wird repariert, wenn du mit einem Gerät synchronisierst, das die intakte Kopie hat.
+sinc-danado-suelto = „{ $archivo }“ ist auf diesem Computer beschädigt und wird nicht gesendet. Die Datei wird repariert, wenn du mit einem Gerät synchronisierst, das die intakte Kopie hat.
+sinc-danado-chat = Der Chat „{ $chat }“ wird nicht synchronisiert: Seine proyecto.json ist beschädigt oder nicht lesbar. Die anderen Chats funktionieren wie gewohnt.
+sinc-danados-mas = Und { $n } weitere
+arc-cambiaron = Nicht archiviert, weil sie sich inzwischen geändert haben: { $n }. Versuche es noch einmal.

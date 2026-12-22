@@ -544,7 +544,11 @@ pub fn con_archivos(raiz: &Path, ficha: &str, original: &Mensaje, v: Mensaje) ->
 }
 
 /// Todo lo que se copio para `v`: al tirar un borrador que no se toco.
+/// Lo que enlaza una fila de la Mesa se queda.
 pub fn borrar_archivos(raiz: &Path, ficha: &str, v: &Mensaje) {
+    if vista::enlazado(raiz, ficha, v) {
+        return;
+    }
     let d = DiscoPc::nuevo(raiz);
     let chat = chat_de(raiz, ficha);
     // Solo la copia (`guardados/<hora>_v<n>_…`): si copiar fallo, la ruta es

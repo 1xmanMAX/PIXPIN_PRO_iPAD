@@ -105,6 +105,8 @@ impl PlantillaDeSerie {
             resto: Vec::new(),
             resto_cabecera: None,
             formato: FORMATO_ACTUAL,
+            descripcion: None,
+            en_papelera: None,
         };
         PlantillaDeBase {
             id: self.id.into(),

@@ -836,7 +836,7 @@ impl ColLista {
                     .iter()
                     .map(|r| {
                         let s = match r {
-                            RefArchivo::Mensaje(m) => format!("m:{m}"),
+                            RefArchivo::Mensaje(m, _) => format!("m:{m}"),
                             RefArchivo::Enlace(u) => format!("u:{u}"),
                         };
                         cod(s.clone(), &s)

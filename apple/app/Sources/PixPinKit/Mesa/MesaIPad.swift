@@ -22,7 +22,9 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var elegida: String?
     @Published private(set) var tabla: TablaMac?
     /// La fila cuyo historial se ve.
-    @Published var historialDe: FilaConHistorial?
+    @Published var historialDe: FilaElegida?
+    /// La plantilla de fila que se edita.
+    @Published var plantillaAbierta: PlantillaAbierta?
 
     /// La coleccion con la que abrir la Mesa (lo convertido desde el chat).
     static var alAbrir: String?
@@ -34,6 +36,7 @@ final class ModeloMesa: ObservableObject {
         self.mesa = mesa
         self.nucleo = nucleo
         colecciones = Self.ordenadas(mesa.colecciones())
+        papelera = mesa.papelera()
         propias = mesa.plantillasPropias()
         if let id = Self.alAbrir {
             Self.alAbrir = nil
@@ -54,8 +57,20 @@ final class ModeloMesa: ObservableObject {
     }
 
     func elegir(_ id: String?) {
+        enInbox = false
         elegida = id
         buscarFila = ""
+    }
+
+    /// El Inbox, abierto (`InboxIPad.swift`). En ancho, tambien cuando no hay
+    /// ninguna base elegida.
+    @Published private(set) var enInbox = false
+    /// Sube con cada cambio, para que el Inbox se relea.
+    @Published private(set) var version = 0
+
+    func abrirInbox() {
+        elegir(nil)
+        enInbox = true
     }
 
     /// «Colección nueva» (Windows `crear_coleccion`): nombrada y abierta.
@@ -112,7 +127,7 @@ final class ModeloMesa: ObservableObject {
     }
 
     /// El aviso de abajo, unos segundos.
-    private func avisar(_ texto: String) {
+    func avisar(_ texto: String) {
         aviso = texto
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -213,7 +228,9 @@ final class ModeloMesa: ObservableObject {
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico"].contains(modo), tabla == nil else { return }
+              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico", "documento", "inbox"].contains(modo), tabla == nil else { return }
+        if modo == "inbox" { return abrirInbox() }
+        if modo == "documento" { return crearDeSerie("actas") }
         let calendario = modo == "mes" || modo == "semana"
         crearDeSerie(calendario || modo == "cronograma" ? "actas" : "incidencias")
         let tipo = calendario ? "calendario" : modo
@@ -231,11 +248,63 @@ final class ModeloMesa: ObservableObject {
     func releer() {
         propias = mesa.plantillasPropias()
         colecciones = Self.ordenadas(mesa.colecciones())
+        papelera = mesa.papelera()
         cargarTabla()
+        version += 1
     }
 
     private func cargarTabla() {
         tabla = elegida.flatMap { mesa.tabla(id: $0, busqueda: buscarFila) }
+    }
+
+    // MARK: La papelera de bases (Windows 9e4bba38 y c3e600e5, Mac 4de7686c)
+
+    /// Las tiradas, la mas reciente primero.
+    @Published private(set) var papelera: [ColeccionMac] = []
+
+    /// La descripcion de la abierta.
+    var descripcion: String? { colecciones.first { $0.id == elegida }?.descripcion }
+
+    /// Pregunta y la manda a la papelera; se restaura desde la lista.
+    func tirar(_ c: ColeccionMac) {
+        CuadrosIPad.confirmar(Lengua.t("mesa-b-borrar-texto"), titulo: Lengua.t("mesa-b-borrar-titulo", ["d1": c.nombre]),
+                              si: Lengua.t("mesa-b-a-la-papelera"), peligro: true) { [weak self] si in
+            guard let self, si else { return }
+            self.papeleraHecha(self.mesa.aLaPapelera(id: c.id, tirar: true))
+            if self.elegida == c.id { self.elegir(nil) }
+        }
+    }
+
+    /// «Duplicar la base de datos» (Windows 2b66eb1e, Mac 9c1695e0): se abre
+    /// la copia, que abajo dice como fue.
+    func duplicar(_ c: ColeccionMac) {
+        let copia = mesa.duplicarBase(id: c.id, locale: Lengua.catalogo.etiqueta())
+        papeleraHecha(copia != nil)
+        if let copia {
+            elegir(copia.id)
+            avisar(copia.aviso)
+        }
+    }
+
+    func restaurar(_ c: ColeccionMac) { papeleraHecha(mesa.aLaPapelera(id: c.id, tirar: false)) }
+
+    /// Se va de todos los aparatos: se pregunta.
+    func borrarParaSiempre(_ c: ColeccionMac) {
+        CuadrosIPad.confirmar(Lengua.t("mesa-b-para-siempre-texto"),
+                              titulo: Lengua.t("mesa-b-para-siempre-titulo", ["d1": c.nombre]),
+                              si: Lengua.t("borr-para-siempre"), peligro: true) { [weak self] si in
+            guard let self, si else { return }
+            let hecho = self.mesa.borrarParaSiempre(id: c.id)
+            self.papeleraHecha(hecho)
+            if !hecho { CuadrosIPad.avisar(Lengua.t("mesa-b-no-borrada", ["d1": c.nombre])) }
+        }
+    }
+
+    func ponerDescripcion(_ id: String, _ texto: String) { papeleraHecha(mesa.ponerDescripcion(id: id, texto: texto)) }
+
+    private func papeleraHecha(_ hecho: Bool) {
+        UINotificationFeedbackGenerator().notificationOccurred(hecho ? .success : .error)
+        releer()
     }
 
     /// Un cambio en la coleccion abierta: la tabla y el recuento de la lista.
@@ -287,18 +356,15 @@ struct VistaMesaIPad: View {
                             .environment(\.volverDeLaPila, nil)
                             .id(m.elegida)
                     } else {
-                        Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-colecciones"))
-                            .foregroundStyle(Paleta.v2.gris)
-                            .multilineTextAlignment(.center)
-                            .padding(32)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VistaInboxIPad(m: m).environment(\.volverDeLaPila, nil)
                     }
                 }
-                .onAppear { if m.elegida == nil { m.elegir(m.colecciones.first?.id) } }
             } else if let t = m.tabla {
                 VistaColeccionIPad(t: t, m: m)
                     .environment(\.volverDeLaPila, { m.elegir(nil) })
                     .id(m.elegida)
+            } else if m.enInbox {
+                VistaInboxIPad(m: m).environment(\.volverDeLaPila, { m.elegir(nil) })
             } else {
                 ListaDeMesa(m: m)
             }
@@ -314,9 +380,11 @@ struct VistaMesaIPad: View {
     }
 }
 
-/// Las colecciones, con su buscador y «Colección nueva».
+/// La Mesa: el Inbox, tus bases, las vistas de tus datos y la papelera, con
+/// su buscador y «Colección nueva».
 private struct ListaDeMesa: View {
     @ObservedObject var m: ModeloMesa
+    @State private var describiendo: DescripcionDeBase?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -330,31 +398,99 @@ private struct ListaDeMesa: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            if m.vistas.isEmpty {
-                Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-mesa-nada"))
+            if m.vistas.isEmpty, !m.buscarColeccion.isEmpty {
+                Text(Lengua.t("col-mesa-nada"))
                     .foregroundStyle(Paleta.v2.gris)
                     .multilineTextAlignment(.center)
                     .padding(32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(m.vistas, id: \.id) { c in
-                    Button { m.elegir(c.id) } label: {
-                        HStack(spacing: 10) {
-                            IconoDeColeccion(icono: c.icono)
-                            Text(c.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text("\(c.filas)").foregroundStyle(Paleta.v2.gris).monospacedDigit()
-                        }
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
+                List {
+                    if m.buscarColeccion.isEmpty, m.mesa.guarda() {
+                        Section { TarjetaDelInbox(m: m).listRowBackground(Paleta.v2.tarjeta) }
                     }
-                    .buttonStyle(.plain)
-                    .listRowBackground(c.id == m.elegida ? Paleta.v2.acento.opacity(0.18) : Paleta.v2.tarjeta)
+                    let mias = m.vistas.filter { !$0.sistema }
+                    // El Inbox ya va arriba, en su tarjeta: no dos veces.
+                    let conTarjeta = m.buscarColeccion.isEmpty && m.mesa.guarda()
+                    let solas = m.vistas.filter { $0.sistema && !(conTarjeta && $0.icono == "inbox") }
+                    if !mias.isEmpty || m.buscarColeccion.isEmpty {
+                        Section(Lengua.t("mesa-tus-bases")) {
+                            if mias.isEmpty {
+                                Text(Lengua.t("mesa-sin-bases-texto")).font(.system(size: 14)).foregroundStyle(Paleta.v2.gris)
+                                    .listRowBackground(Paleta.v2.tarjeta)
+                            }
+                            ForEach(mias, id: \.id) { c in fila(c) }
+                        }
+                    }
+                    if !solas.isEmpty {
+                        Section(Lengua.t("mesa-mas-vistas")) { ForEach(solas, id: \.id) { c in fila(c) } }
+                    }
+                    if !m.papelera.isEmpty, m.buscarColeccion.isEmpty { Section { papelera } }
                 }
                 .scrollContentBackground(.hidden)
             }
         }
         .background(Paleta.v2.fondo)
+        .sheet(item: $describiendo) { d in HojaDeDescripcion(d: d) { m.ponerDescripcion(d.id, $0) } }
+    }
+
+    private func fila(_ c: ColeccionMac) -> some View {
+        Button { m.elegir(c.id) } label: {
+            HStack(spacing: 10) {
+                IconoDeColeccion(icono: c.icono)
+                Text(c.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(c.filas)").foregroundStyle(Paleta.v2.gris).monospacedDigit()
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(c.id == m.elegida ? Paleta.v2.acento.opacity(0.18) : Paleta.v2.tarjeta)
+        .contextMenu {
+            if !c.sistema {
+                Button { describiendo = DescripcionDeBase(id: c.id, nombre: c.nombre, texto: c.descripcion ?? "") } label: {
+                    Label(Lengua.t(c.descripcion == nil ? "mesa-b-anadir-descripcion" : "mesa-b-editar-descripcion"),
+                          systemImage: "text.alignleft")
+                }
+                Button { m.duplicar(c) } label: { Label(Lengua.t("mesa-b-duplicar"), systemImage: "plus.square.on.square") }
+                Button(role: .destructive) { m.tirar(c) } label: {
+                    Label(Lengua.t("mesa-b-a-la-papelera"), systemImage: "trash")
+                }
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            if !c.sistema {
+                // Sin `role`: la fila no se va hasta que se confirma.
+                Button { m.tirar(c) } label: { Label(Lengua.t("mesa-b-a-la-papelera"), systemImage: "trash") }
+                    .tint(.red)
+            }
+        }
+    }
+
+    /// Una sola linea al final, solo si hay algo tirado.
+    private var papelera: some View {
+        Menu {
+            ForEach(m.papelera, id: \.id) { c in
+                Menu {
+                    Button { m.restaurar(c) } label: { Label(Lengua.t("mesa-b-restaurar"), systemImage: "arrow.uturn.backward") }
+                    Button(role: .destructive) { m.borrarParaSiempre(c) } label: {
+                        Label(Lengua.t("borr-para-siempre"), systemImage: "trash.slash")
+                    }
+                } label: { Text(verbatim: c.nombre) }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "trash").frame(width: 28)
+                Text(Lengua.t("mesa-b-papelera-n", ["d1": m.papelera.count])).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12))
+            }
+            .foregroundStyle(Paleta.v2.gris)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .listRowBackground(Paleta.v2.tarjeta)
     }
 
     /// **«Nueva colección»** (Windows `NuevaColeccion`): en blanco o desde
@@ -402,6 +538,47 @@ private struct ListaDeMesa: View {
     }
 }
 
+private struct DescripcionDeBase: Identifiable {
+    let id: String
+    let nombre: String
+    let texto: String
+}
+
+/// La descripcion de una base; en blanco se quita.
+private struct HojaDeDescripcion: View {
+    let d: DescripcionDeBase
+    let guardar: (String) -> Void
+    @State private var texto: String
+    @FocusState private var escribiendo: Bool
+    @Environment(\.dismiss) private var cerrar
+
+    init(d: DescripcionDeBase, guardar: @escaping (String) -> Void) {
+        self.d = d
+        self.guardar = guardar
+        _texto = State(initialValue: d.texto)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(Lengua.t("mesa-b-descripcion-opcional"), text: $texto, axis: .vertical)
+                    .lineLimit(4...10)
+                    .focused($escribiendo)
+            }
+            .navigationTitle(d.nombre)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("col-win-cancelar")) { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Lengua.t("col-win-guardar")) { guardar(texto); cerrar() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .onAppear { escribiendo = true }
+    }
+}
+
 /// El icono de una coleccion: su emoji, o el dibujo de las del sistema (el
 /// nucleo dice «chat», «folder»… y no hay que escribirlo tal cual).
 struct IconoDeColeccion: View {
@@ -416,6 +593,7 @@ struct IconoDeColeccion: View {
         case "photo": "photo"
         case "draw": "scribble.variable"
         case "mic": "mic"
+        case "inbox": "tray"
         default: nil
         }
     }
@@ -440,8 +618,8 @@ private struct VistaColeccionIPad: View {
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
     @State private var nueva = ""
-    @State private var editando: FilaMac?
-    @State private var titulo = ""
+    /// La fila abierta como documento.
+    @State private var abierta: FilaElegida?
     @State private var filtrando = false
 
     var body: some View {
@@ -453,23 +631,29 @@ private struct VistaColeccionIPad: View {
                     .keyboardShortcut("z", modifiers: .command)
                 menuVer
             }
+            if let d = m.descripcion {
+                Text(verbatim: d)
+                    .font(.system(size: 13)).foregroundStyle(Paleta.v2.gris).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 6)
+            }
             pestanas
             let tipo = t.vistas.first { $0.id == t.vistaPuesta }?.tipo
             if tipo == "grafico", let id = m.elegida {
                 // La vista Grafico (Windows 12be1010, Mac 8932462c).
                 VistaGraficoIPad(id: id, t: t, m: m)
             } else if tipo == "calendario" {
-                VistaCalendarioIPad(t: t, m: m, corregir: corregir)
+                VistaCalendarioIPad(t: t, m: m, abrir: abrir)
             } else if tipo == "galeria", let g = m.galeria {
-                VistaGaleriaIPad(g: g, t: t, m: m, corregir: corregir)
+                VistaGaleriaIPad(g: g, t: t, m: m, abrir: abrir)
                 if !t.soloLectura, !g.agrupada { cajaNueva }
             } else if tipo == "cronograma", let c = m.cronograma {
-                VistaCronogramaIPad(c: c, t: t, m: m, corregir: corregir)
+                VistaCronogramaIPad(c: c, t: t, m: m, abrir: abrir)
                 if !t.soloLectura { cajaNueva }
             } else if tipo == "tablero", let b = m.tablero {
-                VistaTableroIPad(b: b, t: t, m: m, corregir: corregir)
+                VistaTableroIPad(b: b, t: t, m: m, abrir: abrir)
             } else if tipo == "lista", let l = m.lista {
-                VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
+                VistaListaIPad(lista: l, t: t, m: m, abrir: abrir)
                 // Agrupada, cada grupo lleva su «+».
                 if !t.soloLectura, !l.agrupada { cajaNueva }
                 calculos
@@ -481,29 +665,24 @@ private struct VistaColeccionIPad: View {
         }
         .background(Paleta.v2.fondo)
         .overlay(alignment: .bottom) {
-            if let a = m.aviso {
-                Text(verbatim: a)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Paleta.v2.texto)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .cristal(Capsule())
-                    .padding(.horizontal, 16).padding(.bottom, 72)
-                    .allowsHitTesting(false)
-            }
+            AvisoDeMesa(m: m).padding(.bottom, 72)
         }
         .sheet(isPresented: $filtrando) {
             FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
         }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
-        .alert(Lengua.t("col-prop-nombre"), isPresented: Binding(get: { editando != nil }, set: { if !$0 { editando = nil } })) {
-            TextField(Lengua.t("col-fmt-sin-titulo"), text: $titulo)
-            Button(Lengua.t("col-win-cancelar"), role: .cancel) { editando = nil }
-            Button(Lengua.t("col-win-guardar")) {
-                if let f = editando { m.ponerTitulo(f.id, titulo) }
-                editando = nil
-            }
+        .sheet(item: $abierta) { f in
+            if let id = m.elegida { VistaDocumentoIPad(id: id, fila: f.id, m: m) }
         }
+        .sheet(item: $m.plantillaAbierta) { p in
+            VistaDocumentoIPad(id: p.id, fila: p.fila, m: m, plantilla: p)
+        }
+        #if DEBUG
+        .onAppear {
+            // Las capturas: la primera fila, abierta.
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "documento", let f = t.filas.first { abrir(f.id) }
+        }
+        #endif
     }
 
     /// «Rehacer», sin el atajo de Windows que lleva detras el texto.
@@ -570,8 +749,9 @@ private struct VistaColeccionIPad: View {
                 Divider()
                 Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
                     .disabled(!t.puedeRehacer)
+                Divider()
+                GestionarPlantillas(pls: m.plantillasDeFila, t: t, m: m)
                 if m.mesa.guarda() {
-                    Divider()
                     Menu {
                         Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
                         Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }
@@ -667,7 +847,7 @@ private struct VistaColeccionIPad: View {
     }
 
     private func fila(_ f: FilaMac) -> some View {
-        Button { corregir(f) } label: {
+        Button { abrir(f.id) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(f.titulo.isEmpty ? Lengua.t("col-fmt-sin-titulo") : f.titulo)
                     .font(.system(size: 16))
@@ -696,40 +876,44 @@ private struct VistaColeccionIPad: View {
         .buttonStyle(.plain)
         .disabled(t.soloLectura)
         .listRowBackground(Color.clear)
+        .contextMenu {
+            if !t.soloLectura { AccionesDeFila(fila: f.id, titulo: f.titulo, m: m) }
+        }
         .swipeActions(edge: .trailing) {
             if !t.soloLectura {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
-                BotonHistorial(fila: f.id, titulo: f.titulo, m: m)
             }
         }
     }
 
-    private func corregir(_ fila: String) {
-        if let f = t.filas.first(where: { $0.id == fila }) { corregir(f) }
-    }
-
-    private func corregir(_ f: FilaMac) {
-        titulo = f.titulo
-        editando = f
+    private func abrir(_ fila: String) {
+        abierta = FilaElegida(id: fila, titulo: "")
     }
 
     /// «Nueva fila»: su titulo e Intro.
     private var cajaNueva: some View {
-        HStack(spacing: 10) {
+        let pls = m.plantillasDeFila
+        return HStack(spacing: 10) {
             TextField("", text: $nueva, prompt: Text(Lengua.t("col-nueva-fila")).foregroundStyle(Paleta.v2.gris))
                 .textFieldStyle(.plain)
                 .foregroundStyle(Paleta.v2.texto)
                 .submitLabel(.done)
                 .onSubmit(anadir)
             BotonCabecera(icono: "plus", ayuda: Lengua.t("col-nueva-fila"), activo: true, accion: anadir)
+                .contextMenu {
+                    if !pls.plantillas.isEmpty { ElegirPlantilla(pls: pls) { anadir(plantilla: $0) } }
+                }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .overlay(alignment: .top) { Paleta.v2.linea.frame(height: 1) }
     }
 
-    private func anadir() {
-        m.nuevaFila(nueva.trimmingCharacters(in: .whitespaces))
+    /// Con la plantilla de por defecto, si hay.
+    private func anadir() { anadir(plantilla: m.plantillasDeFila.defecto) }
+
+    private func anadir(plantilla: String?) {
+        m.nuevaFilaCon(nueva.trimmingCharacters(in: .whitespaces), plantilla: plantilla)
         nueva = ""
     }
 

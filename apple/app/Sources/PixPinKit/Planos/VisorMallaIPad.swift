@@ -1,230 +1,244 @@
-// **Un modelo de mallas** (OBJ, STL, PLY): lo que sale de una impresora 3D,
-// de SketchUp o de un escaner. El nucleo solo lee BIM y civil (IFC, Revit,
-// LandXML, puntos): con un `.obj` o un `.stl` el visor 3D de Metal decia «no
-// hay puntos en el fichero» (lo encontro `FormatosYFuncionesTests`). Aqui
-// los lee Model I/O y los pinta SceneKit, que vienen con iOS: girar con un
-// dedo, acercar con dos, doble toque para encuadrar.
-//
-// Lo llama `Visor3DIPad` cuando el fichero es de mallas (`MallasIPad.esMalla`),
-// asi que la navegacion (`Visor.modelo3d`) no cambia.
+// **Los modelos de mallas** (OBJ, STL, PLY, USDZ): lo que sale de una
+// impresora 3D, de SketchUp o de un escaner. El nucleo solo lee BIM y civil
+// (IFC, Revit, LandXML, puntos): con un `.obj` o un `.stl` decia «no hay
+// puntos en el fichero» (lo encontro `FormatosYFuncionesTests`). Aqui los
+// leen Model I/O y SceneKit, que vienen con iOS, y sus triangulos pasan al
+// nucleo (`Modelo3dApple.deMalla`): se ven en **el mismo visor 3D que un
+// IFC**, con su riel (marcador, lapiz y marco), sus aristas, medir, la caja
+// de seccion y exportar.
 
+import Metal
 import ModelIO
+import PixPinCore
 import SceneKit
 import SceneKit.ModelIO
-import SwiftUI
 import UIKit
 
-/// Los ficheros de mallas que lee Model I/O.
+/// Los ficheros de mallas que leen Model I/O y SceneKit.
 public enum MallasIPad {
     /// Las extensiones de mallas (no BIM) que se abren aqui.
-    public static let extensiones: Set<String> = ["obj", "stl", "ply"]
+    public static let extensiones: Set<String> = ["obj", "stl", "ply", "usdz"]
 
     public static func esMalla(_ url: URL) -> Bool {
         extensiones.contains(url.pathExtension.lowercased())
     }
 
-    /// **La escena del fichero** (bloquea: fuera del hilo principal), con
-    /// una luz y una camara que lo ven entero. Falla si Model I/O no lo lee
-    /// o no trae ninguna malla.
-    public static func escena(_ url: URL) throws -> SCNScene {
-        guard MDLAsset.canImportFileExtension(url.pathExtension.lowercased()) else {
-            throw ErrorMalla.formato(url.pathExtension)
-        }
+    /// **El modelo del fichero, como los del nucleo** (bloquea: fuera del
+    /// hilo principal). Falla si no se lee o no trae ninguna malla.
+    public static func modelo(_ url: URL) throws -> Modelo3dApple {
+        let ext = url.pathExtension.lowercased()
+        let hechas = piezas(try escena(url))
+        guard !hechas.isEmpty else { throw ErrorMalla.vacio }
+        // En impresion 3D y en los escaneres lo de arriba es la Z.
+        return Modelo3dApple.deMalla(piezas: hechas, yArriba: ext != "stl" && ext != "ply")
+    }
+
+    private static func escena(_ url: URL) throws -> SCNScene {
+        let ext = url.pathExtension.lowercased()
+        if ext == "usdz" { return try SCNScene(url: url, options: [.convertToYUp: true]) }
+        guard MDLAsset.canImportFileExtension(ext) else { throw ErrorMalla.formato(ext) }
         let asset = MDLAsset(url: url)
         guard asset.count > 0 else { throw ErrorMalla.vacio }
-        // Las normales que falten (un STL o un OBJ sin `vn`): sin ellas sale
-        // plano y negro.
-        for i in 0 ..< asset.count {
-            if let malla = asset.object(at: i) as? MDLMesh,
-               malla.vertexAttributeData(forAttributeNamed: MDLVertexAttributeNormal) == nil {
-                malla.addNormals(withAttributeNamed: MDLVertexAttributeNormal, creaseThreshold: 0.5)
-            }
-        }
-        let escena = SCNScene(mdlAsset: asset)
-        // La caja del fichero entero (la de Model I/O, en sus unidades).
-        let caja = asset.boundingBox
-        let minimo = caja.minBounds, maximo = caja.maxBounds
-        let lado = max(maximo.x - minimo.x, maximo.y - minimo.y, maximo.z - minimo.z)
-        guard lado.isFinite, lado > 0 else { throw ErrorMalla.vacio }
-        let centro = SCNVector3((minimo.x + maximo.x) / 2, (minimo.y + maximo.y) / 2, (minimo.z + maximo.z) / 2)
-        // Un gris claro donde el fichero no trae material.
-        escena.rootNode.enumerateChildNodes { nodo, _ in
-            for m in nodo.geometry?.materials ?? [] where m.diffuse.contents == nil {
-                m.diffuse.contents = UIColor(white: 0.78, alpha: 1)
-            }
-        }
-        let camara = SCNNode()
-        camara.name = "camara"
-        camara.camera = SCNCamera()
-        camara.camera?.zNear = Double(lado) / 1000
-        camara.camera?.zFar = Double(lado) * 100
-        camara.position = SCNVector3(centro.x + lado * 1.2, centro.y + lado * 0.9, centro.z + lado * 1.6)
-        camara.look(at: centro)
-        escena.rootNode.addChildNode(camara)
-        return escena
+        return SCNScene(mdlAsset: asset)
     }
 
-    /// Cuantos triangulos hay (para las pruebas y el pie del visor).
-    public static func triangulos(_ escena: SCNScene) -> Int {
-        var n = 0
+    /// Una pieza por cada material de cada malla, en coordenadas del mundo.
+    static func piezas(_ escena: SCNScene) -> [PiezaDeMalla] {
+        var salida: [PiezaDeMalla] = []
         escena.rootNode.enumerateHierarchy { nodo, _ in
-            for e in nodo.geometry?.elements ?? [] where e.primitiveType == .triangles {
-                n += e.primitiveCount
+            guard let g = nodo.geometry, let fuente = g.sources(for: .vertex).first else { return }
+            let mundo = nodo.simdWorldTransform
+            let puntos = vectores(fuente).map { p -> SIMD3<Float> in
+                let q = mundo * SIMD4<Float>(p.x, p.y, p.z, 1)
+                return SIMD3(q.x, q.y, q.z)
+            }
+            guard !puntos.isEmpty else { return }
+            // Las normales giran con la inversa traspuesta.
+            let giro = mundo.inverse.transpose
+            let normales = g.sources(for: .normal).first.map { f in
+                vectores(f).map { n -> SIMD3<Float> in
+                    let q = giro * SIMD4<Float>(n.x, n.y, n.z, 0)
+                    return SIMD3(q.x, q.y, q.z)
+                }
+            } ?? []
+            let texturas = g.sources(for: .texcoord).first.map(vectores) ?? []
+            for (i, e) in g.elements.enumerated() {
+                let indices = triangulos(e)
+                guard !indices.isEmpty else { continue }
+                let material = g.materials.isEmpty ? nil : g.materials[i % g.materials.count]
+                let pintura = Pintura(material)
+                salida.append(PiezaDeMalla(
+                    nombre: nombre(nodo, material, de: g.elements.count),
+                    posiciones: bytes(puntos), normales: bytes(normales),
+                    indices: indices.withUnsafeBytes { Data($0) },
+                    color: pintura.color,
+                    colores: pintura.colores(texturas, cuantos: puntos.count)))
             }
         }
-        return n
+        return salida
     }
 
-    public enum ErrorMalla: LocalizedError {
+    private static func nombre(_ nodo: SCNNode, _ material: SCNMaterial?, de cuantos: Int) -> String {
+        let n = nodo.name ?? nodo.geometry?.name ?? ""
+        guard cuantos > 1, let m = material?.name, !m.isEmpty else { return n }
+        return n.isEmpty ? m : "\(n) · \(m)"
+    }
+
+    /// Los vectores de una fuente (dos o tres numeros, `Float` o `Double`).
+    private static func vectores(_ f: SCNGeometrySource) -> [SIMD3<Float>] {
+        let n = f.vectorCount, paso = f.dataStride, ancho = f.bytesPerComponent
+        let cuantos = min(f.componentsPerVector, 3)
+        guard f.usesFloatComponents, ancho == 4 || ancho == 8, n > 0, paso > 0, cuantos > 0 else { return [] }
+        return f.data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> [SIMD3<Float>] in
+            guard f.dataOffset + (n - 1) * paso + cuantos * ancho <= b.count else { return [] }
+            var todos: [SIMD3<Float>] = []
+            todos.reserveCapacity(n)
+            for i in 0 ..< n {
+                var v = SIMD3<Float>(0, 0, 0)
+                for k in 0 ..< cuantos {
+                    let d: Int = f.dataOffset + i * paso + k * ancho
+                    if ancho == 4 {
+                        v[k] = b.loadUnaligned(fromByteOffset: d, as: Float.self)
+                    } else {
+                        v[k] = Float(b.loadUnaligned(fromByteOffset: d, as: Double.self))
+                    }
+                }
+                todos.append(v)
+            }
+            return todos
+        }
+    }
+
+    /// Los indices de un elemento, de tres en tres (las tiras y los
+    /// poligonos se parten en triangulos).
+    static func triangulos(_ e: SCNGeometryElement) -> [UInt32] {
+        let ancho = e.bytesPerIndex
+        guard ancho == 1 || ancho == 2 || ancho == 4 else { return [] }
+        let todos = e.data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> [UInt32] in
+            var v: [UInt32] = []
+            v.reserveCapacity(b.count / ancho)
+            for i in 0 ..< b.count / ancho {
+                switch ancho {
+                case 1: v.append(UInt32(b[i]))
+                case 2: v.append(UInt32(b.loadUnaligned(fromByteOffset: i * 2, as: UInt16.self)))
+                default: v.append(b.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self))
+                }
+            }
+            return v
+        }
+        switch e.primitiveType {
+        case .triangles:
+            let enteros = todos.count - todos.count % 3
+            return Array(todos.prefix(min(e.primitiveCount * 3, enteros)))
+        case .triangleStrip:
+            guard todos.count >= 3 else { return [] }
+            var tira: [UInt32] = []
+            tira.reserveCapacity((todos.count - 2) * 3)
+            for i in 0 ..< todos.count - 2 {
+                // Una de cada dos va del reves.
+                let par = i % 2 == 0
+                tira.append(todos[par ? i : i + 1])
+                tira.append(todos[par ? i + 1 : i])
+                tira.append(todos[i + 2])
+            }
+            return tira
+        case .polygon:
+            // Primero, cuantos vertices tiene cada cara; luego, los de todas.
+            let caras = min(e.primitiveCount, todos.count)
+            var salida: [UInt32] = []
+            var desde = caras
+            for lados in todos.prefix(caras) {
+                let n = Int(lados)
+                guard n >= 3, desde + n <= todos.count else { desde += n; continue }
+                for k in 1 ..< n - 1 {
+                    salida.append(todos[desde])
+                    salida.append(todos[desde + k])
+                    salida.append(todos[desde + k + 1])
+                }
+                desde += n
+            }
+            return salida
+        default:
+            return []
+        }
+    }
+
+    private static func bytes(_ v: [SIMD3<Float>]) -> Data {
+        var planos: [Float] = []
+        planos.reserveCapacity(v.count * 3)
+        for p in v { planos += [p.x, p.y, p.z] }
+        return planos.withUnsafeBytes { Data($0) }
+    }
+
+    public enum ErrorMalla: LocalizedError, CustomStringConvertible {
         case formato(String)
         case vacio
 
-        public var errorDescription: String? {
+        public var errorDescription: String? { description }
+
+        public var description: String {
             switch self {
-            case let .formato(e): "No se pueden leer modelos .\(e)."
-            case .vacio: "El modelo no tiene nada que dibujar."
+            case let .formato(e): "no se pueden leer modelos .\(e)."
+            case .vacio: "el modelo no tiene nada que dibujar."
             }
         }
     }
 }
 
-/// **El visor de un modelo de mallas** a pantalla completa, con la barra
-/// comun de los visores.
-public struct VisorMallaIPad: View {
-    let url: URL
-    let titulo: String
-    @State private var escena: SCNScene?
-    @State private var error: String?
-    @ObservedObject private var noche = ModoNoche.compartido
-    /// Las aristas encima (Android: `GridOn` del visor 3D).
-    @State private var aristas = false
-    /// Cada toque de «planta» sube uno: la camara mira desde arriba.
-    @State private var planta = 0
+/// **De que color va una pieza**: el de su material o, si lleva una foto, el
+/// de la foto en cada vertice.
+private struct Pintura {
+    /// Un gris claro donde el fichero no trae material.
+    var color = Color3d(r: 0.78, g: 0.78, b: 0.8, a: 1)
+    private var foto: (rgba: [UInt8], ancho: Int, alto: Int)?
 
-    public init(url: URL, titulo: String) {
-        self.url = url
-        self.titulo = titulo
-    }
-
-    public var body: some View {
-        ZStack(alignment: .top) {
-            Color(white: noche.activo ? 0.15 : 0.96).ignoresSafeArea()
-            if let escena {
-                VistaEscenaMalla(escena: escena, oscuro: noche.activo, aristas: aristas, planta: planta)
-                    .ignoresSafeArea()
-                if MallasIPad.triangulos(escena) > 0 {
-                    VStack {
-                        Spacer()
-                        Text("\(MallasIPad.triangulos(escena)) triángulos")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .cristal(Capsule())
-                            .padding(.bottom, 16)
-                    }
-                }
-            } else if let error {
-                VStack(spacing: 10) {
-                    Image(systemName: "cube.transparent").font(.largeTitle).foregroundStyle(.secondary)
-                    Text(error).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                }
-                .padding(24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            // Los botones de la pastilla del 3D de Android: tema, aristas,
-            // planta y exportar (aqui no hay caja de seccion ni piezas).
-            BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo, formato: url.lastPathComponent) {
-                Group {
-                Button { aristas.toggle() } label: { IconoDeBarra("cube.transparent", puesto: aristas) }
-                    .accessibilityLabel("Aristas")
-                Button { planta += 1 } label: { IconoDeBarra("map") }
-                    .accessibilityLabel("Vista en planta")
-                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
-                    .accessibilityLabel("Exportar el original")
-                }
-                .disabled(escena == nil)
-            }
-        }
-        .task {
-            guard escena == nil, error == nil else { return }
-            let url = self.url
-            let hecho = await Task.detached(priority: .userInitiated) { () -> Result<SCNScene, Error> in
-                Result { try MallasIPad.escena(url) }
-            }.value
-            switch hecho {
-            case let .success(e): escena = e
-            case let .failure(e): error = e.localizedDescription
-            }
-        }
-    }
-}
-
-/// La `SCNView` con los gestos de SceneKit (girar, acercar, mover).
-private struct VistaEscenaMalla: UIViewRepresentable {
-    let escena: SCNScene
-    let oscuro: Bool
-    var aristas = false
-    var planta = 0
-
-    final class Coordinator {
-        var planta = 0
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> SCNView {
-        let v = VistaMalla(frame: .zero)
-        v.scene = escena
-        v.pointOfView = escena.rootNode.childNode(withName: "camara", recursively: false)
-        v.allowsCameraControl = true
-        v.autoenablesDefaultLighting = true
-        v.antialiasingMode = .multisampling4X
-        v.backgroundColor = .clear
-        return v
-    }
-
-    func updateUIView(_ v: SCNView, context: Context) {
-        if v.scene !== escena { v.scene = escena }
-        v.backgroundColor = .clear
-        v.debugOptions = aristas ? [.showWireframe] : []
-        if planta != context.coordinator.planta {
-            context.coordinator.planta = planta
-            Self.desdeArriba(v, escena)
+    init(_ material: SCNMaterial?) {
+        guard let material else { return }
+        switch material.diffuse.contents {
+        case let c as UIColor:
+            var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            guard c.getRed(&r, green: &g, blue: &b, alpha: &a) else { break }
+            let opaco = a * material.transparency
+            // Uno que no se veria (el fichero lo trae a cero) va opaco.
+            color = Color3d(r: Float(r), g: Float(g), b: Float(b), a: opaco < 0.05 ? 1 : Float(opaco))
+        case let i as UIImage:
+            if let cg = i.cgImage { foto = Self.leer(cg) }
+        case let t as MDLTexture:
+            if let cg = t.imageFromTexture()?.takeUnretainedValue() { foto = Self.leer(cg) }
+        case let u as URL:
+            if let cg = UIImage(contentsOfFile: u.path)?.cgImage { foto = Self.leer(cg) }
+        default:
+            break
         }
     }
 
-    /// **La planta**: la camara encima del centro, mirando abajo (el eje Y
-    /// de SceneKit es el de arriba), con todo dentro.
-    static func desdeArriba(_ v: SCNView, _ escena: SCNScene) {
-        let (minimo, maximo) = escena.rootNode.boundingBox
-        let lado = max(maximo.x - minimo.x, maximo.z - minimo.z, 1e-6)
-        let centro = SCNVector3((minimo.x + maximo.x) / 2, (minimo.y + maximo.y) / 2, (minimo.z + maximo.z) / 2)
-        let camara = escena.rootNode.childNode(withName: "planta", recursively: false) ?? {
-            let n = SCNNode()
-            n.name = "planta"
-            escena.rootNode.addChildNode(n)
-            return n
-        }()
-        camara.camera = v.pointOfView?.camera ?? SCNCamera()
-        camara.position = SCNVector3(centro.x, maximo.y + lado * 1.4, centro.z)
-        camara.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
-        SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.3
-        v.pointOfView = camara
-        SCNTransaction.commit()
+    /// La foto, en RGBA y a no mas de 1024: basta para un color por vertice.
+    private static func leer(_ cg: CGImage) -> (rgba: [UInt8], ancho: Int, alto: Int)? {
+        let k = min(1, 1024 / CGFloat(max(cg.width, cg.height, 1)))
+        let w = max(Int(CGFloat(cg.width) * k), 1), h = max(Int(CGFloat(cg.height) * k), 1)
+        var datos = [UInt8](repeating: 0, count: w * h * 4)
+        let hecho = datos.withUnsafeMutableBytes { b -> Bool in
+            guard let ctx = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return hecho ? (datos, w, h) : nil
     }
-}
 
-/// La vista de la malla: el angulo de la camara va por el lado corto, para
-/// que el modelo quepa entero tambien con el iPhone de pie.
-final class VistaMalla: SCNView {
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let direccion: SCNCameraProjectionDirection = bounds.width < bounds.height ? .horizontal : .vertical
-        guard bounds.width > 0, let c = pointOfView?.camera, c.projectionDirection != direccion else { return }
-        c.projectionDirection = direccion
+    /// Los colores por vertice (RGBA), o vacio si no lleva foto.
+    func colores(_ uv: [SIMD3<Float>], cuantos: Int) -> Data {
+        guard let foto, uv.count == cuantos else { return Data() }
+        func dentro(_ v: Float) -> Float { v.isFinite ? v - v.rounded(.down) : 0 }
+        var salida = Data(capacity: cuantos * 4)
+        for t in uv {
+            // SceneKit cuenta la V desde arriba, como la foto.
+            let x = min(Int(dentro(t.x) * Float(foto.ancho)), foto.ancho - 1)
+            let y = min(Int(dentro(t.y) * Float(foto.alto)), foto.alto - 1)
+            let p = (y * foto.ancho + x) * 4
+            salida.append(contentsOf: [foto.rgba[p], foto.rgba[p + 1], foto.rgba[p + 2], 255])
+        }
+        return salida
     }
 }

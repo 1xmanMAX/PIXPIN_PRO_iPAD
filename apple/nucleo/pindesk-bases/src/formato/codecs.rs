@@ -191,6 +191,8 @@ pub mod basedatos {
             resto: crudos,
             resto_cabecera: None,
             formato: d.formato(),
+            descripcion: cj::texto_o_nulo(cab, "desc").ok().flatten(),
+            en_papelera: cj::largo(cab, "papelera").ok().flatten(),
         };
         base.resto_cabecera = resto(cab, &cabecera(&base));
         Lectura::Ok {
@@ -241,6 +243,8 @@ pub mod basedatos {
             ("soloLectura", cj::b(b.permisos.solo_lectura, false)),
             ("editores", cj::lista(cj::ordenadas(&b.permisos.editores))),
             ("propietario", s(b.permisos.propietario.as_deref())),
+            ("desc", s(b.descripcion.as_deref())),
+            ("papelera", cj::nl(b.en_papelera)),
         ])
     }
 

@@ -686,11 +686,7 @@ pub fn guardar(
             Llegada::Anadido(fid.clone())
         }
     };
-    let mut indice = almacen::Indice::leer(raiz);
-    if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == fid) {
-        f.tocado = ahora;
-        let _ = indice.guardar(raiz);
-    }
+    let _ = pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &fid, |f| { f.tocado = ahora; });
     Ok(llegada)
 }
 

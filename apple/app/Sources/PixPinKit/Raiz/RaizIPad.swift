@@ -154,6 +154,18 @@ public struct VistaDelVisor: View {
     /// «En línea / Sin conexión» si es de un chat que va por la nube
     /// (`Sincro/NubeIPad.swift`, Mac a677632).
     @StateObject private var enLinea: EnLineaDelVisor
+    @ObservedObject private var noche = ModoNoche.compartido
+
+    /// **El tono del visor entero** (el reloj, el riel, los menus): de noche,
+    /// oscuro en todos; el lienzo lleva el de su papel y un video, siempre
+    /// oscuro.
+    private var tono: ColorScheme? {
+        switch visor {
+        case .lienzo: nil
+        case .medio: .dark
+        default: noche.activo ? .dark : nil
+        }
+    }
 
     public init(visor: Visor, almacen: Almacen) {
         self.visor = visor
@@ -162,7 +174,7 @@ public struct VistaDelVisor: View {
     }
 
     public var body: some View {
-        contenido.conLaNube(enLinea)
+        contenido.conLaNube(enLinea).preferredColorScheme(tono)
     }
 
     @ViewBuilder private var contenido: some View {

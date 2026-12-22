@@ -525,3 +525,46 @@ fn las_letras_del_movil_vienen_dentro() {
     );
     assert!(l.iter().all(|x| x.datos.starts_with(b"wOF2")), "woff2");
 }
+
+#[test]
+fn un_markdown_se_lee_con_su_formato_y_un_texto_tal_cual() {
+    use pindesk_docs::Clase;
+    let r = raiz("md-y-txt");
+    std::fs::create_dir_all(&r).unwrap();
+    let md = r.join("apuntes.md");
+    std::fs::write(
+        &md,
+        "# Apuntes\n\nUna nota en **negrita** y *cursiva*.\n\n- uno\n- dos\n- [ ] una tarea\n\n> Una cita.\n\n\
+         ```\nlet x = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n![no](../../etc/passwd)\n\nFin.\n",
+    )
+    .unwrap();
+    let d = DocumentoReflujo::abrir(md.display().to_string()).unwrap();
+    let hay = |c: fn(&Clase) -> bool, t: &str| {
+        assert!(
+            d.doc.bloques.iter().any(|b| c(&b.clase) && b.texto().contains(t)),
+            "{t}: {:#?}",
+            d.doc.bloques
+        )
+    };
+    hay(|c| matches!(c, Clase::Titulo(1)), "Apuntes");
+    hay(|c| matches!(c, Clase::Lista), "uno");
+    hay(|c| matches!(c, Clase::Parrafo), "\u{2610}  una tarea");
+    hay(|c| matches!(c, Clase::Cita), "Una cita.");
+    hay(|c| matches!(c, Clase::Codigo), "let x = 1;");
+    hay(|c| matches!(c, Clase::Fila), "2");
+    let todo: String = d.doc.bloques.iter().map(|b| b.texto() + "\n").collect();
+    assert!(!todo.contains("**") && !todo.contains("# "), "{todo}");
+    assert!(d.doc.bloques.iter().any(|b| b.trozos.iter().any(|t| t.estilo.negrita && t.texto == "negrita")));
+    assert_eq!(d.indice().len(), 1);
+    // Un texto, renglon a renglon y sin interpretar nada.
+    let txt = r.join("leeme.txt");
+    std::fs::write(&txt, "# no es un titulo\n  sangrado\n").unwrap();
+    let t = DocumentoReflujo::abrir(txt.display().to_string()).unwrap();
+    assert_eq!(t.doc.bloques[0].texto(), "# no es un titulo");
+    assert!(t.indice().is_empty());
+    // Casos negativos: vacio, y uno que no esta.
+    std::fs::write(&md, "").unwrap();
+    assert!(DocumentoReflujo::abrir(md.display().to_string()).is_ok());
+    assert!(DocumentoReflujo::abrir(r.join("no.md").display().to_string()).is_err());
+    let _ = std::fs::remove_dir_all(&r);
+}

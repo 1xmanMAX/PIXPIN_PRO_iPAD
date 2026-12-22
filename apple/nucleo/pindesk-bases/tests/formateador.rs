@@ -291,10 +291,7 @@ fn valores() {
         ConfigProp::archivos(),
         Orden::new("V"),
     );
-    let dos = Valor::Archivos(vec![
-        RefArchivo::Mensaje("x".into()),
-        RefArchivo::Mensaje("y".into()),
-    ]);
+    let dos = Valor::Archivos(vec![RefArchivo::mensaje("x"), RefArchivo::mensaje("y")]);
     assert_eq!("2 archivos", f.valor(&arc, Some(&dos), &hoy, &nada));
 }
 

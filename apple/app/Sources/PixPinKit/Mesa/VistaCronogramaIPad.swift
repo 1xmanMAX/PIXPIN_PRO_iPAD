@@ -14,7 +14,7 @@ struct VistaCronogramaIPad: View {
     let c: CronogramaMac
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
     @Environment(\.horizontalSizeClass) private var clase
     /// La tarea cuyas fechas se estan cambiando.
     @State private var elegida: TareaElegida?
@@ -108,7 +108,7 @@ struct VistaCronogramaIPad: View {
     }
 
     private func tocar(_ r: RenglonMac) {
-        if !r.carril, !t.soloLectura { corregir(r.fila) }
+        if !r.carril, !t.soloLectura { abrir(r.fila) }
     }
 
     private func x(_ dias: Double) -> CGFloat { CGFloat(dias - Double(c.desde)) * CGFloat(c.pxPorDia) }

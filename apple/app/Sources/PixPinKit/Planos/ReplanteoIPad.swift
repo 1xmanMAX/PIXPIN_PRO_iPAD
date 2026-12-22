@@ -209,6 +209,9 @@ final class ModeloReplanteo: ObservableObject {
         }
         RunLoop.main.add(t, forMode: .common)
         reloj = t
+        // Los puntos con su simbolo y la leyenda desde el principio, no al
+        // primer toque.
+        refrescar()
     }
 
     /// Lo de la pantalla, otra vez del nucleo.
@@ -448,6 +451,7 @@ extension ReplanteoIPad {
                     m.cerrar()
                     cerrar()
                 }
+                .environmentObject(Navegacion.compartida)
             }
         }
     }
@@ -457,6 +461,7 @@ extension ReplanteoIPad {
 struct ReplanteoIPad: View {
     @ObservedObject var m: ModeloReplanteo
     let cerrar: () -> Void
+    @ObservedObject private var noche = ModoNoche.compartido
     @Environment(\.horizontalSizeClass) private var clase
     @State private var eligiendo: Eleccion?
     @State private var porCodigo = false
@@ -471,7 +476,6 @@ struct ReplanteoIPad: View {
     var body: some View {
         VStack(spacing: 0) {
             barra
-            Divider()
             if m.vista.puntos.isEmpty && m.vista.tomados == 0 {
                 vacio
             } else if clase == .compact {
@@ -516,6 +520,7 @@ struct ReplanteoIPad: View {
             if case let .success(urls) = res { m.importar(urls) }
         }
         .onDisappear { m.cerrar() }
+        .preferredColorScheme(noche.activo ? .dark : nil)
     }
 
     // MARK: El visor v2 (Windows 0.25.2): planta, 3D o perfil por seccion
@@ -568,7 +573,7 @@ struct ReplanteoIPad: View {
                 HStack(spacing: 6) {
                     ForEach(m.leyenda, id: \.clave) { e in
                         HStack(spacing: 4) {
-                            Circle().fill(Color(hex: e.color)).frame(width: 9, height: 9)
+                            SimboloDeLeyenda(entrada: e)
                             Text("\(e.clave.isEmpty ? "—" : e.clave) \(e.cuantos)").font(.caption)
                         }
                         .padding(.horizontal, 9).padding(.vertical, 5)
@@ -591,22 +596,31 @@ struct ReplanteoIPad: View {
 
     // MARK: Arriba
 
+    /// La barra de todos los visores; compartir (exportar) siempre lo ultimo.
     private var barra: some View {
-        HStack(spacing: 10) {
-            Button(action: cerrar) { Image(systemName: "chevron.left").font(.headline) }
-                .accessibilityLabel(Lengua.t("replanteo-cerrar"))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(m.nombre).font(.headline).lineLimit(1)
-                Text(contador).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        BarraVisorIPad(tipo: contador, icono: "scope", titulo: m.nombre, archivo: m.url.lastPathComponent,
+                       alCerrar: cerrar) {
+            Button { m.hacer { $0.cambiarEjes() } } label: {
+                Text(m.vista.ejes).font(.system(size: 14, weight: .bold)).frame(minWidth: 38, minHeight: 38)
             }
-            Spacer()
-            Button { m.hacer { $0.cambiarEjes() } } label: { Text(m.vista.ejes).font(.caption.bold()) }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(Lengua.t("replanteo-ejes"))
-            menuMas
+            .accessibilityLabel(Lengua.t("replanteo-ejes"))
+            menuExportar
+        } mas: {
+            contenidoMas
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.bottom, 4)
+    }
+
+    private var menuExportar: some View {
+        Menu {
+            Button(Lengua.t("replanteo-exportar")) { m.exportarCsv() }
+            Button(Lengua.t("levantamiento-exportar-pnezd")) { m.exportarPnezd() }
+            Button(Lengua.t("levantamiento-exportar-dxf")) { m.exportarDxf() }
+            Button("PDENZ") { m.exportarPdenz() }
+        } label: {
+            IconoDeBarra("square.and.arrow.up")
+        }
+        .accessibilityLabel(Lengua.t("replanteo-exportar"))
     }
 
     private var contador: String {
@@ -617,14 +631,16 @@ struct ReplanteoIPad: View {
         return t
     }
 
-    private var menuMas: some View {
-        Menu {
+    @ViewBuilder private var contenidoMas: some View {
+        // En el iPhone la barra solo lleva el nombre: la cuenta, aqui.
+        Section(contador) {
             Button { eligiendo = .estacion } label: { Label(Lengua.t("replanteo-estacion"), systemImage: "scope") }
             Button { eligiendo = .atras } label: { Label(Lengua.t("replanteo-atras"), systemImage: "arrow.uturn.backward.circle") }
             Button { eligiendo = .malla } label: { Label(Lengua.t("replanteo-malla"), systemImage: "grid") }
             Button { eligiendo = .union } label: { Label(Lengua.t("replanteo-unir"), systemImage: "point.3.connected.trianglepath.dotted") }
             Button { porCodigo = true } label: { Label(Lengua.t("levantamiento-por-codigo"), systemImage: "link") }
-            Divider()
+        }
+        Section {
             Button {
                 m.hacer { $0.empezarAElegir() }
                 m.avisar(Lengua.t("perfil-toca-puntos"))
@@ -639,15 +655,12 @@ struct ReplanteoIPad: View {
             Picker(selection: $m.exageracion) {
                 ForEach([1.0, 2.0, 5.0, 10.0, 20.0], id: \.self) { e in Text("×\(Int(e))").tag(e) }
             } label: { Label(Lengua.t("puntos-exageracion"), systemImage: "arrow.up.and.down") }
-            Divider()
+        }
+        Section {
             Button { importando = true } label: { Label(Lengua.t("levantamiento-importar"), systemImage: "square.and.arrow.down") }
             Button { m.deshacer() } label: { Label(Lengua.t("levantamiento-deshacer"), systemImage: "arrow.uturn.backward") }
-            Divider()
-            Button { m.exportarCsv() } label: { Label(Lengua.t("replanteo-exportar"), systemImage: "square.and.arrow.up") }
-            Button { m.exportarPnezd() } label: { Label(Lengua.t("levantamiento-exportar-pnezd"), systemImage: "square.and.arrow.up") }
-            Button { m.exportarDxf() } label: { Label(Lengua.t("levantamiento-exportar-dxf"), systemImage: "square.and.arrow.up") }
-            Button { m.exportarPdenz() } label: { Label("PDENZ", systemImage: "square.and.arrow.up") }
-            Divider()
+        }
+        Section {
             Button {
                 let u = m.url
                 cerrar()
@@ -662,10 +675,7 @@ struct ReplanteoIPad: View {
                     MainActor.assumeIsolated { Navegacion.compartida.abrir(.vistaRapida(url: u)) }
                 }
             } label: { Label(Lengua.t("replanteo-como-tabla"), systemImage: "tablecells") }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3)
         }
-        .accessibilityLabel(Lengua.t("replanteo-mas"))
     }
 
     private var vacio: some View {
@@ -894,6 +904,7 @@ struct PlanoReplanteoIPad: View {
     static let encuadrar = Notification.Name("pindesk.replanteo.encuadrar")
     @State private var arrastre: CGSize = .zero
     @State private var pellizco: CGFloat = 1
+    @Environment(\.colorScheme) private var esquema
 
     var body: some View {
         GeometryReader { geo in
@@ -983,44 +994,35 @@ struct PlanoReplanteoIPad: View {
             }
             c.stroke(p, with: .color(.purple), lineWidth: 3)
         }
-        // Los puntos.
-        let conNombres = v.puntos.count < 400 || m.escala > 4
-        for p in v.puntos {
+        // Los puntos: lo que el filtro deja fuera, debajo y sin etiqueta.
+        let oscuro = esquema == .dark
+        let halo = Color(uiColor: .secondarySystemBackground)
+        var aLaVista: [(p: PuntoDeReplanteo, q: CGPoint)] = []
+        for p in m.puntos {
             let q = m.aPantalla(p.este, p.norte, t)
             guard q.x > -30, q.y > -30, q.x < t.width + 30, q.y < t.height + 30 else { continue }
-            let r: CGFloat = 5.5
-            let caja = CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)
-            let seVe = m.seVe(p.nombre)
-            let base: Color
-            if p.nombre == v.estacion { base = Color.primary }
-            else if p.nombre == v.atras { base = Color.gray }
-            else if p.tomado { base = Color.blue }
-            else if p.hecho { base = Color.green }
-            else { base = Color.orange }
-            let color = base.opacity(seVe ? 1 : 0.22)
-            if p.nombre == v.estacion {
-                var tri = Path()
-                tri.move(to: CGPoint(x: q.x, y: q.y - 8))
-                tri.addLine(to: CGPoint(x: q.x + 7, y: q.y + 5))
-                tri.addLine(to: CGPoint(x: q.x - 7, y: q.y + 5))
-                tri.closeSubpath()
-                c.fill(tri, with: .color(color))
-            } else if p.tomado {
-                c.fill(Path(caja.insetBy(dx: 0.5, dy: 0.5)), with: .color(color))
+            if p.seVe {
+                aLaVista.append((p, q))
             } else {
-                c.fill(Path(ellipseIn: caja), with: .color(color))
-                if p.hecho {
-                    c.draw(Text("✓").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: q)
-                }
-            }
-            if p.nombre == v.elegido {
-                c.stroke(Path(ellipseIn: caja.insetBy(dx: -6, dy: -6)), with: .color(.accentColor), lineWidth: 2.5)
-            }
-            if conNombres, seVe {
-                c.draw(Text(p.nombre).font(.system(size: 11, weight: .medium)).foregroundColor(.primary),
-                       at: CGPoint(x: q.x + 9, y: q.y - 9), anchor: .leading)
+                PintorDePuntos.pintar(c, p.simbolo, en: q, color: .primary.opacity(0.22), halo: .clear)
             }
         }
+        for (p, q) in aLaVista {
+            if p.nombre == v.elegido {
+                let aro = Path(ellipseIn: CGRect(x: q.x - 13, y: q.y - 13, width: 26, height: 26))
+                c.fill(aro, with: .color(.accentColor.opacity(0.22)))
+                c.stroke(aro, with: .color(.accentColor), lineWidth: 2)
+            }
+            if p.nombre == v.estacion {
+                PintorDePuntos.pintar(c, .triangulo, en: q, color: .primary, halo: halo)
+            } else if p.nombre == v.atras {
+                PintorDePuntos.pintar(c, .rombo, en: q, color: .gray, halo: halo)
+            } else {
+                let color: Color = p.tomado ? .blue : p.hecho ? .green : PintorDePuntos.color(p.color, oscuro: oscuro)
+                PintorDePuntos.pintar(c, p, en: q, color: color, halo: halo)
+            }
+        }
+        nombres(c, aLaVista, t)
         // La seccion (o su inicio mientras se traza) y lo medido.
         if let s = m.seccion, !m.trazandoSeccion {
             var l = Path()
@@ -1044,6 +1046,34 @@ struct PlanoReplanteoIPad: View {
         }
         norte(&c, t)
         escalaGrafica(&c, t)
+    }
+
+    /// Los nombres, sin pisarse: el que no cabe sale al acercar.
+    private func nombres(_ c: GraphicsContext, _ puntos: [(p: PuntoDeReplanteo, q: CGPoint)], _ t: CGSize) {
+        // Android mide como mucho estas; con el elegido el primero.
+        let ps = puntos.count <= 1500 ? puntos : puntos.sorted { a, _ in a.p.nombre == m.vista.elegido }
+        let escritos = ps.prefix(1500)
+        var tramos: [CajaDelPlano] = []
+        for l in m.vista.lineas {
+            let qs = zip(l.este, l.norte).map { m.aPantalla($0, $1, t) }
+            for (a, b) in zip(qs, qs.dropFirst()) {
+                tramos.append(CajaDelPlano(x0: Float(a.x), y0: Float(a.y), x1: Float(b.x), y1: Float(b.y)))
+            }
+        }
+        // El norte y la escala.
+        let tapado = [CajaDelPlano(x0: 8, y0: 0, x1: 48, y1: 48),
+                      CajaDelPlano(x0: 8, y0: Float(t.height) - 104, x1: 150, y1: Float(t.height) - 78)]
+        let sitios = colocarEtiquetasDePuntos(
+            etiquetas: escritos.map { x in
+                EtiquetaPorPoner(x: Float(x.q.x), y: Float(x.q.y), ancho: Float(x.p.nombre.count) * 6.6 + 3, alto: 13,
+                                 prioridad: x.p.nombre == m.vista.elegido ? 3 : 0)
+            },
+            radio: 6, hueco: 2, obstaculos: tapado, lineas: tramos)
+        for (x, sitio) in zip(escritos, sitios) {
+            guard let sitio else { continue }
+            c.draw(Text(x.p.nombre).font(.system(size: 11, weight: .medium)).foregroundColor(.primary),
+                   at: CGPoint(x: CGFloat(sitio.x), y: CGFloat(sitio.y)), anchor: .topLeading)
+        }
     }
 
     /// La malla: cada `paso` metros (0: segun el zoom, unos 90 pt).

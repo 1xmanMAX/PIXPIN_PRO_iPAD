@@ -14,12 +14,12 @@
 
 use std::collections::HashSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::canonico::Json;
-use crate::disco::{Cambio, Disco, escribir_atomico, limpio, sha256_de};
+use crate::disco::{Cambio, Disco, escribir_atomico, limpio};
 use crate::kotlin;
 
 pub const CARPETA: &str = "copias";
@@ -73,6 +73,38 @@ pub fn lista<D: Disco + ?Sized>(d: &D, chat: &str) -> Vec<Copia> {
     v
 }
 
+/// Los archivos de las copias de `chat`, la mas nueva primero, **sin
+/// abrirlos** (sincro rapida): el nombre es la hora en que se hizo (y `-1`,
+/// `-2`… si hubo varias en el mismo milisegundo). Abrir las treinta para mirar
+/// la ultima eran treinta chats enteros en cada vuelta.
+fn archivos_de<D: Disco + ?Sized>(d: &D, chat: &str) -> Vec<PathBuf> {
+    let mut v: Vec<((i64, u32), PathBuf)> = std::fs::read_dir(carpeta_de(d, chat))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            let n = n.strip_suffix(".json")?;
+            let (hora, vez) = n.split_once('-').unwrap_or((n, "0"));
+            Some((
+                (hora.parse().unwrap_or(0), vez.parse().unwrap_or(0)),
+                e.path(),
+            ))
+        })
+        .collect();
+    v.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
+    v.into_iter().map(|(_, p)| p).collect()
+}
+
+fn leer(f: &Path) -> Option<Copia> {
+    serde_json::from_str(&std::fs::read_to_string(f).ok()?).ok()
+}
+
+/// La ultima copia de `chat` que se puede leer.
+fn ultima<D: Disco + ?Sized>(d: &D, chat: &str) -> Option<Copia> {
+    archivos_de(d, chat).iter().find_map(|f| leer(f))
+}
+
 /// Las copias de todos los chats, la mas nueva primero (`Copias.todas`).
 pub fn todas<D: Disco + ?Sized>(d: &D) -> Vec<Copia> {
     let mut v = Vec::new();
@@ -95,7 +127,18 @@ pub fn todas<D: Disco + ?Sized>(d: &D) -> Vec<Copia> {
 
 /// Hace la copia. `Ok(false)` si no habia nada o era igual que la ultima.
 pub fn hacer<D: Disco + ?Sized>(d: &D, chat: &str, motivo: &str, ahora: i64) -> io::Result<bool> {
-    hacer_con(d, chat, motivo, ahora, &[])
+    hacer_con(d, chat, motivo, ahora, &[], false)
+}
+
+/// [hacer] en la verificacion entera: se vuelve a leer lo que lleve un dia
+/// sin comprobarse ([`crate::resumenes`]).
+pub fn hacer_verificando<D: Disco + ?Sized>(
+    d: &D,
+    chat: &str,
+    motivo: &str,
+    ahora: i64,
+) -> io::Result<bool> {
+    hacer_con(d, chat, motivo, ahora, &[], true)
 }
 
 /// **Hace la copia mirando el diario primero** (27-oct-2026, `Copias.hacer`
@@ -164,6 +207,7 @@ fn hacer_con<D: Disco + ?Sized>(
     motivo: &str,
     ahora: i64,
     ademas: &[String],
+    verificar: bool,
 ) -> io::Result<bool> {
     // «Enviados» no lleva copias de seguridad (`Copias` de Android): no es
     // de ninguna vuelta y caduca solo.
@@ -186,6 +230,7 @@ fn hacer_con<D: Disco + ?Sized>(
             rutas.push(extra.clone());
         }
     }
+    let recordados = d.resumenes();
     for rel in rutas {
         let f = d.ruta(chat, &rel);
         let Ok(meta) = std::fs::metadata(&f) else {
@@ -198,10 +243,16 @@ fn hacer_con<D: Disco + ?Sized>(
             grandes.push(rel);
             continue;
         }
-        let resumen = sha256_de(&mut std::fs::File::open(&f)?)?;
-        let destino = objetos.join(&resumen);
-        if !destino.exists() {
-            escribir_atomico(&destino, &std::fs::read(&f)?)?;
+        // Los bytes, recordados: lo de texto, lo pequeno y lo recien escrito
+        // se leen siempre. Lo que se guarda va por lo que se leyo de verdad.
+        let mut resumen = recordados.resumen(&rel, &f, verificar)?;
+        if !objetos.join(&resumen).exists() {
+            let bytes = std::fs::read(&f)?;
+            resumen = crate::canonico::sha256_hex(&bytes);
+            let destino = objetos.join(&resumen);
+            if !destino.exists() {
+                escribir_atomico(&destino, &bytes)?;
+            }
         }
         archivos.insert(rel, resumen);
     }
@@ -229,7 +280,8 @@ fn hacer_con<D: Disco + ?Sized>(
         archivos,
         sin_copiar: grandes,
     };
-    if let Some(u) = lista(d, chat).first()
+    recordados.guardar(true);
+    if let Some(u) = ultima(d, chat)
         && u.proyecto == copia.proyecto
         && u.mensajes == copia.mensajes
         && u.archivos == copia.archivos
@@ -283,7 +335,14 @@ pub fn restaurar_contando<D: Disco + ?Sized>(d: &D, c: &Copia, ahora: i64) -> io
         return Err(io::Error::other(crate::archivados::NO_VIAJA));
     }
     let extra: Vec<String> = c.archivos.keys().cloned().collect();
-    hacer_con(d, &c.chat, &motivo_de_vuelta(&c.motivo), ahora, &extra)?;
+    hacer_con(
+        d,
+        &c.chat,
+        &motivo_de_vuelta(&c.motivo),
+        ahora,
+        &extra,
+        false,
+    )?;
     let lapida = d.lapidas().into_iter().find(|l| l.chat == c.chat);
     let borrados: HashSet<String> = if lapida.is_some() {
         HashSet::new()
@@ -409,30 +468,93 @@ fn con_las_hojas_de_despues(de_entonces: Json, ahora_p: Option<Json>, ahora: i64
     puesto
 }
 
+/// Sin leerla entera: empieza y acaba como un JSON.
+fn parece_entera(f: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let leer = || -> io::Result<[u8; 2]> {
+        let mut a = std::fs::File::open(f)?;
+        let mut b = [0u8; 2];
+        a.read_exact(&mut b[..1])?;
+        a.seek(SeekFrom::End(-1))?;
+        a.read_exact(&mut b[1..])?;
+        Ok(b)
+    };
+    leer().is_ok_and(|b| &b == b"{}")
+}
+
+/// Deja las [POR_PROYECTO] copias enteras mas nuevas de `chat` (una ilegible
+/// no ocupa el sitio de una buena) y tira los objetos que solo nombraban las
+/// que se van. Se busca por el texto de las que quedan: lo que nombre una que
+/// ya no se deja leer tambien se queda.
 fn podar<D: Disco + ?Sized>(d: &D, chat: &str) {
-    let sobran: Vec<Copia> = lista(d, chat).into_iter().skip(POR_PROYECTO).collect();
+    let todas = archivos_de(d, chat);
+    let Some((corte, _)) = todas
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| parece_entera(f))
+        .nth(POR_PROYECTO - 1)
+    else {
+        return;
+    };
+    let (quedan, sobran) = todas.split_at(corte + 1);
     if sobran.is_empty() {
         return;
     }
-    for c in &sobran {
-        let _ = std::fs::remove_file(carpeta_de(d, chat).join(format!("{}.json", c.id)));
+    let mut se_van: HashSet<String> = HashSet::new();
+    let mut ilegible = false;
+    for f in sobran {
+        match leer(f) {
+            Some(c) => se_van.extend(c.archivos.into_values()),
+            None => ilegible = true,
+        }
+        let _ = std::fs::remove_file(f);
     }
-    // Los objetos que ya no senala ninguna copia de ningun chat.
-    let mut vivos = HashSet::new();
-    if let Ok(l) = std::fs::read_dir(raiz(d).join("proyectos")) {
-        for e in l.flatten() {
-            let chat = e.file_name().to_string_lossy().to_string();
-            for c in lista(d, &chat) {
-                vivos.extend(c.archivos.into_values());
+    let objetos = raiz(d).join("objetos");
+    if ilegible {
+        // De una ilegible no se sabe que nombraba: se mira todo.
+        se_van = std::fs::read_dir(&objetos)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+    }
+    // Primero las del mismo chat: casi siempre lo sigue nombrando otra.
+    let mut mirar: Vec<PathBuf> = quedan.to_vec();
+    let Ok(chats) = std::fs::read_dir(raiz(d).join("proyectos")) else {
+        return;
+    };
+    for c in chats {
+        let Ok(c) = c.map(|c| c.path()) else {
+            return;
+        };
+        if !c.is_dir() {
+            continue;
+        }
+        let Ok(l) = std::fs::read_dir(&c) else {
+            return;
+        };
+        for f in l {
+            let Ok(f) = f else {
+                return;
+            };
+            if f.file_name().to_string_lossy().ends_with(".json") {
+                mirar.push(f.path());
             }
         }
     }
-    if let Ok(l) = std::fs::read_dir(raiz(d).join("objetos")) {
-        for e in l.flatten() {
-            if !vivos.contains(&e.file_name().to_string_lossy().to_string()) {
-                let _ = std::fs::remove_file(e.path());
-            }
+    for f in mirar {
+        if se_van.is_empty() {
+            return;
         }
+        // Si una no se puede leer, no se sabe: no se tira nada.
+        let Ok(b) = std::fs::read(&f) else {
+            return;
+        };
+        crate::disco::quitar_nombrados(&mut se_van, &String::from_utf8_lossy(&b));
+    }
+    for r in se_van {
+        let _ = std::fs::remove_file(objetos.join(r));
     }
 }
 
@@ -608,5 +730,34 @@ mod pruebas {
         let t = todas(&a.d);
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].cuando, 1_500, "la mas nueva primero");
+    }
+
+    #[test]
+    fn una_copia_ilegible_no_ocupa_el_sitio_de_una_buena() {
+        let a = montar("ilegibles");
+        poner(&a, &[("h1", "d1")], "uno");
+        for i in 1..=POR_PROYECTO as i64 + 1 {
+            mensaje(&a, &format!("m{i}"), &format!("nota {i}"), i);
+            assert!(hacer(&a.d, "p1", "Antes de sincronizar", i * 1_000).unwrap());
+        }
+        let antes = archivos_de(&a.d, "p1");
+        assert_eq!(antes.len(), POR_PROYECTO);
+        // Se estropean la mas nueva y otra de en medio.
+        for i in [0, 12] {
+            std::fs::write(&antes[i], r#"{"id":"x","cha"#).unwrap();
+        }
+        for i in 40..42 {
+            mensaje(&a, &format!("m{i}"), &format!("nota {i}"), i);
+            assert!(hacer(&a.d, "p1", "Antes de sincronizar", i * 1_000).unwrap());
+        }
+        let quedan = archivos_de(&a.d, "p1");
+        let buenas = quedan.iter().filter(|f| leer(f).is_some()).count();
+        assert_eq!(buenas, POR_PROYECTO, "las buenas, todas las que caben");
+        // Y lo que nombran sigue entero.
+        for c in lista(&a.d, "p1") {
+            for r in c.archivos.values() {
+                assert!(raiz(&a.d).join("objetos").join(r).is_file());
+            }
+        }
     }
 }

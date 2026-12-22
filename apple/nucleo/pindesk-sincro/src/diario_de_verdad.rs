@@ -30,7 +30,8 @@ struct Par {
     tab: DiscoAndroid,
     reloj: Reloj,
     /// Una prueba del diario a la vez: el interruptor es del proceso.
-    _fila: std::sync::MutexGuard<'static, ()>,
+    /// (En dos pares de la misma prueba, la tiene el primero.)
+    _fila: Option<std::sync::MutexGuard<'static, ()>>,
 }
 
 /// Las pruebas de aqui apagan y encienden el diario (`diario::poner_activo`),
@@ -49,6 +50,13 @@ impl Drop for Par {
 
 fn montar(etiqueta: &str) -> Par {
     let fila = EN_FILA.lock().unwrap_or_else(|e| e.into_inner());
+    let mut p = montar_otro(etiqueta);
+    p._fila = Some(fila);
+    p
+}
+
+/// [montar] sin ponerse a la fila: el segundo par de una misma prueba.
+fn montar_otro(etiqueta: &str) -> Par {
     diario::poner_activo(true);
     let dir = std::env::temp_dir().join(format!(
         "pixpin-diario-de-verdad-{etiqueta}-{}",
@@ -64,7 +72,7 @@ fn montar(etiqueta: &str) -> Par {
         tel,
         tab,
         reloj: Reloj::nuevo(),
-        _fila: fila,
+        _fila: None,
     }
 }
 
@@ -113,6 +121,11 @@ struct Como<'a> {
     caps_dirige: &'a [&'a str],
     cortar_dirige_tras: Option<u64>,
     cortar_responde_tras: Option<u64>,
+    /// Lo que se va el reloj de cada uno, en milisegundos.
+    desfase_dirige: i64,
+    desfase_responde: i64,
+    /// Donde dejar la conexion de quien dirige, para cortarla desde fuera.
+    enchufe: Option<&'a std::sync::Mutex<Option<TcpStream>>>,
 }
 
 impl Default for Como<'_> {
@@ -122,6 +135,9 @@ impl Default for Como<'_> {
             caps_dirige: &crate::CAPACIDADES,
             cortar_dirige_tras: None,
             cortar_responde_tras: None,
+            desfase_dirige: 0,
+            desfase_responde: 0,
+            enchufe: None,
         }
     }
 }
@@ -161,6 +177,7 @@ fn conectado_oyendo<T>(
         let oyente = hilos.spawn(|| {
             protocolo::oido::escuchar();
             if let Ok((flujo, _)) = escucha.accept() {
+                let _ = flujo.set_nodelay(true);
                 let flujo = CortaTras {
                     dentro: flujo,
                     quedan: como.cortar_responde_tras,
@@ -168,7 +185,7 @@ fn conectado_oyendo<T>(
                 let r = Respondedor {
                     disco: hacia,
                     estado: &|_| {},
-                    ahora: &|| reloj.ahora(),
+                    ahora: &|| reloj.ahora() + como.desfase_responde,
                     mi_puerto: 0,
                     al_saludar: &|_, _| {},
                     suelto: None,
@@ -178,8 +195,14 @@ fn conectado_oyendo<T>(
             protocolo::oido::lo_oido()
         });
         let r = (|| {
+            let dentro = TcpStream::connect(("127.0.0.1", puerto))?;
+            // Sin esperar al acuse: 40 ms en cada peticion.
+            dentro.set_nodelay(true)?;
+            if let Some(e) = como.enchufe {
+                *e.lock().unwrap() = Some(dentro.try_clone()?);
+            }
             let flujo = CortaTras {
-                dentro: TcpStream::connect(("127.0.0.1", puerto))?,
+                dentro,
                 quedan: como.cortar_dirige_tras,
             };
             let mut s = Sesion::conectar_con(
@@ -187,7 +210,7 @@ fn conectado_oyendo<T>(
                 desde,
                 unirme,
                 codigo,
-                || reloj.ahora(),
+                || reloj.ahora() + como.desfase_dirige,
                 0,
                 [3u8; 32],
                 como.caps_dirige,
@@ -200,6 +223,10 @@ fn conectado_oyendo<T>(
             }
             r
         })();
+        // La copia del enchufe tendria la conexion abierta.
+        if let Some(e) = como.enchufe {
+            e.lock().unwrap().take();
+        }
         if r.is_err() {
             // Que la escucha no se quede esperando a quien no llego.
             let _ = TcpStream::connect(("127.0.0.1", puerto));
@@ -1431,4 +1458,7 @@ fn vector_7_5_reanudar_al_mandar_dice_desde_donde_y_comprueba_el_entero() {
 }
 
 #[cfg(test)]
+mod por_diferencias;
+#[cfg(test)]
+mod tres_aparatos;
 mod trozos;

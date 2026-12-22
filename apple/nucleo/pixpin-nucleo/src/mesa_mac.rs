@@ -41,6 +41,22 @@ pub struct ColeccionMac {
     /// Una coleccion del sistema (chats, mensajes, tareas...; Windows PT9),
     /// no una propia.
     pub sistema: bool,
+    /// La descripcion (Mesa v3, Windows 9e4bba38).
+    pub descripcion: Option<String>,
+    /// ms en que se tiro a la papelera de bases; nada si esta viva.
+    pub en_papelera: Option<i64>,
+}
+
+fn coleccion_mac(b: pindesk_bases::servicios::ResumenBase) -> ColeccionMac {
+    ColeccionMac {
+        sistema: b.id.es_del_sistema(),
+        id: b.id.0,
+        nombre: b.nombre,
+        icono: b.icono,
+        filas: b.filas as u32,
+        descripcion: b.descripcion.filter(|d| !d.trim().is_empty()),
+        en_papelera: b.en_papelera,
+    }
 }
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
@@ -201,7 +217,21 @@ struct Dentro {
     /// Para las plantillas propias (Windows `almacen_y_raiz`): el almacen,
     /// la raiz y el codigo de este aparato. Sin ellos (en memoria), no hay.
     propias: Option<(Arc<dyn pindesk_almacen::AlmacenDeMensajes>, std::path::PathBuf, String)>,
+    /// El id con que se abrio `estado` (el de la coleccion o el del modo
+    /// plantilla, [`MODO_PLANTILLA`]).
+    clave: String,
+    /// El indice del Inbox (Mesa v3): de la foto del sistema, con el nombre
+    /// de cada base por su chat. Solo con el almacen.
+    leer_inbox: Option<LeerInbox>,
 }
+
+type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindesk_bases::interfaz::inbox::Indice>;
+
+/// **El modo plantilla** (Windows 1f83ea5e, `plantillas::modo`): el id
+/// `~plantilla~<coleccion>~<plantilla>` abre la coleccion sobre un
+/// `RepositorioDePlantilla`, con una sola fila virtual (`plantilla:<id>`)
+/// que es la plantilla: el documento de fila la edita como a una fila mas.
+pub const MODO_PLANTILLA: &str = "~plantilla~";
 // SAFETY: el `Rc` del repositorio y sus clones (el del `EstadoDeBase`) viven
 // todos aqui dentro y se mueven juntos; nada sale de `Dentro`, y todo acceso
 // pasa por el `Mutex` de `MesaMac`. El reloj es una `fn` sin estado.
@@ -255,12 +285,24 @@ impl MesaMac {
 impl Dentro {
     /// El estado de la coleccion `id` (la abre si era otra).
     fn abrir(&mut self, id: &str) -> Option<&mut EstadoDeBase> {
-        if self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != id)) {
-            let mut e = EstadoDeBase::new(IdBase::new(id), self.repo.clone(), Box::new(ahora))
-                .con_yo(self.yo.clone());
+        let (base, repo): (&str, RepoCompartido) = match id.strip_prefix(MODO_PLANTILLA).and_then(|r| r.split_once('~')) {
+            Some((b, p)) => (
+                b,
+                Rc::new(RefCell::new(pindesk_bases::plantillas::modo::RepositorioDePlantilla::new(
+                    self.repo.clone(),
+                    IdBase::new(b),
+                    p,
+                ))),
+            ),
+            None => (id, self.repo.clone()),
+        };
+        let otra = self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != base));
+        if otra || self.clave != id {
+            let mut e = EstadoDeBase::new(IdBase::new(base), repo, Box::new(ahora)).con_yo(self.yo.clone());
             e.recargar();
             e.base()?;
             self.estado = Some(e);
+            self.clave = id.to_string();
         }
         self.estado.as_mut()
     }
@@ -274,7 +316,7 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None }),
         })
     }
 
@@ -403,15 +445,7 @@ impl MesaMac {
             .borrow()
             .bases()
             .into_iter()
-            .map(|b| {
-                let sistema = b.id.es_del_sistema();
-                ColeccionMac {
-                id: b.id.0,
-                nombre: b.nombre,
-                icono: b.icono,
-                filas: b.filas as u32,
-                sistema,
-            }})
+            .map(coleccion_mac)
             .collect();
         v.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
         v
@@ -1935,6 +1969,1253 @@ pub struct PlantillaPropiaMac {
     pub filas: u32,
 }
 
+/// Un **bloque del cuerpo** de la fila (Windows 72ef7c31, `mesa/fila.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BloqueMac {
+    pub id: String,
+    /// `parrafo`, `titulo1`..`titulo3`, `lista`, `numerada`, `casilla`,
+    /// `cita`, `destacado`, `codigo`, `desplegable`, `separador`; o, si no es
+    /// de texto, `medio`, `enlace`, `subpagina`, `vista`, `otro`.
+    pub estilo: String,
+    pub texto: String,
+    pub hecha: Option<bool>,
+    pub sangria: i32,
+    /// El numero de un elemento de lista numerada.
+    pub numero: Option<u32>,
+    /// Un plegable con hijos.
+    pub con_hijos: bool,
+    /// Los hilos de comentario abiertos del bloque (Windows 26689aeb).
+    pub comentarios: u32,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **Lo escrito en una propiedad** de la fila (convertido a su tipo;
+    /// vacio la vacia). Un paso de deshacer.
+    pub fn poner_valor_de_fila(&self, id: String, fila: String, prop: String, texto: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(p) = e.base().and_then(|b| b.propiedad(&IdProp::new(prop.clone()))).cloned() else { return false };
+        let Some(v) = e.valor_de_texto(&p, &texto) else { return false };
+        let hecho = e.poner_valor(&IdFila::new(fila), &p.id, v);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
+    /// Las opciones puestas de una seleccion o estado (la primera) o de un
+    /// multi (todas); ninguna la vacia.
+    pub fn poner_opciones_de_fila(&self, id: String, fila: String, prop: String, opciones: Vec<String>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(p) = e.base().and_then(|b| b.propiedad(&IdProp::new(prop))).cloned() else { return false };
+        let v = match p.tipo {
+            _ if opciones.is_empty() => None,
+            TipoProp::Multi => Some(Valor::Opciones(opciones.into_iter().map(IdOpcion::new).collect())),
+            TipoProp::Seleccion | TipoProp::Estado => Some(Valor::Opcion(IdOpcion::new(opciones[0].clone()))),
+            _ => return false,
+        };
+        let hecho = e.poner_valor(&IdFila::new(fila), &p.id, v);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
+    pub fn poner_casilla_de_fila(&self, id: String, fila: String, prop: String, valor: bool) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        e.poner_valor(&IdFila::new(fila), &IdProp::new(prop), Some(Valor::Casilla(valor)))
+    }
+}
+
+/// Una propiedad de la fila abierta, con su valor y lo que hace falta para
+/// editarla (Windows 72ef7c31: el mismo editor que la celda).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PropiedadDeFilaMac {
+    pub prop: String,
+    pub nombre: String,
+    /// El tipo en disco (`texto`, `numero`, `seleccion`, `casilla`...).
+    pub tipo: String,
+    /// El valor como se ve.
+    pub texto: String,
+    /// El texto que se edita (el del editor de una linea).
+    pub para_editar: String,
+    /// Las opciones vivas de una seleccion, estado o multi, y las puestas.
+    pub opciones: Vec<OpcionMac>,
+    pub elegidas: Vec<String>,
+    pub casilla: Option<bool>,
+    /// Calculada, archivos, relacion o persona: aqui solo se ve.
+    pub solo_ver: bool,
+}
+
+/// **La fila como documento**: el titulo, las propiedades con su valor, el
+/// cuerpo y las filas vecinas (en el orden de la vista).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DocumentoMac {
+    pub fila: String,
+    pub titulo: String,
+    pub propiedades: Vec<PropiedadDeFilaMac>,
+    pub bloques: Vec<BloqueMac>,
+    pub anterior: Option<String>,
+    pub siguiente: Option<String>,
+    pub solo_lectura: bool,
+    /// Se pueden comentar sus bloques (no en las colecciones del sistema
+    /// ni en la Mesa de prueba).
+    pub se_comenta: bool,
+}
+
+use pindesk_bases::modelo::{Bloque, ClaseBloque, EstiloTexto, IdBloque};
+
+const ESTILOS_DE_BLOQUE: [(EstiloTexto, bool, &str); 12] = [
+    (EstiloTexto::Parrafo, false, "parrafo"),
+    (EstiloTexto::Titulo1, false, "titulo1"),
+    (EstiloTexto::Titulo2, false, "titulo2"),
+    (EstiloTexto::Titulo3, false, "titulo3"),
+    (EstiloTexto::Lista, false, "lista"),
+    (EstiloTexto::Numerada, false, "numerada"),
+    (EstiloTexto::Casilla, false, "casilla"),
+    (EstiloTexto::Cita, false, "cita"),
+    (EstiloTexto::Cita, true, "destacado"),
+    (EstiloTexto::Codigo, false, "codigo"),
+    (EstiloTexto::Desplegable, false, "desplegable"),
+    (EstiloTexto::Separador, false, "separador"),
+];
+
+/// Los estilos de bloque de texto, en el orden de «Convertir en».
+#[uniffi::export]
+pub fn estilos_de_bloque() -> Vec<String> {
+    ESTILOS_DE_BLOQUE.iter().map(|(_, _, c)| c.to_string()).collect()
+}
+
+fn estilo_de_clave(c: &str) -> Option<(EstiloTexto, bool)> {
+    ESTILOS_DE_BLOQUE.iter().find(|(_, _, k)| *k == c).map(|(e, a, _)| (*e, *a))
+}
+
+fn clave_de_bloque(b: &Bloque) -> &'static str {
+    use pindesk_bases::interfaz::cuerpo;
+    match &b.clase {
+        ClaseBloque::Texto { estilo, .. } => {
+            let aviso = *estilo == EstiloTexto::Cita && cuerpo::aviso_de(b).is_some();
+            ESTILOS_DE_BLOQUE
+                .iter()
+                .find(|(e, a, _)| e == estilo && *a == aviso)
+                .map_or("parrafo", |(_, _, k)| k)
+        }
+        ClaseBloque::Medio { modo: pindesk_bases::modelo::ModoMedio::Imagen, .. } => "imagen",
+        ClaseBloque::Medio { .. } => "medio",
+        ClaseBloque::Enlace { .. } => "enlace",
+        ClaseBloque::Subpagina { .. } => "subpagina",
+        ClaseBloque::VistaEnlazada { .. } => "vista",
+        ClaseBloque::Desconocido { .. } => "otro",
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **La fila `fila` como documento**.
+    pub fn documento(&self, id: String, fila: String) -> Option<DocumentoMac> {
+        use pindesk_bases::interfaz::cuerpo;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let f = e.filas().fila(&IdFila::new(fila.clone()))?.clone();
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base
+            .titulo()
+            .and_then(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)))
+            .unwrap_or_default();
+        let propiedades = base
+            .propiedades
+            .iter()
+            .filter(|p| p.borrada.is_none() && p.tipo != TipoProp::Titulo)
+            .map(|p| {
+                let v = f.valores.get(&p.id);
+                PropiedadDeFilaMac {
+                    prop: p.id.0.clone(),
+                    nombre: p.nombre.clone(),
+                    tipo: p.tipo.nombre().into(),
+                    texto: v.map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default(),
+                    para_editar: e.texto_para_editar(p, v),
+                    opciones: p
+                        .opciones()
+                        .map(|o| o.vivas().into_iter().map(|x| OpcionMac { id: x.id.0.clone(), nombre: x.nombre.clone() }).collect())
+                        .unwrap_or_default(),
+                    elegidas: match v {
+                        Some(Valor::Opcion(o)) => vec![o.0.clone()],
+                        Some(Valor::Opciones(os)) => os.iter().map(|o| o.0.clone()).collect(),
+                        _ => Vec::new(),
+                    },
+                    casilla: (p.tipo == TipoProp::Casilla).then(|| matches!(v, Some(Valor::Casilla(true)))),
+                    solo_ver: p.tipo.es_de_solo_lectura()
+                        || matches!(p.tipo, TipoProp::Archivos | TipoProp::Relacion | TipoProp::Persona),
+                }
+            })
+            .collect();
+        let vis = cuerpo::visibles(&cuerpo::ordenado(f.cuerpo.clone()));
+        let fichero = comentarios::fichero(&d, &id, &fila);
+        let abiertos = fichero.as_deref().map(comentarios::abiertos_por_bloque).unwrap_or_default();
+        let e = d.abrir(&id)?;
+        let bloques = vis
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                let estilo = clave_de_bloque(b);
+                BloqueMac {
+                    id: b.id.0.clone(),
+                    estilo: estilo.into(),
+                    texto: match &b.clase {
+                        ClaseBloque::Medio { pie, .. } => pie.clone().unwrap_or_default(),
+                        ClaseBloque::Enlace { url } => url.clone(),
+                        _ => cuerpo::texto_de(b),
+                    },
+                    hecha: match &b.clase {
+                        ClaseBloque::Texto { hecha, .. } => *hecha,
+                        _ => None,
+                    },
+                    sangria: b.sangria.max(0),
+                    numero: (estilo == "numerada").then(|| cuerpo::numero_de_lista(&vis, i) as u32),
+                    con_hijos: cuerpo::fin_de_hijos(&vis, i) > i,
+                    comentarios: abiertos.get(&b.id.0).copied().unwrap_or(0) as u32,
+                }
+            })
+            .collect();
+        let orden: Vec<String> = e.resultado().filas().iter().map(|x| x.0.clone()).collect();
+        let i = orden.iter().position(|x| *x == fila);
+        Some(DocumentoMac {
+            fila,
+            titulo,
+            propiedades,
+            bloques,
+            anterior: i.and_then(|i| i.checked_sub(1)).and_then(|j| orden.get(j).cloned()),
+            siguiente: i.and_then(|i| orden.get(i + 1).cloned()),
+            solo_lectura: e.solo_lectura(),
+            se_comenta: fichero.is_some(),
+        })
+    }
+
+    /// **Lo escrito en un bloque**; `seguir` (Intro) abre uno nuevo debajo
+    /// (una lista sigue siendo lista; una vacia vuelve a parrafo). Devuelve
+    /// el bloque que queda para escribir.
+    pub fn escribir_bloque(&self, id: String, fila: String, bloque: String, texto: String, seguir: bool) -> Option<String> {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_bases::servicios::CambioBloque;
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            let b = cuerpo_.iter().find(|b| b.id.0 == bloque)?.clone();
+            let estilo = match &b.clase {
+                ClaseBloque::Texto { estilo, .. } => Some(*estilo),
+                _ => None,
+            };
+            let sigue_lista =
+                matches!(estilo, Some(EstiloTexto::Lista | EstiloTexto::Numerada | EstiloTexto::Casilla));
+            if seguir && texto.is_empty() && sigue_lista {
+                return Some((vec![CambioBloque::Poner(cuerpo::con_estilo(&b, EstiloTexto::Parrafo, false))], Some(bloque.clone())));
+            }
+            let mut cambios = Vec::new();
+            if cuerpo::texto_de(&b) != texto {
+                cambios.push(CambioBloque::Poner(cuerpo::con_texto(&b, &texto)));
+            }
+            let mut sigue = Some(bloque.clone());
+            if seguir {
+                let con_cambio = cuerpo::aplicar(cuerpo_, &cambios);
+                let e = if sigue_lista { estilo.unwrap_or(EstiloTexto::Parrafo) } else { EstiloTexto::Parrafo };
+                let n = cuerpo::nuevo_texto(&con_cambio, Some(&b.id), e, azar, "", false);
+                sigue = Some(n.id.0.clone());
+                cambios.push(CambioBloque::Poner(n));
+            }
+            Some((cambios, sigue))
+        })
+        .flatten()
+    }
+
+    /// **Un bloque nuevo** de `estilo` detras de `tras` (nada: al principio).
+    pub fn bloque_nuevo(&self, id: String, fila: String, tras: Option<String>, estilo: String) -> Option<String> {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_bases::servicios::CambioBloque;
+        let (e, aviso) = estilo_de_clave(&estilo).unwrap_or((EstiloTexto::Parrafo, false));
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            let n = cuerpo::nuevo_texto(cuerpo_, tras.map(IdBloque::new).as_ref(), e, azar, "", aviso);
+            let nid = n.id.0.clone();
+            Some((vec![CambioBloque::Poner(n)], Some(nid)))
+        })
+        .flatten()
+    }
+
+    /// **Lo del menu de un bloque**: `convertir:<estilo>`, `sangrar`,
+    /// `quitar-sangria`, `subir`, `bajar`, `duplicar`, `borrar`, `marcar`,
+    /// `desmarcar`; o `antes:<bloque>`/`al-final` para moverlo (con sus
+    /// hijos) al soltarlo. Un paso de deshacer.
+    pub fn accion_de_bloque(&self, id: String, fila: String, bloque: String, accion: String) -> bool {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_bases::servicios::CambioBloque;
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            let bid = IdBloque::new(bloque.clone());
+            let b = cuerpo_.iter().find(|b| b.id == bid)?.clone();
+            let cambios = match accion.as_str() {
+                "sangrar" => cuerpo::sangrar(cuerpo_, &bid, 1),
+                "quitar-sangria" => cuerpo::sangrar(cuerpo_, &bid, -1),
+                "subir" => cuerpo::mover(cuerpo_, &bid, true),
+                "bajar" => cuerpo::mover(cuerpo_, &bid, false),
+                "duplicar" => cuerpo::duplicar(cuerpo_, &bid, azar),
+                "borrar" => cuerpo::quitar(cuerpo_, &bid),
+                "marcar" => vec![CambioBloque::Poner(cuerpo::con_hecha(&b, true))],
+                "desmarcar" => vec![CambioBloque::Poner(cuerpo::con_hecha(&b, false))],
+                "al-final" => cuerpo::mover_antes_de(cuerpo_, &bid, None),
+                a => {
+                    if let Some(antes) = a.strip_prefix("antes:") {
+                        cuerpo::mover_antes_de(cuerpo_, &bid, Some(&IdBloque::new(antes)))
+                    } else {
+                        let (e, aviso) = estilo_de_clave(a.strip_prefix("convertir:")?)?;
+                        vec![CambioBloque::Poner(cuerpo::con_estilo(&b, e, aviso))]
+                    }
+                }
+            };
+            Some((cambios, ()))
+        })
+        .is_some()
+    }
+
+    /// **«Copiar como texto»**: el titulo, las propiedades con valor y el
+    /// cuerpo en Markdown.
+    pub fn fila_como_texto(&self, id: String, fila: String) -> Option<String> {
+        let doc = self.documento(id, fila)?;
+        let mut s = format!("# {}\n\n", doc.titulo);
+        for p in &doc.propiedades {
+            if !p.texto.trim().is_empty() {
+                s.push_str(&format!("{}: {}\n", p.nombre, p.texto));
+            }
+        }
+        if !doc.bloques.is_empty() {
+            s.push('\n');
+        }
+        for b in &doc.bloques {
+            let t = &b.texto;
+            let linea = match b.estilo.as_str() {
+                "titulo1" => format!("# {t}"),
+                "titulo2" => format!("## {t}"),
+                "titulo3" => format!("### {t}"),
+                "lista" | "desplegable" => format!("- {t}"),
+                "numerada" => format!("{}. {t}", b.numero.unwrap_or(1)),
+                "casilla" => format!("- [{}] {t}", if b.hecha == Some(true) { "x" } else { " " }),
+                "cita" | "destacado" => format!("> {t}"),
+                "codigo" => format!("```\n{t}\n```"),
+                "separador" => "---".into(),
+                _ => t.clone(),
+            };
+            if !linea.is_empty() {
+                s.push_str(&"  ".repeat(b.sangria as usize));
+                s.push_str(&linea);
+            }
+            s.push('\n');
+        }
+        Some(s)
+    }
+}
+
+impl MesaMac {
+    /// Calcula los cambios del cuerpo de `fila` y los aplica en un paso.
+    /// `Some(lo que devuelve f)` si se aplico (o no habia nada que cambiar).
+    fn con_cuerpo<T>(
+        &self,
+        id: &str,
+        fila: &str,
+        f: impl FnOnce(&[Bloque], &mut pindesk_bases::repositorio::Azar) -> Option<(Vec<pindesk_bases::servicios::CambioBloque>, T)>,
+    ) -> Option<T> {
+        use pindesk_bases::interfaz::cuerpo;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(id)?;
+        if e.solo_lectura() {
+            return None;
+        }
+        let fid = IdFila::new(fila);
+        let cuerpo_ = cuerpo::ordenado(e.filas().fila(&fid)?.cuerpo.clone());
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let (cambios, r) = f(&cuerpo_, &mut azar)?;
+        if cambios.is_empty() || e.editar_bloques(&fid, cambios) {
+            Some(r)
+        } else {
+            e.olvidar_error();
+            None
+        }
+    }
+}
+
+/// Una respuesta en un hilo de comentario.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RespuestaMac {
+    pub autor: String,
+    pub cuando: i64,
+    pub texto: String,
+}
+
+/// Un hilo de comentario de un bloque (Windows 26689aeb).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HiloMac {
+    pub id: String,
+    pub autor: String,
+    pub cuando: i64,
+    pub texto: String,
+    pub resuelto: bool,
+    pub respuestas: Vec<RespuestaMac>,
+}
+
+/// Los comentarios de un bloque; `ilegible`: el fichero esta pero no se
+/// entiende, y no se escribe encima (se perderian).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ComentariosDeBloqueMac {
+    pub hilos: Vec<HiloMac>,
+    pub ilegible: bool,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    pub fn comentarios_de_bloque(&self, id: String, fila: String, bloque: String) -> ComentariosDeBloqueMac {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(f) = comentarios::fichero(&d, &id, &fila) else {
+            return ComentariosDeBloqueMac { hilos: Vec::new(), ilegible: false };
+        };
+        match comentarios::leer(&f) {
+            Err(_) => ComentariosDeBloqueMac { hilos: Vec::new(), ilegible: true },
+            Ok(c) => ComentariosDeBloqueMac {
+                hilos: c
+                    .comentarios
+                    .iter()
+                    .filter(|h| comentarios::bloque_de(h) == Some(bloque.as_str()))
+                    .map(|h| HiloMac {
+                        id: h.id.clone(),
+                        autor: h.autor.clone(),
+                        cuando: h.cuando,
+                        texto: h.texto.clone(),
+                        resuelto: h.resuelto,
+                        respuestas: h
+                            .respuestas
+                            .iter()
+                            .map(|r| RespuestaMac { autor: r.autor.clone(), cuando: r.cuando, texto: r.texto.clone() })
+                            .collect(),
+                    })
+                    .collect(),
+                ilegible: false,
+            },
+        }
+    }
+
+    /// **Lo escrito**: un hilo nuevo sobre el bloque (anclado a su texto) o
+    /// una respuesta a `responder`.
+    pub fn comentar(&self, id: String, fila: String, bloque: String, texto: String, responder: Option<String>) -> bool {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_docs::md_comentarios::Ancla;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let cita = d
+            .abrir(&id)
+            .and_then(|e| e.filas().fila(&IdFila::new(fila.clone()))?.cuerpo.iter().find(|b| b.id.0 == bloque).map(cuerpo::texto_de))
+            .unwrap_or_default();
+        comentarios::cambiar(&d, &id, &fila, |c, quien, ahora| match responder {
+            Some(h) => c.responder(&h, quien, ahora, &texto).is_some(),
+            None => {
+                let cita: String = cita.chars().take(200).collect();
+                let ancla = Ancla { cita: if cita.trim().is_empty() { "¶".into() } else { cita }, ..Default::default() };
+                match c.nuevo(ancla, quien, ahora, &texto) {
+                    Some(hid) => {
+                        if let Some(h) = c.comentarios.iter_mut().find(|h| h.id == hid) {
+                            h.resto.insert(comentarios::CLAVE.into(), serde_json::Value::String(bloque.clone()));
+                        }
+                        true
+                    }
+                    None => false,
+                }
+            }
+        })
+    }
+
+    /// Resuelve (`si`) o reabre un hilo.
+    pub fn resolver_comentario(&self, id: String, fila: String, hilo: String, si: bool) -> bool {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        comentarios::cambiar(&d, &id, &fila, |c, quien, ahora| c.resolver(&hilo, si, quien, ahora))
+    }
+}
+
+/// **Comentarios por bloque de una fila** (Windows `mesa/comentarios.rs`):
+/// donde los de las notas, `pins/draw/anot-<uid>.comentarios.json` del chat
+/// de la coleccion, con el formato de `pindesk_docs::md_comentarios`; cada
+/// hilo lleva `bloque` en su resto.
+mod comentarios {
+    use super::*;
+    use pindesk_docs::md_comentarios::{self as mc, Comentarios, Hilo, Quien};
+    use std::path::{Path, PathBuf};
+
+    pub(super) const CLAVE: &str = "bloque";
+
+    pub(super) fn bloque_de(h: &Hilo) -> Option<&str> {
+        h.resto.get(CLAVE)?.as_str()
+    }
+
+    fn uid_de(fila: &str) -> String {
+        fila.trim_start_matches("msg:")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect()
+    }
+
+    pub(super) fn fichero(d: &Dentro, base: &str, fila: &str) -> Option<PathBuf> {
+        let (_, raiz, _) = d.propias.as_ref()?;
+        if IdBase::new(base).es_del_sistema() || base.starts_with(MODO_PLANTILLA) {
+            return None;
+        }
+        let sitio = pindesk_proyecto::anotado::Base {
+            raiz: raiz.clone(),
+            chat: pindesk_almacen::colecciones::chat_de(base),
+            base: format!("{}{}", pindesk_sincro::anotado::PREFIJO, uid_de(fila)),
+        };
+        Some(sitio.fichero(pindesk_sincro::anotado::COMENTARIOS))
+    }
+
+    pub(super) fn leer(f: &Path) -> Result<Comentarios, String> {
+        match pindesk_proyecto::anotado::leer(f) {
+            None => Ok(Comentarios::default()),
+            Some(t) => mc::leer(&t),
+        }
+    }
+
+    pub(super) fn abiertos_por_bloque(f: &Path) -> BTreeMap<String, usize> {
+        let mut m = BTreeMap::new();
+        if let Ok(c) = leer(f) {
+            for h in c.comentarios.iter().filter(|h| !h.resuelto) {
+                if let Some(b) = bloque_de(h) {
+                    *m.entry(b.to_string()).or_insert(0) += 1;
+                }
+            }
+        }
+        m
+    }
+
+    fn quien(d: &Dentro) -> Quien {
+        let raiz = d.propias.as_ref().map(|(_, r, _)| r.clone());
+        match raiz.and_then(|r| pindesk_proyecto::identidad::Identidad::leer_o_crear(&r, "Mac").ok()) {
+            Some(i) => Quien { autor: i.yo.nombre, aparato: i.yo.id },
+            None => Quien { autor: "Mac".into(), aparato: "mac".into() },
+        }
+    }
+
+    /// Lee, cambia con `f` y escribe; nada si el fichero no se entiende.
+    pub(super) fn cambiar(
+        d: &Dentro,
+        base: &str,
+        fila: &str,
+        f: impl FnOnce(&mut Comentarios, &Quien, i64) -> bool,
+    ) -> bool {
+        let Some(ruta) = fichero(d, base, fila) else { return false };
+        let Ok(mut c) = leer(&ruta) else { return false };
+        if !f(&mut c, &quien(d), crate::ahora_ms()) {
+            return false;
+        }
+        if let Some(p) = ruta.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        pindesk_proyecto::anotado::escribir(&ruta, &mc::escribir(&c)).is_ok()
+    }
+}
+
+/// **Un elemento del Inbox** (Mesa v3): un archivo o un enlace de un chat.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ElementoInboxMac {
+    pub uid: String,
+    /// El chat de donde viene y el id de su mensaje («Ver en el chat»).
+    pub chat: String,
+    pub mensaje: String,
+    /// El nombre del chat (o de la base, si se subio a una).
+    pub origen: String,
+    pub de_base: bool,
+    pub nombre: String,
+    /// `foto`, `video`, `documento`, `audio` o `enlace`.
+    pub tipo: String,
+    pub cuando: i64,
+    pub bytes: i64,
+    pub enlace: Option<String>,
+    pub extension: String,
+    pub duracion_ms: i64,
+    /// Ya esta en alguna base.
+    pub enlazado: bool,
+}
+
+/// Un dia del Inbox: «Hoy · 3», «Ayer · 1», «12 dic · 5».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DiaInboxMac {
+    pub titulo: String,
+    pub elementos: Vec<ElementoInboxMac>,
+}
+
+/// Una vista del Inbox con su contador.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VistaInboxMac {
+    pub id: String,
+    pub nombre: String,
+    pub cuantos: u32,
+}
+
+/// **Lo que se ve del Inbox** con un filtro.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct InboxMac {
+    pub vistas: Vec<VistaInboxMac>,
+    /// Los chats que aportan algo (para «Chat: …»).
+    pub chats: Vec<OpcionMac>,
+    pub dias: Vec<DiaInboxMac>,
+    pub total: u32,
+    /// La vista puesta se ve en cuadricula (Fotos).
+    pub galeria: bool,
+}
+
+/// **La portada de la Mesa** (Mesa v3): la tarjeta del Inbox, tus bases y
+/// «Mas vistas de tus datos».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PortadaMac {
+    /// «Todo lo de tus chats · 120 elementos» o el texto de vacia.
+    pub detalle: String,
+    /// «12 fotos · 3 documentos…».
+    pub cuentas: String,
+    pub recientes: Vec<ElementoInboxMac>,
+    pub total: u32,
+    pub bases: Vec<ColeccionMac>,
+    /// Las que se hacen solas: primero las que no estan en el Inbox.
+    pub mas_vistas: Vec<ColeccionMac>,
+    pub tambien_en_el_inbox: Vec<ColeccionMac>,
+}
+
+fn clave_de_vista_inbox(v: pindesk_bases::interfaz::inbox::VistaDelInbox) -> &'static str {
+    use pindesk_bases::interfaz::inbox::VistaDelInbox as V;
+    match v {
+        V::Todo => "todo",
+        V::Fotos => "fotos",
+        V::Documentos => "documentos",
+        V::Audios => "audios",
+        V::Enlaces => "enlaces",
+        V::SinClasificar => "sin-clasificar",
+    }
+}
+
+fn tipo_inbox(t: pindesk_bases::sistema::TipoDelInbox) -> &'static str {
+    use pindesk_bases::sistema::TipoDelInbox as T;
+    match t {
+        T::Foto => "foto",
+        T::Video => "video",
+        T::Documento => "documento",
+        T::Audio => "audio",
+        T::Enlace => "enlace",
+    }
+}
+
+fn catalogo(locale: &str) -> pindesk_store::Catalogo {
+    pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+        locale,
+        pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+    ))
+}
+
+/// `clave` con un numero en `d1` (los plurales de Fluent).
+fn con_numero(cat: &pindesk_store::Catalogo, clave: &str, n: usize) -> String {
+    let mut a = fluent_bundle::FluentArgs::new();
+    a.set("d1", n as i64);
+    cat.t_args(clave, &a)
+}
+
+impl Dentro {
+    /// El indice del Inbox y lo que ya esta en alguna base.
+    fn indice_del_inbox(
+        &self,
+    ) -> Option<(pindesk_bases::interfaz::inbox::Indice, std::collections::HashSet<String>)> {
+        let leer = self.leer_inbox.clone()?;
+        let bases: std::collections::HashMap<String, String> = self
+            .repo
+            .borrow()
+            .bases()
+            .into_iter()
+            .filter(|b| !b.id.es_del_sistema() && !b.chat.is_empty())
+            .map(|b| (b.chat, b.nombre))
+            .collect();
+        let indice = leer(&bases);
+        let enlazados = pindesk_bases::interfaz::enlaces::enlazados(&*self.repo.borrow());
+        Some((indice, enlazados))
+    }
+}
+
+fn elemento_mac(
+    ix: &pindesk_bases::interfaz::inbox::Indice,
+    e: &pindesk_bases::interfaz::inbox::Elemento,
+    enlazados: &std::collections::HashSet<String>,
+    cat: &pindesk_store::Catalogo,
+) -> ElementoInboxMac {
+    let o = ix.origen(e);
+    ElementoInboxMac {
+        uid: e.uid.clone(),
+        chat: o.chat.clone(),
+        mensaje: e.id_mensaje.clone(),
+        origen: if o.nombre.trim().is_empty() { cat.t("mesa-inbox-chat-sin-nombre") } else { o.nombre.clone() },
+        de_base: o.es_base,
+        nombre: e.nombre.clone(),
+        tipo: tipo_inbox(e.tipo).into(),
+        cuando: e.cuando,
+        bytes: e.bytes,
+        enlace: e.enlace.clone(),
+        extension: e.extension.clone(),
+        duracion_ms: e.duracion_ms,
+        enlazado: enlazados.contains(&e.uid),
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **La portada** (Windows eb5e36ec, `mesa/portada.rs`).
+    pub fn portada(&self, locale: String, recientes: u32) -> PortadaMac {
+        use pindesk_bases::sistema::{BaseDelSistema as S, TipoDelInbox as T};
+        let cat = catalogo(&locale);
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let todas: Vec<ColeccionMac> = d.repo.borrow().bases().into_iter().map(coleccion_mac).collect();
+        let mut bases: Vec<ColeccionMac> = todas.iter().filter(|c| !c.sistema).cloned().collect();
+        bases.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
+        let del = |l: &[S]| -> Vec<ColeccionMac> {
+            l.iter().filter_map(|s| todas.iter().find(|c| c.id == s.id().0).cloned()).collect()
+        };
+        let mas_vistas = del(&[S::Chats, S::Tareas, S::Lienzos]);
+        let tambien_en_el_inbox = del(&[S::Mensajes, S::Archivos, S::Fotos, S::Grabaciones]);
+        let (detalle, cuentas, rec, total) = match d.indice_del_inbox() {
+            Some((ix, enl)) if ix.tamano() > 0 => {
+                let total = ix.tamano();
+                let detalle = {
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", con_numero(&cat, "mesa-n-elementos", total));
+                    cat.t_args("mesa-inbox-todo-lo-de", &a)
+                };
+                let cuentas: Vec<String> = [
+                    ("mesa-n-fotos", ix.de_tipo(T::Foto) + ix.de_tipo(T::Video)),
+                    ("mesa-n-documentos", ix.de_tipo(T::Documento)),
+                    ("mesa-n-audios", ix.de_tipo(T::Audio)),
+                    ("mesa-n-enlaces", ix.de_tipo(T::Enlace)),
+                ]
+                .into_iter()
+                .filter(|(_, k)| *k > 0)
+                .map(|(c, k)| con_numero(&cat, c, k))
+                .collect();
+                let rec = ix
+                    .recientes(recientes as usize)
+                    .into_iter()
+                    .map(|i| elemento_mac(&ix, &ix.elementos[i], &enl, &cat))
+                    .collect();
+                (detalle, cuentas.join(" · "), rec, total as u32)
+            }
+            _ => (cat.t("mesa-inbox-tarjeta-vacia"), String::new(), Vec::new(), 0),
+        };
+        PortadaMac { detalle, cuentas, recientes: rec, total, bases, mas_vistas, tambien_en_el_inbox }
+    }
+
+    /// **El Inbox** con su filtro: la vista (`todo`, `fotos`, `documentos`,
+    /// `audios`, `enlaces`, `sin-clasificar`), el chat, la busqueda y el
+    /// orden, partido en dias en la zona del Mac.
+    pub fn inbox(
+        &self,
+        vista: String,
+        chat: Option<String>,
+        busqueda: String,
+        recientes_primero: bool,
+        desfase_min: i32,
+        locale: String,
+    ) -> InboxMac {
+        use pindesk_bases::interfaz::inbox::{self as ib, DiaDelInbox, Filtro, Pieza, VistaDelInbox as V};
+        let cat = catalogo(&locale);
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((ix, enl)) = d.indice_del_inbox() else {
+            return InboxMac { vistas: Vec::new(), chats: Vec::new(), dias: Vec::new(), total: 0, galeria: false };
+        };
+        drop(d);
+        let v = V::TODAS.into_iter().find(|v| clave_de_vista_inbox(*v) == vista).unwrap_or_default();
+        let filtro = Filtro { vista: v, chat: chat.filter(|c| !c.is_empty()), busqueda, recientes_primero };
+        let r = ix.consultar(&filtro, &enl);
+        let zona = zona_de(desfase_min);
+        let hoy_ = ib::dia_de(crate::ahora_ms(), &zona);
+        let fmt = pindesk_store::textos_formato::formateador_para(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut dias: Vec<DiaInboxMac> = Vec::new();
+        for p in ib::piezas(&ix, &r, &zona, hoy_, 1) {
+            match p {
+                Pieza::Cabecera(dia, n) => {
+                    let nombre = match dia {
+                        DiaDelInbox::Hoy => cat.t("mesa-inbox-hoy"),
+                        DiaDelInbox::Ayer => cat.t("mesa-inbox-ayer"),
+                        DiaDelInbox::Fecha(x) if x.anio == hoy_.anio => fmt.dia_y_mes(&x),
+                        DiaDelInbox::Fecha(x) => fmt.dia(&x, pindesk_bases::modelo::FormatoFecha::Corta, &hoy_),
+                    };
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", nombre);
+                    a.set("d2", n as i64);
+                    dias.push(DiaInboxMac { titulo: cat.t_args("mesa-inbox-dia-n", &a), elementos: Vec::new() });
+                }
+                Pieza::Elementos(l) => {
+                    if let Some(dia) = dias.last_mut() {
+                        dia.elementos.extend(l.iter().map(|i| elemento_mac(&ix, &ix.elementos[*i], &enl, &cat)));
+                    }
+                }
+            }
+        }
+        let vistas = V::TODAS
+            .into_iter()
+            .map(|x| VistaInboxMac {
+                id: clave_de_vista_inbox(x).into(),
+                nombre: cat.t(&format!("mesa-inbox-v-{}", clave_de_vista_inbox(x))),
+                cuantos: r.contador(x) as u32,
+            })
+            .collect();
+        let chats = ix
+            .origenes
+            .iter()
+            .filter(|o| !o.es_base)
+            .map(|o| OpcionMac {
+                id: o.chat.clone(),
+                nombre: if o.nombre.trim().is_empty() { cat.t("mesa-inbox-chat-sin-nombre") } else { o.nombre.clone() },
+            })
+            .collect();
+        InboxMac { vistas, chats, dias, total: r.indices.len() as u32, galeria: v.es_galeria() }
+    }
+
+    /// La ruta del fichero de un elemento en este Mac (miniatura, abrir).
+    pub fn ruta_del_inbox(&self, chat: String, mensaje: String) -> Option<String> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, raiz, _) = d.propias.as_ref()?;
+        let m = desde_chat::mensaje(&d, &chat, &mensaje)?;
+        let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, m.ruta.as_deref()?)?;
+        Some(r.display().to_string())
+    }
+
+    /// **El archivo de un bloque de archivo o imagen** del documento de la
+    /// fila (en el chat de su base), para su vista previa y para abrirlo.
+    pub fn ruta_de_bloque(&self, id: String, fila: String, bloque: String) -> Option<String> {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (chat, msg) = {
+            let e = d.abrir(&id)?;
+            let chat = e.base()?.chat.clone();
+            let f = e.filas().fila(&IdFila::new(fila))?;
+            let b = f.cuerpo.iter().find(|b| b.id.0 == bloque)?;
+            let ClaseBloque::Medio { msg, .. } = &b.clase else { return None };
+            (chat, msg.clone())
+        };
+        let m = desde_chat::mensaje(&d, &chat, &msg)?;
+        let (_, raiz, _) = d.propias.as_ref()?;
+        let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, m.ruta.as_deref()?)?;
+        Some(r.display().to_string())
+    }
+
+    /// Las bases donde se puede escribir, para «Añadir a una base».
+    pub fn bases_para_anadir(&self) -> Vec<ColeccionMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let r = d.repo.borrow();
+        let mut v: Vec<ColeccionMac> = r
+            .bases()
+            .into_iter()
+            .filter(|b| !b.id.es_del_sistema() && b.permisos.puede_editar(&d.yo))
+            .map(coleccion_mac)
+            .collect();
+        v.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
+        v
+    }
+
+    /// «Nueva base de datos» en blanco (Nombre, Archivos, Fecha de entrega
+    /// y Estado), para «Añadir a una base».
+    pub fn base_en_blanco(&self, nombre: String, locale: String) -> String {
+        use pindesk_bases::interfaz::esquemas::{self, ComoEmpezar};
+        let cat = catalogo(&locale);
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let como = ComoEmpezar::EnBlanco;
+        let p = esquemas::de(como, &nombre, Some(como.icono()), &|c| cat.t(c));
+        let id = d.repo.borrow_mut().crear_base(&nombre, None, Some(&p));
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        id.0
+    }
+
+    /// **«Añadir a una base»** (Windows `a_una_base.rs`): una fila nueva por
+    /// cada elemento, con su archivo enlazado (la referencia al mensaje con
+    /// sus datos; el archivo sigue en su chat). Devuelve el aviso
+    /// («3 añadidos a Obra») o nada si no se pudo.
+    pub fn anadir_a_base(&self, base: String, uids: Vec<String>, locale: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (ix, _) = d.indice_del_inbox()?;
+        let raiz = d.propias.as_ref()?.1.clone();
+        let l: Vec<AEnlazar> = uids
+            .iter()
+            .filter_map(|u| ix.con_uid(u))
+            .filter_map(|e| {
+                let o = ix.origen(e);
+                let archivo = match (&e.tipo, &e.enlace) {
+                    (pindesk_bases::sistema::TipoDelInbox::Enlace, Some(u)) if e.uid.is_empty() => pindesk_bases::modelo::RefArchivo::Enlace(u.clone()),
+                    _ => match desde_chat::mensaje(&d, &o.chat, &e.id_mensaje) {
+                        Some(m) => pindesk_proyecto::referencia_de_archivo::de_hasta(
+                            &raiz,
+                            &o.chat,
+                            &m,
+                            (!o.es_base).then_some(o.nombre.as_str()),
+                            64 << 20,
+                        ),
+                        None => pindesk_bases::modelo::RefArchivo::mensaje(e.uid.clone()),
+                    },
+                };
+                Some(AEnlazar { archivo, nombre: e.nombre.clone() })
+            })
+            .collect();
+        let id = IdBase::new(base);
+        let b = d.repo.borrow().base(&id)?;
+        let nueva = PropiedadNueva {
+            nombre: cat.t("mesa-b-prop-archivos"),
+            id: IdProp::new(pindesk_proyecto::codigos::nuevo()),
+        };
+        let Some(op) = enlaces::filas_nuevas(&b, &l, &nueva) else {
+            return Some(cat.t("mesa-b-ya-estaban"));
+        };
+        let hecho = d.repo.borrow_mut().aplicar(&op).is_ok();
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        if !hecho {
+            return None;
+        }
+        if d.estado.as_ref().is_some_and(|e| e.base().is_some_and(|x| x.id == id)) {
+            d.estado = None;
+            d.clave.clear();
+        }
+        let nombre = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", enlaces::sin_repetir(&l).len() as i64);
+        a.set("d2", nombre);
+        Some(cat.t_args("mesa-anadidos-a", &a))
+    }
+}
+
+/// **La papelera de bases** (Mesa v3, Windows 9e4bba38 y c3e600e5).
+#[uniffi::export]
+impl MesaMac {
+    /// Las bases tiradas, la mas reciente primero.
+    pub fn papelera(&self) -> Vec<ColeccionMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let v = d.repo.borrow().bases_en_la_papelera();
+        v.into_iter().map(coleccion_mac).collect()
+    }
+
+    /// Manda la base a la papelera (`true`) o la saca de ella. Sale de la
+    /// lista y deja de estar abierta.
+    pub fn a_la_papelera(&self, id: String, tirar: bool) -> bool {
+        let base = IdBase::new(id);
+        if base.es_del_sistema() {
+            return false;
+        }
+        let cuando = tirar.then(crate::ahora_ms);
+        self.cambiar_cabecera(&base, CambioEsquema::papelera(cuando))
+    }
+
+    /// La descripcion de la base; en blanco la quita.
+    pub fn poner_descripcion(&self, id: String, texto: String) -> bool {
+        self.cambiar_cabecera(&IdBase::new(id), CambioEsquema::descripcion(texto.trim()))
+    }
+
+    /// **«Borrar para siempre»** una base de la papelera: su chat se va; lo
+    /// que enlazaba y sigue en un chat o en otra base se queda
+    /// (`colecciones::borrar_base_para_siempre`). Solo con el almacen.
+    pub fn borrar_para_siempre(&self, id: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((_, raiz, _)) = d.propias.as_ref() else { return false };
+        let raiz = raiz.clone();
+        if !d.repo.borrow().bases_en_la_papelera().iter().any(|b| b.id.0 == id) {
+            return false;
+        }
+        let hecho = pindesk_almacen::colecciones::borrar_base_para_siempre(&raiz, &id, crate::ahora_ms())
+            .unwrap_or(false);
+        if hecho {
+            d.estado = None;
+            d.clave.clear();
+            let _ = d.repo.borrow_mut().tomar_cambios();
+        }
+        hecho
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **«Duplicar la base de datos»** (Windows 2b66eb1e y 111e1557): una
+    /// copia con sus vistas, sus filas en el mismo orden y sus relaciones
+    /// consigo misma; los archivos siguen siendo los mismos, enlazados.
+    /// Devuelve el id de la copia y el aviso («Copia creada: …», y cuántas
+    /// cosas no se pudieron copiar).
+    pub fn duplicar_base(&self, id: String, locale: String) -> Option<CopiaDeBaseMac> {
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let id = IdBase::new(id);
+        if id.es_del_sistema() {
+            return None;
+        }
+        let b = d.repo.borrow().base(&id)?;
+        let original = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", original);
+        let nombre = cat.t_args("col-vista-copia", &a);
+        let c = {
+            let mut r = d.repo.borrow_mut();
+            let c = pindesk_bases::interfaz::copia::duplicar(&mut *r, &id, &nombre, &mut pindesk_proyecto::codigos::nuevo);
+            let _ = r.tomar_cambios();
+            c
+        }?;
+        d.estado = None;
+        d.clave.clear();
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", nombre.clone());
+        let mut aviso = cat.t_args("mesa-b-duplicada", &a);
+        if c.sin_copiar > 0 {
+            aviso = format!("{aviso} · {}", con_numero(&cat, "mesa-b-duplicada-sin", c.sin_copiar));
+        }
+        Some(CopiaDeBaseMac { id: c.base.0, aviso })
+    }
+}
+
+/// La copia de una base y lo que se dice.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CopiaDeBaseMac {
+    pub id: String,
+    pub aviso: String,
+}
+
+impl MesaMac {
+    fn cambiar_cabecera(&self, base: &IdBase, cambio: CambioEsquema) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let op = Operacion::EditarEsquema { base: base.clone(), cambio };
+        let hecho = d.repo.borrow_mut().aplicar(&op).is_ok();
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        // Lo abierto se relee: puede que ya no este en la lista.
+        d.estado = None;
+        d.clave.clear();
+        hecho
+    }
+}
+
+/// **Abrir una plantilla para editarla** (Windows 1f83ea5e): el id con
+/// que se abre (para `documento`, `escribir_bloque`, `deshacer`...) y su fila
+/// virtual.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ModoPlantillaMac {
+    pub id: String,
+    pub fila: String,
+    pub nombre: String,
+}
+
+/// Un valor relativo de la plantilla: la propiedad, los que admite su tipo
+/// (`hoy`, `ahora`, `yo`, `esta-pagina`) y el puesto.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RelativoMac {
+    pub prop: String,
+    pub nombre: String,
+    pub opciones: Vec<OpcionMac>,
+    pub puesto: Option<String>,
+}
+
+fn clave_de_relativo(v: &pindesk_bases::modelo::ValorPlantilla) -> Option<&'static str> {
+    use pindesk_bases::modelo::ValorPlantilla as V;
+    match v {
+        V::Hoy => Some("hoy"),
+        V::Ahora => Some("ahora"),
+        V::Yo => Some("yo"),
+        V::EstaPagina => Some("esta-pagina"),
+        V::Fijo(_) => None,
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// El id del modo plantilla para `plantilla` de la coleccion `id`.
+    pub fn modo_plantilla(&self, id: String, plantilla: String) -> Option<ModoPlantillaMac> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let p = pf::de(e.base()?, Some(&plantilla))?;
+        Some(ModoPlantillaMac {
+            id: format!("{MODO_PLANTILLA}{id}~{plantilla}"),
+            fila: format!("{}{plantilla}", pindesk_bases::plantillas::modo::PREFIJO),
+            nombre: p.nombre.clone(),
+        })
+    }
+
+    /// **«Nueva plantilla»** vacia (para llenarla en el modo plantilla).
+    pub fn plantilla_vacia(&self, id: String, nombre: String) -> Option<String> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let (pid, op) = {
+            let base = e.base()?;
+            let p = pf::nueva(base, &nombre, &mut azar, None);
+            (p.id.clone(), pf::poner(base, p))
+        };
+        e.aplicar(op).map(|_| pid)
+    }
+
+    /// Los valores relativos que puede llevar la plantilla.
+    pub fn relativos_de_plantilla(&self, id: String, plantilla: String, locale: String) -> Vec<RelativoMac> {
+        use pindesk_bases::plantillas::fila as pf;
+        let cat = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return Vec::new() };
+        let Some(base) = e.base() else { return Vec::new() };
+        let Some(p) = pf::de(base, Some(&plantilla)) else { return Vec::new() };
+        base.propiedades
+            .iter()
+            .filter(|x| x.borrada.is_none())
+            .filter_map(|x| {
+                let opciones: Vec<OpcionMac> = pf::relativos_para(x)
+                    .iter()
+                    .filter_map(clave_de_relativo)
+                    .map(|k| OpcionMac { id: k.into(), nombre: cat.t(&format!("col-pla-rel-{k}")) })
+                    .collect();
+                (!opciones.is_empty()).then(|| RelativoMac {
+                    prop: x.id.0.clone(),
+                    nombre: x.nombre.clone(),
+                    opciones,
+                    puesto: p.valores.get(&x.id).and_then(clave_de_relativo).map(str::to_string),
+                })
+            })
+            .collect()
+    }
+
+    /// Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
+    pub fn poner_relativo(&self, id: String, plantilla: String, prop: String, relativo: Option<String>) -> bool {
+        use pindesk_bases::modelo::ValorPlantilla as V;
+        use pindesk_bases::plantillas::fila as pf;
+        let v = match relativo.as_deref() {
+            None => None,
+            Some("hoy") => Some(V::Hoy),
+            Some("ahora") => Some(V::Ahora),
+            Some("yo") => Some(V::Yo),
+            Some("esta-pagina") => Some(V::EstaPagina),
+            Some(_) => return false,
+        };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let op = {
+            let Some(base) = e.base() else { return false };
+            let Some(p) = pf::de(base, Some(&plantilla)) else { return false };
+            pf::poner(base, pf::con_valor(p, &IdProp::new(prop), v))
+        };
+        e.aplicar(op).is_some()
+    }
+}
+
+/// **Las plantillas de fila** de la coleccion (Windows 5d86cbbe,
+/// `mesa/plantillas.rs`): las vivas, por su orden, y la de por defecto de
+/// la vista puesta.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PlantillasDeFilaMac {
+    pub plantillas: Vec<OpcionMac>,
+    pub defecto: Option<String>,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    pub fn plantillas_de_fila(&self, id: String) -> PlantillasDeFilaMac {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return PlantillasDeFilaMac { plantillas: Vec::new(), defecto: None } };
+        let Some(base) = e.base() else { return PlantillasDeFilaMac { plantillas: Vec::new(), defecto: None } };
+        PlantillasDeFilaMac {
+            plantillas: pf::vivas(base).into_iter().map(|p| OpcionMac { id: p.id.clone(), nombre: p.nombre.clone() }).collect(),
+            defecto: pf::por_defecto(base, e.vista()).map(|p| p.id.clone()),
+        }
+    }
+
+    /// **Una fila con la plantilla** `plantilla` (nada: en blanco) y el
+    /// titulo, si se escribio (manda sobre el de la plantilla). Un paso.
+    pub fn nueva_fila_con(&self, id: String, titulo: String, plantilla: Option<String>) -> Option<String> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let yo = d.yo.iter().next().map(|id| pindesk_bases::modelo::RefPersona { id: id.clone(), nombre: String::new() });
+        let e = d.abrir(&id)?;
+        let a = ahora();
+        let cx = pf::ContextoDePlantilla { hoy: a.fecha, hora: a.hora, yo, pagina: None };
+        let op = {
+            let base = e.base()?;
+            let mut extra = BTreeMap::new();
+            if let Some(t) = base.titulo().filter(|_| !titulo.trim().is_empty()) {
+                extra.insert(t.id.clone(), Valor::texto(titulo.trim()));
+            }
+            pf::crear(base, pf::de(base, plantilla.as_deref()), &extra, &cx)
+        };
+        e.aplicar(op)?.creadas.into_iter().next().map(|f| f.0)
+    }
+
+    /// **«Guardar como plantilla»** la fila `fila`: sus valores y su cuerpo,
+    /// con su titulo de nombre (o `nombre`). Devuelve el id.
+    pub fn plantilla_desde_fila(&self, id: String, fila: String, nombre: String) -> Option<String> {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let (pid, op) = {
+            let base = e.base()?;
+            let f = e.filas().fila(&IdFila::new(fila))?.clone();
+            let titulo = match base.titulo().and_then(|p| f.valores.get(&p.id)) {
+                Some(Valor::Texto(s)) if !s.trim().is_empty() => s.clone(),
+                _ => nombre,
+            };
+            let p = pf::nueva(base, &titulo, &mut azar, Some(&f));
+            (p.id.clone(), pf::poner(base, p))
+        };
+        e.aplicar(op).map(|_| pid)
+    }
+
+    /// La plantilla de por defecto de la vista puesta (nada: en blanco).
+    pub fn plantilla_de_fila_por_defecto(&self, id: String, plantilla: Option<String>) -> bool {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let op = match (e.base(), e.vista()) {
+            (Some(b), Some(v)) => pf::marcar_por_defecto(b, v, plantilla.as_deref()),
+            _ => return false,
+        };
+        e.aplicar(op).is_some()
+    }
+
+    /// **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
+    pub fn duplicar_o_borrar_plantilla_de_fila(&self, id: String, plantilla: String, borrar: bool, locale: String) -> bool {
+        use pindesk_bases::plantillas::fila as pf;
+        let cat = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let op = {
+            let Some(b) = e.base() else { return false };
+            let Some(p) = pf::de(b, Some(&plantilla)) else { return false };
+            if borrar {
+                pf::borrar(b, p, crate::ahora_ms())
+            } else {
+                let mut a = fluent_bundle::FluentArgs::new();
+                a.set("d1", p.nombre.clone());
+                pf::duplicar(b, p, &cat.t_args("col-pla-copia-de", &a), &mut azar)
+            }
+        };
+        e.aplicar(op).is_some()
+    }
+
+    pub fn renombrar_plantilla_de_fila(&self, id: String, plantilla: String, nombre: String) -> bool {
+        use pindesk_bases::plantillas::fila as pf;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let op = {
+            let Some(b) = e.base() else { return false };
+            let Some(p) = pf::de(b, Some(&plantilla)) else { return false };
+            pf::renombrar(b, p, nombre.trim())
+        };
+        e.aplicar(op).is_some()
+    }
+}
+
 /// Una entrada del **historial de la fila** (Windows 8a8834e0,
 /// `mesa/historial.rs`).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -2361,18 +3642,19 @@ mod propias {
     /// El chat reservado, si aun no esta (o ya llego de otro aparato): mismo
     /// id en todos, asi el proyecto se junta.
     fn asegurar_chat(raiz: &std::path::Path, ahora: i64, aparato: &str) {
-        let mut indice = pindesk_proyecto::almacen::Indice::leer(raiz);
-        if indice.proyectos.iter().any(|f| f.id == CHAT) {
-            return;
-        }
-        let mut f = pindesk_proyecto::almacen::Ficha::nueva(
-            pindesk_proyecto::almacen::NOMBRE_DEL_CHAT_DE_PLANTILLAS,
-            ahora,
-            aparato,
-        );
-        f.id = CHAT.into();
-        indice.proyectos.push(f);
-        let _ = indice.guardar(raiz);
+        // De uno en uno con los demas que cambian la lista (Windows f93a86fb).
+        let _ = pindesk_proyecto::almacen::Indice::cambiar(raiz, |indice| {
+            if !indice.proyectos.iter().any(|f| f.id == CHAT) {
+                let mut f = pindesk_proyecto::almacen::Ficha::nueva(
+                    pindesk_proyecto::almacen::NOMBRE_DEL_CHAT_DE_PLANTILLAS,
+                    ahora,
+                    aparato,
+                );
+                f.id = CHAT.into();
+                indice.proyectos.push(f);
+            }
+            Ok(())
+        });
     }
 
     /// Pone o anade el mensaje de `p`.
@@ -2519,10 +3801,26 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
         Box::new(crate::ahora_ms),
     )
     .con_identidad(yo.clone(), &aparato);
-    let repo: RepoCompartido =
-        Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
+    let combinado = Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
+    let para_el_inbox = combinado.clone();
+    let leer_inbox: LeerInbox = Rc::new(move |bases| {
+        let r = para_el_inbox.borrow();
+        r.sistema.refrescar();
+        r.sistema.con_foto(|foto| pindesk_bases::interfaz::inbox::Indice::de(foto, bases))
+    });
+    let repo: RepoCompartido = combinado;
     let propias = Some((almacen, raiz.to_path_buf(), aparato.clone()));
-    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true, propias }) })
+    Arc::new(MesaMac {
+        dentro: Mutex::new(Dentro {
+            repo,
+            estado: None,
+            yo,
+            guarda: true,
+            propias,
+            clave: String::new(),
+            leer_inbox: Some(leer_inbox),
+        }),
+    })
 }
 
 #[cfg(test)]
@@ -2573,6 +3871,83 @@ mod pruebas {
         assert!(otra.borrar_plantilla(mias[0].id.clone()));
         assert!(otra.plantillas_propias().is_empty());
         assert!(MesaMac::nueva().plantillas_propias().is_empty());
+        // Duplicar (Windows 2b66eb1e): con sus filas, sin tocar la original.
+        {
+            let o = mesa_en(&dir, "es");
+            let id = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(id.clone(), "es".into()).unwrap();
+            assert!(copia.aviso.contains("Pedidos (copia)"), "{copia:?}");
+            let t = o.tabla(copia.id.clone(), String::new()).unwrap();
+            assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
+            assert_eq!(o.tabla(id, String::new()).unwrap().nombre, "Pedidos");
+            assert!(o.a_la_papelera(copia.id.clone(), true));
+            assert!(o.borrar_para_siempre(copia.id));
+        }
+        // La papelera de bases (Windows 9e4bba38, c3e600e5).
+        let id = c[0].id.clone();
+        let otra = mesa_en(&dir, "es");
+        assert!(otra.poner_descripcion(id.clone(), "Lo de la obra".into()));
+        assert!(otra.a_la_papelera(id.clone(), true));
+        assert!(otra.colecciones().iter().all(|x| x.id != id));
+        let tiradas = otra.papelera();
+        assert_eq!(tiradas.len(), 1);
+        assert_eq!(tiradas[0].descripcion.as_deref(), Some("Lo de la obra"));
+        assert!(tiradas[0].en_papelera.is_some());
+        assert!(otra.a_la_papelera(id.clone(), false));
+        assert!(otra.papelera().is_empty() && otra.colecciones().iter().any(|x| x.id == id));
+        assert!(!otra.borrar_para_siempre(id.clone()), "solo desde la papelera");
+        assert!(otra.a_la_papelera(id.clone(), true));
+        assert!(otra.borrar_para_siempre(id.clone()));
+        assert!(otra.papelera().is_empty());
+        assert!(mesa_en(&dir, "es").colecciones().iter().all(|x| x.id != id));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_portada_y_el_inbox_de_la_mesa() {
+        // Windows eb5e36ec (`mesa/portada.rs`, `mesa/inbox.rs`, `a_una_base.rs`).
+        let dir = std::env::temp_dir().join(format!("mesa-inbox-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let n = crate::Nucleo::abrir(dir.display().to_string(), "Mac".into()).unwrap();
+        let chat = n.crear_chat("Obra".into()).unwrap().id;
+        let foto = dir.join("fachada.png");
+        std::fs::write(&foto, b"\x89PNG\r\n\x1a\n").unwrap();
+        n.adjuntar(chat.clone(), foto.display().to_string(), None).unwrap();
+        let pdf = dir.join("plano.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4 x").unwrap();
+        n.adjuntar(chat.clone(), pdf.display().to_string(), None).unwrap();
+        let m = n.mesa("es".into());
+        let p = m.portada("es".into(), 8);
+        assert_eq!(p.total, 2, "{p:?}");
+        assert!(p.bases.is_empty());
+        assert!(p.detalle.contains('2') && !p.detalle.starts_with("mesa-"), "{p:?}");
+        assert!(!p.cuentas.is_empty() && !p.cuentas.contains("mesa-"), "{p:?}");
+        assert_eq!(p.recientes.len(), 2);
+        assert!(!p.mas_vistas.is_empty(), "las que se hacen solas");
+        let i = m.inbox("todo".into(), None, String::new(), true, 60, "es".into());
+        assert_eq!(i.total, 2);
+        assert_eq!(i.vistas.len(), 6);
+        assert_eq!(i.dias.len(), 1);
+        assert!(i.dias[0].titulo.starts_with("Hoy"), "{:?}", i.dias[0].titulo);
+        assert_eq!(i.chats.iter().map(|c| c.nombre.as_str()).collect::<Vec<_>>(), vec!["Obra"]);
+        let docs = m.inbox("documentos".into(), None, "plano".into(), true, 0, "es".into());
+        assert_eq!(docs.total, 1);
+        let el = docs.dias[0].elementos[0].clone();
+        assert_eq!(el.tipo, "documento");
+        assert!(!el.enlazado);
+        assert!(m.ruta_del_inbox(el.chat.clone(), el.mensaje.clone()).is_some_and(|r| std::path::Path::new(&r).is_file()));
+        // «Añadir a una base»: una base en blanco y una fila por elemento.
+        let base = m.base_en_blanco("Entregas".into(), "es".into());
+        assert!(m.bases_para_anadir().iter().any(|b| b.id == base));
+        let todos: Vec<String> = i.dias.iter().flat_map(|d| d.elementos.iter().map(|e| e.uid.clone())).collect();
+        let aviso = m.anadir_a_base(base.clone(), todos.clone(), "es".into()).unwrap();
+        assert!(!aviso.starts_with("mesa-"), "{aviso}");
+        assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2);
+        let sin = m.inbox("sin-clasificar".into(), None, String::new(), true, 0, "es".into());
+        assert_eq!(sin.total, 0, "ya estan en una base");
+        assert_eq!(m.portada("es".into(), 8).bases.len(), 1);
+        assert!(m.anadir_a_base("no-esta".into(), todos, "es".into()).is_none());
+        assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2617,6 +3992,45 @@ mod pruebas {
         let t = m.tabla(nueva, String::new()).unwrap();
         assert_eq!(t.nombre, "Gastos");
         assert!(t.filas.iter().any(|f| f.titulo == "Cal"), "{:?}", t.filas);
+        // Plantillas de fila (Windows 5d86cbbe): desde una fila, por defecto,
+        // crear con ella, duplicar y borrar.
+        let f0 = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
+        let pl = m.plantilla_desde_fila(id.clone(), f0, "Plantilla nueva".into()).unwrap();
+        let ps = m.plantillas_de_fila(id.clone());
+        assert_eq!(ps.plantillas.len(), 1);
+        assert_eq!(ps.plantillas[0].nombre, "Pedir cemento");
+        assert!(ps.defecto.is_none());
+        assert!(m.plantilla_de_fila_por_defecto(id.clone(), Some(pl.clone())));
+        assert_eq!(m.plantillas_de_fila(id.clone()).defecto.as_deref(), Some(pl.as_str()));
+        let nf = m.nueva_fila_con(id.clone(), String::new(), Some(pl.clone())).unwrap();
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().any(|f| f.id == nf), "sin titulo: la plantilla no lo copia");
+        let nf2 = m.nueva_fila_con(id.clone(), "Otra".into(), Some(pl.clone())).unwrap();
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filas.iter().find(|f| f.id == nf2).unwrap().titulo, "Otra");
+        assert!(m.renombrar_plantilla_de_fila(id.clone(), pl.clone(), "Pedido".into()));
+        assert!(m.duplicar_o_borrar_plantilla_de_fila(id.clone(), pl.clone(), false, "es".into()));
+        let ps = m.plantillas_de_fila(id.clone());
+        assert!(ps.plantillas.iter().any(|p| p.nombre == "Pedido (copia)"), "{ps:?}");
+        assert!(m.duplicar_o_borrar_plantilla_de_fila(id.clone(), pl.clone(), true, "es".into()));
+        assert_eq!(m.plantillas_de_fila(id.clone()).plantillas.len(), 1);
+        assert!(m.borrar_filas(id.clone(), vec![nf, nf2]));
+        // Comentarios por bloque (Windows 26689aeb): un hilo, una respuesta,
+        // resolver; el contador de abiertos en el documento.
+        let fc = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
+        let bq = m.bloque_nuevo(id.clone(), fc.clone(), None, "parrafo".into()).unwrap();
+        assert!(m.documento(id.clone(), fc.clone()).unwrap().se_comenta);
+        assert!(m.comentar(id.clone(), fc.clone(), bq.clone(), "¿Cuántos?".into(), None));
+        let cs = m.comentarios_de_bloque(id.clone(), fc.clone(), bq.clone());
+        assert_eq!(cs.hilos.len(), 1);
+        assert!(m.comentar(id.clone(), fc.clone(), bq.clone(), "Tres".into(), Some(cs.hilos[0].id.clone())));
+        assert_eq!(m.comentarios_de_bloque(id.clone(), fc.clone(), bq.clone()).hilos[0].respuestas[0].texto, "Tres");
+        let doc = m.documento(id.clone(), fc.clone()).unwrap();
+        assert_eq!(doc.bloques.iter().find(|b| b.id == bq).unwrap().comentarios, 1);
+        assert!(m.resolver_comentario(id.clone(), fc.clone(), cs.hilos[0].id.clone(), true));
+        let doc = m.documento(id.clone(), fc.clone()).unwrap();
+        assert_eq!(doc.bloques.iter().find(|b| b.id == bq).unwrap().comentarios, 0);
+        assert!(m.comentarios_de_bloque(id.clone(), fc.clone(), "otro".into()).hilos.is_empty());
+        assert!(!MesaMac::nueva().documento(MesaMac::nueva().colecciones()[0].id.clone(), String::new()).is_some_and(|d| d.se_comenta));
         // Historial de la fila (Windows 8a8834e0): el cambio y «Recuperar».
         let f = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
         assert!(m.poner_titulo(id.clone(), f.clone(), "Pedir cal".into()));
@@ -2629,6 +4043,90 @@ mod pruebas {
         assert!(t.filas.iter().any(|x| x.titulo == "Pedir cemento"));
         assert!(!m.anadir_mensaje(chat, "no-existe".into(), id, None));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_fila_se_abre_como_documento_y_se_escribe() {
+        // Windows 72ef7c31 (`mesa/fila.rs`).
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let f = t.filas[1].id.clone();
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        assert_eq!(d.titulo, t.filas[1].titulo);
+        assert_eq!(d.anterior.as_deref(), Some(t.filas[0].id.as_str()));
+        assert!(!d.propiedades.is_empty());
+        let antes = d.bloques.len();
+        // Un bloque nuevo al principio, escribir e Intro: sigue otro.
+        let b = m.bloque_nuevo(id.clone(), f.clone(), None, "lista".into()).unwrap();
+        let sigue = m.escribir_bloque(id.clone(), f.clone(), b.clone(), "Cemento".into(), true).unwrap();
+        assert_ne!(sigue, b);
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        assert_eq!(d.bloques.len(), antes + 2);
+        assert_eq!((d.bloques[0].estilo.as_str(), d.bloques[0].texto.as_str()), ("lista", "Cemento"));
+        assert_eq!(d.bloques[1].estilo, "lista", "una lista sigue siendo lista");
+        // Intro en la lista vacia: vuelve a parrafo.
+        assert_eq!(m.escribir_bloque(id.clone(), f.clone(), sigue.clone(), String::new(), true).as_deref(), Some(sigue.as_str()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques[1].estilo, "parrafo");
+        // Convertir, sangrar, bajar, duplicar y borrar: cada uno un paso.
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "convertir:casilla".into()));
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "marcar".into()));
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        assert_eq!((d.bloques[0].estilo.as_str(), d.bloques[0].hecha), ("casilla", Some(true)));
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "convertir:destacado".into()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques[0].estilo, "destacado");
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "bajar".into()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques[1].id, b);
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "duplicar".into()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques.len(), antes + 3);
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "borrar".into()));
+        assert!(m.deshacer(id.clone()));
+        assert!(m.documento(id.clone(), f.clone()).unwrap().bloques.iter().any(|x| x.id == b));
+        assert!(!m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "convertir:nada".into()));
+        let texto = m.fila_como_texto(id.clone(), f.clone()).unwrap();
+        assert!(texto.starts_with(&format!("# {}", t.filas[1].titulo)) && texto.contains("> Cemento"), "{texto}");
+        assert_eq!(estilos_de_bloque().len(), 12);
+        // Las propiedades se editan desde el documento.
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        let tx = d.propiedades.iter().find(|p| !p.solo_ver && p.opciones.is_empty() && p.casilla.is_none() && p.tipo == "texto");
+        if let Some(p) = tx {
+            assert!(m.poner_valor_de_fila(id.clone(), f.clone(), p.prop.clone(), "Hola".into()));
+            assert_eq!(m.documento(id.clone(), f.clone()).unwrap().propiedades.iter().find(|x| x.prop == p.prop).unwrap().texto, "Hola");
+        }
+        if let Some(p) = d.propiedades.iter().find(|p| !p.opciones.is_empty()) {
+            let o = p.opciones.last().unwrap().id.clone();
+            assert!(m.poner_opciones_de_fila(id.clone(), f.clone(), p.prop.clone(), vec![o.clone()]));
+            assert!(m.documento(id.clone(), f.clone()).unwrap().propiedades.iter().find(|x| x.prop == p.prop).unwrap().elegidas.contains(&o));
+            assert!(m.deshacer(id.clone()));
+        }
+        if let Some(p) = d.propiedades.iter().find(|p| p.casilla.is_some()) {
+            let v = !p.casilla.unwrap();
+            assert!(m.poner_casilla_de_fila(id.clone(), f.clone(), p.prop.clone(), v));
+            assert_eq!(m.documento(id.clone(), f.clone()).unwrap().propiedades.iter().find(|x| x.prop == p.prop).unwrap().casilla, Some(v));
+        }
+        // El modo plantilla (Windows 1f83ea5e): una vacia, su cuerpo se
+        // escribe con el documento, se deshace, y los relativos.
+        let pl = m.plantilla_vacia(id.clone(), "Visita".into()).unwrap();
+        let modo = m.modo_plantilla(id.clone(), pl.clone()).unwrap();
+        assert_eq!(modo.nombre, "Visita");
+        let doc = m.documento(modo.id.clone(), modo.fila.clone()).unwrap();
+        assert!(doc.bloques.is_empty() && !doc.se_comenta, "{doc:?}");
+        let b = m.bloque_nuevo(modo.id.clone(), modo.fila.clone(), None, "titulo2".into()).unwrap();
+        assert!(m.escribir_bloque(modo.id.clone(), modo.fila.clone(), b.clone(), "Qué revisar".into(), false).is_some());
+        assert_eq!(m.documento(modo.id.clone(), modo.fila.clone()).unwrap().bloques[0].texto, "Qué revisar");
+        assert!(m.deshacer(modo.id.clone()));
+        assert!(m.documento(modo.id.clone(), modo.fila.clone()).unwrap().bloques[0].texto.is_empty());
+        assert!(m.rehacer(modo.id.clone()));
+        // Lo escrito es la plantilla: una fila nueva con ella lo trae.
+        let nf = m.nueva_fila_con(id.clone(), "Lunes".into(), Some(pl.clone())).unwrap();
+        assert_eq!(m.documento(id.clone(), nf.clone()).unwrap().bloques[0].texto, "Qué revisar");
+        let rel = m.relativos_de_plantilla(id.clone(), pl.clone(), "es".into());
+        if let Some(r) = rel.first() {
+            assert!(m.poner_relativo(id.clone(), pl.clone(), r.prop.clone(), Some(r.opciones[0].id.clone())));
+            let r2 = m.relativos_de_plantilla(id.clone(), pl.clone(), "es".into());
+            assert_eq!(r2[0].puesto.as_deref(), Some(r.opciones[0].id.as_str()));
+            assert!(!r2[0].opciones[0].nombre.starts_with("col-"), "{r2:?}");
+        }
     }
 
     #[test]

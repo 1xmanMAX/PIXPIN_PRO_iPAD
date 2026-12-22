@@ -34,7 +34,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::canonico::Json;
-use crate::disco::{Disco, Marca, PORTATIL};
+use crate::disco::{Disco, Marca};
+use crate::enlazados::{self, Vivos, adjunto_de};
 use crate::kotlin;
 use crate::mensajes::{Aparato, LapidaDeChat};
 
@@ -138,6 +139,12 @@ pub struct Tirado {
     /// cuaderno): la papelera lo enseña todo junto y lo devuelve todo junto.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grupo: Option<String>,
+    /// (Mesa v3) **Un archivo que se quedo sin mensaje y sin ninguna fila que
+    /// lo enlace**: el codigo que citaba la fila. No es un mensaje borrado,
+    /// asi que un «para siempre» de antes no se lo lleva; si una fila lo
+    /// vuelve a enlazar, sale de la papelera.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suelto: Option<String>,
 }
 
 impl Tirado {
@@ -273,14 +280,6 @@ pub fn entradas_de(todo: Vec<Tirado>) -> Vec<Entrada> {
     salida
 }
 
-/// La ruta portatil (`guardados/…`) del adjunto de un mensaje, si tiene.
-fn adjunto_de(m: &Json) -> Option<String> {
-    kotlin::cadena(m, "ruta")
-        .and_then(|r| r.strip_prefix(PORTATIL))
-        .filter(|r| r.starts_with("guardados/"))
-        .map(str::to_string)
-}
-
 /// **Mete `m` en la papelera**, con su adjunto (si es de `guardados/`) y lo
 /// anotado con su codigo: los archivos **se mueven**, no se copian. Si ya
 /// estaba, se juntan. `no_mover`: rutas portatiles que siguen siendo de
@@ -300,6 +299,7 @@ pub fn meter<D: Disco + ?Sized>(
     if crate::turno::es_local(Some(chat)) {
         return Ok(Vec::new());
     }
+    let _llave = llave();
     let uid = kotlin::unico(m);
     let antes = tirado(d, chat, &uid);
     let mut movidos = antes
@@ -338,9 +338,7 @@ pub fn meter<D: Disco + ?Sized>(
             nombre = format!("x{nombre}");
         }
         let destino = carpeta.join(&nombre);
-        let movido = std::fs::rename(&origen, &destino).is_ok()
-            || (std::fs::copy(&origen, &destino).is_ok() && std::fs::remove_file(&origen).is_ok());
-        if movido {
+        if mover(&origen, &destino) {
             movidos.insert(rel.clone(), nombre);
             fuera.push(rel);
         }
@@ -367,19 +365,135 @@ pub fn meter<D: Disco + ?Sized>(
         grupo: grupo
             .map(str::to_string)
             .or_else(|| antes.as_ref().and_then(|a| a.grupo.clone())),
+        suelto: antes.as_ref().and_then(|a| a.suelto.clone()),
     };
-    let f = ficha(d, chat, &uid);
-    if let Some(p) = f.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    crate::disco::escribir_atomico(&f, serde_json::to_string(&t)?.as_bytes())?;
+    escribir_ficha(d, &t)?;
     Ok(fuera)
 }
 
+/// Una operacion de la papelera cada vez: la vuelta, el chat y la Mesa
+/// mueven archivos desde hilos distintos. No es reentrante.
+fn llave() -> std::sync::MutexGuard<'static, ()> {
+    static LLAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LLAVE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn escribir_ficha<D: Disco + ?Sized>(d: &D, t: &Tirado) -> io::Result<()> {
+    let f = ficha(d, &t.chat, &t.uid);
+    if let Some(p) = f.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    crate::disco::escribir_atomico(&f, serde_json::to_string(t)?.as_bytes())
+}
+
+/// Fuera la ficha y sus archivos (y nada de otra ficha con el mismo codigo
+/// en otro chat, que comparte la carpeta).
+fn quitar_del_disco<D: Disco + ?Sized>(d: &D, t: &Tirado) {
+    let carpeta = carpeta_de(d, &t.uid);
+    let _ = std::fs::remove_file(ficha(d, &t.chat, &t.uid));
+    if papelera(d)
+        .iter()
+        .any(|x| limpio(&x.uid) == limpio(&t.uid) && !x.archivos.is_empty())
+    {
+        for nombre in t.archivos.values() {
+            let _ = std::fs::remove_file(carpeta.join(nombre));
+        }
+    } else {
+        let _ = std::fs::remove_dir_all(&carpeta);
+    }
+}
+
+/// Como falla mover, en las pruebas: sin poder cambiar el nombre, y la copia
+/// que hace (`None`: la de verdad).
+#[cfg(test)]
+pub(crate) type CopiaDePrueba = fn(&std::path::Path, &std::path::Path) -> io::Result<()>;
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SIN_RENOMBRAR: std::cell::Cell<Option<Option<CopiaDePrueba>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn renombrar(origen: &std::path::Path, destino: &std::path::Path) -> bool {
+    #[cfg(test)]
+    if SIN_RENOMBRAR.get().is_some() {
+        return false;
+    }
+    std::fs::rename(origen, destino).is_ok()
+}
+
+fn copiar(origen: &std::path::Path, a: &std::path::Path) -> io::Result<()> {
+    #[cfg(test)]
+    if let Some(Some(f)) = SIN_RENOMBRAR.get() {
+        return f(origen, a);
+    }
+    let mut de = std::fs::File::open(origen)?;
+    let mut a = std::fs::File::create(a)?;
+    io::copy(&mut de, &mut a)?;
+    a.sync_all()
+}
+
+/// Si dos ficheros son iguales, byte a byte.
+pub fn iguales(a: &std::path::Path, b: &std::path::Path) -> io::Result<bool> {
+    use io::Read;
+    let (mut a, mut b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut x, mut y) = (vec![0u8; 1 << 16], vec![0u8; 1 << 16]);
+    loop {
+        let n = a.read(&mut x)?;
+        if n == 0 {
+            return Ok(b.read(&mut y)? == 0);
+        }
+        b.read_exact(&mut y[..n])?;
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+    }
+}
+
+/// **Copia `origen` en `destino`** (que no esta) y no da por buena una copia
+/// a medias: en un temporal, comparado entero antes de darle el nombre bueno.
+pub fn copiar_entero(origen: &std::path::Path, destino: &std::path::Path) -> io::Result<()> {
+    if let Some(p) = destino.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    let tmp = crate::disco::con_sufijo(destino, ".moviendo");
+    let hecho = copiar(origen, &tmp).and_then(|()| {
+        if !iguales(origen, &tmp)? || destino.exists() {
+            return Err(io::Error::other("la copia no salio igual"));
+        }
+        std::fs::rename(&tmp, destino)
+    });
+    if hecho.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    hecho
+}
+
+/// **Mueve `origen` a `destino`**: por su nombre o, si no se deja, copiando
+/// a un temporal que se compara entero con el original antes de darle el
+/// nombre bueno. El original solo se borra con la copia ya en su sitio; si
+/// algo falla, queda como estaba y no hay ningun `destino` a medias.
+pub fn mover(origen: &std::path::Path, destino: &std::path::Path) -> bool {
+    if renombrar(origen, destino) {
+        return true;
+    }
+    let bien = copiar_entero(origen, destino).is_ok();
+    if bien {
+        let _ = std::fs::remove_file(origen);
+    }
+    bien
+}
+
 /// **Saca `t` de la papelera**: sus archivos vuelven a su sitio (si nadie lo
-/// ocupo entretanto) y la ficha se va. Devuelve las rutas repuestas.
+/// ocupo entretanto) y la ficha se va. Lo que no se pudo devolver (sin
+/// espacio) sigue aqui con su ficha: no se destruye el unico original.
+/// Devuelve las rutas repuestas.
 pub fn sacar<D: Disco + ?Sized>(d: &D, t: &Tirado) -> Vec<String> {
+    let _llave = llave();
     let mut repuestos = Vec::new();
+    let mut quedan = BTreeMap::new();
     let carpeta = carpeta_de(d, &t.uid);
     for (rel, nombre) in &t.archivos {
         let origen = carpeta.join(nombre);
@@ -387,40 +501,430 @@ pub fn sacar<D: Disco + ?Sized>(d: &D, t: &Tirado) -> Vec<String> {
         if !origen.is_file() {
             continue;
         }
-        if destino.exists() {
+        if destino.is_file() {
             let _ = std::fs::remove_file(&origen);
             continue;
         }
         if let Some(p) = destino.parent() {
             let _ = std::fs::create_dir_all(p);
         }
-        if std::fs::rename(&origen, &destino).is_ok()
-            || (std::fs::copy(&origen, &destino).is_ok() && std::fs::remove_file(&origen).is_ok())
-        {
+        if mover(&origen, &destino) {
             repuestos.push(rel.clone());
+        } else {
+            quedan.insert(rel.clone(), nombre.clone());
         }
     }
-    let _ = std::fs::remove_dir_all(&carpeta);
-    let _ = std::fs::remove_file(ficha(d, &t.chat, &t.uid));
+    if quedan.is_empty() {
+        quitar_del_disco(d, t);
+    } else {
+        let _ = escribir_ficha(
+            d,
+            &Tirado {
+                archivos: quedan,
+                ..t.clone()
+            },
+        );
+    }
     repuestos
 }
 
-/// **Para siempre**: la ficha y sus archivos, fuera.
-pub fn tirar<D: Disco + ?Sized>(d: &D, t: &Tirado) {
-    let _ = std::fs::remove_dir_all(carpeta_de(d, &t.uid));
-    let _ = std::fs::remove_file(ficha(d, &t.chat, &t.uid));
+fn de(l: &[Tirado], que: impl Fn(&Tirado) -> Vec<String>) -> HashSet<String> {
+    l.iter().flat_map(que).collect()
 }
 
-/// Lo que lleva mas de [DIAS_EN_LA_PAPELERA] dias, fuera. Devuelve cuantos.
+fn codigos(t: &Tirado) -> Vec<String> {
+    std::iter::once(t.uid.clone())
+        .chain(t.suelto.clone())
+        .collect()
+}
+
+/// Las rutas de `t`: lo que guarda y su adjunto, aunque se quedara en su
+/// sitio.
+fn rutas(t: &Tirado) -> Vec<String> {
+    t.archivos
+        .keys()
+        .cloned()
+        .chain(t.mensaje().and_then(|m| enlazados::adjunto_de(&m)))
+        .collect()
+}
+
+/// Lo que enlazan las filas de lo que guardan estos; `None` si no se sabe.
+fn enlazado<D: Disco + ?Sized>(d: &D, l: &[Tirado]) -> Option<Vivos> {
+    enlazados::vivos(d, &de(l, codigos), &de(l, rutas), &HashSet::new())
+}
+
+/// **Para siempre**: ver [tirar_varios].
+pub fn tirar<D: Disco + ?Sized>(d: &D, t: &Tirado) -> usize {
+    tirar_varios(d, std::slice::from_ref(t))
+}
+
+/// **Para siempre**, y el unico sitio que destruye lo de la papelera
+/// (vaciar, caducar, «Borrar para siempre», aqui o desde otro aparato). **Lo
+/// que enlace una fila viva de Mesa vuelve antes a su sitio**; si no se
+/// puede saber que esta enlazado, no se tira nada (se queda para la
+/// proxima). Devuelve cuantos se fueron.
+pub fn tirar_varios<D: Disco + ?Sized>(d: &D, todo: &[Tirado]) -> usize {
+    if todo.is_empty() {
+        return 0;
+    }
+    let con: Vec<Tirado> = todo
+        .iter()
+        .filter(|t| !t.archivos.is_empty())
+        .cloned()
+        .collect();
+    let vivos = if con.is_empty() {
+        Vivos::default()
+    } else {
+        match enlazado(d, &con) {
+            Some(v) => v,
+            None => return 0,
+        }
+    };
+    let mut vuelven = Vec::new();
+    let mut tirados = 0;
+    {
+        let _llave = llave();
+        let mut sitio = Sitios::nuevo(d);
+        for t in todo {
+            let queda = reponer(d, t, &vivos, &mut sitio, &mut vuelven);
+            // No se pudo devolver a su sitio (sin espacio, sin permiso): no
+            // se tira.
+            if falta_de(d, &queda, &vivos, &mut sitio) {
+                apuntar_pendiente(d);
+                if queda != *t {
+                    let _ = escribir_ficha(d, &queda);
+                }
+                continue;
+            }
+            quitar_del_disco(d, t);
+            tirados += 1;
+        }
+    }
+    d.diario().archivos(&vuelven);
+    tirados
+}
+
+/// Lo que lleva mas de [DIAS_EN_LA_PAPELERA] dias, fuera; y antes, si algun
+/// rescate fallo, se reintenta. Devuelve cuantos.
 pub fn caducar<D: Disco + ?Sized>(d: &D, ahora: i64) -> usize {
+    if pendiente(d).exists() {
+        repasar(d);
+    }
     let viejos: Vec<Tirado> = papelera(d)
         .into_iter()
         .filter(|t| ahora > t.caduca())
         .collect();
-    for t in &viejos {
-        tirar(d, t);
+    tirar_varios(d, &viejos)
+}
+
+/// Que paso al destruir: lo que se fue, lo que usa una base de datos (se
+/// queda) y lo que no se pudo comprobar o devolver (tambien).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Destruido {
+    pub fuera: Vec<Tirado>,
+    pub en_uso: Vec<Tirado>,
+    pub sin_poder: Vec<Tirado>,
+}
+
+/// **«Borrar para siempre» y «Vaciar», pedido por el usuario**: como
+/// [tirar_varios], pero lo que usa una base de datos **se queda** y se dice
+/// ([`Destruido::en_uso`]), en vez de quitar la entrada y dejar el archivo
+/// sin que nadie lo sepa.
+pub fn destruir<D: Disco + ?Sized>(d: &D, todo: &[Tirado]) -> Destruido {
+    let con: Vec<Tirado> = todo
+        .iter()
+        .filter(|t| !rutas(t).is_empty())
+        .cloned()
+        .collect();
+    let v = if con.is_empty() {
+        Vivos::default()
+    } else {
+        match enlazado(d, &con) {
+            Some(v) => v,
+            None => {
+                return Destruido {
+                    sin_poder: todo.to_vec(),
+                    ..Default::default()
+                };
+            }
+        }
+    };
+    let usa = |t: &Tirado| {
+        !rutas(t).is_empty()
+            && (codigos(t).iter().any(|u| v.uids.contains_key(u))
+                || rutas(t).iter().any(|r| v.rutas.contains_key(r)))
+    };
+    let (en_uso, van): (Vec<Tirado>, Vec<Tirado>) = todo.iter().cloned().partition(usa);
+    if !en_uso.is_empty() {
+        d.diario().archivos(&rescatar(d, &v));
     }
-    viejos.len()
+    tirar_varios(d, &van);
+    let (sin_poder, fuera) = van
+        .into_iter()
+        .partition(|t| tirado(d, &t.chat, &t.uid).is_some());
+    Destruido {
+        fuera,
+        en_uso,
+        sin_poder,
+    }
+}
+
+/// Las bases de datos (sus nombres) que usan `t`.
+pub fn bases_que_usan<D: Disco + ?Sized>(d: &D, t: &Tirado) -> Vec<String> {
+    enlazados::nombres_de_bases(
+        d,
+        &codigos(t).into_iter().collect(),
+        &rutas(t).into_iter().collect(),
+    )
+}
+
+/// Esta si algun rescate fallo: se reintenta al arrancar y en cada vuelta
+/// ([caducar]).
+fn pendiente<D: Disco + ?Sized>(d: &D) -> PathBuf {
+    carpeta_de_la_papelera(d).join("por-rescatar")
+}
+
+pub fn apuntar_pendiente<D: Disco + ?Sized>(d: &D) {
+    let f = pendiente(d);
+    if f.parent().is_some_and(|p| p.is_dir()) {
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(f);
+    }
+}
+
+/// **Devuelve a su sitio todo lo enlazado que siga aqui** (un rescate que
+/// fallo, o un cierre antes de hacerlo). Al arrancar y si hay pendientes.
+/// Devuelve si no quedo nada por hacer.
+pub fn repasar<D: Disco + ?Sized>(d: &D) -> bool {
+    let con: Vec<Tirado> = papelera(d)
+        .into_iter()
+        .filter(|t| !t.archivos.is_empty())
+        .collect();
+    let v = if con.is_empty() {
+        Vivos::default()
+    } else {
+        match enlazado(d, &con) {
+            Some(v) => v,
+            None => {
+                apuntar_pendiente(d);
+                return false;
+            }
+        }
+    };
+    let _ = std::fs::remove_file(pendiente(d));
+    if !v.es_vacio() {
+        d.diario().archivos(&rescatar(d, &v));
+    }
+    !pendiente(d).exists()
+}
+
+// ------------------------------------------- lo que enlaza Mesa (`enlazados`)
+
+/// A que chat vuelve cada cosa: al suyo si sigue estando; si no, al de la
+/// base que lo cita (en el PC cada chat tiene su carpeta, y a la de uno que
+/// ya no esta no la mira nadie).
+struct Sitios<'a, D: Disco + ?Sized> {
+    d: &'a D,
+    chats: Option<HashSet<String>>,
+}
+
+impl<'a, D: Disco + ?Sized> Sitios<'a, D> {
+    fn nuevo(d: &'a D) -> Self {
+        Sitios { d, chats: None }
+    }
+
+    fn de(&mut self, t: &Tirado, rel: &str, v: &Vivos) -> PathBuf {
+        let d = self.d;
+        let fin = destino_de(t, rel);
+        let chats = self.chats.get_or_insert_with(|| {
+            d.chats()
+                .map(|l| l.into_iter().map(|c| c.id).collect())
+                .unwrap_or_default()
+        });
+        let chat = if t.chat == crate::disco::GENERAL || chats.contains(&t.chat) {
+            t.chat.as_str()
+        } else {
+            v.chat_de(Some(&t.uid), Some(rel))
+                .or_else(|| v.chat_de(t.suelto.as_deref(), None))
+                .unwrap_or(&t.chat)
+        };
+        d.ruta(chat, &fin)
+    }
+}
+
+/// Los archivos de `t` que cuentan como enlazados: todos si se cita su
+/// mensaje; si no, los de una ruta enlazada.
+fn enlazados_de<'a>(t: &'a Tirado, v: &Vivos) -> Vec<&'a String> {
+    let citado = codigos(t).iter().any(|u| v.uids.contains_key(u));
+    t.archivos
+        .keys()
+        .filter(|r| citado || v.rutas.contains_key(*r))
+        .collect()
+}
+
+/// ¿Queda en la papelera algo enlazado que no esta en su sitio?
+fn falta_de<D: Disco + ?Sized>(d: &D, t: &Tirado, v: &Vivos, s: &mut Sitios<'_, D>) -> bool {
+    enlazados_de(t, v).into_iter().any(|rel| {
+        carpeta_de(d, &t.uid).join(&t.archivos[rel]).is_file() && !s.de(t, rel, v).is_file()
+    })
+}
+
+/// Donde va `rel` para la fila: lo anotado sobre un suelto, con el codigo
+/// que cita ella.
+fn destino_de(t: &Tirado, rel: &str) -> String {
+    match &t.suelto {
+        Some(s) if *s != t.uid => rel.replace(&format!("anot-{}", t.uid), &format!("anot-{s}")),
+        _ => rel.to_string(),
+    }
+}
+
+fn reponer<D: Disco + ?Sized>(
+    d: &D,
+    t: &Tirado,
+    v: &Vivos,
+    s: &mut Sitios<'_, D>,
+    vuelven: &mut Vec<String>,
+) -> Tirado {
+    let mut quedan = t.archivos.clone();
+    for rel in enlazados_de(t, v) {
+        let origen = carpeta_de(d, &t.uid).join(&t.archivos[rel]);
+        let destino = s.de(t, rel, v);
+        if !origen.is_file() || destino.exists() {
+            continue;
+        }
+        if let Some(p) = destino.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        if mover(&origen, &destino) {
+            quedan.remove(rel);
+            vuelven.push(crate::disco::relativa(&d.raiz(), &destino).unwrap_or(rel.clone()));
+        }
+    }
+    Tirado {
+        archivos: quedan,
+        ..t.clone()
+    }
+}
+
+/// **Rescata** lo que citan las filas `v`: vuelve a su sitio; el mensaje
+/// borrado sigue en la papelera. Devuelve lo que volvio, relativo a la raiz.
+pub fn rescatar<D: Disco + ?Sized>(d: &D, v: &Vivos) -> Vec<String> {
+    let mut vuelven = Vec::new();
+    let _llave = llave();
+    let mut s = Sitios::nuevo(d);
+    for t in papelera(d) {
+        if enlazados_de(&t, v).is_empty() {
+            continue;
+        }
+        let queda = reponer(d, &t, v, &mut s, &mut vuelven);
+        if falta_de(d, &queda, v, &mut s) {
+            apuntar_pendiente(d);
+        }
+        if queda == t {
+            continue;
+        }
+        if queda.archivos.is_empty() && t.suelto.is_some() {
+            quitar_del_disco(d, &t);
+        } else {
+            let _ = escribir_ficha(d, &queda);
+        }
+    }
+    vuelven
+}
+
+/// **Un archivo sin mensaje y sin filas, a la papelera** con lo anotado con
+/// `citado` (el codigo que citaba la fila del chat `de_la_fila`). Si el
+/// mensaje borrado aun esta en ella, se junta con el, y sus dias vuelven a
+/// contar desde ahora. Devuelve lo que se fue de su sitio, relativo a la
+/// raiz.
+pub fn soltar<D: Disco + ?Sized>(
+    d: &D,
+    m: &Json,
+    citado: &str,
+    de_la_fila: &str,
+    ahora: i64,
+) -> io::Result<Vec<String>> {
+    let _llave = llave();
+    let chat = kotlin::chat_de(m);
+    let suyo = kotlin::unico(m);
+    // El de `m` sale siempre igual del citado, asi que tambien puede estar
+    // ya aqui (se restauro y se volvio a borrar).
+    let l = papelera(d);
+    let antes = l
+        .iter()
+        .find(|t| t.uid == citado)
+        .or_else(|| l.iter().find(|t| t.uid == suyo))
+        .cloned();
+    let uid = antes.as_ref().map_or(suyo, |t| t.uid.clone());
+    let mut movidos = antes
+        .as_ref()
+        .map(|t| t.archivos.clone())
+        .unwrap_or_default();
+    let mut fuera = Vec::new();
+    let carpeta = carpeta_de(d, &uid);
+    // Lo anotado puede estar con el archivo (en el PC, en la carpeta de su
+    // chat de origen) o con la base.
+    let mut suyos: Vec<(String, PathBuf)> = enlazados::adjunto_de(m)
+        .map(|r| (r.clone(), d.ruta(de_la_fila, &r)))
+        .into_iter()
+        .collect();
+    for (c, rel) in d
+        .anotado_por_uid(de_la_fila)
+        .remove(citado)
+        .unwrap_or_default()
+    {
+        let f = d.ruta(&c, &rel);
+        if !suyos.iter().any(|(r, _)| *r == rel) {
+            suyos.push((rel, f));
+        }
+    }
+    for (rel, origen) in suyos {
+        let como = rel.replace(&format!("anot-{citado}"), &format!("anot-{uid}"));
+        if !origen.is_file() || movidos.contains_key(&como) {
+            continue;
+        }
+        std::fs::create_dir_all(&carpeta)?;
+        let base = origen
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let mut nombre = format!("{}-{}", movidos.len(), limpio(&base));
+        while carpeta.join(&nombre).exists() {
+            nombre = format!("x{nombre}");
+        }
+        if mover(&origen, &carpeta.join(&nombre)) {
+            movidos.insert(como, nombre);
+            fuera.push(crate::disco::relativa(&d.raiz(), &origen).unwrap_or(rel));
+        }
+    }
+    if fuera.is_empty() {
+        return Ok(fuera);
+    }
+    let t = match antes {
+        Some(t) => Tirado {
+            archivos: movidos,
+            desde: ahora,
+            suelto: t
+                .suelto
+                .clone()
+                .or_else(|| (citado != uid).then(|| citado.to_string())),
+            ..t
+        },
+        None => Tirado {
+            chat,
+            uid,
+            mensaje: m.a_texto(),
+            cuando: ahora,
+            archivos: movidos,
+            desde: ahora,
+            suelto: Some(citado.to_string()),
+            ..Default::default()
+        },
+    };
+    escribir_ficha(d, &t)?;
+    Ok(fuera)
 }
 
 // ------------------------------------------------- avisos y conservados
@@ -904,6 +1408,13 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
             .chain(llegan.iter())
             .filter_map(adjunto_de)
             .collect();
+        // (Mesa v3, decision 4) Lo que alguna fila enlaza no se va con su
+        // mensaje.
+        quedan.extend(enlazados::protegidas(
+            d,
+            chat,
+            &idos.iter().map(|(_, m)| m).collect::<Vec<_>>(),
+        ));
         if !no_mover.is_empty() {
             for (_, m) in &idos {
                 if let Some(r) = adjunto_de(m)
@@ -1042,12 +1553,17 @@ pub fn aplicar_sabiendo_por<D: Disco + ?Sized>(
     if nuevas != marcas {
         d.escribir_marcas(&nuevas)?;
     }
-    // Lo que estaba en la papelera de algo que alguien borro para siempre.
-    for mk in nuevas.iter().filter(|m| m.chat == chat && m.fin) {
-        if let Some(t) = mk.uid.as_deref().and_then(|u| tirado(d, chat, u)) {
-            tirar(d, &t);
-        }
-    }
+    // Lo que estaba en la papelera de algo que alguien borro para siempre. (Mesa
+    // v3) Un archivo suelto no es aquel mensaje: solo se va si el «para
+    // siempre» es de ahora.
+    let de_ahora = |u: &str| ultima_vieja.get(u).is_none_or(|m| !m.fin);
+    let van: Vec<Tirado> = nuevas
+        .iter()
+        .filter(|m| m.chat == chat && m.fin)
+        .filter_map(|mk| mk.uid.as_deref())
+        .filter_map(|u| tirado(d, chat, u).filter(|t| t.suelto.is_none() || de_ahora(u)))
+        .collect();
+    tirar_varios(d, &van);
     // Los avisos: fuera los de lo que se fue, dentro los nuevos.
     let fuera: HashSet<String> = idos.iter().map(|(k, _)| k.clone()).collect();
     if !nuevos_avisos.is_empty() || !fuera.is_empty() {
@@ -1140,39 +1656,57 @@ pub fn devolver_varios<D: Disco + ?Sized>(
 
 /// **«Borrar para siempre»** (`Disco.borrarParaSiempre`): fuera de la
 /// papelera de aqui y, con `fin` en la marca, de la de los demas. Un
-/// contenedor, con todo lo que se fue con el.
-pub fn borrar_para_siempre<D: Disco + ?Sized>(d: &D, chat: &str, uid: &str) -> io::Result<()> {
-    let mut uids: HashSet<String> = HashSet::from([uid.to_string()]);
-    for t in del_grupo(d, chat, uid) {
-        tirar(d, &t);
-        uids.insert(t.uid);
+/// contenedor, con todo lo que se fue con el. Lo que usa una base de datos
+/// se queda, y se dice.
+pub fn borrar_para_siempre<D: Disco + ?Sized>(
+    d: &D,
+    chat: &str,
+    uid: &str,
+) -> io::Result<Destruido> {
+    let tirados = del_grupo(d, chat, uid);
+    destruir_y_marcar(d, &tirados, Some((chat, uid)))
+}
+
+fn destruir_y_marcar<D: Disco + ?Sized>(
+    d: &D,
+    tirados: &[Tirado],
+    otro: Option<(&str, &str)>,
+) -> io::Result<Destruido> {
+    let hecho = destruir(d, tirados);
+    // Solo lo que de verdad se fue: lo que se queda aqui no se manda borrar
+    // a los demas.
+    let mut cuales: HashSet<(&str, &str)> = hecho
+        .fuera
+        .iter()
+        .map(|t| (t.chat.as_str(), t.uid.as_str()))
+        .chain(otro)
+        .collect();
+    for t in hecho.en_uso.iter().chain(&hecho.sin_poder) {
+        cuales.remove(&(t.chat.as_str(), t.uid.as_str()));
     }
     let marcas = d.marcas();
-    if marcas
-        .iter()
-        .any(|m| m.chat == chat && m.uid.as_ref().is_some_and(|u| uids.contains(u)) && !m.fin)
-    {
+    let suya = |m: &Marca| {
+        m.uid
+            .as_deref()
+            .is_some_and(|u| cuales.contains(&(m.chat.as_str(), u)))
+    };
+    if marcas.iter().any(|m| !m.fin && suya(m)) {
         let nuevas: Vec<Marca> = marcas
             .into_iter()
             .map(|mut m| {
-                if m.chat == chat && m.uid.as_ref().is_some_and(|u| uids.contains(u)) {
-                    m.fin = true;
-                }
+                m.fin |= suya(&m);
                 m
             })
             .collect();
         d.escribir_marcas(&nuevas)?;
     }
-    Ok(())
+    Ok(hecho)
 }
 
-/// **«Vaciar la papelera»**: todo para siempre. Devuelve cuantos.
-pub fn vaciar_papelera<D: Disco + ?Sized>(d: &D) -> io::Result<usize> {
-    let todo = papelera(d);
-    for t in &todo {
-        borrar_para_siempre(d, &t.chat, &t.uid)?;
-    }
-    Ok(todo.len())
+/// **«Vaciar la papelera»**: todo para siempre, menos lo que use una base de
+/// datos. Dice que se fue y que no.
+pub fn vaciar_papelera<D: Disco + ?Sized>(d: &D) -> io::Result<Destruido> {
+    destruir_y_marcar(d, &papelera(d), None)
 }
 
 /// **«Conservar» lo que sobrevivio a un borrado**: se queda y ya; el aviso

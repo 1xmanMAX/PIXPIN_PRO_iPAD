@@ -36,9 +36,9 @@ pub fn es_enviados(f: &Ficha) -> bool {
 /// ficha y de chat es [`ENVIADOS`]; el nombre que se ve, `nombre` (el del
 /// idioma), solo al nacer.
 pub fn asegurar(raiz: &Path, nombre: &str, cuando: i64, aparato: &str) -> std::io::Result<Ficha> {
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    if let Some(f) = indice.proyectos.iter().find(|f| es_enviados(f)) {
-        return Ok(f.clone());
+    let ya = |i: &Indice| i.proyectos.iter().find(|f| es_enviados(f)).cloned();
+    if let Some(f) = ya(&Indice::leer_si_esta(raiz)?) {
+        return Ok(f);
     }
     let mut f = Ficha::nueva(
         if nombre.trim().is_empty() {
@@ -55,9 +55,13 @@ pub fn asegurar(raiz: &Path, nombre: &str, cuando: i64, aparato: &str) -> std::i
         serde_json::Value::String(ENVIADOS.into()),
     );
     std::fs::create_dir_all(almacen::carpeta(raiz, ENVIADOS))?;
-    indice.proyectos.push(f.clone());
-    indice.guardar(raiz)?;
-    Ok(f)
+    Indice::cambiar(raiz, |i| {
+        if let Some(f) = ya(i) {
+            return Ok(f);
+        }
+        i.proyectos.push(f.clone());
+        Ok(f)
+    })
 }
 
 fn archivo_de_ajustes(raiz: &Path) -> PathBuf {
@@ -116,6 +120,11 @@ pub fn por_caducar(mensajes: &[cuaderno::Mensaje], ahora: i64, c: Caducidad) -> 
 
 /// **Borra lo caducado**, con su adjunto (`EnviadosEnElTelefono.limpiar`).
 /// Devuelve cuantos se fueron: quien llama avisa.
+///
+/// El archivo que enlaza una fila de la Mesa **se queda en su sitio**, donde
+/// la fila lo encuentra; cuando se quite el ultimo enlace ira a la papelera,
+/// como cualquier otro sin mensaje. Si no se puede leer lo que enlaza la
+/// Mesa, no caduca nada: se queda para la proxima.
 pub fn limpiar(raiz: &Path, ahora: i64) -> std::io::Result<usize> {
     let carpeta = almacen::carpeta(raiz, ENVIADOS);
     if !carpeta.join("guardados.jsonl").is_file() {
@@ -128,9 +137,14 @@ pub fn limpiar(raiz: &Path, ahora: i64) -> std::io::Result<usize> {
     if fuera.is_empty() {
         return Ok(0);
     }
+    pindesk_sincro::disco::Disco::filas_de_mesa(&crate::vista::DiscoPc::nuevo(raiz))?;
     let quitados = cuaderno::quitar(&carpeta, &fuera)?;
     for m in &quitados {
-        borrar_su_adjunto(&carpeta, m);
+        // Se pregunta por cada uno, ya sin su mensaje: una fila pudo
+        // enlazarlo entretanto.
+        if !crate::vista::enlazado(raiz, ENVIADOS, m) {
+            borrar_su_adjunto(&carpeta, m);
+        }
     }
     Ok(quitados.len())
 }

@@ -154,6 +154,8 @@ pub fn base(
         resto: Vec::new(),
         resto_cabecera: None,
         formato: FORMATO_ACTUAL,
+        descripcion: None,
+        en_papelera: None,
     }
 }
 
@@ -484,7 +486,7 @@ pub fn filas(n: usize, semilla: u64, sencilla: bool) -> Vec<Fila> {
                         (0..k)
                             .map(|j| {
                                 if j % 2 == 0 {
-                                    RefArchivo::Mensaje(format!("msg{}", r.n(9999)))
+                                    RefArchivo::mensaje(format!("msg{}", r.n(9999)))
                                 } else {
                                     RefArchivo::Enlace(format!("https://ejemplo.com/f{j}.jpg"))
                                 }

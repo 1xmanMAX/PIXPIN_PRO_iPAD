@@ -463,21 +463,9 @@ final class VentanaAvisos {
         }
         let v = VentanaQueDejaPasar(windowScene: escena)
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
-        v.backgroundColor = .clear
-        let raiz = UIHostingController(rootView: VistaAvisos(modelo: modelo))
-        raiz.view.backgroundColor = .clear
-        v.rootViewController = raiz
+        v.poner(VistaAvisos(modelo: modelo))
         v.isHidden = false
         return v
-    }
-}
-
-/// Una ventana que solo se queda los toques que caen en algo suyo (las
-/// tarjetas); lo demas pasa a la app de debajo.
-final class VentanaQueDejaPasar: UIWindow {
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let tocado = super.hitTest(point, with: event)
-        return tocado === rootViewController?.view ? nil : tocado
     }
 }
 
@@ -488,6 +476,7 @@ struct VistaAvisos: View {
         VStack(spacing: 8) {
             ForEach(modelo.visibles) { a in
                 TarjetaAviso(a: a)
+                    .seQuedaLosToques()
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             if modelo.escondidas > 0 {
@@ -501,6 +490,7 @@ struct VistaAvisos: View {
                     .cristal(RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
+                .seQuedaLosToques()
             }
             Spacer(minLength: 0)
         }

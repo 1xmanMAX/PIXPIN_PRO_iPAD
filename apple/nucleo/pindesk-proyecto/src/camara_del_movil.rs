@@ -938,11 +938,8 @@ pub fn adjuntar(destino: &Destino, titulo: &str, l: &Llegada) -> std::io::Result
             c.anadir_en_su_minuto(&id, &rotulo, l.ms)
         })?;
     }
-    let mut indice = almacen::Indice::leer(raiz);
-    if let Some(f) = indice.proyectos.iter_mut().find(|f| &f.id == proyecto) {
-        f.tocado = f.tocado.max(cuando);
-        indice.guardar(raiz)?;
-    }
+    // La foto ya esta: que la lista no se deje cambiar no la hace repetir.
+    let _ = almacen::Indice::cambiar_ficha(raiz, proyecto, |f| f.tocado = f.tocado.max(cuando));
     Ok(id)
 }
 

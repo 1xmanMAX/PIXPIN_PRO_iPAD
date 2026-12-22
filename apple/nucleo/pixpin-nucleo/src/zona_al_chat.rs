@@ -216,7 +216,7 @@ impl Nucleo {
         let raiz = self.ruta();
         let ahora = crate::ahora_ms();
         let carpeta = almacen::carpeta(raiz, &chat);
-        let mut indice = almacen::Indice::leer_si_esta(raiz)?;
+        let indice = almacen::Indice::leer_si_esta(raiz)?;
         let mut p = leer_proyecto(&carpeta);
         if p.id.is_empty() {
             // Uno nacido aqui no tiene `proyecto.json` todavia.
@@ -327,11 +327,8 @@ impl Nucleo {
         drop(cache);
 
         // Y el proyecto sube en la lista, como con cualquier adjunto.
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
-            f.tocado = ahora;
-            f.resumen = fichero.clone();
-            let _ = indice.guardar(raiz);
-        }
+        let nuevo_resumen = fichero.clone();
+        let _ = pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &chat, |f| { f.tocado = ahora; f.resumen = nuevo_resumen; });
         Ok(ZonaMandada {
             dibujo: sublienzo,
             proyecto: p.nombre,

@@ -215,7 +215,7 @@ impl GuardaDeOrigen for EnlaceSoloDeMensajes {
             Origen::Foto { mensaje, .. } => EnlaceDeOrigen {
                 refs: mensaje
                     .iter()
-                    .map(|m| RefArchivo::Mensaje(m.clone()))
+                    .map(|m| RefArchivo::mensaje(m.clone()))
                     .collect(),
                 mensaje: mensaje.clone(),
                 modo: Some(ModoMedio::Imagen),
@@ -223,7 +223,7 @@ impl GuardaDeOrigen for EnlaceSoloDeMensajes {
             Origen::Pdf { mensaje, .. } => EnlaceDeOrigen {
                 refs: mensaje
                     .iter()
-                    .map(|m| RefArchivo::Mensaje(m.clone()))
+                    .map(|m| RefArchivo::mensaje(m.clone()))
                     .collect(),
                 mensaje: mensaje.clone(),
                 modo: Some(ModoMedio::Archivo),
@@ -231,7 +231,7 @@ impl GuardaDeOrigen for EnlaceSoloDeMensajes {
             Origen::Texto { mensajes, .. } => EnlaceDeOrigen {
                 refs: mensajes
                     .iter()
-                    .map(|m| RefArchivo::Mensaje(m.clone()))
+                    .map(|m| RefArchivo::mensaje(m.clone()))
                     .collect(),
                 mensaje: None,
                 modo: None,

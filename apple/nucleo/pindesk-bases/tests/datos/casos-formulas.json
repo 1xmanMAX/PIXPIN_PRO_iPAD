@@ -3402,7 +3402,7 @@
    "f": "suma_de([Obra]; \"Cadena\")",
    "compila": {
     "codigo": "E-RESUMEN-CADENA",
-    "mensaje": "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra colección.",
+    "mensaje": "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra base de datos.",
     "desde": 16,
     "hasta": 24
    }
@@ -3413,7 +3413,7 @@
    "fila": "o1",
    "compila": {
     "codigo": "E-RESUMEN-CADENA",
-    "mensaje": "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra colección.",
+    "mensaje": "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra base de datos.",
     "desde": 0,
     "hasta": 14
    }

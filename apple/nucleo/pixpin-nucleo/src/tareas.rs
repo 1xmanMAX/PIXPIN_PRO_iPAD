@@ -651,12 +651,11 @@ impl Nucleo {
             que: mensaje.clone(),
         })?;
         self.cache_tomada().quitar(&fichero);
-        let mut indice = Indice::leer_si_esta(raiz)?;
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha.id) {
+        let resumen = nombre_de_lista(&nuevo);
+        Indice::cambiar_ficha(raiz, &ficha.id, |f| {
             f.tocado = ahora;
-            f.resumen = nombre_de_lista(&nuevo);
-            indice.guardar(raiz)?;
-        }
+            f.resumen = resumen;
+        })?;
         Ok(self.lista_de(&ficha, &nuevo, hoy))
     }
 }
@@ -700,12 +699,11 @@ impl Nucleo {
         })?;
         self.cache_tomada().quitar(&fichero);
         // El chat sube en la lista, como `subir_en_la_lista`.
-        let mut indice = Indice::leer_si_esta(raiz)?;
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha.id) {
+        let resumen = nombre_lista.to_string();
+        Indice::cambiar_ficha(raiz, &ficha.id, |f| {
             f.tocado = ahora;
-            f.resumen = nombre_lista.to_string();
-            indice.guardar(raiz)?;
-        }
+            f.resumen = resumen;
+        })?;
         Ok(self.lista_de(ficha, &nuevo, hoy))
     }
 

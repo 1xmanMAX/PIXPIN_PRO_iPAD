@@ -1,5 +1,5 @@
 // Lo que ensenan los widgets de PixPin (`xcode/Widgets/`): las ultimas
-// capturas de la galeria y las tareas de hoy. Es la alternativa del iPad al
+// capturas de la galeria y los avisos (recordatorios, tareas y clases). Es la alternativa del iPad al
 // centro de la bandeja de Windows (`centro_bandeja/`: ultimas capturas,
 // favoritos).
 //
@@ -50,7 +50,10 @@ public final class DatosDeWidgetsIPad {
     /// Escribe lo de los widgets (con calma: tres segundos despues del
     /// ultimo cambio).
     func escribir(conCalma: Bool) {
-        guard let almacen, let raiz = BuzonCompartido.raiz() else { return }
+        guard let almacen else { return }
+        let raiz = BuzonCompartido.raiz()
+        let textos = DatosDeWidgets.Textos(titulo: Lengua.t("rec-titulo"), nada: Lengua.t("widget-hoy-nada"),
+                                           vencidas: Lengua.t("prog-vencidas"))
         let nucleo = almacen.nucleo
         tarea?.cancel()
         tarea = Task {
@@ -59,18 +62,35 @@ public final class DatosDeWidgetsIPad {
                 guard !Task.isCancelled else { return }
             }
             let cambio = await Task.detached(priority: .utility) {
-                DatosDeWidgetsIPad.escribir(nucleo: nucleo, en: raiz)
+                DatosDeWidgetsIPad.escribir(nucleo: nucleo, textos: textos, en: raiz)
             }.value
             if cambio { WidgetCenter.shared.reloadAllTimelines() }
         }
     }
 
     /// Lee del nucleo, escribe `widgets.json` y las miniaturas. `true` si
-    /// cambio algo (bloqueante).
-    nonisolated static func escribir(nucleo: Nucleo, en raiz: URL) -> Bool {
+    /// cambio algo (bloqueante). Sin buzon, por el llavero y sin capturas.
+    nonisolated static func escribir(nucleo: Nucleo, textos: DatosDeWidgets.Textos, en raiz: URL?) -> Bool {
         let ahora = Date()
         let desfase = desfaseLocalMs(ahora)
         let ahoraMs = Int64(ahora.timeIntervalSince1970 * 1000)
+        let datos = DatosDeWidgets(
+            escrita: ahoraMs,
+            capturas: raiz.map { ultimasCapturas(nucleo: nucleo, desfase: desfase, en: $0) } ?? [],
+            tareasDeHoy: tareasDeHoy((try? nucleo.tareas(desfaseMs: desfase)) ?? []),
+            avisos: avisos((try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? [],
+                           clases: nucleo.avisosDelHorario(desfaseMs: desfase), ahoraMs: ahoraMs),
+            textos: textos)
+        guard let raiz else {
+            if BuzonCompartido.widgetsDelLlavero().map(datos.dicenLoMismo(que:)) == true { return false }
+            return BuzonCompartido.widgetsAlLlavero(datos)
+        }
+        if BuzonCompartido.leerWidgets(en: raiz).map(datos.dicenLoMismo(que:)) == true { return false }
+        return (try? BuzonCompartido.escribirWidgets(datos, en: raiz)) != nil
+    }
+
+    /// Las ultimas capturas, con sus miniaturas ya en el buzon.
+    nonisolated static func ultimasCapturas(nucleo: Nucleo, desfase: Int64, en raiz: URL) -> [DatosDeWidgets.Captura] {
         let fotos = ((try? nucleo.galeria(desde: 0, cuantos: 24, dias: 0, desfaseMs: desfase))?.capturas ?? [])
             .filter { !$0.esVideo }
             .prefix(capturas)
@@ -90,12 +110,7 @@ public final class DatosDeWidgetsIPad {
         for n in (try? FileManager.default.contentsOfDirectory(atPath: carpeta.path)) ?? [] where !quedan.contains(n) {
             try? FileManager.default.removeItem(at: carpeta.appendingPathComponent(n))
         }
-        let listas = (try? nucleo.tareas(desfaseMs: desfase)) ?? []
-        let hoy = tareasDeHoy(listas, ahoraMs: ahoraMs, desfaseMs: desfase)
-        let anterior = BuzonCompartido.leerWidgets(en: raiz)
-        if let anterior, anterior.capturas == hechas, anterior.tareasDeHoy == hoy { return false }
-        let datos = DatosDeWidgets(escrita: ahoraMs, capturas: hechas, tareasDeHoy: hoy)
-        return (try? BuzonCompartido.escribirWidgets(datos, en: raiz)) != nil
+        return hechas
     }
 
     /// El nombre de la miniatura de una captura: cambia si cambia la foto.
@@ -123,26 +138,33 @@ public final class DatosDeWidgetsIPad {
         return CGImageDestinationFinalize(salida)
     }
 
-    /// **Las tareas de hoy**: lo pendiente que se recuerda hoy (por su hora)
-    /// y lo apuntado hoy, lo que tiene hora primero.
-    nonisolated static func tareasDeHoy(_ listas: [ListaTareas], ahoraMs: Int64, desfaseMs: Int64) -> [DatosDeWidgets.Tarea] {
-        let dia: Int64 = 86_400_000
-        let local = ahoraMs + desfaseMs
-        let empieza = local - ((local % dia) + dia) % dia
-        var con: [(Int64, DatosDeWidgets.Tarea)] = []
-        var sin: [DatosDeWidgets.Tarea] = []
-        for l in listas {
-            let proyecto = l.guardados ? "Mensajes guardados" : l.nombreChat
-            for t in l.tareas where !t.hecha {
-                let fila = DatosDeWidgets.Tarea(titulo: t.texto, proyecto: proyecto, hecha: false)
-                if let r = t.recuerda, r >= empieza, r < empieza + dia {
-                    con.append((r, fila))
-                } else if t.dias == 0 {
-                    sin.append(fila)
-                }
+    /// **Las tareas de hoy sin hora**: lo pendiente apuntado hoy.
+    nonisolated static func tareasDeHoy(_ listas: [ListaTareas]) -> [DatosDeWidgets.Tarea] {
+        let todas = listas.flatMap { l in
+            l.tareas.filter { !$0.hecha && $0.recuerda == nil && $0.dias == 0 }.map {
+                DatosDeWidgets.Tarea(titulo: $0.texto, proyecto: l.guardados ? "Mensajes guardados" : l.nombreChat,
+                                     hecha: false)
             }
         }
-        let ordenadas = con.sorted { $0.0 < $1.0 }.map(\.1) + sin
-        return Array(ordenadas.prefix(tareas))
+        return Array(todas.prefix(tareas))
+    }
+
+    /// **Lo que avisa**, por su hora: las tareas vencidas (las tres ultimas) y
+    /// lo que viene de tareas, mensajes, llamadas y clases. Los avisos previos
+    /// de una tarea no salen: ya esta ella.
+    nonisolated static func avisos(_ rs: [RecordatorioMac], clases: [AvisoHorario],
+                                   ahoraMs: Int64) -> [DatosDeWidgets.Aviso] {
+        var todos = rs.filter { $0.intensidad == 0 }.map { r in
+            var titulo = r.texto.trimmingCharacters(in: .whitespacesAndNewlines)
+            if titulo.hasPrefix("☑") {
+                titulo = titulo.dropFirst().trimmingCharacters(in: .whitespaces)
+            }
+            return DatosDeWidgets.Aviso(titulo: titulo.isEmpty ? "⏰" : titulo, donde: r.nombreChat, cuando: r.cuandoUtcMs,
+                                        clase: r.tarea != nil ? .tarea : r.nivel >= 2 ? .llamada : .mensaje)
+        }
+        todos += clases.map { DatosDeWidgets.Aviso(titulo: $0.nombre, donde: $0.detalle, cuando: $0.cuandoUtcMs, clase: .clase) }
+        todos.sort { $0.cuando < $1.cuando }
+        let vencidas = todos.filter { $0.cuando < ahoraMs && $0.clase == .tarea }.suffix(3)
+        return Array(vencidas) + todos.filter { $0.cuando >= ahoraMs }.prefix(12)
     }
 }

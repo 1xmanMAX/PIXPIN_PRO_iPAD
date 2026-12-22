@@ -29,7 +29,7 @@
 //!   (`Mensaje::resto`) y la linea original se guarda tal cual mientras el
 //!   mensaje no cambie.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
@@ -116,23 +116,122 @@ pub enum Op {
     ReemplazarTodo(Vec<Mensaje>),
 }
 
+/// Con tantas altas encima del indice se aplana (`AlmacenJsonl.Indice`).
+const ALTAS_ENCIMA: usize = 24;
+
+/// **Donde esta cada codigo unico en la lista de un chat** (paso 8, fase A).
+/// Un cambio en su sitio comparte el indice, las altas se apuntan encima y
+/// lo demas lo rehace.
+#[derive(Debug, Clone, Default)]
+pub struct IndicePorUid {
+    base: Arc<HashMap<String, usize>>,
+    altas: Vec<(String, usize)>,
+    repetidos: bool,
+}
+
+impl IndicePorUid {
+    pub fn de(mensajes: &[Mensaje]) -> IndicePorUid {
+        let mut base = HashMap::with_capacity(mensajes.len());
+        let mut repetidos = false;
+        for (i, m) in mensajes.iter().enumerate() {
+            match base.entry(m.codigo_unico()) {
+                std::collections::hash_map::Entry::Vacant(v) => {
+                    v.insert(i);
+                }
+                // Manda el primero, como en las lecturas por clave.
+                std::collections::hash_map::Entry::Occupied(_) => repetidos = true,
+            }
+        }
+        IndicePorUid {
+            base: Arc::new(base),
+            altas: Vec::new(),
+            repetidos,
+        }
+    }
+
+    /// El primero con ese codigo.
+    pub fn donde(&self, uid: &str) -> Option<usize> {
+        self.base
+            .get(uid)
+            .copied()
+            .or_else(|| self.altas.iter().find(|(u, _)| u == uid).map(|(_, i)| *i))
+    }
+
+    /// Si algun codigo esta en mas de un mensaje (datos antiguos).
+    pub fn repetidos(&self) -> bool {
+        self.repetidos
+    }
+
+    fn alta(&mut self, uid: String, i: usize) {
+        if self.donde(&uid).is_some() {
+            self.repetidos = true;
+            return;
+        }
+        self.altas.push((uid, i));
+        if self.altas.len() >= ALTAS_ENCIMA {
+            Arc::make_mut(&mut self.base).extend(self.altas.drain(..));
+        }
+    }
+}
+
+/// Lo de una transaccion que solo cambio mensajes en su sitio y anadio
+/// nuevos, sin repetidos.
+#[derive(Debug, Clone)]
+pub struct EnSuSitio {
+    /// Las posiciones cambiadas de las que ya habia.
+    pub cambiadas: BTreeSet<usize>,
+    /// Desde aqui, lo anadido.
+    pub desde: usize,
+    pub indice: IndicePorUid,
+}
+
 /// **Lo que se hace dentro de una transaccion** de un chat. Cada operacion
 /// se aplica ya a [`Transaccion::mensajes`] (el bloque ve como va quedando)
 /// y se apunta para quien la lleve al disco.
 #[derive(Debug, Clone)]
 pub struct Transaccion {
     chat: String,
-    mensajes: Vec<Mensaje>,
+    mensajes: Arc<Vec<Mensaje>>,
     ops: Vec<Op>,
+    /// `None`: hubo que mover o quitar algo, o hay repetidos.
+    en_su_sitio: Option<EnSuSitio>,
 }
 
 impl Transaccion {
     pub fn nueva(chat: &str, mensajes: Vec<Mensaje>) -> Transaccion {
+        let indice = IndicePorUid::de(&mensajes);
+        Transaccion::con_indice(chat, Arc::new(mensajes), indice)
+    }
+
+    /// Con el indice de `mensajes` ya hecho. No se copia nada hasta que se
+    /// cambia algo.
+    pub fn con_indice(
+        chat: &str,
+        mensajes: Arc<Vec<Mensaje>>,
+        indice: IndicePorUid,
+    ) -> Transaccion {
+        let en_su_sitio = (!indice.repetidos()).then(|| EnSuSitio {
+            cambiadas: BTreeSet::new(),
+            desde: mensajes.len(),
+            indice,
+        });
         Transaccion {
             chat: chat.to_string(),
             mensajes,
             ops: Vec::new(),
+            en_su_sitio,
         }
+    }
+
+    /// Una alta al final, apuntada en el indice.
+    fn al_final(&mut self, m: Mensaje) {
+        if let Some(e) = &mut self.en_su_sitio {
+            e.indice.alta(m.codigo_unico(), self.mensajes.len());
+            if e.indice.repetidos() {
+                self.en_su_sitio = None;
+            }
+        }
+        Arc::make_mut(&mut self.mensajes).push(m);
     }
 
     pub fn chat(&self) -> &str {
@@ -144,12 +243,19 @@ impl Transaccion {
         &self.mensajes
     }
 
+    /// Lo mismo, para quedarselo mientras se cambia.
+    pub fn instantanea(&self) -> Arc<Vec<Mensaje>> {
+        self.mensajes.clone()
+    }
+
     /// Anade al final, en su orden.
     pub fn anadir(&mut self, nuevos: Vec<Mensaje>) {
         if nuevos.is_empty() {
             return;
         }
-        self.mensajes.extend(nuevos.iter().cloned());
+        for m in &nuevos {
+            self.al_final(m.clone());
+        }
         self.ops.push(Op::Anadir(nuevos));
     }
 
@@ -158,14 +264,24 @@ impl Transaccion {
     pub fn poner(&mut self, m: Mensaje) -> bool {
         let clave = m.codigo_unico();
         let mut estaba = false;
-        for x in self.mensajes.iter_mut() {
-            if x.codigo_unico() == clave {
-                *x = m.clone();
+        if let Some(e) = &mut self.en_su_sitio {
+            if let Some(i) = e.indice.donde(&clave) {
+                Arc::make_mut(&mut self.mensajes)[i] = m.clone();
+                if i < e.desde {
+                    e.cambiadas.insert(i);
+                }
                 estaba = true;
+            }
+        } else {
+            for x in Arc::make_mut(&mut self.mensajes) {
+                if x.codigo_unico() == clave {
+                    *x = m.clone();
+                    estaba = true;
+                }
             }
         }
         if !estaba {
-            self.mensajes.push(m.clone());
+            self.al_final(m.clone());
         }
         self.ops.push(Op::Poner(m));
         estaba
@@ -174,9 +290,10 @@ impl Transaccion {
     /// Quita los que tienen esas claves. Devuelve cuantos quito.
     pub fn quitar(&mut self, uids: &BTreeSet<String>) -> usize {
         let antes = self.mensajes.len();
-        self.mensajes.retain(|m| !uids.contains(&m.codigo_unico()));
+        Arc::make_mut(&mut self.mensajes).retain(|m| !uids.contains(&m.codigo_unico()));
         let n = antes - self.mensajes.len();
         if n > 0 {
+            self.en_su_sitio = None;
             self.ops.push(Op::Quitar(uids.clone()));
         }
         n
@@ -184,7 +301,8 @@ impl Transaccion {
 
     /// Deja `lista` como contenido entero.
     pub fn reemplazar_todo(&mut self, lista: Vec<Mensaje>) {
-        self.mensajes = lista.clone();
+        self.mensajes = Arc::new(lista.clone());
+        self.en_su_sitio = None;
         self.ops.push(Op::ReemplazarTodo(lista));
     }
 
@@ -213,8 +331,9 @@ impl Transaccion {
         Some(s)
     }
 
-    pub fn en_partes(self) -> (String, Vec<Mensaje>, Vec<Op>) {
-        (self.chat, self.mensajes, self.ops)
+    /// Lo que quedo, lo que se hizo y, si todo fue en su sitio, donde.
+    pub fn en_partes(self) -> (Arc<Vec<Mensaje>>, Vec<Op>, Option<EnSuSitio>) {
+        (self.mensajes, self.ops, self.en_su_sitio)
     }
 }
 
@@ -323,6 +442,43 @@ pub fn transaccion<T>(
         Ok(())
     })?;
     salida.ok_or_else(|| ErrorDeAlmacen("transaccion sin hacer".into()))
+}
+
+/// **Cambia un mensaje de `chat` por su `id`** (`MensajesStore.cambiarUno`,
+/// paso 8, fase A): lo mismo que recorrer la lista cambiando los que lo
+/// llevan, pero en su sitio. Si el `id` o su codigo unico se repiten, o el
+/// cambio le da otro codigo, se va por la lista entera. Si no hay ninguno con
+/// ese `id` no se escribe nada y da `false`.
+pub fn cambiar_uno(
+    a: &dyn AlmacenDeMensajes,
+    chat: &str,
+    id: &str,
+    espera: Espera,
+    cambio: &dyn Fn(&Mensaje) -> Mensaje,
+) -> R<bool> {
+    transaccion(a, chat, espera, |t| {
+        let mut suyos = t.mensajes().iter().filter(|m| m.id == id);
+        let Some(m) = suyos.next() else {
+            return Ok(false);
+        };
+        let uid = m.codigo_unico();
+        let nuevo = cambio(m);
+        let unico = suyos.next().is_none()
+            && nuevo.codigo_unico() == uid
+            && t.mensajes()
+                .iter()
+                .filter(|m| m.codigo_unico() == uid)
+                .nth(1)
+                .is_none();
+        if unico {
+            t.poner(nuevo);
+        } else {
+            let lista = t.mensajes().iter();
+            let lista = lista.map(|m| if m.id == id { cambio(m) } else { m.clone() });
+            t.reemplazar_todo(lista.collect());
+        }
+        Ok(true)
+    })
 }
 
 /// Los avisos de cambio de un almacen: una cola corta y la version.

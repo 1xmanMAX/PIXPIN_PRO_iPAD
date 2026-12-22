@@ -561,6 +561,9 @@ impl RepositorioDeBases for RepositorioDeVistaPrestada {
     fn bases(&self) -> Vec<ResumenBase> {
         self.real.borrow().bases()
     }
+    fn bases_en_la_papelera(&self) -> Vec<ResumenBase> {
+        self.real.borrow().bases_en_la_papelera()
+    }
     fn base(&self, id: &IdBase) -> Option<Base> {
         let b = self.real.borrow().base(id)?;
         Some(if *id == self.base {

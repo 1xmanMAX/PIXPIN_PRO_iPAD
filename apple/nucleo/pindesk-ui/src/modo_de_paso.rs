@@ -77,11 +77,15 @@ pub enum AlCompartir {
     /// «Como tarea» (Android 0.280, 9-dic-2026): una tarea del Inbox con lo
     /// compartido como adjuntos.
     Tarea,
+    /// «Añadir a una base de datos» (Mesa v3, Android 0.288).
+    AUnaBase,
 }
 
 /// Lo que hay que saber de lo compartido para [`opciones_al_compartir`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Compartido {
+    /// Si hay Mesa y lo compartido se enlaza (archivos o un enlace suelto).
+    pub con_bases: bool,
     /// Cuantos archivos (0: solo texto).
     pub archivos: usize,
     /// Si es uno solo y PinDesk lo ve.
@@ -131,6 +135,9 @@ pub fn opciones_al_compartir(c: Compartido) -> Vec<AlCompartir> {
     if c.con_tareas {
         v.push(AlCompartir::Tarea);
     }
+    if c.con_bases {
+        v.push(AlCompartir::AUnaBase);
+    }
     v
 }
 
@@ -142,6 +149,7 @@ mod pruebas {
 
     fn todo() -> Compartido {
         Compartido {
+            con_bases: false,
             archivos: 1,
             se_ve_el_unico: true,
             es_paquete: false,
@@ -208,6 +216,20 @@ mod pruebas {
             ..todo()
         });
         assert_eq!(texto, vec![GuardarGeneral, GuardarEnChat]);
+    }
+
+    #[test]
+    fn a_una_base_va_la_ultima_y_solo_si_se_enlaza() {
+        let c = Compartido {
+            con_bases: true,
+            con_tareas: true,
+            ..todo()
+        };
+        assert_eq!(
+            opciones_al_compartir(c).last(),
+            Some(&AlCompartir::AUnaBase)
+        );
+        assert!(!opciones_al_compartir(todo()).contains(&AlCompartir::AUnaBase));
     }
 
     #[test]

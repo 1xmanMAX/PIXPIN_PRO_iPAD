@@ -465,43 +465,33 @@ struct VistaHojaIPad: View {
 
     private var cuerpo: some View {
         VStack(spacing: 0) {
-            // **La pastilla del Excel de Android**: luna/sol, exportar y abrir
-            // con otra app. Editar (Android solo mira) y copiar: en el iPhone,
-            // editar en «⋯» (y a la vista mientras se edita, para volver).
+            // Editar y exportar a la vista (y copiar en el iPad); abrir el
+            // original con otra app, en «⋯».
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
                            archivo: fichero?.lastPathComponent ?? (titulo.contains(".") ? titulo : "libro.xlsx"),
                            alFijar: {
                                if let u = fichero, GestorPinesIPad.compartido.pinear(url: u) { return }
                                GestorPinesIPad.compartido.pinearLoQueSeVe()
-                           }, nocheEnMas: false) {
-                if clase != .compact || modelo.editando {
-                    Button { alternarEditar() } label: {
-                        IconoDeBarra(modelo.editando ? "eye" : "pencil", puesto: modelo.editando)
-                    }
-                    .help(modelo.editando ? "Dejar de editar" : "Editar la hoja")
-                    .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
+                           }) {
+                Button { alternarEditar() } label: {
+                    IconoDeBarra(modelo.editando ? "eye" : "pencil", puesto: modelo.editando)
                 }
+                .help(modelo.editando ? "Dejar de editar" : "Editar la hoja")
+                .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
                 if clase != .compact {
                     Button { modelo.copiar() } label: { IconoDeBarra("doc.on.doc") }
                         .help("Copiar (⌘C)")
                 }
-                BotonNocheLector()
                 Button { compartirCopia() } label: { IconoDeBarra("square.and.arrow.up") }
                     .disabled(compartiendo)
                     .help("Exportar una copia en Excel")
                     .accessibilityLabel("Exportar")
-                if let fichero {
-                    ShareLink(item: fichero) { IconoDeBarra("arrow.up.forward.app") }
-                        .help("Abrir con otra aplicación")
-                        .accessibilityLabel("Abrir con")
-                }
             } mas: {
                 if clase == .compact {
-                    Button { alternarEditar() } label: {
-                        Label(modelo.editando ? "Dejar de editar" : "Editar la hoja",
-                              systemImage: modelo.editando ? "eye" : "pencil")
-                    }
                     Button { modelo.copiar() } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                }
+                if let fichero {
+                    ShareLink(item: fichero) { Label("Abrir el original con…", systemImage: "arrow.up.forward.app") }
                 }
             }
             .background {
@@ -534,7 +524,7 @@ struct VistaHojaIPad: View {
             }
             if modelo.nombres.count > 1 { pestanas }
         }
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
         // El riel, sobre el visor entero: asi queda a media altura.
         .overlay {
             RielHojaIPad(c: tinta, modelo: tinta.modelo, marcos: tinta.marcos)

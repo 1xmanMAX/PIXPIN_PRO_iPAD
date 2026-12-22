@@ -1958,15 +1958,18 @@ struct VistaDesplazarReflujo: UIViewRepresentable {
 struct VisorReflujoIPad: View {
     @StateObject private var c: ControladorReflujoIPad
     var alPaginar: (() -> Void)?
+    /// Pasar a escribir (un Markdown o un texto).
+    var alEscribir: (() -> Void)?
 
-    init(url: URL, titulo: String, nucleo: Nucleo, alPaginar: (() -> Void)? = nil) {
+    init(url: URL, titulo: String, nucleo: Nucleo, alPaginar: (() -> Void)? = nil, alEscribir: (() -> Void)? = nil) {
         _c = StateObject(wrappedValue: ControladorReflujoIPad(url: url, nucleo: nucleo, titulo: titulo))
         self.alPaginar = alPaginar
+        self.alEscribir = alEscribir
     }
 
     var body: some View {
         CuerpoReflujoIPad(c: c, modelo: c.modelo, avance: c.avance, voz: LeerEnVoz.compartida, marcos: c.marcos,
-                          marcar: c.marcar, alPaginar: alPaginar)
+                          marcar: c.marcar, alPaginar: alPaginar, alEscribir: alEscribir)
     }
 }
 
@@ -1979,6 +1982,7 @@ private struct CuerpoReflujoIPad: View {
     /// La barrita de marcar el texto leyendo.
     @ObservedObject var marcar: ModeloMarcar
     var alPaginar: (() -> Void)?
+    var alEscribir: (() -> Void)?
     @ObservedObject private var noche = ModoNoche.compartido
     @FocusState private var enBuscar: Bool
     @Environment(\.horizontalSizeClass) private var clase
@@ -2005,7 +2009,7 @@ private struct CuerpoReflujoIPad: View {
                         .animation(.easeOut(duration: 0.12), value: marcar.barrita)
                 }
             VStack(spacing: 8) {
-                BarraVisorIPad(tipo: esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
+                BarraVisorIPad(tipo: alEscribir != nil ? "Texto" : esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
                                titulo: modelo.nombre, archivo: c.url.lastPathComponent,
                                alFijar: {
                                    if !GestorPinesIPad.compartido.pinear(url: c.url) {
@@ -2137,22 +2141,48 @@ private struct CuerpoReflujoIPad: View {
         }
     }
 
-    /// **Los de la pastilla de Android**, en su orden: escuchar, desplazar
-    /// sola, compartir y la letra. En el iPad, ademas, buscar y el indice.
+    /// Escribir (si se puede) o la letra, escuchar y, el ultimo, compartir;
+    /// lo demas, en «⋯». En el iPad, todo a la vista.
     @ViewBuilder private var botones: some View {
+        if let alEscribir {
+            Button(action: alEscribir) { IconoDeBarra("pencil") }
+                .keyboardShortcut("e", modifiers: .command)
+                .help("Escribir (⌘E)")
+                .accessibilityLabel("Escribir")
+        }
         Button { c.escuchar() } label: {
             IconoDeBarra(voz.leyendo && c.escuchando ? "speaker.wave.2.fill" : "speaker.wave.2")
         }
         .help("Escuchar (L)")
         .accessibilityLabel("Escuchar")
-        Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
-            .help("Desplazar sola (D)")
-            .accessibilityLabel("Desplazar sola")
+        if !compacto {
+            Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
+                .help("Desplazar sola (D)")
+                .accessibilityLabel("Desplazar sola")
+        }
+        if !compacto || alEscribir == nil {
+            Menu { opcionesDeLetra } label: {
+                IconoDeBarra(modelo.fijada ? "textformat.size.larger" : "textformat.size")
+            }
+            .help(modelo.fijada ? "La letra está fijada: hay tinta encima" : "La letra · \(modelo.tamano) %")
+            .accessibilityLabel("Letra")
+        }
+        if !compacto {
+            Button { alternarBuscar() } label: { IconoDeBarra("magnifyingglass", puesto: modelo.buscando) }
+                .help("Buscar (⌘F)")
+            if !modelo.indice.isEmpty {
+                Button { modelo.viendoIndice = true } label: { IconoDeBarra("list.bullet.indent") }
+                    .help("Índice")
+            }
+        }
         Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .help("Compartir con lo anotado (⇧⌘S)")
             .accessibilityLabel("Compartir")
-        Menu {
+    }
+
+    /// El tamano, el tipo y el grosor de la letra.
+    @ViewBuilder private var opcionesDeLetra: some View {
             Button("Letra más grande") { c.cambiarTamano(true) }
             Button("Letra más pequeña") { c.cambiarTamano(false) }
             Section("Tipo") {
@@ -2167,19 +2197,6 @@ private struct CuerpoReflujoIPad: View {
                                                                        set: { _ in c.ponerGrosor(UInt8(i)) }))
                 }
             }
-        } label: {
-            IconoDeBarra(modelo.fijada ? "textformat.size.larger" : "textformat.size")
-        }
-        .help(modelo.fijada ? "La letra está fijada: hay tinta encima" : "La letra · \(modelo.tamano) %")
-        .accessibilityLabel("Letra")
-        if !compacto {
-            Button { alternarBuscar() } label: { IconoDeBarra("magnifyingglass", puesto: modelo.buscando) }
-                .help("Buscar (⌘F)")
-            if !modelo.indice.isEmpty {
-                Button { modelo.viendoIndice = true } label: { IconoDeBarra("list.bullet.indent") }
-                    .help("Índice")
-            }
-        }
     }
 
     /// Lo del «⋯»: en el iPhone buscar y el indice; y siempre imprimir, el
@@ -2187,6 +2204,12 @@ private struct CuerpoReflujoIPad: View {
     @ViewBuilder private var opcionesMas: some View {
             if compacto {
                 Button { alternarBuscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
+                Button { c.alternarAvance() } label: {
+                    Label(avance.activo ? "Parar de desplazar" : "Desplazar sola", systemImage: "chevron.down.2")
+                }
+                if alEscribir != nil {
+                    Menu { opcionesDeLetra } label: { Label("Letra", systemImage: "textformat.size") }
+                }
                 if !modelo.indice.isEmpty {
                     Button { modelo.viendoIndice = true } label: { Label("Índice", systemImage: "list.bullet.indent") }
                 }

@@ -497,7 +497,7 @@ struct TextoNotaIPad: UIViewRepresentable {
         v.alCambiarDeAncho = { MainActor.assumeIsolated { m.restilar() } }
         v.font = modelo.markdown ? EstiloDeNotaIPad.letraBase : UIFont.monospacedSystemFont(ofSize: 15, weight: .regular)
         v.textColor = .label
-        v.backgroundColor = .systemBackground
+        v.backgroundColor = TonoDelVisor.papel
         v.textContainerInset = UIEdgeInsets(top: 20, left: 24, bottom: 40, right: 24)
         v.autocorrectionType = .default
         v.smartQuotesType = .no
@@ -622,6 +622,8 @@ struct EditorTextoIPad: View {
     /// El fichero que se ve (un `.md` suelto): «Fijar como pin» lo fija; sin
     /// el (la nota del chat), se fija lo que se ve.
     var fichero: URL?
+    /// Volver al lector (un fichero suelto).
+    var alLeer: (() -> Void)?
     let alCerrar: () -> Void
     @ObservedObject private var noche = ModoNoche.compartido
     @ObservedObject private var voz = LeerEnVoz.compartida
@@ -649,7 +651,11 @@ struct EditorTextoIPad: View {
                                nav.cerrarVisor()
                            }) {
                 // Leyendo, el lapiz pasa a escribir; escribiendo, el libro a leer.
-                if modelo.markdown {
+                if let alLeer {
+                    Button { modelo.guardarYa(); alLeer() } label: { IconoDeBarra("book") }
+                        .help("Leer")
+                        .accessibilityLabel("Leer")
+                } else if modelo.markdown {
                     Button { modelo.alternarLeer() } label: { IconoDeBarra(modelo.leyendo ? "pencil" : "book") }
                         .help(modelo.leyendo ? "Escribir" : "Leer")
                         .accessibilityLabel(modelo.leyendo ? "Escribir" : "Leer")
@@ -770,7 +776,7 @@ struct EditorTextoIPad: View {
         } message: {
             Text("La nota no tiene texto que leer o el \(esteAparato) no tiene voz para su idioma (Ajustes › Accesibilidad › Contenido leído).")
         }
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
         .modifier(NocheDelVisor(activo: noche.activo))
         .onDisappear {
             modelo.guardarYa()
@@ -848,7 +854,11 @@ struct VisorMarkdownIPad: View {
     @StateObject private var modelo: ModeloTextoNota
     @State private var error: String?
 
-    init(url: URL, titulo: String, texto: String, nucleo: Nucleo? = nil) {
+    /// Volver al lector (de «Escribir»).
+    private let alLeer: (() -> Void)?
+
+    init(url: URL, titulo: String, texto: String, nucleo: Nucleo? = nil, alLeer: (() -> Void)? = nil) {
+        self.alLeer = alLeer
         self.url = url
         self.titulo = titulo
         self.nucleo = nucleo
@@ -859,7 +869,7 @@ struct VisorMarkdownIPad: View {
     var body: some View {
         EditorTextoIPad(tipo: modelo.markdown ? "Markdown" : "Texto",
                         icono: modelo.markdown ? "doc.plaintext" : "doc.text",
-                        modelo: modelo, tituloFijo: titulo, fichero: url, alCerrar: {})
+                        modelo: modelo, tituloFijo: titulo, fichero: url, alLeer: alLeer, alCerrar: {})
             .overlay(alignment: .bottom) {
                 if let error {
                     Text(error).font(.callout).padding(8)

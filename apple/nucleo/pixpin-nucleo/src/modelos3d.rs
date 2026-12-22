@@ -207,6 +207,84 @@ pub struct Modelo3dApple {
     vistas: Vec<pindesk_cad::croquis::Vista3D>,
 }
 
+/// **Una pieza de un modelo de mallas** (OBJ, STL, PLY, USDZ) leida fuera
+/// del nucleo (Model I/O en el iPad): los numeros, en little-endian.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PiezaDeMalla {
+    pub nombre: String,
+    /// Tres `f32` por vertice, en las coordenadas del fichero.
+    pub posiciones: Vec<u8>,
+    /// Tres `f32` por vertice; vacio si no trae (caras planas).
+    pub normales: Vec<u8>,
+    /// `u32`, de tres en tres.
+    pub indices: Vec<u8>,
+    pub color: Color3d,
+    /// Un color RGBA por vertice (de su textura); vacio, el de la pieza.
+    pub colores: Vec<u8>,
+}
+
+fn numeros<const N: usize>(b: &[u8]) -> Vec<[f32; N]> {
+    b.chunks_exact(4 * N)
+        .map(|c| std::array::from_fn(|i| f32::from_le_bytes([c[4 * i], c[4 * i + 1], c[4 * i + 2], c[4 * i + 3]])))
+        .collect()
+}
+
+/// **El modelo de esas piezas**, como los demas: con su caja, sus aristas y
+/// una pieza por elemento. `y_arriba`: el fichero tiene la Y hacia arriba
+/// (OBJ, USDZ); aqui es la Z.
+pub fn modelo_de_piezas(piezas: &[PiezaDeMalla], y_arriba: bool) -> Modelo3d {
+    let girar = |p: [f32; 3]| if y_arriba { [p[0], -p[2], p[1]] } else { p };
+    let mut c = pindesk_cad::modelo3d::Constructor3d::nuevo();
+    let mut pintados: Vec<(usize, &[u8])> = Vec::new();
+    for (i, p) in piezas.iter().enumerate() {
+        let puntos: Vec<[f64; 3]> = numeros::<3>(&p.posiciones)
+            .into_iter()
+            .map(|q| girar(q).map(f64::from))
+            .collect();
+        // Un numero que no lo es estropea la caja (y con ella la camara).
+        if puntos.iter().flatten().any(|v| !v.is_finite()) {
+            continue;
+        }
+        let normales: Vec<[f32; 3]> = numeros::<3>(&p.normales).into_iter().map(girar).collect();
+        let indices: Vec<u32> = p
+            .indices
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        let nombre = match p.nombre.trim() {
+            "" => format!("Pieza {}", i + 1),
+            n => n.to_string(),
+        };
+        let e = c.elemento("Pieza", &nombre);
+        let antes = c.marca();
+        // Muchos STL las traen a cero: entonces, las de cada cara.
+        let valen = normales.len() == puntos.len()
+            && normales
+                .iter()
+                .all(|n| (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).is_normal());
+        let normales = valen.then_some(normales.as_slice());
+        c.malla(
+            e,
+            &puntos,
+            normales,
+            &indices,
+            [p.color.r, p.color.g, p.color.b, p.color.a],
+        );
+        if p.colores.len() == puntos.len() * 4 && c.marca() - antes == puntos.len() {
+            pintados.push((antes, &p.colores));
+        }
+    }
+    let mut m = c.terminar();
+    // El fichero no dice en que unidad esta.
+    m.metros = 0.0;
+    for (desde, colores) in pintados {
+        for (v, b) in m.vertices[desde..].iter_mut().zip(colores.chunks_exact(4)) {
+            v.color = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        }
+    }
+    m
+}
+
 /// Lo que se abre como modelo 3D o como plano (para el chat y el Finder).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ClaseDeModelo {
@@ -282,6 +360,13 @@ impl Modelo3dApple {
     #[uniffi::constructor]
     pub fn abrir(ruta: String) -> Result<Arc<Modelo3dApple>, ErrorNucleo> {
         Ok(Modelo3dApple::de_modelo(leer_modelo(Path::new(&ruta))?))
+    }
+
+    /// **Un modelo de mallas ya leido** ([`PiezaDeMalla`]): se ve, se corta,
+    /// se mide y se anota como un IFC.
+    #[uniffi::constructor]
+    pub fn de_malla(piezas: Vec<PiezaDeMalla>, y_arriba: bool) -> Arc<Modelo3dApple> {
+        Modelo3dApple::de_modelo(modelo_de_piezas(&piezas, y_arriba))
     }
 
     /// Lo que pide un croquis (ver [`ExtrasCroquis`]); `None` si no lo es.
@@ -1303,5 +1388,70 @@ mod pruebas {
             Err(ErrorNucleo::NoExiste { .. })
         ));
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_mallas {
+    use super::*;
+
+    fn b(v: &[f32]) -> Vec<u8> {
+        v.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    /// Una cuna de 1 x 2 x 3 (X, Y arriba, Z).
+    fn pieza() -> PiezaDeMalla {
+        PiezaDeMalla {
+            nombre: String::new(),
+            posiciones: b(&[0., 0., 0., 1., 0., 0., 0., 2., 0., 0., 0., 3.]),
+            normales: Vec::new(),
+            indices: [0u32, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]
+                .iter()
+                .flat_map(|x| x.to_le_bytes())
+                .collect(),
+            color: Color3d { r: 0.7, g: 0.7, b: 0.7, a: 1.0 },
+            colores: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn una_malla_se_ve_como_los_demas_modelos_con_la_z_arriba() {
+        let m = Modelo3dApple::de_malla(vec![pieza()], true);
+        let r = m.resumen();
+        assert!(!r.vacio);
+        assert_eq!(r.metros, 0.0);
+        // La Y del fichero (2) es la altura.
+        assert_eq!((r.caja.z1 - r.caja.z0, r.caja.y1 - r.caja.y0), (2.0, 3.0));
+        assert_eq!(m.elemento(0).unwrap().nombre, "Pieza 1");
+        assert!((m.elemento(0).unwrap().volumen - 1.0).abs() < 1e-4);
+        assert!(!m.indices().aristas.is_empty());
+        // Con la Z ya arriba no se gira.
+        let r = Modelo3dApple::de_malla(vec![pieza()], false).resumen();
+        assert_eq!(r.caja.z1 - r.caja.z0, 3.0);
+    }
+
+    #[test]
+    fn una_malla_rota_no_estropea_el_modelo() {
+        assert!(Modelo3dApple::de_malla(vec![], true).resumen().vacio);
+        let mut mala = pieza();
+        mala.posiciones = b(&[f32::NAN; 12]);
+        let mut corta = pieza();
+        corta.indices = 99u32.to_le_bytes().repeat(3);
+        let r = Modelo3dApple::de_malla(vec![mala, corta, pieza()], true).resumen();
+        assert!(r.caja.x1.is_finite() && !r.vacio);
+    }
+
+    #[test]
+    fn los_colores_de_la_textura_van_por_vertice() {
+        let mut p = pieza();
+        p.normales = b(&[0., 1., 0.].repeat(4));
+        p.colores = [[255u8, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [1, 2, 3, 255]].concat();
+        let m = modelo_de_piezas(std::slice::from_ref(&p), true);
+        // Unas normales a cero no valen: las de cada cara, sin sus colores.
+        let mut sin = p;
+        sin.normales = vec![0; 48];
+        assert_eq!(modelo_de_piezas(&[sin], true).vertices.len(), 12);
+        assert_eq!(m.vertices[0].color, 0xFF00_00FF);
+        assert_eq!(m.vertices[1].color, 0xFF00_FF00);
     }
 }

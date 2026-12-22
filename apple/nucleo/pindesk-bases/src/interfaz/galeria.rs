@@ -45,13 +45,33 @@ pub fn origen(
             };
             let con_vista = lista
                 .iter()
-                .find(|r| matches!(r, RefArchivo::Mensaje(uid) if se_pinta(uid)));
+                .find(|r| matches!(r, RefArchivo::Mensaje(uid, _) if se_pinta(uid)));
             match con_vista.or(lista.first())? {
-                RefArchivo::Mensaje(uid) => Some(OrigenDePortada::Mensaje(uid.clone())),
+                RefArchivo::Mensaje(uid, _) => Some(OrigenDePortada::Mensaje(uid.clone())),
                 RefArchivo::Enlace(url) => Some(OrigenDePortada::Enlace(url.clone())),
             }
         }
     }
+}
+
+/// Los archivos de `f` que pueden dar su portada (Mesa v3, maqueta 11): los
+/// de esa propiedad o, con «Primera imagen» y sin imagen en el cuerpo, los de
+/// todas. Quien pinta coge el primero con vista previa.
+pub fn archivos(f: &Fila, portada: &Portada, base: &Base) -> Vec<RefArchivo> {
+    base.vivas()
+        .into_iter()
+        .filter(|p| p.tipo == TipoProp::Archivos)
+        .filter(|p| match portada {
+            Portada::Ninguna => false,
+            Portada::PrimeraImagen => true,
+            Portada::Prop(x) => *x == p.id,
+        })
+        .filter_map(|p| match f.valores.get(&p.id) {
+            Some(Valor::Archivos(l)) => Some(l.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
 }
 
 /// Las propiedades ARCHIVOS que pueden dar portada (para el selector).

@@ -52,8 +52,6 @@ public final class HacerPedidos {
             TransporteHttps.instalar()
             conectoresArrancar(raiz: n.raiz())
         }
-        // Los widgets que estaban puestos (Windows c2e6f5b3).
-        if let n = almacen?.nucleo { PinesDeWidget.restaurar(nucleo: n) }
         // Lo caducado de «Enviados», fuera al arrancar (Windows 6fd05b0f).
         if let n = almacen?.nucleo {
             let idos = n.limpiarLoCaducadoDeEnviados()

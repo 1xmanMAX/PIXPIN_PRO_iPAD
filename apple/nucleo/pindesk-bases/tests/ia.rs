@@ -840,7 +840,7 @@ impl GuardaQueApunta {
 impl GuardaDeOrigen for GuardaQueApunta {
     fn enlazar(&mut self, origen: &Origen, base: &Base) -> EnlaceDeOrigen {
         *self.llamadas.borrow_mut() += 1;
-        let refs = vec![RefArchivo::Mensaje(self.uid.clone())];
+        let refs = vec![RefArchivo::mensaje(self.uid.clone())];
         match origen {
             Origen::Foto { .. } => EnlaceDeOrigen {
                 refs,
@@ -1096,9 +1096,7 @@ fn asistente_foto_en_archivos_y_primer_bloque_con_la_marca() {
     for f in filas.filas() {
         assert_eq!(
             f.valores.get(&IdProp::new("arc101")),
-            Some(&Valor::Archivos(vec![RefArchivo::Mensaje(
-                "MsgFoto1".into()
-            )]))
+            Some(&Valor::Archivos(vec![RefArchivo::mensaje("MsgFoto1")]))
         );
         assert_eq!(f.cuerpo.len(), 1);
         let b = &f.cuerpo[0];
@@ -1168,8 +1166,8 @@ fn asistente_mensajes_de_un_chat_en_archivos_y_una_cita() {
     assert_eq!(
         f.valores.get(&IdProp::new("arc101")),
         Some(&Valor::Archivos(vec![
-            RefArchivo::Mensaje("MsgA".into()),
-            RefArchivo::Mensaje("MsgB".into())
+            RefArchivo::mensaje("MsgA"),
+            RefArchivo::mensaje("MsgB")
         ]))
     );
     let ClaseBloque::Texto { estilo, md, .. } = &f.cuerpo[0].clase else {
@@ -1317,9 +1315,7 @@ fn asistente_rellenar_con_un_documento_lo_enlaza_al_final_del_cuerpo() {
     let f = filas.fila(&fila.id).unwrap();
     assert_eq!(
         f.valores.get(&IdProp::new("arc101")),
-        Some(&Valor::Archivos(vec![RefArchivo::Mensaje(
-            "MsgPdf9".into()
-        )]))
+        Some(&Valor::Archivos(vec![RefArchivo::mensaje("MsgPdf9")]))
     );
     let ClaseBloque::Medio { msg, .. } = &f.cuerpo[0].clase else {
         panic!()

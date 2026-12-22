@@ -807,6 +807,7 @@ fn aplicar_parche<D: Disco + ?Sized>(
         if valla.deja(d, chat, rel)
             && !op.retencion.retenido(chat, rel)
             && d.resumen_de_archivo(chat, rel).ok().as_ref() == Some(&x.local)
+            && !crate::enlazados::enlazada(d, rel)
         {
             let _ = std::fs::remove_file(d.ruta(chat, rel));
         }

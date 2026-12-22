@@ -220,7 +220,7 @@ impl Nucleo {
             .collect();
 
         let raiz = self.ruta();
-        let mut indice = Indice::leer_si_esta(raiz)?;
+        let indice = Indice::leer_si_esta(raiz)?;
         if indice.buscar(&chat).is_none() {
             return Err(ErrorNucleo::NoExiste { que: chat });
         }
@@ -285,11 +285,8 @@ impl Nucleo {
         }
         cache.quitar(&cuaderno_fichero);
         drop(cache);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
-            f.tocado = cuando;
-            f.resumen = m.resumen();
-        }
-        indice.guardar(raiz)?;
+        let nuevo_resumen = m.resumen();
+        pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &chat, |f| { f.tocado = cuando; f.resumen = nuevo_resumen; })?;
         Ok(MensajeChat::from(m))
     }
 }

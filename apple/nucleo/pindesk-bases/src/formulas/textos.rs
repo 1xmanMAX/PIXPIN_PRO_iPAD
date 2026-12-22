@@ -285,7 +285,7 @@ const PATRONES: &[(&str, &str)] = &[
     ),
     (
         claves::RESUMEN_CADENA,
-        "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra colección.",
+        "Una fórmula no puede usar un resumen que a su vez usa una fórmula de otra base de datos.",
     ),
     (claves::TIEMPO, "La fórmula tarda demasiado."),
     (claves::VALOR, "\"%1$s\" no puede calcular con %2$s."),

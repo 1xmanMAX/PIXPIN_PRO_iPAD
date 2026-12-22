@@ -244,14 +244,70 @@ fn personas(l: &[RefPersona]) -> Json {
 }
 
 fn archivos(l: &[RefArchivo]) -> Json {
-    Json::Lista(
-        l.iter()
-            .map(|r| match r {
-                RefArchivo::Mensaje(m) => Json::Objeto(obj(vec![("m", st(m))])),
-                RefArchivo::Enlace(u) => Json::Objeto(obj(vec![("u", st(u))])),
-            })
-            .collect(),
-    )
+    Json::Lista(l.iter().map(|r| Json::Objeto(ref_archivo(r))).collect())
+}
+
+/// **Una referencia a un archivo** (Mesa v3, decision 4): `{"m":uid}` como en
+/// la 0.287.0 y, si se enlazo con sus datos, ademas `n` nombre, `t` tipo, `b`
+/// bytes, `h` SHA-256, `c` chat, `cn` nombre del chat, `th` miniatura, `r`
+/// ruta y `w` ms del mensaje. Un lector de antes solo mira `m`.
+pub fn ref_archivo(r: &RefArchivo) -> Objeto {
+    match r {
+        RefArchivo::Enlace(u) => obj(vec![("u", st(u))]),
+        RefArchivo::Mensaje(m, None) => obj(vec![("m", st(m))]),
+        RefArchivo::Mensaje(m, Some(d)) => obj(vec![
+            ("b", nl(Some(d.bytes).filter(|b| *b > 0))),
+            ("c", s(d.chat.as_deref())),
+            ("cn", s(d.nombre_del_chat.as_deref())),
+            ("h", s(d.sha.as_deref())),
+            ("m", st(m)),
+            ("n", st(&d.nombre)),
+            ("r", s(d.ruta.as_deref())),
+            ("t", s(d.tipo.as_deref())),
+            ("th", s(d.miniatura.as_deref())),
+            ("w", nl(d.cuando)),
+        ]),
+    }
+}
+
+/// Lee una referencia. Un campo de los datos mal escrito se pasa por alto.
+pub fn ref_archivo_de(o: &Objeto) -> R<RefArchivo> {
+    let Some(m) = texto_o_nulo(o, "m")? else {
+        return Ok(RefArchivo::Enlace(texto(o, "u")?));
+    };
+    let txt = |k| texto_o_nulo(o, k).ok().flatten();
+    let lar = |k| largo(o, k).ok().flatten();
+    let Some(nombre) = txt("n") else {
+        return Ok(RefArchivo::mensaje(m));
+    };
+    Ok(RefArchivo::con_datos(
+        m,
+        DatosDeArchivo {
+            nombre,
+            tipo: txt("t"),
+            bytes: lar("b").unwrap_or(0),
+            sha: txt("h"),
+            chat: txt("c"),
+            nombre_del_chat: txt("cn"),
+            miniatura: txt("th"),
+            ruta: txt("r"),
+            cuando: lar("w"),
+        },
+    ))
+}
+
+/// El mismo archivo dos veces (dos aparatos que enlazaron a la vez y uno sin
+/// sus datos): uno, el que mas sabe.
+fn sin_repetir(l: Vec<RefArchivo>) -> Vec<RefArchivo> {
+    let mut v: Vec<RefArchivo> = Vec::with_capacity(l.len());
+    for r in l {
+        match v.iter_mut().find(|x| x.mismo_archivo(&r)) {
+            Some(x) if r.campos() > x.campos() => *x = r,
+            Some(_) => {}
+            None => v.push(r),
+        }
+    }
+    v
 }
 
 /// Un valor como lo escribe un registro `x`.
@@ -303,18 +359,12 @@ pub fn valor_de(tipo: TipoProp, e: &Json) -> R<Valor> {
             Json::Logico(b) => Valor::Casilla(*b),
             _ => return Err(Ilegible("casilla")),
         },
-        TipoProp::Archivos => Valor::Archivos(
+        TipoProp::Archivos => Valor::Archivos(sin_repetir(
             lista_de(e, "archivos")?
                 .iter()
-                .map(|x| {
-                    let o = objeto_de(x)?;
-                    Ok(match texto_o_nulo(o, "m")? {
-                        Some(m) => RefArchivo::Mensaje(m),
-                        None => RefArchivo::Enlace(texto(o, "u")?),
-                    })
-                })
+                .map(|x| ref_archivo_de(objeto_de(x)?))
                 .collect::<R<_>>()?,
-        ),
+        )),
         TipoProp::Relacion => Valor::Relacion(
             lista_de(e, "relacion")?
                 .iter()

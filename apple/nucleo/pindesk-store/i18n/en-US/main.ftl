@@ -6001,7 +6001,7 @@ col-formula-ciclo = This formula depends on itself through { $d1 }.
 col-formula-ciclo-otra = "{ $d1 }" depends on itself through { $d2 }.
 col-formula-profunda = The formula is too long or too nested (at most 12 levels).
 col-formula-rel = "{ $d1 }" is not a relation; { $d2 }() needs a relation.
-col-formula-resumen-cadena = A formula cannot use a rollup that in turn uses a formula from another collection.
+col-formula-resumen-cadena = A formula cannot use a rollup that in turn uses a formula from another database.
 col-formula-tiempo = The formula takes too long.
 col-formula-valor = "{ $d1 }" cannot calculate with { $d2 }.
 col-formula-no-es-numero = "{ $d1 }" is not a number.
@@ -6049,7 +6049,7 @@ col-agrupar-con-sub = { $d1 } › subgroups by { $d2 }
 col-ajustar-texto = Wrap text
 col-ajustar-texto-valor = wrap text: { $d1 }
 col-ajuste-vista-principal = Main view
-col-ajuste-vista-principal-desc = What PinDesk opens with: the usual conversation (Chat) or Desk, with your pages and collections. No data changes.
+col-ajuste-vista-principal-desc = What PinDesk opens with: the usual conversation (Chat) or Desk, with your pages and databases. No data changes.
 col-alguna = Any
 col-anadir-opcion = Add option
 col-anadir-opcion-a = Add to { $d1 }
@@ -6060,7 +6060,7 @@ col-ayuda-operadores = For the { $d1 } type you can choose
 col-bajar = Move down
 col-bajar-nombre = Move { $d1 } down
 col-borrar-nombre = Delete { $d1 }
-col-buscar = Search the collection
+col-buscar = Search the database
 col-buscar-en = Search { $d1 }
 col-calc-contar = Count
 col-calc-contar-vacias = Empty
@@ -6089,10 +6089,10 @@ col-campo-propiedad = Property: { $d1 }
 col-campo-valor = Value: { $d1 }
 col-cancelar-seleccion = Cancel selection
 col-cerrar-busqueda = Close search
-col-coleccion = Collection
-col-coleccion-nueva = New collection
-col-coleccion-nueva-nombre = Untitled collection
-col-colecciones = Collections
+col-coleccion = Database
+col-coleccion-nueva = New database
+col-coleccion-nueva-nombre = Untitled database
+col-colecciones = Databases
 col-color = Color
 col-color-ambar = Amber
 col-color-azul = Blue
@@ -6126,10 +6126,10 @@ col-en-blanco = Blank
 col-enlace = Link
 col-enlace-copiado = Link copied
 col-error-demasiadas-opciones = Too many different values to turn into options (more than 500).
-col-error-formato-futuro = This collection comes from a newer version of PinDesk: update the app to edit it.
+col-error-formato-futuro = This database comes from a newer version of PinDesk: update the app to edit it.
 col-error-generico = The change couldn’t be made.
-col-error-sin-permiso = You can only view this collection: whoever shared it didn’t give you permission to edit.
-col-error-ultima-vista = A collection always has at least one view: the last one can’t be deleted.
+col-error-sin-permiso = You can only view this database: whoever shared it didn’t give you permission to edit.
+col-error-ultima-vista = A database always has at least one view: the last one can’t be deleted.
 col-error-valor = That value isn’t valid for this property.
 col-esta-pagina = this page
 col-falta-fecha = Add a date property
@@ -6163,13 +6163,13 @@ col-hecho-convertida = Type changed
 col-hecho-vista-borrada = View deleted
 col-marcar-todas = Check in all
 col-mesa = Desk
-col-mesa-arbol = Pages and collections
+col-mesa-arbol = Pages and databases
 col-mesa-buscar = Search Desk
 col-mesa-inicio = Home
-col-mesa-nada = No collection with that name.
+col-mesa-nada = No database with that name.
 col-mesa-paginas = Pages
 col-mesa-seguir = Pick up where you left off
-col-mesa-vacia = No collections yet. Create one to organize drawings, to-dos or deliverables in rows with columns.
+col-mesa-vacia = No databases yet. Create one to organize drawings, to-dos or deliverables in rows with columns.
 col-mostrar = Show
 col-mostrar-en-vista = Show { $d1 } in this view
 col-mostrar-las-filas = Show rows that match
@@ -6177,7 +6177,7 @@ col-mover-a-grupo = Move to { $d1 }
 col-multilinea = Multiple lines
 col-nada-buscado = Nothing with “{ $d1 }” in this view.
 col-ninguna-cumple = No row matches this view’s filter.
-col-no-disponible = Collection not available (no access or deleted).
+col-no-disponible = Database not available (no access or deleted).
 col-nombre = Name
 col-nueva = New
 col-nueva-fila = New row
@@ -6253,14 +6253,14 @@ col-rel-semana-que-viene = next week
 col-rel-ultimas-semanas = the last { $d1 } weeks
 col-rel-ultimos-dias = the last { $d1 } days
 col-renombrar = Rename
-col-reordenar = Reorder
+col-reordenar = View order
 col-seleccionar = Select rows
 col-sin-agrupar = No grouping
 col-sin-filtro = No filter
-col-sin-nombre = Unnamed collection
+col-sin-nombre = Unnamed database
 col-sin-orden = No sorting
 col-solo-en-vista = Only in the “{ $d1 }” view · live
-col-solo-lectura = Read only: whoever shared this collection didn’t give you permission to edit.
+col-solo-lectura = Read only: whoever shared this database didn’t give you permission to edit.
 col-subagrupar = Subgroups by
 col-subir = Move up
 col-subir-nombre = Move { $d1 } up
@@ -6287,7 +6287,7 @@ col-tipo-texto = Text
 col-tipo-titulo = Title
 col-tipo-url = URL
 col-tipos-mas = { $d1 } more types: URL, email, phone, ID…
-col-titulo-no-cambia = A collection’s title is always text.
+col-titulo-no-cambia = A database’s title is always text.
 col-todas = All
 col-vacia = No rows yet.
 col-vaciar = Clear
@@ -6412,7 +6412,7 @@ col-tb-plegar-columna = Collapse column
 col-tb-sin-agrupar = This board has no columns. Choose which property splits them.
 col-tb-sin-valor = No value
 col-win-editar-opciones = Edit options…
-col-win-relacion-otra = This relation points to another collection: open it from the row.
+col-win-relacion-otra = This relation points to another database: open it from the row.
 col-win-archivos-no = Files are added from the row.
 
 ## Colecciones (Android: strings_col_fila.xml)
@@ -6521,12 +6521,12 @@ col-sis-c-croquis = Sketch
 col-sis-prio-alta = High
 col-sis-prio-media = Medium
 col-sis-prio-baja = Low
-col-sis-aviso = System collection: it shows what is already in PinDesk. You can add your own properties and views.
+col-sis-aviso = System database: it shows what is already in PinDesk. You can add your own properties and views.
 col-menu-importar = Import…
 col-menu-exportar = Export…
 col-menu-pegar = Paste rows
 col-mesa-importar = Import file
-col-imp-titulo = Import into a collection
+col-imp-titulo = Import into a database
 col-imp-formatos = CSV, Excel (XLSX), Markdown or JSON
 col-imp-elegir = Choose file
 col-imp-leyendo = Reading the file…
@@ -6551,44 +6551,44 @@ col-imp-ejemplos = Examples: { $d1 }
 col-imp-clave = Key column
 col-imp-clave-ninguna = None: add new rows
 col-imp-clave-ayuda = Rows with the same value are updated instead of duplicated
-col-imp-nombre = Collection name
+col-imp-nombre = Database name
 col-imp-importar = Import · { $d1 }
 col-imp-importando = Importing… { $d1 }%
 col-imp-hecho = Done: { $d1 }
 col-imp-actualizadas = { $d1 } updated
 col-imp-sin-convertir = { $d1 } cells could not be converted: their text is in “(before) …”
 col-imp-antes = (before) { $d1 }
-col-imp-abrir = Open the collection
+col-imp-abrir = Open the database
 col-imp-err-filas = More than 50,000 rows: split the file
 col-imp-err-columnas = More than 200 columns
-col-imp-err-escribir = The collection could not be written
-col-imp-err-permiso = You can only read this collection
-col-imp-restaurar = It is a full copy of a collection: it is restored as is, with its views
+col-imp-err-escribir = The database could not be written
+col-imp-err-permiso = You can only read this database
+col-imp-restaurar = It is a full copy of a database: it is restored as is, with its views
 col-imp-restaurar-boton = Restore
 col-exp-titulo = Export
 col-exp-vista = The current view · { $d1 }
-col-exp-entera = The whole collection · { $d1 }
+col-exp-entera = The whole database · { $d1 }
 col-exp-csv-det = For Excel or Sheets
 col-exp-xlsx-det = Frozen header, real numbers and dates
 col-exp-md-det = A table to paste into notes
 col-exp-json = Full copy (JSON)
 col-exp-json-det = Re-imports without losing anything
 col-exp-tabla = To a chat table
-col-exp-tabla-det = It is copied; the collection stays as it is
+col-exp-tabla-det = It is copied; the database stays as it is
 col-exp-tabla-hecha = Table created in the chat
 col-exp-error = Could not export
 col-pegar-vacio = There is no table on the clipboard
 col-pegar-hecho = Pasted: { $d1 } new, { $d2 } changed
 col-pegar-confirmar = You are about to paste { $d1 } cells. Continue?
 col-pegar-seguir = Paste
-col-anadir-titulo = Add to a collection
-col-anadir-ninguna = You have no collections yet. Create one in Desk.
+col-anadir-titulo = Add to a database
+col-anadir-ninguna = You have no databases yet. Create one in Desk.
 col-anadir-plantilla = Template: { $d1 }
 col-anadir-sin-plantilla = No template
 col-anadir-hecho = Added to “{ $d1 }”
 col-anadir-error = Could not add
-col-convertir = Convert to collection
-col-convertir-copia = It is copied to a new collection; the original stays as it is
+col-convertir = Convert to a database
+col-convertir-copia = It is copied to a new database; the original stays as it is
 
 ## Colecciones PT10: IA (de strings_col_ia.xml de Android).
 col-ia-crear = Create rows with AI
@@ -6601,7 +6601,7 @@ col-ia-sin-conexion = No connection
 col-ia-sin-conexion-expl = AI needs the internet (DeepSeek, Claude or the PinDesk server). Connect and try again; meanwhile you can add rows by hand.
 col-ia-sin-clave = AI key missing
 col-ia-sin-clave-expl = Paste your { $d1 } key in Settings › Assistant, or sign in to PinDesk, to use AI.
-col-ia-solo-lectura-expl = This collection is read-only: AI can’t write to it.
+col-ia-solo-lectura-expl = This database is read-only: AI can’t write to it.
 col-ia-origen-pregunta = Where should the data come from?
 col-ia-foto = Photo
 col-ia-foto-sub = Take a photo or pick an image
@@ -6641,7 +6641,7 @@ col-ia-aviso-reparada = The answer had formatting errors and was repaired: check
 col-ia-aviso-cortada = The answer was cut off: some rows at the end may be missing.
 col-ia-fallo-servicio = The AI service didn’t respond properly. Try again in a moment.
 col-ia-fallo-ilegible = The AI’s answer couldn’t be read. Try again.
-col-ia-fallo-sin-filas = The AI found nothing that fits this collection.
+col-ia-fallo-sin-filas = The AI found nothing that fits this database.
 col-ia-fallo-origen = This service can’t read that file. Try another one or paste the text.
 col-ia-fallo-nada = There are no empty properties to fill in.
 col-ia-pie = Created with AI from { $d1 }
@@ -6674,8 +6674,8 @@ col-ia-n-no-valen = { $n ->
    *[other] { $n } invalid
 }
 col-ia-aviso-ignoradas = { $n ->
-    [one] { $n } item that isn’t part of this collection was ignored.
-   *[other] { $n } items that aren’t part of this collection were ignored.
+    [one] { $n } item that isn’t part of this database was ignored.
+   *[other] { $n } items that aren’t part of this database were ignored.
 }
 col-ia-aviso-no-validas = { $n ->
     [one] { $n } item that wasn’t a row was dropped.
@@ -6768,19 +6768,19 @@ col-pla-rel-esta-pagina = This page
 col-pla-rel-ninguno = None
 col-pla-rel-de = { $d1 }: { $d2 }
 col-pla-terminar = Done
-col-pla-ninguna = This collection has no templates yet. Create one to fill in new rows with one tap.
+col-pla-ninguna = This database has no templates yet. Create one to fill in new rows with one tap.
 col-pla-vista-enlazada = linked view
 col-pla-opciones = Template options
 col-pla-elegida = Selected
-col-plc-titulo = New collection
+col-plc-titulo = New database
 col-plc-subtitulo = Start blank or from a template
-col-plc-en-blanco = Blank collection
+col-plc-en-blanco = Blank database
 col-plc-en-blanco-desc = Only the title property
 col-plc-mias = My templates
 col-plc-con-ejemplos = With example rows
-col-plc-crear = Create collection
+col-plc-crear = Create database
 col-plc-guardar-como = Save as template
-col-plc-guardar-titulo = Save the collection as a template
+col-plc-guardar-titulo = Save the database as a template
 col-plc-incluir-filas = Include the rows as examples
 col-plc-guardada = Template saved: { $d1 }
 col-plc-borrar = Delete template
@@ -6843,13 +6843,13 @@ col-crono-campo-antes = { $d1 }: one day earlier
 col-crono-campo-despues = { $d1 }: one day later
 
 ## Colecciones (Android: strings_col_plantillas.xml)
-col-enl-insertar = View of another collection
-col-enl-insertar-desc = A live view of another collection, with its own filter
-col-enl-elegir-coleccion = Choose the collection
+col-enl-insertar = View of another database
+col-enl-insertar-desc = A live view of another database, with its own filter
+col-enl-elegir-coleccion = Choose the database
 col-enl-elegir-vista = Choose the view of “{ $d1 }”
-col-enl-sin-colecciones = No collections yet. Create one in Desk.
+col-enl-sin-colecciones = No databases yet. Create one in Desk.
 col-enl-limite = At most 10 linked views per page
-col-enl-no-disponible = Collection unavailable (no access or deleted)
+col-enl-no-disponible = Database unavailable (no access or deleted)
 col-enl-cargando = Loading…
 col-enl-vacia = No rows match the filter
 col-enl-ver-todas = See all · { $d1 }
@@ -6859,11 +6859,11 @@ col-enl-cambiar-vista = Change view
 col-enl-editar-filtro = Edit filter
 col-enl-altura = Height
 col-enl-quitar = Remove from this page
-col-enl-quitar-desc = The collection is not changed
+col-enl-quitar-desc = The database is not changed
 col-enl-descripcion = Linked view of { $d1 }, { $d2 }, { $d3 }
 col-enl-proximos = Next 30 days
 col-enl-todas = All
-col-enl-aviso-prestada = This page’s view: changing it does not change the collection
+col-enl-aviso-prestada = This page’s view: changing it does not change the database
 col-enl-hoy = Today
 col-enl-manana = Tomorrow
 
@@ -7046,3 +7046,246 @@ almacen-rapida-activar = Turn on the fast database
 almacen-rapida-ocupa = Uses { $mb } MB
 almacen-rapida-confirmar-titulo = Go back to the previous storage?
 almacen-rapida-confirmar-texto = The fast database will be deleted and its space freed. Your messages stay in the previous storage: nothing is lost.
+## Mesa v3: portada, Inbox y «Anadir a una base» (Android 0.288.0, strings_mesa_inbox.xml)
+mesa-inbox = Inbox
+mesa-inbox-todo-lo-de = Everything in your chats · { $d1 }
+mesa-inbox-tarjeta-vacia = Photos, documents, audio and links from your chats will appear here.
+mesa-inbox-p-archivo = File
+mesa-inbox-p-enlace = Link
+mesa-inbox-tipo-foto = Photo
+mesa-inbox-tipo-video = Video
+mesa-inbox-tipo-documento = Document
+mesa-inbox-tipo-audio = Audio
+mesa-inbox-tipo-enlace = Link
+mesa-inbox-nota-de-voz = Voice note
+mesa-inbox-v-todo = All
+mesa-inbox-v-fotos = Photos
+mesa-inbox-v-documentos = Documents
+mesa-inbox-v-audios = Audio
+mesa-inbox-v-enlaces = Links
+mesa-inbox-v-sin-clasificar = Unsorted
+mesa-inbox-sin-clasificar-ayuda = Unsorted: what isn’t in any database yet.
+mesa-inbox-chat-x = Chat: { $d1 }
+mesa-inbox-base-x = Database: { $d1 }
+mesa-inbox-chat-todos = Chat: all
+mesa-inbox-chat-sin-nombre = Unnamed chat
+mesa-inbox-buscar = Search Inbox
+mesa-inbox-recientes = Newest
+mesa-inbox-antiguos = Oldest
+mesa-inbox-hoy = Today
+mesa-inbox-ayer = Yesterday
+mesa-inbox-dia-n = { $d1 } · { $d2 }
+mesa-inbox-vacio = Nothing here yet. Photos, documents, audio and links from your chats will appear automatically.
+mesa-inbox-nada = Nothing matches these filters.
+mesa-inbox-elegir-varios = Select several
+mesa-inbox-elegir-todo = Select all
+mesa-inbox-salir-eleccion = Clear selection
+mesa-inbox-ver-en-chat = View in chat
+mesa-inbox-anadir-a-base = Add to a database…
+mesa-tus-bases = Your databases
+mesa-sin-bases-titulo = You don’t have any databases yet
+mesa-sin-bases-texto = Create one to organize photos, documents and audio from your chats in a table, with the columns you want.
+mesa-nueva-base = New database
+mesa-nada-sale = Nothing leaves your chats: a database only links the files, which stay in their conversation.
+mesa-ninguna-base = No database with that name.
+mesa-buscar-en-inbox = Search for “{ $d1 }” in Inbox
+mesa-mas-vistas = More views of your data
+mesa-mas-vistas-texto = They’re built automatically from what’s already in your chats.
+mesa-mas-vistas-tambien = Also in Inbox
+mesa-mas-vistas-ninguna = There are no more views.
+mesa-hoja-sin-bases = You don’t have any databases yet. Create one right here.
+mesa-como-anadirlos = How to add them
+mesa-a-fila-existente = To an existing row
+mesa-explica-filas-nuevas = Each file becomes a row with its name as the title. They stay in their chat.
+mesa-explica-fila-existente = They’re linked to the row you choose. They stay in their chat.
+mesa-buscar-fila = Search for a row
+mesa-base-sin-filas = This database has no rows yet.
+mesa-fila-sin-titulo = Untitled
+mesa-no-se-pudo-anadir = Couldn’t add. Try again.
+mesa-selector-titulo = Choose from Inbox
+mesa-n-elementos = { $d1 ->
+    [one] { $d1 } item
+   *[other] { $d1 } items
+}
+mesa-n-fotos = { $d1 ->
+    [one] { $d1 } photo
+   *[other] { $d1 } photos
+}
+mesa-n-documentos = { $d1 ->
+    [one] { $d1 } document
+   *[other] { $d1 } documents
+}
+mesa-n-audios = { $d1 ->
+    [one] { $d1 } audio
+   *[other] { $d1 } audio
+}
+mesa-n-enlaces = { $d1 ->
+    [one] { $d1 } link
+   *[other] { $d1 } links
+}
+mesa-inbox-de-n-chats = { $d1 ->
+    [one] Everything in your chats · { $d1 } chat
+   *[other] Everything in your chats · { $d1 } chats
+}
+mesa-inbox-n-elegidos = { $d1 ->
+    [one] { $d1 } selected
+   *[other] { $d1 } selected
+}
+mesa-anadir-n-a = { $d1 ->
+    [one] Add { $d1 } item to…
+   *[other] Add { $d1 } items to…
+}
+mesa-anadir-n = { $d1 ->
+    [one] Add { $d1 }
+   *[other] Add { $d1 }
+}
+mesa-n-filas-nuevas = { $d1 ->
+    [one] { $d1 } new row
+   *[other] { $d1 } new rows
+}
+mesa-resumen-y-mas = { $d1 ->
+    [one] { $d1 } and { $d2 } more
+   *[other] { $d1 } and { $d2 } more
+}
+mesa-anadidos-a = { $d1 ->
+    [one] { $d1 } item added to “{ $d2 }”
+   *[other] { $d1 } items added to “{ $d2 }”
+}
+## Mesa v3: la tabla (Android 0.288.0, strings_col_tabla_v3.xml)
+col-tabla-adjuntar = Attach
+col-tabla-mas-archivos = +{ $d1 } more
+col-tabla-ordenar = Sort
+col-tabla-filtrar = Filter
+col-tabla-orden-manual = Manual order
+col-tabla-orden-manual-desc = Drag rows by their handle
+col-tabla-quitar-orden = Remove the sort
+col-tabla-mas-orden = More sorting options…
+col-tabla-pasar-a-manual = Switch to manual order
+col-tabla-fila-movida = Row moved: “{ $d1 }”
+col-tabla-columna-de-tipo = { $d1 } column
+col-tabla-orden-antiguas = Sort: oldest first
+col-tabla-orden-recientes = Sort: newest first
+col-tabla-orden-menor = Sort: lowest to highest
+col-tabla-orden-mayor = Sort: highest to lowest
+col-tabla-orden-az = Sort: A → Z
+col-tabla-orden-za = Sort: Z → A
+col-tabla-ocultar-en-vista = Hide in this view
+col-tabla-eliminar-propiedad = Delete property
+col-tabla-eliminar-titulo = Delete “{ $d1 }”?
+col-tabla-eliminar-texto = It is removed from every row and view, along with its contents. You can undo it right after.
+col-tabla-eliminar = Delete
+col-tabla-vacia-titulo = Fill the database from your chats
+col-tabla-vacia-texto = Create rows by hand or bring photos and documents from the Inbox: each one can be a new row.
+col-tabla-anadir-inbox = Add from Inbox
+## Mesa v3: bases, archivos y visor (Android 0.288.0, strings_mesa_bases.xml)
+mesa-b-a-la-papelera = Move to trash
+mesa-b-adjuntar = Attach
+mesa-b-anadir-descripcion = Add a description
+mesa-b-anadir-propiedad = Add property
+mesa-b-archivo-no-esta = The file is not on this device yet
+mesa-b-borrada = “{ $d1 }” is in the trash. You can restore it from “New database”.
+mesa-b-borrar = Delete database
+mesa-b-borrar-texto = It moves to the trash with its rows and views, and you can restore it. Linked files stay in their chats.
+mesa-b-borrar-titulo = Delete “{ $d1 }”?
+mesa-b-cambiar-icono = Change icon
+mesa-b-chat = Chat
+mesa-b-chat-x = Chat: { $d1 }
+mesa-b-como-empezar = How to start
+mesa-b-con-plantilla = Or from a template
+mesa-b-crear-base = Create database
+mesa-b-descripcion = Description
+mesa-b-descripcion-opcional = Description (optional)
+mesa-b-duplicada = Copy created: “{ $d1 }”
+mesa-b-duplicar = Duplicate database
+mesa-b-editar-descripcion = Edit description
+mesa-b-elegir-inbox = Choose from Inbox
+mesa-b-en-blanco = Blank
+mesa-b-en-blanco-desc = A table with Name, Files, Due date and Status. Change or add columns whenever you like.
+mesa-b-escuchar = Listen
+mesa-b-est-en-curso = In progress
+mesa-b-est-entregado = Delivered
+mesa-b-est-nuevo = New
+mesa-b-est-pendiente = Pending
+mesa-b-mas-plantillas = More templates
+mesa-b-no-se-pudo = Couldn’t attach
+mesa-b-origen-borrado = The original is no longer in the chat
+mesa-b-papelera = Database trash
+mesa-b-pegar-enlace = Paste a link
+mesa-b-pl-documentos = Documents
+mesa-b-pl-documentos-desc = Type, tags and date
+mesa-b-pl-entregas = Deliveries
+mesa-b-pl-entregas-desc = Date and board by status
+mesa-b-pl-fotos = Photos
+mesa-b-pl-fotos-desc = Opens as a gallery
+mesa-b-pl-recibos = Receipts
+mesa-b-pl-recibos-desc = Amount and “Paid”
+mesa-b-prop-archivos = Files
+mesa-b-prop-entrega = Due date
+mesa-b-prop-estado = Status
+mesa-b-prop-etiquetas = Tags
+mesa-b-prop-fecha = Date
+mesa-b-prop-importe = Amount
+mesa-b-prop-pagado = Paid
+mesa-b-prop-tipo = Type
+mesa-b-quitado = Removed from { $d1 }. The file was not deleted.
+mesa-b-quitar-de = Remove from { $d1 }
+mesa-b-renombrar = Rename
+mesa-b-restaurar = Restore
+mesa-b-sin-archivos = No files
+mesa-b-sin-filas-que-vincular = There are no other rows to link.
+mesa-b-tipo-contrato = Contract
+mesa-b-tipo-factura = Invoice
+mesa-b-tipo-informe = Report
+mesa-b-tipo-presupuesto = Quote
+mesa-b-ver-archivo = View file
+mesa-b-ver-en-chat = View in chat
+mesa-b-vinculado-con = Linked to
+mesa-b-vinculado-con-base = Linked to { $d1 }
+mesa-b-vincular-con = Link to
+mesa-b-vincular-otra = Link to another row
+mesa-b-vista-galeria = Gallery
+mesa-b-vista-tabla = Table
+mesa-b-vista-tablero = Board
+mesa-b-ya-estaban = They were already attached
+mesa-b-papelera-n = { $d1 ->
+    [one] Trash ({ $d1 } database)
+   *[other] Trash ({ $d1 } databases)
+}
+## Papelera: lo que usa una base (Android 0.288.0, strings_borrados.xml)
+borr-en-uso-titulo = Not everything was deleted
+borr-en-uso = “{ $d1 }” was not deleted: it is in use in the database “{ $d2 }”. Remove it from there and you can delete it forever.
+borr-en-uso-mas = And { $d1 } more in use.
+borr-no-se-vacio = The trash could not be fully emptied: what your databases use could not be checked or put back in place. Nothing was lost and it will be tried again.
+mesa-win-del-equipo = Files from this PC…
+mesa-win-sin-enlace = There is no copied link
+mesa-win-quitar-icono = Remove icon
+mesa-b-para-siempre-titulo = Delete “{ $d1 }” forever?
+mesa-b-para-siempre-texto = The database, its rows and its notes disappear from all your devices. You won’t be able to restore it from here. Files that are still in a chat or in another database aren’t touched.
+mesa-b-borrada-para-siempre = “{ $d1 }” was deleted forever
+mesa-b-no-borrada = Couldn’t delete “{ $d1 }”. Nothing was lost.
+
+svr-ultima-vuelta = Last round: { $rato }
+svr-cortada = (interrupted)
+svr-milisegundos = { $n } ms
+svr-segundos = { $n } s
+svr-fase-saludo = Greeting
+svr-fase-catalogo = Catalog
+svr-fase-inventario = Inventories
+svr-fase-diferencias = Differences
+svr-fase-aplicar = Apply messages
+svr-fase-archivos = Files
+svr-fase-cerrar = Closing
+svr-chats = { $chats } chats · { $quietos } unchanged · { $parciales } by differences · { $huecos } in full after a gap
+svr-archivos = { $leidos } files read ({ $megas } MB) · { $recordados } remembered
+
+mesa-b-duplicada-sin = { $d1 ->
+    [one] { $d1 } item couldn’t be copied
+   *[other] { $d1 } items couldn’t be copied
+}
+mesa-b-sin-archivo = Added to “{ $d1 }”, but the file “{ $d2 }” is missing: it could not be copied
+mesa-b-no-copiados = Could not copy: { $d1 }
+sinc-danado = “{ $archivo }”, from the chat “{ $chat }”, is damaged on this computer and is not being sent. It is repaired when you sync with a device that has a good copy.
+sinc-danado-suelto = “{ $archivo }” is damaged on this computer and is not being sent. It is repaired when you sync with a device that has a good copy.
+sinc-danado-chat = The chat “{ $chat }” is not syncing: its proyecto.json is damaged or cannot be read. The other chats work as usual.
+sinc-danados-mas = And { $n } more
+arc-cambiaron = Not archived because they changed in the meantime: { $n }. Try again.

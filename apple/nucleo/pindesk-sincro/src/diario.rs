@@ -190,7 +190,7 @@ fn uno() -> u32 {
 /// ([huella_de_inventario]) y `sello` el de lo acordado: con un aparato que
 /// no lleva diario (un PixPin de antes) basta pedirle su inventario y ver
 /// que sigue siendo ese.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cursor {
     pub n: i64,
@@ -198,6 +198,37 @@ pub struct Cursor {
     pub alli: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub sello: String,
+    /// (Sincro rapida, [`crate::diferencias`]) **El numero del otro**: su
+    /// cursor para este chat conmigo, como lo contesto al cerrar. Con el se
+    /// le piden «tus cambios desde tu numero». -1 si no lo dijo.
+    #[serde(skip_serializing_if = "es_menos_uno")]
+    pub suyo: i64,
+}
+
+fn es_menos_uno(v: &i64) -> bool {
+    *v == -1
+}
+
+impl Default for Cursor {
+    fn default() -> Cursor {
+        Cursor {
+            n: 0,
+            alli: String::new(),
+            sello: String::new(),
+            suyo: -1,
+        }
+    }
+}
+
+/// Lo que dice [Diario::cambiados_desde].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CambiadosDesde {
+    /// Los codigos de los mensajes y marcas apuntados.
+    pub codigos: BTreeSet<String>,
+    /// Hay algo apuntado sin decir que mensaje: en el PC el cuaderno de cada
+    /// chat se apunta entero («se escribio este cuaderno»). Entonces lo que
+    /// difiera de lo acordado puede ser cualquiera y no es un hueco.
+    pub sin_decir_cual: bool,
 }
 
 /// Los cursores con un aparato (`sincro/diario/cursores/<id>.json`).
@@ -886,6 +917,55 @@ impl Diario {
             todo,
             por_chat: salida,
         }
+    }
+
+    /// (Sincro rapida, [`crate::diferencias`]) **Los mensajes y marcas de
+    /// `chat` apuntados despues de `desde`** (`Diario.cambiadosDesde`), o
+    /// `None` si el diario no lo puede decir: un [TODO] o algo perdido
+    /// despues, una lapida del chat, una linea que no se entiende, o `desde`
+    /// fuera de lo que recuerda.
+    pub fn cambiados_desde(&self, chat: &str, desde: i64) -> Option<CambiadosDesde> {
+        let mut e = self.bloquear();
+        let texto = {
+            let _cerrojo = self.cerrojo();
+            self.al_dia(&mut e);
+            if e.perdido || e.todo > desde || desde < e.piso || desde > e.ultimo {
+                return None;
+            }
+            if e.por_chat.get(chat).copied().unwrap_or(0) <= desde {
+                return Some(CambiadosDesde::default());
+            }
+            std::fs::read_to_string(self.archivo_del_diario()).ok()?
+        };
+        let aguja = serde_json::to_string(chat).ok()?;
+        let mut salida = CambiadosDesde::default();
+        for l in texto.lines().filter(|l| !l.trim().is_empty()).skip(1) {
+            if !l.contains(&aguja) {
+                continue;
+            }
+            let a: Apunte = serde_json::from_str(l).ok()?;
+            if a.n <= desde || a.c.as_deref() != Some(chat) {
+                continue;
+            }
+            match a.k.as_str() {
+                MENSAJE if a.o.is_empty() => salida.sin_decir_cual = true,
+                MENSAJE => {
+                    salida.codigos.insert(a.o);
+                }
+                LAPIDA => return None,
+                _ => {}
+            }
+        }
+        Some(salida)
+    }
+
+    /// Si el archivo `rel` se apunto (suelto, [Diario::archivo]) despues de
+    /// `desde`. En el PC, el cuaderno de un chat se apunta asi.
+    pub fn archivo_tocado_desde(&self, rel: &str, desde: i64) -> bool {
+        let mut e = self.bloquear();
+        let _c = self.cerrojo();
+        self.al_dia(&mut e);
+        e.por_archivo.get(rel).is_some_and(|n| *n > desde)
     }
 
     // ------------------------------------------------------------ el indice

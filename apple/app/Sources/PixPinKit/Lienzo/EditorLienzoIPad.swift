@@ -107,7 +107,6 @@ public struct EditorLienzoIPad: View {
                         MenuCuadernoLienzo(modelo: modelo)
                         // Las pegatinas de comentario (Mac 8a26e9d).
                         if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa) }
-                        if modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: false) }
                         Button { modelo.vista?.encajar() } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
                         }
@@ -133,7 +132,11 @@ public struct EditorLienzoIPad: View {
     /// Lo de vez en cuando en el iPhone, en «⋯»: la tabla, el cuaderno, las
     /// pegatinas y el papel.
     private var masCompacto: AnyView? {
-        guard clase == .compact, case let .listo(modelo) = carga.estado else { return nil }
+        guard case let .listo(modelo) = carga.estado else { return nil }
+        if clase != .compact {
+            // En el iPad lo demas va a la vista; el tono, en «⋯» como en todos.
+            return modelo.fondo == nil ? AnyView(BotonPapelLienzo(modelo: modelo, enMenu: true)) : nil
+        }
         return AnyView(Group {
             Button { modelo.pedirTablaEnBlanco() } label: { Label("Tabla", systemImage: "tablecells") }
             MenuCuadernoLienzo(modelo: modelo, enMenu: true)
@@ -409,7 +412,7 @@ struct EditorLienzoVistaIPad: View {
                 // El riel (marcador, lapiz y marco), a media altura del canto
                 // derecho, como en todos los visores.
                 RielMarcasLienzo(modelo: modelo)
-                    .rielCentrado(margen: 60, derecha: clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde)
+                    .rielCentrado(margen: 60)
             }
         }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in

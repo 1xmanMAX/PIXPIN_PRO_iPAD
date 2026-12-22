@@ -450,6 +450,8 @@ mod tipos {
             resto: Vec::new(),
             resto_cabecera: None,
             formato: FORMATO_ACTUAL,
+            descripcion: None,
+            en_papelera: None,
         }
     }
 

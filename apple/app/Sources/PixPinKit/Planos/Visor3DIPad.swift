@@ -152,6 +152,9 @@ final class VisorModelo3D: ObservableObject {
         self.nucleo = nucleo
         if let nucleo, let c = CroquisDelChatIPad.de(ruta) {
             abrir = { try nucleo.abrirCroquis(chat: c.chat, referencia: c.referencia) }
+        } else if MallasIPad.esMalla(URL(fileURLWithPath: ruta)) {
+            // Un OBJ, STL, PLY o USDZ: lo lee iOS (`VisorMallaIPad.swift`).
+            abrir = { try MallasIPad.modelo(URL(fileURLWithPath: ruta)) }
         } else if let nucleo {
             abrir = { try nucleo.abrirModelo(ruta: ruta) }
         } else {
@@ -775,8 +778,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         if let f = visor.datos?.croquis?.fondo, !ModoNoche.compartido.activo {
             clearColor = MTLClearColor(red: Double(f.r), green: Double(f.g), blue: Double(f.b), alpha: 1)
         } else {
-            clearColor = claro ? MTLClearColor(red: 0.955, green: 0.958, blue: 0.965, alpha: 1)
-                : MTLClearColor(red: 0.13, green: 0.15, blue: 0.19, alpha: 1)
+            clearColor = TonoDelVisor.metal(claro ? TonoDelVisor.mesaClara : TonoDelVisor.oscuro)
         }
         guard let pasada = currentRenderPassDescriptor, let dibujable = currentDrawable,
               let cb = motor.cola.makeCommandBuffer() else { return }
@@ -1218,18 +1220,8 @@ public struct Visor3DIPad: View {
     }
 
     public var body: some View {
-        // Un OBJ, STL o PLY no lo lee el nucleo (solo BIM y civil): Model I/O
-        // y SceneKit (`VisorMallaIPad.swift`).
-        if MallasIPad.esMalla(url) {
-            VisorMallaIPad(url: url, titulo: titulo)
-        } else {
-            visorDelNucleo
-        }
-    }
-
-    private var visorDelNucleo: some View {
         ZStack(alignment: .top) {
-            Color(white: noche.activo ? 0.15 : 0.96).ignoresSafeArea()
+            Color(uiColor: noche.activo ? TonoDelVisor.oscuro : TonoDelVisor.mesaClara).ignoresSafeArea()
             contenido.ignoresSafeArea()
                 .overlay { MandosDelPaseoSiActivo(paseo: visor.paseo) }
             if visor.datos != nil {
@@ -1282,6 +1274,7 @@ public struct Visor3DIPad: View {
                 if !revit.isEmpty { MenuRevit(visor: visor, entradas: revit) }
                 botonesDeVista
             }
+            botonExportar
         }
         .disabled(visor.datos == nil)
         .task(id: visor.datos == nil) { await cargarRevit() }
@@ -1298,8 +1291,28 @@ public struct Visor3DIPad: View {
         }.value
     }
 
+    /// Exportar, siempre el ultimo (como en todos los visores).
+    private var botonExportar: some View {
+        Menu {
+            Button { visor.exportar(jpg: false) } label: { Label("Lo que se ve (PNG)", systemImage: "photo") }
+            Button { visor.exportar(jpg: true) } label: { Label("Lo que se ve (JPG)", systemImage: "photo.fill") }
+            Button { visor.exportar(jpg: nil) } label: { Label("El original", systemImage: "doc") }
+        } label: { IconoDeBarra("square.and.arrow.up") }
+            .accessibilityLabel("Exportar")
+    }
+
+    /// Un USDZ, tambien como lo ensena iOS: con sus texturas y en realidad
+    /// aumentada.
+    @ViewBuilder private var botonDeIOS: some View {
+        if url.pathExtension.lowercased() == "usdz" {
+            Button { Navegacion.compartida.abrir(.vistaRapida(url: url)) } label: {
+                Label("Con sus texturas y en AR", systemImage: "arkit")
+            }
+        }
+    }
+
     /// **En el iPhone, tres** (caben en la fila con el nombre): medir, la
-    /// caja de seccion y los niveles. Lo demas, en «⋯»; marcador, anotar y
+    /// caja de seccion y exportar. Lo demas, en «⋯»; marcador, anotar y
     /// marcos, en el riel.
     @ViewBuilder private var botonesCompactos: some View {
         Button { visor.midiendo.toggle() } label: { IconoDeBarra("ruler", puesto: visor.midiendo) }
@@ -1315,16 +1328,15 @@ public struct Visor3DIPad: View {
                     Button(role: .destructive) { visor.conCorte = false } label: { Label("Quitar corte", systemImage: "xmark.square") }
                 }
             }
-        if !visor.niveles.isEmpty || !visor.categorias.isEmpty {
-            Button { visor.verPanel.toggle() } label: { IconoDeBarra("square.3.layers.3d", puesto: visor.verPanel) }
-                .accessibilityLabel("Niveles y categorías")
-        }
     }
 
     /// Lo de vez en cuando en el iPhone, en el unico «⋯» de la barra.
     @ViewBuilder private var masCompacto: some View {
         Group {
             Section {
+                if !visor.niveles.isEmpty || !visor.categorias.isEmpty {
+                    Button { visor.verPanel = true } label: { Label("Niveles y categorías", systemImage: "square.3.layers.3d") }
+                }
                 Button { visor.encuadrar() } label: { Label("Ver el modelo entero", systemImage: "viewfinder") }
                 Button { visor.planta() } label: { Label("Vista en planta", systemImage: "map") }
                 Toggle(isOn: $visor.aristas) { Label("Aristas", systemImage: "cube.transparent") }
@@ -1344,11 +1356,7 @@ public struct Visor3DIPad: View {
                 }
             }
             Section {
-                Menu {
-                    Button { visor.exportar(jpg: false) } label: { Label("Lo que se ve (PNG)", systemImage: "photo") }
-                    Button { visor.exportar(jpg: true) } label: { Label("Lo que se ve (JPG)", systemImage: "photo.fill") }
-                    Button { visor.exportar(jpg: nil) } label: { Label("El original", systemImage: "doc") }
-                } label: { Label("Exportar", systemImage: "square.and.arrow.up") }
+                botonDeIOS
                 Button { visor.imprimirMarcos3D() } label: {
                     Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve…" : "Imprimir los marcos…", systemImage: "printer")
                 }
@@ -1461,11 +1469,7 @@ public struct Visor3DIPad: View {
                 Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve…" : "Imprimir los marcos…", systemImage: "printer")
             }
             .keyboardShortcut("p", modifiers: .command)
-            Divider()
-            Button { visor.exportar(jpg: false) } label: { Label("Exportar lo que se ve (PNG)", systemImage: "photo") }
-                .keyboardShortcut("e", modifiers: .command)
-            Button { visor.exportar(jpg: true) } label: { Label("Exportar lo que se ve (JPG)", systemImage: "photo.fill") }
-            Button { visor.exportar(jpg: nil) } label: { Label("Exportar el original", systemImage: "doc") }
+            botonDeIOS
             if !visor.marcos3d.lista.isEmpty {
                 Divider()
                 Button(role: .destructive) { visor.marcos3d.borrar() } label: {

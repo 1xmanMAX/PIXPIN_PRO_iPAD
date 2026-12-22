@@ -69,8 +69,8 @@ fn de_una_propiedad_archivos_la_primera_que_se_pinta() {
     let (b, p) = base_con_archivos();
     let lista = vec![
         RefArchivo::Enlace("https://ejemplo.com/a.png".into()),
-        RefArchivo::Mensaje("doc".into()),
-        RefArchivo::Mensaje("foto".into()),
+        RefArchivo::mensaje("doc"),
+        RefArchivo::mensaje("foto"),
     ];
     let f = fila(&b, vec![(p.clone(), Valor::Archivos(lista))], vec![]);
     let portada = Portada::Prop(p.clone());

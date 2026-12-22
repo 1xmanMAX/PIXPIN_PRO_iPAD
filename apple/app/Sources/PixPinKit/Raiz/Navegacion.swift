@@ -347,7 +347,7 @@ public enum TipoDeFichero: Equatable, Sendable {
     public init(extension e: String) {
         switch e.lowercased() {
         case "dwg", "dxf", "dwf", "dgn": self = .plano
-        case "ifc", "ifczip", "rvt", "rfa", "landxml", "las", "laz", "e57", "ply", "obj", "stl", "gltf", "glb": self = .modelo3d
+        case "ifc", "ifczip", "rvt", "rfa", "landxml", "las", "laz", "e57", "ply", "obj", "stl", "usdz", "gltf", "glb": self = .modelo3d
         // Los modelos de calculo de estructuras (SAP2000, ETABS, SAFE,
         // CSiBridge, STAAD.Pro y Robot; Windows 0.24.5, Android 0.240).
         case "s2k", "$2k", "e2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb", "fdb", "bdb", "rtd": self = .modelo3d
