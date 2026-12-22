@@ -357,6 +357,20 @@ final class ModeloMesa: ObservableObject {
     func ordenar(_ prop: String?, asc: Bool) { cambiar { mesa.ordenar(id: $0, prop: prop, asc: asc) } }
     func agrupar(_ prop: String?) { cambiar { mesa.agrupar(id: $0, prop: prop) } }
     func alternarVisible(_ prop: String) { cambiar { mesa.alternarVisible(id: $0, prop: prop) } }
+    /// El editor de propiedad: si se pudo.
+    func guardarPropiedad(_ p: PropiedadMac?, nombre: String, tipo: String, nuevas: [String], quitar: [String]) -> Bool {
+        var hecho = false
+        cambiar { id in
+            hecho = mesa.guardarPropiedad(id: id, prop: p?.id, nombre: nombre, tipo: tipo, opcionesNuevas: nuevas,
+                                          quitarOpciones: quitar, locale: Lengua.catalogo.etiqueta())
+            return hecho
+        }
+        return hecho
+    }
+    func duplicarPropiedad(_ p: PropiedadMac) {
+        cambiar { mesa.duplicarPropiedad(id: $0, prop: p.id, locale: Lengua.catalogo.etiqueta()) }
+    }
+    func borrarPropiedad(_ p: PropiedadMac) { cambiar { mesa.borrarPropiedad(id: $0, prop: p.id) } }
     func elegirVista(_ v: String) { cambiar { mesa.elegirVista(id: $0, vista: v) } }
     func vistaNueva(_ nombre: String, tipo: String) { cambiar { mesa.vistaNueva(id: $0, nombre: nombre, tipo: tipo) } }
     func renombrarVista(_ v: String, _ nombre: String) { cambiar { mesa.renombrarVista(id: $0, vista: v, nombre: nombre) } }
@@ -659,6 +673,8 @@ private struct VistaColeccionIPad: View {
     /// La fila abierta como documento.
     @State private var abierta: FilaElegida?
     @State private var filtrando = false
+    /// La propiedad que se edita (o una nueva).
+    @State private var propiedad: PropiedadEnEdicion?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -712,8 +728,9 @@ private struct VistaColeccionIPad: View {
             AvisoDeMesa(m: m).padding(.bottom, 72)
         }
         .sheet(isPresented: $filtrando) {
-            FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
+            FiltroDeMesa(t: t) { m.ponerFiltro(todas: $0, $1) }.presentationDetents([.medium, .large])
         }
+        .sheet(item: $propiedad) { e in HojaDePropiedad(p: e.p, m: m) }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
         .sheet(item: $abierta) { f in
             if let id = m.elegida { VistaDocumentoIPad(id: id, fila: f.id, m: m) }
@@ -763,6 +780,15 @@ private struct VistaColeccionIPad: View {
                 Menu {
                     ForEach(t.propiedades, id: \.id) { p in
                         marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
+                    }
+                    Divider()
+                    Menu(Lengua.t("col-editar-propiedad")) {
+                        ForEach(t.propiedades, id: \.id) { p in
+                            Button(p.nombre) { propiedad = PropiedadEnEdicion(p: p) }
+                        }
+                    }
+                    Button { propiedad = PropiedadEnEdicion(p: nil) } label: {
+                        Label(Lengua.t("col-propiedad-nueva"), systemImage: "plus")
                     }
                 } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
                 switch t.vistas.first(where: { $0.id == t.vistaPuesta })?.tipo {
@@ -996,16 +1022,17 @@ private struct VistaColeccionIPad: View {
 
 /// **El filtro de la vista**: todas (Y) o alguna (O) de las condiciones. Uno
 /// con grupos dentro, de otro aparato, solo se ve.
-private struct FiltroDeMesa: View {
+/// El de una vista o el de una vista enlazada de un documento.
+struct FiltroDeMesa: View {
     let t: TablaMac
-    let m: ModeloMesa
+    let poner: (_ todas: Bool, _ condiciones: [CondicionMac]) -> Void
     @State private var todas: Bool
     @State private var condiciones: [CondicionMac]
     @Environment(\.dismiss) private var cerrar
 
-    init(t: TablaMac, m: ModeloMesa) {
+    init(t: TablaMac, poner: @escaping (_ todas: Bool, _ condiciones: [CondicionMac]) -> Void) {
         self.t = t
-        self.m = m
+        self.poner = poner
         _todas = State(initialValue: t.filtro.todas)
         _condiciones = State(initialValue: t.filtro.condiciones)
     }
@@ -1029,7 +1056,7 @@ private struct FiltroDeMesa: View {
                         Button { anadir() } label: { Label(Lengua.t("col-condicion"), systemImage: "plus") }
                         if !t.filtro.condiciones.isEmpty {
                             Button(Lengua.t("col-quitar-filtros"), role: .destructive) {
-                                m.ponerFiltro(todas: true, [])
+                                poner(true, [])
                                 cerrar()
                             }
                         }
@@ -1045,7 +1072,7 @@ private struct FiltroDeMesa: View {
                 if t.filtro.editable {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(Lengua.t("col-aplicar")) {
-                            m.ponerFiltro(todas: todas, condiciones)
+                            poner(todas, condiciones)
                             cerrar()
                         }
                     }

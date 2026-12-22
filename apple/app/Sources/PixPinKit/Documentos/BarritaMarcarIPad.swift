@@ -463,6 +463,26 @@ final class PDFViewLectorIPad: PDFView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        ponerElHueco()
+    }
+
+    /// **La primera hoja empieza debajo de la pastilla**: al colocarse (o al
+    /// cambiar de ancho), PDFKit la deja a veces arriba del todo, detras de
+    /// ella. Se mira unas cuantas veces, si nadie la ha movido.
+    func empezarArriba(_ veces: Int = 4) {
+        ponerElHueco()
+        guard let d = hojas, !d.isTracking, !d.isDragging, !d.isDecelerating, !d.isZooming else { return }
+        let arriba = tapado
+        // Mas abajo del principio, es que se esta leyendo por otro sitio.
+        guard d.contentOffset.y <= 1 else { return }
+        if d.contentOffset.y > 0.5 - arriba { d.contentOffset.y = -arriba }
+        guard veces > 1 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            MainActor.assumeIsolated { self?.empezarArriba(veces - 1) }
+        }
+    }
+
+    private func ponerElHueco() {
         guard pastilla != nil, let d = hojas else { return }
         d.contentInsetAdjustmentBehavior = .never
         let arriba = tapado, abajo = window?.safeAreaInsets.bottom ?? 0

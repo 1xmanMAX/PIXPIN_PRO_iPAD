@@ -9436,6 +9436,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func borrarPlantilla(id: String)  -> Bool
     
     /**
+     * «Borrar propiedad» (se restaura 90 dias; el titulo no se borra).
+     */
+    func borrarPropiedad(id: String, prop: String)  -> Bool
+    
+    /**
      * Las colecciones, por nombre.
      */
     func colecciones()  -> [ColeccionMac]
@@ -9510,6 +9515,18 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String)  -> Bool
     
     /**
+     * «Duplicar propiedad»: una copia («Nombre (copia)») con sus opciones.
+     */
+    func duplicarPropiedad(id: String, prop: String, locale: String)  -> Bool
+    
+    /**
+     * **«Editar el filtro»** de una vista enlazada (Windows d1376211): la
+     * coleccion de origen sobre la vista prestada con solo el filtro extra
+     * del bloque; `guardar_filtro_de_enlazada` lo devuelve al bloque.
+     */
+    func editarFiltroDeEnlazada(id: String, fila: String, bloque: String)  -> String?
+    
+    /**
      * **Una pestana**: pone la vista `vista`.
      */
     func elegirVista(id: String, vista: String)  -> Bool
@@ -9563,6 +9580,21 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * no se pudo (la Mesa en memoria, o el almacen fallo).
      */
     func guardarComoPlantilla(id: String, conFilas: Bool)  -> String?
+    
+    /**
+     * Al volver de «Editar el filtro»: lo puesto en la vista prestada pasa
+     * a ser el filtro extra del bloque (un paso de deshacer del documento).
+     */
+    func guardarFiltroDeEnlazada()  -> Bool
+    
+    /**
+     * **Guarda el editor de propiedad**: `prop` nada crea una nueva
+     * (visible en todas las vistas); si cambia de tipo, primero la
+     * conversion (con «(antes)»); despues el nombre y las opciones nuevas
+     * (`opciones_nuevas`) o quitadas (`quitar_opciones`). Un paso de deshacer
+     * por cambio, como en Windows.
+     */
+    func guardarPropiedad(id: String, prop: String?, nombre: String, tipo: String, opcionesNuevas: [String], quitarOpciones: [String], locale: String)  -> Bool
     
     /**
      * **El historial de la fila**, por dia, del mas nuevo al mas viejo.
@@ -9847,6 +9879,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * sus carriles, con las tarjetas en su orden.
      */
     func tablero(id: String, locale: String)  -> ListaMac?
+    
+    /**
+     * **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
+     * tipos de su rejilla, los doce principales y los demas.
+     */
+    func tiposDePropiedad()  -> [String]
     
     /**
      * **«Ver todas»** de una vista enlazada (Windows 58b4a3ea): el id con
@@ -10137,6 +10175,20 @@ open func borrarPlantilla(id: String) -> Bool  {
 }
     
     /**
+     * «Borrar propiedad» (se restaura 90 dias; el titulo no se borra).
+     */
+open func borrarPropiedad(id: String, prop: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_borrar_propiedad(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(prop),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Las colecciones, por nombre.
      */
 open func colecciones() -> [ColeccionMac]  {
@@ -10335,6 +10387,38 @@ open func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: 
 }
     
     /**
+     * «Duplicar propiedad»: una copia («Nombre (copia)») con sus opciones.
+     */
+open func duplicarPropiedad(id: String, prop: String, locale: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_duplicar_propiedad(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(prop),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Editar el filtro»** de una vista enlazada (Windows d1376211): la
+     * coleccion de origen sobre la vista prestada con solo el filtro extra
+     * del bloque; `guardar_filtro_de_enlazada` lo devuelve al bloque.
+     */
+open func editarFiltroDeEnlazada(id: String, fila: String, bloque: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_editar_filtro_de_enlazada(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Una pestana**: pone la vista `vista`.
      */
 open func elegirVista(id: String, vista: String) -> Bool  {
@@ -10469,6 +10553,42 @@ open func guardarComoPlantilla(id: String, conFilas: Bool) -> String?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterBool.lower(conFilas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Al volver de «Editar el filtro»: lo puesto en la vista prestada pasa
+     * a ser el filtro extra del bloque (un paso de deshacer del documento).
+     */
+open func guardarFiltroDeEnlazada() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_guardar_filtro_de_enlazada(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Guarda el editor de propiedad**: `prop` nada crea una nueva
+     * (visible en todas las vistas); si cambia de tipo, primero la
+     * conversion (con «(antes)»); despues el nombre y las opciones nuevas
+     * (`opciones_nuevas`) o quitadas (`quitar_opciones`). Un paso de deshacer
+     * por cambio, como en Windows.
+     */
+open func guardarPropiedad(id: String, prop: String?, nombre: String, tipo: String, opcionesNuevas: [String], quitarOpciones: [String], locale: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_guardar_propiedad(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(prop),
+        FfiConverterString.lower(nombre),
+        FfiConverterString.lower(tipo),
+        FfiConverterSequenceString.lower(opcionesNuevas),
+        FfiConverterSequenceString.lower(quitarOpciones),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -11259,6 +11379,19 @@ open func tablero(id: String, locale: String) -> ListaMac?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
+     * tipos de su rejilla, los doce principales y los demas.
+     */
+open func tiposDePropiedad() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_tipos_de_propiedad(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -60390,6 +60523,10 @@ public func FfiConverterTypePropiedadDeFilaMac_lower(_ value: PropiedadDeFilaMac
 public struct PropiedadMac: Equatable, Hashable {
     public var id: String
     public var nombre: String
+    /**
+     * Su tipo (`texto`, `seleccion`…), para el editor de propiedad.
+     */
+    public var tipo: String
     public var visible: Bool
     public var agrupable: Bool
     public var operadores: [OperadorMac]
@@ -60407,7 +60544,10 @@ public struct PropiedadMac: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, nombre: String, visible: Bool, agrupable: Bool, operadores: [OperadorMac], opciones: [OpcionMac], 
+    public init(id: String, nombre: String, 
+        /**
+         * Su tipo (`texto`, `seleccion`…), para el editor de propiedad.
+         */tipo: String, visible: Bool, agrupable: Bool, operadores: [OperadorMac], opciones: [OpcionMac], 
         /**
          * Los calculos al pie que admite (su nombre en disco; el primero,
          * `ninguno`) y el puesto en la vista.
@@ -60417,6 +60557,7 @@ public struct PropiedadMac: Equatable, Hashable {
          */resultado: String) {
         self.id = id
         self.nombre = nombre
+        self.tipo = tipo
         self.visible = visible
         self.agrupable = agrupable
         self.operadores = operadores
@@ -60444,6 +60585,7 @@ public struct FfiConverterTypePropiedadMac: FfiConverterRustBuffer {
             try PropiedadMac(
                 id: FfiConverterString.read(from: &buf), 
                 nombre: FfiConverterString.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf), 
                 visible: FfiConverterBool.read(from: &buf), 
                 agrupable: FfiConverterBool.read(from: &buf), 
                 operadores: FfiConverterSequenceTypeOperadorMac.read(from: &buf), 
@@ -60457,6 +60599,7 @@ public struct FfiConverterTypePropiedadMac: FfiConverterRustBuffer {
     public static func write(_ value: PropiedadMac, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
         FfiConverterBool.write(value.visible, into: &buf)
         FfiConverterBool.write(value.agrupable, into: &buf)
         FfiConverterSequenceTypeOperadorMac.write(value.operadores, into: &buf)
@@ -99463,6 +99606,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_plantilla() != 1636) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_propiedad() != 13441) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_colecciones() != 19684) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -99502,6 +99648,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_o_borrar_plantilla_de_fila() != 25841) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_propiedad() != 9791) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_editar_filtro_de_enlazada() != 7606) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -99527,6 +99679,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_como_plantilla() != 16699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_filtro_de_enlazada() != 60378) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_propiedad() != 26498) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_historial() != 62479) {
@@ -99677,6 +99835,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tablero() != 12622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_tipos_de_propiedad() != 29331) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ver_todas() != 65038) {
