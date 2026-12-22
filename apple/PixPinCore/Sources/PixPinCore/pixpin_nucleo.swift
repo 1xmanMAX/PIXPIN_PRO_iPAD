@@ -9587,6 +9587,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func inbox(vista: String, chat: String?, busqueda: String, recientesPrimero: Bool, desfaseMin: Int32, locale: String)  -> InboxMac
     
     /**
+     * **«Vista de otra base de datos»** (Windows 43ae2041): un bloque de
+     * vista enlazada a `destino`, con su primera vista y el filtro
+     * sugerido. Como mucho diez por página.
+     */
+    func insertarVistaEnlazada(id: String, fila: String, tras: String?, destino: String)  -> String?
+    
+    /**
      * **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
      * `locale` da el nombre del grupo «Sin valor».
      */
@@ -9833,6 +9840,15 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * sus carriles, con las tarjetas en su orden.
      */
     func tablero(id: String, locale: String)  -> ListaMac?
+    
+    /**
+     * **Una vista enlazada del documento de la fila, viva** (Windows
+     * 43ae2041, `mesa/enlazadas.rs`): la base y la vista que enseña, sus
+     * primeras filas (por columnas si es un tablero) y cuántas cumplen el
+     * filtro. `None` si el bloque no es una vista enlazada; `disponible`
+     * falso si la base ya no está.
+     */
+    func vistaEnlazada(id: String, fila: String, bloque: String, locale: String)  -> EnlazadaMac?
     
     /**
      * **«Vista nueva»** de tipo `tipo` (`tabla`, `tablero`…) con `nombre`,
@@ -10497,6 +10513,24 @@ open func inbox(vista: String, chat: String?, busqueda: String, recientesPrimero
         FfiConverterBool.lower(recientesPrimero),
         FfiConverterInt32.lower(desfaseMin),
         FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Vista de otra base de datos»** (Windows 43ae2041): un bloque de
+     * vista enlazada a `destino`, con su primera vista y el filtro
+     * sugerido. Como mucho diez por página.
+     */
+open func insertarVistaEnlazada(id: String, fila: String, tras: String?, destino: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_insertar_vista_enlazada(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterOptionString.lower(tras),
+        FfiConverterString.lower(destino),uniffiCallStatus
     )
 })
 }
@@ -11193,6 +11227,26 @@ open func tablero(id: String, locale: String) -> ListaMac?  {
     uniffi_pixpin_nucleo_fn_method_mesamac_tablero(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Una vista enlazada del documento de la fila, viva** (Windows
+     * 43ae2041, `mesa/enlazadas.rs`): la base y la vista que enseña, sus
+     * primeras filas (por columnas si es un tablero) y cuántas cumplen el
+     * filtro. `None` si el bloque no es una vista enlazada; `disponible`
+     * falso si la base ya no está.
+     */
+open func vistaEnlazada(id: String, fila: String, bloque: String, locale: String) -> EnlazadaMac?  {
+    return try!  FfiConverterOptionTypeEnlazadaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_vista_enlazada(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),
         FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
@@ -37481,6 +37535,64 @@ public func FfiConverterTypeColorHsv_lower(_ value: ColorHsv) -> RustBuffer {
 }
 
 
+public struct ColumnaEnlazadaMac: Equatable, Hashable {
+    public var etiqueta: String
+    public var filas: [FilaEnlazadaMac]
+    public var cuantas: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(etiqueta: String, filas: [FilaEnlazadaMac], cuantas: UInt32) {
+        self.etiqueta = etiqueta
+        self.filas = filas
+        self.cuantas = cuantas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ColumnaEnlazadaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeColumnaEnlazadaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ColumnaEnlazadaMac {
+        return
+            try ColumnaEnlazadaMac(
+                etiqueta: FfiConverterString.read(from: &buf), 
+                filas: FfiConverterSequenceTypeFilaEnlazadaMac.read(from: &buf), 
+                cuantas: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ColumnaEnlazadaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterSequenceTypeFilaEnlazadaMac.write(value.filas, into: &buf)
+        FfiConverterUInt32.write(value.cuantas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnaEnlazadaMac_lift(_ buf: RustBuffer) throws -> ColumnaEnlazadaMac {
+    return try FfiConverterTypeColumnaEnlazadaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeColumnaEnlazadaMac_lower(_ value: ColumnaEnlazadaMac) -> RustBuffer {
+    return FfiConverterTypeColumnaEnlazadaMac.lower(value)
+}
+
+
 /**
  * Las columnas de la cuadricula y de «Más» (para que Swift coloque igual).
  */
@@ -41994,6 +42106,97 @@ public func FfiConverterTypeEnlaceOffice_lower(_ value: EnlaceOffice) -> RustBuf
 
 
 /**
+ * Una vista enlazada, viva (`vista_enlazada`).
+ */
+public struct EnlazadaMac: Equatable, Hashable {
+    public var base: String
+    public var nombre: String
+    public var vista: String
+    public var tipo: String
+    public var disponible: Bool
+    /**
+     * Cuántas filas cumplen el filtro.
+     */
+    public var total: UInt32
+    /**
+     * Una sola sin etiqueta (tabla, lista, galería…), una por columna del
+     * tablero o una por día de la agenda.
+     */
+    public var columnas: [ColumnaEnlazadaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(base: String, nombre: String, vista: String, tipo: String, disponible: Bool, 
+        /**
+         * Cuántas filas cumplen el filtro.
+         */total: UInt32, 
+        /**
+         * Una sola sin etiqueta (tabla, lista, galería…), una por columna del
+         * tablero o una por día de la agenda.
+         */columnas: [ColumnaEnlazadaMac]) {
+        self.base = base
+        self.nombre = nombre
+        self.vista = vista
+        self.tipo = tipo
+        self.disponible = disponible
+        self.total = total
+        self.columnas = columnas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EnlazadaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEnlazadaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EnlazadaMac {
+        return
+            try EnlazadaMac(
+                base: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                vista: FfiConverterString.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf), 
+                disponible: FfiConverterBool.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                columnas: FfiConverterSequenceTypeColumnaEnlazadaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EnlazadaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.base, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.vista, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+        FfiConverterBool.write(value.disponible, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterSequenceTypeColumnaEnlazadaMac.write(value.columnas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnlazadaMac_lift(_ buf: RustBuffer) throws -> EnlazadaMac {
+    return try FfiConverterTypeEnlazadaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnlazadaMac_lower(_ value: EnlazadaMac) -> RustBuffer {
+    return FfiConverterTypeEnlazadaMac.lower(value)
+}
+
+
+/**
  * Una entrada del **historial de la fila** (Windows 8a8834e0,
  * `mesa/historial.rs`).
  */
@@ -45057,6 +45260,60 @@ public func FfiConverterTypeFilaElegir_lift(_ buf: RustBuffer) throws -> FilaEle
 #endif
 public func FfiConverterTypeFilaElegir_lower(_ value: FilaElegir) -> RustBuffer {
     return FfiConverterTypeFilaElegir.lower(value)
+}
+
+
+public struct FilaEnlazadaMac: Equatable, Hashable {
+    public var id: String
+    public var titulo: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, titulo: String) {
+        self.id = id
+        self.titulo = titulo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilaEnlazadaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilaEnlazadaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilaEnlazadaMac {
+        return
+            try FilaEnlazadaMac(
+                id: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilaEnlazadaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaEnlazadaMac_lift(_ buf: RustBuffer) throws -> FilaEnlazadaMac {
+    return try FfiConverterTypeFilaEnlazadaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaEnlazadaMac_lower(_ value: FilaEnlazadaMac) -> RustBuffer {
+    return FfiConverterTypeFilaEnlazadaMac.lower(value)
 }
 
 
@@ -80807,6 +81064,30 @@ fileprivate struct FfiConverterOptionTypeEnlaceFicha: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEnlazadaMac: FfiConverterRustBuffer {
+    typealias SwiftType = EnlazadaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEnlazadaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEnlazadaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEstiloCeldaHoja: FfiConverterRustBuffer {
     typealias SwiftType = EstiloCeldaHoja?
 
@@ -84692,6 +84973,31 @@ fileprivate struct FfiConverterSequenceTypeColorHoja: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeColumnaEnlazadaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ColumnaEnlazadaMac]
+
+    public static func write(_ value: [ColumnaEnlazadaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeColumnaEnlazadaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ColumnaEnlazadaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ColumnaEnlazadaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeColumnaEnlazadaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeComandoBarraMd: FfiConverterRustBuffer {
     typealias SwiftType = [ComandoBarraMd]
 
@@ -85884,6 +86190,31 @@ fileprivate struct FfiConverterSequenceTypeFilaElegir: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFilaElegir.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFilaEnlazadaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [FilaEnlazadaMac]
+
+    public static func write(_ value: [FilaEnlazadaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilaEnlazadaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilaEnlazadaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilaEnlazadaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilaEnlazadaMac.read(from: &buf))
         }
         return seq
     }
@@ -99136,6 +99467,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_inbox() != 21408) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_insertar_vista_enlazada() != 39493) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_lista() != 25895) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -99269,6 +99603,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tablero() != 12622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_enlazada() != 19742) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_nueva() != 51083) {

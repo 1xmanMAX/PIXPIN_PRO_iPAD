@@ -2242,6 +2242,29 @@ impl MesaMac {
         .flatten()
     }
 
+    /// **«Vista de otra base de datos»** (Windows 43ae2041): un bloque de
+    /// vista enlazada a `destino`, con su primera vista y el filtro
+    /// sugerido. Como mucho diez por página.
+    pub fn insertar_vista_enlazada(&self, id: String, fila: String, tras: Option<String>, destino: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlazada as enl;
+        use pindesk_bases::servicios::CambioBloque;
+        let destino = {
+            let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+            let b = d.repo.borrow().base(&IdBase::new(destino))?;
+            b
+        };
+        let contenedor = IdBase::new(id.clone());
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            if !enl::cabe_otra(cuerpo_) {
+                return None;
+            }
+            let n = enl::bloque_nuevo(cuerpo_, tras.map(IdBloque::new).as_ref(), &destino, Some(&contenedor), azar);
+            let nid = n.id.0.clone();
+            Some((vec![CambioBloque::Poner(n)], Some(nid)))
+        })
+        .flatten()
+    }
+
     /// **Lo del menu de un bloque**: `convertir:<estilo>`, `sangrar`,
     /// `quitar-sangria`, `subir`, `bajar`, `duplicar`, `borrar`, `marcar`,
     /// `desmarcar`; o `antes:<bloque>`/`al-final` para moverlo (con sus
@@ -2804,6 +2827,75 @@ impl MesaMac {
         Some(r.display().to_string())
     }
 
+    /// **Una vista enlazada del documento de la fila, viva** (Windows
+    /// 43ae2041, `mesa/enlazadas.rs`): la base y la vista que enseña, sus
+    /// primeras filas (por columnas si es un tablero) y cuántas cumplen el
+    /// filtro. `None` si el bloque no es una vista enlazada; `disponible`
+    /// falso si la base ya no está.
+    pub fn vista_enlazada(&self, id: String, fila: String, bloque: String, locale: String) -> Option<EnlazadaMac> {
+        use pindesk_bases::interfaz::enlazada::{self as enl, Compacto, EstadoEnlazado};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let yo = d.yo.clone();
+        let b = {
+            let e = d.abrir(&id)?;
+            let f = e.filas().fila(&IdFila::new(fila.clone()))?;
+            f.cuerpo.iter().find(|b| b.id.0 == bloque)?.clone()
+        };
+        let ClaseBloque::VistaEnlazada { base: destino, .. } = &b.clase else { return None };
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let motor = pindesk_bases::consultas::MotorDeConsultasColumnar::new(
+            pindesk_store::textos_formato::formateador_para(idioma),
+        );
+        let mut ctx = pindesk_bases::formulas::Contexto::new(
+            ahora(),
+            std::sync::Arc::new(|_| None),
+            std::sync::Arc::new(|_| None),
+        );
+        ctx.yo = yo;
+        ctx.esta_fila = Some(IdFila::new(fila));
+        let estado = enl::consultar(&*d.repo.borrow(), &b, &motor, &ctx);
+        let EstadoEnlazado::Listo(l) = estado else {
+            return Some(EnlazadaMac {
+                base: destino.0.clone(),
+                nombre: String::new(),
+                vista: String::new(),
+                tipo: String::new(),
+                disponible: false,
+                total: 0,
+                columnas: Vec::new(),
+            });
+        };
+        let titulo = |f: &IdFila| {
+            l.filas
+                .fila(f)
+                .map(|x| pindesk_bases::interfaz::enlaces::titulo_de_fila(&l.base, x))
+                .unwrap_or_default()
+        };
+        let filas_mac = |v: &[IdFila]| -> Vec<FilaEnlazadaMac> {
+            v.iter().map(|f| FilaEnlazadaMac { id: f.0.clone(), titulo: titulo(f) }).collect()
+        };
+        let columnas = match &l.compacto {
+            Compacto::Filas(v) => vec![ColumnaEnlazadaMac { etiqueta: String::new(), filas: filas_mac(v), cuantas: v.len() as u32 }],
+            Compacto::Columnas(c) => c
+                .iter()
+                .map(|(et, v, n)| ColumnaEnlazadaMac { etiqueta: et.clone(), filas: filas_mac(v), cuantas: *n as u32 })
+                .collect(),
+            Compacto::Agenda(dias) => dias
+                .iter()
+                .map(|(dia, v)| ColumnaEnlazadaMac { etiqueta: dia.to_string(), filas: filas_mac(v), cuantas: v.len() as u32 })
+                .collect(),
+        };
+        Some(EnlazadaMac {
+            base: l.base.id.0.clone(),
+            nombre: l.base.nombre.clone(),
+            vista: l.vista.nombre.clone(),
+            tipo: l.vista.tipo.clone().nombre().to_string(),
+            disponible: true,
+            total: l.resultado.coinciden as u32,
+            columnas,
+        })
+    }
+
     /// Las bases donde se puede escribir, para «Añadir a una base».
     pub fn bases_para_anadir(&self) -> Vec<ColeccionMac> {
         let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -2970,6 +3062,34 @@ impl MesaMac {
         }
         Some(CopiaDeBaseMac { id: c.base.0, aviso })
     }
+}
+
+/// Una vista enlazada, viva (`vista_enlazada`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EnlazadaMac {
+    pub base: String,
+    pub nombre: String,
+    pub vista: String,
+    pub tipo: String,
+    pub disponible: bool,
+    /// Cuántas filas cumplen el filtro.
+    pub total: u32,
+    /// Una sola sin etiqueta (tabla, lista, galería…), una por columna del
+    /// tablero o una por día de la agenda.
+    pub columnas: Vec<ColumnaEnlazadaMac>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ColumnaEnlazadaMac {
+    pub etiqueta: String,
+    pub filas: Vec<FilaEnlazadaMac>,
+    pub cuantas: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilaEnlazadaMac {
+    pub id: String,
+    pub titulo: String,
 }
 
 /// La copia de una base y lo que se dice.
@@ -3880,6 +4000,21 @@ mod pruebas {
             let t = o.tabla(copia.id.clone(), String::new()).unwrap();
             assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
             assert_eq!(o.tabla(id, String::new()).unwrap().nombre, "Pedidos");
+            assert!(o.a_la_papelera(copia.id.clone(), true));
+            assert!(o.borrar_para_siempre(copia.id));
+        }
+        // Una vista enlazada viva en el documento de una fila (Windows 43ae2041).
+        {
+            let o = mesa_en(&dir, "es");
+            let pedidos = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(pedidos.clone(), "es".into()).unwrap();
+            let fila = o.tabla(copia.id.clone(), String::new()).unwrap().filas[0].id.clone();
+            let b = o.insertar_vista_enlazada(copia.id.clone(), fila.clone(), None, pedidos.clone()).unwrap();
+            let v = o.vista_enlazada(copia.id.clone(), fila.clone(), b.clone(), "es".into()).unwrap();
+            assert!(v.disponible, "{v:?}");
+            assert_eq!(v.base, pedidos);
+            assert!(v.columnas.iter().flat_map(|c| &c.filas).count() > 0 || v.total == 0, "{v:?}");
+            assert!(o.vista_enlazada(copia.id.clone(), fila, "no".into(), "es".into()).is_none());
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
         }
