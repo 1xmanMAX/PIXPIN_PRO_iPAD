@@ -1935,6 +1935,139 @@ pub struct PlantillaPropiaMac {
     pub filas: u32,
 }
 
+/// Una entrada del **historial de la fila** (Windows 8a8834e0,
+/// `mesa/historial.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EntradaDeHistorialMac {
+    /// Su sitio en la lista que se lee (para «Recuperar este valor»).
+    pub indice: u32,
+    pub texto: String,
+    /// «14:05 · este aparato» (y «choque al sincronizar»).
+    pub pie: String,
+    pub choque: bool,
+    pub recuperable: bool,
+}
+
+/// Un dia del historial: `titulo` es «Hoy» o «Ayer»; si no, Swift pone la
+/// fecha del dia `dia` (ordinal desde 1970).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DiaDeHistorialMac {
+    pub dia: i64,
+    pub titulo: Option<String>,
+    pub entradas: Vec<EntradaDeHistorialMac>,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **El historial de la fila**, por dia, del mas nuevo al mas viejo.
+    pub fn historial(&self, id: String, fila: String, locale: String, desfase_min: i32) -> Vec<DiaDeHistorialMac> {
+        use pindesk_bases::historial::{self as h, Cambio, QueLePaso};
+        let cat = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return Vec::new() };
+        let entradas = e.historial_de(&IdFila::new(fila));
+        let Some(base) = e.base().cloned() else { return Vec::new() };
+        let escribe = !e.solo_lectura();
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let vacio = cat.t("col-fmt-vacio");
+        let desfase = desfase_min as i64 * 60_000;
+        let hoy_local = (crate::ahora_ms() + desfase).div_euclid(86_400_000);
+        let describir = |en: &pindesk_bases::historial::EntradaDeHistorial| -> String {
+            match &en.cambio {
+                Cambio::Valor { prop, antes, despues } => {
+                    let p = base.propiedad(prop);
+                    let texto = |v: &Option<Valor>| match (p, v) {
+                        (Some(p), Some(v)) => {
+                            let t = conversion::texto(p, v, &ctx);
+                            if t.trim().is_empty() { vacio.clone() } else { t }
+                        }
+                        _ => vacio.clone(),
+                    };
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", p.map_or_else(|| prop.as_str().to_string(), |p| p.nombre.clone()));
+                    a.set("d2", texto(antes));
+                    a.set("d3", texto(despues));
+                    cat.t_args("col-hist-valor", &a)
+                }
+                Cambio::Bloque { antes, despues, .. } => {
+                    let texto: String = despues
+                        .as_ref()
+                        .or(antes.as_ref())
+                        .map(pindesk_bases::interfaz::cuerpo::texto_de)
+                        .unwrap_or_default()
+                        .chars()
+                        .take(60)
+                        .collect();
+                    let que = cat.t(match (antes, despues) {
+                        (None, _) => "col-hist-bloque-nuevo",
+                        (_, None) => "col-hist-bloque-borrado",
+                        _ => "col-hist-bloque-cambiado",
+                    });
+                    if texto.trim().is_empty() { que } else { format!("{que}: «{}»", texto.trim()) }
+                }
+                Cambio::Fila(q) => cat.t(match q {
+                    QueLePaso::Creada => "col-hist-creada",
+                    QueLePaso::Borrada => "col-hist-borrada",
+                    QueLePaso::Restaurada => "col-hist-restaurada",
+                }),
+            }
+        };
+        h::por_dia(&entradas, desfase)
+            .into_iter()
+            .map(|(dia, lista)| DiaDeHistorialMac {
+                dia: dia.ordinal(),
+                titulo: if dia.ordinal() == hoy_local {
+                    Some(cat.t("col-hist-hoy"))
+                } else if dia.ordinal() == hoy_local - 1 {
+                    Some(cat.t("col-hist-ayer"))
+                } else {
+                    None
+                },
+                entradas: lista
+                    .into_iter()
+                    .map(|en| {
+                        let i = entradas.iter().position(|x| std::ptr::eq(x, en)).unwrap_or(0);
+                        let ms = (en.cuando + desfase).rem_euclid(86_400_000);
+                        let mut pie = vec![format!("{:02}:{:02}", ms / 3_600_000, ms / 60_000 % 60)];
+                        pie.push(if en.aparato.trim().is_empty() {
+                            cat.t("col-hist-este-aparato")
+                        } else {
+                            en.aparato.clone()
+                        });
+                        if en.choque {
+                            pie.push(cat.t("col-hist-choque"));
+                        }
+                        EntradaDeHistorialMac {
+                            indice: i as u32,
+                            texto: describir(en),
+                            pie: pie.join(" · "),
+                            choque: en.choque,
+                            recuperable: escribe
+                                && !matches!(en.cambio, Cambio::Fila(_))
+                                && h::recuperar(&base.id, en).is_some(),
+                        }
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// **«Recuperar este valor»**: el antes como una edicion nueva (que
+    /// tambien se apunta y se puede deshacer).
+    pub fn recuperar_del_historial(&self, id: String, fila: String, indice: u32) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let entradas = e.historial_de(&IdFila::new(fila));
+        let Some(op) = entradas.get(indice as usize).and_then(|x| pindesk_bases::historial::recuperar(&e.id, x)) else {
+            return false;
+        };
+        e.aplicar(op).is_some()
+    }
+}
+
 /// **Una coleccion a la que se puede anadir un mensaje** (Windows d1c7b433,
 /// `mesa/desde_chat.rs`): las propias que puedo editar, con sus plantillas.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -2484,6 +2617,16 @@ mod pruebas {
         let t = m.tabla(nueva, String::new()).unwrap();
         assert_eq!(t.nombre, "Gastos");
         assert!(t.filas.iter().any(|f| f.titulo == "Cal"), "{:?}", t.filas);
+        // Historial de la fila (Windows 8a8834e0): el cambio y «Recuperar».
+        let f = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
+        assert!(m.poner_titulo(id.clone(), f.clone(), "Pedir cal".into()));
+        let hs = m.historial(id.clone(), f.clone(), "es".into(), 0);
+        assert_eq!(hs.first().and_then(|d| d.titulo.clone()).as_deref(), Some("Hoy"), "{hs:?}");
+        let e = hs.iter().flat_map(|d| &d.entradas).find(|e| e.texto.contains("Pedir cal")).expect("el cambio");
+        assert!(e.recuperable && e.texto.contains("Pedir cemento"), "{e:?}");
+        assert!(m.recuperar_del_historial(id.clone(), f.clone(), e.indice));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().any(|x| x.titulo == "Pedir cemento"));
         assert!(!m.anadir_mensaje(chat, "no-existe".into(), id, None));
         let _ = std::fs::remove_dir_all(&dir);
     }
