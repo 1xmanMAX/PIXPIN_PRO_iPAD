@@ -9849,6 +9849,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func tablero(id: String, locale: String)  -> ListaMac?
     
     /**
+     * **«Ver todas»** de una vista enlazada (Windows 58b4a3ea): el id con
+     * que se abre su coleccion sobre la vista prestada del bloque.
+     */
+    func verTodas(id: String, fila: String, bloque: String)  -> String?
+    
+    /**
      * **Una vista enlazada del documento de la fila, viva** (Windows
      * 43ae2041, `mesa/enlazadas.rs`): la base y la vista que enseña, sus
      * primeras filas (por columnas si es un tablero) y cuántas cumplen el
@@ -11253,6 +11259,22 @@ open func tablero(id: String, locale: String) -> ListaMac?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Ver todas»** de una vista enlazada (Windows 58b4a3ea): el id con
+     * que se abre su coleccion sobre la vista prestada del bloque.
+     */
+open func verTodas(id: String, fila: String, bloque: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ver_todas(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),uniffiCallStatus
     )
 })
 }
@@ -99655,6 +99677,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tablero() != 12622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ver_todas() != 65038) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_enlazada() != 19742) {

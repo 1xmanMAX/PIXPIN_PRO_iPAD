@@ -305,12 +305,15 @@ struct VistaDocumentoIPad: View {
                                guardar()
                                avisarSiFalla(m.mesa.opcionDeEnlazada(id: id, fila: fila, bloque: b.id, opcion: o))
                                releer()
-                           }) { destino in
-                // La hoja se quita antes: es de la base de ahora.
-                let mesa = m
+                           }) {
+                // La hoja se quita antes: es de la base de ahora. Al volver,
+                // se abre otra vez este documento (una plantilla, no).
+                let (mesa, base, deFila, bloque) = (m, id, fila, b.id)
+                let vuelve = plantilla == nil
+                guardar()
                 cerrar()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    MainActor.assumeIsolated { mesa.elegir(destino) }
+                    MainActor.assumeIsolated { mesa.verTodas(base: base, fila: deFila, bloque: bloque, vuelve: vuelve) }
                 }
             }
             .contextMenu { if !d.soloLectura { acciones(b) } }
@@ -618,7 +621,7 @@ private struct PreviaDeBloque: View {
 
 /// **Una vista enlazada, viva** (Mac 8bd0a206): la base · la vista, sus
 /// primeras filas (por columnas en un tablero, por dias en la agenda) y
-/// «Ver todas», que abre esa base.
+/// «Ver todas», que abre esa base con la vista de aqui (Mac bf2dcf2c).
 private struct BloqueEnlazado: View {
     let b: BloqueMac
     let base: String
@@ -629,7 +632,7 @@ private struct BloqueEnlazado: View {
     /// `vista:<id>` o `alto:<n>` (quitarla, en el menu del bloque, como
     /// todos). Nada: solo se lee.
     let opcion: ((String) -> Void)?
-    let verTodas: (String) -> Void
+    let verTodas: () -> Void
     @State private var v: EnlazadaMac?
     /// Sube con cada opcion, para releerla.
     @State private var cambios = 0
@@ -650,7 +653,7 @@ private struct BloqueEnlazado: View {
                 } else {
                     columnas(v.columnas)
                 }
-                Button(Lengua.t("col-enl-ver-todas", ["d1": "\(v.total)"])) { verTodas(v.base) }
+                Button(Lengua.t("col-enl-ver-todas", ["d1": "\(v.total)"])) { verTodas() }
                     .font(.subheadline)
                     .buttonStyle(.borderless)
             } else {

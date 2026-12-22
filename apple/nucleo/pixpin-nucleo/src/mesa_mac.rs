@@ -223,6 +223,8 @@ struct Dentro {
     /// El indice del Inbox (Mesa v3): de la foto del sistema, con el nombre
     /// de cada base por su chat. Solo con el almacen.
     leer_inbox: Option<LeerInbox>,
+    /// La vista prestada de «Ver todas» ([`MODO_PRESTADA`]).
+    prestada: Option<pindesk_bases::modelo::Vista>,
 }
 
 type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindesk_bases::interfaz::inbox::Indice>;
@@ -232,6 +234,12 @@ type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindes
 /// `RepositorioDePlantilla`, con una sola fila virtual (`plantilla:<id>`)
 /// que es la plantilla: el documento de fila la edita como a una fila mas.
 pub const MODO_PLANTILLA: &str = "~plantilla~";
+
+/// **«Ver todas» de una vista enlazada** (Windows 58b4a3ea): el id
+/// `~prestada~<coleccion>` abre la coleccion sobre un
+/// `RepositorioDeVistaPrestada` con la vista del bloque (su filtro y el
+/// extra unidos con Y); cambiarla no toca la coleccion, las filas si.
+pub const MODO_PRESTADA: &str = "~prestada~";
 // SAFETY: el `Rc` del repositorio y sus clones (el del `EstadoDeBase`) viven
 // todos aqui dentro y se mueven juntos; nada sale de `Dentro`, y todo acceso
 // pasa por el `Mutex` de `MesaMac`. El reloj es una `fn` sin estado.
@@ -294,7 +302,18 @@ impl Dentro {
                     p,
                 ))),
             ),
-            None => (id, self.repo.clone()),
+            None => match (id.strip_prefix(MODO_PRESTADA), self.prestada.as_ref()) {
+                (Some(b), Some(v)) => (
+                    b,
+                    Rc::new(RefCell::new(pindesk_bases::interfaz::enlazada::RepositorioDeVistaPrestada::new(
+                        self.repo.clone(),
+                        IdBase::new(b),
+                        v.clone(),
+                    ))),
+                ),
+                (Some(_), None) => return None,
+                _ => (id, self.repo.clone()),
+            },
         };
         let otra = self.estado.as_ref().is_none_or(|e| e.base().is_none_or(|b| b.id.0 != base));
         if otra || self.clave != id {
@@ -316,7 +335,7 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None }),
         })
     }
 
@@ -2265,6 +2284,26 @@ impl MesaMac {
         .flatten()
     }
 
+    /// **«Ver todas»** de una vista enlazada (Windows 58b4a3ea): el id con
+    /// que se abre su coleccion sobre la vista prestada del bloque.
+    pub fn ver_todas(&self, id: String, fila: String, bloque: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlazada as enl;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let b = {
+            let e = d.abrir(&id)?;
+            let f = e.filas().fila(&IdFila::new(fila))?;
+            f.cuerpo.iter().find(|b| b.id.0 == bloque)?.clone()
+        };
+        let ClaseBloque::VistaEnlazada { base, vista, propia, filtro_extra, .. } = &b.clase else { return None };
+        let destino = d.repo.borrow().base(base)?;
+        let v = enl::vista_de(&destino, vista.as_ref(), propia.as_deref())?;
+        let filtro = enl::combinar(v.filtro.as_ref(), filtro_extra.as_ref());
+        d.prestada = Some(pindesk_bases::modelo::Vista { filtro, ..v });
+        d.estado = None;
+        d.clave.clear();
+        Some(format!("{MODO_PRESTADA}{}", base.0))
+    }
+
     /// **Las opciones de una vista enlazada** (Windows 43ae2041): `vista:<id>`
     /// («Cambiar vista») o `alto:<3|5|10>`. Quitarla es `accion_de_bloque`
     /// con `borrar` (la base no se toca). Un paso de deshacer.
@@ -2508,6 +2547,7 @@ mod comentarios {
 
     pub(super) fn fichero(d: &Dentro, base: &str, fila: &str) -> Option<PathBuf> {
         let (_, raiz, _) = d.propias.as_ref()?;
+        let base = base.strip_prefix(MODO_PRESTADA).unwrap_or(base);
         if IdBase::new(base).es_del_sistema() || base.starts_with(MODO_PLANTILLA) {
             return None;
         }
@@ -3982,6 +4022,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
             propias,
             clave: String::new(),
             leer_inbox: Some(leer_inbox),
+            prestada: None,
         }),
     })
 }
@@ -4064,7 +4105,14 @@ mod pruebas {
             assert!(o.opcion_de_enlazada(copia.id.clone(), fila.clone(), b.clone(), format!("vista:{otra_vista}")));
             let v = o.vista_enlazada(copia.id.clone(), fila.clone(), b.clone(), "es".into()).unwrap();
             assert_eq!((v.alto, v.vista_id.as_str()), (10, otra_vista.as_str()));
-            assert!(o.vista_enlazada(copia.id.clone(), fila, "no".into(), "es".into()).is_none());
+            assert!(o.vista_enlazada(copia.id.clone(), fila.clone(), "no".into(), "es".into()).is_none());
+            // «Ver todas» (Windows 58b4a3ea): la vista prestada no toca la base.
+            let prestada = o.ver_todas(copia.id.clone(), fila.clone(), b.clone()).unwrap();
+            assert_eq!(prestada, format!("{MODO_PRESTADA}{pedidos}"));
+            let t = o.tabla(prestada.clone(), String::new()).unwrap();
+            assert_eq!(t.nombre, "Pedidos");
+            assert_eq!(t.vistas.len(), 1, "solo la prestada");
+            assert!(o.tabla(pedidos.clone(), String::new()).unwrap().vistas.len() >= 1);
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
         }

@@ -58,8 +58,45 @@ final class ModeloMesa: ObservableObject {
 
     func elegir(_ id: String?) {
         enInbox = false
+        vuelta = nil
         elegida = id
         buscarFila = ""
+    }
+
+    // MARK: «Ver todas» de una vista enlazada (Windows 58b4a3ea, Mac bf2dcf2c)
+
+    private static let prestada = "~prestada~"
+    /// El documento de donde se vino: ahi vuelve la flecha de la cabecera.
+    @Published private(set) var vuelta: (base: String, fila: String)?
+    /// La fila que la coleccion abre al volver.
+    private var abrirFila: String?
+    /// La vista abierta es la de un documento: cambiarla no toca la base.
+    var enPrestada: Bool { elegida?.hasPrefix(Self.prestada) == true }
+
+    func verTodas(base: String, fila: String, bloque: String, vuelve: Bool) {
+        guard let destino = mesa.verTodas(id: base, fila: fila, bloque: bloque) else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return
+        }
+        elegir(destino)
+        guard vuelve else { return }
+        // Solo hay una vista prestada a la vez: desde otra se vuelve a su base.
+        let deVerdad = base.hasPrefix(Self.prestada) ? String(base.dropFirst(Self.prestada.count)) : base
+        vuelta = (base: deVerdad, fila: fila)
+    }
+
+    /// La flecha: al documento de donde se vino, o a la lista.
+    func volver() {
+        let v = vuelta
+        abrirFila = v?.fila
+        elegir(v?.base)
+    }
+
+    /// La fila que hay que abrir al entrar, una vez y si sigue ahi.
+    func filaDeVuelta() -> String? {
+        guard let id = elegida, let f = abrirFila else { return nil }
+        abrirFila = nil
+        return mesa.documento(id: id, fila: f) == nil ? nil : f
     }
 
     /// El Inbox, abierto (`InboxIPad.swift`). En ancho, tambien cuando no hay
@@ -352,8 +389,9 @@ struct VistaMesaIPad: View {
                         .frame(width: 290)
                     Paleta.v2.linea.frame(width: 1)
                     if let t = m.tabla {
+                        // Al lado de la lista, flecha solo para volver al documento.
                         VistaColeccionIPad(t: t, m: m)
-                            .environment(\.volverDeLaPila, nil)
+                            .environment(\.volverDeLaPila, m.vuelta == nil ? nil : { m.volver() })
                             .id(m.elegida)
                     } else {
                         VistaInboxIPad(m: m).environment(\.volverDeLaPila, nil)
@@ -361,7 +399,7 @@ struct VistaMesaIPad: View {
                 }
             } else if let t = m.tabla {
                 VistaColeccionIPad(t: t, m: m)
-                    .environment(\.volverDeLaPila, { m.elegir(nil) })
+                    .environment(\.volverDeLaPila, { m.volver() })
                     .id(m.elegida)
             } else if m.enInbox {
                 VistaInboxIPad(m: m).environment(\.volverDeLaPila, { m.elegir(nil) })
@@ -637,6 +675,12 @@ private struct VistaColeccionIPad: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.top, 6)
             }
+            if m.enPrestada {
+                Text(Lengua.t("col-enl-aviso-prestada"))
+                    .font(.system(size: 13)).foregroundStyle(Paleta.v2.gris).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 6)
+            }
             pestanas
             let tipo = t.vistas.first { $0.id == t.vistaPuesta }?.tipo
             if tipo == "grafico", let id = m.elegida {
@@ -676,6 +720,10 @@ private struct VistaColeccionIPad: View {
         }
         .sheet(item: $m.plantillaAbierta) { p in
             VistaDocumentoIPad(id: p.id, fila: p.fila, m: m, plantilla: p)
+        }
+        .onAppear {
+            // De vuelta de «Ver todas»: el documento de donde se vino.
+            if let f = m.filaDeVuelta() { abrir(f) }
         }
         #if DEBUG
         .onAppear {
