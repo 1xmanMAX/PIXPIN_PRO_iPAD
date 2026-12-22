@@ -1100,6 +1100,136 @@ impl MesaMac {
         })
     }
 
+    /// **El Cronograma** de la vista puesta (con la busqueda de `tabla`).
+    pub fn cronograma(&self, id: String, locale: String, desfase_min: i32) -> Option<CronogramaMac> {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::interfaz::cronograma::{self as cr, EscalaCrono, ModeloCronograma, Renglon};
+        use pindesk_bases::modelo::OpcionesVista;
+        let zona = zona_de(desfase_min);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Cronograma { inicio, fin, dependencias, .. } = &vista.opciones else { return None };
+        let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
+        let mo = ModeloCronograma::construir(&base, &vista.opciones, e.resultado(), e.filas(), &zona, hoy);
+        let escala = cr::escala_de(&vista);
+        let px = escala.px_por_dia();
+        let unidad = cr::unidad_para(px);
+        let primero = cal::primer_dia_de_semana(&locale);
+        let color = cr::propiedad_de_color(&base, &vista).cloned();
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let filas = e.filas();
+        let dia_mac = |x: &Dia| DiaMac {
+            ordinal: x.ordinal(),
+            numero: x.dia,
+            mes: x.mes,
+            anio: x.anio,
+            dia_semana: x.dia_de_la_semana(),
+            hoy: *x == hoy,
+        };
+        let renglones = mo
+            .renglones
+            .iter()
+            .map(|r| match r {
+                Renglon::Carril { clave, etiqueta, n } => RenglonMac {
+                    carril: true,
+                    clave: clave.clone(),
+                    fila: String::new(),
+                    texto: etiqueta.clone(),
+                    n: *n as u32,
+                    inicio: None,
+                    fin: None,
+                    hito: false,
+                    predecesoras: Vec::new(),
+                    incumplida: false,
+                    color: None,
+                },
+                Renglon::Tarea { clave, id, n } => {
+                    let x = filas.fila(id);
+                    let texto = match titulo.as_ref().and_then(|t| x?.valores.get(t)) {
+                        Some(Valor::Texto(t)) => t.trim().to_string(),
+                        _ => String::new(),
+                    };
+                    let c = color.as_ref().and_then(|p| match x?.valores.get(&p.id)? {
+                        Valor::Opcion(o) => p.opciones()?.vivas().into_iter().find(|v| v.id == *o).map(|v| v.color.nombre().to_string()),
+                        _ => None,
+                    });
+                    let t = mo.tramos.get(id);
+                    RenglonMac {
+                        carril: false,
+                        clave: clave.clone(),
+                        fila: id.0.clone(),
+                        texto,
+                        n: *n as u32,
+                        inicio: t.map(|t| t.inicio.en_dias()),
+                        fin: t.map(|t| t.fin_excl.en_dias()),
+                        hito: t.is_some_and(|t| t.hito),
+                        predecesoras: mo.predecesoras.get(id).map(|v| v.iter().map(|p| p.0.clone()).collect()).unwrap_or_default(),
+                        incumplida: mo.incumplidas.get(id).is_some_and(|v| !v.is_empty()),
+                        color: c,
+                    }
+                }
+            })
+            .collect();
+        let (fechas, relaciones) = cr::candidatas(&base, &vista);
+        let op = |p: &&pindesk_bases::modelo::Propiedad| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() };
+        Some(CronogramaMac {
+            inicio: inicio.0.clone(),
+            fin: fin.as_ref().map(|p| p.0.clone()),
+            dependencias: dependencias.as_ref().map(|p| p.0.clone()),
+            escala: match escala {
+                EscalaCrono::Dia => "dia",
+                EscalaCrono::Semana => "semana",
+                EscalaCrono::Mes => "mes",
+                EscalaCrono::Trimestre => "trimestre",
+            }
+            .into(),
+            px_por_dia: px,
+            desde: mo.desde.ordinal(),
+            hasta: mo.hasta.ordinal(),
+            hoy: hoy.ordinal(),
+            marcas: cr::marcas(mo.desde, mo.hasta, unidad, primero, 400).iter().map(dia_mac).collect(),
+            renglones,
+            incumplidas: mo.num_incumplidas() as u32,
+            fechas: fechas.iter().map(op).collect(),
+            relaciones: relaciones.iter().map(op).collect(),
+        })
+    }
+
+    /// El Cronograma: la escala («dia», «semana», «mes», «trimestre»), el
+    /// «Fin» y el «Depende de» (Windows a441f701). `quitar_*` los deja sin.
+    pub fn poner_cronograma(
+        &self,
+        id: String,
+        escala: Option<String>,
+        fin: Option<String>,
+        quitar_fin: bool,
+        dependencias: Option<String>,
+        quitar_dependencias: bool,
+    ) -> bool {
+        use pindesk_bases::interfaz::cronograma::{self as cr, EscalaCrono};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(mut v)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        if let Some(x) = escala {
+            let es = match x.as_str() {
+                "dia" => EscalaCrono::Dia,
+                "semana" => EscalaCrono::Semana,
+                "trimestre" => EscalaCrono::Trimestre,
+                _ => EscalaCrono::Mes,
+            };
+            v = cr::con_escala(&v, es);
+        }
+        if fin.is_some() || quitar_fin {
+            v = cr::con_fin(&v, fin.map(IdProp::new));
+        }
+        if dependencias.is_some() || quitar_dependencias {
+            v = cr::con_dependencias(&v, &base, dependencias.map(IdProp::new));
+        }
+        e.cambiar_vista(v)
+    }
+
     /// La Galeria: el tamano («p», «m», «g»), el ajuste («recortar»,
     /// «encajar») y la portada («ninguna», «imagen» o una propiedad).
     pub fn poner_galeria(&self, id: String, tamano: Option<String>, ajuste: Option<String>, portada: Option<String>) -> bool {
@@ -1530,6 +1660,49 @@ pub struct SemanaMac {
     /// semana, o las 8:00.
     pub primer_minuto: u32,
     pub sin_fecha: u32,
+}
+
+/// Un renglon del **Cronograma**: la cabecera de un grupo (`carril`) o una
+/// tarea con su tramo en dias (con fraccion) desde el 1-1-1970.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RenglonMac {
+    pub carril: bool,
+    pub clave: String,
+    /// La fila (vacio en un carril).
+    pub fila: String,
+    /// La etiqueta del carril o el titulo de la tarea.
+    pub texto: String,
+    pub n: u32,
+    pub inicio: Option<f64>,
+    pub fin: Option<f64>,
+    pub hito: bool,
+    /// Las filas de las que depende.
+    pub predecesoras: Vec<String>,
+    /// Empieza antes de que acabe alguna de ellas.
+    pub incumplida: bool,
+    /// La familia de color (de la propiedad de color del cronograma).
+    pub color: Option<String>,
+}
+
+/// **El Cronograma** (Windows 213187e4, a441f701; `mesa/cronograma.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CronogramaMac {
+    pub inicio: String,
+    pub fin: Option<String>,
+    pub dependencias: Option<String>,
+    /// «dia», «semana», «mes» o «trimestre».
+    pub escala: String,
+    pub px_por_dia: f32,
+    pub desde: i64,
+    pub hasta: i64,
+    pub hoy: i64,
+    /// Los dias de las marcas de la cabecera.
+    pub marcas: Vec<DiaMac>,
+    pub renglones: Vec<RenglonMac>,
+    pub incumplidas: u32,
+    /// Lo que puede ser el «Fin» (fechas) y el «Depende de» (relaciones).
+    pub fechas: Vec<OpcionMac>,
+    pub relaciones: Vec<OpcionMac>,
 }
 
 /// Un valor de una tarjeta de la Galeria, con el nombre de su propiedad.
@@ -2074,6 +2247,27 @@ mod pruebas {
             assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         } else {
             panic!("sin «galeria»: {:?}", antes.tipos_nuevos);
+        }
+        // Cronograma (Windows 213187e4): renglones con su tramo, escala y fin.
+        if antes.tipos_nuevos.contains(&"cronograma".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Crono".into(), "cronograma".into()));
+            let c = m.cronograma(id.clone(), "es-ES".into(), 0).unwrap();
+            assert!(c.hasta >= c.desde && !c.marcas.is_empty(), "{c:?}");
+            assert!(c.renglones.iter().any(|r| !r.carril), "{c:?}");
+            assert!(m.poner_cronograma(id.clone(), Some("semana".into()), None, false, None, false));
+            assert_eq!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().escala, "semana");
+            assert!(m.poner_cronograma(id.clone(), Some("dia".into()), None, false, None, false));
+            let c = m.cronograma(id.clone(), "es-ES".into(), 0).unwrap();
+            assert_eq!(c.escala, "dia");
+            if let Some(f) = c.fechas.first() {
+                assert!(m.poner_cronograma(id.clone(), None, Some(f.id.clone()), false, None, false));
+                assert_eq!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().fin.as_deref(), Some(f.id.as_str()));
+                assert!(m.poner_cronograma(id.clone(), None, None, true, None, false));
+                assert!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().fin.is_none());
+            }
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «cronograma»: {:?}", antes.tipos_nuevos);
         }
         // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
         assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));

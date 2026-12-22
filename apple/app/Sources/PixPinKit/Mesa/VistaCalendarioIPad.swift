@@ -281,7 +281,7 @@ struct MesDeCalendario: Equatable {
 
 extension ModeloMesa {
     /// La hora de aqui menos la UTC, en minutos.
-    private static var desfase: Int32 { Int32(TimeZone.current.secondsFromGMT() / 60) }
+    static var desfase: Int32 { Int32(TimeZone.current.secondsFromGMT() / 60) }
 
     /// Ese mes (nada: el de hoy) en la vista de calendario.
     func mes(_ q: MesDeCalendario?, carriles: UInt32) -> MesMac? {
