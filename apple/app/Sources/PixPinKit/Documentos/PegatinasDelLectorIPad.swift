@@ -419,6 +419,8 @@ extension UIColor {
 /// con el clic derecho): el tipo y el siguiente toque la pega.
 struct BotonPegatinas: View {
     let capa: CapaPegatinasIPad
+    /// Dentro de «⋯»: con su nombre.
+    var enMenu = false
     @State private var porPoner: String?
 
     var body: some View {
@@ -432,7 +434,8 @@ struct BotonPegatinas: View {
                 Button(Lengua.t("clave-cancelar"), role: .cancel) { elegir(nil) }
             }
         } label: {
-            Image(systemName: porPoner == nil ? "text.bubble" : "text.bubble.fill")
+            RotuloDeMenu(texto: Lengua.t("comentario-tipo-nota"),
+                         simbolo: porPoner == nil ? "text.bubble" : "text.bubble.fill", entero: enMenu)
         }
         .help(Lengua.t("comentario-tipo-nota"))
         .opacity(Disponible.ve(Disponible.comentarios) ? 1 : 0)

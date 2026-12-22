@@ -140,9 +140,28 @@ struct RielMarcasLienzo: View {
         .fixedSize()
         .background(atajos)
         .popover(isPresented: $eligiendo, attachmentAnchor: .rect(.bounds), arrowEdge: .trailing) {
-            TiraEmojisLienzo(emojis: modelo.marcasDelLienzo?.emojis() ?? emojisDeMarcas()) { emoji in
-                eligiendo = false
-                modelo.poniendoMarca = emoji
+            VStack(spacing: 0) {
+                TiraEmojisLienzo(emojis: modelo.marcasDelLienzo?.emojis() ?? emojisDeMarcas()) { emoji in
+                    eligiendo = false
+                    modelo.poniendoMarca = emoji
+                }
+                // Los que ya hay: ir a uno o quitarlo.
+                if !modelo.marcas.isEmpty {
+                    ListaDelVisor(
+                        filas: modelo.marcas.enumerated().map { i, m in
+                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Marcador \(i + 1)")
+                        },
+                        quitado: "Marcador quitado",
+                        ir: { i in
+                            eligiendo = false
+                            modelo.irAMarca(i)
+                        },
+                        quitar: { i in
+                            if modelo.marcas.indices.contains(i) { modelo.quitarMarca(modelo.marcas[i].id) }
+                            return nil
+                        })
+                        .padding([.horizontal, .bottom], 10)
+                }
             }
             // En el iPhone, tambien de globo (una tira corta: una hoja sobra).
             .presentationCompactAdaptation(.popover)

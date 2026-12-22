@@ -9357,6 +9357,12 @@ public func FfiConverterTypeMarcasDelLienzo_lower(_ value: MarcasDelLienzo) -> U
 public protocol MesaMacProtocol: AnyObject, Sendable {
     
     /**
+     * **Exportar › A una tabla del chat**: las celdas de la vista (o de la
+     * coleccion entera) como texto, con la cabecera; la coleccion no cambia.
+     */
+    func aTabla(id: String, entera: Bool)  -> TablaDeColeccionMac?
+    
+    /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
      */
     func agrupar(id: String, prop: String?)  -> Bool
@@ -9413,6 +9419,21 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func elegirVista(id: String, vista: String)  -> Bool
     
     /**
+     * **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
+     * filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
+     * la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
+     * separador decimal del sistema (el CSV usa `;` si es la coma).
+     */
+    func exportar(id: String, formato: String, entera: Bool, decimal: String)  -> ExportadoMac?
+    
+    /**
+     * **El grafico de la vista puesta** si es de tipo Grafico (Windows
+     * `PintorDeGrafico`): las categorias con su valor, con las filas que
+     * deja el filtro y la busqueda. `locale` da el formato de los numeros.
+     */
+    func grafico(id: String, locale: String)  -> GraficoMac?
+    
+    /**
      * Si lo hecho se guarda (sin el aviso `col-win-aviso-prueba`).
      */
     func guarda()  -> Bool
@@ -9425,14 +9446,63 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func guardarComoPlantilla(id: String, conFilas: Bool)  -> String?
     
     /**
+     * **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
+     * Markdown o la copia completa en JSON. Con `destino` (la coleccion
+     * abierta, si se puede escribir) entra en ella en un solo paso de
+     * deshacer; si no, es una coleccion nueva con el nombre del archivo
+     * (el JSON completo se restaura tal cual). Las columnas van donde las
+     * pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
+     */
+    func importar(bytes: Data, archivo: String, destino: String?, locale: String)  -> ImportadoMac
+    
+    /**
+     * **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
+     * `locale` da el nombre del grupo «Sin valor».
+     */
+    func lista(id: String, locale: String)  -> ListaMac?
+    
+    /**
+     * **El Mes** `anio`-`mes` (nada: el de hoy) de la vista de calendario.
+     * `carriles`: cuantas barras caben por dia; las demas cuentan en
+     * `ocultas` («+n»).
+     */
+    func mes(id: String, anio: Int32?, mes: UInt32?, locale: String, desfaseMin: Int32, carriles: UInt32)  -> MesMac?
+    
+    /**
+     * **Mover una fila a otro dia** del calendario (soltarla en el Mes):
+     * conserva la hora y lo que dura (`calendario::mover_a`).
+     */
+    func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32)  -> Bool
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
     func nuevaFila(id: String, titulo: String)  -> Bool
     
     /**
+     * **«Nueva fila el …»**: una fila con la fecha de ese dia (Windows
+     * `valor_para_dia`; si la fecha es un rango, empieza y acaba ese dia).
+     */
+    func nuevaFilaElDia(id: String, ordinal: Int64, titulo: String)  -> Bool
+    
+    /**
+     * **«+ Nueva fila» en un grupo** de la Lista (o del tablero): rellena lo
+     * que fija el grupo y el subgrupo (`interfaz::grupos::valores_de_sitio`).
+     */
+    func nuevaFilaEn(id: String, grupo: String, subgrupo: String, titulo: String)  -> Bool
+    
+    /**
      * **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
      */
     func ordenar(id: String, prop: String?, asc: Bool)  -> Bool
+    
+    /**
+     * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
+     * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
+     * hay) entra como filas nuevas, en una sola operacion que se deshace de
+     * un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
+     */
+    func pegarFilas(id: String, texto: String?, html: String?, decimal: String, seguro: Bool)  -> PegadoMac
     
     /**
      * **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
@@ -9441,10 +9511,27 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func plantillasPropias()  -> [PlantillaPropiaMac]
     
     /**
+     * **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
+     */
+    func plegarGrupo(id: String, nivel: UInt8, clave: String)  -> Bool
+    
+    /**
      * **«Ver» › Calculos al pie**: `funcion` (su nombre en disco;
      * `ninguno` lo quita) para la columna `prop`.
      */
     func ponerCalculo(id: String, prop: String, funcion: String)  -> Bool
+    
+    /**
+     * El calendario: la propiedad de fecha y el modo («mes» o «semana»).
+     */
+    func ponerCalendario(id: String, fecha: String?, modo: String?)  -> Bool
+    
+    /**
+     * **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
+     * menu del grafico de Windows: la vista queda agrupada por el eje para
+     * que el motor de los grupos y sus calculos (`vista_con_motor`).
+     */
+    func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String?)  -> Bool
     
     /**
      * **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
@@ -9452,6 +9539,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * se salta; el valor se lee segun lo que pide el operador.
      */
     func ponerFiltro(id: String, todas: Bool, condiciones: [CondicionMac])  -> Bool
+    
+    /**
+     * La forma del grafico: «barras», «columnas» o «anillo».
+     */
+    func ponerFormaGrafico(id: String, forma: String)  -> Bool
     
     /**
      * **Cambia el titulo** de la fila `fila` (vacio: sin titulo).
@@ -9467,6 +9559,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Renombra la vista `vista`.
      */
     func renombrarVista(id: String, vista: String, nombre: String)  -> Bool
+    
+    /**
+     * **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
+     * vista de calendario puesta. `desfase_min`: la hora del Mac menos la
+     * UTC; `locale` da el primer dia de la semana (lunes o domingo).
+     */
+    func semana(id: String, ordinal: Int64?, locale: String, desfaseMin: Int32)  -> SemanaMac?
     
     /**
      * **La coleccion `id`** con las filas que dicen `busqueda`, en el orden
@@ -9547,6 +9646,21 @@ public static func nueva() -> MesaMac  {
 }
     
 
+    
+    /**
+     * **Exportar › A una tabla del chat**: las celdas de la vista (o de la
+     * coleccion entera) como texto, con la cabecera; la coleccion no cambia.
+     */
+open func aTabla(id: String, entera: Bool) -> TablaDeColeccionMac?  {
+    return try!  FfiConverterOptionTypeTablaDeColeccionMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_a_tabla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(entera),uniffiCallStatus
+    )
+})
+}
     
     /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
@@ -9695,6 +9809,41 @@ open func elegirVista(id: String, vista: String) -> Bool  {
 }
     
     /**
+     * **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
+     * filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
+     * la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
+     * separador decimal del sistema (el CSV usa `;` si es la coma).
+     */
+open func exportar(id: String, formato: String, entera: Bool, decimal: String) -> ExportadoMac?  {
+    return try!  FfiConverterOptionTypeExportadoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_exportar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(formato),
+        FfiConverterBool.lower(entera),
+        FfiConverterString.lower(decimal),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El grafico de la vista puesta** si es de tipo Grafico (Windows
+     * `PintorDeGrafico`): las categorias con su valor, con las filas que
+     * deja el filtro y la busqueda. `locale` da el formato de los numeros.
+     */
+open func grafico(id: String, locale: String) -> GraficoMac?  {
+    return try!  FfiConverterOptionTypeGraficoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_grafico(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Si lo hecho se guarda (sin el aviso `col-win-aviso-prueba`).
      */
 open func guarda() -> Bool  {
@@ -9723,6 +9872,79 @@ open func guardarComoPlantilla(id: String, conFilas: Bool) -> String?  {
 }
     
     /**
+     * **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
+     * Markdown o la copia completa en JSON. Con `destino` (la coleccion
+     * abierta, si se puede escribir) entra en ella en un solo paso de
+     * deshacer; si no, es una coleccion nueva con el nombre del archivo
+     * (el JSON completo se restaura tal cual). Las columnas van donde las
+     * pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
+     */
+open func importar(bytes: Data, archivo: String, destino: String?, locale: String) -> ImportadoMac  {
+    return try!  FfiConverterTypeImportadoMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_importar(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),
+        FfiConverterString.lower(archivo),
+        FfiConverterOptionString.lower(destino),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
+     * `locale` da el nombre del grupo «Sin valor».
+     */
+open func lista(id: String, locale: String) -> ListaMac?  {
+    return try!  FfiConverterOptionTypeListaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_lista(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El Mes** `anio`-`mes` (nada: el de hoy) de la vista de calendario.
+     * `carriles`: cuantas barras caben por dia; las demas cuentan en
+     * `ocultas` («+n»).
+     */
+open func mes(id: String, anio: Int32?, mes: UInt32?, locale: String, desfaseMin: Int32, carriles: UInt32) -> MesMac?  {
+    return try!  FfiConverterOptionTypeMesMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_mes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionInt32.lower(anio),
+        FfiConverterOptionUInt32.lower(mes),
+        FfiConverterString.lower(locale),
+        FfiConverterInt32.lower(desfaseMin),
+        FfiConverterUInt32.lower(carriles),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Mover una fila a otro dia** del calendario (soltarla en el Mes):
+     * conserva la hora y lo que dura (`calendario::mover_a`).
+     */
+open func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_mover_al_dia(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterInt64.lower(ordinal),
+        FfiConverterInt32.lower(desfaseMin),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
 open func nuevaFila(id: String, titulo: String) -> Bool  {
@@ -9731,6 +9953,39 @@ open func nuevaFila(id: String, titulo: String) -> Bool  {
     uniffi_pixpin_nucleo_fn_method_mesamac_nueva_fila(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
+        FfiConverterString.lower(titulo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Nueva fila el …»**: una fila con la fecha de ese dia (Windows
+     * `valor_para_dia`; si la fecha es un rango, empieza y acaba ese dia).
+     */
+open func nuevaFilaElDia(id: String, ordinal: Int64, titulo: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_nueva_fila_el_dia(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterInt64.lower(ordinal),
+        FfiConverterString.lower(titulo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«+ Nueva fila» en un grupo** de la Lista (o del tablero): rellena lo
+     * que fija el grupo y el subgrupo (`interfaz::grupos::valores_de_sitio`).
+     */
+open func nuevaFilaEn(id: String, grupo: String, subgrupo: String, titulo: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_nueva_fila_en(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(grupo),
+        FfiConverterString.lower(subgrupo),
         FfiConverterString.lower(titulo),uniffiCallStatus
     )
 })
@@ -9752,6 +10007,26 @@ open func ordenar(id: String, prop: String?, asc: Bool) -> Bool  {
 }
     
     /**
+     * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
+     * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
+     * hay) entra como filas nuevas, en una sola operacion que se deshace de
+     * un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
+     */
+open func pegarFilas(id: String, texto: String?, html: String?, decimal: String, seguro: Bool) -> PegadoMac  {
+    return try!  FfiConverterTypePegadoMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_pegar_filas(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(texto),
+        FfiConverterOptionString.lower(html),
+        FfiConverterString.lower(decimal),
+        FfiConverterBool.lower(seguro),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
      * crearon. Vacio con la Mesa en memoria.
      */
@@ -9760,6 +10035,21 @@ open func plantillasPropias() -> [PlantillaPropiaMac]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_plantillas_propias(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
+     */
+open func plegarGrupo(id: String, nivel: UInt8, clave: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plegar_grupo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt8.lower(nivel),
+        FfiConverterString.lower(clave),uniffiCallStatus
     )
 })
 }
@@ -9781,6 +10071,39 @@ open func ponerCalculo(id: String, prop: String, funcion: String) -> Bool  {
 }
     
     /**
+     * El calendario: la propiedad de fecha y el modo («mes» o «semana»).
+     */
+open func ponerCalendario(id: String, fecha: String?, modo: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_calendario(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(fecha),
+        FfiConverterOptionString.lower(modo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
+     * menu del grafico de Windows: la vista queda agrupada por el eje para
+     * que el motor de los grupos y sus calculos (`vista_con_motor`).
+     */
+open func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_datos_grafico(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(eje),
+        FfiConverterString.lower(funcion),
+        FfiConverterOptionString.lower(de),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
      * sin filtro. Una condicion con una propiedad u operador que no esta
      * se salta; el valor se lee segun lo que pide el operador.
@@ -9793,6 +10116,20 @@ open func ponerFiltro(id: String, todas: Bool, condiciones: [CondicionMac]) -> B
         FfiConverterString.lower(id),
         FfiConverterBool.lower(todas),
         FfiConverterSequenceTypeCondicionMac.lower(condiciones),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La forma del grafico: «barras», «columnas» o «anillo».
+     */
+open func ponerFormaGrafico(id: String, forma: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_forma_grafico(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(forma),uniffiCallStatus
     )
 })
 }
@@ -9836,6 +10173,24 @@ open func renombrarVista(id: String, vista: String, nombre: String) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterString.lower(vista),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
+     * vista de calendario puesta. `desfase_min`: la hora del Mac menos la
+     * UTC; `locale` da el primer dia de la semana (lunes o domingo).
+     */
+open func semana(id: String, ordinal: Int64?, locale: String, desfaseMin: Int32) -> SemanaMac?  {
+    return try!  FfiConverterOptionTypeSemanaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_semana(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionInt64.lower(ordinal),
+        FfiConverterString.lower(locale),
+        FfiConverterInt32.lower(desfaseMin),uniffiCallStatus
     )
 })
 }
@@ -12897,6 +13252,14 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * [`Nucleo::abrir_hoja_de_calculo`].
      */
     func crearTabla(chat: String, nombre: String) throws  -> MensajeChat
+    
+    /**
+     * **Una tabla del chat con estas filas** (Windows `pedidos::nueva_tabla`,
+     * la de «Exportar › A una tabla del chat» de la Mesa): la primera fila es
+     * la cabecera en negrita si `cabecera`, los numeros entran como numeros y
+     * cada columna toma el ancho de su texto. Sin `chat`, va a «Guardados».
+     */
+    func crearTablaConFilas(chat: String?, nombre: String, filas: [[String]], cabecera: Bool) throws  -> MensajeChat
     
     /**
      * Si el mensaje es una hoja de calculo que se abre con
@@ -18187,6 +18550,25 @@ open func crearTabla(chat: String, nombre: String)throws  -> MensajeChat  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chat),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Una tabla del chat con estas filas** (Windows `pedidos::nueva_tabla`,
+     * la de «Exportar › A una tabla del chat» de la Mesa): la primera fila es
+     * la cabecera en negrita si `cabecera`, los numeros entran como numeros y
+     * cada columna toma el ancho de su texto. Sin `chat`, va a «Guardados».
+     */
+open func crearTablaConFilas(chat: String?, nombre: String, filas: [[String]], cabecera: Bool)throws  -> MensajeChat  {
+    return try  FfiConverterTypeMensajeChat_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_crear_tabla_con_filas(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(chat),
+        FfiConverterString.lower(nombre),
+        FfiConverterSequenceSequenceString.lower(filas),
+        FfiConverterBool.lower(cabecera),uniffiCallStatus
     )
 })
 }
@@ -30696,6 +31078,188 @@ public func FfiConverterTypeBandejaGuardado_lower(_ value: BandejaGuardado) -> R
 
 
 /**
+ * Una barra o un sector del grafico (Windows 12be1010, `Categoria`).
+ */
+public struct BarraMac: Equatable, Hashable {
+    public var clave: String
+    public var etiqueta: String
+    /**
+     * La familia de color (`gris`, `azul`, `verde`...).
+     */
+    public var color: String
+    /**
+     * El valor para dibujar (`None`: sin dato).
+     */
+    public var valor: Double?
+    /**
+     * El valor escrito, como lo da el nucleo.
+     */
+    public var texto: String
+    /**
+     * «12,5» (sin %) si tiene sentido sumar.
+     */
+    public var porcentaje: String?
+    public var filas: UInt32
+    public var otros: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, etiqueta: String, 
+        /**
+         * La familia de color (`gris`, `azul`, `verde`...).
+         */color: String, 
+        /**
+         * El valor para dibujar (`None`: sin dato).
+         */valor: Double?, 
+        /**
+         * El valor escrito, como lo da el nucleo.
+         */texto: String, 
+        /**
+         * «12,5» (sin %) si tiene sentido sumar.
+         */porcentaje: String?, filas: UInt32, otros: Bool) {
+        self.clave = clave
+        self.etiqueta = etiqueta
+        self.color = color
+        self.valor = valor
+        self.texto = texto
+        self.porcentaje = porcentaje
+        self.filas = filas
+        self.otros = otros
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BarraMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBarraMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BarraMac {
+        return
+            try BarraMac(
+                clave: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf), 
+                color: FfiConverterString.read(from: &buf), 
+                valor: FfiConverterOptionDouble.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                porcentaje: FfiConverterOptionString.read(from: &buf), 
+                filas: FfiConverterUInt32.read(from: &buf), 
+                otros: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BarraMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterString.write(value.color, into: &buf)
+        FfiConverterOptionDouble.write(value.valor, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterOptionString.write(value.porcentaje, into: &buf)
+        FfiConverterUInt32.write(value.filas, into: &buf)
+        FfiConverterBool.write(value.otros, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraMac_lift(_ buf: RustBuffer) throws -> BarraMac {
+    return try FfiConverterTypeBarraMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraMac_lower(_ value: BarraMac) -> RustBuffer {
+    return FfiConverterTypeBarraMac.lower(value)
+}
+
+
+/**
+ * Una barra de arriba de la Semana (todo el dia o varios dias).
+ */
+public struct BarraSemanaMac: Equatable, Hashable {
+    public var fila: String
+    public var titulo: String
+    public var col0: UInt32
+    public var col1: UInt32
+    public var carril: UInt32
+    public var sigueAntes: Bool
+    public var sigueDespues: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fila: String, titulo: String, col0: UInt32, col1: UInt32, carril: UInt32, sigueAntes: Bool, sigueDespues: Bool) {
+        self.fila = fila
+        self.titulo = titulo
+        self.col0 = col0
+        self.col1 = col1
+        self.carril = carril
+        self.sigueAntes = sigueAntes
+        self.sigueDespues = sigueDespues
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BarraSemanaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBarraSemanaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BarraSemanaMac {
+        return
+            try BarraSemanaMac(
+                fila: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                col0: FfiConverterUInt32.read(from: &buf), 
+                col1: FfiConverterUInt32.read(from: &buf), 
+                carril: FfiConverterUInt32.read(from: &buf), 
+                sigueAntes: FfiConverterBool.read(from: &buf), 
+                sigueDespues: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BarraSemanaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fila, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterUInt32.write(value.col0, into: &buf)
+        FfiConverterUInt32.write(value.col1, into: &buf)
+        FfiConverterUInt32.write(value.carril, into: &buf)
+        FfiConverterBool.write(value.sigueAntes, into: &buf)
+        FfiConverterBool.write(value.sigueDespues, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraSemanaMac_lift(_ buf: RustBuffer) throws -> BarraSemanaMac {
+    return try FfiConverterTypeBarraSemanaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraSemanaMac_lower(_ value: BarraSemanaMac) -> RustBuffer {
+    return FfiConverterTypeBarraSemanaMac.lower(value)
+}
+
+
+/**
  * **La barrita de marcar** dispuesta junto a lo elegido.
  */
 public struct BarritaDeMarcar: Equatable, Hashable {
@@ -31037,6 +31601,95 @@ public func FfiConverterTypeBloqueMezclado_lift(_ buf: RustBuffer) throws -> Blo
 #endif
 public func FfiConverterTypeBloqueMezclado_lower(_ value: BloqueMezclado) -> RustBuffer {
     return FfiConverterTypeBloqueMezclado.lower(value)
+}
+
+
+/**
+ * Un bloque con hora en un dia de la Semana (minutos de pared).
+ */
+public struct BloqueSemanaMac: Equatable, Hashable {
+    public var fila: String
+    public var titulo: String
+    /**
+     * La columna del dia (0..7).
+     */
+    public var dia: UInt32
+    public var minutoDesde: UInt32
+    public var minutoHasta: UInt32
+    /**
+     * Los que se solapan, en columnas.
+     */
+    public var columna: UInt32
+    public var columnas: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fila: String, titulo: String, 
+        /**
+         * La columna del dia (0..7).
+         */dia: UInt32, minutoDesde: UInt32, minutoHasta: UInt32, 
+        /**
+         * Los que se solapan, en columnas.
+         */columna: UInt32, columnas: UInt32) {
+        self.fila = fila
+        self.titulo = titulo
+        self.dia = dia
+        self.minutoDesde = minutoDesde
+        self.minutoHasta = minutoHasta
+        self.columna = columna
+        self.columnas = columnas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BloqueSemanaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBloqueSemanaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BloqueSemanaMac {
+        return
+            try BloqueSemanaMac(
+                fila: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                dia: FfiConverterUInt32.read(from: &buf), 
+                minutoDesde: FfiConverterUInt32.read(from: &buf), 
+                minutoHasta: FfiConverterUInt32.read(from: &buf), 
+                columna: FfiConverterUInt32.read(from: &buf), 
+                columnas: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BloqueSemanaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fila, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterUInt32.write(value.dia, into: &buf)
+        FfiConverterUInt32.write(value.minutoDesde, into: &buf)
+        FfiConverterUInt32.write(value.minutoHasta, into: &buf)
+        FfiConverterUInt32.write(value.columna, into: &buf)
+        FfiConverterUInt32.write(value.columnas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBloqueSemanaMac_lift(_ buf: RustBuffer) throws -> BloqueSemanaMac {
+    return try FfiConverterTypeBloqueSemanaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBloqueSemanaMac_lower(_ value: BloqueSemanaMac) -> RustBuffer {
+    return FfiConverterTypeBloqueSemanaMac.lower(value)
 }
 
 
@@ -37772,6 +38425,91 @@ public func FfiConverterTypeDiaEstado_lower(_ value: DiaEstado) -> RustBuffer {
 
 
 /**
+ * Un dia de la Semana.
+ */
+public struct DiaMac: Equatable, Hashable {
+    /**
+     * Dias desde el 1-ene-1970 (para volver a pedir la semana).
+     */
+    public var ordinal: Int64
+    public var numero: UInt32
+    public var mes: UInt32
+    public var anio: Int32
+    /**
+     * 1 lunes ... 7 domingo.
+     */
+    public var diaSemana: UInt32
+    public var hoy: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Dias desde el 1-ene-1970 (para volver a pedir la semana).
+         */ordinal: Int64, numero: UInt32, mes: UInt32, anio: Int32, 
+        /**
+         * 1 lunes ... 7 domingo.
+         */diaSemana: UInt32, hoy: Bool) {
+        self.ordinal = ordinal
+        self.numero = numero
+        self.mes = mes
+        self.anio = anio
+        self.diaSemana = diaSemana
+        self.hoy = hoy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DiaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiaMac {
+        return
+            try DiaMac(
+                ordinal: FfiConverterInt64.read(from: &buf), 
+                numero: FfiConverterUInt32.read(from: &buf), 
+                mes: FfiConverterUInt32.read(from: &buf), 
+                anio: FfiConverterInt32.read(from: &buf), 
+                diaSemana: FfiConverterUInt32.read(from: &buf), 
+                hoy: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiaMac, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.ordinal, into: &buf)
+        FfiConverterUInt32.write(value.numero, into: &buf)
+        FfiConverterUInt32.write(value.mes, into: &buf)
+        FfiConverterInt32.write(value.anio, into: &buf)
+        FfiConverterUInt32.write(value.diaSemana, into: &buf)
+        FfiConverterBool.write(value.hoy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiaMac_lift(_ buf: RustBuffer) throws -> DiaMac {
+    return try FfiConverterTypeDiaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiaMac_lower(_ value: DiaMac) -> RustBuffer {
+    return FfiConverterTypeDiaMac.lower(value)
+}
+
+
+/**
  * Un dia con momentos.
  */
 public struct DiaTimeline: Equatable, Hashable {
@@ -40376,6 +41114,73 @@ public func FfiConverterTypeEtiquetaContada_lower(_ value: EtiquetaContada) -> R
 
 
 /**
+ * Un archivo exportado, para el «Guardar como» de Swift.
+ */
+public struct ExportadoMac: Equatable, Hashable {
+    /**
+     * «Nombre.csv» (sin nombre: solo la extension; Swift pone el suyo).
+     */
+    public var nombre: String
+    public var `extension`: String
+    public var bytes: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «Nombre.csv» (sin nombre: solo la extension; Swift pone el suyo).
+         */nombre: String, `extension`: String, bytes: Data) {
+        self.nombre = nombre
+        self.`extension` = `extension`
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportadoMac {
+        return
+            try ExportadoMac(
+                nombre: FfiConverterString.read(from: &buf), 
+                extension: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportadoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.`extension`, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportadoMac_lift(_ buf: RustBuffer) throws -> ExportadoMac {
+    return try FfiConverterTypeExportadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportadoMac_lower(_ value: ExportadoMac) -> RustBuffer {
+    return FfiConverterTypeExportadoMac.lower(value)
+}
+
+
+/**
  * **Lo que un croquis del movil le dice al visor** (`croquis3d::extras_de`
  * de Windows): su fondo si eligio uno, si abre en claro, que encuadrar (lo
  * dibujado, sin el suelo ni las hojas sin fin) y desde donde mira de
@@ -42102,6 +42907,72 @@ public func FfiConverterTypeFilaElegir_lift(_ buf: RustBuffer) throws -> FilaEle
 #endif
 public func FfiConverterTypeFilaElegir_lower(_ value: FilaElegir) -> RustBuffer {
     return FfiConverterTypeFilaElegir.lower(value)
+}
+
+
+/**
+ * Una fila de la vista **Lista**: el codigo (`partir_codigo`), el titulo y
+ * los valores de las propiedades de la derecha ([`ListaMac::mostrar`]).
+ */
+public struct FilaListaMac: Equatable, Hashable {
+    public var id: String
+    public var codigo: String?
+    public var titulo: String
+    public var valores: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, codigo: String?, titulo: String, valores: [String]) {
+        self.id = id
+        self.codigo = codigo
+        self.titulo = titulo
+        self.valores = valores
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilaListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilaListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilaListaMac {
+        return
+            try FilaListaMac(
+                id: FfiConverterString.read(from: &buf), 
+                codigo: FfiConverterOptionString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                valores: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilaListaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.codigo, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterSequenceString.write(value.valores, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaListaMac_lift(_ buf: RustBuffer) throws -> FilaListaMac {
+    return try FfiConverterTypeFilaListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaListaMac_lower(_ value: FilaListaMac) -> RustBuffer {
+    return FfiConverterTypeFilaListaMac.lower(value)
 }
 
 
@@ -44592,6 +45463,122 @@ public func FfiConverterTypeGraficoHoja_lower(_ value: GraficoHoja) -> RustBuffe
 
 
 /**
+ * **El grafico listo para pintar** (`pindesk_bases::interfaz::grafico`):
+ * Swift Charts solo dibuja lo que sale de aqui.
+ */
+public struct GraficoMac: Equatable, Hashable {
+    /**
+     * «barras», «columnas» o «anillo».
+     */
+    public var forma: String
+    /**
+     * La propiedad del eje (las categorias).
+     */
+    public var eje: String?
+    /**
+     * La funcion que se usa de verdad (contar si la pedida no tiene numero).
+     */
+    public var funcion: String
+    /**
+     * La propiedad numerica de la funcion.
+     */
+    public var de: String?
+    public var barras: [BarraMac]
+    public var suma: String?
+    /**
+     * Las propiedades que valen de eje y las numericas, para los menus.
+     */
+    public var ejes: [OpcionMac]
+    public var numericas: [OpcionMac]
+    public var funciones: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «barras», «columnas» o «anillo».
+         */forma: String, 
+        /**
+         * La propiedad del eje (las categorias).
+         */eje: String?, 
+        /**
+         * La funcion que se usa de verdad (contar si la pedida no tiene numero).
+         */funcion: String, 
+        /**
+         * La propiedad numerica de la funcion.
+         */de: String?, barras: [BarraMac], suma: String?, 
+        /**
+         * Las propiedades que valen de eje y las numericas, para los menus.
+         */ejes: [OpcionMac], numericas: [OpcionMac], funciones: [String]) {
+        self.forma = forma
+        self.eje = eje
+        self.funcion = funcion
+        self.de = de
+        self.barras = barras
+        self.suma = suma
+        self.ejes = ejes
+        self.numericas = numericas
+        self.funciones = funciones
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GraficoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGraficoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GraficoMac {
+        return
+            try GraficoMac(
+                forma: FfiConverterString.read(from: &buf), 
+                eje: FfiConverterOptionString.read(from: &buf), 
+                funcion: FfiConverterString.read(from: &buf), 
+                de: FfiConverterOptionString.read(from: &buf), 
+                barras: FfiConverterSequenceTypeBarraMac.read(from: &buf), 
+                suma: FfiConverterOptionString.read(from: &buf), 
+                ejes: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                numericas: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                funciones: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GraficoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.forma, into: &buf)
+        FfiConverterOptionString.write(value.eje, into: &buf)
+        FfiConverterString.write(value.funcion, into: &buf)
+        FfiConverterOptionString.write(value.de, into: &buf)
+        FfiConverterSequenceTypeBarraMac.write(value.barras, into: &buf)
+        FfiConverterOptionString.write(value.suma, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.ejes, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.numericas, into: &buf)
+        FfiConverterSequenceString.write(value.funciones, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGraficoMac_lift(_ buf: RustBuffer) throws -> GraficoMac {
+    return try FfiConverterTypeGraficoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGraficoMac_lower(_ value: GraficoMac) -> RustBuffer {
+    return FfiConverterTypeGraficoMac.lower(value)
+}
+
+
+/**
  * Un grupo del menu de adjuntar una figura: su nombre y sus figuras (con
  * el nombre corto).
  */
@@ -44646,6 +45633,85 @@ public func FfiConverterTypeGrupoDeFiguras_lift(_ buf: RustBuffer) throws -> Gru
 #endif
 public func FfiConverterTypeGrupoDeFiguras_lower(_ value: GrupoDeFiguras) -> RustBuffer {
     return FfiConverterTypeGrupoDeFiguras.lower(value)
+}
+
+
+/**
+ * Un grupo de la Lista (la columna de `interfaz::grupos::Agrupado`).
+ */
+public struct GrupoListaMac: Equatable, Hashable {
+    public var clave: String
+    public var etiqueta: String
+    /**
+     * La familia de color si el grupo es una opcion.
+     */
+    public var color: String?
+    public var total: UInt32
+    public var plegado: Bool
+    public var subgrupos: [SubgrupoListaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, etiqueta: String, 
+        /**
+         * La familia de color si el grupo es una opcion.
+         */color: String?, total: UInt32, plegado: Bool, subgrupos: [SubgrupoListaMac]) {
+        self.clave = clave
+        self.etiqueta = etiqueta
+        self.color = color
+        self.total = total
+        self.plegado = plegado
+        self.subgrupos = subgrupos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GrupoListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGrupoListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GrupoListaMac {
+        return
+            try GrupoListaMac(
+                clave: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf), 
+                color: FfiConverterOptionString.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                plegado: FfiConverterBool.read(from: &buf), 
+                subgrupos: FfiConverterSequenceTypeSubgrupoListaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GrupoListaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterOptionString.write(value.color, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterBool.write(value.plegado, into: &buf)
+        FfiConverterSequenceTypeSubgrupoListaMac.write(value.subgrupos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGrupoListaMac_lift(_ buf: RustBuffer) throws -> GrupoListaMac {
+    return try FfiConverterTypeGrupoListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGrupoListaMac_lower(_ value: GrupoListaMac) -> RustBuffer {
+    return FfiConverterTypeGrupoListaMac.lower(value)
 }
 
 
@@ -46183,6 +47249,95 @@ public func FfiConverterTypeImagenDelTaller_lift(_ buf: RustBuffer) throws -> Im
 #endif
 public func FfiConverterTypeImagenDelTaller_lower(_ value: ImagenDelTaller) -> RustBuffer {
     return FfiConverterTypeImagenDelTaller.lower(value)
+}
+
+
+/**
+ * Lo que hizo **importar** un archivo (Windows `InformeDeImportacion`).
+ */
+public struct ImportadoMac: Equatable, Hashable {
+    public var ok: Bool
+    /**
+     * La coleccion donde quedo (la nueva o la abierta).
+     */
+    public var base: String?
+    public var creadas: UInt32
+    public var actualizadas: UInt32
+    public var sinConvertir: UInt32
+    public var propiedadesNuevas: UInt32
+    /**
+     * La clave del texto del error (`col-imp-no-se-lee`, `col-imp-vacia`...).
+     */
+    public var error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ok: Bool, 
+        /**
+         * La coleccion donde quedo (la nueva o la abierta).
+         */base: String?, creadas: UInt32, actualizadas: UInt32, sinConvertir: UInt32, propiedadesNuevas: UInt32, 
+        /**
+         * La clave del texto del error (`col-imp-no-se-lee`, `col-imp-vacia`...).
+         */error: String?) {
+        self.ok = ok
+        self.base = base
+        self.creadas = creadas
+        self.actualizadas = actualizadas
+        self.sinConvertir = sinConvertir
+        self.propiedadesNuevas = propiedadesNuevas
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImportadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImportadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImportadoMac {
+        return
+            try ImportadoMac(
+                ok: FfiConverterBool.read(from: &buf), 
+                base: FfiConverterOptionString.read(from: &buf), 
+                creadas: FfiConverterUInt32.read(from: &buf), 
+                actualizadas: FfiConverterUInt32.read(from: &buf), 
+                sinConvertir: FfiConverterUInt32.read(from: &buf), 
+                propiedadesNuevas: FfiConverterUInt32.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImportadoMac, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.ok, into: &buf)
+        FfiConverterOptionString.write(value.base, into: &buf)
+        FfiConverterUInt32.write(value.creadas, into: &buf)
+        FfiConverterUInt32.write(value.actualizadas, into: &buf)
+        FfiConverterUInt32.write(value.sinConvertir, into: &buf)
+        FfiConverterUInt32.write(value.propiedadesNuevas, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImportadoMac_lift(_ buf: RustBuffer) throws -> ImportadoMac {
+    return try FfiConverterTypeImportadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImportadoMac_lower(_ value: ImportadoMac) -> RustBuffer {
+    return FfiConverterTypeImportadoMac.lower(value)
 }
 
 
@@ -47972,6 +49127,78 @@ public func FfiConverterTypeLineaReplanteo_lift(_ buf: RustBuffer) throws -> Lin
 #endif
 public func FfiConverterTypeLineaReplanteo_lower(_ value: LineaReplanteo) -> RustBuffer {
     return FfiConverterTypeLineaReplanteo.lower(value)
+}
+
+
+/**
+ * **La vista Lista** (Windows efa14bd2, `mesa/lista.rs`): grupos y
+ * subgrupos plegables con su recuento, y hasta `mostrar` propiedades.
+ */
+public struct ListaMac: Equatable, Hashable {
+    public var agrupada: Bool
+    public var subagrupada: Bool
+    /**
+     * Los nombres de las propiedades de la derecha.
+     */
+    public var mostrar: [String]
+    public var grupos: [GrupoListaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(agrupada: Bool, subagrupada: Bool, 
+        /**
+         * Los nombres de las propiedades de la derecha.
+         */mostrar: [String], grupos: [GrupoListaMac]) {
+        self.agrupada = agrupada
+        self.subagrupada = subagrupada
+        self.mostrar = mostrar
+        self.grupos = grupos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ListaMac {
+        return
+            try ListaMac(
+                agrupada: FfiConverterBool.read(from: &buf), 
+                subagrupada: FfiConverterBool.read(from: &buf), 
+                mostrar: FfiConverterSequenceString.read(from: &buf), 
+                grupos: FfiConverterSequenceTypeGrupoListaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ListaMac, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.agrupada, into: &buf)
+        FfiConverterBool.write(value.subagrupada, into: &buf)
+        FfiConverterSequenceString.write(value.mostrar, into: &buf)
+        FfiConverterSequenceTypeGrupoListaMac.write(value.grupos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeListaMac_lift(_ buf: RustBuffer) throws -> ListaMac {
+    return try FfiConverterTypeListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeListaMac_lower(_ value: ListaMac) -> RustBuffer {
+    return FfiConverterTypeListaMac.lower(value)
 }
 
 
@@ -50578,6 +51805,93 @@ public func FfiConverterTypeMesEstado_lift(_ buf: RustBuffer) throws -> MesEstad
 #endif
 public func FfiConverterTypeMesEstado_lower(_ value: MesEstado) -> RustBuffer {
     return FfiConverterTypeMesEstado.lower(value)
+}
+
+
+/**
+ * **La vista Mes del calendario** (Windows fd07781e, `mesa/calendario.rs`).
+ */
+public struct MesMac: Equatable, Hashable {
+    public var fecha: String?
+    public var fechas: [OpcionMac]
+    public var modo: String
+    public var anio: Int32
+    public var mes: UInt32
+    public var semanas: [SemanaDelMesMac]
+    /**
+     * Si las filas se pueden mover de dia (fecha que no es formula...).
+     */
+    public var movible: Bool
+    public var sinFecha: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fecha: String?, fechas: [OpcionMac], modo: String, anio: Int32, mes: UInt32, semanas: [SemanaDelMesMac], 
+        /**
+         * Si las filas se pueden mover de dia (fecha que no es formula...).
+         */movible: Bool, sinFecha: UInt32) {
+        self.fecha = fecha
+        self.fechas = fechas
+        self.modo = modo
+        self.anio = anio
+        self.mes = mes
+        self.semanas = semanas
+        self.movible = movible
+        self.sinFecha = sinFecha
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MesMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMesMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MesMac {
+        return
+            try MesMac(
+                fecha: FfiConverterOptionString.read(from: &buf), 
+                fechas: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                modo: FfiConverterString.read(from: &buf), 
+                anio: FfiConverterInt32.read(from: &buf), 
+                mes: FfiConverterUInt32.read(from: &buf), 
+                semanas: FfiConverterSequenceTypeSemanaDelMesMac.read(from: &buf), 
+                movible: FfiConverterBool.read(from: &buf), 
+                sinFecha: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MesMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.fecha, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.fechas, into: &buf)
+        FfiConverterString.write(value.modo, into: &buf)
+        FfiConverterInt32.write(value.anio, into: &buf)
+        FfiConverterUInt32.write(value.mes, into: &buf)
+        FfiConverterSequenceTypeSemanaDelMesMac.write(value.semanas, into: &buf)
+        FfiConverterBool.write(value.movible, into: &buf)
+        FfiConverterUInt32.write(value.sinFecha, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMesMac_lift(_ buf: RustBuffer) throws -> MesMac {
+    return try FfiConverterTypeMesMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMesMac_lower(_ value: MesMac) -> RustBuffer {
+    return FfiConverterTypeMesMac.lower(value)
 }
 
 
@@ -54519,6 +55833,76 @@ public func FfiConverterTypePdfDeLaWeb_lift(_ buf: RustBuffer) throws -> PdfDeLa
 #endif
 public func FfiConverterTypePdfDeLaWeb_lower(_ value: PdfDeLaWeb) -> RustBuffer {
     return FfiConverterTypePdfDeLaWeb.lower(value)
+}
+
+
+/**
+ * Lo que hizo **pegar filas**: `celdas` 0 si no habia tabla; con mas de
+ * `confirmar` celdas y sin `seguro`, no pega (Swift pregunta antes).
+ */
+public struct PegadoMac: Equatable, Hashable {
+    public var celdas: UInt32
+    public var hecho: Bool
+    public var creadas: UInt32
+    public var cambiadas: UInt32
+    public var confirmar: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(celdas: UInt32, hecho: Bool, creadas: UInt32, cambiadas: UInt32, confirmar: Bool) {
+        self.celdas = celdas
+        self.hecho = hecho
+        self.creadas = creadas
+        self.cambiadas = cambiadas
+        self.confirmar = confirmar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PegadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePegadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PegadoMac {
+        return
+            try PegadoMac(
+                celdas: FfiConverterUInt32.read(from: &buf), 
+                hecho: FfiConverterBool.read(from: &buf), 
+                creadas: FfiConverterUInt32.read(from: &buf), 
+                cambiadas: FfiConverterUInt32.read(from: &buf), 
+                confirmar: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PegadoMac, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.celdas, into: &buf)
+        FfiConverterBool.write(value.hecho, into: &buf)
+        FfiConverterUInt32.write(value.creadas, into: &buf)
+        FfiConverterUInt32.write(value.cambiadas, into: &buf)
+        FfiConverterBool.write(value.confirmar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePegadoMac_lift(_ buf: RustBuffer) throws -> PegadoMac {
+    return try FfiConverterTypePegadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePegadoMac_lower(_ value: PegadoMac) -> RustBuffer {
+    return FfiConverterTypePegadoMac.lower(value)
 }
 
 
@@ -59956,6 +61340,184 @@ public func FfiConverterTypeSemanaDeLaHoja_lower(_ value: SemanaDeLaHoja) -> Rus
 
 
 /**
+ * Una semana del Mes: sus dias y sus barras (tambien las de un dia).
+ */
+public struct SemanaDelMesMac: Equatable, Hashable {
+    public var dias: [DiaMac]
+    public var barras: [BarraSemanaMac]
+    /**
+     * Por columna (0..7), cuantas barras no caben en los carriles.
+     */
+    public var ocultas: [UInt32]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(dias: [DiaMac], barras: [BarraSemanaMac], 
+        /**
+         * Por columna (0..7), cuantas barras no caben en los carriles.
+         */ocultas: [UInt32]) {
+        self.dias = dias
+        self.barras = barras
+        self.ocultas = ocultas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SemanaDelMesMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSemanaDelMesMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SemanaDelMesMac {
+        return
+            try SemanaDelMesMac(
+                dias: FfiConverterSequenceTypeDiaMac.read(from: &buf), 
+                barras: FfiConverterSequenceTypeBarraSemanaMac.read(from: &buf), 
+                ocultas: FfiConverterSequenceUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SemanaDelMesMac, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeDiaMac.write(value.dias, into: &buf)
+        FfiConverterSequenceTypeBarraSemanaMac.write(value.barras, into: &buf)
+        FfiConverterSequenceUInt32.write(value.ocultas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSemanaDelMesMac_lift(_ buf: RustBuffer) throws -> SemanaDelMesMac {
+    return try FfiConverterTypeSemanaDelMesMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSemanaDelMesMac_lower(_ value: SemanaDelMesMac) -> RustBuffer {
+    return FfiConverterTypeSemanaDelMesMac.lower(value)
+}
+
+
+/**
+ * **La vista Semana del calendario** (Windows 8966a6d5, `mesa/semana.rs`).
+ */
+public struct SemanaMac: Equatable, Hashable {
+    /**
+     * La propiedad de fecha (nada: la vista no tiene ninguna valida).
+     */
+    public var fecha: String?
+    public var fechas: [OpcionMac]
+    /**
+     * «mes» o «semana» (la vista Mes sigue en la checklist).
+     */
+    public var modo: String
+    public var dias: [DiaMac]
+    public var barras: [BarraSemanaMac]
+    /**
+     * Las barras que no caben en los tres carriles («+n»).
+     */
+    public var ocultas: UInt32
+    public var bloques: [BloqueSemanaMac]
+    /**
+     * Donde se abre (Windows 75f9738c): el primer minuto con algo esa
+     * semana, o las 8:00.
+     */
+    public var primerMinuto: UInt32
+    public var sinFecha: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * La propiedad de fecha (nada: la vista no tiene ninguna valida).
+         */fecha: String?, fechas: [OpcionMac], 
+        /**
+         * «mes» o «semana» (la vista Mes sigue en la checklist).
+         */modo: String, dias: [DiaMac], barras: [BarraSemanaMac], 
+        /**
+         * Las barras que no caben en los tres carriles («+n»).
+         */ocultas: UInt32, bloques: [BloqueSemanaMac], 
+        /**
+         * Donde se abre (Windows 75f9738c): el primer minuto con algo esa
+         * semana, o las 8:00.
+         */primerMinuto: UInt32, sinFecha: UInt32) {
+        self.fecha = fecha
+        self.fechas = fechas
+        self.modo = modo
+        self.dias = dias
+        self.barras = barras
+        self.ocultas = ocultas
+        self.bloques = bloques
+        self.primerMinuto = primerMinuto
+        self.sinFecha = sinFecha
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SemanaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSemanaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SemanaMac {
+        return
+            try SemanaMac(
+                fecha: FfiConverterOptionString.read(from: &buf), 
+                fechas: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                modo: FfiConverterString.read(from: &buf), 
+                dias: FfiConverterSequenceTypeDiaMac.read(from: &buf), 
+                barras: FfiConverterSequenceTypeBarraSemanaMac.read(from: &buf), 
+                ocultas: FfiConverterUInt32.read(from: &buf), 
+                bloques: FfiConverterSequenceTypeBloqueSemanaMac.read(from: &buf), 
+                primerMinuto: FfiConverterUInt32.read(from: &buf), 
+                sinFecha: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SemanaMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.fecha, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.fechas, into: &buf)
+        FfiConverterString.write(value.modo, into: &buf)
+        FfiConverterSequenceTypeDiaMac.write(value.dias, into: &buf)
+        FfiConverterSequenceTypeBarraSemanaMac.write(value.barras, into: &buf)
+        FfiConverterUInt32.write(value.ocultas, into: &buf)
+        FfiConverterSequenceTypeBloqueSemanaMac.write(value.bloques, into: &buf)
+        FfiConverterUInt32.write(value.primerMinuto, into: &buf)
+        FfiConverterUInt32.write(value.sinFecha, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSemanaMac_lift(_ buf: RustBuffer) throws -> SemanaMac {
+    return try FfiConverterTypeSemanaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSemanaMac_lower(_ value: SemanaMac) -> RustBuffer {
+    return FfiConverterTypeSemanaMac.lower(value)
+}
+
+
+/**
  * Una senal de la barra y de la lista: un marcador (con su nota) o una
  * banderita del movil (sin ella).
  */
@@ -60467,6 +62029,134 @@ public func FfiConverterTypeSoloTextoDelPdf_lift(_ buf: RustBuffer) throws -> So
 #endif
 public func FfiConverterTypeSoloTextoDelPdf_lower(_ value: SoloTextoDelPdf) -> RustBuffer {
     return FfiConverterTypeSoloTextoDelPdf.lower(value)
+}
+
+
+/**
+ * Un subgrupo (carril) de la Lista; sin subagrupar hay uno con clave «».
+ */
+public struct SubgrupoListaMac: Equatable, Hashable {
+    public var clave: String
+    public var etiqueta: String
+    public var plegado: Bool
+    public var filas: [FilaListaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, etiqueta: String, plegado: Bool, filas: [FilaListaMac]) {
+        self.clave = clave
+        self.etiqueta = etiqueta
+        self.plegado = plegado
+        self.filas = filas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SubgrupoListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSubgrupoListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SubgrupoListaMac {
+        return
+            try SubgrupoListaMac(
+                clave: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf), 
+                plegado: FfiConverterBool.read(from: &buf), 
+                filas: FfiConverterSequenceTypeFilaListaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SubgrupoListaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterBool.write(value.plegado, into: &buf)
+        FfiConverterSequenceTypeFilaListaMac.write(value.filas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubgrupoListaMac_lift(_ buf: RustBuffer) throws -> SubgrupoListaMac {
+    return try FfiConverterTypeSubgrupoListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubgrupoListaMac_lower(_ value: SubgrupoListaMac) -> RustBuffer {
+    return FfiConverterTypeSubgrupoListaMac.lower(value)
+}
+
+
+/**
+ * **Lo que va a una tabla del chat** (Windows `FormatoDeExportar::Tabla`):
+ * el chat de la coleccion (si es de un chat), su nombre y las celdas con la
+ * cabecera. Swift lo pasa a `Nucleo::crear_tabla_con_filas`.
+ */
+public struct TablaDeColeccionMac: Equatable, Hashable {
+    public var chat: String?
+    public var nombre: String
+    public var filas: [[String]]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(chat: String?, nombre: String, filas: [[String]]) {
+        self.chat = chat
+        self.nombre = nombre
+        self.filas = filas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TablaDeColeccionMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTablaDeColeccionMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TablaDeColeccionMac {
+        return
+            try TablaDeColeccionMac(
+                chat: FfiConverterOptionString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                filas: FfiConverterSequenceSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TablaDeColeccionMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterSequenceSequenceString.write(value.filas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTablaDeColeccionMac_lift(_ buf: RustBuffer) throws -> TablaDeColeccionMac {
+    return try FfiConverterTypeTablaDeColeccionMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTablaDeColeccionMac_lower(_ value: TablaDeColeccionMac) -> RustBuffer {
+    return FfiConverterTypeTablaDeColeccionMac.lower(value)
 }
 
 
@@ -74262,6 +75952,30 @@ fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
+    typealias SwiftType = Int32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
     typealias SwiftType = UInt64?
 
@@ -75438,6 +77152,30 @@ fileprivate struct FfiConverterOptionTypeEstiloCeldaHoja: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeExportadoMac: FfiConverterRustBuffer {
+    typealias SwiftType = ExportadoMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeExportadoMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeExportadoMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeExtrasCroquis: FfiConverterRustBuffer {
     typealias SwiftType = ExtrasCroquis?
 
@@ -75694,6 +77432,30 @@ fileprivate struct FfiConverterOptionTypeGrabacionParaCompartir: FfiConverterRus
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeGrabacionParaCompartir.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeGraficoMac: FfiConverterRustBuffer {
+    typealias SwiftType = GraficoMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeGraficoMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeGraficoMac.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -76014,6 +77776,30 @@ fileprivate struct FfiConverterOptionTypeLienzoPlano: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = ListaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeListaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeListaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeListaParaCompartir: FfiConverterRustBuffer {
     typealias SwiftType = ListaParaCompartir?
 
@@ -76150,6 +77936,30 @@ fileprivate struct FfiConverterOptionTypeMensajeDelArchivo: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeMensajeDelArchivo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeMesMac: FfiConverterRustBuffer {
+    typealias SwiftType = MesMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMesMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMesMac.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -76614,6 +78424,30 @@ fileprivate struct FfiConverterOptionTypeResumenMini: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSemanaMac: FfiConverterRustBuffer {
+    typealias SwiftType = SemanaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSemanaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSemanaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSistemaPorPartes: FfiConverterRustBuffer {
     typealias SwiftType = SistemaPorPartes?
 
@@ -76654,6 +78488,30 @@ fileprivate struct FfiConverterOptionTypeSitioNube: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeSitioNube.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTablaDeColeccionMac: FfiConverterRustBuffer {
+    typealias SwiftType = TablaDeColeccionMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTablaDeColeccionMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTablaDeColeccionMac.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -77885,6 +79743,56 @@ fileprivate struct FfiConverterSequenceTypeBajadoDeLaPagina: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBarraMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BarraMac]
+
+    public static func write(_ value: [BarraMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBarraMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BarraMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BarraMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBarraMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeBarraSemanaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BarraSemanaMac]
+
+    public static func write(_ value: [BarraSemanaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBarraSemanaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BarraSemanaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BarraSemanaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBarraSemanaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBloqueHorario: FfiConverterRustBuffer {
     typealias SwiftType = [BloqueHorario]
 
@@ -77902,6 +79810,31 @@ fileprivate struct FfiConverterSequenceTypeBloqueHorario: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBloqueHorario.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeBloqueSemanaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BloqueSemanaMac]
+
+    public static func write(_ value: [BloqueSemanaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBloqueSemanaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BloqueSemanaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BloqueSemanaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBloqueSemanaMac.read(from: &buf))
         }
         return seq
     }
@@ -79260,6 +81193,31 @@ fileprivate struct FfiConverterSequenceTypeDiaEstado: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDiaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [DiaMac]
+
+    public static func write(_ value: [DiaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDiaTimeline: FfiConverterRustBuffer {
     typealias SwiftType = [DiaTimeline]
 
@@ -79935,6 +81893,31 @@ fileprivate struct FfiConverterSequenceTypeFilaElegir: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFilaListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [FilaListaMac]
+
+    public static func write(_ value: [FilaListaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilaListaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilaListaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilaListaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilaListaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFilaMac: FfiConverterRustBuffer {
     typealias SwiftType = [FilaMac]
 
@@ -80277,6 +82260,31 @@ fileprivate struct FfiConverterSequenceTypeGrupoDeFiguras: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeGrupoDeFiguras.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGrupoListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [GrupoListaMac]
+
+    public static func write(_ value: [GrupoListaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGrupoListaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GrupoListaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GrupoListaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGrupoListaMac.read(from: &buf))
         }
         return seq
     }
@@ -82585,6 +84593,31 @@ fileprivate struct FfiConverterSequenceTypeSemanaDeLaHoja: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSemanaDelMesMac: FfiConverterRustBuffer {
+    typealias SwiftType = [SemanaDelMesMac]
+
+    public static func write(_ value: [SemanaDelMesMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSemanaDelMesMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SemanaDelMesMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SemanaDelMesMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSemanaDelMesMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSenalDeClase: FfiConverterRustBuffer {
     typealias SwiftType = [SenalDeClase]
 
@@ -82702,6 +84735,31 @@ fileprivate struct FfiConverterSequenceTypeSitioDelAbanico: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSitioDelAbanico.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSubgrupoListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [SubgrupoListaMac]
+
+    public static func write(_ value: [SubgrupoListaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSubgrupoListaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SubgrupoListaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SubgrupoListaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSubgrupoListaMac.read(from: &buf))
         }
         return seq
     }
@@ -91298,6 +93356,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_tabla() != 57188) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_tabla_con_filas() != 49402) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_es_hoja_de_calculo() != 30308) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -92648,6 +94709,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_avancedememoria_avance() != 12509) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_a_tabla() != 43547) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_agrupar() != 8901) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -92678,25 +94742,64 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_exportar() != 49191) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_grafico() != 12175) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guarda() != 26280) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_como_plantilla() != 16699) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_importar() != 22446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_lista() != 25895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_mes() != 52912) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_al_dia() != 61115) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila_el_dia() != 6523) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila_en() != 8248) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_pegar_filas() != 9741) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_propias() != 23507) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plegar_grupo() != 56700) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calculo() != 61326) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calendario() != 60409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_datos_grafico() != 7674) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_filtro() != 37970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_forma_grafico() != 15921) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_titulo() != 812) {
@@ -92706,6 +94809,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_vista() != 13530) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_semana() != 61559) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tabla() != 62273) {

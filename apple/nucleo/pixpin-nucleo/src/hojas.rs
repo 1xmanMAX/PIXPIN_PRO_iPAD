@@ -889,8 +889,29 @@ impl Nucleo {
     /// tabla vacia, como la crea Windows. Se abre despues con
     /// [`Nucleo::abrir_hoja_de_calculo`].
     pub fn crear_tabla(&self, chat: String, nombre: String) -> Result<MensajeChat, ErrorNucleo> {
-        validar_chat(&chat)?;
+        self.crear_tabla_con_filas(Some(chat), nombre, Vec::new(), false)
+    }
+
+    /// **Una tabla del chat con estas filas** (Windows `pedidos::nueva_tabla`,
+    /// la de «Exportar › A una tabla del chat» de la Mesa): la primera fila es
+    /// la cabecera en negrita si `cabecera`, los numeros entran como numeros y
+    /// cada columna toma el ancho de su texto. Sin `chat`, va a «Guardados».
+    pub fn crear_tabla_con_filas(
+        &self,
+        chat: Option<String>,
+        nombre: String,
+        filas: Vec<Vec<String>>,
+        cabecera: bool,
+    ) -> Result<MensajeChat, ErrorNucleo> {
         let raiz = self.ruta();
+        let chat = match chat {
+            Some(c) => c,
+            None => {
+                let aparato = self.identidad()?.yo.codigo();
+                almacen::asegurar_guardados(raiz, crate::chats::hora_unica(), &aparato)?.id
+            }
+        };
+        validar_chat(&chat)?;
         let indice = almacen::Indice::leer_si_esta(raiz)?;
         if indice.buscar(&chat).is_none() {
             return Err(ErrorNucleo::NoExiste { que: chat });
@@ -904,11 +925,7 @@ impl Nucleo {
             }
         };
         let cuando = crate::chats::hora_unica();
-        let t = Tabla {
-            nombre: nombre.clone(),
-            tocado: cuando,
-            ..Default::default()
-        };
+        let t = tabla_de_filas(&nombre, &filas, cabecera, cuando);
         let documento = t.escribir().map_err(|e| ErrorNucleo::Disco {
             detalle: e.to_string(),
         })?;
@@ -941,6 +958,39 @@ impl Nucleo {
     }
 }
 
+/// La tabla de unas filas de texto (Windows `pedidos::tabla_de_filas`).
+fn tabla_de_filas(nombre: &str, filas: &[Vec<String>], cabecera: bool, ahora: i64) -> Tabla {
+    let mut t = Tabla { nombre: nombre.to_string(), tocado: ahora, ..Default::default() };
+    for (f, fila) in filas.iter().enumerate().take(5000) {
+        for (c, texto) in fila.iter().enumerate().take(200) {
+            let r = Ref { columna: c as u32, fila: f as u32 };
+            let texto = texto.trim();
+            let valor = if f == 0 && cabecera {
+                texto.to_string()
+            } else {
+                pindesk_ia::tabla_escaneada::como_numero(texto).unwrap_or_else(|| texto.to_string())
+            };
+            t.poner(r, &valor);
+            if f == 0 && cabecera && !texto.is_empty() {
+                t.estilos.insert(tabla::ref_a(r), EstiloDeCelda { n: true, ..Default::default() });
+            }
+        }
+    }
+    // Cada columna, del ancho de su texto mas largo.
+    let columnas = filas.iter().map(Vec::len).max().unwrap_or(0).min(200);
+    for c in 0..columnas {
+        let letras = filas.iter().filter_map(|f| f.get(c)).map(|s| s.trim().chars().count()).max().unwrap_or(0);
+        let ancho = (letras as u32 * 8 + 16).clamp(64, 320);
+        if ancho > 88 {
+            t.anchos.insert(
+                tabla::ref_a(Ref { columna: c as u32, fila: 0 }).trim_end_matches(|c: char| c.is_ascii_digit()).to_string(),
+                ancho,
+            );
+        }
+    }
+    t
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -951,6 +1001,18 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&d);
         let nu = Nucleo::abrir(d.display().to_string(), "Mac".into()).unwrap();
         (d, nu)
+    }
+
+    #[test]
+    fn una_tabla_con_filas_lleva_su_cabecera_y_sus_numeros() {
+        let (d, n) = nucleo("filas");
+        let filas = vec![vec!["Nombre".to_string(), "Importe".into()], vec!["Cal".into(), "1 250.00".into()]];
+        let m = n.crear_tabla_con_filas(None, "Obra".into(), filas, true).unwrap();
+        assert_eq!(m.clase, "MINIAPP");
+        let guardados = almacen::asegurar_guardados(&d, 0, "x").unwrap().id;
+        let h = n.abrir_hoja_de_calculo(guardados, m.id.clone()).unwrap();
+        assert_eq!(h.nombre(), "Obra");
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

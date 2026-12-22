@@ -11,6 +11,7 @@
 import PixPinCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class ModeloMesa: ObservableObject {
@@ -21,8 +22,12 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var elegida: String?
     @Published private(set) var tabla: TablaMac?
 
-    init(mesa: MesaMac) {
+    /// Para «A una tabla del chat».
+    private let nucleo: Nucleo?
+
+    init(mesa: MesaMac, nucleo: Nucleo? = nil) {
         self.mesa = mesa
+        self.nucleo = nucleo
         colecciones = Self.ordenadas(mesa.colecciones())
         propias = mesa.plantillasPropias()
     }
@@ -93,14 +98,125 @@ final class ModeloMesa: ObservableObject {
         guard let id = elegida else { return }
         let nombre = mesa.guardarComoPlantilla(id: id, conFilas: conFilas)
         UINotificationFeedbackGenerator().notificationOccurred(nombre == nil ? .error : .success)
-        let texto = nombre.map { Lengua.t("col-plc-guardada", ["d1": $0]) } ?? Lengua.t("col-exp-error")
-        aviso = texto
         propias = mesa.plantillasPropias()
+        avisar(nombre.map { Lengua.t("col-plc-guardada", ["d1": $0]) } ?? Lengua.t("col-exp-error"))
+    }
+
+    /// El aviso de abajo, unos segundos.
+    private func avisar(_ texto: String) {
+        aviso = texto
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             if self?.aviso == texto { self?.aviso = nil }
         }
     }
+
+    /// **Pegar filas** (Windows eee90671, Mac 0f1d9257): lo copiado de Excel,
+    /// una web o Markdown entra como filas nuevas, y se deshace de un toque.
+    /// Con muchas celdas pregunta antes.
+    func pegarFilas(seguro: Bool = false) {
+        guard let id = elegida else { return }
+        let pb = UIPasteboard.general
+        let html = pb.data(forPasteboardType: UTType.html.identifier).flatMap { String(data: $0, encoding: .utf8) }
+        let p = mesa.pegarFilas(id: id, texto: pb.string, html: html, decimal: Locale.current.decimalSeparator ?? ".",
+                                seguro: seguro)
+        if p.confirmar {
+            CuadrosIPad.confirmar(Lengua.t("col-pegar-confirmar", ["d1": Int(p.celdas)]),
+                                  si: Lengua.t("col-pegar-seguir")) { [weak self] si in
+                if si { self?.pegarFilas(seguro: true) }
+            }
+        } else if p.hecho {
+            releer()
+            avisar(Lengua.t("col-pegar-hecho", ["d1": Int(p.creadas), "d2": Int(p.cambiadas)]))
+        } else {
+            avisar(Lengua.t("col-pegar-vacio"))
+        }
+    }
+
+    /// **Exportar** la vista o la coleccion entera (Mac 3c7a6af5): el fichero
+    /// va a la hoja de compartir (Archivos, Correo, otra app).
+    func exportar(_ formato: String, entera: Bool) {
+        guard let id = elegida else { return }
+        guard let x = mesa.exportar(id: id, formato: formato, entera: entera, decimal: Locale.current.decimalSeparator ?? ".")
+        else { return avisar(Lengua.t("col-exp-error")) }
+        let nombre = x.nombre.isEmpty ? Lengua.t("col-sin-nombre") + "." + x.extension : x.nombre
+        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("mesa-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            let url = carpeta.appendingPathComponent(nombre.replacingOccurrences(of: "/", with: "-"))
+            try Data(x.bytes).write(to: url)
+            ExportarPlanoIPad.compartir([url], carpeta: carpeta, desde: nil)
+        } catch {
+            avisar(Lengua.t("col-exp-error"))
+        }
+    }
+
+    /// **Exportar › A una tabla del chat** (Mac 9de23062): una tabla nueva
+    /// con las celdas, en el chat de la coleccion o en «Guardados».
+    func aTablaDelChat(entera: Bool) {
+        guard let id = elegida, let nucleo, let tb = mesa.aTabla(id: id, entera: entera) else {
+            return avisar(Lengua.t("col-exp-error"))
+        }
+        let nombre = tb.nombre.isEmpty ? Lengua.t("col-sin-nombre") : tb.nombre
+        let hecha = (try? nucleo.crearTablaConFilas(chat: tb.chat, nombre: nombre, filas: tb.filas, cabecera: true)) != nil
+        avisar(Lengua.t(hecha ? "col-exp-tabla-hecha" : "col-exp-error"))
+    }
+
+    /// Eligiendo el archivo que se importa, y si va a la abierta o a una
+    /// coleccion nueva.
+    @Published var importando = false
+    private var aLaAbierta = false
+
+    func elegirQueImportar(aLaAbierta: Bool) {
+        self.aLaAbierta = aLaAbierta
+        importando = true
+    }
+
+    /// **Importar** un CSV, Excel, Markdown o JSON (Windows eee90671, Mac
+    /// 9539bbf2): a la coleccion abierta, en un paso de deshacer, o a una
+    /// nueva con el nombre del archivo.
+    func importar(_ url: URL) {
+        let dentro = url.startAccessingSecurityScopedResource()
+        defer { if dentro { url.stopAccessingSecurityScopedResource() } }
+        guard let datos = try? Data(contentsOf: url) else {
+            CuadrosIPad.avisar(Lengua.t("col-imp-no-se-lee"))
+            return
+        }
+        let r = mesa.importar(bytes: datos, archivo: url.lastPathComponent, destino: aLaAbierta ? elegida : nil,
+                              locale: Lengua.catalogo.etiqueta())
+        guard r.ok else {
+            CuadrosIPad.avisar(Lengua.t(r.error ?? "col-imp-no-se-lee"))
+            return
+        }
+        releer()
+        if let b = r.base, b != elegida {
+            buscarColeccion = ""
+            elegir(b)
+        }
+        var partes = [Lengua.t("col-imp-hecho", ["d1": Lengua.t("col-n-filas", ["d1": Int(r.creadas)])])]
+        if r.actualizadas > 0 { partes.append(Lengua.t("col-imp-actualizadas", ["d1": Int(r.actualizadas)])) }
+        if r.sinConvertir > 0 { partes.append(Lengua.t("col-imp-sin-convertir", ["d1": Int(r.sinConvertir)])) }
+        avisar(partes.joined(separator: " · "))
+    }
+
+    #if targetEnvironment(simulator)
+    /// `-PixPinModo lista|mes|semana|grafico` al arrancar: las fotos de
+    /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
+    func ponerModoDeCapturas() {
+        guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
+              ["lista", "mes", "semana", "grafico"].contains(modo), tabla == nil else { return }
+        let calendario = modo == "mes" || modo == "semana"
+        crearDeSerie(calendario ? "actas" : "incidencias")
+        let tipo = calendario ? "calendario" : modo
+        vistaNueva(Lengua.t("col-vista-\(tipo)"), tipo: tipo)
+        if calendario { ponerCalendario(modo: modo) }
+        if modo == "lista", let p = tabla?.propiedades.first(where: { $0.agrupable && !$0.opciones.isEmpty }) {
+            agrupar(p.id)
+        }
+    }
+    #endif
+
+    static let importables = ["csv", "tsv", "txt", "xlsx", "md", "json"].compactMap { UTType(filenameExtension: $0) }
 
     /// Lo llegado al sincronizar.
     func releer() {
@@ -114,7 +230,7 @@ final class ModeloMesa: ObservableObject {
     }
 
     /// Un cambio en la coleccion abierta: la tabla y el recuento de la lista.
-    private func cambiar(_ hacer: (String) -> Bool) {
+    func cambiar(_ hacer: (String) -> Bool) {
         guard let id = elegida else { return }
         if !hacer(id) { UINotificationFeedbackGenerator().notificationOccurred(.error) }
         releer()
@@ -143,7 +259,7 @@ struct VistaMesaIPad: View {
 
     init(almacen: Almacen) {
         let nucleo = almacen.nucleo
-        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa(locale: Lengua.catalogo.etiqueta())))
+        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa(locale: Lengua.catalogo.etiqueta()), nucleo: nucleo))
     }
 
     /// Desde este ancho, la lista y la coleccion a la vez.
@@ -180,6 +296,12 @@ struct VistaMesaIPad: View {
         }
         .ventanaConCabecera()
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in m.releer() }
+        #if targetEnvironment(simulator)
+        .onAppear { m.ponerModoDeCapturas() }
+        #endif
+        .fileImporter(isPresented: $m.importando, allowedContentTypes: ModeloMesa.importables) { r in
+            if case let .success(url) = r { m.importar(url) }
+        }
     }
 }
 
@@ -231,6 +353,9 @@ private struct ListaDeMesa: View {
     private var menuNueva: some View {
         Menu {
             Button { m.crearColeccion() } label: { Label(Lengua.t("col-plc-en-blanco"), systemImage: "plus") }
+            Button { m.elegirQueImportar(aLaAbierta: false) } label: {
+                Label(Lengua.t("col-imp-titulo") + "…", systemImage: "square.and.arrow.down")
+            }
             if !m.propias.isEmpty {
                 Section(Lengua.t("col-plc-mias")) {
                     ForEach(m.propias, id: \.id) { p in
@@ -320,9 +445,22 @@ private struct VistaColeccionIPad: View {
                 menuVer
             }
             pestanas
-            filas
-            if !t.soloLectura { cajaNueva }
-            calculos
+            let tipo = t.vistas.first { $0.id == t.vistaPuesta }?.tipo
+            if tipo == "grafico", let id = m.elegida {
+                // La vista Grafico (Windows 12be1010, Mac 8932462c).
+                VistaGraficoIPad(id: id, t: t, m: m)
+            } else if tipo == "calendario" {
+                VistaCalendarioIPad(t: t, m: m, corregir: corregir)
+            } else if tipo == "lista", let l = m.lista {
+                VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
+                // Agrupada, cada grupo lleva su «+».
+                if !t.soloLectura, !l.agrupada { cajaNueva }
+                calculos
+            } else {
+                filas
+                if !t.soloLectura { cajaNueva }
+                calculos
+            }
         }
         .background(Paleta.v2.fondo)
         .overlay(alignment: .bottom) {
@@ -358,42 +496,64 @@ private struct VistaColeccionIPad: View {
     /// **«Ver»**: ordenar, agrupar, las propiedades, el filtro y rehacer.
     private var menuVer: some View {
         Menu {
-            Menu {
-                marcado(Lengua.t("col-sin-orden"), t.ordenPor == nil) { m.ordenar(nil, asc: true) }
-                ForEach(t.propiedades, id: \.id) { p in
-                    marcado(Lengua.t("col-orden-asc", ["d1": p.nombre]), t.ordenPor == p.id && t.ordenAsc) {
-                        m.ordenar(p.id, asc: true)
-                    }
-                    marcado(Lengua.t("col-orden-desc", ["d1": p.nombre]), t.ordenPor == p.id && !t.ordenAsc) {
-                        m.ordenar(p.id, asc: false)
-                    }
-                }
-            } label: { Label(Lengua.t("col-ver-ordenar"), systemImage: "arrow.up.arrow.down") }
-            Menu {
-                marcado(Lengua.t("col-sin-agrupar"), t.agruparPor == nil) { m.agrupar(nil) }
-                ForEach(t.propiedades.filter(\.agrupable), id: \.id) { p in
-                    marcado(p.nombre, t.agruparPor == p.id) { m.agrupar(p.id) }
-                }
-            } label: { Label(Lengua.t("col-ver-agrupar"), systemImage: "rectangle.3.group") }
-            Menu {
-                ForEach(t.propiedades, id: \.id) { p in
-                    marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
-                }
-            } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
-            Button { filtrando = true } label: {
-                Label(t.filtro.condiciones.isEmpty ? Lengua.t("col-ver-filtro")
-                    : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
-                    systemImage: "line.3.horizontal.decrease.circle")
-            }
-            Divider()
-            Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
-                .disabled(!t.puedeRehacer)
-            if m.mesa.guarda() {
-                Divider()
+            // Las del sistema (tareas, fotos…) solo se leen: exportarlas si.
+            if !t.soloLectura {
                 Menu {
-                    Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
-                    Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }
-                } label: { Label(Lengua.t("col-plc-guardar-como"), systemImage: "square.and.arrow.down") }
+                    marcado(Lengua.t("col-sin-orden"), t.ordenPor == nil) { m.ordenar(nil, asc: true) }
+                    ForEach(t.propiedades, id: \.id) { p in
+                        marcado(Lengua.t("col-orden-asc", ["d1": p.nombre]), t.ordenPor == p.id && t.ordenAsc) {
+                            m.ordenar(p.id, asc: true)
+                        }
+                        marcado(Lengua.t("col-orden-desc", ["d1": p.nombre]), t.ordenPor == p.id && !t.ordenAsc) {
+                            m.ordenar(p.id, asc: false)
+                        }
+                    }
+                } label: { Label(Lengua.t("col-ver-ordenar"), systemImage: "arrow.up.arrow.down") }
+                Menu {
+                    marcado(Lengua.t("col-sin-agrupar"), t.agruparPor == nil) { m.agrupar(nil) }
+                    ForEach(t.propiedades.filter(\.agrupable), id: \.id) { p in
+                        marcado(p.nombre, t.agruparPor == p.id) { m.agrupar(p.id) }
+                    }
+                } label: { Label(Lengua.t("col-ver-agrupar"), systemImage: "rectangle.3.group") }
+                Menu {
+                    ForEach(t.propiedades, id: \.id) { p in
+                        marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
+                    }
+                } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
+                Button { filtrando = true } label: {
+                    Label(t.filtro.condiciones.isEmpty ? Lengua.t("col-ver-filtro")
+                        : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
+                        systemImage: "line.3.horizontal.decrease.circle")
+                }
+                Divider()
+                Button { m.elegirQueImportar(aLaAbierta: true) } label: {
+                    Label(Lengua.t("col-imp-titulo") + "…", systemImage: "square.and.arrow.down")
+                }
+                Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
+            }
+            Menu {
+                ForEach([false, true], id: \.self) { entera in
+                    let filas = Int(entera ? t.total : UInt32(t.filas.count))
+                    Section(Lengua.t(entera ? "col-exp-entera" : "col-exp-vista", ["d1": Lengua.t("col-n-filas", ["d1": filas])])) {
+                        Button("CSV — " + Lengua.t("col-exp-csv-det")) { m.exportar("csv", entera: entera) }
+                        Button("Excel — " + Lengua.t("col-exp-xlsx-det")) { m.exportar("xlsx", entera: entera) }
+                        Button("Markdown — " + Lengua.t("col-exp-md-det")) { m.exportar("md", entera: entera) }
+                        Button(Lengua.t("col-exp-json") + " — " + Lengua.t("col-exp-json-det")) { m.exportar("json", entera: entera) }
+                        Button(Lengua.t("col-exp-tabla") + " — " + Lengua.t("col-exp-tabla-det")) { m.aTablaDelChat(entera: entera) }
+                    }
+                }
+            } label: { Label(Lengua.t("col-exp-titulo"), systemImage: "square.and.arrow.up") }
+            if !t.soloLectura {
+                Divider()
+                Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
+                    .disabled(!t.puedeRehacer)
+                if m.mesa.guarda() {
+                    Divider()
+                    Menu {
+                        Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
+                        Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }
+                    } label: { Label(Lengua.t("col-plc-guardar-como"), systemImage: "square.on.square") }
+                }
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
@@ -403,7 +563,6 @@ private struct VistaColeccionIPad: View {
                 .contentShape(Circle())
         }
         .cristal(Circle(), interactivo: true)
-        .disabled(t.soloLectura)
         .accessibilityLabel(Lengua.t("col-ver"))
     }
 
@@ -519,6 +678,10 @@ private struct VistaColeccionIPad: View {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
             }
         }
+    }
+
+    private func corregir(_ fila: String) {
+        if let f = t.filas.first(where: { $0.id == fila }) { corregir(f) }
     }
 
     private func corregir(_ f: FilaMac) {

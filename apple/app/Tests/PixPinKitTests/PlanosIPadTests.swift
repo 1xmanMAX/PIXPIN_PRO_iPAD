@@ -207,29 +207,40 @@ final class PlanosMetalIPadTests: XCTestCase {
         let datos = try PlanoEnTarjeta.cargar(ruta: ruta.path, nucleo: nucleo, motor: m)
         XCTAssertEqual(datos.grupos.count, 2)
 
-        let lado = 128
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: lado, height: lado, mipmapped: false)
-        d.usage = [.renderTarget, .shaderRead]
-        d.storageMode = .shared
-        let tex = try XCTUnwrap(m.dispositivo.makeTexture(descriptor: d))
-        let pasada = MTLRenderPassDescriptor()
-        pasada.colorAttachments[0].texture = tex
-        pasada.colorAttachments[0].loadAction = .clear
-        pasada.colorAttachments[0].storeAction = .store
-        pasada.colorAttachments[0].clearColor = MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)
-        let cb = try XCTUnwrap(m.cola.makeCommandBuffer())
-        let enc = try XCTUnwrap(cb.makeRenderCommandEncoder(descriptor: pasada))
-        let camara = CamaraPlano.encuadrar(datos.resumen.cajaUtil, ancho: Double(lado), alto: Double(lado))
-        try PintorPlano(motor: m, color: .bgra8Unorm, muestras: 1)
-            .pintar(datos, visibles: Set(datos.plano.gruposVisibles()), camara: camara,
-                    ancho: Double(lado), alto: Double(lado), oscuro: false, en: enc)
-        enc.endEncoding()
-        cb.commit()
-        cb.waitUntilCompleted()
-        XCTAssertNil(cb.error)
-        var pixeles = [UInt8](repeating: 0, count: lado * lado * 4)
-        tex.getBytes(&pixeles, bytesPerRow: lado * 4, from: MTLRegionMake2D(0, 0, lado, lado), mipmapLevel: 0)
-        let pintados = stride(from: 0, to: pixeles.count, by: 4).filter { pixeles[$0] < 200 || pixeles[$0 + 1] < 200 }.count
-        XCTAssertGreaterThan(pintados, 20)
+        func pintados(grosor: Double) throws -> Int {
+            let lado = 128
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: lado, height: lado, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .shared
+            let tex = try XCTUnwrap(m.dispositivo.makeTexture(descriptor: d))
+            let pasada = MTLRenderPassDescriptor()
+            pasada.colorAttachments[0].texture = tex
+            pasada.colorAttachments[0].loadAction = .clear
+            pasada.colorAttachments[0].storeAction = .store
+            pasada.colorAttachments[0].clearColor = MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)
+            let cb = try XCTUnwrap(m.cola.makeCommandBuffer())
+            let enc = try XCTUnwrap(cb.makeRenderCommandEncoder(descriptor: pasada))
+            let camara = CamaraPlano.encuadrar(datos.resumen.cajaUtil, ancho: Double(lado), alto: Double(lado))
+            try PintorPlano(motor: m, color: .bgra8Unorm, muestras: 1)
+                .pintar(datos, visibles: Set(datos.plano.gruposVisibles()), camara: camara,
+                        ancho: Double(lado), alto: Double(lado), oscuro: false, grosor: grosor, en: enc)
+            enc.endEncoding()
+            cb.commit()
+            cb.waitUntilCompleted()
+            XCTAssertNil(cb.error)
+            var pixeles = [UInt8](repeating: 0, count: lado * lado * 4)
+            tex.getBytes(&pixeles, bytesPerRow: lado * 4, from: MTLRegionMake2D(0, 0, lado, lado), mipmapLevel: 0)
+            return stride(from: 0, to: pixeles.count, by: 4).filter { pixeles[$0] < 200 || pixeles[$0 + 1] < 200 }.count
+        }
+        let finas = try pintados(grosor: 1)
+        XCTAssertGreaterThan(finas, 20)
+        // En una pantalla de tres pixeles por punto, las lineas engordan.
+        XCTAssertGreaterThan(try pintados(grosor: 3), finas * 3 / 2)
+    }
+
+    func testElGrosorVaConLaPantalla() {
+        XCTAssertEqual(PintorPlano.grosor(escala: 1), 1)
+        XCTAssertEqual(PintorPlano.grosor(escala: 2), 1.5)
+        XCTAssertEqual(PintorPlano.grosor(escala: 3), 2.25)
     }
 }

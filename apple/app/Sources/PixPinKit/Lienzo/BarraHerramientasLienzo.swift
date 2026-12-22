@@ -174,17 +174,16 @@ struct BarraHerramientasLienzo: View {
         modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta)
     }
 
-    /// **En el iPhone, como la barra de abajo de Android** (`DrawToolbar`
-    /// con grupos y `CajaDeDeshacer`): pegada abajo, deshacer y rehacer en
-    /// su caja al canto y al lado todas las herramientas, un boton por
-    /// grupo, en una fila que se desliza (nada escondido en «⋯»); al final
-    /// la paleta del estilo (si hay estilo que cambiar: abre su hoja) y, si
-    /// la barra la lleva, la ✕ en su caja. Los grupos se despliegan encima
+    /// **En el iPhone, abajo**: las herramientas, un boton por grupo, en una
+    /// fila de todo el ancho que se desliza, con la paleta del estilo al
+    /// final (abre su hoja); deshacer y rehacer, encima en su capsula, al
+    /// alcance del pulgar. Solo la captura lleva ✕: en lo demas se sale con
+    /// el mismo boton con que se entro. Los grupos se despliegan encima
     /// (`MenuGrupoLienzo`).
     private func compacta(_ botones: [BotonBarraLienzo], tema: TemaBarraLienzo) -> some View {
         let fila = botones.filter { $0 != .deshacer && $0 != .rehacer && $0 != .salir }
         let conDeshacer = botones.contains(.deshacer) || botones.contains(.rehacer)
-        return HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             if conDeshacer {
                 HStack(spacing: MedidasBarraLienzo.hueco) {
                     if botones.contains(.deshacer) { boton(.deshacer, tema: tema) }
@@ -194,6 +193,7 @@ struct BarraHerramientasLienzo: View {
                 .modifier(IslaLienzo(tema: tema))
                 .fixedSize()
             }
+            HStack(spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: MedidasBarraLienzo.hueco) {
                     ForEach(fila, id: \.self) { b in boton(b, tema: tema) }
@@ -219,6 +219,7 @@ struct BarraHerramientasLienzo: View {
                     .padding(MedidasBarraLienzo.relleno)
                     .modifier(IslaLienzo(tema: tema))
                     .fixedSize()
+            }
             }
         }
     }
@@ -316,6 +317,7 @@ struct BotonIslaLienzo: View {
     let accion: () -> Void
 
     @State private var encima = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         let color = elegido ? tema.activoIcono : tema.icono
@@ -325,7 +327,8 @@ struct BotonIslaLienzo: View {
                     .fill(elegido ? tema.activoFondo : (encima && !apagado ? tema.hover : Color.clear))
                 IconoLienzoVista(icono: icono, lado: MedidasBarraLienzo.icono, color: color)
                     .opacity(apagado ? 0.35 : 1)
-                if let tecla {
+                // La letra del teclado: en el iPhone sobra.
+                if let tecla, clase != .compact {
                     Text(String(tecla).uppercased())
                         .font(.system(size: 10))
                         .foregroundStyle(elegido ? tema.activoIcono : tema.tecla)

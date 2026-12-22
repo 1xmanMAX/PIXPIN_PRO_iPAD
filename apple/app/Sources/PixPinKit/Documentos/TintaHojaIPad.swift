@@ -902,7 +902,6 @@ struct RielHojaIPad: View {
                     }
                 }))
             if modelo.anotando, clase != .compact { herramientas }
-            if c.conMarcadores, !modelo.marcas.isEmpty { marcadores }
         }
         .fixedSize()
         .background {
@@ -950,34 +949,6 @@ struct RielHojaIPad: View {
         }
         .modifier(FondoRielHoja())
     }
-
-    private var marcadores: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 2) {
-                ForEach(modelo.marcas, id: \.id) { m in
-                    Button { c.ir(a: m) } label: {
-                        VStack(spacing: 0) {
-                            Text(m.emoji).font(.system(size: 18))
-                            Text(c.rotulo(de: m))
-                                .font(.system(size: 9).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(width: 36, height: 38)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Ir") { c.ir(a: m) }
-                        Button("Quitar este marcador", role: .destructive) { c.quitarMarca(m) }
-                        Button("Quitar todos", role: .destructive) { c.quitarMarcas() }
-                    }
-                }
-            }
-            .padding(3)
-        }
-        .frame(maxHeight: 260)
-        .modifier(FondoRielHoja())
-    }
 }
 
 private struct FondoRielHoja<Forma: Shape>: ViewModifier {
@@ -1006,7 +977,7 @@ struct BarraTintaAbajoHoja: View {
             BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
                             elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
                             deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
-                            alternarDedo: { c.alternarDedo() }, listo: { c.alternarAnotar() })
+                            alternarDedo: { c.alternarDedo() })
         }
     }
 }
@@ -1019,7 +990,16 @@ struct TiraDeMarcaDeHoja: View {
 
     var body: some View {
         if modelo.poniendoMarca {
-            TiraEmojisMarca { e in tinta.ponerMarca(e) } cerrar: { modelo.poniendoMarca = false }
+            PanelDeMarcadores(
+                filas: modelo.marcas.map { m in
+                    FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: tinta.rotulo(de: m))
+                },
+                ir: { i in if modelo.marcas.indices.contains(i) { tinta.ir(a: modelo.marcas[i]) } },
+                quitar: { i in
+                    if modelo.marcas.indices.contains(i) { tinta.quitarMarca(modelo.marcas[i]) }
+                    return nil
+                },
+                poner: { tinta.ponerMarca($0) })
         }
     }
 }

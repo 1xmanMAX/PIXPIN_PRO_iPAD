@@ -547,7 +547,7 @@ public final class HacerPedidos {
     }
 
     /// La moneda del aparato para las listas y hojas nuevas.
-    private static var moneda: String { Locale.current.currency?.identifier ?? "EUR" }
+    static var moneda: String { Locale.current.currency?.identifier ?? "EUR" }
 
     /// Una lista de tareas nueva (como «Lista de tareas» del clip).
     private func listaNueva(_ p: Pedido) async {

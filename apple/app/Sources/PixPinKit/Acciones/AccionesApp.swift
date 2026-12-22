@@ -20,12 +20,14 @@ public final class AccionesApp {
         case sinDatos(String)
         case sinApp
         case vacio
+        case cambio
 
         public var errorDescription: String? {
             switch self {
             case let .sinDatos(detalle): return "No se pudo abrir la carpeta de datos de PinDesk: \(detalle)"
             case .sinApp: return "PinDesk aún se está abriendo; inténtalo otra vez en un momento."
             case .vacio: return "No hay nada que escribir."
+            case .cambio: return "La lista cambió mientras tanto; inténtalo otra vez."
             }
         }
     }
@@ -105,6 +107,113 @@ public final class AccionesApp {
             await almacen.cargarChats()
         }
         return m
+    }
+
+    // MARK: Tareas (Siri las hace sin abrir la app)
+
+    /// Una tarea sin hacer, para elegirla o decirla.
+    public struct TareaSuelta: Equatable, Sendable, Identifiable {
+        /// `chat/lista/numero/crudo`: el crudo dice si sigue siendo esa.
+        public var id: String
+        public var texto: String
+        public var lista: String
+        /// Cuando avisa, si tiene hora.
+        public var cuando: Date?
+        var chat: String
+        var mensaje: String
+        var indice: UInt32
+        var crudo: String
+    }
+
+    /// Apunta una tarea: sin proyecto, en el Inbox; con proyecto, en su
+    /// ultima lista (o en una nueva «Tareas»). Lo dicho se entiende como al
+    /// escribirlo («llamar a Ana mañana a las 5»); `cuando` manda sobre eso.
+    /// Devuelve donde quedo.
+    public func apuntarTarea(_ texto: String, cuando: Date? = nil, en proyecto: Proyecto? = nil) async throws -> String {
+        let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { throw Fallo.vacio }
+        let nucleo = try self.nucleo()
+        let desfase = desfaseLocalMs()
+        let local = cuando.map(milisegundosLocales)
+        let moneda = HacerPedidos.moneda
+        let (chat, titulo) = try await Task.detached(priority: .userInitiated) { () throws -> (String, String) in
+            let lista: (chat: String, mensaje: String, titulo: String)
+            let nueva: Tarea?
+            if let proyecto {
+                let suya = try nucleo.tareas(desfaseMs: desfase).filter { $0.chat == proyecto.id }.max { $0.cuando < $1.cuando }?.mensaje
+                let m = try suya ?? nucleo.crearMiniapp(chat: proyecto.id, miniapp: "tareas", titulo: "Tareas", moneda: moneda).id
+                let doc = try nucleo.documentoMiniapp(chat: proyecto.id, mensaje: m)
+                let entendida = tareaEntendida(texto: limpio, desfaseMs: desfase)
+                let otro = miniTareasAnadir(documento: doc, texto: entendida, desfaseMs: desfase)
+                guard try nucleo.guardarMiniapp(chat: proyecto.id, mensaje: m, anterior: doc, documento: otro) else {
+                    throw Fallo.cambio
+                }
+                lista = (proyecto.id, m, proyecto.nombre)
+                nueva = miniTareasLeer(documento: otro, desfaseMs: desfase).last
+            } else {
+                let l = try nucleo.apuntarTarea(texto: limpio, desfaseMs: desfase)
+                lista = (l.chat, l.mensaje, l.titulo)
+                nueva = l.tareas.max { $0.indice < $1.indice }
+            }
+            if let local, let t = nueva {
+                _ = try nucleo.ponerHoraTarea(chat: lista.chat, lista: lista.mensaje, indice: t.indice, crudo: t.crudo,
+                                              cuandoLocalMs: local)
+            }
+            return (lista.chat, lista.titulo)
+        }.value
+        tareasCambiadas(chat)
+        return titulo
+    }
+
+    /// Las tareas sin hacer: primero las que tienen hora, por orden; luego
+    /// las demas. Con `hoy`, solo las que tocan hoy (o se pasaron).
+    public func tareasPendientes(hoy: Bool = false) async throws -> [TareaSuelta] {
+        let nucleo = try self.nucleo()
+        let desfase = desfaseLocalMs()
+        let todas = try await Task.detached(priority: .userInitiated) { try nucleo.tareas(desfaseMs: desfase) }.value
+        let sueltas = todas.flatMap { l in
+            l.tareas.filter { !$0.hecha }.map { t in
+                TareaSuelta(id: "\(l.chat)/\(l.mensaje)/\(t.indice)/\(t.crudo)",
+                            texto: marcasDeTarea(texto: t.crudo, desfaseMs: desfase).titulo,
+                            lista: l.titulo.isEmpty ? l.nombreChat : l.titulo,
+                            cuando: t.recuerda.map(fechaDeLocales),
+                            chat: l.chat, mensaje: l.mensaje, indice: t.indice, crudo: t.crudo)
+            }
+        }
+        return Self.enOrden(sueltas, hoy: hoy)
+    }
+
+    nonisolated static func enOrden(_ tareas: [TareaSuelta], hoy: Bool, ahora: Date = Date()) -> [TareaSuelta] {
+        let conHora = tareas.filter { $0.cuando != nil }.sorted { $0.cuando! < $1.cuando! }
+        guard hoy else { return conHora + tareas.filter { $0.cuando == nil } }
+        let manana = Calendar.current.startOfDay(for: ahora).addingTimeInterval(86_400)
+        return conHora.filter { $0.cuando! < manana }
+    }
+
+    /// Da por hecha una tarea; si la lista cambio entre medias, lo dice.
+    public func completar(_ t: TareaSuelta) async throws {
+        let nucleo = try self.nucleo()
+        let hecho = try await Task.detached(priority: .userInitiated) {
+            try nucleo.marcarTarea(chat: t.chat, mensaje: t.mensaje, indice: t.indice, crudo: t.crudo, hecha: true)
+        }.value
+        guard hecho else { throw Fallo.cambio }
+        tareasCambiadas(t.chat)
+    }
+
+    private func tareasCambiadas(_ chat: String) {
+        NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+        NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: chat)
+    }
+
+    /// Un proyecto nuevo, con ese nombre.
+    public func crearProyecto(_ nombre: String) async throws -> Proyecto {
+        let limpio = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { throw Fallo.vacio }
+        let nucleo = try self.nucleo()
+        let f = try await Task.detached(priority: .userInitiated) { try nucleo.crearChat(nombre: limpio) }.value
+        await almacen?.cargarChats()
+        NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+        return Proyecto(id: f.id, nombre: f.nombre)
     }
 
     /// «Buscar en PixPin»: los primeros resultados, en una linea cada uno.

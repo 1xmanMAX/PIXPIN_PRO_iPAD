@@ -594,6 +594,612 @@ impl MesaMac {
         })
     }
 
+    /// **El grafico de la vista puesta** si es de tipo Grafico (Windows
+    /// `PintorDeGrafico`): las categorias con su valor, con las filas que
+    /// deja el filtro y la busqueda. `locale` da el formato de los numeros.
+    pub fn grafico(&self, id: String, locale: String) -> Option<GraficoMac> {
+        use pindesk_bases::interfaz::grafico as gr;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let vista = e.vista()?.clone();
+        let pindesk_bases::modelo::OpcionesVista::Grafico { .. } = &vista.opciones else {
+            return None;
+        };
+        let base = e.base()?.clone();
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let fmt = pindesk_store::textos_formato::formateador_para(idioma);
+        let cx = gr::Contexto { base: &base, filas: e.filas(), fmt: &fmt, hoy: hoy(), desfase_ms: 0 };
+        let datos = gr::agrupar(
+            &cx,
+            &vista.opciones,
+            &e.resultado().filas(),
+            vista.agrupar.as_ref(),
+            Some(e.resultado()),
+            &vista.calculos,
+        );
+        let forma = match gr::forma_de(&vista) {
+            gr::FormaDeGrafico::Barras => "barras",
+            gr::FormaDeGrafico::Columnas => "columnas",
+            gr::FormaDeGrafico::Anillo => "anillo",
+        };
+        let opcion = |p: &pindesk_bases::modelo::Propiedad| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() };
+        Some(GraficoMac {
+            forma: forma.into(),
+            eje: datos.eje.as_ref().map(|p| p.0.clone()),
+            funcion: datos.funcion.nombre().into(),
+            de: datos.de.as_ref().map(|p| p.0.clone()),
+            barras: datos
+                .categorias
+                .iter()
+                .map(|c| BarraMac {
+                    clave: c.clave.clone(),
+                    etiqueta: c.etiqueta.clone(),
+                    color: c.color.nombre().into(),
+                    valor: c.valor.as_ref().and_then(|v| v.to_string().parse().ok()),
+                    texto: c.valor.as_ref().map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+                    porcentaje: datos.porcentaje(c).map(|p| p.to_string()),
+                    filas: c.filas.len() as u32,
+                    otros: c.otros,
+                })
+                .collect(),
+            suma: datos.suma.as_ref().map(|v| v.to_string()),
+            ejes: base.vivas().into_iter().filter(|p| gr::es_agrupable(p)).map(opcion).collect(),
+            numericas: base.vivas().into_iter().filter(|p| gr::es_numerica(p)).map(opcion).collect(),
+            funciones: gr::FUNCIONES_DE_GRAFICO.iter().map(|f| f.nombre().to_string()).collect(),
+        })
+    }
+
+    /// La forma del grafico: «barras», «columnas» o «anillo».
+    pub fn poner_forma_grafico(&self, id: String, forma: String) -> bool {
+        use pindesk_bases::interfaz::grafico as gr;
+        let f = match forma.as_str() {
+            "columnas" => gr::FormaDeGrafico::Columnas,
+            "anillo" => gr::FormaDeGrafico::Anillo,
+            _ => gr::FormaDeGrafico::Barras,
+        };
+        self.con_vista(&id, |v| *v = gr::con_forma(v, f))
+    }
+
+    /// **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
+    /// menu del grafico de Windows: la vista queda agrupada por el eje para
+    /// que el motor de los grupos y sus calculos (`vista_con_motor`).
+    pub fn poner_datos_grafico(&self, id: String, eje: String, funcion: String, de: Option<String>) -> bool {
+        use pindesk_bases::interfaz::grafico as gr;
+        use pindesk_bases::modelo::OpcionesVista;
+        let Some(valor) = FuncionCalculo::de_nombre(&funcion) else { return false };
+        self.con_vista(&id, |v| {
+            let OpcionesVista::Grafico { forma, .. } = &v.opciones else { return };
+            let o = OpcionesVista::Grafico {
+                forma: *forma,
+                eje: RutaProp::de(IdProp::new(eje)),
+                valor,
+                de: de.map(IdProp::new),
+            };
+            *v = gr::vista_con_motor(v, o);
+        })
+    }
+
+    /// **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
+    /// Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
+    /// hay) entra como filas nuevas, en una sola operacion que se deshace de
+    /// un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
+    pub fn pegar_filas(&self, id: String, texto: Option<String>, html: Option<String>, decimal: String, seguro: bool) -> PegadoMac {
+        use pindesk_bases::conectores::exportadores::Alcance;
+        use pindesk_bases::conectores::pegar;
+        let celdas = pegar::celdas(texto.as_deref(), html.as_deref());
+        let n = celdas.iter().map(Vec::len).sum::<usize>();
+        let mut r = PegadoMac { celdas: n as u32, hecho: false, creadas: 0, cambiadas: 0, confirmar: false };
+        if celdas.is_empty() {
+            return r;
+        }
+        if n > pegar::CONFIRMAR && !seguro {
+            r.confirmar = true;
+            return r;
+        }
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return r };
+        let Some(base) = e.base().cloned() else { return r };
+        let columnas: Vec<IdProp> = e
+            .vista()
+            .map(|v| v.visibles.iter().map(|x| x.prop.clone()).collect())
+            .filter(|v: &Vec<IdProp>| !v.is_empty())
+            .unwrap_or_else(|| Alcance::columnas_de(&base));
+        let p = pegar::como_filas_nuevas(&base, &columnas, &celdas, decimal.chars().next().unwrap_or('.'));
+        let Some(op) = p.op else { return r };
+        r.hecho = e.aplicar(op).is_some();
+        r.creadas = p.creadas as u32;
+        r.cambiadas = p.cambiadas as u32;
+        r
+    }
+
+    /// **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
+    /// `locale` da el nombre del grupo «Sin valor».
+    pub fn lista(&self, id: String, locale: String) -> Option<ListaMac> {
+        use pindesk_bases::interfaz::grupos::Agrupado;
+        use pindesk_bases::interfaz::tabla::partir_codigo;
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let vacia = pindesk_store::Catalogo::nuevo(idioma).t("col-tb-sin-valor");
+        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, false, &|_| None, None);
+        let max = match &vista.opciones {
+            OpcionesVista::Lista { mostrar } => (*mostrar).clamp(0, 6) as usize,
+            _ => 3,
+        };
+        let fuera = |p: &pindesk_bases::modelo::Propiedad| {
+            p.tipo == TipoProp::Titulo
+                || m.prop_columna.as_ref().is_some_and(|c| c.id == p.id)
+                || m.prop_carril.as_ref().is_some_and(|c| c.id == p.id)
+        };
+        let props: Vec<_> = vista
+            .visibles
+            .iter()
+            .filter_map(|c| base.propiedad(&c.prop))
+            .filter(|p| p.borrada.is_none() && !fuera(p))
+            .take(max)
+            .cloned()
+            .collect();
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let filas = e.filas();
+        let fila = |f: &IdFila| {
+            let x = filas.fila(f)?;
+            let t = match titulo.as_ref().and_then(|t| x.valores.get(t)) {
+                Some(Valor::Texto(t)) => t.trim().to_string(),
+                _ => String::new(),
+            };
+            let (codigo, resto) = partir_codigo(&t);
+            Some(FilaListaMac {
+                id: f.0.clone(),
+                codigo,
+                titulo: resto,
+                valores: props
+                    .iter()
+                    .map(|p| x.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
+                    .collect(),
+            })
+        };
+        let con_carriles = m.con_carriles();
+        Some(ListaMac {
+            agrupada: m.prop_columna.is_some(),
+            subagrupada: con_carriles,
+            mostrar: props.iter().map(|p| p.nombre.clone()).collect(),
+            grupos: m
+                .columnas
+                .iter()
+                .map(|c| GrupoListaMac {
+                    clave: c.clave.clone(),
+                    etiqueta: c.etiqueta.clone(),
+                    color: c.opcion.as_ref().map(|o| o.color.nombre().to_string()),
+                    total: c.total() as u32,
+                    plegado: c.plegada,
+                    subgrupos: c
+                        .carriles
+                        .iter()
+                        .map(|l| SubgrupoListaMac {
+                            clave: l.clave.clone(),
+                            etiqueta: l.etiqueta.clone(),
+                            plegado: con_carriles && m.carriles_plegados.contains(&l.clave),
+                            filas: l.filas.iter().filter_map(fila).collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+    }
+
+    /// **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
+    /// vista de calendario puesta. `desfase_min`: la hora del Mac menos la
+    /// UTC; `locale` da el primer dia de la semana (lunes o domingo).
+    pub fn semana(&self, id: String, ordinal: Option<i64>, locale: String, desfase_min: i32) -> Option<SemanaMac> {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Calendario { fecha, modo } = &vista.opciones else { return None };
+        let zona = zona_de(desfase_min);
+        let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
+        let ancla = ordinal.map(Dia::de_ordinal).unwrap_or(hoy);
+        let primero = cal::primer_dia_de_semana(&locale);
+        let semana = cal::semana(&ancla, primero);
+        let valida = base.propiedad(fecha).filter(|p| cal::es_de_fecha(Some(p)) && p.borrada.is_none()).is_some();
+        let filas = cal::filas(&e.resultado().filas(), e.filas(), &base, fecha, &zona);
+        let titulo_de = |f: &IdFila| {
+            let t = base.titulo().map(|p| p.id.clone());
+            match t.as_ref().and_then(|t| e.filas().fila(f)?.valores.get(t).cloned()) {
+                Some(Valor::Texto(t)) => t.trim().to_string(),
+                _ => String::new(),
+            }
+        };
+        let (arriba, con_hora): (Vec<cal::Tramo>, Vec<cal::Tramo>) =
+            filas.tramos.iter().cloned().partition(|t| t.todo_el_dia() || t.desde.dias_hasta(&t.hasta) > 1);
+        let barras = cal::barras_de_semana(&semana, &arriba, true);
+        let mut bloques = Vec::new();
+        for (i, dia) in semana.iter().enumerate() {
+            for b in cal::bloques_del_dia(dia, &con_hora, 30) {
+                bloques.push(BloqueSemanaMac {
+                    fila: b.tramo.fila.0.clone(),
+                    titulo: titulo_de(&b.tramo.fila),
+                    dia: i as u32,
+                    minuto_desde: b.minuto_desde,
+                    minuto_hasta: b.minuto_hasta,
+                    columna: b.columna as u32,
+                    columnas: b.columnas as u32,
+                });
+            }
+        }
+        Some(SemanaMac {
+            fecha: valida.then(|| fecha.0.clone()),
+            fechas: base
+                .vivas()
+                .into_iter()
+                .filter(|p| cal::es_de_fecha(Some(p)))
+                .map(|p| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() })
+                .collect(),
+            modo: modo.nombre().into(),
+            dias: semana
+                .iter()
+                .map(|x| DiaMac {
+                    ordinal: x.ordinal(),
+                    numero: x.dia,
+                    mes: x.mes,
+                    anio: x.anio,
+                    dia_semana: x.dia_de_la_semana(),
+                    hoy: *x == hoy,
+                })
+                .collect(),
+            ocultas: barras.iter().filter(|b| b.carril >= 3).count() as u32,
+            barras: barras
+                .iter()
+                .filter(|b| b.carril < 3)
+                .map(|b| BarraSemanaMac {
+                    fila: b.tramo.fila.0.clone(),
+                    titulo: titulo_de(&b.tramo.fila),
+                    col0: b.col0 as u32,
+                    col1: b.col1 as u32,
+                    carril: b.carril as u32,
+                    sigue_antes: b.sigue_antes,
+                    sigue_despues: b.sigue_despues,
+                })
+                .collect(),
+            primer_minuto: bloques.iter().map(|b| b.minuto_desde).min().unwrap_or(8 * 60),
+            bloques,
+            sin_fecha: filas.sin_fecha.len() as u32,
+        })
+    }
+
+    /// **El Mes** `anio`-`mes` (nada: el de hoy) de la vista de calendario.
+    /// `carriles`: cuantas barras caben por dia; las demas cuentan en
+    /// `ocultas` («+n»).
+    pub fn mes(&self, id: String, anio: Option<i32>, mes: Option<u32>, locale: String, desfase_min: i32, carriles: u32) -> Option<MesMac> {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let zona = zona_de(desfase_min);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Calendario { fecha, modo } = &vista.opciones else { return None };
+        let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
+        let (anio, mes) = match (anio, mes) {
+            (Some(a), Some(m)) if (1..=12).contains(&m) => (a, m),
+            _ => (hoy.anio, hoy.mes),
+        };
+        let primero = cal::primer_dia_de_semana(&locale);
+        let prop = base.propiedad(fecha).filter(|p| cal::es_de_fecha(Some(p)) && p.borrada.is_none()).cloned();
+        let filas = cal::filas(&e.resultado().filas(), e.filas(), &base, fecha, &zona);
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let titulo_de = |f: &IdFila| match titulo.as_ref().and_then(|t| e.filas().fila(f)?.valores.get(t).cloned()) {
+            Some(Valor::Texto(t)) => t.trim().to_string(),
+            _ => String::new(),
+        };
+        let dia_mac = |x: &Dia| DiaMac {
+            ordinal: x.ordinal(),
+            numero: x.dia,
+            mes: x.mes,
+            anio: x.anio,
+            dia_semana: x.dia_de_la_semana(),
+            hoy: *x == hoy,
+        };
+        let semanas = cal::semanas_del_mes(anio, mes, primero)
+            .iter()
+            .map(|sem| {
+                let barras = cal::barras_de_semana(sem, &filas.tramos, true);
+                let mut ocultas = vec![0u32; 7];
+                for b in barras.iter().filter(|b| b.carril as u32 >= carriles) {
+                    for c in b.col0..=b.col1.min(6) {
+                        ocultas[c] += 1;
+                    }
+                }
+                SemanaDelMesMac {
+                    dias: sem.iter().map(dia_mac).collect(),
+                    barras: barras
+                        .iter()
+                        .filter(|b| (b.carril as u32) < carriles)
+                        .map(|b| BarraSemanaMac {
+                            fila: b.tramo.fila.0.clone(),
+                            titulo: titulo_de(&b.tramo.fila),
+                            col0: b.col0 as u32,
+                            col1: b.col1 as u32,
+                            carril: b.carril as u32,
+                            sigue_antes: b.sigue_antes,
+                            sigue_despues: b.sigue_despues,
+                        })
+                        .collect(),
+                    ocultas,
+                }
+            })
+            .collect();
+        Some(MesMac {
+            fecha: prop.as_ref().map(|p| p.id.0.clone()),
+            fechas: base
+                .vivas()
+                .into_iter()
+                .filter(|p| cal::es_de_fecha(Some(p)))
+                .map(|p| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() })
+                .collect(),
+            modo: modo.nombre().into(),
+            anio,
+            mes,
+            semanas,
+            movible: cal::se_puede_mover(prop.as_ref()) && !e.solo_lectura(),
+            sin_fecha: filas.sin_fecha.len() as u32,
+        })
+    }
+
+    /// **«Nueva fila el …»**: una fila con la fecha de ese dia (Windows
+    /// `valor_para_dia`; si la fecha es un rango, empieza y acaba ese dia).
+    pub fn nueva_fila_el_dia(&self, id: String, ordinal: i64, titulo: String) -> bool {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(base) = e.base().cloned() else { return false };
+        let Some(OpcionesVista::Calendario { fecha, .. }) = e.vista().map(|v| v.opciones.clone()) else { return false };
+        let Some(v) = base.propiedad(&fecha).and_then(|p| cal::valor_para_dia(p, &Dia::de_ordinal(ordinal))) else {
+            return false;
+        };
+        let mut valores = BTreeMap::from([(fecha, v)]);
+        if let Some(t) = base.titulo().map(|p| p.id.clone())
+            && !titulo.trim().is_empty()
+        {
+            valores.insert(t, Valor::texto(titulo.trim()));
+        }
+        e.crear_fila(valores).is_some()
+    }
+
+    /// **Mover una fila a otro dia** del calendario (soltarla en el Mes):
+    /// conserva la hora y lo que dura (`calendario::mover_a`).
+    pub fn mover_al_dia(&self, id: String, fila: String, ordinal: i64, desfase_min: i32) -> bool {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let zona = zona_de(desfase_min);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(base) = e.base().cloned() else { return false };
+        let Some(OpcionesVista::Calendario { fecha, .. }) = e.vista().map(|v| v.opciones.clone()) else { return false };
+        if !cal::se_puede_mover(base.propiedad(&fecha)) {
+            return false;
+        }
+        let f = IdFila::new(fila);
+        let Some(Valor::Fecha { inicio, fin }) = e.filas().fila(&f).and_then(|x| x.valores.get(&fecha).cloned()) else {
+            return false;
+        };
+        let v = cal::mover_a(&inicio, fin.as_ref(), &Dia::de_ordinal(ordinal), &zona);
+        e.poner_valor(&f, &fecha, Some(v))
+    }
+
+    /// El calendario: la propiedad de fecha y el modo («mes» o «semana»).
+    pub fn poner_calendario(&self, id: String, fecha: Option<String>, modo: Option<String>) -> bool {
+        use pindesk_bases::modelo::{ModoCal, OpcionesVista};
+        self.con_vista(&id, |v| {
+            if let OpcionesVista::Calendario { fecha: f, modo: m } = &mut v.opciones {
+                if let Some(x) = fecha {
+                    *f = IdProp::new(x);
+                }
+                if let Some(x) = modo.as_deref().and_then(ModoCal::de_nombre) {
+                    *m = x;
+                }
+            }
+        })
+    }
+
+    /// **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
+    pub fn plegar_grupo(&self, id: String, nivel: u8, clave: String) -> bool {
+        self.con_vista(&id, |v| {
+            let a = if nivel == 0 { v.agrupar.as_mut() } else { v.subagrupar.as_mut() };
+            if let Some(a) = a
+                && !a.plegados.remove(&clave)
+            {
+                a.plegados.insert(clave);
+            }
+        })
+    }
+
+    /// **«+ Nueva fila» en un grupo** de la Lista (o del tablero): rellena lo
+    /// que fija el grupo y el subgrupo (`interfaz::grupos::valores_de_sitio`).
+    pub fn nueva_fila_en(&self, id: String, grupo: String, subgrupo: String, titulo: String) -> bool {
+        use pindesk_bases::interfaz::grupos::{Agrupado, valores_de_sitio};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(vista)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        let m = Agrupado::de(&base, &vista, e.resultado(), "", false, &|_| None, None);
+        let mut valores = valores_de_sitio(&m, &grupo, &subgrupo);
+        if let Some(t) = base.titulo().map(|p| p.id.clone())
+            && !titulo.trim().is_empty()
+        {
+            valores.insert(t, Valor::texto(titulo.trim()));
+        }
+        e.crear_fila(valores).is_some()
+    }
+
+    /// **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
+    /// Markdown o la copia completa en JSON. Con `destino` (la coleccion
+    /// abierta, si se puede escribir) entra en ella en un solo paso de
+    /// deshacer; si no, es una coleccion nueva con el nombre del archivo
+    /// (el JSON completo se restaura tal cual). Las columnas van donde las
+    /// pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
+    pub fn importar(&self, bytes: Vec<u8>, archivo: String, destino: Option<String>, locale: String) -> ImportadoMac {
+        use pindesk_bases::conectores::importador::{ErrorDeImportacion, Importador, InformeDeImportacion, PlanDeImportacion, VistaPrevia};
+        use pindesk_bases::conectores::{lector_csv, restaurar};
+        let mal = |e: &str| ImportadoMac {
+            ok: false,
+            base: None,
+            creadas: 0,
+            actualizadas: 0,
+            sin_convertir: 0,
+            propiedades_nuevas: 0,
+            error: Some(e.into()),
+        };
+        let Ok(leida) = pindesk_proyecto::colecciones::leer(&bytes, &archivo, None, &lector_csv::Opciones::default(), 0) else {
+            return mal("col-imp-no-se-lee");
+        };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let destino = destino.map(IdBase::new).filter(|id| {
+            !id.es_del_sistema() && d.abrir(&id.0).is_some_and(|e| !e.solo_lectura())
+        });
+        let base = destino.as_ref().and_then(|id| d.repo.borrow().base(id));
+        let previa = VistaPrevia::de(&leida, base.as_ref());
+        if leida.coleccion.is_none() && previa.columnas.is_empty() {
+            return mal("col-imp-vacia");
+        }
+        let nombre = std::path::Path::new(&archivo)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(archivo.clone());
+        let plan = PlanDeImportacion { destinos: previa.destinos(), clave: None, nombre_base: nombre.clone() };
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let cat = pindesk_store::Catalogo::nuevo(idioma);
+        let mut imp = Importador::new(crate::ahora_ms() as u64);
+        imp.zona = "+00:00".into();
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", "\u{1}");
+        let antes = cat.t_args("col-imp-antes", &a);
+        imp.nombre_antes = Box::new(move |n| antes.replace('\u{1}', n));
+        imp.nombre_vista = cat.t("col-vista-todos");
+        let informe = match (&leida.coleccion, &destino) {
+            (Some(c), None) => {
+                let r = restaurar::coleccion(&mut *d.repo.borrow_mut(), c, None, Some(&nombre));
+                InformeDeImportacion {
+                    base: r.base,
+                    creadas: r.filas.len(),
+                    actualizadas: 0,
+                    sin_convertir: Vec::new(),
+                    total_sin_convertir: 0,
+                    propiedades_nuevas: 0,
+                    error: r.error,
+                    filas_creadas: r.filas,
+                }
+            }
+            (_, Some(id)) => {
+                // A la coleccion abierta: un solo paso de deshacer.
+                let filas = d.repo.borrow().filas(id);
+                let prep = imp.preparar(&leida, &plan, base.as_ref(), Some(&filas), &mut |_| true);
+                let mut inf = prep.informe;
+                inf.base = Some(id.clone());
+                if inf.ok() && !prep.lote.is_empty() {
+                    let e = d.abrir(&id.0).expect("abierta arriba");
+                    match e.aplicar(Operacion::Lote { base: id.clone(), ops: prep.lote, etiqueta: "importar".into() }) {
+                        Some(a) => inf.filas_creadas = a.creadas,
+                        None => {
+                            e.olvidar_error();
+                            inf.error = Some(ErrorDeImportacion::NoSePudoEscribir);
+                        }
+                    }
+                    e.olvidar_hecho();
+                }
+                inf
+            }
+            (None, None) => imp.importar(&mut *d.repo.borrow_mut(), &leida, &plan, None, None, "importar", &mut |_| true),
+        };
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        if let Some(e) = d.estado.as_mut() {
+            e.recargar();
+        }
+        let error = informe.error.as_ref().map(|e| {
+            match e {
+                ErrorDeImportacion::DemasiadasFilas => "col-imp-err-filas",
+                ErrorDeImportacion::DemasiadasColumnas => "col-imp-err-columnas",
+                ErrorDeImportacion::SinPermiso => "col-imp-err-permiso",
+                ErrorDeImportacion::NoSePudoEscribir => "col-imp-err-escribir",
+                ErrorDeImportacion::Vacia => "col-imp-vacia",
+                ErrorDeImportacion::Cancelada => "col-exp-error",
+            }
+            .to_string()
+        });
+        ImportadoMac {
+            ok: informe.ok(),
+            base: informe.base.map(|b| b.0),
+            creadas: informe.creadas as u32,
+            actualizadas: informe.actualizadas as u32,
+            sin_convertir: informe.total_sin_convertir as u32,
+            propiedades_nuevas: informe.propiedades_nuevas as u32,
+            error,
+        }
+    }
+
+    /// **Exportar › A una tabla del chat**: las celdas de la vista (o de la
+    /// coleccion entera) como texto, con la cabecera; la coleccion no cambia.
+    pub fn a_tabla(&self, id: String, entera: bool) -> Option<TablaDeColeccionMac> {
+        use pindesk_bases::conectores::exportadores::{Alcance, TextoDeCelda};
+        use pindesk_bases::conectores::filas_de_fuera::ConvertirEnColeccion;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?;
+        let filas = e.filas();
+        let a = match e.vista() {
+            Some(v) if !entera => Alcance::de_vista(base, v, e.resultado().filas()),
+            _ => Alcance::entera(base, filas),
+        };
+        let valores = ConvertirEnColeccion::a_tabla(base, &a, filas, &TextoDeCelda::new(','));
+        let chat = base.dentro_de.as_ref().and_then(|d| d.as_str().strip_prefix("chat:").map(str::to_string));
+        Some(TablaDeColeccionMac { chat, nombre: base.nombre.clone(), filas: valores })
+    }
+
+    /// **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
+    /// filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
+    /// la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
+    /// separador decimal del sistema (el CSV usa `;` si es la coma).
+    pub fn exportar(&self, id: String, formato: String, entera: bool, decimal: String) -> Option<ExportadoMac> {
+        use pindesk_bases::conectores::exportadores::{Alcance, ExportadorCsv, ExportadorMarkdown, ExportadorXlsx, exportar_json};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?;
+        let filas = e.filas();
+        let a = match e.vista() {
+            Some(v) if !entera => Alcance::de_vista(base, v, e.resultado().filas()),
+            _ => Alcance::entera(base, filas),
+        };
+        let (extension, bytes) = match formato.as_str() {
+            "csv" => {
+                let sep = ExportadorCsv::separador_para(decimal.chars().next().unwrap_or('.'));
+                let mut v = Vec::new();
+                ExportadorCsv::new(sep).escribir(base, &a, filas, &mut v).ok()?;
+                ("csv", v)
+            }
+            "xlsx" => ("xlsx", ExportadorXlsx::default().escribir(base, &a, filas)),
+            "md" => ("md", ExportadorMarkdown::default().texto(base, &a, filas).into_bytes()),
+            "json" => {
+                let mut v = Vec::new();
+                exportar_json(base, &a, filas, &mut v).ok()?;
+                ("json", v)
+            }
+            _ => return None,
+        };
+        let nombre = base.nombre.trim();
+        Some(ExportadoMac {
+            nombre: if nombre.is_empty() { String::new() } else { format!("{nombre}.{extension}") },
+            extension: extension.into(),
+            bytes,
+        })
+    }
+
     /// **«Ver» › Propiedades**: ensenar u ocultar `prop` en la vista.
     pub fn alternar_visible(&self, id: String, prop: String) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -679,6 +1285,210 @@ impl Nucleo {
     pub fn mesa(&self, locale: String) -> Arc<MesaMac> {
         mesa_en(self.ruta(), &locale)
     }
+}
+
+/// Una barra o un sector del grafico (Windows 12be1010, `Categoria`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BarraMac {
+    pub clave: String,
+    pub etiqueta: String,
+    /// La familia de color (`gris`, `azul`, `verde`...).
+    pub color: String,
+    /// El valor para dibujar (`None`: sin dato).
+    pub valor: Option<f64>,
+    /// El valor escrito, como lo da el nucleo.
+    pub texto: String,
+    /// «12,5» (sin %) si tiene sentido sumar.
+    pub porcentaje: Option<String>,
+    pub filas: u32,
+    pub otros: bool,
+}
+
+/// **El grafico listo para pintar** (`pindesk_bases::interfaz::grafico`):
+/// Swift Charts solo dibuja lo que sale de aqui.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GraficoMac {
+    /// «barras», «columnas» o «anillo».
+    pub forma: String,
+    /// La propiedad del eje (las categorias).
+    pub eje: Option<String>,
+    /// La funcion que se usa de verdad (contar si la pedida no tiene numero).
+    pub funcion: String,
+    /// La propiedad numerica de la funcion.
+    pub de: Option<String>,
+    pub barras: Vec<BarraMac>,
+    pub suma: Option<String>,
+    /// Las propiedades que valen de eje y las numericas, para los menus.
+    pub ejes: Vec<OpcionMac>,
+    pub numericas: Vec<OpcionMac>,
+    pub funciones: Vec<String>,
+}
+
+/// Lo que hizo **pegar filas**: `celdas` 0 si no habia tabla; con mas de
+/// `confirmar` celdas y sin `seguro`, no pega (Swift pregunta antes).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PegadoMac {
+    pub celdas: u32,
+    pub hecho: bool,
+    pub creadas: u32,
+    pub cambiadas: u32,
+    pub confirmar: bool,
+}
+
+/// **Lo que va a una tabla del chat** (Windows `FormatoDeExportar::Tabla`):
+/// el chat de la coleccion (si es de un chat), su nombre y las celdas con la
+/// cabecera. Swift lo pasa a `Nucleo::crear_tabla_con_filas`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TablaDeColeccionMac {
+    pub chat: Option<String>,
+    pub nombre: String,
+    pub filas: Vec<Vec<String>>,
+}
+
+/// Un dia de la Semana.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DiaMac {
+    /// Dias desde el 1-ene-1970 (para volver a pedir la semana).
+    pub ordinal: i64,
+    pub numero: u32,
+    pub mes: u32,
+    pub anio: i32,
+    /// 1 lunes ... 7 domingo.
+    pub dia_semana: u32,
+    pub hoy: bool,
+}
+
+/// Una barra de arriba de la Semana (todo el dia o varios dias).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BarraSemanaMac {
+    pub fila: String,
+    pub titulo: String,
+    pub col0: u32,
+    pub col1: u32,
+    pub carril: u32,
+    pub sigue_antes: bool,
+    pub sigue_despues: bool,
+}
+
+/// Un bloque con hora en un dia de la Semana (minutos de pared).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BloqueSemanaMac {
+    pub fila: String,
+    pub titulo: String,
+    /// La columna del dia (0..7).
+    pub dia: u32,
+    pub minuto_desde: u32,
+    pub minuto_hasta: u32,
+    /// Los que se solapan, en columnas.
+    pub columna: u32,
+    pub columnas: u32,
+}
+
+/// **La vista Semana del calendario** (Windows 8966a6d5, `mesa/semana.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SemanaMac {
+    /// La propiedad de fecha (nada: la vista no tiene ninguna valida).
+    pub fecha: Option<String>,
+    pub fechas: Vec<OpcionMac>,
+    /// «mes» o «semana» (la vista Mes sigue en la checklist).
+    pub modo: String,
+    pub dias: Vec<DiaMac>,
+    pub barras: Vec<BarraSemanaMac>,
+    /// Las barras que no caben en los tres carriles («+n»).
+    pub ocultas: u32,
+    pub bloques: Vec<BloqueSemanaMac>,
+    /// Donde se abre (Windows 75f9738c): el primer minuto con algo esa
+    /// semana, o las 8:00.
+    pub primer_minuto: u32,
+    pub sin_fecha: u32,
+}
+
+/// Una semana del Mes: sus dias y sus barras (tambien las de un dia).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SemanaDelMesMac {
+    pub dias: Vec<DiaMac>,
+    pub barras: Vec<BarraSemanaMac>,
+    /// Por columna (0..7), cuantas barras no caben en los carriles.
+    pub ocultas: Vec<u32>,
+}
+
+/// **La vista Mes del calendario** (Windows fd07781e, `mesa/calendario.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MesMac {
+    pub fecha: Option<String>,
+    pub fechas: Vec<OpcionMac>,
+    pub modo: String,
+    pub anio: i32,
+    pub mes: u32,
+    pub semanas: Vec<SemanaDelMesMac>,
+    /// Si las filas se pueden mover de dia (fecha que no es formula...).
+    pub movible: bool,
+    pub sin_fecha: u32,
+}
+
+/// Una fila de la vista **Lista**: el codigo (`partir_codigo`), el titulo y
+/// los valores de las propiedades de la derecha ([`ListaMac::mostrar`]).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilaListaMac {
+    pub id: String,
+    pub codigo: Option<String>,
+    pub titulo: String,
+    pub valores: Vec<String>,
+}
+
+/// Un subgrupo (carril) de la Lista; sin subagrupar hay uno con clave «».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SubgrupoListaMac {
+    pub clave: String,
+    pub etiqueta: String,
+    pub plegado: bool,
+    pub filas: Vec<FilaListaMac>,
+}
+
+/// Un grupo de la Lista (la columna de `interfaz::grupos::Agrupado`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GrupoListaMac {
+    pub clave: String,
+    pub etiqueta: String,
+    /// La familia de color si el grupo es una opcion.
+    pub color: Option<String>,
+    pub total: u32,
+    pub plegado: bool,
+    pub subgrupos: Vec<SubgrupoListaMac>,
+}
+
+/// **La vista Lista** (Windows efa14bd2, `mesa/lista.rs`): grupos y
+/// subgrupos plegables con su recuento, y hasta `mostrar` propiedades.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ListaMac {
+    pub agrupada: bool,
+    pub subagrupada: bool,
+    /// Los nombres de las propiedades de la derecha.
+    pub mostrar: Vec<String>,
+    pub grupos: Vec<GrupoListaMac>,
+}
+
+/// Lo que hizo **importar** un archivo (Windows `InformeDeImportacion`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ImportadoMac {
+    pub ok: bool,
+    /// La coleccion donde quedo (la nueva o la abierta).
+    pub base: Option<String>,
+    pub creadas: u32,
+    pub actualizadas: u32,
+    pub sin_convertir: u32,
+    pub propiedades_nuevas: u32,
+    /// La clave del texto del error (`col-imp-no-se-lee`, `col-imp-vacia`...).
+    pub error: Option<String>,
+}
+
+/// Un archivo exportado, para el «Guardar como» de Swift.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ExportadoMac {
+    /// «Nombre.csv» (sin nombre: solo la extension; Swift pone el suyo).
+    pub nombre: String,
+    pub extension: String,
+    pub bytes: Vec<u8>,
 }
 
 /// Una plantilla propia («Mis plantillas»).
@@ -807,6 +1617,14 @@ pub struct PlantillaDeSerieMac {
 
 /// Los textos de las plantillas (`col-plt-<clave>`, con `_` como `-`), como
 /// `textos_de_serie` de Windows.
+/// La zona del Mac por su desfase con UTC en minutos («+01:00»).
+fn zona_de(desfase_min: i32) -> pindesk_bases::formulas::zonas::Zona {
+    use pindesk_bases::formulas::zonas::Zona;
+    let signo = if desfase_min < 0 { '-' } else { '+' };
+    let m = desfase_min.unsigned_abs();
+    Zona::de(&format!("{signo}{:02}:{:02}", m / 60, m % 60)).unwrap_or_else(Zona::utc)
+}
+
 fn textos_de_serie(locale: &str) -> impl Fn(&str) -> String {
     let idioma = pindesk_store::resolver_idioma(locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
     let c = pindesk_store::Catalogo::nuevo(idioma);
@@ -993,6 +1811,118 @@ mod pruebas {
         assert!(m.tabla(id.clone(), String::new()).unwrap().vistas.iter().any(|v| v.nombre == "Otra"));
         assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         assert!(!m.elegir_vista(id.clone(), "no-esta".into()));
+        // Pegar filas: lo que copia Excel (tabuladores) entra como filas.
+        let antes_de_pegar = m.tabla(id.clone(), String::new()).unwrap().total;
+        let p = m.pegar_filas(id.clone(), Some("Pegada uno\nPegada dos\n".into()), None, ".".into(), false);
+        assert!(p.hecho && p.creadas == 2, "{p:?}");
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_pegar + 2);
+        assert!(!m.pegar_filas(id.clone(), Some(String::new()), None, ".".into(), false).hecho);
+        // Importar: un CSV a la abierta (un paso de deshacer) y otro nuevo.
+        let antes_de_importar = m.tabla(id.clone(), String::new()).unwrap().total;
+        let csv = "Nombre;Precio\nUno;3\nDos;4\n".as_bytes().to_vec();
+        let i = m.importar(csv.clone(), "precios.csv".into(), Some(id.clone()), "es".into());
+        assert!(i.ok && i.creadas == 2 && i.base.as_deref() == Some(id.as_str()), "{i:?}");
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_importar + 2);
+        assert!(m.deshacer(id.clone()));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_importar);
+        let n = m.colecciones().len();
+        let i = m.importar(csv, "precios.csv".into(), None, "es".into());
+        assert!(i.ok && i.creadas == 2 && i.base.is_some(), "{i:?}");
+        assert_eq!(m.colecciones().len(), n + 1);
+        assert!(m.colecciones().iter().any(|c| c.nombre == "precios"));
+        assert!(!m.importar(vec![0, 159, 146, 150], "x.xlsx".into(), None, "es".into()).ok);
+        // A una tabla del chat: la cabecera y una fila por fila de la vista.
+        let tb = m.a_tabla(id.clone(), false).unwrap();
+        assert_eq!(tb.filas.len(), m.tabla(id.clone(), String::new()).unwrap().filas.len() + 1, "{tb:?}");
+        assert!(!tb.filas[0].is_empty());
+        // Exportar: la vista y la coleccion entera, en los cuatro formatos.
+        for f in ["csv", "xlsx", "md", "json"] {
+            let x = m.exportar(id.clone(), f.into(), false, ",".into()).unwrap();
+            assert!(!x.bytes.is_empty() && x.nombre.ends_with(&format!(".{f}")), "{f}: {:?}", x.nombre);
+        }
+        let csv = String::from_utf8(m.exportar(id.clone(), "csv".into(), true, ",".into()).unwrap().bytes).unwrap();
+        assert!(csv.lines().count() > 1 && csv.contains(';'), "{csv}");
+        let md = String::from_utf8(m.exportar(id.clone(), "md".into(), false, ".".into()).unwrap().bytes).unwrap();
+        assert!(md.contains('|'), "{md}");
+        assert!(m.exportar(id.clone(), "pdf".into(), false, ".".into()).is_none());
+        // Semana (Windows 8966a6d5): la vista de calendario en modo semana.
+        if antes.tipos_nuevos.contains(&"calendario".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Cal".into(), "calendario".into()));
+            let s0 = m.semana(id.clone(), None, "es-ES".into(), 60).unwrap();
+            assert_eq!(s0.dias.len(), 7);
+            assert_eq!(s0.dias[0].dia_semana, 1, "en es-ES empieza en lunes");
+            assert_eq!(s0.dias.iter().filter(|x| x.hoy).count(), 1);
+            assert!(!s0.fechas.is_empty(), "la muestra tiene fecha");
+            if let Some(f) = s0.fechas.first() {
+                assert!(m.poner_calendario(id.clone(), Some(f.id.clone()), Some("semana".into())));
+                let s = m.semana(id.clone(), None, "en-US".into(), 0).unwrap();
+                assert_eq!(s.modo, "semana");
+                assert_eq!(s.fecha.as_deref(), Some(f.id.as_str()));
+                assert_eq!(s.dias[0].dia_semana, 7, "en en-US empieza en domingo");
+                let otra = m.semana(id.clone(), Some(s.dias[0].ordinal + 7), "en-US".into(), 0).unwrap();
+                assert_eq!(otra.dias[0].ordinal, s.dias[0].ordinal + 7);
+                assert!(s.primer_minuto <= 8 * 60);
+                // Mes (Windows fd07781e): una fila nueva el dia 10 y se mueve al 12.
+                assert!(m.poner_calendario(id.clone(), None, Some("mes".into())));
+                let mm = m.mes(id.clone(), Some(2026), Some(3), "es-ES".into(), 0, 3).unwrap();
+                assert_eq!((mm.anio, mm.mes, mm.modo.as_str()), (2026, 3, "mes"));
+                assert!(mm.semanas.len() >= 4 && mm.semanas.iter().all(|w| w.dias.len() == 7));
+                let dia = |n: u32| mm.semanas.iter().flat_map(|w| &w.dias).find(|x| x.mes == 3 && x.numero == n).unwrap().ordinal;
+                assert!(m.nueva_fila_el_dia(id.clone(), dia(10), "El diez".into()));
+                let en = |mm: &MesMac, n: i64| {
+                    mm.semanas.iter().any(|w| {
+                        w.barras.iter().any(|b| b.titulo == "El diez" && (b.col0..=b.col1).any(|c| w.dias[c as usize].ordinal == n))
+                    })
+                };
+                let mm = m.mes(id.clone(), Some(2026), Some(3), "es-ES".into(), 0, 9).unwrap();
+                assert!(en(&mm, dia(10)), "{mm:?}");
+                let fila = mm.semanas.iter().flat_map(|w| &w.barras).find(|b| b.titulo == "El diez").unwrap().fila.clone();
+                if mm.movible {
+                    assert!(m.mover_al_dia(id.clone(), fila, dia(12), 0));
+                    let mm = m.mes(id.clone(), Some(2026), Some(3), "es-ES".into(), 0, 9).unwrap();
+                    assert!(en(&mm, dia(12)) && !en(&mm, dia(10)));
+                }
+            }
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «calendario»: {:?}", antes.tipos_nuevos);
+        }
+        // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
+        assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));
+        let sel = m.tabla(id.clone(), String::new()).unwrap().propiedades.into_iter().find(|p| p.agrupable && !p.opciones.is_empty()).unwrap();
+        assert!(m.agrupar(id.clone(), Some(sel.id.clone())));
+        let l = m.lista(id.clone(), "es".into()).unwrap();
+        assert!(l.agrupada && !l.grupos.is_empty(), "{l:?}");
+        let g = l.grupos.iter().find(|g| g.clave != "").unwrap().clone();
+        assert!(m.nueva_fila_en(id.clone(), g.clave.clone(), String::new(), "En el grupo".into()));
+        let l2 = m.lista(id.clone(), "es".into()).unwrap();
+        let g2 = l2.grupos.iter().find(|x| x.clave == g.clave).unwrap();
+        assert_eq!(g2.total, g.total + 1);
+        assert!(g2.subgrupos.iter().flat_map(|s| &s.filas).any(|f| f.titulo == "En el grupo"));
+        assert!(m.plegar_grupo(id.clone(), 0, g.clave.clone()));
+        assert!(m.lista(id.clone(), "es".into()).unwrap().grupos.iter().find(|x| x.clave == g.clave).unwrap().plegado);
+        assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        // Grafico (Windows 12be1010): una vista de grafico da sus categorias.
+        assert!(m.grafico(id.clone(), "es".into()).is_none(), "la tabla no es grafico");
+        if antes.tipos_nuevos.contains(&"grafico".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Gráfico".into(), "grafico".into()));
+            let g = m.grafico(id.clone(), "es".into()).unwrap();
+            assert!(!g.ejes.is_empty(), "{g:?}");
+            let eje = g.ejes[0].id.clone();
+            assert!(m.poner_datos_grafico(id.clone(), eje.clone(), "contar".into(), None));
+            let g = m.grafico(id.clone(), "es".into()).unwrap();
+            assert_eq!(g.eje.as_deref(), Some(eje.as_str()));
+            assert!(!g.barras.is_empty(), "{g:?}");
+            let n: u32 = g.barras.iter().map(|b| b.filas).sum();
+            assert!(n > 0);
+            assert!(m.poner_forma_grafico(id.clone(), "anillo".into()));
+            assert_eq!(m.grafico(id.clone(), "es".into()).unwrap().forma, "anillo");
+            assert!(m.poner_forma_grafico(id.clone(), "columnas".into()));
+            assert_eq!(m.grafico(id.clone(), "es".into()).unwrap().forma, "columnas");
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «grafico» en los tipos nuevos: {:?}", antes.tipos_nuevos);
+        }
         // Filtro: «contiene» en el titulo... en una de texto, y una de opcion.
         let tt = m.tabla(id.clone(), String::new()).unwrap();
         let total = tt.filas.len();

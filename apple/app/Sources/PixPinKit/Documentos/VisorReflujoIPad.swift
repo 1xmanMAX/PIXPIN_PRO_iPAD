@@ -2061,7 +2061,16 @@ private struct CuerpoReflujoIPad: View {
                 }
                 .padding(.leading, 16)
                 if modelo.poniendoMarca {
-                    TiraEmojisMarca { e in c.ponerMarca(emoji: e) } cerrar: { modelo.poniendoMarca = false }
+                    PanelDeMarcadores(
+                        filas: modelo.marcas.map { m in
+                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Al \(Int((m.fraccion * 100).rounded())) %")
+                        },
+                        ir: { i in if modelo.marcas.indices.contains(i) { c.ir(a: modelo.marcas[i]) } },
+                        quitar: { i in
+                            if modelo.marcas.indices.contains(i) { c.quitarMarca(modelo.marcas[i]) }
+                            return nil
+                        },
+                        poner: { c.ponerMarca(emoji: $0) })
                 }
                 if let aviso = modelo.aviso {
                     Text(aviso).font(.callout).padding(.horizontal, 12).padding(.vertical, 6)
@@ -2117,7 +2126,7 @@ private struct CuerpoReflujoIPad: View {
             BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
                             elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
                             deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
-                            alternarDedo: { c.alternarDedo() }, listo: { c.alternarAnotar() })
+                            alternarDedo: { c.alternarDedo() })
         } else if aLaVista, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !(voz.leyendo && c.escuchando) {
             MandosDeLados(pasosIzq: 0, pasosDer: 0, tope: nil, sinLado: modelo.sinLado,
                           cambiar: { izquierda, mas in c.espacio(izquierda: izquierda, mas: mas) },
@@ -2294,32 +2303,6 @@ private struct CuerpoReflujoIPad: View {
                                   encendido: modelo.conDedo) { c.alternarDedo() }
                 }
                 .padding(3)
-                .cristal(RoundedRectangle(cornerRadius: 21))
-            }
-            if !modelo.marcas.isEmpty {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 2) {
-                        ForEach(modelo.marcas, id: \.id) { m in
-                            Button { c.ir(a: m) } label: {
-                                VStack(spacing: 0) {
-                                    Text(m.emoji).font(.system(size: 18))
-                                    Text("\(Int((m.fraccion * 100).rounded())) %").font(.system(size: 9).monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(width: 36, height: 38)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button("Ir") { c.ir(a: m) }
-                                Button("Quitar este marcador", role: .destructive) { c.quitarMarca(m) }
-                                Button("Quitar todos", role: .destructive) { c.quitarMarcas() }
-                            }
-                        }
-                    }
-                    .padding(3)
-                }
-                .frame(maxHeight: 260)
                 .cristal(RoundedRectangle(cornerRadius: 21))
             }
         }

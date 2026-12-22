@@ -109,13 +109,15 @@ struct PintorPlano {
     /// Prepara las tuberias (la primera vez compila los sombreadores).
     func preparar() throws {
         for (v, f) in [("vs_simple", "ps_relleno"), ("vs_trama", "ps_trama"), ("vs_simple", "ps_color"),
-                       ("vs_arco", "ps_arco"), ("vs_letra", "ps_color")] {
+                       ("vs_arco", "ps_arco"), ("vs_letra", "ps_color"),
+                       ("vs_raya", "ps_raya"), ("vs_letra_raya", "ps_raya")] {
             _ = try tuberia(v, f)
         }
     }
 
     /// Lo que el sombreador sabe de la vista, para un grupo.
-    static func vista(_ c: CamaraPlano, grupo: GrupoPlano, ancho: Double, alto: Double, oscuro: Bool) -> PalabrasUniforme {
+    static func vista(_ c: CamaraPlano, grupo: GrupoPlano, ancho: Double, alto: Double, oscuro: Bool,
+                      grosor: Double = 1) -> PalabrasUniforme {
         var u = PalabrasUniforme()
         u.f(2 / (ancho * c.px))
         u.f(2 / (alto * c.px))
@@ -124,19 +126,19 @@ struct PintorPlano {
         if oscuro { u.f4(1, 1, 1, 1) } else { u.f4(0, 0, 0, 1) }
         u.f(c.px)
         u.f(Float(oscuro ? 1 : 2))
-        u.f(Float(0))
+        u.f(Float(grosor))
         u.f(Float(0))
         return u
     }
 
     func pintar(_ p: PlanoEnTarjeta, visibles: Set<UInt32>, camara c: CamaraPlano, ancho: Double, alto: Double,
-                oscuro: Bool, en enc: MTLRenderCommandEncoder) throws {
+                oscuro: Bool, grosor: Double = 1, en enc: MTLRenderCommandEncoder) throws {
         let grupos = p.grupos.filter { visibles.contains($0.ficha.indice) }
         guard !grupos.isEmpty, ancho > 0, alto > 0 else { return }
         enc.setCullMode(.none)
         let px = Float(c.px)
         func conVista(_ g: GrupoMetal, _ hacer: (CajaF) -> Void) {
-            let u = PintorPlano.vista(c, grupo: g.ficha, ancho: ancho, alto: alto, oscuro: oscuro)
+            let u = PintorPlano.vista(c, grupo: g.ficha, ancho: ancho, alto: alto, oscuro: oscuro, grosor: grosor)
             let largo = u.bytes
             u.palabras.withUnsafeBytes { b in
                 if let base = b.baseAddress {
@@ -172,15 +174,27 @@ struct PintorPlano {
                 }
             }
         }
-        // 3. Rayas: tiras cortadas por 0xFFFFFFFF (Metal reinicia la tira).
-        enc.setRenderPipelineState(try tuberia("vs_simple", "ps_color"))
+        // 3. Rayas: tiras cortadas por 0xFFFFFFFF. Con grosor, un cuadrado
+        // por tramo (`vs_raya`); si son muchisimas, o con grosor 1, las de
+        // un pixel de Metal (que reinicia la tira solo).
+        let cuantas = grosor <= 1 ? 0 : grupos.reduce(0) { suma, g in
+            tramosVisibles(g.tramosLineas, en: g.caja(c, ancho: ancho, alto: alto), minimo: px * 0.75)
+                .reduce(suma) { $0 + Int($1.1) }
+        }
+        let gruesas = grosor > 1 && cuantas < PintorPlano.topeDeGruesas
+        enc.setRenderPipelineState(try gruesas ? tuberia("vs_raya", "ps_raya") : tuberia("vs_simple", "ps_color"))
         for g in grupos {
             guard let vb = g.vertices, let ib = g.lineas else { continue }
             conVista(g) { caja in
                 enc.setVertexBuffer(vb, offset: 0, index: 0)
-                for (d, n) in tramosVisibles(g.tramosLineas, en: caja, minimo: px * 0.75) {
-                    enc.drawIndexedPrimitives(type: .lineStrip, indexCount: Int(n), indexType: .uint32,
-                                              indexBuffer: ib, indexBufferOffset: Int(d) * 4)
+                if gruesas { enc.setVertexBuffer(ib, offset: 0, index: 2) }
+                for (d, n) in tramosVisibles(g.tramosLineas, en: caja, minimo: px * 0.75) where n > 1 {
+                    if gruesas {
+                        enc.drawPrimitives(type: .triangle, vertexStart: Int(d) * 6, vertexCount: (Int(n) - 1) * 6)
+                    } else {
+                        enc.drawIndexedPrimitives(type: .lineStrip, indexCount: Int(n), indexType: .uint32,
+                                                  indexBuffer: ib, indexBufferOffset: Int(d) * 4)
+                    }
                 }
             }
         }
@@ -196,25 +210,45 @@ struct PintorPlano {
                 }
             }
         }
-        // 4. Letras: un texto de menos de 3 pixeles no se lee.
-        enc.setRenderPipelineState(try tuberia("vs_letra", "ps_color"))
-        for g in grupos {
-            guard let lb = g.letras, let ma = g.malla, let gl = g.glifos else { continue }
-            conVista(g) { caja in
-                enc.setVertexBuffer(lb, offset: 0, index: 0)
-                enc.setVertexBuffer(ma, offset: 0, index: 2)
-                enc.setVertexBuffer(gl, offset: 0, index: 3)
-                for t in g.tramosLetras where t.tamano >= px * 3 && caja.corta(t) {
-                    // Las de una fuente SHX son rayas; las TrueType, triangulos.
-                    let rayas = t.clase & PasosCAD.glifoDeRayas != 0
-                    let n = Int(t.clase & ~PasosCAD.glifoDeRayas)
-                    guard n > 0 else { continue }
-                    enc.drawPrimitives(type: rayas ? .line : .triangle, vertexStart: 0, vertexCount: n,
-                                       instanceCount: Int(t.cuantos), baseInstance: Int(t.desde))
+        // 4. Letras: un texto de menos de 3 pixeles no se lee. Las TrueType
+        // son triangulos; las de una fuente SHX, rayas (con su grosor, que en
+        // un texto pequeno no puede pasar de una parte de su alto).
+        for deRayas in [false, true] {
+            let conGrosor = deRayas && grosor > 1
+            enc.setRenderPipelineState(try conGrosor ? tuberia("vs_letra_raya", "ps_raya") : tuberia("vs_letra", "ps_color"))
+            for g in grupos {
+                guard let lb = g.letras, let ma = g.malla, let gl = g.glifos else { continue }
+                conVista(g) { caja in
+                    enc.setVertexBuffer(lb, offset: 0, index: 0)
+                    enc.setVertexBuffer(ma, offset: 0, index: 2)
+                    enc.setVertexBuffer(gl, offset: 0, index: 3)
+                    for t in g.tramosLetras where t.tamano >= px * 3 && caja.corta(t) {
+                        guard (t.clase & PasosCAD.glifoDeRayas != 0) == deRayas else { continue }
+                        let n = Int(t.clase & ~PasosCAD.glifoDeRayas)
+                        guard n > 0 else { continue }
+                        if conGrosor {
+                            var fino = PintorPlano.grosorDeLetra(alto: Double(t.tamano / px), grosor: grosor)
+                            enc.setVertexBytes(&fino, length: MemoryLayout<Float>.size, index: 4)
+                        }
+                        enc.drawPrimitives(type: deRayas && !conGrosor ? .line : .triangle, vertexStart: 0,
+                                           vertexCount: conGrosor ? n / 2 * 6 : n,
+                                           instanceCount: Int(t.cuantos), baseInstance: Int(t.desde))
+                    }
                 }
             }
         }
     }
+
+    /// Mas rayas que estas a la vez se pintan de un pixel: seis vertices por
+    /// tramo serian demasiados para mover el plano con soltura.
+    static let topeDeGruesas = 1_500_000
+
+    /// El grosor de las rayas en una pantalla de `escala` pixeles por punto:
+    /// 0,75 puntos (2,25 pixeles en un iPhone, 1,5 en un iPad).
+    static func grosor(escala: Double) -> Double { min(max(escala * 0.75, 1), 3) }
+
+    /// El de las letras SHX de `alto` pixeles.
+    static func grosorDeLetra(alto: Double, grosor: Double) -> Float { Float(min(max(alto / 9, 1), max(grosor, 1))) }
 }
 
 /// **La ortofoto debajo del plano** (Windows `gpu_orto.rs`, Android 0.236):

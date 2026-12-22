@@ -136,7 +136,7 @@ private struct BarraEstudiar: View {
             // En el iPhone, solo el lapiz (cabe el titulo).
             Button { m.anotar() } label: {
                 if clase == .compact {
-                    Image(systemName: "pencil").accessibilityLabel("Anotar")
+                    IconoDeBarra("pencil").accessibilityLabel("Anotar")
                 } else {
                     Label("Anotar", systemImage: "pencil")
                 }
@@ -146,7 +146,7 @@ private struct BarraEstudiar: View {
             if let r = m.repaso {
                 Button { RepasoOral.abrir(r, titulo: m.clase.nombre) { ms in m.irA(ms) } } label: {
                     if clase == .compact {
-                        Image(systemName: "graduationcap").accessibilityLabel(Lengua.t("ajustes2-jev-repaso"))
+                        IconoDeBarra("graduationcap").accessibilityLabel(Lengua.t("ajustes2-jev-repaso"))
                     } else {
                         Label(Lengua.t("ajustes2-jev-repaso"), systemImage: "graduationcap")
                     }
@@ -158,9 +158,9 @@ private struct BarraEstudiar: View {
             if Disponible.ve(Disponible.memoriaClases) {
             Button { Disponible.siSePuede(Disponible.memoriaClases) { m.hacerMemoria() } } label: {
                 if let h = m.memoriaHaciendo {
-                    if clase == .compact { ProgressView() } else { Label(h, systemImage: "text.book.closed") }
+                    if clase == .compact { ProgressView().frame(width: 38) } else { Label(h, systemImage: "text.book.closed") }
                 } else if clase == .compact {
-                    Image(systemName: "text.book.closed").accessibilityLabel(Lengua.t("memoria-titulo"))
+                    IconoDeBarra("text.book.closed").accessibilityLabel(Lengua.t("memoria-titulo"))
                 } else {
                     Label(Lengua.t("memoria-titulo"), systemImage: "text.book.closed")
                 }
@@ -168,7 +168,9 @@ private struct BarraEstudiar: View {
                 .disabled(m.memoriaHaciendo != nil)
                 .help(Lengua.t("memoria-empezada"))
             }
-            Button { m.compartir() } label: { Image(systemName: "square.and.arrow.up") }
+            Button { m.compartir() } label: {
+                if clase == .compact { IconoDeBarra("square.and.arrow.up") } else { Image(systemName: "square.and.arrow.up") }
+            }
                 .help(Lengua.t("compartir-titulo"))
         }
         // La luna de la barra fuerza el oscuro; si no, manda el sistema.

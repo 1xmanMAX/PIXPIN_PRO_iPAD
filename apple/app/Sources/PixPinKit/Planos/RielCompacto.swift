@@ -2,7 +2,7 @@
 // (`ui/RielDelVisor.kt`, `ui/theme/Cristal.kt`):
 //
 // - `RielCompacto`: el riel de la derecha, el mismo en todos los visores
-//   (marcador, lapiz y marco, y debajo lo propio del formato tras una raya).
+//   (marcador, lapiz y marco).
 //   Una columna de botones en una pieza de cristal, centrada en el canto
 //   derecho; se va con las barras al mover el contenido y vuelve al tocar.
 // - `PastillaAbajoCompacta`: la pastilla de abajo mientras dura un modo
@@ -42,46 +42,26 @@ struct RielCompacto<Contenido: View>: View {
     }
 }
 
-/// La raya entre los tres de siempre y lo propio del formato.
-struct RayaRielCompacto: View {
-    var body: some View {
-        Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 22, height: 1).padding(.vertical, 3)
-    }
-}
-
-/// Los marcadores puestos, numerados, en el riel: un toque va; mantener,
-/// quitar (Android: `RielDeMarcas`, los puntos bajo el riel).
-struct MarcasRielCompacto: View {
-    let cuantos: Int
-    let ir: (Int) -> Void
-    let quitar: (Int) -> Void
-
-    var body: some View {
-        ForEach(0 ..< cuantos, id: \.self) { i in
-            Button { ir(i) } label: {
-                Text("\(i + 1)")
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color.primary)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Color.primary.opacity(0.1)))
-                    .frame(width: 36, height: 32)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Marcador \(i + 1)")
-            .contextMenu { Button("Quitar", role: .destructive) { quitar(i) } }
-        }
-    }
-}
-
 /// **La pastilla de abajo** de un modo (Android: la de acotar del plano,
 /// `BarraDeMarcos`, la medida del 3D): la pista a la izquierda y los
 /// botones redondos a la derecha.
 struct PastillaAbajoCompacta<Botones: View>: View {
     let pista: String
+    /// Lo que va encima (la lista de los marcos).
+    var encima: AnyView?
     @ViewBuilder let botones: () -> Botones
 
     var body: some View {
+        VStack(spacing: 8) {
+            if let encima { encima }
+            pastilla
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private var pastilla: some View {
         HStack(spacing: 2) {
             Text(pista)
                 .font(.footnote)
@@ -99,9 +79,6 @@ struct PastillaAbajoCompacta<Botones: View>: View {
         .frame(minHeight: 48)
         .frame(maxWidth: 520)
         .cristal(Capsule())
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }
 
@@ -123,23 +100,5 @@ struct BotonPastillaCompacta: View {
         .buttonStyle(.plain)
         .disabled(!activo)
         .accessibilityLabel(ayuda)
-    }
-}
-
-/// Los marcadores de un plano o de un modelo en el riel, tras su raya
-/// (observa la lista: al poner uno sale ya).
-struct MarcasDeVistaRiel: View {
-    @ObservedObject var marcadores: MarcadoresDeVista
-    /// Los del 3D (con todo su estado) en vez de los del plano.
-    var del3d = false
-    let ir: (Int) -> Void
-    let quitar: (Int) -> Void
-
-    var body: some View {
-        let n = del3d ? marcadores.del3d.count : marcadores.lista.count
-        if n > 0 {
-            RayaRielCompacto()
-            MarcasRielCompacto(cuantos: n, ir: ir, quitar: quitar)
-        }
     }
 }

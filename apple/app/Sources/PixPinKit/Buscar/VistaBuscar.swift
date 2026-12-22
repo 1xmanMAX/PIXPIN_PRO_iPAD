@@ -730,6 +730,8 @@ struct IconoFila: View {
         Group {
             if let r = fila.resultado, r.clase == .captura || r.tipo == "IMAGEN", let ruta = r.ruta {
                 MiniaturaCaptura(url: URL(fileURLWithPath: ruta), esVideo: false)
+            } else if let formato {
+                IconoDeFormato(archivo: formato, lado: 32)
             } else {
                 Image(systemName: nombre)
                     .font(.system(size: 16))
@@ -737,8 +739,15 @@ struct IconoFila: View {
             }
         }
         .frame(width: 38, height: 38)
-        .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 8))
+        .background(formato == nil ? Paleta.v2.caja : .clear, in: RoundedRectangle(cornerRadius: 8))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Un fichero lleva el icono de su formato.
+    private var formato: String? {
+        guard let r = fila.resultado, r.clase == .fichero, r.tipo != "IMAGEN" else { return nil }
+        let n = r.ruta ?? r.titulo
+        return FormatoDeArchivo.extensionDe(n) == nil ? nil : n
     }
 
     private var nombre: String {

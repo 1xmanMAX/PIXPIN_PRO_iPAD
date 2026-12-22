@@ -83,7 +83,7 @@ public struct NuevaNotaEnProyecto: AppIntent {
     @Parameter(title: "Proyecto")
     public var proyecto: ProyectoEntidad
 
-    @Parameter(title: "Nota")
+    @Parameter(title: "Nota", requestValueDialog: "¿Qué escribo?")
     public var texto: String
 
     public init() {}
@@ -151,11 +151,13 @@ private func hacerPedido(_ accion: String, _ campos: [String: ValorPedido]) {
 public struct NuevaTarea: AppIntent {
     public static let title: LocalizedStringResource = "Nueva tarea"
     public static let description = IntentDescription(
-        "Apunta una tarea: sin proyecto, en el Inbox de Mensajes guardados; con proyecto, en su última lista.")
-    public static let openAppWhenRun: Bool = true
+        "Apunta una tarea sin abrir PinDesk: sin proyecto, en el Inbox; con proyecto, en su última lista. Entiende «mañana a las 5», «urgente» y las #etiquetas.")
 
-    @Parameter(title: "Tarea")
+    @Parameter(title: "Tarea", requestValueDialog: "¿Qué hay que hacer?")
     public var texto: String
+
+    @Parameter(title: "Avisar el")
+    public var cuando: Date?
 
     @Parameter(title: "Proyecto")
     public var proyecto: ProyectoEntidad?
@@ -163,15 +165,131 @@ public struct NuevaTarea: AppIntent {
     public init() {}
 
     public static var parameterSummary: some ParameterSummary {
-        Summary("Apuntar \(\.$texto) en \(\.$proyecto)")
+        Summary("Apuntar \(\.$texto) en \(\.$proyecto)") {
+            \.$cuando
+        }
     }
 
     @MainActor
-    public func perform() async throws -> some IntentResult {
-        var campos: [String: ValorPedido] = ["texto": .texto(texto)]
-        if let proyecto { campos["proyecto"] = .texto(proyecto.id) }
-        hacerPedido("anadir_tarea", campos)
-        return .result()
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let donde = try await AccionesApp.compartidas.apuntarTarea(
+            texto, cuando: cuando, en: proyecto.map { AccionesApp.Proyecto(id: $0.id, nombre: $0.nombre) })
+        let frase = "Apuntado en «\(donde)»."
+        return .result(dialog: "\(frase)")
+    }
+}
+
+/// Una tarea sin hacer, para elegirla en Atajos o decirsela a Siri.
+public struct TareaEntidad: AppEntity, Sendable {
+    public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Tarea"
+    public static let defaultQuery = ConsultaTareas()
+
+    public var id: String
+    public var texto: String
+    public var lista: String
+
+    public var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(texto)", subtitle: "\(lista)")
+    }
+}
+
+public struct ConsultaTareas: EntityStringQuery, Sendable {
+    public init() {}
+
+    public func entities(for identifiers: [String]) async throws -> [TareaEntidad] {
+        try await todas().filter { identifiers.contains($0.id) }
+    }
+
+    public func entities(matching string: String) async throws -> [TareaEntidad] {
+        let buscado = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !buscado.isEmpty else { return try await todas() }
+        return try await todas().filter {
+            $0.texto.range(of: buscado, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
+
+    public func suggestedEntities() async throws -> [TareaEntidad] {
+        Array(try await todas().prefix(40))
+    }
+
+    private func todas() async throws -> [TareaEntidad] {
+        let lista = try await AccionesApp.compartidas.tareasPendientes()
+        return lista.map { TareaEntidad(id: $0.id, texto: $0.texto, lista: $0.lista) }
+    }
+}
+
+public struct CompletarTarea: AppIntent {
+    public static let title: LocalizedStringResource = "Completar tarea"
+    public static let description = IntentDescription("Da por hecha una tarea de PinDesk, sin abrirlo.")
+
+    @Parameter(title: "Tarea", requestValueDialog: "¿Cuál has hecho?")
+    public var tarea: TareaEntidad
+
+    public init() {}
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Dar por hecha \(\.$tarea)")
+    }
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let id = tarea.id
+        guard let t = try await AccionesApp.compartidas.tareasPendientes().first(where: { $0.id == id }) else {
+            throw AccionesApp.Fallo.cambio
+        }
+        try await AccionesApp.compartidas.completar(t)
+        let frase = "Hecho: «\(t.texto)»."
+        return .result(dialog: "\(frase)")
+    }
+}
+
+public struct MisTareas: AppIntent {
+    public static let title: LocalizedStringResource = "Mis tareas"
+    public static let description = IntentDescription("Dice las tareas pendientes, o solo las que tocan hoy.")
+
+    @Parameter(title: "Solo las de hoy", default: false)
+    public var soloHoy: Bool
+
+    public init() {}
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ReturnsValue<[String]> & ProvidesDialog {
+        let tareas = try await AccionesApp.compartidas.tareasPendientes(hoy: soloHoy)
+        let frase = Self.frase(tareas, soloHoy: soloHoy)
+        return .result(value: tareas.map(\.texto), dialog: "\(frase)")
+    }
+
+    /// Lo que se dice en voz alta: cuantas y las cinco primeras.
+    static func frase(_ tareas: [AccionesApp.TareaSuelta], soloHoy: Bool) -> String {
+        let hoy = soloHoy ? " para hoy" : ""
+        guard !tareas.isEmpty else { return "No tienes tareas pendientes\(hoy)." }
+        let cuantas = tareas.count == 1 ? "Tienes una tarea\(hoy)" : "Tienes \(tareas.count) tareas\(hoy)"
+        let lineas = tareas.prefix(5).map { t in
+            t.cuando.map { "\(t.texto), \($0.formatted(date: .abbreviated, time: .shortened))" } ?? t.texto
+        }
+        let mas = tareas.count > 5 ? "\ny \(tareas.count - 5) más" : ""
+        return "\(cuantas):\n\(lineas.joined(separator: "\n"))\(mas)"
+    }
+}
+
+public struct NuevoProyecto: AppIntent {
+    public static let title: LocalizedStringResource = "Nuevo proyecto"
+    public static let description = IntentDescription("Crea un proyecto en PinDesk, sin abrirlo.")
+
+    @Parameter(title: "Nombre", requestValueDialog: "¿Cómo se llama el proyecto?")
+    public var nombre: String
+
+    public init() {}
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Crear el proyecto \(\.$nombre)")
+    }
+
+    @MainActor
+    public func perform() async throws -> some IntentResult & ReturnsValue<ProyectoEntidad> & ProvidesDialog {
+        let p = try await AccionesApp.compartidas.crearProyecto(nombre)
+        let frase = "Proyecto «\(p.nombre)» creado."
+        return .result(value: ProyectoEntidad(id: p.id, nombre: p.nombre), dialog: "\(frase)")
     }
 }
 
