@@ -13,13 +13,13 @@ import SwiftUI
 struct VistaCalendarioIPad: View {
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
 
     var body: some View {
         if m.mes(nil, carriles: 1)?.modo == "semana" {
-            VistaSemanaIPad(t: t, m: m, corregir: corregir)
+            VistaSemanaIPad(t: t, m: m, abrir: abrir)
         } else {
-            VistaMesIPad(t: t, m: m, corregir: corregir)
+            VistaMesIPad(t: t, m: m, abrir: abrir)
         }
     }
 }
@@ -131,7 +131,7 @@ extension DiaMac {
 struct VistaMesIPad: View {
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
     /// El mes que se ve; nada, el de hoy.
     @State private var puesto: MesDeCalendario?
     /// El dia sobre el que se esta soltando una barra.
@@ -220,7 +220,7 @@ struct VistaMesIPad: View {
             .frame(width: max(ancho * CGFloat(b.col1 - b.col0 + 1) - antes - despues, 8), height: altoBarra, alignment: .leading)
             .background(Paleta.v2.acento.opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
-            .onTapGesture { if !t.soloLectura { corregir(b.fila) } }
+            .onTapGesture { if !t.soloLectura { abrir(b.fila) } }
             .accessibilityAddTraits(.isButton)
         Group {
             if movible { pieza.draggable(b.fila) } else { pieza }

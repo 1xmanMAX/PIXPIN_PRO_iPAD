@@ -1935,6 +1935,287 @@ pub struct PlantillaPropiaMac {
     pub filas: u32,
 }
 
+/// Un **bloque del cuerpo** de la fila (Windows 72ef7c31, `mesa/fila.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BloqueMac {
+    pub id: String,
+    /// `parrafo`, `titulo1`..`titulo3`, `lista`, `numerada`, `casilla`,
+    /// `cita`, `destacado`, `codigo`, `desplegable`, `separador`; o, si no es
+    /// de texto, `medio`, `enlace`, `subpagina`, `vista`, `otro`.
+    pub estilo: String,
+    pub texto: String,
+    pub hecha: Option<bool>,
+    pub sangria: i32,
+    /// El numero de un elemento de lista numerada.
+    pub numero: Option<u32>,
+    /// Un plegable con hijos.
+    pub con_hijos: bool,
+}
+
+/// **La fila como documento**: el titulo, las propiedades con su valor, el
+/// cuerpo y las filas vecinas (en el orden de la vista).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DocumentoMac {
+    pub fila: String,
+    pub titulo: String,
+    pub propiedades: Vec<ValorDeTarjetaMac>,
+    pub bloques: Vec<BloqueMac>,
+    pub anterior: Option<String>,
+    pub siguiente: Option<String>,
+    pub solo_lectura: bool,
+}
+
+use pindesk_bases::modelo::{Bloque, ClaseBloque, EstiloTexto, IdBloque};
+
+const ESTILOS_DE_BLOQUE: [(EstiloTexto, bool, &str); 12] = [
+    (EstiloTexto::Parrafo, false, "parrafo"),
+    (EstiloTexto::Titulo1, false, "titulo1"),
+    (EstiloTexto::Titulo2, false, "titulo2"),
+    (EstiloTexto::Titulo3, false, "titulo3"),
+    (EstiloTexto::Lista, false, "lista"),
+    (EstiloTexto::Numerada, false, "numerada"),
+    (EstiloTexto::Casilla, false, "casilla"),
+    (EstiloTexto::Cita, false, "cita"),
+    (EstiloTexto::Cita, true, "destacado"),
+    (EstiloTexto::Codigo, false, "codigo"),
+    (EstiloTexto::Desplegable, false, "desplegable"),
+    (EstiloTexto::Separador, false, "separador"),
+];
+
+/// Los estilos de bloque de texto, en el orden de «Convertir en».
+#[uniffi::export]
+pub fn estilos_de_bloque() -> Vec<String> {
+    ESTILOS_DE_BLOQUE.iter().map(|(_, _, c)| c.to_string()).collect()
+}
+
+fn estilo_de_clave(c: &str) -> Option<(EstiloTexto, bool)> {
+    ESTILOS_DE_BLOQUE.iter().find(|(_, _, k)| *k == c).map(|(e, a, _)| (*e, *a))
+}
+
+fn clave_de_bloque(b: &Bloque) -> &'static str {
+    use pindesk_bases::interfaz::cuerpo;
+    match &b.clase {
+        ClaseBloque::Texto { estilo, .. } => {
+            let aviso = *estilo == EstiloTexto::Cita && cuerpo::aviso_de(b).is_some();
+            ESTILOS_DE_BLOQUE
+                .iter()
+                .find(|(e, a, _)| e == estilo && *a == aviso)
+                .map_or("parrafo", |(_, _, k)| k)
+        }
+        ClaseBloque::Medio { .. } => "medio",
+        ClaseBloque::Enlace { .. } => "enlace",
+        ClaseBloque::Subpagina { .. } => "subpagina",
+        ClaseBloque::VistaEnlazada { .. } => "vista",
+        ClaseBloque::Desconocido { .. } => "otro",
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **La fila `fila` como documento**.
+    pub fn documento(&self, id: String, fila: String) -> Option<DocumentoMac> {
+        use pindesk_bases::interfaz::cuerpo;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let f = e.filas().fila(&IdFila::new(fila.clone()))?.clone();
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base
+            .titulo()
+            .and_then(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)))
+            .unwrap_or_default();
+        let propiedades = base
+            .propiedades
+            .iter()
+            .filter(|p| p.borrada.is_none() && p.tipo != TipoProp::Titulo)
+            .map(|p| ValorDeTarjetaMac {
+                nombre: p.nombre.clone(),
+                texto: f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default(),
+            })
+            .collect();
+        let vis = cuerpo::visibles(&cuerpo::ordenado(f.cuerpo.clone()));
+        let bloques = vis
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                let estilo = clave_de_bloque(b);
+                BloqueMac {
+                    id: b.id.0.clone(),
+                    estilo: estilo.into(),
+                    texto: match &b.clase {
+                        ClaseBloque::Medio { pie, .. } => pie.clone().unwrap_or_default(),
+                        ClaseBloque::Enlace { url } => url.clone(),
+                        _ => cuerpo::texto_de(b),
+                    },
+                    hecha: match &b.clase {
+                        ClaseBloque::Texto { hecha, .. } => *hecha,
+                        _ => None,
+                    },
+                    sangria: b.sangria.max(0),
+                    numero: (estilo == "numerada").then(|| cuerpo::numero_de_lista(&vis, i) as u32),
+                    con_hijos: cuerpo::fin_de_hijos(&vis, i) > i,
+                }
+            })
+            .collect();
+        let orden: Vec<String> = e.resultado().filas().iter().map(|x| x.0.clone()).collect();
+        let i = orden.iter().position(|x| *x == fila);
+        Some(DocumentoMac {
+            fila,
+            titulo,
+            propiedades,
+            bloques,
+            anterior: i.and_then(|i| i.checked_sub(1)).and_then(|j| orden.get(j).cloned()),
+            siguiente: i.and_then(|i| orden.get(i + 1).cloned()),
+            solo_lectura: e.solo_lectura(),
+        })
+    }
+
+    /// **Lo escrito en un bloque**; `seguir` (Intro) abre uno nuevo debajo
+    /// (una lista sigue siendo lista; una vacia vuelve a parrafo). Devuelve
+    /// el bloque que queda para escribir.
+    pub fn escribir_bloque(&self, id: String, fila: String, bloque: String, texto: String, seguir: bool) -> Option<String> {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_bases::servicios::CambioBloque;
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            let b = cuerpo_.iter().find(|b| b.id.0 == bloque)?.clone();
+            let estilo = match &b.clase {
+                ClaseBloque::Texto { estilo, .. } => Some(*estilo),
+                _ => None,
+            };
+            let sigue_lista =
+                matches!(estilo, Some(EstiloTexto::Lista | EstiloTexto::Numerada | EstiloTexto::Casilla));
+            if seguir && texto.is_empty() && sigue_lista {
+                return Some((vec![CambioBloque::Poner(cuerpo::con_estilo(&b, EstiloTexto::Parrafo, false))], Some(bloque.clone())));
+            }
+            let mut cambios = Vec::new();
+            if cuerpo::texto_de(&b) != texto {
+                cambios.push(CambioBloque::Poner(cuerpo::con_texto(&b, &texto)));
+            }
+            let mut sigue = None;
+            if seguir {
+                let con_cambio = cuerpo::aplicar(cuerpo_, &cambios);
+                let e = if sigue_lista { estilo.unwrap_or(EstiloTexto::Parrafo) } else { EstiloTexto::Parrafo };
+                let n = cuerpo::nuevo_texto(&con_cambio, Some(&b.id), e, azar, "", false);
+                sigue = Some(n.id.0.clone());
+                cambios.push(CambioBloque::Poner(n));
+            }
+            Some((cambios, sigue))
+        })
+        .flatten()
+    }
+
+    /// **Un bloque nuevo** de `estilo` detras de `tras` (nada: al principio).
+    pub fn bloque_nuevo(&self, id: String, fila: String, tras: Option<String>, estilo: String) -> Option<String> {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_bases::servicios::CambioBloque;
+        let (e, aviso) = estilo_de_clave(&estilo).unwrap_or((EstiloTexto::Parrafo, false));
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            let n = cuerpo::nuevo_texto(cuerpo_, tras.map(IdBloque::new).as_ref(), e, azar, "", aviso);
+            let nid = n.id.0.clone();
+            Some((vec![CambioBloque::Poner(n)], Some(nid)))
+        })
+        .flatten()
+    }
+
+    /// **Lo del menu de un bloque**: `convertir:<estilo>`, `sangrar`,
+    /// `quitar-sangria`, `subir`, `bajar`, `duplicar`, `borrar`, `marcar`,
+    /// `desmarcar`; o `antes:<bloque>`/`al-final` para moverlo (con sus
+    /// hijos) al soltarlo. Un paso de deshacer.
+    pub fn accion_de_bloque(&self, id: String, fila: String, bloque: String, accion: String) -> bool {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_bases::servicios::CambioBloque;
+        self.con_cuerpo(&id, &fila, |cuerpo_, azar| {
+            let bid = IdBloque::new(bloque.clone());
+            let b = cuerpo_.iter().find(|b| b.id == bid)?.clone();
+            let cambios = match accion.as_str() {
+                "sangrar" => cuerpo::sangrar(cuerpo_, &bid, 1),
+                "quitar-sangria" => cuerpo::sangrar(cuerpo_, &bid, -1),
+                "subir" => cuerpo::mover(cuerpo_, &bid, true),
+                "bajar" => cuerpo::mover(cuerpo_, &bid, false),
+                "duplicar" => cuerpo::duplicar(cuerpo_, &bid, azar),
+                "borrar" => cuerpo::quitar(cuerpo_, &bid),
+                "marcar" => vec![CambioBloque::Poner(cuerpo::con_hecha(&b, true))],
+                "desmarcar" => vec![CambioBloque::Poner(cuerpo::con_hecha(&b, false))],
+                "al-final" => cuerpo::mover_antes_de(cuerpo_, &bid, None),
+                a => {
+                    if let Some(antes) = a.strip_prefix("antes:") {
+                        cuerpo::mover_antes_de(cuerpo_, &bid, Some(&IdBloque::new(antes)))
+                    } else {
+                        let (e, aviso) = estilo_de_clave(a.strip_prefix("convertir:")?)?;
+                        vec![CambioBloque::Poner(cuerpo::con_estilo(&b, e, aviso))]
+                    }
+                }
+            };
+            Some((cambios, ()))
+        })
+        .is_some()
+    }
+
+    /// **«Copiar como texto»**: el titulo, las propiedades con valor y el
+    /// cuerpo en Markdown.
+    pub fn fila_como_texto(&self, id: String, fila: String) -> Option<String> {
+        let doc = self.documento(id, fila)?;
+        let mut s = format!("# {}\n\n", doc.titulo);
+        for p in &doc.propiedades {
+            if !p.texto.trim().is_empty() {
+                s.push_str(&format!("{}: {}\n", p.nombre, p.texto));
+            }
+        }
+        if !doc.bloques.is_empty() {
+            s.push('\n');
+        }
+        for b in &doc.bloques {
+            let t = &b.texto;
+            let linea = match b.estilo.as_str() {
+                "titulo1" => format!("# {t}"),
+                "titulo2" => format!("## {t}"),
+                "titulo3" => format!("### {t}"),
+                "lista" | "desplegable" => format!("- {t}"),
+                "numerada" => format!("{}. {t}", b.numero.unwrap_or(1)),
+                "casilla" => format!("- [{}] {t}", if b.hecha == Some(true) { "x" } else { " " }),
+                "cita" | "destacado" => format!("> {t}"),
+                "codigo" => format!("```\n{t}\n```"),
+                "separador" => "---".into(),
+                _ => t.clone(),
+            };
+            if !linea.is_empty() {
+                s.push_str(&"  ".repeat(b.sangria as usize));
+                s.push_str(&linea);
+            }
+            s.push('\n');
+        }
+        Some(s)
+    }
+}
+
+impl MesaMac {
+    /// Calcula los cambios del cuerpo de `fila` y los aplica en un paso.
+    /// `Some(lo que devuelve f)` si se aplico (o no habia nada que cambiar).
+    fn con_cuerpo<T>(
+        &self,
+        id: &str,
+        fila: &str,
+        f: impl FnOnce(&[Bloque], &mut pindesk_bases::repositorio::Azar) -> Option<(Vec<pindesk_bases::servicios::CambioBloque>, T)>,
+    ) -> Option<T> {
+        use pindesk_bases::interfaz::cuerpo;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(id)?;
+        if e.solo_lectura() {
+            return None;
+        }
+        let fid = IdFila::new(fila);
+        let cuerpo_ = cuerpo::ordenado(e.filas().fila(&fid)?.cuerpo.clone());
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let (cambios, r) = f(&cuerpo_, &mut azar)?;
+        if cambios.is_empty() || e.editar_bloques(&fid, cambios) {
+            Some(r)
+        } else {
+            e.olvidar_error();
+            None
+        }
+    }
+}
+
 /// **Las plantillas de fila** de la coleccion (Windows 5d86cbbe,
 /// `mesa/plantillas.rs`): las vivas, por su orden, y la de por defecto de
 /// la vista puesta.
@@ -2762,6 +3043,49 @@ mod pruebas {
         assert!(t.filas.iter().any(|x| x.titulo == "Pedir cemento"));
         assert!(!m.anadir_mensaje(chat, "no-existe".into(), id, None));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_fila_se_abre_como_documento_y_se_escribe() {
+        // Windows 72ef7c31 (`mesa/fila.rs`).
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let f = t.filas[1].id.clone();
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        assert_eq!(d.titulo, t.filas[1].titulo);
+        assert_eq!(d.anterior.as_deref(), Some(t.filas[0].id.as_str()));
+        assert!(!d.propiedades.is_empty());
+        let antes = d.bloques.len();
+        // Un bloque nuevo al principio, escribir e Intro: sigue otro.
+        let b = m.bloque_nuevo(id.clone(), f.clone(), None, "lista".into()).unwrap();
+        let sigue = m.escribir_bloque(id.clone(), f.clone(), b.clone(), "Cemento".into(), true).unwrap();
+        assert_ne!(sigue, b);
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        assert_eq!(d.bloques.len(), antes + 2);
+        assert_eq!((d.bloques[0].estilo.as_str(), d.bloques[0].texto.as_str()), ("lista", "Cemento"));
+        assert_eq!(d.bloques[1].estilo, "lista", "una lista sigue siendo lista");
+        // Intro en la lista vacia: vuelve a parrafo.
+        assert_eq!(m.escribir_bloque(id.clone(), f.clone(), sigue.clone(), String::new(), true).as_deref(), Some(sigue.as_str()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques[1].estilo, "parrafo");
+        // Convertir, sangrar, bajar, duplicar y borrar: cada uno un paso.
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "convertir:casilla".into()));
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "marcar".into()));
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        assert_eq!((d.bloques[0].estilo.as_str(), d.bloques[0].hecha), ("casilla", Some(true)));
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "convertir:destacado".into()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques[0].estilo, "destacado");
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "bajar".into()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques[1].id, b);
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "duplicar".into()));
+        assert_eq!(m.documento(id.clone(), f.clone()).unwrap().bloques.len(), antes + 3);
+        assert!(m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "borrar".into()));
+        assert!(m.deshacer(id.clone()));
+        assert!(m.documento(id.clone(), f.clone()).unwrap().bloques.iter().any(|x| x.id == b));
+        assert!(!m.accion_de_bloque(id.clone(), f.clone(), b.clone(), "convertir:nada".into()));
+        let texto = m.fila_como_texto(id.clone(), f.clone()).unwrap();
+        assert!(texto.starts_with(&format!("# {}", t.filas[1].titulo)) && texto.contains("> Cemento"), "{texto}");
+        assert_eq!(estilos_de_bloque().len(), 12);
     }
 
     #[test]

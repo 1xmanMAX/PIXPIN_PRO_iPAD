@@ -22,7 +22,7 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var elegida: String?
     @Published private(set) var tabla: TablaMac?
     /// La fila cuyo historial se ve.
-    @Published var historialDe: FilaConHistorial?
+    @Published var historialDe: FilaElegida?
 
     /// La coleccion con la que abrir la Mesa (lo convertido desde el chat).
     static var alAbrir: String?
@@ -213,7 +213,8 @@ final class ModeloMesa: ObservableObject {
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico"].contains(modo), tabla == nil else { return }
+              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico", "documento"].contains(modo), tabla == nil else { return }
+        if modo == "documento" { return crearDeSerie("actas") }
         let calendario = modo == "mes" || modo == "semana"
         crearDeSerie(calendario || modo == "cronograma" ? "actas" : "incidencias")
         let tipo = calendario ? "calendario" : modo
@@ -440,8 +441,8 @@ private struct VistaColeccionIPad: View {
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
     @State private var nueva = ""
-    @State private var editando: FilaMac?
-    @State private var titulo = ""
+    /// La fila abierta como documento.
+    @State private var abierta: FilaElegida?
     @State private var filtrando = false
 
     var body: some View {
@@ -459,17 +460,17 @@ private struct VistaColeccionIPad: View {
                 // La vista Grafico (Windows 12be1010, Mac 8932462c).
                 VistaGraficoIPad(id: id, t: t, m: m)
             } else if tipo == "calendario" {
-                VistaCalendarioIPad(t: t, m: m, corregir: corregir)
+                VistaCalendarioIPad(t: t, m: m, abrir: abrir)
             } else if tipo == "galeria", let g = m.galeria {
-                VistaGaleriaIPad(g: g, t: t, m: m, corregir: corregir)
+                VistaGaleriaIPad(g: g, t: t, m: m, abrir: abrir)
                 if !t.soloLectura, !g.agrupada { cajaNueva }
             } else if tipo == "cronograma", let c = m.cronograma {
-                VistaCronogramaIPad(c: c, t: t, m: m, corregir: corregir)
+                VistaCronogramaIPad(c: c, t: t, m: m, abrir: abrir)
                 if !t.soloLectura { cajaNueva }
             } else if tipo == "tablero", let b = m.tablero {
-                VistaTableroIPad(b: b, t: t, m: m, corregir: corregir)
+                VistaTableroIPad(b: b, t: t, m: m, abrir: abrir)
             } else if tipo == "lista", let l = m.lista {
-                VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
+                VistaListaIPad(lista: l, t: t, m: m, abrir: abrir)
                 // Agrupada, cada grupo lleva su «+».
                 if !t.soloLectura, !l.agrupada { cajaNueva }
                 calculos
@@ -496,14 +497,15 @@ private struct VistaColeccionIPad: View {
             FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
         }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
-        .alert(Lengua.t("col-prop-nombre"), isPresented: Binding(get: { editando != nil }, set: { if !$0 { editando = nil } })) {
-            TextField(Lengua.t("col-fmt-sin-titulo"), text: $titulo)
-            Button(Lengua.t("col-win-cancelar"), role: .cancel) { editando = nil }
-            Button(Lengua.t("col-win-guardar")) {
-                if let f = editando { m.ponerTitulo(f.id, titulo) }
-                editando = nil
-            }
+        .sheet(item: $abierta) { f in
+            if let id = m.elegida { VistaDocumentoIPad(id: id, fila: f.id, m: m) }
         }
+        #if DEBUG
+        .onAppear {
+            // Las capturas: la primera fila, abierta.
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "documento", let f = t.filas.first { abrir(f.id) }
+        }
+        #endif
     }
 
     /// «Rehacer», sin el atajo de Windows que lleva detras el texto.
@@ -672,7 +674,7 @@ private struct VistaColeccionIPad: View {
     }
 
     private func fila(_ f: FilaMac) -> some View {
-        Button { corregir(f) } label: {
+        Button { abrir(f.id) } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(f.titulo.isEmpty ? Lengua.t("col-fmt-sin-titulo") : f.titulo)
                     .font(.system(size: 16))
@@ -711,13 +713,8 @@ private struct VistaColeccionIPad: View {
         }
     }
 
-    private func corregir(_ fila: String) {
-        if let f = t.filas.first(where: { $0.id == fila }) { corregir(f) }
-    }
-
-    private func corregir(_ f: FilaMac) {
-        titulo = f.titulo
-        editando = f
+    private func abrir(_ fila: String) {
+        abierta = FilaElegida(id: fila, titulo: "")
     }
 
     /// «Nueva fila»: su titulo e Intro.

@@ -12,7 +12,7 @@ struct VistaListaIPad: View {
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
     /// Corregir el titulo de una fila (el mismo cuadro que en la tabla).
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
@@ -60,7 +60,7 @@ struct VistaListaIPad: View {
 
     private func fila(_ f: FilaListaMac) -> some View {
         let valores = Array(zip(lista.mostrar, f.valores)).filter { !$0.1.isEmpty }
-        return Button { corregir(f.id) } label: {
+        return Button { abrir(f.id) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     if let c = f.codigo {

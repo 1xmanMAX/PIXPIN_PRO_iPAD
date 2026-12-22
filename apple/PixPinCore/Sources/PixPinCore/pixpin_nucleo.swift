@@ -9363,6 +9363,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func aTabla(id: String, entera: Bool)  -> TablaDeColeccionMac?
     
     /**
+     * **Lo del menu de un bloque**: `convertir:<estilo>`, `sangrar`,
+     * `quitar-sangria`, `subir`, `bajar`, `duplicar`, `borrar`, `marcar`,
+     * `desmarcar`; o `antes:<bloque>`/`al-final` para moverlo (con sus
+     * hijos) al soltarlo. Un paso de deshacer.
+     */
+    func accionDeBloque(id: String, fila: String, bloque: String, accion: String)  -> Bool
+    
+    /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
      */
     func agrupar(id: String, prop: String?)  -> Bool
@@ -9378,6 +9386,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * se copia al chat de la coleccion y la fila cita la copia.
      */
     func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: String?)  -> Bool
+    
+    /**
+     * **Un bloque nuevo** de `estilo` detras de `tras` (nada: al principio).
+     */
+    func bloqueNuevo(id: String, fila: String, tras: String?, estilo: String)  -> String?
     
     /**
      * **Borra** las filas `filas` de la coleccion `id` (se deshace).
@@ -9438,6 +9451,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func destinosDeMensaje()  -> [DestinoDeMensajeMac]
     
     /**
+     * **La fila `fila` como documento**.
+     */
+    func documento(id: String, fila: String)  -> DocumentoMac?
+    
+    /**
      * **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
      */
     func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String)  -> Bool
@@ -9446,6 +9464,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * **Una pestana**: pone la vista `vista`.
      */
     func elegirVista(id: String, vista: String)  -> Bool
+    
+    /**
+     * **Lo escrito en un bloque**; `seguir` (Intro) abre uno nuevo debajo
+     * (una lista sigue siendo lista; una vacia vuelve a parrafo). Devuelve
+     * el bloque que queda para escribir.
+     */
+    func escribirBloque(id: String, fila: String, bloque: String, texto: String, seguir: Bool)  -> String?
     
     /**
      * **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
@@ -9459,6 +9484,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Las fechas de la tarea `fila` (sin fecha: hoy y hito).
      */
     func fechasDeTarea(id: String, fila: String)  -> FechasDeTareaMac?
+    
+    /**
+     * **«Copiar como texto»**: el titulo, las propiedades con valor y el
+     * cuerpo en Markdown.
+     */
+    func filaComoTexto(id: String, fila: String)  -> String?
     
     /**
      * **La Galeria** de la vista puesta (con la busqueda de `tabla`).
@@ -9772,6 +9803,25 @@ open func aTabla(id: String, entera: Bool) -> TablaDeColeccionMac?  {
 }
     
     /**
+     * **Lo del menu de un bloque**: `convertir:<estilo>`, `sangrar`,
+     * `quitar-sangria`, `subir`, `bajar`, `duplicar`, `borrar`, `marcar`,
+     * `desmarcar`; o `antes:<bloque>`/`al-final` para moverlo (con sus
+     * hijos) al soltarlo. Un paso de deshacer.
+     */
+open func accionDeBloque(id: String, fila: String, bloque: String, accion: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_accion_de_bloque(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),
+        FfiConverterString.lower(accion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
      */
 open func agrupar(id: String, prop: String?) -> Bool  {
@@ -9813,6 +9863,22 @@ open func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: 
         FfiConverterString.lower(mensaje),
         FfiConverterString.lower(base),
         FfiConverterOptionString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Un bloque nuevo** de `estilo` detras de `tras` (nada: al principio).
+     */
+open func bloqueNuevo(id: String, fila: String, tras: String?, estilo: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_bloque_nuevo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterOptionString.lower(tras),
+        FfiConverterString.lower(estilo),uniffiCallStatus
     )
 })
 }
@@ -9966,6 +10032,20 @@ open func destinosDeMensaje() -> [DestinoDeMensajeMac]  {
 }
     
     /**
+     * **La fila `fila` como documento**.
+     */
+open func documento(id: String, fila: String) -> DocumentoMac?  {
+    return try!  FfiConverterOptionTypeDocumentoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_documento(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
      */
 open func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String) -> Bool  {
@@ -9996,6 +10076,25 @@ open func elegirVista(id: String, vista: String) -> Bool  {
 }
     
     /**
+     * **Lo escrito en un bloque**; `seguir` (Intro) abre uno nuevo debajo
+     * (una lista sigue siendo lista; una vacia vuelve a parrafo). Devuelve
+     * el bloque que queda para escribir.
+     */
+open func escribirBloque(id: String, fila: String, bloque: String, texto: String, seguir: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_escribir_bloque(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),
+        FfiConverterString.lower(texto),
+        FfiConverterBool.lower(seguir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
      * filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
      * la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
@@ -10021,6 +10120,21 @@ open func fechasDeTarea(id: String, fila: String) -> FechasDeTareaMac?  {
     return try!  FfiConverterOptionTypeFechasDeTareaMac.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_fechas_de_tarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Copiar como texto»**: el titulo, las propiedades con valor y el
+     * cuerpo en Markdown.
+     */
+open func filaComoTexto(id: String, fila: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_fila_como_texto(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(fila),uniffiCallStatus
@@ -31950,6 +32064,105 @@ public func FfiConverterTypeBloqueHorario_lower(_ value: BloqueHorario) -> RustB
 
 
 /**
+ * Un **bloque del cuerpo** de la fila (Windows 72ef7c31, `mesa/fila.rs`).
+ */
+public struct BloqueMac: Equatable, Hashable {
+    public var id: String
+    /**
+     * `parrafo`, `titulo1`..`titulo3`, `lista`, `numerada`, `casilla`,
+     * `cita`, `destacado`, `codigo`, `desplegable`, `separador`; o, si no es
+     * de texto, `medio`, `enlace`, `subpagina`, `vista`, `otro`.
+     */
+    public var estilo: String
+    public var texto: String
+    public var hecha: Bool?
+    public var sangria: Int32
+    /**
+     * El numero de un elemento de lista numerada.
+     */
+    public var numero: UInt32?
+    /**
+     * Un plegable con hijos.
+     */
+    public var conHijos: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * `parrafo`, `titulo1`..`titulo3`, `lista`, `numerada`, `casilla`,
+         * `cita`, `destacado`, `codigo`, `desplegable`, `separador`; o, si no es
+         * de texto, `medio`, `enlace`, `subpagina`, `vista`, `otro`.
+         */estilo: String, texto: String, hecha: Bool?, sangria: Int32, 
+        /**
+         * El numero de un elemento de lista numerada.
+         */numero: UInt32?, 
+        /**
+         * Un plegable con hijos.
+         */conHijos: Bool) {
+        self.id = id
+        self.estilo = estilo
+        self.texto = texto
+        self.hecha = hecha
+        self.sangria = sangria
+        self.numero = numero
+        self.conHijos = conHijos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BloqueMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBloqueMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BloqueMac {
+        return
+            try BloqueMac(
+                id: FfiConverterString.read(from: &buf), 
+                estilo: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                hecha: FfiConverterOptionBool.read(from: &buf), 
+                sangria: FfiConverterInt32.read(from: &buf), 
+                numero: FfiConverterOptionUInt32.read(from: &buf), 
+                conHijos: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BloqueMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.estilo, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterOptionBool.write(value.hecha, into: &buf)
+        FfiConverterInt32.write(value.sangria, into: &buf)
+        FfiConverterOptionUInt32.write(value.numero, into: &buf)
+        FfiConverterBool.write(value.conHijos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBloqueMac_lift(_ buf: RustBuffer) throws -> BloqueMac {
+    return try FfiConverterTypeBloqueMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBloqueMac_lower(_ value: BloqueMac) -> RustBuffer {
+    return FfiConverterTypeBloqueMac.lower(value)
+}
+
+
+/**
  * Lo que sale de una vuelta de la mezcla: mono `Float32` de `-1` a `1`.
  */
 public struct BloqueMezclado: Equatable, Hashable {
@@ -39400,6 +39613,84 @@ public func FfiConverterTypeDisposicionHorario_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeDisposicionHorario_lower(_ value: DisposicionHorario) -> RustBuffer {
     return FfiConverterTypeDisposicionHorario.lower(value)
+}
+
+
+/**
+ * **La fila como documento**: el titulo, las propiedades con su valor, el
+ * cuerpo y las filas vecinas (en el orden de la vista).
+ */
+public struct DocumentoMac: Equatable, Hashable {
+    public var fila: String
+    public var titulo: String
+    public var propiedades: [ValorDeTarjetaMac]
+    public var bloques: [BloqueMac]
+    public var anterior: String?
+    public var siguiente: String?
+    public var soloLectura: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fila: String, titulo: String, propiedades: [ValorDeTarjetaMac], bloques: [BloqueMac], anterior: String?, siguiente: String?, soloLectura: Bool) {
+        self.fila = fila
+        self.titulo = titulo
+        self.propiedades = propiedades
+        self.bloques = bloques
+        self.anterior = anterior
+        self.siguiente = siguiente
+        self.soloLectura = soloLectura
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DocumentoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDocumentoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DocumentoMac {
+        return
+            try DocumentoMac(
+                fila: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                propiedades: FfiConverterSequenceTypeValorDeTarjetaMac.read(from: &buf), 
+                bloques: FfiConverterSequenceTypeBloqueMac.read(from: &buf), 
+                anterior: FfiConverterOptionString.read(from: &buf), 
+                siguiente: FfiConverterOptionString.read(from: &buf), 
+                soloLectura: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DocumentoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fila, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterSequenceTypeValorDeTarjetaMac.write(value.propiedades, into: &buf)
+        FfiConverterSequenceTypeBloqueMac.write(value.bloques, into: &buf)
+        FfiConverterOptionString.write(value.anterior, into: &buf)
+        FfiConverterOptionString.write(value.siguiente, into: &buf)
+        FfiConverterBool.write(value.soloLectura, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDocumentoMac_lift(_ buf: RustBuffer) throws -> DocumentoMac {
+    return try FfiConverterTypeDocumentoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDocumentoMac_lower(_ value: DocumentoMac) -> RustBuffer {
+    return FfiConverterTypeDocumentoMac.lower(value)
 }
 
 
@@ -78246,6 +78537,30 @@ fileprivate struct FfiConverterOptionTypeDireccionRecordada: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDocumentoMac: FfiConverterRustBuffer {
+    typealias SwiftType = DocumentoMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDocumentoMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDocumentoMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEditadoFuera: FfiConverterRustBuffer {
     typealias SwiftType = EditadoFuera?
 
@@ -81168,6 +81483,31 @@ fileprivate struct FfiConverterSequenceTypeBloqueHorario: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBloqueHorario.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeBloqueMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BloqueMac]
+
+    public static func write(_ value: [BloqueMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBloqueMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BloqueMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BloqueMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBloqueMac.read(from: &buf))
         }
         return seq
     }
@@ -90797,6 +91137,16 @@ public func claveDeCalculo(funcion: String) -> String  {
 })
 }
 /**
+ * Los estilos de bloque de texto, en el orden de «Convertir en».
+ */
+public func estilosDeBloque() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_estilos_de_bloque(uniffiCallStatus
+    )
+})
+}
+/**
  * **Las plantillas de serie** de «Nueva colección» (Windows 6f5c549b), por
  * grupos: primero las de obra, luego las de estudios.
  */
@@ -93647,6 +93997,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_clave_de_calculo() != 28875) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_estilos_de_bloque() != 45247) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_plantillas_de_serie() != 637) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -96245,6 +96598,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_a_tabla() != 43547) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_accion_de_bloque() != 49712) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_agrupar() != 8901) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -96252,6 +96608,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_mensaje() != 55723) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_bloque_nuevo() != 42696) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_filas() != 49905) {
@@ -96284,16 +96643,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_destinos_de_mensaje() != 45271) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_documento() != 30081) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_o_borrar_plantilla_de_fila() != 25841) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_escribir_bloque() != 61213) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_exportar() != 49191) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_fechas_de_tarea() != 35693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_fila_como_texto() != 45660) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_galeria() != 41663) {

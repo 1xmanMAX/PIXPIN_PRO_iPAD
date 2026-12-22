@@ -11,7 +11,7 @@ import SwiftUI
 struct VistaSemanaIPad: View {
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
     /// Un dia de la semana que se ve; nada, la de hoy.
     @State private var ancla: Int64?
     @Environment(\.horizontalSizeClass) private var clase
@@ -86,7 +86,7 @@ struct VistaSemanaIPad: View {
                         .frame(width: margen - 6, height: altoCarril, alignment: .trailing)
                 }
                 ForEach(Array(s.barras.enumerated()), id: \.offset) { _, b in
-                    Button { corregir(b.fila) } label: {
+                    Button { abrir(b.fila) } label: {
                         Text(Self.titulo(b.titulo))
                             .font(.system(size: letra, weight: .medium))
                             .foregroundStyle(Paleta.v2.texto)
@@ -134,13 +134,13 @@ struct VistaSemanaIPad: View {
                 .padding(.trailing, 8)
                 .padding(.vertical, 6)
             }
-            .onAppear { abrir(s, lector) }
-            .onChange(of: s.dias.first?.ordinal) { _, _ in abrir(s, lector) }
+            .onAppear { situar(s, lector) }
+            .onChange(of: s.dias.first?.ordinal) { _, _ in situar(s, lector) }
         }
     }
 
     /// Con una hora de aire por encima de lo primero que hay.
-    private func abrir(_ s: SemanaMac, _ lector: ScrollViewProxy) {
+    private func situar(_ s: SemanaMac, _ lector: ScrollViewProxy) {
         lector.scrollTo(max(Int(s.primerMinuto / 60) - 1, 0), anchor: .top)
     }
 
@@ -148,7 +148,7 @@ struct VistaSemanaIPad: View {
         let w = ancho / CGFloat(max(b.columnas, 1))
         let alto = max(CGFloat(b.minutoHasta) - CGFloat(b.minutoDesde), 0) / 60 * altoHora
         let hora = String(format: "%02d:%02d", Int(b.minutoDesde / 60), Int(b.minutoDesde % 60))
-        return Button { corregir(b.fila) } label: {
+        return Button { abrir(b.fila) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.titulo(b.titulo))
                     .font(.system(size: letra, weight: .medium))

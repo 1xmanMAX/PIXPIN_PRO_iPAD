@@ -12,7 +12,7 @@ import PixPinCore
 import SwiftUI
 
 /// La fila cuyo historial se ve.
-struct FilaConHistorial: Identifiable {
+struct FilaElegida: Identifiable {
     let id: String
     let titulo: String
 }
@@ -23,7 +23,7 @@ struct AccionesDeFila: View {
     let m: ModeloMesa
 
     var body: some View {
-        Button { m.historialDe = FilaConHistorial(id: fila, titulo: titulo) } label: {
+        Button { m.historialDe = FilaElegida(id: fila, titulo: titulo) } label: {
             Label(Lengua.t("col-fila-historial"), systemImage: "clock.arrow.circlepath")
         }
         Button { m.plantillaDesdeFila(fila) } label: {
@@ -85,7 +85,7 @@ struct GestionarPlantillas: View {
 }
 
 struct HojaDeHistorial: View {
-    let fila: FilaConHistorial
+    let fila: FilaElegida
     let m: ModeloMesa
     @State private var dias: [DiaDeHistorialMac] = []
     @Environment(\.dismiss) private var cerrar

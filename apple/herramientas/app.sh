@@ -195,7 +195,7 @@ capturas)
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Las vistas de la Mesa, con una coleccion de ejemplo.
-        for modo in lista tablero mes semana galeria cronograma grafico; do
+        for modo in lista tablero mes semana galeria cronograma grafico documento; do
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
             xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion mesa -PixPinModo "$modo" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true

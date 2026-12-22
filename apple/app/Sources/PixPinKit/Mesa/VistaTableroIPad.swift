@@ -12,7 +12,7 @@ struct VistaTableroIPad: View {
     let b: ListaMac
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
     /// La columna o la tarjeta sobre la que se esta soltando.
     @State private var encima: String?
 
@@ -111,7 +111,7 @@ struct VistaTableroIPad: View {
         if t.soloLectura {
             cara(f)
         } else {
-            Button { corregir(f.id) } label: { cara(f) }
+            Button { abrir(f.id) } label: { cara(f) }
                 .buttonStyle(.plain)
                 .draggable(f.id)
                 .contextMenu {

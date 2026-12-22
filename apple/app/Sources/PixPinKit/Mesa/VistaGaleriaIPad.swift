@@ -14,7 +14,7 @@ struct VistaGaleriaIPad: View {
     let g: GaleriaMac
     let t: TablaMac
     @ObservedObject var m: ModeloMesa
-    let corregir: (_ fila: String) -> Void
+    let abrir: (_ fila: String) -> Void
     @Environment(\.horizontalSizeClass) private var clase
 
     /// En el iPhone: tres, dos o una por fila.
@@ -59,7 +59,7 @@ struct VistaGaleriaIPad: View {
     }
 
     private func tarjeta(_ c: TarjetaMac, conPortada: Bool) -> some View {
-        Button { corregir(c.id) } label: {
+        Button { abrir(c.id) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 if conPortada {
                     PortadaDeTarjeta(ruta: c.portada, enlace: c.enlace, encajar: g.ajuste == "encajar")
