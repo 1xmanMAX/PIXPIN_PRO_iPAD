@@ -85,6 +85,8 @@ pub struct VistaMac {
 pub struct PropiedadMac {
     pub id: String,
     pub nombre: String,
+    /// Su tipo (`texto`, `seleccion`…), para el editor de propiedad.
+    pub tipo: String,
     pub visible: bool,
     pub agrupable: bool,
     pub operadores: Vec<OperadorMac>,
@@ -497,6 +499,7 @@ impl MesaMac {
             .map(|p| PropiedadMac {
                 id: p.id.0.clone(),
                 nombre: p.nombre.clone(),
+                tipo: p.tipo.nombre().to_string(),
                 visible: columnas.iter().any(|c| c.id == p.id),
                 agrupable: agrupables.contains(&p.id),
                 operadores: arbol_de_filtro::operadores_de(p.tipo)
@@ -634,6 +637,105 @@ impl MesaMac {
         let Some(mut v) = e.vista().cloned() else { return false };
         v.filtro = arbol_de_filtro::para_guardar(&Filtro::Grupo { todas, hijos });
         e.cambiar_vista(v)
+    }
+
+    /// **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
+    /// tipos de su rejilla, los doce principales y los demas.
+    pub fn tipos_de_propiedad(&self) -> Vec<String> {
+        vistas::TIPOS_PRINCIPALES.iter().chain(vistas::TIPOS_MAS.iter()).map(|t| t.nombre().to_string()).collect()
+    }
+
+    /// **Guarda el editor de propiedad**: `prop` nada crea una nueva
+    /// (visible en todas las vistas); si cambia de tipo, primero la
+    /// conversion (con «(antes)»); despues el nombre y las opciones nuevas
+    /// (`opciones_nuevas`) o quitadas (`quitar_opciones`). Un paso de deshacer
+    /// por cambio, como en Windows.
+    pub fn guardar_propiedad(
+        &self,
+        id: String,
+        prop: Option<String>,
+        nombre: String,
+        tipo: String,
+        opciones_nuevas: Vec<String>,
+        quitar_opciones: Vec<String>,
+        locale: String,
+    ) -> bool {
+        use pindesk_bases::modelo::{ConfigProp, GrupoEstado, Orden, Propiedad};
+        let cat = catalogo(&locale);
+        let nombre = nombre.trim().to_string();
+        let Some(tipo) = TipoProp::de_nombre(&tipo) else { return false };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(base) = e.base().cloned() else { return false };
+        let grupo = |g: GrupoEstado| {
+            cat.t(match g {
+                GrupoEstado::PorHacer => "col-grupo-por-hacer",
+                GrupoEstado::EnCurso => "col-grupo-en-curso",
+                GrupoEstado::Hecho => "col-grupo-hecho",
+            })
+        };
+        let mut p = match prop.as_ref().and_then(|p| base.propiedad(&IdProp::new(p.clone()))) {
+            Some(p) => p.clone(),
+            None => {
+                if nombre.is_empty() {
+                    return false;
+                }
+                let mut ids = || e.nuevo_id();
+                let Some(config) = vistas::config_por_defecto(tipo, &base, false, &grupo, &mut ids) else { return false };
+                Propiedad::nueva(IdProp::new(e.nuevo_id()), &nombre, tipo, config, Orden::new("m"))
+            }
+        };
+        if p.tipo != tipo {
+            if p.tipo == TipoProp::Titulo {
+                return false;
+            }
+            let mut ids = || e.nuevo_id();
+            let Some(config) = vistas::config_por_defecto(tipo, &base, true, &grupo, &mut ids) else { return false };
+            p.tipo = tipo;
+            p.config = config;
+        }
+        if !nombre.is_empty() {
+            p.nombre = nombre;
+        }
+        let quitar: BTreeSet<String> = quitar_opciones.into_iter().collect();
+        let nuevas: Vec<String> = opciones_nuevas.into_iter().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+        if let Some(actuales) = p.opciones().map(|o| o.opciones.clone()) {
+            let mut todas = actuales;
+            for o in todas.iter_mut().filter(|o| quitar.contains(&o.id.0)) {
+                o.borrada = Some(crate::ahora_ms());
+            }
+            for n in &nuevas {
+                let op = e.opcion_nueva(&p, n, &todas, None);
+                todas.push(op);
+            }
+            if let ConfigProp::Opciones(o) = &mut p.config {
+                o.opciones = todas;
+            }
+        }
+        let antes = |n: &str| {
+            let mut a = fluent_bundle::FluentArgs::new();
+            a.set("d1", n.to_string());
+            cat.t_args("col-fmt-antes", &a)
+        };
+        e.guardar_propiedad(&p, &antes)
+    }
+
+    /// «Duplicar propiedad»: una copia («Nombre (copia)») con sus opciones.
+    pub fn duplicar_propiedad(&self, id: String, prop: String, locale: String) -> bool {
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(p) = e.base().and_then(|b| b.propiedad(&IdProp::new(prop.clone()))).cloned() else { return false };
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", p.nombre.clone());
+        e.duplicar_propiedad(&p.id, &cat.t_args("col-vista-copia", &a)).is_some()
+    }
+
+    /// «Borrar propiedad» (se restaura 90 dias; el titulo no se borra).
+    pub fn borrar_propiedad(&self, id: String, prop: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        e.borrar_propiedad(&IdProp::new(prop))
     }
 
     /// **«Ver» › Calculos al pie**: `funcion` (su nombre en disco;
@@ -4135,6 +4237,34 @@ mod pruebas {
             assert_eq!(o.tabla(id, String::new()).unwrap().nombre, "Pedidos");
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
+        }
+        // El editor de propiedad (Windows e2cdd250).
+        {
+            let o = mesa_en(&dir, "es");
+            let pedidos = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(pedidos, "es".into()).unwrap().id;
+            assert!(o.tipos_de_propiedad().contains(&"seleccion".to_string()));
+            assert!(!o.guardar_propiedad(copia.clone(), None, " ".into(), "texto".into(), vec![], vec![], "es".into()), "sin nombre");
+            assert!(o.guardar_propiedad(copia.clone(), None, "Obra".into(), "seleccion".into(), vec!["Norte".into(), "Sur".into()], vec![], "es".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            let obra = t.propiedades.iter().find(|p| p.nombre == "Obra").unwrap().clone();
+            assert_eq!(obra.tipo, "seleccion");
+            assert!(obra.visible, "visible al crearla");
+            assert_eq!(obra.opciones.iter().map(|x| x.nombre.as_str()).collect::<Vec<_>>(), ["Norte", "Sur"]);
+            let sur = obra.opciones[1].id.clone();
+            assert!(o.guardar_propiedad(copia.clone(), Some(obra.id.clone()), "Zona".into(), "seleccion".into(), vec!["Este".into()], vec![sur], "es".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            let zona = t.propiedades.iter().find(|p| p.id == obra.id).unwrap();
+            assert_eq!(zona.nombre, "Zona");
+            assert_eq!(zona.opciones.iter().map(|x| x.nombre.as_str()).collect::<Vec<_>>(), ["Norte", "Este"]);
+            assert!(o.guardar_propiedad(copia.clone(), Some(obra.id.clone()), String::new(), "texto".into(), vec![], vec![], "es".into()));
+            assert_eq!(o.tabla(copia.clone(), String::new()).unwrap().propiedades.iter().find(|p| p.id == obra.id).unwrap().tipo, "texto");
+            assert!(o.duplicar_propiedad(copia.clone(), obra.id.clone(), "es".into()));
+            assert!(o.tabla(copia.clone(), String::new()).unwrap().propiedades.iter().any(|p| p.nombre == "Zona (copia)"));
+            assert!(o.borrar_propiedad(copia.clone(), obra.id.clone()));
+            assert!(o.tabla(copia.clone(), String::new()).unwrap().propiedades.iter().all(|p| p.id != obra.id));
+            assert!(o.a_la_papelera(copia.clone(), true));
+            assert!(o.borrar_para_siempre(copia));
         }
         // Una vista enlazada viva en el documento de una fila (Windows 43ae2041).
         {
