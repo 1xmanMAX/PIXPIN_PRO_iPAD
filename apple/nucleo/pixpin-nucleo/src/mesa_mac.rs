@@ -712,6 +712,114 @@ impl MesaMac {
         r
     }
 
+    /// **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
+    /// `locale` da el nombre del grupo «Sin valor».
+    pub fn lista(&self, id: String, locale: String) -> Option<ListaMac> {
+        use pindesk_bases::interfaz::grupos::Agrupado;
+        use pindesk_bases::interfaz::tabla::partir_codigo;
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let vacia = pindesk_store::Catalogo::nuevo(idioma).t("col-tb-sin-valor");
+        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, false, &|_| None, None);
+        let max = match &vista.opciones {
+            OpcionesVista::Lista { mostrar } => (*mostrar).clamp(0, 6) as usize,
+            _ => 3,
+        };
+        let fuera = |p: &pindesk_bases::modelo::Propiedad| {
+            p.tipo == TipoProp::Titulo
+                || m.prop_columna.as_ref().is_some_and(|c| c.id == p.id)
+                || m.prop_carril.as_ref().is_some_and(|c| c.id == p.id)
+        };
+        let props: Vec<_> = vista
+            .visibles
+            .iter()
+            .filter_map(|c| base.propiedad(&c.prop))
+            .filter(|p| p.borrada.is_none() && !fuera(p))
+            .take(max)
+            .cloned()
+            .collect();
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let filas = e.filas();
+        let fila = |f: &IdFila| {
+            let x = filas.fila(f)?;
+            let t = match titulo.as_ref().and_then(|t| x.valores.get(t)) {
+                Some(Valor::Texto(t)) => t.trim().to_string(),
+                _ => String::new(),
+            };
+            let (codigo, resto) = partir_codigo(&t);
+            Some(FilaListaMac {
+                id: f.0.clone(),
+                codigo,
+                titulo: resto,
+                valores: props
+                    .iter()
+                    .map(|p| x.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
+                    .collect(),
+            })
+        };
+        let con_carriles = m.con_carriles();
+        Some(ListaMac {
+            agrupada: m.prop_columna.is_some(),
+            subagrupada: con_carriles,
+            mostrar: props.iter().map(|p| p.nombre.clone()).collect(),
+            grupos: m
+                .columnas
+                .iter()
+                .map(|c| GrupoListaMac {
+                    clave: c.clave.clone(),
+                    etiqueta: c.etiqueta.clone(),
+                    color: c.opcion.as_ref().map(|o| o.color.nombre().to_string()),
+                    total: c.total() as u32,
+                    plegado: c.plegada,
+                    subgrupos: c
+                        .carriles
+                        .iter()
+                        .map(|l| SubgrupoListaMac {
+                            clave: l.clave.clone(),
+                            etiqueta: l.etiqueta.clone(),
+                            plegado: con_carriles && m.carriles_plegados.contains(&l.clave),
+                            filas: l.filas.iter().filter_map(fila).collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+    }
+
+    /// **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
+    pub fn plegar_grupo(&self, id: String, nivel: u8, clave: String) -> bool {
+        self.con_vista(&id, |v| {
+            let a = if nivel == 0 { v.agrupar.as_mut() } else { v.subagrupar.as_mut() };
+            if let Some(a) = a
+                && !a.plegados.remove(&clave)
+            {
+                a.plegados.insert(clave);
+            }
+        })
+    }
+
+    /// **«+ Nueva fila» en un grupo** de la Lista (o del tablero): rellena lo
+    /// que fija el grupo y el subgrupo (`interfaz::grupos::valores_de_sitio`).
+    pub fn nueva_fila_en(&self, id: String, grupo: String, subgrupo: String, titulo: String) -> bool {
+        use pindesk_bases::interfaz::grupos::{Agrupado, valores_de_sitio};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(vista)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        let m = Agrupado::de(&base, &vista, e.resultado(), "", false, &|_| None, None);
+        let mut valores = valores_de_sitio(&m, &grupo, &subgrupo);
+        if let Some(t) = base.titulo().map(|p| p.id.clone())
+            && !titulo.trim().is_empty()
+        {
+            valores.insert(t, Valor::texto(titulo.trim()));
+        }
+        e.crear_fila(valores).is_some()
+    }
+
     /// **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
     /// Markdown o la copia completa en JSON. Con `destino` (la coleccion
     /// abierta, si se puede escribir) entra en ella en un solo paso de
@@ -1017,6 +1125,48 @@ pub struct TablaDeColeccionMac {
     pub chat: Option<String>,
     pub nombre: String,
     pub filas: Vec<Vec<String>>,
+}
+
+/// Una fila de la vista **Lista**: el codigo (`partir_codigo`), el titulo y
+/// los valores de las propiedades de la derecha ([`ListaMac::mostrar`]).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilaListaMac {
+    pub id: String,
+    pub codigo: Option<String>,
+    pub titulo: String,
+    pub valores: Vec<String>,
+}
+
+/// Un subgrupo (carril) de la Lista; sin subagrupar hay uno con clave «».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SubgrupoListaMac {
+    pub clave: String,
+    pub etiqueta: String,
+    pub plegado: bool,
+    pub filas: Vec<FilaListaMac>,
+}
+
+/// Un grupo de la Lista (la columna de `interfaz::grupos::Agrupado`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GrupoListaMac {
+    pub clave: String,
+    pub etiqueta: String,
+    /// La familia de color si el grupo es una opcion.
+    pub color: Option<String>,
+    pub total: u32,
+    pub plegado: bool,
+    pub subgrupos: Vec<SubgrupoListaMac>,
+}
+
+/// **La vista Lista** (Windows efa14bd2, `mesa/lista.rs`): grupos y
+/// subgrupos plegables con su recuento, y hasta `mostrar` propiedades.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ListaMac {
+    pub agrupada: bool,
+    pub subagrupada: bool,
+    /// Los nombres de las propiedades de la derecha.
+    pub mostrar: Vec<String>,
+    pub grupos: Vec<GrupoListaMac>,
 }
 
 /// Lo que hizo **importar** un archivo (Windows `InformeDeImportacion`).
@@ -1388,6 +1538,21 @@ mod pruebas {
         let md = String::from_utf8(m.exportar(id.clone(), "md".into(), false, ".".into()).unwrap().bytes).unwrap();
         assert!(md.contains('|'), "{md}");
         assert!(m.exportar(id.clone(), "pdf".into(), false, ".".into()).is_none());
+        // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
+        assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));
+        let sel = m.tabla(id.clone(), String::new()).unwrap().propiedades.into_iter().find(|p| p.agrupable && !p.opciones.is_empty()).unwrap();
+        assert!(m.agrupar(id.clone(), Some(sel.id.clone())));
+        let l = m.lista(id.clone(), "es".into()).unwrap();
+        assert!(l.agrupada && !l.grupos.is_empty(), "{l:?}");
+        let g = l.grupos.iter().find(|g| g.clave != "").unwrap().clone();
+        assert!(m.nueva_fila_en(id.clone(), g.clave.clone(), String::new(), "En el grupo".into()));
+        let l2 = m.lista(id.clone(), "es".into()).unwrap();
+        let g2 = l2.grupos.iter().find(|x| x.clave == g.clave).unwrap();
+        assert_eq!(g2.total, g.total + 1);
+        assert!(g2.subgrupos.iter().flat_map(|s| &s.filas).any(|f| f.titulo == "En el grupo"));
+        assert!(m.plegar_grupo(id.clone(), 0, g.clave.clone()));
+        assert!(m.lista(id.clone(), "es".into()).unwrap().grupos.iter().find(|x| x.clave == g.clave).unwrap().plegado);
+        assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         // Grafico (Windows 12be1010): una vista de grafico da sus categorias.
         assert!(m.grafico(id.clone(), "es".into()).is_none(), "la tabla no es grafico");
         if antes.tipos_nuevos.contains(&"grafico".to_string()) {

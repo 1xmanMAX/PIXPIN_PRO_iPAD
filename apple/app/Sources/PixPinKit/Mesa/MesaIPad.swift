@@ -178,10 +178,16 @@ final class ModeloMesa: ObservableObject {
     func importar(_ url: URL) {
         let dentro = url.startAccessingSecurityScopedResource()
         defer { if dentro { url.stopAccessingSecurityScopedResource() } }
-        guard let datos = try? Data(contentsOf: url) else { return CuadrosIPad.avisar(Lengua.t("col-imp-no-se-lee")) }
+        guard let datos = try? Data(contentsOf: url) else {
+            CuadrosIPad.avisar(Lengua.t("col-imp-no-se-lee"))
+            return
+        }
         let r = mesa.importar(bytes: datos, archivo: url.lastPathComponent, destino: aLaAbierta ? elegida : nil,
                               locale: Lengua.catalogo.etiqueta())
-        guard r.ok else { return CuadrosIPad.avisar(Lengua.t(r.error ?? "col-imp-no-se-lee")) }
+        guard r.ok else {
+            CuadrosIPad.avisar(Lengua.t(r.error ?? "col-imp-no-se-lee"))
+            return
+        }
         releer()
         if let b = r.base, b != elegida {
             buscarColeccion = ""
@@ -419,9 +425,17 @@ private struct VistaColeccionIPad: View {
                 menuVer
             }
             pestanas
-            if t.vistas.first(where: { $0.id == t.vistaPuesta })?.tipo == "grafico", let id = m.elegida {
+            let tipo = t.vistas.first { $0.id == t.vistaPuesta }?.tipo
+            if tipo == "grafico", let id = m.elegida {
                 // La vista Grafico (Windows 12be1010, Mac 8932462c).
                 VistaGraficoIPad(id: id, t: t, m: m)
+            } else if tipo == "lista", let l = m.lista {
+                VistaListaIPad(lista: l, t: t, m: m) { fila in
+                    if let f = t.filas.first(where: { $0.id == fila }) { corregir(f) }
+                }
+                // Agrupada, cada grupo lleva su «+».
+                if !t.soloLectura, !l.agrupada { cajaNueva }
+                calculos
             } else {
                 filas
                 if !t.soloLectura { cajaNueva }

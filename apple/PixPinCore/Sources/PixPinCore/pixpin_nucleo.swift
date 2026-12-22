@@ -9456,9 +9456,21 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func importar(bytes: Data, archivo: String, destino: String?, locale: String)  -> ImportadoMac
     
     /**
+     * **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
+     * `locale` da el nombre del grupo «Sin valor».
+     */
+    func lista(id: String, locale: String)  -> ListaMac?
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
     func nuevaFila(id: String, titulo: String)  -> Bool
+    
+    /**
+     * **«+ Nueva fila» en un grupo** de la Lista (o del tablero): rellena lo
+     * que fija el grupo y el subgrupo (`interfaz::grupos::valores_de_sitio`).
+     */
+    func nuevaFilaEn(id: String, grupo: String, subgrupo: String, titulo: String)  -> Bool
     
     /**
      * **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
@@ -9478,6 +9490,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * crearon. Vacio con la Mesa en memoria.
      */
     func plantillasPropias()  -> [PlantillaPropiaMac]
+    
+    /**
+     * **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
+     */
+    func plegarGrupo(id: String, nivel: UInt8, clave: String)  -> Bool
     
     /**
      * **«Ver» › Calculos al pie**: `funcion` (su nombre en disco;
@@ -9845,6 +9862,21 @@ open func importar(bytes: Data, archivo: String, destino: String?, locale: Strin
 }
     
     /**
+     * **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
+     * `locale` da el nombre del grupo «Sin valor».
+     */
+open func lista(id: String, locale: String) -> ListaMac?  {
+    return try!  FfiConverterOptionTypeListaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_lista(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
 open func nuevaFila(id: String, titulo: String) -> Bool  {
@@ -9853,6 +9885,23 @@ open func nuevaFila(id: String, titulo: String) -> Bool  {
     uniffi_pixpin_nucleo_fn_method_mesamac_nueva_fila(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
+        FfiConverterString.lower(titulo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«+ Nueva fila» en un grupo** de la Lista (o del tablero): rellena lo
+     * que fija el grupo y el subgrupo (`interfaz::grupos::valores_de_sitio`).
+     */
+open func nuevaFilaEn(id: String, grupo: String, subgrupo: String, titulo: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_nueva_fila_en(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(grupo),
+        FfiConverterString.lower(subgrupo),
         FfiConverterString.lower(titulo),uniffiCallStatus
     )
 })
@@ -9902,6 +9951,21 @@ open func plantillasPropias() -> [PlantillaPropiaMac]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_plantillas_propias(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
+     */
+open func plegarGrupo(id: String, nivel: UInt8, clave: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_plegar_grupo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt8.lower(nivel),
+        FfiConverterString.lower(clave),uniffiCallStatus
     )
 })
 }
@@ -42479,6 +42543,72 @@ public func FfiConverterTypeFilaElegir_lower(_ value: FilaElegir) -> RustBuffer 
 
 
 /**
+ * Una fila de la vista **Lista**: el codigo (`partir_codigo`), el titulo y
+ * los valores de las propiedades de la derecha ([`ListaMac::mostrar`]).
+ */
+public struct FilaListaMac: Equatable, Hashable {
+    public var id: String
+    public var codigo: String?
+    public var titulo: String
+    public var valores: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, codigo: String?, titulo: String, valores: [String]) {
+        self.id = id
+        self.codigo = codigo
+        self.titulo = titulo
+        self.valores = valores
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilaListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilaListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilaListaMac {
+        return
+            try FilaListaMac(
+                id: FfiConverterString.read(from: &buf), 
+                codigo: FfiConverterOptionString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                valores: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilaListaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.codigo, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterSequenceString.write(value.valores, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaListaMac_lift(_ buf: RustBuffer) throws -> FilaListaMac {
+    return try FfiConverterTypeFilaListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaListaMac_lower(_ value: FilaListaMac) -> RustBuffer {
+    return FfiConverterTypeFilaListaMac.lower(value)
+}
+
+
+/**
  * Una fila de la coleccion: su titulo y sus valores, en el orden de las
  * columnas ([`TablaMac::columnas`]).
  */
@@ -45135,6 +45265,85 @@ public func FfiConverterTypeGrupoDeFiguras_lift(_ buf: RustBuffer) throws -> Gru
 #endif
 public func FfiConverterTypeGrupoDeFiguras_lower(_ value: GrupoDeFiguras) -> RustBuffer {
     return FfiConverterTypeGrupoDeFiguras.lower(value)
+}
+
+
+/**
+ * Un grupo de la Lista (la columna de `interfaz::grupos::Agrupado`).
+ */
+public struct GrupoListaMac: Equatable, Hashable {
+    public var clave: String
+    public var etiqueta: String
+    /**
+     * La familia de color si el grupo es una opcion.
+     */
+    public var color: String?
+    public var total: UInt32
+    public var plegado: Bool
+    public var subgrupos: [SubgrupoListaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, etiqueta: String, 
+        /**
+         * La familia de color si el grupo es una opcion.
+         */color: String?, total: UInt32, plegado: Bool, subgrupos: [SubgrupoListaMac]) {
+        self.clave = clave
+        self.etiqueta = etiqueta
+        self.color = color
+        self.total = total
+        self.plegado = plegado
+        self.subgrupos = subgrupos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GrupoListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGrupoListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GrupoListaMac {
+        return
+            try GrupoListaMac(
+                clave: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf), 
+                color: FfiConverterOptionString.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                plegado: FfiConverterBool.read(from: &buf), 
+                subgrupos: FfiConverterSequenceTypeSubgrupoListaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GrupoListaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterOptionString.write(value.color, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterBool.write(value.plegado, into: &buf)
+        FfiConverterSequenceTypeSubgrupoListaMac.write(value.subgrupos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGrupoListaMac_lift(_ buf: RustBuffer) throws -> GrupoListaMac {
+    return try FfiConverterTypeGrupoListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGrupoListaMac_lower(_ value: GrupoListaMac) -> RustBuffer {
+    return FfiConverterTypeGrupoListaMac.lower(value)
 }
 
 
@@ -48550,6 +48759,78 @@ public func FfiConverterTypeLineaReplanteo_lift(_ buf: RustBuffer) throws -> Lin
 #endif
 public func FfiConverterTypeLineaReplanteo_lower(_ value: LineaReplanteo) -> RustBuffer {
     return FfiConverterTypeLineaReplanteo.lower(value)
+}
+
+
+/**
+ * **La vista Lista** (Windows efa14bd2, `mesa/lista.rs`): grupos y
+ * subgrupos plegables con su recuento, y hasta `mostrar` propiedades.
+ */
+public struct ListaMac: Equatable, Hashable {
+    public var agrupada: Bool
+    public var subagrupada: Bool
+    /**
+     * Los nombres de las propiedades de la derecha.
+     */
+    public var mostrar: [String]
+    public var grupos: [GrupoListaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(agrupada: Bool, subagrupada: Bool, 
+        /**
+         * Los nombres de las propiedades de la derecha.
+         */mostrar: [String], grupos: [GrupoListaMac]) {
+        self.agrupada = agrupada
+        self.subagrupada = subagrupada
+        self.mostrar = mostrar
+        self.grupos = grupos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ListaMac {
+        return
+            try ListaMac(
+                agrupada: FfiConverterBool.read(from: &buf), 
+                subagrupada: FfiConverterBool.read(from: &buf), 
+                mostrar: FfiConverterSequenceString.read(from: &buf), 
+                grupos: FfiConverterSequenceTypeGrupoListaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ListaMac, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.agrupada, into: &buf)
+        FfiConverterBool.write(value.subagrupada, into: &buf)
+        FfiConverterSequenceString.write(value.mostrar, into: &buf)
+        FfiConverterSequenceTypeGrupoListaMac.write(value.grupos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeListaMac_lift(_ buf: RustBuffer) throws -> ListaMac {
+    return try FfiConverterTypeListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeListaMac_lower(_ value: ListaMac) -> RustBuffer {
+    return FfiConverterTypeListaMac.lower(value)
 }
 
 
@@ -61115,6 +61396,71 @@ public func FfiConverterTypeSoloTextoDelPdf_lift(_ buf: RustBuffer) throws -> So
 #endif
 public func FfiConverterTypeSoloTextoDelPdf_lower(_ value: SoloTextoDelPdf) -> RustBuffer {
     return FfiConverterTypeSoloTextoDelPdf.lower(value)
+}
+
+
+/**
+ * Un subgrupo (carril) de la Lista; sin subagrupar hay uno con clave «».
+ */
+public struct SubgrupoListaMac: Equatable, Hashable {
+    public var clave: String
+    public var etiqueta: String
+    public var plegado: Bool
+    public var filas: [FilaListaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, etiqueta: String, plegado: Bool, filas: [FilaListaMac]) {
+        self.clave = clave
+        self.etiqueta = etiqueta
+        self.plegado = plegado
+        self.filas = filas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SubgrupoListaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSubgrupoListaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SubgrupoListaMac {
+        return
+            try SubgrupoListaMac(
+                clave: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf), 
+                plegado: FfiConverterBool.read(from: &buf), 
+                filas: FfiConverterSequenceTypeFilaListaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SubgrupoListaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterBool.write(value.plegado, into: &buf)
+        FfiConverterSequenceTypeFilaListaMac.write(value.filas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubgrupoListaMac_lift(_ buf: RustBuffer) throws -> SubgrupoListaMac {
+    return try FfiConverterTypeSubgrupoListaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubgrupoListaMac_lower(_ value: SubgrupoListaMac) -> RustBuffer {
+    return FfiConverterTypeSubgrupoListaMac.lower(value)
 }
 
 
@@ -76773,6 +77119,30 @@ fileprivate struct FfiConverterOptionTypeLienzoPlano: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = ListaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeListaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeListaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeListaParaCompartir: FfiConverterRustBuffer {
     typealias SwiftType = ListaParaCompartir?
 
@@ -80743,6 +81113,31 @@ fileprivate struct FfiConverterSequenceTypeFilaElegir: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFilaListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [FilaListaMac]
+
+    public static func write(_ value: [FilaListaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilaListaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilaListaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilaListaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilaListaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFilaMac: FfiConverterRustBuffer {
     typealias SwiftType = [FilaMac]
 
@@ -81085,6 +81480,31 @@ fileprivate struct FfiConverterSequenceTypeGrupoDeFiguras: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeGrupoDeFiguras.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGrupoListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [GrupoListaMac]
+
+    public static func write(_ value: [GrupoListaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGrupoListaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GrupoListaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GrupoListaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGrupoListaMac.read(from: &buf))
         }
         return seq
     }
@@ -83510,6 +83930,31 @@ fileprivate struct FfiConverterSequenceTypeSitioDelAbanico: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSitioDelAbanico.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSubgrupoListaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [SubgrupoListaMac]
+
+    public static func write(_ value: [SubgrupoListaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSubgrupoListaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SubgrupoListaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SubgrupoListaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSubgrupoListaMac.read(from: &buf))
         }
         return seq
     }
@@ -93507,7 +93952,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_importar() != 22446) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_lista() != 25895) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila_en() != 8248) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {
@@ -93517,6 +93968,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_propias() != 23507) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_plegar_grupo() != 56700) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calculo() != 61326) {
