@@ -200,17 +200,17 @@ final class ModeloMesa: ObservableObject {
     }
 
     #if targetEnvironment(simulator)
-    /// `-PixPinModo lista|mes|semana|galeria|cronograma|grafico` al arrancar: las fotos de
+    /// `-PixPinModo lista|tablero|mes|semana|galeria|cronograma|grafico` al arrancar: las fotos de
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "mes", "semana", "galeria", "cronograma", "grafico"].contains(modo), tabla == nil else { return }
+              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico"].contains(modo), tabla == nil else { return }
         let calendario = modo == "mes" || modo == "semana"
         crearDeSerie(calendario || modo == "cronograma" ? "actas" : "incidencias")
         let tipo = calendario ? "calendario" : modo
         vistaNueva(Lengua.t("col-vista-\(tipo)"), tipo: tipo)
         if calendario { ponerCalendario(modo: modo) }
-        if modo == "lista", let p = tabla?.propiedades.first(where: { $0.agrupable && !$0.opciones.isEmpty }) {
+        if modo == "lista" || modo == "tablero", let p = tabla?.propiedades.first(where: { $0.agrupable && !$0.opciones.isEmpty }) {
             agrupar(p.id)
         }
     }
@@ -457,6 +457,8 @@ private struct VistaColeccionIPad: View {
             } else if tipo == "cronograma", let c = m.cronograma {
                 VistaCronogramaIPad(c: c, t: t, m: m, corregir: corregir)
                 if !t.soloLectura { cajaNueva }
+            } else if tipo == "tablero", let b = m.tablero {
+                VistaTableroIPad(b: b, t: t, m: m, corregir: corregir)
             } else if tipo == "lista", let l = m.lista {
                 VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
                 // Agrupada, cada grupo lleva su «+».

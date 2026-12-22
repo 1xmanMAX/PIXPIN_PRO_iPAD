@@ -715,6 +715,38 @@ impl MesaMac {
     /// **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
     /// `locale` da el nombre del grupo «Sin valor».
     pub fn lista(&self, id: String, locale: String) -> Option<ListaMac> {
+        self.agrupada(id, locale, false)
+    }
+
+    /// **El Tablero** (Windows 169182ed, `mesa/tablero.rs`): las columnas
+    /// del grupo (con «Sin valor» siempre como destino; sin las ocultas) y
+    /// sus carriles, con las tarjetas en su orden.
+    pub fn tablero(&self, id: String, locale: String) -> Option<ListaMac> {
+        self.agrupada(id, locale, true)
+    }
+
+    /// **Llevar una tarjeta** a la columna y el carril dados, en el hueco
+    /// `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
+    /// solo paso de deshacer con el valor nuevo y el orden a mano.
+    pub fn mover_tarjeta(&self, id: String, fila: String, columna: String, carril: String, indice: u32) -> bool {
+        use pindesk_bases::interfaz::grupos::{Agrupado, Lugar, planear};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(vista)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        let m = Agrupado::de(&base, &vista, e.resultado(), "", true, &|_| None, None);
+        let f = IdFila::new(fila);
+        let Some(de) = m.lugar_de(&f, None) else { return false };
+        let a = Lugar::new(&columna, &carril, indice as usize);
+        let Some(x) = e.filas().fila(&f).cloned() else { return false };
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let Some(p) = planear(&m, &vista, &x, &de, &a, &mut azar) else { return false };
+        let ordenes: Vec<_> = p.ordenes.into_iter().map(|(f, o)| (f, Some(o))).collect();
+        e.mover_fila(&f, &p.valores, &ordenes)
+    }
+}
+
+impl MesaMac {
+    fn agrupada(&self, id: String, locale: String, tablero: bool) -> Option<ListaMac> {
         use pindesk_bases::interfaz::grupos::Agrupado;
         use pindesk_bases::interfaz::tabla::partir_codigo;
         use pindesk_bases::modelo::OpcionesVista;
@@ -724,7 +756,7 @@ impl MesaMac {
         let vista = e.vista()?.clone();
         let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
         let vacia = pindesk_store::Catalogo::nuevo(idioma).t("col-tb-sin-valor");
-        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, false, &|_| None, None);
+        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, tablero, &|_| None, None);
         let max = match &vista.opciones {
             OpcionesVista::Lista { mostrar } => (*mostrar).clamp(0, 6) as usize,
             _ => 3,
@@ -770,6 +802,7 @@ impl MesaMac {
             grupos: m
                 .columnas
                 .iter()
+                .filter(|c| !(tablero && c.oculta))
                 .map(|c| GrupoListaMac {
                     clave: c.clave.clone(),
                     etiqueta: c.etiqueta.clone(),
@@ -791,6 +824,10 @@ impl MesaMac {
         })
     }
 
+}
+
+#[uniffi::export]
+impl MesaMac {
     /// **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
     /// vista de calendario puesta. `desfase_min`: la hora del Mac menos la
     /// UTC; `locale` da el primer dia de la semana (lunes o domingo).
@@ -1306,6 +1343,10 @@ impl MesaMac {
         })
     }
 
+}
+
+#[uniffi::export]
+impl MesaMac {
     /// **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
     pub fn plegar_grupo(&self, id: String, nivel: u8, clave: String) -> bool {
         self.con_vista(&id, |v| {
@@ -2330,6 +2371,28 @@ mod pruebas {
             assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         } else {
             panic!("sin «cronograma»: {:?}", antes.tipos_nuevos);
+        }
+        // Tablero (Windows 169182ed): llevar una tarjeta a otra columna.
+        if antes.tipos_nuevos.contains(&"tablero".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Tab".into(), "tablero".into()));
+            let sel = m.tabla(id.clone(), String::new()).unwrap().propiedades.into_iter().find(|p| p.agrupable && p.opciones.len() > 1).unwrap();
+            assert!(m.agrupar(id.clone(), Some(sel.id.clone())));
+            let tb = m.tablero(id.clone(), "es".into()).unwrap();
+            assert!(tb.grupos.iter().any(|g| g.clave == pindesk_bases::consultas::GrupoResultado::CLAVE_VACIO), "«Sin valor» siempre: {tb:?}");
+            let de = tb.grupos.iter().find(|g| g.total > 0).unwrap().clone();
+            let a = tb.grupos.iter().find(|g| g.clave != de.clave && g.clave != pindesk_bases::consultas::GrupoResultado::CLAVE_VACIO).unwrap().clone();
+            let f = de.subgrupos[0].filas[0].id.clone();
+            let carril = a.subgrupos.first().map(|l| l.clave.clone()).unwrap_or_default();
+            assert!(m.mover_tarjeta(id.clone(), f.clone(), a.clave.clone(), carril, 0));
+            let tb2 = m.tablero(id.clone(), "es".into()).unwrap();
+            let en = |g: &str| tb2.grupos.iter().find(|x| x.clave == g).unwrap().subgrupos.iter().flat_map(|l| &l.filas).any(|x| x.id == f);
+            assert!(en(&a.clave) && !en(&de.clave));
+            assert!(m.deshacer(id.clone()));
+            let tb3 = m.tablero(id.clone(), "es".into()).unwrap();
+            assert!(tb3.grupos.iter().find(|x| x.clave == de.clave).unwrap().subgrupos.iter().flat_map(|l| &l.filas).any(|x| x.id == f));
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «tablero»: {:?}", antes.tipos_nuevos);
         }
         // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
         assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));

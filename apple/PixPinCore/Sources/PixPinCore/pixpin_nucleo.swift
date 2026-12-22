@@ -9490,6 +9490,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32)  -> Bool
     
     /**
+     * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
+     * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
+     * solo paso de deshacer con el valor nuevo y el orden a mano.
+     */
+    func moverTarjeta(id: String, fila: String, columna: String, carril: String, indice: UInt32)  -> Bool
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
     func nuevaFila(id: String, titulo: String)  -> Bool
@@ -9605,6 +9612,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * de su vista (`EstadoDeBase`, como la pantalla de Windows).
      */
     func tabla(id: String, busqueda: String)  -> TablaMac?
+    
+    /**
+     * **El Tablero** (Windows 169182ed, `mesa/tablero.rs`): las columnas
+     * del grupo (con «Sin valor» siempre como destino; sin las ocultas) y
+     * sus carriles, con las tarjetas en su orden.
+     */
+    func tablero(id: String, locale: String)  -> ListaMac?
     
     /**
      * **«Vista nueva»** de tipo `tipo` (`tabla`, `tablero`…) con `nombre`,
@@ -10021,6 +10035,25 @@ open func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32
 }
     
     /**
+     * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
+     * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
+     * solo paso de deshacer con el valor nuevo y el orden a mano.
+     */
+open func moverTarjeta(id: String, fila: String, columna: String, carril: String, indice: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_mover_tarjeta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(columna),
+        FfiConverterString.lower(carril),
+        FfiConverterUInt32.lower(indice),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
 open func nuevaFila(id: String, titulo: String) -> Bool  {
@@ -10335,6 +10368,22 @@ open func tabla(id: String, busqueda: String) -> TablaMac?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(busqueda),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El Tablero** (Windows 169182ed, `mesa/tablero.rs`): las columnas
+     * del grupo (con «Sin valor» siempre como destino; sin las ocultas) y
+     * sus carriles, con las tarjetas en su orden.
+     */
+open func tablero(id: String, locale: String) -> ListaMac?  {
+    return try!  FfiConverterOptionTypeListaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_tablero(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -95675,6 +95724,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_al_dia() != 61115) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_tarjeta() != 12728) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -95733,6 +95785,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tabla() != 62273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_tablero() != 12622) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_nueva() != 51083) {
