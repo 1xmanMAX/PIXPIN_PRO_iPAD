@@ -994,6 +994,135 @@ impl MesaMac {
         e.poner_valor(&f, &fecha, Some(v))
     }
 
+    /// **La Galeria** de la vista puesta (con la busqueda de `tabla`).
+    pub fn galeria(&self, id: String, locale: String) -> Option<GaleriaMac> {
+        use pindesk_bases::interfaz::galeria::{self as ga, OrigenDePortada};
+        use pindesk_bases::interfaz::grupos::Agrupado;
+        use pindesk_bases::interfaz::tabla::partir_codigo;
+        use pindesk_bases::modelo::{OpcionesVista, Portada};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        // Los archivos del chat de la coleccion, por uid (Windows `adjunto`).
+        let propias = d.propias.clone();
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Galeria { portada, tamano, ajuste } = &vista.opciones else { return None };
+        let chat = pindesk_almacen::colecciones::chat_de(base.id.as_str());
+        let rutas: BTreeMap<String, String> = match &propias {
+            Some((almacen, raiz, _)) => almacen
+                .del_chat(&chat)
+                .map(|l| {
+                    l.iter()
+                        .filter_map(|m| {
+                            let uid = m.uid.clone()?;
+                            let rel = m.ruta.as_deref().filter(|r| !r.is_empty())?;
+                            let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, rel)?;
+                            let r = pindesk_proyecto::vista::con_la_extension_del_nombre(raiz, r, &m.nombre);
+                            r.is_file().then(|| (uid, r.display().to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            None => BTreeMap::new(),
+        };
+        let se_pinta = |uid: &str| {
+            rutas.get(uid).is_some_and(|r| {
+                let r = r.to_ascii_lowercase();
+                [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".tif", ".tiff", ".pdf"].iter().any(|x| r.ends_with(x))
+            })
+        };
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let vacia = pindesk_store::Catalogo::nuevo(idioma).t("col-tb-sin-valor");
+        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, false, &|_| None, None);
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let props: Vec<_> = vista
+            .visibles
+            .iter()
+            .filter_map(|c| base.propiedad(&c.prop))
+            .filter(|p| p.borrada.is_none() && p.tipo != TipoProp::Titulo)
+            .cloned()
+            .collect();
+        let filas = e.filas();
+        let tarjeta = |f: &IdFila| {
+            let x = filas.fila(f)?;
+            let t = match titulo.as_ref().and_then(|t| x.valores.get(t)) {
+                Some(Valor::Texto(t)) => t.trim().to_string(),
+                _ => String::new(),
+            };
+            let (codigo, resto) = partir_codigo(&t);
+            let (portada, enlace) = match ga::origen(x, portada, &base, &se_pinta) {
+                Some(OrigenDePortada::Mensaje(uid)) => (rutas.get(&uid).cloned(), None),
+                Some(OrigenDePortada::Enlace(u)) => (None, Some(u)),
+                None => (None, None),
+            };
+            Some(TarjetaMac {
+                id: f.0.clone(),
+                codigo,
+                titulo: resto,
+                portada,
+                enlace,
+                valores: props
+                    .iter()
+                    .filter_map(|p| {
+                        let v = x.valores.get(&p.id)?;
+                        let texto = conversion::texto(p, v, &ctx);
+                        (!texto.trim().is_empty()).then(|| ValorDeTarjetaMac { nombre: p.nombre.clone(), texto })
+                    })
+                    .take(4)
+                    .collect(),
+            })
+        };
+        Some(GaleriaMac {
+            tamano: tamano.nombre().into(),
+            ajuste: ajuste.nombre().into(),
+            portada: match portada {
+                Portada::Ninguna => "ninguna".into(),
+                Portada::PrimeraImagen => "imagen".into(),
+                Portada::Prop(p) => p.0.clone(),
+            },
+            portadas: ga::propiedades_de_portada(&base)
+                .into_iter()
+                .map(|p| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() })
+                .collect(),
+            agrupada: m.prop_columna.is_some(),
+            grupos: m
+                .columnas
+                .iter()
+                .map(|c| GrupoDeGaleriaMac {
+                    clave: c.clave.clone(),
+                    etiqueta: c.etiqueta.clone(),
+                    color: c.opcion.as_ref().map(|o| o.color.nombre().to_string()),
+                    plegado: c.plegada,
+                    tarjetas: c.filas().iter().filter_map(tarjeta).collect(),
+                })
+                .collect(),
+        })
+    }
+
+    /// La Galeria: el tamano («p», «m», «g»), el ajuste («recortar»,
+    /// «encajar») y la portada («ninguna», «imagen» o una propiedad).
+    pub fn poner_galeria(&self, id: String, tamano: Option<String>, ajuste: Option<String>, portada: Option<String>) -> bool {
+        use pindesk_bases::modelo::{Ajuste, OpcionesVista, Portada, Tamano};
+        self.con_vista(&id, |v| {
+            if let OpcionesVista::Galeria { portada: p, tamano: t, ajuste: a } = &mut v.opciones {
+                if let Some(x) = tamano.as_deref().and_then(Tamano::de_nombre) {
+                    *t = x;
+                }
+                if let Some(x) = ajuste.as_deref().and_then(Ajuste::de_nombre) {
+                    *a = x;
+                }
+                if let Some(x) = portada {
+                    *p = match x.as_str() {
+                        "ninguna" => Portada::Ninguna,
+                        "imagen" => Portada::PrimeraImagen,
+                        _ => Portada::Prop(IdProp::new(x)),
+                    };
+                }
+            }
+        })
+    }
+
     /// El calendario: la propiedad de fecha y el modo («mes» o «semana»).
     pub fn poner_calendario(&self, id: String, fecha: Option<String>, modo: Option<String>) -> bool {
         use pindesk_bases::modelo::{ModoCal, OpcionesVista};
@@ -1401,6 +1530,51 @@ pub struct SemanaMac {
     /// semana, o las 8:00.
     pub primer_minuto: u32,
     pub sin_fecha: u32,
+}
+
+/// Un valor de una tarjeta de la Galeria, con el nombre de su propiedad.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ValorDeTarjetaMac {
+    pub nombre: String,
+    pub texto: String,
+}
+
+/// Una tarjeta de la **Galeria**: la portada (la ruta del archivo del chat
+/// de la coleccion, imagen o PDF, o un enlace), el codigo, el titulo y hasta
+/// cuatro propiedades visibles con valor.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TarjetaMac {
+    pub id: String,
+    pub codigo: Option<String>,
+    pub titulo: String,
+    pub portada: Option<String>,
+    pub enlace: Option<String>,
+    pub valores: Vec<ValorDeTarjetaMac>,
+}
+
+/// Un grupo de la Galeria (sin agrupar, uno con clave «»).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GrupoDeGaleriaMac {
+    pub clave: String,
+    pub etiqueta: String,
+    pub color: Option<String>,
+    pub plegado: bool,
+    pub tarjetas: Vec<TarjetaMac>,
+}
+
+/// **La vista Galeria** (Windows fd07781e, 923c56d2, b67a6532).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GaleriaMac {
+    /// «p», «m» o «g».
+    pub tamano: String,
+    /// «recortar» o «encajar».
+    pub ajuste: String,
+    /// «ninguna», «imagen» (la primera del cuerpo) o el id de una propiedad.
+    pub portada: String,
+    /// Las propiedades ARCHIVOS que pueden dar portada.
+    pub portadas: Vec<OpcionMac>,
+    pub agrupada: bool,
+    pub grupos: Vec<GrupoDeGaleriaMac>,
 }
 
 /// Una semana del Mes: sus dias y sus barras (tambien las de un dia).
@@ -1886,6 +2060,20 @@ mod pruebas {
             assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         } else {
             panic!("sin «calendario»: {:?}", antes.tipos_nuevos);
+        }
+        // Galeria (Windows fd07781e): tarjetas con su titulo y sus valores.
+        if antes.tipos_nuevos.contains(&"galeria".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Gal".into(), "galeria".into()));
+            let g = m.galeria(id.clone(), "es".into()).unwrap();
+            let n: usize = g.grupos.iter().map(|x| x.tarjetas.len()).sum();
+            assert_eq!(n, m.tabla(id.clone(), String::new()).unwrap().filas.len(), "{g:?}");
+            assert!(g.grupos.iter().flat_map(|x| &x.tarjetas).all(|t| t.valores.len() <= 4));
+            assert!(m.poner_galeria(id.clone(), Some("g".into()), Some("encajar".into()), Some("ninguna".into())));
+            let g = m.galeria(id.clone(), "es".into()).unwrap();
+            assert_eq!((g.tamano.as_str(), g.ajuste.as_str(), g.portada.as_str()), ("g", "encajar", "ninguna"));
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «galeria»: {:?}", antes.tipos_nuevos);
         }
         // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
         assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));
