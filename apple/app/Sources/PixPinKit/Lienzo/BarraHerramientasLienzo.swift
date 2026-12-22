@@ -317,6 +317,7 @@ struct BotonIslaLienzo: View {
     let accion: () -> Void
 
     @State private var encima = false
+    @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         let color = elegido ? tema.activoIcono : tema.icono
@@ -326,7 +327,8 @@ struct BotonIslaLienzo: View {
                     .fill(elegido ? tema.activoFondo : (encima && !apagado ? tema.hover : Color.clear))
                 IconoLienzoVista(icono: icono, lado: MedidasBarraLienzo.icono, color: color)
                     .opacity(apagado ? 0.35 : 1)
-                if let tecla {
+                // La letra del teclado: en el iPhone sobra.
+                if let tecla, clase != .compact {
                     Text(String(tecla).uppercased())
                         .font(.system(size: 10))
                         .foregroundStyle(elegido ? tema.activoIcono : tema.tecla)

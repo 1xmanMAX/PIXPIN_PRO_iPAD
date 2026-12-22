@@ -75,6 +75,7 @@ public struct EditorLienzoIPad: View {
             // ☀/☾ cambia el papel de verdad (Windows 36e192f9, el Mac
             // 80d5f8f5): sustituye al modo noche de «⋯»; en el iPhone va ahi.
             BarraVisorIPad(tipo: "Lienzo", icono: "scribble.variable", titulo: carga.titulo ?? tituloDePartida,
+                           formato: formatoDeFoto,
                            alFijar: fijarComoPin, nocheEnMas: modeloSinFondo == nil,
                            masOpciones: masCompacto) {
                 if case let .listo(modelo) = carga.estado {
@@ -157,6 +158,14 @@ public struct EditorLienzoIPad: View {
     private var modeloSinFondo: ModeloEditorLienzo? {
         if case let .listo(m) = carga.estado, m.fondo == nil { return m }
         return nil
+    }
+
+    /// Anotando una foto, su formato (PNG, JPG…) en la barra; en un lienzo,
+    /// nil: su icono de siempre.
+    private var formatoDeFoto: String? {
+        let nombre = foto?.lastPathComponent ?? carga.titulo ?? tituloDePartida
+        let fotos: Set = ["png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"]
+        return fotos.contains((nombre as NSString).pathExtension.lowercased()) ? nombre : nil
     }
 
     private var tituloDePartida: String {

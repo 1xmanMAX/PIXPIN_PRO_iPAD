@@ -176,7 +176,7 @@ private struct VistaEscenaMalla: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> SCNView {
-        let v = SCNView(frame: .zero)
+        let v = VistaMalla(frame: .zero)
         v.scene = escena
         v.pointOfView = escena.rootNode.childNode(withName: "camara", recursively: false)
         v.allowsCameraControl = true
@@ -215,5 +215,16 @@ private struct VistaEscenaMalla: UIViewRepresentable {
         SCNTransaction.animationDuration = 0.3
         v.pointOfView = camara
         SCNTransaction.commit()
+    }
+}
+
+/// La vista de la malla: el angulo de la camara va por el lado corto, para
+/// que el modelo quepa entero tambien con el iPhone de pie.
+final class VistaMalla: SCNView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let direccion: SCNCameraProjectionDirection = bounds.width < bounds.height ? .horizontal : .vertical
+        guard bounds.width > 0, let c = pointOfView?.camera, c.projectionDirection != direccion else { return }
+        c.projectionDirection = direccion
     }
 }

@@ -243,18 +243,13 @@ struct HojaExportado: View {
 
 // MARK: - Los dias
 
-/// La columna de los dias (`dias` de Windows): todos, o solo los que tienen
-/// algo en «Momentos»; por paginas.
+/// La columna de los dias (`dias` de Windows), por paginas. Solo los
+/// «Momentos» se ven en su pestana, arriba.
 struct ColumnaDias: View {
     @ObservedObject var modelo: ModeloTimeline
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Ver", selection: $modelo.filtro) {
-                ForEach(ModeloTimeline.Filtro.allCases) { f in Text(f.rawValue).tag(f) }
-            }
-            .pickerStyle(.segmented)
-            .padding(10)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     fila(titulo: "Últimas 24 horas", detalle: nil, elegido: modelo.eleccion == .hoy) {
@@ -276,7 +271,7 @@ struct ColumnaDias: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.bottom, 12)
+                .padding(.vertical, 10)
             }
         }
         .background(Paleta.v2.fondo)

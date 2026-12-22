@@ -41,6 +41,8 @@ struct ListaDelVisor: View {
     @State private var pendiente: (devolver: () -> Void, turno: Int)?
     @State private var turno = 0
     @Environment(\.horizontalSizeClass) private var clase
+    @Environment(\.colorScheme) private var esquema
+    @ObservedObject private var noche = ModoNoche.compartido
     static let altoFila: CGFloat = 46
 
     var body: some View {
@@ -77,6 +79,9 @@ struct ListaDelVisor: View {
             // En el iPhone, a la izquierda: a la derecha va el riel.
             .frame(maxWidth: clase == .compact ? 280 : 360)
             .cristal(RoundedRectangle(cornerRadius: 20))
+            // Con el visor de noche, oscura como el: un cristal de este
+            // tamano no se adapta solo a lo que tiene detras.
+            .environment(\.colorScheme, noche.activo ? .dark : esquema)
             .frame(maxWidth: clase == .compact ? .infinity : nil, alignment: .leading)
         }
     }

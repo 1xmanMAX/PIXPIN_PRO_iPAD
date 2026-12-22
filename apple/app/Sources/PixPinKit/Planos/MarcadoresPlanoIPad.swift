@@ -35,6 +35,14 @@ func idDeMarcador(_ fecha: Date = Date()) -> String {
     "m" + String(UInt64(fecha.timeIntervalSince1970 * 1000), radix: 36)
 }
 
+/// Uno que no lleve ya otro: dos puestos en el mismo milisegundo compartian
+/// id, y al quitar uno se iban los dos.
+func idDeMarcador(sin usados: [String]) -> String {
+    var fecha = Date()
+    while usados.contains(idDeMarcador(fecha)) { fecha += 0.001 }
+    return idDeMarcador(fecha)
+}
+
 /// Los marcadores de un plano o un modelo en el `.vistas.json` de Windows.
 /// Lo que no se entiende se conserva tal cual.
 @MainActor
@@ -71,7 +79,8 @@ final class MarcadoresDeVista: ObservableObject {
     }
 
     func poner(x: Double, y: Double, ancho: Double, alto: Double, nombre: String = "") {
-        lista.append(MarcadorDeVista(id: idDeMarcador(), nombre: nombre, x: x, y: y, ancho: ancho, alto: alto))
+        lista.append(MarcadorDeVista(id: idDeMarcador(sin: lista.map(\.id)), nombre: nombre,
+                                     x: x, y: y, ancho: ancho, alto: alto))
         guardar()
     }
 
@@ -104,8 +113,8 @@ final class MarcadoresDeVista: ObservableObject {
 
     @discardableResult
     func poner3d(estado: [String: Any], nombre: String = "") -> String {
-        let id = idDeMarcador()
         var l = resto["modelo"] as? [[String: Any]] ?? []
+        let id = idDeMarcador(sin: l.compactMap { $0["id"] as? String })
         l.append(["id": id, "nombre": nombre, "estado": estado])
         resto["modelo"] = l
         objectWillChange.send()
@@ -197,7 +206,7 @@ final class Marcos3D: ObservableObject {
     }
 
     func poner(caja: [Double], camara: Camara3d, estado: [String: Any]) {
-        lista.append(Marco(id: idDeMarcador(), caja: caja, camara: camara, estado: estado))
+        lista.append(Marco(id: idDeMarcador(sin: lista.map(\.id)), caja: caja, camara: camara, estado: estado))
         guardar()
     }
 
