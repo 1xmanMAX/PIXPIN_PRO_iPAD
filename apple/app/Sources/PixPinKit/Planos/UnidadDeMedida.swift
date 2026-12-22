@@ -111,7 +111,7 @@ final class MedidasDePlanos: ObservableObject {
     }
 
     func conversor(ruta: String, unidades: UInt32) -> ConversorDeMedida {
-        ConversorDeMedida(mmPorUnidad: dibujado(ruta)?.milimetros ?? PapelPlano.mmPorUnidad(unidades), unidad: unidad)
+        ConversorDeMedida(mmPorUnidad: dibujado(ruta)?.milimetros ?? CuentasLamina.mmPorUnidad(unidades), unidad: unidad)
     }
 }
 
@@ -129,7 +129,7 @@ struct MenuDeUnidad: View {
             }
             .pickerStyle(.inline)
             if let plano {
-                let dicho = PapelPlano.unidad(plano.unidades)
+                let dicho = CuentasLamina.unidad(plano.unidades)
                 Picker(selection: Binding(get: { medidas.dibujado(plano.ruta) },
                                           set: { medidas.ponerDibujado($0, ruta: plano.ruta) })) {
                     Text(dicho.isEmpty ? "Lo que diga el plano" : "Lo que diga el plano (\(dicho))").tag(UnidadDeMedida?.none)
