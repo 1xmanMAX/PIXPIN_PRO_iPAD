@@ -446,7 +446,7 @@ final class PDFViewLectorIPad: PDFView {
     /// Lo que tapan arriba el reloj y la pastilla.
     var tapado: CGFloat {
         guard let pastilla else { return 0 }
-        return pastilla + (window?.safeAreaInsets.top ?? 0)
+        return pastilla + MargenDelReloj.arriba(de: self)
     }
 
     /// Volver a un sitio tal cual, sin bajarlo de la pastilla.

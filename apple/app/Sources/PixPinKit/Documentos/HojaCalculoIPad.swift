@@ -442,6 +442,8 @@ struct VistaHojaIPad: View {
     @ObservedObject private var noche = ModoNoche.compartido
     /// La tinta, los marcadores y los graficos (`TintaHojaIPad.swift`).
     @StateObject private var tinta: ControladorTintaHoja
+    /// Si la hoja se esta moviendo (entonces, a pantalla completa).
+    @StateObject private var quietud = QuietudDelVisor()
     @State private var compartiendo = false
     @Environment(\.horizontalSizeClass) private var clase
 
@@ -464,7 +466,65 @@ struct VistaHojaIPad: View {
     }
 
     private var cuerpo: some View {
-        VStack(spacing: 0) {
+        RejillaHojaIPad(modelo: modelo, tinta: tinta) {
+            if modelo.editando { escribiendo = true }
+        }
+        .overlay { CapaTintaHojaVista(controlador: tinta).ignoresSafeArea().allowsHitTesting(false) }
+        .overlay {
+            // Debajo de las letras de las columnas.
+            TintasDeHoja(c: tinta, modelo: tinta.modelo, arriba: 34)
+                .seVaAlMoverse(quietud.moviendo)
+        }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                FichasDeMarcosHoja(c: tinta, marcos: tinta.marcos)
+                BarritaMarcarAbajo(modelo: marcar)
+                TiraDeMarcaDeHoja(tinta: tinta, modelo: tinta.modelo)
+            }
+            .modifier(SobreLasTintas(modelo: tinta.modelo))
+            .seVaAlMoverse(quietud.moviendo)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if modelo.nombres.count > 1 {
+                pestanas
+                    .frame(height: quietud.moviendo ? 0 : 38)
+                    .clipped()
+                    .seVaAlMoverse(quietud.moviendo)
+            }
+        }
+        // Las barras, encima de las celdas: al moverse, todo es la hoja.
+        .modifier(BarrasDeFilas(quietud: quietud) { barrasDeArriba })
+        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
+        // El riel, sobre el visor entero: asi queda a media altura.
+        .overlay {
+            RielHojaIPad(c: tinta, modelo: tinta.modelo, marcos: tinta.marcos)
+                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
+                .seVaAlMoverse(quietud.moviendo)
+        }
+        .modifier(NocheDelVisor(activo: noche.activo))
+        .onAppear {
+            tinta.quietud = quietud
+            tinta.hoja = modelo
+            tinta.cambioDeHoja()
+            marcar.pulsar = { b in pulsarBarrita(b) }
+        }
+        .onChange(of: modelo.referencia) { _, _ in ponerBarrita() }
+        .onChange(of: modelo.editando) { _, _ in ponerBarrita() }
+        .onChange(of: tinta.modelo.anotando) { _, _ in ponerBarrita() }
+        .onChange(of: modelo.activa) { _, _ in tinta.cambioDeHoja() }
+        .onChange(of: modelo.version) { _, _ in tinta.cambioDeAnchos() }
+        .onDisappear {
+            modelo.cerrar()
+            tinta.guardarYa()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            modelo.cerrar()
+            tinta.guardarYa()
+        }
+    }
+
+    /// La barra comun, la celda con su formula y, editando, el formato.
+    @ViewBuilder private var barrasDeArriba: some View {
             // Editar y exportar a la vista (y copiar en el iPad); abrir el
             // original con otra app, en «⋯».
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
@@ -509,46 +569,6 @@ struct VistaHojaIPad: View {
                 .padding(.horizontal, 12).padding(.vertical, 4)
             }
             Divider()
-            RejillaHojaIPad(modelo: modelo, tinta: tinta) {
-                if modelo.editando { escribiendo = true }
-            }
-            .overlay { CapaTintaHojaVista(controlador: tinta).allowsHitTesting(false) }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
-                    FichasDeMarcosHoja(c: tinta, marcos: tinta.marcos)
-                    BarritaMarcarAbajo(modelo: marcar)
-                    TiraDeMarcaDeHoja(tinta: tinta, modelo: tinta.modelo)
-                    BarraTintaAbajoHoja(c: tinta, modelo: tinta.modelo)
-                }
-                .padding(.bottom, 24)
-            }
-            if modelo.nombres.count > 1 { pestanas }
-        }
-        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
-        // El riel, sobre el visor entero: asi queda a media altura.
-        .overlay {
-            RielHojaIPad(c: tinta, modelo: tinta.modelo, marcos: tinta.marcos)
-                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
-        }
-        .modifier(NocheDelVisor(activo: noche.activo))
-        .onAppear {
-            tinta.hoja = modelo
-            tinta.cambioDeHoja()
-            marcar.pulsar = { b in pulsarBarrita(b) }
-        }
-        .onChange(of: modelo.referencia) { _, _ in ponerBarrita() }
-        .onChange(of: modelo.editando) { _, _ in ponerBarrita() }
-        .onChange(of: tinta.modelo.anotando) { _, _ in ponerBarrita() }
-        .onChange(of: modelo.activa) { _, _ in tinta.cambioDeHoja() }
-        .onChange(of: modelo.version) { _, _ in tinta.cambioDeAnchos() }
-        .onDisappear {
-            modelo.cerrar()
-            tinta.guardarYa()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-            modelo.cerrar()
-            tinta.guardarYa()
-        }
     }
 
     // MARK: Marcar celdas

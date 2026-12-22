@@ -208,7 +208,7 @@ public final class ModeloEditorLienzo: ObservableObject {
 
     /// Pone en el editor y en la barra lo de Ajustes → Lienzo.
     func aplicarAjustes() {
-        guard let a = AjustesOrganizarIPad.vigentes else { return }
+        guard let a = AjustesOrganizarIPad.vigentes else { return ponerOcultas(noSirven) }
         editor.ponerIman(activo: a.imanActivo, esquinas: a.imanEsquinas, medios: a.imanMedios,
                          centros: a.imanCentros, radioPx: Float(a.imanRadioPx))
         suavizado = a.suavizado == "natural"
@@ -217,6 +217,19 @@ public final class ModeloEditorLienzo: ObservableObject {
         let sitio = sitioHerramientas
         var nuevas = Set(HerramientaLienzo.todas.map(\.id).filter { !AjustesOrganizarIPad.sale($0, en: sitio, con: a) })
         if !AjustesOrganizarIPad.sale("figuras", en: sitio, con: a) { nuevas.insert("figuras") }
+        ponerOcultas(nuevas.union(noSirven))
+    }
+
+    /// Si el lienzo se esta moviendo (entonces, a pantalla completa).
+    let quietud = QuietudDelVisor()
+
+    /// **Lo que no sirve donde esta la barra** (encima de un documento, el
+    /// mosaico o la lupa): no sale, diga lo que diga Ajustes.
+    var noSirven: Set<String> = [] {
+        didSet { aplicarAjustes() }
+    }
+
+    private func ponerOcultas(_ nuevas: Set<String>) {
         guard nuevas != ocultas else { return }
         ocultas = nuevas
         if let d = desplegado, d.miembros(sin: nuevas).isEmpty { desplegado = nil }
@@ -242,6 +255,12 @@ public final class ModeloEditorLienzo: ObservableObject {
     public var alCambiarEstilo: ((CambioDeEstilo) -> Void)?
     public var alDeshacer: (() -> Void)?
     public var alRehacer: (() -> Void)?
+    /// Empieza (`true`) o acaba el arrastre de un mando del estilo.
+    var alArrastrarEstilo: ((Bool) -> Void)?
+    /// El editor de fuera con algo elegido o escribiendose: la barra ensena
+    /// lo suyo.
+    var editorFuera: (() -> EditorLienzo?)?
+    private var editorDeLaBarra: EditorLienzo { editorFuera?() ?? editor }
 
     public func elegir(_ nombre: String) {
         // Apagada en Ajustes → Lienzo: no se coge (como `Mano::permitida`).
@@ -289,7 +308,7 @@ public final class ModeloEditorLienzo: ObservableObject {
     public func cambiarEstilo(_ cambio: CambioDeEstilo) {
         alCambiarEstilo?(cambio)
         _ = editor.cambiarEstilo(cambio: cambio)
-        estilo = editor.estilo()
+        estilo = editorDeLaBarra.estilo()
         vista?.trasCambio()
         // El ultimo «trazo a mano» se recuerda (Windows 08c54f26).
         if case let .rugosidad(valor) = cambio { nucleo?.recordarLienzoRugosidad(valor: valor) }
@@ -298,6 +317,7 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// **Arrastrando un mando del estilo** (el cuadro del color, sus tiras):
     /// todo el arrastre es un solo paso de deshacer (Windows 8b11e547).
     func empezarArrastreDeEstilo() {
+        alArrastrarEstilo?(true)
         editor.empezarArrastreDeEstilo()
     }
 
@@ -305,14 +325,15 @@ public final class ModeloEditorLienzo: ObservableObject {
     func arrastrarEstilo(_ cambio: CambioDeEstilo) {
         alCambiarEstilo?(cambio)
         _ = editor.arrastrarEstilo(cambio: cambio)
-        estilo = editor.estilo()
+        estilo = editorDeLaBarra.estilo()
         vista?.trasCambio()
     }
 
     /// Al soltar: se cierra el paso.
     func terminarArrastreDeEstilo() {
+        alArrastrarEstilo?(false)
         _ = editor.terminarArrastreDeEstilo()
-        estilo = editor.estilo()
+        estilo = editorDeLaBarra.estilo()
         puedeDeshacer = editor.puedeDeshacer()
         vista?.trasCambio()
     }
@@ -320,13 +341,14 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// Tras algo que pudo cambiar lo elegido o la herramienta desde dentro
     /// (soltar, pegar): la barra vuelve a mirar al editor.
     func refrescarBarra() {
-        let e = editor.estilo()
+        let suyo = editorDeLaBarra
+        let e = suyo.estilo()
         if e != estilo { estilo = e }
-        let elegidos = editor.cuantosElegidos() > 0
+        let elegidos = suyo.cuantosElegidos() > 0
         if elegidos != hayElegidos { hayElegidos = elegidos }
         let h = editor.herramientaActual()
         if h != herramienta { herramienta = h }
-        let t = editor.escribiendo()
+        let t = suyo.escribiendo()
         if t != escribiendo { escribiendo = t }
         mirarPapel()
     }

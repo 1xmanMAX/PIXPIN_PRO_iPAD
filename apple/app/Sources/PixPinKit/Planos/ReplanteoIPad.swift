@@ -44,6 +44,37 @@ final class ModeloReplanteo: ObservableObject {
     @Published var escala = 1.0
     private var encuadrado = false
     private var reloj: Timer?
+    /// Lo que tapan las barras y la ficha: lo de en medio se centra en lo
+    /// que queda a la vista.
+    @Published private(set) var hueco = EdgeInsets()
+    let quietud = QuietudDelVisor()
+    private var tamanoDelPlano: CGSize = .zero
+    /// Si ya se movio a mano (entonces no se vuelve a encuadrar solo).
+    private var movidoAMano = false
+
+    func ponerHueco(_ h: EdgeInsets) {
+        guard h != hueco else { return }
+        hueco = h
+        if encuadrado, !movidoAMano { encuadrar(tamanoDelPlano) }
+    }
+
+    /// La pantalla giro o cambio de tamano.
+    func ponerTamano(_ t: CGSize) {
+        tamanoDelPlano = t
+        if encuadrado, !movidoAMano { encuadrar(t) }
+    }
+
+    /// El dedo mueve el plano.
+    func alMoverElPlano() {
+        movidoAMano = true
+        quietud.movido()
+    }
+
+    /// El centro de lo que se ve en una vista de `t`.
+    func medio(_ t: CGSize) -> CGPoint {
+        CGPoint(x: hueco.leading + max(t.width - hueco.leading - hueco.trailing, 1) / 2,
+                y: hueco.top + max(t.height - hueco.top - hueco.bottom, 1) / 2)
+    }
 
     // MARK: Lo del visor v2 y el satelite (Windows 0.24.9-0.25.2, Mac 04f4b98)
 
@@ -262,13 +293,17 @@ final class ModeloReplanteo: ObservableObject {
     /// Todos los puntos a la vista en `tamano` (con un margen).
     func encuadrar(_ tamano: CGSize) {
         let ps = vista.puntos
+        tamanoDelPlano = tamano
+        movidoAMano = false
         guard !ps.isEmpty, tamano.width > 40, tamano.height > 40 else { return }
+        let libre = CGSize(width: tamano.width - hueco.leading - hueco.trailing,
+                           height: tamano.height - hueco.top - hueco.bottom)
         let es = ps.map(\.este), ns = ps.map(\.norte)
         let (e0, e1, n0, n1) = (es.min()!, es.max()!, ns.min()!, ns.max()!)
         centroE = (e0 + e1) / 2
         centroN = (n0 + n1) / 2
         let ancho = max(e1 - e0, 1), alto = max(n1 - n0, 1)
-        escala = min((tamano.width - 80) / ancho, (tamano.height - 80) / alto)
+        escala = max(min((libre.width - 80) / ancho, (libre.height - 80) / alto), 1e-4)
         encuadrado = true
     }
 
@@ -277,17 +312,20 @@ final class ModeloReplanteo: ObservableObject {
     }
 
     func aPantalla(_ e: Double, _ n: Double, _ t: CGSize) -> CGPoint {
-        CGPoint(x: t.width / 2 + (e - centroE) * escala, y: t.height / 2 - (n - centroN) * escala)
+        let o = medio(t)
+        return CGPoint(x: o.x + (e - centroE) * escala, y: o.y - (n - centroN) * escala)
     }
 
     func aTerreno(_ p: CGPoint, _ t: CGSize) -> (Double, Double) {
-        (centroE + (p.x - t.width / 2) / escala, centroN - (p.y - t.height / 2) / escala)
+        let o = medio(t)
+        return (centroE + (p.x - o.x) / escala, centroN - (p.y - o.y) / escala)
     }
 
     func centrarEn(_ nombre: String) {
         guard let p = vista.puntos.first(where: { $0.nombre == nombre }) else { return }
         centroE = p.este
         centroN = p.norte
+        movidoAMano = true
     }
 
     // MARK: Tocar
@@ -467,6 +505,16 @@ struct ReplanteoIPad: View {
     @State private var porCodigo = false
     @State private var umbrales = false
     @State private var importando = false
+    /// Lo que ocupan arriba la barra y los mandos.
+    @State private var arribaMedido: CGFloat = 0
+    /// Si se mueve el plano (entonces, a pantalla completa).
+    @ObservedObject private var quietud: QuietudDelVisor
+
+    init(m: ModeloReplanteo, cerrar: @escaping () -> Void) {
+        self.m = m
+        self.cerrar = cerrar
+        _quietud = ObservedObject(wrappedValue: m.quietud)
+    }
 
     enum Eleccion: Identifiable {
         case estacion, atras, malla, union
@@ -474,25 +522,14 @@ struct ReplanteoIPad: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            barra
+        Group {
             if m.vista.puntos.isEmpty && m.vista.tomados == 0 {
-                vacio
-            } else if clase == .compact {
                 VStack(spacing: 0) {
-                    zona.frame(maxHeight: .infinity)
-                    if m.perfil != nil { PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: 300) }
-                    panel.frame(height: 300)
+                    barra
+                    vacio
                 }
             } else {
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        zona
-                        if m.perfil != nil { PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: 320) }
-                    }
-                    Divider()
-                    panel.frame(width: 380)
-                }
+                GeometryReader { geo in entero(geo) }
             }
         }
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
@@ -523,10 +560,82 @@ struct ReplanteoIPad: View {
         .preferredColorScheme(noche.activo ? .dark : nil)
     }
 
+    /// **De borde a borde**: el plano llena la pantalla; la barra, los mandos
+    /// y la ficha van encima y se van mientras se mueve.
+    private func entero(_ geo: GeometryProxy) -> some View {
+        let reloj = MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width)
+        let ficha = altoDeLaFicha(geo.size)
+        return ZStack(alignment: .top) {
+            Group {
+                switch m.modoVista {
+                case .plano: PlanoReplanteoIPad(m: m)
+                case .tres: Vista3DDePuntos(m: m, quietud: quietud)
+                case .perfil:
+                    PerfilDeSeccion(m: m)
+                        .padding(.top, m.hueco.top)
+                        .padding(.bottom, m.hueco.bottom)
+                        .padding(.trailing, m.hueco.trailing)
+                }
+            }
+            .ignoresSafeArea()
+            VStack(spacing: 0) {
+                barra
+                Group {
+                    filaDeVistas
+                    leyenda
+                }
+                .padding(.trailing, clase == .compact ? 0 : ReplanteoIPad.anchoFicha)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { arribaMedido = $0 }
+            .seVaAlMoverse(quietud.moviendo)
+            abajo(ficha)
+                .seVaAlMoverse(quietud.moviendo)
+        }
+        .pantallaCompleta(quietud.moviendo)
+        .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom,
+                                 trailing: clase == .compact ? 0 : ReplanteoIPad.anchoFicha), initial: true) { _, h in
+            m.ponerHueco(h)
+        }
+    }
+
+    static let anchoFicha: CGFloat = 380
+
+    /// Lo que ocupa abajo la ficha en el iPhone (y el perfil, si se ve).
+    private func altoDeLaFicha(_ t: CGSize) -> CGFloat {
+        let perfil: CGFloat = m.perfil == nil ? 0 : (clase == .compact ? 300 : 320)
+        return perfil + (clase == .compact ? min(300, t.height * 0.42) : 0)
+    }
+
+    /// Los botones del plano, las medidas, el perfil y la ficha.
+    @ViewBuilder private func abajo(_ ficha: CGFloat) -> some View {
+        let perfil: CGFloat = m.perfil == nil ? 0 : (clase == .compact ? 300 : 320)
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                mandosDelPlano
+                    .padding(.top, arribaMedido)
+                    .frame(maxHeight: .infinity)
+                if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
+                if m.perfil != nil {
+                    PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: perfil).background(fondoDeFicha)
+                }
+                if clase == .compact { panel.frame(height: max(ficha - perfil, 0)).background(fondoDeFicha) }
+            }
+            if clase != .compact {
+                panel.frame(width: ReplanteoIPad.anchoFicha)
+                    .padding(.top, AltoBarraVisor.bajo(clase))
+                    .background(fondoDeFicha.padding(.top, AltoBarraVisor.bajo(clase)))
+            }
+        }
+    }
+
+    private var fondoDeFicha: some View {
+        Color(uiColor: .systemBackground).ignoresSafeArea(edges: .bottom)
+    }
+
     // MARK: El visor v2 (Windows 0.25.2): planta, 3D o perfil por seccion
 
-    private var zona: some View {
-        VStack(spacing: 0) {
+    private var filaDeVistas: some View {
             HStack(spacing: 8) {
                 Picker("", selection: Binding(get: { m.modoVista }, set: { v in
                     m.modoVista = v
@@ -546,23 +655,11 @@ struct ReplanteoIPad: View {
                 .toggleStyle(.button)
                 .accessibilityLabel(Lengua.t("satelite-boton"))
                 .contextMenu { Button(Lengua.t("civil-sistema")) { m.eligiendoSistema = true } }
-                Spacer(minLength: 0)
             }
+            .padding(4)
+            .cristal(RoundedRectangle(cornerRadius: 12))
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            leyenda
-            Group {
-                switch m.modoVista {
-                case .plano: plano
-                case .tres: Vista3DDePuntos(m: m)
-                case .perfil: PerfilDeSeccion(m: m)
-                }
-            }
-            .frame(maxHeight: .infinity)
-            if m.midiendo {
-                Divider()
-                PanelDeMedidas(m: m)
-            }
-        }
     }
 
     /// La leyenda: tocar muestra u oculta la categoria; mantener, solo esa
@@ -737,9 +834,14 @@ struct ReplanteoIPad: View {
 
     // MARK: El plano
 
-    private var plano: some View {
+    /// Los botones de encima del plano (en el 3D y el perfil, los suyos).
+    @ViewBuilder private var mandosDelPlano: some View {
+        if m.modoVista == .plano { mandosDeLaPlanta } else { Color.clear.allowsHitTesting(false) }
+    }
+
+    private var mandosDeLaPlanta: some View {
         ZStack(alignment: .topTrailing) {
-            PlanoReplanteoIPad(m: m)
+            Color.clear.allowsHitTesting(false)
             VStack(spacing: 10) {
                 redondo(m.vista.malla != nil ? "grid" : "grid.circle", Lengua.t("replanteo-malla"), m.vista.malla != nil) {
                     m.hacer { $0.ponerMalla(paso: m.vista.malla == nil ? 0 : nil) }
@@ -921,6 +1023,7 @@ struct PlanoReplanteoIPad: View {
                         arrastre = v.translation
                         m.centroE -= d.width / m.escala
                         m.centroN += d.height / m.escala
+                        m.alMoverElPlano()
                     }
                     .onEnded { _ in arrastre = .zero }
             )
@@ -930,6 +1033,7 @@ struct PlanoReplanteoIPad: View {
                         let f = v / pellizco
                         pellizco = v
                         m.escala = min(max(m.escala * f, 1e-4), 1e4)
+                        m.alMoverElPlano()
                     }
                     .onEnded { _ in pellizco = 1 }
             )
@@ -938,15 +1042,18 @@ struct PlanoReplanteoIPad: View {
                 if m.satelite {
                     Text(atribucionDeSatelite()).font(.system(size: 9)).foregroundStyle(.secondary)
                         .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4)).padding(6)
+                        .padding(.bottom, m.hueco.bottom).padding(.trailing, m.hueco.trailing)
                 }
             }
             .overlay(alignment: .top) {
                 if m.satelite, fondo.llegadas >= 0, fondo.capa.sinRed() {
                     Text(Lengua.t("satelite-sin-red")).font(.caption)
                         .padding(6).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 6)).padding(6)
+                        .padding(.top, m.hueco.top)
                 }
             }
             .onAppear { m.encuadrarSiHaceFalta(t) }
+            .onChange(of: t) { _, nuevo in m.ponerTamano(nuevo) }
             .onReceive(NotificationCenter.default.publisher(for: Self.encuadrar)) { _ in m.encuadrar(t) }
         }
     }
@@ -958,8 +1065,8 @@ struct PlanoReplanteoIPad: View {
         if m.satelite, let s = m.sistema, m.escala > 0, fondo.llegadas >= 0 {
             let vs = VistaDeSatelite(
                 ancho: UInt32(max(t.width, 1)), alto: UInt32(max(t.height, 1)),
-                este0: m.centroE - Double(t.width / 2) / m.escala,
-                norte0: m.centroN + Double(t.height / 2) / m.escala,
+                este0: m.centroE - Double(m.medio(t).x) / m.escala,
+                norte0: m.centroN + Double(m.medio(t).y) / m.escala,
                 metrosPorPixel: 1 / m.escala, sistema: s)
             fondo.pintar(c, vista: vs, tam: t, velo: Color(uiColor: .secondarySystemBackground))
         }
@@ -1061,8 +1168,9 @@ struct PlanoReplanteoIPad: View {
             }
         }
         // El norte y la escala.
-        let tapado = [CajaDelPlano(x0: 8, y0: 0, x1: 48, y1: 48),
-                      CajaDelPlano(x0: 8, y0: Float(t.height) - 104, x1: 150, y1: Float(t.height) - 78)]
+        let tapado = [CajaDelPlano(x0: 8, y0: Float(m.hueco.top), x1: 48, y1: Float(m.hueco.top) + 48),
+                      CajaDelPlano(x0: 8, y0: Float(t.height - m.hueco.bottom) - 104, x1: 150,
+                                   y1: Float(t.height - m.hueco.bottom) - 78)]
         let sitios = colocarEtiquetasDePuntos(
             etiquetas: escritos.map { x in
                 EtiquetaPorPoner(x: Float(x.q.x), y: Float(x.q.y), ancho: Float(x.p.nombre.count) * 6.6 + 3, alto: 13,
@@ -1110,7 +1218,7 @@ struct PlanoReplanteoIPad: View {
     }
 
     private func norte(_ c: inout GraphicsContext, _ t: CGSize) {
-        let o = CGPoint(x: 28, y: 36)
+        let o = CGPoint(x: 28, y: m.hueco.top + 36)
         var f = Path()
         f.move(to: CGPoint(x: o.x, y: o.y - 14))
         f.addLine(to: CGPoint(x: o.x + 7, y: o.y + 6))
@@ -1124,7 +1232,7 @@ struct PlanoReplanteoIPad: View {
     private func escalaGrafica(_ c: inout GraphicsContext, _ t: CGSize) {
         let metros = Self.pasoBonito(110 / m.escala)
         let largo = metros * m.escala
-        let y = t.height - 86, x0: CGFloat = 16
+        let y = t.height - m.hueco.bottom - 86, x0: CGFloat = 16
         var p = Path()
         p.move(to: CGPoint(x: x0, y: y))
         p.addLine(to: CGPoint(x: x0 + largo, y: y))

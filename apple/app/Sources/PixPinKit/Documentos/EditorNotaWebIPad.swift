@@ -92,6 +92,10 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
     /// Elegir fotos o ficheros para la nota.
     @Published var eligiendo: Bool?
     private var cerrando = false
+    /// Si la nota se esta moviendo (entonces, a pantalla completa).
+    let quietud = QuietudDelVisor()
+    private let dedos = DedosQueMueven()
+    private var hueco: CGFloat = 0
     var empezarEscribiendo = false
     /// «En línea / Sin conexión» (Windows 4fdfb7e1) si la nota es de un chat
     /// de la nube: lo suyo (`anot-<codigo>…`: comentarios, marcas de texto)
@@ -110,11 +114,18 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(esquema, forURLScheme: "pixpin-nota")
         config.userContentController.add(puente, name: "pixpin")
+        config.userContentController.addUserScript(WKUserScript(source: Self.aPantallaCompleta,
+                                                                injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = TonoDelVisor.papel
         web.scrollView.keyboardDismissMode = .interactive
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         super.init()
+        dedos.poner(en: web, quietud)
+        quietud.alCambiar = { [weak self] m in
+            self?.web.evaluateJavaScript("document.body.classList.toggle('moviendo',\(m))", completionHandler: nil)
+        }
         puente.destino = self
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -137,6 +148,46 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
                 MainActor.assumeIsolated { self?.hacer(ordenes) }
             }
         }
+    }
+
+    /// **La nota, al ancho de la pantalla y de borde a borde**: el papel empieza debajo de la barra
+    /// del visor y de las herramientas, que se van al moverla. Con las
+    /// flechas, el cursor no se queda detras de ellas.
+    private static let aPantallaCompleta = #"""
+    (()=>{const m=document.createElement('meta');m.name='viewport';m.content='width=device-width,initial-scale=1,maximum-scale=1';document.head.appendChild(m);
+    const e=document.createElement('style');e.textContent=`
+    @media (max-width:700px){body.con-comentarios .papel .cm-content{margin:0 auto}.pp-panel-com{width:min(300px,84vw);right:8px}.caja-enlace{max-width:92vw}}
+    body.en-pin .herramientas{top:var(--hueco,0px);transition:opacity .2s}
+    body.en-pin.moviendo .herramientas{opacity:0;pointer-events:none}
+    body.en-pin .papel,body.en-pin.leyendo .papel{top:0}
+    body.en-pin .papel .cm-content{padding-top:calc(var(--hueco,0px) + 56px)}
+    body.en-pin.leyendo .papel .cm-content{padding-top:calc(var(--hueco,0px) + 18px)}
+    body.en-pin .papel .cm-panels-top{padding-top:calc(var(--hueco,0px) + 38px)}
+    body.en-pin.leyendo .papel .cm-panels-top{padding-top:var(--hueco,0px)}
+    body.en-pin .pp-com-arriba{top:calc(var(--hueco,0px) + 44px)}
+    body.en-pin .pp-com-nada{top:calc(var(--hueco,0px) + 68px)}
+    body.en-pin.titulo-a-la-vista .cabecera{top:var(--hueco,0px)}`;
+    document.head.appendChild(e);
+    document.addEventListener('keyup',()=>{const c=document.querySelector('.papel .cm-cursor-primary'),s=document.querySelector('.papel .cm-scroller');
+    if(!c||!s||document.body.classList.contains('leyendo'))return;
+    const h=(parseFloat(document.documentElement.style.getPropertyValue('--hueco'))||0)+46,y=c.getBoundingClientRect().top;
+    if(y<h)s.scrollTop-=h-y})})()
+    """#
+
+    /// Lo que tapa arriba la barra del visor (con el reloj).
+    func ponerHueco(_ h: CGFloat) {
+        guard h != hueco else { return }
+        hueco = h
+        decirElHueco()
+    }
+
+    private func decirElHueco() {
+        web.evaluateJavaScript("document.documentElement.style.setProperty('--hueco','\(Int(hueco))px')",
+                               completionHandler: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        decirElHueco()
     }
 
     /// Manda un JSON a la pagina (`window.__pixpin`).
@@ -344,6 +395,7 @@ struct EditorNotaWebIPad: View {
     @StateObject private var c: ControladorNotaWebIPad
     @ObservedObject private var voz = LeerEnVoz.compartida
     @EnvironmentObject private var nav: Navegacion
+    @Environment(\.horizontalSizeClass) private var clase
 
     /// El boton de la nube lo pone aqui la nota del chat; un `.md` suelto
     /// ya lo lleva por su visor de documentos.
@@ -358,7 +410,14 @@ struct EditorNotaWebIPad: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+            GeometryReader { geo in
+                let arriba = AltoPastillaLector.bajo(clase)
+                    + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width)
+                WebNotaIPad(web: c.web)
+                    .ignoresSafeArea(.container, edges: [.top, .bottom])
+                    .onChange(of: arriba, initial: true) { _, h in c.ponerHueco(h) }
+            }
             BarraVisorIPad(tipo: "Nota", icono: "doc.richtext", titulo: c.titulo, archivo: "nota.md",
                            alRenombrar: { c.orden("titulo") }) {
                 Button {
@@ -379,11 +438,12 @@ struct EditorNotaWebIPad: View {
                 Button { c.orden("rehacer") } label: { Label("Rehacer", systemImage: "arrow.uturn.forward") }
                 Button { c.orden("mas") } label: { Label("Más de la nota", systemImage: "ellipsis.circle") }
             }
-            WebNotaIPad(web: c.web)
-                .ignoresSafeArea(.container, edges: .bottom)
+            .modifier(SeVaCon(quietud: c.quietud, conElReloj: true))
         }
-        .background(Color(uiColor: TonoDelVisor.papel))
-        .overlay(alignment: .topLeading) { if conNube { BotonDeLaNube(modelo: c.enLinea) } }
+        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
+        .overlay(alignment: .topLeading) {
+            if conNube { BotonDeLaNube(modelo: c.enLinea).modifier(SeVaCon(quietud: c.quietud)) }
+        }
         .onDisappear { c.alDesaparecer() }
         .onChange(of: c.cerrar) { _, si in if si { nav.cerrarVisor() } }
         .fileImporter(isPresented: Binding(get: { c.eligiendo != nil }, set: { if !$0 { c.eligiendo = nil } }),

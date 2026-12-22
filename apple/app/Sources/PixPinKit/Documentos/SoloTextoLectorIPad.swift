@@ -49,12 +49,20 @@ final class SoloTextoLectorIPad: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Lo que ocupa arriba la pastilla: el texto pasa por debajo de ella.
+    var pastilla: CGFloat = 0 {
+        didSet { if pastilla != oldValue { setNeedsLayout() } }
+    }
+
+    func vigilar(con quietud: QuietudDelVisor) { quietud.vigilar(texto) }
+
     /// La columna centrada: el aire de los lados sale del ancho.
     override func layoutSubviews() {
         super.layoutSubviews()
         let lado = max(Self.margen, (bounds.width - Self.columna) / 2)
         let nuevo = UIEdgeInsets(top: Self.arriba, left: lado, bottom: Self.arriba * 2, right: lado)
         if texto.textContainerInset != nuevo { texto.textContainerInset = nuevo }
+        texto.ponerHueco(arriba: pastilla + MargenDelReloj.arriba(de: self), abajo: window?.safeAreaInsets.bottom ?? 0)
     }
 
     func poner(_ parrafos: [ParrafoDelPdf], oscuro: Bool) {

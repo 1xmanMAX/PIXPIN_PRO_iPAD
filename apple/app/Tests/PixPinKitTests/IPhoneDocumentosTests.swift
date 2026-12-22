@@ -32,14 +32,4 @@ final class IPhoneDocumentosTests: XCTestCase {
         XCTAssertNil(FormatoDeArchivo.extensionDe("a."))
         XCTAssertNil(FormatoDeArchivo.extensionDe("a.unaextensionlarguisima"))
     }
-
-    func testBarrasDelLector() {
-        // En el iPad, siempre.
-        XCTAssertTrue(BarrasDelLector.visibles(compacto: false, aLaVista: false, ocupado: false))
-        // En el iPhone, se van al mover...
-        XCTAssertFalse(BarrasDelLector.visibles(compacto: true, aLaVista: false, ocupado: false))
-        XCTAssertTrue(BarrasDelLector.visibles(compacto: true, aLaVista: true, ocupado: false))
-        // ...salvo anotando, con un marcador o con los marcos.
-        XCTAssertTrue(BarrasDelLector.visibles(compacto: true, aLaVista: false, ocupado: true))
-    }
 }

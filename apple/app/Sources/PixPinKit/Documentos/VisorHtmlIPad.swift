@@ -33,6 +33,12 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     private var editor: EditorLienzo?
     private var leido: (version: UInt64, lienzo: LienzoLeido)?
+    /// A que aumento se leyo con sus tiradores (`nil`, sin ellos).
+    private var leidoCon: CGFloat?
+    /// La barra de herramientas del lienzo y su panel.
+    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    /// Si la pagina se esta moviendo (entonces, a pantalla completa).
+    let quietud = QuietudDelVisor()
     private var enviado: String?
     private var ultimaHerramienta = "lapiz"
     private let alDia = AlDiaLector()
@@ -76,11 +82,29 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         mensajero.controlador = self
         capa.controlador = self
         web.scrollView.addGestureRecognizer(gesto)
+        quietud.vigilar(web.scrollView)
+        toqueBarras.alTocar = { [weak self] in self?.quietud.tocado() }
+        toqueBarras.poner(en: web)
         actualizarGestos()
+    }
+
+    private let toqueBarras = ToqueQueEnsena()
+
+    /// Lo que la barra de herramientas hace con la tinta de la pagina.
+    private func montarTinta() {
+        tinta.editores = { [weak self] in (self?.editor).map { [$0] } ?? [] }
+        tinta.anotando = { [weak self] in self?.modelo.anotando ?? false }
+        tinta.elegir = { [weak self] h in self?.elegir(h) }
+        tinta.deshacer = { [weak self] in self?.deshacer() }
+        tinta.rehacer = { [weak self] in self?.rehacer() }
+        tinta.repintar = { [weak self] in self?.enviarALaPagina() }
+        tinta.alCambiar = { [weak self] in self?.programarGuardado() }
+        tinta.desplazador = { [weak self] in self?.web.scrollView }
     }
 
     func cargar(_ url: URL) {
         self.url = url
+        montarTinta()
         if let nucleo, marcasTexto == nil {
             marcasTexto = nucleo.marcasDePagina(documento: url.path, idioma: Lengua.catalogo.etiqueta())
             // Las marcas que lleguen con la sincronizacion, cada 2 s.
@@ -195,13 +219,22 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     private func lienzo() -> LienzoLeido? {
         guard let ed = editor else { return nil }
         let v = ed.version()
-        if leido?.version != v, let l = try? leerLienzo(ed.plano()) { leido = (v, l) }
+        // Con los tiradores, tambien lo de encima, a la medida de la pantalla.
+        let z: CGFloat? = HerramientasDeTinta.conTiradores(modelo.herramienta) ? zoom : nil
+        if leido?.version != v || leidoCon != z {
+            let s = web.scrollView.contentSize
+            let caja = CGRect(x: -200, y: -200, width: s.width / zoom + 400, height: s.height / zoom + 400)
+            if let l = HerramientasDeTinta.leer(ed, tiradores: z != nil, zoom: z ?? 1, caja: caja) {
+                leido = (v, l)
+                leidoCon = z
+            }
+        }
         return leido?.lienzo
     }
 
     /// Manda a la pagina lo anotado (un SVG en px CSS), si cambio.
-    func enviarALaPagina() {
-        let svg = SvgDeTintaIPad.svg(lienzo())
+    func enviarALaPagina(vacia: Bool = false) {
+        let svg = SvgDeTintaIPad.svg(vacia ? nil : lienzo())
         guard svg != enviado else { return }
         enviado = svg
         let js = "(function(s){var d=document.getElementById('pixpin-tinta');if(!d){d=document.createElement('div');d.id='pixpin-tinta';"
@@ -234,9 +267,8 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     }
 
     private func aplicarHerramienta(_ ed: EditorLienzo) {
-        try? ed.herramienta(nombre: modelo.anotando ? modelo.herramienta : "lapiz")
-        let c = modelo.color
-        ed.tintaColor(r: c.r, g: c.g, b: c.b, a: 1)
+        let h = modelo.anotando ? modelo.herramienta : "lapiz"
+        tinta.aplicar(a: ed, herramienta: h, color: HerramientasDeTinta.color(de: h))
     }
 
     private func actualizarGestos() {
@@ -275,7 +307,13 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         }
         if editor == nil { abrirTinta(crear: true) }
         guard let ed = editor else { return }
-        if fase == .pulsar { pulsando = true }
+        if fase == .pulsar {
+            pulsando = true
+            tinta.alApoyar(en: ed, herramienta: modelo.herramienta)
+            // Lo que se mueve o se borra lo ensena la capa: sin su copia
+            // quieta debajo.
+            if !HerramientaLienzo.aMano.contains(modelo.herramienta) { enviarALaPagina(vacia: true) }
+        }
         let k = zoom
         for t in toques {
             let p = t.preciseLocation(in: web.scrollView)
@@ -287,6 +325,9 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         capa.setNeedsDisplay()
         if fase == .soltar || fase == .cancelar {
             modelo.puedeDeshacer = ed.puedeDeshacer()
+            // Una forma recien hecha vuelve a la flecha: la barra, con ella.
+            let h = tinta.alLevantar(de: ed, en: toques.last?.location(in: web), vista: web)
+            if modelo.anotando, !h.isEmpty, h != modelo.herramienta { modelo.herramienta = h }
             // Primero la pagina y luego se vacia la capa: sin parpadeo.
             enviarALaPagina()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
@@ -356,6 +397,8 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     /// compartirla con el original o imprimirla.
     func exportar(imprimir: Bool) {
         guard let url else { return }
+        // Sin los tiradores de lo elegido.
+        if modelo.anotando { elegir("leer") }
         let titulo = url.deletingPathExtension().lastPathComponent
         paginaEnPdf { [weak self] datos in
             guard let self else { return }
@@ -460,8 +503,12 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     /// Lo que se puede bajar en la pagina.
     private var recorrido: CGFloat {
         let s = web.scrollView
-        return max(s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height, 1)
+        let hueco = s.adjustedContentInset
+        return max(s.contentSize.height + hueco.top + hueco.bottom - s.bounds.height, 1)
     }
+
+    /// Lo que se ha bajado (el contenido empieza bajo la barra).
+    private var bajado: CGFloat { web.scrollView.contentOffset.y + web.scrollView.adjustedContentInset.top }
 }
 
 extension ControladorHtmlIPad: RielDeTinta {
@@ -477,13 +524,10 @@ extension ControladorHtmlIPad: RielDeTinta {
             modelo.poniendoMarca = false
             marcos.activo = false
         }
-        if h == "lapiz" || h == "resaltador" { ultimaHerramienta = h }
+        if HerramientasDeTinta.dibuja(h) { ultimaHerramienta = h }
+        if h == "leer" { tinta.terminar() }
         modelo.herramienta = h
-        if h == "resaltador", modelo.color == ColorTinta.todos[0] {
-            modelo.color = ColorTinta.todos[4]
-        } else if h == "lapiz", modelo.color == ColorTinta.todos[4] {
-            modelo.color = ColorTinta.todos[0]
-        }
+        tinta.ensenar(h)
         if h == "leer" {
             guardarYa()
         } else if let ed = editor {
@@ -491,18 +535,14 @@ extension ControladorHtmlIPad: RielDeTinta {
         } else {
             abrirTinta(crear: true)
         }
+        enviarALaPagina()
         actualizarGestos()
-    }
-
-    func ponerColor(_ c: ColorTinta) {
-        modelo.color = c
-        if !modelo.anotando || modelo.herramienta == "borrador" { elegir(ultimaHerramienta) }
-        if let ed = editor { aplicarHerramienta(ed) }
     }
 
     func deshacer() {
         guard let ed = editor, ed.deshacer() else { return }
         modelo.puedeDeshacer = ed.puedeDeshacer()
+        tinta.modelo?.refrescarBarra()
         enviarALaPagina()
         programarGuardado()
     }
@@ -510,6 +550,7 @@ extension ControladorHtmlIPad: RielDeTinta {
     func rehacer() {
         guard let ed = editor, ed.rehacer() else { return }
         modelo.puedeDeshacer = true
+        tinta.modelo?.refrescarBarra()
         enviarALaPagina()
         programarGuardado()
     }
@@ -521,7 +562,7 @@ extension ControladorHtmlIPad: RielDeTinta {
 
     func ponerMarca(_ emoji: String) {
         modelo.poniendoMarca = false
-        let f = min(max(web.scrollView.contentOffset.y / recorrido, 0), 1)
+        let f = min(max(bajado / recorrido, 0), 1)
         let ahora = Int64(Date().timeIntervalSince1970 * 1000)
         modelo.marcas = (modelo.marcas + [MarcaDocumento(id: ahora, x: 0.5, y: Double(f), emoji: emoji)])
             .sorted { $0.y < $1.y }
@@ -530,7 +571,7 @@ extension ControladorHtmlIPad: RielDeTinta {
 
     func ir(a m: MarcaDocumento) {
         let s = web.scrollView
-        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: CGFloat(m.y) * recorrido), animated: true)
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: CGFloat(m.y) * recorrido - s.adjustedContentInset.top), animated: true)
     }
 
     func quitarMarca(_ m: MarcaDocumento) {
@@ -564,7 +605,7 @@ extension ControladorHtmlIPad: RielDeTinta {
         let r = marcos.lista[i].rect, s = web.scrollView
         let maxX = max(s.contentSize.width - s.bounds.width, 0)
         s.setContentOffset(CGPoint(x: min(max((r.minX - 20) * zoom, 0), maxX),
-                                   y: min(max((r.minY - 20) * zoom, 0), recorrido)), animated: true)
+                                   y: min(max((r.minY - 20) * zoom, 0), recorrido) - s.adjustedContentInset.top), animated: true)
     }
 }
 
@@ -756,6 +797,9 @@ enum RecortarPaginaWeb {
 private struct WebHtmlIPad: UIViewRepresentable {
     let controlador: ControladorHtmlIPad
     let noche: Bool
+    /// Lo que tapan la barra y el reloj, y la barra de casa.
+    let arriba: CGFloat
+    let abajo: CGFloat
 
     func makeCoordinator() -> Delegado { Delegado(controlador: controlador, noche: noche) }
 
@@ -765,6 +809,7 @@ private struct WebHtmlIPad: UIViewRepresentable {
     }
 
     func updateUIView(_ v: WKWebView, context: Context) {
+        v.scrollView.ponerHueco(arriba: arriba, abajo: abajo)
         if context.coordinator.noche != noche {
             context.coordinator.noche = noche
             controlador.ponerNoche(noche)
@@ -805,16 +850,36 @@ struct VisorHtmlIPad: View {
     /// Sin nucleo no hay tinta (no se sabe donde guardarla).
     var nucleo: Nucleo?
     @StateObject private var c = ControladorHtmlIPad()
+
+    var body: some View {
+        CuerpoHtmlIPad(url: url, titulo: titulo, nucleo: nucleo, c: c, quietud: c.quietud)
+    }
+}
+
+private struct CuerpoHtmlIPad: View {
+    let url: URL
+    let titulo: String
+    let nucleo: Nucleo?
+    @ObservedObject var c: ControladorHtmlIPad
+    @ObservedObject var quietud: QuietudDelVisor
     @ObservedObject private var noche = ModoNoche.compartido
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
         ZStack(alignment: .top) {
             Color(uiColor: noche.activo ? TonoDelVisor.oscuro : .white).ignoresSafeArea()
-            WebHtmlIPad(controlador: c, noche: noche.activo)
-                .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
-                .ignoresSafeArea(edges: .bottom)
-                .padding(.top, AltoPastillaLector.bajo(clase))
+            // De borde a borde: la barra y el reloj van encima.
+            GeometryReader { geo in
+                WebHtmlIPad(controlador: c, noche: noche.activo,
+                            arriba: AltoPastillaLector.bajo(clase)
+                                + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width),
+                            abajo: geo.safeAreaInsets.bottom)
+                    .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
+                    .ignoresSafeArea(edges: .vertical)
+            }
+            if !quietud.moviendo {
+                Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
+            }
             BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
@@ -831,15 +896,19 @@ struct VisorHtmlIPad: View {
                 Button("") { c.buscar() }.keyboardShortcut("f", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)
             }
+            .seVaAlMoverse(quietud.moviendo)
             VStack {
                 Spacer()
                 FichasDeMarcosHoja(c: c, marcos: c.marcos)
                 TiraDeMarcaDeHoja(tinta: c, modelo: c.modelo)
-                BarraTintaAbajoHoja(c: c, modelo: c.modelo)
             }
-            .padding(.bottom, 12)
+            .modifier(SobreLasTintas(modelo: c.modelo))
+            .seVaAlMoverse(quietud.moviendo)
             RielHojaIPad(c: c, modelo: c.modelo, marcos: c.marcos)
                 .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
+                .seVaAlMoverse(quietud.moviendo)
+            TintasDeHoja(c: c, modelo: c.modelo, arriba: AltoPastillaLector.bajo(clase))
+                .seVaAlMoverse(quietud.moviendo)
             if let aviso = c.aviso {
                 Text(aviso)
                     .font(.callout)
@@ -854,6 +923,7 @@ struct VisorHtmlIPad: View {
             c.cargar(url)
         }
         .onDisappear { c.guardarYa() }
+        .pantallaCompleta(quietud.moviendo)
     }
 
     /// Exportar en PDF con lo anotado, imprimir y compartir el original.

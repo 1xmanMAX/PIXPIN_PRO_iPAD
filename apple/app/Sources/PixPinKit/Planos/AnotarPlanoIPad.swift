@@ -190,6 +190,10 @@ struct BarrasLienzoEncima: View {
     @ObservedObject var modelo: ModeloEditorLienzo
     /// Lo que ocupa arriba la barra comun del visor.
     var arriba: CGFloat = 58
+    /// Sin ✕: se sale con el lapiz del riel.
+    var botones: [BotonBarraLienzo] = BotonBarraLienzo.barraIPad
+    /// Lo propio del visor, junto a la barra.
+    var extras: AnyView?
     var alCambiar: () -> Void = {}
     @Environment(\.horizontalSizeClass) private var clase
 
@@ -197,8 +201,6 @@ struct BarrasLienzoEncima: View {
         GeometryReader { geo in
             // En el iPhone la barra va mas pegada al borde (cabe mas).
             let borde = clase == .compact ? 8 : MedidasBarraLienzo.distanciaBorde
-            // Sin ✕: se sale con el lapiz del riel.
-            let botones = BotonBarraLienzo.barraIPad
             let corte = BotonBarraLienzo.cortePara(ancho: geo.size.width - 2 * MedidasBarraLienzo.distanciaBorde,
                                                    en: botones)
             let filas: CGFloat = corte < botones.count ? 2 : 1
@@ -211,13 +213,13 @@ struct BarrasLienzoEncima: View {
                 if clase == .compact {
                     // En el iPhone, abajo (el editor de los visores de Android).
                     BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
-                                            ancho: geo.size.width - 2 * borde)
+                                            ancho: geo.size.width - 2 * borde, extras: extras)
                         .padding(.horizontal, borde)
                         .padding(.bottom, 6)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 } else {
                     BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
-                                            ancho: geo.size.width - 2 * borde)
+                                            ancho: geo.size.width - 2 * borde, extras: extras)
                         .padding(.top, arriba)
                         .padding(.horizontal, borde)
                 }

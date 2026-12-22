@@ -126,6 +126,16 @@ final class VisorPlano: ObservableObject {
     /// **En el iPhone, si se ven las barras** (Android: `aLaVista`): mover
     /// el plano las esconde y un toque las trae (`BarrasALaVista`).
     @Published var barrasALaVista = true
+    /// Si el plano se esta moviendo: entonces, a pantalla completa.
+    @Published private(set) var moviendo = false
+    private(set) lazy var quietud: QuietudDelVisor = {
+        let q = QuietudDelVisor()
+        q.alCambiar = { [weak self] m in
+            self?.moviendo = m
+            if !m { self?.barrasALaVista = true }
+        }
+        return q
+    }()
 
     let titulo: String
     let ruta: String
@@ -1165,6 +1175,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         i.v = CGPoint(x: i.v.x * k, y: i.v.y * k)
         guard hypot(i.v.x, i.v.y) > 18, window != nil else { pararInercia(); return terminarGesto() }
         inercia = i
+        visor.quietud.movido()
         camara = camara.mover(dx: Double(i.v.x) * dt * escala, dy: -Double(i.v.y) * dt * escala)
         repintarYa()
     }
@@ -1192,6 +1203,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     }
 
     @objc private func alMover(_ g: UIPanGestureRecognizer) {
+        visor.quietud.mueve(g)
         if visor.verCoordenadas, visor.datos != nil { visor.ponerCoordenadas(de: aDibujo(g.location(in: self))) }
         let p = g.translation(in: self)
         switch g.state {
@@ -1200,8 +1212,6 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
             cancelarMira()
             ultimoMover = p
             dedosMover = g.numberOfTouches
-            // Al mover el plano se van las barras (el iPhone, como Android).
-            if visor.modo == .mover, !visor.anotando, visor.barrasALaVista { visor.barrasALaVista = false }
         case .changed:
             // Al poner o quitar un dedo el centro salta: no se mueve.
             if g.numberOfTouches != dedosMover {
@@ -1223,6 +1233,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     }
 
     @objc private func alPellizcar(_ g: UIPinchGestureRecognizer) {
+        visor.quietud.mueve(g)
         switch g.state {
         case .began:
             pararInercia()
@@ -1248,8 +1259,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         }
     }
 
-    /// Un toque moviendo: esconde o trae las barras (solo cuenta en el
-    /// iPhone; en el iPad no se esconden).
+    /// Un toque moviendo: esconde o trae las barras.
     @objc private func alTocarBarras(_ g: UITapGestureRecognizer) {
         visor.barrasALaVista.toggle()
     }
@@ -2048,29 +2058,29 @@ public struct VisorPlanoIPad: View {
             contenido.ignoresSafeArea()
             if let m = visor.modeloAnotar {
                 BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.repintar() }
+                    .seVaAlMoverse(visor.moviendo)
                 ImagenAlAnotar(modelo: m) { visor.vista?.meterImagen($0) }
             }
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo, formato: url.lastPathComponent,
                                alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
                                masOpciones: masDeLaBarra) { botones }
-                    .opacity(barrasVisibles ? 1 : 0)
-                    .allowsHitTesting(barrasVisibles)
+                    .seVaAlMoverse(!barrasVisibles)
                 if visor.anotando && clase != .compact {
                     // Las barras del lienzo van debajo (`BarrasLienzoEncima`;
                     // en el iPhone, abajo).
                     Color.clear.frame(height: 56)
                 }
-                if visor.buscando { buscador }
+                if visor.buscando { buscador.seVaAlMoverse(visor.moviendo) }
                 Spacer(minLength: 0)
             }
-            .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
             if visor.datos != nil {
                 riel
-                mandos
+                mandos.seVaAlMoverse(visor.moviendo)
             }
             if visor.verCapas && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: min(420, 60 + CGFloat(visor.capas.count) * 44)) { panelCapas }
+                    .seVaAlMoverse(visor.moviendo)
             }
             if visor.preparando {
                 ProgressView("Preparando…")
@@ -2079,6 +2089,7 @@ public struct VisorPlanoIPad: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .pantallaCompleta(!barrasVisibles)
         .onAppear {
             if let p = IrEnElLector.tomar(url) { visor.pedir(p) }
             visor.cargar(nucleo: nucleo)
@@ -2195,10 +2206,10 @@ public struct VisorPlanoIPad: View {
         .disabled(visor.datos == nil)
     }
 
-    /// Si se ven las barras: en el iPad siempre; en el iPhone, salvo tras
-    /// mover el plano (un toque las trae), como en Android.
+    /// Si se ven las barras: con el plano quieto (un toque las quita y las
+    /// trae); al moverlo, a pantalla completa.
     private var barrasVisibles: Bool {
-        clase != .compact || BarrasALaVista.visibles(
+        !visor.moviendo && BarrasALaVista.visibles(
             aLaVista: visor.barrasALaVista,
             enModo: visor.modo != .mover || visor.anotando || visor.buscando,
             cargando: visor.datos == nil || visor.error != nil)

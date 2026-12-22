@@ -118,6 +118,16 @@ final class VisorModelo3D: ObservableObject {
     /// **En el iPhone, si se ven las barras** (Android: `aLaVista`): girar
     /// el modelo las esconde y un toque las trae.
     @Published var barrasALaVista = true
+    /// Si el modelo se esta moviendo: entonces, a pantalla completa.
+    @Published private(set) var moviendo = false
+    private(set) lazy var quietud: QuietudDelVisor = {
+        let q = QuietudDelVisor()
+        q.alCambiar = { [weak self] m in
+            self?.moviendo = m
+            if !m { self?.barrasALaVista = true }
+        }
+        return q
+    }()
     /// **Medir** (Android: el riel del 3D): dos toques en el modelo dan la
     /// distancia y lo que sube.
     @Published var midiendo = false {
@@ -905,6 +915,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     /// dedos (o la rueda del trackpad) mueven. Un solo gesto para los dos:
     /// al poner o quitar un dedo cambia lo que hace, sin saltos.
     @objc private func alArrastrar(_ g: UIPanGestureRecognizer) {
+        visor.quietud.mueve(g)
         // Paseando, arrastrar es mirar.
         if visor.paseo.activo {
             switch g.state {
@@ -922,8 +933,6 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
             if dedos == 1, let cara = asaBajo(inicio) {
                 asa = (cara, inicio, visor.corte)
             }
-            // Al girar el modelo se van las barras (el iPhone, como Android).
-            if visor.barrasALaVista, !visor.midiendo { visor.barrasALaVista = false }
             empezar(dedos: dedos, en: g.location(in: self), t)
         case .changed:
             if let a = asa {
@@ -966,6 +975,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     /// Pellizcar: acercar hacia lo que hay entre los dedos.
     @objc private func alPellizcar(_ g: UIPinchGestureRecognizer) {
         if visor.paseo.activo { return }
+        visor.quietud.mueve(g)
         switch g.state {
         case .began:
             fijoPellizco = puntoBajo(g.location(in: self))
@@ -1230,20 +1240,20 @@ public struct Visor3DIPad: View {
             }
             if let m = visor.modeloAnotar {
                 BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.tinta.setNeedsDisplay() }
+                    .seVaAlMoverse(visor.moviendo)
                 ImagenAlAnotar(modelo: m) { visor.vista?.tinta.meterImagen($0) }
             }
             BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo, formato: url.lastPathComponent,
                            alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
                            masOpciones: masDeLaBarra) { botones }
-                .opacity(barrasVisibles ? 1 : 0)
-                .allowsHitTesting(barrasVisibles)
-                .animation(.easeInOut(duration: 0.2), value: barrasVisibles)
+                .seVaAlMoverse(!barrasVisibles)
             if visor.datos != nil {
                 riel
-                if visor.modeloAnotar == nil { abajoDelVisor }
+                if visor.modeloAnotar == nil { abajoDelVisor.seVaAlMoverse(visor.moviendo) }
             }
             if visor.verPanel && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: 520) { panel }
+                    .seVaAlMoverse(visor.moviendo)
             }
             if visor.preparando {
                 ProgressView("Preparando…")
@@ -1252,6 +1262,7 @@ public struct Visor3DIPad: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .pantallaCompleta(!barrasVisibles)
         .onAppear {
             visor.panelAlElegir = clase != .compact
             visor.cargar()
@@ -1365,10 +1376,10 @@ public struct Visor3DIPad: View {
         .disabled(visor.datos == nil)
     }
 
-    /// Si se ven las barras: en el iPad siempre; en el iPhone, salvo tras
-    /// girar el modelo (un toque en el vacio las trae), como en Android.
+    /// Si se ven las barras: con el modelo quieto (un toque en el vacio las
+    /// quita y las trae); al girarlo, a pantalla completa.
     private var barrasVisibles: Bool {
-        clase != .compact || BarrasALaVista.visibles(
+        !visor.moviendo && BarrasALaVista.visibles(
             aLaVista: visor.barrasALaVista,
             enModo: visor.midiendo || visor.modeloAnotar != nil || visor.marcos3d.activo || visor.eligiendoMarcador || visor.elegido != nil,
             cargando: visor.datos == nil || visor.error != nil)

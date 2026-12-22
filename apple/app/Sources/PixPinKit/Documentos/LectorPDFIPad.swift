@@ -72,7 +72,6 @@ final class ModeloLectorIPad: ObservableObject {
     /// La pastilla y el riel a la vista (en el iPhone se van al mover la hoja
     /// y vuelven con un toque, como Android).
     @Published var aLaVista = true
-    @Published var color = ColorTinta.todos[0]
     @Published var espacios: UInt8 = 0
     @Published var marcas: [MarcaDocumento] = []
     @Published var pagina = 0
@@ -284,6 +283,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// La tinta de cada hoja abierta, y lo ultimo leido de ella.
     private var editores: [Int: EditorLienzo] = [:]
     private var leidos: [Int: (version: UInt64, lienzo: LienzoLeido)] = [:]
+    /// A que aumento se leyo cada una con sus tiradores (`nil`, sin ellos).
+    private var conTiradores: [Int: CGFloat] = [:]
     /// La tinta adaptada al papel oscuro de cada hoja.
     private var adaptadas: [Int: (version: UInt64, lienzo: LienzoLeido)] = [:]
     private var coloresAdaptados: [ColorLienzo: ColorLienzo] = [:]
@@ -335,6 +336,11 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         DocumentosDelIPad.activar()
     }
 
+    /// La barra de herramientas del lienzo y su panel, para todas las hojas.
+    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    /// Si las hojas se estan moviendo (entonces, a pantalla completa).
+    let quietud = QuietudDelVisor()
+
     /// Las pegatinas de comentario (solo leyendo; `PegatinasDelLectorIPad`).
     let pegatinas = CapaPegatinasIPad()
 
@@ -367,8 +373,11 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         gesto.delegate = self
         vistaPDF.addGestureRecognizer(gesto)
         toqueBarras.alTocar = { [weak self] in
+            self?.quietud.tocado()
             if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
         }
+        quietud.alCambiar = { [weak self] moviendo in self?.modelo.aLaVista = !moviendo }
+        montarTinta()
         toqueBarras.poner(en: vistaPDF)
         // Marcar leyendo: la barrita, el toque en una marca y, con la
         // barrita a la vista, sin el menu de edicion del sistema encima.
@@ -443,6 +452,30 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                 if self.guardadoPendiente != nil { self.programarGuardado(espera: 0) }
             }
         })
+    }
+
+    /// Lo que la barra de herramientas hace con las hojas.
+    private func montarTinta() {
+        tinta.editores = { [weak self] in self.map { Array($0.editores.values) } ?? [] }
+        tinta.anotando = { [weak self] in self?.modelo.anotando ?? false }
+        tinta.elegir = { [weak self] h in self?.elegir(h) }
+        tinta.deshacer = { [weak self] in self?.deshacer() }
+        tinta.rehacer = { [weak self] in self?.rehacer() }
+        tinta.repintar = { [weak self] in self?.repintarHojas() }
+        tinta.alCambiar = { [weak self] in self?.alCambiarTinta() }
+        tinta.desplazador = { [weak self] in self?.vistaPDF.hojas }
+    }
+
+    /// Lo elegido cambio de estilo, o se escribio una letra: a guardar.
+    private func alCambiarTinta() {
+        let tocada = editores.first { $0.value.escribiendo() || $0.value.cuantosElegidos() > 0 }?.key ?? ultimaAnotada
+        if let i = tocada {
+            conTinta.insert(i)
+            ultimaAnotada = i
+            ultimasMarcadas = nil
+            modelo.puedeDeshacer = editores[i]?.puedeDeshacer() == true
+        }
+        programarGuardado()
     }
 
     // MARK: Abrir y cerrar
@@ -625,6 +658,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             if let d = vistaPDF.hojas { d.contentOffset.y += 200 }
             return
         }
+        // `tintas`: la foto de la barra de anotar.
+        if UserDefaults.standard.string(forKey: "PixPinModo") == "tintas" { elegir("lapiz") }
         guard let doc = vistaPDF.document else { return }
         vistaPDF.layoutIfNeeded()
         if lectura.zoom.isFinite, abs(lectura.zoom - 1) > 0.01 {
@@ -732,11 +767,17 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vistaPDF.document?.index(for: p) ?? 0
     }
 
+    private func vigilarLasHojas() {
+        guard let d = vistaPDF.hojas else { return }
+        quietud.vigilar(d, sola: { [weak self] in
+            guard let a = self?.avance else { return false }
+            return a.activo && a.enMarcha
+        })
+    }
+
     private func alMoverse() {
-        // Moviendo la hoja con el dedo, la pastilla se va (Android).
-        if modelo.aLaVista, let d = Self.desplazador(en: vistaPDF), d.isDragging || d.isDecelerating {
-            modelo.aLaVista = false
-        }
+        // PDFKit puede cambiar de desplazador al cambiar de documento.
+        vigilarLasHojas()
         if let p = vistaPDF.currentPage {
             let i = indice(p)
             if i != modelo.pagina {
@@ -792,6 +833,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             }
             adaptadas[vieja] = nil
             leidos[vieja] = nil
+            conTiradores[vieja] = nil
         }
     }
 
@@ -827,8 +869,14 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         defer { pintarMarcos(i, en: ctx, pagina: pagina, sucio: sucio) }
         guard let ed = editores[i] else { return }
         let v = ed.version()
-        if leidos[i]?.version != v, let l = try? leerLienzo(ed.plano()) {
-            leidos[i] = (v, l)
+        let z: CGFloat? = HerramientasDeTinta.conTiradores(modelo.herramienta) ? geometriaALaVista(i, si: g).escala : nil
+        if leidos[i]?.version != v || conTiradores[i] != z {
+            let caja = CGRect(x: -GeometriaHoja.ancho, y: -g.alto * 0.25, width: GeometriaHoja.ancho * 3, height: g.alto * 1.5)
+            if let l = HerramientasDeTinta.leer(ed, tiradores: z != nil, zoom: z ?? 1, caja: caja) {
+                leidos[i] = (v, l)
+                conTiradores[i] = z
+                adaptadas[i] = nil
+            }
         }
         guard var l = leidos[i]?.lienzo, !l.figuras.isEmpty else { return }
         // Sobre papel oscuro la tinta se adapta, como en Windows.
@@ -847,6 +895,14 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                              width: sucio.width / k, height: sucio.height / k)
         PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: visible)
         ctx.restoreGState()
+    }
+
+    /// La hoja tal como se ve en pantalla (los tiradores miden siempre lo
+    /// mismo en la pantalla, este la hoja al aumento que este).
+    private func geometriaALaVista(_ i: Int, si no: GeometriaHoja) -> GeometriaHoja {
+        guard let p = vistaPDF.document?.page(at: i) else { return no }
+        let g = geometria(p)
+        return g.rect.width > 0 ? g : no
     }
 
     private func ponerFondo() {
@@ -881,9 +937,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     // MARK: Anotar
 
     private func aplicarHerramienta(_ ed: EditorLienzo) {
-        try? ed.herramienta(nombre: modelo.anotando ? modelo.herramienta : "lapiz")
-        let c = modelo.color
-        ed.tintaColor(r: c.r, g: c.g, b: c.b, a: 1)
+        let h = modelo.anotando ? modelo.herramienta : "lapiz"
+        tinta.aplicar(a: ed, herramienta: h, color: HerramientasDeTinta.color(de: h))
     }
 
     /// **El lapiz del riel**: anotar con la ultima herramienta, o volver a leer.
@@ -892,24 +947,15 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     }
 
     func elegir(_ h: String) {
-        if h == "lapiz" || h == "resaltador" { ultimaHerramienta = h }
+        if HerramientasDeTinta.dibuja(h) { ultimaHerramienta = h }
+        if h == "leer" { tinta.terminar() }
         modelo.herramienta = h
-        if h == "resaltador", modelo.color == ColorTinta.todos[0] {
-            modelo.color = ColorTinta.todos[4]
-        } else if h == "lapiz", modelo.color == ColorTinta.todos[4] {
-            modelo.color = ColorTinta.todos[0]
-        }
         for ed in editores.values { aplicarHerramienta(ed) }
+        tinta.ensenar(h)
         actualizarGestos()
+        repintarHojas()
         if modelo.anotando { marcar.deMarca = nil }
         ponerBarrita()
-    }
-
-    func ponerColor(_ c: ColorTinta) {
-        modelo.color = c
-        if !modelo.anotando || modelo.herramienta == "borrador" { modelo.herramienta = ultimaHerramienta }
-        for ed in editores.values { aplicarHerramienta(ed) }
-        actualizarGestos()
     }
 
     func alternarDedo() {
@@ -980,6 +1026,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         }
         guard let i = hojaDelTrazo, let pagina = vistaPDF.document?.page(at: i),
               let ed = editor(i, pagina: pagina) else { return }
+        if fase == .pulsar, tinta.alApoyar(en: ed, herramienta: modelo.herramienta) { repintarHojas() }
         let g = geometria(pagina)
         var sucio = ultimoPunto.map { CGRect(origin: $0, size: .zero) } ?? .null
         for t in toques {
@@ -1001,8 +1048,15 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             usar(i)
             programarGuardado()
             modelo.puedeDeshacer = true
+            // Una forma recien hecha vuelve a la flecha: la barra y las
+            // demas hojas, con ella.
+            let h = tinta.alLevantar(de: ed, en: primero.location(in: vistaPDF), vista: vistaPDF)
+            if modelo.anotando, !h.isEmpty, h != modelo.herramienta {
+                modelo.herramienta = h
+                for otro in editores.values where otro !== ed { aplicarHerramienta(otro) }
+            }
             hojas[i]?.repintar()
-        } else if modelo.herramienta == "lapiz" || modelo.herramienta == "resaltador" {
+        } else if HerramientaLienzo.aMano.contains(modelo.herramienta) {
             // Solo el trocito nuevo (con margen para el grosor).
             let margen = max(40, 60 * g.escala)
             hojas[i]?.repintar(sucio.insetBy(dx: -margen, dy: -margen), desde: vistaPDF)
@@ -1035,6 +1089,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             marcar.deMarca = nil
             programarGuardado()
             ponerBarrita()
+            tinta.modelo?.refrescarBarra()
         }
         modelo.puedeDeshacer = lista.contains { editores[$0]?.puedeDeshacer() == true }
     }
@@ -1823,28 +1878,28 @@ private struct CuerpoLectorIPad: View {
     /// Lo que ocupa la pastilla de arriba.
     private var arriba: CGFloat { AltoPastillaLector.bajo(clase) }
 
-    /// La pastilla, el riel y los mandos: en el iPhone se van al mover la
-    /// hoja y vuelven con un toque (Android).
-    private var aLaVista: Bool {
-        BarrasDelLector.visibles(compacto: compacto, aLaVista: modelo.aLaVista,
-                                 ocupado: modelo.anotando || modelo.poniendoMarca || marcos.activo)
-    }
+    /// La pastilla, el riel, las tintas y los mandos: se van al mover la
+    /// hoja y vuelven al quedarse quieta.
+    private var aLaVista: Bool { modelo.aLaVista }
 
     var body: some View {
         ZStack(alignment: .top) {
             // De noche, el mismo gris que alrededor de las hojas (`ponerFondo`).
             Color(uiColor: noche.activo ? TonoDelVisor.mesaOscura : TonoDelVisor.papel)
                 .ignoresSafeArea()
-            // En el iPhone, de borde a borde: la pastilla y el reloj van encima.
-            VistaPDFIPad(controlador: c, pastilla: compacto ? (modelo.completa ? 0 : arriba) : nil)
-                .ignoresSafeArea(edges: compacto ? .vertical : .bottom)
+            // De borde a borde: la pastilla y el reloj van encima.
+            VistaPDFIPad(controlador: c, pastilla: modelo.completa ? 0 : arriba)
+                .ignoresSafeArea(edges: .vertical)
                 // Solo el texto, como un libro: encima de las hojas.
                 .overlay {
                     if modelo.soloTexto {
                         VistaSoloTextoIPad(vista: c.vistaSoloTexto)
-                            .ignoresSafeArea(edges: .bottom)
-                            .padding(.top, compacto && !modelo.completa ? arriba : 0)
-                            .onAppear { c.vistaSoloTexto.pintar(oscuro: noche.activo) }
+                            .ignoresSafeArea(edges: .vertical)
+                            .onAppear {
+                                c.vistaSoloTexto.pintar(oscuro: noche.activo)
+                                c.vistaSoloTexto.pastilla = arriba
+                                c.vistaSoloTexto.vigilar(con: c.quietud)
+                            }
                             .onChange(of: noche.activo) { _, o in c.vistaSoloTexto.pintar(oscuro: o) }
                     }
                 }
@@ -1852,6 +1907,8 @@ private struct CuerpoLectorIPad: View {
                 .overlay(alignment: .topLeading) {
                     BarritaMarcarIPad(modelo: marcar)
                         .animation(.easeOut(duration: 0.12), value: marcar.barrita)
+                        .ignoresSafeArea(edges: .vertical)
+                        .seVaAlMoverse(!aLaVista)
                 }
                 .alert("Cambiar el nombre", isPresented: $modelo.renombrando) {
                     TextField("Nombre", text: $modelo.nombreNuevo)
@@ -1860,9 +1917,8 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-                .padding(.top, compacto || modelo.completa ? 0 : arriba)
             // Con la pastilla puesta, la hora se lee sobre su banda.
-            if compacto, aLaVista, !modelo.completa {
+            if aLaVista, !modelo.completa {
                 Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
             }
             if modelo.completa {
@@ -1877,19 +1933,24 @@ private struct CuerpoLectorIPad: View {
                     .padding(.trailing, 14)
                     .padding(.top, 8)
                 }
+                .seVaAlMoverse(!aLaVista)
             } else {
                 Group {
                     barra
                     RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
                         .rielCentrado(margen: arriba + 8)
                 }
-                .opacity(aLaVista ? 1 : 0)
-                .allowsHitTesting(aLaVista)
-                .animation(.easeInOut(duration: 0.2), value: aLaVista)
+                .seVaAlMoverse(!aLaVista)
+            }
+            if modelo.anotando, !modelo.completa {
+                BarrasDeTinta(tinta: c.tinta, arriba: arriba, conDedo: modelo.conDedo,
+                              alternarDedo: { c.alternarDedo() }, espacios: modelo.espacios,
+                              alternarEspacio: { c.alternarEspacio($0) })
+                    .seVaAlMoverse(!aLaVista)
             }
             // **El riel de lectura** a la izquierda (Android): la flechita baja
             // con las hojas que se van leyendo.
-            if modelo.paginas > 1, !modelo.anotando { rielDeLectura }
+            if modelo.paginas > 1, !modelo.anotando { rielDeLectura.seVaAlMoverse(!aLaVista) }
             if let nota = modelo.nota {
                 Text(nota)
                     .font(.system(size: 14))
@@ -1939,8 +2000,9 @@ private struct CuerpoLectorIPad: View {
                 if compacto { BarritaMarcarAbajo(modelo: marcar) }
                 if compacto, !marcar.visible { abajoCompacto }
             }
-            .padding(.bottom, 12)
+            .padding(.bottom, BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
             .animation(.easeOut(duration: 0.15), value: marcar.visible)
+            .seVaAlMoverse(!aLaVista)
             VStack {
                 Spacer()
                 HStack {
@@ -1949,9 +2011,10 @@ private struct CuerpoLectorIPad: View {
                 }
             }
             .padding(.leading, 14)
-            .padding(.bottom, modelo.miniaturas && !modelo.completa ? 100 : 14)
+            .padding(.bottom, (modelo.miniaturas && !modelo.completa ? 88 : 2) + BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
+            .seVaAlMoverse(!aLaVista)
         }
-        .statusBarHidden(modelo.completa || !aLaVista)
+        .pantallaCompleta(modelo.completa || !aLaVista)
         .fullScreenCover(isPresented: $presentando) {
             PresentarDiapositivasIPad(url: c.url, desde: modelo.pagina) { i in
                 presentando = false
@@ -1982,19 +2045,10 @@ private struct CuerpoLectorIPad: View {
         .frame(maxHeight: .infinity, alignment: .center)
     }
 
-    /// **Abajo en el iPhone** (como Android): anotando, las herramientas de
-    /// la tinta; leyendo, los mandos de los lados (espacio a la izquierda y a
-    /// la derecha).
+    /// **Abajo en el iPhone** (como Android), leyendo: los mandos de los
+    /// lados (espacio a la izquierda y a la derecha).
     @ViewBuilder private var abajoCompacto: some View {
-        if modelo.completa {
-            EmptyView()
-        } else if modelo.anotando {
-            BarraTintaAbajo(herramienta: modelo.herramienta, color: modelo.color, conDedo: modelo.conDedo,
-                            elegir: { c.elegir($0) }, ponerColor: { c.ponerColor($0) },
-                            deshacer: { c.deshacer() }, rehacer: { c.rehacer() },
-                            alternarDedo: { c.alternarDedo() },
-                            espacios: modelo.espacios, alternarEspacio: { c.alternarEspacio($0) })
-        } else if aLaVista, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo, !modelo.miniaturas {
+        if !modelo.completa, !modelo.anotando, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo, !modelo.miniaturas {
             MandosDeLados(pasosIzq: Int(modelo.espacios & 1), pasosDer: Int((modelo.espacios >> 1) & 1), tope: 1,
                           cambiar: { izquierda, mas in
                               let lado: UInt8 = izquierda ? 1 : 2

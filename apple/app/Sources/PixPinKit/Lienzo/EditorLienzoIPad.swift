@@ -37,6 +37,7 @@ public struct EditorLienzoIPad: View {
     let fondo: FuenteFondoLienzo?
 
     @StateObject private var carga = CargaLienzoIPad()
+    @StateObject private var sinLienzo = QuietudDelVisor()
     /// La navegacion de ESTA ventana (con Stage Manager cada una lleva la suya).
     @EnvironmentObject private var nav: Navegacion
     @Environment(\.horizontalSizeClass) private var clase
@@ -117,6 +118,7 @@ public struct EditorLienzoIPad: View {
                     }
                 }
             }
+            .modifier(SeVaCon(quietud: quietudDelLienzo, conElReloj: true))
         }
         .task {
             LienzoDelIPad.activar()
@@ -155,6 +157,12 @@ public struct EditorLienzoIPad: View {
             return
         }
         GestorPinesIPad.compartido.pinear(imagen: img)
+    }
+
+    /// La quietud del lienzo abierto (antes de abrirse, una que no se mueve).
+    private var quietudDelLienzo: QuietudDelVisor {
+        if case let .listo(m) = carga.estado { return m.quietud }
+        return sinLienzo
     }
 
     /// El modelo ya abierto, si no lleva fondo fijo (el ☀/☾ cambia su papel).
@@ -367,11 +375,13 @@ struct EditorLienzoVistaIPad: View {
                         .padding(.horizontal, borde)
                         .padding(.bottom, 6)
                         .frame(maxHeight: .infinity, alignment: .bottom)
+                        .modifier(SeVaCon(quietud: modelo.quietud))
                 } else {
                     BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
                                             ancho: geo.size.width - 2 * borde)
                         .padding(.top, arriba)
                         .padding(.horizontal, borde)
+                        .modifier(SeVaCon(quietud: modelo.quietud))
                 }
                 // En el iPhone el panel de estilo va en su hoja (la paleta).
                 let arribaDelPanel = arriba + MedidasBarraLienzo.yPanel - MedidasBarraLienzo.distanciaBorde
@@ -386,6 +396,7 @@ struct EditorLienzoVistaIPad: View {
                         .padding(.leading, MedidasBarraLienzo.distanciaBorde)
                         .padding(.top, arribaDelPanel)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .modifier(SeVaCon(quietud: modelo.quietud))
                         .zIndex(2)
                 }
                 if clase != .compact, !modelo.panelEscondido, conEstilo {
@@ -393,6 +404,7 @@ struct EditorLienzoVistaIPad: View {
                         .padding(.leading, MedidasBarraLienzo.distanciaBorde)
                         .padding(.top, arribaDelPanel + PuntoDeEstiloIPad.lado + 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .modifier(SeVaCon(quietud: modelo.quietud))
                 }
                 if let error = modelo.error {
                     Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
@@ -408,11 +420,13 @@ struct EditorLienzoVistaIPad: View {
                         .padding(.bottom, clase == .compact
                                  ? 16 + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) : 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .modifier(SeVaCon(quietud: modelo.quietud))
                 }
                 // El riel (marcador, lapiz y marco), a media altura del canto
                 // derecho, como en todos los visores.
                 RielMarcasLienzo(modelo: modelo)
                     .rielCentrado(margen: 60)
+                    .modifier(SeVaCon(quietud: modelo.quietud))
             }
         }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in

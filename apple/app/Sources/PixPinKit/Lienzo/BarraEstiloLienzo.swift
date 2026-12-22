@@ -318,7 +318,7 @@ struct PanelEstiloLienzo: View {
             }
             // Lo elegido, a la biblioteca de figuras (la fila «Acciones» del
             // panel de Windows: «Guardar en figuras»).
-            if modelo.hayElegidos, modelo.nucleo != nil {
+            if modelo.hayElegidos, modelo.nucleo != nil, modelo.editorFuera == nil {
                 seccion("Acciones", tema) {
                     Button { modelo.guardarComoFigura() } label: {
                         Label("Guardar en figuras", systemImage: "rectangle.stack.badge.plus")

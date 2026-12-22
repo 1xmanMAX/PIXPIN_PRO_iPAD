@@ -488,6 +488,10 @@ final class ModeloTextoNota: ObservableObject {
 /// El `UITextView` de la nota.
 struct TextoNotaIPad: UIViewRepresentable {
     let modelo: ModeloTextoNota
+    /// Lo que tapan las barras (el texto va de borde a borde).
+    let arriba: CGFloat
+    let abajo: CGFloat
+    let quietud: QuietudDelVisor
 
     func makeCoordinator() -> Coordinador { Coordinador(modelo: modelo) }
 
@@ -514,10 +518,13 @@ struct TextoNotaIPad: UIViewRepresentable {
         v.addGestureRecognizer(toque)
         modelo.vista = v
         modelo.restilar()
+        quietud.vigilar(v)
         return v
     }
 
-    func updateUIView(_ v: UITextView, context: Context) {}
+    func updateUIView(_ v: UITextView, context: Context) {
+        v.ponerHueco(arriba: arriba, abajo: abajo)
+    }
 
     @MainActor
     final class Coordinador: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
@@ -633,8 +640,119 @@ struct EditorTextoIPad: View {
     @Environment(\.horizontalSizeClass) private var clase
 
     private var claveVoz: String { fichero?.path ?? modelo.claveDeVoz }
+    /// Si la nota se esta moviendo (entonces, a pantalla completa).
+    @StateObject private var quietud = QuietudDelVisor()
+    /// Lo que ocupan arriba la barra y el formato.
+    @State private var altoDeLasBarras: CGFloat = 0
+
+    /// En el iPhone la barra del formato va abajo, sobre el teclado (la
+    /// `BarraDeFormato` de Android).
+    private var formatoAbajo: Bool { modelo.markdown && !modelo.leyendo && clase == .compact }
+
+    /// El texto (de borde a borde, por debajo de las barras) y, en el iPad,
+    /// los comentarios al lado.
+    private func hoja(arriba: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            TextoNotaIPad(modelo: modelo, arriba: arriba, abajo: formatoAbajo ? 90 : 34, quietud: quietud)
+                .overlay(alignment: .topLeading) {
+                    if let m = modelo.menuBarra {
+                        GeometryReader { g in
+                            let alto = CGFloat(m.comandos.count) * 34 + 30
+                            let abajo = m.cursor.maxY + 6 + alto <= g.size.height
+                            MenuBarraNotaIPad(menu: m) { modelo.elegir($0) }
+                                .offset(x: min(max(m.cursor.minX, 8), max(g.size.width - 270, 8)),
+                                        y: abajo ? m.cursor.maxY + 6 : max(m.cursor.minY - 6 - alto, arriba + 8))
+                        }
+                        .ignoresSafeArea()
+                    }
+                }
+                .ignoresSafeArea(.container, edges: [.top, .bottom])
+            // En el iPhone los comentarios van en una hoja (abajo).
+            if clase != .compact, modelo.viendoComentarios, modelo.comentarios != nil {
+                Group {
+                    Divider()
+                    PanelComentariosNotaIPad(modelo: modelo)
+                }
+                .padding(.top, altoDeLasBarras)
+            }
+        }
+    }
 
     var body: some View {
+        ZStack(alignment: .top) {
+            GeometryReader { geo in
+                hoja(arriba: altoDeLasBarras + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width))
+            }
+            barras
+                .background(.bar, ignoresSafeAreaEdges: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { altoDeLasBarras = $0 }
+                .seVaAlMoverse(quietud.moviendo)
+            VStack(spacing: 6) {
+                BarraEscuchar(voz: voz, clave: { claveVoz }).padding(.bottom, formatoAbajo ? 0 : 10)
+                if formatoAbajo {
+                    BarraMarkdownIPad(modelo: modelo)
+                        .cristal()
+                        .padding(.horizontal, 10)
+                }
+            }
+            .padding(.bottom, 6)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .seVaAlMoverse(quietud.moviendo)
+        }
+        .pantallaCompleta(quietud.moviendo)
+        .sheet(isPresented: Binding(get: { clase == .compact && modelo.viendoComentarios && modelo.comentarios != nil },
+                                    set: { if !$0 { modelo.viendoComentarios = false } })) {
+            NavigationStack {
+                // El panel ya lleva su titulo «Comentarios».
+                PanelComentariosNotaIPad(modelo: modelo, ancho: nil)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Listo") { modelo.viendoComentarios = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: Binding(get: { modelo.editandoTabla != nil },
+                                    set: { if !$0 { modelo.editandoTabla = nil } })) {
+            if let t = modelo.editandoTabla {
+                EditorTablaNotaIPad(tabla: t) { filas, alineaciones in
+                    modelo.guardarTabla(t, filas: filas, alineaciones: alineaciones)
+                }
+            }
+        }
+        .photosPicker(isPresented: $modelo.pidiendoFoto, selection: $fotoElegida, matching: .images)
+        .onChange(of: fotoElegida) { _, item in
+            guard let item else { return }
+            fotoElegida = nil
+            _ = Task<Void, Never> {
+                guard let datos = try? await item.loadTransferable(type: Data.self) else { return }
+                let jpg = await Task.detached(priority: .userInitiated) {
+                    UIImage(data: datos)?.jpegData(compressionQuality: 0.85)
+                }.value
+                if let jpg { modelo.adjuntarFoto(jpg, nombre: "foto.jpg") }
+            }
+        }
+        .alert("No se puede escuchar", isPresented: $sinVoz) {
+            Button("Aceptar", role: .cancel) {}
+        } message: {
+            Text("La nota no tiene texto que leer o el \(esteAparato) no tiene voz para su idioma (Ajustes › Accesibilidad › Contenido leído).")
+        }
+        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
+        .modifier(NocheDelVisor(activo: noche.activo))
+        .onDisappear {
+            modelo.guardarYa()
+            alCerrar()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            modelo.guardarYa()
+        }
+    }
+
+    /// La barra comun y, en el iPad, la del formato.
+    private var barras: some View {
         VStack(spacing: 0) {
             // **La pastilla de la nota de Android** (escribiendo): deshacer,
             // rehacer, los comentarios y compartir; buscar y escuchar en «⋯»
@@ -701,89 +819,10 @@ struct EditorTextoIPad: View {
                 Button("") { modelo.buscar() }.keyboardShortcut("f", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)
             }
-            // En el iPhone la barra del formato va abajo, sobre el teclado
-            // (la `BarraDeFormato` de Android).
             if modelo.markdown, !modelo.leyendo, clase != .compact {
                 BarraMarkdownIPad(modelo: modelo)
                 Divider()
             }
-            HStack(spacing: 0) {
-                TextoNotaIPad(modelo: modelo)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .overlay(alignment: .bottom) {
-                        BarraEscuchar(voz: voz, clave: { claveVoz }).padding(.bottom, 16)
-                    }
-                    .overlay(alignment: .topLeading) {
-                        if let m = modelo.menuBarra {
-                            GeometryReader { g in
-                                let alto = CGFloat(m.comandos.count) * 34 + 30
-                                let abajo = m.cursor.maxY + 6 + alto <= g.size.height
-                                MenuBarraNotaIPad(menu: m) { modelo.elegir($0) }
-                                    .offset(x: min(max(m.cursor.minX, 8), max(g.size.width - 270, 8)),
-                                            y: abajo ? m.cursor.maxY + 6 : max(m.cursor.minY - 6 - alto, 8))
-                            }
-                        }
-                    }
-                // En el iPhone los comentarios van en una hoja (abajo).
-                if clase != .compact, modelo.viendoComentarios, modelo.comentarios != nil {
-                    Divider()
-                    PanelComentariosNotaIPad(modelo: modelo)
-                }
-            }
-            if modelo.markdown, !modelo.leyendo, clase == .compact {
-                BarraMarkdownIPad(modelo: modelo)
-                    .cristal()
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-            }
-        }
-        .sheet(isPresented: Binding(get: { clase == .compact && modelo.viendoComentarios && modelo.comentarios != nil },
-                                    set: { if !$0 { modelo.viendoComentarios = false } })) {
-            NavigationStack {
-                // El panel ya lleva su titulo «Comentarios».
-                PanelComentariosNotaIPad(modelo: modelo, ancho: nil)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Listo") { modelo.viendoComentarios = false }
-                        }
-                    }
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: Binding(get: { modelo.editandoTabla != nil },
-                                    set: { if !$0 { modelo.editandoTabla = nil } })) {
-            if let t = modelo.editandoTabla {
-                EditorTablaNotaIPad(tabla: t) { filas, alineaciones in
-                    modelo.guardarTabla(t, filas: filas, alineaciones: alineaciones)
-                }
-            }
-        }
-        .photosPicker(isPresented: $modelo.pidiendoFoto, selection: $fotoElegida, matching: .images)
-        .onChange(of: fotoElegida) { _, item in
-            guard let item else { return }
-            fotoElegida = nil
-            _ = Task<Void, Never> {
-                guard let datos = try? await item.loadTransferable(type: Data.self) else { return }
-                let jpg = await Task.detached(priority: .userInitiated) {
-                    UIImage(data: datos)?.jpegData(compressionQuality: 0.85)
-                }.value
-                if let jpg { modelo.adjuntarFoto(jpg, nombre: "foto.jpg") }
-            }
-        }
-        .alert("No se puede escuchar", isPresented: $sinVoz) {
-            Button("Aceptar", role: .cancel) {}
-        } message: {
-            Text("La nota no tiene texto que leer o el \(esteAparato) no tiene voz para su idioma (Ajustes › Accesibilidad › Contenido leído).")
-        }
-        .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
-        .modifier(NocheDelVisor(activo: noche.activo))
-        .onDisappear {
-            modelo.guardarYa()
-            alCerrar()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-            modelo.guardarYa()
         }
     }
 }
