@@ -32,7 +32,7 @@ struct VistaListaIPad: View {
             }
         }
         .listStyle(.plain)
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(0)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .frame(maxHeight: .infinity)
