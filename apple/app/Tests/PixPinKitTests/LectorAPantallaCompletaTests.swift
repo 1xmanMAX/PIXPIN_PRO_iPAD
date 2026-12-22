@@ -51,9 +51,37 @@ final class LectorAPantallaCompletaTests: XCTestCase {
         d.contentOffset.y = 0
         v.empezarArriba(1)
         XCTAssertEqual(d.contentOffset.y, -90, accuracy: 0.5)
+        // Ni unos puntos mas abajo.
+        d.contentOffset.y = 18
+        v.empezarArriba(1)
+        XCTAssertEqual(d.contentOffset.y, -90, accuracy: 0.5)
         // A media lectura no se toca.
         d.contentOffset.y = 700
         v.empezarArriba(1)
         XCTAssertEqual(d.contentOffset.y, 700, accuracy: 0.5)
+    }
+
+    /// En una ventana y dejando que PDFKit se coloque del todo.
+    func testEnUnaVentanaAcabaDebajoDeLaPastilla() throws {
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 1032, height: 1376))
+        let c = UIViewController()
+        w.rootViewController = c
+        w.isHidden = false
+        defer { w.isHidden = true }
+        let v = PDFViewLectorIPad(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        v.displayMode = .singlePageContinuous
+        v.autoScales = true
+        v.pastilla = 58
+        v.document = try documento(hojas: 6)
+        c.view.addSubview(v)
+        v.layoutIfNeeded()
+        v.empezarArriba()
+        v.frame = c.view.bounds
+        RunLoop.main.run(until: Date().addingTimeInterval(3.5))
+        let hoja = try XCTUnwrap(v.document?.page(at: 0))
+        let b = hoja.bounds(for: v.displayBox)
+        let y = v.convert(CGPoint(x: b.minX, y: b.maxY), from: hoja).y
+        XCTAssertGreaterThanOrEqual(y, v.tapado - 2)
+        XCTAssertLessThan(y, v.tapado + 40)
     }
 }

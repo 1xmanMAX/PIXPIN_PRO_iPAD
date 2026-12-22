@@ -899,7 +899,7 @@ struct ReplanteoIPad: View {
         let n = l?.nombres.count ?? 0
         return HStack(spacing: 8) {
             Text(n == 0 ? Lengua.t("levantamiento-toca-puntos")
-                 : Lengua.t("levantamiento-linea-en-curso", ["n": n, "largo": String(format: "%.3f", l?.largo ?? 0)]))
+                 : Lengua.t("levantamiento-linea-en-curso", ["n": n, "largo": String(format: "%.2f", l?.largo ?? 0)]))
                 .font(.callout).lineLimit(2)
             Spacer()
             Button(Lengua.t("levantamiento-deshacer")) { m.hacer { $0.deshacerEnLinea() } }.disabled(n == 0)
@@ -1332,8 +1332,8 @@ struct TarjetaLineaIPad: View {
                 Button { m.hacer { $0.elegirLinea(id: nil) } } label: { Image(systemName: "xmark") }
             }
             Text(l.cerrada
-                 ? Lengua.t("levantamiento-largo-area", ["largo": String(format: "%.3f", l.largo), "area": String(format: "%.3f", l.area ?? 0)])
-                 : Lengua.t("levantamiento-largo", ["largo": String(format: "%.3f", l.largo)]))
+                 ? Lengua.t("levantamiento-largo-area", ["largo": String(format: "%.2f", l.largo), "area": String(format: "%.2f", l.area ?? 0)])
+                 : Lengua.t("levantamiento-largo", ["largo": String(format: "%.2f", l.largo)]))
                 .font(.callout.monospacedDigit())
             HStack {
                 Button(Lengua.t("perfil-ver")) { m.hacer { $0.verPerfilDeLinea(id: l.id) } }

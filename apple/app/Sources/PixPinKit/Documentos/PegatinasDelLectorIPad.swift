@@ -30,6 +30,12 @@ final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMen
     var nucleo: Nucleo?
     /// La ruta del documento ahora.
     var ruta: (() -> String)?
+    /// En un PDF de noche: el filtro de las hojas las dejaria con los colores
+    /// cambiados, asi que se pintan al reves.
+    var alReves = false {
+        didSet { if alReves != oldValue { setNeedsDisplay() } }
+    }
+    private var dadasLaVuelta: [String: UIImage] = [:]
     /// Si se puede tocar (leyendo).
     var leyendo: (() -> Bool)?
     /// El tipo elegido en el riel: el siguiente toque en la hoja lo pega.
@@ -136,37 +142,65 @@ final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMen
     // MARK: Pintar
 
     override func draw(_ rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
         for p in pegatinas {
             guard let c = centro(p) else { continue }
-            let r = Self.radio
-            let marco = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
+            let marco = CGRect(x: c.x - Self.radio, y: c.y - Self.radio, width: 2 * Self.radio, height: 2 * Self.radio)
             guard marco.intersects(rect) else { continue }
-            let color = UIColor(rgb: p.color).withAlphaComponent(p.resuelta ? 0.35 : 1)
-            ctx.saveGState()
-            ctx.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.35).cgColor)
-            color.setFill()
-            UIBezierPath(ovalIn: marco).fill()
-            ctx.restoreGState()
-            UIColor.white.setStroke()
-            let borde = UIBezierPath(ovalIn: marco.insetBy(dx: 1, dy: 1))
-            borde.lineWidth = 1.5
-            borde.stroke()
-            let texto = p.resuelta ? "✓" : p.emoji
-            let t = NSAttributedString(string: texto, attributes: [.font: UIFont.systemFont(ofSize: 15)])
-            let s = t.size()
-            t.draw(at: CGPoint(x: c.x - s.width / 2, y: c.y - s.height / 2))
-            if p.entradas.count > 1 {
-                let n = NSAttributedString(string: "\(p.entradas.count)", attributes: [
-                    .font: UIFont.boldSystemFont(ofSize: 10), .foregroundColor: UIColor.white,
-                ])
-                let ns = n.size()
-                let globo = CGRect(x: c.x + r - 6, y: c.y - r - 4, width: max(ns.width + 6, 15), height: 15)
-                UIColor.systemRed.setFill()
-                UIBezierPath(roundedRect: globo, cornerRadius: 7.5).fill()
-                n.draw(at: CGPoint(x: globo.midX - ns.width / 2, y: globo.midY - ns.height / 2))
+            if alReves {
+                let caja = Self.caja(p)
+                dadaLaVuelta(p).draw(at: CGPoint(x: c.x + caja.minX, y: c.y + caja.minY))
+            } else {
+                Self.pintar(p, en: c)
             }
         }
+    }
+
+    /// Lo que ocupa con su sombra y su globo, alrededor de su centro.
+    private static func caja(_ p: PegatinaMac) -> CGRect {
+        CGRect(x: -radio - 6, y: -radio - 8, width: 2 * radio + 40, height: 2 * radio + 16)
+    }
+
+    private func dadaLaVuelta(_ p: PegatinaMac) -> UIImage {
+        let clave = "\(p.color)#\(p.resuelta)#\(p.emoji)#\(p.entradas.count)"
+        if let i = dadasLaVuelta[clave] { return i }
+        let caja = Self.caja(p)
+        let f = UIGraphicsImageRendererFormat.preferred()
+        f.preferredRange = .standard
+        let i = UIGraphicsImageRenderer(size: caja.size, format: f).image { _ in
+            Self.pintar(p, en: CGPoint(x: -caja.minX, y: -caja.minY))
+        }
+        let vuelta = NocheDeLasHojas.alReves(i)
+        dadasLaVuelta[clave] = vuelta
+        return vuelta
+    }
+
+    private static func pintar(_ p: PegatinaMac, en c: CGPoint) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let r = radio
+        let marco = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
+        let color = UIColor(rgb: p.color).withAlphaComponent(p.resuelta ? 0.35 : 1)
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.35).cgColor)
+        color.setFill()
+        UIBezierPath(ovalIn: marco).fill()
+        ctx.restoreGState()
+        UIColor.white.setStroke()
+        let borde = UIBezierPath(ovalIn: marco.insetBy(dx: 1, dy: 1))
+        borde.lineWidth = 1.5
+        borde.stroke()
+        let texto = p.resuelta ? "✓" : p.emoji
+        let t = NSAttributedString(string: texto, attributes: [.font: UIFont.systemFont(ofSize: 15)])
+        let s = t.size()
+        t.draw(at: CGPoint(x: c.x - s.width / 2, y: c.y - s.height / 2))
+        guard p.entradas.count > 1 else { return }
+        let n = NSAttributedString(string: "\(p.entradas.count)", attributes: [
+            .font: UIFont.boldSystemFont(ofSize: 10), .foregroundColor: UIColor.white,
+        ])
+        let ns = n.size()
+        let globo = CGRect(x: c.x + r - 6, y: c.y - r - 4, width: max(ns.width + 6, 15), height: 15)
+        UIColor.systemRed.setFill()
+        UIBezierPath(roundedRect: globo, cornerRadius: 7.5).fill()
+        n.draw(at: CGPoint(x: globo.midX - ns.width / 2, y: globo.midY - ns.height / 2))
     }
 
     // MARK: Toques (solo leyendo)

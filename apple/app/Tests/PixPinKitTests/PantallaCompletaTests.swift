@@ -2,6 +2,7 @@
 // lienzo encima de un documento.
 
 import PixPinCore
+import SwiftUI
 @testable import PixPinKit
 import UIKit
 import XCTest
@@ -45,6 +46,59 @@ final class PantallaCompletaTests: XCTestCase {
         s.ponerHueco(arriba: 60, abajo: 34)
         XCTAssertEqual(s.contentOffset.y, 900)
         XCTAssertEqual(s.contentInset.top, 60)
+    }
+
+    // MARK: El modo noche del PDF
+
+    /// El color de en medio de `v`, tal como sale en la pantalla.
+    @MainActor private func color(de v: UIView) throws -> [CGFloat] {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        f.preferredRange = .standard
+        let i = UIGraphicsImageRenderer(bounds: v.bounds, format: f).image { _ in
+            v.drawHierarchy(in: v.bounds, afterScreenUpdates: true)
+        }
+        return try self.color(de: i)
+    }
+
+    private func color(de i: UIImage) throws -> [CGFloat] {
+        let cg = try XCTUnwrap(i.cgImage)
+        var px = [UInt8](repeating: 0, count: 4)
+        let c = try XCTUnwrap(CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(cg, in: CGRect(x: -cg.width / 2, y: -cg.height / 2, width: cg.width, height: cg.height))
+        return px.map { CGFloat($0) / 255 }
+    }
+
+    /// Lo blanco de una vista de UIKit (como la del PDF) sale en el papel
+    /// oscuro, y un rojo sigue siendo rojo.
+    @MainActor func testDeNocheSeOscureceLaVistaEntera() throws {
+        struct Hoja: UIViewRepresentable {
+            let c: UIColor
+            func makeUIView(context: Context) -> UIView {
+                let v = UIView()
+                v.backgroundColor = c
+                return v
+            }
+            func updateUIView(_ v: UIView, context: Context) {}
+        }
+        func pintada(_ c: UIColor) throws -> [CGFloat] {
+            let h = UIHostingController(rootView: Hoja(c: c).modifier(NocheDeLasHojas(activa: true)).ignoresSafeArea())
+            let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 120, height: 120))
+            w.rootViewController = h
+            w.isHidden = false
+            w.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            defer { w.isHidden = true }
+            return try color(de: w)
+        }
+        let papel = try pintada(.white)
+        for k in 0 ..< 3 { XCTAssertEqual(papel[k], TonoHojas.papelOscuro.r, accuracy: 0.06) }
+        let tinta = try pintada(.black)
+        XCTAssertGreaterThan(tinta[0], 0.8)
+        let rojo = try pintada(UIColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1))
+        XCTAssertGreaterThan(rojo[0], rojo[1] + 0.2)
     }
 
     // MARK: Las tintas sobre un documento

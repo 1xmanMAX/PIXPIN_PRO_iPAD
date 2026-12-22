@@ -144,7 +144,8 @@ pub struct ResumenPlano {
     pub caja: CajaPlano,
     /// La caja para encuadrar: sin los pocos puntos sueltos muy lejos.
     pub caja_util: CajaPlano,
-    /// `$INSUNITS`: 4 mm, 5 cm, 6 m… (0 sin decir).
+    /// Como `$INSUNITS`: 4 mm, 5 cm, 6 m… (0 sin decir), ya corregidas si
+    /// lo que dice el plano no puede ser ([`unidades_creibles`]).
     pub unidades: u32,
     pub grupos: u32,
     pub bytes: u64,
@@ -392,6 +393,24 @@ pub struct Plano {
     raiz: PathBuf,
 }
 
+/// **En que esta dibujado de verdad**: la plantilla de AutoCAD dice
+/// milimetros (o pulgadas, o nada) y casi todos los planos de obra se dibujan
+/// en metros; creerla convertia un muro de 4 m en 4 mm. Lo dicen las letras:
+/// nadie las hace de menos de 1,5 mm (`letra`, su altura mas comun en
+/// unidades del dibujo). Sin letras, el lado mayor de lo dibujado.
+fn unidades_creibles(dichas: u32, letra: Option<f64>, lado: f64) -> u32 {
+    const METROS: u32 = 6;
+    let menuda = letra.is_some_and(|h| h > 0.0 && h < 1.5);
+    let pequeno = letra.is_none() && lado > 0.0 && lado < 500.0;
+    match dichas {
+        // Sin decir, milimetros o centimetros.
+        0 | 4 | 5 if menuda || pequeno => METROS,
+        // En pulgadas si hay piezas con letra asi: ademas, que sea grande.
+        1 if menuda && lado >= 60.0 => METROS,
+        _ => dichas,
+    }
+}
+
 fn unir(a: Option<[f64; 4]>, b: [f64; 4]) -> Option<[f64; 4]> {
     if !b.iter().all(|v| v.is_finite()) {
         return a;
@@ -502,6 +521,13 @@ impl Plano {
             ..Default::default()
         };
         let encendidos = fichas.iter().map(|f| f.en_el_plano || !algun).collect();
+        // Una presentacion es papel: sus milimetros si lo son.
+        if presentacion.is_none() {
+            let letra = (!medida.tramos_letras.is_empty())
+                .then(|| pindesk_cad::anotado::unidad_de_la_capa(&medida) * 20.0);
+            let lado = (util[2] - util[0]).max(util[3] - util[1]);
+            unidades = unidades_creibles(unidades, letra, lado);
+        }
         Plano {
             reglas: Mutex::new((0..fichas.len()).map(|_| None).collect()),
             fichas,
@@ -1441,8 +1467,8 @@ pub(crate) mod pruebas {
         assert_eq!(p.enganchar(50.0, 10.3, 0.6, None).tipo, TipoEnganche::Libre);
         p.poner_capa("Ejes".into(), true);
         assert_ne!(p.enganchar(50.0, 10.3, 0.6, None).tipo, TipoEnganche::Libre);
-        // La medida, con su unidad (este DXF no la dice).
-        assert_eq!(p.texto_de_medida(12.34567), "12.346");
+        // La medida, con su unidad (este DXF no la dice: por su tamano, metros).
+        assert_eq!(p.texto_de_medida(12.34567), "12.346 m");
         assert_eq!(texto_de_medida(2.0, 6), "2.000 m");
         // Tras soltar lo de dibujar, la regla sigue.
         p.soltar_dibujo();
@@ -1696,5 +1722,29 @@ pub(crate) mod pruebas {
         // Caso negativo.
         assert!(p.buscar_textos("Collasuyo".into(), 5).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_de_las_unidades {
+    use super::unidades_creibles;
+
+    /// Un plano de obra en metros que dice milimetros se lee en metros.
+    #[test]
+    fn plano_con_unidades_que_no_pueden_ser_va_en_metros() {
+        // Letra de 20 cm y 40 m de lado, con la plantilla en mm, cm o nada.
+        for dichas in [0, 4, 5] {
+            assert_eq!(unidades_creibles(dichas, Some(0.2), 40.0), 6);
+        }
+        assert_eq!(unidades_creibles(1, Some(0.2), 120.0), 6);
+        assert_eq!(unidades_creibles(4, None, 40.0), 6);
+        // Lo que si puede ser se queda como esta.
+        assert_eq!(unidades_creibles(4, Some(2.5), 300.0), 4, "una pieza");
+        assert_eq!(unidades_creibles(4, Some(250.0), 30_000.0), 4, "una casa en mm");
+        assert_eq!(unidades_creibles(5, Some(20.0), 3_000.0), 5, "una casa en cm");
+        assert_eq!(unidades_creibles(4, None, 30_000.0), 4);
+        assert_eq!(unidades_creibles(1, Some(0.125), 34.0), 1, "una pieza en pulgadas");
+        assert_eq!(unidades_creibles(6, Some(0.2), 40.0), 6);
+        assert_eq!(unidades_creibles(0, Some(250.0), 30_000.0), 0);
     }
 }

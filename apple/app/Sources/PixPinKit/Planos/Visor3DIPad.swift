@@ -1559,11 +1559,11 @@ public struct Visor3DIPad: View {
                     if let n = e.nivel { LabeledContent("Nivel", value: n) }
                     LabeledContent("Clase", value: e.tipo)
                     if e.volumen > 0 {
-                        LabeledContent(e.cerrado ? "Volumen" : "Volumen (aprox.)", value: String(format: "%.3f", e.volumen))
+                        LabeledContent(e.cerrado ? "Volumen" : "Volumen (aprox.)", value: String(format: "%.2f", e.volumen))
                     }
-                    if e.planta > 0 { LabeledContent("Área en planta", value: String(format: "%.3f", e.planta)) }
-                    if e.alzado > 0 { LabeledContent("Área en alzado", value: String(format: "%.3f", e.alzado)) }
-                    LabeledContent("Superficie", value: String(format: "%.3f", e.superficie))
+                    if e.planta > 0 { LabeledContent("Área en planta", value: String(format: "%.2f", e.planta)) }
+                    if e.alzado > 0 { LabeledContent("Área en alzado", value: String(format: "%.2f", e.alzado)) }
+                    LabeledContent("Superficie", value: String(format: "%.2f", e.superficie))
                     Button(visor.filtro.aislado == nil ? "Aislar" : "Ver todo") { visor.aislar() }
                 } header: {
                     HStack {

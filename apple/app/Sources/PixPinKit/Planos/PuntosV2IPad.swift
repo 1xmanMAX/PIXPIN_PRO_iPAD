@@ -15,7 +15,7 @@ private func colorDe(_ p: PuntoDeReplanteo, _ esquema: ColorScheme) -> Color {
     p.tomado ? .blue : p.hecho ? .green : PintorDePuntos.color(p.color, oscuro: esquema == .dark)
 }
 
-private func metros(_ v: Double) -> String { String(format: "%.3f", v) }
+private func metros(_ v: Double) -> String { UnidadDeMedida.numero(v) }
 
 /// **La vista 3D**: arrastrar gira; con ⌥, mueve; los botones acercan.
 struct Vista3DDePuntos: View {
