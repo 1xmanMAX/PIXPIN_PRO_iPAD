@@ -9662,6 +9662,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32)  -> Bool
     
     /**
+     * **Mover una columna** de la vista puesta (`delta` -1 o +1; Windows
+     * 169182ed). Sin columnas elegidas, primero todas.
+     */
+    func moverColumna(id: String, prop: String, delta: Int32)  -> Bool
+    
+    /**
      * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
      * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
      * solo paso de deshacer con el valor nuevo y el orden a mano.
@@ -10778,6 +10784,22 @@ open func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32
         FfiConverterString.lower(fila),
         FfiConverterInt64.lower(ordinal),
         FfiConverterInt32.lower(desfaseMin),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Mover una columna** de la vista puesta (`delta` -1 o +1; Windows
+     * 169182ed). Sin columnas elegidas, primero todas.
+     */
+open func moverColumna(id: String, prop: String, delta: Int32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_mover_columna(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(prop),
+        FfiConverterInt32.lower(delta),uniffiCallStatus
     )
 })
 }
@@ -45675,17 +45697,25 @@ public struct FilaMac: Equatable, Hashable {
      * La etiqueta de su grupo si la vista agrupa («» si no).
      */
     public var grupo: String
+    /**
+     * Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
+     */
+    public var marcadas: [Bool]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(id: String, titulo: String, valores: [String], 
         /**
          * La etiqueta de su grupo si la vista agrupa («» si no).
-         */grupo: String) {
+         */grupo: String, 
+        /**
+         * Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
+         */marcadas: [Bool]) {
         self.id = id
         self.titulo = titulo
         self.valores = valores
         self.grupo = grupo
+        self.marcadas = marcadas
     }
 
     
@@ -45707,7 +45737,8 @@ public struct FfiConverterTypeFilaMac: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 titulo: FfiConverterString.read(from: &buf), 
                 valores: FfiConverterSequenceString.read(from: &buf), 
-                grupo: FfiConverterString.read(from: &buf)
+                grupo: FfiConverterString.read(from: &buf), 
+                marcadas: FfiConverterSequenceBool.read(from: &buf)
         )
     }
 
@@ -45716,6 +45747,7 @@ public struct FfiConverterTypeFilaMac: FfiConverterRustBuffer {
         FfiConverterString.write(value.titulo, into: &buf)
         FfiConverterSequenceString.write(value.valores, into: &buf)
         FfiConverterString.write(value.grupo, into: &buf)
+        FfiConverterSequenceBool.write(value.marcadas, into: &buf)
     }
 }
 
@@ -65995,6 +66027,10 @@ public struct TablaMac: Equatable, Hashable {
      * «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
      */
     public var ajustarTexto: Bool?
+    /**
+     * Los ids de `columnas`, en su orden (la rejilla).
+     */
+    public var columnasIds: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -66009,7 +66045,10 @@ public struct TablaMac: Equatable, Hashable {
          */vistas: [VistaMac], vistaPuesta: String?, tiposNuevos: [String], filtro: FiltroMac, 
         /**
          * «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
-         */ajustarTexto: Bool?) {
+         */ajustarTexto: Bool?, 
+        /**
+         * Los ids de `columnas`, en su orden (la rejilla).
+         */columnasIds: [String]) {
         self.nombre = nombre
         self.columnas = columnas
         self.filas = filas
@@ -66026,6 +66065,7 @@ public struct TablaMac: Equatable, Hashable {
         self.tiposNuevos = tiposNuevos
         self.filtro = filtro
         self.ajustarTexto = ajustarTexto
+        self.columnasIds = columnasIds
     }
 
     
@@ -66059,7 +66099,8 @@ public struct FfiConverterTypeTablaMac: FfiConverterRustBuffer {
                 vistaPuesta: FfiConverterOptionString.read(from: &buf), 
                 tiposNuevos: FfiConverterSequenceString.read(from: &buf), 
                 filtro: FfiConverterTypeFiltroMac.read(from: &buf), 
-                ajustarTexto: FfiConverterOptionBool.read(from: &buf)
+                ajustarTexto: FfiConverterOptionBool.read(from: &buf), 
+                columnasIds: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -66080,6 +66121,7 @@ public struct FfiConverterTypeTablaMac: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.tiposNuevos, into: &buf)
         FfiConverterTypeFiltroMac.write(value.filtro, into: &buf)
         FfiConverterOptionBool.write(value.ajustarTexto, into: &buf)
+        FfiConverterSequenceString.write(value.columnasIds, into: &buf)
     }
 }
 
@@ -99838,6 +99880,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_al_dia() != 61115) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_columna() != 34461) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_tarjeta() != 12728) {

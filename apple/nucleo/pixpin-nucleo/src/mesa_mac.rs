@@ -68,6 +68,8 @@ pub struct FilaMac {
     pub valores: Vec<String>,
     /// La etiqueta de su grupo si la vista agrupa («» si no).
     pub grupo: String,
+    /// Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
+    pub marcadas: Vec<bool>,
 }
 
 /// Una vista de la coleccion (sus pestanas).
@@ -224,6 +226,8 @@ pub struct TablaMac {
     pub filtro: FiltroMac,
     /// «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
     pub ajustar_texto: Option<bool>,
+    /// Los ids de `columnas`, en su orden (la rejilla).
+    pub columnas_ids: Vec<String>,
 }
 
 /// Lo de dentro del cerrojo: el repositorio compartido (`Rc<RefCell>`) y el
@@ -557,6 +561,7 @@ impl MesaMac {
                     .iter()
                     .map(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
                     .collect(),
+                marcadas: columnas.iter().map(|p| matches!(f.valores.get(&p.id), Some(Valor::Casilla(true)))).collect(),
             })
             .collect();
         Some(TablaMac {
@@ -583,6 +588,7 @@ impl MesaMac {
                 .filter(|t| vistas::opciones_por_defecto(**t, &base, None, None).is_some())
                 .map(|t| t.nombre().to_string())
                 .collect(),
+            columnas_ids: columnas.iter().map(|p| p.id.0.clone()).collect(),
             ajustar_texto: match vista.as_ref().map(|v| &v.opciones) {
                 Some(pindesk_bases::modelo::OpcionesVista::Tabla { ajustar_texto, .. }) => Some(*ajustar_texto),
                 _ => None,
@@ -611,6 +617,27 @@ impl MesaMac {
         v.tipo = tipo;
         v.opciones = o;
         e.cambiar_vista(v)
+    }
+
+    /// **Mover una columna** de la vista puesta (`delta` -1 o +1; Windows
+    /// 169182ed). Sin columnas elegidas, primero todas.
+    pub fn mover_columna(&self, id: String, prop: String, delta: i32) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let prop = IdProp::new(prop);
+        if e.vista().is_some_and(|v| v.visibles.is_empty()) {
+            let (Some(mut v), Some(b)) = (e.vista().cloned(), e.base().cloned()) else { return false };
+            v.visibles = b
+                .vivas()
+                .into_iter()
+                .filter(|p| p.tipo != TipoProp::Titulo)
+                .map(|p| pindesk_bases::modelo::ColumnaVisible::de(p.id.clone()))
+                .collect();
+            if !e.cambiar_vista(v) {
+                return false;
+            }
+        }
+        e.mover_columna(&prop, delta)
     }
 
     /// «Ver › Diseño › Ajustar texto» de una tabla.
@@ -4320,6 +4347,22 @@ mod pruebas {
             assert!(o.alternar_ajustar_texto(copia.clone()));
             assert_eq!(o.tabla(copia.clone(), String::new()).unwrap().ajustar_texto, Some(true));
             assert!(!o.cambiar_tipo_de_vista(copia.clone(), "tabla".into()), "ya lo es");
+            // Mover columnas (Windows 169182ed).
+            assert!(o.guardar_propiedad(copia.clone(), None, "A".into(), "texto".into(), vec![], vec![], "es".into()));
+            assert!(o.guardar_propiedad(copia.clone(), None, "B".into(), "casilla".into(), vec![], vec![], "es".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            let n = t.columnas_ids.len();
+            assert_eq!(t.columnas[n - 2..], ["A".to_string(), "B".to_string()]);
+            assert!(t.filas.iter().all(|f| f.marcadas.len() == n && f.valores.len() == n));
+            let b = t.columnas_ids[n - 1].clone();
+            assert!(o.mover_columna(copia.clone(), b.clone(), -1));
+            assert!(!o.mover_columna(copia.clone(), b.clone(), -(n as i32)), "fuera");
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert_eq!(t.columnas[n - 2..], ["B".to_string(), "A".to_string()]);
+            let f = t.filas[0].id.clone();
+            assert!(o.poner_casilla_de_fila(copia.clone(), f.clone(), b, true));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert!(t.filas.iter().find(|x| x.id == f).unwrap().marcadas[n - 2]);
             assert!(o.cambiar_tipo_de_vista(copia.clone(), "lista".into()));
             let t = o.tabla(copia.clone(), String::new()).unwrap();
             assert_eq!(t.vistas.iter().find(|v| Some(&v.id) == t.vista_puesta.as_ref()).unwrap().tipo, "lista");

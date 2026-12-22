@@ -261,11 +261,11 @@ final class ModeloMesa: ObservableObject {
     }
 
     #if targetEnvironment(simulator)
-    /// `-PixPinModo lista|tablero|mes|semana|galeria|cronograma|grafico` al arrancar: las fotos de
+    /// `-PixPinModo tabla|lista|tablero|mes|semana|galeria|cronograma|grafico` al arrancar: las fotos de
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico", "documento", "inbox"].contains(modo), tabla == nil else { return }
+              ["tabla", "lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico", "documento", "inbox"].contains(modo), tabla == nil else { return }
         if modo == "inbox" { return abrirInbox() }
         if modo == "documento" { return crearDeSerie("actas") }
         let calendario = modo == "mes" || modo == "semana"
@@ -357,6 +357,7 @@ final class ModeloMesa: ObservableObject {
     func ordenar(_ prop: String?, asc: Bool) { cambiar { mesa.ordenar(id: $0, prop: prop, asc: asc) } }
     func agrupar(_ prop: String?) { cambiar { mesa.agrupar(id: $0, prop: prop) } }
     func alternarVisible(_ prop: String) { cambiar { mesa.alternarVisible(id: $0, prop: prop) } }
+    func moverColumna(_ prop: String, _ delta: Int32) { cambiar { mesa.moverColumna(id: $0, prop: prop, delta: delta) } }
     /// «Ver» > «Diseno» (Windows e2cdd250, Mac 56bd4e34).
     func cambiarTipoDeVista(_ tipo: String) { cambiar { mesa.cambiarTipoDeVista(id: $0, tipo: tipo) } }
     func alternarAjustarTexto() { cambiar { mesa.alternarAjustarTexto(id: $0) } }
@@ -678,6 +679,12 @@ private struct VistaColeccionIPad: View {
     @State private var filtrando = false
     /// La propiedad que se edita (o una nueva).
     @State private var propiedad: PropiedadEnEdicion?
+    @Environment(\.horizontalSizeClass) private var clase
+
+    /// La tabla sin agrupar, por columnas: donde caben (el iPad).
+    private var rejilla: Bool {
+        clase != .compact && !t.columnasIds.isEmpty && t.filas.allSatisfy { $0.grupo.isEmpty }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -719,6 +726,10 @@ private struct VistaColeccionIPad: View {
                 VistaListaIPad(lista: l, t: t, m: m, abrir: abrir)
                 // Agrupada, cada grupo lleva su «+».
                 if !t.soloLectura, !l.agrupada { cajaNueva }
+                calculos
+            } else if rejilla, let id = m.elegida {
+                VistaRejillaIPad(id: id, t: t, m: m, abrir: abrir) { propiedad = PropiedadEnEdicion(p: $0) }
+                if !t.soloLectura { cajaNueva }
                 calculos
             } else {
                 filas
@@ -798,6 +809,15 @@ private struct VistaColeccionIPad: View {
                         marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
                     }
                     Divider()
+                    // En la rejilla se mueven desde su cabecera.
+                    if !rejilla, t.columnasIds.count > 1 {
+                        ForEach(Array(t.columnasIds.enumerated()), id: \.element) { i, c in
+                            Menu(i < t.columnas.count ? t.columnas[i] : "") {
+                                MoverColumna(columna: c, primera: i == 0, ultima: i == t.columnasIds.count - 1, m: m)
+                            }
+                        }
+                        Divider()
+                    }
                     Menu(Lengua.t("col-editar-propiedad")) {
                         ForEach(t.propiedades, id: \.id) { p in
                             Button(p.nombre) { propiedad = PropiedadEnEdicion(p: p) }
