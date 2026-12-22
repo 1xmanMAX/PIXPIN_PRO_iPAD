@@ -2916,6 +2916,50 @@ impl MesaMac {
     }
 }
 
+#[uniffi::export]
+impl MesaMac {
+    /// **«Duplicar la base de datos»** (Windows 2b66eb1e y 111e1557): una
+    /// copia con sus vistas, sus filas en el mismo orden y sus relaciones
+    /// consigo misma; los archivos siguen siendo los mismos, enlazados.
+    /// Devuelve el id de la copia y el aviso («Copia creada: …», y cuántas
+    /// cosas no se pudieron copiar).
+    pub fn duplicar_base(&self, id: String, locale: String) -> Option<CopiaDeBaseMac> {
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let id = IdBase::new(id);
+        if id.es_del_sistema() {
+            return None;
+        }
+        let b = d.repo.borrow().base(&id)?;
+        let original = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", original);
+        let nombre = cat.t_args("col-vista-copia", &a);
+        let c = {
+            let mut r = d.repo.borrow_mut();
+            let c = pindesk_bases::interfaz::copia::duplicar(&mut *r, &id, &nombre, &mut pindesk_proyecto::codigos::nuevo);
+            let _ = r.tomar_cambios();
+            c
+        }?;
+        d.estado = None;
+        d.clave.clear();
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", nombre.clone());
+        let mut aviso = cat.t_args("mesa-b-duplicada", &a);
+        if c.sin_copiar > 0 {
+            aviso = format!("{aviso} · {}", con_numero(&cat, "mesa-b-duplicada-sin", c.sin_copiar));
+        }
+        Some(CopiaDeBaseMac { id: c.base.0, aviso })
+    }
+}
+
+/// La copia de una base y lo que se dice.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CopiaDeBaseMac {
+    pub id: String,
+    pub aviso: String,
+}
+
 impl MesaMac {
     fn cambiar_cabecera(&self, base: &IdBase, cambio: CambioEsquema) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -3808,6 +3852,18 @@ mod pruebas {
         assert!(otra.borrar_plantilla(mias[0].id.clone()));
         assert!(otra.plantillas_propias().is_empty());
         assert!(MesaMac::nueva().plantillas_propias().is_empty());
+        // Duplicar (Windows 2b66eb1e): con sus filas, sin tocar la original.
+        {
+            let o = mesa_en(&dir, "es");
+            let id = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(id.clone(), "es".into()).unwrap();
+            assert!(copia.aviso.contains("Pedidos (copia)"), "{copia:?}");
+            let t = o.tabla(copia.id.clone(), String::new()).unwrap();
+            assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
+            assert_eq!(o.tabla(id, String::new()).unwrap().nombre, "Pedidos");
+            assert!(o.a_la_papelera(copia.id.clone(), true));
+            assert!(o.borrar_para_siempre(copia.id));
+        }
         // La papelera de bases (Windows 9e4bba38, c3e600e5).
         let id = c[0].id.clone();
         let otra = mesa_en(&dir, "es");

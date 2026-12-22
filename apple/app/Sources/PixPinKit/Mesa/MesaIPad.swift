@@ -275,6 +275,17 @@ final class ModeloMesa: ObservableObject {
         }
     }
 
+    /// «Duplicar la base de datos» (Windows 2b66eb1e, Mac 9c1695e0): se abre
+    /// la copia, que abajo dice como fue.
+    func duplicar(_ c: ColeccionMac) {
+        let copia = mesa.duplicarBase(id: c.id, locale: Lengua.catalogo.etiqueta())
+        papeleraHecha(copia != nil)
+        if let copia {
+            elegir(copia.id)
+            avisar(copia.aviso)
+        }
+    }
+
     func restaurar(_ c: ColeccionMac) { papeleraHecha(mesa.aLaPapelera(id: c.id, tirar: false)) }
 
     /// Se va de todos los aparatos: se pregunta.
@@ -439,6 +450,7 @@ private struct ListaDeMesa: View {
                     Label(Lengua.t(c.descripcion == nil ? "mesa-b-anadir-descripcion" : "mesa-b-editar-descripcion"),
                           systemImage: "text.alignleft")
                 }
+                Button { m.duplicar(c) } label: { Label(Lengua.t("mesa-b-duplicar"), systemImage: "plus.square.on.square") }
                 Button(role: .destructive) { m.tirar(c) } label: {
                     Label(Lengua.t("mesa-b-a-la-papelera"), systemImage: "trash")
                 }

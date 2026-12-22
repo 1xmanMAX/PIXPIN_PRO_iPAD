@@ -9496,6 +9496,15 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func documento(id: String, fila: String)  -> DocumentoMac?
     
     /**
+     * **«Duplicar la base de datos»** (Windows 2b66eb1e y 111e1557): una
+     * copia con sus vistas, sus filas en el mismo orden y sus relaciones
+     * consigo misma; los archivos siguen siendo los mismos, enlazados.
+     * Devuelve el id de la copia y el aviso («Copia creada: …», y cuántas
+     * cosas no se pudieron copiar).
+     */
+    func duplicarBase(id: String, locale: String)  -> CopiaDeBaseMac?
+    
+    /**
      * **Duplicar** («… (copia)») o **borrar** una plantilla de fila.
      */
     func duplicarOBorrarPlantillaDeFila(id: String, plantilla: String, borrar: Bool, locale: String)  -> Bool
@@ -10252,6 +10261,24 @@ open func documento(id: String, fila: String) -> DocumentoMac?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(fila),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Duplicar la base de datos»** (Windows 2b66eb1e y 111e1557): una
+     * copia con sus vistas, sus filas en el mismo orden y sus relaciones
+     * consigo misma; los archivos siguen siendo los mismos, enlazados.
+     * Devuelve el id de la copia y el aviso («Copia creada: …», y cuántas
+     * cosas no se pudieron copiar).
+     */
+open func duplicarBase(id: String, locale: String) -> CopiaDeBaseMac?  {
+    return try!  FfiConverterOptionTypeCopiaDeBaseMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_duplicar_base(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -38196,6 +38223,63 @@ public func FfiConverterTypeConversacionCompartida_lift(_ buf: RustBuffer) throw
 #endif
 public func FfiConverterTypeConversacionCompartida_lower(_ value: ConversacionCompartida) -> RustBuffer {
     return FfiConverterTypeConversacionCompartida.lower(value)
+}
+
+
+/**
+ * La copia de una base y lo que se dice.
+ */
+public struct CopiaDeBaseMac: Equatable, Hashable {
+    public var id: String
+    public var aviso: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, aviso: String) {
+        self.id = id
+        self.aviso = aviso
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CopiaDeBaseMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCopiaDeBaseMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CopiaDeBaseMac {
+        return
+            try CopiaDeBaseMac(
+                id: FfiConverterString.read(from: &buf), 
+                aviso: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CopiaDeBaseMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.aviso, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCopiaDeBaseMac_lift(_ buf: RustBuffer) throws -> CopiaDeBaseMac {
+    return try FfiConverterTypeCopiaDeBaseMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCopiaDeBaseMac_lower(_ value: CopiaDeBaseMac) -> RustBuffer {
+    return FfiConverterTypeCopiaDeBaseMac.lower(value)
 }
 
 
@@ -80317,6 +80401,30 @@ fileprivate struct FfiConverterOptionTypeConversacionCompartida: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCopiaDeBaseMac: FfiConverterRustBuffer {
+    typealias SwiftType = CopiaDeBaseMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCopiaDeBaseMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCopiaDeBaseMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCronogramaMac: FfiConverterRustBuffer {
     typealias SwiftType = CronogramaMac?
 
@@ -98962,6 +99070,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_documento() != 30081) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_base() != 45833) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_duplicar_o_borrar_plantilla_de_fila() != 25841) {
