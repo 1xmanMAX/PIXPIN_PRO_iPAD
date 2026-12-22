@@ -209,6 +209,7 @@ struct CapaPinesTareas: View {
             ForEach(pines.abiertos) { m in
                 VistaPinTarea(modelo: m, cerrar: { pines.cerrar(m.id) }, teclado: { pines.teclado($0) })
                     .fixedSize(horizontal: false, vertical: true)
+                    .seQuedaLosToques()
                     .offset(x: m.sitio.x, y: m.sitio.y)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
@@ -339,10 +340,7 @@ public final class PinesDeTareasIPad: ObservableObject {
             // Encima de la app y de los visores; debajo de los avisos y de
             // las llamadas.
             v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 5)
-            v.backgroundColor = .clear
-            let raiz = UIHostingController(rootView: CapaPinesTareas(pines: self))
-            raiz.view.backgroundColor = .clear
-            v.rootViewController = raiz
+            v.poner(CapaPinesTareas(pines: self))
             ventana = v
         }
         ventana?.isHidden = false

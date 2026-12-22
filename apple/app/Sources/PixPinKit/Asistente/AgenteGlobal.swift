@@ -51,10 +51,7 @@ final class AgenteGlobal: ObservableObject {
             guard let escena = ArribaUIKit.escena() else { return }
             let v = VentanaQueDejaPasar(windowScene: escena)
             v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
-            v.backgroundColor = .clear
-            let raiz = UIHostingController(rootView: VistaAgenteGlobal(a: self))
-            raiz.view.backgroundColor = .clear
-            v.rootViewController = raiz
+            v.poner(VistaAgenteGlobal(a: self))
             ventana = v
         }
         estado = Lengua.t("agente-invitacion")
@@ -280,6 +277,7 @@ struct VistaAgenteGlobal: View {
             HStack {
                 barra
                     .frame(maxWidth: clase == .compact ? .infinity : 560)
+                    .seQuedaLosToques()
                 Spacer(minLength: 0)
             }
         }
@@ -339,7 +337,7 @@ struct VistaAgenteGlobal: View {
 }
 
 // `VentanaQueDejaPasar` (la ventana que solo se queda los toques de lo que
-// pinta) es la de los avisos (`Avisos/CentroAvisos.swift`).
+// pinta) esta en `Avisos/VentanaQueDejaPasar.swift`.
 
 /// La respuesta del cuadro, de un hilo a otro (la guarda el semaforo).
 private final class CajaDeRespuesta: @unchecked Sendable {

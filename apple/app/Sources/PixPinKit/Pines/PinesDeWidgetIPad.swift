@@ -2,7 +2,8 @@
 // Mac a7c7e79): «Hoy» y «Próxima clase», como tarjetas de solo mirar
 // encima de todo (arriba a la derecha, en una ventana que deja pasar los
 // toques). Se leen al nacer y cada minuto; un toque abre Tareas o el
-// Horario y ✕ los quita. Vuelven al abrir PinDesk. Lo que enseñan lo
+// Horario y ✕ los quita. En el iPad vuelven al abrir PinDesk; en el iPhone
+// no, que taparían el chat. Lo que enseñan lo
 // decide el núcleo (`pindesk_ui::widgets`, `Nucleo.widgetHoy`,
 // `widgetClase`). «Lista de un grupo» es el pin de la lista de siempre.
 // Se ponen desde el menú de los widgets de la cabecera de Proyectos.
@@ -54,10 +55,7 @@ final class PinesDeWidget: ObservableObject {
         }
         let v = VentanaQueDejaPasar(windowScene: escena)
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 5)
-        v.backgroundColor = .clear
-        let raiz = UIHostingController(rootView: VistaDeLosWidgets(p: self))
-        raiz.view.backgroundColor = .clear
-        v.rootViewController = raiz
+        v.poner(VistaDeLosWidgets(p: self))
         v.isHidden = false
         ventana = v
     }
@@ -68,6 +66,7 @@ final class PinesDeWidget: ObservableObject {
 
     /// Los que estaban puestos al cerrar PinDesk, otra vez.
     static func restaurar(nucleo: Nucleo) {
+        guard !DedoSinLapiz.esTelefono else { return }
         let antes = UserDefaults.standard.stringArray(forKey: clave) ?? []
         for c in antes.compactMap(Cual.init(rawValue:)) { abrir(c, nucleo: nucleo) }
     }
@@ -84,7 +83,10 @@ private struct VistaDeLosWidgets: View {
                     VistaPinDeWidget(cual: c, nucleo: n) { p.quitar(c) }
                         .frame(width: 280)
                         .frame(maxHeight: 240)
+                        // Sin lista que mover, solo lo que ocupa.
+                        .fixedSize(horizontal: false, vertical: true)
                         .cristal(RoundedRectangle(cornerRadius: 18))
+                        .seQuedaLosToques()
                 }
             }
             Spacer(minLength: 0)
@@ -122,12 +124,19 @@ struct VistaPinDeWidget: View {
                 Text(Lengua.t(cual == .hoy ? "widget-hoy-nombre" : "widget-clase-nombre"))
                     .font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
-                Button(action: alCerrar) { Image(systemName: "xmark").font(.caption.bold()) }
+                Button(action: alCerrar) {
+                    Image(systemName: "xmark").font(.caption.bold())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Lengua.t("pin-cerrar"))
+                    // El dedo pide 44; el sitio sigue siendo el del aspa.
+                    .padding(-14)
             }
             if let c {
-                Text(c.titulo).font(.headline)
+                // El de «Hoy» es el mismo nombre de arriba.
+                if cual != .hoy { Text(c.titulo).font(.headline) }
                 if !c.sub.isEmpty { Text(c.sub).font(.caption).foregroundStyle(.secondary) }
                 if let nombre = c.clase {
                     HStack(spacing: 8) {
