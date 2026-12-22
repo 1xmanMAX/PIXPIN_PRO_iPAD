@@ -486,7 +486,7 @@ private struct MiniaturaDelInbox: View {
 }
 
 @MainActor
-private enum MiniaturasDelInbox {
+enum MiniaturasDelInbox {
     private static let guardadas: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 400
@@ -495,16 +495,23 @@ private enum MiniaturasDelInbox {
 
     static func cargar(_ e: ElementoInboxMac, mesa: MesaMac, lado: CGFloat) async -> UIImage? {
         guard e.tipo != "enlace", e.tipo != "audio" else { return nil }
-        let clave = "\(e.uid)@\(Int(lado))" as NSString
-        if let i = guardadas.object(forKey: clave) { return i }
+        let clave = "\(e.uid)@\(Int(lado))"
+        if let i = guardadas.object(forKey: clave as NSString) { return i }
         let (chat, mensaje) = (e.chat, e.mensaje)
         let ruta = await Task.detached(priority: .utility) { mesa.rutaDelInbox(chat: chat, mensaje: mensaje) }.value
-        guard let ruta, FileManager.default.fileExists(atPath: ruta) else { return nil }
+        guard let ruta else { return nil }
+        return await deRuta(ruta, clave: clave, lado: lado)
+    }
+
+    /// La de un archivo, guardada con las demas.
+    static func deRuta(_ ruta: String, clave: String, lado: CGFloat) async -> UIImage? {
+        if let i = guardadas.object(forKey: clave as NSString) { return i }
+        guard FileManager.default.fileExists(atPath: ruta) else { return nil }
         let pedido = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: ruta), size: CGSize(width: lado, height: lado),
                                                   scale: UIScreen.main.scale, representationTypes: .thumbnail)
         guard let r = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: pedido) else { return nil }
         let i = r.uiImage
-        guardadas.setObject(i, forKey: clave)
+        guardadas.setObject(i, forKey: clave as NSString)
         return i
     }
 }

@@ -108,6 +108,26 @@ final class QuitarYDevolverTests: XCTestCase {
     }
 }
 
+/// Los puntos con su simbolo y la leyenda, nada mas abrir (salian al primer
+/// toque).
+final class PuntosAlAbrirTests: XCTestCase {
+    @MainActor
+    func testLosPuntosYLaLeyendaEstanDesdeElPrincipio() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("puntos-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let url = raiz.appendingPathComponent("puntos.csv")
+        try "1,1000.0,2000.0,100.0,EJ\n2,1008.0,2001.5,100.2,BC\n3,1016.0,2003.0,100.4,TN\n"
+            .write(to: url, atomically: true, encoding: .utf8)
+        let r = try nucleo.abrirReplanteo(ruta: url.path, nombre: "puntos.csv")
+        let m = ModeloReplanteo(r: r, nombre: "puntos.csv", url: url, nucleo: nucleo)
+        defer { m.cerrar() }
+        XCTAssertEqual(m.puntos.count, 3)
+        XCTAssertEqual(m.leyenda.count, 3)
+    }
+}
+
 final class SiriTareasTests: XCTestCase {
     private func suelta(_ t: String, _ cuando: Date?) -> AccionesApp.TareaSuelta {
         AccionesApp.TareaSuelta(id: t, texto: t, lista: "Inbox", cuando: cuando, chat: "c", mensaje: "m", indice: 0, crudo: t)

@@ -9798,6 +9798,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func resolverComentario(id: String, fila: String, hilo: String, si: Bool)  -> Bool
     
     /**
+     * **El archivo de un bloque de archivo o imagen** del documento de la
+     * fila (en el chat de su base), para su vista previa y para abrirlo.
+     */
+    func rutaDeBloque(id: String, fila: String, bloque: String)  -> String?
+    
+    /**
      * La ruta del fichero de un elemento en este Mac (miniatura, abrir).
      */
     func rutaDelInbox(chat: String, mensaje: String)  -> String?
@@ -11094,6 +11100,22 @@ open func resolverComentario(id: String, fila: String, hilo: String, si: Bool) -
         FfiConverterString.lower(fila),
         FfiConverterString.lower(hilo),
         FfiConverterBool.lower(si),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El archivo de un bloque de archivo o imagen** del documento de la
+     * fila (en el chat de su base), para su vista previa y para abrirlo.
+     */
+open func rutaDeBloque(id: String, fila: String, bloque: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ruta_de_bloque(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),uniffiCallStatus
     )
 })
 }
@@ -99229,6 +99251,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_resolver_comentario() != 52096) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ruta_de_bloque() != 20159) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ruta_del_inbox() != 9745) {

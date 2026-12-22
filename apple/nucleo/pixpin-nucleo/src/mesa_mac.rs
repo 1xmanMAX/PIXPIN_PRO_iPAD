@@ -2103,6 +2103,7 @@ fn clave_de_bloque(b: &Bloque) -> &'static str {
                 .find(|(e, a, _)| e == estilo && *a == aviso)
                 .map_or("parrafo", |(_, _, k)| k)
         }
+        ClaseBloque::Medio { modo: pindesk_bases::modelo::ModoMedio::Imagen, .. } => "imagen",
         ClaseBloque::Medio { .. } => "medio",
         ClaseBloque::Enlace { .. } => "enlace",
         ClaseBloque::Subpagina { .. } => "subpagina",
@@ -2781,6 +2782,24 @@ impl MesaMac {
         let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
         let (_, raiz, _) = d.propias.as_ref()?;
         let m = desde_chat::mensaje(&d, &chat, &mensaje)?;
+        let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, m.ruta.as_deref()?)?;
+        Some(r.display().to_string())
+    }
+
+    /// **El archivo de un bloque de archivo o imagen** del documento de la
+    /// fila (en el chat de su base), para su vista previa y para abrirlo.
+    pub fn ruta_de_bloque(&self, id: String, fila: String, bloque: String) -> Option<String> {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (chat, msg) = {
+            let e = d.abrir(&id)?;
+            let chat = e.base()?.chat.clone();
+            let f = e.filas().fila(&IdFila::new(fila))?;
+            let b = f.cuerpo.iter().find(|b| b.id.0 == bloque)?;
+            let ClaseBloque::Medio { msg, .. } = &b.clase else { return None };
+            (chat, msg.clone())
+        };
+        let m = desde_chat::mensaje(&d, &chat, &msg)?;
+        let (_, raiz, _) = d.propias.as_ref()?;
         let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, m.ruta.as_deref()?)?;
         Some(r.display().to_string())
     }

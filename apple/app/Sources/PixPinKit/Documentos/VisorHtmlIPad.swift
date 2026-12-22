@@ -56,9 +56,11 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     override init() {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link]
-        // El guion de marcar, en cada pagina antes que los suyos.
+        // En cada pagina antes que los suyos. Primero el del estilo: el de
+        // marcar pone el suyo en cuanto la pagina
+        // esta leida, y con el dentro ninguna parece «sin estilo».
         config.userContentController.addUserScript(WKUserScript(source: ControladorHtmlIPad.guionPaginaSinEstilo,
-                                                                injectionTime: .atDocumentEnd,
+                                                                injectionTime: .atDocumentStart,
                                                                 forMainFrameOnly: true))
         config.userContentController.addUserScript(WKUserScript(source: guionDeMarcarPaginas(),
                                                                 injectionTime: .atDocumentStart,
@@ -104,13 +106,13 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     /// letra, sus margenes y al ancho de la pantalla. La que trae el suyo
     /// (o su `viewport`) no se toca.
     static let guionPaginaSinEstilo = """
-      (function(){
+      document.addEventListener('DOMContentLoaded',function(){
       if(document.querySelector('style:not([id^="pixpin"]),link[rel~="stylesheet"],meta[name="viewport"],frameset,[style],[bgcolor],table[width]'))return;
       var d=document.head||document.documentElement;
       var m=document.createElement('meta');m.name='viewport';m.content='width=device-width,initial-scale=1';d.appendChild(m);
       var s=document.createElement('style');s.id='pixpin-lectura';
       s.textContent='html{-webkit-text-size-adjust:100%}body{font:17px/1.55 "Noto Serif",ui-serif,Georgia,serif;color:#1e1e22;max-width:46em;margin:0 auto;padding:28px 24px 48px;overflow-wrap:break-word}img,video,svg{max-width:100%;height:auto}h1,h2,h3{line-height:1.25}pre{white-space:pre-wrap}';
-      d.appendChild(s);})();
+      d.appendChild(s);},{once:true});
       """
 
     /// Detras de la pagina (tambien al estirarla), el papel de todos.

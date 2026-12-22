@@ -409,7 +409,10 @@ private struct ListaDeMesa: View {
                     if m.buscarColeccion.isEmpty, m.mesa.guarda() {
                         Section { TarjetaDelInbox(m: m).listRowBackground(Paleta.v2.tarjeta) }
                     }
-                    let mias = m.vistas.filter { !$0.sistema }, solas = m.vistas.filter(\.sistema)
+                    let mias = m.vistas.filter { !$0.sistema }
+                    // El Inbox ya va arriba, en su tarjeta: no dos veces.
+                    let conTarjeta = m.buscarColeccion.isEmpty && m.mesa.guarda()
+                    let solas = m.vistas.filter { $0.sistema && !(conTarjeta && $0.icono == "inbox") }
                     if !mias.isEmpty || m.buscarColeccion.isEmpty {
                         Section(Lengua.t("mesa-tus-bases")) {
                             if mias.isEmpty {
@@ -590,6 +593,7 @@ struct IconoDeColeccion: View {
         case "photo": "photo"
         case "draw": "scribble.variable"
         case "mic": "mic"
+        case "inbox": "tray"
         default: nil
         }
     }

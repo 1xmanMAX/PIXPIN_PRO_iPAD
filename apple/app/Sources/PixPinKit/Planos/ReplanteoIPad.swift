@@ -209,6 +209,9 @@ final class ModeloReplanteo: ObservableObject {
         }
         RunLoop.main.add(t, forMode: .common)
         reloj = t
+        // Los puntos con su simbolo y la leyenda desde el principio, no al
+        // primer toque.
+        refrescar()
     }
 
     /// Lo de la pantalla, otra vez del nucleo.
@@ -448,6 +451,7 @@ extension ReplanteoIPad {
                     m.cerrar()
                     cerrar()
                 }
+                .environmentObject(Navegacion.compartida)
             }
         }
     }
@@ -457,6 +461,7 @@ extension ReplanteoIPad {
 struct ReplanteoIPad: View {
     @ObservedObject var m: ModeloReplanteo
     let cerrar: () -> Void
+    @ObservedObject private var noche = ModoNoche.compartido
     @Environment(\.horizontalSizeClass) private var clase
     @State private var eligiendo: Eleccion?
     @State private var porCodigo = false
@@ -471,7 +476,6 @@ struct ReplanteoIPad: View {
     var body: some View {
         VStack(spacing: 0) {
             barra
-            Divider()
             if m.vista.puntos.isEmpty && m.vista.tomados == 0 {
                 vacio
             } else if clase == .compact {
@@ -516,6 +520,7 @@ struct ReplanteoIPad: View {
             if case let .success(urls) = res { m.importar(urls) }
         }
         .onDisappear { m.cerrar() }
+        .preferredColorScheme(noche.activo ? .dark : nil)
     }
 
     // MARK: El visor v2 (Windows 0.25.2): planta, 3D o perfil por seccion
@@ -591,22 +596,31 @@ struct ReplanteoIPad: View {
 
     // MARK: Arriba
 
+    /// La barra de todos los visores; compartir (exportar) siempre lo ultimo.
     private var barra: some View {
-        HStack(spacing: 10) {
-            Button(action: cerrar) { Image(systemName: "chevron.left").font(.headline) }
-                .accessibilityLabel(Lengua.t("replanteo-cerrar"))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(m.nombre).font(.headline).lineLimit(1)
-                Text(contador).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        BarraVisorIPad(tipo: contador, icono: "scope", titulo: m.nombre, archivo: m.url.lastPathComponent,
+                       alCerrar: cerrar) {
+            Button { m.hacer { $0.cambiarEjes() } } label: {
+                Text(m.vista.ejes).font(.system(size: 14, weight: .bold)).frame(minWidth: 38, minHeight: 38)
             }
-            Spacer()
-            Button { m.hacer { $0.cambiarEjes() } } label: { Text(m.vista.ejes).font(.caption.bold()) }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(Lengua.t("replanteo-ejes"))
-            menuMas
+            .accessibilityLabel(Lengua.t("replanteo-ejes"))
+            menuExportar
+        } mas: {
+            contenidoMas
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.bottom, 4)
+    }
+
+    private var menuExportar: some View {
+        Menu {
+            Button(Lengua.t("replanteo-exportar")) { m.exportarCsv() }
+            Button(Lengua.t("levantamiento-exportar-pnezd")) { m.exportarPnezd() }
+            Button(Lengua.t("levantamiento-exportar-dxf")) { m.exportarDxf() }
+            Button("PDENZ") { m.exportarPdenz() }
+        } label: {
+            IconoDeBarra("square.and.arrow.up")
+        }
+        .accessibilityLabel(Lengua.t("replanteo-exportar"))
     }
 
     private var contador: String {
@@ -617,14 +631,16 @@ struct ReplanteoIPad: View {
         return t
     }
 
-    private var menuMas: some View {
-        Menu {
+    @ViewBuilder private var contenidoMas: some View {
+        // En el iPhone la barra solo lleva el nombre: la cuenta, aqui.
+        Section(contador) {
             Button { eligiendo = .estacion } label: { Label(Lengua.t("replanteo-estacion"), systemImage: "scope") }
             Button { eligiendo = .atras } label: { Label(Lengua.t("replanteo-atras"), systemImage: "arrow.uturn.backward.circle") }
             Button { eligiendo = .malla } label: { Label(Lengua.t("replanteo-malla"), systemImage: "grid") }
             Button { eligiendo = .union } label: { Label(Lengua.t("replanteo-unir"), systemImage: "point.3.connected.trianglepath.dotted") }
             Button { porCodigo = true } label: { Label(Lengua.t("levantamiento-por-codigo"), systemImage: "link") }
-            Divider()
+        }
+        Section {
             Button {
                 m.hacer { $0.empezarAElegir() }
                 m.avisar(Lengua.t("perfil-toca-puntos"))
@@ -639,15 +655,12 @@ struct ReplanteoIPad: View {
             Picker(selection: $m.exageracion) {
                 ForEach([1.0, 2.0, 5.0, 10.0, 20.0], id: \.self) { e in Text("×\(Int(e))").tag(e) }
             } label: { Label(Lengua.t("puntos-exageracion"), systemImage: "arrow.up.and.down") }
-            Divider()
+        }
+        Section {
             Button { importando = true } label: { Label(Lengua.t("levantamiento-importar"), systemImage: "square.and.arrow.down") }
             Button { m.deshacer() } label: { Label(Lengua.t("levantamiento-deshacer"), systemImage: "arrow.uturn.backward") }
-            Divider()
-            Button { m.exportarCsv() } label: { Label(Lengua.t("replanteo-exportar"), systemImage: "square.and.arrow.up") }
-            Button { m.exportarPnezd() } label: { Label(Lengua.t("levantamiento-exportar-pnezd"), systemImage: "square.and.arrow.up") }
-            Button { m.exportarDxf() } label: { Label(Lengua.t("levantamiento-exportar-dxf"), systemImage: "square.and.arrow.up") }
-            Button { m.exportarPdenz() } label: { Label("PDENZ", systemImage: "square.and.arrow.up") }
-            Divider()
+        }
+        Section {
             Button {
                 let u = m.url
                 cerrar()
@@ -662,10 +675,7 @@ struct ReplanteoIPad: View {
                     MainActor.assumeIsolated { Navegacion.compartida.abrir(.vistaRapida(url: u)) }
                 }
             } label: { Label(Lengua.t("replanteo-como-tabla"), systemImage: "tablecells") }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3)
         }
-        .accessibilityLabel(Lengua.t("replanteo-mas"))
     }
 
     private var vacio: some View {

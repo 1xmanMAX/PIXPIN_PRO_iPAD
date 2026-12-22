@@ -162,13 +162,16 @@ struct VistaDocumentoIPad: View {
     }
 
     private func propiedad(_ nombre: String, @ViewBuilder _ valor: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        // Arriba y con el mismo alto: un interruptor o una caja de texto no
+        // tienen linea base, y el nombre se iba por encima de su valor.
+        HStack(alignment: .top, spacing: 12) {
             Text(nombre)
                 .foregroundStyle(Paleta.v2.gris)
                 .frame(width: 110, alignment: .leading)
+                .frame(minHeight: 34)
             valor()
+                .frame(minHeight: 34)
         }
-        .frame(minHeight: 28)
         .font(.subheadline)
     }
 
@@ -284,7 +287,19 @@ struct VistaDocumentoIPad: View {
                 .frame(maxWidth: .infinity, minHeight: 24)
                 .contentShape(Rectangle())
                 .contextMenu { if !d.soloLectura { acciones(b) } }
-        case "medio", "enlace", "subpagina", "vista", "otro":
+        case "medio", "imagen":
+            PreviaDeBloque(b: b, base: id, fila: fila, mesa: m.mesa,
+                           nombre: b.texto.isEmpty ? Lengua.t(Self.clave(b.estilo)) : b.texto,
+                           icono: Self.icono(b.estilo)) { url in
+                // La hoja se quita antes: el visor va a pantalla completa.
+                let nombre = b.texto.isEmpty ? nil : b.texto
+                cerrar()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    MainActor.assumeIsolated { Navegacion.compartida.abrirFichero(url, titulo: nombre) }
+                }
+            }
+            .contextMenu { if !d.soloLectura { acciones(b) } }
+        case "enlace", "subpagina", "vista", "otro":
             Label(b.texto.isEmpty ? Lengua.t(Self.clave(b.estilo)) : b.texto, systemImage: Self.icono(b.estilo))
                 .foregroundStyle(Paleta.v2.gris)
                 .contextMenu { if !d.soloLectura { acciones(b) } }
@@ -355,6 +370,7 @@ struct VistaDocumentoIPad: View {
     private static func icono(_ estilo: String) -> String {
         switch estilo {
         case "medio": "paperclip"
+        case "imagen": "photo"
         case "enlace": "link"
         case "subpagina": "doc"
         case "vista": "tablecells"
@@ -521,5 +537,49 @@ struct VistaDocumentoIPad: View {
     /// Cuando su campo ya esta en la hoja.
     private func enfocar(_ b: String) {
         DispatchQueue.main.async { foco = b }
+    }
+}
+
+/// **Un bloque de archivo o de imagen** (Mac c16e8371): su vista previa (con
+/// lo guardado del Inbox) y su nombre; tocarlo lo abre en su visor.
+private struct PreviaDeBloque: View {
+    let b: BloqueMac
+    let base: String
+    let fila: String
+    let mesa: MesaMac
+    let nombre: String
+    let icono: String
+    let abrir: (URL) -> Void
+    @State private var ruta: String?
+    @State private var imagen: UIImage?
+
+    private var esImagen: Bool { b.estilo == "imagen" }
+
+    var body: some View {
+        Button {
+            if let ruta { abrir(URL(fileURLWithPath: ruta)) }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let imagen {
+                    Image(uiImage: imagen).resizable().scaledToFit()
+                        .frame(maxWidth: esImagen ? 420 : 160, maxHeight: esImagen ? 320 : 120, alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                Label(nombre, systemImage: icono).foregroundStyle(Paleta.v2.gris)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(ruta == nil)
+        .task(id: b.id) {
+            let (base, fila, bloque, mesa) = (base, fila, b.id, mesa)
+            let r = await Task.detached(priority: .utility) {
+                mesa.rutaDeBloque(id: base, fila: fila, bloque: bloque)
+            }.value
+            guard let r, FileManager.default.fileExists(atPath: r) else { return }
+            ruta = r
+            let lado: CGFloat = esImagen ? 420 : 160
+            imagen = await MiniaturasDelInbox.deRuta(r, clave: "\(r)@\(Int(lado))", lado: lado)
+        }
     }
 }
