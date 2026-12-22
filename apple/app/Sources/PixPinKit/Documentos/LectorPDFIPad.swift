@@ -670,7 +670,9 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             }
         }
         let i = Int(lectura.pagina.rounded(.down))
-        guard i >= 0, i < doc.pageCount, let p = doc.page(at: i), lectura.pagina > 0.001 else { return }
+        guard i >= 0, i < doc.pageCount, let p = doc.page(at: i), lectura.pagina > 0.001 else {
+            return vistaPDF.empezarArriba()
+        }
         let b = p.bounds(for: vistaPDF.displayBox)
         let f = CGFloat(lectura.pagina - lectura.pagina.rounded(.down))
         vistaPDF.go(to: CGRect(x: b.minX, y: b.maxY - f * b.height - 1, width: 1, height: 1), on: p)
@@ -1878,6 +1880,10 @@ private struct CuerpoLectorIPad: View {
     /// Lo que ocupa la pastilla de arriba.
     private var arriba: CGFloat { AltoPastillaLector.bajo(clase) }
 
+    /// En el iPad la barra de anotar va arriba: el principio de la hoja,
+    /// debajo de ella (en el iPhone va abajo).
+    private var barraDeTinta: CGFloat { modelo.anotando && !compacto ? 108 : 0 }
+
     /// La pastilla, el riel, las tintas y los mandos: se van al mover la
     /// hoja y vuelven al quedarse quieta.
     private var aLaVista: Bool { modelo.aLaVista }
@@ -1888,7 +1894,7 @@ private struct CuerpoLectorIPad: View {
             Color(uiColor: noche.activo ? TonoDelVisor.mesaOscura : TonoDelVisor.papel)
                 .ignoresSafeArea()
             // De borde a borde: la pastilla y el reloj van encima.
-            VistaPDFIPad(controlador: c, pastilla: modelo.completa ? 0 : arriba)
+            VistaPDFIPad(controlador: c, pastilla: modelo.completa ? 0 : arriba + barraDeTinta)
                 .ignoresSafeArea(edges: .vertical)
                 // Solo el texto, como un libro: encima de las hojas.
                 .overlay {

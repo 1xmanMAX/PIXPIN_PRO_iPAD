@@ -38,4 +38,22 @@ final class LectorAPantallaCompletaTests: XCTestCase {
         v.layoutIfNeeded()
         XCTAssertEqual(d.contentInset.top, 0)
     }
+
+    /// PDFKit la dejaba arriba del todo en el iPad, detras de la pastilla.
+    func testAlAbrirLaPrimeraHojaBajaDeLaPastilla() throws {
+        let v = PDFViewLectorIPad(frame: CGRect(x: 0, y: 0, width: 1032, height: 1376))
+        v.displayMode = .singlePageContinuous
+        v.autoScales = true
+        v.pastilla = 90
+        v.document = try documento(hojas: 6)
+        v.layoutIfNeeded()
+        let d = try XCTUnwrap(v.hojas)
+        d.contentOffset.y = 0
+        v.empezarArriba(1)
+        XCTAssertEqual(d.contentOffset.y, -90, accuracy: 0.5)
+        // A media lectura no se toca.
+        d.contentOffset.y = 700
+        v.empezarArriba(1)
+        XCTAssertEqual(d.contentOffset.y, 700, accuracy: 0.5)
+    }
 }

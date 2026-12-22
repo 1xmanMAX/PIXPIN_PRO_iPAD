@@ -176,6 +176,11 @@ capturas)
         # todas las fotos): tras encender el simulador la primera tarda mas.
         xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 12
+        # Y otra abriendo: el primer documento tarda en salir.
+        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.docx \
+            -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 15
         for fichero in "$muestras/"*; do
             nombre="$(basename "$fichero")"
             ext="${nombre##*.}"

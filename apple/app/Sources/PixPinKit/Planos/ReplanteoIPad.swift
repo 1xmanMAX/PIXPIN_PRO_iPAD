@@ -301,9 +301,11 @@ final class ModeloReplanteo: ObservableObject {
         let es = ps.map(\.este), ns = ps.map(\.norte)
         let (e0, e1, n0, n1) = (es.min()!, es.max()!, ns.min()!, ns.max()!)
         centroE = (e0 + e1) / 2
-        centroN = (n0 + n1) / 2
         let ancho = max(e1 - e0, 1), alto = max(n1 - n0, 1)
-        escala = max(min((libre.width - 80) / ancho, (libre.height - 80) / alto), 1e-4)
+        // Abajo van «Siguiente que falta» y «+ Punto»: los puntos, por encima.
+        let botones: CGFloat = libre.height > 200 ? 56 : 0
+        escala = max(min((libre.width - 80) / ancho, (libre.height - botones - 80) / alto), 1e-4)
+        centroN = (n0 + n1) / 2 - Double(botones) / 2 / escala
         encuadrado = true
     }
 
