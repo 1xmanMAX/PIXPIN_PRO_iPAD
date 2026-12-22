@@ -594,6 +594,91 @@ impl MesaMac {
         })
     }
 
+    /// **El grafico de la vista puesta** si es de tipo Grafico (Windows
+    /// `PintorDeGrafico`): las categorias con su valor, con las filas que
+    /// deja el filtro y la busqueda. `locale` da el formato de los numeros.
+    pub fn grafico(&self, id: String, locale: String) -> Option<GraficoMac> {
+        use pindesk_bases::interfaz::grafico as gr;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let vista = e.vista()?.clone();
+        let pindesk_bases::modelo::OpcionesVista::Grafico { .. } = &vista.opciones else {
+            return None;
+        };
+        let base = e.base()?.clone();
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let fmt = pindesk_store::textos_formato::formateador_para(idioma);
+        let cx = gr::Contexto { base: &base, filas: e.filas(), fmt: &fmt, hoy: hoy(), desfase_ms: 0 };
+        let datos = gr::agrupar(
+            &cx,
+            &vista.opciones,
+            &e.resultado().filas(),
+            vista.agrupar.as_ref(),
+            Some(e.resultado()),
+            &vista.calculos,
+        );
+        let forma = match gr::forma_de(&vista) {
+            gr::FormaDeGrafico::Barras => "barras",
+            gr::FormaDeGrafico::Columnas => "columnas",
+            gr::FormaDeGrafico::Anillo => "anillo",
+        };
+        let opcion = |p: &pindesk_bases::modelo::Propiedad| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() };
+        Some(GraficoMac {
+            forma: forma.into(),
+            eje: datos.eje.as_ref().map(|p| p.0.clone()),
+            funcion: datos.funcion.nombre().into(),
+            de: datos.de.as_ref().map(|p| p.0.clone()),
+            barras: datos
+                .categorias
+                .iter()
+                .map(|c| BarraMac {
+                    clave: c.clave.clone(),
+                    etiqueta: c.etiqueta.clone(),
+                    color: c.color.nombre().into(),
+                    valor: c.valor.as_ref().and_then(|v| v.to_string().parse().ok()),
+                    texto: c.valor.as_ref().map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+                    porcentaje: datos.porcentaje(c).map(|p| p.to_string()),
+                    filas: c.filas.len() as u32,
+                    otros: c.otros,
+                })
+                .collect(),
+            suma: datos.suma.as_ref().map(|v| v.to_string()),
+            ejes: base.vivas().into_iter().filter(|p| gr::es_agrupable(p)).map(opcion).collect(),
+            numericas: base.vivas().into_iter().filter(|p| gr::es_numerica(p)).map(opcion).collect(),
+            funciones: gr::FUNCIONES_DE_GRAFICO.iter().map(|f| f.nombre().to_string()).collect(),
+        })
+    }
+
+    /// La forma del grafico: «barras», «columnas» o «anillo».
+    pub fn poner_forma_grafico(&self, id: String, forma: String) -> bool {
+        use pindesk_bases::interfaz::grafico as gr;
+        let f = match forma.as_str() {
+            "columnas" => gr::FormaDeGrafico::Columnas,
+            "anillo" => gr::FormaDeGrafico::Anillo,
+            _ => gr::FormaDeGrafico::Barras,
+        };
+        self.con_vista(&id, |v| *v = gr::con_forma(v, f))
+    }
+
+    /// **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
+    /// menu del grafico de Windows: la vista queda agrupada por el eje para
+    /// que el motor de los grupos y sus calculos (`vista_con_motor`).
+    pub fn poner_datos_grafico(&self, id: String, eje: String, funcion: String, de: Option<String>) -> bool {
+        use pindesk_bases::interfaz::grafico as gr;
+        use pindesk_bases::modelo::OpcionesVista;
+        let Some(valor) = FuncionCalculo::de_nombre(&funcion) else { return false };
+        self.con_vista(&id, |v| {
+            let OpcionesVista::Grafico { forma, .. } = &v.opciones else { return };
+            let o = OpcionesVista::Grafico {
+                forma: *forma,
+                eje: RutaProp::de(IdProp::new(eje)),
+                valor,
+                de: de.map(IdProp::new),
+            };
+            *v = gr::vista_con_motor(v, o);
+        })
+    }
+
     /// **«Ver» › Propiedades**: ensenar u ocultar `prop` en la vista.
     pub fn alternar_visible(&self, id: String, prop: String) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -679,6 +764,43 @@ impl Nucleo {
     pub fn mesa(&self, locale: String) -> Arc<MesaMac> {
         mesa_en(self.ruta(), &locale)
     }
+}
+
+/// Una barra o un sector del grafico (Windows 12be1010, `Categoria`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BarraMac {
+    pub clave: String,
+    pub etiqueta: String,
+    /// La familia de color (`gris`, `azul`, `verde`...).
+    pub color: String,
+    /// El valor para dibujar (`None`: sin dato).
+    pub valor: Option<f64>,
+    /// El valor escrito, como lo da el nucleo.
+    pub texto: String,
+    /// «12,5» (sin %) si tiene sentido sumar.
+    pub porcentaje: Option<String>,
+    pub filas: u32,
+    pub otros: bool,
+}
+
+/// **El grafico listo para pintar** (`pindesk_bases::interfaz::grafico`):
+/// Swift Charts solo dibuja lo que sale de aqui.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GraficoMac {
+    /// «barras», «columnas» o «anillo».
+    pub forma: String,
+    /// La propiedad del eje (las categorias).
+    pub eje: Option<String>,
+    /// La funcion que se usa de verdad (contar si la pedida no tiene numero).
+    pub funcion: String,
+    /// La propiedad numerica de la funcion.
+    pub de: Option<String>,
+    pub barras: Vec<BarraMac>,
+    pub suma: Option<String>,
+    /// Las propiedades que valen de eje y las numericas, para los menus.
+    pub ejes: Vec<OpcionMac>,
+    pub numericas: Vec<OpcionMac>,
+    pub funciones: Vec<String>,
 }
 
 /// Una plantilla propia («Mis plantillas»).
@@ -993,6 +1115,27 @@ mod pruebas {
         assert!(m.tabla(id.clone(), String::new()).unwrap().vistas.iter().any(|v| v.nombre == "Otra"));
         assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         assert!(!m.elegir_vista(id.clone(), "no-esta".into()));
+        // Grafico (Windows 12be1010): una vista de grafico da sus categorias.
+        assert!(m.grafico(id.clone(), "es".into()).is_none(), "la tabla no es grafico");
+        if antes.tipos_nuevos.contains(&"grafico".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Gráfico".into(), "grafico".into()));
+            let g = m.grafico(id.clone(), "es".into()).unwrap();
+            assert!(!g.ejes.is_empty(), "{g:?}");
+            let eje = g.ejes[0].id.clone();
+            assert!(m.poner_datos_grafico(id.clone(), eje.clone(), "contar".into(), None));
+            let g = m.grafico(id.clone(), "es".into()).unwrap();
+            assert_eq!(g.eje.as_deref(), Some(eje.as_str()));
+            assert!(!g.barras.is_empty(), "{g:?}");
+            let n: u32 = g.barras.iter().map(|b| b.filas).sum();
+            assert!(n > 0);
+            assert!(m.poner_forma_grafico(id.clone(), "anillo".into()));
+            assert_eq!(m.grafico(id.clone(), "es".into()).unwrap().forma, "anillo");
+            assert!(m.poner_forma_grafico(id.clone(), "columnas".into()));
+            assert_eq!(m.grafico(id.clone(), "es".into()).unwrap().forma, "columnas");
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «grafico» en los tipos nuevos: {:?}", antes.tipos_nuevos);
+        }
         // Filtro: «contiene» en el titulo... en una de texto, y una de opcion.
         let tt = m.tabla(id.clone(), String::new()).unwrap();
         let total = tt.filas.len();

@@ -9413,6 +9413,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func elegirVista(id: String, vista: String)  -> Bool
     
     /**
+     * **El grafico de la vista puesta** si es de tipo Grafico (Windows
+     * `PintorDeGrafico`): las categorias con su valor, con las filas que
+     * deja el filtro y la busqueda. `locale` da el formato de los numeros.
+     */
+    func grafico(id: String, locale: String)  -> GraficoMac?
+    
+    /**
      * Si lo hecho se guarda (sin el aviso `col-win-aviso-prueba`).
      */
     func guarda()  -> Bool
@@ -9447,11 +9454,23 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerCalculo(id: String, prop: String, funcion: String)  -> Bool
     
     /**
+     * **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
+     * menu del grafico de Windows: la vista queda agrupada por el eje para
+     * que el motor de los grupos y sus calculos (`vista_con_motor`).
+     */
+    func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String?)  -> Bool
+    
+    /**
      * **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
      * sin filtro. Una condicion con una propiedad u operador que no esta
      * se salta; el valor se lee segun lo que pide el operador.
      */
     func ponerFiltro(id: String, todas: Bool, condiciones: [CondicionMac])  -> Bool
+    
+    /**
+     * La forma del grafico: «barras», «columnas» o «anillo».
+     */
+    func ponerFormaGrafico(id: String, forma: String)  -> Bool
     
     /**
      * **Cambia el titulo** de la fila `fila` (vacio: sin titulo).
@@ -9695,6 +9714,22 @@ open func elegirVista(id: String, vista: String) -> Bool  {
 }
     
     /**
+     * **El grafico de la vista puesta** si es de tipo Grafico (Windows
+     * `PintorDeGrafico`): las categorias con su valor, con las filas que
+     * deja el filtro y la busqueda. `locale` da el formato de los numeros.
+     */
+open func grafico(id: String, locale: String) -> GraficoMac?  {
+    return try!  FfiConverterOptionTypeGraficoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_grafico(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Si lo hecho se guarda (sin el aviso `col-win-aviso-prueba`).
      */
 open func guarda() -> Bool  {
@@ -9781,6 +9816,24 @@ open func ponerCalculo(id: String, prop: String, funcion: String) -> Bool  {
 }
     
     /**
+     * **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
+     * menu del grafico de Windows: la vista queda agrupada por el eje para
+     * que el motor de los grupos y sus calculos (`vista_con_motor`).
+     */
+open func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_datos_grafico(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(eje),
+        FfiConverterString.lower(funcion),
+        FfiConverterOptionString.lower(de),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
      * sin filtro. Una condicion con una propiedad u operador que no esta
      * se salta; el valor se lee segun lo que pide el operador.
@@ -9793,6 +9846,20 @@ open func ponerFiltro(id: String, todas: Bool, condiciones: [CondicionMac]) -> B
         FfiConverterString.lower(id),
         FfiConverterBool.lower(todas),
         FfiConverterSequenceTypeCondicionMac.lower(condiciones),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La forma del grafico: «barras», «columnas» o «anillo».
+     */
+open func ponerFormaGrafico(id: String, forma: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_forma_grafico(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(forma),uniffiCallStatus
     )
 })
 }
@@ -30696,6 +30763,111 @@ public func FfiConverterTypeBandejaGuardado_lower(_ value: BandejaGuardado) -> R
 
 
 /**
+ * Una barra o un sector del grafico (Windows 12be1010, `Categoria`).
+ */
+public struct BarraMac: Equatable, Hashable {
+    public var clave: String
+    public var etiqueta: String
+    /**
+     * La familia de color (`gris`, `azul`, `verde`...).
+     */
+    public var color: String
+    /**
+     * El valor para dibujar (`None`: sin dato).
+     */
+    public var valor: Double?
+    /**
+     * El valor escrito, como lo da el nucleo.
+     */
+    public var texto: String
+    /**
+     * «12,5» (sin %) si tiene sentido sumar.
+     */
+    public var porcentaje: String?
+    public var filas: UInt32
+    public var otros: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, etiqueta: String, 
+        /**
+         * La familia de color (`gris`, `azul`, `verde`...).
+         */color: String, 
+        /**
+         * El valor para dibujar (`None`: sin dato).
+         */valor: Double?, 
+        /**
+         * El valor escrito, como lo da el nucleo.
+         */texto: String, 
+        /**
+         * «12,5» (sin %) si tiene sentido sumar.
+         */porcentaje: String?, filas: UInt32, otros: Bool) {
+        self.clave = clave
+        self.etiqueta = etiqueta
+        self.color = color
+        self.valor = valor
+        self.texto = texto
+        self.porcentaje = porcentaje
+        self.filas = filas
+        self.otros = otros
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BarraMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBarraMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BarraMac {
+        return
+            try BarraMac(
+                clave: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf), 
+                color: FfiConverterString.read(from: &buf), 
+                valor: FfiConverterOptionDouble.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                porcentaje: FfiConverterOptionString.read(from: &buf), 
+                filas: FfiConverterUInt32.read(from: &buf), 
+                otros: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BarraMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+        FfiConverterString.write(value.color, into: &buf)
+        FfiConverterOptionDouble.write(value.valor, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterOptionString.write(value.porcentaje, into: &buf)
+        FfiConverterUInt32.write(value.filas, into: &buf)
+        FfiConverterBool.write(value.otros, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraMac_lift(_ buf: RustBuffer) throws -> BarraMac {
+    return try FfiConverterTypeBarraMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraMac_lower(_ value: BarraMac) -> RustBuffer {
+    return FfiConverterTypeBarraMac.lower(value)
+}
+
+
+/**
  * **La barrita de marcar** dispuesta junto a lo elegido.
  */
 public struct BarritaDeMarcar: Equatable, Hashable {
@@ -44588,6 +44760,122 @@ public func FfiConverterTypeGraficoHoja_lift(_ buf: RustBuffer) throws -> Grafic
 #endif
 public func FfiConverterTypeGraficoHoja_lower(_ value: GraficoHoja) -> RustBuffer {
     return FfiConverterTypeGraficoHoja.lower(value)
+}
+
+
+/**
+ * **El grafico listo para pintar** (`pindesk_bases::interfaz::grafico`):
+ * Swift Charts solo dibuja lo que sale de aqui.
+ */
+public struct GraficoMac: Equatable, Hashable {
+    /**
+     * «barras», «columnas» o «anillo».
+     */
+    public var forma: String
+    /**
+     * La propiedad del eje (las categorias).
+     */
+    public var eje: String?
+    /**
+     * La funcion que se usa de verdad (contar si la pedida no tiene numero).
+     */
+    public var funcion: String
+    /**
+     * La propiedad numerica de la funcion.
+     */
+    public var de: String?
+    public var barras: [BarraMac]
+    public var suma: String?
+    /**
+     * Las propiedades que valen de eje y las numericas, para los menus.
+     */
+    public var ejes: [OpcionMac]
+    public var numericas: [OpcionMac]
+    public var funciones: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «barras», «columnas» o «anillo».
+         */forma: String, 
+        /**
+         * La propiedad del eje (las categorias).
+         */eje: String?, 
+        /**
+         * La funcion que se usa de verdad (contar si la pedida no tiene numero).
+         */funcion: String, 
+        /**
+         * La propiedad numerica de la funcion.
+         */de: String?, barras: [BarraMac], suma: String?, 
+        /**
+         * Las propiedades que valen de eje y las numericas, para los menus.
+         */ejes: [OpcionMac], numericas: [OpcionMac], funciones: [String]) {
+        self.forma = forma
+        self.eje = eje
+        self.funcion = funcion
+        self.de = de
+        self.barras = barras
+        self.suma = suma
+        self.ejes = ejes
+        self.numericas = numericas
+        self.funciones = funciones
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GraficoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGraficoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GraficoMac {
+        return
+            try GraficoMac(
+                forma: FfiConverterString.read(from: &buf), 
+                eje: FfiConverterOptionString.read(from: &buf), 
+                funcion: FfiConverterString.read(from: &buf), 
+                de: FfiConverterOptionString.read(from: &buf), 
+                barras: FfiConverterSequenceTypeBarraMac.read(from: &buf), 
+                suma: FfiConverterOptionString.read(from: &buf), 
+                ejes: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                numericas: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                funciones: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GraficoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.forma, into: &buf)
+        FfiConverterOptionString.write(value.eje, into: &buf)
+        FfiConverterString.write(value.funcion, into: &buf)
+        FfiConverterOptionString.write(value.de, into: &buf)
+        FfiConverterSequenceTypeBarraMac.write(value.barras, into: &buf)
+        FfiConverterOptionString.write(value.suma, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.ejes, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.numericas, into: &buf)
+        FfiConverterSequenceString.write(value.funciones, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGraficoMac_lift(_ buf: RustBuffer) throws -> GraficoMac {
+    return try FfiConverterTypeGraficoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGraficoMac_lower(_ value: GraficoMac) -> RustBuffer {
+    return FfiConverterTypeGraficoMac.lower(value)
 }
 
 
@@ -75702,6 +75990,30 @@ fileprivate struct FfiConverterOptionTypeGrabacionParaCompartir: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeGraficoMac: FfiConverterRustBuffer {
+    typealias SwiftType = GraficoMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeGraficoMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeGraficoMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeHojaALaVista: FfiConverterRustBuffer {
     typealias SwiftType = HojaALaVista?
 
@@ -77877,6 +78189,31 @@ fileprivate struct FfiConverterSequenceTypeBajadoDeLaPagina: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBajadoDeLaPagina.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeBarraMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BarraMac]
+
+    public static func write(_ value: [BarraMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBarraMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BarraMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BarraMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBarraMac.read(from: &buf))
         }
         return seq
     }
@@ -92678,6 +93015,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_grafico() != 12175) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guarda() != 26280) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -92696,7 +93036,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calculo() != 61326) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_datos_grafico() != 7674) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_filtro() != 37970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_forma_grafico() != 15921) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_titulo() != 812) {

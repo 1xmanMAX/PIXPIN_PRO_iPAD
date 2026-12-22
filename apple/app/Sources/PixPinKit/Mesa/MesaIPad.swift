@@ -114,7 +114,7 @@ final class ModeloMesa: ObservableObject {
     }
 
     /// Un cambio en la coleccion abierta: la tabla y el recuento de la lista.
-    private func cambiar(_ hacer: (String) -> Bool) {
+    func cambiar(_ hacer: (String) -> Bool) {
         guard let id = elegida else { return }
         if !hacer(id) { UINotificationFeedbackGenerator().notificationOccurred(.error) }
         releer()
@@ -320,9 +320,14 @@ private struct VistaColeccionIPad: View {
                 menuVer
             }
             pestanas
-            filas
-            if !t.soloLectura { cajaNueva }
-            calculos
+            if t.vistas.first(where: { $0.id == t.vistaPuesta })?.tipo == "grafico", let id = m.elegida {
+                // La vista Grafico (Windows 12be1010, Mac 8932462c).
+                VistaGraficoIPad(id: id, t: t, m: m)
+            } else {
+                filas
+                if !t.soloLectura { cajaNueva }
+                calculos
+            }
         }
         .background(Paleta.v2.fondo)
         .overlay(alignment: .bottom) {
