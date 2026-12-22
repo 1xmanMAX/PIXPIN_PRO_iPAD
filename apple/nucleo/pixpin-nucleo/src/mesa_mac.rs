@@ -712,6 +712,112 @@ impl MesaMac {
         r
     }
 
+    /// **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
+    /// Markdown o la copia completa en JSON. Con `destino` (la coleccion
+    /// abierta, si se puede escribir) entra en ella en un solo paso de
+    /// deshacer; si no, es una coleccion nueva con el nombre del archivo
+    /// (el JSON completo se restaura tal cual). Las columnas van donde las
+    /// pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
+    pub fn importar(&self, bytes: Vec<u8>, archivo: String, destino: Option<String>, locale: String) -> ImportadoMac {
+        use pindesk_bases::conectores::importador::{ErrorDeImportacion, Importador, InformeDeImportacion, PlanDeImportacion, VistaPrevia};
+        use pindesk_bases::conectores::{lector_csv, restaurar};
+        let mal = |e: &str| ImportadoMac {
+            ok: false,
+            base: None,
+            creadas: 0,
+            actualizadas: 0,
+            sin_convertir: 0,
+            propiedades_nuevas: 0,
+            error: Some(e.into()),
+        };
+        let Ok(leida) = pindesk_proyecto::colecciones::leer(&bytes, &archivo, None, &lector_csv::Opciones::default(), 0) else {
+            return mal("col-imp-no-se-lee");
+        };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let destino = destino.map(IdBase::new).filter(|id| {
+            !id.es_del_sistema() && d.abrir(&id.0).is_some_and(|e| !e.solo_lectura())
+        });
+        let base = destino.as_ref().and_then(|id| d.repo.borrow().base(id));
+        let previa = VistaPrevia::de(&leida, base.as_ref());
+        if leida.coleccion.is_none() && previa.columnas.is_empty() {
+            return mal("col-imp-vacia");
+        }
+        let nombre = std::path::Path::new(&archivo)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(archivo.clone());
+        let plan = PlanDeImportacion { destinos: previa.destinos(), clave: None, nombre_base: nombre.clone() };
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let cat = pindesk_store::Catalogo::nuevo(idioma);
+        let mut imp = Importador::new(crate::ahora_ms() as u64);
+        imp.zona = "+00:00".into();
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", "\u{1}");
+        let antes = cat.t_args("col-imp-antes", &a);
+        imp.nombre_antes = Box::new(move |n| antes.replace('\u{1}', n));
+        imp.nombre_vista = cat.t("col-vista-todos");
+        let informe = match (&leida.coleccion, &destino) {
+            (Some(c), None) => {
+                let r = restaurar::coleccion(&mut *d.repo.borrow_mut(), c, None, Some(&nombre));
+                InformeDeImportacion {
+                    base: r.base,
+                    creadas: r.filas.len(),
+                    actualizadas: 0,
+                    sin_convertir: Vec::new(),
+                    total_sin_convertir: 0,
+                    propiedades_nuevas: 0,
+                    error: r.error,
+                    filas_creadas: r.filas,
+                }
+            }
+            (_, Some(id)) => {
+                // A la coleccion abierta: un solo paso de deshacer.
+                let filas = d.repo.borrow().filas(id);
+                let prep = imp.preparar(&leida, &plan, base.as_ref(), Some(&filas), &mut |_| true);
+                let mut inf = prep.informe;
+                inf.base = Some(id.clone());
+                if inf.ok() && !prep.lote.is_empty() {
+                    let e = d.abrir(&id.0).expect("abierta arriba");
+                    match e.aplicar(Operacion::Lote { base: id.clone(), ops: prep.lote, etiqueta: "importar".into() }) {
+                        Some(a) => inf.filas_creadas = a.creadas,
+                        None => {
+                            e.olvidar_error();
+                            inf.error = Some(ErrorDeImportacion::NoSePudoEscribir);
+                        }
+                    }
+                    e.olvidar_hecho();
+                }
+                inf
+            }
+            (None, None) => imp.importar(&mut *d.repo.borrow_mut(), &leida, &plan, None, None, "importar", &mut |_| true),
+        };
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        if let Some(e) = d.estado.as_mut() {
+            e.recargar();
+        }
+        let error = informe.error.as_ref().map(|e| {
+            match e {
+                ErrorDeImportacion::DemasiadasFilas => "col-imp-err-filas",
+                ErrorDeImportacion::DemasiadasColumnas => "col-imp-err-columnas",
+                ErrorDeImportacion::SinPermiso => "col-imp-err-permiso",
+                ErrorDeImportacion::NoSePudoEscribir => "col-imp-err-escribir",
+                ErrorDeImportacion::Vacia => "col-imp-vacia",
+                ErrorDeImportacion::Cancelada => "col-exp-error",
+            }
+            .to_string()
+        });
+        ImportadoMac {
+            ok: informe.ok(),
+            base: informe.base.map(|b| b.0),
+            creadas: informe.creadas as u32,
+            actualizadas: informe.actualizadas as u32,
+            sin_convertir: informe.total_sin_convertir as u32,
+            propiedades_nuevas: informe.propiedades_nuevas as u32,
+            error,
+        }
+    }
+
     /// **Exportar › A una tabla del chat**: las celdas de la vista (o de la
     /// coleccion entera) como texto, con la cabecera; la coleccion no cambia.
     pub fn a_tabla(&self, id: String, entera: bool) -> Option<TablaDeColeccionMac> {
@@ -911,6 +1017,20 @@ pub struct TablaDeColeccionMac {
     pub chat: Option<String>,
     pub nombre: String,
     pub filas: Vec<Vec<String>>,
+}
+
+/// Lo que hizo **importar** un archivo (Windows `InformeDeImportacion`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ImportadoMac {
+    pub ok: bool,
+    /// La coleccion donde quedo (la nueva o la abierta).
+    pub base: Option<String>,
+    pub creadas: u32,
+    pub actualizadas: u32,
+    pub sin_convertir: u32,
+    pub propiedades_nuevas: u32,
+    /// La clave del texto del error (`col-imp-no-se-lee`, `col-imp-vacia`...).
+    pub error: Option<String>,
 }
 
 /// Un archivo exportado, para el «Guardar como» de Swift.
@@ -1240,6 +1360,20 @@ mod pruebas {
         assert!(p.hecho && p.creadas == 2, "{p:?}");
         assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_pegar + 2);
         assert!(!m.pegar_filas(id.clone(), Some(String::new()), None, ".".into(), false).hecho);
+        // Importar: un CSV a la abierta (un paso de deshacer) y otro nuevo.
+        let antes_de_importar = m.tabla(id.clone(), String::new()).unwrap().total;
+        let csv = "Nombre;Precio\nUno;3\nDos;4\n".as_bytes().to_vec();
+        let i = m.importar(csv.clone(), "precios.csv".into(), Some(id.clone()), "es".into());
+        assert!(i.ok && i.creadas == 2 && i.base.as_deref() == Some(id.as_str()), "{i:?}");
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_importar + 2);
+        assert!(m.deshacer(id.clone()));
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_importar);
+        let n = m.colecciones().len();
+        let i = m.importar(csv, "precios.csv".into(), None, "es".into());
+        assert!(i.ok && i.creadas == 2 && i.base.is_some(), "{i:?}");
+        assert_eq!(m.colecciones().len(), n + 1);
+        assert!(m.colecciones().iter().any(|c| c.nombre == "precios"));
+        assert!(!m.importar(vec![0, 159, 146, 150], "x.xlsx".into(), None, "es".into()).ok);
         // A una tabla del chat: la cabecera y una fila por fila de la vista.
         let tb = m.a_tabla(id.clone(), false).unwrap();
         assert_eq!(tb.filas.len(), m.tabla(id.clone(), String::new()).unwrap().filas.len() + 1, "{tb:?}");

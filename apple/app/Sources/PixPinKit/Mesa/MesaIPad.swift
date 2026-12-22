@@ -162,6 +162,39 @@ final class ModeloMesa: ObservableObject {
         avisar(Lengua.t(hecha ? "col-exp-tabla-hecha" : "col-exp-error"))
     }
 
+    /// Eligiendo el archivo que se importa, y si va a la abierta o a una
+    /// coleccion nueva.
+    @Published var importando = false
+    private var aLaAbierta = false
+
+    func elegirQueImportar(aLaAbierta: Bool) {
+        self.aLaAbierta = aLaAbierta
+        importando = true
+    }
+
+    /// **Importar** un CSV, Excel, Markdown o JSON (Windows eee90671, Mac
+    /// 9539bbf2): a la coleccion abierta, en un paso de deshacer, o a una
+    /// nueva con el nombre del archivo.
+    func importar(_ url: URL) {
+        let dentro = url.startAccessingSecurityScopedResource()
+        defer { if dentro { url.stopAccessingSecurityScopedResource() } }
+        guard let datos = try? Data(contentsOf: url) else { return CuadrosIPad.avisar(Lengua.t("col-imp-no-se-lee")) }
+        let r = mesa.importar(bytes: datos, archivo: url.lastPathComponent, destino: aLaAbierta ? elegida : nil,
+                              locale: Lengua.catalogo.etiqueta())
+        guard r.ok else { return CuadrosIPad.avisar(Lengua.t(r.error ?? "col-imp-no-se-lee")) }
+        releer()
+        if let b = r.base, b != elegida {
+            buscarColeccion = ""
+            elegir(b)
+        }
+        var partes = [Lengua.t("col-imp-hecho", ["d1": Lengua.t("col-n-filas", ["d1": Int(r.creadas)])])]
+        if r.actualizadas > 0 { partes.append(Lengua.t("col-imp-actualizadas", ["d1": Int(r.actualizadas)])) }
+        if r.sinConvertir > 0 { partes.append(Lengua.t("col-imp-sin-convertir", ["d1": Int(r.sinConvertir)])) }
+        avisar(partes.joined(separator: " · "))
+    }
+
+    static let importables = ["csv", "tsv", "txt", "xlsx", "md", "json"].compactMap { UTType(filenameExtension: $0) }
+
     /// Lo llegado al sincronizar.
     func releer() {
         propias = mesa.plantillasPropias()
@@ -240,6 +273,9 @@ struct VistaMesaIPad: View {
         }
         .ventanaConCabecera()
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in m.releer() }
+        .fileImporter(isPresented: $m.importando, allowedContentTypes: ModeloMesa.importables) { r in
+            if case let .success(url) = r { m.importar(url) }
+        }
     }
 }
 
@@ -291,6 +327,9 @@ private struct ListaDeMesa: View {
     private var menuNueva: some View {
         Menu {
             Button { m.crearColeccion() } label: { Label(Lengua.t("col-plc-en-blanco"), systemImage: "plus") }
+            Button { m.elegirQueImportar(aLaAbierta: false) } label: {
+                Label(Lengua.t("col-imp-titulo") + "…", systemImage: "square.and.arrow.down")
+            }
             if !m.propias.isEmpty {
                 Section(Lengua.t("col-plc-mias")) {
                     ForEach(m.propias, id: \.id) { p in
@@ -423,35 +462,41 @@ private struct VistaColeccionIPad: View {
     /// **«Ver»**: ordenar, agrupar, las propiedades, el filtro y rehacer.
     private var menuVer: some View {
         Menu {
-            Menu {
-                marcado(Lengua.t("col-sin-orden"), t.ordenPor == nil) { m.ordenar(nil, asc: true) }
-                ForEach(t.propiedades, id: \.id) { p in
-                    marcado(Lengua.t("col-orden-asc", ["d1": p.nombre]), t.ordenPor == p.id && t.ordenAsc) {
-                        m.ordenar(p.id, asc: true)
+            // Las del sistema (tareas, fotos…) solo se leen: exportarlas si.
+            if !t.soloLectura {
+                Menu {
+                    marcado(Lengua.t("col-sin-orden"), t.ordenPor == nil) { m.ordenar(nil, asc: true) }
+                    ForEach(t.propiedades, id: \.id) { p in
+                        marcado(Lengua.t("col-orden-asc", ["d1": p.nombre]), t.ordenPor == p.id && t.ordenAsc) {
+                            m.ordenar(p.id, asc: true)
+                        }
+                        marcado(Lengua.t("col-orden-desc", ["d1": p.nombre]), t.ordenPor == p.id && !t.ordenAsc) {
+                            m.ordenar(p.id, asc: false)
+                        }
                     }
-                    marcado(Lengua.t("col-orden-desc", ["d1": p.nombre]), t.ordenPor == p.id && !t.ordenAsc) {
-                        m.ordenar(p.id, asc: false)
+                } label: { Label(Lengua.t("col-ver-ordenar"), systemImage: "arrow.up.arrow.down") }
+                Menu {
+                    marcado(Lengua.t("col-sin-agrupar"), t.agruparPor == nil) { m.agrupar(nil) }
+                    ForEach(t.propiedades.filter(\.agrupable), id: \.id) { p in
+                        marcado(p.nombre, t.agruparPor == p.id) { m.agrupar(p.id) }
                     }
+                } label: { Label(Lengua.t("col-ver-agrupar"), systemImage: "rectangle.3.group") }
+                Menu {
+                    ForEach(t.propiedades, id: \.id) { p in
+                        marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
+                    }
+                } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
+                Button { filtrando = true } label: {
+                    Label(t.filtro.condiciones.isEmpty ? Lengua.t("col-ver-filtro")
+                        : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
+                        systemImage: "line.3.horizontal.decrease.circle")
                 }
-            } label: { Label(Lengua.t("col-ver-ordenar"), systemImage: "arrow.up.arrow.down") }
-            Menu {
-                marcado(Lengua.t("col-sin-agrupar"), t.agruparPor == nil) { m.agrupar(nil) }
-                ForEach(t.propiedades.filter(\.agrupable), id: \.id) { p in
-                    marcado(p.nombre, t.agruparPor == p.id) { m.agrupar(p.id) }
+                Divider()
+                Button { m.elegirQueImportar(aLaAbierta: true) } label: {
+                    Label(Lengua.t("col-imp-titulo") + "…", systemImage: "square.and.arrow.down")
                 }
-            } label: { Label(Lengua.t("col-ver-agrupar"), systemImage: "rectangle.3.group") }
-            Menu {
-                ForEach(t.propiedades, id: \.id) { p in
-                    marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
-                }
-            } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
-            Button { filtrando = true } label: {
-                Label(t.filtro.condiciones.isEmpty ? Lengua.t("col-ver-filtro")
-                    : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
-                    systemImage: "line.3.horizontal.decrease.circle")
+                Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
             }
-            Divider()
-            Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
             Menu {
                 ForEach([false, true], id: \.self) { entera in
                     let filas = Int(entera ? t.total : UInt32(t.filas.count))
@@ -464,15 +509,17 @@ private struct VistaColeccionIPad: View {
                     }
                 }
             } label: { Label(Lengua.t("col-exp-titulo"), systemImage: "square.and.arrow.up") }
-            Divider()
-            Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
-                .disabled(!t.puedeRehacer)
-            if m.mesa.guarda() {
+            if !t.soloLectura {
                 Divider()
-                Menu {
-                    Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
-                    Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }
-                } label: { Label(Lengua.t("col-plc-guardar-como"), systemImage: "square.and.arrow.down") }
+                Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
+                    .disabled(!t.puedeRehacer)
+                if m.mesa.guarda() {
+                    Divider()
+                    Menu {
+                        Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
+                        Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }
+                    } label: { Label(Lengua.t("col-plc-guardar-como"), systemImage: "square.on.square") }
+                }
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
@@ -482,7 +529,6 @@ private struct VistaColeccionIPad: View {
                 .contentShape(Circle())
         }
         .cristal(Circle(), interactivo: true)
-        .disabled(t.soloLectura)
         .accessibilityLabel(Lengua.t("col-ver"))
     }
 

@@ -9446,6 +9446,16 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func guardarComoPlantilla(id: String, conFilas: Bool)  -> String?
     
     /**
+     * **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
+     * Markdown o la copia completa en JSON. Con `destino` (la coleccion
+     * abierta, si se puede escribir) entra en ella en un solo paso de
+     * deshacer; si no, es una coleccion nueva con el nombre del archivo
+     * (el JSON completo se restaura tal cual). Las columnas van donde las
+     * pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
+     */
+    func importar(bytes: Data, archivo: String, destino: String?, locale: String)  -> ImportadoMac
+    
+    /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
      */
     func nuevaFila(id: String, titulo: String)  -> Bool
@@ -9809,6 +9819,27 @@ open func guardarComoPlantilla(id: String, conFilas: Bool) -> String?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterBool.lower(conFilas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Importar un archivo** (Windows `conectores.rs`, PT9): CSV, XLSX,
+     * Markdown o la copia completa en JSON. Con `destino` (la coleccion
+     * abierta, si se puede escribir) entra en ella en un solo paso de
+     * deshacer; si no, es una coleccion nueva con el nombre del archivo
+     * (el JSON completo se restaura tal cual). Las columnas van donde las
+     * pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
+     */
+open func importar(bytes: Data, archivo: String, destino: String?, locale: String) -> ImportadoMac  {
+    return try!  FfiConverterTypeImportadoMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_importar(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),
+        FfiConverterString.lower(archivo),
+        FfiConverterOptionString.lower(destino),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -46641,6 +46672,95 @@ public func FfiConverterTypeImagenDelTaller_lift(_ buf: RustBuffer) throws -> Im
 #endif
 public func FfiConverterTypeImagenDelTaller_lower(_ value: ImagenDelTaller) -> RustBuffer {
     return FfiConverterTypeImagenDelTaller.lower(value)
+}
+
+
+/**
+ * Lo que hizo **importar** un archivo (Windows `InformeDeImportacion`).
+ */
+public struct ImportadoMac: Equatable, Hashable {
+    public var ok: Bool
+    /**
+     * La coleccion donde quedo (la nueva o la abierta).
+     */
+    public var base: String?
+    public var creadas: UInt32
+    public var actualizadas: UInt32
+    public var sinConvertir: UInt32
+    public var propiedadesNuevas: UInt32
+    /**
+     * La clave del texto del error (`col-imp-no-se-lee`, `col-imp-vacia`...).
+     */
+    public var error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ok: Bool, 
+        /**
+         * La coleccion donde quedo (la nueva o la abierta).
+         */base: String?, creadas: UInt32, actualizadas: UInt32, sinConvertir: UInt32, propiedadesNuevas: UInt32, 
+        /**
+         * La clave del texto del error (`col-imp-no-se-lee`, `col-imp-vacia`...).
+         */error: String?) {
+        self.ok = ok
+        self.base = base
+        self.creadas = creadas
+        self.actualizadas = actualizadas
+        self.sinConvertir = sinConvertir
+        self.propiedadesNuevas = propiedadesNuevas
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImportadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImportadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImportadoMac {
+        return
+            try ImportadoMac(
+                ok: FfiConverterBool.read(from: &buf), 
+                base: FfiConverterOptionString.read(from: &buf), 
+                creadas: FfiConverterUInt32.read(from: &buf), 
+                actualizadas: FfiConverterUInt32.read(from: &buf), 
+                sinConvertir: FfiConverterUInt32.read(from: &buf), 
+                propiedadesNuevas: FfiConverterUInt32.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImportadoMac, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.ok, into: &buf)
+        FfiConverterOptionString.write(value.base, into: &buf)
+        FfiConverterUInt32.write(value.creadas, into: &buf)
+        FfiConverterUInt32.write(value.actualizadas, into: &buf)
+        FfiConverterUInt32.write(value.sinConvertir, into: &buf)
+        FfiConverterUInt32.write(value.propiedadesNuevas, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImportadoMac_lift(_ buf: RustBuffer) throws -> ImportadoMac {
+    return try FfiConverterTypeImportadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImportadoMac_lower(_ value: ImportadoMac) -> RustBuffer {
+    return FfiConverterTypeImportadoMac.lower(value)
 }
 
 
@@ -93382,6 +93502,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_como_plantilla() != 16699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_importar() != 22446) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
