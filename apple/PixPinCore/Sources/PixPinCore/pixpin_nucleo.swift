@@ -13329,6 +13329,23 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func bandejaVaciar() throws  -> UInt32
     
     /**
+     * «Como de fabrica»: Asistente y Tareas.
+     */
+    func barraComoDeFabrica() throws  -> [String]
+    
+    /**
+     * Los dos huecos, por su id («» vacio).
+     */
+    func huecosDeLaBarra()  -> [String]
+    
+    /**
+     * **Pone `acceso` («» lo vacia) en el hueco `cual`** (0 o 1) y lo
+     * guarda; si ya estaba en el otro, se cambian de sitio. Devuelve como
+     * quedan.
+     */
+    func ponerHuecoDeLaBarra(cual: UInt32, acceso: String) throws  -> [String]
+    
+    /**
      * El estado de la base de datos rapida.
      */
     func baseRapida()  -> BaseRapidaMac
@@ -17113,6 +17130,46 @@ open func bandejaVaciar()throws  -> UInt32  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_nucleo_bandeja_vaciar(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «Como de fabrica»: Asistente y Tareas.
+     */
+open func barraComoDeFabrica()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_barra_como_de_fabrica(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los dos huecos, por su id («» vacio).
+     */
+open func huecosDeLaBarra() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_huecos_de_la_barra(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pone `acceso` («» lo vacia) en el hueco `cual`** (0 o 1) y lo
+     * guarda; si ya estaba en el otro, se cambian de sitio. Devuelve como
+     * quedan.
+     */
+open func ponerHuecoDeLaBarra(cual: UInt32, acceso: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_poner_hueco_de_la_barra(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(cual),
+        FfiConverterString.lower(acceso),uniffiCallStatus
     )
 })
 }
@@ -29353,6 +29410,99 @@ public func FfiConverterTypeTransporteApp_lower(_ value: TransporteApp) -> UInt6
 }
 
 
+
+
+/**
+ * Lo que puede ir en un hueco.
+ */
+public struct AccesoDeLaBarra: Equatable, Hashable {
+    /**
+     * El de Android (`tareas`, `asistente`…): el que se guarda.
+     */
+    public var id: String
+    /**
+     * La clave del texto corto de la barra y la del nombre entero.
+     */
+    public var corta: String
+    public var nombre: String
+    /**
+     * La funcion del catalogo de la que depende.
+     */
+    public var catalogo: String
+    /**
+     * La de «Funciones que uso» que lo oculta, si la hay.
+     */
+    public var funcion: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El de Android (`tareas`, `asistente`…): el que se guarda.
+         */id: String, 
+        /**
+         * La clave del texto corto de la barra y la del nombre entero.
+         */corta: String, nombre: String, 
+        /**
+         * La funcion del catalogo de la que depende.
+         */catalogo: String, 
+        /**
+         * La de «Funciones que uso» que lo oculta, si la hay.
+         */funcion: String?) {
+        self.id = id
+        self.corta = corta
+        self.nombre = nombre
+        self.catalogo = catalogo
+        self.funcion = funcion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccesoDeLaBarra: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccesoDeLaBarra: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccesoDeLaBarra {
+        return
+            try AccesoDeLaBarra(
+                id: FfiConverterString.read(from: &buf), 
+                corta: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                catalogo: FfiConverterString.read(from: &buf), 
+                funcion: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccesoDeLaBarra, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.corta, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.catalogo, into: &buf)
+        FfiConverterOptionString.write(value.funcion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccesoDeLaBarra_lift(_ buf: RustBuffer) throws -> AccesoDeLaBarra {
+    return try FfiConverterTypeAccesoDeLaBarra.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccesoDeLaBarra_lower(_ value: AccesoDeLaBarra) -> RustBuffer {
+    return FfiConverterTypeAccesoDeLaBarra.lower(value)
+}
 
 
 /**
@@ -83827,6 +83977,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAccesoDeLaBarra: FfiConverterRustBuffer {
+    typealias SwiftType = [AccesoDeLaBarra]
+
+    public static func write(_ value: [AccesoDeLaBarra], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccesoDeLaBarra.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccesoDeLaBarra] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccesoDeLaBarra]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccesoDeLaBarra.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAdjuntoDeTarea: FfiConverterRustBuffer {
     typealias SwiftType = [AdjuntoDeTarea]
 
@@ -91103,6 +91278,17 @@ public func avatarDelChat(nombre: String, codigo: String) -> AvatarDelChat  {
 })
 }
 /**
+ * **Los que se ofrecen**, en su orden. Sin el navegador: el de aqui solo lo
+ * abre el asistente.
+ */
+public func accesosDeLaBarra() -> [AccesoDeLaBarra]  {
+    return try!  FfiConverterSequenceTypeAccesoDeLaBarra.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_accesos_de_la_barra(uniffiCallStatus
+    )
+})
+}
+/**
  * **Si un chat pasa el filtro de la lista** (02b3124): lo escrito en
  * cualquier sitio de su nombre o de su ultima linea, sin mirar mayusculas
  * ni tildes (como la seccion «Mensajes»). Sin nada escrito, todos.
@@ -96378,6 +96564,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_avatar_del_chat() != 7980) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_accesos_de_la_barra() != 42051) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_chat_pasa_el_filtro() != 9300) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -97834,6 +98023,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja_vaciar() != 6545) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_barra_como_de_fabrica() != 17245) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_huecos_de_la_barra() != 28657) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_hueco_de_la_barra() != 53821) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_base_rapida() != 2602) {

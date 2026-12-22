@@ -58,22 +58,22 @@ en `windows-portado.txt`.
 - [-] dae3dda1 IAs al lado de los visores (quitado en fbaf0fd8)
 - [-] 1aee74e9 IAs al lado: clippy
 - [x] 27904d70 Sincronizar: quitar del grupo los aparatos que ya no se usan
-- [-] df6c7cf2 Barra inferior de la lista de chats (Windows)
+- [x] df6c7cf2 Barra inferior de la lista de chats (Windows): en el iPad y el iPhone, `BarraInferiorIPad.swift`
 - [-] 023480c7 Versión 0.25.18
 - [-] fbaf0fd8 Quitar «IAs al lado de los visores»
 - [-] 4c66b502 Versión 0.25.19
-- [-] bf7910b6 Barra inferior flotante (Windows)
+- [x] bf7910b6 Barra inferior flotante (Windows): en el iPad y el iPhone, `BarraInferiorIPad.swift`
 - [-] 2333ce93 Lector de PDF de Windows: primera hoja sin esperar
 - [ ] 4cfbc29a Visor de PDF: el libro abierto (solo texto, como un EPUB)
 - [-] 06d851c5 Paseo 3D con el ratón de juego (Win32)
 - [x] 0480efed Tareas: la campana con Programadas (secciones en el popover)
 - [ ] a5e7701e Visor de PDF: barra lateral de los marcos (miniaturas, ir, ordenar, sacar)
 - [-] 666db1e8 Visores: fuera lo repetido de los «⋮» (menús de Windows)
-- [-] 6e5054f3 Chats: el Asistente fuera de la lista con la barra inferior (Windows)
+- [x] 6e5054f3 Chats: el Asistente fuera de la lista con la barra inferior (Windows): en el iPad y el iPhone, `BarraInferiorIPad.swift`
 - [ ] 716218c5 Visores: «Abrir con…» también en fotos, vídeos y audio
 - [x] e0f5b009 Sincronizar: los aparatos duplicados se ven y se quitan
 - [-] 76ef9d67 Versión 0.25.20
-- [-] 8d54e877 Usuario dentro de Ajustes (barra inferior de Windows)
+- [x] 8d54e877 Usuario dentro de Ajustes (barra inferior de Windows): en el iPad y el iPhone, `BarraInferiorIPad.swift`
 - [ ] 1a81db3e Pin anotado: el punto del lápiz pegado al borde del pin
 - [x] 8b826636 Marcar texto: «rodear»
 - [ ] 36e192f9 Lienzo: claro u oscuro y ajustes en la barra de arriba

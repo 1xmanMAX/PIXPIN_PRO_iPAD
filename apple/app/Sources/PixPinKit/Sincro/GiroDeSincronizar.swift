@@ -72,58 +72,11 @@ final class AvisoDeLaPuerta: AvisoDeVuelta, @unchecked Sendable {
     }
 }
 
-/// **El boton redondo de sincronizar**, de cristal, que gira mientras hay
-/// una vuelta.
-struct BotonSincronizar: View {
-    /// El lado del boton (el de los botones de cristal de la cabecera).
-    var tamano: CGFloat = 40
-    let accion: () -> Void
-    @ObservedObject private var estado = EstadoDeLaVuelta.compartido
-
-    var body: some View {
-        Button {
-            // La pantalla de Sincronizar dice que paso: la marca ya se vio.
-            estado.olvidarFallo()
-            accion()
-        } label: {
-            // Solo se repinta 30 veces por segundo mientras gira.
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: estado.desde == nil)) { tl in
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: tamano * 0.42, weight: .semibold))
-                    .rotationEffect(.degrees(angulo(tl.date)))
-            }
-            .foregroundStyle(Color.primary)
-            .frame(width: tamano, height: tamano)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        // Un boton redondo de cristal, como la lupa y Ajustes a su lado.
-        .cristal(Circle(), interactivo: true)
-        .overlay(alignment: .topTrailing) {
-            if estado.fallo { MarcaDeFallo().offset(x: 3, y: -3).allowsHitTesting(false) }
-        }
-        .accessibilityLabel(Lengua.t("ajustes2-sec-sincro"))
-        .accessibilityValue(estado.desde != nil ? "Sincronizando" : estado.fallo ? "Falló la última vez" : "")
-    }
-
-    /// Una vuelta por segundo desde que empezo (`Giro::angulo`).
-    private func angulo(_ ahora: Date) -> Double {
-        guard let desde = estado.desde else { return 0 }
-        let t = max(0, ahora.timeIntervalSince(desde)).truncatingRemainder(dividingBy: 1)
-        return t * 360
-    }
-}
-
-/// La marca roja con «!» de la ultima vuelta que fallo.
-private struct MarcaDeFallo: View {
-    var body: some View {
-        ZStack {
-            Circle().fill(Color(.systemBackground))
-            Circle().fill(Color(hex: 0xE53935)).padding(1.5)
-            Text("!")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .frame(width: 14, height: 14)
+/// El giro del icono de Sincronizar (`BarraInferiorIPad`): una vuelta por
+/// segundo desde que empezo (`Giro::angulo`); quieto, nada.
+enum GiroDeSincronizar {
+    static func angulo(desde: Date?, _ ahora: Date) -> Double {
+        guard let desde else { return 0 }
+        return max(0, ahora.timeIntervalSince(desde)).truncatingRemainder(dividingBy: 1) * 360
     }
 }

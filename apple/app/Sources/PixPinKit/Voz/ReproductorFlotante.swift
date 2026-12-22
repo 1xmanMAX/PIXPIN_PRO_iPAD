@@ -94,6 +94,7 @@ struct CapaReproductorFlotante: View {
             }
         }
         .padding(.leading, 16)
-        .padding(.bottom, 20)
+        // Por encima de la barra de la lista de chats.
+        .padding(.bottom, 92)
     }
 }

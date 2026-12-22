@@ -34,6 +34,34 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertFalse(q.moviendo)
     }
 
+    // MARK: La barra de abajo de la lista de chats
+
+    func testLaBarraSeEscondeBajandoYVuelveSubiendo() {
+        let b = SeguidorDeLaBarra()
+        func sitio(_ y: CGFloat) -> SeguidorDeLaBarra.Sitio { .init(y: y, tope: 1000) }
+        XCTAssertEqual(b.seVe(sitio(0)), true)
+        // Despacio, de poco en poco, tambien cuenta.
+        XCTAssertNil(b.seVe(sitio(15)))
+        XCTAssertEqual(b.seVe(sitio(30)), false)
+        XCTAssertNil(b.seVe(sitio(300)))
+        XCTAssertNil(b.seVe(sitio(290)))
+        XCTAssertEqual(b.seVe(sitio(270)), true)
+        // El rebote de abajo no la cambia; arriba del todo, siempre.
+        XCTAssertNil(b.seVe(sitio(1020)))
+        XCTAssertEqual(b.seVe(sitio(-5)), true)
+        // Si todo cabe, siempre.
+        XCTAssertEqual(b.seVe(.init(y: 40, tope: 0)), true)
+    }
+
+    @MainActor func testCadaAccesoDeLaBarraTieneSuNombre() {
+        let h = HuecosDeLaBarra.compartidos
+        XCTAssertGreaterThan(h.accesos.count, 6)
+        for a in h.accesos {
+            XCTAssertNotEqual(Lengua.t(a.corta), a.corta, a.id)
+            XCTAssertNotEqual(Lengua.t(a.nombre), a.nombre, a.id)
+        }
+    }
+
     // MARK: El hueco de las barras
 
     @MainActor func testElHuecoDejaElPrincipioALaVista() {
