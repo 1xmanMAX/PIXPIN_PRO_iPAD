@@ -124,7 +124,9 @@ final class SistemaTests: XCTestCase {
 
     func testLosWidgetsVanYVuelven() throws {
         let w = DatosDeWidgets(escrita: 3, capturas: [.init(miniatura: "a.jpg", nombre: "Captura", cuando: 2)],
-                               tareasDeHoy: [.init(titulo: "Llamar", proyecto: "Casa", hecha: false)])
+                               tareasDeHoy: [.init(titulo: "Llamar", proyecto: "Casa", hecha: false)],
+                               avisos: [.init(titulo: "Obra", donde: "Casa", cuando: 5, clase: .mensaje)],
+                               textos: .init(titulo: "Avisos", nada: "Nada", vencidas: "Vencidas"))
         try BuzonCompartido.escribirWidgets(w, en: raiz)
         XCTAssertEqual(BuzonCompartido.leerWidgets(en: raiz), w)
     }
@@ -200,10 +202,7 @@ final class SistemaTests: XCTestCase {
 
     func testLasTareasDeHoy() {
         let dia: Int64 = 86_400_000
-        let desfase: Int64 = 2 * 3_600_000
-        let ahora: Int64 = 1_760_000_000_000
-        let local = ahora + desfase
-        let hoy = local - local % dia
+        let hoy: Int64 = 1_760_000_000_000 / dia * dia
         func t(_ i: UInt32, _ texto: String, hecha: Bool = false, recuerda: Int64? = nil, dias: UInt32? = nil) -> Tarea {
             Tarea(indice: i, crudo: texto, texto: texto, hecha: hecha, recuerda: recuerda, creada: nil, dias: dias, imagenes: [])
         }
@@ -216,8 +215,26 @@ final class SistemaTests: XCTestCase {
                                     t(4, "hecha", hecha: true, dias: 0),
                                     t(5, "vieja", dias: 9),
                                 ], pendientes: 5, asignatura: nil)
-        let hechas = DatosDeWidgetsIPad.tareasDeHoy([lista], ahoraMs: ahora, desfaseMs: desfase)
-        XCTAssertEqual(hechas.map(\.titulo), ["a las ocho", "a las diez", "apuntada hoy"])
+        // Las que llevan hora salen con los avisos.
+        let hechas = DatosDeWidgetsIPad.tareasDeHoy([lista])
+        XCTAssertEqual(hechas.map(\.titulo), ["apuntada hoy"])
         XCTAssertEqual(hechas.first?.proyecto, "Casa")
+    }
+
+    func testLosAvisosDelWidgetVanPorSuHora() {
+        let ahora: Int64 = 1_760_000_000_000, hora: Int64 = 3_600_000
+        func r(_ texto: String, _ cuando: Int64, tarea: Bool = true, nivel: UInt8 = 1, intensidad: UInt8 = 0) -> RecordatorioMac {
+            RecordatorioMac(chat: "c", nombreChat: "Casa", id: texto, cuandoUtcMs: cuando, texto: texto,
+                            tarea: tarea ? TareaRecordada(lista: "l", indice: 0) : nil, nivel: nivel, intensidad: intensidad)
+        }
+        let avisos = DatosDeWidgetsIPad.avisos([
+            r("☑ mañana", ahora + 24 * hora),
+            r("☑ vencida", ahora - hora),
+            r("mensaje que ya sonó", ahora - hora, tarea: false, nivel: 0),
+            r("☑ previo", ahora + 1, intensidad: 2),
+            r("mensaje", ahora + hora, tarea: false, nivel: 0),
+        ], clases: [], ahoraMs: ahora)
+        XCTAssertEqual(avisos.map(\.titulo), ["vencida", "mensaje", "mañana"])
+        XCTAssertEqual(avisos.map(\.clase), [.tarea, .mensaje, .tarea])
     }
 }

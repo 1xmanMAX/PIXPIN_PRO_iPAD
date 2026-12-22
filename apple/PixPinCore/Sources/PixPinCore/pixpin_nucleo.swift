@@ -33136,6 +33136,71 @@ public func FfiConverterTypeCajaDeMosaico_lower(_ value: CajaDeMosaico) -> RustB
 
 
 /**
+ * Una caja en la pantalla (o un tramo, de `x0, y0` a `x1, y1`).
+ */
+public struct CajaDelPlano: Equatable, Hashable {
+    public var x0: Float
+    public var y0: Float
+    public var x1: Float
+    public var y1: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x0: Float, y0: Float, x1: Float, y1: Float) {
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CajaDelPlano: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCajaDelPlano: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CajaDelPlano {
+        return
+            try CajaDelPlano(
+                x0: FfiConverterFloat.read(from: &buf), 
+                y0: FfiConverterFloat.read(from: &buf), 
+                x1: FfiConverterFloat.read(from: &buf), 
+                y1: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CajaDelPlano, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x0, into: &buf)
+        FfiConverterFloat.write(value.y0, into: &buf)
+        FfiConverterFloat.write(value.x1, into: &buf)
+        FfiConverterFloat.write(value.y1, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCajaDelPlano_lift(_ buf: RustBuffer) throws -> CajaDelPlano {
+    return try FfiConverterTypeCajaDelPlano.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCajaDelPlano_lower(_ value: CajaDelPlano) -> RustBuffer {
+    return FfiConverterTypeCajaDelPlano.lower(value)
+}
+
+
+/**
  * La caja que abarca lo dibujado, en unidades del mundo.
  */
 public struct CajaLienzo: Equatable, Hashable {
@@ -41449,14 +41514,18 @@ public struct EntradaDeLeyenda: Equatable, Hashable {
     public var cuantos: UInt32
     public var color: UInt32
     public var seVe: Bool
+    public var simbolo: SimboloDePunto
+    public var letra: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(clave: String, cuantos: UInt32, color: UInt32, seVe: Bool) {
+    public init(clave: String, cuantos: UInt32, color: UInt32, seVe: Bool, simbolo: SimboloDePunto, letra: String?) {
         self.clave = clave
         self.cuantos = cuantos
         self.color = color
         self.seVe = seVe
+        self.simbolo = simbolo
+        self.letra = letra
     }
 
     
@@ -41478,7 +41547,9 @@ public struct FfiConverterTypeEntradaDeLeyenda: FfiConverterRustBuffer {
                 clave: FfiConverterString.read(from: &buf), 
                 cuantos: FfiConverterUInt32.read(from: &buf), 
                 color: FfiConverterUInt32.read(from: &buf), 
-                seVe: FfiConverterBool.read(from: &buf)
+                seVe: FfiConverterBool.read(from: &buf), 
+                simbolo: FfiConverterTypeSimboloDePunto.read(from: &buf), 
+                letra: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -41487,6 +41558,8 @@ public struct FfiConverterTypeEntradaDeLeyenda: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.cuantos, into: &buf)
         FfiConverterUInt32.write(value.color, into: &buf)
         FfiConverterBool.write(value.seVe, into: &buf)
+        FfiConverterTypeSimboloDePunto.write(value.simbolo, into: &buf)
+        FfiConverterOptionString.write(value.letra, into: &buf)
     }
 }
 
@@ -42427,6 +42500,138 @@ public func FfiConverterTypeEtiquetaContada_lift(_ buf: RustBuffer) throws -> Et
 #endif
 public func FfiConverterTypeEtiquetaContada_lower(_ value: EtiquetaContada) -> RustBuffer {
     return FfiConverterTypeEtiquetaContada.lower(value)
+}
+
+
+/**
+ * La etiqueta de un punto: donde esta el punto y lo que ocupa.
+ */
+public struct EtiquetaPorPoner: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+    public var ancho: Float
+    public var alto: Float
+    /**
+     * Van primero las de mas (el elegido).
+     */
+    public var prioridad: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float, ancho: Float, alto: Float, 
+        /**
+         * Van primero las de mas (el elegido).
+         */prioridad: Int32) {
+        self.x = x
+        self.y = y
+        self.ancho = ancho
+        self.alto = alto
+        self.prioridad = prioridad
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EtiquetaPorPoner: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEtiquetaPorPoner: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EtiquetaPorPoner {
+        return
+            try EtiquetaPorPoner(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                ancho: FfiConverterFloat.read(from: &buf), 
+                alto: FfiConverterFloat.read(from: &buf), 
+                prioridad: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EtiquetaPorPoner, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.ancho, into: &buf)
+        FfiConverterFloat.write(value.alto, into: &buf)
+        FfiConverterInt32.write(value.prioridad, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEtiquetaPorPoner_lift(_ buf: RustBuffer) throws -> EtiquetaPorPoner {
+    return try FfiConverterTypeEtiquetaPorPoner.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEtiquetaPorPoner_lower(_ value: EtiquetaPorPoner) -> RustBuffer {
+    return FfiConverterTypeEtiquetaPorPoner.lower(value)
+}
+
+
+/**
+ * La esquina de arriba a la izquierda de una etiqueta puesta.
+ */
+public struct EtiquetaPuesta: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EtiquetaPuesta: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEtiquetaPuesta: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EtiquetaPuesta {
+        return
+            try EtiquetaPuesta(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EtiquetaPuesta, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEtiquetaPuesta_lift(_ buf: RustBuffer) throws -> EtiquetaPuesta {
+    return try FfiConverterTypeEtiquetaPuesta.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEtiquetaPuesta_lower(_ value: EtiquetaPuesta) -> RustBuffer {
+    return FfiConverterTypeEtiquetaPuesta.lower(value)
 }
 
 
@@ -59423,9 +59628,18 @@ public struct PuntoDeReplanteo: Equatable, Hashable {
      */
     public var seVe: Bool
     /**
-     * Su color de la leyenda (`0xRRGGBB`, de dia).
+     * Su color de la leyenda (`0xRRGGBB`, de dia): el fijo de su codigo
+     * o el de la paleta.
      */
     public var color: UInt32
+    /**
+     * Con que se pinta (las reglas de los codigos, como Android).
+     */
+    public var simbolo: SimboloDePunto
+    /**
+     * La letra de su caja (agua, desague, luz).
+     */
+    public var letra: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -59448,8 +59662,15 @@ public struct PuntoDeReplanteo: Equatable, Hashable {
          * y sin tocar (Windows 79a54c7d).
          */seVe: Bool, 
         /**
-         * Su color de la leyenda (`0xRRGGBB`, de dia).
-         */color: UInt32) {
+         * Su color de la leyenda (`0xRRGGBB`, de dia): el fijo de su codigo
+         * o el de la paleta.
+         */color: UInt32, 
+        /**
+         * Con que se pinta (las reglas de los codigos, como Android).
+         */simbolo: SimboloDePunto, 
+        /**
+         * La letra de su caja (agua, desague, luz).
+         */letra: String?) {
         self.nombre = nombre
         self.norte = norte
         self.este = este
@@ -59465,6 +59686,8 @@ public struct PuntoDeReplanteo: Equatable, Hashable {
         self.de = de
         self.seVe = seVe
         self.color = color
+        self.simbolo = simbolo
+        self.letra = letra
     }
 
     
@@ -59497,7 +59720,9 @@ public struct FfiConverterTypePuntoDeReplanteo: FfiConverterRustBuffer {
                 codigo: FfiConverterString.read(from: &buf), 
                 de: FfiConverterOptionString.read(from: &buf), 
                 seVe: FfiConverterBool.read(from: &buf), 
-                color: FfiConverterUInt32.read(from: &buf)
+                color: FfiConverterUInt32.read(from: &buf), 
+                simbolo: FfiConverterTypeSimboloDePunto.read(from: &buf), 
+                letra: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -59517,6 +59742,8 @@ public struct FfiConverterTypePuntoDeReplanteo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.de, into: &buf)
         FfiConverterBool.write(value.seVe, into: &buf)
         FfiConverterUInt32.write(value.color, into: &buf)
+        FfiConverterTypeSimboloDePunto.write(value.simbolo, into: &buf)
+        FfiConverterOptionString.write(value.letra, into: &buf)
     }
 }
 
@@ -76191,6 +76418,186 @@ public func FfiConverterTypeSeccionFicha_lower(_ value: SeccionFicha) -> RustBuf
 
 
 /**
+ * **El simbolo de un punto en el plano** (`reglas::Simbolo`; Android
+ * `ReglasDeCodigos.Simbolo`).
+ */
+
+public enum SimboloDePunto: Equatable, Hashable {
+    
+    case triangulo
+    case rombo
+    case circuloCruz
+    case cuadrado
+    case circulo
+    /**
+     * Terreno: un punto pequeño.
+     */
+    case punto
+    /**
+     * Un vertice de una linea (fachada, muro, lote, eje, borde).
+     */
+    case vertice
+    case arbol
+    case poste
+    /**
+     * Un cuadradito con su letra.
+     */
+    case caja
+    case grifo
+    case senal
+    case bm
+    case puerta
+    case cochera
+    /**
+     * Un codigo que no se conoce: un aspa roja.
+     */
+    case desconocido
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SimboloDePunto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSimboloDePunto: FfiConverterRustBuffer {
+    typealias SwiftType = SimboloDePunto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SimboloDePunto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .triangulo
+        
+        case 2: return .rombo
+        
+        case 3: return .circuloCruz
+        
+        case 4: return .cuadrado
+        
+        case 5: return .circulo
+        
+        case 6: return .punto
+        
+        case 7: return .vertice
+        
+        case 8: return .arbol
+        
+        case 9: return .poste
+        
+        case 10: return .caja
+        
+        case 11: return .grifo
+        
+        case 12: return .senal
+        
+        case 13: return .bm
+        
+        case 14: return .puerta
+        
+        case 15: return .cochera
+        
+        case 16: return .desconocido
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SimboloDePunto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .triangulo:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .rombo:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .circuloCruz:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .cuadrado:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .circulo:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .punto:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .vertice:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .arbol:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .poste:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .caja:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .grifo:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .senal:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .bm:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .puerta:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .cochera:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .desconocido:
+            writeInt(&buf, Int32(16))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSimboloDePunto_lift(_ buf: RustBuffer) throws -> SimboloDePunto {
+    return try FfiConverterTypeSimboloDePunto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSimboloDePunto_lower(_ value: SimboloDePunto) -> RustBuffer {
+    return FfiConverterTypeSimboloDePunto.lower(value)
+}
+
+
+
+/**
  * Donde va una entrada del menu.
  */
 
@@ -79435,6 +79842,30 @@ fileprivate struct FfiConverterOptionTypeEstiloCeldaHoja: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEtiquetaPuesta: FfiConverterRustBuffer {
+    typealias SwiftType = EtiquetaPuesta?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEtiquetaPuesta.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEtiquetaPuesta.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeExportadoMac: FfiConverterRustBuffer {
     typealias SwiftType = ExportadoMac?
 
@@ -82348,6 +82779,31 @@ fileprivate struct FfiConverterSequenceTypeCajaDeMosaico: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCajaDelPlano: FfiConverterRustBuffer {
+    typealias SwiftType = [CajaDelPlano]
+
+    public static func write(_ value: [CajaDelPlano], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCajaDelPlano.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CajaDelPlano] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CajaDelPlano]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCajaDelPlano.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCajaLienzo: FfiConverterRustBuffer {
     typealias SwiftType = [CajaLienzo]
 
@@ -84065,6 +84521,31 @@ fileprivate struct FfiConverterSequenceTypeEtiquetaContada: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeEtiquetaContada.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEtiquetaPorPoner: FfiConverterRustBuffer {
+    typealias SwiftType = [EtiquetaPorPoner]
+
+    public static func write(_ value: [EtiquetaPorPoner], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEtiquetaPorPoner.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EtiquetaPorPoner] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EtiquetaPorPoner]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEtiquetaPorPoner.read(from: &buf))
         }
         return seq
     }
@@ -88140,6 +88621,31 @@ fileprivate struct FfiConverterSequenceOptionTypeDiaDeLaHoja: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterOptionTypeDiaDeLaHoja.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceOptionTypeEtiquetaPuesta: FfiConverterRustBuffer {
+    typealias SwiftType = [EtiquetaPuesta?]
+
+    public static func write(_ value: [EtiquetaPuesta?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionTypeEtiquetaPuesta.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EtiquetaPuesta?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EtiquetaPuesta?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionTypeEtiquetaPuesta.read(from: &buf))
         }
         return seq
     }
@@ -93170,6 +93676,23 @@ public func programadasEnSecciones(filas: [FilaProgramada], ahoraLocal: Int64) -
 })
 }
 /**
+ * **Coloca las etiquetas de los puntos sin que se pisen** (Android
+ * `EtiquetasDelPlano`): la que no cabe no sale. `obstaculos`: donde no puede
+ * ir ninguna; `lineas`: lo que se prefiere no cruzar.
+ */
+public func colocarEtiquetasDePuntos(etiquetas: [EtiquetaPorPoner], radio: Float, hueco: Float, obstaculos: [CajaDelPlano], lineas: [CajaDelPlano]) -> [EtiquetaPuesta?]  {
+    return try!  FfiConverterSequenceOptionTypeEtiquetaPuesta.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_colocar_etiquetas_de_puntos(
+        FfiConverterSequenceTypeEtiquetaPorPoner.lower(etiquetas),
+        FfiConverterFloat.lower(radio),
+        FfiConverterFloat.lower(hueco),
+        FfiConverterSequenceTypeCajaDelPlano.lower(obstaculos),
+        FfiConverterSequenceTypeCajaDelPlano.lower(lineas),uniffiCallStatus
+    )
+})
+}
+/**
  * **Si `ruta` es un fichero de puntos** (por lo que lleva dentro, como en
  * Windows y el movil: una tabla normal no lo es). `nombre`: el del mensaje.
  */
@@ -95077,6 +95600,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_programadas_en_secciones() != 44023) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_colocar_etiquetas_de_puntos() != 32235) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_fichero_de_puntos() != 43771) {

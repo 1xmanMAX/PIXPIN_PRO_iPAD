@@ -435,6 +435,74 @@ final class ElegirTextoConToques: NSObject, UIGestureRecognizerDelegate {
 final class PDFViewLectorIPad: PDFView {
     var sinMenu: (() -> Bool)?
 
+    /// **A pantalla completa** (el iPhone): la vista llega hasta arriba del
+    /// todo, por detras de la pastilla y del reloj, y las hojas empiezan
+    /// `pastilla` puntos por debajo de el. Al leer pasan por ahi y no queda
+    /// una banda vacia. `nil`: la vista ya esta colocada donde toca (iPad).
+    var pastilla: CGFloat? {
+        didSet { if pastilla != oldValue { setNeedsLayout() } }
+    }
+
+    /// Lo que tapan arriba el reloj y la pastilla.
+    var tapado: CGFloat {
+        guard let pastilla else { return 0 }
+        return pastilla + (window?.safeAreaInsets.top ?? 0)
+    }
+
+    /// Volver a un sitio tal cual, sin bajarlo de la pastilla.
+    func volver(a destino: PDFDestination) { super.go(to: destino) }
+
+    var hojas: UIScrollView? { Self.desplazador(en: self) }
+
+    private static func desplazador(en v: UIView) -> UIScrollView? {
+        for s in v.subviews {
+            if let d = s as? UIScrollView ?? desplazador(en: s) { return d }
+        }
+        return nil
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard pastilla != nil, let d = hojas else { return }
+        d.contentInsetAdjustmentBehavior = .never
+        let arriba = tapado, abajo = window?.safeAreaInsets.bottom ?? 0
+        guard d.contentInset.top != arriba || d.contentInset.bottom != abajo else { return }
+        let alPrincipio = d.contentOffset.y <= 1 - d.contentInset.top
+        d.contentInset.top = arriba
+        d.contentInset.bottom = abajo
+        d.verticalScrollIndicatorInsets.top = arriba
+        if alPrincipio { d.contentOffset.y = -arriba }
+    }
+
+    override func go(to rect: CGRect, on page: PDFPage) {
+        super.go(to: rect, on: page)
+        destapar(CGPoint(x: rect.minX, y: rect.maxY), en: page)
+    }
+
+    override func go(to page: PDFPage) {
+        super.go(to: page)
+        let b = page.bounds(for: displayBox)
+        destapar(CGPoint(x: b.minX, y: b.maxY), en: page)
+    }
+
+    override func go(to destination: PDFDestination) {
+        super.go(to: destination)
+        guard let p = destination.page else { return }
+        let b = p.bounds(for: displayBox)
+        let y = destination.point.y
+        // Sin alto escrito (`kPDFDestinationUnspecifiedValue`), la hoja.
+        destapar(CGPoint(x: b.minX, y: y >= b.minY && y <= b.maxY ? y : b.maxY), en: p)
+    }
+
+    /// Lo que quedo arriba del todo, detras de la pastilla, baja a la vista.
+    private func destapar(_ punto: CGPoint, en hoja: PDFPage) {
+        let arriba = tapado
+        guard arriba > 0, let d = hojas else { return }
+        let y = convert(punto, from: hoja).y
+        guard y > -4, y < arriba else { return }
+        d.contentOffset.y = max(d.contentOffset.y - (arriba - y), -d.contentInset.top)
+    }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if sinMenu?() == true { return false }
         return super.canPerformAction(action, withSender: sender)

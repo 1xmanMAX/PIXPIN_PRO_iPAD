@@ -568,7 +568,7 @@ struct ReplanteoIPad: View {
                 HStack(spacing: 6) {
                     ForEach(m.leyenda, id: \.clave) { e in
                         HStack(spacing: 4) {
-                            Circle().fill(Color(hex: e.color)).frame(width: 9, height: 9)
+                            SimboloDeLeyenda(entrada: e)
                             Text("\(e.clave.isEmpty ? "—" : e.clave) \(e.cuantos)").font(.caption)
                         }
                         .padding(.horizontal, 9).padding(.vertical, 5)
@@ -894,6 +894,7 @@ struct PlanoReplanteoIPad: View {
     static let encuadrar = Notification.Name("pindesk.replanteo.encuadrar")
     @State private var arrastre: CGSize = .zero
     @State private var pellizco: CGFloat = 1
+    @Environment(\.colorScheme) private var esquema
 
     var body: some View {
         GeometryReader { geo in
@@ -983,44 +984,35 @@ struct PlanoReplanteoIPad: View {
             }
             c.stroke(p, with: .color(.purple), lineWidth: 3)
         }
-        // Los puntos.
-        let conNombres = v.puntos.count < 400 || m.escala > 4
-        for p in v.puntos {
+        // Los puntos: lo que el filtro deja fuera, debajo y sin etiqueta.
+        let oscuro = esquema == .dark
+        let halo = Color(uiColor: .secondarySystemBackground)
+        var aLaVista: [(p: PuntoDeReplanteo, q: CGPoint)] = []
+        for p in m.puntos {
             let q = m.aPantalla(p.este, p.norte, t)
             guard q.x > -30, q.y > -30, q.x < t.width + 30, q.y < t.height + 30 else { continue }
-            let r: CGFloat = 5.5
-            let caja = CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)
-            let seVe = m.seVe(p.nombre)
-            let base: Color
-            if p.nombre == v.estacion { base = Color.primary }
-            else if p.nombre == v.atras { base = Color.gray }
-            else if p.tomado { base = Color.blue }
-            else if p.hecho { base = Color.green }
-            else { base = Color.orange }
-            let color = base.opacity(seVe ? 1 : 0.22)
-            if p.nombre == v.estacion {
-                var tri = Path()
-                tri.move(to: CGPoint(x: q.x, y: q.y - 8))
-                tri.addLine(to: CGPoint(x: q.x + 7, y: q.y + 5))
-                tri.addLine(to: CGPoint(x: q.x - 7, y: q.y + 5))
-                tri.closeSubpath()
-                c.fill(tri, with: .color(color))
-            } else if p.tomado {
-                c.fill(Path(caja.insetBy(dx: 0.5, dy: 0.5)), with: .color(color))
+            if p.seVe {
+                aLaVista.append((p, q))
             } else {
-                c.fill(Path(ellipseIn: caja), with: .color(color))
-                if p.hecho {
-                    c.draw(Text("✓").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: q)
-                }
-            }
-            if p.nombre == v.elegido {
-                c.stroke(Path(ellipseIn: caja.insetBy(dx: -6, dy: -6)), with: .color(.accentColor), lineWidth: 2.5)
-            }
-            if conNombres, seVe {
-                c.draw(Text(p.nombre).font(.system(size: 11, weight: .medium)).foregroundColor(.primary),
-                       at: CGPoint(x: q.x + 9, y: q.y - 9), anchor: .leading)
+                PintorDePuntos.pintar(c, p.simbolo, en: q, color: .primary.opacity(0.22), halo: .clear)
             }
         }
+        for (p, q) in aLaVista {
+            if p.nombre == v.elegido {
+                let aro = Path(ellipseIn: CGRect(x: q.x - 13, y: q.y - 13, width: 26, height: 26))
+                c.fill(aro, with: .color(.accentColor.opacity(0.22)))
+                c.stroke(aro, with: .color(.accentColor), lineWidth: 2)
+            }
+            if p.nombre == v.estacion {
+                PintorDePuntos.pintar(c, .triangulo, en: q, color: .primary, halo: halo)
+            } else if p.nombre == v.atras {
+                PintorDePuntos.pintar(c, .rombo, en: q, color: .gray, halo: halo)
+            } else {
+                let color: Color = p.tomado ? .blue : p.hecho ? .green : PintorDePuntos.color(p.color, oscuro: oscuro)
+                PintorDePuntos.pintar(c, p, en: q, color: color, halo: halo)
+            }
+        }
+        nombres(c, aLaVista, t)
         // La seccion (o su inicio mientras se traza) y lo medido.
         if let s = m.seccion, !m.trazandoSeccion {
             var l = Path()
@@ -1044,6 +1036,34 @@ struct PlanoReplanteoIPad: View {
         }
         norte(&c, t)
         escalaGrafica(&c, t)
+    }
+
+    /// Los nombres, sin pisarse: el que no cabe sale al acercar.
+    private func nombres(_ c: GraphicsContext, _ puntos: [(p: PuntoDeReplanteo, q: CGPoint)], _ t: CGSize) {
+        // Android mide como mucho estas; con el elegido el primero.
+        let ps = puntos.count <= 1500 ? puntos : puntos.sorted { a, _ in a.p.nombre == m.vista.elegido }
+        let escritos = ps.prefix(1500)
+        var tramos: [CajaDelPlano] = []
+        for l in m.vista.lineas {
+            let qs = zip(l.este, l.norte).map { m.aPantalla($0, $1, t) }
+            for (a, b) in zip(qs, qs.dropFirst()) {
+                tramos.append(CajaDelPlano(x0: Float(a.x), y0: Float(a.y), x1: Float(b.x), y1: Float(b.y)))
+            }
+        }
+        // El norte y la escala.
+        let tapado = [CajaDelPlano(x0: 8, y0: 0, x1: 48, y1: 48),
+                      CajaDelPlano(x0: 8, y0: Float(t.height) - 104, x1: 150, y1: Float(t.height) - 78)]
+        let sitios = colocarEtiquetasDePuntos(
+            etiquetas: escritos.map { x in
+                EtiquetaPorPoner(x: Float(x.q.x), y: Float(x.q.y), ancho: Float(x.p.nombre.count) * 6.6 + 3, alto: 13,
+                                 prioridad: x.p.nombre == m.vista.elegido ? 3 : 0)
+            },
+            radio: 6, hueco: 2, obstaculos: tapado, lineas: tramos)
+        for (x, sitio) in zip(escritos, sitios) {
+            guard let sitio else { continue }
+            c.draw(Text(x.p.nombre).font(.system(size: 11, weight: .medium)).foregroundColor(.primary),
+                   at: CGPoint(x: CGFloat(sitio.x), y: CGFloat(sitio.y)), anchor: .topLeading)
+        }
     }
 
     /// La malla: cada `paso` metros (0: segun el zoom, unos 90 pt).

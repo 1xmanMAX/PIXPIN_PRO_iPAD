@@ -73,8 +73,126 @@ pub struct PuntoDeReplanteo {
     /// Si se ve normal (esta en el filtro por categoria); si no, atenuado
     /// y sin tocar (Windows 79a54c7d).
     pub se_ve: bool,
-    /// Su color de la leyenda (`0xRRGGBB`, de dia).
+    /// Su color de la leyenda (`0xRRGGBB`, de dia): el fijo de su codigo
+    /// o el de la paleta.
     pub color: u32,
+    /// Con que se pinta (las reglas de los codigos, como Android).
+    pub simbolo: SimboloDePunto,
+    /// La letra de su caja (agua, desague, luz).
+    pub letra: Option<String>,
+}
+
+/// **El simbolo de un punto en el plano** (`reglas::Simbolo`; Android
+/// `ReglasDeCodigos.Simbolo`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SimboloDePunto {
+    Triangulo,
+    Rombo,
+    CirculoCruz,
+    Cuadrado,
+    Circulo,
+    /// Terreno: un punto pequeño.
+    Punto,
+    /// Un vertice de una linea (fachada, muro, lote, eje, borde).
+    Vertice,
+    Arbol,
+    Poste,
+    /// Un cuadradito con su letra.
+    Caja,
+    Grifo,
+    Senal,
+    Bm,
+    Puerta,
+    Cochera,
+    /// Un codigo que no se conoce: un aspa roja.
+    Desconocido,
+}
+
+impl From<pindesk_replanteo::reglas::Simbolo> for SimboloDePunto {
+    fn from(s: pindesk_replanteo::reglas::Simbolo) -> Self {
+        use pindesk_replanteo::reglas::Simbolo as S;
+        match s {
+            S::Triangulo => Self::Triangulo,
+            S::Rombo => Self::Rombo,
+            S::CirculoCruz => Self::CirculoCruz,
+            S::Cuadrado => Self::Cuadrado,
+            S::Circulo => Self::Circulo,
+            S::Punto => Self::Punto,
+            S::Vertice => Self::Vertice,
+            S::Arbol => Self::Arbol,
+            S::Poste => Self::Poste,
+            S::Caja => Self::Caja,
+            S::Grifo => Self::Grifo,
+            S::Senal => Self::Senal,
+            S::Bm => Self::Bm,
+            S::Puerta => Self::Puerta,
+            S::Cochera => Self::Cochera,
+            S::Desconocido => Self::Desconocido,
+        }
+    }
+}
+
+/// Una caja en la pantalla (o un tramo, de `x0, y0` a `x1, y1`).
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CajaDelPlano {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+}
+
+/// La etiqueta de un punto: donde esta el punto y lo que ocupa.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct EtiquetaPorPoner {
+    pub x: f32,
+    pub y: f32,
+    pub ancho: f32,
+    pub alto: f32,
+    /// Van primero las de mas (el elegido).
+    pub prioridad: i32,
+}
+
+/// La esquina de arriba a la izquierda de una etiqueta puesta.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct EtiquetaPuesta {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// **Coloca las etiquetas de los puntos sin que se pisen** (Android
+/// `EtiquetasDelPlano`): la que no cabe no sale. `obstaculos`: donde no puede
+/// ir ninguna; `lineas`: lo que se prefiere no cruzar.
+#[uniffi::export]
+pub fn colocar_etiquetas_de_puntos(
+    etiquetas: Vec<EtiquetaPorPoner>,
+    radio: f32,
+    hueco: f32,
+    obstaculos: Vec<CajaDelPlano>,
+    lineas: Vec<CajaDelPlano>,
+) -> Vec<Option<EtiquetaPuesta>> {
+    use pindesk_replanteo::etiquetas::{colocar, Candidata};
+    let cs: Vec<Candidata> = etiquetas
+        .iter()
+        .map(|e| Candidata {
+            x: e.x,
+            y: e.y,
+            ancho: e.ancho,
+            alto: e.alto,
+            prioridad: e.prioridad,
+        })
+        .collect();
+    let caja = |c: &CajaDelPlano| [c.x0, c.y0, c.x1, c.y1];
+    let obstaculos: Vec<[f32; 4]> = obstaculos.iter().map(caja).collect();
+    let lineas: Vec<[f32; 4]> = lineas.iter().map(caja).collect();
+    colocar(&cs, radio, hueco, &obstaculos, &lineas)
+        .into_iter()
+        .map(|p| {
+            p.map(|p| EtiquetaPuesta {
+                x: p.izquierda,
+                y: p.arriba,
+            })
+        })
+        .collect()
 }
 
 /// Una entrada de la leyenda: un codigo (`BC`, `VE`…, vacio «Sin codigo»),
@@ -85,6 +203,8 @@ pub struct EntradaDeLeyenda {
     pub cuantos: u32,
     pub color: u32,
     pub se_ve: bool,
+    pub simbolo: SimboloDePunto,
+    pub letra: Option<String>,
 }
 
 /// La paleta de la leyenda (`replanteo/pintar.rs` de Windows), de dia.
@@ -151,6 +271,7 @@ impl ReplanteoMac {
 
     fn punto(e: &Estado, p: &Punto) -> PuntoDeReplanteo {
         let t = if p.tomado { e.tomado(&p.nombre) } else { None };
+        let estilo = e.leyenda.estilo(p);
         PuntoDeReplanteo {
             nombre: p.nombre.clone(),
             norte: p.norte,
@@ -166,7 +287,11 @@ impl ReplanteoMac {
             codigo: t.map(|t| t.codigo.clone()).unwrap_or_default(),
             de: t.and_then(|t| t.de.clone()),
             se_ve: e.se_ve(p),
-            color: PALETA[e.leyenda.color(p) % PALETA.len()],
+            color: estilo
+                .color
+                .unwrap_or(PALETA[e.leyenda.color(p) % PALETA.len()]),
+            simbolo: estilo.simbolo.into(),
+            letra: estilo.letra().map(String::from),
         }
     }
 }
@@ -356,7 +481,9 @@ impl ReplanteoMac {
                 .map(|x| EntradaDeLeyenda {
                     clave: x.clave.clone(),
                     cuantos: x.cuantos as u32,
-                    color: PALETA[x.color % PALETA.len()],
+                    color: x.estilo.color.unwrap_or(PALETA[x.color % PALETA.len()]),
+                    simbolo: x.estilo.simbolo.into(),
+                    letra: x.estilo.letra().map(String::from),
                     se_ve: !filtro
                         || e.puntos().iter().any(|p| {
                             pindesk_replanteo::filtro::categoria(p) == x.clave && e.se_ve(p)
@@ -1210,6 +1337,44 @@ mod pruebas {
         std::fs::write(&tabla, "Fecha,Importe\n2026-01-02,120\n").unwrap();
         assert!(!es_fichero_de_puntos(tabla.display().to_string(), None));
         let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn cada_codigo_lleva_su_simbolo_y_las_etiquetas_no_se_pisan() {
+        let (r, n) = nucleo("simbolos");
+        let f = r.join("vereda.csv");
+        std::fs::write(
+            &f,
+            "1,1000,2000,100,EST\n2,1010,2000,100,AR\n3,1020,2000,100,CAG\n4,1030,2000,100,TN\n5,1040,2000,100,XYZ\n",
+        )
+        .unwrap();
+        let rp = n
+            .abrir_replanteo(f.display().to_string(), "vereda.csv".into())
+            .unwrap();
+        let ps = rp.puntos();
+        let de = |n: &str| ps.iter().find(|p| p.nombre == n).unwrap();
+        assert_eq!(de("1").simbolo, SimboloDePunto::Triangulo);
+        assert_eq!(de("2").simbolo, SimboloDePunto::Arbol);
+        assert_eq!(de("2").color, 0x2E7D32);
+        assert_eq!(de("3").simbolo, SimboloDePunto::Caja);
+        assert_eq!(de("3").letra.as_deref(), Some("A"));
+        assert_eq!(de("4").simbolo, SimboloDePunto::Punto);
+        assert_eq!(de("5").simbolo, SimboloDePunto::Desconocido);
+        assert!(rp
+            .leyenda()
+            .iter()
+            .any(|e| e.clave == "AR" && e.simbolo == SimboloDePunto::Arbol));
+        // Diez puntos en el mismo sitio: solo caben cuatro etiquetas.
+        let una = EtiquetaPorPoner {
+            x: 50.0,
+            y: 50.0,
+            ancho: 20.0,
+            alto: 10.0,
+            prioridad: 0,
+        };
+        let puestas = colocar_etiquetas_de_puntos(vec![una; 10], 0.0, 4.0, vec![], vec![]);
+        assert_eq!(puestas.len(), 10);
+        assert!((1..=4).contains(&puestas.iter().flatten().count()));
     }
 
     #[test]

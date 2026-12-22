@@ -11,8 +11,8 @@ enum VistaDePuntos: Hashable {
     case plano, tres, perfil
 }
 
-private func colorDe(_ p: PuntoDeReplanteo) -> Color {
-    p.tomado ? .blue : (p.hecho ? .green : .orange)
+private func colorDe(_ p: PuntoDeReplanteo, _ esquema: ColorScheme) -> Color {
+    p.tomado ? .blue : p.hecho ? .green : PintorDePuntos.color(p.color, oscuro: esquema == .dark)
 }
 
 private func metros(_ v: Double) -> String { String(format: "%.3f", v) }
@@ -46,10 +46,16 @@ struct Vista3DDePuntos: View {
                         palo.addLine(to: c)
                         ctx.stroke(palo, with: .color(texto.opacity(0.25)), lineWidth: 0.8)
                     }
-                    let color = p.colorPorCota.map { Color(hex: $0) } ?? porNombre[p.nombre].map(colorDe) ?? .gray
-                    let r = max(2, min(8, 4 * CGFloat(p.escala)))
+                    let suyo = porNombre[p.nombre]
+                    let color = p.colorPorCota.map { Color(hex: $0) } ?? suyo.map { colorDe($0, esquema) } ?? .gray
+                    let r = 5 * max(0.6, min(1.1, CGFloat(p.escala)))
                     let caja = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
-                    ctx.fill(Path(ellipseIn: caja), with: .color(color))
+                    if let suyo {
+                        PintorDePuntos.pintar(ctx, suyo, en: c, escala: r / 5, color: color,
+                                              halo: Color(uiColor: .systemBackground))
+                    } else {
+                        ctx.fill(Path(ellipseIn: caja.insetBy(dx: r * 0.6, dy: r * 0.6)), with: .color(color))
+                    }
                     if p.nombre == m.elegido {
                         ctx.stroke(Path(ellipseIn: caja.insetBy(dx: -4, dy: -4)), with: .color(.accentColor), lineWidth: 2)
                     }
@@ -179,8 +185,10 @@ struct PerfilDeSeccion: View {
                     let porNombre = Dictionary(puntos.map { ($0.nombre, $0) }, uniquingKeysWith: { x, _ in x })
                     for p in ps {
                         let c = a(p.distancia, p.cota)
-                        let color = porNombre[p.nombre].map(colorDe) ?? .gray
-                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3.5, y: c.y - 3.5, width: 7, height: 7)), with: .color(color))
+                        if let suyo = porNombre[p.nombre] {
+                            PintorDePuntos.pintar(ctx, suyo, en: c, escala: 0.85, color: colorDe(suyo, esquema),
+                                                  halo: Color(uiColor: .systemBackground))
+                        }
                         if ps.count <= 120 {
                             ctx.draw(Text("\(p.nombre) · \(metros(p.cota))").font(.system(size: 9))
                                         .foregroundColor(texto.opacity(0.7)),

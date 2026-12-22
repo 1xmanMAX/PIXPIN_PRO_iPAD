@@ -618,6 +618,13 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     }
 
     private func irA(_ lectura: LecturaDocumento) {
+        // `-PixPinModo leyendo` al arrancar: la foto de la hoja a pantalla
+        // completa, a media lectura.
+        if UserDefaults.standard.string(forKey: "PixPinModo") == "leyendo" {
+            modelo.aLaVista = false
+            if let d = vistaPDF.hojas { d.contentOffset.y += 200 }
+            return
+        }
         guard let doc = vistaPDF.document else { return }
         vistaPDF.layoutIfNeeded()
         if lectura.zoom.isFinite, abs(lectura.zoom - 1) > 0.01 {
@@ -870,7 +877,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         pegatinas.montar(en: vistaPDF)
         vistaPDF.autoScales = auto
         if !auto { vistaPDF.scaleFactor = escala }
-        if let destino { vistaPDF.go(to: destino) }
+        if let destino { vistaPDF.volver(a: destino) }
         ponerMargenes()
         actualizarGestos()
     }
@@ -1263,7 +1270,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// Por donde se va: la hoja de arriba de lo que se ve y en que fraccion
     /// de ella (`2.25`, un cuarto de la tercera).
     private func sitioDeLaVista() -> Double {
-        let arriba = CGPoint(x: vistaPDF.bounds.midX, y: vistaPDF.bounds.minY + 60)
+        let arriba = CGPoint(x: vistaPDF.bounds.midX, y: vistaPDF.bounds.minY + max(60, vistaPDF.tapado))
         guard let p = vistaPDF.page(for: arriba, nearest: true) else { return Double(modelo.pagina) }
         let g = geometria(p)
         let f = (arriba.y - g.rect.minY) / max(g.rect.height, 1)
@@ -1380,8 +1387,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private func ponerMargenes() {
         guard let p = vistaPDF.document?.page(at: 0) else { return }
         let ancho = p.bounds(for: vistaPDF.displayBox).width * 0.75
-        let izq: CGFloat = modelo.espacios & 1 != 0 ? ancho : 4
-        let der: CGFloat = modelo.espacios & 2 != 0 ? ancho : 4
+        // En el iPhone la hoja llega a los lados.
+        let borde: CGFloat = DedoSinLapiz.esTelefono ? 0 : 4
+        let izq: CGFloat = modelo.espacios & 1 != 0 ? ancho : borde
+        let der: CGFloat = modelo.espacios & 2 != 0 ? ancho : borde
         vistaPDF.pageBreakMargins = UIEdgeInsets(top: 4, left: izq, bottom: 4, right: der)
         vistaPDF.layoutDocumentView()
         for h in hojas.values {
@@ -1751,9 +1760,15 @@ extension ControladorLectorIPad: UIGestureRecognizerDelegate {
 /// El `PDFView` del controlador.
 struct VistaPDFIPad: UIViewRepresentable {
     let controlador: ControladorLectorIPad
+    /// Lo que ocupa la pastilla sobre las hojas; `nil`, no las tapa.
+    var pastilla: CGFloat?
 
-    func makeUIView(context: Context) -> PDFView { controlador.vistaPDF }
-    func updateUIView(_ v: PDFView, context: Context) {}
+    func makeUIView(context: Context) -> PDFView {
+        controlador.vistaPDF.pastilla = pastilla
+        return controlador.vistaPDF
+    }
+
+    func updateUIView(_ v: PDFView, context: Context) { controlador.vistaPDF.pastilla = pastilla }
 }
 
 /// La tira de miniaturas (abajo).
@@ -1824,13 +1839,15 @@ private struct CuerpoLectorIPad: View {
             // De noche, el mismo gris que alrededor de las hojas (`ponerFondo`).
             Color(uiColor: noche.activo ? UIColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 1) : .systemBackground)
                 .ignoresSafeArea()
-            VistaPDFIPad(controlador: c)
-                .ignoresSafeArea(edges: .bottom)
+            // En el iPhone, de borde a borde: la pastilla y el reloj van encima.
+            VistaPDFIPad(controlador: c, pastilla: compacto ? (modelo.completa ? 0 : arriba) : nil)
+                .ignoresSafeArea(edges: compacto ? .vertical : .bottom)
                 // Solo el texto, como un libro: encima de las hojas.
                 .overlay {
                     if modelo.soloTexto {
                         VistaSoloTextoIPad(vista: c.vistaSoloTexto)
                             .ignoresSafeArea(edges: .bottom)
+                            .padding(.top, compacto && !modelo.completa ? arriba : 0)
                             .onAppear { c.vistaSoloTexto.pintar(oscuro: noche.activo) }
                             .onChange(of: noche.activo) { _, o in c.vistaSoloTexto.pintar(oscuro: o) }
                     }
@@ -1847,7 +1864,11 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-                .padding(.top, modelo.completa ? 0 : arriba)
+                .padding(.top, compacto || modelo.completa ? 0 : arriba)
+            // Con la pastilla puesta, la hora se lee sobre su banda.
+            if compacto, aLaVista, !modelo.completa {
+                Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
+            }
             if modelo.completa {
                 HStack {
                     Spacer()
@@ -1934,7 +1955,7 @@ private struct CuerpoLectorIPad: View {
             .padding(.leading, 14)
             .padding(.bottom, modelo.miniaturas && !modelo.completa ? 100 : 14)
         }
-        .statusBarHidden(modelo.completa)
+        .statusBarHidden(modelo.completa || !aLaVista)
         .fullScreenCover(isPresented: $presentando) {
             PresentarDiapositivasIPad(url: c.url, desde: modelo.pagina) { i in
                 presentando = false

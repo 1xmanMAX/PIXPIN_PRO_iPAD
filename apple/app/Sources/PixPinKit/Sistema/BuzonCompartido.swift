@@ -22,6 +22,9 @@
 // (`xcode/project.yml`), que no llevan PixPinKit ni el nucleo.
 
 import Foundation
+#if canImport(Security)
+import Security
+#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -193,6 +196,34 @@ public enum BuzonCompartido {
         guard let datos = try? Data(contentsOf: raiz.appendingPathComponent(ficheroWidgets)) else { return nil }
         return try? JSONDecoder().decode(DatosDeWidgets.self, from: datos)
     }
+
+    #if canImport(Security)
+    /// **Sin App Group** (instalada con un Apple ID propio, segun con que
+    /// programa se firme): lo del widget va por el llavero, que la app y sus
+    /// extensiones comparten si las firma el mismo equipo.
+    private static var enElLlavero: [CFString: Any] { [
+        kSecClass: kSecClassGenericPassword,
+        kSecAttrService: "io.github.1xmanmax.pixpin.widgets",
+        kSecAttrAccount: "widgets",
+    ] }
+
+    public static func widgetsAlLlavero(_ w: DatosDeWidgets) -> Bool {
+        guard let datos = try? JSONEncoder().encode(w) else { return false }
+        let nuevo: [CFString: Any] = [kSecValueData: datos,
+                                      kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let estado = SecItemUpdate(enElLlavero as CFDictionary, nuevo as CFDictionary)
+        guard estado == errSecItemNotFound else { return estado == errSecSuccess }
+        return SecItemAdd(enElLlavero.merging(nuevo) { $1 } as CFDictionary, nil) == errSecSuccess
+    }
+
+    public static func widgetsDelLlavero() -> DatosDeWidgets? {
+        var salida: CFTypeRef?
+        let busca = enElLlavero.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 }
+        guard SecItemCopyMatching(busca as CFDictionary, &salida) == errSecSuccess, let datos = salida as? Data
+        else { return nil }
+        return try? JSONDecoder().decode(DatosDeWidgets.self, from: datos)
+    }
+    #endif
 
     // MARK: Las entregas
 
@@ -486,14 +517,59 @@ public struct DatosDeWidgets: Codable, Hashable, Sendable {
         }
     }
 
+    /// Algo que avisa a una hora: una tarea, un mensaje, una llamada o una
+    /// clase del horario.
+    public struct Aviso: Codable, Hashable, Sendable {
+        public enum Clase: String, Codable, Sendable { case tarea, mensaje, llamada, clase }
+        public var titulo: String
+        /// El proyecto (o el tramo y el aula de una clase).
+        public var donde: String
+        /// En ms UTC desde 1970.
+        public var cuando: Int64
+        public var clase: Clase
+        public init(titulo: String, donde: String, cuando: Int64, clase: Clase) {
+            self.titulo = titulo
+            self.donde = donde
+            self.cuando = cuando
+            self.clase = clase
+        }
+
+        public var fecha: Date { Date(timeIntervalSince1970: Double(cuando) / 1000) }
+    }
+
+    /// Lo que dice el widget, en el idioma de la app (el no lo sabe).
+    public struct Textos: Codable, Hashable, Sendable {
+        public var titulo: String
+        public var nada: String
+        public var vencidas: String
+        public init(titulo: String, nada: String, vencidas: String) {
+            self.titulo = titulo
+            self.nada = nada
+            self.vencidas = vencidas
+        }
+    }
+
     public var escrita: Int64
     public var capturas: [Captura]
+    /// Las de hoy sin hora (las que la llevan van en `avisos`).
     public var tareasDeHoy: [Tarea]
+    /// Lo vencido y lo que viene, por su hora.
+    public var avisos: [Aviso]
+    public var textos: Textos
 
-    public init(escrita: Int64, capturas: [Captura], tareasDeHoy: [Tarea]) {
+    public init(escrita: Int64, capturas: [Captura], tareasDeHoy: [Tarea], avisos: [Aviso], textos: Textos) {
         self.escrita = escrita
         self.capturas = capturas
         self.tareasDeHoy = tareasDeHoy
+        self.avisos = avisos
+        self.textos = textos
+    }
+
+    /// Si dice lo mismo que `otros` (sin mirar cuando se escribio).
+    public func dicenLoMismo(que otros: DatosDeWidgets) -> Bool {
+        var a = self
+        a.escrita = otros.escrita
+        return a == otros
     }
 
     /// La carpeta de las miniaturas dentro del buzon.
