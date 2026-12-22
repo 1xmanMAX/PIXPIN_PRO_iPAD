@@ -9432,6 +9432,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func exportar(id: String, formato: String, entera: Bool, decimal: String)  -> ExportadoMac?
     
     /**
+     * Las fechas de la tarea `fila` (sin fecha: hoy y hito).
+     */
+    func fechasDeTarea(id: String, fila: String)  -> FechasDeTareaMac?
+    
+    /**
      * **La Galeria** de la vista puesta (con la busqueda de `tabla`).
      */
     func galeria(id: String, locale: String)  -> GaleriaMac?
@@ -9483,6 +9488,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * conserva la hora y lo que dura (`calendario::mover_a`).
      */
     func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32)  -> Bool
+    
+    /**
+     * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
+     * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
+     * solo paso de deshacer con el valor nuevo y el orden a mano.
+     */
+    func moverTarjeta(id: String, fila: String, columna: String, carril: String, indice: UInt32)  -> Bool
     
     /**
      * **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
@@ -9550,6 +9562,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String?)  -> Bool
     
     /**
+     * **«Aplicar»** los detalles de la tarea: un solo paso de deshacer
+     * (`valores_con_fechas` → `poner_valores`; el fin nunca antes del inicio).
+     */
+    func ponerFechasDeTarea(id: String, fila: String, inicio: Int64, fin: Int64?)  -> Bool
+    
+    /**
      * **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
      * sin filtro. Una condicion con una propiedad u operador que no esta
      * se salta; el valor se lee segun lo que pide el operador.
@@ -9594,6 +9612,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * de su vista (`EstadoDeBase`, como la pantalla de Windows).
      */
     func tabla(id: String, busqueda: String)  -> TablaMac?
+    
+    /**
+     * **El Tablero** (Windows 169182ed, `mesa/tablero.rs`): las columnas
+     * del grupo (con «Sin valor» siempre como destino; sin las ocultas) y
+     * sus carriles, con las tarjetas en su orden.
+     */
+    func tablero(id: String, locale: String)  -> ListaMac?
     
     /**
      * **«Vista nueva»** de tipo `tipo` (`tabla`, `tablero`…) con `nombre`,
@@ -9865,6 +9890,20 @@ open func exportar(id: String, formato: String, entera: Bool, decimal: String) -
 }
     
     /**
+     * Las fechas de la tarea `fila` (sin fecha: hoy y hito).
+     */
+open func fechasDeTarea(id: String, fila: String) -> FechasDeTareaMac?  {
+    return try!  FfiConverterOptionTypeFechasDeTareaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_fechas_de_tarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **La Galeria** de la vista puesta (con la busqueda de `tabla`).
      */
 open func galeria(id: String, locale: String) -> GaleriaMac?  {
@@ -9991,6 +10030,25 @@ open func moverAlDia(id: String, fila: String, ordinal: Int64, desfaseMin: Int32
         FfiConverterString.lower(fila),
         FfiConverterInt64.lower(ordinal),
         FfiConverterInt32.lower(desfaseMin),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
+     * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
+     * solo paso de deshacer con el valor nuevo y el orden a mano.
+     */
+open func moverTarjeta(id: String, fila: String, columna: String, carril: String, indice: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_mover_tarjeta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(columna),
+        FfiConverterString.lower(carril),
+        FfiConverterUInt32.lower(indice),uniffiCallStatus
     )
 })
 }
@@ -10174,6 +10232,23 @@ open func ponerDatosGrafico(id: String, eje: String, funcion: String, de: String
 }
     
     /**
+     * **«Aplicar»** los detalles de la tarea: un solo paso de deshacer
+     * (`valores_con_fechas` → `poner_valores`; el fin nunca antes del inicio).
+     */
+open func ponerFechasDeTarea(id: String, fila: String, inicio: Int64, fin: Int64?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_fechas_de_tarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterInt64.lower(inicio),
+        FfiConverterOptionInt64.lower(fin),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Ver» › Filtro**: todas (Y) o alguna (O) de `condiciones`; ninguna,
      * sin filtro. Una condicion con una propiedad u operador que no esta
      * se salta; el valor se lee segun lo que pide el operador.
@@ -10293,6 +10368,22 @@ open func tabla(id: String, busqueda: String) -> TablaMac?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(busqueda),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El Tablero** (Windows 169182ed, `mesa/tablero.rs`): las columnas
+     * del grupo (con «Sin valor» siempre como destino; sin las ocultas) y
+     * sus carriles, con las tarjetas en su orden.
+     */
+open func tablero(id: String, locale: String) -> ListaMac?  {
+    return try!  FfiConverterOptionTypeListaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_tablero(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -41633,6 +41724,64 @@ public func FfiConverterTypeFavoritoDePieza_lift(_ buf: RustBuffer) throws -> Fa
 #endif
 public func FfiConverterTypeFavoritoDePieza_lower(_ value: FavoritoDePieza) -> RustBuffer {
     return FfiConverterTypeFavoritoDePieza.lower(value)
+}
+
+
+/**
+ * **Los detalles de una tarea del cronograma** (Windows 038643c0,
+ * `mesa/tarea.rs`): el inicio y el fin (nada: hito) en ordinales de dia.
+ */
+public struct FechasDeTareaMac: Equatable, Hashable {
+    public var inicio: Int64
+    public var fin: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(inicio: Int64, fin: Int64?) {
+        self.inicio = inicio
+        self.fin = fin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FechasDeTareaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFechasDeTareaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FechasDeTareaMac {
+        return
+            try FechasDeTareaMac(
+                inicio: FfiConverterInt64.read(from: &buf), 
+                fin: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FechasDeTareaMac, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.inicio, into: &buf)
+        FfiConverterOptionInt64.write(value.fin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFechasDeTareaMac_lift(_ buf: RustBuffer) throws -> FechasDeTareaMac {
+    return try FfiConverterTypeFechasDeTareaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFechasDeTareaMac_lower(_ value: FechasDeTareaMac) -> RustBuffer {
+    return FfiConverterTypeFechasDeTareaMac.lower(value)
 }
 
 
@@ -77852,6 +78001,30 @@ fileprivate struct FfiConverterOptionTypeExtrasCroquis: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFechasDeTareaMac: FfiConverterRustBuffer {
+    typealias SwiftType = FechasDeTareaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFechasDeTareaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFechasDeTareaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFichaDeClase: FfiConverterRustBuffer {
     typealias SwiftType = FichaDeClase?
 
@@ -95524,6 +95697,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_exportar() != 49191) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_fechas_de_tarea() != 35693) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_galeria() != 41663) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -95546,6 +95722,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_al_dia() != 61115) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_tarjeta() != 12728) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_nueva_fila() != 6877) {
@@ -95581,6 +95760,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_datos_grafico() != 7674) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_fechas_de_tarea() != 18723) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_filtro() != 37970) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -95603,6 +95785,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tabla() != 62273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_tablero() != 12622) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_nueva() != 51083) {

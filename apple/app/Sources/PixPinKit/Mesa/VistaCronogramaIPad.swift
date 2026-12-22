@@ -4,7 +4,8 @@
 // rombo si es un hito; en rojo si empieza antes de que acabe aquello de lo
 // que depende) y las flechas de las dependencias. La escala se elige en la
 // esquina de la cabecera; el «Fin» y el «Depende de», en el menu «Ver»
-// (`OpcionesDeCronograma`). Todo lo calcula `MesaMac.cronograma`.
+// (`OpcionesDeCronograma`). Tocar el nombre corrige el titulo; tocar la
+// barra, sus fechas (`HojaDeFechas`, Windows 038643c0, Mac 7463b7c0). Todo lo calcula `MesaMac.cronograma`.
 
 import PixPinCore
 import SwiftUI
@@ -15,6 +16,8 @@ struct VistaCronogramaIPad: View {
     @ObservedObject var m: ModeloMesa
     let corregir: (_ fila: String) -> Void
     @Environment(\.horizontalSizeClass) private var clase
+    /// La tarea cuyas fechas se estan cambiando.
+    @State private var elegida: TareaElegida?
 
     private let alto: CGFloat = 38
     private let altoCabecera: CGFloat = 40
@@ -42,6 +45,12 @@ struct VistaCronogramaIPad: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .sheet(item: $elegida) { x in HojaDeFechas(tarea: x, m: m) }
+    }
+
+    private func fechar(_ r: RenglonMac) {
+        guard !t.soloLectura, let f = m.fechasDeTarea(r.fila) else { return }
+        elegida = TareaElegida(id: r.fila, titulo: r.texto, inicio: .delOrdinal(f.inicio), fin: f.fin.map { .delOrdinal($0) })
     }
 
     /// La escala, en la esquina que queda sobre los nombres.
@@ -168,14 +177,16 @@ struct VistaCronogramaIPad: View {
             Rectangle().fill(tinta)
                 .frame(width: 12, height: 12)
                 .rotationEffect(.degrees(45))
-                .onTapGesture { tocar(r) }
+                .contentShape(Rectangle())
+                .onTapGesture { fechar(r) }
                 .offset(x: x(ini) - 6, y: y + alto / 2 - 6)
                 .accessibilityHidden(true)
         } else {
             RoundedRectangle(cornerRadius: 5).fill(tinta.opacity(0.4))
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(tinta, lineWidth: 1) }
                 .frame(width: max(x(r.fin ?? ini + 1) - x(ini), 5), height: alto - 16)
-                .onTapGesture { tocar(r) }
+                .contentShape(Rectangle())
+                .onTapGesture { fechar(r) }
                 .offset(x: x(ini), y: y + 8)
                 .accessibilityHidden(true)
         }
@@ -228,7 +239,108 @@ struct OpcionesDeCronograma: View {
     }
 }
 
+private struct TareaElegida: Identifiable {
+    let id: String
+    let titulo: String
+    let inicio: Date
+    let fin: Date?
+}
+
+private extension Date {
+    private static var civil: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .gmt
+        return c
+    }
+
+    /// El ordinal es el dia civil: a mediodia de aqui, para que el selector
+    /// ensene ese mismo dia.
+    static func delOrdinal(_ o: Int64) -> Date {
+        let d = Date(timeIntervalSince1970: TimeInterval(o) * 86_400)
+        var k = civil.dateComponents([.year, .month, .day], from: d)
+        k.hour = 12
+        return Calendar(identifier: .gregorian).date(from: k) ?? d
+    }
+
+    var ordinal: Int64 {
+        let k = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: self)
+        return Int64(((Self.civil.date(from: k) ?? self).timeIntervalSince1970 / 86_400).rounded(.down))
+    }
+}
+
+/// **Las fechas de una tarea**: el inicio y el fin, o «Hito (sin fin)». Se
+/// escriben en un solo paso de deshacer.
+private struct HojaDeFechas: View {
+    let tarea: TareaElegida
+    let m: ModeloMesa
+    @State private var inicio: Date
+    @State private var fin: Date?
+    /// Un fin en una fecha que no lo admite, sin la propiedad «Fin» puesta.
+    @State private var fallo = false
+    @Environment(\.dismiss) private var cerrar
+
+    init(tarea: TareaElegida, m: ModeloMesa) {
+        self.tarea = tarea
+        self.m = m
+        _inicio = State(initialValue: tarea.inicio)
+        _fin = State(initialValue: tarea.fin)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker(Lengua.t("col-crono-inicio"), selection: Binding(get: { inicio }, set: {
+                        inicio = $0
+                        if let f = fin, f < $0 { fin = $0 }
+                    }), displayedComponents: .date)
+                    if let f = fin {
+                        DatePicker(Lengua.t("col-crono-fin"), selection: Binding(get: { f }, set: { fin = $0 }),
+                                   in: inicio..., displayedComponents: .date)
+                    }
+                    Toggle(Lengua.t("col-crono-sin-fin"), isOn: Binding(
+                        get: { fin == nil },
+                        set: { fin = $0 ? nil : Calendar.current.date(byAdding: .day, value: 7, to: inicio) }))
+                } footer: {
+                    if fallo {
+                        Text("Esta fecha no admite un final. Elige antes la propiedad «Fin» en el menú de la vista.")
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle(tarea.titulo.isEmpty ? Lengua.t("col-fmt-sin-titulo") : tarea.titulo)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("col-win-cancelar")) { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Lengua.t("col-aplicar")) {
+                        if m.ponerFechasDeTarea(tarea.id, inicio: inicio.ordinal, fin: fin?.ordinal) {
+                            cerrar()
+                        } else {
+                            fallo = true
+                        }
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
 extension ModeloMesa {
+    func fechasDeTarea(_ fila: String) -> FechasDeTareaMac? {
+        elegida.flatMap { mesa.fechasDeTarea(id: $0, fila: fila) }
+    }
+
+    func ponerFechasDeTarea(_ fila: String, inicio: Int64, fin: Int64?) -> Bool {
+        var hecho = false
+        cambiar {
+            hecho = mesa.ponerFechasDeTarea(id: $0, fila: fila, inicio: inicio, fin: fin)
+            return hecho
+        }
+        return hecho
+    }
+
     /// El Cronograma de la coleccion abierta (con lo buscado).
     var cronograma: CronogramaMac? {
         elegida.flatMap { mesa.cronograma(id: $0, locale: Lengua.catalogo.etiqueta(), desfaseMin: Self.desfase) }

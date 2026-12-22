@@ -715,6 +715,38 @@ impl MesaMac {
     /// **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
     /// `locale` da el nombre del grupo «Sin valor».
     pub fn lista(&self, id: String, locale: String) -> Option<ListaMac> {
+        self.agrupada(id, locale, false)
+    }
+
+    /// **El Tablero** (Windows 169182ed, `mesa/tablero.rs`): las columnas
+    /// del grupo (con «Sin valor» siempre como destino; sin las ocultas) y
+    /// sus carriles, con las tarjetas en su orden.
+    pub fn tablero(&self, id: String, locale: String) -> Option<ListaMac> {
+        self.agrupada(id, locale, true)
+    }
+
+    /// **Llevar una tarjeta** a la columna y el carril dados, en el hueco
+    /// `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
+    /// solo paso de deshacer con el valor nuevo y el orden a mano.
+    pub fn mover_tarjeta(&self, id: String, fila: String, columna: String, carril: String, indice: u32) -> bool {
+        use pindesk_bases::interfaz::grupos::{Agrupado, Lugar, planear};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(vista)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        let m = Agrupado::de(&base, &vista, e.resultado(), "", true, &|_| None, None);
+        let f = IdFila::new(fila);
+        let Some(de) = m.lugar_de(&f, None) else { return false };
+        let a = Lugar::new(&columna, &carril, indice as usize);
+        let Some(x) = e.filas().fila(&f).cloned() else { return false };
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let Some(p) = planear(&m, &vista, &x, &de, &a, &mut azar) else { return false };
+        let ordenes: Vec<_> = p.ordenes.into_iter().map(|(f, o)| (f, Some(o))).collect();
+        e.mover_fila(&f, &p.valores, &ordenes)
+    }
+}
+
+impl MesaMac {
+    fn agrupada(&self, id: String, locale: String, tablero: bool) -> Option<ListaMac> {
         use pindesk_bases::interfaz::grupos::Agrupado;
         use pindesk_bases::interfaz::tabla::partir_codigo;
         use pindesk_bases::modelo::OpcionesVista;
@@ -724,7 +756,7 @@ impl MesaMac {
         let vista = e.vista()?.clone();
         let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
         let vacia = pindesk_store::Catalogo::nuevo(idioma).t("col-tb-sin-valor");
-        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, false, &|_| None, None);
+        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, tablero, &|_| None, None);
         let max = match &vista.opciones {
             OpcionesVista::Lista { mostrar } => (*mostrar).clamp(0, 6) as usize,
             _ => 3,
@@ -770,6 +802,7 @@ impl MesaMac {
             grupos: m
                 .columnas
                 .iter()
+                .filter(|c| !(tablero && c.oculta))
                 .map(|c| GrupoListaMac {
                     clave: c.clave.clone(),
                     etiqueta: c.etiqueta.clone(),
@@ -791,6 +824,10 @@ impl MesaMac {
         })
     }
 
+}
+
+#[uniffi::export]
+impl MesaMac {
     /// **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
     /// vista de calendario puesta. `desfase_min`: la hora del Mac menos la
     /// UTC; `locale` da el primer dia de la semana (lunes o domingo).
@@ -1197,6 +1234,44 @@ impl MesaMac {
         })
     }
 
+    /// Las fechas de la tarea `fila` (sin fecha: hoy y hito).
+    pub fn fechas_de_tarea(&self, id: String, fila: String) -> Option<FechasDeTareaMac> {
+        use pindesk_bases::interfaz::cronograma as cr;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let v = e.vista()?.clone();
+        let f = e.filas().fila(&IdFila::new(fila))?;
+        let fechas = cr::fechas_de(f, &v.opciones);
+        let inicio = fechas.as_ref().map_or_else(hoy, |(a, _)| a.fecha);
+        let fin = fechas.and_then(|(_, b)| b).map(|b| b.fecha).filter(|b| *b != inicio);
+        Some(FechasDeTareaMac { inicio: inicio.ordinal(), fin: fin.map(|x| x.ordinal()) })
+    }
+
+    /// **«Aplicar»** los detalles de la tarea: un solo paso de deshacer
+    /// (`valores_con_fechas` → `poner_valores`; el fin nunca antes del inicio).
+    pub fn poner_fechas_de_tarea(&self, id: String, fila: String, inicio: i64, fin: Option<i64>) -> bool {
+        use pindesk_bases::interfaz::cronograma as cr;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(v) = e.vista().cloned() else { return false };
+        let fila = IdFila::new(fila);
+        let Some(f) = e.filas().fila(&fila) else { return false };
+        let cambios: Vec<_> = cr::valores_con_fechas(f, &v.opciones, Dia::de_ordinal(inicio), fin.map(Dia::de_ordinal))
+            .into_iter()
+            .map(|(p, x)| (fila.clone(), p, x))
+            .collect();
+        if cambios.is_empty() {
+            return true;
+        }
+        // Un rango en una fecha que no lo admite (sin «Fin» aparte) falla:
+        // `RangoNoPermitido`, como en Windows.
+        let hecho = e.poner_valores(&cambios);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
     /// El Cronograma: la escala («dia», «semana», «mes», «trimestre»), el
     /// «Fin» y el «Depende de» (Windows a441f701). `quitar_*` los deja sin.
     pub fn poner_cronograma(
@@ -1268,6 +1343,10 @@ impl MesaMac {
         })
     }
 
+}
+
+#[uniffi::export]
+impl MesaMac {
     /// **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
     pub fn plegar_grupo(&self, id: String, nivel: u8, clave: String) -> bool {
         self.con_vista(&id, |v| {
@@ -1682,6 +1761,14 @@ pub struct RenglonMac {
     pub incumplida: bool,
     /// La familia de color (de la propiedad de color del cronograma).
     pub color: Option<String>,
+}
+
+/// **Los detalles de una tarea del cronograma** (Windows 038643c0,
+/// `mesa/tarea.rs`): el inicio y el fin (nada: hito) en ordinales de dia.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FechasDeTareaMac {
+    pub inicio: i64,
+    pub fin: Option<i64>,
 }
 
 /// **El Cronograma** (Windows 213187e4, a441f701; `mesa/cronograma.rs`).
@@ -2254,6 +2341,22 @@ mod pruebas {
             let c = m.cronograma(id.clone(), "es-ES".into(), 0).unwrap();
             assert!(c.hasta >= c.desde && !c.marcas.is_empty(), "{c:?}");
             assert!(c.renglones.iter().any(|r| !r.carril), "{c:?}");
+            // Detalles de la tarea (Windows 038643c0): inicio y fin, un paso.
+            let t = c.renglones.iter().find(|r| !r.carril).unwrap().fila.clone();
+            let con_fin = c.fechas.first().map(|f| f.id.clone());
+            if let Some(f) = &con_fin {
+                assert!(m.poner_cronograma(id.clone(), None, Some(f.clone()), false, None, false));
+            }
+            let f0 = m.fechas_de_tarea(id.clone(), t.clone()).unwrap();
+            let fin = con_fin.as_ref().map(|_| f0.inicio + 5);
+            assert!(m.poner_fechas_de_tarea(id.clone(), t.clone(), f0.inicio + 2, fin));
+            let f1 = m.fechas_de_tarea(id.clone(), t.clone()).unwrap();
+            assert_eq!((f1.inicio, f1.fin), (f0.inicio + 2, fin));
+            assert!(m.deshacer(id.clone()));
+            assert_eq!(m.fechas_de_tarea(id.clone(), t.clone()).unwrap(), f0);
+            assert!(m.poner_fechas_de_tarea(id.clone(), t.clone(), f0.inicio, None));
+            assert_eq!(m.fechas_de_tarea(id.clone(), t.clone()).unwrap().fin, None, "hito");
+            assert!(m.poner_cronograma(id.clone(), None, None, true, None, false));
             assert!(m.poner_cronograma(id.clone(), Some("semana".into()), None, false, None, false));
             assert_eq!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().escala, "semana");
             assert!(m.poner_cronograma(id.clone(), Some("dia".into()), None, false, None, false));
@@ -2268,6 +2371,28 @@ mod pruebas {
             assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         } else {
             panic!("sin «cronograma»: {:?}", antes.tipos_nuevos);
+        }
+        // Tablero (Windows 169182ed): llevar una tarjeta a otra columna.
+        if antes.tipos_nuevos.contains(&"tablero".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Tab".into(), "tablero".into()));
+            let sel = m.tabla(id.clone(), String::new()).unwrap().propiedades.into_iter().find(|p| p.agrupable && p.opciones.len() > 1).unwrap();
+            assert!(m.agrupar(id.clone(), Some(sel.id.clone())));
+            let tb = m.tablero(id.clone(), "es".into()).unwrap();
+            assert!(tb.grupos.iter().any(|g| g.clave == pindesk_bases::consultas::GrupoResultado::CLAVE_VACIO), "«Sin valor» siempre: {tb:?}");
+            let de = tb.grupos.iter().find(|g| g.total > 0).unwrap().clone();
+            let a = tb.grupos.iter().find(|g| g.clave != de.clave && g.clave != pindesk_bases::consultas::GrupoResultado::CLAVE_VACIO).unwrap().clone();
+            let f = de.subgrupos[0].filas[0].id.clone();
+            let carril = a.subgrupos.first().map(|l| l.clave.clone()).unwrap_or_default();
+            assert!(m.mover_tarjeta(id.clone(), f.clone(), a.clave.clone(), carril, 0));
+            let tb2 = m.tablero(id.clone(), "es".into()).unwrap();
+            let en = |g: &str| tb2.grupos.iter().find(|x| x.clave == g).unwrap().subgrupos.iter().flat_map(|l| &l.filas).any(|x| x.id == f);
+            assert!(en(&a.clave) && !en(&de.clave));
+            assert!(m.deshacer(id.clone()));
+            let tb3 = m.tablero(id.clone(), "es".into()).unwrap();
+            assert!(tb3.grupos.iter().find(|x| x.clave == de.clave).unwrap().subgrupos.iter().flat_map(|l| &l.filas).any(|x| x.id == f));
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «tablero»: {:?}", antes.tipos_nuevos);
         }
         // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
         assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));
