@@ -9387,11 +9387,30 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func alternarVisible(id: String, prop: String)  -> Bool
     
     /**
+     * **«Añadir a una base»** (Windows `a_una_base.rs`): una fila nueva por
+     * cada elemento, con su archivo enlazado (la referencia al mensaje con
+     * sus datos; el archivo sigue en su chat). Devuelve el aviso
+     * («3 añadidos a Obra») o nada si no se pudo.
+     */
+    func anadirABase(base: String, uids: [String], locale: String)  -> String?
+    
+    /**
      * **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
      * plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
      * se copia al chat de la coleccion y la fila cita la copia.
      */
     func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: String?)  -> Bool
+    
+    /**
+     * «Nueva base de datos» en blanco (Nombre, Archivos, Fecha de entrega
+     * y Estado), para «Añadir a una base».
+     */
+    func baseEnBlanco(nombre: String, locale: String)  -> String
+    
+    /**
+     * Las bases donde se puede escribir, para «Añadir a una base».
+     */
+    func basesParaAnadir()  -> [ColeccionMac]
     
     /**
      * **Un bloque nuevo** de `estilo` detras de `tras` (nada: al principio).
@@ -9550,6 +9569,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * pone la vista previa del nucleo (por nombre, o nuevas con su tipo).
      */
     func importar(bytes: Data, archivo: String, destino: String?, locale: String)  -> ImportadoMac
+    
+    /**
+     * **El Inbox** con su filtro: la vista (`todo`, `fotos`, `documentos`,
+     * `audios`, `enlaces`, `sin-clasificar`), el chat, la busqueda y el
+     * orden, partido en dias en la zona del Mac.
+     */
+    func inbox(vista: String, chat: String?, busqueda: String, recientesPrimero: Bool, desfaseMin: Int32, locale: String)  -> InboxMac
     
     /**
      * **La vista Lista** de la vista puesta (con la busqueda de `tabla`).
@@ -9730,6 +9756,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerValorDeFila(id: String, fila: String, prop: String, texto: String)  -> Bool
     
     /**
+     * **La portada** (Windows eb5e36ec, `mesa/portada.rs`).
+     */
+    func portada(locale: String, recientes: UInt32)  -> PortadaMac
+    
+    /**
      * **«Recuperar este valor»**: el antes como una edicion nueva (que
      * tambien se apunta y se puede deshacer).
      */
@@ -9756,6 +9787,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Resuelve (`si`) o reabre un hilo.
      */
     func resolverComentario(id: String, fila: String, hilo: String, si: Bool)  -> Bool
+    
+    /**
+     * La ruta del fichero de un elemento en este Mac (miniatura, abrir).
+     */
+    func rutaDelInbox(chat: String, mensaje: String)  -> String?
     
     /**
      * Si el mensaje del chat se **convierte en coleccion** (una lista de
@@ -9935,6 +9971,24 @@ open func alternarVisible(id: String, prop: String) -> Bool  {
 }
     
     /**
+     * **«Añadir a una base»** (Windows `a_una_base.rs`): una fila nueva por
+     * cada elemento, con su archivo enlazado (la referencia al mensaje con
+     * sus datos; el archivo sigue en su chat). Devuelve el aviso
+     * («3 añadidos a Obra») o nada si no se pudo.
+     */
+open func anadirABase(base: String, uids: [String], locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_anadir_a_base(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(base),
+        FfiConverterSequenceString.lower(uids),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
      * plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
      * se copia al chat de la coleccion y la fila cita la copia.
@@ -9948,6 +10002,33 @@ open func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: 
         FfiConverterString.lower(mensaje),
         FfiConverterString.lower(base),
         FfiConverterOptionString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «Nueva base de datos» en blanco (Nombre, Archivos, Fecha de entrega
+     * y Estado), para «Añadir a una base».
+     */
+open func baseEnBlanco(nombre: String, locale: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_base_en_blanco(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Las bases donde se puede escribir, para «Añadir a una base».
+     */
+open func basesParaAnadir() -> [ColeccionMac]  {
+    return try!  FfiConverterSequenceTypeColeccionMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_bases_para_anadir(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -10362,6 +10443,26 @@ open func importar(bytes: Data, archivo: String, destino: String?, locale: Strin
         FfiConverterData.lower(bytes),
         FfiConverterString.lower(archivo),
         FfiConverterOptionString.lower(destino),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El Inbox** con su filtro: la vista (`todo`, `fotos`, `documentos`,
+     * `audios`, `enlaces`, `sin-clasificar`), el chat, la busqueda y el
+     * orden, partido en dias en la zona del Mac.
+     */
+open func inbox(vista: String, chat: String?, busqueda: String, recientesPrimero: Bool, desfaseMin: Int32, locale: String) -> InboxMac  {
+    return try!  FfiConverterTypeInboxMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_inbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(vista),
+        FfiConverterOptionString.lower(chat),
+        FfiConverterString.lower(busqueda),
+        FfiConverterBool.lower(recientesPrimero),
+        FfiConverterInt32.lower(desfaseMin),
         FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
@@ -10870,6 +10971,20 @@ open func ponerValorDeFila(id: String, fila: String, prop: String, texto: String
 }
     
     /**
+     * **La portada** (Windows eb5e36ec, `mesa/portada.rs`).
+     */
+open func portada(locale: String, recientes: UInt32) -> PortadaMac  {
+    return try!  FfiConverterTypePortadaMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_portada(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),
+        FfiConverterUInt32.lower(recientes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Recuperar este valor»**: el antes como una edicion nueva (que
      * tambien se apunta y se puede deshacer).
      */
@@ -10952,6 +11067,20 @@ open func resolverComentario(id: String, fila: String, hilo: String, si: Bool) -
         FfiConverterString.lower(fila),
         FfiConverterString.lower(hilo),
         FfiConverterBool.lower(si),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La ruta del fichero de un elemento en este Mac (miniatura, abrir).
+     */
+open func rutaDelInbox(chat: String, mensaje: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ruta_del_inbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(mensaje),uniffiCallStatus
     )
 })
 }
@@ -14993,6 +15122,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func crearGrupo() throws  -> String
     
     /**
+     * **Lo dañado en este Mac** (Windows f93a86fb): archivos que no se
+     * envian y chats cuyo `proyecto.json` no se lee, uno por linea.
+     */
+    func danadosAlSincronizar(locale: String)  -> [String]
+    
+    /**
      * Escucha en `puerto` (0: el que de el sistema; el de siempre es
      * 47474, [`puerto_preferido`]) para que otro aparato sincronice con
      * este, se una a su grupo, le mande un archivo suelto o sea una persona
@@ -15038,6 +15173,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * casilla; lo demas lo lleva la vuelta entera de detras.
      */
     func sincronizarTareas(host: String, puerto: UInt16, fichas: [String]) throws  -> ResumenSincro
+    
+    /**
+     * Lo que tardo la ultima vuelta de sincronizar; nada si aun no se ha
+     * medido ninguna.
+     */
+    func ultimaVuelta(locale: String)  -> UltimaVueltaMac?
     
     /**
      * **Se une al grupo** de otro aparato que escucha en `host:puerto`, con
@@ -21483,6 +21624,20 @@ open func crearGrupo()throws  -> String  {
 }
     
     /**
+     * **Lo dañado en este Mac** (Windows f93a86fb): archivos que no se
+     * envian y chats cuyo `proyecto.json` no se lee, uno por linea.
+     */
+open func danadosAlSincronizar(locale: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_danados_al_sincronizar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Escucha en `puerto` (0: el que de el sistema; el de siempre es
      * 47474, [`puerto_preferido`]) para que otro aparato sincronice con
      * este, se una a su grupo, le mande un archivo suelto o sea una persona
@@ -21569,6 +21724,20 @@ open func sincronizarTareas(host: String, puerto: UInt16, fichas: [String])throw
         FfiConverterString.lower(host),
         FfiConverterUInt16.lower(puerto),
         FfiConverterSequenceString.lower(fichas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lo que tardo la ultima vuelta de sincronizar; nada si aun no se ha
+     * medido ninguna.
+     */
+open func ultimaVuelta(locale: String) -> UltimaVueltaMac?  {
+    return try!  FfiConverterOptionTypeUltimaVueltaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_ultima_vuelta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -39748,6 +39917,63 @@ public func FfiConverterTypeDiaEstado_lower(_ value: DiaEstado) -> RustBuffer {
 
 
 /**
+ * Un dia del Inbox: «Hoy · 3», «Ayer · 1», «12 dic · 5».
+ */
+public struct DiaInboxMac: Equatable, Hashable {
+    public var titulo: String
+    public var elementos: [ElementoInboxMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(titulo: String, elementos: [ElementoInboxMac]) {
+        self.titulo = titulo
+        self.elementos = elementos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DiaInboxMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiaInboxMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiaInboxMac {
+        return
+            try DiaInboxMac(
+                titulo: FfiConverterString.read(from: &buf), 
+                elementos: FfiConverterSequenceTypeElementoInboxMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiaInboxMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterSequenceTypeElementoInboxMac.write(value.elementos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiaInboxMac_lift(_ buf: RustBuffer) throws -> DiaInboxMac {
+    return try FfiConverterTypeDiaInboxMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiaInboxMac_lower(_ value: DiaInboxMac) -> RustBuffer {
+    return FfiConverterTypeDiaInboxMac.lower(value)
+}
+
+
+/**
  * Un dia de la Semana.
  */
 public struct DiaMac: Equatable, Hashable {
@@ -40745,6 +40971,131 @@ public func FfiConverterTypeElementoDelPanel_lift(_ buf: RustBuffer) throws -> E
 #endif
 public func FfiConverterTypeElementoDelPanel_lower(_ value: ElementoDelPanel) -> RustBuffer {
     return FfiConverterTypeElementoDelPanel.lower(value)
+}
+
+
+/**
+ * **Un elemento del Inbox** (Mesa v3): un archivo o un enlace de un chat.
+ */
+public struct ElementoInboxMac: Equatable, Hashable {
+    public var uid: String
+    /**
+     * El chat de donde viene y el id de su mensaje («Ver en el chat»).
+     */
+    public var chat: String
+    public var mensaje: String
+    /**
+     * El nombre del chat (o de la base, si se subio a una).
+     */
+    public var origen: String
+    public var deBase: Bool
+    public var nombre: String
+    /**
+     * `foto`, `video`, `documento`, `audio` o `enlace`.
+     */
+    public var tipo: String
+    public var cuando: Int64
+    public var bytes: Int64
+    public var enlace: String?
+    public var `extension`: String
+    public var duracionMs: Int64
+    /**
+     * Ya esta en alguna base.
+     */
+    public var enlazado: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(uid: String, 
+        /**
+         * El chat de donde viene y el id de su mensaje («Ver en el chat»).
+         */chat: String, mensaje: String, 
+        /**
+         * El nombre del chat (o de la base, si se subio a una).
+         */origen: String, deBase: Bool, nombre: String, 
+        /**
+         * `foto`, `video`, `documento`, `audio` o `enlace`.
+         */tipo: String, cuando: Int64, bytes: Int64, enlace: String?, `extension`: String, duracionMs: Int64, 
+        /**
+         * Ya esta en alguna base.
+         */enlazado: Bool) {
+        self.uid = uid
+        self.chat = chat
+        self.mensaje = mensaje
+        self.origen = origen
+        self.deBase = deBase
+        self.nombre = nombre
+        self.tipo = tipo
+        self.cuando = cuando
+        self.bytes = bytes
+        self.enlace = enlace
+        self.`extension` = `extension`
+        self.duracionMs = duracionMs
+        self.enlazado = enlazado
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ElementoInboxMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeElementoInboxMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ElementoInboxMac {
+        return
+            try ElementoInboxMac(
+                uid: FfiConverterString.read(from: &buf), 
+                chat: FfiConverterString.read(from: &buf), 
+                mensaje: FfiConverterString.read(from: &buf), 
+                origen: FfiConverterString.read(from: &buf), 
+                deBase: FfiConverterBool.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf), 
+                cuando: FfiConverterInt64.read(from: &buf), 
+                bytes: FfiConverterInt64.read(from: &buf), 
+                enlace: FfiConverterOptionString.read(from: &buf), 
+                extension: FfiConverterString.read(from: &buf), 
+                duracionMs: FfiConverterInt64.read(from: &buf), 
+                enlazado: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ElementoInboxMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.uid, into: &buf)
+        FfiConverterString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.mensaje, into: &buf)
+        FfiConverterString.write(value.origen, into: &buf)
+        FfiConverterBool.write(value.deBase, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+        FfiConverterInt64.write(value.cuando, into: &buf)
+        FfiConverterInt64.write(value.bytes, into: &buf)
+        FfiConverterOptionString.write(value.enlace, into: &buf)
+        FfiConverterString.write(value.`extension`, into: &buf)
+        FfiConverterInt64.write(value.duracionMs, into: &buf)
+        FfiConverterBool.write(value.enlazado, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElementoInboxMac_lift(_ buf: RustBuffer) throws -> ElementoInboxMac {
+    return try FfiConverterTypeElementoInboxMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElementoInboxMac_lower(_ value: ElementoInboxMac) -> RustBuffer {
+    return FfiConverterTypeElementoInboxMac.lower(value)
 }
 
 
@@ -49353,6 +49704,87 @@ public func FfiConverterTypeImportanteDeClase_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeImportanteDeClase_lower(_ value: ImportanteDeClase) -> RustBuffer {
     return FfiConverterTypeImportanteDeClase.lower(value)
+}
+
+
+/**
+ * **Lo que se ve del Inbox** con un filtro.
+ */
+public struct InboxMac: Equatable, Hashable {
+    public var vistas: [VistaInboxMac]
+    /**
+     * Los chats que aportan algo (para «Chat: …»).
+     */
+    public var chats: [OpcionMac]
+    public var dias: [DiaInboxMac]
+    public var total: UInt32
+    /**
+     * La vista puesta se ve en cuadricula (Fotos).
+     */
+    public var galeria: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(vistas: [VistaInboxMac], 
+        /**
+         * Los chats que aportan algo (para «Chat: …»).
+         */chats: [OpcionMac], dias: [DiaInboxMac], total: UInt32, 
+        /**
+         * La vista puesta se ve en cuadricula (Fotos).
+         */galeria: Bool) {
+        self.vistas = vistas
+        self.chats = chats
+        self.dias = dias
+        self.total = total
+        self.galeria = galeria
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InboxMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInboxMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InboxMac {
+        return
+            try InboxMac(
+                vistas: FfiConverterSequenceTypeVistaInboxMac.read(from: &buf), 
+                chats: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                dias: FfiConverterSequenceTypeDiaInboxMac.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                galeria: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InboxMac, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeVistaInboxMac.write(value.vistas, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.chats, into: &buf)
+        FfiConverterSequenceTypeDiaInboxMac.write(value.dias, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterBool.write(value.galeria, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInboxMac_lift(_ buf: RustBuffer) throws -> InboxMac {
+    return try FfiConverterTypeInboxMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInboxMac_lower(_ value: InboxMac) -> RustBuffer {
+    return FfiConverterTypeInboxMac.lower(value)
 }
 
 
@@ -59162,6 +59594,102 @@ public func FfiConverterTypePlantillasDeFilaMac_lower(_ value: PlantillasDeFilaM
 
 
 /**
+ * **La portada de la Mesa** (Mesa v3): la tarjeta del Inbox, tus bases y
+ * «Mas vistas de tus datos».
+ */
+public struct PortadaMac: Equatable, Hashable {
+    /**
+     * «Todo lo de tus chats · 120 elementos» o el texto de vacia.
+     */
+    public var detalle: String
+    /**
+     * «12 fotos · 3 documentos…».
+     */
+    public var cuentas: String
+    public var recientes: [ElementoInboxMac]
+    public var total: UInt32
+    public var bases: [ColeccionMac]
+    /**
+     * Las que se hacen solas: primero las que no estan en el Inbox.
+     */
+    public var masVistas: [ColeccionMac]
+    public var tambienEnElInbox: [ColeccionMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «Todo lo de tus chats · 120 elementos» o el texto de vacia.
+         */detalle: String, 
+        /**
+         * «12 fotos · 3 documentos…».
+         */cuentas: String, recientes: [ElementoInboxMac], total: UInt32, bases: [ColeccionMac], 
+        /**
+         * Las que se hacen solas: primero las que no estan en el Inbox.
+         */masVistas: [ColeccionMac], tambienEnElInbox: [ColeccionMac]) {
+        self.detalle = detalle
+        self.cuentas = cuentas
+        self.recientes = recientes
+        self.total = total
+        self.bases = bases
+        self.masVistas = masVistas
+        self.tambienEnElInbox = tambienEnElInbox
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PortadaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePortadaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PortadaMac {
+        return
+            try PortadaMac(
+                detalle: FfiConverterString.read(from: &buf), 
+                cuentas: FfiConverterString.read(from: &buf), 
+                recientes: FfiConverterSequenceTypeElementoInboxMac.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                bases: FfiConverterSequenceTypeColeccionMac.read(from: &buf), 
+                masVistas: FfiConverterSequenceTypeColeccionMac.read(from: &buf), 
+                tambienEnElInbox: FfiConverterSequenceTypeColeccionMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PortadaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.detalle, into: &buf)
+        FfiConverterString.write(value.cuentas, into: &buf)
+        FfiConverterSequenceTypeElementoInboxMac.write(value.recientes, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterSequenceTypeColeccionMac.write(value.bases, into: &buf)
+        FfiConverterSequenceTypeColeccionMac.write(value.masVistas, into: &buf)
+        FfiConverterSequenceTypeColeccionMac.write(value.tambienEnElInbox, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePortadaMac_lift(_ buf: RustBuffer) throws -> PortadaMac {
+    return try FfiConverterTypePortadaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePortadaMac_lower(_ value: PortadaMac) -> RustBuffer {
+    return FfiConverterTypePortadaMac.lower(value)
+}
+
+
+/**
  * Lo que se le pregunta al usuario antes de una vuelta (`vuelta::Pregunta`).
  */
 public struct PreguntaSincro: Equatable, Hashable {
@@ -67395,6 +67923,65 @@ public func FfiConverterTypeTurnoVoz_lower(_ value: TurnoVoz) -> RustBuffer {
 
 
 /**
+ * **«Última vuelta: 1,2 s»** y su detalle por fases (Windows 9ad8fa7f,
+ * `sincronizar/ultima_vuelta.rs`; Android `UltimaVueltaUi.kt`). Lo mide
+ * `pindesk_sincro::medidas` en cada vuelta.
+ */
+public struct UltimaVueltaMac: Equatable, Hashable {
+    public var resumen: String
+    public var detalle: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(resumen: String, detalle: [String]) {
+        self.resumen = resumen
+        self.detalle = detalle
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UltimaVueltaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUltimaVueltaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UltimaVueltaMac {
+        return
+            try UltimaVueltaMac(
+                resumen: FfiConverterString.read(from: &buf), 
+                detalle: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UltimaVueltaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.resumen, into: &buf)
+        FfiConverterSequenceString.write(value.detalle, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUltimaVueltaMac_lift(_ buf: RustBuffer) throws -> UltimaVueltaMac {
+    return try FfiConverterTypeUltimaVueltaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUltimaVueltaMac_lower(_ value: UltimaVueltaMac) -> RustBuffer {
+    return FfiConverterTypeUltimaVueltaMac.lower(value)
+}
+
+
+/**
  * La ultima prueba de la conexion: el espacio, o el error en palabras.
  */
 public struct UltimoSaludoNube: Equatable, Hashable {
@@ -68116,6 +68703,67 @@ public func FfiConverterTypeVistaEn3D_lift(_ buf: RustBuffer) throws -> VistaEn3
 #endif
 public func FfiConverterTypeVistaEn3D_lower(_ value: VistaEn3D) -> RustBuffer {
     return FfiConverterTypeVistaEn3D.lower(value)
+}
+
+
+/**
+ * Una vista del Inbox con su contador.
+ */
+public struct VistaInboxMac: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    public var cuantos: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, cuantos: UInt32) {
+        self.id = id
+        self.nombre = nombre
+        self.cuantos = cuantos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VistaInboxMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVistaInboxMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VistaInboxMac {
+        return
+            try VistaInboxMac(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                cuantos: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VistaInboxMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterUInt32.write(value.cuantos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaInboxMac_lift(_ buf: RustBuffer) throws -> VistaInboxMac {
+    return try FfiConverterTypeVistaInboxMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVistaInboxMac_lower(_ value: VistaInboxMac) -> RustBuffer {
+    return FfiConverterTypeVistaInboxMac.lower(value)
 }
 
 
@@ -81757,6 +82405,30 @@ fileprivate struct FfiConverterOptionTypeTransicionDiapositiva: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeUltimaVueltaMac: FfiConverterRustBuffer {
+    typealias SwiftType = UltimaVueltaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeUltimaVueltaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeUltimaVueltaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeUltimoSaludoNube: FfiConverterRustBuffer {
     typealias SwiftType = UltimoSaludoNube?
 
@@ -84290,6 +84962,31 @@ fileprivate struct FfiConverterSequenceTypeDiaEstado: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDiaInboxMac: FfiConverterRustBuffer {
+    typealias SwiftType = [DiaInboxMac]
+
+    public static func write(_ value: [DiaInboxMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiaInboxMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiaInboxMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiaInboxMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiaInboxMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDiaMac: FfiConverterRustBuffer {
     typealias SwiftType = [DiaMac]
 
@@ -84432,6 +85129,31 @@ fileprivate struct FfiConverterSequenceTypeElementoDelPanel: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeElementoDelPanel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeElementoInboxMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ElementoInboxMac]
+
+    public static func write(_ value: [ElementoInboxMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeElementoInboxMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ElementoInboxMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ElementoInboxMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeElementoInboxMac.read(from: &buf))
         }
         return seq
     }
@@ -88607,6 +89329,31 @@ fileprivate struct FfiConverterSequenceTypeVerticePerfil: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeVerticePerfil.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeVistaInboxMac: FfiConverterRustBuffer {
+    typealias SwiftType = [VistaInboxMac]
+
+    public static func write(_ value: [VistaInboxMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVistaInboxMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VistaInboxMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VistaInboxMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVistaInboxMac.read(from: &buf))
         }
         return seq
     }
@@ -97194,6 +97941,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_grupo() != 41949) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_danados_al_sincronizar() != 26841) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_escuchar() != 26537) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -97207,6 +97957,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_sincronizar_tareas() != 26334) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ultima_vuelta() != 29343) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_unirse_a_grupo() != 64359) {
@@ -98154,7 +98907,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_alternar_visible() != 10751) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_a_base() != 63419) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_mensaje() != 55723) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_base_en_blanco() != 52616) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_bases_para_anadir() != 6942) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_bloque_nuevo() != 42696) {
@@ -98236,6 +98998,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_importar() != 22446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_inbox() != 21408) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_lista() != 25895) {
@@ -98334,6 +99099,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_valor_de_fila() != 47362) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_portada() != 59423) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_recuperar_del_historial() != 55549) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -98350,6 +99118,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_resolver_comentario() != 52096) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ruta_del_inbox() != 9745) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_se_convierte() != 63246) {

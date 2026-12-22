@@ -1031,3 +1031,156 @@ mod tests {
         assert_eq!(tipo_de_antes("_http._tcp".into()), None);
     }
 }
+
+/// **«Última vuelta: 1,2 s»** y su detalle por fases (Windows 9ad8fa7f,
+/// `sincronizar/ultima_vuelta.rs`; Android `UltimaVueltaUi.kt`). Lo mide
+/// `pindesk_sincro::medidas` en cada vuelta.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UltimaVueltaMac {
+    pub resumen: String,
+    pub detalle: Vec<String>,
+}
+
+mod ultima_vuelta {
+    use pindesk_proyecto::danados::Danado;
+    use pindesk_sincro::medidas::{Fase, Registro};
+    use pindesk_store::{Catalogo, Idioma};
+
+    fn con_un_decimal(n: f64, idioma: Idioma) -> String {
+        let t = format!("{n:.1}");
+        match idioma {
+            Idioma::Espanol
+            | Idioma::Portugues
+            | Idioma::Frances
+            | Idioma::Aleman
+            | Idioma::Ruso
+            | Idioma::Italiano
+            | Idioma::Indonesio
+            | Idioma::Turco => t.replace('.', ","),
+            _ => t,
+        }
+    }
+
+    fn con(textos: &Catalogo, clave: &str, datos: &[(&'static str, String)]) -> String {
+        let mut args = fluent_bundle::FluentArgs::new();
+        for (k, v) in datos {
+            args.set(*k, v.clone());
+        }
+        textos.t_args(clave, &args)
+    }
+
+    fn duracion(textos: &Catalogo, ms: i64) -> String {
+        if ms < 1000 {
+            con(textos, "svr-milisegundos", &[("n", ms.to_string())])
+        } else {
+            con(textos, "svr-segundos", &[("n", con_un_decimal(ms as f64 / 1000.0, textos.idioma()))])
+        }
+    }
+
+    pub(super) fn resumen(textos: &Catalogo, r: &Registro) -> String {
+        let t = con(textos, "svr-ultima-vuelta", &[("rato", duracion(textos, r.total_ms))]);
+        if r.cortada { format!("{t} {}", textos.t("svr-cortada")) } else { t }
+    }
+
+    pub(super) fn detalle(textos: &Catalogo, r: &Registro) -> Vec<String> {
+        let mut lineas: Vec<String> = Fase::TODAS
+            .iter()
+            .map(|f| {
+                let nombre = textos.t(match f {
+                    Fase::Saludo => "svr-fase-saludo",
+                    Fase::Catalogo => "svr-fase-catalogo",
+                    Fase::Inventario => "svr-fase-inventario",
+                    Fase::Diferencias => "svr-fase-diferencias",
+                    Fase::Aplicar => "svr-fase-aplicar",
+                    Fase::Archivos => "svr-fase-archivos",
+                    Fase::Cerrar => "svr-fase-cerrar",
+                });
+                format!("{nombre}: {}", duracion(textos, r.ms(*f)))
+            })
+            .collect();
+        lineas.push(con(
+            textos,
+            "svr-chats",
+            &[
+                ("chats", r.chats.to_string()),
+                ("quietos", r.quietos.to_string()),
+                ("parciales", r.parciales.to_string()),
+                ("huecos", r.huecos.to_string()),
+            ],
+        ));
+        lineas.push(con(
+            textos,
+            "svr-archivos",
+            &[
+                ("leidos", r.archivos_leidos.to_string()),
+                ("megas", con_un_decimal(r.bytes_leidos as f64 / 1_048_576.0, textos.idioma())),
+                ("recordados", r.archivos_recordados.to_string()),
+            ],
+        ));
+        lineas
+    }
+
+    /// Cuantos danados se dicen por su nombre.
+    const DANADOS: usize = 5;
+
+    pub(super) fn danados(textos: &Catalogo, l: &[Danado]) -> Vec<String> {
+        let mut v: Vec<String> = l
+            .iter()
+            .take(DANADOS)
+            .map(|d| match d {
+                Danado::Archivo(a, Some(c)) => con(textos, "sinc-danado", &[("archivo", a.clone()), ("chat", c.clone())]),
+                Danado::Archivo(a, None) => con(textos, "sinc-danado-suelto", &[("archivo", a.clone())]),
+                Danado::Chat(c) => con(textos, "sinc-danado-chat", &[("chat", c.clone())]),
+            })
+            .collect();
+        if l.len() > DANADOS {
+            v.push(con(textos, "sinc-danados-mas", &[("n", (l.len() - DANADOS).to_string())]));
+        }
+        v
+    }
+}
+
+#[uniffi::export]
+impl Nucleo {
+    /// Lo que tardo la ultima vuelta de sincronizar; nada si aun no se ha
+    /// medido ninguna.
+    pub fn ultima_vuelta(&self, locale: String) -> Option<UltimaVueltaMac> {
+        let r = pindesk_sincro::medidas::ultima(self.ruta())?;
+        let textos = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        Some(UltimaVueltaMac { resumen: ultima_vuelta::resumen(&textos, &r), detalle: ultima_vuelta::detalle(&textos, &r) })
+    }
+
+    /// **Lo dañado en este Mac** (Windows f93a86fb): archivos que no se
+    /// envian y chats cuyo `proyecto.json` no se lee, uno por linea.
+    pub fn danados_al_sincronizar(&self, locale: String) -> Vec<String> {
+        let textos = pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        ultima_vuelta::danados(&textos, &pindesk_proyecto::danados::lista(self.ruta()))
+    }
+}
+
+#[cfg(test)]
+mod pruebas_ultima_vuelta {
+    #[test]
+    fn la_ultima_vuelta_y_lo_danado_se_dicen() {
+        let dir = std::env::temp_dir().join(format!("ultima-vuelta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let n = crate::Nucleo::abrir(dir.display().to_string(), "Mac".into()).unwrap();
+        assert!(n.ultima_vuelta("es".into()).is_none(), "sin medir");
+        assert!(n.danados_al_sincronizar("es".into()).is_empty());
+        let mut m = pindesk_sincro::medidas::Medidas::desde(std::time::Instant::now());
+        m.chats = 3;
+        let r = m.registro(1, false, Default::default());
+        pindesk_sincro::medidas::guardar(&dir, &r);
+        let u = n.ultima_vuelta("es".into()).unwrap();
+        assert!(u.resumen.starts_with("Última vuelta"), "{u:?}");
+        assert_eq!(u.detalle.len(), 9, "{u:?}");
+        assert!(u.detalle[7].starts_with("3 chats"), "{u:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

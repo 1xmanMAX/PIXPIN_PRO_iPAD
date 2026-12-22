@@ -57,8 +57,20 @@ final class ModeloMesa: ObservableObject {
     }
 
     func elegir(_ id: String?) {
+        enInbox = false
         elegida = id
         buscarFila = ""
+    }
+
+    /// El Inbox, abierto (`InboxIPad.swift`). En ancho, tambien cuando no hay
+    /// ninguna base elegida.
+    @Published private(set) var enInbox = false
+    /// Sube con cada cambio, para que el Inbox se relea.
+    @Published private(set) var version = 0
+
+    func abrirInbox() {
+        elegir(nil)
+        enInbox = true
     }
 
     /// «Colección nueva» (Windows `crear_coleccion`): nombrada y abierta.
@@ -115,7 +127,7 @@ final class ModeloMesa: ObservableObject {
     }
 
     /// El aviso de abajo, unos segundos.
-    private func avisar(_ texto: String) {
+    func avisar(_ texto: String) {
         aviso = texto
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -216,7 +228,8 @@ final class ModeloMesa: ObservableObject {
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico", "documento"].contains(modo), tabla == nil else { return }
+              ["lista", "tablero", "mes", "semana", "galeria", "cronograma", "grafico", "documento", "inbox"].contains(modo), tabla == nil else { return }
+        if modo == "inbox" { return abrirInbox() }
         if modo == "documento" { return crearDeSerie("actas") }
         let calendario = modo == "mes" || modo == "semana"
         crearDeSerie(calendario || modo == "cronograma" ? "actas" : "incidencias")
@@ -237,6 +250,7 @@ final class ModeloMesa: ObservableObject {
         colecciones = Self.ordenadas(mesa.colecciones())
         papelera = mesa.papelera()
         cargarTabla()
+        version += 1
     }
 
     private func cargarTabla() {
@@ -331,18 +345,15 @@ struct VistaMesaIPad: View {
                             .environment(\.volverDeLaPila, nil)
                             .id(m.elegida)
                     } else {
-                        Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-colecciones"))
-                            .foregroundStyle(Paleta.v2.gris)
-                            .multilineTextAlignment(.center)
-                            .padding(32)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VistaInboxIPad(m: m).environment(\.volverDeLaPila, nil)
                     }
                 }
-                .onAppear { if m.elegida == nil { m.elegir(m.colecciones.first?.id) } }
             } else if let t = m.tabla {
                 VistaColeccionIPad(t: t, m: m)
                     .environment(\.volverDeLaPila, { m.elegir(nil) })
                     .id(m.elegida)
+            } else if m.enInbox {
+                VistaInboxIPad(m: m).environment(\.volverDeLaPila, { m.elegir(nil) })
             } else {
                 ListaDeMesa(m: m)
             }
@@ -358,7 +369,8 @@ struct VistaMesaIPad: View {
     }
 }
 
-/// Las colecciones, con su buscador y «Colección nueva».
+/// La Mesa: el Inbox, tus bases, las vistas de tus datos y la papelera, con
+/// su buscador y «Colección nueva».
 private struct ListaDeMesa: View {
     @ObservedObject var m: ModeloMesa
     @State private var describiendo: DescripcionDeBase?
@@ -375,15 +387,30 @@ private struct ListaDeMesa: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            if m.vistas.isEmpty, m.papelera.isEmpty || !m.buscarColeccion.isEmpty {
-                Text(Lengua.t(m.colecciones.isEmpty ? "col-mesa-vacia" : "col-mesa-nada"))
+            if m.vistas.isEmpty, !m.buscarColeccion.isEmpty {
+                Text(Lengua.t("col-mesa-nada"))
                     .foregroundStyle(Paleta.v2.gris)
                     .multilineTextAlignment(.center)
                     .padding(32)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
-                    Section { ForEach(m.vistas, id: \.id) { c in fila(c) } }
+                    if m.buscarColeccion.isEmpty, m.mesa.guarda() {
+                        Section { TarjetaDelInbox(m: m).listRowBackground(Paleta.v2.tarjeta) }
+                    }
+                    let mias = m.vistas.filter { !$0.sistema }, solas = m.vistas.filter(\.sistema)
+                    if !mias.isEmpty || m.buscarColeccion.isEmpty {
+                        Section(Lengua.t("mesa-tus-bases")) {
+                            if mias.isEmpty {
+                                Text(Lengua.t("mesa-sin-bases-texto")).font(.system(size: 14)).foregroundStyle(Paleta.v2.gris)
+                                    .listRowBackground(Paleta.v2.tarjeta)
+                            }
+                            ForEach(mias, id: \.id) { c in fila(c) }
+                        }
+                    }
+                    if !solas.isEmpty {
+                        Section(Lengua.t("mesa-mas-vistas")) { ForEach(solas, id: \.id) { c in fila(c) } }
+                    }
                     if !m.papelera.isEmpty, m.buscarColeccion.isEmpty { Section { papelera } }
                 }
                 .scrollContentBackground(.hidden)
@@ -622,16 +649,7 @@ private struct VistaColeccionIPad: View {
         }
         .background(Paleta.v2.fondo)
         .overlay(alignment: .bottom) {
-            if let a = m.aviso {
-                Text(verbatim: a)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Paleta.v2.texto)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .cristal(Capsule())
-                    .padding(.horizontal, 16).padding(.bottom, 72)
-                    .allowsHitTesting(false)
-            }
+            AvisoDeMesa(m: m).padding(.bottom, 72)
         }
         .sheet(isPresented: $filtrando) {
             FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])

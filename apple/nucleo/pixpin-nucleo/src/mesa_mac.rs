@@ -220,7 +220,12 @@ struct Dentro {
     /// El id con que se abrio `estado` (el de la coleccion o el del modo
     /// plantilla, [`MODO_PLANTILLA`]).
     clave: String,
+    /// El indice del Inbox (Mesa v3): de la foto del sistema, con el nombre
+    /// de cada base por su chat. Solo con el almacen.
+    leer_inbox: Option<LeerInbox>,
 }
+
+type LeerInbox = Rc<dyn Fn(&std::collections::HashMap<String, String>) -> pindesk_bases::interfaz::inbox::Indice>;
 
 /// **El modo plantilla** (Windows 1f83ea5e, `plantillas::modo`): el id
 /// `~plantilla~<coleccion>~<plantilla>` abre la coleccion sobre un
@@ -311,7 +316,7 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new() }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None }),
         })
     }
 
@@ -2510,6 +2515,360 @@ mod comentarios {
     }
 }
 
+/// **Un elemento del Inbox** (Mesa v3): un archivo o un enlace de un chat.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ElementoInboxMac {
+    pub uid: String,
+    /// El chat de donde viene y el id de su mensaje («Ver en el chat»).
+    pub chat: String,
+    pub mensaje: String,
+    /// El nombre del chat (o de la base, si se subio a una).
+    pub origen: String,
+    pub de_base: bool,
+    pub nombre: String,
+    /// `foto`, `video`, `documento`, `audio` o `enlace`.
+    pub tipo: String,
+    pub cuando: i64,
+    pub bytes: i64,
+    pub enlace: Option<String>,
+    pub extension: String,
+    pub duracion_ms: i64,
+    /// Ya esta en alguna base.
+    pub enlazado: bool,
+}
+
+/// Un dia del Inbox: «Hoy · 3», «Ayer · 1», «12 dic · 5».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DiaInboxMac {
+    pub titulo: String,
+    pub elementos: Vec<ElementoInboxMac>,
+}
+
+/// Una vista del Inbox con su contador.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VistaInboxMac {
+    pub id: String,
+    pub nombre: String,
+    pub cuantos: u32,
+}
+
+/// **Lo que se ve del Inbox** con un filtro.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct InboxMac {
+    pub vistas: Vec<VistaInboxMac>,
+    /// Los chats que aportan algo (para «Chat: …»).
+    pub chats: Vec<OpcionMac>,
+    pub dias: Vec<DiaInboxMac>,
+    pub total: u32,
+    /// La vista puesta se ve en cuadricula (Fotos).
+    pub galeria: bool,
+}
+
+/// **La portada de la Mesa** (Mesa v3): la tarjeta del Inbox, tus bases y
+/// «Mas vistas de tus datos».
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PortadaMac {
+    /// «Todo lo de tus chats · 120 elementos» o el texto de vacia.
+    pub detalle: String,
+    /// «12 fotos · 3 documentos…».
+    pub cuentas: String,
+    pub recientes: Vec<ElementoInboxMac>,
+    pub total: u32,
+    pub bases: Vec<ColeccionMac>,
+    /// Las que se hacen solas: primero las que no estan en el Inbox.
+    pub mas_vistas: Vec<ColeccionMac>,
+    pub tambien_en_el_inbox: Vec<ColeccionMac>,
+}
+
+fn clave_de_vista_inbox(v: pindesk_bases::interfaz::inbox::VistaDelInbox) -> &'static str {
+    use pindesk_bases::interfaz::inbox::VistaDelInbox as V;
+    match v {
+        V::Todo => "todo",
+        V::Fotos => "fotos",
+        V::Documentos => "documentos",
+        V::Audios => "audios",
+        V::Enlaces => "enlaces",
+        V::SinClasificar => "sin-clasificar",
+    }
+}
+
+fn tipo_inbox(t: pindesk_bases::sistema::TipoDelInbox) -> &'static str {
+    use pindesk_bases::sistema::TipoDelInbox as T;
+    match t {
+        T::Foto => "foto",
+        T::Video => "video",
+        T::Documento => "documento",
+        T::Audio => "audio",
+        T::Enlace => "enlace",
+    }
+}
+
+fn catalogo(locale: &str) -> pindesk_store::Catalogo {
+    pindesk_store::Catalogo::nuevo(pindesk_store::resolver_idioma(
+        locale,
+        pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+    ))
+}
+
+/// `clave` con un numero en `d1` (los plurales de Fluent).
+fn con_numero(cat: &pindesk_store::Catalogo, clave: &str, n: usize) -> String {
+    let mut a = fluent_bundle::FluentArgs::new();
+    a.set("d1", n as i64);
+    cat.t_args(clave, &a)
+}
+
+impl Dentro {
+    /// El indice del Inbox y lo que ya esta en alguna base.
+    fn indice_del_inbox(
+        &self,
+    ) -> Option<(pindesk_bases::interfaz::inbox::Indice, std::collections::HashSet<String>)> {
+        let leer = self.leer_inbox.clone()?;
+        let bases: std::collections::HashMap<String, String> = self
+            .repo
+            .borrow()
+            .bases()
+            .into_iter()
+            .filter(|b| !b.id.es_del_sistema() && !b.chat.is_empty())
+            .map(|b| (b.chat, b.nombre))
+            .collect();
+        let indice = leer(&bases);
+        let enlazados = pindesk_bases::interfaz::enlaces::enlazados(&*self.repo.borrow());
+        Some((indice, enlazados))
+    }
+}
+
+fn elemento_mac(
+    ix: &pindesk_bases::interfaz::inbox::Indice,
+    e: &pindesk_bases::interfaz::inbox::Elemento,
+    enlazados: &std::collections::HashSet<String>,
+    cat: &pindesk_store::Catalogo,
+) -> ElementoInboxMac {
+    let o = ix.origen(e);
+    ElementoInboxMac {
+        uid: e.uid.clone(),
+        chat: o.chat.clone(),
+        mensaje: e.id_mensaje.clone(),
+        origen: if o.nombre.trim().is_empty() { cat.t("mesa-inbox-chat-sin-nombre") } else { o.nombre.clone() },
+        de_base: o.es_base,
+        nombre: e.nombre.clone(),
+        tipo: tipo_inbox(e.tipo).into(),
+        cuando: e.cuando,
+        bytes: e.bytes,
+        enlace: e.enlace.clone(),
+        extension: e.extension.clone(),
+        duracion_ms: e.duracion_ms,
+        enlazado: enlazados.contains(&e.uid),
+    }
+}
+
+#[uniffi::export]
+impl MesaMac {
+    /// **La portada** (Windows eb5e36ec, `mesa/portada.rs`).
+    pub fn portada(&self, locale: String, recientes: u32) -> PortadaMac {
+        use pindesk_bases::sistema::{BaseDelSistema as S, TipoDelInbox as T};
+        let cat = catalogo(&locale);
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let todas: Vec<ColeccionMac> = d.repo.borrow().bases().into_iter().map(coleccion_mac).collect();
+        let mut bases: Vec<ColeccionMac> = todas.iter().filter(|c| !c.sistema).cloned().collect();
+        bases.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
+        let del = |l: &[S]| -> Vec<ColeccionMac> {
+            l.iter().filter_map(|s| todas.iter().find(|c| c.id == s.id().0).cloned()).collect()
+        };
+        let mas_vistas = del(&[S::Chats, S::Tareas, S::Lienzos]);
+        let tambien_en_el_inbox = del(&[S::Mensajes, S::Archivos, S::Fotos, S::Grabaciones]);
+        let (detalle, cuentas, rec, total) = match d.indice_del_inbox() {
+            Some((ix, enl)) if ix.tamano() > 0 => {
+                let total = ix.tamano();
+                let detalle = {
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", con_numero(&cat, "mesa-n-elementos", total));
+                    cat.t_args("mesa-inbox-todo-lo-de", &a)
+                };
+                let cuentas: Vec<String> = [
+                    ("mesa-n-fotos", ix.de_tipo(T::Foto) + ix.de_tipo(T::Video)),
+                    ("mesa-n-documentos", ix.de_tipo(T::Documento)),
+                    ("mesa-n-audios", ix.de_tipo(T::Audio)),
+                    ("mesa-n-enlaces", ix.de_tipo(T::Enlace)),
+                ]
+                .into_iter()
+                .filter(|(_, k)| *k > 0)
+                .map(|(c, k)| con_numero(&cat, c, k))
+                .collect();
+                let rec = ix
+                    .recientes(recientes as usize)
+                    .into_iter()
+                    .map(|i| elemento_mac(&ix, &ix.elementos[i], &enl, &cat))
+                    .collect();
+                (detalle, cuentas.join(" · "), rec, total as u32)
+            }
+            _ => (cat.t("mesa-inbox-tarjeta-vacia"), String::new(), Vec::new(), 0),
+        };
+        PortadaMac { detalle, cuentas, recientes: rec, total, bases, mas_vistas, tambien_en_el_inbox }
+    }
+
+    /// **El Inbox** con su filtro: la vista (`todo`, `fotos`, `documentos`,
+    /// `audios`, `enlaces`, `sin-clasificar`), el chat, la busqueda y el
+    /// orden, partido en dias en la zona del Mac.
+    pub fn inbox(
+        &self,
+        vista: String,
+        chat: Option<String>,
+        busqueda: String,
+        recientes_primero: bool,
+        desfase_min: i32,
+        locale: String,
+    ) -> InboxMac {
+        use pindesk_bases::interfaz::inbox::{self as ib, DiaDelInbox, Filtro, Pieza, VistaDelInbox as V};
+        let cat = catalogo(&locale);
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((ix, enl)) = d.indice_del_inbox() else {
+            return InboxMac { vistas: Vec::new(), chats: Vec::new(), dias: Vec::new(), total: 0, galeria: false };
+        };
+        drop(d);
+        let v = V::TODAS.into_iter().find(|v| clave_de_vista_inbox(*v) == vista).unwrap_or_default();
+        let filtro = Filtro { vista: v, chat: chat.filter(|c| !c.is_empty()), busqueda, recientes_primero };
+        let r = ix.consultar(&filtro, &enl);
+        let zona = zona_de(desfase_min);
+        let hoy_ = ib::dia_de(crate::ahora_ms(), &zona);
+        let fmt = pindesk_store::textos_formato::formateador_para(pindesk_store::resolver_idioma(
+            &locale,
+            pindesk_store::ajustes::PreferenciaIdioma::Sistema,
+        ));
+        let mut dias: Vec<DiaInboxMac> = Vec::new();
+        for p in ib::piezas(&ix, &r, &zona, hoy_, 1) {
+            match p {
+                Pieza::Cabecera(dia, n) => {
+                    let nombre = match dia {
+                        DiaDelInbox::Hoy => cat.t("mesa-inbox-hoy"),
+                        DiaDelInbox::Ayer => cat.t("mesa-inbox-ayer"),
+                        DiaDelInbox::Fecha(x) if x.anio == hoy_.anio => fmt.dia_y_mes(&x),
+                        DiaDelInbox::Fecha(x) => fmt.dia(&x, pindesk_bases::modelo::FormatoFecha::Corta, &hoy_),
+                    };
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", nombre);
+                    a.set("d2", n as i64);
+                    dias.push(DiaInboxMac { titulo: cat.t_args("mesa-inbox-dia-n", &a), elementos: Vec::new() });
+                }
+                Pieza::Elementos(l) => {
+                    if let Some(dia) = dias.last_mut() {
+                        dia.elementos.extend(l.iter().map(|i| elemento_mac(&ix, &ix.elementos[*i], &enl, &cat)));
+                    }
+                }
+            }
+        }
+        let vistas = V::TODAS
+            .into_iter()
+            .map(|x| VistaInboxMac {
+                id: clave_de_vista_inbox(x).into(),
+                nombre: cat.t(&format!("mesa-inbox-v-{}", clave_de_vista_inbox(x))),
+                cuantos: r.contador(x) as u32,
+            })
+            .collect();
+        let chats = ix
+            .origenes
+            .iter()
+            .filter(|o| !o.es_base)
+            .map(|o| OpcionMac {
+                id: o.chat.clone(),
+                nombre: if o.nombre.trim().is_empty() { cat.t("mesa-inbox-chat-sin-nombre") } else { o.nombre.clone() },
+            })
+            .collect();
+        InboxMac { vistas, chats, dias, total: r.indices.len() as u32, galeria: v.es_galeria() }
+    }
+
+    /// La ruta del fichero de un elemento en este Mac (miniatura, abrir).
+    pub fn ruta_del_inbox(&self, chat: String, mensaje: String) -> Option<String> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, raiz, _) = d.propias.as_ref()?;
+        let m = desde_chat::mensaje(&d, &chat, &mensaje)?;
+        let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, m.ruta.as_deref()?)?;
+        Some(r.display().to_string())
+    }
+
+    /// Las bases donde se puede escribir, para «Añadir a una base».
+    pub fn bases_para_anadir(&self) -> Vec<ColeccionMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let r = d.repo.borrow();
+        let mut v: Vec<ColeccionMac> = r
+            .bases()
+            .into_iter()
+            .filter(|b| !b.id.es_del_sistema() && b.permisos.puede_editar(&d.yo))
+            .map(coleccion_mac)
+            .collect();
+        v.sort_by(|a, b| crate::galeria::plegar(&a.nombre).cmp(&crate::galeria::plegar(&b.nombre)));
+        v
+    }
+
+    /// «Nueva base de datos» en blanco (Nombre, Archivos, Fecha de entrega
+    /// y Estado), para «Añadir a una base».
+    pub fn base_en_blanco(&self, nombre: String, locale: String) -> String {
+        use pindesk_bases::interfaz::esquemas::{self, ComoEmpezar};
+        let cat = catalogo(&locale);
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let como = ComoEmpezar::EnBlanco;
+        let p = esquemas::de(como, &nombre, Some(como.icono()), &|c| cat.t(c));
+        let id = d.repo.borrow_mut().crear_base(&nombre, None, Some(&p));
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        id.0
+    }
+
+    /// **«Añadir a una base»** (Windows `a_una_base.rs`): una fila nueva por
+    /// cada elemento, con su archivo enlazado (la referencia al mensaje con
+    /// sus datos; el archivo sigue en su chat). Devuelve el aviso
+    /// («3 añadidos a Obra») o nada si no se pudo.
+    pub fn anadir_a_base(&self, base: String, uids: Vec<String>, locale: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (ix, _) = d.indice_del_inbox()?;
+        let raiz = d.propias.as_ref()?.1.clone();
+        let l: Vec<AEnlazar> = uids
+            .iter()
+            .filter_map(|u| ix.con_uid(u))
+            .filter_map(|e| {
+                let o = ix.origen(e);
+                let archivo = match (&e.tipo, &e.enlace) {
+                    (pindesk_bases::sistema::TipoDelInbox::Enlace, Some(u)) if e.uid.is_empty() => pindesk_bases::modelo::RefArchivo::Enlace(u.clone()),
+                    _ => match desde_chat::mensaje(&d, &o.chat, &e.id_mensaje) {
+                        Some(m) => pindesk_proyecto::referencia_de_archivo::de_hasta(
+                            &raiz,
+                            &o.chat,
+                            &m,
+                            (!o.es_base).then_some(o.nombre.as_str()),
+                            64 << 20,
+                        ),
+                        None => pindesk_bases::modelo::RefArchivo::mensaje(e.uid.clone()),
+                    },
+                };
+                Some(AEnlazar { archivo, nombre: e.nombre.clone() })
+            })
+            .collect();
+        let id = IdBase::new(base);
+        let b = d.repo.borrow().base(&id)?;
+        let nueva = PropiedadNueva {
+            nombre: cat.t("mesa-b-prop-archivos"),
+            id: IdProp::new(pindesk_proyecto::codigos::nuevo()),
+        };
+        let Some(op) = enlaces::filas_nuevas(&b, &l, &nueva) else {
+            return Some(cat.t("mesa-b-ya-estaban"));
+        };
+        let hecho = d.repo.borrow_mut().aplicar(&op).is_ok();
+        let _ = d.repo.borrow_mut().tomar_cambios();
+        if !hecho {
+            return None;
+        }
+        if d.estado.as_ref().is_some_and(|e| e.base().is_some_and(|x| x.id == id)) {
+            d.estado = None;
+            d.clave.clear();
+        }
+        let nombre = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", enlaces::sin_repetir(&l).len() as i64);
+        a.set("d2", nombre);
+        Some(cat.t_args("mesa-anadidos-a", &a))
+    }
+}
+
 /// **La papelera de bases** (Mesa v3, Windows 9e4bba38 y c3e600e5).
 #[uniffi::export]
 impl MesaMac {
@@ -3379,10 +3738,26 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
         Box::new(crate::ahora_ms),
     )
     .con_identidad(yo.clone(), &aparato);
-    let repo: RepoCompartido =
-        Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
+    let combinado = Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
+    let para_el_inbox = combinado.clone();
+    let leer_inbox: LeerInbox = Rc::new(move |bases| {
+        let r = para_el_inbox.borrow();
+        r.sistema.refrescar();
+        r.sistema.con_foto(|foto| pindesk_bases::interfaz::inbox::Indice::de(foto, bases))
+    });
+    let repo: RepoCompartido = combinado;
     let propias = Some((almacen, raiz.to_path_buf(), aparato.clone()));
-    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true, propias, clave: String::new() }) })
+    Arc::new(MesaMac {
+        dentro: Mutex::new(Dentro {
+            repo,
+            estado: None,
+            yo,
+            guarda: true,
+            propias,
+            clave: String::new(),
+            leer_inbox: Some(leer_inbox),
+        }),
+    })
 }
 
 #[cfg(test)]
@@ -3450,6 +3825,54 @@ mod pruebas {
         assert!(otra.borrar_para_siempre(id.clone()));
         assert!(otra.papelera().is_empty());
         assert!(mesa_en(&dir, "es").colecciones().iter().all(|x| x.id != id));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_portada_y_el_inbox_de_la_mesa() {
+        // Windows eb5e36ec (`mesa/portada.rs`, `mesa/inbox.rs`, `a_una_base.rs`).
+        let dir = std::env::temp_dir().join(format!("mesa-inbox-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let n = crate::Nucleo::abrir(dir.display().to_string(), "Mac".into()).unwrap();
+        let chat = n.crear_chat("Obra".into()).unwrap().id;
+        let foto = dir.join("fachada.png");
+        std::fs::write(&foto, b"\x89PNG\r\n\x1a\n").unwrap();
+        n.adjuntar(chat.clone(), foto.display().to_string(), None).unwrap();
+        let pdf = dir.join("plano.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4 x").unwrap();
+        n.adjuntar(chat.clone(), pdf.display().to_string(), None).unwrap();
+        let m = n.mesa("es".into());
+        let p = m.portada("es".into(), 8);
+        assert_eq!(p.total, 2, "{p:?}");
+        assert!(p.bases.is_empty());
+        assert!(p.detalle.contains('2') && !p.detalle.starts_with("mesa-"), "{p:?}");
+        assert!(!p.cuentas.is_empty() && !p.cuentas.contains("mesa-"), "{p:?}");
+        assert_eq!(p.recientes.len(), 2);
+        assert!(!p.mas_vistas.is_empty(), "las que se hacen solas");
+        let i = m.inbox("todo".into(), None, String::new(), true, 60, "es".into());
+        assert_eq!(i.total, 2);
+        assert_eq!(i.vistas.len(), 6);
+        assert_eq!(i.dias.len(), 1);
+        assert!(i.dias[0].titulo.starts_with("Hoy"), "{:?}", i.dias[0].titulo);
+        assert_eq!(i.chats.iter().map(|c| c.nombre.as_str()).collect::<Vec<_>>(), vec!["Obra"]);
+        let docs = m.inbox("documentos".into(), None, "plano".into(), true, 0, "es".into());
+        assert_eq!(docs.total, 1);
+        let el = docs.dias[0].elementos[0].clone();
+        assert_eq!(el.tipo, "documento");
+        assert!(!el.enlazado);
+        assert!(m.ruta_del_inbox(el.chat.clone(), el.mensaje.clone()).is_some_and(|r| std::path::Path::new(&r).is_file()));
+        // «Añadir a una base»: una base en blanco y una fila por elemento.
+        let base = m.base_en_blanco("Entregas".into(), "es".into());
+        assert!(m.bases_para_anadir().iter().any(|b| b.id == base));
+        let todos: Vec<String> = i.dias.iter().flat_map(|d| d.elementos.iter().map(|e| e.uid.clone())).collect();
+        let aviso = m.anadir_a_base(base.clone(), todos.clone(), "es".into()).unwrap();
+        assert!(!aviso.starts_with("mesa-"), "{aviso}");
+        assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2);
+        let sin = m.inbox("sin-clasificar".into(), None, String::new(), true, 0, "es".into());
+        assert_eq!(sin.total, 0, "ya estan en una base");
+        assert_eq!(m.portada("es".into(), 8).bases.len(), 1);
+        assert!(m.anadir_a_base("no-esta".into(), todos, "es".into()).is_none());
+        assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
