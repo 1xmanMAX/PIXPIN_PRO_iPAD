@@ -994,6 +994,265 @@ impl MesaMac {
         e.poner_valor(&f, &fecha, Some(v))
     }
 
+    /// **La Galeria** de la vista puesta (con la busqueda de `tabla`).
+    pub fn galeria(&self, id: String, locale: String) -> Option<GaleriaMac> {
+        use pindesk_bases::interfaz::galeria::{self as ga, OrigenDePortada};
+        use pindesk_bases::interfaz::grupos::Agrupado;
+        use pindesk_bases::interfaz::tabla::partir_codigo;
+        use pindesk_bases::modelo::{OpcionesVista, Portada};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        // Los archivos del chat de la coleccion, por uid (Windows `adjunto`).
+        let propias = d.propias.clone();
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Galeria { portada, tamano, ajuste } = &vista.opciones else { return None };
+        let chat = pindesk_almacen::colecciones::chat_de(base.id.as_str());
+        let rutas: BTreeMap<String, String> = match &propias {
+            Some((almacen, raiz, _)) => almacen
+                .del_chat(&chat)
+                .map(|l| {
+                    l.iter()
+                        .filter_map(|m| {
+                            let uid = m.uid.clone()?;
+                            let rel = m.ruta.as_deref().filter(|r| !r.is_empty())?;
+                            let r = pindesk_proyecto::vista::ruta_real(raiz, &chat, rel)?;
+                            let r = pindesk_proyecto::vista::con_la_extension_del_nombre(raiz, r, &m.nombre);
+                            r.is_file().then(|| (uid, r.display().to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            None => BTreeMap::new(),
+        };
+        let se_pinta = |uid: &str| {
+            rutas.get(uid).is_some_and(|r| {
+                let r = r.to_ascii_lowercase();
+                [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".tif", ".tiff", ".pdf"].iter().any(|x| r.ends_with(x))
+            })
+        };
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let vacia = pindesk_store::Catalogo::nuevo(idioma).t("col-tb-sin-valor");
+        let m = Agrupado::de(&base, &vista, e.resultado(), &vacia, false, &|_| None, None);
+        let ctx = ContextoDeConversion::nuevo(base.id.clone(), hoy(), "UTC");
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let props: Vec<_> = vista
+            .visibles
+            .iter()
+            .filter_map(|c| base.propiedad(&c.prop))
+            .filter(|p| p.borrada.is_none() && p.tipo != TipoProp::Titulo)
+            .cloned()
+            .collect();
+        let filas = e.filas();
+        let tarjeta = |f: &IdFila| {
+            let x = filas.fila(f)?;
+            let t = match titulo.as_ref().and_then(|t| x.valores.get(t)) {
+                Some(Valor::Texto(t)) => t.trim().to_string(),
+                _ => String::new(),
+            };
+            let (codigo, resto) = partir_codigo(&t);
+            let (portada, enlace) = match ga::origen(x, portada, &base, &se_pinta) {
+                Some(OrigenDePortada::Mensaje(uid)) => (rutas.get(&uid).cloned(), None),
+                Some(OrigenDePortada::Enlace(u)) => (None, Some(u)),
+                None => (None, None),
+            };
+            Some(TarjetaMac {
+                id: f.0.clone(),
+                codigo,
+                titulo: resto,
+                portada,
+                enlace,
+                valores: props
+                    .iter()
+                    .filter_map(|p| {
+                        let v = x.valores.get(&p.id)?;
+                        let texto = conversion::texto(p, v, &ctx);
+                        (!texto.trim().is_empty()).then(|| ValorDeTarjetaMac { nombre: p.nombre.clone(), texto })
+                    })
+                    .take(4)
+                    .collect(),
+            })
+        };
+        Some(GaleriaMac {
+            tamano: tamano.nombre().into(),
+            ajuste: ajuste.nombre().into(),
+            portada: match portada {
+                Portada::Ninguna => "ninguna".into(),
+                Portada::PrimeraImagen => "imagen".into(),
+                Portada::Prop(p) => p.0.clone(),
+            },
+            portadas: ga::propiedades_de_portada(&base)
+                .into_iter()
+                .map(|p| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() })
+                .collect(),
+            agrupada: m.prop_columna.is_some(),
+            grupos: m
+                .columnas
+                .iter()
+                .map(|c| GrupoDeGaleriaMac {
+                    clave: c.clave.clone(),
+                    etiqueta: c.etiqueta.clone(),
+                    color: c.opcion.as_ref().map(|o| o.color.nombre().to_string()),
+                    plegado: c.plegada,
+                    tarjetas: c.filas().iter().filter_map(tarjeta).collect(),
+                })
+                .collect(),
+        })
+    }
+
+    /// **El Cronograma** de la vista puesta (con la busqueda de `tabla`).
+    pub fn cronograma(&self, id: String, locale: String, desfase_min: i32) -> Option<CronogramaMac> {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::interfaz::cronograma::{self as cr, EscalaCrono, ModeloCronograma, Renglon};
+        use pindesk_bases::modelo::OpcionesVista;
+        let zona = zona_de(desfase_min);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Cronograma { inicio, fin, dependencias, .. } = &vista.opciones else { return None };
+        let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
+        let mo = ModeloCronograma::construir(&base, &vista.opciones, e.resultado(), e.filas(), &zona, hoy);
+        let escala = cr::escala_de(&vista);
+        let px = escala.px_por_dia();
+        let unidad = cr::unidad_para(px);
+        let primero = cal::primer_dia_de_semana(&locale);
+        let color = cr::propiedad_de_color(&base, &vista).cloned();
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let filas = e.filas();
+        let dia_mac = |x: &Dia| DiaMac {
+            ordinal: x.ordinal(),
+            numero: x.dia,
+            mes: x.mes,
+            anio: x.anio,
+            dia_semana: x.dia_de_la_semana(),
+            hoy: *x == hoy,
+        };
+        let renglones = mo
+            .renglones
+            .iter()
+            .map(|r| match r {
+                Renglon::Carril { clave, etiqueta, n } => RenglonMac {
+                    carril: true,
+                    clave: clave.clone(),
+                    fila: String::new(),
+                    texto: etiqueta.clone(),
+                    n: *n as u32,
+                    inicio: None,
+                    fin: None,
+                    hito: false,
+                    predecesoras: Vec::new(),
+                    incumplida: false,
+                    color: None,
+                },
+                Renglon::Tarea { clave, id, n } => {
+                    let x = filas.fila(id);
+                    let texto = match titulo.as_ref().and_then(|t| x?.valores.get(t)) {
+                        Some(Valor::Texto(t)) => t.trim().to_string(),
+                        _ => String::new(),
+                    };
+                    let c = color.as_ref().and_then(|p| match x?.valores.get(&p.id)? {
+                        Valor::Opcion(o) => p.opciones()?.vivas().into_iter().find(|v| v.id == *o).map(|v| v.color.nombre().to_string()),
+                        _ => None,
+                    });
+                    let t = mo.tramos.get(id);
+                    RenglonMac {
+                        carril: false,
+                        clave: clave.clone(),
+                        fila: id.0.clone(),
+                        texto,
+                        n: *n as u32,
+                        inicio: t.map(|t| t.inicio.en_dias()),
+                        fin: t.map(|t| t.fin_excl.en_dias()),
+                        hito: t.is_some_and(|t| t.hito),
+                        predecesoras: mo.predecesoras.get(id).map(|v| v.iter().map(|p| p.0.clone()).collect()).unwrap_or_default(),
+                        incumplida: mo.incumplidas.get(id).is_some_and(|v| !v.is_empty()),
+                        color: c,
+                    }
+                }
+            })
+            .collect();
+        let (fechas, relaciones) = cr::candidatas(&base, &vista);
+        let op = |p: &&pindesk_bases::modelo::Propiedad| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() };
+        Some(CronogramaMac {
+            inicio: inicio.0.clone(),
+            fin: fin.as_ref().map(|p| p.0.clone()),
+            dependencias: dependencias.as_ref().map(|p| p.0.clone()),
+            escala: match escala {
+                EscalaCrono::Dia => "dia",
+                EscalaCrono::Semana => "semana",
+                EscalaCrono::Mes => "mes",
+                EscalaCrono::Trimestre => "trimestre",
+            }
+            .into(),
+            px_por_dia: px,
+            desde: mo.desde.ordinal(),
+            hasta: mo.hasta.ordinal(),
+            hoy: hoy.ordinal(),
+            marcas: cr::marcas(mo.desde, mo.hasta, unidad, primero, 400).iter().map(dia_mac).collect(),
+            renglones,
+            incumplidas: mo.num_incumplidas() as u32,
+            fechas: fechas.iter().map(op).collect(),
+            relaciones: relaciones.iter().map(op).collect(),
+        })
+    }
+
+    /// El Cronograma: la escala («dia», «semana», «mes», «trimestre»), el
+    /// «Fin» y el «Depende de» (Windows a441f701). `quitar_*` los deja sin.
+    pub fn poner_cronograma(
+        &self,
+        id: String,
+        escala: Option<String>,
+        fin: Option<String>,
+        quitar_fin: bool,
+        dependencias: Option<String>,
+        quitar_dependencias: bool,
+    ) -> bool {
+        use pindesk_bases::interfaz::cronograma::{self as cr, EscalaCrono};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(mut v)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        if let Some(x) = escala {
+            let es = match x.as_str() {
+                "dia" => EscalaCrono::Dia,
+                "semana" => EscalaCrono::Semana,
+                "trimestre" => EscalaCrono::Trimestre,
+                _ => EscalaCrono::Mes,
+            };
+            v = cr::con_escala(&v, es);
+        }
+        if fin.is_some() || quitar_fin {
+            v = cr::con_fin(&v, fin.map(IdProp::new));
+        }
+        if dependencias.is_some() || quitar_dependencias {
+            v = cr::con_dependencias(&v, &base, dependencias.map(IdProp::new));
+        }
+        e.cambiar_vista(v)
+    }
+
+    /// La Galeria: el tamano («p», «m», «g»), el ajuste («recortar»,
+    /// «encajar») y la portada («ninguna», «imagen» o una propiedad).
+    pub fn poner_galeria(&self, id: String, tamano: Option<String>, ajuste: Option<String>, portada: Option<String>) -> bool {
+        use pindesk_bases::modelo::{Ajuste, OpcionesVista, Portada, Tamano};
+        self.con_vista(&id, |v| {
+            if let OpcionesVista::Galeria { portada: p, tamano: t, ajuste: a } = &mut v.opciones {
+                if let Some(x) = tamano.as_deref().and_then(Tamano::de_nombre) {
+                    *t = x;
+                }
+                if let Some(x) = ajuste.as_deref().and_then(Ajuste::de_nombre) {
+                    *a = x;
+                }
+                if let Some(x) = portada {
+                    *p = match x.as_str() {
+                        "ninguna" => Portada::Ninguna,
+                        "imagen" => Portada::PrimeraImagen,
+                        _ => Portada::Prop(IdProp::new(x)),
+                    };
+                }
+            }
+        })
+    }
+
     /// El calendario: la propiedad de fecha y el modo («mes» o «semana»).
     pub fn poner_calendario(&self, id: String, fecha: Option<String>, modo: Option<String>) -> bool {
         use pindesk_bases::modelo::{ModoCal, OpcionesVista};
@@ -1401,6 +1660,94 @@ pub struct SemanaMac {
     /// semana, o las 8:00.
     pub primer_minuto: u32,
     pub sin_fecha: u32,
+}
+
+/// Un renglon del **Cronograma**: la cabecera de un grupo (`carril`) o una
+/// tarea con su tramo en dias (con fraccion) desde el 1-1-1970.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RenglonMac {
+    pub carril: bool,
+    pub clave: String,
+    /// La fila (vacio en un carril).
+    pub fila: String,
+    /// La etiqueta del carril o el titulo de la tarea.
+    pub texto: String,
+    pub n: u32,
+    pub inicio: Option<f64>,
+    pub fin: Option<f64>,
+    pub hito: bool,
+    /// Las filas de las que depende.
+    pub predecesoras: Vec<String>,
+    /// Empieza antes de que acabe alguna de ellas.
+    pub incumplida: bool,
+    /// La familia de color (de la propiedad de color del cronograma).
+    pub color: Option<String>,
+}
+
+/// **El Cronograma** (Windows 213187e4, a441f701; `mesa/cronograma.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CronogramaMac {
+    pub inicio: String,
+    pub fin: Option<String>,
+    pub dependencias: Option<String>,
+    /// «dia», «semana», «mes» o «trimestre».
+    pub escala: String,
+    pub px_por_dia: f32,
+    pub desde: i64,
+    pub hasta: i64,
+    pub hoy: i64,
+    /// Los dias de las marcas de la cabecera.
+    pub marcas: Vec<DiaMac>,
+    pub renglones: Vec<RenglonMac>,
+    pub incumplidas: u32,
+    /// Lo que puede ser el «Fin» (fechas) y el «Depende de» (relaciones).
+    pub fechas: Vec<OpcionMac>,
+    pub relaciones: Vec<OpcionMac>,
+}
+
+/// Un valor de una tarjeta de la Galeria, con el nombre de su propiedad.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ValorDeTarjetaMac {
+    pub nombre: String,
+    pub texto: String,
+}
+
+/// Una tarjeta de la **Galeria**: la portada (la ruta del archivo del chat
+/// de la coleccion, imagen o PDF, o un enlace), el codigo, el titulo y hasta
+/// cuatro propiedades visibles con valor.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TarjetaMac {
+    pub id: String,
+    pub codigo: Option<String>,
+    pub titulo: String,
+    pub portada: Option<String>,
+    pub enlace: Option<String>,
+    pub valores: Vec<ValorDeTarjetaMac>,
+}
+
+/// Un grupo de la Galeria (sin agrupar, uno con clave «»).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GrupoDeGaleriaMac {
+    pub clave: String,
+    pub etiqueta: String,
+    pub color: Option<String>,
+    pub plegado: bool,
+    pub tarjetas: Vec<TarjetaMac>,
+}
+
+/// **La vista Galeria** (Windows fd07781e, 923c56d2, b67a6532).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GaleriaMac {
+    /// «p», «m» o «g».
+    pub tamano: String,
+    /// «recortar» o «encajar».
+    pub ajuste: String,
+    /// «ninguna», «imagen» (la primera del cuerpo) o el id de una propiedad.
+    pub portada: String,
+    /// Las propiedades ARCHIVOS que pueden dar portada.
+    pub portadas: Vec<OpcionMac>,
+    pub agrupada: bool,
+    pub grupos: Vec<GrupoDeGaleriaMac>,
 }
 
 /// Una semana del Mes: sus dias y sus barras (tambien las de un dia).
@@ -1886,6 +2233,41 @@ mod pruebas {
             assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         } else {
             panic!("sin «calendario»: {:?}", antes.tipos_nuevos);
+        }
+        // Galeria (Windows fd07781e): tarjetas con su titulo y sus valores.
+        if antes.tipos_nuevos.contains(&"galeria".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Gal".into(), "galeria".into()));
+            let g = m.galeria(id.clone(), "es".into()).unwrap();
+            let n: usize = g.grupos.iter().map(|x| x.tarjetas.len()).sum();
+            assert_eq!(n, m.tabla(id.clone(), String::new()).unwrap().filas.len(), "{g:?}");
+            assert!(g.grupos.iter().flat_map(|x| &x.tarjetas).all(|t| t.valores.len() <= 4));
+            assert!(m.poner_galeria(id.clone(), Some("g".into()), Some("encajar".into()), Some("ninguna".into())));
+            let g = m.galeria(id.clone(), "es".into()).unwrap();
+            assert_eq!((g.tamano.as_str(), g.ajuste.as_str(), g.portada.as_str()), ("g", "encajar", "ninguna"));
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «galeria»: {:?}", antes.tipos_nuevos);
+        }
+        // Cronograma (Windows 213187e4): renglones con su tramo, escala y fin.
+        if antes.tipos_nuevos.contains(&"cronograma".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Crono".into(), "cronograma".into()));
+            let c = m.cronograma(id.clone(), "es-ES".into(), 0).unwrap();
+            assert!(c.hasta >= c.desde && !c.marcas.is_empty(), "{c:?}");
+            assert!(c.renglones.iter().any(|r| !r.carril), "{c:?}");
+            assert!(m.poner_cronograma(id.clone(), Some("semana".into()), None, false, None, false));
+            assert_eq!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().escala, "semana");
+            assert!(m.poner_cronograma(id.clone(), Some("dia".into()), None, false, None, false));
+            let c = m.cronograma(id.clone(), "es-ES".into(), 0).unwrap();
+            assert_eq!(c.escala, "dia");
+            if let Some(f) = c.fechas.first() {
+                assert!(m.poner_cronograma(id.clone(), None, Some(f.id.clone()), false, None, false));
+                assert_eq!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().fin.as_deref(), Some(f.id.as_str()));
+                assert!(m.poner_cronograma(id.clone(), None, None, true, None, false));
+                assert!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().fin.is_none());
+            }
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «cronograma»: {:?}", antes.tipos_nuevos);
         }
         // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
         assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));

@@ -22,9 +22,9 @@ struct VistaListaIPad: View {
                     if !g.plegado { cuerpo(g) }
                 } header: {
                     if lista.agrupada {
-                        cabecera(g.etiqueta, total: g.total, color: g.color, plegado: g.plegado,
-                                 // Con subgrupos, el «+» va en cada uno.
-                                 anadir: lista.subagrupada ? nil : (grupo: g.clave, subgrupo: g.subgrupos.first?.clave ?? "")) {
+                        CabeceraDeGrupo(etiqueta: g.etiqueta, total: Int(g.total), color: g.color, plegado: g.plegado,
+                                        // Con subgrupos, el «+» va en cada uno.
+                                        anadir: lista.subagrupada ? nil : anadir(g.clave, g.subgrupos.first?.clave ?? "")) {
                             m.plegarGrupo(nivel: 0, clave: g.clave)
                         }
                     }
@@ -32,6 +32,7 @@ struct VistaListaIPad: View {
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .frame(maxHeight: .infinity)
@@ -40,8 +41,8 @@ struct VistaListaIPad: View {
     private func cuerpo(_ g: GrupoListaMac) -> some View {
         ForEach(g.subgrupos, id: \.clave) { s in
             if lista.subagrupada {
-                cabecera(s.etiqueta, total: UInt32(s.filas.count), color: nil, plegado: s.plegado,
-                         anadir: (grupo: g.clave, subgrupo: s.clave)) {
+                CabeceraDeGrupo(etiqueta: s.etiqueta, total: s.filas.count, color: nil, plegado: s.plegado,
+                                anadir: anadir(g.clave, s.clave)) {
                     m.plegarGrupo(nivel: 1, clave: s.clave)
                 }
                 .padding(.leading, 12)
@@ -53,40 +54,8 @@ struct VistaListaIPad: View {
         }
     }
 
-    private func cabecera(_ etiqueta: String, total: UInt32, color: String?, plegado: Bool,
-                          anadir: (grupo: String, subgrupo: String)?, plegar: @escaping () -> Void) -> some View {
-        HStack(spacing: 0) {
-            Button(action: plegar) {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Paleta.v2.gris)
-                        .rotationEffect(.degrees(plegado ? 0 : 90))
-                    if let color { Circle().fill(ModeloMesa.color(color)).frame(width: 9, height: 9) }
-                    Text(etiqueta).font(.system(size: 15, weight: .semibold)).foregroundStyle(Paleta.v2.texto).lineLimit(1)
-                    Text("\(total)").font(.system(size: 13)).foregroundStyle(Paleta.v2.gris).monospacedDigit()
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: 40)
-                .contentShape(Rectangle())
-            }
-            .accessibilityValue("\(total)")
-            if let anadir, !t.soloLectura {
-                Button {
-                    CuadrosIPad.pedirTexto(etiqueta, pista: Lengua.t("col-nueva-fila")) { titulo in
-                        guard let titulo else { return }
-                        m.nuevaFilaEn(grupo: anadir.grupo, subgrupo: anadir.subgrupo, titulo: titulo)
-                    }
-                } label: {
-                    Image(systemName: "plus").foregroundStyle(Paleta.v2.gris)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(Lengua.t("col-nueva-fila"))
-            }
-        }
-        .buttonStyle(.plain)
-        .textCase(nil)
+    private func anadir(_ grupo: String, _ subgrupo: String) -> ((String) -> Void)? {
+        t.soloLectura ? nil : { m.nuevaFilaEn(grupo: grupo, subgrupo: subgrupo, titulo: $0) }
     }
 
     private func fila(_ f: FilaListaMac) -> some View {

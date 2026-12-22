@@ -200,13 +200,13 @@ final class ModeloMesa: ObservableObject {
     }
 
     #if targetEnvironment(simulator)
-    /// `-PixPinModo lista|mes|semana|grafico` al arrancar: las fotos de
+    /// `-PixPinModo lista|mes|semana|galeria|cronograma|grafico` al arrancar: las fotos de
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "mes", "semana", "grafico"].contains(modo), tabla == nil else { return }
+              ["lista", "mes", "semana", "galeria", "cronograma", "grafico"].contains(modo), tabla == nil else { return }
         let calendario = modo == "mes" || modo == "semana"
-        crearDeSerie(calendario ? "actas" : "incidencias")
+        crearDeSerie(calendario || modo == "cronograma" ? "actas" : "incidencias")
         let tipo = calendario ? "calendario" : modo
         vistaNueva(Lengua.t("col-vista-\(tipo)"), tipo: tipo)
         if calendario { ponerCalendario(modo: modo) }
@@ -451,6 +451,12 @@ private struct VistaColeccionIPad: View {
                 VistaGraficoIPad(id: id, t: t, m: m)
             } else if tipo == "calendario" {
                 VistaCalendarioIPad(t: t, m: m, corregir: corregir)
+            } else if tipo == "galeria", let g = m.galeria {
+                VistaGaleriaIPad(g: g, t: t, m: m, corregir: corregir)
+                if !t.soloLectura, !g.agrupada { cajaNueva }
+            } else if tipo == "cronograma", let c = m.cronograma {
+                VistaCronogramaIPad(c: c, t: t, m: m, corregir: corregir)
+                if !t.soloLectura { cajaNueva }
             } else if tipo == "lista", let l = m.lista {
                 VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
                 // Agrupada, cada grupo lleva su «+».
@@ -520,6 +526,11 @@ private struct VistaColeccionIPad: View {
                         marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
                     }
                 } label: { Label(Lengua.t("col-ver-propiedades"), systemImage: "eye") }
+                switch t.vistas.first(where: { $0.id == t.vistaPuesta })?.tipo {
+                case "galeria": if let g = m.galeria { OpcionesDeGaleria(g: g, m: m) }
+                case "cronograma": if let c = m.cronograma { OpcionesDeCronograma(c: c, m: m) }
+                default: EmptyView()
+                }
                 Button { filtrando = true } label: {
                     Label(t.filtro.condiciones.isEmpty ? Lengua.t("col-ver-filtro")
                         : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
