@@ -205,7 +205,7 @@ final class ModeloMesa: ObservableObject {
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
               ["lista", "calendario", "grafico"].contains(modo), tabla == nil else { return }
-        crearDeSerie(modo == "calendario" ? "examenes" : "incidencias")
+        crearDeSerie(modo == "calendario" ? "actas" : "incidencias")
         vistaNueva(Lengua.t("col-vista-\(modo)"), tipo: modo)
         if modo == "lista", let p = tabla?.propiedades.first(where: { $0.agrupable && !$0.opciones.isEmpty }) {
             agrupar(p.id)
