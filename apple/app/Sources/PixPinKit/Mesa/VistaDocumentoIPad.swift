@@ -191,12 +191,8 @@ struct VistaDocumentoIPad: View {
 
     /// El enlace copiado, a los archivos de la propiedad.
     private func pegarEnlace(_ prop: String) {
-        let pb = UIPasteboard.general
-        let copiado = pb.url?.absoluteString ?? pb.string ?? ""
         guardar()
-        let aviso = m.mesa.pegarEnlaceEnFila(id: id, fila: fila, prop: prop, texto: copiado,
-                                             locale: Lengua.catalogo.etiqueta())
-        CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
+        m.pegarEnlace(id: id, fila: fila, prop: prop)
         releer()
     }
 

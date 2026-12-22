@@ -45922,6 +45922,10 @@ public struct FilaMac: Equatable, Hashable {
      * Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
      */
     public var marcadas: [Bool]
+    /**
+     * Por columna, los nombres de sus archivos (las fichas, Windows eb5e36ec).
+     */
+    public var archivos: [[String]]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -45931,12 +45935,16 @@ public struct FilaMac: Equatable, Hashable {
          */grupo: String, 
         /**
          * Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
-         */marcadas: [Bool]) {
+         */marcadas: [Bool], 
+        /**
+         * Por columna, los nombres de sus archivos (las fichas, Windows eb5e36ec).
+         */archivos: [[String]]) {
         self.id = id
         self.titulo = titulo
         self.valores = valores
         self.grupo = grupo
         self.marcadas = marcadas
+        self.archivos = archivos
     }
 
     
@@ -45959,7 +45967,8 @@ public struct FfiConverterTypeFilaMac: FfiConverterRustBuffer {
                 titulo: FfiConverterString.read(from: &buf), 
                 valores: FfiConverterSequenceString.read(from: &buf), 
                 grupo: FfiConverterString.read(from: &buf), 
-                marcadas: FfiConverterSequenceBool.read(from: &buf)
+                marcadas: FfiConverterSequenceBool.read(from: &buf), 
+                archivos: FfiConverterSequenceSequenceString.read(from: &buf)
         )
     }
 
@@ -45969,6 +45978,7 @@ public struct FfiConverterTypeFilaMac: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.valores, into: &buf)
         FfiConverterString.write(value.grupo, into: &buf)
         FfiConverterSequenceBool.write(value.marcadas, into: &buf)
+        FfiConverterSequenceSequenceString.write(value.archivos, into: &buf)
     }
 }
 

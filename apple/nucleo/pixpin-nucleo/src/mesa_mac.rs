@@ -70,6 +70,8 @@ pub struct FilaMac {
     pub grupo: String,
     /// Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
     pub marcadas: Vec<bool>,
+    /// Por columna, los nombres de sus archivos (las fichas, Windows eb5e36ec).
+    pub archivos: Vec<Vec<String>>,
 }
 
 /// Una vista de la coleccion (sus pestanas).
@@ -562,6 +564,13 @@ impl MesaMac {
                     .map(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
                     .collect(),
                 marcadas: columnas.iter().map(|p| matches!(f.valores.get(&p.id), Some(Valor::Casilla(true)))).collect(),
+                archivos: columnas
+                    .iter()
+                    .map(|p| match f.valores.get(&p.id) {
+                        Some(Valor::Archivos(l)) => l.iter().map(nombre_de_archivo).collect(),
+                        _ => Vec::new(),
+                    })
+                    .collect(),
             })
             .collect();
         Some(TablaMac {
@@ -4347,6 +4356,21 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
     })
 }
 
+/// El nombre que se ve de un archivo enlazado: el real, o el final del enlace.
+fn nombre_de_archivo(a: &pindesk_bases::modelo::RefArchivo) -> String {
+    use pindesk_bases::modelo::RefArchivo;
+    match a {
+        RefArchivo::Mensaje(uid, d) => d.as_ref().map(|d| d.nombre.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| uid.clone()),
+        RefArchivo::Enlace(u) => u
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|x| !x.is_empty() && !x.contains(':'))
+            .map(str::to_string)
+            .unwrap_or_else(|| u.clone()),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -4596,6 +4620,9 @@ mod pruebas {
         assert!(hecho.contains(&filas[0].titulo), "{hecho}");
         assert_eq!(pegar("https://ejemplo.org/plano.pdf"), Some(otra.clone()), "ya estaba");
         assert_ne!(pegar("dos palabras").unwrap(), hecho, "sin enlace");
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        let k = t.columnas_ids.iter().position(|c| *c == p).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == filas[0].id).unwrap().archivos[k].contains(&"plano.pdf".to_string()));
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

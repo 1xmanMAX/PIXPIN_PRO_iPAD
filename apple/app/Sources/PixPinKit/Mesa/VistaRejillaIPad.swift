@@ -147,6 +147,15 @@ struct VistaRejillaIPad: View {
                     m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
                 }
                 .id("\(f.id)#\(c.id)")
+            case "archivos":
+                Button { abrir(f.id) } label: { fichas(f.archivos.indices.contains(c.indice) ? f.archivos[c.indice] : []) }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            m.pegarEnlace(id: id, fila: f.id, prop: c.id)
+                            m.releer()
+                        } label: { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+                    }
             default:
                 Button { abrir(f.id) } label: {
                     Text(v.isEmpty ? " " : v).lineLimit(renglones)
@@ -156,6 +165,25 @@ struct VistaRejillaIPad: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    /// Los archivos de una celda (Windows eb5e36ec, Mac 1b1660d0): el primero
+    /// con su icono y cuantos mas.
+    private func fichas(_ nombres: [String]) -> some View {
+        HStack(spacing: 4) {
+            if let n = nombres.first {
+                Label(n, systemImage: "paperclip")
+                    .font(.system(size: 12))
+                    .lineLimit(1).truncationMode(.middle)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Paleta.v2.caja, in: Capsule())
+            }
+            if nombres.count > 1 {
+                Text("+\(nombres.count - 1)").font(.system(size: 12)).foregroundStyle(Paleta.v2.gris).fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func menuDeOpciones(_ f: FilaMac, _ c: Columna, _ v: String) -> some View {
@@ -180,6 +208,18 @@ struct VistaRejillaIPad: View {
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 .contentShape(Rectangle())
         }
+    }
+}
+
+extension ModeloMesa {
+    /// **«Pegar un enlace»**: el copiado, a los archivos de la fila (Windows
+    /// eb5e36ec, Mac 10412260); dice como fue.
+    func pegarEnlace(id: String, fila: String, prop: String) {
+        let pb = UIPasteboard.general
+        let copiado = pb.url?.absoluteString ?? pb.string ?? ""
+        let aviso = mesa.pegarEnlaceEnFila(id: id, fila: fila, prop: prop, texto: copiado,
+                                           locale: Lengua.catalogo.etiqueta())
+        CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
     }
 }
 
