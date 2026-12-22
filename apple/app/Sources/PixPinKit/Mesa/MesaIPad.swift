@@ -357,6 +357,9 @@ final class ModeloMesa: ObservableObject {
     func ordenar(_ prop: String?, asc: Bool) { cambiar { mesa.ordenar(id: $0, prop: prop, asc: asc) } }
     func agrupar(_ prop: String?) { cambiar { mesa.agrupar(id: $0, prop: prop) } }
     func alternarVisible(_ prop: String) { cambiar { mesa.alternarVisible(id: $0, prop: prop) } }
+    /// «Ver» > «Diseno» (Windows e2cdd250, Mac 56bd4e34).
+    func cambiarTipoDeVista(_ tipo: String) { cambiar { mesa.cambiarTipoDeVista(id: $0, tipo: tipo) } }
+    func alternarAjustarTexto() { cambiar { mesa.alternarAjustarTexto(id: $0) } }
     /// El editor de propiedad: si se pudo.
     func guardarPropiedad(_ p: PropiedadMac?, nombre: String, tipo: String, nuevas: [String], quitar: [String]) -> Bool {
         var hecho = false
@@ -777,6 +780,19 @@ private struct VistaColeccionIPad: View {
                         marcado(p.nombre, t.agruparPor == p.id) { m.agrupar(p.id) }
                     }
                 } label: { Label(Lengua.t("col-ver-agrupar"), systemImage: "rectangle.3.group") }
+                // El tipo de la vista puesta y, en una tabla, «Ajustar texto».
+                Menu {
+                    let puesta = t.vistas.first { $0.id == t.vistaPuesta }?.tipo
+                    ForEach(t.tiposNuevos, id: \.self) { tipo in
+                        marcado(Lengua.t("col-vista-\(tipo)"), tipo == puesta) {
+                            if tipo != puesta { m.cambiarTipoDeVista(tipo) }
+                        }
+                    }
+                    if let a = t.ajustarTexto {
+                        Divider()
+                        marcado(Lengua.t("col-ajustar-texto"), a) { m.alternarAjustarTexto() }
+                    }
+                } label: { Label(Lengua.t("col-ver-diseno"), systemImage: "square.grid.2x2") }
                 Menu {
                     ForEach(t.propiedades, id: \.id) { p in
                         marcado(p.nombre, p.visible) { m.alternarVisible(p.id) }
@@ -927,7 +943,16 @@ private struct VistaColeccionIPad: View {
                     .font(.system(size: 16))
                     .foregroundStyle(f.titulo.isEmpty ? Paleta.v2.gris : Paleta.v2.texto)
                 let valores = Array(zip(t.columnas, f.valores)).filter { !$0.1.isEmpty }
-                if !valores.isEmpty {
+                if !valores.isEmpty, t.ajustarTexto == true {
+                    // «Ajustar texto»: cada valor entero, en su renglon.
+                    ForEach(Array(valores.enumerated()), id: \.offset) { _, par in
+                        Text(par.1)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Paleta.v2.cuerpo)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel("\(par.0): \(par.1)")
+                    }
+                } else if !valores.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
                             ForEach(Array(valores.enumerated()), id: \.offset) { _, par in

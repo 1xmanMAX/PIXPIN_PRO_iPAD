@@ -9382,6 +9382,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func agrupar(id: String, prop: String?)  -> Bool
     
     /**
+     * «Ver › Diseño › Ajustar texto» de una tabla.
+     */
+    func alternarAjustarTexto(id: String)  -> Bool
+    
+    /**
      * **«Ver» › Propiedades**: ensenar u ocultar `prop` en la vista.
      */
     func alternarVisible(id: String, prop: String)  -> Bool
@@ -9439,6 +9444,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * «Borrar propiedad» (se restaura 90 dias; el titulo no se borra).
      */
     func borrarPropiedad(id: String, prop: String)  -> Bool
+    
+    /**
+     * **«Ver › Diseño»** (Windows e2cdd250, `SubVer::Diseno`): la vista
+     * puesta pasa a ser de `tipo`, con las opciones que le tocan (un
+     * tablero sin agrupar agrupa por sus columnas). Un paso de deshacer.
+     */
+    func cambiarTipoDeVista(id: String, tipo: String)  -> Bool
     
     /**
      * Las colecciones, por nombre.
@@ -10039,6 +10051,19 @@ open func agrupar(id: String, prop: String?) -> Bool  {
 }
     
     /**
+     * «Ver › Diseño › Ajustar texto» de una tabla.
+     */
+open func alternarAjustarTexto(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_alternar_ajustar_texto(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Ver» › Propiedades**: ensenar u ocultar `prop` en la vista.
      */
 open func alternarVisible(id: String, prop: String) -> Bool  {
@@ -10184,6 +10209,22 @@ open func borrarPropiedad(id: String, prop: String) -> Bool  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(prop),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Ver › Diseño»** (Windows e2cdd250, `SubVer::Diseno`): la vista
+     * puesta pasa a ser de `tipo`, con las opciones que le tocan (un
+     * tablero sin agrupar agrupa por sus columnas). Un paso de deshacer.
+     */
+open func cambiarTipoDeVista(id: String, tipo: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_cambiar_tipo_de_vista(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(tipo),uniffiCallStatus
     )
 })
 }
@@ -65903,6 +65944,10 @@ public struct TablaMac: Equatable, Hashable {
     public var vistaPuesta: String?
     public var tiposNuevos: [String]
     public var filtro: FiltroMac
+    /**
+     * «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
+     */
+    public var ajustarTexto: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -65914,7 +65959,10 @@ public struct TablaMac: Equatable, Hashable {
         /**
          * Las pestanas: las vistas vivas, la puesta y los tipos que admite
          * «Vista nueva» (los que la coleccion puede pintar, §12.2).
-         */vistas: [VistaMac], vistaPuesta: String?, tiposNuevos: [String], filtro: FiltroMac) {
+         */vistas: [VistaMac], vistaPuesta: String?, tiposNuevos: [String], filtro: FiltroMac, 
+        /**
+         * «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
+         */ajustarTexto: Bool?) {
         self.nombre = nombre
         self.columnas = columnas
         self.filas = filas
@@ -65930,6 +65978,7 @@ public struct TablaMac: Equatable, Hashable {
         self.vistaPuesta = vistaPuesta
         self.tiposNuevos = tiposNuevos
         self.filtro = filtro
+        self.ajustarTexto = ajustarTexto
     }
 
     
@@ -65962,7 +66011,8 @@ public struct FfiConverterTypeTablaMac: FfiConverterRustBuffer {
                 vistas: FfiConverterSequenceTypeVistaMac.read(from: &buf), 
                 vistaPuesta: FfiConverterOptionString.read(from: &buf), 
                 tiposNuevos: FfiConverterSequenceString.read(from: &buf), 
-                filtro: FfiConverterTypeFiltroMac.read(from: &buf)
+                filtro: FfiConverterTypeFiltroMac.read(from: &buf), 
+                ajustarTexto: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -65982,6 +66032,7 @@ public struct FfiConverterTypeTablaMac: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.vistaPuesta, into: &buf)
         FfiConverterSequenceString.write(value.tiposNuevos, into: &buf)
         FfiConverterTypeFiltroMac.write(value.filtro, into: &buf)
+        FfiConverterOptionBool.write(value.ajustarTexto, into: &buf)
     }
 }
 
@@ -99579,6 +99630,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_agrupar() != 8901) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_alternar_ajustar_texto() != 3692) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_alternar_visible() != 10751) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -99607,6 +99661,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_borrar_propiedad() != 13441) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_cambiar_tipo_de_vista() != 64359) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_colecciones() != 19684) {

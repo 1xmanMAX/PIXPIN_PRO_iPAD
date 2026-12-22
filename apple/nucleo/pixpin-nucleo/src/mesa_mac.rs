@@ -205,6 +205,8 @@ pub struct TablaMac {
     pub vista_puesta: Option<String>,
     pub tipos_nuevos: Vec<String>,
     pub filtro: FiltroMac,
+    /// «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
+    pub ajustar_texto: Option<bool>,
 }
 
 /// Lo de dentro del cerrojo: el repositorio compartido (`Rc<RefCell>`) y el
@@ -564,7 +566,46 @@ impl MesaMac {
                 .filter(|t| vistas::opciones_por_defecto(**t, &base, None, None).is_some())
                 .map(|t| t.nombre().to_string())
                 .collect(),
+            ajustar_texto: match vista.as_ref().map(|v| &v.opciones) {
+                Some(pindesk_bases::modelo::OpcionesVista::Tabla { ajustar_texto, .. }) => Some(*ajustar_texto),
+                _ => None,
+            },
         })
+    }
+
+    /// **«Ver › Diseño»** (Windows e2cdd250, `SubVer::Diseno`): la vista
+    /// puesta pasa a ser de `tipo`, con las opciones que le tocan (un
+    /// tablero sin agrupar agrupa por sus columnas). Un paso de deshacer.
+    pub fn cambiar_tipo_de_vista(&self, id: String, tipo: String) -> bool {
+        use pindesk_bases::modelo::OpcionesVista;
+        let Some(tipo) = TipoVista::de_nombre(&tipo) else { return false };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(mut v), Some(b)) = (e.vista().cloned(), e.base().cloned()) else { return false };
+        if v.tipo == tipo {
+            return false;
+        }
+        let Some(o) = vistas::opciones_por_defecto(tipo, &b, None, Some(&v.opciones)) else { return false };
+        if let OpcionesVista::Tablero { columnas_por, .. } = &o
+            && v.agrupar.is_none()
+        {
+            v.agrupar = Some(Agrupacion::de(columnas_por.clone()));
+        }
+        v.tipo = tipo;
+        v.opciones = o;
+        e.cambiar_vista(v)
+    }
+
+    /// «Ver › Diseño › Ajustar texto» de una tabla.
+    pub fn alternar_ajustar_texto(&self, id: String) -> bool {
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut hecho = false;
+        self.con_vista(&id, |v| {
+            if let OpcionesVista::Tabla { ajustar_texto, .. } = &mut v.opciones {
+                *ajustar_texto = !*ajustar_texto;
+                hecho = true;
+            }
+        }) && hecho
     }
 
     /// **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
@@ -4237,6 +4278,24 @@ mod pruebas {
             assert_eq!(o.tabla(id, String::new()).unwrap().nombre, "Pedidos");
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
+        }
+        // «Ver › Diseño» (Windows e2cdd250).
+        {
+            let o = mesa_en(&dir, "es");
+            let pedidos = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(pedidos, "es".into()).unwrap().id;
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert_eq!(t.ajustar_texto, Some(false), "una tabla");
+            assert!(o.alternar_ajustar_texto(copia.clone()));
+            assert_eq!(o.tabla(copia.clone(), String::new()).unwrap().ajustar_texto, Some(true));
+            assert!(!o.cambiar_tipo_de_vista(copia.clone(), "tabla".into()), "ya lo es");
+            assert!(o.cambiar_tipo_de_vista(copia.clone(), "lista".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert_eq!(t.vistas.iter().find(|v| Some(&v.id) == t.vista_puesta.as_ref()).unwrap().tipo, "lista");
+            assert_eq!(t.ajustar_texto, None);
+            assert!(!o.alternar_ajustar_texto(copia.clone()), "solo en tablas");
+            assert!(o.a_la_papelera(copia.clone(), true));
+            assert!(o.borrar_para_siempre(copia));
         }
         // El editor de propiedad (Windows e2cdd250).
         {
