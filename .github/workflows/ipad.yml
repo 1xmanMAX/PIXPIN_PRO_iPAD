@@ -14,12 +14,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Una ejecucion en marcha no se corta (compilar el nucleo la primera vez son
-# ~25 min y tiene que llegar a guardarse en la cache); de las que esperan
-# solo queda la ultima.
+# Solo se compila la ultima version: una subida nueva corta la que este en
+# marcha en su rama. (El nucleo se guarda en la cache nada mas compilarse.)
 concurrency:
   group: ipad-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   # La cuenta de PinDesk (`cuenta.rs`, Mac b69f72b), como Windows: sin estas
