@@ -282,7 +282,7 @@ impl ReplanteoMac {
             texto_este: p.texto_este.clone(),
             texto_cota: p.texto_cota.clone(),
             tomado: p.tomado,
-            hecho: e.cuenta(p),
+            hecho: p.tomado || e.avance.hecho(&p.nombre),
             id: t.map(|t| t.id.clone()),
             codigo: t.map(|t| t.codigo.clone()).unwrap_or_default(),
             de: t.and_then(|t| t.de.clone()),
@@ -1320,6 +1320,8 @@ mod pruebas {
         assert!(rp.viaja());
         // La estacion (EST) no cuenta: es de donde se mide.
         assert_eq!((rp.hechos(), rp.total()), (0, 2));
+        // Recien abierto no hay ninguno hecho: se ven con su simbolo.
+        assert!(rp.puntos().iter().all(|p| !p.hecho), "{:?}", rp.puntos());
         rp.poner_estacion(Some("1".into()));
         rp.poner_atras(Some("2".into()));
         let c = rp.cuentas("3".into()).unwrap();

@@ -172,9 +172,9 @@ capturas)
         mkdir -p "$datos/Documents"
         cp "$muestras/"* "$datos/Documents/"
         de=""; [[ "$tipo" == iPad ]] && de="iPad-"
-        # Una vuelta en vacio: tras encender el simulador, la primera vez
-        # tarda mas que la foto.
-        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        # Una vuelta en vacio (con seccion: sin pedir los avisos, que taparian
+        # todas las fotos): tras encender el simulador la primera tarda mas.
+        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 12
         for fichero in "$muestras/"*; do
             nombre="$(basename "$fichero")"
