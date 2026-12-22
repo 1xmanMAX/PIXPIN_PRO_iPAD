@@ -24,6 +24,7 @@ final class ModeloMesa: ObservableObject {
     init(mesa: MesaMac) {
         self.mesa = mesa
         colecciones = Self.ordenadas(mesa.colecciones())
+        propias = mesa.plantillasPropias()
     }
 
     /// Las propias primero; detras, las del sistema (chats, tareas...).
@@ -69,8 +70,41 @@ final class ModeloMesa: ObservableObject {
         plantillas.map(\.grupo).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    /// «Mis plantillas»: las guardadas aqui o en otro aparato.
+    @Published private(set) var propias: [PlantillaPropiaMac] = []
+    /// Lo que dice abajo un momento («Plantilla guardada: …»).
+    @Published private(set) var aviso: String?
+
+    func crearDePropia(_ id: String) {
+        guard let nueva = mesa.crearDePropia(id: id, titulo: Lengua.t("col-prop-nombre"),
+                                             vista: Lengua.t("col-vista-todos")) else { return }
+        buscarColeccion = ""
+        colecciones = Self.ordenadas(mesa.colecciones())
+        elegir(nueva)
+    }
+
+    func borrarPlantilla(_ id: String) {
+        _ = mesa.borrarPlantilla(id: id)
+        propias = mesa.plantillasPropias()
+    }
+
+    /// «Guardar como plantilla» la coleccion abierta, con o sin sus filas.
+    func guardarComoPlantilla(conFilas: Bool) {
+        guard let id = elegida else { return }
+        let nombre = mesa.guardarComoPlantilla(id: id, conFilas: conFilas)
+        UINotificationFeedbackGenerator().notificationOccurred(nombre == nil ? .error : .success)
+        let texto = nombre.map { Lengua.t("col-plc-guardada", ["d1": $0]) } ?? Lengua.t("col-exp-error")
+        aviso = texto
+        propias = mesa.plantillasPropias()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.aviso == texto { self?.aviso = nil }
+        }
+    }
+
     /// Lo llegado al sincronizar.
     func releer() {
+        propias = mesa.plantillasPropias()
         colecciones = Self.ordenadas(mesa.colecciones())
         cargarTabla()
     }
@@ -175,7 +209,7 @@ private struct ListaDeMesa: View {
                 List(m.vistas, id: \.id) { c in
                     Button { m.elegir(c.id) } label: {
                         HStack(spacing: 10) {
-                            Text(c.icono ?? "🗂")
+                            IconoDeColeccion(icono: c.icono)
                             Text(c.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1)
                             Spacer(minLength: 8)
                             Text("\(c.filas)").foregroundStyle(Paleta.v2.gris).monospacedDigit()
@@ -197,6 +231,24 @@ private struct ListaDeMesa: View {
     private var menuNueva: some View {
         Menu {
             Button { m.crearColeccion() } label: { Label(Lengua.t("col-plc-en-blanco"), systemImage: "plus") }
+            if !m.propias.isEmpty {
+                Section(Lengua.t("col-plc-mias")) {
+                    ForEach(m.propias, id: \.id) { p in
+                        Button { m.crearDePropia(p.id) } label: { Text(verbatim: "\(p.icono ?? "🗂") \(p.nombre)") }
+                    }
+                    Menu {
+                        ForEach(m.propias, id: \.id) { p in
+                            Button(role: .destructive) {
+                                // Se borra en todos los aparatos: se pregunta.
+                                CuadrosIPad.confirmar(p.nombre, titulo: Lengua.t("col-plc-borrar"),
+                                                      si: Lengua.t("chat-borrar"), peligro: true) { si in
+                                    if si { m.borrarPlantilla(p.id) }
+                                }
+                            } label: { Text(verbatim: p.nombre) }
+                        }
+                    } label: { Label(Lengua.t("col-plc-borrar"), systemImage: "trash") }
+                }
+            }
             ForEach(m.gruposDePlantillas, id: \.self) { g in
                 Section(g) {
                     ForEach(m.plantillas.filter { $0.grupo == g }, id: \.id) { p in
@@ -213,6 +265,38 @@ private struct ListaDeMesa: View {
         }
         .cristal(Circle(), interactivo: true)
         .accessibilityLabel(Lengua.t("col-plc-titulo"))
+    }
+}
+
+/// El icono de una coleccion: su emoji, o el dibujo de las del sistema (el
+/// nucleo dice «chat», «folder»… y no hay que escribirlo tal cual).
+struct IconoDeColeccion: View {
+    let icono: String?
+
+    static func simbolo(_ nombre: String?) -> String? {
+        switch nombre {
+        case "chat": "bubble.left.and.bubble.right"
+        case "message": "text.bubble"
+        case "task": "checklist"
+        case "folder": "folder"
+        case "photo": "photo"
+        case "draw": "scribble.variable"
+        case "mic": "mic"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let s = Self.simbolo(icono) {
+                Image(systemName: s).foregroundStyle(Paleta.v2.acento)
+            } else {
+                Text(verbatim: icono ?? "🗂")
+            }
+        }
+        .font(.system(size: 17))
+        .frame(width: 28)
+        .accessibilityHidden(true)
     }
 }
 
@@ -241,6 +325,18 @@ private struct VistaColeccionIPad: View {
             calculos
         }
         .background(Paleta.v2.fondo)
+        .overlay(alignment: .bottom) {
+            if let a = m.aviso {
+                Text(verbatim: a)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Paleta.v2.texto)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .cristal(Capsule())
+                    .padding(.horizontal, 16).padding(.bottom, 72)
+                    .allowsHitTesting(false)
+            }
+        }
         .sheet(isPresented: $filtrando) {
             FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
         }
@@ -292,6 +388,13 @@ private struct VistaColeccionIPad: View {
             Divider()
             Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
                 .disabled(!t.puedeRehacer)
+            if m.mesa.guarda() {
+                Divider()
+                Menu {
+                    Button(Lengua.t("col-plc-incluir-filas")) { m.guardarComoPlantilla(conFilas: true) }
+                    Button(Lengua.t("col-plc-guardar-como")) { m.guardarComoPlantilla(conFilas: false) }
+                } label: { Label(Lengua.t("col-plc-guardar-como"), systemImage: "square.and.arrow.down") }
+            }
         } label: {
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 15))

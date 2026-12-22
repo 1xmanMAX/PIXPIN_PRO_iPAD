@@ -1,4 +1,5 @@
 import PixPinCore
+import UIKit
 import XCTest
 @testable import PixPinKit
 
@@ -55,6 +56,39 @@ final class SistemaTests: XCTestCase {
         e.comentario = ""
         e.textos = ["  "]
         XCTAssertNil(BuzonCompartido.textoDeLaNota(e))
+    }
+
+    @MainActor
+    func testSinGrupoLoCompartidoVaPorElPortapapeles() throws {
+        let pb = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pb.name) }
+        // Caso negativo: lo copiado por otra app no se toca.
+        pb.string = "hola"
+        XCTAssertFalse(BuzonCompartido.delPortapapeles(pb, a: raiz))
+        XCTAssertEqual(pb.string, "hola")
+        let c = try BuzonCompartido.nuevaEntrega(en: raiz)
+        let n1 = try c.anadir(datos: Data("uno".utf8), nombre: "a.txt")
+        let n2 = try c.anadir(datos: Data("dos".utf8), nombre: "b.txt")
+        let e = EntregaCompartida(chat: "", nombreDelChat: "Mensajes guardados", comentario: "nota",
+                                  textos: ["https://ejemplo.es"], ficheros: [n1, n2], creada: 1)
+        XCTAssertTrue(try BuzonCompartido.alPortapapeles(c, e, en: pb))
+        c.tirar()
+        XCTAssertTrue(BuzonCompartido.delPortapapeles(pb, a: raiz))
+        let llegada = try XCTUnwrap(BuzonCompartido.entregasPendientes(en: raiz).first)
+        XCTAssertEqual(llegada.entrega, e)
+        let dir = llegada.carpeta.appendingPathComponent(BuzonCompartido.carpetaFicheros)
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("b.txt"), encoding: .utf8), "dos")
+        // No se recoge dos veces.
+        XCTAssertFalse(BuzonCompartido.delPortapapeles(pb, a: raiz))
+    }
+
+    func testElGrupoSeLeeDelPerfilConQueSeFirmo() throws {
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: ["Entitlements": ["com.apple.security.application-groups": ["group.io.github.1xmanmax.pixpin.EQUIPO"]]],
+            format: .xml, options: 0)
+        let perfil = Data([0x30, 0x82, 0xFF]) + plist + Data([0x00, 0xA0])
+        XCTAssertEqual(BuzonCompartido.grupos(delPerfil: perfil), ["group.io.github.1xmanmax.pixpin.EQUIPO"])
+        XCTAssertTrue(BuzonCompartido.grupos(delPerfil: Data("nada".utf8)).isEmpty)
     }
 
     func testUnaEntregaSoloSeRecogeCuandoEstaAcabada() throws {

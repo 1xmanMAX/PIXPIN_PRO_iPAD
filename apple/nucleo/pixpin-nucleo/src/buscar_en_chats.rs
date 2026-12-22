@@ -222,7 +222,9 @@ struct Indice {
 impl Indice {
     /// Relee los chats nuevos o cambiados y suelta los que ya no estan.
     fn poner_al_dia(&mut self, raiz: &Path) {
-        let fichas = almacen::Indice::leer(raiz).proyectos;
+        let mut fichas = almacen::Indice::leer(raiz).proyectos;
+        // Los de Mesa (colecciones y plantillas) no se ensenan como chats.
+        fichas.retain(|f| !almacen::es_chat_reservado(&f.id));
         let antes: Vec<String> = self.chats.iter().map(|c| c.id.clone()).collect();
         let mut viejos: HashMap<String, Chat> = std::mem::take(&mut self.chats)
             .into_iter()

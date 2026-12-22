@@ -78,6 +78,31 @@ completa() {
     echo "==> La app lleva dentro todo lo que carga:"; ls "$app/Frameworks"
 }
 
+# **Pide sus permisos**: compilada sin firmar, la app no lleva dentro que
+# necesita el App Group, y Sideloadly/AltStore no se lo ponen (Compartir y los
+# widgets no hablan con la app). Se firma «de nadie» (ad hoc) solo para que
+# los lleve escritos; quien la instala la firma encima con su Apple ID.
+pide_permisos() {
+    local app="$1" p nombre limpio
+    limpio="$(mktemp -d)"
+    for p in "$app/Frameworks/"*; do codesign --force --sign - "$p"; done
+    for p in "$app/PlugIns/"*.appex "$app"; do
+        nombre="$(basename "$p")"
+        case "$nombre" in
+            PixPin.app) nombre=App ;;
+            *) nombre="${nombre%PixPin.appex}" ;;
+        esac
+        # Sin los comentarios del XML, que codesign no siempre acepta.
+        plutil -convert xml1 -o "$limpio/$nombre.plist" "xcode/Soporte/$nombre.entitlements"
+        codesign --force --sign - --entitlements "$limpio/$nombre.plist" --generate-entitlement-der "$p"
+        codesign -d --entitlements - --xml "$p" 2>/dev/null | grep -q "group.io.github.1xmanmax.pixpin" \
+            || { echo "$p no pide el App Group" >&2; return 1; }
+    done
+    codesign --verify --deep --strict "$app"
+    rm -rf "$limpio"
+    echo "==> La app y sus extensiones piden el App Group"
+}
+
 # Que Xcode siga compilando los demas ficheros tras un error.
 defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES 2>/dev/null || true
 
@@ -170,6 +195,7 @@ ipa)
         -destination "generic/platform=iOS"
     app="$DERIVADOS/Build/Products/Release-iphoneos/PixPin.app"
     completa "$app" "$DERIVADOS/Build/Products/Release-iphoneos"
+    pide_permisos "$app"
     tmp="$(mktemp -d)"
     mkdir -p "$tmp/Payload"
     cp -R "$app" "$tmp/Payload/"

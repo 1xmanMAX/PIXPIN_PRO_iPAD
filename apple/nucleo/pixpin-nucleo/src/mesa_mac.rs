@@ -198,6 +198,9 @@ struct Dentro {
     yo: BTreeSet<String>,
     /// Si lo hecho se guarda (el almacen) o vive en memoria.
     guarda: bool,
+    /// Para las plantillas propias (Windows `almacen_y_raiz`): el almacen,
+    /// la raiz y el codigo de este aparato. Sin ellos (en memoria), no hay.
+    propias: Option<(Arc<dyn pindesk_almacen::AlmacenDeMensajes>, std::path::PathBuf, String)>,
 }
 // SAFETY: el `Rc` del repositorio y sus clones (el del `EstadoDeBase`) viven
 // todos aqui dentro y se mueven juntos; nada sale de `Dentro`, y todo acceso
@@ -271,8 +274,57 @@ impl MesaMac {
         let (repo, _) = RepositorioDeBasesFalso::con_ejemplos(Box::new(crate::ahora_ms), 7);
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
-            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false }),
+            dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None }),
         })
+    }
+
+    /// **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
+    /// crearon. Vacio con la Mesa en memoria.
+    pub fn plantillas_propias(&self) -> Vec<PlantillaPropiaMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((almacen, _, _)) = d.propias.as_ref() else {
+            return Vec::new();
+        };
+        propias::listar(&**almacen)
+            .into_iter()
+            .map(|p| PlantillaPropiaMac {
+                id: p.id.clone(),
+                nombre: p.nombre.clone(),
+                icono: p.esquema.icono.clone(),
+                filas: p.filas_de_ejemplo.len() as u32,
+            })
+            .collect()
+    }
+
+    /// Una coleccion nueva desde la plantilla propia `id`.
+    pub fn crear_de_propia(&self, id: String, titulo: String, vista: String) -> Option<String> {
+        let p = {
+            let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+            let (almacen, _, _) = d.propias.as_ref()?;
+            propias::listar(&**almacen).into_iter().find(|p| p.id == id)?
+        };
+        Some(self.crear_desde(p.nombre.clone(), Some(&p), titulo, vista))
+    }
+
+    /// **«Guardar como plantilla»** la coleccion `id` (con sus filas como
+    /// ejemplo si `con_filas`). Devuelve el nombre con que quedo, o `None` si
+    /// no se pudo (la Mesa en memoria, o el almacen fallo).
+    pub fn guardar_como_plantilla(&self, id: String, con_filas: bool) -> Option<String> {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let (almacen, raiz, aparato) = d.propias.clone()?;
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let filas: Vec<pindesk_bases::modelo::Fila> = e.filas().filas().cloned().collect();
+        let nuevo = pindesk_proyecto::codigos::nuevo();
+        let p = pindesk_bases::plantillas::propias::desde_coleccion(&base, &filas, &nuevo, &base.nombre, con_filas);
+        propias::guardar(&*almacen, &raiz, &aparato, &p).then(|| p.nombre.clone())
+    }
+
+    /// Borra la plantilla propia `id` (en todos los aparatos: es un mensaje
+    /// del chat reservado).
+    pub fn borrar_plantilla(&self, id: String) -> bool {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        d.propias.as_ref().is_some_and(|(almacen, _, _)| propias::borrar(&**almacen, &id))
     }
 
     /// Si lo hecho se guarda (sin el aviso `col-win-aviso-prueba`).
@@ -629,6 +681,119 @@ impl Nucleo {
     }
 }
 
+/// Una plantilla propia («Mis plantillas»).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PlantillaPropiaMac {
+    pub id: String,
+    pub nombre: String,
+    pub icono: Option<String>,
+    /// Las filas de ejemplo que lleva.
+    pub filas: u32,
+}
+
+/// **Las plantillas propias en el almacen** (Windows `mesa/plantillas.rs`,
+/// «El almacen»): un mensaje «plantilla» por plantilla en el chat reservado
+/// `CHAT_DE_PLANTILLAS`, con el mismo codigo en todos los aparatos, asi que
+/// viajan con la sincronizacion.
+mod propias {
+    use pindesk_almacen::AlmacenDeMensajes;
+    use pindesk_bases::plantillas::propias;
+    use pindesk_bases::servicios::PlantillaDeBase;
+    use pindesk_proyecto::almacen::CHAT_DE_PLANTILLAS as CHAT;
+
+    /// El codigo del mensaje de la plantilla `id`: el mismo en todos los
+    /// aparatos (guardarla otra vez pone al dia el mismo mensaje).
+    fn uid_de(id: &str) -> String {
+        pindesk_proyecto::codigos::de(&format!("plantilla:{id}"))
+    }
+
+    /// Las plantillas propias, por cuando se crearon.
+    pub(super) fn listar(almacen: &dyn AlmacenDeMensajes) -> Vec<PlantillaDeBase> {
+        let Ok(l) = almacen.del_chat(CHAT) else {
+            return Vec::new();
+        };
+        let mut v: Vec<(i64, String, PlantillaDeBase)> = l
+            .iter()
+            .filter(|m| m.miniapp.as_deref() == Some(propias::DOC))
+            .filter_map(|m| {
+                let p = propias::leer(&m.texto)?;
+                Some((propias::creada(&m.texto).unwrap_or(m.cuando), p.id.clone(), p))
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        v.into_iter().map(|x| x.2).collect()
+    }
+
+    /// El chat reservado, si aun no esta (o ya llego de otro aparato): mismo
+    /// id en todos, asi el proyecto se junta.
+    fn asegurar_chat(raiz: &std::path::Path, ahora: i64, aparato: &str) {
+        let mut indice = pindesk_proyecto::almacen::Indice::leer(raiz);
+        if indice.proyectos.iter().any(|f| f.id == CHAT) {
+            return;
+        }
+        let mut f = pindesk_proyecto::almacen::Ficha::nueva(
+            pindesk_proyecto::almacen::NOMBRE_DEL_CHAT_DE_PLANTILLAS,
+            ahora,
+            aparato,
+        );
+        f.id = CHAT.into();
+        indice.proyectos.push(f);
+        let _ = indice.guardar(raiz);
+    }
+
+    /// Pone o anade el mensaje de `p`.
+    pub(super) fn guardar(
+        almacen: &dyn AlmacenDeMensajes,
+        raiz: &std::path::Path,
+        aparato: &str,
+        p: &PlantillaDeBase,
+    ) -> bool {
+        use pindesk_proyecto::cuaderno::{Clase, Mensaje};
+        let ahora = crate::ahora_ms();
+        asegurar_chat(raiz, ahora, aparato);
+        let uid = uid_de(&p.id);
+        let previo = almacen.por_uid(CHAT, &uid).ok().flatten();
+        let cuando = previo.as_ref().map_or(ahora, |m| propias::creada(&m.texto).unwrap_or(m.cuando));
+        let texto = propias::escribir(p, cuando);
+        let numero = almacen
+            .del_chat(CHAT)
+            .map(|v| v.iter().map(|m| m.numero).max().unwrap_or(0) + 1)
+            .unwrap_or(1);
+        pindesk_almacen::contrato::transaccion(almacen, CHAT, pindesk_almacen::Espera::Duradera, |tr| {
+            match previo.clone() {
+                Some(m) if m.texto == texto => {}
+                Some(mut m) => {
+                    m.texto = texto.clone();
+                    tr.poner(m);
+                }
+                None => tr.anadir(vec![Mensaje {
+                    id: format!("plantilla-{uid}"),
+                    cuando,
+                    numero,
+                    clase: Some(Clase::MiniApp),
+                    texto: texto.clone(),
+                    miniapp: Some(propias::DOC.into()),
+                    proyecto: Some(CHAT.into()),
+                    uid: Some(uid.clone()),
+                    aparato: Some(aparato.into()).filter(|a: &String| !a.is_empty()),
+                    ..Default::default()
+                }]),
+            }
+            Ok(())
+        })
+        .is_ok()
+    }
+
+    pub(super) fn borrar(almacen: &dyn AlmacenDeMensajes, id: &str) -> bool {
+        let uid = uid_de(id);
+        pindesk_almacen::contrato::transaccion(almacen, CHAT, pindesk_almacen::Espera::Duradera, |tr| {
+            tr.quitar(&[uid.clone()].into());
+            Ok(())
+        })
+        .is_ok()
+    }
+}
+
 /// Una plantilla de coleccion de serie, para «Nueva colección».
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct PlantillaDeSerieMac {
@@ -685,7 +850,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
     let almacen: Arc<dyn pindesk_almacen::AlmacenDeMensajes> = pindesk_almacen::del_proceso(raiz);
     let repo = pindesk_almacen::colecciones::RepositorioDeBasesAlmacen::new(
         raiz,
-        almacen,
+        almacen.clone(),
         &aparato,
         Box::new(crate::ahora_ms),
         crate::ahora_ms() as u64,
@@ -714,7 +879,8 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
     .con_identidad(yo.clone(), &aparato);
     let repo: RepoCompartido =
         Rc::new(RefCell::new(pindesk_bases::sistema::RepositorioConSistema::new(repo, sistema)));
-    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true }) })
+    let propias = Some((almacen, raiz.to_path_buf(), aparato.clone()));
+    Arc::new(MesaMac { dentro: Mutex::new(Dentro { repo, estado: None, yo, guarda: true, propias }) })
 }
 
 #[cfg(test)]
@@ -752,6 +918,19 @@ mod pruebas {
         assert_eq!(t.nombre, ps[0].nombre);
         assert!(!t.filas.is_empty(), "filas de ejemplo");
         assert!(otra.crear_de_serie("no-existe".into(), "es".into(), String::new(), String::new()).is_none());
+        // «Mis plantillas»: guardar como plantilla, crear desde ella y borrarla.
+        assert!(otra.plantillas_propias().is_empty());
+        let pedidos = c[0].id.clone();
+        assert_eq!(otra.guardar_como_plantilla(pedidos, true).as_deref(), Some("Pedidos"));
+        let mias = otra.plantillas_propias();
+        assert_eq!(mias.len(), 1, "{mias:?}");
+        assert_eq!(mias[0].filas, 1);
+        let nueva = otra.crear_de_propia(mias[0].id.clone(), "Nombre".into(), "Todos".into()).unwrap();
+        let t = otra.tabla(nueva, String::new()).unwrap();
+        assert!(t.filas.iter().any(|f| f.titulo == "Cemento"), "{:?}", t.filas);
+        assert!(otra.borrar_plantilla(mias[0].id.clone()));
+        assert!(otra.plantillas_propias().is_empty());
+        assert!(MesaMac::nueva().plantillas_propias().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

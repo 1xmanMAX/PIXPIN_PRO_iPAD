@@ -22,10 +22,46 @@
 // (`xcode/project.yml`), que no llevan PixPinKit ni el nucleo.
 
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 public enum BuzonCompartido {
-    /// El App Group de la app y sus extensiones (entitlements de los tres).
-    public static let grupo = "group.io.github.1xmanmax.pixpin"
+    /// El App Group que piden la app y sus extensiones (sus entitlements).
+    public static let grupoDePartida = "group.io.github.1xmanmax.pixpin"
+    /// **El grupo que hay de verdad**. Al instalarla con un Apple ID propio
+    /// (Sideloadly, AltStore), la herramienta puede darle otro nombre (con el
+    /// equipo detras), porque un grupo es de una sola cuenta: se busca en lo
+    /// que dejo al firmar.
+    public static let grupo: String = {
+        var posibles = [grupoDePartida]
+        posibles += Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+        if let perfil = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let datos = try? Data(contentsOf: perfil) {
+            posibles += grupos(delPerfil: datos)
+        }
+        #if canImport(Darwin)
+        // Primero los nuestros, por si la cuenta tiene otros grupos.
+        let nuestros = posibles.filter { $0.contains(grupoDePartida.dropFirst("group.".count)) }
+        return (nuestros + posibles).first {
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
+        } ?? grupoDePartida
+        #else
+        return grupoDePartida
+        #endif
+    }()
+
+    /// Los App Groups que da un perfil (`embedded.mobileprovision`: un plist
+    /// dentro de un sobre firmado).
+    static func grupos(delPerfil datos: Data) -> [String] {
+        guard let desde = datos.range(of: Data("<?xml".utf8)),
+              let hasta = datos.range(of: Data("</plist>".utf8), in: desde.lowerBound..<datos.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(
+                from: datos.subdata(in: desde.lowerBound..<hasta.upperBound), format: nil) as? [String: Any],
+              let permisos = plist["Entitlements"] as? [String: Any] else { return [] }
+        return permisos["com.apple.security.application-groups"] as? [String] ?? []
+    }
+
     /// El aviso de Darwin que manda la extension al dejar una entrega (por
     /// si la app esta delante, en Split View o Slide Over).
     public static let avisoDeEntrega = "io.github.1xmanmax.pixpin.entrega"
@@ -54,6 +90,64 @@ public enum BuzonCompartido {
         return nil
         #endif
     }
+
+    /// El buzon de la propia app, para lo que llega por el portapapeles
+    /// cuando no hay App Group.
+    static func raizDeLaApp() -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(carpeta, isDirectory: true)
+    }
+
+    #if canImport(UIKit)
+    // MARK: Sin App Group: por el portapapeles
+
+    static let tipoEntrega = "io.github.1xmanmax.pixpin.entrega"
+    static let tipoFichero = "io.github.1xmanmax.pixpin.fichero"
+    /// Lo mas que se manda asi (la extension tiene muy poca memoria).
+    public static let topePorPortapapeles = 40 * 1024 * 1024
+    /// Lo que abre la extension para que la app lo recoja ya.
+    public static let enlaceDeRecoger = URL(string: "pindesk://recoger-compartido")!
+
+    /// Una entrega acabada, al portapapeles: solo en este aparato y diez
+    /// minutos. `false` si pesa demasiado.
+    @MainActor
+    public static func alPortapapeles(_ carpeta: CarpetaDeEntrega, _ e: EntregaCompartida,
+                                      en pb: UIPasteboard, ahora: Date = Date()) throws -> Bool {
+        var piezas: [[String: Any]] = [[tipoEntrega: try JSONEncoder().encode(e)]]
+        var peso = 0
+        for n in e.ficheros {
+            let url = carpeta.ficheros.appendingPathComponent(n)
+            peso += try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard peso <= topePorPortapapeles else { return false }
+            piezas.append([tipoFichero: try Data(contentsOf: url, options: .mappedIfSafe)])
+        }
+        pb.setItems(piezas, options: [.localOnly: true, .expirationDate: ahora.addingTimeInterval(600)])
+        return true
+    }
+
+    /// Lo que dejo la extension en el portapapeles, como una entrega mas en
+    /// `raiz`; el portapapeles queda vacio. Mirar el tipo no pide permiso:
+    /// iOS solo pregunta si de verdad hay algo nuestro que leer.
+    @MainActor
+    @discardableResult
+    static func delPortapapeles(_ pb: UIPasteboard, a raiz: URL) -> Bool {
+        guard pb.contains(pasteboardTypes: [tipoEntrega]) else { return false }
+        let piezas = pb.items
+        guard let datos = piezas.lazy.compactMap({ $0[tipoEntrega] as? Data }).first,
+              var e = try? JSONDecoder().decode(EntregaCompartida.self, from: datos) else { return false }
+        let ficheros = piezas.compactMap { $0[tipoFichero] as? Data }
+        guard ficheros.count == e.ficheros.count, let carpeta = try? nuevaEntrega(en: raiz) else { return false }
+        do {
+            e.ficheros = try zip(e.ficheros, ficheros).map { try carpeta.anadir(datos: $1, nombre: $0) }
+            try carpeta.cerrar(e)
+        } catch {
+            carpeta.tirar()
+            return false
+        }
+        pb.items = []
+        return true
+    }
+    #endif
 
     // MARK: La lista de proyectos
 

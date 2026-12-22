@@ -48,6 +48,40 @@ final class MesaIPadTests: XCTestCase {
         XCTAssertEqual(m.colecciones.count, antes)
     }
 
+    func testUnaPlantillaPropiaSeGuardaYSeUsa() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("mesa-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let m = ModeloMesa(mesa: nucleo.mesa(locale: "es"))
+        // Caso negativo: sin coleccion abierta no se guarda nada.
+        m.guardarComoPlantilla(conFilas: true)
+        XCTAssertTrue(m.propias.isEmpty)
+        m.crearColeccion()
+        m.nuevaFila("Cemento")
+        m.guardarComoPlantilla(conFilas: true)
+        let mia = try XCTUnwrap(m.propias.first)
+        XCTAssertEqual(mia.filas, 1)
+        XCTAssertNotNil(m.aviso)
+        m.elegir(nil)
+        m.crearDePropia(mia.id)
+        XCTAssertEqual(m.tabla?.filas.map(\.titulo), ["Cemento"])
+        m.borrarPlantilla(mia.id)
+        XCTAssertTrue(m.propias.isEmpty)
+    }
+
+    func testLasColeccionesDelSistemaLlevanDibujo() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("mesa-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let sistema = nucleo.mesa(locale: "es").colecciones().filter(\.sistema)
+        XCTAssertFalse(sistema.isEmpty)
+        for c in sistema {
+            let s = try XCTUnwrap(IconoDeColeccion.simbolo(c.icono), c.nombre)
+            XCTAssertNotNil(UIImage(systemName: s), s)
+        }
+        XCTAssertNil(IconoDeColeccion.simbolo("🗂"))
+    }
+
     func testLaZonaMarcadaSeRecortaEnPixeles() throws {
         let formato = UIGraphicsImageRendererFormat()
         formato.scale = 2
