@@ -236,15 +236,10 @@ pub fn limpiar_tras_llegar(raiz: &Path, f: &Ficha) {
 /// **Pone la foto de un proyecto** en su ficha del indice. Si se deja de
 /// usar una imagen nacida aqui, se borra (y el `logo.png` de antes con ella).
 pub fn poner(raiz: &Path, id: &str, a: &Avatar) -> std::io::Result<()> {
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == id) else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "no hay ese proyecto",
-        ));
-    };
-    f.resto.insert(CLAVE.into(), a.a_valor());
-    indice.guardar(raiz)?;
+    Indice::cambiar_ficha(raiz, id, |f| {
+        f.resto.insert(CLAVE.into(), a.a_valor());
+    })?
+    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no hay ese proyecto"))?;
     limpiar_imagenes(raiz, id, a.ruta.as_deref().filter(|_| a.es_imagen()));
     Ok(())
 }

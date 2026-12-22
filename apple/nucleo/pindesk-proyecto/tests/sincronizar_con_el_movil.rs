@@ -3715,3 +3715,50 @@ fn lo_que_caduca_en_el_buzon_del_pc_se_va_del_movil_y_no_vuelve() {
     p.desde_movil(&[GENERAL]);
     assert_eq!(nombres(buzon_pc(&p, &g.id)), ["otra.apk"], "no vuelve");
 }
+
+#[test]
+fn con_el_pc_tambien_se_va_por_diferencias_dirija_quien_dirija() {
+    use pindesk_sincro::medidas;
+    let p = montar("por-diferencias");
+    let g = p.guardados();
+    for i in 0..40 {
+        p.nota_pc(&g, &format!("del PC {i}"));
+    }
+    p.vuelta_desde_pc();
+    p.vuelta_desde_pc();
+    let ultima = || medidas::ultima(&p.raiz()).unwrap();
+    // Cambia cada lado, y se escribe en los dos a la vez.
+    p.nota_pc(&g, "otra del PC");
+    p.vuelta_desde_pc();
+    let r = ultima();
+    assert_eq!((r.parciales, r.enteros, r.huecos), (1, 0, 0), "{r:?}");
+    p.nota_movil("m1", "del movil", None);
+    p.nota_pc(&g, "y otra");
+    p.vuelta_desde_pc();
+    let r = ultima();
+    assert_eq!((r.parciales, r.enteros, r.huecos), (1, 0, 0), "{r:?}");
+    // Un retoque de lo que ya estaba, hecho por el PC.
+    let carpeta = almacen::carpeta(&p.raiz(), &g.id);
+    let mut m = p.mensajes_pc(&g.id).remove(3);
+    m.texto = "editada en el PC".into();
+    assert!(cuaderno::reemplazar(&carpeta, &m).unwrap());
+    p.vuelta_desde_pc();
+    let r = ultima();
+    assert_eq!((r.parciales, r.enteros, r.huecos), (1, 0, 0), "{r:?}");
+    // Y cuando dirige el movil, el PC contesta por diferencias.
+    p.nota_pc(&g, "la del final");
+    let hecho = p.desde_movil(&[GENERAL]);
+    assert_eq!(hecho.traidos, 1, "{hecho:?}");
+    let textos = p.textos_movil(GENERAL);
+    assert_eq!(textos, p.textos_pc(&g.id));
+    for t in [
+        "otra del PC",
+        "y otra",
+        "del movil",
+        "editada en el PC",
+        "la del final",
+    ] {
+        assert!(textos.contains(t), "{t}");
+    }
+    p.quieto(GENERAL);
+}

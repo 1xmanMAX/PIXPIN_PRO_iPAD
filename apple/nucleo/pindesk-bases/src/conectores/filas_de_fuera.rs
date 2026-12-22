@@ -155,7 +155,7 @@ impl FilasDeFuera {
                 previos.extend(
                     con_archivo
                         .iter()
-                        .map(|m| RefArchivo::Mensaje(m.uid.clone().expect("uid"))),
+                        .map(|m| RefArchivo::mensaje(m.uid.clone().expect("uid"))),
                 );
                 valores.insert(a.id.clone(), Valor::Archivos(previos));
             } else {

@@ -840,12 +840,8 @@ impl Nucleo {
         cuaderno::anadir(&carpeta, &m)?;
         cache.quitar(&fichero);
         drop(cache);
-        let mut indice = Indice::leer_si_esta(raiz)?;
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha) {
-            f.tocado = cuando;
-            f.resumen = m.nombre.clone();
-            indice.guardar(raiz)?;
-        }
+        let nuevo_resumen = m.nombre.clone();
+        pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &ficha, |f| { f.tocado = cuando; f.resumen = nuevo_resumen; })?;
         Ok(m.id)
     }
 }

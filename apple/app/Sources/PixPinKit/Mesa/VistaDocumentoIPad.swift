@@ -69,7 +69,7 @@ struct VistaDocumentoIPad: View {
             HojaDeComentariosDeBloque(coleccion: id, fila: fila, bloque: b, mesa: m.mesa)
         }
         .sheet(item: $fecha) { f in
-            HojaDeFecha(elegida: f) { texto in
+            HojaFechaDePropiedad(elegida: f) { texto in
                 hacer { m.mesa.ponerValorDeFila(id: id, fila: fila, prop: f.id, texto: texto) }
             }
         }

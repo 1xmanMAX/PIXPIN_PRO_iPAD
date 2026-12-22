@@ -27,7 +27,14 @@ pub struct DiscoAndroid {
     files: PathBuf,
     /// El prefijo absoluto de este «aparato», con la barra del final.
     prefijo: String,
+    /// En las pruebas: no se dejan leer las filas de la Mesa.
+    pub ciega: std::sync::atomic::AtomicBool,
+    /// En las pruebas: se llama con cada cambio ya puesto ([Disco::avisar]).
+    pub al_cambiar: std::sync::Mutex<Option<AlCambiar>>,
 }
+
+/// Ver [DiscoAndroid::al_cambiar].
+pub type AlCambiar = std::sync::Arc<dyn Fn(disco::Cambio) + Send + Sync>;
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -46,6 +53,8 @@ impl DiscoAndroid {
         DiscoAndroid {
             files,
             prefijo: format!("/data/user/0/{nombre}/files/"),
+            ciega: Default::default(),
+            al_cambiar: Default::default(),
         }
     }
 
@@ -145,6 +154,13 @@ impl Disco for DiscoAndroid {
         self.files.clone()
     }
 
+    fn avisar(&self, c: disco::Cambio) {
+        let f = self.al_cambiar.lock().ok().and_then(|f| f.clone());
+        if let Some(f) = f {
+            f(c);
+        }
+    }
+
     fn identidad(&self) -> io::Result<Identidad> {
         let i: IdentidadEnDisco = std::fs::read_to_string(self.sincro().join("identidad.json"))
             .ok()
@@ -223,13 +239,17 @@ impl Disco for DiscoAndroid {
             return Ok(());
         }
         let quitar: HashSet<String> = borrar.iter().cloned().collect();
-        let llegan: Vec<Json> = poner
+        let mut llegan: Vec<Json> = poner
             .iter()
             .filter_map(|t| kotlin::mensaje_de_texto(&self.local(t)))
             .filter(|m| kotlin::chat_de(m) == chat)
             .collect();
-        let (salida, quitados) =
-            disco::aplicar_en_lista(self.leer_mensajes(), chat, &llegan, &quitar);
+        let lista = self.leer_mensajes();
+        crate::enlazados::sin_perder_datos(self, &lista, &mut llegan);
+        let portatiles =
+            |l: &[Json]| -> Vec<Json> { l.iter().filter_map(|m| self.portatil_de(m)).collect() };
+        let habia = portatiles(&lista);
+        let (salida, quitados) = disco::aplicar_en_lista(lista, chat, &llegan, &quitar);
         self.escribir_mensajes(&salida)?;
         // El testigo de cada marca es el resumen portatil, el del inventario.
         let idos: Vec<Json> = quitados
@@ -237,10 +257,11 @@ impl Disco for DiscoAndroid {
             .filter_map(|m| self.portatil_de(m))
             .collect();
         self.marcas_tras_aplicar(chat, &llegan, borrar, &idos, ahora)?;
+        let enlazados = crate::enlazados::protegidas(self, chat, &idos.iter().collect::<Vec<_>>());
         for m in &quitados {
             if let Some(r) = kotlin::cadena(m, "ruta")
                 .and_then(|r| r.strip_prefix(&self.prefijo))
-                .filter(|r| r.starts_with("guardados/"))
+                .filter(|r| r.starts_with("guardados/") && !enlazados.contains(*r))
                 && std::fs::remove_file(self.files.join(r)).is_ok()
             {
                 self.diario().archivo(r);
@@ -248,9 +269,15 @@ impl Disco for DiscoAndroid {
             // Y lo anotado sobre el, que sin su mensaje ya no viaja (v0.96);
             // de una nota, sus comentarios (30-sep).
             if crate::anotado::lleva_anotado(m) {
-                self.borrar_anotado(chat, &kotlin::unico(m));
+                self.borrar_anotado_salvo(chat, &kotlin::unico(m), &enlazados);
             }
         }
+        crate::enlazados::tras_escribir(
+            self,
+            &crate::enlazados::cambiados(&habia, &portatiles(&llegan), &idos),
+            true,
+            ahora,
+        );
         self.avisar(disco::Cambio::Mensajes);
         Ok(())
     }
@@ -353,6 +380,13 @@ impl Disco for DiscoAndroid {
 
     fn ruta(&self, _chat: &str, rel: &str) -> PathBuf {
         self.files.join(rel)
+    }
+
+    fn filas_de_mesa(&self) -> io::Result<Vec<crate::enlazados::FilaDeMesa>> {
+        if self.ciega.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(io::Error::other("no se dejan leer"));
+        }
+        crate::enlazados::filas_por_mensajes(self)
     }
 
     /// Como `Disco.chatsConTareas`: una lectura del chat, no una por chat.

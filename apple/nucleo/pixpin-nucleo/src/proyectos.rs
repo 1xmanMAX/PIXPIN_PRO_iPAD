@@ -25,11 +25,10 @@ pub fn nombre_limpio(escrito: &str) -> Option<String> {
     (!limpio.is_empty()).then(|| limpio.to_string())
 }
 
-fn leer_proyecto_json(carpeta: &Path) -> Proyecto {
-    std::fs::read_to_string(carpeta.join("proyecto.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+/// Uno dañado es un error y se queda como esta (Windows 5cf72df6): solo
+/// uno que no esta cuenta como nuevo.
+fn leer_proyecto_json(carpeta: &Path) -> std::io::Result<Proyecto> {
+    Ok(pindesk_proyecto::almacen::leer_proyecto(carpeta)?.unwrap_or_default())
 }
 
 /// Lo escribe entero, primero al lado y luego de un tiron (el de Windows).
@@ -60,24 +59,23 @@ pub fn renombrar(
     let limpio = nombre_limpio(nombre).ok_or_else(|| ErrorNucleo::Argumento {
         detalle: "el nombre del proyecto no puede quedar vacio".into(),
     })?;
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    let f = indice
-        .proyectos
-        .iter_mut()
-        .find(|f| f.id == id)
-        .ok_or_else(|| no_existe(id))?;
-    if f.es_guardados() {
-        return Err(ErrorNucleo::Argumento {
-            detalle: "«Mensajes guardados» no se renombra".into(),
-        });
-    }
-    f.nombre = limpio.clone();
-    f.tocado = ahora;
-    let ficha = FichaChat::from(&*f);
-    indice.guardar(raiz)?;
+    // De uno en uno con los demas que cambian la lista (Windows f93a86fb).
+    let ficha = Indice::cambiar(raiz, |indice| {
+        let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == id) else {
+            return Ok(Err(no_existe(id)));
+        };
+        if f.es_guardados() {
+            return Ok(Err(ErrorNucleo::Argumento {
+                detalle: "«Mensajes guardados» no se renombra".into(),
+            }));
+        }
+        f.nombre = limpio.clone();
+        f.tocado = ahora;
+        Ok(Ok(FichaChat::from(&*f)))
+    })??;
     let carpeta = almacen::carpeta(raiz, id);
     if carpeta.join("proyecto.json").is_file() {
-        let mut p = leer_proyecto_json(&carpeta);
+        let mut p = leer_proyecto_json(&carpeta)?;
         p.nombre = limpio;
         p.tocado = ahora;
         guardar_proyecto_json(&carpeta, &p)?;
@@ -95,7 +93,16 @@ pub fn archivar(
     ahora: i64,
 ) -> Result<FichaChat, ErrorNucleo> {
     validar_chat(id)?;
-    let mut indice = Indice::leer_si_esta(raiz)?;
+    Indice::cambiar(raiz, |indice| Ok(archivar_en(indice, raiz, id, archivar, ahora)))?
+}
+
+fn archivar_en(
+    indice: &mut Indice,
+    raiz: &Path,
+    id: &str,
+    archivar: bool,
+    ahora: i64,
+) -> Result<FichaChat, ErrorNucleo> {
     let f = indice
         .proyectos
         .iter_mut()
@@ -109,7 +116,7 @@ pub fn archivar(
     let carpeta = almacen::carpeta(raiz, id);
     let con_json = carpeta.join("proyecto.json").is_file();
     if con_json {
-        let mut p = leer_proyecto_json(&carpeta);
+        let mut p = leer_proyecto_json(&carpeta)?;
         p.archivado = archivar;
         p.tocado = ahora;
         guardar_proyecto_json(&carpeta, &p)?;
@@ -124,7 +131,6 @@ pub fn archivar(
     let mut ficha = FichaChat::from(&*f);
     // Con `proyecto.json` la verdad es el, no la marca de la ficha.
     ficha.archivado = archivar;
-    indice.guardar(raiz)?;
     Ok(ficha)
 }
 
@@ -293,7 +299,7 @@ mod pruebas {
         assert_eq!(f.nombre, "Obra nueva");
         assert_eq!(f.tocado, 500);
         assert_eq!(ficha(&raiz, "p1").nombre, "Obra nueva");
-        let p = leer_proyecto_json(&c);
+        let p = leer_proyecto_json(&c).unwrap();
         assert_eq!((p.nombre.as_str(), p.tocado), ("Obra nueva", 500));
         // Casos negativos: en blanco, uno que no esta, un id con barras.
         assert!(renombrar(&raiz, "p1", "   ", 600).is_err());
@@ -354,14 +360,14 @@ mod pruebas {
         .unwrap();
         let f = archivar(&raiz, "p1", true, 70).unwrap();
         assert!(f.archivado);
-        assert!(leer_proyecto_json(&c).archivado);
+        assert!(leer_proyecto_json(&c).unwrap().archivado);
         assert!(
             !ficha(&raiz, "p1")
                 .resto
                 .contains_key(vista::MARCA_ARCHIVADO)
         );
         archivar(&raiz, "p1", false, 71).unwrap();
-        assert!(!leer_proyecto_json(&c).archivado);
+        assert!(!leer_proyecto_json(&c).unwrap().archivado);
         let _ = std::fs::remove_dir_all(&raiz);
     }
 

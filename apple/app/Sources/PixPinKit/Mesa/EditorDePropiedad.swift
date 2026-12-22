@@ -112,7 +112,7 @@ struct EditorDePropiedad<Texto: View>: View {
     }
 }
 
-struct HojaDeFecha: View {
+struct HojaFechaDePropiedad: View {
     let elegida: FechaElegida
     /// Lo elegido, escrito; vacio la borra.
     let poner: (String) -> Void

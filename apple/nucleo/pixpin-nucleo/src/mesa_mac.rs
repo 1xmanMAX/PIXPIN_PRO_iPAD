@@ -3152,18 +3152,19 @@ mod propias {
     /// El chat reservado, si aun no esta (o ya llego de otro aparato): mismo
     /// id en todos, asi el proyecto se junta.
     fn asegurar_chat(raiz: &std::path::Path, ahora: i64, aparato: &str) {
-        let mut indice = pindesk_proyecto::almacen::Indice::leer(raiz);
-        if indice.proyectos.iter().any(|f| f.id == CHAT) {
-            return;
-        }
-        let mut f = pindesk_proyecto::almacen::Ficha::nueva(
-            pindesk_proyecto::almacen::NOMBRE_DEL_CHAT_DE_PLANTILLAS,
-            ahora,
-            aparato,
-        );
-        f.id = CHAT.into();
-        indice.proyectos.push(f);
-        let _ = indice.guardar(raiz);
+        // De uno en uno con los demas que cambian la lista (Windows f93a86fb).
+        let _ = pindesk_proyecto::almacen::Indice::cambiar(raiz, |indice| {
+            if !indice.proyectos.iter().any(|f| f.id == CHAT) {
+                let mut f = pindesk_proyecto::almacen::Ficha::nueva(
+                    pindesk_proyecto::almacen::NOMBRE_DEL_CHAT_DE_PLANTILLAS,
+                    ahora,
+                    aparato,
+                );
+                f.id = CHAT.into();
+                indice.proyectos.push(f);
+            }
+            Ok(())
+        });
     }
 
     /// Pone o anade el mensaje de `p`.

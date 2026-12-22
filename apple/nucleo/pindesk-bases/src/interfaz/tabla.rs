@@ -127,6 +127,11 @@ pub const ANCHO_CASILLA: i32 = 48;
 pub fn ancho_por_defecto(tipo: TipoProp) -> i32 {
     match tipo {
         TipoProp::Titulo => 180,
+        // Dos fichas de archivo, una encima de otra.
+        TipoProp::Archivos => 190,
+        // «15 ene».
+        TipoProp::Fecha => 104,
+        TipoProp::Estado | TipoProp::Seleccion => 124,
         TipoProp::Texto
         | TipoProp::Relacion
         | TipoProp::Multi
@@ -138,9 +143,24 @@ pub fn ancho_por_defecto(tipo: TipoProp) -> i32 {
     }
 }
 
+/// El alto minimo de las filas cuando se ve una columna de archivos.
+pub const ALTO_CON_ARCHIVOS: i32 = 72;
+
+/// Una fecha con hora, con rango o en otro formato no cabe en lo de la corta.
+pub fn fecha_larga(p: &Propiedad) -> bool {
+    matches!(&p.config, ConfigProp::Fecha { con_hora, rango, formato, .. }
+        if *con_hora || *rango || *formato != FormatoFecha::Corta)
+}
+
 pub fn ancho(c: &ColumnaVisible, p: &Propiedad) -> i32 {
     c.ancho
-        .unwrap_or_else(|| ancho_por_defecto(p.tipo))
+        .unwrap_or_else(|| {
+            if fecha_larga(p) {
+                NORMAL
+            } else {
+                ancho_por_defecto(p.tipo)
+            }
+        })
         .clamp(ANCHO_MIN, ANCHO_MAX)
 }
 
@@ -543,6 +563,144 @@ pub fn valores_de_grupo(
     r
 }
 
+// ─────────────────────────────── Ordenar (Mesa v3) ───────────────────────────────
+
+/// Los criterios de orden que caben en una vista.
+pub const ORDENES_MAX: usize = 5;
+
+/// La vista ordenada primero por `prop` (los demas criterios quedan detras).
+pub fn con_orden(vista: &Vista, prop: &IdProp, asc: bool) -> Vista {
+    let mut v = vista.clone();
+    v.ordenes
+        .retain(|o| !(o.ruta.prop == *prop && o.ruta.atraves.is_none()));
+    v.ordenes.insert(
+        0,
+        CriterioOrden {
+            ruta: RutaProp::de(prop.clone()),
+            asc,
+        },
+    );
+    v.ordenes.truncate(ORDENES_MAX);
+    v
+}
+
+/// La clave del texto de cada sentido (ascendente, descendente), con palabras
+/// del tipo de la columna. Los archivos no se ordenan.
+pub fn textos_de_orden(t: TipoProp) -> Option<(&'static str, &'static str)> {
+    Some(match t {
+        TipoProp::Archivos => return None,
+        TipoProp::Fecha | TipoProp::Creado | TipoProp::Editado => {
+            ("col-tabla-orden-antiguas", "col-tabla-orden-recientes")
+        }
+        TipoProp::Numero | TipoProp::Id => ("col-tabla-orden-menor", "col-tabla-orden-mayor"),
+        _ => ("col-tabla-orden-az", "col-tabla-orden-za"),
+    })
+}
+
+/// ¿Esta la vista en orden manual? (sin ningun orden por una propiedad viva).
+pub fn a_mano(base: &Base, vista: &Vista) -> bool {
+    !vista.ordenes.iter().any(|o| {
+        base.propiedad(&o.ruta.prop)
+            .is_some_and(|p| p.borrada.is_none())
+    })
+}
+
+/// El tramo de filas seguidas (indices de `elementos`) que contiene el
+/// elemento `i`; nada si no es una fila.
+pub fn tramo(elementos: &[ElementoDeTabla], i: usize) -> Option<RangeInclusive<usize>> {
+    if !elementos.get(i)?.es_fila() {
+        return None;
+    }
+    let mut a = i;
+    while a > 0 && elementos[a - 1].es_fila() {
+        a -= 1;
+    }
+    let mut b = i;
+    while b + 1 < elementos.len() && elementos[b + 1].es_fila() {
+        b += 1;
+    }
+    Some(a..=b)
+}
+
+/// El sitio (contado sin la fila que se mueve) al que iria la fila `desde`
+/// del tramo de `n` con su centro en `y`: tantas como filas queden por
+/// encima. `visibles`: (indice en el tramo, centro) de las que se ven.
+pub fn destino(visibles: &[(usize, f32)], desde: usize, y: f32, n: usize) -> usize {
+    let mut vis: Vec<(usize, f32)> = visibles.iter().filter(|v| v.0 != desde).copied().collect();
+    vis.sort_by_key(|v| v.0);
+    let ultimo = n.saturating_sub(1);
+    let Some(primero) = vis.first().map(|v| v.0) else {
+        return desde.min(ultimo);
+    };
+    let mut d = primero - usize::from(desde < primero);
+    for (_, c) in vis {
+        if c < y {
+            d += 1;
+        } else {
+            break;
+        }
+    }
+    d.min(ultimo)
+}
+
+/// Cuantas alturas se corre la fila `k` del tramo para abrir el hueco en
+/// `destino`: −1, 0 o 1.
+pub fn corrimiento(k: usize, desde: usize, destino: usize) -> i32 {
+    if k == desde {
+        0
+    } else if desde < destino && k > desde && k <= destino {
+        -1
+    } else if destino < desde && k >= destino && k < desde {
+        1
+    } else {
+        0
+    }
+}
+
+/// La fecha corta de una celda: el dia y, en una segunda linea, el anio si no
+/// es el de hoy. `corta` es lo que da el formateador («15 ene» o «15 ene
+/// 2027»).
+pub fn fecha_en_dos(corta: &str, anio: i32, anio_de_hoy: i32) -> (String, Option<String>) {
+    let a = anio.to_string();
+    if anio == anio_de_hoy {
+        return (corta.to_string(), None);
+    }
+    match corta
+        .strip_suffix(&a)
+        .map(|x| x.trim_end_matches([' ', ',', '.', '/', '-']))
+    {
+        Some(x) if !x.is_empty() && x.chars().any(char::is_alphabetic) => {
+            // «15 de ene de 2027»: sin la preposicion suelta.
+            let x = x.strip_suffix(" de").unwrap_or(x);
+            (x.to_string(), Some(a))
+        }
+        _ => (corta.to_string(), None),
+    }
+}
+
+/// Cuantas fichas de archivo caben en `alto` px (escala 100) y cuantas quedan
+/// en «+N mas» (que gasta un renglon si las hay).
+pub fn fichas_que_caben(cuantos: usize, alto: f32, ficha: f32, hueco: f32) -> (usize, usize) {
+    let renglones = (((alto + hueco) / (ficha + hueco)).floor() as usize).max(1);
+    if cuantos <= renglones {
+        (cuantos, 0)
+    } else {
+        let ver = renglones.min(2);
+        (ver, cuantos - ver)
+    }
+}
+
+/// Las vistas en el orden en que se ofrecen (Mesa v3, decision 11).
+pub const VISTAS_EN_ORDEN: [TipoVista; 7] = [
+    TipoVista::Tabla,
+    TipoVista::Galeria,
+    TipoVista::Tablero,
+    TipoVista::Lista,
+    TipoVista::Calendario,
+    TipoVista::Cronograma,
+    TipoVista::Grafico,
+];
+
 // ─────────────────────────────── El teclado (§9.1) ───────────────────────────────
 
 /// La celda activa: el elemento de la lista (una fila) y la columna (indice
@@ -635,4 +793,59 @@ pub fn mover(
             }
         }
     })
+}
+
+#[cfg(test)]
+mod pruebas_v3 {
+    use super::*;
+
+    #[test]
+    fn el_destino_cuenta_las_filas_que_quedan_encima() {
+        // Cinco filas de 10, centros 5, 15… ; se mueve la 1.
+        let vis: Vec<(usize, f32)> = (0..5).map(|i| (i, i as f32 * 10.0 + 5.0)).collect();
+        assert_eq!(destino(&vis, 1, 0.0, 5), 0);
+        assert_eq!(destino(&vis, 1, 16.0, 5), 1);
+        assert_eq!(destino(&vis, 1, 26.0, 5), 2);
+        assert_eq!(destino(&vis, 1, 99.0, 5), 4);
+        // Con la ventana desplazada, las de arriba cuentan todas.
+        let vis: Vec<(usize, f32)> = (10..15)
+            .map(|i| (i, (i - 10) as f32 * 10.0 + 5.0))
+            .collect();
+        assert_eq!(destino(&vis, 2, 0.0, 30), 9);
+        assert_eq!(destino(&vis, 20, 0.0, 30), 10);
+        assert_eq!(destino(&[], 0, 0.0, 1), 0);
+    }
+
+    #[test]
+    fn el_hueco_corre_solo_las_de_en_medio() {
+        let c: Vec<i32> = (0..5).map(|k| corrimiento(k, 1, 3)).collect();
+        assert_eq!(c, [0, 0, -1, -1, 0]);
+        let c: Vec<i32> = (0..5).map(|k| corrimiento(k, 3, 1)).collect();
+        assert_eq!(c, [0, 1, 1, 0, 0]);
+    }
+
+    #[test]
+    fn la_fecha_corta_lleva_el_anio_debajo_solo_si_es_otro() {
+        assert_eq!(fecha_en_dos("15 ene", 2026, 2026), ("15 ene".into(), None));
+        assert_eq!(
+            fecha_en_dos("15 ene 2027", 2027, 2026),
+            ("15 ene".into(), Some("2027".into()))
+        );
+        assert_eq!(
+            fecha_en_dos("Jan 15, 2027", 2027, 2026),
+            ("Jan 15".into(), Some("2027".into()))
+        );
+        assert_eq!(
+            fecha_en_dos("15/01/2027", 2027, 2026),
+            ("15/01/2027".into(), None)
+        );
+    }
+
+    #[test]
+    fn las_fichas_que_no_caben_van_en_mas() {
+        assert_eq!(fichas_que_caben(2, 64.0, 26.0, 4.0), (2, 0));
+        assert_eq!(fichas_que_caben(5, 64.0, 26.0, 4.0), (2, 3));
+        assert_eq!(fichas_que_caben(3, 32.0, 26.0, 4.0), (1, 2));
+        assert_eq!(fichas_que_caben(1, 10.0, 26.0, 4.0), (1, 0));
+    }
 }

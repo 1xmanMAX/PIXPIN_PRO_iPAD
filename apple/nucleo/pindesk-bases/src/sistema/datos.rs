@@ -5,6 +5,8 @@
 use crate::fecha::{Dia, Instante};
 use crate::modelo::IdBase;
 
+use super::clasificador::TipoDelInbox;
+
 /// Las colecciones del sistema y su id (`sistema:<nombre>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum BaseDelSistema {
@@ -15,10 +17,12 @@ pub enum BaseDelSistema {
     Fotos,
     Lienzos,
     Grabaciones,
+    /// El Inbox de la Mesa v3: lo de los chats con archivo o enlace.
+    Inbox,
 }
 
 impl BaseDelSistema {
-    pub const TODAS: [BaseDelSistema; 7] = [
+    pub const TODAS: [BaseDelSistema; 8] = [
         BaseDelSistema::Chats,
         BaseDelSistema::Mensajes,
         BaseDelSistema::Tareas,
@@ -26,6 +30,7 @@ impl BaseDelSistema {
         BaseDelSistema::Fotos,
         BaseDelSistema::Lienzos,
         BaseDelSistema::Grabaciones,
+        BaseDelSistema::Inbox,
     ];
 
     pub fn nombre(self) -> &'static str {
@@ -37,6 +42,7 @@ impl BaseDelSistema {
             BaseDelSistema::Fotos => "fotos",
             BaseDelSistema::Lienzos => "lienzos",
             BaseDelSistema::Grabaciones => "grabaciones",
+            BaseDelSistema::Inbox => "inbox",
         }
     }
 
@@ -49,6 +55,7 @@ impl BaseDelSistema {
             BaseDelSistema::Fotos => "photo",
             BaseDelSistema::Lienzos => "draw",
             BaseDelSistema::Grabaciones => "mic",
+            BaseDelSistema::Inbox => "inbox",
         }
     }
 
@@ -114,6 +121,10 @@ pub struct MensajeDelSistema {
     pub pagina: Option<i64>,
     /// A que colecciones del sistema va, ademas de Mensajes.
     pub en: Vec<BaseDelSistema>,
+    /// El primer enlace de su texto, con protocolo (solo las notas).
+    pub enlace: Option<String>,
+    /// Si su archivo es un video (por la extension).
+    pub es_video: bool,
 }
 
 impl MensajeDelSistema {
@@ -170,6 +181,9 @@ pub struct FotoDelSistema {
     pub chats: Vec<ChatDelSistema>,
     pub mensajes: Vec<MensajeDelSistema>,
     pub tareas: Vec<TareaDelSistema>,
+    /// Lo que hay en los chats de las bases (`col…`): solo lo mira el Inbox,
+    /// que ensena lo subido a una base con el nombre de esa base.
+    pub de_bases: Vec<MensajeDelSistema>,
 }
 
 /// Los textos que se ven (nombres de colecciones, propiedades y opciones):
@@ -180,6 +194,8 @@ pub trait TextosDelSistema {
     fn clase(&self, clase: &str) -> String;
     fn prioridad(&self, p: &str) -> String;
     fn vista_todos(&self) -> String;
+    /// El nombre de un tipo del Inbox (Foto, Video, Documento…).
+    fn tipo_del_inbox(&self, t: TipoDelInbox) -> String;
 }
 
 /// Los de serie, en espanol (pruebas y respaldo).
@@ -195,6 +211,7 @@ impl TextosDelSistema for TextosDelSistemaEs {
             BaseDelSistema::Fotos => "Fotos",
             BaseDelSistema::Lienzos => "Lienzos",
             BaseDelSistema::Grabaciones => "Grabaciones",
+            BaseDelSistema::Inbox => "Inbox",
         }
         .into()
     }
@@ -225,6 +242,9 @@ impl TextosDelSistema for TextosDelSistemaEs {
             P::HORA => "Hora",
             P::PRIORIDAD => "Prioridad",
             P::ETIQUETAS => "Etiquetas",
+            P::TIPO_INBOX => "Tipo",
+            P::ADJUNTO => "Archivo",
+            P::URL => "Enlace",
             otro => otro,
         }
         .into()
@@ -260,6 +280,17 @@ impl TextosDelSistema for TextosDelSistemaEs {
     fn vista_todos(&self) -> String {
         "Todos".into()
     }
+
+    fn tipo_del_inbox(&self, t: TipoDelInbox) -> String {
+        match t {
+            TipoDelInbox::Foto => "Foto",
+            TipoDelInbox::Video => "Vídeo",
+            TipoDelInbox::Documento => "Documento",
+            TipoDelInbox::Audio => "Audio",
+            TipoDelInbox::Enlace => "Enlace",
+        }
+        .into()
+    }
 }
 
 /// Los textos sacados de un catalogo por su clave (`col-sis-*` y
@@ -283,6 +314,7 @@ impl TextosDelSistemaPorClaves {
             BaseDelSistema::Fotos => "col-sis-fotos",
             BaseDelSistema::Lienzos => "col-sis-lienzos",
             BaseDelSistema::Grabaciones => "col-sis-grabaciones",
+            BaseDelSistema::Inbox => "mesa-inbox",
         }
     }
 
@@ -312,6 +344,9 @@ impl TextosDelSistemaPorClaves {
             P::HORA => "col-sis-p-hora",
             P::PRIORIDAD => "col-sis-p-prioridad",
             P::ETIQUETAS => "col-sis-p-etiquetas",
+            P::TIPO_INBOX => "col-sis-p-tipo",
+            P::ADJUNTO => "mesa-inbox-p-archivo",
+            P::URL => "mesa-inbox-p-enlace",
             _ => return None,
         })
     }
@@ -330,6 +365,16 @@ impl TextosDelSistemaPorClaves {
             "croquis" => "col-sis-c-croquis",
             _ => return None,
         })
+    }
+
+    pub fn clave_de_tipo_del_inbox(t: TipoDelInbox) -> &'static str {
+        match t {
+            TipoDelInbox::Foto => "mesa-inbox-tipo-foto",
+            TipoDelInbox::Video => "mesa-inbox-tipo-video",
+            TipoDelInbox::Documento => "mesa-inbox-tipo-documento",
+            TipoDelInbox::Audio => "mesa-inbox-tipo-audio",
+            TipoDelInbox::Enlace => "mesa-inbox-tipo-enlace",
+        }
     }
 
     pub fn clave_de_prioridad(p: &str) -> Option<&'static str> {
@@ -357,5 +402,8 @@ impl TextosDelSistema for TextosDelSistemaPorClaves {
     }
     fn vista_todos(&self) -> String {
         (self.traducir)("col-vista-todos")
+    }
+    fn tipo_del_inbox(&self, t: TipoDelInbox) -> String {
+        (self.traducir)(Self::clave_de_tipo_del_inbox(t))
     }
 }

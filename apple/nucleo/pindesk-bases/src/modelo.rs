@@ -603,11 +603,96 @@ impl Propiedad {
     }
 }
 
-/// Un archivo de la columna ARCHIVOS: un mensaje del chat o un enlace.
+/// Un archivo de la columna ARCHIVOS: un mensaje de un chat o un enlace.
+///
+/// El de un mensaje se **enlaza sin copiarlo** (Mesa v3, decision 4): con sus
+/// [`DatosDeArchivo`] se vale solo en otro aparato o si el mensaje se borra.
+/// Sin datos es lo de la 0.287.0 (la copia al chat de la coleccion), que se
+/// sigue resolviendo por el mensaje. `==` compara tambien los datos; para
+/// saber si es el mismo archivo, [`RefArchivo::mismo_archivo`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum RefArchivo {
-    Mensaje(String),
+    Mensaje(String, Option<Box<DatosDeArchivo>>),
     Enlace(String),
+}
+
+impl RefArchivo {
+    /// La referencia a secas a un mensaje, sin datos.
+    pub fn mensaje(uid: impl Into<String>) -> RefArchivo {
+        RefArchivo::Mensaje(uid.into(), None)
+    }
+
+    pub fn con_datos(uid: impl Into<String>, datos: DatosDeArchivo) -> RefArchivo {
+        RefArchivo::Mensaje(uid.into(), Some(Box::new(datos)))
+    }
+
+    /// El mensaje que cita, si cita uno.
+    pub fn uid(&self) -> Option<&str> {
+        match self {
+            RefArchivo::Mensaje(uid, _) => Some(uid),
+            RefArchivo::Enlace(_) => None,
+        }
+    }
+
+    pub fn datos(&self) -> Option<&DatosDeArchivo> {
+        match self {
+            RefArchivo::Mensaje(_, d) => d.as_deref(),
+            RefArchivo::Enlace(_) => None,
+        }
+    }
+
+    /// ¿Citan los dos el mismo archivo? Por el mensaje (con o sin datos) o
+    /// por la direccion.
+    pub fn mismo_archivo(&self, otro: &RefArchivo) -> bool {
+        match (self, otro) {
+            (RefArchivo::Mensaje(a, _), RefArchivo::Mensaje(b, _)) => a == b,
+            (RefArchivo::Enlace(a), RefArchivo::Enlace(b)) => a == b,
+            _ => false,
+        }
+    }
+
+    /// Cuanto sabe de su archivo: 0 sin datos.
+    pub(crate) fn campos(&self) -> usize {
+        self.datos().map_or(0, |d| {
+            1 + [
+                d.tipo.is_some(),
+                d.sha.is_some(),
+                d.chat.is_some(),
+                d.nombre_del_chat.is_some(),
+                d.miniatura.is_some(),
+                d.ruta.is_some(),
+                d.cuando.is_some(),
+            ]
+            .iter()
+            .filter(|x| **x)
+            .count()
+        })
+    }
+}
+
+/// **Lo que una referencia sabe de su archivo** (Mesa v3, decision 4),
+/// escrito al enlazar y que viaja con la fila.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DatosDeArchivo {
+    /// `n`: el nombre real («Presupuesto v2.pdf»).
+    pub nombre: String,
+    /// `t`: `imagen`, `pdf`, `audio`, `video` o la extension.
+    pub tipo: Option<String>,
+    /// `b`: tamanio; 0 si no se sabe (no se escribe).
+    pub bytes: i64,
+    /// `h`: SHA-256 en hexadecimal; nulo si no se pudo leer.
+    pub sha: Option<String>,
+    /// `c`: el chat de origen.
+    pub chat: Option<String>,
+    /// `cn`: su nombre, aunque ese chat no este aqui.
+    pub nombre_del_chat: Option<String>,
+    /// `th`: la borrosa ligera (ThumbHash en base64).
+    pub miniatura: Option<String>,
+    /// `r`: la ruta del archivo **como viaja** (`guardados/…`), con la que se
+    /// encuentra aunque el mensaje de origen ya no este.
+    pub ruta: Option<String>,
+    /// `w`: ms del mensaje de origen.
+    pub cuando: Option<i64>,
 }
 
 /// `id` = `"ap:<aparato>"` | `"cu:<cuenta>"` | `"nom:<texto>"`.
@@ -911,9 +996,28 @@ pub struct Base {
     pub resto: Vec<RegistroCrudo>,
     pub resto_cabecera: Option<Objeto>,
     pub formato: i32,
+    /// `desc` del `cab` (Mesa v3). Un aparato de antes lo conserva en su
+    /// [`Self::resto_cabecera`] sin entenderlo. Sin valor no se escribe.
+    pub descripcion: Option<String>,
+    /// `papelera` del `cab`: ms en que se mando a la papelera de bases de
+    /// datos; nulo si esta viva.
+    pub en_papelera: Option<i64>,
 }
 
 impl Base {
+    pub const EXTRA_DESCRIPCION: &'static str = "desc";
+    pub const EXTRA_PAPELERA: &'static str = "papelera";
+
+    /// El campo de cabecera `clave` de Mesa v3 como texto (lo cambia
+    /// `CambioEsquema::Extra`). Nada si no lo hay.
+    pub fn extra(&self, clave: &str) -> Option<String> {
+        match clave {
+            Self::EXTRA_DESCRIPCION => self.descripcion.clone(),
+            Self::EXTRA_PAPELERA => self.en_papelera.map(|x| x.to_string()),
+            _ => None,
+        }
+    }
+
     /// Escrita por una version mas nueva: se lee, pero no se edita (§13.3).
     pub fn formato_futuro(&self) -> bool {
         self.formato > FORMATO_ACTUAL

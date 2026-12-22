@@ -455,6 +455,18 @@ fn editar_esquema(
                 permisos: b.permisos.clone(),
             }
         }
+        CambioEsquema::Extra { clave, valor } => {
+            let valor = valor.clone().filter(|v| !v.trim().is_empty());
+            match clave.as_str() {
+                Base::EXTRA_DESCRIPCION => nb.descripcion = valor,
+                Base::EXTRA_PAPELERA => nb.en_papelera = valor.and_then(|v| v.parse().ok()),
+                _ => return falla(CodigoDeError::OperacionVacia),
+            }
+            CambioEsquema::Extra {
+                clave: clave.clone(),
+                valor: b.extra(clave),
+            }
+        }
         CambioEsquema::PonerPropiedad(p) => {
             match poner(&mut nb.propiedades, (**p).clone(), |x| x.id == p.id) {
                 Some(antes) => CambioEsquema::PonerPropiedad(Box::new(antes)),

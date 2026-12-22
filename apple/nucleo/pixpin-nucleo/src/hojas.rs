@@ -948,12 +948,11 @@ impl Nucleo {
         cuaderno::anadir(&carpeta, &m)?;
         cache.quitar(&fichero);
         drop(cache);
-        let mut indice = indice;
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
+        let resumen = m.resumen();
+        almacen::Indice::cambiar_ficha(raiz, &chat, |f| {
             f.tocado = cuando;
-            f.resumen = m.resumen();
-        }
-        indice.guardar(raiz)?;
+            f.resumen = resumen;
+        })?;
         Ok(MensajeChat::from(m))
     }
 }

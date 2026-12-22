@@ -345,7 +345,7 @@ fn un_mensaje_pasa_a_fila_con_su_texto_de_titulo_y_el_archivo_en_archivos() {
     );
     assert_eq!(
         v.get(&IdProp::new("arc001")),
-        Some(&Valor::Archivos(vec![RefArchivo::Mensaje("U1".into())]))
+        Some(&Valor::Archivos(vec![RefArchivo::mensaje("U1")]))
     );
     assert!(cuerpo.is_empty());
 }

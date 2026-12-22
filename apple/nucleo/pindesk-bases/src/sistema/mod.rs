@@ -8,6 +8,7 @@
 //! | Modulo | De Android | Que es |
 //! |---|---|---|
 //! | [`datos`] | `DatosDelSistema.kt` | lo que entra (chats, mensajes, tareas) y los textos |
+//! | [`clasificador`] | `ClasificadorDelInbox.kt` (0.288.0) | que entra en el Inbox y de que tipo es |
 //! | [`proveedor`] | `ProveedorDeBaseDelSistema.kt` | esquema fijo y filas calculadas |
 //! | [`lo_propio`] | `LoPropio.kt` | lo que anade el usuario, en memoria o en disco |
 //! | [`repositorio`] | `RepositorioDelSistema.kt` | el [`crate::repositorio::RepositorioDeBases`] de `sistema:*` y el combinado |
@@ -16,11 +17,13 @@
 //! en Android) es de la app: implementa [`repositorio::FuenteDelSistema`]
 //! y, si quiere, [`repositorio::EscritorDelSistema`].
 
+pub mod clasificador;
 pub mod datos;
 pub mod lo_propio;
 pub mod proveedor;
 pub mod repositorio;
 
+pub use clasificador::TipoDelInbox;
 pub use datos::*;
 pub use lo_propio::{AlmacenDeLoPropio, LoPropio, LoPropioEnDisco, LoPropioEnMemoria};
 pub use proveedor::{PropsDelSistema, ProveedorDeBaseDelSistema, id_opcion};

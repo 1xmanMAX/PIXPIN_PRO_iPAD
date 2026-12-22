@@ -309,21 +309,13 @@ impl SitioDeLoPropio for SitioEnElAlmacen {
     }
 
     fn guardar_chat(&mut self, f: &Ficha) {
-        let Ok(mut indice) = Indice::leer_si_esta(&self.raiz) else {
-            if !almacen::ruta(&self.raiz).exists() {
-                let indice = Indice {
-                    proyectos: vec![f.clone()],
-                    resto: Default::default(),
-                };
-                let _ = indice.guardar(&self.raiz);
+        let _ = Indice::cambiar(&self.raiz, |indice| {
+            match indice.proyectos.iter_mut().find(|x| x.id == f.id) {
+                Some(x) => x.resto = f.resto.clone(),
+                None => indice.proyectos.push(f.clone()),
             }
-            return;
-        };
-        match indice.proyectos.iter_mut().find(|x| x.id == f.id) {
-            Some(x) => x.resto = f.resto.clone(),
-            None => indice.proyectos.push(f.clone()),
-        }
-        let _ = indice.guardar(&self.raiz);
+            Ok(())
+        });
     }
 }
 

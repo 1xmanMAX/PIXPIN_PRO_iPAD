@@ -426,11 +426,7 @@ pub fn al_cuaderno(
         let _ = pindesk_proyecto::enviados::limpiar(raiz, ahora);
     }
     // La ficha sube en la lista, como con cualquier mensaje nuevo.
-    let mut indice = almacen::Indice::leer(raiz);
-    if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha.id) {
-        f.tocado = ahora;
-        let _ = indice.guardar(raiz);
-    }
+    let _ = almacen::Indice::cambiar_ficha(raiz, &ficha.id, |f| f.tocado = ahora);
     Ok(salida)
 }
 

@@ -79,18 +79,19 @@ fn poner_su_foto(f: &mut almacen::Ficha) {
 /// El chat «Asignaturas», creandolo (o adoptando uno con ese nombre), con
 /// su marca y su foto.
 fn asegurar_ficha(raiz: &Path, aparato: &str) -> Result<almacen::Ficha, ErrorNucleo> {
-    let mut indice = almacen::Indice::leer_si_esta(raiz)?;
+    // De uno en uno con los demas que cambian la lista (Windows f93a86fb).
+    Ok(almacen::Indice::cambiar(raiz, |indice| Ok(asegurar_en(indice, aparato)))?)
+}
+
+fn asegurar_en(indice: &mut almacen::Indice, aparato: &str) -> almacen::Ficha {
     if let Some(f) = indice.proyectos.iter_mut().find(|f| tiene_marca(f)) {
         // Uno de antes del 6-nov, sin foto: el libro, una vez.
         if pindesk_proyecto::avatar::valor_de(f).is_none() {
             poner_su_foto(f);
-            let f = f.clone();
-            indice.guardar(raiz)?;
-            return Ok(f);
         }
-        return Ok(f.clone());
+        return f.clone();
     }
-    let f = match indice.proyectos.iter_mut().find(|f| f.nombre == NOMBRE_CHAT) {
+    match indice.proyectos.iter_mut().find(|f| f.nombre == NOMBRE_CHAT) {
         Some(f) => {
             f.resto.insert(MARCA.into(), serde_json::Value::Bool(true));
             poner_su_foto(f);
@@ -103,9 +104,7 @@ fn asegurar_ficha(raiz: &Path, aparato: &str) -> Result<almacen::Ficha, ErrorNuc
             indice.proyectos.push(f.clone());
             f
         }
-    };
-    indice.guardar(raiz)?;
-    Ok(f)
+    }
 }
 
 /// **La lista de la asignatura que se llama `nombre`** entre `listas` (las

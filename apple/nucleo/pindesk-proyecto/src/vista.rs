@@ -22,7 +22,7 @@
 //!   asi sale igual que entro y su resumen no cambia. Al salir solo se
 //!   reescribe lo nacido aqui con ruta relativa.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,6 +32,7 @@ use pindesk_sincro::diario::{self, Diario};
 use pindesk_sincro::disco::{
     self, Cambio, Disco, GENERAL, Identidad, NOMBRE_GENERAL, PORTATIL, escribir_atomico, limpio,
 };
+use pindesk_sincro::enlazados::es_chat_de_base;
 use pindesk_sincro::kotlin;
 use pindesk_sincro::mensajes::{Aparato, Chat};
 
@@ -63,7 +64,7 @@ pub struct DiscoPc {
     /// El mapa de chats, por la firma del indice (tamano y fecha): cada ruta
     /// de archivo lo necesita, y rehacerlo es leer el indice y el
     /// `proyecto.json` de cada ficha.
-    mapa: std::sync::Mutex<Option<(Firma, Mapa)>>,
+    mapa: std::sync::Mutex<Option<(Firma, Vec<Sello>, Leido)>>,
     /// Los resumenes que ya tiene el almacen (S4), si se le dieron.
     resumenes: Option<ResumenesGuardados>,
 }
@@ -87,6 +88,8 @@ pub fn huella_de_linea(linea: &str) -> u64 {
 }
 
 type Firma = (u64, Option<std::time::SystemTime>);
+/// Una ficha dudosa y como estaba su `proyecto.json`.
+type Sello = (String, Option<Firma>, bool);
 /// Cada chat con su ficha.
 type Mapa = Vec<(String, Ficha)>;
 
@@ -116,21 +119,43 @@ impl DiscoPc {
     /// Cada chat con su ficha, en el orden del indice. El primero que pide un
     /// id de chat se lo queda; uno repetido (el mismo `.pindesk` importado
     /// dos veces) se queda con el id de su ficha.
+    ///
+    /// Es para ensenar: con el indice ilegible da la lista vacia (y no la
+    /// recuerda). Quien vaya a borrar o a escribir, [`Self::leer_mapa`].
     pub fn mapa(&self) -> Vec<(String, Ficha)> {
-        let firma = std::fs::metadata(almacen::ruta(&self.raiz))
-            .map(|m| (m.len(), m.modified().ok()))
-            .unwrap_or((0, None));
+        self.leer_mapa()
+            .unwrap_or_else(|_| mapa_de(&self.raiz, &Indice::leer(&self.raiz)))
+    }
+
+    /// [`Self::mapa`], y un indice que esta pero no se puede leer es un
+    /// error: «no hay bases» y «no se si las hay» no son lo mismo para quien
+    /// va a destruir un archivo.
+    ///
+    /// Un `proyecto.json` danado no lo es: ese chat sale con el id de su
+    /// ficha ([`Leido::dudosas`]) y los demas siguen.
+    pub fn leer_mapa(&self) -> io::Result<Vec<(String, Ficha)>> {
+        Ok(self.leido()?.mapa)
+    }
+
+    fn leido(&self) -> io::Result<Leido> {
+        let firma = match std::fs::metadata(almacen::ruta(&self.raiz)) {
+            Ok(m) => (m.len(), m.modified().ok()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (0, None),
+            Err(e) => return Err(e),
+        };
         if let Ok(g) = self.mapa.lock()
-            && let Some((f, m)) = g.as_ref()
+            && let Some((f, sellos, m)) = g.as_ref()
             && *f == firma
+            && sellos.iter().all(|s| sello_de(&self.raiz, &s.0) == *s)
         {
-            return m.clone();
+            return Ok(m.clone());
         }
-        let m = mapa_de(&self.raiz, &Indice::leer(&self.raiz));
+        let m = mapa_seguro(&self.raiz)?;
         if let Ok(mut g) = self.mapa.lock() {
-            *g = Some((firma, m.clone()));
+            let sellos = m.dudosas.keys().map(|f| sello_de(&self.raiz, f));
+            *g = Some((firma, sellos.collect(), m.clone()));
         }
-        m
+        Ok(m)
     }
 
     /// Despues de escribir el indice o un `proyecto.json`: la firma podria no
@@ -148,6 +173,21 @@ impl DiscoPc {
             .map(|(_, f)| f)
     }
 
+    /// [`Self::ficha_de`], con [`Self::leer_mapa`]. Falla si no esta y podria
+    /// ser uno de los que no se sabe cual son.
+    pub fn leer_ficha_de(&self, chat: &str) -> io::Result<Option<Ficha>> {
+        let l = self.leido()?;
+        if l.puede_ser(&self.raiz, chat) {
+            return Err(no_se_sabe_cual());
+        }
+        Ok(l.mapa.into_iter().find(|(c, _)| c == chat).map(|(_, f)| f))
+    }
+
+    /// Si hay chats que podrian ser una base y no se sabe.
+    fn hay_bases_sin_leer(&self) -> io::Result<bool> {
+        Ok(self.leido()?.alguna_sin_fiar())
+    }
+
     fn carpeta_de(&self, chat: &str) -> PathBuf {
         match self.ficha_de(chat) {
             Some(f) => almacen::carpeta(&self.raiz, &f.id),
@@ -161,7 +201,7 @@ impl DiscoPc {
     /// carpeta valido y libre, para que su carpeta se reconozca a simple
     /// vista.
     fn asegurar_ficha(&self, chat: &str, nombre: &str) -> io::Result<Ficha> {
-        if let Some(f) = self.ficha_de(chat) {
+        if let Some(f) = self.leer_ficha_de(chat)? {
             return Ok(f);
         }
         let aparato = self.identidad()?.yo;
@@ -171,30 +211,36 @@ impl DiscoPc {
             self.olvidar_mapa();
             return f;
         }
-        let mut indice = Indice::leer(&self.raiz);
-        let valido = !chat.is_empty()
-            && chat.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            && indice.buscar(chat).is_none()
-            && !almacen::carpeta(&self.raiz, chat).exists();
-        let mut ficha = Ficha {
-            id: if valido {
-                chat.to_string()
-            } else {
-                crate::codigos::nuevo()
-            },
-            nombre: nombre.to_string(),
-            ..Default::default()
-        };
-        if !valido {
+        let ficha = Indice::cambiar(&self.raiz, |indice| {
+            // Otro hilo pudo crearla mientras.
+            let ya = mapa_de(&self.raiz, indice);
+            if let Some((_, f)) = ya.into_iter().find(|(c, _)| c == chat) {
+                return Ok(f);
+            }
+            let valido = !chat.is_empty()
+                && chat.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                && indice.buscar(chat).is_none()
+                && !almacen::carpeta(&self.raiz, chat).exists();
+            let mut ficha = Ficha {
+                id: if valido {
+                    chat.to_string()
+                } else {
+                    crate::codigos::nuevo()
+                },
+                nombre: nombre.to_string(),
+                ..Default::default()
+            };
+            if !valido {
+                ficha
+                    .resto
+                    .insert(MARCA_CHAT.into(), serde_json::Value::String(chat.into()));
+            }
             ficha
                 .resto
-                .insert(MARCA_CHAT.into(), serde_json::Value::String(chat.into()));
-        }
-        ficha
-            .resto
-            .insert(MARCA_SINCRO.into(), serde_json::Value::Bool(true));
-        indice.proyectos.push(ficha.clone());
-        indice.guardar(&self.raiz)?;
+                .insert(MARCA_SINCRO.into(), serde_json::Value::Bool(true));
+            indice.proyectos.push(ficha.clone());
+            Ok(ficha)
+        })?;
         self.olvidar_mapa();
         Ok(ficha)
     }
@@ -256,7 +302,14 @@ impl DiscoPc {
         let d = self.diario();
         let virtual_ = format!("{VIRTUAL}{chat}");
         let mut v = Vec::new();
-        match self.ficha_de(chat) {
+        // Sin saber si sigue en la lista no se apunta nada: el barrido de la
+        // vuelta siguiente lo encontrara.
+        let Ok(ficha) = self.leer_ficha_de(chat) else {
+            return;
+        };
+        match ficha {
+            // Con un id que no es de fiar, lo dira el barrido.
+            Some(f) if self.leido().is_ok_and(|l| l.sin_fiar(&f.id)) => return,
             Some(f) => {
                 for (nombre, k) in [
                     ("guardados.jsonl", diario::MENSAJE),
@@ -449,6 +502,21 @@ static RESUMENES: std::sync::LazyLock<
     std::sync::Mutex<HashMap<PathBuf, (FirmaDeCuaderno, ResumenDeCuaderno)>>,
 > = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 
+type AdjuntosPorUid = std::sync::Arc<HashMap<String, Option<String>>>;
+
+/// Lo de `Disco::adjuntos_por_uid` de cada cuaderno, con su firma.
+static ADJUNTOS: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<PathBuf, (FirmaDeCuaderno, AdjuntosPorUid)>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+/// Si un mensaje puede importar a los enlaces de la Mesa: lleva un archivo o
+/// es un documento de registros.
+fn con_enlaces(m: &Json) -> bool {
+    kotlin::cadena(m, "ruta").is_some()
+        || kotlin::cadena(m, "texto")
+            .is_some_and(|t| pindesk_sincro::registros::es_documento(Some(t)))
+}
+
 /// Como se llama en el diario la ficha de un chat en el indice: no es un
 /// archivo, pero cambia como uno (su nombre, su foto, archivado…).
 const VIRTUAL: &str = "@chat/";
@@ -502,9 +570,39 @@ fn proyecto_de(chat: &str) -> Json {
     }
 }
 
+/// `rel` (como viaja) dentro de la carpeta de un chat.
+fn en_carpeta(p: &Path, rel: &str) -> PathBuf {
+    if let Some(d) = rel
+        .strip_prefix("pins/draw/")
+        .and_then(|x| x.strip_suffix(".excalidraw.gz"))
+        .filter(|d| !d.contains('/'))
+    {
+        return p.join("lienzos").join(format!("{d}.excalidraw"));
+    }
+    if let Some(d) = rel
+        .strip_prefix("pins/draw/")
+        .and_then(|x| x.strip_suffix(pindesk_sincro::formato_lienzo::ALMACEN_NUEVO))
+        .filter(|d| !d.contains('/'))
+    {
+        return p
+            .join("lienzos")
+            .join(format!("{d}{}", pindesk_sincro::formato_lienzo::EXTENSION));
+    }
+    p.join("android").join(rel)
+}
+
+/// Lo que puede enlazar una fila de la Mesa y por tanto ser de dos chats: un
+/// adjunto o lo anotado sobre el. Las letras de los planos no.
+fn compartible(rel: &str) -> bool {
+    (rel.starts_with("guardados/") && !rel.starts_with(LETRAS_PORTATIL))
+        || (rel.starts_with("pins/draw/")
+            && pindesk_sincro::anotado::uid_del_nombre(rel.rsplit('/').next().unwrap_or_default())
+                .is_some())
+}
+
 /// Una ruta relativa de este equipo (`archivos/x.png`), no una del movil ni
 /// una absoluta.
-fn es_relativa(r: &str) -> bool {
+pub(crate) fn es_relativa(r: &str) -> bool {
     !r.is_empty()
         && !r.starts_with(PORTATIL)
         && !r.starts_with('/')
@@ -541,20 +639,134 @@ pub fn virtual_de(chat: &str, local: &str) -> String {
 }
 
 fn mapa_de(raiz: &Path, indice: &Indice) -> Vec<(String, Ficha)> {
-    let mut salida: Vec<(String, Ficha)> = Vec::new();
+    mapa_con(raiz, indice).mapa
+}
+
+/// El mapa de lo que hay en el disco, o el fallo de leer la lista.
+fn mapa_seguro(raiz: &Path) -> io::Result<Leido> {
+    Ok(mapa_con(raiz, &Indice::leer_si_esta(raiz)?))
+}
+
+/// El mapa, y las fichas de las que no se sabe todo.
+#[derive(Clone, Default)]
+struct Leido {
+    mapa: Mapa,
+    /// Id de ficha → si el id de chat con que sale es de fiar. Son las que
+    /// tienen un `proyecto.json` que esta y no se entiende (danado, sin
+    /// permiso): salen en la lista y los demas chats siguen como si nada,
+    /// pero no se sincronizan ni se borran hasta que se arregle.
+    dudosas: HashMap<String, bool>,
+}
+
+impl Leido {
+    fn sin_fiar(&self, ficha: &str) -> bool {
+        self.dudosas.get(ficha) == Some(&false)
+    }
+
+    fn alguna_sin_fiar(&self) -> bool {
+        self.dudosas.values().any(|fiable| !fiable)
+    }
+
+    /// Si `chat`, que no esta en el mapa, puede ser uno de los que salen con
+    /// un id que no es de fiar: esta acordado con otro aparato, o es el que
+    /// dicen sus mensajes. Tomarlo por borrado o por nuevo seria perderlo o
+    /// tenerlo dos veces.
+    fn puede_ser(&self, raiz: &Path, chat: &str) -> bool {
+        if chat == GENERAL || !self.alguna_sin_fiar() || self.mapa.iter().any(|(c, _)| c == chat) {
+            return false;
+        }
+        let marca = format!("\"proyecto\":{}", serde_json::json!(chat));
+        acordado(raiz, chat)
+            || self
+                .dudosas
+                .iter()
+                .filter(|(_, fiable)| !**fiable)
+                .any(|(id, _)| {
+                    let f = almacen::carpeta(raiz, id).join("guardados.jsonl");
+                    std::fs::read(f).is_ok_and(|b| {
+                        String::from_utf8_lossy(&b)
+                            .replace("\": \"", "\":\"")
+                            .contains(&marca)
+                    })
+                })
+    }
+}
+
+/// Las carpetas de lo acordado con cada aparato (`sincro/base/<aparato>`).
+fn acuerdos(raiz: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(raiz.join("sincro").join("base"))
+        .map(|l| l.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default()
+}
+
+fn acordado(raiz: &Path, chat: &str) -> bool {
+    let nombre = format!("{}.json", limpio(chat));
+    acuerdos(raiz).iter().any(|a| a.join(&nombre).is_file())
+}
+
+/// Que chat dice ser un `proyecto.json`.
+enum IdDeProyecto {
+    /// No hay fichero, o no lo dice: es el de su ficha.
+    ElDeSuFicha,
+    Este(String),
+    /// Esta y no se entiende. Con el id, si aun asi se saco.
+    Danado(Option<String>),
+}
+
+fn id_de_proyecto(carpeta: &Path) -> IdDeProyecto {
+    let id = |t: &str| {
+        let v = serde_json::from_str::<serde_json::Value>(t).ok()?;
+        v.is_object()
+            .then(|| v.get("id").and_then(|i| i.as_str()).map(str::to_string))
+            .map(|i| i.filter(|s| !s.is_empty()))
+    };
+    let bytes = match std::fs::read(carpeta.join("proyecto.json")) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return IdDeProyecto::ElDeSuFicha,
+        // Un proyecto en un disco desenchufado: solo se sabe su ficha.
+        Err(_) if !carpeta.is_dir() => return IdDeProyecto::ElDeSuFicha,
+        Err(_) => return IdDeProyecto::Danado(None),
+    };
+    match std::str::from_utf8(&bytes).ok().and_then(id) {
+        Some(Some(i)) => IdDeProyecto::Este(i),
+        Some(None) => IdDeProyecto::ElDeSuFicha,
+        // Un byte estropeado en un nombre no se lleva el id.
+        None => IdDeProyecto::Danado(
+            id(&String::from_utf8_lossy(&bytes))
+                .flatten()
+                .filter(|i| !i.contains('\u{fffd}')),
+        ),
+    }
+}
+
+fn mapa_con(raiz: &Path, indice: &Indice) -> Leido {
+    let mut leido = Leido::default();
     let mut usados = HashSet::new();
     for f in &indice.proyectos {
         let pedido = if f.es_guardados() {
             GENERAL.to_string()
         } else if let Some(c) = f.resto.get(MARCA_CHAT).and_then(|v| v.as_str()) {
+            // Se sabe cual es, pero danado tampoco viaja.
+            if let IdDeProyecto::Danado(_) = id_de_proyecto(&almacen::carpeta(raiz, &f.id)) {
+                leido.dudosas.insert(f.id.clone(), true);
+            }
             c.to_string()
         } else {
-            std::fs::read_to_string(almacen::carpeta(raiz, &f.id).join("proyecto.json"))
-                .ok()
-                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-                .and_then(|v| v.get("id")?.as_str().map(str::to_string))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| f.id.clone())
+            match id_de_proyecto(&almacen::carpeta(raiz, &f.id)) {
+                IdDeProyecto::ElDeSuFicha => f.id.clone(),
+                IdDeProyecto::Este(i) => i,
+                IdDeProyecto::Danado(Some(i)) => {
+                    leido.dudosas.insert(f.id.clone(), true);
+                    i
+                }
+                IdDeProyecto::Danado(None) => {
+                    // El de una base es siempre el de su ficha; el que ya se
+                    // acordo con otro aparato, tambien.
+                    let fiable = es_chat_de_base(&f.id) || acordado(raiz, &f.id);
+                    leido.dudosas.insert(f.id.clone(), fiable);
+                    f.id.clone()
+                }
+            }
         };
         let chat = if usados.contains(&pedido) {
             f.id.clone()
@@ -562,10 +774,44 @@ fn mapa_de(raiz: &Path, indice: &Indice) -> Vec<(String, Ficha)> {
             pedido
         };
         if usados.insert(chat.clone()) {
-            salida.push((chat, f.clone()));
+            leido.mapa.push((chat, f.clone()));
         }
     }
-    salida
+    leido
+}
+
+/// Las fichas con su `proyecto.json` danado: ese chat no viaja.
+pub fn fichas_danadas(raiz: &Path) -> Vec<String> {
+    let mut v: Vec<String> = mapa_seguro(raiz)
+        .map(|l| l.dudosas.into_keys().collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Como esta ahora el `proyecto.json` de una ficha dudosa: si cambia, el
+/// mapa se vuelve a leer.
+fn sello_de(raiz: &Path, ficha: &str) -> Sello {
+    let f = almacen::carpeta(raiz, ficha).join("proyecto.json");
+    let m = std::fs::metadata(&f).ok();
+    (
+        ficha.to_string(),
+        m.map(|m| (m.len(), m.modified().ok())),
+        std::fs::File::open(&f).is_ok(),
+    )
+}
+
+fn no_se_sabe_cual() -> io::Error {
+    io::Error::other("hay un chat con su proyecto.json danado y no se sabe cual es")
+}
+
+/// Lo escrito en un fichero, o `None` si no existe.
+fn texto_si_esta(f: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(f) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// **El resumen SHA con que viaja una linea de `guardados.jsonl`** del chat
@@ -604,6 +850,20 @@ pub fn chat_de_ficha(raiz: &Path, ficha_id: &str) -> Option<String> {
         .into_iter()
         .find(|(_, f)| f.id == ficha_id)
         .map(|(c, _)| c)
+}
+
+/// [`chat_de_ficha`] para quien va a borrar o a mover archivos: no poder leer
+/// la lista es un error, no «esa ficha no tiene chat», y tampoco se borra
+/// nada de una de la que no se sabe que chat es.
+pub fn leer_chat_de_ficha(raiz: &Path, ficha_id: &str) -> io::Result<Option<String>> {
+    let l = mapa_seguro(raiz)?;
+    if l.sin_fiar(ficha_id) {
+        return Err(no_se_sabe_cual());
+    }
+    Ok(l.mapa
+        .into_iter()
+        .find(|(_, f)| f.id == ficha_id)
+        .map(|(c, _)| c))
 }
 
 /// **Si el lienzo `dibujo` que falta en la ficha `ficha_id` va a llegar**
@@ -763,6 +1023,250 @@ pub fn documento_del_proyecto(raiz: &Path, ficha_id: &str) -> Option<PathBuf> {
     Some(carpeta.join("documento.pdf")).filter(|r| r.is_file())
 }
 
+/// **¿Enlaza una fila de la Mesa el archivo de `m`?** Quien borra un mensaje
+/// y su adjunto lo pregunta antes de tocar el fichero: lo enlazado se queda
+/// en su sitio. Ante la duda, si.
+pub fn enlazado(raiz: &Path, ficha_id: &str, m: &crate::cuaderno::Mensaje) -> bool {
+    let Ok(leido) = mapa_seguro(raiz) else {
+        return true;
+    };
+    if leido.sin_fiar(ficha_id) {
+        return true;
+    }
+    let mapa = &leido.mapa;
+    let Some((chat, _)) = mapa.iter().find(|(_, f)| f.id == ficha_id) else {
+        // Un chat que no esta en la lista: sin bases, nadie lo enlaza.
+        return leido.alguna_sin_fiar() || mapa.iter().any(|(c, _)| es_chat_de_base(c));
+    };
+    let Some(p) = serde_json::to_value(m)
+        .ok()
+        .and_then(|v| portatil_de_json(chat, &Json::de_valor(&v)))
+    else {
+        return true;
+    };
+    !pindesk_sincro::enlazados::protegidas(&DiscoPc::nuevo(raiz), chat, &[&p]).is_empty()
+}
+
+/// Unos mensajes de `ficha_id` que se acaban de escribir, antes y despues:
+/// los archivos siguen a las filas que los enlazan
+/// ([`pindesk_sincro::enlazados::tras_escribir`]). Sin el cerrojo del
+/// cuaderno.
+pub fn tras_escribir(
+    raiz: &Path,
+    ficha_id: &str,
+    cambios: &[(
+        Option<crate::cuaderno::Mensaje>,
+        Option<crate::cuaderno::Mensaje>,
+    )],
+) {
+    let chat = match leer_chat_de_ficha(raiz, ficha_id) {
+        Ok(Some(c)) => c,
+        Ok(None) => return,
+        Err(_) => {
+            // No se sabe de que chat es: que se repase despues.
+            pindesk_sincro::borrados::apuntar_pendiente(&DiscoPc::nuevo(raiz));
+            return;
+        }
+    };
+    let portatil = |m: &Option<crate::cuaderno::Mensaje>| {
+        let v = serde_json::to_value(m.as_ref()?).ok()?;
+        portatil_de_json(&chat, &Json::de_valor(&v))
+    };
+    let cambios: Vec<_> = cambios
+        .iter()
+        .map(|(a, d)| pindesk_sincro::enlazados::Cambiado {
+            antes: portatil(a),
+            despues: portatil(d),
+        })
+        .collect();
+    pindesk_sincro::enlazados::tras_escribir(&DiscoPc::nuevo(raiz), &cambios, true, ahora());
+}
+
+/// Los ficheros de `carpeta`, relativos a ella.
+fn ficheros_de(carpeta: &Path) -> io::Result<Vec<String>> {
+    let mut salida = Vec::new();
+    let mut quedan = vec![String::new()];
+    while let Some(d) = quedan.pop() {
+        let l = match std::fs::read_dir(carpeta.join(&d)) {
+            Ok(l) => l,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        for e in l {
+            let e = e?;
+            let rel = format!("{d}{}", e.file_name().to_string_lossy());
+            let t = e.file_type()?;
+            if t.is_dir() {
+                quedan.push(format!("{rel}/"));
+            } else if t.is_file() {
+                salida.push(rel);
+            }
+        }
+    }
+    Ok(salida)
+}
+
+/// **Antes de que las carpetas de unos chats se vayan a la papelera**: aqui
+/// un archivo compartido vive en la carpeta de uno de los chats que lo usan,
+/// y con ella se iria. Se copia a la de quien lo sigue usando: lo que enlaza
+/// una fila de otra base, y lo que ensena otro chat y habia llegado con una
+/// base que se va. (Copia, no mueve: la carpeta va entera a la papelera y
+/// tiene que poder volver entera.) Si algo no se puede leer o copiar, falla
+/// y no se borra nada. Devuelve cuantos copio: copiar tarda, y con alguno
+/// hay que volver a mirar.
+pub fn dejar_lo_que_usan_otros(d: &DiscoPc, chats: &[String]) -> io::Result<usize> {
+    let vienen: Vec<(String, PathBuf)> = d
+        .leer_mapa()?
+        .into_iter()
+        .filter(|(c, _)| chats.contains(c))
+        .map(|(c, f)| (c, almacen::carpeta(&d.raiz, &f.id)))
+        .collect();
+    dejar_lo_de(d, &vienen)
+}
+
+/// [`dejar_lo_que_usan_otros`] hasta que no quede nada: copiar tarda, y entre
+/// tanto se pudo enlazar algo mas. O desenlazar: un archivo que se fue a
+/// medio copiar no es un fallo, es que hay que volver a mirar.
+pub fn dejar_todo_lo_que_usan_otros(d: &DiscoPc, chats: &[String]) -> io::Result<()> {
+    for vuelta in 0.. {
+        match dejar_lo_que_usan_otros(d, chats) {
+            Ok(0) => break,
+            Ok(_) if vuelta >= 5 => break,
+            Err(e) if vuelta >= 5 || e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// [`dejar_lo_que_usan_otros`] desde la carpeta donde esta cada chat, aunque
+/// ya no este en la lista (o este en la papelera): lo que se enlazo mientras
+/// se copiaba.
+pub fn dejar_lo_de(d: &DiscoPc, vienen: &[(String, PathBuf)]) -> io::Result<usize> {
+    let mapa = d.leer_mapa()?;
+    let se_va = |c: &str| vienen.iter().any(|(x, _)| x == c);
+    let quedan_bases =
+        d.hay_bases_sin_leer()? || mapa.iter().any(|(c, _)| es_chat_de_base(c) && !se_va(c));
+    let se_van_bases = vienen.iter().any(|(c, _)| es_chat_de_base(c));
+    if !quedan_bases && !se_van_bases {
+        return Ok(0);
+    }
+    // De lo que se va: cada ruta como viaja, con su fichero.
+    let mut hay: Vec<(String, PathBuf)> = Vec::new();
+    let mut sin = HashSet::new();
+    let mut por_uid: HashMap<String, String> = HashMap::new();
+    for (c, carpeta) in vienen {
+        for l in ficheros_de(carpeta)? {
+            let rel = virtual_de(c, &l);
+            if compartible(&rel) {
+                hay.push((rel, carpeta.join(l)));
+            }
+        }
+        let suyos: Vec<Json> = texto_si_esta(&carpeta.join("guardados.jsonl"))?
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| Json::analizar(l).ok())
+            .filter(|j| j.como_objeto().is_some())
+            .filter_map(|mut j| {
+                kotlin::poner(&mut j, "proyecto", proyecto_de(c));
+                portatil_de_json(c, &j)
+            })
+            .collect();
+        for (u, r) in disco::adjuntos_por_uid_de(&suyos) {
+            if let Some(r) = r {
+                por_uid.insert(u.clone(), r);
+            }
+            sin.insert(u);
+        }
+    }
+    if hay.is_empty() {
+        return Ok(0);
+    }
+    let uid_de = |rel: &str| {
+        pindesk_sincro::anotado::uid_del_nombre(rel.rsplit('/').next().unwrap_or_default())
+            .map(str::to_string)
+    };
+    // A que chats hay que dejarle cada ruta.
+    let mut para: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    if quedan_bases {
+        let uids = hay
+            .iter()
+            .filter_map(|(r, _)| uid_de(r))
+            .chain(por_uid.keys().cloned())
+            .collect();
+        let rutas = hay.iter().map(|(r, _)| r.clone()).collect();
+        let v = pindesk_sincro::enlazados::vivos(d, &uids, &rutas, &sin)
+            .ok_or_else(|| io::Error::other("no se pudo leer lo que enlaza la Mesa"))?;
+        for (r, _) in &hay {
+            if let Some(c) = v.chat_de(uid_de(r).as_deref(), Some(r)) {
+                para.entry(r.clone()).or_default().insert(c.to_string());
+            }
+        }
+        for (u, c) in &v.uids {
+            if let Some(r) = por_uid.get(u) {
+                para.entry(r.clone()).or_default().insert(c.clone());
+            }
+        }
+    }
+    if se_van_bases {
+        for (c, _) in mapa.iter().filter(|(c, _)| !se_va(c)) {
+            let suyos = d.adjuntos_por_uid(c)?;
+            let rutas: HashSet<&String> = suyos.values().flatten().collect();
+            for (r, _) in &hay {
+                if rutas.contains(r) || uid_de(r).is_some_and(|u| suyos.contains_key(&u)) {
+                    para.entry(r.clone()).or_default().insert(c.clone());
+                }
+            }
+        }
+    }
+    let mut copiados = 0;
+    for (rel, origen) in &hay {
+        // Una vez basta: los demas lo ven alli si es de una base.
+        for c in para.get(rel).into_iter().flatten() {
+            let Some((_, f)) = mapa.iter().find(|(x, _)| x == c) else {
+                continue;
+            };
+            let destino = en_carpeta(&almacen::carpeta(&d.raiz, &f.id), rel);
+            let suya = d.ruta_propia(c, rel);
+            if (suya.is_file() && suya != *origen) || destino.exists() {
+                continue;
+            }
+            pindesk_sincro::borrados::copiar_entero(origen, &destino)?;
+            copiados += 1;
+            if let Some(l) = d.local_de(c, rel) {
+                d.diario().archivo(&l);
+            }
+        }
+    }
+    Ok(copiados)
+}
+
+/// **Lo que [`dejar_lo_que_usan_otros`] dejo con las bases sobra cuando el
+/// chat vuelve**: se quita de sus carpetas lo que es identico, byte a byte, a
+/// lo que `chat` tiene ya en la suya (las filas lo ven ahi, `dueno`). Lo que
+/// cambio entretanto se queda: es lo que ve la fila.
+pub fn quitar_copias_repetidas(d: &DiscoPc, chat: &str) -> io::Result<()> {
+    let mapa = d.leer_mapa()?;
+    let Some((_, f)) = mapa.iter().find(|(c, _)| c == chat) else {
+        return Ok(());
+    };
+    let carpeta = almacen::carpeta(&d.raiz, &f.id);
+    for l in ficheros_de(&carpeta)? {
+        let rel = virtual_de(chat, &l);
+        if !compartible(&rel) {
+            continue;
+        }
+        let suya = carpeta.join(l);
+        for (_, b) in mapa.iter().filter(|(c, _)| c != chat && es_chat_de_base(c)) {
+            let copia = en_carpeta(&almacen::carpeta(&d.raiz, &b.id), &rel);
+            if copia.is_file() && pindesk_sincro::borrados::iguales(&suya, &copia)? {
+                std::fs::remove_file(&copia)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Deja marca de unos mensajes que se quitaron del chat de `ficha_id`: sin
 /// ella, la vuelta siguiente los traeria otra vez del otro aparato.
 pub fn anotar_borrados(
@@ -771,7 +1275,7 @@ pub fn anotar_borrados(
     quitados: &[crate::cuaderno::Mensaje],
     cuando: i64,
 ) -> io::Result<()> {
-    let Some(chat) = chat_de_ficha(raiz, ficha_id) else {
+    let Some(chat) = leer_chat_de_ficha(raiz, ficha_id)? else {
         return Ok(());
     };
     let d = DiscoPc::nuevo(raiz);
@@ -890,7 +1394,7 @@ pub fn recoger_restos_de_clases(
     ficha_id: &str,
     ahora: i64,
 ) -> io::Result<Vec<crate::cuaderno::Mensaje>> {
-    let Some(chat) = chat_de_ficha(raiz, ficha_id) else {
+    let Some(chat) = leer_chat_de_ficha(raiz, ficha_id)? else {
         return Ok(Vec::new());
     };
     let carpeta = almacen::carpeta(raiz, ficha_id);
@@ -984,7 +1488,7 @@ pub fn anotar_movidos(
     quitados: &[crate::cuaderno::Mensaje],
     cuando: i64,
 ) -> io::Result<()> {
-    let Some(chat) = chat_de_ficha(raiz, ficha_id) else {
+    let Some(chat) = leer_chat_de_ficha(raiz, ficha_id)? else {
         return Ok(());
     };
     let d = DiscoPc::nuevo(raiz);
@@ -993,11 +1497,13 @@ pub fn anotar_movidos(
         .filter_map(|m| serde_json::to_value(m).ok())
         .filter_map(|v| d.portatil_de(&chat, &Json::de_valor(&v)))
         .collect();
+    let enlazadas =
+        pindesk_sincro::enlazados::protegidas(&d, &chat, &portatiles.iter().collect::<Vec<_>>());
     for m in portatiles
         .iter()
         .filter(|m| pindesk_sincro::anotado::lleva_anotado(m))
     {
-        d.borrar_anotado(&chat, &kotlin::unico(m));
+        d.borrar_anotado_salvo(&chat, &kotlin::unico(m), &enlazadas);
     }
     let yo = d.identidad().ok().map(|i| i.yo);
     disco::anotar_marcas_en(
@@ -1020,9 +1526,18 @@ pub fn anotar_borrados_en_grupo(
     // su adjunto y lo anotado encima, movidos, 30 dias. Lo que otro mensaje
     // que se queda sigue nombrando no se mueve.
     let en_papelera = !pindesk_sincro::turno::es_local(Some(chat));
-    let quedan: HashSet<String> = if en_papelera {
-        d.mensajes(chat)
-            .unwrap_or_default()
+    let idos: Vec<&Json> = portatiles.iter().collect();
+    let enlazadas = pindesk_sincro::enlazados::protegidas(d, chat, &idos);
+    // Si no se puede leer lo que queda, puede que lo nombre: no se mueve.
+    let leidos = if en_papelera {
+        d.mensajes(chat).ok()
+    } else {
+        Some(Vec::new())
+    };
+    let mut quedan: HashSet<String> = if en_papelera {
+        leidos
+            .as_deref()
+            .unwrap_or(portatiles)
             .iter()
             .filter_map(|m| kotlin::cadena(m, "ruta"))
             .filter_map(|r| r.strip_prefix(PORTATIL))
@@ -1031,6 +1546,8 @@ pub fn anotar_borrados_en_grupo(
     } else {
         HashSet::new()
     };
+    // Ni lo que enlaza una fila de la Mesa (v3, decision 4).
+    quedan.extend(enlazadas.iter().cloned());
     for m in portatiles {
         let metido = en_papelera
             && pindesk_sincro::borrados::meter(
@@ -1050,7 +1567,7 @@ pub fn anotar_borrados_en_grupo(
         // Lo anotado sobre ellos se va con ellos (`MensajesStore.borrarAdjunto(m)`, v0.96).
         // De una nota, sus comentarios (30-sep).
         if !metido && pindesk_sincro::anotado::lleva_anotado(m) {
-            d.borrar_anotado(chat, &kotlin::unico(m));
+            d.borrar_anotado_salvo(chat, &kotlin::unico(m), &enlazadas);
         }
     }
     // La marca lleva su testigo y quien borro (Android 0.245): con ella el
@@ -1094,6 +1611,8 @@ pub fn limpiar_el_buzon(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
+    // Antes de quitar nada: sin saber de que chat es no habria marca.
+    let chat = leer_chat_de_ficha(raiz, ficha_id)?;
     // `quitar` vuelve a leer con el cerrojo: si algo cambio entre medias,
     // solo se van los que siguen alli.
     let quitados = crate::cuaderno::quitar(&carpeta, &ids)?;
@@ -1101,7 +1620,7 @@ pub fn limpiar_el_buzon(
         return Ok(quitados);
     }
     anotar_borrados(raiz, ficha_id, &quitados, ahora)?;
-    if let Some(chat) = chat_de_ficha(raiz, ficha_id) {
+    if let Some(chat) = chat {
         let d = DiscoPc::nuevo(raiz);
         let portatil = |m: &crate::cuaderno::Mensaje| {
             serde_json::to_value(m)
@@ -1115,7 +1634,9 @@ pub fn limpiar_el_buzon(
             .filter(|m| !ids.contains(&m.id))
             .filter_map(portatil)
             .collect();
-        d.borrar_adjuntos(&chat, &idos, &quedan);
+        let enlazadas =
+            pindesk_sincro::enlazados::protegidas(&d, &chat, &idos.iter().collect::<Vec<_>>());
+        d.borrar_adjuntos(&chat, &idos, &quedan, &enlazadas);
     }
     Ok(quitados)
 }
@@ -1213,6 +1734,17 @@ impl Disco for DiscoPc {
         self.raiz.clone()
     }
 
+    /// Lo que escribe la app en un chat apunta su cuaderno como un archivo
+    /// (`cuaderno::apuntar_en_el_diario`): se escribio, sin decir que.
+    fn cambiados_en_el_diario(&self, chat: &str, desde: i64) -> Option<diario::CambiadosDesde> {
+        let mut c = self.diario().cambiados_desde(chat, desde)?;
+        if let Some(f) = self.ficha_de(chat) {
+            let rel = format!("proyectos/{}/guardados.jsonl", f.id);
+            c.sin_decir_cual |= self.diario().archivo_tocado_desde(&rel, desde);
+        }
+        Some(c)
+    }
+
     fn identidad(&self) -> io::Result<Identidad> {
         let i = crate::identidad::Identidad::leer_o_crear(&self.raiz, &nombre_del_equipo())?;
         Ok(Identidad {
@@ -1276,8 +1808,57 @@ impl Disco for DiscoPc {
             .collect()
     }
 
+    /// Los archivados y, mientras haya un `proyecto.json` danado, ese chat:
+    /// no viaja, ni con el id de su ficha ni con el suyo, y los demas si. Asi
+    /// el otro aparato no lo toma por nuevo ni por borrado.
+    fn archivados(&self) -> BTreeSet<String> {
+        let mut salida = pindesk_sincro::archivados::ids(&self.raiz);
+        let Ok(leido) = self.leido() else {
+            return salida;
+        };
+        let dudoso = |f: &Ficha| leido.dudosas.contains_key(&f.id);
+        salida.extend(
+            leido
+                .mapa
+                .iter()
+                .filter(|(c, f)| c != GENERAL && dudoso(f))
+                .map(|(c, _)| c.clone()),
+        );
+        if leido.alguna_sin_fiar() {
+            // Lo acordado que ya no se encuentra: uno de ellos es el suyo.
+            let estan: HashSet<String> = leido.mapa.iter().map(|(c, _)| limpio(c)).collect();
+            for f in acuerdos(&self.raiz)
+                .iter()
+                .filter_map(|a| std::fs::read_dir(a).ok())
+                .flat_map(|l| l.flatten())
+            {
+                let nombre = f.file_name().to_string_lossy().to_string();
+                if let Some(c) = nombre.strip_suffix(".json")
+                    && c != GENERAL
+                    && !estan.contains(c)
+                {
+                    salida.insert(c.to_string());
+                }
+            }
+        }
+        salida
+    }
+
+    fn archivado(&self, chat: &str) -> bool {
+        self.archivados().contains(chat)
+            || self.leido().is_ok_and(|l| l.puede_ser(&self.raiz, chat))
+    }
+
+    fn nombre_de_chat(&self, chat: &str) -> String {
+        if chat == GENERAL {
+            return NOMBRE_GENERAL.into();
+        }
+        self.ficha_de(chat)
+            .map_or_else(|| chat.to_string(), |f| f.nombre.clone())
+    }
+
     fn chats(&self) -> io::Result<Vec<Chat>> {
-        let mapa = self.mapa();
+        let mapa = self.leer_mapa()?;
         // Sin leer los cuadernos que no han cambiado (27-oct-2026): el
         // catalogo se pide en cada vuelta, y con cien chats quietos eran cien
         // lecturas para no mover nada.
@@ -1309,7 +1890,7 @@ impl Disco for DiscoPc {
     }
 
     fn mensajes(&self, chat: &str) -> io::Result<Vec<Json>> {
-        if self.ficha_de(chat).is_none() {
+        if self.leer_ficha_de(chat)?.is_none() {
             return Ok(Vec::new());
         }
         let (l, _) = self.lineas(chat)?;
@@ -1321,7 +1902,7 @@ impl Disco for DiscoPc {
     /// calculandolo: si el chat de la ficha hubiera cambiado (otro
     /// `proyecto` en el portatil), no se usa ninguno.
     fn mensajes_con_resumen(&self, chat: &str) -> io::Result<Vec<(Json, Option<String>)>> {
-        let Some(f) = self.ficha_de(chat) else {
+        let Some(f) = self.leer_ficha_de(chat)? else {
             return Ok(Vec::new());
         };
         let Some(guardados) = self.resumenes.as_ref().and_then(|r| r(&f.id)) else {
@@ -1418,55 +1999,72 @@ impl Disco for DiscoPc {
         let quitar: HashSet<String> = borrar.iter().cloned().collect();
         // Lo que llega se guarda tal cual viene: con `pixpin:files/` dentro,
         // que es lo que hace que salga igual y su resumen no cambie.
-        let llegan: Vec<Json> = poner
+        let mut llegan: Vec<Json> = poner
             .iter()
             .filter_map(|t| kotlin::mensaje_de_texto(t))
             .filter(|m| kotlin::chat_de(m) == chat)
             .collect();
         let ficha = self.asegurar_ficha(chat, chat)?;
+        leer_chat_de_ficha(&self.raiz, &ficha.id)?;
         // El cerrojo solo mientras se lee y se reescribe: lo de despues avisa
         // a otros, y uno que anadiera un mensaje en este hilo se quedaria
         // esperando para siempre.
-        let (salida, quitados) = {
+        let (salida, quitados, habia) = {
             let _cerrojo = crate::cuaderno::cerrojo();
             let (buenas, crudas) = self.lineas(chat)?;
+            pindesk_sincro::enlazados::sin_perder_datos(self, &buenas, &mut llegan);
+            let habia: Vec<Json> = buenas
+                .iter()
+                .filter(|m| con_enlaces(m))
+                .filter_map(|m| self.portatil_de(chat, m))
+                .collect();
             let (salida, quitados) = disco::aplicar_en_lista(buenas, chat, &llegan, &quitar);
             self.escribir_lineas(chat, &salida, &crudas)?;
-            (salida, quitados)
+            (salida, quitados, habia)
         };
         self.marcas_tras_aplicar(chat, &llegan, borrar, &quitados, ahora)?;
+        let idos: Vec<Json> = quitados
+            .iter()
+            .filter_map(|m| self.portatil_de(chat, m))
+            .collect();
+        let enlazadas =
+            pindesk_sincro::enlazados::protegidas(self, chat, &idos.iter().collect::<Vec<_>>());
         // Lo anotado sobre lo que se fue, con el (`Disco.aplicarMensajes`, v0.96).
         for m in quitados
             .iter()
             .filter(|m| pindesk_sincro::anotado::lleva_anotado(m))
         {
-            self.borrar_anotado(chat, &kotlin::unico(m));
+            self.borrar_anotado_salvo(chat, &kotlin::unico(m), &enlazadas);
         }
         // Y su adjunto, como el movil (`adjuntosFuera`) y como borra el chat
         // de aqui: sin esto, lo borrado en el telefono se quedaba en el disco
         // del PC (una leccion seguia en su carpeta).
-        self.borrar_adjuntos(chat, &quitados, &salida);
+        self.borrar_adjuntos(chat, &quitados, &salida, &enlazadas);
+        pindesk_sincro::enlazados::tras_escribir(
+            self,
+            &pindesk_sincro::enlazados::cambiados(&habia, &llegan, &idos),
+            true,
+            ahora,
+        );
         // La ficha, al dia: la lista del chat ensena lo ultimo.
-        let mut indice = Indice::leer(&self.raiz);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha.id) {
-            let ultimo = salida
-                .iter()
-                .filter_map(|m| {
-                    let c = kotlin::numero(m, "cuando")?;
-                    let v = serde_json::from_str::<crate::cuaderno::Mensaje>(&m.a_texto()).ok()?;
-                    // Una letra o las figuras que llegan no son «lo ultimo».
-                    (!crate::cuaderno::es_de_sistema(&v)).then(|| (c, v.resumen()))
-                })
-                .max_by_key(|(c, _)| *c);
+        let ultimo = salida
+            .iter()
+            .filter_map(|m| {
+                let c = kotlin::numero(m, "cuando")?;
+                let v = serde_json::from_str::<crate::cuaderno::Mensaje>(&m.a_texto()).ok()?;
+                // Una letra o las figuras que llegan no son «lo ultimo».
+                (!crate::cuaderno::es_de_sistema(&v)).then(|| (c, v.resumen()))
+            })
+            .max_by_key(|(c, _)| *c);
+        Indice::cambiar_ficha(&self.raiz, &ficha.id, |f| {
             if let Some((c, r)) = ultimo {
                 f.tocado = f.tocado.max(c);
                 f.resumen = r;
             }
             f.resto
                 .insert(MARCA_SINCRO.into(), serde_json::Value::Bool(true));
-            indice.guardar(&self.raiz)?;
-            self.olvidar_mapa();
-        }
+        })?;
+        self.olvidar_mapa();
         // El indice se toco despues del cuaderno: su huella tambien.
         self.apuntar(chat, diario::CAMBIO);
         self.avisar(Cambio::Mensajes);
@@ -1478,7 +2076,12 @@ impl Disco for DiscoPc {
         // con el de aqui y el que sobra se va como un chat borrado.
         self.unificar_asistentes()?;
         let aparato = crate::codigos::de_aparato(&self.identidad()?.yo.id);
-        for (chat, _) in self.mapa() {
+        let leido = self.leido()?;
+        for (chat, f) in &leido.mapa {
+            // Sellarlo pondria a sus mensajes un chat que no es el suyo.
+            if leido.sin_fiar(&f.id) {
+                continue;
+            }
             let _cerrojo = crate::cuaderno::cerrojo();
             // **Lo ya sellado no se vuelve a leer** (10-oct-2026): se sella en
             // cada `inventario`, dos veces por chat y por lado en cada vuelta,
@@ -1486,13 +2089,13 @@ impl Disco for DiscoPc {
             // en la vuelta de un solo chat de las tareas al instante. Un
             // cuaderno que no se ha tocado desde que quedo sellado (misma
             // fecha y tamano, mismo aparato) sigue sellado.
-            let fichero = self.carpeta_de(&chat).join("guardados.jsonl");
+            let fichero = self.carpeta_de(chat).join("guardados.jsonl");
             if ya_sellado(&fichero, &aparato) {
                 continue;
             }
-            let (mut buenas, crudas) = self.lineas(&chat)?;
+            let (mut buenas, crudas) = self.lineas(chat)?;
             if !disco::sellar_chat(&mut buenas, &aparato).is_empty() {
-                self.escribir_lineas(&chat, &buenas, &crudas)?;
+                self.escribir_lineas(chat, &buenas, &crudas)?;
             }
             apuntar_sellado(&fichero, &aparato);
         }
@@ -1504,9 +2107,10 @@ impl Disco for DiscoPc {
         if chat == GENERAL {
             return Ok(());
         }
-        let Some(f) = self.ficha_de(chat) else {
+        let Some(f) = self.leer_ficha_de(chat)? else {
             return self.anotar_lapida(chat, cuando, aparato);
         };
+        leer_chat_de_ficha(&self.raiz, &f.id)?;
         // El testigo, antes de tocar nada: como era el proyecto que se borra
         // (Android 0.245, `docs/sincro-borrados.md` §2.6).
         let lapida = pindesk_sincro::borrados::lapida_al_borrar(self, chat, cuando, aparato, None);
@@ -1534,9 +2138,14 @@ impl Disco for DiscoPc {
         if chat == GENERAL {
             return Ok(None);
         }
-        let Some(f) = self.ficha_de(chat) else {
+        let Some(f) = self.leer_ficha_de(chat)? else {
             return Ok(None);
         };
+        // Si esta y no se deja leer, no es un proyecto sin documento.
+        texto_si_esta(&almacen::carpeta(&self.raiz, &f.id).join("proyecto.json"))?;
+        if self.leido()?.dudosas.contains_key(&f.id) {
+            return Err(io::Error::other("su proyecto.json esta danado"));
+        }
         let mut p = self.proyecto_local(chat, &f);
         disco::sellar_proyecto(&mut p);
         Ok(kotlin::normalizar_proyecto(&p))
@@ -1563,8 +2172,8 @@ impl Disco for DiscoPc {
             self.borrar_anotado(&chat, &uid);
         }
         self.olvidar_mapa();
-        let mut indice = Indice::leer(&self.raiz);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == ficha.id) {
+        let mut foto_cambiada = false;
+        let quedo = Indice::cambiar_ficha(&self.raiz, &ficha.id, |f| {
             f.nombre = nombre;
             f.uid = kotlin::cadena(&puesto, "uid").map(str::to_string);
             f.creado = kotlin::numero(&puesto, "creado").unwrap_or(0);
@@ -1585,62 +2194,27 @@ impl Disco for DiscoPc {
                 .como_objeto()
                 .and_then(|o| o.obtener(crate::avatar::CLAVE))
                 .map(Json::a_valor);
-            let foto_cambiada = crate::avatar::al_llegar(f, avatar.as_ref());
+            foto_cambiada = crate::avatar::al_llegar(f, avatar.as_ref());
             // Y el fondo del chat.
             let fondo = puesto
                 .como_objeto()
                 .and_then(|o| o.obtener(crate::fondo::CLAVE))
                 .map(Json::a_valor);
             crate::fondo::al_llegar(f, fondo.as_ref());
-            let con_foto = foto_cambiada.then(|| f.clone());
-            indice.guardar(&self.raiz)?;
-            if let Some(f) = con_foto {
-                crate::avatar::limpiar_tras_llegar(&self.raiz, &f);
-            }
-            self.olvidar_mapa();
+        })?;
+        if let Some(f) = quedo.filter(|_| foto_cambiada) {
+            crate::avatar::limpiar_tras_llegar(&self.raiz, &f);
         }
+        self.olvidar_mapa();
         self.apuntar(&chat, diario::CAMBIO);
         self.avisar(Cambio::Proyectos);
         Ok(())
     }
 
+    /// Donde esta `rel` para `chat`: en su carpeta o, si es un archivo que
+    /// enlaza la Mesa y ya lo tiene otro chat, en la de ese ([`Self::dueno`]).
     fn ruta(&self, chat: &str, rel: &str) -> PathBuf {
-        let p = self.carpeta_de(chat);
-        if let Some(d) = rel
-            .strip_prefix("pins/draw/")
-            .and_then(|x| x.strip_suffix(".excalidraw.gz"))
-            .filter(|d| !d.contains('/'))
-        {
-            return p.join("lienzos").join(format!("{d}.excalidraw"));
-        }
-        if let Some(d) = rel
-            .strip_prefix("pins/draw/")
-            .and_then(|x| x.strip_suffix(pindesk_sincro::formato_lienzo::ALMACEN_NUEVO))
-            .filter(|d| !d.contains('/'))
-        {
-            return p
-                .join("lienzos")
-                .join(format!("{d}{}", pindesk_sincro::formato_lienzo::EXTENSION));
-        }
-        if let Some((c, resto)) = rel
-            .strip_prefix("guardados/pc/")
-            .and_then(|x| x.split_once('/'))
-            && let Some((_, f)) = self.mapa().into_iter().find(|(ch, _)| limpio(ch) == c)
-        {
-            return almacen::carpeta(&self.raiz, &f.id).join(resto);
-        }
-        // Las letras de los planos del chat «Asistente» son la carpeta de
-        // letras del usuario (`<raiz>/fuentes-shx`, el boton «Aa»): asi lo
-        // que llega de otro aparato propio se usa al momento, y lo que se
-        // borra alli se borra aqui. De otro chat, a su carpeta: inerte.
-        if let Some(nombre) = rel
-            .strip_prefix(LETRAS_PORTATIL)
-            .filter(|n| !n.is_empty() && !n.contains('/'))
-            && self.ficha_de(chat).is_some_and(|f| f.es_asistente())
-        {
-            return self.raiz.join(CARPETA_DE_LETRAS).join(nombre);
-        }
-        p.join("android").join(rel)
+        self.dueno(chat, rel).1
     }
 
     /// Lo que llega se guarda tal cual: `pixpin:files/` se queda dentro y
@@ -1664,18 +2238,28 @@ impl Disco for DiscoPc {
     /// indice del diario (o la carpeta) dice de quien es. Solo las marcas de
     /// borrado y las lapidas, que son de muchos chats, son «todo».
     fn barrer(&self) -> usize {
-        let mapa = self.mapa();
+        // Con la lista ilegible todos los chats parecerian borrados.
+        let Ok(leido) = self.leido() else {
+            return 0;
+        };
+        let mapa = &leido.mapa;
         let por_ficha: HashMap<String, String> = mapa
             .iter()
             .map(|(c, f)| (f.id.clone(), c.clone()))
             .collect();
+        // De los que no se sabe cual son no se dice nada: ni que es nuevo el
+        // de su ficha ni que se borro el suyo.
         let virtuales: Vec<(String, String)> = mapa
             .iter()
+            .filter(|(_, f)| !leido.sin_fiar(&f.id))
             .map(|(c, f)| (format!("{VIRTUAL}{c}"), huella_de_ficha(f)))
             .collect();
         let detectado = |rel: &str, a: &str| -> Vec<diario::Apunte> {
             let de = |k: &str, c: &str| vec![diario::Apunte::nuevo(k, Some(c), "", a)];
             if let Some(c) = rel.strip_prefix(VIRTUAL) {
+                if a == diario::BAJA && leido.puede_ser(&self.raiz, c) {
+                    return Vec::new();
+                }
                 return vec![diario::Apunte::nuevo(diario::PROYECTO, Some(c), c, a)];
             }
             if rel == "proyectos/indice.json" {
@@ -1691,6 +2275,9 @@ impl Disco for DiscoPc {
                 && let Some(c) = por_ficha.get(id)
             {
                 match dentro {
+                    "guardados.jsonl" | "proyecto.json" if leido.sin_fiar(id) => {
+                        return vec![diario::Apunte::nuevo(diario::TODO, None, rel, a)];
+                    }
                     "guardados.jsonl" => return de(diario::MENSAJE, c),
                     "proyecto.json" => return de(diario::PROYECTO, c),
                     _ => {}
@@ -1715,12 +2302,13 @@ impl Disco for DiscoPc {
         &self,
         rels: &BTreeSet<String>,
     ) -> Option<HashMap<String, BTreeSet<String>>> {
-        let mapa = self.mapa();
+        let mapa = self.leer_mapa().ok()?;
         let asistente = mapa
             .iter()
             .find(|(_, f)| f.es_asistente())
             .map(|(c, _)| c.clone());
         let mut salida: HashMap<String, BTreeSet<String>> = HashMap::new();
+        let mut filas: Option<Vec<pindesk_sincro::enlazados::FilaDeMesa>> = None;
         for rel in rels {
             let chat = if let Some((id, _)) = rel
                 .strip_prefix("proyectos/")
@@ -1735,6 +2323,31 @@ impl Disco for DiscoPc {
                 None
             };
             if let Some(c) = chat {
+                // (Mesa v3) Y las bases con una fila que lo enlaza.
+                if let Some((_, dentro)) = rel
+                    .strip_prefix("proyectos/")
+                    .and_then(|r| r.split_once('/'))
+                {
+                    let portatil = virtual_de(&c, dentro);
+                    if compartible(&portatil) {
+                        let filas = match &filas {
+                            Some(f) => f,
+                            None => filas.insert(self.filas_de_mesa().ok()?),
+                        };
+                        let uid = pindesk_sincro::anotado::uid_del_nombre(
+                            portatil.rsplit('/').next().unwrap_or_default(),
+                        );
+                        let suyos: Vec<String> = filas
+                            .iter()
+                            .filter(|f| {
+                                f.texto.contains(&portatil)
+                                    || uid.is_some_and(|u| f.texto.contains(u))
+                            })
+                            .map(|f| f.chat.clone())
+                            .collect();
+                        salida.entry(rel.clone()).or_default().extend(suyos);
+                    }
+                }
                 salida.entry(rel.clone()).or_default().insert(c);
             }
         }
@@ -1751,10 +2364,170 @@ impl Disco for DiscoPc {
             .collect()
     }
 
-    /// Lo anotado de este chat: la tinta en `lienzos/anot-…excalidraw`
+    /// Lo anotado de este chat, tambien lo que esta en la carpeta de una base
+    /// que lo enlaza y llego antes (ver [`Self::dueno`]).
+    fn anotado(&self, chat: &str) -> Vec<String> {
+        let mut salida = self.anotado_en(chat);
+        if !es_chat_de_base(chat) {
+            for (c, _) in self.mapa().iter().filter(|(c, _)| es_chat_de_base(c)) {
+                salida.extend(self.anotado_en(c));
+            }
+            salida.sort();
+            salida.dedup();
+        }
+        salida
+    }
+
+    fn anotado_por_uid(&self, chat: &str) -> HashMap<String, Vec<(String, String)>> {
+        let mut salida = HashMap::new();
+        disco::juntar_anotado(&mut salida, chat, self.anotado_en(chat));
+        for (c, _) in self.mapa().iter().filter(|(c, _)| c != chat) {
+            disco::juntar_anotado(&mut salida, c, self.anotado_en(c));
+        }
+        salida
+    }
+
+    /// Las filas de todas las bases, con las lineas que no se entienden. La
+    /// carpeta de una base que esta en un disco desenchufado no es «no hay
+    /// filas»: es un fallo.
+    fn filas_de_mesa(&self) -> io::Result<Vec<pindesk_sincro::enlazados::FilaDeMesa>> {
+        let mut salida = Vec::new();
+        let leido = self.leido()?;
+        for (chat, f) in leido.mapa.clone() {
+            // El que no se sabe cual es podria ser una base: lo que parezca
+            // una fila cita todo lo que nombra.
+            if leido.sin_fiar(&f.id) {
+                let (buenas, crudas) = self.lineas(&chat)?;
+                let filas = buenas
+                    .iter()
+                    .filter_map(|m| pindesk_sincro::enlazados::fila_de(&chat, m))
+                    .map(|f| pindesk_sincro::enlazados::FilaDeMesa {
+                        ilegible: true,
+                        ..f
+                    });
+                salida.extend(filas);
+                salida.extend(crudas.into_iter().map(|texto| {
+                    pindesk_sincro::enlazados::FilaDeMesa {
+                        chat: chat.clone(),
+                        uid: String::new(),
+                        texto,
+                        ilegible: true,
+                    }
+                }));
+                continue;
+            }
+            if !es_chat_de_base(&chat) {
+                continue;
+            }
+            let carpeta = almacen::carpeta(&self.raiz, &f.id);
+            if !carpeta.is_dir() && pindesk_sistema::union::es_union(&carpeta) {
+                return Err(io::Error::other("la carpeta de una base no esta"));
+            }
+            let (buenas, crudas) = self.lineas(&chat)?;
+            salida.extend(
+                buenas
+                    .iter()
+                    .filter_map(|m| pindesk_sincro::enlazados::fila_de(&chat, m)),
+            );
+            salida.extend(
+                crudas
+                    .into_iter()
+                    .map(|texto| pindesk_sincro::enlazados::FilaDeMesa {
+                        chat: chat.clone(),
+                        uid: String::new(),
+                        texto,
+                        ilegible: true,
+                    }),
+            );
+        }
+        Ok(salida)
+    }
+
+    /// Sin leer los cuadernos que no han cambiado (como
+    /// [`DiscoPc::resumen_de_cuaderno`]).
+    fn adjuntos_por_uid(
+        &self,
+        chat: &str,
+    ) -> io::Result<std::sync::Arc<HashMap<String, Option<String>>>> {
+        let fichero = self.carpeta_de(chat).join("guardados.jsonl");
+        let firma = std::fs::metadata(&fichero)
+            .ok()
+            .map(|m| (m.len(), m.modified().ok()));
+        if let Some(f) = &firma
+            && let Ok(g) = ADJUNTOS.lock()
+            && let Some((x, r)) = g.get(&fichero)
+            && x == f
+        {
+            return Ok(r.clone());
+        }
+        let r = std::sync::Arc::new(disco::adjuntos_por_uid_de(&self.mensajes(chat)?));
+        if let Some(f) = firma
+            && let Ok(mut g) = ADJUNTOS.lock()
+        {
+            g.insert(fichero, (f, r.clone()));
+        }
+        Ok(r)
+    }
+
+    /// Un lienzo nacido aqui lleva sus fotos como `imagenes/<id>`, relativas
+    /// a su carpeta: al salir se ponen como las veria el movil. Lo que ya
+    /// venia del movil no se toca, ni se reescribe el texto si no hace falta.
+    ///
+    /// Y sale **en la forma que lee el `Scene` del movil**
+    /// ([`crate::para_el_movil`]): un lienzo nacido aqui lleva los puntos
+    /// como `[x, y]`, y alli eso tiraba la escena entera. Lo que ya se lee
+    /// alli sale tal cual.
+    /// Lo que se va junto a la papelera al aplicar un borrado que llega
+    /// (Android 0.246): de cada `id`, el codigo unico de su contenedor.
+    fn grupos_para_la_papelera(&self, idos: &[Json]) -> HashMap<String, String> {
+        let ms: Vec<crate::cuaderno::Mensaje> = idos
+            .iter()
+            .filter_map(|m| serde_json::from_str(&m.a_texto()).ok())
+            .collect();
+        grupos_de(&ms)
+    }
+
+    fn a_portatil(&self, chat: &str, rel: &str, texto: String) -> String {
+        if !pindesk_sincro::formato_lienzo::es_del_almacen(rel) {
+            return texto;
+        }
+        let texto = self.fotos_a_portatil(&self.dueno(chat, rel).0, texto);
+        crate::para_el_movil::lienzo_legible(&texto).unwrap_or(texto)
+    }
+}
+
+impl DiscoPc {
+    /// **En que chat esta `rel` y donde** (Mesa v3). En el movil todos los
+    /// chats comparten una carpeta; aqui cada uno tiene la suya, y un archivo
+    /// que enlaza una base es de dos chats: el suyo y el de la base. Se
+    /// guarda **una sola vez**: si `chat` no lo tiene y otro si, es el de
+    /// ese. Entre dos chats que no son de una base no se comparte nada, como
+    /// siempre.
+    fn dueno(&self, chat: &str, rel: &str) -> (String, PathBuf) {
+        let suya = self.ruta_propia(chat, rel);
+        if !compartible(rel) || suya.is_file() {
+            return (chat.to_string(), suya);
+        }
+        let mapa = self.mapa();
+        let de_base = es_chat_de_base(chat);
+        for (c, f) in &mapa {
+            // En la suya tambien: lo nacido en otro chat de este PC tiene
+            // ahi su copia si aquel se archivo o se borro.
+            if c != chat && !de_base && !es_chat_de_base(c) {
+                continue;
+            }
+            let r = en_carpeta(&almacen::carpeta(&self.raiz, &f.id), rel);
+            if r.is_file() {
+                return (c.clone(), r);
+            }
+        }
+        (chat.to_string(), suya)
+    }
+
+    /// Lo anotado que hay en la carpeta de este chat: la tinta en `lienzos/anot-…excalidraw`
     /// (`pins/draw/anot-….excalidraw.gz`, como cualquier dibujo) y el resto
     /// en `android/pins/draw/`, donde [Disco::ruta] pone lo del movil.
-    fn anotado(&self, chat: &str) -> Vec<String> {
+    fn anotado_en(&self, chat: &str) -> Vec<String> {
         let carpeta = self.carpeta_de(chat);
         let mut salida = Vec::new();
         let nombres = |dir: PathBuf| -> Vec<String> {
@@ -1791,34 +2564,31 @@ impl Disco for DiscoPc {
         salida
     }
 
-    /// Un lienzo nacido aqui lleva sus fotos como `imagenes/<id>`, relativas
-    /// a su carpeta: al salir se ponen como las veria el movil. Lo que ya
-    /// venia del movil no se toca, ni se reescribe el texto si no hace falta.
-    ///
-    /// Y sale **en la forma que lee el `Scene` del movil**
-    /// ([`crate::para_el_movil`]): un lienzo nacido aqui lleva los puntos
-    /// como `[x, y]`, y alli eso tiraba la escena entera. Lo que ya se lee
-    /// alli sale tal cual.
-    /// Lo que se va junto a la papelera al aplicar un borrado que llega
-    /// (Android 0.246): de cada `id`, el codigo unico de su contenedor.
-    fn grupos_para_la_papelera(&self, idos: &[Json]) -> HashMap<String, String> {
-        let ms: Vec<crate::cuaderno::Mensaje> = idos
-            .iter()
-            .filter_map(|m| serde_json::from_str(&m.a_texto()).ok())
-            .collect();
-        grupos_de(&ms)
-    }
-
-    fn a_portatil(&self, chat: &str, rel: &str, texto: String) -> String {
-        if !pindesk_sincro::formato_lienzo::es_del_almacen(rel) {
-            return texto;
+    /// `rel` en la carpeta de `chat` (y lo nacido en otro chat de este PC, en
+    /// la de ese).
+    fn ruta_propia(&self, chat: &str, rel: &str) -> PathBuf {
+        let p = self.carpeta_de(chat);
+        if let Some((c, resto)) = rel
+            .strip_prefix("guardados/pc/")
+            .and_then(|x| x.split_once('/'))
+            && let Some((_, f)) = self.mapa().into_iter().find(|(ch, _)| limpio(ch) == c)
+        {
+            return almacen::carpeta(&self.raiz, &f.id).join(resto);
         }
-        let texto = self.fotos_a_portatil(chat, texto);
-        crate::para_el_movil::lienzo_legible(&texto).unwrap_or(texto)
+        // Las letras de los planos del chat «Asistente» son la carpeta de
+        // letras del usuario (`<raiz>/fuentes-shx`, el boton «Aa»): asi lo
+        // que llega de otro aparato propio se usa al momento, y lo que se
+        // borra alli se borra aqui. De otro chat, a su carpeta: inerte.
+        if let Some(nombre) = rel
+            .strip_prefix(LETRAS_PORTATIL)
+            .filter(|n| !n.is_empty() && !n.contains('/'))
+            && self.ficha_de(chat).is_some_and(|f| f.es_asistente())
+        {
+            return self.raiz.join(CARPETA_DE_LETRAS).join(nombre);
+        }
+        en_carpeta(&p, rel)
     }
-}
 
-impl DiscoPc {
     /// **El fichero adjunto de unos mensajes borrados en el otro aparato**
     /// (`Disco.aplicarMensajes`: `adjuntosFuera`, solo lo de `guardados/`).
     ///
@@ -1827,7 +2597,13 @@ impl DiscoPc {
     /// voz; un lienzo o una pagina son hojas del proyecto, como dice el
     /// borrar del chat), y nunca uno que otro mensaje que se queda, o el
     /// documento del proyecto, siguen senalando.
-    fn borrar_adjuntos(&self, chat: &str, quitados: &[Json], quedan: &[Json]) {
+    fn borrar_adjuntos(
+        &self,
+        chat: &str,
+        quitados: &[Json],
+        quedan: &[Json],
+        enlazadas: &HashSet<String>,
+    ) {
         let rel_de = |m: &Json| -> Option<String> {
             let r = kotlin::cadena(m, "ruta")?;
             match r.strip_prefix(PORTATIL) {
@@ -1837,7 +2613,12 @@ impl DiscoPc {
             }
         };
         let mut en_uso: HashSet<String> = quedan.iter().filter_map(rel_de).collect();
-        if let Ok(Some(p)) = self.proyecto_portatil(chat) {
+        en_uso.extend(enlazadas.iter().cloned());
+        let Ok(proyecto) = self.proyecto_portatil(chat) else {
+            // Sin saber cual es el documento del proyecto, no se borra nada.
+            return;
+        };
+        if let Some(p) = proyecto {
             for campo in ["pdfOrigen", "pdfLimpio"] {
                 if let Some(rel) = kotlin::cadena(&p, campo).and_then(|r| r.strip_prefix(PORTATIL))
                 {

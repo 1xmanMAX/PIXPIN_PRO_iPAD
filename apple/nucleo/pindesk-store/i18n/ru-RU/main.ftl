@@ -6048,7 +6048,7 @@ col-formula-ciclo = Эта формула зависит от самой себ�
 col-formula-ciclo-otra = "{ $d1 }" зависит от самой себя через { $d2 }.
 col-formula-profunda = Формула слишком длинная или слишком вложенная (не более 12 уровней).
 col-formula-rel = "{ $d1 }" — не связь; { $d2 }() требует связь.
-col-formula-resumen-cadena = Формула не может использовать сводку, которая сама использует формулу из другой коллекции.
+col-formula-resumen-cadena = Формула не может использовать сводку, которая сама использует формулу из другой базы данных.
 col-formula-tiempo = Формула вычисляется слишком долго.
 col-formula-valor = "{ $d1 }" не может вычислить с { $d2 }.
 col-formula-no-es-numero = "{ $d1 }" — не число.
@@ -6096,7 +6096,7 @@ col-agrupar-con-sub = { $d1 } › подгруппы по { $d2 }
 col-ajustar-texto = Переносить текст
 col-ajustar-texto-valor = перенос текста: { $d1 }
 col-ajuste-vista-principal = Главный вид
-col-ajuste-vista-principal-desc = С чего начинается PinDesk: с обычной переписки (Чат) или со Стола, где ваши страницы и коллекции. Данные не меняются.
+col-ajuste-vista-principal-desc = С чего начинается PinDesk: с обычной переписки (Чат) или со Стола, где ваши страницы и базы данных. Данные не меняются.
 col-alguna = Любое
 col-anadir-opcion = Добавить вариант
 col-anadir-opcion-a = Добавить в «{ $d1 }»
@@ -6107,7 +6107,7 @@ col-ayuda-operadores = Для типа «{ $d1 }» можно выбрать
 col-bajar = Ниже
 col-bajar-nombre = Опустить «{ $d1 }»
 col-borrar-nombre = Удалить «{ $d1 }»
-col-buscar = Искать в коллекции
+col-buscar = Искать в базе данных
 col-buscar-en = Искать в «{ $d1 }»
 col-calc-contar = Количество
 col-calc-contar-vacias = Пустые
@@ -6136,10 +6136,10 @@ col-campo-propiedad = Свойство: { $d1 }
 col-campo-valor = Значение: { $d1 }
 col-cancelar-seleccion = Отменить выбор
 col-cerrar-busqueda = Закрыть поиск
-col-coleccion = Коллекция
-col-coleccion-nueva = Новая коллекция
-col-coleccion-nueva-nombre = Коллекция без названия
-col-colecciones = Коллекции
+col-coleccion = База данных
+col-coleccion-nueva = Новая база данных
+col-coleccion-nueva-nombre = База данных без названия
+col-colecciones = Базы данных
 col-color = Цвет
 col-color-ambar = Янтарный
 col-color-azul = Синий
@@ -6173,10 +6173,10 @@ col-en-blanco = Пустого
 col-enlace = Ссылка
 col-enlace-copiado = Ссылка скопирована
 col-error-demasiadas-opciones = Слишком много различных значений для вариантов (больше 500).
-col-error-formato-futuro = Эта коллекция из более новой версии PinDesk: обновите приложение, чтобы её изменить.
+col-error-formato-futuro = Эта база данных из более новой версии PinDesk: обновите приложение, чтобы её изменить.
 col-error-generico = Не удалось внести изменение.
-col-error-sin-permiso = Эту коллекцию можно только смотреть: тот, кто ею поделился, не дал права на изменение.
-col-error-ultima-vista = У коллекции всегда есть хотя бы один вид: последний удалить нельзя.
+col-error-sin-permiso = Эту базу данных можно только смотреть: тот, кто ею поделился, не дал права на изменение.
+col-error-ultima-vista = У базы данных всегда есть хотя бы один вид: последний удалить нельзя.
 col-error-valor = Это значение не подходит для этого свойства.
 col-esta-pagina = эта страница
 col-falta-fecha = Добавьте свойство с датой
@@ -6210,13 +6210,13 @@ col-hecho-convertida = Тип изменён
 col-hecho-vista-borrada = Вид удалён
 col-marcar-todas = Отметить у всех
 col-mesa = Стол
-col-mesa-arbol = Страницы и коллекции
+col-mesa-arbol = Страницы и базы данных
 col-mesa-buscar = Искать на Столе
 col-mesa-inicio = Главная
-col-mesa-nada = Нет коллекции с таким названием.
+col-mesa-nada = Нет базы данных с таким названием.
 col-mesa-paginas = Страницы
 col-mesa-seguir = Продолжить с того места
-col-mesa-vacia = Коллекций пока нет. Создайте коллекцию, чтобы разложить чертежи, задачи или сдачи по строкам и столбцам.
+col-mesa-vacia = Баз данных пока нет. Создайте базу данных, чтобы разложить чертежи, задачи или сдачи по строкам и столбцам.
 col-mostrar = Показать
 col-mostrar-en-vista = Показать «{ $d1 }» в этом виде
 col-mostrar-las-filas = Показывать строки, где выполнены
@@ -6224,7 +6224,7 @@ col-mover-a-grupo = Перенести в «{ $d1 }»
 col-multilinea = Несколько строк
 col-nada-buscado = Ничего по запросу «{ $d1 }» в этом виде.
 col-ninguna-cumple = Ни одна строка не подходит под фильтр этого вида.
-col-no-disponible = Коллекция недоступна (нет доступа или удалена).
+col-no-disponible = База данных недоступна (нет доступа или удалена).
 col-nombre = Название
 col-nueva = Создать
 col-nueva-fila = Новая строка
@@ -6300,14 +6300,14 @@ col-rel-semana-que-viene = следующая неделя
 col-rel-ultimas-semanas = последние недели: { $d1 }
 col-rel-ultimos-dias = последние дни: { $d1 }
 col-renombrar = Переименовать
-col-reordenar = Изменить порядок
+col-reordenar = Порядок видов
 col-seleccionar = Выбрать строки
 col-sin-agrupar = Без группировки
 col-sin-filtro = Без фильтра
-col-sin-nombre = Коллекция без названия
+col-sin-nombre = База данных без названия
 col-sin-orden = Без сортировки
 col-solo-en-vista = Только в виде «{ $d1 }» · сразу
-col-solo-lectura = Только чтение: тот, кто поделился коллекцией, не дал права на изменение.
+col-solo-lectura = Только чтение: тот, кто поделился базой данных, не дал права на изменение.
 col-subagrupar = Подгруппы по
 col-subir = Выше
 col-subir-nombre = Поднять «{ $d1 }»
@@ -6334,7 +6334,7 @@ col-tipo-texto = Текст
 col-tipo-titulo = Заголовок
 col-tipo-url = URL
 col-tipos-mas = Ещё типы ({ $d1 }): URL, почта, телефон, ID…
-col-titulo-no-cambia = Заголовок коллекции всегда текстовый.
+col-titulo-no-cambia = Заголовок базы данных всегда текстовый.
 col-todas = Все
 col-vacia = Строк пока нет.
 col-vaciar = Очистить
@@ -6483,7 +6483,7 @@ col-tb-plegar-columna = Свернуть колонку
 col-tb-sin-agrupar = У этой доски нет колонок. Выберите свойство, по которому их разделить.
 col-tb-sin-valor = Без значения
 col-win-editar-opciones = Изменить варианты…
-col-win-relacion-otra = Эта связь ведёт в другую коллекцию: откройте её из строки.
+col-win-relacion-otra = Эта связь ведёт в другую базу данных: откройте её из строки.
 col-win-archivos-no = Файлы добавляются из строки.
 
 ## Colecciones (Android: strings_col_fila.xml)
@@ -6596,12 +6596,12 @@ col-sis-c-croquis = Эскиз
 col-sis-prio-alta = Высокий
 col-sis-prio-media = Средний
 col-sis-prio-baja = Низкий
-col-sis-aviso = Системная коллекция: показывает то, что уже есть в PinDesk. Можно добавить свои свойства и представления.
+col-sis-aviso = Системная база данных: показывает то, что уже есть в PinDesk. Можно добавить свои свойства и представления.
 col-menu-importar = Импорт…
 col-menu-exportar = Экспорт…
 col-menu-pegar = Вставить строки
 col-mesa-importar = Импортировать файл
-col-imp-titulo = Импорт в коллекцию
+col-imp-titulo = Импорт в базу данных
 col-imp-formatos = CSV, Excel (XLSX), Markdown или JSON
 col-imp-elegir = Выбрать файл
 col-imp-leyendo = Чтение файла…
@@ -6626,44 +6626,44 @@ col-imp-ejemplos = Примеры: { $d1 }
 col-imp-clave = Ключевой столбец
 col-imp-clave-ninguna = Нет: добавить новые строки
 col-imp-clave-ayuda = Строки с тем же значением обновляются, а не дублируются
-col-imp-nombre = Название коллекции
+col-imp-nombre = Название базы данных
 col-imp-importar = Импорт · { $d1 }
 col-imp-importando = Импорт… { $d1 }%
 col-imp-hecho = Готово: { $d1 }
 col-imp-actualizadas = Обновлено: { $d1 }
 col-imp-sin-convertir = Не удалось преобразовать ячеек: { $d1 }. Их текст — в «(до) …»
 col-imp-antes = (до) { $d1 }
-col-imp-abrir = Открыть коллекцию
+col-imp-abrir = Открыть базу данных
 col-imp-err-filas = Более 50 000 строк: разделите файл
 col-imp-err-columnas = Более 200 столбцов
-col-imp-err-escribir = Не удалось записать коллекцию
-col-imp-err-permiso = Эту коллекцию можно только читать
-col-imp-restaurar = Полная копия коллекции: восстанавливается как есть, вместе с представлениями
+col-imp-err-escribir = Не удалось записать базу данных
+col-imp-err-permiso = Эту базу данных можно только читать
+col-imp-restaurar = Полная копия базы данных: восстанавливается как есть, вместе с представлениями
 col-imp-restaurar-boton = Восстановить
 col-exp-titulo = Экспорт
 col-exp-vista = Текущее представление · { $d1 }
-col-exp-entera = Вся коллекция · { $d1 }
+col-exp-entera = Вся база данных · { $d1 }
 col-exp-csv-det = Для Excel или Таблиц
 col-exp-xlsx-det = Закреплённый заголовок, настоящие числа и даты
 col-exp-md-det = Таблица для вставки в заметки
 col-exp-json = Полная копия (JSON)
 col-exp-json-det = Импортируется обратно без потерь
 col-exp-tabla = В таблицу чата
-col-exp-tabla-det = Копируется; коллекция не меняется
+col-exp-tabla-det = Копируется; база данных не меняется
 col-exp-tabla-hecha = Таблица создана в чате
 col-exp-error = Не удалось экспортировать
 col-pegar-vacio = В буфере обмена нет таблицы
 col-pegar-hecho = Вставлено: новых { $d1 }, изменено { $d2 }
 col-pegar-confirmar = Будет вставлено ячеек: { $d1 }. Продолжить?
 col-pegar-seguir = Вставить
-col-anadir-titulo = Добавить в коллекцию
-col-anadir-ninguna = Коллекций пока нет. Создайте её в разделе «Стол».
+col-anadir-titulo = Добавить в базу данных
+col-anadir-ninguna = Баз данных пока нет. Создайте её в разделе «Стол».
 col-anadir-plantilla = Шаблон: { $d1 }
 col-anadir-sin-plantilla = Без шаблона
 col-anadir-hecho = Добавлено в «{ $d1 }»
 col-anadir-error = Не удалось добавить
-col-convertir = Преобразовать в коллекцию
-col-convertir-copia = Копируется в новую коллекцию; оригинал не меняется
+col-convertir = Преобразовать в базу данных
+col-convertir-copia = Копируется в новую базу данных; оригинал не меняется
 
 ## Colecciones PT10: IA (de strings_col_ia.xml de Android).
 col-ia-crear = Создать строки с ИИ
@@ -6676,7 +6676,7 @@ col-ia-sin-conexion = Нет подключения
 col-ia-sin-conexion-expl = ИИ нужен интернет (DeepSeek, Claude или сервер PinDesk). Подключитесь и попробуйте снова; а пока можно добавить строки вручную.
 col-ia-sin-clave = Нет ключа ИИ
 col-ia-sin-clave-expl = Вставьте ключ { $d1 } в Настройках › Ассистент или войдите в PinDesk, чтобы пользоваться ИИ.
-col-ia-solo-lectura-expl = Эта коллекция только для чтения: ИИ не может в неё писать.
+col-ia-solo-lectura-expl = Эта база данных только для чтения: ИИ не может в неё писать.
 col-ia-origen-pregunta = Откуда взять данные?
 col-ia-foto = Фото
 col-ia-foto-sub = Сделайте фото или выберите изображение
@@ -6716,7 +6716,7 @@ col-ia-aviso-reparada = В ответе были ошибки формата, и
 col-ia-aviso-cortada = Ответ оборвался: в конце могут не хватать строк.
 col-ia-fallo-servicio = Сервис ИИ ответил с ошибкой. Попробуйте ещё раз чуть позже.
 col-ia-fallo-ilegible = Не удалось прочитать ответ ИИ. Попробуйте ещё раз.
-col-ia-fallo-sin-filas = ИИ не нашёл ничего подходящего для этой коллекции.
+col-ia-fallo-sin-filas = ИИ не нашёл ничего подходящего для этой базы данных.
 col-ia-fallo-origen = Этот сервис не может прочитать файл. Попробуйте другой или вставьте текст.
 col-ia-fallo-nada = Нет пустых свойств для заполнения.
 col-ia-pie = Создано ИИ из { $d1 }
@@ -6761,10 +6761,10 @@ col-ia-n-no-valen = { $n ->
    *[other] Не подходит: { $n }
 }
 col-ia-aviso-ignoradas = { $n ->
-    [one] Пропущено данных не из этой коллекции: { $n }.
-    [few] Пропущено данных не из этой коллекции: { $n }.
-    [many] Пропущено данных не из этой коллекции: { $n }.
-   *[other] Пропущено данных не из этой коллекции: { $n }.
+    [one] Пропущено данных не из этой базы данных: { $n }.
+    [few] Пропущено данных не из этой базы данных: { $n }.
+    [many] Пропущено данных не из этой базы данных: { $n }.
+   *[other] Пропущено данных не из этой базы данных: { $n }.
 }
 col-ia-aviso-no-validas = { $n ->
     [one] Отброшено элементов, не являющихся строками: { $n }.
@@ -6869,19 +6869,19 @@ col-pla-rel-esta-pagina = Эта страница
 col-pla-rel-ninguno = Нет
 col-pla-rel-de = { $d1 }: { $d2 }
 col-pla-terminar = Готово
-col-pla-ninguna = У этой коллекции пока нет шаблонов. Создайте шаблон, чтобы заполнять новые строки одним касанием.
+col-pla-ninguna = У этой базы данных пока нет шаблонов. Создайте шаблон, чтобы заполнять новые строки одним касанием.
 col-pla-vista-enlazada = связанный вид
 col-pla-opciones = Параметры шаблона
 col-pla-elegida = Выбран
-col-plc-titulo = Новая коллекция
+col-plc-titulo = Новая база данных
 col-plc-subtitulo = Начните с нуля или по шаблону
-col-plc-en-blanco = Пустая коллекция
+col-plc-en-blanco = Пустая база данных
 col-plc-en-blanco-desc = Только свойство «Название»
 col-plc-mias = Мои шаблоны
 col-plc-con-ejemplos = С примерами строк
-col-plc-crear = Создать коллекцию
+col-plc-crear = Создать базу данных
 col-plc-guardar-como = Сохранить как шаблон
-col-plc-guardar-titulo = Сохранить коллекцию как шаблон
+col-plc-guardar-titulo = Сохранить базу данных как шаблон
 col-plc-incluir-filas = Включить строки как примеры
 col-plc-guardada = Шаблон сохранён: { $d1 }
 col-plc-borrar = Удалить шаблон
@@ -6952,13 +6952,13 @@ col-crono-campo-antes = { $d1 }: на день раньше
 col-crono-campo-despues = { $d1 }: на день позже
 
 ## Colecciones (Android: strings_col_plantillas.xml)
-col-enl-insertar = Вид другой коллекции
-col-enl-insertar-desc = Живой вид другой коллекции со своим фильтром
-col-enl-elegir-coleccion = Выберите коллекцию
+col-enl-insertar = Вид другой базы данных
+col-enl-insertar-desc = Живой вид другой базы данных со своим фильтром
+col-enl-elegir-coleccion = Выберите базу данных
 col-enl-elegir-vista = Выберите вид «{ $d1 }»
-col-enl-sin-colecciones = Коллекций пока нет. Создайте одну в разделе «Стол».
+col-enl-sin-colecciones = Баз данных пока нет. Создайте одну в разделе «Стол».
 col-enl-limite = Не более 10 связанных видов на странице
-col-enl-no-disponible = Коллекция недоступна (нет доступа или удалена)
+col-enl-no-disponible = База данных недоступна (нет доступа или удалена)
 col-enl-cargando = Загрузка…
 col-enl-vacia = Нет строк по фильтру
 col-enl-ver-todas = Показать все · { $d1 }
@@ -6968,11 +6968,11 @@ col-enl-cambiar-vista = Сменить вид
 col-enl-editar-filtro = Изменить фильтр
 col-enl-altura = Высота
 col-enl-quitar = Убрать с этой страницы
-col-enl-quitar-desc = Коллекция не изменится
+col-enl-quitar-desc = База данных не изменится
 col-enl-descripcion = Связанный вид «{ $d1 }», { $d2 }, { $d3 }
 col-enl-proximos = Ближайшие 30 дней
 col-enl-todas = Все
-col-enl-aviso-prestada = Вид этой страницы: его изменения не затрагивают коллекцию
+col-enl-aviso-prestada = Вид этой страницы: его изменения не затрагивают базу данных
 col-enl-hoy = Сегодня
 col-enl-manana = Завтра
 
@@ -7155,3 +7155,274 @@ almacen-rapida-activar = Включить быструю базу данных
 almacen-rapida-ocupa = Занимает { $mb } МБ
 almacen-rapida-confirmar-titulo = Вернуться к прежнему хранилищу?
 almacen-rapida-confirmar-texto = Быстрая база данных будет удалена, а её место освобождено. Ваши сообщения остаются в прежнем хранилище: ничего не потеряется.
+## Mesa v3: portada, Inbox y «Anadir a una base» (Android 0.288.0, strings_mesa_inbox.xml)
+mesa-inbox = Inbox
+mesa-inbox-todo-lo-de = Всё из ваших чатов · { $d1 }
+mesa-inbox-tarjeta-vacia = Здесь появятся фото, документы, аудио и ссылки из ваших чатов.
+mesa-inbox-p-archivo = Файл
+mesa-inbox-p-enlace = Ссылка
+mesa-inbox-tipo-foto = Фото
+mesa-inbox-tipo-video = Видео
+mesa-inbox-tipo-documento = Документ
+mesa-inbox-tipo-audio = Аудио
+mesa-inbox-tipo-enlace = Ссылка
+mesa-inbox-nota-de-voz = Голосовая заметка
+mesa-inbox-v-todo = Все
+mesa-inbox-v-fotos = Фото
+mesa-inbox-v-documentos = Документы
+mesa-inbox-v-audios = Аудио
+mesa-inbox-v-enlaces = Ссылки
+mesa-inbox-v-sin-clasificar = Не разобрано
+mesa-inbox-sin-clasificar-ayuda = Не разобрано: то, чего пока нет ни в одной базе.
+mesa-inbox-chat-x = Чат: { $d1 }
+mesa-inbox-base-x = База: { $d1 }
+mesa-inbox-chat-todos = Чат: все
+mesa-inbox-chat-sin-nombre = Чат без названия
+mesa-inbox-buscar = Поиск в Inbox
+mesa-inbox-recientes = Сначала новые
+mesa-inbox-antiguos = Сначала старые
+mesa-inbox-hoy = Сегодня
+mesa-inbox-ayer = Вчера
+mesa-inbox-dia-n = { $d1 } · { $d2 }
+mesa-inbox-vacio = Здесь пока ничего нет. Фото, документы, аудио и ссылки из ваших чатов появятся сами.
+mesa-inbox-nada = По этим фильтрам ничего нет.
+mesa-inbox-elegir-varios = Выбрать несколько
+mesa-inbox-elegir-todo = Выбрать все
+mesa-inbox-salir-eleccion = Отменить выбор
+mesa-inbox-ver-en-chat = Показать в чате
+mesa-inbox-anadir-a-base = Добавить в базу…
+mesa-tus-bases = Ваши базы данных
+mesa-sin-bases-titulo = У вас пока нет баз данных
+mesa-sin-bases-texto = Создайте базу, чтобы разложить фото, документы и аудио из чатов в таблице с нужными вам столбцами.
+mesa-nueva-base = Новая база данных
+mesa-nada-sale = Ничего не уходит из чатов: база лишь ссылается на файлы, а они остаются в своей беседе.
+mesa-ninguna-base = Нет базы данных с таким названием.
+mesa-buscar-en-inbox = Искать «{ $d1 }» в Inbox
+mesa-mas-vistas = Другие виды ваших данных
+mesa-mas-vistas-texto = Они создаются сами из того, что уже есть в чатах.
+mesa-mas-vistas-tambien = Есть и в Inbox
+mesa-mas-vistas-ninguna = Других видов нет.
+mesa-hoja-sin-bases = У вас пока нет баз данных. Создайте прямо здесь.
+mesa-como-anadirlos = Как добавить
+mesa-a-fila-existente = В существующую строку
+mesa-explica-filas-nuevas = Каждый файл станет строкой со своим именем в заголовке. Файлы остаются в чате.
+mesa-explica-fila-existente = Они привязываются к выбранной строке. Файлы остаются в чате.
+mesa-buscar-fila = Найти строку
+mesa-base-sin-filas = В этой базе пока нет строк.
+mesa-fila-sin-titulo = Без названия
+mesa-no-se-pudo-anadir = Не удалось добавить. Попробуйте ещё раз.
+mesa-selector-titulo = Выбрать из Inbox
+mesa-n-elementos = { $d1 ->
+    [one] { $d1 } элемент
+    [few] { $d1 } элемента
+    [many] { $d1 } элементов
+   *[other] { $d1 } элемента
+}
+mesa-n-fotos = { $d1 ->
+    [one] { $d1 } фото
+    [few] { $d1 } фото
+    [many] { $d1 } фото
+   *[other] { $d1 } фото
+}
+mesa-n-documentos = { $d1 ->
+    [one] { $d1 } документ
+    [few] { $d1 } документа
+    [many] { $d1 } документов
+   *[other] { $d1 } документа
+}
+mesa-n-audios = { $d1 ->
+    [one] { $d1 } аудио
+    [few] { $d1 } аудио
+    [many] { $d1 } аудио
+   *[other] { $d1 } аудио
+}
+mesa-n-enlaces = { $d1 ->
+    [one] { $d1 } ссылка
+    [few] { $d1 } ссылки
+    [many] { $d1 } ссылок
+   *[other] { $d1 } ссылки
+}
+mesa-inbox-de-n-chats = { $d1 ->
+    [one] Всё из ваших чатов · { $d1 } чат
+    [few] Всё из ваших чатов · { $d1 } чата
+    [many] Всё из ваших чатов · { $d1 } чатов
+   *[other] Всё из ваших чатов · { $d1 } чата
+}
+mesa-inbox-n-elegidos = { $d1 ->
+    [one] Выбран { $d1 }
+    [few] Выбрано { $d1 }
+    [many] Выбрано { $d1 }
+   *[other] Выбрано { $d1 }
+}
+mesa-anadir-n-a = { $d1 ->
+    [one] Добавить { $d1 } элемент в…
+    [few] Добавить { $d1 } элемента в…
+    [many] Добавить { $d1 } элементов в…
+   *[other] Добавить { $d1 } элемента в…
+}
+mesa-anadir-n = { $d1 ->
+    [one] Добавить { $d1 }
+    [few] Добавить { $d1 }
+    [many] Добавить { $d1 }
+   *[other] Добавить { $d1 }
+}
+mesa-n-filas-nuevas = { $d1 ->
+    [one] { $d1 } новая строка
+    [few] { $d1 } новые строки
+    [many] { $d1 } новых строк
+   *[other] { $d1 } новой строки
+}
+mesa-resumen-y-mas = { $d1 ->
+    [one] { $d1 } и ещё { $d2 }
+    [few] { $d1 } и ещё { $d2 }
+    [many] { $d1 } и ещё { $d2 }
+   *[other] { $d1 } и ещё { $d2 }
+}
+mesa-anadidos-a = { $d1 ->
+    [one] { $d1 } элемент добавлен в «{ $d2 }»
+    [few] { $d1 } элемента добавлено в «{ $d2 }»
+    [many] { $d1 } элементов добавлено в «{ $d2 }»
+   *[other] { $d1 } элемента добавлено в «{ $d2 }»
+}
+## Mesa v3: la tabla (Android 0.288.0, strings_col_tabla_v3.xml)
+col-tabla-adjuntar = Прикрепить
+col-tabla-mas-archivos = ещё { $d1 }
+col-tabla-ordenar = Сортировать
+col-tabla-filtrar = Фильтр
+col-tabla-orden-manual = Ручной порядок
+col-tabla-orden-manual-desc = Перетаскивайте строки за маркер
+col-tabla-quitar-orden = Убрать сортировку
+col-tabla-mas-orden = Другие параметры сортировки…
+col-tabla-pasar-a-manual = Перейти к ручному порядку
+col-tabla-fila-movida = Строка перемещена: «{ $d1 }»
+col-tabla-columna-de-tipo = Тип столбца: { $d1 }
+col-tabla-orden-antiguas = Сортировать: сначала старые
+col-tabla-orden-recientes = Сортировать: сначала новые
+col-tabla-orden-menor = Сортировать: по возрастанию
+col-tabla-orden-mayor = Сортировать: по убыванию
+col-tabla-orden-az = Сортировать: А → Я
+col-tabla-orden-za = Сортировать: Я → А
+col-tabla-ocultar-en-vista = Скрыть в этом виде
+col-tabla-eliminar-propiedad = Удалить свойство
+col-tabla-eliminar-titulo = Удалить «{ $d1 }»?
+col-tabla-eliminar-texto = Свойство исчезнет из всех строк и видов вместе с содержимым. Это можно сразу отменить.
+col-tabla-eliminar = Удалить
+col-tabla-vacia-titulo = Наполните базу данных из чатов
+col-tabla-vacia-texto = Создавайте строки вручную или берите фото и документы из Inbox: каждый может стать новой строкой.
+col-tabla-anadir-inbox = Добавить из Inbox
+## Mesa v3: bases, archivos y visor (Android 0.288.0, strings_mesa_bases.xml)
+mesa-b-a-la-papelera = Переместить в корзину
+mesa-b-adjuntar = Прикрепить
+mesa-b-anadir-descripcion = Добавить описание
+mesa-b-anadir-propiedad = Добавить свойство
+mesa-b-archivo-no-esta = Файла пока нет на этом устройстве
+mesa-b-borrada = «{ $d1 }» в корзине. Её можно восстановить в окне «Новая база данных».
+mesa-b-borrar = Удалить базу данных
+mesa-b-borrar-texto = Она переместится в корзину со строками и видами, и её можно восстановить. Связанные файлы останутся в своих чатах.
+mesa-b-borrar-titulo = Удалить «{ $d1 }»?
+mesa-b-cambiar-icono = Изменить значок
+mesa-b-chat = Чат
+mesa-b-chat-x = Чат: { $d1 }
+mesa-b-como-empezar = С чего начать
+mesa-b-con-plantilla = Или по шаблону
+mesa-b-crear-base = Создать базу
+mesa-b-descripcion = Описание
+mesa-b-descripcion-opcional = Описание (необязательно)
+mesa-b-duplicada = Создана копия: «{ $d1 }»
+mesa-b-duplicar = Дублировать базу данных
+mesa-b-editar-descripcion = Изменить описание
+mesa-b-elegir-inbox = Выбрать из Inbox
+mesa-b-en-blanco = С нуля
+mesa-b-en-blanco-desc = Таблица: название, файлы, срок сдачи и статус. Столбцы можно менять и добавлять в любой момент.
+mesa-b-escuchar = Слушать
+mesa-b-est-en-curso = В работе
+mesa-b-est-entregado = Сдано
+mesa-b-est-nuevo = Новое
+mesa-b-est-pendiente = Ожидает
+mesa-b-mas-plantillas = Другие шаблоны
+mesa-b-no-se-pudo = Не удалось прикрепить
+mesa-b-origen-borrado = Оригинала больше нет в чате
+mesa-b-papelera = Корзина баз данных
+mesa-b-pegar-enlace = Вставить ссылку
+mesa-b-pl-documentos = Документы
+mesa-b-pl-documentos-desc = Тип, метки и дата
+mesa-b-pl-entregas = Сдача работ
+mesa-b-pl-entregas-desc = Дата и доска по статусу
+mesa-b-pl-fotos = Фото
+mesa-b-pl-fotos-desc = Открывается галереей
+mesa-b-pl-recibos = Чеки
+mesa-b-pl-recibos-desc = Сумма и «Оплачено»
+mesa-b-prop-archivos = Файлы
+mesa-b-prop-entrega = Срок сдачи
+mesa-b-prop-estado = Статус
+mesa-b-prop-etiquetas = Метки
+mesa-b-prop-fecha = Дата
+mesa-b-prop-importe = Сумма
+mesa-b-prop-pagado = Оплачено
+mesa-b-prop-tipo = Тип
+mesa-b-quitado = Убрано из «{ $d1 }». Файл не удалён.
+mesa-b-quitar-de = Убрать из «{ $d1 }»
+mesa-b-renombrar = Переименовать
+mesa-b-restaurar = Восстановить
+mesa-b-sin-archivos = Нет файлов
+mesa-b-sin-filas-que-vincular = Нет других строк для связи.
+mesa-b-tipo-contrato = Договор
+mesa-b-tipo-factura = Счёт
+mesa-b-tipo-informe = Отчёт
+mesa-b-tipo-presupuesto = Смета
+mesa-b-ver-archivo = Открыть файл
+mesa-b-ver-en-chat = Показать в чате
+mesa-b-vinculado-con = Связано с
+mesa-b-vinculado-con-base = Связано: { $d1 }
+mesa-b-vincular-con = Связать с
+mesa-b-vincular-otra = Связать с другой строкой
+mesa-b-vista-galeria = Галерея
+mesa-b-vista-tabla = Таблица
+mesa-b-vista-tablero = Доска
+mesa-b-ya-estaban = Уже прикреплено
+mesa-b-papelera-n = { $d1 ->
+    [one] Корзина ({ $d1 } база данных)
+    [few] Корзина ({ $d1 } базы данных)
+    [many] Корзина ({ $d1 } баз данных)
+   *[other] Корзина ({ $d1 } базы данных)
+}
+## Papelera: lo que usa una base (Android 0.288.0, strings_borrados.xml)
+borr-en-uso-titulo = Удалено не всё
+borr-en-uso = «{ $d1 }» не удалено: используется в базе данных «{ $d2 }». Уберите его оттуда, и его можно будет удалить навсегда.
+borr-en-uso-mas = И ещё используется: { $d1 }.
+borr-no-se-vacio = Не удалось полностью очистить корзину: не получилось проверить или вернуть на место то, что используют ваши базы данных. Ничего не потеряно, попытка повторится.
+mesa-win-del-equipo = Файлы с этого компьютера…
+mesa-win-sin-enlace = Нет скопированной ссылки
+mesa-win-quitar-icono = Убрать значок
+mesa-b-para-siempre-titulo = Удалить «{ $d1 }» навсегда?
+mesa-b-para-siempre-texto = База данных, её строки и заметки исчезнут со всех ваших устройств. Восстановить её отсюда уже не получится. Файлы, которые остаются в чате или в другой базе данных, не затрагиваются.
+mesa-b-borrada-para-siempre = База «{ $d1 }» удалена навсегда
+mesa-b-no-borrada = Не удалось удалить «{ $d1 }». Ничего не потеряно.
+
+svr-ultima-vuelta = Последний круг: { $rato }
+svr-cortada = (прерван)
+svr-milisegundos = { $n } мс
+svr-segundos = { $n } с
+svr-fase-saludo = Приветствие
+svr-fase-catalogo = Каталог
+svr-fase-inventario = Описи
+svr-fase-diferencias = Различия
+svr-fase-aplicar = Применение сообщений
+svr-fase-archivos = Файлы
+svr-fase-cerrar = Завершение
+svr-chats = Чатов: { $chats } · без изменений: { $quietos } · по различиям: { $parciales } · целиком из-за пропуска: { $huecos }
+svr-archivos = Прочитано файлов: { $leidos } ({ $megas } МБ) · из памяти: { $recordados }
+
+mesa-b-duplicada-sin = { $d1 ->
+    [one] не удалось скопировать: { $d1 }
+    [few] не удалось скопировать: { $d1 }
+    [many] не удалось скопировать: { $d1 }
+   *[other] не удалось скопировать: { $d1 }
+}
+mesa-b-sin-archivo = Добавлено в «{ $d1 }», но файла «{ $d2 }» нет: его не удалось скопировать
+mesa-b-no-copiados = Не удалось скопировать: { $d1 }
+sinc-danado = Файл «{ $archivo }» из чата «{ $chat }» повреждён на этом компьютере и не отправляется. Он восстановится при синхронизации с устройством, где есть исправная копия.
+sinc-danado-suelto = Файл «{ $archivo }» повреждён на этом компьютере и не отправляется. Он восстановится при синхронизации с устройством, где есть исправная копия.
+sinc-danado-chat = Чат «{ $chat }» не синхронизируется: его proyecto.json повреждён или не читается. Остальные чаты работают как обычно.
+sinc-danados-mas = И ещё { $n }
+arc-cambiaron = Не архивированы, так как изменились за это время: { $n }. Попробуйте ещё раз.

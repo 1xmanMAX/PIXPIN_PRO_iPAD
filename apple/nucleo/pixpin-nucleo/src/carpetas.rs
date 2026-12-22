@@ -445,12 +445,10 @@ impl Nucleo {
     ) -> Result<(), ErrorNucleo> {
         cuaderno::anadir(dir, m)?;
         self.cache_tomada().quitar(&dir.join("guardados.jsonl"));
-        let mut indice = almacen::Indice::leer_si_esta(self.ruta())?;
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
+        almacen::Indice::cambiar_ficha(self.ruta(), chat, |f| {
             f.tocado = m.cuando;
             f.resumen = resumen.to_string();
-        }
-        indice.guardar(self.ruta())?;
+        })?;
         Ok(())
     }
 

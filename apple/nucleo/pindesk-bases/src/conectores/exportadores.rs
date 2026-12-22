@@ -139,7 +139,7 @@ impl TextoDeCelda {
                 .iter()
                 .map(|a| match a {
                     RefArchivo::Enlace(u) => u.clone(),
-                    RefArchivo::Mensaje(uid) => {
+                    RefArchivo::Mensaje(uid, _) => {
                         (self.nombre_de_mensaje)(uid).unwrap_or_else(|| format!("msg:{uid}"))
                     }
                 })

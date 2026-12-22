@@ -253,8 +253,8 @@ fn archivos() {
     c.chat_de_mensaje =
         Box::new(|m| Some(if m == "otro" { "chat-otro" } else { "chat-b1" }.to_string()));
     let v = Valor::Archivos(vec![
-        RefArchivo::Mensaje("m1".into()),
-        RefArchivo::Mensaje("otro".into()),
+        RefArchivo::mensaje("m1"),
+        RefArchivo::mensaje("otro"),
         RefArchivo::Enlace("https://e.com/a.pdf".into()),
     ]);
     let Validacion::Ok { avisos, copiar, .. } = validar(&p, Some(&v), &c) else {
@@ -266,7 +266,7 @@ fn archivos() {
         &p,
         Valor::Archivos(
             (1..=51)
-                .map(|i| RefArchivo::Mensaje(format!("m{i}")))
+                .map(|i| RefArchivo::mensaje(format!("m{i}")))
                 .collect(),
         ),
         C::DemasiadosArchivos,
@@ -280,10 +280,7 @@ fn archivos() {
     );
     no(
         &uno,
-        Valor::Archivos(vec![
-            RefArchivo::Mensaje("a".into()),
-            RefArchivo::Mensaje("b".into()),
-        ]),
+        Valor::Archivos(vec![RefArchivo::mensaje("a"), RefArchivo::mensaje("b")]),
         C::VariasNoPermitidas,
     );
 }

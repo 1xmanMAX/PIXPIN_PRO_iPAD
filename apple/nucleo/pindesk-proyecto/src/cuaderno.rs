@@ -135,6 +135,33 @@ pub fn tiene_enlace(texto: &str) -> bool {
     })
 }
 
+/// El primer enlace de `texto`, con protocolo (`https://` delante si empieza
+/// por `www.`) y sin la puntuacion pegada: el del Inbox de la Mesa. Uno con
+/// protocolo gana a uno que empiece por `www.`, como en la tarjeta del chat.
+pub fn primer_enlace(texto: &str) -> Option<String> {
+    if !tiene_enlace(texto) {
+        return None;
+    }
+    let palabras = || {
+        texto.split_whitespace().map(|p| {
+            p.trim_start_matches(['(', '[', '<', '«', '"', '\''])
+                .trim_end_matches([
+                    '.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '»', '"', '\'',
+                ])
+        })
+    };
+    let con_protocolo = |p: &&str| {
+        let p = p.to_ascii_lowercase();
+        (p.starts_with("https://") || p.starts_with("http://")) && tiene_enlace(&p)
+    };
+    if let Some(p) = palabras().find(con_protocolo) {
+        return Some(p.to_string());
+    }
+    palabras()
+        .find(|p| tiene_enlace(p))
+        .map(|p| format!("https://{p}"))
+}
+
 /// Si `texto` lleva `www.` con cualquier mezcla de mayusculas.
 fn contiene_www(texto: &str) -> bool {
     texto
@@ -1806,6 +1833,20 @@ mod pruebas {
         assert_eq!(ids(Seccion::Dibujos), ["d"]);
         assert_eq!(ids(Seccion::Fijados), ["p"]);
         assert_eq!(ids(Seccion::Buzon), ["b"]);
+    }
+
+    #[test]
+    fn el_primer_enlace_con_protocolo_y_sin_puntuacion() {
+        assert_eq!(primer_enlace("nada"), None);
+        assert_eq!(primer_enlace("//nada www."), None);
+        assert_eq!(
+            primer_enlace("mira (www.a.es/x). y https://b.es/c,").as_deref(),
+            Some("https://b.es/c")
+        );
+        assert_eq!(
+            primer_enlace("mira (www.a.es/x).").as_deref(),
+            Some("https://www.a.es/x")
+        );
     }
 
     #[test]

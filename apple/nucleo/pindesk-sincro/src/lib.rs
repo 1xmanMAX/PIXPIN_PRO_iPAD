@@ -53,6 +53,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod a_mitad;
 pub mod ademanda;
 pub mod al_lienzo;
 pub mod anotado;
@@ -70,10 +71,12 @@ pub mod compartidos;
 pub mod copias;
 pub mod diario;
 pub mod diferencia;
+pub mod diferencias;
 pub mod disco;
 #[cfg(any(test, feature = "simulador"))]
 pub mod disco_android;
 pub mod emparejar;
+pub mod enlazados;
 pub mod envio;
 pub mod figuras;
 pub mod formato_lienzo;
@@ -84,6 +87,7 @@ pub mod hex;
 pub mod invitacion;
 pub mod kotlin;
 pub mod lista_de_elegir;
+pub mod medidas;
 pub mod mensajes;
 pub mod mezcla;
 pub mod nube;
@@ -94,6 +98,7 @@ pub mod puerta_del_marcador;
 pub mod quitar_aparatos;
 pub mod registros;
 pub mod reintentos;
+pub mod resumenes;
 pub mod trozos;
 pub mod turno;
 pub mod urgencias;
@@ -145,7 +150,9 @@ pub const REANUDAR: &str = "reanudar1";
 ///   protocolo: cada aparato apunta lo que dice el otro
 ///   (`Disco::apuntar_capacidades`) y Android solo escribe un marcador si
 ///   todos los que reciben la lista lo saben.
-pub const CAPACIDADES: [&str; 8] = [
+/// - [diferencias::CAPACIDAD] (`desde1`, Android 0.288.0): el inventario por
+///   diferencias desde el cursor (`diferencias`).
+pub const CAPACIDADES: [&str; 9] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
@@ -154,6 +161,7 @@ pub const CAPACIDADES: [&str; 8] = [
     TROZOS,
     ademanda::CAPACIDAD,
     puerta_del_marcador::CAPACIDAD,
+    diferencias::CAPACIDAD,
 ];
 /// Ver [CAPACIDADES] y `trozos`.
 pub const TROZOS: &str = trozos::CAPACIDAD;
@@ -165,7 +173,7 @@ pub const BORRADOS: &str = borrados::CAPACIDAD;
 /// recibe las fotos y clips del movil en sus grabaciones. Va aparte porque
 /// solo lo puede decir quien de verdad las atiende
 /// ([`al_lienzo::Recibe::camara`]).
-pub const CAPACIDADES_CON_CAMARA: [&str; 9] = [
+pub const CAPACIDADES_CON_CAMARA: [&str; 10] = [
     DIARIO,
     REANUDAR,
     formato_lienzo::CAPACIDAD,
@@ -174,6 +182,7 @@ pub const CAPACIDADES_CON_CAMARA: [&str; 9] = [
     TROZOS,
     ademanda::CAPACIDAD,
     puerta_del_marcador::CAPACIDAD,
+    diferencias::CAPACIDAD,
     camara::CAPACIDAD,
 ];
 /// **Lo que dice el iPad/iPhone en su `hola`** (1-nov-2026): que sabe

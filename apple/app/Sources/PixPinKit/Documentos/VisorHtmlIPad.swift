@@ -57,7 +57,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link]
         // El guion de marcar, en cada pagina antes que los suyos.
-        config.userContentController.addUserScript(WKUserScript(source: Self.guionPaginaSinEstilo,
+        config.userContentController.addUserScript(WKUserScript(source: ControladorHtmlIPad.guionPaginaSinEstilo,
                                                                 injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true))
         config.userContentController.addUserScript(WKUserScript(source: guionDeMarcarPaginas(),

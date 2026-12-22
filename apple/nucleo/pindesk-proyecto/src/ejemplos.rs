@@ -163,19 +163,20 @@ pub fn crear(
         return Ok(indice.buscar(CHAT).map(|f| f.id.clone()));
     }
     let aparato = aparato();
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    if indice.buscar(CHAT).is_none() {
-        indice.proyectos.push(Ficha {
-            id: CHAT.to_string(),
-            nombre: t("ejemplos-chat"),
-            uid: None,
-            creado: HORA,
-            aparato: Some(aparato.clone()),
-            tocado: ahora,
-            ..Default::default()
-        });
-        indice.guardar(raiz)?;
-    }
+    Indice::cambiar(raiz, |indice| {
+        if indice.buscar(CHAT).is_none() {
+            indice.proyectos.push(Ficha {
+                id: CHAT.to_string(),
+                nombre: t("ejemplos-chat"),
+                uid: None,
+                creado: HORA,
+                aparato: Some(aparato.clone()),
+                tocado: ahora,
+                ..Default::default()
+            });
+        }
+        Ok(())
+    })?;
     let carpeta = almacen::carpeta(raiz, CHAT);
     std::fs::create_dir_all(&carpeta)?;
     let ya: Vec<String> = match cuaderno::Cuaderno::leer_de(&carpeta) {

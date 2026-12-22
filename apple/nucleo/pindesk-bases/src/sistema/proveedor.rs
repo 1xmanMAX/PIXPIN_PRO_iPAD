@@ -13,6 +13,7 @@ use crate::formulas::Zona;
 use crate::modelo::*;
 use crate::orden;
 
+use super::clasificador::{self, TipoDelInbox};
 use super::datos::*;
 
 /// Los ids fijos de las propiedades calculadas. Empiezan siempre por `s_`.
@@ -43,6 +44,10 @@ impl PropsDelSistema {
     pub const HORA: &'static str = "s_hora";
     pub const PRIORIDAD: &'static str = "s_prio";
     pub const ETIQUETAS: &'static str = "s_etiq";
+    /// Las del Inbox (Mesa v3).
+    pub const TIPO_INBOX: &'static str = "s_itipo";
+    pub const ADJUNTO: &'static str = "s_adj";
+    pub const URL: &'static str = "s_url";
 
     /// Las que se pueden cambiar porque ya tienen una escritura que viaja: la
     /// etiqueta y el fijado de un mensaje, la casilla de una tarea y el
@@ -151,6 +156,13 @@ impl ProveedorDeBaseDelSistema {
         let fecha_hora = || ConfigProp::fecha(true, false);
         let entero = || ConfigProp::numero(FormatoNumero::Entero);
         let linea = || ConfigProp::Texto { multilinea: false };
+        let en_kb = || ConfigProp::Numero {
+            formato: FormatoNumero::Unidad,
+            decimales: 0,
+            miles: true,
+            unidad: Some("KB".into()),
+            moneda: None,
+        };
         let props: Vec<Propiedad> = match b {
             BaseDelSistema::Chats => vec![
                 self.p(P::TITULO, TipoProp::Titulo, ConfigProp::Ninguna, 0),
@@ -200,6 +212,43 @@ impl ProveedorDeBaseDelSistema {
                     self.p(P::ETIQUETAS, TipoProp::Multi, opciones(&etiquetas), 7),
                 ]
             }
+            BaseDelSistema::Inbox => {
+                let tipos = TipoDelInbox::TODOS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        self.opcion(
+                            IdOpcion::new(t.id()),
+                            self.textos.tipo_del_inbox(*t),
+                            COLORES[i % COLORES.len()],
+                            i,
+                        )
+                    })
+                    .collect();
+                vec![
+                    self.p(P::TITULO, TipoProp::Titulo, ConfigProp::Ninguna, 0),
+                    self.p(
+                        P::ADJUNTO,
+                        TipoProp::Archivos,
+                        ConfigProp::Archivos {
+                            tipos: BTreeSet::new(),
+                            varios: false,
+                        },
+                        1,
+                    ),
+                    self.p(
+                        P::TIPO_INBOX,
+                        TipoProp::Seleccion,
+                        ConfigProp::Opciones(Opciones::de(tipos)),
+                        2,
+                    ),
+                    self.p(P::CHAT, TipoProp::Relacion, rel(), 3),
+                    self.p(P::CREADO, TipoProp::Creado, ConfigProp::Ninguna, 4),
+                    self.p(P::BYTES, TipoProp::Numero, en_kb(), 5),
+                    self.p(P::EXTENSION, TipoProp::Texto, linea(), 6),
+                    self.p(P::URL, TipoProp::Url, ConfigProp::Ninguna, 7),
+                ]
+            }
             _ => {
                 let clases = CLASES
                     .iter()
@@ -227,18 +276,7 @@ impl ProveedorDeBaseDelSistema {
                     self.p(P::AUTOR, TipoProp::CreadoPor, ConfigProp::Ninguna, 5),
                     self.p(P::ETIQUETA, TipoProp::Texto, linea(), 6),
                     self.p(P::FIJADO, TipoProp::Casilla, ConfigProp::Ninguna, 7),
-                    self.p(
-                        P::BYTES,
-                        TipoProp::Numero,
-                        ConfigProp::Numero {
-                            formato: FormatoNumero::Unidad,
-                            decimales: 0,
-                            miles: true,
-                            unidad: Some("KB".into()),
-                            moneda: None,
-                        },
-                        8,
-                    ),
+                    self.p(P::BYTES, TipoProp::Numero, en_kb(), 8),
                 ];
                 if matches!(b, BaseDelSistema::Archivos | BaseDelSistema::Mensajes) {
                     v.push(self.p(P::EXTENSION, TipoProp::Texto, linea(), 9));
@@ -311,6 +349,8 @@ impl ProveedorDeBaseDelSistema {
             resto: Vec::new(),
             resto_cabecera: None,
             formato: FORMATO_ACTUAL,
+            descripcion: None,
+            en_papelera: None,
         }
     }
 
@@ -399,6 +439,44 @@ impl ProveedorDeBaseDelSistema {
                         t.cuando,
                         None,
                         &t.chat,
+                    )
+                })
+                .collect(),
+            BaseDelSistema::Inbox => clasificador::de_la_foto(foto)
+                .into_iter()
+                .map(|(m, t)| {
+                    let mut v = BTreeMap::new();
+                    let nombre = clasificador::nombre(m, t);
+                    if !nombre.trim().is_empty() {
+                        v.insert(k(P::TITULO), Valor::Texto(nombre));
+                    }
+                    if t != TipoDelInbox::Enlace {
+                        v.insert(
+                            k(P::ADJUNTO),
+                            Valor::Archivos(vec![RefArchivo::mensaje(
+                                m.uid.clone().unwrap_or_else(|| m.id.clone()),
+                            )]),
+                        );
+                        if let Some(ext) = extension(&m.nombre) {
+                            v.insert(k(P::EXTENSION), Valor::Texto(ext));
+                        }
+                    }
+                    v.insert(k(P::TIPO_INBOX), Valor::Opcion(IdOpcion::new(t.id())));
+                    v.insert(k(P::CHAT), relacion(&m.chat));
+                    if m.bytes > 0 {
+                        v.insert(k(P::BYTES), Valor::Numero(kilobytes(m.bytes)));
+                    }
+                    if let Some(u) = &m.enlace {
+                        v.insert(k(P::URL), Valor::Texto(u.clone()));
+                    }
+                    fila(
+                        IdFila::new(m.fila()),
+                        b,
+                        v,
+                        m.cuando,
+                        m.editado.unwrap_or(m.cuando),
+                        m.aparato.as_deref(),
+                        &m.chat,
                     )
                 })
                 .collect(),
@@ -503,7 +581,7 @@ fn kilobytes(bytes: i64) -> Decimal {
     Decimal::nuevo(decimas as i128, 1).sin_ceros()
 }
 
-fn extension(nombre: &str) -> Option<String> {
+pub(super) fn extension(nombre: &str) -> Option<String> {
     let (_, ext) = nombre.rsplit_once('.')?;
     let ext = ext.to_lowercase();
     (!ext.is_empty() && ext.encode_utf16().count() <= 8).then_some(ext)

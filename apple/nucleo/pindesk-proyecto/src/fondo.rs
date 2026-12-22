@@ -165,16 +165,12 @@ pub fn de_ficha(f: &Ficha) -> Option<FondoGuardado> {
 
 /// **Pone el fondo de un chat** en su ficha del indice.
 pub fn poner(raiz: &Path, id: &str, fondo: &FondoGuardado) -> std::io::Result<()> {
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == id) else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "no hay ese proyecto",
-        ));
-    };
-    let antes = de_ficha(f).unwrap_or_default();
-    f.resto.insert(CLAVE.into(), antes.con(fondo).a_valor());
-    indice.guardar(raiz)
+    Indice::cambiar_ficha(raiz, id, |f| {
+        let antes = de_ficha(f).unwrap_or_default();
+        f.resto.insert(CLAVE.into(), antes.con(fondo).a_valor());
+    })?
+    .map(|_| ())
+    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no hay ese proyecto"))
 }
 
 /// **Lo que llego de otro aparato**: el fondo de `p` pasa a la ficha, o se

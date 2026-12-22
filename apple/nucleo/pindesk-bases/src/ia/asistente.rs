@@ -442,7 +442,7 @@ fn archivos(
     }
     let mut todos: Vec<RefArchivo> = antes.to_vec();
     for r in &enlace.refs {
-        if !todos.contains(r) {
+        if !todos.iter().any(|x| x.mismo_archivo(r)) {
             todos.push(r.clone());
         }
     }

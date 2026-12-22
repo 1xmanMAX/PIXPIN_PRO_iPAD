@@ -287,7 +287,7 @@ impl SinConexion {
             let copia = self.copia_de(chat, clave, &rel);
             if copia.is_file() {
                 escribir_atomico(&d.ruta(chat, &rel), &std::fs::read(&copia)?)?;
-            } else {
+            } else if !crate::enlazados::enlazada(d, &rel) {
                 let _ = std::fs::remove_file(d.ruta(chat, &rel));
             }
             n += 1;

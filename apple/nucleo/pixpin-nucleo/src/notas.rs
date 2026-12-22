@@ -305,11 +305,7 @@ impl Nucleo {
             })?;
             escribir_atomico(&pj, &json)?;
         }
-        let mut indice = almacen::Indice::leer(raiz);
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
-            f.tocado = f.tocado.max(ahora);
-            indice.guardar(raiz)?;
-        }
+        almacen::Indice::cambiar_ficha(raiz, &chat, |f| f.tocado = f.tocado.max(ahora))?;
         Ok(MensajeChat::from(m))
     }
 }

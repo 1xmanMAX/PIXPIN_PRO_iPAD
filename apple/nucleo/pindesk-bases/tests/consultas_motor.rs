@@ -1527,9 +1527,9 @@ fn tipos_de_archivo_por_la_extension() {
         Some("otro".to_string()),
         tipo_por_extension(&e("https://ej.com/notas"))
     );
-    assert_eq!(None, tipo_por_extension(&RefArchivo::Mensaje("abc".into())));
+    assert_eq!(None, tipo_por_extension(&RefArchivo::mensaje("abc")));
     let m = MotorDeConsultasColumnar::default().con_tipo_de_archivo(|r| match r {
-        RefArchivo::Mensaje(_) => Some("pdf".into()),
+        RefArchivo::Mensaje(..) => Some("pdf".into()),
         otro => tipo_por_extension(otro),
     });
     let arc = |t: &str| {

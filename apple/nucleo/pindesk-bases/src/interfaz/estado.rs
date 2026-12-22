@@ -563,6 +563,27 @@ impl EstadoDeBase {
         self.aplicar(op)?.creadas.into_iter().next()
     }
 
+    /// Borrar o duplicar una sola fila (el menu de la fila), sin tocar lo
+    /// elegido.
+    pub fn borrar_fila(&mut self, f: &IdFila) -> bool {
+        self.con_solo(f, Self::borrar_seleccion)
+    }
+    pub fn duplicar_fila(&mut self, f: &IdFila) -> bool {
+        self.con_solo(f, Self::duplicar_seleccion)
+    }
+
+    fn con_solo(&mut self, f: &IdFila, hacer: fn(&mut Self) -> bool) -> bool {
+        let antes = (self.seleccion.clone(), self.seleccionando);
+        self.seleccion = [f.clone()].into();
+        let r = hacer(self);
+        self.seleccion = antes.0;
+        self.seleccionando = antes.1;
+        if self.filas.fila(f).is_none() {
+            self.seleccion.remove(f);
+        }
+        r
+    }
+
     pub fn borrar_seleccion(&mut self) -> bool {
         if self.seleccion.is_empty() {
             return false;

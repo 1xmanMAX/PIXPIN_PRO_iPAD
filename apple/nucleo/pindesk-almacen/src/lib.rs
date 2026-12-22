@@ -22,6 +22,7 @@ pub mod lo_propio_que_viaja;
 /// El marcador de tarea vive en `pindesk-frase` (lo usan la app y el lanzador).
 pub use pindesk_frase::marcador;
 pub mod migracion;
+pub mod por_enlazar;
 pub mod resumen;
 pub mod sistema;
 pub mod sqlite;

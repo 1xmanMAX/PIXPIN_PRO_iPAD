@@ -553,6 +553,15 @@ impl Preparada {
 /// lleva nombre en la fila: sin un resolutor (lo da quien conoce los
 /// mensajes) no tiene tipo.
 pub fn tipo_por_extension(r: &RefArchivo) -> Option<String> {
+    // Con sus datos ya dice su tipo, tambien en otro aparato sin el mensaje.
+    if let Some(d) = r.datos() {
+        let ext = d.nombre.rsplit_once('.').map_or("", |(_, e)| e);
+        return Some(
+            d.tipo
+                .clone()
+                .unwrap_or_else(|| tipo_de_extension(ext).to_string()),
+        );
+    }
     let RefArchivo::Enlace(url) = r else {
         return None;
     };

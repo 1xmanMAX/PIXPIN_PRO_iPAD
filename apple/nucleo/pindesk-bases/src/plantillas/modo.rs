@@ -103,6 +103,9 @@ impl RepositorioDeBases for RepositorioDePlantilla {
     fn bases(&self) -> Vec<ResumenBase> {
         self.real.borrow().bases()
     }
+    fn bases_en_la_papelera(&self) -> Vec<ResumenBase> {
+        self.real.borrow().bases_en_la_papelera()
+    }
     fn base(&self, id: &IdBase) -> Option<Base> {
         self.real.borrow().base(id)
     }

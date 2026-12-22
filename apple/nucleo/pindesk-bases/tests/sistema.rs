@@ -85,6 +85,7 @@ fn foto(n: usize) -> FotoDelSistema {
                 ..Default::default()
             },
         ],
+        de_bases: Vec::new(),
     }
 }
 
@@ -574,7 +575,7 @@ fn los_textos_por_claves_estan_en_los_catalogos() {
     let f = foto(3);
     for b in BaseDelSistema::TODAS {
         let base = proveedor.esquema(b, &f);
-        assert!(base.nombre.starts_with("[col-sis-"));
+        assert!(base.nombre.starts_with("[col-sis-") || base.nombre == "[mesa-inbox]");
         assert!(base.propiedades.iter().all(|p| p.nombre.starts_with('[')));
     }
     let pedidas = pedidas.borrow();

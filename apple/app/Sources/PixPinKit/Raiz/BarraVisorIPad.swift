@@ -576,12 +576,15 @@ struct ReproductorConPiP: UIViewControllerRepresentable {
         c.canStartPictureInPictureAutomaticallyFromInline = true
         c.view.backgroundColor = TonoDelVisor.oscuro
         if let audio, let encima = c.contentOverlayView {
-            let v = UIHostingController(rootView: CaratulaDeAudio(archivo: audio)).view ?? UIView()
+            let caratula = UIHostingController(rootView: CaratulaDeAudio(archivo: audio))
+            c.addChild(caratula)
+            let v: UIView = caratula.view
             v.backgroundColor = TonoDelVisor.oscuro
             v.isUserInteractionEnabled = false
             v.frame = encima.bounds
             v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             encima.addSubview(v)
+            caratula.didMove(toParent: c)
         }
         return c
     }

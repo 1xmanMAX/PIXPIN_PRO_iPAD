@@ -56,10 +56,12 @@ impl DiscoPc {
     /// juntaron (0 si ya habia uno solo o ninguno). El que queda lleva la
     /// marca, aunque hubiera llegado sin ella.
     pub fn unificar_asistentes(&self) -> io::Result<usize> {
-        let mut candidatos: Vec<(String, Ficha)> = self
-            .mapa()
-            .into_iter()
-            .filter(|(c, f)| self.es_chat_del_asistente(c, f))
+        let leido = self.leido()?;
+        let mut candidatos: Vec<(String, Ficha)> = leido
+            .mapa
+            .iter()
+            .filter(|(c, f)| !leido.dudosas.contains_key(&f.id) && self.es_chat_del_asistente(c, f))
+            .cloned()
             .collect();
         if candidatos.is_empty() {
             return Ok(0);
@@ -72,14 +74,15 @@ impl DiscoPc {
         });
         let (destino, ficha) = candidatos.remove(0);
         if !ficha.es_asistente() {
-            let mut indice = almacen::Indice::leer(&self.raiz);
-            for f in indice.proyectos.iter_mut() {
-                almacen::quitar_marca_asistente(f);
-                if f.id == ficha.id {
-                    almacen::poner_marca_asistente(f);
+            almacen::Indice::cambiar(&self.raiz, |indice| {
+                for f in indice.proyectos.iter_mut() {
+                    almacen::quitar_marca_asistente(f);
+                    if f.id == ficha.id {
+                        almacen::poner_marca_asistente(f);
+                    }
                 }
-            }
-            indice.guardar(&self.raiz)?;
+                Ok(())
+            })?;
             self.olvidar_mapa();
         }
         let aparato = crate::codigos::de_aparato(&self.identidad()?.yo.id);

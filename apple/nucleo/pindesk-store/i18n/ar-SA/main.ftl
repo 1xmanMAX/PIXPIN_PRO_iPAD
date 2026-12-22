@@ -6194,7 +6194,7 @@ col-formula-ciclo = تعتمد هذه الصيغة على نفسها عبر { $d
 col-formula-ciclo-otra = تعتمد "{ $d1 }" على نفسها عبر { $d2 }.
 col-formula-profunda = الصيغة طويلة جدًا أو متداخلة جدًا (12 مستوى كحد أقصى).
 col-formula-rel = "{ $d1 }" ليست علاقة؛ تحتاج { $d2 }() إلى علاقة.
-col-formula-resumen-cadena = لا يمكن لصيغة أن تستخدم ملخصًا يستخدم بدوره صيغة من مجموعة أخرى.
+col-formula-resumen-cadena = لا يمكن لصيغة أن تستخدم ملخصًا يستخدم بدوره صيغة من قاعدة بيانات أخرى.
 col-formula-tiempo = تستغرق الصيغة وقتًا طويلًا جدًا.
 col-formula-valor = لا تستطيع "{ $d1 }" الحساب باستخدام { $d2 }.
 col-formula-no-es-numero = "{ $d1 }" ليس رقمًا.
@@ -6242,7 +6242,7 @@ col-agrupar-con-sub = { $d1 } › مجموعات فرعية حسب { $d2 }
 col-ajustar-texto = التفاف النص
 col-ajustar-texto-valor = التفاف النص: { $d1 }
 col-ajuste-vista-principal = العرض الرئيسي
-col-ajuste-vista-principal-desc = بماذا يبدأ PinDesk: المحادثة المعتادة (الدردشة) أو المكتب بصفحاتك ومجموعاتك. لا تتغير أي بيانات.
+col-ajuste-vista-principal-desc = بماذا يبدأ PinDesk: المحادثة المعتادة (الدردشة) أو المكتب بصفحاتك وقواعد بياناتك. لا تتغير أي بيانات.
 col-alguna = أيٌّ منها
 col-anadir-opcion = إضافة خيار
 col-anadir-opcion-a = إضافة إلى { $d1 }
@@ -6253,7 +6253,7 @@ col-ayuda-operadores = للنوع { $d1 } يمكنك أن تختار
 col-bajar = تحريك لأسفل
 col-bajar-nombre = تحريك { $d1 } لأسفل
 col-borrar-nombre = حذف { $d1 }
-col-buscar = البحث في المجموعة
+col-buscar = البحث في قاعدة البيانات
 col-buscar-en = البحث في { $d1 }
 col-calc-contar = العدد
 col-calc-contar-vacias = الفارغة
@@ -6282,10 +6282,10 @@ col-campo-propiedad = الخاصية: { $d1 }
 col-campo-valor = القيمة: { $d1 }
 col-cancelar-seleccion = إلغاء التحديد
 col-cerrar-busqueda = إغلاق البحث
-col-coleccion = مجموعة
-col-coleccion-nueva = مجموعة جديدة
-col-coleccion-nueva-nombre = مجموعة بلا عنوان
-col-colecciones = المجموعات
+col-coleccion = قاعدة بيانات
+col-coleccion-nueva = قاعدة بيانات جديدة
+col-coleccion-nueva-nombre = قاعدة بيانات بلا عنوان
+col-colecciones = قواعد البيانات
 col-color = اللون
 col-color-ambar = كهرماني
 col-color-azul = أزرق
@@ -6319,10 +6319,10 @@ col-en-blanco = فارغ
 col-enlace = رابط
 col-enlace-copiado = تم نسخ الرابط
 col-error-demasiadas-opciones = قيم مختلفة كثيرة جدًا لتحويلها إلى خيارات (أكثر من 500).
-col-error-formato-futuro = هذه المجموعة من إصدار أحدث من PinDesk: حدّث التطبيق لتعديلها.
+col-error-formato-futuro = قاعدة البيانات هذه من إصدار أحدث من PinDesk: حدّث التطبيق لتعديلها.
 col-error-generico = تعذّر إجراء التغيير.
-col-error-sin-permiso = يمكنك عرض هذه المجموعة فقط: لم يمنحك من شاركها إذن التعديل.
-col-error-ultima-vista = للمجموعة عرض واحد على الأقل دائمًا: لا يمكن حذف العرض الأخير.
+col-error-sin-permiso = يمكنك عرض قاعدة البيانات هذه فقط: لم يمنحك من شاركها إذن التعديل.
+col-error-ultima-vista = لقاعدة البيانات عرض واحد على الأقل دائمًا: لا يمكن حذف العرض الأخير.
 col-error-valor = هذه القيمة لا تصلح لهذه الخاصية.
 col-esta-pagina = هذه الصفحة
 col-falta-fecha = أضف خاصية تاريخ
@@ -6356,13 +6356,13 @@ col-hecho-convertida = تم تغيير النوع
 col-hecho-vista-borrada = تم حذف العرض
 col-marcar-todas = تحديد في الكل
 col-mesa = المكتب
-col-mesa-arbol = الصفحات والمجموعات
+col-mesa-arbol = الصفحات وقواعد البيانات
 col-mesa-buscar = البحث في المكتب
 col-mesa-inicio = الرئيسية
-col-mesa-nada = لا توجد مجموعة بهذا الاسم.
+col-mesa-nada = لا توجد قاعدة بيانات بهذا الاسم.
 col-mesa-paginas = الصفحات
 col-mesa-seguir = تابع من حيث توقفت
-col-mesa-vacia = لا توجد مجموعات بعد. أنشئ واحدة لتنظيم المخططات أو المهام أو التسليمات في صفوف وأعمدة.
+col-mesa-vacia = لا توجد قواعد بيانات بعد. أنشئ واحدة لتنظيم المخططات أو المهام أو التسليمات في صفوف وأعمدة.
 col-mostrar = إظهار
 col-mostrar-en-vista = إظهار { $d1 } في هذا العرض
 col-mostrar-las-filas = إظهار الصفوف التي تحقق
@@ -6370,7 +6370,7 @@ col-mover-a-grupo = نقل إلى { $d1 }
 col-multilinea = عدة أسطر
 col-nada-buscado = لا شيء يطابق «{ $d1 }» في هذا العرض.
 col-ninguna-cumple = لا يوجد صف يطابق تصفية هذا العرض.
-col-no-disponible = المجموعة غير متاحة (لا وصول أو محذوفة).
+col-no-disponible = قاعدة البيانات غير متاحة (لا وصول أو محذوفة).
 col-nombre = الاسم
 col-nueva = جديد
 col-nueva-fila = صف جديد
@@ -6446,14 +6446,14 @@ col-rel-semana-que-viene = الأسبوع القادم
 col-rel-ultimas-semanas = الأسابيع الأخيرة: { $d1 }
 col-rel-ultimos-dias = الأيام الأخيرة: { $d1 }
 col-renombrar = إعادة التسمية
-col-reordenar = إعادة الترتيب
+col-reordenar = ترتيب طرق العرض
 col-seleccionar = تحديد صفوف
 col-sin-agrupar = بلا تجميع
 col-sin-filtro = بلا تصفية
-col-sin-nombre = مجموعة بلا اسم
+col-sin-nombre = قاعدة بيانات بلا اسم
 col-sin-orden = بلا ترتيب
 col-solo-en-vista = في العرض «{ $d1 }» فقط · مباشر
-col-solo-lectura = للقراءة فقط: لم يمنحك من شارك هذه المجموعة إذن التعديل.
+col-solo-lectura = للقراءة فقط: لم يمنحك من شارك قاعدة البيانات هذه إذن التعديل.
 col-subagrupar = مجموعات فرعية حسب
 col-subir = تحريك لأعلى
 col-subir-nombre = تحريك { $d1 } لأعلى
@@ -6480,7 +6480,7 @@ col-tipo-texto = نص
 col-tipo-titulo = العنوان
 col-tipo-url = رابط URL
 col-tipos-mas = أنواع أخرى ({ $d1 }): رابط، بريد، هاتف، معرّف…
-col-titulo-no-cambia = عنوان المجموعة نصي دائمًا.
+col-titulo-no-cambia = عنوان قاعدة البيانات نصي دائمًا.
 col-todas = الكل
 col-vacia = لا توجد صفوف بعد.
 col-vaciar = إفراغ
@@ -6653,7 +6653,7 @@ col-tb-plegar-columna = طي العمود
 col-tb-sin-agrupar = لا أعمدة في هذه اللوحة. اختر الخاصية التي تفصل بينها.
 col-tb-sin-valor = بلا قيمة
 col-win-editar-opciones = تعديل الخيارات…
-col-win-relacion-otra = تشير هذه العلاقة إلى مجموعة أخرى: افتحها من الصف.
+col-win-relacion-otra = تشير هذه العلاقة إلى قاعدة بيانات أخرى: افتحها من الصف.
 col-win-archivos-no = تُضاف الملفات من الصف.
 
 ## Colecciones (Android: strings_col_fila.xml)
@@ -6770,12 +6770,12 @@ col-sis-c-croquis = رسم تخطيطي
 col-sis-prio-alta = عالية
 col-sis-prio-media = متوسطة
 col-sis-prio-baja = منخفضة
-col-sis-aviso = مجموعة النظام: تعرض ما هو موجود في PinDesk. يمكنك إضافة خصائص وطرق عرض خاصة بك.
+col-sis-aviso = قاعدة بيانات النظام: تعرض ما هو موجود في PinDesk. يمكنك إضافة خصائص وطرق عرض خاصة بك.
 col-menu-importar = استيراد…
 col-menu-exportar = تصدير…
 col-menu-pegar = لصق صفوف
 col-mesa-importar = استيراد ملف
-col-imp-titulo = استيراد إلى مجموعة
+col-imp-titulo = استيراد إلى قاعدة بيانات
 col-imp-formatos = CSV أو Excel (XLSX) أو Markdown أو JSON
 col-imp-elegir = اختيار ملف
 col-imp-leyendo = جارٍ قراءة الملف…
@@ -6800,44 +6800,44 @@ col-imp-ejemplos = أمثلة: { $d1 }
 col-imp-clave = عمود المفتاح
 col-imp-clave-ninguna = لا شيء: إضافة صفوف جديدة
 col-imp-clave-ayuda = يتم تحديث الصفوف ذات القيمة نفسها بدلًا من تكرارها
-col-imp-nombre = اسم المجموعة
+col-imp-nombre = اسم قاعدة البيانات
 col-imp-importar = استيراد · { $d1 }
 col-imp-importando = جارٍ الاستيراد… { $d1 }٪
 col-imp-hecho = تم: { $d1 }
 col-imp-actualizadas = تم تحديث { $d1 }
 col-imp-sin-convertir = تعذّر تحويل { $d1 } خلية: نصها في «(سابقًا) …»
 col-imp-antes = (سابقًا) { $d1 }
-col-imp-abrir = فتح المجموعة
+col-imp-abrir = فتح قاعدة البيانات
 col-imp-err-filas = أكثر من 50000 صف: قسّم الملف
 col-imp-err-columnas = أكثر من 200 عمود
-col-imp-err-escribir = تعذّرت كتابة المجموعة
-col-imp-err-permiso = يمكنك قراءة هذه المجموعة فقط
-col-imp-restaurar = نسخة كاملة من مجموعة: تُستعاد كما هي مع طرق العرض
+col-imp-err-escribir = تعذّرت كتابة قاعدة البيانات
+col-imp-err-permiso = يمكنك قراءة قاعدة البيانات هذه فقط
+col-imp-restaurar = نسخة كاملة من قاعدة بيانات: تُستعاد كما هي مع طرق العرض
 col-imp-restaurar-boton = استعادة
 col-exp-titulo = تصدير
 col-exp-vista = العرض الحالي · { $d1 }
-col-exp-entera = المجموعة كاملة · { $d1 }
+col-exp-entera = قاعدة البيانات كاملة · { $d1 }
 col-exp-csv-det = لـ Excel أو Sheets
 col-exp-xlsx-det = عنوان ثابت وأرقام وتواريخ حقيقية
 col-exp-md-det = جدول للصقه في الملاحظات
 col-exp-json = نسخة كاملة (JSON)
 col-exp-json-det = يُعاد استيراده دون فقدان أي شيء
 col-exp-tabla = إلى جدول في المحادثة
-col-exp-tabla-det = يُنسخ؛ وتبقى المجموعة كما هي
+col-exp-tabla-det = يُنسخ؛ وتبقى قاعدة البيانات كما هي
 col-exp-tabla-hecha = تم إنشاء الجدول في المحادثة
 col-exp-error = تعذّر التصدير
 col-pegar-vacio = لا يوجد جدول في الحافظة
 col-pegar-hecho = تم اللصق: { $d1 } جديدة و{ $d2 } معدّلة
 col-pegar-confirmar = ستلصق { $d1 } خلية. هل تتابع؟
 col-pegar-seguir = لصق
-col-anadir-titulo = إضافة إلى مجموعة
-col-anadir-ninguna = ليست لديك مجموعات بعد. أنشئ واحدة في المكتب.
+col-anadir-titulo = إضافة إلى قاعدة بيانات
+col-anadir-ninguna = ليست لديك قواعد بيانات بعد. أنشئ واحدة في المكتب.
 col-anadir-plantilla = القالب: { $d1 }
 col-anadir-sin-plantilla = بدون قالب
 col-anadir-hecho = تمت الإضافة إلى «{ $d1 }»
 col-anadir-error = تعذّرت الإضافة
-col-convertir = تحويل إلى مجموعة
-col-convertir-copia = يُنسخ إلى مجموعة جديدة؛ ويبقى الأصل كما هو
+col-convertir = تحويل إلى قاعدة بيانات
+col-convertir-copia = يُنسخ إلى قاعدة بيانات جديدة؛ ويبقى الأصل كما هو
 
 ## Colecciones PT10: IA (de strings_col_ia.xml de Android).
 col-ia-crear = إنشاء صفوف بالذكاء الاصطناعي
@@ -6850,7 +6850,7 @@ col-ia-sin-conexion = لا يوجد اتصال
 col-ia-sin-conexion-expl = يحتاج الذكاء الاصطناعي إلى الإنترنت (DeepSeek أو Claude أو خادم PinDesk). اتصل وحاول مرة أخرى؛ وفي الأثناء يمكنك إنشاء الصفوف يدويًا.
 col-ia-sin-clave = مفتاح الذكاء الاصطناعي مفقود
 col-ia-sin-clave-expl = الصق مفتاح { $d1 } في الإعدادات › المساعد، أو سجّل الدخول إلى PinDesk، لاستخدام الذكاء الاصطناعي.
-col-ia-solo-lectura-expl = هذه المجموعة للقراءة فقط: لا يمكن للذكاء الاصطناعي الكتابة فيها.
+col-ia-solo-lectura-expl = قاعدة البيانات هذه للقراءة فقط: لا يمكن للذكاء الاصطناعي الكتابة فيها.
 col-ia-origen-pregunta = من أين آخذ البيانات؟
 col-ia-foto = صورة
 col-ia-foto-sub = التقط صورة أو اختر صورة
@@ -6890,7 +6890,7 @@ col-ia-aviso-reparada = احتوت الإجابة على أخطاء تنسيق �
 col-ia-aviso-cortada = وصلت الإجابة مقطوعة: قد تنقص بعض الصفوف في النهاية.
 col-ia-fallo-servicio = لم تستجب خدمة الذكاء الاصطناعي كما يجب. حاول مرة أخرى بعد قليل.
 col-ia-fallo-ilegible = تعذّرت قراءة إجابة الذكاء الاصطناعي. حاول مرة أخرى.
-col-ia-fallo-sin-filas = لم يجد الذكاء الاصطناعي ما يناسب هذه المجموعة.
+col-ia-fallo-sin-filas = لم يجد الذكاء الاصطناعي ما يناسب قاعدة البيانات هذه.
 col-ia-fallo-origen = لا تستطيع هذه الخدمة قراءة هذا الملف. جرّب ملفًا آخر أو الصق النص.
 col-ia-fallo-nada = لا توجد خصائص فارغة لتعبئتها.
 col-ia-pie = أُنشئ بالذكاء الاصطناعي من { $d1 }
@@ -6947,12 +6947,12 @@ col-ia-n-no-valen = { $n ->
    *[other] غير الصالح: { $n }
 }
 col-ia-aviso-ignoradas = { $n ->
-    [zero] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
-    [one] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
-    [two] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
-    [few] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
-    [many] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
-   *[other] البيانات المتجاهلة لأنها ليست من هذه المجموعة: { $n }.
+    [zero] البيانات المتجاهلة لأنها ليست من قاعدة البيانات هذه: { $n }.
+    [one] البيانات المتجاهلة لأنها ليست من قاعدة البيانات هذه: { $n }.
+    [two] البيانات المتجاهلة لأنها ليست من قاعدة البيانات هذه: { $n }.
+    [few] البيانات المتجاهلة لأنها ليست من قاعدة البيانات هذه: { $n }.
+    [many] البيانات المتجاهلة لأنها ليست من قاعدة البيانات هذه: { $n }.
+   *[other] البيانات المتجاهلة لأنها ليست من قاعدة البيانات هذه: { $n }.
 }
 col-ia-aviso-no-validas = { $n ->
     [zero] العناصر المستبعدة لأنها ليست صفوفًا: { $n }.
@@ -7069,19 +7069,19 @@ col-pla-rel-esta-pagina = هذه الصفحة
 col-pla-rel-ninguno = لا شيء
 col-pla-rel-de = { $d1 }: { $d2 }
 col-pla-terminar = تم
-col-pla-ninguna = لا توجد قوالب لهذه المجموعة بعد. أنشئ قالبًا لتعبئة الصفوف الجديدة بلمسة.
+col-pla-ninguna = لا توجد قوالب لقاعدة البيانات هذه بعد. أنشئ قالبًا لتعبئة الصفوف الجديدة بلمسة.
 col-pla-vista-enlazada = عرض مرتبط
 col-pla-opciones = خيارات القالب
 col-pla-elegida = محدد
-col-plc-titulo = مجموعة جديدة
+col-plc-titulo = قاعدة بيانات جديدة
 col-plc-subtitulo = ابدأ فارغًا أو من قالب
-col-plc-en-blanco = مجموعة فارغة
+col-plc-en-blanco = قاعدة بيانات فارغة
 col-plc-en-blanco-desc = خاصية العنوان فقط
 col-plc-mias = قوالبي
 col-plc-con-ejemplos = مع صفوف أمثلة
-col-plc-crear = إنشاء مجموعة
+col-plc-crear = إنشاء قاعدة بيانات
 col-plc-guardar-como = حفظ كقالب
-col-plc-guardar-titulo = حفظ المجموعة كقالب
+col-plc-guardar-titulo = حفظ قاعدة البيانات كقالب
 col-plc-incluir-filas = تضمين الصفوف كأمثلة
 col-plc-guardada = تم حفظ القالب: { $d1 }
 col-plc-borrar = حذف القالب
@@ -7160,13 +7160,13 @@ col-crono-campo-antes = { $d1 }: قبل يوم
 col-crono-campo-despues = { $d1 }: بعد يوم
 
 ## Colecciones (Android: strings_col_plantillas.xml)
-col-enl-insertar = عرض من مجموعة أخرى
-col-enl-insertar-desc = عرض حي لمجموعة أخرى بمرشّح خاص به
-col-enl-elegir-coleccion = اختر المجموعة
+col-enl-insertar = عرض من قاعدة بيانات أخرى
+col-enl-insertar-desc = عرض حي لقاعدة بيانات أخرى بمرشّح خاص به
+col-enl-elegir-coleccion = اختر قاعدة البيانات
 col-enl-elegir-vista = اختر عرض «{ $d1 }»
-col-enl-sin-colecciones = لا توجد مجموعات بعد. أنشئ واحدة في المكتب.
+col-enl-sin-colecciones = لا توجد قواعد بيانات بعد. أنشئ واحدة في المكتب.
 col-enl-limite = 10 عروض مرتبطة كحد أقصى لكل صفحة
-col-enl-no-disponible = المجموعة غير متاحة (لا وصول أو محذوفة)
+col-enl-no-disponible = قاعدة البيانات غير متاحة (لا وصول أو محذوفة)
 col-enl-cargando = جارٍ التحميل…
 col-enl-vacia = لا توجد صفوف تطابق المرشّح
 col-enl-ver-todas = عرض الكل · { $d1 }
@@ -7176,11 +7176,11 @@ col-enl-cambiar-vista = تغيير العرض
 col-enl-editar-filtro = تعديل المرشّح
 col-enl-altura = الارتفاع
 col-enl-quitar = إزالة من هذه الصفحة
-col-enl-quitar-desc = لن تتغير المجموعة
+col-enl-quitar-desc = لن تتغير قاعدة البيانات
 col-enl-descripcion = عرض مرتبط لـ { $d1 }، { $d2 }، { $d3 }
 col-enl-proximos = الأيام الثلاثون القادمة
 col-enl-todas = الكل
-col-enl-aviso-prestada = عرض هذه الصفحة: تغييره لا يغيّر المجموعة
+col-enl-aviso-prestada = عرض هذه الصفحة: تغييره لا يغيّر قاعدة البيانات
 col-enl-hoy = اليوم
 col-enl-manana = غدًا
 
@@ -7363,3 +7363,302 @@ almacen-rapida-activar = تفعيل قاعدة البيانات السريعة
 almacen-rapida-ocupa = تشغل { $mb } ميغابايت
 almacen-rapida-confirmar-titulo = الرجوع إلى المخزن السابق؟
 almacen-rapida-confirmar-texto = ستُحذف قاعدة البيانات السريعة وتُحرَّر مساحتها. تبقى رسائلك في المخزن السابق: لن يضيع شيء.
+## Mesa v3: portada, Inbox y «Anadir a una base» (Android 0.288.0, strings_mesa_inbox.xml)
+mesa-inbox = Inbox
+mesa-inbox-todo-lo-de = كل ما في محادثاتك · { $d1 }
+mesa-inbox-tarjeta-vacia = ستظهر هنا صور محادثاتك ومستنداتها وملفاتها الصوتية وروابطها.
+mesa-inbox-p-archivo = الملف
+mesa-inbox-p-enlace = الرابط
+mesa-inbox-tipo-foto = صورة
+mesa-inbox-tipo-video = فيديو
+mesa-inbox-tipo-documento = مستند
+mesa-inbox-tipo-audio = صوت
+mesa-inbox-tipo-enlace = رابط
+mesa-inbox-nota-de-voz = ملاحظة صوتية
+mesa-inbox-v-todo = الكل
+mesa-inbox-v-fotos = الصور
+mesa-inbox-v-documentos = المستندات
+mesa-inbox-v-audios = الصوتيات
+mesa-inbox-v-enlaces = الروابط
+mesa-inbox-v-sin-clasificar = غير مصنّف
+mesa-inbox-sin-clasificar-ayuda = غير مصنّف: ما ليس في أي قاعدة بيانات بعد.
+mesa-inbox-chat-x = المحادثة: { $d1 }
+mesa-inbox-base-x = القاعدة: { $d1 }
+mesa-inbox-chat-todos = المحادثة: الكل
+mesa-inbox-chat-sin-nombre = محادثة بلا اسم
+mesa-inbox-buscar = البحث في Inbox
+mesa-inbox-recientes = الأحدث
+mesa-inbox-antiguos = الأقدم
+mesa-inbox-hoy = اليوم
+mesa-inbox-ayer = أمس
+mesa-inbox-dia-n = { $d1 } · { $d2 }
+mesa-inbox-vacio = لا يوجد شيء هنا بعد. ستظهر صور محادثاتك ومستنداتها وملفاتها الصوتية وروابطها تلقائيًا.
+mesa-inbox-nada = لا شيء يطابق عوامل التصفية هذه.
+mesa-inbox-elegir-varios = تحديد عدة عناصر
+mesa-inbox-elegir-todo = تحديد الكل
+mesa-inbox-salir-eleccion = إلغاء التحديد
+mesa-inbox-ver-en-chat = عرض في المحادثة
+mesa-inbox-anadir-a-base = إضافة إلى قاعدة بيانات…
+mesa-tus-bases = قواعد بياناتك
+mesa-sin-bases-titulo = ليس لديك قواعد بيانات بعد
+mesa-sin-bases-texto = أنشئ واحدة لترتيب صور محادثاتك ومستنداتها وملفاتها الصوتية في جدول بالأعمدة التي تريدها.
+mesa-nueva-base = قاعدة بيانات جديدة
+mesa-nada-sale = لا شيء يغادر محادثاتك: قاعدة البيانات تربط الملفات فقط، وتبقى الملفات في محادثتها.
+mesa-ninguna-base = لا توجد قاعدة بيانات بهذا الاسم.
+mesa-buscar-en-inbox = البحث عن «{ $d1 }» في Inbox
+mesa-mas-vistas = عروض أخرى لبياناتك
+mesa-mas-vistas-texto = تُنشأ تلقائيًا مما هو موجود في محادثاتك.
+mesa-mas-vistas-tambien = موجودة أيضًا في Inbox
+mesa-mas-vistas-ninguna = لا توجد عروض أخرى.
+mesa-hoja-sin-bases = ليس لديك قواعد بيانات بعد. أنشئ واحدة هنا.
+mesa-como-anadirlos = طريقة الإضافة
+mesa-a-fila-existente = إلى صف موجود
+mesa-explica-filas-nuevas = يصبح كل ملف صفًا عنوانه اسم الملف. وتبقى الملفات في محادثتها.
+mesa-explica-fila-existente = تُربط بالصف الذي تختاره. وتبقى في محادثتها.
+mesa-buscar-fila = البحث عن صف
+mesa-base-sin-filas = لا توجد صفوف في هذه القاعدة بعد.
+mesa-fila-sin-titulo = بلا عنوان
+mesa-no-se-pudo-anadir = تعذّرت الإضافة. حاول مرة أخرى.
+mesa-selector-titulo = الاختيار من Inbox
+mesa-n-elementos = { $d1 ->
+    [zero] { $d1 } عنصر
+    [one] عنصر واحد ({ $d1 })
+    [two] عنصران ({ $d1 })
+    [few] { $d1 } عناصر
+    [many] { $d1 } عنصرًا
+   *[other] { $d1 } عنصر
+}
+mesa-n-fotos = { $d1 ->
+    [zero] { $d1 } صورة
+    [one] صورة واحدة ({ $d1 })
+    [two] صورتان ({ $d1 })
+    [few] { $d1 } صور
+    [many] { $d1 } صورة
+   *[other] { $d1 } صورة
+}
+mesa-n-documentos = { $d1 ->
+    [zero] { $d1 } مستند
+    [one] مستند واحد ({ $d1 })
+    [two] مستندان ({ $d1 })
+    [few] { $d1 } مستندات
+    [many] { $d1 } مستندًا
+   *[other] { $d1 } مستند
+}
+mesa-n-audios = { $d1 ->
+    [zero] { $d1 } مقطع صوتي
+    [one] مقطع صوتي ({ $d1 })
+    [two] مقطعان صوتيان ({ $d1 })
+    [few] { $d1 } مقاطع صوتية
+    [many] { $d1 } مقطعًا صوتيًا
+   *[other] { $d1 } مقطع صوتي
+}
+mesa-n-enlaces = { $d1 ->
+    [zero] { $d1 } رابط
+    [one] رابط واحد ({ $d1 })
+    [two] رابطان ({ $d1 })
+    [few] { $d1 } روابط
+    [many] { $d1 } رابطًا
+   *[other] { $d1 } رابط
+}
+mesa-inbox-de-n-chats = { $d1 ->
+    [zero] كل ما في محادثاتك · { $d1 } محادثة
+    [one] كل ما في محادثاتك · محادثة واحدة ({ $d1 })
+    [two] كل ما في محادثاتك · محادثتان ({ $d1 })
+    [few] كل ما في محادثاتك · { $d1 } محادثات
+    [many] كل ما في محادثاتك · { $d1 } محادثة
+   *[other] كل ما في محادثاتك · { $d1 } محادثة
+}
+mesa-inbox-n-elegidos = { $d1 ->
+    [zero] { $d1 } محدّد
+    [one] { $d1 } محدّد
+    [two] { $d1 } محدّدان
+    [few] { $d1 } محدّدة
+    [many] { $d1 } محدّدًا
+   *[other] { $d1 } محدّد
+}
+mesa-anadir-n-a = { $d1 ->
+    [zero] إضافة { $d1 } عنصر إلى…
+    [one] إضافة عنصر واحد ({ $d1 }) إلى…
+    [two] إضافة عنصرين ({ $d1 }) إلى…
+    [few] إضافة { $d1 } عناصر إلى…
+    [many] إضافة { $d1 } عنصرًا إلى…
+   *[other] إضافة { $d1 } عنصر إلى…
+}
+mesa-anadir-n = { $d1 ->
+    [zero] إضافة { $d1 }
+    [one] إضافة { $d1 }
+    [two] إضافة { $d1 }
+    [few] إضافة { $d1 }
+    [many] إضافة { $d1 }
+   *[other] إضافة { $d1 }
+}
+mesa-n-filas-nuevas = { $d1 ->
+    [zero] { $d1 } صف جديد
+    [one] صف جديد ({ $d1 })
+    [two] صفان جديدان ({ $d1 })
+    [few] { $d1 } صفوف جديدة
+    [many] { $d1 } صفًا جديدًا
+   *[other] { $d1 } صف جديد
+}
+mesa-resumen-y-mas = { $d1 ->
+    [zero] { $d1 } و{ $d2 } أخرى
+    [one] { $d1 } و{ $d2 } آخر
+    [two] { $d1 } و{ $d2 } آخران
+    [few] { $d1 } و{ $d2 } أخرى
+    [many] { $d1 } و{ $d2 } أخرى
+   *[other] { $d1 } و{ $d2 } أخرى
+}
+mesa-anadidos-a = { $d1 ->
+    [zero] أُضيف { $d1 } عنصر إلى «{ $d2 }»
+    [one] أُضيف عنصر واحد ({ $d1 }) إلى «{ $d2 }»
+    [two] أُضيف عنصران ({ $d1 }) إلى «{ $d2 }»
+    [few] أُضيفت { $d1 } عناصر إلى «{ $d2 }»
+    [many] أُضيف { $d1 } عنصرًا إلى «{ $d2 }»
+   *[other] أُضيف { $d1 } عنصر إلى «{ $d2 }»
+}
+## Mesa v3: la tabla (Android 0.288.0, strings_col_tabla_v3.xml)
+col-tabla-adjuntar = إرفاق
+col-tabla-mas-archivos = +{ $d1 } أخرى
+col-tabla-ordenar = فرز
+col-tabla-filtrar = تصفية
+col-tabla-orden-manual = ترتيب يدوي
+col-tabla-orden-manual-desc = اسحب الصفوف من المقبض
+col-tabla-quitar-orden = إزالة الفرز
+col-tabla-mas-orden = المزيد من خيارات الفرز…
+col-tabla-pasar-a-manual = التبديل إلى الترتيب اليدوي
+col-tabla-fila-movida = نُقل الصف: «{ $d1 }»
+col-tabla-columna-de-tipo = عمود من نوع { $d1 }
+col-tabla-orden-antiguas = فرز: الأقدم أولًا
+col-tabla-orden-recientes = فرز: الأحدث أولًا
+col-tabla-orden-menor = فرز: من الأصغر إلى الأكبر
+col-tabla-orden-mayor = فرز: من الأكبر إلى الأصغر
+col-tabla-orden-az = فرز: أ ← ي
+col-tabla-orden-za = فرز: ي ← أ
+col-tabla-ocultar-en-vista = إخفاء في هذا العرض
+col-tabla-eliminar-propiedad = حذف الخاصية
+col-tabla-eliminar-titulo = حذف «{ $d1 }»؟
+col-tabla-eliminar-texto = تُزال من كل الصفوف وطرق العرض مع محتواها. يمكنك التراجع بعدها مباشرة.
+col-tabla-eliminar = حذف
+col-tabla-vacia-titulo = املأ قاعدة البيانات من دردشاتك
+col-tabla-vacia-texto = أنشئ الصفوف يدويًا أو أحضر الصور والمستندات من Inbox: يمكن أن يصبح كل منها صفًا جديدًا.
+col-tabla-anadir-inbox = إضافة من Inbox
+## Mesa v3: bases, archivos y visor (Android 0.288.0, strings_mesa_bases.xml)
+mesa-b-a-la-papelera = نقل إلى سلة المهملات
+mesa-b-adjuntar = إرفاق
+mesa-b-anadir-descripcion = إضافة وصف
+mesa-b-anadir-propiedad = إضافة خاصية
+mesa-b-archivo-no-esta = الملف غير موجود بعد على هذا الجهاز
+mesa-b-borrada = «{ $d1 }» في سلة المهملات. يمكنك استعادتها من «قاعدة بيانات جديدة».
+mesa-b-borrar = حذف قاعدة البيانات
+mesa-b-borrar-texto = تنتقل إلى سلة المهملات مع صفوفها وعروضها ويمكن استعادتها. تبقى الملفات المرتبطة في محادثاتها.
+mesa-b-borrar-titulo = حذف «{ $d1 }»؟
+mesa-b-cambiar-icono = تغيير الرمز
+mesa-b-chat = المحادثة
+mesa-b-chat-x = المحادثة: { $d1 }
+mesa-b-como-empezar = كيف تبدأ
+mesa-b-con-plantilla = أو من قالب
+mesa-b-crear-base = إنشاء قاعدة البيانات
+mesa-b-descripcion = الوصف
+mesa-b-descripcion-opcional = الوصف (اختياري)
+mesa-b-duplicada = تم إنشاء نسخة: «{ $d1 }»
+mesa-b-duplicar = تكرار قاعدة البيانات
+mesa-b-editar-descripcion = تعديل الوصف
+mesa-b-elegir-inbox = اختيار من Inbox
+mesa-b-en-blanco = فارغة
+mesa-b-en-blanco-desc = جدول يضم الاسم والملفات وتاريخ التسليم والحالة. غيّر الأعمدة أو أضف إليها متى شئت.
+mesa-b-escuchar = استماع
+mesa-b-est-en-curso = قيد التنفيذ
+mesa-b-est-entregado = تم التسليم
+mesa-b-est-nuevo = جديد
+mesa-b-est-pendiente = معلّق
+mesa-b-mas-plantillas = مزيد من القوالب
+mesa-b-no-se-pudo = تعذّر الإرفاق
+mesa-b-origen-borrado = لم يعد الأصل موجودًا في المحادثة
+mesa-b-papelera = سلة مهملات قواعد البيانات
+mesa-b-pegar-enlace = لصق رابط
+mesa-b-pl-documentos = المستندات
+mesa-b-pl-documentos-desc = النوع والوسوم والتاريخ
+mesa-b-pl-entregas = التسليمات
+mesa-b-pl-entregas-desc = التاريخ ولوحة حسب الحالة
+mesa-b-pl-fotos = الصور
+mesa-b-pl-fotos-desc = تُفتح كمعرض
+mesa-b-pl-recibos = الإيصالات
+mesa-b-pl-recibos-desc = المبلغ و«مدفوع»
+mesa-b-prop-archivos = الملفات
+mesa-b-prop-entrega = تاريخ التسليم
+mesa-b-prop-estado = الحالة
+mesa-b-prop-etiquetas = الوسوم
+mesa-b-prop-fecha = التاريخ
+mesa-b-prop-importe = المبلغ
+mesa-b-prop-pagado = مدفوع
+mesa-b-prop-tipo = النوع
+mesa-b-quitado = أُزيل من { $d1 }. لم يُحذف الملف.
+mesa-b-quitar-de = إزالة من { $d1 }
+mesa-b-renombrar = إعادة التسمية
+mesa-b-restaurar = استعادة
+mesa-b-sin-archivos = لا ملفات
+mesa-b-sin-filas-que-vincular = لا توجد صفوف أخرى للربط.
+mesa-b-tipo-contrato = عقد
+mesa-b-tipo-factura = فاتورة
+mesa-b-tipo-informe = تقرير
+mesa-b-tipo-presupuesto = عرض سعر
+mesa-b-ver-archivo = عرض الملف
+mesa-b-ver-en-chat = عرض في المحادثة
+mesa-b-vinculado-con = مرتبط بـ
+mesa-b-vinculado-con-base = مرتبط بـ { $d1 }
+mesa-b-vincular-con = ربط بـ
+mesa-b-vincular-otra = ربط بصف آخر
+mesa-b-vista-galeria = المعرض
+mesa-b-vista-tabla = جدول
+mesa-b-vista-tablero = لوحة
+mesa-b-ya-estaban = مرفقة بالفعل
+mesa-b-papelera-n = { $d1 ->
+    [zero] سلة المهملات ({ $d1 })
+    [one] سلة المهملات (قاعدة بيانات واحدة، { $d1 })
+    [two] سلة المهملات (قاعدتا بيانات، { $d1 })
+    [few] سلة المهملات ({ $d1 } قواعد بيانات)
+    [many] سلة المهملات ({ $d1 } قاعدة بيانات)
+   *[other] سلة المهملات ({ $d1 } قاعدة بيانات)
+}
+## Papelera: lo que usa una base (Android 0.288.0, strings_borrados.xml)
+borr-en-uso-titulo = لم يُحذف كل شيء
+borr-en-uso = لم يُحذف «{ $d1 }»: إنه مستخدم في قاعدة البيانات «{ $d2 }». أزله من هناك لتتمكن من حذفه نهائيًا.
+borr-en-uso-mas = وعناصر أخرى مستخدمة: { $d1 }.
+borr-no-se-vacio = تعذّر إفراغ السلة بالكامل: لم يمكن التحقق مما تستخدمه قواعد بياناتك أو إعادته إلى مكانه. لم يُفقد شيء وستُعاد المحاولة.
+mesa-win-del-equipo = ملفات من هذا الكمبيوتر…
+mesa-win-sin-enlace = لا يوجد رابط منسوخ
+mesa-win-quitar-icono = إزالة الأيقونة
+mesa-b-para-siempre-titulo = هل تريد حذف «{ $d1 }» نهائيًا؟
+mesa-b-para-siempre-texto = ستختفي قاعدة البيانات وصفوفها وملاحظاتها من جميع أجهزتك. لن تتمكن من استعادتها من هنا. لن تتأثر الملفات التي ما زالت في محادثة أو في قاعدة بيانات أخرى.
+mesa-b-borrada-para-siempre = تم حذف «{ $d1 }» نهائيًا
+mesa-b-no-borrada = تعذّر حذف «{ $d1 }». لم يُفقد أي شيء.
+
+svr-ultima-vuelta = آخر جولة: { $rato }
+svr-cortada = (انقطعت)
+svr-milisegundos = { $n } مللي ثانية
+svr-segundos = { $n } ث
+svr-fase-saludo = التحية
+svr-fase-catalogo = الفهرس
+svr-fase-inventario = الجرد
+svr-fase-diferencias = الفروق
+svr-fase-aplicar = تطبيق الرسائل
+svr-fase-archivos = الملفات
+svr-fase-cerrar = الإغلاق
+svr-chats = ‏{ $chats } محادثة · { $quietos } دون تغيير · { $parciales } بالفروق · { $huecos } كاملة بسبب فجوة
+svr-archivos = ‏{ $leidos } ملفًا قُرئ ({ $megas } ميغابايت) · { $recordados } من الذاكرة
+
+mesa-b-duplicada-sin = { $d1 ->
+    [zero] عناصر تعذّر نسخها: { $d1 }
+    [one] عناصر تعذّر نسخها: { $d1 }
+    [two] عناصر تعذّر نسخها: { $d1 }
+    [few] عناصر تعذّر نسخها: { $d1 }
+    [many] عناصر تعذّر نسخها: { $d1 }
+   *[other] عناصر تعذّر نسخها: { $d1 }
+}
+mesa-b-sin-archivo = تمت الإضافة إلى «{ $d1 }»، لكن الملف «{ $d2 }» مفقود: تعذّر نسخه
+mesa-b-no-copiados = تعذّر نسخ: { $d1 }
+sinc-danado = الملف «{ $archivo }» من محادثة «{ $chat }» تالف على هذا الكمبيوتر ولا يُرسَل. يُصلَح عند المزامنة مع جهاز لديه نسخة سليمة.
+sinc-danado-suelto = الملف «{ $archivo }» تالف على هذا الكمبيوتر ولا يُرسَل. يُصلَح عند المزامنة مع جهاز لديه نسخة سليمة.
+sinc-danado-chat = لا تتم مزامنة محادثة «{ $chat }»: ملفها proyecto.json تالف أو لا يمكن قراءته. بقية المحادثات تعمل كالمعتاد.
+sinc-danados-mas = و{ $n } أخرى
+arc-cambiaron = لم تُؤرشف لأنها تغيّرت في هذه الأثناء: { $n }. حاول مرة أخرى.

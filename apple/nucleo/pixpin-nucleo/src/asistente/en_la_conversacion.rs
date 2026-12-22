@@ -666,12 +666,11 @@ impl Nucleo {
 
     /// El chat sube en la lista con la respuesta (como al escribir).
     fn subir_en_la_lista(&self, chat: &str, resumen: &str) {
-        let Ok(mut indice) = Indice::leer_si_esta(self.ruta()) else { return };
-        if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == chat) {
-            f.tocado = crate::chats::hora_unica();
+        let tocado = crate::chats::hora_unica();
+        let _ = Indice::cambiar_ficha(self.ruta(), chat, |f| {
+            f.tocado = tocado;
             f.resumen = resumen.chars().take(120).collect();
-            let _ = indice.guardar(self.ruta());
-        }
+        });
     }
 
     /// **El texto entero de lo leido, al chat**: una nota con el texto (se

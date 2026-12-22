@@ -172,8 +172,10 @@ fn mover_a_con(
     if !id_valido(id) {
         return Err(Error::NoEsta);
     }
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    let ficha = indice.buscar(id).cloned().ok_or(Error::NoEsta)?;
+    let ficha = Indice::leer_si_esta(raiz)?
+        .buscar(id)
+        .cloned()
+        .ok_or(Error::NoEsta)?;
     let elegida = union::sin_prefijo_largo(elegida);
     if union::es_de_red(&elegida) {
         return Err(Error::Red);
@@ -245,10 +247,10 @@ fn mover_a_con(
     }
     // La union ya manda; la ficha es para ensenarla. Si guardar la lista
     // falla, el proyecto ya esta bien donde esta: se dice, sin deshacer.
-    if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == id) {
+    // La lista se lee ahora: mover pudo tardar minutos.
+    Indice::cambiar_ficha(raiz, id, |f| {
         f.ubicacion = Some(destino.display().to_string());
-    }
-    indice.guardar(raiz)?;
+    })?;
     Ok(destino)
 }
 
@@ -339,8 +341,7 @@ fn volver_con(raiz: &Path, id: &str, forzar_copia: bool) -> Result<(), Error> {
     if !id_valido(id) {
         return Err(Error::NoEsta);
     }
-    let mut indice = Indice::leer_si_esta(raiz)?;
-    if indice.buscar(id).is_none() {
+    if Indice::leer_si_esta(raiz)?.buscar(id).is_none() {
         return Err(Error::NoEsta);
     }
     let enlace = almacen::carpeta(raiz, id);
@@ -353,10 +354,7 @@ fn volver_con(raiz: &Path, id: &str, forzar_copia: bool) -> Result<(), Error> {
         }
         traer(raiz, id, &enlace, &origen, forzar_copia)?;
     }
-    if let Some(f) = indice.proyectos.iter_mut().find(|f| f.id == id) {
-        f.ubicacion = None;
-    }
-    indice.guardar(raiz)?;
+    Indice::cambiar_ficha(raiz, id, |f| f.ubicacion = None)?;
     Ok(())
 }
 
