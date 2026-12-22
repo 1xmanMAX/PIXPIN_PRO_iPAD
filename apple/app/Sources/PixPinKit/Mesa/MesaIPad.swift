@@ -200,13 +200,16 @@ final class ModeloMesa: ObservableObject {
     }
 
     #if targetEnvironment(simulator)
-    /// `-PixPinModo lista|calendario|grafico` al arrancar: las fotos de
+    /// `-PixPinModo lista|mes|semana|grafico` al arrancar: las fotos de
     /// `herramientas/app.sh capturas`, con una coleccion de ejemplo.
     func ponerModoDeCapturas() {
         guard let modo = UserDefaults.standard.string(forKey: "PixPinModo"),
-              ["lista", "calendario", "grafico"].contains(modo), tabla == nil else { return }
-        crearDeSerie(modo == "calendario" ? "actas" : "incidencias")
-        vistaNueva(Lengua.t("col-vista-\(modo)"), tipo: modo)
+              ["lista", "mes", "semana", "grafico"].contains(modo), tabla == nil else { return }
+        let calendario = modo == "mes" || modo == "semana"
+        crearDeSerie(calendario ? "actas" : "incidencias")
+        let tipo = calendario ? "calendario" : modo
+        vistaNueva(Lengua.t("col-vista-\(tipo)"), tipo: tipo)
+        if calendario { ponerCalendario(modo: modo) }
         if modo == "lista", let p = tabla?.propiedades.first(where: { $0.agrupable && !$0.opciones.isEmpty }) {
             agrupar(p.id)
         }
@@ -447,8 +450,7 @@ private struct VistaColeccionIPad: View {
                 // La vista Grafico (Windows 12be1010, Mac 8932462c).
                 VistaGraficoIPad(id: id, t: t, m: m)
             } else if tipo == "calendario" {
-                // La Semana; el Mes, cuando lo tenga el Mac.
-                VistaSemanaIPad(t: t, m: m, corregir: corregir)
+                VistaCalendarioIPad(t: t, m: m, corregir: corregir)
             } else if tipo == "lista", let l = m.lista {
                 VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
                 // Agrupada, cada grupo lleva su «+».

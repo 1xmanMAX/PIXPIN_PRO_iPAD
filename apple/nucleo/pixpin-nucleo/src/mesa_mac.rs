@@ -795,7 +795,6 @@ impl MesaMac {
     /// vista de calendario puesta. `desfase_min`: la hora del Mac menos la
     /// UTC; `locale` da el primer dia de la semana (lunes o domingo).
     pub fn semana(&self, id: String, ordinal: Option<i64>, locale: String, desfase_min: i32) -> Option<SemanaMac> {
-        use pindesk_bases::formulas::zonas::Zona;
         use pindesk_bases::interfaz::calendario as cal;
         use pindesk_bases::modelo::OpcionesVista;
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -803,9 +802,7 @@ impl MesaMac {
         let base = e.base()?.clone();
         let vista = e.vista()?.clone();
         let OpcionesVista::Calendario { fecha, modo } = &vista.opciones else { return None };
-        let signo = if desfase_min < 0 { '-' } else { '+' };
-        let m = desfase_min.unsigned_abs();
-        let zona = Zona::de(&format!("{signo}{:02}:{:02}", m / 60, m % 60)).unwrap_or_else(Zona::utc);
+        let zona = zona_de(desfase_min);
         let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
         let ancla = ordinal.map(Dia::de_ordinal).unwrap_or(hoy);
         let primero = cal::primer_dia_de_semana(&locale);
@@ -874,6 +871,127 @@ impl MesaMac {
             bloques,
             sin_fecha: filas.sin_fecha.len() as u32,
         })
+    }
+
+    /// **El Mes** `anio`-`mes` (nada: el de hoy) de la vista de calendario.
+    /// `carriles`: cuantas barras caben por dia; las demas cuentan en
+    /// `ocultas` («+n»).
+    pub fn mes(&self, id: String, anio: Option<i32>, mes: Option<u32>, locale: String, desfase_min: i32, carriles: u32) -> Option<MesMac> {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let zona = zona_de(desfase_min);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Calendario { fecha, modo } = &vista.opciones else { return None };
+        let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
+        let (anio, mes) = match (anio, mes) {
+            (Some(a), Some(m)) if (1..=12).contains(&m) => (a, m),
+            _ => (hoy.anio, hoy.mes),
+        };
+        let primero = cal::primer_dia_de_semana(&locale);
+        let prop = base.propiedad(fecha).filter(|p| cal::es_de_fecha(Some(p)) && p.borrada.is_none()).cloned();
+        let filas = cal::filas(&e.resultado().filas(), e.filas(), &base, fecha, &zona);
+        let titulo = base.titulo().map(|p| p.id.clone());
+        let titulo_de = |f: &IdFila| match titulo.as_ref().and_then(|t| e.filas().fila(f)?.valores.get(t).cloned()) {
+            Some(Valor::Texto(t)) => t.trim().to_string(),
+            _ => String::new(),
+        };
+        let dia_mac = |x: &Dia| DiaMac {
+            ordinal: x.ordinal(),
+            numero: x.dia,
+            mes: x.mes,
+            anio: x.anio,
+            dia_semana: x.dia_de_la_semana(),
+            hoy: *x == hoy,
+        };
+        let semanas = cal::semanas_del_mes(anio, mes, primero)
+            .iter()
+            .map(|sem| {
+                let barras = cal::barras_de_semana(sem, &filas.tramos, true);
+                let mut ocultas = vec![0u32; 7];
+                for b in barras.iter().filter(|b| b.carril as u32 >= carriles) {
+                    for c in b.col0..=b.col1.min(6) {
+                        ocultas[c] += 1;
+                    }
+                }
+                SemanaDelMesMac {
+                    dias: sem.iter().map(dia_mac).collect(),
+                    barras: barras
+                        .iter()
+                        .filter(|b| (b.carril as u32) < carriles)
+                        .map(|b| BarraSemanaMac {
+                            fila: b.tramo.fila.0.clone(),
+                            titulo: titulo_de(&b.tramo.fila),
+                            col0: b.col0 as u32,
+                            col1: b.col1 as u32,
+                            carril: b.carril as u32,
+                            sigue_antes: b.sigue_antes,
+                            sigue_despues: b.sigue_despues,
+                        })
+                        .collect(),
+                    ocultas,
+                }
+            })
+            .collect();
+        Some(MesMac {
+            fecha: prop.as_ref().map(|p| p.id.0.clone()),
+            fechas: base
+                .vivas()
+                .into_iter()
+                .filter(|p| cal::es_de_fecha(Some(p)))
+                .map(|p| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() })
+                .collect(),
+            modo: modo.nombre().into(),
+            anio,
+            mes,
+            semanas,
+            movible: cal::se_puede_mover(prop.as_ref()) && !e.solo_lectura(),
+            sin_fecha: filas.sin_fecha.len() as u32,
+        })
+    }
+
+    /// **«Nueva fila el …»**: una fila con la fecha de ese dia (Windows
+    /// `valor_para_dia`; si la fecha es un rango, empieza y acaba ese dia).
+    pub fn nueva_fila_el_dia(&self, id: String, ordinal: i64, titulo: String) -> bool {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(base) = e.base().cloned() else { return false };
+        let Some(OpcionesVista::Calendario { fecha, .. }) = e.vista().map(|v| v.opciones.clone()) else { return false };
+        let Some(v) = base.propiedad(&fecha).and_then(|p| cal::valor_para_dia(p, &Dia::de_ordinal(ordinal))) else {
+            return false;
+        };
+        let mut valores = BTreeMap::from([(fecha, v)]);
+        if let Some(t) = base.titulo().map(|p| p.id.clone())
+            && !titulo.trim().is_empty()
+        {
+            valores.insert(t, Valor::texto(titulo.trim()));
+        }
+        e.crear_fila(valores).is_some()
+    }
+
+    /// **Mover una fila a otro dia** del calendario (soltarla en el Mes):
+    /// conserva la hora y lo que dura (`calendario::mover_a`).
+    pub fn mover_al_dia(&self, id: String, fila: String, ordinal: i64, desfase_min: i32) -> bool {
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let zona = zona_de(desfase_min);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(base) = e.base().cloned() else { return false };
+        let Some(OpcionesVista::Calendario { fecha, .. }) = e.vista().map(|v| v.opciones.clone()) else { return false };
+        if !cal::se_puede_mover(base.propiedad(&fecha)) {
+            return false;
+        }
+        let f = IdFila::new(fila);
+        let Some(Valor::Fecha { inicio, fin }) = e.filas().fila(&f).and_then(|x| x.valores.get(&fecha).cloned()) else {
+            return false;
+        };
+        let v = cal::mover_a(&inicio, fin.as_ref(), &Dia::de_ordinal(ordinal), &zona);
+        e.poner_valor(&f, &fecha, Some(v))
     }
 
     /// El calendario: la propiedad de fecha y el modo («mes» o «semana»).
@@ -1285,6 +1403,29 @@ pub struct SemanaMac {
     pub sin_fecha: u32,
 }
 
+/// Una semana del Mes: sus dias y sus barras (tambien las de un dia).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SemanaDelMesMac {
+    pub dias: Vec<DiaMac>,
+    pub barras: Vec<BarraSemanaMac>,
+    /// Por columna (0..7), cuantas barras no caben en los carriles.
+    pub ocultas: Vec<u32>,
+}
+
+/// **La vista Mes del calendario** (Windows fd07781e, `mesa/calendario.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MesMac {
+    pub fecha: Option<String>,
+    pub fechas: Vec<OpcionMac>,
+    pub modo: String,
+    pub anio: i32,
+    pub mes: u32,
+    pub semanas: Vec<SemanaDelMesMac>,
+    /// Si las filas se pueden mover de dia (fecha que no es formula...).
+    pub movible: bool,
+    pub sin_fecha: u32,
+}
+
 /// Una fila de la vista **Lista**: el codigo (`partir_codigo`), el titulo y
 /// los valores de las propiedades de la derecha ([`ListaMac::mostrar`]).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -1476,6 +1617,14 @@ pub struct PlantillaDeSerieMac {
 
 /// Los textos de las plantillas (`col-plt-<clave>`, con `_` como `-`), como
 /// `textos_de_serie` de Windows.
+/// La zona del Mac por su desfase con UTC en minutos («+01:00»).
+fn zona_de(desfase_min: i32) -> pindesk_bases::formulas::zonas::Zona {
+    use pindesk_bases::formulas::zonas::Zona;
+    let signo = if desfase_min < 0 { '-' } else { '+' };
+    let m = desfase_min.unsigned_abs();
+    Zona::de(&format!("{signo}{:02}:{:02}", m / 60, m % 60)).unwrap_or_else(Zona::utc)
+}
+
 fn textos_de_serie(locale: &str) -> impl Fn(&str) -> String {
     let idioma = pindesk_store::resolver_idioma(locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
     let c = pindesk_store::Catalogo::nuevo(idioma);
@@ -1703,6 +1852,7 @@ mod pruebas {
             assert_eq!(s0.dias.len(), 7);
             assert_eq!(s0.dias[0].dia_semana, 1, "en es-ES empieza en lunes");
             assert_eq!(s0.dias.iter().filter(|x| x.hoy).count(), 1);
+            assert!(!s0.fechas.is_empty(), "la muestra tiene fecha");
             if let Some(f) = s0.fechas.first() {
                 assert!(m.poner_calendario(id.clone(), Some(f.id.clone()), Some("semana".into())));
                 let s = m.semana(id.clone(), None, "en-US".into(), 0).unwrap();
@@ -1712,6 +1862,26 @@ mod pruebas {
                 let otra = m.semana(id.clone(), Some(s.dias[0].ordinal + 7), "en-US".into(), 0).unwrap();
                 assert_eq!(otra.dias[0].ordinal, s.dias[0].ordinal + 7);
                 assert!(s.primer_minuto <= 8 * 60);
+                // Mes (Windows fd07781e): una fila nueva el dia 10 y se mueve al 12.
+                assert!(m.poner_calendario(id.clone(), None, Some("mes".into())));
+                let mm = m.mes(id.clone(), Some(2026), Some(3), "es-ES".into(), 0, 3).unwrap();
+                assert_eq!((mm.anio, mm.mes, mm.modo.as_str()), (2026, 3, "mes"));
+                assert!(mm.semanas.len() >= 4 && mm.semanas.iter().all(|w| w.dias.len() == 7));
+                let dia = |n: u32| mm.semanas.iter().flat_map(|w| &w.dias).find(|x| x.mes == 3 && x.numero == n).unwrap().ordinal;
+                assert!(m.nueva_fila_el_dia(id.clone(), dia(10), "El diez".into()));
+                let en = |mm: &MesMac, n: i64| {
+                    mm.semanas.iter().any(|w| {
+                        w.barras.iter().any(|b| b.titulo == "El diez" && (b.col0..=b.col1).any(|c| w.dias[c as usize].ordinal == n))
+                    })
+                };
+                let mm = m.mes(id.clone(), Some(2026), Some(3), "es-ES".into(), 0, 9).unwrap();
+                assert!(en(&mm, dia(10)), "{mm:?}");
+                let fila = mm.semanas.iter().flat_map(|w| &w.barras).find(|b| b.titulo == "El diez").unwrap().fila.clone();
+                if mm.movible {
+                    assert!(m.mover_al_dia(id.clone(), fila, dia(12), 0));
+                    let mm = m.mes(id.clone(), Some(2026), Some(3), "es-ES".into(), 0, 9).unwrap();
+                    assert!(en(&mm, dia(12)) && !en(&mm, dia(10)));
+                }
             }
             assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         } else {

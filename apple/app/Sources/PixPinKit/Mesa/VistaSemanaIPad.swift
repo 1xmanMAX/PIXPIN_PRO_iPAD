@@ -26,11 +26,7 @@ struct VistaSemanaIPad: View {
             VStack(spacing: 6) {
                 barra(s)
                 if s.fecha == nil {
-                    Text(Lengua.t("col-cal-sin-propiedad"))
-                        .foregroundStyle(Paleta.v2.gris)
-                        .multilineTextAlignment(.center)
-                        .padding(32)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    SinFechaDeCalendario()
                 } else {
                     dias(s)
                     if !s.barras.isEmpty { arriba(s) }
@@ -40,61 +36,18 @@ struct VistaSemanaIPad: View {
         }
     }
 
-    /// La semana (atras, adelante, hoy) y, en su menu, que fecha manda.
     private func barra(_ s: SemanaMac) -> some View {
-        HStack(spacing: 0) {
-            flecha("chevron.left", dias: -7, s)
-            if let a = s.dias.first, let b = s.dias.last {
-                Text(Lengua.t("col-cal-del-al", ["d1": Self.fecha(a), "d2": Self.fecha(b)]))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Paleta.v2.texto)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            flecha("chevron.right", dias: 7, s)
-            Spacer(minLength: 8)
-            if !s.dias.contains(where: \.hoy) {
-                Button(Lengua.t("col-cal-hoy")) { ancla = nil }
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(minHeight: 40)
-                    .padding(.horizontal, 8)
-            }
-            if !t.soloLectura, !s.fechas.isEmpty {
-                Menu {
-                    Section(s.sinFecha > 0 ? Lengua.t("col-cal-n-sin-fecha", ["d1": Int(s.sinFecha)]) : "") {
-                        ForEach(s.fechas, id: \.id) { p in
-                            Button { m.ponerCalendario(fecha: p.id) } label: {
-                                if p.id == s.fecha { Label(p.nombre, systemImage: "checkmark") } else { Text(p.nombre) }
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "calendar")
-                        .foregroundStyle(Paleta.v2.gris)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(s.fechas.first { $0.id == s.fecha }?.nombre ?? Lengua.t("col-cal-sin-propiedad"))
-            }
+        BarraDeCalendario(titulo: titulo(s), modo: s.modo, fecha: s.fecha, fechas: s.fechas, sinFecha: s.sinFecha,
+                          enHoy: s.dias.contains(where: \.hoy), soloLectura: t.soloLectura, m: m) { paso in
+            ancla = paso == 0 ? nil : (s.dias.first?.ordinal ?? 0) + Int64(paso) * 7
         }
-        .padding(.horizontal, 8)
     }
 
-    private func flecha(_ simbolo: String, dias: Int64, _ s: SemanaMac) -> some View {
-        Button { ancla = (s.dias.first?.ordinal ?? 0) + dias } label: {
-            Image(systemName: simbolo)
-                .foregroundStyle(Paleta.v2.gris)
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(dias < 0 ? "Semana anterior" : "Semana siguiente")
-    }
-
-    private static func fecha(_ d: DiaMac) -> String {
-        let c = DateComponents(year: Int(d.anio), month: Int(d.mes), day: Int(d.numero))
-        guard let f = Calendar(identifier: .gregorian).date(from: c) else { return "\(d.numero)" }
-        return f.formatted(.dateTime.day().month(.abbreviated))
+    /// «21 dic – 27 dic».
+    private func titulo(_ s: SemanaMac) -> String {
+        guard let a = s.dias.first?.enCalendario, let b = s.dias.last?.enCalendario else { return "" }
+        let f = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return "\(a.formatted(f)) – \(b.formatted(f))"
     }
 
     private func dias(_ s: SemanaMac) -> some View {
@@ -102,8 +55,7 @@ struct VistaSemanaIPad: View {
             Color.clear.frame(width: margen, height: 1)
             ForEach(s.dias, id: \.ordinal) { d in
                 VStack(spacing: 2) {
-                    // 1 lunes … 7 domingo; los de Calendar empiezan en domingo.
-                    Text(Calendar.current.shortWeekdaySymbols[Int(d.diaSemana % 7)])
+                    Text(d.abreviado)
                         .font(.system(size: 11))
                         .foregroundStyle(Paleta.v2.gris)
                         .lineLimit(1)
@@ -221,18 +173,4 @@ struct VistaSemanaIPad: View {
     }
 
     private static func titulo(_ s: String) -> String { s.isEmpty ? Lengua.t("col-fmt-sin-titulo") : s }
-}
-
-extension ModeloMesa {
-    /// La semana de ese dia (nada: la de hoy) en la vista de calendario.
-    func semana(_ ordinal: Int64?) -> SemanaMac? {
-        elegida.flatMap {
-            mesa.semana(id: $0, ordinal: ordinal, locale: Lengua.catalogo.etiqueta(),
-                        desfaseMin: Int32(TimeZone.current.secondsFromGMT() / 60))
-        }
-    }
-
-    func ponerCalendario(fecha: String) {
-        cambiar { mesa.ponerCalendario(id: $0, fecha: fecha, modo: nil) }
-    }
 }
