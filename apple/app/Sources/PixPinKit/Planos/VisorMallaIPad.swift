@@ -89,17 +89,23 @@ public enum MallasIPad {
         let n = f.vectorCount, paso = f.dataStride, ancho = f.bytesPerComponent
         let cuantos = min(f.componentsPerVector, 3)
         guard f.usesFloatComponents, ancho == 4 || ancho == 8, n > 0, paso > 0, cuantos > 0 else { return [] }
-        return f.data.withUnsafeBytes { b -> [SIMD3<Float>] in
+        return f.data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> [SIMD3<Float>] in
             guard f.dataOffset + (n - 1) * paso + cuantos * ancho <= b.count else { return [] }
-            return (0 ..< n).map { i in
+            var todos: [SIMD3<Float>] = []
+            todos.reserveCapacity(n)
+            for i in 0 ..< n {
                 var v = SIMD3<Float>(0, 0, 0)
                 for k in 0 ..< cuantos {
-                    let d = f.dataOffset + i * paso + k * ancho
-                    v[k] = ancho == 4 ? b.loadUnaligned(fromByteOffset: d, as: Float.self)
-                        : Float(b.loadUnaligned(fromByteOffset: d, as: Double.self))
+                    let d: Int = f.dataOffset + i * paso + k * ancho
+                    if ancho == 4 {
+                        v[k] = b.loadUnaligned(fromByteOffset: d, as: Float.self)
+                    } else {
+                        v[k] = Float(b.loadUnaligned(fromByteOffset: d, as: Double.self))
+                    }
                 }
-                return v
+                todos.append(v)
             }
+            return todos
         }
     }
 
@@ -108,23 +114,34 @@ public enum MallasIPad {
     static func triangulos(_ e: SCNGeometryElement) -> [UInt32] {
         let ancho = e.bytesPerIndex
         guard ancho == 1 || ancho == 2 || ancho == 4 else { return [] }
-        let todos: [UInt32] = e.data.withUnsafeBytes { b in
-            (0 ..< b.count / ancho).map { i in
+        let todos = e.data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> [UInt32] in
+            var v: [UInt32] = []
+            v.reserveCapacity(b.count / ancho)
+            for i in 0 ..< b.count / ancho {
                 switch ancho {
-                case 1: UInt32(b[i])
-                case 2: UInt32(b.loadUnaligned(fromByteOffset: i * 2, as: UInt16.self))
-                default: b.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)
+                case 1: v.append(UInt32(b[i]))
+                case 2: v.append(UInt32(b.loadUnaligned(fromByteOffset: i * 2, as: UInt16.self)))
+                default: v.append(b.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self))
                 }
             }
+            return v
         }
         switch e.primitiveType {
         case .triangles:
-            return Array(todos.prefix(min(e.primitiveCount * 3, todos.count / 3 * 3)))
+            let enteros = todos.count - todos.count % 3
+            return Array(todos.prefix(min(e.primitiveCount * 3, enteros)))
         case .triangleStrip:
             guard todos.count >= 3 else { return [] }
-            return (0 ..< todos.count - 2).flatMap { i in
-                i % 2 == 0 ? [todos[i], todos[i + 1], todos[i + 2]] : [todos[i + 1], todos[i], todos[i + 2]]
+            var tira: [UInt32] = []
+            tira.reserveCapacity((todos.count - 2) * 3)
+            for i in 0 ..< todos.count - 2 {
+                // Una de cada dos va del reves.
+                let par = i % 2 == 0
+                tira.append(todos[par ? i : i + 1])
+                tira.append(todos[par ? i + 1 : i])
+                tira.append(todos[i + 2])
             }
+            return tira
         case .polygon:
             // Primero, cuantos vertices tiene cada cara; luego, los de todas.
             let caras = min(e.primitiveCount, todos.count)
@@ -133,7 +150,11 @@ public enum MallasIPad {
             for lados in todos.prefix(caras) {
                 let n = Int(lados)
                 guard n >= 3, desde + n <= todos.count else { desde += n; continue }
-                for k in 1 ..< n - 1 { salida += [todos[desde], todos[desde + k], todos[desde + k + 1]] }
+                for k in 1 ..< n - 1 {
+                    salida.append(todos[desde])
+                    salida.append(todos[desde + k])
+                    salida.append(todos[desde + k + 1])
+                }
                 desde += n
             }
             return salida
