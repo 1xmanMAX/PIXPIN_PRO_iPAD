@@ -131,6 +131,8 @@ pub struct CondicionMac {
     pub prop: String,
     pub op: String,
     pub valor: String,
+    /// 0: del filtro; k: del k-esimo grupo (`FiltroMac::grupos`).
+    pub grupo: u32,
 }
 
 /// **El filtro de la vista** (§6): todas o alguna de sus condiciones. Uno
@@ -139,6 +141,8 @@ pub struct CondicionMac {
 pub struct FiltroMac {
     pub todas: bool,
     pub condiciones: Vec<CondicionMac>,
+    /// Los grupos (un nivel, Windows e2cdd250): «todas» de cada uno.
+    pub grupos: Vec<bool>,
     pub editable: bool,
 }
 
@@ -152,34 +156,47 @@ fn nombre_de_clase(c: ClaseDeOperando) -> &'static str {
     }
 }
 
-/// El filtro de la vista para la pantalla.
+/// El filtro de la vista para la pantalla: sus condiciones y un nivel de
+/// grupos; uno mas hondo (de otro aparato) solo se ve.
 fn filtro_mac(f: Option<&Filtro>) -> FiltroMac {
     let (todas, hijos) = match f {
         Some(Filtro::Grupo { todas, hijos }) => (*todas, hijos.as_slice()),
         _ => (true, &[][..]),
     };
-    let mut editable = Filtro::profundidad(f) <= 1;
-    let condiciones = hijos
-        .iter()
-        .filter_map(|h| match h {
-            Filtro::Condicion { ruta, op, valor } => Some(CondicionMac {
-                prop: ruta.prop.0.clone(),
-                op: op.nombre().to_string(),
-                valor: match valor {
-                    Some(Operando::Texto(t)) => t.clone(),
-                    Some(Operando::Lit(Valor::Texto(t))) => t.clone(),
-                    Some(Operando::Lit(Valor::Numero(n))) => n.canonico().texto_plano(),
-                    Some(Operando::Lit(Valor::Opcion(o))) => o.0.clone(),
-                    _ => String::new(),
-                },
-            }),
-            Filtro::Grupo { .. } => {
-                editable = false;
-                None
+    let mut editable = Filtro::profundidad(f) <= 2;
+    let condicion = |h: &Filtro, grupo: u32| match h {
+        Filtro::Condicion { ruta, op, valor } => Some(CondicionMac {
+            prop: ruta.prop.0.clone(),
+            op: op.nombre().to_string(),
+            valor: match valor {
+                Some(Operando::Texto(t)) => t.clone(),
+                Some(Operando::Lit(Valor::Texto(t))) => t.clone(),
+                Some(Operando::Lit(Valor::Numero(n))) => n.canonico().texto_plano(),
+                Some(Operando::Lit(Valor::Opcion(o))) => o.0.clone(),
+                _ => String::new(),
+            },
+            grupo,
+        }),
+        Filtro::Grupo { .. } => None,
+    };
+    let mut condiciones = Vec::new();
+    let mut grupos = Vec::new();
+    for h in hijos {
+        match h {
+            Filtro::Grupo { todas, hijos } => {
+                grupos.push(*todas);
+                let k = grupos.len() as u32;
+                for x in hijos {
+                    match condicion(x, k) {
+                        Some(c) => condiciones.push(c),
+                        None => editable = false,
+                    }
+                }
             }
-        })
-        .collect();
-    FiltroMac { todas, condiciones, editable }
+            c => condiciones.extend(condicion(c, 0)),
+        }
+    }
+    FiltroMac { todas, condiciones, grupos, editable }
 }
 
 /// **La coleccion para pintar**: las propiedades visibles (sin el titulo) y
@@ -652,10 +669,17 @@ impl MesaMac {
     /// sin filtro. Una condicion con una propiedad u operador que no esta
     /// se salta; el valor se lee segun lo que pide el operador.
     pub fn poner_filtro(&self, id: String, todas: bool, condiciones: Vec<CondicionMac>) -> bool {
+        self.poner_filtro_con_grupos(id, todas, Vec::new(), condiciones)
+    }
+
+    /// Igual, con grupos (Windows e2cdd250): las condiciones con `grupo` k
+    /// van en el k-esimo, que es «todas» o «alguna» segun `grupos[k-1]`. Un
+    /// grupo vacio no se guarda.
+    pub fn poner_filtro_con_grupos(&self, id: String, todas: bool, grupos: Vec<bool>, condiciones: Vec<CondicionMac>) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
         let Some(e) = d.abrir(&id) else { return false };
         let Some(base) = e.base().cloned() else { return false };
-        let hijos: Vec<Filtro> = condiciones
+        let hijos: Vec<(u32, Filtro)> = condiciones
             .iter()
             .take(Filtro::CONDICIONES_MAXIMAS)
             .filter_map(|c| {
@@ -672,11 +696,18 @@ impl MesaMac {
                     ClaseDeOperando::Opcion if !t.is_empty() => Some(Operando::Lit(Valor::Opcion(IdOpcion::new(t)))),
                     _ => arbol_de_filtro::operando_por_defecto(p, op, None),
                 };
-                Some(Filtro::Condicion { ruta: RutaProp::de(p.id.clone()), op, valor })
+                Some((c.grupo, Filtro::Condicion { ruta: RutaProp::de(p.id.clone()), op, valor }))
             })
             .collect();
+        let mut raiz: Vec<Filtro> = hijos.iter().filter(|(g, _)| *g == 0).map(|(_, f)| f.clone()).collect();
+        for (k, t) in grupos.iter().enumerate() {
+            let de: Vec<Filtro> = hijos.iter().filter(|(g, _)| *g as usize == k + 1).map(|(_, f)| f.clone()).collect();
+            if !de.is_empty() {
+                raiz.push(Filtro::Grupo { todas: *t, hijos: de });
+            }
+        }
         let Some(mut v) = e.vista().cloned() else { return false };
-        v.filtro = arbol_de_filtro::para_guardar(&Filtro::Grupo { todas, hijos });
+        v.filtro = arbol_de_filtro::para_guardar(&Filtro::Grupo { todas, hijos: raiz });
         e.cambiar_vista(v)
     }
 
@@ -4359,7 +4390,7 @@ mod pruebas {
                 .into_iter()
                 .find(|x| arbol_de_filtro::clase(titulo.tipo, *x) == ClaseDeOperando::Ninguno)
                 .unwrap();
-            let cond = CondicionMac { prop: titulo.id.0.clone(), op: op.nombre().to_string(), valor: String::new() };
+            let cond = CondicionMac { prop: titulo.id.0.clone(), op: op.nombre().to_string(), valor: String::new(), grupo: 0 };
             assert!(o.poner_filtro(token.clone(), true, vec![cond.clone()]));
             assert!(o.guardar_filtro_de_enlazada());
             assert!(!o.guardar_filtro_de_enlazada(), "una sola vez");
@@ -4866,16 +4897,24 @@ mod pruebas {
         let total = tt.filas.len();
         let sel = tt.propiedades.iter().find(|p| p.operadores.iter().any(|o| o.clase == "opcion") && !p.opciones.is_empty()).unwrap();
         let op = sel.operadores.iter().find(|o| o.clase == "opcion").unwrap().nombre.clone();
-        let c = CondicionMac { prop: sel.id.clone(), op, valor: sel.opciones[0].id.clone() };
+        let c = CondicionMac { prop: sel.id.clone(), op, valor: sel.opciones[0].id.clone(), grupo: 0 };
         assert!(m.poner_filtro(id.clone(), true, vec![c.clone()]));
         let fl = m.tabla(id.clone(), String::new()).unwrap();
         assert_eq!(fl.filtro.condiciones, vec![c.clone()]);
         assert!(fl.filtro.editable && fl.filtro.todas);
         assert!(fl.filas.len() < total, "{} de {}", fl.filas.len(), total);
         // Una que no existe se salta; sin condiciones, sin filtro.
-        let mala = CondicionMac { prop: "no-esta".into(), op: "es".into(), valor: String::new() };
-        assert!(m.poner_filtro(id.clone(), false, vec![c, mala]));
+        let mala = CondicionMac { prop: "no-esta".into(), op: "es".into(), valor: String::new(), grupo: 0 };
+        assert!(m.poner_filtro(id.clone(), false, vec![c.clone(), mala]));
         assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filtro.condiciones.len(), 1);
+        // Un grupo (Windows e2cdd250): «alguna» de dos, dentro de «todas».
+        let otra = CondicionMac { grupo: 1, valor: sel.opciones.last().unwrap().id.clone(), ..c.clone() };
+        let en_grupo = CondicionMac { grupo: 1, ..c.clone() };
+        assert!(m.poner_filtro_con_grupos(id.clone(), true, vec![false, true], vec![en_grupo.clone(), otra.clone()]));
+        let fg = m.tabla(id.clone(), String::new()).unwrap().filtro;
+        assert!(fg.editable, "{fg:?}");
+        assert_eq!(fg.grupos, vec![false], "el vacio no se guarda");
+        assert_eq!(fg.condiciones, vec![en_grupo, otra]);
         assert!(m.poner_filtro(id.clone(), true, Vec::new()));
         assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filas.len(), total);
         // Calculos al pie: contar en una columna.

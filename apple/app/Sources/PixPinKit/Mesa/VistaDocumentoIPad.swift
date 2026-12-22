@@ -306,9 +306,10 @@ struct VistaDocumentoIPad: View {
                                avisarSiFalla(m.mesa.opcionDeEnlazada(id: id, fila: fila, bloque: b.id, opcion: o))
                                releer()
                            },
-                           ponerFiltro: { f, todas, condiciones in
+                           ponerFiltro: { f, todas, grupos, condiciones in
                                guardar()
-                               let puesto = m.mesa.ponerFiltro(id: f.id, todas: todas, condiciones: condiciones)
+                               let puesto = m.mesa.ponerFiltroConGrupos(id: f.id, todas: todas, grupos: grupos,
+                                                                          condiciones: condiciones)
                                avisarSiFalla(puesto && m.mesa.guardarFiltroDeEnlazada())
                                releer()
                            }) {
@@ -644,7 +645,7 @@ private struct BloqueEnlazado: View {
     /// `vista:<id>` o `alto:<n>` (quitarla, en el menu del bloque, como
     /// todos). Nada: solo se lee.
     let opcion: ((String) -> Void)?
-    let ponerFiltro: (FiltroDeEnlazada, Bool, [CondicionMac]) -> Void
+    let ponerFiltro: (FiltroDeEnlazada, Bool, [Bool], [CondicionMac]) -> Void
     let verTodas: () -> Void
     /// El filtro propio de este bloque, editandose.
     @State private var filtrando: FiltroDeEnlazada?
@@ -679,8 +680,8 @@ private struct BloqueEnlazado: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
         .sheet(item: $filtrando) { f in
-            FiltroDeMesa(t: f.tabla) { todas, condiciones in
-                ponerFiltro(f, todas, condiciones)
+            FiltroDeMesa(t: f.tabla) { todas, grupos, condiciones in
+                ponerFiltro(f, todas, grupos, condiciones)
                 cambios += 1
             }
             .presentationDetents([.medium, .large])

@@ -9790,6 +9790,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerFiltro(id: String, todas: Bool, condiciones: [CondicionMac])  -> Bool
     
     /**
+     * Igual, con grupos (Windows e2cdd250): las condiciones con `grupo` k
+     * van en el k-esimo, que es «todas» o «alguna» segun `grupos[k-1]`. Un
+     * grupo vacio no se guarda.
+     */
+    func ponerFiltroConGrupos(id: String, todas: Bool, grupos: [Bool], condiciones: [CondicionMac])  -> Bool
+    
+    /**
      * La forma del grafico: «barras», «columnas» o «anillo».
      */
     func ponerFormaGrafico(id: String, forma: String)  -> Bool
@@ -11128,6 +11135,24 @@ open func ponerFiltro(id: String, todas: Bool, condiciones: [CondicionMac]) -> B
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterBool.lower(todas),
+        FfiConverterSequenceTypeCondicionMac.lower(condiciones),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Igual, con grupos (Windows e2cdd250): las condiciones con `grupo` k
+     * van en el k-esimo, que es «todas» o «alguna» segun `grupos[k-1]`. Un
+     * grupo vacio no se guarda.
+     */
+open func ponerFiltroConGrupos(id: String, todas: Bool, grupos: [Bool], condiciones: [CondicionMac]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_filtro_con_grupos(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(todas),
+        FfiConverterSequenceBool.lower(grupos),
         FfiConverterSequenceTypeCondicionMac.lower(condiciones),uniffiCallStatus
     )
 })
@@ -38011,13 +38036,21 @@ public struct CondicionMac: Equatable, Hashable {
     public var prop: String
     public var op: String
     public var valor: String
+    /**
+     * 0: del filtro; k: del k-esimo grupo (`FiltroMac::grupos`).
+     */
+    public var grupo: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(prop: String, op: String, valor: String) {
+    public init(prop: String, op: String, valor: String, 
+        /**
+         * 0: del filtro; k: del k-esimo grupo (`FiltroMac::grupos`).
+         */grupo: UInt32) {
         self.prop = prop
         self.op = op
         self.valor = valor
+        self.grupo = grupo
     }
 
     
@@ -38038,7 +38071,8 @@ public struct FfiConverterTypeCondicionMac: FfiConverterRustBuffer {
             try CondicionMac(
                 prop: FfiConverterString.read(from: &buf), 
                 op: FfiConverterString.read(from: &buf), 
-                valor: FfiConverterString.read(from: &buf)
+                valor: FfiConverterString.read(from: &buf), 
+                grupo: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -38046,6 +38080,7 @@ public struct FfiConverterTypeCondicionMac: FfiConverterRustBuffer {
         FfiConverterString.write(value.prop, into: &buf)
         FfiConverterString.write(value.op, into: &buf)
         FfiConverterString.write(value.valor, into: &buf)
+        FfiConverterUInt32.write(value.grupo, into: &buf)
     }
 }
 
@@ -45925,13 +45960,21 @@ public func FfiConverterTypeFiltroLecciones_lower(_ value: FiltroLecciones) -> R
 public struct FiltroMac: Equatable, Hashable {
     public var todas: Bool
     public var condiciones: [CondicionMac]
+    /**
+     * Los grupos (un nivel, Windows e2cdd250): «todas» de cada uno.
+     */
+    public var grupos: [Bool]
     public var editable: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(todas: Bool, condiciones: [CondicionMac], editable: Bool) {
+    public init(todas: Bool, condiciones: [CondicionMac], 
+        /**
+         * Los grupos (un nivel, Windows e2cdd250): «todas» de cada uno.
+         */grupos: [Bool], editable: Bool) {
         self.todas = todas
         self.condiciones = condiciones
+        self.grupos = grupos
         self.editable = editable
     }
 
@@ -45953,6 +45996,7 @@ public struct FfiConverterTypeFiltroMac: FfiConverterRustBuffer {
             try FiltroMac(
                 todas: FfiConverterBool.read(from: &buf), 
                 condiciones: FfiConverterSequenceTypeCondicionMac.read(from: &buf), 
+                grupos: FfiConverterSequenceBool.read(from: &buf), 
                 editable: FfiConverterBool.read(from: &buf)
         )
     }
@@ -45960,6 +46004,7 @@ public struct FfiConverterTypeFiltroMac: FfiConverterRustBuffer {
     public static func write(_ value: FiltroMac, into buf: inout [UInt8]) {
         FfiConverterBool.write(value.todas, into: &buf)
         FfiConverterSequenceTypeCondicionMac.write(value.condiciones, into: &buf)
+        FfiConverterSequenceBool.write(value.grupos, into: &buf)
         FfiConverterBool.write(value.editable, into: &buf)
     }
 }
@@ -64094,7 +64139,8 @@ public struct ResumenPlano: Equatable, Hashable {
      */
     public var cajaUtil: CajaPlano
     /**
-     * `$INSUNITS`: 4 mm, 5 cm, 6 m… (0 sin decir).
+     * Como `$INSUNITS`: 4 mm, 5 cm, 6 m… (0 sin decir), ya corregidas si
+     * lo que dice el plano no puede ser ([`unidades_creibles`]).
      */
     public var unidades: UInt32
     public var grupos: UInt32
@@ -64111,7 +64157,8 @@ public struct ResumenPlano: Equatable, Hashable {
          * La caja para encuadrar: sin los pocos puntos sueltos muy lejos.
          */cajaUtil: CajaPlano, 
         /**
-         * `$INSUNITS`: 4 mm, 5 cm, 6 m… (0 sin decir).
+         * Como `$INSUNITS`: 4 mm, 5 cm, 6 m… (0 sin decir), ya corregidas si
+         * lo que dice el plano no puede ser ([`unidades_creibles`]).
          */unidades: UInt32, grupos: UInt32, bytes: UInt64, sinDibujar: [NoDibujado]) {
         self.caja = caja
         self.cajaUtil = cajaUtil
@@ -83688,6 +83735,31 @@ fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [Bool]
+
+    public static func write(_ value: [Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bool] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bool]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterBool.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -99835,6 +99907,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_filtro() != 37970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_filtro_con_grupos() != 30464) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_forma_grafico() != 15921) {

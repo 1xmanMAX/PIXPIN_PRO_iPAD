@@ -380,8 +380,8 @@ final class ModeloMesa: ObservableObject {
     func ponerCalculo(_ prop: String, _ funcion: String) { cambiar { mesa.ponerCalculo(id: $0, prop: prop, funcion: funcion) } }
     func deshacer() { cambiar { mesa.deshacer(id: $0) } }
     func rehacer() { cambiar { mesa.rehacer(id: $0) } }
-    func ponerFiltro(todas: Bool, _ condiciones: [CondicionMac]) {
-        cambiar { mesa.ponerFiltro(id: $0, todas: todas, condiciones: condiciones) }
+    func ponerFiltro(todas: Bool, grupos: [Bool], _ condiciones: [CondicionMac]) {
+        cambiar { mesa.ponerFiltroConGrupos(id: $0, todas: todas, grupos: grupos, condiciones: condiciones) }
     }
 }
 
@@ -731,7 +731,7 @@ private struct VistaColeccionIPad: View {
             AvisoDeMesa(m: m).padding(.bottom, 72)
         }
         .sheet(isPresented: $filtrando) {
-            FiltroDeMesa(t: t) { m.ponerFiltro(todas: $0, $1) }.presentationDetents([.medium, .large])
+            FiltroDeMesa(t: t) { m.ponerFiltro(todas: $0, grupos: $1, $2) }.presentationDetents([.medium, .large])
         }
         .sheet(item: $propiedad) { e in HojaDePropiedad(p: e.p, m: m) }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
@@ -1050,16 +1050,20 @@ private struct VistaColeccionIPad: View {
 /// El de una vista o el de una vista enlazada de un documento.
 struct FiltroDeMesa: View {
     let t: TablaMac
-    let poner: (_ todas: Bool, _ condiciones: [CondicionMac]) -> Void
+    typealias Poner = (_ todas: Bool, _ grupos: [Bool], _ condiciones: [CondicionMac]) -> Void
+    let poner: Poner
     @State private var todas: Bool
+    /// «Todas» de cada grupo (un nivel; Windows e2cdd250, Mac 6040c57b).
+    @State private var grupos: [Bool]
     @State private var condiciones: [CondicionMac]
     @Environment(\.dismiss) private var cerrar
 
-    init(t: TablaMac, poner: @escaping (_ todas: Bool, _ condiciones: [CondicionMac]) -> Void) {
+    init(t: TablaMac, poner: @escaping Poner) {
         self.t = t
         self.poner = poner
         _todas = State(initialValue: t.filtro.todas)
         _condiciones = State(initialValue: t.filtro.condiciones)
+        _grupos = State(initialValue: t.filtro.grupos)
     }
 
     var body: some View {
@@ -1068,20 +1072,20 @@ struct FiltroDeMesa: View {
                 if !t.filtro.editable {
                     Text(Lengua.t("col-filtro-avanzado")).foregroundStyle(.secondary)
                 } else {
-                    Picker("", selection: $todas) {
-                        Text(Lengua.t("col-todas")).tag(true)
-                        Text(Lengua.t("col-alguna")).tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    ForEach(condiciones.indices, id: \.self) { i in
+                    todasOAlguna($todas)
+                    ForEach(las(de: 0), id: \.self) { i in
                         Section { condicion(i) }
                     }
+                    ForEach(grupos.indices, id: \.self) { k in grupo(k) }
                     Section {
                         Button { anadir() } label: { Label(Lengua.t("col-condicion"), systemImage: "plus") }
+                        Button {
+                            grupos.append(true)
+                            anadir(a: UInt32(grupos.count))
+                        } label: { Label(Lengua.t("col-grupo"), systemImage: "plus.rectangle.on.rectangle") }
                         if !t.filtro.condiciones.isEmpty {
                             Button(Lengua.t("col-quitar-filtros"), role: .destructive) {
-                                poner(true, [])
+                                poner(true, [], [])
                                 cerrar()
                             }
                         }
@@ -1097,7 +1101,7 @@ struct FiltroDeMesa: View {
                 if t.filtro.editable {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(Lengua.t("col-aplicar")) {
-                            poner(todas, condiciones)
+                            poner(todas, grupos, condiciones)
                             cerrar()
                         }
                     }
@@ -1106,14 +1110,46 @@ struct FiltroDeMesa: View {
         }
     }
 
-    private func anadir() {
+    private func todasOAlguna(_ v: Binding<Bool>) -> some View {
+        Picker("", selection: v) {
+            Text(Lengua.t("col-todas")).tag(true)
+            Text(Lengua.t("col-alguna")).tag(false)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+
+    /// Las condiciones del grupo `g` (0: las sueltas).
+    private func las(de g: UInt32) -> [Int] { condiciones.indices.filter { condiciones[$0].grupo == g } }
+
+    /// Un grupo: su «todas/alguna», sus condiciones y quitarlo entero.
+    private func grupo(_ k: Int) -> some View {
+        Section(Lengua.t("col-grupo")) {
+            todasOAlguna(Binding(get: { grupos.indices.contains(k) ? grupos[k] : true },
+                                 set: { if grupos.indices.contains(k) { grupos[k] = $0 } }))
+            ForEach(las(de: UInt32(k + 1)), id: \.self) { i in condicion(i) }
+            Button { anadir(a: UInt32(k + 1)) } label: { Label(Lengua.t("col-condicion"), systemImage: "plus") }
+            Button("\(Lengua.t("col-quitar")): \(Lengua.t("col-grupo"))", role: .destructive) { quitarGrupo(k) }
+        }
+    }
+
+    /// Los de detras bajan un puesto.
+    private func quitarGrupo(_ k: Int) {
+        guard grupos.indices.contains(k) else { return }
+        let g = UInt32(k + 1)
+        condiciones.removeAll { $0.grupo == g }
+        for i in condiciones.indices where condiciones[i].grupo > g { condiciones[i].grupo -= 1 }
+        grupos.remove(at: k)
+    }
+
+    private func anadir(a grupo: UInt32 = 0) {
         guard let p = t.propiedades.first(where: { !$0.operadores.isEmpty }) else { return }
-        condiciones.append(primera(de: p))
+        condiciones.append(primera(de: p, grupo: grupo))
     }
 
     /// La condicion con la que empieza una propiedad.
-    private func primera(de p: PropiedadMac) -> CondicionMac {
-        CondicionMac(prop: p.id, op: p.operadores.first?.nombre ?? "", valor: p.opciones.first?.id ?? "")
+    private func primera(de p: PropiedadMac, grupo: UInt32) -> CondicionMac {
+        CondicionMac(prop: p.id, op: p.operadores.first?.nombre ?? "", valor: p.opciones.first?.id ?? "", grupo: grupo)
     }
 
     /// Un campo de la condicion `i` (que puede haberse quitado ya).
@@ -1128,7 +1164,7 @@ struct FiltroDeMesa: View {
             let p = t.propiedades.first { $0.id == condiciones[i].prop }
             let clase = p?.operadores.first { $0.nombre == condiciones[i].op }?.clase ?? "otro"
             Picker(Lengua.t("col-ver-propiedades"), selection: Binding(get: { condiciones[i].prop }, set: { nueva in
-                if let q = t.propiedades.first(where: { $0.id == nueva }) { condiciones[i] = primera(de: q) }
+                if let q = t.propiedades.first(where: { $0.id == nueva }) { condiciones[i] = primera(de: q, grupo: condiciones[i].grupo) }
             })) {
                 ForEach(t.propiedades, id: \.id) { q in Text(q.nombre).tag(q.id) }
             }
