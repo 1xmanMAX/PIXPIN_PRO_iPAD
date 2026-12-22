@@ -712,6 +712,24 @@ impl MesaMac {
         r
     }
 
+    /// **Exportar › A una tabla del chat**: las celdas de la vista (o de la
+    /// coleccion entera) como texto, con la cabecera; la coleccion no cambia.
+    pub fn a_tabla(&self, id: String, entera: bool) -> Option<TablaDeColeccionMac> {
+        use pindesk_bases::conectores::exportadores::{Alcance, TextoDeCelda};
+        use pindesk_bases::conectores::filas_de_fuera::ConvertirEnColeccion;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?;
+        let filas = e.filas();
+        let a = match e.vista() {
+            Some(v) if !entera => Alcance::de_vista(base, v, e.resultado().filas()),
+            _ => Alcance::entera(base, filas),
+        };
+        let valores = ConvertirEnColeccion::a_tabla(base, &a, filas, &TextoDeCelda::new(','));
+        let chat = base.dentro_de.as_ref().and_then(|d| d.as_str().strip_prefix("chat:").map(str::to_string));
+        Some(TablaDeColeccionMac { chat, nombre: base.nombre.clone(), filas: valores })
+    }
+
     /// **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
     /// filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
     /// la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
@@ -883,6 +901,16 @@ pub struct PegadoMac {
     pub creadas: u32,
     pub cambiadas: u32,
     pub confirmar: bool,
+}
+
+/// **Lo que va a una tabla del chat** (Windows `FormatoDeExportar::Tabla`):
+/// el chat de la coleccion (si es de un chat), su nombre y las celdas con la
+/// cabecera. Swift lo pasa a `Nucleo::crear_tabla_con_filas`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TablaDeColeccionMac {
+    pub chat: Option<String>,
+    pub nombre: String,
+    pub filas: Vec<Vec<String>>,
 }
 
 /// Un archivo exportado, para el «Guardar como» de Swift.
@@ -1212,6 +1240,10 @@ mod pruebas {
         assert!(p.hecho && p.creadas == 2, "{p:?}");
         assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_pegar + 2);
         assert!(!m.pegar_filas(id.clone(), Some(String::new()), None, ".".into(), false).hecho);
+        // A una tabla del chat: la cabecera y una fila por fila de la vista.
+        let tb = m.a_tabla(id.clone(), false).unwrap();
+        assert_eq!(tb.filas.len(), m.tabla(id.clone(), String::new()).unwrap().filas.len() + 1, "{tb:?}");
+        assert!(!tb.filas[0].is_empty());
         // Exportar: la vista y la coleccion entera, en los cuatro formatos.
         for f in ["csv", "xlsx", "md", "json"] {
             let x = m.exportar(id.clone(), f.into(), false, ",".into()).unwrap();

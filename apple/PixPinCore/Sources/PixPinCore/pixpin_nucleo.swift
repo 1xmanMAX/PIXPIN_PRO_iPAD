@@ -9357,6 +9357,12 @@ public func FfiConverterTypeMarcasDelLienzo_lower(_ value: MarcasDelLienzo) -> U
 public protocol MesaMacProtocol: AnyObject, Sendable {
     
     /**
+     * **Exportar › A una tabla del chat**: las celdas de la vista (o de la
+     * coleccion entera) como texto, con la cabecera; la coleccion no cambia.
+     */
+    func aTabla(id: String, entera: Bool)  -> TablaDeColeccionMac?
+    
+    /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
      */
     func agrupar(id: String, prop: String?)  -> Bool
@@ -9582,6 +9588,21 @@ public static func nueva() -> MesaMac  {
 }
     
 
+    
+    /**
+     * **Exportar › A una tabla del chat**: las celdas de la vista (o de la
+     * coleccion entera) como texto, con la cabecera; la coleccion no cambia.
+     */
+open func aTabla(id: String, entera: Bool) -> TablaDeColeccionMac?  {
+    return try!  FfiConverterOptionTypeTablaDeColeccionMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_a_tabla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(entera),uniffiCallStatus
+    )
+})
+}
     
     /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
@@ -13019,6 +13040,14 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * [`Nucleo::abrir_hoja_de_calculo`].
      */
     func crearTabla(chat: String, nombre: String) throws  -> MensajeChat
+    
+    /**
+     * **Una tabla del chat con estas filas** (Windows `pedidos::nueva_tabla`,
+     * la de «Exportar › A una tabla del chat» de la Mesa): la primera fila es
+     * la cabecera en negrita si `cabecera`, los numeros entran como numeros y
+     * cada columna toma el ancho de su texto. Sin `chat`, va a «Guardados».
+     */
+    func crearTablaConFilas(chat: String?, nombre: String, filas: [[String]], cabecera: Bool) throws  -> MensajeChat
     
     /**
      * Si el mensaje es una hoja de calculo que se abre con
@@ -18309,6 +18338,25 @@ open func crearTabla(chat: String, nombre: String)throws  -> MensajeChat  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chat),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Una tabla del chat con estas filas** (Windows `pedidos::nueva_tabla`,
+     * la de «Exportar › A una tabla del chat» de la Mesa): la primera fila es
+     * la cabecera en negrita si `cabecera`, los numeros entran como numeros y
+     * cada columna toma el ancho de su texto. Sin `chat`, va a «Guardados».
+     */
+open func crearTablaConFilas(chat: String?, nombre: String, filas: [[String]], cabecera: Bool)throws  -> MensajeChat  {
+    return try  FfiConverterTypeMensajeChat_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_crear_tabla_con_filas(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(chat),
+        FfiConverterString.lower(nombre),
+        FfiConverterSequenceSequenceString.lower(filas),
+        FfiConverterBool.lower(cabecera),uniffiCallStatus
     )
 })
 }
@@ -60951,6 +60999,69 @@ public func FfiConverterTypeSoloTextoDelPdf_lower(_ value: SoloTextoDelPdf) -> R
 
 
 /**
+ * **Lo que va a una tabla del chat** (Windows `FormatoDeExportar::Tabla`):
+ * el chat de la coleccion (si es de un chat), su nombre y las celdas con la
+ * cabecera. Swift lo pasa a `Nucleo::crear_tabla_con_filas`.
+ */
+public struct TablaDeColeccionMac: Equatable, Hashable {
+    public var chat: String?
+    public var nombre: String
+    public var filas: [[String]]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(chat: String?, nombre: String, filas: [[String]]) {
+        self.chat = chat
+        self.nombre = nombre
+        self.filas = filas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TablaDeColeccionMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTablaDeColeccionMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TablaDeColeccionMac {
+        return
+            try TablaDeColeccionMac(
+                chat: FfiConverterOptionString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                filas: FfiConverterSequenceSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TablaDeColeccionMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterSequenceSequenceString.write(value.filas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTablaDeColeccionMac_lift(_ buf: RustBuffer) throws -> TablaDeColeccionMac {
+    return try FfiConverterTypeTablaDeColeccionMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTablaDeColeccionMac_lower(_ value: TablaDeColeccionMac) -> RustBuffer {
+    return FfiConverterTypeTablaDeColeccionMac.lower(value)
+}
+
+
+/**
  * Una tabla leida de lo elegido, para el cajetin.
  */
 public struct TablaDelLienzo: Equatable, Hashable {
@@ -77190,6 +77301,30 @@ fileprivate struct FfiConverterOptionTypeSitioNube: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeTablaDeColeccionMac: FfiConverterRustBuffer {
+    typealias SwiftType = TablaDeColeccionMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTablaDeColeccionMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTablaDeColeccionMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeTablaDelLienzo: FfiConverterRustBuffer {
     typealias SwiftType = TablaDelLienzo?
 
@@ -91851,6 +91986,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_tabla() != 57188) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_tabla_con_filas() != 49402) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_es_hoja_de_calculo() != 30308) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -93199,6 +93337,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_avancedememoria_avance() != 12509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_a_tabla() != 43547) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_agrupar() != 8901) {

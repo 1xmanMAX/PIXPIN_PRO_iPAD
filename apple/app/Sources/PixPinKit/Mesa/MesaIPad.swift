@@ -22,8 +22,12 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var elegida: String?
     @Published private(set) var tabla: TablaMac?
 
-    init(mesa: MesaMac) {
+    /// Para «A una tabla del chat».
+    private let nucleo: Nucleo?
+
+    init(mesa: MesaMac, nucleo: Nucleo? = nil) {
         self.mesa = mesa
+        self.nucleo = nucleo
         colecciones = Self.ordenadas(mesa.colecciones())
         propias = mesa.plantillasPropias()
     }
@@ -147,6 +151,17 @@ final class ModeloMesa: ObservableObject {
         }
     }
 
+    /// **Exportar › A una tabla del chat** (Mac 9de23062): una tabla nueva
+    /// con las celdas, en el chat de la coleccion o en «Guardados».
+    func aTablaDelChat(entera: Bool) {
+        guard let id = elegida, let nucleo, let tb = mesa.aTabla(id: id, entera: entera) else {
+            return avisar(Lengua.t("col-exp-error"))
+        }
+        let nombre = tb.nombre.isEmpty ? Lengua.t("col-sin-nombre") : tb.nombre
+        let hecha = (try? nucleo.crearTablaConFilas(chat: tb.chat, nombre: nombre, filas: tb.filas, cabecera: true)) != nil
+        avisar(Lengua.t(hecha ? "col-exp-tabla-hecha" : "col-exp-error"))
+    }
+
     /// Lo llegado al sincronizar.
     func releer() {
         propias = mesa.plantillasPropias()
@@ -188,7 +203,7 @@ struct VistaMesaIPad: View {
 
     init(almacen: Almacen) {
         let nucleo = almacen.nucleo
-        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa(locale: Lengua.catalogo.etiqueta())))
+        _m = StateObject(wrappedValue: ModeloMesa(mesa: nucleo.mesa(locale: Lengua.catalogo.etiqueta()), nucleo: nucleo))
     }
 
     /// Desde este ancho, la lista y la coleccion a la vez.
@@ -445,6 +460,7 @@ private struct VistaColeccionIPad: View {
                         Button("Excel — " + Lengua.t("col-exp-xlsx-det")) { m.exportar("xlsx", entera: entera) }
                         Button("Markdown — " + Lengua.t("col-exp-md-det")) { m.exportar("md", entera: entera) }
                         Button(Lengua.t("col-exp-json") + " — " + Lengua.t("col-exp-json-det")) { m.exportar("json", entera: entera) }
+                        Button(Lengua.t("col-exp-tabla") + " — " + Lengua.t("col-exp-tabla-det")) { m.aTablaDelChat(entera: entera) }
                     }
                 }
             } label: { Label(Lengua.t("col-exp-titulo"), systemImage: "square.and.arrow.up") }
