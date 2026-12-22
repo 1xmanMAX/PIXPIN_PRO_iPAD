@@ -679,6 +679,77 @@ impl MesaMac {
         })
     }
 
+    /// **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
+    /// Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
+    /// hay) entra como filas nuevas, en una sola operacion que se deshace de
+    /// un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
+    pub fn pegar_filas(&self, id: String, texto: Option<String>, html: Option<String>, decimal: String, seguro: bool) -> PegadoMac {
+        use pindesk_bases::conectores::exportadores::Alcance;
+        use pindesk_bases::conectores::pegar;
+        let celdas = pegar::celdas(texto.as_deref(), html.as_deref());
+        let n = celdas.iter().map(Vec::len).sum::<usize>();
+        let mut r = PegadoMac { celdas: n as u32, hecho: false, creadas: 0, cambiadas: 0, confirmar: false };
+        if celdas.is_empty() {
+            return r;
+        }
+        if n > pegar::CONFIRMAR && !seguro {
+            r.confirmar = true;
+            return r;
+        }
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return r };
+        let Some(base) = e.base().cloned() else { return r };
+        let columnas: Vec<IdProp> = e
+            .vista()
+            .map(|v| v.visibles.iter().map(|x| x.prop.clone()).collect())
+            .filter(|v: &Vec<IdProp>| !v.is_empty())
+            .unwrap_or_else(|| Alcance::columnas_de(&base));
+        let p = pegar::como_filas_nuevas(&base, &columnas, &celdas, decimal.chars().next().unwrap_or('.'));
+        let Some(op) = p.op else { return r };
+        r.hecho = e.aplicar(op).is_some();
+        r.creadas = p.creadas as u32;
+        r.cambiadas = p.cambiadas as u32;
+        r
+    }
+
+    /// **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
+    /// filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
+    /// la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
+    /// separador decimal del sistema (el CSV usa `;` si es la coma).
+    pub fn exportar(&self, id: String, formato: String, entera: bool, decimal: String) -> Option<ExportadoMac> {
+        use pindesk_bases::conectores::exportadores::{Alcance, ExportadorCsv, ExportadorMarkdown, ExportadorXlsx, exportar_json};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?;
+        let filas = e.filas();
+        let a = match e.vista() {
+            Some(v) if !entera => Alcance::de_vista(base, v, e.resultado().filas()),
+            _ => Alcance::entera(base, filas),
+        };
+        let (extension, bytes) = match formato.as_str() {
+            "csv" => {
+                let sep = ExportadorCsv::separador_para(decimal.chars().next().unwrap_or('.'));
+                let mut v = Vec::new();
+                ExportadorCsv::new(sep).escribir(base, &a, filas, &mut v).ok()?;
+                ("csv", v)
+            }
+            "xlsx" => ("xlsx", ExportadorXlsx::default().escribir(base, &a, filas)),
+            "md" => ("md", ExportadorMarkdown::default().texto(base, &a, filas).into_bytes()),
+            "json" => {
+                let mut v = Vec::new();
+                exportar_json(base, &a, filas, &mut v).ok()?;
+                ("json", v)
+            }
+            _ => return None,
+        };
+        let nombre = base.nombre.trim();
+        Some(ExportadoMac {
+            nombre: if nombre.is_empty() { String::new() } else { format!("{nombre}.{extension}") },
+            extension: extension.into(),
+            bytes,
+        })
+    }
+
     /// **«Ver» › Propiedades**: ensenar u ocultar `prop` en la vista.
     pub fn alternar_visible(&self, id: String, prop: String) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -801,6 +872,26 @@ pub struct GraficoMac {
     pub ejes: Vec<OpcionMac>,
     pub numericas: Vec<OpcionMac>,
     pub funciones: Vec<String>,
+}
+
+/// Lo que hizo **pegar filas**: `celdas` 0 si no habia tabla; con mas de
+/// `confirmar` celdas y sin `seguro`, no pega (Swift pregunta antes).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PegadoMac {
+    pub celdas: u32,
+    pub hecho: bool,
+    pub creadas: u32,
+    pub cambiadas: u32,
+    pub confirmar: bool,
+}
+
+/// Un archivo exportado, para el «Guardar como» de Swift.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ExportadoMac {
+    /// «Nombre.csv» (sin nombre: solo la extension; Swift pone el suyo).
+    pub nombre: String,
+    pub extension: String,
+    pub bytes: Vec<u8>,
 }
 
 /// Una plantilla propia («Mis plantillas»).
@@ -1115,6 +1206,22 @@ mod pruebas {
         assert!(m.tabla(id.clone(), String::new()).unwrap().vistas.iter().any(|v| v.nombre == "Otra"));
         assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
         assert!(!m.elegir_vista(id.clone(), "no-esta".into()));
+        // Pegar filas: lo que copia Excel (tabuladores) entra como filas.
+        let antes_de_pegar = m.tabla(id.clone(), String::new()).unwrap().total;
+        let p = m.pegar_filas(id.clone(), Some("Pegada uno\nPegada dos\n".into()), None, ".".into(), false);
+        assert!(p.hecho && p.creadas == 2, "{p:?}");
+        assert_eq!(m.tabla(id.clone(), String::new()).unwrap().total, antes_de_pegar + 2);
+        assert!(!m.pegar_filas(id.clone(), Some(String::new()), None, ".".into(), false).hecho);
+        // Exportar: la vista y la coleccion entera, en los cuatro formatos.
+        for f in ["csv", "xlsx", "md", "json"] {
+            let x = m.exportar(id.clone(), f.into(), false, ",".into()).unwrap();
+            assert!(!x.bytes.is_empty() && x.nombre.ends_with(&format!(".{f}")), "{f}: {:?}", x.nombre);
+        }
+        let csv = String::from_utf8(m.exportar(id.clone(), "csv".into(), true, ",".into()).unwrap().bytes).unwrap();
+        assert!(csv.lines().count() > 1 && csv.contains(';'), "{csv}");
+        let md = String::from_utf8(m.exportar(id.clone(), "md".into(), false, ".".into()).unwrap().bytes).unwrap();
+        assert!(md.contains('|'), "{md}");
+        assert!(m.exportar(id.clone(), "pdf".into(), false, ".".into()).is_none());
         // Grafico (Windows 12be1010): una vista de grafico da sus categorias.
         assert!(m.grafico(id.clone(), "es".into()).is_none(), "la tabla no es grafico");
         if antes.tipos_nuevos.contains(&"grafico".to_string()) {

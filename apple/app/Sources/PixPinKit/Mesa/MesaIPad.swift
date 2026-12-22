@@ -11,6 +11,7 @@
 import PixPinCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class ModeloMesa: ObservableObject {
@@ -93,12 +94,56 @@ final class ModeloMesa: ObservableObject {
         guard let id = elegida else { return }
         let nombre = mesa.guardarComoPlantilla(id: id, conFilas: conFilas)
         UINotificationFeedbackGenerator().notificationOccurred(nombre == nil ? .error : .success)
-        let texto = nombre.map { Lengua.t("col-plc-guardada", ["d1": $0]) } ?? Lengua.t("col-exp-error")
-        aviso = texto
         propias = mesa.plantillasPropias()
+        avisar(nombre.map { Lengua.t("col-plc-guardada", ["d1": $0]) } ?? Lengua.t("col-exp-error"))
+    }
+
+    /// El aviso de abajo, unos segundos.
+    private func avisar(_ texto: String) {
+        aviso = texto
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             if self?.aviso == texto { self?.aviso = nil }
+        }
+    }
+
+    /// **Pegar filas** (Windows eee90671, Mac 0f1d9257): lo copiado de Excel,
+    /// una web o Markdown entra como filas nuevas, y se deshace de un toque.
+    /// Con muchas celdas pregunta antes.
+    func pegarFilas(seguro: Bool = false) {
+        guard let id = elegida else { return }
+        let pb = UIPasteboard.general
+        let html = pb.data(forPasteboardType: UTType.html.identifier).flatMap { String(data: $0, encoding: .utf8) }
+        let p = mesa.pegarFilas(id: id, texto: pb.string, html: html, decimal: Locale.current.decimalSeparator ?? ".",
+                                seguro: seguro)
+        if p.confirmar {
+            CuadrosIPad.confirmar(Lengua.t("col-pegar-confirmar", ["d1": Int(p.celdas)]),
+                                  si: Lengua.t("col-pegar-seguir")) { [weak self] si in
+                if si { self?.pegarFilas(seguro: true) }
+            }
+        } else if p.hecho {
+            releer()
+            avisar(Lengua.t("col-pegar-hecho", ["d1": Int(p.creadas), "d2": Int(p.cambiadas)]))
+        } else {
+            avisar(Lengua.t("col-pegar-vacio"))
+        }
+    }
+
+    /// **Exportar** la vista o la coleccion entera (Mac 3c7a6af5): el fichero
+    /// va a la hoja de compartir (Archivos, Correo, otra app).
+    func exportar(_ formato: String, entera: Bool) {
+        guard let id = elegida else { return }
+        guard let x = mesa.exportar(id: id, formato: formato, entera: entera, decimal: Locale.current.decimalSeparator ?? ".")
+        else { return avisar(Lengua.t("col-exp-error")) }
+        let nombre = x.nombre.isEmpty ? Lengua.t("col-sin-nombre") + "." + x.extension : x.nombre
+        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("mesa-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            let url = carpeta.appendingPathComponent(nombre.replacingOccurrences(of: "/", with: "-"))
+            try Data(x.bytes).write(to: url)
+            ExportarPlanoIPad.compartir([url], carpeta: carpeta, desde: nil)
+        } catch {
+            avisar(Lengua.t("col-exp-error"))
         }
     }
 
@@ -390,6 +435,19 @@ private struct VistaColeccionIPad: View {
                     : "\(Lengua.t("col-ver-filtro")) (\(t.filtro.condiciones.count))",
                     systemImage: "line.3.horizontal.decrease.circle")
             }
+            Divider()
+            Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
+            Menu {
+                ForEach([false, true], id: \.self) { entera in
+                    let filas = Int(entera ? t.total : UInt32(t.filas.count))
+                    Section(Lengua.t(entera ? "col-exp-entera" : "col-exp-vista", ["d1": Lengua.t("col-n-filas", ["d1": filas])])) {
+                        Button("CSV — " + Lengua.t("col-exp-csv-det")) { m.exportar("csv", entera: entera) }
+                        Button("Excel — " + Lengua.t("col-exp-xlsx-det")) { m.exportar("xlsx", entera: entera) }
+                        Button("Markdown — " + Lengua.t("col-exp-md-det")) { m.exportar("md", entera: entera) }
+                        Button(Lengua.t("col-exp-json") + " — " + Lengua.t("col-exp-json-det")) { m.exportar("json", entera: entera) }
+                    }
+                }
+            } label: { Label(Lengua.t("col-exp-titulo"), systemImage: "square.and.arrow.up") }
             Divider()
             Button { m.rehacer() } label: { Label(rehacer, systemImage: "arrow.uturn.forward") }
                 .disabled(!t.puedeRehacer)

@@ -9413,6 +9413,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func elegirVista(id: String, vista: String)  -> Bool
     
     /**
+     * **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
+     * filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
+     * la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
+     * separador decimal del sistema (el CSV usa `;` si es la coma).
+     */
+    func exportar(id: String, formato: String, entera: Bool, decimal: String)  -> ExportadoMac?
+    
+    /**
      * **El grafico de la vista puesta** si es de tipo Grafico (Windows
      * `PintorDeGrafico`): las categorias con su valor, con las filas que
      * deja el filtro y la busqueda. `locale` da el formato de los numeros.
@@ -9440,6 +9448,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
      */
     func ordenar(id: String, prop: String?, asc: Bool)  -> Bool
+    
+    /**
+     * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
+     * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
+     * hay) entra como filas nuevas, en una sola operacion que se deshace de
+     * un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
+     */
+    func pegarFilas(id: String, texto: String?, html: String?, decimal: String, seguro: Bool)  -> PegadoMac
     
     /**
      * **«Mis plantillas»** (Windows 5d86cbbe): las propias, por cuando se
@@ -9714,6 +9730,25 @@ open func elegirVista(id: String, vista: String) -> Bool  {
 }
     
     /**
+     * **Exportar** (Windows `conectores.rs`, PT9): la vista puesta (sus
+     * filas filtradas y ordenadas y sus columnas visibles) o, con `entera`,
+     * la coleccion entera, a `csv`, `xlsx`, `md` o `json`. `decimal` es el
+     * separador decimal del sistema (el CSV usa `;` si es la coma).
+     */
+open func exportar(id: String, formato: String, entera: Bool, decimal: String) -> ExportadoMac?  {
+    return try!  FfiConverterOptionTypeExportadoMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_exportar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(formato),
+        FfiConverterBool.lower(entera),
+        FfiConverterString.lower(decimal),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **El grafico de la vista puesta** si es de tipo Grafico (Windows
      * `PintorDeGrafico`): las categorias con su valor, con las filas que
      * deja el filtro y la busqueda. `locale` da el formato de los numeros.
@@ -9782,6 +9817,26 @@ open func ordenar(id: String, prop: String?, asc: Bool) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterOptionString.lower(prop),
         FfiConverterBool.lower(asc),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
+     * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
+     * hay) entra como filas nuevas, en una sola operacion que se deshace de
+     * un toque. Por encima de `pegar::CONFIRMAR` celdas pide `seguro`.
+     */
+open func pegarFilas(id: String, texto: String?, html: String?, decimal: String, seguro: Bool) -> PegadoMac  {
+    return try!  FfiConverterTypePegadoMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_pegar_filas(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(texto),
+        FfiConverterOptionString.lower(html),
+        FfiConverterString.lower(decimal),
+        FfiConverterBool.lower(seguro),uniffiCallStatus
     )
 })
 }
@@ -40548,6 +40603,73 @@ public func FfiConverterTypeEtiquetaContada_lower(_ value: EtiquetaContada) -> R
 
 
 /**
+ * Un archivo exportado, para el «Guardar como» de Swift.
+ */
+public struct ExportadoMac: Equatable, Hashable {
+    /**
+     * «Nombre.csv» (sin nombre: solo la extension; Swift pone el suyo).
+     */
+    public var nombre: String
+    public var `extension`: String
+    public var bytes: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «Nombre.csv» (sin nombre: solo la extension; Swift pone el suyo).
+         */nombre: String, `extension`: String, bytes: Data) {
+        self.nombre = nombre
+        self.`extension` = `extension`
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportadoMac {
+        return
+            try ExportadoMac(
+                nombre: FfiConverterString.read(from: &buf), 
+                extension: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportadoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.`extension`, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportadoMac_lift(_ buf: RustBuffer) throws -> ExportadoMac {
+    return try FfiConverterTypeExportadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportadoMac_lower(_ value: ExportadoMac) -> RustBuffer {
+    return FfiConverterTypeExportadoMac.lower(value)
+}
+
+
+/**
  * **Lo que un croquis del movil le dice al visor** (`croquis3d::extras_de`
  * de Windows): su fondo si eligio uno, si abre en claro, que encuadrar (lo
  * dibujado, sin el suelo ni las hojas sin fin) y desde donde mira de
@@ -54807,6 +54929,76 @@ public func FfiConverterTypePdfDeLaWeb_lift(_ buf: RustBuffer) throws -> PdfDeLa
 #endif
 public func FfiConverterTypePdfDeLaWeb_lower(_ value: PdfDeLaWeb) -> RustBuffer {
     return FfiConverterTypePdfDeLaWeb.lower(value)
+}
+
+
+/**
+ * Lo que hizo **pegar filas**: `celdas` 0 si no habia tabla; con mas de
+ * `confirmar` celdas y sin `seguro`, no pega (Swift pregunta antes).
+ */
+public struct PegadoMac: Equatable, Hashable {
+    public var celdas: UInt32
+    public var hecho: Bool
+    public var creadas: UInt32
+    public var cambiadas: UInt32
+    public var confirmar: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(celdas: UInt32, hecho: Bool, creadas: UInt32, cambiadas: UInt32, confirmar: Bool) {
+        self.celdas = celdas
+        self.hecho = hecho
+        self.creadas = creadas
+        self.cambiadas = cambiadas
+        self.confirmar = confirmar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PegadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePegadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PegadoMac {
+        return
+            try PegadoMac(
+                celdas: FfiConverterUInt32.read(from: &buf), 
+                hecho: FfiConverterBool.read(from: &buf), 
+                creadas: FfiConverterUInt32.read(from: &buf), 
+                cambiadas: FfiConverterUInt32.read(from: &buf), 
+                confirmar: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PegadoMac, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.celdas, into: &buf)
+        FfiConverterBool.write(value.hecho, into: &buf)
+        FfiConverterUInt32.write(value.creadas, into: &buf)
+        FfiConverterUInt32.write(value.cambiadas, into: &buf)
+        FfiConverterBool.write(value.confirmar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePegadoMac_lift(_ buf: RustBuffer) throws -> PegadoMac {
+    return try FfiConverterTypePegadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePegadoMac_lower(_ value: PegadoMac) -> RustBuffer {
+    return FfiConverterTypePegadoMac.lower(value)
 }
 
 
@@ -75726,6 +75918,30 @@ fileprivate struct FfiConverterOptionTypeEstiloCeldaHoja: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeExportadoMac: FfiConverterRustBuffer {
+    typealias SwiftType = ExportadoMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeExportadoMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeExportadoMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeExtrasCroquis: FfiConverterRustBuffer {
     typealias SwiftType = ExtrasCroquis?
 
@@ -93015,6 +93231,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_elegir_vista() != 9049) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_exportar() != 49191) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_grafico() != 12175) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -93028,6 +93247,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_pegar_filas() != 9741) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_plantillas_propias() != 23507) {
