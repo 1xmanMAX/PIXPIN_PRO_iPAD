@@ -1197,6 +1197,44 @@ impl MesaMac {
         })
     }
 
+    /// Las fechas de la tarea `fila` (sin fecha: hoy y hito).
+    pub fn fechas_de_tarea(&self, id: String, fila: String) -> Option<FechasDeTareaMac> {
+        use pindesk_bases::interfaz::cronograma as cr;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let v = e.vista()?.clone();
+        let f = e.filas().fila(&IdFila::new(fila))?;
+        let fechas = cr::fechas_de(f, &v.opciones);
+        let inicio = fechas.as_ref().map_or_else(hoy, |(a, _)| a.fecha);
+        let fin = fechas.and_then(|(_, b)| b).map(|b| b.fecha).filter(|b| *b != inicio);
+        Some(FechasDeTareaMac { inicio: inicio.ordinal(), fin: fin.map(|x| x.ordinal()) })
+    }
+
+    /// **«Aplicar»** los detalles de la tarea: un solo paso de deshacer
+    /// (`valores_con_fechas` → `poner_valores`; el fin nunca antes del inicio).
+    pub fn poner_fechas_de_tarea(&self, id: String, fila: String, inicio: i64, fin: Option<i64>) -> bool {
+        use pindesk_bases::interfaz::cronograma as cr;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(v) = e.vista().cloned() else { return false };
+        let fila = IdFila::new(fila);
+        let Some(f) = e.filas().fila(&fila) else { return false };
+        let cambios: Vec<_> = cr::valores_con_fechas(f, &v.opciones, Dia::de_ordinal(inicio), fin.map(Dia::de_ordinal))
+            .into_iter()
+            .map(|(p, x)| (fila.clone(), p, x))
+            .collect();
+        if cambios.is_empty() {
+            return true;
+        }
+        // Un rango en una fecha que no lo admite (sin «Fin» aparte) falla:
+        // `RangoNoPermitido`, como en Windows.
+        let hecho = e.poner_valores(&cambios);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
     /// El Cronograma: la escala («dia», «semana», «mes», «trimestre»), el
     /// «Fin» y el «Depende de» (Windows a441f701). `quitar_*` los deja sin.
     pub fn poner_cronograma(
@@ -1682,6 +1720,14 @@ pub struct RenglonMac {
     pub incumplida: bool,
     /// La familia de color (de la propiedad de color del cronograma).
     pub color: Option<String>,
+}
+
+/// **Los detalles de una tarea del cronograma** (Windows 038643c0,
+/// `mesa/tarea.rs`): el inicio y el fin (nada: hito) en ordinales de dia.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FechasDeTareaMac {
+    pub inicio: i64,
+    pub fin: Option<i64>,
 }
 
 /// **El Cronograma** (Windows 213187e4, a441f701; `mesa/cronograma.rs`).
@@ -2254,6 +2300,22 @@ mod pruebas {
             let c = m.cronograma(id.clone(), "es-ES".into(), 0).unwrap();
             assert!(c.hasta >= c.desde && !c.marcas.is_empty(), "{c:?}");
             assert!(c.renglones.iter().any(|r| !r.carril), "{c:?}");
+            // Detalles de la tarea (Windows 038643c0): inicio y fin, un paso.
+            let t = c.renglones.iter().find(|r| !r.carril).unwrap().fila.clone();
+            let con_fin = c.fechas.first().map(|f| f.id.clone());
+            if let Some(f) = &con_fin {
+                assert!(m.poner_cronograma(id.clone(), None, Some(f.clone()), false, None, false));
+            }
+            let f0 = m.fechas_de_tarea(id.clone(), t.clone()).unwrap();
+            let fin = con_fin.as_ref().map(|_| f0.inicio + 5);
+            assert!(m.poner_fechas_de_tarea(id.clone(), t.clone(), f0.inicio + 2, fin));
+            let f1 = m.fechas_de_tarea(id.clone(), t.clone()).unwrap();
+            assert_eq!((f1.inicio, f1.fin), (f0.inicio + 2, fin));
+            assert!(m.deshacer(id.clone()));
+            assert_eq!(m.fechas_de_tarea(id.clone(), t.clone()).unwrap(), f0);
+            assert!(m.poner_fechas_de_tarea(id.clone(), t.clone(), f0.inicio, None));
+            assert_eq!(m.fechas_de_tarea(id.clone(), t.clone()).unwrap().fin, None, "hito");
+            assert!(m.poner_cronograma(id.clone(), None, None, true, None, false));
             assert!(m.poner_cronograma(id.clone(), Some("semana".into()), None, false, None, false));
             assert_eq!(m.cronograma(id.clone(), "es-ES".into(), 0).unwrap().escala, "semana");
             assert!(m.poner_cronograma(id.clone(), Some("dia".into()), None, false, None, false));
