@@ -429,10 +429,11 @@ private struct VistaColeccionIPad: View {
             if tipo == "grafico", let id = m.elegida {
                 // La vista Grafico (Windows 12be1010, Mac 8932462c).
                 VistaGraficoIPad(id: id, t: t, m: m)
+            } else if tipo == "calendario" {
+                // La Semana; el Mes, cuando lo tenga el Mac.
+                VistaSemanaIPad(t: t, m: m, corregir: corregir)
             } else if tipo == "lista", let l = m.lista {
-                VistaListaIPad(lista: l, t: t, m: m) { fila in
-                    if let f = t.filas.first(where: { $0.id == fila }) { corregir(f) }
-                }
+                VistaListaIPad(lista: l, t: t, m: m, corregir: corregir)
                 // Agrupada, cada grupo lleva su «+».
                 if !t.soloLectura, !l.agrupada { cajaNueva }
                 calculos
@@ -658,6 +659,10 @@ private struct VistaColeccionIPad: View {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
             }
         }
+    }
+
+    private func corregir(_ fila: String) {
+        if let f = t.filas.first(where: { $0.id == fila }) { corregir(f) }
     }
 
     private func corregir(_ f: FilaMac) {

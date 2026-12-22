@@ -791,6 +791,106 @@ impl MesaMac {
         })
     }
 
+    /// **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
+    /// vista de calendario puesta. `desfase_min`: la hora del Mac menos la
+    /// UTC; `locale` da el primer dia de la semana (lunes o domingo).
+    pub fn semana(&self, id: String, ordinal: Option<i64>, locale: String, desfase_min: i32) -> Option<SemanaMac> {
+        use pindesk_bases::formulas::zonas::Zona;
+        use pindesk_bases::interfaz::calendario as cal;
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let vista = e.vista()?.clone();
+        let OpcionesVista::Calendario { fecha, modo } = &vista.opciones else { return None };
+        let signo = if desfase_min < 0 { '-' } else { '+' };
+        let m = desfase_min.unsigned_abs();
+        let zona = Zona::de(&format!("{signo}{:02}:{:02}", m / 60, m % 60)).unwrap_or_else(Zona::utc);
+        let hoy = cal::hoy(crate::ahora_ms().div_euclid(1000), &zona);
+        let ancla = ordinal.map(Dia::de_ordinal).unwrap_or(hoy);
+        let primero = cal::primer_dia_de_semana(&locale);
+        let semana = cal::semana(&ancla, primero);
+        let valida = base.propiedad(fecha).filter(|p| cal::es_de_fecha(Some(p)) && p.borrada.is_none()).is_some();
+        let filas = cal::filas(&e.resultado().filas(), e.filas(), &base, fecha, &zona);
+        let titulo_de = |f: &IdFila| {
+            let t = base.titulo().map(|p| p.id.clone());
+            match t.as_ref().and_then(|t| e.filas().fila(f)?.valores.get(t).cloned()) {
+                Some(Valor::Texto(t)) => t.trim().to_string(),
+                _ => String::new(),
+            }
+        };
+        let (arriba, con_hora): (Vec<cal::Tramo>, Vec<cal::Tramo>) =
+            filas.tramos.iter().cloned().partition(|t| t.todo_el_dia() || t.desde.dias_hasta(&t.hasta) > 1);
+        let barras = cal::barras_de_semana(&semana, &arriba, true);
+        let mut bloques = Vec::new();
+        for (i, dia) in semana.iter().enumerate() {
+            for b in cal::bloques_del_dia(dia, &con_hora, 30) {
+                bloques.push(BloqueSemanaMac {
+                    fila: b.tramo.fila.0.clone(),
+                    titulo: titulo_de(&b.tramo.fila),
+                    dia: i as u32,
+                    minuto_desde: b.minuto_desde,
+                    minuto_hasta: b.minuto_hasta,
+                    columna: b.columna as u32,
+                    columnas: b.columnas as u32,
+                });
+            }
+        }
+        Some(SemanaMac {
+            fecha: valida.then(|| fecha.0.clone()),
+            fechas: base
+                .vivas()
+                .into_iter()
+                .filter(|p| cal::es_de_fecha(Some(p)))
+                .map(|p| OpcionMac { id: p.id.0.clone(), nombre: p.nombre.clone() })
+                .collect(),
+            modo: modo.nombre().into(),
+            dias: semana
+                .iter()
+                .map(|x| DiaMac {
+                    ordinal: x.ordinal(),
+                    numero: x.dia,
+                    mes: x.mes,
+                    anio: x.anio,
+                    dia_semana: x.dia_de_la_semana(),
+                    hoy: *x == hoy,
+                })
+                .collect(),
+            ocultas: barras.iter().filter(|b| b.carril >= 3).count() as u32,
+            barras: barras
+                .iter()
+                .filter(|b| b.carril < 3)
+                .map(|b| BarraSemanaMac {
+                    fila: b.tramo.fila.0.clone(),
+                    titulo: titulo_de(&b.tramo.fila),
+                    col0: b.col0 as u32,
+                    col1: b.col1 as u32,
+                    carril: b.carril as u32,
+                    sigue_antes: b.sigue_antes,
+                    sigue_despues: b.sigue_despues,
+                })
+                .collect(),
+            primer_minuto: bloques.iter().map(|b| b.minuto_desde).min().unwrap_or(8 * 60),
+            bloques,
+            sin_fecha: filas.sin_fecha.len() as u32,
+        })
+    }
+
+    /// El calendario: la propiedad de fecha y el modo («mes» o «semana»).
+    pub fn poner_calendario(&self, id: String, fecha: Option<String>, modo: Option<String>) -> bool {
+        use pindesk_bases::modelo::{ModoCal, OpcionesVista};
+        self.con_vista(&id, |v| {
+            if let OpcionesVista::Calendario { fecha: f, modo: m } = &mut v.opciones {
+                if let Some(x) = fecha {
+                    *f = IdProp::new(x);
+                }
+                if let Some(x) = modo.as_deref().and_then(ModoCal::de_nombre) {
+                    *m = x;
+                }
+            }
+        })
+    }
+
     /// **Plegar o desplegar** un grupo (`nivel` 0) o subgrupo (1) de la vista.
     pub fn plegar_grupo(&self, id: String, nivel: u8, clave: String) -> bool {
         self.con_vista(&id, |v| {
@@ -1125,6 +1225,64 @@ pub struct TablaDeColeccionMac {
     pub chat: Option<String>,
     pub nombre: String,
     pub filas: Vec<Vec<String>>,
+}
+
+/// Un dia de la Semana.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DiaMac {
+    /// Dias desde el 1-ene-1970 (para volver a pedir la semana).
+    pub ordinal: i64,
+    pub numero: u32,
+    pub mes: u32,
+    pub anio: i32,
+    /// 1 lunes ... 7 domingo.
+    pub dia_semana: u32,
+    pub hoy: bool,
+}
+
+/// Una barra de arriba de la Semana (todo el dia o varios dias).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BarraSemanaMac {
+    pub fila: String,
+    pub titulo: String,
+    pub col0: u32,
+    pub col1: u32,
+    pub carril: u32,
+    pub sigue_antes: bool,
+    pub sigue_despues: bool,
+}
+
+/// Un bloque con hora en un dia de la Semana (minutos de pared).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BloqueSemanaMac {
+    pub fila: String,
+    pub titulo: String,
+    /// La columna del dia (0..7).
+    pub dia: u32,
+    pub minuto_desde: u32,
+    pub minuto_hasta: u32,
+    /// Los que se solapan, en columnas.
+    pub columna: u32,
+    pub columnas: u32,
+}
+
+/// **La vista Semana del calendario** (Windows 8966a6d5, `mesa/semana.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SemanaMac {
+    /// La propiedad de fecha (nada: la vista no tiene ninguna valida).
+    pub fecha: Option<String>,
+    pub fechas: Vec<OpcionMac>,
+    /// «mes» o «semana» (la vista Mes sigue en la checklist).
+    pub modo: String,
+    pub dias: Vec<DiaMac>,
+    pub barras: Vec<BarraSemanaMac>,
+    /// Las barras que no caben en los tres carriles («+n»).
+    pub ocultas: u32,
+    pub bloques: Vec<BloqueSemanaMac>,
+    /// Donde se abre (Windows 75f9738c): el primer minuto con algo esa
+    /// semana, o las 8:00.
+    pub primer_minuto: u32,
+    pub sin_fecha: u32,
 }
 
 /// Una fila de la vista **Lista**: el codigo (`partir_codigo`), el titulo y
@@ -1538,6 +1696,27 @@ mod pruebas {
         let md = String::from_utf8(m.exportar(id.clone(), "md".into(), false, ".".into()).unwrap().bytes).unwrap();
         assert!(md.contains('|'), "{md}");
         assert!(m.exportar(id.clone(), "pdf".into(), false, ".".into()).is_none());
+        // Semana (Windows 8966a6d5): la vista de calendario en modo semana.
+        if antes.tipos_nuevos.contains(&"calendario".to_string()) {
+            assert!(m.vista_nueva(id.clone(), "Cal".into(), "calendario".into()));
+            let s0 = m.semana(id.clone(), None, "es-ES".into(), 60).unwrap();
+            assert_eq!(s0.dias.len(), 7);
+            assert_eq!(s0.dias[0].dia_semana, 1, "en es-ES empieza en lunes");
+            assert_eq!(s0.dias.iter().filter(|x| x.hoy).count(), 1);
+            if let Some(f) = s0.fechas.first() {
+                assert!(m.poner_calendario(id.clone(), Some(f.id.clone()), Some("semana".into())));
+                let s = m.semana(id.clone(), None, "en-US".into(), 0).unwrap();
+                assert_eq!(s.modo, "semana");
+                assert_eq!(s.fecha.as_deref(), Some(f.id.as_str()));
+                assert_eq!(s.dias[0].dia_semana, 7, "en en-US empieza en domingo");
+                let otra = m.semana(id.clone(), Some(s.dias[0].ordinal + 7), "en-US".into(), 0).unwrap();
+                assert_eq!(otra.dias[0].ordinal, s.dias[0].ordinal + 7);
+                assert!(s.primer_minuto <= 8 * 60);
+            }
+            assert!(m.elegir_vista(id.clone(), antes.vista_puesta.clone().unwrap()));
+        } else {
+            panic!("sin «calendario»: {:?}", antes.tipos_nuevos);
+        }
         // Lista (Windows efa14bd2): agrupada, con «+ Nueva» en un grupo.
         assert!(m.vista_nueva(id.clone(), "Lista".into(), "lista".into()));
         let sel = m.tabla(id.clone(), String::new()).unwrap().propiedades.into_iter().find(|p| p.agrupable && !p.opciones.is_empty()).unwrap();

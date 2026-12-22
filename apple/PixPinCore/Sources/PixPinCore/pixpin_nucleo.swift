@@ -9503,6 +9503,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerCalculo(id: String, prop: String, funcion: String)  -> Bool
     
     /**
+     * El calendario: la propiedad de fecha y el modo («mes» o «semana»).
+     */
+    func ponerCalendario(id: String, fecha: String?, modo: String?)  -> Bool
+    
+    /**
      * **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
      * menu del grafico de Windows: la vista queda agrupada por el eje para
      * que el motor de los grupos y sus calculos (`vista_con_motor`).
@@ -9535,6 +9540,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Renombra la vista `vista`.
      */
     func renombrarVista(id: String, vista: String, nombre: String)  -> Bool
+    
+    /**
+     * **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
+     * vista de calendario puesta. `desfase_min`: la hora del Mac menos la
+     * UTC; `locale` da el primer dia de la semana (lunes o domingo).
+     */
+    func semana(id: String, ordinal: Int64?, locale: String, desfaseMin: Int32)  -> SemanaMac?
     
     /**
      * **La coleccion `id`** con las filas que dicen `busqueda`, en el orden
@@ -9987,6 +9999,21 @@ open func ponerCalculo(id: String, prop: String, funcion: String) -> Bool  {
 }
     
     /**
+     * El calendario: la propiedad de fecha y el modo («mes» o «semana»).
+     */
+open func ponerCalendario(id: String, fecha: String?, modo: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_calendario(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(fecha),
+        FfiConverterOptionString.lower(modo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **El eje y lo que se calcula** (`eje`, `funcion` sobre `de`), como el
      * menu del grafico de Windows: la vista queda agrupada por el eje para
      * que el motor de los grupos y sus calculos (`vista_con_motor`).
@@ -10074,6 +10101,24 @@ open func renombrarVista(id: String, vista: String, nombre: String) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterString.lower(vista),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La Semana** que contiene el dia `ordinal` (nada: la de hoy) de la
+     * vista de calendario puesta. `desfase_min`: la hora del Mac menos la
+     * UTC; `locale` da el primer dia de la semana (lunes o domingo).
+     */
+open func semana(id: String, ordinal: Int64?, locale: String, desfaseMin: Int32) -> SemanaMac?  {
+    return try!  FfiConverterOptionTypeSemanaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_semana(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionInt64.lower(ordinal),
+        FfiConverterString.lower(locale),
+        FfiConverterInt32.lower(desfaseMin),uniffiCallStatus
     )
 })
 }
@@ -31066,6 +31111,83 @@ public func FfiConverterTypeBarraMac_lower(_ value: BarraMac) -> RustBuffer {
 
 
 /**
+ * Una barra de arriba de la Semana (todo el dia o varios dias).
+ */
+public struct BarraSemanaMac: Equatable, Hashable {
+    public var fila: String
+    public var titulo: String
+    public var col0: UInt32
+    public var col1: UInt32
+    public var carril: UInt32
+    public var sigueAntes: Bool
+    public var sigueDespues: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fila: String, titulo: String, col0: UInt32, col1: UInt32, carril: UInt32, sigueAntes: Bool, sigueDespues: Bool) {
+        self.fila = fila
+        self.titulo = titulo
+        self.col0 = col0
+        self.col1 = col1
+        self.carril = carril
+        self.sigueAntes = sigueAntes
+        self.sigueDespues = sigueDespues
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BarraSemanaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBarraSemanaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BarraSemanaMac {
+        return
+            try BarraSemanaMac(
+                fila: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                col0: FfiConverterUInt32.read(from: &buf), 
+                col1: FfiConverterUInt32.read(from: &buf), 
+                carril: FfiConverterUInt32.read(from: &buf), 
+                sigueAntes: FfiConverterBool.read(from: &buf), 
+                sigueDespues: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BarraSemanaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fila, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterUInt32.write(value.col0, into: &buf)
+        FfiConverterUInt32.write(value.col1, into: &buf)
+        FfiConverterUInt32.write(value.carril, into: &buf)
+        FfiConverterBool.write(value.sigueAntes, into: &buf)
+        FfiConverterBool.write(value.sigueDespues, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraSemanaMac_lift(_ buf: RustBuffer) throws -> BarraSemanaMac {
+    return try FfiConverterTypeBarraSemanaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBarraSemanaMac_lower(_ value: BarraSemanaMac) -> RustBuffer {
+    return FfiConverterTypeBarraSemanaMac.lower(value)
+}
+
+
+/**
  * **La barrita de marcar** dispuesta junto a lo elegido.
  */
 public struct BarritaDeMarcar: Equatable, Hashable {
@@ -31407,6 +31529,95 @@ public func FfiConverterTypeBloqueMezclado_lift(_ buf: RustBuffer) throws -> Blo
 #endif
 public func FfiConverterTypeBloqueMezclado_lower(_ value: BloqueMezclado) -> RustBuffer {
     return FfiConverterTypeBloqueMezclado.lower(value)
+}
+
+
+/**
+ * Un bloque con hora en un dia de la Semana (minutos de pared).
+ */
+public struct BloqueSemanaMac: Equatable, Hashable {
+    public var fila: String
+    public var titulo: String
+    /**
+     * La columna del dia (0..7).
+     */
+    public var dia: UInt32
+    public var minutoDesde: UInt32
+    public var minutoHasta: UInt32
+    /**
+     * Los que se solapan, en columnas.
+     */
+    public var columna: UInt32
+    public var columnas: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fila: String, titulo: String, 
+        /**
+         * La columna del dia (0..7).
+         */dia: UInt32, minutoDesde: UInt32, minutoHasta: UInt32, 
+        /**
+         * Los que se solapan, en columnas.
+         */columna: UInt32, columnas: UInt32) {
+        self.fila = fila
+        self.titulo = titulo
+        self.dia = dia
+        self.minutoDesde = minutoDesde
+        self.minutoHasta = minutoHasta
+        self.columna = columna
+        self.columnas = columnas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BloqueSemanaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBloqueSemanaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BloqueSemanaMac {
+        return
+            try BloqueSemanaMac(
+                fila: FfiConverterString.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf), 
+                dia: FfiConverterUInt32.read(from: &buf), 
+                minutoDesde: FfiConverterUInt32.read(from: &buf), 
+                minutoHasta: FfiConverterUInt32.read(from: &buf), 
+                columna: FfiConverterUInt32.read(from: &buf), 
+                columnas: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BloqueSemanaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fila, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterUInt32.write(value.dia, into: &buf)
+        FfiConverterUInt32.write(value.minutoDesde, into: &buf)
+        FfiConverterUInt32.write(value.minutoHasta, into: &buf)
+        FfiConverterUInt32.write(value.columna, into: &buf)
+        FfiConverterUInt32.write(value.columnas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBloqueSemanaMac_lift(_ buf: RustBuffer) throws -> BloqueSemanaMac {
+    return try FfiConverterTypeBloqueSemanaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBloqueSemanaMac_lower(_ value: BloqueSemanaMac) -> RustBuffer {
+    return FfiConverterTypeBloqueSemanaMac.lower(value)
 }
 
 
@@ -38138,6 +38349,91 @@ public func FfiConverterTypeDiaEstado_lift(_ buf: RustBuffer) throws -> DiaEstad
 #endif
 public func FfiConverterTypeDiaEstado_lower(_ value: DiaEstado) -> RustBuffer {
     return FfiConverterTypeDiaEstado.lower(value)
+}
+
+
+/**
+ * Un dia de la Semana.
+ */
+public struct DiaMac: Equatable, Hashable {
+    /**
+     * Dias desde el 1-ene-1970 (para volver a pedir la semana).
+     */
+    public var ordinal: Int64
+    public var numero: UInt32
+    public var mes: UInt32
+    public var anio: Int32
+    /**
+     * 1 lunes ... 7 domingo.
+     */
+    public var diaSemana: UInt32
+    public var hoy: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Dias desde el 1-ene-1970 (para volver a pedir la semana).
+         */ordinal: Int64, numero: UInt32, mes: UInt32, anio: Int32, 
+        /**
+         * 1 lunes ... 7 domingo.
+         */diaSemana: UInt32, hoy: Bool) {
+        self.ordinal = ordinal
+        self.numero = numero
+        self.mes = mes
+        self.anio = anio
+        self.diaSemana = diaSemana
+        self.hoy = hoy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DiaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiaMac {
+        return
+            try DiaMac(
+                ordinal: FfiConverterInt64.read(from: &buf), 
+                numero: FfiConverterUInt32.read(from: &buf), 
+                mes: FfiConverterUInt32.read(from: &buf), 
+                anio: FfiConverterInt32.read(from: &buf), 
+                diaSemana: FfiConverterUInt32.read(from: &buf), 
+                hoy: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiaMac, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.ordinal, into: &buf)
+        FfiConverterUInt32.write(value.numero, into: &buf)
+        FfiConverterUInt32.write(value.mes, into: &buf)
+        FfiConverterInt32.write(value.anio, into: &buf)
+        FfiConverterUInt32.write(value.diaSemana, into: &buf)
+        FfiConverterBool.write(value.hoy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiaMac_lift(_ buf: RustBuffer) throws -> DiaMac {
+    return try FfiConverterTypeDiaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiaMac_lower(_ value: DiaMac) -> RustBuffer {
+    return FfiConverterTypeDiaMac.lower(value)
 }
 
 
@@ -60885,6 +61181,117 @@ public func FfiConverterTypeSemanaDeLaHoja_lower(_ value: SemanaDeLaHoja) -> Rus
 
 
 /**
+ * **La vista Semana del calendario** (Windows 8966a6d5, `mesa/semana.rs`).
+ */
+public struct SemanaMac: Equatable, Hashable {
+    /**
+     * La propiedad de fecha (nada: la vista no tiene ninguna valida).
+     */
+    public var fecha: String?
+    public var fechas: [OpcionMac]
+    /**
+     * «mes» o «semana» (la vista Mes sigue en la checklist).
+     */
+    public var modo: String
+    public var dias: [DiaMac]
+    public var barras: [BarraSemanaMac]
+    /**
+     * Las barras que no caben en los tres carriles («+n»).
+     */
+    public var ocultas: UInt32
+    public var bloques: [BloqueSemanaMac]
+    /**
+     * Donde se abre (Windows 75f9738c): el primer minuto con algo esa
+     * semana, o las 8:00.
+     */
+    public var primerMinuto: UInt32
+    public var sinFecha: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * La propiedad de fecha (nada: la vista no tiene ninguna valida).
+         */fecha: String?, fechas: [OpcionMac], 
+        /**
+         * «mes» o «semana» (la vista Mes sigue en la checklist).
+         */modo: String, dias: [DiaMac], barras: [BarraSemanaMac], 
+        /**
+         * Las barras que no caben en los tres carriles («+n»).
+         */ocultas: UInt32, bloques: [BloqueSemanaMac], 
+        /**
+         * Donde se abre (Windows 75f9738c): el primer minuto con algo esa
+         * semana, o las 8:00.
+         */primerMinuto: UInt32, sinFecha: UInt32) {
+        self.fecha = fecha
+        self.fechas = fechas
+        self.modo = modo
+        self.dias = dias
+        self.barras = barras
+        self.ocultas = ocultas
+        self.bloques = bloques
+        self.primerMinuto = primerMinuto
+        self.sinFecha = sinFecha
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SemanaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSemanaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SemanaMac {
+        return
+            try SemanaMac(
+                fecha: FfiConverterOptionString.read(from: &buf), 
+                fechas: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                modo: FfiConverterString.read(from: &buf), 
+                dias: FfiConverterSequenceTypeDiaMac.read(from: &buf), 
+                barras: FfiConverterSequenceTypeBarraSemanaMac.read(from: &buf), 
+                ocultas: FfiConverterUInt32.read(from: &buf), 
+                bloques: FfiConverterSequenceTypeBloqueSemanaMac.read(from: &buf), 
+                primerMinuto: FfiConverterUInt32.read(from: &buf), 
+                sinFecha: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SemanaMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.fecha, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.fechas, into: &buf)
+        FfiConverterString.write(value.modo, into: &buf)
+        FfiConverterSequenceTypeDiaMac.write(value.dias, into: &buf)
+        FfiConverterSequenceTypeBarraSemanaMac.write(value.barras, into: &buf)
+        FfiConverterUInt32.write(value.ocultas, into: &buf)
+        FfiConverterSequenceTypeBloqueSemanaMac.write(value.bloques, into: &buf)
+        FfiConverterUInt32.write(value.primerMinuto, into: &buf)
+        FfiConverterUInt32.write(value.sinFecha, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSemanaMac_lift(_ buf: RustBuffer) throws -> SemanaMac {
+    return try FfiConverterTypeSemanaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSemanaMac_lower(_ value: SemanaMac) -> RustBuffer {
+    return FfiConverterTypeSemanaMac.lower(value)
+}
+
+
+/**
  * Una senal de la barra y de la lista: un marcador (con su nota) o una
  * banderita del movil (sin ella).
  */
@@ -77743,6 +78150,30 @@ fileprivate struct FfiConverterOptionTypeResumenMini: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSemanaMac: FfiConverterRustBuffer {
+    typealias SwiftType = SemanaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSemanaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSemanaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSistemaPorPartes: FfiConverterRustBuffer {
     typealias SwiftType = SistemaPorPartes?
 
@@ -79063,6 +79494,31 @@ fileprivate struct FfiConverterSequenceTypeBarraMac: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBarraSemanaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BarraSemanaMac]
+
+    public static func write(_ value: [BarraSemanaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBarraSemanaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BarraSemanaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BarraSemanaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBarraSemanaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBloqueHorario: FfiConverterRustBuffer {
     typealias SwiftType = [BloqueHorario]
 
@@ -79080,6 +79536,31 @@ fileprivate struct FfiConverterSequenceTypeBloqueHorario: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBloqueHorario.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeBloqueSemanaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [BloqueSemanaMac]
+
+    public static func write(_ value: [BloqueSemanaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBloqueSemanaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BloqueSemanaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BloqueSemanaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBloqueSemanaMac.read(from: &buf))
         }
         return seq
     }
@@ -80430,6 +80911,31 @@ fileprivate struct FfiConverterSequenceTypeDiaEstado: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDiaEstado.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDiaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [DiaMac]
+
+    public static func write(_ value: [DiaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiaMac.read(from: &buf))
         }
         return seq
     }
@@ -93976,6 +94482,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calculo() != 61326) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calendario() != 60409) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_datos_grafico() != 7674) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -93992,6 +94501,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_vista() != 13530) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_semana() != 61559) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tabla() != 62273) {
