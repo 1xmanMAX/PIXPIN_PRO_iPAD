@@ -9400,6 +9400,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func anadirABase(base: String, uids: [String], locale: String)  -> String?
     
     /**
+     * **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
+     * elegido se enlaza en la primera propiedad de archivos de `fila` (si no
+     * hay, se crea). «Ya estaban» si no habia nada nuevo.
+     */
+    func anadirAFila(base: String, fila: String, uids: [String], locale: String)  -> String?
+    
+    /**
      * **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
      * plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
      * se copia al chat de la coleccion y la fila cita la copia.
@@ -9568,6 +9575,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * cuerpo en Markdown.
      */
     func filaComoTexto(id: String, fila: String)  -> String?
+    
+    /**
+     * Las filas de `base` para «A una fila existente» (id y titulo).
+     */
+    func filasParaAnadir(base: String)  -> [FilaEnlazadaMac]
     
     /**
      * **La Galeria** de la vista puesta (con la busqueda de `tabla`).
@@ -10109,6 +10121,24 @@ open func anadirABase(base: String, uids: [String], locale: String) -> String?  
 }
     
     /**
+     * **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
+     * elegido se enlaza en la primera propiedad de archivos de `fila` (si no
+     * hay, se crea). «Ya estaban» si no habia nada nuevo.
+     */
+open func anadirAFila(base: String, fila: String, uids: [String], locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_anadir_a_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(base),
+        FfiConverterString.lower(fila),
+        FfiConverterSequenceString.lower(uids),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Anadir a una coleccion»**: el mensaje como fila de `base` (con la
      * plantilla, si se elige). Si trae archivo y es de otro chat, el archivo
      * se copia al chat de la coleccion y la fila cita la copia.
@@ -10549,6 +10579,19 @@ open func filaComoTexto(id: String, fila: String) -> String?  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(fila),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Las filas de `base` para «A una fila existente» (id y titulo).
+     */
+open func filasParaAnadir(base: String) -> [FilaEnlazadaMac]  {
+    return try!  FfiConverterSequenceTypeFilaEnlazadaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_filas_para_anadir(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(base),uniffiCallStatus
     )
 })
 }
@@ -99951,6 +99994,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_a_base() != 63419) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_a_fila() != 14309) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_mensaje() != 55723) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -100036,6 +100082,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_fila_como_texto() != 45660) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_filas_para_anadir() != 34650) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_galeria() != 41663) {

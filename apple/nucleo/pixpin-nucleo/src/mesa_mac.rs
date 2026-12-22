@@ -3255,6 +3255,31 @@ impl MesaMac {
     /// sus datos; el archivo sigue en su chat). Devuelve el aviso
     /// («3 añadidos a Obra») o nada si no se pudo.
     pub fn anadir_a_base(&self, base: String, uids: Vec<String>, locale: String) -> Option<String> {
+        self.anadir_a(base, None, uids, locale)
+    }
+
+    /// **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
+    /// elegido se enlaza en la primera propiedad de archivos de `fila` (si no
+    /// hay, se crea). «Ya estaban» si no habia nada nuevo.
+    pub fn anadir_a_fila(&self, base: String, fila: String, uids: Vec<String>, locale: String) -> Option<String> {
+        self.anadir_a(base, Some(fila), uids, locale)
+    }
+
+    /// Las filas de `base` para «A una fila existente» (id y titulo).
+    pub fn filas_para_anadir(&self, base: String) -> Vec<FilaEnlazadaMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let r = d.repo.borrow();
+        let id = IdBase::new(base);
+        let Some(b) = r.base(&id) else { return Vec::new() };
+        r.filas(&id)
+            .filas()
+            .map(|f| FilaEnlazadaMac { id: f.id.0.clone(), titulo: pindesk_bases::interfaz::enlaces::titulo_de_fila(&b, f) })
+            .collect()
+    }
+}
+
+impl MesaMac {
+    fn anadir_a(&self, base: String, fila: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
         use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
         let cat = catalogo(&locale);
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -3287,7 +3312,17 @@ impl MesaMac {
             nombre: cat.t("mesa-b-prop-archivos"),
             id: IdProp::new(pindesk_proyecto::codigos::nuevo()),
         };
-        let Some(op) = enlaces::filas_nuevas(&b, &l, &nueva) else {
+        let base_nombre = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
+        let (op, donde) = match &fila {
+            Some(f) => {
+                let filas = d.repo.borrow().filas(&id);
+                let f = filas.fila(&IdFila::new(f.clone()))?;
+                let titulo = enlaces::titulo_de_fila(&b, f);
+                (enlaces::enlazar(&b, f, &l, None, &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
+            }
+            None => (enlaces::filas_nuevas(&b, &l, &nueva), base_nombre.clone()),
+        };
+        let Some(op) = op else {
             return Some(cat.t("mesa-b-ya-estaban"));
         };
         let hecho = d.repo.borrow_mut().aplicar(&op).is_ok();
@@ -3299,10 +3334,9 @@ impl MesaMac {
             d.estado = None;
             d.clave.clear();
         }
-        let nombre = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
         let mut a = fluent_bundle::FluentArgs::new();
         a.set("d1", enlaces::sin_repetir(&l).len() as i64);
-        a.set("d2", nombre);
+        a.set("d2", donde);
         Some(cat.t_args("mesa-anadidos-a", &a))
     }
 }
@@ -4508,7 +4542,16 @@ mod pruebas {
         let sin = m.inbox("sin-clasificar".into(), None, String::new(), true, 0, "es".into());
         assert_eq!(sin.total, 0, "ya estan en una base");
         assert_eq!(m.portada("es".into(), 8).bases.len(), 1);
-        assert!(m.anadir_a_base("no-esta".into(), todos, "es".into()).is_none());
+        assert!(m.anadir_a_base("no-esta".into(), todos.clone(), "es".into()).is_none());
+        // «A una fila existente»: todo en la primera fila; la segunda vez, «ya estaban».
+        let filas = m.filas_para_anadir(base.clone());
+        assert_eq!(filas.len(), 2);
+        let aviso = m.anadir_a_fila(base.clone(), filas[0].id.clone(), todos.clone(), "es".into()).unwrap();
+        assert!(aviso.contains(&filas[0].titulo), "{aviso}");
+        let otra = m.anadir_a_fila(base.clone(), filas[0].id.clone(), todos.clone(), "es".into()).unwrap();
+        assert_ne!(otra, aviso, "ya estaban");
+        assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2, "sin filas nuevas");
+        assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos, "es".into()).is_none());
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
