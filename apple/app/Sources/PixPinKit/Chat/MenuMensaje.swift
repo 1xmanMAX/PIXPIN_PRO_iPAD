@@ -692,6 +692,7 @@ struct MenuDeMensaje<Propias: View>: View {
                 Button { c.fijar([m.id]) } label: {
                     Label(m.fijado ? Lengua.t("chat-soltar") : Lengua.t("chat-fijar"), systemImage: m.fijado ? "flag.slash" : "flag")
                 }
+                EntradaDeColeccion(m: m, c: c)
                 if m.recuerdaEn == nil, m.sitioDeRecordar == .mas {
                     recordar
                 }

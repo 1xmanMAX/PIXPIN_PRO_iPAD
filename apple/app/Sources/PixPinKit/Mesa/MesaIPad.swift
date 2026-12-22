@@ -21,6 +21,11 @@ final class ModeloMesa: ObservableObject {
     @Published private(set) var colecciones: [ColeccionMac] = []
     @Published private(set) var elegida: String?
     @Published private(set) var tabla: TablaMac?
+    /// La fila cuyo historial se ve.
+    @Published var historialDe: FilaConHistorial?
+
+    /// La coleccion con la que abrir la Mesa (lo convertido desde el chat).
+    static var alAbrir: String?
 
     /// Para «A una tabla del chat».
     private let nucleo: Nucleo?
@@ -30,6 +35,10 @@ final class ModeloMesa: ObservableObject {
         self.nucleo = nucleo
         colecciones = Self.ordenadas(mesa.colecciones())
         propias = mesa.plantillasPropias()
+        if let id = Self.alAbrir {
+            Self.alAbrir = nil
+            elegir(id)
+        }
     }
 
     /// Las propias primero; detras, las del sistema (chats, tareas...).
@@ -486,6 +495,7 @@ private struct VistaColeccionIPad: View {
         .sheet(isPresented: $filtrando) {
             FiltroDeMesa(t: t, m: m).presentationDetents([.medium, .large])
         }
+        .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
         .alert(Lengua.t("col-prop-nombre"), isPresented: Binding(get: { editando != nil }, set: { if !$0 { editando = nil } })) {
             TextField(Lengua.t("col-fmt-sin-titulo"), text: $titulo)
             Button(Lengua.t("col-win-cancelar"), role: .cancel) { editando = nil }
@@ -689,6 +699,7 @@ private struct VistaColeccionIPad: View {
         .swipeActions(edge: .trailing) {
             if !t.soloLectura {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
+                BotonHistorial(fila: f.id, titulo: f.titulo, m: m)
             }
         }
     }

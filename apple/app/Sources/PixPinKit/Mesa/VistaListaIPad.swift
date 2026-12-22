@@ -32,7 +32,7 @@ struct VistaListaIPad: View {
             }
         }
         .listStyle(.plain)
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(0)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .frame(maxHeight: .infinity)
@@ -103,6 +103,7 @@ struct VistaListaIPad: View {
         .swipeActions(edge: .trailing) {
             if !t.soloLectura {
                 Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
+                BotonHistorial(fila: f.id, titulo: f.titulo, m: m)
             }
         }
     }

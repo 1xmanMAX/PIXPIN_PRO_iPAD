@@ -122,6 +122,7 @@ struct VistaTableroIPad: View {
                         }
                     }
                     Divider()
+                    BotonHistorial(fila: f.id, titulo: f.titulo, m: m)
                     Button(role: .destructive) { m.borrar(f.id) } label: { Label(Lengua.t("col-win-borrar"), systemImage: "trash") }
                 }
         }
