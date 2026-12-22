@@ -19,6 +19,8 @@ struct VistaDocumentoIPad: View {
     @State private var borradores: [String: String] = [:]
     @State private var plegados = Set<String>()
     @State private var historial: FilaElegida?
+    /// El bloque cuyos comentarios se ven.
+    @State private var comentando: BloqueComentado?
     @FocusState private var foco: String?
     @Environment(\.dismiss) private var cerrar
 
@@ -39,6 +41,9 @@ struct VistaDocumentoIPad: View {
         .onDisappear(perform: guardar)
         .onChange(of: foco) { viejo, _ in if let viejo { guardar(viejo) } }
         .sheet(item: $historial, onDismiss: leer) { f in HojaDeHistorial(fila: f, m: m) }
+        .sheet(item: $comentando, onDismiss: { doc = m.mesa.documento(id: id, fila: fila) }) { b in
+            HojaDeComentariosDeBloque(coleccion: id, fila: fila, bloque: b, mesa: m.mesa)
+        }
     }
 
     @ToolbarContentBuilder
@@ -134,6 +139,15 @@ struct VistaDocumentoIPad: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             marca(b, d)
             contenido(b, d)
+            // Solo si los hay; el primero se pone desde el menu del bloque.
+            if b.comentarios > 0 {
+                Button { comentar(b) } label: { Label("\(b.comentarios)", systemImage: "text.bubble") }
+                    .font(.caption)
+                    .labelStyle(.titleAndIcon)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Paleta.v2.acento)
+                    .accessibilityLabel("\(Lengua.t("col-com-del-bloque")): \(b.comentarios)")
+            }
         }
         .padding(.vertical, b.estilo.hasPrefix("titulo") ? 6 : 3)
         .padding(.horizontal, ["cita", "destacado", "codigo"].contains(b.estilo) ? 10 : 0)
@@ -226,6 +240,9 @@ struct VistaDocumentoIPad: View {
 
     @ViewBuilder
     private func acciones(_ b: BloqueMac) -> some View {
+        if doc?.seComenta == true {
+            Button { comentar(b) } label: { Label(Lengua.t("col-bloque-comentar"), systemImage: "text.bubble") }
+        }
         Button { nuevo(tras: b.id) } label: { Label(Lengua.t("col-fila-insertar-debajo"), systemImage: "plus") }
         Button { accion(b.id, "subir") } label: { Label(Lengua.t("col-subir"), systemImage: "arrow.up") }
         Button { accion(b.id, "bajar") } label: { Label(Lengua.t("col-bajar"), systemImage: "arrow.down") }
@@ -361,6 +378,13 @@ struct VistaDocumentoIPad: View {
         guardar(b)
         m.cambiar { m.mesa.accionDeBloque(id: $0, fila: fila, bloque: b, accion: a) }
         doc = m.mesa.documento(id: id, fila: fila)
+    }
+
+    private func comentar(_ b: BloqueMac) {
+        // Con lo recien escrito: el hilo se ancla a ese texto.
+        guardar()
+        let texto = doc?.bloques.first { $0.id == b.id }?.texto ?? b.texto
+        comentando = BloqueComentado(id: b.id, texto: texto)
     }
 
     /// Cuando su campo ya esta en la hoja.

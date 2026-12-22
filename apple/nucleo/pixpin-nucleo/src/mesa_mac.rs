@@ -1950,6 +1950,8 @@ pub struct BloqueMac {
     pub numero: Option<u32>,
     /// Un plegable con hijos.
     pub con_hijos: bool,
+    /// Los hilos de comentario abiertos del bloque (Windows 26689aeb).
+    pub comentarios: u32,
 }
 
 /// **La fila como documento**: el titulo, las propiedades con su valor, el
@@ -1963,6 +1965,9 @@ pub struct DocumentoMac {
     pub anterior: Option<String>,
     pub siguiente: Option<String>,
     pub solo_lectura: bool,
+    /// Se pueden comentar sus bloques (no en las colecciones del sistema
+    /// ni en la Mesa de prueba).
+    pub se_comenta: bool,
 }
 
 use pindesk_bases::modelo::{Bloque, ClaseBloque, EstiloTexto, IdBloque};
@@ -2034,6 +2039,9 @@ impl MesaMac {
             })
             .collect();
         let vis = cuerpo::visibles(&cuerpo::ordenado(f.cuerpo.clone()));
+        let fichero = comentarios::fichero(&d, &id, &fila);
+        let abiertos = fichero.as_deref().map(comentarios::abiertos_por_bloque).unwrap_or_default();
+        let e = d.abrir(&id)?;
         let bloques = vis
             .iter()
             .enumerate()
@@ -2054,6 +2062,7 @@ impl MesaMac {
                     sangria: b.sangria.max(0),
                     numero: (estilo == "numerada").then(|| cuerpo::numero_de_lista(&vis, i) as u32),
                     con_hijos: cuerpo::fin_de_hijos(&vis, i) > i,
+                    comentarios: abiertos.get(&b.id.0).copied().unwrap_or(0) as u32,
                 }
             })
             .collect();
@@ -2067,6 +2076,7 @@ impl MesaMac {
             anterior: i.and_then(|i| i.checked_sub(1)).and_then(|j| orden.get(j).cloned()),
             siguiente: i.and_then(|i| orden.get(i + 1).cloned()),
             solo_lectura: e.solo_lectura(),
+            se_comenta: fichero.is_some(),
         })
     }
 
@@ -2213,6 +2223,181 @@ impl MesaMac {
             e.olvidar_error();
             None
         }
+    }
+}
+
+/// Una respuesta en un hilo de comentario.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RespuestaMac {
+    pub autor: String,
+    pub cuando: i64,
+    pub texto: String,
+}
+
+/// Un hilo de comentario de un bloque (Windows 26689aeb).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HiloMac {
+    pub id: String,
+    pub autor: String,
+    pub cuando: i64,
+    pub texto: String,
+    pub resuelto: bool,
+    pub respuestas: Vec<RespuestaMac>,
+}
+
+/// Los comentarios de un bloque; `ilegible`: el fichero esta pero no se
+/// entiende, y no se escribe encima (se perderian).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ComentariosDeBloqueMac {
+    pub hilos: Vec<HiloMac>,
+    pub ilegible: bool,
+}
+
+#[uniffi::export]
+impl MesaMac {
+    pub fn comentarios_de_bloque(&self, id: String, fila: String, bloque: String) -> ComentariosDeBloqueMac {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(f) = comentarios::fichero(&d, &id, &fila) else {
+            return ComentariosDeBloqueMac { hilos: Vec::new(), ilegible: false };
+        };
+        match comentarios::leer(&f) {
+            Err(_) => ComentariosDeBloqueMac { hilos: Vec::new(), ilegible: true },
+            Ok(c) => ComentariosDeBloqueMac {
+                hilos: c
+                    .comentarios
+                    .iter()
+                    .filter(|h| comentarios::bloque_de(h) == Some(bloque.as_str()))
+                    .map(|h| HiloMac {
+                        id: h.id.clone(),
+                        autor: h.autor.clone(),
+                        cuando: h.cuando,
+                        texto: h.texto.clone(),
+                        resuelto: h.resuelto,
+                        respuestas: h
+                            .respuestas
+                            .iter()
+                            .map(|r| RespuestaMac { autor: r.autor.clone(), cuando: r.cuando, texto: r.texto.clone() })
+                            .collect(),
+                    })
+                    .collect(),
+                ilegible: false,
+            },
+        }
+    }
+
+    /// **Lo escrito**: un hilo nuevo sobre el bloque (anclado a su texto) o
+    /// una respuesta a `responder`.
+    pub fn comentar(&self, id: String, fila: String, bloque: String, texto: String, responder: Option<String>) -> bool {
+        use pindesk_bases::interfaz::cuerpo;
+        use pindesk_docs::md_comentarios::Ancla;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let cita = d
+            .abrir(&id)
+            .and_then(|e| e.filas().fila(&IdFila::new(fila.clone()))?.cuerpo.iter().find(|b| b.id.0 == bloque).map(cuerpo::texto_de))
+            .unwrap_or_default();
+        comentarios::cambiar(&d, &id, &fila, |c, quien, ahora| match responder {
+            Some(h) => c.responder(&h, quien, ahora, &texto).is_some(),
+            None => {
+                let cita: String = cita.chars().take(200).collect();
+                let ancla = Ancla { cita: if cita.trim().is_empty() { "¶".into() } else { cita }, ..Default::default() };
+                match c.nuevo(ancla, quien, ahora, &texto) {
+                    Some(hid) => {
+                        if let Some(h) = c.comentarios.iter_mut().find(|h| h.id == hid) {
+                            h.resto.insert(comentarios::CLAVE.into(), serde_json::Value::String(bloque.clone()));
+                        }
+                        true
+                    }
+                    None => false,
+                }
+            }
+        })
+    }
+
+    /// Resuelve (`si`) o reabre un hilo.
+    pub fn resolver_comentario(&self, id: String, fila: String, hilo: String, si: bool) -> bool {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        comentarios::cambiar(&d, &id, &fila, |c, quien, ahora| c.resolver(&hilo, si, quien, ahora))
+    }
+}
+
+/// **Comentarios por bloque de una fila** (Windows `mesa/comentarios.rs`):
+/// donde los de las notas, `pins/draw/anot-<uid>.comentarios.json` del chat
+/// de la coleccion, con el formato de `pindesk_docs::md_comentarios`; cada
+/// hilo lleva `bloque` en su resto.
+mod comentarios {
+    use super::*;
+    use pindesk_docs::md_comentarios::{self as mc, Comentarios, Hilo, Quien};
+    use std::path::{Path, PathBuf};
+
+    pub(super) const CLAVE: &str = "bloque";
+
+    pub(super) fn bloque_de(h: &Hilo) -> Option<&str> {
+        h.resto.get(CLAVE)?.as_str()
+    }
+
+    fn uid_de(fila: &str) -> String {
+        fila.trim_start_matches("msg:")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect()
+    }
+
+    pub(super) fn fichero(d: &Dentro, base: &str, fila: &str) -> Option<PathBuf> {
+        let (_, raiz, _) = d.propias.as_ref()?;
+        if IdBase::new(base).es_del_sistema() {
+            return None;
+        }
+        let sitio = pindesk_proyecto::anotado::Base {
+            raiz: raiz.clone(),
+            chat: pindesk_almacen::colecciones::chat_de(base),
+            base: format!("{}{}", pindesk_sincro::anotado::PREFIJO, uid_de(fila)),
+        };
+        Some(sitio.fichero(pindesk_sincro::anotado::COMENTARIOS))
+    }
+
+    pub(super) fn leer(f: &Path) -> Result<Comentarios, String> {
+        match pindesk_proyecto::anotado::leer(f) {
+            None => Ok(Comentarios::default()),
+            Some(t) => mc::leer(&t),
+        }
+    }
+
+    pub(super) fn abiertos_por_bloque(f: &Path) -> BTreeMap<String, usize> {
+        let mut m = BTreeMap::new();
+        if let Ok(c) = leer(f) {
+            for h in c.comentarios.iter().filter(|h| !h.resuelto) {
+                if let Some(b) = bloque_de(h) {
+                    *m.entry(b.to_string()).or_insert(0) += 1;
+                }
+            }
+        }
+        m
+    }
+
+    fn quien(d: &Dentro) -> Quien {
+        let raiz = d.propias.as_ref().map(|(_, r, _)| r.clone());
+        match raiz.and_then(|r| pindesk_proyecto::identidad::Identidad::leer_o_crear(&r, "Mac").ok()) {
+            Some(i) => Quien { autor: i.yo.nombre, aparato: i.yo.id },
+            None => Quien { autor: "Mac".into(), aparato: "mac".into() },
+        }
+    }
+
+    /// Lee, cambia con `f` y escribe; nada si el fichero no se entiende.
+    pub(super) fn cambiar(
+        d: &Dentro,
+        base: &str,
+        fila: &str,
+        f: impl FnOnce(&mut Comentarios, &Quien, i64) -> bool,
+    ) -> bool {
+        let Some(ruta) = fichero(d, base, fila) else { return false };
+        let Ok(mut c) = leer(&ruta) else { return false };
+        if !f(&mut c, &quien(d), crate::ahora_ms()) {
+            return false;
+        }
+        if let Some(p) = ruta.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        pindesk_proyecto::anotado::escribir(&ruta, &mc::escribir(&c)).is_ok()
     }
 }
 
@@ -3031,6 +3216,23 @@ mod pruebas {
         assert!(m.duplicar_o_borrar_plantilla_de_fila(id.clone(), pl.clone(), true, "es".into()));
         assert_eq!(m.plantillas_de_fila(id.clone()).plantillas.len(), 1);
         assert!(m.borrar_filas(id.clone(), vec![nf, nf2]));
+        // Comentarios por bloque (Windows 26689aeb): un hilo, una respuesta,
+        // resolver; el contador de abiertos en el documento.
+        let fc = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
+        let bq = m.bloque_nuevo(id.clone(), fc.clone(), None, "parrafo".into()).unwrap();
+        assert!(m.documento(id.clone(), fc.clone()).unwrap().se_comenta);
+        assert!(m.comentar(id.clone(), fc.clone(), bq.clone(), "¿Cuántos?".into(), None));
+        let cs = m.comentarios_de_bloque(id.clone(), fc.clone(), bq.clone());
+        assert_eq!(cs.hilos.len(), 1);
+        assert!(m.comentar(id.clone(), fc.clone(), bq.clone(), "Tres".into(), Some(cs.hilos[0].id.clone())));
+        assert_eq!(m.comentarios_de_bloque(id.clone(), fc.clone(), bq.clone()).hilos[0].respuestas[0].texto, "Tres");
+        let doc = m.documento(id.clone(), fc.clone()).unwrap();
+        assert_eq!(doc.bloques.iter().find(|b| b.id == bq).unwrap().comentarios, 1);
+        assert!(m.resolver_comentario(id.clone(), fc.clone(), cs.hilos[0].id.clone(), true));
+        let doc = m.documento(id.clone(), fc.clone()).unwrap();
+        assert_eq!(doc.bloques.iter().find(|b| b.id == bq).unwrap().comentarios, 0);
+        assert!(m.comentarios_de_bloque(id.clone(), fc.clone(), "otro".into()).hilos.is_empty());
+        assert!(!MesaMac::nueva().documento(MesaMac::nueva().colecciones()[0].id.clone(), String::new()).is_some_and(|d| d.se_comenta));
         // Historial de la fila (Windows 8a8834e0): el cambio y «Recuperar».
         let f = m.tabla(id.clone(), String::new()).unwrap().filas.into_iter().find(|f| f.titulo == "Pedir cemento").unwrap().id;
         assert!(m.poner_titulo(id.clone(), f.clone(), "Pedir cal".into()));

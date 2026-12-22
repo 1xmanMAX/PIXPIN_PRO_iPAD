@@ -9409,6 +9409,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func colecciones()  -> [ColeccionMac]
     
     /**
+     * **Lo escrito**: un hilo nuevo sobre el bloque (anclado a su texto) o
+     * una respuesta a `responder`.
+     */
+    func comentar(id: String, fila: String, bloque: String, texto: String, responder: String?)  -> Bool
+    
+    func comentariosDeBloque(id: String, fila: String, bloque: String)  -> ComentariosDeBloqueMac
+    
+    /**
      * **«Convertir en coleccion»**: la lista o la tabla del mensaje, copiada
      * a una coleccion nueva en la pagina del chat (el mensaje queda como
      * esta). Devuelve el id de la coleccion.
@@ -9688,6 +9696,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func renombrarVista(id: String, vista: String, nombre: String)  -> Bool
     
     /**
+     * Resuelve (`si`) o reabre un hilo.
+     */
+    func resolverComentario(id: String, fila: String, hilo: String, si: Bool)  -> Bool
+    
+    /**
      * Si el mensaje del chat se **convierte en coleccion** (una lista de
      * tareas o una tabla) en vez de anadirse como fila.
      */
@@ -9919,6 +9932,36 @@ open func colecciones() -> [ColeccionMac]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_colecciones(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo escrito**: un hilo nuevo sobre el bloque (anclado a su texto) o
+     * una respuesta a `responder`.
+     */
+open func comentar(id: String, fila: String, bloque: String, texto: String, responder: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_comentar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),
+        FfiConverterString.lower(texto),
+        FfiConverterOptionString.lower(responder),uniffiCallStatus
+    )
+})
+}
+    
+open func comentariosDeBloque(id: String, fila: String, bloque: String) -> ComentariosDeBloqueMac  {
+    return try!  FfiConverterTypeComentariosDeBloqueMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_comentarios_de_bloque(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(bloque),uniffiCallStatus
     )
 })
 }
@@ -10674,6 +10717,22 @@ open func renombrarVista(id: String, vista: String, nombre: String) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterString.lower(vista),
         FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resuelve (`si`) o reabre un hilo.
+     */
+open func resolverComentario(id: String, fila: String, hilo: String, si: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_resolver_comentario(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(hilo),
+        FfiConverterBool.lower(si),uniffiCallStatus
     )
 })
 }
@@ -32085,6 +32144,10 @@ public struct BloqueMac: Equatable, Hashable {
      * Un plegable con hijos.
      */
     public var conHijos: Bool
+    /**
+     * Los hilos de comentario abiertos del bloque (Windows 26689aeb).
+     */
+    public var comentarios: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -32099,7 +32162,10 @@ public struct BloqueMac: Equatable, Hashable {
          */numero: UInt32?, 
         /**
          * Un plegable con hijos.
-         */conHijos: Bool) {
+         */conHijos: Bool, 
+        /**
+         * Los hilos de comentario abiertos del bloque (Windows 26689aeb).
+         */comentarios: UInt32) {
         self.id = id
         self.estilo = estilo
         self.texto = texto
@@ -32107,6 +32173,7 @@ public struct BloqueMac: Equatable, Hashable {
         self.sangria = sangria
         self.numero = numero
         self.conHijos = conHijos
+        self.comentarios = comentarios
     }
 
     
@@ -32131,7 +32198,8 @@ public struct FfiConverterTypeBloqueMac: FfiConverterRustBuffer {
                 hecha: FfiConverterOptionBool.read(from: &buf), 
                 sangria: FfiConverterInt32.read(from: &buf), 
                 numero: FfiConverterOptionUInt32.read(from: &buf), 
-                conHijos: FfiConverterBool.read(from: &buf)
+                conHijos: FfiConverterBool.read(from: &buf), 
+                comentarios: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -32143,6 +32211,7 @@ public struct FfiConverterTypeBloqueMac: FfiConverterRustBuffer {
         FfiConverterInt32.write(value.sangria, into: &buf)
         FfiConverterOptionUInt32.write(value.numero, into: &buf)
         FfiConverterBool.write(value.conHijos, into: &buf)
+        FfiConverterUInt32.write(value.comentarios, into: &buf)
     }
 }
 
@@ -37007,6 +37076,64 @@ public func FfiConverterTypeComandoBarraMd_lower(_ value: ComandoBarraMd) -> Rus
 
 
 /**
+ * Los comentarios de un bloque; `ilegible`: el fichero esta pero no se
+ * entiende, y no se escribe encima (se perderian).
+ */
+public struct ComentariosDeBloqueMac: Equatable, Hashable {
+    public var hilos: [HiloMac]
+    public var ilegible: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hilos: [HiloMac], ilegible: Bool) {
+        self.hilos = hilos
+        self.ilegible = ilegible
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ComentariosDeBloqueMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeComentariosDeBloqueMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ComentariosDeBloqueMac {
+        return
+            try ComentariosDeBloqueMac(
+                hilos: FfiConverterSequenceTypeHiloMac.read(from: &buf), 
+                ilegible: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ComentariosDeBloqueMac, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeHiloMac.write(value.hilos, into: &buf)
+        FfiConverterBool.write(value.ilegible, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeComentariosDeBloqueMac_lift(_ buf: RustBuffer) throws -> ComentariosDeBloqueMac {
+    return try FfiConverterTypeComentariosDeBloqueMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeComentariosDeBloqueMac_lower(_ value: ComentariosDeBloqueMac) -> RustBuffer {
+    return FfiConverterTypeComentariosDeBloqueMac.lower(value)
+}
+
+
+/**
  * **Una condicion del filtro**: la propiedad, el operador (su nombre en
  * disco, `contiene`) y el valor en texto (el id de la opcion en las de
  * seleccion).
@@ -39628,10 +39755,19 @@ public struct DocumentoMac: Equatable, Hashable {
     public var anterior: String?
     public var siguiente: String?
     public var soloLectura: Bool
+    /**
+     * Se pueden comentar sus bloques (no en las colecciones del sistema
+     * ni en la Mesa de prueba).
+     */
+    public var seComenta: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fila: String, titulo: String, propiedades: [ValorDeTarjetaMac], bloques: [BloqueMac], anterior: String?, siguiente: String?, soloLectura: Bool) {
+    public init(fila: String, titulo: String, propiedades: [ValorDeTarjetaMac], bloques: [BloqueMac], anterior: String?, siguiente: String?, soloLectura: Bool, 
+        /**
+         * Se pueden comentar sus bloques (no en las colecciones del sistema
+         * ni en la Mesa de prueba).
+         */seComenta: Bool) {
         self.fila = fila
         self.titulo = titulo
         self.propiedades = propiedades
@@ -39639,6 +39775,7 @@ public struct DocumentoMac: Equatable, Hashable {
         self.anterior = anterior
         self.siguiente = siguiente
         self.soloLectura = soloLectura
+        self.seComenta = seComenta
     }
 
     
@@ -39663,7 +39800,8 @@ public struct FfiConverterTypeDocumentoMac: FfiConverterRustBuffer {
                 bloques: FfiConverterSequenceTypeBloqueMac.read(from: &buf), 
                 anterior: FfiConverterOptionString.read(from: &buf), 
                 siguiente: FfiConverterOptionString.read(from: &buf), 
-                soloLectura: FfiConverterBool.read(from: &buf)
+                soloLectura: FfiConverterBool.read(from: &buf), 
+                seComenta: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -39675,6 +39813,7 @@ public struct FfiConverterTypeDocumentoMac: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.anterior, into: &buf)
         FfiConverterOptionString.write(value.siguiente, into: &buf)
         FfiConverterBool.write(value.soloLectura, into: &buf)
+        FfiConverterBool.write(value.seComenta, into: &buf)
     }
 }
 
@@ -47482,6 +47621,79 @@ public func FfiConverterTypeHerramientaUsada_lift(_ buf: RustBuffer) throws -> H
 #endif
 public func FfiConverterTypeHerramientaUsada_lower(_ value: HerramientaUsada) -> RustBuffer {
     return FfiConverterTypeHerramientaUsada.lower(value)
+}
+
+
+/**
+ * Un hilo de comentario de un bloque (Windows 26689aeb).
+ */
+public struct HiloMac: Equatable, Hashable {
+    public var id: String
+    public var autor: String
+    public var cuando: Int64
+    public var texto: String
+    public var resuelto: Bool
+    public var respuestas: [RespuestaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, autor: String, cuando: Int64, texto: String, resuelto: Bool, respuestas: [RespuestaMac]) {
+        self.id = id
+        self.autor = autor
+        self.cuando = cuando
+        self.texto = texto
+        self.resuelto = resuelto
+        self.respuestas = respuestas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HiloMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHiloMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HiloMac {
+        return
+            try HiloMac(
+                id: FfiConverterString.read(from: &buf), 
+                autor: FfiConverterString.read(from: &buf), 
+                cuando: FfiConverterInt64.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                resuelto: FfiConverterBool.read(from: &buf), 
+                respuestas: FfiConverterSequenceTypeRespuestaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HiloMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.autor, into: &buf)
+        FfiConverterInt64.write(value.cuando, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterBool.write(value.resuelto, into: &buf)
+        FfiConverterSequenceTypeRespuestaMac.write(value.respuestas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHiloMac_lift(_ buf: RustBuffer) throws -> HiloMac {
+    return try FfiConverterTypeHiloMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHiloMac_lower(_ value: HiloMac) -> RustBuffer {
+    return FfiConverterTypeHiloMac.lower(value)
 }
 
 
@@ -60949,6 +61161,67 @@ public func FfiConverterTypeRespuestaIa_lift(_ buf: RustBuffer) throws -> Respue
 #endif
 public func FfiConverterTypeRespuestaIa_lower(_ value: RespuestaIa) -> RustBuffer {
     return FfiConverterTypeRespuestaIa.lower(value)
+}
+
+
+/**
+ * Una respuesta en un hilo de comentario.
+ */
+public struct RespuestaMac: Equatable, Hashable {
+    public var autor: String
+    public var cuando: Int64
+    public var texto: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(autor: String, cuando: Int64, texto: String) {
+        self.autor = autor
+        self.cuando = cuando
+        self.texto = texto
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RespuestaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRespuestaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RespuestaMac {
+        return
+            try RespuestaMac(
+                autor: FfiConverterString.read(from: &buf), 
+                cuando: FfiConverterInt64.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RespuestaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.autor, into: &buf)
+        FfiConverterInt64.write(value.cuando, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRespuestaMac_lift(_ buf: RustBuffer) throws -> RespuestaMac {
+    return try FfiConverterTypeRespuestaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRespuestaMac_lower(_ value: RespuestaMac) -> RustBuffer {
+    return FfiConverterTypeRespuestaMac.lower(value)
 }
 
 
@@ -84216,6 +84489,31 @@ fileprivate struct FfiConverterSequenceTypeHerramientaUsada: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHiloMac: FfiConverterRustBuffer {
+    typealias SwiftType = [HiloMac]
+
+    public static func write(_ value: [HiloMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHiloMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HiloMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HiloMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHiloMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeHiloNota: FfiConverterRustBuffer {
     typealias SwiftType = [HiloNota]
 
@@ -86183,6 +86481,31 @@ fileprivate struct FfiConverterSequenceTypeRenglonMac: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRenglonMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRespuestaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [RespuestaMac]
+
+    public static func write(_ value: [RespuestaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRespuestaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RespuestaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RespuestaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRespuestaMac.read(from: &buf))
         }
         return seq
     }
@@ -96622,6 +96945,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_colecciones() != 19684) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_comentar() != 4333) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_comentarios_de_bloque() != 51484) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_convertir_mensaje() != 44518) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -96764,6 +97093,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_renombrar_vista() != 13530) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_resolver_comentario() != 52096) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_se_convierte() != 63246) {
