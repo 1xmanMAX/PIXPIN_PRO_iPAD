@@ -1975,13 +1975,75 @@ pub struct BloqueMac {
     pub comentarios: u32,
 }
 
+#[uniffi::export]
+impl MesaMac {
+    /// **Lo escrito en una propiedad** de la fila (convertido a su tipo;
+    /// vacio la vacia). Un paso de deshacer.
+    pub fn poner_valor_de_fila(&self, id: String, fila: String, prop: String, texto: String) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(p) = e.base().and_then(|b| b.propiedad(&IdProp::new(prop.clone()))).cloned() else { return false };
+        let Some(v) = e.valor_de_texto(&p, &texto) else { return false };
+        let hecho = e.poner_valor(&IdFila::new(fila), &p.id, v);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
+    /// Las opciones puestas de una seleccion o estado (la primera) o de un
+    /// multi (todas); ninguna la vacia.
+    pub fn poner_opciones_de_fila(&self, id: String, fila: String, prop: String, opciones: Vec<String>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let Some(p) = e.base().and_then(|b| b.propiedad(&IdProp::new(prop))).cloned() else { return false };
+        let v = match p.tipo {
+            _ if opciones.is_empty() => None,
+            TipoProp::Multi => Some(Valor::Opciones(opciones.into_iter().map(IdOpcion::new).collect())),
+            TipoProp::Seleccion | TipoProp::Estado => Some(Valor::Opcion(IdOpcion::new(opciones[0].clone()))),
+            _ => return false,
+        };
+        let hecho = e.poner_valor(&IdFila::new(fila), &p.id, v);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
+    pub fn poner_casilla_de_fila(&self, id: String, fila: String, prop: String, valor: bool) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        e.poner_valor(&IdFila::new(fila), &IdProp::new(prop), Some(Valor::Casilla(valor)))
+    }
+}
+
+/// Una propiedad de la fila abierta, con su valor y lo que hace falta para
+/// editarla (Windows 72ef7c31: el mismo editor que la celda).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PropiedadDeFilaMac {
+    pub prop: String,
+    pub nombre: String,
+    /// El tipo en disco (`texto`, `numero`, `seleccion`, `casilla`...).
+    pub tipo: String,
+    /// El valor como se ve.
+    pub texto: String,
+    /// El texto que se edita (el del editor de una linea).
+    pub para_editar: String,
+    /// Las opciones vivas de una seleccion, estado o multi, y las puestas.
+    pub opciones: Vec<OpcionMac>,
+    pub elegidas: Vec<String>,
+    pub casilla: Option<bool>,
+    /// Calculada, archivos, relacion o persona: aqui solo se ve.
+    pub solo_ver: bool,
+}
+
 /// **La fila como documento**: el titulo, las propiedades con su valor, el
 /// cuerpo y las filas vecinas (en el orden de la vista).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DocumentoMac {
     pub fila: String,
     pub titulo: String,
-    pub propiedades: Vec<ValorDeTarjetaMac>,
+    pub propiedades: Vec<PropiedadDeFilaMac>,
     pub bloques: Vec<BloqueMac>,
     pub anterior: Option<String>,
     pub siguiente: Option<String>,
@@ -2054,9 +2116,27 @@ impl MesaMac {
             .propiedades
             .iter()
             .filter(|p| p.borrada.is_none() && p.tipo != TipoProp::Titulo)
-            .map(|p| ValorDeTarjetaMac {
-                nombre: p.nombre.clone(),
-                texto: f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default(),
+            .map(|p| {
+                let v = f.valores.get(&p.id);
+                PropiedadDeFilaMac {
+                    prop: p.id.0.clone(),
+                    nombre: p.nombre.clone(),
+                    tipo: p.tipo.nombre().into(),
+                    texto: v.map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default(),
+                    para_editar: e.texto_para_editar(p, v),
+                    opciones: p
+                        .opciones()
+                        .map(|o| o.vivas().into_iter().map(|x| OpcionMac { id: x.id.0.clone(), nombre: x.nombre.clone() }).collect())
+                        .unwrap_or_default(),
+                    elegidas: match v {
+                        Some(Valor::Opcion(o)) => vec![o.0.clone()],
+                        Some(Valor::Opciones(os)) => os.iter().map(|o| o.0.clone()).collect(),
+                        _ => Vec::new(),
+                    },
+                    casilla: (p.tipo == TipoProp::Casilla).then(|| matches!(v, Some(Valor::Casilla(true)))),
+                    solo_ver: p.tipo.es_de_solo_lectura()
+                        || matches!(p.tipo, TipoProp::Archivos | TipoProp::Relacion | TipoProp::Persona),
+                }
             })
             .collect();
         let vis = cuerpo::visibles(&cuerpo::ordenado(f.cuerpo.clone()));
@@ -3422,6 +3502,24 @@ mod pruebas {
         let texto = m.fila_como_texto(id.clone(), f.clone()).unwrap();
         assert!(texto.starts_with(&format!("# {}", t.filas[1].titulo)) && texto.contains("> Cemento"), "{texto}");
         assert_eq!(estilos_de_bloque().len(), 12);
+        // Las propiedades se editan desde el documento.
+        let d = m.documento(id.clone(), f.clone()).unwrap();
+        let tx = d.propiedades.iter().find(|p| !p.solo_ver && p.opciones.is_empty() && p.casilla.is_none() && p.tipo == "texto");
+        if let Some(p) = tx {
+            assert!(m.poner_valor_de_fila(id.clone(), f.clone(), p.prop.clone(), "Hola".into()));
+            assert_eq!(m.documento(id.clone(), f.clone()).unwrap().propiedades.iter().find(|x| x.prop == p.prop).unwrap().texto, "Hola");
+        }
+        if let Some(p) = d.propiedades.iter().find(|p| !p.opciones.is_empty()) {
+            let o = p.opciones.last().unwrap().id.clone();
+            assert!(m.poner_opciones_de_fila(id.clone(), f.clone(), p.prop.clone(), vec![o.clone()]));
+            assert!(m.documento(id.clone(), f.clone()).unwrap().propiedades.iter().find(|x| x.prop == p.prop).unwrap().elegidas.contains(&o));
+            assert!(m.deshacer(id.clone()));
+        }
+        if let Some(p) = d.propiedades.iter().find(|p| p.casilla.is_some()) {
+            let v = !p.casilla.unwrap();
+            assert!(m.poner_casilla_de_fila(id.clone(), f.clone(), p.prop.clone(), v));
+            assert_eq!(m.documento(id.clone(), f.clone()).unwrap().propiedades.iter().find(|x| x.prop == p.prop).unwrap().casilla, Some(v));
+        }
         // El modo plantilla (Windows 1f83ea5e): una vacia, su cuerpo se
         // escribe con el documento, se deshace, y los relativos.
         let pl = m.plantilla_vacia(id.clone(), "Visita".into()).unwrap();

@@ -9645,6 +9645,8 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      */
     func ponerCalendario(id: String, fecha: String?, modo: String?)  -> Bool
     
+    func ponerCasillaDeFila(id: String, fila: String, prop: String, valor: Bool)  -> Bool
+    
     /**
      * El Cronograma: la escala («dia», «semana», «mes», «trimestre»), el
      * «Fin» y el «Depende de» (Windows a441f701). `quitar_*` los deja sin.
@@ -9683,6 +9685,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerGaleria(id: String, tamano: String?, ajuste: String?, portada: String?)  -> Bool
     
     /**
+     * Las opciones puestas de una seleccion o estado (la primera) o de un
+     * multi (todas); ninguna la vacia.
+     */
+    func ponerOpcionesDeFila(id: String, fila: String, prop: String, opciones: [String])  -> Bool
+    
+    /**
      * Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
      */
     func ponerRelativo(id: String, plantilla: String, prop: String, relativo: String?)  -> Bool
@@ -9691,6 +9699,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * **Cambia el titulo** de la fila `fila` (vacio: sin titulo).
      */
     func ponerTitulo(id: String, fila: String, titulo: String)  -> Bool
+    
+    /**
+     * **Lo escrito en una propiedad** de la fila (convertido a su tipo;
+     * vacio la vacia). Un paso de deshacer.
+     */
+    func ponerValorDeFila(id: String, fila: String, prop: String, texto: String)  -> Bool
     
     /**
      * **«Recuperar este valor»**: el antes como una edicion nueva (que
@@ -10596,6 +10610,19 @@ open func ponerCalendario(id: String, fecha: String?, modo: String?) -> Bool  {
 })
 }
     
+open func ponerCasillaDeFila(id: String, fila: String, prop: String, valor: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_casilla_de_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
+        FfiConverterBool.lower(valor),uniffiCallStatus
+    )
+})
+}
+    
     /**
      * El Cronograma: la escala («dia», «semana», «mes», «trimestre»), el
      * «Fin» y el «Depende de» (Windows a441f701). `quitar_*` los deja sin.
@@ -10699,6 +10726,23 @@ open func ponerGaleria(id: String, tamano: String?, ajuste: String?, portada: St
 }
     
     /**
+     * Las opciones puestas de una seleccion o estado (la primera) o de un
+     * multi (todas); ninguna la vacia.
+     */
+open func ponerOpcionesDeFila(id: String, fila: String, prop: String, opciones: [String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_opciones_de_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
+        FfiConverterSequenceString.lower(opciones),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
      */
 open func ponerRelativo(id: String, plantilla: String, prop: String, relativo: String?) -> Bool  {
@@ -10725,6 +10769,23 @@ open func ponerTitulo(id: String, fila: String, titulo: String) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterString.lower(fila),
         FfiConverterString.lower(titulo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo escrito en una propiedad** de la fila (convertido a su tipo;
+     * vacio la vacia). Un paso de deshacer.
+     */
+open func ponerValorDeFila(id: String, fila: String, prop: String, texto: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_valor_de_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
+        FfiConverterString.lower(texto),uniffiCallStatus
     )
 })
 }
@@ -39829,7 +39890,7 @@ public func FfiConverterTypeDisposicionHorario_lower(_ value: DisposicionHorario
 public struct DocumentoMac: Equatable, Hashable {
     public var fila: String
     public var titulo: String
-    public var propiedades: [ValorDeTarjetaMac]
+    public var propiedades: [PropiedadDeFilaMac]
     public var bloques: [BloqueMac]
     public var anterior: String?
     public var siguiente: String?
@@ -39842,7 +39903,7 @@ public struct DocumentoMac: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fila: String, titulo: String, propiedades: [ValorDeTarjetaMac], bloques: [BloqueMac], anterior: String?, siguiente: String?, soloLectura: Bool, 
+    public init(fila: String, titulo: String, propiedades: [PropiedadDeFilaMac], bloques: [BloqueMac], anterior: String?, siguiente: String?, soloLectura: Bool, 
         /**
          * Se pueden comentar sus bloques (no en las colecciones del sistema
          * ni en la Mesa de prueba).
@@ -39875,7 +39936,7 @@ public struct FfiConverterTypeDocumentoMac: FfiConverterRustBuffer {
             try DocumentoMac(
                 fila: FfiConverterString.read(from: &buf), 
                 titulo: FfiConverterString.read(from: &buf), 
-                propiedades: FfiConverterSequenceTypeValorDeTarjetaMac.read(from: &buf), 
+                propiedades: FfiConverterSequenceTypePropiedadDeFilaMac.read(from: &buf), 
                 bloques: FfiConverterSequenceTypeBloqueMac.read(from: &buf), 
                 anterior: FfiConverterOptionString.read(from: &buf), 
                 siguiente: FfiConverterOptionString.read(from: &buf), 
@@ -39887,7 +39948,7 @@ public struct FfiConverterTypeDocumentoMac: FfiConverterRustBuffer {
     public static func write(_ value: DocumentoMac, into buf: inout [UInt8]) {
         FfiConverterString.write(value.fila, into: &buf)
         FfiConverterString.write(value.titulo, into: &buf)
-        FfiConverterSequenceTypeValorDeTarjetaMac.write(value.propiedades, into: &buf)
+        FfiConverterSequenceTypePropiedadDeFilaMac.write(value.propiedades, into: &buf)
         FfiConverterSequenceTypeBloqueMac.write(value.bloques, into: &buf)
         FfiConverterOptionString.write(value.anterior, into: &buf)
         FfiConverterOptionString.write(value.siguiente, into: &buf)
@@ -58825,6 +58886,122 @@ public func FfiConverterTypePreviaDeIntervalo_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypePreviaDeIntervalo_lower(_ value: PreviaDeIntervalo) -> RustBuffer {
     return FfiConverterTypePreviaDeIntervalo.lower(value)
+}
+
+
+/**
+ * Una propiedad de la fila abierta, con su valor y lo que hace falta para
+ * editarla (Windows 72ef7c31: el mismo editor que la celda).
+ */
+public struct PropiedadDeFilaMac: Equatable, Hashable {
+    public var prop: String
+    public var nombre: String
+    /**
+     * El tipo en disco (`texto`, `numero`, `seleccion`, `casilla`...).
+     */
+    public var tipo: String
+    /**
+     * El valor como se ve.
+     */
+    public var texto: String
+    /**
+     * El texto que se edita (el del editor de una linea).
+     */
+    public var paraEditar: String
+    /**
+     * Las opciones vivas de una seleccion, estado o multi, y las puestas.
+     */
+    public var opciones: [OpcionMac]
+    public var elegidas: [String]
+    public var casilla: Bool?
+    /**
+     * Calculada, archivos, relacion o persona: aqui solo se ve.
+     */
+    public var soloVer: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(prop: String, nombre: String, 
+        /**
+         * El tipo en disco (`texto`, `numero`, `seleccion`, `casilla`...).
+         */tipo: String, 
+        /**
+         * El valor como se ve.
+         */texto: String, 
+        /**
+         * El texto que se edita (el del editor de una linea).
+         */paraEditar: String, 
+        /**
+         * Las opciones vivas de una seleccion, estado o multi, y las puestas.
+         */opciones: [OpcionMac], elegidas: [String], casilla: Bool?, 
+        /**
+         * Calculada, archivos, relacion o persona: aqui solo se ve.
+         */soloVer: Bool) {
+        self.prop = prop
+        self.nombre = nombre
+        self.tipo = tipo
+        self.texto = texto
+        self.paraEditar = paraEditar
+        self.opciones = opciones
+        self.elegidas = elegidas
+        self.casilla = casilla
+        self.soloVer = soloVer
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PropiedadDeFilaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePropiedadDeFilaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PropiedadDeFilaMac {
+        return
+            try PropiedadDeFilaMac(
+                prop: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                paraEditar: FfiConverterString.read(from: &buf), 
+                opciones: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                elegidas: FfiConverterSequenceString.read(from: &buf), 
+                casilla: FfiConverterOptionBool.read(from: &buf), 
+                soloVer: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PropiedadDeFilaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.prop, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterString.write(value.paraEditar, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.opciones, into: &buf)
+        FfiConverterSequenceString.write(value.elegidas, into: &buf)
+        FfiConverterOptionBool.write(value.casilla, into: &buf)
+        FfiConverterBool.write(value.soloVer, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePropiedadDeFilaMac_lift(_ buf: RustBuffer) throws -> PropiedadDeFilaMac {
+    return try FfiConverterTypePropiedadDeFilaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePropiedadDeFilaMac_lower(_ value: PropiedadDeFilaMac) -> RustBuffer {
+    return FfiConverterTypePropiedadDeFilaMac.lower(value)
 }
 
 
@@ -86271,6 +86448,31 @@ fileprivate struct FfiConverterSequenceTypePlantillaPropiaMac: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePropiedadDeFilaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [PropiedadDeFilaMac]
+
+    public static func write(_ value: [PropiedadDeFilaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePropiedadDeFilaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PropiedadDeFilaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PropiedadDeFilaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePropiedadDeFilaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePropiedadMac: FfiConverterRustBuffer {
     typealias SwiftType = [PropiedadMac]
 
@@ -97325,6 +97527,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_calendario() != 60409) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_casilla_de_fila() != 54511) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_cronograma() != 37711) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -97343,10 +97548,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_galeria() != 59872) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_opciones_de_fila() != 47882) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_relativo() != 53875) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_titulo() != 812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_valor_de_fila() != 47362) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_recuperar_del_historial() != 55549) {

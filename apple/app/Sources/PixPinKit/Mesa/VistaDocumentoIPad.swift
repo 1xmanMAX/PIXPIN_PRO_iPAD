@@ -39,10 +39,13 @@ struct VistaDocumentoIPad: View {
     @State private var historial: FilaElegida?
     /// El bloque cuyos comentarios se ven.
     @State private var comentando: BloqueComentado?
+    @State private var fecha: FechaElegida?
     @FocusState private var foco: String?
     @Environment(\.dismiss) private var cerrar
 
     private static let deTitulo = "titulo"
+    /// Delante del id de una propiedad.
+    private static let dePropiedad = "~p"
 
     var body: some View {
         NavigationStack {
@@ -64,6 +67,11 @@ struct VistaDocumentoIPad: View {
         .sheet(item: $historial, onDismiss: leer) { f in HojaDeHistorial(fila: f, m: m) }
         .sheet(item: $comentando, onDismiss: { doc = m.mesa.documento(id: id, fila: fila) }) { b in
             HojaDeComentariosDeBloque(coleccion: id, fila: fila, bloque: b, mesa: m.mesa)
+        }
+        .sheet(item: $fecha) { f in
+            HojaDeFecha(elegida: f) { texto in
+                hacer { m.mesa.ponerValorDeFila(id: id, fila: fila, prop: f.id, texto: texto) }
+            }
         }
     }
 
@@ -123,16 +131,15 @@ struct VistaDocumentoIPad: View {
             if plantilla != nil {
                 Text(Lengua.t("col-pla-editando-desc")).font(.footnote).foregroundStyle(Paleta.v2.gris)
             }
-            ForEach(relativos, id: \.prop) { r in
-                propiedad(r.nombre) { relativo(r, d) }
-            }
-            ForEach(Array(d.propiedades.enumerated()), id: \.offset) { _, p in
-                if !relativos.contains(where: { $0.nombre == p.nombre }) {
-                    propiedad(p.nombre) {
-                        Text(p.texto.isEmpty ? Lengua.t("col-fmt-vacio") : p.texto)
-                            .foregroundStyle(p.texto.isEmpty ? Paleta.v2.gris : Paleta.v2.cuerpo)
-                            .textSelection(.enabled)
+            ForEach(d.propiedades, id: \.prop) { p in
+                let r = relativos.first { $0.prop == p.prop }
+                propiedad(p.nombre) {
+                    // En una plantilla, o un valor fijo o el que se pone solo.
+                    if r?.puesto == nil {
+                        editor(p, d)
+                        Spacer(minLength: 0)
                     }
+                    if let r { relativo(r) }
                 }
             }
             Divider().padding(.vertical, 8)
@@ -161,25 +168,39 @@ struct VistaDocumentoIPad: View {
                 .frame(width: 110, alignment: .leading)
             valor()
         }
+        .frame(minHeight: 28)
         .font(.subheadline)
     }
 
-    /// Lo que se rellena solo al crear la fila; si no, su valor fijo.
-    private func relativo(_ r: RelativoMac, _ d: DocumentoMac) -> some View {
-        let fijo = d.propiedades.first { $0.nombre == r.nombre }?.texto ?? ""
-        let puesto = r.opciones.first { $0.id == r.puesto }?.nombre
-        return Menu {
-            opcion(Lengua.t("col-pla-rel-ninguno"), r.puesto == nil && fijo.isEmpty) { ponerRelativo(r.prop, nil) }
+    private func editor(_ p: PropiedadDeFilaMac, _ d: DocumentoMac) -> some View {
+        EditorDePropiedad(
+            p: p, soloLectura: d.soloLectura,
+            ponerCasilla: { v in
+                hacer { m.mesa.ponerCasillaDeFila(id: id, fila: fila, prop: p.prop, valor: v) }
+            },
+            ponerOpciones: { o in
+                hacer { m.mesa.ponerOpcionesDeFila(id: id, fila: fila, prop: p.prop, opciones: o) }
+            },
+            elegirFecha: { fecha = $0 },
+            texto: { campo(Self.dePropiedad + p.prop, p.paraEditar, pista: Lengua.t("col-fmt-vacio"), multilinea: true) })
+    }
+
+    /// Lo que la plantilla rellena sola al crear la fila (Hoy, Yo…).
+    private func relativo(_ r: RelativoMac) -> some View {
+        Menu {
+            opcion(Lengua.t("col-pla-rel-ninguno"), r.puesto == nil) { ponerRelativo(r.prop, nil) }
             ForEach(r.opciones, id: \.id) { o in
                 opcion(o.nombre, o.id == r.puesto) { ponerRelativo(r.prop, o.id) }
             }
         } label: {
             HStack(spacing: 4) {
-                Text(puesto ?? (fijo.isEmpty ? Lengua.t("col-pla-rel-ninguno") : fijo))
-                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                if let puesto = r.opciones.first(where: { $0.id == r.puesto }) { Text(puesto.nombre) }
+                Image(systemName: "wand.and.stars")
             }
             .foregroundStyle(Paleta.v2.acento)
+            .frame(minHeight: 28)
         }
+        .accessibilityLabel("\(Lengua.t("col-pla-relativos")): \(r.nombre)")
     }
 
     @ViewBuilder
@@ -283,7 +304,14 @@ struct VistaDocumentoIPad: View {
         TextField("", text: Binding(
             get: { borradores[clave] ?? texto },
             set: { nuevo in
-                if !multilinea, nuevo.contains("\n") { partir(clave, nuevo) } else { borradores[clave] = nuevo }
+                if clave.hasPrefix(Self.dePropiedad), nuevo == (borradores[clave] ?? texto) + "\n" {
+                    // Intro en una propiedad: hecho.
+                    foco = nil
+                } else if !multilinea, nuevo.contains("\n") {
+                    partir(clave, nuevo)
+                } else {
+                    borradores[clave] = nuevo
+                }
             }), prompt: Text(pista).foregroundStyle(Paleta.v2.gris), axis: .vertical)
             .textFieldStyle(.plain)
             .focused($foco, equals: clave)
@@ -379,6 +407,13 @@ struct VistaDocumentoIPad: View {
         releer()
     }
 
+    /// Un cambio de una propiedad, con lo escrito ya guardado.
+    private func hacer(_ cambio: () -> Bool) {
+        guardar()
+        avisarSiFalla(cambio())
+        releer()
+    }
+
     private func avisarSiFalla(_ va: Bool) {
         if !va { UINotificationFeedbackGenerator().notificationOccurred(.error) }
     }
@@ -414,6 +449,11 @@ struct VistaDocumentoIPad: View {
                 }
             } else if texto != doc?.titulo {
                 m.ponerTitulo(fila, texto)
+            }
+        } else if clave.hasPrefix(Self.dePropiedad) {
+            let prop = String(clave.dropFirst(Self.dePropiedad.count))
+            if texto != doc?.propiedades.first(where: { $0.prop == prop })?.paraEditar {
+                avisarSiFalla(m.mesa.ponerValorDeFila(id: id, fila: fila, prop: prop, texto: texto))
             }
         } else if texto != doc?.bloques.first(where: { $0.id == clave })?.texto {
             _ = m.mesa.escribirBloque(id: id, fila: fila, bloque: clave, texto: texto, seguir: false)
