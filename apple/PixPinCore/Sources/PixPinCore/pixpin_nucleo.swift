@@ -9727,6 +9727,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func papelera()  -> [ColeccionMac]
     
     /**
+     * **«Pegar un enlace»** en una propiedad de archivos (Windows eb5e36ec,
+     * `adjuntar.rs`): el primer enlace de `texto` (sin espacios) se añade a
+     * los archivos de la celda. El aviso: añadido, ya estaba o no hay enlace;
+     * `None` si no se pudo escribir.
+     */
+    func pegarEnlaceEnFila(id: String, fila: String, prop: String, texto: String, locale: String)  -> String?
+    
+    /**
      * **Pegar filas** (Windows `pegar_filas`/`pegar_ya`): lo copiado de
      * Excel, una web o Markdown (`texto`, y el `html` del portapapeles si lo
      * hay) entra como filas nuevas, en una sola operacion que se deshace de
@@ -10970,6 +10978,26 @@ open func papelera() -> [ColeccionMac]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_papelera(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Pegar un enlace»** en una propiedad de archivos (Windows eb5e36ec,
+     * `adjuntar.rs`): el primer enlace de `texto` (sin espacios) se añade a
+     * los archivos de la celda. El aviso: añadido, ya estaba o no hay enlace;
+     * `None` si no se pudo escribir.
+     */
+open func pegarEnlaceEnFila(id: String, fila: String, prop: String, texto: String, locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_pegar_enlace_en_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
+        FfiConverterString.lower(texto),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -100154,6 +100182,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_papelera() != 10068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_pegar_enlace_en_fila() != 51056) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_pegar_filas() != 9741) {

@@ -2251,6 +2251,42 @@ impl MesaMac {
         let Some(e) = d.abrir(&id) else { return false };
         e.poner_valor(&IdFila::new(fila), &IdProp::new(prop), Some(Valor::Casilla(valor)))
     }
+
+    /// **«Pegar un enlace»** en una propiedad de archivos (Windows eb5e36ec,
+    /// `adjuntar.rs`): el primer enlace de `texto` (sin espacios) se añade a
+    /// los archivos de la celda. El aviso: añadido, ya estaba o no hay enlace;
+    /// `None` si no se pudo escribir.
+    pub fn pegar_enlace_en_fila(&self, id: String, fila: String, prop: String, texto: String, locale: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
+        let cat = catalogo(&locale);
+        let s = texto.trim();
+        let Some(u) = (!s.is_empty() && !s.contains(char::is_whitespace)).then(|| pindesk_proyecto::cuaderno::primer_enlace(s)).flatten()
+        else {
+            return Some(cat.t("mesa-win-sin-enlace"));
+        };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let b = e.base()?.clone();
+        let prop = IdProp::new(prop);
+        if b.propiedad(&prop).is_none_or(|p| p.tipo != TipoProp::Archivos) {
+            return None;
+        }
+        let f = e.filas().fila(&IdFila::new(fila))?.clone();
+        let nueva = PropiedadNueva { nombre: cat.t("mesa-b-prop-archivos"), id: prop.clone() };
+        let l = [AEnlazar { nombre: u.clone(), archivo: pindesk_bases::modelo::RefArchivo::Enlace(u) }];
+        let Some(pindesk_bases::servicios::Operacion::PonerValor { v, .. }) = enlaces::enlazar(&b, &f, &l, Some(&prop), &nueva) else {
+            return Some(cat.t("mesa-b-ya-estaban"));
+        };
+        if !e.poner_valor(&f.id, &prop, v) {
+            e.olvidar_error();
+            return None;
+        }
+        let titulo = enlaces::titulo_de_fila(&b, &f);
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", 1_i64);
+        a.set("d2", if titulo.trim().is_empty() { cat.t("col-sin-nombre") } else { titulo });
+        Some(cat.t_args("mesa-anadidos-a", &a))
+    }
 }
 
 /// Una propiedad de la fila abierta, con su valor y lo que hace falta para
@@ -4552,6 +4588,14 @@ mod pruebas {
         assert_ne!(otra, aviso, "ya estaban");
         assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2, "sin filas nuevas");
         assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos, "es".into()).is_none());
+        // «Pegar un enlace» en esa propiedad de archivos.
+        let doc = m.documento(base.clone(), filas[0].id.clone()).unwrap();
+        let p = doc.propiedades.iter().find(|p| p.tipo == "archivos").unwrap().prop.clone();
+        let pegar = |t: &str| m.pegar_enlace_en_fila(base.clone(), filas[0].id.clone(), p.clone(), t.into(), "es".into());
+        let hecho = pegar("https://ejemplo.org/plano.pdf").unwrap();
+        assert!(hecho.contains(&filas[0].titulo), "{hecho}");
+        assert_eq!(pegar("https://ejemplo.org/plano.pdf"), Some(otra.clone()), "ya estaba");
+        assert_ne!(pegar("dos palabras").unwrap(), hecho, "sin enlace");
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

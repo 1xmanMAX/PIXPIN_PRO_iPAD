@@ -185,7 +185,19 @@ struct VistaDocumentoIPad: View {
                 hacer { m.mesa.ponerOpcionesDeFila(id: id, fila: fila, prop: p.prop, opciones: o) }
             },
             elegirFecha: { fecha = $0 },
+            pegarEnlace: { pegarEnlace(p.prop) },
             texto: { campo(Self.dePropiedad + p.prop, p.paraEditar, pista: Lengua.t("col-fmt-vacio"), multilinea: true) })
+    }
+
+    /// El enlace copiado, a los archivos de la propiedad.
+    private func pegarEnlace(_ prop: String) {
+        let pb = UIPasteboard.general
+        let copiado = pb.url?.absoluteString ?? pb.string ?? ""
+        guardar()
+        let aviso = m.mesa.pegarEnlaceEnFila(id: id, fila: fila, prop: prop, texto: copiado,
+                                             locale: Lengua.catalogo.etiqueta())
+        CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
+        releer()
     }
 
     /// Lo que la plantilla rellena sola al crear la fila (Hoy, Yo…).
