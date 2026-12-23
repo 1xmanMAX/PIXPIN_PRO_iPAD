@@ -284,13 +284,15 @@ enum AccionAdjuntar: Hashable {
     /// Un levantamiento topografico nuevo (Windows 0.24.4, Android 0.238):
     /// un fichero de puntos vacio que se abre en el replanteo.
     case levantamiento
+    /// Escanear un documento con la camara: un PDF al chat.
+    case escanear
 
     static func == (a: AccionAdjuntar, b: AccionAdjuntar) -> Bool {
         switch (a, b) {
         case (.foto, .foto), (.archivo, .archivo), (.lienzo, .lienzo), (.nota, .nota),
              (.tareas, .tareas), (.tabla, .tabla), (.camara, .camara), (.proyecto, .proyecto),
              (.pagina, .pagina), (.figura, .figura), (.pedirFigura, .pedirFigura), (.carpeta, .carpeta),
-             (.levantamiento, .levantamiento): true
+             (.levantamiento, .levantamiento), (.escanear, .escanear): true
         case let (.pegar(x), .pegar(y)): x == y
         case let (.mini(x), .mini(y)): x == y
         case let (.voz(x), .voz(y)): x == y
@@ -316,6 +318,7 @@ enum AccionAdjuntar: Hashable {
         case .pedirFigura: h.combine(13)
         case .carpeta: h.combine(14)
         case .levantamiento: h.combine(15)
+        case .escanear: h.combine(16)
         }
     }
 }
@@ -340,6 +343,8 @@ struct HojaAdjuntarChat: View {
         (.tareas, "Lista de tareas", "checklist", 0x1E7A4A),
         (.tabla, "Tabla", "tablecells.fill", 0x4B49C8),
         (.camara, "Cámara", "camera.fill", 0xC93C35),
+        // Con esta son ocho: dos filas de cuatro justas.
+        (.escanear, "Escanear", "doc.viewfinder", 0x1098AD),
     ]
 
     /// Lo que se usa menos, en chips debajo (como Windows): el proyecto, sus
@@ -385,7 +390,7 @@ struct HojaAdjuntarChat: View {
     /// (`OpcionesDeAdjuntar.delCatalogo` de Android): oculta, no sale.
     static func delCatalogo(_ a: AccionAdjuntar) -> String {
         switch a {
-        case .foto, .archivo, .camara, .pegar, .levantamiento: Disponible.visores
+        case .foto, .archivo, .camara, .escanear, .pegar, .levantamiento: Disponible.visores
         case .lienzo, .figura, .pedirFigura: Disponible.lienzo
         case .tareas: Disponible.tareas
         case .voz(.clase): Disponible.grabar
@@ -452,7 +457,8 @@ struct HojaAdjuntarChat: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(accion == .camara && !UIImagePickerController.isSourceTypeAvailable(.camera))
+                    .disabled((accion == .camara && !UIImagePickerController.isSourceTypeAvailable(.camera))
+                        || (accion == .escanear && !EscanerDelChat.sePuede))
                 }
             }
             Divider()

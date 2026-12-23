@@ -551,9 +551,18 @@ struct BurbujaPagina: View {
         .task(id: mensaje.id) { await leer() }
     }
 
+    /// Las hojas ya pintadas: al volver a verlas salen al momento.
+    private static let pintadas: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 60
+        return c
+    }()
+
     private func leer() async {
         let nucleo = almacen.nucleo
         let (chat, id) = (chat, mensaje.id)
+        let clave = "\(chat)|\(id)" as NSString
+        if let hecha = Self.pintadas.object(forKey: clave) { hoja = hecha }
         let leida = await Task.detached(priority: .utility) { try? nucleo.hojaDePagina(chat: chat, id: id) }.value
         guard let leida = leida ?? nil else {
             falta = true
@@ -573,7 +582,12 @@ struct BurbujaPagina: View {
             guard let doc = PDFDocument(url: URL(fileURLWithPath: pdf)), let p = doc.page(at: pagina) else { return nil }
             return p.thumbnail(of: CGSize(width: lado, height: lado * 1.5), for: .cropBox)
         }.value
-        if let pintada { hoja = pintada } else { falta = true }
+        if let pintada {
+            hoja = pintada
+            Self.pintadas.setObject(pintada, forKey: clave)
+        } else if hoja == nil {
+            falta = true
+        }
     }
 }
 

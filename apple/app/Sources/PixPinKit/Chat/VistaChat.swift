@@ -2,8 +2,10 @@
 // el papel de fondo, la cabecera en pastillas (el proyecto y la lupa), la
 // conversacion por paginas y la isla de escribir abajo.
 //
-// La conversacion es una `LazyVStack`: solo existen las filas que se ven, y
-// la pagina anterior se pide al llegar arriba (§4bis.2 del plan); tras un
+// La conversacion es una `LazyVStack`: solo existen las filas que se ven. Al
+// abrir sale la ultima pagina y lo de antes llega detras, entero (como en
+// Android y Telegram): al subir ya esta. Las fotos se miden y las cercanas
+// se leen por delante (`Chat/PrecargaDelChat.swift`). Tras un
 // salto (desde Buscar, el timeline, una cita) se carga solo la pagina del
 // mensaje y lo de despues al bajar.
 //
@@ -54,6 +56,8 @@ public struct VistaChat: View {
     @State private var fotos: [PhotosPickerItem] = []
     @State private var importando = false
     @State private var camara = false
+    /// El escaner de documentos del sistema.
+    @State private var escaner = false
     /// Las fotos elegidas, en el cuadro de enviar con su descripcion.
     @State private var porEnviar: LoteDeFotos?
     /// Elegir un proyecto o una pagina de un proyecto para adjuntar.
@@ -96,7 +100,12 @@ public struct VistaChat: View {
     private var cargados: [MensajeChat] { almacen.mensajes[chat] ?? [] }
 
     /// El ultimo fijado de lo cargado («Mensaje fijado», arriba).
-    private var fijado: MensajeChat? { cargados.last(where: \.fijado) }
+    private var fijado: MensajeChat? { hechas.fijado(cargados) }
+
+    /// Lo que sale de la lista entera, contado una vez por lista.
+    @State private var hechas = FilasHechas()
+    /// Lo que cambia lo trae otro aparato: a quien lee arriba no se le baja.
+    @State private var trayendo = false
 
     /// Aquel al que se responde, si sigue cargado.
     private var respondido: MensajeChat? {
@@ -109,7 +118,7 @@ public struct VistaChat: View {
     /// Windows e1150e8), salvo con la lupa o al ir a el desde su carpeta.
     private var filas: [MensajeChat] {
         if buscador.filtrando { return buscador.hallados.map(\.mensaje) }
-        let todas = CarpetasDelChat.sinLoDeDentro(cargados, salvo: destacado)
+        let todas = hechas.filas(cargados, salvo: destacado)
         // Con una asignatura elegida arriba, solo lo suyo (y lo recien puesto,
         // que aun no lleva la etiqueta).
         guard esDeAsignaturas, let a = asignaturaElegida else { return todas }
@@ -216,18 +225,26 @@ public struct VistaChat: View {
             // Si se vino por un salto, la carga es la suya.
             if atenderSalto() || enSalto { return }
             await almacen.abrir(chat: chat)
+            await almacen.prepararFotos(chat: chat)
+            await almacen.cargarAnteriores(chat: chat)
+            await almacen.prepararFotos(chat: chat)
             await menu.recogerRestos()
         }
         .onReceive(nav.$saltoAMensaje) { _ in _ = atenderSalto() }
         // Compartido, de quien es cada burbuja: al cambiar lo que se ve o
         // quien esta dentro (Windows b89c058).
-        .task(id: filas.map(\.id)) { compartida.releer(filas) }
+        .task(id: FilasHechas.firma(filas)) { compartida.releer(filas) }
         .onChange(of: chapas.personas[chat]) { _, _ in compartida.releer(filas) }
         // Lo que trae otro aparato al sincronizar: se relee (si no se esta
         // en un salto, que se perderia).
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in
             guard !enSalto else { return }
-            Task { await almacen.abrir(chat: chat) }
+            trayendo = true
+            Task {
+                await almacen.abrir(chat: chat)
+                await almacen.prepararFotos(chat: chat)
+                trayendo = false
+            }
         }
         // Lo elegido que ya no esta cargado (borrado, otra pagina) se olvida.
         .task(id: chat) { await mirarAsignaturas() }
@@ -333,6 +350,18 @@ public struct VistaChat: View {
             }, alAcabar: { camara = false })
             .ignoresSafeArea()
         }
+        .fullScreenCover(isPresented: $escaner) {
+            EscanerDelChat { url in
+                escaner = false
+                guard let url else { return }
+                let (chat, almacen) = (self.chat, self.almacen)
+                Task {
+                    await almacen.adjuntar(urls: [url], en: chat)
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+            .ignoresSafeArea()
+        }
         .background { atajos }
         .sheet(isPresented: $verInfo) {
             VistaInfoChat(almacen: almacen, chat: chat, titulo: ficha?.nombre ?? "")
@@ -356,12 +385,16 @@ public struct VistaChat: View {
         ScrollViewReader { lector in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6 * f) {
+                    // Solo si se llega antes que la tanda. Con su `id`: si
+                    // sigue a la vista tras una, pide la otra (antes pedia
+                    // una sola vez y se quedaba girando).
                     if !buscador.filtrando, almacen.quedanAnteriores(chat: chat) {
                         ProgressView().frame(maxWidth: .infinity)
-                            .task { await almacen.cargarAnteriores(chat: chat) }
+                            .task(id: almacen.inicioCargado(chat)) { await almacen.cargarAnteriores(chat: chat) }
                     }
                     let lista = filas
-                    ForEach(Array(lista.enumerated()), id: \.element.id) { i, m in
+                    ForEach(hechas.sitios(lista)) { sitio in
+                        let i = sitio.indice, m = lista[i]
                         if !buscador.filtrando, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
                             SeparadorDeDia(cuando: m.cuando)
                         }
@@ -370,10 +403,11 @@ public struct VistaChat: View {
                             // Telegram (Windows 9b09dccf, Mac 6366624).
                             .modifier(DeslizarParaResponder { menu.responder(m) })
                             .id(m.id)
+                            .onAppear { asoma(i, de: lista) }
                     }
                     if !buscador.filtrando, almacen.quedanPosteriores(chat: chat) {
                         ProgressView().frame(maxWidth: .infinity)
-                            .task { await almacen.cargarPosteriores(chat: chat) }
+                            .task(id: lista.count) { await almacen.cargarPosteriores(chat: chat) }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -403,8 +437,9 @@ public struct VistaChat: View {
                     PildoraDelPapel(texto: "Aún no hay nada aquí")
                 }
             }
-            .onChange(of: almacen.mensajes[chat]?.last?.id) { _, ultimo in
-                if let ultimo, !enSalto, !buscador.filtrando {
+            .onChange(of: almacen.mensajes[chat]?.last?.id) { antes, ultimo in
+                // Al abrir ya sale por el final.
+                if let ultimo, antes != nil, !enSalto, !buscador.filtrando, !(trayendo && lejosDelFinal) {
                     withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
                 }
             }
@@ -554,7 +589,22 @@ public struct VistaChat: View {
     /// Aquel al que responde `m`, si esta cargado.
     private func citado(por m: MensajeChat) -> MensajeChat? {
         guard let id = m.respondeA, !id.isEmpty else { return nil }
-        return cargados.first { $0.id == id }
+        return hechas.mensaje(id, en: cargados)
+    }
+
+    /// Una fila entra en pantalla: lo de sus vecinas se prepara ya, y si
+    /// queda poco por encima se pide otra tanda.
+    private func asoma(_ i: Int, de lista: [MensajeChat]) {
+        guard !buscador.filtrando else { return }
+        let lado = MedidasChatCompacto.ladoFoto(escala: f, tope: anchoBurbuja)
+        PrecargaDelChat.alrededor(de: i, en: lista, chat: chat, almacen: almacen, lado: Int(lado * 2))
+        guard i < (enSalto ? PrecargaDelChat.margenEnSalto : PrecargaDelChat.margen),
+              almacen.quedanAnteriores(chat: chat) else { return }
+        let (almacen, chat) = (self.almacen, self.chat)
+        Task {
+            await almacen.cargarAnteriores(chat: chat)
+            await almacen.prepararFotos(chat: chat)
+        }
     }
 
     // MARK: Tocar y abrir
@@ -865,6 +915,8 @@ public struct VistaChat: View {
             importando = true
         case .camara:
             camara = true
+        case .escanear:
+            escaner = true
         case .lienzo:
             Task {
                 guard let m = await almacen.crearLienzo(en: chat) else { return }

@@ -193,6 +193,80 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertEqual(blanco, 0, accuracy: 0.001)
     }
 
+    // MARK: El chat, cargado por delante
+
+    /// Lo de antes llega entero detras de la primera pagina, y releer (tras
+    /// sincronizar) no lo quita.
+    @MainActor func testElChatSeCargaEnteroDetrasDeLaPrimeraPagina() async throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("chat-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let a = try Almacen(raiz: raiz, nombreDelAparato: "iPhone")
+        let chat = try a.nucleo.crearChat(nombre: "Largo").id
+        for i in 0 ..< 700 { _ = try a.nucleo.escribirNota(chat: chat, texto: "nota \(i)", respondeA: nil) }
+        await a.abrir(chat: chat)
+        XCTAssertEqual(a.mensajes[chat]?.count, Int(Almacen.tamPagina))
+        XCTAssertTrue(a.quedanAnteriores(chat: chat))
+        // Dos a la vez no la traen dos veces.
+        async let una: Void = a.cargarAnteriores(chat: chat)
+        async let otra: Void = a.cargarAnteriores(chat: chat)
+        _ = await (una, otra)
+        XCTAssertEqual(a.mensajes[chat]?.map(\.texto), (0 ..< 700).map { "nota \($0)" })
+        XCTAssertFalse(a.quedanAnteriores(chat: chat))
+        await a.abrir(chat: chat)
+        XCTAssertEqual(a.mensajes[chat]?.count, 700)
+        // El que se ve no se suelta al faltar memoria.
+        a.aligerar(visible: nil)
+        XCTAssertEqual(a.mensajes[chat]?.count, 700)
+    }
+
+    /// Lo que entra por arriba no mueve lo que se esta leyendo.
+    @MainActor func testLoDeAntesNoMueveLoQueSeLee() throws {
+        final class Lista: ObservableObject { @Published var n = Array(1000 ..< 1060) }
+        struct Chat: View {
+            @ObservedObject var lista: Lista
+            var body: some View {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(lista.n, id: \.self) { i in Color(white: i % 2 == 0 ? 0 : 1).frame(height: 50).id(i) }
+                    }
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+        func deslizable(_ v: UIView) -> UIScrollView? {
+            (v as? UIScrollView) ?? v.subviews.lazy.compactMap { deslizable($0) }.first
+        }
+        let lista = Lista()
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        w.rootViewController = UIHostingController(rootView: Chat(lista: lista))
+        w.isHidden = false
+        defer { w.isHidden = true }
+        func esperar() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)); w.layoutIfNeeded() }
+        esperar()
+        guard let s = deslizable(w), s.contentSize.height > 1000 else { throw XCTSkip("la ventana no se pinta") }
+        s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y - 800), animated: false)
+        esperar()
+        let antes = s.contentSize.height - s.contentOffset.y
+        lista.n = Array(0 ..< 1060)
+        esperar()
+        XCTAssertGreaterThan(s.contentSize.height, 20_000)
+        XCTAssertEqual(s.contentSize.height - s.contentOffset.y, antes, accuracy: 60)
+    }
+
+    /// El escaneo sale en un PDF con todas sus hojas.
+    func testElEscaneoEsUnPdf() throws {
+        let hoja = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 300)).image { c in
+            UIColor.white.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 200, height: 300))
+        }
+        let url = try XCTUnwrap(EscanerDelChat.pdf(paginas: 3, nombre: "Escaneo") { _ in hoja })
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let doc = try XCTUnwrap(CGPDFDocument(url as CFURL))
+        XCTAssertEqual(doc.numberOfPages, 3)
+        XCTAssertEqual(url.lastPathComponent, "Escaneo.pdf")
+        XCTAssertNil(EscanerDelChat.pdf(paginas: 0, nombre: "x") { _ in hoja })
+    }
+
     // MARK: El zoom, sujeto a los dedos
 
     /// Al acercar los puntos, lo de debajo de los dedos no se mueve.

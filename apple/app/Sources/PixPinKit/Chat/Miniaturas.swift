@@ -90,7 +90,7 @@ public final class Miniaturas: @unchecked Sendable {
         if let hecha = cache.object(forKey: clave as NSString) { return hecha.imagen }
         let tarea: Task<CGImage?, Never> = conCerrojo {
             if let t = enCurso[clave] { return t }
-            let t = Task.detached(priority: .utility) { [weak self] () -> CGImage? in
+            let t = Task.detached(priority: .userInitiated) { [weak self] () -> CGImage? in
                 let imagen = Miniaturas.leer(url, lado: lado)
                 self?.terminar(clave, imagen)
                 return imagen

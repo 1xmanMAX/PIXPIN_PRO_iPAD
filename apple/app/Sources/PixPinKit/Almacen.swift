@@ -90,6 +90,10 @@ public final class Almacen: ObservableObject {
     /// Cuantos mensajes trae cada pagina: los que caben en una ventana alta
     /// con margen para desplazarse sin esperar.
     public nonisolated static let tamPagina: UInt32 = 60
+    /// **Lo de antes se trae detras, de una vez** (como Android y Telegram,
+    /// que tienen el chat entero en memoria): al subir ya esta, sin rueda.
+    /// Un chat mas largo sigue por tandas de estas, mucho antes de llegar.
+    public nonisolated static let tamTanda: UInt64 = 2000
 
     @Published public private(set) var chats: [FichaChat] = []
     @Published public private(set) var error: String?
@@ -106,6 +110,9 @@ public final class Almacen: ObservableObject {
     private var turnos: [String: Int] = [:]
     /// Chats pidiendo ya lo de despues (para no pedirlo dos veces).
     private var cargandoPosteriores: Set<String> = []
+    private var cargandoAnteriores: Set<String> = []
+    /// El chat que se esta viendo: no se suelta al faltar memoria.
+    private var alFrente: String?
     /// Rutas ya resueltas (`chat` + `ruta` del mensaje -> fichero). Pocas
     /// y pequenas; se sueltan al aligerar.
     private var rutas: [String: URL] = [:]
@@ -160,13 +167,19 @@ public final class Almacen: ObservableObject {
         if let ficha = chats.first(where: { $0.id == chat }) {
             nucleo.ponerAlFrente(frente: .chat(id: ficha.id, nombre: ficha.nombre))
         }
+        alFrente = chat
         let turno = nuevoTurno(chat)
+        // Releer (tras sincronizar, al volver) no quita lo de antes que ya
+        // estaba cargado: quien leia arriba sigue donde estaba.
+        let hasta = quedanPosteriores(chat: chat) ? nil : desde[chat]
         do {
             let pagina = try await Task.detached(priority: .userInitiated) {
-                try nucleo.ultimosMensajes(chat: chat, cuantos: Almacen.tamPagina)
+                let ultima = try nucleo.ultimosMensajes(chat: chat, cuantos: Almacen.tamPagina)
+                guard let hasta, hasta < ultima.desde else { return ultima }
+                return try Almacen.tramo(nucleo, chat, desde: hasta, hasta: ultima.total)
             }.value
             guard turno == turnos[chat] else { return }
-            mensajes[chat] = pagina.mensajes
+            if mensajes[chat] != pagina.mensajes { mensajes[chat] = pagina.mensajes }
             totales[chat] = pagina.total
             desde[chat] = pagina.desde
         } catch {
@@ -177,6 +190,7 @@ public final class Almacen: ObservableObject {
     /// Ya no hay ningun chat delante (se cerro la ventana): lo que llegue
     /// suelto va a «Mensajes guardados».
     public func nadaAlFrente() {
+        alFrente = nil
         nucleo.ponerAlFrente(frente: .nada)
     }
 
@@ -185,15 +199,33 @@ public final class Almacen: ObservableObject {
         (desde[chat] ?? 0) > 0
     }
 
-    /// La pagina anterior a lo cargado (al subir en el chat).
+    /// Los mensajes de `desde` a `hasta` (el nucleo da como mucho 500 de
+    /// una vez).
+    nonisolated static func tramo(_ nucleo: Nucleo, _ chat: String, desde: UInt64, hasta: UInt64) throws -> PaginaMensajes {
+        var todo = try nucleo.mensajes(chat: chat, desde: desde, cuantos: UInt32(min(hasta - min(desde, hasta), 500)))
+        while true {
+            let sigue = todo.desde + UInt64(todo.mensajes.count)
+            guard sigue < hasta else { return todo }
+            let otra = try nucleo.mensajes(chat: chat, desde: sigue, cuantos: UInt32(min(hasta - sigue, 500)))
+            guard !otra.mensajes.isEmpty else { return todo }
+            todo.mensajes += otra.mensajes
+            todo.total = otra.total
+        }
+    }
+
+    /// Desde que mensaje esta cargado un chat.
+    func inicioCargado(_ chat: String) -> UInt64 { desde[chat] ?? 0 }
+
+    /// La tanda anterior a lo cargado (detras de la primera pagina, y al
+    /// acercarse a lo mas viejo cargado).
     public func cargarAnteriores(chat: String) async {
-        guard let inicio = desde[chat], inicio > 0 else { return }
+        guard let inicio = desde[chat], inicio > 0, cargandoAnteriores.insert(chat).inserted else { return }
+        defer { cargandoAnteriores.remove(chat) }
         let nucleo = self.nucleo
-        let cuantos = UInt32(min(UInt64(Almacen.tamPagina), inicio))
-        let pedir = inicio - UInt64(cuantos)
+        let pedir = inicio - min(Almacen.tamTanda, inicio)
         do {
             let pagina = try await Task.detached(priority: .userInitiated) {
-                try nucleo.mensajes(chat: chat, desde: pedir, cuantos: cuantos)
+                try Almacen.tramo(nucleo, chat, desde: pedir, hasta: inicio)
             }.value
             // Si mientras tanto se cargo otra cosa (un salto), no se pega.
             guard desde[chat] == inicio else { return }
@@ -630,9 +662,38 @@ public final class Almacen: ObservableObject {
         }
     }
 
+    /// **Las fotos del chat, medidas por delante** (como Android,
+    /// `HuecoDeLaFoto`): donde esta cada una y lo que mide, fuera del hilo
+    /// principal y las del final primero. La que entra al subir pinta su
+    /// caja exacta y nada salta.
+    func prepararFotos(chat: String) async {
+        let faltan = (mensajes[chat] ?? []).reversed().compactMap { m -> String? in
+            guard m.clase == "IMAGEN", let ruta = m.ruta, rutas[chat + "\u{0}" + ruta] == nil else { return nil }
+            return ruta
+        }
+        guard !faltan.isEmpty else { return }
+        let nucleo = self.nucleo
+        for i in stride(from: 0, to: faltan.count, by: 100) {
+            let trozo = Array(faltan[i ..< min(i + 100, faltan.count)])
+            let hechas = await Task.detached(priority: .utility) { () -> [String: URL] in
+                var hechas: [String: URL] = [:]
+                for ruta in trozo {
+                    guard let absoluta = try? nucleo.rutaAbsoluta(chat: chat, rutaRelativa: ruta) else { continue }
+                    let url = URL(fileURLWithPath: absoluta)
+                    _ = Miniaturas.compartidas.medida(url)
+                    hechas[ruta] = url
+                }
+                return hechas
+            }.value
+            for (ruta, url) in hechas { rutas[chat + "\u{0}" + ruta] = url }
+            if Task.isCancelled { return }
+        }
+    }
+
     /// Suelta lo que no se ve: deja solo la ultima pagina del chat
     /// `visible` y vacia las caches del nucleo.
     public func aligerar(visible: String?) {
+        let visible = visible ?? alFrente
         for (chat, lista) in mensajes where chat != visible {
             _ = lista
             mensajes[chat] = nil
