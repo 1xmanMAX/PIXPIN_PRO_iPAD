@@ -100,6 +100,11 @@ struct EditorDePropiedad<Texto: View>: View {
                     .frame(minHeight: 28)
             }
             .buttonStyle(.plain)
+        } else if p.tipo == "lugar" {
+            HStack(spacing: 6) {
+                texto()
+                BotonDeMapa(guardado: p.paraEditar)
+            }
         } else {
             texto().keyboardType(teclado)
         }

@@ -131,6 +131,41 @@ pub struct PropiedadMac {
 }
 
 /// La clave del texto de un calculo (`col-calc-suma`).
+/// **Un lugar de una base** (Windows 045e1991, `mesa/lugar.rs`), leido de
+/// lo guardado en su celda: el nombre, el punto si lo lleva y que se abre
+/// en el mapa (el punto, el enlace que lleve el texto o buscar el nombre).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LugarMac {
+    pub nombre: String,
+    pub latitud: Option<f64>,
+    pub longitud: Option<f64>,
+    /// El enlace de mapa que lleva el texto, si no tiene punto.
+    pub enlace: Option<String>,
+    /// Lo que se busca en el mapa, si no hay punto ni enlace.
+    pub buscar: Option<String>,
+}
+
+/// Lee el lugar guardado en una celda; nada si esta vacio.
+#[uniffi::export]
+pub fn lugar_de_celda(guardado: String) -> Option<LugarMac> {
+    use pindesk_bases::lugar::{LugarDeMapa, QueAbrir};
+    let l = LugarDeMapa::de(&guardado);
+    let que = l.que_abrir()?;
+    Some(LugarMac {
+        nombre: l.nombre.clone(),
+        latitud: l.punto.map(|p| p.0),
+        longitud: l.punto.map(|p| p.1),
+        enlace: match &que {
+            QueAbrir::Enlace(u) => Some(pindesk_bases::validacion::url(u).unwrap_or_else(|| u.clone())),
+            _ => None,
+        },
+        buscar: match que {
+            QueAbrir::Buscar(t) => Some(t),
+            _ => None,
+        },
+    })
+}
+
 #[uniffi::export]
 pub fn clave_de_calculo(funcion: String) -> String {
     match funcion.as_str() {
@@ -4634,6 +4669,19 @@ fn nombre_de_archivo(a: &pindesk_bases::modelo::RefArchivo) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn un_lugar_se_lee_con_su_punto_su_enlace_o_lo_que_se_busca() {
+        let l = lugar_de_celda("Obra norte (40.416775, -3.703790)".into()).unwrap();
+        assert_eq!(l.nombre, "Obra norte");
+        assert!((l.latitud.unwrap() - 40.416775).abs() < 1e-6 && (l.longitud.unwrap() + 3.70379).abs() < 1e-6);
+        assert!(l.enlace.is_none() && l.buscar.is_none());
+        let l = lugar_de_celda("Calle Mayor 3, Madrid".into()).unwrap();
+        assert_eq!(l.buscar.as_deref(), Some("Calle Mayor 3, Madrid"));
+        let l = lugar_de_celda("https://maps.app.goo.gl/abc".into()).unwrap();
+        assert!(l.enlace.as_deref().is_some_and(|u| u.starts_with("https://")), "{l:?}");
+        assert!(lugar_de_celda("  ".into()).is_none());
+    }
 
     #[test]
     fn un_boton_pide_confirmacion_pone_su_valor_y_se_deshace_de_una_vez() {

@@ -168,6 +168,12 @@ struct VistaRejillaIPad: View {
                     m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
                 }
                 .id("\(f.id)#\(c.id)")
+            case "lugar":
+                CeldaDeTexto(texto: v, tipo: c.tipo, ajustar: t.ajustarTexto == true) { nuevo in
+                    m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
+                }
+                .id("\(f.id)#\(c.id)")
+                .safeAreaInset(edge: .leading, spacing: 4) { BotonDeMapa(guardado: v) }
             case "archivos":
                 Button { abrir(f.id) } label: { fichas(f.archivos.indices.contains(c.indice) ? f.archivos[c.indice] : []) }
                     .buttonStyle(.plain)
@@ -286,6 +292,47 @@ extension ModeloMesa {
         default:
             break
         }
+    }
+}
+
+/// **Abrir un lugar en Mapas** (Windows 045e1991, Mac f45104e3): su punto,
+/// el enlace que lleve o la busqueda del nombre. Solo al tocarlo sale algo
+/// del aparato. Vacio, no sale.
+struct BotonDeMapa: View {
+    let guardado: String
+
+    var body: some View {
+        if let l = lugarDeCelda(guardado: guardado) {
+            Button { abrir(l) } label: {
+                Image(systemName: l.latitud == nil ? "map" : "mappin.and.ellipse").frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Paleta.v2.acento)
+            .accessibilityLabel(Lengua.t("col-lugar-abrir"))
+        }
+    }
+
+    private func abrir(_ l: LugarMac) {
+        guard let url = Self.url(l) else { return fallo() }
+        UIApplication.shared.open(url) { bien in
+            if !bien { fallo() }
+        }
+    }
+
+    private func fallo() { CuadrosIPad.avisar(Lengua.t("col-boton-no-abre")) }
+
+    static func url(_ l: LugarMac) -> URL? {
+        if l.latitud == nil, let e = l.enlace { return URL(string: e) }
+        var c = URLComponents(string: "https://maps.apple.com/")
+        if let la = l.latitud, let lo = l.longitud {
+            c?.queryItems = [URLQueryItem(name: "ll", value: "\(la),\(lo)")]
+                + (l.nombre.isEmpty ? [] : [URLQueryItem(name: "q", value: l.nombre)])
+        } else if let b = l.buscar {
+            c?.queryItems = [URLQueryItem(name: "q", value: b)]
+        } else {
+            return nil
+        }
+        return c?.url
     }
 }
 
