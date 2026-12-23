@@ -53517,6 +53517,90 @@ public func FfiConverterTypeLogoDeArchivo_lower(_ value: LogoDeArchivo) -> RustB
 
 
 /**
+ * La clave del texto de un calculo (`col-calc-suma`).
+ * **Un lugar de una base** (Windows 045e1991, `mesa/lugar.rs`), leido de
+ * lo guardado en su celda: el nombre, el punto si lo lleva y que se abre
+ * en el mapa (el punto, el enlace que lleve el texto o buscar el nombre).
+ */
+public struct LugarMac: Equatable, Hashable {
+    public var nombre: String
+    public var latitud: Double?
+    public var longitud: Double?
+    /**
+     * El enlace de mapa que lleva el texto, si no tiene punto.
+     */
+    public var enlace: String?
+    /**
+     * Lo que se busca en el mapa, si no hay punto ni enlace.
+     */
+    public var buscar: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, latitud: Double?, longitud: Double?, 
+        /**
+         * El enlace de mapa que lleva el texto, si no tiene punto.
+         */enlace: String?, 
+        /**
+         * Lo que se busca en el mapa, si no hay punto ni enlace.
+         */buscar: String?) {
+        self.nombre = nombre
+        self.latitud = latitud
+        self.longitud = longitud
+        self.enlace = enlace
+        self.buscar = buscar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LugarMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLugarMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LugarMac {
+        return
+            try LugarMac(
+                nombre: FfiConverterString.read(from: &buf), 
+                latitud: FfiConverterOptionDouble.read(from: &buf), 
+                longitud: FfiConverterOptionDouble.read(from: &buf), 
+                enlace: FfiConverterOptionString.read(from: &buf), 
+                buscar: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LugarMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterOptionDouble.write(value.latitud, into: &buf)
+        FfiConverterOptionDouble.write(value.longitud, into: &buf)
+        FfiConverterOptionString.write(value.enlace, into: &buf)
+        FfiConverterOptionString.write(value.buscar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLugarMac_lift(_ buf: RustBuffer) throws -> LugarMac {
+    return try FfiConverterTypeLugarMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLugarMac_lower(_ value: LugarMac) -> RustBuffer {
+    return FfiConverterTypeLugarMac.lower(value)
+}
+
+
+/**
  * Los mandos de este fotograma (`avance` y `lado` de -1 a 1; lado +1, la
  * derecha).
  */
@@ -83292,6 +83376,30 @@ fileprivate struct FfiConverterOptionTypeLlamadaSecreta: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLugarMac: FfiConverterRustBuffer {
+    typealias SwiftType = LugarMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLugarMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLugarMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMapaGrafito: FfiConverterRustBuffer {
     typealias SwiftType = MapaGrafito?
 
@@ -95405,9 +95513,6 @@ public func guionDeMarcarPaginas() -> String  {
     )
 })
 }
-/**
- * La clave del texto de un calculo (`col-calc-suma`).
- */
 public func claveDeCalculo(funcion: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -95423,6 +95528,17 @@ public func estilosDeBloque() -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_estilos_de_bloque(uniffiCallStatus
+    )
+})
+}
+/**
+ * Lee el lugar guardado en una celda; nada si esta vacio.
+ */
+public func lugarDeCelda(guardado: String) -> LugarMac?  {
+    return try!  FfiConverterOptionTypeLugarMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_lugar_de_celda(
+        FfiConverterString.lower(guardado),uniffiCallStatus
     )
 })
 }
@@ -98294,10 +98410,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_guion_de_marcar_paginas() != 43781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_clave_de_calculo() != 28875) {
+    if (uniffi_pixpin_nucleo_checksum_func_clave_de_calculo() != 49361) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_estilos_de_bloque() != 45247) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_lugar_de_celda() != 58630) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_plantillas_de_serie() != 637) {
