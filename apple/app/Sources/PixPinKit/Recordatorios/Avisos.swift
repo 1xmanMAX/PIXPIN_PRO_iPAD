@@ -14,6 +14,9 @@ enum AvisosRecordatorio {
     static let claveCuando = "cuando"
     static let claveLista = "lista"
     static let claveIndice = "indice"
+    /// De una llamada: el chat de la tarea y si suena su grabacion.
+    static let claveNombreChat = "nombreChat"
+    static let claveConVoz = "conVoz"
     /// La fuerza con que pide atencion la tarjeta (1 a 4; sin ella, quieta).
     static let claveIntensidad = "intensidad"
 
@@ -57,6 +60,10 @@ enum AvisosRecordatorio {
         if r.llamada {
             // Una llamada: con su timbre, y tocarla la abre contestada.
             datos[Llamada.claveNombre] = r.texto
+            if r.tarea != nil {
+                datos[claveNombreChat] = r.nombreChat
+                if r.nivel == 4 { datos[claveConVoz] = "1" }
+            }
             var a = Aviso(id: r.clave, categoria: .llamada, titulo: "Llamada entrante",
                           texto: Llamada.titulo(texto), cuando: r.cuando, datos: datos)
             a.sonido = TonoLlamada.nombre
