@@ -255,11 +255,19 @@ final class LienzoEditorTests: XCTestCase {
             return (0 ..< 160).flatMap { y in (0 ..< 240).map { datos[y * ctx.bytesPerRow + $0 * 4] } }
         }
         let dia = try pintar(leido, papel: 1)
-        XCTAssertGreaterThan(dia.filter { $0 < 140 }.count, 20, "el grafito, oscuro sobre blanco")
+        // El grano cambia en cada trazo: se mira que haya raya (el cuadro gris
+        // de antes era todo 236) y que el papel de alrededor siga blanco.
+        XCTAssertGreaterThan(dia.filter { $0 < 200 }.count, 100, "el grafito, oscuro sobre blanco")
+        let zona = try XCTUnwrap(leido.caja).intersection(caja)
+        var blancos = 0
+        for y in Int(zona.minY) ..< Int(zona.maxY) {
+            for x in Int(zona.minX) ..< Int(zona.maxX) where dia[y * 240 + x] == 255 { blancos += 1 }
+        }
+        XCTAssertGreaterThan(Double(blancos), Double(zona.width * zona.height) * 0.3, "sin cuadro detras")
         var cache: [ColorLienzo: ColorLienzo] = [:]
         let negro = ColorLienzo(r: 0, g: 0, b: 0, a: 1)
         let noche = try pintar(leido.sobrePapel(negro, cache: &cache), papel: 0)
-        XCTAssertGreaterThan(noche.filter { $0 > 90 }.count, 20, "y claro sobre negro")
+        XCTAssertGreaterThan(noche.filter { $0 > 60 }.count, 100, "y claro sobre negro")
     }
 
     /// De noche, la letra de dentro de una caja clara sigue oscura; la de
