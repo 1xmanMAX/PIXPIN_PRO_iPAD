@@ -9633,6 +9633,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func guardarPropiedad(id: String, prop: String?, nombre: String, tipo: String, opcionesNuevas: [String], quitarOpciones: [String], locale: String)  -> Bool
     
     /**
+     * Lo mismo, con la base de una RELACION nueva o el rollup (Windows
+     * 5f723fa8, `mesa/relaciones.rs`). La base de una relacion guardada no
+     * cambia: sus filas son de la de antes.
+     */
+    func guardarPropiedadCon(id: String, prop: String?, nombre: String, tipo: String, opcionesNuevas: [String], quitarOpciones: [String], enlace: EnlaceDePropiedadMac?, locale: String)  -> Bool
+    
+    /**
      * **El historial de la fila**, por dia, del mas nuevo al mas viejo.
      */
     func historial(id: String, fila: String, locale: String, desfaseMin: Int32)  -> [DiaDeHistorialMac]
@@ -9734,6 +9741,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * con `borrar` (la base no se toca). Un paso de deshacer.
      */
     func opcionDeEnlazada(id: String, fila: String, bloque: String, opcion: String)  -> Bool
+    
+    /**
+     * **Lo que ofrece el editor de propiedad** para una relacion o un
+     * rollup (Windows 5f723fa8). `prop`: la editada (nada, una nueva);
+     * `elegido`: lo que se va eligiendo (manda sobre lo guardado).
+     */
+    func opcionesDeRelacion(id: String, prop: String?, elegido: EnlaceDePropiedadMac?, locale: String)  -> OpcionesDeRelacionMac?
     
     /**
      * **«Ver» › Ordenar**: por `prop` (nada: el orden de siempre).
@@ -10817,6 +10831,28 @@ open func guardarPropiedad(id: String, prop: String?, nombre: String, tipo: Stri
 }
     
     /**
+     * Lo mismo, con la base de una RELACION nueva o el rollup (Windows
+     * 5f723fa8, `mesa/relaciones.rs`). La base de una relacion guardada no
+     * cambia: sus filas son de la de antes.
+     */
+open func guardarPropiedadCon(id: String, prop: String?, nombre: String, tipo: String, opcionesNuevas: [String], quitarOpciones: [String], enlace: EnlaceDePropiedadMac?, locale: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_guardar_propiedad_con(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(prop),
+        FfiConverterString.lower(nombre),
+        FfiConverterString.lower(tipo),
+        FfiConverterSequenceString.lower(opcionesNuevas),
+        FfiConverterSequenceString.lower(quitarOpciones),
+        FfiConverterOptionTypeEnlaceDePropiedadMac.lower(enlace),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **El historial de la fila**, por dia, del mas nuevo al mas viejo.
      */
 open func historial(id: String, fila: String, locale: String, desfaseMin: Int32) -> [DiaDeHistorialMac]  {
@@ -11086,6 +11122,24 @@ open func opcionDeEnlazada(id: String, fila: String, bloque: String, opcion: Str
         FfiConverterString.lower(fila),
         FfiConverterString.lower(bloque),
         FfiConverterString.lower(opcion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo que ofrece el editor de propiedad** para una relacion o un
+     * rollup (Windows 5f723fa8). `prop`: la editada (nada, una nueva);
+     * `elegido`: lo que se va eligiendo (manda sobre lo guardado).
+     */
+open func opcionesDeRelacion(id: String, prop: String?, elegido: EnlaceDePropiedadMac?, locale: String) -> OpcionesDeRelacionMac?  {
+    return try!  FfiConverterOptionTypeOpcionesDeRelacionMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_opciones_de_relacion(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(prop),
+        FfiConverterOptionTypeEnlaceDePropiedadMac.lower(elegido),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -42741,6 +42795,75 @@ public func FfiConverterTypeEnlaceDeNota_lower(_ value: EnlaceDeNota) -> RustBuf
 
 
 /**
+ * Una fila de la coleccion: su titulo y sus valores, en el orden de las
+ * columnas ([`TablaMac::columnas`]).
+ * La base de una RELACION nueva o el rollup que se guarda con la propiedad
+ * (Windows 5f723fa8): `destino` para una relacion; `relacion`, `propiedad`
+ * (nada: las filas) y `funcion` (`contar`, `suma`...) para un rollup.
+ */
+public struct EnlaceDePropiedadMac: Equatable, Hashable {
+    public var destino: String?
+    public var relacion: String?
+    public var propiedad: String?
+    public var funcion: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(destino: String?, relacion: String?, propiedad: String?, funcion: String?) {
+        self.destino = destino
+        self.relacion = relacion
+        self.propiedad = propiedad
+        self.funcion = funcion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EnlaceDePropiedadMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEnlaceDePropiedadMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EnlaceDePropiedadMac {
+        return
+            try EnlaceDePropiedadMac(
+                destino: FfiConverterOptionString.read(from: &buf), 
+                relacion: FfiConverterOptionString.read(from: &buf), 
+                propiedad: FfiConverterOptionString.read(from: &buf), 
+                funcion: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EnlaceDePropiedadMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.destino, into: &buf)
+        FfiConverterOptionString.write(value.relacion, into: &buf)
+        FfiConverterOptionString.write(value.propiedad, into: &buf)
+        FfiConverterOptionString.write(value.funcion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnlaceDePropiedadMac_lift(_ buf: RustBuffer) throws -> EnlaceDePropiedadMac {
+    return try FfiConverterTypeEnlaceDePropiedadMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnlaceDePropiedadMac_lower(_ value: EnlaceDePropiedadMac) -> RustBuffer {
+    return FfiConverterTypeEnlaceDePropiedadMac.lower(value)
+}
+
+
+/**
  * Un icono de enlace a la vista: donde esta (la esquina de arriba a la
  * derecha de su marca, en el mundo) y a que dibujo lleva.
  */
@@ -57358,6 +57481,94 @@ public func FfiConverterTypeOpcionesBusqueda_lower(_ value: OpcionesBusqueda) ->
 
 
 /**
+ * Lo que ofrece el editor para una relacion o un rollup de `prop` (nada:
+ * una nueva): las bases con que relacionar, si aun se puede elegir, las
+ * relaciones de esta base, las propiedades resumibles de la otra y los
+ * calculos que les valen; y lo puesto.
+ */
+public struct OpcionesDeRelacionMac: Equatable, Hashable {
+    public var bases: [OpcionMac]
+    public var seEligeLaBase: Bool
+    public var destino: String?
+    public var relaciones: [OpcionMac]
+    public var relacion: String?
+    public var propiedades: [OpcionMac]
+    public var propiedad: String?
+    public var funciones: [OpcionMac]
+    public var funcion: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bases: [OpcionMac], seEligeLaBase: Bool, destino: String?, relaciones: [OpcionMac], relacion: String?, propiedades: [OpcionMac], propiedad: String?, funciones: [OpcionMac], funcion: String?) {
+        self.bases = bases
+        self.seEligeLaBase = seEligeLaBase
+        self.destino = destino
+        self.relaciones = relaciones
+        self.relacion = relacion
+        self.propiedades = propiedades
+        self.propiedad = propiedad
+        self.funciones = funciones
+        self.funcion = funcion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OpcionesDeRelacionMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOpcionesDeRelacionMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OpcionesDeRelacionMac {
+        return
+            try OpcionesDeRelacionMac(
+                bases: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                seEligeLaBase: FfiConverterBool.read(from: &buf), 
+                destino: FfiConverterOptionString.read(from: &buf), 
+                relaciones: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                relacion: FfiConverterOptionString.read(from: &buf), 
+                propiedades: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                propiedad: FfiConverterOptionString.read(from: &buf), 
+                funciones: FfiConverterSequenceTypeOpcionMac.read(from: &buf), 
+                funcion: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OpcionesDeRelacionMac, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeOpcionMac.write(value.bases, into: &buf)
+        FfiConverterBool.write(value.seEligeLaBase, into: &buf)
+        FfiConverterOptionString.write(value.destino, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.relaciones, into: &buf)
+        FfiConverterOptionString.write(value.relacion, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.propiedades, into: &buf)
+        FfiConverterOptionString.write(value.propiedad, into: &buf)
+        FfiConverterSequenceTypeOpcionMac.write(value.funciones, into: &buf)
+        FfiConverterOptionString.write(value.funcion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpcionesDeRelacionMac_lift(_ buf: RustBuffer) throws -> OpcionesDeRelacionMac {
+    return try FfiConverterTypeOpcionesDeRelacionMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpcionesDeRelacionMac_lower(_ value: OpcionesDeRelacionMac) -> RustBuffer {
+    return FfiConverterTypeOpcionesDeRelacionMac.lower(value)
+}
+
+
+/**
  * Un operador del filtro y el valor que pide: `ninguno`, `texto`,
  * `numero`, `opcion` u `otro` (ese, con su valor de por defecto).
  */
@@ -61811,8 +62022,6 @@ public func FfiConverterTypeProyectoBorrado_lower(_ value: ProyectoBorrado) -> R
 
 
 /**
- * Una fila de la coleccion: su titulo y sus valores, en el orden de las
- * columnas ([`TablaMac::columnas`]).
  * Lo que paso al pulsar un boton: `que` es «nada», «no» (con `texto`, por
  * que), «preguntar» (`boton` es el titulo y `texto` la pregunta), «fallo» o
  * «hecho» (con los `enlaces` que abrir).
@@ -82507,6 +82716,30 @@ fileprivate struct FfiConverterOptionTypeEncontradoPorBaliza: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEnlaceDePropiedadMac: FfiConverterRustBuffer {
+    typealias SwiftType = EnlaceDePropiedadMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEnlaceDePropiedadMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEnlaceDePropiedadMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEnlaceEmparejar: FfiConverterRustBuffer {
     typealias SwiftType = EnlaceEmparejar?
 
@@ -83651,6 +83884,30 @@ fileprivate struct FfiConverterOptionTypeNotaRica: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeNotaRica.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeOpcionesDeRelacionMac: FfiConverterRustBuffer {
+    typealias SwiftType = OpcionesDeRelacionMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOpcionesDeRelacionMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOpcionesDeRelacionMac.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -101192,6 +101449,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_propiedad() != 26498) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_guardar_propiedad_con() != 5254) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_historial() != 62479) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -101238,6 +101498,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_opcion_de_enlazada() != 36864) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_opciones_de_relacion() != 52059) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ordenar() != 42624) {
