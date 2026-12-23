@@ -62,7 +62,7 @@ public struct RaizIPad: View {
     /// El iPad: la pantalla principal a la izquierda y lo abierto a la derecha.
     private func dosColumnas(_ almacen: Almacen) -> some View {
         NavigationSplitView(columnVisibility: $columnas) {
-            VistaProyectos(almacen: almacen, sincro: entorno.sincro)
+            VistaProyectos(almacen: almacen, sincro: entorno.sincro, alLado: true)
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(min: 330, ideal: 370, max: 440)

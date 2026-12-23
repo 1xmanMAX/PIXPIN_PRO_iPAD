@@ -31,9 +31,10 @@ public struct VistaProyectos: View {
     let sincro: Sincronizador?
     @ObservedObject private var nav = Navegacion.compartida
     @ObservedObject private var camara = CamaraDelPc.compartida
-    /// Compacto (el iPhone): el chat abierto no se marca en la lista (se ve
-    /// encima, a pantalla entera).
-    @Environment(\.horizontalSizeClass) private var clase
+    /// El chat abierto se ve al lado (las dos columnas del iPad) y se marca
+    /// en la lista; en el iPhone se ve encima, a pantalla entera. No vale la
+    /// clase de tamano: la columna de la lista siempre es compacta.
+    let alLado: Bool
     /// El proyecto que se va a borrar, mientras se pregunta.
     @State private var aBorrar: FichaChat?
     @ObservedObject private var logos = LogosProyecto.compartidos
@@ -68,15 +69,16 @@ public struct VistaProyectos: View {
     /// «No se pudo compartir el chat nuevo…», un rato.
     @State private var aviso: String?
 
-    public init(almacen: Almacen, sincro: Sincronizador? = nil) {
+    public init(almacen: Almacen, sincro: Sincronizador? = nil, alLado: Bool = false) {
         self.almacen = almacen
+        self.alLado = alLado
         self.sincro = sincro
     }
 
     /// El chat que se marca en la lista: el de la columna de la derecha del
     /// iPad (si es el chat lo que se ve alli).
     private var marcado: String? {
-        guard clase != .compact, (nav.seccion ?? .proyectos) == .proyectos else { return nil }
+        guard alLado, (nav.seccion ?? .proyectos) == .proyectos else { return nil }
         return nav.chatAbierto
     }
 
@@ -304,7 +306,7 @@ public struct VistaProyectos: View {
         VStack(alignment: .trailing, spacing: 12) {
             if conChats, !nav.enFunciones { botonesDeAbajo.padding(.trailing, 16) }
             if conBarra {
-                BarraInferiorIPad(almacen: almacen)
+                BarraInferiorIPad(almacen: almacen, alLado: alLado)
                     .frame(maxWidth: .infinity)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -460,7 +462,7 @@ public struct VistaProyectos: View {
     }
 
     private func archivar(_ chat: FichaChat, _ si: Bool) {
-        if si, nav.chatAbierto == chat.id, clase == .compact { nav.chatAbierto = nil }
+        if si, nav.chatAbierto == chat.id, !alLado { nav.chatAbierto = nil }
         let (nucleo, almacen, id) = (self.almacen.nucleo, self.almacen, chat.id)
         _ = Task<Void, Never> {
             let r = await Task.detached(priority: .userInitiated) {
