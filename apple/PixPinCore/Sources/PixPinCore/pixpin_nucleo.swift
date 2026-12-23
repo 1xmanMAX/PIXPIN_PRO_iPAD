@@ -10042,6 +10042,74 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func vistaNueva(id: String, nombre: String, tipo: String)  -> Bool
     
     /**
+     * Añade una accion: «poner», «crear» o «abrir». Falso si en la base no
+     * hay con que (sin propiedad URL no se abre nada).
+     */
+    func botonAnadir(clase: String)  -> Bool
+    
+    func botonAnadirValor(accion: UInt32) 
+    
+    /**
+     * En que base crea la fila (la de esta base: la abierta).
+     */
+    func botonBase(accion: UInt32, base: String) 
+    
+    /**
+     * «Pedir confirmación».
+     */
+    func botonConfirmar(si: Bool) 
+    
+    /**
+     * El editor como está, para pintarlo.
+     */
+    func botonEditor(locale: String)  -> EditorDeBotonMac?
+    
+    /**
+     * Elige lo que se pone (`clave` de [`EleccionDeBotonMac`]).
+     */
+    func botonElegir(accion: UInt32, rutaProp: String?, claveElegida: String) 
+    
+    /**
+     * Empieza a editar el boton `prop` de la base `id` (nada: uno nuevo).
+     */
+    func botonEmpezar(id: String, prop: String?) 
+    
+    /**
+     * La propiedad URL que abre la accion.
+     */
+    func botonEnlace(accion: UInt32, prop: String) 
+    
+    /**
+     * Lo escrito en un valor, convertido a su tipo; si no vale, se queda
+     * como texto y el boton avisara al pulsarlo.
+     */
+    func botonEscribir(accion: UInt32, rutaProp: String?, texto: String) 
+    
+    /**
+     * Pone o quita una fila de la relacion (una sola si no admite varias).
+     */
+    func botonFila(accion: UInt32, rutaProp: String?, fila: String) 
+    
+    /**
+     * Sube (-1) o baja (+1) una accion.
+     */
+    func botonMover(accion: UInt32, delta: Int32) 
+    
+    /**
+     * Otra propiedad en el valor, con su valor inicial.
+     */
+    func botonPropiedad(accion: UInt32, rutaProp: String?, nueva: String) 
+    
+    func botonQuitar(accion: UInt32) 
+    
+    func botonQuitarValor(accion: UInt32, prop: String) 
+    
+    /**
+     * El texto del boton (hasta 60 letras).
+     */
+    func botonTexto(texto: String) 
+    
+    /**
      * «Cancelar» mientras se piensa.
      */
     func iaCancelar() 
@@ -11966,6 +12034,194 @@ open func vistaNueva(id: String, nombre: String, tipo: String) -> Bool  {
         FfiConverterString.lower(tipo),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Añade una accion: «poner», «crear» o «abrir». Falso si en la base no
+     * hay con que (sin propiedad URL no se abre nada).
+     */
+open func botonAnadir(clase: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_anadir(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clase),uniffiCallStatus
+    )
+})
+}
+    
+open func botonAnadirValor(accion: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_anadir_valor(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * En que base crea la fila (la de esta base: la abierta).
+     */
+open func botonBase(accion: UInt32, base: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_base(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterString.lower(base),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * «Pedir confirmación».
+     */
+open func botonConfirmar(si: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_confirmar(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(si),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * El editor como está, para pintarlo.
+     */
+open func botonEditor(locale: String) -> EditorDeBotonMac?  {
+    return try!  FfiConverterOptionTypeEditorDeBotonMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_editor(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Elige lo que se pone (`clave` de [`EleccionDeBotonMac`]).
+     */
+open func botonElegir(accion: UInt32, rutaProp: String?, claveElegida: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_elegir(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterOptionString.lower(rutaProp),
+        FfiConverterString.lower(claveElegida),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Empieza a editar el boton `prop` de la base `id` (nada: uno nuevo).
+     */
+open func botonEmpezar(id: String, prop: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_empezar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(prop),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * La propiedad URL que abre la accion.
+     */
+open func botonEnlace(accion: UInt32, prop: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_enlace(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterString.lower(prop),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Lo escrito en un valor, convertido a su tipo; si no vale, se queda
+     * como texto y el boton avisara al pulsarlo.
+     */
+open func botonEscribir(accion: UInt32, rutaProp: String?, texto: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_escribir(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterOptionString.lower(rutaProp),
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Pone o quita una fila de la relacion (una sola si no admite varias).
+     */
+open func botonFila(accion: UInt32, rutaProp: String?, fila: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_fila(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterOptionString.lower(rutaProp),
+        FfiConverterString.lower(fila),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sube (-1) o baja (+1) una accion.
+     */
+open func botonMover(accion: UInt32, delta: Int32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_mover(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterInt32.lower(delta),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Otra propiedad en el valor, con su valor inicial.
+     */
+open func botonPropiedad(accion: UInt32, rutaProp: String?, nueva: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_propiedad(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterOptionString.lower(rutaProp),
+        FfiConverterString.lower(nueva),uniffiCallStatus
+    )
+}
+}
+    
+open func botonQuitar(accion: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_quitar(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),uniffiCallStatus
+    )
+}
+}
+    
+open func botonQuitarValor(accion: UInt32, prop: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_quitar_valor(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(accion),
+        FfiConverterString.lower(prop),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * El texto del boton (hasta 60 letras).
+     */
+open func botonTexto(texto: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_boton_texto(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -30076,6 +30332,93 @@ public func FfiConverterTypeAccesoDeLaBarra_lower(_ value: AccesoDeLaBarra) -> R
 
 
 /**
+ * Una accion: «poner», «crear», «abrir» o «desconocida».
+ */
+public struct AccionDeBotonMac: Equatable, Hashable {
+    public var clase: String
+    /**
+     * «Crear una fila»: en que base (nada: esta).
+     */
+    public var base: String?
+    /**
+     * «Abrir un enlace»: la propiedad URL.
+     */
+    public var enlace: String?
+    public var valores: [ValorDeBotonMac]
+    /**
+     * Las propiedades que se pueden poner (de esta base o de la de destino).
+     */
+    public var ponibles: [ElegibleMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clase: String, 
+        /**
+         * «Crear una fila»: en que base (nada: esta).
+         */base: String?, 
+        /**
+         * «Abrir un enlace»: la propiedad URL.
+         */enlace: String?, valores: [ValorDeBotonMac], 
+        /**
+         * Las propiedades que se pueden poner (de esta base o de la de destino).
+         */ponibles: [ElegibleMac]) {
+        self.clase = clase
+        self.base = base
+        self.enlace = enlace
+        self.valores = valores
+        self.ponibles = ponibles
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccionDeBotonMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccionDeBotonMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccionDeBotonMac {
+        return
+            try AccionDeBotonMac(
+                clase: FfiConverterString.read(from: &buf), 
+                base: FfiConverterOptionString.read(from: &buf), 
+                enlace: FfiConverterOptionString.read(from: &buf), 
+                valores: FfiConverterSequenceTypeValorDeBotonMac.read(from: &buf), 
+                ponibles: FfiConverterSequenceTypeElegibleMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccionDeBotonMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clase, into: &buf)
+        FfiConverterOptionString.write(value.base, into: &buf)
+        FfiConverterOptionString.write(value.enlace, into: &buf)
+        FfiConverterSequenceTypeValorDeBotonMac.write(value.valores, into: &buf)
+        FfiConverterSequenceTypeElegibleMac.write(value.ponibles, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccionDeBotonMac_lift(_ buf: RustBuffer) throws -> AccionDeBotonMac {
+    return try FfiConverterTypeAccionDeBotonMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccionDeBotonMac_lower(_ value: AccionDeBotonMac) -> RustBuffer {
+    return FfiConverterTypeAccionDeBotonMac.lower(value)
+}
+
+
+/**
  * Lo que deja «Adjuntar a la clase».
  */
 public struct AdjuntadoALaClase: Equatable, Hashable {
@@ -41843,6 +42186,75 @@ public func FfiConverterTypeEditadoFuera_lower(_ value: EditadoFuera) -> RustBuf
 
 
 /**
+ * El editor entero, para pintarlo.
+ */
+public struct EditorDeBotonMac: Equatable, Hashable {
+    public var texto: String
+    public var confirmar: Bool
+    public var acciones: [AccionDeBotonMac]
+    public var urls: [ElegibleMac]
+    public var otrasBases: [ElegibleMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(texto: String, confirmar: Bool, acciones: [AccionDeBotonMac], urls: [ElegibleMac], otrasBases: [ElegibleMac]) {
+        self.texto = texto
+        self.confirmar = confirmar
+        self.acciones = acciones
+        self.urls = urls
+        self.otrasBases = otrasBases
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EditorDeBotonMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEditorDeBotonMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EditorDeBotonMac {
+        return
+            try EditorDeBotonMac(
+                texto: FfiConverterString.read(from: &buf), 
+                confirmar: FfiConverterBool.read(from: &buf), 
+                acciones: FfiConverterSequenceTypeAccionDeBotonMac.read(from: &buf), 
+                urls: FfiConverterSequenceTypeElegibleMac.read(from: &buf), 
+                otrasBases: FfiConverterSequenceTypeElegibleMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EditorDeBotonMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterBool.write(value.confirmar, into: &buf)
+        FfiConverterSequenceTypeAccionDeBotonMac.write(value.acciones, into: &buf)
+        FfiConverterSequenceTypeElegibleMac.write(value.urls, into: &buf)
+        FfiConverterSequenceTypeElegibleMac.write(value.otrasBases, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEditorDeBotonMac_lift(_ buf: RustBuffer) throws -> EditorDeBotonMac {
+    return try FfiConverterTypeEditorDeBotonMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEditorDeBotonMac_lower(_ value: EditorDeBotonMac) -> RustBuffer {
+    return FfiConverterTypeEditorDeBotonMac.lower(value)
+}
+
+
+/**
  * Lo que hay bajo el raton.
  */
 public struct Eleccion3d: Equatable, Hashable {
@@ -41906,6 +42318,68 @@ public func FfiConverterTypeEleccion3d_lift(_ buf: RustBuffer) throws -> Eleccio
 #endif
 public func FfiConverterTypeEleccion3d_lower(_ value: Eleccion3d) -> RustBuffer {
     return FfiConverterTypeEleccion3d.lower(value)
+}
+
+
+/**
+ * Lo que se ofrece para un valor: `clave` es «hoy», «ahora», «yo»,
+ * «esta», «escribir», «marcada», «filas», «vaciar» u «op:<id>».
+ */
+public struct EleccionDeBotonMac: Equatable, Hashable {
+    public var clave: String
+    public var texto: String
+    public var puesta: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: String, texto: String, puesta: Bool) {
+        self.clave = clave
+        self.texto = texto
+        self.puesta = puesta
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EleccionDeBotonMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEleccionDeBotonMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EleccionDeBotonMac {
+        return
+            try EleccionDeBotonMac(
+                clave: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                puesta: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EleccionDeBotonMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.clave, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterBool.write(value.puesta, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEleccionDeBotonMac_lift(_ buf: RustBuffer) throws -> EleccionDeBotonMac {
+    return try FfiConverterTypeEleccionDeBotonMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEleccionDeBotonMac_lower(_ value: EleccionDeBotonMac) -> RustBuffer {
+    return FfiConverterTypeEleccionDeBotonMac.lower(value)
 }
 
 
@@ -42094,6 +42568,63 @@ public func FfiConverterTypeEleccionSincro_lift(_ buf: RustBuffer) throws -> Ele
 #endif
 public func FfiConverterTypeEleccionSincro_lower(_ value: EleccionSincro) -> RustBuffer {
     return FfiConverterTypeEleccionSincro.lower(value)
+}
+
+
+/**
+ * Algo que se elige (una propiedad, una base).
+ */
+public struct ElegibleMac: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String) {
+        self.id = id
+        self.nombre = nombre
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ElegibleMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeElegibleMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ElegibleMac {
+        return
+            try ElegibleMac(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ElegibleMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElegibleMac_lift(_ buf: RustBuffer) throws -> ElegibleMac {
+    return try FfiConverterTypeElegibleMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeElegibleMac_lower(_ value: ElegibleMac) -> RustBuffer {
+    return FfiConverterTypeElegibleMac.lower(value)
 }
 
 
@@ -70214,6 +70745,110 @@ public func FfiConverterTypeUltimoSaludoNube_lower(_ value: UltimoSaludoNube) ->
 
 
 /**
+ * Un valor de una accion. `ruta_prop`: nada en «Poner un valor», la
+ * propiedad de la fila nueva en «Crear una fila».
+ */
+public struct ValorDeBotonMac: Equatable, Hashable {
+    public var rutaProp: String?
+    public var prop: String
+    public var nombre: String
+    /**
+     * Lo puesto, como se lee.
+     */
+    public var puesto: String
+    public var elecciones: [EleccionDeBotonMac]
+    /**
+     * Si se escribe: lo escrito.
+     */
+    public var escrito: String?
+    /**
+     * Si es una relacion: la base de sus filas y las elegidas.
+     */
+    public var filasDe: String?
+    public var filas: [String]
+    public var varias: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rutaProp: String?, prop: String, nombre: String, 
+        /**
+         * Lo puesto, como se lee.
+         */puesto: String, elecciones: [EleccionDeBotonMac], 
+        /**
+         * Si se escribe: lo escrito.
+         */escrito: String?, 
+        /**
+         * Si es una relacion: la base de sus filas y las elegidas.
+         */filasDe: String?, filas: [String], varias: Bool) {
+        self.rutaProp = rutaProp
+        self.prop = prop
+        self.nombre = nombre
+        self.puesto = puesto
+        self.elecciones = elecciones
+        self.escrito = escrito
+        self.filasDe = filasDe
+        self.filas = filas
+        self.varias = varias
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ValorDeBotonMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeValorDeBotonMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ValorDeBotonMac {
+        return
+            try ValorDeBotonMac(
+                rutaProp: FfiConverterOptionString.read(from: &buf), 
+                prop: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                puesto: FfiConverterString.read(from: &buf), 
+                elecciones: FfiConverterSequenceTypeEleccionDeBotonMac.read(from: &buf), 
+                escrito: FfiConverterOptionString.read(from: &buf), 
+                filasDe: FfiConverterOptionString.read(from: &buf), 
+                filas: FfiConverterSequenceString.read(from: &buf), 
+                varias: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ValorDeBotonMac, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.rutaProp, into: &buf)
+        FfiConverterString.write(value.prop, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.puesto, into: &buf)
+        FfiConverterSequenceTypeEleccionDeBotonMac.write(value.elecciones, into: &buf)
+        FfiConverterOptionString.write(value.escrito, into: &buf)
+        FfiConverterOptionString.write(value.filasDe, into: &buf)
+        FfiConverterSequenceString.write(value.filas, into: &buf)
+        FfiConverterBool.write(value.varias, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeValorDeBotonMac_lift(_ buf: RustBuffer) throws -> ValorDeBotonMac {
+    return try FfiConverterTypeValorDeBotonMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeValorDeBotonMac_lower(_ value: ValorDeBotonMac) -> RustBuffer {
+    return FfiConverterTypeValorDeBotonMac.lower(value)
+}
+
+
+/**
  * Lo tecleado en un campo del intervalo.
  */
 public struct ValorDeCampo: Equatable, Hashable {
@@ -82803,6 +83438,30 @@ fileprivate struct FfiConverterOptionTypeEditadoFuera: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEditorDeBotonMac: FfiConverterRustBuffer {
+    typealias SwiftType = EditorDeBotonMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEditorDeBotonMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEditorDeBotonMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEleccion3d: FfiConverterRustBuffer {
     typealias SwiftType = Eleccion3d?
 
@@ -85525,6 +86184,31 @@ fileprivate struct FfiConverterSequenceTypeAccesoDeLaBarra: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAccionDeBotonMac: FfiConverterRustBuffer {
+    typealias SwiftType = [AccionDeBotonMac]
+
+    public static func write(_ value: [AccionDeBotonMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccionDeBotonMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccionDeBotonMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccionDeBotonMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccionDeBotonMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAdjuntoDeTarea: FfiConverterRustBuffer {
     typealias SwiftType = [AdjuntoDeTarea]
 
@@ -87617,6 +88301,56 @@ fileprivate struct FfiConverterSequenceTypeDocumentoSinTexto: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDocumentoSinTexto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEleccionDeBotonMac: FfiConverterRustBuffer {
+    typealias SwiftType = [EleccionDeBotonMac]
+
+    public static func write(_ value: [EleccionDeBotonMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEleccionDeBotonMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EleccionDeBotonMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EleccionDeBotonMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEleccionDeBotonMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeElegibleMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ElegibleMac]
+
+    public static func write(_ value: [ElegibleMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeElegibleMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ElegibleMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ElegibleMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeElegibleMac.read(from: &buf))
         }
         return seq
     }
@@ -91817,6 +92551,31 @@ fileprivate struct FfiConverterSequenceTypeTurnoVoz: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeTurnoVoz.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeValorDeBotonMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ValorDeBotonMac]
+
+    public static func write(_ value: [ValorDeBotonMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeValorDeBotonMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ValorDeBotonMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ValorDeBotonMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeValorDeBotonMac.read(from: &buf))
         }
         return seq
     }
@@ -101899,6 +102658,51 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_nueva() != 51083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_anadir() != 20380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_anadir_valor() != 11838) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_base() != 23128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_confirmar() != 17660) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_editor() != 46363) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_elegir() != 18690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_empezar() != 58370) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_enlace() != 64068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_escribir() != 3307) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_fila() != 35071) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_mover() != 57048) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_propiedad() != 3833) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_quitar() != 53174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_quitar_valor() != 44494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_boton_texto() != 57512) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_cancelar() != 32462) {

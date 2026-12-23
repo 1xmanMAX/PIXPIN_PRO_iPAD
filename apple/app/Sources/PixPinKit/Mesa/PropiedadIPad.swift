@@ -52,6 +52,7 @@ struct HojaDePropiedad: View {
                 }
                 if let o = deRelacion { relacion(o) }
                 if tipo == "formula" { campoDeFormula }
+                if tipo == "boton", let id = m.elegida { EditorDeBoton(m: m, base: id, prop: p?.id) }
                 if conOpciones { opciones }
                 if let p, !esTitulo { acciones(p) }
             }
@@ -70,7 +71,7 @@ struct HojaDePropiedad: View {
 
     private var tipos: some View {
         NavigationLink {
-            SelectorDeTipoIPad(m: m, tipo: $tipo, conBoton: p?.tipo == "boton")
+            SelectorDeTipoIPad(m: m, tipo: $tipo)
         } label: {
             LabeledContent(Lengua.t("col-tipo"), value: SelectorDeTipoIPad.nombre(tipo))
         }
@@ -225,9 +226,6 @@ struct HojaDePropiedad: View {
 struct SelectorDeTipoIPad: View {
     let m: ModeloMesa
     @Binding var tipo: String
-    /// «Botón» se pulsa, pero aun no tiene aqui (ni en el Mac) su editor de
-    /// acciones: no se ofrece; el que ya lo sea, con su nombre.
-    let conBoton: Bool
     @State private var busca = ""
     @Environment(\.dismiss) private var volver
 
@@ -235,8 +233,6 @@ struct SelectorDeTipoIPad: View {
 
     private var grupos: [[String]] {
         m.mesa.tiposVisibles(busca: busca, locale: Lengua.catalogo.etiqueta())
-            .map { $0.filter { $0 != "boton" || conBoton } }
-            .filter { !$0.isEmpty }
     }
 
     var body: some View {

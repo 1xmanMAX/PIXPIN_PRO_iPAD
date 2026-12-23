@@ -412,7 +412,13 @@ pub struct MesaMac {
     dentro: Mutex<Dentro>,
     /// La IA de las bases en curso (`mesa_ia.rs`).
     ia: Mutex<Option<ia::EnCurso>>,
+    /// El boton que se edita (`mesa_boton.rs`).
+    boton: Mutex<Option<boton::Borrador>>,
 }
+
+#[path = "mesa_boton.rs"]
+mod boton;
+pub use boton::{AccionDeBotonMac, EditorDeBotonMac, EleccionDeBotonMac, ElegibleMac, ValorDeBotonMac};
 
 #[path = "mesa_ia.rs"]
 mod ia;
@@ -504,6 +510,7 @@ impl MesaMac {
         Arc::new(MesaMac {
             dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None, filtro_de: None }),
             ia: Mutex::new(None),
+            boton: Mutex::new(None),
         })
     }
 
@@ -1003,6 +1010,12 @@ impl MesaMac {
             };
             p.tipo = tipo;
             p.config = config;
+        }
+        // Las acciones del boton que se editaban (`mesa_boton.rs`).
+        if tipo == TipoProp::Boton
+            && let Some(c) = self.boton.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|b| b.config_para(&id, prop.as_deref()))
+        {
+            p.config = c;
         }
         if let Some(x) = &enlace {
             if tipo == TipoProp::Formula
@@ -4960,6 +4973,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
             filtro_de: None,
         }),
         ia: Mutex::new(None),
+        boton: Mutex::new(None),
     })
 }
 
@@ -5092,7 +5106,60 @@ mod pruebas {
     }
 
     #[test]
-    fn un_boton_pide_confirmacion_pone_su_valor_y_se_deshace_de_una_vez() {
+    fn el_editor_del_boton_pone_acciones_y_se_guarda_con_la_propiedad() {
+        use pindesk_bases::modelo::{AccionDeBoton, ConfigProp, ValorPlantilla};
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        assert!(m.guardar_propiedad(id.clone(), None, "Revisado".into(), "casilla".into(), vec![], vec![], "es".into()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let casilla = t.propiedades.iter().find(|p| p.nombre == "Revisado").unwrap().id.clone();
+        // Uno nuevo: texto, confirmacion y «Poner un valor» en la casilla.
+        m.boton_empezar(id.clone(), None);
+        m.boton_texto("  Revisar  ".into());
+        m.boton_confirmar(true);
+        assert!(m.boton_anadir("poner".into()));
+        m.boton_propiedad(0, None, casilla.clone());
+        let ed = m.boton_editor("es".into()).unwrap();
+        assert_eq!(ed.texto, "Revisar");
+        let v = &ed.acciones[0].valores[0];
+        assert_eq!(v.prop, casilla);
+        assert!(v.elecciones.iter().any(|e| e.clave == "marcada" && e.puesta), "{v:?}");
+        assert!(v.elecciones.iter().all(|e| !e.texto.contains("col-")), "{v:?}");
+        // «Crear una fila» con un valor, y luego se quita.
+        assert!(m.boton_anadir("crear".into()));
+        m.boton_anadir_valor(1);
+        let ed = m.boton_editor("es".into()).unwrap();
+        assert_eq!(ed.acciones[1].clase, "crear");
+        assert_eq!(ed.acciones[1].valores.len(), 1);
+        m.boton_mover(1, -1);
+        assert_eq!(m.boton_editor("es".into()).unwrap().acciones[0].clase, "crear");
+        m.boton_quitar(0);
+        // Se guarda con la propiedad.
+        assert!(m.guardar_propiedad(id.clone(), None, "Marcar".into(), "boton".into(), vec![], vec![], "es".into()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let boton = t.propiedades.iter().find(|p| p.nombre == "Marcar").unwrap().id.clone();
+        {
+            let mut d = m.dentro.lock().unwrap();
+            let e = d.abrir(&id).unwrap();
+            let p = e.base().unwrap().propiedad(&IdProp::new(boton.clone())).unwrap().clone();
+            let ConfigProp::Boton { texto, acciones, confirmar } = p.config else { panic!() };
+            assert_eq!(texto, "Revisar");
+            assert!(confirmar);
+            assert_eq!(acciones, vec![AccionDeBoton::Poner { prop: IdProp::new(casilla.clone()), v: Some(ValorPlantilla::Fijo(Valor::Casilla(true))) }]);
+        }
+        // Al editarlo de nuevo se lee lo guardado; vaciar el valor y guardar.
+        m.boton_empezar(id.clone(), Some(boton.clone()));
+        m.boton_elegir(0, None, "vaciar".into());
+        assert_eq!(m.boton_editor("es".into()).unwrap().acciones[0].valores[0].puesto, "Vaciar");
+        assert!(m.guardar_propiedad(id.clone(), Some(boton.clone()), "Marcar".into(), "boton".into(), vec![], vec![], "es".into()));
+        let mut d = m.dentro.lock().unwrap();
+        let e = d.abrir(&id).unwrap();
+        let p = e.base().unwrap().propiedad(&IdProp::new(boton)).unwrap().clone();
+        assert!(matches!(&p.config, ConfigProp::Boton { acciones, .. } if acciones[0] == AccionDeBoton::Poner { prop: IdProp::new(casilla), v: None }));
+    }
+
+    #[test]
+        fn un_boton_pide_confirmacion_pone_su_valor_y_se_deshace_de_una_vez() {
         use pindesk_bases::modelo::{AccionDeBoton, ConfigProp, ValorPlantilla};
         let m = MesaMac::nueva();
         let id = m.colecciones()[0].id.clone();
