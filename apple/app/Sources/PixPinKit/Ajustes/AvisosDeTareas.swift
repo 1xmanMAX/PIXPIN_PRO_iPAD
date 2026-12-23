@@ -155,7 +155,12 @@ private struct LlamadasConLaAppCerrada: View {
                         dicho = nil
                     }
                 } label: {
-                    Label("Llámame en 10 segundos", systemImage: "phone.fill").frame(maxWidth: .infinity)
+                    HStack(spacing: 8) {
+                        Image(systemName: "phone.fill")
+                        Text("Llámame en 10 segundos")
+                    }
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
