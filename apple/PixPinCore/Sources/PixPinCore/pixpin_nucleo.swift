@@ -9426,6 +9426,15 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: String?)  -> Bool
     
     /**
+     * **Lo que cambio en las bases sin pasar por la abierta** (Windows
+     * 5f723fa8, `Mesa::atender_cambios`): la sincronizacion, otra ventana,
+     * una fila hecha en otra base. Si es de la abierta o de una de la que
+     * lee (relaciones, rollups), se vuelve a consultar. Devuelve si habia
+     * algo.
+     */
+    func atenderCambios()  -> Bool
+    
+    /**
      * «Nueva base de datos» en blanco (Nombre, Archivos, Fecha de entrega
      * y Estado), para «Añadir a una base».
      */
@@ -10315,6 +10324,22 @@ open func anadirMensaje(chat: String, mensaje: String, base: String, plantilla: 
         FfiConverterString.lower(mensaje),
         FfiConverterString.lower(base),
         FfiConverterOptionString.lower(plantilla),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo que cambio en las bases sin pasar por la abierta** (Windows
+     * 5f723fa8, `Mesa::atender_cambios`): la sincronizacion, otra ventana,
+     * una fila hecha en otra base. Si es de la abierta o de una de la que
+     * lee (relaciones, rollups), se vuelve a consultar. Devuelve si habia
+     * algo.
+     */
+open func atenderCambios() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_atender_cambios(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -101525,6 +101550,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_mensaje() != 55723) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_atender_cambios() != 27545) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_base_en_blanco() != 52616) {
