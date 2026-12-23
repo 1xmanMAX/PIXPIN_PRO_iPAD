@@ -881,7 +881,7 @@ struct ClaveOrden<'e> {
 
 enum Llave<'e> {
     Numero(Vec<f64>, Vec<Option<Decimal>>),
-    Texto(Vec<Option<String>>, Vec<&'e str>),
+    Texto(Vec<Option<String>>, Vec<Cow<'e, str>>),
     Entero(Vec<i64>),
     Fecha(Vec<i64>, Vec<i64>),
     Generica {
@@ -1054,9 +1054,15 @@ impl<'a> Ejecucion<'a> {
             let id = self.base.id.clone();
             let propia: Arc<InstantaneaFilas> = match &self.propia {
                 Some(a) => a.clone(),
-                None => Arc::new(self.d.clone()),
+                // La de quien llama, si es esta: con ella valen los
+                // resultados que ya tuviera calculados el motor.
+                None => (self.ctx.otras)(&id)
+                    .filter(|x| x.es_la_misma(self.d))
+                    .unwrap_or_else(|| Arc::new(self.d.clone())),
             };
-            let esquema = Arc::new(self.base.clone());
+            let esquema = (self.ctx.bases)(&id)
+                .filter(|b| **b == *self.base)
+                .unwrap_or_else(|| Arc::new(self.base.clone()));
             let otras = self.ctx.otras.clone();
             let bases = self.ctx.bases.clone();
             let id2 = id.clone();
@@ -1136,7 +1142,7 @@ impl<'a> Ejecucion<'a> {
                     .evaluar(&fuente, &b.propiedades, f, self.ctx_formulas());
                 self.dato_a_valor(d).map(Cow::Owned)
             }
-            _ => f.valores.get(&p.id).map(Cow::Borrowed),
+            _ => crate::lugar::para_consultar(p, f.valores.get(&p.id)),
         }
     }
 
@@ -1429,7 +1435,11 @@ impl<'a> Ejecucion<'a> {
         let prep = prep.clone();
         Some(match prep.fam {
             Fam::Texto | Fam::Telefono => {
-                let col = self.d.texto(&p.id, prep.fam == Fam::Telefono);
+                let col = if p.tipo == TipoProp::Lugar {
+                    self.d.lugar(&p.id)
+                } else {
+                    self.d.texto(&p.id, prep.fam == Fam::Telefono)
+                };
                 match prep.op {
                     Operador::Vacio => Rapida::TextoVacio(col, true),
                     Operador::NoVacio => Rapida::TextoVacio(col, false),
@@ -1511,6 +1521,7 @@ impl<'a> Ejecucion<'a> {
                 | TipoProp::Url
                 | TipoProp::Correo
                 | TipoProp::Telefono => textos.push(self.d.texto(&p.id, false)),
+                TipoProp::Lugar => textos.push(self.d.lugar(&p.id)),
                 TipoProp::Seleccion | TipoProp::Estado => opciones.push((p, self.d.opcion(&p.id))),
                 TipoProp::Multi | TipoProp::Persona | TipoProp::Relacion => {
                     listas.push((p, self.d.lista(&p.id)));
@@ -1613,19 +1624,31 @@ impl<'a> Ejecucion<'a> {
         if directa
             && matches!(
                 p.tipo,
-                TipoProp::Titulo | TipoProp::Texto | TipoProp::Url | TipoProp::Correo
+                TipoProp::Titulo
+                    | TipoProp::Texto
+                    | TipoProp::Url
+                    | TipoProp::Correo
+                    | TipoProp::Lugar
             )
         {
-            let col = self.d.texto(&p.id, false);
+            let lugar = p.tipo == TipoProp::Lugar;
+            let col = if lugar {
+                self.d.lugar(&p.id)
+            } else {
+                self.d.texto(&p.id, false)
+            };
             let norm: Vec<Option<String>> = sel
                 .iter()
                 .map(|&h| col.norm(h).map(str::to_string))
                 .collect();
-            let orig: Vec<&'a str> = sel
+            let orig: Vec<Cow<'a, str>> = sel
                 .iter()
                 .map(|&h| match self.fila(h).valores.get(&p.id) {
-                    Some(Valor::Texto(t)) => t.as_str(),
-                    _ => "",
+                    Some(Valor::Texto(t)) if lugar => {
+                        Cow::Owned(crate::lugar::LugarDeMapa::de(t).visible())
+                    }
+                    Some(Valor::Texto(t)) => Cow::Borrowed(t.as_str()),
+                    _ => Cow::Borrowed(""),
                 })
                 .collect();
             return ClaveOrden {
@@ -1736,7 +1759,7 @@ impl<'a> Ejecucion<'a> {
             Llave::Texto(norm, orig) => {
                 let a = norm[i].as_deref().unwrap_or("");
                 let b = norm[j].as_deref().unwrap_or("");
-                normal::natural(a, b).then_with(|| comparar_utf16(orig[i], orig[j]))
+                normal::natural(a, b).then_with(|| comparar_utf16(&orig[i], &orig[j]))
             }
             Llave::Entero(k) => k[i].cmp(&k[j]),
             Llave::Fecha(ini, fin) => ini[i].cmp(&ini[j]).then(fin[i].cmp(&fin[j])),

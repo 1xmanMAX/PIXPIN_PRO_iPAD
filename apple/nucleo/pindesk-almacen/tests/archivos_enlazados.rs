@@ -1269,3 +1269,72 @@ fn lo_que_enlaza_el_danado_sigue_protegido() {
     assert!(almacen::carpeta(raiz, "importada2").is_dir());
     assert!(p.d().mapa().iter().any(|(_, f)| f.id == "importada2"));
 }
+
+/// Un boton que escribe en dos bases, en el almacen de verdad: todo o nada, y
+/// se deshace junto (`EjecutorDeBotonTest`, Android 0.288.1).
+#[test]
+fn dos_bases_a_la_vez_son_todo_o_nada_y_se_deshacen_juntas() {
+    use pindesk_bases::modelo::{IdFila, Valor};
+    use pindesk_bases::repositorio::RepositorioDeBases;
+    use pindesk_bases::servicios::Operacion;
+
+    let p = pc();
+    let mut r = pindesk_almacen::colecciones::RepositorioDeBasesAlmacen::new(
+        &p.raiz,
+        pindesk_almacen::del_proceso(&p.raiz),
+        "PC01",
+        Box::new(hoy),
+        7,
+    );
+    let a = r.crear_base("Una", None, None);
+    let b = r.crear_base("Otra", None, None);
+    let ta = r.base(&a).unwrap().titulo().unwrap().id.clone();
+    let tb = r.base(&b).unwrap().titulo().unwrap().id.clone();
+    let con = |t: &pindesk_bases::modelo::IdProp, s: &str| [(t.clone(), Valor::texto(s))].into();
+    r.aplicar(&Operacion::crear_fila(
+        a.clone(),
+        con(&ta, "antes"),
+        Vec::new(),
+    ))
+    .unwrap();
+    let f = r.filas(&a).ids()[0].clone();
+    let poner = |s: &str| Operacion::PonerValor {
+        base: a.clone(),
+        fila: f.clone(),
+        prop: ta.clone(),
+        v: Some(Valor::texto(s)),
+    };
+    let las_dos = |uno: Operacion, otro: Operacion| Operacion::EnVariasBases {
+        base: a.clone(),
+        partes: vec![uno, otro],
+    };
+    let ver = |r: &dyn RepositorioDeBases| {
+        (
+            r.filas(&a).fila(&f).unwrap().valores.get(&ta).cloned(),
+            r.filas(&b).tamano(),
+        )
+    };
+    let hecho = r
+        .aplicar(&las_dos(
+            poner("después"),
+            Operacion::crear_fila(b.clone(), con(&tb, "aviso"), Vec::new()),
+        ))
+        .unwrap();
+    assert_eq!((Some(Valor::texto("después")), 1), ver(&r));
+    let rehacer = r
+        .aplicar_como(&hecho.inversa, pindesk_bases::historial::DESHACER)
+        .unwrap();
+    assert_eq!((Some(Valor::texto("antes")), 0), ver(&r));
+    r.aplicar(&rehacer.inversa).unwrap();
+    assert_eq!((Some(Valor::texto("después")), 1), ver(&r));
+    // La segunda parte falla (una fila que no existe): la primera se
+    // devuelve a como estaba.
+    let mala = Operacion::PonerValor {
+        base: b.clone(),
+        fila: IdFila::new("NoEsta0001"),
+        prop: tb.clone(),
+        v: Some(Valor::texto("x")),
+    };
+    assert!(r.aplicar(&las_dos(poner("a medias"), mala)).is_err());
+    assert_eq!((Some(Valor::texto("después")), 1), ver(&r));
+}

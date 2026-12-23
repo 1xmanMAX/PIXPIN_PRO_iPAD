@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::funciones::{self, Funcion, L};
+use super::hondura;
 use super::nucleo::*;
 use super::numeros::{self, Big, Modo};
 use super::resumenes;
@@ -94,31 +95,29 @@ impl Ex {
     }
 
     pub fn ev(&self, c: &mut Comun, fila: &Fila, src: &Fuente) -> R<Dato> {
+        c.bajar(self.desde, self.hasta)?;
+        let r = self.ev_nodo(c, fila, src);
+        c.nodos -= 1;
+        r
+    }
+
+    /// Lo que se anida sin parentesis (hasta doscientos niveles), con la pila
+    /// justa: lo demas va en funciones aparte.
+    fn ev_nodo(&self, c: &mut Comun, fila: &Fila, src: &Fuente) -> R<Dato> {
         match &self.nodo {
             Nodo::Constante(v) => Ok(v.clone()),
             Nodo::Hueco => Ok(Dato::Vacio),
             Nodo::Envuelto(a) => a.ev(c, fila, src),
             Nodo::LeerProp { lector, .. } => lector.leer(c, fila),
-            Nodo::Aritmetico(op, a, b) => self.aritmetico(op, a, b, c, fila, src),
+            Nodo::Aritmetico(op, a, b) => {
+                let da = a.ev(c, fila, src)?;
+                let db = b.ev(c, fila, src)?;
+                self.aritmetico(op, (a, da), (b, db), c, src)
+            }
             Nodo::Unir(a, b) => {
                 let da = a.ev(c, fila, src)?;
                 let db = b.ev(c, fila, src)?;
-                let x = a_texto(&da, c.motor);
-                let y = a_texto(&db, c.motor);
-                match (x, y) {
-                    (Some(x), Some(y)) => Ok(Dato::Txt(x + &y)),
-                    (x, y) => Err(mensajes(c, src).operar(
-                        "&",
-                        a.pos(),
-                        &TipoF::de(&da),
-                        x.is_none(),
-                        b.pos(),
-                        &TipoF::de(&db),
-                        y.is_none(),
-                        self.desde,
-                        self.hasta,
-                    )),
-                }
+                self.unir((a, da), (b, db), c, src)
             }
             Nodo::Logico(todas, a, b) => {
                 let op = if *todas { "y" } else { "o" };
@@ -130,32 +129,27 @@ impl Ex {
                 };
                 Ok(Dato::Logico(r))
             }
-            Nodo::No(a) => match a.ev(c, fila, src)? {
-                Dato::Logico(v) => Ok(Dato::Logico(!v)),
-                Dato::Vacio => Ok(Dato::Logico(true)),
-                d => Err(error_logico(c, src, a, "no", &d)),
-            },
+            Nodo::No(a) => {
+                let d = a.ev(c, fila, src)?;
+                self.negar_logico(a, d, c, src)
+            }
             Nodo::Negativo(a) => {
                 let d = a.ev(c, fila, src)?;
-                if matches!(d, Dato::Vacio) {
-                    return Ok(Dato::Vacio);
-                }
-                match numero(&d) {
-                    Some(n) => normal(&Big::de(&n).neg(), Some(c), self.desde, self.hasta),
-                    None => {
-                        let m = mensajes(c, src);
-                        let f = m.frase(&TipoF::de(&d), a.desde, a.hasta);
-                        Err(m.error(
-                            "E-TIPO",
-                            self.desde,
-                            self.hasta,
-                            claves::TIPO_SIGNO,
-                            &[f.into()],
-                        ))
-                    }
-                }
+                self.negar(a, d, c, src)
             }
-            Nodo::Comparacion(op, a, b) => self.comparacion(op, a, b, c, fila, src),
+            Nodo::Comparacion(op, a, b) => {
+                let da = a.ev(c, fila, src)?;
+                let db = b.ev(c, fila, src)?;
+                self.comparacion(op, (a, da), (b, db), c, src)
+            }
+            _ => self.ev_funcion(c, fila, src),
+        }
+    }
+
+    /// Las funciones: a lo sumo, doce niveles por formula.
+    #[inline(never)]
+    fn ev_funcion(&self, c: &mut Comun, fila: &Fila, src: &Fuente) -> R<Dato> {
+        match &self.nodo {
             Nodo::Llamada { f, args } => {
                 let mut vs = Vec::with_capacity(args.len());
                 for (i, a) in args.iter().enumerate() {
@@ -266,20 +260,72 @@ impl Ex {
                 destino,
                 extra,
             } => self.relacional(nombre, rel, info, destino.as_deref(), extra, c, fila, src),
+            // Lo de `ev_nodo`.
+            _ => Ok(Dato::Vacio),
         }
     }
 
+    #[inline(never)]
+    fn unir(&self, (a, da): (&Ex, Dato), (b, db): (&Ex, Dato), c: &Comun, src: &Fuente) -> R<Dato> {
+        let x = a_texto(&da, c.motor);
+        let y = a_texto(&db, c.motor);
+        match (x, y) {
+            (Some(x), Some(y)) => Ok(Dato::Txt(x + &y)),
+            (x, y) => Err(mensajes(c, src).operar(
+                "&",
+                a.pos(),
+                &TipoF::de(&da),
+                x.is_none(),
+                b.pos(),
+                &TipoF::de(&db),
+                y.is_none(),
+                self.desde,
+                self.hasta,
+            )),
+        }
+    }
+
+    #[inline(never)]
+    fn negar_logico(&self, a: &Ex, d: Dato, c: &Comun, src: &Fuente) -> R<Dato> {
+        match d {
+            Dato::Logico(v) => Ok(Dato::Logico(!v)),
+            Dato::Vacio => Ok(Dato::Logico(true)),
+            d => Err(error_logico(c, src, a, "no", &d)),
+        }
+    }
+
+    #[inline(never)]
+    fn negar(&self, a: &Ex, d: Dato, c: &Comun, src: &Fuente) -> R<Dato> {
+        if matches!(d, Dato::Vacio) {
+            return Ok(Dato::Vacio);
+        }
+        match numero(&d) {
+            Some(n) => normal(&Big::de(&n).neg(), Some(c), self.desde, self.hasta),
+            None => {
+                let m = mensajes(c, src);
+                let f = m.frase(&TipoF::de(&d), a.desde, a.hasta);
+                Err(m.error(
+                    "E-TIPO",
+                    self.desde,
+                    self.hasta,
+                    claves::TIPO_SIGNO,
+                    &[f.into()],
+                ))
+            }
+        }
+    }
+
+    // Fuera de `ev_nodo` y con los datos ya evaluados: asi cada nivel de la
+    // formula gasta poca pila.
+    #[inline(never)]
     fn aritmetico(
         &self,
         op: &str,
-        a: &Ex,
-        b: &Ex,
-        c: &mut Comun,
-        fila: &Fila,
+        (a, da): (&Ex, Dato),
+        (b, db): (&Ex, Dato),
+        c: &Comun,
         src: &Fuente,
     ) -> R<Dato> {
-        let da = a.ev(c, fila, src)?;
-        let db = b.ev(c, fila, src)?;
         let suma = op == "+" || op == "-";
         let x =
             numero(&da).or_else(|| (matches!(da, Dato::Vacio) && suma).then_some(Decimal::CERO));
@@ -330,17 +376,15 @@ impl Ex {
         }
     }
 
+    #[inline(never)]
     fn comparacion(
         &self,
         op: &str,
-        a: &Ex,
-        b: &Ex,
-        c: &mut Comun,
-        fila: &Fila,
+        (a, da): (&Ex, Dato),
+        (b, db): (&Ex, Dato),
+        c: &Comun,
         src: &Fuente,
     ) -> R<Dato> {
-        let da = a.ev(c, fila, src)?;
-        let db = b.ev(c, fila, src)?;
         let tipo = |c: &Comun| {
             let ta = TipoF::de(&da);
             let tb = TipoF::de(&db);
@@ -592,6 +636,7 @@ pub(crate) fn potencia(
 pub(crate) enum Lector {
     Nada,
     Texto(IdProp),
+    Lugar(IdProp),
     Numero(IdProp),
     Ident(IdProp),
     Opcion(IdProp, Vec<(IdOpcion, String)>),
@@ -636,6 +681,10 @@ impl Lector {
             Lector::Nada => Dato::Vacio,
             Lector::Texto(id) => match v(id) {
                 Some(Valor::Texto(t)) => texto_o_vacio(t),
+                _ => Dato::Vacio,
+            },
+            Lector::Lugar(id) => match v(id) {
+                Some(Valor::Texto(t)) => texto_o_vacio(&crate::lugar::LugarDeMapa::de(t).visible()),
                 _ => Dato::Vacio,
             },
             Lector::Numero(id) => match v(id) {
@@ -718,11 +767,14 @@ impl Lector {
                 destino,
                 esquema,
             } => {
+                // Con el filtro: dos rollups iguales salvo en el no son el
+                // mismo numero.
                 let clave = format!(
-                    "\u{0}r:{}:{}:{}",
+                    "\u{0}r:{}:{}:{}:{}",
                     rel.prop,
                     propiedad.as_ref().map_or("", |p| p.as_str()),
-                    funcion.nombre()
+                    funcion.nombre(),
+                    filtro.as_ref().map_or(String::new(), |f| format!("{f:?}"))
                 );
                 let k = (IdProp::new(clave), fila.id.clone(), fila.base.clone());
                 if let Some(d) = c.memo.get(&k) {
@@ -733,7 +785,16 @@ impl Lector {
                 if let (Some(filtro), Some(esquema)) = (filtro, esquema)
                     && !filas.is_empty()
                 {
-                    filas = c.motor.filtrar(filtro, &rel.destino, esquema, filas, c.ctx);
+                    // Las bases que mire el filtro tambien cuentan para saber
+                    // si este resultado sigue valiendo.
+                    let (ctx, miradas) = c.ctx.apuntando();
+                    filas = hondura::dentro(c.nodos, || {
+                        c.motor.filtrar(filtro, &rel.destino, esquema, filas, &ctx)
+                    });
+                    c.apuntar(&miradas);
+                    if let Some(e) = hondura::roto() {
+                        return Err(e);
+                    }
                 }
                 let d = resumenes::calcular(*funcion, &filas, destino.as_deref(), c, -1, -1)?;
                 c.memo.insert(k, d.clone());

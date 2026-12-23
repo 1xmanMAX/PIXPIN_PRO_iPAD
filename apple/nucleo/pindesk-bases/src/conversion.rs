@@ -4,12 +4,13 @@
 //! convertir va a «(antes) Nombre». Tambien [`LectorDeTexto`]: leer numeros
 //! y fechas escritos a mano.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::decimal::Decimal;
 use crate::fecha::{Dia, Hora, Instante};
 use crate::formateador::{Formateador, Regional};
 use crate::ids;
+use crate::lugar::LugarDeMapa;
 use crate::modelo::*;
 use crate::orden;
 use crate::servicios::{CambioEsquema, Dato, Operacion};
@@ -130,6 +131,10 @@ impl ConversionDeColumna {
     pub fn vacios(&self) -> usize {
         self.cuenta(EstadoConversion::Vacio)
     }
+    /// Los que se convierten, pero cambian: el original queda en «(antes)».
+    pub fn cambiados(&self) -> usize {
+        self.con_antes().saturating_sub(self.sin_convertir())
+    }
     /// Filas que dejan algo en «(antes)».
     pub fn con_antes(&self) -> usize {
         self.resultados
@@ -147,12 +152,13 @@ impl ConversionDeColumna {
 
 pub const OPCIONES_MAXIMAS: usize = 500;
 
-const TEXTOS: [TipoProp; 5] = [
+const TEXTOS: [TipoProp; 6] = [
     TipoProp::Titulo,
     TipoProp::Texto,
     TipoProp::Url,
     TipoProp::Correo,
     TipoProp::Telefono,
+    TipoProp::Lugar,
 ];
 
 fn ok(v: Valor) -> ResultadoConversion {
@@ -362,6 +368,7 @@ fn nombres(de: &Propiedad, v: &Valor, ctx: &ContextoDeConversion) -> Vec<String>
             .iter()
             .map(|x| (ctx.titulo_de)(x).unwrap_or_else(|| x.as_str().to_string()))
             .collect(),
+        Valor::Texto(t) if de.tipo == TipoProp::Lugar => vec![LugarDeMapa::de(t).visible()],
         Valor::Texto(t) => vec![t.trim().to_string()],
         _ => vec![texto(de, v, ctx)],
     }
@@ -394,6 +401,11 @@ fn candidato(
 
     match desde {
         TipoProp::Texto => match v {
+            // Un lugar pasa entero a otro texto; a una opcion, una persona o
+            // una relacion, por su nombre.
+            Valor::Texto(t) if de.tipo == TipoProp::Lugar && !TEXTOS.contains(&a) => {
+                desde_texto(&LugarDeMapa::de(t).visible())
+            }
             Valor::Texto(t) => desde_texto(t),
             _ => sin(),
         },
@@ -648,6 +660,15 @@ fn de_texto(
         TipoProp::Titulo | TipoProp::Url | TipoProp::Correo | TipoProp::Telefono => {
             ok(Valor::Texto(s.to_string()))
         }
+        // Al convertir se entienden tambien las coordenadas y los enlaces de
+        // mapa que hubiera en el texto.
+        // De un enlace queda «Nombre (lat, lon)», y de varias lineas, una: si
+        // el texto cambia, el original va a «(antes)».
+        TipoProp::Lugar => {
+            let t = LugarDeMapa::leer(s).texto();
+            let antes = (t != *s).then(|| s.to_string());
+            ResultadoConversion::ok(Some(Valor::Texto(t)), antes)
+        }
         TipoProp::Numero => LectorDeTexto::numero(s, &ctx.formateador.regional)
             .map_or_else(sin, |n| ok(Valor::Numero(n))),
         TipoProp::Seleccion | TipoProp::Estado => opcion_o_sin(cfg, s, antes),
@@ -774,6 +795,9 @@ pub fn columna(
                         vec![fmt.dia(&inicio.fecha, FormatoFecha::Corta, &ctx.hoy)]
                     }
                     (t, _) if TEXTOS.contains(&t) && a == TipoProp::Multi => match v {
+                        Valor::Texto(s) if t == TipoProp::Lugar => {
+                            trozos(&LugarDeMapa::de(s).visible())
+                        }
                         Valor::Texto(s) => trozos(s),
                         _ => Vec::new(),
                     },
@@ -875,12 +899,34 @@ pub fn plan_cambio_de_tipo(
         .collect();
     if !con_antes.is_empty() {
         let nombre = nombre_antes(&p.nombre);
-        let existente = base
-            .vivas()
-            .into_iter()
-            .find(|x| x.oculta && x.tipo == TipoProp::Texto && x.nombre == nombre);
-        let id_antes = match existente {
-            Some(e) => e.id.clone(),
+        // Se reutiliza la de otra vez si no pisa nada de lo que guarda; si
+        // no, otra: «(antes) Nombre 2».
+        let por_id: HashMap<&IdFila, &Fila> = filas.iter().map(|f| (&f.id, f)).collect();
+        let pisa = |x: &Propiedad| {
+            con_antes.iter().any(
+                |(f, r)| match por_id.get(f).and_then(|y| y.valores.get(&x.id)) {
+                    Some(Valor::Texto(t)) => Some(t) != r.antes.as_ref(),
+                    Some(_) => true,
+                    None => false,
+                },
+            )
+        };
+        let vivas = base.vivas();
+        let mut nombre = nombre;
+        let mut vez = 1;
+        let id_antes = loop {
+            let mut iguales = vivas.iter().filter(|x| x.nombre == nombre).peekable();
+            if iguales.peek().is_none() {
+                break None;
+            }
+            if let Some(x) = iguales.find(|x| x.oculta && x.tipo == TipoProp::Texto && !pisa(x)) {
+                break Some(x.id.clone());
+            }
+            vez += 1;
+            nombre = format!("{} {vez}", nombre_antes(&p.nombre));
+        };
+        let id_antes = match id_antes {
+            Some(id) => id,
             None => {
                 let id = IdProp::new(nuevo_id());
                 let ultima = base.propiedades.iter().map(|x| &x.orden).max();

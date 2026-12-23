@@ -1023,6 +1023,17 @@ Evaluación Geometría 23/10
 avisar 10 min antes
 ";
 
+/// **El texto del horario para cambiarlo** (Windows 3dce1652): la
+/// plantilla solo si el fichero todavia no esta. Si esta y no se puede leer
+/// (sin permiso, cogido por otro programa, en otra codificacion), el error:
+/// partir entonces de la plantilla borraria el horario al guardar.
+pub fn texto_para_cambiar(raiz: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(ruta(raiz)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(PLANTILLA.to_string()),
+        r => r,
+    }
+}
+
 /// Lee el horario del disco (vacio si no hay).
 pub fn de_disco(raiz: &Path, ahora: Momento) -> Horario {
     std::fs::read_to_string(ruta(raiz))
@@ -1124,8 +1135,12 @@ impl Nucleo {
     /// existe, se crea con la plantilla (el ejemplo comentado, que no llama).
     pub fn fichero_del_horario(&self) -> Result<String, crate::ErrorNucleo> {
         let r = ruta(self.ruta());
-        if !r.is_file() {
-            std::fs::write(&r, PLANTILLA)?;
+        // `create_new`: uno que esta y no se puede mirar no se pisa
+        // (Windows 3dce1652).
+        use std::io::Write;
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&r).and_then(|mut f| f.write_all(PLANTILLA.as_bytes())) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+            _ => {}
         }
         Ok(r.display().to_string())
     }
@@ -1187,6 +1202,22 @@ mod pruebas_nombres_con_dia {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn un_horario_que_no_se_lee_no_se_cambia_y_uno_que_no_esta_sale_de_la_plantilla() {
+        // Windows 3dce1652.
+        let r = std::env::temp_dir().join(format!("pindesk-horario-ilegible-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(&r).unwrap();
+        assert_eq!(texto_para_cambiar(&r).unwrap(), PLANTILLA);
+        // Un «horario.md» que no se puede leer como texto.
+        std::fs::create_dir_all(ruta(&r)).unwrap();
+        assert!(texto_para_cambiar(&r).is_err());
+        std::fs::remove_dir_all(ruta(&r)).unwrap();
+        std::fs::write(ruta(&r), [0xff, 0xfe, 0x00, 0x41]).unwrap();
+        assert!(texto_para_cambiar(&r).is_err(), "otra codificación");
+        let _ = std::fs::remove_dir_all(&r);
+    }
 
     /// Miercoles 14 de octubre de 2026, 10:30.
     fn ahora() -> Momento {

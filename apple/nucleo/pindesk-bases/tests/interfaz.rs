@@ -461,3 +461,36 @@ fn opciones_por_defecto_de_cada_tipo_de_vista() {
     .unwrap();
     assert_eq!(3, estado.opciones().unwrap().vivas().len());
 }
+
+/// Un ID recien puesto numera las filas que ya habia (Android 0.288.1).
+#[test]
+fn una_columna_id_nueva_numera_las_filas_que_ya_hay() {
+    let (repo, id) = RepositorioDeBasesFalso::con_ejemplos(Box::new(|| 1), 7);
+    let repo: RepoCompartido = Rc::new(RefCell::new(repo));
+    let ahora = || Ahora {
+        fecha: pindesk_bases::fecha::Dia::nuevo(2026, 12, 22).unwrap(),
+        hora: pindesk_bases::fecha::Hora::hm(9, 0),
+        zona: "UTC".into(),
+    };
+    let mut e = EstadoDeBase::new(id, repo, Box::new(ahora)).con_yo(["ap:PRUEBA".into()].into());
+    e.recargar();
+    let nueva = Propiedad::nueva(
+        IdProp::new("ide"),
+        "Número",
+        TipoProp::Id,
+        ConfigProp::id("N-", 2),
+        Orden::new("V"),
+    );
+    assert!(e.guardar_propiedad(&nueva, &|n| n.to_string()));
+    let n: Vec<Option<Valor>> = e
+        .filas()
+        .filas()
+        .map(|f| f.valores.get(&nueva.id).cloned())
+        .collect();
+    let espera: Vec<Option<Valor>> = (1..=n.len() as i64)
+        .map(|i| Some(Valor::Ident(i)))
+        .collect();
+    assert_eq!(espera, n);
+    assert!(e.deshacer(), "en un solo paso");
+    assert!(e.base().unwrap().propiedad(&nueva.id).is_none());
+}

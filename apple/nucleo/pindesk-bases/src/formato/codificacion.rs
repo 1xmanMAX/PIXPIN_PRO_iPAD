@@ -333,7 +333,8 @@ pub fn valor_de(tipo: TipoProp, e: &Json) -> R<Valor> {
         | TipoProp::Texto
         | TipoProp::Url
         | TipoProp::Correo
-        | TipoProp::Telefono => Valor::Texto(cadena(e)?),
+        | TipoProp::Telefono
+        | TipoProp::Lugar => Valor::Texto(cadena(e)?),
         TipoProp::Numero => Valor::Numero(numero_de(Some(e))?),
         TipoProp::Seleccion | TipoProp::Estado => Valor::Opcion(IdOpcion(cadena(e)?)),
         TipoProp::Multi => Valor::Opciones(
@@ -383,7 +384,8 @@ pub fn casa(tipo: TipoProp, v: &Valor) -> bool {
         | TipoProp::Texto
         | TipoProp::Url
         | TipoProp::Correo
-        | TipoProp::Telefono => {
+        | TipoProp::Telefono
+        | TipoProp::Lugar => {
             matches!(v, Valor::Texto(_))
         }
         TipoProp::Numero => matches!(v, Valor::Numero(_)),
@@ -891,8 +893,13 @@ pub fn vista_de(o: &Objeto) -> R<Vista> {
 
 // ───────────── Configuracion de propiedades (`cfg`, sin opciones) ─────────────
 
-pub fn config(c: &ConfigProp) -> Option<Objeto> {
+pub fn config(tipo: TipoProp, c: &ConfigProp) -> Option<Objeto> {
     let r = match c {
+        // Un aparato que no conoce LUGAR lo ve como TEXTO (ver
+        // [`tipo_en_disco`]): de una sola linea.
+        ConfigProp::Ninguna if tipo == TipoProp::Lugar => {
+            obj(vec![("multilinea", Some(Json::Logico(false)))])
+        }
         ConfigProp::Ninguna => return None,
         ConfigProp::Texto { multilinea } => obj(vec![("multilinea", b(*multilinea, true))]),
         ConfigProp::Numero {
@@ -957,6 +964,32 @@ pub fn config(c: &ConfigProp) -> Option<Objeto> {
                 (!prefijo.is_empty()).then(|| Json::texto(prefijo.as_str())),
             ),
             ("digitos", n(Some(*digitos), Some(3))),
+        ]),
+        ConfigProp::Boton {
+            texto,
+            acciones,
+            confirmar,
+        } => obj(vec![
+            ("multilinea", Some(Json::Logico(false))),
+            (
+                "boton",
+                o(obj(vec![
+                    (
+                        "texto",
+                        (!texto.is_empty()).then(|| Json::texto(texto.as_str())),
+                    ),
+                    ("confirmar", b(*confirmar, false)),
+                    (
+                        "hacer",
+                        lista(
+                            acciones
+                                .iter()
+                                .map(|a| Json::Objeto(accion_de_boton(a)))
+                                .collect(),
+                        ),
+                    ),
+                ])),
+            ),
         ]),
     };
     (!r.is_empty()).then_some(r)
@@ -1027,8 +1060,120 @@ pub fn config_de(tipo: TipoProp, e: Option<&Objeto>) -> R<ConfigProp> {
             prefijo: texto_o_nulo(o, "prefijo")?.unwrap_or_default(),
             digitos: entero(o, "digitos")?.unwrap_or(3),
         },
+        TipoProp::Boton => match objeto(o, "boton") {
+            Ok(Some(x)) => boton_de(x),
+            _ => boton_de(&vacio),
+        },
         _ => ConfigProp::Ninguna,
     })
+}
+
+/// **Los tipos que no conocen los aparatos de antes (Android 0.288.0, PC
+/// 0.25.29) se escriben como `"tipo":"texto"`** con su nombre de verdad en
+/// `clase`. Con un `tipo` desconocido, un aparato viejo conserva los
+/// registros, pero no ensena la columna. Asi la ensena como Texto y guarda
+/// `clase` y `cfg.boton` en el `resto` del registro. [`clase_de`] solo vale
+/// si el `tipo` sigue siendo texto: si alli se convirtio en Numero, es un
+/// Numero.
+pub fn tipo_en_disco(t: TipoProp) -> TipoProp {
+    match t {
+        TipoProp::Lugar | TipoProp::Boton => TipoProp::Texto,
+        t => t,
+    }
+}
+
+pub fn clase(t: TipoProp) -> Option<Json> {
+    (tipo_en_disco(t) != t).then(|| nombre(t))
+}
+
+pub fn clase_de(e: Option<&Json>) -> Option<TipoProp> {
+    match e {
+        Some(Json::Texto(t)) => TipoProp::de_nombre(t).filter(|t| tipo_en_disco(*t) != *t),
+        _ => None,
+    }
+}
+
+pub fn accion_de_boton(a: &AccionDeBoton) -> Objeto {
+    match a {
+        AccionDeBoton::Poner { prop, v: None } => obj(vec![("vaciar", st(prop.as_str()))]),
+        AccionDeBoton::Poner { prop, v: Some(v) } => obj(vec![
+            ("poner", st(prop.as_str())),
+            ("v", Some(valor_plantilla(v))),
+        ]),
+        AccionDeBoton::CrearFila { base, valores } => {
+            let valores: Objeto = valores
+                .iter()
+                .map(|(k, v)| (k.as_str().to_string(), valor_plantilla(v)))
+                .collect();
+            obj(vec![(
+                "fila",
+                o(obj(vec![
+                    ("base", s(base.as_ref().map(|b| b.as_str()))),
+                    (
+                        "valores",
+                        (!valores.is_empty()).then_some(Json::Objeto(valores)),
+                    ),
+                ])),
+            )])
+        }
+        AccionDeBoton::Abrir(prop) => obj(vec![("abrir", st(prop.as_str()))]),
+        AccionDeBoton::Desconocida(crudo) => crudo.clone(),
+    }
+}
+
+/// Lo que no se entiende entero (una accion o un valor de otra version) es
+/// [`AccionDeBoton::Desconocida`]: no se pierde.
+pub fn accion_de_boton_de(o: &Objeto) -> AccionDeBoton {
+    let leer = || -> R<AccionDeBoton> {
+        if o.contains_key("poner") {
+            return Ok(AccionDeBoton::Poner {
+                prop: IdProp(texto(o, "poner")?),
+                v: Some(valor_plantilla_de(o.get("v").ok_or(Ilegible("v"))?)?),
+            });
+        }
+        if o.contains_key("vaciar") {
+            return Ok(AccionDeBoton::Poner {
+                prop: IdProp(texto(o, "vaciar")?),
+                v: None,
+            });
+        }
+        if o.contains_key("abrir") {
+            return Ok(AccionDeBoton::Abrir(IdProp(texto(o, "abrir")?)));
+        }
+        let f = objeto(o, "fila")?.ok_or(Ilegible("accion de boton"))?;
+        Ok(AccionDeBoton::CrearFila {
+            base: texto_o_nulo(f, "base")?.map(IdBase),
+            valores: match objeto(f, "valores")? {
+                Some(m) => m
+                    .iter()
+                    .map(|(k, v)| Ok((IdProp(k.clone()), valor_plantilla_de(v)?)))
+                    .collect::<R<_>>()?,
+                None => Default::default(),
+            },
+        })
+    };
+    leer()
+        .ok()
+        .filter(|a| accion_de_boton(a) == *o)
+        .unwrap_or_else(|| AccionDeBoton::Desconocida(o.clone()))
+}
+
+fn boton_de(o: &Objeto) -> ConfigProp {
+    ConfigProp::Boton {
+        texto: texto_o_nulo(o, "texto").ok().flatten().unwrap_or_default(),
+        acciones: match o.get("hacer") {
+            Some(Json::Lista(l)) => l
+                .iter()
+                .map(|x| match x {
+                    Json::Objeto(a) => accion_de_boton_de(a),
+                    x => AccionDeBoton::Desconocida([("?".to_string(), x.clone())].into()),
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        // Mal escrito, mejor preguntar.
+        confirmar: logico(o, "confirmar", false).unwrap_or(true),
+    }
 }
 
 // ───────────── Bloques (registro `b` sin `k`) ─────────────

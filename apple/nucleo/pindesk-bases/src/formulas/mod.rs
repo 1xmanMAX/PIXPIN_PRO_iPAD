@@ -29,6 +29,7 @@ mod ex;
 mod filtro;
 mod formatos;
 mod funciones;
+mod hondura;
 pub(crate) mod lexico;
 mod nucleo;
 mod numeros;
@@ -151,7 +152,26 @@ impl Contexto {
             bases,
         }
     }
+
+    /// El mismo, apuntando las bases que se le piden.
+    pub(crate) fn apuntando(&self) -> (Contexto, Miradas) {
+        let miradas = Miradas::default();
+        let (m, otras) = (miradas.clone(), self.otras.clone());
+        let mut c = self.clone();
+        c.otras = Arc::new(move |b| {
+            let i = otras(b);
+            let mut l = m.lock().unwrap_or_else(|e| e.into_inner());
+            if !l.iter().any(|(x, _)| x == b) {
+                l.push((b.clone(), i.clone()));
+            }
+            i
+        });
+        (c, miradas)
+    }
 }
+
+/// Bases miradas durante una evaluacion, con lo que se vio de cada una.
+pub(crate) type Miradas = Arc<Mutex<Vec<(IdBase, Option<Arc<InstantaneaFilas>>)>>>;
 
 /// Da el esquema de la base a la que apunta una relacion (nada = sin acceso).
 pub trait ResolverRelacion {
@@ -192,6 +212,8 @@ pub struct FormulaCompilada {
     pub dependencias: BTreeSet<IdProp>,
     /// Usa hoy() o ahora(): su resultado cambia con el dia aunque la fila no cambie.
     pub usa_ahora: bool,
+    /// La propiedad que se compilo, si se sabe (para nombrar un ciclo).
+    propia: Option<IdProp>,
     raiz: Option<Arc<Ex>>,
     src: Arc<Fuente>,
 }
@@ -240,6 +262,7 @@ fn huella(fila: &Fila) -> u64 {
     h.finish()
 }
 
+type EsquemaDeBase = (Arc<Base>, Arc<Vec<Propiedad>>);
 type Indice = Arc<HashMap<IdFila, Vec<IdFila>>>;
 
 /// El texto de un resultado con error.
@@ -247,6 +270,7 @@ pub const AVISO: &str = "⚠";
 const MAX_CACHE: usize = 200_000;
 const MAX_COMPILADAS: usize = 256;
 const MAX_INDICES: usize = 16;
+const MAX_ESQUEMAS: usize = 32;
 
 static SIGUIENTE: AtomicU64 = AtomicU64::new(1);
 
@@ -269,6 +293,8 @@ pub struct MotorDeFormulas {
     /// formula → base → fila → resultado.
     cache: Mutex<Cache>,
     indices: Mutex<Vec<(Arc<InstantaneaFilas>, IdProp, Indice)>>,
+    /// El esquema de cada base que se dio por su `Arc`.
+    esquemas: Mutex<Vec<EsquemaDeBase>>,
 }
 
 impl Default for MotorDeFormulas {
@@ -290,6 +316,7 @@ impl MotorDeFormulas {
             compiladas: Mutex::new(Vec::new()),
             cache: Mutex::new(HashMap::new()),
             indices: Mutex::new(Vec::new()),
+            esquemas: Mutex::new(Vec::new()),
         }
     }
 
@@ -380,6 +407,31 @@ impl MotorDeFormulas {
         }
     }
 
+    /// [`Self::compilar_propiedad`] con las bases de `ctx`.
+    pub fn compilar_propiedad_en(
+        &self,
+        prop: &IdProp,
+        esquema: &[Propiedad],
+        ctx: &Contexto,
+    ) -> Arc<FormulaCompilada> {
+        self.compilar_propiedad(prop, esquema, &crate::consultas::PorBases(self, ctx))
+    }
+
+    pub(crate) fn esquema_de(&self, b: &Arc<Base>) -> Arc<Vec<Propiedad>> {
+        let mut l = self.esquemas.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, e)) = l.iter().find(|(x, _)| Arc::ptr_eq(x, b)) {
+            return e.clone();
+        }
+        // El de una version anterior de la base ya no hace falta.
+        l.retain(|(x, _)| x.id != b.id);
+        if l.len() >= MAX_ESQUEMAS {
+            l.remove(0);
+        }
+        let e = Arc::new(b.propiedades.clone());
+        l.push((b.clone(), e.clone()));
+        e
+    }
+
     fn compilar_con(
         &self,
         fuente: &str,
@@ -467,6 +519,7 @@ impl MotorDeFormulas {
             errores: c.errores,
             dependencias: c.deps.into_iter().collect(),
             usa_ahora: c.usa_ahora,
+            propia: propia.cloned(),
             raiz: c.raiz.map(Arc::new),
             src: c.fuente,
         };
@@ -501,10 +554,25 @@ impl MotorDeFormulas {
                 return e.v.clone();
             }
         }
+        let con_error = |e| ValorCalculado {
+            dato: Dato::Error(e),
+            texto: AVISO.into(),
+        };
+        if let Some(e) = hondura::roto() {
+            return con_error(e);
+        }
+        let clave = (f.id, fila.base.clone(), fila.id.clone());
+        let Some(_vuelta) = hondura::Vuelta::entrar(clave) else {
+            return con_error(hondura::romper(self.ciclo_al_evaluar(f, fila, ctx)));
+        };
         let mut c = Comun::new(ctx, self);
         let d = self.calcular(raiz, &mut c, fila, &f.src);
         let texto = self.texto(&d, raiz.formato.as_ref(), &c.hoy);
         let v = ValorCalculado { dato: d, texto };
+        // Abandonada a medias: lo de esta celda no se sabe aun.
+        if hondura::roto().is_some() && !hondura::la_primera() {
+            return v;
+        }
         let entrada = Entrada {
             huella: h,
             usadas: std::mem::take(&mut c.usadas),
@@ -523,6 +591,30 @@ impl MotorDeFormulas {
             .or_default()
             .insert(fila.id.clone(), entrada);
         v
+    }
+
+    /// Un rollup cuyo filtro mira una columna que depende de el: al compilar
+    /// no se ve, solo con las filas.
+    fn ciclo_al_evaluar(
+        &self,
+        f: &FormulaCompilada,
+        fila: &Fila,
+        ctx: &Contexto,
+    ) -> ErrorDeFormula {
+        let base = (ctx.bases)(&fila.base);
+        let nombre = f
+            .propia
+            .as_ref()
+            .and_then(|p| Some(base.as_ref()?.propiedad(p)?.nombre.clone()))
+            .unwrap_or_else(|| f.fuente.clone());
+        ErrorDeFormula {
+            codigo: "E-CICLO".into(),
+            mensaje: self
+                .textos
+                .texto(claves::CICLO, &[format!("\"{nombre}\"").into()]),
+            desde: -1,
+            hasta: -1,
+        }
     }
 
     /// Evalua sin cache y sin dejar escapar nada: lo que no es un error de la

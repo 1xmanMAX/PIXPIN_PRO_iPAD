@@ -910,6 +910,7 @@ pub fn convertir(
             Some(Valor::Texto(s.trim_matches('\n').to_string()))
         }
         TipoProp::Url | TipoProp::Correo => Some(Valor::Texto(s.trim().to_string())),
+        TipoProp::Lugar => Some(Valor::Texto(crate::lugar::LugarDeMapa::leer(&s).texto())),
         TipoProp::Numero => lector.numero(&s).map(Valor::Numero),
         TipoProp::Fecha => {
             let (a, b) = lector.fecha_o_rango(s.trim())?;

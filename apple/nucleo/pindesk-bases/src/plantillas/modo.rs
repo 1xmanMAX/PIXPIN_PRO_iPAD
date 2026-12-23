@@ -69,7 +69,9 @@ impl RepositorioDePlantilla {
                 *fila == self.fila
             }
             Operacion::BorrarFilas { filas, .. } => filas.contains(&self.fila),
-            Operacion::Lote { ops, .. } => ops.iter().any(|o| self.toca_la_fila(o)),
+            Operacion::Lote { ops, .. } | Operacion::EnVariasBases { partes: ops, .. } => {
+                ops.iter().any(|o| self.toca_la_fila(o))
+            }
             _ => false,
         }
     }

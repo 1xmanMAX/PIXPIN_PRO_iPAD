@@ -105,24 +105,36 @@ pub fn aplicar(
     if e.base.formato_futuro() {
         return falla(CodigoDeError::FormatoFuturo);
     }
-    paso(e, op, ctx)
+    // La unica copia, tambien para un lote entero: si algo falla se tira, y
+    // `e` sigue como estaba.
+    let mut estado = e.clone();
+    let h = paso(&mut estado, op, ctx)?;
+    Ok(Aplicacion {
+        estado,
+        aplicado: h.aplicado,
+        filas: h.filas,
+        esquema: h.esquema,
+    })
 }
 
-fn ok(
-    estado: EstadoDeBase,
+/// Lo que dice un paso ya hecho sobre el estado.
+struct Hecho {
     aplicado: Aplicado,
     filas: BTreeSet<IdFila>,
     esquema: bool,
-) -> Resultado<Aplicacion> {
-    Ok(Aplicacion {
-        estado,
+}
+
+fn ok(aplicado: Aplicado, filas: BTreeSet<IdFila>, esquema: bool) -> Resultado<Hecho> {
+    Ok(Hecho {
         aplicado,
         filas,
         esquema,
     })
 }
 
-fn paso(e: &EstadoDeBase, op: &Operacion, ctx: &mut ContextoDeAplicacion) -> Resultado<Aplicacion> {
+/// Un paso sobre `e`, que ya es la copia de [`aplicar`]: si falla puede
+/// quedar a medias.
+fn paso(e: &mut EstadoDeBase, op: &Operacion, ctx: &mut ContextoDeAplicacion) -> Resultado<Hecho> {
     match op {
         Operacion::PonerValor {
             base,
@@ -140,17 +152,16 @@ fn paso(e: &EstadoDeBase, op: &Operacion, ctx: &mut ContextoDeAplicacion) -> Res
             if ids.is_empty() {
                 return fallo(CodigoDeError::FilaNoExiste, None, filas.iter().next(), None);
             }
-            let mut n = e.clone();
             for id in &ids {
-                if let Some(f) = n.filas.remove(id) {
-                    n.papelera.insert(id.clone(), f);
+                if let Some(f) = e.filas.remove(id) {
+                    e.papelera.insert(id.clone(), f);
                 }
             }
             let inversa = Operacion::RestaurarFilas {
                 base: base.clone(),
                 filas: ids.clone(),
             };
-            ok(n, Aplicado::de(inversa), ids, false)
+            ok(Aplicado::de(inversa), ids, false)
         }
         Operacion::RestaurarFilas { base, filas } => {
             let ids: BTreeSet<IdFila> = filas
@@ -161,17 +172,16 @@ fn paso(e: &EstadoDeBase, op: &Operacion, ctx: &mut ContextoDeAplicacion) -> Res
             if ids.is_empty() {
                 return fallo(CodigoDeError::FilaNoExiste, None, filas.iter().next(), None);
             }
-            let mut n = e.clone();
             for id in &ids {
-                if let Some(f) = n.papelera.remove(id) {
-                    n.filas.insert(id.clone(), f);
+                if let Some(f) = e.papelera.remove(id) {
+                    e.filas.insert(id.clone(), f);
                 }
             }
             let inversa = Operacion::BorrarFilas {
                 base: base.clone(),
                 filas: ids.clone(),
             };
-            ok(n, Aplicado::de(inversa), ids, false)
+            ok(Aplicado::de(inversa), ids, false)
         }
         Operacion::EditarBloques {
             base,
@@ -185,6 +195,9 @@ fn paso(e: &EstadoDeBase, op: &Operacion, ctx: &mut ContextoDeAplicacion) -> Res
             ops,
             etiqueta,
         } => lote(e, base, ops, etiqueta, ctx),
+        // La reparte el repositorio (`aplicar_por_partes`): aqui solo hay
+        // una base.
+        Operacion::EnVariasBases { .. } => falla(CodigoDeError::BaseNoExiste),
     }
 }
 
@@ -232,13 +245,13 @@ fn tocar(mut f: Fila, ctx: &mut ContextoDeAplicacion) -> Fila {
 }
 
 fn poner_valor(
-    e: &EstadoDeBase,
+    e: &mut EstadoDeBase,
     base: &IdBase,
     fila: &IdFila,
     prop: &IdProp,
     v: Option<&Valor>,
     ctx: &mut ContextoDeAplicacion,
-) -> Resultado<Aplicacion> {
+) -> Resultado<Hecho> {
     let Some(f) = e.filas.get(fila) else {
         return fallo(CodigoDeError::FilaNoExiste, None, Some(fila), None);
     };
@@ -266,8 +279,7 @@ fn poner_valor(
         Some(v) => nueva.valores.insert(prop.clone(), v),
     };
     let nueva = tocar(nueva, ctx);
-    let mut n = e.clone();
-    n.filas.insert(fila.clone(), nueva);
+    e.filas.insert(fila.clone(), nueva);
     let aplicado = Aplicado {
         inversa: Operacion::PonerValor {
             base: base.clone(),
@@ -286,14 +298,14 @@ fn poner_valor(
             })
             .collect(),
     };
-    ok(n, aplicado, [fila.clone()].into(), false)
+    ok(aplicado, [fila.clone()].into(), false)
 }
 
 fn crear_fila(
-    e: &EstadoDeBase,
+    e: &mut EstadoDeBase,
     op: &Operacion,
     ctx: &mut ContextoDeAplicacion,
-) -> Resultado<Aplicacion> {
+) -> Resultado<Hecho> {
     let Operacion::CrearFila {
         base,
         valores: entrada,
@@ -355,8 +367,7 @@ fn crear_fila(
     meta.padre = padre.clone();
     meta.aparato_creador = marca.aparato.clone();
     let fila = Fila::nueva(id.clone(), e.base.id.clone(), valores, cuerpo, meta);
-    let mut n = e.clone();
-    n.filas.insert(id.clone(), fila);
+    e.filas.insert(id.clone(), fila);
     let aplicado = Aplicado {
         inversa: Operacion::BorrarFilas {
             base: base.clone(),
@@ -365,16 +376,16 @@ fn crear_fila(
         creadas: vec![id.clone()],
         avisos,
     };
-    ok(n, aplicado, [id].into(), false)
+    ok(aplicado, [id].into(), false)
 }
 
 fn editar_bloques(
-    e: &EstadoDeBase,
+    e: &mut EstadoDeBase,
     base: &IdBase,
     fila: &IdFila,
     cambios: &[CambioBloque],
     ctx: &mut ContextoDeAplicacion,
-) -> Resultado<Aplicacion> {
+) -> Resultado<Hecho> {
     let Some(f) = e.filas.get(fila) else {
         return fallo(CodigoDeError::FilaNoExiste, None, Some(fila), None);
     };
@@ -404,15 +415,14 @@ fn editar_bloques(
     let mut nueva = f.clone();
     nueva.cuerpo = cuerpo;
     let nueva = tocar(nueva, ctx);
-    let mut n = e.clone();
-    n.filas.insert(fila.clone(), nueva);
+    e.filas.insert(fila.clone(), nueva);
     inversos.reverse();
     let inversa = Operacion::EditarBloques {
         base: base.clone(),
         fila: fila.clone(),
         cambios: inversos,
     };
-    ok(n, Aplicado::de(inversa), [fila.clone()].into(), false)
+    ok(Aplicado::de(inversa), [fila.clone()].into(), false)
 }
 
 /// Pone `nuevo` en lugar del que cumpla `mismo` (o lo aniade); da el de antes.
@@ -427,13 +437,12 @@ fn poner<T: Clone>(lista: &mut Vec<T>, nuevo: T, mismo: impl Fn(&T) -> bool) -> 
 }
 
 fn editar_esquema(
-    e: &EstadoDeBase,
+    e: &mut EstadoDeBase,
     base: &IdBase,
     cambio: &CambioEsquema,
     ctx: &ContextoDeAplicacion,
-) -> Resultado<Aplicacion> {
-    let b = &e.base;
-    let mut nb = b.clone();
+) -> Resultado<Hecho> {
+    let nb = &mut e.base;
     let inverso = match cambio {
         CambioEsquema::Cabecera {
             nombre,
@@ -441,21 +450,19 @@ fn editar_esquema(
             dentro_de,
             permisos,
         } => {
-            if *permisos != b.permisos && !b.permisos.puede_cambiar_permisos(&ctx.yo) {
+            if *permisos != nb.permisos && !nb.permisos.puede_cambiar_permisos(&ctx.yo) {
                 return falla(CodigoDeError::SinPermiso);
             }
-            nb.nombre = nombre.clone();
-            nb.icono = icono.clone();
-            nb.dentro_de = dentro_de.clone();
-            nb.permisos = permisos.clone();
+            use std::mem::replace;
             CambioEsquema::Cabecera {
-                nombre: b.nombre.clone(),
-                icono: b.icono.clone(),
-                dentro_de: b.dentro_de.clone(),
-                permisos: b.permisos.clone(),
+                nombre: replace(&mut nb.nombre, nombre.clone()),
+                icono: replace(&mut nb.icono, icono.clone()),
+                dentro_de: replace(&mut nb.dentro_de, dentro_de.clone()),
+                permisos: replace(&mut nb.permisos, permisos.clone()),
             }
         }
         CambioEsquema::Extra { clave, valor } => {
+            let antes = nb.extra(clave);
             let valor = valor.clone().filter(|v| !v.trim().is_empty());
             match clave.as_str() {
                 Base::EXTRA_DESCRIPCION => nb.descripcion = valor,
@@ -464,7 +471,7 @@ fn editar_esquema(
             }
             CambioEsquema::Extra {
                 clave: clave.clone(),
-                valor: b.extra(clave),
+                valor: antes,
             }
         }
         CambioEsquema::PonerPropiedad(p) => {
@@ -553,30 +560,26 @@ fn editar_esquema(
             CambioEsquema::OrdenManual(vista.clone(), fila.clone(), antes)
         }
     };
-    let n = EstadoDeBase {
-        base: nb,
-        ..e.clone()
-    };
     let inversa = Operacion::EditarEsquema {
         base: base.clone(),
         cambio: inverso,
     };
-    ok(n, Aplicado::de(inversa), BTreeSet::new(), true)
+    ok(Aplicado::de(inversa), BTreeSet::new(), true)
 }
 
 fn editar_vista(
-    e: &EstadoDeBase,
+    e: &mut EstadoDeBase,
     base: &IdBase,
     id: &IdVista,
     vista: Option<&Vista>,
-) -> Resultado<Aplicacion> {
-    let b = &e.base;
-    let i = b.vistas.iter().position(|v| &v.id == id);
-    let antes = i.map(|i| b.vistas[i].clone());
+) -> Resultado<Hecho> {
+    let nb = &mut e.base;
+    let i = nb.vistas.iter().position(|v| &v.id == id);
+    let antes = i.map(|i| nb.vistas[i].clone());
     let queda_viva = vista.is_some_and(|v| v.borrada.is_none());
     if !queda_viva
         && antes.as_ref().is_some_and(|a| a.borrada.is_none())
-        && b.vistas_vivas().len() <= 1
+        && nb.vistas_vivas().len() <= 1
     {
         return falla(CodigoDeError::UltimaVista);
     }
@@ -586,32 +589,26 @@ fn editar_vista(
     if vista.is_some_and(|v| &v.id != id) {
         return falla(CodigoDeError::Conflicto);
     }
-    let mut nb = b.clone();
     match (vista, i) {
         (None, _) => nb.vistas.retain(|v| &v.id != id),
         (Some(v), None) => nb.vistas.push(v.clone()),
         (Some(v), Some(i)) => nb.vistas[i] = v.clone(),
     }
-    let n = EstadoDeBase {
-        base: nb,
-        ..e.clone()
-    };
     let inversa = Operacion::EditarVista {
         base: base.clone(),
         id: id.clone(),
         vista: antes.map(Box::new),
     };
-    ok(n, Aplicado::de(inversa), BTreeSet::new(), true)
+    ok(Aplicado::de(inversa), BTreeSet::new(), true)
 }
 
 fn lote(
-    e: &EstadoDeBase,
+    e: &mut EstadoDeBase,
     base: &IdBase,
     ops: &[Operacion],
     etiqueta: &str,
     ctx: &mut ContextoDeAplicacion,
-) -> Resultado<Aplicacion> {
-    let mut estado = e.clone();
+) -> Resultado<Hecho> {
     let mut inversas = Vec::new();
     let mut creadas = Vec::new();
     let mut avisos = Vec::new();
@@ -621,8 +618,7 @@ fn lote(
         if o.base() != base {
             return falla(CodigoDeError::BaseNoExiste);
         }
-        let r = paso(&estado, o, ctx)?;
-        estado = r.estado;
+        let r = paso(e, o, ctx)?;
         inversas.push(r.aplicado.inversa);
         creadas.extend(r.aplicado.creadas);
         avisos.extend(r.aplicado.avisos);
@@ -639,5 +635,5 @@ fn lote(
         creadas,
         avisos,
     };
-    ok(estado, aplicado, filas, esquema)
+    ok(aplicado, filas, esquema)
 }

@@ -210,6 +210,9 @@ impl RepositorioDeBasesFalso {
     }
 
     pub fn aplicar(&mut self, op: &Operacion) -> Resultado<Aplicado> {
+        if let Operacion::EnVariasBases { base, partes } = op {
+            return aplicar_por_partes(base, partes, &mut |p| self.aplicar(p));
+        }
         let Some(e) = self.estado(op.base()).cloned() else {
             return Err(ErrorDeBase::de(CodigoDeError::BaseNoExiste));
         };

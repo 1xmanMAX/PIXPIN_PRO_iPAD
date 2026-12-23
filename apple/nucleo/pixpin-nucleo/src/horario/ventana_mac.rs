@@ -115,8 +115,8 @@ impl SemanaHorario {
         self.completar_enlaces(&mut s);
         let s = &s;
         let ruta = self.nucleo.fichero_del_horario()?;
-        let original =
-            std::fs::read_to_string(&ruta).unwrap_or_else(|_| super::PLANTILLA.to_string());
+        // Uno que esta y no se puede leer no se pisa (Windows 3dce1652).
+        let original = super::texto_para_cambiar(self.nucleo.ruta())?;
         let nuevo = semana::reescribir(&original, s);
         if nuevo != original {
             let tmp = format!("{ruta}.parte");

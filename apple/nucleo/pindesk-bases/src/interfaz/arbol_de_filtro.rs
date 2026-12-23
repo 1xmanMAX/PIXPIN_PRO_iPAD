@@ -272,7 +272,9 @@ pub fn operadores_de(tipo: TipoProp) -> Vec<Operador> {
     let persona = vec![O::SoyYo, O::Contiene, O::NoContiene, O::Vacio, O::NoVacio];
     use TipoProp as T;
     match tipo {
-        T::Titulo | T::Texto | T::Url | T::Correo | T::Telefono | T::Formula => texto,
+        T::Titulo | T::Texto | T::Url | T::Correo | T::Telefono | T::Lugar | T::Formula => texto,
+        // No guarda valor: no se ofrece para filtrar.
+        T::Boton => Vec::new(),
         T::Numero | T::Id | T::Resumen => numero,
         T::Seleccion => seleccion,
         T::Estado => {

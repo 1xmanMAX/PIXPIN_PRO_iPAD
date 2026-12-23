@@ -10,6 +10,7 @@
 //! etiquetas y los textos de los calculos salen del [`Formateador`]. Donde
 //! difiere de PT3 por diseño lo apunta `notas-pt3.md` §2 de Android.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -171,7 +172,7 @@ impl Ejecucion<'_> {
                 }
             }
             TipoProp::Resumen => None,
-            _ => f.valores.get(&p.id).cloned(),
+            _ => crate::lugar::para_consultar(p, f.valores.get(&p.id)).map(Cow::into_owned),
         }
     }
 
@@ -617,7 +618,7 @@ impl Consultar<'_> {
     fn busca(&self, f: &Fila, palabras: &[String]) -> bool {
         let mut sb = String::new();
         for p in self.base().vivas() {
-            match f.valores.get(&p.id) {
+            match crate::lugar::para_consultar(p, f.valores.get(&p.id)).as_deref() {
                 Some(Valor::Texto(t)) => {
                     sb.push_str(t);
                     sb.push(' ');

@@ -735,6 +735,8 @@ impl Formateador {
             Valor::Texto(t) => {
                 if p.tipo == TipoProp::Titulo && t.trim().is_empty() {
                     self.textos.sin_titulo()
+                } else if p.tipo == TipoProp::Lugar {
+                    crate::lugar::LugarDeMapa::de(t).visible()
                 } else if p.tipo == TipoProp::Url {
                     self.url(t, 32)
                 } else {

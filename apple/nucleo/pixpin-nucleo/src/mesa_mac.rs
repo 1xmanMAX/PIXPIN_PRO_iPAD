@@ -755,9 +755,10 @@ impl MesaMac {
     }
 
     /// **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
-    /// tipos de su rejilla, los doce principales y los demas.
+    /// tipos de su rejilla: los veintidos de «Selecciona el tipo» (Windows
+    /// 045e1991, `selector_de_tipo::GRUPOS`), en el orden en que se leen.
     pub fn tipos_de_propiedad(&self) -> Vec<String> {
-        vistas::TIPOS_PRINCIPALES.iter().chain(vistas::TIPOS_MAS.iter()).map(|t| t.nombre().to_string()).collect()
+        pindesk_bases::interfaz::selector_de_tipo::GRUPOS.iter().flat_map(|g| g.iter()).map(|t| t.nombre().to_string()).collect()
     }
 
     /// **Guarda el editor de propiedad**: `prop` nada crea una nueva

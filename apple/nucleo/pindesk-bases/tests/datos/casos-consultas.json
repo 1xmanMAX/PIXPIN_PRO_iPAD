@@ -2,7 +2,7 @@
 "descripcion":"Tabla de verdad del motor de consultas de PinDesk (especificación §6.1–6.2). Cada caso es una fila con el valor «v» (formato de disco del registro x, §3; sin «v» = vacío) en la propiedad «p» y una condición «op» con el operando «o» (formato de filtros de notas-pt1 §3). «r» dice si la fila cumple. Una condición que se ignora (propiedad borrada, operador sin sentido para el tipo u operando que falta) deja pasar la fila. «a» = a través de esa relación (alguna fila relacionada cumple). «ctx» cambia el contexto general. «creado» (ms) es la marca de creación; «dato» es lo que devuelve el evaluador de fórmulas o resúmenes ({\"num\"}, {\"texto\"}, {\"si\"}, {\"fecha\"}, {\"vacio\"}, {\"error\"}). Datos inventados.",
 "version":1,
 "contexto":{"ahora":"2026-12-09T10:00:00","zona":"Europe/Madrid","semanaEmpieza":"lunes","yo":["ap:YO01"],"estaFila":"r2"},
-"propiedades":[{"id":"tit","tipo":"titulo"},{"id":"txt","tipo":"texto"},{"id":"url","tipo":"url"},{"id":"cor","tipo":"correo"},{"id":"tel","tipo":"telefono"},{"id":"num","tipo":"numero"},{"id":"ide","tipo":"id"},{"id":"sel","tipo":"seleccion","opciones":[{"id":"a","nombre":"Alfa"},{"id":"b","nombre":"Beta"},{"id":"c","nombre":"Gamma","borrada":true}]},{"id":"est","tipo":"estado","opciones":[{"id":"p1","nombre":"Pendiente","grupo":"por_hacer"},{"id":"e1","nombre":"En marcha","grupo":"en_curso"},{"id":"h1","nombre":"Terminado","grupo":"hecho"},{"id":"h2","nombre":"Anulado","grupo":"hecho"},{"id":"x1","nombre":"Viejo","grupo":"en_curso","borrada":true}]},{"id":"mul","tipo":"multi","opciones":[{"id":"u","nombre":"Urgente"},{"id":"k","nombre":"Cliente"},{"id":"m","nombre":"Medición"},{"id":"z","nombre":"Zeta","borrada":true}]},{"id":"fec","tipo":"fecha"},{"id":"per","tipo":"persona"},{"id":"cas","tipo":"casilla"},{"id":"arc","tipo":"archivos"},{"id":"rel","tipo":"relacion","destino":"basedest"},{"id":"cre","tipo":"creado"},{"id":"edi","tipo":"editado"},{"id":"cpo","tipo":"creado_por"},{"id":"frm","tipo":"formula"},{"id":"res","tipo":"resumen"},{"id":"bor","tipo":"numero","borrada":true}],
+"propiedades":[{"id":"tit","tipo":"titulo"},{"id":"txt","tipo":"texto"},{"id":"url","tipo":"url"},{"id":"cor","tipo":"correo"},{"id":"tel","tipo":"telefono"},{"id":"num","tipo":"numero"},{"id":"ide","tipo":"id"},{"id":"sel","tipo":"seleccion","opciones":[{"id":"a","nombre":"Alfa"},{"id":"b","nombre":"Beta"},{"id":"c","nombre":"Gamma","borrada":true}]},{"id":"est","tipo":"estado","opciones":[{"id":"p1","nombre":"Pendiente","grupo":"por_hacer"},{"id":"e1","nombre":"En marcha","grupo":"en_curso"},{"id":"h1","nombre":"Terminado","grupo":"hecho"},{"id":"h2","nombre":"Anulado","grupo":"hecho"},{"id":"x1","nombre":"Viejo","grupo":"en_curso","borrada":true}]},{"id":"mul","tipo":"multi","opciones":[{"id":"u","nombre":"Urgente"},{"id":"k","nombre":"Cliente"},{"id":"m","nombre":"Medición"},{"id":"z","nombre":"Zeta","borrada":true}]},{"id":"fec","tipo":"fecha"},{"id":"per","tipo":"persona"},{"id":"cas","tipo":"casilla"},{"id":"arc","tipo":"archivos"},{"id":"rel","tipo":"relacion","destino":"basedest"},{"id":"cre","tipo":"creado"},{"id":"edi","tipo":"editado"},{"id":"cpo","tipo":"creado_por"},{"id":"frm","tipo":"formula"},{"id":"res","tipo":"resumen"},{"id":"bor","tipo":"numero","borrada":true},{"id":"lug","tipo":"lugar"},{"id":"btn","tipo":"boton"}],
 "destino":{"id":"basedest","propiedades":[{"id":"dtit","tipo":"titulo"},{"id":"dnum","tipo":"numero"}],"filas":[{"id":"r1","valores":{"dtit":"Obra norte","dnum":5}},{"id":"r2","valores":{"dtit":"Obra sur","dnum":12}},{"id":"r3","valores":{"dtit":"Almacén"}}]},
 "casos":[
 {"n":1,"p":"txt","op":"es","o":{"txt":"HORMIGÓN"},"r":false},
@@ -1340,6 +1340,17 @@
 {"n":1333,"p":"res","op":"no_es","o":{"lit":{"num":3}},"dato":{"num":3},"r":false},
 {"n":1334,"p":"res","op":"mayor_igual","o":{"lit":{"num":3}},"dato":{"vacio":true},"r":false},
 {"n":1335,"p":"res","op":"vacio","dato":{"vacio":true},"r":true},
-{"n":1336,"p":"res","op":"no_es","o":{"lit":{"num":3}},"dato":{"vacio":true},"r":true}
+{"n":1336,"p":"res","op":"no_es","o":{"lit":{"num":3}},"dato":{"vacio":true},"r":true},
+{"n":1337,"p":"lug","v":"Nave Azul, Calle Olmo 3 (40.416800, -3.703800)","op":"contiene","o":{"txt":"nave"},"r":true},
+{"n":1338,"p":"lug","v":"Nave Azul, Calle Olmo 3 (40.416800, -3.703800)","op":"contiene","o":{"txt":"40.4168"},"r":false},
+{"n":1339,"p":"lug","v":"Nave Azul, Calle Olmo 3 (40.416800, -3.703800)","op":"es","o":{"txt":"nave azul, calle olmo 3"},"r":true},
+{"n":1340,"p":"lug","v":"Nave Azul, Calle Olmo 3 (40.416800, -3.703800)","op":"termina","o":{"txt":"olmo 3"},"r":true},
+{"n":1341,"p":"lug","v":"40.416800, -3.703800","op":"empieza","o":{"txt":"40.41"},"r":true},
+{"n":1342,"p":"lug","v":"Almacén","op":"no_contiene","o":{"txt":"ALMACEN"},"r":false},
+{"n":1343,"p":"lug","op":"vacio","r":true},
+{"n":1344,"p":"lug","v":"Nave Azul, Calle Olmo 3 (40.416800, -3.703800)","op":"no_vacio","r":true},
+{"n":1345,"p":"lug","v":"Nave Azul, Calle Olmo 3 (40.416800, -3.703800)","op":"vacio","r":false},
+{"n":1346,"p":"btn","op":"vacio","r":true},
+{"n":1347,"p":"btn","op":"no_vacio","r":false}
 ]
 }

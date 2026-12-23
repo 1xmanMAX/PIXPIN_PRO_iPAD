@@ -33,6 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::normal;
 use crate::decimal::Decimal;
+use crate::lugar::LugarDeMapa;
 use crate::modelo::*;
 
 /// Filas por trozo de columna.
@@ -44,6 +45,8 @@ const COMPACTAR_DESDE: usize = 64;
 pub enum Familia {
     Texto,
     Telefono,
+    /// Un LUGAR, por su nombre (sin nombre, sus coordenadas).
+    Lugar,
     Numero,
     Opcion,
     Lista,
@@ -172,6 +175,13 @@ impl InstantaneaColumnar {
         }
     }
 
+    /// Si es esta misma (una copia sin ningun cambio): no compara las filas.
+    pub fn es_la_misma(&self, otra: &InstantaneaColumnar) -> bool {
+        self.base == otra.base
+            && Arc::ptr_eq(&self.huecos, &otra.huecos)
+            && Arc::ptr_eq(&self.orden, &otra.orden)
+    }
+
     pub fn tamano(&self) -> usize {
         self.orden.len()
     }
@@ -268,11 +278,21 @@ impl InstantaneaColumnar {
     }
 
     pub(crate) fn texto(&self, p: &IdProp, telefono: bool) -> Arc<ColTexto> {
-        let familia = if telefono {
-            Familia::Telefono
-        } else {
-            Familia::Texto
-        };
+        self.de_texto(
+            p,
+            if telefono {
+                Familia::Telefono
+            } else {
+                Familia::Texto
+            },
+        )
+    }
+
+    pub(crate) fn lugar(&self, p: &IdProp) -> Arc<ColTexto> {
+        self.de_texto(p, Familia::Lugar)
+    }
+
+    fn de_texto(&self, p: &IdProp, familia: Familia) -> Arc<ColTexto> {
         match self.columna(ClaveColumna {
             prop: p.clone(),
             familia,
@@ -599,7 +619,7 @@ fn construir(
     tocados: &[usize],
 ) -> Columna {
     match k.familia {
-        Familia::Texto | Familia::Telefono | Familia::Cuerpo => {
+        Familia::Texto | Familia::Telefono | Familia::Lugar | Familia::Cuerpo => {
             let v = match vieja {
                 Some(Columna::Texto(c)) => Some(&c.trozos[..]),
                 _ => None,
@@ -687,10 +707,10 @@ impl ColTexto {
                     norm[j] = Some(normal::texto(&s).into());
                 }
             } else if let Some(Valor::Texto(v)) = f.valores.get(&k.prop) {
-                let n = if k.familia == Familia::Telefono {
-                    normal::digitos(v)
-                } else {
-                    normal::texto(v)
+                let n = match k.familia {
+                    Familia::Telefono => normal::digitos(v),
+                    Familia::Lugar => normal::texto(&LugarDeMapa::de(v).visible()),
+                    _ => normal::texto(v),
                 };
                 if !n.is_empty() {
                     norm[j] = Some(n.into());

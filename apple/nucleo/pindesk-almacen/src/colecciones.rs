@@ -795,6 +795,9 @@ impl RepositorioDeBases for RepositorioDeBasesAlmacen {
     }
 
     fn aplicar(&mut self, op: &Operacion) -> Resultado<Aplicado> {
+        if let Operacion::EnVariasBases { base, partes } = op {
+            return aplicar_por_partes(base, partes, &mut |p| self.aplicar(p));
+        }
         let op = op.clone();
         let base = op.base().clone();
         self.aplicar_con(&base, move |_| Some(op))

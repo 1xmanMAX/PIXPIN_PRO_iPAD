@@ -240,6 +240,16 @@ pub fn validar(p: &Propiedad, v: Option<&Valor>, ctx: &ContextoDeValidacion) -> 
                 Validacion::ok(Some(Valor::Texto(t.to_string())))
             }
         }),
+        TipoProp::Lugar => texto(v, |s| {
+            let t = crate::lugar::normalizado(s);
+            if t.is_empty() {
+                Validacion::ok(None)
+            } else if t.encode_utf16().count() > TITULO_MAX {
+                rechazo(CodigoDeValidacion::DemasiadoTexto)
+            } else {
+                Validacion::ok(Some(Valor::Texto(t)))
+            }
+        }),
         TipoProp::Archivos => {
             let varios = match &p.config {
                 ConfigProp::Archivos { varios, .. } => *varios,

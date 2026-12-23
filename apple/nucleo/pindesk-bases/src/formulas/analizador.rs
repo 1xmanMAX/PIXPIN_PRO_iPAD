@@ -53,6 +53,8 @@ pub(crate) struct Analizador<'a> {
     i: usize,
     nodos: i32,
     nivel: i32,
+    /// Operadores leidos a la espera de su operando (`!`, `-` y `^`).
+    pendientes: i32,
 }
 
 type R<T> = Result<T, FalloDeCompilacion>;
@@ -74,6 +76,7 @@ impl<'a> Analizador<'a> {
             i: 0,
             nodos: 0,
             nivel: 0,
+            pendientes: 0,
         })
     }
 
@@ -202,8 +205,7 @@ impl<'a> Analizador<'a> {
         if (Self::es_palabra(&p, &["no"]) && self.siguiente().tipo != TipoPieza::Abre)
             || Self::es_op(&p, &["no"])
         {
-            self.i += 1;
-            let a = self.no()?;
+            let a = self.operando(&p, Self::no)?;
             let h = a.hasta;
             return self.nodo(
                 Clase::Un {
@@ -274,9 +276,9 @@ impl<'a> Analizador<'a> {
 
     fn unario(&mut self) -> R<Sintaxis> {
         if Self::es_op(self.actual(), &["-"]) {
-            let d = self.actual().desde;
-            self.i += 1;
-            let a = self.unario()?;
+            let p = self.actual().clone();
+            let d = p.desde;
+            let a = self.operando(&p, Self::unario)?;
             let h = a.hasta;
             return self.nodo(
                 Clase::Un {
@@ -293,8 +295,8 @@ impl<'a> Analizador<'a> {
     fn potencia(&mut self) -> R<Sintaxis> {
         let a = self.primario()?;
         if Self::es_op(self.actual(), &["^"]) {
-            self.i += 1;
-            let b = self.unario()?;
+            let p = self.actual().clone();
+            let b = self.operando(&p, Self::unario)?;
             let (d, h) = (a.desde, b.hasta);
             return self.nodo(
                 Clase::Bin {
@@ -340,6 +342,21 @@ impl<'a> Analizador<'a> {
             TipoPieza::Palabra => self.palabra(&p),
             _ => Err(self.no_se_esperaba(&p)),
         }
+    }
+
+    /// Lo que va detras de `!`, `-` o `^`. Cada uno acaba siendo un nodo, asi
+    /// que con los que esperan ya se sabe si la formula pasa de
+    /// [`MAX_NODOS`]: se corta sin seguir bajando, y todo lo que cabe en
+    /// Android sigue cabiendo.
+    fn operando(&mut self, op: &Pieza, leer: fn(&mut Self) -> R<Sintaxis>) -> R<Sintaxis> {
+        self.i += 1;
+        self.pendientes += 1;
+        if self.nodos + self.pendientes > MAX_NODOS {
+            return Err(self.profunda(op.desde, op.hasta));
+        }
+        let a = leer(self);
+        self.pendientes -= 1;
+        a
     }
 
     fn entrar(&mut self, abre: &Pieza) -> R<()> {

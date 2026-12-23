@@ -20,6 +20,7 @@
 //! | [`formateador`] | `Formateador.kt` | formato al mostrar (es-ES y en-US de serie) |
 //! | [`aplicador`] | `AplicadorDeOperaciones.kt` | aplicar una operacion en memoria con su inversa |
 //! | [`repositorio`] | `RepositorioDeBasesFalso.kt`, `InstantaneaFilas.kt` | doble en memoria (sincrono) y `Muestras`; [`repositorio::InstantaneaFilas`] es la instantanea columnar de PT3 |
+//! | [`lugar`], [`botones`] | `LugarDeMapa.kt`, `EjecutorDeBoton.kt` (0.288.1) | los tipos Lugar y Boton: en disco son `texto` con su `clase`, para que un aparato de antes los vea y no los pierda |
 //! | [`formulas`] | `formulas/*.kt` (de139b00) | PT4: formulas y resumenes §7 (lexico, analizador, tipos, funciones, ciclos, cache, E-TIEMPO) y el filtro de los resumenes |
 //! | [`consultas`] | `consultas/*.kt` (b3de3505) | PT3: [`consultas::MotorDeConsultasColumnar`] (filtros §6.1–6.3 con ruta rapida por columnas, busqueda sin tildes con una errata, orden, grupos, calculos, cancelable y en segundo plano), la [`consultas::InstantaneaColumnar`] incremental, ventanas, y el `MotorDeConsultasSencillo` de referencia (PT1) |
 //! | [`conectores`] | `conectores/*.kt`, `excel/LibroDeColeccion.kt` (231537ab3b, PT9) | importar/exportar CSV, XLSX, Markdown y JSON, pegar, mensaje → fila, tareas y tablas ↔ coleccion; `tests/conectores_casos.rs` pasa los 42 casos de `docs/casos-importacion.json` |
@@ -103,6 +104,7 @@
 #![allow(clippy::large_enum_variant)]
 
 pub mod aplicador;
+pub mod botones;
 pub mod conectores;
 pub mod consultas;
 pub mod conversion;
@@ -116,6 +118,7 @@ pub mod ia;
 pub mod ids;
 pub mod interfaz;
 pub mod json;
+pub mod lugar;
 pub mod modelo;
 pub mod orden;
 pub mod plantillas;
