@@ -9954,7 +9954,8 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     
     /**
      * **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
-     * tipos de su rejilla, los doce principales y los demas.
+     * tipos de su rejilla: los veintidos de «Selecciona el tipo» (Windows
+     * 045e1991, `selector_de_tipo::GRUPOS`), en el orden en que se leen.
      */
     func tiposDePropiedad()  -> [String]
     
@@ -11686,7 +11687,8 @@ open func tablero(id: String, locale: String) -> ListaMac?  {
     
     /**
      * **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
-     * tipos de su rejilla, los doce principales y los demas.
+     * tipos de su rejilla: los veintidos de «Selecciona el tipo» (Windows
+     * 045e1991, `selector_de_tipo::GRUPOS`), en el orden en que se leen.
      */
 open func tiposDePropiedad() -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
@@ -101121,7 +101123,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tablero() != 12622) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_mesamac_tipos_de_propiedad() != 29331) {
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_tipos_de_propiedad() != 17885) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ver_todas() != 65038) {

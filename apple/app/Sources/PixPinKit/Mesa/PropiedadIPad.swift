@@ -61,7 +61,9 @@ struct HojaDePropiedad: View {
 
     private var tipos: some View {
         Picker(Lengua.t("col-tipo"), selection: $tipo) {
-            ForEach(m.mesa.tiposDePropiedad(), id: \.self) { t in
+            // «Botón» aun no tiene su editor aqui (ni en el Mac): no se
+            // ofrece, pero el que ya lo sea se ve con su nombre.
+            ForEach(m.mesa.tiposDePropiedad().filter { $0 != "boton" || p?.tipo == "boton" }, id: \.self) { t in
                 Text(Lengua.t("col-tipo-" + t.replacingOccurrences(of: "_", with: "-"))).tag(t)
             }
         }
