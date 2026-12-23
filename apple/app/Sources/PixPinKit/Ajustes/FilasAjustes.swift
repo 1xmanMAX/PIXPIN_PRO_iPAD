@@ -263,7 +263,7 @@ public enum FilasAjustes {
     /// atajos de PinDesk.
     static func filaSiri() -> FilaAjuste {
         FilaAjuste(id: "siri", seccion: .general, grupo: "Siri y Atajos", titulo: "Pídeselo a Siri",
-                   ayuda: "«Nueva tarea en PinDesk», «Mis tareas de PinDesk», «Nuevo proyecto en PinDesk», «Nueva nota en PinDesk»… La tarea entiende la fecha: «llamar a Ana mañana a las 5».",
+                   ayuda: "«Nueva tarea en PinDesk», «Nuevo recordatorio en PinDesk», «Recordatorio con llamada en PinDesk», «Qué tengo hoy en PinDesk», «Qué hice ayer en PinDesk», «Anota lo que hago en PinDesk», «Busca un archivo en PinDesk»… Entiende la fecha: «llamar a Ana mañana a las 5».",
                    control: .vista { _ in AnyView(ShortcutsLink().shortcutsLinkStyle(.automatic)) })
     }
 

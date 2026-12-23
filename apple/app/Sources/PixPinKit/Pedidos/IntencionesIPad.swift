@@ -385,28 +385,6 @@ public struct CapturarConPixPin: AppIntent {
     }
 }
 
-public struct ApuntarEnElTimeline: AppIntent {
-    public static let title: LocalizedStringResource = "Apuntar en el timeline"
-    public static let description = IntentDescription(
-        "Apunta un momento en el timeline de PinDesk (su primera frase es el título).")
-    public static let openAppWhenRun: Bool = true
-
-    @Parameter(title: "Qué pasó")
-    public var texto: String
-
-    public init() {}
-
-    public static var parameterSummary: some ParameterSummary {
-        Summary("Apuntar \(\.$texto) en el timeline")
-    }
-
-    @MainActor
-    public func perform() async throws -> some IntentResult {
-        hacerPedido("timeline", ["texto": .texto(texto)])
-        return .result()
-    }
-}
-
 /// Los ficheros de Atajos, copiados a una carpeta temporal de PixPin: lo
 /// que llega de otra app puede no tener ruta, o tenerla solo un rato.
 @MainActor

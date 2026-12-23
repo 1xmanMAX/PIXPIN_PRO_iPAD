@@ -151,6 +151,43 @@ final class SiriTareasTests: XCTestCase {
         XCTAssertTrue(MisTareas.frase(seis, soloHoy: false).hasSuffix("y 1 más"))
     }
 
+    func testLasFrasesDeLoQueSeLePregunta() {
+        XCTAssertEqual(FrasesDeSiri.hice([], dia: "ayer"), "No hay nada apuntado ayer en el timeline.")
+        let m = (1 ... 8).map { AccionesApp.MomentoDicho(hora: "0\($0):00", titulo: "cosa \($0)", descripcion: "") }
+        let hice = FrasesDeSiri.hice(m, dia: "ayer")
+        XCTAssertTrue(hice.hasPrefix("Apuntaste 8 momentos ayer:\nA las 01:00, cosa 1"), hice)
+        XCTAssertTrue(hice.hasSuffix("y 2 más"), hice)
+        XCTAssertEqual(FrasesDeSiri.agenda([], sinHora: [], dia: "mañana"), "No tienes nada para mañana.")
+        XCTAssertEqual(FrasesDeSiri.agenda([], sinHora: ["Comprar"], dia: "hoy"), "Para hoy tienes una cosa:\nComprar")
+        XCTAssertEqual(AccionesApp.sinMarca("☑ Revisar"), "Revisar")
+    }
+
+    func testLosDiasDichos() {
+        let c = Calendar.current, ahora = Date()
+        XCTAssertTrue(c.isDateInYesterday(DiaDicho.ayer.fecha(ahora)))
+        XCTAssertTrue(c.isDateInTomorrow(DiaDicho.manana.fecha(ahora)))
+        XCTAssertEqual(DiaDicho.manana.dicho, "mañana")
+    }
+
+    /// Lo que Siri apunta, se lo dice despues.
+    @MainActor func testLoApuntadoPorSiriSeConsulta() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("siri-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = AccionesApp(nucleo: try Nucleo.abrir(raiz: dir.path, nombreDelAparato: "iPhone de prueba"))
+        try await a.apuntarMomento("Medí la fachada")
+        let hoy = try await a.momentos(del: Date())
+        XCTAssertEqual(hoy.map(\.titulo), ["Medí la fachada"])
+        let ayer = try await a.momentos(del: DiaDicho.ayer.fecha())
+        XCTAssertTrue(ayer.isEmpty)
+        let manana = DiaDicho.manana.fecha()
+        _ = try await a.apuntar("Llamar a Ana", cuando: manana, comoLlamada: true)
+        let agenda = try await a.agenda(del: manana)
+        XCTAssertEqual(agenda.map(\.titulo), ["Llamar a Ana"])
+        let archivos = try await a.archivos("nada-de-esto")
+        XCTAssertTrue(archivos.isEmpty)
+    }
+
     func testLosIconosLlevanElFormatoEscrito() {
         XCTAssertEqual(IconoDeFormato.rotulo("Planta baja.dwg"), "DWG")
         XCTAssertEqual(IconoDeFormato.rotulo("Memoria.pdf"), "PDF")

@@ -21,11 +21,13 @@ public final class AccionesApp {
         case sinApp
         case vacio
         case cambio
+        case sinArchivo
 
         public var errorDescription: String? {
             switch self {
             case let .sinDatos(detalle): return "No se pudo abrir la carpeta de datos de PinDesk: \(detalle)"
             case .sinApp: return "PinDesk aún se está abriendo; inténtalo otra vez en un momento."
+            case .sinArchivo: return "Ese archivo no está en este aparato."
             case .vacio: return "No hay nada que escribir."
             case .cambio: return "La lista cambió mientras tanto; inténtalo otra vez."
             }
@@ -51,6 +53,9 @@ public final class AccionesApp {
     private var nucleoPropio: Nucleo?
 
     public init() {}
+
+    /// Con su nucleo (las pruebas).
+    init(nucleo: Nucleo) { nucleoPropio = nucleo }
 
     /// La app dice con que trabaja (una vez, al arrancar).
     public func registrar(almacen: Almacen?, sincro: Sincronizador?, capturar: @escaping () -> Void) {
@@ -130,6 +135,11 @@ public final class AccionesApp {
     /// escribirlo («llamar a Ana mañana a las 5»); `cuando` manda sobre eso.
     /// Devuelve donde quedo.
     public func apuntarTarea(_ texto: String, cuando: Date? = nil, en proyecto: Proyecto? = nil) async throws -> String {
+        try await apuntar(texto, cuando: cuando, comoLlamada: false, en: proyecto)
+    }
+
+    /// Lo mismo; `comoLlamada`: a su hora suena como si llamaran (nivel 2).
+    func apuntar(_ texto: String, cuando: Date?, comoLlamada: Bool, en proyecto: Proyecto? = nil) async throws -> String {
         let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty else { throw Fallo.vacio }
         let nucleo = try self.nucleo()
@@ -159,9 +169,14 @@ public final class AccionesApp {
                 _ = try nucleo.ponerHoraTarea(chat: lista.chat, lista: lista.mensaje, indice: t.indice, crudo: t.crudo,
                                               cuandoLocalMs: local)
             }
+            if comoLlamada, let t = nueva {
+                _ = try nucleo.ponerNivelDeTarea(chat: lista.chat, lista: lista.mensaje, indice: t.indice, nivel: 2)
+            }
             return (lista.chat, lista.titulo)
         }.value
         tareasCambiadas(chat)
+        // Sin la app delante nadie mas deja puesta su notificacion.
+        await Recordatorios.compartido.programarYa(nucleo: nucleo)
         return titulo
     }
 

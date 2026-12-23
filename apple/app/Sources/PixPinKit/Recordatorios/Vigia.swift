@@ -334,6 +334,13 @@ public final class Recordatorios {
         }
     }
 
+    /// **Deja puestas ya las notificaciones** (Siri apunta sin abrir la app:
+    /// si no se espera, el sistema la para antes de ponerlas).
+    func programarYa(nucleo: Nucleo) async {
+        if self.nucleo == nil { vigilar(nucleo: nucleo) } else { releer() }
+        await lectura?.value
+    }
+
     /// Releer tras un rato sin cambios (varios cambios seguidos, una vez).
     func releerConCalma() {
         releerLuego?.cancel()
