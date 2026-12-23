@@ -53,17 +53,16 @@ struct SeccionFuncionesQueUso: View {
     @State private var e: EleccionFunciones?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let e {
-                Text(Lengua.t("fqu-desc")).font(.caption).foregroundStyle(.secondary)
-                // En una fila si cabe; si no (el movil), en dos columnas.
-                ViewThatFits(in: .horizontal) {
-                    HStack { presets(e) }
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
-                                        GridItem(.flexible(), alignment: .leading)], alignment: .leading) {
-                        presets(e)
-                    }
-                }
+        if let e {
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) { presets(e) }
+                    .padding(.vertical, 4)
+            } header: {
+                Text("Empieza por aquí")
+            } footer: {
+                Text("Elige uno y luego quita o pon lo que quieras. \(Lengua.t("fqu-nada-se-borra"))")
+            }
+            Section {
                 Picker(Lengua.t("fqu-al-abrir"),
                        selection: Binding(get: { funcionesInicioEfectivo(eleccion: e) },
                                           set: { cambiar(funcionesConInicio(eleccion: e, inicio: $0)) })) {
@@ -71,35 +70,47 @@ struct SeccionFuncionesQueUso: View {
                         Text(Lengua.t("fqu-inicio-\(i)")).tag(i)
                     }
                 }
-                Text(Lengua.t("fqu-funciones")).font(.headline)
+            }
+            Section(Lengua.t("fqu-funciones")) {
                 ForEach(funcionesTodas(), id: \.self) { id in
                     let usada = funcionUsada(eleccion: e, id: id)
                     Toggle(isOn: Binding(get: { usada },
                                          set: { cambiar(funcionesCon(eleccion: e, id: id, encendida: $0)) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Lengua.t("fqu-f-\(id)"))
-                            Text(Lengua.t("fqu-f-\(id)-desc")).font(.caption).foregroundStyle(.secondary)
-                        }
+                        TituloAjuste(Lengua.t("fqu-f-\(id)"), Lengua.t("fqu-f-\(id)-desc"))
                     }
                     .disabled(usada && !funcionSePuedeApagar(eleccion: e, id: id))
                 }
-                Text(Lengua.t("fqu-nada-se-borra")).font(.caption).foregroundStyle(.secondary)
-            } else {
-                ProgressView().controlSize(.small)
             }
-        }
-        .task {
-            let nucleo = self.nucleo
-            e = await Task.detached(priority: .userInitiated) { nucleo.funcionesQueUso() }.value
+        } else {
+            Section {
+                ProgressView().frame(maxWidth: .infinity)
+                    .task {
+                        let nucleo = self.nucleo
+                        e = await Task.detached(priority: .userInitiated) { nucleo.funcionesQueUso() }.value
+                    }
+            }
         }
     }
 
     @ViewBuilder private func presets(_ e: EleccionFunciones) -> some View {
         ForEach(funcionesPresets(), id: \.self) { p in
-            Button(Lengua.t("fqu-preset-\(p)")) { cambiar(funcionesDePreset(preset: p)) }
-                .buttonStyle(.bordered)
-                .lineLimit(2)
-                .tint(funcionesPresetActual(eleccion: e) == p ? Color.accentColor : nil)
+            let si = funcionesPresetActual(eleccion: e) == p
+            Button { cambiar(funcionesDePreset(preset: p)) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: si ? "checkmark.circle.fill" : "circle")
+                    Text(Lengua.t("fqu-preset-\(p)")).lineLimit(2).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(si ? Paleta.v2.acento : Color.primary)
+                .background(si ? Paleta.v2.acento.opacity(0.14) : Color.secondary.opacity(0.1),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(si ? .isSelected : [])
         }
     }
 

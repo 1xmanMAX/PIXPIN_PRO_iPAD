@@ -576,6 +576,6 @@ public extension VistaDeTareas {
     /// «Kanban · ⌃⌘K», la pista del conmutador (`tareas5-vista-*`).
     var pista: String {
         let nombre = self == .kanban ? "Tablero Kanban" : rotulo
-        return "\(nombre) · ⌃⌘\(vistaTareasAtajo(vista: self))"
+        return nombre
     }
 }

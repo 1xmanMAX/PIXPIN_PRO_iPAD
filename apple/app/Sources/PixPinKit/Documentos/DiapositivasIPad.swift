@@ -272,8 +272,8 @@ enum TextosPase {
     static let preparando = "Preparando la presentación…"
     static let noSePudo = "No se pudo preparar la presentación"
     static let sinNotas = "Esta diapositiva no tiene notas"
-    static let transicionesSi = "Transiciones activadas (T)"
-    static let transicionesNo = "Transiciones desactivadas (T)"
+    static let transicionesSi = "Transiciones activadas"
+    static let transicionesNo = "Transiciones desactivadas"
 }
 
 // MARK: - La vista de la presentacion

@@ -53,6 +53,8 @@ enum TonoDelVisor {
     static let mesaClara = UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1)
     /// De noche, un punto mas oscura que las hojas, que si no se juntan.
     static var mesaOscura: UIColor { NegroPuro.activo ? .black : UIColor(red: 0.09, green: 0.09, blue: 0.1, alpha: 1) }
+    /// La mesa de alrededor de las hojas.
+    static let mesa = UIColor { $0.userInterfaceStyle == .dark ? mesaOscura : mesaClara }
     /// El fondo del plano de los puntos: el gris suave del sistema, o negro.
     static let puntos = UIColor {
         $0.userInterfaceStyle == .dark && NegroPuro.activo ? .black : UIColor.secondarySystemBackground.resolvedColor(with: $0)
@@ -236,7 +238,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             if let alCerrar { alCerrar() } else { nav.cerrarVisor() }
         }
         .keyboardShortcut(.cancelAction)
-        .help("Cerrar (Esc)")
+        .help("Cerrar")
     }
 
     /// «⋯»: lo del visor, el modo noche, fijar como pin y otra ventana.

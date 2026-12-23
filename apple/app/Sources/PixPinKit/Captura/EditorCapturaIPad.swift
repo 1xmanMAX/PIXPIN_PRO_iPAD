@@ -468,11 +468,11 @@ struct EditorCapturaIPad: View {
                             .strokeBorder(activa ? Paleta.v2.acento : .clear, lineWidth: 1.5))
                 }
                 .keyboardShortcut(KeyEquivalent(h.tecla), modifiers: .command)
-                .help("\(h.nombre) (⌘\(h.tecla))")
+                .help("\(h.nombre)")
             }
             separador
-            botonModo(.recortar, "crop", "Recortar (⌘6)", tecla: "6") { entrarARecortar() }
-            botonModo(.lupa, "eyedropper", "Lupa: el color en HEX / RGB (⌘7)", tecla: "7") {
+            botonModo(.recortar, "crop", "Recortar", tecla: "6") { entrarARecortar() }
+            botonModo(.lupa, "eyedropper", "Lupa: el color en HEX / RGB", tecla: "7") {
                 if modoEdicion == .recortar { salirDeRecortar() }
                 modoEdicion = .lupa
                 puntoLupa = CGPoint(x: tamanoFoto.width / 2, y: tamanoFoto.height / 2)
@@ -504,13 +504,13 @@ struct EditorCapturaIPad: View {
             }
             .keyboardShortcut("z", modifiers: .command)
             .disabled(marcas.isEmpty)
-            .help("Deshacer (⌘Z)")
+            .help("Deshacer")
             Button { rehacer() } label: {
                 Image(systemName: "arrow.uturn.forward").frame(width: 38, height: 38)
             }
             .keyboardShortcut("z", modifiers: [.command, .shift])
             .disabled(deshechas.isEmpty)
-            .help("Rehacer (⇧⌘Z)")
+            .help("Rehacer")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 10)
@@ -711,7 +711,7 @@ struct EditorCapturaIPad: View {
                     .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 9))
             }
             .keyboardShortcut("r", modifiers: [])
-            .help("Repetir la última zona (R)")
+            .help("Repetir la última zona")
             if recortada != nil {
                 Button { volverAEntera() } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 40, height: 40)

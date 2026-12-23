@@ -1501,30 +1501,30 @@ public struct Visor3DIPad: View {
         Group {
             Button { visor.encuadrar() } label: { Image(systemName: "viewfinder") }
                 .keyboardShortcut("f", modifiers: [])
-                .help("Ver el modelo entero (F)")
+                .help("Ver el modelo entero")
             Button { visor.planta() } label: { Image(systemName: "square.grid.3x3.topleft.filled") }
                 .keyboardShortcut("p", modifiers: [])
-                .help("Planta: desde arriba (P)")
+                .help("Planta: desde arriba")
             Button { visor.aristas.toggle() } label: { Image(systemName: "cube.transparent") }
                 .foregroundStyle(visor.aristas ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("e", modifiers: [])
-                .help("Aristas (E)")
+                .help("Aristas")
             Button { visor.tijeras() } label: {
                 Image(systemName: visor.cajaOculta ? "scissors" : "square.split.bottomrightquarter")
             }
                 .foregroundStyle(visor.conCorte ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("c", modifiers: [])
-                .help("Caja de sección (C) · Quitar corte (⇧C)")
+                .help("Caja de sección · Quitar corte")
             if visor.conCorte {
                 Button { visor.conCorte = false } label: { Image(systemName: "xmark.square") }
                     .keyboardShortcut("c", modifiers: [.shift])
-                    .help("Quitar corte (⇧C)")
+                    .help("Quitar corte")
             }
             if visor.elegido != nil || visor.filtro.aislado != nil {
                 Button { visor.aislar() } label: { Image(systemName: "scope") }
                     .foregroundStyle(visor.filtro.aislado != nil ? Paleta.v2.acento : Color.primary)
                     .keyboardShortcut("i", modifiers: [])
-                    .help(visor.filtro.aislado == nil ? "Aislar lo elegido (I)" : "Ver todo (I)")
+                    .help(visor.filtro.aislado == nil ? "Aislar lo elegido" : "Ver todo")
             }
             if !visor.vistas.isEmpty {
                 Menu {
@@ -1537,7 +1537,7 @@ public struct Visor3DIPad: View {
             Button { visor.verPanel.toggle() } label: { Image(systemName: "sidebar.right") }
                 .foregroundStyle(visor.verPanel ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("l", modifiers: [])
-                .help("Niveles y categorías (L)")
+                .help("Niveles y categorías")
         }
         .disabled(visor.datos == nil)
     }
@@ -1808,7 +1808,7 @@ struct BotonPaseo3D: View {
         }
             .foregroundStyle(paseo.activo ? Paleta.v2.acento : Color.primary)
             .keyboardShortcut("v", modifiers: [])
-            .help(Lengua.t("cad-paseo") + " (V)")
+            .help(Lengua.t("cad-paseo"))
     }
 }
 

@@ -2349,20 +2349,20 @@ public struct VisorPlanoIPad: View {
             Button { visor.modo = visor.modo == .medir ? .mover : .medir } label: { Image(systemName: "ruler") }
                 .foregroundStyle(visor.modo == .medir ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut(tecla("m"))
-                .help("Medir (M)")
+                .help("Medir")
     }
 
     /// Ver entero, buscar, letras y capas.
     @ViewBuilder private var botonesDeVer: some View {
             Button { visor.encuadrar() } label: { Image(systemName: "viewfinder") }
                 .keyboardShortcut(tecla("f"))
-                .help("Ver el plano entero (F)")
+                .help("Ver el plano entero")
             Button {
                 if visor.buscando { visor.cerrarBusqueda() } else { visor.buscando = true; enBuscador = true }
             } label: { Image(systemName: "magnifyingglass") }
                 .foregroundStyle(visor.buscando ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("f", modifiers: .command)
-                .help("Buscar en los textos (⌘F)")
+                .help("Buscar en los textos")
             Button { visor.verLetras = true } label: {
                 Text("Aa").font(.system(size: 15, weight: .semibold))
                     .overlay(alignment: .topTrailing) {
@@ -2370,7 +2370,7 @@ public struct VisorPlanoIPad: View {
                     }
             }
             .keyboardShortcut(tecla("l"))
-            .help(visor.faltan.isEmpty ? "Letras del plano (L)" : "Faltan \(visor.faltan.count) letras (L)")
+            .help(visor.faltan.isEmpty ? "Letras del plano" : "Faltan \(visor.faltan.count) letras")
             Button { visor.verCapas.toggle() } label: { Image(systemName: "square.3.layers.3d") }
                 .foregroundStyle(visor.verCapas ? Paleta.v2.acento : Color.primary)
                 .help("Capas")

@@ -348,7 +348,7 @@ struct VistaHojaCompartir: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(ColoresHoja.texto)
-                .accessibilityLabel("Cerrar (⎋)")
+                .accessibilityLabel("Cerrar")
             }
             if let c = modelo.compartible, let e = modelo.estado {
                 formatos(c, e)
@@ -476,12 +476,9 @@ struct VistaHojaCompartir: View {
         HStack(spacing: 8) {
             Group {
                 Button { modelo.salir(.copiar) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
-                    .accessibilityHint("⌘C")
                 Button { modelo.salir(.guardar) } label: { Label("Guardar en Archivos…", systemImage: "folder") }
-                    .accessibilityHint("⌘S")
                 if modelo.sePuedeImprimir {
                     Button { modelo.salir(.imprimir) } label: { Label(Lengua.t("imprimir-chat"), systemImage: "printer") }
-                        .accessibilityHint("⌘P")
                 }
             }
             .labelStyle(EstiloSalidaHoja(conTitulo: conTitulo))
@@ -493,7 +490,7 @@ struct VistaHojaCompartir: View {
             .buttonStyle(.borderedProminent)
             .tint(ColoresHoja.encendido)
             .background(AnclajeHoja { modelo.anclaje = $0 })
-            .accessibilityHint("AirDrop, Mensajes, Mail… (↩)")
+            .accessibilityHint("AirDrop, Mensajes, Mail…")
             .labelStyle(.titleAndIcon)
         }
         .buttonStyle(.bordered)

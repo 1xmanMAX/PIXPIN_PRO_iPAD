@@ -127,7 +127,7 @@ struct RielMarcasLienzo: View {
         VStack(spacing: 2) {
             TresDelRiel(
                 segunCatalogo: false,
-                ayudaMarcador: modelo.poniendoMarca != nil ? "Dejar de poner el marcador" : "Marcador (⌘M)",
+                ayudaMarcador: modelo.poniendoMarca != nil ? "Dejar de poner el marcador" : "Marcador",
                 marcando: modelo.poniendoMarca != nil,
                 anotando: modelo.editando, enmarcando: modelo.herramienta == "marco",
                 marcar: { alternarMarcador() },
@@ -150,7 +150,7 @@ struct RielMarcasLienzo: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help(i < 9 ? "Ir al marcador (⌘\(i + 1))" : "Ir al marcador")
+                .help("Ir al marcador")
                 .contextMenu {
                     Button("Guardar aquí la vista de ahora") { modelo.fijarVistaDeMarca(m.id) }
                     Button("Quitar", role: .destructive) { modelo.quitarMarca(m.id) }

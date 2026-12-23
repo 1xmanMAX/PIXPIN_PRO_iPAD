@@ -887,14 +887,11 @@ private struct CuerpoHtmlIPad: View {
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
-            if !quietud.moviendo {
-                Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
-            }
             BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
                 Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
-                    .help("Buscar (⌘F)")
+                    .help("Buscar")
                     .accessibilityLabel("Buscar")
                 Menu { exportar } label: { IconoDeBarra("square.and.arrow.up") }
                     .help("Exportar")

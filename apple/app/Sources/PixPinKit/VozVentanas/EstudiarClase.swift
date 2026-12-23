@@ -141,7 +141,7 @@ private struct BarraEstudiar: View {
                     Label("Anotar", systemImage: "pencil")
                 }
             }
-                .help("Anotar (A)")
+                .help("Anotar")
             // Repasar en voz alta (Jev), si se puede con esta clase.
             if let r = m.repaso {
                 Button { RepasoOral.abrir(r, titulo: m.clase.nombre) { ms in m.irA(ms) } } label: {
@@ -1267,7 +1267,7 @@ private struct ColumnaDelMedio: View {
             // Arriba a la izquierda, «Anotar»: la captura en su lienzo o el
             // fotograma del video como captura.
             ficha("Anotar", "pencil") { m.anotar() }
-                .help("Anotar (A)")
+                .help("Anotar")
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(10)
             // Abajo a la derecha, −, el tanto por ciento, + y encajar.
@@ -1334,15 +1334,15 @@ private struct ColumnaDelMedio: View {
     /// **La pastilla del zoom**: −, el tanto por ciento, + y encajar.
     private var pastillaDelZoom: some View {
         HStack(spacing: 2) {
-            botonDelZoom("minus", "Alejar (⌘−)") { m.acercar(1 / encuadrePaso()) }
+            botonDelZoom("minus", "Alejar") { m.acercar(1 / encuadrePaso()) }
                 .keyboardShortcut("-", modifiers: .command)
             Text("\(m.porCiento) %")
                 .font(.system(size: 13).monospacedDigit())
                 .foregroundStyle(Color.primary)
                 .frame(minWidth: 50)
-            botonDelZoom("plus", "Acercar (⌘+)") { m.acercar(encuadrePaso()) }
+            botonDelZoom("plus", "Acercar") { m.acercar(encuadrePaso()) }
                 .keyboardShortcut("+", modifiers: .command)
-            botonDelZoom("arrow.up.left.and.arrow.down.right", "Encajar (⌘0 o doble toque)") { m.encajar() }
+            botonDelZoom("arrow.up.left.and.arrow.down.right", "Encajar") { m.encajar() }
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(m.encajado)
                 .opacity(m.encajado ? 0.45 : 1)

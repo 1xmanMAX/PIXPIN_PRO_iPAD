@@ -323,7 +323,7 @@ struct FichasDeMarcos: View {
                             .font(.system(size: 12))
                         if !visibles.isEmpty {
                             Button(action: imprimir) { Image(systemName: "printer") }
-                                .help("Imprimir los marcos (⌘P)")
+                                .help("Imprimir los marcos")
                         }
                         if !marcos.lista.isEmpty {
                             Button { listaOculta.toggle() } label: { Image(systemName: listaOculta ? "list.bullet" : "list.bullet.indent") }

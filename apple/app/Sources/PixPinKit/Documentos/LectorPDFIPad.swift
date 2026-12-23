@@ -887,7 +887,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         for v in [vistaPDF, miniaturas] as [UIView] { v.overrideUserInterfaceStyle = noche ? .light : .unspecified }
         vistaPDF.backgroundColor = noche
             ? (NegroPuro.activo ? .white : TonoDelVisor.mesaClara)
-            : UIColor { $0.userInterfaceStyle == .dark ? TonoDelVisor.mesaOscura : TonoDelVisor.mesaClara }
+            : TonoDelVisor.mesa
         pegatinas.alReves = noche
     }
 
@@ -1879,10 +1879,6 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-            // Con la pastilla puesta, la hora se lee sobre su banda.
-            if aLaVista, !modelo.completa {
-                Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
-            }
             if modelo.completa {
                 HStack {
                     Spacer()
@@ -2061,15 +2057,15 @@ private struct CuerpoLectorIPad: View {
         if esPresentacion {
             Button { presentando = true } label: { IconoDeBarra("play.rectangle") }
                 .keyboardShortcut(.return, modifiers: [.command, .option])
-                .help("Presentar (⌥⌘↩)")
+                .help("Presentar")
                 .accessibilityLabel("Presentar")
         } else {
             Button { c.escuchar() } label: { IconoDeBarra(voz.leyendo ? "speaker.wave.2.fill" : "speaker.wave.2") }
-                .help("Escuchar (L)")
+                .help("Escuchar")
                 .accessibilityLabel("Escuchar")
         }
         Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
-            .help("Desplazar sola (D)")
+            .help("Desplazar sola")
             .accessibilityLabel("Desplazar sola")
     }
 
@@ -2077,7 +2073,7 @@ private struct CuerpoLectorIPad: View {
     private var botonCompartir: some View {
         Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
             .keyboardShortcut("s", modifiers: [.command, .shift])
-            .help("Compartir con lo anotado (⇧⌘S)")
+            .help("Compartir con lo anotado")
             .accessibilityLabel("Compartir")
     }
 
@@ -2085,7 +2081,7 @@ private struct CuerpoLectorIPad: View {
     @ViewBuilder private var botonesDelIPad: some View {
         Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
             .keyboardShortcut("f", modifiers: .command)
-            .help("Buscar (⌘F)")
+            .help("Buscar")
         Button { modelo.miniaturas.toggle() } label: {
             IconoDeBarra(modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
         }
@@ -2128,7 +2124,7 @@ private struct CuerpoLectorIPad: View {
             }
         }
         Button { c.imprimir() } label: {
-            Label(marcos.lista.isEmpty ? "Imprimir… (⌘P)" : "Imprimir los marcos… (⌘P)", systemImage: "printer")
+            Label(marcos.lista.isEmpty ? "Imprimir…" : "Imprimir los marcos…", systemImage: "printer")
         }
         if !marcos.lista.isEmpty {
             Button(role: .destructive) { marcos.borrar() } label: {
@@ -2152,7 +2148,7 @@ private struct CuerpoLectorIPad: View {
                       systemImage: modelo.pegatinaPorPoner == nil ? "text.bubble" : "text.bubble.fill")
             }
         }
-        Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre… (⇧⌘R)", systemImage: "pencil") }
+        Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre…", systemImage: "pencil") }
         if TiposDeDocumento.clase(de: c.url) == .pdf {
             Button { c.alternarSoloTexto() } label: {
                 Label(Lengua.t("lector-solo-texto"), systemImage: modelo.soloTexto ? "book.fill" : "book")

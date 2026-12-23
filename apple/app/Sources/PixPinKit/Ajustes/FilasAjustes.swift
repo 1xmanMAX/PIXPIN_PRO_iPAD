@@ -104,17 +104,6 @@ public struct FilaAjuste: Identifiable {
     public var restablecerOrganizar: ((inout AjustesOrganizar, AjustesOrganizar) -> Void)?
 
     public var restablecible: Bool { restablecer != nil || restablecerOtro != nil || restablecerOrganizar != nil }
-
-    /// Lo poco usado, que va plegado en «Opciones avanzadas» al final de su
-    /// sección (como `Clave::es_avanzada` de Windows). En Avanzado no se pliega.
-    public static let avanzadas: Set<String> = [
-        "gif-ritmo", "gif-retardo", "scroll", "pdf-nivel", "ignorados",
-        "llamada-interrumpir", "llamada-sensibilidad", "llamada-muletillas",
-        "asistente-pensar", "asistente-docs", "asistente-revisar", "asistente-borrar-locales",
-        "lo-mio", "funciones-que-uso", "avisos-tareas",
-    ]
-
-    public var esAvanzada: Bool { seccion != .avanzado && Self.avanzadas.contains(id) }
 }
 
 @MainActor
@@ -228,7 +217,7 @@ public enum FilasAjustes {
     static func filaEscala() -> FilaAjuste {
         var f = FilaAjuste(
             id: "escala", seccion: .general, grupo: Lengua.t("ajustes2-g-ventanas"), titulo: Lengua.t("ajustes2-escala"),
-            ayuda: "El tamaño de todo en el chat. Se aplica al momento; en el chat también con ⌘ + «+», «−» y «0».",
+            ayuda: "El tamaño de todo en el chat. Se aplica al momento.",
             control: .vista { _ in AnyView(ControlEscalaInterfaz()) })
         f.cambiada = { _ in
             EscalaChat.valida(UserDefaults.standard.object(forKey: EscalaChat.clave) as? Int ?? EscalaChat.porDefecto)
@@ -566,13 +555,16 @@ public enum FilasAjustes {
     }
 
     /// Si algo de la seccion no esta como de fabrica.
-    public static func hayCambios(en s: SeccionAjustes, _ m: ModeloAjustes) -> Bool {
-        de(s).contains { $0.restablecible && $0.cambiada(m) }
+    public static func hayCambios(en s: SeccionAjustes, _ m: ModeloAjustes) -> Bool { hayCambios(de(s), m) }
+
+    static func hayCambios(_ filas: [FilaAjuste], _ m: ModeloAjustes) -> Bool {
+        filas.contains { $0.restablecible && $0.cambiada(m) }
     }
 
     /// «Restablecer <seccion>»: lo del TOML en un solo paso de «Deshacer».
-    public static func restablecer(_ s: SeccionAjustes, _ m: ModeloAjustes) {
-        let filas = de(s)
+    public static func restablecer(_ s: SeccionAjustes, _ m: ModeloAjustes) { restablecer(de(s), m) }
+
+    static func restablecer(_ filas: [FilaAjuste], _ m: ModeloAjustes) {
         let fabrica = m.fabrica
         m.cambiar { a in
             for f in filas { f.restablecer?(&a, fabrica) }
@@ -796,7 +788,7 @@ struct MuestrasDeColorDelTema: View {
 
     var body: some View {
         let elegido = get(modelo)
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 6), count: 8), spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 58, maximum: 72), spacing: 6)], spacing: 12) {
             ForEach(colores, id: \.nombre) { c in
                 Button {
                     set(modelo, c.nombre)
@@ -806,16 +798,16 @@ struct MuestrasDeColorDelTema: View {
                 } label: {
                     VStack(spacing: 3) {
                         Circle().fill(relleno(c))
-                            .frame(width: 28, height: 28)
+                            .frame(width: 34, height: 34)
                             .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 1))
                             .overlay {
                                 if elegido == c.nombre {
                                     Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
                                 }
                             }
-                        Text(nombre(c)).font(.system(size: 9.5)).lineLimit(1).foregroundStyle(.secondary)
+                        Text(nombre(c)).font(.caption2).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
                     }
-                    .frame(width: 58)
+                    .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

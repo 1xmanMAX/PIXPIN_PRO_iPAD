@@ -222,6 +222,15 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
         done
+        # Cada pantalla de Ajustes.
+        for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro avanzado; do
+            [[ "$tipo" == iPad && "$modo" != apariencia ]] && continue
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion ajustes -PixPinModo "$modo" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-$de$modo.png" >/dev/null 2>&1 || true
+        done
         # El modo noche de los visores (la luna del «⋯»).
         for ext in pdf docx xlsx html pptx md epub dxf csv; do
             [[ "$tipo" == iPad && "$ext" != pdf && "$ext" != xlsx ]] && continue

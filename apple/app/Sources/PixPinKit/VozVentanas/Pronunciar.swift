@@ -532,8 +532,8 @@ struct VistaPronunciar: View {
         VStack(spacing: 8) {
             if let toma = m.toma, !m.grabando {
                 HStack(spacing: 12) {
-                    BotonVentanita("Oír otra vez (R)", color: ColoresVoz.azul, ancho: 200, alto: 44) { m.oir() }
-                    BotonVentanita(m.guardada ? "Guardada" : "Guardar en el chat (⌘G)", ancho: 220, alto: 44) { m.guardar() }
+                    BotonVentanita("Oír otra vez", color: ColoresVoz.azul, ancho: 200, alto: 44) { m.oir() }
+                    BotonVentanita(m.guardada ? "Guardada" : "Guardar en el chat", ancho: 220, alto: 44) { m.guardar() }
                 }
                 Text("Última toma: \(FormatoVoz.marca(ms: toma.duracionMs))")
                     .font(.system(size: 12)).foregroundStyle(ColoresVoz.apagado)

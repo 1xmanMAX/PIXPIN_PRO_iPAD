@@ -1169,7 +1169,7 @@ struct CabeceraChat: View {
                 Button(action: buscar) {
                     Image(systemName: "magnifyingglass").frame(width: 40, height: 40).contentShape(Rectangle())
                 }
-                .accessibilityLabel("Buscar en el chat (⌘F)")
+                .accessibilityLabel("Buscar en el chat")
                 Menu {
                     Button(action: buscar) { Label("Buscar en el chat", systemImage: "magnifyingglass") }
                     Button(action: elegir) { Label("Elegir varios", systemImage: "checkmark.circle") }
@@ -1186,9 +1186,9 @@ struct CabeceraChat: View {
                         Button(action: figuras) { Label("Figuras", systemImage: "square.on.square") }
                     }
                     Section("Tamaño del chat") {
-                        Button { cambiar("+") } label: { Label("Más grande (⌘+)", systemImage: "plus.magnifyingglass") }
-                        Button { cambiar("-") } label: { Label("Más pequeño (⌘−)", systemImage: "minus.magnifyingglass") }
-                        Button { cambiar("0") } label: { Label("Tamaño normal (⌘0)", systemImage: "1.magnifyingglass") }
+                        Button { cambiar("+") } label: { Label("Más grande", systemImage: "plus.magnifyingglass") }
+                        Button { cambiar("-") } label: { Label("Más pequeño", systemImage: "minus.magnifyingglass") }
+                        Button { cambiar("0") } label: { Label("Tamaño normal", systemImage: "1.magnifyingglass") }
                     }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 40, height: 40).contentShape(Rectangle())

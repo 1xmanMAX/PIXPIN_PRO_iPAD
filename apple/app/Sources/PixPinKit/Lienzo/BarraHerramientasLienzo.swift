@@ -274,7 +274,7 @@ struct BarraHerramientasLienzo: View {
         switch b {
         case let .herramienta(id):
             if let h = HerramientaLienzo.con(id: id) {
-                BotonIslaLienzo(icono: h.icono, tecla: h.tecla, elegido: !h.accion && modelo.herramienta == id,
+                BotonIslaLienzo(icono: h.icono, elegido: !h.accion && modelo.herramienta == id,
                                 tema: tema, ayuda: Self.ayuda(h)) {
                     modelo.desplegado = nil
                     // Una accion suelta (la imagen) se hace; las demas se cogen.
@@ -283,7 +283,7 @@ struct BarraHerramientasLienzo: View {
             }
         case let .grupo(g):
             let cara = GruposBarraLienzo.cara(g, activa: modelo.herramienta, ocultas: modelo.ocultas)
-            BotonIslaLienzo(icono: cara?.icono ?? .dots, tecla: cara?.tecla,
+            BotonIslaLienzo(icono: cara?.icono ?? .dots,
                             elegido: cara?.id == modelo.herramienta || modelo.desplegado == g,
                             piquito: g.miembros(sin: modelo.ocultas).count > 1, tema: tema,
                             ayuda: "\(g.titulo): \(cara.map(Self.ayuda) ?? "")") {
@@ -304,12 +304,12 @@ struct BarraHerramientasLienzo: View {
                     .presentationCompactAdaptation(.sheet)
             }
         case .deshacer:
-            BotonIslaLienzo(icono: .undo, tema: tema, apagado: !modelo.puedeDeshacer && modelo.alDeshacer == nil, ayuda: "Deshacer (⌘Z)") {
+            BotonIslaLienzo(icono: .undo, tema: tema, apagado: !modelo.puedeDeshacer && modelo.alDeshacer == nil, ayuda: "Deshacer") {
                 modelo.deshacer()
             }
             .keyboardShortcut("z", modifiers: .command)
         case .rehacer:
-            BotonIslaLienzo(icono: .redo, tema: tema, ayuda: "Rehacer (⇧⌘Z)") { modelo.rehacer() }
+            BotonIslaLienzo(icono: .redo, tema: tema, ayuda: "Rehacer") { modelo.rehacer() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
         case .salir:
             BotonIslaLienzo(icono: .close, tema: tema, ayuda: "Cerrar el lienzo") { modelo.cerrarVentana() }
@@ -317,16 +317,13 @@ struct BarraHerramientasLienzo: View {
     }
 
     static func ayuda(_ h: HerramientaLienzo) -> String {
-        if let t = h.tecla { return "\(h.titulo) — \(String(t).uppercased())" }
-        return h.titulo
+        h.titulo
     }
 }
 
-/// Un boton cuadrado de la isla: el icono centrado, la letra en la esquina
-/// y el piquito de los grupos.
+/// Un boton cuadrado de la isla: el icono centrado y el piquito de los grupos.
 struct BotonIslaLienzo: View {
     let icono: IconoLienzo
-    var tecla: Character?
     var elegido = false
     var piquito = false
     let tema: TemaBarraLienzo
@@ -345,15 +342,6 @@ struct BotonIslaLienzo: View {
                     .fill(elegido ? tema.activoFondo : (encima && !apagado ? tema.hover : Color.clear))
                 IconoLienzoVista(icono: icono, lado: MedidasBarraLienzo.icono, color: color)
                     .opacity(apagado ? 0.35 : 1)
-                // La letra del teclado: en el iPhone sobra.
-                if let tecla, clase != .compact {
-                    Text(String(tecla).uppercased())
-                        .font(.system(size: 10))
-                        .foregroundStyle(elegido ? tema.activoIcono : tema.tecla)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .padding(.trailing, 4)
-                        .padding(.bottom, 1)
-                }
                 if piquito {
                     // El piquito de los grupos con hermanas: sin el, nada
                     // dice que ese boton esconde mas herramientas.
@@ -439,9 +427,6 @@ struct FilaMenuLienzo: View {
                                  color: elegida ? tema.menuIconoElegido : tema.icono)
                 Text(h.titulo).font(.system(size: 13)).foregroundStyle(tema.icono)
                 Spacer(minLength: 4)
-                if let t = h.tecla {
-                    Text(String(t).uppercased()).font(.system(size: 12)).foregroundStyle(tema.tecla)
-                }
             }
             .padding(.horizontal, 8)
             .frame(height: MedidasBarraLienzo.filaMenu)

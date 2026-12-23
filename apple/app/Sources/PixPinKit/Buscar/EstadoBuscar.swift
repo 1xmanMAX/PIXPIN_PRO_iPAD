@@ -136,7 +136,7 @@ public enum AccionBuscar: Hashable, Sendable {
 
     public var subtitulo: String {
         switch self {
-        case .apuntarTarea: return "Tarea · Inbox · ↩ apuntarla"
+        case .apuntarTarea: return "Tarea · Inbox · toca para apuntarla"
         case .nuevaNota: return "Nota · en Mensajes guardados"
         case .nuevoLienzo: return "Lienzo · en blanco, en Mensajes guardados"
         case .capturar: return "Una zona de la pantalla"

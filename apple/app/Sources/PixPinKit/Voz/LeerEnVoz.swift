@@ -494,7 +494,7 @@ struct BarraEscuchar: View {
             VStack(spacing: 2) {
                 HStack(spacing: 0) {
                     boton("backward.end.fill", "Párrafo anterior") { voz.saltar(-1) }
-                    boton(voz.leyendo ? "pause.fill" : "play.fill", voz.leyendo ? "Pausa (L)" : "Escuchar (L)") {
+                    boton(voz.leyendo ? "pause.fill" : "play.fill", voz.leyendo ? "Pausa" : "Escuchar") {
                         voz.alternar()
                     }
                     boton("forward.end.fill", "Párrafo siguiente") { voz.saltar(1) }
@@ -507,7 +507,7 @@ struct BarraEscuchar: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Velocidad")
-                    boton("xmark", "Dejar de escuchar (⎋)") { voz.soltar() }
+                    boton("xmark", "Dejar de escuchar") { voz.soltar() }
                 }
                 Text((conTitulo ? voz.titulo + " · " : "")
                     + "\(voz.nombreVoz.isEmpty ? "Voz" : voz.nombreVoz) · \(voz.actual + 1) / \(max(voz.cuantos, 1))")
