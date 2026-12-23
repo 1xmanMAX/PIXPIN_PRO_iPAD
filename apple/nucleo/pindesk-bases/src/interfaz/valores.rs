@@ -2,7 +2,7 @@
 //! `ui/editores/ValoresDeFila.kt`. CREADO/EDITADO salen de la marca de la
 //! fila, CREADO_POR y EDITADO_POR de quien la escribio, y FORMULA/RESUMEN se
 //! evaluan con el motor de PT4 ([`MotorDeFormulas`]) solo para las celdas
-//! que se pintan. Sin motor (o si falla), los calculados salen vacios.
+//! que se pintan, con las otras bases ya leidas ([`Relacionadas`]). Sin motor (o si falla), los calculados salen vacios.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use crate::fecha::{Dia, Hora, Instante};
 use crate::formateador::Formateador;
-use crate::formulas::{Ahora, Contexto, FormulaCompilada, MotorDeFormulas};
+use crate::formulas::{Contexto, FormulaCompilada, MotorDeFormulas};
+use crate::interfaz::relacionadas::Relacionadas;
 use crate::modelo::*;
 use crate::repositorio::InstantaneaFilas;
 use crate::servicios::Dato;
@@ -22,10 +23,9 @@ pub struct ValoresDeFila<'a> {
     pub hoy: Dia,
     /// Lo que va la hora local por delante de UTC (ms), para las marcas.
     pub desfase_ms: i64,
-    motor: Option<Arc<MotorDeFormulas>>,
-    ahora: Option<Ahora>,
+    motor: Option<(Arc<MotorDeFormulas>, Contexto)>,
+    relacionadas: Option<&'a Relacionadas>,
     compiladas: RefCell<HashMap<IdProp, Arc<FormulaCompilada>>>,
-    contexto: RefCell<Option<Contexto>>,
 }
 
 impl<'a> ValoresDeFila<'a> {
@@ -43,16 +43,22 @@ impl<'a> ValoresDeFila<'a> {
             hoy,
             desfase_ms,
             motor: None,
-            ahora: None,
+            relacionadas: None,
             compiladas: RefCell::new(HashMap::new()),
-            contexto: RefCell::new(None),
         }
     }
 
-    /// Con el motor de formulas (y el «ahora» de las relativas).
-    pub fn con_formulas(mut self, motor: Arc<MotorDeFormulas>, ahora: Ahora) -> Self {
-        self.motor = Some(motor);
-        self.ahora = Some(ahora);
+    /// Con el motor de formulas y lo que las rodea (las otras bases, el
+    /// «ahora» de las relativas). Lo que el motor ya calculo de una fila que
+    /// no ha cambiado no se vuelve a calcular.
+    pub fn con_formulas(mut self, motor: Arc<MotorDeFormulas>, ctx: Contexto) -> Self {
+        self.motor = Some((motor, ctx));
+        self
+    }
+
+    /// Con las otras bases, para los titulos de sus filas.
+    pub fn con_relacionadas(mut self, r: &'a Relacionadas) -> Self {
+        self.relacionadas = Some(r);
         self
     }
 
@@ -91,36 +97,15 @@ impl<'a> ValoresDeFila<'a> {
             ConfigProp::Relacion { duenia, .. } => !duenia,
             _ => false,
         };
-        let (Some(motor), Some(ahora)) = (self.motor.as_ref(), self.ahora.as_ref()) else {
+        let Some((motor, ctx)) = self.motor.as_ref().filter(|_| calculable) else {
             return Dato::Vacio;
         };
-        if !calculable {
-            return Dato::Vacio;
-        }
-        let comp = {
-            let mut c = self.compiladas.borrow_mut();
-            c.entry(p.id.clone())
-                .or_insert_with(|| {
-                    let propias = Arc::new(self.base.propiedades.clone());
-                    let id = self.base.id.clone();
-                    let resolver = move |b: &IdBase| (b == &id).then(|| propias.clone());
-                    motor.compilar_propiedad(&p.id, &self.base.propiedades, &resolver)
-                })
-                .clone()
-        };
-        // Los resumenes de otras colecciones (y de esta misma) necesitan sus
-        // filas: aqui no se dan (salen vacios, sin fallo), para no copiar la
-        // instantanea en cada fotograma.
-        let mut ctx = self.contexto.borrow_mut();
-        let ctx = ctx.get_or_insert_with(|| {
-            let id = self.base.id.clone();
-            let base = Arc::new(self.base.clone());
-            Contexto::new(
-                ahora.clone(),
-                Arc::new(|_| None),
-                Arc::new(move |b| (b == &id).then(|| base.clone())),
-            )
-        });
+        let comp = self
+            .compiladas
+            .borrow_mut()
+            .entry(p.id.clone())
+            .or_insert_with(|| motor.compilar_propiedad_en(&p.id, &self.base.propiedades, ctx))
+            .clone();
         motor.evaluar(&comp, f, ctx).dato
     }
 
@@ -139,10 +124,18 @@ impl<'a> ValoresDeFila<'a> {
         }
     }
 
-    /// El titulo de una fila de esta coleccion; nada si no esta.
+    /// El titulo de una fila de esta base o de las que relaciona; nada si no
+    /// esta en ninguna.
     pub fn titulo_de(&self, id: &IdFila) -> Option<String> {
         let t = self.base.titulo()?;
-        let f = self.filas.fila(id)?;
+        let Some(f) = self.filas.fila(id) else {
+            let titulo = self.relacionadas?.titulo(id)?;
+            return Some(if titulo.trim().is_empty() {
+                self.formateador.textos.sin_titulo()
+            } else {
+                titulo
+            });
+        };
         Some(match f.valores.get(&t.id) {
             Some(Valor::Texto(s)) if !s.trim().is_empty() => s.clone(),
             v => self.formateador.valor(t, v, &self.hoy, &|_| None),

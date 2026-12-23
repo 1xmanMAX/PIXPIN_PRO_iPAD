@@ -219,6 +219,8 @@ final class SistemaTests: XCTestCase {
         let hechas = DatosDeWidgetsIPad.tareasDeHoy([lista])
         XCTAssertEqual(hechas.map(\.titulo), ["apuntada hoy"])
         XCTAssertEqual(hechas.first?.proyecto, "Casa")
+        // Con lo que hace falta para completarla desde el widget.
+        XCTAssertEqual(hechas.first?.id, AccionesApp.idDeTarea(lista, lista.tareas.first { $0.texto == "apuntada hoy" }!))
     }
 
     func testLosAvisosDelWidgetVanPorSuHora() {

@@ -172,6 +172,38 @@ fn cortada_a_mitad_se_reanuda_desde_los_trozos_confirmados_al_mandar() {
     assert!(trozos::hueco(&p.tab.raiz(), "guardados/corte.mp4").is_none());
 }
 
+/// Con la ventana ya crecida, un corte a mitad de ella no tira lo llegado:
+/// quien recibe confirma los trozos enteros que tenia, en los dos sentidos.
+#[test]
+fn un_corte_a_mitad_de_una_ventana_grande_no_pierde_lo_llegado() {
+    let p = montar("trozos-ventana-grande");
+    p.emparejar();
+    // Ventanas de 2, 4, 8 y 16 MB: a los 25 va por la ultima, que empieza
+    // en 14.
+    let corte = Some(25u64 << 20);
+    let ida = adjunto(&p, &p.tel, "v1", "guardados/gi.mp4", 32 << 20, 11);
+    let como = Como {
+        cortar_dirige_tras: corte,
+        ..Como::default()
+    };
+    assert!(p.vuelta_de(&p.tel, &p.tab, como).is_err());
+    let h = trozos::hueco(&p.tab.raiz(), "guardados/gi.mp4").expect("algo a medias");
+    assert!(h.llegados >= 24 << 20, "{h:?}");
+    p.vuelta();
+    assert!(std::fs::read(p.tab.raiz().join("guardados/gi.mp4")).unwrap() == ida);
+
+    let vuelta = adjunto(&p, &p.tab, "v2", "guardados/gv.mp4", 32 << 20, 12);
+    let como = Como {
+        cortar_responde_tras: corte,
+        ..Como::default()
+    };
+    assert!(p.vuelta_de(&p.tel, &p.tab, como).is_err());
+    let h = trozos::hueco(&p.tel.raiz(), "guardados/gv.mp4").expect("algo a medias");
+    assert!(h.llegados >= 24 << 20, "{h:?}");
+    p.vuelta();
+    assert!(std::fs::read(p.tel.raiz().join("guardados/gv.mp4")).unwrap() == vuelta);
+}
+
 #[test]
 fn cortada_a_mitad_se_reanuda_desde_los_trozos_confirmados_al_traer() {
     let p = montar("trozos-reanudar-traer");

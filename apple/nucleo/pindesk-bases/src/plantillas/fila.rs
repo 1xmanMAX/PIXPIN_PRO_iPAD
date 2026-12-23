@@ -21,6 +21,13 @@ pub struct ContextoDePlantilla {
     pub pagina: Option<IdFila>,
 }
 
+/// Quien soy, como persona de una fila (para «Yo»).
+pub fn persona_de(yo: &std::collections::BTreeSet<String>) -> Option<RefPersona> {
+    let id = yo.iter().next()?;
+    let nombre = id.split_once(':').map_or(id.as_str(), |(_, n)| n);
+    Some(RefPersona::nueva(id, nombre))
+}
+
 pub const ETIQUETA_BORRAR: &str = "plantilla:borrar";
 const ALFABETO: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 

@@ -40,6 +40,10 @@ struct VistaDocumentoIPad: View {
     /// El bloque cuyos comentarios se ven.
     @State private var comentando: BloqueComentado?
     @State private var fecha: FechaElegida?
+    /// La propiedad de archivos a la que se anade algo del Inbox.
+    @State private var delInbox: CeldaDeArchivos?
+    @State private var relacion: CeldaDeRelacion?
+    @State private var deArchivos: CeldaDeArchivos?
     @FocusState private var foco: String?
     @Environment(\.dismiss) private var cerrar
 
@@ -68,6 +72,9 @@ struct VistaDocumentoIPad: View {
         .sheet(item: $comentando, onDismiss: { doc = m.mesa.documento(id: id, fila: fila) }) { b in
             HojaDeComentariosDeBloque(coleccion: id, fila: fila, bloque: b, mesa: m.mesa)
         }
+        .sheet(item: $delInbox) { c in HojaElegirDelInbox(m: m, celda: c, hecho: releer) }
+        .modifier(AdjuntarDeArchivos(celda: $deArchivos, m: m, hecho: releer))
+        .sheet(item: $relacion) { c in HojaElegirFilas(m: m, celda: c, hecho: releer) }
         .sheet(item: $fecha) { f in
             HojaFechaDePropiedad(elegida: f) { texto in
                 hacer { m.mesa.ponerValorDeFila(id: id, fila: fila, prop: f.id, texto: texto) }
@@ -185,7 +192,34 @@ struct VistaDocumentoIPad: View {
                 hacer { m.mesa.ponerOpcionesDeFila(id: id, fila: fila, prop: p.prop, opciones: o) }
             },
             elegirFecha: { fecha = $0 },
+            elegirDelInbox: {
+                guardar()
+                delInbox = CeldaDeArchivos(base: id, fila: fila, prop: p.prop)
+            },
+            elegirDeArchivos: {
+                guardar()
+                deArchivos = CeldaDeArchivos(base: id, fila: fila, prop: p.prop)
+            },
+            pegarEnlace: { pegarEnlace(p.prop) },
+            pulsar: {
+                guardar()
+                m.pulsarBoton(id: id, fila: fila, prop: p.prop, hecho: releer)
+            },
+            elegirRelacion: {
+                guardar()
+                relacion = CeldaDeRelacion(base: id, fila: fila, prop: p.prop)
+            },
+            ponerLugar: { [fila] texto in
+                hacer { m.mesa.ponerValorDeFila(id: id, fila: fila, prop: p.prop, texto: texto) }
+            },
             texto: { campo(Self.dePropiedad + p.prop, p.paraEditar, pista: Lengua.t("col-fmt-vacio"), multilinea: true) })
+    }
+
+    /// El enlace copiado, a los archivos de la propiedad.
+    private func pegarEnlace(_ prop: String) {
+        guardar()
+        m.pegarEnlace(id: id, fila: fila, prop: prop, hecho: releer)
+        releer()
     }
 
     /// Lo que la plantilla rellena sola al crear la fila (Hoy, Yo…).

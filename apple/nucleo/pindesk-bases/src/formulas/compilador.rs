@@ -12,6 +12,7 @@ use std::sync::Arc;
 use super::analizador::{Analizador, Clase, Sintaxis};
 use super::ex::{Destino, Ex, Lector, Nodo};
 use super::funciones;
+use super::hondura;
 use super::lexico::normalizar;
 use super::nucleo::*;
 use super::resumenes;
@@ -34,6 +35,8 @@ pub(crate) struct InfoProp {
     pub fallo: Option<(String, String)>,
     /// Se compilo tocando un ciclo: no se guarda en el memo de la sesion.
     pub ciclo: bool,
+    /// Lo hondo que es al leerla, con las que lee ella ([`hondura::MAX`]).
+    pub alto: u32,
 }
 
 impl InfoProp {
@@ -48,6 +51,7 @@ impl InfoProp {
             usa_ahora: false,
             fallo: None,
             ciclo: false,
+            alto: 0,
         }
     }
 
@@ -84,6 +88,8 @@ pub(crate) struct Raiz<'r> {
     pub sesiones: RefCell<Vec<Rc<Sesion>>>,
     /// Esquemas que se pidieron al resolver (para validar la cache de compiladas).
     pub consultados: RefCell<super::Consultados>,
+    /// Nodos en los que se esta dentro al compilar.
+    nodos: Cell<u32>,
 }
 
 impl<'r> Raiz<'r> {
@@ -93,6 +99,7 @@ impl<'r> Raiz<'r> {
             resolver,
             sesiones: RefCell::new(Vec::new()),
             consultados: RefCell::new(Vec::new()),
+            nodos: Cell::new(0),
         }
     }
 
@@ -269,6 +276,8 @@ pub(crate) fn info(raiz: &Raiz, s: &Rc<Sesion>, p: &Propiedad) -> Rc<InfoProp> {
     if let Some(i) = s.memo.borrow().get(&p.id) {
         return i.clone();
     }
+    let nodos = raiz.nodos.get();
+    raiz.nodos.set(nodos + hondura::PROPIEDAD);
     let r = Rc::new(match p.tipo {
         TipoProp::Formula => formula(raiz, s, p),
         TipoProp::Resumen => resumen(raiz, s, p),
@@ -281,6 +290,7 @@ pub(crate) fn info(raiz: &Raiz, s: &Rc<Sesion>, p: &Propiedad) -> Rc<InfoProp> {
             i
         }
     });
+    raiz.nodos.set(nodos);
     if !r.ciclo {
         s.memo.borrow_mut().insert(p.id.clone(), r.clone());
     }
@@ -326,6 +336,7 @@ fn formula(raiz: &Raiz, s: &Rc<Sesion>, p: &Propiedad) -> InfoProp {
         usa_ahora: c.usa_ahora,
         fallo: None,
         ciclo: c.ciclo,
+        alto: c.alto + hondura::PROPIEDAD,
     }
 }
 
@@ -431,6 +442,7 @@ fn resumen(raiz: &Raiz, s: &Rc<Sesion>, p: &Propiedad) -> InfoProp {
             usa_ahora: destino.as_ref().is_some_and(|d| d.usa_ahora),
             fallo: None,
             ciclo: destino.as_ref().is_some_and(|d| d.ciclo),
+            alto: destino.as_ref().map_or(0, |d| d.alto) + hondura::PROPIEDAD,
         }
     })();
     s.pila.borrow_mut().pop();
@@ -446,6 +458,7 @@ fn tipo_de(p: &Propiedad) -> TipoF {
         | T::Url
         | T::Correo
         | T::Telefono
+        | T::Lugar
         | T::Seleccion
         | T::Estado
         | T::CreadoPor
@@ -455,7 +468,7 @@ fn tipo_de(p: &Propiedad) -> TipoF {
         T::Casilla => TipoF::Log,
         T::Fecha | T::Creado | T::Editado => TipoF::Fecha,
         T::Relacion => TipoF::Filas(None),
-        T::Resumen | T::Formula => TipoF::Desc,
+        T::Resumen | T::Formula | T::Boton => TipoF::Desc,
     }
 }
 
@@ -465,6 +478,7 @@ fn guardado(p: &Propiedad) -> Lector {
     let id = p.id.clone();
     match p.tipo {
         T::Titulo | T::Texto | T::Url | T::Correo | T::Telefono => Lector::Texto(id),
+        T::Lugar => Lector::Lugar(id),
         T::Numero => Lector::Numero(id),
         T::Id => Lector::Ident(id),
         T::Seleccion | T::Estado => Lector::Opcion(
@@ -510,6 +524,7 @@ pub(crate) struct Compilacion {
     pub saltos: i32,
     pub usa_ahora: bool,
     pub ciclo: bool,
+    pub alto: u32,
     pub fuente: Arc<Fuente>,
 }
 
@@ -522,6 +537,9 @@ pub(crate) struct Compilador<'r, 'm> {
     pub saltos: i32,
     pub usa_ahora: bool,
     pub ciclo: bool,
+    /// Los nodos que habia al empezar, y los que hay desde ahi hasta el fondo.
+    desde: u32,
+    alto: u32,
 }
 
 impl<'r, 'm> Compilador<'r, 'm> {
@@ -535,6 +553,8 @@ impl<'r, 'm> Compilador<'r, 'm> {
             saltos: 0,
             usa_ahora: false,
             ciclo: false,
+            desde: raiz.nodos.get(),
+            alto: 0,
         }
     }
 
@@ -568,6 +588,7 @@ impl<'r, 'm> Compilador<'r, 'm> {
                     saltos: 0,
                     usa_ahora: false,
                     ciclo: false,
+                    alto: 0,
                     fuente,
                 };
             }
@@ -582,6 +603,7 @@ impl<'r, 'm> Compilador<'r, 'm> {
             saltos: self.saltos,
             usa_ahora: self.usa_ahora,
             ciclo: self.ciclo,
+            alto: self.alto,
             fuente,
         }
     }
@@ -611,6 +633,48 @@ impl<'r, 'm> Compilador<'r, 'm> {
     }
 
     pub fn c(&mut self, s: &Sintaxis) -> Ex {
+        if !self.cabe(1) {
+            return self.error_de("E-PROFUNDA", s.desde, s.hasta, claves::PROFUNDA, &[]);
+        }
+        let nodos = self.raiz.nodos.get();
+        self.raiz.nodos.set(nodos + 1);
+        let r = self.c_nodo(s);
+        self.raiz.nodos.set(nodos);
+        r
+    }
+
+    /// Si caben `alto` nodos mas debajo de donde se esta (y los apunta). Una
+    /// cadena de formulas que se leen unas a otras no debe agotar la pila ni
+    /// al compilarla, ni al evaluarla, ni al soltarla.
+    fn cabe(&mut self, alto: u32) -> bool {
+        let fondo = self.raiz.nodos.get() + alto;
+        self.alto = self.alto.max(fondo - self.desde);
+        fondo <= hondura::MAX
+    }
+
+    /// Lo que no baja mas va aparte, para que cada nivel gaste poca pila.
+    fn c_nodo(&mut self, s: &Sintaxis) -> Ex {
+        match &s.clase {
+            Clase::Parentesis(a) => {
+                let a = Box::new(self.c(a));
+                Self::parentesis(a, s)
+            }
+            Clase::Un { op, a } => {
+                let a = Box::new(self.c(a));
+                self.un(op, a, s)
+            }
+            Clase::Bin { op, a, b } => {
+                let a = Box::new(self.c(a));
+                let b = Box::new(self.c(b));
+                self.bin(op, a, b, s)
+            }
+            Clase::Llamada { .. } => funciones::compilar(self, s),
+            _ => self.hoja(s),
+        }
+    }
+
+    #[inline(never)]
+    fn hoja(&mut self, s: &Sintaxis) -> Ex {
         let (d, h) = (s.desde, s.hasta);
         match &s.clase {
             Clase::Num(v) => match normal(v, None, d, h) {
@@ -620,49 +684,50 @@ impl<'r, 'm> Compilador<'r, 'm> {
             },
             Clase::Txt(t) => Ex::constante(Dato::Txt(t.clone()), d, h),
             Clase::Log(b) => Ex::constante(Dato::Logico(*b), d, h),
-            Clase::Vac => Ex::constante(Dato::Vacio, d, h),
-            Clase::Parentesis(a) => {
-                let a = self.c(a);
-                let tipo = a.tipo.clone();
-                let formato = a.formato.clone();
-                Ex::new(d, h, tipo, Nodo::Envuelto(Box::new(a))).con_formato(formato)
-            }
             Clase::Prop(nombre) => self.prop(nombre, d, h),
-            Clase::Un { op, a } => {
-                let a = self.c(a);
-                if *op == "-" {
-                    if !vale_aritmetico(&a.tipo) {
-                        let f = self.m().frase(&a.tipo, a.desde, a.hasta);
-                        self.error_de("E-TIPO", d, h, claves::TIPO_SIGNO, &[f.into()])
-                    } else {
-                        Ex::new(d, h, TipoF::Num, Nodo::Negativo(Box::new(a)))
-                    }
-                } else if !vale_logico(&a.tipo) {
-                    let f = self.m().frase(&a.tipo, a.desde, a.hasta);
-                    let (ad, ah) = (a.desde, a.hasta);
-                    self.error_de(
-                        "E-TIPO",
-                        ad,
-                        ah,
-                        claves::TIPO_LOGICO,
-                        &["no".into(), f.into()],
-                    )
-                } else {
-                    Ex::new(d, h, TipoF::Log, Nodo::No(Box::new(a)))
-                }
+            _ => Ex::constante(Dato::Vacio, d, h),
+        }
+    }
+
+    #[inline(never)]
+    fn parentesis(a: Box<Ex>, s: &Sintaxis) -> Ex {
+        let tipo = a.tipo.clone();
+        let formato = a.formato.clone();
+        Ex::new(s.desde, s.hasta, tipo, Nodo::Envuelto(a)).con_formato(formato)
+    }
+
+    #[inline(never)]
+    fn un(&mut self, op: &str, a: Box<Ex>, s: &Sintaxis) -> Ex {
+        let (d, h) = (s.desde, s.hasta);
+        if op == "-" {
+            if !vale_aritmetico(&a.tipo) {
+                let f = self.m().frase(&a.tipo, a.desde, a.hasta);
+                return self.error_de("E-TIPO", d, h, claves::TIPO_SIGNO, &[f.into()]);
             }
-            Clase::Bin { op, a, b } => {
-                let a = self.c(a);
-                let b = self.c(b);
-                if a.es_hueco() || b.es_hueco() {
-                    return Ex::hueco(d, h);
-                }
-                match comprobar(op, &a, &b, d, h, &self.m()) {
-                    Some(e) => self.error(e),
-                    None => crear(op, a, b, d, h),
-                }
-            }
-            Clase::Llamada { .. } => funciones::compilar(self, s),
+            return Ex::new(d, h, TipoF::Num, Nodo::Negativo(a));
+        }
+        if !vale_logico(&a.tipo) {
+            let f = self.m().frase(&a.tipo, a.desde, a.hasta);
+            return self.error_de(
+                "E-TIPO",
+                a.desde,
+                a.hasta,
+                claves::TIPO_LOGICO,
+                &["no".into(), f.into()],
+            );
+        }
+        Ex::new(d, h, TipoF::Log, Nodo::No(a))
+    }
+
+    #[inline(never)]
+    fn bin(&mut self, op: &str, a: Box<Ex>, b: Box<Ex>, s: &Sintaxis) -> Ex {
+        let (d, h) = (s.desde, s.hasta);
+        if a.es_hueco() || b.es_hueco() {
+            return Ex::hueco(d, h);
+        }
+        match comprobar(op, &a, &b, d, h, &self.m()) {
+            Some(e) => self.error(e),
+            None => crear(op, *a, *b, d, h),
         }
     }
 
@@ -700,6 +765,9 @@ impl<'r, 'm> Compilador<'r, 'm> {
                 desde,
                 hasta,
             });
+        }
+        if !self.cabe(i.alto) {
+            return self.error_de("E-PROFUNDA", desde, hasta, claves::PROFUNDA, &[]);
         }
         anadir(&mut self.deps, &i.prop.id);
         for d in &i.deps {
@@ -752,6 +820,10 @@ impl<'r, 'm> Compilador<'r, 'm> {
                 desde,
                 hasta,
             });
+            return None;
+        }
+        if !self.cabe(i.alto) {
+            self.error_de("E-PROFUNDA", desde, hasta, claves::PROFUNDA, &[]);
             return None;
         }
         if i.calculada() && i.saltos >= 1 {

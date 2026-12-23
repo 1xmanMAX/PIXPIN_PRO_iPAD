@@ -48,6 +48,8 @@
 			<array>
 				<string>pindesk</string>
 				<string>pixpinmax</string>
+				<string>pixpin-envio</string>
+				<string>pindesk-envio</string>
 			</array>
 		</dict>
 	</array>
@@ -156,6 +158,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>PinDesk busca tus otros aparatos (PC, Mac y móvil) en tu Wi-Fi para sincronizar tus proyectos sin pasar por internet.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PinDesk guarda dónde estás en una celda de Lugar cuando tocas «Usar mi ubicación».</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>PinDesk graba notas de voz para tus proyectos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
@@ -175,6 +179,8 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
 	</dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -253,9 +253,10 @@ pub mod basedatos {
             ("id", st(p.id.as_str())),
             ("k", st("p")),
             ("nombre", st(&p.nombre)),
-            ("tipo", Some(cj::nombre(p.tipo))),
+            ("tipo", Some(cj::nombre(cj::tipo_en_disco(p.tipo)))),
+            ("clase", cj::clase(p.tipo)),
             ("o", st(p.orden.as_str())),
-            ("cfg", cj::config(&p.config).map(Json::Objeto)),
+            ("cfg", cj::config(p.tipo, &p.config).map(Json::Objeto)),
             ("desc", s(p.descripcion.as_deref())),
             ("borrada", cj::nl(p.borrada)),
             ("oculta", cj::b(p.oculta, false)),
@@ -264,7 +265,11 @@ pub mod basedatos {
     }
 
     fn propiedad(o: &Objeto) -> cj::R<Propiedad> {
-        let tipo: TipoProp = cj::enum_de(o.get("tipo"))?;
+        let en_disco: TipoProp = cj::enum_de(o.get("tipo"))?;
+        let clase = cj::clase_de(o.get("clase"));
+        let tipo = clase
+            .filter(|_| en_disco == TipoProp::Texto)
+            .unwrap_or(en_disco);
         let mut p = Propiedad {
             id: IdProp(cj::texto(o, "id")?),
             nombre: cj::texto(o, "nombre")?,
@@ -277,7 +282,15 @@ pub mod basedatos {
             ver_en_ficha: cj::logico(o, "ficha", false)?,
             resto: None,
         };
-        p.resto = resto(o, &registro_propiedad(&p));
+        p.resto = if clase.is_some_and(|c| c != tipo) {
+            // Un aparato que no conoce el tipo cambio la columna a otro: su
+            // `clase` ya no vale (si no, volveria al pasarla a Texto).
+            let mut sin = o.clone();
+            sin.remove("clase");
+            resto(&sin, &registro_propiedad(&p))
+        } else {
+            resto(o, &registro_propiedad(&p))
+        };
         Ok(p)
     }
 

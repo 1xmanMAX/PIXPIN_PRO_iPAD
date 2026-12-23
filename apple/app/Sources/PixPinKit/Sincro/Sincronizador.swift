@@ -8,7 +8,7 @@
 //   false` no se abre puerta ni se anuncia (y no hay automatica): se puede
 //   sincronizar a mano, pero nadie encuentra a este Mac.
 // - **Cuando** (el `RelojSincro` del nucleo, igual que Windows): a mano; al
-//   aparecer un aparato del grupo; 30 s despues del ultimo cambio de aqui;
+//   aparecer un aparato del grupo; 5 s despues del ultimo cambio de aqui;
 //   cada 10 min mientras haya alguno; y **las tareas al instante** (600 ms
 //   despues de tachar, solo esos chats). Lo automatico se apaga con el modo
 //   de bajo consumo.
@@ -43,7 +43,7 @@ import UIKit
 
 public extension Notification.Name {
     /// Algo cambio en los chats de este aparato (una nota, un chat nuevo):
-    /// la sincronizacion sola cuenta desde aqui sus 30 s de calma.
+    /// la sincronizacion sola cuenta desde aqui sus 5 s de calma.
     static let pixpinCambioLocal = Notification.Name("PixPinCambioLocal")
     /// Cambiaron las tareas de un chat (se tacho una casilla, se apunto una
     /// tarea): salen **al instante** a los aparatos que contestan.
@@ -491,7 +491,16 @@ public final class Sincronizador: ObservableObject {
         var textos: [String] = []
         var avisos: [String] = []
         var trajo = false
-        for ronda in 1 ... rondas {
+        // Si la primera no trajo nada y nada cambio en lo que se reparte,
+        // no hay segunda (Windows af5138b0): no hay que repartir.
+        let nucleo = self.nucleo
+        let antes = rondas > 1 ? await Task.detached(priority: .utility) { nucleo.huellaDeLoQueSeReparte() }.value : nil
+        var hizoAlgo = false
+        rondas: for ronda in 1 ... rondas {
+            if ronda > 1, !hizoAlgo {
+                let ahora = await Task.detached(priority: .utility) { nucleo.huellaDeLoQueSeReparte() }.value
+                if ahora == antes { break rondas }
+            }
             for fila in lista where !fallaron.contains(where: { $0.0 == fila.nombre }) {
                 guard let direccion = filas.first(where: { $0.id == fila.id })?.direccion else { continue }
                 let rotulo = rondas > 1 ? "Ronda \(ronda) de \(rondas) · " : ""
@@ -499,6 +508,7 @@ public final class Sincronizador: ObservableObject {
                 switch await vuelta(con: direccion, id: fila.id, alcance: .comoSiempre) {
                 case let .hecha(r):
                     trajo = trajo || r.trajo
+                    if r.trajo { hizoAlgo = true }
                     if !alDia.contains(r.otroNombre) { alDia.append(r.otroNombre) }
                     // De la segunda ronda solo se cuenta lo que hizo algo.
                     if ronda == 1 || r.traidos + r.enviados + r.fusionados + r.borrados > 0 {
@@ -911,7 +921,7 @@ public final class Sincronizador: ObservableObject {
 
     // MARK: - Lo automatico (el reloj)
 
-    /// Algo cambio aqui: la vuelta con todos sale tras 30 s sin mas cambios.
+    /// Algo cambio aqui: la vuelta con todos sale tras 5 s sin mas cambios.
     public func cambioLocal() {
         cambios &+= 1
         relojAuto.verCambios(cambios: cambios, ahora: ahoraMs())
@@ -1012,7 +1022,7 @@ public final class Sincronizador: ObservableObject {
 
     /// **El reloj de las personas** (el bucle de `automatica.rs` de Windows):
     /// cada minuto se mira quien de ellas contesta y, cuando toca (aparecer,
-    /// un cambio aqui tras 30 s, cada 10 min), una vuelta con cada una que
+    /// un cambio aqui tras 5 s, cada 10 min), una vuelta con cada una que
     /// contesto, solo con los chats que compartimos. Nunca a la par que una
     /// vuelta del grupo.
     private func latidoPersonas() {

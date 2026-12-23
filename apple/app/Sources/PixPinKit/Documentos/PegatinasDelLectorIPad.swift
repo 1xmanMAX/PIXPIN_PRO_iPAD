@@ -161,7 +161,7 @@ final class CapaPegatinasIPad: UIView, UIGestureRecognizerDelegate, UIContextMen
     }
 
     private func dadaLaVuelta(_ p: PegatinaMac) -> UIImage {
-        let clave = "\(p.color)#\(p.resuelta)#\(p.emoji)#\(p.entradas.count)"
+        let clave = "\(NegroPuro.activo)#\(p.color)#\(p.resuelta)#\(p.emoji)#\(p.entradas.count)"
         if let i = dadasLaVuelta[clave] { return i }
         let caja = Self.caja(p)
         let f = UIGraphicsImageRendererFormat.preferred()

@@ -34,6 +34,7 @@ public enum ArranqueOrganizar {
         }
         Arranque.apuntar { entorno in
             CentroAvisos.compartido.preparar()
+            ActividadesEnVivo.limpiar()
             guard let almacen = entorno.almacen else { return }
             let nucleo = almacen.nucleo
             // Los dias de caducidad, del nucleo (los mismos de Windows).

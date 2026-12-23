@@ -178,6 +178,9 @@ fn contiene_valores(op: &Operacion) -> bool {
     match op {
         Operacion::PonerValor { .. } => true,
         Operacion::Lote { ops, .. } => ops.iter().any(contiene_valores),
+        Operacion::EnVariasBases { base, partes } => partes
+            .iter()
+            .any(|p| p.base() == base && contiene_valores(p)),
         _ => false,
     }
 }
@@ -202,6 +205,19 @@ pub fn guardado(op: &Operacion, actual: &EstadoActual) -> Operacion {
             base: base.clone(),
             ops: ops.iter().map(|o| guardado(o, actual)).collect(),
             etiqueta: etiqueta.clone(),
+        },
+        Operacion::EnVariasBases { base, partes } => Operacion::EnVariasBases {
+            base: base.clone(),
+            partes: partes
+                .iter()
+                .map(|p| {
+                    if p.base() == base {
+                        guardado(p, actual)
+                    } else {
+                        p.clone()
+                    }
+                })
+                .collect(),
         },
         o => o.clone(),
     }
@@ -288,6 +304,31 @@ pub fn sin_choques(
                 base: base.clone(),
                 ops: quedan,
                 etiqueta: etiqueta.clone(),
+            });
+            (op, parcial)
+        }
+        (
+            Operacion::EnVariasBases { base, partes },
+            Operacion::EnVariasBases { partes: hechas, .. },
+        ) if partes.len() == hechas.len() => {
+            let mut parcial = false;
+            let n = hechas.len();
+            let quedan: Vec<Operacion> = partes
+                .iter()
+                .enumerate()
+                .filter_map(|(i, inv)| {
+                    // La de otra base no esta en este documento.
+                    if inv.base() != base {
+                        return Some(inv.clone());
+                    }
+                    let (o, p) = sin_choques(inv, &hechas[n - 1 - i], actual);
+                    parcial |= p;
+                    o
+                })
+                .collect();
+            let op = (!quedan.is_empty()).then(|| Operacion::EnVariasBases {
+                base: base.clone(),
+                partes: quedan,
             });
             (op, parcial)
         }

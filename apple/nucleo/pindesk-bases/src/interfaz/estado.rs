@@ -21,12 +21,17 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::botones;
 use crate::consultas::{Consulta, MotorDeConsultas, MotorDeConsultasColumnar, ResultadoConsulta};
 use crate::conversion::{self, ContextoDeConversion, ConversionDeColumna};
 use crate::formateador::Formateador;
-use crate::formulas::{Ahora, Contexto};
+use crate::formulas::{Ahora, Contexto, MotorDeFormulas, TipoDato};
+use crate::interfaz::enlaces::titulo_de_fila;
+use crate::interfaz::relacionadas::{Relacionadas, conservar, conservar_filas};
+use crate::interfaz::valores::ValoresDeFila;
 use crate::modelo::*;
 use crate::orden;
+use crate::plantillas::fila::{ContextoDePlantilla, persona_de};
 use crate::repositorio::{ALFABETO_IDS, Azar, InstantaneaFilas, RepositorioDeBases};
 use crate::servicios::*;
 
@@ -48,6 +53,23 @@ pub enum Accion {
     Editadas,
     VistaBorrada,
     Convertida,
+    /// Lo que hizo un boton.
+    Boton,
+}
+
+/// Lo que paso al pulsar un boton ([`EstadoDeBase::pulsar_boton`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pulsado {
+    /// Nada que hacer: no esta la fila o el boton, o era un doble clic.
+    Nada,
+    /// No se puede, y no se ha escrito nada.
+    NoSePuede(botones::NoSePuede),
+    /// Hay que preguntar antes; con el titulo de su fila.
+    Preguntar { boton: String, titulo: String },
+    /// Hecho; quedan por abrir estos enlaces.
+    Hecho(Vec<String>),
+    /// Estaba bien, pero no se pudo escribir ([`EstadoDeBase::error`]).
+    Fallo,
 }
 
 pub struct EstadoDeBase {
@@ -63,8 +85,13 @@ pub struct EstadoDeBase {
     /// El reloj de las marcas de borrado (ms).
     reloj: Box<dyn Fn() -> i64>,
 
-    base: Option<Base>,
-    filas: InstantaneaFilas,
+    base: Option<Arc<Base>>,
+    filas: Arc<InstantaneaFilas>,
+    /// Las otras bases de sus relaciones y de lo que calcula.
+    relacionadas: Arc<Relacionadas>,
+    /// Las que hacen falta para la propiedad que se esta editando, que aun
+    /// no esta en la base ([`EstadoDeBase::preparar_edicion`]).
+    de_la_edicion: Arc<Relacionadas>,
     resultado: ResultadoConsulta,
     id_vista: Option<IdVista>,
     busqueda: Option<String>,
@@ -75,6 +102,7 @@ pub struct EstadoDeBase {
     cargada: bool,
     pila_deshacer: VecDeque<Operacion>,
     pila_rehacer: VecDeque<Operacion>,
+    freno: botones::Freno,
 }
 
 impl EstadoDeBase {
@@ -89,7 +117,9 @@ impl EstadoDeBase {
     /// Un estado sin cargar (llama a [`EstadoDeBase::recargar`]).
     pub fn new(id: IdBase, repo: RepoCompartido, ahora: Box<dyn Fn() -> Ahora>) -> EstadoDeBase {
         EstadoDeBase {
-            filas: InstantaneaFilas::vacia(id.clone()),
+            filas: Arc::new(InstantaneaFilas::vacia(id.clone())),
+            relacionadas: Arc::default(),
+            de_la_edicion: Arc::default(),
             id,
             repo,
             motor: Box::new(MotorDeConsultasColumnar::default()),
@@ -109,6 +139,7 @@ impl EstadoDeBase {
             cargada: false,
             pila_deshacer: VecDeque::new(),
             pila_rehacer: VecDeque::new(),
+            freno: botones::Freno::default(),
         }
     }
 
@@ -136,7 +167,7 @@ impl EstadoDeBase {
     // ─────────────────────────────── Lo que se lee ───────────────────────────────
 
     pub fn base(&self) -> Option<&Base> {
-        self.base.as_ref()
+        self.base.as_deref()
     }
     pub fn filas(&self) -> &InstantaneaFilas {
         &self.filas
@@ -191,10 +222,13 @@ impl EstadoDeBase {
             .is_none_or(|b| b.formato_futuro() || !b.puede_editar(&self.yo))
     }
 
-    /// Recarga si algun cambio es de esta base (nunca de otras, §2). Devuelve
-    /// si recargo.
+    /// Recarga si algun cambio es de esta base o de las que lee (sus
+    /// relaciones, formulas y rollups). Devuelve si recargo.
     pub fn escuchar(&mut self, cambios: &[CambioEnBase]) -> bool {
-        if cambios.iter().any(|c| c.base == self.id) {
+        if cambios
+            .iter()
+            .any(|c| c.base == self.id || self.relacionadas.mira(&c.base))
+        {
             self.recargar();
             true
         } else {
@@ -205,8 +239,15 @@ impl EstadoDeBase {
     pub fn recargar(&mut self) {
         {
             let r = self.repo.borrow();
-            self.base = r.base(&self.id);
-            self.filas = r.filas(&self.id);
+            self.base = r.base(&self.id).map(|b| match &self.base {
+                Some(antes) => conservar(antes, b),
+                None => Arc::new(b),
+            });
+            self.filas = conservar_filas(&self.filas, r.filas(&self.id));
+            self.relacionadas = Arc::new(match &self.base {
+                Some(b) => Relacionadas::leer(&*r, b, &self.relacionadas),
+                None => Relacionadas::default(),
+            });
         }
         if let Some(b) = &self.base {
             let vivas = b.vistas_vivas();
@@ -221,16 +262,89 @@ impl EstadoDeBase {
     }
 
     pub fn contexto(&self) -> Contexto {
-        let mut c = Contexto::new((self.ahora)(), Arc::new(|_| None), Arc::new(|_| None));
+        let mut c = self
+            .relacionadas
+            .contexto((self.ahora)(), self.base.as_ref(), &self.filas);
         c.yo = self.yo.clone();
         c
+    }
+
+    pub fn relacionadas(&self) -> &Relacionadas {
+        &self.relacionadas
+    }
+
+    /// Lo que vale cada celda, tambien lo calculado con datos de otras bases.
+    /// `motor`: el mismo de las consultas, que recuerda lo ya calculado.
+    pub fn valores(
+        &self,
+        motor: Arc<MotorDeFormulas>,
+        desfase_ms: i64,
+    ) -> Option<ValoresDeFila<'_>> {
+        let ctx = self.contexto();
+        let hoy = ctx.ahora.fecha;
+        Some(
+            ValoresDeFila::new(
+                self.base()?,
+                &self.filas,
+                &self.formateador,
+                hoy,
+                desfase_ms,
+            )
+            .con_formulas(motor, ctx)
+            .con_relacionadas(&self.relacionadas),
+        )
+    }
+
+    /// La base como quedaria con `editada` guardada.
+    fn con_editada(&self, editada: &Propiedad) -> Option<Base> {
+        let mut b = self.base()?.clone();
+        match b.propiedades.iter_mut().find(|p| p.id == editada.id) {
+            Some(p) => *p = editada.clone(),
+            None => b.propiedades.push(editada.clone()),
+        }
+        Some(b)
+    }
+
+    /// Lee las bases que hacen falta para comprobar `editada`: una vez al
+    /// abrir su editor (o al cambiar a que base apunta), no con cada letra.
+    pub fn preparar_edicion(&mut self, editada: &Propiedad) {
+        if let Some(b) = self.con_editada(editada) {
+            let r = Relacionadas::leer(&*self.repo.borrow(), &b, &self.relacionadas);
+            self.de_la_edicion = Arc::new(r);
+        }
+    }
+
+    /// Las bases leidas para el editor.
+    pub fn de_la_edicion(&self) -> &Relacionadas {
+        &self.de_la_edicion
+    }
+
+    /// **Lo que dice el compilador de una FORMULA o un RESUMEN** sin guardar:
+    /// el tipo de su resultado, si se sabe, o su primer error (una propiedad
+    /// que no existe, un ciclo…).
+    pub fn comprobar(
+        &self,
+        motor: &MotorDeFormulas,
+        editada: &Propiedad,
+    ) -> Result<Option<TipoDato>, ErrorDeFormula> {
+        let Some(b) = self.con_editada(editada).map(Arc::new) else {
+            return Ok(None);
+        };
+        let ctx = self
+            .de_la_edicion
+            .contexto((self.ahora)(), Some(&b), &self.filas);
+        let f = motor.compilar_propiedad_en(&editada.id, &b.propiedades, &ctx);
+        match f.errores.first() {
+            Some(e) => Err(e.clone()),
+            None => Ok(f.tipo),
+        }
     }
 
     fn recalcular(&mut self) {
         self.resultado = match (self.base.as_ref(), self.vista()) {
             (Some(b), Some(v)) => {
                 let c = Consulta {
-                    base: b.clone(),
+                    base: (**b).clone(),
                     vista: v.clone(),
                     filtro_extra: None,
                     busqueda: self.busqueda.clone().filter(|t| !t.trim().is_empty()),
@@ -252,7 +366,7 @@ impl EstadoDeBase {
         v.agrupar = None;
         v.subagrupar = None;
         let c = Consulta {
-            base: b.clone(),
+            base: (**b).clone(),
             vista: v,
             filtro_extra: None,
             busqueda: None,
@@ -349,6 +463,13 @@ impl EstadoDeBase {
             .aplicar_como(&op, crate::historial::DESHACER);
         match r {
             Err(e) => {
+                // No se ha hecho nada: el paso sigue pendiente.
+                let de = if deshacer {
+                    &mut self.pila_deshacer
+                } else {
+                    &mut self.pila_rehacer
+                };
+                de.push_back(op);
                 self.error = Some(e);
                 false
             }
@@ -363,6 +484,84 @@ impl EstadoDeBase {
                 true
             }
         }
+    }
+
+    /// **Pulsar el boton `prop` de `fila`**, igual en la tabla y en su
+    /// pagina: con la fila y las bases como estan ahora, planea
+    /// ([`botones::planear`]) y lo aplica como un solo paso de deshacer,
+    /// aunque escriba en otra base. Si algo no se puede, no se escribe nada.
+    /// Un doble clic cuenta una vez ([`botones::Freno`]), tambien el que
+    /// cae sobre la pregunta recien abierta (`confirmado`).
+    pub fn pulsar_boton(&mut self, fila: &IdFila, prop: &IdProp, confirmado: bool) -> Pulsado {
+        if !self.freno.pasa(fila, prop, (self.reloj)()) {
+            return Pulsado::Nada;
+        }
+        let r = self.pulsar_ya(fila, prop, confirmado);
+        self.freno.apuntar(fila, prop, (self.reloj)());
+        r
+    }
+
+    /// Si ese boton se acaba de pulsar: otra pulsacion seria el doble clic.
+    pub fn recien_pulsado(&self, fila: &IdFila, prop: &IdProp) -> bool {
+        self.freno.es_doble(fila, prop, (self.reloj)())
+    }
+
+    fn pulsar_ya(&mut self, fila: &IdFila, prop: &IdProp, confirmado: bool) -> Pulsado {
+        let plan = {
+            let repo = self.repo.borrow();
+            let Some(b) = repo.base(&self.id) else {
+                return Pulsado::Nada;
+            };
+            let filas = repo.filas(&self.id);
+            let (Some(f), Some(p)) = (
+                filas.fila(fila),
+                b.propiedad(prop)
+                    .filter(|p| p.tipo == TipoProp::Boton && p.borrada.is_none()),
+            ) else {
+                return Pulsado::Nada;
+            };
+            let (acciones, confirmar) = match &p.config {
+                ConfigProp::Boton {
+                    acciones,
+                    confirmar,
+                    ..
+                } => (acciones.as_slice(), *confirmar),
+                _ => (&[][..], false),
+            };
+            let ahora = (self.ahora)();
+            let cx = ContextoDePlantilla {
+                hoy: ahora.fecha,
+                hora: ahora.hora,
+                yo: persona_de(&self.yo),
+                pagina: None,
+            };
+            let plan = botones::planear(&b, f, acciones, &|id| repo.base(id), &self.yo, &cx);
+            if plan.is_ok() && confirmar && !confirmado {
+                let titulo = match b.titulo().and_then(|t| f.valores.get(&t.id)) {
+                    Some(Valor::Texto(t)) => t.clone(),
+                    _ => String::new(),
+                };
+                return Pulsado::Preguntar {
+                    boton: botones::texto_del_boton(p).to_string(),
+                    titulo,
+                };
+            }
+            plan
+        };
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(e) => return Pulsado::NoSePuede(e),
+        };
+        if let Some(op) = plan.op {
+            if self.aplicar(op).is_none() {
+                return Pulsado::Fallo;
+            }
+            self.hecho = Some(Hecho {
+                accion: Accion::Boton,
+                n: 1,
+            });
+        }
+        Pulsado::Hecho(plan.enlaces)
     }
 
     /// El historial de `fila` (§11.2), del mas viejo al mas nuevo.
@@ -785,6 +984,21 @@ impl EstadoDeBase {
         let a = (self.ahora)();
         let mut c = ContextoDeConversion::nuevo(self.id.clone(), a.fecha, &a.zona);
         c.formateador = self.formateador.clone();
+        // Una relacion pasa a texto por los titulos de sus filas, tambien
+        // las de otra base.
+        let (base, filas, otras) = (
+            self.base.clone(),
+            self.filas.clone(),
+            self.relacionadas.clone(),
+        );
+        c.titulo_de = Box::new(move |id| {
+            let propio = base
+                .as_ref()
+                .and_then(|b| filas.fila(id).map(|f| titulo_de_fila(b, f)));
+            propio
+                .or_else(|| otras.titulo(id))
+                .filter(|t| !t.trim().is_empty())
+        });
         c
     }
 
@@ -904,6 +1118,14 @@ impl EstadoDeBase {
                     }
                 }
             }
+            Some(original) if cambia_de_base(original, editada) => {
+                // Las filas ya relacionadas son de la base de antes: se
+                // quedarian apuntando a nada.
+                let mut e = ErrorDeBase::de(CodigoDeError::ValorNoValido);
+                e.prop = Some(editada.id.clone());
+                self.error = Some(e);
+                return false;
+            }
             Some(original) => {
                 let mut actual = original.clone();
                 if original.tipo != editada.tipo {
@@ -991,6 +1213,24 @@ impl EstadoDeBase {
                     }
                 }
             }
+        }
+        // Un ID recien puesto numera las filas que ya hay, de la mas antigua
+        // a la mas nueva.
+        let era_id = b
+            .propiedad(&editada.id)
+            .is_some_and(|p| p.tipo == TipoProp::Id);
+        if editada.tipo == TipoProp::Id && !era_id {
+            let filas: Vec<Fila> = self.filas.filas().cloned().collect();
+            ops.extend(
+                crate::ids::renumerar_todo(&filas, &editada.id)
+                    .into_iter()
+                    .map(|(fila, n)| Operacion::PonerValor {
+                        base: b.id.clone(),
+                        fila,
+                        prop: editada.id.clone(),
+                        v: Some(Valor::Ident(n)),
+                    }),
+            );
         }
         if ops.is_empty() {
             return true;
@@ -1113,6 +1353,13 @@ impl EstadoDeBase {
             resto: None,
         }
     }
+}
+
+/// Una relacion guardada no cambia de base (como en Android): para eso se
+/// crea otra.
+fn cambia_de_base(antes: &Propiedad, ahora: &Propiedad) -> bool {
+    matches!((&antes.config, &ahora.config),
+        (ConfigProp::Relacion { destino: a, .. }, ConfigProp::Relacion { destino: b, .. }) if a != b)
 }
 
 fn apilar(pila: &mut VecDeque<Operacion>, op: Operacion) {

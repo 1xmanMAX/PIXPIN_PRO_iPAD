@@ -1,7 +1,7 @@
 // **El valor de una propiedad** en el documento de la fila (Windows
 // 72ef7c31, Mac a0b84d49), con el editor de su tipo: un interruptor, un menu
-// de opciones, el calendario de iOS o una linea de texto. Lo calculado, las
-// relaciones, las personas y los archivos solo se ven.
+// de opciones, el calendario de iOS, las filas de otra base o una linea de
+// texto. Lo calculado y las personas solo se ven.
 
 import PixPinCore
 import SwiftUI
@@ -56,6 +56,17 @@ struct EditorDePropiedad<Texto: View>: View {
     let ponerCasilla: (Bool) -> Void
     let ponerOpciones: ([String]) -> Void
     let elegirFecha: (FechaElegida) -> Void
+    /// «Elegir del Inbox» y «Pegar un enlace» en una de archivos (Windows
+    /// eb5e36ec, Mac c578d9cb y 10412260).
+    let elegirDelInbox: () -> Void
+    let elegirDeArchivos: () -> Void
+    let pegarEnlace: () -> Void
+    /// Pulsa el boton, si la propiedad es uno.
+    let pulsar: () -> Void
+    /// Elige las filas de la otra base, si la propiedad es una relacion.
+    let elegirRelacion: () -> Void
+    /// El lugar con el punto de donde se esta.
+    let ponerLugar: (String) -> Void
     /// La linea de texto, que comparte el teclado y lo pendiente con la hoja.
     @ViewBuilder let texto: () -> Texto
 
@@ -66,7 +77,15 @@ struct EditorDePropiedad<Texto: View>: View {
     }
 
     var body: some View {
-        if p.soloVer || soloLectura {
+        if p.tipo == "archivos", !soloLectura {
+            Menu {
+                AdjuntarEnLaCelda(elegir: elegirDelInbox, deArchivos: elegirDeArchivos, pegar: pegarEnlace)
+            } label: { valor.frame(minHeight: 28) }
+        } else if p.tipo == "boton", !soloLectura {
+            BotonDeFila(texto: p.texto, pulsar: pulsar)
+        } else if p.tipo == "relacion", !soloLectura {
+            Button(action: elegirRelacion) { valor.frame(minHeight: 28) }.buttonStyle(.plain)
+        } else if p.soloVer || soloLectura {
             valor.textSelection(.enabled)
         } else if let puesta = p.casilla {
             Toggle(p.nombre, isOn: Binding(get: { puesta }, set: { ponerCasilla($0) }))
@@ -87,6 +106,11 @@ struct EditorDePropiedad<Texto: View>: View {
                     .frame(minHeight: 28)
             }
             .buttonStyle(.plain)
+        } else if p.tipo == "lugar" {
+            HStack(spacing: 6) {
+                texto()
+                BotonDeMapa(guardado: p.paraEditar, poner: ponerLugar)
+            }
         } else {
             texto().keyboardType(teclado)
         }

@@ -68,18 +68,31 @@ public final class DatosDeWidgetsIPad {
         }
     }
 
+    /// Los pone al dia ya, sin esperar a la app (Siri y los propios
+    /// widgets cambian tareas sin abrirla).
+    static func alDia(nucleo: Nucleo) async {
+        let textos = DatosDeWidgets.Textos(titulo: Lengua.t("rec-titulo"), nada: Lengua.t("widget-hoy-nada"),
+                                           vencidas: Lengua.t("prog-vencidas"))
+        let raiz = BuzonCompartido.raiz()
+        let cambio = await Task.detached(priority: .userInitiated) {
+            DatosDeWidgetsIPad.escribir(nucleo: nucleo, textos: textos, en: raiz)
+        }.value
+        if cambio { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
     /// Lee del nucleo, escribe `widgets.json` y las miniaturas. `true` si
     /// cambio algo (bloqueante). Sin buzon, por el llavero y sin capturas.
     nonisolated static func escribir(nucleo: Nucleo, textos: DatosDeWidgets.Textos, en raiz: URL?) -> Bool {
         let ahora = Date()
         let desfase = desfaseLocalMs(ahora)
         let ahoraMs = Int64(ahora.timeIntervalSince1970 * 1000)
+        let listas = (try? nucleo.tareas(desfaseMs: desfase)) ?? []
         let datos = DatosDeWidgets(
             escrita: ahoraMs,
             capturas: raiz.map { ultimasCapturas(nucleo: nucleo, desfase: desfase, en: $0) } ?? [],
-            tareasDeHoy: tareasDeHoy((try? nucleo.tareas(desfaseMs: desfase)) ?? []),
+            tareasDeHoy: tareasDeHoy(listas),
             avisos: avisos((try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? [],
-                           clases: nucleo.avisosDelHorario(desfaseMs: desfase), ahoraMs: ahoraMs),
+                           clases: nucleo.avisosDelHorario(desfaseMs: desfase), ahoraMs: ahoraMs, listas: listas),
             textos: textos)
         guard let raiz else {
             if BuzonCompartido.widgetsDelLlavero().map(datos.dicenLoMismo(que:)) == true { return false }
@@ -143,24 +156,33 @@ public final class DatosDeWidgetsIPad {
         let todas = listas.flatMap { l in
             l.tareas.filter { !$0.hecha && $0.recuerda == nil && $0.dias == 0 }.map {
                 DatosDeWidgets.Tarea(titulo: $0.texto, proyecto: l.guardados ? "Mensajes guardados" : l.nombreChat,
-                                     hecha: false)
+                                     hecha: false, id: AccionesApp.idDeTarea(l, $0))
             }
         }
         return Array(todas.prefix(tareas))
+    }
+
+    /// El id de la tarea de un recordatorio, si es de una.
+    private nonisolated static func idDeSuTarea(_ r: RecordatorioMac, _ listas: [ListaTareas]) -> String? {
+        guard let suya = r.tarea,
+              let l = listas.first(where: { $0.chat == r.chat && $0.mensaje == suya.lista }),
+              let t = l.tareas.first(where: { $0.indice == suya.indice }) else { return nil }
+        return AccionesApp.idDeTarea(l, t)
     }
 
     /// **Lo que avisa**, por su hora: las tareas vencidas (las tres ultimas) y
     /// lo que viene de tareas, mensajes, llamadas y clases. Los avisos previos
     /// de una tarea no salen: ya esta ella.
     nonisolated static func avisos(_ rs: [RecordatorioMac], clases: [AvisoHorario],
-                                   ahoraMs: Int64) -> [DatosDeWidgets.Aviso] {
+                                   ahoraMs: Int64, listas: [ListaTareas] = []) -> [DatosDeWidgets.Aviso] {
         var todos = rs.filter { $0.intensidad == 0 }.map { r in
             var titulo = r.texto.trimmingCharacters(in: .whitespacesAndNewlines)
             if titulo.hasPrefix("☑") {
                 titulo = titulo.dropFirst().trimmingCharacters(in: .whitespaces)
             }
             return DatosDeWidgets.Aviso(titulo: titulo.isEmpty ? "⏰" : titulo, donde: r.nombreChat, cuando: r.cuandoUtcMs,
-                                        clase: r.tarea != nil ? .tarea : r.nivel >= 2 ? .llamada : .mensaje)
+                                        clase: r.tarea != nil ? .tarea : r.nivel >= 2 ? .llamada : .mensaje,
+                                        id: idDeSuTarea(r, listas))
         }
         todos += clases.map { DatosDeWidgets.Aviso(titulo: $0.nombre, donde: $0.detalle, cuando: $0.cuandoUtcMs, clase: .clase) }
         todos.sort { $0.cuando < $1.cuando }

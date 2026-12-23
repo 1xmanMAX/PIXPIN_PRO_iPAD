@@ -886,7 +886,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         let noche = ModoNoche.compartido.activo
         for v in [vistaPDF, miniaturas] as [UIView] { v.overrideUserInterfaceStyle = noche ? .light : .unspecified }
         vistaPDF.backgroundColor = noche
-            ? TonoDelVisor.mesaClara
+            ? (NegroPuro.activo ? .white : TonoDelVisor.mesaClara)
             : UIColor { $0.userInterfaceStyle == .dark ? TonoDelVisor.mesaOscura : TonoDelVisor.mesaClara }
         pegatinas.alReves = noche
     }
@@ -1862,7 +1862,7 @@ private struct CuerpoLectorIPad: View {
                                 c.vistaSoloTexto.pastilla = arriba
                                 c.vistaSoloTexto.vigilar(con: c.quietud)
                             }
-                            .onChange(of: noche.activo) { _, o in c.vistaSoloTexto.pintar(oscuro: o) }
+                            .onChange(of: noche.tono) { _, t in c.vistaSoloTexto.pintar(oscuro: t > 0) }
                     }
                 }
                 // La barrita de marcar, encima de lo elegido (en el iPad).
@@ -1989,7 +1989,7 @@ private struct CuerpoLectorIPad: View {
         }
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
-        .onChange(of: noche.activo) { _, _ in c.aplicarNoche() }
+        .onChange(of: noche.tono) { _, _ in c.aplicarNoche() }
         .alert("Ir a la página", isPresented: $modelo.pidiendoPagina) {
             TextField("Página (1–\(max(modelo.paginas, 1)))", text: $modelo.paginaPedida)
                 .keyboardType(.numberPad)

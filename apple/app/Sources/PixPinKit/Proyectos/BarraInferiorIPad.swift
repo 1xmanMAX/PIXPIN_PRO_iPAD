@@ -101,7 +101,8 @@ struct BarraInferiorIPad: View {
     @ObservedObject private var huecos = HuecosDeLaBarra.compartidos
     @ObservedObject private var disponible = Disponible.compartido
     @ObservedObject private var vuelta = EstadoDeLaVuelta.compartido
-    @Environment(\.horizontalSizeClass) private var clase
+    /// Lo abierto se ve al lado (el iPad): se marca lo suyo.
+    let alLado: Bool
     /// Sube al cambiar «Funciones que uso».
     @State private var eleccion = 0
 
@@ -154,7 +155,7 @@ struct BarraInferiorIPad: View {
 
     /// Lo que se ve al lado, en el iPad (en el iPhone tapa la barra).
     private func puesta(_ id: String) -> Bool {
-        guard clase != .compact else { return false }
+        guard alLado else { return false }
         switch id {
         case "asistente":
             return (nav.seccion ?? .proyectos) == .proyectos && nav.chatAbierto != nil

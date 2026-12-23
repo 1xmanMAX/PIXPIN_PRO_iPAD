@@ -311,7 +311,7 @@ extension ModeloEditorLienzo {
     /// La hoja de compartir del sistema con estos ficheros; la carpeta se
     /// borra al cerrarla.
     private func hojaDelSistema(_ urls: [URL], carpeta: URL, desde vista: UIView) {
-        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: [ActividadEnviarQR()])
         hoja.completionWithItemsHandler = { _, _, _, _ in
             try? FileManager.default.removeItem(at: carpeta)
         }

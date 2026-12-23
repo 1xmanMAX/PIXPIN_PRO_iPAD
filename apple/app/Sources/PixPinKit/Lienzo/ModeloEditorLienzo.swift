@@ -242,11 +242,12 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// los lectores. Solo se ve: lo guardado y lo exportado siguen con su
     /// papel. Con un fondo fijo (una pagina, una foto) no: la tinta adaptada
     /// no se leeria encima de la hoja blanca.
-    static let papelDeNoche = ColorLienzo(r: 0x1F / 255, g: 0x1F / 255, b: 0x22 / 255, a: 1)
+    static var papelDeNoche: ColorLienzo { TonoHojas.papelOscuro }
 
     /// El papel con el que se pinta ahora la vista, si no es el suyo.
     var papelDeVista: ColorLienzo? {
-        ModoNoche.compartido.activo && !papelOscuro && fondo == nil ? Self.papelDeNoche : nil
+        guard ModoNoche.compartido.activo, fondo == nil else { return nil }
+        return !papelOscuro || NegroPuro.activo ? Self.papelDeNoche : nil
     }
 
     /// **Para quien usa esta barra con otros editores** (la tinta de un

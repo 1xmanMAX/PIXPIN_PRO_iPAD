@@ -133,19 +133,23 @@ enumerado!(TipoProp {
     CreadoPor = "creado_por",
     EditadoPor = "editado_por",
     Id = "id",
+    Boton = "boton",
+    Lugar = "lugar",
 });
 
 impl TipoProp {
-    pub const CALCULADOS: [TipoProp; 6] = [
+    pub const CALCULADOS: [TipoProp; 7] = [
         TipoProp::Resumen,
         TipoProp::Formula,
         TipoProp::Creado,
         TipoProp::Editado,
         TipoProp::CreadoPor,
         TipoProp::EditadoPor,
+        TipoProp::Boton,
     ];
 
-    /// No se guardan nunca: se calculan al leer (§3).
+    /// No guardan valor en la fila: se calculan al leer (§3) o, en BOTON,
+    /// solo hacen algo al pulsarlo.
     pub fn es_calculado(self) -> bool {
         Self::CALCULADOS.contains(&self)
     }
@@ -171,7 +175,7 @@ impl TipoProp {
         self.es_calculado() || self == TipoProp::Id
     }
 
-    /// Los de texto (titulo, texto, URL, correo, telefono).
+    /// Los de texto (titulo, texto, URL, correo, telefono, lugar).
     pub fn es_de_texto(self) -> bool {
         matches!(
             self,
@@ -180,6 +184,7 @@ impl TipoProp {
                 | TipoProp::Url
                 | TipoProp::Correo
                 | TipoProp::Telefono
+                | TipoProp::Lugar
         )
     }
 }
@@ -495,6 +500,35 @@ pub enum ConfigProp {
         prefijo: String,
         digitos: i32,
     },
+    /// Un boton en cada fila: su `texto` (vacio = el nombre de la
+    /// propiedad), lo que hace, en orden, y si antes pregunta.
+    Boton {
+        texto: String,
+        acciones: Vec<AccionDeBoton>,
+        confirmar: bool,
+    },
+}
+
+/// Lo que hace un boton (propiedad BOTON) sobre la fila en la que se pulsa
+/// (`crate::botones`). No se ejecuta nada si algo no se puede hacer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AccionDeBoton {
+    /// Pone `v` en `prop` de la fila; nada = la vacia.
+    Poner {
+        prop: IdProp,
+        v: Option<ValorPlantilla>,
+    },
+    /// Crea una fila en `base` (nada = esta misma) con `valores`;
+    /// `EstaPagina` es la fila del boton.
+    CrearFila {
+        base: Option<IdBase>,
+        valores: BTreeMap<IdProp, ValorPlantilla>,
+    },
+    /// Abre el enlace de la propiedad URL de la fila.
+    Abrir(IdProp),
+    /// Una accion de una version mas nueva: se conserva tal cual y el boton
+    /// avisa en vez de hacer el resto a medias.
+    Desconocida(Objeto),
 }
 
 impl ConfigProp {
@@ -534,6 +568,15 @@ impl ConfigProp {
         ConfigProp::Id {
             prefijo: prefijo.into(),
             digitos,
+        }
+    }
+
+    /// `ConfigProp.Boton()`.
+    pub fn boton() -> ConfigProp {
+        ConfigProp::Boton {
+            texto: String::new(),
+            acciones: Vec::new(),
+            confirmar: false,
         }
     }
 

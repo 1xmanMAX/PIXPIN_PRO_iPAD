@@ -40,7 +40,7 @@ settings:
     # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "27"
+    CURRENT_PROJECT_VERSION: "37"
     GENERATE_INFOPLIST_FILE: NO
     # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
     # Signing & Capabilities para instalarla en un iPhone o iPad (ver
@@ -61,6 +61,7 @@ targets:
     sources:
       - path: ../app/Sources/PixPin
       - path: App
+      - path: Comun
     dependencies:
       - package: PixPinIPad
         product: PixPinKit
@@ -80,6 +81,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: PixPin
+        # Para `Comun/`, que compilan tambien los widgets.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PINDESK_APP"
         PRODUCT_MODULE_NAME: PixPinIPadApp
         PRODUCT_BUNDLE_IDENTIFIER: io.github.1xmanmax.pixpin
         INFOPLIST_FILE: Soporte/App-Info.plist
@@ -111,7 +114,9 @@ targets:
     platform: iOS
     sources:
       - path: Widgets
+      - path: Comun
       - path: ../app/Sources/PixPinKit/Sistema/BuzonCompartido.swift
+      - path: ../app/Sources/PixPinKit/Sistema/ActividadDePinDesk.swift
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework

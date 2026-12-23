@@ -323,6 +323,35 @@ final class ModeloReplanteo: ObservableObject {
         return (centroE + (p.x - o.x) / escala, centroN - (p.y - o.y) / escala)
     }
 
+    /// Lo lleva con los dedos.
+    func moverElPlano(_ d: CGSize) {
+        centroE -= d.width / escala
+        centroN += d.height / escala
+        alMoverElPlano()
+    }
+
+    /// Acerca o aleja **hacia `p`**: el terreno que hay bajo los dedos se
+    /// queda bajo ellos.
+    func acercarElPlano(_ factor: CGFloat, en p: CGPoint, _ t: CGSize) {
+        let (e, n) = aTerreno(p, t)
+        escala = min(max(escala * factor, 1e-4), 1e4)
+        let o = medio(t)
+        centroE = e - (p.x - o.x) / escala
+        centroN = n + (p.y - o.y) / escala
+        alMoverElPlano()
+    }
+
+    /// Lo mismo en la vista 3D de `t` puntos: lo de debajo de los dedos no se
+    /// mueve (acercar abre la imagen desde su centro ya movido).
+    func acercar3D(_ factor: Double, en p: CGPoint, _ t: CGSize) {
+        let antes = camara3D
+        let acercada = camaraDePuntosAcercada(c: antes, factor: factor)
+        let k = Float(acercada.zoom / antes.zoom)
+        let x = Float(p.x - t.width / 2) - antes.panX
+        let y = Float(p.y - t.height / 2) - antes.panY
+        camara3D = camaraDePuntosMovida(c: acercada, dx: x * (1 - k), dy: y * (1 - k))
+    }
+
     func centrarEn(_ nombre: String) {
         guard let p = vista.puntos.first(where: { $0.nombre == nombre }) else { return }
         centroE = p.este
@@ -1006,8 +1035,6 @@ struct PlanoReplanteoIPad: View {
         _fondo = ObservedObject(wrappedValue: m.fondo)
     }
     static let encuadrar = Notification.Name("pindesk.replanteo.encuadrar")
-    @State private var arrastre: CGSize = .zero
-    @State private var pellizco: CGFloat = 1
     @Environment(\.colorScheme) private var esquema
 
     var body: some View {
@@ -1016,29 +1043,13 @@ struct PlanoReplanteoIPad: View {
             Canvas { ctx, tam in
                 pintar(&ctx, tam)
             }
-            .background(Color(uiColor: .secondarySystemBackground))
+            .background(Color(uiColor: TonoDelVisor.puntos))
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 4)
-                    .onChanged { v in
-                        let d = CGSize(width: v.translation.width - arrastre.width, height: v.translation.height - arrastre.height)
-                        arrastre = v.translation
-                        m.centroE -= d.width / m.escala
-                        m.centroN += d.height / m.escala
-                        m.alMoverElPlano()
-                    }
-                    .onEnded { _ in arrastre = .zero }
-            )
-            .simultaneousGesture(
-                MagnificationGesture()
-                    .onChanged { v in
-                        let f = v / pellizco
-                        pellizco = v
-                        m.escala = min(max(m.escala * f, 1e-4), 1e4)
-                        m.alMoverElPlano()
-                    }
-                    .onEnded { _ in pellizco = 1 }
-            )
+            .moverYAcercar { d, _ in
+                m.moverElPlano(d)
+            } acercar: { f, q in
+                m.acercarElPlano(f, en: q, t)
+            }
             .onTapGesture(coordinateSpace: .local) { q in m.tocar(en: q, t) }
             .overlay(alignment: .bottomTrailing) {
                 if m.satelite {
@@ -1070,7 +1081,7 @@ struct PlanoReplanteoIPad: View {
                 este0: m.centroE - Double(m.medio(t).x) / m.escala,
                 norte0: m.centroN + Double(m.medio(t).y) / m.escala,
                 metrosPorPixel: 1 / m.escala, sistema: s)
-            fondo.pintar(c, vista: vs, tam: t, velo: Color(uiColor: .secondarySystemBackground))
+            fondo.pintar(c, vista: vs, tam: t, velo: Color(uiColor: TonoDelVisor.puntos))
         }
         if let paso = v.malla { malla(&c, t, paso: paso) }
         // Lo unido.
@@ -1105,7 +1116,7 @@ struct PlanoReplanteoIPad: View {
         }
         // Los puntos: lo que el filtro deja fuera, debajo y sin etiqueta.
         let oscuro = esquema == .dark
-        let halo = Color(uiColor: .secondarySystemBackground)
+        let halo = Color(uiColor: TonoDelVisor.puntos)
         var aLaVista: [(p: PuntoDeReplanteo, q: CGPoint)] = []
         for p in m.puntos {
             let q = m.aPantalla(p.este, p.norte, t)

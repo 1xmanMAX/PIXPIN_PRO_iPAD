@@ -131,17 +131,19 @@ impl EvaluadorDeFormulas for SinFormulas {
     }
 }
 
-struct PorBases<'a>(&'a Contexto);
+/// Los esquemas de las bases de un contexto; el de una misma `Arc<Base>` es
+/// siempre el mismo, asi reconocer una formula ya compilada no los compara.
+pub(crate) struct PorBases<'a>(pub &'a MotorDeFormulas, pub &'a Contexto);
 
 impl ResolverRelacion for PorBases<'_> {
     fn esquema(&self, destino: &IdBase) -> Option<Arc<Vec<Propiedad>>> {
-        (self.0.bases)(destino).map(|b| Arc::new(b.propiedades.clone()))
+        (self.1.bases)(destino).map(|b| self.0.esquema_de(&b))
     }
 }
 
 impl EvaluadorDeFormulas for MotorDeFormulas {
     fn evaluar(&self, fuente: &str, esquema: &[Propiedad], fila: &Fila, ctx: &Contexto) -> Dato {
-        let comp = self.compilar(fuente, esquema, &PorBases(ctx));
+        let comp = self.compilar(fuente, esquema, &PorBases(self, ctx));
         MotorDeFormulas::evaluar(self, &comp, fila, ctx).dato
     }
 }

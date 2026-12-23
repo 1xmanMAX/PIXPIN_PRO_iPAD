@@ -313,7 +313,7 @@ mod pruebas {
 
     #[test]
     fn los_bytes_en_vuelo_deciden_cuantos_trozos_van_en_cada_ida() {
-        assert_eq!(Ajustes::default().ventana(), 4);
+        assert_eq!(Ajustes::default().ventana(), 32);
         let a = Ajustes {
             trozo: 64 * 1024,
             bytes_en_vuelo: 8 << 20,
@@ -328,5 +328,34 @@ mod pruebas {
         assert_eq!(b.ventana(), 1);
         assert_eq!(Ajustes::default().pequenos_a_la_vez, 5);
         assert_eq!(Ajustes::default().grandes_a_la_vez, 2);
+    }
+
+    #[test]
+    fn la_ventana_crece_con_red_rapida_y_se_queda_en_lo_de_antes_con_lenta() {
+        use std::time::Duration;
+        let tope = Ajustes::default();
+        let mut a = tope.de_entrada();
+        let mut van = vec![a.ventana()];
+        for _ in 0..5 {
+            a.tras_una_ventana(&tope, Duration::from_millis(80));
+            van.push(a.ventana());
+        }
+        assert_eq!(van, [4, 8, 16, 32, 32, 32]);
+        a.tras_una_ventana(&tope, Duration::from_secs(1));
+        assert_eq!(a.ventana(), 32, "ni corta ni larga: igual");
+        for _ in 0..5 {
+            a.tras_una_ventana(&tope, Duration::from_secs(4));
+        }
+        assert_eq!(a.ventana(), 4);
+        // Con un tope menor que la entrada (las pruebas), manda el tope.
+        let poco = Ajustes {
+            bytes_en_vuelo: 1 << 20,
+            ..tope
+        };
+        let mut a = poco.de_entrada();
+        assert_eq!(a.ventana(), 2);
+        a.tras_una_ventana(&poco, Duration::ZERO);
+        a.tras_una_ventana(&poco, Duration::from_secs(9));
+        assert_eq!(a.ventana(), 2);
     }
 }

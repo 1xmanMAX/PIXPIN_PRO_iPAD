@@ -8,6 +8,7 @@
 // `Sistema/DatosDeWidgetsIPad.swift`). Tocar un widget abre PixPin en la
 // Galeria o en Tareas (`pindesk://capturas`, `pindesk://tareas`).
 
+import AppIntents
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -17,6 +18,9 @@ struct WidgetsPixPin: WidgetBundle {
     var body: some Widget {
         WidgetCapturas()
         WidgetDeAvisos()
+        WidgetDeAccesos()
+        // La isla y la pantalla de bloqueo (`ActividadEnVivo.swift`).
+        ActividadEnVivo()
         // Los controles del Centro de control y de la pantalla de bloqueo
         // (iPadOS 18, `ControlesPixPin.swift`).
         ControlCapturar()
@@ -182,6 +186,8 @@ struct VistaDeAvisos: View {
         var icono: String
         var hora: String?
         var vencida = false
+        /// La tarea, si se puede completar desde aqui.
+        var tarea: String?
     }
 
     private var textos: DatosDeWidgets.Textos {
@@ -218,13 +224,13 @@ struct VistaDeAvisos: View {
         case .llamada: "phone"
         case .clase: "graduationcap"
         }
-        return Fila(titulo: a.titulo, donde: a.donde, icono: icono, hora: hora(a.fecha), vencida: vencida)
+        return Fila(titulo: a.titulo, donde: a.donde, icono: icono, hora: hora(a.fecha), vencida: vencida, tarea: a.id)
     }
 
     /// Las que caben: lo vencido no se lleva mas de un tercio si hay mas cosas.
     private func filas(_ n: Int) -> [Fila] {
         let siguen = proximos.map { fila($0, vencida: false) }
-            + (entrada.datos?.tareasDeHoy ?? []).map { Fila(titulo: $0.titulo, donde: $0.proyecto, icono: "circle") }
+            + (entrada.datos?.tareasDeHoy ?? []).map { Fila(titulo: $0.titulo, donde: $0.proyecto, icono: "circle", tarea: $0.id) }
         let atras = max(n / 3, 1, n - siguen.count)
         return Array((vencidas.suffix(atras).map { fila($0, vencida: true) } + siguen).prefix(n))
     }
@@ -282,10 +288,22 @@ struct VistaDeAvisos: View {
 
     private func renglon(_ f: Fila) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: f.vencida ? "exclamationmark.circle" : f.icono)
-                .font(.caption2)
-                .foregroundStyle(f.vencida ? Color.red : Color.secondary)
-                .frame(width: 14)
+            if let t = f.tarea {
+                // El circulo la completa sin abrir la app.
+                Button(intent: CompletarDesdeElWidget(t)) {
+                    Image(systemName: "circle").font(.footnote)
+                        .foregroundStyle(f.vencida ? Color.red : acento)
+                        .frame(width: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Completar \(f.titulo)")
+            } else {
+                Image(systemName: f.vencida ? "exclamationmark.circle" : f.icono)
+                    .font(.caption2)
+                    .foregroundStyle(f.vencida ? Color.red : Color.secondary)
+                    .frame(width: 18)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(f.titulo).font(.caption).lineLimit(1)
                 if familia == .systemSmall {
@@ -299,12 +317,50 @@ struct VistaDeAvisos: View {
                 if let h = f.hora { cuando(h, f) }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: f.tarea == nil ? .combine : .contain)
         .accessibilityHint(f.vencida ? textos.vencidas : "")
     }
 
     private func cuando(_ hora: String, _ f: Fila) -> some View {
         Text(hora).font(.caption2.monospacedDigit())
             .foregroundStyle(f.vencida ? Color.red : Color.secondary).lineLimit(1)
+    }
+}
+
+// MARK: - Accesos
+
+/// **Lo que mas se hace, a un toque**: capturar, nota, voz y tareas (los
+/// mismos enlaces que el Centro de control).
+struct WidgetDeAccesos: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "io.github.1xmanmax.pixpin.accesos", provider: ProveedorPixPin()) { _ in
+            VistaDeAccesos().containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Accesos")
+        .description("Capturar, escribir una nota, grabar la voz o ver las tareas, a un toque.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+private struct VistaDeAccesos: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            acceso("Capturar", "camera.viewfinder", "pindesk://capturar")
+            acceso("Nota", "square.and.pencil", "pindesk://nota")
+            acceso("Voz", "mic", "pindesk://grabar")
+            acceso("Tareas", "checklist", "pindesk://tareas")
+        }
+    }
+
+    private func acceso(_ nombre: String, _ icono: String, _ enlace: String) -> some View {
+        Link(destination: URL(string: enlace)!) {
+            VStack(spacing: 8) {
+                Image(systemName: icono).font(.title2).foregroundStyle(acento)
+                    .frame(width: 52, height: 52)
+                    .background(acento.opacity(0.15), in: Circle())
+                Text(nombre).font(.caption).foregroundStyle(.primary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 }

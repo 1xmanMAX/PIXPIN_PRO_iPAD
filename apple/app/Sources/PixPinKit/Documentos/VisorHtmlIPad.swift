@@ -152,7 +152,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         let js = si
             ? """
               (function(){var s=document.getElementById('pixpin-noche');if(!s){s=document.createElement('style');s.id='pixpin-noche';document.documentElement.appendChild(s);}
-              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:#dfdfdf}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcos,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';
+              s.textContent='html{filter:invert(1) hue-rotate(180deg);background:\(NegroPuro.activo ? "#fff" : "#dfdfdf")}img,video,picture,canvas,svg image,#pixpin-tinta,#pixpin-marcos,#pixpin-marcas{filter:invert(1) hue-rotate(180deg)}';
               if(document.body&&getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)')s.textContent+='body{background:transparent!important}';})();
               """
             : "(function(){var s=document.getElementById('pixpin-noche');if(s){s.remove();}})();"
@@ -797,11 +797,12 @@ enum RecortarPaginaWeb {
 private struct WebHtmlIPad: UIViewRepresentable {
     let controlador: ControladorHtmlIPad
     let noche: Bool
+    let negro: Bool
     /// Lo que tapan la barra y el reloj, y la barra de casa.
     let arriba: CGFloat
     let abajo: CGFloat
 
-    func makeCoordinator() -> Delegado { Delegado(controlador: controlador, noche: noche) }
+    func makeCoordinator() -> Delegado { Delegado(controlador: controlador, noche: noche, negro: negro) }
 
     func makeUIView(context: Context) -> WKWebView {
         controlador.web.navigationDelegate = context.coordinator
@@ -810,7 +811,8 @@ private struct WebHtmlIPad: UIViewRepresentable {
 
     func updateUIView(_ v: WKWebView, context: Context) {
         v.scrollView.ponerHueco(arriba: arriba, abajo: abajo)
-        if context.coordinator.noche != noche {
+        if context.coordinator.noche != noche || context.coordinator.negro != negro {
+            context.coordinator.negro = negro
             context.coordinator.noche = noche
             controlador.ponerNoche(noche)
         }
@@ -820,8 +822,10 @@ private struct WebHtmlIPad: UIViewRepresentable {
     final class Delegado: NSObject, WKNavigationDelegate {
         weak var controlador: ControladorHtmlIPad?
         var noche: Bool
+        var negro: Bool
 
-        init(controlador: ControladorHtmlIPad, noche: Bool) {
+        init(controlador: ControladorHtmlIPad, noche: Bool, negro: Bool) {
+            self.negro = negro
             self.controlador = controlador
             self.noche = noche
         }
@@ -870,7 +874,7 @@ private struct CuerpoHtmlIPad: View {
             Color(uiColor: noche.activo ? TonoDelVisor.oscuro : .white).ignoresSafeArea()
             // De borde a borde: la barra y el reloj van encima.
             GeometryReader { geo in
-                WebHtmlIPad(controlador: c, noche: noche.activo,
+                WebHtmlIPad(controlador: c, noche: noche.activo, negro: noche.negro,
                             arriba: AltoPastillaLector.bajo(clase)
                                 + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width),
                             abajo: geo.safeAreaInsets.bottom)

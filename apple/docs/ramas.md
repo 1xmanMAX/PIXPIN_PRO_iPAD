@@ -1,4 +1,11 @@
-# Las dos ramas de PinDesk para iPhone y iPad (8-nov-2026)
+# Las ramas de PinDesk para iPhone y iPad
+
+**23-dic-2026, el usuario: «unifícalas en una sola rama».** La principal es **`main`** y lo lleva todo. La
+edición restringida ya no necesita rama: se compila desde `main` con *Actions › Run workflow › Edicion =
+restringida* (pone `PINDESK_EDICION`). `restringida` solo se distingue en `apple/edicion.txt`; no tiene
+nada que no esté aquí. `claude/vibrant-gates-0lx4dc` es donde se trabaja, y `main` se pone igual al acabar.
+
+Lo de abajo es como se hacía con dos ramas (8-nov-2026).
 
 El usuario: «divídelo en dos ramas. Una rama en la que tengas todas las funciones bien actualizadas
 de todo, de la Mac. Y la otra en la que solo tengas las funciones restringidas y las nuevas, así

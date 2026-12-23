@@ -98,9 +98,7 @@ struct TablaSueltaIPad: View {
                            archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
-                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
-                    .help("Compartir")
-                    .accessibilityLabel("Compartir")
+                BotonCompartirArchivo(url: url)
             }
             if let filas {
                 HStack {

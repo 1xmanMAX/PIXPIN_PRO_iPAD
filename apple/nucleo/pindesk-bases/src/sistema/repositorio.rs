@@ -401,7 +401,9 @@ fn permitida(e: &Estado, op: &Operacion) -> Option<ErrorDeBase> {
             CambioEsquema::QuitarOpcion(id, _) => calculada(id),
             _ => None,
         },
-        Operacion::EditarVista { .. } | Operacion::Lote { .. } => None,
+        Operacion::EditarVista { .. }
+        | Operacion::Lote { .. }
+        | Operacion::EnVariasBases { .. } => None,
     }
 }
 
@@ -529,6 +531,10 @@ impl RepositorioDeBases for RepositorioDelSistema {
     }
 
     fn aplicar(&mut self, op: &Operacion) -> Resultado<Aplicado> {
+        if matches!(op, Operacion::EnVariasBases { .. }) {
+            // La reparte `RepositorioConSistema`.
+            return fallo(CodigoDeError::BaseNoExiste, None);
+        }
         let Some(b) = BaseDelSistema::de(op.base()) else {
             return fallo(CodigoDeError::BaseNoExiste, None);
         };
@@ -619,6 +625,9 @@ impl<R: RepositorioDeBases> RepositorioDeBases for RepositorioConSistema<R> {
         }
     }
     fn aplicar(&mut self, op: &Operacion) -> Resultado<Aplicado> {
+        if let Operacion::EnVariasBases { base, partes } = op {
+            return aplicar_por_partes(base, partes, &mut |p| self.aplicar(p));
+        }
         if op.base().es_del_sistema() {
             self.sistema.aplicar(op)
         } else {
@@ -639,6 +648,9 @@ impl<R: RepositorioDeBases> RepositorioDeBases for RepositorioConSistema<R> {
         self.propio.crear_base(nombre, dentro_de, desde)
     }
     fn aplicar_como(&mut self, op: &Operacion, origen: &'static str) -> Resultado<Aplicado> {
+        if let Operacion::EnVariasBases { base, partes } = op {
+            return aplicar_por_partes(base, partes, &mut |p| self.aplicar_como(p, origen));
+        }
         if op.base().es_del_sistema() {
             self.sistema.aplicar(op)
         } else {

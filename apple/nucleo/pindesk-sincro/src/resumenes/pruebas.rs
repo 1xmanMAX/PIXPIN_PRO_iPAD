@@ -79,7 +79,7 @@ fn lo_que_no_cambia_sale_de_lo_recordado_y_sobrevive_al_proceso() {
 }
 
 #[test]
-fn lo_recien_escrito_lo_pequeno_y_lo_de_texto_se_leen_siempre() {
+fn lo_recien_escrito_y_lo_de_texto_se_leen_siempre() {
     let c = carpeta("siempre");
     let r = ResumenesDeArchivos::de(&c.0);
     let f = c.0.join(REL);
@@ -90,7 +90,7 @@ fn lo_recien_escrito_lo_pequeno_y_lo_de_texto_se_leen_siempre() {
     let g = c.0.join("guardados/p.bin");
     pon(&g, &bytes(1, 900), 1_000_000, false);
     dormir(150);
-    for rel in ["guardados/p.bin", "tablas/t.json", "guardados/x.leccion"] {
+    for rel in ["tablas/t.json", "guardados/x.leccion"] {
         r.resumen(rel, &g, false).unwrap();
         r.resumen(rel, &g, false).unwrap();
     }
@@ -104,6 +104,47 @@ fn lo_recien_escrito_lo_pequeno_y_lo_de_texto_se_leen_siempre() {
         r.resumen("guardados/no", &c.0.join("guardados/no"), false)
             .is_err()
     );
+}
+
+/// Lo pequeno: una lectura por vuelta, y ni un cambio sin ver.
+#[test]
+fn lo_pequeno_se_recuerda_solo_dentro_de_la_vuelta_y_los_cambios_se_ven() {
+    let c = carpeta("pequeno");
+    let r = ResumenesDeArchivos::de(&c.0);
+    let f = c.0.join("guardados/p.bin");
+    let (a, b) = (bytes(1, 900), bytes(2, 900));
+    let hace = ahora_ms() - 60_000;
+    let pide = |v: bool| r.resumen("guardados/p.bin", &f, v).unwrap();
+    pon(&f, &a, hace, false);
+    dormir(150);
+    for v in [false, true, false] {
+        assert_eq!(pide(v), sha256_hex(&a));
+    }
+    assert_eq!((r.cuentas().leidos, r.cuentas().recordados), (1, 2));
+    // Otro contenido con el mismo tamano y la misma fecha, en su sitio y
+    // sustituyendolo: lo dice la fecha de cambio.
+    for (en_sitio, x) in [(true, &b), (false, &a), (true, &b)] {
+        pon(&f, x, hace, en_sitio);
+        assert_eq!(pide(false), sha256_hex(x), "en su sitio: {en_sitio}");
+        dormir(150);
+        assert_eq!(pide(false), sha256_hex(x));
+    }
+    // Recien escrito no se fia: se lee cada vez.
+    pon(&f, &a, ahora_ms(), true);
+    r.reiniciar_cuentas();
+    pide(false);
+    pide(false);
+    assert_eq!(r.cuentas().recordados, 0);
+    // La vuelta siguiente lo lee otra vez, y al disco no va.
+    pon(&f, &a, hace, true);
+    dormir(150);
+    pide(false);
+    r.olvidar_lo_pequeno();
+    r.reiniciar_cuentas();
+    pide(false);
+    assert_eq!((r.cuentas().leidos, r.cuentas().recordados), (1, 0));
+    r.guardar(false);
+    assert!(!r.archivo().exists() && r.recordados() == 0);
 }
 
 /// Escrituras con el mismo tamano y la misma fecha, en el sitio o

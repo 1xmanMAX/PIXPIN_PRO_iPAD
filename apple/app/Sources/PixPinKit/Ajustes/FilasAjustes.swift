@@ -263,7 +263,7 @@ public enum FilasAjustes {
     /// atajos de PinDesk.
     static func filaSiri() -> FilaAjuste {
         FilaAjuste(id: "siri", seccion: .general, grupo: "Siri y Atajos", titulo: "Pídeselo a Siri",
-                   ayuda: "«Nueva tarea en PinDesk», «Mis tareas de PinDesk», «Nuevo proyecto en PinDesk», «Nueva nota en PinDesk»… La tarea entiende la fecha: «llamar a Ana mañana a las 5».",
+                   ayuda: "«Nueva tarea en PinDesk», «Nuevo recordatorio en PinDesk», «Recordatorio con llamada en PinDesk», «Qué tengo hoy en PinDesk», «Qué hice ayer en PinDesk», «Anota lo que hago en PinDesk», «Busca un archivo en PinDesk»… Entiende la fecha: «llamar a Ana mañana a las 5».",
                    control: .vista { _ in AnyView(ShortcutsLink().shortcutsLinkStyle(.automatic)) })
     }
 
@@ -478,6 +478,18 @@ public enum FilasAjustes {
                              set: { m, i in m.tema = Tema.allCases[i] }))
         tema.cambiada = { $0.tema != .sistema }
         tema.restablecerOtro = { $0.tema = .sistema }
+        var negro = FilaAjuste(
+            id: "negro-puro", seccion: .apariencia, grupo: Lengua.t("ajustes2-g-tema"), titulo: "Negro puro de noche",
+            ayuda: "De noche, los fondos a negro del todo: la app, los PDF y los demás documentos, los planos y los lienzos. En una pantalla OLED son píxeles apagados y gastan menos batería. También en el «⋯» de cualquier visor con el modo noche puesto. Es de este \(esteAparato).",
+            control: .interruptor(get: { _ in ModoNoche.compartido.negro }, set: { m, v in
+                ModoNoche.compartido.negro = v
+                m.objectWillChange.send()
+            }))
+        negro.cambiada = { _ in ModoNoche.compartido.negro }
+        negro.restablecerOtro = { m in
+            ModoNoche.compartido.negro = false
+            m.objectWillChange.send()
+        }
         // El estilo de color (Windows 1dd16971, Android 0.220): en
         // pindesk.toml, el mismo que Windows; vale al momento.
         let opciones = [(Lengua.t("ajustes2-estilo-clasico"), "clasico"), (Lengua.t("ajustes2-estilo-aurora"), "aurora")]
@@ -501,7 +513,7 @@ public enum FilasAjustes {
             .vista { m in AnyView(MuestrasDeColorDelTema(modelo: m, get: get, set: set)) }
         }
         color.cambiada = { $0.valores.colorTema != "de-siempre" }
-        return [tema, estilo, color]
+        return [tema, negro, estilo, color]
     }
 
     static var avanzado: [FilaAjuste] {

@@ -37,6 +37,15 @@ pub fn trasladar(b: &mut Base, de: &IdBase, a: &IdBase) {
         {
             *destino = a.clone();
         }
+        if let ConfigProp::Boton { acciones, .. } = &mut p.config {
+            for x in acciones {
+                if let AccionDeBoton::CrearFila { base: Some(b), .. } = x
+                    && b == de
+                {
+                    *b = a.clone();
+                }
+            }
+        }
     }
     for x in b.plantillas.iter_mut().flat_map(|t| &mut t.cuerpo) {
         trasladar_bloque(x, de, a);
@@ -152,6 +161,17 @@ fn esquema(base: &Base, ids: &Ids) -> Base {
         {
             *duenia = true;
             *inversa = None;
+        }
+        if let ConfigProp::Boton { acciones, .. } = &mut p.config {
+            for x in acciones {
+                match x {
+                    AccionDeBoton::Poner { v: Some(v), .. } => en_plantilla(v, ids),
+                    AccionDeBoton::CrearFila { valores, .. } => {
+                        valores.values_mut().for_each(|v| en_plantilla(v, ids));
+                    }
+                    _ => {}
+                }
+            }
         }
     }
     for v in &mut b.vistas {

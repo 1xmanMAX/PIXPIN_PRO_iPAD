@@ -70,8 +70,9 @@ struct PaqueteDeLaApp: AppIntentsPackage {
 
 /// Las frases de Siri y Spotlight (una sola por app, y en la app).
 struct AtajosDeLaApp: AppShortcutsProvider {
-    // Diez, el tope de Apple. «Sincronizar ahora» y «Nuevo lienzo» siguen en
-    // la app Atajos, sin frase propia.
+    // Diez, el tope de Apple: lo que se pide de viva voz. Las demas
+    // (completar una tarea, nuevo proyecto, abrir proyecto, capturar,
+    // sincronizar...) siguen en la app Atajos, sin frase propia.
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: NuevaTarea(),
                     phrases: ["Nueva tarea en \(.applicationName)", "Apuntar una tarea en \(.applicationName)",
@@ -79,24 +80,32 @@ struct AtajosDeLaApp: AppShortcutsProvider {
                               "Nueva tarea en \(\.$proyecto) de \(.applicationName)",
                               "Añade una tarea a \(\.$proyecto) en \(.applicationName)"],
                     shortTitle: "Nueva tarea", systemImageName: "checklist")
-        AppShortcut(intent: MisTareas(),
-                    phrases: ["Mis tareas de \(.applicationName)", "Qué tareas tengo en \(.applicationName)",
-                              "Léeme las tareas de \(.applicationName)"],
-                    shortTitle: "Mis tareas", systemImageName: "list.bullet.clipboard")
-        AppShortcut(intent: CompletarTarea(),
-                    phrases: ["Completar una tarea de \(.applicationName)", "Ya hice una tarea de \(.applicationName)"],
-                    shortTitle: "Completar tarea", systemImageName: "checkmark.circle")
+        AppShortcut(intent: Recordarme(),
+                    phrases: ["Nuevo recordatorio en \(.applicationName)", "Recuérdame algo con \(.applicationName)",
+                              "Recordatorio con \(\.$forma) en \(.applicationName)",
+                              "Avísame con una \(\.$forma) de \(.applicationName)"],
+                    shortTitle: "Recordarme", systemImageName: "bell")
+        AppShortcut(intent: QueTengo(),
+                    phrases: ["Qué tengo \(\.$dia) en \(.applicationName)", "Mis tareas de \(.applicationName)",
+                              "Qué tareas tengo en \(.applicationName)", "Mi agenda de \(.applicationName)"],
+                    shortTitle: "Qué tengo", systemImageName: "calendar")
+        AppShortcut(intent: ApuntarEnElTimeline(),
+                    phrases: ["Apunta en el timeline de \(.applicationName)", "Anota lo que hago en \(.applicationName)",
+                              "Nuevo momento en \(.applicationName)"],
+                    shortTitle: "Apuntar momento", systemImageName: "clock.arrow.circlepath")
+        AppShortcut(intent: QueHice(),
+                    phrases: ["Qué hice \(\.$dia) en \(.applicationName)", "Qué hice \(\.$dia) según \(.applicationName)",
+                              "Pregunta a \(.applicationName) qué hice \(\.$dia)"],
+                    shortTitle: "Qué hice", systemImageName: "book.pages")
+        AppShortcut(intent: AbrirArchivo(),
+                    phrases: ["Abrir un archivo de \(.applicationName)", "Busca un archivo en \(.applicationName)",
+                              "Abre \(\.$archivo) en \(.applicationName)"],
+                    shortTitle: "Abrir archivo", systemImageName: "doc.text.magnifyingglass")
         AppShortcut(intent: NuevaNotaEnProyecto(),
                     phrases: ["Nueva nota en \(.applicationName)", "Apuntar una nota en \(.applicationName)",
                               "Nueva nota en \(\.$proyecto) de \(.applicationName)",
                               "Escribe una nota en \(\.$proyecto) de \(.applicationName)"],
                     shortTitle: "Nueva nota", systemImageName: "square.and.pencil")
-        AppShortcut(intent: NuevoProyecto(),
-                    phrases: ["Nuevo proyecto en \(.applicationName)", "Crea un proyecto en \(.applicationName)"],
-                    shortTitle: "Nuevo proyecto", systemImageName: "folder.badge.plus")
-        AppShortcut(intent: AbrirProyecto(),
-                    phrases: ["Abrir un proyecto de \(.applicationName)", "Abre \(\.$proyecto) en \(.applicationName)"],
-                    shortTitle: "Abrir proyecto", systemImageName: "folder")
         AppShortcut(intent: BuscarEnPixPin(), phrases: ["Buscar en \(.applicationName)", "Busca algo en \(.applicationName)"],
                     shortTitle: "Buscar", systemImageName: "magnifyingglass")
         AppShortcut(intent: PreguntarAlAsistente(),
@@ -105,9 +114,5 @@ struct AtajosDeLaApp: AppShortcutsProvider {
         AppShortcut(intent: GrabarNotaDeVoz(),
                     phrases: ["Grabar una nota de voz en \(.applicationName)", "Graba con \(.applicationName)"],
                     shortTitle: "Nota de voz", systemImageName: "mic")
-        AppShortcut(intent: CapturarConPixPin(),
-                    phrases: ["Capturar con \(.applicationName)", "Hacer una captura con \(.applicationName)",
-                              "Escanear con \(.applicationName)"],
-                    shortTitle: "Capturar", systemImageName: "camera.viewfinder")
     }
 }

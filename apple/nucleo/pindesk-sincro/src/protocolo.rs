@@ -120,6 +120,7 @@ pub fn ocupar<D: Disco + ?Sized>(d: &D) -> bool {
 pub fn soltar<D: Disco + ?Sized>(d: &D) {
     // Los objetos que la vuelta dejo sin base, una vez y no en cada chat.
     d.recoger_objetos_sueltos(ahora_de_verdad());
+    d.resumenes().olvidar_lo_pequeno();
     if let Ok(mut s) = OCUPADOS.lock() {
         s.remove(&d.raiz());
     }
@@ -1999,6 +2000,8 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             "base" => {
                 let c = chat()?;
                 let base = p.base.clone().unwrap_or_default();
+                // Antes que la base que los nombra.
+                d.guardar_objetos_de_base(&c, &base);
                 // **Lo mismo acordado, en otro orden**: se queda el de aqui
                 // hasta que el otro diga algo mas (entonces ya guardo el
                 // suyo); si se corta aqui, valen los dos.
@@ -2008,7 +2011,6 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
                 } else {
                     d.guardar_base(&otro.id, &c, &base)?;
                 }
-                d.guardar_objetos_de_base(&c, &base);
                 d.apuntar_vez(&otro.id, ahora)?;
                 // **Hasta donde quedo igual** (diario): solo si quien dirige
                 // vio los dos lados identicos y lo dice; si no, lo de antes
@@ -2486,6 +2488,7 @@ pub fn antes_de_la_vuelta<D: Disco + ?Sized>(d: &D) {
     let ahora = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |x| x.as_millis() as i64);
+    d.resumenes().olvidar_lo_pequeno();
     d.limpiar_restos(ahora);
     // Las lapidas de lo que volvio a existir y lo que caduco de la papelera
     // (Android 0.245).
@@ -2573,6 +2576,27 @@ pub struct Hecho {
     pub quietos: usize,
     /// Algo no se pudo recibir aqui por falta de espacio.
     pub sin_espacio: bool,
+}
+
+impl Hecho {
+    /// Si esta vuelta dejo aqui algo que antes no estaba (o quito algo): lo
+    /// que habria que repartir a los demas aparatos. Los archivos, las
+    /// capturas y las figuras se cuentan juntos en los dos sentidos: ante la
+    /// duda, si.
+    pub fn trajo_algo(&self) -> bool {
+        self.traidos
+            + self.fusionados
+            + self.borrados
+            + self.rescatados
+            + self.chats_borrados
+            + self.avisados
+            + self.archivos
+            + self.capturas
+            + self.capturas_tiradas
+            + self.figuras
+            + self.figuras_quitadas
+            > 0
+    }
 }
 
 /// El paso 1 preparado: que pasa con los mensajes de un chat.
@@ -3523,7 +3547,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     }
 
     /// Si esta vuelta usa el diario (lo de aqui), mirando una vez los
-    /// cursores con el otro: cada tantas vueltas o cada dia se mira todo.
+    /// cursores con el otro: cada dia se mira todo.
     fn usar_diario(&mut self) -> bool {
         if let Some(c) = self.diario.completa {
             return !c;
@@ -5103,8 +5127,8 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 ..Peticion::sobre("base", chat)
             })?
             .cursor;
-        d.guardar_base(&otro, chat, &base)?;
         d.guardar_objetos_de_base(chat, &base);
+        d.guardar_base(&otro, chat, &base)?;
         d.apuntar_vez(&otro, ahora)?;
         if let Some(n) = n_antes {
             let cursor = entero.then(|| diario::Cursor {

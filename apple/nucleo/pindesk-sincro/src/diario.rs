@@ -26,8 +26,8 @@
 //!   (los «racily clean» de git).
 //! - **Lo que no se entiende es «todo»** ([TODO]): una linea rota, el indice
 //!   perdido, un indice de muchos chats cambiado sin apunte.
-//! - **La verificacion entera** cada [VUELTAS_POR_VERIFICACION] vueltas o
-//!   cada dia con cada aparato ([Cursores::toca_verificar]).
+//! - **La verificacion entera** cada dia con cada aparato
+//!   ([Cursores::toca_verificar]).
 //!
 //! En el PC las rutas del diario son las de este equipo relativas a su
 //! carpeta de datos (`proyectos/<ficha>/lienzos/d1.excalidraw`), igual que en
@@ -77,9 +77,8 @@ pub const TOPE_DE_CRC: u64 = 8 << 20;
 pub const COMPACTAR_DESDE: usize = 4_000;
 /// Si aun compactado quedan mas cosas, se olvida la mitad mas vieja.
 pub const TOPE_DE_COSAS: usize = 200_000;
-/// Cada tantas vueltas con un aparato se mira todo.
-pub const VUELTAS_POR_VERIFICACION: u32 = 25;
-/// Y cada dia.
+/// Cada cuanto se mira todo con un aparato. Hasta el 23-dic-2026, ademas
+/// cada 25 vueltas: con la automatica eran varias al dia.
 pub const VERIFICAR_CADA_MS: i64 = 24 * 3_600_000;
 
 /// Las marcas de borrado: un indice de muchos chats.
@@ -244,13 +243,12 @@ pub struct Cursores {
 }
 
 impl Cursores {
-    /// **Toca mirarlo todo**: cada [VUELTAS_POR_VERIFICACION] vueltas o cada
-    /// [VERIFICAR_CADA_MS], o si el reloj fue hacia atras. Sin fecha aun (los
-    /// cursores los puso el otro al dirigir el), cuenta desde la primera.
+    /// **Toca mirarlo todo**: cada [VERIFICAR_CADA_MS], o si el reloj fue
+    /// hacia atras. Sin fecha aun (los cursores los puso el otro al dirigir
+    /// el), cuenta desde la primera (`Sesion::contar_vuelta` la pone).
     pub fn toca_verificar(&self, ahora: i64) -> bool {
-        self.vueltas >= VUELTAS_POR_VERIFICACION
-            || (self.verificado > 0
-                && (ahora - self.verificado >= VERIFICAR_CADA_MS || ahora < self.verificado))
+        self.verificado > 0
+            && (ahora - self.verificado >= VERIFICAR_CADA_MS || ahora < self.verificado)
     }
 }
 
@@ -1694,7 +1692,7 @@ mod pruebas {
     }
 
     #[test]
-    fn la_verificacion_toca_cada_tantas_vueltas_o_cada_dia_o_si_el_reloj_va_atras() {
+    fn la_verificacion_toca_cada_dia_o_si_el_reloj_va_atras() {
         let mut c = Cursores {
             verificado: 1_000,
             ..Default::default()
@@ -1702,8 +1700,8 @@ mod pruebas {
         assert!(!c.toca_verificar(2_000));
         assert!(c.toca_verificar(1_000 + VERIFICAR_CADA_MS));
         assert!(c.toca_verificar(500), "el reloj fue hacia atras");
-        c.vueltas = VUELTAS_POR_VERIFICACION;
-        assert!(c.toca_verificar(2_000));
+        c.vueltas = 10_000;
+        assert!(!c.toca_verificar(2_000), "las vueltas no cuentan");
         assert!(!Cursores::default().toca_verificar(5));
     }
 }

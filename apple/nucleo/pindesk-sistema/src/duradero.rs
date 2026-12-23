@@ -83,6 +83,68 @@ pub fn escribir_con(
     hecho
 }
 
+/// Los hilos de [`escribir_varios`]: casi todo el rato es esperar al disco.
+const HILOS: usize = 8;
+
+/// **Muchos ficheros pequenos de una vez** (los objetos de lo acordado al
+/// sincronizar, 23-dic-2026), cada uno con lo mismo que [`escribir`]: entero
+/// o nada, bajado al disco y con su nombre escrito de verdad (en Windows
+/// `FlushFileBuffers` y `MOVEFILE_WRITE_THROUGH`, uno por uno). **Al volver
+/// estan todos en el disco**: lo que se escriba despues no puede quedar sin
+/// ellos en un apagon.
+///
+/// Lo que se gana es no esperarlos en fila: van en varios hilos a la vez, y
+/// en Unix la carpeta se baja una vez y no por fichero. Las rutas tienen que
+/// ser distintas. Devuelve, en su orden, cuales quedaron.
+pub fn escribir_varios(ficheros: &[(PathBuf, Vec<u8>)]) -> Vec<bool> {
+    let carpetas: BTreeSet<&Path> = ficheros
+        .iter()
+        .filter_map(|(f, _)| f.parent())
+        .filter(|p| !p.as_os_str().is_empty())
+        .collect();
+    for c in &carpetas {
+        let _ = std::fs::create_dir_all(c);
+    }
+    let uno = |(destino, bytes): &(PathBuf, Vec<u8>)| -> bool {
+        let tmp = temporal_de(destino);
+        let hecho = (|| {
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(bytes)?;
+            f.sync_all()?;
+            drop(f);
+            renombrar_del_sistema(&tmp, destino)
+        })();
+        if hecho.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        hecho.is_ok()
+    };
+    let hechos: Vec<AtomicBool> = ficheros.iter().map(|_| AtomicBool::new(false)).collect();
+    let siguiente = std::sync::atomic::AtomicUsize::new(0);
+    let trabajar = || {
+        loop {
+            let i = siguiente.fetch_add(1, Ordering::Relaxed);
+            let Some(f) = ficheros.get(i) else { return };
+            hechos[i].store(uno(f), Ordering::Relaxed);
+        }
+    };
+    std::thread::scope(|s| {
+        for _ in 1..HILOS.min(ficheros.len()) {
+            // Sin hilo, los demas (o este) hacen lo suyo.
+            let _ = std::thread::Builder::new().spawn_scoped(s, trabajar);
+        }
+        trabajar();
+    });
+    // El nombre nuevo vive en la carpeta (en Windows ya esta escrito).
+    for f in carpetas
+        .iter()
+        .filter_map(|c| ficheros.iter().find(|(f, _)| f.parent() == Some(c)))
+    {
+        bajar_carpeta_de(&f.0);
+    }
+    hechos.into_iter().map(AtomicBool::into_inner).collect()
+}
+
 /// **Baja al disco un fichero ya escrito** (el temporal que alguien escribio
 /// con `std::fs::write`, antes de renombrarlo con [`renombrar`]).
 pub fn bajar(ruta: &Path) -> io::Result<()> {
@@ -337,6 +399,27 @@ mod pruebas {
         escribir(&f, b"{}").unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"{}");
         assert!(!temporal_de(&f).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn escribir_varios_deja_todos_enteros_y_dice_cual_no() {
+        let d = carpeta("varios");
+        let mut l: Vec<(PathBuf, Vec<u8>)> = (0..100usize)
+            .map(|i| (d.join(format!("{i}.gz")), vec![i as u8; i * 50]))
+            .collect();
+        // Uno que no se puede escribir: su sitio es una carpeta con algo.
+        std::fs::create_dir_all(d.join("mala/algo")).unwrap();
+        l.push((d.join("mala"), b"x".to_vec()));
+        let r = escribir_varios(&l);
+        assert_eq!(r.len(), 101);
+        assert!(r[..100].iter().all(|x| *x) && !r[100]);
+        for (f, b) in &l[..100] {
+            assert_eq!(&std::fs::read(f).unwrap(), b);
+        }
+        let sobran = std::fs::read_dir(&d).unwrap().count();
+        assert_eq!(sobran, 101, "ni un temporal");
+        assert!(escribir_varios(&[]).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

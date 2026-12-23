@@ -261,6 +261,7 @@ impl Indicaciones {
             TipoProp::Url => "dirección web".into(),
             TipoProp::Correo => "correo electrónico".into(),
             TipoProp::Telefono => "teléfono".into(),
+            TipoProp::Lugar => "lugar (nombre o dirección; si se conocen las coordenadas, detrás y entre paréntesis: «Nombre (40.416800, -3.703800)»)".into(),
             TipoProp::Relacion => {
                 let (varias, titulos) = match &p.config {
                     ConfigProp::Relacion {

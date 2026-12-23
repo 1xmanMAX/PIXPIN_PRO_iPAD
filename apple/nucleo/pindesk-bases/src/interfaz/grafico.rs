@@ -94,7 +94,9 @@ pub fn es_agrupable(p: &Propiedad) -> bool {
 
 /// Lo que puede dar el valor (suma, media…): numeros y calculadas.
 pub fn es_numerica(p: &Propiedad) -> bool {
-    p.borrada.is_none() && (p.tipo == TipoProp::Numero || p.tipo.es_calculado())
+    p.borrada.is_none()
+        && p.tipo != TipoProp::Boton
+        && (p.tipo == TipoProp::Numero || p.tipo.es_calculado())
 }
 
 /// Una barra o un sector. `valor` nada = sin dato (la media de nada).

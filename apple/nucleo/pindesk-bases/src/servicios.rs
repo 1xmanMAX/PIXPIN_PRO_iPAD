@@ -151,6 +151,43 @@ pub enum Operacion {
         ops: Vec<Operacion>,
         etiqueta: String,
     },
+    /// **Un paso que escribe en mas de una base** (un boton que pone un
+    /// valor aqui y crea una fila alli): cada parte es de una sola base y
+    /// `base` es la de la pantalla que lo hace. Ver [`aplicar_por_partes`].
+    EnVariasBases {
+        base: IdBase,
+        partes: Vec<Operacion>,
+    },
+}
+
+/// Aplica cada parte con `aplicar`; si una falla, deshace las anteriores: o
+/// todas o ninguna. La inversa es otra [`Operacion::EnVariasBases`] con la
+/// de cada parte, en orden contrario.
+pub fn aplicar_por_partes(
+    base: &IdBase,
+    partes: &[Operacion],
+    aplicar: &mut dyn FnMut(&Operacion) -> Result<Aplicado, ErrorDeBase>,
+) -> Result<Aplicado, ErrorDeBase> {
+    let mut hechas: Vec<Aplicado> = Vec::new();
+    for p in partes {
+        match aplicar(p) {
+            Ok(a) => hechas.push(a),
+            Err(e) => {
+                for h in hechas.iter().rev() {
+                    let _ = aplicar(&h.inversa);
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(Aplicado {
+        inversa: Operacion::EnVariasBases {
+            base: base.clone(),
+            partes: hechas.iter().rev().map(|h| h.inversa.clone()).collect(),
+        },
+        creadas: hechas.iter().flat_map(|h| h.creadas.clone()).collect(),
+        avisos: hechas.into_iter().flat_map(|h| h.avisos).collect(),
+    })
 }
 
 impl Operacion {
@@ -163,7 +200,8 @@ impl Operacion {
             | Operacion::EditarBloques { base, .. }
             | Operacion::EditarEsquema { base, .. }
             | Operacion::EditarVista { base, .. }
-            | Operacion::Lote { base, .. } => base,
+            | Operacion::Lote { base, .. }
+            | Operacion::EnVariasBases { base, .. } => base,
         }
     }
 

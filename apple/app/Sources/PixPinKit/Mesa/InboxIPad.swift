@@ -11,6 +11,7 @@ import PixPinCore
 import QuickLookThumbnailing
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// La primera fila de la Mesa: cuanto hay en los chats y lo ultimo.
 struct TarjetaDelInbox: View {
@@ -442,6 +443,186 @@ private struct HojaAUnaBase: View {
         cerrar()
         m.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
         if aviso != nil { hecho() }
+    }
+}
+
+// MARK: - Del Inbox a una celda
+
+/// La celda de archivos a la que se adjunta.
+struct CeldaDeArchivos: Identifiable {
+    let base: String
+    let fila: String
+    let prop: String
+    var id: String { fila + "#" + prop }
+}
+
+/// Lo que se puede poner en una celda de archivos.
+struct AdjuntarEnLaCelda: View {
+    let elegir: () -> Void
+    /// De la app Archivos (Mac d5ca7698, «Desde el equipo»).
+    let deArchivos: () -> Void
+    let pegar: () -> Void
+
+    var body: some View {
+        Button(action: elegir) { Label(Lengua.t("mesa-b-elegir-inbox") + "…", systemImage: "tray.full") }
+        Button(action: deArchivos) { Label(Lengua.t("mesa-b-prop-archivos") + "…", systemImage: "folder") }
+        // Una foto o unos archivos copiados tambien se pegan (Mac 878ddef9).
+        if ArchivosCopiados.hay {
+            Button(action: pegar) { Label(Lengua.t("tabla-pegar"), systemImage: "doc.on.clipboard") }
+        } else {
+            Button(action: pegar) { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+        }
+    }
+}
+
+/// **De Archivos a una celda**: se copian al chat de la base y se enlazan.
+struct AdjuntarDeArchivos: ViewModifier {
+    @Binding var celda: CeldaDeArchivos?
+    let m: ModeloMesa
+    let hecho: () -> Void
+    /// La de antes de que el selector se cierre (que vacia `celda`).
+    @State private var pedida: CeldaDeArchivos?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: celda?.id) { _, id in if id != nil { pedida = celda } }
+            .fileImporter(isPresented: Binding(get: { celda != nil }, set: { if !$0 { celda = nil } }),
+                          allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+                if case let .success(urls) = r, !urls.isEmpty, let c = celda ?? pedida { adjuntar(urls, c) }
+                celda = nil
+            }
+    }
+
+    private func adjuntar(_ urls: [URL], _ c: CeldaDeArchivos) { m.adjuntar(urls, a: c, hecho: hecho) }
+}
+
+/// Lo copiado que se puede adjuntar: archivos o una imagen.
+@MainActor
+enum ArchivosCopiados {
+    private static var hayFicheros: Bool {
+        let pb = UIPasteboard.general
+        return pb.hasURLs && (pb.urls ?? []).contains(where: \.isFileURL)
+    }
+
+    static var hay: Bool { UIPasteboard.general.hasImages || hayFicheros }
+
+    /// Los ficheros; una imagen, a un PNG en su carpeta temporal (que se
+    /// tira al acabar).
+    static func ficheros() -> (urls: [URL], tirar: URL?) {
+        let pb = UIPasteboard.general
+        if hayFicheros { return ((pb.urls ?? []).filter(\.isFileURL), nil) }
+        guard let png = pb.data(forPasteboardType: UTType.png.identifier) ?? pb.image?.pngData() else { return ([], nil) }
+        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let f = carpeta.appendingPathComponent(Lengua.t("foto-chat-pegar") + ".png")
+        do {
+            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            try png.write(to: f)
+        } catch { return ([], nil) }
+        return ([f], carpeta)
+    }
+}
+
+extension ModeloMesa {
+    /// Copia unos ficheros al chat de la base y los enlaza en la celda.
+    func adjuntar(_ urls: [URL], a c: CeldaDeArchivos, tirar: URL? = nil, hecho: @escaping () -> Void) {
+        let mesa = self.mesa, locale = Lengua.catalogo.etiqueta()
+        let abiertas = urls.filter { $0.startAccessingSecurityScopedResource() }
+        Task {
+            // Copiar tarda: fuera del hilo principal.
+            let aviso = await Task.detached(priority: .userInitiated) {
+                mesa.adjuntarDelEquipo(base: c.base, fila: c.fila, prop: c.prop, rutas: urls.map(\.path), locale: locale)
+            }.value
+            for u in abiertas { u.stopAccessingSecurityScopedResource() }
+            if let tirar { try? FileManager.default.removeItem(at: tirar) }
+            CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
+            if aviso != nil { NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil) }
+            hecho()
+        }
+    }
+}
+
+/// **«Elegir del Inbox»** desde una celda de archivos (Windows eb5e36ec, Mac
+/// c578d9cb): el Inbox con su buscador, y lo marcado entra en esa celda.
+struct HojaElegirDelInbox: View {
+    @ObservedObject var m: ModeloMesa
+    let celda: CeldaDeArchivos
+    let hecho: () -> Void
+    @State private var busqueda = ""
+    @State private var elementos: [ElementoInboxMac]?
+    /// En el orden en que se marcaron.
+    @State private var elegidos: [String] = []
+    @Environment(\.dismiss) private var cerrar
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let elementos {
+                    if elementos.isEmpty {
+                        Text(Lengua.t(busqueda.isEmpty ? "mesa-inbox-vacio" : "mesa-inbox-nada"))
+                            .foregroundStyle(Paleta.v2.gris).multilineTextAlignment(.center).padding(32)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        List(elementos, id: \.uid) { e in fila(e) }.listStyle(.plain)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle(Lengua.t("mesa-b-elegir-inbox"))
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $busqueda, placement: .navigationBarDrawer(displayMode: .always), prompt: Lengua.t("mesa-inbox-buscar"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("col-win-cancelar")) { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Lengua.t("mesa-anadir-n", ["d1": elegidos.count]), action: anadir).disabled(elegidos.isEmpty)
+                }
+            }
+        }
+        .task(id: busqueda) { await consultar() }
+    }
+
+    private func fila(_ e: ElementoInboxMac) -> some View {
+        let puesta = elegidos.contains(e.uid)
+        return Button {
+            if let i = elegidos.firstIndex(of: e.uid) { elegidos.remove(at: i) } else { elegidos.append(e.uid) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: puesta ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20)).foregroundStyle(puesta ? Paleta.v2.acento : Paleta.v2.gris)
+                MiniaturaDelInbox(e: e, mesa: m.mesa, lado: 40)
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: e.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: e.origen).font(.footnote).foregroundStyle(Paleta.v2.gris).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(puesta ? .isSelected : [])
+    }
+
+    private func consultar() async {
+        let mesa = m.mesa, b = busqueda
+        let desfase = Int32(TimeZone.current.secondsFromGMT() / 60)
+        let locale = Lengua.catalogo.etiqueta()
+        let leido = await Task.detached(priority: .userInitiated) {
+            mesa.inbox(vista: "todo", chat: nil, busqueda: b, recientesPrimero: true, desfaseMin: desfase, locale: locale)
+        }.value
+        guard !Task.isCancelled else { return }
+        // Lo marcado se queda aunque se busque otra cosa.
+        elementos = leido.dias.flatMap(\.elementos)
+    }
+
+    private func anadir() {
+        let aviso = m.mesa.anadirACelda(base: celda.base, fila: celda.fila, prop: celda.prop, uids: elegidos,
+                                        locale: Lengua.catalogo.etiqueta())
+        UINotificationFeedbackGenerator().notificationOccurred(aviso == nil ? .error : .success)
+        hecho()
+        cerrar()
+        CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
     }
 }
 

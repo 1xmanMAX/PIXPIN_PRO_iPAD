@@ -108,9 +108,22 @@ final class ModeloClase: ObservableObject {
         var ext: String
     }
 
-    @Published private(set) var fase = Fase.preparar
+    @Published private(set) var fase = Fase.preparar {
+        didSet { if fase != oldValue { alaIsla() } }
+    }
     @Published var destino: String
-    @Published private(set) var pausado = false
+    @Published private(set) var pausado = false {
+        didSet { if pausado != oldValue { alaIsla() } }
+    }
+
+    /// Lo que se graba, en la isla y en la pantalla de bloqueo.
+    private func alaIsla() {
+        guard fase == .grabando else { return ActividadesEnVivo.quitar(ActividadesEnVivo.idDeGrabar) }
+        let llevado = Double(mic.llevadoMs) / 1000
+        ActividadesEnVivo.poner(
+            ActividadDePinDesk(id: ActividadesEnVivo.idDeGrabar, clase: .clase, titulo: nombreDestino),
+            .init(cuando: Date().addingTimeInterval(-llevado), pausa: pausado ? llevado : nil))
+    }
     @Published private(set) var fotos: [Foto] = []
     @Published private(set) var abriendo = false
     @Published var camara = false
@@ -272,8 +285,7 @@ final class ModeloClase: ObservableObject {
     /// ✕: el primer toque avisa, el segundo tira (`clase-tirar`).
     func tirar() {
         if let hasta = tirarHasta, hasta > Date() {
-            pararJev()
-            mic.cancelar()
+            soltar()
             cerrar?()
             return
         }
@@ -398,6 +410,10 @@ final class ModeloClase: ObservableObject {
     func soltar() {
         pararJev()
         mic.cancelar()
+        if ModeloClase.enMarcha === self {
+            ModeloClase.enMarcha = nil
+            ActividadesEnVivo.quitar(ActividadesEnVivo.idDeGrabar)
+        }
     }
 
     func tecla(_ k: KeyPress) -> Bool {

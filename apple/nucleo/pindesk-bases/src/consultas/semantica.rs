@@ -36,7 +36,7 @@ impl Fam {
     pub fn de(t: TipoProp) -> Fam {
         use TipoProp as T;
         match t {
-            T::Titulo | T::Texto | T::Url | T::Correo => Fam::Texto,
+            T::Titulo | T::Texto | T::Url | T::Correo | T::Lugar => Fam::Texto,
             T::Telefono => Fam::Telefono,
             T::Numero | T::Id => Fam::Numero,
             T::Seleccion => Fam::Seleccion,
@@ -47,7 +47,8 @@ impl Fam {
             T::Casilla => Fam::Casilla,
             T::Archivos => Fam::Archivos,
             T::Relacion => Fam::Relacion,
-            T::Formula | T::Resumen => Fam::Calculado,
+            // Un boton no tiene valor: siempre vacio.
+            T::Formula | T::Resumen | T::Boton => Fam::Calculado,
         }
     }
 

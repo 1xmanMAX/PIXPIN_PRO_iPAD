@@ -3,6 +3,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use super::Miradas;
+use super::hondura;
 use super::lexico::normalizar;
 use super::numeros::{self, Big, Modo};
 use super::textos::{Arg, TextosDeFormulas, claves};
@@ -131,6 +133,8 @@ pub(crate) struct Comun<'c> {
     pub zona: Zona,
     pub hoy: Dia,
     pub pasos: u32,
+    /// Nodos en los que se esta dentro ([`super::hondura`]).
+    pub nodos: u32,
     /// Instantaneas de otras bases leidas (para validar la cache).
     pub usadas: Vec<(IdBase, Option<Arc<InstantaneaFilas>>)>,
     /// Formulas ya calculadas en esta llamada: (propiedad, fila, base) → dato.
@@ -146,6 +150,7 @@ impl<'c> Comun<'c> {
             zona: ctx.ahora.zona(),
             hoy: ctx.ahora.fecha,
             pasos: 0,
+            nodos: hondura::nodos(),
             usadas: Vec::new(),
             memo: HashMap::new(),
         }
@@ -155,12 +160,35 @@ impl<'c> Comun<'c> {
         self.motor.textos.as_ref()
     }
 
+    /// Suma las bases que miro un filtro ([`Contexto::apuntando`]).
+    pub fn apuntar(&mut self, miradas: &Miradas) {
+        for (b, i) in miradas.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            if !self.usadas.iter().any(|(x, _)| *x == b) {
+                self.usadas.push((b, i));
+            }
+        }
+    }
+
     pub fn instantanea(&mut self, b: &IdBase) -> Option<Arc<InstantaneaFilas>> {
         let i = (self.ctx.otras)(b);
         if !self.usadas.iter().any(|(x, _)| x == b) {
             self.usadas.push((b.clone(), i.clone()));
         }
         i
+    }
+
+    /// Entra en un nodo del arbol; el que entra, sale ([`Self::nodos`]).
+    pub fn bajar(&mut self, desde: i32, hasta: i32) -> R<()> {
+        if self.nodos >= hondura::MAX {
+            return Err(hondura::romper(ErrorDeFormula {
+                codigo: "E-PROFUNDA".into(),
+                mensaje: self.textos().texto(claves::PROFUNDA, &[]),
+                desde,
+                hasta,
+            }));
+        }
+        self.nodos += 1;
+        Ok(())
     }
 
     /// Cada 512 pasos se mira el reloj (2 ms por fila, §7.5).

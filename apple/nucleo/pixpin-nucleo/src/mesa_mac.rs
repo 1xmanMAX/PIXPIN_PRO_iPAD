@@ -61,6 +61,93 @@ fn coleccion_mac(b: pindesk_bases::servicios::ResumenBase) -> ColeccionMac {
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
 /// columnas ([`TablaMac::columnas`]).
+/// **Una celda de relacion** (Windows 5f723fa8): con que base, si admite
+/// varias y las filas de esa base que tiene puestas.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RelacionDeCeldaMac {
+    pub destino: String,
+    pub varias: bool,
+    pub puestas: Vec<String>,
+}
+
+/// La base de una RELACION nueva o el rollup que se guarda con la propiedad
+/// (Windows 5f723fa8): `destino` para una relacion; `relacion`, `propiedad`
+/// (nada: las filas) y `funcion` (`contar`, `suma`...) para un rollup.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EnlaceDePropiedadMac {
+    pub destino: Option<String>,
+    pub relacion: Option<String>,
+    pub propiedad: Option<String>,
+    pub funcion: Option<String>,
+    /// La fuente de una FORMULA.
+    pub formula: Option<String>,
+}
+
+/// Lo que ofrece el editor para una relacion o un rollup de `prop` (nada:
+/// una nueva): las bases con que relacionar, si aun se puede elegir, las
+/// relaciones de esta base, las propiedades resumibles de la otra y los
+/// calculos que les valen; y lo puesto.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct OpcionesDeRelacionMac {
+    pub bases: Vec<OpcionMac>,
+    pub se_elige_la_base: bool,
+    pub destino: Option<String>,
+    pub relaciones: Vec<OpcionMac>,
+    pub relacion: Option<String>,
+    pub propiedades: Vec<OpcionMac>,
+    pub propiedad: Option<String>,
+    pub funciones: Vec<OpcionMac>,
+    pub funcion: Option<String>,
+}
+
+fn clave_de_funcion(f: pindesk_bases::modelo::FuncionResumen) -> &'static str {
+    use pindesk_bases::modelo::FuncionResumen as F;
+    match f {
+        F::Contar => "col-calc-contar",
+        F::ContarValores => "col-calc-contar-valores",
+        F::ContarVacias => "col-calc-contar-vacias",
+        F::Distintos => "col-calc-distintos",
+        F::Suma => "col-calc-suma",
+        F::Media => "col-calc-media",
+        F::Mediana => "col-calc-mediana",
+        F::Min => "col-calc-min",
+        F::Max => "col-calc-max",
+        F::RangoFechas => "col-calc-rango",
+        F::Marcadas => "col-calc-marcadas",
+        F::PctMarcadas => "col-calc-pct-marcadas",
+        F::PctGrupoHecho => "col-calc-pct-hecho",
+        F::Mostrar => "col-rollup-mostrar",
+        F::MasReciente => "col-calc-mas-tardia",
+    }
+}
+
+/// Lo que paso al pulsar un boton: `que` es «nada», «no» (con `texto`, por
+/// que), «preguntar» (`boton` es el titulo y `texto` la pregunta), «fallo» o
+/// «hecho» (con los `enlaces` que abrir).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PulsadoMac {
+    pub que: String,
+    pub texto: Option<String>,
+    pub boton: Option<String>,
+    pub enlaces: Vec<String>,
+}
+
+fn clave_de_motivo(m: pindesk_bases::botones::Motivo) -> &'static str {
+    use pindesk_bases::botones::Motivo;
+    match m {
+        Motivo::SinAcciones => "col-boton-m-sin-acciones",
+        Motivo::PropiedadBorrada => "col-boton-m-borrada",
+        Motivo::PropiedadDeOtroTipo => "col-boton-m-tipo",
+        Motivo::OpcionBorrada => "col-boton-m-opcion",
+        Motivo::ValorNoValido => "col-boton-m-valor",
+        Motivo::BaseNoDisponible => "col-boton-m-base",
+        Motivo::SinPermiso => "col-boton-m-permiso",
+        Motivo::SinEnlace => "col-boton-m-enlace",
+        Motivo::AccionDesconocida => "col-boton-m-desconocida",
+        Motivo::EnPlantilla => "col-boton-m-plantilla",
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FilaMac {
     pub id: String,
@@ -70,6 +157,8 @@ pub struct FilaMac {
     pub grupo: String,
     /// Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
     pub marcadas: Vec<bool>,
+    /// Por columna, los nombres de sus archivos (las fichas, Windows eb5e36ec).
+    pub archivos: Vec<Vec<String>>,
 }
 
 /// Una vista de la coleccion (sus pestanas).
@@ -102,6 +191,50 @@ pub struct PropiedadMac {
 }
 
 /// La clave del texto de un calculo (`col-calc-suma`).
+/// **Un lugar de una base** (Windows 045e1991, `mesa/lugar.rs`), leido de
+/// lo guardado en su celda: el nombre, el punto si lo lleva y que se abre
+/// en el mapa (el punto, el enlace que lleve el texto o buscar el nombre).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LugarMac {
+    pub nombre: String,
+    pub latitud: Option<f64>,
+    pub longitud: Option<f64>,
+    /// El enlace de mapa que lleva el texto, si no tiene punto.
+    pub enlace: Option<String>,
+    /// Lo que se busca en el mapa, si no hay punto ni enlace.
+    pub buscar: Option<String>,
+}
+
+/// Lee el lugar guardado en una celda; nada si esta vacio.
+#[uniffi::export]
+pub fn lugar_de_celda(guardado: String) -> Option<LugarMac> {
+    use pindesk_bases::lugar::{LugarDeMapa, QueAbrir};
+    let l = LugarDeMapa::de(&guardado);
+    let que = l.que_abrir()?;
+    Some(LugarMac {
+        nombre: l.nombre.clone(),
+        latitud: l.punto.map(|p| p.0),
+        longitud: l.punto.map(|p| p.1),
+        enlace: match &que {
+            QueAbrir::Enlace(u) => Some(pindesk_bases::validacion::url(u).unwrap_or_else(|| u.clone())),
+            _ => None,
+        },
+        buscar: match que {
+            QueAbrir::Buscar(t) => Some(t),
+            _ => None,
+        },
+    })
+}
+
+/// «Usar mi ubicacion» (Windows 045e1991): lo que se guarda con el punto
+/// hallado, conservando el nombre que ya tenia la celda.
+#[uniffi::export]
+pub fn lugar_con_punto(guardado: String, latitud: f64, longitud: f64) -> String {
+    use pindesk_bases::lugar::LugarDeMapa;
+    let nombre = LugarDeMapa::de(&guardado).nombre;
+    LugarDeMapa::nuevo(&nombre, Some((latitud, longitud))).texto()
+}
+
 #[uniffi::export]
 pub fn clave_de_calculo(funcion: String) -> String {
     match funcion.as_str() {
@@ -277,7 +410,13 @@ unsafe impl Send for Dentro {}
 #[derive(uniffi::Object)]
 pub struct MesaMac {
     dentro: Mutex<Dentro>,
+    /// La IA de las bases en curso (`mesa_ia.rs`).
+    ia: Mutex<Option<ia::EnCurso>>,
 }
+
+#[path = "mesa_ia.rs"]
+mod ia;
+pub use ia::{CampoIaMac, DisponibilidadIaMac, FilaIaMac, PropuestaIaMac, ResultadoIaMac, ValorIaMac};
 
 fn hoy() -> Dia {
     Dia::de_ordinal(crate::ahora_ms().div_euclid(86_400_000))
@@ -364,6 +503,7 @@ impl MesaMac {
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
             dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None, filtro_de: None }),
+            ia: Mutex::new(None),
         })
     }
 
@@ -547,6 +687,13 @@ impl MesaMac {
             .collect();
         let mut orden = Vec::new();
         en_orden(&e.resultado().grupos, &mut orden);
+        // Lo calculado (formulas, rollups, los titulos de una relacion),
+        // tambien con datos de otras bases (Windows 5f723fa8).
+        let motor = Arc::new(pindesk_bases::formulas::MotorDeFormulas::new(
+            pindesk_store::textos_formato::formateador_para(pindesk_store::Idioma::Espanol),
+            Arc::new(pindesk_store::textos_formulas::TextosDeFormulasFluent::nuevo(pindesk_store::Idioma::Espanol)),
+        ));
+        let calculados = e.valores(motor, 0);
         let filas = orden
             .iter()
             .filter_map(|(id, g)| Some((e.filas().fila(id)?, g)))
@@ -559,9 +706,27 @@ impl MesaMac {
                 },
                 valores: columnas
                     .iter()
-                    .map(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
+                    .map(|p| {
+                        // Un boton no tiene valor: su texto (Windows 045e1991).
+                        if p.tipo == TipoProp::Boton {
+                            return pindesk_bases::botones::texto_del_boton(p).to_string();
+                        }
+                        if matches!(p.tipo, TipoProp::Formula | TipoProp::Resumen | TipoProp::Relacion)
+                            && let Some(c) = calculados.as_ref()
+                        {
+                            return c.texto(f, p);
+                        }
+                        f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default()
+                    })
                     .collect(),
                 marcadas: columnas.iter().map(|p| matches!(f.valores.get(&p.id), Some(Valor::Casilla(true)))).collect(),
+                archivos: columnas
+                    .iter()
+                    .map(|p| match f.valores.get(&p.id) {
+                        Some(Valor::Archivos(l)) => l.iter().map(nombre_de_archivo).collect(),
+                        _ => Vec::new(),
+                    })
+                    .collect(),
             })
             .collect();
         Some(TablaMac {
@@ -739,9 +904,22 @@ impl MesaMac {
     }
 
     /// **El editor de propiedad** (Windows e2cdd250, `mesa/hojas.rs`): los
-    /// tipos de su rejilla, los doce principales y los demas.
+    /// tipos de su rejilla: los veintidos de «Selecciona el tipo» (Windows
+    /// 045e1991, `selector_de_tipo::GRUPOS`), en el orden en que se leen.
     pub fn tipos_de_propiedad(&self) -> Vec<String> {
-        vistas::TIPOS_PRINCIPALES.iter().chain(vistas::TIPOS_MAS.iter()).map(|t| t.nombre().to_string()).collect()
+        pindesk_bases::interfaz::selector_de_tipo::GRUPOS.iter().flat_map(|g| g.iter()).map(|t| t.nombre().to_string()).collect()
+    }
+
+    /// **«Selecciona el tipo» con su buscador** (Windows 045e1991,
+    /// `selector_de_tipo::visibles`): sin nada escrito, los tres grupos; si
+    /// no, los que lo llevan en su nombre (sin acentos), juntos.
+    pub fn tipos_visibles(&self, busca: String, locale: String) -> Vec<Vec<String>> {
+        let cat = catalogo(&locale);
+        let nombre = |t: TipoProp| cat.t(&format!("col-tipo-{}", t.nombre().replace('_', "-")));
+        pindesk_bases::interfaz::selector_de_tipo::visibles(&busca, &nombre)
+            .into_iter()
+            .map(|g| g.into_iter().map(|t| t.nombre().to_string()).collect())
+            .collect()
     }
 
     /// **Guarda el editor de propiedad**: `prop` nada crea una nueva
@@ -759,7 +937,26 @@ impl MesaMac {
         quitar_opciones: Vec<String>,
         locale: String,
     ) -> bool {
-        use pindesk_bases::modelo::{ConfigProp, GrupoEstado, Orden, Propiedad};
+        self.guardar_propiedad_con(id, prop, nombre, tipo, opciones_nuevas, quitar_opciones, None, locale)
+    }
+
+    /// Lo mismo, con la base de una RELACION nueva o el rollup (Windows
+    /// 5f723fa8, `mesa/relaciones.rs`). La base de una relacion guardada no
+    /// cambia: sus filas son de la de antes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn guardar_propiedad_con(
+        &self,
+        id: String,
+        prop: Option<String>,
+        nombre: String,
+        tipo: String,
+        opciones_nuevas: Vec<String>,
+        quitar_opciones: Vec<String>,
+        enlace: Option<EnlaceDePropiedadMac>,
+        locale: String,
+    ) -> bool {
+        use pindesk_bases::interfaz::editor_de_relaciones as rel;
+        use pindesk_bases::modelo::{ConfigProp, FuncionResumen, GrupoEstado, Orden, Propiedad};
         let cat = catalogo(&locale);
         let nombre = nombre.trim().to_string();
         let Some(tipo) = TipoProp::de_nombre(&tipo) else { return false };
@@ -780,18 +977,66 @@ impl MesaMac {
                     return false;
                 }
                 let mut ids = || e.nuevo_id();
-                let Some(config) = vistas::config_por_defecto(tipo, &base, false, &grupo, &mut ids) else { return false };
+                let config = match vistas::config_por_defecto(tipo, &base, false, &grupo, &mut ids) {
+                    Some(c) => c,
+                    None => match enlace.as_ref().and_then(|x| x.relacion.clone()) {
+                        Some(r) if tipo == TipoProp::Resumen => rel::rollup_de(&IdProp::new(r)),
+                        _ => return false,
+                    },
+                };
                 Propiedad::nueva(IdProp::new(e.nuevo_id()), &nombre, tipo, config, Orden::new("m"))
             }
         };
+        // Si aun se puede elegir la base de la relacion: nueva o no lo era.
+        let sin_guardar = prop.as_ref().and_then(|x| base.propiedad(&IdProp::new(x.clone()))).is_none_or(|x| x.tipo != TipoProp::Relacion);
         if p.tipo != tipo {
             if p.tipo == TipoProp::Titulo {
                 return false;
             }
             let mut ids = || e.nuevo_id();
-            let Some(config) = vistas::config_por_defecto(tipo, &base, true, &grupo, &mut ids) else { return false };
+            let config = match vistas::config_por_defecto(tipo, &base, true, &grupo, &mut ids) {
+                Some(c) => c,
+                None => match enlace.as_ref().and_then(|x| x.relacion.clone()) {
+                    Some(r) if tipo == TipoProp::Resumen => rel::rollup_de(&IdProp::new(r)),
+                    _ => return false,
+                },
+            };
             p.tipo = tipo;
             p.config = config;
+        }
+        if let Some(x) = &enlace {
+            if tipo == TipoProp::Formula
+                && let Some(f) = &x.formula
+            {
+                p.config = ConfigProp::Formula { fuente: f.clone() };
+            }
+            if tipo == TipoProp::Relacion
+                && sin_guardar
+                && let Some(d) = &x.destino
+            {
+                p.config = rel::con_destino(&p.config, &IdBase::new(d.clone()));
+            }
+            if tipo == TipoProp::Resumen {
+                if let Some(r) = &x.relacion
+                    && !matches!(&p.config, ConfigProp::Resumen { relacion, .. } if relacion.0 == *r)
+                {
+                    p.config = rel::rollup_de(&IdProp::new(r.clone()));
+                }
+                let destino = match &p.config {
+                    ConfigProp::Resumen { relacion, .. } => match base.propiedad(relacion).map(|r| &r.config) {
+                        Some(ConfigProp::Relacion { destino, .. }) => e.repo().borrow().base(destino),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let otra = x.propiedad.as_ref().and_then(|q| destino.as_ref()?.propiedad(&IdProp::new(q.clone())).cloned());
+                p.config = rel::con_propiedad(&p.config, otra.as_ref());
+                if let Some(f) = x.funcion.as_deref().and_then(FuncionResumen::de_nombre)
+                    && rel::funciones(otra.as_ref().map(|o| o.tipo)).contains(&f)
+                {
+                    p.config = rel::con_funcion(&p.config, f);
+                }
+            }
         }
         if !nombre.is_empty() {
             p.nombre = nombre;
@@ -999,6 +1244,31 @@ impl MesaMac {
         let Some(p) = planear(&m, &vista, &x, &de, &a, &mut azar) else { return false };
         let ordenes: Vec<_> = p.ordenes.into_iter().map(|(f, o)| (f, Some(o))).collect();
         e.mover_fila(&f, &p.valores, &ordenes)
+    }
+
+    /// **Arrastrar una fila** de la tabla sin agrupar al hueco `indice` (sin
+    /// contarla; Windows `tabla::mover_a`): solo en orden manual (ningún
+    /// orden por una propiedad) y un solo paso de deshacer.
+    pub fn mover_fila_a(&self, id: String, fila: String, indice: u32) -> bool {
+        use pindesk_bases::interfaz::{colocar::colocar, tabla::a_mano};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(vista)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        if e.solo_lectura() || base.id.es_del_sistema() || !a_mano(&base, &vista) || vista.agrupar.is_some() {
+            return false;
+        }
+        let mut orden = Vec::new();
+        en_orden(&e.resultado().grupos, &mut orden);
+        let tramo: Vec<IdFila> = orden.into_iter().map(|(f, _)| f).collect();
+        let f = IdFila::new(fila);
+        let Some(de) = tramo.iter().position(|x| *x == f) else { return false };
+        let a = (indice as usize).min(tramo.len() - 1);
+        if a == de {
+            return false;
+        }
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let ordenes: Vec<_> = colocar(&tramo, &vista.manual, &f, a, &mut azar).into_iter().map(|(f, o)| (f, Some(o))).collect();
+        e.mover_fila(&f, &BTreeMap::new(), &ordenes)
     }
 }
 
@@ -2246,10 +2516,230 @@ impl MesaMac {
         hecho
     }
 
+    /// **Lo que cambio en las bases sin pasar por la abierta** (Windows
+    /// 5f723fa8, `Mesa::atender_cambios`): la sincronizacion, otra ventana,
+    /// una fila hecha en otra base. Si es de la abierta o de una de la que
+    /// lee (relaciones, rollups), se vuelve a consultar. Devuelve si habia
+    /// algo.
+    pub fn atender_cambios(&self) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let cambios = d.repo.borrow_mut().tomar_cambios();
+        if cambios.is_empty() {
+            return false;
+        }
+        if let Some(e) = d.estado.as_mut() {
+            e.escuchar(&cambios);
+        }
+        true
+    }
+
+    /// La relacion de la celda `prop` de `fila`; nada si no lo es.
+    pub fn relacion_de_celda(&self, id: String, fila: String, prop: String) -> Option<RelacionDeCeldaMac> {
+        use pindesk_bases::modelo::ConfigProp;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let p = e.base()?.propiedad(&IdProp::new(prop))?.clone();
+        let ConfigProp::Relacion { destino, varias, .. } = &p.config else { return None };
+        let puestas = match e.filas().fila(&IdFila::new(fila)).and_then(|f| f.valores.get(&p.id)) {
+            Some(Valor::Relacion(l)) => l.iter().map(|f| f.0.clone()).collect(),
+            _ => Vec::new(),
+        };
+        Some(RelacionDeCeldaMac { destino: destino.0.clone(), varias: *varias, puestas })
+    }
+
+    /// Pone las `filas` de la otra base en la relacion (ninguna: la vacia);
+    /// un paso de deshacer.
+    pub fn poner_relacion(&self, id: String, fila: String, prop: String, filas: Vec<String>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let v = (!filas.is_empty()).then(|| Valor::Relacion(filas.into_iter().map(IdFila::new).collect()));
+        let hecho = e.poner_valor(&IdFila::new(fila), &IdProp::new(prop), v);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
+    /// **La fuente de una formula** guardada (vacia si no lo es).
+    pub fn fuente_de_formula(&self, id: String, prop: String) -> String {
+        use pindesk_bases::modelo::ConfigProp;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return String::new() };
+        match e.base().and_then(|b| b.propiedad(&IdProp::new(prop))).map(|p| &p.config) {
+            Some(ConfigProp::Formula { fuente }) => fuente.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// **El error de una formula** mientras se escribe (Windows 5f723fa8,
+    /// el campo con el error del compilador debajo): `None` si compila.
+    /// `prop`: la editada (nada, una nueva).
+    pub fn comprobar_formula(&self, id: String, prop: Option<String>, fuente: String, locale: String) -> Option<String> {
+        use pindesk_bases::formulas::MotorDeFormulas;
+        use pindesk_bases::modelo::{ConfigProp, Orden, Propiedad};
+        if fuente.trim().is_empty() {
+            return None;
+        }
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let motor = MotorDeFormulas::new(
+            pindesk_store::textos_formato::formateador_para(idioma),
+            Arc::new(pindesk_store::textos_formulas::TextosDeFormulasFluent::nuevo(idioma)),
+        );
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let mut p = match prop.and_then(|x| base.propiedad(&IdProp::new(x)).cloned()) {
+            Some(p) => p,
+            None => Propiedad::nueva(IdProp::new("~formula~"), "", TipoProp::Formula, ConfigProp::Formula { fuente: String::new() }, Orden::new("z")),
+        };
+        p.tipo = TipoProp::Formula;
+        p.config = ConfigProp::Formula { fuente };
+        e.comprobar(&motor, &p).err().map(|x| x.mensaje)
+    }
+
+    /// **Lo que ofrece el editor de propiedad** para una relacion o un
+    /// rollup (Windows 5f723fa8). `prop`: la editada (nada, una nueva);
+    /// `elegido`: lo que se va eligiendo (manda sobre lo guardado).
+    pub fn opciones_de_relacion(&self, id: String, prop: Option<String>, elegido: Option<EnlaceDePropiedadMac>, locale: String) -> Option<OpcionesDeRelacionMac> {
+        use pindesk_bases::interfaz::editor_de_relaciones as rel;
+        use pindesk_bases::modelo::ConfigProp;
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let repo = e.repo().clone();
+        let repo = repo.borrow();
+        let guardada = prop.as_ref().and_then(|p| base.propiedad(&IdProp::new(p.clone())));
+        let op = |id: &str, nombre: String| OpcionMac { id: id.to_string(), nombre };
+        // Las bases: ni las de la papelera ni las del sistema; esta primero.
+        let mut bases = vec![op(&base.id.0, cat.t("col-rel-esta-base"))];
+        for b in repo.bases() {
+            if b.id != base.id && !b.id.es_del_sistema() && b.en_papelera.is_none() {
+                bases.push(op(&b.id.0, b.nombre.clone()));
+            }
+        }
+        let se_elige_la_base = guardada.is_none_or(|p| p.tipo != TipoProp::Relacion);
+        let destino = elegido.as_ref().and_then(|x| x.destino.clone()).filter(|_| se_elige_la_base).or_else(|| match guardada.map(|p| &p.config) {
+            Some(ConfigProp::Relacion { destino, .. }) => Some(destino.0.clone()),
+            _ => None,
+        });
+        let relaciones: Vec<OpcionMac> = rel::relaciones(&base).into_iter().map(|p| op(&p.id.0, p.nombre.clone())).collect();
+        let (mut relacion, mut propiedad, mut funcion) = match guardada.map(|p| &p.config) {
+            Some(ConfigProp::Resumen { relacion, propiedad, funcion, .. }) => (Some(relacion.0.clone()), propiedad.as_ref().map(|p| p.0.clone()), Some(*funcion)),
+            _ => (None, None, None),
+        };
+        if let Some(x) = &elegido {
+            if x.relacion.is_some() && x.relacion != relacion {
+                relacion = x.relacion.clone();
+                propiedad = None;
+                funcion = None;
+            }
+            if x.propiedad != propiedad && (x.propiedad.is_some() || x.relacion.is_some()) {
+                propiedad = x.propiedad.clone();
+            }
+            if let Some(f) = x.funcion.as_deref().and_then(pindesk_bases::modelo::FuncionResumen::de_nombre) {
+                funcion = Some(f);
+            }
+        }
+        let relacion = relacion.or_else(|| relaciones.first().map(|r| r.id.clone()));
+        let otra = relacion.as_ref().and_then(|r| match base.propiedad(&IdProp::new(r.clone())).map(|p| &p.config) {
+            Some(ConfigProp::Relacion { destino, .. }) => repo.base(destino),
+            _ => None,
+        });
+        let propiedades: Vec<OpcionMac> = otra.as_ref().map(|o| rel::resumibles(o).into_iter().map(|p| op(&p.id.0, p.nombre.clone())).collect()).unwrap_or_default();
+        let tipo = propiedad.as_ref().and_then(|p| otra.as_ref()?.propiedad(&IdProp::new(p.clone())).map(|p| p.tipo));
+        let validas = rel::funciones(tipo);
+        let funcion = funcion.filter(|f| validas.contains(f)).or_else(|| validas.first().copied());
+        Some(OpcionesDeRelacionMac {
+            bases,
+            se_elige_la_base,
+            destino,
+            relaciones,
+            relacion,
+            propiedades,
+            propiedad,
+            funciones: validas.iter().map(|f| op(f.nombre(), cat.t(clave_de_funcion(*f)))).collect(),
+            funcion: funcion.map(|f| f.nombre().to_string()),
+        })
+    }
+
+    /// **Pulsar un botón** (Windows 045e1991, `mesa/boton.rs`) de la fila,
+    /// en la tabla o en su página: un solo paso de deshacer aunque escriba en
+    /// otra base; si se configuró, primero se pregunta (`confirmado`). Un
+    /// doble clic cuenta una vez.
+    pub fn pulsar_boton(&self, id: String, fila: String, prop: String, confirmado: bool, locale: String) -> PulsadoMac {
+        use pindesk_bases::interfaz::estado::Pulsado;
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let nada = PulsadoMac { que: "nada".into(), texto: None, boton: None, enlaces: Vec::new() };
+        let Some(e) = d.abrir(&id) else { return nada };
+        match e.pulsar_boton(&IdFila::new(fila), &IdProp::new(prop), confirmado) {
+            Pulsado::Nada => nada,
+            Pulsado::NoSePuede(f) => {
+                let mut t = format!("{}: {}", cat.t("col-boton-nada"), cat.t(clave_de_motivo(f.motivo)));
+                if let Some(n) = f.nombre.as_ref().filter(|n| !n.trim().is_empty()) {
+                    t.push_str(&format!(" ({n})"));
+                }
+                PulsadoMac { que: "no".into(), texto: Some(t), ..nada }
+            }
+            Pulsado::Preguntar { boton, titulo } => {
+                let texto = if titulo.trim().is_empty() {
+                    cat.t("col-boton-pregunta")
+                } else {
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", titulo);
+                    cat.t_args("col-boton-pregunta-en", &a)
+                };
+                PulsadoMac { que: "preguntar".into(), texto: Some(texto), boton: Some(boton), enlaces: Vec::new() }
+            }
+            Pulsado::Fallo => {
+                e.olvidar_error();
+                PulsadoMac { que: "fallo".into(), ..nada }
+            }
+            Pulsado::Hecho(enlaces) => PulsadoMac { que: "hecho".into(), texto: None, boton: None, enlaces },
+        }
+    }
+
     pub fn poner_casilla_de_fila(&self, id: String, fila: String, prop: String, valor: bool) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
         let Some(e) = d.abrir(&id) else { return false };
         e.poner_valor(&IdFila::new(fila), &IdProp::new(prop), Some(Valor::Casilla(valor)))
+    }
+
+    /// **«Pegar un enlace»** en una propiedad de archivos (Windows eb5e36ec,
+    /// `adjuntar.rs`): el primer enlace de `texto` (sin espacios) se añade a
+    /// los archivos de la celda. El aviso: añadido, ya estaba o no hay enlace;
+    /// `None` si no se pudo escribir.
+    pub fn pegar_enlace_en_fila(&self, id: String, fila: String, prop: String, texto: String, locale: String) -> Option<String> {
+        use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
+        let cat = catalogo(&locale);
+        let s = texto.trim();
+        let Some(u) = (!s.is_empty() && !s.contains(char::is_whitespace)).then(|| pindesk_proyecto::cuaderno::primer_enlace(s)).flatten()
+        else {
+            return Some(cat.t("mesa-win-sin-enlace"));
+        };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let b = e.base()?.clone();
+        let prop = IdProp::new(prop);
+        if b.propiedad(&prop).is_none_or(|p| p.tipo != TipoProp::Archivos) {
+            return None;
+        }
+        let f = e.filas().fila(&IdFila::new(fila))?.clone();
+        let nueva = PropiedadNueva { nombre: cat.t("mesa-b-prop-archivos"), id: prop.clone() };
+        let l = [AEnlazar { nombre: u.clone(), archivo: pindesk_bases::modelo::RefArchivo::Enlace(u) }];
+        let Some(pindesk_bases::servicios::Operacion::PonerValor { v, .. }) = enlaces::enlazar(&b, &f, &l, Some(&prop), &nueva) else {
+            return Some(cat.t("mesa-b-ya-estaban"));
+        };
+        if !e.poner_valor(&f.id, &prop, v) {
+            e.olvidar_error();
+            return None;
+        }
+        let titulo = enlaces::titulo_de_fila(&b, &f);
+        let mut a = fluent_bundle::FluentArgs::new();
+        a.set("d1", 1_i64);
+        a.set("d2", if titulo.trim().is_empty() { cat.t("col-sin-nombre") } else { titulo });
+        Some(cat.t_args("mesa-anadidos-a", &a))
     }
 }
 
@@ -2359,7 +2849,12 @@ impl MesaMac {
                     prop: p.id.0.clone(),
                     nombre: p.nombre.clone(),
                     tipo: p.tipo.nombre().into(),
-                    texto: v.map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default(),
+                    // Un boton no tiene valor: su texto (Windows 045e1991).
+                    texto: if p.tipo == TipoProp::Boton {
+                        pindesk_bases::botones::texto_del_boton(p).to_string()
+                    } else {
+                        v.map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default()
+                    },
                     para_editar: e.texto_para_editar(p, v),
                     opciones: p
                         .opciones()
@@ -3255,14 +3750,68 @@ impl MesaMac {
     /// sus datos; el archivo sigue en su chat). Devuelve el aviso
     /// («3 añadidos a Obra») o nada si no se pudo.
     pub fn anadir_a_base(&self, base: String, uids: Vec<String>, locale: String) -> Option<String> {
-        self.anadir_a(base, None, uids, locale)
+        self.anadir_a(base, None, None, uids, locale)
     }
 
     /// **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
     /// elegido se enlaza en la primera propiedad de archivos de `fila` (si no
     /// hay, se crea). «Ya estaban» si no habia nada nuevo.
     pub fn anadir_a_fila(&self, base: String, fila: String, uids: Vec<String>, locale: String) -> Option<String> {
-        self.anadir_a(base, Some(fila), uids, locale)
+        self.anadir_a(base, Some(fila), None, uids, locale)
+    }
+
+    /// **«Elegir del Inbox»** desde una celda de archivos (Windows eb5e36ec,
+    /// `adjuntar.rs`): lo elegido entra en esa propiedad de esa fila.
+    pub fn anadir_a_celda(&self, base: String, fila: String, prop: String, uids: Vec<String>, locale: String) -> Option<String> {
+        self.anadir_a(base, Some(fila), Some(prop), uids, locale)
+    }
+
+    /// **Lo que quedo a medias** al cerrarse la app mientras se copiaba
+    /// (Windows `retomar_lo_apuntado`): se sigue; tras `MAX_INTENTOS`, se
+    /// deja y se dice que no se copio. Los avisos, uno por pedido. Tarda:
+    /// llamar fuera del hilo principal, al abrir la Mesa.
+    pub fn retomar_por_enlazar(&self, locale: String) -> Vec<String> {
+        use pindesk_almacen::por_enlazar;
+        let cat = catalogo(&locale);
+        let Some(raiz) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.as_ref().map(|p| p.1.clone()) else {
+            return Vec::new();
+        };
+        let mut avisos = Vec::new();
+        // Los que hacen una fila de un mensaje son de la IA de Windows.
+        for mut p in por_enlazar::pendientes(&raiz).into_iter().filter(|p| p.mensaje.is_none()) {
+            p.intentos += 1;
+            if p.intentos > por_enlazar::MAX_INTENTOS {
+                por_enlazar::quitar(&raiz, &p.id);
+                if let Some(t) = &p.tirar {
+                    let _ = std::fs::remove_dir_all(t);
+                }
+                let mut l = p.fallidos;
+                l.extend(p.ficheros.into_iter().map(|f| f.1));
+                l.extend(p.elementos.into_iter().map(|x| x.nombre));
+                let mut a = fluent_bundle::FluentArgs::new();
+                a.set("d1", l.join(", "));
+                avisos.push(cat.t_args("mesa-b-no-copiados", &a));
+                continue;
+            }
+            let _ = por_enlazar::poner(&raiz, &p);
+            if let Some(a) = self.seguir_enlazando(p, &cat) {
+                avisos.push(a);
+            }
+        }
+        avisos
+    }
+
+    /// «Desde el equipo…» en una celda de archivos (`prop`), en la fila
+    /// abierta (sin `prop`) o como filas nuevas (sin `fila`).
+    pub fn adjuntar_del_equipo(
+        &self,
+        base: String,
+        fila: Option<String>,
+        prop: Option<String>,
+        rutas: Vec<String>,
+        locale: String,
+    ) -> Option<String> {
+        self.del_equipo(base, fila, prop, rutas, locale)
     }
 
     /// Las filas de `base` para «A una fila existente» (id y titulo).
@@ -3279,8 +3828,9 @@ impl MesaMac {
 }
 
 impl MesaMac {
-    fn anadir_a(&self, base: String, fila: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
-        use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
+    fn anadir_a(&self, base: String, fila: Option<String>, prop: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
+        let prop = prop.map(IdProp::new);
+        use pindesk_bases::interfaz::enlaces::AEnlazar;
         let cat = catalogo(&locale);
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
         let (ix, _) = d.indice_del_inbox()?;
@@ -3306,6 +3856,107 @@ impl MesaMac {
                 Some(AEnlazar { archivo, nombre: e.nombre.clone() })
             })
             .collect();
+        enlazar_lista(&mut d, &cat, base, fila, prop, &l)
+    }
+
+    /// **«Desde el equipo»** (Windows eb5e36ec, `adjuntar.rs` y
+    /// `en_fondo.rs`): los ficheros de `rutas` se copian al chat de la base
+    /// (apuntados en `sincro/por-enlazar` mientras tanto) y se enlazan a esa
+    /// celda, a esa fila o como filas nuevas. Tarda: llamar fuera del hilo
+    /// principal. `None` si no se pudo nada.
+    fn del_equipo(&self, base: String, fila: Option<String>, prop: Option<String>, rutas: Vec<String>, locale: String) -> Option<String> {
+        use pindesk_almacen::por_enlazar::{self, PorEnlazar};
+        let cat = catalogo(&locale);
+        let raiz = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.as_ref()?.1.clone();
+        let p = PorEnlazar {
+            fila: fila.clone().map(|f| (IdFila::new(f), prop.clone().map(IdProp::new))),
+            ficheros: rutas
+                .iter()
+                .map(std::path::PathBuf::from)
+                .map(|r| {
+                    let n = r.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    (r, n)
+                })
+                .collect(),
+            ..PorEnlazar::nuevo(IdBase::new(base.clone()))
+        };
+        let _ = por_enlazar::poner(&raiz, &p);
+        self.seguir_enlazando(p, &cat)
+    }
+
+    /// El mensaje del fichero recien guardado en `ruta` (relativa) del chat
+    /// `chat`, con el numero siguiente (Windows `GuardaEnElChat::apuntar`).
+    fn apuntar_adjunto(&self, chat: &str, nombre: &str, ruta: &str, bytes: i64) -> Option<pindesk_proyecto::cuaderno::Mensaje> {
+        use pindesk_proyecto::cuaderno::{self, Mensaje, Sello};
+        static APUNTANDO: Mutex<()> = Mutex::new(());
+        let (almacen, _, aparato) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.clone()?;
+        let _uno = APUNTANDO.lock().unwrap_or_else(|e| e.into_inner());
+        let numero = almacen.del_chat(chat).map(|v| v.iter().map(|m| m.numero).max().unwrap_or(0) + 1).unwrap_or(1);
+        let m = Mensaje::adjunto(
+            cuaderno::clase_de_nombre(nombre),
+            nombre,
+            ruta,
+            bytes,
+            &Sello { cuando: crate::ahora_ms(), numero, aparato, proyecto: chat.to_string() },
+        );
+        m.uid.as_ref()?;
+        let nuevo = m.clone();
+        pindesk_almacen::contrato::transaccion(&*almacen, chat, pindesk_almacen::Espera::Duradera, |t| {
+            t.anadir(vec![m]);
+            Ok(())
+        })
+        .ok()?;
+        Some(nuevo)
+    }
+
+    /// Copia lo que falte de `p` y lo enlaza; con la fila hecha, se quita
+    /// de lo apuntado. Uno a la vez por pedido (`EN_MARCHA`).
+    fn seguir_enlazando(&self, mut p: pindesk_almacen::por_enlazar::PorEnlazar, cat: &pindesk_store::Catalogo) -> Option<String> {
+        use pindesk_almacen::por_enlazar;
+        static EN_MARCHA: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+        if !EN_MARCHA.lock().unwrap_or_else(|e| e.into_inner()).insert(p.id.clone()) {
+            return None;
+        }
+        struct Suelta(String);
+        impl Drop for Suelta {
+            fn drop(&mut self) {
+                EN_MARCHA.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+            }
+        }
+        let _suelta = Suelta(p.id.clone());
+        let raiz = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.as_ref()?.1.clone();
+        let base = p.base.0.clone();
+        let (fila, prop) = match p.fila.clone() {
+            Some((f, pr)) => (Some(f.0), pr),
+            None => (None, None),
+        };
+        let chat = pindesk_almacen::colecciones::chat_de(&base);
+        let guardar = |nombre: &str, origen: &std::path::Path| -> Option<pindesk_proyecto::cuaderno::Mensaje> {
+            let (ruta, bytes) = pindesk_proyecto::almacen::copiar_adjunto(&raiz, &chat, nombre, origen).ok()?;
+            self.apuntar_adjunto(&chat, nombre, &ruta, bytes)
+        };
+        if !por_enlazar::copiar(&raiz, &mut p, &guardar) || p.elementos.is_empty() {
+            return None;
+        }
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let aviso = enlazar_lista(&mut d, cat, base, fila, prop, &p.elementos)?;
+        por_enlazar::quitar(&raiz, &p.id);
+        Some(if p.fallidos.is_empty() { aviso } else { format!("{aviso} · {}", p.fallidos.join(", ")) })
+    }
+}
+
+/// Enlaza `l` a la celda (`fila` y `prop`), a la fila, o como filas nuevas
+/// de `base`, y dice donde («2 añadidos a «Obra»»).
+fn enlazar_lista(
+    d: &mut Dentro,
+    cat: &pindesk_store::Catalogo,
+    base: String,
+    fila: Option<String>,
+    prop: Option<IdProp>,
+    l: &[pindesk_bases::interfaz::enlaces::AEnlazar],
+) -> Option<String> {
+    use pindesk_bases::interfaz::enlaces::{self, PropiedadNueva};
+    {
         let id = IdBase::new(base);
         let b = d.repo.borrow().base(&id)?;
         let nueva = PropiedadNueva {
@@ -3318,9 +3969,9 @@ impl MesaMac {
                 let filas = d.repo.borrow().filas(&id);
                 let f = filas.fila(&IdFila::new(f.clone()))?;
                 let titulo = enlaces::titulo_de_fila(&b, f);
-                (enlaces::enlazar(&b, f, &l, None, &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
+                (enlaces::enlazar(&b, f, l, prop.as_ref(), &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
             }
-            None => (enlaces::filas_nuevas(&b, &l, &nueva), base_nombre.clone()),
+            None => (enlaces::filas_nuevas(&b, l, &nueva), base_nombre.clone()),
         };
         let Some(op) = op else {
             return Some(cat.t("mesa-b-ya-estaban"));
@@ -3335,7 +3986,7 @@ impl MesaMac {
             d.clave.clear();
         }
         let mut a = fluent_bundle::FluentArgs::new();
-        a.set("d1", enlaces::sin_repetir(&l).len() as i64);
+        a.set("d1", enlaces::sin_repetir(l).len() as i64);
         a.set("d2", donde);
         Some(cat.t_args("mesa-anadidos-a", &a))
     }
@@ -4308,12 +4959,185 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
             prestada: None,
             filtro_de: None,
         }),
+        ia: Mutex::new(None),
     })
+}
+
+/// El nombre que se ve de un archivo enlazado: el real, o el final del enlace.
+fn nombre_de_archivo(a: &pindesk_bases::modelo::RefArchivo) -> String {
+    use pindesk_bases::modelo::RefArchivo;
+    match a {
+        RefArchivo::Mensaje(uid, d) => d.as_ref().map(|d| d.nombre.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| uid.clone()),
+        RefArchivo::Enlace(u) => u
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|x| !x.is_empty() && !x.contains(':'))
+            .map(str::to_string)
+            .unwrap_or_else(|| u.clone()),
+    }
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn una_relacion_con_otra_base_y_un_rollup_que_cuenta_sus_filas() {
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        let otra = m.crear_coleccion("Proveedores".into(), "Nombre".into(), "tabla".into());
+        let es = || "es".to_string();
+        // La base se elige: esta primero, y la otra.
+        let o = m.opciones_de_relacion(id.clone(), None, None, es()).unwrap();
+        assert!(o.se_elige_la_base);
+        assert_eq!(o.bases[0].id, id);
+        assert!(o.bases.iter().any(|b| b.id == otra));
+        let enlace = |destino: Option<String>, relacion: Option<String>, funcion: Option<&str>| EnlaceDePropiedadMac {
+            destino,
+            relacion,
+            propiedad: None,
+            funcion: funcion.map(str::to_string),
+            formula: None,
+        };
+        assert!(m.guardar_propiedad_con(id.clone(), None, "Proveedor".into(), "relacion".into(), vec![], vec![], Some(enlace(Some(otra.clone()), None, None)), es()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let r = t.propiedades.iter().find(|p| p.nombre == "Proveedor").unwrap().id.clone();
+        // Guardada, su base ya no cambia.
+        let o = m.opciones_de_relacion(id.clone(), Some(r.clone()), Some(enlace(Some(id.clone()), None, None)), es()).unwrap();
+        assert!(!o.se_elige_la_base);
+        assert_eq!(o.destino.as_deref(), Some(otra.as_str()));
+        // Un rollup por esa relacion: cuenta las filas.
+        let o = m.opciones_de_relacion(id.clone(), None, None, es()).unwrap();
+        assert_eq!(o.relacion.as_deref(), Some(r.as_str()));
+        assert!(o.propiedades.iter().any(|p| p.nombre == "Nombre"), "{o:?}");
+        assert_eq!(o.funcion.as_deref(), Some("contar"));
+        assert!(o.funciones.iter().all(|f| !f.nombre.starts_with("col-")), "{o:?}");
+        assert!(m.guardar_propiedad_con(id.clone(), None, "Cuántos".into(), "resumen".into(), vec![], vec![], Some(enlace(None, Some(r.clone()), Some("contar"))), es()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let c = t.propiedades.iter().find(|p| p.nombre == "Cuántos").unwrap();
+        assert_eq!(c.tipo, "resumen");
+        let o = m.opciones_de_relacion(id.clone(), Some(c.id.clone()), None, es()).unwrap();
+        assert_eq!(o.relacion.as_deref(), Some(r.as_str()));
+        assert_eq!(o.funcion.as_deref(), Some("contar"));
+        // La celda de la relacion: se eligen filas de la otra base y la tabla
+        // ensena sus titulos.
+        let fila = t.filas[0].id.clone();
+        let otras = m.filas_para_anadir(otra.clone());
+        let (a, b) = if otras.len() >= 2 {
+            (otras[0].clone(), otras[1].clone())
+        } else {
+            assert!(m.nueva_fila(otra.clone(), "Ferretería Sol".into()));
+            assert!(m.nueva_fila(otra.clone(), "Áridos Norte".into()));
+            let o = m.filas_para_anadir(otra.clone());
+            (o[0].clone(), o[1].clone())
+        };
+        let c0 = m.relacion_de_celda(id.clone(), fila.clone(), r.clone()).unwrap();
+        assert_eq!(c0.destino, otra);
+        assert!(c0.puestas.is_empty());
+        assert!(m.poner_relacion(id.clone(), fila.clone(), r.clone(), vec![a.id.clone(), b.id.clone()]));
+        let c1 = m.relacion_de_celda(id.clone(), fila.clone(), r.clone()).unwrap();
+        assert_eq!(c1.puestas.len(), 2);
+        let t2 = m.tabla(id.clone(), String::new()).unwrap();
+        let ir = t2.columnas_ids.iter().position(|c| *c == r).unwrap();
+        let f2 = t2.filas.iter().find(|f| f.id == fila).unwrap();
+        assert!(f2.valores[ir].contains(&a.titulo), "{:?}", f2.valores[ir]);
+        let ic = t2.columnas_ids.iter().position(|x| *x == c.id).unwrap();
+        assert_eq!(f2.valores[ic], "2", "el rollup cuenta las dos");
+                // Un cambio en la otra base que no paso por la abierta: el rollup se
+        // vuelve a consultar.
+        {
+            let d = m.dentro.lock().unwrap();
+            let mut r = d.repo.borrow_mut();
+            let f = IdFila::new(a.id.clone());
+            let _ = r.aplicar(&Operacion::BorrarFilas { base: IdBase::new(otra.clone()), filas: [f].into_iter().collect() });
+        }
+        assert!(m.atender_cambios());
+        let t3 = m.tabla(id.clone(), String::new()).unwrap();
+        let f3 = t3.filas.iter().find(|f| f.id == fila).unwrap();
+        assert_eq!(f3.valores[ic], "1", "tras borrar una en la otra base");
+        assert!(!m.atender_cambios(), "nada mas");
+                // «Usar mi ubicacion»: conserva el nombre y pone el punto.
+        let g = lugar_con_punto("Obra Norte".into(), -33.45, -70.66);
+        let l = lugar_de_celda(g).unwrap();
+        assert_eq!(l.nombre, "Obra Norte");
+        assert_eq!((l.latitud, l.longitud), (Some(-33.45), Some(-70.66)));
+                // El buscador de tipos: tres grupos sin nada; «formu» solo Formula.
+        assert_eq!(m.tipos_visibles(String::new(), "es-ES".into()).len(), 3);
+        assert_eq!(m.tipos_visibles("FÓRMU".into(), "es-ES".into()), vec![vec!["formula".to_string()]]);
+        assert!(m.tipos_visibles("zzz".into(), "es-ES".into()).is_empty());
+                // Una formula: el error mientras se escribe, y se guarda su fuente.
+        assert!(m.comprobar_formula(id.clone(), None, "1 +".into(), es()).is_some_and(|e| !e.is_empty()));
+        assert_eq!(m.comprobar_formula(id.clone(), None, "1 + 2".into(), es()), None);
+        let f = EnlaceDePropiedadMac { destino: None, relacion: None, propiedad: None, funcion: None, formula: Some("2 * 3".into()) };
+        assert!(m.guardar_propiedad_con(id.clone(), None, "Seis".into(), "formula".into(), vec![], vec![], Some(f), es()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let q = t.propiedades.iter().find(|p| p.nombre == "Seis").unwrap().id.clone();
+        assert_eq!(m.fuente_de_formula(id.clone(), q.clone()), "2 * 3");
+        let i = t.columnas_ids.iter().position(|c| *c == q).unwrap();
+        assert_eq!(t.filas[0].valores[i], "6");
+    }
+
+    #[test]
+    fn un_lugar_se_lee_con_su_punto_su_enlace_o_lo_que_se_busca() {
+        let l = lugar_de_celda("Obra norte (40.416775, -3.703790)".into()).unwrap();
+        assert_eq!(l.nombre, "Obra norte");
+        assert!((l.latitud.unwrap() - 40.416775).abs() < 1e-6 && (l.longitud.unwrap() + 3.70379).abs() < 1e-6);
+        assert!(l.enlace.is_none() && l.buscar.is_none());
+        let l = lugar_de_celda("Calle Mayor 3, Madrid".into()).unwrap();
+        assert_eq!(l.buscar.as_deref(), Some("Calle Mayor 3, Madrid"));
+        let l = lugar_de_celda("https://maps.app.goo.gl/abc".into()).unwrap();
+        assert!(l.enlace.as_deref().is_some_and(|u| u.starts_with("https://")), "{l:?}");
+        assert!(lugar_de_celda("  ".into()).is_none());
+    }
+
+    #[test]
+    fn un_boton_pide_confirmacion_pone_su_valor_y_se_deshace_de_una_vez() {
+        use pindesk_bases::modelo::{AccionDeBoton, ConfigProp, ValorPlantilla};
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        assert!(m.guardar_propiedad(id.clone(), None, "Revisado".into(), "casilla".into(), vec![], vec![], "es".into()));
+        assert!(m.guardar_propiedad(id.clone(), None, "Marcar".into(), "boton".into(), vec![], vec![], "es".into()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let fila = t.filas[0].id.clone();
+        let props = t.propiedades.clone();
+        let casilla = props.iter().find(|p| p.nombre == "Revisado").unwrap().id.clone();
+        let boton = props.iter().find(|p| p.nombre == "Marcar").unwrap().id.clone();
+        // Sin acciones: no hace nada y dice por que.
+        let r = m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), false, "es".into());
+        assert_eq!(r.que, "no", "{r:?}");
+        assert!(r.texto.as_deref().is_some_and(|t| !t.contains("col-")), "{r:?}");
+        {
+            let mut d = m.dentro.lock().unwrap();
+            let e = d.abrir(&id).unwrap();
+            let mut p = e.base().unwrap().propiedad(&IdProp::new(boton.clone())).unwrap().clone();
+            p.config = ConfigProp::Boton {
+                texto: "Revisar".into(),
+                acciones: vec![AccionDeBoton::Poner { prop: IdProp::new(casilla.clone()), v: Some(ValorPlantilla::Fijo(Valor::Casilla(true))) }],
+                confirmar: true,
+            };
+            assert!(e.guardar_propiedad(&p, &|n: &str| n.to_string()));
+        }
+        // La celda ensena el texto del boton.
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let i = t.columnas_ids.iter().position(|c| *c == boton).unwrap();
+        assert_eq!(t.filas[0].valores[i], "Revisar");
+        // Dos pulsaciones en menos de medio segundo son una (`botones::Freno`).
+        let espera = || std::thread::sleep(std::time::Duration::from_millis(600));
+        espera();
+        let r = m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), false, "es".into());
+        assert_eq!(r.que, "preguntar", "{r:?}");
+        assert_eq!(m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), true, "es".into()).que, "nada", "el doble clic");
+        espera();
+        let r = m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), true, "es".into());
+        assert_eq!(r.que, "hecho", "{r:?}");
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let j = t.columnas_ids.iter().position(|c| *c == casilla).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == fila).unwrap().marcadas[j]);
+        assert!(m.deshacer(id.clone()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(!t.filas.iter().find(|f| f.id == fila).unwrap().marcadas[j]);
+    }
 
     #[test]
     fn la_mesa_del_almacen_guarda_lo_hecho() {
@@ -4395,6 +5219,20 @@ mod pruebas {
             assert_eq!(t.columnas[n - 2..], ["B".to_string(), "A".to_string()]);
             let f = t.filas[0].id.clone();
             assert!(o.poner_casilla_de_fila(copia.clone(), f.clone(), b, true));
+            // Arrastrar una fila al final y luego al principio (orden manual).
+            assert!(o.nueva_fila(copia.clone(), "Segunda".into()));
+            assert!(o.nueva_fila(copia.clone(), "Tercera".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            let ids: Vec<String> = t.filas.iter().map(|x| x.id.clone()).collect();
+            assert!(ids.len() > 1 && t.orden_por.is_none(), "{} {:?}", ids.len(), t.orden_por);
+            {
+                assert!(o.mover_fila_a(copia.clone(), ids[0].clone(), ids.len() as u32 - 1));
+                let ahora: Vec<String> = o.tabla(copia.clone(), String::new()).unwrap().filas.iter().map(|x| x.id.clone()).collect();
+                assert_eq!(ahora.last(), Some(&ids[0]));
+                assert!(o.mover_fila_a(copia.clone(), ids[0].clone(), 0));
+                assert_eq!(o.tabla(copia.clone(), String::new()).unwrap().filas[0].id, ids[0]);
+                assert!(!o.mover_fila_a(copia.clone(), ids[0].clone(), 0), "ya está ahí");
+            }
             let t = o.tabla(copia.clone(), String::new()).unwrap();
             assert!(t.filas.iter().find(|x| x.id == f).unwrap().marcadas[n - 2]);
             assert!(o.cambiar_tipo_de_vista(copia.clone(), "lista".into()));
@@ -4551,7 +5389,50 @@ mod pruebas {
         let otra = m.anadir_a_fila(base.clone(), filas[0].id.clone(), todos.clone(), "es".into()).unwrap();
         assert_ne!(otra, aviso, "ya estaban");
         assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2, "sin filas nuevas");
-        assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos, "es".into()).is_none());
+        assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos.clone(), "es".into()).is_none());
+        // «Pegar un enlace» en esa propiedad de archivos.
+        let doc = m.documento(base.clone(), filas[0].id.clone()).unwrap();
+        let p = doc.propiedades.iter().find(|p| p.tipo == "archivos").unwrap().prop.clone();
+        let pegar = |t: &str| m.pegar_enlace_en_fila(base.clone(), filas[0].id.clone(), p.clone(), t.into(), "es".into());
+        let hecho = pegar("https://ejemplo.org/plano.pdf").unwrap();
+        assert!(hecho.contains(&filas[0].titulo), "{hecho}");
+        assert_eq!(pegar("https://ejemplo.org/plano.pdf"), Some(otra.clone()), "ya estaba");
+        assert_ne!(pegar("dos palabras").unwrap(), hecho, "sin enlace");
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        let k = t.columnas_ids.iter().position(|c| *c == p).unwrap();
+        // «Elegir del Inbox» en la celda de la otra fila.
+        assert!(m.anadir_a_celda(base.clone(), filas[1].id.clone(), p.clone(), todos.clone(), "es".into()).unwrap().contains(&filas[1].titulo));
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        assert!(!t.filas.iter().find(|f| f.id == filas[1].id).unwrap().archivos[k].is_empty());
+        // «Desde el equipo»: se copia al chat de la base y entra en la celda.
+        let suelto = dir.join("presupuesto.txt");
+        std::fs::write(&suelto, b"hola").unwrap();
+        let ruta = suelto.display().to_string();
+        let aviso = m.adjuntar_del_equipo(base.clone(), Some(filas[1].id.clone()), Some(p.clone()), vec![ruta.clone()], "es".into()).unwrap();
+        assert!(aviso.contains(&filas[1].titulo), "{aviso}");
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == filas[1].id).unwrap().archivos[k].contains(&"presupuesto.txt".to_string()));
+        assert!(pindesk_almacen::por_enlazar::pendientes(&dir).is_empty(), "ya no queda apuntado");
+        // Retomar: lo apuntado a medias se acaba; lo imposible, al tercer intento se deja.
+        let mut medias = pindesk_almacen::por_enlazar::PorEnlazar::nuevo(IdBase::new(base.clone()));
+        medias.fila = Some((IdFila::new(filas[0].id.clone()), Some(IdProp::new(p.clone()))));
+        medias.ficheros = vec![(suelto.clone(), "retomado.txt".into())];
+        pindesk_almacen::por_enlazar::poner(&dir, &medias).unwrap();
+        let mut perdida = pindesk_almacen::por_enlazar::PorEnlazar::nuevo(IdBase::new("no-esta"));
+        perdida.ficheros = vec![(suelto.clone(), "perdido.txt".into())];
+        perdida.intentos = pindesk_almacen::por_enlazar::MAX_INTENTOS;
+        pindesk_almacen::por_enlazar::poner(&dir, &perdida).unwrap();
+        let avisos = m.retomar_por_enlazar("es".into());
+        assert_eq!(avisos.len(), 2, "{avisos:?}");
+        assert!(avisos.iter().any(|a| a.contains("perdido.txt")), "{avisos:?}");
+        assert!(pindesk_almacen::por_enlazar::pendientes(&dir).is_empty());
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == filas[0].id).unwrap().archivos[k].contains(&"retomado.txt".to_string()));
+        // Sin fila: una fila nueva.
+        assert!(m.adjuntar_del_equipo(base.clone(), None, None, vec![ruta], "es".into()).is_some());
+        assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 3);
+        assert!(m.adjuntar_del_equipo(base.clone(), None, None, vec![dir.join("no-esta").display().to_string()], "es".into()).is_none());
+        assert!(t.filas.iter().find(|f| f.id == filas[0].id).unwrap().archivos[k].contains(&"plano.pdf".to_string()));
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -137,6 +137,8 @@ pub fn ancho_por_defecto(tipo: TipoProp) -> i32 {
         | TipoProp::Multi
         | TipoProp::Url
         | TipoProp::Correo
+        | TipoProp::Lugar
+        | TipoProp::Boton
         | TipoProp::Formula => 160,
         TipoProp::Numero | TipoProp::Id | TipoProp::Casilla => ESTRECHA,
         _ => NORMAL,
@@ -585,10 +587,10 @@ pub fn con_orden(vista: &Vista, prop: &IdProp, asc: bool) -> Vista {
 }
 
 /// La clave del texto de cada sentido (ascendente, descendente), con palabras
-/// del tipo de la columna. Los archivos no se ordenan.
+/// del tipo de la columna. Los archivos y los botones no se ordenan.
 pub fn textos_de_orden(t: TipoProp) -> Option<(&'static str, &'static str)> {
     Some(match t {
-        TipoProp::Archivos => return None,
+        TipoProp::Archivos | TipoProp::Boton => return None,
         TipoProp::Fecha | TipoProp::Creado | TipoProp::Editado => {
             ("col-tabla-orden-antiguas", "col-tabla-orden-recientes")
         }

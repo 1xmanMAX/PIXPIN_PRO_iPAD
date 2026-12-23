@@ -30,7 +30,7 @@ final class ModeloMesa: ObservableObject {
     static var alAbrir: String?
 
     /// Para «A una tabla del chat».
-    private let nucleo: Nucleo?
+    let nucleo: Nucleo?
 
     init(mesa: MesaMac, nucleo: Nucleo? = nil) {
         self.mesa = mesa
@@ -283,11 +283,29 @@ final class ModeloMesa: ObservableObject {
 
     /// Lo llegado al sincronizar.
     func releer() {
+        // Lo cambiado sin pasar por la abierta (otra base, la sincro): los
+        // rollups y relaciones que lo leen (Windows 5f723fa8, Mac cf0ceb50).
+        _ = mesa.atenderCambios()
         propias = mesa.plantillasPropias()
         colecciones = Self.ordenadas(mesa.colecciones())
         papelera = mesa.papelera()
         cargarTabla()
         version += 1
+    }
+
+    private var retomado = false
+
+    /// **Lo que quedo a medio copiar** a una base (Mac 08f873a8, Windows
+    /// eb5e36ec), una vez al abrir la Mesa.
+    func retomarLoApuntado() async {
+        guard !retomado else { return }
+        retomado = true
+        let mesa = mesa
+        let locale = Lengua.catalogo.etiqueta()
+        let avisos = await Task.detached(priority: .utility) { mesa.retomarPorEnlazar(locale: locale) }.value
+        guard !avisos.isEmpty else { return }
+        avisar(avisos.joined(separator: " · "))
+        cargarTabla()
     }
 
     private func cargarTabla() {
@@ -362,11 +380,12 @@ final class ModeloMesa: ObservableObject {
     func cambiarTipoDeVista(_ tipo: String) { cambiar { mesa.cambiarTipoDeVista(id: $0, tipo: tipo) } }
     func alternarAjustarTexto() { cambiar { mesa.alternarAjustarTexto(id: $0) } }
     /// El editor de propiedad: si se pudo.
-    func guardarPropiedad(_ p: PropiedadMac?, nombre: String, tipo: String, nuevas: [String], quitar: [String]) -> Bool {
+    func guardarPropiedad(_ p: PropiedadMac?, nombre: String, tipo: String, nuevas: [String], quitar: [String],
+                          enlace: EnlaceDePropiedadMac? = nil) -> Bool {
         var hecho = false
         cambiar { id in
-            hecho = mesa.guardarPropiedad(id: id, prop: p?.id, nombre: nombre, tipo: tipo, opcionesNuevas: nuevas,
-                                          quitarOpciones: quitar, locale: Lengua.catalogo.etiqueta())
+            hecho = mesa.guardarPropiedadCon(id: id, prop: p?.id, nombre: nombre, tipo: tipo, opcionesNuevas: nuevas,
+                                             quitarOpciones: quitar, enlace: enlace, locale: Lengua.catalogo.etiqueta())
             return hecho
         }
         return hecho
@@ -429,6 +448,8 @@ struct VistaMesaIPad: View {
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in m.releer() }
         #if targetEnvironment(simulator)
         .onAppear { m.ponerModoDeCapturas() }
+        // Lo que quedo a medio copiar a una base al cerrarse la app.
+        .task { await m.retomarLoApuntado() }
         #endif
         .fileImporter(isPresented: $m.importando, allowedContentTypes: ModeloMesa.importables) { r in
             if case let .success(url) = r { m.importar(url) }
@@ -679,6 +700,8 @@ private struct VistaColeccionIPad: View {
     @State private var filtrando = false
     /// La propiedad que se edita (o una nueva).
     @State private var propiedad: PropiedadEnEdicion?
+    /// La IA de las bases abierta (crear o rellenar).
+    @State private var pedirIa: PeticionDeFilas?
     @Environment(\.horizontalSizeClass) private var clase
 
     /// La tabla sin agrupar, por columnas: donde caben (el iPad).
@@ -745,6 +768,7 @@ private struct VistaColeccionIPad: View {
             FiltroDeMesa(t: t) { m.ponerFiltro(todas: $0, grupos: $1, $2) }.presentationDetents([.medium, .large])
         }
         .sheet(item: $propiedad) { e in HojaDePropiedad(p: e.p, m: m) }
+        .sheet(item: $pedirIa) { p in HojaIaIPad(peticion: p, m: m) }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
         .sheet(item: $abierta) { f in
             if let id = m.elegida { VistaDocumentoIPad(id: id, fila: f.id, m: m) }
@@ -842,6 +866,19 @@ private struct VistaColeccionIPad: View {
                     Label(Lengua.t("col-imp-titulo") + "…", systemImage: "square.and.arrow.down")
                 }
                 Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
+                if let id = m.elegida, !m.enPrestada {
+                    Menu {
+                        Button(Lengua.t("col-ia-crear") + "…") { pedirIa = PeticionDeFilas(base: id, filas: []) }
+                        Button(Lengua.t("col-ia-rellenar") + "…") {
+                            let filas = m.mesa.iaFilasARellenar(id: id, elegidas: [])
+                            if filas.isEmpty {
+                                m.avisar(Lengua.t("col-ia-fallo-nada"))
+                            } else {
+                                pedirIa = PeticionDeFilas(base: id, filas: filas)
+                            }
+                        }
+                    } label: { Label("IA", systemImage: "sparkles") }
+                }
             }
             Menu {
                 ForEach([false, true], id: \.self) { entera in

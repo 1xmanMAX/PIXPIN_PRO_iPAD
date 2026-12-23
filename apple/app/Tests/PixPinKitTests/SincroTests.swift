@@ -84,9 +84,9 @@ final class SincroAutomaticaTests: XCTestCase {
 
     /// El reloj de la automatica (`automatica.rs` de Windows), por la API
     /// que usa el `Sincronizador`.
-    func testElRelojEsperaTreintaSegundosQuietoYCadaDiezMinutos() {
+    func testElRelojEsperaCincoSegundosQuietoYCadaDiezMinutos() {
         let t = tiemposAuto()
-        XCTAssertEqual(t.quietoMs, 30_000)
+        XCTAssertEqual(t.quietoMs, 5_000)
         XCTAssertEqual(t.periodoMs, 600_000)
         let r = RelojSincro()
         XCTAssertEqual(r.siguiente(ahora: 0, ocupado: false), .nada, "sin nadie que conteste, nada")
@@ -96,9 +96,11 @@ final class SincroAutomaticaTests: XCTestCase {
         r.empezo(ahora: 0)
         XCTAssertFalse(r.acabo(bien: true, cambios: 0, ahora: 0))
         r.verCambios(cambios: 1, ahora: 1_000)
-        XCTAssertEqual(r.proximoMs(ahora: 1_000, corriendo: false), t.quietoMs)
-        XCTAssertEqual(r.siguiente(ahora: 1_000 + t.quietoMs, ocupado: false), .entera(motivo: .cambio))
-        XCTAssertEqual(r.siguiente(ahora: 1_000 + t.quietoMs, ocupado: true), .nada, "nunca a la par")
+        // Recien hecha una, la siguiente por un cambio no sale antes de 20 s.
+        XCTAssertEqual(r.proximoMs(ahora: 1_000, corriendo: false), 19_000)
+        XCTAssertEqual(r.siguiente(ahora: 1_000 + t.quietoMs, ocupado: false), .nada)
+        XCTAssertEqual(r.siguiente(ahora: 20_000, ocupado: true), .nada, "nunca a la par")
+        XCTAssertEqual(r.siguiente(ahora: 20_000, ocupado: false), .entera(motivo: .cambio))
     }
 
     func testLasTareasSalenAlInstanteYAntesQueLaEntera() {
@@ -262,5 +264,15 @@ final class SincroElegirTests: XCTestCase {
         XCTAssertNil(el.eleccion, "caso negativo: con nada marcado no se sincroniza")
         el.todo()
         XCTAssertEqual(el.boton, "Sincronizar 2")
+    }
+
+    /// El QR de quien envia, leido con la Camara, abre «Recibir»; el de quien
+    /// espera y los demas enlaces, no.
+    func testElQrDeEnviarSeAbreDesdeLaCamara() {
+        let texto = "pixpin-envio:1:482913:192.168.1.4:51234"
+        XCTAssertEqual(EnviarConQR.textoDelEnlace(URL(string: texto)!), texto)
+        XCTAssertNil(EnviarConQR.textoDelEnlace(URL(string: "pixpin-recibe:1:482913:192.168.1.4:51234")!))
+        XCTAssertNil(EnviarConQR.textoDelEnlace(URL(string: "pindesk://atajo/tareas")!))
+        XCTAssertNil(EnviarConQR.textoDelEnlace(URL(string: "pixpin-envio:hola")!))
     }
 }

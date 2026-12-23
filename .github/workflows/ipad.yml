@@ -13,6 +13,12 @@ on:
     branches: [main, restringida, "claude/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      edicion:
+        description: "Edicion (vacio: la de apple/edicion.txt)"
+        type: choice
+        default: ""
+        options: ["", completa, restringida]
 
 # Solo se compila la ultima version: una subida nueva corta la que este en
 # marcha en su rama. (El nucleo se guarda en la cache nada mas compilarse.)
@@ -60,8 +66,11 @@ jobs:
       # La edicion de la rama (apple/edicion.txt, apple/docs/ramas.md): la
       # restringida sube lo suyo con su nombre (como el Mac 1cdc88b).
       - name: Edicion
+        env:
+          PEDIDA: ${{ inputs.edicion }}
         run: |
-          e="$(tr -d '[:space:]' < edicion.txt 2>/dev/null || true)"
+          e="$PEDIDA"
+          if [ -n "$e" ]; then echo "PINDESK_EDICION=$e" >> "$GITHUB_ENV"; else e="$(tr -d '[:space:]' < edicion.txt 2>/dev/null || true)"; fi
           if [ "$e" = "restringida" ]; then echo "SUFIJO_EDICION=-restringida" >> "$GITHUB_ENV"; fi
       - uses: Swatinem/rust-cache@v2
         with:
@@ -82,7 +91,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
-          key: xcframework-ios-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/herramientas/xcframework.sh') }}
+          key: xcframework-ios-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
       - name: Nucleo de Rust -> PixPinCoreFFI.xcframework (iPad + simulador)
         if: steps.nucleo.outputs.cache-hit != 'true'
         env:
@@ -110,6 +119,7 @@ jobs:
           cd xcode && xcodegen generate
       # Lo primero, lo que se instala en el iPhone: sale antes que las pruebas.
       - name: Compilar para el iPad (sin firmar) y montar el .ipa
+        id: ipa
         run: herramientas/app.sh ipa
       - name: Subir el .ipa sin firmar
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
@@ -124,7 +134,8 @@ jobs:
         run: herramientas/app.sh arranque
       - name: Compilar para el simulador del iPad
         id: simulador
-        if: ${{ !cancelled() && hashFiles('apple/PixPinCore/PixPinCoreFFI.xcframework/Info.plist') != '' }}
+        # Si no compila para el iPhone, tampoco aqui: se acaba ya y se ve el error.
+        if: ${{ !cancelled() && steps.ipa.outcome == 'success' }}
         run: herramientas/app.sh simulador
       - name: Pruebas en el simulador del iPad
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}

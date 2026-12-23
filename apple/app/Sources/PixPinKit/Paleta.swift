@@ -37,7 +37,7 @@ extension Color {
     init(claro: UInt32, oscuro: UInt32, alfaClaro: Double, alfaOscuro: Double) {
         self.init(uiColor: UIColor { rasgos in
             let noche = rasgos.userInterfaceStyle == .dark
-            let h = noche ? oscuro : claro
+            let h = noche ? NegroPuro.deNoche(oscuro) : claro
             return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255,
                            green: CGFloat((h >> 8) & 0xFF) / 255,
                            blue: CGFloat(h & 0xFF) / 255,
@@ -108,13 +108,17 @@ public enum EstiloAurora {
 }
 
 extension Color {
+    /// Los fondos de Aurora que el negro puro apaga.
+    private static let fondosDeAurora: Set<KeyPath<PaletaAurora, UInt32>> = [\.superficie, \.papelA, \.papelB]
+
     /// Uno de dia y otro de noche, o el de Aurora si esta puesto.
     init(claro: UInt32, oscuro: UInt32, aurora: KeyPath<PaletaAurora, UInt32>) {
         self.init(uiColor: UIColor { rasgos in
             let noche = rasgos.userInterfaceStyle == .dark
             let h = EstiloAurora.activo
                 ? (noche ? EstiloAurora.noche : EstiloAurora.dia)[keyPath: aurora]
-                : (noche ? oscuro : claro)
+                : (noche ? NegroPuro.deNoche(oscuro) : claro)
+            if noche, NegroPuro.activo, EstiloAurora.activo, Color.fondosDeAurora.contains(aurora) { return .black }
             return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255,
                            green: CGFloat((h >> 8) & 0xFF) / 255,
                            blue: CGFloat(h & 0xFF) / 255, alpha: 1)

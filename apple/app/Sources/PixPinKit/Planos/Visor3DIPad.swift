@@ -1271,7 +1271,7 @@ public struct Visor3DIPad: View {
         // En el iPhone el panel (lo elegido, la caja, niveles y categorias) va en su hoja.
         .sheet(isPresented: panelEnHoja) { hojaPanel }
         .onDisappear { if visor.modeloAnotar != nil { visor.terminarAnotar() } }
-        .onChange(of: noche.activo) { _, _ in visor.vista?.repintar() }
+        .onChange(of: noche.tono) { _, _ in visor.vista?.repintar() }
     }
 
     @ViewBuilder private var botones: some View {

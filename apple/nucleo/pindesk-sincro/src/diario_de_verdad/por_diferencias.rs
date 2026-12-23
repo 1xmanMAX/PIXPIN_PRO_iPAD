@@ -646,3 +646,66 @@ fn al_acabar_la_vuelta_solo_se_tira_lo_que_ya_no_nombra_ninguna_base() {
     p.tel.recoger_objetos_sueltos(ahora + 25 * 3_600_000);
     assert!(!suelto.exists() && p.tel.hay_objeto(&r("dos")));
 }
+
+/// **Tras un apagon** un objeto puede quedar vacio, a medias o de ceros. No
+/// se da por bueno: ni se fusiona con el, ni impide que el siguiente cierre
+/// de su chat lo vuelva a escribir.
+#[test]
+fn un_objeto_roto_por_un_apagon_no_vale_y_se_reescribe_al_cerrar() {
+    let p = mundo(montar("dif-apagon"));
+    for (n, t) in ["uno", "dos", "tres", "cuatro"].iter().enumerate() {
+        escribe(&p, &p.tel, n + 1, Some("p1"), t, 0);
+    }
+    let c = &crate::CAPACIDADES;
+    va(&p, true, c, c);
+    let r: Vec<String> = p
+        .tel
+        .leer_mensajes()
+        .iter()
+        .filter(|m| kotlin::cadena(m, "proyecto") == Some("p1"))
+        .map(kotlin::resumen_de)
+        .collect();
+    assert!(r.len() >= 4);
+    let f = |r: &str| p.tel.raiz().join(format!("sincro/objetos/{r}.gz"));
+    let bueno = std::fs::read(f(&r[0])).unwrap();
+    let otro = std::fs::read(f(&r[1])).unwrap();
+    std::fs::write(f(&r[0]), b"").unwrap();
+    std::fs::write(f(&r[1]), vec![0u8; otro.len()]).unwrap();
+    std::fs::write(f(&r[2]), &bueno[..bueno.len() / 2]).unwrap();
+    // Entero, pero de otro mensaje.
+    std::fs::write(f(&r[3]), &bueno).unwrap();
+    disco::olvidar_objetos_buenos(&p.tel.raiz());
+    for x in &r[..4] {
+        assert!(!p.tel.hay_objeto(x) && p.tel.objeto(x).is_none());
+    }
+    // Cualquier cambio en el chat lo cierra otra vez.
+    escribe(&p, &p.tel, 9, Some("p1"), "nueve", 0);
+    va(&p, true, c, c);
+    disco::olvidar_objetos_buenos(&p.tel.raiz());
+    for x in &r {
+        assert!(p.tel.hay_objeto(x) && p.tel.objeto(x).is_some());
+    }
+}
+
+/// **Lo que una base nombra se escribe antes que ella**: si no se llega a
+/// guardar la base, sus objetos ya estan.
+#[test]
+fn los_objetos_van_al_disco_antes_que_la_base_que_los_nombra() {
+    let p = mundo(montar("dif-orden"));
+    // En todos: se corta al cerrar el primero, sea cual sea.
+    for (n, chat) in [Some("p1"), Some("p2"), None].into_iter().enumerate() {
+        escribe(&p, &p.tel, n + 1, chat, &format!("nota {n}"), 0);
+    }
+    // Donde irian las bases con la tableta hay un archivo: no se pueden
+    // guardar, y la vuelta se corta justo ahi.
+    let base = p.tel.raiz().join("sincro/base");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("id-tab"), b"x").unwrap();
+    // Que al soltar no se barra (hoy ya se barrio): en un apagon no hay quien.
+    std::fs::write(p.tel.raiz().join("sincro/objetos-recogidos"), b"").unwrap();
+    assert!(p.vuelta_de(&p.tel, &p.tab, Como::default()).is_err());
+    let hay =
+        std::fs::read_dir(p.tel.raiz().join("sincro/objetos")).map_or(0, |l| l.flatten().count());
+    assert!(hay > 0, "los objetos del chat que se estaba cerrando");
+}

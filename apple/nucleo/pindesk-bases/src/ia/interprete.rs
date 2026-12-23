@@ -250,7 +250,8 @@ impl<'a> Interprete<'a> {
             | TipoProp::Texto
             | TipoProp::Url
             | TipoProp::Correo
-            | TipoProp::Telefono => match e {
+            | TipoProp::Telefono
+            | TipoProp::Lugar => match e {
                 V::Texto(s) => {
                     let limpio = if p.tipo == TipoProp::Texto {
                         s.clone()

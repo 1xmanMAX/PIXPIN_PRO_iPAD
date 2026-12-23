@@ -27,6 +27,7 @@ final class SoloTextoLectorIPad: UIView {
     private var tam = SoloTextoLectorIPad.tamDeFabrica
     private var tamAlEmpezar = SoloTextoLectorIPad.tamDeFabrica
     private var oscuro = false
+    private var enNegro = NegroPuro.activo
     var cargado: Bool { !parrafos.isEmpty }
 
     override init(frame: CGRect) {
@@ -72,8 +73,9 @@ final class SoloTextoLectorIPad: UIView {
     }
 
     func pintar(oscuro: Bool) {
-        guard oscuro != self.oscuro else { return }
+        guard oscuro != self.oscuro || (oscuro && enNegro != NegroPuro.activo) else { return }
         self.oscuro = oscuro
+        enNegro = NegroPuro.activo
         let ancla = parrafoArriba()
         componer()
         ir(aParrafo: ancla)
@@ -102,7 +104,8 @@ final class SoloTextoLectorIPad: UIView {
     }
 
     private var colorFondo: UIColor {
-        oscuro ? UIColor(red: 0.075, green: 0.075, blue: 0.082, alpha: 1) : UIColor(red: 0.98, green: 0.973, blue: 0.953, alpha: 1)
+        oscuro && NegroPuro.activo ? .black
+            : oscuro ? UIColor(red: 0.075, green: 0.075, blue: 0.082, alpha: 1) : UIColor(red: 0.98, green: 0.973, blue: 0.953, alpha: 1)
     }
 
     private func letra(_ t: CGFloat, negrita: Bool) -> UIFont {

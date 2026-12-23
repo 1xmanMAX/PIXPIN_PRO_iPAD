@@ -373,7 +373,7 @@ struct CuerpoSincro: View {
                                      set: { ajustes.fijar(sincroAutomatica: $0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Sincronizar sola")
-                        Text("Al aparecer un aparato, 30 s después de un cambio, cada 10 min y las tareas al instante.")
+                        Text("Al aparecer un aparato, 5 s después de un cambio, cada 10 min y las tareas al instante.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

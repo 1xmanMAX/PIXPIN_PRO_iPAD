@@ -138,6 +138,9 @@ pub fn calculos_de(t: TipoProp) -> Vec<FuncionCalculo> {
         F::PctNoVacias,
     ];
     let mut v = vec![F::Ninguno];
+    if t == T::Boton {
+        return v;
+    }
     let mas: &[F] = match t {
         T::Numero | T::Resumen | T::Formula => {
             &[F::Suma, F::Media, F::Mediana, F::Min, F::Max, F::Rango]
@@ -157,41 +160,14 @@ pub fn calculos_de(t: TipoProp) -> Vec<FuncionCalculo> {
         | T::Persona
         | T::Relacion
         | T::CreadoPor
-        | T::EditadoPor => &[F::Distintos],
-        T::Url | T::Correo | T::Telefono => &[],
+        | T::EditadoPor
+        | T::Lugar => &[F::Distintos],
+        T::Boton | T::Url | T::Correo | T::Telefono => &[],
     };
     v.extend(conteo);
     v.extend_from_slice(mas);
     v
 }
-
-/// Los doce tipos de la rejilla del editor de propiedad (maqueta 04).
-pub const TIPOS_PRINCIPALES: [TipoProp; 12] = [
-    TipoProp::Texto,
-    TipoProp::Numero,
-    TipoProp::Seleccion,
-    TipoProp::Multi,
-    TipoProp::Estado,
-    TipoProp::Fecha,
-    TipoProp::Persona,
-    TipoProp::Casilla,
-    TipoProp::Archivos,
-    TipoProp::Relacion,
-    TipoProp::Resumen,
-    TipoProp::Formula,
-];
-
-/// Los demas, tras «N tipos mas».
-pub const TIPOS_MAS: [TipoProp; 8] = [
-    TipoProp::Url,
-    TipoProp::Correo,
-    TipoProp::Telefono,
-    TipoProp::Id,
-    TipoProp::Creado,
-    TipoProp::Editado,
-    TipoProp::CreadoPor,
-    TipoProp::EditadoPor,
-];
 
 /// La configuracion con que nace una propiedad de `tipo` en el editor.
 /// `convertir`: viene de otra (un ESTADO nuevo trae sus tres grupos; uno
@@ -245,8 +221,17 @@ pub fn config_por_defecto(
             fuente: String::new(),
         },
         T::Id => ConfigProp::id("", 3),
+        T::Boton => ConfigProp::boton(),
         _ => ConfigProp::Ninguna,
     })
+}
+
+/// Por las que se puede ordenar o filtrar: un boton no tiene valor.
+pub fn con_valor(base: &Base) -> Vec<&Propiedad> {
+    base.vivas()
+        .into_iter()
+        .filter(|p| p.tipo != TipoProp::Boton)
+        .collect()
 }
 
 /// El enlace interno de una vista (§9.8): abre la coleccion con esa vista.

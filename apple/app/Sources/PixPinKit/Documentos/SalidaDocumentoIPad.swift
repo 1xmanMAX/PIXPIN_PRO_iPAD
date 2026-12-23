@@ -60,7 +60,7 @@ enum SalidaDocumentoIPad {
     /// `alAcabar` se llama al cerrarla (para borrar lo temporal).
     static func compartir(_ cosas: [Any], desde vista: UIView, alAcabar: (() -> Void)? = nil) {
         guard !cosas.isEmpty, let c = presentador(desde: vista) else { return }
-        let hoja = UIActivityViewController(activityItems: cosas, applicationActivities: nil)
+        let hoja = UIActivityViewController(activityItems: cosas, applicationActivities: [ActividadEnviarQR()])
         hoja.completionWithItemsHandler = { _, _, _, _ in alAcabar?() }
         if let pop = hoja.popoverPresentationController {
             pop.sourceView = vista

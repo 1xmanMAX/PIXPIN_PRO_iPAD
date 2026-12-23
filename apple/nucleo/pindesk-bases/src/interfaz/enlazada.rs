@@ -424,7 +424,8 @@ fn valor_de(
         | TipoProp::Texto
         | TipoProp::Url
         | TipoProp::Correo
-        | TipoProp::Telefono => {
+        | TipoProp::Telefono
+        | TipoProp::Lugar => {
             if !igual {
                 return None;
             }

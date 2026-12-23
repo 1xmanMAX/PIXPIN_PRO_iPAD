@@ -334,6 +334,32 @@ public final class Recordatorios {
         }
     }
 
+    /// **Deja puestas ya las notificaciones** (Siri apunta sin abrir la app:
+    /// si no se espera, el sistema la para antes de ponerlas).
+    /// `antes`: lo que habia puesto (`puestos`), para quitar lo que ya no
+    /// esta. Con la app abierta lo hace el vigia; sin abrir no se arranca:
+    /// haria sonar aqui dentro lo vencido.
+    func programarYa(nucleo: Nucleo, antes: Set<String> = []) async {
+        guard self.nucleo == nil else {
+            releer()
+            await lectura?.value
+            return
+        }
+        CentroAvisos.compartido.preparar()
+        let quedan = await Self.puestos(nucleo).filter { $0.cuando > Date() }
+        CentroAvisos.compartido.quitar(Array(antes.subtracting(quedan.map(\.clave))))
+        for r in quedan.prefix(Self.topeDelSistema) { CentroAvisos.compartido.poner(AvisosRecordatorio.aviso(de: r)) }
+    }
+
+    /// Los recordatorios de los chats, por su hora.
+    static func puestos(_ nucleo: Nucleo) async -> [RecordatorioPuesto] {
+        let desfase = desfaseLocalMs()
+        let leidos = await Task.detached(priority: .userInitiated) {
+            (try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? []
+        }.value
+        return leidos.map { RecordatorioPuesto($0, desfaseHoy: desfase) }.sorted { $0.cuando < $1.cuando }
+    }
+
     /// Releer tras un rato sin cambios (varios cambios seguidos, una vez).
     func releerConCalma() {
         releerLuego?.cancel()
