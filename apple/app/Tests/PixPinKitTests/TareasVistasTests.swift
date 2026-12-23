@@ -11,7 +11,7 @@ final class TareasVistasTests: XCTestCase {
     func testLasVistasSinListaYSusAtajos() {
         XCTAssertEqual(VistaDeTareas.todas.map(\.rotulo), ["Kanban", "Horario"])
         XCTAssertEqual(VistaDeTareas.todas.map(\.letraAtajo), ["k", "h"])
-        XCTAssertEqual(VistaDeTareas.horario.pista, "Horario · ⌃⌘H")
+        XCTAssertEqual(VistaDeTareas.horario.pista, "Horario")
         // Lo que el iPad guardaba antes, y las tarjetas que ya no existen, abren en el Kanban.
         XCTAssertEqual(vistaTareasDeTexto(texto: "Por fecha"), .kanban)
         XCTAssertEqual(vistaTareasDeTexto(texto: "Por lista"), .kanban)
