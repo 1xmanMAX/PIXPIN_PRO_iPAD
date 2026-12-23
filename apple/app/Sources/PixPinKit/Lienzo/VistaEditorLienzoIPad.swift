@@ -284,16 +284,22 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         let margen: CGFloat = 40
         let arriba = VistaEditorLienzoIPad.margenArriba
         let ancho = CGFloat(caja.x1 - caja.x0), alto = CGFloat(caja.y1 - caja.y0)
-        let z = min((bounds.width - margen * 2) / max(ancho, 1),
+        // El riel de la derecha no tapa el dibujo: el hueco es lo de su
+        // izquierda (en el iPhone, con menos margen al otro lado).
+        let izquierda: CGFloat = bounds.width < 500 ? 16 : margen
+        let derecha = VistaEditorLienzoIPad.margenDelRiel
+        let z = min((bounds.width - izquierda - derecha) / max(ancho, 1),
                     (bounds.height - margen * 2 - arriba) / max(alto, 1), 1)
         zoom = max(VistaEditorLienzoIPad.zoomMinimo, z)
-        origen = CGPoint(x: CGFloat(caja.x0) - (bounds.width / zoom - ancho) / 2,
+        origen = CGPoint(x: CGFloat(caja.x0) - ((bounds.width - izquierda - derecha) / zoom - ancho) / 2 - izquierda / zoom,
                          y: CGFloat(caja.y0) - ((bounds.height - arriba) / zoom - alto) / 2 - arriba / zoom)
         setNeedsDisplay()
     }
 
     /// Lo que tapan arriba la barra del visor y la de herramientas.
     static let margenArriba: CGFloat = 110
+    /// Lo que tapa a la derecha el riel, con su aire.
+    static let margenDelRiel: CGFloat = 64
 
     // MARK: Cuaderno (Windows 7e14a5c6, el Mac 321c3009)
 

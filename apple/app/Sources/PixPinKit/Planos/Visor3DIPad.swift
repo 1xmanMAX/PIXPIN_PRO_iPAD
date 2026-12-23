@@ -710,12 +710,19 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         encuadrar()
     }
 
+    /// El ancho donde encajar el modelo: en el iPhone, sin lo que tapa el riel
+    /// (a los dos lados, que el 3D gira por su centro).
+    private var anchoLibre: UInt32 {
+        guard bounds.width > 200, bounds.width < 500 else { return ancho }
+        return UInt32(Double(ancho) * Double((bounds.width - 90) / bounds.width))
+    }
+
     func encuadrar() {
         guard let d = visor.datos, bounds.width > 0 else { return }
         if let c = d.croquis, let caja = c.encuadre {
-            camara = camaraEncuadrarDesde(caja: caja, ancho: ancho, alto: alto, rumbo: c.rumbo, altura: c.altura)
+            camara = camaraEncuadrarDesde(caja: caja, ancho: anchoLibre, alto: alto, rumbo: c.rumbo, altura: c.altura)
         } else {
-            camara = camaraEncuadrar(caja: d.resumen.cajaUtil, ancho: ancho, alto: alto)
+            camara = camaraEncuadrar(caja: d.resumen.cajaUtil, ancho: anchoLibre, alto: alto)
         }
         encuadrado = true
         repintar()
@@ -725,7 +732,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
     func planta() {
         guard let d = visor.datos else { return }
         let caja = visor.cajaDeCorte ?? d.croquis?.encuadre ?? d.resumen.cajaUtil
-        camara = camaraEncuadrarDesde(caja: caja, ancho: ancho, alto: alto, rumbo: -Double.pi / 2, altura: 1.5697)
+        camara = camaraEncuadrarDesde(caja: caja, ancho: anchoLibre, alto: alto, rumbo: -Double.pi / 2, altura: 1.5697)
         encuadrado = true
         repintar()
     }

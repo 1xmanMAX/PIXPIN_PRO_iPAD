@@ -1006,7 +1006,10 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     func encuadrar() {
         pararInercia()
         guard let d = visor.datos, bounds.width > 0, bounds.height > 0 else { return }
-        camara = CamaraPlano.encuadrar(d.resumen.cajaUtil, ancho: anchoPx, alto: altoPx)
+        // El plano entero a la izquierda del riel, que si no lo tapa.
+        let riel = 60 * anchoPx / bounds.width
+        camara = CamaraPlano.encuadrar(d.resumen.cajaUtil, ancho: anchoPx - riel, alto: altoPx)
+        camara.centroX += riel / 2 * camara.px
         encuadrado = true
         repintar()
     }

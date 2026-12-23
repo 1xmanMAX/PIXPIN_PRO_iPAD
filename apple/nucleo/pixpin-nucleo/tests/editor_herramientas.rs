@@ -686,7 +686,12 @@ fn todas_dibujan(ed: &EditorLienzo, donde: &str) {
         let id = *p.imagenes.last().unwrap_or_else(|| panic!("{donde}: grafito sin mapa en {i}"));
         let m = pixpin_nucleo::grafito_plano::mapa_de_grafito(id).unwrap();
         assert_eq!(m.rgba.len(), (m.ancho * m.alto * 4) as usize);
-        assert!(m.rgba.chunks_exact(4).any(|c| c[3] > 40), "{donde}: el grafito casi no pinta en {i}");
+        // La punta empieza floja y el grano cambia en cada trazo: se mira
+        // cuando ya hay raya.
+        if i >= 8 {
+            let cargadas = m.rgba.chunks_exact(4).filter(|c| c[3] > 40).count();
+            assert!(cargadas > 20, "{donde}: el grafito casi no pinta en {i}: {cargadas}");
+        }
     }
     ed.puntero(FasePuntero::Soltar, 280.0, 160.0, None, 0, 1.0);
     // Y las formas que vienen detras, de grafito tambien, hasta coger el lapiz.
