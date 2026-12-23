@@ -311,6 +311,45 @@ def dxf():
     return "".join(f"{c}\n{v}\n" for c, v in pares)
 
 
+def letras_cad():
+    """Un cajetin con las letras de los planos: cada texto, centrado en una
+    casilla hecha a la medida de esa letra en Windows. Si se sale o no queda
+    en medio, la letra que se usa no mide lo mismo."""
+    pares = [(0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, "6"), (0, "ENDSEC"),
+             (0, "SECTION"), (2, "TABLES"), (0, "TABLE"), (2, "STYLE"), (70, "5")]
+    for nombre, letra, ancho in [("ARIAL", "arial.ttf", 1), ("ESTRECHA", "arialn.ttf", 1), ("ROMANA", "times.ttf", 1),
+                                 ("CALIBRI", "calibri.ttf", 1), ("SIMPLE", "romans.shx", 0.8)]:
+        pares += [(0, "STYLE"), (100, "AcDbSymbolTableRecord"), (100, "AcDbTextStyleTableRecord"), (2, nombre), (70, "0"),
+                  (40, "0"), (41, str(ancho)), (50, "0"), (71, "0"), (42, "1"), (3, letra), (4, "")]
+    pares += [(0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES")]
+
+    def casilla(x0, y0, x1, y1):
+        r = []
+        for a, b, c, d in [(x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)]:
+            r += [(0, "LINE"), (100, "AcDbEntity"), (8, "0"), (62, "8"), (100, "AcDbLine"), (10, str(a)), (20, str(b)), (30, "0"),
+                  (11, str(c)), (21, str(d)), (31, "0")]
+        return r
+
+    # Lo que mide cada texto en Windows con una mayuscula de 1.
+    for i, (estilo, texto, ancho) in enumerate([
+        ("ARIAL", "PLANTA BAJA 1:50", 12.25), ("ESTRECHA", "PLANTA BAJA 1:50", 10.04), ("ROMANA", "SECCION A-A", 9.41),
+        ("CALIBRI", "COTA +3.50 m", 8.86), ("SIMPLE", "EJE B - PILAR 12", 13.48),
+    ]):
+        y = 14 - i * 2.4
+        x = 7.0
+        pares += casilla(x - ancho / 2 - 0.3, y - 0.9, x + ancho / 2 + 0.3, y + 0.9)
+        pares += [(0, "TEXT"), (100, "AcDbEntity"), (8, "0"), (62, "7"), (100, "AcDbText"), (10, str(x - ancho / 2)), (20, str(y - 0.5)),
+                  (30, "0"), (40, "1"), (1, texto), (7, estilo), (72, "1"), (11, str(x)), (21, str(y)), (31, "0"),
+                  (100, "AcDbText"), (73, "2")]
+    # Un MTEXT en su caja: izquierda, centro y derecha, con otro interlineado.
+    pares += casilla(0.4, -3.4, 13.6, 2.6)
+    pares += [(0, "MTEXT"), (100, "AcDbEntity"), (8, "0"), (62, "7"), (100, "AcDbMText"), (10, "0.8"), (20, "2.2"), (30, "0"), (40, "0.8"),
+              (41, "12.4"), (71, "1"), (72, "1"),
+              (1, "\\pxql;Izquierda\\P\\pxqc;{\\fArial|b1|i0;Centrado}\\P\\pxqr;A la derecha"), (7, "ARIAL"), (44, "1.2")]
+    pares += [(0, "ENDSEC"), (0, "EOF")]
+    return "".join(f"{c}\n{v}\n" for c, v in pares)
+
+
 CUBO = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]
 CARAS = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4),
          (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
@@ -459,6 +498,7 @@ def hacer(carpeta):
     poner("muestra.epub", epub())
     poner("muestra.zip", zip_de([("leeme.txt", "Un zip de muestra.\n"), ("carpeta/dato.csv", "a,b\n1,2\n")]))
     poner("muestra.dxf", dxf())
+    poner("letras-cad.dxf", letras_cad())
     poner("muestra.obj", obj())
     poner("muestra.stl", stl())
     poner("muestra.usdz", usdz())

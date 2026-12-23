@@ -8,7 +8,7 @@
 //! - `\C1;` color ACI, `\c16711680;` color verdadero.
 //! - `\L`/`\l` subrayado, `\O`/`\o` sobrerrayado, `\K`/`\k` tachado.
 //! - `\S1^2;`, `\S1/2;`, `\S1#2;` fracciones apiladas.
-//! - `\A1;` alineacion vertical y `\p...;` propiedades de parrafo (se saltan).
+//! - `\A1;` alineacion vertical (se salta) y `\p...;` propiedades de parrafo (solo la alineacion, `q`).
 //! - `{ ... }` agrupa: lo de dentro no pasa afuera.
 
 use crate::color::Color;
@@ -46,6 +46,8 @@ pub struct Trozo {
     pub tachado: bool,
     /// Fraccion apilada (arriba, abajo); `texto` queda vacio.
     pub apilado: Option<(String, String)>,
+    /// La alineacion de su parrafo (`\pxqc;`): `l`, `c` o `r`.
+    pub alineacion: Option<char>,
 }
 
 /// Un parrafo: sus trozos.
@@ -65,6 +67,7 @@ struct Estado {
     subrayado: bool,
     sobrerrayado: bool,
     tachado: bool,
+    alineacion: Option<char>,
 }
 
 impl Estado {
@@ -84,6 +87,7 @@ impl Estado {
             sobrerrayado: self.sobrerrayado,
             tachado: self.tachado,
             apilado: None,
+            alineacion: self.alineacion,
         }
     }
 }
@@ -224,8 +228,19 @@ pub fn parrafos(t: &str) -> Vec<Parrafo> {
                             p.push(tr);
                         }
                     }
-                    'A' | 'p' => {
+                    'A' => {
                         argumento(&mut i);
+                    }
+                    'p' => {
+                        // De lo del parrafo, solo como se alinea (`q`); las
+                        // sangrias y los tabuladores se saltan.
+                        cerrar(&mut r, &mut actual, &e);
+                        for p in argumento(&mut i).split(',') {
+                            let p = p.trim_start_matches(['x', ' ']);
+                            if let Some(q) = p.strip_prefix('q') {
+                                e.alineacion = q.chars().next().map(|c| c.to_ascii_lowercase()).filter(|c| "lcr".contains(*c));
+                            }
+                        }
                     }
                     otro => {
                         // Codigo desconocido: se deja como texto.

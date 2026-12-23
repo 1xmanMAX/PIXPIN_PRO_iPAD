@@ -1601,16 +1601,16 @@ pub(crate) mod pruebas {
     #[test]
     fn con_letras_nuevas_el_plano_se_vuelve_a_leer() {
         // Sin letras del usuario, el nombre no lleva huella.
-        assert_eq!(cache::nombre_en_cache("abc", ""), "abc-l2.pxcad");
+        assert_eq!(cache::nombre_en_cache("abc", ""), "abc-l3.pxcad");
         let d = carpeta("huella");
         let vacia = pindesk_cad::letras::huella(&d.join("fuentes-shx"));
-        assert_eq!(cache::nombre_en_cache("abc", &vacia), "abc-l2.pxcad");
+        assert_eq!(cache::nombre_en_cache("abc", &vacia), "abc-l3.pxcad");
         std::fs::create_dir_all(d.join("fuentes-shx")).unwrap();
         std::fs::write(d.join("fuentes-shx").join("romans.shx"), b"x").unwrap();
         let con =
             cache::nombre_en_cache("abc", &pindesk_cad::letras::huella(&d.join("fuentes-shx")));
-        assert_ne!(con, "abc-l2.pxcad");
-        assert!(con.starts_with("abc-l2-") && con.ends_with(".pxcad"));
+        assert_ne!(con, "abc-l3.pxcad");
+        assert!(con.starts_with("abc-l3-") && con.ends_with(".pxcad"));
         let _ = std::fs::remove_dir_all(&d);
     }
 

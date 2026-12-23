@@ -42,6 +42,9 @@ struct Fuente {
     alto_mayuscula: f32,
     /// Con SHX: lo que se agranda una letra TrueType para casar con ella.
     escala_ttf: f32,
+    /// Lo que se estrecha para ocupar lo que la de Windows
+    /// ([`crate::letras::estrecho`]).
+    estrecho: f32,
 }
 
 /// Las carpetas de fuentes SHX: las del usuario (que pueden cambiar entre
@@ -64,9 +67,8 @@ pub struct Textos {
 /// La carpeta de las fuentes del sistema. Fuera de Windows no hay Segoe UI
 /// ni Arial Narrow: en el Mac se busca Arial en las de macOS (con APFS sin
 /// distinguir mayusculas, «arial.ttf» encuentra «Arial.ttf»); en iPad e
-/// iPhone y en Linux solo quedan las del usuario y las SHX de Hershey de
-/// PinDesk. Lo que no tenga letra no se rellena aqui: en Apple los textos
-/// los escribe Swift con Core Text.
+/// iPhone y en Linux, las del usuario, las que lleva la app con las mismas
+/// medidas (`letras::carpeta_de_la_app`) y las SHX de Hershey de PinDesk.
 #[cfg(windows)]
 const CARPETA_FUENTES: &str = "C:\\Windows\\Fonts";
 #[cfg(target_os = "macos")]
@@ -184,6 +186,7 @@ pub fn clave_de_familia(familia: &str, negrita: bool) -> Option<String> {
     };
     let r = buscar(&mias)
         .or_else(|| buscar(m))
+        .or_else(|| crate::letras::pareja_de_familia(&f, negrita))
         .map(|p| format!("ttf:{}", p.display()));
     if r.is_none() {
         // Se dice en el visor: «este plano pide letras que no estan».
@@ -196,7 +199,7 @@ pub fn clave_de_familia(familia: &str, negrita: bool) -> Option<String> {
 pub fn fichero_para(estilo: &str) -> Vec<String> {
     let e = estilo.trim().to_ascii_lowercase();
     let mut v = Vec::new();
-    if let Some(ruta) = e.strip_prefix("ttf:") {
+    if let Some(ruta) = estilo.trim().strip_prefix("ttf:") {
         v.push(ruta.to_string());
     }
     if !e.starts_with("ttf:") && (e.ends_with(".ttf") || e.ends_with(".otf") || e.ends_with(".ttc"))
@@ -254,10 +257,15 @@ impl Textos {
 
     fn fuente(&mut self, estilo: &str) -> Option<&mut Fuente> {
         // Casi siempre ya en minusculas y ya abierta: sin una cadena nueva.
-        if !estilo.bytes().any(|b| b.is_ascii_uppercase()) && self.fuentes.contains_key(estilo) {
+        let con_ruta = estilo.starts_with("ttf:");
+        if (con_ruta || !estilo.bytes().any(|b| b.is_ascii_uppercase()))
+            && self.fuentes.contains_key(estilo)
+        {
             return self.fuentes.get_mut(estilo)?.as_mut();
         }
-        let clave = estilo.to_ascii_lowercase();
+        // Una ruta entera, tal cual: el iPhone y Linux distinguen mayusculas
+        // (en minusculas no se encontraba y salia otra letra).
+        let clave = if con_ruta { estilo.to_string() } else { estilo.to_ascii_lowercase() };
         if !self.fuentes.contains_key(&clave) {
             let mut f = None;
             let shx = if clave.ends_with(".shx") || (!clave.is_empty() && !clave.contains('.')) {
@@ -303,6 +311,7 @@ impl Textos {
                         letras: HashMap::new(),
                         alto_mayuscula: if con_shx { 1.0 } else { mayus },
                         escala_ttf: if con_shx { 1.0 / mayus } else { 1.0 },
+                        estrecho: crate::letras::estrecho(&ruta, mayus),
                     });
                     break;
                 }
@@ -319,6 +328,7 @@ impl Textos {
                     letras: HashMap::new(),
                     alto_mayuscula: 1.0,
                     escala_ttf: 1.0,
+                    estrecho: 1.0,
                 });
             }
             self.fuentes.insert(clave.clone(), f);
@@ -463,6 +473,7 @@ impl Textos {
         giro: f64,
         enganche: u8,
         caja: f64,
+        interlineado: f64,
         estilo: &str,
         color: u32,
         t: &Afin,
@@ -481,7 +492,10 @@ impl Textos {
             ancho_sin_espacio: f64,
         }
         let mut renglones: Vec<Vec<Pieza>> = Vec::new();
+        // La alineacion del parrafo de cada renglon (`\pxqc;`), si la dice.
+        let mut alineaciones: Vec<Option<char>> = Vec::new();
         for p in parrafos {
+            let suya = p.iter().find_map(|t| t.alineacion);
             // Si el parrafo entero casi cabe en la caja, se estrecha un poco
             // en vez de partirlo: las letras de aqui no miden exactamente
             // como las de quien hizo el plano, y partir un «CT: 3825.8» en
@@ -542,13 +556,21 @@ impl Textos {
                 }
             }
             renglones.push(renglon);
+            alineaciones.resize(renglones.len(), suya);
         }
         let altos: Vec<f64> = renglones
             .iter()
             .map(|r| r.iter().map(|p| p.alto).fold(alto, f64::max))
             .collect();
+        // De renglon a renglon, 5/3 del alto por el interlineado del MTEXT.
+        let paso = 5.0 / 3.0
+            * if interlineado > 0.0 && interlineado.is_finite() {
+                interlineado.clamp(0.25, 4.0)
+            } else {
+                1.0
+            };
         let total: f64 = altos.first().copied().unwrap_or(alto)
-            + altos.iter().skip(1).map(|a| a * 5.0 / 3.0).sum::<f64>();
+            + altos.iter().skip(1).map(|a| a * paso).sum::<f64>();
         let col = (enganche.clamp(1, 9) - 1) % 3;
         let fila = (enganche.clamp(1, 9) - 1) / 3;
         let primero = altos.first().copied().unwrap_or(alto);
@@ -559,13 +581,23 @@ impl Textos {
         };
         for (i, r) in renglones.iter().enumerate() {
             if i > 0 {
-                y -= altos[i] * 5.0 / 3.0;
+                y -= altos[i] * paso;
             }
             let ancho: f64 = r.iter().map(|p| p.ancho).sum::<f64>()
                 - r.last().map_or(0.0, |p| p.ancho - p.ancho_sin_espacio);
-            let mut x = match col {
-                0 => 0.0,
-                1 => -ancho / 2.0,
+            let mut x = match (alineaciones.get(i).copied().flatten(), col) {
+                // Lo que dice el parrafo, dentro de su caja.
+                (Some(q), _) if caja > 0.0 && caja.is_finite() => {
+                    let izquierda = -caja * col as f64 / 2.0;
+                    izquierda
+                        + match q {
+                            'c' => (caja - ancho) / 2.0,
+                            'r' => caja - ancho,
+                            _ => 0.0,
+                        }
+                }
+                (_, 0) => 0.0,
+                (_, 1) => -ancho / 2.0,
                 _ => -ancho,
             };
             for p in r {
@@ -594,6 +626,8 @@ pub struct Trozo {
     pub color: Option<u32>,
     pub alto: Option<(bool, f64)>,
     pub ancho: Option<f64>,
+    /// Como se alinea su parrafo: `l`, `c` o `r` (nada: como el enganche).
+    pub alineacion: Option<char>,
 }
 
 /// Los parrafos de un MTEXT con el formato de cada trozo (lo lee
@@ -620,9 +654,14 @@ pub fn parrafos_de_mtext_con(
                         }
                         _ => s.texto,
                     };
+                    // Una SHX por `\F` puede venir sin su terminacion (Android).
+                    let fuente = s.fuente.as_ref().map(|f| {
+                        if s.shx && !f.contains('.') { format!("{f}.shx") } else { f.clone() }
+                    });
                     Trozo {
                         texto,
-                        fuente: s.fuente.as_ref().and_then(|f| clave(f, s.negrita)),
+                        alineacion: s.alineacion,
+                        fuente: fuente.and_then(|f| clave(&f, s.negrita)),
                         color: s.color.as_ref().and_then(crate::convertir::de_color),
                         alto: s.alto.map(|h| match h {
                             lector_cad::mtext::Alto::Factor(f) => (true, f),
@@ -676,12 +715,13 @@ impl Fuente {
                 }
                 None => rellenar_letra(&self.datos, ch).map(|mut l| {
                     let k = self.escala_ttf;
-                    if k != 1.0 {
+                    let kx = k * self.estrecho;
+                    if k != 1.0 || kx != 1.0 {
                         for p in &mut l.triangulos {
-                            p[0] *= k;
+                            p[0] *= kx;
                             p[1] *= k;
                         }
-                        l.avance *= k;
+                        l.avance *= kx;
                     }
                     l
                 }),
