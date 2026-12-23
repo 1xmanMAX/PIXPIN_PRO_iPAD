@@ -281,6 +281,32 @@ impl Par {
     }
 }
 
+/// **Quien responde sin `TCP_NODELAY` no espera al acuse** (23-dic-2026).
+/// El banco de arriba lo pone en los dos lados y por eso no se vio que las
+/// aplicaciones, al aceptar, no lo ponian: con dos escrituras por tramo, cada
+/// respuesta tardaba 40 ms de mas. `conectado` de `disco_android::prueba` no
+/// lo pone en ninguno.
+#[test]
+fn responder_por_un_socket_sin_nodelay_no_espera_al_acuse() {
+    let p = montar("sin-nodelay");
+    p.emparejar();
+    let tarda =
+        crate::disco_android::prueba::conectado(&p.tel, &p.tab, false, None, &p.reloj, |s| {
+            // Los primeros acuses de Linux salen sin espera.
+            for _ in 0..20 {
+                s.catalogo().unwrap();
+            }
+            let t = std::time::Instant::now();
+            for _ in 0..60 {
+                s.catalogo().unwrap();
+            }
+            t.elapsed()
+        })
+        .unwrap();
+    // Con dos escrituras por tramo, 5,3 s (medido); con una, centesimas.
+    assert!(tarda.as_millis() < 1_200, "60 preguntas en {tarda:?}");
+}
+
 struct Nuevo<'a> {
     id: &'a str,
     texto: &'a str,
@@ -546,11 +572,20 @@ fn apagado_todo_como_antes_y_con_el_mismo_resultado() {
 }
 
 #[test]
-fn cada_tantas_vueltas_se_mira_todo_aunque_nada_cambie() {
+fn cada_dia_y_no_por_dar_vueltas_se_mira_todo_aunque_nada_cambie() {
     let p = montar("verificar");
     tres_chats_al_dia(&p);
     p.tel.diario().cambiar_cursores("id-tab", |mut c| {
-        c.vueltas = diario::VUELTAS_POR_VERIFICACION;
+        c.vueltas = 10_000;
+        c
+    });
+    let quieta = p.vuelta().hecho;
+    assert_eq!(quieta.quietos, 3, "por muchas vueltas, no");
+    assert!(!quieta.trajo_algo(), "sin nada que repartir a otro");
+    mensaje(&p.tab, &p.reloj, nota("de-alli", "de la tableta"));
+    assert!(p.vuelta().hecho.trajo_algo());
+    p.tel.diario().cambiar_cursores("id-tab", |mut c| {
+        c.verificado -= diario::VERIFICAR_CADA_MS;
         c
     });
     assert_eq!(p.vuelta().hecho.quietos, 0, "la de verificar mira todo");

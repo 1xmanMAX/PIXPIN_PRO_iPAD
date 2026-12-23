@@ -800,6 +800,9 @@ impl Escucha {
             let _espera = EnEspera::nueva(&self.esperando);
             self.escucha.accept()?.0
         };
+        // Como quien llama: una respuesta en varios tramos no espera al acuse
+        // del primero, unos 40 ms cada vez (Windows 4a6aee88).
+        let _ = flujo.set_nodelay(true);
         if self.cerrada.load(Ordering::SeqCst) {
             return Ok(Atendido::Cerrada);
         }

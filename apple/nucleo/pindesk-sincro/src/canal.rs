@@ -13,7 +13,7 @@
 
 use std::io::{Read, Write};
 
-use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::aead::{Aead, AeadInPlace, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 
 use crate::codigo::hmac;
@@ -26,6 +26,8 @@ pub const NONCE: usize = 32;
 /// Lo mas grande que se admite en un tramo: 64 MiB. Un numero mayor solo
 /// puede venir de basura, o de alguien que quiere que reservemos memoria.
 pub const TOPE_DE_MENSAJE: usize = 64 << 20;
+/// Lo que GCM pone detras de lo cifrado para saber que nadie lo toco.
+const ETIQUETA: usize = 16;
 /// Lo mas grande que se manda de una vez al trocear un archivo: 1 MiB.
 pub const TOPE_DE_TRAMO: usize = 1 << 20;
 
@@ -238,8 +240,8 @@ impl<F: Read + Write> Canal<F> {
     ) -> Result<Canal<F>, ErrorCanal> {
         // Los dos escriben antes de leer: si los dos leyeran primero, se
         // quedarian esperandose el uno al otro para siempre.
-        flujo.write_all(magia)?;
-        flujo.write_all(&nonce_propio)?;
+        // De una sola escritura, como cada tramo ([Canal::mandar]).
+        flujo.write_all(&[&magia[..], &nonce_propio].concat())?;
         flujo.flush()?;
 
         let mut saludo = [0u8; 4 + NONCE];
@@ -479,28 +481,32 @@ impl<F: Read + Write> Canal<F> {
     /// El tramo en el cable: tipo (con su bit si va comprimido), cifrado y
     /// con su largo delante.
     fn cifrar_y_escribir(&mut self, tipo: u8, carga: &[u8]) -> Result<(), ErrorCanal> {
-        let mut claro = Vec::with_capacity(1 + carga.len());
-        claro.push(tipo);
-        claro.extend_from_slice(carga);
+        // El largo es el del criptograma (con su etiqueta), en cuatro bytes
+        // big-endian CON signo: es lo que escribe `DataOutputStream.writeInt`
+        // de Java.
+        let largo = 1 + carga.len() + ETIQUETA;
+        let mut tramo = Vec::with_capacity(4 + largo);
+        tramo.extend_from_slice(&(largo as i32).to_be_bytes());
+        tramo.push(tipo);
+        tramo.extend_from_slice(carga);
 
         let cifrador = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.claves.salida));
-        let cifrado = cifrador
-            .encrypt(
+        let etiqueta = cifrador
+            .encrypt_in_place_detached(
                 Nonce::from_slice(&iv(self.contador_salida)),
-                Payload {
-                    msg: &claro,
-                    aad: &[],
-                },
+                &[],
+                &mut tramo[4..],
             )
             .map_err(|_| ErrorCanal::CodigoDistinto)?;
+        tramo.extend_from_slice(&etiqueta);
         self.contador_salida += 1;
         self.enviados_por_el_cable += carga.len() as u64;
 
-        // El largo es el del criptograma, en cuatro bytes big-endian CON
-        // signo: es lo que escribe `DataOutputStream.writeInt` de Java.
-        self.flujo
-            .write_all(&(cifrado.len() as i32).to_be_bytes())?;
-        self.flujo.write_all(&cifrado)?;
+        // **De una sola escritura** (23-dic-2026). Eran dos, el largo y luego
+        // el cuerpo: en un socket sin `TCP_NODELAY` la segunda no salia hasta
+        // que el otro acusaba la primera, y el otro tarda unos 40 ms en
+        // acusar. Eso, en cada respuesta.
+        self.flujo.write_all(&tramo)?;
         Ok(())
     }
 
@@ -605,6 +611,77 @@ mod pruebas {
         // Dos contadores distintos nunca dan el mismo IV, que es lo que GCM
         // exige para no romperse.
         assert_ne!(iv(7), iv(8));
+    }
+
+    /// Lo que se escribe, y en cuantas veces.
+    #[derive(Default)]
+    struct Cuenta {
+        escrito: Vec<u8>,
+        veces: usize,
+    }
+
+    impl Read for Cuenta {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Ok(0)
+        }
+    }
+
+    impl Write for Cuenta {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.escrito.extend_from_slice(b);
+            self.veces += 1;
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn cada_tramo_sale_de_una_escritura_y_con_los_bytes_de_siempre() {
+        let claves = claves_de_sesion(
+            &clave_de_grupo("K7Q2M9XMPA"),
+            &[1u8; NONCE],
+            &[2u8; NONCE],
+            true,
+        );
+        let salida = claves.salida;
+        let mut c = Canal {
+            flujo: Cuenta::default(),
+            claves,
+            contador_salida: 0,
+            contador_entrada: 0,
+            enviados: 0,
+            recibidos: 0,
+            enviados_por_el_cable: 0,
+            recibidos_por_el_cable: 0,
+            comprimir: false,
+            compresor: None,
+            descompresor: None,
+        };
+        let cargas: [&[u8]; 3] = [b"", b"{\"t\":\"catalogo\"}", &[7u8; 70_000]];
+        for carga in cargas {
+            c.mandar(Tipo::Trozo, carga).unwrap();
+        }
+        assert_eq!(c.flujo.veces, cargas.len(), "una escritura por tramo");
+        // El cable, como se escribia antes: largo y cuerpo por separado.
+        let cifrador = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&salida));
+        let mut esperado = Vec::new();
+        for (i, carga) in cargas.iter().enumerate() {
+            let claro = [&[Tipo::Trozo.byte()], *carga].concat();
+            let cifrado = cifrador
+                .encrypt(
+                    Nonce::from_slice(&iv(i as u64)),
+                    Payload {
+                        msg: &claro,
+                        aad: &[],
+                    },
+                )
+                .unwrap();
+            esperado.extend_from_slice(&(cifrado.len() as i32).to_be_bytes());
+            esperado.extend_from_slice(&cifrado);
+        }
+        assert!(c.flujo.escrito == esperado, "ni un byte distinto");
     }
 
     /// Dos canales enfrentados sobre tuberias en memoria, para probar el

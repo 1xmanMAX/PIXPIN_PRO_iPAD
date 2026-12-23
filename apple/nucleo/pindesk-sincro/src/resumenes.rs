@@ -9,8 +9,10 @@
 //!
 //! **Ante la duda, se vuelve a leer**:
 //!
-//! - lo de texto, lo que se junta al llegar y lo de menos de [DESDE_BYTES]
-//!   no entra: se lee siempre;
+//! - lo de texto y lo que se junta al llegar no entra: se lee siempre;
+//! - lo de menos de [DESDE_BYTES] solo se recuerda dentro de una vuelta
+//!   (23-dic-2026: en cada una se leia tres o cuatro veces), con las mismas
+//!   dudas, y no se guarda ([ResumenesDeArchivos::olvidar_lo_pequeno]);
 //! - lo escrito justo antes de resumirlo no se fia (otra escritura en el
 //!   mismo tic podria dejar la misma fecha);
 //! - si cambia mientras se lee, no se recuerda nada;
@@ -48,7 +50,7 @@ use crate::disco::{self, UMBRAL_DE_CACHE, sha256_de};
 
 pub const NOMBRE: &str = "resumenes-de-archivos.tsv";
 const VERSION: u32 = 2;
-/// Por debajo, resumir cuesta menos de un milisegundo.
+/// Por debajo, resumir cuesta menos de un milisegundo: no se guarda.
 pub const DESDE_BYTES: u64 = 64 * 1024;
 /// Lo escrito a menos de esto de resumirlo se vuelve a leer.
 pub const RECIENTE_MS: i64 = crate::diario::RECIENTE_MS;
@@ -80,6 +82,8 @@ struct Dentro {
     cargada: bool,
     sucia: bool,
     mapa: HashMap<String, Entrada>,
+    /// Lo de menos de [DESDE_BYTES] leido en esta vuelta. Nunca al disco.
+    pequenos: HashMap<String, Entrada>,
     /// El dia de la ultima relectura de fondo y los bytes que lleva.
     dia: i64,
     releido: u64,
@@ -192,10 +196,13 @@ impl ResumenesDeArchivos {
         self.raiz.join(clave)
     }
 
-    /// Si `rel` puede ir por aqui.
+    /// Si `rel` puede guardarse aqui de una vuelta a otra.
     pub fn entra(rel: &str, bytes: u64) -> bool {
-        bytes >= DESDE_BYTES
-            && !disco::es_texto(rel)
+        bytes >= DESDE_BYTES && Self::se_puede_recordar(rel)
+    }
+
+    fn se_puede_recordar(rel: &str) -> bool {
+        !disco::es_texto(rel)
             && !disco::es_lista_que_se_junta(rel)
             && !disco::se_junta_al_llegar(rel)
     }
@@ -208,6 +215,50 @@ impl ResumenesDeArchivos {
         self.dentro().cuentas = Cuentas::default();
     }
 
+    /// Lo pequeno se lee otra vez en cada vuelta: se llama al empezarla y al
+    /// acabarla, en los dos lados.
+    pub fn olvidar_lo_pequeno(&self) {
+        self.dentro().pequenos = HashMap::new();
+    }
+
+    /// Lo de [Self::resumen] con un archivo de menos de [DESDE_BYTES].
+    fn resumen_pequeno(&self, clave: String, f: &Path, antes: Estado) -> io::Result<String> {
+        {
+            let mut d = self.dentro();
+            if let Some(r) = d
+                .pequenos
+                .get(&clave)
+                .filter(|e| fiable(e, &antes))
+                .map(|e| e.resumen.clone())
+            {
+                d.cuentas.recordados += 1;
+                return Ok(r);
+            }
+        }
+        let resumen = leer(f)?;
+        let ahora = ahora_ms();
+        // Si cambio mientras se leia, puede ser una mezcla.
+        let quieto = estado_de(f).as_ref() == Some(&antes);
+        let mut d = self.dentro();
+        d.cuentas.leidos += 1;
+        d.cuentas.bytes += antes.bytes;
+        if quieto {
+            d.pequenos.insert(
+                clave,
+                Entrada {
+                    estado: antes,
+                    resumen: resumen.clone(),
+                    calculado: ahora,
+                    verificado: ahora,
+                    bueno: String::new(),
+                },
+            );
+        } else {
+            d.pequenos.remove(&clave);
+        }
+        Ok(resumen)
+    }
+
     /// **El SHA-256 de los bytes de `f`** (`rel` es como viaja), recordado si
     /// se puede. Con `verificar`, lo que lleve un dia sin comprobarse se
     /// vuelve a leer.
@@ -215,7 +266,7 @@ impl ResumenesDeArchivos {
         let antes = estado_de(f);
         let clave = antes
             .as_ref()
-            .filter(|e| Self::entra(rel, e.bytes))
+            .filter(|_| Self::se_puede_recordar(rel))
             .and_then(|_| self.clave(f));
         let (Some(antes), Some(clave)) = (antes, clave) else {
             let r = leer(f)?;
@@ -224,6 +275,9 @@ impl ResumenesDeArchivos {
             d.cuentas.bytes += std::fs::metadata(f).map_or(0, |m| m.len());
             return Ok(r);
         };
+        if antes.bytes < DESDE_BYTES {
+            return self.resumen_pequeno(clave, f, antes);
+        }
         let previa = self.dentro().mapa.get(&clave).cloned();
         if let Some(e) = &previa {
             let toca = verificar && antes.bytes <= UMBRAL_DE_CACHE && caducado(e, ahora_ms());

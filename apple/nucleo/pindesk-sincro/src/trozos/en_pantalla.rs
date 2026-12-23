@@ -265,7 +265,7 @@ mod pruebas {
         let m = manifiesto(&origen, TROZO).unwrap();
         let mut p = Parcial::abrir(&raiz, "guardados/v.mp4", &m).unwrap();
         assert_eq!(mirar(&raiz, "guardados/v.mp4").fraccion(), Some(0.0));
-        p.poner(0, &datos[..TROZO as usize]).unwrap();
+        p.poner(&[(0, &datos[..TROZO as usize])]).1.unwrap();
         let f = mirar(&raiz, "guardados/v.mp4").fraccion().unwrap();
         assert!((f - 0.4998).abs() < 0.01, "{f}");
         assert!(hay_algo(&raiz));

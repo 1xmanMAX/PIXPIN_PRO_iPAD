@@ -23,6 +23,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use crate::Nucleo;
 use std::sync::Mutex;
 
 /// Lo que se espera sin mas toques en las tareas antes de mandarlas: lo
@@ -30,8 +31,13 @@ use std::sync::Mutex;
 pub const CALMA_TAREAS: i64 = 600;
 /// Y lo mas que se espera desde el primer toque, aunque no paren.
 pub const TOPE_TAREAS: i64 = 1_500;
-/// Lo que se espera sin cambios en los chats antes de mandarlos.
-pub const QUIETO: i64 = 30_000;
+/// Lo que se espera sin cambios en los chats antes de mandarlos. Eran 30 s,
+/// de cuando una vuelta lo miraba todo (Windows af5138b0, como Android).
+pub const QUIETO: i64 = 5_000;
+/// Y lo que se deja entre el final de una vuelta y la siguiente por un
+/// cambio de aqui: quien escribe para a pensar cada pocos segundos, y cada
+/// pausa no puede ser una vuelta.
+pub const ENTRE_CAMBIOS: i64 = 20_000;
 /// Cada cuanto se sincroniza aunque aqui no cambie nada.
 pub const PERIODO: i64 = 10 * 60_000;
 /// A los cuantos fallos seguidos se avisa.
@@ -123,6 +129,8 @@ pub struct Reloj {
     pub vista: Option<(Firma, i64)>,
     /// Cuando empezo la ultima vuelta automatica.
     pub ultima: Option<i64>,
+    /// Y cuando acabo ([`ENTRE_CAMBIOS`]).
+    pub acabada: Option<i64>,
     pub fallos_seguidos: u32,
     /// Las fichas con tareas cambiadas que aun no han salido.
     pub tareas: BTreeSet<String>,
@@ -172,7 +180,7 @@ impl Reloj {
         }
         if let (Some(base), Some((vista, desde))) = (self.base, self.vista)
             && vista != base
-            && ahora - desde >= QUIETO
+            && ahora >= self.sale_el_cambio(desde)
         {
             return Some(MotivoAuto::Cambio);
         }
@@ -180,6 +188,12 @@ impl Reloj {
             return Some(MotivoAuto::Periodo);
         }
         None
+    }
+
+    /// Cuando sale lo que cambio aqui y no se toca desde `desde`: a los
+    /// [`QUIETO`], y no antes de [`ENTRE_CAMBIOS`] de la vuelta de antes.
+    fn sale_el_cambio(&self, desde: i64) -> i64 {
+        (desde + QUIETO).max(self.acabada.map_or(i64::MIN, |a| a + ENTRE_CAMBIOS))
     }
 
     /// Cambiaron las tareas del chat de `ficha`, `ahora`.
@@ -241,6 +255,7 @@ impl Reloj {
     pub fn acabo(&mut self, bien: bool, firma: Firma, ahora: i64) -> bool {
         self.base = Some(firma);
         self.vista = Some((firma, ahora));
+        self.acabada = Some(ahora);
         if bien {
             self.fallos_seguidos = 0;
             false
@@ -272,11 +287,38 @@ impl Reloj {
             if let (Some(base), Some((vista, desde))) = (self.base, self.vista)
                 && vista != base
             {
-                v.push((desde + QUIETO - ahora).max(0));
+                v.push((self.sale_el_cambio(desde) - ahora).max(0));
             }
             v.push(self.ultima.map_or(0, |u| (u + PERIODO - ahora).max(0)));
         }
         v.into_iter().min()
+    }
+}
+
+/// **La huella de lo que una ronda puede traer de uno para otro**
+/// (`lo_que_se_reparte` de Windows af5138b0): los chats, y las marcas, las
+/// lapidas y las listas de los compartidos, que llegan sin contar en lo
+/// traido. Si no cambio tras la primera ronda y esta no trajo nada, no hay
+/// segunda: no hay que repartir.
+fn lo_que_se_reparte(raiz: &Path) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for f in [
+        pindesk_sincro::diario::RUTA_DE_MARCAS,
+        pindesk_sincro::diario::RUTA_DE_LAPIDAS,
+        "sincro/compartidos.json",
+    ] {
+        std::fs::read(raiz.join(f)).ok().hash(&mut h);
+    }
+    format!("{:?}-{:x}", firma_de(&raiz.join("proyectos")), h.finish())
+}
+
+#[uniffi::export]
+impl Nucleo {
+    /// La huella de [`lo_que_se_reparte`], para comparar antes y despues
+    /// de la primera ronda de «con todos».
+    pub fn huella_de_lo_que_se_reparte(&self) -> String {
+        lo_que_se_reparte(self.ruta())
     }
 }
 
@@ -427,7 +469,7 @@ mod pruebas {
     }
 
     #[test]
-    fn un_cambio_aqui_espera_treinta_segundos_quieto() {
+    fn un_cambio_aqui_espera_quieto_y_no_antes_de_entre_cambios() {
         let mut r = Reloj::default();
         r.responde("tel", true);
         r.ver(firma(1), 0);
@@ -610,7 +652,29 @@ mod pruebas {
         );
         r.tomar_tareas();
         r.ver(firma(5), 1_000);
-        assert_eq!(r.proximo(1_000, false), Some(QUIETO), "un cambio: la calma");
+        assert_eq!(
+            r.proximo(1_000, false),
+            Some(ENTRE_CAMBIOS - 1_000),
+            "un cambio recien acabada la vuelta: no antes de ENTRE_CAMBIOS"
+        );
+        r.ver(firma(6), 25_000);
+        assert_eq!(r.proximo(25_000, false), Some(QUIETO), "un cambio: la calma");
+    }
+
+    #[test]
+    fn la_huella_de_lo_que_se_reparte_cambia_con_los_chats_y_las_marcas() {
+        let r = std::env::temp_dir().join(format!("pindesk-reparte-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(r.join("proyectos")).unwrap();
+        std::fs::create_dir_all(r.join("sincro")).unwrap();
+        let a = lo_que_se_reparte(&r);
+        assert_eq!(a, lo_que_se_reparte(&r), "sin cambios, la misma");
+        std::fs::write(r.join(pindesk_sincro::diario::RUTA_DE_MARCAS), "{}\n").unwrap();
+        let b = lo_que_se_reparte(&r);
+        assert_ne!(a, b, "una marca nueva");
+        std::fs::write(r.join("proyectos/x.json"), "{}").unwrap();
+        assert_ne!(b, lo_que_se_reparte(&r), "un chat nuevo");
+        let _ = std::fs::remove_dir_all(&r);
     }
 
     #[test]
@@ -629,10 +693,15 @@ mod pruebas {
         r.ver_cambios(0, 0);
         r.empezo(0);
         assert!(!r.acabo(true, 0, 0));
+        // Recien acabada la vuelta, un cambio espera a ENTRE_CAMBIOS.
         r.ver_cambios(1, 1_000);
-        assert_eq!(r.siguiente(1_000 + QUIETO - 1, false), PasoAuto::Nada);
+        assert_eq!(r.siguiente(1_000 + QUIETO, false), PasoAuto::Nada);
+        assert_eq!(r.siguiente(ENTRE_CAMBIOS, false), PasoAuto::Entera { motivo: MotivoAuto::Cambio });
+        // Mas tarde, solo la calma.
+        r.ver_cambios(2, 30_000);
+        assert_eq!(r.siguiente(30_000 + QUIETO - 1, false), PasoAuto::Nada);
         assert_eq!(
-            r.siguiente(1_000 + QUIETO, false),
+            r.siguiente(30_000 + QUIETO, false),
             PasoAuto::Entera {
                 motivo: MotivoAuto::Cambio
             }
@@ -640,6 +709,6 @@ mod pruebas {
         // Se fue de la red: ya no hay con quien.
         r.olvidar("tel".into());
         assert!(r.con_quien().is_empty());
-        assert_eq!(r.siguiente(1_000 + QUIETO, false), PasoAuto::Nada);
+        assert_eq!(r.siguiente(30_000 + QUIETO, false), PasoAuto::Nada);
     }
 }

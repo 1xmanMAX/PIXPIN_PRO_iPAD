@@ -1127,41 +1127,93 @@ pub trait Disco {
         self.sincro().join("objetos")
     }
 
-    /// El contenido de lo acordado, por su resumen, comprimido.
+    fn archivo_de_objeto(&self, resumen: &str) -> PathBuf {
+        self.carpeta_de_objetos().join(format!("{resumen}.gz"))
+    }
+
+    /// El contenido de lo acordado, por su resumen, comprimido. **Solo si es
+    /// el suyo**: uno vacio, a medias o de ceros (un apagon) es como si no
+    /// estuviera.
     fn objeto(&self, resumen: &str) -> Option<String> {
         if resumen.is_empty() || !resumen.chars().all(|c| c.is_ascii_alphanumeric()) {
             return None;
         }
-        let bytes = std::fs::read(self.carpeta_de_objetos().join(format!("{resumen}.gz"))).ok()?;
+        let f = self.archivo_de_objeto(resumen);
+        let sello = sello_de(&f)?;
+        let bytes = std::fs::read(&f).ok()?;
         let mut s = String::new();
         flate2::read::GzDecoder::new(&bytes[..])
             .read_to_string(&mut s)
             .ok()?;
+        if canonico::sha256_hex(s.as_bytes()) != resumen {
+            return None;
+        }
+        objetos_buenos(&self.raiz(), |b| b.insert(resumen.into(), sello));
         Some(s)
     }
 
+    /// Si esta y es bueno ([Disco::objeto]). Se lee una vez por proceso: el
+    /// que ya se comprobo y sigue con su tamano y su fecha no se relee (al
+    /// cerrar un chat se pregunta por cada uno de sus mensajes).
     fn hay_objeto(&self, resumen: &str) -> bool {
-        self.carpeta_de_objetos()
-            .join(format!("{resumen}.gz"))
-            .is_file()
+        let Some(sello) = sello_de(&self.archivo_de_objeto(resumen)) else {
+            return false;
+        };
+        objetos_buenos(&self.raiz(), |b| b.get(resumen) == Some(&sello))
+            || self.objeto(resumen).is_some()
     }
 
     fn escribir_objeto(&self, resumen: &str, canonico: &str) -> io::Result<()> {
         if self.hay_objeto(resumen) {
             return Ok(());
         }
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-        gz.write_all(canonico.as_bytes())?;
-        escribir_atomico(
-            &self.carpeta_de_objetos().join(format!("{resumen}.gz")),
-            &gz.finish()?,
-        )
+        escribir_atomico(&self.archivo_de_objeto(resumen), &comprimido(canonico)?)
+    }
+
+    /// Escribe `objetos` (resumen y contenido) y vuelve **con todos en el
+    /// disco** (`pindesk_sistema::duradero::escribir_varios`).
+    fn escribir_objetos(&self, objetos: &mut Vec<(String, String)>) {
+        let ficheros: Vec<(PathBuf, Vec<u8>)> = objetos
+            .iter()
+            .filter_map(|(r, t)| Some((self.archivo_de_objeto(r), comprimido(t).ok()?)))
+            .collect();
+        let hechos = pindesk_sistema::duradero::escribir_varios(&ficheros);
+        // Lo recien escrito, comprobado: es lo que se acaba de resumir.
+        let sellos: Vec<(String, Sello)> = ficheros
+            .iter()
+            .zip(hechos)
+            .filter(|(_, bien)| *bien)
+            .filter_map(|((f, _), _)| {
+                let r = f.file_stem()?.to_string_lossy().to_string();
+                Some((r, sello_de(f)?))
+            })
+            .collect();
+        objetos_buenos(&self.raiz(), |b| b.extend(sellos));
+        objetos.clear();
     }
 
     /// `Disco.guardarObjetosDeBase`: guarda lo acordado que siga aqui igual.
+    /// **Va antes que [Disco::guardar_base]** (23-dic-2026): al volver estan
+    /// en el disco, asi que un apagon nunca deja una base que nombre lo que
+    /// no llego a escribirse. De uno en uno, cada mensaje costaba dos esperas
+    /// al disco: era casi todo el cierre de la primera vuelta.
     /// Lo que ya no senala ninguna base se tira al acabar la vuelta
     /// ([Disco::recoger_objetos_sueltos]).
     fn guardar_objetos_de_base(&self, chat: &str, base: &Base) {
+        // Los que van juntos al disco. Dos mensajes iguales son un objeto.
+        let mut juntos: Vec<(String, String)> = Vec::new();
+        let mut pesan = 0;
+        let mut vistos: HashSet<String> = HashSet::new();
+        let mut poner = |resumen: &str, t: String| {
+            if vistos.insert(resumen.to_string()) {
+                pesan += t.len();
+                juntos.push((resumen.to_string(), t));
+                if pesan >= OBJETOS_JUNTOS {
+                    self.escribir_objetos(&mut juntos);
+                    pesan = 0;
+                }
+            }
+        };
         for (rel, resumen) in base.archivos.iter() {
             if !es_texto(rel) || self.hay_objeto(resumen) || !self.ruta(chat, rel).is_file() {
                 continue;
@@ -1169,7 +1221,7 @@ pub trait Disco {
             if let Ok(t) = self.texto_de(chat, rel) {
                 let c = canonico::de(&t);
                 if canonico::sha256_hex(c.as_bytes()) == resumen {
-                    let _ = self.escribir_objeto(resumen, &c);
+                    poner(resumen, c);
                 }
             }
         }
@@ -1178,10 +1230,9 @@ pub trait Disco {
             .iter()
             .filter(|(_, r)| *r != BORRADO && !self.hay_objeto(r))
             .collect();
-        if faltan.is_empty() {
-            return;
-        }
-        if let Ok(l) = self.mensajes_por_clave(chat) {
+        if !faltan.is_empty()
+            && let Ok(l) = self.mensajes_por_clave(chat)
+        {
             let mut por_clave = HashMap::new();
             for (k, m) in &l {
                 por_clave.entry(k.as_str()).or_insert(m);
@@ -1192,10 +1243,11 @@ pub trait Disco {
                 };
                 let t = kotlin::texto_de_base(m);
                 if canonico::sha256_hex(t.as_bytes()) == resumen {
-                    let _ = self.escribir_objeto(resumen, &t);
+                    poner(resumen, t);
                 }
             }
         }
+        self.escribir_objetos(&mut juntos);
     }
 
     /// **Tira los objetos que esta vuelta dejo sin dueno**
@@ -1222,7 +1274,8 @@ pub trait Disco {
                 })
                 .unwrap_or_default();
         } else {
-            sobran.retain(|r| self.hay_objeto(r));
+            // Bueno o no: aqui solo se trata de borrarlo.
+            sobran.retain(|r| self.archivo_de_objeto(r).is_file());
         }
         let bases = self.sincro().join("base");
         if !bases.is_dir() {
@@ -1232,8 +1285,9 @@ pub trait Disco {
             return;
         }
         for r in &sobran {
-            let _ = std::fs::remove_file(self.carpeta_de_objetos().join(format!("{r}.gz")));
+            let _ = std::fs::remove_file(self.archivo_de_objeto(r));
         }
+        objetos_buenos(&self.raiz(), |b| b.retain(|r, _| !sobran.contains(r)));
         if toda {
             let _ = std::fs::write(&marca, b"");
         }
@@ -2283,6 +2337,32 @@ static SUELTOS: std::sync::Mutex<BTreeMap<PathBuf, HashSet<String>>> =
 fn sueltos_de<T>(raiz: &Path, con: impl FnOnce(&mut HashSet<String>) -> T) -> T {
     let mut s = SUELTOS.lock().unwrap_or_else(|e| e.into_inner());
     con(s.entry(raiz.to_path_buf()).or_default())
+}
+
+/// Lo que se junta de lo acordado antes de escribirlo ([Disco::guardar_objetos_de_base]).
+const OBJETOS_JUNTOS: usize = 8 << 20;
+
+type ObjetosBuenos = HashMap<String, Sello>;
+
+/// Los objetos ya comprobados, por carpeta de datos ([Disco::hay_objeto]).
+static OBJETOS_BUENOS: std::sync::Mutex<BTreeMap<PathBuf, ObjetosBuenos>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+fn objetos_buenos<T>(raiz: &Path, con: impl FnOnce(&mut ObjetosBuenos) -> T) -> T {
+    let mut s = OBJETOS_BUENOS.lock().unwrap_or_else(|e| e.into_inner());
+    con(s.entry(raiz.to_path_buf()).or_default())
+}
+
+/// Para las pruebas: como un proceso recien abierto.
+#[cfg(test)]
+pub(crate) fn olvidar_objetos_buenos(raiz: &Path) {
+    objetos_buenos(raiz, ObjetosBuenos::clear);
+}
+
+fn comprimido(t: &str) -> io::Result<Vec<u8>> {
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(t.as_bytes())?;
+    gz.finish()
 }
 
 /// **Quita de `resumenes` los que salen entre comillas en `json`** (un

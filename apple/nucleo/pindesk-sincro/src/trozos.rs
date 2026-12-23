@@ -28,6 +28,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -76,7 +77,10 @@ pub const CARPETA: &str = "sincro-trozos";
 pub struct Ajustes {
     pub trozo: u32,
     /// **Bytes en vuelo**, no numero de peticiones: cada `trozos_pide` /
-    /// `trozos_van` lleva tantos trozos como quepan aqui (2 MB = 4 de 512 KB).
+    /// `trozos_van` lleva tantos trozos como quepan aqui (16 MB = 32 de
+    /// 512 KB). Es el tope: se empieza por [VENTANA_DE_ENTRADA]
+    /// ([Ajustes::tras_una_ventana]). Es tambien lo que se tiene en memoria
+    /// a la vez, aqui y en el otro; todos aceptan [INDICES_MAXIMOS].
     pub bytes_en_vuelo: u32,
     /// Veces que se repite un mismo trozo malo (y comprobaciones enteras
     /// fallidas) antes de dejar el archivo para la vuelta siguiente.
@@ -94,7 +98,7 @@ impl Default for Ajustes {
     fn default() -> Self {
         Ajustes {
             trozo: TROZO,
-            bytes_en_vuelo: 2 << 20,
+            bytes_en_vuelo: 16 << 20,
             reintentos: 3,
             grande_desde: 20 << 20,
             pequenos_a_la_vez: 5,
@@ -109,6 +113,39 @@ impl Ajustes {
     /// [INDICES_MAXIMOS].
     pub fn ventana(&self) -> usize {
         ((self.bytes_en_vuelo / self.trozo.max(1)) as usize).clamp(1, INDICES_MAXIMOS)
+    }
+}
+
+/// Lo que lleva la primera ventana de cada lote, y lo de siempre con una red
+/// lenta.
+const VENTANA_DE_ENTRADA: u32 = 2 << 20;
+/// Una ventana que tarda menos dobla la siguiente…
+const VENTANA_CORTA: Duration = Duration::from_millis(500);
+/// … y la que tarda mas la parte por la mitad.
+const VENTANA_LARGA: Duration = Duration::from_millis(1_500);
+
+impl Ajustes {
+    /// Con los que se empieza un lote.
+    pub fn de_entrada(self) -> Ajustes {
+        Ajustes {
+            bytes_en_vuelo: self.bytes_en_vuelo.min(VENTANA_DE_ENTRADA),
+            ..self
+        }
+    }
+
+    /// **La ventana se acomoda a la red** (23-dic-2026): la grande quita
+    /// esperas, pero entre ventana y ventana es donde se cede el paso a un
+    /// envio, se atiende «Detener» y se confirma lo llegado. Con una red
+    /// lenta, 16 MB serian muchos segundos sin nada de eso, y en un corte se
+    /// perderian enteros. `tope`: los ajustes de verdad.
+    pub fn tras_una_ventana(&mut self, tope: &Ajustes, tardo: Duration) {
+        let menos = tope.bytes_en_vuelo.min(VENTANA_DE_ENTRADA);
+        if tardo < VENTANA_CORTA {
+            self.bytes_en_vuelo = self.bytes_en_vuelo.saturating_mul(2);
+        } else if tardo > VENTANA_LARGA {
+            self.bytes_en_vuelo /= 2;
+        }
+        self.bytes_en_vuelo = self.bytes_en_vuelo.clamp(menos, tope.bytes_en_vuelo);
     }
 }
 
@@ -506,27 +543,60 @@ impl Parcial {
         self.confirmados.iter().all(|x| *x)
     }
 
-    /// **Pone el trozo `i` si es bueno** (su largo y su resumen cuadran):
-    /// lo escribe, lo baja a disco y lo confirma. Uno malo no se escribe.
-    pub fn poner(&mut self, i: u32, datos: &[u8]) -> io::Result<bool> {
-        if i >= self.manifiesto.cuantos()
-            || datos.len() != self.manifiesto.largo_de(i)
-            || sha(datos) != self.manifiesto.hashes[i as usize]
-        {
-            return Ok(false);
+    /// **Pone los trozos buenos de una ventana** (los que su largo y su
+    /// resumen cuadran): los escribe, los baja a disco **juntos** y solo
+    /// entonces los confirma. Asi un apagon nunca deja confirmado lo que no
+    /// llego al disco; lo mas que se pierde es la ventana. Uno malo no se
+    /// escribe. Devuelve cuales quedaron y, si el disco fallo, el fallo (lo
+    /// escrito antes de el se queda confirmado).
+    pub fn poner(&mut self, trozos: &[(u32, &[u8])]) -> (Vec<bool>, io::Result<()>) {
+        let mut puestos = vec![false; trozos.len()];
+        let r = self.poner_en(trozos, &mut puestos);
+        (puestos, r)
+    }
+
+    fn poner_en(&mut self, trozos: &[(u32, &[u8])], puestos: &mut [bool]) -> io::Result<()> {
+        let mut f: Option<File> = None;
+        let mut escritos = Vec::with_capacity(trozos.len());
+        let mut fallo = None;
+        for (n, &(i, datos)) in trozos.iter().enumerate() {
+            if i >= self.manifiesto.cuantos()
+                || datos.len() != self.manifiesto.largo_de(i)
+                || sha(datos) != self.manifiesto.hashes[i as usize]
+            {
+                continue;
+            }
+            let desde = SeekFrom::Start(self.manifiesto.desde(i));
+            let escrito = (|| {
+                let f = match &mut f {
+                    Some(f) => f,
+                    None => f.insert(
+                        OpenOptions::new()
+                            .create(true)
+                            .write(true)
+                            .truncate(false)
+                            .open(self.parte())?,
+                    ),
+                };
+                f.seek(desde)?;
+                f.write_all(datos)
+            })();
+            if let Err(e) = escrito {
+                fallo = Some(e);
+                break;
+            }
+            escritos.push((n, i));
         }
-        let mut f = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(self.parte())?;
-        f.seek(SeekFrom::Start(self.manifiesto.desde(i)))?;
-        f.write_all(datos)?;
-        f.sync_data()?;
-        drop(f);
-        self.confirmados[i as usize] = true;
-        self.guardar_estado()?;
-        Ok(true)
+        if let Some(f) = f.filter(|_| !escritos.is_empty()) {
+            f.sync_data()?;
+            drop(f);
+            for (n, i) in escritos {
+                puestos[n] = true;
+                self.confirmados[i as usize] = true;
+            }
+            self.guardar_estado()?;
+        }
+        fallo.map_or(Ok(()), Err)
     }
 
     /// **Comprueba el archivo entero.** Si cuadra, lista vacia. Si no,
@@ -948,9 +1018,9 @@ mod pruebas {
         let mut p = Parcial::abrir(&d, "guardados/v.mp4", &m).unwrap();
         assert_eq!(p.faltan(), vec![0, 1, 2, 3]);
         // Uno malo no se confirma.
-        assert!(!p.poner(1, &datos[..65_536]).unwrap());
-        assert!(p.poner(1, &leer(&f, &m, 1).unwrap()).unwrap());
-        assert!(p.poner(3, &leer(&f, &m, 3).unwrap()).unwrap());
+        assert!(!p.poner(&[(1, &datos[..65_536])]).0[0]);
+        assert!(p.poner(&[(1, &leer(&f, &m, 1).unwrap())]).0[0]);
+        assert!(p.poner(&[(3, &leer(&f, &m, 3).unwrap())]).0[0]);
         // El hueco: dos de cuatro, y nada seguido desde el principio.
         let h = hueco(&d, "guardados/v.mp4").unwrap();
         assert_eq!((h.confirmados, h.trozos, h.seguidos), (2, 4, 0));
@@ -959,9 +1029,9 @@ mod pruebas {
         let mut p = Parcial::abrir(&d, "guardados/v.mp4", &m).unwrap();
         assert_eq!(p.faltan(), vec![0, 2]);
         assert_eq!(p.ya_tiene(), 65_536 + (200_000 - 3 * 65_536));
-        assert!(p.poner(0, &leer(&f, &m, 0).unwrap()).unwrap());
+        assert!(p.poner(&[(0, &leer(&f, &m, 0).unwrap())]).0[0]);
         assert_eq!(hueco(&d, "guardados/v.mp4").unwrap().seguidos, 2 * 65_536);
-        assert!(p.poner(2, &leer(&f, &m, 2).unwrap()).unwrap());
+        assert!(p.poner(&[(2, &leer(&f, &m, 2).unwrap())]).0[0]);
         assert!(p.comprobar().unwrap().is_empty());
         assert_eq!(std::fs::read(p.parte()).unwrap(), datos);
         // Tocado en disco: solo el trozo malo se repite.

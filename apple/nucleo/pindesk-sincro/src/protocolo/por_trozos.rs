@@ -98,6 +98,22 @@ fn recibir_trozo<F: Read + Write>(c: &mut Canal<F>) -> Resultado<Vec<u8>> {
     Ok(datos)
 }
 
+/// Los `n` trozos que vienen seguidos, y el corte si no llegaron todos: lo
+/// llegado hasta ahi vale.
+fn recibir_trozos<F: Read + Write>(
+    c: &mut Canal<F>,
+    n: usize,
+) -> (Vec<Vec<u8>>, Option<ErrorSincro>) {
+    let mut v = Vec::with_capacity(n);
+    while v.len() < n {
+        match recibir_trozo(c) {
+            Ok(d) => v.push(d),
+            Err(e) => return (v, Some(e)),
+        }
+    }
+    (v, None)
+}
+
 /// **Se leen y se tiran los trozos de un `trozos_van` que no se atiende**:
 /// si no, la conversacion se descuadra. Si no se entiende cuantos son, se
 /// corta.
@@ -249,6 +265,7 @@ impl<D: Disco + ?Sized, F: Read + Write> Sesion<'_, D, F> {
             .collect();
         let mut vel = Velocidad::default();
         let t0 = std::time::Instant::now();
+        let mut ahora = aj.de_entrada();
         loop {
             for rel in urgencias::pedidos_de(en_cola.keys()) {
                 if let Some(i) = en_cola.get(&rel) {
@@ -271,10 +288,15 @@ impl<D: Disco + ?Sized, F: Read + Write> Sesion<'_, D, F> {
                 vel.apuntar(t0.elapsed().as_millis() as i64, n as i64);
                 velocidad::publicar(vel.bytes_por_segundo);
             };
+            let empezo = std::time::Instant::now();
             let r = match t.sentido {
-                Sentido::Traer => self.ventana_de_traer(t, e, &aj, &mut movido)?,
-                Sentido::Mandar => self.ventana_de_mandar(t, e, &aj, &mut movido)?,
+                Sentido::Traer => self.ventana_de_traer(t, e, &ahora, &mut movido)?,
+                Sentido::Mandar => self.ventana_de_mandar(t, e, &ahora, &mut movido)?,
             };
+            // Un archivo que cabe en una ventana no dice nada de la red.
+            if e.m.bytes > i64::from(ahora.bytes_en_vuelo) {
+                ahora.tras_una_ventana(&aj, empezo.elapsed());
+            }
             if let Some(f) = r {
                 salida[i] = Some(f);
                 cola.acabada(&i);
@@ -439,22 +461,28 @@ impl<D: Disco + ?Sized, F: Read + Write> Sesion<'_, D, F> {
         }
         // Se leen todos los prometidos antes de nada: dejar alguno en el
         // cable descuadraria la conversacion.
-        let mut llegados = Vec::with_capacity(pedidos.len());
-        for _ in &pedidos {
-            llegados.push(recibir_trozo(&mut self.canal)?);
+        let (llegados, corte) = recibir_trozos(&mut self.canal, pedidos.len());
+        let Some(p) = e.parcial.as_mut() else {
+            return Ok(Some(Final::Saltado));
+        };
+        let trozos: Vec<(u32, &[u8])> = pedidos
+            .iter()
+            .copied()
+            .zip(llegados.iter().map(Vec::as_slice))
+            .collect();
+        let (puestos, en_disco) = p.poner(&trozos);
+        // Cortada a mitad de la ventana: lo que llego ya esta confirmado.
+        if let Some(c) = corte {
+            return Err(c);
+        }
+        if en_disco.is_err() {
+            // El disco se lleno a medias: lo confirmado se queda.
+            disco::marcar_sin_espacio(&self.disco.raiz());
+            self.apuntar(&t.rel, "sin sitio");
+            return Ok(Some(Final::Saltado));
         }
         let mut demasiados = false;
-        for (i, datos) in pedidos.into_iter().zip(llegados) {
-            let Some(p) = e.parcial.as_mut() else { break };
-            let puesto = match p.poner(i, &datos) {
-                Ok(x) => x,
-                Err(_) => {
-                    // El disco se lleno a medias: lo confirmado se queda.
-                    disco::marcar_sin_espacio(&self.disco.raiz());
-                    self.apuntar(&t.rel, "sin sitio");
-                    return Ok(Some(Final::Saltado));
-                }
-            };
+        for ((i, datos), puesto) in trozos.into_iter().zip(puestos) {
             if puesto {
                 movido(datos.len() as u64);
                 self.apuntar(&t.rel, format!("trozo {i}"));
@@ -815,9 +843,24 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
         if q.indices.len() > tz::INDICES_MAXIMOS {
             return Err(corte("Demasiados trozos en una ida"));
         }
-        let mut datos = Vec::with_capacity(q.indices.len());
-        for _ in &q.indices {
-            datos.push(recibir_trozo(canal)?);
+        let (datos, corte) = recibir_trozos(canal, q.indices.len());
+        // Un indice que no cabe no es de ningun archivo: sale en `malos`.
+        let trozos: Vec<(u32, &[u8])> = q
+            .indices
+            .iter()
+            .map(|i| u32::try_from(*i).unwrap_or(u32::MAX))
+            .zip(datos.iter().map(Vec::as_slice))
+            .collect();
+        if let Some(c) = corte {
+            // Cortada a mitad de la ventana: lo que llego se confirma, y la
+            // vuelta siguiente sigue desde ahi.
+            if con.trozos
+                && let Some(p) = q.ruta.as_ref().and_then(|r| con.llegando.get_mut(r))
+                && Some(&p.manifiesto.resumen) == q.resumen.as_ref()
+            {
+                let _ = p.poner(&trozos);
+            }
+            return Err(c);
         }
         if !con.trozos {
             return Err(fallo(format!("No sé qué es «{}»", tz::VAN)));
@@ -831,13 +874,14 @@ impl<D: Disco + ?Sized> Respondedor<'_, D> {
             return Err(fallo(format!("Sin «{}» de {ruta}", tz::PON)));
         };
         (self.estado)(&format!("Recibiendo {}", Self::nombre(&ruta)));
-        let mut malos = Vec::new();
-        for (&i, d) in q.indices.iter().zip(&datos) {
-            let bueno = u32::try_from(i).is_ok_and(|i| parcial.poner(i, d).unwrap_or(false));
-            if !bueno {
-                malos.push(i);
-            }
-        }
+        let (puestos, _) = parcial.poner(&trozos);
+        let malos = q
+            .indices
+            .iter()
+            .zip(puestos)
+            .filter(|(_, bueno)| !bueno)
+            .map(|(i, _)| *i)
+            .collect();
         enviar(
             canal,
             &RespuestaDeTrozos {

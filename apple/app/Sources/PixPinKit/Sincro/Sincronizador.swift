@@ -491,7 +491,16 @@ public final class Sincronizador: ObservableObject {
         var textos: [String] = []
         var avisos: [String] = []
         var trajo = false
-        for ronda in 1 ... rondas {
+        // Si la primera no trajo nada y nada cambio en lo que se reparte,
+        // no hay segunda (Windows af5138b0): no hay que repartir.
+        let nucleo = self.nucleo
+        let antes = rondas > 1 ? await Task.detached(priority: .utility) { nucleo.huellaDeLoQueSeReparte() }.value : nil
+        var hizoAlgo = false
+        rondas: for ronda in 1 ... rondas {
+            if ronda > 1, !hizoAlgo {
+                let ahora = await Task.detached(priority: .utility) { nucleo.huellaDeLoQueSeReparte() }.value
+                if ahora == antes { break rondas }
+            }
             for fila in lista where !fallaron.contains(where: { $0.0 == fila.nombre }) {
                 guard let direccion = filas.first(where: { $0.id == fila.id })?.direccion else { continue }
                 let rotulo = rondas > 1 ? "Ronda \(ronda) de \(rondas) · " : ""
@@ -499,6 +508,7 @@ public final class Sincronizador: ObservableObject {
                 switch await vuelta(con: direccion, id: fila.id, alcance: .comoSiempre) {
                 case let .hecha(r):
                     trajo = trajo || r.trajo
+                    if r.trajo { hizoAlgo = true }
                     if !alDia.contains(r.otroNombre) { alDia.append(r.otroNombre) }
                     // De la segunda ronda solo se cuenta lo que hizo algo.
                     if ronda == 1 || r.traidos + r.enviados + r.fusionados + r.borrados > 0 {
