@@ -888,7 +888,7 @@ private struct CuerpoHtmlIPad: View {
                     .ignoresSafeArea(edges: .vertical)
             }
             if !quietud.moviendo {
-                Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
+                VeloDelReloj(noche.activo ? TonoDelVisor.oscuro : .white)
             }
             BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }

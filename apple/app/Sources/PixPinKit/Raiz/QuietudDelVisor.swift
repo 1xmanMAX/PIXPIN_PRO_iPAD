@@ -210,7 +210,7 @@ struct BarrasDeFilas<Barras: View>: ViewModifier {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(height: quietud.moviendo ? 0 : nil, alignment: .bottom)
                     .clipped()
-                    .background(.bar, ignoresSafeAreaEdges: .top)
+                    .background(Color(uiColor: TonoDelVisor.papel), ignoresSafeAreaEdges: .top)
                     .seVaAlMoverse(quietud.moviendo)
             }
             .animation(.easeInOut(duration: 0.22), value: quietud.moviendo)
@@ -249,6 +249,31 @@ extension View {
     /// La hora y la barra de casa tambien se van mientras se mueve.
     func pantallaCompleta(_ si: Bool) -> some View {
         statusBarHidden(si).persistentSystemOverlays(si ? .hidden : .automatic)
+    }
+}
+
+/// **Detras de la hora, el color del fondo del visor**, que se deshace hacia
+/// abajo. Antes era una banda de cristal: se tenia de lo que pasaba por
+/// debajo y acababa en un corte seco (el usuario, 23-dic: «no se esta
+/// camuflando»).
+struct VeloDelReloj: View {
+    let color: Color
+
+    init(_ color: Color) { self.color = color }
+    init(_ color: UIColor) { self.color = Color(uiColor: color) }
+
+    var body: some View {
+        Color.clear
+            .frame(height: 34)
+            .background(LinearGradient(stops: [.init(color: color, location: 0),
+                                               .init(color: color.opacity(0.92), location: 0.45),
+                                               .init(color: color.opacity(0.55), location: 0.72),
+                                               .init(color: color.opacity(0), location: 1)],
+                                       startPoint: .top, endPoint: .bottom),
+                        ignoresSafeAreaEdges: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .transition(.opacity)
     }
 }
 

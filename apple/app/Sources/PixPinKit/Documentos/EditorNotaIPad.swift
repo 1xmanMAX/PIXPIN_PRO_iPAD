@@ -684,7 +684,7 @@ struct EditorTextoIPad: View {
                 hoja(arriba: altoDeLasBarras + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width))
             }
             barras
-                .background(.bar, ignoresSafeAreaEdges: .top)
+                .background(Color(uiColor: TonoDelVisor.papel), ignoresSafeAreaEdges: .top)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { altoDeLasBarras = $0 }
                 .seVaAlMoverse(quietud.moviendo)

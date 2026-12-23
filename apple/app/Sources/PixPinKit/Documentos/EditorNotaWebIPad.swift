@@ -434,6 +434,7 @@ struct EditorNotaWebIPad: View {
                     .ignoresSafeArea(.container, edges: [.top, .bottom])
                     .onChange(of: arriba, initial: true) { _, h in c.ponerHueco(h) }
             }
+            VeloDelReloj(TonoDelVisor.papel).modifier(SeVaCon(quietud: c.quietud))
             BarraVisorIPad(tipo: "Nota", icono: "doc.richtext", titulo: c.titulo, archivo: "nota.md",
                            alRenombrar: { c.orden("titulo") }) {
                 Button {

@@ -887,7 +887,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         for v in [vistaPDF, miniaturas] as [UIView] { v.overrideUserInterfaceStyle = noche ? .light : .unspecified }
         vistaPDF.backgroundColor = noche
             ? (NegroPuro.activo ? .white : TonoDelVisor.mesaClara)
-            : UIColor { $0.userInterfaceStyle == .dark ? TonoDelVisor.mesaOscura : TonoDelVisor.mesaClara }
+            : TonoDelVisor.mesa
         pegatinas.alReves = noche
     }
 
@@ -1879,9 +1879,8 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-            // Con la pastilla puesta, la hora se lee sobre su banda.
             if aLaVista, !modelo.completa {
-                Color.clear.frame(height: 0).background(.bar, ignoresSafeAreaEdges: .top)
+                VeloDelReloj(noche.activo ? TonoDelVisor.oscuro : TonoDelVisor.mesa)
             }
             if modelo.completa {
                 HStack {
