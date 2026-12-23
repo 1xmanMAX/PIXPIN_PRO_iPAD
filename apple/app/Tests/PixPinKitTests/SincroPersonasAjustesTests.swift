@@ -80,6 +80,22 @@ final class AjustesFilasIPadTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
+    /// Cada ajuste sale en una pantalla de Ajustes, y solo en una; y todas
+    /// las pantallas estan en la portada.
+    @MainActor
+    func testCadaAjusteTieneSuSitioYSoloUno() {
+        for f in FilasAjustes.todas {
+            let sitios = PantallaAjustes.allCases.flatMap { p in
+                (p.propias.contains(f.id) ? ["\(p)"] : []) + p.grupos.filter { $0.lleva(f.id) }.map { "\(p)/\($0.titulo ?? "")" }
+            }
+            XCTAssertEqual(sitios.count, 1, "\(f.id): \(sitios)")
+            XCTAssertTrue(PantallaAjustes.donde(f.id)?.pantalla.filas.contains { $0.id == f.id } == true, f.id)
+        }
+        XCTAssertEqual(Set(PantallaAjustes.portada.flatMap { $0 }).union([.aparato]), Set(PantallaAjustes.allCases))
+        XCTAssertEqual(PantallaAjustes.donde("herramienta-lapiz")?.dentro, "Herramientas de la barra")
+        XCTAssertNil(PantallaAjustes.donde("no-existe"))
+    }
+
     func testElBuscadorEncuentraSinTildesEnTodasLasSecciones() {
         let ids = FilasAjustes.buscar("sincronízar SOLA").map(\.id)
         XCTAssertTrue(ids.contains("automatica"), "\(ids)")

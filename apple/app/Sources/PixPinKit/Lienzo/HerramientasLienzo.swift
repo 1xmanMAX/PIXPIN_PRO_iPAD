@@ -141,7 +141,7 @@ public struct HerramientaLienzo: Identifiable, Equatable {
         .init("imagen", "Imagen", .image, accion: true),
         .init("borrador", "Goma", .eraser, tecla: "b"),
         .init("compartir", "Compartir…", .shareIos, grupo: .sacar, accion: true),
-        .init("imprimir", "Imprimir… (⌘P)", .impresora, grupo: .sacar, accion: true),
+        .init("imprimir", "Imprimir…", .impresora, grupo: .sacar, accion: true),
     ]
 
     /// Solo las herramientas (lo que se puede dejar puesto), sin las

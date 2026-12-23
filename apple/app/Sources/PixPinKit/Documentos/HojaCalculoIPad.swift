@@ -540,7 +540,7 @@ struct VistaHojaIPad: View {
                 .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
                 if clase != .compact {
                     Button { modelo.copiar() } label: { IconoDeBarra("doc.on.doc") }
-                        .help("Copiar (⌘C)")
+                        .help("Copiar")
                 }
                 Button { compartirCopia() } label: { IconoDeBarra("square.and.arrow.up") }
                     .disabled(compartiendo)
@@ -667,18 +667,18 @@ struct VistaHojaIPad: View {
     private var formatos: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
-                boton("arrow.uturn.backward", "Deshacer (⌘Z)", activo: modelo.puedeDeshacer) { modelo.deshacer() }
+                boton("arrow.uturn.backward", "Deshacer", activo: modelo.puedeDeshacer) { modelo.deshacer() }
                     .keyboardShortcut("z", modifiers: .command)
-                boton("arrow.uturn.forward", "Rehacer (⇧⌘Z)", activo: modelo.puedeRehacer) { modelo.rehacer() }
+                boton("arrow.uturn.forward", "Rehacer", activo: modelo.puedeRehacer) { modelo.rehacer() }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
                 Divider().frame(height: 22)
-                boton("bold", "Negrita (⌘B)") { modelo.formato(.negrita) }
+                boton("bold", "Negrita") { modelo.formato(.negrita) }
                     .keyboardShortcut("b", modifiers: .command)
-                boton("italic", "Cursiva (⌘I)") { modelo.formato(.cursiva) }
+                boton("italic", "Cursiva") { modelo.formato(.cursiva) }
                     .keyboardShortcut("i", modifiers: .command)
-                boton("underline", "Subrayado (⌘U)") { modelo.formato(.subrayado) }
+                boton("underline", "Subrayado") { modelo.formato(.subrayado) }
                     .keyboardShortcut("u", modifiers: .command)
-                boton("strikethrough", "Tachado (⌘5)") { modelo.formato(.tachado) }
+                boton("strikethrough", "Tachado") { modelo.formato(.tachado) }
                     .keyboardShortcut("5", modifiers: .command)
                 Divider().frame(height: 22)
                 boton("text.alignleft", "Izquierda") { modelo.formato(.alinear(alineacion: "i")) }
@@ -704,9 +704,9 @@ struct VistaHojaIPad: View {
                 }
                 boton("eraser", "Borrar formato") { modelo.formato(.borrar) }
                 Divider().frame(height: 22)
-                boton("scissors", "Cortar (⌘X)") { modelo.copiar(cortar: true) }
+                boton("scissors", "Cortar") { modelo.copiar(cortar: true) }
                     .keyboardShortcut("x", modifiers: .command)
-                boton("doc.on.clipboard", "Pegar (⌘V)") { modelo.pegar() }
+                boton("doc.on.clipboard", "Pegar") { modelo.pegar() }
                     .keyboardShortcut("v", modifiers: .command)
                 boton("trash", "Vaciar lo elegido") { modelo.borrar() }
                 boton("rectangle.dashed", "Elegir un rango: toca la otra esquina", encendido: modelo.extender) {

@@ -315,7 +315,7 @@ public struct VistaAsistenteIPad: View {
                 .help(dictado.escuchando ? "Dejar de escuchar" : "Dictar")
                 if modelo.sePuedeParar {
                     Button { modelo.parar() } label: { Image(systemName: "stop.circle.fill").font(.title) }
-                        .help("Parar (⌘.)")
+                        .help("Parar")
                 } else {
                     Button(action: enviar) { Image(systemName: "arrow.up.circle.fill").font(.title) }
                         .disabled(texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || modelo.ocupado)

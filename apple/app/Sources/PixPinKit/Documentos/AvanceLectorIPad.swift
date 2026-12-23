@@ -89,7 +89,7 @@ struct BarraAvanceIPad: View {
                     boton("plus", "Más deprisa") { cambiar(1) }
                     boton(avance.enMarcha ? "pause.fill" : "play.fill",
                           avance.enMarcha ? "Pausa" : "Seguir") { avance.alternar() }
-                    boton("xmark", "Dejar de desplazar (D)") { cerrar() }
+                    boton("xmark", "Dejar de desplazar") { cerrar() }
                 }
                 Text(avance.quedan)
                     .font(.system(size: 12))

@@ -219,11 +219,11 @@ struct BarraBuscarEnChat: View {
                         .foregroundStyle(Paleta.proyectos.apagado)
                         .fixedSize()
                 }
-                boton("chevron.up", "Anterior (↑ o ⇧⌘G)") { buscador.mover(-1) }
+                boton("chevron.up", "Anterior") { buscador.mover(-1) }
                     .disabled(buscador.hallados.count < 2)
-                boton("chevron.down", "Siguiente (↓ o ⌘G)") { buscador.mover(1) }
+                boton("chevron.down", "Siguiente") { buscador.mover(1) }
                     .disabled(buscador.hallados.count < 2)
-                boton("xmark", "Cerrar la búsqueda (Esc)") { buscador.cerrar() }
+                boton("xmark", "Cerrar la búsqueda") { buscador.cerrar() }
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
@@ -292,7 +292,7 @@ struct BarraDeResultados: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Paleta.chat.enviar)
-                .help("Quitar el filtro e ir al elegido en su sitio (Intro)")
+                .help("Quitar el filtro e ir al elegido en su sitio")
         }
         .padding(.horizontal, 14)
         .frame(height: 34)

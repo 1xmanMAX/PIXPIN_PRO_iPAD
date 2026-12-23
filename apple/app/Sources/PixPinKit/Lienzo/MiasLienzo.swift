@@ -37,7 +37,7 @@ struct SeccionMias: View {
                 Text(Lengua.t("figp-vacia")).font(.caption2).foregroundStyle(.secondary)
             }
             rejilla
-            Text(Lengua.t("figp-pista")).font(.caption2).foregroundStyle(.secondary)
+            Text("Toca una para ponerla. Mantenla pulsada para compartirla o borrarla.").font(.caption2).foregroundStyle(.secondary)
         }
         .padding(4)
         .background(soltando ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))

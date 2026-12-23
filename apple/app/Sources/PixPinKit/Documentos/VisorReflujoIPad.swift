@@ -2177,17 +2177,17 @@ private struct CuerpoReflujoIPad: View {
         if let alEscribir {
             Button(action: alEscribir) { IconoDeBarra("pencil") }
                 .keyboardShortcut("e", modifiers: .command)
-                .help("Escribir (⌘E)")
+                .help("Escribir")
                 .accessibilityLabel("Escribir")
         }
         Button { c.escuchar() } label: {
             IconoDeBarra(voz.leyendo && c.escuchando ? "speaker.wave.2.fill" : "speaker.wave.2")
         }
-        .help("Escuchar (L)")
+        .help("Escuchar")
         .accessibilityLabel("Escuchar")
         if !compacto {
             Button { c.alternarAvance() } label: { IconoDeBarra("chevron.down.2", puesto: avance.activo) }
-                .help("Desplazar sola (D)")
+                .help("Desplazar sola")
                 .accessibilityLabel("Desplazar sola")
         }
         if !compacto || alEscribir == nil {
@@ -2199,7 +2199,7 @@ private struct CuerpoReflujoIPad: View {
         }
         if !compacto {
             Button { alternarBuscar() } label: { IconoDeBarra("magnifyingglass", puesto: modelo.buscando) }
-                .help("Buscar (⌘F)")
+                .help("Buscar")
             if !modelo.indice.isEmpty {
                 Button { modelo.viendoIndice = true } label: { IconoDeBarra("list.bullet.indent") }
                     .help("Índice")
@@ -2207,7 +2207,7 @@ private struct CuerpoReflujoIPad: View {
         }
         Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
             .keyboardShortcut("s", modifiers: [.command, .shift])
-            .help("Compartir con lo anotado (⇧⌘S)")
+            .help("Compartir con lo anotado")
             .accessibilityLabel("Compartir")
     }
 
@@ -2246,9 +2246,9 @@ private struct CuerpoReflujoIPad: View {
                 Divider()
             }
             Button { c.imprimir() } label: {
-                Label(marcos.lista.isEmpty ? "Imprimir… (⌘P)" : "Imprimir los marcos… (⌘P)", systemImage: "printer")
+                Label(marcos.lista.isEmpty ? "Imprimir…" : "Imprimir los marcos…", systemImage: "printer")
             }
-            Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre… (⇧⌘R)", systemImage: "pencil") }
+            Button { c.empezarRenombrar() } label: { Label("Cambiar el nombre…", systemImage: "pencil") }
             if let alPaginar {
                 Button(action: alPaginar) { Label("Ver paginado (como Word)", systemImage: "doc.richtext") }
             }

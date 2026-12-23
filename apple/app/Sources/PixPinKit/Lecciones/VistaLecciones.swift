@@ -244,7 +244,7 @@ struct FichaLeccionVista: View {
                     BotonCabecera(icono: "trash", rotulo: "Borrar") { preguntarBorrar = true }
                 }
                 BotonCabecera(icono: "checkmark", rotulo: ficha == nil ? "Guardar lección" : "Guardar cambios",
-                              ayuda: "Guardar (⌘S)", activo: true) { guardar() }
+                              ayuda: "Guardar", activo: true) { guardar() }
                     .keyboardShortcut("s")
                     .disabled(b.titulo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || guardando)
             }

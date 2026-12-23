@@ -236,7 +236,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             if let alCerrar { alCerrar() } else { nav.cerrarVisor() }
         }
         .keyboardShortcut(.cancelAction)
-        .help("Cerrar (Esc)")
+        .help("Cerrar")
     }
 
     /// «⋯»: lo del visor, el modo noche, fijar como pin y otra ventana.

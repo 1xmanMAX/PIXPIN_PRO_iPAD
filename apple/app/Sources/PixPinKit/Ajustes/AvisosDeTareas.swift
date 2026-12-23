@@ -12,62 +12,91 @@ struct SeccionAvisosDeTareas: View {
     @State private var a: AjustesDeAvisos?
     @State private var nuevo = 10
 
+    /// Que hace cada forma de avisar, dicho para quien no la conoce.
+    private static let formas: [(UInt8, String, String)] = [
+        (1, "rectangle.topthird.inset.filled", "Un aviso en la pantalla."),
+        (2, "phone.fill", "Suena como si te llamaran, también con el \(esteAparato) bloqueado."),
+        (3, "chart.bar.fill", "Avisos antes de la hora y, a la hora, una llamada."),
+    ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        Section {
             LlamadasConLaAppCerrada()
-            if let a {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Lengua.t("aviso-ajustes-nivel")).font(.headline)
-                    Picker("", selection: Binding(get: { a.predeterminado }, set: { v in cambiar { $0.predeterminado = v } })) {
-                        ForEach([UInt8(1), 2, 3], id: \.self) { n in
-                            Text(Lengua.t("aviso-nivel-\(n)")).tag(n)
+        } header: {
+            Text("Llamadas")
+        }
+        if let a {
+            Section {
+                ForEach(Self.formas, id: \.0) { n, icono, ayuda in
+                    let si = a.predeterminado == n
+                    Button { cambiar { $0.predeterminado = n } } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: icono).foregroundStyle(Paleta.v2.acento).frame(width: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Lengua.t("aviso-nivel-\(n)")).foregroundStyle(Color.primary)
+                                Text(ayuda).font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                            if si { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Paleta.v2.acento) }
                         }
+                        .contentShape(Rectangle())
                     }
-                    .pickerStyle(.segmented).labelsHidden()
-                    Text(Lengua.t("aviso-ajustes-nivel-ayuda")).font(.caption).foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(si ? .isSelected : [])
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(a.antelaciones, id: \.self) { m in
-                        HStack {
-                            Text(Lengua.t("aviso-ajustes-antes", ["cuanto": AvisosDeTareas.legible(m)]))
-                            Spacer()
-                            Button {
-                                cambiar { $0.antelaciones.removeAll { $0 == m } }
-                            } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.borderless)
-                        }
-                    }
-                    HStack {
-                        Stepper(value: $nuevo, in: 1...10_080, step: nuevo < 60 ? 5 : 15) {
-                            Text(AvisosDeTareas.legible(UInt32(nuevo)))
-                        }
-                        Button {
-                            let m = UInt32(nuevo)
-                            cambiar { if !$0.antelaciones.contains(m) { $0.antelaciones.append(m) } }
-                        } label: { Image(systemName: "plus.circle") }
-                            .buttonStyle(.borderless)
-                    }
-                    Text(Lengua.t("aviso-ajustes-antes-ayuda")).font(.caption).foregroundStyle(.secondary)
-                }
+            } header: {
+                Text("Cómo avisa una tarea con hora")
+            } footer: {
+                Text("Es lo que se pone de entrada. En cada tarea puedes elegir otra forma.")
+            }
+            if a.predeterminado == 3 { antes(a) }
+            Section {
                 Toggle(isOn: Binding(get: { a.sonarConNoMolestar }, set: { v in cambiar { $0.sonarConNoMolestar = v } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Lengua.t("aviso-ajustes-no-molestar"))
-                        Text(Lengua.t("aviso-ajustes-no-molestar-ayuda")).font(.caption).foregroundStyle(.secondary)
-                    }
+                    TituloAjuste(Lengua.t("aviso-ajustes-no-molestar"), Lengua.t("aviso-ajustes-no-molestar-ayuda"))
                 }
                 Toggle(isOn: Binding(get: { a.sonido }, set: { v in cambiar { $0.sonido = v } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Lengua.t("aviso-ajustes-sonido"))
-                        Text(Lengua.t("aviso-ajustes-sonido-ayuda")).font(.caption).foregroundStyle(.secondary)
-                    }
+                    TituloAjuste(Lengua.t("aviso-ajustes-sonido"), Lengua.t("aviso-ajustes-sonido-ayuda"))
                 }
-            } else {
-                ProgressView().controlSize(.small)
+            } header: {
+                Text("Sonido")
+            }
+        } else {
+            Section {
+                ProgressView().frame(maxWidth: .infinity)
+                    .task {
+                        let nucleo = self.nucleo
+                        a = await Task.detached(priority: .userInitiated) { nucleo.ajustesDeAvisos() }.value
+                    }
             }
         }
-        .task {
-            let nucleo = self.nucleo
-            a = await Task.detached(priority: .userInitiated) { nucleo.ajustesDeAvisos() }.value
+    }
+
+    /// Los avisos de antes: deslizar quita uno; «+» anade el de la rueda.
+    private func antes(_ a: AjustesDeAvisos) -> some View {
+        Section {
+            ForEach(a.antelaciones, id: \.self) { m in
+                HStack {
+                    Text(Lengua.t("aviso-ajustes-antes", ["cuanto": AvisosDeTareas.legible(m)]))
+                    Spacer()
+                    Button { cambiar { $0.antelaciones.removeAll { $0 == m } } } label: {
+                        Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Quitar")
+                }
+            }
+            Stepper(value: $nuevo, in: 5 ... 10_080, step: nuevo < 60 ? 5 : 15) {
+                Button {
+                    let m = UInt32(nuevo)
+                    cambiar { if !$0.antelaciones.contains(m) { $0.antelaciones.append(m) } }
+                } label: {
+                    Label("Añadir \(AvisosDeTareas.legible(UInt32(nuevo))) antes", systemImage: "plus.circle.fill")
+                }
+                .buttonStyle(.borderless)
+            }
+        } header: {
+            Text("Avisos antes de la hora")
         }
     }
 
@@ -103,11 +132,20 @@ private struct LlamadasConLaAppCerrada: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Llamadas con la app cerrada").font(.headline)
-            Text(dicho ?? estado).font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                Button("Probar en 10 segundos") {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Image(systemName: permiso == .si ? "checkmark.circle.fill" : permiso == .no ? "exclamationmark.triangle.fill" : "phone.arrow.down.left.fill")
+                    .font(.title2)
+                    .foregroundStyle(permiso == .si ? Color.green : permiso == .no ? Color.orange : Paleta.v2.acento)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(permiso == .si ? "Listas" : permiso == .no ? "Falta el permiso" : "Pruébalas")
+                    Text(dicho ?? estado).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 10) {
+                Button {
                     Task {
                         let alarma = await AlarmaDeLlamada.probar()
                         permiso = AlarmaDeLlamada.permiso
@@ -116,13 +154,18 @@ private struct LlamadasConLaAppCerrada: View {
                         try? await Task.sleep(for: .seconds(20))
                         dicho = nil
                     }
+                } label: {
+                    Label("Llámame en 10 segundos", systemImage: "phone.fill").frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
                 if permiso == .no, let ajustes = URL(string: UIApplication.openSettingsURLString) {
-                    Button("Abrir Ajustes") { UIApplication.shared.open(ajustes) }
+                    Button("Dar permiso") { UIApplication.shared.open(ajustes) }.buttonStyle(.bordered)
                 }
             }
-            .buttonStyle(.borderless)
+            .controlSize(.large)
         }
+        .padding(.vertical, 4)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             permiso = AlarmaDeLlamada.permiso
         }

@@ -275,8 +275,8 @@ public enum MarcaNota: CaseIterable, Sendable {
     var ayuda: String {
         switch self {
         case .titulo: "Título"
-        case .negrita: "Negrita (⌘B)"
-        case .cursiva: "Cursiva (⌘I)"
+        case .negrita: "Negrita"
+        case .cursiva: "Cursiva"
         case .tachado: "Tachado"
         case .lista: "Lista"
         case .casilla: "Casilla"
@@ -780,10 +780,10 @@ struct EditorTextoIPad: View {
                 }
                 if !modelo.leyendo {
                     Button { modelo.vista?.undoManager?.undo() } label: { IconoDeBarra("arrow.uturn.backward") }
-                        .help("Deshacer (⌘Z)")
+                        .help("Deshacer")
                         .accessibilityLabel("Deshacer")
                     Button { modelo.vista?.undoManager?.redo() } label: { IconoDeBarra("arrow.uturn.forward") }
-                        .help("Rehacer (⇧⌘Z)")
+                        .help("Rehacer")
                         .accessibilityLabel("Rehacer")
                 }
                 if modelo.comentarios != nil {
@@ -799,7 +799,7 @@ struct EditorTextoIPad: View {
                     .accessibilityLabel("Compartir")
                 if clase != .compact {
                     Button { modelo.buscar() } label: { IconoDeBarra("magnifyingglass") }
-                        .help("Buscar (⌘F)")
+                        .help("Buscar")
                     Button {
                         if !modelo.escuchar(clave: claveVoz) { sinVoz = true }
                     } label: {

@@ -61,7 +61,7 @@ public final class DictadoTimeline: ObservableObject {
             self.escritor = escritor
             desde = Date()
             grabando = true
-            rotulo = "🎙 Te escucho… toca el micrófono (o ⌘⇧M) para terminar"
+            rotulo = "🎙 Te escucho… toca el micrófono para terminar"
         } catch {
             entrada.removeTap(onBus: 0)
             motor.stop()
@@ -102,7 +102,7 @@ public final class DictadoTimeline: ObservableObject {
             if modelo.corrigiendo == nil {
                 if let viejo = pendiente { try? FileManager.default.removeItem(at: viejo.url) }
                 pendiente = nota
-                rotulo = "🎙 La nota de voz va con lo escrito: pulsa ↩"
+                rotulo = "🎙 La nota de voz va con lo escrito: envíalo"
             } else {
                 try? FileManager.default.removeItem(at: nota.url)
             }

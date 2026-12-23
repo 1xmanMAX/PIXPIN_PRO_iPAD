@@ -894,7 +894,7 @@ private struct CuerpoHtmlIPad: View {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {
                 Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
-                    .help("Buscar (⌘F)")
+                    .help("Buscar")
                     .accessibilityLabel("Buscar")
                 Menu { exportar } label: { IconoDeBarra("square.and.arrow.up") }
                     .help("Exportar")

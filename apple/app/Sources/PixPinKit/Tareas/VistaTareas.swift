@@ -371,7 +371,7 @@ public struct VistaTareas: View {
                 // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
                 BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
                     .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
-                BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer (⌘R)") { Task { await modelo.cargar() } }
+                BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer") { Task { await modelo.cargar() } }
                     .keyboardShortcut("r")
             }
         }
