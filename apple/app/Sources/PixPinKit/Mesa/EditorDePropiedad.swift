@@ -65,6 +65,8 @@ struct EditorDePropiedad<Texto: View>: View {
     let pulsar: () -> Void
     /// Elige las filas de la otra base, si la propiedad es una relacion.
     let elegirRelacion: () -> Void
+    /// El lugar con el punto de donde se esta.
+    let ponerLugar: (String) -> Void
     /// La linea de texto, que comparte el teclado y lo pendiente con la hoja.
     @ViewBuilder let texto: () -> Texto
 
@@ -107,7 +109,7 @@ struct EditorDePropiedad<Texto: View>: View {
         } else if p.tipo == "lugar" {
             HStack(spacing: 6) {
                 texto()
-                BotonDeMapa(guardado: p.paraEditar)
+                BotonDeMapa(guardado: p.paraEditar, poner: ponerLugar)
             }
         } else {
             texto().keyboardType(teclado)

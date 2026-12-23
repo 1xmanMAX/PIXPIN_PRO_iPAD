@@ -209,6 +209,9 @@ struct VistaDocumentoIPad: View {
                 guardar()
                 relacion = CeldaDeRelacion(base: id, fila: fila, prop: p.prop)
             },
+            ponerLugar: { [fila] texto in
+                hacer { m.mesa.ponerValorDeFila(id: id, fila: fila, prop: p.prop, texto: texto) }
+            },
             texto: { campo(Self.dePropiedad + p.prop, p.paraEditar, pista: Lengua.t("col-fmt-vacio"), multilinea: true) })
     }
 

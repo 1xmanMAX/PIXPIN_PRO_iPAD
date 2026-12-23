@@ -183,7 +183,13 @@ struct VistaRejillaIPad: View {
                     m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
                 }
                 .id("\(f.id)#\(c.id)")
-                .safeAreaInset(edge: .leading, spacing: 4) { BotonDeMapa(guardado: v) }
+                .safeAreaInset(edge: .leading, spacing: 4) {
+                    BotonDeMapa(guardado: v) { nuevo in
+                        // Tarda: si mientras tanto se paso a otra base, no.
+                        guard m.elegida == id else { return }
+                        m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
+                    }
+                }
             case "archivos":
                 Button { abrir(f.id) } label: { fichas(f.archivos.indices.contains(c.indice) ? f.archivos[c.indice] : []) }
                     .buttonStyle(.plain)
@@ -307,18 +313,49 @@ extension ModeloMesa {
 
 /// **Abrir un lugar en Mapas** (Windows 045e1991, Mac f45104e3): su punto,
 /// el enlace que lleve o la busqueda del nombre. Solo al tocarlo sale algo
-/// del aparato. Vacio, no sale.
+/// del aparato. **Vacio, pone donde se esta** («Usar mi ubicación», Mac
+/// e4f5fcda); con algo, eso va al mantenerlo pulsado.
 struct BotonDeMapa: View {
     let guardado: String
+    let poner: (String) -> Void
+    @State private var buscando = false
 
     var body: some View {
-        if let l = lugarDeCelda(guardado: guardado) {
-            Button { abrir(l) } label: {
-                Image(systemName: l.latitud == nil ? "map" : "mappin.and.ellipse").frame(width: 28, height: 28)
+        let lugar = lugarDeCelda(guardado: guardado)
+        Button { if let lugar { abrir(lugar) } else { ubicar() } } label: {
+            Group {
+                if buscando {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: lugar == nil ? "location" : lugar?.latitud == nil ? "map" : "mappin.and.ellipse")
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Paleta.v2.acento)
-            .accessibilityLabel(Lengua.t("col-lugar-abrir"))
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Paleta.v2.acento)
+        .disabled(buscando)
+        .accessibilityLabel(Lengua.t(lugar == nil ? "col-lugar-usar" : "col-lugar-abrir"))
+        .contextMenu {
+            if let l = lugar {
+                Button { ubicar() } label: { Label(Lengua.t("col-lugar-usar"), systemImage: "location") }
+                if l.latitud != nil, !l.nombre.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button { poner(l.nombre) } label: { Label(Lengua.t("col-lugar-quitar"), systemImage: "mappin.slash") }
+                }
+            }
+        }
+    }
+
+    private func ubicar() {
+        buscando = true
+        MiUbicacion.compartida.pedir { c in
+            buscando = false
+            guard let c else {
+                CuadrosIPad.avisar(Lengua.t("col-lugar-no"))
+                return
+            }
+            poner(lugarConPunto(guardado: guardado, latitud: c.latitude, longitud: c.longitude))
         }
     }
 

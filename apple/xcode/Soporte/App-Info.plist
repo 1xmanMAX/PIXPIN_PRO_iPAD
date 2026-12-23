@@ -156,6 +156,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>PinDesk busca tus otros aparatos (PC, Mac y móvil) en tu Wi-Fi para sincronizar tus proyectos sin pasar por internet.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PinDesk guarda dónde estás en una celda de Lugar cuando tocas «Usar mi ubicación».</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>PinDesk graba notas de voz para tus proyectos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

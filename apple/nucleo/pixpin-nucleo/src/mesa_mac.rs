@@ -226,6 +226,15 @@ pub fn lugar_de_celda(guardado: String) -> Option<LugarMac> {
     })
 }
 
+/// «Usar mi ubicacion» (Windows 045e1991): lo que se guarda con el punto
+/// hallado, conservando el nombre que ya tenia la celda.
+#[uniffi::export]
+pub fn lugar_con_punto(guardado: String, latitud: f64, longitud: f64) -> String {
+    use pindesk_bases::lugar::LugarDeMapa;
+    let nombre = LugarDeMapa::de(&guardado).nombre;
+    LugarDeMapa::nuevo(&nombre, Some((latitud, longitud))).texto()
+}
+
 #[uniffi::export]
 pub fn clave_de_calculo(funcion: String) -> String {
     match funcion.as_str() {
@@ -5036,6 +5045,11 @@ mod pruebas {
         let f3 = t3.filas.iter().find(|f| f.id == fila).unwrap();
         assert_eq!(f3.valores[ic], "1", "tras borrar una en la otra base");
         assert!(!m.atender_cambios(), "nada mas");
+                // «Usar mi ubicacion»: conserva el nombre y pone el punto.
+        let g = lugar_con_punto("Obra Norte".into(), -33.45, -70.66);
+        let l = lugar_de_celda(g).unwrap();
+        assert_eq!(l.nombre, "Obra Norte");
+        assert_eq!((l.latitud, l.longitud), (Some(-33.45), Some(-70.66)));
                 // Una formula: el error mientras se escribe, y se guarda su fuente.
         assert!(m.comprobar_formula(id.clone(), None, "1 +".into(), es()).is_some_and(|e| !e.is_empty()));
         assert_eq!(m.comprobar_formula(id.clone(), None, "1 + 2".into(), es()), None);
