@@ -352,7 +352,8 @@ struct BotonDeMapa: View {
         MiUbicacion.compartida.pedir { c in
             buscando = false
             guard let c else {
-                CuadrosIPad.avisar(Lengua.t("col-lugar-no"))
+                // El texto del catalogo habla de los ajustes de Windows.
+                CuadrosIPad.avisar("No se pudo saber dónde estás. Míralo en Ajustes › Privacidad y seguridad › Localización › PinDesk.")
                 return
             }
             poner(lugarConPunto(guardado: guardado, latitud: c.latitude, longitud: c.longitude))
