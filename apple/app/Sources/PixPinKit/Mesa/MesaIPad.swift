@@ -30,7 +30,7 @@ final class ModeloMesa: ObservableObject {
     static var alAbrir: String?
 
     /// Para «A una tabla del chat».
-    private let nucleo: Nucleo?
+    let nucleo: Nucleo?
 
     init(mesa: MesaMac, nucleo: Nucleo? = nil) {
         self.mesa = mesa
@@ -696,6 +696,8 @@ private struct VistaColeccionIPad: View {
     @State private var filtrando = false
     /// La propiedad que se edita (o una nueva).
     @State private var propiedad: PropiedadEnEdicion?
+    /// La IA de las bases abierta (crear o rellenar).
+    @State private var pedirIa: PeticionIa?
     @Environment(\.horizontalSizeClass) private var clase
 
     /// La tabla sin agrupar, por columnas: donde caben (el iPad).
@@ -762,6 +764,7 @@ private struct VistaColeccionIPad: View {
             FiltroDeMesa(t: t) { m.ponerFiltro(todas: $0, grupos: $1, $2) }.presentationDetents([.medium, .large])
         }
         .sheet(item: $propiedad) { e in HojaDePropiedad(p: e.p, m: m) }
+        .sheet(item: $pedirIa) { p in HojaIaIPad(peticion: p, m: m) }
         .sheet(item: $m.historialDe) { f in HojaDeHistorial(fila: f, m: m) }
         .sheet(item: $abierta) { f in
             if let id = m.elegida { VistaDocumentoIPad(id: id, fila: f.id, m: m) }
@@ -859,6 +862,19 @@ private struct VistaColeccionIPad: View {
                     Label(Lengua.t("col-imp-titulo") + "…", systemImage: "square.and.arrow.down")
                 }
                 Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
+                if let id = m.elegida, !m.enPrestada {
+                    Menu {
+                        Button(Lengua.t("col-ia-crear") + "…") { pedirIa = PeticionIa(base: id, filas: []) }
+                        Button(Lengua.t("col-ia-rellenar") + "…") {
+                            let filas = m.mesa.iaFilasARellenar(id: id, elegidas: [])
+                            if filas.isEmpty {
+                                m.avisar(Lengua.t("col-ia-fallo-nada"))
+                            } else {
+                                pedirIa = PeticionIa(base: id, filas: filas)
+                            }
+                        }
+                    } label: { Label("IA", systemImage: "sparkles") }
+                }
             }
             Menu {
                 ForEach([false, true], id: \.self) { entera in
