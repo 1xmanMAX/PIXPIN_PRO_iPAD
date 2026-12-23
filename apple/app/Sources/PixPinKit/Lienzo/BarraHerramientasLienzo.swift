@@ -607,36 +607,39 @@ struct AtajosLienzo: View {
 
     var body: some View {
         ZStack {
-            ForEach(HerramientaLienzo.herramientas.filter { $0.tecla != nil && !modelo.ocultas.contains($0.id) }) { h in
-                atajo(KeyEquivalent(h.tecla ?? " "), []) {
-                    // La letra del angulo con el angulo ya en la mano: la
-                    // variante de 90 grados y vuelta (Windows, `dibujo/mano.rs`).
-                    if h.id == "angulo", modelo.herramienta == "angulo" {
-                        _ = modelo.editor.alternarAnguloRecto()
-                        modelo.vista?.trasCambio()
-                    } else {
-                        modelo.elegir(h.id)
+            // Mirando, solo los de sacar el dibujo.
+            if modelo.editando {
+                ForEach(HerramientaLienzo.herramientas.filter { $0.tecla != nil && !modelo.ocultas.contains($0.id) }) { h in
+                    atajo(KeyEquivalent(h.tecla ?? " "), []) {
+                        // La letra del angulo con el angulo ya en la mano: la
+                        // variante de 90 grados y vuelta (Windows, `dibujo/mano.rs`).
+                        if h.id == "angulo", modelo.herramienta == "angulo" {
+                            _ = modelo.editor.alternarAnguloRecto()
+                            modelo.vista?.trasCambio()
+                        } else {
+                            modelo.elegir(h.id)
+                        }
                     }
                 }
-            }
-            // ↑↓ con el angulo en la mano: la letra griega de la marca recien
-            // puesta (cuando el lienzo no tiene el teclado; si lo tiene, lo
-            // hace `pressesBegan`).
-            if modelo.herramienta == "angulo" {
-                atajo(.upArrow, []) { modelo.vista?.cambiarLetraDeAngulo(1) }
-                atajo(.downArrow, []) { modelo.vista?.cambiarLetraDeAngulo(-1) }
-            }
-            ForEach(Array(["1", "2", "3"].enumerated()), id: \.offset) { _, c in
-                atajo(KeyEquivalent(Character(c)), []) {
-                    if let g = OpcionesEstiloLienzo.grosor(tecla: c) { modelo.cambiarEstilo(.grosor(grosor: g)) }
+                // ↑↓ con el angulo en la mano: la letra griega de la marca recien
+                // puesta (cuando el lienzo no tiene el teclado; si lo tiene, lo
+                // hace `pressesBegan`).
+                if modelo.herramienta == "angulo" {
+                    atajo(.upArrow, []) { modelo.vista?.cambiarLetraDeAngulo(1) }
+                    atajo(.downArrow, []) { modelo.vista?.cambiarLetraDeAngulo(-1) }
                 }
+                ForEach(Array(["1", "2", "3"].enumerated()), id: \.offset) { _, c in
+                    atajo(KeyEquivalent(Character(c)), []) {
+                        if let g = OpcionesEstiloLienzo.grosor(tecla: c) { modelo.cambiarEstilo(.grosor(grosor: g)) }
+                    }
+                }
+                // Intro con una tabla elegida: su cajetin (Windows).
+                atajo(.return, []) { if modelo.hayTablaElegida { modelo.editarTabla() } }
+                atajo(.delete, []) { modelo.borrarSeleccion() }
+                atajo(.deleteForward, []) { modelo.borrarSeleccion() }
+                atajo("a", .command) { modelo.seleccionarTodo() }
+                atajo("v", .command) { modelo.vista?.pegarDelPortapapeles() }
             }
-            // Intro con una tabla elegida: su cajetin (Windows).
-            atajo(.return, []) { if modelo.hayTablaElegida { modelo.editarTabla() } }
-            atajo(.delete, []) { modelo.borrarSeleccion() }
-            atajo(.deleteForward, []) { modelo.borrarSeleccion() }
-            atajo("a", .command) { modelo.seleccionarTodo() }
-            atajo("v", .command) { modelo.vista?.pegarDelPortapapeles() }
             atajo("p", .command) { modelo.imprimir() }
             atajo("s", [.command, .shift]) { modelo.compartir() }
             atajo("c", [.command, .shift]) { modelo.copiarComoPNG() }

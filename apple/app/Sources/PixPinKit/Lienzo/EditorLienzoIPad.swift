@@ -97,8 +97,10 @@ public struct EditorLienzoIPad: View {
                     }
                     if clase == .compact {
                         // En el iPhone, tres (caben con el nombre); lo demas, en «⋯».
-                        Menu { MenuFigurasLienzo.opciones(modelo) } label: { IconoDeBarra("square.on.circle") }
-                            .accessibilityLabel("Figuras")
+                        SoloEditando(modelo: modelo) {
+                            Menu { MenuFigurasLienzo.opciones(modelo) } label: { IconoDeBarra("square.on.circle") }
+                                .accessibilityLabel("Figuras")
+                        }
                         Button { modelo.vista?.encajar() } label: { IconoDeBarra("viewfinder") }
                             .accessibilityLabel("Ver todo el dibujo")
                         Button { modelo.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
@@ -112,7 +114,7 @@ public struct EditorLienzoIPad: View {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
                         }
                         .help("Ver todo el dibujo")
-                        BotonDedoLienzo(modelo: modelo)
+                        SoloEditando(modelo: modelo) { BotonDedoLienzo(modelo: modelo) }
                         Button { modelo.compartir() } label: { Image(systemName: "square.and.arrow.up") }
                             .help("Compartir…")
                     }
@@ -140,11 +142,15 @@ public struct EditorLienzoIPad: View {
             return modelo.fondo == nil ? AnyView(BotonPapelLienzo(modelo: modelo, enMenu: true)) : nil
         }
         return AnyView(Group {
-            Button { modelo.pedirTablaEnBlanco() } label: { Label("Tabla", systemImage: "tablecells") }
+            SoloEditando(modelo: modelo) {
+                Button { modelo.pedirTablaEnBlanco() } label: { Label("Tabla", systemImage: "tablecells") }
+            }
             MenuCuadernoLienzo(modelo: modelo, enMenu: true)
             if let capa = modelo.vista?.capaPegatinas { BotonPegatinas(capa: capa, enMenu: true) }
             // En el iPhone no hay Pencil: el dedo pinta siempre.
-            if !DedoSinLapiz.esTelefono { BotonDedoLienzo(modelo: modelo, enMenu: true) }
+            if !DedoSinLapiz.esTelefono {
+                SoloEditando(modelo: modelo) { BotonDedoLienzo(modelo: modelo, enMenu: true) }
+            }
             if modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: true) }
         })
     }
@@ -275,6 +281,9 @@ final class CargaLienzoIPad: ObservableObject {
                 modelo.guardarAhora(terminarTexto: false)
             }
             editor.alFrente()
+            // Se abre para mirarlo: las herramientas las saca el lapiz del riel
+            // (las capturas de la CI lo piden ya editando).
+            modelo.editando = UserDefaults.standard.bool(forKey: "PixPinEditar")
             estado = .listo(modelo)
         case let .failure(e):
             estado = .fallo("\(e)")
@@ -368,7 +377,10 @@ struct EditorLienzoVistaIPad: View {
                     Color.black.opacity(0.001)
                         .onTapGesture { modelo.desplegado = nil }
                 }
-                if clase == .compact {
+                if !modelo.editando {
+                    // Mirando no hay barra: la saca el lapiz del riel.
+                    EmptyView()
+                } else if clase == .compact {
                     // En el iPhone, abajo, al alcance del pulgar (Android).
                     BarraHerramientasLienzo(modelo: modelo, botones: botones, corte: corte,
                                             ancho: geo.size.width - 2 * borde)
@@ -383,10 +395,18 @@ struct EditorLienzoVistaIPad: View {
                         .padding(.horizontal, borde)
                         .modifier(SeVaCon(quietud: modelo.quietud))
                 }
+                let altoDeBarra: CGFloat = modelo.editando
+                    ? filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) : 0
+                let juntoALaBarra: CGFloat = (clase == .compact ? 14 : arriba + 14) + altoDeBarra
+                PistaDeHerramienta(modelo: modelo)
+                    .padding(.horizontal, 16)
+                    .padding(clase == .compact ? .bottom : .top, juntoALaBarra)
+                    .frame(maxHeight: .infinity, alignment: clase == .compact ? .bottom : .top)
                 // En el iPhone el panel de estilo va en su hoja (la paleta).
                 let arribaDelPanel = arriba + MedidasBarraLienzo.yPanel - MedidasBarraLienzo.distanciaBorde
                     + (filas - 1) * (MedidasBarraLienzo.lado + MedidasBarraLienzo.relleno)
-                let conEstilo = modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta)
+                let conEstilo = modelo.editando
+                    && (modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta))
                 // **El punto del estilo** (Windows fc686a43, Android 0.241,
                 // Mac c60f45b): el color y el grosor de lo proximo; un toque
                 // saca o quita el panel (en el iPhone, su hoja) y arrastrar
@@ -417,7 +437,7 @@ struct EditorLienzoVistaIPad: View {
                 // iPhone, encima de la barra de herramientas).
                 if let h = modelo.hojaDelCuaderno {
                     PastillaDelCuaderno(modelo: modelo, hoja: h)
-                        .padding(.bottom, clase == .compact
+                        .padding(.bottom, clase == .compact && modelo.editando
                                  ? 16 + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno) : 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .modifier(SeVaCon(quietud: modelo.quietud))
@@ -459,6 +479,46 @@ enum AltoBarraVisor {
     /// Lo que crece en el iPhone (para sumarlo a los margenes de siempre).
     static func extra(_ clase: UserInterfaceSizeClass?) -> CGFloat {
         bajo(clase) - entera
+    }
+}
+
+/// **Como se usa la herramienta recien elegida**, unos segundos junto a la
+/// barra (el globo de Windows, que aqui no hay raton que lo saque).
+struct PistaDeHerramienta: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+    @State private var texto: String?
+
+    var body: some View {
+        ZStack {
+            if let texto {
+                Text(texto)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .cristal()
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: modelo.sePinta ? modelo.herramienta : "") {
+            let suya = modelo.sePinta ? HerramientaLienzo.pistas[modelo.herramienta] : nil
+            withAnimation(.easeOut(duration: 0.2)) { texto = suya }
+            guard suya != nil else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { texto = nil }
+        }
+    }
+}
+
+/// Lo de la barra del visor que solo sirve editando.
+struct SoloEditando<Contenido: View>: View {
+    @ObservedObject var modelo: ModeloEditorLienzo
+    @ViewBuilder let contenido: () -> Contenido
+
+    var body: some View {
+        if modelo.editando { contenido() }
     }
 }
 

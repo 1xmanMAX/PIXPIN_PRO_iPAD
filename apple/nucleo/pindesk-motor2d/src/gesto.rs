@@ -1553,7 +1553,13 @@ impl Gesto {
                 self.estilo.grosor.de_forma()
             },
             estilo: self.estilo.estilo,
-            rugosidad: self.estilo.rugosidad,
+            // La flecha a pulso, lisa (Android): lleva cientos de tramos, y el
+            // adorno de boceto en cada uno la vuelve una marana.
+            rugosidad: if self.herramienta == Herramienta::FlechaLibre {
+                0.0
+            } else {
+                self.estilo.rugosidad
+            },
             opacidad: self.estilo.opacidad,
             semilla: 1,
             version: 0,
@@ -2053,6 +2059,10 @@ impl Gesto {
                 // y la figura parecia arrastrarse (lo noto el usuario).
                 let caja_antes = escena.buscar(id).map(|e| e.caja());
                 let elipse_rapida = self.forma_elipse;
+                let a_pulso = self.herramienta == Herramienta::FlechaLibre;
+                // Un par de pixeles entre punto y punto: mas juntos, la punta
+                // mira a donde temblo la mano al soltar.
+                let salto = 2.0 / escala.max(0.01);
                 if let Some(e) = escena.buscar_mut(id) {
                     match &mut e.figura {
                         Figura::Lapiz {
@@ -2070,6 +2080,14 @@ impl Gesto {
                             }
                             let margen = grosor * 3.0 + 2.0;
                             caja_ancha = Some(caja_ancha_de(puntos, p, margen));
+                        }
+                        // **La flecha a pulso** lleva todos los puntos del trazo,
+                        // no solo dos. Sin esto el unico que tenia seguia al
+                        // cursor y no se veia nada (23-dic-2026).
+                        Figura::Flecha { puntos, .. } if a_pulso => {
+                            if puntos.last().is_none_or(|u| u.distancia(p) >= salto) {
+                                puntos.push(p);
+                            }
                         }
                         Figura::Linea { puntos } | Figura::Flecha { puntos, .. } => {
                             // Linea y flecha son dos puntos: el segundo sigue

@@ -158,6 +158,29 @@ public struct HerramientaLienzo: Identifiable, Equatable {
         return herramientas.first { $0.tecla == c }
     }
 
+    /// **Como se usan las que no se arrastran sin mas** (los globos de
+    /// Windows): casi todas trabajan sobre algo que ya esta dibujado, y sin
+    /// decirlo parece que no hacen nada.
+    static let pistas: [String: String] = [
+        "lazo": "Rodea lo que quieras elegir",
+        "bolita": "Pasa por encima de lo que quieras elegir",
+        "zona": "Arrastra un recuadro: sale una copia recortada",
+        "relleno": "Toca dentro de una zona cerrada para rellenarla",
+        "recortar": "Toca el trozo de línea que sobra",
+        "extender": "Toca una línea para alargarla hasta la siguiente",
+        "nudo": "Toca donde se juntan dos figuras para soldarlas",
+        "copiar_estilo": "Toca la figura de la que copiar y luego la otra",
+        "serie": "Cada toque pone el siguiente número",
+        "punto": "Toca un vértice para ponerle su letra",
+        "angulo": "Toca dentro del ángulo, cerca de donde se juntan dos rectas",
+        "mosaico": "Arrastra sobre lo que quieras tapar",
+        "lupa": "Toca una figura cerrada: enseña en grande lo de debajo",
+        "foco": "Toca una figura cerrada: se oscurece lo de alrededor",
+        "escalar": "Arrastra sobre algo de medida conocida",
+        "escala_grafica": "Necesita la escala: ponla antes con «Calibrar escala»",
+        "marco": "Arrastra el recuadro que se va a imprimir",
+    ]
+
     /// Las que trazan a mano: solo con ellas hay gesto de pararse.
     static let aMano: Set<String> = ["lapiz", "resaltador", "grafito"]
 

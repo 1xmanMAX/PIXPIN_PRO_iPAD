@@ -34,7 +34,19 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// La foto de cada `id_objeto`, con su fichero.
     public private(set) var fotos: [UInt64: URL]
 
-    @Published public private(set) var herramienta: String
+    @Published public private(set) var herramienta: String {
+        didSet { if oldValue != herramienta { vista?.ajustarArrastre() } }
+    }
+    /// **Editando** (el usuario, 23-dic): el lienzo se abre limpio, para
+    /// mirarlo; el lapiz del riel saca la barra y las herramientas, y el mismo
+    /// boton lo quita y lo desactiva todo. Quien usa la barra con otros
+    /// editores (la tinta de un documento) esta siempre editando.
+    @Published public internal(set) var editando = true {
+        didSet { if oldValue != editando { vista?.ajustarArrastre() } }
+    }
+    /// Si tocar el lienzo hace algo en el dibujo. Mirando, solo con el marco
+    /// del riel en la mano.
+    var sePinta: Bool { editando || herramienta == "marco" }
     @Published public private(set) var puedeDeshacer = false
     @Published public var error: String?
     /// Lo que ensena la barra de estilo (lo elegido, o el «actual»).

@@ -15,9 +15,10 @@ use pindesk_motor2d::Elemento;
 /// El bit que dice «esto es un mapa de grafito» en el id de una imagen.
 pub const BIT: u64 = 1 << 61;
 
-/// Lo que puede pesar lo guardado antes de vaciarlo (los mapas se piden una
-/// vez y se quedan en la cache de quien pinta).
-const TOPE: usize = 192 << 20;
+/// Lo que puede pesar lo guardado: pasado, se van los que hace mas que no se
+/// ven (cada movimiento de un trazo es un mapa nuevo, y vaciarlo entero dejaba
+/// sin pintar los de la misma vista). Poco, que es la memoria de un iPhone.
+const TOPE: usize = 64 << 20;
 
 /// Los pixeles de un mapa de grafito, RGBA sin premultiplicar.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -28,13 +29,30 @@ pub struct MapaGrafito {
 }
 
 struct Almacen {
-    mapas: HashMap<u64, Arc<MapaGrafito>>,
+    /// Cada mapa y cuando se vio por ultima vez.
+    mapas: HashMap<u64, (Arc<MapaGrafito>, u64)>,
     peso: usize,
+    reloj: u64,
+}
+
+impl Almacen {
+    /// Lo visto hace nada (la vista de ahora) no se va aunque pese.
+    fn hacer_sitio(&mut self) {
+        while self.peso > TOPE {
+            let Some((&id, &(_, uso))) = self.mapas.iter().min_by_key(|(_, (_, uso))| *uso) else { return };
+            if uso + 256 > self.reloj && self.mapas.len() < 256 && self.peso < 2 * TOPE {
+                return;
+            }
+            if let Some((m, _)) = self.mapas.remove(&id) {
+                self.peso -= m.rgba.len();
+            }
+        }
+    }
 }
 
 fn almacen() -> &'static Mutex<Almacen> {
     static A: OnceLock<Mutex<Almacen>> = OnceLock::new();
-    A.get_or_init(|| Mutex::new(Almacen { mapas: HashMap::new(), peso: 0 }))
+    A.get_or_init(|| Mutex::new(Almacen { mapas: HashMap::new(), peso: 0, reloj: 0 }))
 }
 
 /// Un numero para cada mapa distinto en todo el programa (la generacion del
@@ -63,13 +81,15 @@ pub fn orden(e: &Elemento) -> Option<Orden> {
     let id = id_de(&c);
     {
         let mut a = almacen().lock().unwrap_or_else(|e| e.into_inner());
-        if !a.mapas.contains_key(&id) {
-            if a.peso > TOPE {
-                a.mapas.clear();
-                a.peso = 0;
-            }
+        a.reloj += 1;
+        let ahora = a.reloj;
+        if let Some(m) = a.mapas.get_mut(&id) {
+            m.1 = ahora;
+        } else {
             a.peso += c.rgba.len();
-            a.mapas.insert(id, Arc::new(MapaGrafito { rgba: c.rgba.clone(), ancho: c.ancho, alto: c.alto }));
+            let m = MapaGrafito { rgba: c.rgba.clone(), ancho: c.ancho, alto: c.alto };
+            a.mapas.insert(id, (Arc::new(m), ahora));
+            a.hacer_sitio();
         }
     }
     let (x0, y0, w, h) = c.caja();
@@ -106,5 +126,5 @@ pub fn ordenes_de_escena(escena: &Escena) -> Vec<Orden> {
 /// **Los pixeles de un mapa de grafito** (el id de su orden de imagen).
 #[uniffi::export]
 pub fn mapa_de_grafito(id: u64) -> Option<MapaGrafito> {
-    almacen().lock().ok()?.mapas.get(&id).map(|m| (**m).clone())
+    almacen().lock().ok()?.mapas.get(&id).map(|m| (*m.0).clone())
 }

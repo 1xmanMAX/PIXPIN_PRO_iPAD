@@ -213,6 +213,15 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # El lienzo ya editando (se abre limpio: `formato-excalidraw`), de dia y
+        # de noche.
+        for noche in NO YES; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
+                -pixpin.modoNoche "$noche" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 9
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
+        done
         # El modo noche de los visores (la luna del «⋯»).
         for ext in pdf docx xlsx html pptx md epub dxf csv; do
             [[ "$tipo" == iPad && "$ext" != pdf && "$ext" != xlsx ]] && continue

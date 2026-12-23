@@ -68,6 +68,8 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     // El toque que pinta y como.
     private var toque: UITouch?
     private var toqueEsPencil = false
+    /// El toque que, mirando, puede ir a un marcador o a un enlace.
+    private var toqueDeMirar: UITouch?
     /// Ya se uso el Pencil: desde ahora el dedo no pinta (la palma tampoco).
     private(set) var pencilVisto = false
     /// Lo que iOS cree que viene (en la vista), para pintarlo un fotograma.
@@ -212,7 +214,19 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     /// Sin Pencil el dedo pinta y se mueve con dos; con Pencil, con uno.
     func ajustarArrastre() {
-        arrastre.minimumNumberOfTouches = dedoPinta ? 2 : 1
+        // Mirando, un dedo (o el Pencil, o el puntero) mueve la vista.
+        let mirando = !modelo.sePinta
+        arrastre.minimumNumberOfTouches = mirando || !dedoPinta ? 1 : 2
+        var tipos: [UITouch.TouchType] = [.direct, .indirectPointer]
+        if mirando { tipos.append(.pencil) }
+        arrastre.allowedTouchTypes = tipos.map { NSNumber(value: $0.rawValue) }
+        // Dos y tres dedos deshacen y rehacen: solo editando.
+        dosDedos.isEnabled = !mirando
+        tresDedos.isEnabled = !mirando
+        if mirando, flotando != nil {
+            flotando = nil
+            setNeedsDisplay()
+        }
     }
 
     /// Llego una foto que faltaba: se pinta otra vez.
@@ -352,7 +366,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
             modelo.plantarMarca(x: Double(m.x), y: Double(m.y), emoji: emoji)
             return true
         }
-        guard modelo.herramienta != "seleccion" else { return false }
+        guard !modelo.sePinta || modelo.herramienta != "seleccion" else { return false }
         if let id = modelo.marcasDelLienzo?.marcaEn(camara: camaraDeMarcas, px: Float(p.x), py: Float(p.y),
                                                     radio: Float(VistaEditorLienzoIPad.radioMarca)) {
             ir(aMarca: id)
@@ -795,7 +809,24 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         setNeedsDisplay()
     }
 
+    /// Un toque mirando (sin arrastrar): un marcador o el icono de una zona
+    /// vinculada; en otro sitio, suelta lo que quedara elegido.
+    private func tocarMirando(en p: CGPoint) {
+        if tocarMarca(en: p) { return }
+        let m = alMundo(p)
+        if let enlace = editor.enlaceEn(x: Float(m.x), y: Float(m.y), zoom: Float(zoom)) {
+            modelo.seguirEnlace(enlace)
+        } else if editor.cuantosElegidos() > 0 {
+            modelo.soltarLoElegido()
+        }
+    }
+
     override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard modelo.sePinta else {
+            // Si acaba siendo arrastrar o pellizcar, el gesto lo cancela.
+            toqueDeMirar = event?.allTouches?.count == 1 ? touches.first : nil
+            return
+        }
         for t in touches {
             switch t.type {
             case .pencil:
@@ -840,6 +871,11 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     }
 
     override public func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let t = toqueDeMirar, touches.contains(t) {
+            toqueDeMirar = nil
+            tocarMirando(en: enVista(t))
+            return
+        }
         guard let t = toque, touches.contains(t) else { return }
         reloj.soltar()
         let v = mandar(.soltar, t, event)
@@ -856,6 +892,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     }
 
     override public func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        toqueDeMirar = nil
         guard let t = toque, touches.contains(t) else { return }
         cancelarTrazo()
     }
@@ -919,7 +956,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     /// uno nuevo ahi, como Excalidraw), con la herramienta de texto, que
     /// abre el que haya bajo el punto.
     @objc private func alTocarDosVeces(_ g: UITapGestureRecognizer) {
-        guard g.state == .ended, modelo.herramienta == "seleccion", !editor.escribiendo() else { return }
+        guard g.state == .ended, modelo.editando, modelo.herramienta == "seleccion", !editor.escribiendo() else { return }
         if toque != nil { cancelarTrazo() }
         let p = alMundo(g.location(in: self))
         modelo.elegir("texto")
@@ -934,7 +971,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     @objc private func alFlotar(_ g: UIHoverGestureRecognizer) {
         switch g.state {
-        case .began, .changed:
+        case .began where modelo.sePinta, .changed where modelo.sePinta:
             flotando = g.location(in: self)
         default:
             flotando = nil
@@ -950,8 +987,8 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     }
 
     public func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // El clic del trackpad o del raton pinta; nunca mueve la vista.
-        touch.type != .indirectPointer
+        // El clic del trackpad o del raton pinta; solo mirando mueve la vista.
+        touch.type != .indirectPointer || (g === arrastre && !modelo.sePinta)
     }
 
     public func gestureRecognizer(_ g: UIGestureRecognizer,
@@ -966,6 +1003,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     public func pencilInteraction(_ interaction: UIPencilInteraction,
                                   didReceiveTap tap: UIPencilInteraction.Tap) {
+        guard modelo.editando else { return }
         switch UIPencilInteraction.preferredTapAction {
         case .ignore: return
         case .switchPrevious: modelo.alternarAnterior()
@@ -975,7 +1013,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     public func pencilInteraction(_ interaction: UIPencilInteraction,
                                   didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
-        guard squeeze.phase == .ended, UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
+        guard modelo.editando, squeeze.phase == .ended, UIPencilInteraction.preferredSqueezeAction != .ignore else { return }
         modelo.panelEscondido.toggle()
     }
 

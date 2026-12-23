@@ -643,3 +643,63 @@ fn el_arco_y_la_serie_de_la_barra_de_windows_dibujan_y_se_guardan() {
     // Caso negativo: un nombre que no existe sigue siendo un error.
     assert!(ed.herramienta("arco_iris".into()).is_err());
 }
+
+/// **Cada herramienta que dibuja, dibuja** (el usuario, 23-dic: «el grafito y
+/// cosas asi no estan funcionando»), en un lienzo y en la hoja de un
+/// documento; y el grafito trae su mapa de casillas, tambien a medio trazo.
+fn todas_dibujan(ed: &EditorLienzo, donde: &str) {
+    // Sin los tiradores de lo elegido, que tambien son ordenes.
+    let ordenes = |ed: &EditorLienzo| {
+        let p = ed.plano();
+        f32::from_le_bytes(p.datos[8..12].try_into().unwrap()) as usize
+    };
+    for h in [
+        "lapiz", "grafito", "resaltador", "rectangulo", "elipse", "rombo", "arco", "flecha", "flecha_libre",
+        "linea", "flecha_codos", "marco",
+    ] {
+        ed.herramienta(h.into()).unwrap_or_else(|e| panic!("{donde}: {h}: {e:?}"));
+        let (cuantos, antes) = (ed.cuantos_elementos(), ordenes(ed));
+        arrastre(ed, (40.0, 40.0), (300.0, 220.0));
+        assert_eq!(ed.cuantos_elementos(), cuantos + 1, "{donde}: {h} no deja nada");
+        assert!(ordenes(ed) > antes || h == "marco", "{donde}: {h} no se ve");
+        while ed.cuantos_elementos() > cuantos {
+            assert!(ed.deshacer(), "{donde}: {h} no se deshace");
+        }
+    }
+    // La flecha a pulso lleva todo el recorrido, no solo la ultima punta.
+    ed.herramienta("flecha_libre".into()).unwrap();
+    ed.puntero(FasePuntero::Pulsar, 40.0, 40.0, None, 0, 1.0);
+    for i in 1..60 {
+        let a = i as f32 / 10.0;
+        ed.puntero(FasePuntero::Mover, 40.0 + i as f32 * 5.0, 120.0 - 80.0 * a.cos(), None, 0, 1.0);
+    }
+    ed.puntero(FasePuntero::Soltar, 340.0, 40.0, None, 0, 1.0);
+    let c = ed.caja().unwrap();
+    assert!(c.y1 - c.y0 > 120.0, "{donde}: la flecha a pulso no sigue la mano: {c:?}");
+    assert!(ed.deshacer());
+    // El grafito a medio trazo y ya soltado: su imagen esta y no es vacia.
+    ed.herramienta("grafito".into()).unwrap();
+    ed.puntero(FasePuntero::Pulsar, 40.0, 40.0, None, 0, 1.0);
+    for i in 1..40 {
+        ed.puntero(FasePuntero::Mover, 40.0 + i as f32 * 6.0, 40.0 + i as f32 * 3.0, None, 0, 1.0);
+        let p = ed.plano_de_vista(0.0, 0.0, 1.0, 900.0, 900.0);
+        let id = *p.imagenes.last().unwrap_or_else(|| panic!("{donde}: grafito sin mapa en {i}"));
+        let m = pixpin_nucleo::grafito_plano::mapa_de_grafito(id).unwrap();
+        assert_eq!(m.rgba.len(), (m.ancho * m.alto * 4) as usize);
+        assert!(m.rgba.chunks_exact(4).any(|c| c[3] > 40), "{donde}: el grafito casi no pinta en {i}");
+    }
+    ed.puntero(FasePuntero::Soltar, 280.0, 160.0, None, 0, 1.0);
+    // Y las formas que vienen detras, de grafito tambien, hasta coger el lapiz.
+    ed.herramienta("elipse".into()).unwrap();
+    arrastre(ed, (400.0, 400.0), (600.0, 500.0));
+    assert_eq!(ed.plano_de_vista(0.0, 0.0, 1.0, 900.0, 900.0).imagenes.len(), 2, "{donde}");
+}
+
+#[test]
+fn todas_las_herramientas_dibujan_en_un_lienzo_y_en_un_documento() {
+    let t = Temporal::nueva("todas");
+    todas_dibujan(&EditorLienzo::de_fichero(t.fichero("t.excalidraw"), true).unwrap(), "lienzo");
+    let n = Nucleo::abrir(t.fichero("datos"), "Mac".into()).unwrap();
+    let hoja = n.anotar_hoja(t.fichero("a.pdf"), 0, 1414.0).unwrap();
+    todas_dibujan(&hoja, "documento");
+}

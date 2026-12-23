@@ -200,6 +200,68 @@ final class LienzoEditorTests: XCTestCase {
         XCTAssertGreaterThan(oscuros(cg), 5, "el trazo tiene que verse")
     }
 
+    /// El lienzo se abre para mirarlo; el lapiz del riel edita y, otra vez,
+    /// con la herramienta que sea, lo quita todo.
+    @MainActor
+    func testElLapizDelRielEditaYElMismoBotonLoDesactivaTodo() throws {
+        let carpeta = try carpetaTemporalLienzo("mirar")
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let ed = try EditorLienzo.deFichero(ruta: carpeta.appendingPathComponent("a.excalidraw").path, crear: true)
+        let modelo = ModeloEditorLienzo(editor: ed)
+        let vista = VistaEditorLienzoIPad(modelo: modelo)
+        modelo.editando = false
+        XCTAssertFalse(modelo.sePinta)
+        modelo.alternarEdicion()
+        XCTAssertTrue(modelo.editando)
+        XCTAssertEqual(modelo.herramienta, "lapiz")
+        trazo(ed, x: 20, y: 20)
+        vista.trasCambio()
+        modelo.elegir("seleccion")
+        modelo.seleccionarTodo()
+        modelo.desplegado = .formas
+        XCTAssertEqual(ed.cuantosElegidos(), 1)
+        modelo.alternarEdicion()
+        XCTAssertFalse(modelo.editando)
+        XCTAssertFalse(modelo.sePinta)
+        XCTAssertNil(modelo.desplegado)
+        XCTAssertEqual(ed.cuantosElegidos(), 0, "lo elegido se suelta")
+        XCTAssertEqual(ed.cuantosElementos(), 1, "y el dibujo sigue")
+        // El marco del riel, tambien mirando, y sin sacar la barra.
+        modelo.alternarMarco()
+        XCTAssertTrue(modelo.sePinta)
+        XCTAssertFalse(modelo.editando)
+        modelo.alternarMarco()
+        XCTAssertFalse(modelo.sePinta)
+    }
+
+    /// **El grafito se ve en los documentos** (antes, un cuadro gris) y de
+    /// noche sale claro.
+    func testElGrafitoSePintaEnUnDocumentoYSobrePapelDeNoche() throws {
+        let carpeta = try carpetaTemporalLienzo("grafito")
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let ed = try EditorLienzo.deFichero(ruta: carpeta.appendingPathComponent("g.excalidraw").path, crear: true)
+        try ed.herramienta(nombre: "grafito")
+        trazo(ed, x: 20, y: 20, pasos: 40)
+        let leido = try leerLienzo(ed.plano())
+        let caja = CGRect(x: 0, y: 0, width: 240, height: 160)
+        func pintar(_ l: LienzoLeido, papel: CGFloat) throws -> [UInt8] {
+            let ctx = try XCTUnwrap(MapaLienzo.mapa(240, 160))
+            ctx.translateBy(x: 0, y: 160)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.setFillColor(gray: papel, alpha: 1)
+            ctx.fill(caja)
+            PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: caja)
+            let datos = try XCTUnwrap(ctx.data).assumingMemoryBound(to: UInt8.self)
+            return (0 ..< 160).flatMap { y in (0 ..< 240).map { datos[y * ctx.bytesPerRow + $0 * 4] } }
+        }
+        let dia = try pintar(leido, papel: 1)
+        XCTAssertGreaterThan(dia.filter { $0 < 140 }.count, 20, "el grafito, oscuro sobre blanco")
+        var cache: [ColorLienzo: ColorLienzo] = [:]
+        let negro = ColorLienzo(r: 0, g: 0, b: 0, a: 1)
+        let noche = try pintar(leido.sobrePapel(negro, cache: &cache), papel: 0)
+        XCTAssertGreaterThan(noche.filter { $0 > 90 }.count, 20, "y claro sobre negro")
+    }
+
     func testLaMiniaturaPintaElDibujoEnUnMapaDeBits() throws {
         let carpeta = try carpetaTemporalLienzo("mini")
         defer { try? FileManager.default.removeItem(at: carpeta) }

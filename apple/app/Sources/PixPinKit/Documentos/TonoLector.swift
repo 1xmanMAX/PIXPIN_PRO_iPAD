@@ -87,6 +87,7 @@ extension LienzoLeido {
             return y
         }
         var otro = self
+        otro.papelAdaptado = papel
         otro.figuras = figuras.map { f in
             switch f {
             case let .relleno(path, col): .relleno(path, c(col))
