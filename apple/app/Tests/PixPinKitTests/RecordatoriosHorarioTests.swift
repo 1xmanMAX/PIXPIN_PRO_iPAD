@@ -135,6 +135,34 @@ final class RecordatoriosHorarioTests: XCTestCase {
         XCTAssertFalse(Llamada.esDelHorario("m1"))
     }
 
+    /// Una tarea puesta como llamada llama tambien con la app cerrada (antes,
+    /// un aviso mudo); sus avisos previos y las de tarjeta, no.
+    func testLaTareaComoLlamadaLlevaTimbreConLaAppCerrada() throws {
+        func puesto(_ nivel: UInt8, id: String = "tarea:l:1") -> RecordatorioPuesto {
+            RecordatorioPuesto(RecordatorioMac(chat: "c", nombreChat: "Obra", id: id, cuandoUtcMs: 1_800_000_000_000,
+                                               texto: "Llamar a Ana", tarea: TareaRecordada(lista: "l", indice: 2),
+                                               nivel: nivel, intensidad: 0), desfaseHoy: 0)
+        }
+        XCTAssertFalse(puesto(1).llamada)
+        XCTAssertTrue(puesto(2).llamada)
+        XCTAssertTrue(puesto(3).llamada)
+        XCTAssertFalse(puesto(3, id: "tarea-aviso:15:1:2:x").llamada)
+        let a = AvisosRecordatorio.aviso(de: puesto(4))
+        XCTAssertEqual(a.categoria, .llamada)
+        XCTAssertEqual(a.sonido, TonoLlamada.nombre)
+        // Los botones de la alarma llevan lo que hace falta para contestarla.
+        let datos = AlarmaDeLlamada.leido(AlarmaDeLlamada.escrito(a.datos))
+        XCTAssertEqual(datos, a.datos)
+        XCTAssertEqual(AvisosRecordatorio.tarea(de: datos), TareaRecordada(lista: "l", indice: 2))
+        XCTAssertEqual(datos[AvisosRecordatorio.claveNombreChat], "Obra")
+        XCTAssertNotNil(datos[AvisosRecordatorio.claveConVoz])
+        // La misma llamada, la misma alarma; a otra hora, otra.
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(AlarmaDeLlamada.idDe(clave: a.id, cuando: t), AlarmaDeLlamada.idDe(clave: a.id, cuando: t))
+        XCTAssertNotEqual(AlarmaDeLlamada.idDe(clave: a.id, cuando: t),
+                          AlarmaDeLlamada.idDe(clave: a.id, cuando: t.addingTimeInterval(60)))
+    }
+
     func testElAvisoDeUnaLlamadaLlevaElTimbreYElNombre() {
         var r = RecordatorioPuesto(chat: Recordatorios.chatHorario, id: "horario:1", cuando: Date(timeIntervalSince1970: 50),
                                    texto: "Física")

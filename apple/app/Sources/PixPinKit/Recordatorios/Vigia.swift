@@ -97,6 +97,9 @@ struct RecordatorioPuesto: Equatable, Sendable {
             : fechaDeLocales(r.cuandoUtcMs + desfaseHoy)
         self.init(chat: r.chat, nombreChat: r.nombreChat, id: r.id, cuando: cuando,
                   texto: r.texto, tarea: r.tarea, nivel: r.nivel, intensidad: r.intensidad)
+        // **Una tarea puesta como llamada tambien llama con la app cerrada**
+        // (antes solo las notas de voz y las clases: salia un aviso mudo).
+        llamada = r.tarea != nil && r.nivel >= 2 && !esPrevio
     }
 }
 
@@ -184,6 +187,7 @@ public final class Recordatorios {
         guard self.nucleo == nil else { return }
         self.nucleo = nucleo
         arranque = Date()
+        hechos.formUnion(AlarmaDeLlamada.colgadas)
         CentroAvisos.compartido.preparar()
         // El timbre de las llamadas, donde lo busca el sistema.
         Task.detached(priority: .utility) { TonoLlamada.preparar() }
@@ -327,7 +331,7 @@ public final class Recordatorios {
             }
             let deChats = leidos.map { l -> RecordatorioPuesto in
                 var r = RecordatorioPuesto(l, desfaseHoy: desfase)
-                r.llamada = llamadas.contains(l.chat + "\u{0}" + l.id)
+                if llamadas.contains(l.chat + "\u{0}" + l.id) { r.llamada = true }
                 return r
             }
             self.aplicar(deChats + delHorario + self.pospuestos)
@@ -348,7 +352,9 @@ public final class Recordatorios {
         CentroAvisos.compartido.preparar()
         let quedan = await Self.puestos(nucleo).filter { $0.cuando > Date() }
         CentroAvisos.compartido.quitar(Array(antes.subtracting(quedan.map(\.clave))))
-        for r in quedan.prefix(Self.topeDelSistema) { CentroAvisos.compartido.poner(AvisosRecordatorio.aviso(de: r)) }
+        let avisos = quedan.prefix(Self.topeDelSistema)
+        for r in avisos where !r.llamada { CentroAvisos.compartido.poner(AvisosRecordatorio.aviso(de: r)) }
+        await AlarmaDeLlamada.dejar(avisos.filter(\.llamada).map(AvisosRecordatorio.aviso(de:)))
     }
 
     /// Los recordatorios de los chats, por su hora.
@@ -376,13 +382,17 @@ public final class Recordatorios {
         let nueva = AgendaRecordatorios(leidos.filter {
             !hechos.contains(Self.marca($0.clave, milisegundos($0.cuando)))
         })
+        olvidarColgadas(leidos)
         let futuros = nueva.pendientes.filter { $0.cuando > Date() }.prefix(Self.topeDelSistema)
         let quedan = Set(futuros.map(\.clave))
         CentroAvisos.compartido.quitar(Array(enElSistema.subtracting(quedan)))
         let antes = Dictionary(agenda.pendientes.map { ($0.clave, $0) }, uniquingKeysWith: { a, _ in a })
-        for r in futuros where antes[r.clave] != r || !enElSistema.contains(r.clave) {
+        for r in futuros where !r.llamada && (antes[r.clave] != r || !enElSistema.contains(r.clave)) {
             CentroAvisos.compartido.poner(AvisosRecordatorio.aviso(de: r))
         }
+        // Las llamadas, con una alarma de verdad (iOS 26) o su notificacion.
+        let llamadas = futuros.filter(\.llamada).map(AvisosRecordatorio.aviso(de:))
+        Task { await AlarmaDeLlamada.dejar(llamadas) }
         enElSistema = quedan
         agenda = nueva
         armar()
@@ -397,8 +407,19 @@ public final class Recordatorios {
             vencer(r)
         }
         guard let proximo = agenda.proximo else { return }
+        // Con la app delante llama ella: la alarma del sistema se retira un
+        // poco antes, o sonarian las dos.
+        var despertar = proximo.cuando
+        if proximo.llamada {
+            let antes = proximo.cuando.addingTimeInterval(-AlarmaDeLlamada.margen)
+            if antes > ahora {
+                despertar = antes
+            } else if UIApplication.shared.applicationState == .active {
+                AlarmaDeLlamada.retirar(clave: proximo.clave, cuando: proximo.cuando)
+            }
+        }
         let fuente = DispatchSource.makeTimerSource(queue: .main)
-        fuente.schedule(wallDeadline: .now() + max(0, proximo.cuando.timeIntervalSince(ahora)),
+        fuente.schedule(wallDeadline: .now() + max(0, despertar.timeIntervalSince(ahora)),
                         leeway: .milliseconds(250))
         fuente.setEventHandler {
             MainActor.assumeIsolated { Recordatorios.compartido.armar() }
@@ -409,6 +430,9 @@ public final class Recordatorios {
 
     /// **Suena uno**: su aviso en la app y fuera la hora del cuaderno.
     private func vencer(_ r: RecordatorioPuesto) {
+        // Una llamada con la app en el fondo la da el sistema (la alarma o su
+        // notificacion); al volver se relee y, si nadie la atendio, llama.
+        if r.llamada, UIApplication.shared.applicationState == .background { return }
         enElSistema.remove(r.clave)
         if r.id.hasPrefix("horario:") {
             pospuestos.removeAll { $0.id == r.id }
@@ -423,23 +447,8 @@ public final class Recordatorios {
         // **Nivel 2 o 3** (Windows ad70080e): a la hora, la llamada de
         // siempre con la tarea; «Volver a llamar en…» le pone otra hora.
         if let tarea = r.tarea, r.nivel >= 2, !r.esPrevio, let nucleo, Llamada.aunSuena(r.cuando, ahora: Date()) {
-            let detalle = Lengua.t("aviso-detalle-llamada", ["lista": r.nombreChat])
-            let leido = Lengua.t("aviso-recuerda", ["tarea": r.texto])
-            // **Nivel 4, con mi voz** (Windows e766ffbd): suena la grabacion
-            // de la tarea; si ya no esta, lee el texto como el 2.
-            guard r.nivel == 4 else {
-                let l = LlamadaSecreta(audio: "", nombre: r.texto, chat: r.chat, mensaje: r.id)
-                Llamada.sonar(l, nucleo: nucleo, detalle: detalle, texto: leido, tarea: tarea)
-                return
-            }
-            let (chat, lista, indice) = (r.chat, tarea.lista, tarea.indice)
-            Task {
-                let voz = await Task.detached(priority: .userInitiated) {
-                    (try? nucleo.grabacionDeTarea(chat: chat, lista: lista, indice: indice)) ?? nil
-                }.value
-                let l = LlamadaSecreta(audio: voz ?? "", nombre: r.texto, chat: r.chat, mensaje: r.id)
-                Llamada.sonar(l, nucleo: nucleo, detalle: detalle, texto: voz == nil ? leido : nil, tarea: tarea)
-            }
+            sonarTarea(tarea, chat: r.chat, nombreChat: r.nombreChat, id: r.id, texto: r.texto,
+                       conVoz: r.nivel == 4, nucleo: nucleo, contestada: false)
             return
         }
         // **Una nota de voz con hora es una llamada secreta**: suena como
@@ -459,6 +468,48 @@ public final class Recordatorios {
             return
         }
         avisar(r)
+    }
+
+    /// **La llamada de una tarea**: dice la tarea al contestar o, con mi voz
+    /// (nivel 4, Windows e766ffbd), suena su grabacion; si ya no esta, lee el
+    /// texto.
+    private func sonarTarea(_ tarea: TareaRecordada, chat: String, nombreChat: String, id: String, texto: String,
+                            conVoz: Bool, nucleo: Nucleo, contestada: Bool) {
+        let detalle = nombreChat.isEmpty ? "" : Lengua.t("aviso-detalle-llamada", ["lista": nombreChat])
+        let leido = Lengua.t("aviso-recuerda", ["tarea": texto])
+        guard conVoz else {
+            Llamada.sonar(LlamadaSecreta(audio: "", nombre: texto, chat: chat, mensaje: id), nucleo: nucleo,
+                          detalle: detalle, texto: leido, tarea: tarea, contestada: contestada)
+            return
+        }
+        Task {
+            let voz = await Task.detached(priority: .userInitiated) {
+                (try? nucleo.grabacionDeTarea(chat: chat, lista: tarea.lista, indice: tarea.indice)) ?? nil
+            }.value
+            Llamada.sonar(LlamadaSecreta(audio: voz ?? "", nombre: texto, chat: chat, mensaje: id), nucleo: nucleo,
+                          detalle: detalle, texto: voz == nil ? leido : nil, tarea: tarea, contestada: contestada)
+        }
+    }
+
+    /// **Colgada desde la alarma** (sin abrir la app): ya no vuelve a sonar, y
+    /// pierde la hora en el cuaderno en cuanto haya nucleo.
+    func colgadaFuera(_ datos: [String: String]) {
+        guard let chat = datos[AvisosRecordatorio.claveChat], let id = datos[AvisosRecordatorio.claveId],
+              let ms = datos[AvisosRecordatorio.claveCuando].flatMap(Int64.init) else { return }
+        let clave = AvisosRecordatorio.identificador(chat: chat, id: id)
+        AlarmaDeLlamada.apuntarColgada(Self.marca(clave, ms))
+        hechos.insert(Self.marca(clave, ms))
+        agenda.cancelar(clave)
+        if chat != Self.chatHorario { olvidar(chat, id, tarea: datos[AvisosRecordatorio.claveLista] != nil) }
+    }
+
+    /// Lo colgado cuando la app no estaba: fuera su hora del cuaderno.
+    private func olvidarColgadas(_ leidos: [RecordatorioPuesto]) {
+        for r in leidos where r.llamada && r.chat != Self.chatHorario
+            && hechos.contains(Self.marca(r.clave, milisegundos(r.cuando))) && r.cuando <= Date()
+        {
+            olvidar(r.chat, r.id, tarea: r.tarea != nil)
+        }
     }
 
     /// **Suena un aviso del horario**: la pantalla de la llamada con la hora
@@ -510,6 +561,10 @@ public final class Recordatorios {
     private func responderLlamada(_ accion: AccionAviso, chat: String, id: String, nombre: String, nucleo: Nucleo) {
         let horario = chat == Self.chatHorario
         switch accion {
+        case .abrir where id == AlarmaDeLlamada.idPrueba:
+            Llamada.sonar(LlamadaSecreta(audio: "", nombre: nombre, chat: chat, mensaje: id), nucleo: nucleo,
+                          texto: "Funciona. Así te llamará PinDesk cuando pongas un recordatorio como llamada.",
+                          contestada: true)
         case .abrir:
             if horario {
                 sonarClase(id: id, nombre: nombre, nucleo: nucleo, contestada: true)
@@ -628,7 +683,14 @@ public final class Recordatorios {
         }
         agenda.cancelar(clave)
         guard let nucleo else { return }
-        if datos[Llamada.claveNombre] != nil || chat == Self.chatHorario {
+        // La llamada de una tarea, contestada desde la alarma o su aviso.
+        if let tarea, let nombre = datos[Llamada.claveNombre], accion == .abrir {
+            olvidar(chat, id, tarea: true)
+            sonarTarea(tarea, chat: chat, nombreChat: datos[AvisosRecordatorio.claveNombreChat] ?? "", id: id, texto: nombre,
+                       conVoz: datos[AvisosRecordatorio.claveConVoz] != nil, nucleo: nucleo, contestada: true)
+            return
+        }
+        if tarea == nil, datos[Llamada.claveNombre] != nil || chat == Self.chatHorario {
             responderLlamada(accion, chat: chat, id: id, nombre: datos[Llamada.claveNombre] ?? "", nucleo: nucleo)
             return
         }

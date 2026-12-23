@@ -305,7 +305,114 @@ pub fn ruta_de_fuente(sistema: &Path, nombre: &str) -> PathBuf {
     if let Some(r) = del_usuario(nombre) {
         return r;
     }
-    sistema.join(nombre)
+    let r = sistema.join(nombre);
+    if !r.is_file()
+        && let Some(p) = pareja_de(nombre)
+    {
+        return p;
+    }
+    r
+}
+
+/// **Las letras que lleva la app** y miden igual que las de Windows
+/// (Android, 11-oct-2026; el usuario en el iPhone, 23-dic: «no estan tan
+/// alineados»). El iPhone y el iPad no tienen Arial, Arial Narrow, Times,
+/// Courier, Calibri ni Cambria a mano: los textos con ellas no salian, y con
+/// otra letra se salen de sus recuadros. Van junto al ejecutable (en el
+/// iPhone, dentro del `.app`; en el Mac, en `Resources`). `None` en Windows,
+/// que tiene las suyas.
+pub fn carpeta_de_la_app() -> Option<&'static Path> {
+    static C: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    C.get_or_init(|| {
+        if cfg!(windows) {
+            return None;
+        }
+        let mut v: Vec<PathBuf> = Vec::new();
+        if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+            v.extend([d.clone(), d.join("FuentesPlanos"), d.join("../Resources"), d.join("../Resources/FuentesPlanos")]);
+        }
+        // En las pruebas, las del repositorio.
+        v.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xcode/App/FuentesPlanos"));
+        v.into_iter().find(|d| d.join("LiberationSans-Regular.ttf").is_file())
+    })
+    .as_deref()
+}
+
+/// La que hace de `fichero` con sus mismos anchos (`fuente_parecida` de
+/// Android). Las que no tienen pareja exacta y se le parecen van a Liberation
+/// Sans.
+fn nombre_de_la_pareja(fichero: &str) -> Option<&'static str> {
+    let f = fichero.rsplit(['/', '\\']).next().unwrap_or(fichero).to_ascii_lowercase();
+    Some(match f.as_str() {
+        "ariali.ttf" => "LiberationSans-Italic.ttf",
+        "arial.ttf" | "segoeui.ttf" | "swiss.ttf" | "swissl.ttf" | "helvetica.ttf" | "tahoma.ttf" | "verdana.ttf" => {
+            "LiberationSans-Regular.ttf"
+        }
+        "arialbd.ttf" | "arialbi.ttf" | "swissb.ttf" | "tahomabd.ttf" | "verdanab.ttf" | "segoeuib.ttf" => {
+            "LiberationSans-Bold.ttf"
+        }
+        "arialn.ttf" | "arialni.ttf" | "swissc.ttf" | "swisscl.ttf" => "LiberationSansNarrow-Regular.ttf",
+        "arialnb.ttf" | "arialnbi.ttf" | "swisscb.ttf" => "LiberationSansNarrow-Bold.ttf",
+        "times.ttf" | "timesi.ttf" => "LiberationSerif-Regular.ttf",
+        "timesbd.ttf" | "timesbi.ttf" => "LiberationSerif-Bold.ttf",
+        "cour.ttf" | "couri.ttf" => "LiberationMono-Regular.ttf",
+        "courbd.ttf" | "courbi.ttf" => "LiberationMono-Bold.ttf",
+        "calibri.ttf" | "calibril.ttf" | "calibrii.ttf" => "Carlito-Regular.ttf",
+        "calibrib.ttf" | "calibriz.ttf" => "Carlito-Bold.ttf",
+        "cambria.ttc" | "cambria.ttf" | "cambriai.ttf" => "Caladea-Regular.ttf",
+        "cambriab.ttf" | "cambriaz.ttf" => "Caladea-Bold.ttf",
+        _ => return None,
+    })
+}
+
+/// **Cuanto se estrecha una letra de la app** para ocupar lo que la de
+/// Windows. Las dos avanzan igual por em, pero un plano escala por el alto de
+/// la mayuscula, y no es el mismo: Liberation Sans la tiene de 1409 y Arial de
+/// 1467, asi que los textos salian un 4 % mas anchos (y un 15 % con Courier
+/// New, 1349 y 1170). `mayuscula` es la de la letra, en em.
+pub fn estrecho(ruta: &Path, mayuscula: f32) -> f32 {
+    if carpeta_de_la_app().is_none_or(|c| ruta.parent() != Some(c)) {
+        return 1.0;
+    }
+    let n = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let de_windows = if n.starts_with("LiberationSans") {
+        1467.0
+    } else if n.starts_with("LiberationSerif") {
+        1356.0
+    } else if n.starts_with("LiberationMono") {
+        1170.0
+    } else {
+        return 1.0;
+    };
+    mayuscula * 2048.0 / de_windows
+}
+
+/// La ruta de la que hace de `fichero`, si la app la lleva.
+pub fn pareja_de(fichero: &str) -> Option<PathBuf> {
+    let r = carpeta_de_la_app()?.join(nombre_de_la_pareja(fichero)?);
+    r.is_file().then_some(r)
+}
+
+/// Lo mismo por la familia, como la nombra un estilo o un MTEXT («Arial
+/// Narrow»).
+pub fn pareja_de_familia(familia: &str, negrita: bool) -> Option<PathBuf> {
+    let f = familia.trim().to_lowercase();
+    let (f, negrita) = match f.strip_suffix(" bold").or_else(|| f.strip_suffix(" negrita")) {
+        Some(b) => (b.to_string(), true),
+        None => (f, negrita),
+    };
+    let (normal, gruesa) = match f.as_str() {
+        "arial" | "helvetica" | "tahoma" | "verdana" | "segoe ui" | "swis721 bt" | "swis721 lt bt" | "microsoft sans serif" => {
+            ("arial.ttf", "arialbd.ttf")
+        }
+        "arial narrow" | "swis721 cn bt" => ("arialn.ttf", "arialnb.ttf"),
+        "times new roman" | "times" => ("times.ttf", "timesbd.ttf"),
+        "courier new" | "courier" => ("cour.ttf", "courbd.ttf"),
+        "calibri" | "calibri light" => ("calibri.ttf", "calibrib.ttf"),
+        "cambria" => ("cambria.ttf", "cambriab.ttf"),
+        _ => return None,
+    };
+    pareja_de(if negrita { gruesa } else { normal })
 }
 
 /// Lo apuntado en este hilo desde la ultima vez, y se vacia.

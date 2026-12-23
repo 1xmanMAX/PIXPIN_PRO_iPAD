@@ -2,7 +2,7 @@
 //! un DWG grande tarda segundos; abrir otra vez el mismo plano lee lo que se
 //! guardo la primera vez y es casi instantaneo.
 //!
-//! Va en `<raiz>/cache/cad/<clave>-l2[-<huella>].pxcad`, con la clave de
+//! Va en `<raiz>/cache/cad/<clave>-l3[-<huella>].pxcad`, con la clave de
 //! Windows (FNV-1a de la ruta, el tamano y la fecha: si el plano cambia,
 //! cambia la clave) y la huella de las letras del usuario (`fuentes-shx`:
 //! con una letra nueva el plano se vuelve a leer con ella). El visor de Mac
@@ -33,8 +33,10 @@ pub(crate) const EN_CACHE: usize = 24;
 
 /// Cambia cuando cambia lo que se guarda del plano leido (la de Windows: la
 /// `l1` trae las letras que faltan; la `l2`, la lamina de una presentacion
-/// en sus limites y los `\U+XXXX` de los DWG 2007+, Windows 2fc24934).
-const REVISION_DE_LETRAS: &str = "l2";
+/// en sus limites y los `\U+XXXX` de los DWG 2007+, Windows 2fc24934; la
+/// `l3`, las letras que miden como las de Windows y el interlineado y la
+/// alineacion de los MTEXT).
+const REVISION_DE_LETRAS: &str = "l3";
 
 /// La carpeta de la cache de planos.
 pub(crate) fn carpeta(raiz: &Path) -> PathBuf {

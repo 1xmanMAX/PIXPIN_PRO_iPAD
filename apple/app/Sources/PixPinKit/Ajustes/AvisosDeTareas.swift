@@ -14,6 +14,7 @@ struct SeccionAvisosDeTareas: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            LlamadasConLaAppCerrada()
             if let a {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Lengua.t("aviso-ajustes-nivel")).font(.headline)
@@ -82,6 +83,48 @@ struct SeccionAvisosDeTareas: View {
             await MainActor.run {
                 NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: nil)
             }
+        }
+    }
+}
+
+/// **Si las llamadas suenan con el iPhone bloqueado** y una de prueba: es lo
+/// unico que lo dice de verdad.
+private struct LlamadasConLaAppCerrada: View {
+    @State private var permiso = AlarmaDeLlamada.permiso
+    @State private var dicho: String?
+
+    private var estado: String {
+        switch permiso {
+        case .si: "Suenan como una alarma, también en silencio y con el \(esteAparato) bloqueado."
+        case .no: "No tienen permiso: con la app cerrada solo sale una notificación. Dáselo en los ajustes de PinDesk."
+        case .sinPreguntar: "Al probarla te pedirá permiso para usar alarmas."
+        case .noHay: "Con la app cerrada sale una notificación con el timbre. Como alarma, desde iOS 26."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Llamadas con la app cerrada").font(.headline)
+            Text(dicho ?? estado).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Button("Probar en 10 segundos") {
+                    Task {
+                        let alarma = await AlarmaDeLlamada.probar()
+                        permiso = AlarmaDeLlamada.permiso
+                        dicho = alarma ? "Bloquea el \(esteAparato) ahora: te llamará en unos segundos."
+                            : "Bloquea el \(esteAparato) ahora: saldrá una notificación con el timbre."
+                        try? await Task.sleep(for: .seconds(20))
+                        dicho = nil
+                    }
+                }
+                if permiso == .no, let ajustes = URL(string: UIApplication.openSettingsURLString) {
+                    Button("Abrir Ajustes") { UIApplication.shared.open(ajustes) }
+                }
+            }
+            .buttonStyle(.borderless)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            permiso = AlarmaDeLlamada.permiso
         }
     }
 }

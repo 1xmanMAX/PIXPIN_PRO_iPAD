@@ -18,9 +18,10 @@
 // **Por que no CallKit**: iOS no deja simular una llamada entrante sin un
 // servicio de VoIP de verdad (PushKit con su servidor), y lo revisan en la
 // tienda. La alternativa: con la app abierta, esta pantalla de llamada; con
-// la app cerrada, la notificacion del sistema **con sonido de llamada**
-// (`TonoLlamada`, un timbre hecho aqui y dejado en `Library/Sounds`), que
-// al tocarla abre la llamada ya contestada.
+// la app cerrada, una **alarma del sistema** (iOS 26, `AlarmaDeLlamada.swift`)
+// a pantalla completa, que suena aun en silencio, y si no se puede, la
+// notificacion con sonido de llamada (`TonoLlamada`, un timbre hecho aqui y
+// dejado en `Library/Sounds`). Las dos la abren ya contestada.
 //
 // Teclado: Intro contesta, Esc cuelga.
 
@@ -492,6 +493,7 @@ struct VistaLlamada: View {
 extension Llamada {
     /// Las que estan sonando ahora, por mensaje (dos a la vez se apilan).
     @MainActor private static var sonando: [String: UIWindow] = [:]
+    @MainActor private static var modelos: [String: ModeloLlamada] = [:]
     /// La ventana que tenia el teclado antes de la llamada.
     @MainActor private static weak var anterior: UIWindow?
 
@@ -507,7 +509,11 @@ extension Llamada {
     static func sonar(_ l: LlamadaSecreta, nucleo: Nucleo, detalle: String = "", texto: String? = nil,
                       tarea: TareaRecordada? = nil, contestada: Bool = false, intentos: Int = 0) {
         let clave = l.chat + "\u{0}" + l.mensaje
-        guard sonando[clave] == nil else { return }
+        guard sonando[clave] == nil else {
+            // Ya sonaba aqui y se contesto en la alarma: contestada.
+            if contestada { modelos[clave]?.contestar() }
+            return
+        }
         guard let escena = ArribaUIKit.escena() else {
             // Al arrancar aun no hay escena: se espera un poco (lo que vencio
             // con la app cerrada suena al abrirla).
@@ -531,9 +537,11 @@ extension Llamada {
         m.cerrar = { [weak v] in
             v?.isHidden = true
             sonando[clave] = nil
+            modelos[clave] = nil
             if sonando.isEmpty { anterior?.makeKey() }
         }
         sonando[clave] = v
+        modelos[clave] = m
         // La tecla (Intro, Esc) va a la llamada.
         v.makeKeyAndVisible()
         m.sonar()
