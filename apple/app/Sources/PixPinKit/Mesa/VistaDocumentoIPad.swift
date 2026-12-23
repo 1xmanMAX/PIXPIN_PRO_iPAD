@@ -42,6 +42,7 @@ struct VistaDocumentoIPad: View {
     @State private var fecha: FechaElegida?
     /// La propiedad de archivos a la que se anade algo del Inbox.
     @State private var delInbox: CeldaDeArchivos?
+    @State private var deArchivos: CeldaDeArchivos?
     @FocusState private var foco: String?
     @Environment(\.dismiss) private var cerrar
 
@@ -71,6 +72,7 @@ struct VistaDocumentoIPad: View {
             HojaDeComentariosDeBloque(coleccion: id, fila: fila, bloque: b, mesa: m.mesa)
         }
         .sheet(item: $delInbox) { c in HojaElegirDelInbox(m: m, celda: c, hecho: releer) }
+        .modifier(AdjuntarDeArchivos(celda: $deArchivos, m: m, hecho: releer))
         .sheet(item: $fecha) { f in
             HojaFechaDePropiedad(elegida: f) { texto in
                 hacer { m.mesa.ponerValorDeFila(id: id, fila: fila, prop: f.id, texto: texto) }
@@ -191,6 +193,10 @@ struct VistaDocumentoIPad: View {
             elegirDelInbox: {
                 guardar()
                 delInbox = CeldaDeArchivos(base: id, fila: fila, prop: p.prop)
+            },
+            elegirDeArchivos: {
+                guardar()
+                deArchivos = CeldaDeArchivos(base: id, fila: fila, prop: p.prop)
             },
             pegarEnlace: { pegarEnlace(p.prop) },
             texto: { campo(Self.dePropiedad + p.prop, p.paraEditar, pista: Lengua.t("col-fmt-vacio"), multilinea: true) })

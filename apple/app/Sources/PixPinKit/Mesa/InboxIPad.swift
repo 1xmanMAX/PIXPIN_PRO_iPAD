@@ -458,11 +458,48 @@ struct CeldaDeArchivos: Identifiable {
 /// Lo que se puede poner en una celda de archivos.
 struct AdjuntarEnLaCelda: View {
     let elegir: () -> Void
+    /// De la app Archivos (Mac d5ca7698, «Desde el equipo»).
+    let deArchivos: () -> Void
     let pegar: () -> Void
 
     var body: some View {
         Button(action: elegir) { Label(Lengua.t("mesa-b-elegir-inbox") + "…", systemImage: "tray.full") }
+        Button(action: deArchivos) { Label(Lengua.t("mesa-b-prop-archivos") + "…", systemImage: "folder") }
         Button(action: pegar) { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+    }
+}
+
+/// **De Archivos a una celda**: se copian al chat de la base y se enlazan.
+struct AdjuntarDeArchivos: ViewModifier {
+    @Binding var celda: CeldaDeArchivos?
+    let m: ModeloMesa
+    let hecho: () -> Void
+    /// La de antes de que el selector se cierre (que vacia `celda`).
+    @State private var pedida: CeldaDeArchivos?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: celda?.id) { _, id in if id != nil { pedida = celda } }
+            .fileImporter(isPresented: Binding(get: { celda != nil }, set: { if !$0 { celda = nil } }),
+                          allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
+                if case let .success(urls) = r, !urls.isEmpty, let c = celda ?? pedida { adjuntar(urls, c) }
+                celda = nil
+            }
+    }
+
+    private func adjuntar(_ urls: [URL], _ c: CeldaDeArchivos) {
+        let mesa = m.mesa, locale = Lengua.catalogo.etiqueta()
+        let abiertas = urls.filter { $0.startAccessingSecurityScopedResource() }
+        Task {
+            // Copiar tarda: fuera del hilo principal.
+            let aviso = await Task.detached(priority: .userInitiated) {
+                mesa.adjuntarDelEquipo(base: c.base, fila: c.fila, prop: c.prop, rutas: urls.map(\.path), locale: locale)
+            }.value
+            for u in abiertas { u.stopAccessingSecurityScopedResource() }
+            CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
+            if aviso != nil { NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil) }
+            hecho()
+        }
     }
 }
 

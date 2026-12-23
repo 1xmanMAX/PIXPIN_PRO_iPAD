@@ -9377,6 +9377,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func accionDeBloque(id: String, fila: String, bloque: String, accion: String)  -> Bool
     
     /**
+     * «Desde el equipo…» en una celda de archivos (`prop`), en la fila
+     * abierta (sin `prop`) o como filas nuevas (sin `fila`).
+     */
+    func adjuntarDelEquipo(base: String, fila: String?, prop: String?, rutas: [String], locale: String)  -> String?
+    
+    /**
      * **«Ver» › Agrupar**: por `prop` (nada: sin grupos).
      */
     func agrupar(id: String, prop: String?)  -> Bool
@@ -10071,6 +10077,24 @@ open func accionDeBloque(id: String, fila: String, bloque: String, accion: Strin
         FfiConverterString.lower(fila),
         FfiConverterString.lower(bloque),
         FfiConverterString.lower(accion),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «Desde el equipo…» en una celda de archivos (`prop`), en la fila
+     * abierta (sin `prop`) o como filas nuevas (sin `fila`).
+     */
+open func adjuntarDelEquipo(base: String, fila: String?, prop: String?, rutas: [String], locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_adjuntar_del_equipo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(base),
+        FfiConverterOptionString.lower(fila),
+        FfiConverterOptionString.lower(prop),
+        FfiConverterSequenceString.lower(rutas),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -100042,6 +100066,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_accion_de_bloque() != 49712) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_adjuntar_del_equipo() != 47975) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_agrupar() != 8901) {

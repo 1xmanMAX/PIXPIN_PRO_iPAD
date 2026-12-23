@@ -17,6 +17,7 @@ struct VistaRejillaIPad: View {
     let editar: (PropiedadMac) -> Void
     /// La celda a la que se anade algo del Inbox.
     @State private var delInbox: CeldaDeArchivos?
+    @State private var deArchivos: CeldaDeArchivos?
 
     private struct Columna: Identifiable {
         let id: String
@@ -57,6 +58,7 @@ struct VistaRejillaIPad: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $delInbox) { c in HojaElegirDelInbox(m: m, celda: c, hecho: { m.releer() }) }
+        .modifier(AdjuntarDeArchivos(celda: $deArchivos, m: m, hecho: { m.releer() }))
     }
 
     private var raya: some View { Paleta.v2.linea.frame(height: 1) }
@@ -154,7 +156,8 @@ struct VistaRejillaIPad: View {
                 Button { abrir(f.id) } label: { fichas(f.archivos.indices.contains(c.indice) ? f.archivos[c.indice] : []) }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        AdjuntarEnLaCelda(elegir: { delInbox = CeldaDeArchivos(base: id, fila: f.id, prop: c.id) }, pegar: {
+                        AdjuntarEnLaCelda(elegir: { delInbox = CeldaDeArchivos(base: id, fila: f.id, prop: c.id) },
+                                          deArchivos: { deArchivos = CeldaDeArchivos(base: id, fila: f.id, prop: c.id) }, pegar: {
                             m.pegarEnlace(id: id, fila: f.id, prop: c.id)
                             m.releer()
                         })

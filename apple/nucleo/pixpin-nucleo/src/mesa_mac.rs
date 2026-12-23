@@ -3316,6 +3316,19 @@ impl MesaMac {
         self.anadir_a(base, Some(fila), Some(prop), uids, locale)
     }
 
+    /// «Desde el equipo…» en una celda de archivos (`prop`), en la fila
+    /// abierta (sin `prop`) o como filas nuevas (sin `fila`).
+    pub fn adjuntar_del_equipo(
+        &self,
+        base: String,
+        fila: Option<String>,
+        prop: Option<String>,
+        rutas: Vec<String>,
+        locale: String,
+    ) -> Option<String> {
+        self.del_equipo(base, fila, prop, rutas, locale)
+    }
+
     /// Las filas de `base` para «A una fila existente» (id y titulo).
     pub fn filas_para_anadir(&self, base: String) -> Vec<FilaEnlazadaMac> {
         let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -3332,7 +3345,7 @@ impl MesaMac {
 impl MesaMac {
     fn anadir_a(&self, base: String, fila: Option<String>, prop: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
         let prop = prop.map(IdProp::new);
-        use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
+        use pindesk_bases::interfaz::enlaces::AEnlazar;
         let cat = catalogo(&locale);
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
         let (ix, _) = d.indice_del_inbox()?;
@@ -3358,6 +3371,74 @@ impl MesaMac {
                 Some(AEnlazar { archivo, nombre: e.nombre.clone() })
             })
             .collect();
+        enlazar_lista(&mut d, &cat, base, fila, prop, &l)
+    }
+
+    /// **«Desde el equipo»** (Windows eb5e36ec, `adjuntar.rs` y
+    /// `en_fondo.rs`): los ficheros de `rutas` se copian al chat de la base
+    /// (apuntados en `sincro/por-enlazar` mientras tanto) y se enlazan a esa
+    /// celda, a esa fila o como filas nuevas. Tarda: llamar fuera del hilo
+    /// principal. `None` si no se pudo nada.
+    fn del_equipo(&self, base: String, fila: Option<String>, prop: Option<String>, rutas: Vec<String>, locale: String) -> Option<String> {
+        use pindesk_almacen::por_enlazar::{self, PorEnlazar};
+        let cat = catalogo(&locale);
+        let (almacen, raiz, aparato) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.clone()?;
+        let mut p = PorEnlazar {
+            fila: fila.clone().map(|f| (IdFila::new(f), prop.clone().map(IdProp::new))),
+            ficheros: rutas
+                .iter()
+                .map(std::path::PathBuf::from)
+                .map(|r| {
+                    let n = r.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    (r, n)
+                })
+                .collect(),
+            ..PorEnlazar::nuevo(IdBase::new(base.clone()))
+        };
+        let _ = por_enlazar::poner(&raiz, &p);
+        let chat = pindesk_almacen::colecciones::chat_de(&base);
+        let guardar = |nombre: &str, origen: &std::path::Path| -> Option<pindesk_proyecto::cuaderno::Mensaje> {
+            use pindesk_proyecto::cuaderno::{self, Mensaje, Sello};
+            let (ruta, bytes) = pindesk_proyecto::almacen::copiar_adjunto(&raiz, &chat, nombre, origen).ok()?;
+            let numero = almacen.del_chat(&chat).map(|v| v.iter().map(|m| m.numero).max().unwrap_or(0) + 1).unwrap_or(1);
+            let m = Mensaje::adjunto(
+                cuaderno::clase_de_nombre(nombre),
+                nombre,
+                &ruta,
+                bytes,
+                &Sello { cuando: crate::ahora_ms(), numero, aparato: aparato.clone(), proyecto: chat.clone() },
+            );
+            m.uid.as_ref()?;
+            let nuevo = m.clone();
+            pindesk_almacen::contrato::transaccion(&*almacen, &chat, pindesk_almacen::Espera::Duradera, |t| {
+                t.anadir(vec![m]);
+                Ok(())
+            })
+            .ok()?;
+            Some(nuevo)
+        };
+        if !por_enlazar::copiar(&raiz, &mut p, &guardar) || p.elementos.is_empty() {
+            return None;
+        }
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let aviso = enlazar_lista(&mut d, &cat, base, fila, prop.map(IdProp::new), &p.elementos)?;
+        por_enlazar::quitar(&raiz, &p.id);
+        Some(if p.fallidos.is_empty() { aviso } else { format!("{aviso} · {}", p.fallidos.join(", ")) })
+    }
+}
+
+/// Enlaza `l` a la celda (`fila` y `prop`), a la fila, o como filas nuevas
+/// de `base`, y dice donde («2 añadidos a «Obra»»).
+fn enlazar_lista(
+    d: &mut Dentro,
+    cat: &pindesk_store::Catalogo,
+    base: String,
+    fila: Option<String>,
+    prop: Option<IdProp>,
+    l: &[pindesk_bases::interfaz::enlaces::AEnlazar],
+) -> Option<String> {
+    use pindesk_bases::interfaz::enlaces::{self, PropiedadNueva};
+    {
         let id = IdBase::new(base);
         let b = d.repo.borrow().base(&id)?;
         let nueva = PropiedadNueva {
@@ -3370,9 +3451,9 @@ impl MesaMac {
                 let filas = d.repo.borrow().filas(&id);
                 let f = filas.fila(&IdFila::new(f.clone()))?;
                 let titulo = enlaces::titulo_de_fila(&b, f);
-                (enlaces::enlazar(&b, f, &l, prop.as_ref(), &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
+                (enlaces::enlazar(&b, f, l, prop.as_ref(), &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
             }
-            None => (enlaces::filas_nuevas(&b, &l, &nueva), base_nombre.clone()),
+            None => (enlaces::filas_nuevas(&b, l, &nueva), base_nombre.clone()),
         };
         let Some(op) = op else {
             return Some(cat.t("mesa-b-ya-estaban"));
@@ -3387,7 +3468,7 @@ impl MesaMac {
             d.clave.clear();
         }
         let mut a = fluent_bundle::FluentArgs::new();
-        a.set("d1", enlaces::sin_repetir(&l).len() as i64);
+        a.set("d1", enlaces::sin_repetir(l).len() as i64);
         a.set("d2", donde);
         Some(cat.t_args("mesa-anadidos-a", &a))
     }
@@ -4633,6 +4714,19 @@ mod pruebas {
         assert!(m.anadir_a_celda(base.clone(), filas[1].id.clone(), p.clone(), todos.clone(), "es".into()).unwrap().contains(&filas[1].titulo));
         let t = m.tabla(base.clone(), String::new()).unwrap();
         assert!(!t.filas.iter().find(|f| f.id == filas[1].id).unwrap().archivos[k].is_empty());
+        // «Desde el equipo»: se copia al chat de la base y entra en la celda.
+        let suelto = dir.join("presupuesto.txt");
+        std::fs::write(&suelto, b"hola").unwrap();
+        let ruta = suelto.display().to_string();
+        let aviso = m.adjuntar_del_equipo(base.clone(), Some(filas[1].id.clone()), Some(p.clone()), vec![ruta.clone()], "es".into()).unwrap();
+        assert!(aviso.contains(&filas[1].titulo), "{aviso}");
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == filas[1].id).unwrap().archivos[k].contains(&"presupuesto.txt".to_string()));
+        assert!(pindesk_almacen::por_enlazar::pendientes(&dir).is_empty(), "ya no queda apuntado");
+        // Sin fila: una fila nueva.
+        assert!(m.adjuntar_del_equipo(base.clone(), None, None, vec![ruta], "es".into()).is_some());
+        assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 3);
+        assert!(m.adjuntar_del_equipo(base.clone(), None, None, vec![dir.join("no-esta").display().to_string()], "es".into()).is_none());
         assert!(t.filas.iter().find(|f| f.id == filas[0].id).unwrap().archivos[k].contains(&"plano.pdf".to_string()));
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
