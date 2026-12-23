@@ -61,6 +61,15 @@ fn coleccion_mac(b: pindesk_bases::servicios::ResumenBase) -> ColeccionMac {
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
 /// columnas ([`TablaMac::columnas`]).
+/// **Una celda de relacion** (Windows 5f723fa8): con que base, si admite
+/// varias y las filas de esa base que tiene puestas.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RelacionDeCeldaMac {
+    pub destino: String,
+    pub varias: bool,
+    pub puestas: Vec<String>,
+}
+
 /// La base de una RELACION nueva o el rollup que se guarda con la propiedad
 /// (Windows 5f723fa8): `destino` para una relacion; `relacion`, `propiedad`
 /// (nada: las filas) y `funcion` (`contar`, `suma`...) para un rollup.
@@ -70,6 +79,8 @@ pub struct EnlaceDePropiedadMac {
     pub relacion: Option<String>,
     pub propiedad: Option<String>,
     pub funcion: Option<String>,
+    /// La fuente de una FORMULA.
+    pub formula: Option<String>,
 }
 
 /// Lo que ofrece el editor para una relacion o un rollup de `prop` (nada:
@@ -667,6 +678,13 @@ impl MesaMac {
             .collect();
         let mut orden = Vec::new();
         en_orden(&e.resultado().grupos, &mut orden);
+        // Lo calculado (formulas, rollups, los titulos de una relacion),
+        // tambien con datos de otras bases (Windows 5f723fa8).
+        let motor = Arc::new(pindesk_bases::formulas::MotorDeFormulas::new(
+            pindesk_store::textos_formato::formateador_para(pindesk_store::Idioma::Espanol),
+            Arc::new(pindesk_store::textos_formulas::TextosDeFormulasFluent::nuevo(pindesk_store::Idioma::Espanol)),
+        ));
+        let calculados = e.valores(motor, 0);
         let filas = orden
             .iter()
             .filter_map(|(id, g)| Some((e.filas().fila(id)?, g)))
@@ -683,6 +701,11 @@ impl MesaMac {
                         // Un boton no tiene valor: su texto (Windows 045e1991).
                         if p.tipo == TipoProp::Boton {
                             return pindesk_bases::botones::texto_del_boton(p).to_string();
+                        }
+                        if matches!(p.tipo, TipoProp::Formula | TipoProp::Resumen | TipoProp::Relacion)
+                            && let Some(c) = calculados.as_ref()
+                        {
+                            return c.texto(f, p);
                         }
                         f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default()
                     })
@@ -961,6 +984,11 @@ impl MesaMac {
             p.config = config;
         }
         if let Some(x) = &enlace {
+            if tipo == TipoProp::Formula
+                && let Some(f) = &x.formula
+            {
+                p.config = ConfigProp::Formula { fuente: f.clone() };
+            }
             if tipo == TipoProp::Relacion
                 && sin_guardar
                 && let Some(d) = &x.destino
@@ -2465,6 +2493,70 @@ impl MesaMac {
             e.olvidar_error();
         }
         hecho
+    }
+
+    /// La relacion de la celda `prop` de `fila`; nada si no lo es.
+    pub fn relacion_de_celda(&self, id: String, fila: String, prop: String) -> Option<RelacionDeCeldaMac> {
+        use pindesk_bases::modelo::ConfigProp;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let p = e.base()?.propiedad(&IdProp::new(prop))?.clone();
+        let ConfigProp::Relacion { destino, varias, .. } = &p.config else { return None };
+        let puestas = match e.filas().fila(&IdFila::new(fila)).and_then(|f| f.valores.get(&p.id)) {
+            Some(Valor::Relacion(l)) => l.iter().map(|f| f.0.clone()).collect(),
+            _ => Vec::new(),
+        };
+        Some(RelacionDeCeldaMac { destino: destino.0.clone(), varias: *varias, puestas })
+    }
+
+    /// Pone las `filas` de la otra base en la relacion (ninguna: la vacia);
+    /// un paso de deshacer.
+    pub fn poner_relacion(&self, id: String, fila: String, prop: String, filas: Vec<String>) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let v = (!filas.is_empty()).then(|| Valor::Relacion(filas.into_iter().map(IdFila::new).collect()));
+        let hecho = e.poner_valor(&IdFila::new(fila), &IdProp::new(prop), v);
+        if !hecho {
+            e.olvidar_error();
+        }
+        hecho
+    }
+
+    /// **La fuente de una formula** guardada (vacia si no lo es).
+    pub fn fuente_de_formula(&self, id: String, prop: String) -> String {
+        use pindesk_bases::modelo::ConfigProp;
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return String::new() };
+        match e.base().and_then(|b| b.propiedad(&IdProp::new(prop))).map(|p| &p.config) {
+            Some(ConfigProp::Formula { fuente }) => fuente.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// **El error de una formula** mientras se escribe (Windows 5f723fa8,
+    /// el campo con el error del compilador debajo): `None` si compila.
+    /// `prop`: la editada (nada, una nueva).
+    pub fn comprobar_formula(&self, id: String, prop: Option<String>, fuente: String, locale: String) -> Option<String> {
+        use pindesk_bases::formulas::MotorDeFormulas;
+        use pindesk_bases::modelo::{ConfigProp, Orden, Propiedad};
+        if fuente.trim().is_empty() {
+            return None;
+        }
+        let idioma = pindesk_store::resolver_idioma(&locale, pindesk_store::ajustes::PreferenciaIdioma::Sistema);
+        let motor = MotorDeFormulas::new(
+            pindesk_store::textos_formato::formateador_para(idioma),
+            Arc::new(pindesk_store::textos_formulas::TextosDeFormulasFluent::nuevo(idioma)),
+        );
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let mut p = match prop.and_then(|x| base.propiedad(&IdProp::new(x)).cloned()) {
+            Some(p) => p,
+            None => Propiedad::nueva(IdProp::new("~formula~"), "", TipoProp::Formula, ConfigProp::Formula { fuente: String::new() }, Orden::new("z")),
+        };
+        p.tipo = TipoProp::Formula;
+        p.config = ConfigProp::Formula { fuente };
+        e.comprobar(&motor, &p).err().map(|x| x.mensaje)
     }
 
     /// **Lo que ofrece el editor de propiedad** para una relacion o un
@@ -4868,6 +4960,7 @@ mod pruebas {
             relacion,
             propiedad: None,
             funcion: funcion.map(str::to_string),
+            formula: None,
         };
         assert!(m.guardar_propiedad_con(id.clone(), None, "Proveedor".into(), "relacion".into(), vec![], vec![], Some(enlace(Some(otra.clone()), None, None)), es()));
         let t = m.tabla(id.clone(), String::new()).unwrap();
@@ -4889,6 +4982,40 @@ mod pruebas {
         let o = m.opciones_de_relacion(id.clone(), Some(c.id.clone()), None, es()).unwrap();
         assert_eq!(o.relacion.as_deref(), Some(r.as_str()));
         assert_eq!(o.funcion.as_deref(), Some("contar"));
+        // La celda de la relacion: se eligen filas de la otra base y la tabla
+        // ensena sus titulos.
+        let fila = t.filas[0].id.clone();
+        let otras = m.filas_para_anadir(otra.clone());
+        let (a, b) = if otras.len() >= 2 {
+            (otras[0].clone(), otras[1].clone())
+        } else {
+            assert!(m.nueva_fila(otra.clone(), "Ferretería Sol".into()));
+            assert!(m.nueva_fila(otra.clone(), "Áridos Norte".into()));
+            let o = m.filas_para_anadir(otra.clone());
+            (o[0].clone(), o[1].clone())
+        };
+        let c0 = m.relacion_de_celda(id.clone(), fila.clone(), r.clone()).unwrap();
+        assert_eq!(c0.destino, otra);
+        assert!(c0.puestas.is_empty());
+        assert!(m.poner_relacion(id.clone(), fila.clone(), r.clone(), vec![a.id.clone(), b.id.clone()]));
+        let c1 = m.relacion_de_celda(id.clone(), fila.clone(), r.clone()).unwrap();
+        assert_eq!(c1.puestas.len(), 2);
+        let t2 = m.tabla(id.clone(), String::new()).unwrap();
+        let ir = t2.columnas_ids.iter().position(|c| *c == r).unwrap();
+        let f2 = t2.filas.iter().find(|f| f.id == fila).unwrap();
+        assert!(f2.valores[ir].contains(&a.titulo), "{:?}", f2.valores[ir]);
+        let ic = t2.columnas_ids.iter().position(|x| *x == c.id).unwrap();
+        assert_eq!(f2.valores[ic], "2", "el rollup cuenta las dos");
+                // Una formula: el error mientras se escribe, y se guarda su fuente.
+        assert!(m.comprobar_formula(id.clone(), None, "1 +".into(), es()).is_some_and(|e| !e.is_empty()));
+        assert_eq!(m.comprobar_formula(id.clone(), None, "1 + 2".into(), es()), None);
+        let f = EnlaceDePropiedadMac { destino: None, relacion: None, propiedad: None, funcion: None, formula: Some("2 * 3".into()) };
+        assert!(m.guardar_propiedad_con(id.clone(), None, "Seis".into(), "formula".into(), vec![], vec![], Some(f), es()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let q = t.propiedades.iter().find(|p| p.nombre == "Seis").unwrap().id.clone();
+        assert_eq!(m.fuente_de_formula(id.clone(), q.clone()), "2 * 3");
+        let i = t.columnas_ids.iter().position(|c| *c == q).unwrap();
+        assert_eq!(t.filas[0].valores[i], "6");
     }
 
     #[test]

@@ -232,11 +232,14 @@ final class PantallaCompletaTests: XCTestCase {
         s.contentOffset.y = 1500
         XCTAssertEqual(s.contentOffset.y, 1500, accuracy: 0.5)
         RunLoop.main.run(until: Date().addingTimeInterval(0.7))
-        s.contentSize.height = 40_000
+        s.contentSize = CGSize(width: 300, height: 40_000)
+        ancla.mirar()
         XCTAssertEqual(s.contentOffset.y, 38_500, accuracy: 0.5)
-        s.contentSize.height = 53_000
+        s.contentSize = CGSize(width: 300, height: 53_000)
+        ancla.mirar()
         XCTAssertEqual(s.contentOffset.y, 51_500, accuracy: 0.5)
-        s.contentOffset.y = 1500
+        s.contentOffset = CGPoint(x: 0, y: 1500)
+        ancla.mirar()
         XCTAssertEqual(s.contentOffset.y, 51_500, accuracy: 0.5)
         // Y pasado el momento, o soltada, ya no estorba.
         ancla.soltar()

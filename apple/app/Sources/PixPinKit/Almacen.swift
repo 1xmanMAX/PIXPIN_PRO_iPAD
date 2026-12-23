@@ -550,7 +550,7 @@ public final class Almacen: ObservableObject {
             mensajes[chat, default: []].append(contentsOf: nuevos)
             totales[chat, default: 0] += UInt64(nuevos.count)
         }
-        // La sincronizacion sola cuenta sus 30 s de calma desde aqui.
+        // La sincronizacion sola cuenta sus 5 s de calma desde aqui.
         NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
     }
 

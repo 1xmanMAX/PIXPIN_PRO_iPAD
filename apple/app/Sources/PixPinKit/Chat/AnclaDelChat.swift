@@ -14,14 +14,18 @@ extension Notification.Name {
 }
 
 @MainActor
-final class AnclaDelChat {
+final class AnclaDelChat: NSObject {
     private(set) weak var lista: UIScrollView?
     private var vigias: [NSKeyValueObservation] = []
+    /// Mira en cada fotograma mientras se sujeta: es lo que nunca falla (el
+    /// aviso de que cambia el alto no llega siempre).
+    private var reloj: CADisplayLink?
     /// Lo que hay desde lo que se ve hasta el final, mientras se sujeta.
     private var alFinal: CGFloat?
     /// El alto de antes de que entren; al crecer, `hasta` pone el final.
     private var altoDeAntes: CGFloat = 0
     private var hasta: Date?
+    private var guardado = Date.distantPast
     private var poniendo = false
 
     /// Lo que se sostiene tras crecer: la pila perezosa crece a veces en dos
@@ -30,13 +34,13 @@ final class AnclaDelChat {
 
     func seguir(_ s: UIScrollView?) {
         guard s !== lista else { return }
+        soltar()
         lista = s
-        alFinal = nil
         vigias = []
         guard let s else { return }
         vigias = [
-            s.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.cambiaElAlto() } },
-            s.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.seMueve() } },
+            s.observe(\.contentSize, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.mirar() } },
+            s.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.mirar() } },
         ]
     }
 
@@ -46,42 +50,54 @@ final class AnclaDelChat {
         alFinal = s.contentSize.height - s.contentOffset.y
         altoDeAntes = s.contentSize.height
         hasta = nil
+        guardado = Date()
+        guard reloj == nil else { return }
+        let r = CADisplayLink(target: self, selector: #selector(fotograma))
+        r.add(to: .main, forMode: .common)
+        reloj = r
     }
 
     /// Va a moverse a proposito (al ultimo, a un mensaje): ya no se sujeta.
-    func soltar() { alFinal = nil }
-
-    private func cambiaElAlto() {
-        guard let s = lista, alFinal != nil else { return }
-        if hasta == nil, s.contentSize.height > altoDeAntes + 1 { hasta = Date().addingTimeInterval(Self.calma) }
-        poner()
+    func soltar() {
+        alFinal = nil
+        reloj?.invalidate()
+        reloj = nil
     }
 
-    private func seMueve() {
+    @objc private func fotograma() { mirar() }
+
+    /// Si ha crecido, devuelve lo que se leia a su sitio.
+    func mirar() {
         guard !poniendo, let s = lista, let antes = alFinal else { return }
-        let ahora = s.contentSize.height - s.contentOffset.y
-        guard let hasta else {
-            // Aun no ha entrado nada: manda el dedo.
-            alFinal = ahora
+        let alto = s.contentSize.height
+        guard let fin = hasta else {
+            if alto > altoDeAntes + 1 {
+                self.hasta = Date().addingTimeInterval(Self.calma)
+                poner(antes, en: s)
+            } else if Date().timeIntervalSince(guardado) > 5 {
+                soltar()
+            } else {
+                // Aun no ha entrado nada: manda el dedo.
+                alFinal = alto - s.contentOffset.y
+            }
             return
         }
-        if Date() >= hasta {
-            alFinal = nil
-        } else if s.isTracking || s.isDecelerating, abs(ahora - antes) < max(s.bounds.height, 400) {
+        guard Date() < fin else { return soltar() }
+        let ahora = alto - s.contentOffset.y
+        if s.isTracking || s.isDecelerating, abs(ahora - antes) < max(s.bounds.height, 400) {
             // El dedo (o su impulso) va poco a poco; un salto es de SwiftUI.
             alFinal = ahora
         } else {
-            poner()
+            poner(antes, en: s)
         }
     }
 
-    private func poner() {
-        guard let s = lista, let alFinal, let hasta, Date() < hasta else { return }
+    private func poner(_ alFinal: CGFloat, en s: UIScrollView) {
         let y = s.contentSize.height - alFinal
         guard abs(s.contentOffset.y - y) > 0.5, y >= -s.adjustedContentInset.top else { return }
         // Sin animar y sin frenar el impulso que lleve.
         poniendo = true
-        s.contentOffset.y = y
+        s.contentOffset = CGPoint(x: s.contentOffset.x, y: y)
         poniendo = false
     }
 }
@@ -108,6 +124,13 @@ struct SujetarElChat: UIViewRepresentable {
             var v = superview
             while let w = v, !(w is UIScrollView) { v = w.superview }
             ancla?.seguir(v as? UIScrollView)
+        }
+
+        /// Va de fondo de la lista: cambia de alto con ella, y antes de que
+        /// se pinte.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            ancla?.mirar()
         }
     }
 }

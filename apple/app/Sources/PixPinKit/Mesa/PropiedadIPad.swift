@@ -22,9 +22,11 @@ struct HojaDePropiedad: View {
     @State private var quitar = Set<String>()
     @State private var opcion = ""
     @State private var borrando = false
+    /// La formula que se escribe (Windows 5f723fa8, Mac 5ecd4166).
+    @State private var formula: String
     /// La base de una relacion o el rollup que se va eligiendo (Windows
     /// 5f723fa8, Mac 3e81406a).
-    @State private var enlace = EnlaceDePropiedadMac(destino: nil, relacion: nil, propiedad: nil, funcion: nil)
+    @State private var enlace = EnlaceDePropiedadMac(destino: nil, relacion: nil, propiedad: nil, funcion: nil, formula: nil)
     @Environment(\.dismiss) private var cerrar
 
     init(p: PropiedadMac?, m: ModeloMesa) {
@@ -32,6 +34,8 @@ struct HojaDePropiedad: View {
         self.m = m
         _nombre = State(initialValue: p?.nombre ?? "")
         _tipo = State(initialValue: p?.tipo ?? "texto")
+        let suya = p.flatMap { p in p.tipo == "formula" ? m.elegida.map { m.mesa.fuenteDeFormula(id: $0, prop: p.id) } : nil }
+        _formula = State(initialValue: suya ?? "")
     }
 
     private var esTitulo: Bool { p?.tipo == "titulo" }
@@ -47,6 +51,7 @@ struct HojaDePropiedad: View {
                     if !esTitulo { tipos }
                 }
                 if let o = deRelacion { relacion(o) }
+                if tipo == "formula" { campoDeFormula }
                 if conOpciones { opciones }
                 if let p, !esTitulo { acciones(p) }
             }
@@ -73,6 +78,24 @@ struct HojaDePropiedad: View {
         }
     }
 
+    /// La formula y, debajo, por que no vale mientras no vale.
+    private var campoDeFormula: some View {
+        let error = m.elegida.flatMap {
+            m.mesa.comprobarFormula(id: $0, prop: p?.id, fuente: formula, locale: Lengua.catalogo.etiqueta())
+        }
+        return Section {
+            TextField("prop(\"Precio\") * 2", text: $formula, axis: .vertical)
+                .font(.body.monospaced())
+                .lineLimit(2 ... 6)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+        } header: {
+            Text(Lengua.t("col-tipo-formula"))
+        } footer: {
+            if let error, !formula.isEmpty { Text(error).foregroundStyle(.red) }
+        }
+    }
+
     // MARK: Relacion y rollup
 
     /// Lo que se ofrece, segun lo ya elegido.
@@ -84,9 +107,12 @@ struct HojaDePropiedad: View {
 
     /// Lo que se guarda: lo elegido y lo que ya venia puesto.
     private var enlacePuesto: EnlaceDePropiedadMac? {
+        if tipo == "formula" {
+            return EnlaceDePropiedadMac(destino: nil, relacion: nil, propiedad: nil, funcion: nil, formula: formula)
+        }
         guard let o = deRelacion else { return nil }
         return EnlaceDePropiedadMac(destino: o.seEligeLaBase ? (enlace.destino ?? o.destino ?? m.elegida) : nil,
-                                    relacion: o.relacion, propiedad: o.propiedad, funcion: o.funcion)
+                                    relacion: o.relacion, propiedad: o.propiedad, funcion: o.funcion, formula: nil)
     }
 
     @ViewBuilder private func relacion(_ o: OpcionesDeRelacionMac) -> some View {
@@ -103,14 +129,14 @@ struct HojaDePropiedad: View {
         } else {
             Section {
                 elegir("col-tipo-relacion", o.relaciones, o.relacion ?? "") {
-                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: $0, propiedad: nil, funcion: nil)
+                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: $0, propiedad: nil, funcion: nil, formula: nil)
                 }
                 elegir("col-rollup-propiedad", o.propiedades, o.propiedad ?? "", nada: Lengua.t("col-rollup-filas")) {
                     enlace = EnlaceDePropiedadMac(destino: nil, relacion: o.relacion, propiedad: $0.isEmpty ? nil : $0,
-                                                  funcion: nil)
+                                                  funcion: nil, formula: nil)
                 }
                 elegir("col-rollup-calculo", o.funciones, o.funcion ?? "") {
-                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: o.relacion, propiedad: o.propiedad, funcion: $0)
+                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: o.relacion, propiedad: o.propiedad, funcion: $0, formula: nil)
                 }
             }
         }

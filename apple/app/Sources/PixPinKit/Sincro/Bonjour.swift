@@ -150,7 +150,7 @@ public enum MotivoSincro: Equatable, Sendable {
     case manual
     /// Aparecio en la red un aparato del grupo.
     case aparecio
-    /// Los cambios de aqui llevan 30 s quietos (`QUIETO` de Windows; la
+    /// Los cambios de aqui llevan 5 s quietos (`QUIETO` de Windows; la
     /// cuenta la lleva `RelojSincro` del nucleo).
     case quieto
     /// Pasaron 10 min desde la ultima vuelta sola (`PERIODO` de Windows).

@@ -18,6 +18,7 @@ struct VistaRejillaIPad: View {
     /// La celda a la que se anade algo del Inbox.
     @State private var delInbox: CeldaDeArchivos?
     @State private var deArchivos: CeldaDeArchivos?
+    @State private var relacion: CeldaDeRelacion?
 
     private struct Columna: Identifiable {
         let id: String
@@ -59,6 +60,7 @@ struct VistaRejillaIPad: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $delInbox) { c in HojaElegirDelInbox(m: m, celda: c, hecho: { m.releer() }) }
+        .sheet(item: $relacion) { c in HojaElegirFilas(m: m, celda: c, hecho: { m.releer() }) }
         .modifier(AdjuntarDeArchivos(celda: $deArchivos, m: m, hecho: { m.releer() }))
     }
 
@@ -168,6 +170,14 @@ struct VistaRejillaIPad: View {
                     m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
                 }
                 .id("\(f.id)#\(c.id)")
+            case "relacion":
+                Button { relacion = CeldaDeRelacion(base: id, fila: f.id, prop: c.id) } label: {
+                    Text(v.isEmpty ? "—" : v).lineLimit(renglones)
+                        .foregroundStyle(v.isEmpty ? Paleta.v2.gris : Paleta.v2.cuerpo)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             case "lugar":
                 CeldaDeTexto(texto: v, tipo: c.tipo, ajustar: t.ajustarTexto == true) { nuevo in
                     m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
