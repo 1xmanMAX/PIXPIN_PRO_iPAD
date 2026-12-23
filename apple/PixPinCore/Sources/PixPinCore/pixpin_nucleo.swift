@@ -15938,6 +15938,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func unirseAGrupo(host: String, puerto: UInt16, codigo: String) throws  -> InfoAparato
     
     /**
+     * La huella de [`lo_que_se_reparte`], para comparar antes y despues
+     * de la primera ronda de «con todos».
+     */
+    func huellaDeLoQueSeReparte()  -> String
+    
+    /**
      * **Apunta una tarea en el Inbox** de «Mensajes guardados» con la
      * fecha de hoy (los dos se crean si aun no estan), como la caja de la
      * ventana de Tareas de Windows. Devuelve la lista como quedo.
@@ -22545,6 +22551,19 @@ open func unirseAGrupo(host: String, puerto: UInt16, codigo: String)throws  -> I
         FfiConverterString.lower(host),
         FfiConverterUInt16.lower(puerto),
         FfiConverterString.lower(codigo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La huella de [`lo_que_se_reparte`], para comparar antes y despues
+     * de la primera ronda de «con todos».
+     */
+open func huellaDeLoQueSeReparte() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_huella_de_lo_que_se_reparte(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -100103,6 +100122,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_unirse_a_grupo() != 64359) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_huella_de_lo_que_se_reparte() != 38367) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_apuntar_tarea() != 9907) {
