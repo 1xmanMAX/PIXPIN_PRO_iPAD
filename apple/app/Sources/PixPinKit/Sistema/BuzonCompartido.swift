@@ -510,10 +510,16 @@ public struct DatosDeWidgets: Codable, Hashable, Sendable {
         public var titulo: String
         public var proyecto: String
         public var hecha: Bool
-        /// Para completarla desde el widget (`AccionesApp.completarTarea`).
+        /// Para marcarla desde el widget (`AccionesApp.marcarDesdeFuera`).
         public var id: String?
-        public init(titulo: String, proyecto: String, hecha: Bool, id: String? = nil) {
+        /// Su hora, si la lleva (ms UTC), y si suena como una llamada.
+        public var cuando: Int64?
+        public var llamada: Bool?
+        public init(titulo: String, proyecto: String, hecha: Bool, id: String? = nil,
+                    cuando: Int64? = nil, llamada: Bool? = nil) {
             self.id = id
+            self.cuando = cuando
+            self.llamada = llamada
             self.titulo = titulo
             self.proyecto = proyecto
             self.hecha = hecha
@@ -530,10 +536,17 @@ public struct DatosDeWidgets: Codable, Hashable, Sendable {
         /// En ms UTC desde 1970.
         public var cuando: Int64
         public var clase: Clase
-        /// El de su tarea, si lo es, para completarla desde el widget.
+        /// El de su tarea o su mensaje, para marcarlo desde el widget.
         public var id: String?
-        public init(titulo: String, donde: String, cuando: Int64, clase: Clase, id: String? = nil) {
+        /// Si a su hora suena como una llamada.
+        public var llamada: Bool?
+        /// Si ya se marco como hecho (sale un dia mas, por si hay que volver).
+        public var hecho: Bool?
+        public init(titulo: String, donde: String, cuando: Int64, clase: Clase, id: String? = nil,
+                    llamada: Bool? = nil, hecho: Bool? = nil) {
             self.id = id
+            self.llamada = llamada
+            self.hecho = hecho
             self.titulo = titulo
             self.donde = donde
             self.cuando = cuando
@@ -562,8 +575,15 @@ public struct DatosDeWidgets: Codable, Hashable, Sendable {
     /// Lo vencido y lo que viene, por su hora.
     public var avisos: [Aviso]
     public var textos: Textos
+    /// **La lista de tareas**: lo pendiente de todas las listas (y lo que se
+    /// acaba de marcar), hasta un tope; `pendientes`, cuantas hay en total.
+    public var lista: [Tarea]?
+    public var pendientes: Int?
 
-    public init(escrita: Int64, capturas: [Captura], tareasDeHoy: [Tarea], avisos: [Aviso], textos: Textos) {
+    public init(escrita: Int64, capturas: [Captura], tareasDeHoy: [Tarea], avisos: [Aviso], textos: Textos,
+                lista: [Tarea]? = nil, pendientes: Int? = nil) {
+        self.lista = lista
+        self.pendientes = pendientes
         self.escrita = escrita
         self.capturas = capturas
         self.tareasDeHoy = tareasDeHoy

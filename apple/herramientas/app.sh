@@ -222,6 +222,14 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
         done
+        # Los widgets, a su tamano.
+        for modo in llamada tarjetas lista; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion widgets -PixPinModo "$modo" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 4
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/widgets-$de$modo.png" >/dev/null 2>&1 || true
+        done
         # Cada pantalla de Ajustes.
         for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro avanzado; do
             [[ "$tipo" == iPad && "$modo" != apariencia ]] && continue

@@ -34,10 +34,18 @@ struct PixPinApp: App {
         SistemaDelIPad.activar()
     }
 
+    /// `-PixPinSeccion widgets`: como se ven los widgets (las capturas).
+    @ViewBuilder private var raiz: some View {
+        if UserDefaults.standard.string(forKey: "PixPinSeccion") == "widgets" {
+            GaleriaDeWidgets()
+        } else {
+            RaizIPad(entorno: entorno).conVentanasDeVisor()
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            RaizIPad(entorno: entorno)
-                .conVentanasDeVisor()
+            raiz
                 // El idioma de la app (`Lengua`, los catorce de Windows): el
                 // arabe de derecha a izquierda y las fechas en su lengua.
                 .idiomaDeLaApp()

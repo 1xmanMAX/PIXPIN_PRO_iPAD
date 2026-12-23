@@ -1,5 +1,6 @@
 // **Lo que pasa ahora, en la isla y en la pantalla de bloqueo**: lo que se
-// graba (con pausar y terminar) y el temporizador en marcha. Los datos los
+// graba (con pausar y terminar), el temporizador en marcha y el recordatorio
+// o la llamada que llega en menos de una hora (con «Hecho»). Los datos los
 // pone la app (`Sistema/ActividadesEnVivo.swift`); el reloj corre solo.
 
 import ActivityKit
@@ -13,23 +14,35 @@ private extension ActividadDePinDesk {
         case .clase: "graduationcap.fill"
         case .nota: "mic.fill"
         case .temporizador: "timer"
+        case .aviso: llamada == true ? "phone.fill" : "bell.fill"
         }
     }
 
-    var color: Color { clase == .temporizador ? .orange : .red }
+    var color: Color {
+        switch clase {
+        case .temporizador: .orange
+        case .aviso: llamada == true ? .green : .orange
+        case .clase, .nota: .red
+        }
+    }
+
+    /// Cuenta hacia atras (y no lo que se lleva).
+    var haciaAtras: Bool { clase == .temporizador || clase == .aviso }
 }
 
 private typealias Contexto = ActivityViewContext<ActividadDePinDesk>
 
 private extension ActivityViewContext where Attributes == ActividadDePinDesk {
     var enPausa: Bool { state.pausa != nil }
-    var acabado: Bool { attributes.clase == .temporizador && (isStale || state.cuando <= Date()) }
+    var acabado: Bool { attributes.haciaAtras && (isStale || state.cuando <= Date()) }
 
     var dicho: String {
         switch attributes.clase {
         case .temporizador: acabado ? "Terminado" : "Temporizador"
         case .clase: enPausa ? "En pausa" : "Grabando la clase"
         case .nota: "Grabando"
+        case .aviso: acabado ? "Es la hora"
+            : (attributes.llamada == true ? "Te llamará a las " : "A las ") + state.cuando.formatted(date: .omitted, time: .shortened)
         }
     }
 }
@@ -44,7 +57,7 @@ private struct Reloj: View {
                 Text(Duration.seconds(p).formatted(.time(pattern: p >= 3600 ? .hourMinuteSecond : .minuteSecond)))
             } else if c.acabado {
                 Text("0:00")
-            } else if c.attributes.clase == .temporizador {
+            } else if c.attributes.haciaAtras {
                 Text(timerInterval: Date.now ... max(c.state.cuando, .now), countsDown: true)
             } else {
                 Text(c.state.cuando, style: .timer)
@@ -57,11 +70,28 @@ private struct Reloj: View {
     }
 }
 
-/// Pausar (solo una clase) y terminar.
+/// Pausar (solo una clase) y terminar; de un aviso, hecho.
 private struct Botones: View {
     let c: Contexto
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        switch c.attributes.clase {
+        case .temporizador: EmptyView()
+        case .aviso:
+            if let id = c.attributes.marcar {
+                Button(intent: MarcarDesdeFuera(id, hecho: true)) {
+                    Label("Hecho", systemImage: "checkmark").frame(maxWidth: .infinity)
+                }
+                .tint(.green)
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+            }
+        case .clase, .nota: deGrabar
+        }
+    }
+
+    private var deGrabar: some View {
         HStack(spacing: 10) {
             if c.attributes.clase == .clase {
                 Button(intent: PausarLaGrabacion()) {
@@ -97,7 +127,7 @@ private struct EnElBloqueo: View {
                 Spacer(minLength: 8)
                 Reloj(c: c).font(.title.weight(.medium)).frame(maxWidth: 120, alignment: .trailing)
             }
-            if c.attributes.clase != .temporizador { Botones(c: c) }
+            Botones(c: c)
         }
         .padding(16)
     }
@@ -124,7 +154,7 @@ struct ActividadEnVivo: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if c.attributes.clase != .temporizador { Botones(c: c) }
+                    Botones(c: c)
                 }
             } compactLeading: {
                 Image(systemName: c.attributes.icono).foregroundStyle(c.enPausa ? Color.secondary : c.attributes.color)

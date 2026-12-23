@@ -239,4 +239,84 @@ final class SistemaTests: XCTestCase {
         XCTAssertEqual(avisos.map(\.titulo), ["vencida", "mensaje", "mañana"])
         XCTAssertEqual(avisos.map(\.clase), [.tarea, .mensaje, .tarea])
     }
+
+    /// Lo que suena sigue en su tarjeta hasta que se marca; con otra hora, ya
+    /// no es lo de antes.
+    func testLoQueSonoSigueEnElWidgetHastaMarcarlo() {
+        let ahora: Int64 = 1_760_000_000_000
+        func lista(hecha: Bool, recuerda: Int64?) -> ListaTareas {
+            ListaTareas(chat: "c", nombreChat: "Casa", guardados: false, mensaje: "m", titulo: "Tareas", cuando: 0, esInbox: false,
+                        tareas: [Tarea(indice: 0, crudo: "Llamar a Ana", texto: "Llamar a Ana", hecha: hecha, recuerda: recuerda,
+                                       creada: nil, dias: 0, imagenes: [])], pendientes: hecha ? 0 : 1, asignatura: nil)
+        }
+        var a = AtendidosDelWidget()
+        a.poner(.init(titulo: "Llamar a Ana", donde: "Casa", cuando: ahora - 1000, clase: .tarea, id: "c/m/0/", llamada: true))
+        let sigue = a.juntar([], listas: [lista(hecha: false, recuerda: nil)], ahoraMs: ahora)
+        XCTAssertEqual(sigue.map(\.id), ["c/m/0/Llamar a Ana"])
+        XCTAssertEqual(sigue.first?.hecho, false)
+        XCTAssertEqual(sigue.first?.llamada, true)
+        XCTAssertEqual(a.juntar([], listas: [lista(hecha: true, recuerda: nil)], ahoraMs: ahora).first?.hecho, true)
+        XCTAssertTrue(a.juntar([], listas: [lista(hecha: false, recuerda: ahora)], ahoraMs: ahora).isEmpty, "se le puso otra hora")
+        XCTAssertTrue(a.juntar([], listas: [], ahoraMs: ahora).isEmpty, "se borro")
+        XCTAssertTrue(a.juntar([], listas: [lista(hecha: false, recuerda: nil)], ahoraMs: ahora + 2 * 86_400_000).isEmpty)
+        let id = AtendidosDelWidget.idDeMensaje("c", "m9", 5)
+        XCTAssertEqual(AtendidosDelWidget.mensaje(de: id)?.mensaje, "m9")
+        XCTAssertNil(AtendidosDelWidget.mensaje(de: "c/m/0/aviso"))
+    }
+
+    func testLaListaDelWidgetVaPorHoraYDejaLoRecienMarcado() {
+        func t(_ i: UInt32, _ x: String, hecha: Bool = false, recuerda: Int64? = nil) -> Tarea {
+            Tarea(indice: i, crudo: x, texto: x, hecha: hecha, recuerda: recuerda, creada: nil, dias: 3, imagenes: [])
+        }
+        let l = ListaTareas(chat: "c", nombreChat: "Casa", guardados: false, mensaje: "m", titulo: "Tareas", cuando: 0, esInbox: false,
+                            tareas: [t(0, "sin hora"), t(1, "tarde", recuerda: 9_000_000), t(2, "hecha antes", hecha: true),
+                                     t(3, "recien hecha", hecha: true), t(4, "pronto", recuerda: 5_000_000)],
+                            pendientes: 3, asignatura: nil)
+        let w = DatosDeWidgetsIPad.lista([l], hechas: ["c/m/3/recien hecha"])
+        XCTAssertEqual(w.map(\.titulo), ["pronto", "tarde", "sin hora", "recien hecha"])
+        XCTAssertEqual(w.map(\.hecha), [false, false, false, true])
+    }
+
+    func testLoProximoEnVivoEsLoDeLaHoraQueViene() {
+        let ahora = Date(timeIntervalSince1970: 1_760_000_000)
+        func a(_ t: String, _ s: Double, hecho: Bool? = nil) -> DatosDeWidgets.Aviso {
+            .init(titulo: t, donde: "", cuando: Int64((ahora.timeIntervalSince1970 + s) * 1000), clase: .tarea, id: t, hecho: hecho)
+        }
+        XCTAssertEqual(ActividadesEnVivo.proximo([a("hecho", 60, hecho: true), a("luego", 1200), a("antes", 600), a("paso", -5)],
+                                                 ahora: ahora)?.titulo, "antes")
+        XCTAssertNil(ActividadesEnVivo.proximo([a("mañana", 86_400)], ahora: ahora))
+    }
+
+    /// Hecho y no hecho desde el widget, de verdad: la tarea se tacha, su
+    /// tarjeta sigue y se puede volver atras.
+    @MainActor
+    func testHechoYNoHechoDesdeElWidget() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("widget-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let nucleo = try Nucleo.abrir(raiz: dir.path, nombreDelAparato: "iPhone de prueba")
+        let acciones = AccionesApp(nucleo: nucleo)
+        _ = try await acciones.apuntar("Llamar a Ana", cuando: Date().addingTimeInterval(7200), comoLlamada: true)
+        let textos = DatosDeWidgets.Textos(titulo: "", nada: "", vencidas: "")
+        let buzon = try XCTUnwrap(raiz)
+        func datos() throws -> DatosDeWidgets {
+            _ = DatosDeWidgetsIPad.escribir(nucleo: nucleo, textos: textos, en: buzon)
+            return try XCTUnwrap(BuzonCompartido.leerWidgets(en: buzon))
+        }
+        let antes = try datos()
+        let id = try XCTUnwrap(antes.avisos.first?.id)
+        XCTAssertEqual(antes.avisos.first?.llamada, true)
+        XCTAssertEqual(antes.lista?.first?.llamada, true)
+        XCTAssertEqual(antes.pendientes, 1)
+        try await acciones.marcarDesdeFuera(id: id, hecho: true)
+        let hecho = try datos()
+        XCTAssertEqual(hecho.avisos.map(\.hecho), [true])
+        XCTAssertEqual(hecho.lista?.map(\.hecha), [true])
+        XCTAssertEqual(hecho.pendientes, 0)
+        try await acciones.marcarDesdeFuera(id: id, hecho: false)
+        let vuelta = try datos()
+        XCTAssertEqual(vuelta.avisos.count, 1)
+        XCTAssertNotEqual(vuelta.avisos.first?.hecho, true)
+        XCTAssertEqual(vuelta.pendientes, 1)
+    }
 }

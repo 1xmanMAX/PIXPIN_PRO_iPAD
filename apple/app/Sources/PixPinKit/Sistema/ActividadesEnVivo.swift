@@ -28,7 +28,7 @@ public enum ActividadesEnVivo {
     static func limpiar() {
         enCola {
             for a in Activity<ActividadDePinDesk>.activities
-            where a.attributes.clase != .temporizador || a.content.state.cuando <= Date() {
+            where ![.temporizador, .aviso].contains(a.attributes.clase) || a.content.state.cuando <= Date() {
                 await a.end(nil, dismissalPolicy: .immediate)
             }
         }
@@ -36,10 +36,10 @@ public enum ActividadesEnVivo {
 
     static func poner(_ que: ActividadDePinDesk, _ estado: ActividadDePinDesk.ContentState) {
         // Con el temporizador acabado el sistema la marca como pasada.
-        let contenido = ActivityContent(state: estado, staleDate: que.clase == .temporizador ? estado.cuando : nil)
+        let contenido = ActivityContent(state: estado, staleDate: [.temporizador, .aviso].contains(que.clase) ? estado.cuando : nil)
         enCola {
             if let hay = Activity<ActividadDePinDesk>.activities.first(where: { $0.attributes.id == que.id }) {
-                if hay.attributes.titulo == que.titulo, hay.activityState == .active {
+                if hay.attributes == que, hay.activityState == .active {
                     if hay.content.state != estado { await hay.update(contenido) }
                     return
                 }
@@ -56,6 +56,29 @@ public enum ActividadesEnVivo {
                 await a.end(nil, dismissalPolicy: .immediate)
             }
         }
+    }
+
+    /// Espera a lo que quede por poner (desde un widget, el sistema para la
+    /// app en cuanto acaba el boton).
+    static func alDia() async { await cola?.value }
+
+    // MARK: Lo que esta al caer
+
+    static let idDelAviso = "aviso"
+    /// Con cuanta antelacion sale.
+    nonisolated static let antelacion: TimeInterval = 3600
+
+    /// El que toca ensenar: el primero sin hacer que llega en una hora.
+    nonisolated static func proximo(_ avisos: [DatosDeWidgets.Aviso], ahora: Date = Date()) -> DatosDeWidgets.Aviso? {
+        avisos.filter { $0.hecho != true && $0.fecha > ahora && $0.fecha <= ahora.addingTimeInterval(antelacion) }
+            .min { $0.cuando < $1.cuando }
+    }
+
+    /// **La cuenta atras de lo proximo** en la isla y la pantalla de bloqueo.
+    static func ponerProximo(_ avisos: [DatosDeWidgets.Aviso]) {
+        guard let a = proximo(avisos) else { return quitar(idDelAviso) }
+        poner(ActividadDePinDesk(id: idDelAviso, clase: .aviso, titulo: a.titulo, llamada: a.llamada, marcar: a.id),
+              .init(cuando: a.fecha))
     }
 
     // MARK: Los botones de la isla

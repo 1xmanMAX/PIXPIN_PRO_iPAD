@@ -444,6 +444,11 @@ public final class Recordatorios {
             olvidar(r.chat, r.id, tarea: r.tarea != nil)
         }
         guard hechos.insert(Self.marca(r.clave, milisegundos(r.cuando))).inserted else { return }
+        // Su tarjeta sigue en el widget hasta que se marque.
+        if !r.esPrevio {
+            DatosDeWidgetsIPad.sono(chat: r.chat, id: r.id, nombreChat: r.nombreChat, cuando: r.cuando, texto: r.texto,
+                                    tarea: r.tarea, llamada: r.llamada)
+        }
         // **Nivel 2 o 3** (Windows ad70080e): a la hora, la llamada de
         // siempre con la tarea; «Volver a llamar en…» le pone otra hora.
         if let tarea = r.tarea, r.nivel >= 2, !r.esPrevio, let nucleo, Llamada.aunSuena(r.cuando, ahora: Date()) {
