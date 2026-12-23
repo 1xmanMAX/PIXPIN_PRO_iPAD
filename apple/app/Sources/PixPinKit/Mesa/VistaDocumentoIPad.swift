@@ -199,6 +199,10 @@ struct VistaDocumentoIPad: View {
                 deArchivos = CeldaDeArchivos(base: id, fila: fila, prop: p.prop)
             },
             pegarEnlace: { pegarEnlace(p.prop) },
+            pulsar: {
+                guardar()
+                m.pulsarBoton(id: id, fila: fila, prop: p.prop, hecho: releer)
+            },
             texto: { campo(Self.dePropiedad + p.prop, p.paraEditar, pista: Lengua.t("col-fmt-vacio"), multilinea: true) })
     }
 

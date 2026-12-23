@@ -61,6 +61,8 @@ struct EditorDePropiedad<Texto: View>: View {
     let elegirDelInbox: () -> Void
     let elegirDeArchivos: () -> Void
     let pegarEnlace: () -> Void
+    /// Pulsa el boton, si la propiedad es uno.
+    let pulsar: () -> Void
     /// La linea de texto, que comparte el teclado y lo pendiente con la hoja.
     @ViewBuilder let texto: () -> Texto
 
@@ -75,7 +77,9 @@ struct EditorDePropiedad<Texto: View>: View {
             Menu {
                 AdjuntarEnLaCelda(elegir: elegirDelInbox, deArchivos: elegirDeArchivos, pegar: pegarEnlace)
             } label: { valor.frame(minHeight: 28) }
-        } else if p.soloVer || soloLectura || p.tipo == "boton" {
+        } else if p.tipo == "boton", !soloLectura {
+            BotonDeFila(texto: p.texto, pulsar: pulsar)
+        } else if p.soloVer || soloLectura {
             valor.textSelection(.enabled)
         } else if let puesta = p.casilla {
             Toggle(p.nombre, isOn: Binding(get: { puesta }, set: { ponerCasilla($0) }))

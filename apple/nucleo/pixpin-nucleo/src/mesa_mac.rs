@@ -61,6 +61,33 @@ fn coleccion_mac(b: pindesk_bases::servicios::ResumenBase) -> ColeccionMac {
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
 /// columnas ([`TablaMac::columnas`]).
+/// Lo que paso al pulsar un boton: `que` es «nada», «no» (con `texto`, por
+/// que), «preguntar» (`boton` es el titulo y `texto` la pregunta), «fallo» o
+/// «hecho» (con los `enlaces` que abrir).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PulsadoMac {
+    pub que: String,
+    pub texto: Option<String>,
+    pub boton: Option<String>,
+    pub enlaces: Vec<String>,
+}
+
+fn clave_de_motivo(m: pindesk_bases::botones::Motivo) -> &'static str {
+    use pindesk_bases::botones::Motivo;
+    match m {
+        Motivo::SinAcciones => "col-boton-m-sin-acciones",
+        Motivo::PropiedadBorrada => "col-boton-m-borrada",
+        Motivo::PropiedadDeOtroTipo => "col-boton-m-tipo",
+        Motivo::OpcionBorrada => "col-boton-m-opcion",
+        Motivo::ValorNoValido => "col-boton-m-valor",
+        Motivo::BaseNoDisponible => "col-boton-m-base",
+        Motivo::SinPermiso => "col-boton-m-permiso",
+        Motivo::SinEnlace => "col-boton-m-enlace",
+        Motivo::AccionDesconocida => "col-boton-m-desconocida",
+        Motivo::EnPlantilla => "col-boton-m-plantilla",
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FilaMac {
     pub id: String,
@@ -568,7 +595,13 @@ impl MesaMac {
                 },
                 valores: columnas
                     .iter()
-                    .map(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
+                    .map(|p| {
+                        // Un boton no tiene valor: su texto (Windows 045e1991).
+                        if p.tipo == TipoProp::Boton {
+                            return pindesk_bases::botones::texto_del_boton(p).to_string();
+                        }
+                        f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default()
+                    })
                     .collect(),
                 marcadas: columnas.iter().map(|p| matches!(f.valores.get(&p.id), Some(Valor::Casilla(true)))).collect(),
                 archivos: columnas
@@ -2286,6 +2319,43 @@ impl MesaMac {
             e.olvidar_error();
         }
         hecho
+    }
+
+    /// **Pulsar un botón** (Windows 045e1991, `mesa/boton.rs`) de la fila,
+    /// en la tabla o en su página: un solo paso de deshacer aunque escriba en
+    /// otra base; si se configuró, primero se pregunta (`confirmado`). Un
+    /// doble clic cuenta una vez.
+    pub fn pulsar_boton(&self, id: String, fila: String, prop: String, confirmado: bool, locale: String) -> PulsadoMac {
+        use pindesk_bases::interfaz::estado::Pulsado;
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let nada = PulsadoMac { que: "nada".into(), texto: None, boton: None, enlaces: Vec::new() };
+        let Some(e) = d.abrir(&id) else { return nada };
+        match e.pulsar_boton(&IdFila::new(fila), &IdProp::new(prop), confirmado) {
+            Pulsado::Nada => nada,
+            Pulsado::NoSePuede(f) => {
+                let mut t = format!("{}: {}", cat.t("col-boton-nada"), cat.t(clave_de_motivo(f.motivo)));
+                if let Some(n) = f.nombre.as_ref().filter(|n| !n.trim().is_empty()) {
+                    t.push_str(&format!(" ({n})"));
+                }
+                PulsadoMac { que: "no".into(), texto: Some(t), ..nada }
+            }
+            Pulsado::Preguntar { boton, titulo } => {
+                let texto = if titulo.trim().is_empty() {
+                    cat.t("col-boton-pregunta")
+                } else {
+                    let mut a = fluent_bundle::FluentArgs::new();
+                    a.set("d1", titulo);
+                    cat.t_args("col-boton-pregunta-en", &a)
+                };
+                PulsadoMac { que: "preguntar".into(), texto: Some(texto), boton: Some(boton), enlaces: Vec::new() }
+            }
+            Pulsado::Fallo => {
+                e.olvidar_error();
+                PulsadoMac { que: "fallo".into(), ..nada }
+            }
+            Pulsado::Hecho(enlaces) => PulsadoMac { que: "hecho".into(), texto: None, boton: None, enlaces },
+        }
     }
 
     pub fn poner_casilla_de_fila(&self, id: String, fila: String, prop: String, valor: bool) -> bool {
@@ -4564,6 +4634,54 @@ fn nombre_de_archivo(a: &pindesk_bases::modelo::RefArchivo) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn un_boton_pide_confirmacion_pone_su_valor_y_se_deshace_de_una_vez() {
+        use pindesk_bases::modelo::{AccionDeBoton, ConfigProp, ValorPlantilla};
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        assert!(m.guardar_propiedad(id.clone(), None, "Revisado".into(), "casilla".into(), vec![], vec![], "es".into()));
+        assert!(m.guardar_propiedad(id.clone(), None, "Marcar".into(), "boton".into(), vec![], vec![], "es".into()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let fila = t.filas[0].id.clone();
+        let props = t.propiedades.clone();
+        let casilla = props.iter().find(|p| p.nombre == "Revisado").unwrap().id.clone();
+        let boton = props.iter().find(|p| p.nombre == "Marcar").unwrap().id.clone();
+        // Sin acciones: no hace nada y dice por que.
+        let r = m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), false, "es".into());
+        assert_eq!(r.que, "no", "{r:?}");
+        assert!(r.texto.as_deref().is_some_and(|t| !t.contains("col-")), "{r:?}");
+        {
+            let mut d = m.dentro.lock().unwrap();
+            let e = d.abrir(&id).unwrap();
+            let mut p = e.base().unwrap().propiedad(&IdProp::new(boton.clone())).unwrap().clone();
+            p.config = ConfigProp::Boton {
+                texto: "Revisar".into(),
+                acciones: vec![AccionDeBoton::Poner { prop: IdProp::new(casilla.clone()), v: Some(ValorPlantilla::Fijo(Valor::Casilla(true))) }],
+                confirmar: true,
+            };
+            assert!(e.guardar_propiedad(&p, &|n: &str| n.to_string()));
+        }
+        // La celda ensena el texto del boton.
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let i = t.columnas_ids.iter().position(|c| *c == boton).unwrap();
+        assert_eq!(t.filas[0].valores[i], "Revisar");
+        // Dos pulsaciones en menos de medio segundo son una (`botones::Freno`).
+        let espera = || std::thread::sleep(std::time::Duration::from_millis(600));
+        espera();
+        let r = m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), false, "es".into());
+        assert_eq!(r.que, "preguntar", "{r:?}");
+        assert_eq!(m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), true, "es".into()).que, "nada", "el doble clic");
+        espera();
+        let r = m.pulsar_boton(id.clone(), fila.clone(), boton.clone(), true, "es".into());
+        assert_eq!(r.que, "hecho", "{r:?}");
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let j = t.columnas_ids.iter().position(|c| *c == casilla).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == fila).unwrap().marcadas[j]);
+        assert!(m.deshacer(id.clone()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        assert!(!t.filas.iter().find(|f| f.id == fila).unwrap().marcadas[j]);
+    }
 
     #[test]
     fn la_mesa_del_almacen_guarda_lo_hecho() {

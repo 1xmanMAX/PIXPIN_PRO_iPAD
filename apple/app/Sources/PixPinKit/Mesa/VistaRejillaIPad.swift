@@ -153,6 +153,8 @@ struct VistaRejillaIPad: View {
             Text(v).lineLimit(renglones)
         } else {
             switch c.tipo {
+            case "boton":
+                BotonDeFila(texto: v) { m.pulsarBoton(id: id, fila: f.id, prop: c.id) { m.releer() } }
             case "casilla":
                 let puesta = f.marcadas.indices.contains(c.indice) && f.marcadas[c.indice]
                 Toggle(c.nombre, isOn: Binding(get: { puesta }, set: { nuevo in
@@ -251,6 +253,51 @@ extension ModeloMesa {
         let aviso = mesa.pegarEnlaceEnFila(id: id, fila: fila, prop: prop, texto: copiado,
                                            locale: Lengua.catalogo.etiqueta())
         CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
+    }
+}
+
+extension ModeloMesa {
+    /// **Pulsar un boton** (Windows 045e1991, Mac 317abc78): pregunta si se
+    /// configuro asi, lo hace en un solo paso de deshacer y abre sus enlaces.
+    func pulsarBoton(id: String, fila: String, prop: String, confirmado: Bool = false, hecho: @escaping () -> Void) {
+        let r = mesa.pulsarBoton(id: id, fila: fila, prop: prop, confirmado: confirmado, locale: Lengua.catalogo.etiqueta())
+        switch r.que {
+        case "preguntar":
+            CuadrosIPad.confirmar(r.texto ?? "", titulo: r.boton ?? Lengua.t("col-tipo-boton"), si: Lengua.t("col-boton-hacer")) { si in
+                if si { self.pulsarBoton(id: id, fila: fila, prop: prop, confirmado: true, hecho: hecho) }
+            }
+        case "no":
+            CuadrosIPad.avisar(r.texto ?? Lengua.t("mesa-no-se-pudo-anadir"))
+        case "fallo":
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            hecho()
+        case "hecho":
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            hecho()
+            for u in r.enlaces {
+                guard let url = URL(string: u) else {
+                    CuadrosIPad.avisar(Lengua.t("col-boton-no-abre"))
+                    continue
+                }
+                UIApplication.shared.open(url) { bien in
+                    if !bien { CuadrosIPad.avisar(Lengua.t("col-boton-no-abre")) }
+                }
+            }
+        default:
+            break
+        }
+    }
+}
+
+/// El boton de una fila, en la tabla y en su documento.
+struct BotonDeFila: View {
+    let texto: String
+    let pulsar: () -> Void
+
+    var body: some View {
+        Button(action: pulsar) { Text(texto.isEmpty ? Lengua.t("col-tipo-boton") : texto).lineLimit(1) }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
     }
 }
 
