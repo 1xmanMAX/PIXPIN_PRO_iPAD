@@ -910,6 +910,18 @@ impl MesaMac {
         pindesk_bases::interfaz::selector_de_tipo::GRUPOS.iter().flat_map(|g| g.iter()).map(|t| t.nombre().to_string()).collect()
     }
 
+    /// **«Selecciona el tipo» con su buscador** (Windows 045e1991,
+    /// `selector_de_tipo::visibles`): sin nada escrito, los tres grupos; si
+    /// no, los que lo llevan en su nombre (sin acentos), juntos.
+    pub fn tipos_visibles(&self, busca: String, locale: String) -> Vec<Vec<String>> {
+        let cat = catalogo(&locale);
+        let nombre = |t: TipoProp| cat.t(&format!("col-tipo-{}", t.nombre().replace('_', "-")));
+        pindesk_bases::interfaz::selector_de_tipo::visibles(&busca, &nombre)
+            .into_iter()
+            .map(|g| g.into_iter().map(|t| t.nombre().to_string()).collect())
+            .collect()
+    }
+
     /// **Guarda el editor de propiedad**: `prop` nada crea una nueva
     /// (visible en todas las vistas); si cambia de tipo, primero la
     /// conversion (con «(antes)»); despues el nombre y las opciones nuevas
@@ -5050,6 +5062,10 @@ mod pruebas {
         let l = lugar_de_celda(g).unwrap();
         assert_eq!(l.nombre, "Obra Norte");
         assert_eq!((l.latitud, l.longitud), (Some(-33.45), Some(-70.66)));
+                // El buscador de tipos: tres grupos sin nada; «formu» solo Formula.
+        assert_eq!(m.tipos_visibles(String::new(), "es-ES".into()).len(), 3);
+        assert_eq!(m.tipos_visibles("FÓRMU".into(), "es-ES".into()), vec![vec!["formula".to_string()]]);
+        assert!(m.tipos_visibles("zzz".into(), "es-ES".into()).is_empty());
                 // Una formula: el error mientras se escribe, y se guarda su fuente.
         assert!(m.comprobar_formula(id.clone(), None, "1 +".into(), es()).is_some_and(|e| !e.is_empty()));
         assert_eq!(m.comprobar_formula(id.clone(), None, "1 + 2".into(), es()), None);

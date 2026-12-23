@@ -69,12 +69,10 @@ struct HojaDePropiedad: View {
     }
 
     private var tipos: some View {
-        Picker(Lengua.t("col-tipo"), selection: $tipo) {
-            // «Botón» se pulsa, pero aun no tiene aqui (ni en el Mac) su
-            // editor de acciones: no se ofrece; el que ya lo sea, con su nombre.
-            ForEach(m.mesa.tiposDePropiedad().filter { $0 != "boton" || p?.tipo == "boton" }, id: \.self) { t in
-                Text(Lengua.t("col-tipo-" + t.replacingOccurrences(of: "_", with: "-"))).tag(t)
-            }
+        NavigationLink {
+            SelectorDeTipoIPad(m: m, tipo: $tipo, conBoton: p?.tipo == "boton")
+        } label: {
+            LabeledContent(Lengua.t("col-tipo"), value: SelectorDeTipoIPad.nombre(tipo))
         }
     }
 
@@ -219,5 +217,55 @@ struct HojaDePropiedad: View {
         if m.guardarPropiedad(p, nombre: nombre, tipo: tipo, nuevas: puestas, quitar: Array(quitar), enlace: enlacePuesto) {
             cerrar()
         }
+    }
+}
+
+/// **«Selecciona el tipo»** (Windows 045e1991, Mac 7713c833): el buscador y los
+/// tipos en sus tres grupos; Intro elige el primero que se ve.
+struct SelectorDeTipoIPad: View {
+    let m: ModeloMesa
+    @Binding var tipo: String
+    /// «Botón» se pulsa, pero aun no tiene aqui (ni en el Mac) su editor de
+    /// acciones: no se ofrece; el que ya lo sea, con su nombre.
+    let conBoton: Bool
+    @State private var busca = ""
+    @Environment(\.dismiss) private var volver
+
+    static func nombre(_ t: String) -> String { Lengua.t("col-tipo-" + t.replacingOccurrences(of: "_", with: "-")) }
+
+    private var grupos: [[String]] {
+        m.mesa.tiposVisibles(busca: busca, locale: Lengua.catalogo.etiqueta())
+            .map { $0.filter { $0 != "boton" || conBoton } }
+            .filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        List {
+            ForEach(grupos, id: \.self) { g in
+                Section {
+                    ForEach(g, id: \.self) { t in
+                        Button { elegir(t) } label: {
+                            HStack {
+                                Text(Self.nombre(t)).foregroundStyle(.primary)
+                                Spacer()
+                                if t == tipo { Image(systemName: "checkmark").foregroundStyle(Paleta.v2.acento) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(t == tipo ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .searchable(text: $busca, placement: .navigationBarDrawer(displayMode: .always), prompt: Lengua.t("col-tipo-buscar"))
+        .onSubmit(of: .search) { if let t = grupos.first?.first { elegir(t) } }
+        .navigationTitle(Lengua.t("col-tipo-elige"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func elegir(_ t: String) {
+        tipo = t
+        volver()
     }
 }
