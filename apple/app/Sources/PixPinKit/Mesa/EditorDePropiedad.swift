@@ -75,7 +75,7 @@ struct EditorDePropiedad<Texto: View>: View {
             Menu {
                 AdjuntarEnLaCelda(elegir: elegirDelInbox, deArchivos: elegirDeArchivos, pegar: pegarEnlace)
             } label: { valor.frame(minHeight: 28) }
-        } else if p.soloVer || soloLectura {
+        } else if p.soloVer || soloLectura || p.tipo == "boton" {
             valor.textSelection(.enabled)
         } else if let puesta = p.casilla {
             Toggle(p.nombre, isOn: Binding(get: { puesta }, set: { ponerCasilla($0) }))
