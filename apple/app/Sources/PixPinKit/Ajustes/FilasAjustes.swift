@@ -396,7 +396,7 @@ public enum FilasAjustes {
         // Android (sin ellos), asi que viven en Ajustes → Asistente.
         filas.append(FilaAjuste(
             id: "estado-ia", seccion: .asistente, grupo: Lengua.t("ajustes2-g-claves"), titulo: "Estado de Claude, DeepSeek y Jev",
-            ayuda: "Verde, funciona; rojo, falla; aro rojo, sin clave; gris, con clave y sin comprobar. Tócalo para comprobarlo ahora.",
+            ayuda: "Verde, funciona; rojo, falla; aro rojo, sin clave; gris, con clave y sin comprobar.",
             control: .vista { _ in AnyView(PuntitosIa()) }))
         filas.append(FilaAjuste(
             id: "clave-typesafe", seccion: .asistente, grupo: tj.grupo, titulo: tj.clave,
@@ -674,12 +674,9 @@ struct BotonClavesAsistente: View {
     @State private var abierta = false
 
     var body: some View {
-        HStack {
-            Spacer()
-            Button("Claves de la nube…") { abierta = true }
-                .buttonStyle(.borderless)
-                .disabled(FilasAjustes.almacen == nil)
-        }
+        Button("Poner o cambiar las claves…") { abierta = true }
+            .buttonStyle(.borderless)
+            .disabled(FilasAjustes.almacen == nil)
         .sheet(isPresented: $abierta, onDismiss: { Task { await modelo.cargar() } }) {
             if let almacen = FilasAjustes.almacen {
                 HojaClaves(almacen: almacen)
@@ -736,6 +733,7 @@ struct TarjetasDeQuienContesta: View {
             tarjeta("claude", "Claude", Lengua.t("ajustes2-proveedor-claude-desc"), Color(hex: 0xD97757))
             tarjeta("deepseek", "DeepSeek", Lengua.t("ajustes2-proveedor-deepseek-desc"), Color(hex: 0x4D6BFE))
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: 440)
     }
 
@@ -754,7 +752,7 @@ struct TarjetasDeQuienContesta: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(si ? color.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(si ? color : Color.secondary.opacity(0.25), lineWidth: si ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 12))

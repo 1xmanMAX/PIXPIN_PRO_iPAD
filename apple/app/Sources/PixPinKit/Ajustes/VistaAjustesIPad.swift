@@ -384,7 +384,7 @@ struct FilaAjusteIPad: View {
                                 .lineLimit(2).multilineTextAlignment(.trailing)
                             Image(systemName: "chevron.up.chevron.down").font(.caption2)
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                     }
                     .frame(maxWidth: 160, alignment: .trailing)
                 }
@@ -453,17 +453,19 @@ struct MuestrasDeTema: View {
     private func nombre(_ t: Tema) -> String { t == .sistema ? "Como iOS" : t.nombre }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 110), spacing: 8, alignment: .top)], spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 50, maximum: 110), spacing: 6, alignment: .top), count: Tema.allCases.count)) {
             ForEach(Tema.allCases) { t in
                 let si = modelo.tema == t
                 Button { modelo.tema = t } label: {
                     VStack(spacing: 7) {
                         dibujo(t)
                             .frame(width: 58, height: 92)
+                            .scaleEffect(0.9)
+                            .frame(width: 52, height: 83)
                             .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .strokeBorder(si ? Paleta.v2.acento : Color.secondary.opacity(0.35), lineWidth: si ? 2.5 : 1))
-                        Text(nombre(t)).font(.footnote).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(nombre(t)).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
                         Image(systemName: si ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(si ? Paleta.v2.acento : Color.secondary.opacity(0.5))
                     }
@@ -494,7 +496,7 @@ struct MuestrasDeTema: View {
             }
             .overlay {
                 if t == .automatico {
-                    Image(systemName: "clock.fill").font(.title3).foregroundStyle(.white, .orange).offset(y: 22)
+                    Image(systemName: "clock.fill").font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .orange).offset(y: 22)
                 }
             }
         }
@@ -530,8 +532,8 @@ private struct SeccionNombreAjustes: View {
                 HStack {
                     Text("Nombre").foregroundStyle(Color.primary)
                     Spacer()
-                    Text(sincro.aparato?.nombre ?? nombreDeEsteAparato()).foregroundStyle(.secondary).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    Text(sincro.aparato?.nombre ?? nombreDeEsteAparato()).foregroundStyle(Color.secondary).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel))
                 }
                 .contentShape(Rectangle())
             }

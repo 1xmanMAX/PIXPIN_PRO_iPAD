@@ -195,43 +195,20 @@ struct PuntitosIa: View {
         }
     }
 
-    private var globo: String {
-        (e.estado.servicios.map(\.linea) + [e.estado.pista]).joined(separator: "\n")
-    }
-
+    /// Cada uno con su luz y lo que le pasa, dicho.
     var body: some View {
-        Menu {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(e.estado.servicios, id: \.id) { s in
-                Button(s.linea) { abrirLasClaves() }
+                HStack(spacing: 10) {
+                    punto(s.luz, lado: 10)
+                    Text(s.linea).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
             }
-            Divider()
-            Button {
-                e.comprobarAhora()
-            } label: {
-                Label(e.estado.comprobar, systemImage: "arrow.clockwise")
-            }
-            Button {
-                abrirLasClaves()
-            } label: {
-                Label(e.estado.claves, systemImage: "gearshape")
-            }
-        } label: {
-            VStack(spacing: 3) {
-                ForEach(e.estado.servicios, id: \.id) { s in punto(s.luz, lado: 6) }
-            }
-            .padding(.horizontal, 4)
-            .frame(minHeight: 30)
-            .contentShape(Rectangle())
+            Button(e.estado.comprobar) { e.comprobarAhora() }
+                .buttonStyle(.borderless)
         }
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .accessibilityLabel(globo)
         .onAppear { e.arrancar() }
-    }
-
-    /// Ajustes → Asistente (donde estan las claves).
-    private func abrirLasClaves() {
-        Navegacion.compartida.seccion = .ajustes
     }
 }
 
