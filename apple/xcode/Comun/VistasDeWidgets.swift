@@ -421,10 +421,12 @@ struct VistaDeListaDeTareas: View {
             Link(destination: URL(string: "pindesk://tareas")!) {
                 HStack(spacing: 6) {
                     Image(systemName: "checklist").foregroundStyle(acentoDeWidget)
-                    Text("Tareas").foregroundStyle(.primary)
+                    // En el pequeno no cabe con la cuenta y el boton.
+                    if familia != .systemSmall { Text("Tareas").foregroundStyle(.primary) }
                 }
                 .font(.system(size: familia == .systemSmall ? 15 : 17, weight: .bold, design: .rounded))
             }
+            .accessibilityLabel("Tareas")
             if let p = datos?.pendientes, p > 0 {
                 Text("\(p)").font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(.white)
                     .padding(.horizontal, 7).padding(.vertical, 2).background(acentoDeWidget, in: Capsule())

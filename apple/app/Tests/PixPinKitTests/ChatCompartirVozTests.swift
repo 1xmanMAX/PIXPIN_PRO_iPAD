@@ -58,10 +58,10 @@ final class ChatCompartirVozTests: XCTestCase {
 
     // MARK: La hoja de compartir
 
-    func testConVariasMarcadasLosFormatosDeUnaPaginaDesaparecen() {
+    func testConVariasMarcadasSeVenTodosYElDeUnaPaginaSeQuedaConLaPrimera() {
         let c = compartible(paginas: 3)
         var e = EstadoHoja(c)
-        XCTAssertEqual(e.visibles(c), [0, 2])
+        XCTAssertEqual(e.visibles(c), [0, 1, 2])
         e.elegirFormato(c, 1)
         XCTAssertEqual(e.marcadas, ["p0"], "un formato de una pagina se queda con la primera")
         e.tocarPagina(c, "p2")
@@ -92,6 +92,8 @@ final class ChatCompartirVozTests: XCTestCase {
         let png = try await p.generar(IdFormato.png, claves: [todas[0]], en: carpeta)
         let img = try XCTUnwrap(UIImage(contentsOfFile: png[0].path)?.cgImage)
         XCTAssertEqual(img.width, Int((PiezasCompartir.a4.width * 2).rounded()))
+        let dos = try await p.generar(IdFormato.jpg, claves: Array(todas.prefix(2)), en: carpeta)
+        XCTAssertEqual(Set(dos.map(\.lastPathComponent)).count, 2, "una imagen por pagina marcada")
         let svg = try await p.generar(IdFormato.svg, claves: [todas[0]], en: carpeta)
         XCTAssertTrue(try String(contentsOf: svg[0], encoding: .utf8).contains("Cosa 0"))
         let web = try await p.generar(IdFormato.web, claves: todas, en: carpeta)

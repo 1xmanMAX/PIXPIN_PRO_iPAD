@@ -426,7 +426,7 @@ struct VistaHojaCompartir: View {
         switch id {
         case IdFormato.web: "Se abre en cualquier móvil u ordenador, sin instalar nada, y se ve igual que aquí."
         case IdFormato.pdf: "Para leer o imprimir, igual en todas partes."
-        case IdFormato.png, IdFormato.jpg: "Una imagen de la página que elijas."
+        case IdFormato.png, IdFormato.jpg: "Una imagen por cada página marcada."
         case IdFormato.pixpin, IdFormato.editable: "El proyecto entero, para seguir en otro PinDesk."
         case IdFormato.original, IdFormato.originales: "El archivo tal cual, sin lo anotado."
         default: nil
