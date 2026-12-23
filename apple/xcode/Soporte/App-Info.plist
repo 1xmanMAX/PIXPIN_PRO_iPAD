@@ -48,6 +48,8 @@
 			<array>
 				<string>pindesk</string>
 				<string>pixpinmax</string>
+				<string>pixpin-envio</string>
+				<string>pindesk-envio</string>
 			</array>
 		</dict>
 	</array>

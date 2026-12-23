@@ -66,6 +66,8 @@ enum SalidaHoja {
     case guardar
     case copiar
     case imprimir
+    /// «Enviar a un aparato cercano», con un QR.
+    case cercano
 }
 
 @MainActor
@@ -198,6 +200,8 @@ final class ModeloHojaCompartir: ObservableObject {
         case .copiar:
             SalidasDeLaHoja.copiar(hecho)
             avisar("Copiado al portapapeles")
+        case .cercano:
+            EnviarConQR.enviar(hecho)
         case .imprimir:
             break
         }
@@ -240,9 +244,9 @@ enum SalidasDeLaHoja {
     private static var delegado: DelegadoGuardar?
 
     /// La hoja del sistema. `alAcabar(true)` si se mando a algun sitio.
-    static func compartir(_ urls: [URL], desde anclaje: UIView?, alAcabar: @escaping (Bool) -> Void) {
+    static func compartir(_ urls: [URL], desde anclaje: UIView?, conQR: Bool = false, alAcabar: @escaping (Bool) -> Void) {
         guard let arriba = ArribaUIKit.controladorDeArriba() else { return }
-        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: conQR ? [ActividadEnviarQR()] : nil)
         hoja.completionWithItemsHandler = { _, hecho, _, _ in alAcabar(hecho) }
         if let pop = hoja.popoverPresentationController {
             if let anclaje {
@@ -454,6 +458,11 @@ struct VistaHojaCompartir: View {
             Text(modelo.aviso ?? modelo.pie)
                 .font(.system(size: 13)).foregroundStyle(ColoresHoja.apagado)
                 .lineLimit(1)
+            Button { modelo.salir(.cercano) } label: {
+                Label("Enviar a un aparato cercano", systemImage: "qrcode").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
             // En el iPhone no caben con su titulo: Copiar, Guardar e
             // Imprimir se quedan en icono (Compartir siempre con el suyo).
             ViewThatFits(in: .horizontal) {
@@ -532,7 +541,7 @@ private struct EstiloSalidaHoja: LabelStyle {
 
 /// La `UIView` de un sitio de SwiftUI (para colgar de ella la hoja del
 /// sistema en el iPad, que sale en globo).
-private struct AnclajeHoja: UIViewRepresentable {
+struct AnclajeHoja: UIViewRepresentable {
     let poner: (UIView) -> Void
 
     func makeUIView(context: Context) -> UIView {

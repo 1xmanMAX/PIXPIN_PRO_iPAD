@@ -265,4 +265,14 @@ final class SincroElegirTests: XCTestCase {
         el.todo()
         XCTAssertEqual(el.boton, "Sincronizar 2")
     }
+
+    /// El QR de quien envia, leido con la Camara, abre «Recibir»; el de quien
+    /// espera y los demas enlaces, no.
+    func testElQrDeEnviarSeAbreDesdeLaCamara() {
+        let texto = "pixpin-envio:1:482913:192.168.1.4:51234"
+        XCTAssertEqual(EnviarConQR.textoDelEnlace(URL(string: texto)!), texto)
+        XCTAssertNil(EnviarConQR.textoDelEnlace(URL(string: "pixpin-recibe:1:482913:192.168.1.4:51234")!))
+        XCTAssertNil(EnviarConQR.textoDelEnlace(URL(string: "pindesk://atajo/tareas")!))
+        XCTAssertNil(EnviarConQR.textoDelEnlace(URL(string: "pixpin-envio:hola")!))
+    }
 }

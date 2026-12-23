@@ -448,7 +448,7 @@ enum ExportarPlanoIPad {
     /// Archivos, AirDrop, Mail...). Al cerrarla se borra `carpeta`.
     static func compartir(_ urls: [URL], carpeta: URL?, desde vista: UIView?) {
         guard !urls.isEmpty, let arriba = ArribaUIKit.controladorDeArriba() else { return }
-        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: [ActividadEnviarQR()])
         hoja.completionWithItemsHandler = { _, _, _, _ in
             if let carpeta { try? FileManager.default.removeItem(at: carpeta) }
         }

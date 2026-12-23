@@ -559,9 +559,7 @@ public struct VisorMedio: View {
             BarraVisorIPad(tipo: esAudio ? "Audio" : "Vídeo", icono: esAudio ? "waveform" : "play.rectangle", titulo: titulo,
                            archivo: url.lastPathComponent,
                            alFijar: { _ = GestorPinesIPad.compartido.pinear(url: url) }, nocheEnMas: false) {
-                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
-                    .help("Compartir")
-                    .accessibilityLabel("Compartir")
+                BotonCompartirArchivo(url: url)
             }
             .seVaAlMoverse(soloElVideo)
         }
@@ -665,9 +663,7 @@ public struct VistaRapida: View {
             VistaRapidaUIKit(url: url, bajo: AltoPastillaLector.bajo(clase), quietud: quietud).ignoresSafeArea()
             BarraVisorIPad(tipo: "Vista rápida", icono: "eye", titulo: url.lastPathComponent,
                            archivo: url.lastPathComponent) {
-                ShareLink(item: url) { IconoDeBarra("square.and.arrow.up") }
-                    .help("Compartir")
-                    .accessibilityLabel("Compartir")
+                BotonCompartirArchivo(url: url)
             }
             .seVaAlMoverse(quietud.moviendo)
         }
@@ -728,6 +724,11 @@ public enum AbrirDesdeFuera {
         // La extension de Compartir, sin App Group: esta en el portapapeles.
         if url.absoluteString == BuzonCompartido.enlaceDeRecoger.absoluteString {
             Task { await RecogedorCompartido.compartido.recoger() }
+            return
+        }
+        // El QR de «Enviar a un aparato cercano», leido con la Camara.
+        if let texto = EnviarConQR.textoDelEnlace(url) {
+            EnviarConQR.recibir(texto)
             return
         }
         if Enlaces.esEnlace(url.absoluteString) {

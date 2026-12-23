@@ -184,8 +184,7 @@ struct VistaCarpetaZip: View {
             BarraVisorIPad(tipo: "ZIP", icono: "doc.zipper", titulo: m.url.lastPathComponent,
                            archivo: m.url.lastPathComponent, alCerrar: cerrar, nocheEnMas: false) {
                 BotonSacarDelZip(m: m)
-                ShareLink(item: m.url) { IconoDeBarra("square.and.arrow.up") }
-                    .accessibilityLabel("Compartir")
+                BotonCompartirArchivo(url: m.url)
             }
             cabecera
         })
