@@ -205,7 +205,7 @@ struct VistaDocumentoIPad: View {
     /// El enlace copiado, a los archivos de la propiedad.
     private func pegarEnlace(_ prop: String) {
         guardar()
-        m.pegarEnlace(id: id, fila: fila, prop: prop)
+        m.pegarEnlace(id: id, fila: fila, prop: prop, hecho: releer)
         releer()
     }
 

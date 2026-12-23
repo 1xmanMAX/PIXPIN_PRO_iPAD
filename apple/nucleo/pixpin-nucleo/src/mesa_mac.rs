@@ -279,7 +279,13 @@ unsafe impl Send for Dentro {}
 #[derive(uniffi::Object)]
 pub struct MesaMac {
     dentro: Mutex<Dentro>,
+    /// La IA de las bases en curso (`mesa_ia.rs`).
+    ia: Mutex<Option<ia::EnCurso>>,
 }
+
+#[path = "mesa_ia.rs"]
+mod ia;
+pub use ia::{CampoIaMac, DisponibilidadIaMac, FilaIaMac, PropuestaIaMac, ResultadoIaMac, ValorIaMac};
 
 fn hoy() -> Dia {
     Dia::de_ordinal(crate::ahora_ms().div_euclid(86_400_000))
@@ -366,6 +372,7 @@ impl MesaMac {
         let repo: RepoCompartido = Rc::new(RefCell::new(repo));
         Arc::new(MesaMac {
             dentro: Mutex::new(Dentro { repo, estado: None, yo: BTreeSet::new(), guarda: false, propias: None, clave: String::new(), leer_inbox: None, prestada: None, filtro_de: None }),
+            ia: Mutex::new(None),
         })
     }
 
@@ -1008,6 +1015,31 @@ impl MesaMac {
         let Some(p) = planear(&m, &vista, &x, &de, &a, &mut azar) else { return false };
         let ordenes: Vec<_> = p.ordenes.into_iter().map(|(f, o)| (f, Some(o))).collect();
         e.mover_fila(&f, &p.valores, &ordenes)
+    }
+
+    /// **Arrastrar una fila** de la tabla sin agrupar al hueco `indice` (sin
+    /// contarla; Windows `tabla::mover_a`): solo en orden manual (ningún
+    /// orden por una propiedad) y un solo paso de deshacer.
+    pub fn mover_fila_a(&self, id: String, fila: String, indice: u32) -> bool {
+        use pindesk_bases::interfaz::{colocar::colocar, tabla::a_mano};
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(base), Some(vista)) = (e.base().cloned(), e.vista().cloned()) else { return false };
+        if e.solo_lectura() || base.id.es_del_sistema() || !a_mano(&base, &vista) || vista.agrupar.is_some() {
+            return false;
+        }
+        let mut orden = Vec::new();
+        en_orden(&e.resultado().grupos, &mut orden);
+        let tramo: Vec<IdFila> = orden.into_iter().map(|(f, _)| f).collect();
+        let f = IdFila::new(fila);
+        let Some(de) = tramo.iter().position(|x| *x == f) else { return false };
+        let a = (indice as usize).min(tramo.len() - 1);
+        if a == de {
+            return false;
+        }
+        let mut azar = pindesk_bases::repositorio::Azar::new(crate::ahora_ms() as u64);
+        let ordenes: Vec<_> = colocar(&tramo, &vista.manual, &f, a, &mut azar).into_iter().map(|(f, o)| (f, Some(o))).collect();
+        e.mover_fila(&f, &BTreeMap::new(), &ordenes)
     }
 }
 
@@ -3434,6 +3466,31 @@ impl MesaMac {
         self.seguir_enlazando(p, &cat)
     }
 
+    /// El mensaje del fichero recien guardado en `ruta` (relativa) del chat
+    /// `chat`, con el numero siguiente (Windows `GuardaEnElChat::apuntar`).
+    fn apuntar_adjunto(&self, chat: &str, nombre: &str, ruta: &str, bytes: i64) -> Option<pindesk_proyecto::cuaderno::Mensaje> {
+        use pindesk_proyecto::cuaderno::{self, Mensaje, Sello};
+        static APUNTANDO: Mutex<()> = Mutex::new(());
+        let (almacen, _, aparato) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.clone()?;
+        let _uno = APUNTANDO.lock().unwrap_or_else(|e| e.into_inner());
+        let numero = almacen.del_chat(chat).map(|v| v.iter().map(|m| m.numero).max().unwrap_or(0) + 1).unwrap_or(1);
+        let m = Mensaje::adjunto(
+            cuaderno::clase_de_nombre(nombre),
+            nombre,
+            ruta,
+            bytes,
+            &Sello { cuando: crate::ahora_ms(), numero, aparato, proyecto: chat.to_string() },
+        );
+        m.uid.as_ref()?;
+        let nuevo = m.clone();
+        pindesk_almacen::contrato::transaccion(&*almacen, chat, pindesk_almacen::Espera::Duradera, |t| {
+            t.anadir(vec![m]);
+            Ok(())
+        })
+        .ok()?;
+        Some(nuevo)
+    }
+
     /// Copia lo que falte de `p` y lo enlaza; con la fila hecha, se quita
     /// de lo apuntado. Uno a la vez por pedido (`EN_MARCHA`).
     fn seguir_enlazando(&self, mut p: pindesk_almacen::por_enlazar::PorEnlazar, cat: &pindesk_store::Catalogo) -> Option<String> {
@@ -3449,7 +3506,7 @@ impl MesaMac {
             }
         }
         let _suelta = Suelta(p.id.clone());
-        let (almacen, raiz, aparato) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.clone()?;
+        let raiz = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.as_ref()?.1.clone();
         let base = p.base.0.clone();
         let (fila, prop) = match p.fila.clone() {
             Some((f, pr)) => (Some(f.0), pr),
@@ -3457,24 +3514,8 @@ impl MesaMac {
         };
         let chat = pindesk_almacen::colecciones::chat_de(&base);
         let guardar = |nombre: &str, origen: &std::path::Path| -> Option<pindesk_proyecto::cuaderno::Mensaje> {
-            use pindesk_proyecto::cuaderno::{self, Mensaje, Sello};
             let (ruta, bytes) = pindesk_proyecto::almacen::copiar_adjunto(&raiz, &chat, nombre, origen).ok()?;
-            let numero = almacen.del_chat(&chat).map(|v| v.iter().map(|m| m.numero).max().unwrap_or(0) + 1).unwrap_or(1);
-            let m = Mensaje::adjunto(
-                cuaderno::clase_de_nombre(nombre),
-                nombre,
-                &ruta,
-                bytes,
-                &Sello { cuando: crate::ahora_ms(), numero, aparato: aparato.clone(), proyecto: chat.clone() },
-            );
-            m.uid.as_ref()?;
-            let nuevo = m.clone();
-            pindesk_almacen::contrato::transaccion(&*almacen, &chat, pindesk_almacen::Espera::Duradera, |t| {
-                t.anadir(vec![m]);
-                Ok(())
-            })
-            .ok()?;
-            Some(nuevo)
+            self.apuntar_adjunto(&chat, nombre, &ruta, bytes)
         };
         if !por_enlazar::copiar(&raiz, &mut p, &guardar) || p.elementos.is_empty() {
             return None;
@@ -4500,6 +4541,7 @@ fn mesa_en(raiz: &std::path::Path, locale: &str) -> Arc<MesaMac> {
             prestada: None,
             filtro_de: None,
         }),
+        ia: Mutex::new(None),
     })
 }
 
@@ -4602,6 +4644,20 @@ mod pruebas {
             assert_eq!(t.columnas[n - 2..], ["B".to_string(), "A".to_string()]);
             let f = t.filas[0].id.clone();
             assert!(o.poner_casilla_de_fila(copia.clone(), f.clone(), b, true));
+            // Arrastrar una fila al final y luego al principio (orden manual).
+            assert!(o.nueva_fila(copia.clone(), "Segunda".into()));
+            assert!(o.nueva_fila(copia.clone(), "Tercera".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            let ids: Vec<String> = t.filas.iter().map(|x| x.id.clone()).collect();
+            assert!(ids.len() > 1 && t.orden_por.is_none(), "{} {:?}", ids.len(), t.orden_por);
+            {
+                assert!(o.mover_fila_a(copia.clone(), ids[0].clone(), ids.len() as u32 - 1));
+                let ahora: Vec<String> = o.tabla(copia.clone(), String::new()).unwrap().filas.iter().map(|x| x.id.clone()).collect();
+                assert_eq!(ahora.last(), Some(&ids[0]));
+                assert!(o.mover_fila_a(copia.clone(), ids[0].clone(), 0));
+                assert_eq!(o.tabla(copia.clone(), String::new()).unwrap().filas[0].id, ids[0]);
+                assert!(!o.mover_fila_a(copia.clone(), ids[0].clone(), 0), "ya está ahí");
+            }
             let t = o.tabla(copia.clone(), String::new()).unwrap();
             assert!(t.filas.iter().find(|x| x.id == f).unwrap().marcadas[n - 2]);
             assert!(o.cambiar_tipo_de_vista(copia.clone(), "lista".into()));

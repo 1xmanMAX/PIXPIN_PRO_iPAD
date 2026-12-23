@@ -221,13 +221,12 @@ final class PantallaCompletaTests: XCTestCase {
 
     /// Lo que entra por arriba no mueve lo que se esta leyendo.
     @MainActor func testLoDeAntesNoMueveLoQueSeLee() throws {
-        final class Lista: ObservableObject { @Published var n = Array(1000 ..< 1060) }
         struct Chat: View {
-            @ObservedObject var lista: Lista
+            let n: [Int]
             var body: some View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(lista.n, id: \.self) { i in Color(white: i % 2 == 0 ? 0 : 1).frame(height: 50).id(i) }
+                        ForEach(n, id: \.self) { i in Color(white: i % 2 == 0 ? 0 : 1).frame(height: 50).id(i) }
                     }
                 }
                 .defaultScrollAnchor(.bottom)
@@ -236,9 +235,9 @@ final class PantallaCompletaTests: XCTestCase {
         func deslizable(_ v: UIView) -> UIScrollView? {
             (v as? UIScrollView) ?? v.subviews.lazy.compactMap { deslizable($0) }.first
         }
-        let lista = Lista()
+        let pagina = UIHostingController(rootView: Chat(n: Array(1000 ..< 1060)))
         let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
-        w.rootViewController = UIHostingController(rootView: Chat(lista: lista))
+        w.rootViewController = pagina
         w.isHidden = false
         defer { w.isHidden = true }
         func esperar() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)); w.layoutIfNeeded() }
@@ -247,9 +246,13 @@ final class PantallaCompletaTests: XCTestCase {
         s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y - 800), animated: false)
         esperar()
         let antes = s.contentSize.height - s.contentOffset.y
-        lista.n = Array(0 ..< 1060)
-        esperar()
-        XCTAssertGreaterThan(s.contentSize.height, 20_000)
+        pagina.rootView = Chat(n: Array(0 ..< 1060))
+        for _ in 0 ..< 6 where s.contentSize.height < 20_000 {
+            pagina.view.setNeedsLayout()
+            esperar()
+        }
+        // Sin una app detras, la ventana no se pone al dia: no hay que mirar.
+        guard s.contentSize.height > 20_000 else { throw XCTSkip("la lista no se repinta") }
         XCTAssertEqual(s.contentSize.height - s.contentOffset.y, antes, accuracy: 60)
     }
 

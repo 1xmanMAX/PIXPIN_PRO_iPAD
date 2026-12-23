@@ -11,6 +11,7 @@ import PixPinCore
 import QuickLookThumbnailing
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// La primera fila de la Mesa: cuanto hay en los chats y lo ultimo.
 struct TarjetaDelInbox: View {
@@ -465,7 +466,12 @@ struct AdjuntarEnLaCelda: View {
     var body: some View {
         Button(action: elegir) { Label(Lengua.t("mesa-b-elegir-inbox") + "…", systemImage: "tray.full") }
         Button(action: deArchivos) { Label(Lengua.t("mesa-b-prop-archivos") + "…", systemImage: "folder") }
-        Button(action: pegar) { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+        // Una foto o unos archivos copiados tambien se pegan (Mac 878ddef9).
+        if ArchivosCopiados.hay {
+            Button(action: pegar) { Label(Lengua.t("tabla-pegar"), systemImage: "doc.on.clipboard") }
+        } else {
+            Button(action: pegar) { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+        }
     }
 }
 
@@ -487,8 +493,39 @@ struct AdjuntarDeArchivos: ViewModifier {
             }
     }
 
-    private func adjuntar(_ urls: [URL], _ c: CeldaDeArchivos) {
-        let mesa = m.mesa, locale = Lengua.catalogo.etiqueta()
+    private func adjuntar(_ urls: [URL], _ c: CeldaDeArchivos) { m.adjuntar(urls, a: c, hecho: hecho) }
+}
+
+/// Lo copiado que se puede adjuntar: archivos o una imagen.
+@MainActor
+enum ArchivosCopiados {
+    private static var hayFicheros: Bool {
+        let pb = UIPasteboard.general
+        return pb.hasURLs && (pb.urls ?? []).contains(where: \.isFileURL)
+    }
+
+    static var hay: Bool { UIPasteboard.general.hasImages || hayFicheros }
+
+    /// Los ficheros; una imagen, a un PNG en su carpeta temporal (que se
+    /// tira al acabar).
+    static func ficheros() -> (urls: [URL], tirar: URL?) {
+        let pb = UIPasteboard.general
+        if hayFicheros { return ((pb.urls ?? []).filter(\.isFileURL), nil) }
+        guard let png = pb.data(forPasteboardType: UTType.png.identifier) ?? pb.image?.pngData() else { return ([], nil) }
+        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let f = carpeta.appendingPathComponent(Lengua.t("foto-chat-pegar") + ".png")
+        do {
+            try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            try png.write(to: f)
+        } catch { return ([], nil) }
+        return ([f], carpeta)
+    }
+}
+
+extension ModeloMesa {
+    /// Copia unos ficheros al chat de la base y los enlaza en la celda.
+    func adjuntar(_ urls: [URL], a c: CeldaDeArchivos, tirar: URL? = nil, hecho: @escaping () -> Void) {
+        let mesa = self.mesa, locale = Lengua.catalogo.etiqueta()
         let abiertas = urls.filter { $0.startAccessingSecurityScopedResource() }
         Task {
             // Copiar tarda: fuera del hilo principal.
@@ -496,6 +533,7 @@ struct AdjuntarDeArchivos: ViewModifier {
                 mesa.adjuntarDelEquipo(base: c.base, fila: c.fila, prop: c.prop, rutas: urls.map(\.path), locale: locale)
             }.value
             for u in abiertas { u.stopAccessingSecurityScopedResource() }
+            if let tirar { try? FileManager.default.removeItem(at: tirar) }
             CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
             if aviso != nil { NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil) }
             hecho()

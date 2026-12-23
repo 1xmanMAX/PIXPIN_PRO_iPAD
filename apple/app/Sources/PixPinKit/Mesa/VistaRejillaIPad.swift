@@ -47,6 +47,7 @@ struct VistaRejillaIPad: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(t.filas, id: \.id) { f in
                             fila(f, cols)
+                                .dropDestination(for: String.self) { filas, _ in poner(filas.first, en: f.id) }
                             raya
                         }
                     }
@@ -111,6 +112,8 @@ struct VistaRejillaIPad: View {
             }
             .buttonStyle(.plain)
             .disabled(t.soloLectura)
+            // Arrastrada, se ordena a mano (Mac 53ff75d0).
+            .draggable(f.id)
             .contextMenu {
                 if !t.soloLectura { AccionesDeFila(fila: f.id, titulo: f.titulo, m: m) }
             }
@@ -124,6 +127,17 @@ struct VistaRejillaIPad: View {
                     .accessibilityLabel("\(c.nombre): \(valor(f, c))")
             }
         }
+    }
+
+    /// Deja la fila arrastrada en el sitio de `destino` (sin orden por una
+    /// propiedad: si lo hay, manda el).
+    private func poner(_ fila: String?, en destino: String) -> Bool {
+        guard !t.soloLectura, t.ordenPor == nil, let fila, fila != destino,
+              t.filas.contains(where: { $0.id == fila }),
+              let a = t.filas.firstIndex(where: { $0.id == destino }),
+              m.mesa.moverFilaA(id: id, fila: fila, indice: UInt32(a)) else { return false }
+        m.releer()
+        return true
     }
 
     private var renglones: Int? { t.ajustarTexto == true ? nil : 1 }
@@ -218,9 +232,17 @@ struct VistaRejillaIPad: View {
 }
 
 extension ModeloMesa {
-    /// **«Pegar un enlace»**: el copiado, a los archivos de la fila (Windows
+    /// **Pegar** en una celda de archivos: los archivos o la imagen copiados
+    /// (Mac 878ddef9) o, si no, el enlace, a los archivos de la fila (Windows
     /// eb5e36ec, Mac 10412260); dice como fue.
-    func pegarEnlace(id: String, fila: String, prop: String) {
+    func pegarEnlace(id: String, fila: String, prop: String, hecho: (() -> Void)? = nil) {
+        if ArchivosCopiados.hay {
+            let (urls, tirar) = ArchivosCopiados.ficheros()
+            guard !urls.isEmpty else { return CuadrosIPad.avisar(Lengua.t("mesa-no-se-pudo-anadir")) }
+            return adjuntar(urls, a: CeldaDeArchivos(base: id, fila: fila, prop: prop), tirar: tirar) { [weak self] in
+                if let hecho { hecho() } else { self?.releer() }
+            }
+        }
         let pb = UIPasteboard.general
         let copiado = pb.url?.absoluteString ?? pb.string ?? ""
         let aviso = mesa.pegarEnlaceEnFila(id: id, fila: fila, prop: prop, texto: copiado,
