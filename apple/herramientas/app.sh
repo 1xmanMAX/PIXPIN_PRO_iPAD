@@ -205,7 +205,7 @@ capturas)
         done
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "levantamiento.csv puntos" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf hojas" "muestra.pdf compartir" "levantamiento.csv puntos" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
             xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" -PixPinModo "$modo" \
@@ -221,6 +221,14 @@ capturas)
                 -pixpin.modoNoche "$noche" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
+        done
+        # Los widgets, a su tamano.
+        for modo in llamada tarjetas lista; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion widgets -PixPinModo "$modo" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 4
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/widgets-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Cada pantalla de Ajustes.
         for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro avanzado; do

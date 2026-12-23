@@ -48,7 +48,9 @@ use crate::{ErrorNucleo, Nucleo};
 mod lector;
 pub use lector::DocumentoRenombrado;
 // El visor reflujado de Word y libros, con su tinta (tanda E7).
-mod reflujo;
+pub(crate) mod reflujo;
+// Las hojas en otro orden, con lo anotado de cada una.
+mod reorganizar;
 
 /// Un marcador de un PDF: `x` es la fraccion del ancho de la hoja y `y` la
 /// pagina (desde 0) mas la fraccion de su alto (`marcas::en_la_pagina`).
@@ -418,6 +420,24 @@ impl Nucleo {
     }
 }
 
+impl Nucleo {
+    /// Lo anotado en la hoja `i`, en las unidades de la hoja; vacio si nada.
+    pub(crate) fn tinta_de_hoja(&self, doc: &Path, i: u32, alto: f32) -> pindesk_motor2d::Escena {
+        let d = Donde::de(self.ruta(), doc);
+        if !d.ruta(i).is_file() {
+            return pindesk_motor2d::Escena::nueva();
+        }
+        abrir_hoja(&d, i, alto, leer_ajustes(&d).espacios, false)
+            .map(|e| e.escena_entera())
+            .unwrap_or_else(|_| pindesk_motor2d::Escena::nueva())
+    }
+
+    /// Los marcadores de un PDF, como van en su fichero.
+    pub(crate) fn marcas_del_pdf(&self, doc: &Path) -> String {
+        leer_ajustes(&Donde::de(self.ruta(), doc)).marcas
+    }
+}
+
 /// La tinta de la hoja `i` como editor (`DondeVa::leer_capa`). Con
 /// `migrar`, a la del chat sin marco se le apunta el de la regla de antes.
 fn abrir_hoja(
@@ -495,7 +515,7 @@ mod pruebas {
     use pindesk_proyecto::almacen::{self, Ficha, Indice};
     use pindesk_proyecto::cuaderno::{self, Clase, Mensaje, Sello};
 
-    fn raiz(etiqueta: &str) -> PathBuf {
+    pub(super) fn raiz(etiqueta: &str) -> PathBuf {
         let r = std::env::temp_dir().join(format!(
             "pixpin-nucleo-doc-{etiqueta}-{}",
             std::process::id()
@@ -507,7 +527,7 @@ mod pruebas {
 
     /// Un almacen con un adjunto `nombre` en el chat «Tesis» (la misma
     /// receta que `anotado_del_adjunto::pruebas::con_adjunto` de Windows).
-    fn con_adjunto(r: &Path, nombre: &str, bytes: &[u8]) -> (PathBuf, String) {
+    pub(super) fn con_adjunto(r: &Path, nombre: &str, bytes: &[u8]) -> (PathBuf, String) {
         let ficha = Ficha::nueva("Tesis", 5, "PC01");
         let mut i = Indice::default();
         i.proyectos.push(ficha.clone());
@@ -525,11 +545,11 @@ mod pruebas {
         (carpeta.join(&ruta), m.codigo_unico())
     }
 
-    fn nucleo(r: &Path) -> Arc<Nucleo> {
+    pub(super) fn nucleo(r: &Path) -> Arc<Nucleo> {
         Nucleo::abrir(r.display().to_string(), "Mac".into()).unwrap()
     }
 
-    fn trazar(ed: &EditorLienzo, desde: (f32, f32), hasta: (f32, f32)) {
+    pub(super) fn trazar(ed: &EditorLienzo, desde: (f32, f32), hasta: (f32, f32)) {
         ed.herramienta("lapiz".into()).unwrap();
         ed.puntero(FasePuntero::Pulsar, desde.0, desde.1, None, 0, 1.0);
         for k in 1..=8 {

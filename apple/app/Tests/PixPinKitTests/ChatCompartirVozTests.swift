@@ -77,11 +77,11 @@ final class ChatCompartirVozTests: XCTestCase {
         XCTAssertGreaterThan(p.piezas.count, 1)
         let c = p.compartible()
         // En el orden y con el nombre de toda la app (Windows 5df1ecde, Mac
-        // 9a59181), y abierta en la pagina web, que es lo primero que se dio.
-        XCTAssertEqual(c.formatos.map(\.id), [IdFormato.png, IdFormato.jpg, IdFormato.svg, IdFormato.pdf,
-                                              IdFormato.web, IdFormato.texto])
-        XCTAssertEqual(c.formatos.map(\.nombre), ["Imagen PNG", "Imagen JPG", "Dibujo SVG", "PDF",
-                                                  "Página web (HTML)", "Texto"])
+        // 9a59181), con la pagina web y el PDF delante, y abierta en la pagina web, que es lo primero que se dio.
+        XCTAssertEqual(c.formatos.map(\.id), [IdFormato.web, IdFormato.pdf, IdFormato.png, IdFormato.jpg,
+                                              IdFormato.svg, IdFormato.texto])
+        XCTAssertEqual(c.formatos.map(\.nombre), ["Página web (HTML)", "PDF", "Imagen PNG", "Imagen JPG",
+                                                  "Dibujo SVG", "Texto"])
         XCTAssertEqual(c.formatos[c.inicial].id, IdFormato.web)
         let carpeta = try carpetaTemporalZona("compartir")
         defer { try? FileManager.default.removeItem(at: carpeta) }

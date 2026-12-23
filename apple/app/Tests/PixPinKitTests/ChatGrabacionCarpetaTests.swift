@@ -107,8 +107,8 @@ final class ChatGrabacionCarpetaTests: XCTestCase {
         let p = await PrepararCompartir.deGrabacion(g, chat: chat, almacen: almacen)
         let c = p.compartible()
         // En el orden de toda la app (Windows 5df1ecde, Mac 9a59181).
-        XCTAssertEqual(c.formatos.map(\.id), [IdFormato.png, IdFormato.jpg, IdFormato.svg, IdFormato.pdf,
-                                              IdFormato.web, IdFormato.word, IdFormato.md, IdFormato.texto,
+        XCTAssertEqual(c.formatos.map(\.id), [IdFormato.web, IdFormato.pdf, IdFormato.png, IdFormato.jpg,
+                                              IdFormato.svg, IdFormato.word, IdFormato.md, IdFormato.texto,
                                               IdFormato.pixpin, IdFormato.originales, IdFormato.anki])
         XCTAssertEqual(c.formatos[c.inicial].id, IdFormato.web, "lo suyo es su pagina web")
         XCTAssertEqual(c.formatos[c.inicial].cuantas, .ninguna, "la pagina web va entera")

@@ -126,6 +126,13 @@ final class PreparadoCompartir {
     /// (`p.clase` de Windows, ver `CompartirGrabacion.swift`). Escribe en la
     /// carpeta dada la pagina (la primera) y lo que va a su lado.
     var paginaWeb: (@MainActor (URL) async throws -> [URL])?
+    /// La pagina web de las paginas marcadas, hecha por el nucleo (la de un
+    /// PDF: en lineas y con su texto), en la carpeta dada.
+    var webDePaginas: (@MainActor ([String], URL) async throws -> [URL])?
+    /// **Con lo anotado o limpio**: lo que es esta version y como se hace la
+    /// otra. `nil` sin nada anotado: no hay nada que elegir.
+    var conAnotaciones: Bool?
+    var otraVersion: (@MainActor (Bool) -> PreparadoCompartir?)?
     /// Lo que se le hace al PDF ya hecho, con las claves de sus paginas en
     /// orden: el de un cuaderno lleva el titulo de cada pagina en el indice
     /// (`PdfDeCarpeta.conIndice`).
@@ -182,14 +189,25 @@ final class PreparadoCompartir {
         dePaginas.removeAll { f in enteros.contains { $0.id == f.id } }
         let dados = originalPrimero ? enteros + dePaginas : dePaginas + enteros
         let orden = ordenDeFormatosCompartidos(ids: dados.map(\.id))
-        let puestos: [FormatoCompartir] = orden.orden.map { i in
+        // **La pagina web, la primera** (el usuario, 23-dic: «uno de los mas
+        // importantes es el HTML»), y el PDF detras; lo demas, en el orden de
+        // toda la app.
+        func puesto(_ i: UInt32) -> Int {
+            switch dados[Int(i)].id {
+            case IdFormato.web: 0
+            case IdFormato.pdf: 1
+            default: 2
+            }
+        }
+        let suOrden = orden.orden.enumerated().sorted { (puesto($0.element), $0.offset) < (puesto($1.element), $1.offset) }
+        let puestos: [FormatoCompartir] = suOrden.map { _, i in
             var f = dados[Int(i)]
             f.nombre = nombreDeFormatoCompartido(id: f.id, propio: f.nombre)
             f.simbolo = SimbolosCompartir.de(clase: claseDeFormatoCompartido(id: f.id), propio: f.simbolo)
             return f
         }
         return Compartible(titulo: titulo, paginas: piezas.map(\.pagina), formatos: puestos,
-                           marcadas: marcadas, inicial: Int(orden.inicial))
+                           marcadas: marcadas, inicial: suOrden.firstIndex { $0.offset == Int(orden.inicial) } ?? 0)
     }
 
     // MARK: Hacer los ficheros
@@ -233,6 +251,11 @@ final class PreparadoCompartir {
         }
         let elegidas = claves.compactMap { pieza($0) }
         guard !elegidas.isEmpty else { throw ErrorCompartir.sinPaginas }
+        if formato == IdFormato.web, let webDePaginas {
+            let urls = try await webDePaginas(claves, carpeta)
+            guard !urls.isEmpty else { throw ErrorCompartir.nada }
+            return urls
+        }
         switch formato {
         case IdFormato.web:
             let hojas = elegidas.compactMap { p in

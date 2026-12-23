@@ -444,7 +444,6 @@ struct VistaHojaIPad: View {
     @StateObject private var tinta: ControladorTintaHoja
     /// Si la hoja se esta moviendo (entonces, a pantalla completa).
     @StateObject private var quietud = QuietudDelVisor()
-    @State private var compartiendo = false
     @Environment(\.horizontalSizeClass) private var clase
 
     init(modelo: ModeloHojaIPad, titulo: String, nucleo: Nucleo, fichero: URL?) {
@@ -543,15 +542,11 @@ struct VistaHojaIPad: View {
                         .help("Copiar")
                 }
                 Button { compartirCopia() } label: { IconoDeBarra("square.and.arrow.up") }
-                    .disabled(compartiendo)
-                    .help("Exportar una copia en Excel")
-                    .accessibilityLabel("Exportar")
+                    .help("Compartir")
+                    .accessibilityLabel("Compartir")
             } mas: {
                 if clase == .compact {
                     Button { modelo.copiar() } label: { Label("Copiar", systemImage: "doc.on.doc") }
-                }
-                if let fichero {
-                    ShareLink(item: fichero) { Label("Abrir el original con…", systemImage: "arrow.up.forward.app") }
                 }
             }
             .background {
@@ -608,30 +603,25 @@ struct VistaHojaIPad: View {
 
     private func compartirCopia() {
         if modelo.editando { modelo.confirmar(bajar: false) }
-        compartiendo = true
         let hoja = modelo.hoja
         let nombre = ((fichero?.deletingPathExtension().lastPathComponent).flatMap { $0.isEmpty ? nil : $0 }
             ?? (titulo as NSString).deletingPathExtension)
             .replacingOccurrences(of: "/", with: "-")
-        let vista = tinta.capa
-        _ = Task<Void, Never> {
-            let url = await Task.detached(priority: .userInitiated) { () -> URL? in
-                guard let datos = try? hoja.comoXlsx() else { return nil }
-                let dir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("hoja-\(UUID().uuidString)", isDirectory: true)
-                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                let u = dir.appendingPathComponent("\(nombre.isEmpty ? "Hoja" : nombre).xlsx")
-                return (try? datos.write(to: u, options: .atomic)) != nil ? u : nil
-            }.value
-            compartiendo = false
-            guard let url else {
-                modelo.aviso = "No se pudo preparar la copia en Excel."
-                return
-            }
-            SalidaDocumentoIPad.compartir([url], desde: vista) {
-                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-            }
+        // La pagina web (que calcula), el PDF y las imagenes de lo que se ve,
+        // el Excel con lo editado y el archivo original.
+        let p = PreparadoCompartir(titulo: nombre.isEmpty ? "Hoja" : nombre)
+        for (i, caja) in tinta.paginasDePapel().enumerated() {
+            if let pieza = tinta.pieza(caja, i + 1) { p.anadir(pieza) }
         }
+        PrepararCompartir.webDeLibro(p, hoja)
+        p.extras.append(ExtraCompartir(
+            formato: FormatoCompartir(id: "xlsx", nombre: "Excel", cuantas: .ninguna, simbolo: "tablecells"),
+            que: .escrito(nombre: "\(p.base).xlsx") {
+                try await Task.detached(priority: .userInitiated) { try hoja.comoXlsx() }.value
+            }))
+        if let fichero { PrepararCompartir.anadirOriginales(p, [fichero]) }
+        p.formatoInicial = IdFormato.web
+        HojaCompartir.abrir(p)
     }
 
     private var barraDeFormulas: some View {

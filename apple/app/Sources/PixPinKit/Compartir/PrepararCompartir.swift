@@ -156,6 +156,10 @@ enum PrepararCompartir {
             if let url { originales.append(url) }
             await anadirMensaje(p, m, chat: chat, fichero: url, solo: solo, almacen: almacen)
         }
+        // Un archivo solo: su pagina web de verdad (Word, Excel, plano, PDF).
+        if solo, mensajes.first?.clase == "ARCHIVO", let almacen, let url = originales.first {
+            await anadirArchivo(p, url, nucleo: almacen.nucleo)
+        }
         anadirOriginales(p, originales)
         // Solo listas de tareas: su pagina propia (Windows bc4533b).
         paginaDeTareas(p, cuantos: mensajes.count)

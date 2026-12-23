@@ -461,6 +461,9 @@ final class ControladorTintaHoja: ObservableObject {
     }
 
     /// Lo anotado en la rejilla de aqui, leido otra vez si cambio.
+    /// Lo anotado, para las paginas que se comparten.
+    var tintaParaElPapel: LienzoLeido? { rejilla.flatMap(lienzoAlDia) }
+
     private func lienzoAlDia(_ r: RejillaDeTintaHoja) -> LienzoLeido? {
         guard let ed = editor else { return nil }
         let v = ed.version()

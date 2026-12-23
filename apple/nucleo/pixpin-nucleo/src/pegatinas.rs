@@ -115,6 +115,30 @@ fn cambiar(f: &Path, cambio: impl FnOnce(&mut Pegatinas) -> bool) -> Result<bool
     Ok(true)
 }
 
+/// Lleva las pegatinas de `de` a `a`, cuya hoja `n` es la `orden[n]` de
+/// antes. Las de las hojas que no van se quedan.
+pub(crate) fn llevar(raiz: &Path, de: &Path, a: &Path, orden: &[u32]) -> Result<(), ErrorNucleo> {
+    let (_, viejas) = leer(&fichero_de(raiz, de));
+    let suyas: Vec<_> = viejas
+        .vivas()
+        .filter_map(|c| {
+            let mut c = c.clone();
+            let n = orden
+                .iter()
+                .position(|v| *v == c.ancla.pagina.unwrap_or(0))?;
+            c.ancla.pagina = Some(n as u32);
+            Some(c)
+        })
+        .collect();
+    if !suyas.is_empty() {
+        cambiar(&fichero_de(raiz, a), |p| {
+            p.lista.extend(suyas);
+            true
+        })?;
+    }
+    Ok(())
+}
+
 fn ahora() -> i64 {
     crate::ahora_ms()
 }

@@ -228,6 +228,82 @@ public final class AccionesApp {
         try await completar(t)
     }
 
+    /// **Hecho o no hecho**, desde un widget o la pantalla de bloqueo: una
+    /// tarea o un mensaje con hora. Lo marcado sigue un dia a la vista, por si
+    /// hay que volver atras.
+    public func marcarDesdeFuera(id: String, hecho: Bool) async throws {
+        let nucleo = try self.nucleo()
+        if let m = AtendidosDelWidget.mensaje(de: id) {
+            try await marcarMensaje(m, id: id, hecho: hecho, nucleo: nucleo)
+        } else {
+            try await marcarTarea(id: id, hecha: hecho, nucleo: nucleo)
+        }
+        await DatosDeWidgetsIPad.alDia(nucleo: nucleo)
+    }
+
+    private func marcarTarea(id: String, hecha: Bool, nucleo: Nucleo) async throws {
+        let desfase = desfaseLocalMs()
+        let listas = try await Task.detached(priority: .userInitiated) { try nucleo.tareas(desfaseMs: desfase) }.value
+        for l in listas {
+            guard let t = l.tareas.first(where: { Self.idDeTarea(l, $0) == id }) else { continue }
+            let antes = await Set(Recordatorios.puestos(nucleo).map(\.clave))
+            // Con su hora, para que su tarjeta siga (hecha) donde estaba.
+            let aviso = await Task.detached(priority: .userInitiated) { () -> DatosDeWidgets.Aviso? in
+                guard hecha else { return nil }
+                let rs = (try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? []
+                return DatosDeWidgetsIPad.avisos(rs, clases: [], ahoraMs: 0, listas: listas).first { $0.id == id }
+            }.value
+            let bien = try await Task.detached(priority: .userInitiated) {
+                try nucleo.marcarTarea(chat: l.chat, mensaje: l.mensaje, indice: t.indice, crudo: t.crudo, hecha: hecha)
+            }.value
+            guard bien else { throw Fallo.cambio }
+            AtendidosDelWidget.cambiar {
+                if hecha {
+                    $0.hechas[id] = milisegundos()
+                    if let aviso { $0.poner(aviso) }
+                } else {
+                    $0.hechas[id] = nil
+                }
+            }
+            tareasCambiadas(l.chat)
+            return await Recordatorios.compartido.programarYa(nucleo: nucleo, antes: antes)
+        }
+    }
+
+    private func marcarMensaje(_ m: (chat: String, mensaje: String, cuando: Int64), id: String, hecho: Bool,
+                               nucleo: Nucleo) async throws {
+        let antes = await Set(Recordatorios.puestos(nucleo).map(\.clave))
+        let desfase = desfaseLocalMs()
+        if hecho {
+            let aviso = await Task.detached(priority: .userInitiated) { () -> DatosDeWidgets.Aviso? in
+                let rs = (try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? []
+                return DatosDeWidgetsIPad.avisos(rs, clases: [], ahoraMs: 0).first { $0.id == id }
+            }.value
+            _ = try await Task.detached(priority: .userInitiated) {
+                try nucleo.olvidarRecordatorio(chat: m.chat, id: m.mensaje)
+            }.value
+            AtendidosDelWidget.cambiar { a in
+                guard var este = aviso ?? a.avisos.first(where: { $0.id == id }) else { return }
+                este.hecho = true
+                a.poner(este)
+            }
+        } else if m.cuando > milisegundos() {
+            // Aun no llego su hora: vuelve a avisar.
+            _ = try await Task.detached(priority: .userInitiated) {
+                try nucleo.volverARecordar(chat: m.chat, mensaje: m.mensaje, cuandoUtcMs: m.cuando)
+            }.value
+            AtendidosDelWidget.cambiar { $0.quitar(id) }
+        } else {
+            AtendidosDelWidget.cambiar { a in
+                guard var este = a.avisos.first(where: { $0.id == id }) else { return }
+                este.hecho = false
+                a.poner(este)
+            }
+        }
+        NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+        await Recordatorios.compartido.programarYa(nucleo: nucleo, antes: antes)
+    }
+
     nonisolated static func idDeTarea(_ l: ListaTareas, _ t: Tarea) -> String {
         "\(l.chat)/\(l.mensaje)/\(t.indice)/\(t.crudo)"
     }

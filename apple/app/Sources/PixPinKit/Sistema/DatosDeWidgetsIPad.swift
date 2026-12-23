@@ -22,6 +22,7 @@ public final class DatosDeWidgetsIPad {
     /// Cuantas capturas y tareas se dejan (las que caben en el grande).
     nonisolated static let capturas = 6
     nonisolated static let tareas = 8
+    nonisolated static let deLaLista = 30
     /// El lado de las miniaturas (px).
     nonisolated static let ladoMiniatura = 360
 
@@ -61,10 +62,11 @@ public final class DatosDeWidgetsIPad {
                 try? await Task.sleep(for: .seconds(3))
                 guard !Task.isCancelled else { return }
             }
-            let cambio = await Task.detached(priority: .utility) {
+            let (cambio, avisos) = await Task.detached(priority: .utility) {
                 DatosDeWidgetsIPad.escribir(nucleo: nucleo, textos: textos, en: raiz)
             }.value
             if cambio { WidgetCenter.shared.reloadAllTimelines() }
+            ActividadesEnVivo.ponerProximo(avisos)
         }
     }
 
@@ -74,32 +76,45 @@ public final class DatosDeWidgetsIPad {
         let textos = DatosDeWidgets.Textos(titulo: Lengua.t("rec-titulo"), nada: Lengua.t("widget-hoy-nada"),
                                            vencidas: Lengua.t("prog-vencidas"))
         let raiz = BuzonCompartido.raiz()
-        let cambio = await Task.detached(priority: .userInitiated) {
+        let (cambio, avisos) = await Task.detached(priority: .userInitiated) {
             DatosDeWidgetsIPad.escribir(nucleo: nucleo, textos: textos, en: raiz)
         }.value
         if cambio { WidgetCenter.shared.reloadAllTimelines() }
+        ActividadesEnVivo.ponerProximo(avisos)
+        await ActividadesEnVivo.alDia()
     }
 
     /// Lee del nucleo, escribe `widgets.json` y las miniaturas. `true` si
-    /// cambio algo (bloqueante). Sin buzon, por el llavero y sin capturas.
-    nonisolated static func escribir(nucleo: Nucleo, textos: DatosDeWidgets.Textos, en raiz: URL?) -> Bool {
+    /// cambio algo, y los avisos (bloqueante). Sin buzon, por el llavero y sin
+    /// capturas.
+    nonisolated static func escribir(nucleo: Nucleo, textos: DatosDeWidgets.Textos,
+                                     en raiz: URL?) -> (Bool, [DatosDeWidgets.Aviso]) {
         let ahora = Date()
         let desfase = desfaseLocalMs(ahora)
         let ahoraMs = Int64(ahora.timeIntervalSince1970 * 1000)
         let listas = (try? nucleo.tareas(desfaseMs: desfase)) ?? []
+        let atendidos = AtendidosDelWidget.leer()
+        let puestos = (try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? []
+        // Una nota de voz con hora suena como una llamada.
+        let deVoz = Set(puestos.filter { $0.tarea == nil }.filter {
+            ((try? nucleo.llamadaSecreta(chat: $0.chat, mensaje: $0.id)) ?? nil) != nil
+        }.map { "\($0.chat)/\($0.id)" })
+        let vivos = avisos(puestos, clases: nucleo.avisosDelHorario(desfaseMs: desfase), ahoraMs: ahoraMs,
+                           listas: listas, deVoz: deVoz)
+        let conLoAtendido = atendidos.juntar(vivos, listas: listas, ahoraMs: ahoraMs)
         let datos = DatosDeWidgets(
             escrita: ahoraMs,
             capturas: raiz.map { ultimasCapturas(nucleo: nucleo, desfase: desfase, en: $0) } ?? [],
             tareasDeHoy: tareasDeHoy(listas),
-            avisos: avisos((try? nucleo.recordatorios(desfaseLocalMs: desfase)) ?? [],
-                           clases: nucleo.avisosDelHorario(desfaseMs: desfase), ahoraMs: ahoraMs, listas: listas),
-            textos: textos)
+            avisos: conLoAtendido, textos: textos,
+            lista: lista(listas, avisos: conLoAtendido, hechas: Set(atendidos.hechas.keys)),
+            pendientes: listas.reduce(0) { $0 + Int($1.pendientes) })
         guard let raiz else {
-            if BuzonCompartido.widgetsDelLlavero().map(datos.dicenLoMismo(que:)) == true { return false }
-            return BuzonCompartido.widgetsAlLlavero(datos)
+            if BuzonCompartido.widgetsDelLlavero().map(datos.dicenLoMismo(que:)) == true { return (false, conLoAtendido) }
+            return (BuzonCompartido.widgetsAlLlavero(datos), conLoAtendido)
         }
-        if BuzonCompartido.leerWidgets(en: raiz).map(datos.dicenLoMismo(que:)) == true { return false }
-        return (try? BuzonCompartido.escribirWidgets(datos, en: raiz)) != nil
+        if BuzonCompartido.leerWidgets(en: raiz).map(datos.dicenLoMismo(que:)) == true { return (false, conLoAtendido) }
+        return ((try? BuzonCompartido.escribirWidgets(datos, en: raiz)) != nil, conLoAtendido)
     }
 
     /// Las ultimas capturas, con sus miniaturas ya en el buzon.
@@ -162,6 +177,40 @@ public final class DatosDeWidgetsIPad {
         return Array(todas.prefix(tareas))
     }
 
+    /// **La lista de tareas del widget**: primero lo que tiene hora, por ella;
+    /// luego lo demas, cada lista junta y la mas nueva antes. Lo que se acaba
+    /// de marcar (`hechas`) se queda en su sitio, tachado.
+    nonisolated static func lista(_ listas: [ListaTareas], avisos: [DatosDeWidgets.Aviso] = [],
+                                  hechas: Set<String> = []) -> [DatosDeWidgets.Tarea] {
+        let conAviso = Dictionary(avisos.compactMap { a in a.id.map { ($0, a) } }, uniquingKeysWith: { a, _ in a })
+        let todas = listas.sorted { $0.cuando > $1.cuando }.flatMap { l in
+            l.tareas.compactMap { t -> DatosDeWidgets.Tarea? in
+                let id = AccionesApp.idDeTarea(l, t)
+                guard !t.hecha || hechas.contains(id) else { return nil }
+                let titulo = t.texto.trimmingCharacters(in: .whitespacesAndNewlines)
+                return .init(titulo: titulo.isEmpty ? "🖼" : titulo, proyecto: l.guardados ? "Mensajes guardados" : l.nombreChat,
+                             hecha: t.hecha, id: id, cuando: conAviso[id]?.cuando ?? t.recuerda.map { milisegundos(fechaDeLocales($0)) },
+                             llamada: conAviso[id]?.llamada)
+            }
+        }
+        let conHora = todas.filter { $0.cuando != nil }.sorted { $0.cuando! < $1.cuando! }
+        return Array((conHora + todas.filter { $0.cuando == nil }).prefix(deLaLista))
+    }
+
+    /// El aviso de lo que esta sonando o se marca, para que su tarjeta siga.
+    static func sono(chat: String, id: String, nombreChat: String, cuando: Date, texto: String,
+                     tarea: TareaRecordada?, llamada: Bool) {
+        var titulo = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        if titulo.hasPrefix("☑") { titulo = titulo.dropFirst().trimmingCharacters(in: .whitespaces) }
+        let ms = milisegundos(cuando)
+        // El de una tarea se busca luego por su lista y lo que dice.
+        let suyo = tarea.map { "\(chat)/\($0.lista)/\($0.indice)/" } ?? AtendidosDelWidget.idDeMensaje(chat, id, ms)
+        AtendidosDelWidget.cambiar {
+            $0.poner(.init(titulo: titulo.isEmpty ? "⏰" : titulo, donde: nombreChat, cuando: ms,
+                           clase: tarea == nil ? .mensaje : .tarea, id: suyo, llamada: llamada))
+        }
+    }
+
     /// El id de la tarea de un recordatorio, si es de una.
     private nonisolated static func idDeSuTarea(_ r: RecordatorioMac, _ listas: [ListaTareas]) -> String? {
         guard let suya = r.tarea,
@@ -174,17 +223,20 @@ public final class DatosDeWidgetsIPad {
     /// lo que viene de tareas, mensajes, llamadas y clases. Los avisos previos
     /// de una tarea no salen: ya esta ella.
     nonisolated static func avisos(_ rs: [RecordatorioMac], clases: [AvisoHorario],
-                                   ahoraMs: Int64, listas: [ListaTareas] = []) -> [DatosDeWidgets.Aviso] {
+                                   ahoraMs: Int64, listas: [ListaTareas] = [],
+                                   deVoz: Set<String> = []) -> [DatosDeWidgets.Aviso] {
         var todos = rs.filter { $0.intensidad == 0 }.map { r in
             var titulo = r.texto.trimmingCharacters(in: .whitespacesAndNewlines)
             if titulo.hasPrefix("☑") {
                 titulo = titulo.dropFirst().trimmingCharacters(in: .whitespaces)
             }
+            let id = r.tarea != nil ? idDeSuTarea(r, listas)
+                : AtendidosDelWidget.idDeMensaje(r.chat, r.id, r.cuandoUtcMs)
             return DatosDeWidgets.Aviso(titulo: titulo.isEmpty ? "⏰" : titulo, donde: r.nombreChat, cuando: r.cuandoUtcMs,
-                                        clase: r.tarea != nil ? .tarea : r.nivel >= 2 ? .llamada : .mensaje,
-                                        id: idDeSuTarea(r, listas))
+                                        clase: r.tarea != nil ? .tarea : .mensaje, id: id,
+                                        llamada: r.nivel >= 2 || deVoz.contains("\(r.chat)/\(r.id)"))
         }
-        todos += clases.map { DatosDeWidgets.Aviso(titulo: $0.nombre, donde: $0.detalle, cuando: $0.cuandoUtcMs, clase: .clase) }
+        todos += clases.map { DatosDeWidgets.Aviso(titulo: $0.nombre, donde: $0.detalle, cuando: $0.cuandoUtcMs, clase: .clase, llamada: true) }
         todos.sort { $0.cuando < $1.cuando }
         let vencidas = todos.filter { $0.cuando < ahoraMs && $0.clase == .tarea }.suffix(3)
         return Array(vencidas) + todos.filter { $0.cuando >= ahoraMs }.prefix(12)

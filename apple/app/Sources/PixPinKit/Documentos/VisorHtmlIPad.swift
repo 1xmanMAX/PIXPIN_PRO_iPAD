@@ -406,13 +406,12 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
                 SalidaDocumentoIPad.imprimir(datos, titulo: titulo, desde: self.web)
                 return
             }
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("web-\(UUID().uuidString)")
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let pdf = dir.appendingPathComponent(titulo + (self.editor == nil ? "" : " (anotado)") + ".pdf")
-            guard (try? datos.write(to: pdf, options: .atomic)) != nil else { return }
-            SalidaDocumentoIPad.compartir([url, pdf], desde: self.web) {
-                try? FileManager.default.removeItem(at: dir)
-            }
+            // La pagina tal cual, y sus hojas (con lo anotado) en PDF e imagen.
+            let p = PrepararCompartir.deVisor(titulo: titulo, original: url, pdf: datos)
+            p.extras = [ExtraCompartir(formato: FormatoCompartir(id: IdFormato.web, nombre: "HTML", cuantas: .ninguna,
+                                                                simbolo: "globe"), que: .ficheros([url]))]
+            p.formatoInicial = IdFormato.web
+            HojaCompartir.abrir(p)
         }
     }
 

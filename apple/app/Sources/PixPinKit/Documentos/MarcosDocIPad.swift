@@ -94,6 +94,12 @@ final class MarcosDoc: ObservableObject {
         return true
     }
 
+    /// Pone estos (los de un documento reorganizado).
+    func reponer(_ m: [MarcoDoc]) {
+        lista = m
+        guardar()
+    }
+
     func borrar() {
         lista = []
         guardar()

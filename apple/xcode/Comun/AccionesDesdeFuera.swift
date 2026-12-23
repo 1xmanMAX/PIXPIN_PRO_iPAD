@@ -42,21 +42,28 @@ struct TerminarLaGrabacion: LiveActivityIntent {
     }
 }
 
-struct CompletarDesdeElWidget: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Completar la tarea"
+/// **Hecho o no hecho**: una tarea o un recordatorio, desde un widget o
+/// desde la pantalla de bloqueo.
+struct MarcarDesdeFuera: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Marcar como hecho"
     static let isDiscoverable = false
 
-    @Parameter(title: "Tarea")
-    var tarea: String
+    @Parameter(title: "Recordatorio")
+    var cual: String
+    @Parameter(title: "Hecho")
+    var hecho: Bool
 
     init() {}
 
-    init(_ tarea: String) { self.tarea = tarea }
+    init(_ cual: String, hecho: Bool) {
+        self.cual = cual
+        self.hecho = hecho
+    }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         #if PINDESK_APP
-        try await AccionesApp.compartidas.completarTarea(id: tarea)
+        try await AccionesApp.compartidas.marcarDesdeFuera(id: cual, hecho: hecho)
         #endif
         return .result()
     }

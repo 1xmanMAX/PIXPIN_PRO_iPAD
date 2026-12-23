@@ -88,9 +88,9 @@ public struct VisorDocumentoIPad: View {
     @ViewBuilder private func visor(_ url: URL) -> some View {
         switch VisorDeDocumento.para(url, deUnChat: chat != nil && mensaje != nil) {
         case .lector:
-            LectorPDFIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+            LectorPDFIPad(url: url, titulo: titulo, nucleo: almacen.nucleo, chat: chat)
         case .reflujo:
-            ReflujoOPaginadoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+            ReflujoOPaginadoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo, chat: chat)
         case .tablaSuelta:
             TablaSueltaIPad(url: url, titulo: titulo)
         case .hoja:
@@ -187,16 +187,17 @@ private struct ReflujoOPaginadoIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo
+    let chat: String?
     @State private var paginado = false
 
     private var esWord: Bool { TiposDeDocumento.clase(de: url) == .officePaginado }
 
     var body: some View {
         if paginado || (esWord && !seAbreEnElVisor(nombre: url.lastPathComponent)) {
-            LectorPDFIPad(url: url, titulo: titulo, nucleo: nucleo)
+            LectorPDFIPad(url: url, titulo: titulo, nucleo: nucleo, chat: chat)
         } else {
             VisorReflujoIPad(url: url, titulo: titulo, nucleo: nucleo,
-                             alPaginar: esWord ? { paginado = true } : nil)
+                             alPaginar: esWord ? { paginado = true } : nil, chat: chat)
         }
     }
 }

@@ -49,7 +49,7 @@ use crate::editor::{EditorLienzo, HojaDoc};
 use crate::unidades::Unidades;
 use crate::{ErrorNucleo, Nucleo};
 
-mod maqueta;
+pub(crate) mod maqueta;
 use maqueta::{Alineacion, Colocado, Hoja, Letra, Medida, Tinte, Tramo};
 
 // ---------------------------------------------------------------------------
@@ -358,7 +358,7 @@ pub fn se_abre_en_el_visor(nombre: String) -> bool {
 /// tablas, citas y sus fotos de al lado): pasa por el mismo traductor que
 /// «Exportar a Word» y se lee como ese Word, para que se vea igual que un
 /// `.docx`. Si no se pudiera, tal cual esta escrito.
-fn leer_documento(ruta: &Path) -> Result<Documento, pindesk_docs::ErrorDocs> {
+pub(crate) fn leer_documento(ruta: &Path) -> Result<Documento, pindesk_docs::ErrorDocs> {
     if pindesk_docs::formato_de(&pindesk_docs::nombre(ruta)) == Some(pindesk_docs::Formato::Markdown)
         && let Ok(crudo) = std::fs::read(ruta)
         && let Some(d) = markdown(&String::from_utf8_lossy(&crudo), ruta)

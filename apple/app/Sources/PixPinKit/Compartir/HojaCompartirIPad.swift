@@ -31,7 +31,7 @@ enum HojaCompartir {
     /// `almacen` hace falta para leer los mensajes y los proyectos.
     static func abrir(_ cosa: CosaCompartida, almacen: Almacen?) {
         let modelo = ModeloHojaCompartir()
-        let host = ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 580, height: 540)) { cerrar in
+        let host = ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 580, height: 680)) { cerrar in
             VistaHojaCompartir(modelo: modelo, cerrar: cerrar)
         }
         guard host != nil else { return }
@@ -95,6 +95,16 @@ final class ModeloHojaCompartir: ObservableObject {
         let base = carpetaBase
         await Task.detached(priority: .utility) { ModeloHojaCompartir.limpiarViejos(base) }.value
         usar(await PrepararCompartir.preparar(cosa, almacen: almacen))
+    }
+
+    /// **Con lo anotado o sin ello**: la otra version, con el formato y las
+    /// paginas que se habian elegido.
+    func ponerAnotaciones(_ si: Bool) {
+        guard let p = preparado, p.conAnotaciones != si, let otra = p.otraVersion?(si) else { return }
+        let antes = estado, id = compartible.flatMap { c in antes?.formato(c)?.id }
+        otra.formatoInicial = id ?? otra.formatoInicial
+        usar(otra)
+        if let antes { cambiar { e, _ in e.marcadas = antes.marcadas } }
     }
 
     /// Lo ya preparado, en la hoja.
@@ -351,8 +361,23 @@ struct VistaHojaCompartir: View {
                 .accessibilityLabel("Cerrar")
             }
             if let c = modelo.compartible, let e = modelo.estado {
-                formatos(c, e)
-                paginas(c, e)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        formatos(c, e)
+                        if let que = e.formato(c).flatMap({ Self.explica($0.id) }) {
+                            Text(que).font(.system(size: 13)).foregroundStyle(ColoresHoja.apagado)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let con = modelo.preparado?.conAnotaciones, e.formato(c)?.id != IdFormato.original {
+                            Toggle("Con anotaciones", isOn: Binding(get: { con }, set: { modelo.ponerAnotaciones($0) }))
+                                .font(.system(size: 15)).foregroundStyle(ColoresHoja.texto)
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(ColoresHoja.redondel, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        paginas(c, e)
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
             } else if let fallo = modelo.fallo {
                 Text(fallo).foregroundStyle(ColoresHoja.apagado)
             } else {
@@ -370,39 +395,48 @@ struct VistaHojaCompartir: View {
         .onDisappear { modelo.limpiar() }
     }
 
+    /// Todos los formatos a la vista, sin deslizar.
     private func formatos(_ c: Compartible, _ e: EstadoHoja) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(e.visibles(c), id: \.self) { i in
-                    let f = c.formatos[i]
-                    Button { modelo.cambiar { e, c in e.elegirFormato(c, i) } } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: f.simbolo)
-                                .font(.system(size: 22))
-                                .foregroundStyle(i == e.formato ? Color.white : ColoresHoja.texto)
-                                .frame(width: 60, height: 60)
-                                .background(i == e.formato ? ColoresHoja.encendido : ColoresHoja.redondel, in: Circle())
-                            Text(f.nombre).font(.system(size: 12))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(ColoresHoja.texto)
-                        .frame(width: 82)
-                        .contentShape(Rectangle())
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 110), spacing: 6, alignment: .top)], spacing: 12) {
+            ForEach(e.visibles(c), id: \.self) { i in
+                let f = c.formatos[i]
+                Button { modelo.cambiar { e, c in e.elegirFormato(c, i) } } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: f.simbolo)
+                            .font(.system(size: 21))
+                            .foregroundStyle(i == e.formato ? Color.white : ColoresHoja.texto)
+                            .frame(width: 56, height: 56)
+                            .background(i == e.formato ? ColoresHoja.encendido : ColoresHoja.redondel, in: Circle())
+                        Text(f.nombre).font(.system(size: 12, weight: i == e.formato ? .semibold : .regular))
+                            .lineLimit(2).multilineTextAlignment(.center)
                     }
-                    .buttonStyle(.plain)
-                    .hoverEffect(.highlight)
-                    .accessibilityAddTraits(i == e.formato ? .isSelected : [])
+                    .foregroundStyle(ColoresHoja.texto)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityAddTraits(i == e.formato ? .isSelected : [])
             }
+        }
+    }
+
+    /// Que da el formato elegido, para quien no lo conoce.
+    private static func explica(_ id: String) -> String? {
+        switch id {
+        case IdFormato.web: "Se abre en cualquier móvil u ordenador, sin instalar nada, y se ve igual que aquí."
+        case IdFormato.pdf: "Para leer o imprimir, igual en todas partes."
+        case IdFormato.png, IdFormato.jpg: "Una imagen de la página que elijas."
+        case IdFormato.pixpin, IdFormato.editable: "El proyecto entero, para seguir en otro PinDesk."
+        case IdFormato.original, IdFormato.originales: "El archivo tal cual, sin lo anotado."
+        default: nil
         }
     }
 
     @ViewBuilder
     private func paginas(_ c: Compartible, _ e: EstadoHoja) -> some View {
         if let f = e.formato(c), !c.paginas.isEmpty {
-            if f.cuantas == .ninguna {
-                Text("Va entero, tal cual").font(.system(size: 13)).foregroundStyle(ColoresHoja.apagado)
-            } else {
+            if f.cuantas != .ninguna, c.paginas.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(f.cuantas == .una ? "Qué página"
@@ -416,14 +450,11 @@ struct VistaHojaCompartir: View {
                     }
                     .buttonStyle(.borderless)
                     .tint(ColoresHoja.encendido)
-                    ScrollView {
-                        VStack(spacing: 2) {
-                            ForEach(c.paginas) { p in
-                                fila(p, marcada: e.marcadas.contains(p.clave), una: f.cuantas == .una)
-                            }
+                    LazyVStack(spacing: 2) {
+                        ForEach(c.paginas) { p in
+                            fila(p, marcada: e.marcadas.contains(p.clave), una: f.cuantas == .una)
                         }
                     }
-                    .frame(maxHeight: min(CGFloat(c.paginas.count) * 46, 6 * 46))
                 }
             }
         }
@@ -454,48 +485,42 @@ struct VistaHojaCompartir: View {
     }
 
     private var pieDeHoja: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(modelo.aviso ?? modelo.pie)
-                .font(.system(size: 13)).foregroundStyle(ColoresHoja.apagado)
-                .lineLimit(1)
-            Button { modelo.salir(.cercano) } label: {
-                Label("Enviar a un aparato cercano", systemImage: "qrcode").frame(maxWidth: .infinity)
+        VStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 6) {
+                salida("Aparato cercano", "qrcode", .cercano)
+                salida(Lengua.t("chat-copiar"), "doc.on.doc", .copiar)
+                salida("Guardar", "folder", .guardar)
+                if modelo.sePuedeImprimir { salida("Imprimir", "printer", .imprimir) }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            // En el iPhone no caben con su titulo: Copiar, Guardar e
-            // Imprimir se quedan en icono (Compartir siempre con el suyo).
-            ViewThatFits(in: .horizontal) {
-                salidas(conTitulo: true)
-                salidas(conTitulo: false)
-            }
-        }
-    }
-
-    private func salidas(conTitulo: Bool) -> some View {
-        HStack(spacing: 8) {
-            Group {
-                Button { modelo.salir(.copiar) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
-                Button { modelo.salir(.guardar) } label: { Label("Guardar en Archivos…", systemImage: "folder") }
-                if modelo.sePuedeImprimir {
-                    Button { modelo.salir(.imprimir) } label: { Label(Lengua.t("imprimir-chat"), systemImage: "printer") }
-                }
-            }
-            .labelStyle(EstiloSalidaHoja(conTitulo: conTitulo))
-            Spacer(minLength: 0)
             Button { modelo.salir(.compartir) } label: {
-                Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .semibold))
+                VStack(spacing: 1) {
+                    Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text(modelo.aviso ?? modelo.pie).font(.system(size: 12)).opacity(0.85).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .controlSize(.large)
             .tint(ColoresHoja.encendido)
             .background(AnclajeHoja { modelo.anclaje = $0 })
             .accessibilityHint("AirDrop, Mensajes, Mail…")
-            .labelStyle(.titleAndIcon)
         }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .lineLimit(1)
+    }
+
+    private func salida(_ nombre: String, _ icono: String, _ que: SalidaHoja) -> some View {
+        Button { modelo.salir(que) } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icono).font(.system(size: 19)).frame(height: 24)
+                Text(nombre).font(.system(size: 12)).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .foregroundStyle(ColoresHoja.texto)
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .padding(.vertical, 6)
+            .background(ColoresHoja.redondel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 
     /// Las teclas del teclado del iPad (botones escondidos).
@@ -519,20 +544,6 @@ struct VistaHojaCompartir: View {
         .opacity(0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-/// Las salidas del pie: con su titulo o, si no caben, solo el icono.
-private struct EstiloSalidaHoja: LabelStyle {
-    let conTitulo: Bool
-
-    @ViewBuilder
-    func makeBody(configuration: Configuration) -> some View {
-        if conTitulo {
-            Label(configuration).labelStyle(.titleAndIcon)
-        } else {
-            Label(configuration).labelStyle(.iconOnly)
-        }
     }
 }
 

@@ -16,8 +16,10 @@ import WidgetKit
 @main
 struct WidgetsPixPin: WidgetBundle {
     var body: some Widget {
-        WidgetCapturas()
+        WidgetDeTarjeta()
+        WidgetDeListaDeTareas()
         WidgetDeAvisos()
+        WidgetCapturas()
         WidgetDeAccesos()
         // La isla y la pantalla de bloqueo (`ActividadEnVivo.swift`).
         ActividadEnVivo()
@@ -37,6 +39,9 @@ struct EntradaPixPin: TimelineEntry {
     let datos: DatosDeWidgets?
     /// Si hay buzon (sin App Group no hay nada que ensenar).
     let hayBuzon: Bool
+    /// La tarjeta y la hoja elegidas con los botones, mientras valgan.
+    var tarjeta: Int?
+    var hoja: Int?
 }
 
 struct ProveedorPixPin: TimelineProvider {
@@ -45,9 +50,13 @@ struct ProveedorPixPin: TimelineProvider {
         return EntradaPixPin(date: Date(), datos: DatosDeWidgets(escrita: 0, capturas: [], tareasDeHoy: [
             .init(titulo: "Revisar el plano", proyecto: "Tesis", hecha: false),
         ], avisos: [
-            .init(titulo: "Llamar al cliente", donde: "Casa Rosales", cuando: ahora + 3_600_000, clase: .tarea),
+            .init(titulo: "Llamar al cliente", donde: "Casa Rosales", cuando: ahora + 3_600_000, clase: .tarea, id: "1", llamada: true),
             .init(titulo: "Topografía", donde: "Aula 204", cuando: ahora + 7_200_000, clase: .clase),
-        ], textos: .init(titulo: "Avisos", nada: "Nada para hoy", vencidas: "Vencidas")), hayBuzon: true)
+        ], textos: .init(titulo: "Avisos", nada: "Nada para hoy", vencidas: "Vencidas"), lista: [
+            .init(titulo: "Llamar al cliente", proyecto: "Casa Rosales", hecha: false, id: "1", cuando: ahora + 3_600_000, llamada: true),
+            .init(titulo: "Revisar el plano", proyecto: "Tesis", hecha: false, id: "2"),
+            .init(titulo: "Comprar papel", proyecto: "Tesis", hecha: true, id: "3"),
+        ], pendientes: 2), hayBuzon: true)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (EntradaPixPin) -> Void) {
@@ -61,8 +70,19 @@ struct ProveedorPixPin: TimelineProvider {
         let manana = Calendar.current.startOfDay(for: ahora.date.addingTimeInterval(86_400))
         let horas = (ahora.datos?.avisos ?? []).map { $0.fecha.addingTimeInterval(1) }
             .filter { $0 > ahora.date && $0 < manana }
-        let entradas = [ahora] + Set(horas + [manana]).sorted().map {
-            EntradaPixPin(date: $0, datos: ahora.datos, hayBuzon: ahora.hayBuzon)
+        // Lo elegido con los botones vale un rato; luego, lo que toca.
+        let tarjeta = PaginaDeWidget.leer(VistaDeTarjeta.widget, ahora: ahora.date)
+        let hoja = PaginaDeWidget.leer(VistaDeListaDeTareas.widget, ahora: ahora.date)
+        let caducan = [tarjeta?.hasta, hoja?.hasta].compactMap { $0 }
+        // Y de «ahora» a «se paso», al minuto y a la media hora.
+        let luego = horas.flatMap { [$0.addingTimeInterval(60), $0.addingTimeInterval(1800)] }.filter { $0 < manana }
+        let cambios: Set<Date> = Set(horas + luego + caducan + [manana])
+        let momentos: [Date] = [ahora.date] + Array(cambios.sorted().prefix(60))
+        let entradas = momentos.map { (d: Date) -> EntradaPixPin in
+            var e = EntradaPixPin(date: d, datos: ahora.datos, hayBuzon: ahora.hayBuzon)
+            if let t = tarjeta, d < t.hasta { e.tarjeta = t.pagina }
+            if let h = hoja, d < h.hasta { e.hoja = h.pagina }
+            return e
         }
         completion(Timeline(entries: entradas, policy: .after(min(ahora.date.addingTimeInterval(3600), manana))))
     }
@@ -75,8 +95,7 @@ struct ProveedorPixPin: TimelineProvider {
     }
 }
 
-/// El azul de PixPin (`Paleta.v2.acento` de la app, 0x0A84FF).
-private let acento = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
+private let acento = acentoDeWidget
 
 private struct Vacio: View {
     let icono: String
@@ -156,6 +175,56 @@ private struct Miniatura: View {
     }
 }
 
+// MARK: - Recordatorio en grande
+
+/// **Una tarjeta por recordatorio**, a todo el widget (los pines de Android):
+/// se marca y se pasa a la siguiente sin abrir la app.
+struct WidgetDeTarjeta: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "io.github.1xmanmax.pixpin.tarjeta", provider: ProveedorPixPin()) { e in
+            Tarjeta(entrada: e).widgetURL(URL(string: "pindesk://tareas"))
+        }
+        .configurationDisplayName("Recordatorio en grande")
+        .description("Tu próximo recordatorio o llamada, con su día y su hora. Márcalo hecho o pasa al siguiente sin abrir PinDesk.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+    }
+
+    private struct Tarjeta: View {
+        let entrada: EntradaPixPin
+        @Environment(\.widgetFamily) private var familia
+
+        var body: some View {
+            let v = VistaDeTarjeta(datos: entrada.datos, ahora: entrada.date, pagina: entrada.tarjeta, familia: familia)
+            v.containerBackground(for: .widget) { v.fondo }
+        }
+    }
+}
+
+// MARK: - Lista de tareas
+
+/// **Lo pendiente de todas las listas**, con su casilla.
+struct WidgetDeListaDeTareas: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "io.github.1xmanmax.pixpin.lista-de-tareas", provider: ProveedorPixPin()) { e in
+            Lista(entrada: e)
+                .containerBackground(.background, for: .widget)
+                .widgetURL(URL(string: "pindesk://tareas"))
+        }
+        .configurationDisplayName("Lista de tareas")
+        .description("Todo lo que tienes pendiente. Marca las tareas sin abrir PinDesk.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+    }
+
+    private struct Lista: View {
+        let entrada: EntradaPixPin
+        @Environment(\.widgetFamily) private var familia
+
+        var body: some View {
+            VistaDeListaDeTareas(datos: entrada.datos, ahora: entrada.date, pagina: entrada.hoja, familia: familia)
+        }
+    }
+}
+
 // MARK: - Avisos y recordatorios
 
 /// **Lo que avisa, en un solo sitio**: lo vencido en rojo, lo que viene con su
@@ -186,8 +255,9 @@ struct VistaDeAvisos: View {
         var icono: String
         var hora: String?
         var vencida = false
-        /// La tarea, si se puede completar desde aqui.
+        /// La tarea o el mensaje, si se puede marcar desde aqui.
         var tarea: String?
+        var llamada = false
     }
 
     private var textos: DatosDeWidgets.Textos {
@@ -195,11 +265,11 @@ struct VistaDeAvisos: View {
     }
 
     private var vencidas: [DatosDeWidgets.Aviso] {
-        (entrada.datos?.avisos ?? []).filter { $0.fecha < entrada.date && $0.clase == .tarea }
+        (entrada.datos?.avisos ?? []).filter { $0.fecha < entrada.date && $0.clase != .clase && $0.hecho != true }
     }
 
     private var proximos: [DatosDeWidgets.Aviso] {
-        (entrada.datos?.avisos ?? []).filter { $0.fecha >= entrada.date }
+        (entrada.datos?.avisos ?? []).filter { $0.fecha >= entrada.date && $0.hecho != true }
     }
 
     /// Lo de hoy: vencido, con hora y sin ella.
@@ -221,10 +291,12 @@ struct VistaDeAvisos: View {
         let icono = switch a.clase {
         case .tarea: "circle"
         case .mensaje: "bell"
-        case .llamada: "phone"
+        case .llamada: "phone.fill"
         case .clase: "graduationcap"
         }
-        return Fila(titulo: a.titulo, donde: a.donde, icono: icono, hora: hora(a.fecha), vencida: vencida, tarea: a.id)
+        let llama = a.llamada == true && a.clase != .clase
+        return Fila(titulo: a.titulo, donde: llama ? (vencida ? "Llamada" : "Te llamará") : a.donde, icono: llama ? "phone.fill" : icono,
+                    hora: hora(a.fecha), vencida: vencida, tarea: a.id, llamada: llama)
     }
 
     /// Las que caben: lo vencido no se lleva mas de un tercio si hay mas cosas.
@@ -239,7 +311,7 @@ struct VistaDeAvisos: View {
         switch familia {
         case .accessoryInline:
             if let f = filas(1).first {
-                Label([f.hora, f.titulo].compactMap { $0 }.joined(separator: " "), systemImage: "bell")
+                Label([f.hora, f.titulo].compactMap { $0 }.joined(separator: " "), systemImage: f.llamada ? "phone.fill" : "bell")
             } else {
                 Label(textos.nada.isEmpty ? "PinDesk" : textos.nada, systemImage: "bell")
             }
@@ -290,7 +362,7 @@ struct VistaDeAvisos: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let t = f.tarea {
                 // El circulo la completa sin abrir la app.
-                Button(intent: CompletarDesdeElWidget(t)) {
+                Button(intent: MarcarDesdeFuera(t, hecho: true)) {
                     Image(systemName: "circle").font(.footnote)
                         .foregroundStyle(f.vencida ? Color.red : acento)
                         .frame(width: 18)
@@ -309,7 +381,11 @@ struct VistaDeAvisos: View {
                 if familia == .systemSmall {
                     if let h = f.hora { cuando(h, f) }
                 } else if !f.donde.isEmpty {
-                    Text(f.donde).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 3) {
+                        if f.llamada { Image(systemName: "phone.fill") }
+                        Text(f.donde)
+                    }
+                    .font(.caption2).foregroundStyle(f.llamada ? Color.green : Color.secondary).lineLimit(1)
                 }
             }
             if familia != .systemSmall {
