@@ -554,7 +554,7 @@ final class VisorPlano: ObservableObject {
     }
 
     /// Primero lo anotado, guardado y leido (va en el papel); luego `hacer`.
-    private func conLoAnotado(_ hacer: @escaping () -> Void) {
+    func conLoAnotado(_ hacer: @escaping () -> Void) {
         if anotador != nil { terminarDeAnotar(hacer) } else { hacer() }
     }
 
@@ -596,64 +596,37 @@ final class VisorPlano: ObservableObject {
         ExportarPlanoIPad.Formato.allCases.filter { $0 != .dxf || (datos?.plano.esDwg() ?? false) }
     }
 
-    /// **Exportar el plano** (`Ctrl E` de Windows) en `formato`, con las
-    /// capas como se ven, las cotas, los marcos y lo anotado; sale la hoja
-    /// de compartir del sistema (Guardar en Archivos, AirDrop, Mail...).
-    func exportar(_ formato: ExportarPlanoIPad.Formato) {
-        conLoAnotado { [weak self] in self?.exportarYa(formato) }
-    }
-
-    private func exportarYa(_ formato: ExportarPlanoIPad.Formato) {
-        guard let d = datos, !preparando else { return }
-        let base = ExportarPlanoIPad.base(titulo)
-        let carpeta = ExportarPlanoIPad.carpetaTemporal()
-        let vista = self.vista
-        func listo(_ urls: [URL]) {
-            preparando = false
-            if urls.isEmpty {
-                try? FileManager.default.removeItem(at: carpeta)
-                CajetinesLienzo.avisar("Exportar", "No se pudo preparar el \(formato.rawValue.uppercased()).",
-                                       desde: (vista as UIView?) ?? UIView())
-                return
-            }
-            ExportarPlanoIPad.compartir(urls, carpeta: carpeta, desde: vista)
-        }
-        preparando = true
+    /// **El plano en `formato`**, en `carpeta`, con las capas como se ven, las
+    /// cotas, los marcos y lo anotado (lo pide la hoja de compartir,
+    /// `CompartirDocumentos.swift`). Vacio si no se pudo.
+    func hacer(_ formato: ExportarPlanoIPad.Formato, en carpeta: URL) async -> [URL] {
+        guard let d = datos else { return [] }
         let plano = d.plano
+        let salida = carpeta.appendingPathComponent("\(ExportarPlanoIPad.base(titulo)).\(formato.rawValue)")
         switch formato {
         case .html:
             let anotado = self.anotado, claro = !oscuro
-            let salida = carpeta.appendingPathComponent(base + ".html")
-            Task {
-                let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
-                    guard let html = try? plano.paginaWeb(anotado: anotado, claro: claro) else { return false }
-                    return (try? Data(html.utf8).write(to: salida)) != nil
-                }.value
-                listo(ok ? [salida] : [])
-            }
+            return await Task.detached(priority: .userInitiated) { () -> [URL] in
+                guard let html = try? plano.paginaWeb(anotado: anotado, claro: claro),
+                      (try? Data(html.utf8).write(to: salida)) != nil else { return [] }
+                return [salida]
+            }.value
         case .pdf:
-            let salida = carpeta.appendingPathComponent(base + ".pdf")
             let datos = ExportarPlanoIPad.pdf(d, visibles: visibles, marcos: anotado.marcos, util: d.resumen.cajaUtil,
                                               encima: encimaParaPapel())
-            listo(datos.flatMap { (try? $0.write(to: salida)) != nil ? [salida] : nil } ?? [])
+            return datos.flatMap { (try? $0.write(to: salida)) != nil ? [salida] : nil } ?? []
         case .png, .jpg:
-            let jpg = formato == .jpg
-            let salida = carpeta.appendingPathComponent(base + (jpg ? ".jpg" : ".png"))
             let img = ExportarPlanoIPad.imagen(d, visibles: visibles, region: d.resumen.cajaUtil, encima: encimaParaPapel())
-            let datos = img.flatMap { ExportarPlanoIPad.codificar($0, jpg: jpg) }
-            listo(datos.flatMap { (try? $0.write(to: salida)) != nil ? [salida] : nil } ?? [])
+            let datos = img.flatMap { ExportarPlanoIPad.codificar($0, jpg: formato == .jpg) }
+            return datos.flatMap { (try? $0.write(to: salida)) != nil ? [salida] : nil } ?? []
         case .dxf:
-            let salida = carpeta.appendingPathComponent(base + ".dxf")
-            Task {
-                let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
-                    (try? plano.exportarDxf(salida: salida.path)) != nil
-                }.value
-                listo(ok ? [salida] : [])
-            }
+            return await Task.detached(priority: .userInitiated) { () -> [URL] in
+                (try? plano.exportarDxf(salida: salida.path)) != nil ? [salida] : []
+            }.value
         case .original:
             let origen = URL(fileURLWithPath: ruta)
-            let salida = carpeta.appendingPathComponent(origen.lastPathComponent)
-            listo((try? FileManager.default.copyItem(at: origen, to: salida)) != nil ? [salida] : [])
+            let copia = carpeta.appendingPathComponent(origen.lastPathComponent)
+            return (try? FileManager.default.copyItem(at: origen, to: copia)) != nil ? [copia] : []
         }
     }
 
@@ -2150,12 +2123,9 @@ public struct VisorPlanoIPad: View {
 
     /// Exportar, siempre el ultimo (como en todos los visores).
     private var botonExportar: some View {
-        Menu {
-            ForEach(visor.formatosDeExportar) { f in
-                Button { visor.exportar(f) } label: { Label(f.nombre, systemImage: f.simbolo) }
-            }
-        } label: { IconoDeBarra("square.and.arrow.up") }
-            .accessibilityLabel("Exportar")
+        Button { visor.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+            .keyboardShortcut("e", modifiers: .command)
+            .accessibilityLabel("Compartir")
     }
 
     /// Lo que trae el plano y no tienen todos: Civil 3D y las presentaciones
@@ -2392,8 +2362,6 @@ public struct VisorPlanoIPad: View {
                         Label("Imprimir sin marco…", systemImage: "printer.dotmatrix")
                     }
                 }
-                Button { visor.exportar(.pdf) } label: { Label("Exportar en PDF", systemImage: "doc.richtext") }
-                    .keyboardShortcut("e", modifiers: .command)
                 Divider()
                 Button { nav.abrir(.modelo3d(url: url, titulo: titulo)) } label: {
                     Label("Ver en 3D", systemImage: "cube")

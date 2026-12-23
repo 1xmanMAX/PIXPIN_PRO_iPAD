@@ -48,7 +48,7 @@ use crate::{ErrorNucleo, Nucleo};
 mod lector;
 pub use lector::DocumentoRenombrado;
 // El visor reflujado de Word y libros, con su tinta (tanda E7).
-mod reflujo;
+pub(crate) mod reflujo;
 // Las hojas en otro orden, con lo anotado de cada una.
 mod reorganizar;
 
@@ -417,6 +417,24 @@ impl Nucleo {
     /// Adonde va lo anotado de `documento`.
     pub fn donde_anota(&self, documento: String) -> DondeAnota {
         Donde::de(self.ruta(), Path::new(&documento)).donde()
+    }
+}
+
+impl Nucleo {
+    /// Lo anotado en la hoja `i`, en las unidades de la hoja; vacio si nada.
+    pub(crate) fn tinta_de_hoja(&self, doc: &Path, i: u32, alto: f32) -> pindesk_motor2d::Escena {
+        let d = Donde::de(self.ruta(), doc);
+        if !d.ruta(i).is_file() {
+            return pindesk_motor2d::Escena::nueva();
+        }
+        abrir_hoja(&d, i, alto, leer_ajustes(&d).espacios, false)
+            .map(|e| e.escena_entera())
+            .unwrap_or_else(|_| pindesk_motor2d::Escena::nueva())
+    }
+
+    /// Los marcadores de un PDF, como van en su fichero.
+    pub(crate) fn marcas_del_pdf(&self, doc: &Path) -> String {
+        leer_ajustes(&Donde::de(self.ruta(), doc)).marcas
     }
 }
 

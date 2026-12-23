@@ -6742,6 +6742,12 @@ public func FfiConverterTypeGaleriaFiguras_lower(_ value: GaleriaFiguras) -> UIn
 public protocol HojaDeCalculoProtocol: AnyObject, Sendable {
     
     /**
+     * **La pagina web del libro**: cada hoja como tabla que sigue
+     * calculando en el navegador, con lo editado.
+     */
+    func comoWeb(titulo: String) throws  -> String
+    
+    /**
      * La hoja que se ve.
      */
     func activa()  -> UInt32
@@ -6954,6 +6960,20 @@ open class HojaDeCalculo: HojaDeCalculoProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * **La pagina web del libro**: cada hoja como tabla que sigue
+     * calculando en el navegador, con lo editado.
+     */
+open func comoWeb(titulo: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_hojadecalculo_como_web(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(titulo),uniffiCallStatus
+    )
+})
+}
     
     /**
      * La hoja que se ve.
@@ -14747,6 +14767,20 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func recogerRestosDeClases(chat: String) throws  -> UInt32
     
     /**
+     * **La pagina web de un PDF**. `paginas`: las hojas que van (desde 0);
+     * vacio, todas. `anotado`: con la tinta y los marcadores. `titulo`: el
+     * que se ve. Bloqueante: fuera del hilo principal.
+     */
+    func webDePdf(documento: String, titulo: String, paginas: [UInt32], anotado: Bool, fotos: FotoDeHoja) throws  -> String
+    
+    /**
+     * **La pagina web de un Word, un libro o un texto**, como texto de
+     * verdad. `maqueta`: como lo coloco el lector, para que lo anotado caiga
+     * en su parrafo (`None`, desde el chat). Bloqueante.
+     */
+    func webDeTexto(documento: String, titulo: String, anotado: Bool, maqueta: MaquetaReflujo?) throws  -> String
+    
+    /**
      * **Abre la tinta de la hoja `pagina`** (desde 0) de `documento` para
      * verla y anotarla, en las unidades de la hoja (ver la doc del modulo).
      * `alto`: el de la hoja en esas unidades (`1400 * alto / ancho` de la
@@ -19314,6 +19348,43 @@ open func recogerRestosDeClases(chat: String)throws  -> UInt32  {
     uniffi_pixpin_nucleo_fn_method_nucleo_recoger_restos_de_clases(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chat),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La pagina web de un PDF**. `paginas`: las hojas que van (desde 0);
+     * vacio, todas. `anotado`: con la tinta y los marcadores. `titulo`: el
+     * que se ve. Bloqueante: fuera del hilo principal.
+     */
+open func webDePdf(documento: String, titulo: String, paginas: [UInt32], anotado: Bool, fotos: FotoDeHoja)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_web_de_pdf(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documento),
+        FfiConverterString.lower(titulo),
+        FfiConverterSequenceUInt32.lower(paginas),
+        FfiConverterBool.lower(anotado),
+        FfiConverterCallbackInterfaceFotoDeHoja_lower(fotos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La pagina web de un Word, un libro o un texto**, como texto de
+     * verdad. `maqueta`: como lo coloco el lector, para que lo anotado caiga
+     * en su parrafo (`None`, desde el chat). Bloqueante.
+     */
+open func webDeTexto(documento: String, titulo: String, anotado: Bool, maqueta: MaquetaReflujo?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_web_de_texto(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documento),
+        FfiConverterString.lower(titulo),
+        FfiConverterBool.lower(anotado),
+        FfiConverterOptionTypeMaquetaReflujo.lower(maqueta),uniffiCallStatus
     )
 })
 }
@@ -81973,6 +82044,151 @@ public func FfiConverterCallbackInterfaceElegirSincro_lower(_ v: ElegirSincro) -
 
 
 /**
+ * **Quien pinta una hoja de PDF como imagen**: PDFKit desde Swift, fuera
+ * del hilo principal.
+ */
+public protocol FotoDeHoja: AnyObject, Sendable {
+    
+    /**
+     * La hoja `pagina` (desde 0) a `ancho` pixeles, en JPEG. `None` si no
+     * se puede.
+     */
+    func foto(pagina: UInt32, ancho: UInt32)  -> Data?
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceFotoDeHoja {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceFotoDeHoja = UniffiVTableCallbackInterfaceFotoDeHoja(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceFotoDeHoja.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface FotoDeHoja: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceFotoDeHoja.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface FotoDeHoja: handle missing in uniffiClone")
+            }
+        },
+        foto: { (
+            uniffiHandle: UInt64,
+            pagina: UInt32,
+            ancho: UInt32,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceFotoDeHoja.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.foto(
+                     pagina: try FfiConverterUInt32.lift(pagina),
+                     ancho: try FfiConverterUInt32.lift(ancho)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceFotoDeHoja> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceFotoDeHoja>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitFotoDeHoja() {
+    uniffi_pixpin_nucleo_fn_init_callback_vtable_fotodehoja(UniffiCallbackInterfaceFotoDeHoja.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceFotoDeHoja {
+    fileprivate static let handleMap = UniffiHandleMap<FotoDeHoja>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceFotoDeHoja : FfiConverter {
+    typealias SwiftType = FotoDeHoja
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceFotoDeHoja_lift(_ handle: UInt64) throws -> FotoDeHoja {
+    return try FfiConverterCallbackInterfaceFotoDeHoja.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceFotoDeHoja_lower(_ v: FotoDeHoja) -> UInt64 {
+    return FfiConverterCallbackInterfaceFotoDeHoja.lower(v)
+}
+
+
+
+
+/**
  * **Quien mide las letras**: Core Text desde Swift.
  */
 public protocol MedidorLetras: AnyObject, Sendable {
@@ -84561,6 +84777,30 @@ fileprivate struct FfiConverterOptionTypeMapaGrafito: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeMapaGrafito.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeMaquetaReflujo: FfiConverterRustBuffer {
+    typealias SwiftType = MaquetaReflujo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMaquetaReflujo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMaquetaReflujo.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -100719,6 +100959,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_recoger_restos_de_clases() != 22236) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_web_de_pdf() != 45704) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_web_de_texto() != 37859) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_anotar_hoja() != 37939) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -102100,6 +102346,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_galeriafiguras_visibles() != 44984) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_hojadecalculo_como_web() != 28050) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_hojadecalculo_activa() != 19804) {
@@ -103512,6 +103761,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_abrirnavegador_abrir() != 58839) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_fotodehoja_foto() != 7684) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_medidorreflujo_avances() != 57608) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -103557,6 +103809,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitAvisoNube()
     uniffiCallbackInitDecidirOferta()
     uniffiCallbackInitElegirSincro()
+    uniffiCallbackInitFotoDeHoja()
     uniffiCallbackInitMedidorLetras()
     uniffiCallbackInitMedidorReflujo()
     return InitializationResult.ok

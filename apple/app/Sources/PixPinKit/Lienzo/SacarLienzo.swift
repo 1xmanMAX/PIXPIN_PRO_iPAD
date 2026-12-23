@@ -255,71 +255,21 @@ extension ModeloEditorLienzo {
             CajetinesLienzo.avisar("Compartir", "No hay nada que compartir aquí.", desde: vista)
             return
         }
-        let menu = UIAlertController(title: "Compartir",
-                                     message: editor.cuantosElegidos() > 0 ? "Lo elegido" : nil,
-                                     preferredStyle: .actionSheet)
-        for f in FormatoSalidaLienzo.allCases {
-            if f == .pixpin, chat == nil || nucleo == nil { continue }
-            menu.addAction(UIAlertAction(title: "\(f.titulo) — \(f.detalle)", style: .default) { [weak self] _ in
-                self?.compartir(como: f)
-            })
+        // La hoja de toda la app, con los ficheros que hace el lienzo (lo
+        // elegido, si hay algo elegido).
+        let p = PreparadoCompartir(titulo: titulo)
+        let iconos: [FormatoSalidaLienzo: String] = [.web: "globe", .pdf: "doc.richtext", .png: "photo", .jpg: "photo", .svg: "scribble"]
+        for f in FormatoSalidaLienzo.allCases where f != .pixpin {
+            p.extras.append(ExtraCompartir(
+                formato: FormatoCompartir(id: f.rawValue, nombre: f.titulo, cuantas: .ninguna, simbolo: iconos[f] ?? "doc"),
+                que: .lote { [weak self] carpeta in self?.ficheros(f, en: carpeta) ?? [] }))
         }
-        menu.addAction(UIAlertAction(title: "Copiar como PNG", style: .default) { [weak self] _ in
-            self?.copiarComoPNG()
-        })
-        menu.addAction(UIAlertAction(title: "Imprimir…", style: .default) { [weak self] _ in self?.imprimir() })
-        menu.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
-        if let pop = menu.popoverPresentationController {
-            pop.sourceView = vista
-            pop.sourceRect = ancla(vista)
-        }
-        CajetinesLienzo.controlador(desde: vista)?.present(menu, animated: true)
-    }
-
-    /// Compartir en `formato`, ya elegido.
-    func compartir(como formato: FormatoSalidaLienzo) {
-        guard let vista else { return }
-        let carpeta = carpetaTemporal()
-        if formato == .pixpin {
-            guard let chat, let nucleo else { return }
+        if let chat {
             ModeloEditorLienzo.guardarYa(editor, referencia: referencia)
-            let nombre = (try? nucleo.chats())?.first { $0.id == chat }?.nombre ?? titulo
-            Task { [weak self] in
-                let url = await Task.detached(priority: .userInitiated) { () -> URL? in
-                    guard let datos = try? nucleo.paqueteDeProyecto(chat: chat) else { return nil }
-                    let url = carpeta.appendingPathComponent(SacarLienzo.nombre(nombre, 0, de: 1, extension: PaqueteProyecto.extension_))
-                    return (try? datos.write(to: url, options: .atomic)) != nil ? url : nil
-                }.value
-                guard let self, let vista = self.vista else { return }
-                guard let url else {
-                    CajetinesLienzo.avisar("Compartir", "No se pudo preparar el .pindesk del proyecto.", desde: vista)
-                    return
-                }
-                self.hojaDelSistema([url], carpeta: carpeta, desde: vista)
-            }
-            return
+            PrepararCompartir.anadirProyecto(p, chat: chat)
         }
-        let urls = ficheros(formato, en: carpeta)
-        guard !urls.isEmpty else {
-            try? FileManager.default.removeItem(at: carpeta)
-            CajetinesLienzo.avisar("Compartir", "No se pudo preparar.", desde: vista)
-            return
-        }
-        hojaDelSistema(urls, carpeta: carpeta, desde: vista)
-    }
-
-    /// La hoja de compartir del sistema con estos ficheros; la carpeta se
-    /// borra al cerrarla.
-    private func hojaDelSistema(_ urls: [URL], carpeta: URL, desde vista: UIView) {
-        let hoja = UIActivityViewController(activityItems: urls, applicationActivities: [ActividadEnviarQR()])
-        hoja.completionWithItemsHandler = { _, _, _, _ in
-            try? FileManager.default.removeItem(at: carpeta)
-        }
-        if let pop = hoja.popoverPresentationController {
-            pop.sourceView = vista
-            pop.sourceRect = ancla(vista)
-        }
-        CajetinesLienzo.controlador(desde: vista)?.present(hoja, animated: true)
+        p.formatoInicial = IdFormato.web
+        HojaCompartir.abrir(p)
     }
 
     /// **Copiar como PNG** (⇧⌘C): lo elegido o todo, al portapapeles.

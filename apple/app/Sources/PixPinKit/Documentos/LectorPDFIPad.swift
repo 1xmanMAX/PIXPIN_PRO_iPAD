@@ -1596,7 +1596,7 @@ extension ControladorLectorIPad {
 
     // MARK: Compartir e imprimir
 
-    private var hayTinta: Bool { !conTinta.isEmpty || !editores.isEmpty }
+    var hayTinta: Bool { !conTinta.isEmpty || !editores.isEmpty }
 
     /// **El PDF con la tinta quemada** (en una carpeta temporal).
     func pdfConTinta() -> URL? {
@@ -1620,17 +1620,8 @@ extension ControladorLectorIPad {
         guard !ConClave.noDeja(url), let doc = vistaPDF.document,
               let salida = GuardarHojas.temporal((modelo.nombre as NSString).deletingPathExtension) else { return false }
         // Lo ultimo anotado, en el disco antes de copiarlo.
-        guardadoPendiente?.cancel()
-        let pares = editores.map { ($0.key, $0.value) }
-        let (ruta, alDia, nucleo, cola) = (url.path, self.alDia, self.nucleo, colaGuardar)
-        await withCheckedContinuation { cont in
-            cola.async {
-                _ = ControladorLectorIPad.guardarTinta(pares, ruta: ruta, alDia: alDia)
-                cont.resume()
-            }
-        }
-        guardarLectura()
-        await withCheckedContinuation { cont in cola.async { cont.resume() } }
+        await withCheckedContinuation { cont in guardarTodoYa { cont.resume() } }
+        let (ruta, nucleo) = (url.path, self.nucleo)
         let esPdf = TiposDeDocumento.clase(de: url) == .pdf
         guard await GuardarHojas.escribir(doc, pdf: esPdf ? url : nil, orden: orden, en: salida),
               let (u, m) = await GuardarHojas.colocar(salida, junto: url, chat: chat) else { return false }
@@ -1650,14 +1641,16 @@ extension ControladorLectorIPad {
         return true
     }
 
-    /// ⇧⌘S: el original y, si tiene tinta, «<nombre> (anotado).pdf».
-    func compartir() {
-        // Lo descifrado de un archivo con contrasena no sale (`ConClaveIPad`).
-        if ConClave.noDeja(url) { return }
-        var cosas: [Any] = [url]
-        let anotado = hayTinta ? pdfConTinta() : nil
-        if let anotado { cosas.append(anotado) }
-        SalidaDocumentoIPad.compartir(cosas, desde: vistaPDF) { SalidaDocumentoIPad.olvidar(anotado) }
+    /// Lo ultimo anotado, al disco, y luego `hacer`.
+    func guardarTodoYa(_ hacer: @escaping @MainActor () -> Void) {
+        guardadoPendiente?.cancel()
+        let pares = editores.map { ($0.key, $0.value) }
+        let (ruta, alDia, cola) = (url.path, self.alDia, colaGuardar)
+        guardarLectura()
+        cola.async {
+            _ = ControladorLectorIPad.guardarTinta(pares, ruta: ruta, alDia: alDia)
+            DispatchQueue.main.async { MainActor.assumeIsolated { hacer() } }
+        }
     }
 
     /// ⌘P: con lo anotado encima. Con marcos, se imprimen ellos en grupo
@@ -2029,6 +2022,8 @@ private struct CuerpoLectorIPad: View {
             c.abrir()
             if UserDefaults.standard.string(forKey: "PixPinModo") == "hojas" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { modelo.miniaturas = true }
+            } else if UserDefaults.standard.string(forKey: "PixPinModo") == "compartir" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { c.compartir(chat: chat) }
             }
         }
         .onDisappear { c.cerrar() }
@@ -2118,7 +2113,7 @@ private struct CuerpoLectorIPad: View {
 
     /// Compartir, siempre el ultimo (como en todos los visores).
     private var botonCompartir: some View {
-        Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+        Button { c.compartir(chat: chat) } label: { IconoDeBarra("square.and.arrow.up") }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .help("Compartir con lo anotado")
             .accessibilityLabel("Compartir")

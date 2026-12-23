@@ -104,4 +104,32 @@ final class HojasDelDocumentoTests: XCTestCase {
         let m = [MarcoDoc(caja: [0, 10, 50, 60]), MarcoDoc(caja: [10, y + 30, 60, y + 90])]
         XCTAssertEqual(GuardarHojas.marcos(m, de: v, a: n, orden: [1]).map(\.caja), [[10, 30, 60, 90]])
     }
+
+    /// La pagina web de un PDF es la del nucleo, con solo las hojas marcadas.
+    func testElPdfSeComparteComoPaginaWebDeVerdad() async throws {
+        let u = try pdf(["uno", "dos", "tres"], "obra.pdf")
+        let nucleo = try Nucleo.abrir(raiz: dir.path, nombreDelAparato: "iPhone de prueba")
+        let p = PreparadoCompartir(titulo: "obra")
+        PrepararCompartir.anadirPdf(p, u, clave: "v")
+        PrepararCompartir.webDePdf(p, u, anotado: true, nucleo: nucleo)
+        XCTAssertEqual(p.compartible().formatos.first?.id, IdFormato.web, "la pagina web, la primera")
+        let web = try await p.generar(IdFormato.web, claves: ["v|p1", "v|p3"], en: dir.appendingPathComponent("web"))
+        let html = try String(contentsOf: XCTUnwrap(web.first), encoding: .utf8)
+        XCTAssertEqual(html.components(separatedBy: "class=\"hoja-pdf\"").count - 1, 2)
+        XCTAssertNotNil(FotosDePdf(u).foto(pagina: 1, ancho: 600))
+        XCTAssertNil(FotosDePdf(u).foto(pagina: 9, ancho: 600))
+    }
+
+    func testUnTextoYUnExcelSolosLlevanSuPaginaWeb() async throws {
+        let nucleo = try Nucleo.abrir(raiz: dir.path, nombreDelAparato: "iPhone de prueba")
+        let md = dir.appendingPathComponent("apuntes.md"), csv = dir.appendingPathComponent("gastos.csv")
+        try Data("# Obra\n\nEl **forjado** va el lunes.".utf8).write(to: md)
+        try Data("Partida,Importe\nArena,12.5\n".utf8).write(to: csv)
+        for (url, dice) in [(md, "forjado"), (csv, "Partida")] {
+            let p = PreparadoCompartir(titulo: "x")
+            await PrepararCompartir.anadirArchivo(p, url, nucleo: nucleo)
+            let web = try await p.generar(IdFormato.web, claves: [], en: dir.appendingPathComponent("s-\(url.pathExtension)"))
+            XCTAssertTrue(try String(contentsOf: XCTUnwrap(web.first), encoding: .utf8).contains(dice), url.lastPathComponent)
+        }
+    }
 }

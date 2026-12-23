@@ -84,6 +84,7 @@ pub mod copias;
 /// El boton ☀/☾ redondo (Windows 5d46665c, bbc1a9bd).
 pub mod dia_noche;
 pub mod diapositivas;
+pub mod documento_web;
 pub mod documentos;
 pub mod editor;
 pub mod editor_construir;

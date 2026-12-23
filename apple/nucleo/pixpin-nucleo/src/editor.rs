@@ -550,6 +550,11 @@ impl EditorLienzo {
 
     /// El estado, aunque un hilo muriera con el tomado: la escena sigue
     /// siendo valida entre eventos.
+    /// Una copia de lo dibujado.
+    pub(crate) fn escena_entera(&self) -> Escena {
+        self.tomar().escena.clone()
+    }
+
     pub(crate) fn tomar(&self) -> MutexGuard<'_, Estado> {
         self.estado.lock().unwrap_or_else(|e| e.into_inner())
     }

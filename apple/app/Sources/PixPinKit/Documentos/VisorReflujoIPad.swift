@@ -1544,7 +1544,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
 
     /// **El documento en hojas de papel**, con lo anotado: cada hoja corta
     /// entre dos bloques (sin partir renglones), en claro.
-    func pdf() -> URL? {
+    func pdf(conTinta: Bool = true) -> URL? {
         guard let m = maqueta else { return nil }
         let (a, b) = limites()
         let ancho = max(b - a, 1)
@@ -1590,7 +1590,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
                     ctx.translateBy(x: margen - a, y: margen - y0)
                     let zona = CGRect(x: a, y: y0, width: ancho, height: y1 - y0)
                     ctx.clip(to: zona.insetBy(dx: -margen, dy: 0))
-                    pintar(en: ctx, sucio: zona, linea: 1 / k, conTinta: true, marcar: false)
+                    pintar(en: ctx, sucio: zona, linea: 1 / k, conTinta: conTinta, marcar: false)
                     ctx.restoreGState()
                 }
             }
@@ -1600,11 +1600,16 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         return salida
     }
 
-    func compartir() {
-        var cosas: [Any] = [url]
-        let hecho = pdf()
-        if let hecho { cosas.append(hecho) }
-        SalidaDocumentoIPad.compartir(cosas, desde: desplazar) { SalidaDocumentoIPad.olvidar(hecho) }
+    /// Si hay algo anotado que quitar o llevar.
+    var hayAnotado: Bool { (editor?.cuantosElementos() ?? 0) > 0 || !modelo.marcas.isEmpty }
+
+    /// Lo ultimo anotado, al disco, y luego `hacer`.
+    func guardarTodoYa(_ hacer: @escaping @MainActor () -> Void) {
+        let (ed, ruta, alDia) = (editor, url.path, self.alDia)
+        colaGuardar.async {
+            if let ed { _ = ControladorReflujoIPad.guardarTinta(ed, ruta: ruta, alDia: alDia) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { hacer() } }
+        }
     }
 
     func imprimir() {
@@ -2254,7 +2259,7 @@ private struct CuerpoReflujoIPad: View {
                     .help("Índice")
             }
         }
-        Button { c.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+        Button { c.compartir(chat: chat) } label: { IconoDeBarra("square.and.arrow.up") }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .help("Compartir con lo anotado")
             .accessibilityLabel("Compartir")

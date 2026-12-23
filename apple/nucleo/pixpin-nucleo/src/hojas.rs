@@ -179,6 +179,22 @@ impl HojaDeCalculo {
         self.estado.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub(crate) fn separador(&self) -> char {
+        self.decimal
+    }
+
+    /// El nombre y la tabla de cada hoja.
+    pub(crate) fn con_las_tablas<T>(&self, f: impl FnOnce(&[(&str, &Tabla)]) -> T) -> T {
+        let e = self.tomar();
+        let v: Vec<(&str, &Tabla)> = e
+            .editor
+            .hojas
+            .iter()
+            .map(|h| (h.nombre.as_str(), &h.tabla))
+            .collect();
+        f(&v)
+    }
+
     fn nueva(origen: Origen, hojas: Vec<HojaEditable>) -> Result<HojaDeCalculo, ErrorNucleo> {
         let editor = Editor::nuevo(hojas, 0).ok_or_else(|| ErrorNucleo::Argumento {
             detalle: "el libro no tiene hojas".into(),

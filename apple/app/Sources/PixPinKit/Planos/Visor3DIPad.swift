@@ -534,27 +534,19 @@ final class VisorModelo3D: ObservableObject {
 
     // MARK: Exportar
 
-    /// **Exportar lo que se ve** (la foto de la vista, como Windows, que
-    /// pinta con la tarjeta) en PNG o JPG, o el original.
-    func exportar(jpg: Bool?) {
+    /// **Compartir lo que se ve** (la foto de la vista, como Windows, que
+    /// pinta con la tarjeta), en pagina web, PDF o imagen, y el original.
+    func compartir() {
         guard let v = vista, datos != nil else { return }
-        let carpeta = ExportarPlanoIPad.carpetaTemporal()
-        let base = ExportarPlanoIPad.base(titulo)
-        guard let jpg else {
-            let origen = URL(fileURLWithPath: ruta)
-            let salida = carpeta.appendingPathComponent(origen.lastPathComponent)
-            if (try? FileManager.default.copyItem(at: origen, to: salida)) != nil {
-                ExportarPlanoIPad.compartir([salida], carpeta: carpeta, desde: v)
-            }
-            return
-        }
+        let p = PreparadoCompartir(titulo: ExportarPlanoIPad.base(titulo))
+        let origen = URL(fileURLWithPath: ruta)
         v.foto { img in
             // Con la tinta del marcador encima, si la vista es la de uno.
-            guard let img = img.map({ v.tinta.conTinta($0) }),
-                  let datos = ExportarPlanoIPad.codificar(img, jpg: jpg) else { return }
-            let salida = carpeta.appendingPathComponent(base + (jpg ? ".jpg" : ".png"))
-            guard (try? datos.write(to: salida)) != nil else { return }
-            ExportarPlanoIPad.compartir([salida], carpeta: carpeta, desde: v)
+            if let img = img.map({ v.tinta.conTinta($0) }) {
+                p.anadir(PiezasCompartir.foto(img, clave: "vista", nombre: "Lo que se ve"))
+            }
+            PrepararCompartir.anadirOriginales(p, [origen])
+            HojaCompartir.abrir(p)
         }
     }
 }
@@ -1311,12 +1303,8 @@ public struct Visor3DIPad: View {
 
     /// Exportar, siempre el ultimo (como en todos los visores).
     private var botonExportar: some View {
-        Menu {
-            Button { visor.exportar(jpg: false) } label: { Label("Lo que se ve (PNG)", systemImage: "photo") }
-            Button { visor.exportar(jpg: true) } label: { Label("Lo que se ve (JPG)", systemImage: "photo.fill") }
-            Button { visor.exportar(jpg: nil) } label: { Label("El original", systemImage: "doc") }
-        } label: { IconoDeBarra("square.and.arrow.up") }
-            .accessibilityLabel("Exportar")
+        Button { visor.compartir() } label: { IconoDeBarra("square.and.arrow.up") }
+            .accessibilityLabel("Compartir")
     }
 
     /// Un USDZ, tambien como lo ensena iOS: con sus texturas y en realidad
