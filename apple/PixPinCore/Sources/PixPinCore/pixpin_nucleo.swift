@@ -9485,6 +9485,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func comentariosDeBloque(id: String, fila: String, bloque: String)  -> ComentariosDeBloqueMac
     
     /**
+     * **El error de una formula** mientras se escribe (Windows 5f723fa8,
+     * el campo con el error del compilador debajo): `None` si compila.
+     * `prop`: la editada (nada, una nueva).
+     */
+    func comprobarFormula(id: String, prop: String?, fuente: String, locale: String)  -> String?
+    
+    /**
      * **«Convertir en coleccion»**: la lista o la tabla del mensaje, copiada
      * a una coleccion nueva en la pagina del chat (el mensaje queda como
      * esta). Devuelve el id de la coleccion.
@@ -9592,6 +9599,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Las filas de `base` para «A una fila existente» (id y titulo).
      */
     func filasParaAnadir(base: String)  -> [FilaEnlazadaMac]
+    
+    /**
+     * **La fuente de una formula** guardada (vacia si no lo es).
+     */
+    func fuenteDeFormula(id: String, prop: String)  -> String
     
     /**
      * **La Galeria** de la vista puesta (con la busqueda de `tabla`).
@@ -9873,6 +9885,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func ponerOpcionesDeFila(id: String, fila: String, prop: String, opciones: [String])  -> Bool
     
     /**
+     * Pone las `filas` de la otra base en la relacion (ninguna: la vacia);
+     * un paso de deshacer.
+     */
+    func ponerRelacion(id: String, fila: String, prop: String, filas: [String])  -> Bool
+    
+    /**
      * Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
      */
     func ponerRelativo(id: String, plantilla: String, prop: String, relativo: String?)  -> Bool
@@ -9911,6 +9929,11 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * Rehace lo deshecho en la coleccion `id`.
      */
     func rehacer(id: String)  -> Bool
+    
+    /**
+     * La relacion de la celda `prop` de `fila`; nada si no lo es.
+     */
+    func relacionDeCelda(id: String, fila: String, prop: String)  -> RelacionDeCeldaMac?
     
     /**
      * Los valores relativos que puede llevar la plantilla.
@@ -10455,6 +10478,24 @@ open func comentariosDeBloque(id: String, fila: String, bloque: String) -> Comen
 }
     
     /**
+     * **El error de una formula** mientras se escribe (Windows 5f723fa8,
+     * el campo con el error del compilador debajo): `None` si compila.
+     * `prop`: la editada (nada, una nueva).
+     */
+open func comprobarFormula(id: String, prop: String?, fuente: String, locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_comprobar_formula(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(prop),
+        FfiConverterString.lower(fuente),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **«Convertir en coleccion»**: la lista o la tabla del mensaje, copiada
      * a una coleccion nueva en la pagina del chat (el mensaje queda como
      * esta). Devuelve el id de la coleccion.
@@ -10732,6 +10773,20 @@ open func filasParaAnadir(base: String) -> [FilaEnlazadaMac]  {
     uniffi_pixpin_nucleo_fn_method_mesamac_filas_para_anadir(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(base),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La fuente de una formula** guardada (vacia si no lo es).
+     */
+open func fuenteDeFormula(id: String, prop: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_fuente_de_formula(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(prop),uniffiCallStatus
     )
 })
 }
@@ -11489,6 +11544,23 @@ open func ponerOpcionesDeFila(id: String, fila: String, prop: String, opciones: 
 }
     
     /**
+     * Pone las `filas` de la otra base en la relacion (ninguna: la vacia);
+     * un paso de deshacer.
+     */
+open func ponerRelacion(id: String, fila: String, prop: String, filas: [String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_poner_relacion(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
+        FfiConverterSequenceString.lower(filas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Pone (o quita, con nada) el valor relativo `relativo` de `prop`.
      */
 open func ponerRelativo(id: String, plantilla: String, prop: String, relativo: String?) -> Bool  {
@@ -11595,6 +11667,21 @@ open func rehacer(id: String) -> Bool  {
     uniffi_pixpin_nucleo_fn_method_mesamac_rehacer(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La relacion de la celda `prop` de `fila`; nada si no lo es.
+     */
+open func relacionDeCelda(id: String, fila: String, prop: String) -> RelacionDeCeldaMac?  {
+    return try!  FfiConverterOptionTypeRelacionDeCeldaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_relacion_de_celda(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),uniffiCallStatus
     )
 })
 }
@@ -42795,8 +42882,6 @@ public func FfiConverterTypeEnlaceDeNota_lower(_ value: EnlaceDeNota) -> RustBuf
 
 
 /**
- * Una fila de la coleccion: su titulo y sus valores, en el orden de las
- * columnas ([`TablaMac::columnas`]).
  * La base de una RELACION nueva o el rollup que se guarda con la propiedad
  * (Windows 5f723fa8): `destino` para una relacion; `relacion`, `propiedad`
  * (nada: las filas) y `funcion` (`contar`, `suma`...) para un rollup.
@@ -42806,14 +42891,22 @@ public struct EnlaceDePropiedadMac: Equatable, Hashable {
     public var relacion: String?
     public var propiedad: String?
     public var funcion: String?
+    /**
+     * La fuente de una FORMULA.
+     */
+    public var formula: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(destino: String?, relacion: String?, propiedad: String?, funcion: String?) {
+    public init(destino: String?, relacion: String?, propiedad: String?, funcion: String?, 
+        /**
+         * La fuente de una FORMULA.
+         */formula: String?) {
         self.destino = destino
         self.relacion = relacion
         self.propiedad = propiedad
         self.funcion = funcion
+        self.formula = formula
     }
 
     
@@ -42835,7 +42928,8 @@ public struct FfiConverterTypeEnlaceDePropiedadMac: FfiConverterRustBuffer {
                 destino: FfiConverterOptionString.read(from: &buf), 
                 relacion: FfiConverterOptionString.read(from: &buf), 
                 propiedad: FfiConverterOptionString.read(from: &buf), 
-                funcion: FfiConverterOptionString.read(from: &buf)
+                funcion: FfiConverterOptionString.read(from: &buf), 
+                formula: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -42844,6 +42938,7 @@ public struct FfiConverterTypeEnlaceDePropiedadMac: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.relacion, into: &buf)
         FfiConverterOptionString.write(value.propiedad, into: &buf)
         FfiConverterOptionString.write(value.funcion, into: &buf)
+        FfiConverterOptionString.write(value.formula, into: &buf)
     }
 }
 
@@ -63795,6 +63890,70 @@ public func FfiConverterTypeRejillaTinta_lower(_ value: RejillaTinta) -> RustBuf
 
 
 /**
+ * Una fila de la coleccion: su titulo y sus valores, en el orden de las
+ * columnas ([`TablaMac::columnas`]).
+ * **Una celda de relacion** (Windows 5f723fa8): con que base, si admite
+ * varias y las filas de esa base que tiene puestas.
+ */
+public struct RelacionDeCeldaMac: Equatable, Hashable {
+    public var destino: String
+    public var varias: Bool
+    public var puestas: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(destino: String, varias: Bool, puestas: [String]) {
+        self.destino = destino
+        self.varias = varias
+        self.puestas = puestas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RelacionDeCeldaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRelacionDeCeldaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RelacionDeCeldaMac {
+        return
+            try RelacionDeCeldaMac(
+                destino: FfiConverterString.read(from: &buf), 
+                varias: FfiConverterBool.read(from: &buf), 
+                puestas: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RelacionDeCeldaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.destino, into: &buf)
+        FfiConverterBool.write(value.varias, into: &buf)
+        FfiConverterSequenceString.write(value.puestas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelacionDeCeldaMac_lift(_ buf: RustBuffer) throws -> RelacionDeCeldaMac {
+    return try FfiConverterTypeRelacionDeCeldaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelacionDeCeldaMac_lower(_ value: RelacionDeCeldaMac) -> RustBuffer {
+    return FfiConverterTypeRelacionDeCeldaMac.lower(value)
+}
+
+
+/**
  * Un valor relativo de la plantilla: la propiedad, los que admite su tipo
  * (`hoy`, `ahora`, `yo`, `esta-pagina`) y el puesto.
  */
@@ -84204,6 +84363,30 @@ fileprivate struct FfiConverterOptionTypeRejillaTinta: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRelacionDeCeldaMac: FfiConverterRustBuffer {
+    typealias SwiftType = RelacionDeCeldaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRelacionDeCeldaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRelacionDeCeldaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRespuestaDeCamara: FfiConverterRustBuffer {
     typealias SwiftType = RespuestaDeCamara?
 
@@ -101377,6 +101560,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_comentarios_de_bloque() != 51484) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_comprobar_formula() != 58220) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_convertir_mensaje() != 44518) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -101429,6 +101615,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_filas_para_anadir() != 34650) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_fuente_de_formula() != 23236) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_galeria() != 41663) {
@@ -101569,6 +101758,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_opciones_de_fila() != 47882) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_relacion() != 42056) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_poner_relativo() != 53875) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -101588,6 +101780,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_rehacer() != 3419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_relacion_de_celda() != 7244) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_relativos_de_plantilla() != 16400) {
