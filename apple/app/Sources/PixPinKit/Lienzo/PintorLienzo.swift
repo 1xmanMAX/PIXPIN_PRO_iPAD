@@ -23,19 +23,26 @@ import UIKit
 /// vez al nucleo.
 enum GrafitosPintados {
     static let bit: UInt64 = 1 << 61
-    nonisolated(unsafe) private static let cache: NSCache<NSNumber, CGImage> = {
-        let c = NSCache<NSNumber, CGImage>()
-        c.totalCostLimit = 128 << 20
+    nonisolated(unsafe) private static let cache: NSCache<NSString, CGImage> = {
+        let c = NSCache<NSString, CGImage>()
+        // Cada movimiento de un trazo es un mapa nuevo: poco, que en el iPhone
+        // se llenaba la memoria.
+        c.totalCostLimit = 64 << 20
         return c
     }()
 
-    static func imagen(_ id: UInt64) -> CGImage? {
-        guard id & bit != 0, id >> 62 == 0 else { return nil }
-        let k = NSNumber(value: id)
+    /// Si `id` es de un mapa de grafito.
+    static func esGrafito(_ id: UInt64) -> Bool { id & bit != 0 && id >> 62 == 0 }
+
+    /// El mapa como imagen; con `papel`, su color adaptado para que se lea
+    /// encima (el negro sobre papel de noche pasa a claro, como la tinta).
+    static func imagen(_ id: UInt64, sobre papel: ColorLienzo? = nil) -> CGImage? {
+        guard esGrafito(id) else { return nil }
+        let k = (papel.map { "\(id)/\($0.r)/\($0.g)/\($0.b)" } ?? "\(id)") as NSString
         if let img = cache.object(forKey: k) { return img }
         guard let m = mapaDeGrafito(id: id), m.ancho > 0, m.alto > 0,
               m.rgba.count >= Int(m.ancho) * Int(m.alto) * 4,
-              let prov = CGDataProvider(data: m.rgba as CFData),
+              let prov = CGDataProvider(data: (papel.map { adaptado(m.rgba, a: $0) } ?? m.rgba) as CFData),
               let espacio = CGColorSpace(name: CGColorSpace.sRGB),
               let img = CGImage(width: Int(m.ancho), height: Int(m.alto), bitsPerComponent: 8, bitsPerPixel: 32,
                                 bytesPerRow: Int(m.ancho) * 4, space: espacio,
@@ -44,6 +51,32 @@ enum GrafitosPintados {
         else { return nil }
         cache.setObject(img, forKey: k, cost: m.rgba.count)
         return img
+    }
+
+    /// Los pixeles con el color del trazo adaptado a `papel`. El mapa es de un
+    /// solo color que varia un pelo en cada casilla: se corren todas lo mismo.
+    static func adaptado(_ rgba: Data, a papel: ColorLienzo) -> Data {
+        var suma = (0, 0, 0), n = 0
+        var sale = rgba
+        sale.withUnsafeMutableBytes { (p: UnsafeMutableRawBufferPointer) in
+            let total = p.count / 4
+            // Su color: la media de lo cargado (con unas miles basta).
+            for i in stride(from: 0, to: total, by: 1) where p[i * 4 + 3] > 32 {
+                suma.0 += Int(p[i * 4]); suma.1 += Int(p[i * 4 + 1]); suma.2 += Int(p[i * 4 + 2])
+                n += 1
+                if n >= 4096 { break }
+            }
+            guard n > 0 else { return }
+            let c = [suma.0, suma.1, suma.2].map { Float($0) / Float(n) / 255 }
+            let v = tintaSobrePapel(color: c + [1], papel: [Float(papel.r), Float(papel.g), Float(papel.b)])
+            guard v.count == 4 else { return }
+            let d = (0 ..< 3).map { Int(((v[$0] - c[$0]) * 255).rounded()) }
+            guard d != [0, 0, 0] else { return }
+            for i in 0 ..< total where p[i * 4 + 3] != 0 {
+                for j in 0 ..< 3 { p[i * 4 + j] = UInt8(clamping: Int(p[i * 4 + j]) + d[j]) }
+            }
+        }
+        return sale
     }
 }
 
@@ -137,7 +170,7 @@ public struct PintorLienzo {
                 // el borde suavizado dejaba asomar la banda maciza de debajo
                 // como un filo gris.
                 if PintorLienzo.esTapado(id) { local = local.insetBy(dx: -0.75, dy: -0.75) }
-                if var bitmap = imagen(id) ?? GrafitosPintados.imagen(id) {
+                if var bitmap = imagen(id) ?? GrafitosPintados.imagen(id, sobre: lienzo.papelAdaptado) {
                     if let r = recorte, let nat = natural, nat.width > 0, nat.height > 0 {
                         // El recorte viene en las medidas naturales de la foto.
                         let sx = CGFloat(bitmap.width) / nat.width
@@ -148,9 +181,12 @@ public struct PintorLienzo {
                     // En un contexto con Y hacia abajo, la foto se voltea.
                     ctx.translateBy(x: 0, y: local.maxY + local.minY)
                     ctx.scaleBy(x: 1, y: -1)
-                    ctx.interpolationQuality = .high
+                    // Los cuadritos del grafito, de cerca, sin emborronar.
+                    let k = ctx.userSpaceToDeviceSpaceTransform
+                    let deCerca = local.width * hypot(k.a, k.b) > CGFloat(bitmap.width) * 1.5
+                    ctx.interpolationQuality = GrafitosPintados.esGrafito(id) && deCerca ? .none : .high
                     ctx.draw(bitmap, in: local)
-                } else {
+                } else if !GrafitosPintados.esGrafito(id) {
                     ctx.setFillColor(gray: 0.5, alpha: 0.15)
                     ctx.fill(local)
                 }

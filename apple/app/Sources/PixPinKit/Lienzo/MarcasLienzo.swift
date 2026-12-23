@@ -80,9 +80,32 @@ extension ModeloEditorLienzo {
         elegir("marco")
     }
 
-    /// **El lapiz del riel**: lo coge y, pulsado otra vez, lo suelta.
-    func alternarLapiz() {
-        elegir(herramienta == "lapiz" ? "seleccion" : "lapiz")
+    /// **El lapiz del riel**: saca la barra de edicion con el lapiz en la
+    /// mano y, pulsado otra vez (con la herramienta que sea), lo quita todo.
+    func alternarEdicion() {
+        if editando { dejarDeEditar() } else {
+            elegir("lapiz")
+            editando = true
+        }
+    }
+
+    /// A mirar: se termina lo que se escribia, se suelta lo elegido y se
+    /// cierran los paneles.
+    func dejarDeEditar() {
+        poniendoMarca = nil
+        desplegado = nil
+        estiloEnHoja = false
+        panelDePiezas = false
+        vista?.terminarTexto()
+        soltarLoElegido()
+        editando = false
+    }
+
+    /// Coger el lapiz suelta lo elegido (tambien apagado en Ajustes).
+    func soltarLoElegido() {
+        try? editor.herramienta(nombre: "lapiz")
+        refrescarBarra()
+        vista?.trasCambio()
     }
 
     /// Va al marcador `i` del riel (desde 0), si lo hay.
@@ -106,9 +129,9 @@ struct RielMarcasLienzo: View {
                 segunCatalogo: false,
                 ayudaMarcador: modelo.poniendoMarca != nil ? "Dejar de poner el marcador" : "Marcador (⌘M)",
                 marcando: modelo.poniendoMarca != nil,
-                anotando: modelo.herramienta == "lapiz", enmarcando: modelo.herramienta == "marco",
+                anotando: modelo.editando, enmarcando: modelo.herramienta == "marco",
                 marcar: { alternarMarcador() },
-                anotar: { modelo.alternarLapiz() },
+                anotar: { modelo.alternarEdicion() },
                 enmarcar: { modelo.alternarMarco() },
                 menuMarcador: {}, menuMarco: {})
             if let e = modelo.poniendoMarca {

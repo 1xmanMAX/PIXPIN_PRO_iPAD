@@ -427,6 +427,10 @@ def excalidraw():
         dict(comun, id="texto1", type="text", x=60, y=90, width=220, height=25, text="girasollienzo",
              fontSize=20, fontFamily=1, textAlign="left", verticalAlign="top", containerId=None,
              originalText="girasollienzo", lineHeight=1.25, baseline=18),
+        # Un trazo de grafito (`material: cuadritos`), para las capturas.
+        dict(comun, id="grafito1", type="freedraw", x=60, y=230, width=360, height=60, material="cuadritos",
+             strokeWidth=4, roughness=0, points=[[i * 6, round(30 - 30 * math.cos(i / 5), 1)] for i in range(61)],
+             pressures=[0.6] * 61, simulatePressure=False, lastCommittedPoint=None),
     ]
     return json.dumps({"type": "excalidraw", "version": 2, "source": "https://excalidraw.com",
                        "elements": elementos, "appState": {"viewBackgroundColor": "#ffffff", "gridSize": None},

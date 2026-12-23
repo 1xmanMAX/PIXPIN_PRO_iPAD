@@ -50,6 +50,9 @@ public struct LienzoLeido {
     /// Lo dibujado, en unidades del mundo; `nil` si esta vacio.
     public var caja: CGRect?
     public var figuras: [FiguraLienzo]
+    /// El papel al que se adapto la tinta (`sobrePapel`), si no es el suyo:
+    /// el grafito, que va como imagen, se adapta al pintarlo.
+    var papelAdaptado: ColorLienzo?
 }
 
 public enum ErrorLectorLienzo: Error, Equatable {

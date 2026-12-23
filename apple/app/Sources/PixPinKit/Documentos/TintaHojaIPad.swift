@@ -176,7 +176,7 @@ func lienzoEnLaRejilla(_ l: LienzoLeido, _ r: RejillaDeTintaHoja) -> LienzoLeido
                            opacidad: opacidad, angulo: angulo, recorte: recorte, natural: natural)
         }
     }
-    return LienzoLeido(fondo: l.fondo, caja: nil, figuras: figuras)
+    return LienzoLeido(fondo: l.fondo, caja: nil, figuras: figuras, papelAdaptado: l.papelAdaptado)
 }
 
 /// La marca de un marcador en la celda (`riel::sitio_de_marca`).

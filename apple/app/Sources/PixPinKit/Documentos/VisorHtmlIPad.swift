@@ -713,7 +713,13 @@ enum SvgDeTintaIPad {
             case let .rotulo(t, origen, tam, familia, c, _, _, centro, angulo):
                 o += "<text x='\(origen.x)' y='\(origen.y + tam)' font-size='\(tam)' font-family='\(xml(familia))' fill='\(color(c))'"
                     + " transform='rotate(\(angulo * 180 / .pi) \(centro.x) \(centro.y))'>\(xml(t))</text>"
-            case .imagen, .velo:
+            case let .imagen(id, caja, opacidad, angulo, _, _):
+                // El grafito es un mapa de casillas: va como imagen.
+                guard let img = GrafitosPintados.imagen(id), let png = UIImage(cgImage: img).pngData() else { continue }
+                o += "<image x='\(caja.minX)' y='\(caja.minY)' width='\(caja.width)' height='\(caja.height)' opacity='\(opacidad)'"
+                    + " preserveAspectRatio='none' transform='rotate(\(angulo * 180 / .pi) \(caja.midX) \(caja.midY))'"
+                    + " href='data:image/png;base64,\(png.base64EncodedString())'/>"
+            case .velo:
                 continue
             }
         }
