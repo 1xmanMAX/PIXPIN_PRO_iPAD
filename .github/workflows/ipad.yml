@@ -110,6 +110,7 @@ jobs:
           cd xcode && xcodegen generate
       # Lo primero, lo que se instala en el iPhone: sale antes que las pruebas.
       - name: Compilar para el iPad (sin firmar) y montar el .ipa
+        id: ipa
         run: herramientas/app.sh ipa
       - name: Subir el .ipa sin firmar
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
@@ -124,7 +125,8 @@ jobs:
         run: herramientas/app.sh arranque
       - name: Compilar para el simulador del iPad
         id: simulador
-        if: ${{ !cancelled() && hashFiles('apple/PixPinCore/PixPinCoreFFI.xcframework/Info.plist') != '' }}
+        # Si no compila para el iPhone, tampoco aqui: se acaba ya y se ve el error.
+        if: ${{ !cancelled() && steps.ipa.outcome == 'success' }}
         run: herramientas/app.sh simulador
       - name: Pruebas en el simulador del iPad
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
