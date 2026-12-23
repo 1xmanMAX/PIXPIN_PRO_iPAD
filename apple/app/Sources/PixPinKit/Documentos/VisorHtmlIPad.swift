@@ -887,9 +887,6 @@ private struct CuerpoHtmlIPad: View {
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
-            if !quietud.moviendo {
-                VeloDelReloj(noche.activo ? TonoDelVisor.oscuro : .white)
-            }
             BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
                 if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
             }) {

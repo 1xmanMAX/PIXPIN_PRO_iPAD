@@ -181,13 +181,15 @@ struct SeVaAlMoverse: ViewModifier {
 /// Lo mismo, mirando la quietud de quien lo mueve.
 struct SeVaCon: ViewModifier {
     @ObservedObject var quietud: QuietudDelVisor
-    /// Tambien la hora (una vez por visor).
+    /// Tambien la hora y la barra de casa (una vez por visor).
     var conElReloj = false
 
     func body(content: Content) -> some View {
-        content
-            .modifier(SeVaAlMoverse(moviendo: quietud.moviendo))
-            .pantallaCompleta(conElReloj && quietud.moviendo)
+        if conElReloj {
+            content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo)).pantallaCompleta(quietud.moviendo)
+        } else {
+            content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo))
+        }
     }
 }
 
@@ -201,6 +203,9 @@ extension View {
 /// las columnas suben con el. Siguen vivas (lo que se escribia no se pierde).
 struct BarrasDeFilas<Barras: View>: ViewModifier {
     @ObservedObject var quietud: QuietudDelVisor
+    /// Lo de detras de las barras, hasta el borde de la pantalla. Se queda al
+    /// moverse: sin el, las celdas pasaban por encima de sus letras.
+    var fondo: UIColor = TonoDelVisor.papel
     @ViewBuilder let barras: () -> Barras
 
     func body(content: Content) -> some View {
@@ -210,8 +215,8 @@ struct BarrasDeFilas<Barras: View>: ViewModifier {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(height: quietud.moviendo ? 0 : nil, alignment: .bottom)
                     .clipped()
-                    .background(Color(uiColor: TonoDelVisor.papel), ignoresSafeAreaEdges: .top)
                     .seVaAlMoverse(quietud.moviendo)
+                    .background(Color(uiColor: fondo), ignoresSafeAreaEdges: .top)
             }
             .animation(.easeInOut(duration: 0.22), value: quietud.moviendo)
             .pantallaCompleta(quietud.moviendo)
@@ -246,34 +251,11 @@ struct VigilaElDesplazador: UIViewRepresentable {
 }
 
 extension View {
-    /// La hora y la barra de casa tambien se van mientras se mueve.
+    /// **Un visor va siempre sin la hora ni la bateria** (el usuario, 23-dic:
+    /// «que todo sea en pantalla completa»); asi, ademas, el margen de arriba
+    /// no cambia al mover. La barra de casa se va solo mientras se mueve.
     func pantallaCompleta(_ si: Bool) -> some View {
-        statusBarHidden(si).persistentSystemOverlays(si ? .hidden : .automatic)
-    }
-}
-
-/// **Detras de la hora, el color del fondo del visor**, que se deshace hacia
-/// abajo. Antes era una banda de cristal: se tenia de lo que pasaba por
-/// debajo y acababa en un corte seco (el usuario, 23-dic: «no se esta
-/// camuflando»).
-struct VeloDelReloj: View {
-    let color: Color
-
-    init(_ color: Color) { self.color = color }
-    init(_ color: UIColor) { self.color = Color(uiColor: color) }
-
-    var body: some View {
-        Color.clear
-            .frame(height: 34)
-            .background(LinearGradient(stops: [.init(color: color, location: 0),
-                                               .init(color: color.opacity(0.92), location: 0.45),
-                                               .init(color: color.opacity(0.55), location: 0.72),
-                                               .init(color: color.opacity(0), location: 1)],
-                                       startPoint: .top, endPoint: .bottom),
-                        ignoresSafeAreaEdges: .top)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .transition(.opacity)
+        statusBarHidden(true).persistentSystemOverlays(si ? .hidden : .automatic)
     }
 }
 

@@ -174,7 +174,7 @@ public struct VistaDelVisor: View {
     }
 
     public var body: some View {
-        contenido.conLaNube(enLinea).preferredColorScheme(tono)
+        contenido.conLaNube(enLinea).preferredColorScheme(tono).statusBarHidden()
     }
 
     @ViewBuilder private var contenido: some View {

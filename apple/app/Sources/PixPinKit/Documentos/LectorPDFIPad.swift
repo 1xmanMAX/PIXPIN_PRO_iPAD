@@ -1879,9 +1879,6 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-            if aLaVista, !modelo.completa {
-                VeloDelReloj(noche.activo ? TonoDelVisor.oscuro : TonoDelVisor.mesa)
-            }
             if modelo.completa {
                 HStack {
                     Spacer()

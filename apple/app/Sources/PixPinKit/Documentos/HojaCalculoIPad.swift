@@ -493,7 +493,7 @@ struct VistaHojaIPad: View {
             }
         }
         // Las barras, encima de las celdas: al moverse, todo es la hoja.
-        .modifier(BarrasDeFilas(quietud: quietud) { barrasDeArriba })
+        .modifier(BarrasDeFilas(quietud: quietud, fondo: .secondarySystemBackground) { barrasDeArriba })
         .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
         // El riel, sobre el visor entero: asi queda a media altura.
         .overlay {

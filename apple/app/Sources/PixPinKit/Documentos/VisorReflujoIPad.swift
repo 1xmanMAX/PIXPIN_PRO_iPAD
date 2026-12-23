@@ -2040,7 +2040,6 @@ private struct CuerpoReflujoIPad: View {
                         .ignoresSafeArea(edges: .vertical)
                         .seVaAlMoverse(!aLaVista)
                 }
-            if aLaVista { VeloDelReloj(noche.activo ? TonoDelVisor.oscuro : .systemBackground) }
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: alEscribir != nil ? "Texto" : esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
                                titulo: modelo.nombre, archivo: c.url.lastPathComponent,
