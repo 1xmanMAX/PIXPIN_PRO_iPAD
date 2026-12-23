@@ -9692,6 +9692,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func moverColumna(id: String, prop: String, delta: Int32)  -> Bool
     
     /**
+     * **Arrastrar una fila** de la tabla sin agrupar al hueco `indice` (sin
+     * contarla; Windows `tabla::mover_a`): solo en orden manual (ningún
+     * orden por una propiedad) y un solo paso de deshacer.
+     */
+    func moverFilaA(id: String, fila: String, indice: UInt32)  -> Bool
+    
+    /**
      * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
      * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
      * solo paso de deshacer con el valor nuevo y el orden a mano.
@@ -9971,6 +9978,52 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
      * con lo que elige la coleccion por defecto; queda puesta.
      */
     func vistaNueva(id: String, nombre: String, tipo: String)  -> Bool
+    
+    /**
+     * «Cancelar» mientras se piensa.
+     */
+    func iaCancelar() 
+    
+    /**
+     * Cierra la IA sin escribir nada.
+     */
+    func iaCerrar() 
+    
+    /**
+     * **Escribe lo confirmado**: un lote (un paso de deshacer). El aviso
+     * («3 filas creadas con IA»); `None` si no se pudo.
+     */
+    func iaConfirmar(locale: String)  -> String?
+    
+    /**
+     * «Descartar» / «Recuperar» una fila propuesta.
+     */
+    func iaDescartar(clave: UInt32, descartada: Bool, locale: String)  -> PropuestaIaMac?
+    
+    /**
+     * Si la IA se puede usar con `motor` (el de Ajustes › Asistente).
+     */
+    func iaDisponible(motor: String)  -> DisponibilidadIaMac
+    
+    /**
+     * Escribe a mano el valor de `prop` en la fila propuesta `clave` (se
+     * convierte y valida como lo de la IA).
+     */
+    func iaEditar(clave: UInt32, prop: String, texto: String, locale: String)  -> PropuestaIaMac?
+    
+    /**
+     * Las filas que «Rellenar con IA» rellena: las elegidas o, sin
+     * elegidas, las visibles con algo vacío (como mucho 20).
+     */
+    func iaFilasARellenar(id: String, elegidas: [String])  -> [String]
+    
+    /**
+     * **Pide la propuesta** (bloquea: la red). `filas` vacío: crear filas
+     * desde `texto` o el fichero `ruta` (foto o PDF; `texto_de_pdf`, el
+     * sacado con PDFKit, y `paginas`); con filas, rellenar sus vacías (el
+     * origen es opcional). No escribe nada.
+     */
+    func iaProponer(id: String, filas: [String], texto: String?, ruta: String?, textoDePdf: String?, paginas: UInt32?, motor: String, locale: String)  -> ResultadoIaMac
     
 }
 /**
@@ -10912,6 +10965,23 @@ open func moverColumna(id: String, prop: String, delta: Int32) -> Bool  {
 }
     
     /**
+     * **Arrastrar una fila** de la tabla sin agrupar al hueco `indice` (sin
+     * contarla; Windows `tabla::mover_a`): solo en orden manual (ningún
+     * orden por una propiedad) y un solo paso de deshacer.
+     */
+open func moverFilaA(id: String, fila: String, indice: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_mover_fila_a(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterUInt32.lower(indice),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Llevar una tarjeta** a la columna y el carril dados, en el hueco
      * `indice` (Windows `tablero::plan` → `PedidoDeVista::MoverFila`): un
      * solo paso de deshacer con el valor nuevo y el orden a mano.
@@ -11675,6 +11745,125 @@ open func vistaNueva(id: String, nombre: String, tipo: String) -> Bool  {
         FfiConverterString.lower(id),
         FfiConverterString.lower(nombre),
         FfiConverterString.lower(tipo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «Cancelar» mientras se piensa.
+     */
+open func iaCancelar()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_cancelar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Cierra la IA sin escribir nada.
+     */
+open func iaCerrar()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_cerrar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **Escribe lo confirmado**: un lote (un paso de deshacer). El aviso
+     * («3 filas creadas con IA»); `None` si no se pudo.
+     */
+open func iaConfirmar(locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_confirmar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * «Descartar» / «Recuperar» una fila propuesta.
+     */
+open func iaDescartar(clave: UInt32, descartada: Bool, locale: String) -> PropuestaIaMac?  {
+    return try!  FfiConverterOptionTypePropuestaIaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_descartar(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(clave),
+        FfiConverterBool.lower(descartada),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Si la IA se puede usar con `motor` (el de Ajustes › Asistente).
+     */
+open func iaDisponible(motor: String) -> DisponibilidadIaMac  {
+    return try!  FfiConverterTypeDisponibilidadIaMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_disponible(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(motor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Escribe a mano el valor de `prop` en la fila propuesta `clave` (se
+     * convierte y valida como lo de la IA).
+     */
+open func iaEditar(clave: UInt32, prop: String, texto: String, locale: String) -> PropuestaIaMac?  {
+    return try!  FfiConverterOptionTypePropuestaIaMac.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_editar(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(clave),
+        FfiConverterString.lower(prop),
+        FfiConverterString.lower(texto),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Las filas que «Rellenar con IA» rellena: las elegidas o, sin
+     * elegidas, las visibles con algo vacío (como mucho 20).
+     */
+open func iaFilasARellenar(id: String, elegidas: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_filas_a_rellenar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterSequenceString.lower(elegidas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pide la propuesta** (bloquea: la red). `filas` vacío: crear filas
+     * desde `texto` o el fichero `ruta` (foto o PDF; `texto_de_pdf`, el
+     * sacado con PDFKit, y `paginas`); con filas, rellenar sus vacías (el
+     * origen es opcional). No escribe nada.
+     */
+open func iaProponer(id: String, filas: [String], texto: String?, ruta: String?, textoDePdf: String?, paginas: UInt32?, motor: String, locale: String) -> ResultadoIaMac  {
+    return try!  FfiConverterTypeResultadoIaMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_ia_proponer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterSequenceString.lower(filas),
+        FfiConverterOptionString.lower(texto),
+        FfiConverterOptionString.lower(ruta),
+        FfiConverterOptionString.lower(textoDePdf),
+        FfiConverterOptionUInt32.lower(paginas),
+        FfiConverterString.lower(motor),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -34919,6 +35108,67 @@ public func FfiConverterTypeCampoDeIntervalo_lower(_ value: CampoDeIntervalo) ->
 
 
 /**
+ * La propiedad que se puede editar en la vista previa.
+ */
+public struct CampoIaMac: Equatable, Hashable {
+    public var prop: String
+    public var nombre: String
+    public var tipo: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(prop: String, nombre: String, tipo: String) {
+        self.prop = prop
+        self.nombre = nombre
+        self.tipo = tipo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CampoIaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCampoIaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CampoIaMac {
+        return
+            try CampoIaMac(
+                prop: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                tipo: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CampoIaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.prop, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.tipo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCampoIaMac_lift(_ buf: RustBuffer) throws -> CampoIaMac {
+    return try FfiConverterTypeCampoIaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCampoIaMac_lower(_ value: CampoIaMac) -> RustBuffer {
+    return FfiConverterTypeCampoIaMac.lower(value)
+}
+
+
+/**
  * Una capa de un fotograma de transicion: el trozo `origen` de la fuente
  * en `destino`, con su opacidad. En fracciones de la diapositiva (0..1:
  * izquierda, arriba, derecha, abajo; la Y hacia abajo). Se pintan en orden
@@ -40990,6 +41240,64 @@ public func FfiConverterTypeDireccionRecordada_lower(_ value: DireccionRecordada
 
 
 /**
+ * Si la IA se puede usar ahora y con qué (`lista`, `sin-conexion` o
+ * `sin-clave`, y el nombre del servicio).
+ */
+public struct DisponibilidadIaMac: Equatable, Hashable {
+    public var estado: String
+    public var servicio: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(estado: String, servicio: String) {
+        self.estado = estado
+        self.servicio = servicio
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DisponibilidadIaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDisponibilidadIaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DisponibilidadIaMac {
+        return
+            try DisponibilidadIaMac(
+                estado: FfiConverterString.read(from: &buf), 
+                servicio: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DisponibilidadIaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.estado, into: &buf)
+        FfiConverterString.write(value.servicio, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDisponibilidadIaMac_lift(_ buf: RustBuffer) throws -> DisponibilidadIaMac {
+    return try FfiConverterTypeDisponibilidadIaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDisponibilidadIaMac_lower(_ value: DisponibilidadIaMac) -> RustBuffer {
+    return FfiConverterTypeDisponibilidadIaMac.lower(value)
+}
+
+
+/**
  * Donde va cada parte del horario.
  */
 public struct DisposicionHorario: Equatable, Hashable {
@@ -45909,6 +46217,74 @@ public func FfiConverterTypeFilaEnlazadaMac_lift(_ buf: RustBuffer) throws -> Fi
 #endif
 public func FfiConverterTypeFilaEnlazadaMac_lower(_ value: FilaEnlazadaMac) -> RustBuffer {
     return FfiConverterTypeFilaEnlazadaMac.lower(value)
+}
+
+
+public struct FilaIaMac: Equatable, Hashable {
+    public var clave: UInt32
+    /**
+     * Al rellenar, el título de la fila que se rellena.
+     */
+    public var titulo: String?
+    public var incluida: Bool
+    public var valores: [ValorIaMac]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(clave: UInt32, 
+        /**
+         * Al rellenar, el título de la fila que se rellena.
+         */titulo: String?, incluida: Bool, valores: [ValorIaMac]) {
+        self.clave = clave
+        self.titulo = titulo
+        self.incluida = incluida
+        self.valores = valores
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilaIaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilaIaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilaIaMac {
+        return
+            try FilaIaMac(
+                clave: FfiConverterUInt32.read(from: &buf), 
+                titulo: FfiConverterOptionString.read(from: &buf), 
+                incluida: FfiConverterBool.read(from: &buf), 
+                valores: FfiConverterSequenceTypeValorIaMac.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilaIaMac, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.clave, into: &buf)
+        FfiConverterOptionString.write(value.titulo, into: &buf)
+        FfiConverterBool.write(value.incluida, into: &buf)
+        FfiConverterSequenceTypeValorIaMac.write(value.valores, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaIaMac_lift(_ buf: RustBuffer) throws -> FilaIaMac {
+    return try FfiConverterTypeFilaIaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilaIaMac_lower(_ value: FilaIaMac) -> RustBuffer {
+    return FfiConverterTypeFilaIaMac.lower(value)
 }
 
 
@@ -61047,6 +61423,108 @@ public func FfiConverterTypePropiedadMac_lower(_ value: PropiedadMac) -> RustBuf
 }
 
 
+public struct PropuestaIaMac: Equatable, Hashable {
+    public var rellenar: Bool
+    public var proveedor: String
+    public var filas: [FilaIaMac]
+    public var campos: [CampoIaMac]
+    /**
+     * Filas que se crearían (o valores que se rellenarían).
+     */
+    public var porEscribir: UInt32
+    /**
+     * «Crear 3 filas» / «Rellenar 5 valores».
+     */
+    public var boton: String
+    /**
+     * Los avisos de la respuesta, ya traducidos.
+     */
+    public var avisos: [String]
+    /**
+     * De dónde («acta.pdf»), si hay.
+     */
+    public var origen: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rellenar: Bool, proveedor: String, filas: [FilaIaMac], campos: [CampoIaMac], 
+        /**
+         * Filas que se crearían (o valores que se rellenarían).
+         */porEscribir: UInt32, 
+        /**
+         * «Crear 3 filas» / «Rellenar 5 valores».
+         */boton: String, 
+        /**
+         * Los avisos de la respuesta, ya traducidos.
+         */avisos: [String], 
+        /**
+         * De dónde («acta.pdf»), si hay.
+         */origen: String?) {
+        self.rellenar = rellenar
+        self.proveedor = proveedor
+        self.filas = filas
+        self.campos = campos
+        self.porEscribir = porEscribir
+        self.boton = boton
+        self.avisos = avisos
+        self.origen = origen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PropuestaIaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePropuestaIaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PropuestaIaMac {
+        return
+            try PropuestaIaMac(
+                rellenar: FfiConverterBool.read(from: &buf), 
+                proveedor: FfiConverterString.read(from: &buf), 
+                filas: FfiConverterSequenceTypeFilaIaMac.read(from: &buf), 
+                campos: FfiConverterSequenceTypeCampoIaMac.read(from: &buf), 
+                porEscribir: FfiConverterUInt32.read(from: &buf), 
+                boton: FfiConverterString.read(from: &buf), 
+                avisos: FfiConverterSequenceString.read(from: &buf), 
+                origen: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PropuestaIaMac, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.rellenar, into: &buf)
+        FfiConverterString.write(value.proveedor, into: &buf)
+        FfiConverterSequenceTypeFilaIaMac.write(value.filas, into: &buf)
+        FfiConverterSequenceTypeCampoIaMac.write(value.campos, into: &buf)
+        FfiConverterUInt32.write(value.porEscribir, into: &buf)
+        FfiConverterString.write(value.boton, into: &buf)
+        FfiConverterSequenceString.write(value.avisos, into: &buf)
+        FfiConverterOptionString.write(value.origen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePropuestaIaMac_lift(_ buf: RustBuffer) throws -> PropuestaIaMac {
+    return try FfiConverterTypePropuestaIaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePropuestaIaMac_lower(_ value: PropuestaIaMac) -> RustBuffer {
+    return FfiConverterTypePropuestaIaMac.lower(value)
+}
+
+
 /**
  * Lo que el etiquetador propone para un texto.
  */
@@ -64033,6 +64511,63 @@ public func FfiConverterTypeResultadoBusqueda_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeResultadoBusqueda_lower(_ value: ResultadoBusqueda) -> RustBuffer {
     return FfiConverterTypeResultadoBusqueda.lower(value)
+}
+
+
+/**
+ * Lo que contesta `ia_proponer`: la propuesta o el fallo traducido.
+ */
+public struct ResultadoIaMac: Equatable, Hashable {
+    public var propuesta: PropuestaIaMac?
+    public var fallo: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(propuesta: PropuestaIaMac?, fallo: String?) {
+        self.propuesta = propuesta
+        self.fallo = fallo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ResultadoIaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResultadoIaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResultadoIaMac {
+        return
+            try ResultadoIaMac(
+                propuesta: FfiConverterOptionTypePropuestaIaMac.read(from: &buf), 
+                fallo: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResultadoIaMac, into buf: inout [UInt8]) {
+        FfiConverterOptionTypePropuestaIaMac.write(value.propuesta, into: &buf)
+        FfiConverterOptionString.write(value.fallo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoIaMac_lift(_ buf: RustBuffer) throws -> ResultadoIaMac {
+    return try FfiConverterTypeResultadoIaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoIaMac_lower(_ value: ResultadoIaMac) -> RustBuffer {
+    return FfiConverterTypeResultadoIaMac.lower(value)
 }
 
 
@@ -69175,6 +69710,107 @@ public func FfiConverterTypeValorDeTarjetaMac_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeValorDeTarjetaMac_lower(_ value: ValorDeTarjetaMac) -> RustBuffer {
     return FfiConverterTypeValorDeTarjetaMac.lower(value)
+}
+
+
+/**
+ * Un valor propuesto, como se enseña.
+ */
+public struct ValorIaMac: Equatable, Hashable {
+    public var prop: String
+    public var nombre: String
+    /**
+     * Como quedaría escrito («12/03/2026»); vacío si no vale.
+     */
+    public var texto: String
+    /**
+     * Lo que escribió el modelo (o la persona).
+     */
+    public var crudo: String
+    /**
+     * `bien`, `convertido` o `rechazado`.
+     */
+    public var estado: String
+    /**
+     * Por qué no vale (ya traducido).
+     */
+    public var motivo: String?
+    public var editado: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(prop: String, nombre: String, 
+        /**
+         * Como quedaría escrito («12/03/2026»); vacío si no vale.
+         */texto: String, 
+        /**
+         * Lo que escribió el modelo (o la persona).
+         */crudo: String, 
+        /**
+         * `bien`, `convertido` o `rechazado`.
+         */estado: String, 
+        /**
+         * Por qué no vale (ya traducido).
+         */motivo: String?, editado: Bool) {
+        self.prop = prop
+        self.nombre = nombre
+        self.texto = texto
+        self.crudo = crudo
+        self.estado = estado
+        self.motivo = motivo
+        self.editado = editado
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ValorIaMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeValorIaMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ValorIaMac {
+        return
+            try ValorIaMac(
+                prop: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                crudo: FfiConverterString.read(from: &buf), 
+                estado: FfiConverterString.read(from: &buf), 
+                motivo: FfiConverterOptionString.read(from: &buf), 
+                editado: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ValorIaMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.prop, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterString.write(value.crudo, into: &buf)
+        FfiConverterString.write(value.estado, into: &buf)
+        FfiConverterOptionString.write(value.motivo, into: &buf)
+        FfiConverterBool.write(value.editado, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeValorIaMac_lift(_ buf: RustBuffer) throws -> ValorIaMac {
+    return try FfiConverterTypeValorIaMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeValorIaMac_lower(_ value: ValorIaMac) -> RustBuffer {
+    return FfiConverterTypeValorIaMac.lower(value)
 }
 
 
@@ -82969,6 +83605,30 @@ fileprivate struct FfiConverterOptionTypePreviaDeIntervalo: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePropuestaIaMac: FfiConverterRustBuffer {
+    typealias SwiftType = PropuestaIaMac?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePropuestaIaMac.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePropuestaIaMac.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePuntoPlano: FfiConverterRustBuffer {
     typealias SwiftType = PuntoPlano?
 
@@ -84922,6 +85582,31 @@ fileprivate struct FfiConverterSequenceTypeCampoDeIntervalo: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCampoDeIntervalo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCampoIaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [CampoIaMac]
+
+    public static func write(_ value: [CampoIaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCampoIaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CampoIaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CampoIaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCampoIaMac.read(from: &buf))
         }
         return seq
     }
@@ -86922,6 +87607,31 @@ fileprivate struct FfiConverterSequenceTypeFilaEnlazadaMac: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFilaEnlazadaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFilaIaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [FilaIaMac]
+
+    public static func write(_ value: [FilaIaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFilaIaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FilaIaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FilaIaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFilaIaMac.read(from: &buf))
         }
         return seq
     }
@@ -90447,6 +91157,31 @@ fileprivate struct FfiConverterSequenceTypeValorDeTarjetaMac: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeValorDeTarjetaMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeValorIaMac: FfiConverterRustBuffer {
+    typealias SwiftType = [ValorIaMac]
+
+    public static func write(_ value: [ValorIaMac], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeValorIaMac.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ValorIaMac] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ValorIaMac]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeValorIaMac.read(from: &buf))
         }
         return seq
     }
@@ -100248,6 +100983,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_columna() != 34461) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_fila_a() != 50398) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_mover_tarjeta() != 12728) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -100393,6 +101131,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_vista_nueva() != 51083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_cancelar() != 32462) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_cerrar() != 46080) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_confirmar() != 52461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_descartar() != 20345) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_disponible() != 6926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_editar() != 62815) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_filas_a_rellenar() != 59448) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_ia_proponer() != 6542) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mezcladeaudio_empujar() != 59724) {
