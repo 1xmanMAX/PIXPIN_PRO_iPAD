@@ -12,7 +12,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Lo pedido: crear filas (sin `filas`) o rellenar lo vacio de esas.
-struct PeticionIa: Identifiable {
+struct PeticionDeFilas: Identifiable {
     let id = UUID()
     let base: String
     let filas: [String]
@@ -20,7 +20,7 @@ struct PeticionIa: Identifiable {
 }
 
 struct HojaIaIPad: View {
-    let peticion: PeticionIa
+    let peticion: PeticionDeFilas
     @ObservedObject var m: ModeloMesa
 
     @State private var texto = ""
@@ -45,7 +45,7 @@ struct HojaIaIPad: View {
         var id: String { "\(clave)#\(prop)" }
     }
 
-    init(peticion: PeticionIa, m: ModeloMesa) {
+    init(peticion: PeticionDeFilas, m: ModeloMesa) {
         self.peticion = peticion
         self.m = m
         // La clave y la red, antes de preguntar si se puede usar.

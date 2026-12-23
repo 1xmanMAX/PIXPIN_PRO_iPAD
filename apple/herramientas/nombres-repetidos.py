@@ -18,4 +18,16 @@ for f in sorted(raiz.rglob("*.swift")):
 malos = {n: s for n, s in vistos.items() if len({f for f, _ in s}) > 1 and not all(p for _, p in s)}
 for n, s in malos.items():
     print(n, ":", ", ".join(f + (" (privado)" if p else "") for f, p in s))
+
+# Y los que tapan a uno del nucleo (`PixPinCore`): lo que usaba el de alli
+# pasa a ver el de aqui y deja de compilar.
+del_nucleo = pathlib.Path(__file__).parents[1] / "PixPinCore/Sources/PixPinCore/pixpin_nucleo.swift"
+if len(sys.argv) < 2 and del_nucleo.exists():
+    nucleo = {m.group(2) for m in patron.finditer(del_nucleo.read_text()) if m.group(0).lstrip().startswith(("public", "open"))}
+    # Estos dos ya estaban y nadie usa el del nucleo.
+    for n in sorted((set(vistos) & nucleo) - {"AvatarDelChat", "VistaTareas"}):
+        if all(p for _, p in vistos[n]):
+            continue
+        malos[n] = vistos[n]
+        print(n, ": tapa al del nucleo;", ", ".join(f for f, _ in vistos[n]))
 sys.exit(bool(malos))

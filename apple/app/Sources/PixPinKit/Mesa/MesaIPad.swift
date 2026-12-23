@@ -697,7 +697,7 @@ private struct VistaColeccionIPad: View {
     /// La propiedad que se edita (o una nueva).
     @State private var propiedad: PropiedadEnEdicion?
     /// La IA de las bases abierta (crear o rellenar).
-    @State private var pedirIa: PeticionIa?
+    @State private var pedirIa: PeticionDeFilas?
     @Environment(\.horizontalSizeClass) private var clase
 
     /// La tabla sin agrupar, por columnas: donde caben (el iPad).
@@ -864,13 +864,13 @@ private struct VistaColeccionIPad: View {
                 Button { m.pegarFilas() } label: { Label(Lengua.t("col-menu-pegar"), systemImage: "doc.on.clipboard") }
                 if let id = m.elegida, !m.enPrestada {
                     Menu {
-                        Button(Lengua.t("col-ia-crear") + "…") { pedirIa = PeticionIa(base: id, filas: []) }
+                        Button(Lengua.t("col-ia-crear") + "…") { pedirIa = PeticionDeFilas(base: id, filas: []) }
                         Button(Lengua.t("col-ia-rellenar") + "…") {
                             let filas = m.mesa.iaFilasARellenar(id: id, elegidas: [])
                             if filas.isEmpty {
                                 m.avisar(Lengua.t("col-ia-fallo-nada"))
                             } else {
-                                pedirIa = PeticionIa(base: id, filas: filas)
+                                pedirIa = PeticionDeFilas(base: id, filas: filas)
                             }
                         }
                     } label: { Label("IA", systemImage: "sparkles") }
