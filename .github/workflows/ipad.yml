@@ -91,7 +91,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
-          key: xcframework-ios-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/herramientas/xcframework.sh') }}
+          key: xcframework-ios-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
       - name: Nucleo de Rust -> PixPinCoreFFI.xcframework (iPad + simulador)
         if: steps.nucleo.outputs.cache-hit != 'true'
         env:

@@ -1,0 +1,42 @@
+name: Medir la sincronizacion
+
+# Un video grande de un aparato a otro, en un Mac con Apple Silicon (el mismo
+# tipo de procesador que un iPhone), con el cifrado por las instrucciones de
+# ARM y sin ellas. Solo a mano: Actions > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      mb:
+        description: "Tamano del video en MB"
+        default: "2048"
+
+jobs:
+  medir:
+    name: Video grande (${{ matrix.modo }})
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - modo: acelerado
+            banderas: ""
+          # `RUSTFLAGS` sustituye a `apple/.cargo/config.toml`: AES y GHASH
+          # vuelven a ir por software, como antes.
+          - modo: AES por software
+            banderas: "--cfg sin_acelerar"
+    defaults:
+      run:
+        working-directory: apple
+    env:
+      CARGO_INCREMENTAL: "0"
+      PINDESK_VIDEO_MB: ${{ inputs.mb }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sincronizar el video
+        env:
+          BANDERAS: ${{ matrix.banderas }}
+        run: |
+          sysctl -n machdep.cpu.brand_string
+          if [ -n "$BANDERAS" ]; then export RUSTFLAGS="$BANDERAS"; fi
+          cargo test --profile ffi-rapido -p pixpin-nucleo --test sincro_video_grande -- --ignored --nocapture
