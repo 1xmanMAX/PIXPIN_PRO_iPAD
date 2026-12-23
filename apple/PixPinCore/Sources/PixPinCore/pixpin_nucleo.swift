@@ -96016,6 +96016,20 @@ public func estilosDeBloque() -> [String]  {
 })
 }
 /**
+ * «Usar mi ubicacion» (Windows 045e1991): lo que se guarda con el punto
+ * hallado, conservando el nombre que ya tenia la celda.
+ */
+public func lugarConPunto(guardado: String, latitud: Double, longitud: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_lugar_con_punto(
+        FfiConverterString.lower(guardado),
+        FfiConverterDouble.lower(latitud),
+        FfiConverterDouble.lower(longitud),uniffiCallStatus
+    )
+})
+}
+/**
  * Lee el lugar guardado en una celda; nada si esta vacio.
  */
 public func lugarDeCelda(guardado: String) -> LugarMac?  {
@@ -98898,6 +98912,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_estilos_de_bloque() != 45247) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_lugar_con_punto() != 59312) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_lugar_de_celda() != 58630) {
