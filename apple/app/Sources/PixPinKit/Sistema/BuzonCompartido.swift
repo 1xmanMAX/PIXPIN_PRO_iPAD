@@ -510,7 +510,10 @@ public struct DatosDeWidgets: Codable, Hashable, Sendable {
         public var titulo: String
         public var proyecto: String
         public var hecha: Bool
-        public init(titulo: String, proyecto: String, hecha: Bool) {
+        /// Para completarla desde el widget (`AccionesApp.completarTarea`).
+        public var id: String?
+        public init(titulo: String, proyecto: String, hecha: Bool, id: String? = nil) {
+            self.id = id
             self.titulo = titulo
             self.proyecto = proyecto
             self.hecha = hecha
@@ -527,7 +530,10 @@ public struct DatosDeWidgets: Codable, Hashable, Sendable {
         /// En ms UTC desde 1970.
         public var cuando: Int64
         public var clase: Clase
-        public init(titulo: String, donde: String, cuando: Int64, clase: Clase) {
+        /// El de su tarea, si lo es, para completarla desde el widget.
+        public var id: String?
+        public init(titulo: String, donde: String, cuando: Int64, clase: Clase, id: String? = nil) {
+            self.id = id
             self.titulo = titulo
             self.donde = donde
             self.cuando = cuando

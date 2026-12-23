@@ -184,6 +184,11 @@ final class SiriTareasTests: XCTestCase {
         _ = try await a.apuntar("Llamar a Ana", cuando: manana, comoLlamada: true)
         let agenda = try await a.agenda(del: manana)
         XCTAssertEqual(agenda.map(\.titulo), ["Llamar a Ana"])
+        // Y se completa desde el circulo del widget.
+        let id = try await a.tareasPendientes().first?.id
+        try await a.completarTarea(id: try XCTUnwrap(id))
+        let quedan = try await a.tareasPendientes()
+        XCTAssertTrue(quedan.isEmpty)
         let archivos = try await a.archivos("nada-de-esto")
         XCTAssertTrue(archivos.isEmpty)
     }

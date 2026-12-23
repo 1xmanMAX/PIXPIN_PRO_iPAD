@@ -31,14 +31,32 @@ public final class GrabadoraVoz: ObservableObject {
         case transcribiendo
     }
 
-    @Published public private(set) var estado: Estado = .quieta
+    @Published public private(set) var estado: Estado = .quieta {
+        didSet {
+            guard estado != oldValue else { return }
+            // En la isla y en la pantalla de bloqueo, mientras graba.
+            if case let .grabando(_, desde) = estado {
+                ActividadesEnVivo.poner(ActividadDePinDesk(id: ActividadesEnVivo.idDeGrabar, clase: .nota,
+                                                           titulo: "Nota de voz"), .init(cuando: desde))
+            } else if case .grabando = oldValue {
+                ActividadesEnVivo.quitar(ActividadesEnVivo.idDeGrabar)
+            }
+        }
+    }
     /// Una vez: la nota recien guardada (`nil` si no se guardo), antes de
     /// pasarla a texto. El microfono flotante ofrece con ella la llamada.
     public var alGuardar: (@MainActor (MensajeChat?) -> Void)?
 
     private var microfono: MicrofonoConMezcla?
+    private weak var almacenDeEsta: Almacen?
 
     public init() {}
+
+    /// «Terminar» de la isla: como el boton.
+    func pararDesdeFuera() async {
+        guard let almacenDeEsta else { return }
+        await parar(almacen: almacenDeEsta)
+    }
 
     /// Si esta grabando en `chat`.
     public func grabando(en chat: String) -> Bool {
@@ -95,6 +113,7 @@ public final class GrabadoraVoz: ObservableObject {
         do {
             try m.empezar()
             microfono = m
+            almacenDeEsta = almacen
             estado = .grabando(chat: chat, desde: Date())
         } catch {
             _ = m.terminar()

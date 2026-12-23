@@ -9901,6 +9901,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func resolverComentario(id: String, fila: String, hilo: String, si: Bool)  -> Bool
     
     /**
+     * **Lo que quedo a medias** al cerrarse la app mientras se copiaba
+     * (Windows `retomar_lo_apuntado`): se sigue; tras `MAX_INTENTOS`, se
+     * deja y se dice que no se copio. Los avisos, uno por pedido. Tarda:
+     * llamar fuera del hilo principal, al abrir la Mesa.
+     */
+    func retomarPorEnlazar(locale: String)  -> [String]
+    
+    /**
      * **El archivo de un bloque de archivo o imagen** del documento de la
      * fila (en el chat de su base), para su vista previa y para abrirlo.
      */
@@ -11492,6 +11500,22 @@ open func resolverComentario(id: String, fila: String, hilo: String, si: Bool) -
         FfiConverterString.lower(fila),
         FfiConverterString.lower(hilo),
         FfiConverterBool.lower(si),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo que quedo a medias** al cerrarse la app mientras se copiaba
+     * (Windows `retomar_lo_apuntado`): se sigue; tras `MAX_INTENTOS`, se
+     * deja y se dice que no se copio. Los avisos, uno por pedido. Tarda:
+     * llamar fuera del hilo principal, al abrir la Mesa.
+     */
+open func retomarPorEnlazar(locale: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_retomar_por_enlazar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -100336,6 +100360,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_resolver_comentario() != 52096) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_retomar_por_enlazar() != 35006) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ruta_de_bloque() != 20159) {

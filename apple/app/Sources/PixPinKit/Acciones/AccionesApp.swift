@@ -177,6 +177,7 @@ public final class AccionesApp {
         tareasCambiadas(chat)
         // Sin la app delante nadie mas deja puesta su notificacion.
         await Recordatorios.compartido.programarYa(nucleo: nucleo)
+        await DatosDeWidgetsIPad.alDia(nucleo: nucleo)
         return titulo
     }
 
@@ -188,7 +189,7 @@ public final class AccionesApp {
         let todas = try await Task.detached(priority: .userInitiated) { try nucleo.tareas(desfaseMs: desfase) }.value
         let sueltas = todas.flatMap { l in
             l.tareas.filter { !$0.hecha }.map { t in
-                TareaSuelta(id: "\(l.chat)/\(l.mensaje)/\(t.indice)/\(t.crudo)",
+                TareaSuelta(id: Self.idDeTarea(l, t),
                             texto: marcasDeTarea(texto: t.crudo, desfaseMs: desfase).titulo,
                             lista: l.titulo.isEmpty ? l.nombreChat : l.titulo,
                             cuando: t.recuerda.map(fechaDeLocales),
@@ -208,11 +209,27 @@ public final class AccionesApp {
     /// Da por hecha una tarea; si la lista cambio entre medias, lo dice.
     public func completar(_ t: TareaSuelta) async throws {
         let nucleo = try self.nucleo()
+        let antes = await Set(Recordatorios.puestos(nucleo).map(\.clave))
         let hecho = try await Task.detached(priority: .userInitiated) {
             try nucleo.marcarTarea(chat: t.chat, mensaje: t.mensaje, indice: t.indice, crudo: t.crudo, hecha: true)
         }.value
         guard hecho else { throw Fallo.cambio }
         tareasCambiadas(t.chat)
+        await Recordatorios.compartido.programarYa(nucleo: nucleo, antes: antes)
+        await DatosDeWidgetsIPad.alDia(nucleo: nucleo)
+    }
+
+    /// La del circulo de un widget; si ya no esta tal cual, el widget se
+    /// pone al dia y no se toca nada.
+    public func completarTarea(id: String) async throws {
+        guard let t = try await tareasPendientes().first(where: { $0.id == id }) else {
+            return await DatosDeWidgetsIPad.alDia(nucleo: try nucleo())
+        }
+        try await completar(t)
+    }
+
+    nonisolated static func idDeTarea(_ l: ListaTareas, _ t: Tarea) -> String {
+        "\(l.chat)/\(l.mensaje)/\(t.indice)/\(t.crudo)"
     }
 
     private func tareasCambiadas(_ chat: String) {

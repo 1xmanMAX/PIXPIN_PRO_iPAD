@@ -3316,6 +3316,41 @@ impl MesaMac {
         self.anadir_a(base, Some(fila), Some(prop), uids, locale)
     }
 
+    /// **Lo que quedo a medias** al cerrarse la app mientras se copiaba
+    /// (Windows `retomar_lo_apuntado`): se sigue; tras `MAX_INTENTOS`, se
+    /// deja y se dice que no se copio. Los avisos, uno por pedido. Tarda:
+    /// llamar fuera del hilo principal, al abrir la Mesa.
+    pub fn retomar_por_enlazar(&self, locale: String) -> Vec<String> {
+        use pindesk_almacen::por_enlazar;
+        let cat = catalogo(&locale);
+        let Some(raiz) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.as_ref().map(|p| p.1.clone()) else {
+            return Vec::new();
+        };
+        let mut avisos = Vec::new();
+        // Los que hacen una fila de un mensaje son de la IA de Windows.
+        for mut p in por_enlazar::pendientes(&raiz).into_iter().filter(|p| p.mensaje.is_none()) {
+            p.intentos += 1;
+            if p.intentos > por_enlazar::MAX_INTENTOS {
+                por_enlazar::quitar(&raiz, &p.id);
+                if let Some(t) = &p.tirar {
+                    let _ = std::fs::remove_dir_all(t);
+                }
+                let mut l = p.fallidos;
+                l.extend(p.ficheros.into_iter().map(|f| f.1));
+                l.extend(p.elementos.into_iter().map(|x| x.nombre));
+                let mut a = fluent_bundle::FluentArgs::new();
+                a.set("d1", l.join(", "));
+                avisos.push(cat.t_args("mesa-b-no-copiados", &a));
+                continue;
+            }
+            let _ = por_enlazar::poner(&raiz, &p);
+            if let Some(a) = self.seguir_enlazando(p, &cat) {
+                avisos.push(a);
+            }
+        }
+        avisos
+    }
+
     /// «Desde el equipo…» en una celda de archivos (`prop`), en la fila
     /// abierta (sin `prop`) o como filas nuevas (sin `fila`).
     pub fn adjuntar_del_equipo(
@@ -3382,8 +3417,8 @@ impl MesaMac {
     fn del_equipo(&self, base: String, fila: Option<String>, prop: Option<String>, rutas: Vec<String>, locale: String) -> Option<String> {
         use pindesk_almacen::por_enlazar::{self, PorEnlazar};
         let cat = catalogo(&locale);
-        let (almacen, raiz, aparato) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.clone()?;
-        let mut p = PorEnlazar {
+        let raiz = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.as_ref()?.1.clone();
+        let p = PorEnlazar {
             fila: fila.clone().map(|f| (IdFila::new(f), prop.clone().map(IdProp::new))),
             ficheros: rutas
                 .iter()
@@ -3396,6 +3431,30 @@ impl MesaMac {
             ..PorEnlazar::nuevo(IdBase::new(base.clone()))
         };
         let _ = por_enlazar::poner(&raiz, &p);
+        self.seguir_enlazando(p, &cat)
+    }
+
+    /// Copia lo que falte de `p` y lo enlaza; con la fila hecha, se quita
+    /// de lo apuntado. Uno a la vez por pedido (`EN_MARCHA`).
+    fn seguir_enlazando(&self, mut p: pindesk_almacen::por_enlazar::PorEnlazar, cat: &pindesk_store::Catalogo) -> Option<String> {
+        use pindesk_almacen::por_enlazar;
+        static EN_MARCHA: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+        if !EN_MARCHA.lock().unwrap_or_else(|e| e.into_inner()).insert(p.id.clone()) {
+            return None;
+        }
+        struct Suelta(String);
+        impl Drop for Suelta {
+            fn drop(&mut self) {
+                EN_MARCHA.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+            }
+        }
+        let _suelta = Suelta(p.id.clone());
+        let (almacen, raiz, aparato) = self.dentro.lock().unwrap_or_else(|e| e.into_inner()).propias.clone()?;
+        let base = p.base.0.clone();
+        let (fila, prop) = match p.fila.clone() {
+            Some((f, pr)) => (Some(f.0), pr),
+            None => (None, None),
+        };
         let chat = pindesk_almacen::colecciones::chat_de(&base);
         let guardar = |nombre: &str, origen: &std::path::Path| -> Option<pindesk_proyecto::cuaderno::Mensaje> {
             use pindesk_proyecto::cuaderno::{self, Mensaje, Sello};
@@ -3421,7 +3480,7 @@ impl MesaMac {
             return None;
         }
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
-        let aviso = enlazar_lista(&mut d, &cat, base, fila, prop.map(IdProp::new), &p.elementos)?;
+        let aviso = enlazar_lista(&mut d, cat, base, fila, prop, &p.elementos)?;
         por_enlazar::quitar(&raiz, &p.id);
         Some(if p.fallidos.is_empty() { aviso } else { format!("{aviso} · {}", p.fallidos.join(", ")) })
     }
@@ -4723,6 +4782,21 @@ mod pruebas {
         let t = m.tabla(base.clone(), String::new()).unwrap();
         assert!(t.filas.iter().find(|f| f.id == filas[1].id).unwrap().archivos[k].contains(&"presupuesto.txt".to_string()));
         assert!(pindesk_almacen::por_enlazar::pendientes(&dir).is_empty(), "ya no queda apuntado");
+        // Retomar: lo apuntado a medias se acaba; lo imposible, al tercer intento se deja.
+        let mut medias = pindesk_almacen::por_enlazar::PorEnlazar::nuevo(IdBase::new(base.clone()));
+        medias.fila = Some((IdFila::new(filas[0].id.clone()), Some(IdProp::new(p.clone()))));
+        medias.ficheros = vec![(suelto.clone(), "retomado.txt".into())];
+        pindesk_almacen::por_enlazar::poner(&dir, &medias).unwrap();
+        let mut perdida = pindesk_almacen::por_enlazar::PorEnlazar::nuevo(IdBase::new("no-esta"));
+        perdida.ficheros = vec![(suelto.clone(), "perdido.txt".into())];
+        perdida.intentos = pindesk_almacen::por_enlazar::MAX_INTENTOS;
+        pindesk_almacen::por_enlazar::poner(&dir, &perdida).unwrap();
+        let avisos = m.retomar_por_enlazar("es".into());
+        assert_eq!(avisos.len(), 2, "{avisos:?}");
+        assert!(avisos.iter().any(|a| a.contains("perdido.txt")), "{avisos:?}");
+        assert!(pindesk_almacen::por_enlazar::pendientes(&dir).is_empty());
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        assert!(t.filas.iter().find(|f| f.id == filas[0].id).unwrap().archivos[k].contains(&"retomado.txt".to_string()));
         // Sin fila: una fila nueva.
         assert!(m.adjuntar_del_equipo(base.clone(), None, None, vec![ruta], "es".into()).is_some());
         assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 3);

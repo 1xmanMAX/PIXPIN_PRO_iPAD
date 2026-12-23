@@ -290,6 +290,21 @@ final class ModeloMesa: ObservableObject {
         version += 1
     }
 
+    private var retomado = false
+
+    /// **Lo que quedo a medio copiar** a una base (Mac 08f873a8, Windows
+    /// eb5e36ec), una vez al abrir la Mesa.
+    func retomarLoApuntado() async {
+        guard !retomado else { return }
+        retomado = true
+        let mesa = mesa
+        let locale = Lengua.catalogo.etiqueta()
+        let avisos = await Task.detached(priority: .utility) { mesa.retomarPorEnlazar(locale: locale) }.value
+        guard !avisos.isEmpty else { return }
+        avisar(avisos.joined(separator: " · "))
+        cargarTabla()
+    }
+
     private func cargarTabla() {
         tabla = elegida.flatMap { mesa.tabla(id: $0, busqueda: buscarFila) }
     }
@@ -429,6 +444,8 @@ struct VistaMesaIPad: View {
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in m.releer() }
         #if targetEnvironment(simulator)
         .onAppear { m.ponerModoDeCapturas() }
+        // Lo que quedo a medio copiar a una base al cerrarse la app.
+        .task { await m.retomarLoApuntado() }
         #endif
         .fileImporter(isPresented: $m.importando, allowedContentTypes: ModeloMesa.importables) { r in
             if case let .success(url) = r { m.importar(url) }

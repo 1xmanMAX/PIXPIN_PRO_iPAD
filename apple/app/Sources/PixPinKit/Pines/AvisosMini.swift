@@ -116,8 +116,11 @@ public final class AvisosMini: ObservableObject {
     /// se pone: ya aviso cuando tocaba.
     func programar(id: String, miniapp: String, texto: String, cuando: Date?) {
         if let p = puestos[id], p.cuando == cuando, p.texto == texto { return }
-        quitar(id)
-        guard let cuando, cuando > Date() else { return }
+        soltar(id)
+        guard let cuando, cuando > Date() else { return ActividadesEnVivo.quitar(id) }
+        if miniapp == "temporizador" {
+            ActividadesEnVivo.poner(ActividadDePinDesk(id: id, clase: .temporizador, titulo: texto), .init(cuando: cuando))
+        }
         let fuente = DispatchSource.makeTimerSource(queue: .main)
         fuente.schedule(wallDeadline: .now() + max(0, cuando.timeIntervalSinceNow), leeway: .milliseconds(250))
         fuente.setEventHandler {
@@ -129,6 +132,11 @@ public final class AvisosMini: ObservableObject {
     }
 
     func quitar(_ id: String) {
+        soltar(id)
+        ActividadesEnVivo.quitar(id)
+    }
+
+    private func soltar(_ id: String) {
         puestos.removeValue(forKey: id)?.fuente.cancel()
         Self.centro?.removePendingNotificationRequests(withIdentifiers: [id])
     }
@@ -141,7 +149,7 @@ public final class AvisosMini: ObservableObject {
             if ahora.timeIntervalSince(p.cuando) < 5 {
                 vencer(id)
             } else {
-                puestos.removeValue(forKey: id)?.fuente.cancel()
+                quitar(id)
                 if p.miniapp == "alarma", let manana = Calendar.current.date(byAdding: .day, value: 1, to: p.cuando) {
                     programar(id: id, miniapp: p.miniapp, texto: p.texto, cuando: manana)
                 }
@@ -152,6 +160,7 @@ public final class AvisosMini: ObservableObject {
     private func vencer(_ id: String) {
         guard let p = puestos.removeValue(forKey: id) else { return }
         p.fuente.cancel()
+        ActividadesEnVivo.quitar(id)
         let detalle: String
         if p.miniapp == "alarma" {
             let f = DateFormatter()
