@@ -219,6 +219,36 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertEqual(a.mensajes[chat]?.count, 700)
     }
 
+    /// El ancla, sola: aguanta que tarde en crecer, que crezca en dos pasos
+    /// y que despues le vuelvan a poner la posicion de antes.
+    @MainActor func testElAnclaSostieneLoQueSeLee() {
+        let s = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        s.contentSize = CGSize(width: 300, height: 3000)
+        s.contentOffset.y = 1600
+        let ancla = AnclaDelChat()
+        ancla.seguir(s)
+        ancla.guardar()
+        // Antes de que entre nada, manda el dedo.
+        s.contentOffset.y = 1500
+        XCTAssertEqual(s.contentOffset.y, 1500, accuracy: 0.5)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        s.contentSize.height = 40_000
+        XCTAssertEqual(s.contentOffset.y, 38_500, accuracy: 0.5)
+        s.contentSize.height = 53_000
+        XCTAssertEqual(s.contentOffset.y, 51_500, accuracy: 0.5)
+        s.contentOffset.y = 1500
+        XCTAssertEqual(s.contentOffset.y, 51_500, accuracy: 0.5)
+        // Y pasado el momento, o soltada, ya no estorba.
+        ancla.soltar()
+        s.contentOffset.y = 200
+        XCTAssertEqual(s.contentOffset.y, 200, accuracy: 0.5)
+        ancla.guardar()
+        s.contentSize.height = 60_000
+        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        s.contentOffset.y = 900
+        XCTAssertEqual(s.contentOffset.y, 900, accuracy: 0.5)
+    }
+
     /// Lo que entra por arriba no mueve lo que se esta leyendo.
     @MainActor func testLoDeAntesNoMueveLoQueSeLee() throws {
         struct Chat: View {
@@ -249,6 +279,7 @@ final class PantallaCompletaTests: XCTestCase {
         s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y - 800), animated: false)
         esperar()
         let antes = s.contentSize.height - s.contentOffset.y
+        XCTAssertTrue(ancla.lista === s, "la sonda no encontro la lista: \(String(describing: ancla.lista))")
         ancla.guardar()
         pagina.rootView = Chat(n: Array(0 ..< 1060), ancla: ancla)
         for _ in 0 ..< 6 where s.contentSize.height < 20_000 {

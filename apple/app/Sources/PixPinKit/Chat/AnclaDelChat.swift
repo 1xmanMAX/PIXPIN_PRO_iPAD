@@ -15,21 +15,28 @@ extension Notification.Name {
 
 @MainActor
 final class AnclaDelChat {
-    private weak var lista: UIScrollView?
+    private(set) weak var lista: UIScrollView?
     private var vigias: [NSKeyValueObservation] = []
-    /// Lo que habia hasta el final, y hasta cuando se sostiene (la pila
-    /// perezosa crece a veces en dos pasos).
+    /// Lo que hay desde lo que se ve hasta el final, mientras se sujeta.
     private var alFinal: CGFloat?
-    private var hasta = Date.distantPast
+    /// El alto de antes de que entren; al crecer, `hasta` pone el final.
+    private var altoDeAntes: CGFloat = 0
+    private var hasta: Date?
+    private var poniendo = false
 
-    fileprivate func seguir(_ s: UIScrollView?) {
+    /// Lo que se sostiene tras crecer: la pila perezosa crece a veces en dos
+    /// pasos, y SwiftUI vuelve a poner despues la posicion que tenia.
+    private static let calma: TimeInterval = 0.5
+
+    func seguir(_ s: UIScrollView?) {
         guard s !== lista else { return }
         lista = s
+        alFinal = nil
         vigias = []
         guard let s else { return }
         vigias = [
-            s.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.sostener() } },
-            s.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.laMueven() } },
+            s.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.cambiaElAlto() } },
+            s.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.seMueve() } },
         ]
     }
 
@@ -37,22 +44,45 @@ final class AnclaDelChat {
     func guardar() {
         guard let s = lista else { return }
         alFinal = s.contentSize.height - s.contentOffset.y
-        hasta = Date().addingTimeInterval(0.5)
+        altoDeAntes = s.contentSize.height
+        hasta = nil
     }
 
-    private func sostener() {
-        guard let s = lista, let alFinal, Date() < hasta else { return }
-        let y = s.contentSize.height - alFinal
-        if abs(s.contentOffset.y - y) > 0.5, y >= -s.adjustedContentInset.top {
-            // Sin animar y sin frenar el impulso que lleve.
-            s.contentOffset.y = y
+    /// Va a moverse a proposito (al ultimo, a un mensaje): ya no se sujeta.
+    func soltar() { alFinal = nil }
+
+    private func cambiaElAlto() {
+        guard let s = lista, alFinal != nil else { return }
+        if hasta == nil, s.contentSize.height > altoDeAntes + 1 { hasta = Date().addingTimeInterval(Self.calma) }
+        poner()
+    }
+
+    private func seMueve() {
+        guard !poniendo, let s = lista, let antes = alFinal else { return }
+        let ahora = s.contentSize.height - s.contentOffset.y
+        guard let hasta else {
+            // Aun no ha entrado nada: manda el dedo.
+            alFinal = ahora
+            return
+        }
+        if Date() >= hasta {
+            alFinal = nil
+        } else if s.isTracking || s.isDecelerating, abs(ahora - antes) < max(s.bounds.height, 400) {
+            // El dedo (o su impulso) va poco a poco; un salto es de SwiftUI.
+            alFinal = ahora
+        } else {
+            poner()
         }
     }
 
-    /// Si mientras tanto la mueve el dedo, manda el dedo.
-    private func laMueven() {
-        guard let s = lista, alFinal != nil, Date() < hasta, s.isTracking || s.isDecelerating else { return }
-        alFinal = s.contentSize.height - s.contentOffset.y
+    private func poner() {
+        guard let s = lista, let alFinal, let hasta, Date() < hasta else { return }
+        let y = s.contentSize.height - alFinal
+        guard abs(s.contentOffset.y - y) > 0.5, y >= -s.adjustedContentInset.top else { return }
+        // Sin animar y sin frenar el impulso que lleve.
+        poniendo = true
+        s.contentOffset.y = y
+        poniendo = false
     }
 }
 

@@ -446,18 +446,26 @@ public struct VistaChat: View {
             .onChange(of: almacen.mensajes[chat]?.last?.id) { antes, ultimo in
                 // Al abrir ya sale por el final.
                 if let ultimo, antes != nil, !enSalto, !buscador.filtrando, !(trayendo && lejosDelFinal) {
+                    ancla.soltar()
                     withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
                 }
             }
             .onChange(of: saltos) { _, _ in
                 guard let id = irA else { return }
                 // Una vuelta despues: que la pila perezosa ya tenga la fila.
-                DispatchQueue.main.async { withAnimation { lector.scrollTo(id, anchor: .center) } }
+                // Sin animar: la pagina es otra, y lo de alrededor llega ya.
+                DispatchQueue.main.async {
+                    ancla.soltar()
+                    lector.scrollTo(id, anchor: .center)
+                }
             }
             // Buscando, ↑ ↓ llevan al resultado elegido.
             .onChange(of: elegidoEnBusqueda) { _, id in
                 guard let id else { return }
-                DispatchQueue.main.async { lector.scrollTo(id, anchor: .center) }
+                DispatchQueue.main.async {
+                    ancla.soltar()
+                    lector.scrollTo(id, anchor: .center)
+                }
             }
         }
         .environment(\.font, .system(size: 15 * f))
@@ -827,11 +835,15 @@ public struct VistaChat: View {
                 destacado = nil
                 await almacen.abrir(chat: chat)
                 guard let ultimo = almacen.mensajes[chat]?.last?.id else { return }
-                DispatchQueue.main.async { lector.scrollTo(ultimo, anchor: .bottom) }
+                DispatchQueue.main.async {
+                    ancla.soltar()
+                    lector.scrollTo(ultimo, anchor: .bottom)
+                }
             }
             return
         }
         guard let ultimo = filas.last?.id else { return }
+        ancla.soltar()
         withAnimation(.easeOut(duration: 0.25)) { lector.scrollTo(ultimo, anchor: .bottom) }
     }
 
