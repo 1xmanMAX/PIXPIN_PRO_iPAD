@@ -78,28 +78,43 @@ extension LienzoLeido {
     /// **La tinta sobre otro papel**: cada color, adaptado como lo adapta el
     /// motor (`contraste::adaptar`). `cache` guarda lo ya calculado.
     func sobrePapel(_ papel: ColorLienzo, cache: inout [ColorLienzo: ColorLienzo]) -> LienzoLeido {
-        let p: [Float] = [Float(papel.r), Float(papel.g), Float(papel.b)]
+        func adaptar(_ x: ColorLienzo, a q: ColorLienzo) -> ColorLienzo {
+            let v = tintaSobrePapel(color: [Float(x.r), Float(x.g), Float(x.b), Float(x.a)],
+                                    papel: [Float(q.r), Float(q.g), Float(q.b)])
+            return v.count == 4 ? ColorLienzo(r: CGFloat(v[0]), g: CGFloat(v[1]), b: CGFloat(v[2]), a: CGFloat(v[3])) : x
+        }
         func c(_ x: ColorLienzo) -> ColorLienzo {
             if let y = cache[x] { return y }
-            let v = tintaSobrePapel(color: [Float(x.r), Float(x.g), Float(x.b), Float(x.a)], papel: p)
-            let y = v.count == 4 ? ColorLienzo(r: CGFloat(v[0]), g: CGFloat(v[1]), b: CGFloat(v[2]), a: CGFloat(v[3])) : x
+            let y = adaptar(x, a: papel)
             cache[x] = y
             return y
         }
+        // **Lo escrito dentro de una figura rellena se lee sobre su relleno**,
+        // no sobre el papel: en una caja celeste, de noche, la letra negra
+        // pasaba a blanca y no se leia.
+        var rellenos: [(caja: CGRect, path: CGPath, color: ColorLienzo)] = []
+        func letra(_ x: ColorLienzo, en q: CGPoint) -> ColorLienzo {
+            guard let r = rellenos.last(where: { $0.caja.contains(q) && $0.path.contains(q, using: .evenOdd) })
+            else { return c(x) }
+            return adaptar(x, a: r.color)
+        }
         var otro = self
         otro.papelAdaptado = papel
-        otro.figuras = figuras.map { f in
+        otro.figuras = figuras.map { f -> FiguraLienzo in
             switch f {
-            case let .relleno(path, col): .relleno(path, c(col))
-            case let .tinta(path, col): .tinta(path, c(col))
-            case let .linea(path, col, grosor, estilo): .linea(path, c(col), grosor: grosor, estilo: estilo)
+            case let .relleno(path, col):
+                let nuevo = c(col)
+                if nuevo.a > 0.6 { rellenos.append((path.boundingBoxOfPath, path, nuevo)) }
+                return .relleno(path, nuevo)
+            case let .tinta(path, col): return .tinta(path, c(col))
+            case let .linea(path, col, grosor, estilo): return .linea(path, c(col), grosor: grosor, estilo: estilo)
             case let .texto(t, origen, tam, anchoMax, familia, negrita, cursiva, col):
-                .texto(t, origen: origen, tam: tam, anchoMax: anchoMax, familia: familia, negrita: negrita,
-                       cursiva: cursiva, c(col))
+                return .texto(t, origen: origen, tam: tam, anchoMax: anchoMax, familia: familia, negrita: negrita,
+                       cursiva: cursiva, letra(col, en: CGPoint(x: origen.x + tam / 2, y: origen.y + tam * 0.6)))
             case let .rotulo(t, origen, tam, familia, col, halo, grosorHalo, centro, angulo):
-                .rotulo(t, origen: origen, tam: tam, familia: familia, c(col), halo: c(halo),
+                return .rotulo(t, origen: origen, tam: tam, familia: familia, c(col), halo: c(halo),
                         grosorHalo: grosorHalo, centro: centro, angulo: angulo)
-            case .velo, .imagen: f
+            case .velo, .imagen: return f
             }
         }
         return otro

@@ -262,6 +262,29 @@ final class LienzoEditorTests: XCTestCase {
         XCTAssertGreaterThan(noche.filter { $0 > 90 }.count, 20, "y claro sobre negro")
     }
 
+    /// De noche, la letra de dentro de una caja clara sigue oscura; la de
+    /// fuera, sobre el papel, se aclara.
+    func testLaLetraDeUnaCajaRellenaSeLeeSobreSuRelleno() {
+        let tinta = ColorLienzo(r: 0.12, g: 0.12, b: 0.12, a: 1)
+        let celeste = ColorLienzo(r: 0.65, g: 0.85, b: 1, a: 1)
+        func texto(_ x: CGFloat) -> FiguraLienzo {
+            .texto("Hola", origen: CGPoint(x: x, y: 20), tam: 20, anchoMax: 0, familia: "Excalifont",
+                   negrita: false, cursiva: false, tinta)
+        }
+        let l = LienzoLeido(fondo: ColorLienzo(r: 1, g: 1, b: 1, a: 1), caja: nil, figuras: [
+            .relleno(CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 60), transform: nil), celeste),
+            texto(10), texto(200),
+        ])
+        var cache: [ColorLienzo: ColorLienzo] = [:]
+        let colores = l.sobrePapel(ColorLienzo(r: 0, g: 0, b: 0, a: 1), cache: &cache).figuras.compactMap { f -> CGFloat? in
+            if case let .texto(_, _, _, _, _, _, _, c) = f { return c.r }
+            return nil
+        }
+        XCTAssertEqual(colores.count, 2)
+        XCTAssertLessThan(colores[0], 0.3, "dentro, oscura")
+        XCTAssertGreaterThan(colores[1], 0.5, "fuera, clara")
+    }
+
     func testLaMiniaturaPintaElDibujoEnUnMapaDeBits() throws {
         let carpeta = try carpetaTemporalLienzo("mini")
         defer { try? FileManager.default.removeItem(at: carpeta) }
