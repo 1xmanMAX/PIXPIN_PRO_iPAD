@@ -2495,6 +2495,23 @@ impl MesaMac {
         hecho
     }
 
+    /// **Lo que cambio en las bases sin pasar por la abierta** (Windows
+    /// 5f723fa8, `Mesa::atender_cambios`): la sincronizacion, otra ventana,
+    /// una fila hecha en otra base. Si es de la abierta o de una de la que
+    /// lee (relaciones, rollups), se vuelve a consultar. Devuelve si habia
+    /// algo.
+    pub fn atender_cambios(&self) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let cambios = d.repo.borrow_mut().tomar_cambios();
+        if cambios.is_empty() {
+            return false;
+        }
+        if let Some(e) = d.estado.as_mut() {
+            e.escuchar(&cambios);
+        }
+        true
+    }
+
     /// La relacion de la celda `prop` de `fila`; nada si no lo es.
     pub fn relacion_de_celda(&self, id: String, fila: String, prop: String) -> Option<RelacionDeCeldaMac> {
         use pindesk_bases::modelo::ConfigProp;
@@ -5006,6 +5023,19 @@ mod pruebas {
         assert!(f2.valores[ir].contains(&a.titulo), "{:?}", f2.valores[ir]);
         let ic = t2.columnas_ids.iter().position(|x| *x == c.id).unwrap();
         assert_eq!(f2.valores[ic], "2", "el rollup cuenta las dos");
+                // Un cambio en la otra base que no paso por la abierta: el rollup se
+        // vuelve a consultar.
+        {
+            let d = m.dentro.lock().unwrap();
+            let mut r = d.repo.borrow_mut();
+            let f = IdFila::new(a.id.clone());
+            let _ = r.aplicar(&Operacion::BorrarFilas { base: IdBase::new(otra.clone()), filas: [f].into_iter().collect() });
+        }
+        assert!(m.atender_cambios());
+        let t3 = m.tabla(id.clone(), String::new()).unwrap();
+        let f3 = t3.filas.iter().find(|f| f.id == fila).unwrap();
+        assert_eq!(f3.valores[ic], "1", "tras borrar una en la otra base");
+        assert!(!m.atender_cambios(), "nada mas");
                 // Una formula: el error mientras se escribe, y se guarda su fuente.
         assert!(m.comprobar_formula(id.clone(), None, "1 +".into(), es()).is_some_and(|e| !e.is_empty()));
         assert_eq!(m.comprobar_formula(id.clone(), None, "1 + 2".into(), es()), None);

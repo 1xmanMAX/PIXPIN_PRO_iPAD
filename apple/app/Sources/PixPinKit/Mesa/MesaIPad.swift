@@ -283,6 +283,9 @@ final class ModeloMesa: ObservableObject {
 
     /// Lo llegado al sincronizar.
     func releer() {
+        // Lo cambiado sin pasar por la abierta (otra base, la sincro): los
+        // rollups y relaciones que lo leen (Windows 5f723fa8, Mac cf0ceb50).
+        _ = mesa.atenderCambios()
         propias = mesa.plantillasPropias()
         colecciones = Self.ordenadas(mesa.colecciones())
         papelera = mesa.papelera()
