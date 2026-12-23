@@ -105,11 +105,19 @@ struct TarjetaDeWidget: Hashable {
 
     /// La que sale sola: lo proximo sin hacer; si no queda, lo que se paso.
     static func primera(_ t: [TarjetaDeWidget], ahora: Date) -> Int {
-        t.firstIndex { !$0.hecho && ($0.fecha.map { $0 > ahora.addingTimeInterval(-1800) } ?? false) }
-            ?? t.firstIndex { !$0.hecho } ?? 0
+        let desde = ahora.addingTimeInterval(-1800)
+        let proxima = t.firstIndex { (c: TarjetaDeWidget) -> Bool in
+            guard !c.hecho, let f = c.fecha else { return false }
+            return f > desde
+        }
+        if let proxima { return proxima }
+        return t.firstIndex { !$0.hecho } ?? 0
     }
 
-    func seHaPasado(_ ahora: Date) -> Bool { !hecho && (fecha.map { $0 < ahora.addingTimeInterval(-60) } ?? false) }
+    func seHaPasado(_ ahora: Date) -> Bool {
+        guard !hecho, let fecha else { return false }
+        return fecha < ahora.addingTimeInterval(-60)
+    }
 
     var rotulo: String {
         if clase == .clase { return "Clase" }
@@ -127,9 +135,11 @@ struct TarjetaDeWidget: Hashable {
     /// El color dice que es: verde llama, azul tarea, naranja recordatorio,
     /// morado clase, rojo se paso y gris hecho.
     func colores(_ ahora: Date) -> [Color] {
-        func c(_ a: UInt32, _ b: UInt32) -> [Color] {
-            [a, b].map { Color(red: Double($0 >> 16 & 0xFF) / 255, green: Double($0 >> 8 & 0xFF) / 255, blue: Double($0 & 0xFF) / 255) }
+        func color(_ v: UInt32) -> Color {
+            let rojo = Double((v >> 16) & 0xFF), verde = Double((v >> 8) & 0xFF), azul = Double(v & 0xFF)
+            return Color(red: rojo / 255, green: verde / 255, blue: azul / 255)
         }
+        func c(_ a: UInt32, _ b: UInt32) -> [Color] { [color(a), color(b)] }
         if hecho { return c(0x6B7280, 0x3F4650) }
         if seHaPasado(ahora) { return c(0xE5484D, 0xA81C2B) }
         if clase == .clase { return c(0x8B5CF6, 0x5B2FC4) }

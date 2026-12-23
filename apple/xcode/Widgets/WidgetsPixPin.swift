@@ -76,10 +76,13 @@ struct ProveedorPixPin: TimelineProvider {
         let caducan = [tarjeta?.hasta, hoja?.hasta].compactMap { $0 }
         // Y de «ahora» a «se paso», al minuto y a la media hora.
         let luego = horas.flatMap { [$0.addingTimeInterval(60), $0.addingTimeInterval(1800)] }.filter { $0 < manana }
-        let entradas = ([ahora.date] + Set(horas + luego + caducan + [manana]).sorted().prefix(60)).map { d in
-            EntradaPixPin(date: d, datos: ahora.datos, hayBuzon: ahora.hayBuzon,
-                          tarjeta: tarjeta.flatMap { d < $0.hasta ? $0.pagina : nil },
-                          hoja: hoja.flatMap { d < $0.hasta ? $0.pagina : nil })
+        let cambios: Set<Date> = Set(horas + luego + caducan + [manana])
+        let momentos: [Date] = [ahora.date] + Array(cambios.sorted().prefix(60))
+        let entradas = momentos.map { (d: Date) -> EntradaPixPin in
+            var e = EntradaPixPin(date: d, datos: ahora.datos, hayBuzon: ahora.hayBuzon)
+            if let t = tarjeta, d < t.hasta { e.tarjeta = t.pagina }
+            if let h = hoja, d < h.hasta { e.hoja = h.pagina }
+            return e
         }
         completion(Timeline(entries: entradas, policy: .after(min(ahora.date.addingTimeInterval(3600), manana))))
     }
